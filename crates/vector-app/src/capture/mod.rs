@@ -99,6 +99,9 @@ pub fn heard(label: &str, body: &str) {
         use base64::Engine as _;
         #[derive(serde::Deserialize)]
         struct Chunk {
+            /// The page's AudioContext this came from.
+            #[serde(rename = "vectorAudio")]
+            source: u32,
             rate: u32,
             pcm: String,
         }
@@ -110,7 +113,7 @@ pub fn heard(label: &str, body: &str) {
             return;
         }
         let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
-        r.push_audio(c.rate, &pcm);
+        r.push_audio(c.source, c.rate, &pcm);
     }
     #[cfg(not(any(target_os = "macos", windows)))]
     let _ = (label, body);

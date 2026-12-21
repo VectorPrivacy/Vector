@@ -84,37 +84,55 @@ impl Ring {
     }
 }
 
-/// The game's own audio beside its pictures: 48 kHz stereo chunks, each stamped on the replay's
-/// clock with the moment its last sample played.
+/// How far a chunk's arrival may stray from where its source left off and still follow straight on.
+const SLACK: u64 = AUDIO_RATE as u64 * 70 / 1000;
+
+/// A moment on the replay's clock as a sample count.
+fn sample_at(us: u64) -> u64 {
+    us * u64::from(AUDIO_RATE) / 1_000_000
+}
+
+/// The game's own audio beside its pictures: 48 kHz stereo chunks, each at the sample it starts on.
 #[derive(Default)]
 struct Sound {
     chunks: VecDeque<(u64, Vec<i16>)>,
+    /// Where each source's next chunk starts.
+    next: Vec<(u32, u64)>,
     keep_us: u64,
 }
 
 impl Sound {
-    fn push(&mut self, end_us: u64, pcm: Vec<i16>) {
-        self.chunks.push_back((end_us, pcm));
+    /// Arrival jitters by milliseconds, so a source's chunks are laid end to end; `end_us` places
+    /// only its first one, and the one after a real break.
+    fn push(&mut self, source: u32, end_us: u64, pcm: Vec<i16>) {
+        let n = (pcm.len() / 2) as u64;
+        let stamped = sample_at(end_us).saturating_sub(n);
+        let at = self.next.iter().position(|s| s.0 == source);
+        let start = at.map(|i| self.next[i].1).filter(|s| s.abs_diff(stamped) <= SLACK).unwrap_or(stamped);
+        match at {
+            Some(i) => self.next[i].1 = start + n,
+            None => self.next.push((source, start + n)),
+        }
+        self.chunks.push_back((start, pcm));
         // A ring may reach a keyframe group further back than its length.
-        let oldest = end_us.saturating_sub(self.keep_us + (GOP_SECS * 2e6) as u64);
-        while self.chunks.front().is_some_and(|c| c.0 < oldest) {
+        let oldest = sample_at(end_us.saturating_sub(self.keep_us + (GOP_SECS * 2e6) as u64));
+        while self.chunks.front().is_some_and(|c| c.0 + (c.1.len() / 2) as u64 <= oldest) {
             self.chunks.pop_front();
         }
+        self.next.retain(|s| s.1 > oldest);
     }
 
     /// Samples covering `from_us..to_us` on the replay clock, silence where nothing played.
     fn window(&self, from_us: u64, to_us: u64) -> Option<Vec<i16>> {
-        let rate = u64::from(AUDIO_RATE);
-        let frames = (to_us.saturating_sub(from_us) * rate / 1_000_000) as usize;
+        let (from, to) = (sample_at(from_us), sample_at(to_us));
+        let frames = to.saturating_sub(from) as usize;
         let mut mix = vec![0i32; frames * 2];
         let mut any = false;
-        for (end_us, pcm) in &self.chunks {
-            let n = (pcm.len() / 2) as u64;
-            let start_us = end_us.saturating_sub(n * 1_000_000 / rate);
-            if *end_us <= from_us || start_us >= to_us {
+        for (start, pcm) in &self.chunks {
+            if start + (pcm.len() / 2) as u64 <= from || *start >= to {
                 continue;
             }
-            let at = (start_us as i64 - from_us as i64) * rate as i64 / 1_000_000;
+            let at = *start as i64 - from as i64;
             for (i, s) in pcm.chunks_exact(2).enumerate() {
                 let f = at + i as i64;
                 if f < 0 || f as usize >= frames {
@@ -312,15 +330,16 @@ impl Replay {
         self.spec.lock().map_or(Spec { secs: 30, max: (1920, 1080), fps: 30, kbps: 8000 }, |s| *s)
     }
 
-    /// Game audio that just played: interleaved stereo at `rate`.
-    pub fn push_audio(&self, rate: u32, pcm: &[i16]) {
+    /// Game audio that just played: interleaved stereo at `rate`. `source` names one unbroken
+    /// stream of it; streams under different names are mixed.
+    pub fn push_audio(&self, source: u32, rate: u32, pcm: &[i16]) {
         if self.away() {
             return;
         }
         let at_us = self.now_us();
         let pcm = resample(pcm, rate);
         if let Ok(mut s) = self.sound.lock() {
-            s.push(at_us, pcm);
+            s.push(source, at_us, pcm);
         }
     }
 
@@ -973,7 +992,7 @@ mod tests {
     fn sound_lands_where_it_played_and_silence_elsewhere() {
         let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
         // A tenth of a second that finished playing at 1.1 s.
-        s.push(1_100_000, vec![1000; 4800 * 2]);
+        s.push(0, 1_100_000, vec![1000; 4800 * 2]);
         let w = s.window(1_000_000, 1_200_000).expect("heard");
         assert_eq!(w.len(), 9600 * 2);
         assert!(w[..4800 * 2].iter().all(|&v| v == 1000));
@@ -984,20 +1003,41 @@ mod tests {
     #[test]
     fn sound_mixes_overlapping_pages_without_wrapping() {
         let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
-        s.push(100_000, vec![30_000; 4800 * 2]);
-        s.push(100_000, vec![30_000; 4800 * 2]);
+        s.push(1, 100_000, vec![30_000; 4800 * 2]);
+        s.push(2, 100_000, vec![30_000; 4800 * 2]);
         let w = s.window(0, 100_000).unwrap();
         assert!(w.iter().all(|&v| v == 32_767));
+    }
+
+    #[test]
+    fn sound_arriving_unevenly_plays_unbroken() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        // Ten-millisecond packets of one ramp, each handed over a little early or late.
+        let ramp: Vec<i16> = (1..=4800).flat_map(|v| [v, v]).collect();
+        for (i, (packet, jitter)) in ramp.chunks(960).zip([0i64, 3_100, -2_200, 9_000, 40, -900, 15_000, 1, -5_000, 700].iter().cycle()).enumerate() {
+            s.push(0, (1_000_000 + (i as i64 + 1) * 10_000 + jitter) as u64, packet.to_vec());
+        }
+        assert_eq!(s.window(1_000_000, 1_100_000).unwrap(), ramp);
+    }
+
+    #[test]
+    fn sound_resumes_where_it_played_after_a_break() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        s.push(0, 100_000, vec![1; 4800 * 2]);
+        s.push(0, 600_000, vec![2; 4800 * 2]);
+        let w = s.window(0, 600_000).unwrap();
+        assert!(w[4800 * 2..24_000 * 2].iter().all(|&v| v == 0));
+        assert!(w[24_000 * 2..].iter().all(|&v| v == 2));
     }
 
     #[test]
     fn sound_keeps_only_the_ring_length() {
         let mut s = Sound { keep_us: 1_000_000, ..Sound::default() };
         for i in 1..=100u64 {
-            s.push(i * 100_000, vec![0; 4800 * 2]);
+            s.push(0, i * 100_000, vec![0; 4800 * 2]);
         }
         let oldest = s.chunks.front().unwrap().0;
-        assert!(10_000_000 - oldest <= 1_000_000 + (GOP_SECS * 2e6) as u64);
+        assert!(sample_at(10_000_000) - oldest <= sample_at(1_100_000 + (GOP_SECS * 2e6) as u64));
     }
 
     #[test]

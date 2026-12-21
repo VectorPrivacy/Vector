@@ -64,7 +64,7 @@ define_class!(
                 }
                 (Sink::Replay(r), SCStreamOutputType::Audio) => {
                     if let Some((rate, channels, f)) = unsafe { vector_media::calls::share_native::pcm_of(sample) } {
-                        r.push_audio(rate, &stereo(&f, channels));
+                        r.push_audio(0, rate, &stereo(&f, channels));
                     }
                 }
                 (Sink::Once(tx), SCStreamOutputType::Screen) => {
