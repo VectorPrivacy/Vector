@@ -119,16 +119,21 @@ fn be32(b: &[u8], at: usize) -> Option<u32> {
     Some(u32::from_be_bytes(b.get(at..at + 4)?.try_into().ok()?))
 }
 
-/// The first fragment's track and decode time.
-fn first_fragment(segment: &[u8]) -> Option<(u32, u64)> {
-    let traf = find(segment, &[b"moof", b"traf"])?;
-    let track = be32(find(traf, &[b"tfhd"])?, 4)?;
-    let tfdt = find(traf, &[b"tfdt"])?;
-    let time = match tfdt.first()? {
-        0 => be32(tfdt, 4)? as u64,
-        _ => u64::from_be_bytes(tfdt.get(4..12)?.try_into().ok()?),
-    };
-    Some((track, time))
+/// Each track of the first fragment, with its decode time.
+fn first_fragment(segment: &[u8]) -> Vec<(u32, u64)> {
+    let Some(moof) = find(segment, &[b"moof"]) else { return Vec::new() };
+    boxes(moof)
+        .filter(|(t, _)| *t == b"traf")
+        .filter_map(|(_, traf)| {
+            let track = be32(find(traf, &[b"tfhd"])?, 4)?;
+            let tfdt = find(traf, &[b"tfdt"])?;
+            let time = match tfdt.first()? {
+                0 => be32(tfdt, 4)? as u64,
+                _ => u64::from_be_bytes(tfdt.get(4..12)?.try_into().ok()?),
+            };
+            Some((track, time))
+        })
+        .collect()
 }
 
 /// `track`'s ticks per second, from the init segment.
@@ -142,27 +147,30 @@ fn timescale(init: &[u8], track: u32) -> Option<u32> {
     })
 }
 
-/// The init segment's `ftyp` and `moov`, then the index of the slots.
-fn head(init: &[u8], track: u32, rate: u32, start: u64, secs: &[f64]) -> Vec<u8> {
-    let mut body = Vec::with_capacity(28 + secs.len() * 12);
-    body.extend(0x0100_0000u32.to_be_bytes());
-    body.extend(track.to_be_bytes());
-    body.extend(rate.to_be_bytes());
-    body.extend(start.to_be_bytes());
-    body.extend(0u64.to_be_bytes());
-    body.extend(0u16.to_be_bytes());
-    body.extend((secs.len() as u16).to_be_bytes());
-    for s in secs {
-        body.extend((SLOT as u32).to_be_bytes());
-        body.extend(((s * rate as f64).round() as u32).to_be_bytes());
-        // Starts with a keyframe.
-        body.extend(0x9000_0000u32.to_be_bytes());
-    }
-    let mut out = Vec::with_capacity(init.len() + 8 + body.len());
+/// The init segment's `ftyp` and `moov`, then an index of the slots per track: FFmpeg seeks a
+/// track no `sidx` names by reading every fragment before the target.
+fn head(init: &[u8], tracks: &[(u32, u32, u64)], secs: &[f64]) -> Vec<u8> {
+    let size = 40 + secs.len() as u64 * 12;
+    let mut out = Vec::with_capacity(init.len() + tracks.len() * size as usize);
     out.extend_from_slice(init);
-    out.extend((8 + body.len() as u32).to_be_bytes());
-    out.extend_from_slice(b"sidx");
-    out.append(&mut body);
+    for (k, &(track, rate, start)) in tracks.iter().enumerate() {
+        out.extend((size as u32).to_be_bytes());
+        out.extend_from_slice(b"sidx");
+        out.extend(0x0100_0000u32.to_be_bytes());
+        out.extend(track.to_be_bytes());
+        out.extend(rate.to_be_bytes());
+        out.extend(start.to_be_bytes());
+        // Each index counts from its own end; the slots start after the last one.
+        out.extend(((tracks.len() - 1 - k) as u64 * size).to_be_bytes());
+        out.extend(0u16.to_be_bytes());
+        out.extend((secs.len() as u16).to_be_bytes());
+        for s in secs {
+            out.extend((SLOT as u32).to_be_bytes());
+            out.extend(((s * rate as f64).round() as u32).to_be_bytes());
+            // Starts with a keyframe.
+            out.extend(0x9000_0000u32.to_be_bytes());
+        }
+    }
     out
 }
 
@@ -241,8 +249,14 @@ impl Hls {
         let list = parse(&at, &body)?;
         let init = request(client, &list.init, None).await?.bytes().await.map_err(|e| e.to_string())?.to_vec();
         let (first, size) = part(client, &list.segments[0].0, format!("bytes=0-{}", PROBE - 1)).await?;
-        let (track, start) = first_fragment(&first).ok_or("HLS: no fragment")?; // i18n-exempt: developer error
-        let rate = timescale(&init, track).ok_or("HLS: no timescale")?; // i18n-exempt: developer error
+        let tracks = first_fragment(&first)
+            .into_iter()
+            .map(|(track, start)| Some((track, timescale(&init, track)?, start)))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("HLS: no timescale")?; // i18n-exempt: developer error
+        if tracks.is_empty() {
+            return Err("HLS: no fragment".into()); // i18n-exempt: developer error
+        }
         let secs: Vec<f64> = list.segments.iter().map(|s| s.1).collect();
         // A `sidx` counts its references in 16 bits.
         if secs.len() > u16::MAX as usize || size > SLOT - 8 {
@@ -251,7 +265,7 @@ impl Hls {
         let mut sizes = vec![None; secs.len()];
         sizes[0] = Some(size);
         Ok(Hls {
-            head: head(&init, track, rate, start, &secs),
+            head: head(&init, &tracks, &secs),
             duration_ms: (secs.iter().sum::<f64>() * 1000.) as u64,
             segments: list.segments.into_iter().map(|s| s.0).collect(),
             sizes: Mutex::new(sizes),
@@ -365,11 +379,25 @@ mod tests {
 
     #[test]
     fn the_index_counts_each_segment() {
-        let h = head(b"init", 1, 1000, 64_000, &[10., 2.5]);
+        let h = head(b"init", &[(1, 1000, 64_000)], &[10., 2.5]);
         let sidx = find(&h[4..], &[b"sidx"]).unwrap();
         assert_eq!(be32(sidx, 4), Some(1));
         assert_eq!(be32(sidx, 16), Some(64_000));
         assert_eq!(&sidx[30..32], &2u16.to_be_bytes());
         assert_eq!(be32(sidx, 48), Some(2500));
+    }
+
+    #[test]
+    fn every_track_gets_an_index_that_points_at_the_slots() {
+        let h = head(b"init", &[(1, 90_000, 0), (2, 48_000, 960)], &[10., 2.5]);
+        let idx: Vec<&[u8]> = boxes(&h[4..]).filter(|(t, _)| *t == b"sidx").map(|(_, b)| b).collect();
+        assert_eq!(idx.len(), 2);
+        let size = 8 + idx[0].len() as u64;
+        // The first index's slots start past the second index; the second's right after it.
+        assert_eq!(u64::from_be_bytes(idx[0][20..28].try_into().unwrap()), size);
+        assert_eq!(u64::from_be_bytes(idx[1][20..28].try_into().unwrap()), 0);
+        assert_eq!(be32(idx[1], 4), Some(2));
+        assert_eq!(be32(idx[1], 48), Some(120_000));
+        assert_eq!(h.len() as u64, 4 + 2 * size);
     }
 }

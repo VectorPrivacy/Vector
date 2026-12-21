@@ -5,6 +5,8 @@
 use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::Duration;
 
+use web_time::Instant;
+
 use vector_media::audio_engine::AudioInput;
 
 use super::ff::AudioReader;
@@ -184,7 +186,8 @@ impl vector_core::media::MediaSource for Stretched {
         }
         let secs = self.rate as u64;
         let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let mut waited = Duration::ZERO;
+        // Measured, not counted: the maker wakes this wait far more often than once a step.
+        let began = Instant::now();
         while done < want {
             let byte = offset + done as u64 - HEADER;
             let frame = byte / 2;
@@ -212,12 +215,11 @@ impl vector_core::media::MediaSource for Stretched {
             }
             st.read = frame + 1;
             self.wanted.notify_all();
-            if waited >= READ_TIMEOUT {
+            if began.elapsed() >= READ_TIMEOUT {
                 return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, crate::t::video_sound_stopped().to_string()));
             }
             let step = Duration::from_millis(250);
             st = self.made.wait_timeout(st, step).unwrap_or_else(|e| e.into_inner()).0;
-            waited += step;
         }
         st.read = (offset + want as u64).saturating_sub(HEADER).div_ceil(2);
         drop(st);
