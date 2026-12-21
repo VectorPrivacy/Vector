@@ -327,7 +327,7 @@ impl Default for AutoDownload {
     fn default() -> Self {
         Self {
             on: true,
-            limit: 10_485_760,
+            limit: 52_428_800,
         }
     }
 }
