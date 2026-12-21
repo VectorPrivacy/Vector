@@ -50,8 +50,9 @@ pub enum ToHost {
     SaveClip { id: u64, label: String, path: String },
     Screenshot { id: u64, label: String, path: String },
     /// A program's overlay, over X11 window `xid` at `frame` (x, y, w, h on the root window):
-    /// `front` while the game is the active window, when it shows and holds its keys.
-    Program { label: String, xid: u32, frame: [i32; 4], front: bool },
+    /// `front` while the game is the active window, when it shows and holds its keys; `under`
+    /// is the lowest other window over the game (0 for none), which the overlay stays below.
+    Program { label: String, xid: u32, frame: [i32; 4], front: bool, under: u32 },
     ProgramGone { label: String },
 }
 

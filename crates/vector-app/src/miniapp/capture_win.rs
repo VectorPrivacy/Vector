@@ -72,7 +72,9 @@ impl Excluded {
             None => {
                 e.push((overlay, 1));
                 // SAFETY: the overlay is this process's own window.
-                let _ = unsafe { SetWindowDisplayAffinity(HWND(overlay as *mut _), WDA_EXCLUDEFROMCAPTURE) };
+                if let Err(e) = unsafe { SetWindowDisplayAffinity(HWND(overlay as *mut _), WDA_EXCLUDEFROMCAPTURE) } {
+                    log::warn!("the overlay shows in captures: {e}");
+                }
             }
         }
         Excluded(overlay)

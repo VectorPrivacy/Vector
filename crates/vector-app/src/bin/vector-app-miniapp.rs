@@ -181,9 +181,9 @@ mod host {
             ToHost::Destroy { label } => with(&label, |o| unsafe { o.window.destroy() }),
             ToHost::Close { label } => with(&label, |o| o.window.close()),
             ToHost::Reply { .. } => {}
-            ToHost::Program { label, xid, frame, front } => {
+            ToHost::Program { label, xid, frame, front, under } => {
                 if program_host::on_x11() {
-                    program_host::place(&label, xid, frame, front, send);
+                    program_host::place(&label, xid, frame, front, under, send);
                 }
             }
             ToHost::ProgramGone { label } => program_host::gone(&label),
