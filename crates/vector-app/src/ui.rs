@@ -11196,8 +11196,10 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
         ca(160, 160, 160, 0.5)
     };
     let last = chat.messages.last().map(|m| m.at).unwrap_or(0);
+    let group = SharedString::from(format!("row-g-{}", chat.id));
     div()
         .id(SharedString::from(format!("row-{}", chat.id)))
+        .group(group.clone())
         .motion_host()
         .h(px(ROW_PITCH))
         .w(px(list_w() - 9.))
@@ -11246,6 +11248,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
                                         .line_height(px(20.))
                                         .font_weight(name_weight)
                                         .text_color(name_color)
+                                        .when(!active && !unread, |d| d.group_hover(group.clone(), |s| s.text_color(c(0xffffff))))
                                         .child(store.name(&chat.id)),
                                 )
                                 .when(store.profiles.get(&chat.id).is_some_and(|p| p.bot), |d| {
@@ -11270,7 +11273,26 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
                                         .ml(px(10.))
                                         .mr(px(8.))
                                         .overflow_hidden()
-                                        .child(preview_line(store, chat, preview_color)),
+                                        .relative()
+                                        .when(active, |d| d.child(preview_line(store, chat, preview_color)))
+                                        .when(!active, |d| {
+                                            d.child(
+                                                div()
+                                                    .group_hover(group.clone(), |s| s.opacity(0.))
+                                                    .child(preview_line(store, chat, preview_color)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .absolute()
+                                                    .top_0()
+                                                    .left_0()
+                                                    .size_full()
+                                                    .overflow_hidden()
+                                                    .opacity(0.)
+                                                    .group_hover(group.clone(), |s| s.opacity(1.))
+                                                    .child(preview_line(store, chat, white_a(0.85))),
+                                            )
+                                        }),
                                 )
                                 .child(
                                     div()
