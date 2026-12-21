@@ -68,6 +68,18 @@ fn input(ctx: &Ctx, att: &Attachment, live: Option<&std::sync::Arc<crate::backen
     }
 }
 
+/// Where a picture's bytes sit on this device, when they do.
+pub fn local_source(att: &Attachment, media_root: &std::path::Path) -> Option<crate::media::Source> {
+    if !att.downloaded && !held(att) {
+        return None;
+    }
+    if att.resident || att.path.is_empty() {
+        return vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).map(crate::media::Source::Held);
+    }
+    let p = std::path::Path::new(&att.path);
+    Some(crate::media::Source::File(if p.is_absolute() { p.to_path_buf() } else { media_root.join(p) }))
+}
+
 fn source(ctx: &Ctx, att: &Attachment) -> Source {
     if att.resident || att.path.is_empty() {
         if let Some(h) = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id) {

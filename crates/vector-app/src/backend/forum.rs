@@ -90,3 +90,8 @@ pub async fn bodies(ids: Vec<String>) -> Vec<(String, crate::forum::Body)> {
     })
     .await
 }
+
+/// One step of a Forum's walk to its first post: true once it got there.
+pub async fn walk(channel_id: String) -> Result<bool, String> {
+    db::scoped(async move { vector_core::VectorCore.walk_forum_history(&channel_id).await.map_err(|e| e.to_string()) }).await
+}

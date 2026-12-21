@@ -133,6 +133,69 @@ impl VectorApp {
         if !self.forum.feeds.get(&ch.channel_id).is_some_and(|f| f.loaded) {
             self.load_feed(ch.channel_id.clone(), cx);
         }
+        self.walk_forum(ch.channel_id.clone(), cx);
+    }
+
+    /// Reads the Forum's history back to its first post, a page at a time, once per device:
+    /// its feed grows as each page lands, and a walk cut short resumes on the next open.
+    pub(super) fn walk_forum(&mut self, channel: String, cx: &mut Context<Self>) {
+        if !self.live || !self.forum.walks.insert(channel.clone()) {
+            return;
+        }
+        self.set_walking(&channel, true, cx);
+        let id = channel.clone();
+        let rx = backend::run(backend::forum::walk(id));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::cancelled().to_string()));
+            this.update(cx, |this, cx| {
+                this.forum.walks.remove(&channel);
+                match res {
+                    Ok(false) if this.open.as_deref() == Some(channel.as_str()) && this.forum_channel().is_some() => {
+                        this.load_feed(channel.clone(), cx);
+                        this.walk_forum(channel, cx);
+                    }
+                    _ => {
+                        this.set_walking(&channel, false, cx);
+                        this.load_feed(channel, cx);
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A post's file arrived: its feed entry draws it from the copy now held.
+    pub(super) fn forum_file_landed(&mut self, msg_id: &str, cx: &mut Context<Self>) {
+        let channels: Vec<String> = self.forum.feeds.iter().filter(|(_, f)| f.bodies.contains_key(msg_id)).map(|(c, _)| c.clone()).collect();
+        if channels.is_empty() {
+            return;
+        }
+        let rx = backend::run(backend::forum::bodies(vec![msg_id.to_string()]));
+        cx.spawn(async move |this, cx| {
+            let Ok(bodies) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                for ch in &channels {
+                    if let Some(f) = this.forum.feeds.get_mut(ch) {
+                        Rc::make_mut(&mut f.bodies).extend(bodies.iter().cloned());
+                    }
+                }
+                this.notify_forum(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn set_walking(&mut self, channel: &str, walking: bool, cx: &mut Context<Self>) {
+        let feed = self.forum.feeds.entry(channel.to_string()).or_default();
+        if feed.walking != walking {
+            feed.walking = walking;
+            feed.seq += 1;
+            if self.open.as_deref() == Some(channel) {
+                self.notify_forum(cx);
+            }
+        }
     }
 
     /// Re-reads `channel`'s feed; a read already running runs once more after it.
@@ -173,8 +236,9 @@ impl VectorApp {
     }
 
     fn feed_landed(&mut self, channel: String, res: Result<(Vec<ForumPost>, Vec<(String, Body)>), String>, cx: &mut Context<Self>) {
-        let Ok((posts, bodies)) = res else { return };
+        let Ok((mut posts, mut bodies)) = res else { return };
         let feed = self.forum.feeds.entry(channel.clone()).or_default();
+        bodies.extend(crate::forum::with_unsent(&self.store.borrow(), &channel, &mut posts, &feed.bodies));
         let changed = !feed.loaded || *feed.posts != posts || !bodies.is_empty();
         if *feed.posts != posts {
             feed.posts = Rc::new(posts);
@@ -259,6 +323,10 @@ impl VectorApp {
     /// The post `id`'s page, with every comment this device holds read in.
     pub(super) fn open_post(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
+        // Not on the relays yet: its page opens once it lands.
+        if self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).is_some_and(|p| crate::forum::unsent(&self.store.borrow(), &chat, p).is_some()) {
+            return;
+        }
         self.forum.post = Some(id.clone());
         self.forum.compose = None;
         self.mode_reset_for_thread(cx);
@@ -752,6 +820,13 @@ impl VectorApp {
                     let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, open.as_deref(), newest, slim, &on);
                     drop(s);
                     crate::media::pump(&media, weak.clone(), live, cx);
+                    let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
+                    if !autos.is_empty() {
+                        let app = weak.clone();
+                        cx.defer(move |cx| {
+                            app.update(cx, |app, cx| app.start_downloads(autos, cx)).ok();
+                        });
+                    }
                     let last = i + 1 == rows.len();
                     div().when(last, |d| d.pb(px(if slim { 76. } else { 24. }))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
                 })
@@ -815,11 +890,19 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
             }
             let blur = a.img_meta.as_ref().and_then(|m| media.thumb(&m.thumbhash));
             let veiled = crate::attachments::spoiler(a) || store.pictures_held(&ch.channel_id);
-            if !veiled && a.downloaded && !a.path.is_empty() {
-                let path = std::path::Path::new(&a.path);
-                let path = if path.is_absolute() { path.to_path_buf() } else { store.media_root.join(path) };
-                if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), crate::media::Source::File(path), &a.extension, size) {
-                    return Picture::Ready(image);
+            if !veiled {
+                if let Some(source) = crate::attachments::local_source(a, &store.media_root) {
+                    if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), source, &a.extension, size) {
+                        return Picture::Ready(image);
+                    }
+                } else if media.auto_download.on
+                    && !a.url.is_empty()
+                    && a.size > 0
+                    && a.size <= media.auto_download.limit
+                    && !media.failed.contains_key(&a.id)
+                    && media.auto_fired.insert(a.id.clone())
+                {
+                    media.auto_queue.push((ch.channel_id.clone(), p.id.clone(), a.id.clone()));
                 }
             }
             match blur {

@@ -237,6 +237,8 @@ pub enum ChatPersist {
     Quiet(Message),
     /// A Forum post state for `post`, kept whole: the feed judges it when read.
     PostState { post: String, row: crate::community::forum::StateRow, expiration: Option<u64> },
+    /// A post or comment stored by a build that dropped its title or thread: its Forum row only.
+    Thread(Message),
 }
 
 /// Apply an opened v2 [`ChatEvent`] to STATE (dedup + aggregate onto the SHARED
@@ -307,8 +309,12 @@ fn apply_chat_to_state_in(
             // DB dedup: a known inner id is already stored — don't re-ingest/re-emit (a
             // catch-up sweep re-fetches the whole page; in-memory STATE holds only a window).
             // A deleted one has no row left to find, so its tombstone answers instead.
-            if is_stored(&msg.id) || crate::state::was_message_deleted(&msg.id) {
+            if crate::state::was_message_deleted(&msg.id) {
                 return None;
+            }
+            if is_stored(&msg.id) {
+                let threaded = msg.title.is_some() || msg.thread.is_some();
+                return (threaded && !crate::db::threads::has_row(&msg.id)).then_some(ChatPersist::Thread(msg));
             }
             state.ensure_community_chat(channel_id);
             // Persist regardless of the STATE-add result: `event_exists` already proved
@@ -679,6 +685,13 @@ pub async fn persist_chat(channel_id: &str, outcome: &ChatPersist) {
             let _ = crate::db::events::save_message(channel_id, m).await;
         }
         ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
+        ChatPersist::Thread(m) => save_thread_row(channel_id, m),
+    }
+}
+
+fn save_thread_row(channel_id: &str, message: &Message) {
+    if let Err(e) = crate::db::threads::restore_thread_row(channel_id, message) {
+        crate::log_warn!("[v2 forum] couldn't restore a post's thread: {e}");
     }
 }
 
@@ -745,6 +758,7 @@ pub async fn notify_chat_outcome(handler: &dyn InboundEventHandler, channel_id: 
         }
         ChatPersist::Quiet(_) => {}
         ChatPersist::PostState { post, .. } => emit_post_changed(channel_id, &post),
+        ChatPersist::Thread(m) => emit_post_changed(channel_id, m.thread.as_deref().unwrap_or(&m.id)),
     }
 }
 
@@ -774,6 +788,7 @@ pub async fn persist_chat_page(channel_id: &str, outcomes: &[ChatPersist], sessi
         match outcome {
             ChatPersist::New(m) | ChatPersist::Quiet(m) => pending.push(m),
             ChatPersist::PostState { post, row, expiration } => save_post_state(channel_id, post, row, *expiration),
+            ChatPersist::Thread(m) => save_thread_row(channel_id, m),
             ChatPersist::Updated { message, edit_event: None } => reacted.push(message),
             ChatPersist::Updated { edit_event: Some(ev), .. } => save_edit_event(channel_id, ev).await,
             ChatPersist::Removed { id, .. } => {

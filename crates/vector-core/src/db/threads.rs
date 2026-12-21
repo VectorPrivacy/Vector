@@ -39,6 +39,22 @@ pub(super) fn insert_thread_row(
     Ok(())
 }
 
+/// Whether `id` has its Forum row.
+pub fn has_row(id: &str) -> bool {
+    super::get_db_connection_guard_static()
+        .ok()
+        .and_then(|c| c.prepare_cached("SELECT 1 FROM threads WHERE event_id = ?1").ok()?.query_row([id], |_| Ok(())).ok())
+        .is_some()
+}
+
+/// The Forum row of a message held without one: stored by a build that dropped its title or thread.
+pub fn restore_thread_row(chat_identifier: &str, message: &Message) -> Result<(), String> {
+    let chat_id = super::id_cache::get_chat_id_by_identifier(chat_identifier)?;
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    crate::crypto::seal_batch(|sealer| insert_thread_row(&conn, message, chat_id, sealer))
+}
+
 /// What `threads` holds for one message: its root, and a post's title and tags.
 pub(super) struct ThreadRow {
     root: String,

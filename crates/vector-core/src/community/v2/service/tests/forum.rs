@@ -262,3 +262,18 @@ async fn a_comment_rings_the_posts_author_and_whoever_it_answers() {
     ingest(&bed.relay, &held(&community), &general).await;
     assert_eq!(notice(&reply).await, Some(CommentNotice::Ping), "answering my comment");
 }
+
+#[tokio::test]
+async fn a_post_held_without_its_title_regains_it_when_read_again() {
+    let (bed, _owner, _member, community, general) = forum_bed("Old Build").await;
+    let id = post(&bed, &community, &general, "Kept", &[], vec![]).await.unwrap();
+    comment(&bed, &community, &general, &id, None, "first").await.unwrap();
+    let chat = crate::simd::hex::bytes_to_hex_32(&general.0);
+    crate::db::get_write_connection_guard_static().unwrap().execute("DELETE FROM threads", []).unwrap();
+    assert!(crate::db::threads::forum_posts(&chat).unwrap().is_empty(), "stored as a plain message, as a build without Forums kept it");
+    ingest(&bed.relay, &community, &general).await;
+    let posts = crate::db::threads::forum_posts(&chat).unwrap();
+    assert_eq!(posts.iter().map(|p| (p.id.as_str(), p.title.as_str(), p.comments)).collect::<Vec<_>>(), vec![(id.as_str(), "Kept", 1)]);
+    ingest(&bed.relay, &community, &general).await;
+    assert_eq!(crate::db::threads::forum_posts(&chat).unwrap().len(), 1, "a second read changes nothing");
+}

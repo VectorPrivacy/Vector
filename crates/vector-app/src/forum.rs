@@ -40,7 +40,9 @@ pub struct Feed {
     pub posts: Rc<Vec<ForumPost>>,
     pub bodies: Rc<HashMap<String, Body>>,
     pub loaded: bool,
-    /// Bumps whenever `posts` or `bodies` change.
+    /// Still walking back to the Forum's first post.
+    pub walking: bool,
+    /// Bumps whenever `posts`, `bodies` or `walking` change.
     pub seq: u64,
 }
 
@@ -52,6 +54,8 @@ pub enum FeedRow {
     /// One line of the gallery's cards, and how many it holds when full.
     Cards(Vec<usize>, usize),
     Empty(bool),
+    /// Older posts still on their way.
+    Loading,
 }
 
 /// A post's comments laid out as a tree, for the timeline's rows.
@@ -107,6 +111,8 @@ pub struct Forum {
     pub rows: Rc<Vec<FeedRow>>,
     rows_key: Option<(String, u64, bool, usize, Vec<String>, Vec<String>)>,
     pub loading: HashSet<String>,
+    /// Forums walking back to their first post now.
+    pub walks: HashSet<String>,
     /// Forums whose feed changed while a read was running: read once more after it.
     pub again: HashSet<String>,
     /// A post just sent, by channel and title: its page opens once the feed holds it.
@@ -135,6 +141,7 @@ impl Forum {
             rows: Rc::new(Vec::new()),
             rows_key: None,
             loading: HashSet::new(),
+            walks: HashSet::new(),
             again: HashSet::new(),
             await_post: None,
             jump_to: None,
@@ -264,10 +271,49 @@ pub fn feed_rows(feed: &Feed, newest: bool, filter: &[String], pinned: &[String]
         }
     }
     if rows.is_empty() && rest.is_empty() {
-        rows.push(FeedRow::Empty(!filter.is_empty()));
+        rows.push(if feed.walking && filter.is_empty() { FeedRow::Loading } else { FeedRow::Empty(!filter.is_empty()) });
+        return rows;
     }
     rows.extend(rest.into_iter().map(FeedRow::Post));
+    if feed.walking {
+        rows.push(FeedRow::Loading);
+    }
     rows
+}
+
+/// Posts of mine still sending or not sent, which the database won't hold until they land.
+pub fn with_unsent(store: &Store, channel: &str, posts: &mut Vec<ForumPost>, bodies: &HashMap<String, Body>) -> Vec<(String, Body)> {
+    let Some(chat) = store.chat(channel) else { return Vec::new() };
+    let mut out = Vec::new();
+    for m in chat.messages.iter().filter(|m| m.mine && (m.pending || m.failed) && m.thread.is_none()) {
+        let Some(title) = &m.title else { continue };
+        if posts.iter().any(|p| p.id == m.id || (p.mine && p.at == m.at && p.title == *title)) {
+            continue;
+        }
+        posts.push(ForumPost {
+            id: m.id.clone(),
+            title: title.clone(),
+            npub: m.npub.clone(),
+            mine: true,
+            at: m.at,
+            last_at: m.at,
+            last_npub: m.npub.clone(),
+            tags: m.forum_tags.clone(),
+            ..Default::default()
+        });
+        if !bodies.contains_key(&m.id) {
+            out.push((m.id.clone(), Body::of(m)));
+        }
+    }
+    out
+}
+
+/// A post of mine not on the relays yet: `Some(true)` once it failed.
+pub fn unsent(store: &Store, channel: &str, p: &ForumPost) -> Option<bool> {
+    if !p.mine {
+        return None;
+    }
+    store.chat(channel)?.messages.iter().rev().find(|m| m.id == p.id).filter(|m| m.pending || m.failed).map(|m| m.failed)
 }
 
 /// The comments of `post` among `messages`, depth first, oldest first among siblings: each
@@ -566,6 +612,15 @@ pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &Hash
                     .child(if *filtered { t::forum_empty_filtered() } else { t::forum_empty() }),
             )
             .into_any_element(),
+        FeedRow::Loading => div()
+            .py(px(if posts.is_empty() { 56. } else { 20. }))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(10.))
+            .child(div().size(px(16.)).child(crate::attachments::spinner(16., 2., 0.9, 0.3, white_a(0.1), white_a(0.55))))
+            .child(div().text_size(px(14.)).text_color(white_a(0.5)).child(t::forum_loading()))
+            .into_any_element(),
         FeedRow::Post(i) => match posts.get(*i) {
             Some(p) => post_row(store, p, ch, bodies.get(&p.id).map(|b| &b.excerpt), &pictures(p), open == Some(p.id.as_str()), newest, slim, on),
             None => div().into_any_element(),
@@ -679,9 +734,17 @@ fn byline(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedStr
 }
 
 /// Comments, then when the post went up or, sorted by activity, when it last saw some.
-fn footer(store: &Store, p: &ForumPost, newest: bool, participants: bool) -> gpui::Div {
+fn footer(store: &Store, p: &ForumPost, ch: &Channel, newest: bool, participants: bool) -> gpui::Div {
     let now = store.now_ms();
     let when = if newest || p.last_at <= p.at + 60_000 { crate::data::time_ago(now, p.at) } else { t::forum_active_ago(crate::data::time_ago(now, p.last_at)).to_string() };
+    if let Some(failed) = unsent(store, &ch.channel_id, p) {
+        let row = div().flex().items_center().gap(px(7.)).min_w_0().text_size(px(13.)).line_height(px(18.));
+        return if failed {
+            row.text_color(c(DANGER)).child(svg().path("icons/shield-alert.svg").size(px(14.)).text_color(c(DANGER))).child(t::forum_not_sent())
+        } else {
+            row.text_color(white_a(0.55)).child(div().size(px(13.)).child(crate::attachments::spinner(13., 1.6, 0.9, 0.3, white_a(0.1), white_a(0.6)))).child(t::forum_sending())
+        };
+    }
     div()
         .flex()
         .items_center()
@@ -752,7 +815,7 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
                 .children(tags)
                 .child(title_line(p, if slim { 16. } else { 17.5 }, if slim { 22. } else { 24. }, false))
                 .child(div().mt(px(6.)).child(byline(store, p, ch, excerpt)))
-                .child(div().mt(px(12.)).child(footer(store, p, newest, !slim))),
+                .child(div().mt(px(12.)).child(footer(store, p, ch, newest, !slim))),
         )
         .children(thumb)
         .into_any_element()
@@ -800,7 +863,7 @@ fn gallery_card(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&Sha
                 .child(title_line(p, 15.5, 22., true))
                 .child(div().flex_1().min_h(px(6.)))
                 .child(div().mt(px(4.)).min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::SEMIBOLD).text_color(colour).child(name))
-                .child(div().mt(px(8.)).child(footer(store, p, newest, false))),
+                .child(div().mt(px(8.)).child(footer(store, p, ch, newest, false))),
         )
         .into_any_element()
 }
@@ -1157,6 +1220,15 @@ mod tests {
         assert_eq!(feed_rows(&feed, true, &[], &[]), vec![FeedRow::Post(1), FeedRow::Post(2), FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["t1".into()], &["c".into()]), vec![FeedRow::Pinned, FeedRow::Post(2), FeedRow::Posts, FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["zz".into()], &[]), vec![FeedRow::Empty(true)]);
+    }
+
+    #[test]
+    fn a_forum_still_walking_says_so_where_its_older_posts_will_land() {
+        let walking = Feed { posts: Rc::new(vec![ForumPost { id: "a".into(), ..Default::default() }]), walking: true, ..Default::default() };
+        assert_eq!(feed_rows(&walking, true, &[], &[]), vec![FeedRow::Post(0), FeedRow::Loading]);
+        let empty = Feed { walking: true, ..Default::default() };
+        assert_eq!(feed_rows(&empty, true, &[], &[]), vec![FeedRow::Loading], "not \"no posts yet\" before the walk ends");
+        assert_eq!(feed_rows(&empty, true, &["t".into()], &[]), vec![FeedRow::Empty(true)]);
     }
 
     #[test]

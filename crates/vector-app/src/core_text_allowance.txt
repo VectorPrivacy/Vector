@@ -46,7 +46,7 @@ community/v2/service/outbox.rs 1
 community/v2/service/relocate.rs 11
 community/v2/service/sealing.rs 9
 community/v2/service/tests/control_sync.rs 10
-community/v2/service/tests/forum.rs 18
+community/v2/service/tests/forum.rs 20
 community/v2/service/tests/paged_walks.rs 6
 community/v2/service/tests/relay_reads.rs 3
 community/v2/service/tests/xdc_invite.rs 4
@@ -112,7 +112,7 @@ i2p/sam.rs 25
 i2p/tests.rs 63
 image_prep.rs 12
 inbox_relays.rs 22
-lib.rs 162
+lib.rs 166
 live_subs.rs 2
 macros.rs 8
 media/import.rs 14

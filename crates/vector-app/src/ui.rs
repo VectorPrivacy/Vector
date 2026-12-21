@@ -5224,6 +5224,10 @@ impl VectorApp {
                 if success {
                     media.refetched(&id);
                 }
+                drop(media);
+                if success && let Some(msg) = payload.get("msg_id").and_then(Value::as_str) {
+                    self.forum_file_landed(msg, cx);
+                }
             }
             "unread_counts_stale" => self.refresh_unread(cx),
             "forum_post_changed" => self.forum_post_changed(&chat_id, cx),

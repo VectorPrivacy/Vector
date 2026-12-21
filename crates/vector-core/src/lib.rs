@@ -3199,6 +3199,49 @@ impl VectorCore {
         Ok(count.new_messages)
     }
 
+    /// One step of a Forum's walk to its first post: posts sit under their comments, so the
+    /// newest pages a catch-up reads can hold none of them. Back-pages re-read what is held, which
+    /// restores the titles and threads a build that dropped them stored without. True once the
+    /// walk has reached the start; it resumes where it stopped.
+    pub async fn walk_forum_history(&self, channel_id: &str) -> Result<bool> {
+        let key = format!("forum_walk:{channel_id}");
+        let until = match crate::db::get_sql_setting(key.clone()).ok().flatten().and_then(|v| v.parse::<u64>().ok()) {
+            Some(0) => return Ok(true),
+            Some(at) => at,
+            None => crate::clock::now_secs() + 60,
+        };
+        let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        if crate::db::community::get_community_dissolved(&crate::simd::hex::bytes_to_hex_32(&id.0)).unwrap_or(false) {
+            return Ok(true);
+        }
+        let session = crate::db::current_session();
+        let my_pk = state::my_public_key().ok_or_else(|| VectorError::Other("not logged in".into()))?;
+        let community = crate::db::community::load_community_v2(&id).map_err(VectorError::Other)?.ok_or_else(|| VectorError::Other("unknown community".into()))?;
+        let ch = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        let transport = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+        // No floor and no held-page stop: the gap ledger vouches for messages, not their titles.
+        let (page, next, _) = crate::community::v2::service::fetch_channel_history_since_epoch(
+            &transport, &community, &ch, 50, 8, None, Some(until),
+            crate::community::transport::Evidence::Fast,
+            |_, _, _| true,
+            |_| Default::default(),
+            None,
+            &[],
+        )
+        .await
+        .map_err(VectorError::Other)?;
+        let (_, waiting) = Self::v2_ingest_chat_page_keeping(channel_id, my_pk, session.clone(), page).await;
+        if !waiting.is_empty() {
+            Self::v2_ingest_chat_page_waiting(channel_id, my_pk, session.clone(), waiting).await;
+        }
+        if !session.is_live() {
+            return Err(VectorError::Other("account changed".into()));
+        }
+        let next = next.filter(|n| *n < until);
+        let _ = crate::db::set_sql_setting(key, next.unwrap_or(0).to_string());
+        Ok(next.is_none())
+    }
+
     /// [`sync_community_channel`](Self::sync_community_channel) with a back-paging
     /// cursor: `before_secs` bounds the fetch to messages at or older than it.
     ///
@@ -4531,7 +4574,7 @@ impl VectorCore {
                         ChatPersist::New(m)
                         | ChatPersist::Updated { message: m, .. }
                         | ChatPersist::ReactionRemoved { message: m, .. } => Some(m),
-                        ChatPersist::Removed { .. } | ChatPersist::Quiet(_) | ChatPersist::PostState { .. } => None,
+                        ChatPersist::Removed { .. } | ChatPersist::Quiet(_) | ChatPersist::PostState { .. } | ChatPersist::Thread(_) => None,
                     })
                     .collect();
                 let _ = crate::db::events::populate_reply_contexts(quoted).await;
@@ -4541,9 +4584,15 @@ impl VectorCore {
             // stale until the channel was opened. Raw emits (no notification ping) — a boot
             // catch-up must not fire an OS ping per message. Headless consumers register no
             // emitter, so these are a no-op there. After the persists so nothing surfaces unsaved.
+            let mut rethreaded = false;
             for outcome in &outcomes {
                 match outcome {
                     ChatPersist::New(msg) => crate::traits::emit_message_new(channel_id, msg),
+                    ChatPersist::Thread(m) if !rethreaded => {
+                        rethreaded = true;
+                        crate::community::v2::inbound::emit_post_changed(channel_id, m.thread.as_deref().unwrap_or(&m.id));
+                    }
+                    ChatPersist::Thread(_) => {}
                     ChatPersist::Updated { message, .. }
                     | ChatPersist::ReactionRemoved { message, .. } => {
                         let mut message = message.clone();

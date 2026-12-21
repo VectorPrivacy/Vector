@@ -28,6 +28,12 @@ forum-pinned = Pinned
 forum-posts = Posts
 # Shown in a Forum with nothing posted yet.
 forum-empty = No posts yet. Start the first one.
+# Shown while a Forum's older posts are still being fetched.
+forum-loading = Loading posts…
+# Under a post of mine that is still going out.
+forum-sending = Sending…
+# Under a post of mine that failed to go out.
+forum-not-sent = Not sent
 # Shown when the tag filter hides every post.
 forum-empty-filtered = No posts carry these tags.
 # Clears the tag filter over a Forum's posts.
