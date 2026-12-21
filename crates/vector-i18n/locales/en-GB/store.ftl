@@ -212,6 +212,8 @@ store-steam-playing = Playing
 store-filter-programs = Programs
 # The Library's last row, and the title of its file picker.
 store-add-program = Add Program
+# Heading on the Library's Programs filter before any program has been picked.
+store-programs-empty = No programs yet
 # Under Add Program.
 store-add-program-hint = Pick a game's .exe to use the overlay over it
 # Tooltip on the bin beside a program in the Library.
