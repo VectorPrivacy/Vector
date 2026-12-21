@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use vector_core::calls::h264::Encoder;
 use vector_core::calls::i420;
@@ -159,6 +159,41 @@ pub struct Aac {
     pub priming: u32,
 }
 
+/// Time that passes only while the game is being captured, so a spell away from it takes no
+/// room in a clip.
+struct Clock {
+    started: Instant,
+    away: Duration,
+    away_since: Option<Instant>,
+}
+
+impl Clock {
+    fn us(&self, now: Instant) -> u64 {
+        (self.away_since.unwrap_or(now).saturating_duration_since(self.started).saturating_sub(self.away)).as_micros() as u64
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn set_live(&mut self, live: bool, now: Instant) {
+        if !live {
+            self.away_since.get_or_insert(now);
+        } else if let Some(since) = self.away_since.take() {
+            self.away += now.saturating_duration_since(since);
+        }
+    }
+}
+
+/// Cuts a clip to `keep_us` before its last picture. Pictures older than the one on screen at
+/// that moment are only needed to decode it, so they are squeezed into an instant.
+fn cut(frames: &mut [(Vec<u8>, u64, bool)], keep_us: u64) {
+    // Just over one tick of the MP4's 90 kHz clock.
+    const INSTANT_US: u64 = 12;
+    let from = frames.last().map_or(0, |f| f.1).saturating_sub(keep_us);
+    let Some(lead) = frames.iter().rposition(|f| f.1 <= from) else { return };
+    for (i, f) in frames[..=lead].iter_mut().enumerate() {
+        f.1 = from.saturating_sub((lead - i) as u64 * INSTANT_US);
+    }
+}
+
 enum Msg {
     Picture { bgra: Vec<u8>, w: usize, h: usize, stride: usize, at_us: u64 },
     Spec(Spec),
@@ -171,7 +206,7 @@ pub struct Replay {
     sound: Mutex<Sound>,
     /// Picture buffers the encoder is done with, for the next pictures to be read into.
     spare: Arc<Mutex<Vec<Vec<u8>>>>,
-    started: Instant,
+    clock: Mutex<Clock>,
     spec: Mutex<Spec>,
     last_us: Mutex<u64>,
 }
@@ -188,14 +223,34 @@ impl Replay {
             .spawn(move || encode_loop(rx, r, s, spec))
             .ok();
         let sound = Mutex::new(Sound { keep_us: u64::from(spec.secs) * 1_000_000, ..Sound::default() });
-        Arc::new(Replay { tx, ring, sound, spare, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+        Arc::new(Replay { tx, ring, sound, spare, clock: Mutex::new(Clock { started: Instant::now(), away: Duration::ZERO, away_since: None }), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+    }
+
+    fn now_us(&self) -> u64 {
+        self.clock.lock().map_or(0, |c| c.us(Instant::now()))
+    }
+
+    fn away(&self) -> bool {
+        self.clock.lock().is_ok_and(|c| c.away_since.is_some())
+    }
+
+    /// False while the game can't be captured: the replay's time stands still and its sound is
+    /// not kept, so clips join what came before to what came after.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn set_live(&self, live: bool) {
+        if let Ok(mut c) = self.clock.lock() {
+            c.set_live(live, Instant::now());
+        }
     }
 
     /// Whether a picture taken now would be kept: pictures beyond the frame rate are skipped
     /// before any copy is made.
     pub fn wants(&self) -> bool {
+        if self.away() {
+            return false;
+        }
         let fps = self.spec.lock().map_or(30, |s| s.fps).max(1);
-        let now = self.started.elapsed().as_micros() as u64;
+        let now = self.now_us();
         let last = self.last_us.lock().map_or(0, |l| *l);
         now >= last + 1_000_000 / u64::from(fps) - 2_000 || last == 0
     }
@@ -212,7 +267,7 @@ impl Replay {
     /// their own pictures.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn stamp(&self) -> u64 {
-        let at_us = self.started.elapsed().as_micros() as u64;
+        let at_us = self.now_us();
         if let Ok(mut l) = self.last_us.lock() {
             *l = at_us.max(1);
         }
@@ -241,7 +296,7 @@ impl Replay {
 
     /// A BGRA picture of the game now. Dropped when the encoder is behind.
     pub fn push_bgra(&self, bgra: Vec<u8>, w: usize, h: usize, stride: usize) {
-        let at_us = self.started.elapsed().as_micros() as u64;
+        let at_us = self.now_us();
         if let Ok(mut l) = self.last_us.lock() {
             *l = at_us.max(1);
         }
@@ -259,7 +314,10 @@ impl Replay {
 
     /// Game audio that just played: interleaved stereo at `rate`.
     pub fn push_audio(&self, rate: u32, pcm: &[i16]) {
-        let at_us = self.started.elapsed().as_micros() as u64;
+        if self.away() {
+            return;
+        }
+        let at_us = self.now_us();
         let pcm = resample(pcm, rate);
         if let Ok(mut s) = self.sound.lock() {
             s.push(at_us, pcm);
@@ -284,13 +342,14 @@ impl Replay {
 
     /// The ring as an MP4 at `path`; its length in seconds. Err when nothing is held yet.
     pub fn save(&self, path: &Path) -> Result<u32, String> {
-        let (frames, size): (Vec<(Vec<u8>, u64, bool)>, (usize, usize)) = {
+        let (mut frames, size, keep_us): (Vec<(Vec<u8>, u64, bool)>, (usize, usize), u64) = {
             let r = self.ring.lock().map_err(|_| "replay ring poisoned".to_string())?;
-            (r.frames.iter().map(|f| (f.data.clone(), f.at_us, f.key)).collect(), r.size)
+            (r.frames.iter().map(|f| (f.data.clone(), f.at_us, f.key)).collect(), r.size, r.keep_us)
         };
         if frames.len() < 2 {
             return Err("nothing recorded yet".into());
         }
+        cut(&mut frames, keep_us);
         let (from, to) = (frames[0].1, frames[frames.len() - 1].1);
         let pcm = self.sound.lock().ok().and_then(|s| s.window(from, to));
         let audio = pcm.and_then(|p| encode_audio(&p));
@@ -844,6 +903,36 @@ mod tests {
         let mut nv12 = Vec::new();
         mf_enc::to_nv12(&i420, 4, 2, &mut nv12);
         assert_eq!(nv12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 9, 11]);
+    }
+
+    fn pictures(times: &[u64]) -> Vec<(Vec<u8>, u64, bool)> {
+        times.iter().map(|&t| (Vec::new(), t, false)).collect()
+    }
+
+    #[test]
+    fn a_clip_is_no_longer_than_asked_however_far_back_its_keyframe_is() {
+        // A still spell: nothing arrived between the second picture and the third.
+        let mut f = pictures(&[0, 33_000, 90_000_000, 100_000_000]);
+        cut(&mut f, 30_000_000);
+        assert_eq!(f.iter().map(|f| f.1).collect::<Vec<_>>(), [69_999_988, 70_000_000, 90_000_000, 100_000_000]);
+
+        let mut short = pictures(&[5_000_000, 6_000_000]);
+        cut(&mut short, 30_000_000);
+        assert_eq!(short.iter().map(|f| f.1).collect::<Vec<_>>(), [5_000_000, 6_000_000]);
+    }
+
+    #[test]
+    fn time_away_from_the_game_does_not_pass() {
+        let t0 = Instant::now();
+        let at = |s| t0 + Duration::from_secs(s);
+        let mut c = Clock { started: t0, away: Duration::ZERO, away_since: None };
+        assert_eq!(c.us(at(10)), 10_000_000);
+        c.set_live(false, at(10));
+        c.set_live(false, at(20));
+        assert_eq!(c.us(at(50)), 10_000_000);
+        c.set_live(true, at(70));
+        c.set_live(true, at(71));
+        assert_eq!(c.us(at(75)), 15_000_000);
     }
 
     #[test]
