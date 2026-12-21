@@ -947,6 +947,7 @@ impl VectorApp {
                 .held()
                 .twemoji()
                 .decorated()
+                .format_bar()
                 .spellchecked()
                 .long_paste_as_file();
             let names = Rc::downgrade(&store);

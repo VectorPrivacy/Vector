@@ -17,6 +17,9 @@ use gpui::Hsla;
 
 use crate::theme::*;
 
+#[path = "fmtbar.rs"]
+mod fmtbar;
+
 /// What a keystroke edit was, for joining it to the undo step before.
 #[derive(Clone, Copy, PartialEq)]
 enum Keyed {
@@ -142,6 +145,9 @@ pub struct TextInput {
     alone: bool,
     /// Checked for spelling, as the webview's `spellcheck` does.
     spell: Option<Spelling>,
+    /// The bar over a selection, for the inputs that opt in.
+    fmt: Option<fmtbar::Bar>,
+    colors_unlocked: bool,
 }
 
 /// The misspelled words, for the content they were found in.
@@ -2305,6 +2311,7 @@ impl Render for TextInput {
                 )),
             )
         });
+        let bar = self.fmt_bar(window, cx);
         let role = if self.look.masked {
             gpui::accesskit::Role::PasswordInput
         } else if self.multiline.is_some() {
@@ -2405,6 +2412,7 @@ impl Render for TextInput {
             .text_color(self.look.color)
             .child(TextElement { input: cx.entity() })
             .children(menu)
+            .children(bar)
     }
 }
 
@@ -2528,6 +2536,8 @@ impl TextInput {
             deleting: false,
             alone: false,
             spell: None,
+            fmt: None,
+            colors_unlocked: false,
         }
     }
 
@@ -2952,6 +2962,7 @@ impl TextInput {
     /// Colour markup previews as it will send; `Some(true)` when a leading colour command
     /// is Vector's own here.
     pub fn set_colors(&mut self, colors: Option<bool>) -> bool {
+        self.colors_unlocked = colors.is_some();
         std::mem::replace(&mut self.colors, colors) != colors
     }
 

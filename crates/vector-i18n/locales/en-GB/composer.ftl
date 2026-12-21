@@ -37,6 +37,30 @@ composer-slide-cancel = Slide to cancel
 composer-hold-record = Hold to record
 composer-dictate = Turn into text
 
+## The bar that floats over selected text
+
+composer-fmt-bold = Bold
+composer-fmt-italic = Italic
+composer-fmt-underline = Underline
+composer-fmt-strike = Strikethrough
+composer-fmt-code = Code
+composer-fmt-spoiler = Spoiler
+composer-fmt-quote = Quote
+composer-fmt-color = Text colour
+composer-fmt-rainbow = Rainbow
+composer-fmt-gradient = Gradient
+composer-fmt-custom = Custom
+composer-fmt-clear = Remove colour
+composer-fmt-back = Back
+composer-fmt-wheel = Wheel
+composer-fmt-sliders = Sliders
+composer-fmt-brightness = Brightness
+# A short line shown in the chosen colour, so it can be judged.
+composer-fmt-sample = Sample text
+composer-fmt-swap = Swap the two ends
+composer-fmt-from = Gradient start
+composer-fmt-to = Gradient end
+
 ## The text box's right-click menu
 
 composer-spell-no-guesses = No Guesses Found
