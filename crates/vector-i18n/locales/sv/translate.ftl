@@ -54,9 +54,7 @@ settings-translate-into = Översätt meddelanden till
 
 settings-translate-engine = Motor
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Snabb och lätt, cirka { $size } per språk. Gjord av Mozilla för Firefox.
 
 settings-translate-recommended = Rekommenderas
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Välj ett språk
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Bättre översättningar på 102 språk, lite långsammare. En nedladdning på { $size }, gjord av Tencent.
 
 settings-translate-hy-slower = Fungerar på den här enheten, men långsamt.
 

@@ -54,9 +54,7 @@ settings-translate-into = Traduce mesajele în
 
 settings-translate-engine = Motor
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Rapid și ușor, aproximativ { $size } pe limbă. Creat de Mozilla pentru Firefox.
 
 settings-translate-recommended = Recomandat
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Alege o limbă
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Traduceri mai bune în 102 limbi, puțin mai lente. O singură descărcare de { $size }, realizat de Tencent.
 
 settings-translate-hy-slower = Funcționează pe acest dispozitiv, dar lent.
 

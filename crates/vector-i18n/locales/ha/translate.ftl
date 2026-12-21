@@ -54,9 +54,7 @@ settings-translate-into = Fassara Saƙonni Zuwa
 
 settings-translate-engine = Inji
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Mai sauri da sauƙi, kusan { $size } kowane harshe. Mozilla ce ta yi shi don Firefox.
 
 settings-translate-recommended = An Ba da Shawara
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Zaɓi Harshe
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Fassara mafi kyau a harsuna 102, da ɗan jinkiri. Saukewa ɗaya na { $size }, Tencent ne ya yi.
 
 settings-translate-hy-slower = Yana aiki a wannan na'ura, amma a hankali.
 

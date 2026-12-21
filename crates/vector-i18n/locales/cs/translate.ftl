@@ -54,9 +54,7 @@ settings-translate-into = Překládat zprávy do
 
 settings-translate-engine = Engine
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Rychlý a lehký, asi { $size } na jazyk. Vytvořil Mozilla pro Firefox.
 
 settings-translate-recommended = Doporučeno
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Vyber jazyk
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Lepší překlady ve 102 jazycích, o chvilku pomalejší. Jedno stažení o velikosti { $size }, od Tencent.
 
 settings-translate-hy-slower = Na tomto zařízení funguje, ale pomalu.
 

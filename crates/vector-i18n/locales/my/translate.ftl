@@ -54,9 +54,7 @@ settings-translate-into = မက်ဆေ့ချ်များကို ဘ�
 
 settings-translate-engine = အင်ဂျင်
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = မြန်ပြီး ပေါ့ပါးသည်၊ ဘာသာစကားတစ်ခုလျှင် ခန့်မှန်း { $size }။ Mozilla က Firefox အတွက် ဖန်တီးထားသည်။
 
 settings-translate-recommended = အကြံပြု
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = ဘာသာစကား ရွေးပါ
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = ဘာသာစကား 102 မျိုးတွင် ပိုကောင်းသော ဘာသာပြန်၊ အနည်းငယ် ပိုနှေးသည်။ { $size } ဒေါင်းလုဒ်တစ်ခု၊ Tencent ပြုလုပ်သည်။
 
 settings-translate-hy-slower = ဤစက်တွင် အလုပ်လုပ်သော်လည်း နှေးသည်။
 

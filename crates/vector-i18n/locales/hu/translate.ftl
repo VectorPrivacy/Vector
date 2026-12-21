@@ -54,9 +54,7 @@ settings-translate-into = Üzenetek fordítása erre
 
 settings-translate-engine = Motor
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Gyors és könnyű, nyelvenként kb. { $size }. A Mozilla készítette a Firefoxhoz.
 
 settings-translate-recommended = Ajánlott
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Válassz nyelvet
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Jobb fordítások 102 nyelven, egy pillanattal lassabb. Egyetlen { $size } méretű letöltés, a Tencent készítette.
 
 settings-translate-hy-slower = Működik ezen az eszközön, de lassan.
 

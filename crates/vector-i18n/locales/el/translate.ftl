@@ -54,9 +54,7 @@ settings-translate-into = Μετάφραση μηνυμάτων σε
 
 settings-translate-engine = Μηχανή
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Γρήγορη και ελαφριά, περίπου { $size } ανά γλώσσα. Δημιούργημα της Mozilla για το Firefox.
 
 settings-translate-recommended = Προτεινόμενο
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Επιλογή γλώσσας
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Καλύτερες μεταφράσεις σε 102 γλώσσες, λίγο πιο αργές. Μία λήψη { $size }, από την Tencent.
 
 settings-translate-hy-slower = Λειτουργεί σε αυτή τη συσκευή, αλλά αργά.
 

@@ -49,10 +49,9 @@ translate-mismatch = The download wasn't the file expected
 settings-translate-intro = Messages are translated on this device: nothing you translate is sent anywhere. Each language is downloaded once.
 settings-translate-into = Translate Messages Into
 settings-translate-engine = Engine
-# Firefox Translations is the name of Mozilla's translation models; keep it as it is.
-settings-translate-engine-firefox = Firefox Translations
+settings-translate-engine-fast = Fast
 # Under the engine's name. $size is like "37 MB".
-settings-translate-engine-firefox-detail = Fast and light, about { $size } a language. Made by Mozilla for Firefox.
+settings-translate-engine-fast-detail = Light and quick, about { $size } a language. Good for fast and low-power translations.
 settings-translate-recommended = Recommended
 settings-translate-languages = Downloaded Languages
 settings-translate-none = None yet. Translate a message, or add a language here.
@@ -63,12 +62,11 @@ settings-translate-add = Add a Language
 # $language is like "German", $size like "37 MB".
 settings-translate-add-detail = { $language } · { $size }
 settings-translate-choose = Choose a Language
-# Hy-MT3 is the name of Tencent's translation model; keep it as it is.
-settings-translate-engine-hy = Hy-MT3
+settings-translate-engine-high-quality = High Quality
 # Under the engine's name. $size is like "1.3 GB".
-settings-translate-engine-hy-detail = Better translations in 102 languages, a moment slower. One download of { $size }, made by Tencent.
-# Shown on Vector Web in place of the Hy-MT3 engine, which only the apps run.
-settings-translate-hy-web = Better translations in 102 languages. Get Vector for Windows, macOS, Linux or Android to use it.
+settings-translate-engine-high-quality-detail = More accurate translations in 102 languages, but slower. One download of { $size }.
+# Shown on Vector Web in place of the High Quality engine, which only the apps run.
+settings-translate-hy-web = More accurate translations in 102 languages. Get Vector for Windows, macOS, Linux or Android to use it.
 settings-translate-hy-slower = Works on this device, but slowly.
 settings-translate-hy-too-slow = This device is too slow for it.
 # $size is like "1.3 GB".

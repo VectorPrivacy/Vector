@@ -1309,9 +1309,9 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     let (hy_shown, hy_chosen, hy_recommended) = (false, false, false);
     col = col.child(group_label(&t::settings_translate_engine(), false)).child(engine_row(
         "translate-engine-firefox",
-        t::settings_translate_engine_firefox(),
+        t::settings_translate_engine_fast(),
         !hy_recommended,
-        t::settings_translate_engine_firefox_detail(size(typical)),
+        t::settings_translate_engine_fast_detail(size(typical)),
         None,
         hy_shown.then(|| check_mark(!hy_chosen)),
         (hy_shown && hy_chosen).then_some(false),
@@ -1325,7 +1325,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     {
         col = col.child(div().mt(px(6.)).opacity(0.6).child(engine_row(
             "translate-engine-hy",
-            t::settings_translate_engine_hy(),
+            t::settings_translate_engine_high_quality(),
             false,
             t::settings_translate_hy_web(),
             None,
@@ -1560,9 +1560,9 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
     };
     engine_row(
         "translate-engine-hy",
-        t::settings_translate_engine_hy(),
+        t::settings_translate_engine_high_quality(),
         recommended,
-        t::settings_translate_engine_hy_detail(size),
+        t::settings_translate_engine_high_quality_detail(size),
         note,
         Some(right),
         (usable && !chosen).then_some(true),

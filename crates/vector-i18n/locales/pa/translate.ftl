@@ -54,9 +54,7 @@ settings-translate-into = ਸੁਨੇਹਿਆਂ ਦਾ ਅਨੁਵਾਦ ਇ
 
 settings-translate-engine = ਇੰਜਣ
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = ਤੇਜ਼ ਅਤੇ ਹਲਕਾ, ਲਗਭਗ { $size } ਪ੍ਰਤੀ ਭਾਸ਼ਾ। Mozilla ਨੇ Firefox ਲਈ ਬਣਾਇਆ।
 
 settings-translate-recommended = ਸਿਫ਼ਾਰਸ਼ੀ
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = ਭਾਸ਼ਾ ਚੁਣੋ
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = 102 ਭਾਸ਼ਾਵਾਂ ਵਿੱਚ ਬਿਹਤਰ ਅਨੁਵਾਦ, ਥੋੜ੍ਹਾ ਹੌਲੀ। { $size } ਦੀ ਇੱਕ ਡਾਊਨਲੋਡ, Tencent ਵੱਲੋਂ ਬਣਾਇਆ।
 
 settings-translate-hy-slower = ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਚੱਲਦਾ ਹੈ, ਪਰ ਹੌਲੀ।
 

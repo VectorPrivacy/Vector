@@ -54,9 +54,7 @@ settings-translate-into = Terjemahake Pesen Menyang
 
 settings-translate-engine = Mesin
 
-settings-translate-engine-firefox = Firefox Translations
 
-settings-translate-engine-firefox-detail = Cepet lan entheng, kira-kira { $size } saben basa. Digawe Mozilla kanggo Firefox.
 
 settings-translate-recommended = Disaranake
 
@@ -74,9 +72,7 @@ settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Pilih Basa
 
-settings-translate-engine-hy = Hy-MT3
 
-settings-translate-engine-hy-detail = Terjemahan luwih apik ing 102 basa, rada luwih alon. Siji undhuhan { $size }, gaweane Tencent.
 
 settings-translate-hy-slower = Mlaku ing piranti iki, nanging alon.
 
