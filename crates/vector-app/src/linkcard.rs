@@ -405,7 +405,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         Some((cut, _)) => format!("{}…", description[..cut].trim_end()),
         None => description,
     };
-    if meta.og_image.is_none() && title.is_none() && description.is_empty() {
+    if post.is_none() && meta.og_image.is_none() && title.is_none() && description.is_empty() {
         return None;
     }
     let video = video(m, meta);

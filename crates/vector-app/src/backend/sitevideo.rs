@@ -5,7 +5,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
     Bluesky { actor: String, rkey: String },
     Mastodon { host: String, id: String },
@@ -14,7 +14,7 @@ pub enum Source {
     TwitchClip { slug: String },
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImgurKind {
     Image,
     Album,
