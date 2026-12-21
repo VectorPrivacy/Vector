@@ -1343,6 +1343,31 @@ pub fn poster(path: &std::path::Path, scale: f32) -> Option<Arc<RenderImage>> {
     ff::probe(input, scale)?.poster
 }
 
+/// The preview a video is sent with: its shown size and its first frame's thumbhash, so
+/// whoever receives it sees the picture before fetching a byte.
+pub fn send_preview(path: &std::path::Path) -> Option<vector_core::types::ImageMetadata> {
+    let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
+    preview_of(ff::probe(input, PREVIEW_SCALE)?)
+}
+
+/// [`send_preview`] of a video held in memory.
+pub fn send_preview_of(bytes: Arc<Vec<u8>>) -> Option<vector_core::types::ImageMetadata> {
+    preview_of(ff::probe_bytes(bytes, PREVIEW_SCALE)?)
+}
+
+/// A thumbhash reads 100 pixels a side at most.
+const PREVIEW_SCALE: f32 = 0.25;
+
+fn preview_of(info: Info) -> Option<vector_core::types::ImageMetadata> {
+    let poster = info.poster?;
+    let size = poster.size(0);
+    let mut bytes = poster.as_bytes(0)?.to_vec();
+    crate::media::swap_red_blue(&mut bytes);
+    let rgba = image::RgbaImage::from_raw(size.width.0 as u32, size.height.0 as u32, bytes)?;
+    let thumbhash = crate::util::generate_thumbhash_from_image(&image::DynamicImage::ImageRgba8(rgba))?;
+    Some(vector_core::types::ImageMetadata { thumbhash, width: info.w, height: info.h })
+}
+
 #[cfg(feature = "video")]
 #[path = "video_ffmpeg.rs"]
 mod ff;
@@ -1351,6 +1376,9 @@ mod ff;
 #[cfg(not(feature = "video"))]
 mod ff {
     use super::*;
+    pub fn probe_bytes(_: std::sync::Arc<Vec<u8>>, _: f32) -> Option<Info> {
+        None
+    }
     pub fn probe(_: AudioInput, _: f32) -> Option<Info> {
         None
     }

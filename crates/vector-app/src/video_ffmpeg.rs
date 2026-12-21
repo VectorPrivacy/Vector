@@ -670,8 +670,21 @@ fn seeks_afresh(input: &AudioInput) -> bool {
 }
 
 pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
+    probe_reader(Box::new(Reader(input.open().ok()?)), scale)
+}
+
+pub fn probe_bytes(bytes: std::sync::Arc<Vec<u8>>, scale: f32) -> Option<Info> {
+    struct Shared(std::sync::Arc<Vec<u8>>);
+    impl AsRef<[u8]> for Shared {
+        fn as_ref(&self) -> &[u8] {
+            &self.0
+        }
+    }
+    probe_reader(Box::new(std::io::Cursor::new(Shared(bytes))), scale)
+}
+
+fn probe_reader(reader: Box<dyn ReadSeek>, scale: f32) -> Option<Info> {
     let _trim = crate::trim::OnDrop;
-    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
     let (mut v, audio) = Video::open(reader, 1)?;
     let (w, h) = v.size();
     if w == 0 || h == 0 {
@@ -1017,6 +1030,17 @@ mod tests {
             let p = i.poster.expect("poster");
             assert_eq!((p.size(0).width.0, p.size(0).height.0), (640, 360), "{name}");
         }
+    }
+
+    #[test]
+    fn a_video_is_sent_with_its_shown_size_and_a_preview_of_its_first_frame() {
+        let path = format!("{}/reference/media/clip.mp4", env!("CARGO_MANIFEST_DIR"));
+        let from_file = super::super::send_preview(path.as_ref()).expect("preview");
+        assert_eq!((from_file.width, from_file.height), (640, 360));
+        assert!(crate::media::decode_thumbhash(&from_file.thumbhash).is_some());
+        let held = super::super::send_preview_of(std::sync::Arc::new(std::fs::read(&path).unwrap())).expect("preview");
+        assert_eq!(held.thumbhash, from_file.thumbhash);
+        assert!(super::super::send_preview_of(std::sync::Arc::new(b"not a video".to_vec())).is_none());
     }
 
     /// AV1 decodes through rav1d, whatever FFmpeg was built with: every frame, in order, and a
