@@ -322,7 +322,7 @@ async fn mastodon(host: &str, id: &str) -> Result<Found, String> {
 // ---- Imgur ---------------------------------------------------------------------------------
 
 /// Imgur's own web client id, which its public API accepts for reads.
-const IMGUR_CLIENT: &str = "Client-ID 546c25a59c58ad7";
+const IMGUR_CLIENT: &str = "Client-ID 546c25a59c58ad7"; // i18n-exempt: HTTP header value
 
 fn imgur_video(image: &Value) -> Option<Found> {
     if !image["type"].as_str()?.starts_with("video") && image["mp4"].is_null() {
@@ -346,7 +346,7 @@ async fn imgur_found(kind: ImgurKind, id: &str) -> Result<Found, String> {
     };
     let mut last = "Imgur: not found".to_string(); // i18n-exempt: developer error
     for p in paths {
-        match get_json(&format!("https://api.imgur.com/3/{p}/{id}"), &[("Authorization", IMGUR_CLIENT)]).await {
+        match get_json(&format!("https://api.imgur.com/3/{p}/{id}"), &[("Authorization", IMGUR_CLIENT)]).await { // i18n-exempt: HTTP header name
             Ok(body) => {
                 let data = &body["data"];
                 let first = data["images"].as_array().and_then(|a| a.first()).unwrap_or(data);
@@ -368,7 +368,7 @@ async fn giphy(id: &str, label: String) -> Result<Found, String> {
     // `giphy.mp4` is silent; the sized renditions carry a Clip's sound, and not every Clip has each.
     for name in ["giphy720p.mp4", "giphy480p.mp4", "giphy360p.mp4"] {
         let mp4 = format!("https://media.giphy.com/media/{id}/{name}");
-        let r = vector_core::net::proxied_request(&client, reqwest::Method::GET, &mp4).await.header("Range", "bytes=0-15").send().await.map_err(|e| e.to_string())?;
+        let r = vector_core::net::proxied_request(&client, reqwest::Method::GET, &mp4).await.header("Range", "bytes=0-15").send().await.map_err(|e| e.to_string())?; // i18n-exempt: HTTP header
         if r.status().is_success() {
             return Ok(Found {
                 mp4,
@@ -389,10 +389,10 @@ const TWITCH_CLIENT: &str = "kimne78kx3ncx6brgo4mv6wki5h1ko";
 
 async fn twitch_clip(slug: &str) -> Result<Found, String> {
     let body = json!({
-        "query": "query($s:ID!){clip(slug:$s){title durationSeconds thumbnailURL broadcaster{displayName} game{name} videoQualities{quality sourceURL} playbackAccessToken(params:{platform:\"web\",playerType:\"site\"}){signature value}}}",
+        "query": "query($s:ID!){clip(slug:$s){title durationSeconds thumbnailURL broadcaster{displayName} game{name} videoQualities{quality sourceURL} playbackAccessToken(params:{platform:\"web\",playerType:\"site\"}){signature value}}}", // i18n-exempt: GraphQL query
         "variables": { "s": slug },
     });
-    let r = request(reqwest::Method::POST, "https://gql.twitch.tv/gql", &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?;
+    let r = request(reqwest::Method::POST, "https://gql.twitch.tv/gql", &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?; // i18n-exempt: HTTP header name
     let v: Value = r.json().await.map_err(|e| e.to_string())?;
     let clip = &v["data"]["clip"];
     let token = &clip["playbackAccessToken"];
