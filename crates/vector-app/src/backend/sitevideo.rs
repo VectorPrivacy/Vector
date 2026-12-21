@@ -10,7 +10,7 @@ pub enum Source {
     Bluesky { actor: String, rkey: String },
     Mastodon { host: String, id: String },
     Imgur { kind: ImgurKind, id: String },
-    Giphy { id: String },
+    Giphy { id: String, label: String },
     TwitchClip { slug: String },
 }
 
@@ -90,7 +90,10 @@ pub fn detect(href: &str) -> Option<Source> {
         },
         // Only Clips carry sound; every other Giphy link is a GIF, shown bare (`giphy_gif`).
         "giphy.com" => match seg.as_slice() {
-            ["clips", slug] => giphy_id(slug).map(|id| Source::Giphy { id }),
+            ["clips", slug] => giphy_id(slug).map(|id| {
+                let label = slug.strip_suffix(id.as_str()).unwrap_or_default().trim_end_matches('-').replace('-', " ");
+                Source::Giphy { id, label }
+            }),
             _ => None,
         },
         "clips.twitch.tv" => match seg.as_slice() {
@@ -172,7 +175,7 @@ pub async fn resolve(source: Source) -> Result<Found, String> {
         Source::Bluesky { actor, rkey } => bluesky(&actor, &rkey).await,
         Source::Mastodon { host, id } => mastodon(&host, &id).await,
         Source::Imgur { kind, id } => imgur_found(kind, &id).await,
-        Source::Giphy { id } => giphy(&id).await,
+        Source::Giphy { id, label } => giphy(&id, label).await,
         Source::TwitchClip { slug } => twitch_clip(&slug).await,
     }
 }
@@ -358,15 +361,23 @@ async fn imgur_found(kind: ImgurKind, id: &str) -> Result<Found, String> {
 
 // ---- Giphy ---------------------------------------------------------------------------------
 
-async fn giphy(id: &str) -> Result<Found, String> {
-    let mp4 = format!("https://media.giphy.com/media/{id}/giphy.mp4");
-    // A short ranged read says whether the id has a video at all.
+async fn giphy(id: &str, label: String) -> Result<Found, String> {
     let client = vector_core::net::build_http_client(std::time::Duration::from_secs(10))?;
-    let r = vector_core::net::proxied_request(&client, reqwest::Method::GET, &mp4).await.header("Range", "bytes=0-15").send().await.map_err(|e| e.to_string())?;
-    if !r.status().is_success() {
-        return Err(format!("Giphy: {}", r.status())); // i18n-exempt: developer error
+    // `giphy.mp4` is silent; the sized renditions carry a Clip's sound, and not every Clip has each.
+    for name in ["giphy720p.mp4", "giphy480p.mp4", "giphy360p.mp4"] {
+        let mp4 = format!("https://media.giphy.com/media/{id}/{name}");
+        let r = vector_core::net::proxied_request(&client, reqwest::Method::GET, &mp4).await.header("Range", "bytes=0-15").send().await.map_err(|e| e.to_string())?;
+        if r.status().is_success() {
+            return Ok(Found {
+                mp4,
+                poster: Some(format!("https://media.giphy.com/media/{id}/giphy_s.gif")),
+                title: Some("GIPHY Clip".into()), // i18n-exempt: brand name
+                description: (!label.is_empty()).then_some(label),
+                ..Default::default()
+            });
+        }
     }
-    Ok(Found { mp4, poster: Some(format!("https://media.giphy.com/media/{id}/giphy_s.gif")), ..Default::default() })
+    Err("Giphy: no Clip video".into()) // i18n-exempt: developer error
 }
 
 // ---- Twitch clips ----------------------------------------------------------------------------
@@ -447,7 +458,10 @@ mod tests {
         assert_eq!(giphy_gif("https://giphy.com/clips/a-3o7TKSjRrfIPjeiVyM"), None);
         assert_eq!(detect("https://giphy.com/gifs/3o7TKSjRrfIPjeiVyM"), None);
         assert_eq!(detect("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif"), None);
-        assert_eq!(detect("https://giphy.com/clips/a-3o7TKSjRrfIPjeiVyM"), Some(Source::Giphy { id: "3o7TKSjRrfIPjeiVyM".into() }));
+        assert_eq!(
+            detect("https://giphy.com/clips/studio-hello-there-3o7TKSjRrfIPjeiVyM"),
+            Some(Source::Giphy { id: "3o7TKSjRrfIPjeiVyM".into(), label: "studio hello there".into() })
+        );
     }
 
     #[test]
