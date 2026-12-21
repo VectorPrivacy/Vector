@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, Context, Focusable as _, Window, div, px};
+use gpui::{AnyElement, Context, Focusable as _, SharedString, Window, div, px};
 
 use super::{MenuAct, VectorApp};
 use crate::backend;
@@ -16,6 +16,7 @@ use crate::forum::{Act, Body, Compose, EditPost, Picture};
 use crate::kit;
 use crate::t;
 use vector_core::community::forum::{MAX_POST_TAGS, PostStateChange};
+use vector_core::Message;
 use vector_core::db::threads::ForumPost;
 
 /// What a Forum's chat pane shows.
@@ -313,11 +314,44 @@ impl VectorApp {
         }
     }
 
-    /// `forum_post_changed`: a post's title, tags or lock may have moved.
+    /// `forum_post_changed`: a post's title, tags or lock may have moved, or its comments found.
     pub(super) fn forum_post_changed(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.forum.feeds.contains_key(chat) {
             self.load_feed(chat.to_string(), cx);
         }
+        if let (Some(open), Some(Mode::Post(post))) = (self.open.clone().filter(|o| o.as_ref() == chat), self.forum_mode()) {
+            self.load_thread(open, post, cx);
+        }
+    }
+
+    /// The post's messages into the chat: new ones added, held ones given the post they answer,
+    /// which a copy read before its Forum row existed lacks.
+    fn merge_thread(&mut self, chat: &str, views: Vec<Message>) -> usize {
+        let mut store = self.store.borrow_mut();
+        let Some(c) = store.chat_mut(chat) else { return 0 };
+        let at: HashMap<String, usize> = c.messages.iter().enumerate().map(|(i, m)| (m.id.clone(), i)).collect();
+        let mut changed = 0;
+        let mut fresh = Vec::new();
+        for v in views {
+            match at.get(&v.id) {
+                Some(&i) => {
+                    let m = &mut c.messages[i];
+                    if m.thread != v.thread || m.title != v.title {
+                        m.thread = v.thread;
+                        m.title = v.title;
+                        m.forum_tags = v.forum_tags;
+                        changed += 1;
+                    }
+                }
+                None => fresh.push(v),
+            }
+        }
+        if !fresh.is_empty() {
+            changed += fresh.len();
+            c.messages.extend(fresh);
+            c.messages.sort_by_key(|m| m.at);
+        }
+        changed
     }
 
     /// The post `id`'s page, with every comment this device holds read in.
@@ -335,6 +369,11 @@ impl VectorApp {
             self.read_post(&chat, &id, at, cx);
         }
         self.notify_forum(cx);
+        self.load_thread(chat, id, cx);
+    }
+
+    /// Reads the open post and its comments in from the database.
+    fn load_thread(&mut self, chat: SharedString, id: String, cx: &mut Context<Self>) {
         if !self.live {
             return;
         }
@@ -347,7 +386,7 @@ impl VectorApp {
                     return;
                 }
                 let last = views.iter().map(|m| m.at).max();
-                if this.merge_messages(&chat, views) > 0 {
+                if this.merge_thread(&chat, views) > 0 {
                     this.relayout_thread(false, cx);
                 }
                 if let Some(at) = last {
