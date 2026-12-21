@@ -21196,7 +21196,7 @@ impl VectorApp {
             } else {
                 None
             }
-            .unwrap_or(10_485_760),
+            .unwrap_or(52_428_800),
             video_quality: crate::message::video_quality(),
             clearing: false,
             moving: None,
@@ -23178,7 +23178,7 @@ impl VectorApp {
                         replay = before != crate::motion::plays();
                     }
                     "auto-limit" => {
-                        let bytes: u64 = value.parse().unwrap_or(10_485_760);
+                        let bytes: u64 = value.parse().unwrap_or(52_428_800);
                         s.auto_limit = bytes;
                         self.media.borrow_mut().auto_download.limit = bytes;
                         if self.live {

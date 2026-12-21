@@ -355,7 +355,7 @@ pub fn edit_synced(
 
 /// Auto-download (enabled, limit), migrating the pre-split single limit where 0 meant off.
 pub fn auto_download() -> (bool, u64) {
-    const DEFAULT: u64 = 10_485_760;
+    const DEFAULT: u64 = 52_428_800;
     const MIN: u64 = 1_048_576;
     let get = |k: &str| {
         vector_core::db::get_sql_setting(k.to_string())
