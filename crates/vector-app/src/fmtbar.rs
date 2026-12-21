@@ -8,6 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::*;
+use web_time::Instant;
 use gpui::{AnyElement, Anchor, Bounds, Context, Hsla, MouseButton, Pixels, Point, RenderImage, SharedString, Window, div, point, px};
 
 use super::TextInput;
@@ -20,6 +21,12 @@ const ROW_H: f32 = 44.;
 const GAP: f32 = 22.;
 const TALLEST: f32 = 470.;
 const WHEEL: f32 = 132.;
+const CARD_BG: u32 = 0x161618;
+/// A panel opening, closing or giving way to another; a thumb gliding to a picked colour.
+const MOVE_SECS: f32 = 0.2;
+const LEAVE_SECS: f32 = 0.12;
+/// How far a page slides in from.
+const SLIDE: f32 = 24.;
 
 /// The swatches offered first.
 const PRESETS: [&str; 12] = [
@@ -46,6 +53,64 @@ pub enum Pick {
 struct Place {
     x: Pixels,
     at: Option<(Pixels, bool)>,
+}
+
+/// A value eased toward its latest target from wherever it stands; the first target is taken as is.
+#[derive(Clone, Copy, Default)]
+struct Glide {
+    from: f32,
+    to: f32,
+    at: Option<Instant>,
+}
+
+impl Glide {
+    fn value(&self, secs: f32) -> f32 {
+        let t = self.at.map_or(1., |at| progress(at, secs));
+        self.from + (self.to - self.from) * t
+    }
+
+    /// The value now and whether it is still moving; `secs` of 0 snaps.
+    fn toward(&mut self, to: f32, secs: f32) -> (f32, bool) {
+        if self.at.is_none() || secs <= 0. || crate::motion::reduced() {
+            *self = Self { from: to, to, at: Some(Instant::now()) };
+            return (to, false);
+        }
+        if self.to != to {
+            *self = Self { from: self.value(secs), to, at: Some(Instant::now()) };
+        }
+        let moving = self.from != self.to && progress(self.at.unwrap_or_else(Instant::now), secs) < 1.;
+        (if moving { self.value(secs) } else { to }, moving)
+    }
+}
+
+/// How far a move that started `at` has come, decelerating.
+fn progress(at: Instant, secs: f32) -> f32 {
+    if crate::motion::reduced() {
+        return 1.;
+    }
+    let left = 1. - (at.elapsed().as_secs_f32() / secs).min(1.);
+    1. - left * left * left
+}
+
+/// A page's depth, for which way it slides.
+fn depth(page: Page) -> u8 {
+    match page {
+        Page::Bar => 0,
+        Page::Colors => 1,
+        Page::Custom | Page::Gradient => 2,
+    }
+}
+
+/// `el` sliding in from the side `dir` points to, out of the card's own colour.
+fn slide_in(el: AnyElement, dir: f32, t: f32) -> AnyElement {
+    if t >= 1. {
+        return el;
+    }
+    div()
+        .relative()
+        .child(gpui::zoom(el).shift(dir * SLIDE * (1. - t), 0.))
+        .child(div().absolute().inset_0().bg(c(CARD_BG).opacity(1. - t)))
+        .into_any_element()
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -81,6 +146,37 @@ pub struct Bar {
     wheel: Rc<Cell<Bounds<Pixels>>>,
     value: Rc<Cell<Bounds<Pixels>>>,
     channels: [Rc<Cell<Bounds<Pixels>>>; 3],
+    motion: Motion,
+}
+
+/// What the card's transitions remember between frames.
+#[derive(Default)]
+struct Motion {
+    /// The open panel's height, and the height its page last laid out at.
+    height: Glide,
+    tall: Rc<Cell<Pixels>>,
+    /// The page and picker last drawn: a closing panel keeps drawing its page.
+    page: Option<Page>,
+    pick: Option<Pick>,
+    page_in: Option<(Instant, f32)>,
+    pick_in: Option<(Instant, f32)>,
+    /// The pill under the Wheel and Sliders tabs, and the boxes it moves between.
+    pill: Glide,
+    tabs_box: Rc<Cell<Bounds<Pixels>>>,
+    tabs: [Rc<Cell<Bounds<Pixels>>>; 2],
+    /// Wheel x and y, brightness, then R, G and B.
+    thumbs: [Glide; 6],
+    /// The card as last drawn, for fading it out once its selection is gone.
+    last: Option<Snapshot>,
+    left: Option<Instant>,
+}
+
+#[derive(Clone)]
+struct Snapshot {
+    at: Point<Pixels>,
+    above: bool,
+    content: SharedString,
+    sel: Range<usize>,
 }
 
 impl Default for Bar {
@@ -99,7 +195,18 @@ impl Default for Bar {
             wheel: cell(),
             value: cell(),
             channels: [cell(), cell(), cell()],
+            motion: Motion::default(),
         }
+    }
+}
+
+impl Bar {
+    fn reset(&mut self) {
+        self.page = Page::Bar;
+        self.drag = None;
+        self.live = false;
+        self.placed = None;
+        self.motion = Motion::default();
     }
 }
 
@@ -214,13 +321,12 @@ impl TextInput {
 
     pub(super) fn fmt_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         if !self.fmt_shown(window) {
-            if let Some(f) = self.fmt.as_mut() {
-                f.page = Page::Bar;
-                f.drag = None;
-                f.live = false;
-                f.placed = None;
+            return self.fmt_leaving(window, cx);
+        }
+        if let Some(f) = self.fmt.as_mut() {
+            if f.motion.left.is_some() {
+                f.reset();
             }
-            return None;
         }
         let sel = self.selected_range.clone();
         let mut pinned = None;
@@ -248,14 +354,35 @@ impl TextInput {
             }
         };
         let (x, (y, above)) = (place.x, place.at.unwrap_or_else(|| (self.fmt_field().top() - px(GAP), true)));
-        let margin = px(8.);
-        let corner = if above { Anchor::BottomLeft } else { Anchor::TopLeft };
-        let card = self.fmt_card(above, cx);
-        Some(
-            gpui::deferred(gpui::anchored().position(point(x, y)).anchor(corner).snap_to_window_with_margin(margin).child(card))
-                .with_priority(3)
-                .into_any_element(),
-        )
+        let content = self.content.clone();
+        let sel = self.selected_range.clone();
+        let shot = Snapshot { at: point(x, y), above, content, sel };
+        if let Some(f) = self.fmt.as_mut() {
+            f.motion.last = Some(shot.clone());
+        }
+        let card = self.fmt_card(&shot, window, cx);
+        let lift = if above { 8. } else { -8. };
+        let card = crate::kit::rise("fmt-in", card, 160, (0., lift, 0.96), crate::kit::bezier(0.2, 0., 0., 1.));
+        Some(fmt_float(&shot, card))
+    }
+
+    /// The card fading out where it stood, deaf to the pointer.
+    fn fmt_leaving(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let f = self.fmt.as_mut()?;
+        f.drag = None;
+        f.live = false;
+        let shot = f.motion.last.clone()?;
+        let t = progress(*f.motion.left.get_or_insert_with(Instant::now), LEAVE_SECS);
+        if t >= 1. {
+            f.reset();
+            return None;
+        }
+        window.request_animation_frame();
+        let card = self.fmt_card(&shot, window, cx);
+        let drop = if shot.above { 6. } else { -6. };
+        let ghost = div().relative().child(card).child(div().absolute().inset_0().occlude());
+        let ghost = gpui::zoom(ghost).scale(1. - 0.04 * t).shift(0., drop * t).opacity(1. - t);
+        Some(fmt_float(&shot, ghost.into_any_element()))
     }
 
     /// Where the card goes for the current selection, fitted for its tallest page so that
@@ -284,28 +411,22 @@ impl TextInput {
         Some(Place { x, at })
     }
 
-    fn fmt_card(&mut self, above: bool, cx: &mut Context<Self>) -> AnyElement {
-        let content = self.content.clone();
-        let sel = self.selected_range.clone();
+    fn fmt_card(&mut self, shot: &Snapshot, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let Snapshot { above, ref content, ref sel, .. } = *shot;
         let page = self.fmt.as_ref().map_or(Page::Bar, |f| f.page);
         let unlocked = self.colors_unlocked;
-        let painted = marks::painted(&content, &sel);
+        let painted = marks::painted(content, sel);
         let on = [
-            marks::is_on(&content, &sel, "**"),
-            marks::is_on(&content, &sel, "*"),
-            marks::is_on_pair(&content, &sel, "<u>", "</u>"),
-            marks::is_on(&content, &sel, "~~"),
-            marks::is_on(&content, &sel, "`"),
-            marks::is_on(&content, &sel, "||"),
-            marks::is_quoted(&content, &sel),
+            marks::is_on(content, sel, "**"),
+            marks::is_on(content, sel, "*"),
+            marks::is_on_pair(content, sel, "<u>", "</u>"),
+            marks::is_on(content, sel, "~~"),
+            marks::is_on(content, sel, "`"),
+            marks::is_on(content, sel, "||"),
+            marks::is_quoted(content, sel),
         ];
         let row = self.fmt_row(on, unlocked, page != Page::Bar, painted.as_ref(), cx);
-        let panel = match page {
-            Page::Bar => None,
-            Page::Colors => Some(self.fmt_colors(painted.as_ref(), cx)),
-            Page::Custom => Some(self.fmt_custom(cx)),
-            Page::Gradient => Some(self.fmt_gradient(cx)),
-        };
+        let panel = self.fmt_panel(painted.as_ref(), window, cx);
         let rule = panel.is_some().then(|| div().h(px(1.)).w_full().bg(white_a(0.06)));
         let mut card = div()
             .id("format-bar")
@@ -313,7 +434,7 @@ impl TextInput {
             .flex()
             .flex_col()
             .rounded(px(12.))
-            .bg(c(0x161618))
+            .bg(c(CARD_BG))
             .border_1()
             .border_color(c(0x393b3c))
             .overflow_hidden()
@@ -337,6 +458,69 @@ impl TextInput {
             card = card.child(row).children(rule).children(panel);
         }
         card.into_any_element()
+    }
+
+    /// The open page at its height of the moment: it grows out of the row, morphs from one page
+    /// to the next, and folds back into the row on closing.
+    fn fmt_panel(&mut self, painted: Option<&Paint>, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let f = self.fmt.as_mut()?;
+        let open = f.page != Page::Bar;
+        let m = &mut f.motion;
+        let tall = if open { f32::from(m.tall.get()) } else { 0. };
+        let (height, moving) = m.height.toward(tall, MOVE_SECS);
+        if moving {
+            window.request_animation_frame();
+        }
+        if open {
+            if let Some(was) = m.page.filter(|was| *was != f.page) {
+                // Out of the closed row the growth is the entrance; between pages, a slide.
+                let dir = if height <= 0. { 0. } else if depth(f.page) > depth(was) { 1. } else { -1. };
+                m.page_in = Some((Instant::now(), dir));
+                m.pick_in = None;
+            } else if m.pick.is_some_and(|was| was != f.pick) {
+                m.pick_in = Some((Instant::now(), if f.pick == Pick::Sliders { 1. } else { -1. }));
+            }
+            m.page = Some(f.page);
+            m.pick = Some(f.pick);
+        } else if height <= 0.5 {
+            m.page = None;
+            return None;
+        }
+        let page = m.page?;
+        let mut t = 1.;
+        let mut dir = 0.;
+        if let Some((at, d)) = m.page_in {
+            t = progress(at, MOVE_SECS);
+            dir = d;
+            if t >= 1. {
+                m.page_in = None;
+            } else {
+                window.request_animation_frame();
+            }
+        }
+        let full = f32::from(m.tall.get()).max(1.);
+        let into = m.tall.clone();
+        let body = match page {
+            Page::Bar => return None,
+            Page::Colors => self.fmt_colors(painted, cx),
+            Page::Custom => self.fmt_custom(window, cx),
+            Page::Gradient => self.fmt_gradient(window, cx),
+        };
+        let measure = gpui::canvas(
+            move |b, window, _| {
+                if into.get() != b.size.height {
+                    into.set(b.size.height);
+                    window.request_animation_frame();
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0();
+        let inner = div().relative().flex_shrink_0().child(slide_in(body, dir, t)).child(measure);
+        // A closing page dims as it goes, and takes no more presses.
+        let shut = (!open).then(|| div().absolute().inset_0().occlude().bg(c(CARD_BG).opacity(1. - (height / full).min(1.))));
+        Some(div().relative().flex().flex_col().overflow_hidden().h(px(height)).child(inner).children(shut).into_any_element())
     }
 
     fn fmt_button(&self, id: &'static str, icon: &'static str, tip: SharedString, on: bool, cx: &mut Context<Self>, act: Act) -> AnyElement {
@@ -423,7 +607,13 @@ impl TextInput {
             }
             Act::Colors => {
                 if let Some(f) = self.fmt.as_mut() {
-                    f.page = if f.page == Page::Bar { Page::Colors } else { Page::Bar };
+                    if f.page == Page::Bar {
+                        // Measured afresh, so it grows to this page's height and no other's.
+                        f.motion.tall.set(px(0.));
+                        f.page = Page::Colors;
+                    } else {
+                        f.page = Page::Bar;
+                    }
                     f.drag = None;
                     f.live = false;
                 }
@@ -692,9 +882,30 @@ impl TextInput {
     }
 
     fn fmt_header(&self, title: SharedString, extra: Option<AnyElement>, cx: &mut Context<Self>) -> AnyElement {
-        let pick = self.fmt.as_ref().map_or(Pick::Wheel, |f| f.pick);
-        let tab = |id: &'static str, label: SharedString, me: Pick, cx: &mut Context<Self>| {
+        let Some(f) = self.fmt.as_ref() else { return div().into_any_element() };
+        let pick = f.pick;
+        let (boxed, ends) = (f.motion.tabs_box.clone(), f.motion.tabs.clone());
+        let slid = f.motion.pill.value(MOVE_SECS);
+        let (from, a, b) = (boxed.get(), ends[0].get(), ends[1].get());
+        let measured = a.size.width > px(0.) && b.size.width > px(0.);
+        let pill = measured.then(|| {
+            let mix = |a: Pixels, b: Pixels| a + (b - a) * slid;
             div()
+                .absolute()
+                .left(mix(a.origin.x, b.origin.x) - from.origin.x)
+                .top(a.origin.y - from.origin.y)
+                .w(mix(a.size.width, b.size.width))
+                .h(a.size.height)
+                .rounded(px(6.))
+                .bg(white_a(0.12))
+        });
+        let tab = |id: &'static str, label: SharedString, me: Pick, cx: &mut Context<Self>| {
+            // How much of the pill is under this tab.
+            let lit = if me == Pick::Sliders { slid } else { 1. - slid };
+            let grey = 0xb2 as f32 + (0xff - 0xb2) as f32 * lit;
+            let grey = grey.round() as u8;
+            div()
+                .relative()
                 .id(id)
                 .role(gpui::Role::Button)
                 .px(px(10.))
@@ -704,7 +915,9 @@ impl TextInput {
                 .rounded(px(6.))
                 .text_size(px(12.))
                 .cursor_pointer()
-                .when(pick == me, |d| d.bg(white_a(0.12)).text_color(c(0xffffff)))
+                .text_color(ca(grey, grey, grey, 1.))
+                .when(!measured && pick == me, |d| d.bg(white_a(0.12)))
+                .child(record_moved(ends[me as usize].clone()))
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, _, _, cx| {
@@ -750,10 +963,13 @@ impl TextInput {
                     .children(extra)
                     .child(
                         div()
+                            .relative()
                             .flex()
                             .p(px(2.))
                             .rounded(px(8.))
                             .bg(white_a(0.05))
+                            .children(pill)
+                            .child(record_moved(boxed))
                             .child(tab("fmt-wheel", crate::t::composer_fmt_wheel(), Pick::Wheel, cx))
                             .child(tab("fmt-sliders", crate::t::composer_fmt_sliders(), Pick::Sliders, cx)),
                     ),
@@ -762,9 +978,44 @@ impl TextInput {
     }
 
     /// The wheel or the three sliders, for the colour being edited.
-    fn fmt_picker(&self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(f) = self.fmt.as_ref() else { return div().into_any_element() };
+    fn fmt_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let hsv = self.fmt_colour();
+        let rgb = rgb_of(hsv);
+        let Some(f) = self.fmt.as_mut() else { return div().into_any_element() };
+        // Thumbs glide to a picked colour and stick to a dragging pointer. Both pickers' are
+        // kept current, so switching between them shows no stale travel.
+        let secs = if f.drag.is_some() { 0. } else { MOVE_SECS };
+        let at = [
+            hsv[1] * hsv[0].to_radians().cos(),
+            hsv[1] * hsv[0].to_radians().sin(),
+            hsv[2],
+            rgb[0] as f32 / 255.,
+            rgb[1] as f32 / 255.,
+            rgb[2] as f32 / 255.,
+        ];
+        let mut moving = false;
+        let at: [f32; 6] = std::array::from_fn(|i| {
+            let (v, m) = f.motion.thumbs[i].toward(at[i], secs);
+            moving |= m;
+            v
+        });
+        let (_, pill_moving) = f.motion.pill.toward(f.pick as u8 as f32, MOVE_SECS);
+        let (mut t, mut dir) = (1., 0.);
+        if let Some((since, d)) = f.motion.pick_in {
+            (t, dir) = (progress(since, MOVE_SECS), d);
+            if t >= 1. {
+                f.motion.pick_in = None;
+            }
+        }
+        if moving || pill_moving || t < 1. {
+            window.request_animation_frame();
+        }
+        let body = self.fmt_picker_body(hsv, at, cx);
+        slide_in(body, dir, t)
+    }
+
+    fn fmt_picker_body(&self, hsv: [f32; 3], at: [f32; 6], cx: &mut Context<Self>) -> AnyElement {
+        let Some(f) = self.fmt.as_ref() else { return div().into_any_element() };
         let rgb = rgb_of(hsv);
         if f.pick == Pick::Sliders {
             let mut col = div().flex().flex_col().gap(px(10.));
@@ -777,7 +1028,7 @@ impl TextInput {
                 };
                 col = col.child(self.fmt_slider(
                     SharedString::from(name),
-                    rgb[i] as f32 / 255.,
+                    at[3 + i],
                     SharedString::from(rgb[i].to_string()),
                     gpui::linear_gradient(90., gpui::linear_color_stop(lo, 0.), gpui::linear_color_stop(hi, 1.)).into(),
                     Some(Drag::Channel(i)),
@@ -789,7 +1040,7 @@ impl TextInput {
         }
         let scale = 2;
         let side = (WHEEL as u32) * scale;
-        let (cxp, cyp) = (hsv[1] * hsv[0].to_radians().cos(), hsv[1] * hsv[0].to_radians().sin());
+        let (cxp, cyp) = (at[0], at[1]);
         let r = WHEEL / 2.;
         let thumb = THUMB;
         let bounds = f.wheel.clone();
@@ -830,7 +1081,7 @@ impl TextInput {
         let full = hsla(rgb_of([hsv[0], hsv[1], 1.]));
         let value = self.fmt_slider(
             crate::t::composer_fmt_brightness(),
-            hsv[2],
+            at[2],
             SharedString::from(format!("{}%", (hsv[2] * 100.).round())),
             gpui::linear_gradient(90., gpui::linear_color_stop(c(0x000000), 0.), gpui::linear_color_stop(full, 1.)).into(),
             Some(Drag::Value),
@@ -919,7 +1170,8 @@ impl TextInput {
             .into_any_element()
     }
 
-    fn fmt_custom(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn fmt_custom(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let picker = self.fmt_picker(window, cx);
         let head = self.fmt_header(crate::t::composer_fmt_custom(), None, cx);
         div()
             .p(px(14.))
@@ -927,13 +1179,14 @@ impl TextInput {
             .flex_col()
             .gap(px(14.))
             .child(head)
-            .child(self.fmt_picker(cx))
+            .child(picker)
             .child(self.fmt_preview())
             .child(self.fmt_follow(cx))
             .into_any_element()
     }
 
-    fn fmt_gradient(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    fn fmt_gradient(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let picker = self.fmt_picker(window, cx);
         let (ends, end) = self.fmt.as_ref().map_or(([[0.; 3]; 2], 0), |f| (f.ends, f.end));
         let rgbs = ends.map(rgb_of);
         let swap = div()
@@ -1013,7 +1266,7 @@ impl TextInput {
             .child(head)
             .child(bar)
             .child(presets)
-            .child(self.fmt_picker(cx))
+            .child(picker)
             .child(self.fmt_preview())
             .child(self.fmt_follow(cx))
             .into_any_element()
@@ -1023,6 +1276,29 @@ impl TextInput {
 /// Records the box a control is drawn in, for turning a pointer into a value.
 fn canvas_record(into: Rc<Cell<Bounds<Pixels>>>) -> gpui::Canvas<()> {
     gpui::canvas(move |b, _, _| into.set(b), |_, _, _, _| {}).absolute().inset_0()
+}
+
+/// [`canvas_record`] for a box others are placed by: a first or changed measure asks for a frame.
+fn record_moved(into: Rc<Cell<Bounds<Pixels>>>) -> gpui::Canvas<()> {
+    gpui::canvas(
+        move |b, window, _| {
+            if into.get().size != b.size {
+                window.request_animation_frame();
+            }
+            into.set(b);
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .inset_0()
+}
+
+/// The card over the window at its spot.
+fn fmt_float(shot: &Snapshot, card: AnyElement) -> AnyElement {
+    let corner = if shot.above { Anchor::BottomLeft } else { Anchor::TopLeft };
+    gpui::deferred(gpui::anchored().position(shot.at).anchor(corner).snap_to_window_with_margin(px(8.)).child(card))
+        .with_priority(3)
+        .into_any_element()
 }
 
 fn rainbow_label(text: &str) -> AnyElement {
@@ -1055,6 +1331,16 @@ mod tests {
         assert_eq!(rgb_of([0., 1., 1.]), [255, 0, 0]);
         assert_eq!(rgb_of([120., 1., 1.]), [0, 255, 0]);
         assert_eq!(rgb_of([240., 1., 1.]), [0, 0, 255]);
+    }
+
+    #[test]
+    fn a_glide_takes_its_first_target_and_moves_to_the_next() {
+        let mut g = Glide::default();
+        assert_eq!(g.toward(10., 60.), (10., false));
+        let (v, moving) = g.toward(20., 60.);
+        assert!(moving && (10. ..20.).contains(&v));
+        assert_eq!(g.toward(5., 0.), (5., false));
+        assert_eq!(g.toward(5., 60.), (5., false));
     }
 
     #[test]
