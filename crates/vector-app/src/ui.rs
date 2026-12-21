@@ -11077,6 +11077,11 @@ fn preview_line(store: &Store, chat: &SerializableChat, color: gpui::Hsla) -> An
 }
 
 fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, size: f32, line: f32) -> AnyElement {
+    preview_line_hot(store, chat, color, size, line, None)
+}
+
+/// `hot`: the colour the text takes while the pointer is over that group.
+fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, size: f32, line: f32, hot: Option<(SharedString, gpui::Hsla)>) -> AnyElement {
     let typers = store.typers(&chat.id);
     let group = chat.chat_type != vector_core::ChatType::DirectMessage;
     if let Some(text) = data::typing_text(&typers, group, |n| store.name(n)) {
@@ -11097,7 +11102,7 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
             None => t::chats_preview_empty(),
         };
         let atom = crate::inline::Atom::Text { text, look: look.clone(), kind: crate::inline::Kind::Plain };
-        return crate::inline::inline(vec![atom], look).into_any_element();
+        return crate::inline::inline(vec![atom], look).when_some(hot, |i, (g, c)| i.hover_color(g, c)).into_any_element();
     };
     let plain = |text: SharedString| crate::inline::Atom::Text { text, look: look.clone(), kind: crate::inline::Kind::Plain };
     let mine = |body: SharedString| if m.mine { t::chats_preview_mine(body.as_ref()) } else { body };
@@ -11151,6 +11156,7 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
     crate::inline::inline(atoms, look)
         .single_line()
         .held()
+        .when_some(hot, |i, (g, c)| i.hover_color(g, c))
         .into_any_element()
 }
 
@@ -11273,26 +11279,14 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
                                         .ml(px(10.))
                                         .mr(px(8.))
                                         .overflow_hidden()
-                                        .relative()
-                                        .when(active, |d| d.child(preview_line(store, chat, preview_color)))
-                                        .when(!active, |d| {
-                                            d.child(
-                                                div()
-                                                    .group_hover(group.clone(), |s| s.opacity(0.))
-                                                    .child(preview_line(store, chat, preview_color)),
-                                            )
-                                            .child(
-                                                div()
-                                                    .absolute()
-                                                    .top_0()
-                                                    .left_0()
-                                                    .size_full()
-                                                    .overflow_hidden()
-                                                    .opacity(0.)
-                                                    .group_hover(group.clone(), |s| s.opacity(1.))
-                                                    .child(preview_line(store, chat, white_a(0.85))),
-                                            )
-                                        }),
+                                        .child(preview_line_hot(
+                                            store,
+                                            chat,
+                                            preview_color,
+                                            13.,
+                                            18.,
+                                            (!active).then(|| (group.clone(), white_a(0.85))),
+                                        )),
                                 )
                                 .child(
                                     div()

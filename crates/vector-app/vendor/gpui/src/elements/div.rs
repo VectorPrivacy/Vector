@@ -4720,6 +4720,13 @@ impl GroupHitboxes {
     }
 }
 
+/// Whether the pointer is over the group `name` now being painted; never under touch input.
+pub fn group_hovered(name: &SharedString, window: &Window, cx: &mut App) -> bool {
+    !window.last_input_was_touch()
+        && !cx.has_active_drag()
+        && GroupHitboxes::get(name, cx).is_some_and(|h| h.is_hovered(window))
+}
+
 /// A wrapper around an element that can store state, produced after assigning an ElementId.
 pub struct Stateful<E> {
     pub(crate) element: E,

@@ -333,6 +333,8 @@ pub struct Inline {
     centre: bool,
     /// Its pictures hold their first frame until their row is hovered (`data-motion="hover"`).
     held: bool,
+    /// Plain text takes this colour while the pointer is over the named group.
+    hover: Option<(SharedString, Hsla)>,
     /// Mentions and emoji keep their tooltips but take no click.
     inert_people: bool,
     /// Told where this atom's lines sit as painted.
@@ -367,6 +369,7 @@ pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
         dir_auto: false,
         centre: false,
         held: false,
+        hover: None,
         inert_people: INERT.get(),
         mark: None,
         glide: None,
@@ -431,6 +434,11 @@ impl Inline {
     /// statuses and previews in a list row, as `motion.js` holds them.
     pub fn held(mut self) -> Self {
         self.held = true;
+        self
+    }
+
+    pub fn hover_color(mut self, group: SharedString, color: Hsla) -> Self {
+        self.hover = Some((group, color));
         self
     }
 
@@ -1644,6 +1652,10 @@ impl Element for Inline {
         for el in &mut pre.under {
             el.paint(window, cx);
         }
+        let hot = match &self.hover {
+            Some((group, color)) if gpui::group_hovered(group, window, cx) => Some(*color),
+            _ => None,
+        };
         let action_hot = pre.hits.iter().any(|(h, t)| matches!(t, Target::Action(_)) && h.is_hovered(window));
         if let Some(key) = &self.select
             && let Some(picked) = crate::select::range_in(key, || plain_len(&self.atoms))
@@ -1763,7 +1775,7 @@ impl Element for Inline {
                         let _ = line.paint(origin, px(lh), TextAlign::Left, None, window, cx);
                     }
                     _ => {
-                        let line = shape(piece, look, look.color, window);
+                        let line = shape(piece, look, hot.unwrap_or(look.color), window);
                         let _ = line.paint(origin, px(lh), TextAlign::Left, None, window, cx);
                     }
                 }
