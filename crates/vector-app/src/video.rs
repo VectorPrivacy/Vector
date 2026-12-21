@@ -1048,6 +1048,11 @@ fn respeed(c: &mut Clip, input: Option<AudioInputSpec>) {
     });
 }
 
+/// A playlist's sound is read through FFmpeg: the engine's own reader would fetch every segment.
+fn segmented(input: &AudioInputSpec) -> bool {
+    matches!(input, AudioInputSpec::Stream(s) if s.segmented())
+}
+
 /// Past this, a clip's track is stretched as the engine reads it rather than whole first.
 const STRETCH_WHOLE_MAX_MS: u64 = 30_000;
 
@@ -1058,7 +1063,7 @@ fn stretched(track: &Track, input: Option<&AudioInputSpec>, speed: f32, duration
     if let Some(spec) = input.filter(|_| net || duration > STRETCH_WHOLE_MAX_MS)
         && duration > 0
     {
-        if (speed - 1.).abs() < 1e-3 {
+        if (speed - 1.).abs() < 1e-3 && !segmented(spec) {
             return spec.open().and_then(|i| load_audio(i, duration));
         }
         let wav = stretched::open(spec.open()?, speed, duration)?;
@@ -1121,7 +1126,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, s
         let (slot, input, track, duration) = (slot.clone(), input.clone(), track.clone(), info.duration);
         // spawn-detached: decodes bytes in hand into the engine; owns no account state.
         crate::thread::spawn(move || {
-            let res = if (speed - 1.).abs() < 1e-3 {
+            let res = if (speed - 1.).abs() < 1e-3 && !segmented(&input) {
                 input.open().and_then(|i| load_audio(i, duration))
             } else {
                 stretched(&track, Some(&input), speed, duration)
@@ -1257,7 +1262,12 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     crate::thread::spawn(move || {
         let done = match work {
             Work::Probe(att, input, scale) => {
-                let info = input.open().ok().and_then(|i| probe(i, scale));
+                let mut info = input.open().ok().and_then(|i| probe(i, scale));
+                if let (AudioInputSpec::Stream(s), Some(i)) = (&input, &mut info)
+                    && let Some(ms) = s.playlist_ms()
+                {
+                    i.duration = ms;
+                }
                 if let (AudioInputSpec::Stream(s), Some(i)) = (&input, &info) {
                     s.set_duration(i.duration);
                 }

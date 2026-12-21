@@ -85,6 +85,14 @@ unsafe extern "C" fn io_seek(opaque: *mut std::ffi::c_void, offset: i64, whence:
 }
 
 impl Source {
+    /// Where the file's clock starts, when that is well past zero: a stream cut from a longer
+    /// recording keeps its times, and positions count from its own beginning.
+    fn start_us(&self) -> i64 {
+        // SAFETY: the format context this Source owns.
+        let t = unsafe { (*self.input.as_ptr()).start_time };
+        if t != ffmpeg::ffi::AV_NOPTS_VALUE && t > 2_000_000 { t } else { 0 }
+    }
+
     fn open(reader: Box<dyn ReadSeek>) -> Option<Source> {
         if !init() {
             return None;
@@ -262,7 +270,8 @@ impl Video {
             #[cfg(target_os = "macos")]
             Pic::Vt(_, t, _) => Some(*t),
         };
-        t.map_or(0, |t| (t as f64 * self.tb * 1000.).max(0.) as u64)
+        let start = self.src.start_us() as f64 / 1000.;
+        t.map_or(0, |t| (t as f64 * self.tb * 1000. - start).max(0.) as u64)
     }
 
     /// A frame out of the decoder, if one is ready.
@@ -340,7 +349,7 @@ impl Video {
     }
 
     fn seek(&mut self, ms: u64) {
-        let ts = (ms as i64) * 1000;
+        let ts = (ms as i64) * 1000 + self.src.start_us();
         let _ = self.src.input.seek(ts, ..ts + 1);
         match &mut self.decoder {
             Dec::Ff(d) => d.flush(),
@@ -853,7 +862,7 @@ impl AudioReader {
     }
 
     pub fn seek(&mut self, ms: u64) {
-        let ts = (ms as i64) * 1000;
+        let ts = (ms as i64) * 1000 + self.src.start_us();
         let _ = self.src.input.seek(ts, ..ts + 1);
         self.dec.flush();
         self.eof = false;
@@ -892,7 +901,8 @@ impl AudioReader {
         loop {
             if self.dec.receive_frame(&mut self.frame).is_ok() {
                 mono(&self.frame, out);
-                return Some(self.frame.timestamp().map(|t| t as f64 * self.tb));
+                let start = self.src.start_us() as f64 / 1e6;
+                return Some(self.frame.timestamp().map(|t| t as f64 * self.tb - start));
             }
             if self.eof {
                 return None;

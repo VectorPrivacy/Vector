@@ -59,6 +59,10 @@ pub trait Ranges: Send + Sync + 'static {
     fn get(&self, start: u64, end: u64) -> impl Future<Output = Result<Got, String>> + Send;
     /// The file from `start` on.
     fn from(&self, start: u64) -> impl Future<Output = Result<Self::Body, String>> + Send;
+    /// The length in ms, when the source states it rather than the file.
+    fn duration_ms(&self) -> Option<u64> {
+        None
+    }
 }
 
 pub enum Open {
@@ -175,7 +179,12 @@ pub async fn open<R: Ranges>(ranges: R, expected: Option<String>) -> Result<Arc<
         _ => return Err(Open::NoRanges),
     };
     let mime = kind(&first.bytes).ok_or_else(|| Open::Failed(crate::t::embed_video_not_video().into()))?;
-    Ok(start(ranges, total, mime, expected.map(|e| e.to_ascii_lowercase()), None, first.bytes, took))
+    let duration = ranges.duration_ms();
+    let s = start(ranges, total, mime, expected.map(|e| e.to_ascii_lowercase()), None, first.bytes, took);
+    if let Some(d) = duration {
+        s.set_duration(d);
+    }
+    Ok(s)
 }
 
 /// A streamable attachment: its head and index first, so a bad index never plays a byte.
@@ -246,6 +255,18 @@ fn start<R: Ranges>(ranges: R, total: u64, mime: &'static str, expected: Option<
     // spawn-detached: fills one web video's byte window; ends when the player lets it go.
     vector_core::rt::spawn(fetch_loop(weak));
     s
+}
+
+impl Stream<Web> {
+    /// A playlist read as one file: only FFmpeg seeks in it without reading it through.
+    pub fn segmented(&self) -> bool {
+        self.ranges.playlist.is_some()
+    }
+
+    /// A playlist's stated length, which the container's own index overstates by its start time.
+    pub fn playlist_ms(&self) -> Option<u64> {
+        self.ranges.duration_ms()
+    }
 }
 
 impl<R: Ranges> Stream<R> {
@@ -844,6 +865,8 @@ pub struct Web {
     /// would otherwise pay the redirect's round trip again.
     pinned: Mutex<Option<String>>,
     settled: std::sync::atomic::AtomicBool,
+    /// An HLS playlist, read as one MP4 once its index is made.
+    playlist: Option<tokio::sync::OnceCell<Arc<super::hls::Hls>>>,
 }
 
 impl Web {
@@ -852,7 +875,13 @@ impl Web {
         // Ranges left unread hold the host back by TCP; on a shared HTTP/2 connection they would
         // fill the window the range being read needs.
         let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?.http1_only();
-        Ok(Self { url: url.to_string(), client, pinned: Mutex::new(None), settled: Default::default() })
+        let playlist = super::hls::is_playlist(url).then(Default::default);
+        Ok(Self { url: url.to_string(), client, pinned: Mutex::new(None), settled: Default::default(), playlist })
+    }
+
+    async fn hls(&self) -> Option<Result<Arc<super::hls::Hls>, String>> {
+        let cell = self.playlist.as_ref()?;
+        Some(cell.get_or_try_init(|| async { super::hls::Hls::open(&self.client, &self.url).await.map(Arc::new) }).await.cloned())
     }
 
     async fn ranged(&self, range: String) -> Result<vector_core::net::Resp, String> {
@@ -879,27 +908,49 @@ impl Web {
     }
 }
 
-pub struct WebBody(vector_core::net::Resp);
+pub enum WebBody {
+    File(vector_core::net::Resp),
+    Playlist { hls: Arc<super::hls::Hls>, client: vector_core::net::HttpClient, at: u64, open: Option<(usize, u64, vector_core::net::Resp)> },
+}
 
 impl Body for WebBody {
     async fn next(&mut self) -> Result<Option<Vec<u8>>, String> {
-        self.0.chunk().await.map(|b| b.map(|b| b.to_vec())).map_err(|e| e.to_string())
+        match self {
+            WebBody::File(resp) => resp.chunk().await.map(|b| b.map(|b| b.to_vec())).map_err(|e| e.to_string()),
+            WebBody::Playlist { hls, client, at, open } => {
+                let piece = hls.next(client, *at, CHUNK, open).await?;
+                *at += piece.len() as u64;
+                Ok((!piece.is_empty()).then_some(piece))
+            }
+        }
     }
 }
 
 impl Ranges for Web {
     type Body = WebBody;
 
+    fn duration_ms(&self) -> Option<u64> {
+        self.playlist.as_ref()?.get().map(|h| h.duration_ms)
+    }
+
     async fn from(&self, start: u64) -> Result<WebBody, String> {
+        if let Some(hls) = self.hls().await {
+            return Ok(WebBody::Playlist { hls: hls?, client: self.client.clone(), at: start, open: None });
+        }
         let resp = self.ranged(format!("bytes={start}-")).await?;
         match resp.status() {
-            reqwest::StatusCode::PARTIAL_CONTENT => Ok(WebBody(resp)),
+            reqwest::StatusCode::PARTIAL_CONTENT => Ok(WebBody::File(resp)),
             s if s.is_success() => Err(crate::t::embed_video_no_ranges().into()),
             s => Err(crate::t::embed_video_host_status(s.to_string()).to_string()),
         }
     }
 
     async fn get(&self, start: u64, end: u64) -> Result<Got, String> {
+        if let Some(hls) = self.hls().await {
+            let hls = hls?;
+            let bytes = hls.read(&self.client, start, end).await?;
+            return Ok(Got { bytes, total: Some(hls.len()), ranged: true });
+        }
         let resp = self.ranged(format!("bytes={start}-{}", end - 1)).await?;
         let status = resp.status();
         if status != reqwest::StatusCode::PARTIAL_CONTENT {

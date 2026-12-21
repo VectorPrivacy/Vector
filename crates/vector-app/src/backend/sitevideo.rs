@@ -12,6 +12,7 @@ pub enum Source {
     Imgur { kind: ImgurKind, id: String },
     Giphy { id: String, label: String },
     TwitchClip { slug: String },
+    TwitchVod { id: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -41,7 +42,7 @@ impl Source {
             Source::Mastodon { host, .. } => host,
             Source::Imgur { .. } => "imgur.com",
             Source::Giphy { .. } => "giphy.com",
-            Source::TwitchClip { .. } => "www.twitch.tv",
+            Source::TwitchClip { .. } | Source::TwitchVod { .. } => "www.twitch.tv",
         };
         (format!("https://{host}/"), format!("https://{host}/favicon.ico"))
     }
@@ -103,6 +104,8 @@ pub fn detect(href: &str) -> Option<Source> {
         },
         "twitch.tv" | "m.twitch.tv" => match seg.as_slice() {
             [_, "clip", slug] | ["clip", slug] => twitch_slug(slug),
+            // A VOD plays as HLS, which the page's own video element can't open.
+            ["videos", id] if cfg!(not(target_family = "wasm")) && (6..=12).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_digit()) => Some(Source::TwitchVod { id: id.to_string() }),
             _ => None,
         },
         // Any other host: a Mastodon-style status path (`/@user/<id>`, `/users/<user>/statuses/<id>`).
@@ -177,6 +180,7 @@ pub async fn resolve(source: Source) -> Result<Found, String> {
         Source::Imgur { kind, id } => imgur_found(kind, &id).await,
         Source::Giphy { id, label } => giphy(&id, label).await,
         Source::TwitchClip { slug } => twitch_clip(&slug).await,
+        Source::TwitchVod { id } => twitch_vod(&id).await,
     }
 }
 
@@ -420,6 +424,35 @@ async fn twitch_clip(slug: &str) -> Result<Found, String> {
     })
 }
 
+// ---- Twitch VODs -----------------------------------------------------------------------------
+
+async fn twitch_vod(id: &str) -> Result<Found, String> {
+    let body = json!({
+        "query": "query($i:ID!){video(id:$i){title lengthSeconds previewThumbnailURL(width:640,height:360) owner{displayName} game{name}} videoPlaybackAccessToken(id:$i,params:{platform:\"web\",playerType:\"site\"}){signature value}}", // i18n-exempt: GraphQL query
+        "variables": { "i": id },
+    });
+    let r = request(reqwest::Method::POST, "https://gql.twitch.tv/gql", &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?; // i18n-exempt: HTTP header name
+    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    let video = &v["data"]["video"];
+    let token = &v["data"]["videoPlaybackAccessToken"];
+    let (sig, value) = (token["signature"].as_str().ok_or("Twitch: no video")?, token["value"].as_str().ok_or("Twitch: no token")?); // i18n-exempt: developer error
+    let game = video["game"]["name"].as_str().filter(|g| !g.is_empty());
+    let who = video["owner"]["displayName"].as_str().filter(|g| !g.is_empty());
+    Ok(Found {
+        mp4: format!("https://usher.ttvnw.net/vod/{id}.m3u8?allow_source=true&sig={sig}&token={}", enc(value)),
+        poster: video["previewThumbnailURL"].as_str().and_then(https),
+        width: Some(1280),
+        height: Some(720),
+        duration: video["lengthSeconds"].as_f64(),
+        title: video["title"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
+        description: match (who, game) {
+            (Some(w), Some(g)) => Some(format!("{w} · {g}")),
+            (Some(x), None) | (None, Some(x)) => Some(x.to_string()),
+            _ => None,
+        },
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -473,6 +506,7 @@ mod tests {
         assert_eq!(detect("https://www.twitch.tv/yuuechka/clip/RoundOilyYogurt-M_nYuHSzMhd?filter=clips"), t("RoundOilyYogurt-M_nYuHSzMhd"));
         assert_eq!(detect("https://clips.twitch.tv/embed?clip=AbcDefGhij"), t("AbcDefGhij"));
         assert_eq!(detect("https://www.twitch.tv/yuuechka"), None);
+        assert_eq!(detect("https://www.twitch.tv/videos/2960360634?t=1h2m"), Some(Source::TwitchVod { id: "2960360634".into() }));
     }
 
     #[test]
