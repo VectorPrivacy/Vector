@@ -35,6 +35,8 @@ struct Source {
     input: std::mem::ManuallyDrop<ffmpeg::format::context::Input>,
     io: *mut ffmpeg::ffi::AVIOContext,
     opaque: *mut Box<dyn ReadSeek>,
+    /// Opened again for every seek (`MediaSource::seek_afresh`).
+    afresh: bool,
 }
 
 // SAFETY: the context, its IO and the reader move together and are used by one thread at a time.
@@ -93,6 +95,34 @@ impl Source {
         if t != ffmpeg::ffi::AV_NOPTS_VALUE && t > 2_000_000 { t } else { 0 }
     }
 
+    fn seek(&mut self, ms: u64) {
+        if self.afresh {
+            self.reopen();
+        }
+        let ts = (ms as i64) * 1000 + self.start_us();
+        let _ = self.input.seek(ts, ..ts + 1);
+    }
+
+    /// A new demuxer on the same reader, with nothing indexed; the same streams stay discarded.
+    fn reopen(&mut self) {
+        let empty: Box<dyn ReadSeek> = Box::new(std::io::empty());
+        // SAFETY: the reader the pb reads through, swapped out while nothing is reading.
+        let mut reader = std::mem::replace(unsafe { &mut *self.opaque }, empty);
+        if reader.seek(SeekFrom::Start(0)).is_err() {
+            return;
+        }
+        let Some(mut new) = Source::open(reader) else { return };
+        // SAFETY: both format contexts are owned here; only their streams' flags are touched.
+        unsafe {
+            let (old, fresh) = (self.input.as_mut_ptr(), new.input.as_mut_ptr());
+            for i in 0..(*old).nb_streams.min((*fresh).nb_streams) as usize {
+                (**(*fresh).streams.add(i)).discard = (**(*old).streams.add(i)).discard;
+            }
+        }
+        new.afresh = true;
+        *self = new;
+    }
+
     fn open(reader: Box<dyn ReadSeek>) -> Option<Source> {
         if !init() {
             return None;
@@ -144,7 +174,7 @@ impl Source {
             }
             let input = ffmpeg::format::context::Input::wrap(ctx);
             io = (*ctx).pb;
-            Some(Source { input: std::mem::ManuallyDrop::new(input), io, opaque })
+            Some(Source { input: std::mem::ManuallyDrop::new(input), io, opaque, afresh: false })
         }
     }
 }
@@ -349,8 +379,7 @@ impl Video {
     }
 
     fn seek(&mut self, ms: u64) {
-        let ts = (ms as i64) * 1000 + self.src.start_us();
-        let _ = self.src.input.seek(ts, ..ts + 1);
+        self.src.seek(ms);
         match &mut self.decoder {
             Dec::Ff(d) => d.flush(),
             Dec::Av1(d, _) => d.flush(),
@@ -636,6 +665,10 @@ fn target(size: (u32, u32), scale: f32) -> (u32, u32) {
     (((w * scale) as u32).clamp(1, size.0.max(1)), ((h * scale) as u32).clamp(1, size.1.max(1)))
 }
 
+fn seeks_afresh(input: &AudioInput) -> bool {
+    matches!(input, AudioInput::Held(s) if s.seek_afresh())
+}
+
 pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
     let _trim = crate::trim::OnDrop;
     let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
@@ -669,6 +702,7 @@ pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
 pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>, gpu: bool) -> Option<()> {
     let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
     let (mut v, _) = Video::open(reader, 0)?;
+    v.src.afresh = seeks_afresh(&input);
     #[cfg(target_os = "macos")]
     v.use_hardware(size);
     let rot = v.rot;
@@ -836,6 +870,7 @@ impl AudioReader {
     pub fn open(input: &AudioInput) -> Result<Self, String> {
         let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open()?));
         let mut src = Source::open(reader).ok_or("unreadable")?;
+        src.afresh = seeks_afresh(input);
         let stream = src.input.streams().best(ffmpeg::media::Type::Audio).ok_or("no audio")?; // i18n-exempt: developer error
         let (index, tb) = (stream.index(), f64::from(stream.time_base()));
         let ctx = ffmpeg::codec::context::Context::from_parameters(stream.parameters()).map_err(|e| e.to_string())?;
@@ -862,8 +897,7 @@ impl AudioReader {
     }
 
     pub fn seek(&mut self, ms: u64) {
-        let ts = (ms as i64) * 1000 + self.src.start_us();
-        let _ = self.src.input.seek(ts, ..ts + 1);
+        self.src.seek(ms);
         self.dec.flush();
         self.eof = false;
     }
@@ -943,6 +977,35 @@ mod tests {
 
     fn info(path: &str) -> Option<Info> {
         probe(AudioInput::File(path.into()), 2.)
+    }
+
+    #[test]
+    fn a_source_opened_afresh_for_each_seek_lands_where_asked() {
+        struct Afresh(std::fs::File, u64);
+        impl vector_core::media::MediaSource for Afresh {
+            fn len(&self) -> u64 {
+                self.1
+            }
+            fn mime(&self) -> &str {
+                "video/mp4"
+            }
+            fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
+                let mut f = &self.0;
+                f.seek(SeekFrom::Start(offset))?;
+                f.read(buf)
+            }
+            fn seek_afresh(&self) -> bool {
+                true
+            }
+        }
+        let file = std::fs::File::open(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4")).unwrap();
+        let len = file.metadata().unwrap().len();
+        let mut r = AudioReader::open(&AudioInput::Held(std::sync::Arc::new(Afresh(file, len)))).unwrap();
+        for ms in [3000, 1000, 4000, 0] {
+            r.seek(ms);
+            let at = r.next(&mut Vec::new()).flatten().unwrap();
+            assert!((at - ms as f64 / 1000.).abs() < 0.2, "{ms}: {at}");
+        }
     }
 
     #[test]

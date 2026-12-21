@@ -63,6 +63,10 @@ pub trait Ranges: Send + Sync + 'static {
     fn duration_ms(&self) -> Option<u64> {
         None
     }
+    /// The source is a playlist's segments read as one file.
+    fn segmented(&self) -> bool {
+        false
+    }
 }
 
 pub enum Open {
@@ -260,7 +264,7 @@ fn start<R: Ranges>(ranges: R, total: u64, mime: &'static str, expected: Option<
 impl Stream<Web> {
     /// A playlist read as one file: only FFmpeg seeks in it without reading it through.
     pub fn segmented(&self) -> bool {
-        self.ranges.playlist.is_some()
+        Ranges::segmented(&*self.ranges)
     }
 
     /// A playlist's stated length, which the container's own index overstates by its start time.
@@ -819,6 +823,10 @@ impl<R: Ranges> vector_core::media::MediaSource for Stream<R> {
         true
     }
 
+    fn seek_afresh(&self) -> bool {
+        self.ranges.segmented()
+    }
+
     fn read_at(&self, offset: u64, buf: &mut [u8]) -> std::io::Result<usize> {
         if offset >= self.len || buf.is_empty() {
             return Ok(0);
@@ -828,7 +836,8 @@ impl<R: Ranges> vector_core::media::MediaSource for Stream<R> {
         self.touch(&mut st, offset, false);
         self.moved.notify_one();
         let mut done = 0usize;
-        let mut waited = Duration::ZERO;
+        // Measured, not counted: every arriving chunk wakes this wait.
+        let mut began = None;
         while done < want {
             let at = offset + done as u64;
             let (i, off) = (at / CHUNK, (at % CHUNK) as usize);
@@ -841,16 +850,15 @@ impl<R: Ranges> vector_core::media::MediaSource for Stream<R> {
             if let Some(e) = &st.error {
                 return Err(std::io::Error::other(e.clone()));
             }
-            if waited >= READ_TIMEOUT {
+            if began.get_or_insert_with(Instant::now).elapsed() >= READ_TIMEOUT {
                 return Err(std::io::Error::new(std::io::ErrorKind::TimedOut, crate::t::embed_video_stopped_loading().to_string()));
             }
             self.touch(&mut st, at, true);
             self.moved.notify_one();
             let step = Duration::from_millis(250);
             st = self.arrived.wait_timeout(st, step).unwrap_or_else(|e| e.into_inner()).0;
-            waited += step;
         }
-        if waited > Duration::ZERO {
+        if began.is_some() {
             self.touch(&mut st, offset + done as u64, false);
         }
         Ok(done)
@@ -931,6 +939,10 @@ impl Ranges for Web {
 
     fn duration_ms(&self) -> Option<u64> {
         self.playlist.as_ref()?.get().map(|h| h.duration_ms)
+    }
+
+    fn segmented(&self) -> bool {
+        self.playlist.is_some()
     }
 
     async fn from(&self, start: u64) -> Result<WebBody, String> {

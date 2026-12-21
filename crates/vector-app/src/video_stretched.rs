@@ -72,6 +72,8 @@ pub fn open(input: AudioInput, speed: f32, duration_ms: u64) -> Result<Arc<Stret
 
 impl Stretched {
     fn new(rate: u32, frames: u64) -> Self {
+        // AIFF's sizes are 32 bits: past them (12 hours at 48 kHz) the sound ends.
+        let frames = frames.min((u32::MAX as u64 - HEADER - TAIL) / 2);
         let data = (frames * 2) as u32;
         let len = HEADER + data as u64 + TAIL;
         let mut h = [0u8; HEADER as usize];

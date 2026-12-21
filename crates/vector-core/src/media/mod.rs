@@ -24,6 +24,10 @@ pub trait MediaSource: Send + Sync {
     fn remote(&self) -> bool {
         false
     }
+    /// A demuxer must be opened afresh to seek: what it indexed earlier would mislead it.
+    fn seek_afresh(&self) -> bool {
+        false
+    }
 }
 
 /// "Keep Files on This Device": every file received is kept in the store too, not only held.
