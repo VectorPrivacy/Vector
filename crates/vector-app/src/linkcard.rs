@@ -600,7 +600,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             sha256: None,
             fallbacks: Vec::new(),
         };
-        card = card.child(div().mt(px(6.)).w_full().child(crate::embeds::card_video(ctx, m, u, v)));
+        card = card.child(div().mt(px(6.)).w_full().child(crate::embeds::card_video(ctx, m, u, v, inner)));
     } else if let Some(v) = &video {
         let mut frame = div()
             .relative()
