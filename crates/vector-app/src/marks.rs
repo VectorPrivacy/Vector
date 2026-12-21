@@ -169,9 +169,9 @@ impl Paint {
 
     fn open(&self) -> String {
         match self {
-            Paint::Solid(h) => format!("<color {h}>"),
+            Paint::Solid(h) => format!("<color {h}>"), // i18n-exempt: markup
             Paint::Rainbow => "<rainbow>".to_string(),
-            Paint::Gradient(a, b) => format!("<gradient {a} {b}>"),
+            Paint::Gradient(a, b) => format!("<gradient {a} {b}>"), // i18n-exempt: markup
         }
     }
 
@@ -284,9 +284,9 @@ mod tests {
 
     #[test]
     fn quotes_toggle_per_line() {
-        assert_eq!(toggle_quote("one\ntwo", 1..6), ("> one\n> two".into(), 0..12));
+        assert_eq!(toggle_quote("one\ntwo", 1..6), ("> one\n> two".into(), 0..11));
         assert_eq!(toggle_quote("> one\n> two", 3..9), ("one\ntwo".into(), 0..7));
-        assert_eq!(toggle_quote("a\n\nb", 0..4), ("> a\n\n> b".into(), 0..9));
+        assert_eq!(toggle_quote("a\n\nb", 0..4), ("> a\n\n> b".into(), 0..8));
         assert!(is_quoted("> a", &(2..3)));
         assert!(!is_quoted("> a\nb", &(0..5)));
     }

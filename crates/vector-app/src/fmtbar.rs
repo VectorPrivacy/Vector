@@ -8,7 +8,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, Bounds, Context, Corner, Hsla, MouseButton, Pixels, Point, RenderImage, SharedString, Window, div, point, px, size};
+use gpui::{AnyElement, Anchor, Bounds, Context, Hsla, MouseButton, Pixels, Point, RenderImage, SharedString, Window, div, point, px};
 
 use super::TextInput;
 use crate::marks::{self, Paint};
@@ -16,7 +16,9 @@ use crate::theme::*;
 
 const CARD_W: f32 = 300.;
 const ROW_H: f32 = 44.;
-const GAP: f32 = 10.;
+/// Clear of the composer's focus glow, which is drawn outside the text field.
+const GAP: f32 = 22.;
+const TALLEST: f32 = 470.;
 const WHEEL: f32 = 132.;
 
 /// The swatches offered first.
@@ -36,6 +38,14 @@ pub enum Page {
 pub enum Pick {
     Wheel,
     Sliders,
+}
+
+/// The card's x, and its y: on the composer's top edge (which moves as the composer grows),
+/// or fixed above (`true`) or below the selected words.
+#[derive(Clone, Copy)]
+struct Place {
+    x: Pixels,
+    at: Option<(Pixels, bool)>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -65,9 +75,12 @@ pub struct Bar {
     live: bool,
     /// The selection this bar last wrote, so an edit from elsewhere closes the step.
     wrote: Option<Range<usize>>,
+    /// Where the card was put when it opened and the selection it was put for: it stays there
+    /// while the bar's own writes reflow the text under it.
+    placed: Option<(Place, Range<usize>)>,
     wheel: Rc<Cell<Bounds<Pixels>>>,
     value: Rc<Cell<Bounds<Pixels>>>,
-    channels: Rc<[Cell<Bounds<Pixels>>; 3]>,
+    channels: [Rc<Cell<Bounds<Pixels>>>; 3],
 }
 
 impl Default for Bar {
@@ -82,9 +95,10 @@ impl Default for Bar {
             drag: None,
             live: false,
             wrote: None,
+            placed: None,
             wheel: cell(),
             value: cell(),
-            channels: Rc::new(Default::default()),
+            channels: [cell(), cell(), cell()],
         }
     }
 }
@@ -192,20 +206,10 @@ impl TextInput {
         Some((b.origin.x + (x0 + x1) / 2., b.origin.y + first.2, b.origin.y + last.2 + layout.line_height))
     }
 
+    /// The card's height on its tallest page (the gradient editor with the wheel), or the
+    /// icon row alone when colours are locked.
     fn fmt_height(&self) -> f32 {
-        let panel = match self.fmt.as_ref().map(|f| f.page) {
-            Some(Page::Colors) => 228.,
-            Some(Page::Custom) => match self.fmt.as_ref().map(|f| f.pick) {
-                Some(Pick::Sliders) => 218.,
-                _ => 312.,
-            },
-            Some(Page::Gradient) => match self.fmt.as_ref().map(|f| f.pick) {
-                Some(Pick::Sliders) => 330.,
-                _ => 424.,
-            },
-            _ => 0.,
-        };
-        ROW_H + panel
+        if self.colors_unlocked { TALLEST } else { ROW_H }
     }
 
     pub(super) fn fmt_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -214,37 +218,70 @@ impl TextInput {
                 f.page = Page::Bar;
                 f.drag = None;
                 f.live = false;
+                f.placed = None;
             }
             return None;
         }
-        let (mid, top, bottom) = self.fmt_anchor()?;
-        if let Some(f) = self.fmt.as_mut()
-            && f.wrote.as_ref() != Some(&self.selected_range)
-        {
-            f.live = false;
+        let sel = self.selected_range.clone();
+        let mut pinned = None;
+        if let Some(f) = self.fmt.as_mut() {
+            match &f.placed {
+                Some((p, at)) if *at == sel || f.wrote.as_ref() == Some(&sel) => pinned = Some(*p),
+                _ => f.placed = None,
+            }
         }
-        let height = px(self.fmt_height());
-        let view = window.viewport_size();
-        let field = if self.multiline.is_some() { self.scroll.bounds() } else { self.last_bounds.unwrap_or_default() };
-        let margin = px(8.);
-        // Above the composer when there is room, else above the words, else under them.
-        let (y, above) = if field.top() - px(GAP) - height >= margin {
-            (field.top() - px(GAP), true)
-        } else if top - px(6.) - height >= margin {
-            (top - px(6.), true)
-        } else if bottom + px(6.) + height <= view.height - margin {
-            (bottom + px(6.), false)
-        } else {
-            (field.top() - px(GAP), true)
+        let place = match pinned {
+            Some(p) => p,
+            None => {
+                let Some(p) = self.fmt_place(window) else {
+                    // The layout is a frame behind the text: place it once that frame is drawn.
+                    let view = cx.entity().downgrade();
+                    window.on_next_frame(move |_, cx| {
+                        view.update(cx, |_, cx| cx.notify()).ok();
+                    });
+                    return None;
+                };
+                if let Some(f) = self.fmt.as_mut() {
+                    f.placed = Some((p, sel));
+                }
+                p
+            }
         };
-        let x = (mid - px(CARD_W / 2.)).clamp(margin, (view.width - px(CARD_W) - margin).max(margin));
-        let corner = if above { Corner::BottomLeft } else { Corner::TopLeft };
+        let (x, (y, above)) = (place.x, place.at.unwrap_or_else(|| (self.fmt_field().top() - px(GAP), true)));
+        let margin = px(8.);
+        let corner = if above { Anchor::BottomLeft } else { Anchor::TopLeft };
         let card = self.fmt_card(above, cx);
         Some(
             gpui::deferred(gpui::anchored().position(point(x, y)).anchor(corner).snap_to_window_with_margin(margin).child(card))
                 .with_priority(3)
                 .into_any_element(),
         )
+    }
+
+    /// Where the card goes for the current selection, fitted for its tallest page so that
+    /// opening a panel only grows it away from the words.
+    fn fmt_field(&self) -> Bounds<Pixels> {
+        if self.multiline.is_some() { self.scroll.bounds() } else { self.last_bounds.unwrap_or_default() }
+    }
+
+    fn fmt_place(&self, window: &Window) -> Option<Place> {
+        let (mid, top, bottom) = self.fmt_anchor()?;
+        let height = px(self.fmt_height());
+        let view = window.viewport_size();
+        let field = self.fmt_field();
+        let margin = px(8.);
+        // Above the composer when there is room, else above the words, else under them.
+        let at = if field.top() - px(GAP) - height >= margin {
+            None
+        } else if top - px(6.) - height >= margin {
+            Some((top - px(6.), true))
+        } else if bottom + px(6.) + height <= view.height - margin {
+            Some((bottom + px(6.), false))
+        } else {
+            None
+        };
+        let x = (mid - px(CARD_W / 2.)).clamp(margin, (view.width - px(CARD_W) - margin).max(margin));
+        Some(Place { x, at })
     }
 
     fn fmt_card(&mut self, above: bool, cx: &mut Context<Self>) -> AnyElement {
@@ -330,7 +367,7 @@ impl TextInput {
     }
 
     fn fmt_row(&mut self, on: [bool; 7], unlocked: bool, open: bool, painted: Option<&Paint>, cx: &mut Context<Self>) -> AnyElement {
-        let b = |id, icon, tip: SharedString, on, act| self.fmt_button(id, icon, tip, on, cx, act);
+        let mut b = |id, icon, tip: SharedString, on, act| self.fmt_button(id, icon, tip, on, cx, act);
         let mut row = div()
             .h(px(ROW_H))
             .px(px(10.))
@@ -407,13 +444,9 @@ impl TextInput {
         }
     }
 
-    fn fmt_paint(&mut self, with: Paint, hold: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn fmt_paint(&mut self, with: Paint, window: &mut Window, cx: &mut Context<Self>) {
         let (text, sel) = marks::paint(&self.content, self.selected_range.clone(), &with);
         self.fmt_write(text, sel, window, cx);
-        if let Some(f) = self.fmt.as_mut() {
-            // A dragged colour is one step; a click on a swatch is its own.
-            f.live = hold;
-        }
     }
 
     fn fmt_go(&mut self, page: Page, cx: &mut Context<Self>) {
@@ -438,7 +471,7 @@ impl TextInput {
         })
     }
 
-    fn fmt_set(&mut self, hsv: [f32; 3], hold: bool, window: &mut Window, cx: &mut Context<Self>) {
+    fn fmt_set(&mut self, hsv: [f32; 3], window: &mut Window, cx: &mut Context<Self>) {
         if let Some(f) = self.fmt.as_mut() {
             if f.page == Page::Gradient {
                 f.ends[f.end] = hsv;
@@ -447,7 +480,7 @@ impl TextInput {
             }
         }
         if let Some(p) = self.fmt_current() {
-            self.fmt_paint(p, hold, window, cx);
+            self.fmt_paint(p, window, cx);
         }
     }
 
@@ -470,14 +503,19 @@ impl TextInput {
                 hsv = hsv_of(rgb, hsv[0]);
             }
         }
-        self.fmt_set(hsv, true, window, cx);
+        self.fmt_set(hsv, window, cx);
     }
 
     fn fmt_press(&mut self, drag: Drag, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(f) = self.fmt.as_mut() {
             f.drag = Some(drag);
+            f.live = false;
         }
         self.fmt_drag(at, window, cx);
+        // The press opened the drag's undo step; its moves write into it.
+        if let Some(f) = self.fmt.as_mut() {
+            f.live = true;
+        }
     }
 
     /// Follows the pointer for a drag that started on a picker control, wherever it goes.
@@ -540,7 +578,7 @@ impl TextInput {
     }
 
     fn fmt_colors(&mut self, painted: Option<&Paint>, cx: &mut Context<Self>) -> AnyElement {
-        let sw = self.fmt_swatches(painted, 28., cx, |this, hex, window, cx| this.fmt_paint(Paint::Solid(hex.into()), false, window, cx));
+        let sw = self.fmt_swatches(painted, 28., cx, |this, hex, window, cx| this.fmt_paint(Paint::Solid(hex.into()), window, cx));
         let mut it = sw.into_iter();
         let mut rows = div().flex().flex_col().gap(px(10.));
         for _ in 0..2 {
@@ -571,7 +609,7 @@ impl TextInput {
                 .child(label)
         };
         let rainbow = wide("fmt-rainbow", rainbow_label(&crate::t::composer_fmt_rainbow()), painted == Some(&Paint::Rainbow), cx, |this, window, cx| {
-            this.fmt_paint(Paint::Rainbow, false, window, cx)
+            this.fmt_paint(Paint::Rainbow, window, cx)
         });
         let gradient = wide(
             "fmt-gradient",
@@ -649,7 +687,7 @@ impl TextInput {
     fn fmt_open_gradient(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.fmt_go(Page::Gradient, cx);
         if let Some(p) = self.fmt_current() {
-            self.fmt_paint(p, false, window, cx);
+            self.fmt_paint(p, window, cx);
         }
     }
 
@@ -918,7 +956,7 @@ impl TextInput {
                         f.ends.swap(0, 1);
                     }
                     if let Some(p) = this.fmt_current() {
-                        this.fmt_paint(p, false, window, cx);
+                        this.fmt_paint(p, window, cx);
                     }
                 }),
             )
@@ -965,7 +1003,7 @@ impl TextInput {
         let presets = div().flex().justify_between().children(self.fmt_swatches(None, 18., cx, |this, hex, window, cx| {
             let rgb = rgb_from_hex(hex);
             let keep = this.fmt_colour()[0];
-            this.fmt_set(hsv_of(rgb, keep), false, window, cx);
+            this.fmt_set(hsv_of(rgb, keep), window, cx);
         }));
         div()
             .p(px(14.))
