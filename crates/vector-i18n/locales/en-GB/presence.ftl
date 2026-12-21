@@ -32,7 +32,7 @@ presence-in-a-voice = In a voice channel
 # Beside Join on a game's Rich Presence card: opens the game's App Store page.
 presence-view-game = View Game
 # Beside a Steam game on its Rich Presence card: opens the game's page on Steam. "Steam" is a brand name.
-presence-view-on-steam = View on Steam
+presence-view-on-steam = View
 # On a Steam game's Rich Presence card: opens the player's profile in Steam, where Steam's own Join button lets friends join. "Steam" is a brand name.
 presence-join-on-steam = Join on Steam
 # On a track's Rich Presence card when you hold the same file: jumps to the message it's in.

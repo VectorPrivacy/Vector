@@ -348,6 +348,8 @@ pub fn view_game_button(id: &'static str) -> gpui::Stateful<Div> {
 }
 
 fn quiet_button(id: &'static str, label: gpui::SharedString) -> gpui::Stateful<Div> {
+    let (line, cut) = crate::kit::fit_line(label.clone());
+    let cut_tip = crate::kit::cut_tip(cut, label);
     div()
         .id(id)
         .mt(px(6.))
@@ -363,7 +365,10 @@ fn quiet_button(id: &'static str, label: gpui::SharedString) -> gpui::Stateful<D
         .text_color(c(0xffffff))
         .cursor_pointer()
         .hover(|d| d.bg(crate::theme::white_a(0.12)))
-        .child(label)
+        .min_w_0()
+        .overflow_hidden()
+        .tooltip(cut_tip)
+        .child(line)
 }
 
 /// Opens an App Store listing by id.
@@ -515,7 +520,9 @@ pub fn rich_card(store: &Store, view: &View, width: f32, bg: u32, join: Option<A
     }
     let buttons = join.is_some() || view_game.is_some();
     Some(card.when(buttons, |d| {
-        d.child(div().flex().gap(px(8.)).children(join.map(|j| div().flex_1().child(j))).children(view_game.map(|v| div().flex_1().child(v))))
+        let cell = |b: AnyElement| div().flex().flex_grow(1.).min_w_0().child(b);
+        let join = join.map(|b| div().flex().flex_grow(1.).flex_shrink_0().child(b));
+        d.child(div().flex().flex_wrap().gap(px(8.)).children(join).children(view_game.map(cell)))
     }))
 }
 
@@ -643,6 +650,8 @@ pub fn play_on_button(id: &'static str, service: &'static str) -> gpui::Stateful
         return quiet_button(id, label);
     }
     const MARK: f32 = 21.;
+    let (line, cut) = crate::kit::fit_line(label.clone());
+    let cut_tip = crate::kit::cut_tip(cut, label);
     div()
         .id(id)
         .mt(px(6.))
@@ -659,8 +668,11 @@ pub fn play_on_button(id: &'static str, service: &'static str) -> gpui::Stateful
         .text_color(c(0xffffff))
         .cursor_pointer()
         .hover(|d| d.bg(crate::theme::white_a(0.12)))
+        .min_w_0()
+        .overflow_hidden()
+        .tooltip(cut_tip)
         .child(gpui::svg().path("ui/spotify.svg").size(px(MARK)).flex_shrink_0().text_color(c(0xffffff)))
-        .child(label)
+        .child(line)
 }
 
 /// A Mini App's icon this device already holds, by the package hash its slot names: a game
@@ -855,6 +867,7 @@ pub fn join_on_steam_button(id: &'static str) -> gpui::Stateful<Div> {
         .text_color(c(0xffffff))
         .cursor_pointer()
         .hover(|d| d.opacity(0.85))
+        .flex_shrink_0()
         .child(gpui::svg().path("ui/steam.svg").size(px(13.)).flex_shrink_0().text_color(c(0xffffff)))
         .child(t::presence_join_on_steam())
 }
@@ -960,6 +973,8 @@ pub fn voice_join(store: &Store, view: &View) -> Option<(String, String)> {
 /// A Join button: a full game greys it out, and its caller adds the click only when not full.
 pub fn join_button(id: &'static str, full: bool) -> gpui::Stateful<Div> {
     let label = if full { t::presence_join_full() } else { t::presence_join() };
+    let (line, cut) = crate::kit::fit_line(label.clone());
+    let cut_tip = crate::kit::cut_tip(cut, label);
     div()
         .id(id)
         .mt(px(6.))
@@ -973,7 +988,10 @@ pub fn join_button(id: &'static str, full: bool) -> gpui::Stateful<Div> {
         .font_weight(gpui::FontWeight::SEMIBOLD)
         .when(full, |d| d.bg(crate::theme::white_a(0.05)).text_color(crate::theme::white_a(0.35)))
         .when(!full, |d| d.bg(c(ONLINE)).text_color(c(0x000000)).cursor_pointer().hover(|d| d.opacity(0.9)))
-        .child(label)
+        .min_w_0()
+        .overflow_hidden()
+        .tooltip(cut_tip)
+        .child(line)
 }
 
 /// What a chosen status shows as: Online follows this device's idle.
