@@ -23,7 +23,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GWLP_HWNDPARENT, GetClientRect, GetForegroundWindow, GetParent, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
+    CallNextHookEx, GA_ROOT, GWLP_HWNDPARENT, GetAncestor, GetClientRect, GetForegroundWindow, GetWindowRect, HC_ACTION, HHOOK, HWND_NOTOPMOST, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE,
     SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, SetWindowsHookExW, WH_KEYBOARD, WINDOWPOS,
     WA_INACTIVE, WM_ACTIVATE, WM_HOTKEY, WM_NCDESTROY, WM_WINDOWPOSCHANGED,
 };
@@ -395,14 +395,8 @@ unsafe extern "system" fn on_key(code: i32, wparam: WPARAM, lparam: LPARAM) -> L
         return next();
     }
     // Only for a window of an overlay's: the main window's keys are its own.
-    let focus = unsafe { GetFocus() };
-    let mut top = focus;
-    while let Ok(parent) = unsafe { GetParent(top) } {
-        if parent.is_invalid() {
-            break;
-        }
-        top = parent;
-    }
+    // GA_ROOT, not GetParent: the overlay is owned by the page, and GetParent climbs to an owner.
+    let top = unsafe { GetAncestor(GetFocus(), GA_ROOT) };
     let label = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.overlay_hwnd == top.0 as isize).map(|(l, _)| l.clone()));
     let Some(label) = label else { return next() };
     if released {
