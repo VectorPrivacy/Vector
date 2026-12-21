@@ -426,7 +426,7 @@ impl TextInput {
             marks::is_quoted(content, sel),
         ];
         let row = self.fmt_row(on, unlocked, page != Page::Bar, painted.as_ref(), cx);
-        let panel = self.fmt_panel(painted.as_ref(), window, cx);
+        let panel = self.fmt_panel(painted.as_ref(), marks::coloured(content, sel), window, cx);
         let rule = panel.is_some().then(|| div().h(px(1.)).w_full().bg(white_a(0.06)));
         let mut card = div()
             .id("format-bar")
@@ -462,7 +462,7 @@ impl TextInput {
 
     /// The open page at its height of the moment: it grows out of the row, morphs from one page
     /// to the next, and folds back into the row on closing.
-    fn fmt_panel(&mut self, painted: Option<&Paint>, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn fmt_panel(&mut self, painted: Option<&Paint>, coloured: bool, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.fmt.as_mut()?;
         let open = f.page != Page::Bar;
         let m = &mut f.motion;
@@ -502,7 +502,7 @@ impl TextInput {
         let into = m.tall.clone();
         let body = match page {
             Page::Bar => return None,
-            Page::Colors => self.fmt_colors(painted, cx),
+            Page::Colors => self.fmt_colors(painted, coloured, cx),
             Page::Custom => self.fmt_custom(window, cx),
             Page::Gradient => self.fmt_gradient(window, cx),
         };
@@ -767,7 +767,7 @@ impl TextInput {
             .collect()
     }
 
-    fn fmt_colors(&mut self, painted: Option<&Paint>, cx: &mut Context<Self>) -> AnyElement {
+    fn fmt_colors(&mut self, painted: Option<&Paint>, coloured: bool, cx: &mut Context<Self>) -> AnyElement {
         let sw = self.fmt_swatches(painted, 28., cx, |this, hex, window, cx| this.fmt_paint(Paint::Solid(hex.into()), window, cx));
         let mut it = sw.into_iter();
         let mut rows = div().flex().flex_col().gap(px(10.));
@@ -837,7 +837,7 @@ impl TextInput {
                 let _ = window;
             },
         );
-        let clear = painted.is_some().then(|| {
+        let clear = coloured.then(|| {
             div()
                 .id("fmt-clear")
                 .role(gpui::Role::Button)

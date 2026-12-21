@@ -4,6 +4,8 @@
 
 use std::ops::Range;
 
+use vector_core::text_color::{Effect, MarkupPair};
+
 /// Whether `mark` already wraps `src[from..to]`, around it (`outer`) or as the selection's own
 /// ends. Stars count as a run, so `***x***` is both bold and italic.
 fn state(src: &str, from: usize, to: usize, mark: &str, shut: &str) -> (bool, bool) {
@@ -158,6 +160,9 @@ pub enum Paint {
     Gradient(String, String),
 }
 
+/// An effect and its stops: what makes two runs the same colour, however they're spelled.
+type Key = (Effect, Vec<String>);
+
 impl Paint {
     fn tag(&self) -> &'static str {
         match self {
@@ -179,9 +184,16 @@ impl Paint {
         format!("</{}>", self.tag())
     }
 
-    fn of(pair: &vector_core::text_color::MarkupPair) -> Option<Self> {
-        use vector_core::text_color::Effect;
-        Some(match (pair.effect, pair.colors.as_slice()) {
+    fn key(&self) -> Key {
+        match self {
+            Paint::Solid(h) => (Effect::Solid, vec![h.to_ascii_lowercase()]),
+            Paint::Rainbow => (Effect::Rainbow, Vec::new()),
+            Paint::Gradient(a, b) => (Effect::Gradient, vec![a.to_ascii_lowercase(), b.to_ascii_lowercase()]),
+        }
+    }
+
+    fn of((effect, colors): &Key) -> Option<Self> {
+        Some(match (effect, colors.as_slice()) {
             (Effect::Solid, [c]) => Paint::Solid(c.clone()),
             (Effect::Rainbow, []) => Paint::Rainbow,
             (Effect::Gradient, [a, b]) => Paint::Gradient(a.clone(), b.clone()),
@@ -198,45 +210,198 @@ fn trimmed(src: &str, sel: &Range<usize>) -> Range<usize> {
     sel.start + lead..sel.start + lead + body.len()
 }
 
-/// The colour tags that wrap exactly `sel`: around it, or as its own ends. The innermost pair.
-fn wrapper(src: &str, sel: &Range<usize>) -> Option<vector_core::text_color::MarkupPair> {
-    vector_core::text_color::markup_pairs(src)
-        .into_iter()
-        .filter(|p| (p.open.end == sel.start && p.close.start == sel.end) || (p.open.start == sel.start && p.close.end == sel.end))
-        .min_by_key(|p| p.close.end - p.open.start)
+/// A character (or a whole inline code span) that a colour shows on.
+struct Glyph {
+    at: Range<usize>,
+    /// The innermost pair around it.
+    pair: Option<usize>,
 }
 
-/// The colouring `sel` already wears, when a pair of tags wraps exactly it.
+/// The source as colour sees it: its tag pairs and what they colour. Whitespace, fenced
+/// code and the tags themselves are no glyph, so a run never starts or ends on one.
+struct Colouring {
+    pairs: Vec<MarkupPair>,
+    keys: Vec<Key>,
+    glyphs: Vec<Glyph>,
+}
+
+impl Colouring {
+    fn read(src: &str) -> Self {
+        let pairs = vector_core::text_color::markup_pairs(src);
+        let keys = pairs.iter().map(|p| (p.effect, p.colors.clone())).collect();
+        let mut tag = vec![false; src.len()];
+        let mut owner: Vec<Option<usize>> = vec![None; src.len()];
+        // Ordered by open, so an inner pair overwrites the one around it.
+        for (i, p) in pairs.iter().enumerate() {
+            tag[p.open.clone()].fill(true);
+            tag[p.close.clone()].fill(true);
+            owner[p.open.end..p.close.start].fill(Some(i));
+        }
+        let code = vector_core::text_color::code_ranges(src);
+        let mut code = code.iter().peekable();
+        let mut glyphs = Vec::new();
+        let mut at = 0;
+        while let Some(c) = src[at..].chars().next() {
+            while code.peek().is_some_and(|&&(_, e)| e <= at) {
+                code.next();
+            }
+            let mut end = at + c.len_utf8();
+            if let Some(&&(s, e)) = code.peek().filter(|&&&(s, _)| at >= s) {
+                end = e;
+                if src[s..].trim_start_matches(' ').starts_with("```") {
+                    at = end;
+                    continue;
+                }
+            }
+            if !tag[at] && !c.is_whitespace() {
+                glyphs.push(Glyph { at: at..end, pair: owner[at] });
+            }
+            at = end;
+        }
+        Self { pairs, keys, glyphs }
+    }
+
+    /// The glyphs `sel` touches, as a range of indices.
+    fn within(&self, sel: &Range<usize>) -> Range<usize> {
+        let from = self.glyphs.partition_point(|g| g.at.end <= sel.start);
+        let to = self.glyphs.partition_point(|g| g.at.start < sel.end);
+        from..to.max(from)
+    }
+
+    fn key(&self, glyph: usize) -> Option<&Key> {
+        self.glyphs[glyph].pair.map(|p| &self.keys[p])
+    }
+
+    /// The bytes to rewrite so the glyphs in `picked` can take `with`: every pair they sit
+    /// in, and any neighbour already wearing `with`, so the two join up.
+    fn region(&self, picked: &Range<usize>, with: Option<&Key>) -> Range<usize> {
+        let mut at = self.glyphs[picked.start].at.start..self.glyphs[picked.end - 1].at.end;
+        loop {
+            let was = at.clone();
+            for p in &self.pairs {
+                if p.open.start < at.end && p.close.end > at.start {
+                    at = at.start.min(p.open.start)..at.end.max(p.close.end);
+                }
+            }
+            if with.is_some() {
+                let inside = self.within(&at);
+                if inside.start > 0 && self.key(inside.start - 1) == with {
+                    at.start = self.glyphs[inside.start - 1].at.start;
+                }
+                if inside.end < self.glyphs.len() && self.key(inside.end) == with {
+                    at.end = self.glyphs[inside.end].at.end;
+                }
+            }
+            if at == was {
+                return at;
+            }
+        }
+    }
+
+    /// Give the glyphs `sel` touches the colour `with`, writing the result as tags that sit
+    /// side by side. None when `sel` holds no glyph.
+    fn recolour(&self, src: &str, sel: &Range<usize>, with: Option<&Paint>) -> Option<(String, Range<usize>)> {
+        let picked = self.within(sel);
+        if picked.is_empty() {
+            return None;
+        }
+        let key = with.map(Paint::key);
+        let region = self.region(&picked, key.as_ref());
+        let inside = self.within(&region);
+        let want = |g: usize| if picked.contains(&g) { key.as_ref() } else { self.key(g) };
+
+        let mut tag_bytes: Vec<&Range<usize>> = self.pairs.iter().flat_map(|p| [&p.open, &p.close]).collect();
+        tag_bytes.sort_by_key(|r| r.start);
+        // The untouched source between two glyphs, less any tags in it.
+        let gap = |out: &mut String, from: usize, to: usize| {
+            let mut at = from;
+            for t in tag_bytes.iter().filter(|t| t.start >= from && t.end <= to) {
+                out.push_str(&src[at..t.start]);
+                at = t.end;
+            }
+            out.push_str(&src[at..to]);
+        };
+
+        let mut out = src[..region.start].to_string();
+        let (mut start, mut end) = (0, 0);
+        let mut done = region.start;
+        let mut first = inside.start;
+        while first < inside.end {
+            let colour = want(first);
+            let mut last = first + 1;
+            while last < inside.end && want(last) == colour {
+                last += 1;
+            }
+            gap(&mut out, done, self.glyphs[first].at.start);
+            let (open, shut) = match colour {
+                Some(k) => self.spelling(src, first..last, k),
+                None => Default::default(),
+            };
+            out.push_str(&open);
+            let mut at = self.glyphs[first].at.start;
+            for g in first..last {
+                let glyph = &self.glyphs[g].at;
+                gap(&mut out, at, glyph.start);
+                if g == picked.start {
+                    start = out.len();
+                }
+                out.push_str(&src[glyph.clone()]);
+                if g + 1 == picked.end {
+                    end = out.len();
+                }
+                at = glyph.end;
+            }
+            out.push_str(&shut);
+            done = at;
+            first = last;
+        }
+        gap(&mut out, done, region.end);
+        out.push_str(&src[region.end..]);
+        Some((out, start..end))
+    }
+
+    /// The tags for a run of one colour: as already typed where a pair of that colour is in
+    /// the run, else freshly written.
+    fn spelling(&self, src: &str, run: Range<usize>, key: &Key) -> (String, String) {
+        if let Some(i) = run.clone().find_map(|g| self.glyphs[g].pair.filter(|&p| self.keys[p] == *key)) {
+            let p = &self.pairs[i];
+            let open = &src[p.open.clone()];
+            // `random` draws afresh for every tag, so a split piece keeps the hue it showed.
+            let whole = self.within(&(p.open.end..p.close.start)) == run;
+            if whole || !open.to_ascii_lowercase().contains("random") {
+                return (open.to_string(), src[p.close.clone()].to_string());
+            }
+        }
+        Paint::of(key).map_or_else(Default::default, |p| (p.open(), p.shut()))
+    }
+}
+
+/// The colouring every glyph of `sel` wears, when they all wear the same one.
 pub fn painted(src: &str, sel: &Range<usize>) -> Option<Paint> {
-    let sel = trimmed(src, sel);
-    wrapper(src, &sel).as_ref().and_then(Paint::of)
+    let c = Colouring::read(src);
+    let mut picked = c.within(&trimmed(src, sel));
+    let first = c.key(picked.next()?)?;
+    picked.all(|g| c.key(g) == Some(first)).then(|| Paint::of(first))?
 }
 
-/// Colour `sel`: swaps the tags already wrapping it, or wraps it. The selection stays on the words.
+/// Whether any of `sel` is coloured.
+pub fn coloured(src: &str, sel: &Range<usize>) -> bool {
+    let c = Colouring::read(src);
+    c.within(&trimmed(src, sel)).any(|g| c.key(g).is_some())
+}
+
+/// Colour `sel`. Tags never nest: a colour around part of the selection is split, and
+/// neighbours of the same colour join. The selection stays on the words.
 pub fn paint(src: &str, sel: Range<usize>, with: &Paint) -> (String, Range<usize>) {
     let sel = trimmed(src, &sel);
-    if sel.is_empty() {
-        return (src.to_string(), sel);
-    }
-    let (open, shut) = (with.open(), with.shut());
-    if let Some(p) = wrapper(src, &sel) {
-        let inner = p.open.end..p.close.start;
-        let out = format!("{}{open}{}{shut}{}", &src[..p.open.start], &src[inner.clone()], &src[p.close.end..]);
-        let at = p.open.start + open.len();
-        return (out, at..at + inner.len());
-    }
-    let out = format!("{}{open}{}{shut}{}", &src[..sel.start], &src[sel.clone()], &src[sel.end..]);
-    let at = sel.start + open.len();
-    (out, at..at + sel.len())
+    Colouring::read(src).recolour(src, &sel, Some(with)).unwrap_or_else(|| (src.to_string(), sel))
 }
 
-/// `sel` with the colour tags wrapping it taken off; None when nothing wraps it.
+/// `sel` with its colour taken off, the rest of each run keeping it; None when it has none.
 pub fn unpaint(src: &str, sel: Range<usize>) -> Option<(String, Range<usize>)> {
     let sel = trimmed(src, &sel);
-    let p = wrapper(src, &sel)?;
-    let inner = p.open.end..p.close.start;
-    let out = format!("{}{}{}", &src[..p.open.start], &src[inner.clone()], &src[p.close.end..]);
-    Some((out, p.open.start..p.open.start + inner.len()))
+    let c = Colouring::read(src);
+    c.within(&sel).any(|g| c.key(g).is_some()).then(|| c.recolour(src, &sel, None))?
 }
 
 #[cfg(test)]
@@ -316,5 +481,139 @@ mod tests {
         let (t, sel) = paint("a  hi  b", 1..7, &Paint::Rainbow);
         assert_eq!(t, "a  <rainbow>hi</rainbow>  b");
         assert_eq!(&t[sel], "hi");
+    }
+
+    fn red() -> Paint {
+        Paint::Solid("#ff0000".into())
+    }
+
+    fn blue() -> Paint {
+        Paint::Solid("#0000ff".into())
+    }
+
+    /// Paint the first `word` of `src`.
+    fn over(src: &str, word: &str, with: &Paint) -> String {
+        let at = src.find(word).unwrap();
+        let (out, sel) = paint(src, at..at + word.len(), with);
+        assert_eq!(&out[sel], word, "selection of {out:?}");
+        out
+    }
+
+    #[test]
+    fn colour_inside_a_run_splits_it() {
+        let t = over("<color #ff0000>hello big world</color>", "big", &blue());
+        assert_eq!(t, "<color #ff0000>hello</color> <color #0000ff>big</color> <color #ff0000>world</color>");
+        assert_eq!(over(&t, "big", &red()), "<color #ff0000>hello big world</color>");
+        let t = over("<rainbow>abcdef</rainbow>", "cd", &red());
+        assert_eq!(t, "<rainbow>ab</rainbow><color #ff0000>cd</color><rainbow>ef</rainbow>");
+        assert_eq!(over(&t, "cd", &Paint::Rainbow), "<rainbow>abcdef</rainbow>");
+    }
+
+    #[test]
+    fn colour_across_runs_takes_them_all() {
+        let src = "<color #ff0000>one two</color> <rainbow>three four</rainbow>";
+        let from = src.find("two").unwrap();
+        let to = src.find("three").unwrap() + 5;
+        let (t, sel) = paint(src, from..to, &blue());
+        assert_eq!(t, "<color #ff0000>one</color> <color #0000ff>two three</color> <rainbow>four</rainbow>");
+        assert_eq!(&t[sel], "two three");
+        // Half inside a tag pair, which would cross if merely wrapped.
+        let (t, _) = paint("ab <color red>cd</color>", 0..15, &blue());
+        assert_eq!(t, "<color #0000ff>ab c</color><color red>d</color>");
+    }
+
+    #[test]
+    fn the_same_colour_changes_nothing() {
+        for src in ["<color red>a b c</color>", "<color random>abc</color>", "<gradient red blue teal>abc</gradient>", "<COLOR RED>a `x` c</Color>"] {
+            let at = src.find('>').unwrap() + 1;
+            let end = src.rfind("</").unwrap();
+            let now = painted(src, &(at..end));
+            if let Some(p) = now {
+                assert_eq!(paint(src, at..at + 1, &p).0, src);
+            }
+        }
+        assert_eq!(over("<color red>abc</color>", "b", &Paint::Solid("#f04848".into())), "<color red>abc</color>");
+        assert_eq!(over("<color red>ab</color> cd", "cd", &Paint::Solid("#f04848".into())), "<color red>ab cd</color>");
+    }
+
+    #[test]
+    fn hand_typed_nesting_flattens_innermost_first() {
+        let t = over("<color red>a <color blue>b</color> c z</color>", "z", &Paint::Rainbow);
+        assert_eq!(t, "<color red>a</color> <color blue>b</color> <color red>c</color> <rainbow>z</rainbow>");
+    }
+
+    #[test]
+    fn split_random_keeps_its_hue() {
+        let src = "<color random>abc</color>";
+        let hue = vector_core::text_color::markup_pairs(src)[0].colors[0].clone();
+        let t = over(src, "b", &red());
+        assert_eq!(t, format!("<color {hue}>a</color><color #ff0000>b</color><color {hue}>c</color>"));
+    }
+
+    #[test]
+    fn colour_leaves_code_whole() {
+        assert_eq!(over("a `b c` d", "d", &red()), "a `b c` <color #ff0000>d</color>");
+        assert_eq!(paint("a `b c` d", 4..5, &red()).0, "a <color #ff0000>`b c`</color> d");
+        let fenced = "x\n```\ny\n```\nz";
+        assert_eq!(paint(fenced, 0..fenced.len(), &red()).0, "<color #ff0000>x\n```\ny\n```\nz</color>");
+        assert_eq!(paint("```\ny\n```", 4..5, &red()).0, "```\ny\n```");
+    }
+
+    #[test]
+    fn clearing_part_keeps_the_rest() {
+        let src = "<color red>one two three</color>";
+        let at = src.find("two").unwrap();
+        let (t, sel) = unpaint(src, at..at + 3).unwrap();
+        assert_eq!(t, "<color red>one</color> two <color red>three</color>");
+        assert_eq!(&t[sel.clone()], "two");
+        assert!(!coloured(&t, &sel));
+        assert!(coloured(&t, &(0..t.len())));
+        assert_eq!(painted(&t, &(0..t.len())), None);
+    }
+
+    /// Random paints over random selections never nest, never touch the words, and colour
+    /// exactly what was selected.
+    #[test]
+    fn repainting_keeps_every_other_glyph() {
+        fn seen(src: &str) -> (String, Vec<Option<Key>>) {
+            let (plain, spans) = vector_core::text_color::extract(src);
+            let mut at = vec![None; plain.chars().count()];
+            for s in spans {
+                at[s.from as usize..s.to as usize].fill(Some((s.effect, s.colors)));
+            }
+            let at = plain.chars().zip(at).filter(|(c, _)| !c.is_whitespace()).map(|(_, k)| k).collect();
+            (plain, at)
+        }
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut below = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let paints = [red(), blue(), Paint::Rainbow, Paint::Gradient("#ff0000".into(), "#0000ff".into())];
+        let words = ["ab", "é", "🌈x", " ", "  ", "\n", "**c**", "d"];
+        for _ in 0..2000 {
+            let mut src: String = (0..1 + below(12)).map(|_| words[below(words.len())]).collect();
+            for _ in 0..8 {
+                let edges: Vec<usize> = src.char_indices().map(|(i, _)| i).chain([src.len()]).collect();
+                let (a, b) = (edges[below(edges.len())], edges[below(edges.len())]);
+                let sel = a.min(b)..a.max(b);
+                let c = Colouring::read(&src);
+                let picked = c.within(&trimmed(&src, &sel));
+                let (plain, mut want) = seen(&src);
+                let with = (below(5) > 0).then(|| paints[below(paints.len())].clone());
+                let out = match &with {
+                    Some(p) => paint(&src, sel.clone(), p).0,
+                    None => unpaint(&src, sel.clone()).map_or_else(|| src.clone(), |x| x.0),
+                };
+                // Glyphs here are chars, so the picked indices line up with `want`.
+                want[picked].fill(with.as_ref().map(Paint::key));
+                assert_eq!(seen(&out), (plain, want), "{src:?} {sel:?} {with:?} -> {out:?}");
+                let pairs = vector_core::text_color::markup_pairs(&out);
+                assert!(pairs.windows(2).all(|w| w[0].close.end <= w[1].open.start), "nested: {out:?}");
+                src = out;
+            }
+        }
     }
 }

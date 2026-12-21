@@ -436,7 +436,9 @@ fn window(page: isize, replay: &Arc<Replay>, stop: &AtomicBool) {
     };
     // SAFETY: a liveness check on a window handle.
     while !stop.load(Ordering::Acquire) && unsafe { IsWindow(Some(HWND(page as *mut _))) }.as_bool() {
-        std::thread::park_timeout(Duration::from_millis(500));
+        // A minimised window sends no pictures.
+        replay.set_live(!unsafe { IsIconic(HWND(page as *mut _)) }.as_bool());
+        std::thread::park_timeout(Duration::from_millis(100));
     }
     drop(live);
 }
@@ -827,6 +829,8 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
     // SAFETY: the duplication and its device are this thread's; a frame is released before the next.
     unsafe {
         while !stop.load(Ordering::Acquire) && IsWindow(Some(hwnd)).as_bool() {
+            let live = in_front(hwnd, HWND(overlay as *mut _));
+            replay.set_live(live);
             let monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
             if dup.as_ref().is_none_or(|d| d.monitor != monitor) {
                 dup = Duplication::open(monitor);
@@ -859,8 +863,8 @@ fn screen(page: isize, overlay: isize, replay: &Replay, stop: &AtomicBool) {
             }
             let mut copied = false;
             if info.LastPresentTime != 0
+                && live
                 && replay.wants()
-                && in_front(hwnd, HWND(overlay as *mut _))
                 && let Some(tex) = &tex
                 && let Some(b) = client(hwnd).and_then(|c| crop(c, d.origin, d.size))
             {
