@@ -23,6 +23,10 @@ on:
         description: Run only the Windows inline player smoke
         type: boolean
         default: false
+      only:
+        description: Package just this target triple (empty builds them all)
+        type: string
+        default: ''
   # A release (publish.yaml) builds the updater bundles here, then signs and uploads them itself.
   workflow_call:
     inputs:
@@ -45,7 +49,7 @@ env:
 jobs:
   build:
     # The port's own pull request builds on its pushes already.
-    if: ${{ !inputs.release_tag && !inputs.smoke_only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
+    if: ${{ !inputs.release_tag && !inputs.smoke_only && !inputs.only && (github.event_name != 'pull_request' || github.head_ref != 'gpui') }}
     strategy:
       fail-fast: false
       matrix:
@@ -400,7 +404,7 @@ jobs:
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
   package:
-    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    if: (inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))) && (!inputs.only || inputs.only == matrix.target)
     strategy:
       fail-fast: false
       matrix:
