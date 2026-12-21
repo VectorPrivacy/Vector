@@ -1,4 +1,4 @@
-//! An X (Twitter) post with a video as the file behind it, played inside its link card.
+//! An X (Twitter) post with a video as the file behind it, read through FxTwitter and played inside its link card.
 
 use serde::Deserialize;
 
@@ -33,24 +33,27 @@ pub fn id(href: &str) -> Option<String> {
 }
 
 #[derive(Deserialize)]
-struct Variant {
-    content_type: Option<String>,
+struct Format {
+    container: Option<String>,
     bitrate: Option<u64>,
     url: Option<String>,
 }
 
 #[derive(Deserialize)]
-struct VideoInfo {
+struct Item {
+    #[serde(rename = "type")]
+    kind: Option<String>,
+    thumbnail_url: Option<String>,
+    width: Option<u32>,
+    height: Option<u32>,
     #[serde(default)]
-    variants: Vec<Variant>,
+    formats: Vec<Format>,
 }
 
 #[derive(Deserialize)]
-struct Detail {
-    #[serde(rename = "type")]
-    kind: Option<String>,
-    media_url_https: Option<String>,
-    video_info: Option<VideoInfo>,
+struct Media {
+    #[serde(default)]
+    all: Vec<Item>,
 }
 
 #[derive(Deserialize)]
@@ -62,83 +65,77 @@ struct User {
 #[derive(Deserialize)]
 struct Post {
     text: Option<String>,
-    user: Option<User>,
-    #[serde(rename = "mediaDetails", default)]
-    media: Vec<Detail>,
+    author: Option<User>,
+    media: Option<Media>,
 }
 
-/// The syndication endpoint wants a token derived from the id; the digits are all it checks.
-fn token(id: &str) -> String {
-    let n: f64 = id.parse::<f64>().unwrap_or(0.) / 1e15 * std::f64::consts::PI;
-    let mut whole = n.trunc() as u64;
-    let mut out = Vec::new();
-    while whole > 0 {
-        out.push(char::from_digit((whole % 36) as u32, 36).unwrap_or('0'));
-        whole /= 36;
-    }
-    out.reverse();
-    let mut frac = n.fract();
-    for _ in 0..10 {
-        frac *= 36.;
-        out.push(char::from_digit(frac.trunc() as u32, 36).unwrap_or('0'));
-        frac = frac.fract();
-    }
-    out.into_iter().filter(|c| *c != '0').collect()
-}
-
-fn size_in(url: &str) -> Option<(u32, u32)> {
-    url.split('/').find_map(|seg| {
-        let (w, h) = seg.split_once('x')?;
-        Some((w.parse().ok()?, h.parse().ok()?)).filter(|(w, h): &(u32, u32)| *w > 0 && *h > 0)
-    })
+#[derive(Deserialize)]
+struct Reply {
+    tweet: Option<Post>,
 }
 
 fn twimg(url: &str) -> bool {
     reqwest::Url::parse(url).is_ok_and(|u| u.scheme() == "https" && u.host_str().is_some_and(|h| h == "twimg.com" || h.ends_with(".twimg.com")))
 }
 
-/// The post's text without its trailing `t.co` links, entities decoded.
+/// The post's text without its trailing `t.co` links.
 fn clean(text: &str) -> String {
     let kept: Vec<&str> = text.split(' ').filter(|w| !w.starts_with("https://t.co/")).collect();
-    kept.join(" ").replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").trim().to_string()
+    kept.join(" ").trim().to_string()
 }
 
 /// A chat-sized rendition: the best under 3 Mbps, else the smallest.
 pub fn parse(json: &str) -> Option<Found> {
-    let post: Post = serde_json::from_str(json).ok()?;
-    let media = post.media.into_iter().find(|d| matches!(d.kind.as_deref(), Some("video" | "animated_gif")) && d.video_info.is_some())?;
-    let mut files: Vec<(u64, String)> = media
-        .video_info?
-        .variants
+    let post = serde_json::from_str::<Reply>(json).ok()?.tweet?;
+    let item = post.media?.all.into_iter().find(|i| matches!(i.kind.as_deref(), Some("video" | "gif")))?;
+    let mut files: Vec<(u64, String)> = item
+        .formats
         .into_iter()
-        .filter(|v| v.content_type.as_deref() == Some("video/mp4"))
-        .filter_map(|v| Some((v.bitrate.unwrap_or(0), v.url.filter(|u| twimg(u))?)))
+        .filter(|f| f.container.as_deref() == Some("mp4"))
+        .filter_map(|f| Some((f.bitrate.unwrap_or(0), f.url.filter(|u| twimg(u))?)))
         .collect();
     files.sort();
     let mp4 = files.iter().rev().find(|(b, _)| *b <= 3_000_000).or(files.first())?.1.clone();
-    let (width, height) = size_in(&mp4).map_or((None, None), |(w, h)| (Some(w), Some(h)));
-    let user = post.user?;
+    let user = post.author?;
     Some(Found {
         mp4,
-        poster: media.media_url_https.filter(|u| twimg(u)),
-        width,
-        height,
+        poster: item.thumbnail_url.filter(|u| twimg(u)),
+        width: item.width,
+        height: item.height,
         name: user.name.unwrap_or_default(),
         handle: user.screen_name.unwrap_or_default(),
         text: clean(&post.text.unwrap_or_default()),
     })
 }
 
-/// `Ok(None)` is a post with no playable video: its link stays an ordinary card.
+/// FxTwitter API hosts, tried in order; a host that fails hands over to the next.
+const INSTANCES: [&str; 2] = ["https://api.fxtwitter.com", "https://api.fixupx.com"];
+
+/// `Ok(None)`: the post has no playable video, so its link stays an ordinary card.
 pub async fn resolve(id: String) -> Result<Option<Found>, String> {
     let c = vector_core::net::build_http_client(std::time::Duration::from_secs(15))?;
-    let url = format!("https://cdn.syndication.twimg.com/tweet-result?id={id}&lang=en&token={}", token(&id));
-    let r = vector_core::net::proxied_request(&c, reqwest::Method::GET, &url).await.send().await.map_err(|e| e.to_string())?;
-    if !r.status().is_success() {
-        return Err(format!("X: {}", r.status())); // i18n-exempt: developer error
+    let mut last = String::new();
+    for host in INSTANCES {
+        let r = match vector_core::net::proxied_request(&c, reqwest::Method::GET, &format!("{host}/status/{id}")).await.send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last = e.to_string();
+                continue;
+            }
+        };
+        if r.status().as_u16() == 404 {
+            return Ok(None);
+        }
+        if !r.status().is_success() {
+            last = format!("X: {}", r.status()); // i18n-exempt: developer error
+            continue;
+        }
+        return match r.text().await {
+            Ok(body) => Ok(parse(&body)),
+            Err(e) => Err(e.to_string()),
+        };
     }
-    let body = r.text().await.map_err(|e| e.to_string())?;
-    Ok(parse(&body))
+    Err(last)
 }
 
 #[cfg(test)]
@@ -156,31 +153,25 @@ mod tests {
         assert_eq!(id("https://evilx.com/a/status/123456"), None);
     }
 
-    #[test]
-    fn token_is_base36_without_zeros() {
-        let t = token("1585341984679469056");
-        assert!(!t.is_empty() && t.bytes().all(|b| b.is_ascii_alphanumeric() && b != b'0'));
-    }
-
-    const POST: &str = r#"{"text":"Look at this &amp; that https://t.co/abc","user":{"name":"Ann","screen_name":"ann"},
-      "mediaDetails":[{"type":"video","media_url_https":"https://pbs.twimg.com/p.jpg","video_info":{"variants":[
-        {"content_type":"application/x-mpegURL","url":"https://video.twimg.com/a.m3u8"},
-        {"content_type":"video/mp4","bitrate":256000,"url":"https://video.twimg.com/v/vid/avc1/480x270/lo.mp4"},
-        {"content_type":"video/mp4","bitrate":2176000,"url":"https://video.twimg.com/v/vid/avc1/1280x720/mid.mp4"},
-        {"content_type":"video/mp4","bitrate":8000000,"url":"https://video.twimg.com/v/vid/avc1/1920x1080/hi.mp4"}]}}]}"#;
+    const POST: &str = r#"{"code":200,"tweet":{"text":"Look at this https://t.co/abc","author":{"name":"Ann","screen_name":"ann"},
+      "media":{"all":[{"type":"video","thumbnail_url":"https://pbs.twimg.com/p.jpg","width":1920,"height":1080,"formats":[
+        {"url":"https://video.twimg.com/a.m3u8","container":"m3u8"},
+        {"url":"https://video.twimg.com/v/480x270/lo.mp4","bitrate":256000,"container":"mp4"},
+        {"url":"https://video.twimg.com/v/1280x720/mid.mp4","bitrate":2176000,"container":"mp4"},
+        {"url":"https://video.twimg.com/v/1920x1080/hi.mp4","bitrate":10368000,"container":"mp4"}]}]}}}"#;
 
     #[test]
     fn a_video_post_picks_a_chat_sized_file() {
         let f = parse(POST).unwrap();
         assert!(f.mp4.ends_with("mid.mp4"));
-        assert_eq!((f.width, f.height), (Some(1280), Some(720)));
-        assert_eq!((f.name.as_str(), f.handle.as_str(), f.text.as_str()), ("Ann", "ann", "Look at this & that"));
+        assert_eq!((f.width, f.height), (Some(1920), Some(1080)));
+        assert_eq!((f.name.as_str(), f.handle.as_str(), f.text.as_str()), ("Ann", "ann", "Look at this"));
         assert!(f.poster.is_some());
     }
 
     #[test]
     fn posts_without_video_or_from_other_hosts_are_refused() {
-        assert!(parse(r#"{"text":"hi","user":{"name":"A","screen_name":"a"},"mediaDetails":[{"type":"photo"}]}"#).is_none());
+        assert!(parse(r#"{"tweet":{"text":"hi","author":{"name":"A","screen_name":"a"},"media":{"all":[{"type":"photo"}]}}}"#).is_none());
         assert!(parse(&POST.replace("video.twimg.com", "evil.example")).is_none());
         assert!(parse("{}").is_none());
     }
