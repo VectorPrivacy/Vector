@@ -21,11 +21,11 @@ use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorF
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW, RegisterClassExW,
-    SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GW_HWNDNEXT, GetWindow, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW, RegisterClassExW,
+    SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSEXW, WS_EX_LAYERED,
+    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
-use windows::core::{Interface, PCSTR, w};
+use windows::core::{HSTRING, Interface, PCSTR, PCWSTR, w};
 
 use crate::miniapp::capture_win::{self, Duplication, Excluded, Tap};
 
@@ -127,6 +127,10 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
         if reblur {
             f.glass.blur(sigma);
         }
+        if shown && below(overlay) != layer.0 as isize {
+            // SAFETY: this thread's window, slotted just below the overlay.
+            let _ = unsafe { SetWindowPos(layer, Some(HWND(overlay as *mut _)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+        }
         if !f.glass.ready() || !(reblur || op != was || !shown) {
             continue;
         }
@@ -157,6 +161,12 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
     }
 }
 
+/// The window next under `w`.
+fn below(w: isize) -> isize {
+    // SAFETY: a read of the window order.
+    unsafe { GetWindow(HWND(w as *mut _), GW_HWNDNEXT) }.map_or(0, |h| h.0 as isize)
+}
+
 fn pump() {
     let mut msg = MSG::default();
     // SAFETY: this thread's own message queue.
@@ -181,18 +191,19 @@ fn layer_window() -> Option<HWND> {
     // SAFETY: class registration and window creation with static strings; the window is destroyed by `run`.
     unsafe {
         let inst = GetModuleHandleW(None).ok()?;
-        let class = WNDCLASSEXW {
+        let class = HSTRING::from(super::zorder_win::BACKDROP_CLASS);
+        let registered = WNDCLASSEXW {
             cbSize: size_of::<WNDCLASSEXW>() as u32,
             lpfnWndProc: Some(layer_proc),
             hInstance: inst.into(),
-            lpszClassName: w!("VectorOverlayBackdrop"),
+            lpszClassName: PCWSTR(class.as_ptr()),
             ..Default::default()
         };
         // A second registration fails harmlessly: the class is the same.
-        RegisterClassExW(&class);
+        RegisterClassExW(&registered);
         let hwnd = CreateWindowExW(
-            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOREDIRECTIONBITMAP,
-            w!("VectorOverlayBackdrop"),
+            WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_NOREDIRECTIONBITMAP,
+            PCWSTR(class.as_ptr()),
             w!(""),
             WS_POPUP,
             0,

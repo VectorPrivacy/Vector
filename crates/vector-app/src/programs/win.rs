@@ -15,14 +15,15 @@ use futures::channel::{mpsc, oneshot};
 use gpui::{App, AppContext, Bounds, Window, WindowBackgroundAppearance, WindowBounds, WindowHandle, WindowKind, WindowOptions, point, px, size};
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::Graphics::Gdi::{ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow};
+use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW};
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook, UnhookWinEvent};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     HOT_KEY_MODIFIERS, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VSC_TO_VK, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT,
     MOD_WIN, MapVirtualKeyW, RegisterHotKey, SendInput, SetFocus, UnregisterHotKey, VIRTUAL_KEY,
 };
-use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
+use windows::Win32::UI::Shell::{DefSubclassProc, ITaskbarList2, RemoveWindowSubclass, SetWindowSubclass, TaskbarList};
 use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_DESTROY, EVENT_OBJECT_LOCATIONCHANGE, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZESTART, EnumWindows,
     GA_ROOTOWNER, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClientRect, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowRect,
@@ -430,12 +431,14 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
             },
         )
     });
+    let game_hwnd = f.hwnd;
     // Window moves send the overlay's own events back into GPUI: run them once the App is free.
     cx.spawn(async move |_| {
         // SAFETY: the overlay is this thread's own window.
         unsafe {
             let _ = SetWindowSubclass(HWND(overlay_hwnd as *mut _), Some(on_overlay_msg), SUBCLASS, 0);
         }
+        super::zorder_win::watch(game_hwnd, overlay_hwnd);
         refresh();
     })
     .detach();
@@ -449,6 +452,7 @@ fn close(label: &str, cx: &mut App) {
     if HOTKEYS.with(|h| h.get()).is_some_and(|(w, _)| w == l.overlay_hwnd) {
         release_hotkeys();
     }
+    super::zorder_win::unwatch(l.overlay_hwnd);
     // SAFETY: our own hook and window; a window already gone makes these calls fail harmlessly.
     unsafe {
         let _ = UnhookWinEvent(HWINEVENTHOOK(l.hook as *mut _));
@@ -509,6 +513,25 @@ fn place(game: isize, overlay: isize) {
         }
         let _ = SetWindowPos(HWND(overlay as *mut _), None, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOOWNERZORDER);
     }
+    mark_fullscreen(overlay, &r);
+}
+
+/// An overlay covering its screen keeps the taskbar down while it has the keyboard, as the
+/// fullscreen game under it would.
+fn mark_fullscreen(overlay: isize, r: &RECT) {
+    let hwnd = HWND(overlay as *mut _);
+    let mut info = MONITORINFO { cbSize: std::mem::size_of::<MONITORINFO>() as u32, ..Default::default() };
+    // SAFETY: a monitor lookup, then a shell call about our own window on the UI thread, where COM is up.
+    unsafe {
+        if !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info).as_bool() {
+            return;
+        }
+        let m = info.rcMonitor;
+        let covers = r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom;
+        if let Ok(taskbar) = CoCreateInstance::<_, ITaskbarList2>(&TaskbarList, None, CLSCTX_INPROC_SERVER) {
+            let _ = taskbar.HrInit().and_then(|()| taskbar.MarkFullscreenWindow(hwnd, covers));
+        }
+    }
 }
 
 /// Shows each overlay whose game (or the overlay itself) is in front, hides the rest, and moves
@@ -535,6 +558,12 @@ fn refresh() {
                 l.shown.set(ahead);
                 // SAFETY: the overlay is this thread's own window.
                 let _ = unsafe { ShowWindow(HWND(l.overlay_hwnd as *mut _), if ahead { SW_SHOWNOACTIVATE } else { SW_HIDE }) };
+            }
+            if ahead {
+                super::zorder_win::seat(l.game, l.overlay_hwnd);
+            } else {
+                // The blur goes with the overlay, without fading over whatever came forward.
+                FEEDS.with(|f| f.borrow_mut().remove(label));
             }
         }
     });
