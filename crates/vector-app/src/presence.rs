@@ -1022,14 +1022,85 @@ pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement 
         .into_any_element()
 }
 
-/// Whether their game takes joiners (and if it is full): only where this device holds the
-/// instance, so a private game never offers a Join to someone outside it.
-pub fn joinable(view: &View) -> Option<bool> {
-    let full = view.act.iter().find_map(|a| match a {
-        Activity::Playing { join: Some(_), loc: Some(_), party, .. } => Some(party.is_some_and(|[n, max]| n >= max)),
+/// Whether their game takes joiners (and if it is full). A `shared` game offers Join only
+/// where this device holds its instance; `members` lets anyone else ask to join.
+pub fn joinable(npub: &str, view: &View) -> Option<bool> {
+    let (join, full) = view.act.iter().find_map(|a| match a {
+        Activity::Playing { join: Some(j), loc: Some(_), party, .. } => Some((j.as_str(), party.is_some_and(|[n, max]| n >= max))),
         _ => None,
     })?;
-    Some(full)
+    (join != "shared" || held_game(npub, view).is_some()).then_some(full)
+}
+
+/// Someone's game, in an instance this device holds: its app message, and the chat it is shown
+/// in (none for a guest seat whose invite is gone).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeldGame {
+    pub msg: String,
+    pub chat: Option<String>,
+}
+
+/// A miss is asked again after this long: the game's message may land after their status.
+const HELD_RETRY_MS: u64 = 60_000;
+
+thread_local! {
+    /// Per player: the `loc` last looked up, what it matched, and when it was asked.
+    static HELD_GAMES: RefCell<std::collections::HashMap<String, (String, Option<HeldGame>, u64)>> = RefCell::default();
+}
+
+fn game_loc(view: &View) -> Option<&str> {
+    view.act.iter().find_map(|a| match a {
+        Activity::Playing { join: Some(_), loc: Some(l), .. } => Some(l.as_str()),
+        _ => None,
+    })
+}
+
+/// Where we hold the instance `npub` is playing, once looked up.
+pub fn held_game(npub: &str, view: &View) -> Option<HeldGame> {
+    let loc = game_loc(view)?;
+    HELD_GAMES.with(|m| m.borrow().get(npub).filter(|(l, ..)| l == loc).and_then(|(_, g, _)| g.clone()))
+}
+
+/// The `loc` to look up for `npub` now, if any: a new one, or a miss old enough to retry.
+pub fn held_lookup_due(npub: &str, view: &View) -> Option<String> {
+    let loc = game_loc(view)?;
+    let now = vector_core::clock::now_ms();
+    HELD_GAMES.with(|m| {
+        let mut m = m.borrow_mut();
+        let due = match m.get(npub) {
+            Some((l, hit, at)) => l != loc || (hit.is_none() && now.saturating_sub(*at) >= HELD_RETRY_MS),
+            None => true,
+        };
+        if !due {
+            return None;
+        }
+        if m.len() > 512 {
+            m.clear();
+        }
+        let hit = m.get(npub).filter(|(l, ..)| l == loc).and_then(|(_, g, _)| g.clone());
+        m.insert(npub.to_string(), (loc.to_string(), hit, now));
+        Some(loc.to_string())
+    })
+}
+
+/// Another account's lookups match nothing of this one's.
+pub fn forget_held_games() {
+    HELD_GAMES.with(|m| m.borrow_mut().clear());
+}
+
+pub fn set_held_game(npub: &str, loc: &str, game: Option<HeldGame>) {
+    HELD_GAMES.with(|m| {
+        if let Some(e) = m.borrow_mut().get_mut(npub).filter(|(l, ..)| l == loc) {
+            e.1 = game;
+        }
+    });
+}
+
+/// The Rich Presence card's View Game for a game we hold that isn't on the App Store: its
+/// message, where it was shared.
+pub fn held_game_at(npub: &str, view: &View) -> Option<(String, String)> {
+    let g = held_game(npub, view)?;
+    Some((g.msg, g.chat?))
 }
 
 /// A track's progress, 0 to 1, and its position and length as m:ss.

@@ -119,8 +119,9 @@ p.onJoin(({ addr }) => seatPlayer(addr));
 p.clear();
 ```
 
-Every open app shows as "Playing <name>" without it. `joinable` lets members who already hold the
-instance join from a profile; `"public"` lobbies are not offered yet.
+Every open app shows as "Playing <name>" without it. A multiplayer app (`sendUpdate` or realtime)
+publishes `join: "shared"`: Join shows only to viewers who hold the instance. `joinable` publishes
+`"members"`, where anyone else may ask to join, and a Public game `"public"`.
 The developer reference is [Vector APIs for Mini Apps](miniapps/vector-api.md).
 
 ## Measuring

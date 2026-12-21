@@ -64,8 +64,8 @@ pub enum Act {
     JoinVoice(String, String),
     /// An App Store game's page.
     OpenStore(String),
-    /// The message we hold their track in: (message, chat).
-    ShowTrack(String, String),
+    /// The message we hold their track or game in: (message, chat).
+    ShowMessage(String, String),
     /// A custom emoji that didn't draw: why, or empty.
     EmojiMissing(String),
 }
@@ -208,7 +208,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
     let presence_dot = view.map(|v| crate::presence::dot(v.st, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
-    let live = view.and_then(|v| presence_card(store, v, on));
+    let live = view.and_then(|v| presence_card(store, npub, v, on));
     let mark = view.and_then(|v| crate::presence::device_mark(v, 12.));
 
     let banner = div()
@@ -573,7 +573,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
 
 /// What they're doing, when they're doing something: a game's lines, a track with its
 /// progress, a call, and a Join. Their status itself is on the avatar's dot.
-fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> Option<gpui::Div> {
+fn presence_card(store: &Store, npub: &str, v: &vector_core::presence::View, on: &OnAct) -> Option<gpui::Div> {
     let open: crate::presence::OpenStore = {
         let on = on.clone();
         std::rc::Rc::new(move |id, w, cx| on(Act::OpenStore(id), w, cx))
@@ -581,11 +581,10 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
     // "Playing …" above, then the Rich Presence card with everything else, Join included.
     let row = crate::presence::activity_row(store, v, "mp-activity", 13., Some(open))?;
     let steam = crate::presence::steam_game(v);
-    let join = crate::presence::joinable(v)
+    let join = crate::presence::joinable(npub, v)
         .map(|full| {
-            let npub = store.presence.iter().find(|(_, w)| std::ptr::eq(*w, v)).map(|(n, _)| n.clone()).unwrap_or_default();
             let button = crate::presence::join_button("mp-join", full).w_full();
-            if full { button } else { button.on_click(click(on, Act::Join(npub))) }.into_any_element()
+            if full { button } else { button.on_click(click(on, Act::Join(npub.to_string()))) }.into_any_element()
         })
         .or_else(|| {
             let link = crate::presence::steam_join_link(steam.as_ref()?)?;
@@ -594,12 +593,16 @@ fn presence_card(store: &Store, v: &vector_core::presence::View, on: &OnAct) -> 
     let view_game = crate::presence::store_game(store, v)
         .map(|g| crate::presence::view_game_button("mp-view-game").w_full().on_click(click(on, Act::OpenStore(g.id))).into_any_element())
         .or_else(|| {
+            let (msg, chat) = crate::presence::held_game_at(npub, v)?;
+            Some(crate::presence::view_game_button("mp-view-held").w_full().on_click(click(on, Act::ShowMessage(msg, chat))).into_any_element())
+        })
+        .or_else(|| {
             let link = crate::presence::steam_store_link(steam.as_ref()?.app);
             Some(crate::presence::view_on_steam_button("mp-view-steam").w_full().on_click(click(on, Act::Steam(link))).into_any_element())
         })
         .or_else(|| {
             if let Some((msg, chat)) = crate::presence::track_file(v).and_then(|f| crate::presence::track_at(&f)) {
-                return Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowTrack(msg, chat))).into_any_element());
+                return Some(crate::presence::show_track_button("mp-show-track").w_full().on_click(click(on, Act::ShowMessage(msg, chat))).into_any_element());
             }
             crate::presence::play_link(v).map(|(link, service)| crate::presence::play_on_button("mp-play-on", service).w_full().on_click(click(on, Act::Link(link))).into_any_element())
         });

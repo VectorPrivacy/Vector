@@ -3984,6 +3984,7 @@ impl VectorApp {
 
     fn logged_in(&mut self, npub: String, window: &mut Window, cx: &mut Context<Self>) {
         self.store.borrow_mut().my_npub = npub;
+        crate::presence::forget_held_games();
         self.start_autolock(window, cx);
         if let Screen::Login(view) = std::mem::replace(&mut self.screen, Screen::Main) {
             self.login_out = Some((view, web_time::Instant::now()));
@@ -4439,6 +4440,7 @@ impl VectorApp {
                 if let Some(file) = crate::presence::track_file(&view) {
                     self.resolve_cover(file, cx);
                 }
+                self.resolve_held_game(npub, &view, cx);
                 let mut store = self.store.borrow_mut();
                 if store.presence.get(npub) != Some(&view) {
                     let status = crate::presence::status_of_view(view.text.as_deref(), &view.emoji);
@@ -20805,7 +20807,7 @@ impl VectorApp {
             }
             Act::JoinGame => self.join_game(&npub, window, cx),
             Act::OpenStore(id) => self.nexus_show_app(id, window, cx),
-            Act::ShowTrack(msg, chat) => self.show_track(msg, chat, window, cx),
+            Act::ShowMessage(msg, chat) => self.show_message(msg, chat, window, cx),
             Act::JoinVoice(community, channel) => self.voice_join(community, channel, cx),
             Act::Qr => self.show_profile_qr(&npub, window, cx),
             Act::Edit => {
@@ -25820,8 +25822,8 @@ impl VectorApp {
         self.presence_do("set_status", move || vector_core::presence::set_status(m, None), cx);
     }
 
-    /// "Show Track": the message we hold a track in, in its DM, group or Community channel.
-    pub(crate) fn show_track(&mut self, msg: String, chat: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// Show Track or View Game: the message we hold it in, in its DM, group or Community channel.
+    pub(crate) fn show_message(&mut self, msg: String, chat: String, window: &mut Window, cx: &mut Context<Self>) {
         self.mini_profile = None;
         self.profile = None;
         let community = {

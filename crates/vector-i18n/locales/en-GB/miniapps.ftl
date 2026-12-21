@@ -103,3 +103,5 @@ miniapp-public-failed = Couldn't make the game public
 miniapp-ask-to-join = Can I join your { $app } game? 🎮
 # A toast after asking. $name is who was asked.
 miniapp-asked-to-join = Asked { $name } to invite you
+# A toast while Join Game fetches a friend's game this device hasn't downloaded yet. $app is the game's name.
+miniapp-join-downloading = Downloading { $app }…

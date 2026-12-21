@@ -84,7 +84,11 @@ Everyone else sees the activity without the button, and nothing about which chat
 `party.size` reaches `party.max`, the button shows the game as full.
 
 Join opens that chat and the same shared copy of the app, and puts the joiner on its realtime
-channel.
+channel. A viewer who hasn't downloaded the app yet gets it fetched first, then booted and seated.
+
+Any app that uses `sendUpdate` or `joinRealtimeChannel` gets the same Join without calling `set`:
+only viewers already in the chat it was shared in see it. Beside it, **View Game** opens the App
+Store listing, or for an app the store doesn't list, jumps to its message in that chat.
 
 ### Limits
 

@@ -94,8 +94,9 @@ pub enum Activity {
         /// `H(instance topic, e)`: a viewer who holds the instance matches it.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         loc: Option<String>,
-        /// `members` or `public` for a Mini App, `steam` for Steam's own Join (needs `sid`);
-        /// absent is not joinable.
+        /// For a Mini App: `members` (the app asks; others may ask to join), `shared` (a
+        /// multiplayer game, joinable only by whoever holds its instance) or `public`. `steam` for
+        /// Steam's own Join (needs `sid`); absent is not joinable.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         join: Option<String>,
         /// A Steam game, by AppID: viewers name it, draw it and link it from this number alone.
@@ -154,7 +155,7 @@ impl Activity {
                 *steam = steam.filter(|a| super::steam::app_ok(*a));
                 *sid = sid.as_deref().and_then(super::steam::sid_ok).filter(|_| steam.is_some());
                 let joinable = match join.as_deref() {
-                    Some("members" | "public") => steam.is_none(),
+                    Some("members" | "public" | "shared") => steam.is_none(),
                     Some("steam") => sid.is_some(),
                     _ => false,
                 };

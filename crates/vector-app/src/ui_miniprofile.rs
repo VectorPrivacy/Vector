@@ -85,7 +85,7 @@ impl VectorApp {
                 self.mini_profile = None;
                 cx.open_url(&link);
             }
-            Act::ShowTrack(msg, chat) => self.show_track(msg, chat, window, cx),
+            Act::ShowMessage(msg, chat) => self.show_message(msg, chat, window, cx),
             Act::OpenStore(id) => {
                 self.mini_profile = None;
                 self.nexus_show_app(id, window, cx);

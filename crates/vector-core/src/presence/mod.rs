@@ -641,6 +641,11 @@ pub struct JoinTarget {
     pub topic: String,
     /// The package on disk, once downloaded.
     pub path: Option<String>,
+    /// The package's content hash: the attachment's id, and its key in the media store.
+    pub hash: String,
+    /// The chat whose message carries the package, to show it in place: for a guest seat the
+    /// invite's chat, `None` when this device no longer holds that message.
+    pub shown_in: Option<String>,
 }
 
 /// Where `npub`'s joinable game is, if it's an instance this device already holds: its `loc` is
@@ -655,19 +660,27 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
     let conn = crate::db::get_db_connection_guard_static().ok()?;
     let mut stmt = conn
         .prepare(
-            "SELECT a.event_id, a.webxdc_topic, a.path, a.downloaded, c.chat_identifier
+            "SELECT a.event_id, a.webxdc_topic, a.path, a.downloaded, c.chat_identifier, a.hash
              FROM attachments a JOIN events e ON e.id = a.event_id JOIN chats c ON c.id = e.chat_id
              WHERE a.webxdc_topic IS NOT NULL AND a.webxdc_topic != ''",
         )
         .ok()?;
     let rows = stmt
         .query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, String>(4)?))
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, String>(4)?,
+                r.get::<_, String>(5)?,
+            ))
         })
         .ok()?;
-    for (message_id, topic, path, downloaded, chat_id) in rows.flatten() {
+    for (message_id, topic, path, downloaded, chat_id, hash) in rows.flatten() {
         if scoped_for(npub, &topic).iter().any(|h| *h == loc) {
-            return Some(JoinTarget { chat_id, message_id, topic, path: (downloaded != 0 && !path.is_empty()).then_some(path) });
+            let path = (downloaded != 0 && !path.is_empty()).then_some(path);
+            return Some(JoinTarget { shown_in: Some(chat_id.clone()), chat_id, message_id, topic, path, hash });
         }
     }
     drop(stmt);
@@ -679,14 +692,17 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
     };
     for (topic, message_id) in guests {
         if scoped_for(npub, &topic).iter().any(|h| *h == loc) {
-            let path = conn
+            let (path, hash, shown_in) = conn
                 .query_row(
-                    "SELECT path FROM attachments WHERE event_id = ?1 AND downloaded != 0 AND path != '' LIMIT 1",
+                    "SELECT a.path, a.downloaded, a.hash, c.chat_identifier
+                     FROM attachments a JOIN events e ON e.id = a.event_id JOIN chats c ON c.id = e.chat_id
+                     WHERE a.event_id = ?1 ORDER BY a.att_index LIMIT 1",
                     [&message_id],
-                    |r| r.get::<_, String>(0),
+                    |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)),
                 )
-                .ok();
-            return Some(JoinTarget { chat_id: crate::xdc_state::invite::guest_chat(&topic), message_id, topic, path });
+                .map(|(path, downloaded, hash, chat)| ((downloaded != 0 && !path.is_empty()).then_some(path), hash, Some(chat)))
+                .unwrap_or_default();
+            return Some(JoinTarget { chat_id: crate::xdc_state::invite::guest_chat(&topic), message_id, topic, path, hash, shown_in });
         }
     }
     None

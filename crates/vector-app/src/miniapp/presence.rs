@@ -97,7 +97,7 @@ fn publish(open: &[Entry]) {
                 end: r.end,
                 party: r.party.filter(|[n, max]| *max > 0 && n <= max),
                 loc: None,
-                join: join_of(e.public, r.joinable.is_some()),
+                join: join_of(e.public, r.joinable.is_some(), e.multiplayer),
                 steam: None,
                 sid: None,
             },
@@ -109,12 +109,14 @@ fn publish(open: &[Entry]) {
 }
 
 /// Who may join: Public is the player's choice, whatever the app declares; an app alone
-/// reaches members only.
-fn join_of(public: bool, app_joinable: bool) -> Option<String> {
+/// reaches members only, and any other multiplayer game whoever already holds its instance.
+fn join_of(public: bool, app_joinable: bool, multiplayer: bool) -> Option<String> {
     if public {
         Some("public".to_string())
+    } else if app_joinable {
+        Some("members".to_string())
     } else {
-        app_joinable.then(|| "members".to_string())
+        multiplayer.then(|| "shared".to_string())
     }
 }
 
@@ -282,9 +284,15 @@ mod tests {
 
     #[test]
     fn a_public_game_offers_join_to_anyone_even_when_the_app_declares_nothing() {
-        assert_eq!(join_of(true, false).as_deref(), Some("public"));
-        assert_eq!(join_of(true, true).as_deref(), Some("public"));
-        assert_eq!(join_of(false, true).as_deref(), Some("members"));
-        assert_eq!(join_of(false, false), None);
+        assert_eq!(join_of(true, false, false).as_deref(), Some("public"));
+        assert_eq!(join_of(true, true, true).as_deref(), Some("public"));
+        assert_eq!(join_of(false, true, false).as_deref(), Some("members"));
+        assert_eq!(join_of(false, false, false), None);
+    }
+
+    #[test]
+    fn a_multiplayer_game_is_joinable_by_whoever_shares_it_without_the_app_asking() {
+        assert_eq!(join_of(false, false, true).as_deref(), Some("shared"));
+        assert_eq!(join_of(false, true, true).as_deref(), Some("members"));
     }
 }

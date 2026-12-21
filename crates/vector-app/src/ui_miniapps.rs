@@ -908,22 +908,23 @@ impl VectorApp {
         // Looked up on the backend; the Mini App opens when it answers.
         let n = npub.to_string();
         let rx = crate::presence::ask("join_target", move || Ok(vector_core::presence::join_target(&n)));
-        let (public, game) = self.store.borrow().presence.get(npub).and_then(|v| {
+        let (join, game) = self.store.borrow().presence.get(npub).and_then(|v| {
             v.act.iter().find_map(|a| match a {
-                vector_core::presence::Activity::Playing { name, join: Some(j), .. } => Some((j == "public", name.clone())),
+                vector_core::presence::Activity::Playing { name, join: Some(j), .. } => Some((j.clone(), name.clone())),
                 _ => None,
             })
         }).unwrap_or_default();
+        let public = join == "public";
         let npub = npub.to_string();
         cx.spawn_in(window, async move |this, cx| {
             let target = rx.await.ok().and_then(Result::ok).flatten();
             this.update_in(cx, |this, window, cx| {
                 if target.is_none() && public {
                     this.join_lobby(npub, cx);
-                } else if target.is_none() && !game.is_empty() {
+                } else if target.is_none() && !game.is_empty() && join == "members" {
                     this.ask_to_join(npub, game, window, cx);
                 } else {
-                    this.join_game_at(target, window, cx);
+                    this.join_game_at(npub, game, target, true, window, cx);
                 }
             })
             .ok();
@@ -992,20 +993,37 @@ impl VectorApp {
         );
     }
 
-    fn join_game_at(&mut self, target: Option<vector_core::presence::JoinTarget>, window: &mut Window, cx: &mut Context<Self>) {
+    /// Boot `target`'s instance and seat us in it. A package not on this device yet is fetched
+    /// from its message first, once.
+    fn join_game_at(
+        &mut self,
+        npub: String,
+        game: String,
+        target: Option<vector_core::presence::JoinTarget>,
+        fetch: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(target) = target else {
             return self.show_toast(&t::miniapp_gone(), cx);
         };
         let guest = vector_core::xdc_state::invite::guest_topic(&target.chat_id).is_some();
-        if !guest {
+        if !guest && fetch {
             self.open_chat(target.chat_id.clone().into(), window, cx);
         }
-        let Some(src) = target.path.clone() else {
-            if guest {
-                self.show_toast(&t::miniapp_gone(), cx);
+        let held = vector_core::simd::hex::hex_to_bytes_32_checked(&target.hash).filter(vector_core::media::resident);
+        let src = match (target.path.clone(), held) {
+            (Some(path), _) => {
+                let p = std::path::PathBuf::from(&path);
+                if p.is_absolute() { path } else { self.store.borrow().media_root.join(p).to_string_lossy().into_owned() }
             }
-            // Not downloaded here yet: its message is on screen to tap.
-            return;
+            (None, Some(h)) => vector_core::media::MediaRef::held(&h),
+            (None, None) => {
+                let Some(chat) = target.shown_in.clone().filter(|_| fetch) else {
+                    return self.show_toast(&t::miniapp_gone(), cx);
+                };
+                return self.fetch_and_join(npub, game, chat, target, window, cx);
+            }
         };
         let (chat, msg, topic) = (target.chat_id, target.message_id, target.topic);
         self.app_perm_gate(
@@ -1027,6 +1045,58 @@ impl VectorApp {
             },
             cx,
         );
+    }
+
+    /// Download the game from the message that shared it, then join as if it had been here.
+    fn fetch_and_join(
+        &mut self,
+        npub: String,
+        game: String,
+        chat: String,
+        target: vector_core::presence::JoinTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if !game.is_empty() {
+            self.show_toast(&t::miniapp_join_downloading(game.clone()), cx);
+        }
+        let rx = backend::run(backend::attachments::download(chat, target.message_id, target.hash, false));
+        cx.spawn_in(window, async move |this, cx| {
+            if !rx.await.unwrap_or(false) {
+                this.update(cx, |this, cx| this.show_toast(&t::miniapp_gone(), cx)).ok();
+                return;
+            }
+            let n = npub.clone();
+            let again = crate::presence::ask("join_target", move || Ok(vector_core::presence::join_target(&n)));
+            let target = again.await.ok().and_then(Result::ok).flatten();
+            this.update_in(cx, |this, window, cx| this.join_game_at(npub, game, target, false, window, cx)).ok();
+        })
+        .detach();
+    }
+
+    /// Look up, in the background, whether we hold the instance `npub` is playing: their profile
+    /// then offers Join Game, and View Game for a game the App Store doesn't list.
+    pub(crate) fn resolve_held_game(&mut self, npub: &str, view: &vector_core::presence::View, cx: &mut Context<Self>) {
+        if !self.live || npub == self.store.borrow().my_npub {
+            return;
+        }
+        let Some(loc) = crate::presence::held_lookup_due(npub, view) else { return };
+        let n = npub.to_string();
+        let rx = crate::presence::ask("held_game", move || Ok(vector_core::presence::join_target(&n)));
+        let npub = npub.to_string();
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(target)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                let game = target.map(|t| crate::presence::HeldGame { msg: t.message_id, chat: t.shown_in });
+                crate::presence::set_held_game(&npub, &loc, game);
+                for pane in [&this.panes.side, &this.panes.chat, &this.panes.members] {
+                    crate::pane::notify(pane, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 
