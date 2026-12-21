@@ -18,6 +18,12 @@ outside-browser-text = It loads outside { $network }.<br><br>{ $url }
 outside-browser-text-unknown = It loads outside the network in use.<br><br>{ $url }
 outside-browser-open = Open
 outside-browser-copy = Copy Link
+
+## Asked before any link opens from someone waiting under Requests.
+
+link-request-title = Open this link?
+# Followed by the link itself, or by the outside-browser-text line when off Clearnet.
+link-request-warning = You haven't accepted this person. Only open it if you trust them.
 # $count is how many relays you use.
 network-relays-unreachable = { $count ->
     [one] Couldn't reach your relay, new messages may be missing

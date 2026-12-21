@@ -331,12 +331,13 @@ pub async fn send_file(
     }
     if let Some(pc) = super::community_files::smaller_video(&extension, compress, precompressed.as_ref()) {
         let name = crate::message::video_compression::renamed(&name, &pc.extension);
+        let preview = super::community_files::video_preview(&pc.extension, vector_core::sending::FileSource::Bytes(pc.bytes.clone())).await;
         return vector_core::sending::send_file_dm_with_meta(
             &receiver,
             pc.bytes.clone(),
             &name,
             &pc.extension,
-            None,
+            preview,
             None,
             reply,
             &config,
@@ -352,12 +353,17 @@ pub async fn send_file(
             Some(_) => return Err(crate::t::file_empty().into()),
             None => path_source(&path)?,
         };
+        let probe = match &source {
+            vector_core::sending::FileSource::Bytes(b) => vector_core::sending::FileSource::Bytes(b.clone()),
+            _ => vector_core::sending::FileSource::Path(path.clone()),
+        };
+        let preview = super::community_files::video_preview(&extension, probe).await;
         return vector_core::sending::send_file_dm_from(
             &receiver,
             source,
             &name,
             &extension,
-            None,
+            preview,
             None,
             reply,
             &config,
