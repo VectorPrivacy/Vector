@@ -73,8 +73,8 @@ impl VectorApp {
                 }
             }
             Act::Link(url) => {
-                self.mini_profile = None;
-                self.follow_url(&url, window, cx);
+                let from = self.mini_profile.take().map(|m| m.npub);
+                self.follow_url(&url, from.as_deref(), window, cx);
             }
             Act::RemoveRole(role) => self.mini_set_role(role, false, cx),
             Act::Join(npub) => {
