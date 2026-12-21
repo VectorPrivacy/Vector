@@ -1,7 +1,7 @@
 //! Where the overlay's widgets sit over a game: twelve snap spots anyone can use, free placement
 //! and the finer settings for Full Premium Access, saved per game or for every game.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use gpui::SharedString;
 use serde::{Deserialize, Serialize};
@@ -412,6 +412,15 @@ pub struct Saved {
     pub shot_key: Option<String>,
     #[serde(default)]
     pub show_playing: Option<bool>,
+    /// No overlay over any game on this computer.
+    #[serde(default)]
+    pub off: bool,
+    /// Games without one, by key, each with the package hash it also went by.
+    #[serde(default)]
+    pub off_games: BTreeMap<String, Option<String>>,
+    /// Games that have had one, by key, with their names: what Settings can list.
+    #[serde(default)]
+    pub seen: BTreeMap<String, String>,
 }
 
 impl Saved {
@@ -431,6 +440,43 @@ impl Saved {
 
     pub fn has_own(&self, game: &str) -> bool {
         self.games.contains_key(game)
+    }
+
+    /// Whether the overlay was turned off for the game going by any of `keys`.
+    pub fn is_off(&self, keys: &[&str]) -> bool {
+        self.off_games.iter().any(|(k, hash)| keys.iter().any(|x| x == k || hash.as_deref() == Some(*x)))
+    }
+
+    /// Whether the game going by any of `keys` gets an overlay.
+    pub fn covers(&self, keys: &[&str]) -> bool {
+        !self.off && !self.is_off(keys)
+    }
+
+    /// Turns game `key`'s overlay on or off; `hash` is its package, where it has one.
+    pub fn switch(&mut self, key: &str, hash: Option<&str>, name: &str, on: bool) {
+        self.note(key, name);
+        let hash = hash.filter(|h| !h.is_empty() && *h != key);
+        if on {
+            self.off_games.retain(|k, h| {
+                ![Some(key), hash].into_iter().flatten().any(|x| x == k || h.as_deref() == Some(x))
+            });
+        } else {
+            self.off_games.insert(key.to_string(), hash.map(str::to_string));
+        }
+    }
+
+    /// Remembers a game by name: whether that changed anything.
+    pub fn note(&mut self, key: &str, name: &str) -> bool {
+        if self.seen.get(key).is_some_and(|n| n == name) {
+            return false;
+        }
+        self.seen.insert(key.to_string(), name.to_string());
+        true
+    }
+
+    pub fn forget(&mut self, key: &str) {
+        self.seen.remove(key);
+        self.off_games.remove(key);
     }
 }
 
@@ -669,5 +715,39 @@ mod tests {
         assert!((44.0..47.0).contains(&mb), "{mb}");
         let long = Replay { secs: 300, quality: 2, ..r };
         assert!(long.bytes() > 700_000_000);
+    }
+}
+
+#[cfg(test)]
+mod switch_tests {
+    use super::Saved;
+
+    #[test]
+    fn a_game_turned_off_stays_off_under_either_of_its_names_until_turned_on() {
+        let mut s = Saved::default();
+        s.switch("snake", Some("abc"), "Snake", false);
+        assert!(!s.covers(&["snake", "snake"]));
+        assert!(!s.covers(&["abc", "abc"]), "opened before the store knew it");
+        assert!(!s.covers(&["def", "snake"]), "updated since");
+        assert!(s.covers(&["steam:1", "steam:1"]));
+        s.switch("abc", None, "Snake", true);
+        assert!(s.covers(&["snake", "abc"]));
+    }
+
+    #[test]
+    fn the_main_switch_covers_nothing_and_keeps_each_games_choice() {
+        let mut s = Saved::default();
+        s.switch("steam:1", None, "A", false);
+        s.off = true;
+        assert!(!s.covers(&["steam:2"]));
+        s.off = false;
+        assert!(s.covers(&["steam:2"]));
+        assert!(!s.covers(&["steam:1"]));
+    }
+
+    #[test]
+    fn settings_saved_before_the_switch_keep_the_overlay_on() {
+        let s: Saved = serde_json::from_str("{}").unwrap();
+        assert!(s.covers(&["anything"]));
     }
 }

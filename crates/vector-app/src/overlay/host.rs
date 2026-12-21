@@ -34,6 +34,9 @@ pub fn changed() {
 pub fn sync(cx: &mut App) {
     let mut games = crate::miniapp::presence::overlays();
     games.extend(crate::programs::games());
+    if super::SUPPORTED {
+        switched_on(&mut games);
+    }
     let programs = crate::programs::sync(&games, cx);
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]
     let live = crate::miniapp::overlay::sync(games, cx);
@@ -48,6 +51,19 @@ pub fn sync(cx: &mut App) {
         crate::miniapp::set_phone_up(!crate::miniapp::presence::overlays().is_empty() && !open);
     }
     crate::backend::notify::set_game_overlay(live || programs);
+}
+
+/// Drops the games whose overlay is off; every host then tears down what it had over them.
+fn switched_on(games: &mut Vec<super::Game>) {
+    let saved = super::saved();
+    let mut new = false;
+    for g in games.iter() {
+        new |= saved.borrow_mut().note(g.switch_keys()[0], &g.name);
+    }
+    if new {
+        saved.borrow().save();
+    }
+    games.retain(|g| saved.borrow().covers(&g.switch_keys()));
 }
 
 /// The summon shortcut changed.

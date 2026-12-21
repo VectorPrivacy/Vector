@@ -43,6 +43,43 @@ pub struct Game {
     pub steam: Option<u32>,
 }
 
+impl Game {
+    /// The names the on/off switch knows it by: the lasting one first.
+    pub fn switch_keys(&self) -> [&str; 2] {
+        [self.store.as_deref().unwrap_or(&self.app_id), &self.app_id]
+    }
+}
+
+/// Whether this build draws an overlay over desktop games. A phone's opens only from its own
+/// button, which also holds the game's Quit, so it has no switch.
+pub const SUPPORTED: bool = cfg!(any(target_os = "linux", target_os = "macos", windows));
+
+pub fn enabled() -> bool {
+    !saved().borrow().off
+}
+
+/// The main switch: off takes every overlay down, with its shortcuts and replay.
+pub fn set_enabled(on: bool) {
+    let saved = saved();
+    saved.borrow_mut().off = !on;
+    saved.borrow().save();
+    host::changed();
+}
+
+/// Turns one game's overlay on or off.
+pub fn switch_game(key: &str, hash: Option<&str>, name: &str, on: bool) {
+    let saved = saved();
+    saved.borrow_mut().switch(key, hash, name, on);
+    saved.borrow().save();
+    host::changed();
+}
+
+pub fn forget_game(key: &str) {
+    let saved = saved();
+    saved.borrow_mut().forget(key);
+    saved.borrow().save();
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tab {
     Voice,

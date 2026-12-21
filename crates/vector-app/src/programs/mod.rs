@@ -104,6 +104,7 @@ pub fn add(path: &Path) -> Option<Program> {
 pub fn remove(path: &str) {
     let mut all = list();
     all.retain(|p| !p.path.eq_ignore_ascii_case(path));
+    crate::overlay::forget_game(&label_of(path));
     store(all);
 }
 

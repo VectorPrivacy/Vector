@@ -610,7 +610,8 @@ pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
     let mut any = false;
     for (label, handle) in open {
         let game = games.iter().find(|g| g.label == label).cloned();
-        let _ = handle.update(cx, |page, _, cx| {
+        super::overlay::arm(&label, game.is_some());
+        let _ = handle.update(cx, |page, window, cx| {
             match (game, page.overlay.clone()) {
                 (Some(game), Some(o)) => o.update(cx, |o, cx| {
                     if o.game != game {
@@ -627,7 +628,9 @@ pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
                     crate::capture::configure(&label, &replay);
                     cx.notify();
                 }
-                (None, Some(_)) => {
+                (None, Some(o)) => {
+                    // Turned off with its game still up: shut first, so the page resumes.
+                    o.update(cx, |o, cx| o.set_open(false, window, cx));
                     page.overlay = None;
                     crate::capture::stop(&label);
                     cx.notify();

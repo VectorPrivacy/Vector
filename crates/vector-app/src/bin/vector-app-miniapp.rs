@@ -233,6 +233,11 @@ mod host {
                     l.input(open, &regions);
                 }
             }),
+            ToHost::OverlayGone { label } => with(&label, |o| {
+                if let Some(l) = o.layer.borrow_mut().take() {
+                    l.retire(o.view.webview());
+                }
+            }),
             ToHost::Replay { label, spec } => with(&label, |o| {
                 if let Some(l) = o.layer.borrow().as_ref() {
                     l.replay(spec, o.view.webview());

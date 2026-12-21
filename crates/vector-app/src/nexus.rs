@@ -185,6 +185,8 @@ pub enum Act {
     SteamPlay(u32),
     /// Share (true) or hide a Steam game's activity.
     SteamShare(u32, bool),
+    /// Turn a game's overlay on (`true`) or off.
+    Overlay { key: String, hash: Option<String>, name: String, on: bool },
     /// Pick an executable for the overlay to go over.
     AddProgram,
     RemoveProgram(String),
@@ -1166,6 +1168,10 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
                         .child(note.unwrap_or_else(|| app.description.clone())),
                 ),
         )
+        .children((matches!(n.view, View::Library) && is_installed(app) && overlay_switchable()).then(|| {
+            let hash = Some(app.blossom_hash.to_lowercase()).filter(|h| !h.is_empty());
+            overlay_switch(app.id.clone(), hash, app.name.clone(), on)
+        }))
         .child(app_action(n, app, false, on, key));
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-{key}-{}-{:?}", app.id, n.turned)), el, delay, 0.4, 8.)
@@ -1187,6 +1193,31 @@ fn lib_filters(n: &Nexus, on: &OnAct) -> AnyElement {
         );
     }
     strip.into_any_element()
+}
+
+/// Whether the Library offers a game its overlay switch: not while the overlay is off altogether.
+fn overlay_switchable() -> bool {
+    crate::overlay::SUPPORTED && crate::overlay::enabled()
+}
+
+/// The overlay over one game: shown struck through once turned off.
+fn overlay_switch(key: String, hash: Option<String>, name: String, on: &OnAct) -> AnyElement {
+    let shown = !crate::overlay::saved().borrow().is_off(&[&key, hash.as_deref().unwrap_or(&key)]);
+    let id = SharedString::from(format!("nx-overlay-{key}"));
+    div()
+        .id(id)
+        .size(px(32.))
+        .flex_shrink_0()
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .hover(|d| d.bg(c(FILL_2)))
+        .child(ui_glyph(if shown { "game-overlay" } else { "game-overlay-off" }, 17., if shown { c(DIM) } else { c(MUTE) }))
+        .tip(if shown { t::store_overlay_shown() } else { t::store_overlay_hidden() })
+        .on_click(click(on, move || Act::Overlay { key: key.clone(), hash: hash.clone(), name: name.clone(), on: !shown }))
+        .into_any_element()
 }
 
 /// A program picked for the overlay: its name and where it lives, Play, and taking it off.
@@ -1212,6 +1243,7 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
                 .child(div().mt(px(1.)).text_size(px(12.)).line_height(px(16.)).text_color(c(MUTE)).child(t::store_filter_programs()))
                 .child(div().mt(px(3.)).truncate().text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(p.path.clone())),
         )
+        .children(overlay_switchable().then(|| overlay_switch(p.label(), None, p.name.clone(), on)))
         .child(
             div()
                 .id(SharedString::from(format!("nx-prog-remove-{key}")))
@@ -1312,6 +1344,7 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
                 .child(div().mt(px(1.)).text_size(px(12.)).line_height(px(16.)).text_color(c(MUTE)).child(t::store_filter_steam()))
                 .child(div().mt(px(3.)).truncate().text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(note)),
         )
+        .children(overlay_switchable().then(|| overlay_switch(vector_core::presence::steam::game_id(app), None, s.name.clone(), on)))
         .child(
             div()
                 .id(SharedString::from(format!("nx-steam-share-{app}")))

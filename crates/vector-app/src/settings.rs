@@ -125,6 +125,14 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             vec![anchor("security", t::settings_section_security, t::settings_section_security_keys)],
         ),
     ];
+    if crate::overlay::SUPPORTED {
+        // Beside Keybinds, which holds its shortcuts.
+        let at = out.iter().position(|c| c.id == "keybinds").map_or(out.len(), |i| i + 1);
+        out.insert(
+            at,
+            cat("overlay", t::settings_page_overlay, "gamepad", vec![fresh("overlay", t::settings_section_overlay, "0.6", t::settings_section_overlay_keys)]),
+        );
+    }
     if offers.updates {
         out.push(cat(
 "updates", t::settings_page_updates, "download",
@@ -194,6 +202,8 @@ pub enum Home {
     Native,
     /// The account's synced presence document.
     Presence,
+    /// The in-game overlay's own file on this device.
+    Overlay,
 }
 
 pub struct Toggle {
@@ -336,6 +346,9 @@ pub const STARTUP: Toggle = t(crate::autostart::KEY, t::settings_toggle_open_at_
 
 pub const AUTO_LOCK_HIDDEN: Toggle = t(crate::autolock::HIDDEN_KEY, t::settings_toggle_auto_lock_hidden, "autoLockHidden", Home::Sql(false), "");
 
+/// The in-game overlay, everywhere on this computer.
+pub const GAME_OVERLAY: Toggle = t("game_overlay_on", t::settings_toggle_game_overlay, "gameOverlay", Home::Overlay, "");
+
 pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
     DISPLAY
         .iter()
@@ -351,6 +364,7 @@ pub fn toggles() -> impl Iterator<Item = &'static Toggle> {
         .chain(std::iter::once(&RAIL_HIDDEN))
         .chain(std::iter::once(&TRAY))
         .chain(std::iter::once(&STARTUP))
+        .chain(std::iter::once(&GAME_OVERLAY))
         .chain(AUTOPLAY.iter())
 }
 
@@ -398,6 +412,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
         "sendTyping" => (t::settings_help_send_typing(), t::settings_help_send_typing_text()),
         "proxyMedia" => (t::settings_help_proxy_media(), t::settings_help_proxy_media_text()),
         "privateClipboard" => (t::settings_help_private_clipboard(), t::settings_help_private_clipboard_text()),
+        "gameOverlay" => (t::settings_help_game_overlay(), t::settings_help_game_overlay_text()),
         "openAtStartup" => (t::settings_help_open_at_startup(), t::settings_help_open_at_startup_text()),
         "minimizeToTray" => (t::settings_help_minimize_to_tray(), t::settings_help_minimize_to_tray_text()),
         "torMultiCircuit" => (t::settings_help_tor_multi_circuit(), t::settings_help_tor_multi_circuit_text()),
@@ -607,6 +622,11 @@ pub struct Settings {
     pub key_filter: Entity<TextInput>,
     /// The language list's search field.
     pub lang_filter: Entity<TextInput>,
+    /// The overlay's game list's search field, and what is in it.
+    pub overlay_filter: Entity<TextInput>,
+    pub overlay_query: String,
+    /// Steam games installed here, by overlay key and name, once read.
+    pub overlay_steam: Vec<(String, String)>,
 }
 
 /// The Message Translation section's own state; the rest is read from the models folder.
@@ -685,6 +705,8 @@ pub struct Blocked {
 }
 
 pub enum Act {
+    /// Turn one game's overlay on (`true`) or off: its key and name.
+    OverlayGame(String, String, bool),
     /// Copy the Vector link to `category/anchor`.
     CopyPlace(&'static str, &'static str),
     Category(&'static str),
@@ -4915,6 +4937,87 @@ fn battery_block(s: &Settings, on: &OnAct) -> AnyElement {
     col.into_any_element()
 }
 
+/// A game the overlay can be turned off for.
+struct OverlayGame {
+    key: String,
+    name: String,
+    off: bool,
+}
+
+/// Every game known here: picked programs, installed Steam games, and whatever has had an
+/// overlay before, by name.
+fn overlay_games(steam: &[(String, String)]) -> Vec<OverlayGame> {
+    let saved = crate::overlay::saved();
+    let saved = saved.borrow();
+    let mut all: std::collections::BTreeMap<String, String> = saved.seen.clone().into_iter().collect();
+    all.extend(steam.iter().cloned());
+    all.extend(crate::programs::list().into_iter().map(|p| (p.label(), p.name)));
+    let mut games: Vec<OverlayGame> = all.into_iter().map(|(key, name)| OverlayGame { off: saved.is_off(&[&key]), key, name }).collect();
+    games.sort_by_cached_key(|g| (g.name.to_lowercase(), g.key.clone()));
+    games
+}
+
+/// Past this many games the list gets a search field.
+const OVERLAY_FILTER_FROM: usize = 8;
+
+/// The main switch, and each game's own under it.
+fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let enabled = s.on.get(GAME_OVERLAY.key).copied().unwrap_or(true);
+    let note = |text: SharedString| div().mb(px(10.)).text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.45)).child(text);
+    let mut col = div()
+        .flex()
+        .flex_col()
+        .child(row(s, GAME_OVERLAY.key, on, false))
+        .child(note(t::settings_overlay_about()))
+        .child(div().mt(px(8.)).mb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::settings_overlay_games().to_uppercase()));
+    let games = overlay_games(&s.overlay_steam);
+    if games.is_empty() {
+        return col.child(note(t::settings_overlay_none())).into_any_element();
+    }
+    if games.len() > OVERLAY_FILTER_FROM {
+        col = col.child(
+            div().h(px(34.)).mb(px(6.)).px(px(12.)).flex().items_center().rounded(px(8.)).bg(c(0x141414)).border_1().border_color(c(0x262626)).child(s.overlay_filter.clone()),
+        );
+    }
+    let query = s.overlay_query.trim().to_lowercase();
+    let mut list = div().flex().flex_col().when(!enabled, |d| d.opacity(0.4));
+    for g in games.into_iter().filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query)) {
+        let kind = if crate::programs::is_program(&g.key) {
+            t::store_filter_programs()
+        } else if g.key.starts_with("steam:") {
+            t::store_filter_steam()
+        } else {
+            t::settings_overlay_miniapp()
+        };
+        let (key, name, off) = (g.key.clone(), g.name.clone(), g.off);
+        let switch = toggle(
+            SharedString::from(format!("tg-overlay-{}", g.key)),
+            !off,
+            false,
+            click(on, move || Act::OverlayGame(key.clone(), name.clone(), off)),
+        );
+        list = list.child(
+            div()
+                .min_h(px(48.))
+                .flex()
+                .items_center()
+                .gap(px(12.))
+                .border_b_1()
+                .border_color(c(0x1c1c1c))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(div().truncate().text_size(px(15.)).line_height(px(19.)).text_color(c(0xffffff)).child(g.name))
+                        .child(div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.4)).child(kind)),
+                )
+                // Inert under the main switch: each choice is kept for when it is back on.
+                .child(div().flex_none().relative().child(switch).when(!enabled, |d| d.child(div().absolute().inset_0().occlude()))),
+        );
+    }
+    col.child(list).into_any_element()
+}
+
 fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
     Some(match id {
         "security" => security_block(s, on),
@@ -4938,6 +5041,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "blocked" => blocked_block(s, on),
         "tradeoffs" => tradeoffs_block(s, on),
         "keybinds" => keybinds_block(s, on),
+        "overlay" => overlay_block(s, on),
         "advanced" => row(s, "advanced", on, false),
         "logs" => line(
             "logs",
