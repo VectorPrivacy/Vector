@@ -403,48 +403,41 @@ jobs:
 
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
   # Thin LTO keeps a cold build near an hour; unsigned, so first launch needs the OS's override.
+  # The package targets as JSON, so a dispatch can narrow them to one: a job's own `if` can't read its matrix.
+  package-plan:
+    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      # The Tauri client's release targets, on the same runners: each of its installs has a bundle
+      # of its own kind to update to. macOS: both on the Intel image, Arm cross-compiled (ggml's
+      # native CPU probe would read the Intel host). Windows on Arm and its FFmpeg: none yet, so
+      # video attachments draw as files. Linux hosts: their glibc is the floor the packages run on.
+      # Windows x64 builds in the host's own target directory: a level deeper pushes whisper's
+      # Vulkan shader build past MAX_PATH.
+      - id: plan
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          cat > all.json <<'JSON'
+          [
+            {"platform":"macos-26-intel","target":"aarch64-apple-darwin","out":"aarch64-apple-darwin/release","features":"--target aarch64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"},
+            {"platform":"macos-26-intel","target":"x86_64-apple-darwin","out":"x86_64-apple-darwin/release","features":"--target x86_64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true},
+            {"platform":"windows-2022","target":"x86_64-pc-windows-msvc","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
+            {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","out":"release","features":"--no-default-features --features tor,i2p"},
+            {"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
+            {"platform":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true}
+          ]
+          JSON
+          echo "matrix=$(jq -c --arg only "$ONLY" '[.[] | select($only == "" or .target == $only)]' all.json)" >> "$GITHUB_OUTPUT"
+
   package:
-    if: (inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))) && (!inputs.only || inputs.only == matrix.target)
+    needs: package-plan
     strategy:
       fail-fast: false
       matrix:
-        # The Tauri client's release targets, on the same runners: each of its installs has a
-        # bundle of its own kind to update to. macOS: both on the Intel image, Arm cross-compiled.
-        include:
-          - platform: macos-26-intel
-            target: aarch64-apple-darwin
-            out: aarch64-apple-darwin/release
-            features: '--target aarch64-apple-darwin --no-default-features --features video-static,tor,i2p'
-            ffmpeg: true
-            # ggml's native CPU probe would read the Intel host.
-            ggml_native: 'OFF'
-          - platform: macos-26-intel
-            target: x86_64-apple-darwin
-            out: x86_64-apple-darwin/release
-            features: '--target x86_64-apple-darwin --no-default-features --features video-static,tor,i2p'
-            ffmpeg: true
-          - platform: windows-2022
-            target: x86_64-pc-windows-msvc
-            # The host's own target: a target directory level pushes whisper's Vulkan shader build past MAX_PATH.
-            out: release
-            features: '--no-default-features --features video-static,tor,i2p'
-            ffmpeg: true
-          # scripts/build-ffmpeg.sh has no Windows on Arm target yet: video attachments draw as files.
-          - platform: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            out: release
-            features: '--no-default-features --features tor,i2p'
-          # The Tauri client's Linux release hosts: their glibc is the floor the packages run on.
-          - platform: ubuntu-22.04
-            target: x86_64-unknown-linux-gnu
-            out: release
-            features: '--no-default-features --features video-static,tor,i2p'
-            ffmpeg: true
-          - platform: ubuntu-22.04-arm
-            target: aarch64-unknown-linux-gnu
-            out: release
-            features: '--no-default-features --features video-static,tor,i2p'
-            ffmpeg: true
+        include: ${{ fromJSON(needs.package-plan.outputs.matrix) }}
     runs-on: ${{ matrix.platform }}
     env:
       CARGO_PROFILE_RELEASE_LTO: thin
