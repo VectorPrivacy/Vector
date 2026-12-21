@@ -88,19 +88,9 @@ pub fn detect(href: &str) -> Option<Source> {
             }
             _ => None,
         },
+        // Only Clips carry sound; every other Giphy link is a GIF, shown bare (`giphy_gif`).
         "giphy.com" => match seg.as_slice() {
-            ["gifs" | "clips" | "embed", slug] | ["gifs" | "clips", slug, _] => {
-                let id = slug.rsplit('-').next()?;
-                alnum(id, 6, 24).then(|| Source::Giphy { id: id.to_string() })
-            }
-            _ => None,
-        },
-        "media.giphy.com" | "media0.giphy.com" | "media1.giphy.com" | "media2.giphy.com" | "media3.giphy.com" | "media4.giphy.com" | "i.giphy.com" => match seg.as_slice() {
-            ["media", id, ..] if alnum(id, 6, 24) => Some(Source::Giphy { id: id.to_string() }),
-            [file] => {
-                let id = file.split('.').next()?;
-                alnum(id, 6, 24).then(|| Source::Giphy { id: id.to_string() })
-            }
+            ["clips", slug] => giphy_id(slug).map(|id| Source::Giphy { id }),
             _ => None,
         },
         "clips.twitch.tv" => match seg.as_slice() {
@@ -119,6 +109,24 @@ pub fn detect(href: &str) -> Option<Source> {
             _ => None,
         },
     }
+}
+
+/// The id ending a `giphy.com` slug.
+fn giphy_id(slug: &str) -> Option<String> {
+    let id = slug.rsplit('-').next()?;
+    alnum(id, 6, 24).then(|| id.to_string())
+}
+
+/// The GIF behind a `giphy.com` page link, which shows as the picture itself.
+pub fn giphy_gif(href: &str) -> Option<String> {
+    let rest = clean(href).strip_prefix("https://")?;
+    let rest = rest.strip_prefix("www.").unwrap_or(rest).strip_prefix("giphy.com/")?;
+    let mut seg = rest.split(['?', '#']).next()?.split('/').filter(|p| !p.is_empty());
+    if !matches!(seg.next()?, "gifs" | "stickers" | "embed") {
+        return None;
+    }
+    let id = giphy_id(seg.next()?)?;
+    Some(format!("https://media.giphy.com/media/{id}/giphy.gif"))
 }
 
 fn imgur(kind: ImgurKind, id: &str) -> Option<Source> {
@@ -432,12 +440,14 @@ mod tests {
     }
 
     #[test]
-    fn giphy_forms() {
-        let g = |id: &str| Some(Source::Giphy { id: id.into() });
-        assert_eq!(detect("https://giphy.com/gifs/cat-funny-3o7TKSjRrfIPjeiVyM"), g("3o7TKSjRrfIPjeiVyM"));
-        assert_eq!(detect("https://giphy.com/gifs/3o7TKSjRrfIPjeiVyM"), g("3o7TKSjRrfIPjeiVyM"));
-        assert_eq!(detect("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif"), g("3o7TKSjRrfIPjeiVyM"));
-        assert_eq!(detect("https://i.giphy.com/3o7TKSjRrfIPjeiVyM.gif"), g("3o7TKSjRrfIPjeiVyM"));
+    fn giphy_gifs_are_pictures_and_clips_are_videos() {
+        let gif = Some("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif".to_string());
+        assert_eq!(giphy_gif("https://giphy.com/gifs/cat-funny-3o7TKSjRrfIPjeiVyM"), gif);
+        assert_eq!(giphy_gif("https://www.giphy.com/gifs/3o7TKSjRrfIPjeiVyM?x=1."), gif);
+        assert_eq!(giphy_gif("https://giphy.com/clips/a-3o7TKSjRrfIPjeiVyM"), None);
+        assert_eq!(detect("https://giphy.com/gifs/3o7TKSjRrfIPjeiVyM"), None);
+        assert_eq!(detect("https://media.giphy.com/media/3o7TKSjRrfIPjeiVyM/giphy.gif"), None);
+        assert_eq!(detect("https://giphy.com/clips/a-3o7TKSjRrfIPjeiVyM"), Some(Source::Giphy { id: "3o7TKSjRrfIPjeiVyM".into() }));
     }
 
     #[test]

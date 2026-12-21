@@ -268,7 +268,7 @@ fn safe_url(url: &str) -> Option<String> {
 }
 
 fn is_media_text(text: &str) -> bool {
-    urls(text).any(|u| crate::timeline::is_image_url(u) || crate::timeline::is_video_url(u))
+    urls(text).any(|u| crate::timeline::picture_link(u).is_some() || crate::timeline::is_video_url(u))
 }
 
 /// A card's title and description, as translation reads them: the description with its `<br>`s as blank lines.
@@ -312,8 +312,9 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         return None;
     }
     let lower = m.content.to_ascii_lowercase();
-    // A video link plays as its own card instead.
-    if lower.contains("vectorapp.io/profile/npub1") || m.content.split(char::is_whitespace).any(crate::timeline::is_video_url) {
+    // A video or GIF link shows by itself instead.
+    let plays_bare = |t: &str| crate::timeline::is_video_url(t) || crate::backend::sitevideo::giphy_gif(t).is_some();
+    if lower.contains("vectorapp.io/profile/npub1") || m.content.split(char::is_whitespace).any(plays_bare) {
         return None;
     }
     let shared = |u: &str| {

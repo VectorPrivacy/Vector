@@ -1270,6 +1270,11 @@ pub fn is_image_url(url: &str) -> bool {
         .any(|e| path.ends_with(&format!(".{e}")) || lower.contains(&format!(".{e}")))
 }
 
+/// The picture a link names: a picture file itself, or the GIF behind a Giphy page.
+pub fn picture_link(url: &str) -> Option<std::borrow::Cow<'_, str>> {
+    if is_image_url(url) { Some(url.into()) } else { crate::backend::sitevideo::giphy_gif(url).map(Into::into) }
+}
+
 /// Links to pictures, as `processInlineImages` swaps them: a ring beside the link while it
 /// fetches, then the picture in its place, splitting the paragraph around it.
 fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
@@ -1282,7 +1287,7 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
         if !p
             .atoms
             .iter()
-            .any(|a| matches!(a, Atom::Text { kind: Kind::Link(u), .. } if is_image_url(u)))
+            .any(|a| matches!(a, Atom::Text { kind: Kind::Link(u), .. } if picture_link(u).is_some()))
         {
             out.push(Piece::Block(Block::Para(p), false));
             continue;
@@ -1304,7 +1309,7 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
                 Atom::Text {
                     kind: Kind::Link(u),
                     ..
-                } if is_image_url(u) => u.clone(),
+                } if picture_link(u).is_some() => u.clone(),
                 a => {
                     run.push(a.clone());
                     i += 1;
@@ -1318,13 +1323,14 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
             {
                 end += 1;
             }
-            let src = emoji_source(ctx.store, &url);
+            let picture = picture_link(&url).map(|p| p.into_owned()).unwrap_or_default();
+            let src = emoji_source(ctx.store, &picture);
             match ctx.media.borrow_mut().linked_in(&src, msg) {
                 Linked::Ready { image, w, h } => {
                     if !run.is_empty() {
                         out.push(Piece::Block(para(std::mem::take(&mut run)), cont));
                     }
-                    out.push(Piece::Picture { image, w, h, ext: url_ext(&url), src, url: url.to_string() });
+                    out.push(Piece::Picture { image, w, h, ext: url_ext(&picture), src, url: picture.clone() });
                     cont = true;
                     // A space the link was set off by goes with it.
                     if let Some(Atom::Text { text, look, kind }) = atoms.get(end)

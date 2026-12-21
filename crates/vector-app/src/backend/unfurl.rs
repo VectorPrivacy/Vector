@@ -252,7 +252,7 @@ pub async fn fetch_msg_metadata(chat_id: String, msg_id: String) -> bool {
             continue;
         }
         // A video file plays in its own card; its "page" is only a file name.
-        if crate::timeline::is_video_url(url) || super::streamable::id(url).is_some() {
+        if crate::timeline::is_video_url(url) || super::streamable::id(url).is_some() || super::sitevideo::giphy_gif(url).is_some() {
             continue;
         }
         let Ok(metadata) = site_metadata(url).await else {
