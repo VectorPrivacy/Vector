@@ -286,8 +286,10 @@ fn plain(html: &str) -> String {
             '>' if in_tag => {
                 in_tag = false;
                 let t = tag.trim_start_matches('/').to_ascii_lowercase();
-                if t.starts_with("br") || (tag.starts_with('/') && t.starts_with('p')) {
+                if t.starts_with("br") {
                     out.push('\n');
+                } else if tag.starts_with('/') && t.starts_with('p') {
+                    out.push_str("\n\n");
                 }
             }
             _ if in_tag => tag.push(c),
