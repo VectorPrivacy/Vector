@@ -985,6 +985,10 @@ impl VectorApp {
         .detach();
         cx.subscribe(&input, |app, _, _: &CancelInput, cx| app.cancel_mode(cx))
             .detach();
+        cx.subscribe_in(&input, window, |app, _, _: &crate::composer::RecallUp, window, cx| {
+            app.edit_last_own(window, cx)
+        })
+        .detach();
         cx.subscribe_in(&input, window, |app, _, _: &crate::composer::InputChanged, window, cx| {
             if !app.complete_text_symbol(window, cx) {
                 app.update_shortcode(cx);
@@ -6186,6 +6190,37 @@ impl VectorApp {
             .ok();
         });
         self.dissolve_tick = Some((due, task));
+    }
+
+    /// Up in an empty composer: edit the newest message of mine that the menu would let me edit.
+    fn edit_last_own(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(self.mode, Mode::Edit { .. }) {
+            return;
+        }
+        let Some(chat) = self.open.clone() else { return };
+        let commands = self.command_names();
+        let found = {
+            let store = self.store.borrow();
+            if store.community_of(&chat).is_some_and(|c| c.dissolved) {
+                return;
+            }
+            store.chat(&chat).and_then(|c| {
+                c.messages
+                    .iter()
+                    .rev()
+                    .find(|m| m.mine && !m.pending && !m.failed)
+                    .filter(|m| {
+                        !m.content.is_empty()
+                            && m.attachments.is_empty()
+                            && m.poll.is_none()
+                            && data::command(m, commands.as_deref()).is_none()
+                    })
+                    .map(|m| m.id.clone())
+            })
+        };
+        if let Some(id) = found {
+            self.on_act(id, timeline::Act::Edit, window, cx);
+        }
     }
 
     fn message(&self, id: &str) -> Option<Message> {

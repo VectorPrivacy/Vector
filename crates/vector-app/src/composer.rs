@@ -2362,6 +2362,9 @@ impl Render for TextInput {
                 if this.nav {
                     return cx.emit(Nav::Up);
                 }
+                if this.content.is_empty() {
+                    return cx.emit(RecallUp);
+                }
                 this.vertical(-1., false, w, cx)
             }))
             .on_action(cx.listener(|this, _: &Down, w, cx| {
@@ -2443,6 +2446,9 @@ pub enum Edge {
 impl EventEmitter<Edge> for TextInput {}
 /// Escape in the field.
 pub struct CancelInput;
+/// Up in an empty field.
+pub struct RecallUp;
+impl EventEmitter<RecallUp> for TextInput {}
 
 /// A paste that carried no text but a picture or a file.
 pub enum Pasted {
