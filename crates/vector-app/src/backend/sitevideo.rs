@@ -13,6 +13,8 @@ pub enum Source {
     Giphy { id: String, label: String },
     TwitchClip { slug: String },
     TwitchVod { id: String },
+    /// A post by its path on reddit.com.
+    Reddit { path: String },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +45,7 @@ impl Source {
             Source::Imgur { .. } => "imgur.com",
             Source::Giphy { .. } => "giphy.com",
             Source::TwitchClip { .. } | Source::TwitchVod { .. } => "www.twitch.tv",
+            Source::Reddit { .. } => "www.reddit.com",
         };
         (format!("https://{host}/"), format!("https://{host}/favicon.ico"))
     }
@@ -97,6 +100,16 @@ pub fn detect(href: &str) -> Option<Source> {
             }),
             _ => None,
         },
+        "reddit.com" | "old.reddit.com" | "new.reddit.com" => match seg.as_slice() {
+            ["r" | "u" | "user", name, "comments", id, ..] if word(name) && alnum(id, 4, 12) => Some(Source::Reddit { path: format!("{}/{name}/comments/{id}", seg[0]) }),
+            ["r", name, "s", share] if word(name) && alnum(share, 6, 16) => Some(Source::Reddit { path: format!("r/{name}/s/{share}") }),
+            ["comments", id, ..] if alnum(id, 4, 12) => Some(Source::Reddit { path: format!("comments/{id}") }),
+            _ => None,
+        },
+        "redd.it" => match seg.as_slice() {
+            [id] if alnum(id, 4, 12) => Some(Source::Reddit { path: format!("comments/{id}") }),
+            _ => None,
+        },
         "clips.twitch.tv" => match seg.as_slice() {
             ["embed"] => u.query_pairs().find(|(k, _)| k == "clip").and_then(|(_, v)| twitch_slug(&v)),
             [slug] => twitch_slug(slug),
@@ -137,6 +150,10 @@ pub fn giphy_gif(href: &str) -> Option<String> {
 
 fn imgur(kind: ImgurKind, id: &str) -> Option<Source> {
     alnum(id, 5, 8).then(|| Source::Imgur { kind, id: id.to_string() })
+}
+
+fn word(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
 fn twitch_slug(s: &str) -> Option<Source> {
@@ -181,6 +198,7 @@ pub async fn resolve(source: Source) -> Result<Found, String> {
         Source::Giphy { id, label } => giphy(&id, label).await,
         Source::TwitchClip { slug } => twitch_clip(&slug).await,
         Source::TwitchVod { id } => twitch_vod(&id).await,
+        Source::Reddit { path } => reddit(&path).await,
     }
 }
 
@@ -424,6 +442,40 @@ async fn twitch_clip(slug: &str) -> Result<Found, String> {
     })
 }
 
+// ---- Reddit ----------------------------------------------------------------------------------
+
+/// vxReddit answers embed crawlers only and sends everyone else on to Reddit, which refuses
+/// anonymous reads; the agent names Vector and the crawler it stands in for.
+const EMBED_AGENT: &str = "Vector/1.0 (link preview; compatible; Discordbot/2.0)";
+
+/// The content of a page's `<meta property="name">`.
+fn meta(html: &str, name: &str) -> Option<String> {
+    let at = html.find(&format!("property=\"{name}\" content=\""))?;
+    let value = html[at..].split('"').nth(3)?;
+    let value = value.replace("&quot;", "\"").replace("&#39;", "'").replace("&#x27;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
+    (!value.is_empty()).then_some(value)
+}
+
+/// A vxReddit page's video: only Reddit's own, which it serves with the sound joined on.
+fn reddit_found(html: &str) -> Option<Found> {
+    let mp4 = meta(html, "og:video").filter(|v| v.starts_with("https://vxreddit.com/redditvideo.mp4?"))?;
+    Some(Found {
+        mp4,
+        poster: meta(html, "og:image").and_then(|u| https(&u)),
+        width: meta(html, "og:video:width").and_then(|v| v.parse().ok()),
+        height: meta(html, "og:video:height").and_then(|v| v.parse().ok()),
+        duration: None,
+        title: meta(html, "og:title"),
+        description: meta(html, "og:site_name"),
+    })
+}
+
+async fn reddit(path: &str) -> Result<Found, String> {
+    let r = request(reqwest::Method::GET, &format!("https://vxreddit.com/{path}"), &[("User-Agent", EMBED_AGENT)], None).await?; // i18n-exempt: HTTP header name
+    let html = r.text().await.map_err(|e| e.to_string())?;
+    reddit_found(&html).ok_or_else(|| "Reddit: no video".into()) // i18n-exempt: developer error
+}
+
 // ---- Twitch VODs -----------------------------------------------------------------------------
 
 async fn twitch_vod(id: &str) -> Result<Found, String> {
@@ -507,6 +559,24 @@ mod tests {
         assert_eq!(detect("https://clips.twitch.tv/embed?clip=AbcDefGhij"), t("AbcDefGhij"));
         assert_eq!(detect("https://www.twitch.tv/yuuechka"), None);
         assert_eq!(detect("https://www.twitch.tv/videos/2960360634?t=1h2m"), Some(Source::TwitchVod { id: "2960360634".into() }));
+    }
+
+    #[test]
+    fn reddit_posts() {
+        let r = |p: &str| Some(Source::Reddit { path: p.into() });
+        assert_eq!(detect("https://www.reddit.com/r/videos/comments/6rrwyj/that_small_heart_attack/"), r("r/videos/comments/6rrwyj"));
+        assert_eq!(detect("https://old.reddit.com/r/aww/s/AbCdEf123"), r("r/aww/s/AbCdEf123"));
+        assert_eq!(detect("https://redd.it/6rrwyj"), r("comments/6rrwyj"));
+        assert_eq!(detect("https://www.reddit.com/r/videos/"), None);
+    }
+
+    #[test]
+    fn a_reddit_video_is_read_from_the_embed_tags() {
+        let page = r#"<meta property="og:title" content="A &amp; B" /><meta property="og:video" content="https://vxreddit.com/redditvideo.mp4?video_url=a&amp;audio_url=b" /><meta property="og:video:width" content="264" />"#;
+        let f = reddit_found(page).unwrap();
+        assert_eq!(f.mp4, "https://vxreddit.com/redditvideo.mp4?video_url=a&audio_url=b");
+        assert_eq!((f.title.as_deref(), f.width), (Some("A & B"), Some(264)));
+        assert!(reddit_found(r#"<meta property="og:video" content="https://youtube.com/embed/x" />"#).is_none());
     }
 
     #[test]
