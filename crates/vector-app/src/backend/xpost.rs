@@ -35,19 +35,36 @@ pub fn id(href: &str) -> Option<String> {
 #[derive(Deserialize)]
 struct Format {
     container: Option<String>,
-    bitrate: Option<u64>,
+    codec: Option<String>,
+    bitrate: Option<f64>,
     url: Option<String>,
 }
 
+// The schema types sizes and bitrates as JSON numbers, so they are read as f64.
 #[derive(Deserialize)]
 struct Item {
     #[serde(rename = "type")]
     kind: Option<String>,
+    url: Option<String>,
     thumbnail_url: Option<String>,
-    width: Option<u32>,
-    height: Option<u32>,
+    width: Option<f64>,
+    height: Option<f64>,
     #[serde(default)]
     formats: Vec<Format>,
+}
+
+/// An item's chat-sized H.264 MP4: the best under 3 Mbps, else the smallest; the item's own
+/// URL when it lists no renditions.
+fn rendition(item: &Item) -> Option<String> {
+    let mut files: Vec<(u64, &str)> = item
+        .formats
+        .iter()
+        .filter(|f| f.container.as_deref() == Some("mp4") && f.codec.as_deref().is_none_or(|c| c == "h264"))
+        .filter_map(|f| Some((f.bitrate.unwrap_or(0.) as u64, f.url.as_deref().filter(|u| twimg(u))?)))
+        .collect();
+    files.sort();
+    let best = files.iter().rev().find(|(b, _)| *b <= 3_000_000).or(files.first()).map(|(_, u)| u.to_string());
+    best.or_else(|| item.formats.is_empty().then(|| item.url.clone()).flatten().filter(|u| twimg(u) && u.split('?').next().is_some_and(|p| p.ends_with(".mp4"))))
 }
 
 #[derive(Deserialize)]
@@ -84,24 +101,20 @@ fn clean(text: &str) -> String {
     kept.join(" ").trim().to_string()
 }
 
-/// A chat-sized rendition: the best under 3 Mbps, else the smallest.
+/// The post's first video or GIF that has a playable file.
 pub fn parse(json: &str) -> Option<Found> {
     let post = serde_json::from_str::<Reply>(json).ok()?.tweet?;
-    let item = post.media?.all.into_iter().find(|i| matches!(i.kind.as_deref(), Some("video" | "gif")))?;
-    let mut files: Vec<(u64, String)> = item
-        .formats
-        .into_iter()
-        .filter(|f| f.container.as_deref() == Some("mp4"))
-        .filter_map(|f| Some((f.bitrate.unwrap_or(0), f.url.filter(|u| twimg(u))?)))
-        .collect();
-    files.sort();
-    let mp4 = files.iter().rev().find(|(b, _)| *b <= 3_000_000).or(files.first())?.1.clone();
+    let (item, mp4) = post.media?.all.into_iter().filter(|i| matches!(i.kind.as_deref(), Some("video" | "gif"))).find_map(|i| {
+        let mp4 = rendition(&i)?;
+        Some((i, mp4))
+    })?;
     let user = post.author?;
+    let size = |v: Option<f64>| v.filter(|v| v.is_finite() && *v >= 1. && *v <= 16384.).map(|v| v as u32);
     Some(Found {
         mp4,
         poster: item.thumbnail_url.filter(|u| twimg(u)),
-        width: item.width,
-        height: item.height,
+        width: size(item.width),
+        height: size(item.height),
         name: user.name.unwrap_or_default(),
         handle: user.screen_name.unwrap_or_default(),
         text: clean(&post.text.unwrap_or_default()),
@@ -167,6 +180,22 @@ mod tests {
         assert_eq!((f.width, f.height), (Some(1920), Some(1080)));
         assert_eq!((f.name.as_str(), f.handle.as_str(), f.text.as_str()), ("Ann", "ann", "Look at this"));
         assert!(f.poster.is_some());
+    }
+
+    #[test]
+    fn a_gif_or_a_later_video_is_found_and_other_codecs_are_skipped() {
+        let gif = r#"{"tweet":{"text":"","author":{"name":"A","screen_name":"a"},"media":{"all":[
+          {"type":"gif","url":"https://pbs.twimg.com/a.gif","width":200,"height":100},
+          {"type":"gif","url":"https://video.twimg.com/tweet_video/b.mp4","width":498.0,"height":280.0,"formats":[]}]}}}"#;
+        let f = parse(gif).unwrap();
+        assert_eq!((f.mp4.as_str(), f.width, f.height), ("https://video.twimg.com/tweet_video/b.mp4", Some(498), Some(280)));
+        let hevc = POST.replace(r#""bitrate":2176000,"container":"mp4""#, r#""bitrate":2176000,"container":"mp4","codec":"hevc""#);
+        assert!(parse(&hevc).unwrap().mp4.ends_with("lo.mp4"));
+    }
+
+    #[test]
+    fn a_text_post_has_no_media() {
+        assert!(parse(r#"{"code":200,"tweet":{"text":"just setting up my twttr","author":{"name":"jack","screen_name":"jack"},"media":null}}"#).is_none());
     }
 
     #[test]
