@@ -177,7 +177,7 @@ impl Name {
 }
 
 /// A tag's colour arguments, or None when they don't make one.
-fn spec(name: Name, args: &str) -> Option<(Effect, Vec<String>)> {
+fn spec(name: Name, args: &str, random_at: Option<usize>) -> Option<(Effect, Vec<String>)> {
     match name {
         Name::Rainbow => ascii_trim(args).is_empty().then(|| (Effect::Rainbow, Vec::new())),
         Name::Gradient => {
@@ -187,6 +187,12 @@ fn spec(name: Name, args: &str) -> Option<(Effect, Vec<String>)> {
         Name::Color => {
             let arg = ascii_trim(args).trim_start_matches('=');
             let arg = arg.trim_matches(|c| c == '"' || c == '\'');
+            if arg.eq_ignore_ascii_case("rainbow") {
+                return Some((Effect::Rainbow, Vec::new()));
+            }
+            if arg.eq_ignore_ascii_case("random") {
+                return Some((Effect::Solid, vec![random_colour(random_at)]));
+            }
             Some((Effect::Solid, vec![hex(arg)?]))
         }
         Name::Font => {
@@ -194,6 +200,28 @@ fn spec(name: Name, args: &str) -> Option<(Effect, Vec<String>)> {
             Some((Effect::Solid, vec![hex(value)?]))
         }
     }
+}
+
+/// A bright, readable colour: a fresh hue on send, a stable one per tag position for previews.
+fn random_colour(at: Option<usize>) -> String {
+    let hue = match at {
+        None => rand::random::<f32>() * 360.0,
+        Some(at) => (at as u32).wrapping_mul(2_654_435_761) as f32 / u32::MAX as f32 * 360.0,
+    };
+    let (s, l) = (0.75f32, 0.65f32);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c / 2.0;
+    let (r, g, b) = match (hue / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let byte = |v: f32| ((v + m) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
 }
 
 /// An HTML-style attribute's value: `name="v"`, `name='v'` or `name=v`.
@@ -283,7 +311,7 @@ struct Markup {
 }
 
 /// Every well-formed colour tag outside code, in order.
-fn scan(content: &str) -> Vec<Markup> {
+fn scan(content: &str, preview: bool) -> Vec<Markup> {
     let code = code_ranges(content);
     let in_code = |i: usize| code.iter().any(|&(s, e)| i >= s && i < e);
     let mut out = Vec::new();
@@ -315,7 +343,7 @@ fn scan(content: &str) -> Vec<Markup> {
             if !args.is_empty() && !args.starts_with([' ', '=']) {
                 continue;
             }
-            let Some(s) = spec(name, args) else { continue };
+            let Some(s) = spec(name, args, preview.then_some(at)) else { continue };
             out.push(Markup { at, end: close + 1, name, open: Some(s) });
         }
         i = close + 1;
@@ -354,7 +382,7 @@ pub fn markup_pairs(content: &str) -> Vec<MarkupPair> {
     if !content.contains('<') {
         return Vec::new();
     }
-    let marks = scan(content);
+    let marks = scan(content, true);
     pair(&marks)
         .into_iter()
         .filter_map(|(o, c)| {
@@ -371,7 +399,7 @@ pub fn extract(content: &str) -> (String, Vec<ColorSpan>) {
     if !content.contains('<') {
         return (content.to_string(), Vec::new());
     }
-    let marks = scan(content);
+    let marks = scan(content, false);
     let pairs = pair(&marks);
     if pairs.is_empty() {
         return (content.to_string(), Vec::new());
@@ -417,6 +445,17 @@ mod tests {
 
     fn span(from: u32, to: u32, effect: Effect, colors: &[&str]) -> ColorSpan {
         ColorSpan { from, to, effect, colors: colors.iter().map(|c| c.to_string()).collect() }
+    }
+
+    #[test]
+    fn color_rainbow_and_random() {
+        let (plain, spans) = extract("<color rainbow>hi</color> <color random>yo</color>");
+        assert_eq!(plain, "hi yo");
+        assert_eq!(spans[0].effect, Effect::Rainbow);
+        assert!(spans[0].colors.is_empty());
+        assert_eq!(spans[1].effect, Effect::Solid);
+        assert!(hex(&spans[1].colors[0]).is_some());
+        assert_eq!(markup_pairs("<color random>x</color>"), markup_pairs("<color random>x</color>"));
     }
 
     #[test]
