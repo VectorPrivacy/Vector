@@ -482,6 +482,13 @@ if({px}===0)window.__vector_bg_t=setTimeout(()=>s.remove(),{wait})}})()",
     )
 }
 
+/// Lets the program about to be asked for a window bring it to the front, which shuts the overlay.
+fn hand_over() {
+    #[cfg(windows)]
+    // SAFETY: a permission about the foreground, given by the process holding it.
+    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(windows::Win32::UI::WindowsAndMessaging::ASFW_ANY) };
+}
+
 pub struct Overlay {
     pub game: Game,
     host: Option<Rc<dyn Host>>,
@@ -758,6 +765,8 @@ impl Overlay {
             self.toasts.clear();
             window.focus(&self.focus, cx);
         }
+        // A host may hide the window as it shuts, and a hidden window renders nothing.
+        self.sync_backdrop();
         if let Some(h) = self.host.clone() {
             h.opened(open, window, cx);
         }
@@ -953,7 +962,10 @@ impl Overlay {
                     app.update(cx, |a, cx| a.overlay_set_steam_join(on, cx));
                 }
             }
-            Act::OpenLink(url) => cx.open_url(&url),
+            Act::OpenLink(url) => {
+                hand_over();
+                cx.open_url(&url)
+            }
             Act::Shot => self.shot(cx),
             Act::Clip => self.clip(cx),
             Act::Replay(r) => {
@@ -1015,7 +1027,10 @@ impl Overlay {
                     self.act(Act::Tab(Tab::Chats), window, cx);
                 }
             }
-            Act::Reveal(file) => cx.reveal_path(&file),
+            Act::Reveal(file) => {
+                hand_over();
+                cx.reveal_path(&file)
+            }
             Act::Trash(file) => self.cap_confirm = file.map(|f| (f, Instant::now())),
             Act::TrashConfirm(file) => self.trash(file, cx),
             Act::Remove(go) => {
@@ -1037,7 +1052,10 @@ impl Overlay {
                     self.update_layout(|l| l.background = b);
                 }
             }
-            Act::OpenFile(file) => cx.open_with_system(&file),
+            Act::OpenFile(file) => {
+                hand_over();
+                cx.open_with_system(&file)
+            }
             Act::Attach => self.attach(window, cx),
             Act::QuickEmoji => self.toggle_picker(window, cx),
             Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),

@@ -27,6 +27,8 @@ struct Found {
     /// x, y, w, h on the root window: the window's content, without the window manager's frame.
     frame: [i32; 4],
     steam: Option<u32>,
+    /// The lowest other window over the game, 0 for none.
+    under: u32,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -87,18 +89,33 @@ impl X {
         r.value32().map(|v| v.collect()).unwrap_or_default()
     }
 
-    /// A shown window's content on the root window.
-    fn frame(&self, w: Window) -> Option<[i32; 4]> {
+    /// The lowest window of another program seen over `game`, 0 for none.
+    fn over(&self, stacking: &[Window], game: &Found) -> Window {
+        let [gx, gy, gw, gh] = game.frame;
+        let above = stacking.iter().skip_while(|&&w| w != game.xid).skip(1);
+        above
+            .copied()
+            .find(|&w| {
+                self.cardinal(w, self.atoms.pid) != Some(game.pid)
+                    && self.area(w).is_some_and(|[x, y, w, h]| x < gx + gw && x + w > gx && y < gy + gh && y + h > gy)
+            })
+            .unwrap_or(0)
+    }
+
+    /// A shown window's content on the root window, however small.
+    fn area(&self, w: Window) -> Option<[i32; 4]> {
         let attrs = self.conn.get_window_attributes(w).ok()?.reply().ok()?;
         if attrs.map_state != MapState::VIEWABLE {
             return None;
         }
         let g = self.conn.get_geometry(w).ok()?.reply().ok()?;
-        if g.width < MIN_SIDE || g.height < MIN_SIDE {
-            return None;
-        }
         let at = self.conn.translate_coordinates(w, self.root, 0, 0).ok()?.reply().ok()?;
         Some([i32::from(at.dst_x), i32::from(at.dst_y), i32::from(g.width), i32::from(g.height)])
+    }
+
+    /// The content of a window big enough to be a game.
+    fn frame(&self, w: Window) -> Option<[i32; 4]> {
+        self.area(w).filter(|f| f[2] >= i32::from(MIN_SIDE) && f[3] >= i32::from(MIN_SIDE))
     }
 }
 
@@ -134,8 +151,9 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
     let active = x.cardinal(x.root, x.atoms.active).unwrap_or(0);
     let mut found: Vec<Found> = Vec::new();
     let mut alive = HashSet::new();
+    let stacking = x.windows(x.atoms.stacking);
     // Top of the stack first: each game's topmost big window is the one followed.
-    for w in x.windows(x.atoms.stacking).into_iter().rev() {
+    for &w in stacking.iter().rev() {
         let Some(pid) = x.cardinal(w, x.atoms.pid).filter(|&p| p != 0 && p != me) else { continue };
         alive.insert(pid);
         let Some(frame) = x.frame(w) else { continue };
@@ -145,16 +163,19 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
             let label = steam_label(app);
             if !found.iter().any(|f| f.label == label) {
                 let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
-                found.push(Found { label, name, pid, xid: w, frame, steam: Some(app) });
+                found.push(Found { label, name, pid, xid: w, frame, steam: Some(app), under: 0 });
             }
             continue;
         }
         let Some(p) = programs.iter().find(|p| proc.exe.as_deref() == Some(p.path.as_str()) || proc.appimage.as_deref() == Some(p.path.as_str())) else { continue };
         if !found.iter().any(|f| f.label == p.label()) {
-            found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None });
+            found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None, under: 0 });
         }
     }
     procs.retain(|pid, _| alive.contains(pid));
+    for f in &mut found {
+        f.under = x.over(&stacking, f);
+    }
     found.sort_by(|a, b| a.label.cmp(&b.label));
     Seen { found, active }
 }
@@ -278,9 +299,9 @@ fn place_all(before: &Seen) -> bool {
             for label in l.borrow().iter() {
                 let Some(f) = s.found.iter().find(|f| &f.label == label) else { continue };
                 let front = f.xid == s.active;
-                let was = before.found.iter().find(|b| b.label == f.label).map(|b| (b.xid, b.frame, b.xid == before.active));
-                if resend || was != Some((f.xid, f.frame, front)) {
-                    crate::miniapp::overlay::place_program(label, f.xid, f.frame, front);
+                let was = before.found.iter().find(|b| b.label == f.label).map(|b| (b.xid, b.frame, b.xid == before.active, b.under));
+                if resend || was != Some((f.xid, f.frame, front, f.under)) {
+                    crate::miniapp::overlay::place_program(label, f.xid, f.frame, front, f.under);
                 }
             }
         });
@@ -300,7 +321,7 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
     }
     for f in &found.found {
         if games.iter().any(|g| g.label == f.label) && LIVE.with(|l| l.borrow_mut().insert(f.label.clone())) {
-            crate::miniapp::overlay::place_program(&f.label, f.xid, f.frame, f.xid == found.active);
+            crate::miniapp::overlay::place_program(&f.label, f.xid, f.frame, f.xid == found.active, f.under);
         }
     }
     LIVE.with(|l| !l.borrow().is_empty())

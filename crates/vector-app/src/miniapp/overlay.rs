@@ -306,8 +306,8 @@ fn open(game: Game, cx: &mut App) {
 }
 
 /// A program's overlay over X11 window `xid`, `front` while it is the active window.
-pub fn place_program(label: &str, xid: u32, frame: [i32; 4], front: bool) {
-    super::host::program(&ToHost::Program { label: label.to_string(), xid, frame, front });
+pub fn place_program(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32) {
+    super::host::program(&ToHost::Program { label: label.to_string(), xid, frame, front, under });
 }
 
 pub fn program_gone(label: &str) {

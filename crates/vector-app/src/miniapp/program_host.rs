@@ -10,11 +10,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use gtk::glib::translate::ToGlibPtr;
 use gtk::prelude::*;
 use gtk::{cairo, gdk, glib};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
-use x11rb::protocol::xproto::{ConnectionExt as _, GrabMode, ImageFormat, ModMask};
+use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, GrabMode, ImageFormat, ModMask, StackMode};
 use x11rb::rust_connection::RustConnection;
 
 use crate::overlay_layer::{self, Layer};
@@ -37,7 +38,7 @@ thread_local! {
 static FRONT: Mutex<Option<(String, Vec<(String, u8)>)>> = Mutex::new(None);
 
 /// Places `label`'s overlay over window `xid`, making it on first sight.
-pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, send: fn(&FromHost, &[u8])) {
+pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, send: fn(&FromHost, &[u8])) {
     let made = PROGRAMS.with(|p| p.borrow().contains_key(label));
     if !made {
         let window = gtk::Window::new(gtk::WindowType::Popup);
@@ -72,11 +73,42 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, send: fn(&From
         prog.window.resize(w.max(1), h.max(1));
         if front {
             prog.window.show();
+            restack(&prog.window, under);
         } else {
             prog.window.hide();
         }
     });
     hold_keys(label, front);
+}
+
+unsafe extern "C" {
+    fn gdk_x11_window_get_xid(window: *mut gdk::ffi::GdkWindow) -> std::ffi::c_ulong;
+}
+
+/// Keeps the overlay directly over its game: below `under`, the lowest other window over the
+/// game, or on top when there is none.
+fn restack(window: &gtk::Window, under: u32) {
+    let Some(shown) = window.window() else { return };
+    // SAFETY: programs' overlays exist only where GDK is on X11, and the window is live.
+    let ours = unsafe { gdk_x11_window_get_xid(shown.to_glib_none().0) } as u32;
+    let g = grabber();
+    let Some(conn) = &g.conn else { return };
+    // GDK's own raise on showing must land first.
+    WidgetExt::display(window).sync();
+    let mut aux = ConfigureWindowAux::new().stack_mode(StackMode::ABOVE);
+    if under != 0 {
+        // A sibling must share our parent: the window manager's frame, where it has one.
+        let mut top = under;
+        while let Some(tree) = conn.query_tree(top).ok().and_then(|c| c.reply().ok())
+            && tree.parent != g.root
+            && tree.parent != 0
+        {
+            top = tree.parent;
+        }
+        aux = aux.sibling(top).stack_mode(StackMode::BELOW);
+    }
+    let _ = conn.configure_window(ours, &aux);
+    let _ = conn.flush();
 }
 
 pub fn gone(label: &str) {

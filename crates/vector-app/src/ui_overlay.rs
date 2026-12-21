@@ -525,11 +525,9 @@ impl VectorApp {
         list.into_any_element()
     }
 
-    /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
-    /// Anything unread the overlay's tabs would lead to: Messages, or a Community.
+    /// The Chats tab's dot.
     pub(crate) fn overlay_unread(&self) -> bool {
-        let store = self.store.borrow();
-        dms_unread(&store) || store.communities.iter().any(|c| store.community_unread(c) && !crate::rail::community_muted(&store, c))
+        any_unread(&self.store.borrow())
     }
 
     /// What a rail space opens on, as in the main window: a Community's last channel, else its
@@ -567,6 +565,7 @@ impl VectorApp {
         }
     }
 
+    /// The Chats tab's spaces: your DMs, then the Communities as the rail orders and folds them.
     /// `width` is the rail's whole column, `lead` its left padding: the marker reaches the
     /// column's left edge, as the main rail's does the window's.
     pub(crate) fn overlay_spaces(&self, selected: &str, width: f32, lead: f32, on: &OnAct) -> AnyElement {
@@ -1131,6 +1130,11 @@ fn dms_unread(store: &Store) -> bool {
     store.chats.iter().any(|ch| !ch.muted && in_messages(store, ch) && store.unread_count(ch) > 0)
 }
 
+/// Unread in a space the overlay's rail draws: a dissolved Community has no tile to clear it from.
+fn any_unread(store: &Store) -> bool {
+    dms_unread(store) || store.communities.iter().any(|c| !c.dissolved && store.community_unread(c) && !crate::rail::community_muted(store, c))
+}
+
 thread_local! {
     /// The notice a phone's game last showed: opening the overlay from it lands on its chat.
     static NOTICE: std::cell::RefCell<Option<(String, crate::overlay::Toast)>> = const { std::cell::RefCell::new(None) };
@@ -1277,5 +1281,25 @@ fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
 impl VectorApp {
     pub(super) fn mobile_overlay_view(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dissolved_community_never_lights_the_chats_tab() {
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (ci, ch) = store
+            .communities
+            .iter()
+            .enumerate()
+            .find_map(|(i, c)| c.listed_channels().find(|ch| store.chat(&ch.channel_id).is_some()).map(|ch| (i, ch.channel_id.clone())))
+            .unwrap();
+        store.unread = Some(std::collections::HashMap::from([(ch, 1)]));
+        assert!(any_unread(&store));
+        store.communities.edit()[ci].dissolved = true;
+        assert!(!any_unread(&store));
     }
 }

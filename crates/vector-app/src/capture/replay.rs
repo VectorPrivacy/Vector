@@ -8,7 +8,7 @@ use std::io::Write;
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, SyncSender, TrySendError};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use vector_core::calls::h264::Encoder;
 use vector_core::calls::i420;
@@ -84,37 +84,55 @@ impl Ring {
     }
 }
 
-/// The game's own audio beside its pictures: 48 kHz stereo chunks, each stamped on the replay's
-/// clock with the moment its last sample played.
+/// How far a chunk's arrival may stray from where its source left off and still follow straight on.
+const SLACK: u64 = AUDIO_RATE as u64 * 70 / 1000;
+
+/// A moment on the replay's clock as a sample count.
+fn sample_at(us: u64) -> u64 {
+    us * u64::from(AUDIO_RATE) / 1_000_000
+}
+
+/// The game's own audio beside its pictures: 48 kHz stereo chunks, each at the sample it starts on.
 #[derive(Default)]
 struct Sound {
     chunks: VecDeque<(u64, Vec<i16>)>,
+    /// Where each source's next chunk starts.
+    next: Vec<(u32, u64)>,
     keep_us: u64,
 }
 
 impl Sound {
-    fn push(&mut self, end_us: u64, pcm: Vec<i16>) {
-        self.chunks.push_back((end_us, pcm));
+    /// Arrival jitters by milliseconds, so a source's chunks are laid end to end; `end_us` places
+    /// only its first one, and the one after a real break.
+    fn push(&mut self, source: u32, end_us: u64, pcm: Vec<i16>) {
+        let n = (pcm.len() / 2) as u64;
+        let stamped = sample_at(end_us).saturating_sub(n);
+        let at = self.next.iter().position(|s| s.0 == source);
+        let start = at.map(|i| self.next[i].1).filter(|s| s.abs_diff(stamped) <= SLACK).unwrap_or(stamped);
+        match at {
+            Some(i) => self.next[i].1 = start + n,
+            None => self.next.push((source, start + n)),
+        }
+        self.chunks.push_back((start, pcm));
         // A ring may reach a keyframe group further back than its length.
-        let oldest = end_us.saturating_sub(self.keep_us + (GOP_SECS * 2e6) as u64);
-        while self.chunks.front().is_some_and(|c| c.0 < oldest) {
+        let oldest = sample_at(end_us.saturating_sub(self.keep_us + (GOP_SECS * 2e6) as u64));
+        while self.chunks.front().is_some_and(|c| c.0 + (c.1.len() / 2) as u64 <= oldest) {
             self.chunks.pop_front();
         }
+        self.next.retain(|s| s.1 > oldest);
     }
 
     /// Samples covering `from_us..to_us` on the replay clock, silence where nothing played.
     fn window(&self, from_us: u64, to_us: u64) -> Option<Vec<i16>> {
-        let rate = u64::from(AUDIO_RATE);
-        let frames = (to_us.saturating_sub(from_us) * rate / 1_000_000) as usize;
+        let (from, to) = (sample_at(from_us), sample_at(to_us));
+        let frames = to.saturating_sub(from) as usize;
         let mut mix = vec![0i32; frames * 2];
         let mut any = false;
-        for (end_us, pcm) in &self.chunks {
-            let n = (pcm.len() / 2) as u64;
-            let start_us = end_us.saturating_sub(n * 1_000_000 / rate);
-            if *end_us <= from_us || start_us >= to_us {
+        for (start, pcm) in &self.chunks {
+            if start + (pcm.len() / 2) as u64 <= from || *start >= to {
                 continue;
             }
-            let at = (start_us as i64 - from_us as i64) * rate as i64 / 1_000_000;
+            let at = *start as i64 - from as i64;
             for (i, s) in pcm.chunks_exact(2).enumerate() {
                 let f = at + i as i64;
                 if f < 0 || f as usize >= frames {
@@ -159,6 +177,41 @@ pub struct Aac {
     pub priming: u32,
 }
 
+/// Time that passes only while the game is being captured, so a spell away from it takes no
+/// room in a clip.
+struct Clock {
+    started: Instant,
+    away: Duration,
+    away_since: Option<Instant>,
+}
+
+impl Clock {
+    fn us(&self, now: Instant) -> u64 {
+        (self.away_since.unwrap_or(now).saturating_duration_since(self.started).saturating_sub(self.away)).as_micros() as u64
+    }
+
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn set_live(&mut self, live: bool, now: Instant) {
+        if !live {
+            self.away_since.get_or_insert(now);
+        } else if let Some(since) = self.away_since.take() {
+            self.away += now.saturating_duration_since(since);
+        }
+    }
+}
+
+/// Cuts a clip to `keep_us` before its last picture. Pictures older than the one on screen at
+/// that moment are only needed to decode it, so they are squeezed into an instant.
+fn cut(frames: &mut [(Vec<u8>, u64, bool)], keep_us: u64) {
+    // Just over one tick of the MP4's 90 kHz clock.
+    const INSTANT_US: u64 = 12;
+    let from = frames.last().map_or(0, |f| f.1).saturating_sub(keep_us);
+    let Some(lead) = frames.iter().rposition(|f| f.1 <= from) else { return };
+    for (i, f) in frames[..=lead].iter_mut().enumerate() {
+        f.1 = from.saturating_sub((lead - i) as u64 * INSTANT_US);
+    }
+}
+
 enum Msg {
     Picture { bgra: Vec<u8>, w: usize, h: usize, stride: usize, at_us: u64 },
     Spec(Spec),
@@ -171,7 +224,7 @@ pub struct Replay {
     sound: Mutex<Sound>,
     /// Picture buffers the encoder is done with, for the next pictures to be read into.
     spare: Arc<Mutex<Vec<Vec<u8>>>>,
-    started: Instant,
+    clock: Mutex<Clock>,
     spec: Mutex<Spec>,
     last_us: Mutex<u64>,
 }
@@ -188,14 +241,34 @@ impl Replay {
             .spawn(move || encode_loop(rx, r, s, spec))
             .ok();
         let sound = Mutex::new(Sound { keep_us: u64::from(spec.secs) * 1_000_000, ..Sound::default() });
-        Arc::new(Replay { tx, ring, sound, spare, started: Instant::now(), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+        Arc::new(Replay { tx, ring, sound, spare, clock: Mutex::new(Clock { started: Instant::now(), away: Duration::ZERO, away_since: None }), spec: Mutex::new(spec), last_us: Mutex::new(0) })
+    }
+
+    fn now_us(&self) -> u64 {
+        self.clock.lock().map_or(0, |c| c.us(Instant::now()))
+    }
+
+    fn away(&self) -> bool {
+        self.clock.lock().is_ok_and(|c| c.away_since.is_some())
+    }
+
+    /// False while the game can't be captured: the replay's time stands still and its sound is
+    /// not kept, so clips join what came before to what came after.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn set_live(&self, live: bool) {
+        if let Ok(mut c) = self.clock.lock() {
+            c.set_live(live, Instant::now());
+        }
     }
 
     /// Whether a picture taken now would be kept: pictures beyond the frame rate are skipped
     /// before any copy is made.
     pub fn wants(&self) -> bool {
+        if self.away() {
+            return false;
+        }
         let fps = self.spec.lock().map_or(30, |s| s.fps).max(1);
-        let now = self.started.elapsed().as_micros() as u64;
+        let now = self.now_us();
         let last = self.last_us.lock().map_or(0, |l| *l);
         now >= last + 1_000_000 / u64::from(fps) - 2_000 || last == 0
     }
@@ -212,7 +285,7 @@ impl Replay {
     /// their own pictures.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn stamp(&self) -> u64 {
-        let at_us = self.started.elapsed().as_micros() as u64;
+        let at_us = self.now_us();
         if let Ok(mut l) = self.last_us.lock() {
             *l = at_us.max(1);
         }
@@ -241,7 +314,7 @@ impl Replay {
 
     /// A BGRA picture of the game now. Dropped when the encoder is behind.
     pub fn push_bgra(&self, bgra: Vec<u8>, w: usize, h: usize, stride: usize) {
-        let at_us = self.started.elapsed().as_micros() as u64;
+        let at_us = self.now_us();
         if let Ok(mut l) = self.last_us.lock() {
             *l = at_us.max(1);
         }
@@ -257,12 +330,16 @@ impl Replay {
         self.spec.lock().map_or(Spec { secs: 30, max: (1920, 1080), fps: 30, kbps: 8000 }, |s| *s)
     }
 
-    /// Game audio that just played: interleaved stereo at `rate`.
-    pub fn push_audio(&self, rate: u32, pcm: &[i16]) {
-        let at_us = self.started.elapsed().as_micros() as u64;
+    /// Game audio that just played: interleaved stereo at `rate`. `source` names one unbroken
+    /// stream of it; streams under different names are mixed.
+    pub fn push_audio(&self, source: u32, rate: u32, pcm: &[i16]) {
+        if self.away() {
+            return;
+        }
+        let at_us = self.now_us();
         let pcm = resample(pcm, rate);
         if let Ok(mut s) = self.sound.lock() {
-            s.push(at_us, pcm);
+            s.push(source, at_us, pcm);
         }
     }
 
@@ -284,13 +361,14 @@ impl Replay {
 
     /// The ring as an MP4 at `path`; its length in seconds. Err when nothing is held yet.
     pub fn save(&self, path: &Path) -> Result<u32, String> {
-        let (frames, size): (Vec<(Vec<u8>, u64, bool)>, (usize, usize)) = {
+        let (mut frames, size, keep_us): (Vec<(Vec<u8>, u64, bool)>, (usize, usize), u64) = {
             let r = self.ring.lock().map_err(|_| "replay ring poisoned".to_string())?;
-            (r.frames.iter().map(|f| (f.data.clone(), f.at_us, f.key)).collect(), r.size)
+            (r.frames.iter().map(|f| (f.data.clone(), f.at_us, f.key)).collect(), r.size, r.keep_us)
         };
         if frames.len() < 2 {
             return Err("nothing recorded yet".into());
         }
+        cut(&mut frames, keep_us);
         let (from, to) = (frames[0].1, frames[frames.len() - 1].1);
         let pcm = self.sound.lock().ok().and_then(|s| s.window(from, to));
         let audio = pcm.and_then(|p| encode_audio(&p));
@@ -846,6 +924,36 @@ mod tests {
         assert_eq!(nv12, [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 9, 11]);
     }
 
+    fn pictures(times: &[u64]) -> Vec<(Vec<u8>, u64, bool)> {
+        times.iter().map(|&t| (Vec::new(), t, false)).collect()
+    }
+
+    #[test]
+    fn a_clip_is_no_longer_than_asked_however_far_back_its_keyframe_is() {
+        // A still spell: nothing arrived between the second picture and the third.
+        let mut f = pictures(&[0, 33_000, 90_000_000, 100_000_000]);
+        cut(&mut f, 30_000_000);
+        assert_eq!(f.iter().map(|f| f.1).collect::<Vec<_>>(), [69_999_988, 70_000_000, 90_000_000, 100_000_000]);
+
+        let mut short = pictures(&[5_000_000, 6_000_000]);
+        cut(&mut short, 30_000_000);
+        assert_eq!(short.iter().map(|f| f.1).collect::<Vec<_>>(), [5_000_000, 6_000_000]);
+    }
+
+    #[test]
+    fn time_away_from_the_game_does_not_pass() {
+        let t0 = Instant::now();
+        let at = |s| t0 + Duration::from_secs(s);
+        let mut c = Clock { started: t0, away: Duration::ZERO, away_since: None };
+        assert_eq!(c.us(at(10)), 10_000_000);
+        c.set_live(false, at(10));
+        c.set_live(false, at(20));
+        assert_eq!(c.us(at(50)), 10_000_000);
+        c.set_live(true, at(70));
+        c.set_live(true, at(71));
+        assert_eq!(c.us(at(75)), 15_000_000);
+    }
+
     #[test]
     fn a_clip_is_a_playable_mp4() {
         let rep = Replay::new(Spec { secs: 5, max: (320, 240), fps: 30, kbps: 600 });
@@ -884,7 +992,7 @@ mod tests {
     fn sound_lands_where_it_played_and_silence_elsewhere() {
         let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
         // A tenth of a second that finished playing at 1.1 s.
-        s.push(1_100_000, vec![1000; 4800 * 2]);
+        s.push(0, 1_100_000, vec![1000; 4800 * 2]);
         let w = s.window(1_000_000, 1_200_000).expect("heard");
         assert_eq!(w.len(), 9600 * 2);
         assert!(w[..4800 * 2].iter().all(|&v| v == 1000));
@@ -895,20 +1003,41 @@ mod tests {
     #[test]
     fn sound_mixes_overlapping_pages_without_wrapping() {
         let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
-        s.push(100_000, vec![30_000; 4800 * 2]);
-        s.push(100_000, vec![30_000; 4800 * 2]);
+        s.push(1, 100_000, vec![30_000; 4800 * 2]);
+        s.push(2, 100_000, vec![30_000; 4800 * 2]);
         let w = s.window(0, 100_000).unwrap();
         assert!(w.iter().all(|&v| v == 32_767));
+    }
+
+    #[test]
+    fn sound_arriving_unevenly_plays_unbroken() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        // Ten-millisecond packets of one ramp, each handed over a little early or late.
+        let ramp: Vec<i16> = (1..=4800).flat_map(|v| [v, v]).collect();
+        for (i, (packet, jitter)) in ramp.chunks(960).zip([0i64, 3_100, -2_200, 9_000, 40, -900, 15_000, 1, -5_000, 700].iter().cycle()).enumerate() {
+            s.push(0, (1_000_000 + (i as i64 + 1) * 10_000 + jitter) as u64, packet.to_vec());
+        }
+        assert_eq!(s.window(1_000_000, 1_100_000).unwrap(), ramp);
+    }
+
+    #[test]
+    fn sound_resumes_where_it_played_after_a_break() {
+        let mut s = Sound { keep_us: 10_000_000, ..Sound::default() };
+        s.push(0, 100_000, vec![1; 4800 * 2]);
+        s.push(0, 600_000, vec![2; 4800 * 2]);
+        let w = s.window(0, 600_000).unwrap();
+        assert!(w[4800 * 2..24_000 * 2].iter().all(|&v| v == 0));
+        assert!(w[24_000 * 2..].iter().all(|&v| v == 2));
     }
 
     #[test]
     fn sound_keeps_only_the_ring_length() {
         let mut s = Sound { keep_us: 1_000_000, ..Sound::default() };
         for i in 1..=100u64 {
-            s.push(i * 100_000, vec![0; 4800 * 2]);
+            s.push(0, i * 100_000, vec![0; 4800 * 2]);
         }
         let oldest = s.chunks.front().unwrap().0;
-        assert!(10_000_000 - oldest <= 1_000_000 + (GOP_SECS * 2e6) as u64);
+        assert!(sample_at(10_000_000) - oldest <= sample_at(1_100_000 + (GOP_SECS * 2e6) as u64));
     }
 
     #[test]

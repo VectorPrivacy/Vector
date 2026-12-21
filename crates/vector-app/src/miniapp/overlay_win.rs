@@ -275,6 +275,7 @@ pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_windo
             );
             let _ = SetWindowSubclass(HWND(page_hwnd as *mut _), Some(follow), FOLLOW, overlay_hwnd as usize);
         }
+        crate::programs::zorder_win::watch(page_hwnd, overlay_hwnd);
         // SAFETY: a read of window state.
         if unsafe { GetForegroundWindow() }.0 as isize == page_hwnd {
             hold_hotkeys(page_hwnd);
@@ -298,6 +299,7 @@ pub fn close(label: &str, cx: &mut App) {
     if let Some(p) = PAGES.with(|p| p.borrow_mut().remove(label)) {
         // SAFETY: the page window is this thread's, or gone, which the call reports.
         let _ = unsafe { RemoveWindowSubclass(HWND(p.page_hwnd as *mut _), Some(follow), FOLLOW) };
+        crate::programs::zorder_win::unwatch(p.overlay_hwnd);
         if HOTKEYS.with(|h| h.get()) == p.page_hwnd {
             release_hotkeys();
         }

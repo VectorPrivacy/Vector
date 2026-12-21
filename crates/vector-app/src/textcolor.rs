@@ -814,7 +814,8 @@ pub fn composer_paint(src: &str, command_owned: bool, skip: &[std::ops::Range<us
         spans.push((p.open.end..p.close.start, span(p.effect, p.colors)));
     }
     let skipped = |i: usize| skip.iter().chain(marks.iter()).any(|r| r.contains(&i));
-    let mut paint = Vec::new();
+    // Keyed by offset and filled in open order, so the innermost colour wins.
+    let mut paint = std::collections::BTreeMap::new();
     for (r, s) in &spans {
         let glyphs: Vec<(usize, usize)> = src[r.clone()]
             .grapheme_indices(true)
@@ -822,9 +823,9 @@ pub fn composer_paint(src: &str, command_owned: bool, skip: &[std::ops::Range<us
             .map(|(i, g)| (r.start + i, g.len()))
             .collect();
         let palette = Palette::new(s, glyphs.len());
-        paint.extend(glyphs.into_iter().enumerate().map(|(k, (at, len))| (at..at + len, palette.at(k))));
+        paint.extend(glyphs.into_iter().enumerate().map(|(k, (at, len))| (at, (at + len, palette.at(k)))));
     }
-    (marks, paint)
+    (marks, paint.into_iter().map(|(at, (end, c))| (at..end, c)).collect())
 }
 
 #[cfg(test)]
@@ -961,6 +962,9 @@ mod tests {
         assert!(command("/rainbows x").is_none());
         assert_eq!(color_choices("").len(), 12);
         assert_eq!(color_choices("br")[0].0, "brown");
+        let (_, nested) = composer_paint("<color red>a<color blue>b</color>c</color>", false, &[]);
+        let hues: Vec<_> = nested.iter().map(|(_, c)| *c).collect();
+        assert_eq!(hues, [swatch("#f04848"), swatch("#60a5fa"), swatch("#f04848")]);
         let (marks, paint) = composer_paint("<rainbow>ab c</rainbow>", true, &[]);
         assert_eq!(marks, vec![0..9, 13..23]);
         assert_eq!(paint.iter().map(|p| p.0.start).collect::<Vec<_>>(), vec![9, 10, 12]);
