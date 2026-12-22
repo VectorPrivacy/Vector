@@ -147,6 +147,29 @@ fn hide(data: &mut NotificationData, privacy: notify::ContentPrivacy) {
     }
 }
 
+/// Word from Vector about this device, holding nothing of anyone's: shown whatever the chat
+/// notification settings say.
+#[cfg(target_os = "linux")]
+pub fn device(title: String, body: String) {
+    ready();
+    let data = NotificationData {
+        notification_type: vector_media::services::notification_service::NotificationType::DirectMessage,
+        title,
+        body,
+        group_name: None,
+        sender_name: None,
+        avatar_path: None,
+        group_avatar_path: None,
+        chat_id: None,
+        message_id: None,
+        sender_npub: None,
+        expires_at: None,
+    };
+    if let Err(e) = native_notify::show(&data) {
+        log::warn!("notification: {e}");
+    }
+}
+
 /// The desktop notifier's path, applying privacy here: it would apply it again in English.
 fn show(data: NotificationData) {
     let direct = matches!(data.notification_type, vector_media::services::notification_service::NotificationType::DirectMessage);

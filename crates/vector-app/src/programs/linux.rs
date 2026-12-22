@@ -18,8 +18,9 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
-use super::wayland_linux as wayland;
-use crate::overlay::Game;
+use super::{Trouble, wayland_linux as wayland};
+use crate::overlay::layout::Hotkey;
+use crate::overlay::{Game, Toast, ToastKind, toast_key};
 
 /// A game's window, as the scan last found it.
 #[derive(Clone, Debug, PartialEq)]
@@ -58,6 +59,14 @@ thread_local! {
 }
 
 static WATCHER: Mutex<Option<std::thread::Thread>> = Mutex::new(None);
+
+const RECHECK: Duration = Duration::from_secs(5);
+
+thread_local! {
+    static CHECKED: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+    /// The trouble last told of, so each is said once.
+    static TOLD: RefCell<Option<(Hotkey, Trouble)>> = const { RefCell::new(None) };
+}
 
 /// One of Vector's own windows has the keyboard: no game on Wayland itself can be in front.
 static OWN_FOCUS: AtomicBool = AtomicBool::new(false);
@@ -296,9 +305,46 @@ fn hold_shortcut() {
     wayland::bind(key.as_ref());
 }
 
-/// The keys that summon the overlay over the native game in front, where the desktop holds them.
-pub fn desktop_summon() -> Option<crate::overlay::layout::Hotkey> {
-    wayland::bound()
+/// Why `key` won't reach the overlay. Looks again if it has been a while, as the desktop's
+/// shortcuts can change under us.
+pub fn key_trouble(key: &Hotkey) -> Option<Trouble> {
+    if CHECKED.with(|c| c.get().is_none_or(|at| at.elapsed() > RECHECK)) {
+        check_keys();
+    }
+    wayland::trouble(key)
+}
+
+/// Asks the desktop whether it already uses any of the overlay's keys.
+fn check_keys() {
+    CHECKED.with(|c| c.set(Some(std::time::Instant::now())));
+    wayland::check(crate::overlay::keys().into_iter().map(|(_, h)| h).filter(|h| !h.code.is_empty()).collect());
+}
+
+pub fn key_taken(which: usize) {
+    if let Some((_, key)) = crate::overlay::keys().get(which)
+        && wayland::trouble(key).is_none()
+    {
+        wayland::set_trouble(key, Some(Trouble::Taken(None)));
+    }
+}
+
+/// Says, once, that the summon key won't work: over the game if an overlay is up, else as a
+/// system notification.
+fn tell_trouble(cx: &mut App) {
+    // Only where an overlay was wanted: a game with its own switched off needs no word.
+    if LIVE.with(|l| l.borrow().is_empty()) {
+        return;
+    }
+    let key = crate::overlay::hotkey();
+    let Some(trouble) = wayland::trouble(&key) else { return };
+    if TOLD.with(|t| t.replace(Some((key.clone(), trouble.clone())))) == Some((key.clone(), trouble.clone())) {
+        return;
+    }
+    let (title, body) = (crate::t::keys_taken_title(), trouble.message(&key));
+    let toast = Toast { key: toast_key(), npub: None, title: title.clone(), body: body.clone(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: web_time::Instant::now(), file: None };
+    if !crate::overlay::toast_all(toast, cx) {
+        crate::backend::notify::device(title.to_string(), body.to_string());
+    }
 }
 
 /// Lets the desktop's shortcut go as the app quits, before it exits.
@@ -308,6 +354,20 @@ pub fn stop() {
 }
 
 pub fn start(cx: &mut App) {
+    let (changed_tx, mut changed) = mpsc::unbounded::<()>();
+    wayland::on_trouble(move || {
+        let _ = changed_tx.unbounded_send(());
+    });
+    cx.spawn(async move |cx| {
+        while changed.next().await.is_some() {
+            cx.update(|cx| {
+                cx.refresh_windows();
+                tell_trouble(cx);
+            });
+        }
+    })
+    .detach();
+    check_keys();
     if wayland::session() {
         wayland::forget_stale();
         let (press_tx, mut presses) = mpsc::unbounded::<()>();
@@ -342,7 +402,15 @@ pub fn start(cx: &mut App) {
     let (tx, mut rx) = mpsc::unbounded::<Seen>();
     cx.spawn(async move |cx| {
         while let Some(seen) = rx.next().await {
-            cx.update(|_| on_seen(seen));
+            cx.update(|cx| {
+                on_seen(seen);
+                // A new game's overlay takes a moment: a word said before it is up is said to nobody.
+                cx.spawn(async move |cx| {
+                    cx.background_executor().timer(SLOW).await;
+                    cx.update(tell_trouble);
+                })
+                .detach();
+            });
         }
     })
     .detach();
@@ -429,6 +497,7 @@ fn on_seen(now: Seen) {
         match before.found.iter().find(|b| b.label == f.label) {
             None => {
                 log::info!("program running: {}", f.name);
+                check_keys();
                 if f.steam.is_none() {
                     let seat = crate::miniapp::presence::Seat { chat_id: "", message_id: "", multiplayer: false };
                     crate::miniapp::presence::opened(&f.label, &f.name, &f.label, None, seat);
@@ -487,6 +556,7 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
 }
 
 pub fn rebind() {
+    check_keys();
     hold_shortcut();
 }
 

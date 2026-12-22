@@ -217,7 +217,7 @@ impl Overlay {
                     }),
             );
         }
-        if let Some(hint) = self.hint.filter(|_| !self.open && !self.editing) {
+        if let Some(hint) = self.hint.filter(|_| !self.open && !self.editing && super::summon_works()) {
             let at = hint.elapsed().as_secs_f32();
             if at < HINT_AT {
                 wake(Duration::from_secs_f32(HINT_AT - at));
@@ -458,7 +458,7 @@ impl Overlay {
             ToastKind::Invite => Some(t::overlay_to_view()),
             _ => None,
         };
-        let reply = hint.map(|h| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(h)));
+        let reply = hint.filter(|_| super::summon_works()).map(|h| div().flex().items_center().gap(px(4.)).mt(px(3.)).children(super::hotkey_caps()).child(div().text_size(px(11.)).text_color(white_a(0.5)).child(h)));
         gpui::zoom(
             glass(div(), 14.)
                 .w(px(TOAST_W))

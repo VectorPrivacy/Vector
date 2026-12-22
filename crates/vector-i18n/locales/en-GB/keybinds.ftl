@@ -20,6 +20,15 @@ keys-replace = Replace
 # $action is what already uses the keys; $chord is the keys, such as Ctrl + K.
 keys-conflict = { $chord } already belongs to “{ $action }”. Replacing it leaves that action without a shortcut.
 
+# $chord is the keys, such as Alt + `; $action is the desktop's own name for what uses them.
+keys-taken = Your desktop uses { $chord } for “{ $action }”. Choose another shortcut.
+# $chord is the keys, such as Ctrl + Shift + `.
+keys-taken-app = Another app already uses { $chord }. Choose another shortcut.
+# $chord is the keys, such as Ctrl + Shift + `. Wayland is a Linux display system: keep its name.
+keys-unavailable = Your desktop won't give Vector { $chord } over Wayland games. Choose another.
+# The title of a system notification about the in-game overlay's keyboard shortcut.
+keys-taken-title = Overlay shortcut unavailable
+
 keys-refused-plain = A shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it can't get in the way of typing. Esc and the function keys work alone.
 keys-refused-plain-game = An overlay shortcut needs a modifier key held down, such as Ctrl, Alt or Shift, so it never gets in the way of your game. The function keys work alone.
 

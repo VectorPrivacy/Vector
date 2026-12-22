@@ -358,7 +358,8 @@ pub fn keys() -> Vec<(Key, layout::Hotkey)> {
     let mut v = vec![(Key::Summon, summon), (Key::Clip, clip), (Key::Shot, pick(&s.shot_key, shot_key))];
     // The other of Shift+` and Alt+` keeps working where it isn't the default, unshown: Discord's
     // Shift+` on Windows, and Alt+` on a Linux desktop that lets it through.
-    if s.hotkey.is_none() && !cfg!(target_os = "macos") {
+    // Not on Wayland, where the one key shown is the one every game answers to.
+    if s.hotkey.is_none() && !cfg!(target_os = "macos") && !layout::wayland_session() {
         let other = if cfg!(target_os = "linux") { "alt+Backquote" } else { "shift+Backquote" }; // i18n-exempt: key code
         v.extend(layout::Hotkey::parse(other).map(|h| (Key::Summon, h)));
     }
@@ -1537,9 +1538,14 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
         .child(label)
 }
 
+/// Whether the summon shortcut reaches the overlay: keys that don't are never offered.
+pub(crate) fn summon_works() -> bool {
+    crate::programs::key_trouble(&hotkey()).is_none()
+}
+
 /// The hotkey as keycaps.
 pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
-    crate::programs::desktop_summon().unwrap_or_else(hotkey).caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
+    hotkey().caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
 }
 
 #[cfg(test)]

@@ -28,6 +28,8 @@ mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
 #[cfg(target_os = "linux")]
+mod shortcuts_linux;
+#[cfg(target_os = "linux")]
 mod wayland_linux;
 #[cfg(windows)]
 use win as platform;
@@ -188,12 +190,42 @@ pub fn running() -> Vec<String> {
     Vec::new()
 }
 
-/// The summon keys as the desktop holds them, where that isn't the overlay's own.
-pub fn desktop_summon() -> Option<crate::overlay::layout::Hotkey> {
+/// The overlay helper couldn't grab the shortcut at `which` in the overlay's keys.
+#[cfg(target_os = "linux")]
+pub fn key_taken(which: usize) {
+    linux::key_taken(which);
+}
+
+/// Why the desktop won't give Vector `key`, as last looked.
+pub fn key_trouble(key: &crate::overlay::layout::Hotkey) -> Option<Trouble> {
     #[cfg(target_os = "linux")]
-    return platform::desktop_summon();
+    return platform::key_trouble(key);
     #[cfg(not(target_os = "linux"))]
-    None
+    {
+        let _ = key;
+        None
+    }
+}
+
+/// Why a shortcut doesn't reach the overlay.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Trouble {
+    /// Something else holds it, by its own name where that is known.
+    Taken(Option<String>),
+    /// The desktop registers no shortcut for Vector.
+    Refused,
+}
+
+impl Trouble {
+    /// What to tell the person about `key`.
+    pub fn message(&self, key: &crate::overlay::layout::Hotkey) -> gpui::SharedString {
+        let chord = key.caps().join(" + ");
+        match self {
+            Trouble::Taken(Some(by)) => crate::t::keys_taken(by.clone(), chord),
+            Trouble::Taken(None) => crate::t::keys_taken_app(chord),
+            Trouble::Refused => crate::t::keys_unavailable(chord),
+        }
+    }
 }
 
 #[cfg(test)]
