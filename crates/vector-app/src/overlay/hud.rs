@@ -449,9 +449,19 @@ impl Overlay {
             ToastKind::Clip => Some("icons/video.svg"),
             ToastKind::Shot => Some("icons/overlay-capture.svg"),
             ToastKind::Info => Some("icons/info.svg"),
+            ToastKind::Saving => None,
         };
         let lead = avatar.unwrap_or_else(|| {
-            div().size(px(32.)).rounded(px(10.)).bg(white_a(0.08)).flex().items_center().justify_center().children(glyph.map(|g| svg().path(g).size(px(16.)).text_color(c(TEXT)))).into_any_element()
+            div()
+                .size(px(32.))
+                .rounded(px(10.))
+                .bg(white_a(0.08))
+                .flex()
+                .items_center()
+                .justify_center()
+                .children(glyph.map(|g| svg().path(g).size(px(16.)).text_color(c(TEXT))))
+                .when(kind == ToastKind::Saving, |d| d.child(crate::attachments::spinner(18., 2.4, 0.9, 0.25, white_a(0.15), c(TEXT))))
+                .into_any_element()
         });
         let hint = match kind {
             ToastKind::Message => Some(t::overlay_to_reply()),
@@ -477,12 +487,14 @@ impl Overlay {
                         .flex_col()
                         .gap(px(2.))
                         .child(div().truncate().text_size(px(13.5)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(title))
-                        .child(match rich {
+                        // Nothing to say under "Saving clip…": the title sits beside the spinner.
+                        .when(kind == ToastKind::Saving, |d| d.min_h(px(32.)).justify_center())
+                        .when(kind != ToastKind::Saving, |d| d.child(match rich {
                             Some(atoms) => crate::inline::inline(atoms, toast_look()).clamp(2).into_any_element(),
                             // A capture's body is its file's name: one line.
                             None if matches!(kind, ToastKind::Clip | ToastKind::Shot) => div().truncate().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).child(body).into_any_element(),
                             None => div().text_size(px(13.)).line_height(px(17.)).text_color(white_a(0.72)).line_clamp(2).child(body).into_any_element(),
-                        })
+                        }))
                         .children(reply),
                 ),
         )

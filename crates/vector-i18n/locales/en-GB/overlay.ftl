@@ -88,6 +88,7 @@ overlay-drag-spots = Drag to one of the 12 spots.
 overlay-shot-saved = Screenshot saved
 overlay-shot-failed = Couldn’t take a screenshot
 overlay-clip-saved = Clip saved
+overlay-clip-saving = Saving clip…
 # $n is a whole number of seconds.
 overlay-secs = { $n } s
 # $n is a whole number of minutes.

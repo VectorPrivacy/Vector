@@ -312,7 +312,7 @@ impl Overlay {
 
     /// The newest capture result, over the hub's foot: the closed HUD's toasts are hidden while it is open.
     fn notice(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info))?.clone();
+        let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info | super::ToastKind::Saving))?.clone();
         let age = toast.at.elapsed().as_secs_f32();
         let left = toast.kind.lasts().as_secs_f32() - age;
         if left <= 0. {
@@ -1358,7 +1358,8 @@ impl Overlay {
         let caps = |keys: Vec<SharedString>| div().flex().flex_shrink_0().gap(px(4.)).children(keys.into_iter().map(keycap));
         // Side by side, the screenshot card takes about a third; too tight for both, each takes a row.
         let stacked = inner < 540.;
-        let card = |id: &'static str| {
+        // `live`: whether it takes a press now.
+        let card = |id: &'static str, live: bool| {
             div()
                 .id(id)
                 .h(px(84.))
@@ -1370,8 +1371,7 @@ impl Overlay {
                 .bg(white_a(0.05))
                 .border_1()
                 .border_color(white_a(0.08))
-                .cursor_pointer()
-                .hover(|d| d.bg(white_a(0.08)))
+                .when(live, |d| d.cursor_pointer().hover(|d| d.bg(white_a(0.08))))
         };
         let words = |title: SharedString, sub: SharedString| {
             div()
@@ -1388,16 +1388,18 @@ impl Overlay {
             _ => 0.,
         };
         let quality = layout::Replay::QUALITIES.get(replay.quality as usize).copied().unwrap_or_default();
-        let big = card("overlay-clip")
+        let saving = self.saving_clip;
+        let title = if saving { t::overlay_clip_saving() } else { t::overlay_clip_last(clip_len(shown).as_ref()) };
+        let big = card("overlay-clip", !saving)
             .when(stacked, |d| d.w_full())
             .when(!stacked, |d| d.flex_1().min_w_0())
-            .when(!replay.on, |d| d.opacity(0.55))
-            .on_click(click(on, Act::Clip))
-            .child(record_button(fill, replay.on))
-            .child(words(t::overlay_clip_last(clip_len(shown).as_ref()), if replay.on { t::overlay_clip_sub(quality) } else { t::overlay_clip_off() }))
+            .when(!replay.on || saving, |d| d.opacity(0.55))
+            .when(!saving, |d| d.on_click(click(on, Act::Clip)))
+            .child(if saving { saving_button().into_any_element() } else { record_button(fill, replay.on).into_any_element() })
+            .child(words(title, if replay.on { t::overlay_clip_sub(quality) } else { t::overlay_clip_off() }))
             .child(caps(super::key_caps(super::Key::Clip)));
         let alone = stacked || !crate::capture::REPLAY;
-        let shot = card("overlay-shot")
+        let shot = card("overlay-shot", true)
             .when(alone, |d| d.w_full())
             .when(!alone, |d| d.w(px(((inner - 12.) * 0.36).clamp(240., 330.))).flex_shrink_0())
             .on_click(click(on, Act::Shot))
@@ -1838,6 +1840,11 @@ fn pop(seen: &mut Option<(bool, web_time::Instant)>, open: bool, window: &mut Wi
 /// A keyed ease toward on or off, `secs` long.
 fn ease_to(key: String, on: bool, secs: f32) -> f32 {
     crate::kit::ease(key.into(), if on { 1. } else { 0. }, secs, crate::kit::css_ease())
+}
+
+/// The record button's place while a clip is written.
+fn saving_button() -> impl IntoElement {
+    div().size(px(54.)).flex_shrink_0().child(crate::attachments::spinner(54., 3., 0.9, 0.25, white_a(0.12), c(TEXT)))
 }
 
 /// Instant replay's button: a red record disc in a ring that fills as the replay holds more of
