@@ -2,6 +2,12 @@
 
 /// The W3C `code` of an evdev key, for the keys a shortcut uses.
 #[cfg_attr(not(windows), allow(dead_code))]
+/// X's keycode for a W3C `code`: evdev's, plus 8.
+#[cfg(target_os = "linux")]
+pub fn x_keycode(code: &str) -> Option<u32> {
+    (0u32..248).find(|&k| evdev_code(k) == Some(code)).map(|k| k + 8)
+}
+
 pub fn evdev_code(key: u32) -> Option<&'static str> {
     const LETTERS: [(u32, &str); 26] = [
         (30, "KeyA"), (48, "KeyB"), (46, "KeyC"), (32, "KeyD"), (18, "KeyE"), (33, "KeyF"), (34, "KeyG"), (35, "KeyH"), (23, "KeyI"),

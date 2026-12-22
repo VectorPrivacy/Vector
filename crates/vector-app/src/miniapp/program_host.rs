@@ -145,7 +145,9 @@ fn hold_keys(label: &str, front: bool) {
     }
     *cur = want.clone();
     drop(cur);
-    grabber().set(want.map(|(_, k)| k).unwrap_or_default());
+    // A native game's shortcut is the desktop's: an X grab too would answer keys that are someone else's.
+    let native = PROGRAMS.with(|p| p.borrow().get(label).is_some_and(|p| p.xid == 0));
+    grabber().set(want.filter(|_| !native).map(|(_, k)| k).unwrap_or_default());
 }
 
 /// Key grabs on the root window, and the thread that hears them.
@@ -188,9 +190,8 @@ fn grabber() -> &'static Grabber {
     })
 }
 
-/// X's keycode for a W3C `code`: evdev's, plus 8.
 fn keycode(code: &str) -> Option<u8> {
-    (0u32..248).find(|&k| crate::keys::evdev_code(k) == Some(code)).map(|k| (k + 8) as u8)
+    crate::keys::x_keycode(code).and_then(|k| u8::try_from(k).ok())
 }
 
 fn x_mods(m: u8) -> u16 {
@@ -217,7 +218,15 @@ impl Grabber {
         }
         for &(k, m) in &want {
             for x in extras {
-                let _ = conn.grab_key(false, self.root, ModMask::from(m | x), k, GrabMode::ASYNC, GrabMode::ASYNC);
+                let grab = conn.grab_key(false, self.root, ModMask::from(m | x), k, GrabMode::ASYNC, GrabMode::ASYNC);
+                // Refused where another client holds it: said once, of the plain mix.
+                if x == 0
+                    && grab.is_ok_and(|g| g.check().is_err())
+                    && let Some(which) = keys.iter().position(|(c, held)| keycode(c) == Some(k) && x_mods(*held) == m)
+                    && let Some(send) = SEND.with(|s| s.get())
+                {
+                    send(&FromHost::KeyTaken { which: which as u8 }, &[]);
+                }
             }
         }
         let _ = conn.flush();

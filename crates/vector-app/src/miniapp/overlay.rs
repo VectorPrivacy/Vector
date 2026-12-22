@@ -246,6 +246,12 @@ fn on_note(msg: FromHost, cx: &mut App) {
                 let _ = handle.update(cx, |o, window, cx| o.key(key, window, cx));
             }
         }
+        FromHost::KeyTaken { which } => {
+            #[cfg(target_os = "linux")]
+            crate::programs::key_taken(usize::from(which));
+            #[cfg(not(target_os = "linux"))]
+            let _ = which;
+        }
         FromHost::Dismiss { label } => {
             if let Some((handle, _)) = find(&label) {
                 let _ = handle.update(cx, |o, window, cx| o.set_open(false, window, cx));

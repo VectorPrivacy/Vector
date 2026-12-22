@@ -2020,6 +2020,10 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
                         .child(div().min_w(px(120.)).flex().justify_end().child(keys)),
                 ),
         );
+        let held = crate::overlay::keys().into_iter().find(|(k, _)| *k == key).map(|(_, h)| h);
+        if !recording && let Some((h, trouble)) = held.and_then(|h| crate::programs::key_trouble(&h).map(|t| (h, t))) {
+            col = col.child(div().my(px(4.)).text_size(px(12.5)).text_color(c(crate::theme::DANGER)).child(trouble.message(&h)));
+        }
     }
     if shown == 0 {
         col = col.child(div().mt(px(16.)).text_size(px(14.)).text_color(white_a(0.45)).child(t::keys_no_match()));

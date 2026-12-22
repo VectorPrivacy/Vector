@@ -491,13 +491,19 @@ pub struct Hotkey {
     pub cmd: bool,
 }
 
+/// A Linux session drawn by a Wayland compositor.
+pub fn wayland_session() -> bool {
+    cfg!(target_os = "linux") && std::env::var_os("WAYLAND_DISPLAY").is_some()
+}
+
 impl Default for Hotkey {
     fn default() -> Self {
         // The key under Escape: with Shift beside it on a Mac and on Linux (GNOME and KDE both
         // take Alt+` to cycle an app's windows, before any game sees it), with Alt under the
         // thumb elsewhere.
         let shifted = cfg!(any(target_os = "macos", target_os = "linux"));
-        Hotkey { code: keys::BACKQUOTE.into(), shift: shifted, ctrl: false, alt: !shifted, cmd: false }
+        // A Wayland desktop takes its shortcut from every window: with Ctrl, the key still types.
+        Hotkey { code: keys::BACKQUOTE.into(), shift: shifted, ctrl: wayland_session(), alt: !shifted, cmd: false }
     }
 }
 
