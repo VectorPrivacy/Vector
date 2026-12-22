@@ -1755,10 +1755,10 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
             });
         }
         // The walks above only go forward: a channel left on a key its own details aren't sealed
-        // with is looked up again here.
+        // with is looked up again here, and one the list keyed has its history to read.
         let mut repaired = Vec::new();
         if let Some(current) = crate::db::community::load_community_v2(id).ok().flatten().filter(|_| rekeys_ok && control_ok) {
-            match super::service::repair_channel_keys(&transport, &current).await {
+            match super::service::channels_to_read(&transport, &current).await {
                 Ok(channels) => repaired = channels,
                 Err(e) => crate::log_warn!("[v2:follow {}] channel key repair failed (will retry): {e}", &community_id[..8.min(community_id.len())]),
             }
@@ -1883,8 +1883,8 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
 const KEYED_BACKFILL_CONCURRENCY: usize = 4;
 
 /// Adopt the Private Channel keys parked for `id` that its fold now lets in, read what each
-/// room held before, and tell the handler. `repaired` are Channels this pass already keyed, read
-/// the same way. `moved` is whether the Roster moved, which makes the past epochs delivered
+/// room held before, and tell the handler. `repaired` are Channels already keyed, read the same
+/// way. `moved` is whether the Roster moved, which makes the past epochs delivered
 /// read-only due as well. Returns how many Channels were keyed.
 #[allow(clippy::too_many_arguments)]
 async fn adopt_parked_keys(
@@ -1902,7 +1902,11 @@ async fn adopt_parked_keys(
     if !keyed.is_empty() {
         crate::log_info!("[v2:follow {}] adopted {} vended private-channel key(s)", &community_id[..8.min(community_id.len())], keyed.len());
     }
-    keyed.extend(repaired);
+    for ch in repaired {
+        if !keyed.contains(&ch) {
+            keyed.push(ch);
+        }
+    }
     if !keyed.is_empty() {
         // A newly-keyed channel adds its chat plane to the readable set, and
         // the live subscription is addressed BY that set — without a rebuild

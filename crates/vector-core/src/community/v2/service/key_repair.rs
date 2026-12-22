@@ -43,11 +43,21 @@ pub(super) fn seat_proven_key(community: &CommunityV2, ch: &ChannelV2, epoch: u6
     // key only reads the past. Holding another key there, everything after it is a branch.
     let ahead = ch.key.is_some() && ch.epoch.0 > seal.epoch;
     if ahead && crate::db::community::held_epoch_key(&cid_hex, &chan, seal.epoch)?.is_none() {
+        crate::history_gaps::reread(&chan);
         crate::db::community::store_epoch_key(&cid_hex, &chan, seal.epoch, key)?;
     } else {
         crate::db::community::reseat_channel_key(&cid_hex, &chan, seal.epoch, key)?;
     }
     Ok(true)
+}
+
+struct Unread;
+/// Per community, the Channels given a key outside the rekey walk, their history still to read.
+type UnreadMap = std::sync::Mutex<std::collections::HashMap<[u8; 32], std::collections::BTreeSet<[u8; 32]>>>;
+
+/// Leave `ch`'s history for the next follow pass to read under the key it was just given.
+pub(super) fn owe_read(community: &CommunityV2, ch: &ChannelId) {
+    crate::db::current_session().scoped::<Unread, UnreadMap>().lock().unwrap_or_else(|e| e.into_inner()).entry(community.id().0).or_default().insert(ch.0);
 }
 
 struct Looked;
@@ -167,6 +177,8 @@ async fn recover_past<T: Transport + ?Sized>(transport: &T, community: &Communit
         }
         minted = minted_for_me(transport, community, trust, channel, Epoch(prev)).await?;
         let Some(found) = minted.iter().map(|m| m.key).find(|k| named(k)) else { break };
+        // A catch-up may have run since the Channel took its key, without this one.
+        crate::history_gaps::reread(&chan);
         crate::db::community::store_epoch_key(&trust.cid_hex, &chan, prev, &found)?;
         (at, key) = (prev, found);
     }
@@ -205,11 +217,12 @@ pub(crate) async fn repair_channel_keys<T: Transport + ?Sized>(transport: &T, co
         };
         if seat_proven_key(community, ch, seal.epoch, &key)? {
             let mints: std::collections::BTreeSet<&[u8; 32]> = minted.iter().map(|m| &m.key).collect();
-            crate::log_info!(
-                "[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {}; {} key(s) minted for that epoch)",
+            // A warning, so a release build's log keeps it: a device was off its key.
+            crate::log_warn!("[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {}; {} key(s) minted for that epoch)",
                 &trust.cid_hex[..8], &chan[..8], seal.epoch, ch.epoch.0, ch.key.is_some(), mints.len()
             );
             repaired.push(ch.id);
+            owe_read(community, &ch.id);
             if let Err(e) = recover_past(transport, community, &trust, &ch.id, seal.epoch, key, minted).await {
                 crate::log_warn!("[v2:keys {}] reading channel {}'s earlier keys failed: {e}", &trust.cid_hex[..8], &chan[..8]);
             }
@@ -223,4 +236,24 @@ pub(crate) async fn repair_channel_keys<T: Transport + ?Sized>(transport: &T, co
         }
     }
     Ok(repaired)
+}
+
+/// [`repair_channel_keys`], then every Channel given a key outside the walk since the last pass,
+/// a listed one's earlier keys looked for too: the Channels whose history is now to be read.
+pub(crate) async fn channels_to_read<T: Transport + ?Sized>(transport: &T, community: &CommunityV2) -> Result<Vec<ChannelId>, String> {
+    let repaired = repair_channel_keys(transport, community).await?;
+    let owed = crate::db::current_session().scoped::<Unread, UnreadMap>().lock().unwrap_or_else(|e| e.into_inner()).remove(&community.id().0).unwrap_or_default();
+    let owed: Vec<ChannelId> = owed.into_iter().map(ChannelId).collect();
+    for ch in owed.iter().filter(|ch| !repaired.contains(ch)).filter_map(|ch| community.channel(ch)) {
+        let Some(key) = ch.key else { continue };
+        let past = async {
+            let trust = Trust::of(community)?;
+            let minted = minted_for_me(transport, community, &trust, &ch.id, ch.epoch).await?;
+            recover_past(transport, community, &trust, &ch.id, ch.epoch.0, key, minted).await
+        };
+        if let Err(e) = past.await {
+            crate::log_warn!("[v2:keys] reading a listed channel's earlier keys failed: {e}");
+        }
+    }
+    Ok(owed)
 }

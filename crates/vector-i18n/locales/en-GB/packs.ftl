@@ -27,6 +27,10 @@ packs-full-hint = Remove a Pack First.
 packs-name-placeholder = Pack name
 packs-save = Save Pack
 packs-upload = Upload Emoji
+# Under Upload Emoji, where files can be dragged in.
+packs-upload-drop = or drop files, a folder or a zip
+# Under Upload Emoji, on phones and in the browser.
+packs-upload-many = pick several, or a zip
 # $max is how many emojis a pack can hold.
 packs-upload-full = Maximum { $max } reached
 packs-icon-gone = This pack icon is no longer available (it may have been deleted).
@@ -151,7 +155,6 @@ packs-needs-emoji = A pack needs at least one emoji.
 ## Importing many emojis at once: a grid to check them over before they upload.
 
 packs-import-title = Import Emojis
-packs-import-folder = Import a Folder
 # Shown where the pictures are still being read.
 packs-import-reading = Reading your pictures…
 # $count is how many emojis will upload and $room how many the pack still has space for.
