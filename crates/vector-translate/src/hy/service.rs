@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{Device, Hy, TOO_LONG, UNSUPPORTED, memory};
+use super::{Device, Hy, NO_ROOM, TOO_LONG, UNSUPPORTED, memory};
 use crate::text;
 
 /// Jobs past this, oldest first, are turned away rather than left to finish minutes later.
@@ -18,7 +18,8 @@ const WATCH: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
-    pub path: PathBuf,
+    /// The High Quality model, where it's here to run.
+    pub path: Option<PathBuf>,
     pub device: Device,
     /// The Highest Quality model, used on the GPU while it has room.
     pub best: Option<PathBuf>,
@@ -47,8 +48,8 @@ impl Config {
                 let hy = Hy::load(self.best.as_deref().ok_or("off")?, Device::Gpu)?;
                 if hy.model.device == Device::Gpu { Ok(hy) } else { Err("no GPU".into()) }
             }
-            Tier::Standard => Hy::load(&self.path, self.device),
-            Tier::Cpu => Hy::load(&self.path, Device::Cpu { threads: super::cpu_threads(false) }),
+            Tier::Standard => Hy::load(self.path.as_deref().ok_or("off")?, self.device),
+            Tier::Cpu => Hy::load(self.path.as_deref().ok_or("off")?, Device::Cpu { threads: super::cpu_threads(false) }),
         }
     }
 
@@ -56,8 +57,9 @@ impl Config {
     /// processor only where the GPU was the choice.
     fn tiers(&self, room: bool) -> impl Iterator<Item = Tier> {
         let best = (self.best.is_some() && room).then_some(Tier::Best);
-        let cpu = (self.device == Device::Gpu).then_some(Tier::Cpu);
-        best.into_iter().chain([Tier::Standard]).chain(cpu)
+        let standard = self.path.is_some().then_some(Tier::Standard);
+        let cpu = (self.path.is_some() && self.device == Device::Gpu).then_some(Tier::Cpu);
+        best.into_iter().chain(standard).chain(cpu)
     }
 }
 
@@ -175,7 +177,8 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
 fn answer(loaded: &mut Option<Loaded>, config: &Config, job: &Job) -> Result<String, String> {
     let from_loaded = loaded.as_ref().map(|l| l.tier);
     let room = from_loaded.is_some() || config.best.is_some() && memory::room(false);
-    let mut failed = String::new();
+    // What is left when there is no way at all to try.
+    let mut failed = String::from(NO_ROOM);
     for tier in config.tiers(room).filter(|t| from_loaded.is_none_or(|f| *t as u8 >= f as u8)) {
         super::stopped()?;
         if loaded.as_ref().is_none_or(|l| l.tier != tier) {
@@ -255,12 +258,15 @@ mod tests {
 
     #[test]
     fn the_7b_needs_room_and_the_processor_backs_up_the_gpu() {
-        let gpu = Config { path: "small".into(), device: Device::Gpu, best: Some("big".into()) };
+        let gpu = Config { path: Some("small".into()), device: Device::Gpu, best: Some("big".into()) };
         let tried = |c: &Config, room| c.tiers(room).collect::<Vec<_>>();
         assert_eq!(tried(&gpu, true), [Tier::Best, Tier::Standard, Tier::Cpu]);
         assert_eq!(tried(&gpu, false), [Tier::Standard, Tier::Cpu]);
         let cpu = Config { device: Device::Cpu { threads: 4 }, best: None, ..gpu };
         assert_eq!(tried(&cpu, true), [Tier::Standard]);
+        let alone = Config { path: None, device: Device::Gpu, best: Some("big".into()) };
+        assert_eq!(tried(&alone, true), [Tier::Best]);
+        assert_eq!(tried(&alone, false), [], "nothing runs it on the processor");
     }
 
     /// Stands in for a model that runs sentences together across line breaks.

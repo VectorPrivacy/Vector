@@ -219,10 +219,10 @@ impl Store {
         self.disk.remove_file(&self.hy_best_path());
     }
 
-    /// Removes Hy's folder, and any model a newer build no longer pins.
+    /// Removes High Quality's model; the Highest Quality one beside it stays.
     #[cfg(feature = "hy")]
-    pub fn remove_hy(&self) -> std::io::Result<()> {
-        self.disk.remove_dir(&self.root.join("hy"))
+    pub fn remove_hy(&self) {
+        self.disk.remove_file(&self.hy_path());
     }
 
     /// Hy files other than those pinned, left by an older build.

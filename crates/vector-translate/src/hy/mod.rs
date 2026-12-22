@@ -216,6 +216,8 @@ fn worded(from: &str, to: &str, text: &str, chinese: bool) -> Option<String> {
 /// Failures of the message itself, which no other model or device would change.
 const TOO_LONG: &str = "message too long";
 const UNSUPPORTED: &str = "language not supported";
+/// Nothing may run for want of free memory: only the 7B is here, and it has no room.
+pub(crate) const NO_ROOM: &str = "no free memory";
 
 const REPEAT_PENALTY: f32 = 1.05;
 const REPEAT_WINDOW: usize = 64;

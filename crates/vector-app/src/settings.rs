@@ -1348,8 +1348,9 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     ));
     #[cfg(not(target_family = "wasm"))]
     if hy_shown {
-        let best_shown = tr::hy_best_offered() && tr::hy_installed() && tr::hy_fit() != Some(vector_translate::hy::Fit::No);
-        let best_chosen = best_shown && hy_chosen && tr::hy_best_installed() && tr::hy_best_on() && tr::hy_best_fit() != Some(vector_translate::hy::Fit::No);
+        // A device too slow for High Quality isn't offered the larger model.
+        let best_shown = tr::hy_best_offered() && (tr::hy_best_installed() || tr::hy_fit() != Some(vector_translate::hy::Fit::No));
+        let best_chosen = best_shown && hy_chosen && tr::hy_best_ready();
         col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen && !best_chosen, hy_recommended, on)));
         if best_shown {
             col = col.child(div().mt(px(6.)).child(best_card(s, best_chosen, on)));
@@ -1569,7 +1570,7 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
             .items_center()
             .gap(px(6.))
             .flex_shrink_0()
-            .when(s.translate.best_busy.is_none(), |d| d.child(remove()))
+            .child(remove())
             .when(usable, |d| d.child(check_mark(chosen)))
             .into_any_element(),
     };
@@ -1612,7 +1613,7 @@ fn model_progress(p: &std::sync::atomic::AtomicU32) -> AnyElement {
     div().flex_shrink_0().text_size(px(13.)).text_color(c(0x8a8a8a)).child(text).into_any_element()
 }
 
-/// The Highest Quality model, under High Quality: get it, then switch it on and off or remove it.
+/// The Highest Quality model, the third engine: get it, then choose it or remove it.
 #[cfg(not(target_family = "wasm"))]
 fn best_card(s: &Settings, chosen: bool, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;

@@ -42,6 +42,8 @@ translate-failed = Couldn't translate: { $error }
 translate-download-failed = Couldn't download: { $error }
 translate-retry = Retry
 translate-unsaved = Translation isn't available on this device
+# The model chosen can't run now: other apps are using the memory it needs.
+translate-low-memory = Not enough free memory for Highest Quality right now
 translate-mismatch = The download wasn't the file expected
 
 ## Settings > Appearance > Message Translation

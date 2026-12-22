@@ -455,7 +455,8 @@ impl VectorApp {
     }
 
     pub(super) fn translate_job(&mut self, job: Job, cx: &mut Context<Self>) {
-        if backend::translate::hy_auto_due() {
+        // Not while Highest Quality is on its way: one is what they asked for.
+        if self.translate_view.best_busy.is_none() && backend::translate::hy_auto_due() {
             self.hy_get(true, cx);
         }
         match job {
@@ -668,7 +669,8 @@ impl VectorApp {
         if !out(self, None, None, cx) {
             return;
         }
-        if backend::translate::hy_auto_due() {
+        // Not while Highest Quality is on its way: one is what they asked for.
+        if self.translate_view.best_busy.is_none() && backend::translate::hy_auto_due() {
             self.hy_get(true, cx);
         }
         let rx = backend::translate::translate(job.words.clone(), job.writer.clone(), true, job.from.clone(), job.to.to_string());
@@ -698,6 +700,7 @@ impl VectorApp {
                     Outcome::Unknown => note(app, &crate::t::translate_unknown(), cx),
                     Outcome::Unsupported(l) => note(app, &crate::t::translate_unsupported(short(&l)), cx),
                     Outcome::NoTranslation(_) => note(app, &crate::t::translate_no_translation(), cx),
+                    Outcome::NoRoom => note(app, &crate::t::translate_low_memory(), cx),
                     Outcome::Failed(e) => note(app, &crate::t::translate_failed(e.as_str()), cx),
                     Outcome::Missing { from, need } => {
                         if app.translate_fetching {

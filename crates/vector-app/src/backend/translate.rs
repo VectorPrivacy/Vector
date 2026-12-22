@@ -143,13 +143,13 @@ fn hy_device() -> Option<hy::Device> {
 #[cfg(not(target_family = "wasm"))]
 fn apply_hy() {
     let Some(tr) = translator() else { return };
-    let config = match (hy_device(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
-        (Some(device), true) => {
-            let best = hy_chosen() && hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No);
-            Some(hy::service::Config { path: tr.store().hy_path(), device, best: best.then(|| tr.store().hy_best_path()) })
-        }
-        _ => None,
-    };
+    let standard = hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No);
+    let best = hy_chosen() && hy_best_ready();
+    let config = hy_device().filter(|_| standard || best).map(|device| hy::service::Config {
+        path: standard.then(|| tr.store().hy_path()),
+        device,
+        best: best.then(|| tr.store().hy_best_path()),
+    });
     tr.set_hy(config);
     tr.set_prefer_hy(hy_chosen());
 }
@@ -163,6 +163,7 @@ pub fn hy_auto_due() -> bool {
         && super::device::get(HY_KEY).is_none()
         && super::device::get(HY_SPEED_KEY).is_none()
         && !hy_installed()
+        && !hy_best_installed()
         && (hy::worth_fetching(super::transcribe::memory_mb(), phone())
             || cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "auto"));
     due && !ASKED.swap(true, Ordering::Relaxed)
@@ -206,25 +207,33 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
     let fit = hy::Fit::of(speed);
     if !auto {
-        choose_hy(fit != hy::Fit::No);
+        // Fetched as something to step down to, the choice of Highest Quality stands.
+        if hy_chosen() && hy_best_ready() {
+            apply_hy();
+        } else {
+            super::device::set(BEST_KEY, "0");
+            choose_hy(fit != hy::Fit::No);
+        }
     } else if fit == hy::Fit::Recommended {
         choose_hy(true);
     } else {
-        let _ = store.remove_hy();
+        store.remove_hy();
         apply_hy();
     }
     Ok(())
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Removes Hy's models; the speed measured stays, as it's the device's.
+/// Removes High Quality's model; the speed measured stays, as it's the device's.
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
     tr.set_hy(None);
-    tr.set_prefer_hy(false);
-    let _ = tr.store().remove_hy();
-    super::device::set(HY_KEY, "0");
-    super::device::set(BEST_KEY, "0");
+    tr.store().remove_hy();
+    // Highest Quality carries on without it, where that was the choice.
+    if !hy_best_ready() {
+        super::device::set(HY_KEY, "0");
+    }
+    apply_hy();
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -251,6 +260,12 @@ pub fn hy_best_on() -> bool {
 #[cfg(not(target_family = "wasm"))]
 pub fn hy_best_fit() -> Option<hy::Fit> {
     super::device::get(BEST_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Highest Quality can be the engine here: offered, downloaded, on and fast enough.
+pub fn hy_best_ready() -> bool {
+    hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No)
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -287,11 +302,14 @@ pub async fn hy_best_download(progress: Arc<AtomicU32>) -> Result<(), String> {
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Removes the Highest Quality model; High Quality carries on.
+/// Removes the Highest Quality model; High Quality carries on where it's here.
 pub fn hy_best_remove() {
     choose_hy_best(false);
     if let Some(tr) = translator() {
         tr.store().remove_hy_best();
+    }
+    if !hy_installed() {
+        choose_hy(false);
     }
 }
 
