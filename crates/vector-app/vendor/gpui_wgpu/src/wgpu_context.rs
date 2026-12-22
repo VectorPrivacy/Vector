@@ -526,7 +526,8 @@ impl WgpuContext {
 
     #[cfg(not(target_family = "wasm"))]
     /// Vulkan alone where it has an adapter, GL only where it has none: bringing up both
-    /// drivers costs tens of MB that the unused one never gives back.
+    /// drivers costs tens of MB that the unused one never gives back. On Linux, a Vulkan that
+    /// is only software (lavapipe) comes with GL too where GL reaches a GPU, as in most VMs.
     pub fn instance(
         display: impl Fn() -> Option<Box<dyn wgpu::wgt::WgpuHasDisplayHandle>>,
     ) -> wgpu::Instance {
@@ -563,7 +564,22 @@ impl WgpuContext {
         let vulkan = make(wgpu::Backends::VULKAN);
         let adapters = gpui::block_on(vulkan.enumerate_adapters(wgpu::Backends::VULKAN));
         let found = adapters.iter().any(|a| !Self::vulkan_unreliable(&a.get_info()));
+        let software = adapters.iter().all(|a| a.get_info().device_type == wgpu::DeviceType::Cpu);
         drop(adapters);
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        if found && software {
+            let gl = make(wgpu::Backends::GL);
+            let adapters = gpui::block_on(gl.enumerate_adapters(wgpu::Backends::GL));
+            if adapters.iter().any(|a| a.get_info().device_type != wgpu::DeviceType::Cpu) {
+                // Both, so a window GL can't draw to still opens on software Vulkan.
+                let both = wgpu::Backends::VULKAN | wgpu::Backends::GL;
+                drop((adapters, gl, vulkan));
+                BACKENDS.get_or_init(|| both);
+                return make(both);
+            }
+        }
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+        let _ = software;
         if found {
             BACKENDS.get_or_init(|| wgpu::Backends::VULKAN);
             return vulkan;

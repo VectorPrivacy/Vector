@@ -325,6 +325,7 @@ fn shape_run(
 
     //TODO: improve performance!
     while !missing.is_empty() {
+        font_iter.set_wanted(missing.iter().filter_map(|&i| line[i..].chars().next()));
         let Some(font) = font_iter.next() else {
             break;
         };
