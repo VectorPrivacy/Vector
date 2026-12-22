@@ -1,5 +1,5 @@
 //! The bulk emoji import: every picked picture in one grid, squared and named, to check over
-//! before one upload. Only small still thumbnails are held; the selected one plays.
+//! before one upload. Thumbnails move as their files do, at the size drawn, never full size.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -19,7 +19,7 @@ use crate::theme::*;
 
 /// Thumbnails prepared at once: each holds a whole decode while it works.
 const WORKERS: usize = 2;
-const THUMB: u32 = 128;
+const THUMB: u32 = 96;
 const TILE: f32 = 84.;
 
 pub enum Done {
@@ -70,8 +70,6 @@ pub struct Import {
     next: u64,
     mode: Mode,
     selected: Option<u64>,
-    /// The selected emoji's frames, and whose they are.
-    playing: Option<(Arc<Vec<u8>>, Arc<RenderImage>)>,
     /// Shortcodes already in the pack.
     taken: HashSet<String>,
     /// How many more the pack holds.
@@ -104,13 +102,16 @@ fn prepare(source: &Source, known: Option<Arc<Analysis>>, mode: Mode) -> (Option
 }
 
 fn fitted(bytes: Vec<u8>) -> Fitted {
-    let thumb = decode(&bytes, true);
-    Fitted { bytes: Arc::new(bytes), thumb }
+    let bytes = Arc::new(bytes);
+    let thumb = thumbnail(&bytes);
+    Fitted { bytes, thumb }
 }
 
-fn decode(bytes: &[u8], still: bool) -> Option<Arc<RenderImage>> {
+/// Every frame at tile size, shrunk further for a long animation rather than dropping any.
+pub fn thumbnail(bytes: &Arc<Vec<u8>>) -> Option<Arc<RenderImage>> {
     let ext = vector_core::crypto::extension_from_mime(vector_core::crypto::mime_from_magic_bytes(bytes));
-    crate::media::decode_as(bytes, &ext, (THUMB, THUMB), still).map(|(i, _, _)| Arc::new(i))
+    let max = crate::media::preview_max(bytes, (THUMB, THUMB), THUMB / 2);
+    crate::media::decode_as(bytes, &ext, max, false).map(|(i, _, _)| Arc::new(i))
 }
 
 fn refusal(r: Refused) -> SharedString {
@@ -177,7 +178,6 @@ impl Import {
             next: 0,
             mode: Mode::Fill,
             selected: None,
-            playing: None,
             taken: target.taken,
             room: target.room,
             code_max: target.code_max,
@@ -245,9 +245,6 @@ impl Import {
                             Err(e) => Slot::Refused(e),
                         };
                     }
-                    if this.selected == Some(id) {
-                        this.play(cx);
-                    }
                     this.pump(cx);
                     cx.notify();
                 })
@@ -261,7 +258,6 @@ impl Import {
         if self.mode != mode {
             self.mode = mode;
             self.pump(cx);
-            self.play(cx);
             cx.notify();
         }
     }
@@ -275,36 +271,7 @@ impl Import {
             }
             None => window.focus(&self.focus, cx),
         }
-        self.play(cx);
         cx.notify();
-    }
-
-    /// Decodes the selected emoji's frames, letting the last one's go.
-    fn play(&mut self, cx: &mut Context<Self>) {
-        let bytes = self.selected.and_then(|id| self.items.iter().find(|i| i.id == id)).and_then(|i| match i.slot(self.mode) {
-            Slot::Done(f) => Some(f.bytes),
-            _ => None,
-        });
-        if let (Some(now), Some((was, _))) = (&bytes, &self.playing)
-            && Arc::ptr_eq(now, was)
-        {
-            return;
-        }
-        self.retired.extend(self.playing.take().map(|(_, i)| i));
-        let Some(bytes) = bytes else { return };
-        cx.spawn(async move |this, cx| {
-            let b = bytes.clone();
-            let Some(image) = cx.background_executor().spawn(async move { decode(&b, false) }).await else { return };
-            this.update(cx, |this, cx| {
-                let current = this.selected.and_then(|id| this.items.iter().find(|i| i.id == id));
-                if current.is_some_and(|i| matches!(i.slot(this.mode), Slot::Done(f) if Arc::ptr_eq(&f.bytes, &bytes))) {
-                    this.retired.extend(this.playing.replace((bytes, image)).map(|(_, i)| i));
-                    cx.notify();
-                }
-            })
-            .ok();
-        })
-        .detach();
     }
 
     fn forget(&mut self, item: Item) {
@@ -356,7 +323,6 @@ impl Import {
                     // The fit it had still stands.
                     Err(_) => return,
                 }
-                this.play(cx);
                 cx.notify();
             })
             .ok();
@@ -368,7 +334,6 @@ impl Import {
         if let Some(item) = self.items.iter_mut().find(|i| i.id == id) {
             self.retired.extend(item.manual.take().and_then(|f| f.thumb));
             self.pump(cx);
-            self.play(cx);
             cx.notify();
         }
     }
@@ -427,7 +392,6 @@ impl Import {
         for item in std::mem::take(&mut self.items) {
             self.forget(item);
         }
-        self.retired.extend(self.playing.take().map(|(_, i)| i));
         for image in self.retired.drain(..) {
             cx.drop_image(image, Some(window));
         }
@@ -507,10 +471,10 @@ impl Import {
         };
         let id = item.id;
         let slot = item.slot(self.mode);
-        let picture = self.playing.as_ref().map(|(_, i)| i.clone()).or_else(|| match &slot {
+        let picture = match &slot {
             Slot::Done(f) => f.thumb.clone(),
             _ => None,
-        });
+        };
         let (note, bad): (Option<SharedString>, bool) = match &slot {
             Slot::Refused(r) => (Some(refusal(*r)), true),
             _ if item.code.is_empty() => (Some(t::packs_shortcode_rules()), true),
