@@ -205,6 +205,25 @@ pub fn seat_channel_key(
     Ok(())
 }
 
+/// Put a channel on `key` at `epoch`, whatever it holds: archive and head in one transaction.
+/// For a key the channel's own sealed metadata proves; anything less goes through
+/// [`seat_channel_key`] or [`advance_channel_epoch`], which never replace what is held.
+pub fn reseat_channel_key(community_id: &str, channel_id: &str, epoch: u64, key: &[u8; 32]) -> Result<(), String> {
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let tx = conn.unchecked_transaction().map_err(|e| format!("reseat channel key tx: {e}"))?;
+    store_epoch_key_tx(&tx, community_id, channel_id, epoch, key)?;
+    let enc = enc_key(key)?;
+    tx.execute(
+        "UPDATE community_channels SET epoch = ?1, channel_key = ?2 WHERE community_id = ?3 AND channel_id = ?4",
+        params![epoch as i64, &enc[..], community_id, channel_id],
+    )
+    .map_err(|e| format!("reseat channel key: {e}"))?;
+    tx.commit().map_err(|e| format!("reseat channel key commit: {e}"))?;
+    crate::community::v2::realtime::invalidate_held_v2_community(community_id);
+    Ok(())
+}
+
 /// Discharge ONE candidate (refused, superseded, expired, or undecodable).
 pub fn drop_pending_channel_key(id: i64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
