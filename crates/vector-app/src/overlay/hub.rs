@@ -102,6 +102,9 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
         .children(text)
 }
 
+/// The hub panel's width, in the tiers wide enough for it.
+const PANEL_W: f32 = 880.;
+
 impl Overlay {
     pub(super) fn hub(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
@@ -266,7 +269,7 @@ impl Overlay {
                 (158., pw, ph, (w - pw) / 2.)
             }
             Tier::Compact => {
-                let pw = 880f32.min(w - 32.);
+                let pw = PANEL_W.min(w - 32.);
                 (112., pw, (h - 112. - 52.).max(200.), (w - pw) / 2.)
             }
             // The foot's hints and Edit layout sit under the panel, never over it.
@@ -282,9 +285,17 @@ impl Overlay {
     /// between the tabs and the foot and widening to a cap; the other tabs keep its base size.
     fn full_panel(&self, w: f32, h: f32) -> (f32, f32) {
         let grow = crate::kit::ease(format!("ov-panel-grow:{}", self.game.label).into(), if self.tab == Tab::Chats { 1. } else { 0. }, 0.3, crate::kit::bezier(0.33, 1., 0.68, 1.));
-        let (bw, bh) = (880f32, 440f32);
+        let (bw, bh) = (PANEL_W, 440f32);
         let (gw, gh) = ((w * 0.7).clamp(bw, 1320.), (h - 158. - 74.).clamp(bh, 1100.));
         ((bw + (gw - bw) * grow).min(w - 48.), (bh + (gh - bh) * grow).min(h - 158. - 58.))
+    }
+
+    /// The panel's width once a tab other than Chats has settled.
+    fn rest_width(&self, tier: Tier, w: f32, h: f32) -> f32 {
+        match tier {
+            Tier::Full => PANEL_W.min(w - 48.),
+            _ => self.panel_box(tier, w, h).1,
+        }
     }
 
     /// The shutter: a white wash that fades as the screenshot is taken.
@@ -525,7 +536,7 @@ impl Overlay {
     fn body(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
         let pad = if tier == Tier::Full { 22. } else { 14. };
-        match self.tab {
+        let content = match self.tab {
             Tab::Voice => {
                 let pin = self.pin_button(Widget::Roster, on);
                 let content = app.read(cx).overlay_voice(self, tier, on, f32::from(super::area(window).height));
@@ -542,7 +553,13 @@ impl Overlay {
             Tab::Chats => self.chats(tier, on, window, cx),
             Tab::Invite => self.invite(tier, on, cx),
             Tab::Capture => self.capture(tier, on, window, cx),
+        };
+        if self.tab == Tab::Chats {
+            return content;
         }
+        // Held at its resting width while the panel closes in from Chats, so nothing re-wraps.
+        let (w, h) = (f32::from(self.area.width), f32::from(self.area.height));
+        div().w(px(self.rest_width(tier, w, h) - 2.)).h_full().flex_shrink_0().self_center().child(content).into_any_element()
     }
 
     fn title(&self, title: SharedString, sub: Option<SharedString>, right: Vec<AnyElement>) -> AnyElement {
@@ -615,7 +632,7 @@ impl Overlay {
             row.child(div().w(px(54.)).flex_shrink_0().pt(px(14.)).pb(px(10.)).flex().flex_col().child(spaces))
                 .child(
                     div()
-                        .w(px(if tier == Tier::Full { (214. + (self.full_panel(f32::from(self.area.width), f32::from(self.area.height)).0 - 880.) * 0.25).min(300.) } else { 214. }))
+                        .w(px(if tier == Tier::Full { (214. + (self.full_panel(f32::from(self.area.width), f32::from(self.area.height)).0 - PANEL_W) * 0.25).min(300.) } else { 214. }))
                         .flex_shrink_0()
                         .flex()
                         .flex_col()
@@ -1319,7 +1336,8 @@ impl Overlay {
         if !self.library_fresh {
             self.load_library(cx);
         }
-        let inner = self.panel_box(tier, f32::from(self.area.width), f32::from(self.area.height)).1 - 2. * pad;
+        // Less the panel's border: a pixel over and the last column of tiles wraps.
+        let inner = self.rest_width(tier, f32::from(self.area.width), f32::from(self.area.height)) - 2. - 2. * pad;
         let narrow = inner < 420.;
         let phone = self.host.as_ref().is_some_and(|h| h.quits());
         let (clips, shots) = super::library::folders();

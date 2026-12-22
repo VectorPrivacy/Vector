@@ -46,6 +46,8 @@ struct Page {
     overlay_hwnd: isize,
     controller: ICoreWebView2Controller,
     webview: ICoreWebView2,
+    /// The page key handler's registration.
+    keys_token: i64,
 }
 
 thread_local! {
@@ -285,10 +287,10 @@ pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_windo
     .detach();
     let controller = view.controller();
     let webview = view.webview();
-    watch_page_keys(label, &controller);
+    let keys_token = watch_page_keys(label, &controller);
     watch_own_keys();
     PAGES.with(|p| {
-        p.borrow_mut().insert(label.to_string(), Page { page_hwnd, overlay, overlay_hwnd, controller, webview });
+        p.borrow_mut().insert(label.to_string(), Page { page_hwnd, overlay, overlay_hwnd, controller, webview, keys_token });
     });
     let replay = crate::overlay::saved().borrow().replay.clone();
     crate::capture::configure(label, &replay);
@@ -296,7 +298,13 @@ pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_windo
 
 /// Game `label` closed, or its overlay is no longer wanted.
 pub fn close(label: &str, cx: &mut App) {
+    // Turned off with its game still up: shut first, so the page resumes.
+    if let Some(overlay) = has(label) {
+        let _ = overlay.update(cx, |o, window, cx| o.set_open(false, window, cx));
+    }
     if let Some(p) = PAGES.with(|p| p.borrow_mut().remove(label)) {
+        // SAFETY: our own controller, on the UI thread; the page's keys are its own again.
+        let _ = unsafe { p.controller.remove_AcceleratorKeyPressed(p.keys_token) };
         // SAFETY: the page window is this thread's, or gone, which the call reports.
         let _ = unsafe { RemoveWindowSubclass(HWND(p.page_hwnd as *mut _), Some(follow), FOLLOW) };
         crate::programs::zorder_win::unwatch(p.overlay_hwnd);
@@ -333,7 +341,7 @@ fn fire(label: String, which: usize) {
 }
 
 /// The page's keys pass this first: a shortcut never reaches it.
-fn watch_page_keys(label: &str, controller: &ICoreWebView2Controller) {
+fn watch_page_keys(label: &str, controller: &ICoreWebView2Controller) -> i64 {
     if KEYS.with(|k| k.borrow().is_empty()) {
         rebind();
     }
@@ -369,6 +377,7 @@ fn watch_page_keys(label: &str, controller: &ICoreWebView2Controller) {
     let mut token = 0i64;
     // SAFETY: our own controller, on the UI thread; it holds the handler for its life.
     let _ = unsafe { controller.add_AcceleratorKeyPressed(&handler, &mut token) };
+    token
 }
 
 /// While an overlay has the keyboard, its shortcuts come off this thread's queue before GPUI's.

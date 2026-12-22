@@ -80,6 +80,31 @@ forum-locked-by = Locked by { $name }
 forum-auto-locked = Locked after going quiet
 # Under a post whose comments are closed to this account.
 forum-comment-denied = You can't comment in this channel.
+# When a post or comment was written today. $time is a clock time such as "15:37".
+forum-today-at = Today at { $time }
+# When a post or comment was written yesterday. $time is a clock time.
+forum-yesterday-at = Yesterday at { $time }
+# Beside the name of the post's own author, on their comments. Short for "original poster".
+forum-op = OP
+# A button that reveals deeply nested replies. $count is how many are hidden.
+forum-more-replies = { $count ->
+    [one] { $count } more reply
+   *[other] { $count } more replies
+}
+# On a comment folded shut. $count is how many replies it hides.
+forum-replies = { $count ->
+    [one] { $count } reply
+   *[other] { $count } replies
+}
+# After a hidden-replies button: how many of them are unread. $count is a number.
+forum-new-replies = { $count ->
+    [one] { $count } new
+   *[other] { $count } new
+}
+# For screen readers: the line beside a comment's replies, which folds them away.
+forum-collapse = Collapse replies
+# For screen readers: a folded comment, which shows again.
+forum-expand = Show comment
 # A post with no comments yet.
 forum-no-comments = No comments yet
 # The divider between a post and its comments. $count is the number of comments.

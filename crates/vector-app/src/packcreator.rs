@@ -8,6 +8,7 @@ use crate::t;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use futures::StreamExt as _;
 use futures::channel::oneshot;
 use gpui::{AnyElement, Context, Entity, ExternalPaths, FontWeight, IntoElement, ParentElement, RenderImage, ScrollHandle, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
 use crate::pic::img;
@@ -22,6 +23,10 @@ const SHORTCODE_MAX: usize = 22;
 /// The grid's cell: six across the 337px column, 4px apart.
 const CELL_SIDE: f32 = (337. - 4. * 5.) / 6.;
 const DANGER: u32 = crate::theme::DANGER;
+/// Emojis uploading side by side.
+const UPLOADS: usize = 3;
+/// Failures with no success before the rest are left for a retry.
+const GIVE_UP: usize = 3;
 
 /// A crop the creator needs drawn: the picture, its natural size, and where the answer goes.
 pub struct CropFor(
@@ -29,6 +34,8 @@ pub struct CropFor(
     pub (u32, u32),
     pub std::cell::RefCell<Option<oneshot::Sender<Option<CropRect>>>>,
 );
+/// Several pictures to take in: the app shows the import grid over everything.
+pub struct ImportFor(pub Entity<crate::packimport::Import>);
 /// A creator cell's context menu, at the pointer.
 pub struct CellMenu(pub usize, pub gpui::Point<gpui::Pixels>);
 /// A save that failed after the picker closed: show it again, with why.
@@ -70,6 +77,8 @@ pub struct Creator {
     saving: bool,
     dirty: bool,
     busy: HashMap<u64, Busy>,
+    /// Cells whose upload failed, with why; the next save tries them again.
+    failed: HashMap<u64, SharedString>,
     hovered: Option<u64>,
     /// The cell lifted for a reorder: it dims and shrinks in place.
     dragging: Option<u64>,
@@ -199,6 +208,7 @@ impl EmojiPicker {
             saving: false,
             dirty: false,
             busy: HashMap::new(),
+            failed: HashMap::new(),
             hovered: None,
             dragging: None,
             dragover: false,
@@ -489,11 +499,16 @@ impl EmojiPicker {
         {
             return;
         }
+        self.pick_into_creator(cfg!(target_os = "macos"), true, window, cx);
+    }
+
+    /// The system picker, its answer taken in. Only macOS offers files and folders at once.
+    fn pick_into_creator(&mut self, directories: bool, files: bool, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files: true,
-            directories: false,
+            files,
+            directories,
             multiple: true,
-            filters: crate::pickers::pack_image(),
+            filters: crate::pickers::pack_emoji(),
             prompt: None,
         });
         let window = window.window_handle();
@@ -547,6 +562,9 @@ impl EmojiPicker {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !crate::emojifit::single(&paths) {
+            return self.open_import(paths, window, cx);
+        }
         let window = window.window_handle();
         cx.spawn(async move |this, cx| {
             let (mut format, mut size, mut crop_size, mut failed) = (false, false, false, 0usize);
@@ -653,6 +671,60 @@ impl EmojiPicker {
             }
         })
         .detach();
+    }
+
+    fn open_import(&mut self, paths: Vec<std::path::PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(cr) = self.creator.as_ref().filter(|cr| !cr.saving) else {
+            return;
+        };
+        let target = crate::packimport::Target {
+            name: cr.name.read(cx).text().to_string(),
+            name_max: NAME_MAX,
+            taken: cr.emojis.iter().map(|e| sanitize(&e.shortcode)).collect(),
+            room: cr.max.saturating_sub(cr.emojis.len()),
+            code_max: SHORTCODE_MAX,
+        };
+        let import = cx.new(|cx| crate::packimport::Import::new(target, paths, window, cx));
+        cx.subscribe_in(&import, window, |this, import, done: &crate::packimport::Done, window, cx| {
+            if let crate::packimport::Done::Upload { name, emojis } = done {
+                this.take_import(name.clone(), emojis.clone(), cx);
+            }
+            import.update(cx, |i, cx| i.release(window, cx));
+        })
+        .detach();
+        cx.emit(ImportFor(import));
+    }
+
+    /// The checked-over emojis join the pack, which saves at once. They join before anything
+    /// is awaited, so nothing closing the picker can save the pack without them.
+    fn take_import(&mut self, name: String, emojis: Vec<(String, Arc<Vec<u8>>)>, cx: &mut Context<Self>) {
+        let Some(cr) = self.creator.as_mut() else {
+            return;
+        };
+        let mut added = Vec::with_capacity(emojis.len());
+        for (shortcode, bytes) in emojis {
+            let id = cr.next;
+            cr.next += 1;
+            added.push((id, bytes.clone()));
+            cr.emojis.push(Entry { id, shortcode, url: None, bytes: Some(bytes), preview: None, src: None, broken: None });
+        }
+        cr.dirty = true;
+        cr.name.clone().update(cx, |n, cx| n.set_text(&name, cx));
+        cx.spawn(async move |this, cx| {
+            for (id, bytes) in added {
+                let preview = cx.background_executor().spawn(async move { still_preview(&bytes) }).await;
+                this.update(cx, |this, cx| {
+                    if let Some(e) = this.creator.as_mut().and_then(|cr| cr.emojis.iter_mut().find(|e| e.id == id)) {
+                        e.preview = preview;
+                        cx.notify();
+                    }
+                })
+                .ok();
+            }
+            crate::trim::soon();
+        })
+        .detach();
+        self.leave_creator(cx);
     }
 
     fn pick_logo(&mut self, cx: &mut Context<Self>) {
@@ -878,6 +950,7 @@ impl EmojiPicker {
             return gpui::Task::ready(Ok(editing_id));
         }
         cr.saving = true;
+        cr.failed.clear();
         for (id, _, _, bytes) in &jobs {
             if bytes.is_some() {
                 cr.busy.insert(*id, Busy::Pending);
@@ -910,38 +983,58 @@ impl EmojiPicker {
                     })
                     .ok();
                 }
-                let mut emojis = Vec::new();
-                for (id, sc, url, bytes) in jobs {
-                    let url = match bytes {
-                        Some(b) => {
-                            this.update(cx, |this, cx| {
+                let total = jobs.iter().filter(|j| j.3.is_some()).count();
+                let done = std::rc::Rc::new(std::cell::Cell::new((0usize, 0usize)));
+                let uploads = jobs.into_iter().map(|(id, sc, url, bytes)| {
+                    let (this, mut cx, done) = (this.clone(), cx.clone(), done.clone());
+                    async move {
+                        let Some(b) = bytes else {
+                            return Some((sc, url.unwrap_or_default()));
+                        };
+                        // Nothing has got through: the servers are down, so stop asking.
+                        let (ok, bad) = done.get();
+                        let result = if ok == 0 && bad >= GIVE_UP {
+                            Err(t::cancelled().to_string())
+                        } else {
+                            this.update(&mut cx, |this, cx| {
                                 if let Some(cr) = this.creator.as_mut() {
                                     cr.busy.insert(id, Busy::Uploading);
                                 }
                                 cx.notify();
                             })
                             .ok();
-                            let url = upload_retrying(b, false).await?;
-                            let u = url.clone();
-                            this.update(cx, |this, cx| {
-                                if let Some(cr) = this.creator.as_mut() {
-                                    cr.busy.remove(&id);
-                                    if let Some(e) = cr.emojis.iter_mut().find(|e| e.id == id) {
-                                        e.url = Some(u);
-                                        e.bytes = None;
+                            upload_retrying(b, false).await
+                        };
+                        let (ok, bad) = done.get();
+                        done.set(if result.is_ok() { (ok + 1, bad) } else { (ok, bad + 1) });
+                        this.update(&mut cx, |this, cx| {
+                            if let Some(cr) = this.creator.as_mut() {
+                                cr.busy.remove(&id);
+                                match &result {
+                                    Ok(u) => {
+                                        if let Some(e) = cr.emojis.iter_mut().find(|e| e.id == id) {
+                                            e.url = Some(u.clone());
+                                            e.bytes = None;
+                                        }
+                                    }
+                                    Err(e) => {
+                                        cr.failed.insert(id, crate::coretext::say(e).into_owned().into());
                                     }
                                 }
-                                cx.notify();
-                            })
-                            .ok();
-                            url
-                        }
-                        None => url.unwrap_or_default(),
-                    };
-                    if !url.is_empty() {
-                        emojis.push((sc, url));
+                            }
+                            cx.notify();
+                        })
+                        .ok();
+                        result.ok().map(|u| (sc, u))
                     }
+                });
+                // `buffered` keeps the pack's order.
+                let results: Vec<Option<(String, String)>> = futures::stream::iter(uploads).buffered(UPLOADS).collect().await;
+                let lost = results.iter().filter(|r| r.is_none()).count();
+                if lost > 0 {
+                    return Err(t::packs_upload_partial(lost, total).to_string());
                 }
+                let emojis: Vec<(String, String)> = results.into_iter().flatten().filter(|(_, u)| !u.is_empty()).collect();
                 let kept: std::collections::HashSet<String> = emojis.iter().map(|(_, u)| u.clone()).chain(Some(logo_url.clone())).collect();
                 let pack = crate::backend::run(crate::backend::packs::publish(identifier, name, logo_url, emojis)).await.map_err(|_| t::cancelled().to_string())??;
                 let queue: Vec<String> = this
@@ -965,10 +1058,15 @@ impl EmojiPicker {
                     }
                 }
                 if let Err(e) = &result {
+                    // Emojis left behind already say so, and how to go on.
+                    let detail = match this.creator.as_ref().is_some_and(|cr| !cr.failed.is_empty()) {
+                        true => e.clone(),
+                        // i18n-exempt: a paragraph break, then the raw error
+                        false => format!("{}\n\n({e})", t::packs_save_failed_text()),
+                    };
                     this.show_error(
                         &t::packs_save_failed(),
-                        // i18n-exempt: a paragraph break, then the raw error
-                        &format!("{}\n\n({e})", t::packs_save_failed_text()),
+                        &detail,
                         &t::packs_save_failed_title(),
                         &t::packs_got_it().to_uppercase(),
                         cx,
@@ -1296,6 +1394,7 @@ impl EmojiPicker {
                 }
             };
             let busy = cr.busy.get(&id).copied();
+            let failed = cr.failed.get(&id).cloned().filter(|_| busy.is_none());
             let lifted = cr.dragging == Some(id);
             // Each cell is painted where it last stood and glides to its slot; first sight snaps.
             let (col, row) = ((idx % 6) as f32 * (CELL_SIDE + 4.), (idx / 6) as f32 * (CELL_SIDE + 4.));
@@ -1323,7 +1422,7 @@ impl EmojiPicker {
                     .justify_center()
                     .cursor_pointer()
                     .when(saving, |d| d.opacity(0.6))
-                    .tip(e.broken.clone().map_or(shortcode, SharedString::from))
+                    .tip(failed.clone().or_else(|| e.broken.clone().map(SharedString::from)).unwrap_or(shortcode))
                     .on_hover(cx.listener(move |this, on: &bool, _, cx| {
                         if let Some(cr) = this.creator.as_mut() {
                             if *on {
@@ -1408,6 +1507,9 @@ impl EmojiPicker {
                             .border_color(if hovered { white_a(0.18) } else { white_a(0.05) }),
                     )
                     .child(face)
+                    .when(failed.is_some(), |d| {
+                        d.child(div().absolute().inset_0().rounded(px(8.)).border_2().border_color(c(DANGER)))
+                    })
                     .when(hovered, |d| {
                         d.child(
                             div()
@@ -1556,6 +1658,32 @@ impl EmojiPicker {
                 t::packs_upload()
             });
 
+        let waiting = cr.emojis.iter().filter(|e| cr.failed.contains_key(&e.id)).count();
+        let retry = (waiting > 0 && !saving).then(|| {
+            crate::kit::dialog_button("creator-retry", t::packs_retry(waiting), true)
+                .mb(px(8.))
+                .text_size(px(13.))
+                .flex()
+                .justify_center()
+                .on_click(cx.listener(|this, _, _, cx| this.close_creator(cx).detach()))
+        });
+        // macOS's picker takes folders already; elsewhere they need asking for on their own.
+        let folder = (!cfg!(any(target_os = "android", target_family = "wasm")) && !dz_disabled).then(|| {
+            div()
+                .id("creator-folder")
+                .mb(px(12.))
+                .text_center()
+                .text_size(px(12.))
+                .text_color(white_a(0.45))
+                .cursor_pointer()
+                .hover(|s| s.text_color(c(PRIMARY)))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    let zips = cfg!(target_os = "macos");
+                    this.pick_into_creator(true, zips, window, cx)
+                }))
+                .child(t::packs_import_folder())
+        });
+
         div()
             .id("creator-scroll")
             .size_full()
@@ -1570,7 +1698,9 @@ impl EmojiPicker {
                     .flex_col()
                     .child(head)
                     .child(grid)
-                    .child(dropzone),
+                    .children(retry)
+                    .child(dropzone)
+                    .children(folder),
             )
             .into_any_element()
     }
@@ -1941,6 +2071,11 @@ impl Creator {
 
 fn gone_message() -> SharedString {
     t::packs_emoji_gone()
+}
+
+fn still_preview(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    let ext = vector_core::crypto::extension_from_mime(vector_core::crypto::mime_from_magic_bytes(bytes));
+    crate::media::decode_as(bytes, &ext, (160, 160), true).map(|(i, _, _)| Arc::new(i))
 }
 
 async fn upload_retrying(bytes: Arc<Vec<u8>>, icon: bool) -> Result<String, String> {

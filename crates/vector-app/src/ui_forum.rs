@@ -2,7 +2,7 @@
 //! channel's own timeline narrowed to the post and its comments, and the composer sends a post
 //! or a comment while either is open.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use gpui::prelude::*;
@@ -14,6 +14,7 @@ use crate::backend::community::Thread;
 use crate::data::{Channel, Row};
 use crate::forum::{Act, Body, Compose, EditPost, Picture};
 use crate::kit;
+use crate::timeline::Branch;
 use crate::t;
 use vector_core::community::forum::{MAX_POST_TAGS, PostStateChange};
 use vector_core::Message;
@@ -361,6 +362,14 @@ impl VectorApp {
         if self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).is_some_and(|p| crate::forum::unsent(&self.store.borrow(), &chat, p).is_some()) {
             return;
         }
+        // Read before the page marks itself read, so what arrived since still shows as new.
+        self.forum.folding.fresh_after = if self.live {
+            vector_core::community::forum::post_read_through(&chat, &id)
+        } else {
+            let store = self.store.borrow();
+            store.chat(&chat).filter(|_| store.forum_unread.contains(&id)).and_then(|c| c.messages.iter().find(|m| m.id == id)).map_or(0, |m| m.at / 1000 + 4 * 3600)
+        };
+        Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
         self.forum.post = Some(id.clone());
         self.forum.compose = None;
         self.mode_reset_for_thread(cx);
@@ -450,21 +459,91 @@ impl VectorApp {
         };
         let store = self.store.borrow();
         let chat = store.chat(self.open.as_deref()?)?;
-        let order = crate::forum::tree(&chat.messages, &post);
-        let mut depth = HashMap::with_capacity(order.len());
-        let mut rows = Vec::with_capacity(order.len() + 1);
-        for (k, &(i, d)) in order.iter().enumerate() {
-            depth.insert(chat.messages[i].id.clone(), d);
-            rows.push(Row::Message { index: i, first: true, run: 1, shown: 0 });
-            if k == 0 {
-                let n = order.len() as i64 - 1;
-                rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
-            }
+        // A comment of mine on its way out is never left folded.
+        for m in chat.messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post.as_str())) {
+            self.forum.folding.reveal(&chat.messages, &post, &m.id);
         }
+        let metrics = crate::forum::Metrics::new(self.is_slim);
+        let (entries, nodes) = crate::forum::layout(&chat.messages, &post, &self.forum.folding, metrics);
+        let mut rows = Vec::with_capacity(entries.len() + 2);
+        if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
+            rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+            let n = chat.messages.iter().filter(|m| m.thread.as_deref() == Some(post.as_str())).count() as i64;
+            rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
+        }
+        rows.extend(entries.into_iter().map(|e| match e {
+            crate::forum::Entry::Comment(index) => Row::Message { index, first: true, run: 1, shown: 0 },
+            crate::forum::Entry::More(parent) => Row::More { parent },
+        }));
         drop(store);
         let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
-        ctx.tree = Some(crate::forum::Tree { post, depth });
+        ctx.tree = Some(crate::forum::Tree { post, nodes, metrics });
         Some(rows)
+    }
+
+    /// A fold, unfold or hover on the open post's comment tree.
+    pub(super) fn on_branch(&mut self, id: String, branch: Branch, cx: &mut Context<Self>) {
+        match &branch {
+            Branch::Lit(on, row) => {
+                // A line spans rows, and the one entered reports before the one left.
+                if *on {
+                    self.forum.lit_row = row.clone();
+                } else if self.forum.lit_row != *row || self.forum.rows_ctx.lit.as_ref() != Some(&id) {
+                    return;
+                }
+                let lit = on.then(|| id.clone());
+                Rc::make_mut(&mut self.forum.rows_ctx).lit = lit;
+                crate::pane::notify(&self.panes.timeline, cx);
+                return;
+            }
+            Branch::Close => {
+                self.forum.folding.closed.insert(id.clone());
+                Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
+            }
+            Branch::Open => {
+                self.forum.folding.closed.remove(&id);
+            }
+            Branch::More => {
+                self.forum.folding.opened.insert(id.clone());
+            }
+        }
+        let shown = |app: &Self| -> HashSet<String> { app.forum.rows_ctx.tree.as_ref().map(|t| t.nodes.keys().cloned().collect()).unwrap_or_default() };
+        let before = shown(self);
+        self.refold();
+        let fresh: HashSet<String> = shown(self).difference(&before).cloned().collect();
+        self.forum.unfolded = (!fresh.is_empty()).then(|| (web_time::Instant::now(), fresh));
+        // A branch closed from far down its line: back to the comment that now stands for it.
+        if matches!(branch, Branch::Close)
+            && let Some(ix) = self.row_of(&id)
+            && ix <= self.timeline.logical_scroll_top().item_ix
+        {
+            self.timeline.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) });
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// Re-lays the post's rows, splicing only what changed so the rest keep their heights and the
+    /// reading place holds.
+    fn refold(&mut self) {
+        self.timeline.pause_following_tail();
+        let old = self.timeline.item_count();
+        let old_keys = std::mem::take(&mut self.row_keys);
+        let new = self.rebuild_rows();
+        let same = old_keys.iter().zip(&self.row_keys).take_while(|(a, b)| a == b).count();
+        let tail = old_keys[same..].iter().rev().zip(self.row_keys[same..].iter().rev()).take_while(|(a, b)| a == b).count();
+        self.timeline.splice(same..old - tail, new - tail - same);
+    }
+
+    /// Unfolds whatever hides `id` on the open post.
+    fn unfold_to(&mut self, id: &str) {
+        let Some(post) = self.forum.post.clone() else { return };
+        {
+            let store = self.store.borrow();
+            let Some(chat) = self.open.as_deref().and_then(|c| store.chat(c)) else { return };
+            self.forum.folding.reveal(&chat.messages, &post, id);
+        }
+        self.refold();
     }
 
     /// Leaves a post's page or the New Post pane for the feed.
@@ -494,12 +573,20 @@ impl VectorApp {
     /// A jump to `id` in a Forum shown as posts opens the post holding it; true when it did.
     pub(super) fn forum_jump(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
         let Some(mode) = self.forum_mode() else { return false };
-        if matches!(&mode, Mode::Post(p) if self.forum.rows_ctx.tree.as_ref().is_some_and(|t| t.post == *p && t.depth.contains_key(id))) {
+        let open = match &mode {
+            Mode::Post(p) => Some(p.as_str()),
+            _ => None,
+        };
+        if open.is_some() && self.message(id).is_some_and(|m| m.thread.as_deref() == open) {
+            if self.row_of(id).is_none() {
+                self.unfold_to(id);
+            }
             return false;
         }
         let held = self.message(id).map(|m| m.thread.clone().unwrap_or_else(|| m.id.clone()));
         if let Some(root) = held {
             self.open_post(root, cx);
+            self.unfold_to(id);
             if self.row_of(id).is_none() {
                 self.forum.jump_to = Some(id.to_string());
                 return true;

@@ -85,6 +85,8 @@ mod createcommunity;
 #[allow(dead_code, clippy::all)]
 mod crop;
 mod cropper;
+mod emojifit;
+mod packimport;
 mod data;
 mod dates;
 mod rangepick;

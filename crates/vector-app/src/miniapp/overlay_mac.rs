@@ -3,7 +3,7 @@
 //! resizes and presents with the game in the same frame, and the page can't see or reach it.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::path::PathBuf;
 use std::ptr::NonNull;
@@ -46,6 +46,8 @@ thread_local! {
     /// The shortcuts taken before the page, in [`crate::overlay::keys`]'s order: code and modifiers.
     static KEYS: RefCell<Vec<(String, u8)>> = const { RefCell::new(Vec::new()) };
     static MONITOR: Cell<bool> = const { Cell::new(false) };
+    /// Games with an overlay: only theirs take shortcuts.
+    static ARMED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static REPLAYS: RefCell<HashMap<String, (Arc<Replay>, gpui::Task<()>)>> = RefCell::new(HashMap::new());
 }
 
@@ -206,7 +208,16 @@ fn blur(web: &AnyObject, label: &str, from: f64, to: f64, instant: bool) {
 }
 
 /// The page's window closed.
+/// Whether game `label` has an overlay, so its shortcuts are taken before the page.
+pub fn arm(label: &str, on: bool) {
+    ARMED.with(|a| {
+        let mut a = a.borrow_mut();
+        if on { a.insert(label.to_string()) } else { a.remove(label) }
+    });
+}
+
 pub fn forget(label: &str) {
+    arm(label, false);
     PAGES.with(|p| p.borrow_mut().remove(label));
     REPLAYS.with(|r| r.borrow_mut().remove(label));
     crate::capture::hear(label, None);
@@ -264,6 +275,9 @@ unsafe fn shortcut(ev: *mut AnyObject) -> Option<(String, usize, bool)> {
         return None;
     }
     let (label, typing) = PAGES.with(|p| p.borrow().iter().find(|(_, pg)| pg.window == window as usize).map(|(l, pg)| (l.clone(), pg.typing)))?;
+    if !ARMED.with(|a| a.borrow().contains(&label)) {
+        return None;
+    }
     let code: u16 = unsafe { msg_send![ev, keyCode] };
     let code = crate::overlay::keys::mac_code(code)?;
     let flags: usize = unsafe { msg_send![ev, modifierFlags] };
