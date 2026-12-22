@@ -86,8 +86,7 @@ pub fn public_dir() -> Option<String> {
     .ok()
 }
 
-/// Test builds: why recent runs ended and what the system logged of a crash, if it keeps either.
-#[cfg(any(debug_assertions, feature = "test-build"))]
+/// For test builds: why recent runs ended and what the system logged of a crash, if it keeps either.
 pub fn last_exit() -> Option<String> {
     with_android_context(|env, activity| {
         let cls = load_class(env, activity, "io/vectorapp/VectorFiles")?;
