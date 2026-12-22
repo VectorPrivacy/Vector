@@ -169,6 +169,9 @@ pub struct FontSystem {
     /// Cache for font matches.
     font_matches_cache: HashMap<FontMatchAttrs, Arc<Vec<FontMatchKey>>>,
 
+    /// The codepoint ranges of faces the last-resort fallback has asked about.
+    coverage: HashMap<fontdb::ID, Box<[(u32, u32)]>>,
+
     /// Each face's weight axis range, `None` for a face without one.
     wght_axes: HashMap<fontdb::ID, Option<(f32, f32)>>,
 
@@ -282,6 +285,7 @@ impl FontSystem {
             font_cache: HashMap::default(),
             font_matches_cache: HashMap::default(),
             wght_axes: HashMap::default(),
+            coverage: HashMap::default(),
             font_codepoint_support_info_cache: HashMap::default(),
             monospace_fallbacks_buffer: BTreeSet::default(),
             #[cfg(feature = "shape-run-cache")]
@@ -311,12 +315,43 @@ impl FontSystem {
     pub fn db_mut(&mut self) -> &mut fontdb::Database {
         self.font_matches_cache.clear();
         self.wght_axes.clear();
+        self.coverage.clear();
         &mut self.db
     }
 
     /// Consume this [`FontSystem`] and return the locale and database.
     pub fn into_locale_and_db(self) -> (String, fontdb::Database) {
         (self.locale, self.db)
+    }
+
+    /// Whether the face has a glyph for any character of `word`, read without loading the
+    /// font: a loaded font stays mapped for good, and a search through every installed face
+    /// for a character few of them have would keep them all.
+    pub(crate) fn face_covers_any(&mut self, id: fontdb::ID, word: &str) -> bool {
+        let db = &self.db;
+        let ranges = self.coverage.entry(id).or_insert_with(|| {
+            db.with_face_data(id, |data, index| {
+                let font = skrifa::FontRef::from_index(data, index).ok()?;
+                let mut codepoints: Vec<u32> =
+                    font.charmap().mappings().map(|(c, _)| c).collect();
+                codepoints.sort_unstable();
+                let mut ranges: Vec<(u32, u32)> = Vec::new();
+                for c in codepoints {
+                    match ranges.last_mut() {
+                        Some((_, end)) if c <= *end + 1 => *end = c,
+                        _ => ranges.push((c, c)),
+                    }
+                }
+                Some(ranges.into_boxed_slice())
+            })
+            .flatten()
+            .unwrap_or_default()
+        });
+        word.chars().any(|c| {
+            let c = u32::from(c);
+            let after = ranges.partition_point(|&(start, _)| start <= c);
+            after > 0 && c <= ranges[after - 1].1
+        })
     }
 
     /// Get a font by its ID and weight.
