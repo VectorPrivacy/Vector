@@ -263,6 +263,7 @@ impl Replay {
 
     /// Whether a picture taken now would be kept: pictures beyond the frame rate are skipped
     /// before any copy is made.
+    #[cfg_attr(windows, allow(dead_code))]
     pub fn wants(&self) -> bool {
         if self.away() {
             return false;

@@ -34,6 +34,9 @@ pub mod overlay;
 #[cfg(windows)]
 pub(crate) mod capture_win;
 
+#[cfg(windows)]
+pub(crate) mod view_win;
+
 #[cfg(target_os = "macos")]
 mod pointer_lock;
 

@@ -650,6 +650,12 @@ pub fn seal_channel_metadata(meta: &ChannelMetadata, conv_key: &ConversationKey,
 /// What a seal names as its edition's predecessor.
 const SEALED_PREV: &str = "prev";
 
+/// Whether `conv_key` is the key `s` was sealed with, whatever the seal says.
+pub fn seal_takes_key(s: &SealedChannelMeta, conv_key: &[u8; 32]) -> bool {
+    let Ok(conv) = ConversationKey::from_slice(conv_key) else { return false };
+    crate::simd::base64::STANDARD.decode_to_vec(s.sealed.as_bytes()).is_ok_and(|raw| crate::crypto::nip44::decrypt(&conv, raw).is_ok())
+}
+
 /// Open sealed channel metadata with the conversation key of its epoch. `prev` is the carrying
 /// edition's predecessor, which the seal must name; a deletion carries an older seal verbatim
 /// and is exempt.
