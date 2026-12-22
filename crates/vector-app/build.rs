@@ -23,6 +23,10 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("android") {
         println!("cargo:rustc-link-arg=-Wl,--icf=all");
         println!("cargo:rustc-link-arg=-Wl,--pack-dyn-relocs=android");
+        // Android has 128 pthread keys, fewer than the client's thread locals: src/tlskeys.rs.
+        for call in ["pthread_key_create", "pthread_key_delete", "pthread_getspecific", "pthread_setspecific"] {
+            println!("cargo:rustc-link-arg=-Wl,--wrap={call}");
+        }
         // rav1d's x86 asm reaches its Rust tables PC-relative, which a preemptible export refuses.
         if std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64") {
             println!("cargo:rustc-link-arg=-Wl,-Bsymbolic");
