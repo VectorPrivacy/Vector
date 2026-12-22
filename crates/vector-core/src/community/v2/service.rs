@@ -37,10 +37,12 @@ mod purge;
 mod writing;
 mod sealing;
 mod control_store;
+mod key_repair;
 mod control_sync;
 mod guestbook_reads;
 mod guestbook_store;
 mod plane_store;
+pub(crate) use key_repair::repair_channel_keys;
 pub use writing::{can_post, collect_writers, outbound_rumor, WriterDuty};
 pub(crate) use writing::live_writer as live_writer_of;
 pub(crate) use writing::{owe_if_departed, retract_by, hold as writing_hold, judge_arrival, rejudge_held, owe_if_moved, rejudge_page, retract_since, writers_head, sort_arrival, Arrival, Judge};
@@ -5996,7 +5998,7 @@ fn join_material(community: &CommunityV2) -> super::list::JoinMaterial {
     let channels = community
         .channels
         .iter()
-        .filter(|c| c.private)
+        .filter(|c| c.private && key_repair::vouched(community, c))
         // Keyed channels ONLY. A keyless entry is readable by this build but is
         // rejected outright by shipped ones (their `key` is a required String),
         // so emitting one would strand every older client on a stale list.
@@ -7261,7 +7263,8 @@ pub async fn sync_community_list<T: Transport + ?Sized>(transport: &T, bootstrap
     .await
 }
 
-/// Seat the Private Channel keys `listed` carries that `held` lacks or holds at an older epoch:
+/// Seat the Private Channel keys `listed` carries that `held` lacks, holds at an older epoch, or
+/// holds another of than the one the channel's seal takes:
 /// a sibling device may have reached a channel this one never can, its rotations sealed under
 /// roots this device never held. The list is the account's own, so it stands as a delivery
 /// does; a key that fails to open the channel's seal at that epoch is not taken. Returns the
@@ -7275,6 +7278,17 @@ fn adopt_listed_keys(held: &CommunityV2, listed: &super::list::JoinMaterial) -> 
     for l in &listed.channels {
         let (Some(id), Some(key)) = (crate::simd::hex::hex_to_bytes_32_checked(&l.id), l.key.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked)) else { continue };
         let Some(ch) = held.channel(&ChannelId(id)).filter(|c| c.private) else { continue };
+        match key_repair::seat_proven_key(held, ch, l.epoch, &key) {
+            Ok(true) => {
+                seated += 1;
+                continue;
+            }
+            Ok(false) => {}
+            Err(e) => {
+                crate::log_warn!("[CommunityList] a listed channel key wasn't seated: {e}");
+                continue;
+            }
+        }
         let newer = l.epoch > ch.epoch.0 || (l.epoch == ch.epoch.0 && ch.key.is_none());
         if !newer || !opens_seal_at(ch, &key, l.epoch) {
             continue;
@@ -7304,25 +7318,31 @@ fn adopt_listed_keys(held: &CommunityV2, listed: &super::list::JoinMaterial) -> 
 /// epoch can't say, and doesn't refuse.
 fn opens_seal_at(ch: &ChannelV2, key: &[u8; 32], epoch: u64) -> bool {
     let Some(s) = ch.sealed.as_ref().filter(|s| s.epoch == epoch) else { return true };
-    let conv: Option<[u8; 32]> = channel_group_key(key, &ch.id, Epoch(epoch)).conv_key().as_bytes().try_into().ok();
-    let prev = s.prev.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked);
-    conv.is_some_and(|conv| control::parse_sealed_channel_meta(&s.raw).and_then(|parsed| control::open_sealed_channel_meta(&parsed, &conv, prev.as_ref())).is_some())
+    control::parse_sealed_channel_meta(&s.raw).is_some_and(|seal| key_repair::key_opens(&seal, &ch.id, key))
 }
 
 struct ListedKeys;
-/// Per community, the epoch of each Private Channel key the list was last read or written with.
-type Listed = std::sync::Mutex<Option<std::collections::HashMap<String, std::collections::HashMap<String, u64>>>>;
+/// Per community, each Private Channel key the list was last read or written with, as its epoch
+/// and commitment.
+type Listed = std::sync::Mutex<Option<std::collections::HashMap<String, std::collections::HashMap<String, (u64, [u8; 32])>>>>;
 
 fn remember_listed(list: &super::list::CommunityList) {
     let map = list
         .live_entries()
         .into_iter()
-        .map(|e| (e.community_id.clone(), e.current.channels.iter().filter(|c| c.key.is_some()).map(|c| (c.id.clone(), c.epoch)).collect()))
+        .map(|e| {
+            let keys = e.current.channels.iter().filter_map(|c| {
+                let key = crate::simd::hex::hex_to_bytes_32_checked(c.key.as_deref()?)?;
+                Some((c.id.clone(), (c.epoch, super::derive::epoch_key_commitment(Epoch(c.epoch), &key))))
+            });
+            (e.community_id.clone(), keys.collect())
+        })
         .collect();
     *crate::db::current_session().scoped::<ListedKeys, Listed>().lock().unwrap_or_else(|e| e.into_inner()) = Some(map);
 }
 
-/// Whether this device holds a Private Channel key the list, as last read, lacks or holds older.
+/// Whether this device holds a Private Channel key the list, as last read, lacks, holds older, or
+/// names another at the same epoch. A key the channel's seal speaks against is never recorded.
 /// A community the list doesn't name yet is its join's to record.
 fn list_lacks_keys(community: &CommunityV2) -> bool {
     let cache = crate::db::current_session().scoped::<ListedKeys, Listed>();
@@ -7331,8 +7351,17 @@ fn list_lacks_keys(community: &CommunityV2) -> bool {
     community
         .channels
         .iter()
-        .filter(|c| c.private && c.key.is_some())
-        .any(|c| listed.get(&crate::simd::hex::bytes_to_hex_32(&c.id.0)).is_none_or(|e| *e < c.epoch.0))
+        .filter(|c| c.private)
+        .filter_map(|c| Some((c, super::derive::epoch_key_commitment(c.epoch, &c.key?))))
+        .any(|(c, commit)| {
+            let behind = listed.get(&crate::simd::hex::bytes_to_hex_32(&c.id.0)).is_none_or(|(e, listed)| *e < c.epoch.0 || (*e == c.epoch.0 && *listed != commit && proven(c)));
+            behind && key_repair::vouched(community, c)
+        })
+}
+
+/// Whether `ch`'s metadata is sealed under the epoch it holds, and that key opened it.
+fn proven(ch: &ChannelV2) -> bool {
+    ch.sealed.as_ref().is_some_and(|s| s.open && s.epoch == ch.epoch.0)
 }
 
 struct ListKeysQueued;
@@ -11527,6 +11556,16 @@ async fn reseal_backstop<T: Transport + ?Sized>(transport: &T, community: &Commu
             return 0;
         }
     };
+    // A seal this device can't open may be under a key it should hold instead of its own: sealing
+    // over it would only pass the disagreement on to everyone who reads it.
+    let held = match key_repair::repair_channel_keys(transport, &held).await {
+        Ok(repaired) if repaired.is_empty() => held,
+        Ok(_) => crate::db::community::load_community_v2(held.id()).ok().flatten().unwrap_or(held),
+        Err(e) => {
+            crate::log_warn!("v2: the reseal backstop couldn't look up a channel's key: {e}");
+            return 0;
+        }
+    };
     let mut resealed = 0;
     for ch in held.channels.iter().filter(|c| c.private && c.key.is_some()) {
         match reseal_channel(transport, &held, &ch.id).await {
@@ -11940,7 +11979,8 @@ async fn rekey_channel_excluding<T: Transport + ?Sized>(
 }
 
 /// [`rekey_channel_excluding`] from the channel as held once the follow lock is ours. With `judged`,
-/// only while it still stands at that epoch: false when it moved meanwhile, so the caller re-judges.
+/// only while it still stands at that epoch, here and on the relays: false when it moved meanwhile,
+/// so the caller re-judges.
 async fn rekey_channel_at<T: Transport + ?Sized>(
     transport: &T,
     community: &CommunityV2,
@@ -11967,6 +12007,12 @@ async fn rekey_channel_at<T: Transport + ?Sized>(
         let ch = community.channel(channel_id).ok_or("unknown channel")?.clone();
         let old_key = ch.key.ok_or("we hold no key for this channel, so we cannot rotate it")?;
         let new_epoch = Epoch(ch.epoch.0.checked_add(1).ok_or("channel epoch overflow")?);
+        // Every manager's device, this account's others included, comes to the same duty: an epoch
+        // one of them just minted is walked onto, never minted again beside it.
+        if judged.is_some() && key_repair::rotation_waits(transport, community, &ch, &old_key, new_epoch).await? {
+            super::realtime::enqueue_follow(community.id());
+            return Ok(false);
+        }
         let owner = community.owner()?;
         let owner_hex = owner.to_hex();
 
@@ -23077,6 +23123,179 @@ mod tests {
         assert_eq!((ch.key, ch.epoch), (Some(key), Epoch(2)));
         assert_eq!(ch.name, "Devs", "and its seal opens");
         assert!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.is_empty(), "taken once");
+    }
+
+    /// An owner's community on Roles v2 with one Private Channel, and a second device of the
+    /// owner's that holds the same.
+    async fn two_devices(bed: &TestBed, owner: &Actor, n: u32) -> (CommunityV2, ChannelId, Actor) {
+        bed.swap_to(owner);
+        let x = create_community(&bed.relay, "Twin", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &x, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &x).await.unwrap();
+        let devs = create_private_channel(&bed.relay, &held_now(&x), "Devs").await.unwrap();
+        republish_community_list(&bed.relay, None).await.unwrap();
+        let device = Actor { keys: owner.keys.clone(), account: account_name(n + (now_ms() % 1_000) as u32) };
+        bed.swap_to(&device);
+        sync_community_list(&bed.relay, &bed.relays).await.unwrap();
+        follow_control(&bed.relay, &held_now(&x)).await.unwrap();
+        assert_eq!(held_now(&x).channel(&devs).unwrap().name, "Devs");
+        (x, devs, device)
+    }
+
+    fn held_now(c: &CommunityV2) -> CommunityV2 {
+        crate::db::community::load_community_v2(c.id()).unwrap().unwrap()
+    }
+
+    /// Rotate `ch` from the epoch this device holds, whatever the relays show.
+    async fn rotate(bed: &TestBed, c: &CommunityV2, ch: &ChannelId) {
+        let roster = crate::db::community::get_community_roles(&c.id().to_hex()).unwrap();
+        assert!(rekey_channel_at(&bed.relay, &held_now(c), ch, &roster, &[], &[], None).await.unwrap());
+    }
+
+    /// What a follow pass does for a channel's keys.
+    async fn follow_keys(bed: &TestBed, c: &CommunityV2) -> Vec<ChannelId> {
+        follow_control(&bed.relay, &held_now(c)).await.unwrap();
+        follow_rekeys(&bed.relay, &held_now(c), &crate::db::current_session()).await.unwrap();
+        repair_channel_keys(&bed.relay, &held_now(c)).await.unwrap()
+    }
+
+    fn head_version(c: &CommunityV2, ch: &ChannelId) -> u64 {
+        crate::db::community::get_edition_head(&c.id().to_hex(), &crate::simd::hex::bytes_to_hex_32(&ch.0)).unwrap().unwrap().0
+    }
+
+    #[tokio::test]
+    async fn two_devices_that_mint_the_same_channel_epoch_settle_on_one_key() {
+        let (bed, owner, _member) = TestBed::new();
+        let (x, devs, device) = two_devices(&bed, &owner, 74_000).await;
+        rotate(&bed, &x, &devs).await;
+        bed.swap_to(&owner);
+        rotate(&bed, &x, &devs).await;
+
+        let mut last = Vec::new();
+        for _ in 0..3 {
+            last.clear();
+            for who in [&owner, &device] {
+                bed.swap_to(who);
+                follow_keys(&bed, &x).await;
+                access_duty(&bed.relay, &held_now(&x)).await.unwrap();
+                let ch = held_now(&x).channel(&devs).cloned().unwrap();
+                assert!(ch.sealed.as_ref().unwrap().open && ch.name == "Devs");
+                last.push((ch.key, ch.epoch, head_version(&x, &devs)));
+            }
+        }
+        assert_eq!(last[0], last[1], "one key, one epoch, one head");
+        let settled = last[0].2;
+        for who in [&owner, &device] {
+            bed.swap_to(who);
+            assert!(follow_keys(&bed, &x).await.is_empty(), "nothing left to repair");
+            assert_eq!(access_duty(&bed.relay, &held_now(&x)).await.unwrap().resealed, 0);
+        }
+        assert_eq!(head_version(&x, &devs), settled, "and neither seals over the other again");
+    }
+
+    #[tokio::test]
+    async fn a_duty_never_mints_an_epoch_another_device_just_did() {
+        let (bed, owner, _member) = TestBed::new();
+        let (x, devs, _device) = two_devices(&bed, &owner, 77_000).await;
+        rotate(&bed, &x, &devs).await;
+        let theirs = held_now(&x).channel(&devs).unwrap().key;
+        bed.swap_to(&owner);
+        let roster = crate::db::community::get_community_roles(&x.id().to_hex()).unwrap();
+        assert!(!rekey_channel_at(&bed.relay, &held_now(&x), &devs, &roster, &[], &[], Some(Epoch(1))).await.unwrap());
+        assert!(follow_keys(&bed, &x).await.is_empty(), "the walk alone takes it");
+        let ch = held_now(&x).channel(&devs).cloned().unwrap();
+        assert_eq!((ch.key, ch.epoch), (theirs, Epoch(2)));
+        assert!(rekey_channel_at(&bed.relay, &held_now(&x), &devs, &roster, &[], &[], Some(Epoch(2))).await.unwrap(), "from there it rotates as ever");
+    }
+
+    /// Leave this device's row for `ch` at `epoch` with `key`, its details unread.
+    fn strand(c: &CommunityV2, ch: &ChannelId, epoch: u64, key: Option<[u8; 32]>) {
+        let (cid, chan) = (c.id().to_hex(), crate::simd::hex::bytes_to_hex_32(&ch.0));
+        let mut held = held_now(c);
+        let slot = held.channels.iter_mut().find(|s| s.id == *ch).unwrap();
+        for e in 0..=slot.epoch.0 {
+            crate::db::community::delete_epoch_key(&cid, &chan, e).unwrap();
+        }
+        (slot.key, slot.epoch, slot.name) = (key, Epoch(epoch), String::new());
+        let sealed = slot.sealed.as_mut().unwrap();
+        (sealed.open, sealed.junk) = (false, key.is_some());
+        crate::db::community::save_community_v2(&held).unwrap();
+        if let Some(k) = key {
+            crate::db::community::store_epoch_key(&cid, &chan, epoch, &k).unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_channel_stuck_off_its_key_is_put_back_on_it() {
+        let (bed, owner, _member) = TestBed::new();
+        let (x, devs, device) = two_devices(&bed, &owner, 75_000).await;
+        bed.swap_to(&owner);
+        let first = held_now(&x).channel(&devs).unwrap().key.unwrap();
+        rotate(&bed, &x, &devs).await;
+        let key = held_now(&x).channel(&devs).unwrap().key.unwrap();
+        send_message(&bed.relay, &held_now(&x), &devs, "hello devs").await.unwrap();
+
+        // Another key at the right epoch, one past it, none past it, and none at it.
+        for (epoch, wrong) in [(2, Some([0x13; 32])), (5, Some([0x13; 32])), (9, None), (2, None)] {
+            bed.swap_to(&device);
+            follow_keys(&bed, &x).await;
+            strand(&x, &devs, epoch, wrong);
+            follow_rekeys(&bed.relay, &held_now(&x), &crate::db::current_session()).await.unwrap();
+            assert_ne!(held_now(&x).channel(&devs).unwrap().key, Some(key), "no walk forward comes back from e{epoch}");
+            let was = head_version(&x, &devs);
+
+            let from_there = repair_channel_keys(&bed.relay, &held_now(&x)).await.unwrap();
+            if epoch == 5 {
+                // Nothing held at the seal's epoch: the key reads the past and the head stays.
+                assert_eq!(held_now(&x).channel(&devs).unwrap().epoch, Epoch(5));
+                strand(&x, &devs, 2, None);
+                continue;
+            }
+            assert_eq!(from_there, vec![devs], "e{epoch}");
+            let ch = held_now(&x).channel(&devs).cloned().unwrap();
+            assert_eq!((ch.key, ch.epoch, ch.name.as_str()), (Some(key), Epoch(2), "Devs"), "e{epoch}");
+            let archived = crate::db::community::held_epoch_key(&x.id().to_hex(), &crate::simd::hex::bytes_to_hex_32(&devs.0), 1).unwrap();
+            assert_eq!(archived, Some(first), "the epoch before it reads back too");
+            assert!(texts_in(&bed.relay, &held_now(&x), &devs).await.contains(&"hello devs".to_string()));
+            assert_eq!(head_version(&x, &devs), was, "nothing published");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_listed_key_replaces_one_the_seal_speaks_against() {
+        let (bed, owner, _member) = TestBed::new();
+        let (x, devs, device) = two_devices(&bed, &owner, 76_000).await;
+        let key = held_now(&x).channel(&devs).unwrap().key;
+        for (epoch, wrong) in [(1, Some([0x13; 32])), (9, None)] {
+            strand(&x, &devs, epoch, wrong);
+            assert_eq!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.len(), 1);
+            let ch = held_now(&x).channel(&devs).cloned().unwrap();
+            assert_eq!((ch.key, ch.epoch, ch.name.as_str()), (key, Epoch(1), "Devs"));
+        }
+        // A device still on the wrong key never writes it over the right one.
+        strand(&x, &devs, 1, Some([0x13; 32]));
+        assert!(!list_lacks_keys(&held_now(&x)));
+        republish_community_list(&bed.relay, None).await.unwrap();
+        let entry = list_entry_of(&fetch_fragments(&bed.relay, &list_read_relays(&bed.relays).await).await.unwrap().unwrap().list, &x);
+        let listed = entry.current.channels.iter().find(|c| c.id == crate::simd::hex::bytes_to_hex_32(&devs.0)).unwrap();
+        assert_eq!(listed.key.as_deref().and_then(crate::simd::hex::hex_to_bytes_32_checked), key);
+        let _ = device;
+    }
+
+    #[tokio::test]
+    async fn a_member_a_channel_leaves_out_looks_for_no_key() {
+        let (bed, owner, member) = TestBed::new();
+        bed.swap_to(&owner);
+        let x = create_community(&bed.relay, "Closed", bed.relays.clone(), None).await.unwrap();
+        activate_roles_v2(&bed.relay, &x, crate::community::v2::roles::EVERYONE_DEFAULT).await.unwrap();
+        follow_control(&bed.relay, &x).await.unwrap();
+        let devs = create_private_channel(&bed.relay, &held_now(&x), "Devs").await.unwrap();
+        let m = member.keys.public_key();
+        send_direct_invite(&bed.relay, &held_now(&x), &m, None, None).await.unwrap();
+        bed.swap_to(&member);
+        accept_direct_invite(&bed.relay, &fetch_direct_invite(&bed.relay, &bed.relays, &m).await).await.unwrap();
+        assert!(follow_keys(&bed, &x).await.is_empty());
+        assert!(held_now(&x).channel(&devs).unwrap().key.is_none());
     }
 
     #[tokio::test]

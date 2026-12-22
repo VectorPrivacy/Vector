@@ -672,12 +672,6 @@ struct ProgramHost {
     label: String,
 }
 
-impl ProgramHost {
-    fn windows(&self) -> Option<(isize, isize)> {
-        LIVE.with(|l| l.borrow().get(&self.label).map(|l| (l.game, l.overlay_hwnd)))
-    }
-}
-
 /// Blurs under program `label`'s overlay by `px`; 0 fades the blur out.
 fn feed(label: &str, px: u8) {
     if FEEDS.with(|f| f.borrow().get(label).map(|b| b.set(px))).is_some() || px == 0 {
@@ -720,11 +714,11 @@ impl Host for ProgramHost {
     }
 
     fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
-        let Some((page, overlay)) = self.windows() else { return done(None) };
+        let Some(page) = LIVE.with(|l| l.borrow().get(&self.label).map(|l| l.game)) else { return done(None) };
         let path = crate::capture::shot_path(game);
         let (tx, rx) = oneshot::channel();
         std::thread::spawn(move || {
-            let saved = capture_win::grab(page, overlay).and_then(|(bgra, w, h)| {
+            let saved = capture_win::grab(page).and_then(|(bgra, w, h)| {
                 if let Some(dir) = path.parent() {
                     let _ = std::fs::create_dir_all(dir);
                 }

@@ -1,6 +1,6 @@
 //! The program overlay's background blur on Windows, drawn entirely on the graphics card: the
-//! game's area of the screen goes down a mip chain, through a two-pass Gaussian and into a
-//! click-through layer kept just under the overlay. No picture is read out of the card.
+//! game's own picture goes down a mip chain, through a two-pass Gaussian and into a click-through
+//! layer kept just under the overlay. No picture is read out of the card.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
@@ -14,28 +14,24 @@ use windows::Win32::Graphics::Direct3D11::*;
 use windows::Win32::Graphics::DirectComposition::{DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual};
 use windows::Win32::Graphics::Dxgi::Common::{DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC};
 use windows::Win32::Graphics::Dxgi::{
-    DXGI_ERROR_WAIT_TIMEOUT, DXGI_OUTDUPL_FRAME_INFO, DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
-    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGIResource, IDXGISwapChain1,
+    DXGI_PRESENT, DXGI_SCALING_STRETCH, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_CHAIN_FLAG, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL, DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice,
+    IDXGIFactory2, IDXGISwapChain1,
 };
-use windows::Win32::Graphics::Gdi::{HMONITOR, MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GW_HWNDNEXT, GetWindow, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, MSG, PM_REMOVE, PeekMessageW, RegisterClassExW,
-    SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSEXW, WS_EX_LAYERED,
-    WS_EX_NOACTIVATE, WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GW_HWNDNEXT, GetWindow, HTTRANSPARENT, LWA_ALPHA, MA_NOACTIVATE, RegisterClassExW, SW_HIDE, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetWindowPos, ShowWindow, WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+    WS_EX_NOREDIRECTIONBITMAP, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_POPUP,
 };
 use windows::core::{HSTRING, Interface, PCSTR, PCWSTR, w};
 
-use crate::miniapp::capture_win::{self, Duplication, Excluded, Tap};
+use crate::miniapp::capture_win;
+use crate::miniapp::view_win::{self, View};
 
 /// The fade in and out, as the page blur eases in the browser overlay.
 const FADE_IN: f32 = 0.24;
 const FADE_OUT: f32 = 0.14;
-/// The pause between whole grabs where the screen can't be duplicated.
-const GRAB_EVERY: Duration = Duration::from_millis(250);
-/// How soon after a present the screen shows it.
-const ECHO: Duration = Duration::from_millis(40);
 
 /// A running blur for one overlay; dropping it fades nothing and takes the layer away at once.
 pub struct Backdrop {
@@ -48,7 +44,7 @@ impl Backdrop {
     pub fn start(game: isize, overlay: isize, px: u8) -> Option<Backdrop> {
         let (level, stop) = (Arc::new(AtomicU8::new(px)), Arc::new(AtomicBool::new(false)));
         let (lv, st) = (level.clone(), stop.clone());
-        let t = std::thread::Builder::new().name("vector-overlay-backdrop".into()).spawn(move || run(game, overlay, &lv, &st)).ok()?;
+        let t = std::thread::Builder::new().name("vector-overlay-backdrop".into()).spawn(move || view_win::with_com(|| run(game, overlay, &lv, &st))).ok()?;
         Some(Backdrop { px: level, stop, thread: t.thread().clone() })
     }
 
@@ -68,9 +64,6 @@ impl Drop for Backdrop {
 
 fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
     let Some(layer) = layer_window() else { return };
-    // VECTOR_BACKDROP_SEEN leaves the layer in screenshots, to check its look.
-    let seen = std::env::var_os("VECTOR_BACKDROP_SEEN").is_some();
-    let _out = (Excluded::new(overlay), (!seen).then(|| Excluded::new(layer.0 as isize)));
     let page = HWND(game as *mut _);
     // SAFETY: a read of the overlay's DPI; 0 for a window already gone.
     let scale = unsafe { GetDpiForWindow(HWND(overlay as *mut _)) }.max(96) as f32 / 96.;
@@ -78,9 +71,9 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
     let (mut shown, mut op, mut sigma) = (false, 0f32, 0f32);
     let mut placed: Option<(RECT, Instant)> = None;
     let mut tick = Instant::now();
-    let mut echo: Option<Instant> = None;
+    let mut told = false;
     while !stop.load(Ordering::Acquire) {
-        pump();
+        view_win::pump();
         let want = px.load(Ordering::Relaxed);
         let dt = tick.elapsed().as_secs_f32();
         tick = Instant::now();
@@ -95,32 +88,33 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
                 shown = false;
                 placed = None;
             }
-            // Nothing duplicated while hidden: the screen is free for instant replay.
+            // Nothing is captured or kept on the card while hidden.
             feed = None;
             std::thread::park_timeout(Duration::from_millis(250));
             continue;
         }
-        let Some(area) = capture_win::client(page) else {
+        let Some(area) = view_win::client(page) else {
             std::thread::park_timeout(Duration::from_millis(100));
             continue;
         };
-        // SAFETY: a monitor lookup for a window handle.
-        let monitor = unsafe { MonitorFromWindow(page, MONITOR_DEFAULTTONEAREST) };
-        if feed.as_ref().is_none_or(|f| f.monitor != monitor) {
-            feed = Feed::open(monitor, game, layer);
+        if feed.is_none() && view_win::owns_screen(page) {
+            // The overlay coming to the front ends that.
+            std::thread::park_timeout(Duration::from_millis(10));
+            continue;
+        }
+        if feed.as_ref().is_none_or(|f| capture_win::lost(&f.glass.dev)) {
+            drop(feed.take());
+            feed = Feed::open(page, layer, &mut told);
         }
         let Some(f) = feed.as_mut() else {
             std::thread::park_timeout(Duration::from_millis(1000));
             continue;
         };
         let fading = op != was || (want > 0) != (op == 1.);
-        // Seen in screenshots, the layer would be blurred again in each new picture: keep the first.
-        let mut fresh = if seen && f.glass.ready() { false } else { f.pull(page, overlay, area, if fading { 4 } else { 50 }) };
-        // The screen changes with our own layer too, though captures leave it out: the first
-        // picture after a present is that echo, and blurring it again would never settle.
-        if fresh && echo.take().is_some_and(|t| t.elapsed() < ECHO) {
-            fresh = false;
-        }
+        let Some(fresh) = f.pull(page, Duration::from_millis(if fading { 4 } else { 50 })) else {
+            feed = None;
+            continue;
+        };
         let now_sigma = if want > 0 { f32::from(want) * scale } else { sigma };
         let reblur = f.glass.has_mips() && (fresh || now_sigma != sigma);
         sigma = now_sigma;
@@ -131,12 +125,17 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
             // SAFETY: this thread's window, slotted just below the overlay.
             let _ = unsafe { SetWindowPos(layer, Some(HWND(overlay as *mut _)), 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
         }
-        if !f.glass.ready() || !(reblur || op != was || !shown) {
+        if !f.glass.ready() {
+            // The fade starts with the first picture.
+            op = 0.;
+            tick = Instant::now();
+            continue;
+        }
+        if !(reblur || op != was || !shown) {
             continue;
         }
         let size = ((area.right - area.left) as u32, (area.bottom - area.top) as u32);
         f.glass.present(op, size);
-        echo = Some(Instant::now());
         if placed.is_none_or(|(r, at)| r != area || at.elapsed() > Duration::from_millis(500)) {
             // SAFETY: this thread's window, slotted just below the overlay.
             unsafe {
@@ -165,16 +164,6 @@ fn run(game: isize, overlay: isize, px: &AtomicU8, stop: &AtomicBool) {
 fn below(w: isize) -> isize {
     // SAFETY: a read of the window order.
     unsafe { GetWindow(HWND(w as *mut _), GW_HWNDNEXT) }.map_or(0, |h| h.0 as isize)
-}
-
-fn pump() {
-    let mut msg = MSG::default();
-    // SAFETY: this thread's own message queue.
-    unsafe {
-        while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-            DispatchMessageW(&msg);
-        }
-    }
 }
 
 extern "system" fn layer_proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
@@ -221,105 +210,35 @@ fn layer_window() -> Option<HWND> {
     }
 }
 
-/// Where the game's pictures come from, and the card they are blurred on.
+/// The game's pictures, and the card they are blurred on.
 struct Feed {
-    monitor: HMONITOR,
-    from: From,
+    view: View,
     glass: Glass,
 }
 
-enum From {
-    /// Instant replay's duplication, shared: the last picture seen and the opened copy.
-    Tap { tap: Arc<Tap>, seen: u64, open: Option<(isize, ID3D11Texture2D)> },
-    /// A duplication of our own.
-    Own(Duplication),
-    /// Whole grabs through the CPU, where neither can be had.
-    Grab(Option<Instant>),
-}
-
 impl Feed {
-    fn open(monitor: HMONITOR, game: isize, layer: HWND) -> Option<Feed> {
-        let (from, dev, ctx) = if let Some(tap) = Tap::find(monitor) {
-            tap.want(game);
-            let s = tap.wait(0, 500);
-            let (dev, ctx) = capture_win::device_on(s.card).or_else(|| capture_win::device(None))?;
-            (From::Tap { tap, seen: 0, open: None }, dev, ctx)
-        } else if let Some(d) = Duplication::open(monitor) {
-            let (dev, ctx) = (d.dev.clone(), d.ctx.clone());
-            (From::Own(d), dev, ctx)
-        } else {
-            let (dev, ctx) = capture_win::device(None)?;
-            (From::Grab(None), dev, ctx)
-        };
-        let Some(glass) = Glass::new(dev, ctx, layer) else {
-            log::warn!("overlay blur: no drawing on this card");
-            return None;
-        };
-        log::info!("overlay blur reads {}", match from { From::Tap { .. } => "instant replay's screen", From::Own(_) => "the screen", From::Grab(_) => "whole grabs" });
-        Some(Feed { monitor, from, glass })
-    }
-
-    /// Brings in the game's newest picture, waiting up to `wait_ms`; whether one came.
-    fn pull(&mut self, page: HWND, overlay: isize, area: RECT, wait_ms: u32) -> bool {
-        let g = &mut self.glass;
-        match &mut self.from {
-            From::Tap { tap, seen, open } => {
-                let s = tap.wait(*seen, wait_ms);
-                if s.seq == *seen || s.handle == 0 {
-                    return false;
+    /// Says why it can't be had once, not each time (`told`).
+    fn open(page: HWND, layer: HWND, told: &mut bool) -> Option<Feed> {
+        let (dev, ctx) = capture_win::device(page)?;
+        let view = View::open(page, &dev).map_err(|e| e.to_string());
+        match view.and_then(|view| Ok(Feed { view, glass: Glass::new(dev, ctx, layer).ok_or("no drawing on this card")? })) { // i18n-exempt: log only
+            Ok(f) => Some(f),
+            Err(e) => {
+                if !std::mem::replace(told, true) {
+                    log::warn!("overlay blur: {e}");
                 }
-                *seen = s.seq;
-                if open.as_ref().is_none_or(|(h, _)| *h != s.handle) {
-                    let mut t: Option<ID3D11Texture2D> = None;
-                    // SAFETY: a handle the duplicating loop shared from a texture it keeps alive while published.
-                    let opened = unsafe { g.dev.OpenSharedResource(windows::Win32::Foundation::HANDLE(s.handle as *mut _), &mut t) };
-                    *open = opened.ok().and(t).map(|t| (s.handle, t));
-                }
-                let Some((_, pic)) = open else { return false };
-                let b = D3D11_BOX { left: 0, top: 0, front: 0, right: s.size.0, bottom: s.size.1, back: 1 };
-                g.take(pic, b)
-            }
-            From::Own(d) => {
-                let mut info = DXGI_OUTDUPL_FRAME_INFO::default();
-                let mut res: Option<IDXGIResource> = None;
-                // SAFETY: the duplication is this feed's; the frame is released below.
-                match unsafe { d.dup.AcquireNextFrame(wait_ms, &mut info, &mut res) } {
-                    Ok(()) => {}
-                    Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => return false,
-                    Err(_) => {
-                        // Lost to a mode change or a secure desktop: start over on the next turn.
-                        self.monitor = HMONITOR::default();
-                        return false;
-                    }
-                }
-                let tex = res.as_ref().and_then(|r| r.cast::<ID3D11Texture2D>().ok());
-                let took = match (tex, capture_win::crop(area, d.origin, d.size)) {
-                    (Some(tex), Some(b)) if info.LastPresentTime != 0 || !g.has_mips() => g.take(&tex, b),
-                    _ => false,
-                };
-                drop(res);
-                // SAFETY: releases the frame acquired above.
-                let _ = unsafe { d.dup.ReleaseFrame() };
-                took
-            }
-            From::Grab(last) => {
-                if last.is_some_and(|l| l.elapsed() < GRAB_EVERY) {
-                    std::thread::sleep(Duration::from_millis(u64::from(wait_ms)));
-                    return false;
-                }
-                *last = Some(Instant::now());
-                let Some((bgra, w, h)) = capture_win::grab(page.0 as isize, overlay) else { return false };
-                g.upload(&bgra, w as u32, h as u32)
+                None
             }
         }
     }
-}
 
-impl Drop for Feed {
-    fn drop(&mut self) {
-        if let From::Tap { tap, .. } = &self.from {
-            tap.want(0);
+    /// Brings in the game's newest picture, waiting up to `wait` for one: whether one came, or
+    /// None once the game can't be seen.
+    fn pull(&mut self, page: HWND, wait: Duration) -> Option<bool> {
+        if self.view.spent() {
+            self.view = View::open(page, &self.glass.dev).ok()?;
         }
+        Some(self.view.next(wait).is_some_and(|p| self.glass.take(&p.tex, p.area)))
     }
 }
 
@@ -521,18 +440,8 @@ impl Glass {
         unsafe {
             ctx.CopySubresourceRegion(t, 0, 0, 0, 0, src, 0, Some(&b));
             ctx.GenerateMips(v);
-        }
-        true
-    }
-
-    /// Takes tight BGRA rows of `w` by `h` as the game's newest picture.
-    fn upload(&mut self, bgra: &[u8], w: u32, h: u32) -> bool {
-        let ctx = self.ctx.clone();
-        let Some((t, v, ..)) = self.mips_for((w, h), DXGI_FORMAT_B8G8R8A8_UNORM) else { return false };
-        // SAFETY: `bgra` holds `h` rows of `w * 4` bytes, the top level's exact size.
-        unsafe {
-            ctx.UpdateSubresource(t, 0, None, bgra.as_ptr().cast(), w * 4, 0);
-            ctx.GenerateMips(v);
+            // `src` goes back to DWM next.
+            ctx.Flush();
         }
         true
     }

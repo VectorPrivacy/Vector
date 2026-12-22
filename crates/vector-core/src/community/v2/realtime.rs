@@ -1754,11 +1754,20 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
                 }
             });
         }
+        // The walks above only go forward: a channel left on a key its own details aren't sealed
+        // with is looked up again here.
+        let mut repaired = Vec::new();
+        if let Some(current) = crate::db::community::load_community_v2(id).ok().flatten().filter(|_| rekeys_ok && control_ok) {
+            match super::service::repair_channel_keys(&transport, &current).await {
+                Ok(channels) => repaired = channels,
+                Err(e) => crate::log_warn!("[v2:follow {}] channel key repair failed (will retry): {e}", &community_id[..8.min(community_id.len())]),
+            }
+        }
         // Re-judge parked key vends on EVERY pass, not only when the fold moved. A
         // vend that lands AFTER its Grant folded has nothing left to change the
         // control plane, so gating this on `changed` strands it until some unrelated
         // edition happens by (CORD-03 "delivered on grant").
-        adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed).await;
+        adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed, repaired).await;
         if let Ok(Some(now)) = crate::db::community::load_community_v2(id) {
             super::service::record_keys_if_listed_behind(&now);
         }
@@ -1874,8 +1883,10 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
 const KEYED_BACKFILL_CONCURRENCY: usize = 4;
 
 /// Adopt the Private Channel keys parked for `id` that its fold now lets in, read what each
-/// room held before, and tell the handler. `moved` is whether the Roster moved, which makes the
-/// past epochs delivered read-only due as well. Returns how many Channels were keyed.
+/// room held before, and tell the handler. `repaired` are Channels this pass already keyed, read
+/// the same way. `moved` is whether the Roster moved, which makes the past epochs delivered
+/// read-only due as well. Returns how many Channels were keyed.
+#[allow(clippy::too_many_arguments)]
 async fn adopt_parked_keys(
     id: &CommunityId,
     community_id: &str,
@@ -1884,11 +1895,15 @@ async fn adopt_parked_keys(
     session: &Arc<crate::db::Session>,
     handler: &dyn InboundEventHandler,
     moved: bool,
+    repaired: Vec<crate::community::ChannelId>,
 ) -> usize {
     let Ok(Some(folded)) = crate::db::community::load_community_v2(id) else { return 0 };
-    let keyed = super::service::absorb_parked_channel_keys(&folded, session);
+    let mut keyed = super::service::absorb_parked_channel_keys(&folded, session);
     if !keyed.is_empty() {
         crate::log_info!("[v2:follow {}] adopted {} vended private-channel key(s)", &community_id[..8.min(community_id.len())], keyed.len());
+    }
+    keyed.extend(repaired);
+    if !keyed.is_empty() {
         // A newly-keyed channel adds its chat plane to the readable set, and
         // the live subscription is addressed BY that set — without a rebuild
         // we hold the key and still never hear the channel. Independent of
@@ -1971,7 +1986,7 @@ async fn take_owed_keys(
         if let Err(e) = super::service::collect_access(transport, &current).await {
             crate::log_warn!("[v2:follow {}] access plane read failed: {e}", &community_id[..8.min(community_id.len())]);
         }
-        adopt_parked_keys(id, community_id, transport, client, session, handler, false).await;
+        adopt_parked_keys(id, community_id, transport, client, session, handler, false, Vec::new()).await;
     }
     if writers {
         match super::service::collect_writers(transport, &current).await {
@@ -2015,7 +2030,7 @@ async fn keys_first(
             crate::log_warn!("[v2:follow {}] access plane read failed: {e}", &community_id[..8.min(community_id.len())]);
         }
         // Past epochs are read for a room keyed here; the pass reads the rest at its usual place.
-        adopt_parked_keys(id, community_id, transport, client, session, handler, false).await;
+        adopt_parked_keys(id, community_id, transport, client, session, handler, false, Vec::new()).await;
     }
 }
 

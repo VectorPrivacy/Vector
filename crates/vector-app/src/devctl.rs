@@ -42,6 +42,7 @@
 //! - `dev:ovtoast:<title>|<body>[|<chat>]`: a message notice over every open game
 //! - `dev:ovopen:<1|0>`: every game overlay opens or closes
 //! - `dev:ovblur:<px>`: every game overlay's background blur
+//! - `dev:ovact:<replay|noreplay|clip|shot>`: every game overlay's instant replay, a clip or a screenshot
 //! - `dev:ovstage:<chat>|<path>`: every overlay stages the file in that chat and opens its preview
 //! - `dev:key:<keystroke>`: press one, as GPUI spells them (`enter`, `escape`, `cmd-k`)
 //! - `dev:sel`: the message paragraphs on screen and what is selected
@@ -481,6 +482,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         // ovopen:<1|0>: every overlay opens or closes.
         "ovopen" => crate::overlay::dev_open(rest != "0", cx),
         "ovblur" => crate::overlay::dev_blur(rest.parse().unwrap_or(0), cx),
+        "ovact" => crate::overlay::dev_act(rest, cx),
         // ovstage:<chat>|<path>: every overlay stages the file in that chat and opens its preview.
         "ovstage" => {
             let (chat, path) = rest.split_once('|').unwrap_or_default();
