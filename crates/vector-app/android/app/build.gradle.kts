@@ -156,6 +156,10 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
             val dest = jniLibs.get().dir(abi).asFile.apply { mkdirs() }
             val lib = File(crate, "target/$triple/$outDir/libvector_app.so")
             lib.copyTo(File(dest, lib.name), overwrite = true)
+            // Test builds keep function names, so a crash on the phone names them; line tables go.
+            if (profile.get() != "release") {
+                exec.exec { commandLine(File(bin, "llvm-strip$ext").path, "--strip-debug", File(dest, lib.name).path) }
+            }
             // C++ built through the cc crate links the shared runtime, which the APK must carry.
             val cxx = File(dest, "libc++_shared.so")
             if (lib.readBytes().containsAscii("libc++_shared.so")) {
@@ -191,6 +195,7 @@ androidComponents {
             jniLibs.set(layout.buildDirectory.dir("rustJniLibs/${variant.name}"))
         }
         variant.sources.jniLibs?.addGeneratedSourceDirectory(cargo, CargoBuild::jniLibs)
+        if (variant.buildType == "debug") variant.packaging.jniLibs.keepDebugSymbols.add("**/libvector_app.so")
     }
 }
 
