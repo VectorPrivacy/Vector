@@ -11979,7 +11979,8 @@ async fn rekey_channel_excluding<T: Transport + ?Sized>(
 }
 
 /// [`rekey_channel_excluding`] from the channel as held once the follow lock is ours. With `judged`,
-/// only while it still stands at that epoch: false when it moved meanwhile, so the caller re-judges.
+/// only while it still stands at that epoch, here and on the relays: false when it moved meanwhile,
+/// so the caller re-judges.
 async fn rekey_channel_at<T: Transport + ?Sized>(
     transport: &T,
     community: &CommunityV2,
@@ -12006,6 +12007,12 @@ async fn rekey_channel_at<T: Transport + ?Sized>(
         let ch = community.channel(channel_id).ok_or("unknown channel")?.clone();
         let old_key = ch.key.ok_or("we hold no key for this channel, so we cannot rotate it")?;
         let new_epoch = Epoch(ch.epoch.0.checked_add(1).ok_or("channel epoch overflow")?);
+        // Every manager's device, this account's others included, comes to the same duty: an epoch
+        // one of them just minted is walked onto, never minted again beside it.
+        if judged.is_some() && key_repair::rotation_waits(transport, community, &ch, &old_key, new_epoch).await? {
+            super::realtime::enqueue_follow(community.id());
+            return Ok(false);
+        }
         let owner = community.owner()?;
         let owner_hex = owner.to_hex();
 
@@ -23139,11 +23146,10 @@ mod tests {
         crate::db::community::load_community_v2(c.id()).unwrap().unwrap()
     }
 
-    /// Rotate `ch` from the epoch this device holds, as the access duty does.
+    /// Rotate `ch` from the epoch this device holds, whatever the relays show.
     async fn rotate(bed: &TestBed, c: &CommunityV2, ch: &ChannelId) {
-        let held = held_now(c);
         let roster = crate::db::community::get_community_roles(&c.id().to_hex()).unwrap();
-        assert!(rekey_channel_at(&bed.relay, &held, ch, &roster, &[], &[], Some(held.channel(ch).unwrap().epoch)).await.unwrap());
+        assert!(rekey_channel_at(&bed.relay, &held_now(c), ch, &roster, &[], &[], None).await.unwrap());
     }
 
     /// What a follow pass does for a channel's keys.
@@ -23185,6 +23191,21 @@ mod tests {
             assert_eq!(access_duty(&bed.relay, &held_now(&x)).await.unwrap().resealed, 0);
         }
         assert_eq!(head_version(&x, &devs), settled, "and neither seals over the other again");
+    }
+
+    #[tokio::test]
+    async fn a_duty_never_mints_an_epoch_another_device_just_did() {
+        let (bed, owner, _member) = TestBed::new();
+        let (x, devs, _device) = two_devices(&bed, &owner, 77_000).await;
+        rotate(&bed, &x, &devs).await;
+        let theirs = held_now(&x).channel(&devs).unwrap().key;
+        bed.swap_to(&owner);
+        let roster = crate::db::community::get_community_roles(&x.id().to_hex()).unwrap();
+        assert!(!rekey_channel_at(&bed.relay, &held_now(&x), &devs, &roster, &[], &[], Some(Epoch(1))).await.unwrap());
+        assert!(follow_keys(&bed, &x).await.is_empty(), "the walk alone takes it");
+        let ch = held_now(&x).channel(&devs).cloned().unwrap();
+        assert_eq!((ch.key, ch.epoch), (theirs, Epoch(2)));
+        assert!(rekey_channel_at(&bed.relay, &held_now(&x), &devs, &roster, &[], &[], Some(Epoch(2))).await.unwrap(), "from there it rotates as ever");
     }
 
     /// Leave this device's row for `ch` at `epoch` with `key`, its details unread.

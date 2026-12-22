@@ -116,6 +116,23 @@ async fn minted_for_me<T: Transport + ?Sized>(transport: &T, community: &Communi
     Ok(out)
 }
 
+/// Whether a whole rotation from the key `ch` holds to `epoch` already waits on the relays for
+/// this member to walk onto.
+pub(super) async fn rotation_waits<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, ch: &ChannelV2, key: &[u8; 32], epoch: Epoch) -> Result<bool, String> {
+    let trust = Trust::of(community)?;
+    let scope = RekeyScope::Channel(ch.id);
+    let group = channel_rekey_group_key(&community.community_root, &ch.id, epoch);
+    let chunks = fetch_rekey_chunks(transport, community, &group).await?;
+    Ok(rekey::collect_rotations(&chunks).iter().any(|r| {
+        r.new_epoch == epoch
+            && r.scope.id32() == scope.id32()
+            && r.is_complete()
+            && r.continuity(ch.epoch, key) == Continuity::Extends
+            && trust.rotates(r)
+            && rekey::find_my_blob(&r.blobs, &r.rotator.to_bytes(), &trust.me.to_bytes(), scope, epoch).is_some()
+    }))
+}
+
 /// The keys delivered to this member for `epoch` on the Channel's access plane.
 async fn delivered_to_me<T: Transport + ?Sized>(transport: &T, community: &CommunityV2, trust: &Trust, channel: &ChannelId, epoch: Epoch) -> Result<Vec<[u8; 32]>, String> {
     let signer = crate::signer::active_signer()?;
@@ -187,7 +204,11 @@ pub(crate) async fn repair_channel_keys<T: Transport + ?Sized>(transport: &T, co
             continue;
         };
         if seat_proven_key(community, ch, seal.epoch, &key)? {
-            crate::log_info!("[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {})", &trust.cid_hex[..8], &chan[..8], seal.epoch, ch.epoch.0, ch.key.is_some());
+            let mints: std::collections::BTreeSet<&[u8; 32]> = minted.iter().map(|m| &m.key).collect();
+            crate::log_info!(
+                "[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {}; {} key(s) minted for that epoch)",
+                &trust.cid_hex[..8], &chan[..8], seal.epoch, ch.epoch.0, ch.key.is_some(), mints.len()
+            );
             repaired.push(ch.id);
             if let Err(e) = recover_past(transport, community, &trust, &ch.id, seal.epoch, key, minted).await {
                 crate::log_warn!("[v2:keys {}] reading channel {}'s earlier keys failed: {e}", &trust.cid_hex[..8], &chan[..8]);
