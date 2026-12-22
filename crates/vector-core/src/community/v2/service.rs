@@ -42,7 +42,7 @@ mod control_sync;
 mod guestbook_reads;
 mod guestbook_store;
 mod plane_store;
-pub(crate) use key_repair::repair_channel_keys;
+pub(crate) use key_repair::channels_to_read;
 pub use writing::{can_post, collect_writers, outbound_rumor, WriterDuty};
 pub(crate) use writing::live_writer as live_writer_of;
 pub(crate) use writing::{owe_if_departed, retract_by, hold as writing_hold, judge_arrival, rejudge_held, owe_if_moved, rejudge_page, retract_since, writers_head, sort_arrival, Arrival, Judge};
@@ -7281,6 +7281,7 @@ fn adopt_listed_keys(held: &CommunityV2, listed: &super::list::JoinMaterial) -> 
         match key_repair::seat_proven_key(held, ch, l.epoch, &key) {
             Ok(true) => {
                 seated += 1;
+                key_repair::owe_read(held, &ch.id);
                 continue;
             }
             Ok(false) => {}
@@ -7299,7 +7300,10 @@ fn adopt_listed_keys(held: &CommunityV2, listed: &super::list::JoinMaterial) -> 
             crate::db::community::advance_channel_epoch(&cid_hex, &l.id, l.epoch, &key).map(|_| ())
         };
         match taken {
-            Ok(()) => seated += 1,
+            Ok(()) => {
+                seated += 1;
+                key_repair::owe_read(held, &ch.id);
+            }
             Err(e) => crate::log_warn!("[CommunityList] a listed channel key wasn't seated: {e}"),
         }
     }
@@ -11560,7 +11564,10 @@ async fn reseal_backstop<T: Transport + ?Sized>(transport: &T, community: &Commu
     // over it would only pass the disagreement on to everyone who reads it.
     let held = match key_repair::repair_channel_keys(transport, &held).await {
         Ok(repaired) if repaired.is_empty() => held,
-        Ok(_) => crate::db::community::load_community_v2(held.id()).ok().flatten().unwrap_or(held),
+        Ok(_) => {
+            super::realtime::enqueue_follow(held.id());
+            crate::db::community::load_community_v2(held.id()).ok().flatten().unwrap_or(held)
+        }
         Err(e) => {
             crate::log_warn!("v2: the reseal backstop couldn't look up a channel's key: {e}");
             return 0;
@@ -23156,7 +23163,7 @@ mod tests {
     async fn follow_keys(bed: &TestBed, c: &CommunityV2) -> Vec<ChannelId> {
         follow_control(&bed.relay, &held_now(c)).await.unwrap();
         follow_rekeys(&bed.relay, &held_now(c), &crate::db::current_session()).await.unwrap();
-        repair_channel_keys(&bed.relay, &held_now(c)).await.unwrap()
+        key_repair::repair_channel_keys(&bed.relay, &held_now(c)).await.unwrap()
     }
 
     fn head_version(c: &CommunityV2, ch: &ChannelId) -> u64 {
@@ -23234,17 +23241,20 @@ mod tests {
         rotate(&bed, &x, &devs).await;
         let key = held_now(&x).channel(&devs).unwrap().key.unwrap();
         send_message(&bed.relay, &held_now(&x), &devs, "hello devs").await.unwrap();
+        let chat = crate::simd::hex::bytes_to_hex_32(&devs.0);
 
         // Another key at the right epoch, one past it, none past it, and none at it.
         for (epoch, wrong) in [(2, Some([0x13; 32])), (5, Some([0x13; 32])), (9, None), (2, None)] {
             bed.swap_to(&device);
             follow_keys(&bed, &x).await;
             strand(&x, &devs, epoch, wrong);
+            crate::history_gaps::prove(&chat, now_ms() / 1000, epoch);
             follow_rekeys(&bed.relay, &held_now(&x), &crate::db::current_session()).await.unwrap();
             assert_ne!(held_now(&x).channel(&devs).unwrap().key, Some(key), "no walk forward comes back from e{epoch}");
             let was = head_version(&x, &devs);
 
-            let from_there = repair_channel_keys(&bed.relay, &held_now(&x)).await.unwrap();
+            let from_there = channels_to_read(&bed.relay, &held_now(&x)).await.unwrap();
+            assert_eq!(crate::history_gaps::floor(&chat, None, now_ms() / 1000), Some(0), "what it read under another key proves nothing");
             if epoch == 5 {
                 // Nothing held at the seal's epoch: the key reads the past and the head stays.
                 assert_eq!(held_now(&x).channel(&devs).unwrap().epoch, Epoch(5));
@@ -23271,9 +23281,28 @@ mod tests {
             assert_eq!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.len(), 1);
             let ch = held_now(&x).channel(&devs).cloned().unwrap();
             assert_eq!((ch.key, ch.epoch, ch.name.as_str()), (key, Epoch(1), "Devs"));
+            assert_eq!(channels_to_read(&bed.relay, &held_now(&x)).await.unwrap(), vec![devs], "its history is read by the next pass");
+            assert!(channels_to_read(&bed.relay, &held_now(&x)).await.unwrap().is_empty(), "once");
         }
+        // An epoch on, the list's key also leads back to the one before it.
+        bed.swap_to(&owner);
+        let first = held_now(&x).channel(&devs).unwrap().key;
+        rotate(&bed, &x, &devs).await;
+        let key = held_now(&x).channel(&devs).unwrap().key;
+        republish_community_list(&bed.relay, None).await.unwrap();
+        bed.swap_to(&device);
+        follow_keys(&bed, &x).await;
+        strand(&x, &devs, 2, Some([0x13; 32]));
+        assert_eq!(sync_community_list(&bed.relay, &bed.relays).await.unwrap().keyed.len(), 1);
+        let chat = crate::simd::hex::bytes_to_hex_32(&devs.0);
+        crate::history_gaps::prove(&chat, now_ms() / 1000, 2);
+        assert_eq!(channels_to_read(&bed.relay, &held_now(&x)).await.unwrap(), vec![devs]);
+        assert_eq!(crate::history_gaps::floor(&chat, None, now_ms() / 1000), Some(0), "a catch-up before the earlier key came didn't read its epoch");
+        assert_eq!(held_now(&x).channel(&devs).unwrap().key, key);
+        assert_eq!(crate::db::community::held_epoch_key(&x.id().to_hex(), &chat, 1).unwrap(), first);
+
         // A device still on the wrong key never writes it over the right one.
-        strand(&x, &devs, 1, Some([0x13; 32]));
+        strand(&x, &devs, 2, Some([0x13; 32]));
         assert!(!list_lacks_keys(&held_now(&x)));
         republish_community_list(&bed.relay, None).await.unwrap();
         let entry = list_entry_of(&fetch_fragments(&bed.relay, &list_read_relays(&bed.relays).await).await.unwrap().unwrap().list, &x);
@@ -34954,6 +34983,12 @@ mod tests {
         assert!(crate::history_gaps::history_read(&chat).is_empty());
         crate::history_gaps::mark_history_read(&chat, ["aa".repeat(32)]);
         assert!(crate::history_gaps::history_read(&chat).contains(&"aa".repeat(32)));
+        crate::history_gaps::reread(&chat);
+        assert_eq!((crate::history_gaps::proven_epoch(&chat), crate::history_gaps::floor(&chat, None, now)), (Some(0), Some(0)), "a new key: every epoch from its start");
+        crate::history_gaps::prove(&chat, now, 3);
+        assert_eq!(crate::history_gaps::proven_epoch(&chat), Some(3), "until a catch-up proves it again");
+        crate::history_gaps::reread_if_proven(&"cd".repeat(32));
+        assert_eq!(crate::history_gaps::proven_epoch(&"cd".repeat(32)), None);
     }
 
     #[tokio::test]

@@ -93,6 +93,20 @@ pub fn prove(chat_id: &str, began: u64, epoch: u64) {
     }
 }
 
+/// `chat_id` was given a key its walks never had: what they proved was another address's silence,
+/// so the next catch-up reads every epoch from its start.
+pub fn reread(chat_id: &str) {
+    let _ = crate::db::set_sql_setting(proof_key(chat_id), "0@0".to_string());
+    save(chat_id, &[]);
+}
+
+/// [`reread`] a channel something was proven of; one never walked keeps its first look.
+pub fn reread_if_proven(chat_id: &str) {
+    if proof(chat_id).is_some() {
+        reread(chat_id);
+    }
+}
+
 fn history_read_key(chat_id: &str) -> String {
     format!("history_read:{chat_id}")
 }

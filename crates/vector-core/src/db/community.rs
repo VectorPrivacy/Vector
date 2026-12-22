@@ -167,6 +167,8 @@ pub fn seat_channel_key(
     epoch: u64,
     key: &[u8; 32],
 ) -> Result<(), String> {
+    // Before the key: cut short between the two, the history is only read again.
+    crate::history_gaps::reread_if_proven(channel_id);
     let _seal = crate::crypto::gate::sealing();
     let conn = super::get_write_connection_guard_static()?;
     let tx = conn.unchecked_transaction().map_err(|e| format!("seat channel key tx: {e}"))?;
@@ -209,6 +211,8 @@ pub fn seat_channel_key(
 /// For a key the channel's own sealed metadata proves; anything less goes through
 /// [`seat_channel_key`] or [`advance_channel_epoch`], which never replace what is held.
 pub fn reseat_channel_key(community_id: &str, channel_id: &str, epoch: u64, key: &[u8; 32]) -> Result<(), String> {
+    // Before the key: cut short between the two, the history is only read again.
+    crate::history_gaps::reread(channel_id);
     let _seal = crate::crypto::gate::sealing();
     let conn = super::get_write_connection_guard_static()?;
     let tx = conn.unchecked_transaction().map_err(|e| format!("reseat channel key tx: {e}"))?;

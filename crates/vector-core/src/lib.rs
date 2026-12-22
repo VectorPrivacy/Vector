@@ -4285,6 +4285,11 @@ impl VectorCore {
                     Err(e) => warnings.push(format!("v2 control follow failed: {e}")),
                 }
             }
+            if let Ok(Some(folded)) = crate::db::community::load_community_v2(id) {
+                if let Err(e) = crate::community::v2::service::channels_to_read(&transport, &folded).await {
+                    warnings.push(format!("v2 channel key repair failed: {e}"));
+                }
+            }
             // Banned by the freshly-folded banlist: a removal just like the rotation
             // exclusion above, and it arrives FIRST (CORD-04 §6 orders the Banlist edition
             // before the Refounding), so keying removal solely off the rotation leaves a
