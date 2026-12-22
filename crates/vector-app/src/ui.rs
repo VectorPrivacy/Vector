@@ -21191,6 +21191,7 @@ impl VectorApp {
             None
         };
         on.insert(crate::autostart::KEY, crate::autostart::enabled());
+        on.insert(crate::settings::GAME_OVERLAY.key, crate::overlay::enabled());
         #[cfg(target_os = "android")]
         on.insert("gallery_shown", !vector_media::android::storage::gallery_hidden());
         on.insert("advanced", synced.as_ref().is_some_and(|s| s.advanced));
@@ -21326,9 +21327,26 @@ impl VectorApp {
                 .detach();
                 filter
             },
+            overlay_filter: {
+                let filter = cx.new(|cx| TextInput::localised(t::settings_overlay_search, cx).with_look(settings_search_look(false)));
+                cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {
+                    if let Some(s) = app.settings.as_mut() {
+                        s.overlay_query = input.read(cx).text().to_owned();
+                    }
+                    crate::pane::notify(&app.panes.settings, cx);
+                    cx.notify();
+                })
+                .detach();
+                filter
+            },
+            overlay_query: String::new(),
+            overlay_steam: Vec::new(),
             slim_shut: Vec::new(),
             slim_scroll: gpui::ScrollHandle::new(),
         });
+        if crate::overlay::SUPPORTED {
+            self.load_overlay_games(cx);
+        }
         self.load_routing(window, cx);
         self.load_blocked(cx);
         self.load_audio(cx);
@@ -23093,6 +23111,7 @@ impl VectorApp {
                     }
                     Home::Sql(_) if self.live => backend::prefs::set_sql(key, value.to_string()),
                     Home::Presence if self.live => self.presence_setting(key, value, cx),
+                    Home::Overlay => crate::overlay::set_enabled(value),
                     Home::Synced if self.live => {
                         use vector_core::synced_prefs as sp;
                         let rx = backend::run(async move {
@@ -23289,6 +23308,10 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::CopyLogs => self.copy_logs(cx),
+            Act::OverlayGame(key, name, on) => {
+                crate::overlay::switch_game(&key, None, &name, on);
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
@@ -23587,6 +23610,29 @@ impl VectorApp {
     }
 
     /// A synced toggle shows what stuck once the save answers.
+    /// The Steam games installed here, for the overlay's list, read off the UI thread.
+    fn load_overlay_games(&mut self, cx: &mut Context<Self>) {
+        let read = cx.background_executor().spawn(async {
+            crate::steam::installed()
+                .into_iter()
+                .filter(|g| backend::steamapps::is_game(g.app))
+                .map(|g| (vector_core::presence::steam::game_id(g.app), g.name))
+                .collect::<Vec<_>>()
+        });
+        cx.spawn(async move |this, cx| {
+            let games = read.await;
+            this.update(cx, |this, cx| {
+                if let Some(s) = this.settings.as_mut() {
+                    s.overlay_steam = games;
+                    crate::pane::notify(&this.panes.settings, cx);
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     fn settle_toggle(
         &mut self,
         key: &'static str,

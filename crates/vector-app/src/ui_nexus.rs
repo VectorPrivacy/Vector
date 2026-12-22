@@ -469,6 +469,7 @@ impl VectorApp {
                     });
                 });
             }
+            Act::Overlay { key, hash, name, on } => crate::overlay::switch_game(&key, hash.as_deref(), &name, on),
             Act::AddProgram => return self.nexus_add_program(cx),
             Act::RemoveProgram(path) => {
                 crate::programs::remove(&path);

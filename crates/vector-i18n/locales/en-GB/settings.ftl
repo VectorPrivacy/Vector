@@ -577,3 +577,17 @@ settings-update-server-status = Update server answered { $status }
 settings-update-manifest-large = Update manifest too large
 # $error is why.
 settings-update-manifest-invalid = Invalid update manifest: { $error }
+
+## The Game Overlay page.
+
+settings-page-overlay = Game Overlay
+settings-section-overlay = In-Game Overlay
+    .keys = overlay in-game game games steam program programs mini app disable enable turn off hide shortcut hotkey replay clip screenshot
+settings-toggle-game-overlay = Show the overlay in games
+settings-overlay-about = Turned off, a game gets no overlay window, keeps the overlay’s shortcuts for itself, and has no clips or screenshots from Vector.
+settings-overlay-games = Games and programs
+settings-overlay-search = Search games
+# Shown under a game’s name in the list, saying what kind of game it is.
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
+settings-overlay-none = Games you play, and programs you add to the Library, show up here.
