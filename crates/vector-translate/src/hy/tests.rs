@@ -6,6 +6,7 @@ fn prompts_follow_tencents_templates() {
     assert!(prompt("zh-Hans", "en", "你好").unwrap().starts_with("将以下中文文本翻译为英语"));
     assert!(prompt("en", "zh-Hant", "hi").unwrap().starts_with("将以下英语文本翻译为繁体中文"));
     assert!(prompt("en", "xx", "hi").is_none());
+    assert!(super::worded("ja", "en", "hi", true).unwrap().starts_with("将以下日语文本翻译为英语"));
     assert_eq!(LANGUAGES.len(), 102);
 }
 

@@ -198,9 +198,15 @@ fn names(code: &str) -> Option<(&'static str, &'static str)> {
 /// Tencent's default translation prompt, in Chinese when Chinese is on either side, naming the
 /// language translated from: left to guess, the model misreads short lines ("takk" as "call").
 pub fn prompt(from: &str, to: &str, text: &str) -> Option<String> {
+    worded(from, to, text, false)
+}
+
+/// [`prompt`], in Chinese whatever the pair when `chinese`: asked in English, the 7B often hands
+/// Japanese back untranslated.
+fn worded(from: &str, to: &str, text: &str, chinese: bool) -> Option<String> {
     let (from, to) = (code(from)?, code(to)?);
     let ((src_en, src_zh), (en, zh)) = (names(from)?, names(to)?);
-    Some(if from.starts_with("zh") || to.starts_with("zh") {
+    Some(if chinese || from.starts_with("zh") || to.starts_with("zh") {
         format!("将以下{src_zh}文本翻译为{zh}，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}")
     } else {
         format!("Translate the following {src_en} text into {en}. Note that you should only output the translated result without any additional explanation:\n\n{text}")
@@ -239,8 +245,8 @@ impl Hy {
 
     /// `text` from `from` into `to`, greedy, as Tencent's recommended decoding without sampling.
     pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
-        let p = prompt(from, to, text).ok_or(UNSUPPORTED)?;
         let m = &mut self.model;
+        let p = worded(from, to, text, m.is_7b()).ok_or(UNSUPPORTED)?;
         let ids = m.prompt_ids(&p);
         let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
         if budget < 8 {

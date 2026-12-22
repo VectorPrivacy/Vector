@@ -456,6 +456,11 @@ impl Model {
         }
     }
 
+    /// Tencent's 7B, told apart by having no user token.
+    pub fn is_7b(&self) -> bool {
+        self.user.is_none()
+    }
+
     /// `text` as the one user turn the model answers.
     pub fn prompt_ids(&self, text: &str) -> Vec<u32> {
         let mut ids = vec![self.bos];
