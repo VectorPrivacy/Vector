@@ -77,4 +77,4 @@ settings-translate-hy-measuring = Checking this device's speed…
 # A larger, better model offered under High Quality on devices with the memory for it.
 settings-translate-hy-best = Highest Quality
 # Under Highest Quality. $size is like "3 GB".
-settings-translate-hy-best-detail = Best accuracy for fully universal communication. Uses High Quality when your graphics memory is busy. One download of { $size }.
+settings-translate-hy-best-detail = Best accuracy for fully universal communication in 102 languages. One download of { $size }.

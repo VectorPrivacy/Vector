@@ -145,7 +145,7 @@ fn apply_hy() {
     let Some(tr) = translator() else { return };
     let config = match (hy_device(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
         (Some(device), true) => {
-            let best = hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No);
+            let best = hy_chosen() && hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No);
             Some(hy::service::Config { path: tr.store().hy_path(), device, best: best.then(|| tr.store().hy_best_path()) })
         }
         _ => None,
@@ -217,7 +217,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Removes Hy's model; the speed measured stays, as it's the device's.
+/// Removes Hy's models; the speed measured stays, as it's the device's.
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
     tr.set_hy(None);

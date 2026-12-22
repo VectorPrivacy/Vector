@@ -1348,9 +1348,11 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     ));
     #[cfg(not(target_family = "wasm"))]
     if hy_shown {
-        col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen, hy_recommended, on)));
-        if tr::hy_best_offered() && tr::hy_installed() && tr::hy_fit() != Some(vector_translate::hy::Fit::No) {
-            col = col.child(div().mt(px(6.)).child(best_card(s, on)));
+        let best_shown = tr::hy_best_offered() && tr::hy_installed() && tr::hy_fit() != Some(vector_translate::hy::Fit::No);
+        let best_chosen = best_shown && hy_chosen && tr::hy_best_installed() && tr::hy_best_on() && tr::hy_best_fit() != Some(vector_translate::hy::Fit::No);
+        col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen && !best_chosen, hy_recommended, on)));
+        if best_shown {
+            col = col.child(div().mt(px(6.)).child(best_card(s, best_chosen, on)));
         }
     }
     #[cfg(target_family = "wasm")]
@@ -1567,7 +1569,7 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
             .items_center()
             .gap(px(6.))
             .flex_shrink_0()
-            .child(remove())
+            .when(s.translate.best_busy.is_none(), |d| d.child(remove()))
             .when(usable, |d| d.child(check_mark(chosen)))
             .into_any_element(),
     };
@@ -1612,12 +1614,11 @@ fn model_progress(p: &std::sync::atomic::AtomicU32) -> AnyElement {
 
 /// The Highest Quality model, under High Quality: get it, then switch it on and off or remove it.
 #[cfg(not(target_family = "wasm"))]
-fn best_card(s: &Settings, on: &OnAct) -> AnyElement {
+fn best_card(s: &Settings, chosen: bool, on: &OnAct) -> AnyElement {
     use crate::backend::translate as tr;
     use vector_translate::hy::{BEST, Fit};
     let size = crate::media::format_bytes_with(BEST.size as f64, 1, false);
     let installed = tr::hy_best_installed();
-    let chosen = installed && tr::hy_best_on();
     let fit = tr::hy_best_fit();
     let mut note: Option<SharedString> = match fit {
         Some(Fit::Slower) if installed => Some(t::settings_translate_hy_slower()),
@@ -1647,7 +1648,7 @@ fn best_card(s: &Settings, on: &OnAct) -> AnyElement {
         t::settings_translate_hy_best_detail(size),
         note,
         Some(right),
-        usable.then_some((Act::TranslateHyBest as fn(bool) -> Act, !chosen)),
+        (usable && !chosen).then_some((Act::TranslateHyBest as fn(bool) -> Act, true)),
         on,
     )
 }

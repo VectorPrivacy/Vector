@@ -23061,6 +23061,9 @@ impl VectorApp {
             }
             Act::TranslateEngine(hy) => {
                 backend::translate::choose_hy(hy);
+                if hy {
+                    backend::translate::choose_hy_best(false);
+                }
                 crate::pane::notify(&self.panes.timeline, cx);
             }
             Act::Toggle(key, value) => {
@@ -23607,7 +23610,13 @@ impl VectorApp {
             Act::TranslateHyGet => self.hy_get(false, cx),
             Act::TranslateHyBestGet => self.hy_best_get(cx),
             Act::TranslateHyBestRemove => backend::translate::hy_best_remove(),
-            Act::TranslateHyBest(on) => backend::translate::choose_hy_best(on),
+            Act::TranslateHyBest(on) => {
+                backend::translate::choose_hy_best(on);
+                if on {
+                    backend::translate::choose_hy(true);
+                }
+                crate::pane::notify(&self.panes.timeline, cx);
+            }
             Act::Link(key) => self.open_web(match key {
                 "donate" => "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/more/donations",
                 "gitbook" => "https://docs.vectorapp.io",
