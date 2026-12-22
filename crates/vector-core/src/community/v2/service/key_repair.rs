@@ -218,8 +218,7 @@ pub(crate) async fn repair_channel_keys<T: Transport + ?Sized>(transport: &T, co
         if seat_proven_key(community, ch, seal.epoch, &key)? {
             let mints: std::collections::BTreeSet<&[u8; 32]> = minted.iter().map(|m| &m.key).collect();
             // A warning, so a release build's log keeps it: a device was off its key.
-            crate::log_warn!(
-                "[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {}; {} key(s) minted for that epoch)",
+            crate::log_warn!("[v2:keys {}] channel {} put back on the key its details are sealed with: epoch {} (held epoch {}, key: {}; {} key(s) minted for that epoch)",
                 &trust.cid_hex[..8], &chan[..8], seal.epoch, ch.epoch.0, ch.key.is_some(), mints.len()
             );
             repaired.push(ch.id);

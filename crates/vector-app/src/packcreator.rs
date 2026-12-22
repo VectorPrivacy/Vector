@@ -499,14 +499,10 @@ impl EmojiPicker {
         {
             return;
         }
-        self.pick_into_creator(cfg!(target_os = "macos"), true, window, cx);
-    }
-
-    /// The system picker, its answer taken in. Only macOS offers files and folders at once.
-    fn pick_into_creator(&mut self, directories: bool, files: bool, window: &mut Window, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
-            files,
-            directories,
+            files: true,
+            // Only macOS offers files and folders in one picker.
+            directories: cfg!(target_os = "macos"),
             multiple: true,
             filters: crate::pickers::pack_emoji(),
             prompt: None,
@@ -712,7 +708,7 @@ impl EmojiPicker {
         cr.name.clone().update(cx, |n, cx| n.set_text(&name, cx));
         cx.spawn(async move |this, cx| {
             for (id, bytes) in added {
-                let preview = cx.background_executor().spawn(async move { still_preview(&bytes) }).await;
+                let preview = cx.background_executor().spawn(async move { crate::packimport::thumbnail(&bytes) }).await;
                 this.update(cx, |this, cx| {
                     if let Some(e) = this.creator.as_mut().and_then(|cr| cr.emojis.iter_mut().find(|e| e.id == id)) {
                         e.preview = preview;
@@ -1622,9 +1618,10 @@ impl EmojiPicker {
             })
             .text_color(if dragover { c(PRIMARY) } else { white_a(0.7) })
             .flex()
+            .flex_col()
             .items_center()
             .justify_center()
-            .gap(px(4.))
+            .gap(px(3.))
             .text_size(px(13.))
             .font_weight(FontWeight::MEDIUM)
             .when(dz_disabled, |d| d.opacity(0.4))
@@ -1647,15 +1644,30 @@ impl EmojiPicker {
                     }))
             })
             .child(
-                svg()
-                    .path("icons/plus-circle.svg")
-                    .size(px(20.))
-                    .text_color(if dragover { c(PRIMARY) } else { white_a(0.7) }),
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(4.))
+                    .child(
+                        svg()
+                            .path("icons/plus-circle.svg")
+                            .size(px(20.))
+                            .text_color(if dragover { c(PRIMARY) } else { white_a(0.7) }),
+                    )
+                    .child(if at_cap {
+                        t::packs_upload_full(cr.max)
+                    } else {
+                        t::packs_upload()
+                    }),
             )
-            .child(if at_cap {
-                t::packs_upload_full(cr.max)
-            } else {
-                t::packs_upload()
+            .when(!at_cap, |d| {
+                let drags = !cfg!(any(target_os = "android", target_family = "wasm"));
+                d.child(
+                    div()
+                        .text_size(px(11.))
+                        .text_color(white_a(0.45))
+                        .child(if drags { t::packs_upload_drop() } else { t::packs_upload_many() }),
+                )
             });
 
         let waiting = cr.emojis.iter().filter(|e| cr.failed.contains_key(&e.id)).count();
@@ -1667,23 +1679,6 @@ impl EmojiPicker {
                 .justify_center()
                 .on_click(cx.listener(|this, _, _, cx| this.close_creator(cx).detach()))
         });
-        // macOS's picker takes folders already; elsewhere they need asking for on their own.
-        let folder = (!cfg!(any(target_os = "android", target_family = "wasm")) && !dz_disabled).then(|| {
-            div()
-                .id("creator-folder")
-                .mb(px(12.))
-                .text_center()
-                .text_size(px(12.))
-                .text_color(white_a(0.45))
-                .cursor_pointer()
-                .hover(|s| s.text_color(c(PRIMARY)))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    let zips = cfg!(target_os = "macos");
-                    this.pick_into_creator(true, zips, window, cx)
-                }))
-                .child(t::packs_import_folder())
-        });
-
         div()
             .id("creator-scroll")
             .size_full()
@@ -1699,8 +1694,7 @@ impl EmojiPicker {
                     .child(head)
                     .child(grid)
                     .children(retry)
-                    .child(dropzone)
-                    .children(folder),
+                    .child(dropzone),
             )
             .into_any_element()
     }
@@ -2071,11 +2065,6 @@ impl Creator {
 
 fn gone_message() -> SharedString {
     t::packs_emoji_gone()
-}
-
-fn still_preview(bytes: &[u8]) -> Option<Arc<RenderImage>> {
-    let ext = vector_core::crypto::extension_from_mime(vector_core::crypto::mime_from_magic_bytes(bytes));
-    crate::media::decode_as(bytes, &ext, (160, 160), true).map(|(i, _, _)| Arc::new(i))
 }
 
 async fn upload_retrying(bytes: Arc<Vec<u8>>, icon: bool) -> Result<String, String> {

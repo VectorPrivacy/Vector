@@ -19452,6 +19452,11 @@ impl VectorApp {
                     app.pack_details = None;
                     cx.notify();
                 }
+                crate::packdetails::Act::Copy => {
+                    if let Some(n) = app.pack_details.as_ref().map(|d| d.naddr.clone()) {
+                        app.on_pack(crate::packs::Act::Copy(n), cx);
+                    }
+                }
                 crate::packdetails::Act::Toggle => {
                     if let Some(n) = app.pack_details.as_ref().map(|d| d.naddr.clone()) {
                         app.on_pack(crate::packs::Act::Toggle(n), cx);
