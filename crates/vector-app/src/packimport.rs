@@ -483,7 +483,7 @@ impl Import {
             _ if item.renamed => (Some(t::packs_import_renamed()), false),
             _ => (None, false),
         };
-        let small = |id: &'static str, label: SharedString| dialog_button(id, label, false).px(px(12.)).py(px(7.)).text_size(px(12.));
+        let small = |id: &'static str, label: SharedString| dialog_button(id, label, false).flex().justify_center().px(px(12.)).py(px(7.)).text_size(px(12.));
         bar.child(
             div()
                 .size(px(72.))

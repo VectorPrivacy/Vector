@@ -1113,6 +1113,7 @@ pub fn pane(
                     let tr = crate::translation::offered(tr, crate::translation::Field::Bio, &s.npub, &about, mine);
                     bio(store, Some(media), &s.npub, &about, tr, crate::inline::Look::new(INTER, 14., 24., c(TEXT)))
                         .centre()
+                        .selectable_alone(0, &s.npub)
                         .id("profile-description")
                         .on_click(Rc::new(move |t, w, cx| match t {
                             crate::inline::Target::Mention(npub) => on(Act::Mention(npub.to_string()), w, cx),

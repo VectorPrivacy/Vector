@@ -600,10 +600,13 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "hy" => {
             let mut p = rest.splitn(3, ':').map(str::to_string);
             if let (Some(from), Some(to), Some(text), Some(dir)) = (p.next(), p.next(), p.next(), std::env::var_os("VECTOR_TRANSLATION_DIR")) {
-                let path = std::path::PathBuf::from(dir).join("hy/Hy-MT3-1.8B-Q4_0.gguf");
+                let dir = std::path::PathBuf::from(dir).join("hy");
+                let path = dir.join(vector_translate::hy::FILE.name);
+                // With the 7B beside it, that runs while there's room, as in the app.
+                let best = Some(dir.join(vector_translate::hy::BEST.name)).filter(|p| p.exists());
                 let device = crate::backend::translate::hy_candidate().unwrap_or(vector_translate::hy::Device::Gpu);
                 let svc = vector_translate::hy::service::Service::default();
-                svc.configure(Some(vector_translate::hy::service::Config { path, device }));
+                svc.configure(Some(vector_translate::hy::service::Config { path, device, best }));
                 let t0 = web_time::Instant::now();
                 svc.submit(from, to, text, Box::new(move |r| eprintln!("[devctl] hy: {:?} {} ms", r, t0.elapsed().as_millis()))); // i18n-exempt: dev log
                 std::mem::forget(svc);

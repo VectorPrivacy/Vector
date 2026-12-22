@@ -198,17 +198,38 @@ impl Store {
         Sink::create(&*self.disk, &self.hy_path(), &crate::hy::FILE)
     }
 
+    /// Where the Highest Quality model lives, beside [`Self::hy_path`].
+    #[cfg(feature = "hy")]
+    pub fn hy_best_path(&self) -> PathBuf {
+        self.root.join("hy").join(crate::hy::BEST.name)
+    }
+
+    #[cfg(feature = "hy")]
+    pub fn has_hy_best(&self) -> bool {
+        self.whole(&self.hy_best_path(), &crate::hy::BEST)
+    }
+
+    #[cfg(feature = "hy")]
+    pub fn hy_best_sink(&self) -> std::io::Result<Sink> {
+        Sink::create(&*self.disk, &self.hy_best_path(), &crate::hy::BEST)
+    }
+
+    #[cfg(feature = "hy")]
+    pub fn remove_hy_best(&self) {
+        self.disk.remove_file(&self.hy_best_path());
+    }
+
     /// Removes Hy's folder, and any model a newer build no longer pins.
     #[cfg(feature = "hy")]
     pub fn remove_hy(&self) -> std::io::Result<()> {
         self.disk.remove_dir(&self.root.join("hy"))
     }
 
-    /// Hy files other than the one pinned, left by an older build.
+    /// Hy files other than those pinned, left by an older build.
     #[cfg(feature = "hy")]
     pub fn stale_hy(&self) -> Vec<PathBuf> {
         let dir = self.root.join("hy");
-        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name).map(|n| dir.join(n)).collect()
+        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name).map(|n| dir.join(n)).collect()
     }
 
     pub fn lid_sink(&self) -> std::io::Result<Sink> {
