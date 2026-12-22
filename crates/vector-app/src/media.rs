@@ -2041,6 +2041,11 @@ pub fn decode(bytes: &[u8], ext: &str, max: (u32, u32)) -> Option<(RenderImage, 
 /// `decode`, or with `still` an animation's first frame alone.
 pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Option<(RenderImage, u32, u32)> {
     let _trim = crate::trim::OnDrop;
+    #[cfg(not(target_family = "wasm"))]
+    // i18n-exempt: log format
+    let _crumb = (bytes.len() > 64 * 1024)
+        // i18n-exempt: log format
+        .then(|| crate::applog::Crumbed::new(format_args!("decode {ext} {} bytes into {}x{}", bytes.len(), max.0, max.1)));
     if ext != "svg"
         && crate::heif::sniff(bytes)
         && let Some(d) = heif(bytes, max, still)

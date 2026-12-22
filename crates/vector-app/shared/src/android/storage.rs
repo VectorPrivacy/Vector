@@ -86,6 +86,23 @@ pub fn public_dir() -> Option<String> {
     .ok()
 }
 
+/// For test builds: why recent runs ended and what the system logged of a crash, if it keeps either.
+pub fn last_exit() -> Option<String> {
+    with_android_context(|env, activity| {
+        let cls = load_class(env, activity, "io/vectorapp/VectorFiles")?;
+        let res = env
+            .call_static_method(&cls, "lastExit", "(Landroid/content/Context;)Ljava/lang/String;", &[JValue::Object(activity)])
+            .map_err(|e| format!("lastExit: {:?}", e))?
+            .l()
+            .map_err(|e| format!("lastExit obj: {:?}", e))?;
+        if res.is_null() {
+            return Err("no exit record".to_string());
+        }
+        Ok(env.get_string(&JString::from(res)).map_err(|e| format!("lastExit str: {:?}", e))?.into())
+    })
+    .ok()
+}
+
 /// A picked document (`content://`), opened for writing from its first byte.
 pub fn open_for_write(uri: &str) -> Result<std::fs::File, String> {
     let fd = with_android_context(|env, activity| {
