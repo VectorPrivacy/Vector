@@ -1736,7 +1736,7 @@ pub fn file_type(extension: &str) -> (&'static str, gpui::SharedString) {
         "flac" => ("mic-on", t::file_type_audio_clip),
         "ogg" => ("mic-on", t::file_type_audio_clip),
         "wma" => ("mic-on", t::file_type_audio_clip),
-        "opus" => ("mic-on", t::file_type_audio_clip),
+        "oga" | "opus" => ("mic-on", t::file_type_audio_clip),
         "ape" => ("mic-on", t::file_type_audio_clip),
         "wv" => ("mic-on", t::file_type_audio_clip),
         "aup" => ("mic-on", t::file_type_audacity_project),

@@ -187,7 +187,10 @@ async function opusToWav(b) {
 }
 let oggOpus = null;
 async function playable(bytes, mime) {
-    if (!isOgg(bytes) || typeof AudioDecoder !== 'function') return [bytes, mime];
+    if (!isOgg(bytes)) return [bytes, mime];
+    // A .opus file's own type is one some browsers refuse for the Ogg it is.
+    mime = 'audio/ogg';
+    if (typeof AudioDecoder !== 'function') return [bytes, mime];
     oggOpus ??= new Audio().canPlayType('audio/ogg; codecs=opus') !== '';
     if (oggOpus) return [bytes, mime];
     try { return [await opusToWav(bytes), 'audio/wav']; } catch { return [bytes, mime]; }

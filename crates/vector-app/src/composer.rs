@@ -105,6 +105,8 @@ pub struct TextInput {
     is_selecting: bool,
     /// The right-click edit menu, open at this window point.
     menu: Option<Point<Pixels>>,
+    /// The edit menu is drawn above everything, for a field inside a floating card.
+    lift_menu: bool,
     look: Look,
     /// Enter keeps the text (a login field's caller reads and clears it).
     clear_on_submit: bool,
@@ -2288,7 +2290,7 @@ impl Render for TextInput {
         let menu = self.menu.map(|at| {
             let (pick, close) = (cx.entity().downgrade(), cx.entity().downgrade());
             // Laid over the whole window, so a press anywhere outside the rows closes it.
-            gpui::anchored().position(point(px(0.), px(0.))).child(
+            let menu = gpui::anchored().position(point(px(0.), px(0.))).child(
                 div().relative().w(window.viewport_size().width).h(window.viewport_size().height).child(crate::kit::context_menu(
                     at,
                     &self.edit_menu(),
@@ -2311,7 +2313,8 @@ impl Render for TextInput {
                             .ok();
                     },
                 )),
-            )
+            );
+            if self.lift_menu { gpui::deferred(menu).with_priority(4).into_any_element() } else { menu.into_any_element() }
         });
         let bar = self.fmt_bar(window, cx);
         let role = if self.look.masked {
@@ -2515,6 +2518,7 @@ impl TextInput {
             reveal: false,
             is_selecting: false,
             menu: None,
+            lift_menu: false,
             look: Look::default(),
             clear_on_submit: true,
             submit_empty: false,

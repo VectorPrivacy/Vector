@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use gpui::prelude::*;
 use web_time::Instant;
-use gpui::{AnyElement, Anchor, Bounds, Context, Hsla, MouseButton, Pixels, Point, RenderImage, SharedString, Window, div, point, px};
+use gpui::{AnyElement, Anchor, Bounds, Context, Entity, FocusHandle, Focusable, Hsla, MouseButton, Pixels, Point, RenderImage, SharedString, Subscription, Window, div, point, px};
 
-use super::TextInput;
+use super::{CancelInput, InputChanged, SendText, TextInput, Undo};
 use crate::marks::{self, Paint};
 use crate::theme::*;
 
@@ -127,6 +127,15 @@ pub enum Act {
     Colors,
 }
 
+/// A colour code being typed over its label.
+struct HexEdit {
+    input: Entity<TextInput>,
+    focus: FocusHandle,
+    /// The colour it opened on, for Escape.
+    before: [f32; 3],
+    _subs: [Subscription; 3],
+}
+
 /// The bar's own state; the selection and text stay the input's.
 pub struct Bar {
     pub page: Page,
@@ -136,6 +145,7 @@ pub struct Bar {
     ends: [[f32; 3]; 2],
     end: usize,
     drag: Option<Drag>,
+    hex: Option<HexEdit>,
     /// An undo step is already open for the colour being dragged.
     live: bool,
     /// The selection this bar last wrote, so an edit from elsewhere closes the step.
@@ -189,6 +199,7 @@ impl Default for Bar {
             ends: [[330., 0.55, 1.], [200., 0.7, 1.]],
             end: 0,
             drag: None,
+            hex: None,
             live: false,
             wrote: None,
             placed: None,
@@ -204,6 +215,7 @@ impl Bar {
     fn reset(&mut self) {
         self.page = Page::Bar;
         self.drag = None;
+        self.hex = None;
         self.live = false;
         self.placed = None;
         self.motion = Motion::default();
@@ -237,6 +249,26 @@ fn hsv_of(rgb: [u8; 3], keep_hue: f32) -> [f32; 3] {
 
 fn hex_of(rgb: [u8; 3]) -> String {
     format!("#{:02x}{:02x}{:02x}", rgb[0], rgb[1], rgb[2])
+}
+
+/// A typed or pasted code: `#66ffe6`, `66FFE6`, `#6fe` or `6fe`, as CSS writes them.
+fn parse_code(text: &str) -> Option<[u8; 3]> {
+    let t = text.trim().trim_end_matches(';').trim_start_matches('#');
+    if !t.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let v = u32::from_str_radix(t, 16).ok()?;
+    match t.len() {
+        6 => Some([(v >> 16) as u8, (v >> 8) as u8, v as u8]),
+        3 => Some([(v >> 8) as u8, (v >> 4) as u8 & 0xf, v as u8 & 0xf].map(|n| (n & 0xf) * 17)),
+        _ => None,
+    }
+}
+
+/// Whether more typing could still make `text` a code.
+fn may_be_code(text: &str) -> bool {
+    let t = text.trim().trim_end_matches(';').trim_start_matches('#');
+    t.len() <= 6 && t.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
 fn hsla(rgb: [u8; 3]) -> Hsla {
@@ -296,7 +328,8 @@ impl TextInput {
             && !self.selected_range.is_empty()
             && !self.is_selecting
             && self.marked_range.is_none()
-            && self.focus_handle.is_focused(window)
+            && (self.focus_handle.is_focused(window)
+                || self.fmt.as_ref().and_then(|f| f.hex.as_ref()).is_some_and(|h| h.focus.is_focused(window)))
             && self.content.get(self.selected_range.clone()).is_some_and(|s| s.chars().any(|c| !c.is_whitespace()))
     }
 
@@ -326,6 +359,10 @@ impl TextInput {
         if let Some(f) = self.fmt.as_mut() {
             if f.motion.left.is_some() {
                 f.reset();
+            }
+            // Focus taken by something else ends the edit.
+            if f.hex.as_ref().is_some_and(|h| !h.focus.is_focused(window)) {
+                f.hex = None;
             }
         }
         let sel = self.selected_range.clone();
@@ -370,6 +407,7 @@ impl TextInput {
     fn fmt_leaving(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let f = self.fmt.as_mut()?;
         f.drag = None;
+        f.hex = None;
         f.live = false;
         let shot = f.motion.last.clone()?;
         let t = progress(*f.motion.left.get_or_insert_with(Instant::now), LEAVE_SECS);
@@ -672,6 +710,150 @@ impl TextInput {
         if let Some(p) = self.fmt_current() {
             self.fmt_paint(p, window, cx);
         }
+    }
+
+    /// Turns a colour code into a field, its text picked so a paste replaces it.
+    fn fmt_hex_open(&mut self, end: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.fmt.as_mut() else { return };
+        if f.page == Page::Gradient {
+            f.end = end;
+        }
+        let before = self.fmt_colour();
+        let code = hex_of(rgb_of(before));
+        let input = cx.new(|cx| {
+            let look = super::Look {
+                size: px(11.),
+                line_height: px(14.),
+                color: c(0xffffff),
+                ..crate::kit::field_look()
+            };
+            let mut t = TextInput::new("#000000", cx).with_look(look).max_chars(16).keep_on_submit();
+            t.set_text(&code, cx);
+            t.selected_range = 0..t.content.len();
+            t.lift_menu = true;
+            t
+        });
+        let typed = cx.subscribe_in(&input, window, |this, input, _: &InputChanged, window, cx| {
+            // The short form waits for Enter: it is also the first half of a long one.
+            let text = input.read(cx).content.trim().trim_end_matches(';').trim_start_matches('#').to_string();
+            if let Some(rgb) = parse_code(&text).filter(|_| text.len() == 6) {
+                this.fmt_hex_apply(rgb, window, cx);
+            }
+        });
+        let entered = cx.subscribe_in(&input, window, |this, _, _: &SendText, window, cx| {
+            this.fmt_hex_commit(true, window, cx);
+            this.fmt_hex_close(window, cx);
+        });
+        let escaped = cx.subscribe_in(&input, window, |this, _, _: &CancelInput, window, cx| this.fmt_hex_cancel(window, cx));
+        let focus = input.focus_handle(cx);
+        window.focus(&focus, cx);
+        if let Some(f) = self.fmt.as_mut() {
+            f.drag = None;
+            f.live = false;
+            f.hex = Some(HexEdit { input, focus, before, _subs: [typed, entered, escaped] });
+        }
+        cx.notify();
+    }
+
+    /// One edit is one undo step, however many codes it passes through.
+    fn fmt_hex_apply(&mut self, rgb: [u8; 3], window: &mut Window, cx: &mut Context<Self>) {
+        let hsv = self.fmt_colour();
+        self.fmt_set(hsv_of(rgb, hsv[0]), window, cx);
+        if let Some(f) = self.fmt.as_mut() {
+            f.live = true;
+        }
+    }
+
+    /// Applies what the field holds. `entered` also paints a code left as it was.
+    fn fmt_hex_commit(&mut self, entered: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(h) = self.fmt.as_ref().and_then(|f| f.hex.as_ref()) else { return };
+        let Some(rgb) = parse_code(&h.input.read(cx).content) else { return };
+        let changed = rgb != rgb_of(self.fmt_colour());
+        if changed || (entered && self.fmt_current() != marks::painted(&self.content, &self.selected_range)) {
+            self.fmt_hex_apply(rgb, window, cx);
+        }
+    }
+
+    fn fmt_hex_close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(f) = self.fmt.as_mut() {
+            f.hex = None;
+            f.live = false;
+        }
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    fn fmt_hex_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(f) = self.fmt.as_ref() else { return };
+        let (Some(before), wrote) = (f.hex.as_ref().map(|h| h.before), f.live) else { return };
+        if wrote {
+            self.undo(&Undo, window, cx);
+        }
+        let sel = self.selected_range.clone();
+        if let Some(f) = self.fmt.as_mut() {
+            if f.page == Page::Gradient {
+                f.ends[f.end] = before;
+            } else {
+                f.solo = before;
+            }
+            f.wrote = Some(sel);
+        }
+        self.fmt_hex_close(window, cx);
+    }
+
+    /// The code of gradient end `end` (0 for a single colour): a label until pressed.
+    fn fmt_code(&self, end: usize, code: String, cx: &mut Context<Self>) -> AnyElement {
+        let editing = self.fmt.as_ref().and_then(|f| f.hex.as_ref().filter(|_| f.page != Page::Gradient || f.end == end));
+        let Some(h) = editing else {
+            return div()
+                .id(SharedString::from(format!("fmt-hex-{end}")))
+                .role(gpui::Role::Button)
+                .aria_label(SharedString::from(format!("{} {code}", crate::t::composer_fmt_hex())))
+                .h(px(20.))
+                .px(px(5.))
+                .flex()
+                .items_center()
+                .rounded(px(5.))
+                .cursor_text()
+                .hover(|d| d.bg(white_a(0.08)).text_color(c(0xffffff)))
+                .tooltip(crate::kit::tooltip(crate::t::composer_fmt_hex()))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        window.prevent_default();
+                        this.fmt_hex_open(end, window, cx);
+                    }),
+                )
+                .child(SharedString::from(code))
+                .into_any_element();
+        };
+        let bad = !may_be_code(&h.input.read(cx).content);
+        let out = cx.entity().downgrade();
+        div()
+            .w(px(66.))
+            .h(px(20.))
+            .px(px(5.))
+            .flex()
+            .items_center()
+            .rounded(px(5.))
+            .bg(c(0x1e1e1e))
+            .border_1()
+            .border_color(if bad { ca(0xf0, 0x48, 0x48, 1.) } else { c(0x4a4c4e) })
+            .on_mouse_down_out(move |_, window, cx| {
+                out.update(cx, |this, cx| {
+                    let Some(h) = this.fmt.as_ref().and_then(|f| f.hex.as_ref()) else { return };
+                    // The field's own edit menu lies outside its box.
+                    if h.input.read(cx).menu.is_some() {
+                        return;
+                    }
+                    this.fmt_hex_commit(false, window, cx);
+                    this.fmt_hex_close(window, cx);
+                })
+                .ok();
+            })
+            .child(h.input.clone())
+            .into_any_element()
     }
 
     fn fmt_drag(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -1142,14 +1324,21 @@ impl TextInput {
     }
 
     /// The colour as the people reading it see it, once their readability floor is applied.
-    fn fmt_preview(&self) -> AnyElement {
+    fn fmt_preview(&self, cx: &mut Context<Self>) -> AnyElement {
         let sample = crate::t::composer_fmt_sample();
         let paint = self.fmt_current();
-        let (hex, tint) = match &paint {
-            Some(Paint::Gradient(a, b)) => (format!("{a} → {b}"), None::<Hsla>),
-            Some(Paint::Solid(h)) => (h.clone(), Some(crate::textcolor::swatch(h))),
-            _ => (String::new(), None),
+        let (codes, tint) = match &paint {
+            Some(Paint::Gradient(a, b)) => (vec![a.clone(), b.clone()], None::<Hsla>),
+            Some(Paint::Solid(h)) => (vec![h.clone()], Some(crate::textcolor::swatch(h))),
+            _ => (Vec::new(), None),
         };
+        let mut shown = div().flex().items_center().text_size(px(11.)).text_color(c(0x757575));
+        for (i, code) in codes.into_iter().enumerate() {
+            if i > 0 {
+                shown = shown.child("→");
+            }
+            shown = shown.child(self.fmt_code(i, code, cx));
+        }
         let body = match (&paint, tint) {
             (_, Some(t)) => div().text_color(t).child(sample).into_any_element(),
             (Some(Paint::Gradient(a, b)), _) => {
@@ -1162,11 +1351,12 @@ impl TextInput {
             .items_center()
             .justify_between()
             .h(px(30.))
-            .px(px(10.))
+            .pl(px(10.))
+            .pr(px(5.))
             .rounded(px(8.))
             .bg(c(0x101010))
             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(body))
-            .child(div().text_size(px(11.)).text_color(c(0x757575)).child(SharedString::from(hex)))
+            .child(shown)
             .into_any_element()
     }
 
@@ -1180,7 +1370,7 @@ impl TextInput {
             .gap(px(14.))
             .child(head)
             .child(picker)
-            .child(self.fmt_preview())
+            .child(self.fmt_preview(cx))
             .child(self.fmt_follow(cx))
             .into_any_element()
     }
@@ -1267,7 +1457,7 @@ impl TextInput {
             .child(bar)
             .child(presets)
             .child(picker)
-            .child(self.fmt_preview())
+            .child(self.fmt_preview(cx))
             .child(self.fmt_follow(cx))
             .into_any_element()
     }
@@ -1347,6 +1537,31 @@ mod tests {
     fn hex_reads_back() {
         assert_eq!(hex_of([240, 72, 72]), "#f04848");
         assert_eq!(rgb_from_hex("#f04848"), [240, 72, 72]);
+    }
+
+    #[test]
+    fn typed_codes_read_long_short_and_bare() {
+        for text in ["#66ffe6", "66FFE6", "  #66ffe6;\t", "#6fe", "6FE"] {
+            let want = if text.trim().trim_start_matches('#').len() == 3 { [0x66, 0xff, 0xee] } else { [0x66, 0xff, 0xe6] };
+            assert_eq!(parse_code(text), Some(want), "{text:?}");
+        }
+        for text in ["", "#", "66ff", "#66ffe6ff", "+6ffe6", "#66ffg6", "teal"] {
+            assert_eq!(parse_code(text), None, "{text:?}");
+        }
+        assert!(may_be_code("#66f") && may_be_code("#66ff") && may_be_code(""));
+        assert!(!may_be_code("#66fg") && !may_be_code("#66ffe6f"));
+    }
+
+    #[test]
+    fn every_code_survives_the_picker() {
+        for r in (0..=255).step_by(5) {
+            for g in (0..=255).step_by(3) {
+                for b in 0..=255u8 {
+                    let rgb = [r as u8, g as u8, b];
+                    assert_eq!(rgb_of(hsv_of(rgb, 170.)), rgb);
+                }
+            }
+        }
     }
 
     #[test]
