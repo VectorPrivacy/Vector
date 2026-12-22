@@ -23605,6 +23605,9 @@ impl VectorApp {
             }
             Act::TranslateHyRemove => backend::translate::hy_remove(),
             Act::TranslateHyGet => self.hy_get(false, cx),
+            Act::TranslateHyBestGet => self.hy_best_get(cx),
+            Act::TranslateHyBestRemove => backend::translate::hy_best_remove(),
+            Act::TranslateHyBest(on) => backend::translate::choose_hy_best(on),
             Act::Link(key) => self.open_web(match key {
                 "donate" => "https://vector-privacy.gitbook.io/vector-privacy/vector-messenger/more/donations",
                 "gitbook" => "https://docs.vectorapp.io",

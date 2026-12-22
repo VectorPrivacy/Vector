@@ -98,7 +98,7 @@ fn translate(args: &[String]) {
     #[cfg(feature = "hy")]
     if mode != "firefox" {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        t.set_hy(Some(vector_translate::hy::service::Config { path: store.hy_path(), device: vector_translate::hy::Device::Cpu { threads } }));
+        t.set_hy(Some(vector_translate::hy::service::Config { path: store.hy_path(), device: vector_translate::hy::Device::Cpu { threads }, best: None }));
         t.set_prefer_hy(true);
     }
     let hist = histories(&lines);

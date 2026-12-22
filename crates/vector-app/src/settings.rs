@@ -640,6 +640,9 @@ pub struct TranslateView {
     /// Hy's model on its way, 0 to 1000; at 1000 the device is being measured.
     pub hy_busy: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
     pub hy_failed: Option<String>,
+    /// The same for the Highest Quality model.
+    pub best_busy: Option<std::sync::Arc<std::sync::atomic::AtomicU32>>,
+    pub best_failed: Option<String>,
 }
 
 /// The Language section's own state; the list itself is the index and the installed packs.
@@ -780,6 +783,10 @@ pub enum Act {
     /// Fetch Hy-MT3, or remove it.
     TranslateHyGet,
     TranslateHyRemove,
+    /// Fetch the Highest Quality model, remove it, or switch it on or off.
+    TranslateHyBestGet,
+    TranslateHyBestRemove,
+    TranslateHyBest(bool),
     Key(KeyAct),
     /// Hy-MT3 (true) or Firefox Translations does the translating; the other only stands in.
     TranslateEngine(bool),
@@ -1336,12 +1343,15 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
         t::settings_translate_engine_fast_detail(size(typical)),
         None,
         hy_shown.then(|| check_mark(!hy_chosen)),
-        (hy_shown && hy_chosen).then_some(false),
+        (hy_shown && hy_chosen).then_some((Act::TranslateEngine as fn(bool) -> Act, false)),
         on,
     ));
     #[cfg(not(target_family = "wasm"))]
     if hy_shown {
         col = col.child(div().mt(px(6.)).child(hy_card(s, hy_chosen, hy_recommended, on)));
+        if tr::hy_best_offered() && tr::hy_installed() && tr::hy_fit() != Some(vector_translate::hy::Fit::No) {
+            col = col.child(div().mt(px(6.)).child(best_card(s, on)));
+        }
     }
     #[cfg(target_family = "wasm")]
     {
@@ -1473,7 +1483,7 @@ fn engine_row(
     detail: SharedString,
     note: Option<SharedString>,
     right: Option<AnyElement>,
-    pick: Option<bool>,
+    pick: Option<(fn(bool) -> Act, bool)>,
     on: &OnAct,
 ) -> AnyElement {
     let row = div()
@@ -1517,7 +1527,7 @@ fn engine_row(
         )
         .when_some(right, |d, r| d.child(r));
     match pick {
-        Some(hy) => row.cursor_pointer().hover(|d| d.bg(c(0x222222))).on_click(click(on, move || Act::TranslateEngine(hy))).into_any_element(),
+        Some((act, value)) => row.cursor_pointer().hover(|d| d.bg(c(0x222222))).on_click(click(on, move || act(value))).into_any_element(),
         None => row.into_any_element(),
     }
 }
@@ -1547,29 +1557,10 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
     if let Some(e) = &s.translate.hy_failed {
         note = Some(t::translate_download_failed(e.as_str()));
     }
-    let remove = || {
-        div()
-            .id("translate-hy-rm")
-            .tip(t::settings_translate_remove())
-            .size(px(28.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .flex_shrink_0()
-            .rounded(px(6.))
-            .cursor_pointer()
-            .opacity(0.6)
-            .hover(|d| d.opacity(1.).bg(white_a(0.06)))
-            .on_click(click(on, || Act::TranslateHyRemove))
-            .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff)))
-    };
+    let remove = || model_bin("translate-hy-rm", || Act::TranslateHyRemove, on);
     let usable = installed && s.translate.hy_busy.is_none() && fit != Some(Fit::No);
     let right: AnyElement = match &s.translate.hy_busy {
-        Some(p) => {
-            let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
-            let text = if p >= 1000 { t::settings_translate_hy_measuring() } else { t::settings_translate_hy_downloading(p / 10) };
-            div().flex_shrink_0().text_size(px(13.)).text_color(c(0x8a8a8a)).child(text).into_any_element()
-        }
+        Some(p) => model_progress(p),
         None if !installed => small_button("translate-hy-get", t::settings_translate_hy_get(size.clone()), || Act::TranslateHyGet, on),
         None => div()
             .flex()
@@ -1587,7 +1578,76 @@ fn hy_card(s: &Settings, chosen: bool, recommended: bool, on: &OnAct) -> AnyElem
         t::settings_translate_engine_high_quality_detail(size),
         note,
         Some(right),
-        (usable && !chosen).then_some(true),
+        (usable && !chosen).then_some((Act::TranslateEngine as fn(bool) -> Act, true)),
+        on,
+    )
+}
+
+/// The bin that removes a downloaded model.
+#[cfg(not(target_family = "wasm"))]
+fn model_bin(id: &'static str, act: fn() -> Act, on: &OnAct) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .tip(t::settings_translate_remove())
+        .size(px(28.))
+        .flex()
+        .items_center()
+        .justify_center()
+        .flex_shrink_0()
+        .rounded(px(6.))
+        .cursor_pointer()
+        .opacity(0.6)
+        .hover(|d| d.opacity(1.).bg(white_a(0.06)))
+        .on_click(click(on, act))
+        .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff)))
+}
+
+/// A model on its way, 0 to 1000; at 1000 the device is being measured.
+#[cfg(not(target_family = "wasm"))]
+fn model_progress(p: &std::sync::atomic::AtomicU32) -> AnyElement {
+    let p = p.load(std::sync::atomic::Ordering::Relaxed).min(1000);
+    let text = if p >= 1000 { t::settings_translate_hy_measuring() } else { t::settings_translate_hy_downloading(p / 10) };
+    div().flex_shrink_0().text_size(px(13.)).text_color(c(0x8a8a8a)).child(text).into_any_element()
+}
+
+/// The Highest Quality model, under High Quality: get it, then switch it on and off or remove it.
+#[cfg(not(target_family = "wasm"))]
+fn best_card(s: &Settings, on: &OnAct) -> AnyElement {
+    use crate::backend::translate as tr;
+    use vector_translate::hy::{BEST, Fit};
+    let size = crate::media::format_bytes_with(BEST.size as f64, 1, false);
+    let installed = tr::hy_best_installed();
+    let chosen = installed && tr::hy_best_on();
+    let fit = tr::hy_best_fit();
+    let mut note: Option<SharedString> = match fit {
+        Some(Fit::Slower) if installed => Some(t::settings_translate_hy_slower()),
+        Some(Fit::No) => Some(t::settings_translate_hy_too_slow()),
+        _ => None,
+    };
+    if let Some(e) = &s.translate.best_failed {
+        note = Some(t::translate_download_failed(e.as_str()));
+    }
+    let usable = installed && s.translate.best_busy.is_none() && fit != Some(Fit::No);
+    let right: AnyElement = match &s.translate.best_busy {
+        Some(p) => model_progress(p),
+        None if !installed => small_button("translate-hy-best-get", t::settings_translate_hy_get(size.clone()), || Act::TranslateHyBestGet, on),
+        None => div()
+            .flex()
+            .items_center()
+            .gap(px(6.))
+            .flex_shrink_0()
+            .child(model_bin("translate-hy-best-rm", || Act::TranslateHyBestRemove, on))
+            .when(usable, |d| d.child(check_mark(chosen)))
+            .into_any_element(),
+    };
+    engine_row(
+        "translate-engine-hy-best",
+        t::settings_translate_hy_best(),
+        false,
+        t::settings_translate_hy_best_detail(size),
+        note,
+        Some(right),
+        usable.then_some((Act::TranslateHyBest as fn(bool) -> Act, !chosen)),
         on,
     )
 }

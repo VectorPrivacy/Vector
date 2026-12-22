@@ -4,6 +4,7 @@
 
 mod bpe;
 mod langs;
+mod memory;
 mod model;
 pub mod service;
 
@@ -31,6 +32,13 @@ fn stopped() -> Result<(), String> {
 pub use langs::LANGUAGES;
 pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
+pub use memory::large_enough as best_fits;
+pub use memory::has as gpu_has;
+
+/// Whether the GPU has room to load [`BEST`] now.
+pub fn best_room() -> bool {
+    memory::room(false)
+}
 
 /// Vector's Q4_0 build of Tencent's model (Q4_0 runs KleidiAI's kernels on Android), pinned by
 /// hash. Blossom servers are asked for it by that hash first.
@@ -42,9 +50,19 @@ pub const FILE: crate::catalog::File = crate::catalog::File {
     path: "VectorPrivacy/Hy-MT3-1.8B-GGUF/resolve/main/Hy-MT3-1.8B-Q4_0.gguf",
 };
 
-/// Where [`FILE`] is published.
-pub fn url() -> String {
-    format!("https://huggingface.co/{}", FILE.path)
+/// The 7B at three bits, for GPUs with room to spare: an imatrix quantisation of Tencent's
+/// model, pinned by revision and hash.
+pub const BEST: crate::catalog::File = crate::catalog::File {
+    kind: crate::catalog::FileKind::Model,
+    name: "Hy-MT3-7B-IQ3_XXS.gguf",
+    size: 3_048_648_576,
+    sha256: "a79addb428cfc71e0bc9802d02225b7ec7a7e543a7b6dfeebe848d88e646d44f",
+    path: "mradermacher/Hy-MT3-7B-i1-GGUF/resolve/9426810141f5ab1052a4e623bb12f4f30879c83d/Hy-MT3-7B.i1-IQ3_XXS.gguf",
+};
+
+/// Where [`FILE`] or [`BEST`] is published.
+pub fn url(file: &crate::catalog::File) -> String {
+    format!("https://huggingface.co/{}", file.path)
 }
 
 /// Decode speed on this device, in tokens a second: loads the model once and runs
@@ -189,6 +207,10 @@ pub fn prompt(from: &str, to: &str, text: &str) -> Option<String> {
     })
 }
 
+/// Failures of the message itself, which no other model or device would change.
+const TOO_LONG: &str = "message too long";
+const UNSUPPORTED: &str = "language not supported";
+
 const REPEAT_PENALTY: f32 = 1.05;
 const REPEAT_WINDOW: usize = 64;
 
@@ -217,12 +239,12 @@ impl Hy {
 
     /// `text` from `from` into `to`, greedy, as Tencent's recommended decoding without sampling.
     pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
-        let p = prompt(from, to, text).ok_or("language not supported")?;
+        let p = prompt(from, to, text).ok_or(UNSUPPORTED)?;
         let m = &mut self.model;
         let ids = m.prompt_ids(&p);
         let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
         if budget < 8 {
-            return Err("message too long".into());
+            return Err(TOO_LONG.into());
         }
         let t0 = Instant::now();
         // The instruction before the text repeats from message to message: keep its cache.

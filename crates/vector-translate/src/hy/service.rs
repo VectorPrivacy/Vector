@@ -4,20 +4,61 @@
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
-use super::{Device, Hy};
+use super::{Device, Hy, TOO_LONG, UNSUPPORTED, memory};
 use crate::text;
 
 /// Jobs past this, oldest first, are turned away rather than left to finish minutes later.
 const QUEUE: usize = 24;
-/// The model is 1.3 GB in memory: dropped sooner than the Firefox ones.
+/// The model is 1.3 GB in memory or more: dropped sooner than the Firefox ones.
 const IDLE: Duration = Duration::from_secs(90);
+/// How often a loaded 7B checks that nothing else now wants its memory.
+const WATCH: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Config {
     pub path: PathBuf,
     pub device: Device,
+    /// The Highest Quality model, used on the GPU while it has room.
+    pub best: Option<PathBuf>,
+}
+
+/// One way of running Hy, best first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tier {
+    Best,
+    Standard,
+    /// The processor, after the GPU failed.
+    Cpu,
+}
+
+struct Loaded {
+    config: Config,
+    tier: Tier,
+    hy: Hy,
+}
+
+impl Config {
+    fn load(&self, tier: Tier) -> Result<Hy, String> {
+        match tier {
+            Tier::Best => {
+                // A GPU that would not start leaves a model on the processor, far too slow at 7B.
+                let hy = Hy::load(self.best.as_deref().ok_or("off")?, Device::Gpu)?;
+                if hy.model.device == Device::Gpu { Ok(hy) } else { Err("no GPU".into()) }
+            }
+            Tier::Standard => Hy::load(&self.path, self.device),
+            Tier::Cpu => Hy::load(&self.path, Device::Cpu { threads: super::cpu_threads(false) }),
+        }
+    }
+
+    /// The ways to try for the next message: the 7B only while there is room for it, and the
+    /// processor only where the GPU was the choice.
+    fn tiers(&self, room: bool) -> impl Iterator<Item = Tier> {
+        let best = (self.best.is_some() && room).then_some(Tier::Best);
+        let cpu = (self.device == Device::Gpu).then_some(Tier::Cpu);
+        best.into_iter().chain([Tier::Standard]).chain(cpu)
+    }
 }
 
 pub type Done = Box<dyn FnOnce(Result<String, String>) + Send>;
@@ -95,20 +136,23 @@ impl Service {
 
 fn run(shared: Arc<(Mutex<State>, Condvar)>) {
     let (m, cv) = &*shared;
-    let mut loaded: Option<(Config, Hy)> = None;
+    let mut loaded: Option<Loaded> = None;
+    let mut used = Instant::now();
     loop {
         let (job, config) = {
             let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
-                if loaded.as_ref().is_some_and(|(c, _)| s.config.as_ref() != Some(c)) {
+                if loaded.as_ref().is_some_and(|l| s.config.as_ref() != Some(&l.config)) {
                     loaded = None;
                 }
                 if let Some(j) = s.jobs.pop_back() {
                     break (j, s.config.clone());
                 }
-                let (g, t) = cv.wait_timeout(s, crate::idle_after(IDLE)).unwrap_or_else(|e| e.into_inner());
-                s = g;
-                if t.timed_out() && s.jobs.is_empty() {
+                let watched = loaded.as_ref().is_some_and(|l| l.tier == Tier::Best);
+                let idle = crate::idle_after(IDLE);
+                let wait = if watched { WATCH.min(idle) } else { idle };
+                s = cv.wait_timeout(s, wait).unwrap_or_else(|e| e.into_inner()).0;
+                if s.jobs.is_empty() && (used.elapsed() >= idle || watched && !memory::room(true)) {
                     loaded = None;
                 }
             }
@@ -117,23 +161,47 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
             (job.done)(Err("off".into()));
             continue;
         };
-        if loaded.is_none() {
-            match Hy::load(&config.path, config.device) {
-                Ok(h) => loaded = Some((config, h)),
+        if loaded.as_ref().is_some_and(|l| l.tier == Tier::Best && !memory::room(true)) {
+            loaded = None;
+        }
+        let out = answer(&mut loaded, &config, &job);
+        used = Instant::now();
+        (job.done)(out);
+    }
+}
+
+/// The job's translation by the loaded model, or by the next way down when that one fails to load
+/// or to run: running out of GPU memory costs quality or speed, never the message.
+fn answer(loaded: &mut Option<Loaded>, config: &Config, job: &Job) -> Result<String, String> {
+    let from_loaded = loaded.as_ref().map(|l| l.tier);
+    let room = from_loaded.is_some() || config.best.is_some() && memory::room(false);
+    let mut failed = String::new();
+    for tier in config.tiers(room).filter(|t| from_loaded.is_none_or(|f| *t as u8 >= f as u8)) {
+        super::stopped()?;
+        if loaded.as_ref().is_none_or(|l| l.tier != tier) {
+            *loaded = None;
+            match config.load(tier) {
+                Ok(hy) => *loaded = Some(Loaded { config: config.clone(), tier, hy }),
                 Err(e) => {
-                    (job.done)(Err(e));
+                    eprintln!("[Hy] {tier:?} did not load: {e}");
+                    failed = e;
                     continue;
                 }
             }
         }
-        let hy = &mut loaded.as_mut().unwrap().1;
+        let hy = &mut loaded.as_mut().expect("just loaded").hy;
         let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| translate(hy, &job.from, &job.to, &job.text)))
             .unwrap_or_else(|_| Err("the translation engine stopped".into()));
-        if out.is_err() {
-            loaded = None;
+        match out {
+            Err(e) if e != TOO_LONG && e != UNSUPPORTED => {
+                eprintln!("[Hy] {tier:?} failed: {e}");
+                *loaded = None;
+                failed = e;
+            }
+            out => return out,
         }
-        (job.done)(out);
     }
+    Err(failed)
 }
 
 /// A one-line message in one pass, so a sentence around a link or mention keeps its sense; if the
@@ -183,7 +251,17 @@ fn around(s: &str, f: impl FnOnce(&str) -> Result<String, String>) -> Result<Str
 
 #[cfg(test)]
 mod tests {
-    use super::whole_or_pieces;
+    use super::{Config, Device, Tier, whole_or_pieces};
+
+    #[test]
+    fn the_7b_needs_room_and_the_processor_backs_up_the_gpu() {
+        let gpu = Config { path: "small".into(), device: Device::Gpu, best: Some("big".into()) };
+        let tried = |c: &Config, room| c.tiers(room).collect::<Vec<_>>();
+        assert_eq!(tried(&gpu, true), [Tier::Best, Tier::Standard, Tier::Cpu]);
+        assert_eq!(tried(&gpu, false), [Tier::Standard, Tier::Cpu]);
+        let cpu = Config { device: Device::Cpu { threads: 4 }, best: None, ..gpu };
+        assert_eq!(tried(&cpu, true), [Tier::Standard]);
+    }
 
     /// Stands in for a model that runs sentences together across line breaks.
     fn joins_lines(body: &str) -> Result<String, String> {

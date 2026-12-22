@@ -109,6 +109,37 @@ pub struct Model {
     _map: Option<memmap2::Mmap>,
 }
 
+/// What a load has allocated so far, freed if it fails partway: a GPU out of memory must
+/// get back what it did give.
+struct Loading {
+    backend: g::ggml_backend_t,
+    pool: *mut g::ggml_threadpool,
+    bufs: Vec<g::ggml_backend_buffer_t>,
+    ctxs: Vec<*mut g::ggml_context>,
+}
+
+impl Drop for Loading {
+    fn drop(&mut self) {
+        // SAFETY: each handle was allocated by this load and nothing else holds it.
+        unsafe { release(self.backend, self.pool, &self.bufs, &self.ctxs) }
+    }
+}
+
+unsafe fn release(backend: g::ggml_backend_t, pool: *mut g::ggml_threadpool, bufs: &[g::ggml_backend_buffer_t], ctxs: &[*mut g::ggml_context]) {
+    unsafe {
+        for &b in bufs {
+            g::ggml_backend_buffer_free(b);
+        }
+        for &c in ctxs {
+            g::ggml_free(c);
+        }
+        g::ggml_backend_free(backend);
+        if !pool.is_null() {
+            g::ggml_threadpool_free(pool);
+        }
+    }
+}
+
 // The ggml handles are owned by this value and used from one thread at a time.
 unsafe impl Send for Model {}
 
@@ -129,11 +160,10 @@ impl Model {
             if gg.is_null() || meta.is_null() {
                 return Err("not a GGUF file".into());
             }
-            // Counted from before the first GPU allocation, so a quit waits on a load under way. A
-            // failed GPU load stays counted: its buffers are not freed.
+            // Counted from before the first GPU allocation, so a quit waits on a load under way.
             LIVE.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
             let r = Self::from_gguf(gg, meta, map, device);
-            if r.is_err() && device != Device::Gpu {
+            if r.is_err() {
                 LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
             }
             gguf_free(gg);
@@ -189,6 +219,8 @@ impl Model {
             // The 7B has no user token: its turn is <|startoftext|> text <|extra_0|>.
             let user = special("<｜hy_User｜>");
             let assistant = special("<｜hy_Assistant｜>").or_else(|| special("<|extra_0|>")).ok_or("no assistant token")?;
+            // Some 7B conversions name an ordinary token as its end; the turn's real end has a name.
+            let eos = if user.is_none() { special("<|eos|>").unwrap_or(eos) } else { eos };
             let special_from = bos.min(user.unwrap_or(bos)).min(assistant).min(eos);
             let pre_id = key("tokenizer.ggml.pre");
             let pre = if pre_id < 0 { None } else { CStr::from_ptr(gguf_get_val_str(gg, pre_id)).to_str().ok().and_then(Pre::named) };
@@ -211,6 +243,7 @@ impl Model {
             if backend.is_null() {
                 return Err("no compute device".into());
             }
+            let mut held = Loading { backend, pool: null_mut(), bufs: Vec::new(), ctxs: Vec::new() };
             let mut pool = null_mut();
             if let Device::Cpu { threads } = device {
                 let n = threads.max(1) as i32;
@@ -224,6 +257,7 @@ impl Model {
                 if !pool.is_null() {
                     g::ggml_backend_cpu_set_threadpool(backend, pool);
                 }
+                held.pool = pool;
             }
             let dev = g::ggml_backend_get_device(backend);
             let plain = g::ggml_backend_get_default_buffer_type(backend);
@@ -313,15 +347,16 @@ impl Model {
             } else {
                 None
             };
-            let mut bufs = vec![];
-            let mut ctxs = vec![];
+            if let Some(m) = mapped {
+                held.bufs.push(m);
+            }
             let mut weight_bytes = 0;
             for &(b, c) in &groups {
                 if g::ggml_get_first_tensor(c).is_null() {
                     g::ggml_free(c);
                     continue;
                 }
-                ctxs.push(c);
+                held.ctxs.push(c);
                 if b == plain && let Some(m) = mapped {
                     let mut t = g::ggml_get_first_tensor(c);
                     while !t.is_null() {
@@ -340,7 +375,7 @@ impl Model {
                     return Err("out of memory for the model".into());
                 }
                 g::ggml_backend_buffer_set_usage(buf, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
-                bufs.push(buf);
+                held.bufs.push(buf);
                 let mut t = g::ggml_get_first_tensor(c);
                 while !t.is_null() {
                     let src = placed.iter().find(|&&(_, d)| d == t).map(|&(s, _)| s).ok_or("lost a tensor")?;
@@ -352,11 +387,10 @@ impl Model {
             }
             if let Some(m) = mapped {
                 g::ggml_backend_buffer_set_usage(m, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
-                bufs.push(m);
             }
             let get = |n: &str| -> Result<*mut g::ggml_tensor, String> {
                 let c = cs(n);
-                ctxs.iter().map(|&c2| g::ggml_get_tensor(c2, c.as_ptr())).find(|t| !t.is_null()).ok_or(format!("missing tensor {n}"))
+                held.ctxs.iter().map(|&c2| g::ggml_get_tensor(c2, c.as_ptr())).find(|t| !t.is_null()).ok_or(format!("missing tensor {n}"))
             };
 
             let tok_embd = get("token_embd.weight")?;
@@ -387,13 +421,16 @@ impl Model {
             }
             let kv_buf = g::ggml_backend_alloc_ctx_tensors_from_buft(kv_ctx, plain);
             if kv_buf.is_null() {
+                g::ggml_free(kv_ctx);
                 return Err("out of memory for the cache".into());
             }
             g::ggml_backend_buffer_clear(kv_buf, 0);
-            bufs.push(kv_buf);
-            ctxs.push(kv_ctx);
+            held.bufs.push(kv_buf);
+            held.ctxs.push(kv_ctx);
 
             let galloc = g::ggml_gallocr_new(plain);
+            let (bufs, ctxs) = (std::mem::take(&mut held.bufs), std::mem::take(&mut held.ctxs));
+            std::mem::forget(held);
             Ok(Model {
                 hp,
                 bpe,
@@ -548,23 +585,14 @@ impl Drop for Model {
     fn drop(&mut self) {
         unsafe {
             g::ggml_gallocr_free(self.galloc);
-            for &b in &self.bufs {
-                g::ggml_backend_buffer_free(b);
-            }
-            for &c in &self.ctxs {
-                g::ggml_free(c);
-            }
-            g::ggml_backend_free(self.backend);
-            if !self.pool.is_null() {
-                g::ggml_threadpool_free(self.pool);
-            }
+            release(self.backend, self.pool, &self.bufs, &self.ctxs);
         }
         LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
     }
 }
 
-/// The GPU Hy would run on, a discrete one before an integrated one, and its free memory.
-/// The GPU ggml would use here, with its free and total memory in bytes.
+/// The GPU Hy would run on, a discrete one before an integrated one, with its free and total
+/// memory in bytes.
 pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize, usize)> {
     unsafe {
         let devs: Vec<g::ggml_backend_dev_t> = (0..g::ggml_backend_dev_count()).map(|i| g::ggml_backend_dev_get(i)).collect();
@@ -574,6 +602,12 @@ pub fn gpu() -> Option<(g::ggml_backend_dev_t, usize, usize)> {
         g::ggml_backend_dev_memory(d, &mut free, &mut total);
         Some((d, free, total))
     }
+}
+
+/// Whether [`gpu`] is a card with memory of its own rather than the processor's.
+pub fn discrete_gpu() -> bool {
+    // SAFETY: a device ggml lists stays valid for the process.
+    gpu().is_some_and(|(d, _, _)| unsafe { g::ggml_backend_dev_type(d) == g::ggml_backend_dev_type_GGML_BACKEND_DEVICE_TYPE_GPU })
 }
 
 /// ggml reports every repacked tensor at info level; only warnings and errors are worth a line.

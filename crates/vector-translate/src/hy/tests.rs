@@ -43,7 +43,7 @@ fn translates_with_the_real_model() {
 fn the_service_translates_newest_first() {
     let Ok(path) = std::env::var("HY_MODEL") else { return };
     let svc = service::Service::default();
-    svc.configure(Some(service::Config { path: path.into(), device: Device::Cpu { threads: 4 } }));
+    svc.configure(Some(service::Config { path: path.into(), device: Device::Cpu { threads: 4 }, best: None }));
     let (tx, rx) = std::sync::mpsc::channel();
     for (i, text) in ["Good night!", "See https://vectorapp.io for more, friend."].into_iter().enumerate() {
         let tx = tx.clone();
