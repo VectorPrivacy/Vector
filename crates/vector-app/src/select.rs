@@ -21,6 +21,20 @@ pub struct Key {
     pub path: [u16; 4],
 }
 
+/// `Key::at` of a paragraph selected on its own, outside the message list (a bio).
+const ALONE: u64 = u64::MAX;
+
+impl Key {
+    /// `surface` is where it shows: one paragraph each, whoever's it is.
+    pub fn alone(surface: u16, id: &str) -> Self {
+        Key { at: ALONE, msg: msg_hash(id), path: [surface, 0, 0, 0] }
+    }
+
+    pub fn is_alone(&self) -> bool {
+        self.at == ALONE
+    }
+}
+
 pub(crate) fn msg_hash(id: &str) -> u64 {
     use std::hash::{Hash, Hasher};
     let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -107,7 +121,7 @@ pub fn next_pass() {
         let mut s = s.borrow_mut();
         let span = ordered(&s).map(|(lo, hi)| (lo.0, hi.0));
         let pass = s.pass;
-        s.placed.retain(|k, p| p.pass == pass || span.as_ref().is_some_and(|(lo, hi)| k >= lo && k <= hi));
+        s.placed.retain(|k, p| p.pass == pass || k.is_alone() || span.as_ref().is_some_and(|(lo, hi)| k >= lo && k <= hi));
         s.pass += 1;
     });
 }
@@ -117,9 +131,13 @@ pub fn place(key: &Key, atoms: &Rc<[Atom]>, laid: &Rc<RefCell<Laid>>, bounds: Bo
     STATE.with(|s| {
         let mut s = s.borrow_mut();
         let pass = s.pass;
+        let selected = key.is_alone() && s.anchor.as_ref().is_some_and(|a| a.0 == *key);
+        let mut reworded = false;
         match s.placed.get_mut(key) {
             Some(p) => {
                 if !Rc::ptr_eq(&p.atoms, atoms) {
+                    // Offsets into the old text mean nothing in a translation of it.
+                    reworded = selected && crate::inline::plain(&p.atoms) != crate::inline::plain(atoms);
                     p.atoms = atoms.clone();
                 }
                 if !Rc::ptr_eq(&p.laid, laid) {
@@ -129,10 +147,22 @@ pub fn place(key: &Key, atoms: &Rc<[Atom]>, laid: &Rc<RefCell<Laid>>, bounds: Bo
                 p.pass = pass;
             }
             None => {
+                if key.is_alone() {
+                    s.placed.retain(|k, _| !k.is_alone() || k.path != key.path);
+                }
                 s.placed.insert(key.clone(), Placed { atoms: atoms.clone(), laid: laid.clone(), bounds, pass });
             }
         }
+        if reworded {
+            drop_selection(&mut s);
+        }
     });
+}
+
+fn drop_selection(s: &mut State) {
+    s.anchor = None;
+    s.head = None;
+    s.dragging = false;
 }
 
 /// Forget every paragraph and the selection: another chat opened.
@@ -146,6 +176,14 @@ pub fn selected() -> bool {
 
 pub fn dragging() -> bool {
     STATE.with(|s| s.borrow().dragging)
+}
+
+/// A selection is being dragged over the messages, which scroll to follow it.
+pub fn dragging_messages() -> bool {
+    STATE.with(|s| {
+        let s = s.borrow();
+        s.dragging && s.anchor.as_ref().is_some_and(|a| !a.0.is_alone())
+    })
 }
 
 /// The span selected in this paragraph, if any of it is.
@@ -172,7 +210,7 @@ fn ordered(s: &State) -> Option<((Key, usize), (Key, usize))> {
 
 /// The on-screen paragraph under `pos`, or failing that the nearest one.
 fn under(s: &State, pos: Point<Pixels>, nearest: bool) -> Option<Key> {
-    let on_screen = s.placed.iter().filter(|(_, p)| p.pass == s.pass);
+    let on_screen = s.placed.iter().filter(|(k, p)| p.pass == s.pass && !k.is_alone());
     if let Some((k, _)) = on_screen.clone().find(|(_, p)| p.bounds.contains(&pos)) {
         return Some(k.clone());
     }
@@ -199,28 +237,50 @@ pub fn press(pos: Point<Pixels>, clicks: usize, window: &Window) -> Option<bool>
         let mut s = s.borrow_mut();
         let Some(key) = under(&s, pos, true) else {
             let had = ordered(&s).is_some();
-            s.anchor = None;
-            s.head = None;
-            s.dragging = false;
+            drop_selection(&mut s);
             return had.then_some(true);
         };
-        let p = &s.placed[&key];
-        let at = offset_at(p, pos, window);
-        let (start, end) = match clicks {
-            0 | 1 => (at, at),
-            2 => {
-                let text = crate::inline::plain(&p.atoms);
-                let r = word_around(&text, at);
-                (r.start, r.end)
-            }
-            _ => (0, crate::inline::plain(&p.atoms).len()),
-        };
-        let had = ordered(&s).is_some();
-        s.anchor = Some((key.clone(), start));
-        s.head = Some((key, end));
-        s.dragging = clicks <= 1;
-        Some(had || start != end)
+        Some(begin(&mut s, key, pos, clicks, window))
     })
+}
+
+/// A press on a paragraph that is selected on its own. True when it should redraw.
+pub fn press_alone(key: &Key, pos: Point<Pixels>, clicks: usize, window: &Window) -> bool {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.placed.contains_key(key) && begin(&mut s, key.clone(), pos, clicks, window)
+    })
+}
+
+/// A press outside `key`'s paragraph drops the selection it holds. True when it did.
+pub fn dismiss(key: &Key) -> bool {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let had = ordered(&s).is_some_and(|(lo, _)| lo.0 == *key);
+        if had {
+            drop_selection(&mut s);
+        }
+        had
+    })
+}
+
+fn begin(s: &mut State, key: Key, pos: Point<Pixels>, clicks: usize, window: &Window) -> bool {
+    let p = &s.placed[&key];
+    let at = offset_at(p, pos, window);
+    let (start, end) = match clicks {
+        0 | 1 => (at, at),
+        2 => {
+            let text = crate::inline::plain(&p.atoms);
+            let r = word_around(&text, at);
+            (r.start, r.end)
+        }
+        _ => (0, crate::inline::plain(&p.atoms).len()),
+    };
+    let had = ordered(s).is_some();
+    s.anchor = Some((key.clone(), start));
+    s.head = Some((key, end));
+    s.dragging = clicks <= 1;
+    had || start != end
 }
 
 /// The pointer moved with the button held: the selection's free end follows it. True when it
@@ -231,7 +291,8 @@ pub fn drag(pos: Point<Pixels>, window: &Window) -> bool {
         if !s.dragging {
             return false;
         }
-        let Some(key) = under(&s, pos, true) else { return false };
+        let alone = s.anchor.as_ref().filter(|a| a.0.is_alone()).map(|a| a.0.clone());
+        let Some(key) = alone.filter(|k| s.placed.contains_key(k)).or_else(|| under(&s, pos, true)) else { return false };
         let at = offset_at(&s.placed[&key], pos, window);
         let head = Some((key, at));
         if s.head == head {
@@ -270,7 +331,7 @@ pub fn text() -> Option<String> {
         let mut out = String::new();
         let mut last: Option<u64> = None;
         for (key, p) in s.placed.range(lo.0.clone()..=hi.0.clone()) {
-            let text = crate::inline::plain(&p.atoms);
+            let text = if key.is_alone() { crate::inline::plain_body(&p.atoms) } else { crate::inline::plain(&p.atoms) };
             let start = if *key == lo.0 { lo.1.min(text.len()) } else { 0 };
             let end = if *key == hi.0 { hi.1.min(text.len()) } else { text.len() };
             let (Some(start), Some(end)) = (floor_char(&text, start), floor_char(&text, end)) else { continue };

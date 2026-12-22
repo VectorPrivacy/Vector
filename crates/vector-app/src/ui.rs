@@ -12824,7 +12824,7 @@ impl VectorApp {
                         // While a selection is dragged the pointer may leave the list: it still
                         // follows, and scrolls the list when held past an edge.
                         window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
-                            if !phase.bubble() || !crate::select::dragging() {
+                            if !phase.bubble() || !crate::select::dragging_messages() {
                                 return;
                             }
                             if e.pressed_button != Some(MouseButton::Left) {
