@@ -509,12 +509,6 @@ pub fn track_frac(b: gpui::Bounds<gpui::Pixels>, x: gpui::Pixels, inset: gpui::P
     (from / (b.size.width - inset * 2.).max(px(1.))).clamp(0., 1.)
 }
 
-/// Places an absolute box `x` from its parent's left edge on screen, as a pointer measures it,
-/// whether or not the layout is mirrored.
-pub fn screen_left(d: gpui::Div, x: gpui::Pixels) -> gpui::Div {
-    if gpui::layout_rtl() { d.right(x) } else { d.left(x) }
-}
-
 /// The choice `value` names, or the first.
 fn value_of(choices: &[Choice], value: &str) -> &'static str {
     choices.iter().find(|c| c.value == value).or(choices.first()).map_or("", |c| c.value)

@@ -1166,6 +1166,11 @@ impl Store {
             && !chat.messages.iter().any(|m| m.mine)
     }
 
+    /// Whether any of these ids is a chat still waiting under Requests.
+    pub fn any_request<'a>(&self, ids: impl IntoIterator<Item = Option<&'a str>>) -> bool {
+        ids.into_iter().flatten().any(|id| self.chat(id).is_some_and(|c| self.is_request(c)))
+    }
+
     /// `chatIsArchived`: archived, and nothing said since the archiving device's newest message.
     pub fn is_archived(&self, chat: &SerializableChat) -> bool {
         chat.chat_type == vector_core::ChatType::DirectMessage
@@ -1992,6 +1997,24 @@ mod tests {
         assert_eq!(&text[found[0].0..found[0].1], format!("nostr:{npub}"));
         assert_eq!(found[1].2.as_deref(), Some(npub));
         assert_eq!(&text[found[1].0..found[1].1], nprofile);
+    }
+
+    #[test]
+    fn a_link_asks_first_only_while_its_sender_waits_under_requests() {
+        use vector_core::types::Message;
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let id = store.chats.iter().find(|c| c.chat_type == vector_core::ChatType::DirectMessage && c.id != store.my_npub && !c.messages.is_empty()).unwrap().id.clone();
+        let chat = store.chat_mut(&id).unwrap();
+        chat.replied = false;
+        chat.metadata.remove(vector_core::chat::ACCEPTED_KEY);
+        chat.messages.retain(|m| !m.mine);
+        assert!(store.any_request([Some(id.as_str()), None]));
+        assert!(store.any_request([None, Some(id.as_str())]));
+        assert!(!store.any_request([None, Some("npub1nobody")]));
+
+        let at = store.chat(&id).unwrap().messages.last().unwrap().at + 1;
+        store.chat_mut(&id).unwrap().messages.push(Message { id: "reply".into(), at, mine: true, ..Default::default() });
+        assert!(!store.any_request([Some(id.as_str()), None]));
     }
 
     #[test]

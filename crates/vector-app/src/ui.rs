@@ -31,6 +31,8 @@ use crate::theme::*;
 use crate::timeline;
 use chrono::TimeZone;
 
+/// Where the call pill was dragged, as a device setting.
+const PILL_POS_KEY: &str = "call_pill_pos";
 /// The title strip; Android has none, so what hangs under it starts at the top.
 pub(crate) const CHROME_H: f32 = if cfg!(any(target_os = "android", target_family = "wasm")) { 0. } else { 32. };
 pub(crate) const RAIL_W: f32 = 201.;
@@ -6026,7 +6028,7 @@ impl VectorApp {
                     .insert(id);
                 cx.notify();
             }
-            Target::Link(url) => self.follow_url(&url, window, cx),
+            Target::Link(url) => self.follow_url(&url, None, window, cx),
             Target::Code(text) => {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()))
             }
@@ -9467,6 +9469,7 @@ impl VectorApp {
                     &proc_,
                     &self.call_seen,
                     window.viewport_size(),
+                    kit::safe_size(window),
                     CHROME_H,
                     &on,
                 )
@@ -9528,7 +9531,7 @@ impl VectorApp {
                 let on_stage = self.voice.session.as_ref().is_some_and(|s| self.open.as_deref() == Some(s.channel_id.as_str()));
                 (self.call.id.is_none() && !on_stage)
                     .then(|| {
-                        crate::voice::bar(&self.voice, &store, self.call.pos, CHROME_H + 10., &self.on_voice_handler(cx))
+                        crate::voice::bar(&self.voice, &store, self.call.pos, CHROME_H, &self.on_voice_handler(cx))
                             .map(|bar| gpui::deferred(div().absolute().inset_0().child(bar)).with_priority(7))
                     })
                     .flatten()
@@ -9567,6 +9570,8 @@ impl VectorApp {
                     clock: self.started.elapsed().as_secs_f32(),
                     send,
                     modal: true,
+                    // Inside the overlay's padding and the card's own.
+                    room: (f32::from(window.viewport_size().width) - 90.).clamp(0., crate::embeds::CARD_W),
                 };
                 let el = crate::embeds::modal(m, &env, f32::from(window.viewport_size().height));
                 let quoted = std::mem::take(&mut self.media.borrow_mut().embeds.queue);
@@ -18873,38 +18878,55 @@ impl VectorApp {
     }
 
     /// A link clicked in the app: a Vector place opens in place, anything else in the browser.
-    fn follow_url(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// `from` is whose profile carried the link; a message's link belongs to the open chat.
+    fn follow_url(&mut self, url: &str, from: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         match vector_core::deep_link::parse_deep_link(url) {
             Some(a) => self.open_deep_link(a, window, cx),
-            None => self.open_web(url, cx),
+            None => {
+                let stranger = self.store.borrow().any_request([self.open.as_deref(), from]);
+                self.open_link(url, stranger, cx)
+            }
         }
     }
 
     /// `openUrl`: off Clearnet a web page loads outside the account's network, so it asks first.
     fn open_web(&mut self, url: &str, cx: &mut Context<Self>) {
-        let web = url.starts_with("http://") || url.starts_with("https://");
-        let label = if self.live && web { backend::calls::off_clearnet_label() } else { None };
-        let Some(label) = label else {
+        self.open_link(url, false, cx)
+    }
+
+    /// A `stranger`'s link asks whatever the network or scheme.
+    fn open_link(&mut self, url: &str, stranger: bool, cx: &mut Context<Self>) {
+        let web = url::Url::parse(url).ok().filter(|u| matches!(u.scheme(), "http" | "https"));
+        let label = if self.live && web.is_some() { backend::calls::off_clearnet_label() } else { None };
+        if !stranger && label.is_none() {
             return cx.open_url(url);
+        }
+        // A stranger's address is shown and opened as parsed, so a look-alike host reads as punycode.
+        let target = match web {
+            Some(parsed) if stranger => parsed.to_string(),
+            _ => url.to_string(),
         };
-        let masked = self.store.borrow().stream_mask(url).unwrap_or_else(|| url.to_string());
+        let masked = self.store.borrow().stream_mask(&target).unwrap_or_else(|| target.clone());
         let shown = match masked.char_indices().nth(220) {
             Some((i, _)) => format!("{}…", &masked[..i]),
             None => masked,
         };
-        let mut popup = kit::Popup::notice(t::outside_browser_title());
-        popup.text = Some(match label {
-            Some(network) => t::outside_browser_text(&kit::escape(&network), &kit::escape(&shown)),
-            None => t::outside_browser_text_unknown(&kit::escape(&shown)),
-        });
+        let shown = kit::escape(&shown);
+        let detail = match label {
+            Some(Some(network)) => t::outside_browser_text(&kit::escape(&network), &shown).to_string(),
+            Some(None) => t::outside_browser_text_unknown(&shown).to_string(),
+            None => shown.to_string(),
+        };
+        let mut popup = kit::Popup::notice(if stranger { t::link_request_title() } else { t::outside_browser_title() });
+        popup.text = Some(if stranger { format!("{}<br><br>{detail}", t::link_request_warning()).into() } else { detail.into() });
         popup.confirm = t::outside_browser_open();
         popup.cancel = Some(t::dialog_cancel());
-        let full = url.to_string();
+        let full = target.clone();
         popup.link = Some((
             t::outside_browser_copy(),
             std::rc::Rc::new(move |_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(full.clone()))),
         ));
-        self.popup = Some((popup, PopupAct::OpenWeb(url.to_string())));
+        self.popup = Some((popup, PopupAct::OpenWeb(target)));
         cx.notify();
     }
 
@@ -20741,7 +20763,7 @@ impl VectorApp {
                 let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
                 self.show_mini(who, None, Some(at), cx)
             }
-            Act::Link(url) => self.follow_url(&url, window, cx),
+            Act::Link(url) => self.follow_url(&url, Some(&npub), window, cx),
             Act::Steam(link) => cx.open_url(&link),
             Act::Translate(field, a) => self.profile_translate_act(&npub, field, a, cx),
             Act::EmojiMissing(why) => self.show_emoji_missing(&why),
@@ -21780,11 +21802,17 @@ impl VectorApp {
     }
 
     fn saved_pill_pos() -> Option<gpui::Point<gpui::Pixels>> {
-        let v: Value = serde_json::from_str(&backend::device::get("call_pill_pos")?).ok()?;
+        let v: Value = serde_json::from_str(&backend::device::get(PILL_POS_KEY)?).ok()?;
         Some(gpui::point(
             px(v.get("x")?.as_f64()? as f32),
             px(v.get("y")?.as_f64()? as f32),
         ))
+    }
+
+    pub(super) fn save_pill_pos(&self) {
+        if let Some(p) = self.call.pos {
+            backend::device::set(PILL_POS_KEY, serde_json::json!({ "x": f32::from(p.x), "y": f32::from(p.y) }).to_string());
+        }
     }
 
     fn fixture_call(&mut self, state: &str, cx: &mut Context<Self>) {
@@ -21905,7 +21933,7 @@ impl VectorApp {
         self.toast_err(rx, cx);
     }
 
-    fn on_call(&mut self, act: crate::call::Act, window: &mut Window, cx: &mut Context<Self>) {
+    fn on_call(&mut self, act: crate::call::Act, _: &mut Window, cx: &mut Context<Self>) {
         use crate::call::{Act, Switch};
         match act {
             Act::Accept => self.with_realtime_consent(CallGo::Accept, cx),
@@ -21926,39 +21954,9 @@ impl VectorApp {
             Act::Toggle => {
                 self.call.expanded = !self.call.expanded;
                 self.call.hover = None;
-                if let Some(p) = self.call.pos {
-                    let size = gpui::size(
-                        px(if self.call.expanded {
-                            300.
-                        } else {
-                            f32::from(self.call.pill_size().width)
-                        }),
-                        self.call.pill_size().height,
-                    );
-                    self.call.pos = Some(crate::call::clamp(
-                        p,
-                        size,
-                        window.viewport_size(),
-                        CHROME_H,
-                    ));
-                }
             }
-            Act::Move(p) => {
-                self.call.pos = Some(crate::call::clamp(
-                    p,
-                    self.call.pill_size(),
-                    window.viewport_size(),
-                    CHROME_H,
-                ))
-            }
-            Act::Moved => {
-                if let Some(p) = self.call.pos {
-                    backend::device::set(
-                        "call_pill_pos",
-                        serde_json::json!({ "x": f32::from(p.x), "y": f32::from(p.y) }).to_string(),
-                    );
-                }
-            }
+            Act::Move(p) => self.call.pos = Some(p),
+            Act::Moved => self.save_pill_pos(),
             Act::Volume(v) => {
                 if (v - self.call.volume).abs() > f32::EPSILON {
                     self.call.volume = v;

@@ -11,12 +11,13 @@ use web_time::Instant;
 
 use gpui::prelude::*;
 use gpui::AnimationExt as _;
-use gpui::{AnyElement, App, Bounds, BoxShadow, ObjectFit, Pixels, Point, RenderImage, SharedString, StyledImage, Window, canvas, div, point, px, svg};
+use gpui::{AnyElement, App, BoxShadow, ObjectFit, Pixels, Point, RenderImage, SharedString, StyledImage, Window, canvas, div, point, px, svg};
 use crate::pic::img;
 use serde::Deserialize;
 
 use crate::call::{Quality, accent_mix, call_btn, dot, phone, round_btn};
 use crate::data::Store;
+use crate::float::{Float, Grab, OnGrab};
 use crate::t;
 use crate::theme::*;
 
@@ -102,10 +103,9 @@ pub struct Voice {
     /// The channel a join is under way for.
     pub joining: Option<String>,
     pub since: Option<Instant>,
-    pub(crate) pill: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The stage grid's width, as last laid out: its columns follow it.
     grid_w: Rc<Cell<f32>>,
-    pub(crate) drag: Rc<Cell<Option<crate::call::Drag>>>,
+    float: Rc<Float>,
     /// The screen on the stage: None picks the first sharer's, an empty one hides it.
     pub focus: Option<String>,
     pub expanded: bool,
@@ -1711,7 +1711,7 @@ fn clock(secs: u64) -> String {
 }
 
 /// `.voice-bar`: the call we are in, as the 1:1 call's pill, off its own channel's screen.
-pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, on: &OnAct) -> Option<AnyElement> {
+pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32, on: &OnAct) -> Option<AnyElement> {
     let s = voice.session.as_ref()?;
     let linked: Vec<&Peer> = s.linked().collect();
     let status = if !s.audio {
@@ -1732,47 +1732,19 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
         .and_then(|c| c.channel(&s.channel_id))
         .map_or_else(|| t::voice_fallback_name().to_string(), |ch| ch.name.clone());
     let open = Act::Open(s.community_id.clone(), s.channel_id.clone());
-    let down = {
-        let (drag, bounds) = (voice.drag.clone(), voice.pill.clone());
-        move |e: &gpui::MouseDownEvent, _: &mut Window, _: &mut App| {
-            if let Some(b) = bounds.get() {
-                drag.set(Some(crate::call::Drag { start: e.position, origin: b.origin, moved: false }));
-            }
-        }
-    };
-    let watch = {
-        let (drag, record, on) = (voice.drag.clone(), voice.pill.clone(), on.clone());
-        canvas(
-            move |b, _, _| record.set(Some(b)),
-            // Always listening: a press lands between paints, and its release must still end it.
-            move |_, _, window, _| {
-                let (d, o) = (drag.clone(), on.clone());
-                window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, w, cx| {
-                    let Some(mut g) = d.get() else { return };
-                    if phase != gpui::DispatchPhase::Bubble {
-                        return;
-                    }
-                    let delta = e.position - g.start;
-                    if !g.moved && f32::from(delta.x).hypot(f32::from(delta.y)) < 4. {
-                        return;
-                    }
-                    g.moved = true;
-                    d.set(Some(g));
-                    o(Act::Move(g.origin + delta), w, cx);
-                });
-                let (d, o) = (drag.clone(), on.clone());
-                window.on_mouse_event(move |_: &gpui::MouseUpEvent, phase, w, cx| {
-                    if phase != gpui::DispatchPhase::Bubble {
-                        return;
-                    }
-                    if let Some(g) = d.take() {
-                        o(if g.moved { Act::Moved } else { open.clone() }, w, cx);
-                    }
-                });
-            },
-        )
-        .absolute()
-        .inset_0()
+    let grab: OnGrab = {
+        let on = on.clone();
+        Rc::new(move |g, w, cx| {
+            on(
+                match g {
+                    Grab::Move(p) => Act::Move(p),
+                    Grab::Dropped => Act::Moved,
+                    Grab::Tap => open.clone(),
+                },
+                w,
+                cx,
+            )
+        })
     };
     let row = div()
         .id("voice-bar-row")
@@ -1786,7 +1758,7 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
         .bg(c(0x262626))
         .rounded(px(15.))
         .cursor_grab()
-        .on_mouse_down(gpui::MouseButton::Left, down)
+        .on_mouse_down(gpui::MouseButton::Left, voice.float.grip())
         .child(
             div()
                 .flex()
@@ -1815,8 +1787,8 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
                 .flex()
                 .flex_col()
                 // A fixed column: the clock's and the count's changes never move the buttons.
+                // Only a window too narrow for them all takes from it.
                 .w(px(150.))
-                .flex_shrink_0()
                 .min_w_0()
                 .child(
                     div()
@@ -1854,7 +1826,7 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
     let body = div()
         .id("voice-bar")
         .relative()
-        .max_w(px(420.))
+        .max_w_full()
         .rounded(px(18.))
         .bg(c(0x101010))
         .border_1()
@@ -1868,26 +1840,8 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, top: f32, o
         }])
         .overflow_hidden()
         .occlude()
-        .child(watch)
         .child(row);
-    Some(match pos {
-        Some(p) => crate::kit::screen_left(div().absolute(), p.x).top(p.y).child(body).into_any_element(),
-        None => div()
-            .absolute()
-            .top(px(top))
-            .left_0()
-            .right_0()
-            .flex()
-            .justify_center()
-            .child(body)
-            .into_any_element(),
-    })
-}
-
-impl Voice {
-    pub fn bar_size(&self) -> gpui::Size<Pixels> {
-        self.pill.get().map_or(gpui::size(px(420.), px(48.)), |b| b.size)
-    }
+    Some(voice.float.place(pos, chrome, body, grab))
 }
 
 #[cfg(test)]
