@@ -8,7 +8,7 @@ mod album;
 mod android;
 mod applog;
 mod assets;
-#[cfg(any(test, target_os = "android"))]
+#[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
 use vector_media::calls;
 use vector_media::{audio_devices, mic_access};
