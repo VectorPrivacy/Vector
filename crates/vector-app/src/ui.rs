@@ -5303,10 +5303,14 @@ impl VectorApp {
                     Row::Edge(e) => std::mem::discriminant(e).hash(&mut h),
                     Row::Date { label, time } => (label, time).hash(&mut h),
                     Row::Unread => {}
+                    Row::More { parent } => parent.hash(&mut h),
                     Row::Notice(n) => n.hash(&mut h),
                     Row::Message { index, first, run, shown } => {
-                        chat.and_then(|c| c.messages.get(*index)).map(|m| &m.id).hash(&mut h);
+                        let id = chat.and_then(|c| c.messages.get(*index)).map(|m| &m.id);
+                        id.hash(&mut h);
                         (first, run, shown).hash(&mut h);
+                        // A closed comment is another, shorter row.
+                        id.and_then(|id| self.forum.rows_ctx.tree.as_ref()?.nodes.get(id)).is_some_and(|n| n.closed).hash(&mut h);
                     }
                     Row::System { index, count } => {
                         system.and_then(|s| s.get(*index)).map(|l| &l.id).hash(&mut h);
@@ -6289,6 +6293,7 @@ impl VectorApp {
             Act::Bot(a) => self.on_bot(id, a, window, cx),
             Act::Rerun(name) => self.rerun_command(name, window, cx),
             Act::Thread => self.open_post(id, cx),
+            Act::Branch(b) => self.on_branch(id, b, cx),
             Act::Embed(a) => {
                 let clip = match &a {
                     crate::embeds::Act::Clip(cid, v) => Some((cid.clone(), matches!(v, crate::video::Act::Toggle))),
@@ -12423,6 +12428,14 @@ impl VectorApp {
                 None => asked.elapsed().as_secs_f32() < 4.,
             });
         let arrived = self.arrived.clone().filter(|(_, t)| t.elapsed().as_secs_f32() < 0.75);
+        let unfolded = self.forum.unfolded.clone().filter(|(at, _)| at.elapsed().as_secs_f32() < UNFOLD_SECS);
+        let row_ids: Vec<String> = match &unfolded {
+            Some(_) => rows.iter().map(|r| match r {
+                Row::Message { index, .. } => store.chat(&id).and_then(|c| c.messages.get(*index)).map(|m| m.id.clone()).unwrap_or_default(),
+                _ => String::new(),
+            }).collect(),
+            None => Vec::new(),
+        };
         let cmd_names = self.command_names();
         // `.history-edge.alone`: a chat with nothing yet has its beginning mid-view.
         let anchors = self.anchors.clone();
@@ -12672,7 +12685,9 @@ impl VectorApp {
                         id.hash(&mut h);
                         (first, run, shown).hash(&mut h);
                         id.map(|id| ctx.translations.rev(id)).hash(&mut h);
-                        id.map(|id| (ctx.forum.counts.get(id), ctx.forum.tree.as_ref().map(|t| t.depth.get(id)))).hash(&mut h);
+                        id.map(|id| ctx.forum.counts.get(id)).hash(&mut h);
+                        let comment = id.and_then(|id| forum_row_key(ctx, id, id));
+                        comment.as_ref().map(|(n, _)| n).hash(&mut h);
                         if let Some(m) = chat.messages.get(*index) {
                             if !m.replied_to.is_empty() {
                                 ctx.translations.rev(&m.replied_to).hash(&mut h);
@@ -12693,8 +12708,15 @@ impl VectorApp {
                         }
                         // Hover redraws only the rows it shows on: the one under the pointer and its streak's head.
                         key = (id.is_some() && ctx.hovered == id) as u64 | ((ctx.hover_head == Some(*index)) as u64) << 1;
+                        // A lit thread line redraws its rows without renaming them, which would drop the hover.
+                        key |= lit_key(comment.and_then(|(_, lit)| lit));
                     }
                     Row::System { index, count } => (1u8, index, count).hash(&mut h),
+                    Row::More { parent } => {
+                        let stub = forum_row_key(ctx, parent, &crate::forum::more_key(parent));
+                        (3u8, parent, stub.as_ref().map(|(n, _)| n)).hash(&mut h);
+                        key = lit_key(stub.and_then(|(_, lit)| lit));
+                    }
                     _ => (2u8, i).hash(&mut h),
                 }
                 after_message.hash(&mut h);
@@ -12706,6 +12728,11 @@ impl VectorApp {
             if jumped_here {
                 window.request_animation_frame();
             }
+            let unfolded_at = unfolded.as_ref().filter(|(_, ids)| match rows.get(i) {
+                Some(Row::Message { .. }) => row_ids.get(i).is_some_and(|id| ids.contains(id)),
+                Some(Row::More { parent }) => ids.contains(&crate::forum::more_key(parent)),
+                _ => false,
+            }).map(|(at, _)| *at);
             let id = ident.map(|(ident, _)| gpui::ElementId::NamedInteger("tl-row".into(), ident));
             // Under `GPUI_NO_REPLAY` rows draw as plain elements, so an A/B shows layout too.
             let el = match ident.filter(|_| row_w > px(0.) && !gpui::no_replay()) {
@@ -12740,6 +12767,15 @@ impl VectorApp {
                     div().w_full().relative().left(px(-100. * (1. - t))).child(grown).into_any_element()
                 }
                 _ => el,
+            };
+            // Unfolded rows settle in from just above; the fold itself lays out at once.
+            let el = match unfolded_at {
+                Some(at) => {
+                    window.request_animation_frame();
+                    let t = kit::bezier(0.2, 0.8, 0.2, 1.)((at.elapsed().as_secs_f32() / UNFOLD_SECS).min(1.));
+                    div().w_full().relative().top(px(-8. * (1. - t))).opacity(t).child(el).into_any_element()
+                }
+                None => el,
             };
             // `.chat-rows > *:last-child`: clear of the typing strip.
             let el = if i + 1 == rows.len() {
@@ -13515,12 +13551,16 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
             1.,
         ),
         Row::Notice(text) => div()
-            .pb(px(20.))
+            // A comment tree brings its own space under the count.
+            .pb(px(if ctx.forum.tree.is_some() { 2. } else { 20. }))
             .child(divider(div().text_size(crate::scale::chat_px(12.)).text_color(c(TEXT)).child(text.clone()), white_a(0.1), 0.7))
             .into_any_element(),
         Row::System { index, count } => system_row(ctx, *index, *count),
+        Row::More { parent } => timeline::more_row(ctx, parent),
         Row::Message { index, first, run, shown } => {
-            let gap = if !after_message {
+            let comment = ctx.forum.tree.as_ref().is_some_and(|t| ctx.chat.messages.get(*index).is_some_and(|m| t.nodes.contains_key(&m.id)));
+            // A comment's thread lines run through its own padding, so no gap breaks them.
+            let gap = if !after_message || comment {
                 0.
             } else if *first {
                 14.
@@ -13533,6 +13573,26 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
             }
         }
     }
+}
+
+/// How long rows take to settle in as a branch unfolds.
+const UNFOLD_SECS: f32 = 0.22;
+
+fn lit_key(lit: Option<String>) -> u64 {
+    use std::hash::{Hash, Hasher};
+    lit.map_or(0, |l| {
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        l.hash(&mut h);
+        h.finish() << 2
+    })
+}
+
+/// What a comment tree's row under `node` draws beyond its message: its place, and which of its
+/// lines is lit.
+fn forum_row_key(ctx: &timeline::Ctx, own: &str, node: &str) -> Option<(crate::forum::Node, Option<String>)> {
+    let n = ctx.forum.tree.as_ref()?.nodes.get(node)?;
+    let lit = ctx.forum.lit.as_deref().filter(|l| (n.stem && *l == own) || n.rails.iter().any(|(id, _)| id == l));
+    Some((n.clone(), lit.map(str::to_string)))
 }
 
 /// `SystemEvent.svelte`: the actor's avatar and name, then what they did.

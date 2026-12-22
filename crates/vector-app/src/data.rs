@@ -1487,6 +1487,10 @@ pub enum Row {
         run: u32,
         shown: u32,
     },
+    /// The replies folded under a Forum comment.
+    More {
+        parent: String,
+    },
     /// `index` into the chat's system lines; `count` folds back-to-back repeats of a mergeable one.
     System {
         index: usize,

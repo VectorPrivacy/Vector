@@ -545,6 +545,17 @@ pub fn post_read(channel_id: &str, post_id: &str, at_ms: u64) -> bool {
     own.unread().is_none() && (secs <= own.read as u64 || crate::read_sync::is_read(channel_id, secs))
 }
 
+/// The second `post_id` is read through, on this device or another: 0 when never read.
+pub fn post_read_through(channel_id: &str, post_id: &str) -> u64 {
+    let own = crate::read_sync::post_mark(post_id);
+    if let Some(from) = own.unread() {
+        return (from as u64).saturating_sub(1);
+    }
+    let channel = crate::read_sync::mark(channel_id);
+    let channel = if channel.unread().is_none() { channel.read } else { 0 };
+    own.read.max(channel) as u64
+}
+
 /// The user read `post_id` up to the activity at `at_ms`; the marker follows them to their other
 /// devices.
 pub fn mark_post_read(post_id: &str, at_ms: u64) {

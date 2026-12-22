@@ -109,6 +109,8 @@ pub enum Act {
     OldWallet,
     /// A titled post's comments button: its page.
     Thread,
+    /// A comment tree's lines and stubs, by the comment whose replies they are.
+    Branch(Branch),
     /// A poll's answer tapped, by index, and whether the poll takes several.
     PollPick(usize, bool),
     /// A poll's Vote pressed.
@@ -118,6 +120,18 @@ pub enum Act {
     Translate(crate::translation::Act),
     /// A web preview card's translation: its menu item or tag.
     PreviewTranslate(crate::translation::Act),
+}
+
+#[derive(Clone)]
+pub enum Branch {
+    /// Hide the comment's replies under its header.
+    Close,
+    /// Show a closed comment again.
+    Open,
+    /// Show the deeper replies folded behind a stub.
+    More,
+    /// The pointer on the comment's thread line, or off it, in the named row.
+    Lit(bool, String),
 }
 
 pub type OnAct = Rc<dyn Fn(&str, Act, &mut Window, &mut App)>;
@@ -384,8 +398,17 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     // A shown blocked post dims what it says; its author reads as it did collapsed.
     let dim = |d: gpui::Div| d.when(matches!(revealed, Some(data::Hidden::Blocked | data::Hidden::Unauthorized)), |d| d.opacity(0.4));
     let tree = ctx.forum.tree.as_ref();
-    // In a post's tree a comment sits under what it answers, which says it without a quote.
-    let nested = tree.is_some_and(|t| m.replied_to == t.post || t.depth.contains_key(&m.replied_to));
+    let node = tree.and_then(|t| t.nodes.get(&m.id));
+    if let (Some(t), Some(n)) = (tree, node)
+        && n.closed
+    {
+        return closed_row(ctx, m, &author, n, t.metrics);
+    }
+    // In a post's tree a comment sits under what it answers, which says it without a quote; past
+    // the deepest indent the tree can't, so the quote returns.
+    let nested = tree.is_some_and(|t| m.replied_to == t.post || node.is_some_and(|n| n.level <= t.metrics.cap));
+    let first = first || node.is_some();
+    let avatar_side = tree.filter(|_| node.is_some()).map(|t| t.metrics.avatar);
     let quote = (!m.replied_to.is_empty() && hidden.is_none() && !nested)
         .then(|| reply_quote(ctx, m))
         .flatten();
@@ -400,9 +423,9 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
 
     let gutter = div()
         .relative()
-        .w(px(56.))
+        .w(px(avatar_side.map_or(56., |a| a + 10.)))
         .flex_shrink_0()
-        .pr(px(16.))
+        .pr(px(if avatar_side.is_some() { 10. } else { 16. }))
         .when(first, |g| {
             let key = SharedString::from(format!("av:{}", m.id));
             let (act, id, who, k) = (ctx.on_act.clone(), m.id.clone(), author.clone(), key.clone());
@@ -411,14 +434,14 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .id(key.clone())
                     .aria_label(ctx.store.chat_name(&author, &ctx.chat.id))
                     .relative()
-                    .mt(px(if has_quote { 26. } else { 2. }))
+                    .mt(px(if has_quote { 26. } else if avatar_side.is_some() { 0. } else { 2. }))
                     .when(!ctx.overlay, |d| {
                         d.cursor_pointer()
                             .on_click(move |_, w, cx| act(&id, Act::Mini(who.clone(), k.clone()), w, cx))
                             .on_mouse_down(gpui::MouseButton::Right, author_menu(ctx, m, &author, &key))
                     })
                     .when(ctx.hover_head == Some(index), |d| d.motion_live())
-                    .child(avatar(ctx.store, &author, 40.))
+                    .child(avatar(ctx.store, &author, avatar_side.unwrap_or(40.)))
                     .child(crate::kit::anchor(ctx.anchors, key)),
             )
         })
@@ -509,13 +532,17 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     ctx.store.community_of(&ctx.chat.id).map(|c| c.community_id.as_str()),
                     &author,
                 ))
-                .child(
-                    div()
+                .children(node.filter(|n| n.op).map(|_| op_tag()))
+                .child(match tree {
+                    Some(_) => dated(ctx, m).into_any_element(),
+                    None => div()
                         .flex_shrink_0()
                         .text_size(crate::scale::chat_px(12.))
                         .text_color(white_a(0.4))
-                        .child(data::clock(m.at)),
-                ),
+                        .child(data::clock(m.at))
+                        .into_any_element(),
+                })
+                .children(node.filter(|n| n.new).map(|_| new_dot(&m.id))),
         );
     }
     if let Some(why) = hidden {
@@ -629,6 +656,170 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
     row_shell(ctx, m, gap, gutter, body, pinged, replying, failed, hovered, first)
 }
 
+fn thread_lines(ctx: &Ctx, key: &str, node: &crate::forum::Node, metrics: crate::forum::Metrics, middle: f32) -> Vec<AnyElement> {
+    let (close, light) = (ctx.on_act.clone(), ctx.on_act.clone());
+    let row = key.to_string();
+    crate::forum::rails(
+        key,
+        node,
+        metrics,
+        ctx.forum.lit.as_deref(),
+        middle,
+        Rc::new(move |id, w, cx| close(id, Act::Branch(Branch::Close), w, cx)),
+        Rc::new(move |id, on, w, cx| light(id, Act::Branch(Branch::Lit(on, row.clone())), w, cx)),
+    )
+}
+
+/// The header's date, with the whole of it on hover.
+fn dated(ctx: &Ctx, m: &Message) -> impl IntoElement {
+    let full = crate::data::local(m.at);
+    let tip: SharedString = crate::dates::date_time(&full, crate::dates::DateStyle::Full, crate::dates::Clock::SHORT).into();
+    div()
+        .id(SharedString::from(format!("when-{}", m.id)))
+        .flex_shrink_0()
+        .whitespace_nowrap()
+        .text_size(crate::scale::chat_px(12.))
+        .text_color(white_a(0.4))
+        .tip(tip)
+        .child(crate::forum::stamp(ctx.store.now_ms(), m.at))
+}
+
+/// Marks the post author's comments.
+fn op_tag() -> impl IntoElement {
+    div()
+        .flex_shrink_0()
+        .px(px(4.))
+        .rounded(px(4.))
+        .bg(white_a(0.1))
+        .text_size(crate::scale::chat_px(10.))
+        .line_height(crate::scale::chat_px(15.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(white_a(0.7))
+        .child(crate::t::forum_op())
+}
+
+fn new_dot(id: &str) -> impl IntoElement {
+    div()
+        .id(SharedString::from(format!("new-{id}")))
+        .flex_shrink_0()
+        .size(px(6.))
+        .rounded_full()
+        .bg(c(ACCENT))
+        .tip(crate::t::forum_unread())
+}
+
+/// The round + that a closed comment and a stub open by.
+fn plus(side: f32) -> gpui::Div {
+    div()
+        .size(px(side))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded_full()
+        .border_1()
+        .border_color(white_a(0.22))
+        .child(svg().path("icons/plus.svg").size(px(side * 0.5)).text_color(white_a(0.75)))
+}
+
+/// A closed comment: its header alone, with what it hides.
+fn closed_row(ctx: &Ctx, m: &Message, author: &str, node: &crate::forum::Node, metrics: crate::forum::Metrics) -> AnyElement {
+    const SIDE: f32 = 24.;
+    let top = crate::forum::row_top(node.level);
+    let act = ctx.on_act.clone();
+    let id = m.id.clone();
+    div()
+        .id(SharedString::from(format!("closed-{}", m.id)))
+        .relative()
+        .w_full()
+        .pl(px(metrics.left(node.level) + 3.))
+        .pr(px(12.))
+        .pt(px(top))
+        .pb(px(2.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .min_w_0()
+        .font_family(RUBIK)
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.03)))
+        .aria_label(crate::t::forum_expand())
+        .on_click(move |_, w, cx| act(&id, Act::Branch(Branch::Open), w, cx))
+        // The row's left border is absent here, so the lines sit where its neighbours draw theirs.
+        .child(div().absolute().top_0().bottom_0().left(px(3.)).right_0().children(thread_lines(ctx, &m.id, node, metrics, top + SIDE / 2.)))
+        .child(div().w(px(metrics.avatar)).flex().justify_center().child(plus(18.)))
+        .child(
+            div()
+                .h(px(SIDE))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_w_0()
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .font_weight(FontWeight::BOLD)
+                        .text_size(crate::scale::chat_px(13.))
+                        .text_color(white_a(0.55))
+                        .child(ctx.store.chat_name(author, &ctx.chat.id)),
+                )
+                .child(dated(ctx, m))
+                .when(node.replies > 0, |d| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(crate::scale::chat_px(12.))
+                            .text_color(white_a(0.55))
+                            .child(crate::t::forum_replies(node.replies as i64)),
+                    )
+                })
+                .children((node.new || node.new_below > 0).then(|| new_dot(&m.id))),
+        )
+        .into_any_element()
+}
+
+/// The stub deep replies fold behind.
+pub fn more_row(ctx: &Ctx, parent: &str) -> AnyElement {
+    const SIDE: f32 = 26.;
+    let Some(tree) = ctx.forum.tree.as_ref() else { return div().into_any_element() };
+    let key = crate::forum::more_key(parent);
+    let Some(node) = tree.nodes.get(&key) else { return div().into_any_element() };
+    let metrics = tree.metrics;
+    let act = ctx.on_act.clone();
+    let id = parent.to_string();
+    div()
+        .relative()
+        .w_full()
+        .pl(px(metrics.left(node.level) + 3.))
+        .pt(px(4.))
+        .flex()
+        .font_family(RUBIK)
+        .child(div().absolute().top_0().bottom_0().left(px(3.)).right_0().children(thread_lines(ctx, &key, node, metrics, 4. + SIDE / 2.)))
+        .child(
+            div()
+                .id(SharedString::from(format!("more-{parent}")))
+                .h(px(SIDE))
+                .pr(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(13.))
+                .cursor_pointer()
+                .text_size(crate::scale::chat_px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(white_a(0.65))
+                .hover(|d| d.bg(white_a(0.06)).text_color(c(0xffffff)))
+                .on_click(move |_, w, cx| act(&id, Act::Branch(Branch::More), w, cx))
+                .child(div().w(px(metrics.avatar)).flex().justify_center().child(plus(18.)))
+                .child(crate::t::forum_more_replies(node.replies as i64))
+                .when(node.new_below > 0, |d| {
+                    d.child(div().text_color(c(ACCENT)).child(crate::t::forum_new_replies(node.new_below as i64)))
+                }),
+        )
+        .into_any_element()
+}
+
 /// `.dmsg-hidden-toggle`: what a collapsed row says in its place, or the line that collapses a
 /// shown run again.
 fn hidden_toggle(ctx: &Ctx, m: &Message, why: data::Hidden, label: SharedString, on: Act) -> AnyElement {
@@ -670,8 +861,11 @@ fn row_shell(
 ) -> AnyElement {
     let group: SharedString = format!("dmsg-{}", m.id).into();
     let swiped = ctx.swiped.filter(|(id, _)| *id == m.id).map(|(_, s)| s);
-    let depth = ctx.forum.tree.as_ref().and_then(|t| t.depth.get(&m.id)).copied().unwrap_or(0).min(crate::forum::MAX_DEPTH);
-    let indent = crate::forum::indent(depth);
+    let tree = ctx.forum.tree.as_ref();
+    let comment = tree.and_then(|t| Some((t.nodes.get(&m.id)?, t.metrics)));
+    let left = comment.map_or(12., |(n, metrics)| metrics.left(n.level));
+    let top = comment.map_or(0., |(n, _)| crate::forum::row_top(n.level));
+    let lines = comment.map(|(n, metrics)| thread_lines(ctx, &m.id, n, metrics, top + metrics.avatar / 2.));
     // The swipe is followed by what stays put, as the row slides out from under the finger.
     div()
         .id(SharedString::from(format!("{}-swipe", m.id)))
@@ -709,10 +903,11 @@ fn row_shell(
                 })
                 .flex()
                 .items_start()
-                .pl(px(12. + indent))
+                .pl(px(left))
                 .pr(px(12.))
+                .pt(px(top))
                 .pb(px(2.))
-                .children((depth > 0).then(|| crate::forum::guides(depth)))
+                .children(lines.into_iter().flatten())
                 .border_l(px(3.))
                 .border_color(gpui::transparent_black())
                 .font_family(RUBIK)
