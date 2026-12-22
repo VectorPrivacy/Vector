@@ -16,9 +16,8 @@ use vector_core::Message;
 use vector_core::community::forum::{MAX_POST_TAGS, MAX_TITLE_BYTES};
 use vector_core::db::threads::ForumPost;
 
-/// How deep a comment indents; deeper replies sit at this depth.
-pub const MAX_DEPTH: u8 = 5;
-const INDENT: f32 = 22.;
+/// Reply levels shown under a comment before the rest tuck behind "more replies".
+const SHOWN_LEVELS: u8 = 3;
 
 /// What a feed row shows of a post beyond its feed entry.
 #[derive(Clone, Debug, Default)]
@@ -58,18 +57,183 @@ pub enum FeedRow {
     Loading,
 }
 
+/// A comment tree's sizes: the step per reply level, the avatar, and the deepest level indented.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Metrics {
+    pub indent: f32,
+    pub avatar: f32,
+    pub cap: u8,
+}
+
+impl Metrics {
+    pub fn new(slim: bool) -> Self {
+        if slim { Metrics { indent: 22., avatar: 24., cap: 4 } } else { Metrics { indent: 34., avatar: 28., cap: 7 } }
+    }
+
+    /// Where a row at `level` starts, from the row's left edge.
+    pub fn left(&self, level: u8) -> f32 {
+        12. + level.min(self.cap) as f32 * self.indent
+    }
+
+    /// The thread line under an avatar at `level`.
+    fn line(&self, level: u8) -> f32 {
+        self.left(level) + self.avatar / 2. - 1.
+    }
+}
+
+/// One row of a comment tree: a comment, or the stub its folded replies hide behind.
+#[derive(Clone, Debug, Default, PartialEq, Hash)]
+pub struct Node {
+    /// 0 for a reply to the post itself.
+    pub level: u8,
+    /// Each ancestor level's comment, and whether its line runs on below this row.
+    pub rails: Vec<(String, bool)>,
+    /// Shown replies hang under this one.
+    pub stem: bool,
+    pub closed: bool,
+    /// Every reply under it (a stub: the replies it hides).
+    pub replies: u32,
+    /// Arrived since the post was last read.
+    pub new: bool,
+    pub new_below: u32,
+    /// By the post's author.
+    pub op: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Entry {
+    /// An index into the chat's messages.
+    Comment(usize),
+    /// The replies folded under this comment.
+    More(String),
+}
+
+/// The stub's key among a [`Tree`]'s nodes.
+pub fn more_key(parent: &str) -> String {
+    format!("more:{parent}")
+}
+
 /// A post's comments laid out as a tree, for the timeline's rows.
 #[derive(Default, Clone)]
 pub struct Tree {
     pub post: String,
-    pub depth: HashMap<String, u8>,
+    pub nodes: HashMap<String, Node>,
+    pub metrics: Metrics,
 }
 
-/// What the timeline's rows read of the Forum: the open post's tree, and comment counts for
-/// titled posts in a chat timeline.
+/// What the reader folded and unfolded on post pages.
+#[derive(Default)]
+pub struct Folding {
+    pub closed: HashSet<String>,
+    pub opened: HashSet<String>,
+    /// Comments by others sent after this second are new; 0 marks none.
+    pub fresh_after: u64,
+}
+
+impl Folding {
+    /// Unfolds whatever hides `id`.
+    pub fn reveal(&mut self, messages: &[Message], post: &str, id: &str) {
+        let parents: HashMap<&str, &str> = messages
+            .iter()
+            .filter(|m| m.thread.as_deref() == Some(post))
+            .map(|m| (m.id.as_str(), m.replied_to.as_str()))
+            .collect();
+        self.closed.remove(id);
+        let mut at = id;
+        let mut seen = HashSet::new();
+        while let Some(&up) = parents.get(at) {
+            if !parents.contains_key(up) || !seen.insert(up) {
+                break;
+            }
+            self.closed.remove(up);
+            self.opened.insert(up.to_string());
+            at = up;
+        }
+    }
+}
+
+/// The rows under `post`, depth first: deep replies fold behind a stub until opened.
+pub fn layout(messages: &[Message], post: &str, folding: &Folding, metrics: Metrics) -> (Vec<Entry>, HashMap<String, Node>) {
+    let order = tree(messages, post);
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); order.len()];
+    let mut stack: Vec<usize> = Vec::new();
+    for (k, &(_, depth)) in order.iter().enumerate() {
+        stack.truncate(depth as usize);
+        if let Some(&up) = stack.last() {
+            children[up].push(k);
+        }
+        stack.push(k);
+    }
+    let op = order.first().and_then(|&(i, _)| messages[i].npub.as_deref());
+    let fresh = |i: usize| {
+        let m = &messages[i];
+        folding.fresh_after > 0 && !m.mine && m.at / 1000 > folding.fresh_after
+    };
+    // Descendants and new ones, leaves first.
+    let mut below = vec![(0u32, 0u32); order.len()];
+    for k in (0..order.len()).rev() {
+        below[k] = children[k].iter().fold((0, 0), |(n, new), &c| (n + 1 + below[c].0, new + fresh(order[c].0) as u32 + below[c].1));
+    }
+    let mut rows = Vec::with_capacity(order.len());
+    let mut nodes = HashMap::with_capacity(order.len());
+    let Some(top) = children.first() else { return (rows, nodes) };
+    // (comment, level, deepest level shown here, its ancestors' rails)
+    let mut walk: Vec<(usize, u8, u8, Vec<(String, bool)>)> =
+        top.iter().rev().map(|&c| (c, 0, SHOWN_LEVELS, Vec::new())).collect();
+    while let Some((k, level, mut limit, rails)) = walk.pop() {
+        let (i, _) = order[k];
+        let m = &messages[i];
+        let kids = &children[k];
+        let closed = folding.closed.contains(&m.id);
+        if folding.opened.contains(&m.id) {
+            limit = limit.max(level.saturating_add(SHOWN_LEVELS));
+        }
+        // A lone leaf is shorter shown than stubbed.
+        let folded = !closed && !kids.is_empty() && level.saturating_add(1) > limit && below[k].0 > 1;
+        let shown = !closed && !kids.is_empty();
+        nodes.insert(
+            m.id.clone(),
+            Node {
+                level,
+                rails: rails.clone(),
+                stem: shown && level < metrics.cap,
+                closed,
+                replies: below[k].0,
+                new: fresh(i),
+                new_below: below[k].1,
+                op: op.is_some() && m.npub.as_deref() == op,
+            },
+        );
+        rows.push(Entry::Comment(i));
+        if !shown {
+            continue;
+        }
+        let under = |more: bool| {
+            let mut r = rails.clone();
+            if r.len() < metrics.cap as usize {
+                r.push((m.id.clone(), more));
+            }
+            r
+        };
+        let level = level.saturating_add(1);
+        if folded {
+            nodes.insert(more_key(&m.id), Node { level, rails: under(false), replies: below[k].0, new_below: below[k].1, ..Node::default() });
+            rows.push(Entry::More(m.id.clone()));
+            continue;
+        }
+        for (n, &c) in kids.iter().enumerate().rev() {
+            walk.push((c, level, limit, under(n + 1 < kids.len())));
+        }
+    }
+    (rows, nodes)
+}
+
+/// What the timeline's rows read of the Forum: the open post's tree, the thread line under the
+/// pointer, and comment counts for titled posts in a chat timeline.
 #[derive(Default, Clone)]
 pub struct RowCtx {
     pub tree: Option<Tree>,
+    pub lit: Option<String>,
     pub counts: HashMap<String, u32>,
 }
 
@@ -120,6 +284,11 @@ pub struct Forum {
     /// A message to land on once the open post's comments are read in.
     pub jump_to: Option<String>,
     pub rows_ctx: Rc<RowCtx>,
+    pub folding: Folding,
+    /// The row whose stretch of the lit thread line the pointer is on.
+    pub lit_row: String,
+    /// Rows just unfolded, fading in.
+    pub unfolded: Option<(web_time::Instant, HashSet<String>)>,
 }
 
 const PREFS: &str = "forum_prefs";
@@ -146,6 +315,9 @@ impl Forum {
             await_post: None,
             jump_to: None,
             rows_ctx: Rc::new(RowCtx::default()),
+            folding: Folding::default(),
+            lit_row: String::new(),
+            unfolded: None,
         }
     }
 
@@ -415,21 +587,89 @@ fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEve
     move |_, w, cx| on(act(), w, cx)
 }
 
-/// How far a comment at `depth` sits in from the post.
-pub fn indent(depth: u8) -> f32 {
-    depth.min(MAX_DEPTH) as f32 * INDENT
+/// The space above a comment's avatar.
+pub fn row_top(level: u8) -> f32 {
+    if level == 0 { 14. } else { 8. }
 }
 
-/// The thread lines left of a comment at `depth`: one per level above it.
-pub fn guides(depth: u8) -> AnyElement {
-    div()
-        .absolute()
-        .top_0()
-        .bottom_0()
-        .left(px(14.))
-        .flex()
-        .children((0..depth.min(MAX_DEPTH)).map(|_| div().w(px(INDENT)).h_full().flex_shrink_0().child(div().ml(px(14.)).w(px(2.)).h_full().bg(white_a(0.08)))))
-        .into_any_element()
+/// The thread lines beside a row: one per ancestor, an elbow into the row's own avatar or stub,
+/// and the stem down to its replies. `middle` is the height the elbow meets; `fold` and `lit`
+/// close a comment's branch and light its line.
+pub fn rails(
+    key: &str,
+    node: &Node,
+    metrics: Metrics,
+    lit: Option<&str>,
+    middle: f32,
+    fold: Rc<dyn Fn(&str, &mut Window, &mut App)>,
+    light: Rc<dyn Fn(&str, bool, &mut Window, &mut App)>,
+) -> Vec<AnyElement> {
+    // A finger needs more than a pointer does.
+    const HIT: f32 = if cfg!(target_os = "android") { 22. } else { 14. };
+    let column = |id: &str, level: u8| {
+        let (on, hover, at) = (fold.clone(), light.clone(), id.to_string());
+        let over = at.clone();
+        div()
+            .id(SharedString::from(format!("rail-{key}-{level}")))
+            .aria_label(t::forum_collapse())
+            .absolute()
+            .left(px(metrics.line(level) - (HIT - 2.) / 2.))
+            .w(px(HIT))
+            .cursor_pointer()
+            .on_hover(move |h, w, cx| hover(&over, *h, w, cx))
+            .on_click(move |_, w, cx| {
+                cx.stop_propagation();
+                on(&at, w, cx)
+            })
+    };
+    // Opaque, so an elbow laid over its own line doesn't brighten.
+    let ink = |id: &str| if lit == Some(id) { c(0x6e6e6e) } else { c(0x282828) };
+    let stroke = |id: &str| div().absolute().left(px((HIT - 2.) / 2.)).w(px(2.)).bg(ink(id));
+    let mut out = Vec::with_capacity(node.rails.len() + 1);
+    let elbow_level = (node.level <= metrics.cap).then(|| node.level.checked_sub(1)).flatten();
+    for (i, (id, runs_on)) in node.rails.iter().enumerate() {
+        let level = i as u8;
+        let elbow = elbow_level == Some(level);
+        if !elbow && !runs_on {
+            continue;
+        }
+        let mut col = column(id, level).top_0();
+        col = if *runs_on { col.bottom_0().child(stroke(id).top_0().bottom_0()) } else { col.h(px(middle + 1.)) };
+        if elbow {
+            col = col.child(
+                div()
+                    .absolute()
+                    .left(px((HIT - 2.) / 2.))
+                    .top_0()
+                    .h(px(middle + 1.))
+                    .w(px(metrics.left(node.level) - metrics.line(level) - 4.))
+                    .border_l_2()
+                    .border_b_2()
+                    .border_color(ink(id))
+                    .rounded_bl(px(9.)),
+            );
+        }
+        out.push(col.into_any_element());
+    }
+    if node.stem {
+        let top = row_top(node.level) + metrics.avatar + 4.;
+        out.push(column(key, node.level).top(px(top)).bottom_0().child(stroke(key).top_0().bottom_0()).into_any_element());
+    }
+    out
+}
+
+/// When a comment or post was written, as its header says it.
+pub fn stamp(now_ms: u64, at_ms: u64) -> String {
+    use chrono::Datelike as _;
+    let (now, then) = (crate::data::local(now_ms), crate::data::local(at_ms));
+    match (now.date_naive() - then.date_naive()).num_days() {
+        0 => t::forum_today_at(crate::data::clock(at_ms)).into(),
+        1 => t::forum_yesterday_at(crate::data::clock(at_ms)).into(),
+        _ => {
+            let style = if now.year() == then.year() { crate::dates::DateStyle::DayMonth } else { crate::dates::DateStyle::Medium };
+            crate::dates::date_time(&then, style, crate::dates::Clock::SHORT)
+        }
+    }
 }
 
 /// A tag's emoji, as Twemoji where it has one.
@@ -1204,6 +1444,71 @@ mod tests {
         ];
         let got: Vec<(&str, u8)> = tree(&ms, "p").into_iter().map(|(i, d)| (ms[i].id.as_str(), d)).collect();
         assert_eq!(got, vec![("p", 0), ("a", 1), ("b", 2), ("e", 3), ("c", 1), ("d", 1)]);
+    }
+
+    fn chain(n: usize) -> Vec<Message> {
+        let mut ms = vec![msg("p", 1_000, None, "")];
+        for k in 0..n {
+            let parent = if k == 0 { "p".to_string() } else { format!("c{}", k - 1) };
+            ms.push(msg(&format!("c{k}"), 2_000 + k as u64 * 1_000, Some("p"), &parent));
+        }
+        ms
+    }
+
+    fn shape(rows: &[Entry], ms: &[Message]) -> Vec<String> {
+        rows.iter()
+            .map(|r| match r {
+                Entry::Comment(i) => ms[*i].id.clone(),
+                Entry::More(p) => more_key(p),
+            })
+            .collect()
+    }
+
+    #[test]
+    fn deep_replies_fold_until_opened_or_jumped_to() {
+        let ms = chain(9);
+        let metrics = Metrics::new(false);
+        let mut folding = Folding::default();
+        let (rows, nodes) = layout(&ms, "p", &folding, metrics);
+        assert_eq!(shape(&rows, &ms), ["c0", "c1", "c2", "c3", "more:c3"]);
+        assert_eq!(nodes["more:c3"].replies, 5);
+        folding.opened.insert("c3".into());
+        let (rows, _) = layout(&ms, "p", &folding, metrics);
+        assert_eq!(shape(&rows, &ms), ["c0", "c1", "c2", "c3", "c4", "c5", "c6", "more:c6"]);
+        let mut folding = Folding::default();
+        folding.closed.insert("c1".into());
+        folding.reveal(&ms, "p", "c8");
+        let (rows, _) = layout(&ms, "p", &folding, metrics);
+        assert_eq!(rows.len(), 9);
+    }
+
+    #[test]
+    fn a_lone_deep_reply_is_shown_rather_than_stubbed() {
+        let ms = chain(5);
+        let (rows, _) = layout(&ms, "p", &Folding::default(), Metrics::new(false));
+        assert_eq!(shape(&rows, &ms), ["c0", "c1", "c2", "c3", "c4"]);
+    }
+
+    #[test]
+    fn a_closed_comment_hides_its_replies_and_says_how_many_are_new() {
+        let ms = vec![
+            msg("p", 1_000, None, ""),
+            msg("a", 2_000, Some("p"), "p"),
+            msg("b", 3_000, Some("p"), "a"),
+            msg("c", 9_000, Some("p"), "b"),
+            msg("d", 4_000, Some("p"), "a"),
+            msg("e", 5_000, Some("p"), "p"),
+        ];
+        let mut folding = Folding { fresh_after: 5, ..Default::default() };
+        let (rows, nodes) = layout(&ms, "p", &folding, Metrics::new(false));
+        assert_eq!(shape(&rows, &ms), ["a", "b", "c", "d", "e"]);
+        assert_eq!(nodes["b"].rails, [("a".to_string(), true)], "a's line runs on to d");
+        assert_eq!(nodes["c"].rails, [("a".to_string(), true), ("b".to_string(), false)]);
+        assert!(nodes["a"].stem && !nodes["d"].stem);
+        folding.closed.insert("a".into());
+        let (rows, nodes) = layout(&ms, "p", &folding, Metrics::new(false));
+        assert_eq!(shape(&rows, &ms), ["a", "e"]);
+        assert_eq!((nodes["a"].replies, nodes["a"].new_below), (3, 1));
     }
 
     #[test]
