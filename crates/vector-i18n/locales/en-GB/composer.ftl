@@ -57,6 +57,8 @@ composer-fmt-sliders = Sliders
 composer-fmt-brightness = Brightness
 # A short line shown in the chosen colour, so it can be judged.
 composer-fmt-sample = Sample text
+# Tooltip on a colour code such as #66ffe6, which can be clicked and edited.
+composer-fmt-hex = Type or paste a HEX code
 composer-fmt-swap = Swap the two ends
 composer-fmt-from = Gradient start
 composer-fmt-to = Gradient end
