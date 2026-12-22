@@ -20,7 +20,7 @@ use vector_media::audio_engine::{AudioEngine, AudioInput};
 use crate::t;
 use crate::theme::*;
 
-pub const EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "aac", "m4a", "ogg"];
+pub const EXTENSIONS: &[&str] = &["wav", "mp3", "flac", "aac", "m4a", "ogg", "oga", "opus"];
 
 /// A bar at rest: this short, lifted this far.
 const REST_SCALE: f32 = 0.15;

@@ -53,7 +53,7 @@ pub fn url_key(kind: &str, url: &str) -> [u8; 32] {
 pub fn previewable(extension: &str) -> bool {
     const IMAGES: [&str; 17] =
         ["png", "jpeg", "jpg", "gif", "webp", "jxl", "avif", "avifs", "heic", "heif", "heics", "heifs", "svg", "bmp", "tiff", "tif", "ico"];
-    const AUDIO: [&str; 6] = ["wav", "mp3", "flac", "aac", "m4a", "ogg"];
+    const AUDIO: [&str; 8] = ["wav", "mp3", "flac", "aac", "m4a", "ogg", "oga", "opus"];
     const VIDEO: [&str; 7] = ["mp4", "webm", "mov", "mkv", "m4v", "3gp", "3g2"];
     const MODELS: [&str; 5] = ["glb", "gltf", "stl", "obj", "fbx"];
     // Linux's webview plays no inline video.

@@ -31,7 +31,7 @@ pub fn pack_emoji() -> Filters {
 
 /// `select_custom_notification_sound`.
 pub fn sound() -> Filters {
-    only(crate::t::picker_filter_audio(), &["mp3", "wav", "flac", "ogg", "m4a"])
+    only(crate::t::picker_filter_audio(), &["mp3", "wav", "flac", "ogg", "oga", "opus", "m4a"])
 }
 
 /// The Library's Add Program: a Windows executable.

@@ -438,7 +438,7 @@ pub fn mime_from_extension(ext: &str) -> &'static str {
         "ogv" => "video/ogg",
         "ts" => "video/mp2t",
         "mp3" => "audio/mpeg",
-        "ogg" => "audio/ogg",
+        "ogg" | "oga" => "audio/ogg",
         "wav" => "audio/wav",
         "flac" => "audio/flac",
         "m4a" => "audio/mp4",
