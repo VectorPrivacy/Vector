@@ -372,9 +372,8 @@ impl Element for Img {
                                     } else if window.animations_run() {
                                         // Every copy of a picture reads one clock, so all show the same frame.
                                         let current_time = Instant::now();
-                                        let tick = anim_tick().min(fastest_frame(&data));
-                                        set_anim_tick(tick);
-                                        let (ix, left) = ticked_frame(&data, current_time.saturating_duration_since(anim_epoch()), tick);
+                                        set_anim_tick(common_tick(anim_tick(), frame_grain(&data)));
+                                        let (ix, left) = ticked_frame(&data, current_time.saturating_duration_since(anim_epoch()), anim_tick());
                                         state.frame_index = ix;
                                         state.last_frame_time = Some(current_time);
                                         next_frame_in = Some(left);
@@ -1578,25 +1577,34 @@ const MAX_RATE: Duration = if cfg!(any(target_os = "android", target_os = "ios")
 };
 
 thread_local! {
-    /// The tick every animation steps on: the fastest frame on screen, never above MAX_RATE.
+    /// The tick every animation steps on: one all their frame changes land on, at most MAX_RATE often.
     static ANIM_TICK: std::cell::Cell<Duration> = const { std::cell::Cell::new(MAX_RATE) };
-    static FASTEST: std::cell::RefCell<collections::FxHashMap<crate::ImageId, Duration>> = Default::default();
+    static GRAIN: std::cell::RefCell<collections::FxHashMap<crate::ImageId, Duration>> = Default::default();
 }
 
-/// A picture's shortest frame, clamped to MAX_RATE.
-pub(crate) fn fastest_frame(data: &RenderImage) -> Duration {
-    FASTEST.with(|f| {
-        let mut f = f.borrow_mut();
-        if let Some(d) = f.get(&data.id) {
+/// The longest tick every frame change of a picture lands on: its delays' common divisor.
+pub(crate) fn frame_grain(data: &RenderImage) -> Duration {
+    GRAIN.with(|g| {
+        let mut g = g.borrow_mut();
+        if let Some(d) = g.get(&data.id) {
             return *d;
         }
-        if f.len() > 4096 {
-            f.clear();
+        if g.len() > 4096 {
+            g.clear();
         }
-        let d = (0..data.frame_count()).map(|i| frame_delay(data, i)).min().unwrap_or(MAX_RATE).max(MAX_RATE);
-        f.insert(data.id, d);
+        let d = (0..data.frame_count()).map(|i| frame_delay(data, i)).fold(Duration::ZERO, common_tick);
+        g.insert(data.id, d);
         d
     })
+}
+
+/// The longest tick both `a` and `b` are whole multiples of; zero is a multiple of any.
+pub(crate) fn common_tick(a: Duration, b: Duration) -> Duration {
+    let (mut a, mut b) = (a.as_nanos() as u64, b.as_nanos() as u64);
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    Duration::from_nanos(a)
 }
 
 pub(crate) fn anim_tick() -> Duration {

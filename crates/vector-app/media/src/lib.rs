@@ -188,6 +188,8 @@ pub mod notify_host {
         pub reply: fn(String, String) -> Fut<Result<String, String>>,
         /// The chat, at the message if there is one, for the account it was shown for.
         pub open: fn(String, Option<String>, Option<String>),
+        /// Linux: the click's xdg-activation token, which lets the window take focus.
+        pub activation_token: fn(String),
         pub sound: fn(),
     }
 

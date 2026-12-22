@@ -59,6 +59,33 @@ object VectorFiles {
         }
     }
 
+    /**
+     * What a test build's log says about a death it couldn't write itself: the system's last
+     * exit records (Android 11+: native crashes, low-memory kills) and this app's lines in the
+     * crash buffer, where a Java stack lands. Null when there is neither.
+     */
+    @JvmStatic
+    fun lastExit(context: Context): String? {
+        val report = StringBuilder()
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            try {
+                val manager = context.getSystemService(android.app.ActivityManager::class.java)
+                manager.getHistoricalProcessExitReasons(null, 0, 3).forEach {
+                    report.append("[PREVIOUS EXIT] ${java.util.Date(it.timestamp)} reason=${it.reason} status=${it.status} ")
+                        .append("importance=${it.importance} pss=${it.pss}KB rss=${it.rss}KB ${it.description ?: ""}\n")
+                }
+            } catch (_: Throwable) {
+            }
+        }
+        try {
+            val logcat = ProcessBuilder("logcat", "-d", "-b", "crash", "-t", "200").redirectErrorStream(true).start()
+            val lines = logcat.inputStream.bufferedReader().readLines().filterNot { it.startsWith("--------- ") }
+            if (lines.isNotEmpty()) report.append("[PREVIOUS CRASH LOG]\n").append(lines.joinToString("\n"))
+        } catch (_: Throwable) {
+        }
+        return report.toString().ifEmpty { null }
+    }
+
     /** Documents being written, held open until the writer is done: closing one is what
      *  tells its provider what was written, so a file manager shows its real size. */
     private val writing = java.util.concurrent.ConcurrentHashMap<String, ParcelFileDescriptor>()

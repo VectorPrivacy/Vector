@@ -89,6 +89,51 @@ impl log::Log for Logger {
     }
 }
 
+/// Test phone builds: what was about to run, on disk before it does, since a native crash
+/// leaves no report of its own.
+#[cfg(not(target_family = "wasm"))]
+pub fn crumb(what: std::fmt::Arguments) {
+    if cfg!(all(target_os = "android", any(debug_assertions, feature = "test-build"))) {
+        append(&format!("[{}] {what}", vector_core::logging::timestamp_utc())); // i18n-exempt: log format
+    }
+}
+
+/// A crumb now and one when it drops: a log that stops between them names what was running.
+#[cfg(not(target_family = "wasm"))]
+pub struct Crumbed(Option<String>);
+
+#[cfg(not(target_family = "wasm"))]
+impl Crumbed {
+    pub fn new(what: std::fmt::Arguments) -> Self {
+        let on = cfg!(all(target_os = "android", any(debug_assertions, feature = "test-build")));
+        Self(on.then(|| {
+            crumb(what);
+            what.to_string()
+        }))
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl Drop for Crumbed {
+    fn drop(&mut self) {
+        if let Some(what) = &self.0 {
+            crumb(format_args!("done: {what}")); // i18n-exempt: log format
+        }
+    }
+}
+
+/// The log `name` in the first of `dirs` that takes it: one that looks writable may still refuse
+/// a new file.
+#[cfg(any(test, all(target_os = "android", any(debug_assertions, feature = "test-build"))))]
+fn create_first(dirs: &[PathBuf], name: &str, held: &[u8]) -> Option<(PathBuf, std::fs::File)> {
+    dirs.iter().find_map(|dir| {
+        std::fs::create_dir_all(dir).ok()?;
+        let mut file = std::fs::File::create(dir.join(name)).ok()?;
+        file.write_all(held).ok()?;
+        Some((dir.clone(), file))
+    })
+}
+
 #[cfg(not(target_family = "wasm"))]
 pub fn init(data_dir: Option<PathBuf>) {
     if let Some(dir) = data_dir {
@@ -99,9 +144,16 @@ pub fn init(data_dir: Option<PathBuf>) {
     #[cfg(all(target_os = "android", any(debug_assertions, feature = "test-build")))]
     {
         use vector_media::android::storage;
-        if let Some(dir) = storage::public_dir().or_else(storage::external_media_dir) {
-            logcat::mirror::into(std::path::Path::new(&dir));
-        }
+        let dirs: Vec<PathBuf> =
+            [storage::public_dir(), storage::external_media_dir()].into_iter().flatten().map(PathBuf::from).collect();
+        logcat::mirror::into(&dirs);
+        // Off the launch path: reading logcat waits on a child process.
+        let _ = crate::thread::Builder::new().name("last-crash".into()).spawn(|| {
+            if let Some(report) = storage::last_exit() {
+                append(&report);
+                eprintln!("{report}");
+            }
+        });
     }
     let mut env = env_logger::Builder::from_default_env();
     // No RUST_LOG on a phone: logcat is the only place a launch that never draws can be read.
@@ -201,7 +253,7 @@ mod logcat {
     #[cfg(any(debug_assertions, feature = "test-build"))]
     pub mod mirror {
         use std::io::Write;
-        use std::path::Path;
+        use std::path::{Path, PathBuf};
         use std::sync::Mutex;
 
         enum Mirror {
@@ -242,23 +294,28 @@ mod logcat {
         const LEGACY_PREFIX: &str = concat!("vector-", "gpui-debug-");
         const KEPT: usize = 5;
 
-        /// From here on, and everything since launch, into a file of this launch's own in `dir`:
+        /// From here on, and everything since launch, into a file of this launch's own in `dirs`:
         /// a crash's log outlives the next launch, and a reinstall, which may not reopen files an
         /// earlier install made, still gets one.
-        pub fn into(dir: &Path) {
+        pub fn into(dirs: &[PathBuf]) {
             let mut mirror = MIRROR.lock().unwrap_or_else(|e| e.into_inner());
             let Mirror::Waiting(held) = &*mirror else { return };
             let stamp: String = vector_core::logging::timestamp_utc().chars().filter(char::is_ascii_digit).collect();
             let name = format!("{PREFIX}{}-{}.log", &stamp[..stamp.len().min(8)], &stamp[stamp.len().min(8)..]); // i18n-exempt: file name
-            let opened = std::fs::create_dir_all(dir)
-                .and_then(|()| std::fs::File::create(dir.join(&name)))
-                .and_then(|mut file| file.write_all(held).map(|()| file));
-            *mirror = match opened {
-                Ok(file) => Mirror::Open(file),
-                Err(_) => Mirror::Off,
+            let dir = match crate::applog::create_first(dirs, &name, held) {
+                Some((dir, file)) => {
+                    *mirror = Mirror::Open(file);
+                    Some(dir)
+                }
+                None => {
+                    *mirror = Mirror::Off;
+                    None
+                }
             };
             drop(mirror);
-            prune(dir);
+            if let Some(dir) = dir {
+                prune(&dir);
+            }
         }
 
         /// All but the newest few launches' logs; another install's can't be removed and stay.
@@ -279,5 +336,24 @@ mod logcat {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_directory_that_refuses_the_log_falls_back_to_the_next() {
+        let root = std::env::temp_dir().join(format!("vector-applog-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        // A file where the directory should be: nothing can be created in it.
+        let refusing = root.join("taken");
+        std::fs::write(&refusing, b"").unwrap();
+        let open = root.join("open");
+        let (dir, _) = create_first(&[refusing, open.clone()], "a.log", b"since launch").unwrap();
+        assert_eq!(dir, open);
+        assert_eq!(std::fs::read(open.join("a.log")).unwrap(), b"since launch");
+        std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -283,14 +283,14 @@ fn card(ctx: &Ctx, m: &Message, naddr: String) -> AnyElement {
                     .relative()
                     .w(px(grid_w))
                     .h(px((CELL_H * used_rows as f32).min(96.)))
-                    .overflow_hidden()
-                    .rounded(px(6.));
+                    // Square: under a rounded mask the fade below keeps animations off layers.
+                    .overflow_hidden();
                 for (i, e) in shown.iter().enumerate() {
                     let (col, row) = (i % cols, i / cols);
                     let x = col as f32 * (cell_w + GAP) + (cell_w - THUMB) / 2.;
                     let y = row as f32 * CELL_H + (CELL_H - THUMB) / 2.;
                     let src = crate::timeline::emoji_source(ctx.store, &e.url);
-                    if let Custom::Ready(image) = ctx.media.borrow_mut().custom(&src, false) {
+                    if let Custom::Ready(image) = ctx.media.borrow_mut().custom_text(&src, THUMB) {
                         g = g.child(
                             img(image)
                                 .absolute()
