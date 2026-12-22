@@ -296,6 +296,16 @@ impl Layer {
         }
     }
 
+    /// Takes the layer off a page whose overlay was turned off: nothing painted, no keys taken.
+    pub fn retire(&self, view: webkit2gtk::WebView) {
+        self.replay(None, view);
+        // The window's key handler outlives the layer: with no keys, everything passes.
+        self.keys.borrow_mut().clear();
+        self.input(false, &[]);
+        // SAFETY: a widget of this layer's own, never used again.
+        unsafe { self.area.destroy() };
+    }
+
     /// Instant replay from the WebView's own pictures: `None` stops it and frees the ring.
     pub fn replay(&self, spec: Option<ReplaySpec>, view: webkit2gtk::WebView) {
         let had = self.replay.borrow_mut().take();

@@ -54,6 +54,8 @@ pub enum ToHost {
     /// is the lowest other window over the game (0 for none), which the overlay stays below.
     Program { label: String, xid: u32, frame: [i32; 4], front: bool, under: u32 },
     ProgramGone { label: String },
+    /// The overlay over a Mini App that stays open was turned off.
+    OverlayGone { label: String },
 }
 
 impl ToHost {
@@ -69,6 +71,7 @@ impl ToHost {
             | ToHost::Overlay { label, .. }
             | ToHost::OverlayFrame { label, .. }
             | ToHost::OverlayInput { label, .. }
+            | ToHost::OverlayGone { label }
             | ToHost::Replay { label, .. }
             | ToHost::SaveClip { label, .. }
             | ToHost::Screenshot { label, .. }

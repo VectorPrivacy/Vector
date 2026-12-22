@@ -193,8 +193,16 @@ pub fn sync(games: Vec<Game>, cx: &mut App) -> bool {
     listen(cx);
     let gone: Vec<String> = LIVE.with(|l| l.borrow().keys().filter(|k| !games.iter().any(|g| &g.label == *k)).cloned().collect());
     for label in gone {
+        // Turned off with its game still up: shut first, so the page resumes.
+        if let Some(handle) = LIVE.with(|l| l.borrow().get(&label).map(|l| l.handle)) {
+            let _ = handle.update(cx, |o, window, cx| o.set_open(false, window, cx));
+        }
         if let Some(live) = LIVE.with(|l| l.borrow_mut().remove(&label)) {
             let _ = live.handle.update(cx, |_, window, _| window.remove_window());
+            // A program's goes with `ProgramGone`.
+            if !crate::programs::is_program(&label) {
+                send(&ToHost::OverlayGone { label });
+            }
         }
     }
     for game in games {

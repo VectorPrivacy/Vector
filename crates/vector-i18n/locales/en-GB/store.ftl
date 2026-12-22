@@ -222,3 +222,6 @@ store-program-remove = Remove from Library
 store-program-not-exe = That isn't a program Vector can go over
 # A toast: Play couldn't start the program.
 store-program-failed = Couldn't start that program
+
+store-overlay-shown = Has the in-game overlay. Click to turn it off for this game
+store-overlay-hidden = No in-game overlay for this game. Click to turn it on

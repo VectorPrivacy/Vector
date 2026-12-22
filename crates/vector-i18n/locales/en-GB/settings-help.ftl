@@ -159,3 +159,6 @@ settings-help-autoplay-gifs = Play GIFs and Clips
     .text = When enabled, <b>GIFs, animated pictures and looping clips play by themselves</b> in chat and in link previews.<br><br>Turn it off to see each as a still picture. Opening one in the viewer still plays it. Reduce Motion overrides this.<br><br>This applies to this device only.
 settings-help-autoplay-emoji = Play Animated Emoji
     .text = When enabled, <b>animated custom emoji play by themselves</b> in messages, reactions and the picker.<br><br>Turn it off to see them as still pictures. Reduce Motion overrides this.<br><br>This applies to this device only.
+
+settings-help-game-overlay = In-Game Overlay
+    .text = Vector’s overlay opens over your games with its own shortcut, for chats, calls, invites and captures. Turn it off here for every game, or below for one at a time. What your status says you’re playing is set under Privacy instead.
