@@ -7,6 +7,7 @@
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures::StreamExt;
@@ -57,6 +58,9 @@ thread_local! {
 }
 
 static WATCHER: Mutex<Option<std::thread::Thread>> = Mutex::new(None);
+
+/// One of Vector's own windows has the keyboard: no game on Wayland itself can be in front.
+static OWN_FOCUS: AtomicBool = AtomicBool::new(false);
 
 const SLOW: Duration = Duration::from_secs(2);
 const FAST: Duration = Duration::from_millis(250);
@@ -185,8 +189,21 @@ struct Natives {
     searched: Option<std::time::Instant>,
 }
 
+/// Whether no X window has the keyboard. GNOME never says none: with a Wayland window focused it
+/// names a hidden window of its own, one missing from the client list.
+fn no_x_window(active: Window, clients: &[Window], gnome: bool) -> bool {
+    active == 0 || (gnome && !clients.contains(&active))
+}
+
+/// Whether a game on Wayland itself has the keyboard, as far as can be told. `ours` is the
+/// overlay holding it for the game. Sway says which window is focused; elsewhere it's taken to
+/// be the game whenever neither an X window nor Vector is, so another Wayland app counts too.
+fn native_front(ours: bool, own: bool, sway: Option<bool>, no_x: bool) -> bool {
+    ours || (!own && sway.unwrap_or(no_x))
+}
+
 /// The games among `programs` and Steam's that are on Wayland itself, so have no window in `found`.
-fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, found: &[Found], kept: &mut Natives) -> Vec<Found> {
+fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, clients: &[Window], found: &[Found], kept: &mut Natives) -> Vec<Found> {
     let mut want: Vec<(String, String, Option<&super::Program>, Option<u32>)> = Vec::new();
     if let Some(app) = steam {
         let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
@@ -205,6 +222,8 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
     }
     let mut tree = None;
     let ours = x.is_keys_window(active);
+    let own = OWN_FOCUS.load(Ordering::Relaxed);
+    let no_x = no_x_window(active, clients, wayland::gnome());
     let mut out = Vec::new();
     for (label, name, program, app) in want {
         let is_game = |pid| match (program, app) {
@@ -214,11 +233,10 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
         };
         let Some(pid) = wayland::find(kept.known.get(&label).copied(), search, is_game) else { continue };
         kept.known.insert(label.clone(), pid);
-        // Sway says where the window is; elsewhere it's taken to fill the screen, in front
-        // whenever no X window is.
+        // Sway says where the window is; elsewhere it's taken to fill the screen.
         let placed = tree.get_or_insert_with(wayland::sway_tree).as_ref().and_then(|t| wayland::sway_window(t, pid));
         let Some(frame) = placed.map(|p| p.frame).or_else(|| x.monitor()) else { continue };
-        let front = ours || placed.map_or(active == 0, |p| p.focused);
+        let front = native_front(ours, own, placed.map(|p| p.focused), no_x);
         out.push(Found { label, name, pid, xid: 0, frame, steam: app, under: 0, front });
     }
     out
@@ -255,7 +273,7 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
         f.under = x.over(&stacking, f);
     }
     if wayland::session() {
-        let native = natives(x, programs, steam, active, &found, kept);
+        let native = natives(x, programs, steam, active, &stacking, &found, kept);
         found.extend(native);
     }
     found.sort_by(|a, b| a.label.cmp(&b.label));
@@ -296,6 +314,19 @@ pub fn start(cx: &mut App) {
         wayland::serve(move || {
             let _ = press_tx.unbounded_send(());
         });
+        // Wayland tells only Vector when its own window takes the keyboard: looked for as often
+        // as the scan runs, while a native game does.
+        cx.spawn(async move |cx| {
+            loop {
+                let native = SEEN.with(|s| s.borrow().found.iter().any(Found::native));
+                cx.background_executor().timer(if native { FAST } else { SLOW }).await;
+                let own = cx.update(|cx| cx.active_window().is_some());
+                if OWN_FOCUS.swap(own, Ordering::Relaxed) != own && native {
+                    rescan();
+                }
+            }
+        })
+        .detach();
         cx.spawn(async move |cx| {
             while presses.next().await.is_some() {
                 cx.update(|_| pressed());
@@ -328,7 +359,7 @@ pub fn start(cx: &mut App) {
             let steam = crate::steam::running();
             let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs, &mut kept) };
             let busy = !seen.found.is_empty();
-            if seen != last || RESEND.load(std::sync::atomic::Ordering::Relaxed) {
+            if seen != last || RESEND.load(Ordering::Relaxed) {
                 if tx.unbounded_send(seen.clone()).is_err() {
                     return;
                 }
@@ -351,11 +382,11 @@ pub fn rescan() {
 
 /// The helper restarted, holding no overlays: the next scan places them all again.
 pub fn helper_gone() {
-    RESEND.store(true, std::sync::atomic::Ordering::Relaxed);
+    RESEND.store(true, Ordering::Relaxed);
     rescan();
 }
 
-static RESEND: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static RESEND: AtomicBool = AtomicBool::new(false);
 
 pub fn running() -> Vec<String> {
     SEEN.with(|s| s.borrow().found.iter().map(|f| f.label.clone()).collect())
@@ -484,5 +515,28 @@ mod tests {
         let me = proc_of(std::process::id());
         assert!(me.exe.is_some());
         assert_eq!(steam_label(371970), format!("{}steam:371970", super::super::PREFIX));
+    }
+
+    #[test]
+    fn gnomes_hidden_window_counts_as_no_x_window() {
+        let clients = [0x1800008, 0x1a00003];
+        assert!(no_x_window(0x400003, &clients, true));
+        assert!(no_x_window(0x400003, &[], true));
+        assert!(!no_x_window(0x1800008, &clients, true));
+        // Elsewhere only a plain none says so.
+        assert!(!no_x_window(0x400003, &clients, false));
+        assert!(no_x_window(0, &clients, false));
+    }
+
+    #[test]
+    fn a_native_game_is_not_in_front_while_vector_is() {
+        assert!(native_front(false, false, None, true));
+        assert!(!native_front(false, true, None, true));
+        assert!(!native_front(false, false, None, false));
+        assert!(native_front(false, false, Some(true), false));
+        assert!(!native_front(false, false, Some(false), true));
+        assert!(!native_front(false, true, Some(true), true));
+        // The overlay holding the keys for the game.
+        assert!(native_front(true, false, None, false));
     }
 }

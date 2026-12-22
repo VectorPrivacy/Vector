@@ -376,6 +376,11 @@ pub fn apply() {
     *held = want;
 }
 
+/// Whether the desktop is GNOME.
+pub fn gnome() -> bool {
+    desktop() == Some(Desktop::Gnome)
+}
+
 /// The keys the desktop's shortcut is wanted on now.
 pub fn bound() -> Option<Hotkey> {
     WANT.lock().unwrap_or_else(|e| e.into_inner()).clone()

@@ -261,7 +261,7 @@ impl Layer {
             let _ = cr.paint();
             glib::Propagation::Proceed
         });
-        sink.add_events(gdk::EventMask::KEY_PRESS_MASK | gdk::EventMask::KEY_RELEASE_MASK | gdk::EventMask::FOCUS_CHANGE_MASK);
+        sink.add_events(gdk::EventMask::KEY_PRESS_MASK | gdk::EventMask::KEY_RELEASE_MASK | gdk::EventMask::FOCUS_CHANGE_MASK | gdk::EventMask::PROPERTY_CHANGE_MASK);
         sink.resize(1, 1);
         for down in [true, false] {
             let l = self.clone();
@@ -287,6 +287,9 @@ impl Layer {
             glib::Propagation::Proceed
         });
         *self.sink.borrow_mut() = Some(sink.clone());
+        if !grabs {
+            stamp(&sink);
+        }
         sink.show_all();
         if grabs {
             grab_keyboard(&sink, self.open.clone(), 0);
@@ -589,6 +592,23 @@ unsafe extern "C" {
     fn gdk_x11_window_get_xid(window: *mut gdk::ffi::GdkWindow) -> std::ffi::c_ulong;
 }
 
+unsafe extern "C" {
+    /// The X server's clock now. The window must hear its own property changes, or this waits forever.
+    fn gdk_x11_get_server_time(window: *mut gdk::ffi::GdkWindow) -> u32;
+    fn gdk_x11_window_set_user_time(window: *mut gdk::ffi::GdkWindow, timestamp: u32);
+}
+
+/// Dates a window from now, before it shows. GDK would date it from the last input this helper
+/// saw, and GNOME gives no keys to a window older than the game's last one.
+fn stamp(window: &gtk::Window) {
+    use gtk::glib::translate::ToGlibPtr;
+    window.realize();
+    let Some(w) = window.window() else { return };
+    // SAFETY: programs' overlays exist only where GDK is on X11, and the window is live and was
+    // made with `PROPERTY_CHANGE_MASK`.
+    unsafe { gdk_x11_window_set_user_time(w.to_glib_none().0, gdk_x11_get_server_time(w.to_glib_none().0)) };
+}
+
 /// Asks to be the active window, as a pager does: compositors grant that with no click first.
 fn activate(window: &gtk::Window) {
     use gtk::glib::translate::ToGlibPtr;
@@ -601,8 +621,11 @@ fn activate(window: &gtk::Window) {
     let Ok((conn, n)) = x11rb::connect(None) else { return };
     let root = conn.setup().roots[n].root;
     let Some(atom) = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok().and_then(|c| c.reply().ok()) else { return };
-    // Source 2: a pager, which is not held to the focus stealing rules.
-    let event = ClientMessageEvent::new(32, id, atom.atom, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+    // Source 2: a pager, which is not held to the focus stealing rules. It carries the time now,
+    // for a compositor that holds even a pager to them.
+    // SAFETY: as for the id above; this window was made with `PROPERTY_CHANGE_MASK`.
+    let now = unsafe { gdk_x11_get_server_time(shown.to_glib_none().0) };
+    let event = ClientMessageEvent::new(32, id, atom.atom, [2, now, 0, 0, 0]);
     let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, event);
     let _ = conn.flush();
 }
