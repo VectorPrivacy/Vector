@@ -1601,7 +1601,14 @@ fn model_bin(id: &'static str, act: fn() -> Act, on: &OnAct) -> gpui::Stateful<g
         .cursor_pointer()
         .opacity(0.6)
         .hover(|d| d.opacity(1.).bg(white_a(0.06)))
-        .on_click(click(on, act))
+        // The bin sits on a row that a click chooses.
+        .on_click({
+            let remove = click(on, act);
+            move |e, w, cx| {
+                cx.stop_propagation();
+                remove(e, w, cx)
+            }
+        })
         .child(svg().path("icons/trash.svg").size(px(16.)).text_color(c(0xffffff)))
 }
 
