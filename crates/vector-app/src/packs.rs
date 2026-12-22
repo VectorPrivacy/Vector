@@ -61,6 +61,11 @@ impl Cache {
         self.states[&key].clone()
     }
 
+    /// Whether `naddr`'s share link was copied a moment ago, for the check mark.
+    pub fn just_copied(&self, naddr: &str) -> bool {
+        self.copied.as_ref().is_some_and(|(n, at)| n == naddr && at.elapsed() < Duration::from_millis(1500))
+    }
+
     pub fn settle(&mut self, naddr: &str, res: Result<EmojiPack, String>) {
         let state = match res {
             Ok(p) => State::Ready(Arc::new(p)),
@@ -334,10 +339,7 @@ fn card(ctx: &Ctx, m: &Message, naddr: String) -> AnyElement {
             let media = ctx.media.borrow();
             let subscribed = media.packs.subscribed.contains(&pack.id);
             let busy = media.packs.busy.contains(&pack.id);
-            let copied =
-                media.packs.copied.as_ref().is_some_and(|(n, at)| {
-                    *n == naddr && at.elapsed() < Duration::from_millis(1500)
-                });
+            let copied = media.packs.just_copied(&naddr);
             drop(media);
             let label = match (busy, subscribed) {
                 (true, true) => crate::t::packs_removing(),

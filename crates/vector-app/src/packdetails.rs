@@ -30,6 +30,7 @@ impl Details {
 
 pub enum Act {
     Close,
+    Copy,
     Toggle,
 }
 
@@ -188,6 +189,42 @@ pub fn view(
                 (false, false) => crate::t::packs_add_pack(),
             };
             let toggle = on.clone();
+            let copy = on.clone();
+            let copied = media.packs.just_copied(&d.naddr);
+            let copy_button = div()
+                .id("pack-details-copy")
+                .flex_shrink_0()
+                .px(px(16.))
+                .py(px(14.))
+                .rounded(px(12.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(8.))
+                .bg(white_a(0.06))
+                .border_1()
+                .border_color(white_a(0.08))
+                .text_size(px(15.))
+                .line_height(px(19.))
+                .font_weight(FontWeight::BOLD)
+                .text_color(c(0xffffff))
+                .cursor_pointer()
+                .hover(|s| s.bg(white_a(0.12)).border_color(white_a(0.18)))
+                .on_click(move |_, w, cx| copy(Act::Copy, w, cx))
+                .child(
+                    svg()
+                        .path(if copied { "icons/check.svg" } else { "icons/copy.svg" })
+                        .size(px(15.))
+                        .text_color(c(0xffffff)),
+                )
+                .child({
+                    let (shown, other) = match copied {
+                        true => (crate::t::copied(), crate::t::copy_link()),
+                        false => (crate::t::copy_link(), crate::t::copied()),
+                    };
+                    // Both labels size the button, so Add doesn't shift as it flips.
+                    div().flex().flex_col().items_center().child(shown).child(div().h_0().overflow_hidden().invisible().child(other))
+                });
             div()
                 .child(
                     div()
@@ -258,10 +295,11 @@ pub fn view(
                         .track_scroll(&d.scroll)
                         .child(grid),
                 )
-                .child(
+                .child(div().flex().gap(px(8.)).child(copy_button).child(
                     div()
                         .id("pack-details-action")
-                        .w_full()
+                        .flex_1()
+                        .min_w_0()
                         .p(px(14.))
                         .rounded(px(12.))
                         .flex()
@@ -283,7 +321,7 @@ pub fn view(
                                 .on_click(move |_, w, cx| toggle(Act::Toggle, w, cx))
                         })
                         .child(label),
-                )
+                ))
                 .into_any_element()
         }
     };
