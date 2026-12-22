@@ -291,10 +291,10 @@ fn activation_for(open: &Activation, key: &str) -> Option<Activation> {
 
 fn activate(id: u32, a: Activation) {
     let token = TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|(clicked, _)| *clicked == id);
-    if let Some((_, token)) = token.filter(|_| a.action == Action::Open)
-        && let Some(host) = crate::notify_host::get()
-    {
-        (host.activation_token)(token);
+    if let Some((_, token)) = token.filter(|_| a.action == Action::Open) {
+        if let Some(host) = crate::notify_host::get() {
+            (host.activation_token)(token);
+        }
     }
     super::handle(a);
 }
