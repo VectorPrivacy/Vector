@@ -57,7 +57,7 @@ pub const BEST: crate::catalog::File = crate::catalog::File {
     name: "Hy-MT3-7B-IQ3_XXS.gguf",
     size: 3_048_648_576,
     sha256: "a79addb428cfc71e0bc9802d02225b7ec7a7e543a7b6dfeebe848d88e646d44f",
-    path: "mradermacher/Hy-MT3-7B-i1-GGUF/resolve/9426810141f5ab1052a4e623bb12f4f30879c83d/Hy-MT3-7B.i1-IQ3_XXS.gguf",
+    path: "VectorPrivacy/Hy-MT3-7B-GGUF/resolve/a4db54125aa150e691ff9187f086d41f34679588/Hy-MT3-7B-IQ3_XXS.gguf",
 };
 
 /// Where [`FILE`] or [`BEST`] is published.
