@@ -5670,6 +5670,17 @@ impl VectorApp {
         this.media.borrow_mut().take_linked(pics);
         views.reverse();
         views.sort_by_key(|m| m.at);
+        // Kinds and sizes only: nothing of what was said or sent.
+        #[cfg(not(target_family = "wasm"))]
+        {
+            let files: Vec<String> =
+                views.iter().rev().flat_map(|m| &m.attachments).take(20).map(|a| format!("{}:{}", a.extension, a.size)).collect();
+            // i18n-exempt: log format
+            crate::applog::crumb(format_args!("chat history: {} messages, latest files [{}]", views.len(), files.join(" ")));
+            #[cfg(target_os = "android")]
+            // i18n-exempt: log format
+            crate::applog::crumb(format_args!("thread-local keys in use: {}", crate::tlskeys::in_use()));
+        }
         if views.len() < 200 {
             this.history_done.insert(id.to_string());
         }

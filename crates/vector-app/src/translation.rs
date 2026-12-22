@@ -325,6 +325,7 @@ impl Translations {
             O::Same(l) => Phase::Same(l),
             O::Unknown => Phase::Unknown,
             O::Unsupported(l) => Phase::Unsupported(l),
+            O::NoRoom => Phase::Failed(crate::t::translate_low_memory().to_string()),
             O::Failed(e) => Phase::Failed(e),
             O::NoTranslation(l) => Phase::NoTranslation(l),
             // The detector is small and asked for by the tap, or the chat's Auto Translate.

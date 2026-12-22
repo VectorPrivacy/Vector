@@ -98,7 +98,7 @@ fn translate(args: &[String]) {
     #[cfg(feature = "hy")]
     if mode != "firefox" {
         let threads = std::thread::available_parallelism().map_or(4, |n| n.get());
-        t.set_hy(Some(vector_translate::hy::service::Config { path: store.hy_path(), device: vector_translate::hy::Device::Cpu { threads }, best: None }));
+        t.set_hy(Some(vector_translate::hy::service::Config { path: Some(store.hy_path()), device: vector_translate::hy::Device::Cpu { threads }, best: None }));
         t.set_prefer_hy(true);
     }
     let hist = histories(&lines);
@@ -121,6 +121,7 @@ fn translate(args: &[String]) {
             Ok(Outcome::Unknown) => ("unknown", String::new(), String::new(), String::new()),
             Ok(Outcome::Unsupported(l)) => ("unsupported", String::new(), l, String::new()),
             Ok(Outcome::Missing { from, .. }) => ("missing", String::new(), from.unwrap_or_default(), String::new()),
+            Ok(Outcome::NoRoom) => ("no-room", String::new(), String::new(), String::new()),
             Ok(Outcome::Failed(e)) => ("failed", e, String::new(), String::new()),
             Ok(Outcome::NoTranslation(l)) => ("none", String::new(), l, String::new()),
             Err(_) => ("timeout", String::new(), String::new(), String::new()),

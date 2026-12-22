@@ -601,8 +601,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
             let mut p = rest.splitn(3, ':').map(str::to_string);
             if let (Some(from), Some(to), Some(text), Some(dir)) = (p.next(), p.next(), p.next(), std::env::var_os("VECTOR_TRANSLATION_DIR")) {
                 let dir = std::path::PathBuf::from(dir).join("hy");
-                let path = dir.join(vector_translate::hy::FILE.name);
-                // With the 7B beside it, that runs while there's room, as in the app.
+                // Either model alone or both, as in the app.
+                let path = Some(dir.join(vector_translate::hy::FILE.name)).filter(|p| p.exists());
                 let best = Some(dir.join(vector_translate::hy::BEST.name)).filter(|p| p.exists());
                 let device = crate::backend::translate::hy_candidate().unwrap_or(vector_translate::hy::Device::Gpu);
                 let svc = vector_translate::hy::service::Service::default();

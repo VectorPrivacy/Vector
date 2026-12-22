@@ -78,6 +78,8 @@ pub enum Outcome {
     /// The language has no model.
     Unsupported(String),
     Missing { from: Option<String>, need: Need },
+    /// The model chosen has no free memory to run in now, and nothing else here reads this.
+    NoRoom,
     Failed(String),
     /// The models gave back the text still in its own script: nothing to show as a translation.
     NoTranslation(String),
@@ -541,9 +543,19 @@ pub type Reply = Box<dyn FnOnce(Outcome) + Send>;
 /// writer share it, and the worker reads it once for them all.
 pub type Writer = std::sync::Arc<Vec<String>>;
 
+/// Which engines a job may still go to.
+#[derive(Clone, Copy, PartialEq)]
+#[cfg_attr(not(feature = "hy"), allow(dead_code))]
+enum Engines {
+    Either,
+    /// Hy already failed this one.
+    Firefox,
+    /// Hy had no memory for it: Firefox with what is here, and nothing to download.
+    FirefoxHere,
+}
+
 enum Job {
-    /// `firefox_only`: Hy already failed this one.
-    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, firefox_only: bool },
+    Translate { text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply, engines: Engines },
     Detect { text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send> },
     Forget(String),
 }
@@ -672,7 +684,7 @@ impl Translator {
     /// messages as the prior (see [`detect`]). `asked`: the reader asked for this message, so
     /// doubts it's in their language; an automatic translation takes no such hint.
     pub fn translate(&self, text: String, writer: Writer, asked: bool, from: Option<String>, to: String, reply: Reply) {
-        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, firefox_only: false });
+        let _ = self.tx.send(Job::Translate { text, writer, asked, from, to, reply, engines: Engines::Either });
     }
 
     pub fn detect(&self, text: String, writer: Writer, reply: Box<dyn FnOnce(Detected) + Send>) {
@@ -795,8 +807,8 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, writer, asked, from, to, reply, firefox_only } => {
-                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to, firefox_only)))
+                Job::Translate { text, writer, asked, from, to, reply, engines } => {
+                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to, engines)))
                         .unwrap_or_else(|_| Step::Now(Outcome::Failed("the translation engine stopped".into())));
                     match out {
                         Step::Now(o) => reply(o),
@@ -861,8 +873,9 @@ impl Worker {
         let (lang, src, target, again) = (from.clone(), text.clone(), to.clone(), self.again.clone());
         self.hy.submit(from, to, text, Box::new(move |r| match r {
             Ok(text) if !failed_output(&src, &text, &target) => reply(Outcome::Done { text, from: lang, engine: Engine::Hy }),
-            _ => {
-                let _ = again.send(Job::Translate { text: src, writer, asked: true, from: Some(lang), to: target, reply, firefox_only: true });
+            r => {
+                let engines = if r.is_err_and(|e| e == hy::NO_ROOM) { Engines::FirefoxHere } else { Engines::Firefox };
+                let _ = again.send(Job::Translate { text: src, writer, asked: true, from: Some(lang), to: target, reply, engines });
             }
         }));
     }
@@ -872,8 +885,8 @@ impl Worker {
         reply(Outcome::Failed("Hy is not in this build".into()));
     }
 
-    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, firefox_only: bool) -> Step {
-        let hy = self.hy_on() && !firefox_only;
+    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, engines: Engines) -> Step {
+        let hy = self.hy_on() && engines == Engines::Either;
         let prefer_hy = self.prefer_hy.load(Ordering::Relaxed);
         let mut sure = true;
         let from = match from {
@@ -920,6 +933,7 @@ impl Worker {
         let route = match plan(&self.store, &from, to, self.phone, hy, prefer_hy) {
             Plan::Firefox(r) => r,
             Plan::Hy => return hy_step(from),
+            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::FirefoxHere => return Step::Now(Outcome::NoRoom),
             Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
             Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
         };
@@ -1302,6 +1316,21 @@ mod tests {
         assert!(matches!(plan(&store, "bs", "en", false, true, true), Plan::Missing(_)), "Firefox only");
         assert!(matches!(plan(&store, "en", "xx", false, true, true), Plan::Unsupported(l) if l == "xx"));
         assert!(matches!(plan(&store, "de", "en", false, false, true), Plan::Firefox(_)), "Hy chosen but unable");
+        let _ = std::fs::remove_dir_all(store.root());
+    }
+
+    #[cfg(feature = "hy")]
+    #[test]
+    fn with_no_memory_and_nothing_to_stand_in_it_says_so() {
+        let store = store_with(&[]);
+        let t = Translator::spawn(store.clone(), false);
+        // A service with no model to run answers as one whose only model has no room.
+        t.set_hy(Some(hy::service::Config { path: None, device: hy::Device::Gpu, best: None }));
+        t.set_prefer_hy(true);
+        let (tx, rx) = mpsc::channel();
+        t.translate("Guten Morgen".into(), Default::default(), true, Some("de".into()), "en".into(), Box::new(move |o| tx.send(o).unwrap()));
+        assert!(matches!(rx.recv().unwrap(), Outcome::NoRoom));
+        t.stop_hy();
         let _ = std::fs::remove_dir_all(store.root());
     }
 
