@@ -22,13 +22,11 @@ pub fn large_enough(memory_mb: u64) -> bool {
 /// Whether the 7B may be loaded now (`loaded` false), or may stay loaded (true).
 pub fn room(loaded: bool) -> bool {
     // ggml's Metal figure only counts this process, so ask macOS how the shared memory is doing.
-    #[cfg(target_os = "macos")]
-    return pressure() <= 1;
-    #[cfg(not(target_os = "macos"))]
-    {
-        let least = if loaded { SQUEEZED } else { NEEDS + HEADROOM };
-        model::gpu().is_some_and(|(_, free, _)| free >= least)
+    if cfg!(target_os = "macos") {
+        return pressure() <= 1;
     }
+    let least = if loaded { SQUEEZED } else { NEEDS + HEADROOM };
+    model::gpu().is_some_and(|(_, free, _)| free >= least)
 }
 
 /// Whether the GPU has `bytes` free, for other models. True where there is no GPU to ask, and on
@@ -48,4 +46,9 @@ fn pressure() -> i32 {
     // SAFETY: `level` and `len` describe one i32, and nothing is written back to the kernel.
     let r = unsafe { sysctlbyname(c"kern.memorystatus_vm_pressure_level".as_ptr(), (&raw mut level).cast(), &mut len, std::ptr::null_mut(), 0) };
     if r == 0 { level } else { 1 }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn pressure() -> i32 {
+    1
 }
