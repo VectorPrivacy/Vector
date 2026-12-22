@@ -27,6 +27,10 @@ mod replay;
 mod overlay_layer;
 
 #[cfg(target_os = "linux")]
+#[path = "../capture/cast_linux.rs"]
+mod cast;
+
+#[cfg(target_os = "linux")]
 #[path = "../miniapp/program_host.rs"]
 mod program_host;
 
@@ -187,6 +191,7 @@ mod host {
                 }
             }
             ToHost::ProgramGone { label } => program_host::gone(&label),
+            ToHost::CastToken { label, token } => program_host::cast_token(&label, token),
             ToHost::Overlay { label, shm, keys } if program_host::layer(&label).is_some() => {
                 if let Some(l) = program_host::layer(&label) {
                     l.configure(shm, keys);

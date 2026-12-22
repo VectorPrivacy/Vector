@@ -23,6 +23,8 @@ use crate::t;
 use crate::theme::{ACCENT, c, ca, white_a};
 
 const HISTORY: usize = 60;
+/// The level under which a voice lights no glow.
+const GLOW_FLOOR: f32 = 0.3;
 /// The Vector theme's `--danger-color`.
 pub(crate) const DANGER: u32 = crate::theme::DANGER;
 const OPEN_W: f32 = 300.;
@@ -116,6 +118,8 @@ pub struct Call {
     levels: (f32, f32),
     /// The peer's speaking glow, eased every frame from their live level.
     pub glow: std::cell::RefCell<crate::voice::Glow>,
+    /// Ours, drawn only over a game.
+    pub own_glow: std::cell::RefCell<crate::voice::Glow>,
     /// The panel's mic meter, eased every frame from the live level and painted live.
     pub meter: Rc<Cell<f32>>,
     meter_at: Cell<Option<Instant>>,
@@ -180,6 +184,7 @@ impl Default for Call {
             quality: None,
             levels: (0., 0.),
             glow: Default::default(),
+            own_glow: Default::default(),
             meter: Rc::default(),
             meter_at: Cell::new(None),
             expanded: false,
@@ -323,10 +328,30 @@ impl Call {
         } else {
             self.levels.1
         };
-        let target = ((level - 0.3) / 0.55).clamp(0., 1.);
+        let target = ((level - GLOW_FLOOR) / 0.55).clamp(0., 1.);
         let now = Instant::now();
         let lit = self.glow.borrow_mut().step(&[("peer".to_string(), target)], now);
         lit | self.tick_meter(live, now)
+    }
+
+    /// Steps both speaking glows for the game overlay; whether another frame is wanted.
+    pub fn tick_overlay_glows(&self, live: bool) -> bool {
+        let (mic, peer) = match (self.live(), live) {
+            (false, _) => (0., 0.),
+            (true, true) => vector_core::calls::session::levels_now().unwrap_or_default(),
+            (true, false) => self.levels,
+        };
+        let target = |level: f32| ((level - GLOW_FLOOR) / 0.55).clamp(0., 1.);
+        let mic = if self.muted || self.mic_off { 0. } else { target(mic) };
+        let peer = if self.peer_muted { 0. } else { target(peer) };
+        let now = Instant::now();
+        let lit = self.glow.borrow_mut().step(&[("peer".to_string(), peer)], now);
+        self.own_glow.borrow_mut().step(&[("me".to_string(), mic)], now) | lit
+    }
+
+    /// Whether the last levels are loud enough to light a glow.
+    pub fn speaking(&self) -> bool {
+        self.live() && (self.levels.0 > GLOW_FLOOR && !self.muted && !self.mic_off || self.levels.1 > GLOW_FLOOR && !self.peer_muted)
     }
 
     /// Steps the mic meter toward the live level while the panel shows it; whether it moved.
@@ -420,7 +445,7 @@ impl Call {
         self.id.is_some() && self.phase == Some(Phase::Ringing) && !self.outgoing
     }
 
-    fn status(&self) -> String {
+    pub(crate) fn status(&self) -> String {
         match self.phase {
             Some(Phase::Ringing) => if self.outgoing { t::call_calling() } else { t::call_incoming() }.into(),
             Some(Phase::Connecting) => t::call_connecting().into(),
@@ -588,7 +613,7 @@ pub(crate) fn call_btn(id: &'static str, on_state: bool) -> gpui::Stateful<gpui:
         })
 }
 
-fn mic_btn(call: &Call, on: &OnAct) -> impl IntoElement {
+pub(crate) fn mic_btn(call: &Call, on: &OnAct) -> impl IntoElement {
     let off = call.muted || call.mic_off;
     let o = on.clone();
     call_btn("call-mic", off)
@@ -618,7 +643,7 @@ fn route_btn(id: &'static str, on: &OnAct) -> Option<impl IntoElement> {
     crate::route::button(id, move |r, w, cx| o(Act::Route(r), w, cx))
 }
 
-fn hangup_btn(on: &OnAct) -> impl IntoElement {
+pub(crate) fn hangup_btn(on: &OnAct) -> impl IntoElement {
     let o = on.clone();
     round_btn("call-hangup", 34.)
         .tip(t::call_hang_up())
