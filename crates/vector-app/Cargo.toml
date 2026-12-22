@@ -463,3 +463,7 @@ syn = { version = "2", features = ["full", "visit-mut"] }
 prettyplease = "0.2"
 proc-macro2 = "1"
 quote = "1"
+
+# wgpu-hal at the same rev: GL works on Wayland where EGL offers no pbuffer configs (Mesa 25).
+[patch."https://github.com/gfx-rs/wgpu"]
+wgpu-hal = { path = "vendor/wgpu-hal" }
