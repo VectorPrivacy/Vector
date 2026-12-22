@@ -158,7 +158,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
             lib.copyTo(File(dest, lib.name), overwrite = true)
             // Test builds keep function names, so a crash on the phone names them; line tables go.
             if (profile.get() != "release") {
-                exec.exec { commandLine(File(bin, "llvm-strip$ext").path, "--strip-debug", File(dest, lib.name).path) }
+                exec.exec { commandLine(File(bin, "llvm-strip").path, "--strip-debug", File(dest, lib.name).path) }
             }
             // C++ built through the cc crate links the shared runtime, which the APK must carry.
             val cxx = File(dest, "libc++_shared.so")
