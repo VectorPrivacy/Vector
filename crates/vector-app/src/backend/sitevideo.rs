@@ -1,6 +1,7 @@
 //! A site's post link as the video file behind it, played inside its link-preview card.
 //! Each source resolves through that site's public API to a plain MP4 the linked-video
-//! player streams; requests go through the media proxy when it is on.
+//! player streams; requests go through the media proxy when it is on. The proxy relays files,
+//! so a lookup it can't carry (Twitch's POST, Reddit's page) is asked of Magnitude instead.
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -188,6 +189,31 @@ async fn request(method: reqwest::Method, url: &str, headers: &[(&str, &str)], b
 
 async fn get_json(url: &str, headers: &[(&str, &str)]) -> Result<Value, String> {
     request(reqwest::Method::GET, url, headers, None).await?.json().await.map_err(|e| e.to_string())
+}
+
+/// Whether the media proxy carries requests for `url`.
+async fn relayed(url: &str) -> bool {
+    vector_core::proxy::proxied(url).await.is_some()
+}
+
+/// The answer to `path?key=value` from a server offering `extension`, asked as the account.
+async fn magnitude(extension: &'static str, path: &str, key: &str, value: &str) -> Result<Value, String> {
+    let server = vector_core::proxy::server_offering(extension).await.ok_or("no server offers this lookup")?; // i18n-exempt: developer error
+    let endpoint = format!("{server}{path}?{key}={}", enc(value));
+    let client = vector_core::net::build_http_client(std::time::Duration::from_secs(20))?;
+    let req = match vector_core::proxy::proxy_authorization(&server).await {
+        Some(v) => client.with_lane(vector_core::net::Lane::Account).get(&endpoint).header(reqwest::header::AUTHORIZATION, v),
+        None => client.get(&endpoint),
+    };
+    let r = req.send().await.map_err(|e| e.to_string())?;
+    if !r.status().is_success() {
+        return Err(format!("{server}{path}: {}", r.status())); // i18n-exempt: developer error
+    }
+    r.json().await.map_err(|e| e.to_string())
+}
+
+fn filled(v: &Value) -> Option<String> {
+    v.as_str().filter(|s| !s.is_empty()).map(str::to_string)
 }
 
 pub async fn resolve(source: Source) -> Result<Found, String> {
@@ -406,38 +432,71 @@ async fn giphy(id: &str, label: String) -> Result<Found, String> {
 
 // ---- Twitch clips ----------------------------------------------------------------------------
 
+const TWITCH_GQL: &str = "https://gql.twitch.tv/gql";
+
 /// Twitch's public web client id, the one its own site sends.
 const TWITCH_CLIENT: &str = "kimne78kx3ncx6brgo4mv6wki5h1ko";
 
+async fn twitch(query: &str, variables: Value) -> Result<Value, String> {
+    let body = json!({ "query": query, "variables": variables });
+    let r = request(reqwest::Method::POST, TWITCH_GQL, &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?; // i18n-exempt: HTTP header name
+    r.json().await.map_err(|e| e.to_string())
+}
+
+/// The tallest source at 720 lines or below, else the shortest: the card is small, and a
+/// clip's source is often 1080p60.
+fn card_quality(mut sources: Vec<(u32, String)>) -> Option<String> {
+    sources.sort_by_key(|(h, _)| *h);
+    let i = sources.iter().rposition(|(h, _)| *h <= 720).unwrap_or(0);
+    (i < sources.len()).then(|| sources.swap_remove(i).1)
+}
+
+/// Who streamed it and what, as the card's description.
+fn byline(who: &Value, game: &Value) -> Option<String> {
+    match (filled(who), filled(game)) {
+        (Some(w), Some(g)) => Some(format!("{w} · {g}")),
+        (Some(x), None) | (None, Some(x)) => Some(x),
+        _ => None,
+    }
+}
+
 async fn twitch_clip(slug: &str) -> Result<Found, String> {
-    let body = json!({
-        "query": "query($s:ID!){clip(slug:$s){title durationSeconds thumbnailURL broadcaster{displayName} game{name} videoQualities{quality sourceURL} playbackAccessToken(params:{platform:\"web\",playerType:\"site\"}){signature value}}}", // i18n-exempt: GraphQL query
-        "variables": { "s": slug },
-    });
-    let r = request(reqwest::Method::POST, "https://gql.twitch.tv/gql", &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?; // i18n-exempt: HTTP header name
-    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    if relayed(TWITCH_GQL).await {
+        let v = magnitude(vector_core::proxy::TWITCH_EXT, "/twitch", "clip", slug).await?;
+        return clip_relayed(&v).ok_or_else(|| "Twitch: no video".into()); // i18n-exempt: developer error
+    }
+    let v = twitch(
+        "query($s:ID!){clip(slug:$s){title durationSeconds thumbnailURL broadcaster{displayName} game{name} videoQualities{quality sourceURL} playbackAccessToken(params:{platform:\"web\",playerType:\"site\"}){signature value}}}", // i18n-exempt: GraphQL query
+        json!({ "s": slug }),
+    )
+    .await?;
     let clip = &v["data"]["clip"];
     let token = &clip["playbackAccessToken"];
     let (sig, value) = (token["signature"].as_str().ok_or("Twitch: no clip")?, token["value"].as_str().ok_or("Twitch: no token")?); // i18n-exempt: developer error
-    // The best quality at 720p or below: the card is small, and a clip's source is often 1080p60.
-    let mut qualities: Vec<(u32, &str)> = clip["videoQualities"]
+    let sources = clip["videoQualities"]
         .as_array()
-        .map(|a| a.iter().filter_map(|q| Some((q["quality"].as_str()?.parse().ok()?, q["sourceURL"].as_str()?))).collect())
+        .map(|a| a.iter().filter_map(|q| Some((q["quality"].as_str()?.parse().ok()?, q["sourceURL"].as_str()?.to_string()))).collect())
         .unwrap_or_default();
-    qualities.sort_by_key(|(q, _)| *q);
-    let (_, src) = qualities.iter().rev().find(|(q, _)| *q <= 720).or(qualities.first()).ok_or("Twitch: no video")?; // i18n-exempt: developer error
-    let game = clip["game"]["name"].as_str().filter(|g| !g.is_empty());
-    let who = clip["broadcaster"]["displayName"].as_str().filter(|g| !g.is_empty());
+    let src = card_quality(sources).ok_or("Twitch: no video")?; // i18n-exempt: developer error
     Ok(Found {
         mp4: format!("{src}?sig={sig}&token={}", enc(value)),
         poster: clip["thumbnailURL"].as_str().and_then(https),
         duration: clip["durationSeconds"].as_f64(),
-        title: clip["title"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
-        description: match (who, game) {
-            (Some(w), Some(g)) => Some(format!("{w} · {g}")),
-            (Some(x), None) | (None, Some(x)) => Some(x.to_string()),
-            _ => None,
-        },
+        title: filled(&clip["title"]),
+        description: byline(&clip["broadcaster"]["displayName"], &clip["game"]["name"]),
+        ..Default::default()
+    })
+}
+
+/// Magnitude's `/twitch?clip=` answer, its source URLs already signed.
+fn clip_relayed(v: &Value) -> Option<Found> {
+    let sources = v["sources"].as_array()?.iter().filter_map(|s| Some((s["height"].as_u64()? as u32, https(s["url"].as_str()?)?))).collect();
+    Some(Found {
+        mp4: card_quality(sources)?,
+        poster: v["thumbnail"].as_str().and_then(https),
+        duration: v["duration"].as_f64(),
+        title: filled(&v["title"]),
+        description: byline(&v["channel"], &v["category"]),
         ..Default::default()
     })
 }
@@ -456,9 +515,12 @@ fn meta(html: &str, name: &str) -> Option<String> {
     (!value.is_empty()).then_some(value)
 }
 
-/// A vxReddit page's video: only Reddit's own, which it serves with the sound joined on.
+/// Only Reddit's own video, which vxReddit serves with the sound joined on.
+const REDDIT_VIDEO: &str = "https://vxreddit.com/redditvideo.mp4?";
+
+/// A vxReddit page's video.
 fn reddit_found(html: &str) -> Option<Found> {
-    let mp4 = meta(html, "og:video").filter(|v| v.starts_with("https://vxreddit.com/redditvideo.mp4?"))?;
+    let mp4 = meta(html, "og:video").filter(|v| v.starts_with(REDDIT_VIDEO))?;
     Some(Found {
         mp4,
         poster: meta(html, "og:image").and_then(|u| https(&u)),
@@ -470,39 +532,71 @@ fn reddit_found(html: &str) -> Option<Found> {
     })
 }
 
+/// The same from Magnitude's `/unfurl` of that page.
+fn reddit_relayed(preview: &Value) -> Option<Found> {
+    let video = &preview["video"];
+    Some(Found {
+        mp4: video["url"].as_str().filter(|v| v.starts_with(REDDIT_VIDEO))?.to_string(),
+        poster: preview["image"]["url"].as_str().and_then(https),
+        width: video["width"].as_u64().map(|v| v as u32),
+        height: video["height"].as_u64().map(|v| v as u32),
+        duration: None,
+        title: filled(&preview["title"]),
+        description: filled(&preview["site_name"]),
+    })
+}
+
 async fn reddit(path: &str) -> Result<Found, String> {
-    let r = request(reqwest::Method::GET, &format!("https://vxreddit.com/{path}"), &[("User-Agent", EMBED_AGENT)], None).await?; // i18n-exempt: HTTP header name
-    let html = r.text().await.map_err(|e| e.to_string())?;
-    reddit_found(&html).ok_or_else(|| "Reddit: no video".into()) // i18n-exempt: developer error
+    let page = format!("https://vxreddit.com/{path}");
+    let found = if relayed(&page).await {
+        reddit_relayed(&magnitude(vector_core::proxy::UNFURL_EXT, "/unfurl", "url", &page).await?["preview"])
+    } else {
+        let r = request(reqwest::Method::GET, &page, &[("User-Agent", EMBED_AGENT)], None).await?; // i18n-exempt: HTTP header name
+        reddit_found(&r.text().await.map_err(|e| e.to_string())?)
+    };
+    found.ok_or_else(|| "Reddit: no video".into()) // i18n-exempt: developer error
 }
 
 // ---- Twitch VODs -----------------------------------------------------------------------------
 
 async fn twitch_vod(id: &str) -> Result<Found, String> {
-    let body = json!({
-        "query": "query($i:ID!){video(id:$i){title lengthSeconds previewThumbnailURL(width:640,height:360) owner{displayName} game{name}} videoPlaybackAccessToken(id:$i,params:{platform:\"web\",playerType:\"site\"}){signature value}}", // i18n-exempt: GraphQL query
-        "variables": { "i": id },
-    });
-    let r = request(reqwest::Method::POST, "https://gql.twitch.tv/gql", &[("Client-ID", TWITCH_CLIENT)], Some(body)).await?; // i18n-exempt: HTTP header name
-    let v: Value = r.json().await.map_err(|e| e.to_string())?;
+    if relayed(TWITCH_GQL).await {
+        let v = magnitude(vector_core::proxy::TWITCH_EXT, "/twitch", "vod", id).await?;
+        return vod_relayed(&v).ok_or_else(|| "Twitch: no video".into()); // i18n-exempt: developer error
+    }
+    let v = twitch(
+        "query($i:ID!){video(id:$i){title lengthSeconds previewThumbnailURL(width:640,height:360) owner{displayName} game{name}} videoPlaybackAccessToken(id:$i,params:{platform:\"web\",playerType:\"site\"}){signature value}}", // i18n-exempt: GraphQL query
+        json!({ "i": id }),
+    )
+    .await?;
     let video = &v["data"]["video"];
     let token = &v["data"]["videoPlaybackAccessToken"];
     let (sig, value) = (token["signature"].as_str().ok_or("Twitch: no video")?, token["value"].as_str().ok_or("Twitch: no token")?); // i18n-exempt: developer error
-    let game = video["game"]["name"].as_str().filter(|g| !g.is_empty());
-    let who = video["owner"]["displayName"].as_str().filter(|g| !g.is_empty());
-    Ok(Found {
-        mp4: format!("https://usher.ttvnw.net/vod/{id}.m3u8?allow_source=true&sig={sig}&token={}", enc(value)),
-        poster: video["previewThumbnailURL"].as_str().and_then(https),
+    Ok(vod_card(
+        format!("https://usher.ttvnw.net/vod/{id}.m3u8?allow_source=true&sig={sig}&token={}", enc(value)),
+        video["previewThumbnailURL"].as_str(),
+        video["lengthSeconds"].as_f64(),
+        &video["title"],
+        byline(&video["owner"]["displayName"], &video["game"]["name"]),
+    ))
+}
+
+/// Magnitude's `/twitch?vod=` answer.
+fn vod_relayed(v: &Value) -> Option<Found> {
+    let playlist = https(v["playlist"].as_str()?)?;
+    Some(vod_card(playlist, v["thumbnail"].as_str(), v["duration"].as_f64(), &v["title"], byline(&v["channel"], &v["category"])))
+}
+
+fn vod_card(playlist: String, poster: Option<&str>, duration: Option<f64>, title: &Value, description: Option<String>) -> Found {
+    Found {
+        mp4: playlist,
+        poster: poster.and_then(https),
         width: Some(1280),
         height: Some(720),
-        duration: video["lengthSeconds"].as_f64(),
-        title: video["title"].as_str().filter(|t| !t.is_empty()).map(str::to_string),
-        description: match (who, game) {
-            (Some(w), Some(g)) => Some(format!("{w} · {g}")),
-            (Some(x), None) | (None, Some(x)) => Some(x.to_string()),
-            _ => None,
-        },
-    })
+        duration,
+        title: filled(title),
+        description,
+    }
 }
 
 #[cfg(test)]
@@ -577,6 +671,40 @@ mod tests {
         assert_eq!(f.mp4, "https://vxreddit.com/redditvideo.mp4?video_url=a&audio_url=b");
         assert_eq!((f.title.as_deref(), f.width), (Some("A & B"), Some(264)));
         assert!(reddit_found(r#"<meta property="og:video" content="https://youtube.com/embed/x" />"#).is_none());
+    }
+
+    #[test]
+    fn a_clip_picks_720_or_the_nearest_below_it() {
+        let q = |h: &[u32]| card_quality(h.iter().map(|h| (*h, h.to_string())).collect());
+        assert_eq!(q(&[1080, 360, 720, 480]).as_deref(), Some("720"));
+        assert_eq!(q(&[1080, 480]).as_deref(), Some("480"));
+        assert_eq!(q(&[1440, 1080]).as_deref(), Some("1080"));
+        assert_eq!(q(&[]), None);
+    }
+
+    #[test]
+    fn magnitudes_twitch_answers_are_read() {
+        let clip = json!({"type": "clip", "title": "T", "duration": 26, "thumbnail": "https://t.example/a.jpg", "channel": "who", "category": null,
+            "sources": [{"height": 1080, "url": "https://c.example/1080.mp4?sig=a"}, {"height": 720, "url": "https://c.example/720.mp4?sig=a"}]});
+        let f = clip_relayed(&clip).unwrap();
+        assert_eq!(f.mp4, "https://c.example/720.mp4?sig=a");
+        assert_eq!((f.duration, f.description.as_deref()), (Some(26.0), Some("who")));
+        assert!(clip_relayed(&json!({"sources": []})).is_none());
+        let vod = json!({"type": "vod", "duration": 18149, "channel": "who", "category": "Chat", "playlist": "https://usher.ttvnw.net/vod/1.m3u8?sig=a"});
+        let f = vod_relayed(&vod).unwrap();
+        assert_eq!(f.mp4, "https://usher.ttvnw.net/vod/1.m3u8?sig=a");
+        assert_eq!((f.title, f.description.as_deref()), (None, Some("who · Chat")));
+        assert!(vod_relayed(&json!({})).is_none());
+    }
+
+    #[test]
+    fn magnitudes_preview_names_reddits_video() {
+        let p = json!({"title": "A", "site_name": "u/x on r/y", "image": {"url": "https://i.example/a.png"},
+            "video": {"url": "https://vxreddit.com/redditvideo.mp4?video_url=a", "type": "video/mp4", "width": 264, "height": 480}});
+        let f = reddit_relayed(&p).unwrap();
+        assert_eq!((f.width, f.height, f.description.as_deref()), (Some(264), Some(480), Some("u/x on r/y")));
+        assert!(reddit_relayed(&json!({"title": "A"})).is_none());
+        assert!(reddit_relayed(&json!({"video": {"url": "https://youtube.com/embed/x"}})).is_none());
     }
 
     #[test]
