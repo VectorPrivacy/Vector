@@ -48,6 +48,8 @@ pub enum ToHost {
     Replay { label: String, spec: Option<ReplaySpec> },
     /// The replay as an MP4 at `path`; a PNG of the game at `path`.
     SaveClip { id: u64, label: String, path: String },
+    /// The window the desktop remembers for game `label`, so it isn't asked for again.
+    CastToken { label: String, token: String },
     Screenshot { id: u64, label: String, path: String },
     /// A program's overlay, over X11 window `xid` at `frame` (x, y, w, h on the root window):
     /// `front` while the game is the active window, when it shows and holds its keys; `under`
@@ -75,6 +77,7 @@ impl ToHost {
             | ToHost::Replay { label, .. }
             | ToHost::SaveClip { label, .. }
             | ToHost::Screenshot { label, .. }
+            | ToHost::CastToken { label, .. }
             | ToHost::Program { label, .. }
             | ToHost::ProgramGone { label } => Some(label),
             ToHost::Reply { .. } => None,
@@ -128,6 +131,8 @@ pub enum FromHost {
     OverlaySize { label: String, size: (f32, f32), scale: f32 },
     /// The last frame is on screen: the shared memory may take the next.
     OverlayShown { label: String },
+    /// What the desktop remembers game `label`'s window by from now on.
+    CastToken { label: String, token: String },
     /// A clip or screenshot was written (or not, with why).
     Saved { id: u64, secs: u32, error: Option<String> },
 }

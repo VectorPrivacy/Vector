@@ -141,7 +141,7 @@ fn on_message(msg: FromHost, body: Vec<u8>) {
         FromHost::Player { body } => emit(Event::Player(body)),
         FromHost::Browse { url } => emit(Event::Browse(url)),
         FromHost::Serve { id, label, method, uri, headers } => serve(id, &label, method, uri, headers, body),
-        m @ (FromHost::Hotkey { .. } | FromHost::Dismiss { .. } | FromHost::KeyTaken { .. } | FromHost::OverlayInput { .. } | FromHost::OverlaySize { .. } | FromHost::OverlayShown { .. } | FromHost::Saved { .. }) => {
+        m @ (FromHost::Hotkey { .. } | FromHost::Dismiss { .. } | FromHost::KeyTaken { .. } | FromHost::CastToken { .. } | FromHost::OverlayInput { .. } | FromHost::OverlaySize { .. } | FromHost::OverlayShown { .. } | FromHost::Saved { .. }) => {
             super::overlay::note(m)
         }
     }

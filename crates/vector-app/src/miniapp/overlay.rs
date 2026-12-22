@@ -252,6 +252,11 @@ fn on_note(msg: FromHost, cx: &mut App) {
             #[cfg(not(target_os = "linux"))]
             let _ = which;
         }
+        FromHost::CastToken { label, token } => {
+            let saved = crate::overlay::saved();
+            saved.borrow_mut().casts.insert(label, token);
+            saved.borrow().save();
+        }
         FromHost::Dismiss { label } => {
             if let Some((handle, _)) = find(&label) {
                 let _ = handle.update(cx, |o, window, cx| o.set_open(false, window, cx));
@@ -319,6 +324,9 @@ fn open(game: Game, cx: &mut App) {
     });
     // The helper attaches its layer now; the shared memory follows with the first frame.
     send(&ToHost::Overlay { label: label.clone(), shm: String::new(), keys: keys() });
+    if let Some(token) = crate::overlay::saved().borrow().casts.get(&label).cloned() {
+        send(&ToHost::CastToken { label: label.clone(), token });
+    }
     let replay = crate::overlay::saved().borrow().replay.clone();
     crate::capture::configure(&label, &replay);
     LIVE.with(|l| l.borrow_mut().insert(label, Live { handle, pipe }));
