@@ -290,13 +290,18 @@ fn activation_for(open: &Activation, key: &str) -> Option<Activation> {
 }
 
 fn activate(id: u32, a: Activation) {
+    hand_token(id, a.action);
+    super::handle(a);
+}
+
+/// The window is the host's, not GTK's, so the click's focus token goes there.
+fn hand_token(id: u32, action: Action) {
     let token = TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|(clicked, _)| *clicked == id);
-    if let Some((_, token)) = token.filter(|_| a.action == Action::Open) {
+    if let Some((_, token)) = token.filter(|_| action == Action::Open) {
         if let Some(host) = crate::notify_host::get() {
             (host.activation_token)(token);
         }
     }
-    super::handle(a);
 }
 
 #[cfg(test)]
@@ -307,16 +312,7 @@ mod tests {
     #[test]
     fn a_click_with_a_focus_token_needs_no_gtk() {
         *TOKEN.lock().unwrap() = Some((7, "token".into()));
-        let open = Activation {
-            action: Action::Open,
-            account: "npub1a".into(),
-            chat: "npub1b".into(),
-            message: None,
-            sender: None,
-            mute_ms: None,
-            reply: None,
-        };
-        activate(7, open);
+        hand_token(7, Action::Open);
         assert!(TOKEN.lock().unwrap().is_none());
     }
 
