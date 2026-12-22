@@ -589,4 +589,5 @@ settings-overlay-games = Games and programs
 settings-overlay-search = Search games
 # Shown under a game’s name in the list, saying what kind of game it is.
 settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
 settings-overlay-none = Games you play, and programs you add to the Library, show up here.

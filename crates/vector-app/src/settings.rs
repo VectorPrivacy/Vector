@@ -4983,7 +4983,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
     let mut list = div().flex().flex_col().when(!enabled, |d| d.opacity(0.4));
     for g in games.into_iter().filter(|g| query.is_empty() || g.name.to_lowercase().contains(&query)) {
         let kind = if crate::programs::is_program(&g.key) {
-            t::store_filter_programs()
+            t::settings_overlay_program()
         } else if g.key.starts_with("steam:") {
             t::store_filter_steam()
         } else {
