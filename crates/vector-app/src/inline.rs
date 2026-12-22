@@ -452,6 +452,11 @@ impl Inline {
         self
     }
 
+    /// Selectable by itself, outside the message list: it takes its own presses and drags.
+    pub fn selectable_alone(self, surface: u16, id: &str) -> Self {
+        self.selectable(crate::select::Key::alone(surface, id))
+    }
+
     /// `cell` learns where atom `atom` is each time this paints.
     pub fn report_mark(mut self, atom: usize, cell: Rc<std::cell::Cell<Option<Mark>>>) -> Self {
         self.mark = Some((atom, cell));
@@ -1337,6 +1342,8 @@ fn spoken(atoms: &[Atom]) -> String {
 
 pub struct Prepainted {
     hits: Vec<(Hitbox, Target)>,
+    /// The whole paragraph, when it takes its own selection presses.
+    body: Option<Hitbox>,
     images: Vec<AnyElement>,
     /// Hover layers under the text: a tag's lift, a time's hint.
     under: Vec<AnyElement>,
@@ -1440,6 +1447,8 @@ impl Element for Inline {
             let top = bounds.origin.y + px(line.top);
             top + px(line.height) >= mask.top() && top <= mask.bottom()
         };
+        // Under the links' hit areas, which are inserted after it.
+        let body = self.select.as_ref().filter(|k| k.is_alone()).map(|_| window.insert_hitbox(bounds, HitboxBehavior::Normal));
         let mut hits = Vec::new();
         let mut images = Vec::new();
         let mut under = Vec::new();
@@ -1617,7 +1626,7 @@ impl Element for Inline {
                 k += 1;
             }
         }
-        Prepainted { hits, images, under }
+        Prepainted { hits, body, images, under }
     }
 
     fn paint(
@@ -1801,6 +1810,9 @@ impl Element for Inline {
             el.paint(window, cx);
         }
 
+        if let (Some(key), Some(body)) = (&self.select, &pre.body) {
+            take_selection(key.clone(), body.clone(), window);
+        }
         if pre.hits.is_empty() {
             return;
         }
@@ -1842,6 +1854,41 @@ impl Element for Inline {
             }
         });
     }
+}
+
+/// The presses and drags of a paragraph selected on its own; the message list runs its own.
+fn take_selection(key: crate::select::Key, body: Hitbox, window: &mut Window) {
+    let view = window.current_view();
+    // Set first, so a link's pointing hand wins over it.
+    window.set_cursor_style(CursorStyle::IBeam, &body);
+    window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
+        if e.button != MouseButton::Left {
+            return;
+        }
+        // A press elsewhere may be stopped before it bubbles here, so it is seen on the way down.
+        let changed = match (body.is_hovered(window), phase.bubble()) {
+            (true, true) => crate::select::press_alone(&key, e.position, e.click_count, window),
+            (false, false) => crate::select::dismiss(&key),
+            _ => false,
+        };
+        if changed {
+            cx.notify(view);
+        }
+    });
+    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+        if phase.bubble() && crate::select::dragging() {
+            if e.pressed_button != Some(MouseButton::Left) {
+                crate::select::release();
+            } else if crate::select::drag(e.position, window) {
+                cx.notify(view);
+            }
+        }
+    });
+    window.on_mouse_event(|e: &MouseUpEvent, phase, _, _| {
+        if phase.bubble() && e.button == MouseButton::Left {
+            crate::select::release();
+        }
+    });
 }
 
 thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), web_time::Instant>> = RefCell::default());
@@ -2219,6 +2266,15 @@ pub(crate) fn plain(atoms: &[Atom]) -> String {
             Atom::Gap(_) | Atom::Ring(_) => {}
         }
     }
+    out
+}
+
+/// [`plain`] without the translation pill that trails a bio.
+pub(crate) fn plain_body(atoms: &[Atom]) -> String {
+    let tag = |a: &Atom| matches!(a, Atom::Pill(p) if matches!(&p.target, Target::Action(t) if t.starts_with(crate::translation::ACTION)));
+    let end = atoms.iter().position(tag).unwrap_or(atoms.len());
+    let mut out = plain(&atoms[..end]);
+    out.truncate(out.trim_end().len());
     out
 }
 
