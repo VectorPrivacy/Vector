@@ -404,6 +404,23 @@ pub fn dev_open(open: bool, cx: &mut App) {
     });
 }
 
+/// Dev: every overlay turns instant replay on (`replay`) or off (`noreplay`), saves a `clip` or
+/// takes a `shot`.
+pub fn dev_act(what: &str, cx: &mut App) {
+    let act = match what {
+        "replay" | "noreplay" => Act::Replay(ReplayAct::On(what == "replay")),
+        "clip" => Act::Clip,
+        "shot" => Act::Shot,
+        _ => return,
+    };
+    cx.defer(move |cx| {
+        for w in cx.windows() {
+            let Some(h) = w.downcast::<Overlay>() else { continue };
+            let _ = h.update(cx, |o, window, cx| o.act(act.clone(), window, cx));
+        }
+    });
+}
+
 /// Dev: every overlay's background blur moves to `px`, as its slider does.
 pub fn dev_blur(px: u8, cx: &mut App) {
     cx.defer(move |cx| {

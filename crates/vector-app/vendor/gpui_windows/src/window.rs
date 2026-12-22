@@ -1194,15 +1194,9 @@ impl PlatformWindow for WindowsWindow {
         let bits = (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0) as isize;
         unsafe {
             let ex = get_window_long(self.0.hwnd, GWL_EXSTYLE);
-            // Windows drops a window's capture exclusion with its layered style, and refuses
-            // one to a layered window whose attributes were never set.
-            let mut affinity = 0;
-            let _ = GetWindowDisplayAffinity(self.0.hwnd, &mut affinity);
             set_window_long(self.0.hwnd, GWL_EXSTYLE, if through { ex | bits } else { ex & !bits });
             if through {
                 SetLayeredWindowAttributes(self.0.hwnd, COLORREF(0), 255, LWA_ALPHA).log_err();
-            } else if affinity != 0 {
-                SetWindowDisplayAffinity(self.0.hwnd, WINDOW_DISPLAY_AFFINITY(affinity)).log_err();
             }
         }
     }
