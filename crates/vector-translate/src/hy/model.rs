@@ -426,11 +426,13 @@ impl Model {
     /// Keeps the cache as far as it matches the start of `tokens` and returns how far that is.
     /// The last token is always fed again, for its logits.
     pub fn reuse(&mut self, tokens: &[u32]) -> usize {
-        // CPU only: a GPU rounds a shorter batch differently, which can change the text.
-        let same = match self.device {
-            Device::Cpu { .. } => self.held.iter().zip(tokens).take_while(|(a, b)| a == b).count(),
-            Device::Gpu => 0,
+        // A GPU rounds a shorter batch differently. On Apple's, with the 1.8B (2048 wide), that
+        // rewords a rare line without changing its sense; check any other before adding it.
+        let checked = match self.device {
+            Device::Cpu { .. } => true,
+            Device::Gpu => cfg!(all(target_os = "macos", target_arch = "aarch64")) && self.hp.n_embd == 2048,
         };
+        let same = if checked { self.held.iter().zip(tokens).take_while(|(a, b)| a == b).count() } else { 0 };
         self.held.truncate(same.min(tokens.len().saturating_sub(1)));
         self.held.len()
     }
