@@ -226,9 +226,10 @@ impl Hy {
         if budget < 8 {
             return Err("message too long".into());
         }
-        m.reset();
         let t0 = Instant::now();
-        m.eval(&ids, &mut self.logits)?;
+        // The instruction before the text repeats from message to message: keep its cache.
+        let kept = m.reuse(&ids);
+        m.eval(&ids[kept..], &mut self.logits)?;
         let prefill = t0.elapsed();
         let mut out: Vec<u32> = Vec::new();
         let t1 = Instant::now();

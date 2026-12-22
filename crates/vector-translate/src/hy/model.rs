@@ -98,7 +98,8 @@ pub struct Model {
     tok_embd: *mut g::ggml_tensor,
     out_norm: *mut g::ggml_tensor,
     layers: Vec<Layer>,
-    n_past: usize,
+    /// The tokens whose keys and values the cache holds, in order.
+    held: Vec<u32>,
     pub device: Device,
     pub weight_bytes: usize,
     /// The weights it reads in place from the file rather than a copy.
@@ -405,7 +406,7 @@ impl Model {
                 tok_embd,
                 out_norm,
                 layers,
-                n_past: 0,
+                held: Vec::new(),
                 device,
                 weight_bytes,
                 mapped: mapped.is_some(),
@@ -415,21 +416,34 @@ impl Model {
     }
 
     pub fn reset(&mut self) {
-        self.n_past = 0;
+        self.held.clear();
     }
 
     pub fn n_past(&self) -> usize {
-        self.n_past
+        self.held.len()
+    }
+
+    /// Keeps the cache as far as it matches the start of `tokens` and returns how far that is.
+    /// The last token is always fed again, for its logits.
+    pub fn reuse(&mut self, tokens: &[u32]) -> usize {
+        // CPU only: a GPU rounds a shorter batch differently, which can change the text.
+        let same = match self.device {
+            Device::Cpu { .. } => self.held.iter().zip(tokens).take_while(|(a, b)| a == b).count(),
+            Device::Gpu => 0,
+        };
+        self.held.truncate(same.min(tokens.len().saturating_sub(1)));
+        self.held.len()
     }
 
     /// Feeds `tokens` after what the cache holds and returns the next token's logits.
     pub fn eval(&mut self, tokens: &[u32], logits: &mut Vec<f32>) -> Result<(), String> {
         let n = tokens.len();
-        if n == 0 || self.n_past + n > N_CTX {
+        let n_past = self.held.len();
+        if n == 0 || n_past + n > N_CTX {
             return Err("message too long".into());
         }
         let hp = self.hp;
-        let n_kv = self.n_past + n;
+        let n_kv = n_past + n;
         unsafe {
             let graph_nodes = 64 * hp.n_layer + 64;
             let ctx = g::ggml_init(g::ggml_init_params {
@@ -461,8 +475,8 @@ impl Model {
                 let k = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(k), hp.eps), l.k_norm);
 
                 let row = g::ggml_row_size(f16, kv_dim);
-                let k_dst = g::ggml_view_2d(ctx, l.k_cache, kv_dim, n as i64, row, row * self.n_past);
-                let v_dst = g::ggml_view_2d(ctx, l.v_cache, kv_dim, n as i64, row, row * self.n_past);
+                let k_dst = g::ggml_view_2d(ctx, l.k_cache, kv_dim, n as i64, row, row * n_past);
+                let v_dst = g::ggml_view_2d(ctx, l.v_cache, kv_dim, n as i64, row, row * n_past);
                 g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, g::ggml_reshape_2d(ctx, k, kv_dim, n as i64), k_dst));
                 g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, v, v_dst));
 
@@ -491,11 +505,11 @@ impl Model {
             }
             let ids: Vec<i32> = tokens.iter().map(|&t| t as i32).collect();
             g::ggml_backend_tensor_set(inp, ids.as_ptr() as *const c_void, 0, n * 4);
-            let ps: Vec<i32> = (self.n_past..n_kv).map(|p| p as i32).collect();
+            let ps: Vec<i32> = (n_past..n_kv).map(|p| p as i32).collect();
             g::ggml_backend_tensor_set(pos, ps.as_ptr() as *const c_void, 0, n * 4);
             let mut m = vec![0u16; n_kv * n];
             for i in 0..n {
-                for j in (self.n_past + i + 1)..n_kv {
+                for j in (n_past + i + 1)..n_kv {
                     m[i * n_kv + j] = F16_NEG_INF;
                 }
             }
@@ -510,7 +524,7 @@ impl Model {
             g::ggml_backend_tensor_get(out, logits.as_mut_ptr() as *mut c_void, 0, logits.len() * 4);
             g::ggml_free(ctx);
         }
-        self.n_past += n;
+        self.held.extend_from_slice(tokens);
         Ok(())
     }
 }

@@ -127,3 +127,45 @@ fn a_freed_gpu_backend_leaves_no_shaders_behind() {
     }
     assert!(last - before < 8., "{:.1} MB stay after the backend went", last - before);
 }
+
+/// Needs the model, as above. `HY_LINES` is a TSV of from, to, text; `HY_GPU` picks the GPU.
+/// A prompt run over what the last one left must give the logits of a cold run, bit for bit.
+#[test]
+#[ignore]
+fn reused_prompt_cache_changes_nothing() {
+    let Ok(path) = std::env::var("HY_MODEL") else { return };
+    let lines = std::env::var("HY_LINES").ok().map(|p| std::fs::read_to_string(p).unwrap());
+    let lines = lines.as_deref().unwrap_or("en\tde\tGood night!\nen\tde\tSee you soon.\nen\tja\tSee you soon.\nen\tja\tWhere are you?\n");
+    let device = if std::env::var_os("HY_GPU").is_some() { Device::Gpu } else { Device::Cpu { threads: super::cpu_threads(false) } };
+    let mut cold = Hy::load(Path::new(&path), device).unwrap();
+    let mut warm = Hy::load(Path::new(&path), device).unwrap();
+    let (mut n, mut logits_differ, mut text_differs) = (0, 0, 0);
+    for line in lines.lines() {
+        let mut f = line.splitn(3, '\t');
+        let (from, to, text) = (f.next().unwrap(), f.next().unwrap(), f.next().unwrap());
+        n += 1;
+        if n % 100 == 0 {
+            eprintln!("{n} lines: logits differ on {logits_differ}, text on {text_differs}");
+        }
+        if std::env::var_os("HY_TEXT").is_some() {
+            cold.model.reset();
+            let a = cold.translate(from, to, text).unwrap().0;
+            let b = warm.translate(from, to, text).unwrap().0;
+            if a != b {
+                text_differs += 1;
+                eprintln!("{from}-{to} {text:?}: cold {a:?} warm {b:?}");
+            }
+            continue;
+        }
+        let mut ids = vec![warm.model.bos, warm.model.user];
+        warm.model.bpe.encode(&prompt(from, to, text).unwrap(), &mut ids);
+        ids.push(warm.model.assistant);
+        cold.model.reset();
+        cold.model.eval(&ids, &mut cold.logits).unwrap();
+        let kept = warm.model.reuse(&ids);
+        warm.model.eval(&ids[kept..], &mut warm.logits).unwrap();
+        logits_differ += cold.logits.iter().zip(&warm.logits).any(|(a, b)| a.to_bits() != b.to_bits()) as usize;
+    }
+    eprintln!("{n} lines on {device:?}: logits differ on {logits_differ}, text on {text_differs}");
+    assert_eq!((logits_differ, text_differs), (0, 0));
+}
