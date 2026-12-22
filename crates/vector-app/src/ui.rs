@@ -339,6 +339,8 @@ pub struct VectorApp {
     history_net_busy: HashSet<String>,
     /// A batch of on-screen people is on its way to the profile queue.
     profile_flush: bool,
+    /// The bulk emoji import grid.
+    pack_import: Option<Entity<crate::packimport::Import>>,
     /// The newest message a catch-up read was last sent for, so it is sent once.
     read_sent: Option<String>,
     pack_crop: Option<(
@@ -1021,45 +1023,29 @@ impl VectorApp {
             window,
             |app, p, _: &crate::picker::Dismissed, window, cx| {
                 // A crop or a menu the creator raised sits outside the panel.
-                if !p.read(cx).for_overlay && app.pack_crop.is_none() && app.menu.is_none() {
+                if !p.read(cx).for_overlay && app.pack_crop.is_none() && app.pack_import.is_none() && app.menu.is_none() {
                     app.close_picker(window, cx);
                 }
             },
         )
         .detach();
-        cx.subscribe_in(
-            &emoji_picker,
-            window,
-            |app, _, crate::picker::CropFor(image, natural, answer), window, cx| {
-                let Some(tx) = answer.borrow_mut().take() else {
-                    return;
-                };
-                let (image, natural) = (image.clone(), *natural);
-                let cropper = cx.new(|cx| {
-                    crate::cropper::Cropper::new(
-                        image,
-                        natural,
-                        t::crop_square_title(),
-                        t::crop_square_hint(),
-                        false,
-                        window,
-                        cx,
-                    )
-                });
-                cx.subscribe(&cropper, |app, _, answer: &crate::cropper::Answer, cx| {
-                    if let Some((_, tx)) = app.pack_crop.take() {
-                        let _ = tx.send(match answer {
-                            crate::cropper::Answer::Crop(r) => Some(r.clone()),
-                            crate::cropper::Answer::Cancel => None,
-                        });
-                    }
-                    cx.notify();
-                })
-                .detach();
-                app.pack_crop = Some((cropper, tx));
+        cx.subscribe_in(&emoji_picker, window, |app, _, crop: &crate::picker::CropFor, window, cx| {
+            app.raise_pack_crop(crop, window, cx)
+        })
+        .detach();
+        cx.subscribe_in(&emoji_picker, window, |app, _, crate::picker::ImportFor(import), window, cx| {
+            cx.subscribe_in(import, window, |app, _, crop: &crate::picker::CropFor, window, cx| {
+                app.raise_pack_crop(crop, window, cx)
+            })
+            .detach();
+            cx.subscribe(import, |app, _, _: &crate::packimport::Done, cx| {
+                app.pack_import = None;
                 cx.notify();
-            },
-        )
+            })
+            .detach();
+            app.pack_import = Some(import.clone());
+            cx.notify();
+        })
         .detach();
         cx.subscribe_in(
             &emoji_picker,
@@ -1421,6 +1407,7 @@ impl VectorApp {
             profile_flush: false,
             read_sent: None,
             pack_crop: None,
+            pack_import: None,
             emoji_picker,
             picker_open: false,
             picker_status: false,
@@ -6679,6 +6666,29 @@ impl VectorApp {
         Some((el, open && self.picker.is_none(), f32::from(window.viewport_size().width) < 700.))
     }
 
+    /// The pack creator's square crop, over the picker or the import grid.
+    fn raise_pack_crop(&mut self, crate::picker::CropFor(image, natural, answer): &crate::picker::CropFor, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tx) = answer.borrow_mut().take() else {
+            return;
+        };
+        let (image, natural) = (image.clone(), *natural);
+        let cropper = cx.new(|cx| {
+            crate::cropper::Cropper::new(image, natural, t::crop_square_title(), t::crop_square_hint(), false, window, cx)
+        });
+        cx.subscribe(&cropper, |app, _, answer: &crate::cropper::Answer, cx| {
+            if let Some((_, tx)) = app.pack_crop.take() {
+                let _ = tx.send(match answer {
+                    crate::cropper::Answer::Crop(r) => Some(r.clone()),
+                    crate::cropper::Answer::Cancel => None,
+                });
+            }
+            cx.notify();
+        })
+        .detach();
+        self.pack_crop = Some((cropper, tx));
+        cx.notify();
+    }
+
     fn close_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.picker_open {
             return;
@@ -6689,7 +6699,10 @@ impl VectorApp {
         }
         self.picker = None;
         self.picker_closed = web_time::Instant::now();
-        self.emoji_picker.update(cx, |p, cx| p.leave_creator(cx));
+        // An import in progress still has a pack to hand its emojis to.
+        if self.pack_import.is_none() {
+            self.emoji_picker.update(cx, |p, cx| p.leave_creator(cx));
+        }
         let field = if std::mem::take(&mut self.picker_status) {
             self.status.clone()
         } else {
@@ -9436,6 +9449,7 @@ impl VectorApp {
             .children(self.cropper.as_ref().map(|(v, _)| {
                 gpui::deferred(div().absolute().inset_0().child(v.clone())).with_priority(11)
             }))
+            .children(self.pack_import.clone().map(|v| gpui::deferred(div().absolute().inset_0().child(v)).with_priority(10)))
             .children(self.pack_crop.as_ref().map(|(v, _)| {
                 gpui::deferred(div().absolute().inset_0().child(v.clone())).with_priority(11)
             }))

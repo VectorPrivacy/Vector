@@ -147,3 +147,61 @@ packs-file-too-large = File is { $size } KB, max is { $max } KB.
 packs-file-empty = File is empty.
 packs-no-media-servers = No Blossom servers configured.
 packs-needs-emoji = A pack needs at least one emoji.
+
+## Importing many emojis at once: a grid to check them over before they upload.
+
+packs-import-title = Import Emojis
+packs-import-folder = Import a Folder
+# Shown where the pictures are still being read.
+packs-import-reading = Reading your pictures…
+# $count is how many emojis will upload and $room how many the pack still has space for.
+packs-import-count = { $count } chosen, { $room } free slots
+# How every picture is made square: empty edges trimmed away, or the whole canvas kept.
+packs-import-fill = Fill the Square
+packs-import-keep = Keep Framing
+# $count is how many emojis will upload.
+packs-import-upload = { $count ->
+    [one] Upload { $count } Emoji
+   *[other] Upload { $count } Emojis
+}
+# $over is how many emojis don't fit in the pack.
+packs-import-over = { $over ->
+    [one] { $over } emoji too many for this pack.
+   *[other] { $over } emojis too many for this pack.
+}
+packs-import-trim = Leave Out the Extras
+# $count is how many picked files were passed over.
+packs-import-skipped = { $count ->
+    [one] Skipped { $count } file that isn't a picture.
+   *[other] Skipped { $count } files that aren't pictures.
+}
+# $max is how many files one import takes.
+packs-import-cut = Only the first { $max } pictures were taken.
+packs-import-bad-zip = A zip couldn't be opened, or is too large.
+packs-import-empty = No pictures were found there.
+packs-import-hint = Select an emoji to rename or crop it.
+packs-import-crop = Crop
+packs-import-uncrop = Undo Crop
+packs-import-remove = Remove
+packs-import-renamed = That name was taken, so a number was added.
+packs-import-wide = This one is very wide or tall, so it may look small.
+packs-import-duplicate = Two emojis can't share a name.
+packs-import-unreadable = Couldn't read this picture.
+packs-import-too-large = This picture is too large to take in.
+packs-import-too-long = This animation has too many frames.
+packs-import-too-big = Still over 256 KB after shrinking. Try cropping it.
+# $count is how many pictures failed to open.
+packs-import-left-out = { $count ->
+    [one] { $count } picture can't be used and will be left out.
+   *[other] { $count } pictures can't be used and will be left out.
+}
+
+## After an upload where some emojis didn't make it.
+
+# $count is how many uploads failed.
+packs-retry = { $count ->
+    [one] Retry { $count } Upload
+   *[other] Retry { $count } Uploads
+}
+# $failed of the $total emojis did not upload; the rest are kept.
+packs-upload-partial = { $failed } of { $total } emojis didn't upload. The rest are saved here: retry to finish the pack.

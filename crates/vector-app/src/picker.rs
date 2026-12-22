@@ -420,10 +420,11 @@ pub struct EmojiPicker {
 
 #[path = "packcreator.rs"]
 mod creator;
-pub use creator::{CellMenu, CropFor, ShowAgain};
+pub use creator::{CellMenu, CropFor, ImportFor, ShowAgain};
 
 impl EventEmitter<CropFor> for EmojiPicker {}
 impl EventEmitter<CellMenu> for EmojiPicker {}
+impl EventEmitter<ImportFor> for EmojiPicker {}
 impl EventEmitter<ShowAgain> for EmojiPicker {}
 
 impl EventEmitter<Picked> for EmojiPicker {}

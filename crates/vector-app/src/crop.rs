@@ -10,7 +10,7 @@ const MIN_EMOJI_DIM: u32 = 48;
 /// Static emojis upload at most this wide (`UploadImageKind::Emoji`).
 const MAX_UPLOAD_DIM: u32 = 256;
 
-fn decode_webp_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, String> {
+pub(crate) fn decode_webp_frames(bytes: &[u8]) -> Result<Vec<(image::RgbaImage, u32)>, String> {
     // Animated WebPs go through libwebp, which composites disposal and blending;
     // `image-webp` 0.2.x leaves transparent regions holding the prior frame.
     if let Ok(anim) = crate::shared::animated_webp::Decoder::new(bytes) {
@@ -180,7 +180,7 @@ fn crop_and_reencode_blocking(
 /// re-encoder inflated past the cap) triggers downscaling. Emojis render tiny,
 /// so shrinking is imperceptible and is the only way such an emote can publish
 /// at all instead of being rejected.
-fn encode_within_budget<F>(
+pub(crate) fn encode_within_budget<F>(
     frames: &[(image::RgbaImage, u32)],
     max_bytes: Option<usize>,
     encode: F,
@@ -298,7 +298,7 @@ fn composited_crop(bytes: &[u8], x: u32, y: u32, w: u32, h: u32) -> Result<Vec<(
 
 /// One shared palette, each frame stored as what changed since the one before; a frame is
 /// stored whole, and the one before it cleared, when it turns a shown pixel transparent.
-fn encode_gif(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_gif(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>, String> {
     let (w, h) = frames[0].0.dimensions();
     let (w16, h16) = (u16::try_from(w).map_err(|_| "gif: too wide")?, u16::try_from(h).map_err(|_| "gif: too tall")?); // i18n-exempt: decoder diagnostic
     // GIF transparency is on or off.
@@ -400,7 +400,7 @@ fn gif_delay_cs(ms: u32) -> u16 {
     ((ms + 5) / 10).clamp(2, u32::from(u16::MAX)) as u16
 }
 
-fn is_apng(bytes: &[u8]) -> bool {
+pub(crate) fn is_apng(bytes: &[u8]) -> bool {
     let mut dec = png::Decoder::new(Cursor::new(bytes));
     dec.set_ignore_text_chunk(true);
     dec.read_info().is_ok_and(|r| r.info().animation_control.is_some_and(|a| a.num_frames > 1))
@@ -435,7 +435,7 @@ fn crop_apng(bytes: &[u8], x: u32, y: u32, w: u32, h: u32, max_bytes: Option<usi
 }
 
 /// One shared palette, each frame stored as what changed since the one before.
-fn encode_apng_indexed(frames: &[(image::RgbaImage, u32)], plays: u32) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_apng_indexed(frames: &[(image::RgbaImage, u32)], plays: u32) -> Result<Vec<u8>, String> {
     let fail = |e: png::EncodingError| format!("apng encode: {}", e); // i18n-exempt: decoder diagnostic
     let (w, h) = frames[0].0.dimensions();
     let (palette, idx, _) = index_frames(frames.iter().map(|(f, _)| f));
@@ -569,7 +569,7 @@ fn validate_crop_bounds(x: u32, y: u32, w: u32, h: u32, sw: u32, sh: u32) -> Res
     Ok(())
 }
 
-fn encode_static(rgba: &image::RgbaImage, format: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn encode_static(rgba: &image::RgbaImage, format: &str) -> Result<Vec<u8>, String> {
     if format == "webp" {
         // libwebp lossy: much smaller than image-webp's lossless-only encoder for natural images.
         return crate::shared::animated_webp::encode_still(

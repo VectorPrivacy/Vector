@@ -17,7 +17,11 @@ pub const IMPORT_EXTS: &[&str] = &[
 
 /// A picked file as the creator will hold it: web-safe bytes, never an SVG.
 pub fn import(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    web_safe(std::fs::read(path).map_err(|e| e.to_string())?)
+}
+
+/// [`import`] for bytes already in hand.
+pub fn web_safe(bytes: Vec<u8>) -> Result<Vec<u8>, String> {
     if matches!(
         vector_core::crypto::mime_from_magic_bytes(&bytes),
         "image/png" | "image/jpeg" | "image/gif" | "image/webp"
