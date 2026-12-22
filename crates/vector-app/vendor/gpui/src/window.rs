@@ -7320,14 +7320,14 @@ impl Window {
         let mut next: Option<Duration> = None;
         let mut changed = false;
         let mut records = std::mem::take(&mut self.rendered_frame.animated);
-        // One tick for all, at the fastest frame on screen: every animation steps together,
-        // none sampled coarser than its own rate.
+        // One tick for all, so they step together. Any one picture's delay would hold the
+        // others for uneven times.
         let tick = records
             .iter()
             .filter(|r| r.data.frame_count() > 1)
-            .map(|r| crate::elements::fastest_frame(&r.data))
-            .min();
-        if let Some(tick) = tick {
+            .map(|r| crate::elements::frame_grain(&r.data))
+            .fold(Duration::ZERO, crate::elements::common_tick);
+        if !tick.is_zero() {
             crate::elements::set_anim_tick(tick);
         }
         let tick = crate::elements::anim_tick();
