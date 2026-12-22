@@ -7,13 +7,11 @@
 //! window is presented, since Wayland focuses only a window activated with one.
 
 use std::collections::HashMap;
-use std::ffi::{c_char, CString};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, OnceLock};
 
 use glib::prelude::*;
-use glib::translate::ToGlibPtr;
 use gtk::gio;
 use tauri::AppHandle;
 
@@ -293,32 +291,34 @@ fn activation_for(open: &Activation, key: &str) -> Option<Activation> {
 
 fn activate(id: u32, a: Activation) {
     let token = TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take().filter(|(clicked, _)| *clicked == id);
-    if let Some((_, token)) = token.filter(|_| a.action == Action::Open) {
-        hand_to_gdk(&token);
+    if let Some((_, token)) = token.filter(|_| a.action == Action::Open)
+        && let Some(host) = crate::notify_host::get()
+    {
+        (host.activation_token)(token);
     }
     super::handle(a);
-}
-
-/// GDK spends the token on the window's next present, which is how Wayland lets it take focus.
-fn hand_to_gdk(token: &str) {
-    let Some(display) = gdk::Display::default() else { return };
-    if display.type_().name() != "GdkWaylandDisplay" {
-        return;
-    }
-    // Looked up at run time: a GTK built without its Wayland backend lacks the symbol.
-    let set = unsafe { libc::dlsym(libc::RTLD_DEFAULT, c"gdk_wayland_display_set_startup_notification_id".as_ptr()) };
-    if set.is_null() {
-        return;
-    }
-    let Ok(token) = CString::new(token) else { return };
-    // SAFETY: GDK 3's `void (GdkDisplay *, const char *)`, given a Wayland display.
-    let set: unsafe extern "C" fn(*mut gdk::ffi::GdkDisplay, *const c_char) = unsafe { std::mem::transmute(set) };
-    unsafe { set(display.to_glib_none().0, token.as_ptr()) };
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A click arrives on a thread that never started GTK.
+    #[test]
+    fn a_click_with_a_focus_token_needs_no_gtk() {
+        *TOKEN.lock().unwrap() = Some((7, "token".into()));
+        let open = Activation {
+            action: Action::Open,
+            account: "npub1a".into(),
+            chat: "npub1b".into(),
+            message: None,
+            sender: None,
+            mute_ms: None,
+            reply: None,
+        };
+        activate(7, open);
+        assert!(TOKEN.lock().unwrap().is_none());
+    }
 
     fn kde() -> Caps {
         Caps { markup: true, reply: true, origin: true }

@@ -1883,6 +1883,11 @@ impl PlatformWindow for WaylandWindow {
         let state = self.borrow();
         if let (Some(activation), Some(app_id)) = (&state.globals.activation, state.app_id.clone())
         {
+            // A token from the click that asked for the window is already granted.
+            if let Some(token) = gpui::take_activation_token() {
+                activation.activate(token, &state.surface);
+                return;
+            }
             let token = activation.get_activation_token(
                 &state.globals.qh,
                 PendingActivation::Window(state.surface.id()),

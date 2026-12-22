@@ -61,6 +61,12 @@ pub fn install() {
                 json!({ "action_type": "chat", "target": chat, "message": message, "account": account }),
             )
         },
+        activation_token: |token| {
+            #[cfg(target_os = "linux")]
+            gpui::hand_activation_token(token);
+            #[cfg(not(target_os = "linux"))]
+            let _ = token;
+        },
         sound: ring,
     });
     #[cfg(not(target_os = "linux"))]

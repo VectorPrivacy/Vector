@@ -161,6 +161,19 @@ pub fn refresh_interval_from_hz(hertz: f64) -> Option<Duration> {
     (hertz.is_finite() && hertz > 0.0).then(|| Duration::from_secs_f64(1.0 / hertz))
 }
 
+static ACTIVATION_TOKEN: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Linux: an xdg-activation token another process granted (a clicked notification's), which the
+/// next window activation spends.
+pub fn hand_activation_token(token: String) {
+    *ACTIVATION_TOKEN.lock().unwrap_or_else(|e| e.into_inner()) = Some(token);
+}
+
+/// The token last handed over, once.
+pub fn take_activation_token() -> Option<String> {
+    ACTIVATION_TOKEN.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 /// Controls whether the application participates in the system's foreground UI.
 ///
 /// Only has an effect on macOS; other platforms ignore this setting. There,
