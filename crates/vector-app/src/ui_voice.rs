@@ -3,7 +3,7 @@
 use gpui::{Context, Pixels, Point, Window};
 use serde_json::Value;
 
-use super::{CHROME_H, MenuAct, PopupAct, VectorApp};
+use super::{MenuAct, PopupAct, VectorApp};
 use crate::voice::{Act, Member, Session};
 use crate::{backend, kit, t};
 
@@ -167,17 +167,8 @@ impl VectorApp {
                 }
                 self.open_channel(channel, window, cx);
             }
-            Act::Move(p) => {
-                self.call.pos = Some(crate::call::clamp(p, self.voice.bar_size(), window.viewport_size(), CHROME_H));
-            }
-            Act::Moved => {
-                if let Some(p) = self.call.pos {
-                    backend::device::set(
-                        "call_pill_pos",
-                        serde_json::json!({ "x": f32::from(p.x), "y": f32::from(p.y) }).to_string(),
-                    );
-                }
-            }
+            Act::Move(p) => self.call.pos = Some(p),
+            Act::Moved => self.save_pill_pos(),
             Act::Camera(on) => self.set_video(0, on, cx),
             Act::Share(on) => self.set_video(1, on, cx),
             Act::Pick(npub) => {

@@ -921,6 +921,8 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
     let mut media = media.borrow_mut();
     attachments
         .iter()
+        // A video carries a preview too, but its bytes are no picture to decode.
+        .filter(|a| !crate::video::EXTENSIONS.contains(&a.extension.as_str()))
         .filter(|a| a.img_meta.is_some() || matches!(a.extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif"))
         .take(take)
         .map(|a| {

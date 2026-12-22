@@ -119,6 +119,7 @@ async fn prepare_path(path: PathBuf, name: String) -> Result<Prepared, String> {
         .and_then(|e| e.to_str())
         .unwrap_or("bin")
         .to_lowercase();
+    let img_meta = video_preview(&extension, FileSource::Path(path.clone())).await;
     let laid = vector_core::sending::lay_out(FileSource::Path(path)).await;
     let FileSource::Path(source) = &laid.source else { unreachable!("a path lays out to a path") };
     let source = source.clone();
@@ -128,7 +129,22 @@ async fn prepare_path(path: PathBuf, name: String) -> Result<Prepared, String> {
     if len == 0 {
         return Err(crate::t::community_empty_attachment().into());
     }
-    Ok(stage(laid, len, hash, extension, name, None))
+    Ok(stage(laid, len, hash, extension, name, img_meta))
+}
+
+/// The first-frame preview a video is sent with; None for anything else.
+pub(super) async fn video_preview(extension: &str, source: FileSource) -> Option<vector_core::types::ImageMetadata> {
+    if !crate::video::EXTENSIONS.contains(&extension.to_ascii_lowercase().as_str()) {
+        return None;
+    }
+    vector_core::rt::spawn_blocking(move || match source {
+        FileSource::Bytes(bytes) => crate::video::send_preview_of(bytes),
+        FileSource::Path(path) | FileSource::Saved(path) => crate::video::send_preview(&path),
+        FileSource::Sealed { .. } => None,
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 async fn prepare_bytes(
@@ -167,7 +183,12 @@ async fn prepare_bytes(
     })
     .await
     .map_err(|e| e.to_string())??;
-    let laid = vector_core::sending::lay_out(FileSource::Bytes(Arc::new(bytes))).await;
+    let bytes = Arc::new(bytes);
+    let img_meta = match img_meta {
+        Some(m) => Some(m),
+        None => video_preview(&extension, FileSource::Bytes(bytes.clone())).await,
+    };
+    let laid = vector_core::sending::lay_out(FileSource::Bytes(bytes)).await;
     let FileSource::Bytes(laid_bytes) = &laid.source else { unreachable!("bytes lay out to bytes") };
     let laid_bytes = Arc::clone(laid_bytes);
     let len = laid_bytes.len() as u64;

@@ -14,6 +14,7 @@ mod attachments;
 mod bakes;
 mod banner;
 mod fitcache;
+mod float;
 mod audio;
 mod audit;
 mod autolock;
