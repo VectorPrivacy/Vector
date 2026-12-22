@@ -296,7 +296,7 @@ impl Encoder {
             }
             let data = if key && !kinds.contains(&7) && !self.headers.is_empty() { [self.headers.as_slice(), &au].concat() } else { au };
             let at_us = s.GetSampleTime().map_or(0, |t| (t.max(0) / 10) as u64);
-            out.push(Frame { data, at_us, key });
+            out.push(Frame { data: data.into(), at_us, key });
         }
     }
 }

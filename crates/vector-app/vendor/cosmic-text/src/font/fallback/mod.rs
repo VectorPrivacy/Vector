@@ -194,6 +194,8 @@ pub struct FontFallbackIter<'a> {
     other_i: usize,
     end: bool,
     ideal_weight: fontdb::Weight,
+    /// The characters no font so far could draw.
+    wanted: String,
 }
 
 impl<'a> FontFallbackIter<'a> {
@@ -220,8 +222,15 @@ impl<'a> FontFallbackIter<'a> {
             common_i: 0,
             other_i: 0,
             end: false,
+            wanted: String::new(),
             ideal_weight,
         }
+    }
+
+    /// Name what is still missing, so the last-resort search loads only fonts that have it.
+    pub fn set_wanted(&mut self, chars: impl Iterator<Item = char>) {
+        self.wanted.clear();
+        self.wanted.extend(chars);
     }
 
     pub fn check_missing(&self, word: &str) {
@@ -473,6 +482,7 @@ impl<'a> FontFallbackIter<'a> {
             if forbidden_families
                 .iter()
                 .all(|family_name| !self.face_contains_family(id, family_name))
+                && self.font_system.face_covers_any(id, if self.wanted.is_empty() { self.word } else { &self.wanted })
             {
                 if let Some(font) = self.font_system.get_font(id, self.ideal_weight) {
                     return Some(font);
