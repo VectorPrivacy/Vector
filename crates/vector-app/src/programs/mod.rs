@@ -188,6 +188,14 @@ pub fn running() -> Vec<String> {
     Vec::new()
 }
 
+/// The summon keys as the desktop holds them, where that isn't the overlay's own.
+pub fn desktop_summon() -> Option<crate::overlay::layout::Hotkey> {
+    #[cfg(target_os = "linux")]
+    return platform::desktop_summon();
+    #[cfg(not(target_os = "linux"))]
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

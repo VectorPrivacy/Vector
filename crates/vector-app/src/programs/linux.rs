@@ -265,6 +265,11 @@ fn hold_shortcut() {
     wayland::bind(key.as_ref());
 }
 
+/// The keys that summon the overlay over the native game in front, where the desktop holds them.
+pub fn desktop_summon() -> Option<crate::overlay::layout::Hotkey> {
+    wayland::bound()
+}
+
 /// Lets the desktop's shortcut go as the app quits.
 pub fn stop() {
     wayland::bind(None);
@@ -274,11 +279,10 @@ pub fn start(cx: &mut App) {
     if wayland::session() {
         wayland::forget_stale();
         let (press_tx, mut presses) = mpsc::unbounded::<()>();
-        let service = wayland::serve(move || {
+        wayland::serve(move || {
             let _ = press_tx.unbounded_send(());
         });
         cx.spawn(async move |cx| {
-            let _service = service;
             while presses.next().await.is_some() {
                 cx.update(|_| pressed());
             }

@@ -5,7 +5,7 @@
 use std::io::{Read, Write};
 use std::os::unix::net::UnixStream;
 use std::process::Command;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use crate::overlay::layout::Hotkey;
 
@@ -104,20 +104,30 @@ fn keysym(code: &str) -> Option<String> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Desktop {
     Sway,
+    Hyprland,
     Gnome,
+    Kde,
 }
 
 fn desktop() -> Option<Desktop> {
     if std::env::var_os("SWAYSOCK").is_some() {
         return Some(Desktop::Sway);
     }
+    if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+        return Some(Desktop::Hyprland);
+    }
     let names = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    names.split(':').any(|n| n.eq_ignore_ascii_case("GNOME")).then_some(Desktop::Gnome)
+    let is = |want: &str| names.split(':').any(|n| n.eq_ignore_ascii_case(want));
+    match () {
+        _ if is("GNOME") => Some(Desktop::Gnome),
+        _ if is("KDE") => Some(Desktop::Kde),
+        _ => None,
+    }
 }
 
 /// A desktop shortcut takes its keys from every window, not only the game: a key that types gains
 /// Ctrl, so it can still be typed elsewhere.
-fn desktop_key(h: &Hotkey) -> Hotkey {
+pub fn desktop_key(h: &Hotkey) -> Hotkey {
     let mut h = h.clone();
     let function = h.code.len() > 1 && h.code.starts_with('F');
     if !function && !h.alt && !h.cmd {
@@ -146,6 +156,93 @@ fn gnome_combo(h: &Hotkey) -> Option<String> {
     Some(out + &keysym(&h.code)?)
 }
 
+fn hypr_combo(h: &Hotkey) -> Option<String> {
+    let mods: Vec<&str> = [(h.cmd, "SUPER"), (h.ctrl, "CTRL"), (h.alt, "ALT"), (h.shift, "SHIFT")].into_iter().filter_map(|(on, name)| on.then_some(name)).collect();
+    Some(format!("{}, {}", mods.join(" "), keysym(&h.code)?))
+}
+
+/// A request to Hyprland's control socket.
+fn hypr(request: &str) -> Option<()> {
+    let dir = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("hypr").join(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
+    let mut s = UnixStream::connect(dir.join(".socket.sock")).ok()?;
+    s.write_all(request.as_bytes()).ok()?;
+    s.read_to_end(&mut Vec::new()).ok()?;
+    Some(())
+}
+
+/// Qt's codes for `h`, as KDE's shortcut service takes them. A shifted mark may arrive as
+/// itself or as what Shift makes of it, so both are asked for.
+fn qt_keys(h: &Hotkey) -> Vec<i32> {
+    let mods = [(h.shift, 0x0200_0000), (h.ctrl, 0x0400_0000), (h.alt, 0x0800_0000), (h.cmd, 0x1000_0000)];
+    let mods = mods.into_iter().filter(|(on, _)| *on).fold(0, |m, (_, bit)| m | bit);
+    let plain: &[i32] = match h.code.as_str() {
+        "Backquote" if h.shift => &[0x60, 0x7e],
+        "Backquote" => &[0x60],
+        "Minus" => &[0x2d],
+        "Equal" => &[0x3d],
+        "Tab" => &[0x0100_0001],
+        "Space" => &[0x20],
+        "BracketLeft" => &[0x5b],
+        "BracketRight" => &[0x5d],
+        "Backslash" => &[0x5c],
+        "Semicolon" => &[0x3b],
+        "Quote" => &[0x27],
+        "Comma" => &[0x2c],
+        "Period" => &[0x2e],
+        "Slash" => &[0x2f],
+        c => {
+            if let Some(k) = c.strip_prefix("Key").or_else(|| c.strip_prefix("Digit")) {
+                return k.bytes().next().map(|b| mods | i32::from(b)).into_iter().collect();
+            }
+            return c.strip_prefix('F').and_then(|n| n.parse::<i32>().ok()).map(|n| mods | (0x0100_0030 + n - 1)).into_iter().collect();
+        }
+    };
+    let mut keys: Vec<i32> = plain.iter().map(|k| mods | k).collect();
+    // Where Shift went into making the mark, KDE may report the mark without it.
+    if h.code == "Backquote" && h.shift {
+        keys.push((mods & !0x0200_0000) | 0x7e);
+    }
+    keys
+}
+
+const KDE_SERVICE: &str = "org.kde.kglobalaccel";
+const KDE_COMPONENT: &str = "vector-overlay";
+const KDE_ACTION: [&str; 4] = [KDE_COMPONENT, "summon", "Vector", "Vector overlay"]; // i18n-exempt: desktop settings entry
+/// Set as the shortcut present now, over whatever KDE remembered for it.
+const KDE_SET: u32 = 2 | 4;
+
+fn kde_bind(conn: &zbus::blocking::Connection, keys: Option<&[i32]>) {
+    let call = |method: &str, body: &(dyn Fn() -> zbus::Result<zbus::Message> + '_)| {
+        if let Err(e) = body() {
+            log::warn!("overlay shortcut, KDE {method}: {e}");
+        }
+    };
+    let dest = (Some(KDE_SERVICE), "/kglobalaccel", Some("org.kde.KGlobalAccel"));
+    match keys {
+        Some(keys) => {
+            call("doRegister", &|| conn.call_method(dest.0, dest.1, dest.2, "doRegister", &(KDE_ACTION.as_slice(),)));
+            call("setShortcut", &|| conn.call_method(dest.0, dest.1, dest.2, "setShortcut", &(KDE_ACTION.as_slice(), keys, KDE_SET)));
+        }
+        None => call("unregister", &|| conn.call_method(dest.0, dest.1, dest.2, "unregister", &(KDE_COMPONENT, "summon"))),
+    }
+}
+
+/// Hears KDE say the shortcut was pressed.
+fn kde_listen(conn: zbus::blocking::Connection, on_press: Arc<dyn Fn() + Send + Sync>) {
+    let rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.kde.kglobalaccel.Component")
+        .and_then(|b| b.member("globalShortcutPressed"))
+        .and_then(|b| b.arg(0, KDE_COMPONENT))
+        .map(|b| b.build());
+    let Ok(signals) = rule.and_then(|r| zbus::blocking::MessageIterator::for_match_rule(r, &conn, None)) else { return };
+    let _ = std::thread::Builder::new().name("overlay-shortcut".into()).spawn(move || {
+        for _ in signals.flatten() {
+            on_press();
+        }
+    });
+}
+
 const SERVICE: &str = "io.vectorapp.Overlay";
 const PATH: &str = "/io/vectorapp/Overlay";
 
@@ -154,7 +251,7 @@ fn press_command() -> String {
     format!("dbus-send --session --type=method_call --dest={SERVICE} {PATH} {SERVICE}.Press")
 }
 
-struct Presses(Box<dyn Fn() + Send + Sync>);
+struct Presses(Arc<dyn Fn() + Send + Sync>);
 
 #[zbus::interface(name = "io.vectorapp.Overlay")]
 impl Presses {
@@ -163,14 +260,25 @@ impl Presses {
     }
 }
 
-/// Answers the desktop's shortcut with `on_press`, for the life of the connection returned.
-pub fn serve(on_press: impl Fn() + Send + Sync + 'static) -> Option<zbus::blocking::Connection> {
-    zbus::blocking::connection::Builder::session()
-        .and_then(|b| b.serve_at(PATH, Presses(Box::new(on_press))))
+/// The connection KDE's shortcut is held on.
+static BUS: Mutex<Option<zbus::blocking::Connection>> = Mutex::new(None);
+
+/// Answers the desktop's shortcut with `on_press`, for as long as the app runs.
+pub fn serve(on_press: impl Fn() + Send + Sync + 'static) {
+    let on_press: Arc<dyn Fn() + Send + Sync> = Arc::new(on_press);
+    let built = zbus::blocking::connection::Builder::session()
+        .and_then(|b| b.serve_at(PATH, Presses(on_press.clone())))
         .and_then(|b| b.name(SERVICE))
-        .and_then(|b| b.build())
-        .map_err(|e| log::warn!("overlay shortcut service: {e}"))
-        .ok()
+        .and_then(|b| b.build());
+    match built {
+        Ok(conn) => {
+            if desktop() == Some(Desktop::Kde) {
+                kde_listen(conn.clone(), on_press);
+            }
+            *BUS.lock().unwrap_or_else(|e| e.into_inner()) = Some(conn);
+        }
+        Err(e) => log::warn!("overlay shortcut service: {e}"),
+    }
 }
 
 const MEDIA_KEYS: &str = "org.gnome.settings-daemon.plugins.media-keys";
@@ -213,31 +321,46 @@ fn gnome_bind(combo: Option<&str>) {
 }
 
 /// The desktop shortcut held now.
-static BOUND: Mutex<Option<String>> = Mutex::new(None);
+static BOUND: Mutex<Option<Hotkey>> = Mutex::new(None);
 
 /// Holds `key` as the desktop's shortcut while a native game is in front, or lets it go.
 pub fn bind(key: Option<&Hotkey>) {
     let Some(desktop) = desktop() else { return };
-    let want = key.map(desktop_key).and_then(|h| match desktop {
-        Desktop::Sway => sway_combo(&h),
-        Desktop::Gnome => gnome_combo(&h),
-    });
+    let want = key.map(desktop_key);
     let mut bound = BOUND.lock().unwrap_or_else(|e| e.into_inner());
     if *bound == want {
         return;
     }
     match desktop {
         Desktop::Sway => {
-            if let Some(old) = bound.as_deref() {
+            if let Some(old) = bound.as_ref().and_then(sway_combo) {
                 sway(RUN_COMMAND, &format!("unbindsym {old}"));
             }
-            if let Some(new) = want.as_deref() {
+            if let Some(new) = want.as_ref().and_then(sway_combo) {
                 sway(RUN_COMMAND, &format!("bindsym --no-repeat {new} exec {}", press_command()));
             }
         }
-        Desktop::Gnome => gnome_bind(want.as_deref()),
+        Desktop::Hyprland => {
+            if let Some(old) = bound.as_ref().and_then(hypr_combo) {
+                hypr(&format!("keyword unbind {old}"));
+            }
+            if let Some(new) = want.as_ref().and_then(hypr_combo) {
+                hypr(&format!("keyword bind {new}, exec, {}", press_command()));
+            }
+        }
+        Desktop::Gnome => gnome_bind(want.as_ref().and_then(gnome_combo).as_deref()),
+        Desktop::Kde => {
+            if let Some(conn) = BUS.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+                kde_bind(conn, want.as_ref().map(qt_keys).as_deref());
+            }
+        }
     }
     *bound = want;
+}
+
+/// The keys the desktop's shortcut is held on now.
+pub fn bound() -> Option<Hotkey> {
+    BOUND.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Drops a shortcut a run that didn't end cleanly left in GNOME's settings.
@@ -260,6 +383,15 @@ mod tests {
         assert_eq!(sway_combo(&desktop_key(&key("Backquote", true, false, false))).as_deref(), Some("Ctrl+Shift+grave"));
         assert_eq!(gnome_combo(&desktop_key(&key("KeyO", false, false, true))).as_deref(), Some("<Alt>o"));
         assert_eq!(gnome_combo(&desktop_key(&key("F9", false, false, false))).as_deref(), Some("F9"));
+    }
+
+    #[test]
+    fn hyprland_and_kde_take_the_same_keys() {
+        let k = desktop_key(&key("Backquote", true, false, false));
+        assert_eq!(hypr_combo(&k).as_deref(), Some("CTRL SHIFT, grave"));
+        assert_eq!(qt_keys(&k), [0x0600_0060, 0x0600_007e, 0x0400_007e]);
+        assert_eq!(qt_keys(&key("F1", false, false, false)), [0x0100_0030]);
+        assert_eq!(qt_keys(&key("KeyO", false, false, true)), [0x0800_004f]);
     }
 
     #[test]

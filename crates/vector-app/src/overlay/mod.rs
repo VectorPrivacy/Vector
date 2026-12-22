@@ -1539,7 +1539,7 @@ pub(crate) fn keycap(label: impl Into<SharedString>) -> gpui::Div {
 
 /// The hotkey as keycaps.
 pub(crate) fn hotkey_caps() -> Vec<AnyElement> {
-    hotkey().caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
+    crate::programs::desktop_summon().unwrap_or_else(hotkey).caps().into_iter().map(|c| keycap(c).into_any_element()).collect()
 }
 
 #[cfg(test)]
