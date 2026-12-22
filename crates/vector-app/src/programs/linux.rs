@@ -177,9 +177,16 @@ fn is_program(proc: &Proc, p: &super::Program) -> bool {
     proc.exe.as_deref() == Some(p.path.as_str()) || proc.appimage.as_deref() == Some(p.path.as_str())
 }
 
+/// What the looks for native games keep between them.
+#[derive(Default)]
+struct Natives {
+    /// Each game's process, by label.
+    known: HashMap<String, u32>,
+    searched: Option<std::time::Instant>,
+}
+
 /// The games among `programs` and Steam's that are on Wayland itself, so have no window in `found`.
-/// `known` keeps each one's process between looks.
-fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, found: &[Found], known: &mut HashMap<String, u32>) -> Vec<Found> {
+fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, found: &[Found], kept: &mut Natives) -> Vec<Found> {
     let mut want: Vec<(String, String, Option<&super::Program>, Option<u32>)> = Vec::new();
     if let Some(app) = steam {
         let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
@@ -187,23 +194,29 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
     }
     want.extend(programs.iter().map(|p| (p.label(), p.name.clone(), Some(p), None)));
     want.retain(|(label, ..)| !found.iter().any(|f| &f.label == label));
-    known.retain(|label, _| want.iter().any(|(l, ..)| l == label));
+    kept.known.retain(|label, _| want.iter().any(|(l, ..)| l == label));
     if want.is_empty() {
         return Vec::new();
     }
-    let tree = wayland::sway_tree();
+    // Looked for no more often than the slow scan, however fast the scan runs for another game.
+    let search = kept.searched.is_none_or(|t| t.elapsed() >= SLOW);
+    if search {
+        kept.searched = Some(std::time::Instant::now());
+    }
+    let mut tree = None;
     let ours = x.is_keys_window(active);
     let mut out = Vec::new();
     for (label, name, program, app) in want {
         let is_game = |pid| match (program, app) {
-            (Some(p), _) => is_program(&proc_of(pid), p),
+            // The executable alone settles most, without reading the environment.
+            (Some(p), _) => std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.as_os_str() == p.path.as_str()) || (p.path.ends_with(".AppImage") && is_program(&proc_of(pid), p)),
             (None, app) => proc_of(pid).steam == app,
         };
-        let Some(pid) = wayland::find(known.get(&label).copied(), is_game) else { continue };
-        known.insert(label.clone(), pid);
+        let Some(pid) = wayland::find(kept.known.get(&label).copied(), search, is_game) else { continue };
+        kept.known.insert(label.clone(), pid);
         // Sway says where the window is; elsewhere it's taken to fill the screen, in front
         // whenever no X window is.
-        let placed = tree.as_ref().and_then(|t| wayland::sway_window(t, pid));
+        let placed = tree.get_or_insert_with(wayland::sway_tree).as_ref().and_then(|t| wayland::sway_window(t, pid));
         let Some(frame) = placed.map(|p| p.frame).or_else(|| x.monitor()) else { continue };
         let front = ours || placed.map_or(active == 0, |p| p.focused);
         out.push(Found { label, name, pid, xid: 0, frame, steam: app, under: 0, front });
@@ -211,7 +224,7 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
     out
 }
 
-fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut HashMap<u32, Proc>, known: &mut HashMap<String, u32>) -> Seen {
+fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut HashMap<u32, Proc>, kept: &mut Natives) -> Seen {
     let me = std::process::id();
     let active = x.cardinal(x.root, x.atoms.active).unwrap_or(0);
     let mut found: Vec<Found> = Vec::new();
@@ -242,7 +255,7 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
         f.under = x.over(&stacking, f);
     }
     if wayland::session() {
-        let native = natives(x, programs, steam, active, &found, known);
+        let native = natives(x, programs, steam, active, &found, kept);
         found.extend(native);
     }
     found.sort_by(|a, b| a.label.cmp(&b.label));
@@ -270,9 +283,10 @@ pub fn desktop_summon() -> Option<crate::overlay::layout::Hotkey> {
     wayland::bound()
 }
 
-/// Lets the desktop's shortcut go as the app quits.
+/// Lets the desktop's shortcut go as the app quits, before it exits.
 pub fn stop() {
     wayland::bind(None);
+    wayland::apply();
 }
 
 pub fn start(cx: &mut App) {
@@ -308,11 +322,11 @@ pub fn start(cx: &mut App) {
         };
         let mut last = Seen::default();
         let mut procs: HashMap<u32, Proc> = HashMap::new();
-        let mut known: HashMap<String, u32> = HashMap::new();
+        let mut kept = Natives::default();
         loop {
             let programs = super::list();
             let steam = crate::steam::running();
-            let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs, &mut known) };
+            let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs, &mut kept) };
             let busy = !seen.found.is_empty();
             if seen != last || RESEND.load(std::sync::atomic::Ordering::Relaxed) {
                 if tx.unbounded_send(seen.clone()).is_err() {

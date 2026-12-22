@@ -21,12 +21,15 @@ fn draws_on_wayland(pid: u32) -> bool {
     ["libwayland-cursor", "winewayland"].iter().any(|lib| maps.contains(lib))
 }
 
-/// The first process `is_game` names that draws on Wayland. `known` is tried first, so the whole
-/// of /proc is read only while the game is being looked for.
-pub fn find(known: Option<u32>, is_game: impl Fn(u32) -> bool) -> Option<u32> {
+/// The first process `is_game` names that draws on Wayland. `known` is tried first; the whole
+/// of /proc is read only when `search` is set.
+pub fn find(known: Option<u32>, search: bool, is_game: impl Fn(u32) -> bool) -> Option<u32> {
     let fits = |pid: u32| is_game(pid) && draws_on_wayland(pid);
     if let Some(pid) = known.filter(|&p| fits(p)) {
         return Some(pid);
+    }
+    if !search {
+        return None;
     }
     let me = std::process::id();
     std::fs::read_dir("/proc").ok()?.filter_map(|e| e.ok()?.file_name().to_str()?.parse::<u32>().ok()).find(|&p| p != me && fits(p))
@@ -77,22 +80,22 @@ pub fn sway_window(node: &serde_json::Value, pid: u32) -> Option<Placed> {
 /// The keysym name of a W3C `code`.
 fn keysym(code: &str) -> Option<String> {
     Some(match code {
-        "Backquote" => "grave".into(),
-        "Minus" => "minus".into(),
-        "Equal" => "equal".into(),
-        "Tab" => "Tab".into(),
-        "Space" => "space".into(),
+        "Backquote" => "grave".into(), // i18n-exempt: desktop protocol
+        "Minus" => "minus".into(), // i18n-exempt: desktop protocol
+        "Equal" => "equal".into(), // i18n-exempt: desktop protocol
+        "Tab" => "Tab".into(), // i18n-exempt: desktop protocol
+        "Space" => "space".into(), // i18n-exempt: desktop protocol
         "BracketLeft" => "bracketleft".into(),
         "BracketRight" => "bracketright".into(),
-        "Backslash" => "backslash".into(),
-        "Semicolon" => "semicolon".into(),
-        "Quote" => "apostrophe".into(),
-        "Comma" => "comma".into(),
-        "Period" => "period".into(),
-        "Slash" => "slash".into(),
-        c => match c.strip_prefix("Key") {
+        "Backslash" => "backslash".into(), // i18n-exempt: desktop protocol
+        "Semicolon" => "semicolon".into(), // i18n-exempt: desktop protocol
+        "Quote" => "apostrophe".into(), // i18n-exempt: desktop protocol
+        "Comma" => "comma".into(), // i18n-exempt: desktop protocol
+        "Period" => "period".into(), // i18n-exempt: desktop protocol
+        "Slash" => "slash".into(), // i18n-exempt: desktop protocol
+        c => match c.strip_prefix("Key") { // i18n-exempt: desktop protocol
             Some(k) => k.to_ascii_lowercase(),
-            None => match c.strip_prefix("Digit") {
+            None => match c.strip_prefix("Digit") { // i18n-exempt: desktop protocol
                 Some(d) => d.into(),
                 None if c.starts_with('F') => c.into(),
                 None => return None,
@@ -138,7 +141,7 @@ pub fn desktop_key(h: &Hotkey) -> Hotkey {
 
 fn sway_combo(h: &Hotkey) -> Option<String> {
     let mut out = String::new();
-    for (on, name) in [(h.cmd, "Mod4+"), (h.ctrl, "Ctrl+"), (h.alt, "Mod1+"), (h.shift, "Shift+")] {
+    for (on, name) in [(h.cmd, "Mod4+"), (h.ctrl, "Ctrl+"), (h.alt, "Mod1+"), (h.shift, "Shift+")] { // i18n-exempt: desktop protocol
         if on {
             out.push_str(name);
         }
@@ -148,7 +151,7 @@ fn sway_combo(h: &Hotkey) -> Option<String> {
 
 fn gnome_combo(h: &Hotkey) -> Option<String> {
     let mut out = String::new();
-    for (on, name) in [(h.cmd, "<Super>"), (h.ctrl, "<Control>"), (h.alt, "<Alt>"), (h.shift, "<Shift>")] {
+    for (on, name) in [(h.cmd, "<Super>"), (h.ctrl, "<Control>"), (h.alt, "<Alt>"), (h.shift, "<Shift>")] { // i18n-exempt: desktop protocol
         if on {
             out.push_str(name);
         }
@@ -176,22 +179,22 @@ fn qt_keys(h: &Hotkey) -> Vec<i32> {
     let mods = [(h.shift, 0x0200_0000), (h.ctrl, 0x0400_0000), (h.alt, 0x0800_0000), (h.cmd, 0x1000_0000)];
     let mods = mods.into_iter().filter(|(on, _)| *on).fold(0, |m, (_, bit)| m | bit);
     let plain: &[i32] = match h.code.as_str() {
-        "Backquote" if h.shift => &[0x60, 0x7e],
-        "Backquote" => &[0x60],
-        "Minus" => &[0x2d],
-        "Equal" => &[0x3d],
-        "Tab" => &[0x0100_0001],
-        "Space" => &[0x20],
+        "Backquote" if h.shift => &[0x60, 0x7e], // i18n-exempt: desktop protocol
+        "Backquote" => &[0x60], // i18n-exempt: desktop protocol
+        "Minus" => &[0x2d], // i18n-exempt: desktop protocol
+        "Equal" => &[0x3d], // i18n-exempt: desktop protocol
+        "Tab" => &[0x0100_0001], // i18n-exempt: desktop protocol
+        "Space" => &[0x20], // i18n-exempt: desktop protocol
         "BracketLeft" => &[0x5b],
         "BracketRight" => &[0x5d],
-        "Backslash" => &[0x5c],
-        "Semicolon" => &[0x3b],
-        "Quote" => &[0x27],
-        "Comma" => &[0x2c],
-        "Period" => &[0x2e],
-        "Slash" => &[0x2f],
+        "Backslash" => &[0x5c], // i18n-exempt: desktop protocol
+        "Semicolon" => &[0x3b], // i18n-exempt: desktop protocol
+        "Quote" => &[0x27], // i18n-exempt: desktop protocol
+        "Comma" => &[0x2c], // i18n-exempt: desktop protocol
+        "Period" => &[0x2e], // i18n-exempt: desktop protocol
+        "Slash" => &[0x2f], // i18n-exempt: desktop protocol
         c => {
-            if let Some(k) = c.strip_prefix("Key").or_else(|| c.strip_prefix("Digit")) {
+            if let Some(k) = c.strip_prefix("Key").or_else(|| c.strip_prefix("Digit")) { // i18n-exempt: desktop protocol
                 return k.bytes().next().map(|b| mods | i32::from(b)).into_iter().collect();
             }
             return c.strip_prefix('F').and_then(|n| n.parse::<i32>().ok()).map(|n| mods | (0x0100_0030 + n - 1)).into_iter().collect();
@@ -199,7 +202,7 @@ fn qt_keys(h: &Hotkey) -> Vec<i32> {
     };
     let mut keys: Vec<i32> = plain.iter().map(|k| mods | k).collect();
     // Where Shift went into making the mark, KDE may report the mark without it.
-    if h.code == "Backquote" && h.shift {
+    if h.code == "Backquote" && h.shift { // i18n-exempt: desktop protocol
         keys.push((mods & !0x0200_0000) | 0x7e);
     }
     keys
@@ -248,7 +251,7 @@ const PATH: &str = "/io/vectorapp/Overlay";
 
 /// What the desktop runs when its shortcut is pressed.
 fn press_command() -> String {
-    format!("dbus-send --session --type=method_call --dest={SERVICE} {PATH} {SERVICE}.Press")
+    format!("dbus-send --session --type=method_call --dest={SERVICE} {PATH} {SERVICE}.Press") // i18n-exempt: desktop protocol
 }
 
 struct Presses(Arc<dyn Fn() + Send + Sync>);
@@ -320,32 +323,47 @@ fn gnome_bind(combo: Option<&str>) {
     gsettings(&["set", MEDIA_KEYS, "custom-keybindings", &path_list(&all)]);
 }
 
-/// The desktop shortcut held now.
-static BOUND: Mutex<Option<Hotkey>> = Mutex::new(None);
+/// The shortcut wanted now, and the one the desktop holds: apart, so asking never waits.
+static WANT: Mutex<Option<Hotkey>> = Mutex::new(None);
+static HELD: Mutex<Option<Hotkey>> = Mutex::new(None);
 
 /// Holds `key` as the desktop's shortcut while a native game is in front, or lets it go.
 pub fn bind(key: Option<&Hotkey>) {
-    let Some(desktop) = desktop() else { return };
     let want = key.map(desktop_key);
-    let mut bound = BOUND.lock().unwrap_or_else(|e| e.into_inner());
-    if *bound == want {
+    {
+        let mut cur = WANT.lock().unwrap_or_else(|e| e.into_inner());
+        if *cur == want {
+            return;
+        }
+        *cur = want;
+    }
+    // Some desktops are asked by running their tools: never on the UI thread.
+    let _ = std::thread::Builder::new().name("overlay-bind".into()).spawn(apply);
+}
+
+/// Brings the desktop's shortcut up to what is wanted.
+pub fn apply() {
+    let Some(desktop) = desktop() else { return };
+    let mut held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+    let want = WANT.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    if *held == want {
         return;
     }
     match desktop {
         Desktop::Sway => {
-            if let Some(old) = bound.as_ref().and_then(sway_combo) {
-                sway(RUN_COMMAND, &format!("unbindsym {old}"));
+            if let Some(old) = held.as_ref().and_then(sway_combo) {
+                sway(RUN_COMMAND, &format!("unbindsym {old}")); // i18n-exempt: desktop protocol
             }
             if let Some(new) = want.as_ref().and_then(sway_combo) {
-                sway(RUN_COMMAND, &format!("bindsym --no-repeat {new} exec {}", press_command()));
+                sway(RUN_COMMAND, &format!("bindsym --no-repeat {new} exec {}", press_command())); // i18n-exempt: desktop protocol
             }
         }
         Desktop::Hyprland => {
-            if let Some(old) = bound.as_ref().and_then(hypr_combo) {
-                hypr(&format!("keyword unbind {old}"));
+            if let Some(old) = held.as_ref().and_then(hypr_combo) {
+                hypr(&format!("keyword unbind {old}")); // i18n-exempt: desktop protocol
             }
             if let Some(new) = want.as_ref().and_then(hypr_combo) {
-                hypr(&format!("keyword bind {new}, exec, {}", press_command()));
+                hypr(&format!("keyword bind {new}, exec, {}", press_command())); // i18n-exempt: desktop protocol
             }
         }
         Desktop::Gnome => gnome_bind(want.as_ref().and_then(gnome_combo).as_deref()),
@@ -355,18 +373,23 @@ pub fn bind(key: Option<&Hotkey>) {
             }
         }
     }
-    *bound = want;
+    *held = want;
 }
 
-/// The keys the desktop's shortcut is held on now.
+/// The keys the desktop's shortcut is wanted on now.
 pub fn bound() -> Option<Hotkey> {
-    BOUND.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    WANT.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
 /// Drops a shortcut a run that didn't end cleanly left in GNOME's settings.
 pub fn forget_stale() {
     if desktop() == Some(Desktop::Gnome) {
-        gnome_bind(None);
+        let _ = std::thread::Builder::new().name("overlay-bind".into()).spawn(|| {
+            let held = HELD.lock().unwrap_or_else(|e| e.into_inner());
+            if held.is_none() {
+                gnome_bind(None);
+            }
+        });
     }
 }
 

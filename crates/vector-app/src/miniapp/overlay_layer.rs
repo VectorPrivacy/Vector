@@ -218,6 +218,13 @@ impl Layer {
         }
     }
 
+    /// The native game below lost the keyboard: an open overlay shuts, and lets its grab go.
+    pub fn lost_front(&self) {
+        if self.native.get() && self.open.get() {
+            (self.send)(&FromHost::Dismiss { label: self.label.clone() }, &[]);
+        }
+    }
+
     fn drop_sink(&self) {
         let sink = self.sink.borrow_mut().take();
         if let Some(sink) = sink {

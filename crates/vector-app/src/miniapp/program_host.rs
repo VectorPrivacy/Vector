@@ -77,6 +77,7 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
             restack(&prog.window, under);
         } else {
             prog.window.hide();
+            prog.layer.lost_front();
         }
     });
     hold_keys(label, front);
