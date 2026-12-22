@@ -47,8 +47,8 @@ pub struct Spec {
 }
 
 pub struct Frame {
-    /// Annex-B access unit.
-    pub data: Vec<u8>,
+    /// Annex-B access unit, shared with a clip being written.
+    pub data: Arc<[u8]>,
     pub at_us: u64,
     pub key: bool,
 }
@@ -202,7 +202,7 @@ impl Clock {
 
 /// Cuts a clip to `keep_us` before its last picture. Pictures older than the one on screen at
 /// that moment are only needed to decode it, so they are squeezed into an instant.
-fn cut(frames: &mut [(Vec<u8>, u64, bool)], keep_us: u64) {
+fn cut<T>(frames: &mut [(T, u64, bool)], keep_us: u64) {
     // Just over one tick of the MP4's 90 kHz clock.
     const INSTANT_US: u64 = 12;
     let from = frames.last().map_or(0, |f| f.1).saturating_sub(keep_us);
@@ -362,7 +362,7 @@ impl Replay {
 
     /// The ring as an MP4 at `path`; its length in seconds. Err when nothing is held yet.
     pub fn save(&self, path: &Path) -> Result<u32, String> {
-        let (mut frames, size, keep_us): (Vec<(Vec<u8>, u64, bool)>, (usize, usize), u64) = {
+        let (mut frames, size, keep_us): (Vec<(Arc<[u8]>, u64, bool)>, (usize, usize), u64) = {
             let r = self.ring.lock().map_err(|_| "replay ring poisoned".to_string())?;
             (r.frames.iter().map(|f| (f.data.clone(), f.at_us, f.key)).collect(), r.size, r.keep_us)
         };
@@ -373,12 +373,15 @@ impl Replay {
         let (from, to) = (frames[0].1, frames[frames.len() - 1].1);
         let pcm = self.sound.lock().ok().and_then(|s| s.window(from, to));
         let audio = pcm.and_then(|p| encode_audio(&p));
-        let bytes = mux(&frames, size, audio.as_ref())?;
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         }
-        let mut f = std::fs::File::create(path).map_err(|e| e.to_string())?;
-        f.write_all(&bytes).map_err(|e| e.to_string())?;
+        let mut f = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(path).map_err(|e| e.to_string())?);
+        if let Err(e) = mux(&frames, size, audio.as_ref(), &mut f).and_then(|()| f.flush().map_err(|e| e.to_string())) {
+            drop(f);
+            let _ = std::fs::remove_file(path);
+            return Err(e);
+        }
         let secs = (frames.last().map_or(0, |f| f.1) - frames[0].1) as f32 / 1e6;
         Ok(secs.round() as u32)
     }
@@ -486,7 +489,7 @@ impl Enc {
                 }
                 let mut au = Vec::new();
                 if let Ok(Some(key)) = e.encode(pic, at_us, &mut au) {
-                    out.push(Frame { data: au, at_us, key });
+                    out.push(Frame { data: au.into(), at_us, key });
                 }
                 Some(bgra)
             }
@@ -495,7 +498,7 @@ impl Enc {
                 let mut au = Vec::new();
                 let (w, h, stride) = dims;
                 if let Some(key) = e.encode(bgra, w, h, stride, at_us, key, &mut au) {
-                    out.push(Frame { data: au, at_us, key });
+                    out.push(Frame { data: au.into(), at_us, key });
                 }
                 None
             }
@@ -579,6 +582,11 @@ fn nals(au: &[u8]) -> Vec<&[u8]> {
     let mut i = 0;
     let mut start = None;
     while i + 3 <= au.len() {
+        // No start code can begin at any of these three.
+        if au[i + 2] > 1 {
+            i += 3;
+            continue;
+        }
         let three = au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1;
         let four = i + 4 <= au.len() && au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 0 && au[i + 3] == 1;
         if three || four {
@@ -701,25 +709,37 @@ fn audio_trak(a: &Aac, offset: u32, movie_scale: u64) -> Vec<u8> {
 }
 
 /// The frames as a progressive MP4: an H.264 track at 90 kHz and, given one, an AAC track,
-/// each in one chunk.
-pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize), audio: Option<&Aac>) -> Result<Vec<u8>, String> {
+/// each in one chunk. Written straight from the frames: a long clip is never held twice.
+pub fn mux<D: AsRef<[u8]>>(
+    frames: &[(D, u64, bool)],
+    size: (usize, usize),
+    audio: Option<&Aac>,
+    out: &mut impl Write,
+) -> Result<(), String> {
     const SCALE: u64 = 90_000;
     let (mut sps, mut pps) = (None, None);
-    let mut samples: Vec<Vec<u8>> = Vec::with_capacity(frames.len());
+    // Each sample's slice NAL units, borrowed, and its size with their length prefixes.
+    let mut samples: Vec<(Vec<&[u8]>, u32)> = Vec::with_capacity(frames.len());
     for (au, _, _) in frames {
-        let mut s = Vec::with_capacity(au.len() + 16);
-        for n in nals(au) {
-            match n.first().map(|b| b & 0x1f) {
-                Some(7) => sps = sps.or(Some(n.to_vec())),
-                Some(8) => pps = pps.or(Some(n.to_vec())),
-                Some(9) | None => {}
-                _ => {
-                    s.extend_from_slice(&(n.len() as u32).to_be_bytes());
-                    s.extend_from_slice(n);
+        let mut units = nals(au.as_ref());
+        units.retain(|n| match n.first().map(|b| b & 0x1f) {
+            Some(7) => {
+                if sps.is_none() {
+                    sps = Some(n.to_vec());
                 }
+                false
             }
-        }
-        samples.push(s);
+            Some(8) => {
+                if pps.is_none() {
+                    pps = Some(n.to_vec());
+                }
+                false
+            }
+            Some(9) | None => false,
+            _ => true,
+        });
+        let len = units.iter().map(|n| n.len() as u32 + 4).sum();
+        samples.push((units, len));
     }
     let (Some(sps), Some(pps)) = (sps, pps) else { return Err("no parameter sets in the stream".into()) };
     if sps.len() < 4 {
@@ -733,12 +753,10 @@ pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize), audio: Option<
     let (w, h) = (size.0 as u32, size.1 as u32);
 
     let ftyp = bx(b"ftyp", &[b"isom".as_slice(), &512u32.to_be_bytes(), b"isomiso2avc1mp41"].concat());
-    let video_len = samples.iter().map(|s| s.len()).sum::<usize>();
+    let video_len = samples.iter().map(|s| s.1 as usize).sum::<usize>();
     let audio = audio.filter(|a| !a.frames.is_empty());
-    let mut mdat_body: Vec<u8> = samples.concat();
-    if let Some(a) = audio {
-        mdat_body.extend(a.frames.concat());
-    }
+    let audio_len = audio.map_or(0, |a| a.frames.iter().map(|f| f.len()).sum::<usize>());
+    let mdat_len = video_len + audio_len + 8;
 
     let mut stts = Vec::new();
     let mut runs: Vec<(u32, u32)> = Vec::new();
@@ -761,7 +779,7 @@ pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize), audio: Option<
     let mut stsz = 0u32.to_be_bytes().to_vec();
     stsz.extend_from_slice(&(samples.len() as u32).to_be_bytes());
     for s in &samples {
-        stsz.extend_from_slice(&(s.len() as u32).to_be_bytes());
+        stsz.extend_from_slice(&s.1.to_be_bytes());
     }
     let stsc = [1u32, 1, samples.len() as u32, 1].iter().flat_map(|v| v.to_be_bytes()).collect::<Vec<u8>>();
 
@@ -842,11 +860,21 @@ pub fn mux(frames: &[(Vec<u8>, u64, bool)], size: (usize, usize), audio: Option<
     let moov_len = build(0).len();
     let offset = (ftyp.len() + moov_len + 8) as u32;
     let moov = build(offset);
-    let mut out = Vec::with_capacity(ftyp.len() + moov.len() + mdat_body.len() + 8);
-    out.extend(ftyp);
-    out.extend(moov);
-    out.extend(bx(b"mdat", &mdat_body));
-    Ok(out)
+    let mut put = |b: &[u8]| out.write_all(b).map_err(|e| e.to_string());
+    put(&ftyp)?;
+    put(&moov)?;
+    put(&(mdat_len as u32).to_be_bytes())?;
+    put(b"mdat")?;
+    for (units, _) in &samples {
+        for n in units {
+            put(&(n.len() as u32).to_be_bytes())?;
+            put(n)?;
+        }
+    }
+    for f in audio.iter().flat_map(|a| &a.frames) {
+        put(f)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -871,7 +899,7 @@ mod tests {
     fn ring_keeps_whole_groups_within_its_length() {
         let mut r = Ring { keep_us: 3_000_000, ..Ring::default() };
         for i in 0..300u64 {
-            r.push(Frame { data: vec![0; 10], at_us: i * 33_333, key: i % 60 == 0 });
+            r.push(Frame { data: vec![0; 10].into(), at_us: i * 33_333, key: i % 60 == 0 });
         }
         assert!(r.frames.front().unwrap().key, "a ring opens on a keyframe");
         let span = r.frames.back().unwrap().at_us - r.frames.front().unwrap().at_us;
@@ -1058,7 +1086,8 @@ mod tests {
         };
         let audio = Aac { frames: vec![vec![0x21, 0x10, 0x05]; 47], priming: 2112 };
         let video_len: usize = frames.iter().map(|f| nals(&f.0).iter().filter(|n| !matches!(n[0] & 0x1f, 7 | 8 | 9)).map(|n| n.len() + 4).sum::<usize>()).sum();
-        let bytes = mux(&frames, (320, 240), Some(&audio)).unwrap();
+        let mut bytes = Vec::new();
+        mux(&frames, (320, 240), Some(&audio), &mut bytes).unwrap();
         assert_eq!(bytes.windows(4).filter(|w| *w == b"trak").count(), 2);
         assert!(bytes.windows(4).any(|w| w == b"mp4a"));
         assert!(bytes.windows(4).any(|w| w == b"esds"));
