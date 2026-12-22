@@ -1,7 +1,8 @@
 //! Programs on Linux, and the Steam game running. Game windows come from the X server's client
-//! list (XWayland's, under Wayland): no process is opened or hooked, only its window properties,
-//! its executable's name and its environment are read. The overlay itself is drawn by the
-//! programs' helper over the game's window; this side finds the window and says where it is.
+//! list (XWayland's, under Wayland); a game on Wayland itself has none and is found by its process
+//! (`wayland_linux`). Nothing is opened or hooked: only window properties, the executable's name,
+//! its environment and the libraries it mapped are read. The overlay itself is drawn by the
+//! programs' helper over the game; this side finds it and says where it is.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -12,9 +13,11 @@ use futures::StreamExt;
 use futures::channel::mpsc;
 use gpui::App;
 use x11rb::connection::Connection;
+use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
+use super::wayland_linux as wayland;
 use crate::overlay::Game;
 
 /// A game's window, as the scan last found it.
@@ -29,6 +32,15 @@ struct Found {
     steam: Option<u32>,
     /// The lowest other window over the game, 0 for none.
     under: u32,
+    /// Has the keyboard, itself or through the overlay over it.
+    front: bool,
+}
+
+impl Found {
+    /// On Wayland itself: no X window, `xid` 0.
+    fn native(&self) -> bool {
+        self.xid == 0
+    }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,6 +68,7 @@ struct Atoms {
     active: u32,
     pid: u32,
     steam_game: u32,
+    role: u32,
 }
 
 struct X {
@@ -75,6 +88,7 @@ impl X {
             active: atom("_NET_ACTIVE_WINDOW")?,          // i18n-exempt: X11 atom
             pid: atom("_NET_WM_PID")?,                    // i18n-exempt: X11 atom
             steam_game: atom("STEAM_GAME")?,              // i18n-exempt: X11 atom
+            role: atom("WM_WINDOW_ROLE")?,                // i18n-exempt: X11 atom
         };
         Some(X { conn, root, atoms })
     }
@@ -87,6 +101,19 @@ impl X {
     fn windows(&self, prop: u32) -> Vec<Window> {
         let Some(r) = self.conn.get_property(false, self.root, prop, AtomEnum::WINDOW, 0, 4096).ok().and_then(|c| c.reply().ok()) else { return Vec::new() };
         r.value32().map(|v| v.collect()).unwrap_or_default()
+    }
+
+    /// Whether `w` is the helper's window that takes keys for an overlay over a native game.
+    fn is_keys_window(&self, w: Window) -> bool {
+        w != 0
+            && self.conn.get_property(false, w, self.atoms.role, AtomEnum::ANY, 0, 16).ok().and_then(|c| c.reply().ok()).is_some_and(|r| r.value == wayland::KEYS_ROLE.as_bytes())
+    }
+
+    /// The primary monitor, or the first: where a native game is taken to be when nothing says.
+    fn monitor(&self) -> Option<[i32; 4]> {
+        let all = self.conn.randr_get_monitors(self.root, true).ok()?.reply().ok()?.monitors;
+        let m = all.iter().find(|m| m.primary).or_else(|| all.first())?;
+        Some([i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)])
     }
 
     /// The lowest window of another program seen over `game`, 0 for none.
@@ -146,7 +173,45 @@ fn steam_label(app: u32) -> String {
     format!("{}steam:{app}", super::PREFIX)
 }
 
-fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut HashMap<u32, Proc>) -> Seen {
+fn is_program(proc: &Proc, p: &super::Program) -> bool {
+    proc.exe.as_deref() == Some(p.path.as_str()) || proc.appimage.as_deref() == Some(p.path.as_str())
+}
+
+/// The games among `programs` and Steam's that are on Wayland itself, so have no window in `found`.
+/// `known` keeps each one's process between looks.
+fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, found: &[Found], known: &mut HashMap<String, u32>) -> Vec<Found> {
+    let mut want: Vec<(String, String, Option<&super::Program>, Option<u32>)> = Vec::new();
+    if let Some(app) = steam {
+        let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
+        want.push((steam_label(app), name, None, Some(app)));
+    }
+    want.extend(programs.iter().map(|p| (p.label(), p.name.clone(), Some(p), None)));
+    want.retain(|(label, ..)| !found.iter().any(|f| &f.label == label));
+    known.retain(|label, _| want.iter().any(|(l, ..)| l == label));
+    if want.is_empty() {
+        return Vec::new();
+    }
+    let tree = wayland::sway_tree();
+    let ours = x.is_keys_window(active);
+    let mut out = Vec::new();
+    for (label, name, program, app) in want {
+        let is_game = |pid| match (program, app) {
+            (Some(p), _) => is_program(&proc_of(pid), p),
+            (None, app) => proc_of(pid).steam == app,
+        };
+        let Some(pid) = wayland::find(known.get(&label).copied(), is_game) else { continue };
+        known.insert(label.clone(), pid);
+        // Sway says where the window is; elsewhere it's taken to fill the screen, in front
+        // whenever no X window is.
+        let placed = tree.as_ref().and_then(|t| wayland::sway_window(t, pid));
+        let Some(frame) = placed.map(|p| p.frame).or_else(|| x.monitor()) else { continue };
+        let front = ours || placed.map_or(active == 0, |p| p.focused);
+        out.push(Found { label, name, pid, xid: 0, frame, steam: app, under: 0, front });
+    }
+    out
+}
+
+fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut HashMap<u32, Proc>, known: &mut HashMap<String, u32>) -> Seen {
     let me = std::process::id();
     let active = x.cardinal(x.root, x.atoms.active).unwrap_or(0);
     let mut found: Vec<Found> = Vec::new();
@@ -163,24 +228,68 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
             let label = steam_label(app);
             if !found.iter().any(|f| f.label == label) {
                 let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
-                found.push(Found { label, name, pid, xid: w, frame, steam: Some(app), under: 0 });
+                found.push(Found { label, name, pid, xid: w, frame, steam: Some(app), under: 0, front: w == active });
             }
             continue;
         }
-        let Some(p) = programs.iter().find(|p| proc.exe.as_deref() == Some(p.path.as_str()) || proc.appimage.as_deref() == Some(p.path.as_str())) else { continue };
+        let Some(p) = programs.iter().find(|p| is_program(&proc, p)) else { continue };
         if !found.iter().any(|f| f.label == p.label()) {
-            found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None, under: 0 });
+            found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None, under: 0, front: w == active });
         }
     }
     procs.retain(|pid, _| alive.contains(pid));
     for f in &mut found {
         f.under = x.over(&stacking, f);
     }
+    if wayland::session() {
+        let native = natives(x, programs, steam, active, &found, known);
+        found.extend(native);
+    }
     found.sort_by(|a, b| a.label.cmp(&b.label));
     Seen { found, active }
 }
 
+/// The desktop's shortcut was pressed: the summon key, for the native game in front.
+fn pressed() {
+    let front = SEEN.with(|s| s.borrow().found.iter().find(|f| f.native() && f.front).map(|f| f.label.clone()));
+    let which = crate::overlay::keys().iter().position(|(k, _)| *k == crate::overlay::Key::Summon);
+    if let (Some(label), Some(which)) = (front, which) {
+        crate::miniapp::overlay::hotkey(label, which as u8);
+    }
+}
+
+/// Holds the desktop's shortcut while a native game is in front.
+fn hold_shortcut() {
+    let native = SEEN.with(|s| s.borrow().found.iter().any(|f| f.native() && f.front));
+    let key = native.then(|| crate::overlay::keys().into_iter().find(|(k, _)| *k == crate::overlay::Key::Summon).map(|(_, h)| h)).flatten();
+    wayland::bind(key.as_ref());
+}
+
+/// Lets the desktop's shortcut go as the app quits.
+pub fn stop() {
+    wayland::bind(None);
+}
+
 pub fn start(cx: &mut App) {
+    if wayland::session() {
+        wayland::forget_stale();
+        let (press_tx, mut presses) = mpsc::unbounded::<()>();
+        let service = wayland::serve(move || {
+            let _ = press_tx.unbounded_send(());
+        });
+        cx.spawn(async move |cx| {
+            let _service = service;
+            while presses.next().await.is_some() {
+                cx.update(|_| pressed());
+            }
+        })
+        .detach();
+        cx.on_app_quit(|_| {
+            stop();
+            async {}
+        })
+        .detach();
+    }
     let (tx, mut rx) = mpsc::unbounded::<Seen>();
     cx.spawn(async move |cx| {
         while let Some(seen) = rx.next().await {
@@ -195,10 +304,11 @@ pub fn start(cx: &mut App) {
         };
         let mut last = Seen::default();
         let mut procs: HashMap<u32, Proc> = HashMap::new();
+        let mut known: HashMap<String, u32> = HashMap::new();
         loop {
             let programs = super::list();
             let steam = crate::steam::running();
-            let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs) };
+            let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs, &mut known) };
             let busy = !seen.found.is_empty();
             if seen != last || RESEND.load(std::sync::atomic::Ordering::Relaxed) {
                 if tx.unbounded_send(seen.clone()).is_err() {
@@ -280,6 +390,7 @@ fn on_seen(now: Seen) {
             Some(_) => {}
         }
     }
+    hold_shortcut();
     if changed {
         crate::overlay::host::changed();
     }
@@ -298,10 +409,9 @@ fn place_all(before: &Seen) -> bool {
         LIVE.with(|l| {
             for label in l.borrow().iter() {
                 let Some(f) = s.found.iter().find(|f| &f.label == label) else { continue };
-                let front = f.xid == s.active;
-                let was = before.found.iter().find(|b| b.label == f.label).map(|b| (b.xid, b.frame, b.xid == before.active, b.under));
-                if resend || was != Some((f.xid, f.frame, front, f.under)) {
-                    crate::miniapp::overlay::place_program(label, f.xid, f.frame, front, f.under);
+                let was = before.found.iter().find(|b| b.label == f.label).map(|b| (b.xid, b.frame, b.front, b.under));
+                if resend || was != Some((f.xid, f.frame, f.front, f.under)) {
+                    crate::miniapp::overlay::place_program(label, f.xid, f.frame, f.front, f.under);
                 }
             }
         });
@@ -321,13 +431,15 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
     }
     for f in &found.found {
         if games.iter().any(|g| g.label == f.label) && LIVE.with(|l| l.borrow_mut().insert(f.label.clone())) {
-            crate::miniapp::overlay::place_program(&f.label, f.xid, f.frame, f.xid == found.active, f.under);
+            crate::miniapp::overlay::place_program(&f.label, f.xid, f.frame, f.front, f.under);
         }
     }
     LIVE.with(|l| !l.borrow().is_empty())
 }
 
-pub fn rebind() {}
+pub fn rebind() {
+    hold_shortcut();
+}
 
 /// Each overlay's state, for devctl.
 pub fn state() -> serde_json::Value {
@@ -338,7 +450,7 @@ pub fn state() -> serde_json::Value {
         .map(|f| {
             serde_json::json!({
                 "label": f.label, "pid": f.pid, "xid": f.xid, "frame": f.frame,
-                "front": f.xid == seen.active, "live": LIVE.with(|l| l.borrow().contains(&f.label)),
+                "front": f.front, "live": LIVE.with(|l| l.borrow().contains(&f.label)),
             })
         })
         .collect();

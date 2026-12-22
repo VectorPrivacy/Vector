@@ -69,6 +69,10 @@ pub fn scan_code(scan: u32) -> Option<&'static str> {
     evdev_code(scan)
 }
 
+/// The role of the window that takes the overlay's keys over a game on Wayland itself.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub const SINK_ROLE: &str = "vector-overlay-keys";
+
 pub const BACKQUOTE: &str = "Backquote";
 pub const TAB: &str = "Tab";
 pub const SPACE: &str = "Space";

@@ -246,6 +246,11 @@ fn on_note(msg: FromHost, cx: &mut App) {
                 let _ = handle.update(cx, |o, window, cx| o.key(key, window, cx));
             }
         }
+        FromHost::Dismiss { label } => {
+            if let Some((handle, _)) = find(&label) {
+                let _ = handle.update(cx, |o, window, cx| o.set_open(false, window, cx));
+            }
+        }
         FromHost::OverlayInput { label, input } => {
             if let Some((handle, pipe)) = find(&label) {
                 let scale = pipe.borrow().scale.max(1.);
@@ -311,6 +316,11 @@ fn open(game: Game, cx: &mut App) {
     let replay = crate::overlay::saved().borrow().replay.clone();
     crate::capture::configure(&label, &replay);
     LIVE.with(|l| l.borrow_mut().insert(label, Live { handle, pipe }));
+}
+
+/// One of the overlay's keys, pressed outside the helper (a desktop shortcut).
+pub fn hotkey(label: String, which: u8) {
+    note(FromHost::Hotkey { label, which });
 }
 
 /// A program's overlay over X11 window `xid`, `front` while it is the active window.

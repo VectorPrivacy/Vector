@@ -118,6 +118,8 @@ pub enum FromHost {
     Serve { id: u64, label: String, method: String, uri: String, headers: Vec<(String, String)> },
     /// One of the overlay's keys (by its place in `keys`), caught before the page.
     Hotkey { label: String, which: u8 },
+    /// The open overlay lost the keyboard to another window: shut it.
+    Dismiss { label: String },
     /// Input for the open overlay (or a widget over the game).
     OverlayInput { label: String, input: Input },
     /// The game's area changed: the overlay renders at this size.

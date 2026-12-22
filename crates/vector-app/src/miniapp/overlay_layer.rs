@@ -39,6 +39,10 @@ pub struct Layer {
     /// A window of its own over another app's (a program's overlay): it takes the input shape,
     /// and the keyboard while open.
     top: RefCell<Option<gtk::Window>>,
+    /// The game below is on Wayland itself: keys come through a window of their own (`sink`).
+    native: Cell<bool>,
+    sink: RefCell<Option<gtk::Window>>,
+    send: fn(&FromHost, &[u8]),
 }
 
 /// Puts `view` (the WebView's widget) under an overlay layer inside `holder`.
@@ -72,6 +76,9 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         replay: RefCell::new(None),
         snapping: Rc::new(Cell::new(false)),
         top: RefCell::new(None),
+        native: Cell::new(false),
+        sink: RefCell::new(None),
+        send,
     });
     {
         let l = layer.clone();
@@ -109,16 +116,7 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
     // The overlay's keys, on the window: it runs before the WebView ever sees the key.
     {
         let l = layer.clone();
-        window.connect_key_press_event(move |_, e| {
-            let Some(code) = wire_code(e) else { return glib::Propagation::Proceed };
-            let mods = mods_of(e.state());
-            let which = l.keys.borrow().iter().position(|(k, m)| *k == code && *m == mods);
-            if let Some(which) = which {
-                send(&FromHost::Hotkey { label: l.label.clone(), which: which as u8 }, &[]);
-                return glib::Propagation::Stop;
-            }
-            glib::Propagation::Proceed
-        });
+        window.connect_key_press_event(move |_, e| if l.hotkey(e) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     }
     let input = move |l: &Rc<Layer>, i: Input| send(&FromHost::OverlayInput { label: l.label.clone(), input: i }, &[]);
     {
@@ -202,8 +200,99 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
 }
 
 impl Layer {
+    /// Whether `e` was one of the overlay's keys, now passed to the app.
+    fn hotkey(&self, e: &gdk::EventKey) -> bool {
+        let Some(code) = wire_code(e) else { return false };
+        let mods = mods_of(e.state());
+        let which = self.keys.borrow().iter().position(|(k, m)| *k == code && *m == mods);
+        if let Some(which) = which {
+            (self.send)(&FromHost::Hotkey { label: self.label.clone(), which: which as u8 }, &[]);
+        }
+        which.is_some()
+    }
+
+    pub fn set_native(&self, native: bool) {
+        self.native.set(native);
+        if !native {
+            self.drop_sink();
+        }
+    }
+
+    fn drop_sink(&self) {
+        let sink = self.sink.borrow_mut().take();
+        if let Some(sink) = sink {
+            if let Some(seat) = sink.display().default_seat() {
+                seat.ungrab();
+            }
+            // SAFETY: a window of this layer's own, taken out of it above.
+            unsafe { sink.destroy() };
+        }
+    }
+
+    /// A window of its own for the keyboard over a native game. Compositors give a window over
+    /// all others no keys there: GNOME and KDE want an ordinary window asking to be activated,
+    /// Sway refuses that under a fullscreen game but honours a grab.
+    fn open_sink(self: &Rc<Self>) {
+        if self.sink.borrow().is_some() {
+            return;
+        }
+        let grabs = std::env::var_os("SWAYSOCK").is_some();
+        let sink = gtk::Window::new(if grabs { gtk::WindowType::Popup } else { gtk::WindowType::Toplevel });
+        sink.set_role(crate::keys::SINK_ROLE);
+        sink.set_title("Vector"); // i18n-exempt: product name
+        sink.set_decorated(false);
+        sink.set_skip_taskbar_hint(true);
+        sink.set_skip_pager_hint(true);
+        sink.set_keep_above(true);
+        sink.set_app_paintable(true);
+        if let Some(v) = WidgetExt::screen(&sink).and_then(|s| s.rgba_visual()) {
+            sink.set_visual(Some(&v));
+        }
+        sink.connect_draw(|_, cr| {
+            cr.set_operator(cairo::Operator::Source);
+            cr.set_source_rgba(0., 0., 0., 0.);
+            let _ = cr.paint();
+            glib::Propagation::Proceed
+        });
+        sink.add_events(gdk::EventMask::KEY_PRESS_MASK | gdk::EventMask::KEY_RELEASE_MASK | gdk::EventMask::FOCUS_CHANGE_MASK);
+        sink.resize(1, 1);
+        for down in [true, false] {
+            let l = self.clone();
+            let f = move |_: &gtk::Window, e: &gdk::EventKey| {
+                if !(down && l.hotkey(e)) {
+                    let (key, text) = key_of(e);
+                    (l.send)(&FromHost::OverlayInput { label: l.label.clone(), input: Input::Key { down, key, text, mods: mods_of(e.state()), held: false } }, &[]);
+                }
+                glib::Propagation::Stop
+            };
+            if down {
+                sink.connect_key_press_event(f);
+            } else {
+                sink.connect_key_release_event(f);
+            }
+        }
+        let l = self.clone();
+        sink.connect_focus_out_event(move |_, _| {
+            // Still ours and still open: another window took the keyboard from the overlay.
+            if !grabs && l.open.get() && l.sink.borrow().is_some() {
+                (l.send)(&FromHost::Dismiss { label: l.label.clone() }, &[]);
+            }
+            glib::Propagation::Proceed
+        });
+        *self.sink.borrow_mut() = Some(sink.clone());
+        sink.show_all();
+        if grabs {
+            grab_keyboard(&sink, self.open.clone(), 0);
+        } else {
+            sink.present();
+            activate(&sink);
+        }
+    }
+
     /// The overlay stands in `window` of its own: input passes through it to the game below.
     pub fn set_top(self: &Rc<Self>, window: &gtk::Window) {
+        // A window over all others that may take focus is given it as it shows, by some.
+        window.set_type_hint(gdk::WindowTypeHint::Notification);
         *self.top.borrow_mut() = Some(window.clone());
         let l = self.clone();
         window.connect_realize(move |_| l.shape(&[]));
@@ -264,17 +353,23 @@ impl Layer {
 
     /// Open: the overlay takes every press and the keyboard. Closed: only `regions` do, and the
     /// game has the keyboard back.
-    pub fn input(&self, open: bool, regions: &[[i32; 4]]) {
+    pub fn input(self: &Rc<Self>, open: bool, regions: &[[i32; 4]]) {
         self.open.set(open);
         if open {
             // No shape = the whole area, at whatever size the window grows to.
             self.area.input_shape_combine_region(None);
             if let Some(top) = self.top.borrow().as_ref() {
                 top.input_shape_combine_region(None);
-                grab_keyboard(top, self.open.clone(), 0);
+                if !self.native.get() {
+                    grab_keyboard(top, self.open.clone(), 0);
+                }
+            }
+            if self.native.get() {
+                self.open_sink();
             }
             self.area.grab_focus();
         } else {
+            self.drop_sink();
             if let Some(seat) = self.top.borrow().as_ref().and_then(|t| t.display().default_seat()) {
                 seat.ungrab();
             }
@@ -297,7 +392,7 @@ impl Layer {
     }
 
     /// Takes the layer off a page whose overlay was turned off: nothing painted, no keys taken.
-    pub fn retire(&self, view: webkit2gtk::WebView) {
+    pub fn retire(self: &Rc<Self>, view: webkit2gtk::WebView) {
         self.replay(None, view);
         // The window's key handler outlives the layer: with no keys, everything passes.
         self.keys.borrow_mut().clear();
@@ -481,6 +576,28 @@ fn key_of(e: &gdk::EventKey) -> (String, Option<String>) {
     }
     let key = v.to_lower().to_unicode().map(|c| c.to_string()).unwrap_or_else(|| v.name().map(|n| n.to_lowercase()).unwrap_or_default());
     (key, text)
+}
+
+unsafe extern "C" {
+    fn gdk_x11_window_get_xid(window: *mut gdk::ffi::GdkWindow) -> std::ffi::c_ulong;
+}
+
+/// Asks to be the active window, as a pager does: compositors grant that with no click first.
+fn activate(window: &gtk::Window) {
+    use gtk::glib::translate::ToGlibPtr;
+    use x11rb::connection::Connection;
+    use x11rb::protocol::xproto::{ClientMessageEvent, ConnectionExt, EventMask};
+    let Some(shown) = window.window() else { return };
+    // SAFETY: programs' overlays exist only where GDK is on X11, and the window is live.
+    let id = unsafe { gdk_x11_window_get_xid(shown.to_glib_none().0) } as u32;
+    WidgetExt::display(window).sync();
+    let Ok((conn, n)) = x11rb::connect(None) else { return };
+    let root = conn.setup().roots[n].root;
+    let Some(atom) = conn.intern_atom(false, b"_NET_ACTIVE_WINDOW").ok().and_then(|c| c.reply().ok()) else { return };
+    // Source 2: a pager, which is not held to the focus stealing rules.
+    let event = ClientMessageEvent::new(32, id, atom.atom, [2, x11rb::CURRENT_TIME, 0, 0, 0]);
+    let _ = conn.send_event(false, root, EventMask::SUBSTRUCTURE_REDIRECT | EventMask::SUBSTRUCTURE_NOTIFY, event);
+    let _ = conn.flush();
 }
 
 /// A window the window manager doesn't manage gets the keyboard only by grabbing it. Tried again

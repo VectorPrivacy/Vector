@@ -27,6 +27,8 @@ use mac as platform;
 mod linux;
 #[cfg(target_os = "linux")]
 use linux as platform;
+#[cfg(target_os = "linux")]
+mod wayland_linux;
 #[cfg(windows)]
 use win as platform;
 #[cfg(windows)]
