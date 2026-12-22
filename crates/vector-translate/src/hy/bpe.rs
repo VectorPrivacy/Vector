@@ -1,5 +1,6 @@
-//! Hunyuan's byte-level BPE: GPT-2's byte alphabet, merges by rank, and its three-stage
-//! pre-tokenizer written as scanners (digits in threes, CJK runs, then words and punctuation).
+//! Hunyuan's byte-level BPE: GPT-2's byte alphabet, merges by rank, and a pre-tokenizer
+//! written as scanners. The 1.8B's runs in three stages (digits in threes, CJK runs, then words
+//! and punctuation); the 7B uses Qwen2's single pattern.
 
 use std::collections::HashMap;
 
@@ -12,10 +13,28 @@ pub struct Bpe {
     merges: HashMap<(u32, u32), (u32, u32)>,
     byte_char: [char; 256],
     char_byte: HashMap<char, u8>,
+    pre: Pre,
+}
+
+/// Which pre-tokenizer a model was trained with, as its `tokenizer.ggml.pre` names it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Pre {
+    HunyuanDense,
+    Qwen2,
+}
+
+impl Pre {
+    pub fn named(name: &str) -> Option<Pre> {
+        match name {
+            "hunyuan-dense" => Some(Pre::HunyuanDense),
+            "hunyuan" | "qwen2" => Some(Pre::Qwen2),
+            _ => None,
+        }
+    }
 }
 
 impl Bpe {
-    pub fn new(tokens: Vec<Box<str>>, merges: &[&str]) -> Bpe {
+    pub fn new(tokens: Vec<Box<str>>, merges: &[&str], pre: Pre) -> Bpe {
         let ids: HashMap<Box<str>, u32> = tokens.iter().enumerate().map(|(i, t)| (t.clone(), i as u32)).collect();
         let mut m = HashMap::with_capacity(merges.len());
         for (rank, line) in merges.iter().enumerate() {
@@ -28,7 +47,7 @@ impl Bpe {
         }
         let byte_char = byte_alphabet();
         let char_byte = byte_char.iter().enumerate().map(|(b, &c)| (c, b as u8)).collect();
-        Bpe { tokens, ids, merges: m, byte_char, char_byte }
+        Bpe { tokens, ids, merges: m, byte_char, char_byte, pre }
     }
 
     pub fn vocab_size(&self) -> usize {
@@ -36,7 +55,7 @@ impl Bpe {
     }
 
     pub fn encode(&self, text: &str, out: &mut Vec<u32>) {
-        for piece in pretokenize(text) {
+        for piece in pretokenize(self.pre, text) {
             self.encode_piece(piece, out);
         }
     }
@@ -131,10 +150,14 @@ fn is_nl(c: char) -> bool {
     c == '\r' || c == '\n'
 }
 
-/// Splits `text` the way the three pre-tokenizer patterns do in turn; each stage keeps the
-/// text between its matches as pieces of their own.
-pub fn pretokenize(text: &str) -> Vec<&str> {
+/// Splits `text` the way `pre`'s patterns do, in turn where there are several; each stage keeps
+/// the text between its matches as pieces of their own.
+pub fn pretokenize(pre: Pre, text: &str) -> Vec<&str> {
     let mut a = Vec::new();
+    if pre == Pre::Qwen2 {
+        split(text, qwen2, &mut a);
+        return a;
+    }
     split(text, digits, &mut a);
     let mut b = Vec::new();
     for p in a {
@@ -215,17 +238,55 @@ fn words(cs: &[(usize, char)], i: usize) -> Option<usize> {
         let nl = run(i + sp + n, &is_nl);
         return Some(sp + n + nl);
     }
-    let ws = run(i, &|x: char| x.is_whitespace());
-    if ws > 0 {
-        if let Some(last_nl) = (0..ws).rev().find(|&k| is_nl(cs[i + k].1)) {
-            return Some(last_nl + 1);
+    spaces(cs, i)
+}
+
+/// `(?i:'s|'t|'re|'ve|'m|'ll|'d) | [^\r\n\p{L}\p{N}]?\p{L}+ | \p{N} | ' ?[^\s\p{L}\p{N}]+[\r\n]*'
+///  | \s*[\r\n]+ | \s+(?!\S) | \s+`, first match wins.
+fn qwen2(cs: &[(usize, char)], i: usize) -> Option<usize> {
+    let c = |k: usize| cs.get(k).map(|&(_, c)| c);
+    let run = |from: usize, f: &dyn Fn(char) -> bool| cs[from.min(cs.len())..].iter().take_while(|&&(_, c)| f(c)).count();
+    let x = c(i)?;
+
+    if x == '\'' {
+        let lower = |k: usize| c(k).map(|c| c.to_ascii_lowercase());
+        match (lower(i + 1), lower(i + 2)) {
+            (Some('s' | 't' | 'm' | 'd'), _) => return Some(2),
+            (Some('r' | 'v'), Some('e')) | (Some('l'), Some('l')) => return Some(3),
+            _ => {}
         }
-        if i + ws < cs.len() {
-            return if ws > 1 { Some(ws - 1) } else { Some(1) };
-        }
-        return Some(ws);
     }
-    None
+    if !is_nl(x) && !is_l(x) && !is_n(x) {
+        let n = run(i + 1, &is_l);
+        if n > 0 {
+            return Some(1 + n);
+        }
+    }
+    let n = run(i, &is_l);
+    if n > 0 {
+        return Some(n);
+    }
+    if is_n(x) {
+        return Some(1);
+    }
+    let sp = usize::from(x == ' ');
+    let n = run(i + sp, &|x| !x.is_whitespace() && !is_l(x) && !is_n(x));
+    if n > 0 {
+        return Some(sp + n + run(i + sp + n, &is_nl));
+    }
+    spaces(cs, i)
+}
+
+/// `\s*[\r\n]+ | \s+(?!\S) | \s+`
+fn spaces(cs: &[(usize, char)], i: usize) -> Option<usize> {
+    let ws = cs[i..].iter().take_while(|&&(_, c)| c.is_whitespace()).count();
+    if ws == 0 {
+        return None;
+    }
+    if let Some(last_nl) = (0..ws).rev().find(|&k| is_nl(cs[i + k].1)) {
+        return Some(last_nl + 1);
+    }
+    Some(if i + ws < cs.len() && ws > 1 { ws - 1 } else { ws })
 }
 
 #[cfg(test)]
@@ -234,11 +295,21 @@ mod tests {
 
     #[test]
     fn pretokenizer_pieces() {
-        assert_eq!(pretokenize("Hello world"), ["Hello", " world"]);
-        assert_eq!(pretokenize("12345 apples"), ["123", "45", " apples"]);
-        assert_eq!(pretokenize("今日はいい天気"), ["今日はいい天気"]);
-        assert_eq!(pretokenize("wait...  ok\n\nyes"), ["wait", "...", " ", " ok", "\n\n", "yes"]);
-        assert_eq!(pretokenize("it's"), ["it", "'s"]);
-        assert_eq!(pretokenize("^_^"), ["^_^"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "Hello world"), ["Hello", " world"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "12345 apples"), ["123", "45", " apples"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "今日はいい天気"), ["今日はいい天気"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "wait...  ok\n\nyes"), ["wait", "...", " ", " ok", "\n\n", "yes"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "it's"), ["it", "'s"]);
+        assert_eq!(pretokenize(Pre::HunyuanDense, "^_^"), ["^_^"]);
+    }
+
+    #[test]
+    fn qwen2_pieces() {
+        let p = |t| pretokenize(Pre::Qwen2, t);
+        assert_eq!(p("Hello world"), ["Hello", " world"]);
+        assert_eq!(p("12 apples"), ["1", "2", " apples"]);
+        assert_eq!(p("It'S fine, we'll see"), ["It", "'S", " fine", ",", " we", "'ll", " see"]);
+        assert_eq!(p("wait...  ok\n\nyes"), ["wait", "...", " ", " ok", "\n\n", "yes"]);
+        assert_eq!(p("今日は3時"), ["今日は", "3", "時"]);
     }
 }

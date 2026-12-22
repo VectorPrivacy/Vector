@@ -29,7 +29,7 @@ fn stopped() -> Result<(), String> {
 }
 
 pub use langs::LANGUAGES;
-pub use bpe::Bpe;
+pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 
 /// Vector's Q4_0 build of Tencent's model (Q4_0 runs KleidiAI's kernels on Android), pinned by
@@ -219,9 +219,7 @@ impl Hy {
     pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
         let p = prompt(from, to, text).ok_or("language not supported")?;
         let m = &mut self.model;
-        let mut ids = vec![m.bos, m.user];
-        m.bpe.encode(&p, &mut ids);
-        ids.push(m.assistant);
+        let ids = m.prompt_ids(&p);
         let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
         if budget < 8 {
             return Err("message too long".into());
@@ -254,9 +252,7 @@ impl Hy {
     /// Decode speed in tokens a second, from a short fixed run: what the device gate measures.
     pub fn calibrate(&mut self) -> Result<f32, String> {
         let m = &mut self.model;
-        let mut ids = vec![m.bos, m.user];
-        m.bpe.encode("Translate the following text into German:\n\nGood morning, how are you today?", &mut ids);
-        ids.push(m.assistant);
+        let ids = m.prompt_ids("Translate the following text into German:\n\nGood morning, how are you today?");
         m.reset();
         m.eval(&ids, &mut self.logits)?;
         let mut next = argmax(&self.logits);

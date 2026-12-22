@@ -7,7 +7,7 @@ use std::ptr::{null, null_mut};
 
 use whisper_rs_sys as g;
 
-use super::bpe::Bpe;
+use super::bpe::{Bpe, Pre};
 
 /// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
 static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -88,8 +88,9 @@ pub struct Model {
     pub bos: u32,
     pub eos: u32,
     pub special_from: u32,
-    pub user: u32,
-    pub assistant: u32,
+    /// Opens the user's turn, after `bos`, in models that mark it.
+    user: Option<u32>,
+    assistant: u32,
     backend: g::ggml_backend_t,
     pool: *mut g::ggml_threadpool,
     galloc: g::ggml_gallocr_t,
@@ -185,10 +186,13 @@ impl Model {
             let special = |name: &str| tokens.iter().position(|t| &**t == name).map(|i| i as u32);
             let bos = u32k("tokenizer.ggml.bos_token_id")?;
             let eos = u32k("tokenizer.ggml.eos_token_id")?;
-            let user = special("<｜hy_User｜>").ok_or("no user token")?;
-            let assistant = special("<｜hy_Assistant｜>").ok_or("no assistant token")?;
-            let special_from = bos.min(user).min(assistant).min(eos);
-            let bpe = Bpe::new(tokens, &merges);
+            // The 7B has no user token: its turn is <|startoftext|> text <|extra_0|>.
+            let user = special("<｜hy_User｜>");
+            let assistant = special("<｜hy_Assistant｜>").or_else(|| special("<|extra_0|>")).ok_or("no assistant token")?;
+            let special_from = bos.min(user.unwrap_or(bos)).min(assistant).min(eos);
+            let pre_id = key("tokenizer.ggml.pre");
+            let pre = if pre_id < 0 { None } else { CStr::from_ptr(gguf_get_val_str(gg, pre_id)).to_str().ok().and_then(Pre::named) };
+            let bpe = Bpe::new(tokens, &merges, pre.ok_or("unknown pre-tokenizer")?);
 
             quiet_logs();
             let mut device = device;
@@ -413,6 +417,15 @@ impl Model {
                 _map: mapped.is_some().then_some(map),
             })
         }
+    }
+
+    /// `text` as the one user turn the model answers.
+    pub fn prompt_ids(&self, text: &str) -> Vec<u32> {
+        let mut ids = vec![self.bos];
+        ids.extend(self.user);
+        self.bpe.encode(text, &mut ids);
+        ids.push(self.assistant);
+        ids
     }
 
     pub fn reset(&mut self) {

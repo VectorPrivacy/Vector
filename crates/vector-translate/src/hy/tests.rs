@@ -158,9 +158,7 @@ fn reused_prompt_cache_changes_nothing() {
             }
             continue;
         }
-        let mut ids = vec![warm.model.bos, warm.model.user];
-        warm.model.bpe.encode(&prompt(from, to, text).unwrap(), &mut ids);
-        ids.push(warm.model.assistant);
+        let ids = warm.model.prompt_ids(&prompt(from, to, text).unwrap());
         cold.model.reset();
         cold.model.eval(&ids, &mut cold.logits).unwrap();
         let kept = warm.model.reuse(&ids);
