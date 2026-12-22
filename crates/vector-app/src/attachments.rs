@@ -13,6 +13,7 @@ use crate::pic::img;
 use vector_core::types::{Attachment, Message};
 
 use crate::data;
+use crate::media::Glide;
 use crate::media::{self, Media, Slot, Source, Transfer};
 use crate::theme::*;
 use crate::timeline::{Act, Ctx, DANGER};
@@ -910,7 +911,7 @@ fn upload_overlay(ctx: &Ctx, m: &Message, t: Option<&Transfer>, w: f32, h: f32) 
             div()
                 .relative()
                 .size(px(RING))
-                .child(ring(RING, t.and_then(|t| t.pct)))
+                .child(upload_ring(RING, t.map(Transfer::drawn)))
                 // `.media-progress-note`: hung under the ring, so the ring never moves for it.
                 .children(note.map(|n| {
                     div()
@@ -965,12 +966,30 @@ pub fn ring(size: f32, pct: Option<f32>) -> AnyElement {
     )
 }
 
+/// The ring of an upload: it follows the glide, and keeps a short arc to turn before any byte.
+fn upload_ring(size: f32, glide: Option<Glide>) -> AnyElement {
+    let fill = move || glide.map_or(0., |g| g.at(web_time::Instant::now())).clamp(5., 100.) / 100.;
+    spinner_with(size, 3.5, 2., fill, white_a(0.2), c(PRIMARY))
+}
+
 /// A turning ring: `fill` of it in the accent over a `track`, one turn every `period` seconds.
 pub fn spinner(
     size: f32,
     thickness: f32,
     period: f32,
     fill: f32,
+    track: gpui::Hsla,
+    color: gpui::Hsla,
+) -> AnyElement {
+    spinner_with(size, thickness, period, move || fill, track, color)
+}
+
+/// [`spinner`] with its fill read at each paint.
+fn spinner_with(
+    size: f32,
+    thickness: f32,
+    period: f32,
+    fill: impl Fn() -> f32 + 'static,
     track: gpui::Hsla,
     color: gpui::Hsla,
 ) -> AnyElement {
@@ -996,6 +1015,7 @@ pub fn spinner(
                 b.add_polygon(&pts, true);
                 b.build().ok()
             };
+            let fill = fill();
             let split = turn + fill * TAU;
             if fill < 1.
                 && let Some(p) = arc(split, turn + TAU)
@@ -1207,7 +1227,7 @@ fn file_box_on(
                         ),
                 ),
         )
-        .child(bar(t.pct))
+        .child(bar(t.drawn()))
     } else {
         let sub = match (label, state) {
             (Some(l), _) => l.to_string(),
@@ -1459,22 +1479,30 @@ fn session_line(ctx: &Ctx, live: &crate::media::XdcLive) -> AnyElement {
 }
 
 /// `.file-box-bar`: 4px, the theme colour up to the progress.
-fn bar(pct: Option<f32>) -> impl IntoElement {
-    let fill = pct.unwrap_or(0.).clamp(0., 100.) / 100.;
-    div()
-        .mt(px(7.))
-        .h(px(4.))
-        .w_full()
-        .rounded_full()
-        .bg(white_a(0.12))
-        .overflow_hidden()
-        .child(
-            div()
-                .h_full()
-                .w(gpui::relative(fill))
-                .rounded_full()
-                .bg(c(PRIMARY)),
-        )
+fn bar(glide: Glide) -> impl IntoElement {
+    canvas(
+        |_, _, _| {},
+        move |bounds: Bounds<Pixels>, _, window, _| {
+            let now = web_time::Instant::now();
+            let done = glide.at(now).clamp(0., 100.) / 100.;
+            let round = bounds.size.height / 2.;
+            window.paint_quad(gpui::fill(bounds, white_a(0.12)).corner_radii(round));
+            if done > 0. {
+                let mut part = bounds;
+                part.size.width = bounds.size.width * done;
+                if window.mirrored() {
+                    part.origin.x += bounds.size.width - part.size.width;
+                }
+                window.paint_quad(gpui::fill(part, c(PRIMARY)).corner_radii(round));
+            }
+            if glide.moving(now) {
+                window.request_animation_frame();
+            }
+        },
+    )
+    .mt(px(7.))
+    .h(px(4.))
+    .w_full()
 }
 
 /// Why a download failed, in the card's few words: the server's answer by kind, else the
