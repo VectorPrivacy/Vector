@@ -210,6 +210,7 @@ pub enum Act {
     Reply(Option<String>),
     OpenInVector,
     Voice(crate::voice::Act),
+    Call(crate::call::Act),
     Invite(String),
     Public(bool),
     JoinLobby(String),
@@ -480,6 +481,18 @@ pub fn refresh_all(cx: &mut App) {
     let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
     for o in live {
         let _ = o.update(cx, |_, cx| cx.notify());
+    }
+}
+
+/// A voice started on a quiet call: overlays whose glows have stopped stepping draw again.
+pub fn wake_glows(cx: &mut App) {
+    let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
+    for o in live {
+        let _ = o.update(cx, |o, cx| {
+            if !o.glows_armed.get() {
+                cx.notify();
+            }
+        });
     }
 }
 
@@ -964,6 +977,11 @@ impl Overlay {
             Act::Voice(v) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_voice_act(v, window, cx));
+                }
+            }
+            Act::Call(v) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_call_act(v, cx));
                 }
             }
             Act::Invite(to) => {

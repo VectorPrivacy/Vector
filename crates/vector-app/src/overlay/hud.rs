@@ -314,6 +314,7 @@ impl Overlay {
             None => return None,
         };
         let f = face(cfg.size);
+        let glyph = if app.read(cx).overlay_direct_call() { "ui/call.svg" } else { "icons/volume-max.svg" };
         let vertical = cfg.vertical();
         let a = app.read(cx);
         let faces = people.iter().take(8).map(|(npub, glow, muted, deaf)| {
@@ -363,7 +364,7 @@ impl Overlay {
                     on(Act::Toggle, w, cx);
                 }
             })
-            .child(svg().path("icons/volume-max.svg").size(px(12.)).text_color(c(ACCENT)))
+            .child(svg().path(glyph).size(px(12.)).text_color(c(ACCENT)))
             .child(div().truncate().child(name));
         let body = if vertical { div().flex().flex_col().gap(px(8.)) } else { div().flex().gap(px(2.)) };
         Some(
