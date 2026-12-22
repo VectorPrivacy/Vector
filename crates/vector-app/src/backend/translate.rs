@@ -26,6 +26,12 @@ const HY_SPEED_KEY: &str = "translate_hy_speed";
 /// Where Hy measured fastest here: `gpu` or `cpu`.
 #[cfg_attr(target_family = "wasm", allow(dead_code))]
 const HY_DEVICE_KEY: &str = "translate_hy_device";
+/// The Highest Quality model used when there's room for it: "1".
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+const BEST_KEY: &str = "translate_hy_best";
+/// Its decode speed here, tokens a second.
+#[cfg_attr(target_family = "wasm", allow(dead_code))]
+const BEST_SPEED_KEY: &str = "translate_hy_best_speed";
 
 static TR: OnceLock<Translator> = OnceLock::new();
 /// Directions installed, and whether the detector is: read from disk once, then kept as
@@ -138,7 +144,10 @@ fn hy_device() -> Option<hy::Device> {
 fn apply_hy() {
     let Some(tr) = translator() else { return };
     let config = match (hy_device(), hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No)) {
-        (Some(device), true) => Some(hy::service::Config { path: tr.store().hy_path(), device }),
+        (Some(device), true) => {
+            let best = hy_chosen() && hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No);
+            Some(hy::service::Config { path: tr.store().hy_path(), device, best: best.then(|| tr.store().hy_best_path()) })
+        }
         _ => None,
     };
     tr.set_hy(config);
@@ -174,7 +183,7 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     let devices = hy::devices(super::transcribe::memory_mb(), phone());
     if !store.has_hy() {
         let mut done = 0;
-        fetch(&hy::FILE, &|| store.hy_sink(), Some(hy::url()), &progress, &mut done, hy::FILE.size).await?;
+        fetch(&hy::FILE, &|| store.hy_sink(), Some(hy::url(&hy::FILE)), &progress, &mut done, hy::FILE.size).await?;
     }
     progress.store(1000, Ordering::Relaxed);
     let (tx, rx) = futures::channel::oneshot::channel();
@@ -208,13 +217,82 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Removes Hy's model; the speed measured stays, as it's the device's.
+/// Removes Hy's models; the speed measured stays, as it's the device's.
 pub fn hy_remove() {
     let Some(tr) = translator() else { return };
     tr.set_hy(None);
     tr.set_prefer_hy(false);
     let _ = tr.store().remove_hy();
     super::device::set(HY_KEY, "0");
+    super::device::set(BEST_KEY, "0");
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Whether this device has the memory for the Highest Quality model.
+pub fn hy_best_offered() -> bool {
+    static C: OnceLock<bool> = OnceLock::new();
+    *C.get_or_init(|| {
+        let forced = cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "best");
+        hy_candidate().is_some() && (forced || hy::best_fits(super::transcribe::memory_mb()))
+    })
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn hy_best_installed() -> bool {
+    store().is_some_and(|s| s.has_hy_best())
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Switched on; whether it runs right now still depends on the memory free.
+pub fn hy_best_on() -> bool {
+    super::device::get(BEST_KEY).as_deref() == Some("1")
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn hy_best_fit() -> Option<hy::Fit> {
+    super::device::get(BEST_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub fn choose_hy_best(on: bool) {
+    super::device::set(BEST_KEY, if on { "1" } else { "0" });
+    apply_hy();
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Fetches the Highest Quality model, times it if the GPU has room now, and switches it on.
+pub async fn hy_best_download(progress: Arc<AtomicU32>) -> Result<(), String> {
+    let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
+    if !store.has_hy_best() {
+        let mut done = 0;
+        fetch(&hy::BEST, &|| store.hy_best_sink(), Some(hy::url(&hy::BEST)), &progress, &mut done, hy::BEST.size).await?;
+    }
+    progress.store(1000, Ordering::Relaxed);
+    if hy::best_room() {
+        let (tx, rx) = futures::channel::oneshot::channel();
+        let path = store.hy_best_path();
+        let measured = std::thread::Builder::new().name("translate-hy-measure".into()).spawn(move || {
+            let _ = tx.send(hy::measure(&path, hy::Device::Gpu));
+        });
+        measured.map_err(|e| e.to_string())?;
+        let speed = rx.await.map_err(|_| crate::t::translate_unsaved().to_string())?;
+        vector_core::log_info!("[Translate] Hy-MT3 7B: {speed:?} tokens/s");
+        if let Ok(speed) = speed {
+            super::device::set(BEST_SPEED_KEY, format!("{speed:.1}"));
+        }
+    }
+    super::device::set(BEST_KEY, "1");
+    choose_hy(true);
+    Ok(())
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Removes the Highest Quality model; High Quality carries on.
+pub fn hy_best_remove() {
+    choose_hy_best(false);
+    if let Some(tr) = translator() {
+        tr.store().remove_hy_best();
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -241,6 +319,17 @@ pub async fn hy_download(_: Arc<AtomicU32>, _: bool) -> Result<(), String> {
 
 #[cfg(target_family = "wasm")]
 pub fn hy_remove() {}
+
+#[cfg(target_family = "wasm")]
+pub fn choose_hy_best(_: bool) {}
+
+#[cfg(target_family = "wasm")]
+pub async fn hy_best_download(_: Arc<AtomicU32>) -> Result<(), String> {
+    Err(crate::t::translate_unsaved().to_string())
+}
+
+#[cfg(target_family = "wasm")]
+pub fn hy_best_remove() {}
 
 #[cfg(target_family = "wasm")]
 pub fn hy_translates(_: &str, _: &str) -> bool {

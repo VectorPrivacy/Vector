@@ -402,11 +402,45 @@ impl VectorApp {
             .ok();
         })
         .detach();
+        self.watch_models(cx);
+    }
+
+    /// Fetches the Highest Quality model and switches it on.
+    pub(super) fn hy_best_get(&mut self, cx: &mut Context<Self>) {
+        if self.translate_view.best_busy.is_some() {
+            return;
+        }
+        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+        self.translate_state(|v| {
+            v.best_busy = Some(progress.clone());
+            v.best_failed = None;
+        });
+        let rx = backend::run(backend::translate::hy_best_download(progress));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
+            if let Err(e) = &res {
+                vector_core::log_warn!("[Translate] Hy-MT3 7B fetch failed: {e}");
+            }
+            this.update(cx, |this, cx| {
+                this.translate_state(|v| {
+                    v.best_busy = None;
+                    v.best_failed = res.clone().err();
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+        self.watch_models(cx);
+    }
+
+    /// Repaints Settings while a model is on its way.
+    fn watch_models(&mut self, cx: &mut Context<Self>) {
         cx.spawn(async move |this, cx| loop {
             cx.background_executor().timer(std::time::Duration::from_millis(250)).await;
             let going = this
                 .update(cx, |this, cx| {
-                    let on = this.translate_view.hy_busy.is_some();
+                    let on = this.translate_view.hy_busy.is_some() || this.translate_view.best_busy.is_some();
                     if on && this.settings.is_some() {
                         cx.notify();
                     }

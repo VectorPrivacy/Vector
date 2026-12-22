@@ -487,6 +487,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
                         crate::profile::bio(store, None, &m.npub, &about, tr, crate::inline::Look::new(INTER, 12.5, 17.5, white_a(0.78)))
                             .clamp(4)
                             .centre()
+                            .selectable_alone(1, &m.npub)
                             .id("mini-profile-about")
                             .on_click(Rc::new(move |t, w, cx| match t {
                                 crate::inline::Target::Mention(npub) => on(Act::View(npub.to_string()), w, cx),

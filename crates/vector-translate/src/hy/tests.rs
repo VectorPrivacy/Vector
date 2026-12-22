@@ -6,6 +6,7 @@ fn prompts_follow_tencents_templates() {
     assert!(prompt("zh-Hans", "en", "你好").unwrap().starts_with("将以下中文文本翻译为英语"));
     assert!(prompt("en", "zh-Hant", "hi").unwrap().starts_with("将以下英语文本翻译为繁体中文"));
     assert!(prompt("en", "xx", "hi").is_none());
+    assert!(super::worded("ja", "en", "hi", true).unwrap().starts_with("将以下日语文本翻译为英语"));
     assert_eq!(LANGUAGES.len(), 102);
 }
 
@@ -43,7 +44,7 @@ fn translates_with_the_real_model() {
 fn the_service_translates_newest_first() {
     let Ok(path) = std::env::var("HY_MODEL") else { return };
     let svc = service::Service::default();
-    svc.configure(Some(service::Config { path: path.into(), device: Device::Cpu { threads: 4 } }));
+    svc.configure(Some(service::Config { path: path.into(), device: Device::Cpu { threads: 4 }, best: None }));
     let (tx, rx) = std::sync::mpsc::channel();
     for (i, text) in ["Good night!", "See https://vectorapp.io for more, friend."].into_iter().enumerate() {
         let tx = tx.clone();

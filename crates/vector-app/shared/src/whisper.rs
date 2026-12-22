@@ -19,7 +19,12 @@ struct CachedWhisperCtx {
     /// Not after a beam retry, which grows its KV cache sevenfold; and Android builds one per
     /// transcription, so an idle phone holds no compute buffers.
     state: Option<whisper_rs::WhisperState>,
+    gpu: bool,
 }
+
+/// Set by the client: whether the GPU has this many bytes free now. A game can leave it too
+/// little, and running out mid-load is worse than running on the processor.
+pub static GPU_ROOM: std::sync::OnceLock<fn(usize) -> bool> = std::sync::OnceLock::new();
 
 static WHISPER_CTX_CACHE: Mutex<Option<CachedWhisperCtx>> = Mutex::new(None);
 
@@ -324,6 +329,22 @@ pub async fn transcribe_window<R: Runtime>(handle: &AppHandle<R>, model_name: &s
 }
 
 async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: Vec<f32>, window: Option<Window>) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
+    let mut on_gpu = false;
+    let first = transcribe_on(handle, model_name, translate, &audio, window.as_ref(), false, &mut on_gpu).await;
+    let cancelled = || WHISPER_ABORT.load(Ordering::Relaxed) || window.as_ref().and_then(|w| w.cancel.as_ref()).is_some_and(|c| c.load(Ordering::Relaxed));
+    match first {
+        // The GPU failing, most often out of memory, costs speed rather than the transcription.
+        Err(e) if on_gpu && !cancelled() => {
+            println!("[Whisper] GPU transcription failed ({e}), retrying on the CPU");
+            *WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            transcribe_on(handle, model_name, translate, &audio, window.as_ref(), true, &mut on_gpu).await
+        }
+        done => done,
+    }
+}
+
+/// One transcription, on the GPU where it has room unless `cpu`; `on_gpu` reports which ran.
+async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, translate: bool, audio: &[f32], window: Option<&Window>, cpu: bool, on_gpu: &mut bool) -> Result<TranscriptionResult, Box<dyn std::error::Error + Send + Sync>> {
     use std::time::Instant;
     let t_total = Instant::now();
 
@@ -369,8 +390,13 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
         // Android: CPU-only (Vulkan GPU hangs freeze the entire device via compositor stall)
         // Desktop: try GPU first, fall back to CPU
         // `VECTOR_WHISPER_CPU=1`: the CPU path a failed GPU init falls back to, on purpose.
-        let use_gpu = !cfg!(target_os = "android") && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
+        let room = model_def.zip(GPU_ROOM.get()).is_none_or(|(m, has)| has((m.ram_required as usize + 256) << 20));
+        if !room {
+            println!("[Whisper] the GPU is too full for this model, using the CPU");
+        }
+        let use_gpu = !cpu && room && !cfg!(target_os = "android") && std::env::var_os("VECTOR_WHISPER_CPU").is_none_or(|v| v != "1");
         ctx_params.use_gpu(use_gpu);
+        let mut gpu = use_gpu;
 
         let ctx = if use_gpu {
             match WhisperContext::new_with_params(&model_path, ctx_params) {
@@ -389,11 +415,12 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
                         });
                     }
                     cpu_params.use_gpu(false);
+                    gpu = false;
                     WhisperContext::new_with_params(&model_path, cpu_params)?
                 }
             }
         } else {
-            println!("[Whisper] CPU context initialized (GPU disabled on this platform)");
+            println!("[Whisper] CPU context initialized");
             WhisperContext::new_with_params(&model_path, ctx_params)?
         };
 
@@ -401,17 +428,19 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             model_path: model_path.clone(),
             ctx,
             state: None,
+            gpu,
         });
     }
     let t_ctx_init = t0.elapsed();
 
     let cached = cache_guard.as_mut().unwrap();
+    *on_gpu = cached.gpu;
 
     // --- Phase 3: Parameter setup ---
     let windowed = window.is_some();
-    let language = window.as_ref().and_then(|w| w.language.clone());
+    let language = window.and_then(|w| w.language.clone());
     // The cache lock is held to the end, so this window is the only one that can be cancelled.
-    let cancel_guard = ActiveCancel::set(window.as_ref().and_then(|w| w.cancel.clone()));
+    let cancel_guard = ActiveCancel::set(window.and_then(|w| w.cancel.clone()));
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_abort_callback_safe(aborted);
     params.set_print_realtime(false);
@@ -422,7 +451,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     params.set_max_len(30);
     params.set_split_on_word(true);
     params.set_translate(translate);
-    params.set_suppress_nst(!window.as_ref().is_some_and(|w| w.sounds));
+    params.set_suppress_nst(!window.is_some_and(|w| w.sounds));
     params.set_no_context(true);
     // Skip segmentation overhead for very short audio (under 5s) where
     // there's only one meaningful segment — longer clips need segments
@@ -431,7 +460,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
         params.set_single_segment(true);
     }
 
-    let n_threads = window.as_ref().and_then(|w| w.threads).unwrap_or_else(whisper_threads);
+    let n_threads = window.and_then(|w| w.threads).unwrap_or_else(whisper_threads);
     params.set_n_threads(n_threads);
 
     // ACFT models support dynamic audio_ctx: encoder processes only actual audio
@@ -508,7 +537,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
             let trimmed = segment.trim();
             // Music and room noise between sentences: Whisper writes stock phrases over them.
-            let tag = window.as_ref().is_some_and(|w| w.sounds) && is_sound_tag(trimmed);
+            let tag = window.is_some_and(|w| w.sounds) && is_sound_tag(trimmed);
             let silent = windowed && !tag && seg.no_speech_probability() > 0.6 && avg_prob < 0.6;
             if !silent && !trimmed.is_empty() &&
                !trimmed.eq(",") &&
@@ -545,7 +574,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
 
     // --- Phase 5: Inference with confidence-gated retry ---
     let t0 = Instant::now();
-    state.full(params, &audio)?;
+    state.full(params, audio)?;
     let t_first_pass = t0.elapsed();
 
     let (mut sections, mut overall_confidence, mut lang_str, mut language) = extract_results(&state);
@@ -598,7 +627,7 @@ async fn transcribe_in<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             // The same state and samples: whisper.cpp keeps the spectrogram (and, up to 30 s, the
             // encoding), so a retry mostly decodes again.
             let t_retry = Instant::now();
-            let retry = state.full(retry_params, &audio);
+            let retry = state.full(retry_params, audio);
             let retry_elapsed = t_retry.elapsed();
             t_inference += retry_elapsed;
             retries_used += 1;
