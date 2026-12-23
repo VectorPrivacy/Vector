@@ -124,9 +124,13 @@ pub fn heard(label: &str, body: &str) -> bool {
         }
         let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
         r.push_audio(c.source, c.rate, &pcm);
+        false
     }
     #[cfg(not(any(target_os = "macos", windows)))]
-    let _ = (label, body);
+    {
+        let _ = (label, body);
+        false
+    }
 }
 
 /// The page script call that turns a game's audio tap on or off.
