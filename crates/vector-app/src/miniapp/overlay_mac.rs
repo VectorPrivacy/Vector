@@ -218,6 +218,7 @@ pub fn arm(label: &str, on: bool) {
 
 pub fn forget(label: &str) {
     arm(label, false);
+    crate::overlay::front::set(label, false);
     PAGES.with(|p| p.borrow_mut().remove(label));
     REPLAYS.with(|r| r.borrow_mut().remove(label));
     crate::capture::hear(label, None);

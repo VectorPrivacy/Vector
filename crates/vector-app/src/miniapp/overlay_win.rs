@@ -278,6 +278,7 @@ pub fn open<T: 'static>(label: &str, view: &wry::WebView, game: Game, page_windo
             let _ = SetWindowSubclass(HWND(page_hwnd as *mut _), Some(follow), FOLLOW, overlay_hwnd as usize);
         }
         crate::programs::zorder_win::watch(page_hwnd, overlay_hwnd);
+        crate::programs::watch_front();
         // SAFETY: a read of window state.
         if unsafe { GetForegroundWindow() }.0 as isize == page_hwnd {
             hold_hotkeys(page_hwnd);
@@ -313,7 +314,20 @@ pub fn close(label: &str, cx: &mut App) {
         }
         let _ = p.overlay.update(cx, |_, window, _| window.remove_window());
     }
+    crate::overlay::front::set(label, false);
     crate::capture::stop(label);
+}
+
+/// `fg` came to the front: each game reports whether that is it, or its overlay.
+pub fn front_changed(fg: isize) {
+    PAGES.with(|p| {
+        let Ok(p) = p.try_borrow() else { return };
+        for (label, pg) in p.iter() {
+            // SAFETY: a read of window state.
+            let shown = !unsafe { IsIconic(HWND(pg.page_hwnd as *mut _)) }.as_bool();
+            crate::overlay::front::set(label, shown && (fg == pg.page_hwnd || fg == pg.overlay_hwnd));
+        }
+    });
 }
 
 pub fn has(label: &str) -> Option<WindowHandle<Overlay>> {

@@ -26,6 +26,7 @@ pub mod media_store;
 pub mod chats;
 pub mod wrappers;
 pub mod nip17_keys;
+pub mod wrap_outbox;
 pub mod community;
 pub mod v1_purge;
 pub mod bots;

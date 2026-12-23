@@ -472,7 +472,7 @@ impl FilePreview {
         }
         self.forget_clip();
         let path = self.path.clone();
-        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(path, crate::capture::clips_dir(), cx));
+        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(path, Some(crate::capture::clips_dir()), cx));
         cx.subscribe_in(&editor, window, |p, _, e: &crate::clipedit::Event, window, cx| {
             p.trim = None;
             window.focus(&p.focus, cx);
@@ -486,7 +486,7 @@ impl FilePreview {
         cx.notify();
     }
 
-    /// The card goes on with the trimmed file in the original's place.
+    /// The card goes on with the trimmed copy in the original's place; the original stays on disk.
     fn trimmed(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         self.stop_compressing();
         self.forget_clip();
@@ -956,7 +956,7 @@ impl FilePreview {
 }
 
 /// `.neon-toggle`: a 50x24 switch.
-pub fn neon_toggle(on: bool) -> gpui::Div {
+fn neon_toggle(on: bool) -> gpui::Div {
     div()
         .relative()
         .flex_shrink_0()

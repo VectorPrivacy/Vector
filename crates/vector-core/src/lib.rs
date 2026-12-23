@@ -442,6 +442,7 @@ pub mod rumor;
 
 // === Messaging ===
 pub mod sending;
+pub mod wrap_outbox;
 
 // === Per-DM Wallpapers ===
 pub mod pinned_chats;
@@ -6491,6 +6492,7 @@ impl VectorCore {
         let output = client.subscribe(filter.clone()).await
             .map_err(|e| VectorError::Nostr(e.to_string()))?;
         live_subs::keep_output(&output, vec![filter]);
+        wrap_outbox::start();
         Ok(output.value)
     }
 

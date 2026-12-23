@@ -12318,7 +12318,7 @@ impl VectorApp {
         rail(
             &store,
             &self.store,
-            window.keyed_replays(),
+            window.keyed_replays_pure(),
             &self.rail_open,
             self.open.as_ref(),
             self.community.as_ref().map(|v| v.id.as_str()),

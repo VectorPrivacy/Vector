@@ -114,6 +114,8 @@ pub enum Input {
 pub enum FromHost {
     Ipc { label: String, body: String },
     Closed { label: String },
+    /// Game `label`'s window took the keyboard, or lost it.
+    Front { label: String, on: bool },
     Failed { label: String, error: String },
     Player { body: String },
     Browse { url: String },

@@ -17,7 +17,7 @@ use windows::UI::Notifications::{ToastNotification, ToastNotificationManager};
 use windows::Win32::Foundation::{CLASS_E_NOAGGREGATION, E_POINTER, ERROR_SUCCESS};
 use windows::Win32::System::Com::{
     CoInitializeEx, CoRegisterClassObject, IClassFactory, IClassFactory_Impl, CLSCTX_LOCAL_SERVER,
-    COINIT_MULTITHREADED, REGCLS_MULTIPLEUSE,
+    COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, REGCLS_MULTIPLEUSE,
 };
 use windows::Win32::System::Registry::{
     RegCloseKey, RegCreateKeyExW, RegSetValueExW, HKEY, HKEY_CURRENT_USER, KEY_WRITE, REG_OPTION_NON_VOLATILE,
@@ -79,6 +79,10 @@ impl Backend for Windows {
         set_reg(&aumid_key, Some("CustomActivator"), &clsid)?;
 
         // Registered on the calling (UI) thread, so activations arrive through its message loop.
+        // This runs before the UI has started COM; its later OleInitialize joins the same apartment.
+        unsafe {
+            let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        }
         let factory: IClassFactory = ActivatorFactory.into();
         unsafe { CoRegisterClassObject(&clsid_for(&aumid), &factory, CLSCTX_LOCAL_SERVER, REGCLS_MULTIPLEUSE) }
             .map_err(|e| format!("CoRegisterClassObject: {e}"))?;
@@ -230,7 +234,7 @@ fn worker() -> Option<Sender<Job>> {
                     Job::Retract(matches) => retract_now(aumid, &matches),
                 };
                 if let Err(e) = result {
-                    log_warn!("[Notify] Toast: {e}");
+                    vector_core::log_net_fail!("[Notify] Toast: {e}");
                 }
             }
         });
