@@ -79,9 +79,9 @@ miniapp-game-invite = Invite
 miniapp-game-not-now = Not now
 miniapp-game-invite-failed = Couldn't send the invite
 # A Steam game is running instead: the invite sends the player's Steam profile. <b> marks the name. $name is the person, $app the game. "Steam" is a brand name.
-miniapp-steam-invite-dm = Invite <b>{ $name }</b> to { $app } on Steam?
-# <b> marks the channel. $channel is its name, $app the game. "Steam" is a brand name.
-miniapp-steam-invite-channel = Invite <b>#{ $channel }</b> to { $app } on Steam?
+miniapp-steam-invite-dm = Invite <b>{ $name }</b> to { $app }?
+# <b> marks the channel. $channel is its name, $app the game.
+miniapp-steam-invite-channel = Invite <b>#{ $channel }</b> to { $app }?
 # Under the Steam invite question.
 miniapp-steam-invite-sub = Sends your Steam profile.
 # The message the Steam invite sends. $app is the game, $link the player's Steam profile.
