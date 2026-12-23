@@ -1378,10 +1378,10 @@ pub async fn commit_prepared_event(
 /// defers, or right away when the message is a known duplicate. An unledgered wrapper is
 /// re-delivered by the next reconciliation, which is what makes a dropped batch recoverable.
 #[allow(clippy::too_many_arguments)]
-async fn commit_dm_message(
+pub(crate) async fn commit_dm_message(
     mut msg: Message,
     contact: &str,
-    _is_mine: bool,
+    is_mine: bool,
     is_new: bool,
     wrapper_event_id: &str,
     wrapper_event_id_bytes: [u8; 32],
@@ -1415,6 +1415,12 @@ async fn commit_dm_message(
             crate::deletion::delete_received_wrap(nostr_sdk::prelude::EventId::from_byte_array(wrapper_event_id_bytes));
             return false;
         }
+    }
+
+    // Our own send, back before it settled: the send's pending message becomes this one. Left
+    // unledgered, so a send that dies before saving still gets it from the relay again.
+    if is_mine && crate::sending::settle_own_echo(&msg.id) {
+        return false;
     }
 
     // Dedup: check if message already in DB

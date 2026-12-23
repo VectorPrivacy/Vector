@@ -266,6 +266,20 @@ pub fn note_relay_ok(event_id: &EventId, accepted: bool) {
     });
 }
 
+/// Our own rumor `rumor_id` has come back from a relay while its send is still in flight, as a
+/// note to ourselves does before the relay's OK. That counts as the OK, and the send's own
+/// pending message is the one that becomes it: the echo knows nothing of what the send holds.
+pub(crate) fn settle_own_echo(rumor_id: &str) -> bool {
+    let wrap_id = {
+        let owner = wrap_confirms();
+        let map = owner.lock().unwrap();
+        map.values().find(|e| e.rumor_event_id == rumor_id).map(|e| e.wrap_id)
+    };
+    let Some(wrap_id) = wrap_id else { return false };
+    note_relay_ok(&wrap_id, true);
+    true
+}
+
 /// Flip an already-failed message back to Sent — a late relay OK proved
 /// the wrap was delivered.
 async fn rescue_failed_as_sent(entry: &WrapConfirm) {
@@ -675,13 +689,14 @@ async fn finalize_gift_wrap_sent(
     confirm: &Arc<WrapConfirm>,
     targets: &crate::inbox_relays::GiftWrapTargets,
 ) -> SendResult {
-    remove_wrap_confirm(&confirm.wrap_id);
     crate::inbox_relays::teardown_gift_wrap_targets(client, targets).await;
 
     let finalized = {
         let mut state = STATE.lock().await;
         state.finalize_pending_message(receiver_npub, pending_id, event_id)
     };
+    // Only now: until the message holds its real id, an echo of it must still find the send.
+    remove_wrap_confirm(&confirm.wrap_id);
     if let Some((_old_id, ref finalized_msg)) = finalized {
         callback.on_sent(receiver_npub, pending_id, finalized_msg);
         callback.on_persist(receiver_npub, finalized_msg);
@@ -2092,6 +2107,58 @@ mod seal_tests {
         let att = &msg.attachments[0];
         assert!(!att.downloaded && att.path.is_empty(), "the sender keeps no copy of its own");
         assert!(att.resident, "the bubble draws the bytes it's sending, rather than offering to download them");
+    }
+
+    /// A note to self comes back from the relay before its OK: it must not become a second
+    /// row, and the sent row must keep what only the send knows (the file it kept).
+    #[tokio::test]
+    async fn our_own_echo_waits_for_the_send_it_belongs_to() {
+        let session = crate::db::Session::empty();
+        crate::db::with_session(session, async {
+            let me = Keys::generate().public_key().to_bech32().unwrap();
+            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "note").finalize_unsigned_with_id(Keys::generate().public_key());
+            let real = rumor.id.unwrap().to_hex();
+            let pending_id = "pending-1".to_string();
+            let held = Attachment { id: "ab".repeat(32), downloaded: true, ..Default::default() };
+            let pending = Message { id: pending_id.clone(), pending: true, mine: true, attachments: vec![held], ..Default::default() };
+            assert!(STATE.lock().await.add_message_to_participant(&me, &pending));
+            assert!(!settle_own_echo(&real), "nothing in flight yet");
+
+            let wrap_id = EventId::from_byte_array([7; 32]);
+            let entry = Arc::new(WrapConfirm {
+                wrap_id,
+                chat_id: me.clone(),
+                pending_id: pending_id.clone(),
+                rumor_event_id: real.clone(),
+                rumor,
+                callback: Arc::new(NoOpSendCallback),
+                self_send: false,
+                confirmed: AtomicBool::new(false),
+                rescued: AtomicBool::new(false),
+                loop_exited: AtomicBool::new(false),
+                notify: tokio::sync::Notify::new(),
+                session: Arc::downgrade(&crate::db::current_session()),
+                registered_at: web_time::Instant::now(),
+            });
+            register_wrap_confirm(entry.clone());
+
+            let echo = Message {
+                id: real.clone(), mine: true,
+                attachments: vec![Attachment { id: "ab".repeat(32), downloaded: false, ..Default::default() }],
+                ..Default::default()
+            };
+            let added = crate::event_handler::commit_dm_message(
+                echo, &me, true, true, &"07".repeat(32), [7; 32], 1_700_000_000, &crate::event_handler::NoOpEventHandler, false,
+            ).await;
+            assert!(!added, "the echo adds no row");
+            assert!(entry.confirmed.load(Ordering::SeqCst), "the echo stands for the relay's OK");
+
+            let (_, sent) = STATE.lock().await.finalize_pending_message(&me, &pending_id, &real).unwrap();
+            assert!(sent.attachments[0].downloaded, "the sent row keeps the file");
+            assert_eq!(STATE.lock().await.get_chat(&me).unwrap().messages.len(), 1);
+            remove_wrap_confirm(&wrap_id);
+        })
+        .await;
     }
 
     #[tokio::test]

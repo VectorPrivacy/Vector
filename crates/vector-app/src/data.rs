@@ -972,11 +972,16 @@ impl Store {
         let Some(chat) = self.chat_mut(chat_id) else {
             return;
         };
-        match chat
-            .messages
-            .iter()
-            .position(|m| m.id == old_id || m.id == msg.id)
-        {
+        let is_it = |m: &vector_core::types::Message| m.id == old_id || m.id == msg.id;
+        // One row for it: a copy may already be listed under the new id beside the pending one.
+        if let Some(first) = chat.messages.iter().position(is_it) {
+            let mut i = 0;
+            chat.messages.retain(|m| {
+                i += 1;
+                i - 1 == first || !is_it(m)
+            });
+        }
+        match chat.messages.iter().position(is_it) {
             // In place while its time holds; a send settles at its own time, which can pass
             // messages that arrived while it was pending.
             Some(i) if chat.messages[i].at == msg.at => chat.messages[i] = msg,
@@ -2035,6 +2040,20 @@ mod tests {
         assert_eq!(ids, ["sent", "theirs"]);
         store.replace_message(&chat, "sent", msg("sent", top + 30, true));
         assert_eq!(store.chat(&chat).unwrap().messages.last().unwrap().id, "sent");
+    }
+
+    #[test]
+    fn a_send_settling_onto_a_listed_copy_leaves_one_row() {
+        use vector_core::types::Message;
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats[0].id.clone();
+        let at = store.chat(&chat).unwrap().messages.last().map_or(0, |m| m.at) + 10;
+        let msg = |id: &str| Message { id: id.into(), at, mine: true, ..Default::default() };
+        store.insert_message(&chat, msg("local-1"));
+        store.insert_message(&chat, msg("real"));
+        store.replace_message(&chat, "local-1", msg("real"));
+        let ids: Vec<&str> = store.chat(&chat).unwrap().messages.iter().filter(|m| m.at == at).map(|m| m.id.as_str()).collect();
+        assert_eq!(ids, ["real"]);
     }
 
     #[test]
