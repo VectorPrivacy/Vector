@@ -732,6 +732,10 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
         v.seek(from);
     }
     let mut frame = Pic::empty();
+    // The last picture before a seek's target: a recording of a still screen has no other
+    // for as long as it stays still.
+    let mut before = Pic::empty();
+    let mut held = false;
     loop {
         let mut wanted = None;
         loop {
@@ -742,61 +746,63 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
             }
         }
         if let Some((ms, g)) = wanted {
-            epoch = g;
-            skip = ms;
-            eof = false;
+            (epoch, skip, eof, held) = (g, ms, false, false);
             v.seek(ms);
         }
-        if v.next(&mut frame, &mut eof).is_none() {
+        let got = v.next(&mut frame, &mut eof).is_some();
+        if got && v.pts(&frame) <= skip {
+            std::mem::swap(&mut frame, &mut before);
+            held = true;
+            continue;
+        }
+        let shown = [std::mem::take(&mut held).then_some(&before), got.then_some(&frame)];
+        let mut sought = None;
+        for pic in shown.into_iter().flatten() {
+            #[cfg(target_os = "macos")]
+            let image = match pic {
+                Pic::Vt(b, _, look) if gpu => gpu_frame(b, look, size, rot, &mut taps),
+                _ => None,
+            };
+            #[cfg(not(target_os = "macos"))]
+            let image = None;
+            let image = match image {
+                Some(i) => i,
+                None => Pixels::Rgba(convert(pic, size, rot)?),
+            };
+            let mut msg = Out::Frame { epoch, pts: v.pts(pic), image };
+            loop {
+                match out.try_send(msg) {
+                    Ok(()) => break,
+                    Err(TrySendError::Disconnected(_)) => return Some(()),
+                    Err(TrySendError::Full(m)) => {
+                        msg = m;
+                        match cmds.recv_timeout(Duration::from_millis(5)) {
+                            Ok(Cmd::Seek(ms, g)) => {
+                                sought = Some((ms, g));
+                                break;
+                            }
+                            Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return Some(()),
+                            Err(RecvTimeoutError::Timeout) => {}
+                        }
+                    }
+                }
+            }
+            if sought.is_some() {
+                break;
+            }
+        }
+        if sought.is_none() && !got {
             if out.send(Out::End { epoch }).is_err() {
                 return Some(());
             }
             match cmds.recv() {
-                Ok(Cmd::Seek(ms, g)) => {
-                    epoch = g;
-                    skip = ms;
-                    eof = false;
-                    v.seek(ms);
-                    continue;
-                }
+                Ok(Cmd::Seek(ms, g)) => sought = Some((ms, g)),
                 _ => return Some(()),
             }
         }
-        let pts = v.pts(&frame);
-        if pts + 34 < skip {
-            continue;
-        }
-        #[cfg(target_os = "macos")]
-        let image = match &frame {
-            Pic::Vt(b, _, look) if gpu => gpu_frame(b, look, size, rot, &mut taps),
-            _ => None,
-        };
-        #[cfg(not(target_os = "macos"))]
-        let image = None;
-        let image = match image {
-            Some(i) => i,
-            None => Pixels::Rgba(convert(&frame, size, rot)?),
-        };
-        let mut msg = Out::Frame { epoch, pts, image };
-        loop {
-            match out.try_send(msg) {
-                Ok(()) => break,
-                Err(TrySendError::Disconnected(_)) => return Some(()),
-                Err(TrySendError::Full(m)) => {
-                    msg = m;
-                    match cmds.recv_timeout(Duration::from_millis(5)) {
-                        Ok(Cmd::Seek(ms, g)) => {
-                            epoch = g;
-                            skip = ms;
-                            eof = false;
-                            v.seek(ms);
-                            break;
-                        }
-                        Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return Some(()),
-                        Err(RecvTimeoutError::Timeout) => {}
-                    }
-                }
-            }
+        if let Some((ms, g)) = sought {
+            (epoch, skip, eof, held) = (g, ms, false, false);
+            v.seek(ms);
         }
     }
 }
@@ -809,17 +815,21 @@ pub fn stills(input: AudioInput, size: (u32, u32), at: &[u64], each: &mut dyn Fn
     let (w, h) = v.size();
     let k = (size.0 as f32 / w.max(1) as f32).min(size.1 as f32 / h.max(1) as f32).min(1.);
     let size = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
-    let mut frame = Pic::empty();
+    let (mut frame, mut before) = (Pic::empty(), Pic::empty());
     for (i, &ms) in at.iter().enumerate() {
-        let mut eof = false;
+        let (mut eof, mut held) = (false, false);
         v.seek(ms);
-        loop {
-            v.next(&mut frame, &mut eof)?;
-            if v.pts(&frame) + 34 >= ms {
-                break;
+        let on_screen = loop {
+            if v.next(&mut frame, &mut eof).is_none() {
+                break held.then_some(&before)?;
             }
-        }
-        if !each(i, convert(&frame, size, v.rot)?) {
+            if v.pts(&frame) > ms {
+                break if held { &before } else { &frame };
+            }
+            std::mem::swap(&mut frame, &mut before);
+            held = true;
+        };
+        if !each(i, convert(on_screen, size, v.rot)?) {
             break;
         }
     }

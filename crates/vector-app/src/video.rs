@@ -698,6 +698,11 @@ impl Videos {
         }
     }
 
+    /// A seek whose picture hasn't arrived: another sent now would only restart the decoder.
+    pub fn seeking(&self, att: &str) -> bool {
+        self.clips.get(att).and_then(|c| c.play.as_ref()).is_some_and(|p| p.fresh && !p.ended)
+    }
+
     /// The clip playing now, if any.
     pub fn playing(&self) -> Option<&str> {
         let a = self.active.as_deref()?;
