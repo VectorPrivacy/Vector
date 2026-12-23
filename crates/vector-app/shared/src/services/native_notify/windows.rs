@@ -307,6 +307,7 @@ impl INotificationActivationCallback_Impl for Activator_Impl {
             }
         }
         if let Some(activation) = Activation::decode(&args, reply.as_deref()) {
+            vector_core::log_net_info!("[Notify] toast clicked: {:?}", activation.action); // i18n-exempt: log only
             super::handle(activation);
         }
         Ok(())
