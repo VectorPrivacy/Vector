@@ -1158,6 +1158,9 @@ pub(crate) struct Frame {
     pub(crate) animated: Vec<AnimatedSprite>,
     /// Where things told of their place were drawn, and what to tell them; see [`Window::place`].
     pub(crate) places: Vec<(Bounds<Pixels>, Rc<dyn Fn(Bounds<Pixels>)>)>,
+    /// The keyed subtrees drawn or carried, in prepaint and in paint order.
+    pub(crate) keyed_prepaint: Vec<Rc<crate::elements::KeyedSpot>>,
+    pub(crate) keyed_paint: Vec<Rc<crate::elements::KeyedSpot>>,
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) debug_bounds: FxHashMap<String, Bounds<Pixels>>,
     #[cfg(any(test, feature = "test-support"))]
@@ -1188,6 +1191,7 @@ pub(crate) struct PrepaintStateIndex {
     dispatch_tree_index: usize,
     accessed_element_states_index: usize,
     line_layout_index: LineLayoutIndex,
+    keyed_index: usize,
 }
 
 #[derive(Clone, Default)]
@@ -1203,6 +1207,7 @@ pub(crate) struct PaintIndex {
     tab_handle_index: usize,
     line_layout_index: LineLayoutIndex,
     animated_index: usize,
+    keyed_index: usize,
 }
 
 impl PrepaintStateIndex {
@@ -1220,6 +1225,7 @@ impl PrepaintStateIndex {
                 to.accessed_element_states_index,
             ),
             line_layout_index: self.line_layout_index.moved(&from.line_layout_index, &to.line_layout_index),
+            keyed_index: m(self.keyed_index, from.keyed_index, to.keyed_index),
         }
     }
 
@@ -1265,6 +1271,7 @@ impl PaintIndex {
             tab_handle_index: m(self.tab_handle_index, from.tab_handle_index, to.tab_handle_index),
             line_layout_index: self.line_layout_index.moved(&from.line_layout_index, &to.line_layout_index),
             animated_index: m(self.animated_index, from.animated_index, to.animated_index),
+            keyed_index: m(self.keyed_index, from.keyed_index, to.keyed_index),
         }
     }
 }
@@ -1310,6 +1317,8 @@ impl Frame {
             cursor_styles: Vec::new(),
             animated: Vec::new(),
             places: Vec::new(),
+            keyed_prepaint: Vec::new(),
+            keyed_paint: Vec::new(),
 
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds: FxHashMap::default(),
@@ -1374,6 +1383,8 @@ impl Frame {
         self.cursor_styles.clear();
         self.animated.clear();
         self.places.clear();
+        self.keyed_prepaint.clear();
+        self.keyed_paint.clear();
         self.hitboxes.clear();
         self.window_control_hitboxes.clear();
         self.deferred_draws.clear();
@@ -1599,6 +1610,8 @@ pub struct Window {
     pub(crate) refreshing: bool,
     /// This frame redraws everything for a cause beyond a view's own notify.
     pub(crate) hard_refresh: bool,
+    /// Asked for by `refresh`, not implied by a notify: even pure keyed subtrees rebuild.
+    pub(crate) forced_refresh: bool,
     /// The views whose data changed for this frame; the rest of the dirty ones only moved.
     pub(crate) data_dirty: FxHashSet<EntityId>,
     /// `data_dirty` less the views that only asked for an animation frame.
@@ -2874,6 +2887,7 @@ impl Window {
             long_press_menus: false,
             refreshing: false,
             hard_refresh: false,
+            forced_refresh: false,
             data_dirty: FxHashSet::default(),
             changed: FxHashSet::default(),
             notified: FxHashSet::default(),
@@ -3216,6 +3230,7 @@ impl Window {
         if self.invalidator.not_drawing() {
             self.refreshing = true;
             self.hard_refresh = true;
+            self.forced_refresh = true;
             self.invalidator.set_dirty(true);
         }
     }
@@ -4564,6 +4579,7 @@ impl Window {
         self.reset_cursor_style(cx);
         self.refreshing = false;
         self.hard_refresh = false;
+        self.forced_refresh = false;
         self.data_dirty.clear();
         self.changed.clear();
         self.notified.clear();
@@ -5189,6 +5205,7 @@ impl Window {
             dispatch_tree_index: self.next_frame.dispatch_tree.len(),
             accessed_element_states_index: self.next_frame.accessed_element_states.len(),
             line_layout_index: self.text_system.layout_index(),
+            keyed_index: self.next_frame.keyed_prepaint.len(),
         }
     }
 
@@ -5335,7 +5352,38 @@ impl Window {
     }
 
     /// One piece of a cached view's reuse around views drawn afresh inside it.
+    /// Copies the keyed records of a span of the last frame to `start`. Every one is copied, so
+    /// that the ranges recorded around them keep their counts; only those drawn or carried in
+    /// that frame move with it.
+    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, moving: bool) {
+        for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
+            if !moving && !spot.placed.get() && spot.drawn.get() + 1 == self.draw_count {
+                let moved = {
+                    let at = spot.prepaint.borrow();
+                    at.start.moved(&range.start, start)..at.end.moved(&range.start, start)
+                };
+                *spot.prepaint.borrow_mut() = moved;
+                spot.drawn.set(self.draw_count);
+            }
+            self.next_frame.keyed_prepaint.push(spot.clone());
+        }
+    }
+
+    fn carry_keyed_paint(&mut self, range: &Range<PaintIndex>, start: &PaintIndex) {
+        for spot in &self.rendered_frame.keyed_paint[range.start.keyed_index..range.end.keyed_index] {
+            if spot.drawn.get() == self.draw_count {
+                let moved = {
+                    let at = spot.paint.borrow();
+                    at.start.moved(&range.start, start)..at.end.moved(&range.start, start)
+                };
+                *spot.paint.borrow_mut() = moved;
+            }
+            self.next_frame.keyed_paint.push(spot.clone());
+        }
+    }
+
     pub(crate) fn reuse_prepaint_open(&mut self, range: Range<PrepaintStateIndex>, open: &mut crate::key_dispatch::OpenReuse) {
+        let start = self.prepaint_index();
         self.next_frame.hitboxes.extend(
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
                 .iter()
@@ -5353,7 +5401,7 @@ impl Window {
                 .map(|(id, type_id)| (id.clone(), *type_id)),
         );
         self.text_system
-            .reuse_layouts(range.start.line_layout_index..range.end.line_layout_index);
+            .reuse_layouts(range.start.line_layout_index.clone()..range.end.line_layout_index.clone());
         self.next_frame.dispatch_tree.reuse_open(
             range.start.dispatch_tree_index..range.end.dispatch_tree_index,
             &mut self.rendered_frame.dispatch_tree,
@@ -5380,6 +5428,7 @@ impl Window {
             overlay: d.overlay,
             in_overlay: d.in_overlay,
         }));
+        self.carry_keyed_prepaint(&range, &start, false);
     }
 
     /// Whether every deferred draw recorded in `deferred` (indices of the last frame) hangs
@@ -5397,6 +5446,12 @@ impl Window {
     }
 
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
+        let start = self.prepaint_index();
+        self.replay_prepaint(range.clone());
+        self.carry_keyed_prepaint(&range, &start, false);
+    }
+
+    fn replay_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
         self.next_frame.hitboxes.extend(
             self.rendered_frame.hitboxes[range.start.hitboxes_index..range.end.hitboxes_index]
                 .iter()
@@ -5466,6 +5521,7 @@ impl Window {
             tab_handle_index: self.next_frame.tab_stops.paint_index(),
             line_layout_index: self.text_system.layout_index(),
             animated_index: self.next_frame.animated.len(),
+            keyed_index: self.next_frame.keyed_paint.len(),
         }
     }
 
@@ -5481,11 +5537,24 @@ impl Window {
     /// Whether this frame may replay keyed subtrees: nothing redraws everything, and no view
     /// drawing this one was told its data changed.
     pub(crate) fn keyed_may_replay(&self) -> bool {
+        self.keyed_may_replay_if(false)
+    }
+
+    pub(crate) fn keyed_may_replay_if(&self, pure: bool) -> bool {
+        let root = self.root.as_ref().map(|r| r.entity_id());
         !no_replay()
-            && !self.hard_refresh
+            && !(if pure { self.forced_refresh } else { self.hard_refresh })
             && self.captured_hitbox.is_none()
             && !self.a11y.is_active()
-            && !self.rendered_entity_stack.iter().any(|view| self.data_dirty.contains(view))
+            && !self
+                .rendered_entity_stack
+                .iter()
+                .any(|view| self.data_dirty.contains(view) && !(pure && Some(*view) == root))
+    }
+
+    /// [`Self::keyed_replays`] for [`crate::Keyed::pure`] subtrees.
+    pub fn keyed_replays_pure(&self) -> bool {
+        self.keyed_may_replay_if(true)
     }
 
     /// Whether an accessibility client asked for the tree: then every frame builds it, and
@@ -5567,14 +5636,19 @@ impl Window {
     }
 
     pub(crate) fn reuse_paint(&mut self, range: Range<PaintIndex>) {
-        self.reuse_paint_by(range, None)
+        let start = self.paint_index();
+        self.reuse_paint_by(range.clone(), None);
+        self.carry_keyed_paint(&range, &start);
     }
 
     /// Replays a keyed subtree's last prepaint moved by `by`, its hit areas clipped by the
     /// clip it now sits in.
     pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>) {
         let first = self.next_frame.hitboxes.len();
-        self.reuse_prepaint(range);
+        // Keyed subtrees inside would be left recording where they were: they draw afresh.
+        let start = self.prepaint_index();
+        self.replay_prepaint(range.clone());
+        self.carry_keyed_prepaint(&range, &start, true);
         let outer = self.keyed_outer.last().map(|m| m.bounds);
         for hitbox in &mut self.next_frame.hitboxes[first..] {
             hitbox.bounds.origin = hitbox.bounds.origin + by;
@@ -5585,7 +5659,9 @@ impl Window {
     }
 
     pub(crate) fn reuse_paint_shifted(&mut self, range: Range<PaintIndex>, by: Point<Pixels>) {
-        self.reuse_paint_by(range, Some(by))
+        let start = self.paint_index();
+        self.reuse_paint_by(range.clone(), Some(by));
+        self.carry_keyed_paint(&range, &start);
     }
 
     fn reuse_paint_by(&mut self, range: Range<PaintIndex>, by: Option<Point<Pixels>>) {

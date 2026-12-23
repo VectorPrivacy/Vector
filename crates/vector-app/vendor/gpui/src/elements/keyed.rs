@@ -1,4 +1,8 @@
-use std::ops::Range;
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
 use collections::FxHashSet;
 
@@ -24,7 +28,7 @@ pub fn keyed(
     style: StyleRefinement,
     build: impl FnOnce(&mut Window, &mut App) -> AnyElement + 'static,
 ) -> Keyed {
-    Keyed { id: id.into(), key, style, build: Some(Box::new(build)), measure: None }
+    Keyed { id: id.into(), key, style, build: Some(Box::new(build)), measure: None, pure: false }
 }
 
 /// As [`keyed`], for a list item of any height at `width`: its height is measured when built
@@ -37,7 +41,7 @@ pub fn keyed_measured(
 ) -> Keyed {
     let mut style = StyleRefinement::default();
     style.size.width = Some(width.into());
-    Keyed { id: id.into(), key, style, build: Some(Box::new(build)), measure: Some(width) }
+    Keyed { id: id.into(), key, style, build: Some(Box::new(build)), measure: Some(width), pure: false }
 }
 
 /// See [`keyed`].
@@ -48,6 +52,28 @@ pub struct Keyed {
     build: Option<Box<dyn FnOnce(&mut Window, &mut App) -> AnyElement>>,
     /// Measured at this width, the height its build lays out to.
     measure: Option<Pixels>,
+    pure: bool,
+}
+
+impl Keyed {
+    /// The key covers everything the build reads: a notify of the root or of a model does not
+    /// rebuild it. `Window::refresh` and a notify of an enclosing view still do.
+    pub fn pure(mut self) -> Self {
+        self.pure = true;
+        self
+    }
+}
+
+/// Where a keyed subtree's records sit in the last frame that holds them. Shared with that
+/// frame, so a cached view reused around it carries them along.
+#[derive(Default)]
+pub(crate) struct KeyedSpot {
+    /// The draw whose frame the ranges are from.
+    pub(crate) drawn: Cell<u64>,
+    pub(crate) prepaint: RefCell<Range<PrepaintStateIndex>>,
+    pub(crate) paint: RefCell<Range<PaintIndex>>,
+    /// Holds `Window::place` records, which only the subtree's own replay carries.
+    pub(crate) placed: Cell<bool>,
 }
 
 /// A measured build, made while laying out: drawn this frame, not replayed.
@@ -59,14 +85,11 @@ pub struct Prebuilt {
 
 struct KeyedState {
     key: u64,
-    /// The draw that made `prepaint_range` and `paint_range`: only the last one's still stand.
-    drawn: u64,
+    spot: Rc<KeyedSpot>,
     bounds: Bounds<Pixels>,
     outer: ContentMask<Pixels>,
     text_style: TextStyle,
     opacity: f32,
-    prepaint_range: Range<PrepaintStateIndex>,
-    paint_range: Range<PaintIndex>,
     accessed_entities: FxHashSet<EntityId>,
     /// Drawn with the pointer over it, so its hover styles may be stale anywhere else.
     hovered: bool,
@@ -129,11 +152,11 @@ impl Element for Keyed {
             return (window.request_layout(style, None, cx), None);
         };
         let (key, draw_count) = (self.key, window.draw_count);
-        let kept = window.keyed_may_replay()
+        let kept = window.keyed_may_replay_if(self.pure)
             && id
                 .and_then(|id| {
                     window.peek_element_state::<KeyedState, _>(id, |s| {
-                        (s.key == key && s.drawn + 1 == draw_count && !s.moving && s.bounds.size.width == width)
+                        (s.key == key && s.spot.drawn.get() + 1 == draw_count && !s.moving && s.bounds.size.width == width)
                             .then_some(s.bounds.size.height)
                     })
                 })
@@ -194,7 +217,7 @@ impl Element for Keyed {
         let text_style = window.text_style();
         let opacity = window.element_opacity();
         let mouse = window.mouse_position();
-        let may_replay = window.keyed_may_replay();
+        let may_replay = window.keyed_may_replay_if(self.pure);
         let scale = window.scale_factor();
         window.with_element_state::<KeyedState, _>(id.unwrap(), |state, window| {
             if let Some(mut state) = state.filter(|_| prebuilt.is_none()) {
@@ -203,7 +226,7 @@ impl Element for Keyed {
                 let whole = |v: Pixels| ((v.0 * scale) - (v.0 * scale).round()).abs() < 1e-3;
                 let moved = by != Point::default();
                 if may_replay
-                    && state.drawn + 1 == window.draw_count
+                    && state.spot.drawn.get() + 1 == window.draw_count
                     && state.key == key
                     && state.bounds.size == bounds.size
                     && state.outer == outer
@@ -217,15 +240,21 @@ impl Element for Keyed {
                     let start = window.prepaint_index();
                     let places = window.places_index();
                     window.keyed_outer.push(outer.clone());
-                    window.reuse_prepaint_shifted(state.prepaint_range.clone(), by);
+                    let old = state.spot.prepaint.borrow().clone();
+                    if moved {
+                        window.reuse_prepaint_shifted(old, by);
+                    } else {
+                        window.reuse_prepaint(old);
+                    }
                     window.replay_places(state.places.clone(), by);
                     window.keyed_outer.pop();
                     state.places = places..window.places_index();
                     cx.entities.extend_accessed(state.accessed_entities.iter().copied());
-                    state.prepaint_range = start..window.prepaint_index();
+                    *state.spot.prepaint.borrow_mut() = start..window.prepaint_index();
+                    state.spot.drawn.set(window.draw_count);
+                    window.next_frame.keyed_prepaint.push(state.spot.clone());
                     state.bounds = bounds;
                     state.extent.origin = state.extent.origin + by;
-                    state.drawn = window.draw_count;
                     crate::draw_stats::keyed(true);
                     return (Some(KeyedDraw::Replayed(by)), state);
                 }
@@ -262,15 +291,20 @@ impl Element for Keyed {
             let end = window.prepaint_index();
             let pinned = window.prepaint_pins(&start, &end);
             let extent = window.prepaint_extent(bounds, &start, &end);
+            let spot = Rc::new(KeyedSpot {
+                drawn: Cell::new(window.draw_count),
+                prepaint: RefCell::new(start..end),
+                paint: RefCell::default(),
+                placed: Cell::new(window.places_index() > places),
+            });
+            window.next_frame.keyed_prepaint.push(spot.clone());
             let state = KeyedState {
                 key,
-                drawn: window.draw_count,
+                spot,
                 bounds,
                 outer,
                 text_style,
                 opacity,
-                prepaint_range: start..end,
-                paint_range: PaintIndex::default()..PaintIndex::default(),
                 accessed_entities,
                 hovered: extent.contains(&mouse),
                 extent,
@@ -313,15 +347,17 @@ impl Element for Keyed {
                         state.moving |= window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
                     }
                     KeyedDraw::Replayed(by) => {
+                        let old = state.spot.paint.borrow().clone();
                         if *by == Point::default() {
-                            window.reuse_paint(state.paint_range.clone());
+                            window.reuse_paint(old);
                         } else {
-                            window.reuse_paint_shifted(state.paint_range.clone(), *by);
+                            window.reuse_paint_shifted(old, *by);
                         }
                     }
                     KeyedDraw::Plain(_) => {}
                 }
-                state.paint_range = start..window.paint_index();
+                *state.spot.paint.borrow_mut() = start..window.paint_index();
+                window.next_frame.keyed_paint.push(state.spot.clone());
             });
             ((), state)
         })
