@@ -35,55 +35,86 @@ impl vector_core::ProfileSyncHandler for ProfileHandler {
     }
 }
 
-/// Load chats and profiles from the database into state, then hand them to the UI.
+/// Load chats and profiles from the database into state, then hand them to the UI. A failed read
+/// is retried: an empty list would look like a wiped account.
 async fn hydrate() {
     let Ok(npub) = db::get_current_account() else {
         return;
     };
+    let session = db::current_session();
+    let started = web_time::Instant::now();
+    let mut wait = Duration::from_millis(500);
+    let mut told = false;
+    let boot = loop {
+        match load(&npub).await {
+            Ok(boot) => break boot,
+            Err(e) => {
+                vector_core::log_net_fail!("[Boot] could not read the account, retrying: {e}"); // i18n-exempt: log line
+                if !std::mem::replace(&mut told, true) {
+                    vector_core::emit_event("show_toast", &crate::t::login_load_retrying());
+                }
+                vector_core::rt::time::sleep(wait).await;
+                wait = (wait * 2).min(Duration::from_secs(10));
+                if !Arc::ptr_eq(&session, &db::current_session()) {
+                    return;
+                }
+            }
+        }
+    };
+    vector_core::log_net_info!(
+        "[Boot] loaded {} chats, {} Communities in {}ms", // i18n-exempt: log line
+        boot.chats.len(),
+        boot.communities.len(),
+        started.elapsed().as_millis()
+    );
+    super::send(UiEvent::Booted(boot));
+    db::spawn_bound(super::images::cache_all_profile_images());
+    #[cfg(not(target_family = "wasm"))]
+    db::spawn_bound(vector_core::boot_probe::run());
+}
+
+async fn load(npub: &str) -> Result<Boot, String> {
     let mut state = STATE.lock().await;
     if !state.db_loaded {
-        if let Ok(profiles) = db::profiles::get_all_profiles() {
-            state.merge_db_profiles(profiles, &npub);
-        }
+        // Every read before the first change, so a retry starts from where this one did.
+        let profiles = db::profiles::get_all_profiles()?;
+        let mut last_messages = db::events::get_all_chats_last_messages().await?;
+        let slim_chats = db::chats::get_all_chats()?;
+        state.merge_db_profiles(profiles, npub);
         // Before the first paint, so a blocked profile's pictures never show.
         let (slims, images) = state.forget_blocked_imagery();
         vector_core::profile::sync::persist_forgotten_imagery(&ProfileHandler, slims, images);
-        let mut last_messages = db::events::get_all_chats_last_messages()
-            .await
-            .unwrap_or_default();
-        if let Ok(slim_chats) = db::chats::get_all_chats() {
-            let mut known: std::collections::HashSet<u16> =
-                state.profiles.iter().map(|p| p.id).collect();
-            for slim in slim_chats {
-                let mut chat = slim.to_chat(&mut state.interner);
-                let chat_id = chat.id().to_string();
-                for &handle in chat.participants() {
-                    if known.insert(handle) {
-                        if let Some(p) = state.interner.resolve(handle).map(str::to_string) {
-                            state.insert_or_replace_profile(&p, vector_core::Profile::new());
-                        }
+        let mut known: std::collections::HashSet<u16> =
+            state.profiles.iter().map(|p| p.id).collect();
+        for slim in slim_chats {
+            let mut chat = slim.to_chat(&mut state.interner);
+            let chat_id = chat.id().to_string();
+            for &handle in chat.participants() {
+                if known.insert(handle) {
+                    if let Some(p) = state.interner.resolve(handle).map(str::to_string) {
+                        state.insert_or_replace_profile(&p, vector_core::Profile::new());
                     }
                 }
-                if let Some(existing) = state.chats.iter_mut().find(|c| c.id == chat_id) {
-                    // Made before its row loaded: take the stored read markers, or its next save
-                    // would overwrite them.
-                    if existing.last_read == [0u8; 32] {
-                        existing.last_read = chat.last_read;
-                    }
-                    if existing.unread_from == [0u8; 32] {
-                        existing.unread_from = chat.unread_from;
-                    }
-                    continue;
-                }
-                for message in last_messages.remove(&chat_id).unwrap_or_default() {
-                    chat.internal_add_message(message, &mut state.interner);
-                }
-                state.chats.push(chat);
             }
-            state
-                .chats
-                .sort_by_key(|c| std::cmp::Reverse(c.last_message_time()));
+            if let Some(existing) = state.chats.iter_mut().find(|c| c.id == chat_id) {
+                // Made before its row loaded: take the stored read markers, or its next save
+                // would overwrite them.
+                if existing.last_read == [0u8; 32] {
+                    existing.last_read = chat.last_read;
+                }
+                if existing.unread_from == [0u8; 32] {
+                    existing.unread_from = chat.unread_from;
+                }
+                continue;
+            }
+            for message in last_messages.remove(&chat_id).unwrap_or_default() {
+                chat.internal_add_message(message, &mut state.interner);
+            }
+            state.chats.push(chat);
         }
+        state
+            .chats
+            .sort_by_key(|c| std::cmp::Reverse(c.last_message_time()));
         state.shrink_after_load();
         state.db_loaded = true;
         let _ = db::id_cache::preload_id_caches();
@@ -100,7 +131,7 @@ async fn hydrate() {
         .collect();
     drop(state);
     // In the same read as the chats, before sync starts writing: the rail fills with the list.
-    let communities = super::community::list();
+    let communities = super::community::try_list()?;
     let art = communities
         .iter()
         .filter_map(|c| c.get("community_id").and_then(|v| v.as_str()))
@@ -114,17 +145,14 @@ async fn hydrate() {
             (id.to_string(), crate::data::Art { icon: cached(false), banner: cached(true) })
         })
         .collect();
-    super::send(UiEvent::Booted(Boot {
-        npub,
+    Ok(Boot {
+        npub: npub.to_string(),
         chats,
         profiles,
         communities,
         hidden_banners: super::community::hidden_banners(),
         art,
-    }));
-    db::spawn_bound(super::images::cache_all_profile_images());
-    #[cfg(not(target_family = "wasm"))]
-    db::spawn_bound(vector_core::boot_probe::run());
+    })
 }
 
 /// Paint from the database, then catch up behind it. `init` is a login.

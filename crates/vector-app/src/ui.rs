@@ -9036,10 +9036,12 @@ impl VectorApp {
         }
         let store = self.store.clone();
         let store = store.borrow();
-        let no_messages = !store
-            .chats
-            .iter()
-            .any(|c| store.listed(c) && !store.is_request(c));
+        // Nothing is known to be empty until the account has loaded.
+        let no_messages = self.booted
+            && !store
+                .chats
+                .iter()
+                .any(|c| store.listed(c) && !store.is_request(c));
         if no_messages != self.viktor.is_some() {
             self.viktor = no_messages.then(|| {
                 static GREETED: std::sync::atomic::AtomicBool =
@@ -9323,7 +9325,7 @@ impl VectorApp {
                                 );
                                 div().flex_1().min_w_0().h_full().flex().relative().child(el).child(veil).into_any_element()
                             }
-                            (None, None) => empty_pane(self.viktor.clone(), self.on_community_act(cx)).into_any_element(),
+                            (None, None) => empty_pane(self.viktor.clone(), self.booted, self.on_community_act(cx)).into_any_element(),
                         })
                     })
                     .children(
@@ -10803,6 +10805,8 @@ fn chat_list(
     let has_archive = rows.first() == Some(&chatlist_ops::Row::Archive) || ids.iter().any(|&i| store.is_archived(&store.chats[i]));
     let empty = if !ids.is_empty() || !invites.is_empty() {
         None
+    } else if !app.booted {
+        Some(loading_rows().into_any_element())
     } else if requests {
         // .cc-empty
         Some(
@@ -10979,6 +10983,25 @@ fn chat_list(
 
 /// `.chatlist-get-started`: the empty list's first step, which rides the New Chat button.
 /// `width` is the card's own: its second line shows from 290px, as the container query does.
+/// Chat rows' places while the account loads.
+fn loading_rows() -> gpui::Div {
+    div().flex().flex_col().gap(px(14.)).pt(px(8.)).px(px(10.)).children([150., 110., 170., 90., 130.].map(|w| {
+        div()
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .child(kit::skeleton(20.).size(px(40.)).flex_shrink_0())
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(7.))
+                    .child(kit::skeleton(5.).w(px(w * 0.6)).h(px(10.)))
+                    .child(kit::skeleton(5.).w(px(w)).h(px(10.))),
+            )
+    }))
+}
+
 fn get_started(width: f32, cx: &mut Context<VectorApp>) -> impl IntoElement {
     div().pt(px(6.)).px(px(7.)).child(
         div()
@@ -11399,7 +11422,7 @@ fn chat_row(store: &Store, chat: &SerializableChat, active: bool, pinned: bool) 
 
 // ── .chat ───────────────────────────────────────────────────────────────────────────────
 
-fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>, on: crate::community::OnAct) -> AnyElement {
+fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>, booted: bool, on: crate::community::OnAct) -> AnyElement {
     if let Some(viktor) = viktor {
         return div()
             .flex_1()
@@ -11418,14 +11441,21 @@ fn empty_pane(viktor: Option<Entity<crate::viktor::Viktor>>, on: crate::communit
         .items_center()
         .justify_center()
         .child(img("icons/vector-logo.svg").w(px(128.)).h(px(132.)).opacity(0.1))
-        .child(
+        .child(if booted {
             div()
                 .mt(px(14.))
                 .text_size(px(14.))
                 .line_height(px(24.))
                 .text_color(white_a(0.35))
-                .child(t::welcome_pick()),
-        )
+                .child(t::welcome_pick())
+                .into_any_element()
+        } else {
+            div()
+                .mt(px(14.))
+                .h(px(24.))
+                .child(crate::attachments::spinner(20., 2.5, 1., 0.25, white_a(0.1), white_a(0.45)))
+                .into_any_element()
+        })
         .into_any_element()
 }
 
