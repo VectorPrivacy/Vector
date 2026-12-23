@@ -260,7 +260,8 @@ pub enum Act {
 pub enum ReplayAct {
     On(bool),
     Secs(u32),
-    Quality(u8),
+    Height(u32),
+    Fps(u32),
 }
 
 pub type OnAct = Rc<dyn Fn(Act, &mut Window, &mut App)>;
@@ -1068,7 +1069,8 @@ impl Overlay {
                     match r {
                         ReplayAct::On(on) => s.replay.on = on,
                         ReplayAct::Secs(n) => s.replay.secs = n,
-                        ReplayAct::Quality(q) => s.replay.quality = q,
+                        ReplayAct::Height(h) => s.replay.height = h,
+                        ReplayAct::Fps(f) => s.replay.fps = f,
                     }
                 }
                 saved.borrow().save();

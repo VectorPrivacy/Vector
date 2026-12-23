@@ -345,23 +345,65 @@ fn overlaps(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> bool {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "StoredReplay")]
 pub struct Replay {
     pub on: bool,
     /// Seconds kept.
     pub secs: u32,
-    /// 0 720p30, 1 1080p60, 2 1440p60.
-    pub quality: u8,
+    /// The picture's height, one of [`Replay::HEIGHTS`].
+    pub height: u32,
+    /// One of [`Replay::RATES`].
+    pub fps: u32,
+}
+
+/// [`Replay`] as saved, which may name one of the old combined `quality` choices instead.
+#[derive(Deserialize)]
+struct StoredReplay {
+    on: bool,
+    secs: u32,
+    height: Option<u32>,
+    fps: Option<u32>,
+    quality: Option<u8>,
+}
+
+impl From<StoredReplay> for Replay {
+    fn from(s: StoredReplay) -> Self {
+        let (height, fps) = match s.quality {
+            Some(0) => (720, 30),
+            Some(2) => (1440, 60),
+            _ => (1080, 60),
+        };
+        Replay { on: s.on, secs: s.secs, height: s.height.unwrap_or(height), fps: s.fps.unwrap_or(fps) }
+    }
 }
 
 impl Default for Replay {
     fn default() -> Self {
-        Replay { on: false, secs: 30, quality: 1 }
+        Replay { on: false, secs: 30, height: 1080, fps: 60 }
     }
 }
 
 impl Replay {
     pub const LENGTHS: [u32; 5] = [15, 30, 60, 120, 300];
-    pub const QUALITIES: [&'static str; 3] = ["720p30", "1080p60", "1440p60"]; // i18n-exempt: video modes
+    pub const HEIGHTS: [u32; 3] = [720, 1080, 1440];
+    pub const RATES: [u32; 2] = [30, 60];
+    /// The most an account without Full Premium records.
+    pub const FREE: (u32, u32) = (720, 30);
+
+    /// What records for an account at `premium`; the saved choice waits until it returns.
+    pub fn effective(&self, premium: bool) -> Replay {
+        let mut out = self.clone();
+        if !premium {
+            out.height = out.height.min(Self::FREE.0);
+            out.fps = out.fps.min(Self::FREE.1);
+        }
+        out
+    }
+
+    /// "1080p60".
+    pub fn label(&self) -> String {
+        format!("{}p{}", self.height, self.fps) // i18n-exempt: video modes
+    }
 
     /// [`Replay::bytes`] in whole megabytes, as the memory line reads.
     pub fn megabytes(&self) -> u32 {
@@ -370,10 +412,13 @@ impl Replay {
 
     /// Encoded bitrate in bits per second.
     pub fn bitrate(&self) -> u64 {
-        match self.quality {
-            0 => 5_000_000,
-            2 => 20_000_000,
-            _ => 12_000_000,
+        match (self.height, self.fps > 30) {
+            (..=720, false) => 5_000_000,
+            (..=720, true) => 7_500_000,
+            (..=1080, false) => 8_000_000,
+            (..=1080, true) => 12_000_000,
+            (_, false) => 13_000_000,
+            (_, true) => 20_000_000,
         }
     }
 
@@ -384,11 +429,7 @@ impl Replay {
 
     #[cfg_attr(not(any(target_os = "linux", target_os = "macos", windows)), allow(dead_code))]
     pub fn size(&self) -> (u32, u32, u32) {
-        match self.quality {
-            0 => (1280, 720, 30),
-            2 => (2560, 1440, 60),
-            _ => (1920, 1080, 60),
-        }
+        (self.height * 16 / 9, self.height, self.fps)
     }
 }
 
@@ -722,8 +763,26 @@ mod tests {
         // 12 Mbps for 30 s: 45 MB.
         let mb = r.bytes() as f64 / 1e6;
         assert!((44.0..47.0).contains(&mb), "{mb}");
-        let long = Replay { secs: 300, quality: 2, ..r };
+        let long = Replay { secs: 300, height: 1440, ..r };
         assert!(long.bytes() > 700_000_000);
+    }
+
+    #[test]
+    fn old_quality_choices_carry_over() {
+        for (quality, size) in [(0, (1280, 720, 30)), (1, (1920, 1080, 60)), (2, (2560, 1440, 60))] {
+            let r: Replay = serde_json::from_str(&format!(r#"{{"on":true,"secs":60,"quality":{quality}}}"#)).unwrap();
+            assert_eq!(r.size(), size);
+        }
+        let mixed = Replay { height: 720, fps: 60, ..Replay::default() };
+        assert_eq!(serde_json::from_str::<Replay>(&serde_json::to_string(&mixed).unwrap()).unwrap(), mixed);
+    }
+
+    #[test]
+    fn without_premium_a_clip_records_at_720p30_and_keeps_the_choice() {
+        let saved = Replay { height: 1440, fps: 60, ..Replay::default() };
+        assert_eq!(saved.effective(false).size(), (1280, 720, 30));
+        assert_eq!(saved.effective(true), saved);
+        assert_eq!(saved.height, 1440);
     }
 }
 

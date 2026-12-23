@@ -58,6 +58,7 @@ fn segments(id: &'static str, items: Vec<(SharedString, bool, Act)>, fill: bool,
         .border_1()
         .border_color(white_a(0.06))
         .children(items.into_iter().enumerate().map(|(i, (text, sel, act))| {
+            let locked = matches!(act, Act::Lock(true));
             div()
                 .id(i)
                 .h(px(28.))
@@ -73,7 +74,9 @@ fn segments(id: &'static str, items: Vec<(SharedString, bool, Act)>, fill: bool,
                 .when(sel, |d| d.bg(white_a(0.12)).text_color(c(0xffffff)))
                 .when(!sel, |d| d.text_color(white_a(0.55)).hover(|d| d.text_color(white_a(0.85))))
                 .on_click(click(on, act))
+                .gap(px(5.))
                 .child(text)
+                .when(locked, |d| d.child(icon("icons/lock.svg", 11., white_a(0.5))))
         }))
         .into_any_element()
 }
@@ -1415,7 +1418,9 @@ impl Overlay {
             Some(h) if replay.on && live => (h / replay.secs as f32).min(1.),
             _ => 0.,
         };
-        let quality = layout::Replay::QUALITIES.get(replay.quality as usize).copied().unwrap_or_default();
+        let premium = layout::premium();
+        let records = replay.effective(premium);
+        let quality = records.label();
         let saving = self.saving_clip;
         let title = if saving { t::overlay_clip_saving() } else { t::overlay_clip_last(clip_len(shown).as_ref()) };
         let big = card("overlay-clip", !saving)
@@ -1424,7 +1429,7 @@ impl Overlay {
             .when(!replay.on || saving, |d| d.opacity(0.55))
             .when(!saving, |d| d.on_click(click(on, Act::Clip)))
             .child(if saving { saving_button().into_any_element() } else { record_button(fill, replay.on).into_any_element() })
-            .child(words(title, if replay.on { t::overlay_clip_sub(quality) } else { t::overlay_clip_off() }))
+            .child(words(title, if replay.on { t::overlay_clip_sub(&quality) } else { t::overlay_clip_off() }))
             .child(caps(super::key_caps(super::Key::Clip)));
         let alone = stacked || !crate::capture::REPLAY;
         let shot = card("overlay-shot", true)
@@ -1435,7 +1440,9 @@ impl Overlay {
             .child(words(t::overlay_screenshot(), t::overlay_shot_sub()))
             .when(!phone, |d| d.child(caps(super::key_caps(super::Key::Shot))));
         let lengths = layout::Replay::LENGTHS.iter().map(|&s| (clip_len(s), replay.secs == s, Act::Replay(ReplayAct::Secs(s)))).collect();
-        let qualities = layout::Replay::QUALITIES.iter().enumerate().map(|(i, q)| (SharedString::from(*q), replay.quality as usize == i, Act::Replay(ReplayAct::Quality(i as u8)))).collect();
+        let choose = |open: bool, pick: ReplayAct| if open { Act::Replay(pick) } else { Act::Lock(true) };
+        let heights = layout::Replay::HEIGHTS.iter().map(|&h| (SharedString::from(format!("{h}p")), records.height == h, choose(premium || h <= layout::Replay::FREE.0, ReplayAct::Height(h)))).collect(); // i18n-exempt: video modes
+        let rates = layout::Replay::RATES.iter().map(|&f| (SharedString::from(format!("{f} fps")), records.fps == f, choose(premium || f <= layout::Replay::FREE.1, ReplayAct::Fps(f)))).collect(); // i18n-exempt: video modes
         // Narrow, each control takes its own row under its label.
         let line = |label: SharedString, control: AnyElement| {
             div()
@@ -1460,11 +1467,12 @@ impl Overlay {
                     .items_center()
                     .justify_between()
                     .gap(px(12.))
-                    .child(div().flex_1().min_w_0().flex().flex_col().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_instant_replay())).child(div().text_size(px(12.5)).line_height(px(17.)).text_color(white_a(0.5)).child(t::overlay_memory(replay.megabytes()))))
+                    .child(div().flex_1().min_w_0().flex().flex_col().child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::overlay_instant_replay())).child(div().text_size(px(12.5)).line_height(px(17.)).text_color(white_a(0.5)).child(t::overlay_memory(records.megabytes()))))
                     .child(div().flex_shrink_0().child(switch("overlay-replay-on", replay.on, Act::Replay(ReplayAct::On(!replay.on)), on))),
             )
             .child(line(t::overlay_length(), segments("overlay-len", lengths, narrow, on)))
-            .child(line(t::overlay_quality(), segments("overlay-quality", qualities, narrow, on)));
+            .child(line(t::overlay_resolution(), segments("overlay-resolution", heights, narrow, on)))
+            .child(line(t::overlay_framerate(), segments("overlay-framerate", rates, narrow, on)));
         div()
             .id("overlay-capture")
             .size_full()

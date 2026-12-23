@@ -26,7 +26,7 @@ pub const REPLAY: bool = cfg!(any(target_os = "linux", target_os = "macos", wind
 /// A game held in replay: since when its ring has been filling, at what quality and length.
 struct Held {
     since: Instant,
-    quality: u8,
+    picture: (u32, u32),
     secs: u32,
 }
 
@@ -47,6 +47,8 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
     if !REPLAY {
         return;
     }
+    // Every recording starts here, so this is where the free limit holds.
+    let cfg = &cfg.effective(layout::premium());
     let was = RECORDING.with(|r| r.borrow().contains_key(label));
     if !cfg.on && !was {
         return;
@@ -58,14 +60,14 @@ pub fn configure(label: &str, cfg: &layout::Replay) {
             return;
         }
         let now = Instant::now();
-        let held = r.entry(label.to_string()).or_insert(Held { since: now, quality: cfg.quality, secs: cfg.secs });
+        let held = r.entry(label.to_string()).or_insert(Held { since: now, picture: (cfg.height, cfg.fps), secs: cfg.secs });
         // A new quality starts the ring over; a longer length keeps only what the shorter held.
-        if held.quality != cfg.quality {
+        if held.picture != (cfg.height, cfg.fps) {
             held.since = now;
         } else if cfg.secs > held.secs {
             held.since = now - now.duration_since(held.since).min(Duration::from_secs(u64::from(held.secs)));
         }
-        held.quality = cfg.quality;
+        held.picture = (cfg.height, cfg.fps);
         held.secs = cfg.secs;
     });
     #[cfg(any(target_os = "linux", target_os = "macos", windows))]

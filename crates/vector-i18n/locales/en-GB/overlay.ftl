@@ -39,7 +39,8 @@ overlay-instant-replay = Instant replay
 # $mb is a whole number of megabytes.
 overlay-memory = About { $mb } MB of memory while you play
 overlay-length = Length
-overlay-quality = Quality
+overlay-resolution = Resolution
+overlay-framerate = Frame rate
 # $clips and $shots are folders, like “Movies › Vector Clips”.
 overlay-clips-where = Clips save to { $clips } · Screenshots to { $shots }
 overlay-library = Recent captures
@@ -50,7 +51,7 @@ overlay-delete-failed = Couldn’t delete that file
 overlay-background = Background
 overlay-game-opacity = Opacity
 overlay-premium-title = Full Premium Access
-overlay-premium-text = Pin panels over your game and place widgets anywhere, at any size.
+overlay-premium-text = Pin panels over your game, place widgets anywhere at any size, and record clips above 720p or at 60 fps.
 overlay-badge-vfor = V for Vector Badge 2025
 overlay-badge-bughunter = Bug Hunter Tier 3
 overlay-premium-free = Layouts for each game, snap spots and showing or hiding widgets are free for everyone.
