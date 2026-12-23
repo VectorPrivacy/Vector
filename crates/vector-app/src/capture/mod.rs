@@ -100,7 +100,8 @@ pub fn hear(label: &str, replay: Option<&std::sync::Arc<replay::Replay>>) {
 }
 
 /// A page's audio message into its game's replay. Malformed or unheard messages are dropped.
-pub fn heard(label: &str, body: &str) {
+/// True when the page has just loaded and its tap needs turning on.
+pub fn heard(label: &str, body: &str) -> bool {
     #[cfg(any(target_os = "macos", windows))]
     {
         use base64::Engine as _;
@@ -112,12 +113,14 @@ pub fn heard(label: &str, body: &str) {
             rate: u32,
             pcm: String,
         }
-        let Some(r) = EARS.lock().ok().and_then(|e| e.as_ref()?.get(label)?.upgrade()) else { return };
-        let Ok(c) = serde_json::from_str::<Chunk>(body) else { return };
-        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(c.pcm) else { return };
+        let Some(r) = EARS.lock().ok().and_then(|e| e.as_ref()?.get(label)?.upgrade()) else { return false };
+        let Ok(c) = serde_json::from_str::<Chunk>(body) else {
+            return serde_json::from_str::<serde_json::Value>(body).is_ok_and(|v| v["ready"] == true);
+        };
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(c.pcm) else { return false };
         // A tenth of a second at most per message: a page can't flood the ring.
         if bytes.len() > 48_000 * 4 || !(8_000..=96_000).contains(&c.rate) {
-            return;
+            return false;
         }
         let pcm: Vec<i16> = bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
         r.push_audio(c.source, c.rate, &pcm);
@@ -252,4 +255,21 @@ pub fn write_png_bgra(path: &std::path::Path, bgra: &[u8], w: usize, h: usize, s
 fn stamp() -> String {
     // device-clock: a file name for the person, in their own time
     chrono::Local::now().format("%Y-%m-%d %H.%M.%S").to_string()
+}
+
+#[cfg(all(test, any(target_os = "macos", windows)))]
+mod ear_tests {
+    use super::*;
+
+    #[test]
+    fn a_page_that_loads_during_replay_is_switched_on_again() {
+        const HELLO: &str = r#"{"vectorAudio":0,"ready":true}"#;
+        let replay = replay::Replay::new(replay::Spec { secs: 30, max: (1280, 720), fps: 30, kbps: 4000 });
+        assert!(!heard("ear-test", HELLO), "no replay, no tap");
+        hear("ear-test", Some(&replay));
+        assert!(heard("ear-test", HELLO));
+        assert!(!heard("ear-test", r#"{"vectorAudio":1,"rate":48000,"pcm":"AAAAAA=="}"#));
+        hear("ear-test", None);
+        assert!(!heard("ear-test", HELLO));
+    }
 }

@@ -4,6 +4,7 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
 use windows::Win32::Media::Audio::{
@@ -43,9 +44,7 @@ pub fn start(pid: u32, replay: Weak<Replay>) -> Option<Loopback> {
         .spawn(move || {
             // SAFETY: balanced below on this thread.
             let com = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.is_ok();
-            if let Err(e) = hear(pid, &replay, &flag) {
-                log::info!("program sound unavailable: {e}");
-            }
+            keep_hearing(pid, &replay, &flag);
             if com {
                 // SAFETY: pairs the CoInitializeEx above.
                 unsafe { CoUninitialize() };
@@ -53,6 +52,22 @@ pub fn start(pid: u32, replay: Weak<Replay>) -> Option<Loopback> {
         })
         .ok()?;
     Some(Loopback { stop })
+}
+
+/// Listens again whenever the stream fails, as it can when audio devices change.
+fn keep_hearing(pid: u32, replay: &Weak<Replay>, stop: &AtomicBool) {
+    let (mut wait, mut said) = (Duration::from_secs(1), None);
+    while !stop.load(Ordering::Acquire) && replay.strong_count() > 0 {
+        let began = Instant::now();
+        let Err(e) = hear(pid, replay, stop) else { break };
+        if said != Some(e.code()) {
+            log::warn!("program sound lost, retrying: {e}");
+            said = Some(e.code());
+        }
+        // A stream that ran a while earns a prompt retry; one that never starts backs off.
+        wait = if began.elapsed() > Duration::from_secs(30) { Duration::from_secs(1) } else { (wait * 2).min(Duration::from_secs(30)) };
+        std::thread::park_timeout(wait);
+    }
 }
 
 #[implement(IActivateAudioInterfaceCompletionHandler)]
@@ -91,7 +106,7 @@ fn hear(pid: u32, replay: &Weak<Replay>, stop: &AtomicBool) -> windows::core::Re
     let handler: IActivateAudioInterfaceCompletionHandler = Activated(tx).into();
     // SAFETY: `params` and `prop` outlive the activation, which completes before `rx` answers.
     let op = unsafe { ActivateAudioInterfaceAsync(VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK, &IAudioClient::IID, Some(&*prop), &handler)? };
-    if rx.recv_timeout(std::time::Duration::from_secs(5)).is_err() {
+    if rx.recv_timeout(Duration::from_secs(5)).is_err() {
         return Err(windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL));
     }
     let mut hr = windows::core::HRESULT(0);

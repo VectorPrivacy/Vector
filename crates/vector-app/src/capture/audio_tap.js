@@ -132,4 +132,6 @@
             if (on) document.querySelectorAll('audio,video').forEach(function (el) { if (!el.paused) route(el); });
         },
     }) });
+    // A fresh document starts off: ask to be switched on again if replay is running.
+    ipc(JSON.stringify({ vectorAudio: 0, ready: true }));
 })();

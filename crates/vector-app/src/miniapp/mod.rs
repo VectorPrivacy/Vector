@@ -323,7 +323,11 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         tauri::async_runtime::spawn(async move { lobby(&npub, &topic, true).await });
     });
     host::start(|e| match e {
-        Event::Ipc(label, body) if body.starts_with("{\"vectorAudio\"") => crate::capture::heard(&label, &body),
+        Event::Ipc(label, body) if body.starts_with("{\"vectorAudio\"") => {
+            if crate::capture::heard(&label, &body) {
+                host::eval(&label, crate::capture::tap_js(true));
+            }
+        }
         Event::Ipc(label, body) => {
             // spawn-detached: an IPC call from a Mini App window is a command, unbound as one.
             tauri::async_runtime::spawn(answer(label, body));
