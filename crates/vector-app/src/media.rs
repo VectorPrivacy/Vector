@@ -326,7 +326,7 @@ pub struct Media {
     /// Mini App packages' cards by attachment id: None while read, or unreadable.
     pub xdc: HashMap<String, Option<crate::miniapp::Info>>,
     pub xdc_queue: Vec<(String, Source)>,
-    /// Mini App instances whose stored summary and document to read.
+    /// Mini App instances whose stored document name to read.
     pub xdc_card_queue: Vec<String>,
     /// Mini Apps shared as links, by message and link, and the cache probes waiting to go.
     pub xdc_urls: HashMap<String, crate::attachments::XdcUrl>,
@@ -369,8 +369,7 @@ pub struct Media {
 /// A Mini App session as its card reports it.
 #[derive(Clone, Default)]
 pub struct XdcLive {
-    /// The app's `summary` and `document`, newest wins; `card_read` once they've been read.
-    pub summary: Option<String>,
+    /// The app's `document`, newest wins; `card_read` once it's been read.
     pub document: Option<String>,
     pub card_read: bool,
     pub active: bool,

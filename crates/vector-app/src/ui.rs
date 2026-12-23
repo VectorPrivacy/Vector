@@ -7491,13 +7491,13 @@ impl VectorApp {
         }
     }
 
-    /// Mini App cards' summaries and document names, as their instances last stored them.
+    /// Mini App cards' document names, as their instances last stored them.
     fn read_cards(&mut self, topics: Vec<String>, cx: &mut Context<Self>) {
         let rx = backend::run(async move {
             topics
                 .into_iter()
                 .filter_map(|t| vector_core::db::xdc_state::instance(&t).ok().flatten())
-                .map(|i| (i.topic, i.summary, i.document))
+                .map(|i| (i.topic, i.document))
                 .collect::<Vec<_>>()
         });
         cx.spawn(async move |this, cx| {
@@ -7505,10 +7505,10 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 let mut media = this.media.borrow_mut();
                 let mut changed = false;
-                for (topic, summary, document) in cards {
+                for (topic, document) in cards {
                     let live = media.xdc_live.entry(topic).or_default();
-                    changed |= live.summary != summary || live.document != document;
-                    (live.summary, live.document) = (summary, document);
+                    changed |= live.document != document;
+                    live.document = document;
                 }
                 drop(media);
                 if changed {
@@ -13683,7 +13683,7 @@ fn xdc_info_row(ctx: &timeline::Ctx, index: usize, info: &vector_core::xdc_state
             act(&app, timeline::Act::OpenApp(app.clone(), href.clone()), w, cx)
         }
     };
-    let author = if m.mine { String::new() } else { m.npub.clone().unwrap_or_default() };
+    let author = if m.mine { ctx.store.my_npub.clone() } else { m.npub.clone().unwrap_or_default() };
     let label = div()
         .id(SharedString::from(format!("xdc-info-{}", m.id)))
         .flex()

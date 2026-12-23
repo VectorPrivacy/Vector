@@ -1260,21 +1260,7 @@ fn file_box_on(
                 .child(title),
         );
         match live.as_ref().filter(|_| state == FileState::Local && label.is_none()) {
-            Some(live) => text
-                .when_some(live.summary.as_ref().filter(|s| !s.is_empty()), |t, s| {
-                    t.child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(px(12.))
-                            .line_height(px(15.))
-                            .text_color(white_a(0.7))
-                            .whitespace_nowrap()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .child(crate::kit::one_line(s).into_owned()),
-                    )
-                })
-                .child(session_line(ctx, live)),
+            Some(live) => text.child(session_line(ctx, live)),
             None => text.child(
                 div()
                     .mt(px(3.))

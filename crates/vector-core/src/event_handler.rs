@@ -1060,6 +1060,41 @@ mod received_wrap_deletion_tests {
 }
 
 #[cfg(test)]
+mod own_xdc_info_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn our_own_info_line_lands_in_the_dm_it_was_posted_to() {
+        let _guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let keys = Keys::generate();
+        let me = keys.public_key();
+        let account = me.to_bech32().unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        std::fs::create_dir_all(crate::db::shared_test_data_dir().join(&account)).unwrap();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        crate::state::set_my_public_key(me);
+
+        let peer = Keys::generate().public_key();
+        let line = crate::xdc_state::ChatFields { uid: "u".into(), ms: 1, info: Some("rode Coast".into()), ..Default::default() };
+        let body = crate::xdc_state::InfoBody { topic: "t".into(), updates: vec![line] };
+        let rumor = crate::xdc_state::dm::info_rumor(me, peer, &"ab".repeat(32), &body, None, 1_700_000_000_000).unwrap();
+        let wrap = EventBuilder::new(Kind::GiftWrap, "").finalize(&keys).unwrap();
+        let prepared = finish_prepare(&wrap, Ok(UnwrappedGift { rumor, sender: me }), 0, me);
+        assert!(commit_prepared_event(prepared, true, &NoOpEventHandler).await);
+
+        let st = crate::state::STATE.lock().await;
+        assert!(st.get_chat(&account).is_none(), "not Notes to Self");
+        let chat = st.get_chat(&peer.to_bech32().unwrap()).expect("the peer's DM");
+        assert_eq!(chat.messages.last().unwrap().to_message(&st.interner).content, "rode Coast");
+        drop(st);
+        crate::db::close_database();
+    }
+}
+
+#[cfg(test)]
 mod invite_expiry_tests {
     use super::*;
 
