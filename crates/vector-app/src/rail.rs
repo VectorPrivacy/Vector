@@ -440,6 +440,7 @@ fn keyed_item(store: &Store, shared: &Shared, replays: bool, com: &Community, op
             None => div().into_any_element(),
         }
     })
+    .pure()
     .into_any_element()
 }
 
