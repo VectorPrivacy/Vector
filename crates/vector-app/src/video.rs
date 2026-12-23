@@ -492,13 +492,13 @@ impl Videos {
 
     /// The seek bar is held at `ms`: the picture there shows as soon as it decodes, in silence.
     /// Call it on every move; a web video shows only what has downloaded.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[allow(dead_code)]
     pub fn scrub_to(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
         self.drag_seek(att, input, ms);
     }
 
     /// The seek bar let go at `ms`: playback carries on from there if it was playing.
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[allow(dead_code)]
     pub fn scrub_end(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
         let held = input.clone();
         self.land(att, input, ms);
