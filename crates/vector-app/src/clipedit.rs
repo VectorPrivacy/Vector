@@ -148,8 +148,10 @@ pub struct ClipEditor {
     grab: f32,
     /// The preview is playing the kept part round and round.
     looping: bool,
-    /// Where the preview is to go once the picture it was last sent for arrives.
-    pending: Option<Micros>,
+    /// The time the preview was last sent to.
+    shown: Micros,
+    /// Playing resumes when the held playhead is let go.
+    resume: bool,
     /// The playhead, in microseconds.
     head: Micros,
     saving: Option<Saving>,
@@ -212,7 +214,8 @@ impl ClipEditor {
             drag: None,
             grab: 0.,
             looping: false,
-            pending: None,
+            shown: 0,
+            resume: false,
             head: 0,
             saving: None,
             failed: false,
@@ -235,31 +238,24 @@ impl ClipEditor {
         AudioInputSpec::File(self.path.clone())
     }
 
-    fn duration_ms(&self) -> u64 {
-        self.videos.clip(KEY).map_or(0, |c| c.duration())
+    /// The preview's time for `at`, a millisecond in: the player counts whole ones.
+    fn preview_ms(at: Micros) -> u64 {
+        at as u64 / 1000 + 1
     }
 
-    /// Shows the picture on screen at `at`, and plays on from there.
+    /// Shows the picture on screen at `at`: live under a held handle, else to play on from.
     fn seek(&mut self, at: Micros) {
-        self.head = at;
-        self.pending = Some(at);
-    }
-
-    /// Sends the preview where it was last asked to go.
-    fn flush(&mut self) {
-        let total = self.duration_ms();
-        let Some(at) = self.pending.filter(|_| total > 0) else { return };
-        self.pending = None;
-        // A millisecond in: the player counts whole ones.
-        let f = (at as u64 / 1000 + 1).min(total) as f32 / total as f32;
-        let input = self.input();
-        self.videos.act(KEY, Some(input.clone()), Act::Seek(f, false));
-        self.videos.act(KEY, Some(input), Act::Seek(f, true));
+        (self.head, self.shown) = (at, at);
+        let input = Some(self.input());
+        if self.drag.is_some() {
+            self.videos.scrub_to(KEY, input, Self::preview_ms(at));
+        } else {
+            self.videos.scrub_end(KEY, input, Self::preview_ms(at));
+        }
     }
 
     fn play(&mut self) {
         self.looping = true;
-        self.flush();
         if self.videos.playing().is_none() {
             let input = self.input();
             self.videos.act(KEY, Some(input), Act::Toggle);
@@ -293,15 +289,12 @@ impl ClipEditor {
                 this.update(cx, |e, cx| {
                     e.videos.probed(att, info);
                     e.videos.size_for(KEY, (1280., 720.));
-                    e.seek(0);
+                    e.seek(e.shown);
                     cx.notify();
                 })
                 .ok();
             })
             .detach();
-        }
-        if !self.videos.seeking(KEY) {
-            self.flush();
         }
         let next = self.videos.tick();
         for old in std::mem::take(&mut self.videos.retired) {
@@ -321,7 +314,7 @@ impl ClipEditor {
             }
         }
         // Every frame while anything moves: the playhead runs on where the picture holds still.
-        if self.looping || self.pending.is_some() || next.is_some_and(|d| d.is_zero()) {
+        if self.looping || next.is_some_and(|d| d.is_zero()) {
             window.request_animation_frame();
         }
     }
@@ -360,6 +353,7 @@ impl ClipEditor {
     }
 
     fn press(&mut self, grip: Grip, grab: f32, at: Micros, cx: &mut Context<Self>) {
+        self.resume = grip == Grip::Head && self.looping;
         self.pause();
         self.drag = Some(grip);
         self.grab = grab;
@@ -373,9 +367,16 @@ impl ClipEditor {
     }
 
     fn release(&mut self, cx: &mut Context<Self>) {
-        if self.drag.take().is_some() {
-            cx.notify();
+        if self.drag.take().is_none() {
+            return;
         }
+        let input = Some(self.input());
+        self.videos.scrub_end(KEY, input, Self::preview_ms(self.shown));
+        // Outside what's kept, playing would only jump back to the start.
+        if std::mem::take(&mut self.resume) && self.head >= self.range.start && self.head < self.range.end {
+            self.play();
+        }
+        cx.notify();
     }
 
     /// The active end a picture, or a second, earlier or later.

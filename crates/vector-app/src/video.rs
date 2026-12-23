@@ -492,13 +492,13 @@ impl Videos {
 
     /// The seek bar is held at `ms`: the picture there shows as soon as it decodes, in silence.
     /// Call it on every move; a web video shows only what has downloaded.
-    #[allow(dead_code)]
+    #[cfg_attr(not(all(feature = "video", not(target_family = "wasm"))), allow(dead_code))]
     pub fn scrub_to(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
         self.drag_seek(att, input, ms);
     }
 
     /// The seek bar let go at `ms`: playback carries on from there if it was playing.
-    #[allow(dead_code)]
+    #[cfg_attr(not(all(feature = "video", not(target_family = "wasm"))), allow(dead_code))]
     pub fn scrub_end(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
         let held = input.clone();
         self.land(att, input, ms);
@@ -767,11 +767,6 @@ impl Videos {
                 let _ = e.pause(id);
             }
         }
-    }
-
-    /// A seek whose picture hasn't arrived: another sent now would only restart the decoder.
-    pub fn seeking(&self, att: &str) -> bool {
-        self.clips.get(att).and_then(|c| c.play.as_ref()).is_some_and(|p| p.fresh && !p.ended)
     }
 
     /// The clip playing now, if any.
