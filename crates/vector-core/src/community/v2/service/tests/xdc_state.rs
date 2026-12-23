@@ -206,3 +206,28 @@ async fn info_lines_collapse_like_delta_chat_and_the_card_keeps_the_newest_summa
     assert_eq!(card.message_id, app);
     assert_eq!(lines(&ch).await.len(), 5, "a summary alone adds no line");
 }
+
+#[tokio::test]
+async fn our_own_info_line_reaches_the_ui_as_it_is_sent() {
+    struct Heard(std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>);
+    impl crate::traits::EventEmitter for Heard {
+        fn emit(&self, event: &str, payload: serde_json::Value) {
+            if let Some(text) = payload["message"]["content"].as_str() {
+                self.0.lock().unwrap().push((event.to_string(), text.to_string()));
+            }
+        }
+    }
+    let (bed, _owner, _x, community) = v2_bed_with_admin("Heard").await;
+    let ch = create_public_channel(&bed.relay, &held(&community), "table").await.unwrap();
+    let app = send_chat_message(&bed.relay, &held(&community), &ch, "app", None, &[], vec![]).await.unwrap();
+    let heard = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    crate::traits::set_event_emitter(Box::new(Heard(heard.clone())));
+    let t = topic();
+    for (uid, text) in [("1", "rode Coast"), ("2", "rode Coast faster")] {
+        let body = crate::xdc_state::InfoBody { topic: t.clone(), updates: vec![info(uid, text, None)] };
+        send_xdc_info(&bed.relay, &held(&community), &ch, &app, &body, None).await.unwrap();
+    }
+    let heard = heard.lock().unwrap().clone();
+    assert!(heard.contains(&("message_new".into(), "rode Coast".into())), "{heard:?}");
+    assert!(heard.contains(&("message_update".into(), "rode Coast faster".into())), "{heard:?}");
+}
