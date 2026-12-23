@@ -1041,7 +1041,7 @@ impl VectorCore {
         // Bounded by progress, not by a deadline: any rate finishes, a stall fails over.
         let client = crate::net::build_http_client_with_options(
             None,
-            Some(crate::net::transfer_stall()),
+            Some(crate::net::download_stall()),
             true,
         )
         .map_err(DownloadError::Unreachable)?;
@@ -1049,6 +1049,8 @@ impl VectorCore {
         // Waits for the network to come back after a switch; bounded so a flapping network can't
         // hold the download forever.
         let mut network_waits = 0u8;
+        // Attempts spent on the current source.
+        let mut retries = 0u8;
         // Whether every source answered: only then is a failure the message's own.
         let mut all_answered = true;
         let mut candidates: Vec<String> = vec![attachment.url.clone()];
@@ -1071,6 +1073,7 @@ impl VectorCore {
             macro_rules! next_source {
                 () => {{
                     log_net_fail!("[Download] source failed ({}): {}", url, last_err);
+                    retries = 0;
                     if i == candidates.len() && !hash_swap_tried {
                         hash_swap_tried = true;
                         let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
@@ -1085,6 +1088,18 @@ impl VectorCore {
             if let Err(e) = crate::net::validate_url_not_private(&url) {
                 last_err = e.to_string();
                 next_source!();
+            }
+            // A retry rides HTTP/1.1, whose pool can't hold the connection that just failed.
+            macro_rules! retry {
+                ($why:expr) => {{
+                    if retries < crate::net::DOWNLOAD_RETRIES {
+                        retries += 1;
+                        log_net_fail!("[Download] retry {} ({}): {}", retries, url, $why);
+                        crate::net::retry_pause(retries).await;
+                        i -= 1;
+                        continue 'sources;
+                    }
+                }};
             }
             macro_rules! network_changed {
                 ($e:expr) => {{
@@ -1101,16 +1116,29 @@ impl VectorCore {
                     }
                 }};
             }
-            let resp = match crate::net::proxied_request(&client, reqwest::Method::GET, &url).await.send().await {
+            let fresh;
+            let attempt = if retries == 0 {
+                &client
+            } else {
+                fresh = client.http1_only();
+                &fresh
+            };
+            let resp = match crate::net::proxied_request(attempt, reqwest::Method::GET, &url).await.send().await {
                 Ok(r) => r,
                 Err(e) => {
                     network_changed!(e);
-                    last_err = format!("download: {e}");
+                    if e.is_flaky() {
+                        retry!(e.detail());
+                    }
+                    last_err = format!("download: {}", e.detail());
                     all_answered = false;
                     next_source!();
                 }
             };
             if !resp.status().is_success() {
+                if crate::net::retryable_status(resp.status().as_u16()) {
+                    retry!(resp.status());
+                }
                 last_err = format!("download failed: HTTP {}", resp.status());
                 all_answered = false;
                 next_source!();
@@ -1133,7 +1161,7 @@ impl VectorCore {
                 }
                 // A browser's fetch has no read timeout: a body that goes silent fails over here instead.
                 #[cfg(target_arch = "wasm32")]
-                let next = match crate::rt::time::timeout(crate::transport::budget(crate::transport::Op::HttpRead, crate::net::transfer_stall()), stream.next()).await {
+                let next = match crate::rt::time::timeout(crate::transport::budget(crate::transport::Op::HttpRead, crate::net::download_stall()), stream.next()).await {
                     Ok(next) => next,
                     Err(_) => {
                         last_err = "read body: stalled".to_string();
@@ -1148,7 +1176,10 @@ impl VectorCore {
                     Ok(c) => c,
                     Err(e) => {
                         network_changed!(e);
-                        last_err = format!("read body: {e}");
+                        if e.is_flaky() {
+                            retry!(e.detail());
+                        }
+                        last_err = format!("read body: {}", e.detail());
                         all_answered = false;
                         next_source!();
                     }

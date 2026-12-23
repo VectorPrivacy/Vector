@@ -178,7 +178,7 @@ pub async fn download_to_file(
 ) -> Result<u64, &'static str> {
     crate::net::validate_url_not_private(content_url)?;
     let crate::net::Egress { url, auth } = crate::net::egress(content_url).await;
-    let client = crate::net::build_http_client_with_options(None, Some(crate::net::transfer_stall()), true)
+    let client = crate::net::build_http_client_with_options(None, Some(crate::net::download_stall()), true)
         .map_err(|_| "Failed to create HTTP client")?;
     fetch_into(&client, &url, auth.as_ref(), part, declared, progress).await
 }
@@ -209,6 +209,9 @@ pub(crate) async fn fetch_into(
     // ready, spending no pass.
     let mut passes = 0;
     let mut network_waits = 0u8;
+    let mut retries = 0u8;
+    // A retry rides HTTP/1.1, whose pool can't hold the connection that just failed.
+    let mut client = client.clone();
     while passes < 2 {
         passes += 1;
         if !progress(at.offset, at.total) {
@@ -225,10 +228,17 @@ pub(crate) async fn fetch_into(
         let res = match request.send().await {
             Ok(r) => r,
             Err(e) => {
-                crate::log_warn!("[AttachmentDownload] request failed for {}: {}", url, e);
+                crate::log_net_fail!("[AttachmentDownload] request failed for {}: {}", url, e.detail());
                 if e.is_transient() && network_waits < 8 && crate::net::wait_after(&e).await.is_ok() {
                     network_waits += 1;
                     passes -= 1;
+                    continue;
+                }
+                if e.is_flaky() && retries < crate::net::DOWNLOAD_RETRIES {
+                    retries += 1;
+                    passes -= 1;
+                    client = client.http1_only();
+                    crate::net::retry_pause(retries).await;
                     continue;
                 }
                 return Err("Failed to download");
@@ -263,7 +273,13 @@ pub(crate) async fn fetch_into(
                 continue;
             }
             _ => {
-                crate::log_debug!("[AttachmentDownload] HTTP {} for {}", status, url);
+                crate::log_net_fail!("[AttachmentDownload] HTTP {} for {}", status, url);
+                if crate::net::retryable_status(status) && retries < crate::net::DOWNLOAD_RETRIES {
+                    retries += 1;
+                    passes -= 1;
+                    crate::net::retry_pause(retries).await;
+                    continue;
+                }
                 return Err("Media server returned an error status");
             }
         };
@@ -300,10 +316,17 @@ pub(crate) async fn fetch_into(
             let chunk = match item {
                 Ok(c) => c,
                 Err(e) => {
-                    crate::log_warn!("[AttachmentDownload] stream interrupted for {}: {}", url, e);
+                    crate::log_net_fail!("[AttachmentDownload] stream interrupted for {}: {}", url, e.detail());
                     let _ = settle(&mut file, part, Checkpoint { offset: written, total }).await;
                     if e.is_transient() && network_waits < 8 && crate::net::wait_after(&e).await.is_ok() {
                         network_waits += 1;
+                        resume = true;
+                        break;
+                    }
+                    if e.is_flaky() && retries < crate::net::DOWNLOAD_RETRIES {
+                        retries += 1;
+                        client = client.http1_only();
+                        crate::net::retry_pause(retries).await;
                         resume = true;
                         break;
                     }
@@ -604,11 +627,11 @@ mod tests {
     #[tokio::test]
     async fn a_cut_download_resumes_from_its_checkpoint() {
         let body = blob(300_000);
-        let (url, ranges) = serve(body.clone(), 1, 120_000).await;
+        // The first try and both retries stop short.
+        let (url, ranges) = serve(body.clone(), 3, 40_000).await;
         let dir = tempfile::tempdir().unwrap();
         let part = dir.path().join("x.part");
         let mut progress = |_: u64, _: Option<u64>| true;
-        // The first answer stops short: the bytes so far stay behind a checkpoint.
         assert!(fetch_into(&client(), &url, None, &part, Some(body.len() as u64), &mut progress).await.is_err());
         let at = read_checkpoint(&part).expect("a checkpoint after the cut");
         assert_eq!(at.offset, 120_000);
@@ -616,7 +639,19 @@ mod tests {
         let n = fetch_into(&client(), &url, None, &part, Some(body.len() as u64), &mut progress).await.unwrap();
         assert_eq!(n, body.len() as u64);
         assert_eq!(std::fs::read(&part).unwrap(), body);
-        assert_eq!(*ranges.lock().unwrap(), vec![0, 120_000]);
+        assert_eq!(*ranges.lock().unwrap(), vec![0, 40_000, 80_000, 120_000]);
+    }
+
+    #[tokio::test]
+    async fn a_connection_that_drops_once_is_retried() {
+        let body = blob(100_000);
+        let (url, ranges) = serve(body.clone(), 1, 0).await;
+        let dir = tempfile::tempdir().unwrap();
+        let part = dir.path().join("r.part");
+        let mut go = |_: u64, _: Option<u64>| true;
+        fetch_into(&client(), &url, None, &part, None, &mut go).await.unwrap();
+        assert_eq!(std::fs::read(&part).unwrap(), body);
+        assert_eq!(ranges.lock().unwrap().len(), 2);
     }
 
     #[tokio::test]

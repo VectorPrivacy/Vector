@@ -1041,6 +1041,16 @@ async fn publish_chat_tracked<T: Transport + ?Sized>(
                 };
                 if let Some(outcome) = outcome {
                     super::inbound::persist_chat(&channel_hex, &outcome).await;
+                    // Nobody else paints a Mini App's info line: the relay's copy dedups against this one.
+                    if matches!(event, chat::ChatEvent::XdcInfo { .. }) {
+                        match &outcome {
+                            super::inbound::ChatPersist::New(m) => crate::traits::emit_message_new(&channel_hex, m),
+                            super::inbound::ChatPersist::Updated { message, .. } => {
+                                crate::traits::emit_message_update(&channel_hex, &message.id, &mut message.clone()).await
+                            }
+                            _ => {}
+                        }
+                    }
                     if let Some((target_hex, opened)) = own_echo_pin_duty(&outcome, &event) {
                         spawn_pin_duty(&channel_hex, &target_hex, Some(opened));
                     }
