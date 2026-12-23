@@ -1,8 +1,8 @@
-//! Cuts a video to a range without re-encoding it: whole pictures are copied from the first
-//! IDR at or after the start, and only the pictures before that IDR are encoded again. Nothing
-//! outside the range is written, so no player can bring it back.
+//! Cuts a video to a range. A start on a keyframe copies the pictures as they are; any other
+//! encodes the whole range with one encoder, since a track whose decoder settings change part
+//! way through does not play everywhere. Nothing outside the range is written, so no player
+//! can bring it back.
 
-use std::collections::VecDeque;
 use std::path::Path;
 
 use ffmpeg_next as ffmpeg;
@@ -46,7 +46,7 @@ impl<E: std::fmt::Display> From<E> for Error {
 
 #[derive(Debug)]
 pub struct Cut {
-    /// Pictures encoded again; the rest were copied.
+    /// Pictures encoded again; a cut is all one or all the other.
     pub encoded: usize,
     pub copied: usize,
 }
@@ -73,14 +73,12 @@ struct Source {
     avc: Option<Avc>,
 }
 
-/// An H.264 stream's `avcC`.
-#[derive(Clone)]
+/// An H.264 stream's `avcC`, as far as cutting needs it.
 struct Avc {
+    /// The bytes each NAL unit's length takes.
     length: usize,
-    sps: Vec<Vec<u8>>,
-    pps: Vec<Vec<u8>>,
-    /// The High-profile extension bytes, kept as they were.
-    ext: Vec<u8>,
+    /// One sequence and one picture parameter set: a stream every player follows.
+    plain: bool,
 }
 
 impl Avc {
@@ -89,40 +87,12 @@ impl Avc {
             return None;
         }
         let length = usize::from(d[4] & 3) + 1;
-        let mut at = 5;
-        let mut sets = |mask: u8| -> Option<Vec<Vec<u8>>> {
-            let n = *d.get(at)? & mask;
-            at += 1;
-            (0..n)
-                .map(|_| {
-                    let len = usize::from(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]));
-                    let set = d.get(at + 2..at + 2 + len)?.to_vec();
-                    at += 2 + len;
-                    Some(set)
-                })
-                .collect()
-        };
-        let sps = sets(0x1f)?;
-        let pps = sets(0xff)?;
-        Some(Avc { length, sps, pps, ext: d[at..].to_vec() })
-    }
-
-    fn write(&self) -> Vec<u8> {
-        let first = &self.sps[0];
-        // The strictest level of any set, so no decoder sizes itself too small.
-        let level = self.sps.iter().filter_map(|s| s.get(3)).copied().max().unwrap_or(0);
-        let mut d = vec![1, first[1], first[2], level, 0xfc | (self.length as u8 - 1), 0xe0 | self.sps.len() as u8];
-        for s in &self.sps {
-            d.extend_from_slice(&(s.len() as u16).to_be_bytes());
-            d.extend_from_slice(s);
+        let sps = usize::from(d[5] & 0x1f);
+        let mut at = 6;
+        for _ in 0..sps {
+            at += 2 + usize::from(u16::from_be_bytes([*d.get(at)?, *d.get(at + 1)?]));
         }
-        d.push(self.pps.len() as u8);
-        for p in &self.pps {
-            d.extend_from_slice(&(p.len() as u16).to_be_bytes());
-            d.extend_from_slice(p);
-        }
-        d.extend_from_slice(&self.ext);
-        d
+        Some(Avc { length, plain: sps == 1 && *d.get(at)? == 1 })
     }
 
     fn has_idr(&self, mut packet: &[u8]) -> bool {
@@ -155,7 +125,7 @@ impl Source {
         let stream = input.streams().best(media::Type::Video).ok_or(Error::Failed("no video".into()))?; // i18n-exempt: developer error
         let (video, tb) = (stream.index(), stream.time_base());
         let params = stream.parameters();
-        let avc = (params.id() == codec::Id::H264).then(|| Avc::parse(extradata(&params))).flatten().filter(|a| !a.sps.is_empty() && !a.pps.is_empty());
+        let avc = (params.id() == codec::Id::H264).then(|| Avc::parse(extradata(&params))).flatten();
         let audio = input.streams().filter(|s| s.parameters().medium() == media::Type::Audio).map(|s| s.index()).collect();
         let mut seen = Vec::new();
         let mut tail = 0;
@@ -198,6 +168,10 @@ impl Source {
         Index { frames, duration: if heard - seen > 100_000 { heard } else { seen } }
     }
 
+    fn parameters(&self, stream: usize) -> Result<codec::Parameters, Error> {
+        Ok(self.input.stream(stream).ok_or(Error::Failed("stream gone".into()))?.parameters()) // i18n-exempt: developer error
+    }
+
     fn rewind(&mut self) -> Result<(), Error> {
         self.input.seek(i64::MIN / 2, ..i64::MAX / 2)?;
         Ok(())
@@ -209,22 +183,9 @@ pub fn index(path: &Path) -> Result<Index, Error> {
     Ok(Source::open(path)?.index())
 }
 
-/// An access unit encoded here, waiting to be written.
-struct Encoded {
-    data: Vec<u8>,
-    /// From the cut's start, in the source's time base.
-    pts: i64,
-    key: bool,
-}
-
-struct Head {
-    frames: VecDeque<Encoded>,
-    sps: Vec<Vec<u8>>,
-    pps: Vec<Vec<u8>>,
-}
-
 /// Writes `[from, to)` of `src` to `dst` as an MP4, the picture on screen at `from` opening it.
-/// `dst` may be `src`: it is replaced only by a file that reads back whole. `progress` hears how far along it is, and stops it by returning false.
+/// `dst` may be `src`: it is replaced only by a file that reads back whole. `progress` hears
+/// how far along it is, and stops it by returning false.
 pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl FnMut(f32) -> bool) -> Result<Cut, Error> {
     let mut source = Source::open(src)?;
     let index = source.index();
@@ -235,42 +196,38 @@ pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl 
     if end <= first {
         return Err(Error::Failed("nothing in the range".into())); // i18n-exempt: developer error
     }
-    // Where copying can start: the first IDR inside the range, when the stream is one this can
-    // add pictures to.
-    let (width, height, format) = picture_of(&source)?;
-    let joinable = source.avc.is_some() && width % 2 == 0 && height % 2 == 0 && matches!(format, format::Pixel::YUV420P | format::Pixel::YUVJ420P);
-    let copy_from = joinable
-        .then(|| source.seen.iter().position(|s| s.idr && s.pts >= first && s.pts < end))
-        .flatten()
-        .filter(|&i| {
-            // Copying stops at the first picture past the end, losing any shown before it but
-            // stored after it. A few at the very end are fine; more, and everything is encoded.
-            let rest = &source.seen[i..];
-            let stop = rest.iter().position(|s| s.pts >= end).unwrap_or(rest.len());
-            rest[stop..].iter().filter(|s| s.pts < end).all(|s| (end - s.pts).rescale(source.tb, US) <= 200_000)
-        });
-    let copy_pts = copy_from.map(|i| source.seen[i].pts);
-    let encode_to = copy_pts.unwrap_or(end);
-
-    let head = if encode_to > first {
-        Some(encode(&mut source, lead, first, encode_to, &mut |f| progress(f * 0.8))?)
-    } else {
-        None
-    };
+    let copy_from = source.avc.as_ref().is_some_and(|a| a.plain).then(|| source.seen.iter().position(|s| s.idr && s.pts == first)).flatten().filter(|&i| {
+        // Copying stops at the first picture past the end, losing any shown before it but
+        // stored after it. A few at the very end are fine; more, and everything is encoded.
+        let rest = &source.seen[i..];
+        let stop = rest.iter().position(|s| s.pts >= end).unwrap_or(rest.len());
+        rest[stop..].iter().filter(|s| s.pts < end).all(|s| (end - s.pts).rescale(source.tb, US) <= 200_000)
+    });
 
     let part = dst.with_extension("mp4.part"); // i18n-exempt: file name
     if let Some(dir) = dst.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let wrote = write(&mut source, &part, first, end, copy_from, head, &mut |f| progress(0.8 + f * 0.15));
     let length = (end - first).rescale(source.tb, US);
+    let wrote = match copy_from {
+        Some(i) => copy(&mut source, &part, first, end, i, &mut |f| progress(f * 0.8)).map(|copied| (0, copied)),
+        None => {
+            let mut wrote = Err(Error::Failed("no encoder".into())); // i18n-exempt: developer error
+            // The hardware's first: one that won't open or gives out gives way to the next.
+            for kind in encoders() {
+                wrote = encode(&mut source, &part, lead, first, end, kind, &mut |f| progress(f * 0.8)).map(|n| (n, 0));
+                match &wrote {
+                    Err(Error::Failed(why)) => log::warn!("[trim] {}: {why}", kind.name()),
+                    _ => break,
+                }
+            }
+            wrote
+        }
+    };
     // Closed before the rename: Windows won't replace a file FFmpeg still holds open.
     drop(source);
     let done = wrote.and_then(|(encoded, copied)| {
-        verify(&part, encoded, copied, length)?;
-        if !progress(1.) {
-            return Err(Error::Cancelled);
-        }
+        verify(&part, encoded + copied, length, &mut |f| progress(0.8 + f * 0.2))?;
         swap(&part, src, dst)?;
         Ok(Cut { encoded, copied })
     });
@@ -280,40 +237,61 @@ pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl 
     done
 }
 
-/// The new file read back: every picture present, its length right, and the join decodable.
-fn verify(path: &Path, encoded: usize, copied: usize, length: Micros) -> Result<(), Error> {
+/// The new file read back before it may replace anything: every picture present, its length
+/// right, and all of it decodable, by the platform's own decoder too where there is one.
+fn verify(path: &Path, pictures: usize, length: Micros, progress: &mut dyn FnMut(f32) -> bool) -> Result<(), Error> {
     let bad = |what: &str| Error::Failed(format!("the new file {what}")); // i18n-exempt: developer error
     let mut source = Source::open(path)?;
-    if source.seen.len() != encoded + copied {
+    if source.seen.len() != pictures {
         return Err(bad("is missing pictures")); // i18n-exempt: developer error
     }
     if (source.index().duration - length).abs() > 500_000 {
         return Err(bad("is the wrong length")); // i18n-exempt: developer error
     }
     let params = source.input.stream(source.video).ok_or_else(|| bad("has no video"))?.parameters(); // i18n-exempt: developer error
-    let mut decoder = codec::context::Context::from_parameters(params)?.decoder().video()?;
+    #[cfg(target_os = "macos")]
+    let mut apple = apple_decoder(&params);
+    let mut ctx = codec::context::Context::from_parameters(params)?;
+    ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: 0 });
+    let mut decoder = ctx.decoder().video()?;
     source.rewind()?;
-    // Past the encoded pictures into the copied ones, where the two have to agree.
-    let want = (encoded + 8).min(encoded + copied);
-    let (video, mut got) = (source.video, 0);
+    let (video, mut got, mut read) = (source.video, 0, 0);
     let mut frame = ffmpeg::frame::Video::empty();
     for (s, packet) in source.input.packets() {
         if s.index() != video {
             continue;
         }
+        // A player built on the platform's decoder refuses files FFmpeg's reads happily.
+        #[cfg(target_os = "macos")]
+        if let Some(apple) = apple.as_mut()
+            && packet.data().is_none_or(|d| apple.decode(d).is_none())
+        {
+            return Err(bad("does not play on this system")); // i18n-exempt: developer error
+        }
         decoder.send_packet(&packet)?;
         while decoder.receive_frame(&mut frame).is_ok() {
             got += 1;
         }
-        if got >= want {
-            return Ok(());
+        read += 1;
+        if !progress(read as f32 / pictures.max(1) as f32) {
+            return Err(Error::Cancelled);
         }
     }
     decoder.send_eof()?;
     while decoder.receive_frame(&mut frame).is_ok() {
         got += 1;
     }
-    if got >= want { Ok(()) } else { Err(bad("does not decode")) } // i18n-exempt: developer error
+    if got == pictures { Ok(()) } else { Err(bad("does not decode")) } // i18n-exempt: developer error
+}
+
+#[cfg(target_os = "macos")]
+fn apple_decoder(params: &codec::Parameters) -> Option<crate::vt::Session> {
+    if params.id() != codec::Id::H264 {
+        return None;
+    }
+    // SAFETY: plain fields of the parameters.
+    let (w, h) = unsafe { ((*params.as_ptr()).width, (*params.as_ptr()).height) };
+    crate::vt::Session::new(crate::vt::Codec::H264, extradata(params), w.max(0) as u32, h.max(0) as u32)
 }
 
 /// `part` takes `dst`'s name, on disk before anything it replaces is gone.
@@ -339,103 +317,443 @@ fn swap(part: &Path, src: &Path, dst: &Path) -> Result<(), Error> {
     }
 }
 
-fn picture_of(source: &Source) -> Result<(u32, u32, format::Pixel), Error> {
-    let params = source.input.stream(source.video).ok_or(Error::Failed("no video".into()))?.parameters(); // i18n-exempt: developer error
-    let d = codec::context::Context::from_parameters(params)?.decoder().video()?;
-    Ok((d.width(), d.height(), d.format()))
+/// Which encoder makes the pictures.
+#[derive(Clone, Copy)]
+enum Kind {
+    /// The system's, through FFmpeg, with its options.
+    System(&'static str, &'static [(&'static str, &'static str)]),
+    OpenH264,
+}
+
+impl Kind {
+    fn name(self) -> &'static str {
+        match self {
+            Kind::System(name, _) => name,
+            Kind::OpenH264 => "openh264", // i18n-exempt: an encoder's name
+        }
+    }
+}
+
+fn encoders() -> Vec<Kind> {
+    let system = [
+        Kind::System("h264_videotoolbox", &[("allow_sw", "1"), ("profile", "high")]), // i18n-exempt: encoder options
+        Kind::System("h264_mf", &[("hw_encoding", "1")]), // i18n-exempt: encoder options
+        Kind::System("h264_mf", &[]), // i18n-exempt: encoder options
+    ];
+    system.into_iter().filter(|k| ffmpeg::encoder::find_by_name(k.name()).is_some()).chain([Kind::OpenH264]).collect()
+}
+
+/// What the pictures of a cut are to be encoded as.
+struct Shape {
+    size: (usize, usize),
+    fps: f32,
+    bit_rate: u64,
+    /// The source's parameters, for the colours the new pictures keep.
+    colour: codec::Parameters,
+    tb: Rational,
+}
+
+enum Coder {
+    System(ffmpeg::encoder::video::Encoder, ffmpeg::frame::Video),
+    Open(Encoder, (usize, usize), Rational),
+}
+
+/// A packet an encoder gave: the bytes, its time, and whether a player can start there.
+struct Made {
+    data: Vec<u8>,
+    pts: i64,
+    key: bool,
+}
+
+impl Coder {
+    fn open(kind: Kind, shape: &Shape) -> Result<Coder, Error> {
+        let (w, h) = shape.size;
+        // SAFETY: plain fields of the source's parameters.
+        let colour = unsafe { &*shape.colour.as_ptr() };
+        let Kind::System(name, options) = kind else {
+            return Ok(Coder::Open(open_encoder(shape.size, shape.fps, shape.bit_rate, vui_of(colour))?, shape.size, shape.tb));
+        };
+        let codec = ffmpeg::encoder::find_by_name(name).ok_or(Error::Failed("no encoder".into()))?; // i18n-exempt: developer error
+        let mut enc = codec::context::Context::new_with_codec(codec).encoder().video()?;
+        enc.set_width(w as u32);
+        enc.set_height(h as u32);
+        enc.set_format(format::Pixel::YUV420P);
+        enc.set_time_base(shape.tb);
+        enc.set_frame_rate(Some(Rational((shape.fps * 1000.) as i32, 1000)));
+        enc.set_bit_rate(target_rate(shape.size, shape.fps, shape.bit_rate) as usize);
+        enc.set_gop((shape.fps * 2.) as u32);
+        enc.set_max_b_frames(0);
+        enc.set_flags(codec::Flags::GLOBAL_HEADER);
+        // SAFETY: plain fields of a context not yet open.
+        unsafe {
+            let c = enc.as_mut_ptr();
+            (*c).color_range = colour.color_range;
+            (*c).colorspace = colour.color_space;
+            (*c).color_primaries = colour.color_primaries;
+            (*c).color_trc = colour.color_trc;
+            (*c).sample_aspect_ratio = colour.sample_aspect_ratio;
+        }
+        let mut set = ffmpeg::Dictionary::new();
+        for (k, v) in options {
+            set.set(k, v);
+        }
+        Ok(Coder::System(enc.open_with(set)?, ffmpeg::frame::Video::new(format::Pixel::YUV420P, w as u32, h as u32)))
+    }
+
+    /// One picture in, at `pts`; whatever that brought out. None ends the stream.
+    fn push(&mut self, picture: Option<(&[Vec<u8>; 3], i64)>, out: &mut Vec<Made>) -> Result<(), Error> {
+        match self {
+            Coder::System(enc, frame) => {
+                match picture {
+                    Some((planes, pts)) => {
+                        // SAFETY: the frame may still be held by the encoder; this gives it its own buffers.
+                        if unsafe { ffmpeg::ffi::av_frame_make_writable(frame.as_mut_ptr()) } < 0 {
+                            return Err(Error::Failed("out of memory".into())); // i18n-exempt: developer error
+                        }
+                        let width = frame.width() as usize;
+                        for (i, plane) in planes.iter().enumerate() {
+                            let (stride, row) = (frame.stride(i), if i == 0 { width } else { width / 2 });
+                            for (to, from) in frame.data_mut(i).chunks_mut(stride).zip(plane.chunks(row)) {
+                                to[..row].copy_from_slice(from);
+                            }
+                        }
+                        frame.set_pts(Some(pts));
+                        enc.send_frame(frame)?;
+                    }
+                    None => enc.send_eof()?,
+                }
+                let mut packet = ffmpeg::Packet::empty();
+                while enc.receive_packet(&mut packet).is_ok() {
+                    let (Some(data), Some(pts)) = (packet.data(), packet.pts()) else { continue };
+                    out.push(Made { data: data.to_vec(), pts, key: packet.is_key() });
+                }
+            }
+            Coder::Open(enc, size, tb) => {
+                let Some((planes, pts)) = picture else { return Ok(()) };
+                let (w, _) = *size;
+                let yuv = YUVSlices::new((&planes[0], &planes[1], &planes[2]), *size, (w, w / 2, w / 2));
+                let ms = pts.rescale(*tb, Rational(1, 1000));
+                let bits = enc.encode_at(&yuv, Timestamp::from_millis(ms as u64))?;
+                let mut data = Vec::new();
+                bits.write_vec(&mut data);
+                if data.is_empty() {
+                    return Err(Error::Failed("the encoder skipped a picture".into())); // i18n-exempt: developer error
+                }
+                let key = matches!(bits.frame_type(), openh264::encoder::FrameType::IDR);
+                out.push(Made { data, pts, key });
+            }
+        }
+        Ok(())
+    }
+
+    /// The stream's parameters, once its first packet `data` is out.
+    fn describe(&self, shape: &Shape, data: &[u8]) -> Result<codec::Parameters, Error> {
+        if let Coder::System(enc, _) = self {
+            let mut params = codec::Parameters::new();
+            // SAFETY: an open encoder's context copied into parameters owned here.
+            unsafe {
+                if ffmpeg::ffi::avcodec_parameters_from_context(params.as_mut_ptr(), enc.as_ptr()) < 0 {
+                    return Err(Error::Failed("the encoder has no parameters".into())); // i18n-exempt: developer error
+                }
+                (*params.as_mut_ptr()).codec_tag = 0;
+            }
+            return Ok(params);
+        }
+        let mut params = codec::Parameters::new();
+        // SAFETY: fresh parameters owned here. The extradata is FFmpeg's allocation, padded as
+        // it asks, and freed with them; the muxer reads the parameter sets out of it.
+        unsafe {
+            let (p, c) = (params.as_mut_ptr(), &*shape.colour.as_ptr());
+            let buffer = ffmpeg::ffi::av_mallocz(data.len() + ffmpeg::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize) as *mut u8;
+            if buffer.is_null() {
+                return Err(Error::Failed("out of memory".into())); // i18n-exempt: developer error
+            }
+            std::ptr::copy_nonoverlapping(data.as_ptr(), buffer, data.len());
+            (*p).extradata = buffer;
+            (*p).extradata_size = data.len() as i32;
+            (*p).codec_type = ffmpeg::ffi::AVMediaType::AVMEDIA_TYPE_VIDEO;
+            (*p).codec_id = ffmpeg::ffi::AVCodecID::AV_CODEC_ID_H264;
+            (*p).format = ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_YUV420P as i32;
+            (*p).width = shape.size.0 as i32;
+            (*p).height = shape.size.1 as i32;
+            (*p).color_range = c.color_range;
+            (*p).color_space = c.color_space;
+            (*p).color_primaries = c.color_primaries;
+            (*p).color_trc = c.color_trc;
+            (*p).sample_aspect_ratio = c.sample_aspect_ratio;
+        }
+        Ok(params)
+    }
+}
+
+/// A phone's video says which way up it goes beside its pictures, not in them.
+fn keep_rotation(from: &codec::Parameters, to: &mut codec::Parameters) {
+    // SAFETY: both parameter sets are alive and owned by the caller; side data is copied into
+    // an allocation FFmpeg makes and frees with `to`.
+    unsafe {
+        let (src, dst) = (&*from.as_ptr(), to.as_mut_ptr());
+        for i in 0..src.nb_coded_side_data.max(0) as usize {
+            let side = &*src.coded_side_data.add(i);
+            if side.type_ != ffmpeg::ffi::AVPacketSideDataType::AV_PKT_DATA_DISPLAYMATRIX {
+                continue;
+            }
+            let new = ffmpeg::ffi::av_packet_side_data_new(&mut (*dst).coded_side_data, &mut (*dst).nb_coded_side_data, side.type_, side.size, 0);
+            if !new.is_null() {
+                std::ptr::copy_nonoverlapping(side.data, (*new).data, side.size);
+            }
+        }
+    }
+}
+
+/// The new file: the video track and the source's sound.
+struct Sink {
+    out: format::context::Output,
+    /// Each source stream taken and where it goes.
+    streams: Vec<(usize, usize)>,
+    tbs: Vec<Rational>,
+}
+
+impl Sink {
+    fn create(path: &Path, source: &Source, video: codec::Parameters) -> Result<Sink, Error> {
+        let mut out = format::output_as(path, "mp4")?;
+        let mut streams = Vec::new();
+        let sound = source.audio.iter().map(|&i| Ok((i, source.parameters(i)?)));
+        for stream in std::iter::once(Ok::<_, Error>((source.video, video))).chain(sound) {
+            let (index, params) = stream?;
+            let mut s = out.add_stream(ffmpeg::encoder::find(codec::Id::None))?;
+            s.set_parameters(params);
+            // SAFETY: the new stream's own parameters; a zero tag lets the muxer name the codec.
+            unsafe { (*(*s.as_mut_ptr()).codecpar).codec_tag = 0 };
+            streams.push((index, s.index()));
+        }
+        let mut options = ffmpeg::Dictionary::new();
+        // Edit lists are how a player is told to hide pictures; this file has none to hide.
+        options.set("movflags", "+faststart+negative_cts_offsets"); // i18n-exempt: muxer option
+        options.set("use_editlist", "0"); // i18n-exempt: muxer option
+        out.write_header_with(options)?;
+        let tbs = (0..streams.len()).map(|i| out.stream(i).map_or(US, |s| s.time_base())).collect();
+        Ok(Sink { out, streams, tbs })
+    }
+
+    /// `packet`, timed in `tb` from the cut's start, to the track of the source's stream `from`.
+    fn write(&mut self, mut packet: ffmpeg::Packet, from: usize, tb: Rational) -> Result<(), Error> {
+        let Some(&(_, to)) = self.streams.iter().find(|(i, _)| *i == from) else { return Ok(()) };
+        packet.rescale_ts(tb, self.tbs[to]);
+        packet.set_stream(to);
+        packet.set_position(-1);
+        packet.write_interleaved(&mut self.out)?;
+        Ok(())
+    }
+}
+
+/// An audio packet moved to the cut's own clock; None outside the range. Whole packets only,
+/// so none of the sound outside comes along.
+fn kept(mut packet: ffmpeg::Packet, tb: Rational, from: Micros, to: Micros) -> Option<ffmpeg::Packet> {
+    let pts = packet.pts()?;
+    let at = pts.rescale(tb, US);
+    if at < from || at + packet.duration().rescale(tb, US) > to {
+        return None;
+    }
+    let shift = from.rescale(US, tb);
+    packet.set_pts(Some(pts - shift));
+    packet.set_dts(packet.dts().map(|d| d - shift));
+    Some(packet)
+}
+
+/// Pictures `[first, end)` from the IDR at `start` in decode order, as they are.
+fn copy(source: &mut Source, path: &Path, first: i64, end: i64, start: usize, progress: &mut dyn FnMut(f32) -> bool) -> Result<usize, Error> {
+    let video = source.video;
+    let mut sink = Sink::create(path, source, source.parameters(video)?)?;
+    let source_tb = source.tb;
+    let last = source.seen[start..].iter().map(|s| s.pts).take_while(|&t| t < end).max();
+    let total = source.seen.len().max(1);
+    let (from_time, end_time) = (first.rescale(source_tb, US), end.rescale(source_tb, US));
+    let (mut number, mut copied, mut open) = (0usize, 0, true);
+    source.rewind()?;
+    for (s, mut packet) in source.input.packets() {
+        let (index, tb) = (s.index(), s.time_base());
+        if index != video {
+            if let Some(packet) = kept(packet, tb, from_time, end_time) {
+                sink.write(packet, index, tb)?;
+            }
+            continue;
+        }
+        let Some(pts) = packet.pts().or(packet.dts()) else { continue };
+        let n = number;
+        number += 1;
+        if !progress(n as f32 / total as f32) {
+            return Err(Error::Cancelled);
+        }
+        // The first picture past the end closes the copy: what follows may refer to it.
+        open &= n < start || pts < end;
+        if n < start || !open || pts < first {
+            continue;
+        }
+        let dts = packet.dts().unwrap_or(pts);
+        packet.set_pts(Some(pts - first));
+        packet.set_dts(Some(dts - first));
+        // The last picture holds exactly to the end of the cut.
+        if Some(pts) == last || pts + packet.duration() > end {
+            packet.set_duration(end - pts);
+        }
+        sink.write(packet, index, tb)?;
+        copied += 1;
+    }
+    sink.out.write_trailer()?;
+    Ok(copied)
+}
+
+/// Writes what an encoder gives as it comes: each picture holds until the next, so one is
+/// kept back, and the file opens on the first, which tells what the stream is.
+struct Pictures<'a> {
+    path: &'a Path,
+    shape: Shape,
+    sink: Option<Sink>,
+    last: Option<Made>,
+    /// Sound read before the file could open.
+    early: Vec<(ffmpeg::Packet, usize, Rational)>,
+    written: usize,
+}
+
+impl Pictures<'_> {
+    fn take(&mut self, source: &Source, coder: &Coder, made: Made) -> Result<(), Error> {
+        if self.sink.is_none() {
+            let mut params = coder.describe(&self.shape, &made.data)?;
+            keep_rotation(&self.shape.colour, &mut params);
+            let mut sink = Sink::create(self.path, source, params)?;
+            for (packet, from, tb) in self.early.drain(..) {
+                sink.write(packet, from, tb)?;
+            }
+            self.sink = Some(sink);
+        }
+        let next = made.pts;
+        match self.last.replace(made) {
+            Some(last) => self.put(source.video, last, next),
+            None => Ok(()),
+        }
+    }
+
+    fn put(&mut self, video: usize, made: Made, until: i64) -> Result<(), Error> {
+        let mut packet = ffmpeg::Packet::copy(&made.data);
+        packet.set_pts(Some(made.pts));
+        packet.set_dts(Some(made.pts));
+        packet.set_duration(until - made.pts);
+        if made.key {
+            packet.set_flags(codec::packet::Flags::KEY);
+        }
+        self.written += 1;
+        match &mut self.sink {
+            Some(sink) => sink.write(packet, video, self.shape.tb),
+            None => Ok(()),
+        }
+    }
+
+    fn sound(&mut self, packet: ffmpeg::Packet, from: usize, tb: Rational) -> Result<(), Error> {
+        match &mut self.sink {
+            Some(sink) => sink.write(packet, from, tb),
+            None => {
+                self.early.push((packet, from, tb));
+                Ok(())
+            }
+        }
+    }
+
+    fn finish(mut self, video: usize, until: i64) -> Result<usize, Error> {
+        if let Some(last) = self.last.take() {
+            self.put(video, last, until)?;
+        }
+        self.sink.as_mut().ok_or(Error::Failed("no pictures".into()))?.out.write_trailer()?; // i18n-exempt: developer error
+        Ok(self.written)
+    }
 }
 
 /// The picture at `lead` and those up to `end`, decoded from the keyframe before them and
-/// encoded again, timed from `first`.
-fn encode(source: &mut Source, lead: i64, first: i64, end: i64, progress: &mut dyn FnMut(f32) -> bool) -> Result<Head, Error> {
+/// encoded as one stream timed from `first`.
+fn encode(source: &mut Source, path: &Path, lead: i64, first: i64, end: i64, kind: Kind, progress: &mut dyn FnMut(f32) -> bool) -> Result<usize, Error> {
     let stream = source.input.stream(source.video).ok_or(Error::Failed("no video".into()))?; // i18n-exempt: developer error
     let fps = f64::from(stream.avg_frame_rate());
-    let params = stream.parameters();
-    // SAFETY: plain fields of the stream's parameters.
-    let (bit_rate, vui) = unsafe {
-        let p = &*params.as_ptr();
-        (p.bit_rate.max(0) as u64, vui_of(p))
-    };
-    let mut ctx = codec::context::Context::from_parameters(params)?;
+    let fps = if fps.is_finite() && fps >= 1. { fps.min(240.) as f32 } else { 30. };
+    let colour = source.parameters(source.video)?;
+    // SAFETY: a plain field of the parameters.
+    let bit_rate = unsafe { (*colour.as_ptr()).bit_rate.max(0) as u64 };
+    let mut ctx = codec::context::Context::from_parameters(source.parameters(source.video)?)?;
     ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: 0 });
     let mut decoder = ctx.decoder().video()?;
+    let size = (decoder.width() as usize & !1, decoder.height() as usize & !1);
+    let shape = Shape { size, fps, bit_rate, colour, tb: source.tb };
+    let mut coder = Coder::open(kind, &shape)?;
+    let mut pictures = Pictures { path, shape, sink: None, last: None, early: Vec::new(), written: 0 };
 
     // Seek may land late in a file with a sparse index: check, and start over if it did.
     let target = lead.rescale(source.tb, US);
     source.input.seek(target, ..target + 1)?;
 
     let total = source.seen.iter().filter(|s| s.pts >= lead && s.pts < end).count().max(1);
-    let fps = if fps.is_finite() && fps >= 1. { fps.min(240.) as f32 } else { 30. };
-    let mut encoder: Option<Encoder> = None;
-    let mut head = Head { frames: VecDeque::new(), sps: Vec::new(), pps: Vec::new() };
+    let (video, tb) = (source.video, source.tb);
+    let (from_time, end_time) = (first.rescale(tb, US), end.rescale(tb, US));
     let mut planes: [Vec<u8>; 3] = Default::default();
     let mut frame = ffmpeg::frame::Video::empty();
-    let mut done = false;
-
-    let mut take = |decoder: &mut ffmpeg::decoder::Video, head: &mut Head, done: &mut bool| -> Result<(), Error> {
-        while !*done && decoder.receive_frame(&mut frame).is_ok() {
+    let mut made = Vec::new();
+    let (mut done, mut drained, mut taken) = (false, false, 0usize);
+    // The source is read while the sink is made from it: packets come one at a time.
+    let mut sound = Vec::new();
+    loop {
+        let next = source.input.packets().next().map(|(s, p)| (s.index(), s.time_base(), p));
+        match next {
+            Some((index, _, packet)) if index == video => {
+                // Past the end only the sound is still to come.
+                if done {
+                    continue;
+                }
+                decoder.send_packet(&packet)?;
+            }
+            Some((index, stream_tb, packet)) => {
+                if let Some(packet) = kept(packet, stream_tb, from_time, end_time) {
+                    sound.push((packet, index, stream_tb));
+                }
+            }
+            None => {
+                if !done {
+                    decoder.send_eof()?;
+                }
+                drained = true;
+            }
+        }
+        while !done && decoder.receive_frame(&mut frame).is_ok() {
             let Some(pts) = frame.timestamp() else { continue };
             if pts >= end {
-                *done = true;
+                done = true;
                 break;
             }
             if pts < lead {
                 continue;
             }
-            let (w, h) = (frame.width() as usize & !1, frame.height() as usize & !1);
-            to_i420(&frame, w, h, &mut planes)?;
-            let encoder = match &mut encoder {
-                Some(e) => e,
-                None => encoder.insert(open_encoder((w, h), fps, bit_rate, vui)?),
-            };
-            let yuv = YUVSlices::new((&planes[0], &planes[1], &planes[2]), (w, h), (w, w / 2, w / 2));
-            let at = (pts - first).max(0).rescale(source.tb, US);
-            let out = encoder.encode_at(&yuv, Timestamp::from_millis(at as u64 / 1000))?;
-            let mut annex_b = Vec::new();
-            out.write_vec(&mut annex_b);
-            if annex_b.is_empty() {
-                return Err(Error::Failed("the encoder skipped a picture".into())); // i18n-exempt: developer error
-            }
-            let mut data = Vec::with_capacity(annex_b.len() + 8);
-            let mut key = false;
-            for nal in nals(&annex_b) {
-                match nal.first().map(|b| b & 0x1f) {
-                    Some(7) => head.sps.push(nal.to_vec()),
-                    Some(8) => head.pps.push(nal.to_vec()),
-                    Some(kind @ (1 | 5)) => {
-                        key |= kind == 5;
-                        data.push(nal.to_vec());
-                    }
-                    _ => {}
-                }
-            }
-            head.frames.push_back(Encoded { data: prefixed(&data), pts: (pts - first).max(0), key });
-            if !progress(head.frames.len() as f32 / total as f32) {
+            to_i420(&frame, size.0, size.1, &mut planes)?;
+            coder.push(Some((&planes, (pts - first).max(0))), &mut made)?;
+            taken += 1;
+            if !progress(taken as f32 / total as f32) {
                 return Err(Error::Cancelled);
             }
         }
-        Ok(())
-    };
-
-    let video = source.video;
-    for (s, packet) in source.input.packets() {
-        if s.index() != video {
-            continue;
+        for one in made.drain(..) {
+            pictures.take(source, &coder, one)?;
         }
-        decoder.send_packet(&packet)?;
-        take(&mut decoder, &mut head, &mut done)?;
-        if done {
+        for (packet, from, tb) in sound.drain(..) {
+            pictures.sound(packet, from, tb)?;
+        }
+        if drained {
             break;
         }
     }
-    if !done {
-        decoder.send_eof()?;
-        take(&mut decoder, &mut head, &mut done)?;
+    coder.push(None, &mut made)?;
+    for one in made.drain(..) {
+        pictures.take(source, &coder, one)?;
     }
-    if head.frames.len() < total {
-        return Err(Error::Failed(format!("decoded {} of {total} pictures", head.frames.len()))); // i18n-exempt: developer error
+    let written = pictures.finish(video, end - first)?;
+    if written < total || written != taken {
+        return Err(Error::Failed(format!("encoded {written} of {total} pictures"))); // i18n-exempt: developer error
     }
-    Ok(head)
+    Ok(written)
 }
 
 /// The VUI an encoded picture carries so it reads the same colours as the copied ones.
@@ -452,13 +770,16 @@ fn vui_of(p: &ffmpeg::ffi::AVCodecParameters) -> VuiConfig {
     base.full_range(full)
 }
 
-fn open_encoder((w, h): (usize, usize), fps: f32, source_bps: u64, vui: VuiConfig) -> Result<Encoder, Error> {
-    // Twice the source's rate, and never under what the picture size wants: these pictures
-    // are a second generation.
+/// The bit rate for a second generation of pictures: above the source's, and never under
+/// what the picture size wants.
+fn target_rate((w, h): (usize, usize), fps: f32, source_bps: u64) -> u32 {
     let floor = (w * h) as u64 * fps as u64 / 8;
-    let bps = (source_bps * 2).max(floor).clamp(2_000_000, 120_000_000) as u32;
+    (source_bps * 3 / 2).max(floor).clamp(2_000_000, 120_000_000) as u32
+}
+
+fn open_encoder(size: (usize, usize), fps: f32, source_bps: u64, vui: VuiConfig) -> Result<Encoder, Error> {
     let cfg = EncoderConfig::new()
-        .bitrate(BitRate::from_bps(bps))
+        .bitrate(BitRate::from_bps(target_rate(size, fps, source_bps)))
         .max_frame_rate(FrameRate::from_hz(fps))
         .rate_control_mode(RateControlMode::Quality)
         .qp(QpRange::new(10, 24))
@@ -507,409 +828,6 @@ fn to_i420(f: &ffmpeg::frame::Video, w: usize, h: usize, out: &mut [Vec<u8>; 3])
         other => return Err(Error::Failed(format!("unsupported picture format {other:?}"))), // i18n-exempt: developer error
     }
     Ok(())
-}
-
-fn write(
-    source: &mut Source,
-    path: &Path,
-    first: i64,
-    end: i64,
-    copy_from: Option<usize>,
-    head: Option<Head>,
-    progress: &mut dyn FnMut(f32) -> bool,
-) -> Result<(usize, usize), Error> {
-    let mut out = format::output_as(path, "mp4")?;
-    let mut streams: Vec<(usize, usize)> = Vec::new();
-    for index in std::iter::once(source.video).chain(source.audio.iter().copied()) {
-        let params = source.input.stream(index).ok_or(Error::Failed("stream gone".into()))?.parameters(); // i18n-exempt: developer error
-        let mut s = out.add_stream(ffmpeg::encoder::find(codec::Id::None))?;
-        s.set_parameters(params);
-        // SAFETY: the new stream's own parameters; a zero tag lets the muxer name the codec.
-        unsafe { (*(*s.as_mut_ptr()).codecpar).codec_tag = 0 };
-        streams.push((index, s.index()));
-    }
-    let video_out = streams[0].1;
-
-    let mut avc = source.avc.clone();
-    let mut queue: VecDeque<Encoded> = VecDeque::new();
-    if let Some(mut head) = head {
-        let joined = if copy_from.is_some() { avc.clone() } else { None };
-        let (joined, frames) = join(joined, &mut head)?;
-        set_h264(&mut out, video_out, &joined.write())?;
-        avc = Some(joined);
-        queue = frames;
-    }
-
-    let mut options = ffmpeg::Dictionary::new();
-    // Edit lists are how a player is told to hide pictures; this file has none to hide.
-    options.set("movflags", "+faststart+negative_cts_offsets"); // i18n-exempt: muxer option
-    options.set("use_editlist", "0"); // i18n-exempt: muxer option
-    out.write_header_with(options)?;
-
-    let tbs: Vec<Rational> = (0..streams.len()).map(|i| out.stream(i).map_or(US, |s| s.time_base())).collect();
-    // How far decode runs ahead of display where copying starts, which the encoded pictures
-    // (never reordered) must keep to stay in order with the copied ones.
-    let mut delay = 0;
-    if let Some(i) = copy_from {
-        source.rewind()?;
-        let video = source.video;
-        if let Some((_, p)) = source.input.packets().filter(|(s, _)| s.index() == video).nth(i) {
-            delay = p.pts().zip(p.dts()).map_or(0, |(p, d)| p - d);
-        }
-    }
-    let (encoded, mut copied) = (queue.len(), 0);
-    let length = avc.as_ref().map_or(4, |a| a.length);
-    let source_tb = source.tb;
-    let pts_of: Vec<i64> = source.seen.iter().map(|s| s.pts).collect();
-    let last = copy_from.and_then(|i| pts_of[i..].iter().copied().take_while(|&t| t < end).max());
-    // Where the encoded pictures stop: the first copied one, or the end of the cut.
-    let head_end = copy_from.map_or(end, |i| pts_of[i]) - first;
-
-    let flush = |out: &mut format::context::Output, queue: &mut VecDeque<Encoded>, up_to: i64| -> Result<(), Error> {
-        while queue.front().is_some_and(|f| f.pts - delay <= up_to) {
-            let Some(f) = queue.pop_front() else { break };
-            let mut p = ffmpeg::Packet::copy(&relength(&f.data, length));
-            p.set_pts(Some(f.pts));
-            p.set_dts(Some(f.pts - delay));
-            p.set_duration(queue.front().map_or(head_end, |n| n.pts) - f.pts);
-            if f.key {
-                p.set_flags(codec::packet::Flags::KEY);
-            }
-            p.rescale_ts(source_tb, tbs[0]);
-            p.set_stream(video_out);
-            p.set_position(-1);
-            p.write_interleaved(out)?;
-        }
-        Ok(())
-    };
-
-    source.rewind()?;
-    let from_time = first.rescale(source.tb, US);
-    let end_time = end.rescale(source.tb, US);
-    let mut packet_no = 0usize;
-    let mut tail_open = copy_from.is_some();
-    let total = source.seen.len().max(1);
-    let video = source.video;
-    for (s, mut packet) in source.input.packets() {
-        let tb = s.time_base();
-        let Some(&(_, to)) = streams.iter().find(|(i, _)| *i == s.index()) else { continue };
-        if s.index() == video {
-            let Some(pts) = packet.pts().or(packet.dts()) else { continue };
-            let n = packet_no;
-            packet_no += 1;
-            if !progress(n as f32 / total as f32) {
-                return Err(Error::Cancelled);
-            }
-            if copy_from.is_none_or(|i| n < i) || !tail_open {
-                continue;
-            }
-            // The first picture past the end closes the copy: what follows may refer to it.
-            if pts >= end {
-                tail_open = false;
-                continue;
-            }
-            // A picture displayed before the copy's IDR belongs to the pictures encoded again.
-            if pts < pts_of[copy_from.unwrap_or(0)] {
-                continue;
-            }
-            let dts = packet.dts().unwrap_or(pts);
-            flush(&mut out, &mut queue, dts - first)?;
-            packet.set_pts(Some(pts - first));
-            packet.set_dts(Some(dts - first));
-            // The last picture holds exactly to the end of the cut.
-            if Some(pts) == last || pts + packet.duration() > end {
-                packet.set_duration(end - pts);
-            }
-            copied += 1;
-        } else {
-            let Some(pts) = packet.pts() else { continue };
-            let at = pts.rescale(tb, US);
-            // Whole audio packets only, so none of the sound outside the range comes along.
-            if at < from_time || at + packet.duration().rescale(tb, US) > end_time {
-                continue;
-            }
-            flush(&mut out, &mut queue, (at - from_time).rescale(US, source_tb))?;
-            let shift = from_time.rescale(US, tb);
-            packet.set_pts(Some(pts - shift));
-            packet.set_dts(packet.dts().map(|d| d - shift));
-        }
-        packet.rescale_ts(tb, tbs[to]);
-        packet.set_stream(to);
-        packet.set_position(-1);
-        packet.write_interleaved(&mut out)?;
-    }
-    flush(&mut out, &mut queue, i64::MAX)?;
-    out.write_trailer()?;
-    Ok((encoded, copied))
-}
-
-/// The encoded pictures made to share a track with the copied ones: their parameter sets take
-/// numbers the source's don't use, so both sit in one `avcC` and every picture names its own.
-fn join(source: Option<Avc>, head: &mut Head) -> Result<(Avc, VecDeque<Encoded>), Error> {
-    let bad = || Error::Failed("unreadable parameter sets".into()); // i18n-exempt: developer error
-    head.sps.dedup();
-    head.pps.dedup();
-    let (Some(sps), Some(pps)) = (head.sps.first().cloned(), head.pps.first().cloned()) else { return Err(bad()) };
-    let frames = std::mem::take(&mut head.frames);
-    let Some(mut avc) = source else {
-        return Ok((Avc { length: 4, sps: vec![sps], pps: vec![pps], ext: Vec::new() }, frames));
-    };
-    let used_sps: Vec<u32> = avc.sps.iter().filter_map(|s| h264::sps_id(s)).collect();
-    let used_pps: Vec<u32> = avc.pps.iter().filter_map(|p| h264::pps_id(p)).collect();
-    let free_sps = (0..32).find(|i| !used_sps.contains(i)).ok_or_else(bad)?;
-    let free_pps = (0..256).find(|i| !used_pps.contains(i)).ok_or_else(bad)?;
-    let sps = h264::renumber_sps(&sps, free_sps).ok_or_else(bad)?;
-    let pps = h264::renumber_pps(&pps, free_pps, free_sps).ok_or_else(bad)?;
-    let frames = frames
-        .into_iter()
-        .map(|f| {
-            let mut data = Vec::with_capacity(f.data.len() + 4);
-            for nal in units(&f.data, 4) {
-                let nal = h264::renumber_slice(nal, free_pps).ok_or_else(bad)?;
-                data.extend_from_slice(&(nal.len() as u32).to_be_bytes());
-                data.extend_from_slice(&nal);
-            }
-            Ok(Encoded { data, ..f })
-        })
-        .collect::<Result<_, Error>>()?;
-    avc.sps.push(sps);
-    avc.pps.push(pps);
-    Ok((avc, frames))
-}
-
-fn set_h264(out: &mut format::context::Output, stream: usize, avcc: &[u8]) -> Result<(), Error> {
-    let mut s = out.stream_mut(stream).ok_or(Error::Failed("stream gone".into()))?; // i18n-exempt: developer error
-    // SAFETY: the stream's own parameters. The new extradata is FFmpeg's allocation, padded as
-    // it asks, and freed with the parameters.
-    unsafe {
-        let p = (*s.as_mut_ptr()).codecpar;
-        let data = ffmpeg::ffi::av_mallocz(avcc.len() + ffmpeg::ffi::AV_INPUT_BUFFER_PADDING_SIZE as usize) as *mut u8;
-        if data.is_null() {
-            return Err(Error::Failed("out of memory".into())); // i18n-exempt: developer error
-        }
-        std::ptr::copy_nonoverlapping(avcc.as_ptr(), data, avcc.len());
-        ffmpeg::ffi::av_freep((&raw mut (*p).extradata).cast());
-        (*p).extradata = data;
-        (*p).extradata_size = avcc.len() as i32;
-        (*p).codec_id = ffmpeg::ffi::AVCodecID::AV_CODEC_ID_H264;
-        (*p).codec_tag = 0;
-        (*p).format = ffmpeg::ffi::AVPixelFormat::AV_PIX_FMT_YUV420P as i32;
-    }
-    Ok(())
-}
-
-/// Each NAL unit of a length-prefixed access unit.
-fn units(mut data: &[u8], length: usize) -> impl Iterator<Item = &[u8]> {
-    std::iter::from_fn(move || {
-        let head = data.get(..length)?;
-        let len = head.iter().fold(0usize, |n, &b| n << 8 | usize::from(b));
-        let nal = data.get(length..length + len)?;
-        data = &data[length + len..];
-        Some(nal)
-    })
-}
-
-/// Four-byte lengths rewritten to the source's.
-fn relength(data: &[u8], length: usize) -> std::borrow::Cow<'_, [u8]> {
-    if length == 4 {
-        return data.into();
-    }
-    let mut out = Vec::with_capacity(data.len());
-    for nal in units(data, 4) {
-        out.extend_from_slice(&(nal.len() as u32).to_be_bytes()[4 - length..]);
-        out.extend_from_slice(nal);
-    }
-    out.into()
-}
-
-/// Each NAL unit behind its four-byte length.
-fn prefixed(nals: &[Vec<u8>]) -> Vec<u8> {
-    let mut out = Vec::new();
-    for n in nals {
-        out.extend_from_slice(&(n.len() as u32).to_be_bytes());
-        out.extend_from_slice(n);
-    }
-    out
-}
-
-/// Annex-B NAL units.
-fn nals(au: &[u8]) -> Vec<&[u8]> {
-    let mut starts = Vec::new();
-    let mut i = 0;
-    while i + 3 <= au.len() {
-        if au[i..i + 3] == [0, 0, 1] {
-            starts.push(i + 3);
-            i += 3;
-        } else {
-            i += 1;
-        }
-    }
-    starts
-        .iter()
-        .enumerate()
-        .map(|(n, &s)| {
-            let mut end = starts.get(n + 1).map_or(au.len(), |next| next - 3);
-            while end > s && au[end - 1] == 0 {
-                end -= 1;
-            }
-            &au[s..end]
-        })
-        .collect()
-}
-
-/// The few H.264 syntax elements a parameter set's number appears in.
-mod h264 {
-    struct Bits<'a> {
-        d: &'a [u8],
-        at: usize,
-    }
-
-    impl Bits<'_> {
-        fn bit(&mut self) -> Option<u8> {
-            let b = (self.d.get(self.at / 8)? >> (7 - self.at % 8)) & 1;
-            self.at += 1;
-            Some(b)
-        }
-
-        /// An unsigned Exp-Golomb number.
-        fn ue(&mut self) -> Option<u32> {
-            let mut zeros = 0;
-            while self.bit()? == 0 {
-                zeros += 1;
-                if zeros > 30 {
-                    return None;
-                }
-            }
-            let mut v = 1u32;
-            for _ in 0..zeros {
-                v = v << 1 | u32::from(self.bit()?);
-            }
-            Some(v - 1)
-        }
-    }
-
-    #[derive(Default)]
-    struct Out {
-        d: Vec<u8>,
-        bits: usize,
-    }
-
-    impl Out {
-        fn bit(&mut self, b: u8) {
-            if self.bits % 8 == 0 {
-                self.d.push(0);
-            }
-            if let Some(last) = self.d.last_mut() {
-                *last |= b << (7 - self.bits % 8);
-            }
-            self.bits += 1;
-        }
-
-        fn ue(&mut self, v: u32) {
-            let v = v + 1;
-            let n = 32 - v.leading_zeros();
-            for _ in 1..n {
-                self.bit(0);
-            }
-            for i in (0..n).rev() {
-                self.bit((v >> i & 1) as u8);
-            }
-        }
-    }
-
-    /// The payload without the bytes that keep start codes out of it.
-    fn unescape(nal: &[u8]) -> Vec<u8> {
-        let mut out = Vec::with_capacity(nal.len());
-        let mut zeros = 0;
-        for &b in nal {
-            if zeros >= 2 && b == 3 {
-                zeros = 0;
-                continue;
-            }
-            zeros = if b == 0 { zeros + 1 } else { 0 };
-            out.push(b);
-        }
-        out
-    }
-
-    fn escape(rbsp: &[u8], out: &mut Vec<u8>) {
-        let mut zeros = 0;
-        for &b in rbsp {
-            if zeros >= 2 && b <= 3 {
-                out.push(3);
-                zeros = 0;
-            }
-            zeros = if b == 0 { zeros + 1 } else { 0 };
-            out.push(b);
-        }
-    }
-
-    /// `nal` with the header bits `edit` reads replaced by those it writes, and every bit
-    /// after them, up to the stop bit, carried over.
-    fn rewrite(nal: &[u8], edit: impl FnOnce(&mut Bits, &mut Out) -> Option<()>) -> Option<Vec<u8>> {
-        let (&header, body) = nal.split_first()?;
-        let rbsp = unescape(body);
-        let last = rbsp.iter().rposition(|&b| b != 0)?;
-        let stop = last * 8 + 7 - rbsp[last].trailing_zeros() as usize;
-        let mut r = Bits { d: &rbsp, at: 0 };
-        let mut w = Out::default();
-        edit(&mut r, &mut w)?;
-        while r.at < stop {
-            w.bit(r.bit()?);
-        }
-        w.bit(1);
-        let mut out = vec![header];
-        escape(&w.d, &mut out);
-        Some(out)
-    }
-
-    pub fn sps_id(sps: &[u8]) -> Option<u32> {
-        let rbsp = unescape(sps.get(1..)?);
-        Bits { d: &rbsp, at: 24 }.ue()
-    }
-
-    pub fn pps_id(pps: &[u8]) -> Option<u32> {
-        let rbsp = unescape(pps.get(1..)?);
-        Bits { d: &rbsp, at: 0 }.ue()
-    }
-
-    pub fn renumber_sps(sps: &[u8], id: u32) -> Option<Vec<u8>> {
-        rewrite(sps, |r, w| {
-            // profile_idc, the constraint flags, level_idc.
-            for _ in 0..24 {
-                w.bit(r.bit()?);
-            }
-            r.ue()?;
-            w.ue(id);
-            Some(())
-        })
-    }
-
-    pub fn renumber_pps(pps: &[u8], id: u32, sps: u32) -> Option<Vec<u8>> {
-        rewrite(pps, |r, w| {
-            r.ue()?;
-            r.ue()?;
-            w.ue(id);
-            w.ue(sps);
-            // Arithmetic coding aligns the slice data to bytes, which renumbering would break.
-            let cabac = r.bit()?;
-            w.bit(cabac);
-            (cabac == 0).then_some(())
-        })
-    }
-
-    pub fn renumber_slice(slice: &[u8], pps: u32) -> Option<Vec<u8>> {
-        rewrite(slice, |r, w| {
-            // first_mb_in_slice, slice_type, then the picture parameter set's number.
-            for _ in 0..2 {
-                let v = r.ue()?;
-                w.ue(v);
-            }
-            r.ue()?;
-            w.ue(pps);
-            Some(())
-        })
-    }
 }
 
 #[cfg(test)]
@@ -1009,6 +927,10 @@ mod tests {
         let end = times.frames.get(to).copied().unwrap_or(times.duration);
         let cut = cut(&src, &dst, times.frames[from] + into, end, |_| true).unwrap();
         assert_eq!((cut.encoded, cut.copied), (encoded, to - from - encoded));
+        // One set of decoder settings for the whole track.
+        let input = format::input(&dst).unwrap();
+        let params = input.streams().best(media::Type::Video).unwrap().parameters();
+        assert!(Avc::parse(extradata(&params)).unwrap().plain);
         let got = shown(&dst);
         assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), (from..to).collect::<Vec<_>>());
         for (k, (_, at)) in got.iter().enumerate() {
@@ -1021,8 +943,8 @@ mod tests {
     }
 
     #[test]
-    fn a_start_between_keyframes_encodes_only_up_to_the_next_one() {
-        check("mid", 75, 10_000, 140, 45);
+    fn a_start_between_keyframes_encodes_the_whole_range() {
+        check("mid", 75, 10_000, 140, 65);
     }
 
     #[test]
@@ -1031,7 +953,7 @@ mod tests {
     }
 
     #[test]
-    fn a_range_with_no_keyframe_is_encoded_whole() {
+    fn a_range_with_no_keyframe_is_encoded_too() {
         check("short", 70, 10_000, 100, 30);
     }
 
@@ -1043,20 +965,6 @@ mod tests {
         assert_eq!(cut(&src, &dst, frame_us(10), frame_us(80), |_| false).unwrap_err(), Error::Cancelled);
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         let _ = std::fs::remove_dir_all(dir);
-    }
-
-    #[test]
-    fn renumbered_sets_read_back() {
-        let mut enc = open_encoder((W, H), 30., 1_000_000, VuiConfig::bt709()).unwrap();
-        let p = picture(1);
-        let mut au = Vec::new();
-        enc.encode_at(&YUVSlices::new((&p[0], &p[1], &p[2]), (W, H), (W, W / 2, W / 2)), Timestamp::ZERO).unwrap().write_vec(&mut au);
-        let sps = nals(&au).into_iter().find(|n| n[0] & 0x1f == 7).unwrap();
-        let pps = nals(&au).into_iter().find(|n| n[0] & 0x1f == 8).unwrap();
-        for id in [0, 1, 7, 31] {
-            assert_eq!(h264::sps_id(&h264::renumber_sps(sps, id).unwrap()), Some(id));
-            assert_eq!(h264::pps_id(&h264::renumber_pps(pps, id, id).unwrap()), Some(id));
-        }
     }
 
     #[test]
