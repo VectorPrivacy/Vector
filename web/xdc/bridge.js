@@ -74,7 +74,9 @@
         try { delete window[name]; } catch { /* not configurable */ }
         try { lock(window, name, { value: undefined, writable: false, enumerable: false }); } catch { /* gone */ }
     }
-    lock(window, 'open', { value: () => null, writable: false, enumerable: true });
+    // Left configurable so an app may declare its own `open`: a locked global makes such a script
+    // fail to load. The sandbox denies popups regardless.
+    Object.defineProperty(window, 'open', { value: () => null, writable: true, enumerable: true, configurable: true });
 
     // 2. HTML strings become DOM only through this policy, and it is the only one allowed.
     window.trustedTypes.createPolicy('default', {
