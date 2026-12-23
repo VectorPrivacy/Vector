@@ -5,6 +5,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::time::Duration;
+use web_time::Instant;
 
 use ffmpeg_next as ffmpeg;
 use gpui::RenderImage;
@@ -253,6 +254,8 @@ struct Video {
     decoder: Dec,
     tb: f64,
     rot: u16,
+    /// Packets before this time skip what nothing refers to.
+    skip_below: i64,
 }
 
 impl Video {
@@ -280,7 +283,7 @@ impl Video {
             ctx.set_threading(ffmpeg::threading::Config { kind: ffmpeg::threading::Type::Frame, count: threads });
             Dec::Ff(ctx.decoder().video().ok()?)
         };
-        Some(Video { src, index, decoder, tb, rot })
+        Some(Video { src, index, decoder, tb, rot, skip_below: i64::MIN })
     }
 
     fn size(&self) -> (u32, u32) {
@@ -353,6 +356,10 @@ impl Video {
             match packet.read(&mut self.src.input) {
                 Ok(()) if packet.stream() == self.index => match &mut self.decoder {
                     Dec::Ff(d) => {
+                        // On the way to a target, pictures nothing refers to are not decoded.
+                        let early = packet.pts().is_some_and(|p| p < self.skip_below);
+                        // SAFETY: a decoding option of the context `d` owns, read per packet.
+                        unsafe { (*d.as_mut_ptr()).skip_frame = if early { ffmpeg::ffi::AVDiscard::AVDISCARD_NONREF } else { ffmpeg::ffi::AVDiscard::AVDISCARD_DEFAULT } };
                         let _ = d.send_packet(&packet);
                     }
                     Dec::Av1(d, _) => {
@@ -375,6 +382,30 @@ impl Video {
                     self.send_eof();
                 }
             }
+        }
+    }
+
+    /// Whether no keyframe separates the two moments. Without an index, only when close.
+    fn same_run(&self, a: u64, b: u64) -> bool {
+        match (self.keyframe(a), self.keyframe(b)) {
+            (Some(x), Some(y)) => x == y && a.abs_diff(b) < 30_000,
+            _ => a.abs_diff(b) < 1000,
+        }
+    }
+
+    /// Decodes every picture from `ms` on.
+    fn exact_from(&mut self, ms: u64) {
+        self.skip_below = ((ms as f64 / 1000. + self.src.start_us() as f64 / 1e6) / self.tb) as i64;
+    }
+
+    /// The index entry a seek to `ms` would start from.
+    fn keyframe(&self, ms: u64) -> Option<i64> {
+        let ts = ((ms as f64 / 1000. + self.src.start_us() as f64 / 1e6) / self.tb) as i64;
+        let stream = self.src.input.stream(self.index)?;
+        // SAFETY: the stream is the demuxer's own, and the entry is read before anything can grow the index.
+        unsafe {
+            let e = ffmpeg::ffi::avformat_index_get_entry_from_timestamp(stream.as_ptr() as *mut _, ts, ffmpeg::ffi::AVSEEK_FLAG_BACKWARD as i32);
+            (!e.is_null()).then(|| (*e).timestamp)
         }
     }
 
@@ -725,9 +756,28 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     let mut taps: Option<((usize, usize, bool), Option<yuv::GpuTaps>)> = None;
     #[cfg(not(target_os = "macos"))]
     let _ = gpu;
-    let mut epoch = 0u32;
-    let mut skip = from;
-    let mut eof = false;
+    #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+    let mut image_of = |pic: &Pic| -> Option<Pixels> {
+        #[cfg(target_os = "macos")]
+        if let Pic::Vt(b, _, look) = pic
+            && gpu
+            && let Some(i) = gpu_frame(b, look, size, rot, &mut taps)
+        {
+            return Some(i);
+        }
+        convert(pic, size, rot).map(Pixels::Rgba)
+    };
+    // A hardware picture handed on whole weighs what the decoder's does, not what it draws at.
+    #[cfg(target_os = "macos")]
+    let weight = match &v.decoder {
+        Dec::Vt(d) if gpu => d.size.0 as usize * d.size.1 as usize * 3 / 2,
+        _ => size.0 as usize * size.1 as usize * 4,
+    };
+    #[cfg(not(target_os = "macos"))]
+    let weight = size.0 as usize * size.1 as usize * 4;
+    let mut at = Cursor { skip: from, ..Default::default() };
+    let mut back = Back::new(&v, weight);
+    v.exact_from(from.saturating_sub(SKIP_MARGIN_MS));
     if from > 0 {
         v.seek(from);
     }
@@ -735,74 +785,296 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     // The last picture before a seek's target: a recording of a still screen has no other
     // for as long as it stays still.
     let mut before = Pic::empty();
-    let mut held = false;
     loop {
-        let mut wanted = None;
-        loop {
-            match cmds.try_recv() {
-                Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return Some(()),
-                Ok(Cmd::Seek(ms, g)) => wanted = Some((ms, g)),
-                Err(TryRecvError::Empty) => break,
-            }
-        }
-        if let Some((ms, g)) = wanted {
-            (epoch, skip, eof, held) = (g, ms, false, false);
-            v.seek(ms);
-        }
-        let got = v.next(&mut frame, &mut eof).is_some();
-        if got && v.pts(&frame) <= skip {
-            std::mem::swap(&mut frame, &mut before);
-            held = true;
-            continue;
-        }
-        let shown = [std::mem::take(&mut held).then_some(&before), got.then_some(&frame)];
-        let mut sought = None;
-        for pic in shown.into_iter().flatten() {
-            #[cfg(target_os = "macos")]
-            let image = match pic {
-                Pic::Vt(b, _, look) if gpu => gpu_frame(b, look, size, rot, &mut taps),
-                _ => None,
-            };
-            #[cfg(not(target_os = "macos"))]
-            let image = None;
-            let image = match image {
-                Some(i) => i,
-                None => Pixels::Rgba(convert(pic, size, rot)?),
-            };
-            let mut msg = Out::Frame { epoch, pts: v.pts(pic), image };
+        let mut incoming = at.inbox.take();
+        // Not read until a seek has a picture out, or a fast drag would only ever restart it.
+        if at.pos.is_some() || at.idle {
             loop {
-                match out.try_send(msg) {
-                    Ok(()) => break,
-                    Err(TrySendError::Disconnected(_)) => return Some(()),
-                    Err(TrySendError::Full(m)) => {
-                        msg = m;
-                        match cmds.recv_timeout(Duration::from_millis(5)) {
-                            Ok(Cmd::Seek(ms, g)) => {
-                                sought = Some((ms, g));
-                                break;
-                            }
-                            Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return Some(()),
-                            Err(RecvTimeoutError::Timeout) => {}
-                        }
-                    }
+                match cmds.try_recv() {
+                    Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return Some(()),
+                    Ok(c) => incoming = Some(c),
+                    Err(TryRecvError::Empty) => break,
                 }
             }
-            if sought.is_some() {
-                break;
+        }
+        // A drag holds its picture once reached: what was set aside applies, else the next word.
+        if at.idle && incoming.is_none() {
+            incoming = match at.deferred.take() {
+                Some(c) => Some(c),
+                None => Some(cmds.recv().ok()?),
+            };
+        }
+        match incoming {
+            Some(Cmd::Stop) => return Some(()),
+            // A held bar moved within its picture, or back onto one kept from the way there.
+            Some(Cmd::Scrub(ms, g)) if at.idle && g == at.epoch && at.shown.is_some_and(|s| ms < at.until && (ms >= s || back.covers(ms))) => {
+                at.skip = ms;
+                if at.shown.is_some_and(|s| ms < s)
+                    && let Some((pts, above, image)) = back.take(ms)
+                {
+                    match deliver(&out, &cmds, Out::Frame { epoch: g, pts, image }) {
+                        Delivery::Sent => (at.shown, at.until) = (Some(pts), above),
+                        Delivery::Instead(c) => at.inbox = Some(c),
+                        Delivery::Gone => return Some(()),
+                    }
+                }
+                match deliver(&out, &cmds, Out::Reached { epoch: g, ms }) {
+                    Delivery::Sent => {}
+                    Delivery::Instead(c) => at.inbox = Some(c),
+                    Delivery::Gone => return Some(()),
+                }
+                continue;
+            }
+            Some(c) => at.apply(c, &mut v, &before, &mut back),
+            None => {}
+        }
+        let got = if std::mem::take(&mut at.ahead) {
+            true
+        } else {
+            let got = v.next(&mut frame, &mut at.eof).is_some();
+            // A failed read leaves `frame` emptied.
+            at.valid = got;
+            if got {
+                at.pos = Some(v.pts(&frame));
+            }
+            got
+        };
+        let pts = if got { v.pts(&frame) } else { 0 };
+        let short = got && pts <= at.skip;
+        if short {
+            std::mem::swap(&mut frame, &mut before);
+            at.held = true;
+            at.valid = false;
+            if back.from.is_some_and(|f| pts >= f) {
+                back.push(pts, image_of(&before)?);
+            }
+            // Pictures on the way show only where they near the target, so dragging back
+            // never flashes the keyframe.
+            let nearer = at.shown.is_none_or(|s| pts.abs_diff(at.skip) < s.abs_diff(at.skip));
+            if !at.scrubbing || !nearer || at.sent.elapsed() < PROGRESS_EVERY {
+                continue;
+            }
+        }
+        if at.scrubbing {
+            let on_screen = if at.held { Some(&before) } else { got.then_some(&frame) };
+            if let Some(pic) = on_screen
+                && at.shown != Some(v.pts(pic))
+            {
+                let image = image_of(pic)?;
+                let pts = v.pts(pic);
+                match deliver(&out, &cmds, Out::Frame { epoch: at.epoch, pts, image }) {
+                    Delivery::Sent => {
+                        at.until = if at.held && got && !short { v.pts(&frame) } else { pts + 1 };
+                        (at.shown, at.sent) = (Some(pts), Instant::now());
+                    }
+                    Delivery::Instead(c) => at.inbox = Some(c),
+                    Delivery::Gone => return Some(()),
+                }
+            }
+            if !short {
+                match deliver(&out, &cmds, Out::Reached { epoch: at.epoch, ms: at.skip }) {
+                    Delivery::Sent => {}
+                    Delivery::Instead(c) => at.inbox = Some(c),
+                    Delivery::Gone => return Some(()),
+                }
+                at.ahead = got;
+                at.idle = true;
+            }
+            continue;
+        }
+        let shown = [std::mem::take(&mut at.held).then_some(&before), got.then_some(&frame)];
+        let mut sought = None;
+        for pic in shown.into_iter().flatten() {
+            let image = image_of(pic)?;
+            match deliver(&out, &cmds, Out::Frame { epoch: at.epoch, pts: v.pts(pic), image }) {
+                Delivery::Sent => {}
+                Delivery::Instead(c) => {
+                    sought = Some(c);
+                    break;
+                }
+                Delivery::Gone => return Some(()),
             }
         }
         if sought.is_none() && !got {
-            if out.send(Out::End { epoch }).is_err() {
+            if out.send(Out::End { epoch: at.epoch }).is_err() {
                 return Some(());
             }
-            match cmds.recv() {
-                Ok(Cmd::Seek(ms, g)) => sought = Some((ms, g)),
-                _ => return Some(()),
-            }
+            sought = Some(cmds.recv().ok()?);
         }
-        if let Some((ms, g)) = sought {
-            (epoch, skip, eof, held) = (g, ms, false, false);
+        match sought {
+            Some(Cmd::Stop) => return Some(()),
+            Some(c) => at.apply(c, &mut v, &before, &mut back),
+            None => {}
+        }
+    }
+}
+
+/// How far ahead of a target every picture is decoded again.
+const SKIP_MARGIN_MS: u64 = 300;
+/// What the pictures kept for dragging backwards may hold.
+const BACK_BYTES: usize = 24 << 20;
+
+/// The pictures just behind a drag's target, kept as they were decoded on the way there:
+/// a slow drag backwards shows them without going back to the keyframe for each.
+struct Back {
+    kept: std::collections::VecDeque<(u64, Pixels)>,
+    most: usize,
+    /// A picture's length.
+    each: u64,
+    /// Keeping from here on the current catch-up.
+    from: Option<u64>,
+}
+
+impl Back {
+    fn new(v: &Video, weight: usize) -> Back {
+        let fps = v.src.input.stream(v.index).map_or(0., |s| f64::from(s.avg_frame_rate()));
+        let most = BACK_BYTES / weight.max(1);
+        let each = if fps >= 1. { (1000. / fps) as u64 } else { 33 };
+        Back { kept: Default::default(), most, each, from: None }
+    }
+
+    fn clear(&mut self) {
+        self.kept.clear();
+        self.from = None;
+    }
+
+    /// Keeps what leads up to `ms`.
+    fn lead_to(&mut self, ms: u64) {
+        self.from = (self.most > 1).then(|| ms.saturating_sub(self.each * self.most as u64));
+    }
+
+    fn push(&mut self, pts: u64, image: Pixels) {
+        if self.kept.len() >= self.most {
+            self.kept.pop_front();
+        }
+        self.kept.push_back((pts, image));
+    }
+
+    fn covers(&self, ms: u64) -> bool {
+        self.kept.front().is_some_and(|f| f.0 <= ms)
+    }
+
+    /// The picture on screen at `ms`, and the time of the one after it. What lies past it is
+    /// dropped, so only ever ask further back.
+    fn take(&mut self, ms: u64) -> Option<(u64, u64, Pixels)> {
+        let mut above = ms + 1;
+        while self.kept.back().is_some_and(|k| k.0 > ms) {
+            above = self.kept.pop_back()?.0;
+        }
+        let (pts, image) = self.kept.pop_back()?;
+        Some((pts, above, image))
+    }
+}
+
+/// A drag shows a picture on the way to its target at most this often.
+const PROGRESS_EVERY: Duration = Duration::from_millis(30);
+
+/// Where the decoder thread stands.
+struct Cursor {
+    epoch: u32,
+    /// The moment being decoded to.
+    skip: u64,
+    eof: bool,
+    /// `before` holds the last picture at or before `skip`.
+    held: bool,
+    /// The newest picture decoded since the last seek.
+    pos: Option<u64>,
+    /// `frame` still holds that picture, and `ahead` that it is yet to be weighed.
+    valid: bool,
+    ahead: bool,
+    scrubbing: bool,
+    /// Holding a drag's picture, waiting for the next word.
+    idle: bool,
+    /// A command that arrived while a picture waited for room.
+    inbox: Option<Cmd>,
+    /// Set aside until the current target is reached.
+    deferred: Option<Cmd>,
+    /// The picture last sent to a drag, when the next one starts, and when it was sent.
+    shown: Option<u64>,
+    until: u64,
+    sent: Instant,
+}
+
+impl Default for Cursor {
+    fn default() -> Self {
+        Cursor {
+            epoch: 0,
+            skip: 0,
+            eof: false,
+            held: false,
+            pos: None,
+            valid: false,
+            ahead: false,
+            scrubbing: false,
+            idle: false,
+            inbox: None,
+            deferred: None,
+            shown: None,
+            until: 0,
+            sent: Instant::now(),
+        }
+    }
+}
+
+impl Cursor {
+    fn apply(&mut self, cmd: Cmd, v: &mut Video, before: &Pic, back: &mut Back) {
+        let (ms, epoch, scrubbing) = match cmd {
+            Cmd::Seek(ms, g) => (ms, g, false),
+            Cmd::Scrub(ms, g) => (ms, g, true),
+            Cmd::Stop => return,
+        };
+        // Decoding on is cheaper than seeking when no keyframe lies between here and there.
+        let low = if self.held { Some(v.pts(before)) } else { self.pos.filter(|_| self.valid) };
+        let onward = match (low, self.pos) {
+            (Some(low), Some(pos)) => ms >= low && (ms <= pos || v.same_run(pos, ms)),
+            _ => self.pos.is_none() && ms == self.skip && !self.eof,
+        };
+        // Back within the run being decoded: finish it first, or a steady drag backwards
+        // restarts for ever and shows nothing.
+        if !onward && scrubbing && self.scrubbing && !self.idle && epoch == self.epoch && v.same_run(self.skip, ms) {
+            self.deferred = Some(Cmd::Scrub(ms, epoch));
+            return;
+        }
+        let backwards = scrubbing && self.shown.is_some_and(|s| ms < s) && epoch == self.epoch;
+        if epoch != self.epoch || scrubbing != self.scrubbing {
+            self.shown = None;
+        }
+        (self.epoch, self.skip, self.scrubbing, self.idle, self.deferred) = (epoch, ms, scrubbing, false, None);
+        back.clear();
+        if backwards {
+            back.lead_to(ms);
+        }
+        // Every picture the bar could land on or keep is decoded.
+        v.exact_from(back.from.unwrap_or(ms).min(ms.saturating_sub(SKIP_MARGIN_MS)));
+        if onward {
+            self.ahead = self.valid;
+        } else {
+            (self.eof, self.held, self.pos, self.valid, self.ahead) = (false, false, None, false, false);
             v.seek(ms);
+        }
+    }
+}
+
+enum Delivery {
+    Sent,
+    /// A newer command came while the queue was full.
+    Instead(Cmd),
+    Gone,
+}
+
+fn deliver(out: &SyncSender<Out>, cmds: &Receiver<Cmd>, mut msg: Out) -> Delivery {
+    loop {
+        match out.try_send(msg) {
+            Ok(()) => return Delivery::Sent,
+            Err(TrySendError::Disconnected(_)) => return Delivery::Gone,
+            Err(TrySendError::Full(m)) => {
+                msg = m;
+                match cmds.recv_timeout(Duration::from_millis(5)) {
+                    Ok(Cmd::Stop) | Err(RecvTimeoutError::Disconnected) => return Delivery::Gone,
+                    Ok(c) => return Delivery::Instead(c),
+                    Err(RecvTimeoutError::Timeout) => {}
+                }
+            }
         }
     }
 }
@@ -1102,6 +1374,7 @@ mod tests {
                     }
                     Out::Frame { .. } => unreachable!("asked for BGRA"),
                     Out::End { .. } => break,
+                    Out::Reached { .. } => unreachable!("never dragged"),
                 }
             }
             assert_eq!(seen.len(), 20, "{name}: {seen:?}");

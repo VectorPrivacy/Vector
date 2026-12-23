@@ -82,7 +82,10 @@ pub enum WorkDone {
 }
 
 enum Cmd {
+    /// Play on from this moment.
     Seek(u64, u32),
+    /// Show the picture at this moment and hold, while the seek bar is dragged.
+    Scrub(u64, u32),
     Stop,
 }
 
@@ -96,6 +99,8 @@ enum Frame {
 enum Out {
     Frame { epoch: u32, pts: u64, image: Frame },
     End { epoch: u32 },
+    /// The picture a [`Cmd::Scrub`] asked for has been sent.
+    Reached { epoch: u32, ms: u64 },
 }
 
 #[derive(Clone, Copy)]
@@ -131,6 +136,8 @@ struct Play {
     epoch: u32,
     /// A seek landed and its first frame shows whatever the clock says.
     fresh: bool,
+    /// The scrub target whose picture is still to come.
+    aim: Option<u64>,
     clock: Clock,
     started: bool,
     audio: Arc<Mutex<Option<Result<u32, String>>>>,
@@ -397,17 +404,12 @@ impl Videos {
                 }
             }
             Act::Seek(f, done) => {
-                let Some(c) = self.clips.get_mut(att) else { return false };
-                let f = f.clamp(0., 1.);
-                if !done {
-                    c.scrub = Some(f);
-                    return false;
+                let Some(ms) = self.clips.get(att).map(|c| (f.clamp(0., 1.) * c.duration() as f32) as u64) else { return false };
+                if done {
+                    self.land(att, input, ms);
+                } else {
+                    self.drag_seek(att, input, ms);
                 }
-                if c.scrub.take().is_none() {
-                    return false;
-                }
-                let ms = (f * c.info.as_ref().map_or(0, |i| i.duration) as f32) as u64;
-                seek(c, ms, input, scale);
                 false
             }
             Act::Mute => {
@@ -486,6 +488,70 @@ impl Videos {
                 false
             }
         }
+    }
+
+    /// The seek bar is held at `ms`: the picture there shows as soon as it decodes, in silence.
+    /// Call it on every move; a web video shows only what has downloaded.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn scrub_to(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
+        self.drag_seek(att, input, ms);
+    }
+
+    /// The seek bar let go at `ms`: playback carries on from there if it was playing.
+    #[cfg_attr(not(test), allow(dead_code))]
+    pub fn scrub_end(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
+        let held = input.clone();
+        self.land(att, input, ms);
+        self.cc_sync(att, held);
+    }
+
+    fn drag_seek(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
+        let scale = self.scale.max(1.);
+        let Some(c) = self.clips.get_mut(att) else { return };
+        let duration = c.duration();
+        if duration == 0 {
+            return;
+        }
+        let ms = ms.min(duration);
+        let frac = ms as f32 / duration as f32;
+        let begin = c.scrub.is_none();
+        if begin {
+            c.position = c.position();
+        }
+        c.scrub = Some(frac);
+        if begin && let Some(p) = &mut c.play {
+            hold(p, c.position);
+        }
+        // Reading where nothing has downloaded would stall the decoder on the network.
+        let stream = match (&c.play, &input) {
+            (Some(p), _) => p.net.clone(),
+            (None, Some(AudioInputSpec::Stream(s))) => Some(s.clone()),
+            _ => None,
+        };
+        if let Some(s) = stream
+            && !downloaded(&s.held(), frac, duration)
+        {
+            return;
+        }
+        if c.play.is_none()
+            && let (Some(info), Some(input)) = (&c.info, input)
+        {
+            c.play = start(input, info, ms, scale, c.big, c.fit, c.speed);
+            if let Some(p) = &mut c.play {
+                hold(p, c.position);
+            }
+        }
+        if let Some(p) = &mut c.play {
+            p.aim = Some(ms);
+            let _ = p.cmd.send(Cmd::Scrub(ms, p.epoch));
+        }
+    }
+
+    fn land(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
+        let scale = self.scale.max(1.);
+        let Some(c) = self.clips.get_mut(att) else { return };
+        c.scrub = None;
+        seek(c, ms.min(c.duration()), input, scale);
     }
 
     fn captions_act(&mut self, att: &str, a: CcAct) {
@@ -656,6 +722,11 @@ impl Videos {
         }
         let Some(c) = self.clips.get_mut(att) else { return };
         let Some(info) = c.info.clone() else { return };
+        if c.scrub.is_some() {
+            let at = c.position();
+            c.scrub = None;
+            seek(c, at, None, scale);
+        }
         if c.play.as_ref().is_some_and(|p| p.ended) || (info.duration > 0 && c.position + 50 >= info.duration) {
             c.position = 0;
             if let Some(p) = &mut c.play {
@@ -820,9 +891,6 @@ impl Videos {
             } {
                 continue;
             }
-            if c.scrub.is_some() {
-                want(Duration::ZERO);
-            }
             if c.hovered && c.playing && c.moved.is_some_and(|t| t.elapsed() < IDLE + Duration::from_millis(200)) {
                 want(Duration::ZERO);
             }
@@ -853,6 +921,7 @@ impl Videos {
                     let _ = e.seek(id, on_track(c.position, p.speed));
                 }
             }
+            let scrubbing = c.scrub.is_some();
             let audio_ready = c.info.as_ref().is_none_or(|i| !i.audio) || p.source.is_some() || p.silent;
             // A stream starts with a few seconds in hand, and holds (spinner up) when they run out.
             let buffered = |secs: f64| p.net.as_ref().is_none_or(|s| s.error().is_some() || s.complete_ahead() || s.ahead_secs().is_some_and(|a| a >= secs));
@@ -866,14 +935,14 @@ impl Videos {
             if !starving {
                 p.starved = None;
             }
-            if c.playing && p.started && !p.rebuffering && starving && since.elapsed() >= STARVE_GRACE {
+            if !scrubbing && c.playing && p.started && !p.rebuffering && starving && since.elapsed() >= STARVE_GRACE {
                 p.rebuffering = true;
                 c.loading = true;
                 p.clock = Clock { anchor: p.clock.now(), at: None, rate: p.speed };
                 if let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
                     let _ = e.pause(id);
                 }
-            } else if p.rebuffering && !starving && buffered(1.) {
+            } else if !scrubbing && p.rebuffering && !starving && buffered(1.) {
                 p.rebuffering = false;
                 c.loading = false;
                 p.clock = Clock { anchor: p.clock.now(), at: Some(Instant::now()), rate: p.speed };
@@ -882,7 +951,7 @@ impl Videos {
                 }
             }
             // Wait for a picture and the sound before the clock starts.
-            if c.playing && !p.started && !p.fresh && audio_ready && buffered(if p.resumed { 1. } else { 2.5 }) {
+            if !scrubbing && c.playing && !p.started && !p.fresh && audio_ready && buffered(if p.resumed { 1. } else { 2.5 }) {
                 p.started = true;
                 p.resumed = false;
                 c.loading = false;
@@ -891,7 +960,7 @@ impl Videos {
                     let _ = e.play(id);
                 }
             }
-            if c.playing && p.started && let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
+            if !scrubbing && c.playing && p.started && let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
                 // Only a moving engine clock leads: a device that is not sounding holds still.
                 if let Ok(heard) = e.get_position(id)
                     && p.heard.replace(heard).is_some_and(|prev| prev != heard)
@@ -911,13 +980,14 @@ impl Videos {
                         Err(TryRecvError::Empty) => break,
                         Err(TryRecvError::Disconnected) => {
                             p.ended = true;
+                            p.aim = None;
                             break;
                         }
                     }
                 }
                 match p.next.take() {
                     Some(Out::Frame { epoch, .. }) if epoch != p.epoch => {}
-                    Some(Out::Frame { pts, image, .. }) if p.fresh || pts <= now => {
+                    Some(Out::Frame { pts, image, .. }) if scrubbing || p.fresh || pts <= now => {
                         p.fresh = false;
                         let fresh = Arc::new(match image {
                             Frame::Rgba(image) => RenderImage::new(vec![image::Frame::new(image)]),
@@ -930,6 +1000,11 @@ impl Videos {
                     }
                     Some(Out::End { epoch }) if epoch == p.epoch => p.ended = true,
                     Some(Out::End { .. }) => {}
+                    Some(Out::Reached { epoch, ms }) => {
+                        if epoch == p.epoch && p.aim == Some(ms) {
+                            p.aim = None;
+                        }
+                    }
                     next => {
                         p.next = next;
                         break;
@@ -938,7 +1013,7 @@ impl Videos {
             }
             let over = (duration > 0 && now >= duration)
                 || (p.ended && p.next.is_none() && (duration == 0 || now + 40 >= duration));
-            if c.playing && p.started && over {
+            if !scrubbing && c.playing && p.started && over {
                 c.playing = false;
                 c.position = duration;
                 p.clock = Clock { anchor: duration, at: None, rate: p.speed };
@@ -947,7 +1022,12 @@ impl Videos {
                     let _ = e.pause(id);
                 }
             }
-            if c.loading || p.fresh {
+            if scrubbing {
+                // A held bar that has its picture asks for nothing more.
+                if p.aim.is_some() {
+                    want(Duration::ZERO);
+                }
+            } else if c.loading || p.fresh {
                 want(Duration::ZERO);
             } else if c.playing {
                 // A clip redraws at its own rate: when its next decoded frame falls due.
@@ -978,6 +1058,26 @@ fn restart(p: &mut Play, ms: u64) {
     let _ = p.cmd.send(Cmd::Seek(ms, p.epoch));
 }
 
+/// Stops the clock and the sound for a drag, and drops the frames decoded ahead.
+fn hold(p: &mut Play, at: u64) {
+    p.epoch = p.epoch.wrapping_add(1);
+    p.next = None;
+    p.fresh = false;
+    p.ended = false;
+    p.heard = None;
+    p.clock = Clock { anchor: at, at: None, rate: p.speed };
+    if let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
+        let _ = e.pause(id);
+    }
+}
+
+/// Whether a stream has the moment at `frac` in hand, with the couple of seconds before it
+/// that its keyframe may sit in.
+fn downloaded(held: &[(f32, f32)], frac: f32, duration: u64) -> bool {
+    let from = (frac - 2000. / duration.max(1) as f32).max(0.);
+    held.iter().any(|&(a, b)| a <= from && frac <= b)
+}
+
 fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
     c.position = ms;
     if let Some(p) = &mut c.play {
@@ -991,11 +1091,14 @@ fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
             p.resumed = true;
             c.loading = true;
         }
+        let sounding = c.playing && !wait && p.started;
         p.clock = Clock { anchor: ms, at: (c.playing && !wait).then(Instant::now), rate: p.speed };
         if let (Some(id), Ok(e)) = (p.source, crate::audio::engine()) {
             let _ = e.seek(id, on_track(ms, p.speed));
             if wait {
                 let _ = e.pause(id);
+            } else if sounding {
+                let _ = e.play(id);
             }
         }
     } else if let (Some(info), Some(input)) = (&c.info, input) {
@@ -1175,6 +1278,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, w
         next: None,
         epoch: 0,
         fresh: true,
+        aim: None,
         clock: Clock { anchor: from, at: None, rate: speed },
         started: false,
         audio: slot,
@@ -2016,5 +2120,170 @@ mod tests {
         v.clips.get_mut("a").unwrap().playing = false;
         v.recycle(frame());
         assert!(BUFFERS.lock().unwrap_or_else(|e| e.into_inner()).is_empty() && v.spent.is_empty());
+    }
+}
+
+#[cfg(all(test, feature = "video", not(target_family = "wasm")))]
+mod scrub_tests {
+    use super::*;
+    use openh264::OpenH264API;
+    use openh264::encoder::{Encoder, EncoderConfig};
+    use openh264::formats::YUVSlices;
+
+    const W: usize = 320;
+    const H: usize = 240;
+
+    /// A 30 fps clip as instant replay writes one, a keyframe every `gop` pictures.
+    fn clip(name: &str, count: usize, gop: usize) -> std::path::PathBuf {
+        let mut enc = Encoder::with_api_config(OpenH264API::from_source(), EncoderConfig::new()).unwrap();
+        let frames: Vec<(Vec<u8>, u64, bool)> = (0..count)
+            .map(|n| {
+                if n % gop == 0 {
+                    enc.force_intra_frame();
+                }
+                let y: Vec<u8> = (0..W * H).map(|i| ((i % W + i / W + n * 3) % 200) as u8 + 20).collect();
+                let c = vec![128u8; W * H / 4];
+                let mut au = Vec::new();
+                enc.encode(&YUVSlices::new((&y, &c, &c), (W, H), (W, W / 2, W / 2))).unwrap().write_vec(&mut au);
+                (au, n as u64 * 1_000_000 / 30, n % gop == 0)
+            })
+            .collect();
+        let path = std::env::temp_dir().join(format!("vector-scrub-{name}-{}.mp4", std::process::id()));
+        let mut bytes = Vec::new();
+        crate::capture::replay::mux(&frames, (W, H), None, &mut bytes).unwrap();
+        std::fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    struct Player {
+        cmd: Sender<Cmd>,
+        out: Receiver<Out>,
+    }
+
+    impl Player {
+        fn open(path: &std::path::Path) -> Player {
+            let (cmd, cmds) = std::sync::mpsc::channel();
+            let (tx, out) = std::sync::mpsc::sync_channel(QUEUE);
+            let input = AudioInputSpec::File(path.to_path_buf()).open().unwrap();
+            // spawn-detached: a test's decoder over one file.
+            std::thread::spawn(move || decode(input, (W as u32, H as u32), 0, cmds, tx, false));
+            Player { cmd, out }
+        }
+
+        fn next(&self) -> Out {
+            self.out.recv_timeout(Duration::from_secs(20)).expect("the decoder answers")
+        }
+
+        /// The times of the pictures a scrub to `ms` showed, ending with the one it holds.
+        fn scrubbed(&self, epoch: u32, ms: u64) -> Vec<u64> {
+            let mut shown = Vec::new();
+            loop {
+                match self.next() {
+                    Out::Frame { epoch: e, pts, .. } if e == epoch => shown.push(pts),
+                    Out::Reached { epoch: e, ms: m } if e == epoch && m == ms => return shown,
+                    _ => {}
+                }
+            }
+        }
+
+        fn frames(&self, epoch: u32, n: usize) -> Vec<u64> {
+            let mut shown = Vec::new();
+            while shown.len() < n {
+                if let Out::Frame { epoch: e, pts, .. } = self.next()
+                    && e == epoch
+                {
+                    shown.push(pts);
+                }
+            }
+            shown
+        }
+    }
+
+    /// The time of the picture on screen at `ms`.
+    fn at(ms: u64) -> u64 {
+        let n = (ms * 30 + 29) / 1000;
+        n * 1000 / 30
+    }
+
+    #[test]
+    fn a_drag_holds_the_picture_under_the_bar_both_ways() {
+        let path = clip("both", 300, 60);
+        let p = Player::open(&path);
+        let mut held = None;
+        // Forward within a run, past keyframes, back within a run, back across them.
+        for ms in [500, 900, 5_000, 4_800, 4_790, 1_234, 9_999, 0, 2_000, 2_001] {
+            p.cmd.send(Cmd::Scrub(ms, 1)).unwrap();
+            let shown = p.scrubbed(1, ms);
+            held = shown.last().copied().or(held);
+            assert_eq!(held, Some(at(ms)), "at {ms}: {shown:?}");
+        }
+        assert!(p.out.recv_timeout(Duration::from_millis(200)).is_err(), "a held bar decodes nothing more");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_drag_never_shows_a_picture_farther_from_the_bar() {
+        let path = clip("near", 300, 300);
+        let p = Player::open(&path);
+        p.cmd.send(Cmd::Scrub(8_000, 1)).unwrap();
+        p.scrubbed(1, 8_000);
+        p.cmd.send(Cmd::Scrub(7_900, 1)).unwrap();
+        let shown = p.scrubbed(1, 7_900);
+        assert_eq!(shown.last(), Some(&at(7_900)));
+        assert!(shown.iter().all(|&t| t.abs_diff(7_900) < at(8_000).abs_diff(7_900)), "{shown:?}");
+        let _ = std::fs::remove_file(path);
+    }
+
+    /// Pictures kept from the way there answer small steps back; each must still be the one.
+    #[test]
+    fn small_steps_back_and_forth_stay_exact() {
+        let path = clip("steps", 300, 100);
+        let p = Player::open(&path);
+        let mut held = None;
+        let steps = (0..90u64).map(|i| 9_000 - i * 37).chain([5_700, 5_710, 5_690, 5_900, 5_600, 5_601, 5_599, 3_000, 2_990, 3_010, 2_000]);
+        for ms in steps {
+            p.cmd.send(Cmd::Scrub(ms, 1)).unwrap();
+            held = p.scrubbed(1, ms).last().copied().or(held);
+            assert_eq!(held, Some(at(ms)), "at {ms}");
+        }
+        p.cmd.send(Cmd::Seek(2_000, 2)).unwrap();
+        assert_eq!(p.frames(2, 3), (60..63).map(|n| n * 1000 / 30).collect::<Vec<_>>());
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_fast_drag_ends_on_its_last_word() {
+        let path = clip("fast", 300, 60);
+        let p = Player::open(&path);
+        let last = 6_100;
+        for ms in (0..60).map(|i| 9_000 - i * 150).chain((0..40).map(|i| 150 + i * 150)) {
+            p.cmd.send(Cmd::Scrub(ms, 1)).unwrap();
+            std::thread::sleep(Duration::from_millis(1));
+            while p.out.try_recv().is_ok() {}
+        }
+        p.cmd.send(Cmd::Scrub(last, 1)).unwrap();
+        let mut shown = p.scrubbed(1, last);
+        while let Ok(o) = p.out.recv_timeout(Duration::from_millis(200)) {
+            if let Out::Frame { pts, .. } = o {
+                shown.push(pts);
+            }
+        }
+        assert_eq!(shown.last(), Some(&at(last)), "{shown:?}");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn playback_carries_on_from_where_the_bar_was_let_go() {
+        let path = clip("release", 300, 60);
+        let p = Player::open(&path);
+        p.cmd.send(Cmd::Scrub(3_500, 1)).unwrap();
+        p.scrubbed(1, 3_500);
+        p.cmd.send(Cmd::Seek(3_500, 2)).unwrap();
+        let n = 3_500 * 30 / 1000;
+        assert_eq!(p.frames(2, 4), (n..n + 4).map(|n| n * 1000 / 30).collect::<Vec<_>>());
+        // And a seek elsewhere, from mid-playback.
+        p.cmd.send(Cmd::Seek(200, 3)).unwrap();
+        assert_eq!(p.frames(3, 3), (6..9).map(|n| n * 1000 / 30).collect::<Vec<_>>());
+        let _ = std::fs::remove_file(path);
     }
 }

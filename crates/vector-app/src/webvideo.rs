@@ -147,15 +147,25 @@ pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Rece
     let mut epoch = 0;
     let mut start = Some(from);
     let mut held = None;
+    // A drag: each target shows once and holds.
+    let mut scrubbing = false;
     loop {
-        match held.take().map_or_else(|| cmds.try_recv(), Ok) {
-            Ok(Cmd::Seek(ms, e)) => {
-                epoch = e;
-                start = Some(ms);
+        // Only the newest word counts.
+        let mut got = held.take().map_or_else(|| cmds.try_recv(), Ok);
+        loop {
+            match got {
+                Ok(Cmd::Seek(ms, e)) => (epoch, start, scrubbing) = (e, Some(ms), false),
+                Ok(Cmd::Scrub(ms, e)) => (epoch, start, scrubbing) = (e, Some(ms), true),
+                Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return,
+                Err(TryRecvError::Empty) => break,
             }
-            Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return,
-            Err(TryRecvError::Empty) => {}
+            got = cmds.try_recv();
         }
+        if scrubbing && start.is_none() {
+            vector_core::rt::time::sleep(Duration::from_millis(8)).await;
+            continue;
+        }
+        let reached = start.filter(|_| scrubbing);
         let (pts, image) = if let Some(ms) = start.take() {
             pause(h);
             seek(h, ms as f64).await;
@@ -170,9 +180,8 @@ pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Rece
                 // Ended: wait for a seek back or the end of the clip.
                 loop {
                     match cmds.try_recv() {
-                        Ok(Cmd::Seek(ms, e)) => {
-                            epoch = e;
-                            start = Some(ms);
+                        Ok(c @ (Cmd::Seek(..) | Cmd::Scrub(..))) => {
+                            held = Some(c);
                             break;
                         }
                         Ok(Cmd::Stop) | Err(TryRecvError::Disconnected) => return,
@@ -203,6 +212,12 @@ pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Rece
                     item = back;
                     vector_core::rt::time::sleep(Duration::from_millis(8)).await;
                 }
+            }
+        }
+        if let Some(ms) = reached {
+            // A full queue drains within a draw; the bar polls until this arrives.
+            while let Err(TrySendError::Full(_)) = out.try_send(Out::Reached { epoch, ms }) {
+                vector_core::rt::time::sleep(Duration::from_millis(8)).await;
             }
         }
     }
