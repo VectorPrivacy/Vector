@@ -475,6 +475,19 @@ fn narrow(f: &mut Filter, start: u64, end: u64) {
     f.before = Some(f.before.map_or(end, |b| b.min(end)));
 }
 
+/// What the empty field says, naming the one place the search is limited to.
+pub fn placeholder(pins: &[Pin], dir: &Directory, docked: bool) -> SharedString {
+    let mut places = pins.iter().filter_map(|p| match p {
+        Pin::In(id) => Some(id),
+        _ => None,
+    });
+    match (places.next(), places.next()) {
+        (Some(id), None) => dir.chat(id).map_or_else(t::search_placeholder, |n| t::search_placeholder_in(n.name.clone())),
+        (None, _) if docked => t::search_placeholder_everything(),
+        _ => t::search_placeholder(),
+    }
+}
+
 /// The filter the typed tokens and the picked pins ask for together. An empty value (still
 /// being typed) asks for nothing.
 pub fn filter_of(tokens: &[Token], pins: &[Pin], dir: &Directory, now_ms: u64, oldest: bool) -> Filter {
@@ -2248,6 +2261,17 @@ mod tests {
         let (start, _) = days_ms(day(11, 3), day(11, 3)).unwrap();
         let (_, end) = days_ms(day(11, 30), day(11, 30)).unwrap();
         assert_eq!((f.after, f.before), (Some(start), Some(end)));
+    }
+
+    #[test]
+    fn placeholder_follows_the_picked_place() {
+        let d = dir();
+        let pin = |id: &str| Pin::In(id.into());
+        let named = |id: &str| t::search_placeholder_in(d.chat(id).unwrap().name.clone());
+        assert_eq!(placeholder(&[pin("chan1")], &d, false), named("chan1"));
+        assert_eq!(placeholder(&[pin("com-Vector")], &d, false), named("com-Vector"));
+        assert_eq!(placeholder(&[], &d, false), t::search_placeholder());
+        assert_eq!(placeholder(&[], &d, true), t::search_placeholder_everything());
     }
 
     #[test]
