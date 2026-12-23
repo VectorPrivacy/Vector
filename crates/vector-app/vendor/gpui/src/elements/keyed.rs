@@ -72,8 +72,9 @@ pub(crate) struct KeyedSpot {
     pub(crate) drawn: Cell<u64>,
     pub(crate) prepaint: RefCell<Range<PrepaintStateIndex>>,
     pub(crate) paint: RefCell<Range<PaintIndex>>,
-    /// Holds `Window::place` records, which only the subtree's own replay carries.
-    pub(crate) placed: Cell<bool>,
+    /// Whether a reused view carries it: only a pure one, so other rows still build afresh
+    /// after their pane sat out a frame. `Window::place` records are never carried.
+    pub(crate) carried: Cell<bool>,
 }
 
 /// A measured build, made while laying out: drawn this frame, not replayed.
@@ -295,7 +296,7 @@ impl Element for Keyed {
                 drawn: Cell::new(window.draw_count),
                 prepaint: RefCell::new(start..end),
                 paint: RefCell::default(),
-                placed: Cell::new(window.places_index() > places),
+                carried: Cell::new(self.pure && window.places_index() == places),
             });
             window.next_frame.keyed_prepaint.push(spot.clone());
             let state = KeyedState {

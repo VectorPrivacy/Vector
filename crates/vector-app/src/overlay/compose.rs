@@ -29,6 +29,7 @@ pub(crate) struct Compose {
     pub picker_at: Option<Instant>,
     /// The `:shortcode` list over the field.
     pub shortcode: Option<crate::shortcodes::Popup>,
+    pub translating: Vec<crate::ui::translate_ops::Translating>,
 }
 
 impl Overlay {
@@ -467,7 +468,12 @@ impl Overlay {
         if self.composer.read(cx).text().is_empty() {
             self.composer.update(cx, |c, cx| c.set_text(&draft, cx));
         }
+        if crate::ui::translate_ops::Translating::covers(&self.compose.translating, &chat, &draft) {
+            return;
+        }
         let writer = a.read(cx).own_writing(&chat);
+        let alive = crate::ui::translate_ops::Translating::begin(&mut self.compose.translating, &chat, &draft);
+        cx.notify();
         let me = cx.entity().downgrade();
         let out: crate::ui::translate_ops::DraftOut = Rc::new(move |_, text, note, cx| {
             me.update(cx, |o, cx| {
@@ -486,7 +492,7 @@ impl Overlay {
             .unwrap_or(false)
         });
         // Deferred: the app answers some drafts at once, through `out`, into this overlay.
-        let job = crate::ui::translate_ops::DraftJob { to, words, writer, from: None };
+        let job = crate::ui::translate_ops::DraftJob { to, words, writer, from: None, _alive: alive };
         cx.defer(move |cx| a.update(cx, |a, cx| a.translate_draft(job, out, cx)));
     }
 
