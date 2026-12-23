@@ -5357,7 +5357,7 @@ impl Window {
     /// that frame move with it.
     fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, moving: bool) {
         for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
-            if !moving && !spot.placed.get() && spot.drawn.get() + 1 == self.draw_count {
+            if !moving && spot.carried.get() && spot.drawn.get() + 1 == self.draw_count {
                 let moved = {
                     let at = spot.prepaint.borrow();
                     at.start.moved(&range.start, start)..at.end.moved(&range.start, start)
