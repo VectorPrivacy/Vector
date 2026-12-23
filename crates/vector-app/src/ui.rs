@@ -10101,21 +10101,20 @@ fn rail(
     let show_collapse = mode.locked || base_h + 52. <= height;
     let spare = height - base_h - if mode.locked || !show_collapse { 0. } else { 52. };
     let rows_fit = if slim { ((spare - 5.) / 53.).floor() } else { ((spare - 34.) / 31.).floor() }.clamp(0., 3.) as usize;
-    let unread: Vec<&SerializableChat> = store
-        .chats
-        .iter()
-        .filter(|c| {
-            store.listed(c)
-                && store.unread_count(c) > 0
-                && open.is_none_or(|o| *o != c.id)
-                && !store.is_request(c)
-        })
-        .take(rows_fit)
-        .collect();
-    let any_unread = store
-        .chats
-        .iter()
-        .any(|c| store.listed(c) && store.unread_count(c) > 0);
+    // One pass over the chats for the unread rows, the dot and the badge.
+    let mut unread: Vec<&SerializableChat> = Vec::new();
+    let (mut any_unread, mut chat_badge) = (false, 0);
+    for chat in store.chats.iter().filter(|c| store.listed(c) && store.unread_count(c) > 0) {
+        any_unread = true;
+        if store.is_request(chat) {
+            continue;
+        }
+        chat_badge += 1;
+        if unread.len() < rows_fit && open.is_none_or(|o| *o != chat.id) {
+            unread.push(chat);
+        }
+    }
+    let navbar = navbar.map(|n| Navbar { chat_badge, ..n });
 
     // .ws-rail-messages.is-home
     let home = active.is_none();
@@ -12353,11 +12352,7 @@ impl VectorApp {
                     } else {
                         "chat"
                     },
-                    chat_badge: store
-                        .chats
-                        .iter()
-                        .filter(|c| store.listed(c) && store.unread_count(c) > 0 && !store.is_request(c))
-                        .count(),
+                    chat_badge: 0,
                     update_dot: false,
                     on: Rc::new(move |id, window, cx| {
                         app.update(cx, |app, cx| app.nav_to(id, window, cx)).ok();
