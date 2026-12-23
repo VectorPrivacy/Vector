@@ -280,6 +280,7 @@ pub async fn revive(client: &Client, away_ms: u64, suspended: bool) {
     let budget = crate::relay_request_timeout(Duration::from_secs(4)) + crate::relay_connect_timeout(Duration::from_secs(8));
     let redialled = crate::rt::time::timeout(budget, probe_or_redial(client)).await.unwrap_or(0);
     if !crate::db::session_stopped() {
+        crate::wrap_outbox::nudge();
         let healed = heal(client).await;
         let full = suspended || away_ms >= FULL_CATCH_UP_AFTER_MS || redialled + healed > 0;
         println!(
