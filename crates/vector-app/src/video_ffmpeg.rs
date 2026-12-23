@@ -801,6 +801,31 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     }
 }
 
+/// The picture on screen at each of `at` (milliseconds, ascending), no larger than `size`,
+/// until `each` says stop.
+pub fn stills(input: AudioInput, size: (u32, u32), at: &[u64], each: &mut dyn FnMut(usize, image::RgbaImage) -> bool) -> Option<()> {
+    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
+    let (mut v, _) = Video::open(reader, 0)?;
+    let (w, h) = v.size();
+    let k = (size.0 as f32 / w.max(1) as f32).min(size.1 as f32 / h.max(1) as f32).min(1.);
+    let size = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
+    let mut frame = Pic::empty();
+    for (i, &ms) in at.iter().enumerate() {
+        let mut eof = false;
+        v.seek(ms);
+        loop {
+            v.next(&mut frame, &mut eof)?;
+            if v.pts(&frame) + 34 >= ms {
+                break;
+            }
+        }
+        if !each(i, convert(&frame, size, v.rot)?) {
+            break;
+        }
+    }
+    Some(())
+}
+
 /// A track FFmpeg reads that the engine's own decoders do not (Opus in WebM): whole, mono, up
 /// to `max` samples.
 pub fn decode_audio(input: &AudioInput, max: usize) -> Result<(Vec<f32>, u32), String> {

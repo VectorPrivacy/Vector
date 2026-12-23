@@ -179,6 +179,8 @@ pub struct Clip {
     level_hover: [bool; 2],
     /// Decoded for the whole window rather than its row.
     pub big: bool,
+    /// The box it decodes for, where that is neither a row's nor the window's.
+    pub(crate) fit: Option<(f32, f32)>,
     hovered: bool,
     moved: Option<Instant>,
     scrub: Option<f32>,
@@ -208,6 +210,7 @@ impl Default for Clip {
             leveling: false,
             level_hover: [false; 2],
             big: false,
+            fit: None,
             hovered: false,
             moved: None,
             scrub: None,
@@ -348,6 +351,13 @@ impl Videos {
     /// Unreadable here: drawn as a file instead.
     pub fn failed(&self, att: &str) -> bool {
         self.failed.contains(att)
+    }
+
+    /// The box `att` decodes for from its next decoder on.
+    pub fn size_for(&mut self, att: &str, within: (f32, f32)) {
+        if let Some(c) = self.clips.get_mut(att) {
+            c.fit = Some(within);
+        }
     }
 
     pub fn clip(&self, att: &str) -> Option<&Clip> {
@@ -666,7 +676,7 @@ impl Videos {
             }
             None => {
                 c.loading = true;
-                c.play = start(input, &info, c.position, scale, c.big, c.speed);
+                c.play = start(input, &info, c.position, scale, c.big, c.fit, c.speed);
             }
         }
     }
@@ -985,7 +995,7 @@ fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
         }
     } else if let (Some(info), Some(input)) = (&c.info, input) {
         // Never played: a decoder for the frame there, kept for the play that follows.
-        c.play = start(input, info, ms, scale, c.big, c.speed);
+        c.play = start(input, info, ms, scale, c.big, c.fit, c.speed);
     }
 }
 
@@ -1085,13 +1095,16 @@ fn stretched(track: &Track, input: Option<&AudioInputSpec>, speed: f32, duration
     e.load_from_samples(crate::stretch::stretch(&pcm.0, pcm.1, speed), pcm.1).map(|r| r.id)
 }
 
-fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, speed: f32) -> Option<Play> {
+fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, within: Option<(f32, f32)>, speed: f32) -> Option<Play> {
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
     let (w, h) = if big {
         let s = (BIG.0 / info.w.max(1) as f32).min(BIG.1 / info.h.max(1) as f32).min(1.);
         // Already the source's pixels: the scale below must not shrink them again.
         ((info.w as f32 * s) / scale, (info.h as f32 * s) / scale)
+    } else if let Some((bw, bh)) = within {
+        let s = (bw / info.w.max(1) as f32).min(bh / info.h.max(1) as f32);
+        (info.w as f32 * s, info.h as f32 * s)
     } else {
         fit(info.w, info.h)
     };
@@ -1334,6 +1347,14 @@ impl Videos {
         // Still drawn: kept a few frames for its buffer, then left to whoever holds it.
         let over = held.len().saturating_sub(BUFFERS_KEPT);
         self.spent = held.split_off(over);
+    }
+}
+
+/// A video file's pictures at each of `at`, for a filmstrip. Blocking.
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+pub fn stills(path: &std::path::Path, size: (u32, u32), at: &[u64], each: &mut dyn FnMut(usize, image::RgbaImage) -> bool) {
+    if let Ok(input) = crate::audio::AudioInputSpec::File(path.to_path_buf()).open() {
+        ff::stills(input, size, at, each);
     }
 }
 
