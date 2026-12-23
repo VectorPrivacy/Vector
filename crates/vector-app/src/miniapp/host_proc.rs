@@ -128,6 +128,7 @@ fn on_message(msg: FromHost, body: Vec<u8>) {
     match msg {
         FromHost::Ipc { label, body } => emit(Event::Ipc(label, body)),
         FromHost::Closed { label } => {
+            super::overlay::note(FromHost::Front { label: label.clone(), on: false });
             let isolated = HOST.lock().ok().and_then(|mut h| h.as_mut()?.open.remove(&label)).flatten();
             closed(label, isolated);
         }
@@ -141,7 +142,7 @@ fn on_message(msg: FromHost, body: Vec<u8>) {
         FromHost::Player { body } => emit(Event::Player(body)),
         FromHost::Browse { url } => emit(Event::Browse(url)),
         FromHost::Serve { id, label, method, uri, headers } => serve(id, &label, method, uri, headers, body),
-        m @ (FromHost::Hotkey { .. } | FromHost::Dismiss { .. } | FromHost::KeyTaken { .. } | FromHost::CastToken { .. } | FromHost::OverlayInput { .. } | FromHost::OverlaySize { .. } | FromHost::OverlayShown { .. } | FromHost::Saved { .. }) => {
+        m @ (FromHost::Front { .. } | FromHost::Hotkey { .. } | FromHost::Dismiss { .. } | FromHost::KeyTaken { .. } | FromHost::CastToken { .. } | FromHost::OverlayInput { .. } | FromHost::OverlaySize { .. } | FromHost::OverlayShown { .. } | FromHost::Saved { .. }) => {
             super::overlay::note(m)
         }
     }

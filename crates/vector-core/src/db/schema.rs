@@ -144,7 +144,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 136;
+pub const HIGHEST_MIGRATION_ID: u32 = 137;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -2036,6 +2036,21 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         tx.execute("ALTER TABLE attachments ADD COLUMN stream TEXT", [])
             .map_err(|e| format!("migration 136: {e}"))?;
         Ok(())
+    })?;
+
+    // Sent wraps a target relay has yet to take.
+    run_atomic_migration(conn, 137, "Gift wrap outbox", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS wrap_outbox (
+                wrap_id    TEXT PRIMARY KEY,
+                wrap_json  TEXT NOT NULL,
+                relays     TEXT NOT NULL,
+                attempts   INTEGER NOT NULL DEFAULT 0,
+                next_at    INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            );",
+        )
+        .map_err(|e| format!("migration 137: {e}"))
     })?;
 
     Ok(())

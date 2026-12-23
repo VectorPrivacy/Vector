@@ -449,6 +449,7 @@ fn open_over(f: &Found, game: Game, cx: &mut App) {
 fn close(label: &str, cx: &mut App) {
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
     FEEDS.with(|f| f.borrow_mut().remove(label));
+    crate::overlay::front::set(crate::overlay::front::PROGRAMS, LIVE.with(|l| l.borrow().values().any(|l| l.shown.get())));
     if HOTKEYS.with(|h| h.get()).is_some_and(|(w, _)| w == l.overlay_hwnd) {
         release_hotkeys();
     }
@@ -463,7 +464,7 @@ fn close(label: &str, cx: &mut App) {
 }
 
 /// Foreground and minimise changes anywhere: which overlay shows, and which holds the hotkeys.
-fn global_hooks() {
+pub(crate) fn global_hooks() {
     if GLOBAL_HOOKS.with(|g| g.replace(true)) {
         return;
     }
@@ -536,7 +537,7 @@ fn mark_fullscreen(overlay: isize, r: &RECT) {
 
 /// Shows each overlay whose game (or the overlay itself) is in front, hides the rest, and moves
 /// the hotkeys to the one shown. An open overlay left for another window closes.
-fn refresh() {
+pub(crate) fn refresh() {
     // SAFETY: reads of window state.
     let fg = unsafe { GetForegroundWindow() }.0 as isize;
     let root = |w: isize| unsafe { GetAncestor(HWND(w as *mut _), GA_ROOTOWNER) }.0 as isize;
@@ -574,6 +575,8 @@ fn refresh() {
             }
         });
     }
+    crate::overlay::front::set(crate::overlay::front::PROGRAMS, front.is_some());
+    crate::miniapp::overlay::front_changed(fg);
     let want = front.map(|(_, w)| (w, TYPING.with(|t| t.get())));
     if HOTKEYS.with(|h| h.get()) != want {
         release_hotkeys();

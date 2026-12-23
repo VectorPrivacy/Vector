@@ -284,6 +284,9 @@ async fn rescue_failed_as_sent(entry: &WrapConfirm) {
     );
     entry.callback.on_sent(&entry.chat_id, &entry.pending_id, msg);
     entry.callback.on_persist(&entry.chat_id, msg);
+    if let Ok(Some(kept)) = crate::db::nip17_keys::get_resend_payload_by_pending(&entry.pending_id) {
+        crate::wrap_outbox::owe(&kept.wrap_event, &kept.relay_urls, &[], Vec::new());
+    }
     // A late OK proved delivery — drop the retained resend body.
     if let Some(rid) = entry.rumor.id {
         let _ = crate::db::nip17_keys::clear_resend_payload(&rid);
@@ -548,6 +551,7 @@ async fn retry_send_gift_wrap(
         // A late OK for an earlier attempt may have arrived while this one
         // was publishing.
         if confirm_ref.confirmed.load(Ordering::SeqCst) {
+            crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, confirm_ref, targets_ref,
@@ -576,6 +580,7 @@ async fn retry_send_gift_wrap(
                 confirm_ref.notify.notified(),
             ).await;
             if confirm_ref.confirmed.load(Ordering::SeqCst) {
+                crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
                 return Ok(finalize_gift_wrap_sent(
                     client, my_pk, receiver_npub, pending_id, event_id,
                     &rumor, config, &callback, confirm_ref, targets_ref,
@@ -587,6 +592,7 @@ async fn retry_send_gift_wrap(
     // No OK is no proof it didn't land: a relay seen holding the wrap is proof it did.
     if let (Some(wrap), Some(t), Some(entry)) = (built.as_ref(), targets.as_ref(), confirm.as_ref()) {
         if wrap_on_relays(client, &wrap.event, receiver, t).await {
+            crate::wrap_outbox::owe(&wrap.event, &t.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, entry, t,

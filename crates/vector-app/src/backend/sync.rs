@@ -243,6 +243,7 @@ fn syncing() -> bool {
 /// one send, is neither.
 pub fn relay_connected(url: String, has_read: bool, has_gossip: bool) {
     refold_held();
+    vector_core::wrap_outbox::nudge();
     let session = db::current_session();
     let reconnect = !session
         .scoped::<SeenConnected, std::sync::Mutex<std::collections::HashSet<String>>>()
