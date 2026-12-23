@@ -1,6 +1,6 @@
-# vector-core text with no coretext entry (3121 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3098 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
-blossom.rs 57
+blossom.rs 48
 blossom_capabilities.rs 17
 blossom_error.rs 10
 blossom_info.rs 4
@@ -37,12 +37,11 @@ community/v2/pins.rs 3
 community/v2/realtime.rs 16
 community/v2/rekey.rs 13
 community/v2/roles.rs 7
-community/v2/service.rs 196
+community/v2/service.rs 191
 community/v2/service/control_store.rs 3
 community/v2/service/control_sync.rs 6
 community/v2/service/guestbook_store.rs 1
 community/v2/service/inspect.rs 14
-community/v2/service/outbox.rs 1
 community/v2/service/relocate.rs 11
 community/v2/service/sealing.rs 9
 community/v2/service/tests/control_sync.rs 10
@@ -50,7 +49,7 @@ community/v2/service/tests/forum.rs 20
 community/v2/service/tests/paged_walks.rs 6
 community/v2/service/tests/relay_reads.rs 3
 community/v2/service/tests/xdc_invite.rs 4
-community/v2/service/tests/xdc_state.rs 14
+community/v2/service/tests/xdc_state.rs 17
 community/v2/service/writing.rs 31
 community/v2/stream.rs 18
 components/bot.rs 3
@@ -96,7 +95,7 @@ db/wrappers.rs 10
 db/xdc_state.rs 32
 deletion.rs 19
 diskspace.rs 1
-dm_catchup.rs 6
+dm_catchup.rs 5
 emoji_packs.rs 74
 emoji_usage.rs 4
 error.rs 9
@@ -113,7 +112,7 @@ i2p/sam.rs 25
 i2p/tests.rs 63
 image_prep.rs 12
 inbox_relays.rs 22
-lib.rs 167
+lib.rs 165
 live_subs.rs 2
 macros.rs 8
 media/import.rs 14
@@ -134,7 +133,7 @@ presence/wire.rs 1
 profile/mod.rs 1
 profile/sync.rs 10
 proxy.rs 1
-push.rs 20
+push.rs 12
 read_sync.rs 1
 relay_info.rs 1
 resume.rs 13

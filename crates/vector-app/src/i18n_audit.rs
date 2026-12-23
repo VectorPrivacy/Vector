@@ -203,7 +203,7 @@ fn unescape(s: &str) -> String {
 /// Lines where a literal is for developers, not people: logs, panics and attributes.
 fn developer_line(line: &str) -> bool {
     const DEV: &[&str] = &[
-        "log_info!", "log_warn!", "log_debug!", "log_trace!", "log_error!", "log::", "eprintln!", "println!", "panic!", "unreachable!",
+        "log_info!", "log_warn!", "log_net_fail!", "log_debug!", "log_trace!", "log_error!", "log::", "eprintln!", "println!", "panic!", "unreachable!",
         "todo!", "assert", ".expect(", "#[", "debug!", "warn!(", "info!(", "trace!(", "error!(", "env::var", "dev_",
     ];
     DEV.iter().any(|d| line.contains(d))
