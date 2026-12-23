@@ -36,6 +36,13 @@ mod badgecard;
 mod tray;
 mod call;
 mod chaneditor;
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+mod clipcut;
+#[cfg(all(feature = "video", not(target_family = "wasm")))]
+mod clipedit;
+#[cfg(not(all(feature = "video", not(target_family = "wasm"))))]
+#[path = "clipedit_off.rs"]
+mod clipedit;
 mod commsettings;
 mod coretext;
 mod community;

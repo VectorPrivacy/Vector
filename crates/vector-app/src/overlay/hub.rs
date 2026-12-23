@@ -328,6 +328,28 @@ impl Overlay {
         let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
         let (key, file) = (toast.key, toast.file.clone());
         let on = on.clone();
+        let trim = toast.file.clone().filter(|_| toast.kind == super::ToastKind::Clip && crate::clipedit::AVAILABLE).map(|clip| {
+            let on = on.clone();
+            div()
+                .id(("overlay-notice-trim", key as usize))
+                .occlude()
+                .ml(px(8.))
+                .px(px(14.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .rounded(px(12.))
+                .bg(ca(20, 20, 22, 0.94 * v_out))
+                .border_1()
+                .border_color(white_a(0.1))
+                .cursor_pointer()
+                .hover(|d| d.border_color(white_a(0.25)))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_click(click(&on, Act::Trim(clip)))
+                .child(icon("ui/scissors.svg", 14., c(TEXT)))
+                .child(div().text_size(px(13.)).text_color(c(TEXT)).child(t::trim_action()))
+                .opacity(v_out)
+        });
         let bottom = if tier == Tier::Phone { 20. } else { 64. };
         Some(
             div()
@@ -355,6 +377,7 @@ impl Overlay {
                     .shift(0., 24. * (1. - v_in))
                     .opacity(v_in.min(1.)),
                 )
+                .children(trim)
                 .into_any_element(),
         )
     }
@@ -1586,6 +1609,7 @@ impl Overlay {
                             .gap(px(5.))
                             .opacity(0.)
                             .group_hover(group.clone(), |d| d.opacity(1.))
+                            .when(item.video && crate::clipedit::AVAILABLE, |d| d.child(corner(SharedString::from(format!("ov-cap-trim-{i}")), "ui/scissors.svg", t::trim_action(), Act::Trim(path.clone()), false)))
                             .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone())), false))
                             .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)),
                     )
