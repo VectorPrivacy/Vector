@@ -623,7 +623,9 @@ impl ClipEditor {
         )
         .absolute()
         .size_full();
+        // Never mirrored: pointer positions are screen space.
         div()
+            .keep_ltr()
             .px(px(CAP))
             .py(px(4.))
             .child(
@@ -645,16 +647,6 @@ impl ClipEditor {
     }
 }
 
-fn readout(label: SharedString, value: String, strong: bool) -> gpui::Div {
-    div()
-        .flex()
-        .flex_col()
-        .items_center()
-        .gap(px(2.))
-        .child(div().text_size(px(11.)).text_color(c(0x8a8a8a)).child(label))
-        .child(div().text_size(px(if strong { 17. } else { 14. })).when(strong, |d| d.font_weight(FontWeight::SEMIBOLD)).text_color(c(TEXT)).child(value))
-}
-
 impl Render for ClipEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !std::mem::replace(&mut self.focused, true) {
@@ -664,9 +656,8 @@ impl Render for ClipEditor {
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         let w = (vw - 24.).clamp(280., 760.);
-        let narrow = w < 520.;
         // What the rest of the card takes, above and below the picture.
-        let h = ((w - 32.) * 9. / 16.).min(vh - if narrow { 290. } else { 250. }).max(120.);
+        let h = ((w - 32.) * 9. / 16.).min(vh - 198.).max(120.);
         let press = |id: &'static str, label: SharedString, primary: bool, live: bool| {
             div()
                 .id(id)
@@ -728,26 +719,36 @@ impl Render for ClipEditor {
                 Some(done) => t::trim_saving(u64::from(done) / 10),
                 None => t::trim_save(),
             };
+            // Time runs left to right, as on the strip.
+            let times = div()
+                .keep_ltr()
+                .px(px(CAP))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(8.))
+                .text_size(px(13.))
+                .text_color(c(0x8a8a8a))
+                .font_features(crate::kit::tabular())
+                .child(clock(from))
+                .child(div().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(t::trim_selected_time(clock(to - from))))
+                .child(clock(to));
+            // Equal sides keep Play on the card's centre whatever the labels measure.
+            let side = || div().flex_1().min_w_0().flex();
             let footer = div()
                 .flex()
-                .justify_end()
+                .items_center()
                 .gap(px(8.))
-                .child(press("trim-cancel", t::dialog_cancel(), false, true).on_click(cx.listener(|e, _, _, cx| e.close(cx))))
-                .child(press("trim-save", save_label, true, saving.is_none() && !whole).on_click(cx.listener(|e, _, _, cx| e.save(cx))));
+                .child(side().child(press("trim-cancel", t::dialog_cancel(), false, true).on_click(cx.listener(|e, _, _, cx| e.close(cx)))))
+                .child(play)
+                .child(side().justify_end().font_features(crate::kit::tabular()).child(
+                    press("trim-save", save_label, true, saving.is_none() && !whole).on_click(cx.listener(|e, _, _, cx| e.save(cx))),
+                ));
             div()
                 .flex()
                 .flex_col()
                 .gap(px(12.))
-                .child(self.strip(&index, cx))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .child(readout(t::trim_start(), clock(from), false))
-                        .child(div().flex().items_center().gap(px(20.)).child(play).child(readout(t::trim_selected(), clock(to - from), true)))
-                        .child(readout(t::trim_end(), clock(to), false)),
-                )
+                .child(div().flex().flex_col().gap(px(4.)).child(self.strip(&index, cx)).child(times))
                 .when(self.failed, |d| d.child(div().text_size(px(13.)).text_color(c(0xff6b6b)).child(t::trim_failed())))
                 .child(footer)
         });
@@ -768,6 +769,8 @@ impl Render for ClipEditor {
             .child(
                 div()
                     .id("trim-card")
+                    .role(gpui::Role::Dialog)
+                    .aria_label(t::trim_title())
                     .w(px(w))
                     .p(px(16.))
                     .flex()
@@ -777,29 +780,12 @@ impl Render for ClipEditor {
                     .bg(c(0x121212))
                     .border_1()
                     .border_color(white_a(0.09))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_between()
-                            .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child(t::trim_title()))
-                            .child(
-                                div()
-                                    .id("trim-close")
-                                    .size(px(26.))
-                                    .rounded_full()
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .cursor_pointer()
-                                    .hover(|d| d.bg(white_a(0.1)))
-                                    .aria_label(t::dialog_cancel())
-                                    .on_click(cx.listener(|e, _, _, cx| e.close(cx)))
-                                    .child(svg().path("ui/chrome-close.svg").size(px(12.)).text_color(c(TEXT))),
-                            ),
-                    )
                     .child(stage)
-                    .children(body),
+                    .children(body)
+                    // A video still loading, or unreadable, has no footer to close it from.
+                    .when(self.index.is_none(), |d| {
+                        d.child(div().flex().child(press("trim-cancel", t::dialog_cancel(), false, true).on_click(cx.listener(|e, _, _, cx| e.close(cx)))))
+                    }),
             )
     }
 }

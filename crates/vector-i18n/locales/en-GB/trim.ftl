@@ -3,9 +3,8 @@
 trim-title = Trim video
 # The button that opens the editor.
 trim-action = Trim
-trim-start = Start
-trim-end = End
-trim-selected = Selected
+# $time is the length kept, like 1:05.3.
+trim-selected-time = { $time } selected
 trim-play = Play selection
 trim-pause = Pause
 trim-save = Save trim
