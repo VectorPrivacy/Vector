@@ -39,11 +39,6 @@ impl VectorApp {
                 return;
             }
         }
-        let placeholder: SharedString = match &scope {
-            Some(c) => t::search_placeholder_in(c.name.clone()),
-            None if docked => t::search_placeholder_everything(),
-            None => t::search_placeholder(),
-        };
         let look = if docked {
             // The header field's own type, so the field reads as the same one.
             crate::composer::Look {
@@ -62,7 +57,7 @@ impl VectorApp {
             }
         };
         let input = cx.new(|cx| {
-            let mut i = TextInput::new(placeholder, cx)
+            let mut i = TextInput::new(SharedString::default(), cx)
                 .with_look(look)
                 .edges();
             i.set_nav(true);
@@ -191,6 +186,8 @@ impl VectorApp {
             (i.text().to_string(), i.caret())
         };
         s.refresh(&text, caret, now);
+        let placeholder = crate::search::placeholder(&s.pins, &s.dir, s.docked);
+        s.input.update(cx, |i, cx| i.set_placeholder(placeholder, cx));
         s.all_places = false;
         s.places = if s.docked && s.pins.is_empty() && s.parsed.tokens.is_empty() {
             crate::search::rank_places(super::slim_ops::slim_places(&self.store.borrow()), &s.parsed.words)
