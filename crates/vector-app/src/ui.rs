@@ -4685,6 +4685,9 @@ impl VectorApp {
                 if window.is_window_active() && !gpui::animations_asleep() {
                     self.arm_glows(window, cx);
                 }
+                if self.call.speaking() && !gpui::animations_asleep() {
+                    cx.defer(crate::overlay::wake_glows);
+                }
                 self.scoped = true;
             }
             "call_stats" => {

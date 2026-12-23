@@ -176,6 +176,8 @@ pub enum ToastKind {
     Clip,
     Shot,
     Info,
+    /// A clip being written: replaced by its result.
+    Saving,
 }
 
 pub const TOAST_FOR: std::time::Duration = std::time::Duration::from_secs(6);
@@ -185,6 +187,7 @@ impl ToastKind {
     pub fn lasts(self) -> std::time::Duration {
         match self {
             Self::Clip | Self::Shot => std::time::Duration::from_secs(3),
+            Self::Saving => std::time::Duration::from_secs(600),
             _ => TOAST_FOR,
         }
     }
@@ -210,6 +213,7 @@ pub enum Act {
     Reply(Option<String>),
     OpenInVector,
     Voice(crate::voice::Act),
+    Call(crate::call::Act),
     Invite(String),
     Public(bool),
     JoinLobby(String),
@@ -483,6 +487,18 @@ pub fn refresh_all(cx: &mut App) {
     }
 }
 
+/// A voice started on a quiet call: overlays whose glows have stopped stepping draw again.
+pub fn wake_glows(cx: &mut App) {
+    let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
+    for o in live {
+        let _ = o.update(cx, |o, cx| {
+            if !o.glows_armed.get() {
+                cx.notify();
+            }
+        });
+    }
+}
+
 static NEXT_TOAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 pub fn toast_key() -> u64 {
@@ -596,6 +612,8 @@ pub struct Overlay {
     pub(crate) emoji_open: bool,
     pub(crate) compose: compose::Compose,
     pub(crate) toasts: Vec<Toast>,
+    /// A clip is being written: its button waits, and more presses do nothing.
+    pub(crate) saving_clip: bool,
     pub(crate) hint: Option<Instant>,
     pub(crate) invited: HashSet<String>,
     pub(crate) public: bool,
@@ -708,6 +726,7 @@ impl Overlay {
             emoji_open: false,
             compose: compose::Compose::default(),
             toasts: Vec::new(),
+            saving_clip: false,
             hint: Some(Instant::now()),
             invited: HashSet::new(),
             public,
@@ -964,6 +983,11 @@ impl Overlay {
             Act::Voice(v) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_voice_act(v, window, cx));
+                }
+            }
+            Act::Call(v) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_call_act(v, cx));
                 }
             }
             Act::Invite(to) => {
@@ -1363,8 +1387,16 @@ impl Overlay {
     }
 
     fn clip(&mut self, cx: &mut Context<Self>) {
+        if self.saving_clip {
+            return;
+        }
         let me = cx.entity().downgrade();
+        let wait = crate::capture::recording(&self.game.label).then(toast_key);
         let saving = crate::capture::save_clip(&self.game.label, &self.game.name);
+        if let Some(key) = wait {
+            self.saving_clip = true;
+            self.push_toast(Toast { key, npub: None, title: crate::t::overlay_clip_saving(), body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Saving, at: Instant::now(), file: None }, cx);
+        }
         cx.spawn(async move |_, cx| {
             let saved = saving.await;
             me.update(cx, |o, cx| {
@@ -1372,6 +1404,10 @@ impl Overlay {
                     Some((path, secs)) => (SharedString::from(format!("{} · {}", crate::t::overlay_clip_saved(), crate::t::overlay_secs(secs))), SharedString::from(path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), ToastKind::Clip, Some(path)),
                     None => (crate::t::overlay_clip_none(), crate::t::overlay_clip_none_hint(), ToastKind::Info, None),
                 };
+                if let Some(key) = wait {
+                    o.saving_clip = false;
+                    o.toasts.retain(|t| t.key != key);
+                }
                 o.library_fresh &= file.is_none();
                 o.push_toast(Toast { key: toast_key(), npub: None, title, body, chat: None, msg: None, direct: true, kind, at: Instant::now(), file }, cx);
             })

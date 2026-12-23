@@ -412,6 +412,9 @@ pub struct Saved {
     pub shot_key: Option<String>,
     #[serde(default)]
     pub show_playing: Option<bool>,
+    /// Each Wayland game's window as the desktop remembers it for capture, by label.
+    #[serde(default)]
+    pub casts: BTreeMap<String, String>,
     /// No overlay over any game on this computer.
     #[serde(default)]
     pub off: bool,
