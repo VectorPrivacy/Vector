@@ -17,11 +17,13 @@ pub struct ClipEditor;
 impl EventEmitter<Event> for ClipEditor {}
 
 impl ClipEditor {
-    pub fn new(_: PathBuf, _: PathBuf, _: &mut Context<Self>) -> Self {
+    pub fn new(_: PathBuf, _: Option<PathBuf>, _: &mut Context<Self>) -> Self {
         ClipEditor
     }
 
     pub fn hush(&mut self) {}
+
+    pub fn close(&mut self, _: &mut Context<Self>) {}
 }
 
 impl Render for ClipEditor {

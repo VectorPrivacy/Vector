@@ -23,11 +23,15 @@ use crate::video::{Act, Videos};
 const KEY: &str = "trim";
 const STILLS: usize = 14;
 const STRIP_H: f32 = 56.;
-const HANDLE: f32 = 14.;
+/// The width of a handle, and the depth of the frame's top and bottom edges.
+const CAP: f32 = 16.;
+const RIM: f32 = 3.;
 /// The shortest range that can be kept.
 const SHORTEST: Micros = 500_000;
-/// The lengths offered as one-press ranges, from the end back, in seconds.
-const LASTS: [u64; 4] = [15, 30, 60, 120];
+/// A time this close to a picture's is taken as that picture's.
+const SNAP: Micros = 40_000;
+/// What an arrow key moves where the next picture is further off than this.
+const STEP: Micros = 100_000;
 
 pub const AVAILABLE: bool = true;
 
@@ -52,49 +56,54 @@ struct Saving {
     stop: Arc<AtomicBool>,
 }
 
-/// The range kept, as pictures: from `start` up to but not including `end`.
+/// The range kept, in time: a recording holds one picture for as long as the screen is still,
+/// so pictures are too coarse to count in.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Range {
-    start: usize,
-    end: usize,
+    start: Micros,
+    end: Micros,
 }
 
-fn time_of(index: &Index, frame: usize) -> Micros {
-    index.frames.get(frame).copied().unwrap_or(index.duration)
+/// The boundaries between pictures just before and after `at`.
+fn around(index: &Index, at: Micros) -> (Option<Micros>, Option<Micros>) {
+    let i = index.frames.partition_point(|&t| t < at);
+    let before = i.checked_sub(1).map(|i| index.frames[i]);
+    let j = index.frames.partition_point(|&t| t <= at);
+    let after = index.frames.get(j).copied().or_else(|| (index.duration > at).then_some(index.duration));
+    (before, after)
 }
 
-/// The boundary between pictures nearest `at`.
-fn edge(index: &Index, at: Micros) -> usize {
-    let after = index.frames.partition_point(|&t| t < at);
-    if after > 0 && at - time_of(index, after - 1) <= time_of(index, after) - at { after - 1 } else { after }
+/// `at`, or the picture boundary it all but touches.
+fn snap(index: &Index, at: Micros) -> Micros {
+    let at = at.clamp(0, index.duration);
+    let (before, after) = around(index, at);
+    let exact = index.frames.binary_search(&at).is_ok() || at == index.duration;
+    let near = [before, after].into_iter().flatten().min_by_key(|t| (t - at).abs());
+    match near {
+        Some(t) if !exact && (t - at).abs() <= SNAP => t,
+        _ => at,
+    }
+}
+
+/// One arrow press from `at`: the next picture, or a tenth of a second through a still one.
+fn step(index: &Index, at: Micros, forward: bool) -> Micros {
+    let (before, after) = around(index, at);
+    let next = if forward { after } else { before };
+    let far = at + if forward { STEP } else { -STEP };
+    next.filter(|t| (t - at).abs() <= STEP).unwrap_or(far).clamp(0, index.duration)
 }
 
 impl Range {
     fn all(index: &Index) -> Range {
-        Range { start: 0, end: index.frames.len() }
+        Range { start: 0, end: index.duration }
     }
 
-    /// The last `len` of the clip.
-    fn last(index: &Index, len: Micros) -> Range {
-        let end = index.frames.len();
-        Range { start: edge(index, (index.duration - len).max(0)).min(end.saturating_sub(1)), end }
-    }
-
-    /// `grip` moved to the boundary `to`, stopping short of the other end.
-    fn moved(self, index: &Index, grip: Grip, to: usize) -> Range {
-        let n = index.frames.len();
+    /// `grip` moved to `to`, stopping short of the other end.
+    fn moved(self, index: &Index, grip: Grip, to: Micros) -> Range {
         let shortest = SHORTEST.min(index.duration);
         match grip {
-            Grip::Start => {
-                let limit = time_of(index, self.end) - shortest;
-                let last = index.frames.partition_point(|&t| t <= limit).saturating_sub(1);
-                Range { start: to.min(last), ..self }
-            }
-            Grip::End => {
-                let limit = time_of(index, self.start) + shortest;
-                let first = index.frames.partition_point(|&t| t < limit);
-                Range { end: to.clamp(first.min(n), n), ..self }
-            }
+            Grip::Start => Range { start: to.min(self.end - shortest).max(0), ..self },
+            Grip::End => Range { end: to.max(self.start + shortest).min(index.duration), ..self },
             Grip::Head => self,
         }
     }
@@ -106,20 +115,27 @@ fn clock(us: Micros) -> String {
     format!("{}:{:02}.{}", tenths / 600, tenths / 10 % 60, tenths % 10) // i18n-exempt: a time
 }
 
-/// Where a saved trim goes: the original's place, or a new name in `into`.
-fn target(source: &Path, into: &Path, replace: bool) -> PathBuf {
-    if replace {
-        return source.with_extension("mp4");
-    }
+/// Where a trim goes: over the original, or a new name in `copy_to` where the original is
+/// someone's own file. A trim is always an MP4, so another kind takes a free name beside it.
+fn target(source: &Path, copy_to: Option<&Path>) -> PathBuf {
     let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
-    let name = format!("{stem} ({}).mp4", t::trim_file_suffix()); // i18n-exempt: file name
-    vector_core::crypto::resolve_unique_filename(into, &name)
+    match copy_to {
+        Some(dir) => {
+            let name = format!("{stem} ({}).mp4", t::trim_file_suffix()); // i18n-exempt: file name
+            vector_core::crypto::resolve_unique_filename(dir, &name)
+        }
+        None if source.extension().is_some_and(|e| e.eq_ignore_ascii_case("mp4")) => source.to_path_buf(),
+        None => {
+            let name = format!("{stem}.mp4"); // i18n-exempt: file name
+            vector_core::crypto::resolve_unique_filename(source.parent().unwrap_or(Path::new("")), &name)
+        }
+    }
 }
 
 pub struct ClipEditor {
     path: PathBuf,
-    /// Where a copy is written.
-    into: PathBuf,
+    /// Where a copy is written; without it the trim replaces the file.
+    copy_to: Option<PathBuf>,
     videos: Videos,
     index: Option<Arc<Index>>,
     unreadable: bool,
@@ -128,18 +144,22 @@ pub struct ClipEditor {
     /// The end the arrow keys move.
     active: Grip,
     drag: Option<Grip>,
+    /// How far right of the edge it marks a held handle was taken, in pixels.
+    grab: f32,
+    /// The preview is playing the kept part round and round.
+    looping: bool,
+    /// Where the preview is to go once the picture it was last sent for arrives.
+    pending: Option<Micros>,
     /// The playhead, in microseconds.
     head: Micros,
-    replace: bool,
     saving: Option<Saving>,
     failed: bool,
     focus: FocusHandle,
     focused: bool,
-    wake: bool,
 }
 
 impl ClipEditor {
-    pub fn new(path: PathBuf, into: PathBuf, cx: &mut Context<Self>) -> Self {
+    pub fn new(path: PathBuf, copy_to: Option<PathBuf>, cx: &mut Context<Self>) -> Self {
         let read = path.clone();
         cx.spawn(async move |this, cx| {
             let index = cx.background_executor().spawn(async move { clipcut::index(&read) }).await;
@@ -182,7 +202,7 @@ impl ClipEditor {
         .detach();
         Self {
             path,
-            into,
+            copy_to,
             videos: Videos::default(),
             index: None,
             unreadable: false,
@@ -190,18 +210,24 @@ impl ClipEditor {
             stills: vec![None; STILLS],
             active: Grip::Start,
             drag: None,
+            grab: 0.,
+            looping: false,
+            pending: None,
             head: 0,
-            replace: false,
             saving: None,
             failed: false,
             focus: cx.focus_handle(),
             focused: false,
-            wake: false,
         }
     }
 
     /// Stops the preview and its sound: the editor is off screen or going.
     pub fn hush(&mut self) {
+        self.pause();
+    }
+
+    fn pause(&mut self) {
+        self.looping = false;
         self.videos.pause(KEY);
     }
 
@@ -209,42 +235,50 @@ impl ClipEditor {
         AudioInputSpec::File(self.path.clone())
     }
 
-    fn playing(&self) -> bool {
-        self.videos.playing().is_some()
-    }
-
     fn duration_ms(&self) -> u64 {
         self.videos.clip(KEY).map_or(0, |c| c.duration())
     }
 
-    /// Shows the picture at `at`, wherever playback is.
+    /// Shows the picture on screen at `at`, and plays on from there.
     fn seek(&mut self, at: Micros) {
         self.head = at;
+        self.pending = Some(at);
+    }
+
+    /// Sends the preview where it was last asked to go.
+    fn flush(&mut self) {
         let total = self.duration_ms();
-        if total == 0 {
-            return;
-        }
-        // The decoder shows the first picture within 34 ms before what it is asked for.
-        let ms = at as u64 / 1000 + 33;
-        let f = ms.min(total) as f32 / total as f32;
+        let Some(at) = self.pending.filter(|_| total > 0) else { return };
+        self.pending = None;
+        // A millisecond in: the player counts whole ones.
+        let f = (at as u64 / 1000 + 1).min(total) as f32 / total as f32;
         let input = self.input();
         self.videos.act(KEY, Some(input.clone()), Act::Seek(f, false));
         self.videos.act(KEY, Some(input), Act::Seek(f, true));
     }
 
+    fn play(&mut self) {
+        self.looping = true;
+        self.flush();
+        if self.videos.playing().is_none() {
+            let input = self.input();
+            self.videos.act(KEY, Some(input), Act::Toggle);
+        }
+    }
+
     fn play_pause(&mut self) {
-        let Some(index) = &self.index else { return };
-        if self.playing() {
-            self.videos.pause(KEY);
+        if self.index.is_none() {
             return;
         }
-        let (from, to) = (time_of(index, self.range.start), time_of(index, self.range.end));
-        // From where the playhead was left, or the start when that is outside what's kept.
-        if self.head < from || self.head + 100_000 >= to {
-            self.seek(from);
+        if self.looping {
+            self.pause();
+            return;
         }
-        let input = self.input();
-        self.videos.act(KEY, Some(input), Act::Toggle);
+        // From where the playhead was left, or the start when that is outside what's kept.
+        if self.head < self.range.start || self.head + STEP >= self.range.end {
+            self.seek(self.range.start);
+        }
+        self.play();
     }
 
     /// Runs the preview: probe, frames, and back to the start at the end of the range.
@@ -266,45 +300,33 @@ impl ClipEditor {
             })
             .detach();
         }
+        if !self.videos.seeking(KEY) {
+            self.flush();
+        }
         let next = self.videos.tick();
         for old in std::mem::take(&mut self.videos.retired) {
             let _ = window.drop_image(old.clone());
             self.videos.recycle(old);
         }
-        if let Some(index) = &self.index
+        if self.looping
             && self.drag.is_none()
             && let Some(clip) = self.videos.clip(KEY)
         {
-            let (from, to) = (time_of(index, self.range.start), time_of(index, self.range.end));
             let at = clip.position() as Micros * 1000;
-            if clip.playing {
-                self.head = at.min(to);
-                // The player's own clock may stop a hair short of the index's last picture.
-                if at >= to || at + 1000 >= clip.duration() as Micros * 1000 {
-                    self.seek(from);
-                    window.request_animation_frame();
-                }
+            if at >= self.range.end || (!clip.playing && !clip.loading) {
+                self.seek(self.range.start);
+                self.play();
+            } else {
+                self.head = at.max(self.range.start);
             }
         }
-        match next {
-            Some(d) if d.is_zero() => window.request_animation_frame(),
-            Some(d) if !self.wake => {
-                self.wake = true;
-                cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(d.max(Duration::from_millis(4))).await;
-                    this.update(cx, |e, cx| {
-                        e.wake = false;
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            }
-            _ => {}
+        // Every frame while anything moves: the playhead runs on where the picture holds still.
+        if self.looping || self.pending.is_some() || next.is_some_and(|d| d.is_zero()) {
+            window.request_animation_frame();
         }
     }
 
-    /// Moves `grip` to the boundary nearest `at` and shows the picture there.
+    /// Moves `grip` to `at` and shows the picture there.
     fn drag_to(&mut self, grip: Grip, at: Micros, cx: &mut Context<Self>) {
         let Some(index) = &self.index else { return };
         self.failed = false;
@@ -312,30 +334,42 @@ impl ClipEditor {
         match grip {
             Grip::Head => {
                 let at = at.clamp(0, index.duration);
-                let t = time_of(index, index.frame_at(at));
-                if t != self.head {
-                    self.seek(t);
+                if at != self.head {
+                    self.seek(at);
                 }
             }
             _ => {
-                self.range = was.moved(index, grip, edge(index, at));
+                self.range = was.moved(index, grip, snap(index, at));
                 if self.range != was {
-                    let shown = if grip == Grip::Start { self.range.start } else { self.range.end - 1 };
-                    let t = time_of(index, shown);
-                    self.seek(t);
+                    self.show(grip);
                 }
             }
         }
         cx.notify();
     }
 
-    fn press(&mut self, grip: Grip, at: Micros, cx: &mut Context<Self>) {
-        self.drag = Some(grip);
-        if grip != Grip::Head {
-            self.active = grip;
+    /// The first picture kept, or the last.
+    fn show(&mut self, grip: Grip) {
+        if grip == Grip::Start {
+            self.seek(self.range.start);
+        } else {
+            // Two milliseconds short: the picture at `end` itself is the first one cut.
+            self.seek((self.range.end - 2_000).max(0));
+            self.head = self.range.end;
         }
-        self.videos.pause(KEY);
-        self.drag_to(grip, at, cx);
+    }
+
+    fn press(&mut self, grip: Grip, grab: f32, at: Micros, cx: &mut Context<Self>) {
+        self.pause();
+        self.drag = Some(grip);
+        self.grab = grab;
+        if grip == Grip::Head {
+            self.drag_to(grip, at, cx);
+        } else {
+            self.active = grip;
+            self.show(grip);
+            cx.notify();
+        }
     }
 
     fn release(&mut self, cx: &mut Context<Self>) {
@@ -348,39 +382,23 @@ impl ClipEditor {
     fn nudge(&mut self, by: i64, seconds: bool, cx: &mut Context<Self>) {
         let Some(index) = &self.index else { return };
         let at = if self.active == Grip::Start { self.range.start } else { self.range.end };
-        let to = if seconds {
-            edge(index, (time_of(index, at) + by * 1_000_000).clamp(0, index.duration))
-        } else {
-            (at as i64 + by).clamp(0, index.frames.len() as i64) as usize
-        };
-        let t = time_of(index, to);
-        let grip = self.active;
-        self.videos.pause(KEY);
-        self.drag_to(grip, t, cx);
+        let to = if seconds { snap(index, at + by * 1_000_000) } else { step(index, at, by > 0) };
+        self.range = self.range.moved(index, self.active, to);
+        self.pause();
+        self.show(self.active);
+        cx.notify();
     }
 
     /// Sets `grip` to where the playhead is.
     fn mark(&mut self, grip: Grip, cx: &mut Context<Self>) {
         let Some(index) = &self.index else { return };
-        let frame = index.frame_at(self.head) + usize::from(grip == Grip::End);
-        self.range = self.range.moved(index, grip, frame);
+        self.range = self.range.moved(index, grip, snap(index, self.head));
         self.active = grip;
         cx.notify();
     }
 
-    fn pick(&mut self, range: Range, cx: &mut Context<Self>) {
-        let Some(index) = &self.index else { return };
-        self.range = range;
-        self.failed = false;
-        self.active = Grip::Start;
-        let from = time_of(index, range.start);
-        self.videos.pause(KEY);
-        self.seek(from);
-        self.play_pause();
-        cx.notify();
-    }
-
-    fn close(&mut self, cx: &mut Context<Self>) {
+    /// Stops a save under way, or else closes.
+    pub fn close(&mut self, cx: &mut Context<Self>) {
         match &self.saving {
             Some(s) => s.stop.store(true, Ordering::Relaxed),
             None => {
@@ -395,14 +413,15 @@ impl ClipEditor {
         if self.saving.is_some() || self.range == Range::all(index) {
             return;
         }
-        let (from, to) = (time_of(index, self.range.start), time_of(index, self.range.end));
+        let Range { start: from, end: to } = self.range;
         let saving = Saving { done: Arc::default(), stop: Arc::default() };
         let (done, stop) = (saving.done.clone(), saving.stop.clone());
         self.saving = Some(saving);
         self.failed = false;
+        self.looping = false;
         self.videos.stop(KEY);
-        let (source, replace) = (self.path.clone(), self.replace);
-        let out = target(&source, &self.into, replace);
+        let (source, replace) = (self.path.clone(), self.copy_to.is_none());
+        let out = target(&source, self.copy_to.as_deref());
         let job = cx.background_executor().spawn(async move {
             let res = clipcut::cut(&source, &out, from, to, |f| {
                 done.store((f * 1000.) as u32, Ordering::Relaxed);
@@ -471,70 +490,96 @@ impl ClipEditor {
     /// The filmstrip and its handles. Pointer input reads against the strip's own bounds.
     fn strip(&self, index: &Index, cx: &mut Context<Self>) -> AnyElement {
         let total = index.duration.max(1) as f32;
-        let a = time_of(index, self.range.start) as f32 / total;
-        let b = time_of(index, self.range.end) as f32 / total;
+        let a = self.range.start as f32 / total;
+        let b = self.range.end as f32 / total;
         let head = self.head as f32 / total;
-        let playing = self.playing();
         let stills = self.stills.iter().map(|s| {
             div().flex_1().h_full().overflow_hidden().bg(white_a(0.05)).children(
                 s.clone().map(|i| crate::pic::img(gpui::ImageSource::Render(i)).size_full().object_fit(ObjectFit::Cover)),
             )
         });
-        let shade = || div().absolute().top_0().bottom_0().bg(ca(0, 0, 0, 0.68));
-        let handle = |grip: Grip| {
-            let lit = self.drag == Some(grip) || (self.drag.is_none() && self.active == grip);
+        let film = || div().absolute().top(px(RIM)).bottom(px(RIM));
+        // One handle: a grip in the middle of the frame's thick side.
+        let grip = |end: Grip| {
+            let lit = self.drag == Some(end) || (self.drag.is_none() && self.active == end);
             div()
                 .absolute()
-                .top(px(-3.))
-                .bottom(px(-3.))
-                .w(px(HANDLE))
-                .rounded(px(5.))
-                .bg(c(ACCENT))
-                .when(lit, |d| d.border_2().border_color(white_a(0.95)))
+                .top_0()
+                .bottom_0()
+                .w(px(CAP))
                 .flex()
                 .items_center()
                 .justify_center()
-                .child(div().w(px(2.)).h(px(20.)).rounded(px(1.)).bg(ca(0, 0, 0, 0.55)))
+                .child(div().w(px(if lit { 4. } else { 3. })).h(px(if lit { 24. } else { 18. })).rounded_full().bg(ca(0, 0, 0, if lit { 0.75 } else { 0.45 })))
         };
+        // The handles and the edges joining them are one outline, drawn over the pictures.
+        let frame = div().absolute().top_0().bottom_0().left(gpui::relative(a)).w(gpui::relative(b - a)).child(
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-CAP))
+                .right(px(-CAP))
+                .child(
+                    div()
+                        .absolute()
+                        .inset_0()
+                        .rounded(px(9.))
+                        .border_color(c(ACCENT))
+                        .border_t(px(RIM))
+                        .border_b(px(RIM))
+                        .border_l(px(CAP))
+                        .border_r(px(CAP)),
+                )
+                .child(grip(Grip::Start).left_0())
+                .child(grip(Grip::End).right_0()),
+        );
         let duration = index.duration;
         let drag = self.drag;
         let me = cx.entity();
         let pointer = canvas(
             |bounds, window, _| {
                 let reach = Bounds::new(
-                    gpui::point(bounds.origin.x - px(HANDLE), bounds.origin.y - px(8.)),
-                    gpui::size(bounds.size.width + px(HANDLE * 2.), bounds.size.height + px(16.)),
+                    gpui::point(bounds.origin.x - px(CAP + 8.), bounds.origin.y - px(8.)),
+                    gpui::size(bounds.size.width + px((CAP + 8.) * 2.), bounds.size.height + px(16.)),
                 );
                 window.insert_hitbox(reach, HitboxBehavior::Normal)
             },
             move |bounds: Bounds<Pixels>, hitbox, window, _| {
-                window.set_cursor_style(if drag.is_some() { CursorStyle::ResizeLeftRight } else { CursorStyle::PointingHand }, &hitbox);
                 let (x0, w) = (f32::from(bounds.origin.x), f32::from(bounds.size.width).max(1.));
                 let at = move |x: Pixels| (((f32::from(x) - x0) / w).clamp(0., 1.) as f64 * duration as f64) as Micros;
+                // What a press at `x` takes, and how far right of that end's edge it landed.
                 // The handles sit outside the range, so a press on one is never on the other.
-                let grip = move |x: Pixels| {
+                let taken = move |x: Pixels| {
                     let x = f32::from(x) - x0;
                     let (left, right) = (a * w, b * w);
-                    if (left - HANDLE - 4. ..=left + 3.).contains(&x) {
-                        Grip::Start
-                    } else if (right - 3. ..=right + HANDLE + 4.).contains(&x) {
-                        Grip::End
-                    } else {
-                        Grip::Head
+                    let start = (left - CAP - 8. ..=left + 4.).contains(&x);
+                    let end = (right - 4. ..=right + CAP + 8.).contains(&x);
+                    let nearer_start = (x - (left - CAP / 2.)).abs() <= (x - (right + CAP / 2.)).abs();
+                    match (start, end) {
+                        (true, false) => (Grip::Start, x - left),
+                        (false, true) => (Grip::End, x - right),
+                        (true, true) if nearer_start => (Grip::Start, x - left),
+                        (true, true) => (Grip::End, x - right),
+                        (false, false) => (Grip::Head, 0.),
                     }
                 };
-                // A handle is held by its middle, half its width outside the edge it marks.
-                let target = move |g: Grip, x: Pixels| match g {
-                    Grip::Start => at(x + px(HANDLE / 2.)),
-                    Grip::End => at(x - px(HANDLE / 2.)),
-                    Grip::Head => at(x),
-                };
+                let held = drag.is_some_and(|g| g != Grip::Head);
+                let over = hitbox.is_hovered(window) && taken(window.mouse_position().x).0 != Grip::Head;
+                window.set_cursor_style(if held || (drag.is_none() && over) { CursorStyle::ResizeLeftRight } else { CursorStyle::PointingHand }, &hitbox);
+                // The cursor follows what's under it, which only a move tells.
+                let hit = hitbox.clone();
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, _| {
+                    if phase.bubble() && !e.dragging() && hit.is_hovered(window) && (taken(e.position.x).0 != Grip::Head) != over {
+                        window.refresh();
+                    }
+                });
                 let (entity, hit) = (me.clone(), hitbox.clone());
                 window.on_mouse_event(move |e: &MouseDownEvent, phase, window, cx| {
                     if phase.bubble() && e.button == MouseButton::Left && hit.is_hovered(window) {
                         cx.stop_propagation();
-                        let g = grip(e.position.x);
-                        entity.update(cx, |ed, cx| ed.press(g, target(g, e.position.x), cx));
+                        let (g, grab) = taken(e.position.x);
+                        entity.update(cx, |ed, cx| ed.press(g, grab, at(e.position.x), cx));
                     }
                 });
                 let entity = me.clone();
@@ -542,7 +587,7 @@ impl ClipEditor {
                     if phase.bubble() && e.dragging() {
                         entity.update(cx, |ed, cx| {
                             if let Some(g) = ed.drag {
-                                ed.drag_to(g, target(g, e.position.x), cx);
+                                ed.drag_to(g, at(e.position.x - px(ed.grab)), cx);
                             }
                         });
                     }
@@ -561,12 +606,12 @@ impl ClipEditor {
                     match e.phase {
                         TouchPhase::Started if !window.default_prevented() && hit.is_hovered(window) => {
                             window.prevent_default();
-                            let g = grip(e.position.x);
-                            entity.update(cx, |ed, cx| ed.press(g, target(g, e.position.x), cx));
+                            let (g, grab) = taken(e.position.x);
+                            entity.update(cx, |ed, cx| ed.press(g, grab, at(e.position.x), cx));
                         }
                         TouchPhase::Moved => entity.update(cx, |ed, cx| {
                             if let Some(g) = ed.drag {
-                                ed.drag_to(g, target(g, e.position.x), cx);
+                                ed.drag_to(g, at(e.position.x - px(ed.grab)), cx);
                             }
                         }),
                         TouchPhase::Ended | TouchPhase::Cancelled => entity.update(cx, |ed, cx| ed.release(cx)),
@@ -578,21 +623,20 @@ impl ClipEditor {
         .absolute()
         .size_full();
         div()
-            .px(px(HANDLE))
+            .px(px(CAP))
             .py(px(4.))
             .child(
                 div()
                     .relative()
                     .h(px(STRIP_H))
                     .w_full()
-                    .child(div().absolute().inset_0().rounded(px(4.)).overflow_hidden().flex().children(stills))
-                    .child(shade().left_0().w(gpui::relative(a)))
-                    .child(shade().right_0().w(gpui::relative(1. - b)))
-                    .child(div().absolute().top(px(-3.)).bottom(px(-3.)).left(gpui::relative(a)).w(gpui::relative(b - a)).border_t_3().border_b_3().border_color(c(ACCENT)))
-                    .child(handle(Grip::Start).left(gpui::relative(a)).ml(px(-HANDLE)))
-                    .child(handle(Grip::End).left(gpui::relative(b)))
-                    .when(playing || self.drag == Some(Grip::Head) || (head > a + 0.002 && head < b - 0.002), |d| {
-                        d.child(div().absolute().top(px(-5.)).bottom(px(-5.)).left(gpui::relative(head)).ml(px(-1.)).w(px(2.)).rounded(px(1.)).bg(gpui::white()))
+                    .child(film().left_0().right_0().rounded(px(6.)).overflow_hidden().flex().children(stills))
+                    .child(film().left_0().w(gpui::relative(a)).bg(ca(0, 0, 0, 0.68)))
+                    .child(film().right_0().w(gpui::relative(1. - b)).bg(ca(0, 0, 0, 0.68)))
+                    .child(frame)
+                    // A held handle is the playhead: a line beside it would only double its edge.
+                    .when(!matches!(self.drag, Some(Grip::Start | Grip::End)), |d| {
+                        d.child(div().absolute().top(px(-4.)).bottom(px(-4.)).left(gpui::relative(head)).ml(px(-1.5)).w(px(3.)).rounded_full().bg(gpui::white()).border_color(ca(0, 0, 0, 0.35)))
                     })
                     .child(pointer),
             )
@@ -621,7 +665,7 @@ impl Render for ClipEditor {
         let w = (vw - 24.).clamp(280., 760.);
         let narrow = w < 520.;
         // What the rest of the card takes, above and below the picture.
-        let h = ((w - 32.) * 9. / 16.).min(vh - if narrow { 330. } else { 290. }).max(120.);
+        let h = ((w - 32.) * 9. / 16.).min(vh - if narrow { 290. } else { 250. }).max(120.);
         let press = |id: &'static str, label: SharedString, primary: bool, live: bool| {
             div()
                 .id(id)
@@ -659,47 +703,10 @@ impl Render for ClipEditor {
             .when(self.unreadable, |d| d.child(div().text_color(c(0x9a9a9a)).child(t::trim_unreadable())));
 
         let body = self.index.clone().map(|index| {
-            let (from, to) = (time_of(&index, self.range.start), time_of(&index, self.range.end));
+            let Range { start: from, end: to } = self.range;
             let whole = self.range == Range::all(&index);
             let saving = self.saving.as_ref().map(|s| s.done.load(Ordering::Relaxed));
-            let lasts = LASTS.iter().filter(|&&s| (s as i64 * 1_000_000) < index.duration).map(|&s| {
-                let range = Range::last(&index, s as i64 * 1_000_000);
-                let on = self.range == range;
-                let length = if s < 120 { t::overlay_secs(s) } else { t::overlay_mins(s / 60) };
-                div()
-                    .id(("trim-last", s as usize))
-                    .h(px(28.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if on { c(ACCENT) } else { white_a(0.12) })
-                    .text_size(px(12.5))
-                    .text_color(c(TEXT))
-                    .cursor_pointer()
-                    .hover(|d| d.bg(white_a(0.07)))
-                    .on_click(cx.listener(move |e, _, _, cx| e.pick(range, cx)))
-                    .child(t::trim_last(length.as_ref()))
-                    .into_any_element()
-            });
-            let lasts: Vec<AnyElement> = lasts.collect();
-            let reset = (!whole).then(|| {
-                let all = Range::all(&index);
-                div()
-                    .id("trim-whole")
-                    .h(px(28.))
-                    .px(px(12.))
-                    .flex()
-                    .items_center()
-                    .text_size(px(12.5))
-                    .text_color(c(0x9a9a9a))
-                    .cursor_pointer()
-                    .hover(|d| d.text_color(c(TEXT)))
-                    .on_click(cx.listener(move |e, _, _, cx| e.pick(all, cx)))
-                    .child(t::trim_whole())
-            });
-            let playing = self.playing();
+            let playing = self.looping;
             let play = div()
                 .id("trim-play")
                 .size(px(40.))
@@ -716,36 +723,16 @@ impl Render for ClipEditor {
                     cx.notify();
                 }))
                 .child(svg().path(if playing { "ui/m3d-pause.svg" } else { "ui/m3d-play.svg" }).size(px(16.)).text_color(c(TEXT)));
-            let replace = div()
-                .id("trim-replace")
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .cursor_pointer()
-                .on_click(cx.listener(|e, _, _, cx| {
-                    e.replace = !e.replace;
-                    cx.notify();
-                }))
-                .child(crate::filepreview::neon_toggle(self.replace))
-                .child(div().text_size(px(13.)).text_color(c(0xb4b4b4)).child(t::trim_replace()));
             let save_label = match saving {
                 Some(done) => t::trim_saving(u64::from(done) / 10),
                 None => t::trim_save(),
             };
             let footer = div()
                 .flex()
-                .when(narrow, |d| d.flex_col().items_stretch())
-                .when(!narrow, |d| d.items_center().justify_between())
-                .gap(px(10.))
-                .child(replace)
-                .child(
-                    div()
-                        .flex()
-                        .justify_end()
-                        .gap(px(8.))
-                        .child(press("trim-cancel", t::dialog_cancel(), false, true).on_click(cx.listener(|e, _, _, cx| e.close(cx))))
-                        .child(press("trim-save", save_label, true, saving.is_none() && !whole).on_click(cx.listener(|e, _, _, cx| e.save(cx)))),
-                );
+                .justify_end()
+                .gap(px(8.))
+                .child(press("trim-cancel", t::dialog_cancel(), false, true).on_click(cx.listener(|e, _, _, cx| e.close(cx))))
+                .child(press("trim-save", save_label, true, saving.is_none() && !whole).on_click(cx.listener(|e, _, _, cx| e.save(cx))));
             div()
                 .flex()
                 .flex_col()
@@ -760,7 +747,6 @@ impl Render for ClipEditor {
                         .child(div().flex().items_center().gap(px(20.)).child(play).child(readout(t::trim_selected(), clock(to - from), true)))
                         .child(readout(t::trim_end(), clock(to), false)),
                 )
-                .child(div().flex().flex_wrap().justify_center().gap(px(8.)).children(lasts).children(reset))
                 .when(self.failed, |d| d.child(div().text_size(px(13.)).text_color(c(0xff6b6b)).child(t::trim_failed())))
                 .child(footer)
         });
@@ -825,28 +811,44 @@ mod tests {
         Index { frames: (0..300).map(|n| n * 1_000_000 / 30).collect(), duration: 10_000_000 }
     }
 
+    /// A recording of a screen that changed twice.
+    fn still() -> Index {
+        Index { frames: vec![0, 12_000_000, 12_033_333], duration: 20_000_000 }
+    }
+
     #[test]
     fn a_handle_stops_half_a_second_short_of_the_other() {
         let i = index();
         let all = Range::all(&i);
-        assert_eq!(all.moved(&i, Grip::Start, 299).start, 285);
-        assert_eq!(all.moved(&i, Grip::End, 0).end, 15);
-        assert_eq!(all.moved(&i, Grip::End, 999).end, 300);
+        assert_eq!(all.moved(&i, Grip::Start, 99_000_000).start, 9_500_000);
+        assert_eq!(all.moved(&i, Grip::End, 0).end, 500_000);
+        assert_eq!(all.moved(&i, Grip::End, 99_000_000).end, 10_000_000);
     }
 
     #[test]
-    fn the_last_seconds_end_where_the_clip_does() {
-        let i = index();
-        assert_eq!(Range::last(&i, 3_000_000), Range { start: 210, end: 300 });
-        assert_eq!(Range::last(&i, 60_000_000), Range::all(&i));
+    fn a_still_picture_does_not_hold_the_handles() {
+        let i = still();
+        assert_eq!(Range::all(&i).moved(&i, Grip::Start, snap(&i, 4_200_000)).start, 4_200_000);
+        assert_eq!(snap(&i, 11_980_000), 12_000_000);
+        assert_eq!(snap(&i, 19_990_000), 20_000_000);
+        assert_eq!(step(&i, 4_000_000, true), 4_100_000);
+        assert_eq!(step(&i, 4_000_000, false), 3_900_000);
     }
 
     #[test]
-    fn an_edge_is_the_nearest_between_pictures() {
+    fn an_arrow_walks_the_pictures_where_there_are_some() {
         let i = index();
-        assert_eq!(edge(&i, 0), 0);
-        assert_eq!(edge(&i, 30_000), 1);
-        assert_eq!(edge(&i, 9_999_000), 300);
+        assert_eq!(step(&i, 0, true), 33_333);
+        assert_eq!(step(&i, 33_333, false), 0);
+        assert_eq!(step(&i, 10_000_000, true), 10_000_000);
         assert_eq!(clock(65_340_000), "1:05.3");
+    }
+
+    #[test]
+    fn a_clip_is_trimmed_in_place_and_a_person_s_file_is_copied() {
+        let clip = Path::new("/clips/a.mp4");
+        assert_eq!(target(clip, None), clip);
+        assert_eq!(target(Path::new("/clips/a.mov"), None), Path::new("/clips/a.mp4"));
+        assert_ne!(target(clip, Some(Path::new("/elsewhere"))), clip);
     }
 }

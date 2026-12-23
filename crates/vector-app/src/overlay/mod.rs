@@ -892,7 +892,9 @@ impl Overlay {
         match act {
             Act::Toggle => self.toggle(window, cx),
             Act::Close if self.trimming.is_some() => {
-                self.trimming = None;
+                if let Some((editor, _)) = &self.trimming {
+                    editor.update(cx, |e, cx| e.close(cx));
+                }
                 window.focus(&self.focus, cx);
             }
             Act::Close if self.removing.is_some() => self.removing = None,
@@ -1321,13 +1323,17 @@ impl Overlay {
     }
 
     fn trim(&mut self, file: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(file.clone(), crate::capture::clips_dir(), cx));
+        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(file.clone(), None, cx));
         let sub = cx.subscribe_in(&editor, window, move |o, _, e: &crate::clipedit::Event, window, cx| {
             o.trimming = None;
             window.focus(&o.focus, cx);
             if let crate::clipedit::Event::Saved(out) = e {
                 o.library_fresh = false;
-                // Replaced, the original is gone from the library and nothing may point at it.
+                // The same name now holds other pictures.
+                if let Some(c) = o.library.iter_mut().flatten().find(|c| c.path == *out) {
+                    c.thumb = None;
+                }
+                // Another kind of video is written beside and removed: nothing may point at it.
                 for t in o.toasts.iter_mut().filter(|t| t.file.as_ref() == Some(&file) && !file.exists()) {
                     t.file = None;
                 }

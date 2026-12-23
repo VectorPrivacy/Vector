@@ -607,6 +607,34 @@ pub(crate) struct DraftJob {
     pub words: String,
     pub writer: vector_translate::Writer,
     pub from: Option<String>,
+    /// Held until the job ends, however it ends: [`Translating`] watches it.
+    pub _alive: std::rc::Rc<()>,
+}
+
+/// A `/translate` not yet landed: Send turns while its draft stands.
+pub(crate) struct Translating {
+    chat: String,
+    draft: String,
+    job: std::rc::Weak<()>,
+}
+
+/// Stands where Send does while a `/translate` works.
+pub(crate) fn turning_ring(size: f32) -> gpui::AnyElement {
+    use crate::theme::*;
+    crate::attachments::spinner(size, 2.5, 0.8, 0.25, white_a(0.15), c(PRIMARY))
+}
+
+impl Translating {
+    pub(crate) fn covers(list: &[Self], chat: &str, draft: &str) -> bool {
+        list.iter().any(|t| t.job.strong_count() > 0 && t.chat == chat && t.draft == draft)
+    }
+
+    pub(crate) fn begin(list: &mut Vec<Self>, chat: &str, draft: &str) -> std::rc::Rc<()> {
+        let alive = std::rc::Rc::new(());
+        list.retain(|t| t.job.strong_count() > 0);
+        list.push(Self { chat: chat.into(), draft: draft.into(), job: std::rc::Rc::downgrade(&alive) });
+        alive
+    }
 }
 
 impl VectorApp {
@@ -614,7 +642,13 @@ impl VectorApp {
     /// sending. A draft changed meanwhile is left alone.
     pub(super) fn composer_translate(&mut self, draft: String, to: &'static str, words: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
+        // Enter again while it works: the same words are already on their way.
+        if Translating::covers(&self.translating, &chat, &draft) {
+            return;
+        }
         let writer = self.own_writing(&chat);
+        let alive = Translating::begin(&mut self.translating, &chat, &draft);
+        cx.notify();
         let out: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
             let still = app.open.as_deref() == Some(&*chat) && app.input.read(cx).text() == draft.as_str();
             if !still {
@@ -631,7 +665,7 @@ impl VectorApp {
             }
             true
         });
-        self.translate_draft(DraftJob { to, words, writer, from: None }, out, cx);
+        self.translate_draft(DraftJob { to, words, writer, from: None, _alive: alive }, out, cx);
     }
 
     /// What you write in `chat`, newest first: how detection knows your own language.
@@ -775,7 +809,7 @@ fn shortcode_edges(words: &str) -> (&str, &str, &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::shortcode_edges;
+    use super::{Translating, shortcode_edges};
 
     #[test]
     fn custom_emoji_at_the_edges_stay_out_of_the_translation() {
@@ -784,5 +818,16 @@ mod tests {
         assert_eq!(shortcode_edges("time is 10:30: ok"), ("", "time is 10:30: ok", ""));
         assert_eq!(shortcode_edges("plain"), ("", "plain", ""));
         assert_eq!(shortcode_edges(":only:"), (":only:", "", ""));
+    }
+
+    #[test]
+    fn a_translating_draft_is_covered_until_its_job_ends() {
+        let mut list = Vec::new();
+        let job = Translating::begin(&mut list, "chat", "/tr ja hello");
+        assert!(Translating::covers(&list, "chat", "/tr ja hello"));
+        assert!(!Translating::covers(&list, "chat", "/tr ja hello!"));
+        assert!(!Translating::covers(&list, "other", "/tr ja hello"));
+        drop(job);
+        assert!(!Translating::covers(&list, "chat", "/tr ja hello"));
     }
 }

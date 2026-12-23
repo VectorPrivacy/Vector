@@ -211,12 +211,14 @@ struct Head {
     pps: Vec<Vec<u8>>,
 }
 
-/// Writes `[from, to)` of `src` to `dst` as an MP4. `from` moves back to the picture on screen
-/// at that moment. `progress` hears how far along it is, and stops it by returning false.
+/// Writes `[from, to)` of `src` to `dst` as an MP4, the picture on screen at `from` opening it.
+/// `dst` may be `src`: it is replaced only by a file that reads back whole. `progress` hears how far along it is, and stops it by returning false.
 pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl FnMut(f32) -> bool) -> Result<Cut, Error> {
     let mut source = Source::open(src)?;
     let index = source.index();
-    let first = source.origin + index.frames[index.frame_at(from)].rescale(US, source.tb);
+    let first = source.origin + from.clamp(0, index.duration).rescale(US, source.tb);
+    // Already on screen at `first`: it was drawn before the cut began and shows from its start.
+    let lead = source.origin + index.frames[index.frame_at(from)].rescale(US, source.tb);
     let end = source.origin + to.min(index.duration).rescale(US, source.tb);
     if end <= first {
         return Err(Error::Failed("nothing in the range".into())); // i18n-exempt: developer error
@@ -225,12 +227,21 @@ pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl 
     // add pictures to.
     let (width, height, format) = picture_of(&source)?;
     let joinable = source.avc.is_some() && width % 2 == 0 && height % 2 == 0 && matches!(format, format::Pixel::YUV420P | format::Pixel::YUVJ420P);
-    let copy_from = joinable.then(|| source.seen.iter().position(|s| s.idr && s.pts >= first && s.pts < end)).flatten();
+    let copy_from = joinable
+        .then(|| source.seen.iter().position(|s| s.idr && s.pts >= first && s.pts < end))
+        .flatten()
+        .filter(|&i| {
+            // Copying stops at the first picture past the end, losing any shown before it but
+            // stored after it. A few at the very end are fine; more, and everything is encoded.
+            let rest = &source.seen[i..];
+            let stop = rest.iter().position(|s| s.pts >= end).unwrap_or(rest.len());
+            rest[stop..].iter().filter(|s| s.pts < end).all(|s| (end - s.pts).rescale(source.tb, US) <= 200_000)
+        });
     let copy_pts = copy_from.map(|i| source.seen[i].pts);
     let encode_to = copy_pts.unwrap_or(end);
 
     let head = if encode_to > first {
-        Some(encode(&mut source, first, encode_to, &mut |f| progress(f * 0.8))?)
+        Some(encode(&mut source, lead, first, encode_to, &mut |f| progress(f * 0.8))?)
     } else {
         None
     };
@@ -239,18 +250,80 @@ pub fn cut(src: &Path, dst: &Path, from: Micros, to: Micros, mut progress: impl 
     if let Some(dir) = dst.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let wrote = write(&mut source, &part, first, end, copy_from, head, &mut |f| progress(0.8 + f * 0.2));
+    let wrote = write(&mut source, &part, first, end, copy_from, head, &mut |f| progress(0.8 + f * 0.15));
+    let length = (end - first).rescale(source.tb, US);
     // Closed before the rename: Windows won't replace a file FFmpeg still holds open.
     drop(source);
-    match wrote {
-        Ok((encoded, copied)) => {
-            std::fs::rename(&part, dst)?;
-            Ok(Cut { encoded, copied })
+    let done = wrote.and_then(|(encoded, copied)| {
+        verify(&part, encoded, copied, length)?;
+        if !progress(1.) {
+            return Err(Error::Cancelled);
         }
-        Err(e) => {
-            let _ = std::fs::remove_file(&part);
-            Err(e)
+        swap(&part, src, dst)?;
+        Ok(Cut { encoded, copied })
+    });
+    if done.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    done
+}
+
+/// The new file read back: every picture present, its length right, and the join decodable.
+fn verify(path: &Path, encoded: usize, copied: usize, length: Micros) -> Result<(), Error> {
+    let bad = |what: &str| Error::Failed(format!("the new file {what}")); // i18n-exempt: developer error
+    let mut source = Source::open(path)?;
+    if source.seen.len() != encoded + copied {
+        return Err(bad("is missing pictures")); // i18n-exempt: developer error
+    }
+    if (source.index().duration - length).abs() > 500_000 {
+        return Err(bad("is the wrong length")); // i18n-exempt: developer error
+    }
+    let params = source.input.stream(source.video).ok_or_else(|| bad("has no video"))?.parameters(); // i18n-exempt: developer error
+    let mut decoder = codec::context::Context::from_parameters(params)?.decoder().video()?;
+    source.rewind()?;
+    // Past the encoded pictures into the copied ones, where the two have to agree.
+    let want = (encoded + 8).min(encoded + copied);
+    let (video, mut got) = (source.video, 0);
+    let mut frame = ffmpeg::frame::Video::empty();
+    for (s, packet) in source.input.packets() {
+        if s.index() != video {
+            continue;
         }
+        decoder.send_packet(&packet)?;
+        while decoder.receive_frame(&mut frame).is_ok() {
+            got += 1;
+        }
+        if got >= want {
+            return Ok(());
+        }
+    }
+    decoder.send_eof()?;
+    while decoder.receive_frame(&mut frame).is_ok() {
+        got += 1;
+    }
+    if got >= want { Ok(()) } else { Err(bad("does not decode")) } // i18n-exempt: developer error
+}
+
+/// `part` takes `dst`'s name, on disk before anything it replaces is gone.
+fn swap(part: &Path, src: &Path, dst: &Path) -> Result<(), Error> {
+    let file = std::fs::File::options().write(true).open(part)?;
+    // A clip trimmed in place keeps its place among the captures, which sort by this.
+    if src == dst
+        && let Ok(at) = std::fs::metadata(src).and_then(|m| m.modified())
+    {
+        let _ = file.set_modified(at);
+    }
+    file.sync_all()?;
+    drop(file);
+    let mut tries = 0;
+    loop {
+        match std::fs::rename(part, dst) {
+            Ok(()) => return Ok(()),
+            // A preview's decoder may hold the old file a moment longer on Windows.
+            Err(_) if tries < 20 => tries += 1,
+            Err(e) => return Err(e.into()),
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
@@ -260,8 +333,9 @@ fn picture_of(source: &Source) -> Result<(u32, u32, format::Pixel), Error> {
     Ok((d.width(), d.height(), d.format()))
 }
 
-/// Pictures `[first, end)`, decoded from the keyframe before them and encoded again.
-fn encode(source: &mut Source, first: i64, end: i64, progress: &mut dyn FnMut(f32) -> bool) -> Result<Head, Error> {
+/// The picture at `lead` and those up to `end`, decoded from the keyframe before them and
+/// encoded again, timed from `first`.
+fn encode(source: &mut Source, lead: i64, first: i64, end: i64, progress: &mut dyn FnMut(f32) -> bool) -> Result<Head, Error> {
     let stream = source.input.stream(source.video).ok_or(Error::Failed("no video".into()))?; // i18n-exempt: developer error
     let fps = f64::from(stream.avg_frame_rate());
     let params = stream.parameters();
@@ -275,10 +349,10 @@ fn encode(source: &mut Source, first: i64, end: i64, progress: &mut dyn FnMut(f3
     let mut decoder = ctx.decoder().video()?;
 
     // Seek may land late in a file with a sparse index: check, and start over if it did.
-    let target = first.rescale(source.tb, US);
+    let target = lead.rescale(source.tb, US);
     source.input.seek(target, ..target + 1)?;
 
-    let total = source.seen.iter().filter(|s| s.pts >= first && s.pts < end).count().max(1);
+    let total = source.seen.iter().filter(|s| s.pts >= lead && s.pts < end).count().max(1);
     let fps = if fps.is_finite() && fps >= 1. { fps.min(240.) as f32 } else { 30. };
     let mut encoder: Option<Encoder> = None;
     let mut head = Head { frames: VecDeque::new(), sps: Vec::new(), pps: Vec::new() };
@@ -293,7 +367,7 @@ fn encode(source: &mut Source, first: i64, end: i64, progress: &mut dyn FnMut(f3
                 *done = true;
                 break;
             }
-            if pts < first {
+            if pts < lead {
                 continue;
             }
             let (w, h) = (frame.width() as usize & !1, frame.height() as usize & !1);
@@ -303,7 +377,7 @@ fn encode(source: &mut Source, first: i64, end: i64, progress: &mut dyn FnMut(f3
                 None => encoder.insert(open_encoder((w, h), fps, bit_rate, vui)?),
             };
             let yuv = YUVSlices::new((&planes[0], &planes[1], &planes[2]), (w, h), (w, w / 2, w / 2));
-            let at = (pts - first).rescale(source.tb, US);
+            let at = (pts - first).max(0).rescale(source.tb, US);
             let out = encoder.encode_at(&yuv, Timestamp::from_millis(at as u64 / 1000))?;
             let mut annex_b = Vec::new();
             out.write_vec(&mut annex_b);
@@ -323,7 +397,7 @@ fn encode(source: &mut Source, first: i64, end: i64, progress: &mut dyn FnMut(f3
                     _ => {}
                 }
             }
-            head.frames.push_back(Encoded { data: prefixed(&data), pts: pts - first, key });
+            head.frames.push_back(Encoded { data: prefixed(&data), pts: (pts - first).max(0), key });
             if !progress(head.frames.len() as f32 / total as f32) {
                 return Err(Error::Cancelled);
             }
@@ -475,6 +549,7 @@ fn write(
     let length = avc.as_ref().map_or(4, |a| a.length);
     let source_tb = source.tb;
     let pts_of: Vec<i64> = source.seen.iter().map(|s| s.pts).collect();
+    let last = copy_from.and_then(|i| pts_of[i..].iter().copied().take_while(|&t| t < end).max());
     // Where the encoded pictures stop: the first copied one, or the end of the cut.
     let head_end = copy_from.map_or(end, |i| pts_of[i]) - first;
 
@@ -529,6 +604,10 @@ fn write(
             flush(&mut out, &mut queue, dts - first)?;
             packet.set_pts(Some(pts - first));
             packet.set_dts(Some(dts - first));
+            // The last picture holds exactly to the end of the cut.
+            if Some(pts) == last || pts + packet.duration() > end {
+                packet.set_duration(end - pts);
+            }
             copied += 1;
         } else {
             let Some(pts) = packet.pts() else { continue };
@@ -841,14 +920,20 @@ mod tests {
 
     /// A clip as instant replay writes one: 30 fps, an IDR every `gop` pictures.
     fn clip(dir: &Path, count: usize, gop: usize) -> std::path::PathBuf {
+        clip_at(dir, &(0..count).map(|n| n as u64 * 1_000_000 / 30).collect::<Vec<_>>(), gop)
+    }
+
+    /// One with a picture at each of `times`.
+    fn clip_at(dir: &Path, times: &[u64], gop: usize) -> std::path::PathBuf {
         let mut enc = open_encoder((W, H), 30., 1_000_000, VuiConfig::bt601()).unwrap();
-        let frames: Vec<(Vec<u8>, u64, bool)> = (0..count)
-            .map(|n| {
+        let frames: Vec<(Vec<u8>, u64, bool)> = times
+            .iter()
+            .enumerate()
+            .map(|(n, &at)| {
                 if n % gop == 0 {
                     enc.force_intra_frame();
                 }
                 let p = picture(n);
-                let at = n as u64 * 1_000_000 / 30;
                 let out = enc.encode_at(&YUVSlices::new((&p[0], &p[1], &p[2]), (W, H), (W, W / 2, W / 2)), Timestamp::from_millis(at / 1000)).unwrap();
                 let mut au = Vec::new();
                 out.write_vec(&mut au);
@@ -899,19 +984,20 @@ mod tests {
         n as Micros * 1_000_000 / 30
     }
 
-    fn check(name: &str, from: usize, to: usize, encoded: usize) {
+    fn check(name: &str, from: usize, into: Micros, to: usize, encoded: usize) {
         let dir = scratch(name);
         let src = clip(&dir, 150, 60);
         let dst = dir.join("out.mp4");
-        // Half a picture in: the cut moves back to the one on screen.
+        // `into` a picture: it still opens the cut, for what was left of it.
         let times = index(&src).unwrap();
         let end = times.frames.get(to).copied().unwrap_or(times.duration);
-        let cut = cut(&src, &dst, times.frames[from] + 10_000, end, |_| true).unwrap();
+        let cut = cut(&src, &dst, times.frames[from] + into, end, |_| true).unwrap();
         assert_eq!((cut.encoded, cut.copied), (encoded, to - from - encoded));
         let got = shown(&dst);
         assert_eq!(got.iter().map(|g| g.0).collect::<Vec<_>>(), (from..to).collect::<Vec<_>>());
         for (k, (_, at)) in got.iter().enumerate() {
-            assert!((at - frame_us(k)).abs() < 200, "picture {k} at {at}");
+            let want = (frame_us(k) - into).max(0);
+            assert!((at - want).abs() < 200, "picture {k} at {at}");
         }
         let bytes = std::fs::read(&dst).unwrap();
         assert!(!bytes.windows(4).any(|w| w == b"elst"), "nothing is merely hidden");
@@ -920,17 +1006,17 @@ mod tests {
 
     #[test]
     fn a_start_between_keyframes_encodes_only_up_to_the_next_one() {
-        check("mid", 75, 140, 45);
+        check("mid", 75, 10_000, 140, 45);
     }
 
     #[test]
     fn a_start_on_a_keyframe_copies_everything() {
-        check("key", 60, 150, 0);
+        check("key", 60, 0, 150, 0);
     }
 
     #[test]
     fn a_range_with_no_keyframe_is_encoded_whole() {
-        check("short", 70, 100, 30);
+        check("short", 70, 10_000, 100, 30);
     }
 
     #[test]
@@ -956,4 +1042,17 @@ mod tests {
             assert_eq!(h264::pps_id(&h264::renumber_pps(pps, id, id).unwrap()), Some(id));
         }
     }
+
+    #[test]
+    fn a_still_screen_is_cut_at_the_very_times_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = clip_at(dir.path(), &[0, 12_000_000, 19_000_000], 30);
+        // In place, as a recording is trimmed: between pictures at both ends.
+        cut(&path, &path, 5_000_000, 16_000_000, |_| true).unwrap();
+        let after = index(&path).unwrap();
+        assert_eq!(after.frames.len(), 2);
+        assert!((after.frames[1] - 7_000_000).abs() < 100, "{:?}", after.frames);
+        assert!((after.duration - 11_000_000).abs() < 100, "{}", after.duration);
+    }
+
 }
