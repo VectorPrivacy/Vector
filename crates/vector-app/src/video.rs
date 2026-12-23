@@ -1454,12 +1454,17 @@ impl Videos {
     }
 }
 
-/// A video file's pictures at each of `at`, for a filmstrip. Blocking.
+/// A video file's pictures at each of `at`, for a filmstrip; a slot can be sent twice, the
+/// second the better. Blocking.
 #[cfg(all(feature = "video", not(target_family = "wasm")))]
-pub fn stills(path: &std::path::Path, size: (u32, u32), at: &[u64], each: &mut dyn FnMut(usize, image::RgbaImage) -> bool) {
-    if let Ok(input) = crate::audio::AudioInputSpec::File(path.to_path_buf()).open() {
-        ff::stills(input, size, at, each);
-    }
+pub fn stills(path: &std::path::Path, size: (u32, u32), at: &[u64], each: &(dyn Fn(usize, image::RgbaImage) -> bool + Sync)) {
+    let open = || crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok();
+    ff::stills(&open, size, at, each);
+}
+
+/// A video file's first frame fitted inside `max`; None without FFmpeg.
+pub fn poster_within(path: &std::path::Path, max: (u32, u32)) -> Option<Arc<RenderImage>> {
+    ff::poster_within(crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?, max)
 }
 
 /// A video file's first frame, `scale` of its shown size; None without FFmpeg.
@@ -1505,6 +1510,9 @@ mod ff {
         None
     }
     pub fn probe(_: AudioInput, _: f32) -> Option<Info> {
+        None
+    }
+    pub fn poster_within(_: AudioInput, _: (u32, u32)) -> Option<std::sync::Arc<gpui::RenderImage>> {
         None
     }
     pub fn decode(_: AudioInput, _: (u32, u32), _: u64, _: Receiver<Cmd>, _: std::sync::mpsc::SyncSender<Out>, _: bool) -> Option<()> {

@@ -2,7 +2,8 @@
 //! own thread, and the tracks the audio engine cannot read.
 
 use std::io::{Read, Seek, SeekFrom};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, TrySendError};
 use std::time::Duration;
 use web_time::Instant;
@@ -1079,31 +1080,123 @@ fn deliver(out: &SyncSender<Out>, cmds: &Receiver<Cmd>, mut msg: Out) -> Deliver
     }
 }
 
-/// The picture on screen at each of `at` (milliseconds, ascending), no larger than `size`,
-/// until `each` says stop.
-pub fn stills(input: AudioInput, size: (u32, u32), at: &[u64], each: &mut dyn FnMut(usize, image::RgbaImage) -> bool) -> Option<()> {
-    let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
-    let (mut v, _) = Video::open(reader, 0)?;
+/// `size` scaled by `k`, never up.
+fn shrunk(size: (u32, u32), k: f32) -> (u32, u32) {
+    let k = k.min(1.);
+    (((size.0 as f32 * k).round() as u32).max(1), ((size.1 as f32 * k).round() as u32).max(1))
+}
+
+/// The first picture, fitted inside `max`.
+pub fn poster_within(input: AudioInput, max: (u32, u32)) -> Option<Arc<RenderImage>> {
+    let _trim = crate::trim::OnDrop;
+    let (mut v, _) = Video::open(Box::new(Reader(input.open().ok()?)), 1)?;
     let (w, h) = v.size();
-    let k = (size.0 as f32 / w.max(1) as f32).min(size.1 as f32 / h.max(1) as f32).min(1.);
-    let size = (((w as f32 * k) as u32).max(1), ((h as f32 * k) as u32).max(1));
-    let (mut frame, mut before) = (Pic::empty(), Pic::empty());
-    for (i, &ms) in at.iter().enumerate() {
-        let (mut eof, mut held) = (false, false);
-        v.seek(ms);
-        let on_screen = loop {
-            if v.next(&mut frame, &mut eof).is_none() {
-                break held.then_some(&before)?;
-            }
-            if v.pts(&frame) > ms {
-                break if held { &before } else { &frame };
-            }
-            std::mem::swap(&mut frame, &mut before);
-            held = true;
-        };
-        if !each(i, convert(on_screen, size, v.rot)?) {
-            break;
+    let size = shrunk((w, h), (max.0 as f32 / w.max(1) as f32).min(max.1 as f32 / h.max(1) as f32));
+    let mut frame = Pic::empty();
+    v.next(&mut frame, &mut false)?;
+    let image = convert(&frame, size, v.rot)?;
+    Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])))
+}
+
+/// Pictures for the times `at` (milliseconds, ascending), each just covering `size`, until
+/// `each` says stop. Keyframes come first, as they cost one decode each; a slot whose keyframe
+/// is over half a step early is then sent again with a nearer picture.
+pub fn stills(open: &(dyn Fn() -> Option<AudioInput> + Sync), size: (u32, u32), at: &[u64], each: &(dyn Fn(usize, image::RgbaImage) -> bool + Sync)) -> Option<()> {
+    let video = || -> Option<Video> {
+        let (mut v, _) = Video::open(Box::new(Reader(open()?.open().ok()?)), 1)?;
+        // Deblocking is invisible at this size.
+        if let Dec::Ff(d) = &mut v.decoder {
+            // SAFETY: a decoding option of the context `d` owns, set before it decodes.
+            unsafe { (*d.as_mut_ptr()).skip_loop_filter = ffmpeg::ffi::AVDiscard::AVDISCARD_ALL };
         }
+        Some(v)
+    };
+    let first = video()?;
+    // Slots that decode from the same keyframe, which is one job.
+    let mut runs: Vec<(Option<i64>, std::ops::Range<usize>)> = Vec::new();
+    for (i, &ms) in at.iter().enumerate() {
+        let key = first.keyframe(ms);
+        match runs.last_mut() {
+            Some((k, slots)) if key.is_some() && *k == key => slots.end = i + 1,
+            _ => runs.push((key, i..i + 1)),
+        }
+    }
+    let slack = at.windows(2).map(|w| w[1].saturating_sub(w[0])).min().unwrap_or(0) / 2;
+    // Leaves most of the machine to whatever else is running, a game included.
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get() / 2).clamp(1, 3).min(runs.len().max(1));
+    let stop = AtomicBool::new(false);
+    let send = |i: usize, v: &Video, pic: &Pic| {
+        let (w, h) = v.size();
+        let size = shrunk((w, h), (size.0 as f32 / w.max(1) as f32).max(size.1 as f32 / h.max(1) as f32));
+        if !convert(pic, size, v.rot).is_some_and(|image| each(i, image)) {
+            stop.store(true, Ordering::Relaxed);
+        }
+    };
+    // How late each run's keyframe picture is, for the second pass.
+    let keyed: Vec<OnceLock<u64>> = runs.iter().map(|_| OnceLock::new()).collect();
+    let pass = |first: Option<Video>, next: &AtomicUsize, refine: bool| {
+        let _trim = crate::trim::OnDrop;
+        let Some(mut v) = first.or_else(video) else { return };
+        let (mut frame, mut before) = (Pic::empty(), Pic::empty());
+        while !stop.load(Ordering::Relaxed) {
+            let n = next.fetch_add(1, Ordering::Relaxed);
+            let Some((_, slots)) = runs.get(n) else { break };
+            if !refine {
+                v.seek(at[slots.start]);
+                if v.next(&mut frame, &mut false).is_none() {
+                    continue;
+                }
+                let _ = keyed[n].set(v.pts(&frame));
+                for i in slots.clone() {
+                    send(i, &v, &frame);
+                }
+                continue;
+            }
+            let Some(&key) = keyed[n].get() else { continue };
+            let late: Vec<usize> = slots.clone().filter(|&i| at[i] > key + slack).collect();
+            let Some(&from) = late.first() else { continue };
+            v.seek(at[from]);
+            // `ahead`: `frame` holds a picture not yet passed.
+            let (mut eof, mut held, mut ahead) = (false, false, false);
+            for i in late {
+                let ms = at[i];
+                // On the way there, pictures nothing refers to are not decoded.
+                v.exact_from(ms.saturating_sub(slack));
+                loop {
+                    if !ahead && v.next(&mut frame, &mut eof).is_none() {
+                        if held {
+                            send(i, &v, &before);
+                        }
+                        break;
+                    }
+                    ahead = true;
+                    let pts = v.pts(&frame);
+                    if pts > ms {
+                        send(i, &v, if held { &before } else { &frame });
+                        break;
+                    }
+                    if pts + slack >= ms {
+                        send(i, &v, &frame);
+                        break;
+                    }
+                    std::mem::swap(&mut frame, &mut before);
+                    (held, ahead) = (true, false);
+                }
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+            }
+        }
+    };
+    let mut first = Some(first);
+    for refine in [false, true] {
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 1..workers {
+                s.spawn(|| pass(None, &next, refine));
+            }
+            pass(first.take(), &next, refine);
+        });
     }
     Some(())
 }

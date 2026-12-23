@@ -187,13 +187,15 @@ impl ClipEditor {
             let (tx, mut rx) = futures::channel::mpsc::unbounded();
             cx.background_executor()
                 .spawn(async move {
-                    crate::video::stills(&path, (160, 112), &at, &mut |i, image| tx.unbounded_send((i, image)).is_ok());
+                    crate::video::stills(&path, (160, 112), &at, &|i, image| tx.unbounded_send((i, image)).is_ok());
                 })
                 .detach();
             use futures::StreamExt as _;
             while let Some((i, image)) = rx.next().await {
                 let alive = this.update(cx, |e, cx| {
-                    e.stills[i] = Some(Arc::new(RenderImage::new(vec![image::Frame::new(image)])));
+                    if let Some(old) = e.stills[i].replace(Arc::new(RenderImage::new(vec![image::Frame::new(image)]))) {
+                        cx.drop_image(old, None);
+                    }
                     cx.notify();
                 });
                 if alive.is_err() {

@@ -4,14 +4,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
+use futures::StreamExt as _;
 use gpui::{Context, RenderImage};
 
 use super::Overlay;
 
 /// How many the tab shows.
 const SHOWN: usize = 12;
-/// A screenshot's tile picture, at most this many pixels a side.
+/// A tile's picture, at most this many pixels a side.
 const TILE_PX: u32 = 360;
+/// Tiles read at once, few enough to leave a running game its cores.
+const AT_ONCE: usize = 3;
 
 pub struct Capture {
     pub path: PathBuf,
@@ -47,10 +50,10 @@ fn scan() -> Vec<Capture> {
     found
 }
 
-/// A tile-sized picture: a clip's first frame, a screenshot scaled down. Blocking.
+/// A tile-sized picture: a clip's first frame or a screenshot, scaled down. Blocking.
 fn thumb(path: &Path, video: bool) -> Option<Arc<RenderImage>> {
     if video {
-        return crate::video::poster(path, 0.6);
+        return crate::video::poster_within(path, (TILE_PX, TILE_PX));
     }
     let bytes = std::fs::read(path).ok()?;
     crate::media::decode(&bytes, &ext_of(path), (TILE_PX, TILE_PX)).map(|(i, _, _)| Arc::new(i))
@@ -90,7 +93,7 @@ fn shown_dir(dir: &Path) -> String {
 
 impl Overlay {
     /// Re-reads both folders, keeping the pictures already made, then makes the missing ones
-    /// one at a time so each tile fills in as it's ready.
+    /// newest first, each tile filling in as it's ready.
     pub(super) fn load_library(&mut self, cx: &mut Context<Self>) {
         self.library_fresh = true;
         cx.spawn(async move |this, cx| {
@@ -111,15 +114,14 @@ impl Overlay {
                     missing
                 })
                 .unwrap_or_default();
-            for (path, video) in missing {
-                let made = cx.background_executor().spawn({
-                    let path = path.clone();
-                    async move { thumb(&path, video) }
-                });
-                let made = made.await;
+            let reads = cx.background_executor().clone();
+            let mut made = futures::stream::iter(missing)
+                .map(move |(path, video)| reads.spawn(async move { (thumb(&path, video), path) }))
+                .buffer_unordered(AT_ONCE);
+            while let Some((picture, path)) = made.next().await {
                 let alive = this.update(cx, |o, cx| {
                     if let Some(c) = o.library.as_mut().and_then(|l| l.iter_mut().find(|c| c.path == path)) {
-                        c.thumb = Some(made);
+                        c.thumb = Some(picture);
                         cx.notify();
                     }
                 });
