@@ -1142,9 +1142,14 @@ pub async fn publish_gift_wrap_to_targets(
     if targets.resolved.is_empty() {
         // No matching relays in the pool — last-ditch broadcast via
         // client.send_event(). No tracker (no per-relay machinery).
-        return crate::transport_aware(client.send_event(event))
+        let output = crate::transport_aware(client.send_event(event))
             .await
-            .map_err(|e| e.to_string());
+            .map_err(|e| e.to_string())?;
+        if !output.success.is_empty() {
+            let done: Vec<String> = output.success.keys().map(|u| u.to_string()).collect();
+            crate::wrap_outbox::owe(event, &targets.targeted_relays, &done, Vec::new());
+        }
+        return Ok(output);
     }
 
     let handles = spawn_tracked_publish(targets.resolved.clone(), event.clone());
@@ -1161,8 +1166,9 @@ pub async fn publish_gift_wrap_to_targets(
         if let Ok((url, relay_result)) = result {
             match relay_result {
                 Ok(_) => {
+                    let done = [url.to_string()];
                     output.success.insert(url, nostr_sdk::prelude::EventSendStatus::Sent);
-                    drop(remaining);
+                    crate::wrap_outbox::owe(event, &targets.targeted_relays, &done, std::mem::take(&mut remaining));
                     break;
                 }
                 Err(e) => {
