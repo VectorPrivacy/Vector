@@ -476,6 +476,7 @@ pub struct VectorApp {
     translations: Rc<RefCell<crate::translation::Translations>>,
     /// A model download under way, which the translation cards wait on.
     translate_fetching: bool,
+    translating: Vec<translate_ops::Translating>,
     /// Settings' translation downloads, kept while Settings is closed.
     translate_view: crate::settings::TranslateView,
     /// The open chat's rows changed: Auto Translate looks for new messages on the next render.
@@ -1517,6 +1518,7 @@ impl VectorApp {
             game_prompt_dismissed: None,
             translations: Default::default(),
             translate_fetching: false,
+            translating: Vec::new(),
             translate_view: Default::default(),
             translate_auto_due: false,
             translate_ticking: false,
@@ -13260,6 +13262,7 @@ impl VectorApp {
                 self.command_form_view(cx),
                 lock.map(SharedString::from),
                 self.game_button(cx),
+                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
@@ -13730,6 +13733,7 @@ fn composer(
     command: Option<(AnyElement, AnyElement)>,
     lock: Option<SharedString>,
     game: Option<AnyElement>,
+    translating: bool,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14026,13 +14030,14 @@ fn composer(
                         rec.state == R::Pending,
                         previewing,
                         rec.dictating,
+                        translating,
                         send_probe,
                         on_rec.clone(),
                         cx,
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14074,6 +14079,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
+    translating: bool,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14116,6 +14122,20 @@ fn send_or_mic(
             )
             .into_any_element()
     };
+    if translating {
+        return div()
+            .id("chat-input-send")
+            .aria_label(t::translate_working())
+            .w(px(38.))
+            .h(px(45.))
+            .mr(px(3.))
+            .flex_shrink_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .tooltip(crate::kit::tooltip(t::translate_working()))
+            .child(translate_ops::turning_ring(20.));
+    }
     div()
         .id("chat-input-send")
         .aria_label(if send { t::composer_send() } else { t::composer_record_voice() })
