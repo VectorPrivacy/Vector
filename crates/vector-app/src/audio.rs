@@ -175,6 +175,7 @@ pub struct Audio {
     /// A named file's tags: None once read and found empty.
     tags: HashMap<String, Option<Arc<Tags>>>,
     reading: HashSet<String>,
+    art: ArtKept,
     pub sheets: HashMap<String, crate::lyrics::Sheet>,
     /// Albums showing every song rather than the first few.
     pub all_tracks: HashSet<String>,
@@ -185,8 +186,34 @@ pub struct Audio {
     pub narrow: Rc<std::cell::RefCell<HashSet<String>>>,
 }
 
+/// Distinct pictures of cover art kept decoded.
+const ART_KEPT: usize = 32;
+
+/// The cover art read from files, least lately wanted first: each picture once, with the files
+/// that carry it.
+#[derive(Default)]
+struct ArtKept {
+    held: std::collections::VecDeque<(u64, Vec<String>)>,
+    /// Files whose art was let go: read again when next wanted.
+    dropped: HashSet<String>,
+}
+
+impl ArtKept {
+    fn touch(&mut self, att: &str) {
+        if let Some(i) = self.held.iter().position(|(_, atts)| atts.iter().any(|a| a == att))
+            && i + 1 < self.held.len()
+            && let Some(entry) = self.held.remove(i)
+        {
+            self.held.push_back(entry);
+        }
+    }
+}
+
 /// What a file's tags give the card.
+#[derive(Clone)]
 pub struct Tags {
+    /// A hash of the cover's bytes, so files sharing a picture share its decode.
+    art_key: u64,
     pub title: Option<String>,
     pub artist: Option<String>,
     pub album: Option<String>,
@@ -254,7 +281,8 @@ impl Audio {
 
     /// A read of a named file's tags, once per file.
     pub fn want_tags(&mut self, att: &str, input: &AudioInputSpec) {
-        if !self.tags.contains_key(att) && self.reading.insert(att.to_string()) {
+        self.art.touch(att);
+        if (!self.tags.contains_key(att) || self.art.dropped.remove(att)) && self.reading.insert(att.to_string()) {
             self.queue.push(Work::Tags(att.to_string(), input.clone()));
         }
     }
@@ -313,6 +341,61 @@ impl Audio {
 
     pub fn tags(&self, att: &str) -> Option<&Arc<Tags>> {
         self.tags.get(att).and_then(|t| t.as_ref())
+    }
+
+    /// Tags read from a file, whose art can be read again: returns the pictures let go for it,
+    /// for the window to drop from its atlas.
+    #[must_use]
+    pub fn read_file_tags(&mut self, att: String, tags: Option<Tags>) -> Vec<Arc<RenderImage>> {
+        let Some(mut tags) = tags else {
+            // A read that failed keeps what an earlier one found.
+            self.reading.remove(&att);
+            self.tags.entry(att).or_insert(None);
+            return Vec::new();
+        };
+        if tags.cover.is_none() {
+            self.read_tags(att, Some(tags));
+            return Vec::new();
+        }
+        let key = tags.art_key;
+        let mut entry = match self.art.held.iter().position(|(k, _)| *k == key) {
+            Some(i) => self.art.held.remove(i).unwrap_or((key, Vec::new())),
+            None => (key, Vec::new()),
+        };
+        if let Some(kept) = entry.1.iter().find_map(|a| self.tags.get(a).and_then(|t| t.as_ref())) {
+            (tags.cover, tags.glow, tags.glow_tall) = (kept.cover.clone(), kept.glow.clone(), kept.glow_tall.clone());
+        }
+        if !entry.1.contains(&att) {
+            entry.1.push(att.clone());
+        }
+        self.art.held.push_back(entry);
+        self.read_tags(att, Some(tags));
+        let mut freed = Vec::new();
+        while self.art.held.len() > ART_KEPT {
+            // The playing track's art stays: the player card shows it without asking.
+            let active = self.active.as_deref();
+            let Some(i) = self.art.held.iter().position(|(_, atts)| !atts.iter().any(|a| Some(a.as_str()) == active)) else { break };
+            let Some((_, atts)) = self.art.held.remove(i) else { break };
+            for att in atts {
+                if let Some(Some(t)) = self.tags.get_mut(&att) {
+                    let t = Arc::make_mut(t);
+                    freed.extend([t.cover.take(), t.glow.take(), t.glow_tall.take()].into_iter().flatten());
+                    self.art.dropped.insert(att);
+                }
+            }
+        }
+        // One picture can be listed by several files; only the last holder lets it go.
+        freed.sort_by_key(|i| Arc::as_ptr(i) as usize);
+        let mut out: Vec<Arc<RenderImage>> = Vec::new();
+        let mut at = 0;
+        while at < freed.len() {
+            let same = freed[at..].iter().take_while(|i| Arc::ptr_eq(i, &freed[at])).count();
+            if Arc::strong_count(&freed[at]) == same {
+                out.push(freed[at].clone());
+            }
+            at += same;
+        }
+        out
     }
 
     pub fn read_tags(&mut self, att: String, tags: Option<Tags>) {
@@ -1021,6 +1104,12 @@ pub fn remote_tags(title: String, artist: String, cover: Option<Vec<u8>>) -> Tag
 }
 
 fn tags_from(m: vector_media::tags::Meta) -> Tags {
+    let art_key = m.cover.as_deref().map_or(0, |b| {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        b.hash(&mut h);
+        h.finish()
+    });
     let art = m.cover.as_deref().and_then(crate::media::decode_bounded);
     let cover = art.as_ref().map(|a| {
         let a = a.resize_to_fill(256, 256, image::imageops::FilterType::CatmullRom);
@@ -1047,6 +1136,7 @@ fn tags_from(m: vector_media::tags::Meta) -> Tags {
         .as_ref()
         .map(|_| small.as_ref().and_then(art_accent).unwrap_or(gpui::hsla(0., 0., 0.949, 1.)));
     Tags {
+        art_key,
         title: m.title.map(|t| crate::kit::one_line(&t).into_owned()).filter(|t| !t.is_empty()),
         artist: m.artist.map(|t| crate::kit::one_line(&t).into_owned()).filter(|t| !t.is_empty()),
         album: m.album.map(|t| crate::kit::one_line(&t).into_owned()).filter(|t| !t.is_empty()),
@@ -2201,4 +2291,39 @@ pub fn view(
         .children(sheet_el)
         .children(transcript_el)
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn png(shade: u8) -> Vec<u8> {
+        let mut out = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(8, 8, image::Rgba([shade, 0, 0, 255])).write_to(&mut out, image::ImageFormat::Png).unwrap();
+        out.into_inner()
+    }
+
+    fn read(audio: &mut Audio, att: &str, shade: u8) -> Vec<Arc<RenderImage>> {
+        audio.read_file_tags(att.to_string(), Some(remote_tags("t".into(), "a".into(), Some(png(shade)))))
+    }
+
+    #[test]
+    fn cover_art_is_shared_and_only_so_much_is_kept() {
+        let mut audio = Audio::default();
+        assert!(read(&mut audio, "a", 1).is_empty());
+        assert!(read(&mut audio, "b", 1).is_empty());
+        let cover = |audio: &Audio, att: &str| audio.tags(att).unwrap().cover.clone();
+        assert!(Arc::ptr_eq(&cover(&audio, "a").unwrap(), &cover(&audio, "b").unwrap()));
+        for i in 2..=ART_KEPT as u8 {
+            assert!(read(&mut audio, &i.to_string(), i).is_empty());
+        }
+        // One past the cap: the oldest picture goes, once, from both files that carry it.
+        assert_eq!(read(&mut audio, "new", 200).len(), 3);
+        assert!(cover(&audio, "a").is_none() && cover(&audio, "b").is_none());
+        assert_eq!(audio.tags("a").unwrap().title.as_deref(), Some("t"));
+        let input = AudioInputSpec::File("x".into());
+        audio.want_tags("a", &input);
+        audio.want_tags("new", &input);
+        assert_eq!(audio.queue.len(), 1);
+    }
 }

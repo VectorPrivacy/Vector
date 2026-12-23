@@ -7299,7 +7299,11 @@ impl VectorApp {
                     match done {
                         crate::audio::WorkDone::Probed(att, ms) => media.audio.probed(att, ms),
                         crate::audio::WorkDone::Loaded(att, res) => media.audio.loaded(&att, res),
-                        crate::audio::WorkDone::Tags(att, tags) => media.audio.read_tags(att, tags),
+                        crate::audio::WorkDone::Tags(att, tags) => {
+                            for image in media.audio.read_file_tags(att, tags) {
+                                cx.drop_image(image, None);
+                            }
+                        }
                         crate::audio::WorkDone::Transcribed(att, res) => {
                             if let Some((source, t)) = media.audio.transcribed(&att, res) {
                                 this.translations.borrow_mut().put(&crate::translation::voice_key(&att), source, t.from, t.to, t.text);
