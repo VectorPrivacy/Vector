@@ -74,6 +74,25 @@ pub fn transfer_stall() -> std::time::Duration {
     crate::transport::budget(crate::transport::Op::TransferStall, TRANSFER_STALL)
 }
 
+/// How long a download may go without a byte, headers included. Short: a dead connection is
+/// replaced by a retry rather than waited out.
+pub fn download_stall() -> std::time::Duration {
+    crate::transport::budget(crate::transport::Op::TransferStall, std::time::Duration::from_secs(20))
+}
+
+/// Extra attempts a download gives one source before moving on.
+pub const DOWNLOAD_RETRIES: u8 = 2;
+
+/// A status worth asking the same server again.
+pub fn retryable_status(status: u16) -> bool {
+    matches!(status, 408 | 425 | 429 | 500 | 502 | 503 | 504)
+}
+
+/// The pause before retry number `n`.
+pub async fn retry_pause(n: u8) {
+    crate::rt::time::sleep(std::time::Duration::from_millis(500 * u64::from(n))).await;
+}
+
 /// What every request calls itself. Set once by the app with its own
 /// version; until then, this crate's. Magnitude serves link previews to
 /// Vector only, and judges that by this header, so it has to be present on
@@ -684,6 +703,23 @@ impl HttpError {
             HttpError::Refused(e) => e.is_transient(),
             HttpError::Http { .. } => false,
         }
+    }
+
+    /// A dropped, refused or silent connection: a fresh one may well succeed.
+    pub fn is_flaky(&self) -> bool {
+        matches!(self, HttpError::Http { err, .. } if !err.is_builder() && !err.is_redirect() && !err.is_status())
+    }
+
+    /// The text with every underlying cause, for logs.
+    pub fn detail(&self) -> String {
+        let mut out = self.to_string();
+        let mut cause = std::error::Error::source(self);
+        while let Some(e) = cause {
+            out.push_str(": ");
+            out.push_str(&e.to_string());
+            cause = e.source();
+        }
+        out
     }
 
     /// A refusal by the transport's rules (I2P-Only, another network's name), which no retry fixes.

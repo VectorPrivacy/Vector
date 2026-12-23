@@ -135,7 +135,7 @@ async fn not_on_server(res: vector_core::net::Resp) -> bool {
 }
 
 fn fail(chat: &str, msg_id: &str, attachment_id: &str, reason: &str) -> bool {
-    vector_core::log_warn!("attachment {attachment_id} of {msg_id}: {reason}");
+    vector_core::log_net_fail!("attachment {attachment_id} of {msg_id}: {reason}");
     emit(
         "attachment_download_result",
         json!({ "profile_id": chat, "msg_id": msg_id, "id": attachment_id, "success": false, "result": reason, "partial": partial(attachment_id) }),
