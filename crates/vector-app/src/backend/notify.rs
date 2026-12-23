@@ -181,7 +181,7 @@ fn show_as(mut data: NotificationData, direct: bool) {
     // A game over a phone's window hides the app's own notices: the game shows them.
     let phone = FOCUSED.load(Ordering::Relaxed) && crate::miniapp::phone_up();
     if FOCUSED.load(Ordering::Relaxed) && !phone {
-        went("none, Vector is in front");
+        went("none, Vector is in front"); // i18n-exempt: log only
         return;
     }
     // Behind another window the overlay is hidden, and the system's banner is the notice.
@@ -197,11 +197,11 @@ fn show_as(mut data: NotificationData, direct: bool) {
         if !dnd() || direct {
             ring();
         }
-        went("the game overlay");
+        went("the game overlay"); // i18n-exempt: log only
         return;
     }
     if dnd() {
-        went("none, Do Not Disturb");
+        went("none, Do Not Disturb"); // i18n-exempt: log only
         return;
     }
     ready();
@@ -221,15 +221,15 @@ fn show_as(mut data: NotificationData, direct: bool) {
     {
         ring();
         match native_notify::show(&data) {
-            Ok(()) => went("the system"),
-            Err(e) => vector_core::log_net_fail!("[Notify] not shown: {e}"),
+            Ok(()) => went("the system"), // i18n-exempt: log only
+            Err(e) => vector_core::log_net_fail!("[Notify] not shown: {e}"), // i18n-exempt: log only
         }
     }
 }
 
 /// Where a notice went, never whose or what: a missing banner or ping is traced from the log.
 fn went(to: &str) {
-    vector_core::log_net_info!("[Notify] {to}");
+    vector_core::log_net_info!("[Notify] {to}"); // i18n-exempt: log only
 }
 
 /// False when this message already had its notice: a DM can arrive both live and by push.
@@ -326,7 +326,7 @@ pub async fn direct(chat_id: &str, msg: &Message) {
         .get_chat(chat_id)
         .is_none_or(|c| notify::ring_for_chat(c) == notify::NotifyLevel::All);
     if !rings {
-        went("none, chat is muted");
+        went("none, chat is muted"); // i18n-exempt: log only
         return;
     }
     let gate = notify::StreamGate::load();
