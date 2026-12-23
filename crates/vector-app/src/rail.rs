@@ -424,28 +424,28 @@ fn row_shell(id: SharedString, inset: f32) -> gpui::Stateful<gpui::Div> {
 fn keyed_item(store: &Store, shared: &Shared, replays: bool, com: &Community, open: bool, fresh: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
     use std::hash::{Hash, Hasher};
     let id = SharedString::from(format!("rail-k-{}", com.community_id));
+    let (muted, ping) = (community_muted(store, com), !open && pinged(store, com));
     if !replays {
-        return div().id(id).child(item(store, com, open, fresh, inset, voice, zones, on)).into_any_element();
+        return div().id(id).child(item(store, com, open, fresh, muted, ping, inset, voice, zones, on)).into_any_element();
     }
     let mut h = std::collections::hash_map::DefaultHasher::new();
     (&com.community_id, &com.name, store.icon(&com.community_id), open, fresh, voice, inset.to_bits()).hash(&mut h);
-    (community_muted(store, com), !open && pinged(store, com)).hash(&mut h);
+    (muted, ping).hash(&mut h);
     zones.hash_into(&mut h);
     let (shared, cid, on) = (shared.clone(), com.community_id.clone(), on.clone());
     gpui::keyed(id, h.finish(), gpui::StyleRefinement::default().w_full().h(px(31.)), move |_, _| {
         let store = shared.borrow();
         match store.communities.iter().find(|c| c.community_id == cid) {
-            Some(com) => item(&store, com, open, fresh, inset, voice, zones, &on),
+            Some(com) => item(&store, com, open, fresh, muted, ping, inset, voice, zones, &on),
             None => div().into_any_element(),
         }
     })
     .into_any_element()
 }
 
-#[allow(clippy::too_many_arguments)]
 /// `fresh`: anything new in any of its channels, whether or not it is open.
-fn item(store: &Store, com: &Community, open: bool, fresh: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
-    let muted = community_muted(store, com);
+#[allow(clippy::too_many_arguments)]
+fn item(store: &Store, com: &Community, open: bool, fresh: bool, muted: bool, ping: bool, inset: f32, voice: Option<bool>, zones: Zones, on: &OnAct) -> AnyElement {
     let unread = !open && fresh && !muted;
     let id = com.community_id.clone();
     let source = RailDrag::Item { key: id.clone() };
@@ -456,7 +456,7 @@ fn item(store: &Store, com: &Community, open: bool, fresh: bool, inset: f32, voi
         3.,
         open,
         unread,
-        !open && pinged(store, com),
+        ping,
     )
     .tip(com.name.clone())
     .on_click({

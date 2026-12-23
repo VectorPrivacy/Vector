@@ -25,11 +25,12 @@ fn sender_muted(store: &Store, npub: &str) -> bool {
 /// `countPingMessages`: unread messages that tag me, an allowed `@everyone`, or a Role I hold.
 pub fn count(store: &Store, chat: &SerializableChat) -> usize {
     let group = is_group(chat);
-    let rules = store.community_of(&chat.id).and_then(|c| store.mention_rules.get(&c.community_id));
+    // Looked up at the first message that needs them: most chats are read, and every rail draw asks.
+    let rules = std::cell::OnceCell::new();
     let me = store.my_npub.as_str();
     let from = chat.unread_from.as_str();
     let msgs = &chat.messages;
-    let tag = format!("@{me}");
+    let tag = std::cell::OnceCell::new();
     let mut pings = 0;
     for i in (0..msgs.len()).rev() {
         let m = &msgs[i];
@@ -56,7 +57,8 @@ pub fn count(store: &Store, chat: &SerializableChat) -> usize {
             continue;
         }
         let text = vector_core::types::outside_code(&m.content);
-        let mentioned = !me.is_empty() && text.contains(tag.as_str());
+        let mentioned = !me.is_empty() && text.contains(tag.get_or_init(|| format!("@{me}")).as_str());
+        let rules = *rules.get_or_init(|| store.community_of(&chat.id).and_then(|c| store.mention_rules.get(&c.community_id)));
         let everyone = group
             && chat.everyone_pings
             && text.match_indices("@everyone").any(|(i, _)| {
