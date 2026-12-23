@@ -402,9 +402,10 @@ pub(super) fn generate_webxdc_bridge_js(user_npub: &str, user_display_name: &str
                         // Fallback: Tauri invoke via waitForTauri (queues until __TAURI__ is injected).
                         // On Android, __TAURI__ is injected asynchronously — direct checks fail.
                         waitForTauri(function() {{
+                            // A frame sent before the join lands is dropped: send() has no result to fail.
                             window.__TAURI__.core.invoke('miniapp_call', {{
                                 call: {{ op: 'send_realtime_data', data: Array.from(buf) }}
-                            }});
+                            }}).catch(function() {{}});
                         }});
                     }}
                 }},
