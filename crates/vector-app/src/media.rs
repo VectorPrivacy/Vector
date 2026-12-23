@@ -47,6 +47,62 @@ pub struct Transfer {
     pub stage_pct: Option<f32>,
     /// When an upload's last byte left: the publish that follows has a full ring and no rate.
     pub sent_at: Option<web_time::Instant>,
+    /// Where an upload's ring or bar is drawn on its way to `pct`.
+    pub glide: Option<Glide>,
+}
+
+/// Upload reports arrive in bursts, so the fill travels to each one over about the gap they have
+/// been coming at. It is never ahead of what was reported.
+#[derive(Clone, Copy, Debug)]
+pub struct Glide {
+    from: f32,
+    to: f32,
+    at: web_time::Instant,
+    gap: f32,
+    secs: f32,
+}
+
+impl Glide {
+    const SHORTEST: f32 = 0.1;
+    const LONGEST: f32 = 2.;
+    /// The last stretch: a finished upload isn't kept waiting on its bar.
+    const FINISH: f32 = 0.15;
+
+    pub fn still(pct: f32, now: web_time::Instant) -> Self {
+        Self { from: pct, to: pct, at: now, gap: 0., secs: 0. }
+    }
+
+    /// A new report. A lower one (the upload began again) is taken at once.
+    pub fn aim(&mut self, pct: f32, now: web_time::Instant) {
+        if pct == self.to {
+            return;
+        }
+        if pct < self.to {
+            *self = Self::still(pct, now);
+            return;
+        }
+        let since = now.saturating_duration_since(self.at).as_secs_f32().min(Self::LONGEST);
+        self.gap = if self.gap > 0. { (self.gap + since) / 2. } else { since };
+        self.from = self.at(now);
+        self.to = pct;
+        self.at = now;
+        // A little over the gap, so it is still moving when the next report lands.
+        self.secs = (self.gap * 1.2).clamp(Self::SHORTEST, Self::LONGEST);
+        if pct >= 100. {
+            self.secs = self.secs.min(Self::FINISH);
+        }
+    }
+
+    pub fn at(&self, now: web_time::Instant) -> f32 {
+        if !self.moving(now) {
+            return self.to;
+        }
+        self.from + (self.to - self.from) * (now.saturating_duration_since(self.at).as_secs_f32() / self.secs)
+    }
+
+    pub fn moving(&self, now: web_time::Instant) -> bool {
+        !crate::motion::reduced() && now.saturating_duration_since(self.at).as_secs_f32() < self.secs
+    }
 }
 
 /// Asked for this recently: spared, it may be on its way to the screen.
@@ -75,6 +131,18 @@ fn stage_word(stage: &str) -> String {
 }
 
 impl Transfer {
+    /// An upload's report: `pct` stays what was said, the glide is what gets drawn.
+    pub fn upload_pct(&mut self, pct: f32) {
+        let now = web_time::Instant::now();
+        self.glide.get_or_insert_with(|| Glide::still(pct, now)).aim(pct, now);
+        self.pct = Some(pct);
+    }
+
+    /// The fill a ring or bar draws.
+    pub fn drawn(&self) -> Glide {
+        self.glide.unwrap_or_else(|| Glide::still(self.pct.unwrap_or(0.), web_time::Instant::now()))
+    }
+
     /// The last byte has left: nothing is left to cancel.
     pub fn publishing(&self) -> bool {
         self.pct.is_some_and(|p| p >= 100.)
@@ -3791,5 +3859,60 @@ mod packed_tests {
         for (i, want) in px.iter().enumerate() {
             assert_eq!(image.as_bytes(i).as_deref(), Some(&want[..]));
         }
+    }
+}
+
+#[cfg(test)]
+mod glide_tests {
+    use super::Glide;
+    use std::time::Duration;
+    use web_time::Instant;
+
+    fn ms(t0: Instant, n: u64) -> Instant {
+        t0 + Duration::from_millis(n)
+    }
+
+    #[test]
+    fn it_travels_to_each_report_and_never_past_it() {
+        let t0 = Instant::now();
+        let mut g = Glide::still(0., t0);
+        let mut last = 0.;
+        // Bursts of uneven spacing.
+        let reports = [(400, 10.), (900, 25.), (1200, 40.), (1900, 55.), (2400, 80.)];
+        let mut next = reports.iter().peekable();
+        for now in (0..4000).step_by(8) {
+            while let Some(&&(at, pct)) = next.peek().filter(|r| r.0 <= now) {
+                g.aim(pct, ms(t0, at));
+                next.next();
+            }
+            let reported = reports.iter().filter(|r| r.0 <= now).map(|r| r.1).last().unwrap_or(0.);
+            let drawn = g.at(ms(t0, now));
+            assert!(drawn >= last - 1e-3 && drawn <= reported + 1e-3, "{now}ms: {drawn} after {last}, {reported} reported");
+            // No step a frame could show as a jump.
+            assert!(drawn - last < 1.5, "{now}ms: {last} -> {drawn}");
+            last = drawn;
+        }
+        assert_eq!(last, 80.);
+    }
+
+    #[test]
+    fn a_fast_upload_is_not_held_back() {
+        let t0 = Instant::now();
+        let mut g = Glide::still(0., t0);
+        g.aim(60., ms(t0, 100));
+        g.aim(100., ms(t0, 200));
+        assert_eq!(g.at(ms(t0, 350)), 100.);
+        let mut slow_start = Glide::still(0., t0);
+        slow_start.aim(100., ms(t0, 1500));
+        assert_eq!(slow_start.at(ms(t0, 1650)), 100.);
+    }
+
+    #[test]
+    fn a_restart_drops_at_once() {
+        let t0 = Instant::now();
+        let mut g = Glide::still(0., t0);
+        g.aim(70., ms(t0, 500));
+        g.aim(0., ms(t0, 600));
+        assert_eq!(g.at(ms(t0, 600)), 0.);
     }
 }

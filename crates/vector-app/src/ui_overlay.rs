@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::prelude::*;
-use gpui::{AnyElement, App, Context, FontWeight, SharedString, Window, div, px, svg};
+use gpui::{AnyElement, App, Context, FontWeight, ObjectFit, SharedString, StyledImage, Window, div, px, svg};
 use vector_core::chat::SerializableChat;
 
 use super::{VectorApp, backend};
@@ -399,6 +399,9 @@ impl VectorApp {
 
     /// The Voice tab: the call's own stage once in one, else who is talking where.
     pub(crate) fn overlay_voice(&self, o: &Overlay, tier: Tier, on: &OnAct, win_h: f32) -> AnyElement {
+        if self.call.id.is_some() {
+            return self.overlay_call(tier, on);
+        }
         let store = self.store.borrow();
         let von: crate::voice::OnAct = {
             let on = on.clone();
@@ -1019,6 +1022,9 @@ impl VectorApp {
 
     /// Who is in your call now, with their speaking glows: (npub, glow, muted, deafened).
     pub(crate) fn overlay_roster(&self) -> Option<(SharedString, Vec<(String, Rc<std::cell::Cell<f32>>, bool, bool)>)> {
+        if self.call.id.is_some() {
+            return self.overlay_call_roster();
+        }
         let s = self.voice.session.as_ref()?;
         let store = self.store.borrow();
         let name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
@@ -1027,8 +1033,165 @@ impl VectorApp {
         Some((name.into(), people.iter().map(|p| (p.npub.clone(), glow.cell(&p.npub), p.muted || p.server_muted, p.deafened || p.server_deafened)).collect()))
     }
 
+    /// Whether the overlay's call is one between two people rather than a voice Channel.
+    pub(crate) fn overlay_direct_call(&self) -> bool {
+        self.call.id.is_some()
+    }
+
+    /// The two ends of a direct call, headed by where it stands. Ringing for us, only the caller.
+    fn overlay_call_roster(&self) -> Option<(SharedString, Vec<(String, Rc<std::cell::Cell<f32>>, bool, bool)>)> {
+        let call = &self.call;
+        if call.phase.is_none_or(|p| p == crate::call::Phase::Ended) {
+            return None;
+        }
+        let mut people = vec![(call.peer.clone(), call.glow.borrow_mut().cell("peer"), call.peer_muted, false)];
+        if !call.incoming() {
+            let me = self.store.borrow().my_npub.clone();
+            people.insert(0, (me, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off, false));
+        }
+        Some((call.status().into(), people))
+    }
+
+    /// The Voice tab during a direct call: their picture or the two of you, and the call's controls.
+    fn overlay_call(&self, tier: Tier, on: &OnAct) -> AnyElement {
+        use crate::call::{Act as C, Phase};
+        let store = self.store.borrow();
+        let call = &self.call;
+        let act: crate::call::OnAct = {
+            let on = on.clone();
+            Rc::new(move |a, w, cx| on(Act::Call(a), w, cx))
+        };
+        let full = tier == Tier::Full;
+        let face = if full { 96. } else { 56. };
+        let person = |npub: &str, glow: Rc<std::cell::Cell<f32>>, muted: bool| {
+            div()
+                .relative()
+                .size(px(face))
+                .flex_shrink_0()
+                .rounded_full()
+                .child(crate::voice::glow_layer(glow, 3., None, npub))
+                .child(crate::ui::avatar(&store, npub, face))
+                .when(muted, |d| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .right(px(-2.))
+                            .bottom(px(-2.))
+                            .size(px(24.))
+                            .rounded_full()
+                            .bg(c(0x262626))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(icon("icons/mic-off.svg", 14., c(crate::theme::DANGER))),
+                    )
+                })
+        };
+        let screen = self.call_seen.peer[1].as_ref().filter(|_| call.live() && call.video_peer[1]);
+        let camera = self.call_seen.peer[0].as_ref().filter(|_| call.live() && call.video_peer[0]);
+        let stage = match screen.or(camera) {
+            Some((image, _, _)) => div()
+                .relative()
+                .flex_1()
+                .min_h_0()
+                .w_full()
+                .rounded(px(14.))
+                .overflow_hidden()
+                .bg(c(0x000000))
+                .child(crate::pic::img(image.clone()).absolute().inset_0().size_full().object_fit(ObjectFit::Contain))
+                .when_some(screen.and(camera), |d, (image, _, _)| {
+                    d.child(
+                        div()
+                            .absolute()
+                            .left(px(8.))
+                            .bottom(px(8.))
+                            .w(px(if full { 140. } else { 80. }))
+                            .h(px(if full { 105. } else { 60. }))
+                            .rounded(px(8.))
+                            .overflow_hidden()
+                            .child(crate::pic::img(image.clone()).size_full().object_fit(ObjectFit::Cover)),
+                    )
+                }),
+            None => div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .items_center()
+                .justify_center()
+                .gap(px(if full { 32. } else { 18. }))
+                .when(!call.incoming(), |d| d.child(person(&store.my_npub, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off)))
+                .child(person(&call.peer, call.glow.borrow_mut().cell("peer"), call.peer_muted)),
+        };
+        let controls = div().flex().items_center().justify_center().gap(px(10.)).flex_shrink_0();
+        let controls = if call.incoming() {
+            let (decline, accept) = (act.clone(), act.clone());
+            controls
+                .gap(px(32.))
+                .child(
+                    crate::call::round_btn("call-decline", 48.)
+                        .tooltip(crate::kit::tooltip(t::call_decline()))
+                        .bg(c(crate::theme::DANGER))
+                        .on_click(move |_, w, cx| decline(C::Reject, w, cx))
+                        .child(crate::call::phone(24., c(0xffffff), true)),
+                )
+                .child(
+                    crate::call::round_btn("call-accept", 48.)
+                        .tooltip(crate::kit::tooltip(t::call_accept()))
+                        .bg(c(ACCENT))
+                        .on_click(move |_, w, cx| accept(C::Accept, w, cx))
+                        .child(crate::call::phone(24., c(0x111111), false)),
+                )
+        } else if call.phase == Some(Phase::Ended) {
+            controls
+        } else {
+            controls
+                .child(crate::call::mic_btn(call, &act))
+                .children(crate::callpics::buttons(call, &self.call_seen, &act))
+                .child(crate::call::hangup_btn(&act))
+        };
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(if full { 12. } else { 8. }))
+            .child(stage)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .flex_shrink_0()
+                    .max_w_full()
+                    .child(div().max_w_full().truncate().text_size(px(if full { 17. } else { 14. })).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(store.name(&call.peer)))
+                    .child(div().text_size(px(13.)).text_color(white_a(0.55)).child(SharedString::from(call.status()))),
+            )
+            .child(controls)
+            .into_any_element()
+    }
+
+    /// The call's controls pressed over a game; what needs the window to answer brings it up.
+    pub(crate) fn overlay_call_act(&mut self, act: crate::call::Act, cx: &mut Context<Self>) {
+        use crate::call::Act as C;
+        if !matches!(act, C::Accept | C::Reject | C::Hangup | C::Mic | C::Video(..)) {
+            return;
+        }
+        cx.defer(move |cx| {
+            with_main(cx, None, move |a, window, cx| {
+                a.on_call(act, window, cx);
+                if a.popup.is_some() || a.screen_pick.is_some() {
+                    window.activate_window();
+                }
+            })
+        });
+    }
+
     /// Steps the call's speaking glows; whether any is lit.
     pub(crate) fn overlay_tick_glow(&self) -> bool {
+        if self.call.id.is_some() {
+            return self.call.tick_overlay_glows(self.live);
+        }
         let Some(s) = &self.voice.session else { return false };
         let me = self.store.borrow().my_npub.clone();
         self.voice.tick_glow(&s.channel_id, &me, self.live)

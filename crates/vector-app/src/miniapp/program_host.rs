@@ -18,6 +18,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, GrabMode, ImageFormat, ModMask, StackMode};
 use x11rb::rust_connection::RustConnection;
 
+use crate::cast::WindowCast;
 use crate::overlay_layer::{self, Layer};
 use crate::replay::{Replay, Spec};
 use crate::wire::{self, FromHost, ReplaySpec};
@@ -28,6 +29,69 @@ struct Program {
     xid: u32,
     /// Instant replay: the ring and the flag that stops its reader.
     replay: Option<(Arc<Replay>, Arc<AtomicBool>)>,
+    /// The window of a game on Wayland itself, as the desktop shares it.
+    native: Arc<NativeWindow>,
+}
+
+struct NativeWindow {
+    label: String,
+    /// Held while the desktop is asked, so a screenshot waits for the answer replay is waiting for.
+    cast: Mutex<Option<WindowCast>>,
+    token: Mutex<Option<String>>,
+    /// The person said no, or the desktop can't: replay doesn't ask again.
+    refused: AtomicBool,
+    send: fn(&FromHost, &[u8]),
+}
+
+impl NativeWindow {
+    /// The window's newest picture into `into`. `asked` is the person's own press, which asks
+    /// the desktop again after a no.
+    fn picture(&self, into: &mut Vec<u8>, asked: bool) -> Option<(usize, usize)> {
+        let mut cast = self.cast.lock().unwrap_or_else(|e| e.into_inner());
+        if cast.as_ref().is_some_and(|c| !c.alive()) {
+            *cast = None;
+        }
+        if cast.is_none() {
+            if !asked && self.refused.load(Ordering::Relaxed) {
+                return None;
+            }
+            let token = self.token.lock().unwrap_or_else(|e| e.into_inner()).clone();
+            let (send, label) = (self.send, self.label.clone());
+            // The overlay sits above every window, the desktop's question among them.
+            match WindowCast::open(token.as_deref(), move || send(&FromHost::Dismiss { label }, &[])) {
+                Ok(c) => {
+                    self.refused.store(false, Ordering::Relaxed);
+                    if let Some(token) = &c.restore {
+                        *self.token.lock().unwrap_or_else(|e| e.into_inner()) = Some(token.clone());
+                        (self.send)(&FromHost::CastToken { label: self.label.clone(), token: token.clone() }, &[]);
+                    }
+                    *cast = Some(c);
+                }
+                Err(e) => {
+                    eprintln!("[MiniApp host] the game's window can't be captured: {e}");
+                    self.refused.store(true, Ordering::Relaxed);
+                    return None;
+                }
+            }
+        }
+        cast.as_ref()?.picture(into, Duration::from_secs(2))
+    }
+
+    /// Stops sharing, so the desktop's sharing mark goes; off the UI thread, which this can block.
+    fn release(self: &Arc<Self>) {
+        let this = self.clone();
+        let _ = std::thread::Builder::new().name("program-cast".into()).spawn(move || {
+            this.cast.lock().unwrap_or_else(|e| e.into_inner()).take();
+        });
+    }
+}
+
+pub fn cast_token(label: &str, token: String) {
+    PROGRAMS.with(|p| {
+        if let Some(prog) = p.borrow().get(label) {
+            *prog.native.token.lock().unwrap_or_else(|e| e.into_inner()) = Some(token);
+        }
+    });
 }
 
 thread_local! {
@@ -62,7 +126,8 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         let layer = overlay_layer::attach(label, &holder, under.upcast_ref(), &window, send);
         layer.set_top(&window);
         holder.show_all();
-        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None }));
+        let native = Arc::new(NativeWindow { label: label.to_string(), cast: Mutex::new(None), token: Mutex::new(None), refused: AtomicBool::new(false), send });
+        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None, native }));
     }
     PROGRAMS.with(|p| {
         let mut p = p.borrow_mut();
@@ -276,18 +341,25 @@ pub fn replay(label: &str, spec: Option<ReplaySpec>) {
         if let Some((_, stop)) = prog.replay.take() {
             stop.store(true, Ordering::Relaxed);
         }
-        let Some(spec) = spec else { return };
+        let Some(spec) = spec else { return prog.native.release() };
+        // Set by the person: a desktop that was told no is asked again.
+        prog.native.refused.store(false, Ordering::Relaxed);
         let r = Replay::new(Spec { secs: spec.secs, max: spec.max, fps: spec.fps, kbps: spec.kbps });
         let stop = Arc::new(AtomicBool::new(false));
-        let (ring, halt, xid) = (r.clone(), stop.clone(), prog.xid);
+        let (ring, halt, xid, native) = (r.clone(), stop.clone(), prog.xid, prog.native.clone());
         let gap = Duration::from_micros(1_000_000 / u64::from(spec.fps.clamp(1, 60)));
         let _ = std::thread::Builder::new().name("program-replay".into()).spawn(move || {
-            let Ok((conn, _)) = x11rb::connect(None) else { return };
+            let x = (xid != 0).then(|| x11rb::connect(None).ok()).flatten();
+            let mut shared = Vec::new();
             while !halt.load(Ordering::Relaxed) {
-                if ring.wants()
-                    && let Some((bgra, w, h)) = grab(&conn, xid)
-                {
-                    ring.push_bgra(bgra, w, h, w * 4);
+                if ring.wants() {
+                    let picture = match &x {
+                        Some((conn, _)) => grab(conn, xid),
+                        None => native.picture(&mut shared, false).map(|(w, h)| (std::mem::take(&mut shared), w, h)),
+                    };
+                    if let Some((bgra, w, h)) = picture {
+                        ring.push_bgra(bgra, w, h, w * 4);
+                    }
                 }
                 std::thread::sleep(gap);
             }
@@ -303,11 +375,22 @@ pub fn save_clip(label: &str, path: String, done: impl FnOnce(Result<u32, String
 }
 
 pub fn screenshot(label: &str, path: String, done: impl FnOnce(Result<u32, String>) + 'static) {
-    let Some(xid) = PROGRAMS.with(|p| p.borrow().get(label).map(|p| p.xid)) else { return done(Err("no game window".into())) }; // i18n-exempt: log only
+    let found = PROGRAMS.with(|p| p.borrow().get(label).map(|p| (p.xid, p.replay.is_some(), p.native.clone())));
+    let Some((xid, recording, native)) = found else { return done(Err("no game window".into())) }; // i18n-exempt: log only
     overlay_layer::save_in_background(
         move || {
-            let (conn, _) = x11rb::connect(None).map_err(|e| e.to_string())?;
-            let (bgra, w, h) = grab(&conn, xid).ok_or_else(|| "no picture".to_string())?; // i18n-exempt: log only
+            let picture = if xid != 0 {
+                let (conn, _) = x11rb::connect(None).map_err(|e| e.to_string())?;
+                grab(&conn, xid)
+            } else {
+                let mut shared = Vec::new();
+                let size = native.picture(&mut shared, true);
+                if !recording {
+                    native.release();
+                }
+                size.map(|(w, h)| (shared, w, h))
+            };
+            let (bgra, w, h) = picture.ok_or_else(|| "no picture".to_string())?; // i18n-exempt: log only
             overlay_layer::write_png(&path, &bgra, w, h, w * 4).map(|_| 0)
         },
         done,
