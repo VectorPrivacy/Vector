@@ -43,6 +43,25 @@ pub(crate) fn with_main(cx: &mut App, fallback: Option<&mut Window>, f: impl FnO
     }
 }
 
+/// One person on the overlay's roster: npub, speaking glow, muted, deafened, and what's wrong
+/// with the connection while it's bad.
+pub(crate) type RosterFace = (String, Rc<std::cell::Cell<f32>>, bool, bool, Option<SharedString>);
+
+/// The red mark at an avatar's bottom right for a bad connection; hovering says why.
+pub(crate) fn weak_dot(id: impl Into<gpui::ElementId>, tip: SharedString, size: f32) -> impl IntoElement {
+    div()
+        .id(id)
+        .absolute()
+        .right(px(0.))
+        .bottom(px(0.))
+        .size(px(size))
+        .rounded_full()
+        .border_2()
+        .border_color(c(0x161616))
+        .bg(c(crate::theme::DANGER))
+        .tooltip(crate::kit::tooltip(tip))
+}
+
 impl VectorApp {
     /// Links the overlay to this app and its window.
     pub(super) fn overlay_link(window: &Window, cx: &mut Context<Self>) {
@@ -1021,7 +1040,7 @@ impl VectorApp {
     }
 
     /// Who is in your call now, with their speaking glows: (npub, glow, muted, deafened).
-    pub(crate) fn overlay_roster(&self) -> Option<(SharedString, Vec<(String, Rc<std::cell::Cell<f32>>, bool, bool)>)> {
+    pub(crate) fn overlay_roster(&self) -> Option<(SharedString, Vec<RosterFace>)> {
         if self.call.id.is_some() {
             return self.overlay_call_roster();
         }
@@ -1030,7 +1049,8 @@ impl VectorApp {
         let name = store.community(&s.community_id).and_then(|c| c.channel(&s.channel_id)).map(|ch| ch.name.clone()).unwrap_or_default();
         let people = self.voice.present(&s.channel_id);
         let mut glow = self.voice.glow.borrow_mut();
-        Some((name.into(), people.iter().map(|p| (p.npub.clone(), glow.cell(&p.npub), p.muted || p.server_muted, p.deafened || p.server_deafened)).collect()))
+        let me = &store.my_npub;
+        Some((name.into(), people.iter().map(|p| (p.npub.clone(), glow.cell(&p.npub), p.muted || p.server_muted, p.deafened || p.server_deafened, self.voice.weak_link(&p.npub, me))).collect()))
     }
 
     /// Whether the overlay's call is one between two people rather than a voice Channel.
@@ -1039,15 +1059,15 @@ impl VectorApp {
     }
 
     /// The two ends of a direct call, headed by where it stands. Ringing for us, only the caller.
-    fn overlay_call_roster(&self) -> Option<(SharedString, Vec<(String, Rc<std::cell::Cell<f32>>, bool, bool)>)> {
+    fn overlay_call_roster(&self) -> Option<(SharedString, Vec<RosterFace>)> {
         let call = &self.call;
         if call.phase.is_none_or(|p| p == crate::call::Phase::Ended) {
             return None;
         }
-        let mut people = vec![(call.peer.clone(), call.glow.borrow_mut().cell("peer"), call.peer_muted, false)];
+        let mut people = vec![(call.peer.clone(), call.glow.borrow_mut().cell("peer"), call.peer_muted, false, call.trouble())];
         if !call.incoming() {
             let me = self.store.borrow().my_npub.clone();
-            people.insert(0, (me, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off, false));
+            people.insert(0, (me, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off, false, None));
         }
         Some((call.status().into(), people))
     }
@@ -1063,7 +1083,7 @@ impl VectorApp {
         };
         let full = tier == Tier::Full;
         let face = if full { 96. } else { 56. };
-        let person = |npub: &str, glow: Rc<std::cell::Cell<f32>>, muted: bool| {
+        let person = |npub: &str, glow: Rc<std::cell::Cell<f32>>, muted: bool, weak: Option<SharedString>| {
             div()
                 .relative()
                 .size(px(face))
@@ -1076,7 +1096,8 @@ impl VectorApp {
                         div()
                             .absolute()
                             .right(px(-2.))
-                            .bottom(px(-2.))
+                            // The connection dot takes the bottom corner.
+                            .map(|d| if weak.is_some() { d.top(px(-2.)) } else { d.bottom(px(-2.)) })
                             .size(px(24.))
                             .rounded_full()
                             .bg(c(0x262626))
@@ -1086,6 +1107,7 @@ impl VectorApp {
                             .child(icon("icons/mic-off.svg", 14., c(crate::theme::DANGER))),
                     )
                 })
+                .children(weak.map(|tip| weak_dot("overlay-weak-face", tip, face * 0.18)))
         };
         let screen = self.call_seen.peer[1].as_ref().filter(|_| call.live() && call.video_peer[1]);
         let camera = self.call_seen.peer[0].as_ref().filter(|_| call.live() && call.video_peer[0]);
@@ -1111,7 +1133,8 @@ impl VectorApp {
                             .overflow_hidden()
                             .child(crate::pic::img(image.clone()).size_full().object_fit(ObjectFit::Cover)),
                     )
-                }),
+                })
+                .children(call.trouble().map(|tip| weak_dot("overlay-weak-picture", tip, 14.))),
             None => div()
                 .flex_1()
                 .min_h_0()
@@ -1119,8 +1142,8 @@ impl VectorApp {
                 .items_center()
                 .justify_center()
                 .gap(px(if full { 32. } else { 18. }))
-                .when(!call.incoming(), |d| d.child(person(&store.my_npub, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off)))
-                .child(person(&call.peer, call.glow.borrow_mut().cell("peer"), call.peer_muted)),
+                .when(!call.incoming(), |d| d.child(person(&store.my_npub, call.own_glow.borrow_mut().cell("me"), call.muted || call.mic_off, None)))
+                .child(person(&call.peer, call.glow.borrow_mut().cell("peer"), call.peer_muted, call.trouble())),
         };
         let controls = div().flex().items_center().justify_center().gap(px(10.)).flex_shrink_0();
         let controls = if call.incoming() {

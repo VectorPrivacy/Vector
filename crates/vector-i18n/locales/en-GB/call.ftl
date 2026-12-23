@@ -61,6 +61,8 @@ call-quality-excellent = Excellent
 call-quality-good = Good
 call-quality-fair = Fair
 call-quality-poor = Poor
+# Tooltip on a red dot by someone's picture over a game.
+call-weak-connection = Connection is slow or losing packets
 
 ## The connection panel. Section headings are shown in capitals.
 

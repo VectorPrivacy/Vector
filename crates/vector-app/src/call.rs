@@ -432,6 +432,17 @@ impl Call {
         self.quality
     }
 
+    /// Why the connection is bad enough to mark on the peer; None while it holds up.
+    pub(crate) fn trouble(&self) -> Option<SharedString> {
+        if !self.live() {
+            None
+        } else if self.stalled {
+            Some(t::call_reconnecting().into())
+        } else {
+            matches!(self.quality, Some(Quality::Fair | Quality::Poor)).then(|| t::call_weak_connection().into())
+        }
+    }
+
     pub fn video_stats(&self, k: usize) -> Option<(u32, u32, u32, u32)> {
         self.video_stats[k]
     }
@@ -1519,6 +1530,7 @@ mod tests {
         );
         assert!((call.history.back().unwrap().lost - 10.).abs() < 1e-4);
         assert_eq!(call.quality, Some(Quality::Poor));
+        assert_eq!(call.trouble().is_some(), call.live(), "a poor link is marked only during the call");
         call.apply_stats(&serde_json::json!({ "id": "other", "rtt_ms": 900 }));
         assert_eq!(call.history.len(), 2);
     }

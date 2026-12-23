@@ -866,6 +866,7 @@ mod soundcloud_ops;
 mod miniapps_ops;
 #[path = "ui_overlay.rs"]
 mod overlay_ops;
+pub(crate) use overlay_ops::{RosterFace, weak_dot};
 #[path = "ui_nexus.rs"]
 mod nexus_ops;
 #[path = "ui_hub.rs"]

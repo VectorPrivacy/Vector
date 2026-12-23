@@ -10,7 +10,7 @@ overlay-custom-status = Set a custom status
 overlay-show-playing = Show that I’m playing
 # Keeps a panel over the game after the overlay closes.
 overlay-pin = Pin over game
-overlay-unpin = Unpin
+overlay-pinned = Pinned
 overlay-pin-tip = Keep this over your game
 overlay-open-in-vector = Open in Vector
 overlay-direct-messages = Direct Messages

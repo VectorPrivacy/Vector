@@ -614,12 +614,12 @@ impl Overlay {
         if self.host.as_ref().is_some_and(|h| h.quits()) {
             return div().into_any_element();
         }
-        let pinned = self.layout().get(w).on && w.pinned_only();
         let premium = layout::premium();
+        let pinned = self.layout().pinned(w, self.chat.as_deref(), premium);
         pill(
             SharedString::from(format!("overlay-pin-{w:?}")),
             Some(if premium { "icons/pin.svg" } else { "icons/lock.svg" }),
-            Some(if pinned { t::overlay_unpin() } else { t::overlay_pin() }),
+            Some(if pinned { t::overlay_pinned() } else { t::overlay_pin() }),
             on,
             Act::Pin(w),
         )

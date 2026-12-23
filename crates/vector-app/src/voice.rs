@@ -261,6 +261,16 @@ fn link_title(p: &Peer) -> Option<SharedString> {
 }
 
 impl Voice {
+    /// What to say by a member's avatar while the link is bad. Our own trouble marks us alone.
+    pub(crate) fn weak_link(&self, npub: &str, me: &str) -> Option<SharedString> {
+        let s = self.session.as_ref()?;
+        if s.own_trouble().is_some() {
+            return (npub == me).then(|| t::voice_unstable().into());
+        }
+        let flag = self.flag(s.peers.iter().find(|p| p.npub == npub)?)?;
+        matches!(flag.grade, Quality::Fair | Quality::Poor).then_some(flag.label)
+    }
+
     /// A member's link flag, held a moment past its recovery.
     fn flag(&self, p: &Peer) -> Option<Flag> {
         let mut held = self.flags.borrow_mut();

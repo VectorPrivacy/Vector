@@ -242,6 +242,13 @@ impl Layout {
         self.widgets.get(&w).copied().unwrap_or_else(|| Cfg::default_for(w))
     }
 
+    /// Whether `w` stays over the game. A chat counts only when it is `chat`, the one on screen.
+    pub fn pinned(&self, w: Widget, chat: Option<&str>, premium: bool) -> bool {
+        let cfg = self.get(w);
+        let on = if premium { cfg.on } else { cfg.free(w).on };
+        on && (w != Widget::Chat || (chat.is_some() && self.chat.as_deref() == chat))
+    }
+
     pub fn set(&mut self, w: Widget, cfg: Cfg) {
         self.widgets.insert(w, cfg);
     }
@@ -612,6 +619,19 @@ mod tests {
     use super::*;
 
     const AREA: (f32, f32) = (1280., 720.);
+
+    #[test]
+    fn a_pin_button_reads_what_stays_over_the_game() {
+        let mut l = Layout::default();
+        assert!(l.pinned(Widget::Roster, None, true), "the call roster stays unless unpinned");
+        l.set(Widget::Roster, Cfg { on: false, ..l.get(Widget::Roster) });
+        assert!(!l.pinned(Widget::Roster, None, true));
+        l.set(Widget::Chat, Cfg { on: true, ..l.get(Widget::Chat) });
+        l.chat = Some("a".into());
+        assert!(l.pinned(Widget::Chat, Some("a"), true));
+        assert!(!l.pinned(Widget::Chat, Some("b"), true), "another chat is not the pinned one");
+        assert!(!l.pinned(Widget::Chat, Some("a"), false), "a pinned chat needs Premium");
+    }
 
     #[test]
     fn spots_go_clockwise_round_the_edge() {

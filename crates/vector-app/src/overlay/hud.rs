@@ -301,14 +301,14 @@ impl Overlay {
         });
     }
 
-    fn roster_widget(&self, cfg: &Cfg, roster: Option<&(SharedString, Vec<(String, std::rc::Rc<std::cell::Cell<f32>>, bool, bool)>)>, size: (f32, f32), on: &OnAct, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn roster_widget(&self, cfg: &Cfg, roster: Option<&(SharedString, Vec<crate::ui::RosterFace>)>, size: (f32, f32), on: &OnAct, cx: &mut Context<Self>) -> Option<AnyElement> {
         let app = super::app().and_then(|a| a.upgrade())?;
         let preview;
         let (name, people) = match roster {
             Some((n, p)) => (n.clone(), p.as_slice()),
             None if self.staging() => {
                 let me = app.read(cx).store_ref().my_npub.clone();
-                preview = vec![(me, std::rc::Rc::new(std::cell::Cell::new(0.)), false, false)];
+                preview = vec![(me, std::rc::Rc::new(std::cell::Cell::new(0.)), false, false, None)];
                 (t::overlay_voice(), preview.as_slice())
             }
             None => return None,
@@ -317,7 +317,7 @@ impl Overlay {
         let glyph = if app.read(cx).overlay_direct_call() { "ui/call.svg" } else { "icons/volume-max.svg" };
         let vertical = cfg.vertical();
         let a = app.read(cx);
-        let faces = people.iter().take(8).map(|(npub, glow, muted, deaf)| {
+        let faces = people.iter().take(8).map(|(npub, glow, muted, deaf, weak)| {
             let avatar = div()
                 .relative()
                 .size(px(f))
@@ -330,7 +330,7 @@ impl Overlay {
                         div()
                             .absolute()
                             .right(px(-3.))
-                            .bottom(px(-3.))
+                            .map(|d| if weak.is_some() { d.top(px(-3.)) } else { d.bottom(px(-3.)) })
                             .size(px(16.))
                             .rounded_full()
                             .bg(c(0x262626))
@@ -339,7 +339,8 @@ impl Overlay {
                             .justify_center()
                             .child(svg().path(if *deaf { "icons/headphones-off.svg" } else { "icons/mic-off.svg" }).size(px(10.)).text_color(c(DANGER))),
                     )
-                });
+                })
+                .children(weak.clone().map(|tip| crate::ui::weak_dot(SharedString::from(format!("overlay-weak-{npub}")), tip, 11.)));
             let name = a.overlay_name(npub);
             if vertical {
                 div().flex().items_center().gap(px(10.)).child(avatar).when(cfg.names, |d| d.child(div().min_w_0().truncate().text_size(px(13.)).font_weight(FontWeight::MEDIUM).text_color(c(TEXT)).child(name))).into_any_element()

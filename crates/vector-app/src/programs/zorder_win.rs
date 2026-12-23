@@ -10,7 +10,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, GA_ROOTOWNER, GW_HWNDPREV,
     GWL_EXSTYLE, GetAncestor, GetClassNameW, GetWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, HWND_NOTOPMOST,
     HWND_TOPMOST, IsIconic, IsWindowVisible, OBJID_WINDOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
-    SetWindowPos, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOPMOST,
+    SetWindowPos, KillTimer, SetTimer, WINEVENT_OUTOFCONTEXT, WINEVENT_SKIPOWNPROCESS, WS_EX_TOPMOST,
 };
 
 /// The blur's window class: it belongs under the overlay.
@@ -20,7 +20,13 @@ thread_local! {
     /// Each overlay with its game.
     static PAIRS: RefCell<Vec<(isize, isize)>> = const { RefCell::new(Vec::new()) };
     static HOOKS: Cell<[isize; 3]> = const { Cell::new([0; 3]) };
+    /// The pending re-seat: its timer and step.
+    static SETTLE: Cell<(usize, usize)> = const { Cell::new((0, 0)) };
 }
+
+/// When to seat again after a focus change. A game raises itself on its own thread, which can
+/// be a frame or more after the notice, and nothing reliably reports that raise.
+const SETTLE_MS: [u32; 3] = [50, 200, 800];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Slot {
@@ -154,6 +160,35 @@ unsafe extern "system" fn on_order(_hook: HWINEVENTHOOK, event: u32, _hwnd: HWND
     if event == EVENT_SYSTEM_FOREGROUND || (object == OBJID_WINDOW.0 && child == 0) {
         seat_all();
     }
+    if event == EVENT_SYSTEM_FOREGROUND {
+        settle(0);
+    }
+}
+
+/// Arms step `step` of the re-seats, replacing any still pending.
+fn settle(step: usize) {
+    stop_settling();
+    if let Some(&ms) = SETTLE_MS.get(step) {
+        // SAFETY: a thread timer, run by this thread's message loop.
+        let id = unsafe { SetTimer(None, 0, ms, Some(on_settle)) };
+        SETTLE.with(|s| s.set((id, step)));
+    }
+}
+
+fn stop_settling() {
+    let (id, _) = SETTLE.with(|s| s.take());
+    if id != 0 {
+        // SAFETY: a timer this thread set.
+        let _ = unsafe { KillTimer(None, id) };
+    }
+}
+
+unsafe extern "system" fn on_settle(_hwnd: HWND, _msg: u32, id: usize, _time: u32) {
+    let (pending, step) = SETTLE.with(|s| s.get());
+    if id == pending {
+        seat_all();
+        settle(step + 1);
+    }
 }
 
 /// Holds `overlay` above `game` from now until [`unwatch`]. Its thread must pump messages.
@@ -186,6 +221,7 @@ pub fn unwatch(overlay: isize) {
         p.is_empty()
     });
     if empty {
+        stop_settling();
         for h in HOOKS.with(|h| h.replace([0; 3])) {
             if h != 0 {
                 // SAFETY: a hook this thread set.
@@ -198,7 +234,7 @@ pub fn unwatch(overlay: isize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_TOOLWINDOW, WS_POPUP};
+    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, DispatchMessageW, MSG, PM_REMOVE, PeekMessageW, SW_SHOWNOACTIVATE, ShowWindow, WS_EX_TOOLWINDOW, WS_POPUP};
     use windows::core::w;
 
     #[test]
@@ -236,6 +272,32 @@ mod tests {
 
     fn order(game: isize, ours: &[isize]) -> Vec<isize> {
         above(game).filter(|w| ours.contains(w)).collect()
+    }
+
+    #[test]
+    fn a_game_raising_itself_after_the_focus_notice_is_seated_again() {
+        let game = window(-30000, false);
+        let overlay = window(-30000, false);
+        PAIRS.with(|p| p.borrow_mut().push((overlay, game)));
+        seat(game, overlay);
+        settle(0);
+        raise(game);
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while std::time::Instant::now() < until && SETTLE.with(|s| s.get().0) != 0 {
+            let mut msg = MSG::default();
+            // SAFETY: this thread's own message queue.
+            while unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE) }.as_bool() {
+                unsafe { DispatchMessageW(&msg) };
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(order(game, &[overlay]), [overlay]);
+        assert_eq!(SETTLE.with(|s| s.get().0), 0, "the re-seats end");
+        unwatch(overlay);
+        for w in [game, overlay] {
+            // SAFETY: the test's own windows.
+            let _ = unsafe { DestroyWindow(hwnd(w)) };
+        }
     }
 
     #[test]

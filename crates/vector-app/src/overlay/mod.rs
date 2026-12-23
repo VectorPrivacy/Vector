@@ -1106,8 +1106,10 @@ impl Overlay {
             Act::Select(w) => self.selected = w,
             Act::Pin(w) => {
                 if layout::premium() {
-                    let mut cfg = self.layout().get(w);
-                    cfg.on = !cfg.on;
+                    let layout = self.layout();
+                    let mut cfg = layout.get(w);
+                    // With another chat pinned, this moves the pin here.
+                    cfg.on = !layout.pinned(w, self.chat.as_deref(), true);
                     self.set_cfg(w, cfg);
                     if w == Widget::Chat {
                         self.update_layout(|l| l.chat = self.chat.clone());
