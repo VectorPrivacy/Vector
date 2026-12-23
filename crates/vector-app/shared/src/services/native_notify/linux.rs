@@ -99,7 +99,7 @@ fn serve(bus: gio::DBusConnection, product: String, jobs: Receiver<Job>) {
                 }
                 let entry = entry.get_or_insert_with(|| desktop_entry(&product));
                 if let Err(e) = show_now(&bus, caps.as_ref().unwrap_or(&Caps::default()), entry, &data, open) {
-                    log_warn!("[Notify] Notification not delivered: {e}");
+                    vector_core::log_net_fail!("[Notify] Notification not delivered: {e}");
                 }
             }
             Job::Retract(matches) => retract_now(&bus, &matches),

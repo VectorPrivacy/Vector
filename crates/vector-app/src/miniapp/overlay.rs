@@ -3,7 +3,7 @@
 //! input back. One frame is in flight at a time: frames drawn meanwhile fold into the next.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Mutex;
@@ -185,6 +185,10 @@ struct Live {
 
 thread_local! {
     static LIVE: RefCell<HashMap<String, Live>> = RefCell::new(HashMap::new());
+    /// Games whose window has the keyboard, overlaid or not.
+    static ACTIVE: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+    /// Overlays open, which hold the keyboard themselves.
+    static OPENED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
     static SAVES: RefCell<HashMap<u64, oneshot::Sender<Result<u32, String>>>> = RefCell::new(HashMap::new());
 }
 
@@ -199,6 +203,8 @@ pub fn sync(games: Vec<Game>, cx: &mut App) -> bool {
         }
         if let Some(live) = LIVE.with(|l| l.borrow_mut().remove(&label)) {
             let _ = live.handle.update(cx, |_, window, _| window.remove_window());
+            OPENED.with(|o| o.borrow_mut().remove(&label));
+            crate::overlay::front::set(&label, false);
             // A program's goes with `ProgramGone`.
             if !crate::programs::is_program(&label) {
                 send(&ToHost::OverlayGone { label });
@@ -219,7 +225,21 @@ pub fn sync(games: Vec<Game>, cx: &mut App) -> bool {
             None => open(game, cx),
         }
     }
+    let known: Vec<String> = ACTIVE.with(|a| a.borrow().iter().cloned().collect());
+    for label in known {
+        report_front(&label);
+    }
     LIVE.with(|l| !l.borrow().is_empty())
+}
+
+fn report_front(label: &str) {
+    // A program's is reported by the programs' watcher.
+    if crate::programs::is_program(label) {
+        return;
+    }
+    let live = LIVE.with(|l| l.borrow().contains_key(label));
+    let front = ACTIVE.with(|a| a.borrow().contains(label)) || OPENED.with(|o| o.borrow().contains(label));
+    crate::overlay::front::set(label, live && front);
 }
 
 fn listen(cx: &mut App) {
@@ -240,6 +260,13 @@ fn listen(cx: &mut App) {
 fn on_note(msg: FromHost, cx: &mut App) {
     let find = |label: &str| LIVE.with(|l| l.borrow().get(label).map(|l| (l.handle, l.pipe.clone())));
     match msg {
+        FromHost::Front { label, on } => {
+            ACTIVE.with(|a| {
+                let mut a = a.borrow_mut();
+                if on { a.insert(label.clone()) } else { a.remove(&label) }
+            });
+            report_front(&label);
+        }
         FromHost::Hotkey { label, which } => {
             let key = crate::overlay::keys().get(usize::from(which)).map(|(k, _)| *k);
             if let (Some((handle, _)), Some(key)) = (find(&label), key) {
@@ -366,6 +393,11 @@ impl Host for LinuxHost {
     }
 
     fn opened(&self, open: bool, _: &mut gpui::Window, _: &mut App) {
+        OPENED.with(|o| {
+            let mut o = o.borrow_mut();
+            if open { o.insert(self.label.clone()) } else { o.remove(&self.label) }
+        });
+        report_front(&self.label);
         send(&ToHost::OverlayInput { label: self.label.clone(), open, regions: Vec::new() });
     }
 

@@ -104,7 +104,7 @@ impl Backend for MacOS {
         let asked = RcBlock::new(|granted: Bool, error: *mut NSError| {
             if !granted.as_bool() {
                 let why = unsafe { error.as_ref() }.map(|e| e.to_string()).unwrap_or_else(|| "declined".into());
-                log_warn!("[Notify] Notifications not allowed: {why}");
+                vector_core::log_net_fail!("[Notify] Notifications not allowed: {why}");
             }
         });
         {
@@ -148,7 +148,7 @@ impl Backend for MacOS {
         };
         let done = RcBlock::new(|error: *mut NSError| {
             if let Some(e) = unsafe { error.as_ref() } {
-                log_warn!("[Notify] Notification not delivered: {e}");
+                vector_core::log_net_fail!("[Notify] Notification not delivered: {e}");
             }
         });
         {
@@ -275,7 +275,7 @@ fn icon_attachment(data: &NotificationData, community: bool) -> Option<Retained<
     match unsafe { UNNotificationAttachment::attachmentWithIdentifier_URL_options_error(ns_string!("avatar"), &url, None) } {
         Ok(attachment) => Some(attachment),
         Err(e) => {
-            log_warn!("[Notify] Avatar not attached: {e}");
+            vector_core::log_net_fail!("[Notify] Avatar not attached: {e}");
             let _ = std::fs::remove_file(&copy);
             None
         }

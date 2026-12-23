@@ -509,6 +509,7 @@ fn on_seen(now: Seen) {
         }
     }
     hold_shortcut();
+    report_front();
     if changed {
         crate::overlay::host::changed();
     }
@@ -552,7 +553,13 @@ pub fn sync(games: &[Game], _cx: &mut App) -> bool {
             crate::miniapp::overlay::place_program(&f.label, f.xid, f.frame, f.front, f.under);
         }
     }
+    report_front();
     LIVE.with(|l| !l.borrow().is_empty())
+}
+
+fn report_front() {
+    let front = SEEN.with(|s| LIVE.with(|l| s.borrow().found.iter().any(|f| f.front && l.borrow().contains(&f.label))));
+    crate::overlay::front::set(crate::overlay::front::PROGRAMS, front);
 }
 
 pub fn rebind() {

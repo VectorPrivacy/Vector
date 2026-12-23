@@ -5,6 +5,7 @@
 //! which.
 
 mod compose;
+pub mod front;
 pub mod host;
 mod hub;
 mod hud;

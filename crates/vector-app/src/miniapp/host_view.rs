@@ -354,6 +354,7 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                 // The game holds the keyboard whenever its window is key and the overlay is shut.
                 let label = failed.clone();
                 _cx.observe_window_activation(window, move |page, window, cx| {
+                    crate::overlay::front::set(&label, page.overlay.is_some() && window.is_window_active());
                     if window.is_window_active() && !page.overlay.as_ref().is_some_and(|o| o.read(cx).open) {
                         super::overlay::give_keys(&label);
                     }
@@ -637,6 +638,7 @@ pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
                 }
                 (None, None) => {}
             }
+            crate::overlay::front::set(&label, page.overlay.is_some() && window.is_window_active());
             any |= page.overlay.is_some();
         });
     }

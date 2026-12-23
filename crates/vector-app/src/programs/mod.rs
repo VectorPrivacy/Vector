@@ -157,6 +157,13 @@ pub fn sync(games: &[crate::overlay::Game], cx: &mut gpui::App) -> bool {
     }
 }
 
+/// Reports which overlaid game is in front from now on, for hosts without watchers of their own.
+#[cfg(windows)]
+pub fn watch_front() {
+    win::global_hooks();
+    win::refresh();
+}
+
 /// The program overlays' shortcuts changed.
 pub fn rebind() {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]

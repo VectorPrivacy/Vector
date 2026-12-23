@@ -93,7 +93,7 @@ pub fn init(app: &AppHandle) {
         Ok(()) => {
             let _ = READY.set(());
         }
-        Err(e) => log_warn!("[Notify] Native notifications unavailable, using the plugin: {e}"),
+        Err(e) => vector_core::log_net_fail!("[Notify] Native notifications unavailable, using the plugin: {e}"),
     }
 }
 
@@ -279,7 +279,7 @@ pub fn handle(a: Activation) {
     let runtime = tauri::async_runtime::handle();
     let _context = runtime.inner().enter();
     if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| dispatch(a))).is_err() {
-        log_warn!("[Notify] Activation handler panicked");
+        vector_core::log_net_fail!("[Notify] Activation handler panicked");
     }
 }
 
@@ -302,7 +302,7 @@ fn dispatch(a: Activation) {
             let (chat, ms) = (a.chat, a.mute_ms.unwrap_or_default());
             vector_core::db::spawn_bound(async move {
                 if let Err(e) = crate::commands::notify::set_notify_mute(chat, ms).await {
-                    log_warn!("[Notify] Mute from a notification failed: {e}");
+                    vector_core::log_net_fail!("[Notify] Mute from a notification failed: {e}");
                 }
             });
         }
@@ -326,7 +326,7 @@ fn send_reply(a: Activation) {
     let (Some(text), chat) = (a.reply, a.chat) else { return };
     vector_core::db::spawn_bound(async move {
         if let Err(e) = crate::message::send_text_reply_headless(&chat, &text).await {
-            log_warn!("[Notify] Reply failed: {e}");
+            vector_core::log_net_fail!("[Notify] Reply failed: {e}");
             if let Some(app) = crate::TAURI_APP.get() {
                 let _ = app.emit("notification_reply_failed", serde_json::json!({ "chat_id": chat, "error": e }));
             }

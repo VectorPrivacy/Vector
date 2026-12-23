@@ -394,6 +394,8 @@ mod host {
             glib::Propagation::Stop
         });
         let label = spec.label.clone();
+        window.connect_is_active_notify(move |w| send(&FromHost::Front { label: label.clone(), on: w.is_active() }, &[]));
+        let label = spec.label.clone();
         window.connect_destroy(move |_| {
             OPEN.with(|o| o.borrow_mut().remove(&label));
             send(&FromHost::Closed { label: label.clone() }, &[]);

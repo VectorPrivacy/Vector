@@ -183,7 +183,7 @@ pub fn play(sound: Sound) {
     // spawn-detached: plays bytes in hand on the audio device; owns no account state.
     crate::thread::spawn(move || {
         if let Err(e) = play_now(&sound) {
-            log::warn!("notification sound: {e}");
+            vector_core::log_net_fail!("[Notify] sound: {e}");
         }
     });
 }

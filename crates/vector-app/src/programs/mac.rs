@@ -467,6 +467,7 @@ pub(super) fn overlay_panel(label: &str) -> Option<usize> {
 fn close(label: &str, cx: &mut App) {
     super::backdrop_mac::stop(label);
     let Some(l) = LIVE.with(|l| l.borrow_mut().remove(label)) else { return };
+    crate::overlay::front::set(crate::overlay::front::PROGRAMS, LIVE.with(|l| l.borrow().values().any(|l| l.shown.get())));
     if HOTKEYS.with(|h| h.borrow().as_ref().is_some_and(|(w, _, _)| w == label)) {
         release_hotkeys();
     }
@@ -572,6 +573,7 @@ fn refresh(cx: &mut App) {
     for o in leaving {
         let _ = o.update(cx, |o, window, cx| o.set_open(false, window, cx));
     }
+    crate::overlay::front::set(crate::overlay::front::PROGRAMS, front.is_some());
     let want = front.map(|label| (label, TYPING.with(|t| t.get())));
     let held = HOTKEYS.with(|h| h.borrow().as_ref().map(|(l, s, _)| (l.clone(), *s)));
     if held != want {
