@@ -856,7 +856,9 @@ mod tests {
             })
             .collect();
         let path = dir.join("source.mp4");
-        std::fs::write(&path, crate::capture::replay::mux(&frames, (W, H), None).unwrap()).unwrap();
+        let mut bytes = Vec::new();
+        crate::capture::replay::mux(&frames, (W, H), None, &mut bytes).unwrap();
+        std::fs::write(&path, bytes).unwrap();
         path
     }
 
