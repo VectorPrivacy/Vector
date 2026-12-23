@@ -93,6 +93,8 @@ pub struct FilePreview {
     /// Waits in the composer with others: this edits it, and the composer sends them all.
     staged: bool,
     crop: Option<Entity<crate::cropper::Cropper>>,
+    /// The trim editor over the card.
+    trim: Option<Entity<crate::clipedit::ClipEditor>>,
     /// The composer tile's face, drawn here when the file has no picture of its own.
     pub face: Option<crate::staged::Face>,
     /// A crop is being made: the picture shows dimmed until it lands.
@@ -432,6 +434,7 @@ impl FilePreview {
             too_large: false,
             staged,
             crop: None,
+            trim: None,
             face: None,
             cropping: false,
             wake_at: Default::default(),
@@ -456,6 +459,50 @@ impl FilePreview {
         .detach();
         self.crop = Some(cropper);
         cx.notify();
+    }
+
+    /// A video read from disk: one held in memory (a paste) is never written out to be trimmed.
+    fn can_trim(&self) -> bool {
+        crate::clipedit::AVAILABLE && self.zip.is_none() && crate::video::EXTENSIONS.contains(&self.ext.as_str()) && self.path.is_file()
+    }
+
+    fn start_trim(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.can_trim() || self.trim.is_some() {
+            return;
+        }
+        self.forget_clip();
+        let path = self.path.clone();
+        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(path, crate::capture::clips_dir(), cx));
+        cx.subscribe_in(&editor, window, |p, _, e: &crate::clipedit::Event, window, cx| {
+            p.trim = None;
+            window.focus(&p.focus, cx);
+            if let crate::clipedit::Event::Saved(out) = e {
+                p.trimmed(out.clone(), window, cx);
+            }
+            cx.notify();
+        })
+        .detach();
+        self.trim = Some(editor);
+        cx.notify();
+    }
+
+    /// The card goes on with the trimmed file in the original's place.
+    fn trimmed(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_compressing();
+        self.forget_clip();
+        let mut next = Self::build(path, self.receiver.clone(), self.reply.clone(), self.staged, cx);
+        next.spoiler = self.spoiler;
+        next.compress = self.compress;
+        next.media = self.media.take();
+        next.publish = self.publish;
+        next.check_servers = self.check_servers;
+        if self.edited {
+            next.stem = std::mem::take(&mut self.stem);
+            next.edited = true;
+        }
+        *self = next;
+        window.focus(&self.focus, cx);
+        cx.emit(Event::Cropped);
     }
 
     /// The cut is made off the main thread on the file's own bytes; the result is held in
@@ -670,6 +717,7 @@ impl FilePreview {
         Self {
             staged: false,
             crop: None,
+            trim: None,
             face: None,
             cropping: false,
             wake_at: Default::default(),
@@ -1180,7 +1228,26 @@ impl Render for FilePreview {
                 None if !self.unpictured && crate::formats::drawn(&self.ext) => {
                     div().h(px(100.)).into_any_element()
                 }
-                None if let Some(v) = self.clip_view(inner, max_h, cx) => v,
+                None if let Some(v) = self.clip_view(inner, max_h, cx) => {
+                    let trim = self.can_trim().then(|| {
+                        div()
+                            .id("trim-open")
+                            .mt(px(8.))
+                            .h(px(30.))
+                            .px(px(14.))
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .rounded_full()
+                            .bg(white_a(0.08))
+                            .cursor_pointer()
+                            .hover(|d| d.bg(white_a(0.14)))
+                            .on_click(cx.listener(|p, _, window, cx| p.start_trim(window, cx)))
+                            .child(svg().path("ui/scissors.svg").size(px(14.)).text_color(c(0xffffff)))
+                            .child(div().text_size(px(13.)).text_color(c(0xffffff)).child(t::trim_action()))
+                    });
+                    div().flex().flex_col().items_center().child(v).children(trim).into_any_element()
+                }
                 None if let Some(f) = self.face.as_ref().and_then(|f| crate::staged::editor_face(f, &self.ext)) => f,
                 None => div()
                     .size(px(120.))
@@ -1377,7 +1444,7 @@ impl Render for FilePreview {
             .items_center()
             .justify_center()
             .on_key_down(cx.listener(|p, e: &KeyDownEvent, window, cx| {
-                if p.rename.is_some() || p.crop.is_some() {
+                if p.rename.is_some() || p.crop.is_some() || p.trim.is_some() {
                     return;
                 }
                 match e.keystroke.key.as_str() {
@@ -1389,6 +1456,9 @@ impl Render for FilePreview {
             }))
             .on_mouse_down(MouseButton::Left, cx.listener(|p, _, _, cx| p.close(cx)))
             .child(card)
+            .when_some(self.trim.clone(), |d, trim| {
+                d.child(div().absolute().inset_0().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(trim))
+            })
             .when_some(self.crop.clone(), |d, crop| {
                 d.child(div().absolute().inset_0().on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(crop))
             })

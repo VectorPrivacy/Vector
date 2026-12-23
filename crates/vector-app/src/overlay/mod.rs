@@ -226,6 +226,8 @@ pub enum Act {
     Replay(ReplayAct),
     /// Send a capture: pick the chat for it, or `None` to stop.
     Share(Option<std::path::PathBuf>),
+    /// Opens a clip in the trim editor.
+    Trim(std::path::PathBuf),
     Reveal(std::path::PathBuf),
     OpenFile(std::path::PathBuf),
     /// Ask before deleting a capture (`None` stops asking), then delete it.
@@ -638,6 +640,8 @@ pub struct Overlay {
     pub(crate) library_fresh: bool,
     /// A capture on its way to a chat, waiting for one to be picked.
     pub(crate) sharing: Option<std::path::PathBuf>,
+    /// The clip being trimmed.
+    pub(crate) trimming: Option<(gpui::Entity<crate::clipedit::ClipEditor>, gpui::Subscription)>,
     /// The capture whose delete is being asked about, and deleted ones folding away, from when.
     pub(crate) cap_confirm: Option<(std::path::PathBuf, Instant)>,
     /// A message delete or hide waiting on its confirm: chat, message, what it does, asked when.
@@ -743,6 +747,7 @@ impl Overlay {
             library: None,
             library_fresh: false,
             sharing: None,
+            trimming: None,
             cap_confirm: None,
             removing: None,
             cap_leaving: Vec::new(),
@@ -797,6 +802,9 @@ impl Overlay {
             self.selected = None;
             self.drag = None;
             self.sharing = None;
+            if let Some((editor, _)) = &self.trimming {
+                editor.update(cx, |e, _| e.hush());
+            }
             self.cap_confirm = None;
             self.removing = None;
             self.hide_media(cx);
@@ -882,6 +890,10 @@ impl Overlay {
         let saved = saved();
         match act {
             Act::Toggle => self.toggle(window, cx),
+            Act::Close if self.trimming.is_some() => {
+                self.trimming = None;
+                window.focus(&self.focus, cx);
+            }
             Act::Close if self.removing.is_some() => self.removing = None,
             Act::Close if self.status_open || self.lock_open || self.picker || self.emoji_open || self.react_for.is_some() => {
                 self.status_open = false;
@@ -1106,6 +1118,7 @@ impl Overlay {
                     self.act(Act::Tab(Tab::Chats), window, cx);
                 }
             }
+            Act::Trim(file) => self.trim(file, window, cx),
             Act::Reveal(file) => {
                 hand_over();
                 cx.reveal_path(&file)
@@ -1304,6 +1317,25 @@ impl Overlay {
             }
         })
         .detach();
+    }
+
+    fn trim(&mut self, file: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = cx.new(|cx| crate::clipedit::ClipEditor::new(file.clone(), crate::capture::clips_dir(), cx));
+        let sub = cx.subscribe_in(&editor, window, move |o, _, e: &crate::clipedit::Event, window, cx| {
+            o.trimming = None;
+            window.focus(&o.focus, cx);
+            if let crate::clipedit::Event::Saved(out) = e {
+                o.library_fresh = false;
+                // Replaced, the original is gone from the library and nothing may point at it.
+                for t in o.toasts.iter_mut().filter(|t| t.file.as_ref() == Some(&file) && !file.exists()) {
+                    t.file = None;
+                }
+                let body = SharedString::from(out.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
+                o.push_toast(Toast { key: toast_key(), npub: None, title: crate::t::trim_saved(), body, chat: None, msg: None, direct: true, kind: ToastKind::Clip, at: Instant::now(), file: Some(out.clone()) }, cx);
+            }
+            cx.notify();
+        });
+        self.trimming = Some((editor, sub));
     }
 
     /// Deletes a capture: its tile folds away, and nothing goes on pointing at the file.
@@ -1526,6 +1558,7 @@ impl Render for Overlay {
             .size_full()
             .children(under)
             .children(over)
+            .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
             .child(crate::kit::pump_all())
             .into_any_element()
     }
