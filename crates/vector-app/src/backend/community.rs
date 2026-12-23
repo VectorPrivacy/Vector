@@ -79,12 +79,15 @@ pub fn summarize(c: &CommunityV2) -> Value {
 }
 
 pub fn list() -> Vec<Value> {
-    db::community::list_community_ids()
-        .unwrap_or_default()
+    try_list().unwrap_or_default()
+}
+
+pub fn try_list() -> Result<Vec<Value>, String> {
+    Ok(db::community::list_community_ids()?
         .iter()
         .filter_map(|id| db::community::load_community_v2(id).ok().flatten())
         .map(|c| summarize(&c))
-        .collect()
+        .collect())
 }
 
 /// The roster as npubs, and which of them hold the admin role.

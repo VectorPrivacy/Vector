@@ -1586,6 +1586,8 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let time: SharedString = format!("{} / {}", crate::audio::format_time(pos), crate::audio::format_time(duration)).into();
     // A clip past an hour has a longer time readout; the seek bar keeps its room.
     let long = if duration >= 3_600_000 { 60. } else { 0. };
+    // A silent clip has nothing to turn down; until the probe lands the button holds its place.
+    let sounds = info.is_none_or(|i| i.audio);
     let narrow_level = w < 380. + long && info.is_some_and(|i| i.audio);
     let cc_able = crate::captions::available() && info.is_some_and(|i| i.audio);
     // Where the bar has room the captions sit in it; else at the picture's top right.
@@ -1669,7 +1671,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                             .child(speed_label),
                     )
                 })
-                .child({
+                .when(sounds, |d| d.child({
                     let mute = button(
                         if clip.muted { "icons/volume-mute.svg" } else { "icons/volume-max.svg" },
                         "vmute",
@@ -1717,7 +1719,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
                     } else {
                         mute.into_any_element()
                     }
-                })
+                }))
                 // The seek bar keeps its room: the level, then the speed, then the time give way.
                 .when(w >= 380. + long && info.is_some_and(|i| i.audio), |d| {
                     // Room for the knob, which overhangs the track's ends.
