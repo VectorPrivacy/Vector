@@ -68,6 +68,8 @@ struct Source {
     seen: Vec<Seen>,
     /// How long the last picture holds, in `tb`.
     tail: i64,
+    /// Where the sound ends, on the file's own clock.
+    heard: Micros,
     avc: Option<Avc>,
 }
 
@@ -158,8 +160,14 @@ impl Source {
         let mut seen = Vec::new();
         let mut tail = 0;
         let mut newest = i64::MIN;
+        let mut heard = 0;
         for (s, p) in input.packets() {
             if s.index() != video {
+                if s.parameters().medium() == media::Type::Audio
+                    && let Some(pts) = p.pts()
+                {
+                    heard = heard.max((pts + p.duration()).rescale(s.time_base(), US));
+                }
                 continue;
             }
             let Some(pts) = p.pts().or(p.dts()) else { continue };
@@ -176,14 +184,18 @@ impl Source {
             let before = seen.iter().map(|s| s.pts).filter(|&t| t < newest).max();
             tail = before.map_or(1, |b| newest - b);
         }
-        Ok(Source { input, video, audio, tb, origin, seen, tail, avc })
+        Ok(Source { input, video, audio, tb, origin, seen, tail, heard, avc })
     }
 
     fn index(&self) -> Index {
         let mut frames: Vec<Micros> = self.seen.iter().map(|s| (s.pts - self.origin).rescale(self.tb, US)).collect();
         frames.sort_unstable();
         let end = self.seen.iter().map(|s| s.pts).max().unwrap_or(0) + self.tail;
-        Index { frames, duration: (end - self.origin).rescale(self.tb, US) }
+        let seen = (end - self.origin).rescale(self.tb, US);
+        let heard = self.heard - self.origin.rescale(self.tb, US);
+        // Sound running on over a last still picture is part of the clip; an encoder's
+        // padding is not.
+        Index { frames, duration: if heard - seen > 100_000 { heard } else { seen } }
     }
 
     fn rewind(&mut self) -> Result<(), Error> {
@@ -925,6 +937,10 @@ mod tests {
 
     /// One with a picture at each of `times`.
     fn clip_at(dir: &Path, times: &[u64], gop: usize) -> std::path::PathBuf {
+        clip_with(dir, times, gop, None)
+    }
+
+    fn clip_with(dir: &Path, times: &[u64], gop: usize, sound: Option<crate::capture::replay::Aac>) -> std::path::PathBuf {
         let mut enc = open_encoder((W, H), 30., 1_000_000, VuiConfig::bt601()).unwrap();
         let frames: Vec<(Vec<u8>, u64, bool)> = times
             .iter()
@@ -942,7 +958,7 @@ mod tests {
             .collect();
         let path = dir.join("source.mp4");
         let mut bytes = Vec::new();
-        crate::capture::replay::mux(&frames, (W, H), None, &mut bytes).unwrap();
+        crate::capture::replay::mux(&frames, (W, H), sound.as_ref(), &mut bytes).unwrap();
         std::fs::write(&path, bytes).unwrap();
         path
     }
@@ -1053,6 +1069,20 @@ mod tests {
         assert_eq!(after.frames.len(), 2);
         assert!((after.frames[1] - 7_000_000).abs() < 100, "{:?}", after.frames);
         assert!((after.duration - 11_000_000).abs() < 100, "{}", after.duration);
+    }
+
+
+    #[test]
+    fn sound_outlasting_the_picture_stays_on_the_timeline() {
+        let dir = tempfile::tempdir().unwrap();
+        // Twenty seconds of sound, the last picture drawn at five.
+        let sound = crate::capture::replay::Aac { frames: vec![vec![0; 8]; 938], priming: 0 };
+        let path = clip_with(dir.path(), &[0, 1_000_000, 5_000_000], 30, Some(sound));
+        assert!((index(&path).unwrap().duration - 20_000_000).abs() < 100_000);
+        cut(&path, &path, 8_000_000, 18_000_000, |_| true).unwrap();
+        let after = index(&path).unwrap();
+        assert_eq!(after.frames.len(), 1);
+        assert!((after.duration - 10_000_000).abs() < 100_000, "{}", after.duration);
     }
 
 }
