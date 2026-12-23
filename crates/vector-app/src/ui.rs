@@ -4204,8 +4204,9 @@ impl VectorApp {
         let messages: usize = store.chats.iter().map(|c| c.messages.len()).sum();
         let media = self.media.borrow();
         vector_core::log_net_fail!(
-            "[mem-probe] footprint {:.0} MB (peak {:.0}) internal {:.0} graphics {:.0} purgeable {:.0} malloc {:.0} sqlite {:.1} gpu atlas {:.1} instances {:.1} paths {:.1} media {:.1} videos {:.1} | chats {} messages {} profiles {} communities {}", // i18n-exempt: log line
-            f("footprint"), f("footprint_peak"), f("internal"), f("graphics"), f("purgeable_nonvolatile"), f("malloc_in_use"), f("sqlite_used"),
+            "[mem-probe] footprint {:.0} MB (peak {:.0}) private {:.0} rss {:.0} internal {:.0} graphics {:.0} purgeable {:.0} malloc {:.0} sqlite {:.1} gpu atlas {:.1} instances {:.1} paths {:.1} media {:.1} videos {:.1} | chats {} messages {} profiles {} communities {}", // i18n-exempt: log line
+            // Only macOS has a footprint; elsewhere the private pages not shared are the nearest.
+            if m.get("footprint").is_some() { f("footprint") } else { f("dirty") }, f("footprint_peak"), f("private"), f("rss"), f("internal"), f("graphics"), f("purgeable_nonvolatile"), f("malloc_in_use"), f("sqlite_used"),
             f("gpu_atlas"), f("gpu_instances"), f("gpu_paths"),
             media.decoded_bytes() as f64 / 1048576., media.videos.held() as f64 / 1048576.,
             store.chats.len(), messages, store.profiles.len(), store.communities.len(),
