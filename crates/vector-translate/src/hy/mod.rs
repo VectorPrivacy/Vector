@@ -247,8 +247,22 @@ impl Hy {
 
     /// `text` from `from` into `to`, greedy, as Tencent's recommended decoding without sampling.
     pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
+        let chinese = self.model.is_7b();
+        self.run(worded(from, to, text, chinese).ok_or(UNSUPPORTED)?)
+    }
+
+    /// Whether [`Hy::translate_plain`] would word the request differently.
+    fn rewordable(&self, from: &str, to: &str) -> bool {
+        self.model.is_7b() && prompt(from, to, "") != worded(from, to, "", true)
+    }
+
+    /// [`Hy::translate`] in Tencent's default wording.
+    fn translate_plain(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
+        self.run(prompt(from, to, text).ok_or(UNSUPPORTED)?)
+    }
+
+    fn run(&mut self, p: String) -> Result<(String, Timing), String> {
         let m = &mut self.model;
-        let p = worded(from, to, text, m.is_7b()).ok_or(UNSUPPORTED)?;
         let ids = m.prompt_ids(&p);
         let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
         if budget < 8 {
