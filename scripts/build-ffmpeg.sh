@@ -7,7 +7,7 @@
 # Usage: scripts/build-ffmpeg.sh [rust-target ...]   (default: the host)
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
 #   aarch64-linux-android | armv7-linux-androideabi | x86_64-linux-android  (NDK, MediaCodec)
-#   x86_64-pc-windows-msvc                              (Media Foundation; from MSYS2, below)
+#   x86_64-pc-windows-msvc | aarch64-pc-windows-msvc    (Media Foundation; from MSYS2, below)
 #   x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu (no hardware encoder yet)
 # Env: ANDROID_NDK_HOME/NDK_HOME for Android; FFMPEG_TEST_ENCODER=1 adds FFmpeg's own MPEG-4
 # Part 2 encoder (and its decoder, to read the output back) so the pipeline can be tested where
@@ -15,7 +15,8 @@
 #
 # Prerequisites: a C toolchain, make, pkg-config; nasm on x86 hosts (else x86 SIMD is off).
 # Windows: an MSYS2 shell (make, nasm, diffutils) started with MSYS2_PATH_TYPE=inherit from a
-# Visual Studio x64 developer prompt, so link.exe and its INCLUDE/LIB are in reach, plus clang-cl.
+# Visual Studio developer prompt for the target arch, so link.exe and its INCLUDE/LIB are in reach,
+# plus clang-cl (and clang for Arm's assembly).
 
 set -e
 
@@ -120,14 +121,15 @@ build_ffmpeg() {
                 --cc="$bin/$triple$ANDROID_API-clang" --cxx="$bin/$triple$ANDROID_API-clang++"
                 --ar="$bin/llvm-ar" --nm="$bin/llvm-nm" --ranlib="$bin/llvm-ranlib" --strip="$bin/llvm-strip"
                 --enable-jni --enable-mediacodec --enable-encoder=h264_mediacodec
+                --enable-decoder=h264_mediacodec,hevc_mediacodec,vp8_mediacodec,vp9_mediacodec
                 --extra-ldflags="-Wl,-z,max-page-size=16384")
             # x86_64 assembly needs nasm; Android x86_64 is only the emulator.
             [ "$arch" = x86_64 ] && flags+=(--disable-x86asm)
             [ "$arch" = arm ] && flags+=(--enable-neon)
             ;;
-        x86_64-pc-windows-msvc)
+        x86_64-pc-windows-msvc | aarch64-pc-windows-msvc)
             if ! command -v cl.exe >/dev/null; then
-                echo "Error: cl.exe not found. Run from MSYS2 inheriting a Visual Studio x64 environment." >&2
+                echo "Error: cl.exe not found. Run from MSYS2 inheriting a Visual Studio environment." >&2
                 exit 1
             fi
             # clang-cl compiles, MSVC links: cl.exe 14.44 hits an internal compiler error on FFmpeg 8.
@@ -136,9 +138,16 @@ build_ffmpeg() {
                 exit 1
             fi
             # FFmpeg's Media Foundation encoder is written against D3D11. -MD: Rust's CRT.
-            flags+=(--toolchain=msvc --cc=clang-cl --target-os=win64 --arch=x86_64
+            flags+=(--toolchain=msvc --target-os=win64
                 --enable-mediafoundation --enable-d3d11va --enable-encoder=h264_mf
                 --extra-cflags=-MD)
+            if [[ "$target" == aarch64-* ]]; then
+                # clang assembles the NEON sources as written; armasm64 can't.
+                flags+=(--arch=aarch64 --cc="clang-cl --target=arm64-pc-windows-msvc"
+                    --as="clang --target=arm64-pc-windows-msvc")
+            else
+                flags+=(--arch=x86_64 --cc=clang-cl)
+            fi
             ;;
         x86_64-unknown-linux-gnu | aarch64-unknown-linux-gnu)
             ;;
