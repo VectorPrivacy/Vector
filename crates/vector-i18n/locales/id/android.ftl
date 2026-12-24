@@ -12,7 +12,7 @@ android-call-voice = Panggilan
 android-call-video = Panggilan video
 android-call-muted = Dibisukan
 android-call-mute = Bisukan
-android-call-unmute = Suarakan
+android-call-unmute = Bunyikan
 android-call-ongoing = Sedang dalam panggilan
 android-call-return = Ketuk untuk kembali ke Vector
 android-call-leave = Keluar
@@ -20,29 +20,29 @@ android-call-leave = Keluar
 ## Notifikasi pesan
 
 android-notify-someone = Seseorang
-android-notify-me = Saya
+android-notify-me = Aku
 android-notify-reply = Balas
-android-notify-mark-read = Tandai Dibaca
+android-notify-mark-read = Tandai sudah dibaca
 
 ## Saat Vector berjalan di latar belakang. Salah satu dari tiga baris ditampilkan secara acak.
 
-android-service-listening = Menunggu pesan
-android-service-tagline-watch = Tetap berjaga
+android-service-listening = Menunggu pesan masuk
+android-service-tagline-watch = Selalu siaga
 android-service-tagline-miss = Tak ada yang terlewat
-android-service-tagline-standby = Siaga
+android-service-tagline-standby = Siap kapan saja
 
 ## Kanal notifikasi, seperti yang tampil di pengaturan Android
 
 android-channel-ring = Panggilan masuk
-android-channel-ring-about = Berdering saat seseorang menelepon
+android-channel-ring-about = Berdering saat ada yang meneleponmu
 android-channel-missed = Panggilan tak terjawab
-android-channel-missed-about = Panggilan yang tidak dijawab
+android-channel-missed-about = Panggilan yang tidak kamu jawab
 android-channel-calls = Panggilan
-android-channel-calls-about = Ditampilkan saat sedang dalam panggilan
+android-channel-calls-about = Ditampilkan selama panggilan berlangsung
 android-channel-messages = Pesan
 android-channel-messages-about = Notifikasi pesan baru
-android-channel-service = Layanan Latar Belakang
-android-channel-service-about = Menjaga Vector tetap terhubung untuk pesan real-time
+android-channel-service = Layanan latar belakang
+android-channel-service-about = Menjaga Vector tetap terhubung agar pesan langsung masuk
 
 ## Lembar dan prompt
 
@@ -50,12 +50,14 @@ android-open-with = Buka dengan
 android-share = Bagikan
 android-biometric-use = Gunakan biometrik
 android-biometric-screen-lock = Gunakan kunci layar
-android-biometric-enable = Aktifkan Buka Kunci Biometrik
-android-biometric-unlock = Buka Kunci Vector
+android-biometric-enable = Aktifkan buka kunci biometrik
+android-biometric-unlock = Buka kunci Vector
 
 ## Mini App
 
-android-miniapp-exit = Tutup Mini App
-android-miniapp-resume = Kembali ke Mini App
-android-miniapp-crashed = Mini App berhenti secara tak terduga
-android-player-crashed = Pemutar berhenti secara tak terduga
+android-miniapp-exit = Tutup mini app
+android-miniapp-overlay = Buka overlay
+android-miniapp-reply = Ketuk untuk membalas
+android-miniapp-resume = Kembali ke mini app
+android-miniapp-crashed = Mini app tiba-tiba berhenti
+android-player-crashed = Pemutar tiba-tiba berhenti
