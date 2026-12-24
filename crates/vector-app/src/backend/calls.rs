@@ -106,6 +106,11 @@ pub async fn set_video(kind: vector_core::calls::wire::VideoKind, on: bool) -> R
     vector_core::db::scoped(session::set_video(kind, on)).await
 }
 
+/// Why the peer couldn't see a picture of ours, if they couldn't.
+pub fn can_send_video() -> Result<(), String> {
+    session::can_send_video()
+}
+
 /// The panel's quality and frame rate for a picture; None leaves it to the ladder.
 pub fn set_video_prefs(kind: vector_core::calls::wire::VideoKind, rung: Option<u32>, fps: Option<u32>) -> Result<(), String> {
     session::set_video_prefs(kind, rung.map(|r| r as usize), fps)

@@ -45,7 +45,7 @@ pub enum In {
     Link(Bytes),
     LinkClosed,
     Close,
-    Frame { kind: VideoKind, pic: I420, ts_us: u64 },
+    Frame { kind: VideoKind, pic: Arc<I420>, ts_us: u64 },
     Capture { kind: VideoKind, fps: u32, kbps: u32 },
     Stop(VideoKind),
     SourceLost(VideoKind),
@@ -281,7 +281,7 @@ impl Video {
         Some(move || camera::open(kind, tx))
     }
 
-    pub fn screen_opener(&self, target: screen::Target) -> Option<impl FnOnce() -> Result<Capture, String> + Send + 'static> {
+    pub fn screen_opener(&self, target: screen::Target) -> Option<impl FnOnce() -> Result<Option<Capture>, String> + Send + 'static> {
         let tx = self.tx.clone()?;
         Some(move || screen::open(target, tx))
     }

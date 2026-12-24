@@ -18,7 +18,7 @@ use x11rb::protocol::Event;
 use x11rb::protocol::xproto::{ConfigureWindowAux, ConnectionExt as _, GrabMode, ImageFormat, ModMask, StackMode};
 use x11rb::rust_connection::RustConnection;
 
-use crate::cast::WindowCast;
+use crate::cast::ScreenCast;
 use crate::overlay_layer::{self, Layer};
 use crate::replay::{Replay, Spec};
 use crate::wire::{self, FromHost, ReplaySpec};
@@ -43,7 +43,7 @@ struct Program {
 struct NativeWindow {
     label: String,
     /// Held while the desktop is asked, so a screenshot waits for the answer replay is waiting for.
-    cast: Mutex<Option<WindowCast>>,
+    cast: Mutex<Option<ScreenCast>>,
     token: Mutex<Option<String>>,
     /// The person said no, or the desktop can't: replay doesn't ask again.
     refused: AtomicBool,
@@ -65,7 +65,7 @@ impl NativeWindow {
             let token = self.token.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let (send, label) = (self.send, self.label.clone());
             // The overlay sits above every window, the desktop's question among them.
-            match WindowCast::open(token.as_deref(), move || send(&FromHost::Dismiss { label }, &[])) {
+            match ScreenCast::window(token.as_deref(), move || send(&FromHost::Dismiss { label }, &[])) {
                 Ok(c) => {
                     self.refused.store(false, Ordering::Relaxed);
                     if let Some(token) = &c.restore {

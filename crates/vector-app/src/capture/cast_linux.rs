@@ -1,6 +1,7 @@
-//! A game on Wayland itself can't be read off the X server: the desktop's screen-cast portal
-//! hands over its window, over PipeWire. Only a single window is ever asked for, so nothing drawn
-//! over the game (the overlay, a toast with someone's message) can end up in a picture.
+//! Nothing on Wayland itself can be read off the X server: the desktop's screen-cast portal hands
+//! it over, over PipeWire. For a game's captures only a single window is ever asked for, so nothing
+//! drawn over the game (the overlay, a toast with someone's message) can end up in a picture; a
+//! call shares whatever the person picks, whole screens included.
 //! libpipewire is loaded when first needed: a package installs without it.
 
 use std::collections::HashMap;
@@ -11,6 +12,8 @@ use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use zbus::blocking::{Connection, MessageIterator};
+use futures::{FutureExt, StreamExt};
+use zbus::MessageStream;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
 /// The parts of SPA's binary parameter format a video capture needs.
@@ -43,6 +46,7 @@ mod pod {
     pub const BGRA: u32 = 12;
 
     pub const META_VIDEO_CROP: u32 = 2;
+    pub const META_VIDEO_TRANSFORM: u32 = 8;
 
     const RANGE: u32 = 1;
     const ENUM: u32 = 3;
@@ -89,14 +93,20 @@ mod pod {
             .done()
     }
 
-    /// Frames in memory the CPU reads: MemPtr or MemFd.
+    /// Frames in memory the CPU reads: MemPtr or MemFd. At least three, as one is held between
+    /// reads: a desktop left with a single buffer can spin waiting for the other.
     pub fn buffers() -> Vec<u64> {
-        Object::new(OBJECT_BUFFERS, PARAM_BUFFERS).choice(6, FLAGS, INT, 4, &[(1 << 1) | (1 << 2)]).done()
+        Object::new(OBJECT_BUFFERS, PARAM_BUFFERS).choice(1, RANGE, INT, 4, &[4, 3, 16]).choice(6, FLAGS, INT, 4, &[(1 << 1) | (1 << 2)]).done()
     }
 
     /// Asks for the part of each frame that is the window: some desktops send it on a larger one.
     pub fn crop() -> Vec<u64> {
         Object::new(OBJECT_META, PARAM_META).prop(1, ID, &[META_VIDEO_CROP]).prop(2, INT, &[16]).done()
+    }
+
+    /// Asks how each frame is turned: a rotated screen can come as its panel is wired.
+    pub fn transform() -> Vec<u64> {
+        Object::new(OBJECT_META, PARAM_META).prop(1, ID, &[META_VIDEO_TRANSFORM]).prop(2, INT, &[4]).done()
     }
 
     /// The layout and size a format object settled on. `words` is the whole object.
@@ -172,7 +182,7 @@ struct StreamEvents {
     io_changed: Option<unsafe extern "C" fn()>,
     param_changed: Option<unsafe extern "C" fn(*mut c_void, u32, *const u32)>,
     add_buffer: Option<unsafe extern "C" fn()>,
-    remove_buffer: Option<unsafe extern "C" fn()>,
+    remove_buffer: Option<unsafe extern "C" fn(*mut c_void, *mut PwBuffer)>,
     process: Option<unsafe extern "C" fn(*mut c_void)>,
     drained: Option<unsafe extern "C" fn()>,
     command: Option<unsafe extern "C" fn()>,
@@ -187,7 +197,7 @@ static EVENTS: StreamEvents = StreamEvents {
     io_changed: None,
     param_changed: Some(on_param),
     add_buffer: None,
-    remove_buffer: None,
+    remove_buffer: Some(on_remove),
     process: Some(on_process),
     drained: None,
     command: None,
@@ -226,6 +236,8 @@ pipewire! {
     pw_thread_loop_get_loop: fn(*mut c_void) -> *mut c_void;
     pw_thread_loop_start: fn(*mut c_void) -> c_int;
     pw_thread_loop_stop: fn(*mut c_void);
+    pw_thread_loop_lock: fn(*mut c_void);
+    pw_thread_loop_unlock: fn(*mut c_void);
     pw_thread_loop_destroy: fn(*mut c_void);
     pw_context_new: fn(*mut c_void, *mut c_void, usize) -> *mut c_void;
     pw_context_connect_fd: fn(*mut c_void, c_int, *mut c_void, usize) -> *mut c_void;
@@ -251,20 +263,69 @@ fn pw() -> Option<&'static Pw> {
     .as_ref()
 }
 
-/// The newest picture: opaque BGRA rows `w * 4` bytes apart.
-#[derive(Default)]
-struct Latest {
-    bgra: Vec<u8>,
-    w: usize,
-    h: usize,
-    at: Option<Instant>,
+/// A frame still in the desktop's own buffer: 32-bit pixels, rows `stride` bytes apart.
+pub struct Frame<'a> {
+    pub data: &'a [u8],
+    pub w: usize,
+    pub h: usize,
+    pub stride: usize,
+    /// Blue first, or red.
+    pub bgr: bool,
+    /// The `wl_output` transform the screen's picture went through to become this frame.
+    pub turn: u32,
+}
+
+impl Frame<'_> {
+    /// Copies the frame the right way up into `out`, as opaque BGRA rows `w * 4` bytes apart.
+    pub fn upright(&self, out: &mut Vec<u8>) -> (usize, usize) {
+        let (w, h, turn) = (self.w, self.h, self.turn & 7);
+        let (ow, oh) = if turn & 1 == 1 { (h, w) } else { (w, h) };
+        out.resize(ow * oh * 4, 255);
+        let put = |p: &[u8], q: &mut [u8]| {
+            let (b, r) = if self.bgr { (p[0], p[2]) } else { (p[2], p[0]) };
+            q.copy_from_slice(&[b, p[1], r, 255]);
+        };
+        if turn == 0 {
+            for (row, out) in out.chunks_exact_mut(w * 4).enumerate() {
+                let line = &self.data[row * self.stride..][..w * 4];
+                line.chunks_exact(4).zip(out.chunks_exact_mut(4)).for_each(|(p, q)| put(p, q));
+            }
+            return (ow, oh);
+        }
+        // In squares: a quarter turn reads down the columns, a cache miss a pixel otherwise.
+        const SQUARE: usize = 32;
+        for (band, rows) in out.chunks_mut(ow * 4 * SQUARE).enumerate() {
+            for left in (0..ow).step_by(SQUARE) {
+                for (i, row) in rows.chunks_exact_mut(ow * 4).enumerate() {
+                    let y = band * SQUARE + i;
+                    for x in left..(left + SQUARE).min(ow) {
+                        let (fx, fy) = match turn {
+                            1 => (y, h - 1 - x),
+                            2 => (w - 1 - x, h - 1 - y),
+                            3 => (w - 1 - y, x),
+                            4 => (w - 1 - x, y),
+                            5 => (y, x),
+                            6 => (x, h - 1 - y),
+                            _ => (w - 1 - y, h - 1 - x),
+                        };
+                        put(&self.data[fy * self.stride + fx * 4..][..4], &mut row[x * 4..][..4]);
+                    }
+                }
+            }
+        }
+        (ow, oh)
+    }
 }
 
 /// What the stream's thread writes and the captures read.
 struct Shared {
     pw: &'static Pw,
     stream: AtomicPtr<c_void>,
-    latest: Mutex<Latest>,
+    /// The newest frame, kept from the desktop until it is read or a newer one lands: one that
+    /// comes just before the picture goes still is never lost. Touched under the loop's lock.
+    held: AtomicPtr<PwBuffer>,
+    /// A frame has arrived that nobody has waited for yet.
+    fresh: Mutex<bool>,
     arrived: Condvar,
     format: AtomicU32,
     width: AtomicU32,
@@ -292,8 +353,8 @@ unsafe extern "C" fn on_param(data: *mut c_void, id: u32, param: *const u32) {
     shared.format.store(format, Ordering::Relaxed);
     shared.width.store(w, Ordering::Relaxed);
     shared.height.store(h, Ordering::Relaxed);
-    let (buffers, crop) = (pod::buffers(), pod::crop());
-    let mut params = [buffers.as_ptr(), crop.as_ptr()];
+    let (buffers, crop, transform) = (pod::buffers(), pod::crop(), pod::transform());
+    let mut params = [buffers.as_ptr(), crop.as_ptr(), transform.as_ptr()];
     let stream = shared.stream.load(Ordering::Relaxed);
     // SAFETY: on the stream's own thread; the params are copied before this returns.
     unsafe { (shared.pw.pw_stream_update_params)(stream, params.as_mut_ptr(), params.len() as u32) };
@@ -303,62 +364,75 @@ unsafe extern "C" fn on_process(data: *mut c_void) {
     // SAFETY: as in `on_state`.
     let shared = unsafe { &*data.cast::<Shared>() };
     let stream = shared.stream.load(Ordering::Relaxed);
-    // SAFETY: on the stream's own thread; each buffer taken is given back below.
-    let buffer = unsafe { (shared.pw.pw_stream_dequeue_buffer)(stream) };
-    if buffer.is_null() {
-        return;
+    // SAFETY: on the stream's own thread; every buffer taken is given back, here or by a reader.
+    unsafe {
+        let buffer = (shared.pw.pw_stream_dequeue_buffer)(stream);
+        if buffer.is_null() {
+            return;
+        }
+        let empty = view(shared, &*(*buffer).buffer).is_none();
+        let back = if empty { buffer } else { shared.held.swap(buffer, Ordering::Relaxed) };
+        if !back.is_null() {
+            (shared.pw.pw_stream_queue_buffer)(stream, back);
+        }
+        if empty {
+            return;
+        }
     }
-    // SAFETY: the buffer is ours until queued.
-    unsafe { keep(shared, &*(*buffer).buffer) };
-    // SAFETY: as above.
-    unsafe { (shared.pw.pw_stream_queue_buffer)(stream, buffer) };
+    if let Ok(mut fresh) = shared.fresh.lock() {
+        *fresh = true;
+        shared.arrived.notify_all();
+    }
 }
 
-/// Copies a frame into `latest`, at most sixty a second.
-unsafe fn keep(shared: &Shared, buffer: &SpaBuffer) {
+unsafe extern "C" fn on_remove(data: *mut c_void, buffer: *mut PwBuffer) {
+    // SAFETY: as in `on_state`.
+    let shared = unsafe { &*data.cast::<Shared>() };
+    // A new size replaces every buffer: the one held goes with them.
+    let _ = shared.held.compare_exchange(buffer, std::ptr::null_mut(), Ordering::Relaxed, Ordering::Relaxed);
+}
+
+/// The picture in `buffer`; none in one that is empty or corrupted.
+///
+/// # Safety
+/// `buffer` must be dequeued from the stream, and stay so while the frame is used.
+unsafe fn view<'a>(shared: &Shared, buffer: &'a SpaBuffer) -> Option<Frame<'a>> {
     if buffer.n_datas == 0 {
-        return;
+        return None;
     }
-    // SAFETY: `datas` and `metas` hold as many as the counts say, mapped by MAP_BUFFERS.
-    let (d, metas) = unsafe { (&*buffer.datas, std::slice::from_raw_parts(buffer.metas, buffer.n_metas as usize)) };
+    // SAFETY: `datas` holds as many as its count says, mapped by MAP_BUFFERS.
+    let d = unsafe { &*buffer.datas };
     if d.data.is_null() || d.chunk.is_null() {
-        return;
+        return None;
     }
     // SAFETY: as above.
     let chunk = unsafe { &*d.chunk };
     let (w, h) = (shared.width.load(Ordering::Relaxed) as usize, shared.height.load(Ordering::Relaxed) as usize);
     let stride = usize::try_from(chunk.stride).unwrap_or(0);
     let offset = chunk.offset as usize;
-    // An empty or corrupted chunk carries no picture.
     if chunk.size == 0 || chunk.flags & 1 != 0 || w == 0 || h == 0 || stride < w * 4 || offset + stride * (h - 1) + w * 4 > d.maxsize as usize {
-        return;
+        return None;
     }
-    let crop = metas.iter().find(|m| m.kind == pod::META_VIDEO_CROP && m.size >= 16 && !m.data.is_null()).map(|m| {
-        // SAFETY: a video crop is four words.
-        let r = unsafe { std::slice::from_raw_parts(m.data, 4) };
-        (r[0] as usize, r[1] as usize, r[2] as usize, r[3] as usize)
-    });
+    let meta = |kind: u32, words: usize| {
+        if buffer.n_metas == 0 {
+            return None;
+        }
+        // SAFETY: `metas` holds as many as its count says, each `size` bytes long.
+        unsafe {
+            let metas = std::slice::from_raw_parts(buffer.metas, buffer.n_metas as usize);
+            let m = metas.iter().find(|m| m.kind == kind && m.size as usize >= words * 4 && !m.data.is_null())?;
+            Some(std::slice::from_raw_parts(m.data, words))
+        }
+    };
+    let crop = meta(pod::META_VIDEO_CROP, 4).map(|r| (r[0] as usize, r[1] as usize, r[2] as usize, r[3] as usize));
     let (x, y, cw, ch) = match crop {
         Some((x, y, cw, ch)) if cw > 0 && ch > 0 && x < w && y < h => (x, y, cw.min(w - x), ch.min(h - y)),
         _ => (0, 0, w, h),
     };
-    let Ok(mut latest) = shared.latest.lock() else { return };
-    let now = Instant::now();
-    if latest.at.is_some_and(|at| now - at < Duration::from_millis(15)) {
-        return;
-    }
-    let swap = matches!(shared.format.load(Ordering::Relaxed), pod::RGBX | pod::RGBA);
-    latest.bgra.resize(cw * ch * 4, 255);
-    for (row, out) in latest.bgra.chunks_exact_mut(cw * 4).enumerate() {
-        // SAFETY: the bounds checked above cover every row and column read here.
-        let line = unsafe { std::slice::from_raw_parts(d.data.add(offset + (y + row) * stride + x * 4), cw * 4) };
-        for (p, q) in line.chunks_exact(4).zip(out.chunks_exact_mut(4)) {
-            let (b, r) = if swap { (p[2], p[0]) } else { (p[0], p[2]) };
-            q.copy_from_slice(&[b, p[1], r, 255]);
-        }
-    }
-    (latest.w, latest.h, latest.at) = (cw, ch, Some(now));
-    shared.arrived.notify_all();
+    // SAFETY: the bounds checked above cover every row and column of it.
+    let data = unsafe { std::slice::from_raw_parts(d.data.add(offset + y * stride + x * 4), stride * (ch - 1) + cw * 4) };
+    let bgr = !matches!(shared.format.load(Ordering::Relaxed), pod::RGBX | pod::RGBA);
+    Some(Frame { data, w: cw, h: ch, stride, bgr, turn: meta(pod::META_VIDEO_TRANSFORM, 1).map_or(0, |t| t[0]) })
 }
 
 /// The PipeWire side of a capture: its thread, connection and stream.
@@ -383,7 +457,8 @@ impl Stream {
         let shared = Box::new(Shared {
             pw,
             stream: AtomicPtr::new(std::ptr::null_mut()),
-            latest: Mutex::default(),
+            held: AtomicPtr::new(std::ptr::null_mut()),
+            fresh: Mutex::new(false),
             arrived: Condvar::new(),
             format: AtomicU32::new(0),
             width: AtomicU32::new(0),
@@ -417,8 +492,9 @@ impl Stream {
             (pw.pw_stream_add_listener)(out.stream, out._hook.as_mut_ptr().cast(), &EVENTS, data);
             let format = pod::format();
             let mut params = [format.as_ptr()];
-            // An input stream, connected to the portal's node with its buffers mapped.
-            if (pw.pw_stream_connect)(out.stream, 0, node, 1 | 4, params.as_mut_ptr(), 1) < 0 {
+            // An input stream, connected to the portal's node with its buffers mapped, and never
+            // moved to another node when that one goes.
+            if (pw.pw_stream_connect)(out.stream, 0, node, 1 | 4 | 128, params.as_mut_ptr(), 1) < 0 {
                 return Err("PipeWire stream refused".into()); // i18n-exempt: log only
             }
             if (pw.pw_thread_loop_start)(out.thread) < 0 {
@@ -426,6 +502,38 @@ impl Stream {
             }
         }
         Ok(out)
+    }
+
+    /// Waits up to `wait` for a frame nobody has waited for yet: whether one came.
+    fn wait(&self, wait: Duration) -> bool {
+        let Ok(fresh) = self.shared.fresh.lock() else { return false };
+        let waiting = |fresh: &mut bool| !*fresh && !self.shared.dead.load(Ordering::Relaxed);
+        let Ok((mut fresh, _)) = self.shared.arrived.wait_timeout_while(fresh, wait, waiting) else { return false };
+        std::mem::take(&mut *fresh)
+    }
+
+    /// Reads the newest frame where it lies, once: None until another arrives.
+    fn read<R>(&self, read: impl FnOnce(Frame) -> R) -> Option<R> {
+        struct Locked<'a>(&'a Stream);
+        impl Drop for Locked<'_> {
+            fn drop(&mut self) {
+                // SAFETY: locked below, by this thread.
+                unsafe { (self.0.pw.pw_thread_loop_unlock)(self.0.thread) };
+            }
+        }
+        // SAFETY: the loop runs for as long as the stream does.
+        unsafe { (self.pw.pw_thread_loop_lock)(self.thread) };
+        let _locked = Locked(self);
+        let buffer = self.shared.held.swap(std::ptr::null_mut(), Ordering::Relaxed);
+        if buffer.is_null() {
+            return None;
+        }
+        // SAFETY: under the loop's lock, and the buffer is ours until queued.
+        unsafe {
+            let out = view(&self.shared, &*(*buffer).buffer).map(read);
+            (self.pw.pw_stream_queue_buffer)(self.stream, buffer);
+            out
+        }
     }
 }
 
@@ -455,10 +563,39 @@ impl Drop for Stream {
 const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const DESKTOP: &str = "/org/freedesktop/portal/desktop";
 const SCREEN_CAST: &str = "org.freedesktop.portal.ScreenCast";
-/// The source type the portal calls a window.
+/// The source types the portal calls a monitor and a window.
+const MONITOR: u32 = 1;
 const WINDOW: u32 = 2;
 
 type Results = HashMap<String, OwnedValue>;
+
+/// Why there is no cast.
+pub enum Refused {
+    /// The person closed the desktop's question.
+    Declined,
+    Failed(String),
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Refused::Declined => f.write_str("declined"),
+            Refused::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+impl From<String> for Refused {
+    fn from(why: String) -> Self {
+        Refused::Failed(why)
+    }
+}
+
+impl From<&str> for Refused {
+    fn from(why: &str) -> Self {
+        Refused::Failed(why.into())
+    }
+}
 
 fn e(err: impl std::fmt::Display) -> String {
     err.to_string()
@@ -470,7 +607,7 @@ fn property(conn: &Connection, name: &str) -> Option<u32> {
 }
 
 /// A screen-cast call that answers later, by a signal on a path named for `token`.
-fn request<B>(conn: &Connection, method: &str, token: &str, body: &B) -> Result<Results, String>
+fn request<B>(conn: &Connection, method: &str, token: &str, body: &B) -> Result<Results, Refused>
 where
     B: serde::Serialize + zbus::zvariant::DynamicType,
 {
@@ -489,28 +626,49 @@ where
     let answer = answers.next().ok_or("the portal went away")?.map_err(e)?; // i18n-exempt: log only
     match answer.body().deserialize::<(u32, Results)>().map_err(e)? {
         (0, results) => Ok(results),
-        (1, _) => Err(format!("{method}: declined")), // i18n-exempt: log only
-        (code, _) => Err(format!("{method}: portal answered {code}")), // i18n-exempt: log only
+        (1, _) => Err(Refused::Declined),
+        (code, _) => Err(format!("{method}: portal answered {code}").into()), // i18n-exempt: log only
     }
 }
 
-/// A game's window, being cast.
-pub struct WindowCast {
+/// Whether the desktop can be asked what to share. Blocks on the first ask, which may start the
+/// portal.
+pub fn available() -> bool {
+    let types = || property(&Connection::session().ok()?, "AvailableSourceTypes"); // i18n-exempt: D-Bus member
+    types().is_some_and(|t| t & (MONITOR | WINDOW) != 0) && pw().is_some()
+}
+
+/// A window or a screen, being cast.
+pub struct ScreenCast {
     stream: Stream,
     conn: Connection,
     session: OwnedObjectPath,
+    /// The desktop's word that it ended the session: its stream only falls silent.
+    closed: Mutex<MessageStream>,
+    /// The last frame [`ScreenCast::picture`] read, and its size.
+    last: Mutex<(Vec<u8>, usize, usize)>,
     /// Hands the same window back next time without asking.
     pub restore: Option<String>,
 }
 
-impl WindowCast {
+impl ScreenCast {
     /// Asks the desktop for the game's window: without a `restore` it still honours, it asks the
     /// person which, and `ask` runs so that nothing of ours covers the question. Blocks until
     /// they answer.
-    pub fn open(restore: Option<&str>, ask: impl FnOnce() + Send + 'static) -> Result<WindowCast, String> {
+    pub fn window(restore: Option<&str>, ask: impl FnOnce() + Send + 'static) -> Result<ScreenCast, Refused> {
+        Self::open(WINDOW, true, restore, ask)
+    }
+
+    /// Has the person pick any screen or window, afresh each time. Blocks until they answer.
+    pub fn chosen() -> Result<ScreenCast, Refused> {
+        Self::open(MONITOR | WINDOW, false, None, || {})
+    }
+
+    fn open(types: u32, remember: bool, restore: Option<&str>, ask: impl FnOnce() + Send + 'static) -> Result<ScreenCast, Refused> {
         let conn = Connection::session().map_err(e)?;
-        if property(&conn, "AvailableSourceTypes").is_none_or(|t| t & WINDOW == 0) {
-            return Err("this desktop can't share a single window".into()); // i18n-exempt: log only
+        let types = types & property(&conn, "AvailableSourceTypes").unwrap_or(0); // i18n-exempt: D-Bus member
+        if types == 0 {
+            return Err("this desktop can't share that".into()); // i18n-exempt: log only
         }
         let (version, cursors) = (property(&conn, "version").unwrap_or(0), property(&conn, "AvailableCursorModes").unwrap_or(0));
         let unique = format!("vector{}_{}", std::process::id(), Instant::now().elapsed().as_nanos() + u128::from(next()));
@@ -521,14 +679,22 @@ impl WindowCast {
         let session = results.get("session_handle").and_then(|v| String::try_from(v.try_clone().ok()?).ok()).ok_or("no session")?; // i18n-exempt: log only
         let session = OwnedObjectPath::try_from(session).map_err(e)?;
         let path: ObjectPath = session.as_ref();
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface("org.freedesktop.portal.Session")
+            .and_then(|b| b.member("Closed")) // i18n-exempt: D-Bus member
+            .and_then(|b| b.path(path.clone()))
+            .map_err(e)?
+            .build();
+        let closed = MessageIterator::for_match_rule(rule, &conn, None).map_err(e)?.into_inner();
 
         let select = format!("{unique}o");
-        let mut options = HashMap::from([("handle_token", Value::from(select.as_str())), ("types", Value::from(WINDOW)), ("multiple", Value::from(false))]);
+        let mut options = HashMap::from([("handle_token", Value::from(select.as_str())), ("types", Value::from(types)), ("multiple", Value::from(false))]);
         // The pointer drawn into the picture, where the desktop can.
         if cursors & 2 != 0 {
             options.insert("cursor_mode", Value::from(2u32));
         }
-        if version >= 4 {
+        if version >= 4 && remember {
             // Remembered until the person revokes it.
             options.insert("persist_mode", Value::from(2u32));
             if let Some(token) = restore {
@@ -557,28 +723,45 @@ impl WindowCast {
         let reply = conn.call_method(Some(PORTAL), DESKTOP, Some(SCREEN_CAST), "OpenPipeWireRemote", &(&path, &options)).map_err(e)?;
         let fd: zbus::zvariant::OwnedFd = reply.body().deserialize().map_err(e)?;
         let stream = Stream::open(fd.into(), node)?;
-        Ok(WindowCast { stream, conn, session, restore })
+        Ok(ScreenCast { stream, conn, session, closed: Mutex::new(closed), last: Mutex::default(), restore })
     }
 
     /// False once the window closed or the person stopped sharing it.
     pub fn alive(&self) -> bool {
+        let Ok(mut closed) = self.closed.lock() else { return false };
+        if closed.next().now_or_never().is_some() {
+            self.stream.shared.dead.store(true, Ordering::Relaxed);
+        }
         !self.stream.shared.dead.load(Ordering::Relaxed)
     }
 
-    /// Copies the newest picture into `into`: its size, or `None` while there is none. Waits up
-    /// to `wait` for the first.
+    /// Copies the newest picture into `into`, upright: its size, or `None` while there is none.
+    /// Waits up to `wait` for the first.
     pub fn picture(&self, into: &mut Vec<u8>, wait: Duration) -> Option<(usize, usize)> {
-        let shared = &self.stream.shared;
-        let latest = shared.latest.lock().ok()?;
-        let (latest, _) = shared.arrived.wait_timeout_while(latest, wait, |l| l.at.is_none() && self.alive()).ok()?;
-        latest.at?;
+        let mut last = self.last.lock().ok()?;
+        if last.1 == 0 {
+            self.stream.wait(wait);
+        }
+        let (bgra, w, h) = &mut *last;
+        if let Some(size) = self.stream.read(|f| f.upright(bgra)) {
+            (*w, *h) = size;
+        }
+        if *w == 0 {
+            return None;
+        }
         into.clear();
-        into.extend_from_slice(&latest.bgra);
-        Some((latest.w, latest.h))
+        into.extend_from_slice(bgra);
+        Some((*w, *h))
+    }
+
+    /// Reads the next frame that hasn't been read, waiting up to `wait` for one.
+    pub fn next<R>(&self, wait: Duration, read: impl FnOnce(Frame) -> R) -> Option<R> {
+        self.stream.wait(wait);
+        self.stream.read(read)
     }
 }
 
-impl Drop for WindowCast {
+impl Drop for ScreenCast {
     fn drop(&mut self) {
         let _ = self.conn.call_method(Some(PORTAL), &self.session, Some("org.freedesktop.portal.Session"), "Close", &()); // i18n-exempt: D-Bus member
     }
@@ -591,7 +774,7 @@ fn next() -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use super::pod;
+    use super::{Frame, pod};
 
     fn words(pod: &[u64]) -> Vec<u32> {
         pod.iter().flat_map(|w| [*w as u32, (*w >> 32) as u32]).collect()
@@ -605,8 +788,25 @@ mod tests {
             0x438, 0x1, 0x1, 0x4000, 0x4000, 0x20004, 0, 0x28, 0x13, 0x1, 0, 0x8, 0xb, 0x1e, 0x1, 0, 0x1, 0x168, 0x1,
         ];
         assert_eq!(words(&pod::format()), format);
-        assert_eq!(words(&pod::buffers()), [0x30, 0xf, 0x40004, 0x5, 0x6, 0, 0x14, 0x13, 0x4, 0, 0x4, 0x4, 0x6, 0]);
+        assert_eq!(words(&pod::buffers()), [0x60, 0xf, 0x40004, 0x5, 0x1, 0, 0x1c, 0x13, 0x1, 0, 0x4, 0x4, 0x4, 0x3, 0x10, 0, 0x6, 0, 0x14, 0x13, 0x4, 0, 0x4, 0x4, 0x6, 0]);
         assert_eq!(words(&pod::crop()), [0x38, 0xf, 0x40005, 0x6, 0x1, 0, 0x4, 0x3, 0x2, 0, 0x2, 0, 0x4, 0x4, 0x10, 0]);
+        assert_eq!(words(&pod::transform()), [0x38, 0xf, 0x40005, 0x6, 0x1, 0, 0x4, 0x3, 0x8, 0, 0x2, 0, 0x4, 0x4, 0x4, 0]);
+    }
+
+    /// A 3x2 screen as each `wl_output` transform sends it, and upright again.
+    #[test]
+    fn a_turned_frame_comes_out_upright() {
+        // Rows of the frame, by transform: the screen reads "abc" over "def".
+        let frames: [&[&str]; 8] = [&["abc", "def"], &["cf", "be", "ad"], &["fed", "cba"], &["da", "eb", "fc"], &["cba", "fed"], &["ad", "be", "cf"], &["def", "abc"], &["fc", "eb", "da"]];
+        for (turn, rows) in frames.iter().enumerate() {
+            let (w, h) = (rows[0].len(), rows.len());
+            // Red first, and rows padded past their pixels.
+            let data: Vec<u8> = rows.iter().flat_map(|r| r.bytes().flat_map(|c| [c, 1, 2, 9]).chain([0; 8])).collect();
+            let mut out = Vec::new();
+            let size = Frame { data: &data, w, h, stride: w * 4 + 8, bgr: false, turn: turn as u32 }.upright(&mut out);
+            assert_eq!(size, (3, 2), "transform {turn}");
+            assert_eq!(out, b"abcdef".iter().flat_map(|&c| [2, 1, c, 255]).collect::<Vec<_>>(), "transform {turn}");
+        }
     }
 
     #[test]

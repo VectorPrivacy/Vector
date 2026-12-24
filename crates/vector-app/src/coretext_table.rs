@@ -53,6 +53,7 @@
     ("No incoming call to accept", |_| Some(t::core_call_no_incoming_call_accept().to_string())),
     ("No call", |_| Some(t::core_call_no_call().to_string())),
     ("They cannot receive video", |_| Some(t::core_call_they_cannot_receive_video().to_string())),
+    ("Their Vector can't play your video. A newer version can.", |_| Some(t::core_call_their_vector_cannot_play().to_string())),
     ("Screen recording is off for Vector in System Settings", |_| Some(t::core_call_screen_recording_off_vector().to_string())),
     ("not in this call", |_| Some(t::core_voice_not_call().to_string())),
     ("Voice unavailable: {e}", |a| Some(t::core_voice_unavailable(&a[0]).to_string())),

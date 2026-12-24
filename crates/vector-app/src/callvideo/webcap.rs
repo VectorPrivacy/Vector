@@ -48,6 +48,12 @@ pub mod screen {
         Window(u32),
     }
 
+    impl Target {
+        pub fn asks(self) -> bool {
+            false
+        }
+    }
+
     pub struct Source {
         pub target: Target,
         pub name: String,
@@ -61,10 +67,10 @@ pub mod screen {
     }
 
     /// Must run inside the tap: the browser offers its picker only on a user's gesture.
-    pub fn open(_target: Target, _to: Sender<In>) -> Result<Capture, String> {
+    pub fn open(_target: Target, _to: Sender<In>) -> Result<Option<Capture>, String> {
         if !webjs::supported() {
             return Err(crate::t::call_screen_failed().to_string());
         }
-        Ok(handle(webjs::screen(VideoKind::Screen.index() as u32)))
+        Ok(Some(handle(webjs::screen(VideoKind::Screen.index() as u32))))
     }
 }

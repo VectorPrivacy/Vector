@@ -65,6 +65,11 @@ impl Picker {
         let list = self.choices.as_ref()?.as_ref().ok()?;
         list.get(self.selected?)
     }
+
+    /// The desktop asks what to share, so there is nothing to pick from here.
+    pub fn asks(&self) -> bool {
+        self.chosen().is_some_and(|c| c.target.asks())
+    }
 }
 
 pub enum Act {
@@ -137,6 +142,7 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
     let body: AnyElement = match &p.choices {
         None => div().py(px(40.)).text_center().text_color(c(0xb2b2b2)).child(crate::t::call_share_looking()).into_any_element(),
         Some(Err(e)) => div().py(px(40.)).text_center().text_color(c(0xb2b2b2)).child(e.clone()).into_any_element(),
+        Some(Ok(_)) if p.asks() => div().py(px(40.)).text_center().text_color(c(0xb2b2b2)).child(crate::t::call_share_desktop_asks()).into_any_element(),
         Some(Ok(list)) => {
             let group = |title: SharedString, monitors: bool| {
                 let tiles: Vec<AnyElement> = list

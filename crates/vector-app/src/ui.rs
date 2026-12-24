@@ -22227,6 +22227,14 @@ impl VectorApp {
         if self.video.capturing(kind) || self.video.starting[k] {
             return;
         }
+        // Before anything is opened or asked for: it would all be for nothing.
+        if self.live
+            && self.call.live()
+            && let Err(e) = backend::calls::can_send_video()
+        {
+            self.show_toast(&e, cx);
+            return;
+        }
         #[cfg(not(target_family = "wasm"))]
         let opened = {
             if kind == VideoKind::Screen {
@@ -22304,6 +22312,10 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 if let Some(p) = this.screen_pick.as_mut() {
                     p.fill(found);
+                    // The desktop has the only question: straight to it.
+                    if p.asks() && p.sound.is_none() {
+                        this.on_screen_pick(crate::screenpick::Act::Share, cx);
+                    }
                     cx.notify();
                 }
             })
@@ -22343,9 +22355,25 @@ impl VectorApp {
                 if !change {
                     self.video.starting[1] = true;
                 }
-                let told = (self.live && !change).then(|| self.video_backend(1, true));
+                let tell = self.live && !change;
+                // Nobody hears of a share the person may yet decide against.
+                let told = (tell && !target.asks()).then(|| self.video_backend(1, true));
                 cx.spawn(async move |this, cx| {
-                    let cap = cx.background_executor().spawn(async move { open() }).await;
+                    let cap = if target.asks() {
+                        // Its own thread: the pool's would be held for as long as they take.
+                        let (tx, rx) = futures::channel::oneshot::channel();
+                        let asked = crate::thread::Builder::new().name("screen-ask".into()).spawn(move || drop(tx.send(open())));
+                        match asked {
+                            Ok(_) => rx.await.unwrap_or_else(|_| Err(t::call_screen_failed().to_string())),
+                            Err(e) => Err(e.to_string()),
+                        }
+                    } else {
+                        cx.background_executor().spawn(async move { open() }).await
+                    };
+                    let told = match &cap {
+                        Ok(Some(_)) if tell && target.asks() => this.update(cx, |this, _| this.video_backend(1, true)).ok(),
+                        _ => told,
+                    };
                     let told = match (&cap, told) {
                         (Ok(_), Some(rx)) => {
                             rx.await.unwrap_or_else(|_| Err(t::call_not_in_call().to_string()))
@@ -22355,7 +22383,8 @@ impl VectorApp {
                     this.update(cx, |this, cx| {
                         this.video.starting[1] = false;
                         match (cap, told) {
-                            (Ok(cap), Ok(())) => {
+                            (Ok(None), _) => {}
+                            (Ok(Some(cap)), Ok(())) => {
                                 if change {
                                     this.video.replace(VideoKind::Screen, cap);
                                 } else {

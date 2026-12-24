@@ -234,6 +234,19 @@ fn pick_codec(peer_decodes: &[String]) -> Option<VideoCodec> {
         .find(|c| mine.iter().any(|m| m == c.name()) && peer_decodes.iter().any(|p| p == c.name()))
 }
 
+/// The codec to send with, or why there is none: a peer that names only codecs we can't encode
+/// takes video, just not ours. Every v0.6 client takes H.264.
+fn codec_for(peer_decodes: &[String]) -> Result<VideoCodec, String> {
+    pick_codec(peer_decodes).ok_or_else(|| {
+        if peer_decodes.is_empty() { "They cannot receive video" } else { "Their Vector can't play your video. A newer version can." }.into()
+    })
+}
+
+/// Whether the peer can see a picture of ours, before anyone is asked for one.
+pub fn can_send_video() -> Result<(), String> {
+    with_call(|c| codec_for(&c.peer_decodes).map(drop)).unwrap_or(Err("No call".into()))
+}
+
 fn parse_decodes(tag: Option<&str>) -> Vec<String> {
     tag.unwrap_or("")
         .split(',')
@@ -707,7 +720,7 @@ pub async fn set_video(kind: VideoKind, on: bool) -> Result<(), String> {
         let Some(track) = c.video.as_ref() else { return Err("No video track".to_string()) };
         let tracks = c.video_mine.with(kind, on);
         if tracks.any() {
-            let codec = pick_codec(&c.peer_decodes).ok_or("They cannot receive video")?;
+            let codec = codec_for(&c.peer_decodes)?;
             track.set_codec(codec);
         }
         track.set_sending(tracks);
@@ -1338,6 +1351,13 @@ async fn attach(id: &str, conn: Connection, send: SendStream, mut recv: RecvStre
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The two read apart: one can be fixed by an update on their side.
+    #[test]
+    fn a_peer_who_takes_only_other_codecs_is_told_from_one_who_takes_none() {
+        assert_eq!(codec_for(&[]).unwrap_err(), "They cannot receive video");
+        assert!(codec_for(&["av1".to_string()]).unwrap_err().contains("newer version"));
+    }
 
     #[test]
     fn a_call_plays_to_the_ear_from_our_ring_and_out_loud_once_there_is_video() {

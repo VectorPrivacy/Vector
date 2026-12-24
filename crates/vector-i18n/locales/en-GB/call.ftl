@@ -157,6 +157,10 @@ call-their-screen = Their screen
 ## Choosing what to share
 
 call-share-unavailable = Screen sharing is not available on this system
+# On Linux. PipeWire and xdg-desktop-portal are names of programs.
+call-share-needs-portal = Screen sharing on this desktop needs PipeWire and xdg-desktop-portal
+# On Linux, before the desktop shows its own dialog of screens and windows.
+call-share-desktop-asks = Your desktop will ask which screen or window to share.
 call-share-entire-screen = Entire screen
 # $number counts the screens from 1.
 call-share-screen = Screen { $number }

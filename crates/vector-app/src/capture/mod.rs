@@ -7,10 +7,10 @@
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
 pub mod replay;
 
-// The helper's own, built here for its tests.
-#[cfg(all(test, target_os = "linux"))]
+// The helper builds this one too, for a game's window; here it is a call's shared screen.
+#[cfg(target_os = "linux")]
 #[allow(dead_code)]
-mod cast_linux;
+pub mod cast_linux;
 
 use std::cell::RefCell;
 use std::collections::HashMap;

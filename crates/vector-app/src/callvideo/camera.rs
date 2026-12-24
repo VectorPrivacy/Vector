@@ -136,7 +136,7 @@ fn open_facing(kind: VideoKind, _front: bool, to: Sender<In>) -> Result<Capture,
                         failures = 0;
                         let ts_us = clock_us();
                         if let Some(pic) = to_i420(&frame)
-                            && to.send(In::Frame { kind, pic, ts_us }).is_err()
+                            && to.send(In::Frame { kind, pic: Arc::new(pic), ts_us }).is_err()
                         {
                             break;
                         }
@@ -309,7 +309,7 @@ mod android {
         let ts_us = clock_us();
         let Some(pic) = I420::from_planes(yb, ub, vb, y_row.max(0) as usize, uv_row.max(0) as usize, uv_pixel.max(0) as usize, width.max(0) as usize, height.max(0) as usize) else { return };
         let pic = pic.turned(rotation);
-        if to.send(In::Frame { kind, pic, ts_us }).is_err() {
+        if to.send(In::Frame { kind, pic: Arc::new(pic), ts_us }).is_err() {
             feeds(|f| f.remove(&id));
         }
     }

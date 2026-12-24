@@ -143,6 +143,7 @@ core-call-already-call = Already in a call
 core-call-no-incoming-call-accept = No incoming call to accept
 core-call-no-call = No call
 core-call-they-cannot-receive-video = They cannot receive video
+core-call-their-vector-cannot-play = Their Vector can't play your video. A newer version can.
 core-call-screen-recording-off-vector = Screen recording is off for Vector in System Settings
 
 ## Voice channels in a community.

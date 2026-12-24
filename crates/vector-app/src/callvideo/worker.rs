@@ -112,7 +112,7 @@ impl Worker {
             };
             // Of the captures queued meanwhile only the newest of each track is encoded: a
             // backlog means the machine is behind, and old frames would never send in time.
-            let mut frames: [Option<(I420, u64)>; 2] = [None, None];
+            let mut frames: [Option<(Arc<I420>, u64)>; 2] = [None, None];
             let mut msgs = first.into_iter().collect::<Vec<_>>();
             while let Ok(m) = self.rx.try_recv() {
                 msgs.push(m);
@@ -146,7 +146,7 @@ impl Worker {
             }
             for (i, f) in frames.into_iter().enumerate() {
                 if let Some((pic, ts)) = f {
-                    self.on_captured(i, pic, ts);
+                    self.on_captured(i, &pic, ts);
                 }
             }
             if Instant::now() >= next_stats {
@@ -239,7 +239,7 @@ impl Worker {
         }
     }
 
-    fn on_captured(&mut self, i: usize, pic: I420, ts_us: u64) {
+    fn on_captured(&mut self, i: usize, pic: &I420, ts_us: u64) {
         if !self.out[i].is_on() {
             return;
         }
@@ -418,7 +418,7 @@ mod tests {
         w.set_rate(VideoKind::Screen, Rate { kbps: 800, width: 640, height: 360, fps: 30 });
         let mut turn = |t: usize| {
             w.preview_at = [None, None];
-            w.on_captured(1, gradient(640, 360, t * 4), t as u64 * 40_000);
+            w.on_captured(1, &gradient(640, 360, t * 4), t as u64 * 40_000);
             while let Ok(b) = core_rx.try_recv() {
                 w.on_link(&b);
             }
@@ -446,7 +446,7 @@ mod tests {
         w.start_capture(VideoKind::Camera, 30, 800);
         w.set_rate(VideoKind::Camera, Rate { kbps: 800, width: 640, height: 360, fps: 30 });
         for t in 0..10 {
-            w.on_captured(0, gradient(1280, 720, t * 4), t as u64 * 40_000);
+            w.on_captured(0, &gradient(1280, 720, t * 4), t as u64 * 40_000);
         }
         let mut sent = Vec::new();
         while let Ok(b) = core_rx.try_recv() {
@@ -466,7 +466,7 @@ mod tests {
         // A bitrate step on the same rung size carries on from the running encoder.
         w.set_rate(VideoKind::Camera, Rate { kbps: 500, width: 640, height: 360, fps: 24 });
         for t in 10..20 {
-            w.on_captured(0, gradient(1280, 720, t * 4), t as u64 * 45_000);
+            w.on_captured(0, &gradient(1280, 720, t * 4), t as u64 * 45_000);
         }
         let mut after = 0;
         while let Ok(b) = core_rx.try_recv() {

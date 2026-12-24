@@ -28,6 +28,7 @@ mod overlay_layer;
 
 #[cfg(target_os = "linux")]
 #[path = "../capture/cast_linux.rs"]
+#[allow(dead_code)]
 mod cast;
 
 #[cfg(target_os = "linux")]
