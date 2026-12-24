@@ -3,9 +3,9 @@
 
 ## Pages
 
-community-settings-page-overview = جائزہ
+community-settings-page-overview = خلاصہ
 community-settings-page-relays = ریلے
-community-settings-page-roles = رول
+community-settings-page-roles = رولز
 community-settings-page-bans = پابندیاں
 community-settings-page-audit = سرگرمی کا ریکارڈ
 
@@ -14,7 +14,7 @@ community-settings-page-audit = سرگرمی کا ریکارڈ
 community-settings-section-identity = آئیکن اور نام
     .keys = آئیکن اوتار لوگو تصویر نام عنوان نام بدلیں icon avatar logo picture image name title rename
 community-settings-section-banner = بینر
-    .keys = بینر کور ہیڈر پس منظر تصویر banner cover header art background picture image
+    .keys = بینر کور ہیڈر بیک گراؤنڈ تصویر banner cover header art background picture image
 community-settings-section-description = تفصیل
     .keys = تفصیل تعارف بارے خلاصہ description about bio summary
 community-settings-section-system-messages = خودکار پیغامات
@@ -27,7 +27,7 @@ community-settings-section-voice-relays = وائس ریلے
     .keys = وائس ریلے آواز کال voice relays iroh calls audio
 community-settings-section-ban-list = پابندی والے اراکین
     .keys = پابندی پابندیاں پابندی شدہ پابندی ہٹائیں بین بلاک خارج bans banned unban blocked removed
-community-settings-section-audit-list = آڈٹ لاگ
+community-settings-section-audit-list = سرگرمی کا ریکارڈ
     .keys = سرگرمی کا ریکارڈ آڈٹ لاگ تاریخ تبدیلیاں کارروائیاں کس نے کب audit log history changes actions who when record
 
 ## Checking a relay address as it's added
@@ -45,7 +45,7 @@ community-settings-voice-relays-max = { $count ->
 ## Overview
 
 # A tag on an icon or banner picked but not saved yet
-community-settings-new = نیا
+community-settings-new = نئے
 community-settings-add-banner = بینر شامل کریں
 community-settings-no-banner = کوئی بینر نہیں
 community-settings-change-icon = آئیکن بدلیں
@@ -73,7 +73,7 @@ community-settings-relays-lede = اس کمیونٹی کے سب پیغامات، 
 community-settings-relays-hint = نئے ریلے کو پہلے جانچا جاتا ہے اور کمیونٹی کی پوری ہسٹری اس پر رکھی جاتی ہے، پھر سب وہاں جاتے ہیں۔ پرانے ریلے اراکین کو نیا پتہ بتا دیتے ہیں۔
 # Tag on a relay that asks members to sign in before reading. Shown in capitals.
 community-settings-relay-auth = AUTH
-community-settings-voice-relays-lede = وائس چینلز انہی ریلے کے ذریعے چلتے ہیں، اینڈ ٹو اینڈ انکرپٹڈ۔ ہر ریلے کو پتہ چلتا ہے کہ کال کرنے والے کہاں سے جڑے ہیں۔
+community-settings-voice-relays-lede = وائس چینلز انہی ریلے کے ذریعے چلتے ہیں، اینڈ ٹو اینڈ انکرپٹڈ۔ ہر ریلے کو پتہ چلتا ہے کہ کال کرنے والے کہاں سے کنیکٹ ہیں۔
 
 ## Bans
 
@@ -119,7 +119,7 @@ community-settings-saving-progress = محفوظ ہو رہا ہے { $percent }%
 community-settings-saving = محفوظ ہو رہا ہے...
 community-settings-save-before-closing = بند کرنے سے پہلے تبدیلیاں محفوظ کریں یا واپس کریں
 community-settings-unsaved = کچھ تبدیلیاں محفوظ نہیں ہوئیں
-community-settings-reset = ری سیٹ
+community-settings-reset = واپس کریں
 community-settings-save = تبدیلیاں محفوظ کریں
 
 # The title over the pages when the community has no name
@@ -144,7 +144,7 @@ community-settings-leave-failed = چھوڑی نہیں جا سکی
 ## Relays
 
 community-settings-auth-title = یہ ریلے AUTH استعمال کرتا ہے
-community-settings-auth-text = AUTH والے ریلے ہر ایپ سے کہتے ہیں کہ اپنی Nostr کلید سے سائن اِن کرے۔ Vector آپ کے نام سے سائن اِن کرتا ہے، اس لیے ایسا ریلے ہر بار آپ کے npub کو اس کمیونٹی سے جوڑ سکتا ہے۔ AUTH نہ ہو تو ریلے کو صرف Concord کی گمنام کلیدیں نظر آتی ہیں۔
+community-settings-auth-text = AUTH والے ریلے ہر ایپ سے کہتے ہیں کہ اپنی Nostr کلید سے لاگ اِن کرے۔ Vector آپ کے نام سے لاگ اِن کرتا ہے، اس لیے ایسا ریلے ہر بار آپ کے npub کو اس کمیونٹی سے جوڑ سکتا ہے۔ AUTH نہ ہو تو ریلے کو صرف Concord کی گمنام کلیدیں نظر آتی ہیں۔
 
     تیز کنکشن اور زیادہ رازداری کے لیے AUTH کے بغیر ریلے استعمال کریں۔
 # $max is the most relays a community can have.
@@ -194,6 +194,6 @@ community-settings-caution-i2p-last = { $count ->
 
 community-art-upload-stopped = اپ لوڈ رک گیا
 community-art-icon-failed = آئیکن نہیں بدلا جا سکا
-community-art-pick-icon = کمیونٹی آئیکن چنیں
-community-art-pick-image = تصویر چنیں
+community-art-pick-icon = کمیونٹی آئیکن منتخب کریں
+community-art-pick-image = تصویر منتخب کریں
 community-art-unreadable = وہ تصویر نہیں کھل سکی

@@ -2,23 +2,23 @@
 
 notify-new-message = نیا پیغام
 notify-someone = کوئی
-notify-you-have-a-new-message = آپ کو نیا پیغام ملا ہے
-notify-web-offer-text = جب Vector پس منظر میں ہو تو پیغام آنے پر یہ آپ کو مطلع کر سکتا ہے۔<br><br>آپ یہ بعد میں ترتیبات میں بدل سکتے ہیں۔
+notify-you-have-a-new-message = آپ کے لیے نیا پیغام
+notify-web-offer-text = Vector بیک گراؤنڈ میں ہو تب بھی آپ کو نئے پیغام کی اطلاع دے سکتا ہے۔<br><br>یہ بعد میں ترتیبات میں بدلا جا سکتا ہے۔
 notify-web-allow = اجازت دیں
 
 notify-settings = اطلاعات کی ترتیبات
-notify-unavailable = اطلاعات کی ترتیبات دستیاب نہیں
-notify-level-all = تمام پیغامات
-notify-level-mentions = ذکر
+notify-unavailable = اطلاعات کی ترتیبات نہیں کھل سکیں
+notify-level-all = سب پیغامات
+notify-level-mentions = صرف مینشنز
 notify-level-nothing = کچھ نہیں
-notify-use-default = کمیونٹی کی طے شدہ ترتیب استعمال کریں ({ $level })
+notify-use-default = کمیونٹی والی ترتیب ({ $level })
 notify-everyone-allow = اجازت دیں
-notify-everyone-suppress = روکیں
+notify-everyone-suppress = نظر انداز کریں
 notify-everyone-off = ایپ کی ترتیبات میں بند ہے
-notify-mute = خاموش کریں
-notify-muted = خاموش
-notify-unmute = خاموشی ختم کریں
-notify-muted-by-community = کمیونٹی نے خاموش کیا ہے
+notify-mute = میوٹ کریں
+notify-muted = میوٹ ہے
+notify-unmute = میوٹ ختم کریں
+notify-muted-by-community = کمیونٹی کی طرف سے میوٹ ہے
 notify-muted-until = { $time } تک
 notify-mute-minutes = { $count ->
     [one] { $count } منٹ کے لیے

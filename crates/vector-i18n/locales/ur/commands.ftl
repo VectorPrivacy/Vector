@@ -9,11 +9,15 @@ command-gradient-to = آخر کا رنگ: نام یا #hex
 command-colour = پیغام ایک رنگ میں بھیجیں
 command-colour-arg = اس کا رنگ: نام یا #hex
 command-time = ایسا وقت جو ہر کسی کو اپنے ٹائم زون میں نظر آئے
-command-time-arg = جیسے “friday 8pm” یا “in 2 hours”
+command-time-arg = جیسے ”friday 8pm“ یا ”in 2 hours“
 command-face = اپنے پیغام میں { $face } شامل کریں
 command-coinflip = ٹاس کریں: ہیڈ یا ٹیل
 command-coinflip-heads = 🪙 ٹاس: **ہیڈ**
 command-coinflip-tails = 🪙 ٹاس: **ٹیل**
+command-translate = پیغام کا ترجمہ کریں، پھر بھیجنے سے پہلے دیکھ لیں
+command-translate-language = زبان کا نام یا کوڈ، جیسے ”ja” یا “German“
+command-translate-text = کس بات کا ترجمہ کرنا ہے
+command-translate-unknown = /translate: Vector ”{ $language }“ میں ترجمہ نہیں کر سکتا
 
 command-arg-too-long = ”{ $name }“ بہت لمبا ہے (زیادہ سے زیادہ 1024 حروف)
 command-arg-whole-number = ”{ $name }“ میں پورا عدد لکھیں

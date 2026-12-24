@@ -48,6 +48,7 @@ call-quality-excellent = بہترین
 call-quality-good = اچھا
 call-quality-fair = گزارا
 call-quality-poor = کمزور
+call-weak-connection = کنکشن سست ہے یا آواز کٹ رہی ہے
 
 call-your-voice = آپ کی آواز
 call-processing = آواز کی بہتری
@@ -73,7 +74,7 @@ call-bitrate-full = پورا معیار
 
 call-graph-measuring = کنکشن دیکھا جا رہا ہے…
 call-graph-delay = تاخیر، زیادہ سے زیادہ { $ms } ms
-call-graph-lost = ضائع آڈیو
+call-graph-lost = کٹی ہوئی آواز
 call-graph-now = ابھی
 call-graph-ago = { $seconds } سیکنڈ پہلے
 call-graph-lost-none = کچھ ضائع نہیں ہوا
@@ -109,6 +110,8 @@ call-window = ونڈو
 call-window-change = بدلیں…
 call-sound = آواز
 call-sound-sharing = شیئر ہو رہی ہے
+call-share-window-audio = ونڈو کی آواز بھی شیئر کریں
+call-share-system-audio = سسٹم کی آواز بھی شیئر کریں
 call-sound-not-shared = شیئر نہیں ہو رہی
 call-sound-permission = سسٹم کی اجازت چاہیے
 call-sound-unavailable = اس ونڈو کی آواز نہیں لی جا سکتی
@@ -116,6 +119,8 @@ call-their-camera = ان کا کیمرا
 call-their-screen = ان کی اسکرین
 
 call-share-unavailable = اس سسٹم پر اسکرین شیئر نہیں ہو سکتی
+call-share-needs-portal = یہاں اسکرین شیئر کرنے کے لیے PipeWire اور xdg-desktop-portal چاہییں
+call-share-desktop-asks = آپ کا سسٹم پوچھے گا کہ کون سی اسکرین یا ونڈو شیئر کرنی ہے۔
 call-share-entire-screen = پوری اسکرین
 call-share-screen = اسکرین { $number }
 call-share-window = { $title } — { $app }

@@ -1,6 +1,6 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
-audit-family-all = تمام اقدامات
+audit-family-all = سب اقدامات
 audit-family-community = کمیونٹی
 audit-family-roles = رولز
 audit-family-members = اراکین
@@ -72,7 +72,7 @@ audit-voice-disconnect = { $actor } نے { $member } کو { $channel } سے نک
 audit-unknown = { $actor } نے تبدیلی کی
 
 audit-view-chat = ٹیکسٹ
-audit-view-voice = صوتی
+audit-view-voice = وائس
 audit-view-forum = فورم
 audit-colour-none = کوئی نہیں
 audit-detail-rename = نام: { $old } ← { $new }

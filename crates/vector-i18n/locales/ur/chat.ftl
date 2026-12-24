@@ -45,6 +45,14 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> نے پن بدلے
    *[other] <b>{ $name }</b> نے { $count } بار پن بدلے
 }
+system-hide-title = { $count ->
+    [one] یہ سسٹم پیغام چھپائیں؟
+   *[other] یہ { $count } سسٹم پیغامات چھپائیں؟
+}
+system-hide-text = { $count ->
+    [one] یہ سسٹم پیغام کمیونٹی میں سب کے لیے ہمیشہ کے لیے چھپ جائے گا۔ یہ واپس نہیں ہو سکتا۔
+   *[other] یہ سسٹم پیغامات کمیونٹی میں سب کے لیے ہمیشہ کے لیے چھپ جائیں گے۔ یہ واپس نہیں ہو سکتا۔
+}
 system-timer-set = <b>{ $name }</b> نے خودکار ڈیلیٹ ٹائمر { $duration } پر رکھا
 system-timer-off = <b>{ $name }</b> نے خودکار ڈیلیٹ ٹائمر بند کر دیا
 system-via-tip = { $name } کا دعوتی لنک
@@ -68,7 +76,7 @@ block-user-title = صارف کو بلاک کریں
 block-user-text = کیا آپ واقعی اس صارف کو بلاک کرنا چاہتے ہیں؟ ان کے ڈائریکٹ میسجز آپ کو نہیں ملیں گے۔
 
 chat-notify-failed = اطلاعات کی ترتیبات
-chat-mute-failed = خاموش
+chat-mute-failed = میوٹ کریں
 
 unread-jump-syncing = سنک ہو رہا ہے…
 unread-jump-syncing-percent = سنک ہو رہا ہے… { $percent }%
@@ -84,6 +92,8 @@ unblock-user-title = صارف کا بلاک ہٹائیں
 unblock-user-text = کیا آپ واقعی { $name } کا بلاک ہٹانا چاہتے ہیں؟
 request-accept-failed = قبول نہیں ہو سکا
 wallpaper-remove-failed = وال پیپر نہیں ہٹا
+self-destruct-share-failed = خودکار ڈیلیٹ ٹائمر نہیں بدلا
+self-destruct-unshared = { $name } کے تازہ پیغام پر ٹائمر نہیں لگا۔ شاید ان کی ایپ میں یہ ٹائمر ابھی نہیں ہے۔
 wallpaper-processing = تصویر تیار ہو رہی ہے...
 wallpaper-bad-image = یہ تصویر استعمال نہیں ہو سکی
 wallpaper-edit-mode = آپ ترمیم کر رہے ہیں
@@ -97,7 +107,7 @@ chat-notes = نوٹس
 chat-notes-subtitle = خود کے لیے انکرپٹڈ نوٹس
 chat-call = کال
 chat-options = چیٹ کے اختیارات
-chat-menu-self-destruct = خودکار حذف ٹائمر
+chat-menu-self-destruct = خودکار ڈیلیٹ ٹائمر
 chat-menu-auto-translate = خودکار ترجمہ
 chat-menu-edit-channel = چینل میں ترمیم کریں
 chat-menu-wallpaper-change = وال پیپر بدلیں

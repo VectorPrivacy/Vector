@@ -8,7 +8,7 @@ moderation-title = ماڈریشن
 # Stands in for a community with no name
 moderation-unnamed = کمیونٹی
 # $epoch is the community's key generation, a number.
-moderation-epoch = دور { $epoch }
+moderation-epoch = کلید نمبر { $epoch }
 moderation-close = بند کریں
 moderation-tab-members = اراکین
 moderation-tab-policies = پالیسیاں
@@ -32,59 +32,59 @@ moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractio
 
 # $count is how many accounts look like raiders.
 moderation-raid = { $count ->
-    [one] یلغار: { $count } اکاؤنٹ نشان زد۔
-   *[other] یلغار: { $count } اکاؤنٹس نشان زد۔
+    [one] یلغار: { $count } مشکوک اکاؤنٹ۔
+   *[other] یلغار: { $count } مشکوک اکاؤنٹس۔
 }
 # $count is how many accounts posted the same thing, $sample the start of what they posted.
-moderation-raid-cohort = { $count } نے “{ $sample }” پوسٹ کیا۔
+moderation-raid-cohort = { $count } نے لکھا: ”{ $sample }“
 # $count is how many joined, $span how close together, such as 3m.
-moderation-raid-burst = { $count } ایک دوسرے کے { $span } کے اندر شامل ہوئے۔
-moderation-raid-unticked = وہ بغیر نشان کے شروع ہوتے ہیں، یعنی وہی ہٹائے جا رہے ہیں۔
-moderation-publishing = شائع ہو رہا ہے۔ مکمل ہونے تک اسے کھلا رکھیں۔
+moderation-raid-burst = { $count } لوگ { $span } کے اندر اندر شامل ہوئے۔
+moderation-raid-unticked = ان پر پہلے سے نشان نہیں لگا، یعنی یہی نکالے جائیں گے۔
+moderation-publishing = بھیجا جا رہا ہے۔ پورا ہونے تک اسے کھلا رکھیں۔
 
 ## Counts across the top, shown in capitals
 
 moderation-stat-members = اراکین
-moderation-stat-trusted = قابلِ اعتماد
-moderation-stat-staff = عملہ
-moderation-stat-flagged = نشان زد
+moderation-stat-trusted = بھروسے والے
+moderation-stat-staff = ٹیم
+moderation-stat-flagged = مشکوک
 
 ## The member list
 
 moderation-filter-all = سب
-moderation-filter-removing = ہٹائے جا رہے
-moderation-filter-staying = رہ رہے
-moderation-kept-note = بطورِ ڈیفالٹ سب رکھے جاتے ہیں۔ اگلی تبدیلی پر کسی کو کاٹنے کے لیے اس کا نشان ہٹائیں۔
+moderation-filter-removing = نکل رہے ہیں
+moderation-filter-staying = رہیں گے
+moderation-kept-note = شروع میں سب رکھے جاتے ہیں۔ اگلی بار کلیدیں بدلتے وقت جسے نکالنا ہو، اس کا نشان ہٹا دیں۔
 moderation-no-match = کوئی رکن نہیں ملا۔
 # A member's protection, when the reason isn't given
 moderation-protected = محفوظ
 # Badges beside a member, shown in capitals
 moderation-badge-owner = مالک
 moderation-badge-you = آپ
-moderation-badge-staff = عملہ
-moderation-badge-regular = باقاعدہ
-moderation-badge-check = جانچیں
+moderation-badge-staff = ٹیم
+moderation-badge-regular = پرانا رکن
+moderation-badge-check = دیکھ لیں
 # How long a member has been here. $age is short, such as 3d. The <b> part is emphasised.
-moderation-meta-here = یہاں <b>{ $age }</b> سے
-moderation-meta-age-unknown = مدت نامعلوم
+moderation-meta-here = <b>{ $age }</b> سے یہاں
+moderation-meta-age-unknown = معلوم نہیں کب سے
 # How many messages a member has sent. The <b> part is emphasised.
 moderation-meta-messages = { $count ->
     [one] <b>{ $count }</b> پیغام
    *[other] <b>{ $count }</b> پیغامات
 }
 # How many of a member's messages differ from each other. The <b> part is emphasised.
-moderation-meta-distinct = <b>{ $count }</b> مختلف
+moderation-meta-distinct = <b>{ $count }</b> الگ الگ
 # $label is the name of the invite link they joined through.
-moderation-meta-via = { $label } کے ذریعے
+moderation-meta-via = { $label } سے آیا
 
 ## The footer
 
 # $count is how many members stay. The <b> part is emphasised.
-moderation-staying = <b>{ $count }</b> رہ رہے
+moderation-staying = <b>{ $count }</b> رہیں گے
 # $count is how many members are being removed. The <b> part is emphasised.
-moderation-removing = <b>{ $count }</b> ہٹائے جا رہے
+moderation-removing = <b>{ $count }</b> نکلیں گے
 # How full the banlist is. $count is how many are banned, $max the most it holds.
-moderation-banlist = پابندی کی فہرست { $count }/{ $max }
+moderation-banlist = پابندیاں { $count }/{ $max }
 # $count is how many live invite links there are.
 moderation-revoke = { $count ->
     [one] { $count } دعوت منسوخ کریں
@@ -92,45 +92,45 @@ moderation-revoke = { $count ->
 }
 moderation-no-invites = کوئی دعوتی لنک نہیں
 # $count is how many members are being removed.
-moderation-remove-rotate = { $count } ہٹائیں اور کلیدیں بدلیں
+moderation-remove-rotate = { $count } کو نکالیں اور کلیدیں بدلیں
 moderation-rotate = کلیدیں بدلیں
 # $count is how many members are being banned.
 moderation-ban-rotate-count = { $count } پر پابندی لگائیں اور کلیدیں بدلیں
 moderation-ban-rotate = پابندی لگائیں اور کلیدیں بدلیں
 # $max is the most the banlist holds, $room how many places are left.
 moderation-banlist-full = { $room ->
-    [one] پابندی کی فہرست میں { $max } کی گنجائش ہے؛ صرف { $room } جگہ خالی ہے۔ اس کے بجائے کلیدیں بدلیں: اس کی کوئی حد نہیں۔
-   *[other] پابندی کی فہرست میں { $max } کی گنجائش ہے؛ صرف { $room } جگہیں خالی ہیں۔ اس کے بجائے کلیدیں بدلیں: اس کی کوئی حد نہیں۔
+    [one] پابندی کی فہرست میں { $max } لوگ آ سکتے ہیں؛ بس { $room } جگہ باقی ہے۔ اس کے بجائے کلیدیں بدلیں: اس کی کوئی حد نہیں۔
+   *[other] پابندی کی فہرست میں { $max } لوگ آ سکتے ہیں؛ بس { $room } جگہیں باقی ہیں۔ اس کے بجائے کلیدیں بدلیں: اس کی کوئی حد نہیں۔
 }
 
 ## Confirming an action
 
-moderation-revoke-title = ہر دعوتی لنک منسوخ کریں
+moderation-revoke-title = سب دعوتی لنک منسوخ کریں
 # $count is how many public invite links there are.
 moderation-revoke-text = { $count ->
-    [one] عوامی دعوتی لنک ختم کریں؟ اسے رکھنے والا کوئی بھی اب شامل نہیں ہو سکے گا۔ موجودہ اراکین پر کوئی اثر نہیں پڑتا۔
-   *[other] تمام { $count } عوامی دعوتی لنکس ختم کریں؟ انہیں رکھنے والا کوئی بھی اب شامل نہیں ہو سکے گا۔ موجودہ اراکین پر کوئی اثر نہیں پڑتا۔
+    [one] عوامی دعوتی لنک بند کریں؟ اس لنک سے اب کوئی شامل نہیں ہو سکے گا۔ موجودہ اراکین پر کوئی اثر نہیں پڑے گا۔
+   *[other] سب { $count } عوامی دعوتی لنک بند کریں؟ ان سے اب کوئی شامل نہیں ہو سکے گا۔ موجودہ اراکین پر کوئی اثر نہیں پڑے گا۔
 }
-moderation-remove-title = اراکین کو ہٹائیں اور کلیدیں بدلیں
+moderation-remove-title = اراکین کو نکالیں اور کلیدیں بدلیں
 # $count is how many members are removed, $kept how many remain.
 moderation-remove-text = { $count ->
-    [one] { $count } رکن کو کمیونٹی سے ہٹائیں، پھر نیا دور بنائیں جس کی پیروی صرف باقی { $kept } کر سکیں۔ وہ سب کی اراکین کی فہرست سے نکل جاتا ہے اور رسائی کھو دیتا ہے، پابندی لگائے بغیر۔
-   *[other] { $count } اراکین کو کمیونٹی سے ہٹائیں، پھر نیا دور بنائیں جس کی پیروی صرف باقی { $kept } کر سکیں۔ وہ سب کی اراکین کی فہرست سے نکل جاتے ہیں اور رسائی کھو دیتے ہیں، پابندی لگائے بغیر۔
+    [one] { $count } رکن کمیونٹی سے نکل جائے گا اور نئی کلیدیں صرف باقی { $kept } کو ملیں گی۔ وہ سب کی فہرست سے ہٹ جائے گا اور کچھ نہیں پڑھ سکے گا، مگر اس پر پابندی نہیں لگے گی۔
+   *[other] { $count } اراکین کمیونٹی سے نکل جائیں گے اور نئی کلیدیں صرف باقی { $kept } کو ملیں گی۔ وہ سب کی فہرست سے ہٹ جائیں گے اور کچھ نہیں پڑھ سکیں گے، مگر ان پر پابندی نہیں لگے گی۔
 }
 # $count is how many members are removed.
-moderation-remove-slow = یہ ہر رکن کے لیے ایک ہٹانا شائع کرتا ہے، اس لیے { $count } میں کچھ وقت لگے گا۔
+moderation-remove-slow = ہر رکن کو الگ الگ نکالنا ہوتا ہے، اس لیے { $count } میں کچھ دیر لگے گی۔
 moderation-rotate-title = کلیدیں بدلیں
-moderation-rotate-text = کمیونٹی میں اس وقت موجود سب کے لیے نیا دور بنائیں۔ اسے تب استعمال کریں جب کوئی دعوتی لنک لیک ہو گیا ہو لیکن اراکین سب اصلی ہوں۔
+moderation-rotate-text = کمیونٹی میں موجود سب لوگوں کو نئی کلیدیں ملیں گی۔ یہ تب کریں جب دعوتی لنک باہر نکل گیا ہو مگر اراکین سب اصلی ہوں۔
 # $count is how many invite links still work.
 moderation-links-live = { $count ->
-    [one] 1 دعوتی لنک اب بھی فعال ہے۔ اسے رکھنے والا کوئی بھی اس کے فوراً بعد دوبارہ شامل ہو سکتا ہے۔ پہلے اسے منسوخ کریں۔
-   *[other] { $count } دعوتی لنکس اب بھی فعال ہیں۔ انہیں رکھنے والا کوئی بھی اس کے فوراً بعد دوبارہ شامل ہو سکتا ہے۔ پہلے انہیں منسوخ کریں۔
+    [one] 1 دعوتی لنک ابھی چل رہا ہے۔ اس کے بعد بھی کوئی اس لنک سے فوراً واپس آ سکتا ہے۔ پہلے اسے منسوخ کریں۔
+   *[other] { $count } دعوتی لنک ابھی چل رہے ہیں۔ اس کے بعد بھی کوئی ان سے فوراً واپس آ سکتا ہے۔ پہلے انہیں منسوخ کریں۔
 }
 moderation-ban-title = پابندی لگائیں اور کلیدیں بدلیں
 # $count is how many members are banned.
 moderation-ban-text = { $count ->
-    [one] { $count } رکن پر پابندی لگائیں اور اس کے گرد کلیدیں بدلیں۔ وہ پابندی کی فہرست میں شامل ہو جاتا ہے، ہر رول سے محروم ہو جاتا ہے، اور پابندی ہٹنے تک دوبارہ شامل نہیں ہو سکتا۔
-   *[other] { $count } اراکین پر پابندی لگائیں اور ان کے گرد کلیدیں بدلیں۔ وہ پابندی کی فہرست میں شامل ہو جاتے ہیں، ہر رول سے محروم ہو جاتے ہیں، اور پابندی ہٹنے تک دوبارہ شامل نہیں ہو سکتے۔
+    [one] { $count } رکن پر پابندی لگے گی اور باقی سب کو نئی کلیدیں ملیں گی۔ اس کے رولز ختم ہو جائیں گے اور پابندی ہٹنے تک وہ واپس نہیں آ سکے گا۔
+   *[other] { $count } اراکین پر پابندی لگے گی اور باقی سب کو نئی کلیدیں ملیں گی۔ ان کے رولز ختم ہو جائیں گے اور پابندی ہٹنے تک وہ واپس نہیں آ سکیں گے۔
 }
 
 ## Progress and results
@@ -142,28 +142,28 @@ moderation-revoked = { $count ->
    *[other] { $count } دعوتی لنکس منسوخ ہوئے
 }
 # $count is how many were revoked, $failed how many couldn't be.
-moderation-revoked-some = { $count } منسوخ ہوئے، { $failed } ناکام
+moderation-revoked-some = { $count } منسوخ ہو گئے، { $failed } نہیں ہو سکے
 moderation-revoke-failed = منسوخ نہیں ہو سکا
 # $count is how many members are being banned.
 moderation-banning = { $count } پر پابندی لگ رہی ہے…
 # $done is how many have been removed so far, $total how many in all.
-moderation-removing-progress = { $done }/{ $total } ہٹائے جا رہے ہیں
+moderation-removing-progress = نکالے جا رہے ہیں: { $done }/{ $total }
 # $percent is how far it has got.
-moderation-removing-percent = { $percent }% — مکمل ہونے تک اسے کھلا رکھیں۔
+moderation-removing-percent = { $percent }%۔ پورا ہونے تک اسے کھلا رکھیں۔
 moderation-rotating = کلیدیں بدلی جا رہی ہیں…
 # $count is how many members were banned.
-moderation-banned = { $count } پر پابندی لگی اور کلیدیں بدل دی گئیں۔
+moderation-banned = { $count } پر پابندی لگ گئی اور کلیدیں بدل گئیں۔
 # $count is how many members were removed.
-moderation-removed = { $count } ہٹائے گئے اور کلیدیں بدل دی گئیں۔
+moderation-removed = { $count } نکال دیے گئے اور کلیدیں بدل گئیں۔
 # $count is how many members were removed, $refused how many refused it.
-moderation-removed-refused = { $count } ہٹائے گئے اور کلیدیں بدل دی گئیں۔ { $refused } نے انکار کیا۔
-moderation-rotated = کلیدیں بدل دی گئیں۔
+moderation-removed-refused = { $count } نکال دیے گئے اور کلیدیں بدل گئیں۔ { $refused } نہیں نکالے جا سکے۔
+moderation-rotated = کلیدیں بدل گئیں۔
 moderation-ban-failed = پابندی نہیں لگ سکی
-moderation-ban-unrotated = پابندی لگ گئی، لیکن کلیدیں نہیں بدلیں
+moderation-ban-unrotated = پابندی لگ گئی، مگر کلیدیں نہیں بدلیں
 # $count is how many were banned.
 moderation-ban-unrotated-text = { $count ->
-    [one] { $count } اکاؤنٹ پر پابندی ہے اور وہ پوسٹ نہیں کر سکتا۔ اس کے پاس اب بھی موجودہ کلید ہے اور وہ کلیدیں بدلنے تک پڑھ سکتا ہے۔ مکمل کرنے کے لیے کلیدیں بدلیں استعمال کریں۔
-   *[other] { $count } اکاؤنٹس پر پابندی ہے اور وہ پوسٹ نہیں کر سکتے۔ ان کے پاس اب بھی موجودہ کلید ہے اور وہ کلیدیں بدلنے تک پڑھ سکتے ہیں۔ مکمل کرنے کے لیے کلیدیں بدلیں استعمال کریں۔
+    [one] { $count } اکاؤنٹ پر پابندی ہے اور وہ کچھ نہیں لکھ سکتا۔ مگر اس کے پاس ابھی کی کلید ہے، اس لیے کلیدیں بدلنے تک وہ سب کچھ پڑھ سکتا ہے۔ کام پورا کرنے کے لیے ”کلیدیں بدلیں“ دبائیں۔
+   *[other] { $count } اکاؤنٹس پر پابندی ہے اور وہ کچھ نہیں لکھ سکتے۔ مگر ان کے پاس ابھی کی کلید ہے، اس لیے کلیدیں بدلنے تک وہ سب کچھ پڑھ سکتے ہیں۔ کام پورا کرنے کے لیے ”کلیدیں بدلیں“ دبائیں۔
 }
-moderation-remove-failed = ہٹانا مکمل نہیں ہو سکا
-moderation-no-data = ماڈریشن کا کوئی ڈیٹا نہیں۔
+moderation-remove-failed = نکالنے کا کام پورا نہیں ہو سکا
+moderation-no-data = ابھی دیکھنے کو کچھ نہیں۔

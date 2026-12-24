@@ -57,7 +57,7 @@ community-nickname-failed = نک نیم نہیں لگ سکا
 community-invalid-invite = دعوت کام نہیں کر رہی
 community-invalid-invite-text = یہ دعوتی لنک نہیں کھل سکا۔
 # $error is why, as the relays gave it.
-community-invalid-invite-why = یہ دعوتی لنک لوڈ نہیں ہو سکا۔
+community-invalid-invite-why = یہ دعوتی لنک نہیں کھل سکا۔
 
     { $error }
 community-invite-loading = کمیونٹی کی دعوت لوڈ ہو رہی ہے…
@@ -113,7 +113,7 @@ community-departed = جانے کے بعد لکھ رہے ہیں
 community-unannounced = شامل ہونے کی اطلاع نہیں آئی
 community-members-loading = اراکین لوڈ ہو رہے ہیں…
 community-members-quiet = ابھی کسی نے کچھ نہیں لکھا۔ جو لکھے گا وہ یہاں نظر آئے گا۔
-community-members-no-matches = کوئی نتیجہ نہیں۔
+community-members-no-matches = کچھ نہیں ملا۔
 
 ## An invite to a community
 

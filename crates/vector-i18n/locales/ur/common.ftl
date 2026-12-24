@@ -7,6 +7,7 @@ dialog-close = بند کریں
 dialog-open = کھولیں
 dialog-rename = نام بدلیں
 dialog-save = محفوظ کریں
+dialog-shift-skip = مشورہ: Shift دبا کر کلک کریں تو یہ سوال نہیں آئے گا۔
 
 window-minimize = چھوٹا کریں
 window-restore = پہلے والا سائز
@@ -78,4 +79,7 @@ community-unnamed = کمیونٹی
 picker-filter-images = تصاویر
 picker-filter-image = تصویر
 picker-filter-audio = آڈیو فائلیں
+picker-filter-program = پروگرام
 picker-filter-files = فائلیں
+select-search = تلاش کریں
+select-no-match = کچھ نہیں ملا
