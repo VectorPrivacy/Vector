@@ -361,7 +361,10 @@ mod tests {
             });
             div()
                 .size_full()
-                .child(div().id("chat").size_full().on_scroll(move |_, _, _| chat.borrow_mut().chat_pans += 1))
+                .child(div().id("chat").size_full().on_scroll(move |e, _, _| {
+                    // A fling still coasting from the last swipe may send its end here too.
+                    chat.borrow_mut().chat_pans += usize::from(e.touch_phase == TouchPhase::Started)
+                }))
                 .child(render(&self.bar, window, on))
         }
     }
