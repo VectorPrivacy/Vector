@@ -51,7 +51,7 @@ community-settings-change-banner = Cambiar banner
 community-settings-remove = Quitar
 community-settings-remove-banner = Quitar banner
 community-settings-name = Nombre de la comunidad
-community-settings-icon-hint = El icono se muestra en la barra y junto a cada invitación. Las imágenes cuadradas se recortan mejor.
+community-settings-icon-hint = El icono se muestra en la barra lateral y junto a cada invitación. Las imágenes cuadradas se recortan mejor.
 community-settings-description-hint = De qué trata esta comunidad
 community-settings-system-messages = Mensajes de entrada y salida
 community-settings-system-messages-hint = En un canal privado, solo los miembros que pueden leerlo los ven.
@@ -97,14 +97,14 @@ community-settings-clear = Limpiar
 community-settings-audit-reading = Leyendo el historial de esta comunidad…
 community-settings-audit-empty = Aún no ha pasado nada aquí.
 community-settings-show-more = Mostrar más
-community-settings-audit-compacted = No se puede recuperar parte del historial anterior a una rotación de claves que este dispositivo no vivió.
+community-settings-audit-compacted = Parte del historial anterior a una renovación de claves no se puede leer, porque este dispositivo aún no estaba en la comunidad.
 community-settings-sync-report = Informe de sincronización
 community-settings-refresh = Actualizar
 community-settings-audit-lede = Cada cambio en esta comunidad, firmado por quien lo hizo.
 
 ## The save bar
 
-community-settings-saving-progress = Guardando { $percent }%
+community-settings-saving-progress = Guardando { $percent } %
 community-settings-saving = Guardando...
 community-settings-save-before-closing = Guarda o restablece tus cambios antes de cerrar
 community-settings-unsaved = Tienes cambios sin guardar
@@ -152,7 +152,7 @@ community-settings-audit-unread = No se pudo leer el registro de auditoría.
 
 ## Cautions
 
-community-settings-caution-throttled = { $relays } ralentizó una breve ráfaga de eventos de prueba. Una comunidad en un relé con límite de tasa puede perder publicaciones y desincronizarse cuando hay mucha actividad.
+community-settings-caution-throttled = { $relays } ralentizó una breve ráfaga de eventos de prueba. Una comunidad en un relé con límite de peticiones puede perder publicaciones y desincronizarse cuando hay mucha actividad.
 community-settings-caution-tor = { $count ->
     [one] A { $relays } solo se puede llegar por Tor. Los miembros que usen Vector por Estándar o I2P no llegarán a él.
     [many] A { $relays } solo se puede llegar por Tor. Los miembros que usen Vector por Estándar o I2P no llegarán a ellos.

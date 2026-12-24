@@ -87,7 +87,7 @@ countdown-hours = { $hours }h { $minutes }min
 ## Menú principal
 
 main-menu-pin = Fixa al menú principal
-main-menu-unpin = Deixa de fixar
+main-menu-unpin = Desfixa
 
 ## Nombres
 

@@ -21,7 +21,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensaje bloqueado
 hidden-unauthorized = Autor no autorizado
-hidden-no-send = Publicado donde no podía enviar
+hidden-no-send = Publicado donde no tiene permiso para escribir
 hidden-timed-out = Enviado durante un aislamiento temporal
 hidden-blocked-run = { $count ->
     [one] { $count } mensaje bloqueado
@@ -33,7 +33,7 @@ hidden-hide = { $what } · Ocultar
 system-left = <b>{ $name }</b> salió
 system-joined = <b>{ $name }</b> se unió
 system-joined-via = <b>{ $name }</b> se unió mediante { $link }
-system-removed = Se eliminó a <b>{ $name }</b>
+system-removed = Se expulsó a <b>{ $name }</b>
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> cambió el fondo de pantalla
     [many] <b>{ $name }</b> cambió el fondo de pantalla { $count } de veces
@@ -180,7 +180,7 @@ react-by-more = { $count ->
 }
 react-details = Clic derecho para ver detalles
 
-jump-present = Ir al presente
+jump-present = Ir al último mensaje
 jump-new = { $count ->
     [one] { $count } mensaje nuevo
     [many] { $count } de mensajes nuevos

@@ -36,7 +36,7 @@ command-arg-whole-number = "{ $name }" deve ser um número inteiro
 # $name is the argument.
 command-arg-number = "{ $name }" deve ser um número
 # $name is the argument.
-command-arg-bool = "{ $name }" deve ser verdadeiro ou falso
+command-arg-bool = "{ $name }" deve ser true ou false
 # $name is the argument.
 command-arg-user = "{ $name }" deve ser um usuário (npub)
 # $name is the argument and $choices lists what it can be.

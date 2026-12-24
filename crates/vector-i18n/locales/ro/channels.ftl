@@ -8,7 +8,7 @@ channel-duplicate = Duplică canalul
 
 channel-duplicate-category = Duplică categoria
 
-channel-duplicate-of = a lui { $name }
+channel-duplicate-of = după { $name }
 
 channel-create-in = în { $name }
 

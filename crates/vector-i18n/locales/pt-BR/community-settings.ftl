@@ -108,7 +108,7 @@ community-settings-clear = Limpar
 community-settings-audit-reading = Lendo o histórico desta comunidade…
 community-settings-audit-empty = Nada aconteceu aqui ainda.
 community-settings-show-more = Mostrar mais
-community-settings-audit-compacted = Parte do histórico anterior a uma troca de chave que este dispositivo não presenciou não pode ser lida.
+community-settings-audit-compacted = Parte do histórico anterior a uma troca de chaves não pode ser lida, porque este dispositivo ainda não estava na comunidade.
 community-settings-sync-report = Relatório de Sincronização
 community-settings-refresh = Atualizar
 community-settings-audit-lede = Cada alteração nesta comunidade, assinada por quem a fez.
@@ -170,7 +170,7 @@ community-settings-audit-unread = Não foi possível ler o registro de auditoria
 ## $count how many there are.
 
 # $relays lists the relays, in bold.
-community-settings-caution-throttled = { $relays } reduziu a velocidade de uma pequena rajada de eventos de teste. Uma comunidade em um relay com limite de taxa pode perder publicações e ficar dessincronizada quando houver muito movimento.
+community-settings-caution-throttled = { $relays } reduziu a velocidade de uma pequena rajada de eventos de teste. Uma comunidade em um relay com limite de requisições pode perder publicações e ficar dessincronizada quando houver muito movimento.
 # $relays lists the relays and $count is how many.
 community-settings-caution-tor = { $count ->
     [one] { $relays } só pode ser acessado pelo Tor. Membros que usam o Vector pela rede Padrão ou I2P não vão alcançá-lo.

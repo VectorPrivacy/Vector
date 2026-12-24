@@ -27,7 +27,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensagem bloqueada
 hidden-unauthorized = Autor não autorizado
-hidden-no-send = Publicada onde não pode enviar
+hidden-no-send = Publicada onde não tem permissão para escrever
 hidden-timed-out = Enviada durante uma suspensão
 hidden-blocked-run = { $count ->
     [0] { $count } mensagens bloqueadas
@@ -105,7 +105,7 @@ unread-jump-unreachable = Não foi possível chegar à primeira mensagem não li
 ## A custom emoji that didn't load, on clicking it
 
 emoji-unavailable-title = Emoji indisponível
-emoji-unavailable-text = Não foi possível carregar este emoji (o anfitrião pode estar offline ou o ficheiro foi removido).
+emoji-unavailable-text = Não foi possível carregar este emoji (o servidor pode estar offline ou o ficheiro foi removido).
 emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
 
 ## Blocking and unblocking: the toast once it's done
@@ -121,7 +121,7 @@ wallpaper-bad-image = Não foi possível usar essa imagem
 wallpaper-edit-mode = O modo de edição está ativado.
 wallpaper-static-title = Apenas papéis de parede estáticos
 wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usámos o primeiro fotograma da sua imagem.
-wallpaper-hidden-title = Papel de parede de fundo
+wallpaper-hidden-title = Papel de parede
 wallpaper-hidden-text = O seu papel de parede está definido. Para o poder ver, ative <b>Definições → Ecrã → Papel de parede de fundo</b>.
 wallpaper-not-sent = Papel de parede não enviado
 
@@ -184,9 +184,9 @@ chat-timeline = Mensagens
 day-divider = <b>{ $day }</b>, { $time }
 history-loading = A carregar mensagens mais antigas…
 history-failed = Não foi possível carregar mensagens mais antigas
-history-retry = Repetir
+history-retry = Tentar novamente
 chat-unread-divider = Nova
-chat-start-channel-title = Bem-vindo a #{ $name }
+chat-start-channel-title = Boas-vindas a #{ $name }
 chat-start-channel = Este é o início do canal.
 chat-start-channel-alone = Este é mesmo o início do canal, diga olá! 👋
 chat-start-limited = Este é o início do seu histórico.
@@ -227,7 +227,7 @@ react-details = Clique com o botão direito para ver detalhes
 
 ## The button back to the newest message
 
-jump-present = Ir para o fim
+jump-present = Ir para a última mensagem
 jump-new = { $count ->
     [0] { $count } novas mensagens
     [one] { $count } nova mensagem

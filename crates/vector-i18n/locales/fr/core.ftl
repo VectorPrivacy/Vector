@@ -1,46 +1,46 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
-core-upload-stalled-accepted-nothing-bytes = Envoi bloqué : { $server } n’a rien accepté pendant { $seconds }s ({ $sent } octets envoyés sur { $total })
-core-upload-stalled-received-all-bytes = Envoi bloqué : { $server } a reçu les { $total } octets mais n’a pas répondu en { $seconds }s
-core-upload-request-failed = Échec de la requête d’envoi : { $error }
+core-upload-stalled-accepted-nothing-bytes = Envoi bloqué : { $server } n’a rien accepté pendant { $seconds } s ({ $sent } octets envoyés sur { $total })
+core-upload-stalled-received-all-bytes = Envoi bloqué : { $server } a reçu les { $total } octets mais n’a pas répondu en { $seconds } s
+core-upload-request-failed = L’envoi a échoué : { $error }
 core-upload-no-upload-attempts-were = Aucune tentative d’envoi n’a été faite
-core-upload-accepted-upload-but-blob = { $server } a accepté l’envoi mais le blob n’est pas récupérable
+core-upload-accepted-upload-but-blob = { $server } a accepté l’envoi, mais le fichier ne peut pas être téléchargé ensuite
 core-upload-no-media-server-configured = Aucun serveur multimédia n’est configuré.
 core-upload-accept-files = { $host } n’accepte pas les fichiers de type { $kind }.
 core-upload-refused-files-before = { $host } a déjà refusé des fichiers de { $size }.
-core-upload-today-upload-allowance-used = Le quota d’envoi du jour sur { $host } ({ $limit }) est épuisé ({ $used } envoyés jusqu’ici). Il se réinitialise à minuit UTC.
-core-upload-today-s-upload-allowance-on-is = Le quota d’envoi du jour sur { $host } est épuisé. Il se réinitialise à minuit UTC.
+core-upload-today-upload-allowance-used = Vous avez atteint la limite d’envoi du jour sur { $host } ({ $used } sur { $limit }). Elle se renouvelle à minuit (UTC).
+core-upload-today-s-upload-allowance-on-is = Vous avez atteint la limite d’envoi du jour sur { $host }. Elle se renouvelle à minuit (UTC).
 core-upload-storage-full-delete-some = Votre stockage sur { $host } est plein ({ $used } sur { $limit }). Supprimez-y des fichiers ou utilisez un autre serveur.
 core-upload-storage-full = Votre stockage sur { $host } est plein.
 core-upload-allows-files-up-account = { $host } autorise des fichiers jusqu’à { $limit } pour votre compte.
 core-upload-accept-file-large = { $host } n’acceptera pas un fichier aussi volumineux.
 core-upload-accept-kind-file = { $host } n’accepte pas ce type de fichier.
-core-upload-only-takes-uploads-from = { $host } n’accepte que les envois de comptes Vector qu’il reconnaît. { $detail }
-core-upload-rate-limiting-try-again = { $host } vous limite le débit ; réessayez dans { $seconds }s.
-core-upload-is-rate-limiting-you-try-again = { $host } vous limite le débit ; réessayez dans un instant.
+core-upload-only-takes-uploads-from = { $host } n’accepte que les envois de comptes Vector qu’il connaît déjà. { $detail }
+core-upload-rate-limiting-try-again = Trop de requêtes vers { $host } ; réessayez dans { $seconds } s.
+core-upload-is-rate-limiting-you-try-again = Trop de requêtes vers { $host } ; réessayez dans un instant.
 core-upload-out-space = { $host } n’a plus d’espace.
 core-upload-blocked-file = { $host } a bloqué ce fichier.
 core-upload-vector-checking-time-relays = Vector vérifie l’heure auprès de vos relais ; réessayez dans un instant.
-core-upload-turn-decentralised-clock-settings = Activez l’horloge décentralisée dans les réglages, ou réglez l’horloge de cet appareil sur la mise à jour automatique.
-core-upload-rejected-upload-signature-timestamp = { $host } a rejeté l’horodatage de la signature d’envoi — l’horloge de cet appareil est peut-être incorrecte.
-core-upload-rejected-upload-authorization = { $host } a rejeté l’autorisation d’envoi ({ $detail }).
+core-upload-turn-decentralised-clock-settings = Activez Horloge décentralisée dans les Paramètres, ou laissez l’horloge de cet appareil se régler automatiquement.
+core-upload-rejected-upload-signature-timestamp = { $host } a refusé l’envoi à cause de l’heure : l’horloge de cet appareil est peut-être mal réglée.
+core-upload-rejected-upload-authorization = { $host } n’a pas autorisé l’envoi ({ $detail }).
 core-upload-hit-internal-error = { $host } a rencontré une erreur interne.
 core-upload-refused-vector-upload-signature = { $host } a refusé la signature d’envoi de Vector ({ $detail }).
 core-upload-having-trouble-http = { $host } rencontre des difficultés (HTTP { $status }).
-core-upload-request-failed-short = Échec de la requête d’envoi
+core-upload-request-failed-short = L’envoi a échoué
 core-upload-cancelled = Envoi annulé
 core-upload-stalled = Envoi bloqué
 core-upload-stopped-accepting-file-mid = { $host } a cessé d’accepter le fichier en cours de route.
 core-upload-could-not-reached = { $host } est injoignable.
-core-upload-altered-file-instead-storing = { $host } a modifié le fichier au lieu de le stocker.
+core-upload-altered-file-instead-storing = { $host } a modifié le fichier au lieu de le garder tel quel.
 core-upload-no-media-server-is-configured-add = Aucun serveur multimédia n’est configuré. Ajoutez-en un dans Paramètres → Réseau.
 core-upload-no-media-server-accepted = Aucun serveur multimédia n’a accepté le fichier :
 core-upload-i2p-only-media-servers = I2P seul est activé, vos serveurs multimédias sont donc désactivés.
 core-upload-take-uploads-from-account = { $host } n’acceptera pas les envois de ce compte.
 core-upload-allows-files-up = { $host } autorise des fichiers jusqu’à { $bytes }.
 core-upload-invalid-server-url = URL de serveur invalide : { $error }
-core-upload-clock-slow = { $host } indique que l’horloge de cet appareil retarde d’environ { $span }. { $hint }
-core-upload-clock-fast = { $host } indique que l’horloge de cet appareil avance d’environ { $span }. { $hint }
+core-upload-clock-slow = D’après { $host }, l’horloge de cet appareil retarde d’environ { $span }. { $hint }
+core-upload-clock-fast = D’après { $host }, l’horloge de cet appareil avance d’environ { $span }. { $hint }
 core-span-seconds = { $count ->
     [one] { $count } seconde
     [many] { $count } de secondes
@@ -66,7 +66,7 @@ core-span-days = { $count ->
 
 core-media-server-url-cannot-empty = L’URL ne peut pas être vide
 core-media-server-url-must-use-https = L’URL doit commencer par https:// ou http://
-core-media-server-url-must-include-host = L’URL doit inclure un hôte
+core-media-server-url-must-include-host = Il manque le nom du serveur dans l’URL
 core-media-server-invalid-url = URL invalide : { $error }
 
 ## Reacting to a message.
@@ -79,26 +79,26 @@ core-reaction-used-all-new-reactions = Vous avez utilisé toutes vos nouvelles r
 core-call-calls-not-available = Les appels ne sont pas disponibles
 core-call-voice-available-platform-yet = La voix n’est pas encore disponible sur cette plateforme
 core-call-not-available-platform = Non disponible sur cette plateforme
-core-call-not-valid-npub = npub invalide
+core-call-not-valid-npub = Cette npub n’est pas valide
 core-call-leave-voice-channel-first = Quittez d’abord le salon vocal
-core-call-already-call = Déjà en appel
-core-call-no-incoming-call-accept = Aucun appel entrant à accepter
+core-call-already-call = Vous êtes déjà en appel
+core-call-no-incoming-call-accept = Aucun appel entrant
 core-call-no-call = Aucun appel
 core-call-they-cannot-receive-video = Cette personne ne peut pas recevoir de vidéo
 core-call-screen-recording-off-vector = L’enregistrement d’écran est désactivé pour Vector dans les Paramètres système
 
 ## Voice channels in a community.
 
-core-voice-not-call = Pas dans cet appel
+core-voice-not-call = Vous n’êtes pas dans cet appel
 core-voice-unavailable = Voix indisponible : { $error }
 core-voice-end-call-first = Terminez d’abord votre appel
 core-voice-channel = Ce n’est pas un salon vocal
 core-voice-channel-key-hasn-arrived = La clé de ce salon n’est pas encore arrivée
 core-voice-connect-channel = Vous ne pouvez pas vous connecter à ce salon
 core-voice-share-video-channel = Vous ne pouvez pas partager de vidéo dans ce salon
-core-voice-not-in-that-call = Pas dans cet appel
-core-voice-moderator-muted-call = Votre micro a été coupé par la modération dans cet appel
-core-voice-moderator-deafened-call = Votre son a été coupé par la modération dans cet appel
+core-voice-not-in-that-call = Vous n’êtes pas dans cet appel
+core-voice-moderator-muted-call = Un modérateur a coupé votre micro dans cet appel
+core-voice-moderator-deafened-call = Un modérateur a coupé votre son dans cet appel
 core-voice-video-ready-call-yet = La vidéo n’est pas encore prête dans cet appel
 core-voice-they-share-video-here = Cette personne ne peut pas partager de vidéo ici
 core-voice-no-such-channel = Salon introuvable
@@ -114,13 +114,12 @@ core-preset-window = { $count ->
     [one] { $count } détection
     [many] { $count } de détections
    *[other] { $count } détections
-} dans la fenêtre
+} pendant l’intervalle
 core-preset-trips = Se déclenche à { $thresholds }.
 core-preset-list-matched-whole-words = { $count ->
-    [one] { $count } mot
-    [many] { $count } de mots
-   *[other] { $count } mots
-} dans la liste, détectés comme mots entiers sauf s’ils sont entourés de *.
+    [one] { $count } mot dans la liste. Il est détecté
+   *[other] { $count } mots dans la liste. Ils sont détectés
+} uniquement en mot entier, sauf entre *.
 core-preset-link-domains = Domaines des liens
 core-preset-blocked-subdomains-included = { $count ->
     [one] { $count } domaine bloqué
@@ -132,8 +131,8 @@ core-preset-one-account-posting-same = Un compte qui publie sans cesse la même 
     [one] { $minutes } minute
     [many] { $minutes } de minutes
    *[other] { $minutes } minutes
-}. La casse, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
-core-preset-one-account-posting-the-same-thing = Un compte qui publie sans cesse la même chose. La casse, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
+}. Les majuscules, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
+core-preset-one-account-posting-the-same-thing = Un compte qui publie sans cesse la même chose. Les majuscules, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
 core-preset-posting-too-fast = Publication trop rapide
 core-preset-one-account-messages-counted = Messages d’un compte comptés sur n’importe quelle période de { $seconds ->
     [one] { $seconds } seconde
@@ -141,10 +140,10 @@ core-preset-one-account-messages-counted = Messages d’un compte comptés sur n
    *[other] { $seconds } secondes
 }, quel que soit leur contenu.
 core-preset-mass-tagging = Mentions en masse
-core-preset-how-many-distinct-people = Combien de personnes DISTINCTES un message nomme. Mentionner plusieurs fois la même personne ne compte qu’une fois.
-core-preset-many-accounts-one-line = Plusieurs comptes, une seule ligne
-core-preset-more-separate-accounts-posting = { $count } comptes distincts ou plus qui publient la même ligne en même temps. Le schéma d’un raid.
-core-preset-join-flood = Afflux d’arrivées
+core-preset-how-many-distinct-people = Combien de personnes DIFFÉRENTES un message mentionne. Mentionner plusieurs fois la même ne compte qu’une fois.
+core-preset-many-accounts-one-line = Plusieurs comptes, un même message
+core-preset-more-separate-accounts-posting = { $count } comptes différents ou plus publient le même message en même temps. C’est à ça que ressemble un raid.
+core-preset-join-flood = Vague d’arrivées
 core-preset-more-joins-within-minutes = { $count } arrivées ou plus en { $minutes ->
     [one] { $minutes } minute
     [many] { $minutes } de minutes
@@ -167,54 +166,54 @@ core-preset-words-catch = Mots à détecter
 core-preset-one-per-line-use = Un par ligne. Utilisez *mot* pour détecter à l’intérieur de mots plus longs.
 core-preset-someone-posts-link-domain = Quelqu’un publie un lien vers un domaine de votre liste.
 core-preset-domains-block = Domaines à bloquer
-core-preset-one-per-line-matches = Un par ligne. Correspond au domaine et à ses sous-domaines.
-core-preset-one-account-posting-same-thing-over-over = Un compte qui publie sans cesse la même chose en une demi-heure. La casse, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
-core-preset-one-message-naming-crowd = Un message qui nomme une foule. Seules les personnes distinctes comptent : vingt mentions de la même personne n’en font qu’une — agaçant, mais pas un raid.
-core-preset-one-account-posting-faster = Un compte qui publie plus vite qu’une personne ne tape raisonnablement, quoi qu’elle dise. Détecte un spammeur qui varie juste assez son texte pour paraître différent à chaque fois.
+core-preset-one-per-line-matches = Un par ligne. Vaut aussi pour les sous-domaines.
+core-preset-one-account-posting-same-thing-over-over = Un compte qui publie sans cesse la même chose en une demi-heure. Les majuscules, la ponctuation et les chiffres sont ignorés : les modifier n’y change rien.
+core-preset-one-message-naming-crowd = Un message qui mentionne une foule. Seules les personnes différentes comptent : vingt mentions de la même n’en font qu’une. Agaçant, mais pas un raid.
+core-preset-one-account-posting-faster = Un compte qui publie plus vite que quiconque ne peut taper, quoi qu’il dise. Repère les spammeurs qui changent juste assez leur texte pour paraître différents à chaque fois.
 core-preset-over-how-many-seconds = Sur combien de secondes
-core-preset-span-counts-within-10 = La période de comptage. 10 détecte une rafale ; 60 détecte un flot soutenu.
-core-preset-separate-accounts-posting-same = Des comptes distincts qui publient la même ligne en même temps. Le schéma d’un raid.
-core-preset-vector-defaults = Paramètres par défaut de Vector
-core-preset-raid-detection-running-here = La détection de raid, déjà active ici. Ouvrez-la pour lire chaque règle, ou enregistrez votre propre version.
-core-preset-swarm-fresh-accounts-posting = Un essaim de comptes récents qui publient une même ligne
-core-preset-built-anti-raid-policy = Une politique anti-raid intégrée : détecte les raids de façon proactive et vous alerte avec une liste de suspects pour une action rapide.
+core-preset-span-counts-within-10 = La durée prise en compte. 10 repère une rafale ; 60, un flot continu.
+core-preset-separate-accounts-posting-same = Des comptes différents publient le même message en même temps. C’est à ça que ressemble un raid.
+core-preset-vector-defaults = Règles de Vector
+core-preset-raid-detection-running-here = Détection des raids, déjà active ici. Ouvrez-la pour voir toutes les règles, ou enregistrez votre propre version.
+core-preset-swarm-fresh-accounts-posting = Un essaim de nouveaux comptes qui publient le même message
+core-preset-built-anti-raid-policy = Une politique anti-raid intégrée : elle repère les raids dès le début et vous alerte avec une liste de suspects, pour agir vite.
 core-preset-what-these-rules-do = Ce que font ces règles
-core-preset-every-rule-runs-here = Chaque règle active ici, dans l’ordre.
-core-preset-how-much-takes-trip = Ce qu’il faut pour déclencher une règle, et le degré de confiance du résultat.
-core-preset-scam-links = Liens d’arnaque
-core-preset-blocks-link-shorteners-redirectors = Bloque les raccourcisseurs de liens et les redirections derrière lesquels les arnaques se cachent.
+core-preset-every-rule-runs-here = Toutes les règles actives ici, dans l’ordre.
+core-preset-how-much-takes-trip = Ce qu’il faut pour déclencher une règle, et la fiabilité du résultat.
+core-preset-scam-links = Liens frauduleux
+core-preset-blocks-link-shorteners-redirectors = Bloque les raccourcisseurs de liens et les redirections derrière lesquels se cachent les arnaques.
 core-preset-claim-airdrop-bit-ly = Réclamez votre airdrop sur bit.ly/…
 core-preset-only-catches-shorteners-bundled = Ne détecte que les raccourcisseurs de la liste fournie, plus les domaines que vous ajoutez.
 core-preset-also-block-these-domains = Bloquer aussi ces domaines
 core-preset-one-per-line-bundled = Un par ligne. La liste de raccourcisseurs fournie est toujours incluse.
 core-preset-never-flag-these-domains = Ne jamais signaler ces domaines
-core-preset-own-links-docs-anything = Vos propres liens, documents, tout ce en quoi vous avez confiance.
+core-preset-own-links-docs-anything = Vos propres liens, votre documentation, tous les sites auxquels vous faites confiance.
 core-preset-no-spam = Pas de spam
-core-preset-same-message-over-over = Le même message encore et encore, depuis un ou plusieurs comptes.
-core-preset-same-pitch-twelve-times = Le même argumentaire, douze fois
-core-preset-counts-shapes-not-words = Compte les formes, pas les mots : changer la casse, la ponctuation ou les chiffres n’aide pas un spammeur.
+core-preset-same-message-over-over = Le même message encore et encore, depuis un compte ou plusieurs.
+core-preset-same-pitch-twelve-times = La même pub, douze fois
+core-preset-counts-shapes-not-words = Regarde la forme, pas les mots : changer les majuscules, la ponctuation ou les chiffres n’aide pas les spammeurs.
 core-preset-word-filter = Filtre de mots
 core-preset-any-list-words-choose = N’importe quelle liste de mots de votre choix, avec des exceptions par salon.
-core-preset-spoilers-slurs-scam-phrase = Spoilers, insultes ou phrase d’arnaque
-core-preset-whole-words-default-filtering = Mots entiers par défaut : filtrer « art » laisse « start » tranquille.
+core-preset-spoilers-slurs-scam-phrase = Spoilers, insultes ou phrase d’arnaque typique
+core-preset-whole-words-default-filtering = Mots entiers par défaut : filtrer « art » n’affecte pas « partie ».
 core-preset-allowed-these-channels = Autorisés dans ces salons
 core-preset-filter-ignores-these-channels = Le filtre ignore totalement ces salons.
 core-preset-mass-tagging-name = Mentions en masse
-core-preset-one-message-names-crowd = Un message qui nomme une foule plutôt qu’une personne.
-core-preset-post-tagging-twelve-people = Une publication qui mentionne douze personnes à la fois
-core-preset-counts-distinct-people-per = Compte les personnes distinctes par message : mentionner une personne vingt fois compte pour une, car c’est le cas.
-core-preset-announcement-channels-where-tagging = Salons d’annonces où mentionner tout le monde est le but.
-core-preset-rate-limit = Limite de débit
-core-preset-too-many-messages-too = Trop de messages trop vite depuis un compte, quoi qu’il dise.
+core-preset-one-message-names-crowd = Un message qui mentionne une foule, pas une personne.
+core-preset-post-tagging-twelve-people = Un message qui mentionne douze personnes à la fois
+core-preset-counts-distinct-people-per = Compte les personnes différentes par message : mentionner la même vingt fois ne compte qu’une fois.
+core-preset-announcement-channels-where-tagging = Les salons d’annonces, où mentionner tout le monde est justement le but.
+core-preset-rate-limit = Limite de messages
+core-preset-too-many-messages-too = Trop de messages trop vite depuis un même compte, quel que soit leur contenu.
 core-preset-twelve-messages-ten-seconds = Douze messages en dix secondes
-core-preset-counts-messages-not-content = Compte les messages, pas le contenu : un écrivain rapide dans un salon animé peut la déclencher, alors prévisualisez avant d’activer.
+core-preset-counts-messages-not-content = Compte les messages, pas leur contenu : quelqu’un qui tape vite dans un salon animé peut la déclencher, alors regardez l’aperçu avant d’activer.
 core-preset-start-from-scratch = Partir de zéro
-core-preset-empty-policy-name-add = Une politique vide. Nommez-la, ajoutez les règles voulues, prévisualisez avant que quoi que ce soit s’exécute.
-core-preset-whatever-community-actually-needs = Tout ce dont cette communauté a réellement besoin
-core-preset-policy-no-rules-catches = Une politique sans règle ne détecte rien, et l’aperçu vous le dira.
+core-preset-empty-policy-name-add = Une politique vide. Donnez-lui un nom, ajoutez les règles que vous voulez et regardez l’aperçu avant de la lancer.
+core-preset-whatever-community-actually-needs = Ce dont cette communauté a vraiment besoin
+core-preset-policy-no-rules-catches = Une politique sans règle ne détecte rien, et l’aperçu vous le montrera.
 core-preset-policy-name = Nom de la politique
 core-preset-what-will-see-list = Ce que vous verrez dans la liste.
-core-preset-add-many-like-any = Ajoutez-en autant que vous voulez. Chacune peut à elle seule condamner.
+core-preset-add-many-like-any = Ajoutez-en autant que vous voulez. Il suffit qu’une seule se déclenche.
 core-preset-these-channels-ignored-entirely = Ces salons sont totalement ignorés.
 core-preset-new-policy = Nouvelle politique
 core-preset-words = Mots
@@ -238,8 +237,8 @@ core-policy-posted-same-message-other = A publié le même message que { $count 
     [one] autre membre
     [many] d’autres membres
    *[other] autres membres
-} — « { $quoted } »
-core-policy-joined-burst = A rejoint dans une vague de { $count }
+}: « { $quoted } »
+core-policy-joined-burst = Fait partie d’une vague de { $count } arrivées
 core-policy-barely-posted = A à peine publié
 core-policy-repeated-one-message-times = A répété un message { $count ->
     [one] une fois
@@ -267,7 +266,7 @@ core-policy-sent-messages = A envoyé { $count ->
     [one] { $count } message
     [many] { $count } de messages
    *[other] { $count } messages
-} en { $seconds }s
+} en { $seconds } s
 
 ## Why the raid check suspects a member, or clears one.
 
@@ -278,7 +277,7 @@ core-raid-posted-same-message-other = A publié le même message que { $count } 
     [many] d’autres membres
    *[other] autres membres
 }
-core-raid-joined-last-24h = A rejoint au cours des dernières 24 h
+core-raid-joined-last-24h = Membre depuis moins de 24 h
 core-raid-never-posted = N’a jamais publié
 core-raid-only-message = Seulement { $count ->
     [one] { $count } message
@@ -294,136 +293,136 @@ core-raid-varied-conversation-history = Historique de conversation varié
 core-community-svg-supported-community-icons = Le SVG n’est pas pris en charge pour les icônes ou bannières de communauté
 core-community-relay-stopped-answering = Le relais a cessé de répondre
 core-community-still-connecting-wait-moment = { $network } est encore en cours de connexion. Patientez un instant et réessayez.
-core-community-none-community-relays-reachable = Aucun des relais de cette communauté n’est joignable sur { $network }.
+core-community-none-community-relays-reachable = Aucun relais de cette communauté n’est joignable par { $network }.
 core-community-no-relay-accepted-event = Aucun relais n’a accepté l’événement
-core-community-no-relay-accepted-the-event-within = Aucun relais n’a accepté l’événement en { $seconds }s
-core-community-only-community-staff-hold = Seul le staff de la communauté détient la clé d’écriture de cette communauté ; demandez à un admin de renvoyer votre promotion
+core-community-no-relay-accepted-the-event-within = Aucun relais n’a accepté l’événement en { $seconds } s
+core-community-only-community-staff-hold = Seule l’équipe détient la clé d’écriture de cette communauté ; demandez à un admin de vous redonner votre rôle
 core-community-already-invite-link-labeled = Vous avez déjà un lien d’invitation nommé « { $label } ». Choisissez un autre nom.
 core-community-needs-permission = { $action } nécessite la permission { $permission }
-core-community-category-needs-name = Une catégorie doit avoir un nom
-core-community-holds-most-categories = Une communauté compte au plus { $max } catégories
+core-community-category-needs-name = La catégorie doit avoir un nom
+core-community-holds-most-categories = Une communauté peut avoir au plus { $max } catégories
 core-community-no-room-another-category = Plus de place pour une autre catégorie
 core-community-no-room-between-those = Pas de place entre ces catégories
 core-community-no-room-between-those-channels = Pas de place entre ces salons
-core-community-category-sets-own-permissions = Cette catégorie définit ses propres permissions, donc un salon qu’elle contient exige Gérer les rôles pour les modifier
-core-community-duplicate-private-channel-read = Vous ne pouvez pas dupliquer un salon privé que vous ne pouvez pas lire
+core-community-category-sets-own-permissions = Cette catégorie a ses propres permissions : pour y placer un salon, il faut Gérer les rôles
+core-community-duplicate-private-channel-read = Vous ne pouvez pas dupliquer un salon privé auquel vous n’avez pas accès
 core-community-channel-permissions-set-above = Ce salon a des permissions définies au-dessus de vos rôles : seule une personne au-dessus de vous peut le dupliquer
-core-community-channel-made-but-not = Le salon a été créé, mais tout n’a pas été copié dessus : { $error }
+core-community-channel-made-but-not = Le salon a été créé, mais tout n’a pas pu y être copié : { $error }
 core-community-no-room-order-these = Pas de place pour les ordonner
-core-community-making-channel-private-needs = Rendre un salon privé nécessite que la communauté utilise les nouveaux rôles
-core-community-only-edit-private-channel = Vous ne pouvez modifier qu’un salon privé que vous pouvez lire
+core-community-making-channel-private-needs = Pour rendre un salon privé, la communauté doit utiliser les nouveaux rôles
+core-community-only-edit-private-channel = Vous ne pouvez modifier que les salons privés auxquels vous avez accès
 core-community-channel-public-every-member = Le salon est public : chaque membre le lit déjà
-core-community-channel-is-public-every-member-already = Le salon est public — chaque membre le lit déjà
-core-community-not-authorized-manage-channel = Non autorisé à gérer l’accès à ce salon
-core-community-channel-no-permission-less = Le salon n’a aucun rôle d’accès sans permission à accorder
-core-community-channel-public-there-no = Le salon est public — il n’y a aucun accès à révoquer
-core-community-owner-supreme-cannot-removed = Le propriétaire est suprême et ne peut pas être retiré
-core-community-channel-access-role-not = Le rôle d’accès de ce salon n’est pas encore consolidé — réessayez une fois que le plan de contrôle l’aura servi
-core-community-we-hold-no-key = Nous n’avons aucune clé pour ce salon, donc nous ne pouvons pas la renouveler
-core-community-roster-read-whole-no = La liste des membres n’a pas pu être lue en entier, donc aucun salon n’a encore été renouvelé
-core-community-the-roster-couldn-t-be-read = La liste des membres n’a pas pu être lue en entier, donc aucun salon n’a encore été renouvelé ; nouvelle tentative au prochain suivi
-core-community-too-many-invite-links = Trop de liens d’invitation à synchroniser : révoquez-en ou laissez-en expirer d’abord
+core-community-channel-is-public-every-member-already = Le salon est public: chaque membre le lit déjà
+core-community-not-authorized-manage-channel = Vous n’avez pas la permission de gérer l’accès à ce salon
+core-community-channel-no-permission-less = Ce salon n’a aucun rôle qui donne seulement l’accès
+core-community-channel-public-there-no = Le salon est public : il n’y a aucun accès à retirer
+core-community-owner-supreme-cannot-removed = Le propriétaire ne peut pas être retiré
+core-community-channel-access-role-not = Le rôle d’accès de ce salon n’est pas encore arrivé ; réessayez quand les relais l’auront envoyé
+core-community-we-hold-no-key = Nous n’avons pas la clé de ce salon, impossible donc de la renouveler
+core-community-roster-read-whole-no = La liste complète des membres n’a pas pu être lue, aucune clé de salon n’a donc encore été renouvelée
+core-community-the-roster-couldn-t-be-read = La liste complète des membres n’a pas pu être lue, aucune clé de salon n’a donc encore été renouvelée ; nouvelle tentative à la prochaine synchronisation
+core-community-too-many-invite-links = Trop de liens d’invitation à synchroniser : révoquez-en quelques-uns ou attendez qu’ils expirent
 core-community-private-channel-key-not = La clé de ce salon privé n’est pas encore arrivée
-core-community-copy-invite-list-read = Une copie de votre liste d’invitations n’a pas pu être lue, elle n’est donc pas écrasée : { $error }
-core-community-channel-pins-sealed-under = Les messages épinglés de ce salon sont scellés sous une clé que vous n’avez pas ; épingler les effacerait
-core-community-channel-already-holds-pins = Ce salon contient déjà { $max } messages épinglés ; désépinglez-en un d’abord
+core-community-copy-invite-list-read = Une copie de votre liste d’invitations n’a pas pu être lue, elle ne sera donc pas écrasée : { $error }
+core-community-channel-pins-sealed-under = Les messages épinglés de ce salon sont chiffrés avec une clé que vous n’avez pas ; en épingler un effacerait les autres
+core-community-channel-already-holds-pins = Ce salon a déjà { $max } messages épinglés ; désépinglez-en un d’abord
 core-community-message-not-found-device = Message introuvable dans l’historique de cet appareil
-core-community-message-wrap-no-longer = L’enveloppe du message n’est plus servie par les relais de cette communauté
-core-community-message-from-key-epoch = Ce message date d’une époque de clé que cet appareil ne possède plus
-core-community-message-seal-form-cannot = La forme de scellé de ce message ne permet pas de l’épingler
-core-community-message-proof-did-not = La preuve de ce message n’a pas été vérifiée
-core-community-message-from-root-epoch = Ce message date d’une époque racine que cet appareil ne possède plus
-core-community-no-invite-list-found = Aucune liste d’invitations trouvée pour y révoquer
-core-community-control-plane-read-whole = Le plan de contrôle n’a pas pu être lu en entier
+core-community-message-wrap-no-longer = Les relais de cette communauté ne conservent plus l’original de ce message
+core-community-message-from-key-epoch = Ce message utilise une ancienne clé que cet appareil n’a plus
+core-community-message-seal-form-cannot = Les messages de ce type ne peuvent pas être épinglés
+core-community-message-proof-did-not = L’authenticité de ce message n’a pas pu être vérifiée
+core-community-message-from-root-epoch = Ce message utilise une ancienne clé de la communauté que cet appareil n’a plus
+core-community-no-invite-list-found = Aucune invitation à révoquer
+core-community-control-plane-read-whole = La configuration de la communauté n’a pas pu être lue en entier
 core-community-invite-expired = Cette invitation a expiré
 core-community-invite-link-been-revoked = Ce lien d’invitation a été révoqué
-core-community-invite-bundle-not-found = Lot d’invitation introuvable sur les relais
-core-community-timed-out-here-until = Vous êtes en exclusion temporaire ici jusqu’au { $time }
-core-community-not-authorized-kick-member = Non autorisé à expulser ce membre
-core-community-only-time-out-members = Vous ne pouvez exclure temporairement que les membres en dessous de vous, avec Exclure temporairement des membres
+core-community-invite-bundle-not-found = Invitation introuvable sur les relais
+core-community-timed-out-here-until = Vous êtes en exclusion temporaire ici jusqu’à : { $time }
+core-community-not-authorized-kick-member = Vous n’avez pas la permission d’expulser ce membre
+core-community-only-time-out-members = Vous ne pouvez exclure temporairement que les membres en dessous de vous, avec la permission Exclure temporairement des membres
 core-community-nickname-hold-line-breaks = Un surnom ne peut pas contenir de sauts de ligne ni de caractères de contrôle
-core-community-nickname-most-characters = Un surnom compte au plus { $max } caractères
+core-community-nickname-most-characters = Un surnom peut avoir au plus { $max } caractères
 core-community-change-nickname-here = Vous ne pouvez pas changer votre surnom ici
-core-community-only-change-nicknames-members = Vous ne pouvez changer que les surnoms des membres en dessous de vous, avec Gérer les surnoms
+core-community-only-change-nicknames-members = Vous ne pouvez changer que les surnoms des membres en dessous de vous, avec la permission Gérer les surnoms
 core-community-do-not-outrank-member = Vous n’êtes pas au-dessus de ce membre
-core-community-rescuing-stranded-members-requires = Secourir des membres bloqués exige l’autorité de renouvellement (propriétaire ou BAN)
-core-community-rescue-requires-split-community = Le secours exige une communauté scindée (aucune clé publique de contrôle détenue)
-core-community-dissolved-accepts-no-new = Cette communauté est dissoute — elle n’accepte plus de nouvelles actions de modération
+core-community-rescuing-stranded-members-requires = Pour récupérer des membres restés en arrière, il faut pouvoir renouveler les clés (propriétaire ou permission Bannir des membres)
+core-community-rescue-requires-split-community = Cette communauté n’a pas besoin de récupération (clé de contrôle absente)
+core-community-dissolved-accepts-no-new = Cette communauté est dissoute et n’accepte plus d’actions de modération
 core-community-hide-message-channel = Vous ne pouvez pas masquer ce message dans ce salon
 core-community-only-owner-dissolve-community = Seul le propriétaire peut dissoudre une communauté
-core-community-been-dissolved-cannot-founded = Cette communauté a été dissoute ; elle ne peut pas être refondée
-core-community-founding-requires-ban-permission = La refondation exige la permission BAN et d’être au-dessus de chaque membre retiré
-core-community-control-plane-too-deep = Le plan de contrôle de la communauté est trop profond pour être lu en entier pour l’instant ; la refondation s’est arrêtée pour qu’aucun membre ne soit laissé de côté.
+core-community-been-dissolved-cannot-founded = Cette communauté est dissoute ; ses clés ne peuvent plus être renouvelées
+core-community-founding-requires-ban-permission = Pour renouveler les clés de la communauté, il faut la permission Bannir des membres et être au-dessus de tous les membres retirés
+core-community-control-plane-too-deep = La configuration de la communauté ne peut pas être lue en entier pour l’instant ; le renouvellement des clés s’est arrêté pour ne laisser personne de côté.
 core-community-do-member = Vous ne pouvez pas faire cela à ce membre
-core-community-move-them-voice-channel = Déplacez-le vers un salon vocal
-core-community-banned-from-community = Vous êtes banni de cette communauté
-core-community-fragment-would-not-open = Un fragment ne s’est pas ouvert et c’est peut-être la copie la plus récente — écriture refusée
-core-community-no-relay-we-write = Aucun relais sur lequel nous écrivons n’a répondu à la lecture
-core-community-hold-fragments-refusing-rewrite = Détient { $count } fragments sur { $total } — refus de réécrire un ensemble que nous n’avons pas lu en entier
-core-community-tombstone-published-but-relays = La pierre tombale a été publiée mais n’est pas sur les relais
-core-community-admin-rights-synced-device = Vos droits d’admin ne sont pas encore synchronisés sur cet appareil — rouvrez la communauté et réessayez
-core-community-founded-mid-action-epoch = La communauté a été refondée en cours d’action (époque { $old } -> { $new }) ; réessayez
-core-community-hold-community-staff-write = Vous ne détenez pas la clé d’écriture de l’équipe de cette communauté, donc vous ne pouvez pas encore promouvoir dans l’équipe
-core-community-held-staff-write-key = La clé d’écriture de l’équipe détenue pour cette communauté est corrompue ; resynchronisez avant de promouvoir
-core-community-only-community-owner-grant = Seul le propriétaire de la communauté peut accorder @admin
-core-community-only-community-owner-revoke = Seul le propriétaire de la communauté peut révoquer @admin
-core-community-managing-roles-needs-manage = Gérer les rôles nécessite la permission Gérer les rôles
-core-community-role-current-state-could = L’état actuel de ce rôle n’a pas pu être récupéré ; réessayez une fois que les relais serviront le plan de contrôle
-core-community-holds-most-roles = Une communauté compte au plus { $max } rôles
+core-community-move-them-voice-channel = Déplacer vers un salon vocal
+core-community-banned-from-community = Vous avez été banni de cette communauté
+core-community-fragment-would-not-open = Un fragment n’a pas pu être ouvert, et c’est peut-être la copie la plus récente : rien ne sera écrit
+core-community-no-relay-we-write = Aucun des relais où nous écrivons n’a répondu
+core-community-hold-fragments-refusing-rewrite = Nous n’avons que { $count } fragments sur { $total } ; rien ne sera réécrit tant qu’il en manque
+core-community-tombstone-published-but-relays = L’avis de dissolution a été publié, mais il n’apparaît pas sur les relais
+core-community-admin-rights-synced-device = Vos droits d’admin ne sont pas encore synchronisés sur cet appareil: rouvrez la communauté et réessayez
+core-community-founded-mid-action-epoch = Les clés de la communauté ont été renouvelées pendant l’action (époque { $old } -> { $new }) ; réessayez
+core-community-hold-community-staff-write = Vous n’avez pas la clé d’écriture de l’équipe de cette communauté, vous ne pouvez donc encore nommer personne dans l’équipe
+core-community-held-staff-write-key = La clé d’écriture de l’équipe enregistrée ici est corrompue ; resynchronisez avant de nommer quelqu’un
+core-community-only-community-owner-grant = Seul le propriétaire de la communauté peut donner @admin
+core-community-only-community-owner-revoke = Seul le propriétaire de la communauté peut retirer @admin
+core-community-managing-roles-needs-manage = Pour gérer les rôles, il faut la permission Gérer les rôles
+core-community-role-current-state-could = L’état actuel de ce rôle n’a pas pu être récupéré ; réessayez quand les relais répondront
+core-community-holds-most-roles = Une communauté peut avoir au plus { $max } rôles
 core-community-there-no-room-beneath = Il n’y a pas de place sous votre rôle pour en créer un nouveau ; réorganisez d’abord les rôles
 core-community-give-role-permissions-hold = Vous ne pouvez pas donner à un rôle des permissions que vous n’avez pas
 core-community-only-edit-roles-beneath = Vous ne pouvez modifier que les rôles en dessous du vôtre
-core-community-role-channel-changed-once = Le salon d’un rôle ne peut plus être changé une fois créé
+core-community-role-channel-changed-once = Le salon d’un rôle ne peut plus être changé après sa création
 core-community-move-permissions-hold = Vous ne pouvez pas déplacer « { $role } » : il a des permissions que vous n’avez pas
-core-community-still-uses-legacy-roster = Cette communauté utilise encore l’ancienne liste
+core-community-still-uses-legacy-roster = Cette communauté utilise encore l’ancien système de rôles
 core-community-roles-read-try-again = Les rôles de la communauté n’ont pas pu être lus ; réessayez
 core-community-no-room-left-bottom = Plus de place en bas ; réorganisez d’abord les rôles
 core-community-only-move-roles-beneath = Vous ne pouvez déplacer que les rôles en dessous du vôtre, vers une place en dessous du vôtre
-core-community-no-room-between-those-roles-move = Pas de place entre ces rôles ; déplacez d’abord un voisin
-core-community-moving-there-would-take = Déplacer « { $role } » là le retirerait à des membres à qui vous ne pouvez pas le donner
+core-community-no-room-between-those-roles-move = Pas de place entre ces rôles ; déplacez d’abord l’un des rôles voisins
+core-community-moving-there-would-take = Déplacer « { $role } » là le ferait perdre à des membres à qui vous ne pouvez pas le donner
 core-community-only-delete-roles-beneath = Vous ne pouvez supprimer que les rôles en dessous du vôtre
 core-community-give-everyone-permissions-hold = Vous ne pouvez pas donner à tout le monde des permissions que vous n’avez pas
 core-community-only-channel-permissions-set = Seules les permissions de salon peuvent être définies par salon
 core-community-no-such-channel-category = Salon ou catégorie introuvable
 core-community-owner-holds-every-permission = Le propriétaire détient toutes les permissions partout
 core-community-only-set-permissions-hold = Vous ne pouvez définir que des permissions que vous avez, pour les rôles et membres en dessous de vous
-core-community-syncing-swaps-permissions-set = La synchronisation échange des permissions que vous ne pouvez pas définir ; demandez à quelqu’un qui le peut
-core-community-change-who-see-private = Vous ne pouvez pas changer qui peut voir ce salon privé : vous n’y avez pas vous-même accès.
-core-community-device-hold-channel-key = Cet appareil ne détient pas la clé de ce salon
-core-community-active-signer-account = Le signataire actif n’est pas ce compte
-core-community-roster-read-whole-no-key-delivered = La liste des membres n’a pas pu être lue en entier ; aucune clé n’a été remise
+core-community-syncing-swaps-permissions-set = La synchronisation changerait des permissions que vous ne pouvez pas définir ; demandez à quelqu’un qui le peut
+core-community-change-who-see-private = Vous ne pouvez pas changer qui voit ce salon privé, car vous n’y avez pas accès vous-même.
+core-community-device-hold-channel-key = Cet appareil n’a pas la clé de ce salon
+core-community-active-signer-account = Le signataire actif appartient à un autre compte
+core-community-roster-read-whole-no-key-delivered = La liste complète des membres n’a pas pu être lue ; aucune clé n’a été remise
 core-community-only-owner-moves-community = Seul le propriétaire peut faire passer une communauté aux nouveaux rôles
 core-community-already-uses-new-roles = Cette communauté utilise déjà les nouveaux rôles
-core-community-moves-new-roles-most = Une communauté ne passe aux nouveaux rôles qu’avec au plus { $max } salons
+core-community-moves-new-roles-most = Pour passer aux nouveaux rôles, la communauté peut avoir au plus { $max } salons
 core-community-too-many-roles-carry = Trop de rôles à transférer
-core-community-the-control-plane-couldn-t-be = Le plan de contrôle n’a pas pu être lu en entier ; rien n’a été modifié
-core-community-member-holds-permissions-their = Ce membre détient des permissions que vous n’avez pas, donc ses décisions ne peuvent pas être conservées ; demandez à quelqu’un qui les détient
-core-community-member-decided-more-than = Ce membre a décidé plus qu’un enregistrement ne peut en conserver ; rien n’a été modifié
-core-community-member-earlier-record-being = L’enregistrement précédent de ce membre n’est pas servi ; rien n’a été modifié, réessayez dans un instant
+core-community-the-control-plane-couldn-t-be = La configuration de la communauté n’a pas pu être lue en entier ; rien n’a été modifié
+core-community-member-holds-permissions-their = Ce membre a des permissions que vous n’avez pas, ses décisions ne peuvent donc pas être conservées ; demandez à quelqu’un qui les a
+core-community-member-decided-more-than = Ce membre a pris plus de décisions qu’un enregistrement ne peut en contenir ; rien n’a été modifié
+core-community-member-earlier-record-being = Les relais ne renvoient pas l’enregistrement précédent de ce membre ; rien n’a été modifié, réessayez dans un instant
 core-community-only-owner-sets-owner = Seul le propriétaire définit les rôles du propriétaire
-core-community-owner-holds-roles-only = Le propriétaire ne détient des rôles que sur les nouveaux rôles
+core-community-owner-holds-roles-only = Le propriétaire ne peut avoir des rôles que si la communauté utilise les nouveaux rôles
 core-community-only-change-roles-members = Vous ne pouvez changer que les rôles des membres en dessous de vous
-core-community-grant-beneath-own-role = Vous ne pouvez pas accorder « { $role } » : il n’est pas en dessous de votre propre rôle
-core-community-remove-beneath-own-role = Vous ne pouvez pas retirer « { $role } » : il n’est pas en dessous de votre propre rôle
-core-community-member-holds-most-roles = Un membre détient au plus { $max } rôles
-core-community-give-opens-access-someone = Vous ne pouvez pas donner { $what } : cela ouvre l’accès à { $channels } auxquels vous n’avez pas accès. Quelqu’un qui y a accès doit le faire, ou obtenez d’abord l’accès.
-core-community-member-current-grant-could = L’attribution actuelle de ce membre n’a pas pu être récupérée ; réessayez une fois que les relais serviront le plan de contrôle
-core-community-editing-banlist-needs-ban = Modifier la liste des bannis nécessite la permission BAN
-core-community-you-do-not-outrank-a-member = Vous n’êtes pas au-dessus d’un membre visé par ce bannissement
-core-community-private-channel-details-sealed = Les détails de ce salon privé sont scellés sous une clé que cet appareil n’a pas
+core-community-grant-beneath-own-role = Vous ne pouvez pas donner « { $role } » : il n’est pas en dessous de votre rôle
+core-community-remove-beneath-own-role = Vous ne pouvez pas retirer « { $role } » : il n’est pas en dessous de votre rôle
+core-community-member-holds-most-roles = Un membre peut avoir au plus { $max } rôles
+core-community-give-opens-access-someone = Vous ne pouvez pas donner { $what } : cela ouvrirait l’accès à { $channels }, que vous n’avez pas. Demandez à quelqu’un qui a l’accès, ou obtenez-le d’abord.
+core-community-member-current-grant-could = Les rôles actuels de ce membre n’ont pas pu être récupérés ; réessayez quand les relais répondront
+core-community-editing-banlist-needs-ban = Pour modifier la liste des bannis, il faut la permission Bannir des membres
+core-community-you-do-not-outrank-a-member = Vous n’êtes pas au-dessus d’un des membres que vous voulez bannir
+core-community-private-channel-details-sealed = Les détails de ce salon privé sont chiffrés avec une clé que cet appareil n’a pas
 core-community-history-read-full-try = L’historique de cette communauté n’a pas pu être lu en entier ; réessayez dans un instant
 
 ## Moving a community to new relays, step by step.
 
 core-move-relay-address = { $address } n’est pas une adresse de relais
 core-move-community-needs-least-one = Une communauté a besoin d’au moins un relais
-core-move-community-lists-most-relays = Une communauté liste au plus { $max } relais
+core-move-community-lists-most-relays = Une communauté peut avoir au plus { $max } relais
 core-move-answer = { $relay } n’a pas répondu
-core-move-account-changed-during-move = Le compte a changé pendant le déplacement
-core-move-accept-which-concord-community = { $relay } n’accepte pas { $what }, dont une communauté Concord a besoin, donc rien n’a été modifié. Réponse : { $error }
-core-move-rate-limiting-check-relay = Il limitait le débit de la vérification, et un relais qui abandonne ce qu’il accepte sous charge perdrait les publications de cette communauté quand il est occupé.
-core-move-said-saved-test-but = { $relay } a dit avoir enregistré un { $what } de test mais ne le renvoie pas, donc rien n’a été modifié.{ $load }
-core-move-only-reached-over-device = { $relay } n’est joignable que par { $kind }, et cet appareil n’utilise pas { $kind } pour l’instant, donc il n’a pas pu être vérifié et rien n’a été modifié.
+core-move-account-changed-during-move = Le compte a changé pendant le transfert
+core-move-accept-which-concord-community = { $relay } n’accepte pas { $what }, indispensable à une communauté Concord : rien n’a été modifié. Réponse : { $error }
+core-move-rate-limiting-check-relay = Il limitait les requêtes de la vérification, et un relais qui perd ce qu’il accepte quand il est surchargé perdrait des messages de cette communauté aux heures de pointe.
+core-move-said-saved-test-but = { $relay } dit avoir enregistré un test ({ $what }), mais ne le renvoie pas : rien n’a été modifié.{ $load }
+core-move-only-reached-over-device = { $relay } n’est joignable que par { $kind }, et cet appareil n’utilise pas { $kind } pour l’instant, il n’a donc pas pu être vérifié et rien n’a été modifié.
 core-move-checking = Vérification de { $relay }
 core-move-checking-relays = Vérification de { $count ->
     [one] { $count } relais
@@ -437,36 +436,36 @@ core-move-channel-histories-read-whole = { $count ->
     [one] { $count } historique de salon n’a pas pu être lu
     [many] { $count } d’historiques de salon n’ont pas pu être lus
    *[other] { $count } historiques de salon n’ont pas pu être lus
-} en entier depuis les anciens relais, donc certaines anciennes publications peuvent manquer sur les nouveaux
+} en entier depuis les anciens relais ; d’anciens messages peuvent donc manquer sur les nouveaux
 core-move-reading-community-from-relays = Lecture de la communauté depuis ses relais
 core-move-none-relays-could-read = Aucun de ses relais n’a pu être lu
 core-move-read-end = { $relay } n’a pas pu être lu jusqu’au bout
 core-move-read-whole = Il n’a pas pu être lu en entier
-core-move-community-rules-read-full = Les règles de cette communauté n’ont pas pu être lues en entier ({ $error }), donc rien n’a été modifié.
+core-move-community-rules-read-full = Les règles de cette communauté n’ont pas pu être lues en entier ({ $error }) : rien n’a été modifié.
 core-move-parts-community-history-read = { $count ->
     [one] { $count } partie de l’historique de la communauté n’a pas pu être lue
     [many] { $count } de parties de l’historique de la communauté n’ont pas pu être lues
    *[other] { $count } parties de l’historique de la communauté n’ont pas pu être lues
 } en entier depuis ses anciens relais
 core-move-copying-community-structure = Copie de la structure de la communauté
-core-move-accept-all-community-events = { $relay } n’a pas accepté tous les événements de la communauté, donc rien n’a été modifié. Réponse : { $error }
-core-move-confirming-holds = Vérification que { $relay } le détient
-core-move-accepted-community-events-but = { $relay } a accepté les événements de la communauté mais ne les renvoie pas tous, donc rien n’a été modifié.
-core-move-announcing-move = Annonce du déplacement
-core-move-community-no-longer-held = Cette communauté n’est plus détenue
-core-move-community-relays-changed-while = Les relais de la communauté ont changé pendant ce déplacement, donc rien n’a été annoncé ; réessayez
-core-move-none-current-relays-took = Aucun des relais actuels n’a pris l’annonce, donc les membres n’auraient pas pu apprendre le déplacement et rien n’a été modifié ({ $error })
-core-move-take-announcement = { $relay } n’a pas pris l’annonce ({ $error })
+core-move-accept-all-community-events = { $relay } n’a pas accepté tous les événements de la communauté : rien n’a été modifié. Réponse : { $error }
+core-move-confirming-holds = Vérification que { $relay } a tout
+core-move-accepted-community-events-but = { $relay } a accepté les événements de la communauté mais ne les renvoie pas tous : rien n’a été modifié.
+core-move-announcing-move = Annonce du transfert
+core-move-community-no-longer-held = Cette communauté n’est plus sur cet appareil
+core-move-community-relays-changed-while = Les relais de la communauté ont changé pendant ce transfert, rien n’a donc été annoncé ; réessayez
+core-move-none-current-relays-took = Aucun des relais actuels n’a accepté l’annonce, les membres ne sauraient donc rien du transfert ; rien n’a été modifié ({ $error })
+core-move-take-announcement = { $relay } n’a pas accepté l’annonce ({ $error })
 core-move-updating-community-list = Mise à jour de votre liste de communautés
 
 ## Posting in a community channel.
 
 core-channel-join-calls-channel = Vous ne pouvez pas rejoindre les appels de ce salon
-core-channel-only-channel-writers-post = Seuls les rédacteurs de ce salon peuvent y publier
+core-channel-only-channel-writers-post = Seules les personnes autorisées à écrire dans ce salon peuvent y publier
 
 ## Unlocking and encrypting your data.
 
-core-crypto-account-changed-before-write = Le compte a changé avant cette écriture ; sa clé n’est plus déverrouillée
+core-crypto-account-changed-before-write = Le compte a changé avant cet enregistrement ; sa clé n’est plus déverrouillée
 core-crypto-decryption-failed-wrong-key = Échec du déchiffrement (mauvaise clé ou données corrompues)
 core-crypto-account-key-derivation-from = La dérivation de clé de ce compte provient d’une version plus récente de Vector ; mettez à jour pour le déverrouiller
 core-crypto-account-key-derivation-record = L’enregistrement de dérivation de clé de ce compte est endommagé

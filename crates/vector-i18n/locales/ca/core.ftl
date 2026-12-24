@@ -8,26 +8,26 @@ core-upload-stalled-accepted-nothing-bytes = La pujada s’ha encallat: { $serve
 core-upload-stalled-received-all-bytes = La pujada s’ha encallat: { $server } ha rebut els { $total } bytes però no ha respost en { $seconds } s
 core-upload-request-failed = Ha fallat la sol·licitud de pujada: { $error }
 core-upload-no-upload-attempts-were = No s’ha fet cap intent de pujada
-core-upload-accepted-upload-but-blob = { $server } ha acceptat la pujada, però el blob no es pot recuperar
+core-upload-accepted-upload-but-blob = { $server } ha acceptat la pujada, però després el fitxer no es pot baixar
 core-upload-no-media-server-configured = No hi ha cap servidor multimèdia configurat.
 core-upload-accept-files = { $host } no accepta fitxers de tipus { $kind }.
 core-upload-refused-files-before = { $host } ja ha rebutjat abans fitxers de { $size }.
-core-upload-today-upload-allowance-used = La quota de pujada d’avui de { $limit } a { $host } s’ha esgotat (fins ara has pujat { $used }). Es restableix a mitjanit UTC.
-core-upload-today-s-upload-allowance-on-is = La quota de pujada d’avui a { $host } s’ha esgotat. Es restableix a mitjanit UTC.
+core-upload-today-upload-allowance-used = Ja has gastat el límit de pujada d’avui a { $host } ({ $used } de { $limit }). Es renova a mitjanit (UTC).
+core-upload-today-s-upload-allowance-on-is = Ja has gastat el límit de pujada d’avui a { $host }. Es renova a mitjanit (UTC).
 core-upload-storage-full-delete-some = El teu emmagatzematge a { $host } és ple ({ $used } de { $limit }). Elimina-hi alguns fitxers o fes servir un altre servidor.
 core-upload-storage-full = El teu emmagatzematge a { $host } és ple.
 core-upload-allows-files-up-account = { $host } permet fitxers de fins a { $limit } per al teu compte.
 core-upload-accept-file-large = { $host } no acceptarà un fitxer tan gran.
 core-upload-accept-kind-file = { $host } no accepta aquest tipus de fitxer.
 core-upload-only-takes-uploads-from = { $host } només accepta pujades de comptes de Vector que reconeix. { $detail }
-core-upload-rate-limiting-try-again = { $host } t’està limitant la velocitat; torna-ho a provar d’aquí a { $seconds } s.
-core-upload-is-rate-limiting-you-try-again = { $host } t’està limitant la velocitat; torna-ho a provar d’aquí a una estona.
+core-upload-rate-limiting-try-again = Massa peticions a { $host }; torna-ho a provar d’aquí a { $seconds } s.
+core-upload-is-rate-limiting-you-try-again = Massa peticions a { $host }; torna-ho a provar d’aquí a una estona.
 core-upload-out-space = { $host } s’ha quedat sense espai.
 core-upload-blocked-file = { $host } ha bloquejat aquest fitxer.
 core-upload-vector-checking-time-relays = Vector està comprovant l’hora amb els teus relés; torna-ho a provar d’aquí a un moment.
 core-upload-turn-decentralised-clock-settings = Activa el Rellotge descentralitzat a Configuració, o posa el rellotge d’aquest dispositiu perquè s’actualitzi automàticament.
-core-upload-rejected-upload-signature-timestamp = { $host } ha rebutjat la marca de temps de la signatura de la pujada — potser el rellotge d’aquest dispositiu no va bé.
-core-upload-rejected-upload-authorization = { $host } ha rebutjat l’autorització de la pujada ({ $detail }).
+core-upload-rejected-upload-signature-timestamp = { $host } ha rebutjat la pujada per l’hora: potser el rellotge d’aquest dispositiu no va bé.
+core-upload-rejected-upload-authorization = { $host } no ha autoritzat la pujada ({ $detail }).
 core-upload-hit-internal-error = { $host } ha tingut un error intern.
 core-upload-refused-vector-upload-signature = { $host } ha refusat la signatura de pujada de Vector ({ $detail }).
 core-upload-having-trouble-http = { $host } té problemes (HTTP { $status }).
@@ -35,16 +35,16 @@ core-upload-request-failed-short = Ha fallat la sol·licitud de pujada
 core-upload-cancelled = Pujada cancel·lada
 core-upload-stalled = La pujada s’ha encallat
 core-upload-stopped-accepting-file-mid = { $host } ha deixat d’acceptar el fitxer a mig camí.
-core-upload-could-not-reached = No s’ha pogut arribar a { $host }.
-core-upload-altered-file-instead-storing = { $host } ha alterat el fitxer en lloc de desar-lo.
+core-upload-could-not-reached = No s’ha pogut connectar amb { $host }.
+core-upload-altered-file-instead-storing = { $host } ha modificat el fitxer en lloc de desar-lo tal com era.
 core-upload-no-media-server-is-configured-add = No hi ha cap servidor multimèdia configurat. Afegeix-ne un a Configuració → Xarxa.
 core-upload-no-media-server-accepted = Cap servidor multimèdia ha acceptat el fitxer:
-core-upload-i2p-only-media-servers = I2P-Only està activat, així que els teus servidors multimèdia estan desactivats.
+core-upload-i2p-only-media-servers = Només I2P està activat, així que els teus servidors multimèdia estan desactivats.
 core-upload-take-uploads-from-account = { $host } no acceptarà pujades d’aquest compte.
 core-upload-allows-files-up = { $host } permet fitxers de fins a { $bytes }.
 core-upload-invalid-server-url = URL del servidor no vàlida: { $error }
-core-upload-clock-slow = { $host } diu que el rellotge d’aquest dispositiu va uns { $span } endarrerit. { $hint }
-core-upload-clock-fast = { $host } diu que el rellotge d’aquest dispositiu va uns { $span } avançat. { $hint }
+core-upload-clock-slow = Segons { $host }, el rellotge d’aquest dispositiu va endarrerit { $span }, aproximadament. { $hint }
+core-upload-clock-fast = Segons { $host }, el rellotge d’aquest dispositiu va avançat { $span }, aproximadament. { $hint }
 core-span-seconds = { $count ->
     [one] { $count } segon
    *[other] { $count } segons
@@ -66,7 +66,7 @@ core-span-days = { $count ->
 
 core-media-server-url-cannot-empty = L’URL no pot estar buida
 core-media-server-url-must-use-https = L’URL ha d’usar https:// o http://
-core-media-server-url-must-include-host = L’URL ha d’incloure un amfitrió
+core-media-server-url-must-include-host = Falta el nom del servidor a l’URL
 core-media-server-invalid-url = URL no vàlida: { $error }
 
 ## Reaccionar a un missatge.
@@ -79,28 +79,28 @@ core-reaction-used-all-new-reactions = Has gastat totes les reaccions noves en a
 core-call-calls-not-available = Les trucades no estan disponibles
 core-call-voice-available-platform-yet = La veu encara no està disponible en aquesta plataforma
 core-call-not-available-platform = No disponible en aquesta plataforma
-core-call-not-valid-npub = No és un npub vàlid
-core-call-leave-voice-channel-first = Primer surt del canal de veu
+core-call-not-valid-npub = Aquest npub no és vàlid
+core-call-leave-voice-channel-first = Surt primer del canal de veu
 core-call-already-call = Ja ets en una trucada
-core-call-no-incoming-call-accept = No hi ha cap trucada entrant per acceptar
+core-call-no-incoming-call-accept = No hi ha cap trucada entrant
 core-call-no-call = Cap trucada
-core-call-they-cannot-receive-video = No poden rebre vídeo
+core-call-they-cannot-receive-video = No pot rebre vídeo
 core-call-screen-recording-off-vector = La gravació de pantalla està desactivada per a Vector a la Configuració del sistema
 
 ## Canals de veu d’una comunitat.
 
-core-voice-not-call = No és en aquesta trucada
+core-voice-not-call = No ets en aquesta trucada
 core-voice-unavailable = Veu no disponible: { $error }
-core-voice-end-call-first = Primer acaba la trucada
+core-voice-end-call-first = Acaba primer la trucada
 core-voice-channel = Aquest no és un canal de veu
 core-voice-channel-key-hasn-arrived = La clau d’aquest canal encara no ha arribat
 core-voice-connect-channel = No pots connectar-te a aquest canal
 core-voice-share-video-channel = No pots compartir vídeo en aquest canal
-core-voice-not-in-that-call = No és en aquesta trucada
+core-voice-not-in-that-call = No ets en aquella trucada
 core-voice-moderator-muted-call = Un moderador t’ha silenciat en aquesta trucada
 core-voice-moderator-deafened-call = Un moderador t’ha ensordit en aquesta trucada
 core-voice-video-ready-call-yet = El vídeo encara no està a punt en aquesta trucada
-core-voice-they-share-video-here = No poden compartir vídeo aquí
+core-voice-they-share-video-here = No pot compartir vídeo aquí
 core-voice-no-such-channel = No existeix aquest canal
 
 ## Polítiques de moderació de les quals pot partir una comunitat: noms, descripcions, exemples i opcions.
@@ -112,12 +112,12 @@ core-preset-one-message = { $count ->
 core-preset-window = { $count ->
     [one] { $count } coincidència
    *[other] { $count } coincidències
-} a la finestra
+} dins l’interval
 core-preset-trips = Salta a { $thresholds }.
 core-preset-list-matched-whole-words = { $count ->
-    [one] { $count } paraula
-   *[other] { $count } paraules
-} a la llista, que només coincideixen com a paraules senceres si no les envoltes amb *.
+    [one] { $count } paraula a la llista. Es detecta
+   *[other] { $count } paraules a la llista. Es detecten
+} només com a paraula sencera, tret que la posis entre *.
 core-preset-link-domains = Dominis dels enllaços
 core-preset-blocked-subdomains-included = { $count ->
     [one] { $count } domini bloquejat
@@ -135,11 +135,11 @@ core-preset-one-account-messages-counted = Els missatges d’un compte comptats 
    *[other] { $seconds } segons
 }, sigui el que sigui que diguin.
 core-preset-mass-tagging = Etiquetatge massiu
-core-preset-how-many-distinct-people = Quantes persones DIFERENTS esmenta un missatge. Etiquetar la mateixa persona diverses vegades compta una sola vegada.
-core-preset-many-accounts-one-line = Molts comptes, una sola línia
-core-preset-more-separate-accounts-posting = { $count } o més comptes diferents que publiquen la mateixa línia alhora. La forma d’un atac massiu.
-core-preset-join-flood = Allau d’unions
-core-preset-more-joins-within-minutes = { $count } o més unions en { $minutes ->
+core-preset-how-many-distinct-people = Quantes persones DIFERENTS esmenta un missatge. Etiquetar diverses vegades la mateixa compta com una.
+core-preset-many-accounts-one-line = Molts comptes, un mateix missatge
+core-preset-more-separate-accounts-posting = { $count } comptes diferents o més publiquen el mateix missatge alhora. És el patró d’un raid.
+core-preset-join-flood = Allau d’entrades
+core-preset-more-joins-within-minutes = { $count } o més entrades en { $minutes ->
     [one] { $minutes } minut
    *[other] { $minutes } minuts
 }.
@@ -158,32 +158,32 @@ core-preset-words-catch = Paraules a detectar
 core-preset-one-per-line-use = Una per línia. Fes servir *paraula* per detectar-la dins de paraules més llargues.
 core-preset-someone-posts-link-domain = Algú publica un enllaç a un domini de la teva llista.
 core-preset-domains-block = Dominis a bloquejar
-core-preset-one-per-line-matches = Un per línia. Coincideix amb el domini i els seus subdominis.
+core-preset-one-per-line-matches = Un per línia. També inclou els seus subdominis.
 core-preset-one-account-posting-same-thing-over-over = Un compte que publica una vegada i una altra el mateix en mitja hora. S’ignoren les majúscules, la puntuació i els dígits, així que canviar-los no serveix de res.
-core-preset-one-message-naming-crowd = Un missatge que esmenta una multitud. Compta persones diferents, així que vint tocs a una sola persona és una persona: molest, però no un atac massiu.
-core-preset-one-account-posting-faster = Un compte que publica més de pressa del que una persona escriu amb raó, digui el que digui. Atrapa un spammer que varia el text just prou perquè sembli diferent cada vegada.
+core-preset-one-message-naming-crowd = Un missatge que esmenta un munt de gent. Compta persones diferents, així que vint mencions a una de sola són una persona: molest, però no és un raid.
+core-preset-one-account-posting-faster = Un compte que publica més de pressa del que ningú escriu, digui el que digui. Atrapa qui fa spam canviant el text just prou perquè sembli diferent cada vegada.
 core-preset-over-how-many-seconds = En quants segons
 core-preset-span-counts-within-10 = El període en què compta. Amb 10 atrapa una ràfega; amb 60 atrapa una allau sostinguda.
-core-preset-separate-accounts-posting-same = Comptes diferents que publiquen la mateixa línia alhora. La forma d’un atac massiu.
-core-preset-vector-defaults = Valors per defecte de Vector
-core-preset-raid-detection-running-here = Detecció d’atacs massius, que ja funciona aquí. Obre-la per llegir totes les regles, o desa’n la teva pròpia versió.
-core-preset-swarm-fresh-accounts-posting = Un eixam de comptes nous que publiquen una sola línia
-core-preset-built-anti-raid-policy = Una política antiatac integrada: detecta els atacs massius de manera proactiva i t’avisa amb una llista de sospitosos per gestionar-los ràpidament.
+core-preset-separate-accounts-posting-same = Comptes diferents publiquen el mateix missatge alhora. És el patró d’un raid.
+core-preset-vector-defaults = Regles de Vector
+core-preset-raid-detection-running-here = Detecció de raids, ja activa aquí. Obre-la per veure totes les regles o desa’n la teva versió.
+core-preset-swarm-fresh-accounts-posting = Un munt de comptes nous publicant el mateix missatge
+core-preset-built-anti-raid-policy = Una política antiraid integrada: detecta els raids tan bon punt comencen i t’avisa amb una llista de sospitosos perquè puguis actuar de pressa.
 core-preset-what-these-rules-do = Què fan aquestes regles
 core-preset-every-rule-runs-here = Totes les regles que s’apliquen aquí, per ordre.
-core-preset-how-much-takes-trip = Què cal perquè una regla salti, i com de segur és el resultat.
-core-preset-scam-links = Enllaços d’estafa
-core-preset-blocks-link-shorteners-redirectors = Bloqueja els escurçadors i redirectors d’enllaços darrere dels quals s’amaguen les estafes.
-core-preset-claim-airdrop-bit-ly = Reclama el teu airdrop a bit.ly/…
+core-preset-how-much-takes-trip = Què cal perquè salti una regla i com de fiable és el resultat.
+core-preset-scam-links = Enllaços fraudulents
+core-preset-blocks-link-shorteners-redirectors = Bloqueja els escurçadors i les redireccions on s’amaguen les estafes.
+core-preset-claim-airdrop-bit-ly = Aconsegueix el teu airdrop a bit.ly/…
 core-preset-only-catches-shorteners-bundled = Només detecta els escurçadors de la llista inclosa, més qualsevol domini que hi afegeixis.
 core-preset-also-block-these-domains = Bloqueja també aquests dominis
-core-preset-one-per-line-bundled = Un per línia. La llista d’escurçadors inclosa sempre hi és.
+core-preset-one-per-line-bundled = Un per línia. La llista d’escurçadors inclosa s’aplica sempre.
 core-preset-never-flag-these-domains = No marquis mai aquests dominis
 core-preset-own-links-docs-anything = Els teus propis enllaços, documents, qualsevol cosa de confiança.
 core-preset-no-spam = Sense spam
 core-preset-same-message-over-over = El mateix missatge una vegada i una altra, d’un sol compte o de molts.
-core-preset-same-pitch-twelve-times = El mateix discurs, dotze vegades
-core-preset-counts-shapes-not-words = Compta formes, no paraules: canviar majúscules, puntuació o dígits no ajuda un spammer.
+core-preset-same-pitch-twelve-times = El mateix anunci, dotze vegades
+core-preset-counts-shapes-not-words = Es fixa en la forma, no en les paraules: canviar majúscules, puntuació o xifres no ajuda qui fa spam.
 core-preset-word-filter = Filtre de paraules
 core-preset-any-list-words-choose = Qualsevol llista de paraules que triïs, amb excepcions per canal.
 core-preset-spoilers-slurs-scam-phrase = Espòilers, insults o una frase d’estafa
@@ -191,43 +191,43 @@ core-preset-whole-words-default-filtering = Paraules senceres per defecte, així
 core-preset-allowed-these-channels = Permès en aquests canals
 core-preset-filter-ignores-these-channels = El filtre ignora del tot aquests canals.
 core-preset-mass-tagging-name = Etiquetatge massiu
-core-preset-one-message-names-crowd = Un missatge que esmenta una multitud, en lloc d’una persona.
-core-preset-post-tagging-twelve-people = Una publicació que etiqueta dotze persones alhora
-core-preset-counts-distinct-people-per = Compta persones diferents per missatge: tocar vint vegades una sola persona compta com una, perquè ho és.
+core-preset-one-message-names-crowd = Un missatge que esmenta molta gent, no una persona.
+core-preset-post-tagging-twelve-people = Un missatge que etiqueta dotze persones alhora
+core-preset-counts-distinct-people-per = Compta persones diferents per missatge: esmentar vint vegades la mateixa persona compta com una.
 core-preset-announcement-channels-where-tagging = Canals d’anuncis on etiquetar tothom és la gràcia.
-core-preset-rate-limit = Límit de velocitat
+core-preset-rate-limit = Límit de freqüència
 core-preset-too-many-messages-too = Massa missatges massa de pressa d’un sol compte, digui el que digui.
 core-preset-twelve-messages-ten-seconds = Dotze missatges en deu segons
 core-preset-counts-messages-not-content = Compta missatges, no contingut: algú que escriu de pressa en un canal animat pot fer-la saltar, així que previsualitza abans d’activar-la.
 core-preset-start-from-scratch = Comença de zero
-core-preset-empty-policy-name-add = Una política buida. Posa-li nom, afegeix-hi les regles que vulguis i previsualitza abans que s’apliqui res.
+core-preset-empty-policy-name-add = Una política buida. Posa-li nom, afegeix-hi les regles que vulguis i mira la previsualització abans de posar-la en marxa.
 core-preset-whatever-community-actually-needs = El que aquesta comunitat necessiti de debò
 core-preset-policy-no-rules-catches = Una política sense regles no detecta res, i la previsualització t’ho dirà.
 core-preset-policy-name = Nom de la política
 core-preset-what-will-see-list = El que veuràs a la llista.
-core-preset-add-many-like-any = Afegeix-ne tantes com vulguis. Qualsevol d’elles pot condemnar per si sola.
+core-preset-add-many-like-any = Afegeix-ne tantes com vulguis. N’hi ha prou que en salti una.
 core-preset-these-channels-ignored-entirely = Aquests canals s’ignoren del tot.
 core-preset-new-policy = Política nova
 core-preset-words = Paraules
 core-preset-patterns = Patrons
 core-preset-rules = Regles
 core-preset-expressions = { $count ->
-    [one] { $count } expressió
-   *[other] { $count } expressions
-} comparades amb cada missatge.
+    [one] { $count } expressió que es compara
+   *[other] { $count } expressions que es comparen
+} amb cada missatge.
 core-preset-hits = { $count ->
     [one] { $count } coincidència
    *[other] { $count } coincidències
 }
-core-preset-then = { $first }, després { $next }
+core-preset-then = { $first } i després { $next }
 
 ## Per què una política de moderació ha marcat un membre, a la previsualització.
 
 core-policy-posted-same-message-other = Ha publicat el mateix missatge que { $count } { $count ->
     [one] altre membre
    *[other] altres membres
-} — «{ $quoted }»
-core-policy-joined-burst = S’hi ha unit en una ràfega de { $count }
+} : «{ $quoted }»
+core-policy-joined-burst = Ha entrat en una onada de { $count }
 core-policy-barely-posted = Gairebé no ha publicat
 core-policy-repeated-one-message-times = Ha repetit un missatge { $count ->
     [one] una vegada
@@ -245,8 +245,8 @@ core-policy-used-time = Ha usat { $name } { $count ->
     [one] (una vegada)
    *[other] ({ $count } vegades)
 }
-core-policy-matched-rule = Ha coincidit amb la regla { $rule }
-core-policy-long-standing-member = Membre de fa temps
+core-policy-matched-rule = Coincideix amb la regla { $rule }
+core-policy-long-standing-member = Membre veterà
 core-policy-sent-messages = Ha enviat { $count ->
     [one] { $count } missatge
    *[other] { $count } missatges
@@ -267,7 +267,7 @@ core-raid-only-message = Només { $count ->
    *[other] { $count } missatges
 }
 core-raid-repeats-one-message = Repeteix un sol missatge
-core-raid-long-standing-active-member = Membre actiu de fa temps
+core-raid-long-standing-active-member = Membre veterà i actiu
 core-raid-varied-conversation-history = Historial de converses variat
 
 ## Comunitats: permisos, rols, canals, invitacions i moderació. Els errors comencen amb minúscula en anglès perquè l’aplicació els mostra tal com s’escriuen; comença’ls com convingui en el teu idioma.
@@ -275,136 +275,136 @@ core-raid-varied-conversation-history = Historial de converses variat
 core-community-svg-supported-community-icons = Els SVG no s’admeten com a icones ni bàners de comunitat
 core-community-relay-stopped-answering = El relé ha deixat de respondre
 core-community-still-connecting-wait-moment = { $network } encara s’està connectant. Espera un moment i torna-ho a provar.
-core-community-none-community-relays-reachable = Cap dels relés d’aquesta comunitat és accessible per { $network }.
+core-community-none-community-relays-reachable = No es pot arribar a cap relé d’aquesta comunitat per { $network }.
 core-community-no-relay-accepted-event = Cap relé ha acceptat l’esdeveniment
 core-community-no-relay-accepted-the-event-within = Cap relé ha acceptat l’esdeveniment en { $seconds } s
-core-community-only-community-staff-hold = Només l’equip de la comunitat té la clau d’escriptura d’aquesta comunitat; demana a un administrador que torni a enviar la teva promoció
+core-community-only-community-staff-hold = Només l’equip té la clau d’escriptura d’aquesta comunitat; demana a un administrador que et torni a donar el rol
 core-community-already-invite-link-labeled = Ja tens un enllaç d’invitació amb l’etiqueta «{ $label }». Tria una etiqueta diferent.
 core-community-needs-permission = { $action } necessita el permís { $permission }
-core-community-category-needs-name = Una categoria necessita un nom
+core-community-category-needs-name = La categoria necessita un nom
 core-community-holds-most-categories = Una comunitat pot tenir com a màxim { $max } categories
-core-community-no-room-another-category = No hi ha lloc per a una altra categoria
+core-community-no-room-another-category = No hi caben més categories
 core-community-no-room-between-those = No hi ha lloc entre aquestes categories
 core-community-no-room-between-those-channels = No hi ha lloc entre aquests canals
-core-community-category-sets-own-permissions = Aquesta categoria defineix els seus propis permisos, així que un canal que hi és necessita Gestionar rols per canviar-los
+core-community-category-sets-own-permissions = Aquesta categoria té permisos propis, així que per posar-hi un canal cal Gestionar rols
 core-community-duplicate-private-channel-read = No pots duplicar un canal privat que no pots llegir
 core-community-channel-permissions-set-above = Aquest canal té permisos definits per sobre dels teus rols, així que només algú per sobre teu el pot duplicar
 core-community-channel-made-but-not = El canal s’ha creat, però no s’hi ha copiat tot: { $error }
 core-community-no-room-order-these = No hi ha lloc per ordenar-los
-core-community-making-channel-private-needs = Fer privat un canal necessita que la comunitat tingui els rols nous
+core-community-making-channel-private-needs = Per fer privat un canal, la comunitat ha de fer servir els rols nous
 core-community-only-edit-private-channel = Només pots editar un canal privat que puguis llegir
 core-community-channel-public-every-member = El canal és públic: tots els membres ja el llegeixen
 core-community-channel-is-public-every-member-already = El canal és públic — tots els membres ja el llegeixen
-core-community-not-authorized-manage-channel = No tens autorització per gestionar l’accés d’aquest canal
-core-community-channel-no-permission-less = El canal no té cap rol d’accés sense permisos per concedir
-core-community-channel-public-there-no = El canal és públic — no hi ha cap accés per revocar
-core-community-owner-supreme-cannot-removed = El propietari és suprem i no es pot treure
-core-community-channel-access-role-not = El rol d’accés d’aquest canal encara no s’ha plegat — torna-ho a provar quan el plànol de control el serveixi
-core-community-we-hold-no-key = No tenim cap clau d’aquest canal, així que no el podem rotar
-core-community-roster-read-whole-no = No s’ha pogut llegir la llista completa, així que encara no s’ha rotat cap canal
-core-community-the-roster-couldn-t-be-read = No s’ha pogut llegir la llista completa, així que encara no s’ha rotat cap canal; es reintentarà en el següent seguiment
-core-community-too-many-invite-links = Hi ha massa enllaços d’invitació per sincronitzar: primer revoca’n alguns o deixa que caduquin
+core-community-not-authorized-manage-channel = No tens permís per gestionar l’accés a aquest canal
+core-community-channel-no-permission-less = Aquest canal no té cap rol que només doni accés
+core-community-channel-public-there-no = El canal és públic: no hi ha accés per treure
+core-community-owner-supreme-cannot-removed = No es pot expulsar el propietari
+core-community-channel-access-role-not = El rol d’accés d’aquest canal encara no ha arribat; torna-ho a provar quan els relés l’enviïn
+core-community-we-hold-no-key = No tenim la clau d’aquest canal, així que no la podem renovar
+core-community-roster-read-whole-no = No s’ha pogut llegir la llista completa de membres, així que encara no s’ha renovat la clau de cap canal
+core-community-the-roster-couldn-t-be-read = No s’ha pogut llegir la llista completa de membres, així que encara no s’ha renovat la clau de cap canal; es tornarà a provar en la pròxima sincronització
+core-community-too-many-invite-links = Hi ha massa enllaços d’invitació per sincronitzar: revoca’n alguns o espera que caduquin
 core-community-private-channel-key-not = La clau d’aquest canal privat encara no ha arribat
 core-community-copy-invite-list-read = No s’ha pogut llegir una còpia de la teva llista d’invitacions, així que no se sobreescriu: { $error }
-core-community-channel-pins-sealed-under = Els fixats d’aquest canal estan segellats amb una clau que no tens; fixar-ne n’esborraria els existents
+core-community-channel-pins-sealed-under = Els missatges fixats d’aquest canal estan xifrats amb una clau que no tens; si en fixes un, s’esborraran
 core-community-channel-already-holds-pins = Aquest canal ja té { $max } fixats; primer deixa’n de fixar un
 core-community-message-not-found-device = No s’ha trobat el missatge a l’historial d’aquest dispositiu
-core-community-message-wrap-no-longer = Els relés d’aquesta comunitat ja no serveixen l’embolcall del missatge
-core-community-message-from-key-epoch = Aquest missatge és d’una època de clau que aquest dispositiu ja no té
-core-community-message-seal-form-cannot = La forma de segell d’aquest missatge no es pot fixar
-core-community-message-proof-did-not = La prova d’aquest missatge no s’ha verificat
-core-community-message-from-root-epoch = Aquest missatge és d’una època d’arrel que aquest dispositiu ja no té
-core-community-no-invite-list-found = No s’ha trobat cap llista d’invitacions de la qual revocar
-core-community-control-plane-read-whole = No s’ha pogut llegir sencer el plànol de control
+core-community-message-wrap-no-longer = Els relés d’aquesta comunitat ja no conserven l’original d’aquest missatge
+core-community-message-from-key-epoch = Aquest missatge fa servir una clau antiga que aquest dispositiu ja no té
+core-community-message-seal-form-cannot = Els missatges d’aquest tipus no es poden fixar
+core-community-message-proof-did-not = No s’ha pogut verificar l’autenticitat d’aquest missatge
+core-community-message-from-root-epoch = Aquest missatge fa servir una clau antiga de la comunitat que aquest dispositiu ja no té
+core-community-no-invite-list-found = No s’ha trobat cap invitació per revocar
+core-community-control-plane-read-whole = No s’ha pogut llegir sencera la configuració de la comunitat
 core-community-invite-expired = Aquesta invitació ha caducat
 core-community-invite-link-been-revoked = Aquest enllaç d’invitació s’ha revocat
-core-community-invite-bundle-not-found = No s’ha trobat el paquet d’invitació als relés
-core-community-timed-out-here-until = Estàs aïllat temporalment aquí fins a les { $time }
-core-community-not-authorized-kick-member = No tens autorització per expulsar aquest membre
-core-community-only-time-out-members = Només pots aïllar temporalment membres per sota teu, amb Aïllar membres temporalment
+core-community-invite-bundle-not-found = No s’ha trobat la invitació als relés
+core-community-timed-out-here-until = Estàs en aïllament temporal aquí fins a: { $time }
+core-community-not-authorized-kick-member = No tens permís per expulsar aquest membre
+core-community-only-time-out-members = Només pots aïllar temporalment membres per sota teu, amb el permís Aïllar membres temporalment
 core-community-nickname-hold-line-breaks = Un sobrenom no pot tenir salts de línia ni caràcters de control
 core-community-nickname-most-characters = Un sobrenom pot tenir com a màxim { $max } caràcters
 core-community-change-nickname-here = No pots canviar el teu sobrenom aquí
-core-community-only-change-nicknames-members = Només pots canviar els sobrenoms de membres per sota teu, amb Gestionar sobrenoms
-core-community-do-not-outrank-member = No ets de rang superior a aquest membre
-core-community-rescuing-stranded-members-requires = Rescatar membres encallats requereix autoritat de rotació (propietari o veto)
-core-community-rescue-requires-split-community = El rescat requereix una comunitat dividida (sense clau pública de control)
-core-community-dissolved-accepts-no-new = Aquesta comunitat està dissolta — no accepta cap acció de moderació nova
+core-community-only-change-nicknames-members = Només pots canviar els sobrenoms de membres per sota teu, amb el permís Gestionar sobrenoms
+core-community-do-not-outrank-member = No estàs per sobre d’aquest membre
+core-community-rescuing-stranded-members-requires = Per recuperar membres que s’han quedat enrere cal poder renovar claus (propietari o permís Vetar membres)
+core-community-rescue-requires-split-community = Aquesta comunitat no necessita recuperació (falta la clau de control)
+core-community-dissolved-accepts-no-new = Aquesta comunitat està dissolta i ja no accepta accions de moderació
 core-community-hide-message-channel = No pots amagar aquest missatge en aquest canal
 core-community-only-owner-dissolve-community = Només el propietari pot dissoldre una comunitat
-core-community-been-dissolved-cannot-founded = Aquesta comunitat s’ha dissolt; no es pot tornar a fundar
-core-community-founding-requires-ban-permission = Tornar a fundar requereix el permís Vetar membres i ser de rang superior a tots els membres retirats
-core-community-control-plane-too-deep = El plànol de control de la comunitat és massa profund per llegir-lo sencer ara mateix; s’ha aturat la nova fundació perquè no es quedi enrere cap membre.
+core-community-been-dissolved-cannot-founded = Aquesta comunitat està dissolta; no se’n poden renovar les claus
+core-community-founding-requires-ban-permission = Per renovar les claus de la comunitat cal el permís Vetar membres i estar per sobre de tots els membres expulsats
+core-community-control-plane-too-deep = Ara mateix no es pot llegir tota la configuració de la comunitat; s’ha aturat la renovació de claus per no deixar ningú fora.
 core-community-do-member = No pots fer això a aquest membre
-core-community-move-them-voice-channel = Mou-lo a un canal de veu
-core-community-banned-from-community = Tens el veto en aquesta comunitat
-core-community-fragment-would-not-open = Un fragment no s’ha pogut obrir, i podria ser la còpia més recent — es refusa escriure
-core-community-no-relay-we-write = Cap relé on escrivim ha respost a la lectura
-core-community-hold-fragments-refusing-rewrite = Tenim { $count } de { $total } fragments — es refusa reescriure un conjunt que no hem llegit del tot
-core-community-tombstone-published-but-relays = La làpida s’ha publicat però no és als relés
-core-community-admin-rights-synced-device = Els teus drets d’administrador encara no s’han sincronitzat en aquest dispositiu — torna a obrir la comunitat i reintenta
-core-community-founded-mid-action-epoch = La comunitat s’ha tornat a fundar durant l’acció (època { $old } -> { $new }); reintenta
-core-community-hold-community-staff-write = No tens la clau d’escriptura de l’equip d’aquesta comunitat, així que encara no pots promoure a l’equip
-core-community-held-staff-write-key = La clau d’escriptura de l’equip d’aquesta comunitat està malmesa; torna a sincronitzar abans de promoure
-core-community-only-community-owner-grant = Només el propietari de la comunitat pot concedir @admin
-core-community-only-community-owner-revoke = Només el propietari de la comunitat pot revocar @admin
-core-community-managing-roles-needs-manage = Gestionar rols necessita el permís Gestionar rols
-core-community-role-current-state-could = No s’ha pogut obtenir l’estat actual d’aquest rol; torna-ho a provar quan els relés serveixin el plànol de control
+core-community-move-them-voice-channel = Mou a un canal de veu
+core-community-banned-from-community = T’han vetat en aquesta comunitat
+core-community-fragment-would-not-open = No s’ha pogut obrir un fragment, i podria ser la còpia més recent: no s’escriurà res
+core-community-no-relay-we-write = No ha respost cap dels relés on escrivim
+core-community-hold-fragments-refusing-rewrite = Només tenim { $count } de { $total } fragments; no es reescriurà res fins que hi siguin tots
+core-community-tombstone-published-but-relays = S’ha publicat l’avís de dissolució, però no apareix als relés
+core-community-admin-rights-synced-device = Els teus drets d’administrador encara no s’han sincronitzat en aquest dispositiu : torna a obrir la comunitat i torna-ho a provar
+core-community-founded-mid-action-epoch = Les claus de la comunitat s’han renovat a mitja acció (època { $old } -> { $new }); torna-ho a provar
+core-community-hold-community-staff-write = No tens la clau d’escriptura de l’equip d’aquesta comunitat, així que encara no pots nomenar ningú de l’equip
+core-community-held-staff-write-key = La clau d’escriptura de l’equip desada aquí està malmesa; torna a sincronitzar abans de nomenar algú
+core-community-only-community-owner-grant = Només el propietari de la comunitat pot donar @admin
+core-community-only-community-owner-revoke = Només el propietari de la comunitat pot treure @admin
+core-community-managing-roles-needs-manage = Per gestionar rols cal el permís Gestionar rols
+core-community-role-current-state-could = No s’ha pogut obtenir l’estat actual d’aquest rol; torna-ho a provar quan responguin els relés
 core-community-holds-most-roles = Una comunitat pot tenir com a màxim { $max } rols
-core-community-there-no-room-beneath = No hi ha lloc sota el teu rol per a un de nou; primer reordena els rols
+core-community-there-no-room-beneath = No hi ha lloc sota el teu rol per a un de nou; reordena primer els rols
 core-community-give-role-permissions-hold = No pots donar a un rol permisos que no tens
 core-community-only-edit-roles-beneath = Només pots editar rols per sota del teu
 core-community-role-channel-changed-once = El canal d’un rol no es pot canviar un cop creat
 core-community-move-permissions-hold = No pots moure «{ $role }»: té permisos que no tens
-core-community-still-uses-legacy-roster = Aquesta comunitat encara usa la llista antiga
+core-community-still-uses-legacy-roster = Aquesta comunitat encara fa servir el sistema de rols antic
 core-community-roles-read-try-again = No s’han pogut llegir els rols de la comunitat; torna-ho a provar
-core-community-no-room-left-bottom = No queda lloc a la part inferior; primer reordena els rols
+core-community-no-room-left-bottom = No queda lloc al final; reordena primer els rols
 core-community-only-move-roles-beneath = Només pots moure rols per sota del teu, a un lloc per sota del teu
-core-community-no-room-between-those-roles-move = No hi ha lloc entre aquests rols; primer mou’n un de veí
-core-community-moving-there-would-take = Moure «{ $role }» allà el trauria a membres a qui no els el pots donar
+core-community-no-room-between-those-roles-move = No hi ha lloc entre aquests rols; mou primer un dels del costat
+core-community-moving-there-would-take = Si mous «{ $role }» allà, el perdrien membres a qui no l’hi pots donar
 core-community-only-delete-roles-beneath = Només pots eliminar rols per sota del teu
 core-community-give-everyone-permissions-hold = No pots donar a tothom permisos que no tens
 core-community-only-channel-permissions-set = Només es poden definir per canal els permisos de canal
 core-community-no-such-channel-category = No existeix aquest canal o categoria
 core-community-owner-holds-every-permission = El propietari té tots els permisos a tot arreu
 core-community-only-set-permissions-hold = Només pots definir permisos que tens, per a rols i membres per sota teu
-core-community-syncing-swaps-permissions-set = La sincronització canvia permisos que no pots definir; demana-ho a algú que pugui
-core-community-change-who-see-private = No pots canviar qui pot veure aquest canal privat: tu mateix no hi tens accés.
+core-community-syncing-swaps-permissions-set = En sincronitzar canviarien permisos que no pots definir; demana-ho a algú que pugui
+core-community-change-who-see-private = No pots canviar qui veu aquest canal privat perquè tu tampoc no hi tens accés.
 core-community-device-hold-channel-key = Aquest dispositiu no té la clau d’aquest canal
-core-community-active-signer-account = El signador actiu no és aquest compte
-core-community-roster-read-whole-no-key-delivered = No s’ha pogut llegir la llista completa; no s’ha lliurat cap clau
+core-community-active-signer-account = El signador actiu és d’un altre compte
+core-community-roster-read-whole-no-key-delivered = No s’ha pogut llegir la llista completa de membres; no s’ha lliurat cap clau
 core-community-only-owner-moves-community = Només el propietari pot passar una comunitat als rols nous
 core-community-already-uses-new-roles = Aquesta comunitat ja usa els rols nous
-core-community-moves-new-roles-most = Una comunitat passa als rols nous amb com a màxim { $max } canals
+core-community-moves-new-roles-most = Per passar als rols nous, la comunitat pot tenir com a màxim { $max } canals
 core-community-too-many-roles-carry = Hi ha massa rols per traslladar
-core-community-the-control-plane-couldn-t-be = No s’ha pogut llegir sencer el plànol de control; no s’ha canviat res
+core-community-the-control-plane-couldn-t-be = No s’ha pogut llegir tota la configuració de la comunitat; no s’ha canviat res
 core-community-member-holds-permissions-their = Aquest membre té permisos que tu no tens, així que no es poden conservar les seves decisions; demana-ho a algú que els tingui
 core-community-member-decided-more-than = Aquest membre ha decidit més del que un registre pot conservar; no s’ha canviat res
-core-community-member-earlier-record-being = El registre anterior d’aquest membre no s’està servint; no s’ha canviat res, torna-ho a provar d’aquí a una estona
+core-community-member-earlier-record-being = Els relés no tornen el registre anterior d’aquest membre; no s’ha canviat res, torna-ho a provar d’aquí a una estona
 core-community-only-owner-sets-owner = Només el propietari defineix els rols del propietari
-core-community-owner-holds-roles-only = El propietari només té rols amb els rols nous
+core-community-owner-holds-roles-only = El propietari només pot tenir rols si la comunitat fa servir els rols nous
 core-community-only-change-roles-members = Només pots canviar els rols de membres per sota teu
-core-community-grant-beneath-own-role = No pots concedir «{ $role }»: no és per sota del teu rol
+core-community-grant-beneath-own-role = No pots donar «{ $role }»: no és per sota del teu rol
 core-community-remove-beneath-own-role = No pots treure «{ $role }»: no és per sota del teu rol
 core-community-member-holds-most-roles = Un membre pot tenir com a màxim { $max } rols
-core-community-give-opens-access-someone = No pots donar { $what }: obre { $channels } als quals no tens accés. Ho ha de fer algú que hi tingui accés, o aconsegueix-hi accés primer.
-core-community-member-current-grant-could = No s’ha pogut obtenir la concessió actual d’aquest membre; torna-ho a provar quan els relés serveixin el plànol de control
-core-community-editing-banlist-needs-ban = Editar la llista de vetos necessita el permís Vetar membres
-core-community-you-do-not-outrank-a-member = No ets de rang superior a un membre a qui afecta aquest veto
-core-community-private-channel-details-sealed = Els detalls d’aquest canal privat estan segellats amb una clau que a aquest dispositiu li falta
+core-community-give-opens-access-someone = No pots donar { $what }: obriria { $channels }, i tu no hi tens accés. Que ho faci algú que en tingui o aconsegueix-lo tu primer.
+core-community-member-current-grant-could = No s’han pogut obtenir els rols actuals d’aquest membre; torna-ho a provar quan responguin els relés
+core-community-editing-banlist-needs-ban = Per editar la llista de vetos cal el permís Vetar membres
+core-community-you-do-not-outrank-a-member = No estàs per sobre d’un dels membres que vols vetar
+core-community-private-channel-details-sealed = Les dades d’aquest canal privat estan xifrades amb una clau que aquest dispositiu no té
 core-community-history-read-full-try = No s’ha pogut llegir sencer l’historial d’aquesta comunitat; torna-ho a provar d’aquí a un moment
 
 ## Moure una comunitat a relés nous, pas a pas.
 
 core-move-relay-address = { $address } no és una adreça de relé
 core-move-community-needs-least-one = Una comunitat necessita almenys un relé
-core-move-community-lists-most-relays = Una comunitat pot llistar com a màxim { $max } relés
+core-move-community-lists-most-relays = Una comunitat pot tenir com a màxim { $max } relés
 core-move-answer = { $relay } no ha respost
-core-move-account-changed-during-move = El compte ha canviat durant el trasllat
-core-move-accept-which-concord-community = { $relay } no accepta { $what }, que una comunitat Concord necessita, així que no s’ha canviat res. Ha dit: { $error }
-core-move-rate-limiting-check-relay = Estava limitant la velocitat de la comprovació, i un relé que descarta el que accepta sota càrrega perdria les publicacions d’aquesta comunitat quan estigui ocupat.
-core-move-said-saved-test-but = { $relay } ha dit que ha desat una prova de { $what } però no la torna a servir, així que no s’ha canviat res.{ $load }
-core-move-only-reached-over-device = { $relay } només és accessible per { $kind }, i aquest dispositiu ara no fa servir { $kind }, així que no s’ha pogut comprovar i no s’ha canviat res.
+core-move-account-changed-during-move = S’ha canviat de compte durant el trasllat
+core-move-accept-which-concord-community = { $relay } no accepta { $what }, imprescindible en una comunitat de Concord, així que no s’ha canviat res. Resposta: { $error }
+core-move-rate-limiting-check-relay = Estava limitant les peticions de la comprovació, i un relé que perd el que accepta quan va carregat perdria missatges d’aquesta comunitat en els moments de més activitat.
+core-move-said-saved-test-but = { $relay } ha dit que havia desat una prova ({ $what }), però no la torna, així que no s’ha canviat res.{ $load }
+core-move-only-reached-over-device = Només es pot arribar a { $relay } per { $kind }, i ara aquest dispositiu no fa servir { $kind }, així que no s’ha pogut comprovar i no s’ha canviat res.
 core-move-checking = Comprovant { $relay }
 core-move-checking-relays = Comprovant { $count ->
     [one] { $count } relé
@@ -415,36 +415,36 @@ core-move-refused-some-message-history = { $relay } ha refusat part de l’histo
 core-move-catching-up-anything-posted = Posant-se al dia amb tot el que s’ha publicat mentrestant
 core-move-channel-histories-read-whole = No s’ha pogut llegir sencer { $count ->
     [one] { $count } historial de canal
-   *[other] { $count } historials de canal
-} dels relés antics, així que potser falten algunes publicacions antigues als nous
+   *[other] { $count } historials de canals
+} als relés antics, així que als nous potser falten alguns missatges antics
 core-move-reading-community-from-relays = Llegint la comunitat dels seus relés
 core-move-none-relays-could-read = No s’ha pogut llegir cap dels seus relés
 core-move-read-end = No s’ha pogut llegir { $relay } fins al final
 core-move-read-whole = No s’ha pogut llegir sencer
-core-move-community-rules-read-full = No s’han pogut llegir sencers les regles d’aquesta comunitat ({ $error }), així que no s’ha canviat res.
-core-move-parts-community-history-read = No s’ha pogut llegir sencer { $count ->
+core-move-community-rules-read-full = No s’han pogut llegir senceres les regles d’aquesta comunitat ({ $error }), així que no s’ha canviat res.
+core-move-parts-community-history-read = No s’ha pogut llegir del tot { $count ->
     [one] { $count } part
    *[other] { $count } parts
-} de l’historial de la comunitat dels seus relés antics
+} de l’historial de la comunitat als relés antics
 core-move-copying-community-structure = Copiant l’estructura de la comunitat
-core-move-accept-all-community-events = { $relay } no ha acceptat tots els esdeveniments de la comunitat, així que no s’ha canviat res. Ha dit: { $error }
-core-move-confirming-holds = Confirmant que { $relay } ho té
-core-move-accepted-community-events-but = { $relay } ha acceptat els esdeveniments de la comunitat però no els torna a servir tots, així que no s’ha canviat res.
+core-move-accept-all-community-events = { $relay } no ha acceptat tots els esdeveniments de la comunitat, així que no s’ha canviat res. Resposta: { $error }
+core-move-confirming-holds = Confirmant que { $relay } ho té tot
+core-move-accepted-community-events-but = { $relay } ha acceptat els esdeveniments de la comunitat però no els torna tots, així que no s’ha canviat res.
 core-move-announcing-move = Anunciant el trasllat
-core-move-community-no-longer-held = Aquesta comunitat ja no la tens
+core-move-community-no-longer-held = Ja no tens aquesta comunitat en aquest dispositiu
 core-move-community-relays-changed-while = Els relés de la comunitat han canviat mentre es feia el trasllat, així que no s’ha anunciat res; torna-ho a provar
-core-move-none-current-relays-took = Cap dels relés actuals ha pres l’anunci, així que els membres no podrien assabentar-se del trasllat i no s’ha canviat res ({ $error })
-core-move-take-announcement = { $relay } no ha pres l’anunci ({ $error })
+core-move-none-current-relays-took = Cap dels relés actuals no ha acceptat l’anunci, així que els membres no s’assabentarien del trasllat; no s’ha canviat res ({ $error })
+core-move-take-announcement = { $relay } no ha acceptat l’anunci ({ $error })
 core-move-updating-community-list = Actualitzant la teva llista de comunitats
 
 ## Publicar en un canal de comunitat.
 
 core-channel-join-calls-channel = No pots unir-te a trucades en aquest canal
-core-channel-only-channel-writers-post = Només els qui poden escriure en aquest canal hi poden publicar
+core-channel-only-channel-writers-post = Només hi poden publicar els qui tenen permís per escriure en aquest canal
 
 ## Desbloquejar i xifrar les teves dades.
 
-core-crypto-account-changed-before-write = El compte ha canviat abans d’aquesta escriptura; la seva clau ja no està desbloquejada
+core-crypto-account-changed-before-write = S’ha canviat de compte abans de desar això; la seva clau ja no està desbloquejada
 core-crypto-decryption-failed-wrong-key = Ha fallat el desxifratge (clau incorrecta o dades malmeses)
 core-crypto-account-key-derivation-from = La derivació de la clau d’aquest compte és d’un Vector més nou; actualitza per desbloquejar-lo
 core-crypto-account-key-derivation-record = El registre de derivació de la clau d’aquest compte està malmès

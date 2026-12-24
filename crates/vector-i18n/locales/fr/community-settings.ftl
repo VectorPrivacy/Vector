@@ -110,7 +110,7 @@ community-settings-clear = Effacer
 community-settings-audit-reading = Lecture de l’historique de cette communauté…
 community-settings-audit-empty = Rien ne s’est encore passé ici.
 community-settings-show-more = Afficher plus
-community-settings-audit-compacted = Une partie de l’historique antérieure à une rotation de clé que cet appareil n’a pas vécue ne peut pas être relue.
+community-settings-audit-compacted = Une partie de l’historique antérieur à un renouvellement des clés est illisible, car cet appareil n’était pas encore dans la communauté.
 community-settings-sync-report = Rapport de synchronisation
 community-settings-refresh = Actualiser
 community-settings-audit-lede = Chaque modification de cette communauté, signée par son auteur.
@@ -120,7 +120,7 @@ community-settings-audit-lede = Chaque modification de cette communauté, signé
 # $percent is how much of an upload has gone.
 community-settings-saving-progress = Enregistrement { $percent } %
 community-settings-saving = Enregistrement…
-community-settings-save-before-closing = Enregistrez ou annulez vos modifications avant de fermer
+community-settings-save-before-closing = Enregistrez ou réinitialisez vos modifications avant de fermer
 community-settings-unsaved = Vous avez des modifications non enregistrées
 community-settings-reset = Réinitialiser
 community-settings-save = Enregistrer les modifications
@@ -155,7 +155,7 @@ community-settings-relays-max = { $max } relais au maximum.
 community-settings-relays-checking = Vérification des nouveaux relais
 community-settings-relay-refused = Ce relais ne peut pas héberger la communauté
 # $relay is the relay's address.
-community-settings-relay-cant-hold = { $relay } ne peut pas contenir cette communauté.
+community-settings-relay-cant-hold = { $relay } ne peut pas héberger cette communauté.
 community-settings-move-title = Avant le déplacement de cette communauté
 # <br> is a line break. $cautions is each caution, already set out as paragraphs.
 community-settings-move-text = { $cautions }<br><br>Déplacer quand même ?

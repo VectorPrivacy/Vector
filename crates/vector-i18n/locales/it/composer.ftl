@@ -39,6 +39,6 @@ mention-time-hint = Un orario che ognuno vede nel proprio fuso
 mention-voice = Vocale
 mention-text = Testo
 
-composer-color-needs-two = richiede due colori, ad esempio /gradient pink #60a5fa text
-composer-color-needs-one = richiede un colore, ad esempio /{ $word } pink text
-composer-color-needs-text = richiede del testo da colorare con { $word }
+composer-color-needs-two = richiede due colori, ad esempio /gradient pink #60a5fa testo
+composer-color-needs-one = richiede un colore, ad esempio /{ $word } pink testo
+composer-color-needs-text = scrivi anche il testo a cui applicare /{ $word }

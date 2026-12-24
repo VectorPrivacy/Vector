@@ -31,7 +31,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensagem bloqueada
 hidden-unauthorized = Autor não autorizado
-hidden-no-send = Publicada onde a pessoa não pode enviar
+hidden-no-send = Publicada onde a pessoa não tem permissão
 hidden-timed-out = Enviada durante um castigo
 # A run of collapsed messages in a row from one blocked person.
 hidden-blocked-run = { $count ->
@@ -50,7 +50,7 @@ system-joined = <b>{ $name }</b> entrou
 # $link is the label of the invite link they joined through.
 system-joined-via = <b>{ $name }</b> entrou por { $link }
 # <b> marks who was removed.
-system-removed = A pessoa <b>{ $name }</b> foi removida
+system-removed = <b>{ $name }</b> foi removido
 # The same event several times in a row shows as one line; $count is how many.
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> mudou o papel de parede
@@ -63,8 +63,8 @@ system-wallpaper-removed = { $count ->
 }
 # $count is how many times in a row.
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> modificou as Fixadas
-   *[other] <b>{ $name }</b> modificou as Fixadas { $count } vezes
+    [one] <b>{ $name }</b> modificou as mensagens fixadas
+   *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
 }
 # <b> marks who changed a channel's Self-Destruct Timer.
 system-timer-set = <b>{ $name }</b> definiu o Temporizador de Autodestruição para { $duration }
@@ -117,7 +117,7 @@ unread-jump-unreachable = Não foi possível chegar à primeira mensagem não li
 ## A custom emoji that didn't load, on clicking it
 
 emoji-unavailable-title = Emoji indisponível
-emoji-unavailable-text = Não foi possível carregar este emoji (o host pode estar offline ou o arquivo foi removido).
+emoji-unavailable-text = Não foi possível carregar este emoji (o servidor pode estar offline ou o arquivo foi removido).
 # $why is the reason, as the loader gave it.
 emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
 
@@ -135,7 +135,7 @@ wallpaper-bad-image = Não foi possível usar essa imagem
 wallpaper-edit-mode = O Modo de Edição está ativado.
 wallpaper-static-title = Apenas papéis de parede estáticos
 wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usamos o primeiro quadro da sua imagem no lugar.
-wallpaper-hidden-title = Papel de Parede de Fundo
+wallpaper-hidden-title = Papel de parede
 # <b> is bold. The path names the switch in Settings.
 wallpaper-hidden-text = Seu papel de parede está definido. Para vê-lo, ative <b>Configurações → Exibição → Papel de Parede de Fundo</b>.
 wallpaper-not-sent = Papel de parede não enviado
@@ -200,7 +200,7 @@ history-retry = Tentar de novo
 # The divider above the first unread message. Shown in capitals.
 chat-unread-divider = Nova
 # The top of a channel's history. $name is the channel's name.
-chat-start-channel-title = Bem-vindo a #{ $name }
+chat-start-channel-title = Boas-vindas ao #{ $name }
 chat-start-channel = Este é o início do canal.
 chat-start-channel-alone = Este é o início do canal, diga olá! 👋
 chat-start-limited = Este é o início do seu histórico.
@@ -245,7 +245,7 @@ react-details = Clique com o botão direito para ver detalhes
 
 ## The button back to the newest message
 
-jump-present = Ir para o presente
+jump-present = Ir para a última mensagem
 # $count is how many new messages wait below, at most 99.
 jump-new = { $count ->
     [one] { $count } nova mensagem

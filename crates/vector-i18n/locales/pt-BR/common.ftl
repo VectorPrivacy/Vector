@@ -26,7 +26,7 @@ a11y-web-enable = Ativar suporte a leitor de tela
 
 ## Shown where an action's answer never came back, because the app's background half stopped
 
-backend-stopped = Backend parado
+backend-stopped = O serviço interno parou
 
 ## Toasts once something is on the clipboard
 

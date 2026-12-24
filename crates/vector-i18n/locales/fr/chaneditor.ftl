@@ -1,6 +1,6 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
-channel-editor-page-overview = Aperçu
+channel-editor-page-overview = Vue d’ensemble
 channel-editor-page-permissions = Permissions
 
 channel-editor-section-name = Nom
@@ -109,11 +109,11 @@ channel-editor-why-role = Ce rôle est égal ou supérieur au vôtre : vous pou
 
 channel-editor-saving = Enregistrement…
 channel-editor-save-first = Enregistrez ou réinitialisez d’abord les règles de { $target }
-channel-editor-save-first-unnamed = Enregistrez ou réinitialisez d’abord les règles de cette cible
-channel-editor-save-before-closing = Enregistrez ou réinitialisez vos changements avant de fermer
-channel-editor-unsaved = Vous avez des changements non enregistrés
+channel-editor-save-first-unnamed = Enregistrez ou réinitialisez d’abord les règles de ce rôle ou membre
+channel-editor-save-before-closing = Enregistrez ou réinitialisez vos modifications avant de fermer
+channel-editor-unsaved = Vous avez des modifications non enregistrées
 channel-editor-reset = Réinitialiser
-channel-editor-save = Enregistrer les changements
+channel-editor-save = Enregistrer les modifications
 channel-editor-category = Catégorie
 channel-editor-channel = Salon
 channel-editor-delete-category = Supprimer la catégorie

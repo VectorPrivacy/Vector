@@ -6,7 +6,7 @@ command-message-arg = Ce să spui înainte
 
 command-rainbow = Trimite mesajul în culorile curcubeului
 
-command-gradient = Estompează mesajul de la o culoare la alta
+command-gradient = Fă mesajul să treacă de la o culoare la alta
 
 command-gradient-from = Culoarea de început: un nume sau #hex
 

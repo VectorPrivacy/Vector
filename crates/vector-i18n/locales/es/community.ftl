@@ -56,9 +56,9 @@ community-invite-loading = Cargando invitación a la comunidad…
 community-join-title = ¿Unirte a { $name }?
 community-join-text = Te invitaron a unirte a { $name }.
 community-joining = Uniéndote a { $name }…
-community-join-failed = No se pudo unir
-community-join-refused = No se pudo unir
-community-removed-by-admin = Un administrador te eliminó de esta comunidad
+community-join-failed = No se pudo entrar
+community-join-refused = No se pudo entrar
+community-removed-by-admin = Un administrador te expulsó de esta comunidad
 community-move-failed = No se pudo mover
 
 ## Opening a go link

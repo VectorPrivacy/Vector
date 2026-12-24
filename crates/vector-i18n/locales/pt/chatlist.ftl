@@ -74,5 +74,5 @@ chats-get-started-text = Crie a sua primeira conversa privada.
 ## The empty main pane
 
 welcome-pick = Escolha uma conversa para começar
-welcome-title = Bem-vindo ao Vector!
+welcome-title = Boas-vindas ao Vector!
 badge-unread = Mensagens não lidas

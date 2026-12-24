@@ -75,8 +75,8 @@ time-weeks = { $count ->
 countdown-days = { $days } d { $hours } h
 countdown-hours = { $hours } h { $minutes } min
 
-main-menu-pin = Anclar al menú principal
-main-menu-unpin = Desanclar
+main-menu-pin = Fijar en el menú principal
+main-menu-unpin = Desfijar
 
 percent = { $value } %
 

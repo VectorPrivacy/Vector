@@ -50,7 +50,7 @@ community-settings-change-banner = Canvia el bàner
 community-settings-remove = Treu
 community-settings-remove-banner = Treu el bàner
 community-settings-name = Nom de la comunitat
-community-settings-icon-hint = La icona es mostra a la barra i al costat de cada invitació. Les imatges quadrades es retallen millor.
+community-settings-icon-hint = La icona es mostra a la barra lateral i al costat de cada invitació. Les imatges quadrades es retallen millor.
 community-settings-description-hint = De què va aquesta comunitat
 community-settings-system-messages = Missatges d’unió i sortida
 community-settings-system-messages-hint = En un canal privat, només els veuen els membres que el poden llegir.
@@ -95,7 +95,7 @@ community-settings-clear = Neteja
 community-settings-audit-reading = Llegint l’historial d’aquesta comunitat…
 community-settings-audit-empty = Encara no ha passat res aquí.
 community-settings-show-more = Mostra’n més
-community-settings-audit-compacted = Una part de l’historial d’abans d’una rotació de claus que aquest dispositiu no va viure no es pot tornar a llegir.
+community-settings-audit-compacted = Una part de l’historial d’abans d’una renovació de claus no es pot llegir, perquè aquest dispositiu encara no era a la comunitat.
 community-settings-sync-report = Informe de sincronització
 community-settings-refresh = Actualitza
 community-settings-audit-lede = Cada canvi en aquesta comunitat, signat per qui el va fer.
@@ -136,7 +136,7 @@ community-settings-auth-text = Els relés AUTH demanen que cada aplicació inici
 community-settings-relays-max = Com a màxim { $max } relés.
 community-settings-relays-checking = Comprovant els relés nous
 community-settings-relay-refused = Aquest relé no pot allotjar la comunitat
-community-settings-relay-cant-hold = { $relay } no pot contenir aquesta comunitat.
+community-settings-relay-cant-hold = { $relay } no pot allotjar aquesta comunitat.
 community-settings-move-title = Abans de moure aquesta comunitat
 community-settings-move-text = { $cautions }<br><br>Vols moure-la igualment?
 community-settings-move-anyway = Mou-la igualment
@@ -150,7 +150,7 @@ community-settings-audit-unread = No s’ha pogut llegir el registre d’auditor
 
 ## Què pot anar malament en moure’s a aquests relés
 
-community-settings-caution-throttled = { $relays } ha alentit una breu ràfega d’esdeveniments de prova. Una comunitat en un relé amb límit de velocitat pot perdre publicacions i desincronitzar-se quan hi ha molta activitat.
+community-settings-caution-throttled = { $relays } ha alentit una breu ràfega d’esdeveniments de prova. Una comunitat en un relé amb límit de peticions pot perdre publicacions i desincronitzar-se quan hi ha molta activitat.
 community-settings-caution-tor = { $count ->
     [one] A { $relays } només s’hi pot arribar per Tor. Els membres que usin Vector per Estàndard o I2P no hi arribaran.
    *[other] A { $relays } només s’hi pot arribar per Tor. Els membres que usin Vector per Estàndard o I2P no hi arribaran.

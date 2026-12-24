@@ -1,7 +1,7 @@
 ### El compositor de missatges.
 
 composer-placeholder = Escriu un missatge...
-composer-replying-to = Responent a <b>{ $name }</b>
+composer-replying-to = En resposta a <b>{ $name }</b>
 composer-emoji = Emoji
 composer-send = Envia
 composer-attach = Adjunta
@@ -31,7 +31,7 @@ composer-dictate = Converteix en text
 
 composer-spell-no-guesses = No s’ha trobat cap suggeriment
 composer-spell-ignore = Ignora l’ortografia
-composer-spell-learn = Aprèn l’ortografia
+composer-spell-learn = Afegeix al diccionari
 composer-cut = Retalla
 composer-copy = Copia
 composer-paste = Enganxa
@@ -49,6 +49,6 @@ mention-text = Text
 
 ## En escriure /color, /gradient o /rainbow
 
-composer-color-needs-two = necessita dos colors, com /gradient pink #60a5fa text
-composer-color-needs-one = necessita un color, com /{ $word } pink text
-composer-color-needs-text = necessita text per acolorir
+composer-color-needs-two = necessita dos colors, per exemple /gradient pink #60a5fa text
+composer-color-needs-one = necessita un color, per exemple /{ $word } pink text
+composer-color-needs-text = escriu també el text on vols aplicar /{ $word }

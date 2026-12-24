@@ -26,7 +26,7 @@ help = Ajutor
 
 a11y-web-enable = Activează suportul pentru cititor de ecran
 
-backend-stopped = Backend oprit
+backend-stopped = Serviciul intern s-a oprit
 
 copied = Copiat
 

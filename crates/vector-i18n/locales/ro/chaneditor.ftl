@@ -93,7 +93,7 @@ channel-editor-channel-name = Numele canalului
 
 channel-editor-topic-hint = Pentru ce este acest canal
 
-channel-editor-timer-lede = Mesajele noi de aici se șterg pentru toți după acest timp, pe fiecare dispozitiv și pe releuri. Membrii pot alege un cronometru mai scurt pentru propriile mesaje. Modificările se aplică doar mesajelor noi.
+channel-editor-timer-lede = Mesajele noi de aici se șterg pentru toți după acest timp, pe fiecare dispozitiv și pe relee. Membrii pot alege un cronometru mai scurt pentru propriile mesaje. Modificările se aplică doar mesajelor noi.
 
 channel-editor-timer-lede-category = Mesajele noi din canalele acestei categorii se șterg pentru toți după acest timp, dacă un canal nu are unul propriu.
 
@@ -175,7 +175,7 @@ channel-editor-saving = Se salvează...
 
 channel-editor-save-first = Salvează sau resetează mai întâi regulile pentru { $target }
 
-channel-editor-save-first-unnamed = Salvează sau resetează mai întâi regulile pentru această țintă
+channel-editor-save-first-unnamed = Salvează sau resetează mai întâi regulile pentru acest rol sau membru
 
 channel-editor-save-before-closing = Salvează sau resetează modificările înainte de a închide
 

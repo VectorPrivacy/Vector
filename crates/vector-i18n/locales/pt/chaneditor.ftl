@@ -1,6 +1,6 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
-channel-editor-page-overview = Geral
+channel-editor-page-overview = Visão geral
 channel-editor-page-permissions = Permissões
 channel-editor-section-name = Nome
     .keys = nome renomear título name rename
@@ -101,7 +101,7 @@ channel-editor-why-member = Este membro tem um cargo igual ou acima do seu, por 
 channel-editor-why-role = Este cargo está igual ou acima do seu, por isso pode ver as suas regras aqui mas não as alterar.
 channel-editor-saving = A guardar...
 channel-editor-save-first = Guarde ou reponha primeiro as regras de { $target }
-channel-editor-save-first-unnamed = Guarde ou reponha primeiro as regras deste alvo
+channel-editor-save-first-unnamed = Guarde ou reponha primeiro as regras deste cargo ou membro
 channel-editor-save-before-closing = Guarde ou reponha as alterações antes de fechar
 channel-editor-unsaved = Tem alterações por guardar
 channel-editor-reset = Repor

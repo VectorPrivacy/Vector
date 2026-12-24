@@ -52,7 +52,7 @@ community-settings-change-banner = Alterar banner
 community-settings-remove = Remover
 community-settings-remove-banner = Remover banner
 community-settings-name = Nome da comunidade
-community-settings-icon-hint = O ícone aparece na barra e junto a cada convite. As imagens quadradas recortam-se melhor.
+community-settings-icon-hint = O ícone aparece na barra lateral e junto a cada convite. As imagens quadradas ficam melhor.
 community-settings-description-hint = Sobre o que é esta comunidade
 community-settings-system-messages = Mensagens de entrada e saída
 community-settings-system-messages-hint = Num canal privado, só os membros que o podem ler as veem.
@@ -68,10 +68,10 @@ community-settings-add = Adicionar
 community-settings-no-relays = Nenhum relay registado para esta comunidade.
 community-settings-iroh-relays = A usar os relays públicos do iroh, geridos pela n0.
 community-settings-learn-more = Saber mais
-community-settings-relays-lede = Todas as mensagens, canais e listas de membros desta comunidade estão nestes relays, com cifragem de ponta a ponta.
+community-settings-relays-lede = Todas as mensagens, canais e listas de membros desta comunidade estão nestes relays, com encriptação de ponta a ponta.
 community-settings-relays-hint = Um novo relay é verificado e recebe todo o histórico desta comunidade antes de alguém mudar para ele, e os relays antigos dizem aos membros para onde todos foram.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = Os canais de voz ligam-se através destes relays, com cifragem de ponta a ponta. Cada relay vê de onde os participantes se ligam.
+community-settings-voice-relays-lede = Os canais de voz ligam-se através destes relays, com encriptação de ponta a ponta. Cada relay vê de onde os participantes se ligam.
 
 ## Bans
 
@@ -99,7 +99,7 @@ community-settings-clear = Limpar
 community-settings-audit-reading = A ler o histórico desta comunidade…
 community-settings-audit-empty = Ainda não aconteceu nada aqui.
 community-settings-show-more = Mostrar mais
-community-settings-audit-compacted = Parte do histórico anterior a uma rotação de chaves que este dispositivo não viveu não pode ser lida.
+community-settings-audit-compacted = Parte do histórico anterior a uma renovação de chaves não pode ser lida, porque este dispositivo ainda não estava na comunidade.
 community-settings-sync-report = Relatório de sincronização
 community-settings-refresh = Atualizar
 community-settings-audit-lede = Todas as alterações a esta comunidade, assinadas por quem as fez.
@@ -134,13 +134,13 @@ community-settings-leave-failed = Falha ao sair
 ## Relays
 
 community-settings-auth-title = Este relay usa AUTH
-community-settings-auth-text = Os relays AUTH pedem a cada aplicação que inicie sessão com a sua chave Nostr. O Vector inicia sessão como você, pelo que o relay pode associar o seu npub a esta comunidade sempre que se ligar. Sem AUTH, o relay vê esta comunidade apenas através das chaves anónimas do Concord.
+community-settings-auth-text = Os relays AUTH pedem a cada aplicação que inicie sessão com a sua chave Nostr. O Vector inicia sessão em seu nome, pelo que o relay pode associar o seu npub a esta comunidade sempre que se ligar. Sem AUTH, o relay vê esta comunidade apenas através das chaves anónimas do Concord.
 
     Para ligações mais rápidas e mais privacidade, use relays sem AUTH.
 community-settings-relays-max = No máximo { $max } relays.
 community-settings-relays-checking = A verificar os novos relays
 community-settings-relay-refused = Este relay não pode alojar a comunidade
-community-settings-relay-cant-hold = { $relay } não pode conter esta comunidade.
+community-settings-relay-cant-hold = { $relay } não pode alojar esta comunidade.
 community-settings-move-title = Antes de esta comunidade mudar
 community-settings-move-text = { $cautions }<br><br>Mudar mesmo assim?
 community-settings-move-anyway = Mudar mesmo assim
@@ -154,7 +154,7 @@ community-settings-audit-unread = Não foi possível ler o registo de auditoria.
 
 ## What could go wrong moving to these relays.
 
-community-settings-caution-throttled = { $relays } abrandou uma pequena rajada de eventos de teste. Uma comunidade num relay com limite de ritmo pode perder publicações e dessincronizar-se quando há muita atividade.
+community-settings-caution-throttled = { $relays } abrandou uma pequena rajada de eventos de teste. Uma comunidade num relay com limite de pedidos pode perder publicações e dessincronizar-se quando há muita atividade.
 community-settings-caution-tor = { $count ->
     [0] { $relays } só podem ser alcançados através do Tor. Os membros que usam o Vector em modo Normal ou I2P não os alcançarão.
     [one] { $relays } só pode ser alcançado através do Tor. Os membros que usam o Vector em modo Normal ou I2P não o alcançarão.

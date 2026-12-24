@@ -56,9 +56,9 @@ community-invite-loading = Carregant la invitació a la comunitat…
 community-join-title = T’uneixes a { $name }?
 community-join-text = T’han convidat a unir-te a { $name }.
 community-joining = Unint-te a { $name }…
-community-join-failed = No s’ha pogut unir
-community-join-refused = No t’hi has pogut unir
-community-removed-by-admin = Un administrador t’ha tret d’aquesta comunitat
+community-join-failed = No s’hi ha pogut entrar
+community-join-refused = No s’hi ha pogut entrar
+community-removed-by-admin = Un administrador t’ha expulsat d’aquesta comunitat
 community-move-failed = No s’ha pogut moure
 
 ## Obrir un enllaç directe
@@ -91,7 +91,7 @@ community-unread-mentions = Mencions sense llegir
 
 ## La llista de membres
 
-community-section-admin = Administració
+community-section-admin = Administradors
 community-section-members = Membres
 community-owner = Propietari
 community-bot = Bot

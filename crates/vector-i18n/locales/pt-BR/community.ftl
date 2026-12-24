@@ -63,12 +63,12 @@ community-invite-loading = Carregando convite da comunidade…
 # $name is the community's name.
 community-join-title = Entrar em { $name }?
 # $name is the community's name.
-community-join-text = Você foi convidado para entrar em { $name }.
+community-join-text = Você recebeu um convite para entrar em { $name }.
 # $name is the community's name.
 community-joining = Entrando em { $name }…
 community-join-failed = Falha ao Entrar
 community-join-refused = Não Foi Possível Entrar
-community-removed-by-admin = Você foi removido desta comunidade por um admin
+community-removed-by-admin = Um admin removeu você desta comunidade
 community-move-failed = Não foi possível movê-la
 
 ## Opening a go link

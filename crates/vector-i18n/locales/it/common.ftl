@@ -21,7 +21,7 @@ help = Aiuto
 
 a11y-web-enable = Attiva il supporto per lo screen reader
 
-backend-stopped = Backend arrestato
+backend-stopped = Il servizio interno si è arrestato
 
 ## Toast dopo una copia negli appunti
 

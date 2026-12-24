@@ -13,8 +13,8 @@ command-time = Une heure que chacun voit dans son propre fuseau
 command-time-arg = Comme « friday 8pm » ou « in 2 hours »
 command-face = Ajouter { $face } à votre message
 command-coinflip = Lancer une pièce : pile ou face
-command-coinflip-heads = 🪙 Pile ou face : **Pile**
-command-coinflip-tails = 🪙 Pile ou face : **Face**
+command-coinflip-heads = 🪙 Pile ou face : **Face**
+command-coinflip-tails = 🪙 Pile ou face : **Pile**
 
 ## When a command's arguments don't fit
 

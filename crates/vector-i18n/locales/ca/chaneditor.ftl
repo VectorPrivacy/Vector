@@ -118,7 +118,7 @@ channel-editor-why-role = Aquest rol és igual o superior al teu, així que en p
 
 channel-editor-saving = Desant...
 channel-editor-save-first = Desa o restableix primer les regles de { $target }
-channel-editor-save-first-unnamed = Desa o restableix primer les regles d’aquest destinatari
+channel-editor-save-first-unnamed = Desa o restableix primer les regles d’aquest rol o membre
 channel-editor-save-before-closing = Desa o restableix els canvis abans de tancar
 channel-editor-unsaved = Tens canvis sense desar
 channel-editor-reset = Restableix

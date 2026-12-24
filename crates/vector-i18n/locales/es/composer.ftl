@@ -2,7 +2,7 @@
 
 composer-placeholder = Escribe un mensaje...
 composer-replying-to = Respondiendo a <b>{ $name }</b>
-composer-emoji = Emojis
+composer-emoji = Emoji
 composer-send = Enviar
 composer-attach = Adjuntar
 composer-staged-edit = Editar { $name }
@@ -23,7 +23,7 @@ composer-slide-cancel = Desliza para cancelar
 composer-hold-record = Mantén pulsado para grabar
 composer-dictate = Convertir en texto
 
-composer-spell-no-guesses = Sin sugerencias
+composer-spell-no-guesses = No hay sugerencias
 composer-spell-ignore = Ignorar ortografía
 composer-spell-learn = Añadir al diccionario
 composer-cut = Cortar
@@ -39,6 +39,6 @@ mention-time-hint = Una hora que todos ven en su propia zona horaria
 mention-voice = Voz
 mention-text = Texto
 
-composer-color-needs-two = necesita dos colores, como /gradient pink #60a5fa text
-composer-color-needs-one = necesita un color, como /{ $word } pink text
-composer-color-needs-text = necesita algún texto para aplicar el efecto { $word }
+composer-color-needs-two = necesita dos colores, por ejemplo /gradient pink #60a5fa texto
+composer-color-needs-one = necesita un color, por ejemplo /{ $word } pink texto
+composer-color-needs-text = escribe también el texto al que aplicar /{ $word }

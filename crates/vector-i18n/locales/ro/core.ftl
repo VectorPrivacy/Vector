@@ -1,14 +1,14 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-core-upload-stalled-accepted-nothing-bytes = Încărcare blocată: { $server } nu a acceptat nimic timp de { $seconds } s ({ $sent } din { $total } de octeți trimiși)
+core-upload-stalled-accepted-nothing-bytes = Încărcarea s-a blocat: { $server } nu a acceptat nimic timp de { $seconds } s ({ $sent } din { $total } de octeți trimiși)
 
-core-upload-stalled-received-all-bytes = Încărcare blocată: { $server } a primit toți cei { $total } de octeți, dar nu a răspuns în { $seconds } s
+core-upload-stalled-received-all-bytes = Încărcarea s-a blocat: { $server } a primit toți cei { $total } de octeți, dar nu a răspuns în { $seconds } s
 
-core-upload-request-failed = Cererea de încărcare a eșuat: { $error }
+core-upload-request-failed = Încărcarea a eșuat: { $error }
 
 core-upload-no-upload-attempts-were = Nu s-a făcut nicio încercare de încărcare
 
-core-upload-accepted-upload-but-blob = { $server } a acceptat încărcarea, dar blob-ul nu poate fi recuperat
+core-upload-accepted-upload-but-blob = { $server } a acceptat încărcarea, dar fișierul nu mai poate fi descărcat
 
 core-upload-no-media-server-configured = Nu este configurat niciun server media.
 
@@ -16,13 +16,13 @@ core-upload-accept-files = { $host } nu acceptă fișiere de tip { $kind }.
 
 core-upload-refused-files-before = { $host } a refuzat anterior fișiere de { $size }.
 
-core-upload-today-upload-allowance-used = Limita de încărcare de azi de { $limit } pe { $host } a fost epuizată ({ $used } încărcați până acum). Se resetează la miezul nopții UTC.
+core-upload-today-upload-allowance-used = Ai atins limita de încărcare de azi pe { $host } ({ $used } din { $limit }). Se reînnoiește la miezul nopții (UTC).
 
-core-upload-today-s-upload-allowance-on-is = Limita de încărcare de azi pe { $host } a fost epuizată. Se resetează la miezul nopții UTC.
+core-upload-today-s-upload-allowance-on-is = Ai atins limita de încărcare de azi pe { $host }. Se reînnoiește la miezul nopții (UTC).
 
-core-upload-storage-full-delete-some = Stocarea ta pe { $host } este plină ({ $used } din { $limit }). Șterge câteva fișiere de acolo sau folosește alt server.
+core-upload-storage-full-delete-some = Spațiul tău pe { $host } e plin ({ $used } din { $limit }). Șterge câteva fișiere de acolo sau folosește alt server.
 
-core-upload-storage-full = Stocarea ta pe { $host } este plină.
+core-upload-storage-full = Spațiul tău pe { $host } e plin.
 
 core-upload-allows-files-up-account = { $host } permite fișiere de până la { $limit } pentru contul tău.
 
@@ -30,11 +30,11 @@ core-upload-accept-file-large = { $host } nu acceptă un fișier atât de mare.
 
 core-upload-accept-kind-file = { $host } nu acceptă acest tip de fișier.
 
-core-upload-only-takes-uploads-from = { $host } acceptă încărcări doar de la conturi Vector pe care le recunoaște. { $detail }
+core-upload-only-takes-uploads-from = { $host } acceptă încărcări doar de la conturi Vector pe care le cunoaște deja. { $detail }
 
-core-upload-rate-limiting-try-again = { $host } te limitează; încearcă din nou în { $seconds } s.
+core-upload-rate-limiting-try-again = Prea multe cereri către { $host }; încearcă din nou în { $seconds } s.
 
-core-upload-is-rate-limiting-you-try-again = { $host } te limitează; încearcă din nou în curând.
+core-upload-is-rate-limiting-you-try-again = Prea multe cereri către { $host }; încearcă din nou în curând.
 
 core-upload-out-space = { $host } nu mai are spațiu.
 
@@ -44,9 +44,9 @@ core-upload-vector-checking-time-relays = Vector verifică ora cu releele tale; 
 
 core-upload-turn-decentralised-clock-settings = Activează Ceasul descentralizat în Setări sau setează ceasul acestui dispozitiv să se actualizeze automat.
 
-core-upload-rejected-upload-signature-timestamp = { $host } a respins marcajul de timp al semnăturii de încărcare — ceasul acestui dispozitiv poate fi greșit.
+core-upload-rejected-upload-signature-timestamp = { $host } a respins încărcarea din cauza orei: ceasul acestui dispozitiv poate fi greșit.
 
-core-upload-rejected-upload-authorization = { $host } a respins autorizarea încărcării ({ $detail }).
+core-upload-rejected-upload-authorization = { $host } nu a autorizat încărcarea ({ $detail }).
 
 core-upload-hit-internal-error = { $host } a întâmpinat o eroare internă.
 
@@ -54,17 +54,17 @@ core-upload-refused-vector-upload-signature = { $host } a refuzat semnătura de 
 
 core-upload-having-trouble-http = { $host } are probleme (HTTP { $status }).
 
-core-upload-request-failed-short = Cererea de încărcare a eșuat
+core-upload-request-failed-short = Încărcarea a eșuat
 
-core-upload-cancelled = Încărcare anulată
+core-upload-cancelled = Încărcarea a fost anulată
 
-core-upload-stalled = Încărcare blocată
+core-upload-stalled = Încărcarea s-a blocat
 
-core-upload-stopped-accepting-file-mid = { $host } a încetat să accepte fișierul la mijloc.
+core-upload-stopped-accepting-file-mid = { $host } a încetat să mai accepte fișierul la jumătate.
 
 core-upload-could-not-reached = { $host } nu a putut fi contactat.
 
-core-upload-altered-file-instead-storing = { $host } a modificat fișierul în loc să-l stocheze.
+core-upload-altered-file-instead-storing = { $host } a modificat fișierul în loc să-l păstreze așa cum era.
 
 core-upload-no-media-server-is-configured-add = Nu este configurat niciun server media. Adaugă unul în Setări → Rețea.
 
@@ -78,9 +78,9 @@ core-upload-allows-files-up = { $host } permite fișiere de până la { $bytes }
 
 core-upload-invalid-server-url = URL de server nevalid: { $error }
 
-core-upload-clock-slow = { $host } spune că ceasul acestui dispozitiv rămâne în urmă cu aproximativ { $span }. { $hint }
+core-upload-clock-slow = Potrivit { $host }, ceasul acestui dispozitiv este în urmă cu aproximativ { $span }. { $hint }
 
-core-upload-clock-fast = { $host } spune că ceasul acestui dispozitiv este înainte cu aproximativ { $span }. { $hint }
+core-upload-clock-fast = Potrivit { $host }, ceasul acestui dispozitiv este înainte cu aproximativ { $span }. { $hint }
 
 core-span-seconds = { $count ->
     [one] { $count } secundă
@@ -110,13 +110,13 @@ core-media-server-url-cannot-empty = URL-ul nu poate fi gol
 
 core-media-server-url-must-use-https = URL-ul trebuie să folosească https:// sau http://
 
-core-media-server-url-must-include-host = URL-ul trebuie să includă o gazdă
+core-media-server-url-must-include-host = Din URL lipsește numele serverului
 
 core-media-server-invalid-url = URL nevalid: { $error }
 
 core-reaction-message-reached-reaction-limit = Acest mesaj a atins limita de reacții
 
-core-reaction-used-all-new-reactions = Ai folosit toate reacțiile noi pe acest mesaj
+core-reaction-used-all-new-reactions = Ai folosit toate reacțiile noi permise pe acest mesaj
 
 core-call-calls-not-available = Apelurile nu sunt disponibile
 
@@ -124,17 +124,17 @@ core-call-voice-available-platform-yet = Vocea nu este încă disponibilă pe ac
 
 core-call-not-available-platform = Indisponibil pe această platformă
 
-core-call-not-valid-npub = Nu este un npub valid
+core-call-not-valid-npub = Acest npub nu este valid
 
-core-call-leave-voice-channel-first = Părăsește mai întâi canalul vocal
+core-call-leave-voice-channel-first = Ieși mai întâi din canalul vocal
 
 core-call-already-call = Ești deja într-un apel
 
-core-call-no-incoming-call-accept = Niciun apel primit de acceptat
+core-call-no-incoming-call-accept = Niciun apel primit
 
 core-call-no-call = Niciun apel
 
-core-call-they-cannot-receive-video = Nu pot primi video
+core-call-they-cannot-receive-video = Persoana nu poate primi video
 
 core-call-screen-recording-off-vector = Înregistrarea ecranului este dezactivată pentru Vector în Setările sistemului
 
@@ -154,18 +154,18 @@ core-voice-share-video-channel = Nu poți partaja video în acest canal
 
 core-voice-not-in-that-call = Nu ești în acel apel
 
-core-voice-moderator-muted-call = Un moderator ți-a dezactivat sunetul în acest apel
+core-voice-moderator-muted-call = Un moderator ți-a oprit microfonul în acest apel
 
-core-voice-moderator-deafened-call = Un moderator ți-a oprit auzul în acest apel
+core-voice-moderator-deafened-call = Un moderator ți-a oprit sunetul în acest apel
 
 core-voice-video-ready-call-yet = Video nu este încă gata în acest apel
 
-core-voice-they-share-video-here = Nu pot partaja video aici
+core-voice-they-share-video-here = Persoana nu poate partaja video aici
 
 core-voice-no-such-channel = Canalul nu există
 
 core-preset-one-message = { $count ->
-    [one] { $count} potrivire
+    [one] { $count } potrivire
     [few] { $count } potriviri
    *[other] { $count } de potriviri
 } într-un mesaj
@@ -174,23 +174,23 @@ core-preset-window = { $count ->
     [one] { $count } potrivire
     [few] { $count } potriviri
    *[other] { $count } de potriviri
-} în fereastră
+} în interval
 
 core-preset-trips = Se declanșează la { $thresholds }.
 
 core-preset-list-matched-whole-words = { $count ->
-    [one] { $count } cuvânt
-    [few] { $count } cuvinte
-   *[other] { $count } de cuvinte
-} pe listă, potrivite ca cuvinte întregi, dacă nu le pui între *.
+    [one] { $count } cuvânt pe listă. Contează doar ca un cuvânt întreg, dacă nu îl pui între *.
+    [few] { $count } cuvinte pe listă. Contează doar ca un cuvânt întreg, dacă nu le pui între *.
+   *[other] { $count } de cuvinte pe listă. Contează doar ca un cuvânt întreg, dacă nu le pui între *.
+}
 
 core-preset-link-domains = Domenii de linkuri
 
 core-preset-blocked-subdomains-included = { $count ->
-    [one] { $count } domeniu
-    [few] { $count } domenii
-   *[other] { $count } de domenii
-} blocate, subdomeniile incluse.
+    [one] { $count } domeniu blocat
+    [few] { $count } domenii blocate
+   *[other] { $count } de domenii blocate
+}, inclusiv subdomeniile.
 
 core-preset-same-message-repeated = Același mesaj repetat
 
@@ -210,17 +210,17 @@ core-preset-one-account-messages-counted = Mesajele unui cont numărate pe orice
    *[other] { $seconds } de secunde
 }, indiferent ce spun.
 
-core-preset-mass-tagging = Etichetare în masă
+core-preset-mass-tagging = Mențiuni în masă
 
-core-preset-how-many-distinct-people = Câte persoane DISTINCTE numește un mesaj. Etichetarea repetată a aceleiași persoane se numără o dată.
+core-preset-how-many-distinct-people = Câte persoane DIFERITE menționează un mesaj. Aceeași persoană menționată de mai multe ori se numără o dată.
 
-core-preset-many-accounts-one-line = Multe conturi, o singură linie
+core-preset-many-accounts-one-line = Multe conturi, același mesaj
 
-core-preset-more-separate-accounts-posting = { $count } sau mai multe conturi separate care postează aceeași linie în același timp. Forma unui raid.
+core-preset-more-separate-accounts-posting = { $count } sau mai multe conturi diferite postează același mesaj în același timp. Așa arată un raid.
 
-core-preset-join-flood = Aflux de alăturări
+core-preset-join-flood = Val de intrări
 
-core-preset-more-joins-within-minutes = { $count } sau mai multe alăturări în { $minutes ->
+core-preset-more-joins-within-minutes = { $count } sau mai multe intrări în { $minutes ->
     [one] { $minutes } minut
     [few] { $minutes } minute
    *[other] { $minutes } de minute
@@ -244,57 +244,57 @@ core-preset-posted-most = A postat cel mult { $count ->
 
 core-preset-someone-posts-word-from = Cineva postează un cuvânt din lista ta.
 
-core-preset-words-catch = Cuvinte de prins
+core-preset-words-catch = Cuvinte de detectat
 
-core-preset-one-per-line-use = Unul pe linie. Folosește *cuvânt* pentru a potrivi în interiorul cuvintelor mai lungi.
+core-preset-one-per-line-use = Unul pe rând. Folosește *cuvânt* ca să fie găsit și în cuvinte mai lungi.
 
 core-preset-someone-posts-link-domain = Cineva postează un link către un domeniu din lista ta.
 
 core-preset-domains-block = Domenii de blocat
 
-core-preset-one-per-line-matches = Unul pe linie. Se potrivește cu domeniul și subdomeniile lui.
+core-preset-one-per-line-matches = Unul pe rând. Se aplică și subdomeniilor.
 
 core-preset-one-account-posting-same-thing-over-over = Un cont care postează același lucru în mod repetat în jumătate de oră. Majusculele, punctuația și cifrele sunt ignorate, deci schimbarea lor nu ajută.
 
-core-preset-one-message-naming-crowd = Un mesaj care numește o mulțime. Numără persoane distincte, deci douăzeci de ping-uri către o persoană înseamnă o persoană — enervant, dar nu un raid.
+core-preset-one-message-naming-crowd = Un mesaj care menționează o mulțime de oameni. Numără persoane diferite, deci douăzeci de mențiuni ale aceleiași persoane înseamnă o persoană: enervant, dar nu e raid.
 
-core-preset-one-account-posting-faster = Un cont care postează mai repede decât scrie în mod rezonabil o persoană, indiferent ce spune. Prinde un spammer care își variază textul exact cât să pară diferit de fiecare dată.
+core-preset-one-account-posting-faster = Un cont care postează mai repede decât poate scrie cineva, indiferent ce spune. Prinde spammerii care schimbă textul doar cât să pară diferit de fiecare dată.
 
 core-preset-over-how-many-seconds = Pe câte secunde
 
-core-preset-span-counts-within-10 = Intervalul în care se numără. 10 prinde un val scurt; 60 prinde un aflux susținut.
+core-preset-span-counts-within-10 = Intervalul în care numără. Cu 10 prinde o rafală; cu 60, un val susținut.
 
-core-preset-separate-accounts-posting-same = Conturi separate care postează aceeași linie în același timp. Forma unui raid.
+core-preset-separate-accounts-posting-same = Conturi diferite postează același mesaj în același timp. Așa arată un raid.
 
-core-preset-vector-defaults = Valorile implicite Vector
+core-preset-vector-defaults = Regulile Vector
 
-core-preset-raid-detection-running-here = Detectarea raidurilor, deja activă aici. Deschide-o pentru a citi fiecare regulă sau salvează propria versiune.
+core-preset-raid-detection-running-here = Detectarea raidurilor, deja activă aici. Deschide-o ca să vezi toate regulile sau salvează propria versiune.
 
-core-preset-swarm-fresh-accounts-posting = Un roi de conturi noi care postează o singură linie
+core-preset-swarm-fresh-accounts-posting = Un roi de conturi noi care postează același mesaj
 
-core-preset-built-anti-raid-policy = O politică anti-raid încorporată: detectează raidurile proactiv și te alertează cu o listă de suspecți pentru intervenție rapidă.
+core-preset-built-anti-raid-policy = O politică anti-raid integrată: detectează raidurile din fașă și te anunță cu o listă de suspecți, ca să poți interveni repede.
 
 core-preset-what-these-rules-do = Ce fac aceste reguli
 
-core-preset-every-rule-runs-here = Fiecare regulă care rulează aici, în ordine.
+core-preset-every-rule-runs-here = Toate regulile active aici, în ordine.
 
-core-preset-how-much-takes-trip = Cât este nevoie pentru a declanșa o regulă și cât de sigur este rezultatul.
+core-preset-how-much-takes-trip = Cât e nevoie ca o regulă să se declanșeze și cât de sigur e rezultatul.
 
-core-preset-scam-links = Linkuri de înșelăciune
+core-preset-scam-links = Linkuri înșelătoare
 
-core-preset-blocks-link-shorteners-redirectors = Blochează scurtătoarele de linkuri și redirecționările în spatele cărora se ascund înșelătoriile.
+core-preset-blocks-link-shorteners-redirectors = Blochează linkurile scurtate și redirecționările în spatele cărora se ascund înșelătoriile.
 
-core-preset-claim-airdrop-bit-ly = Revendică-ți airdrop-ul la bit.ly/…
+core-preset-claim-airdrop-bit-ly = Ia-ți airdrop-ul de la bit.ly/…
 
-core-preset-only-catches-shorteners-bundled = Prinde doar scurtătoarele din lista inclusă, plus orice domeniu adaugi.
+core-preset-only-catches-shorteners-bundled = Prinde doar serviciile de scurtare din lista inclusă, plus domeniile adăugate de tine.
 
 core-preset-also-block-these-domains = Blochează și aceste domenii
 
-core-preset-one-per-line-bundled = Unul pe linie. Lista de scurtătoare inclusă este mereu luată în calcul.
+core-preset-one-per-line-bundled = Unul pe rând. Lista inclusă cu servicii de scurtare se aplică mereu.
 
 core-preset-never-flag-these-domains = Nu marca niciodată aceste domenii
 
-core-preset-own-links-docs-anything = Linkurile tale, documentația, orice în care ai încredere.
+core-preset-own-links-docs-anything = Linkurile tale, documentația, orice site în care ai încredere.
 
 core-preset-no-spam = Fără spam
 
@@ -302,15 +302,15 @@ core-preset-same-message-over-over = Același mesaj în mod repetat, de la un co
 
 core-preset-same-pitch-twelve-times = Aceeași reclamă, de douăsprezece ori
 
-core-preset-counts-shapes-not-words = Numără forme, nu cuvinte: schimbarea majusculelor, a punctuației sau a cifrelor nu îl ajută pe spammer.
+core-preset-counts-shapes-not-words = Se uită la formă, nu la cuvinte: schimbarea majusculelor, a punctuației sau a cifrelor nu-i ajută pe spammeri.
 
 core-preset-word-filter = Filtru de cuvinte
 
-core-preset-any-list-words-choose = Orice listă de cuvinte alegi, cu excepții pe canal.
+core-preset-any-list-words-choose = Orice listă de cuvinte alegi tu, cu excepții pentru anumite canale.
 
 core-preset-spoilers-slurs-scam-phrase = Spoilere, insulte sau o frază de înșelătorie
 
-core-preset-whole-words-default-filtering = Implicit cuvinte întregi, deci filtrarea lui „art” nu atinge „start”.
+core-preset-whole-words-default-filtering = Implicit doar cuvinte întregi: filtrarea lui „arte” nu afectează „carte”.
 
 core-preset-allowed-these-channels = Permis în aceste canale
 
@@ -318,15 +318,15 @@ core-preset-filter-ignores-these-channels = Filtrul ignoră complet aceste canal
 
 core-preset-mass-tagging-name = Etichetare în masă
 
-core-preset-one-message-names-crowd = Un mesaj care numește o mulțime, nu o persoană.
+core-preset-one-message-names-crowd = Un mesaj care menționează o mulțime, nu o persoană.
 
-core-preset-post-tagging-twelve-people = O postare care etichetează douăsprezece persoane odată
+core-preset-post-tagging-twelve-people = Un mesaj care menționează douăsprezece persoane deodată
 
-core-preset-counts-distinct-people-per = Numără persoane distincte pe mesaj: a pinga o persoană de douăzeci de ori se numără ca una, pentru că așa e.
+core-preset-counts-distinct-people-per = Numără persoane diferite pe mesaj: aceeași persoană menționată de douăzeci de ori se numără o dată.
 
-core-preset-announcement-channels-where-tagging = Canale de anunțuri unde etichetarea tuturor este scopul.
+core-preset-announcement-channels-where-tagging = Canale de anunțuri, unde tocmai asta e ideea: să menționezi pe toată lumea.
 
-core-preset-rate-limit = Limită de frecvență
+core-preset-rate-limit = Limită de mesaje
 
 core-preset-too-many-messages-too = Prea multe mesaje prea repede de la un cont, indiferent ce spun.
 
@@ -336,17 +336,17 @@ core-preset-counts-messages-not-content = Numără mesaje, nu conținut: cineva 
 
 core-preset-start-from-scratch = Începe de la zero
 
-core-preset-empty-policy-name-add = O politică goală. Dă-i un nume, adaugă regulile dorite și previzualizează înainte să ruleze ceva.
+core-preset-empty-policy-name-add = O politică goală. Dă-i un nume, adaugă regulile dorite și uită-te la previzualizare înainte să o pornești.
 
-core-preset-whatever-community-actually-needs = Orice are cu adevărat nevoie această comunitate
+core-preset-whatever-community-actually-needs = Orice are nevoie cu adevărat această comunitate
 
-core-preset-policy-no-rules-catches = O politică fără reguli nu prinde nimic, iar previzualizarea îți va spune asta.
+core-preset-policy-no-rules-catches = O politică fără reguli nu prinde nimic, iar previzualizarea îți va arăta asta.
 
 core-preset-policy-name = Numele politicii
 
 core-preset-what-will-see-list = Ce vei vedea în listă.
 
-core-preset-add-many-like-any = Adaugă câte vrei. Oricare dintre ele poate condamna de una singură.
+core-preset-add-many-like-any = Adaugă câte vrei. E de ajuns să se declanșeze una.
 
 core-preset-these-channels-ignored-entirely = Aceste canale sunt ignorate complet.
 
@@ -362,7 +362,7 @@ core-preset-expressions = { $count ->
     [one] { $count } expresie
     [few] { $count } expresii
    *[other] { $count } de expresii
-} potrivite cu fiecare mesaj.
+} comparate cu fiecare mesaj.
 
 core-preset-hits = { $count ->
     [one] { $count } potrivire
@@ -372,13 +372,13 @@ core-preset-hits = { $count ->
 
 core-preset-then = { $first }, apoi { $next }
 
-core-policy-posted-same-message-other = A postat același mesaj ca alți { $count } { $count ->
-    [one] membru
-    [few] membri
-   *[other] membri
-} — „{ $quoted }”
+core-policy-posted-same-message-other = A postat același mesaj ca { $count ->
+    [one] alt membru
+    [few] alți { $count } membri
+   *[other] alți { $count } de membri
+}: „{ $quoted }”
 
-core-policy-joined-burst = S-a alăturat într-un val de { $count }
+core-policy-joined-burst = A intrat într-un val de { $count }
 
 core-policy-barely-posted = Aproape că nu a postat
 
@@ -406,9 +406,9 @@ core-policy-used-time = A folosit { $name } { $count ->
    *[other] (de { $count } de ori)
 }
 
-core-policy-matched-rule = A corespuns regulii { $rule }
+core-policy-matched-rule = S-a potrivit cu regula { $rule }
 
-core-policy-long-standing-member = Membru de lungă durată
+core-policy-long-standing-member = Membru vechi
 
 core-policy-sent-messages = A trimis { $count ->
     [one] { $count } mesaj
@@ -420,13 +420,13 @@ core-raid-community-owner = Proprietarul comunității
 
 core-raid-holds-role = Are un rol
 
-core-raid-posted-same-message-other = A postat același mesaj ca alți { $count } { $count ->
-    [one] membru
-    [few] membri
-   *[other] membri
+core-raid-posted-same-message-other = A postat același mesaj ca { $count ->
+    [one] alt membru
+    [few] alți { $count } membri
+   *[other] alți { $count } de membri
 }
 
-core-raid-joined-last-24h = S-a alăturat în ultimele 24 h
+core-raid-joined-last-24h = Membru de mai puțin de 24 h
 
 core-raid-never-posted = Nu a postat niciodată
 
@@ -438,9 +438,9 @@ core-raid-only-message = Doar { $count ->
 
 core-raid-repeats-one-message = Repetă un singur mesaj
 
-core-raid-long-standing-active-member = Membru activ de lungă durată
+core-raid-long-standing-active-member = Membru vechi și activ
 
-core-raid-varied-conversation-history = Istoric variat de conversații
+core-raid-varied-conversation-history = Conversații variate
 
 core-community-svg-supported-community-icons = SVG nu este acceptat pentru pictogramele sau bannerele comunităților
 
@@ -448,19 +448,19 @@ core-community-relay-stopped-answering = Releul a încetat să răspundă
 
 core-community-still-connecting-wait-moment = { $network } încă se conectează. Așteaptă o clipă și încearcă din nou.
 
-core-community-none-community-relays-reachable = Niciunul dintre releele acestei comunități nu poate fi atins prin { $network }.
+core-community-none-community-relays-reachable = Nu se poate ajunge la niciun releu al acestei comunități prin { $network }.
 
 core-community-no-relay-accepted-event = Niciun releu nu a acceptat evenimentul
 
 core-community-no-relay-accepted-the-event-within = Niciun releu nu a acceptat evenimentul în { $seconds } s
 
-core-community-only-community-staff-hold = Doar personalul comunității deține cheia de scriere a acestei comunități; cere unui administrator să retrimită promovarea ta
+core-community-only-community-staff-hold = Doar echipa are cheia de scriere a acestei comunități; cere unui administrator să-ți dea din nou rolul
 
 core-community-already-invite-link-labeled = Ai deja un link de invitație cu eticheta „{ $label }”. Alege altă etichetă.
 
 core-community-needs-permission = { $action } necesită permisiunea { $permission }
 
-core-community-category-needs-name = O categorie are nevoie de un nume
+core-community-category-needs-name = Categoria are nevoie de un nume
 
 core-community-holds-most-categories = O comunitate poate avea cel mult { $max } categorii
 
@@ -470,15 +470,15 @@ core-community-no-room-between-those = Nu este loc între acele categorii
 
 core-community-no-room-between-those-channels = Nu este loc între acele canale
 
-core-community-category-sets-own-permissions = Această categorie își setează propriile permisiuni, deci un canal din ea primește permisiunea „Gestionează rolurile” peste ele
+core-community-category-sets-own-permissions = Această categorie are propriile permisiuni, deci ca să pui un canal în ea ai nevoie de Gestionează rolurile
 
 core-community-duplicate-private-channel-read = Nu poți duplica un canal privat pe care nu îl poți citi
 
-core-community-channel-permissions-set-above = Acest canal are permisiuni setate deasupra rolurilor tale, deci doar cineva aflat deasupra ta îl poate duplica
+core-community-channel-permissions-set-above = Acest canal are permisiuni peste nivelul rolurilor tale, deci doar cineva aflat deasupra ta îl poate duplica
 
-core-community-channel-made-but-not = Canalul a fost creat, dar nu tot a fost copiat pe el: { $error }
+core-community-channel-made-but-not = Canalul a fost creat, dar nu s-a putut copia totul: { $error }
 
-core-community-no-room-order-these = Nu este loc pentru a ordona acestea
+core-community-no-room-order-these = Nu este loc pentru această ordine
 
 core-community-making-channel-private-needs = Pentru a face un canal privat, comunitatea trebuie să folosească noile roluri
 
@@ -486,131 +486,131 @@ core-community-only-edit-private-channel = Poți edita doar un canal privat pe c
 
 core-community-channel-public-every-member = Canalul este public: fiecare membru îl citește deja
 
-core-community-channel-is-public-every-member-already = Canalul este public — fiecare membru îl citește deja
+core-community-channel-is-public-every-member-already = Canalul este public: fiecare membru îl citește deja
 
-core-community-not-authorized-manage-channel = Nu ești autorizat să gestionezi accesul la acest canal
+core-community-not-authorized-manage-channel = Nu ai permisiunea să gestionezi accesul la acest canal
 
-core-community-channel-no-permission-less = Canalul nu are un rol de acces fără permisiuni de acordat
+core-community-channel-no-permission-less = Acest canal nu are un rol care să dea doar acces
 
-core-community-channel-public-there-no = Canalul este public — nu există acces de revocat
+core-community-channel-public-there-no = Canalul este public: nu există acces de retras
 
-core-community-owner-supreme-cannot-removed = Proprietarul este suprem și nu poate fi eliminat
+core-community-owner-supreme-cannot-removed = Proprietarul nu poate fi dat afară
 
-core-community-channel-access-role-not = Rolul de acces al acestui canal nu a fost încă integrat — reîncearcă după ce planul de control îl servește
+core-community-channel-access-role-not = Rolul de acces al acestui canal nu a ajuns încă; încearcă din nou după ce releele îl trimit
 
-core-community-we-hold-no-key = Nu deținem nicio cheie pentru acest canal, deci nu îl putem roti
+core-community-we-hold-no-key = Nu avem cheia acestui canal, deci nu o putem reînnoi
 
-core-community-roster-read-whole-no = Lista de membri nu a putut fi citită integral, deci niciun canal nu a fost rotit încă
+core-community-roster-read-whole-no = Lista completă de membri nu a putut fi citită, deci nu s-a reînnoit încă cheia niciunui canal
 
-core-community-the-roster-couldn-t-be-read = Lista de membri nu a putut fi citită integral, deci niciun canal nu a fost rotit încă; se reîncearcă la următoarea urmărire
+core-community-the-roster-couldn-t-be-read = Lista completă de membri nu a putut fi citită, deci nu s-a reînnoit încă cheia niciunui canal; se reîncearcă la următoarea sincronizare
 
-core-community-too-many-invite-links = Prea multe linkuri de invitație de sincronizat: revocă mai întâi câteva sau lasă-le să expire
+core-community-too-many-invite-links = Sunt prea multe linkuri de invitație de sincronizat: revocă din ele sau așteaptă să expire
 
 core-community-private-channel-key-not = Cheia acestui canal privat nu a ajuns încă
 
-core-community-copy-invite-list-read = O copie a listei tale de invitații nu a putut fi citită, deci nu este suprascrisă: { $error }
+core-community-copy-invite-list-read = O copie a listei tale de invitații nu a putut fi citită, deci nu va fi suprascrisă: { $error }
 
-core-community-channel-pins-sealed-under = Mesajele fixate ale acestui canal sunt sigilate sub o cheie pe care nu o deții; fixarea le-ar șterge
+core-community-channel-pins-sealed-under = Mesajele fixate ale acestui canal sunt criptate cu o cheie pe care nu o ai; dacă fixezi unul, celelalte se șterg
 
-core-community-channel-already-holds-pins = Acest canal conține deja { $max } mesaje fixate; anulează mai întâi fixarea unuia
+core-community-channel-already-holds-pins = Acest canal are deja { $max } mesaje fixate; anulează mai întâi fixarea unuia
 
 core-community-message-not-found-device = Mesajul nu a fost găsit în istoricul acestui dispozitiv
 
-core-community-message-wrap-no-longer = Învelișul mesajului nu mai este servit de releele acestei comunități
+core-community-message-wrap-no-longer = Releele acestei comunități nu mai păstrează originalul acestui mesaj
 
-core-community-message-from-key-epoch = Acel mesaj provine dintr-o epocă de chei pe care acest dispozitiv nu o mai deține
+core-community-message-from-key-epoch = Acel mesaj folosește o cheie veche pe care acest dispozitiv nu o mai are
 
-core-community-message-seal-form-cannot = Forma de sigiliu a acestui mesaj nu poate fi fixată
+core-community-message-seal-form-cannot = Mesajele de acest tip nu pot fi fixate
 
-core-community-message-proof-did-not = Dovada acestui mesaj nu a fost verificată
+core-community-message-proof-did-not = Autenticitatea acestui mesaj nu a putut fi verificată
 
-core-community-message-from-root-epoch = Acel mesaj provine dintr-o epocă rădăcină pe care acest dispozitiv nu o mai deține
+core-community-message-from-root-epoch = Acel mesaj folosește o cheie veche a comunității, pe care acest dispozitiv nu o mai are
 
-core-community-no-invite-list-found = Nu s-a găsit nicio listă de invitații din care să se revoce
+core-community-no-invite-list-found = Nu s-a găsit nicio invitație de revocat
 
-core-community-control-plane-read-whole = Planul de control nu a putut fi citit integral
+core-community-control-plane-read-whole = Configurația comunității nu a putut fi citită complet
 
 core-community-invite-expired = Această invitație a expirat
 
 core-community-invite-link-been-revoked = Acest link de invitație a fost revocat
 
-core-community-invite-bundle-not-found = Pachetul de invitație nu a fost găsit pe relee
+core-community-invite-bundle-not-found = Invitația nu a fost găsită pe relee
 
-core-community-timed-out-here-until = Ești suspendat temporar aici până la { $time }
+core-community-timed-out-here-until = Ești suspendat temporar aici până la: { $time }
 
-core-community-not-authorized-kick-member = Nu ești autorizat să elimini acest membru
+core-community-not-authorized-kick-member = Nu ai permisiunea să dai afară acest membru
 
 core-community-only-time-out-members = Poți suspenda temporar doar membri aflați sub tine, cu permisiunea „Suspendă temporar membri”
 
 core-community-nickname-hold-line-breaks = O poreclă nu poate conține întreruperi de rând sau caractere de control
 
-core-community-nickname-most-characters = O poreclă are cel mult { $max } de caractere
+core-community-nickname-most-characters = O poreclă poate avea cel mult { $max } caractere
 
 core-community-change-nickname-here = Nu îți poți schimba porecla aici
 
 core-community-only-change-nicknames-members = Poți schimba doar porecla membrilor aflați sub tine, cu permisiunea „Gestionează poreclele”
 
-core-community-do-not-outrank-member = Nu ai un rang mai înalt decât acest membru
+core-community-do-not-outrank-member = Nu ești deasupra acestui membru
 
-core-community-rescuing-stranded-members-requires = Salvarea membrilor rămași în urmă necesită autoritate de rotire (proprietar sau BAN)
+core-community-rescuing-stranded-members-requires = Ca să recuperezi membrii rămași în urmă trebuie să poți reînnoi cheile (proprietar sau permisiunea de a da ban)
 
-core-community-rescue-requires-split-community = Salvarea necesită o comunitate divizată (nicio cheie publică de control deținută)
+core-community-rescue-requires-split-community = Această comunitate nu are nevoie de recuperare (lipsește cheia de control)
 
-core-community-dissolved-accepts-no-new = Această comunitate este desființată — nu acceptă acțiuni noi de moderare
+core-community-dissolved-accepts-no-new = Această comunitate a fost desființată și nu mai acceptă acțiuni de moderare
 
 core-community-hide-message-channel = Nu poți ascunde acel mesaj în acest canal
 
 core-community-only-owner-dissolve-community = Doar proprietarul poate desființa o comunitate
 
-core-community-been-dissolved-cannot-founded = Această comunitate a fost desființată; nu poate fi refondată
+core-community-been-dissolved-cannot-founded = Această comunitate a fost desființată; cheile ei nu mai pot fi reînnoite
 
-core-community-founding-requires-ban-permission = Refondarea necesită permisiunea BAN și un rang mai înalt decât al fiecărui membru eliminat
+core-community-founding-requires-ban-permission = Ca să reînnoiești cheile comunității ai nevoie de permisiunea de a da ban și să fii deasupra tuturor membrilor dați afară
 
-core-community-control-plane-too-deep = Planul de control al comunității este prea adânc pentru a fi citit integral acum; refondarea s-a oprit pentru ca niciun membru să nu rămână în urmă.
+core-community-control-plane-too-deep = Configurația comunității nu poate fi citită complet acum; reînnoirea cheilor s-a oprit ca să nu rămână nimeni pe dinafară.
 
 core-community-do-member = Nu poți face asta acestui membru
 
-core-community-move-them-voice-channel = Mută-l într-un canal vocal
+core-community-move-them-voice-channel = Mută într-un canal vocal
 
-core-community-banned-from-community = Ești interzis în această comunitate
+core-community-banned-from-community = Ai ban în această comunitate
 
-core-community-fragment-would-not-open = Un fragment nu s-a putut deschide și poate fi cea mai nouă copie — se refuză scrierea
+core-community-fragment-would-not-open = Un fragment nu s-a deschis și ar putea fi cea mai nouă copie: nu se scrie nimic
 
-core-community-no-relay-we-write = Niciun releu pe care scriem nu a răspuns la citire
+core-community-no-relay-we-write = Niciunul dintre releele pe care scriem nu a răspuns
 
-core-community-hold-fragments-refusing-rewrite = Se dețin { $count } din { $total } fragmente — se refuză rescrierea unui set pe care nu l-am citit complet
+core-community-hold-fragments-refusing-rewrite = Avem doar { $count } din { $total } fragmente; nu se rescrie nimic până nu le avem pe toate
 
-core-community-tombstone-published-but-relays = Piatra funerară a fost publicată, dar nu se află pe relee
+core-community-tombstone-published-but-relays = Anunțul de desființare a fost publicat, dar nu apare pe relee
 
-core-community-admin-rights-synced-device = Drepturile tale de administrator nu sunt încă sincronizate pe acest dispozitiv — redeschide comunitatea și reîncearcă
+core-community-admin-rights-synced-device = Drepturile tale de administrator nu sunt încă sincronizate pe acest dispozitiv: redeschide comunitatea și reîncearcă
 
-core-community-founded-mid-action-epoch = Comunitatea s-a refondat în timpul acțiunii (epoca { $old } -> { $new }); reîncearcă
+core-community-founded-mid-action-epoch = Cheile comunității s-au reînnoit în timpul acțiunii (epoca { $old } -> { $new }); încearcă din nou
 
-core-community-hold-community-staff-write = Nu deții cheia de scriere a personalului acestei comunități, deci nu poți promova încă în personal
+core-community-hold-community-staff-write = Nu ai cheia de scriere a echipei acestei comunități, deci nu poți numi încă pe nimeni în echipă
 
-core-community-held-staff-write-key = Cheia de scriere a personalului acestei comunități este coruptă; resincronizează înainte de promovare
+core-community-held-staff-write-key = Cheia de scriere a echipei păstrată aici este coruptă; resincronizează înainte de a numi pe cineva
 
-core-community-only-community-owner-grant = Doar proprietarul comunității poate acorda @admin
+core-community-only-community-owner-grant = Doar proprietarul comunității poate da @admin
 
-core-community-only-community-owner-revoke = Doar proprietarul comunității poate revoca @admin
+core-community-only-community-owner-revoke = Doar proprietarul comunității poate retrage @admin
 
-core-community-managing-roles-needs-manage = Gestionarea rolurilor necesită permisiunea „Gestionează rolurile”
+core-community-managing-roles-needs-manage = Pentru gestionarea rolurilor este nevoie de permisiunea „Gestionează rolurile”
 
-core-community-role-current-state-could = Starea curentă a acestui rol nu a putut fi preluată; încearcă din nou după ce releele servesc planul de control
+core-community-role-current-state-could = Starea curentă a acestui rol nu a putut fi preluată; încearcă din nou când răspund releele
 
 core-community-holds-most-roles = O comunitate poate avea cel mult { $max } roluri
 
 core-community-there-no-room-beneath = Nu este loc sub rolul tău pentru unul nou; reordonează mai întâi rolurile
 
-core-community-give-role-permissions-hold = Nu poți da unui rol permisiuni pe care nu le deții
+core-community-give-role-permissions-hold = Nu poți da unui rol permisiuni pe care nu le ai
 
 core-community-only-edit-roles-beneath = Poți edita doar roluri aflate sub al tău
 
 core-community-role-channel-changed-once = Canalul unui rol nu poate fi schimbat după creare
 
-core-community-move-permissions-hold = Nu poți muta „{ $role }”: are permisiuni pe care nu le deții
+core-community-move-permissions-hold = Nu poți muta „{ $role }”: are permisiuni pe care nu le ai
 
-core-community-still-uses-legacy-roster = Această comunitate folosește încă lista veche de membri
+core-community-still-uses-legacy-roster = Această comunitate folosește încă sistemul vechi de roluri
 
 core-community-roles-read-try-again = Rolurile comunității nu au putut fi citite; încearcă din nou
 
@@ -620,67 +620,67 @@ core-community-only-move-roles-beneath = Poți muta doar roluri aflate sub al t�
 
 core-community-no-room-between-those-roles-move = Nu este loc între acele roluri; mută mai întâi un vecin
 
-core-community-moving-there-would-take = Mutarea lui „{ $role }” acolo i-ar lua-o membrilor cărora nu o poți da
+core-community-moving-there-would-take = Dacă muți „{ $role }” acolo, l-ar pierde membri cărora nu li-l poți da
 
 core-community-only-delete-roles-beneath = Poți șterge doar roluri aflate sub al tău
 
-core-community-give-everyone-permissions-hold = Nu poți da tuturor permisiuni pe care nu le deții
+core-community-give-everyone-permissions-hold = Nu poți da tuturor permisiuni pe care nu le ai
 
 core-community-only-channel-permissions-set = Doar permisiunile de canal pot fi setate pe canal
 
-core-community-no-such-channel-category = Nu există un astfel de canal sau categorie
+core-community-no-such-channel-category = Canalul sau categoria nu există
 
-core-community-owner-holds-every-permission = Proprietarul deține fiecare permisiune peste tot
+core-community-owner-holds-every-permission = Proprietarul are toate permisiunile, peste tot
 
-core-community-only-set-permissions-hold = Poți seta doar permisiuni pe care le deții, pentru roluri și membri aflați sub tine
+core-community-only-set-permissions-hold = Poți seta doar permisiuni pe care le ai, pentru roluri și membri aflați sub tine
 
-core-community-syncing-swaps-permissions-set = Sincronizarea schimbă permisiuni pe care nu le poți seta; cere unei persoane care poate
+core-community-syncing-swaps-permissions-set = Sincronizarea ar schimba permisiuni pe care nu le poți seta; cere cuiva care poate
 
-core-community-change-who-see-private = Nu poți schimba cine vede acest canal privat: nu ai tu însuți acces la el.
+core-community-change-who-see-private = Nu poți schimba cine vede acest canal privat, pentru că nici tu nu ai acces la el.
 
-core-community-device-hold-channel-key = Acest dispozitiv nu deține cheia acelui canal
+core-community-device-hold-channel-key = Acest dispozitiv nu are cheia acelui canal
 
-core-community-active-signer-account = Semnatarul activ nu este acest cont
+core-community-active-signer-account = Semnatarul activ aparține altui cont
 
-core-community-roster-read-whole-no-key-delivered = Lista de membri nu a putut fi citită integral; nicio cheie nu a fost livrată
+core-community-roster-read-whole-no-key-delivered = Lista completă de membri nu a putut fi citită; nu s-a livrat nicio cheie
 
-core-community-only-owner-moves-community = Doar proprietarul mută o comunitate la noile roluri
+core-community-only-owner-moves-community = Doar proprietarul poate trece comunitatea la noile roluri
 
 core-community-already-uses-new-roles = Această comunitate folosește deja noile roluri
 
-core-community-moves-new-roles-most = O comunitate trece la noile roluri cu cel mult { $max } canale
+core-community-moves-new-roles-most = Ca să treacă la noile roluri, comunitatea poate avea cel mult { $max } canale
 
 core-community-too-many-roles-carry = Prea multe roluri de transferat
 
-core-community-the-control-plane-couldn-t-be = Planul de control nu a putut fi citit integral; nimic nu a fost modificat
+core-community-the-control-plane-couldn-t-be = Configurația comunității nu a putut fi citită complet; nu s-a schimbat nimic
 
-core-community-member-holds-permissions-their = Acest membru deține permisiuni pe care tu nu le ai, deci deciziile lui nu pot fi păstrate; cere unei persoane care le deține
+core-community-member-holds-permissions-their = Acest membru are permisiuni pe care tu nu le ai, deci deciziile lui nu pot fi păstrate; cere cuiva care le are
 
-core-community-member-decided-more-than = Acest membru a decis mai mult decât poate păstra o înregistrare; nimic nu a fost modificat
+core-community-member-decided-more-than = Acest membru a luat mai multe decizii decât încap într-o înregistrare; nu s-a schimbat nimic
 
-core-community-member-earlier-record-being = Înregistrarea anterioară a acestui membru nu este servită; nimic nu a fost modificat, încearcă din nou în curând
+core-community-member-earlier-record-being = Releele nu returnează înregistrarea anterioară a acestui membru; nu s-a schimbat nimic, încearcă din nou în curând
 
 core-community-only-owner-sets-owner = Doar proprietarul setează rolurile proprietarului
 
-core-community-owner-holds-roles-only = Proprietarul deține roluri doar în noile roluri
+core-community-owner-holds-roles-only = Proprietarul poate avea roluri doar dacă comunitatea folosește noile roluri
 
 core-community-only-change-roles-members = Poți schimba doar rolurile membrilor aflați sub tine
 
-core-community-grant-beneath-own-role = Nu poți acorda „{ $role }”: nu se află sub rolul tău
+core-community-grant-beneath-own-role = Nu poți da „{ $role }”: nu se află sub rolul tău
 
-core-community-remove-beneath-own-role = Nu poți elimina „{ $role }”: nu se află sub rolul tău
+core-community-remove-beneath-own-role = Nu poți scoate „{ $role }”: nu se află sub rolul tău
 
 core-community-member-holds-most-roles = Un membru poate avea cel mult { $max } roluri
 
-core-community-give-opens-access-someone = Nu poți da { $what }: deschide { $channels } la care nu ai acces. O persoană cu acces trebuie să o facă sau obține mai întâi acces.
+core-community-give-opens-access-someone = Nu poți da { $what }: ar deschide { $channels }, la care nu ai acces. Cere cuiva cu acces sau obține-l mai întâi tu.
 
-core-community-member-current-grant-could = Acordarea curentă a acestui membru nu a putut fi preluată; încearcă din nou după ce releele servesc planul de control
+core-community-member-current-grant-could = Rolurile actuale ale acestui membru nu au putut fi preluate; încearcă din nou când răspund releele
 
-core-community-editing-banlist-needs-ban = Editarea listei de interziceri necesită permisiunea BAN
+core-community-editing-banlist-needs-ban = Ca să editezi lista de banuri ai nevoie de permisiunea de a da ban
 
-core-community-you-do-not-outrank-a-member = Nu ai un rang mai înalt decât un membru vizat de această interzicere
+core-community-you-do-not-outrank-a-member = Nu ești deasupra unuia dintre membrii cărora vrei să le dai ban
 
-core-community-private-channel-details-sealed = Detaliile acestui canal privat sunt sigilate sub o cheie pe care acest dispozitiv nu o are
+core-community-private-channel-details-sealed = Detaliile acestui canal privat sunt criptate cu o cheie pe care acest dispozitiv nu o are
 
 core-community-history-read-full-try = Istoricul acestei comunități nu a putut fi citit integral; încearcă din nou într-o clipă
 
@@ -688,19 +688,19 @@ core-move-relay-address = { $address } nu este o adresă de releu
 
 core-move-community-needs-least-one = O comunitate are nevoie de cel puțin un releu
 
-core-move-community-lists-most-relays = O comunitate poate lista cel mult { $max } relee
+core-move-community-lists-most-relays = O comunitate poate avea cel mult { $max } relee
 
 core-move-answer = { $relay } nu a răspuns
 
 core-move-account-changed-during-move = Contul s-a schimbat în timpul mutării
 
-core-move-accept-which-concord-community = { $relay } nu acceptă { $what }, de care o comunitate Concord are nevoie, deci nimic nu a fost modificat. A spus: { $error }
+core-move-accept-which-concord-community = { $relay } nu acceptă { $what }, indispensabil într-o comunitate Concord, deci nu s-a schimbat nimic. Răspuns: { $error }
 
-core-move-rate-limiting-check-relay = A limitat frecvența verificării, iar un releu care pierde ce acceptă sub sarcină ar pierde postările acestei comunități când e aglomerat.
+core-move-rate-limiting-check-relay = Limita cererile verificării, iar un releu care pierde ce acceptă când e aglomerat ar pierde mesaje din această comunitate tocmai în momentele active.
 
-core-move-said-saved-test-but = { $relay } a spus că a salvat un test { $what }, dar nu îl servește înapoi, deci nimic nu a fost modificat.{ $load }
+core-move-said-saved-test-but = { $relay } a spus că a salvat un test ({ $what }), dar nu îl returnează, deci nu s-a schimbat nimic.{ $load }
 
-core-move-only-reached-over-device = { $relay } poate fi atins doar prin { $kind }, iar acest dispozitiv nu folosește { $kind } acum, deci nu a putut fi verificat și nimic nu a fost modificat.
+core-move-only-reached-over-device = La { $relay } se poate ajunge doar prin { $kind }, iar acest dispozitiv nu folosește { $kind } acum, deci nu a putut fi verificat și nu s-a schimbat nimic.
 
 core-move-checking = Se verifică { $relay }
 
@@ -720,7 +720,7 @@ core-move-channel-histories-read-whole = { $count ->
     [one] Istoricul unui canal ({ $count }) nu a putut fi citit integral
     [few] Istoricul a { $count } canale nu a putut fi citit integral
    *[other] Istoricul a { $count } de canale nu a putut fi citit integral
-} de pe releele vechi, deci unele postări vechi pot lipsi de pe cele noi
+} de pe releele vechi, deci unele mesaje vechi pot lipsi de pe cele noi
 
 core-move-reading-community-from-relays = Se citește comunitatea de pe relee
 
@@ -730,7 +730,7 @@ core-move-read-end = { $relay } nu a putut fi citit până la capăt
 
 core-move-read-whole = Nu a putut fi citit integral
 
-core-move-community-rules-read-full = Regulile acestei comunități nu au putut fi citite integral ({ $error }), deci nimic nu a fost modificat.
+core-move-community-rules-read-full = Regulile acestei comunități nu au putut fi citite integral ({ $error }), deci nu s-a schimbat nimic.
 
 core-move-parts-community-history-read = { $count ->
     [one] O parte ({ $count }) din istoricul comunității nu a putut fi citită
@@ -740,29 +740,29 @@ core-move-parts-community-history-read = { $count ->
 
 core-move-copying-community-structure = Se copiază structura comunității
 
-core-move-accept-all-community-events = { $relay } nu a acceptat toate evenimentele comunității, deci nimic nu a fost modificat. A spus: { $error }
+core-move-accept-all-community-events = { $relay } nu a acceptat toate evenimentele comunității, deci nu s-a schimbat nimic. Răspuns: { $error }
 
-core-move-confirming-holds = Se confirmă că { $relay } le deține
+core-move-confirming-holds = Se confirmă că { $relay } are tot
 
-core-move-accepted-community-events-but = { $relay } a acceptat evenimentele comunității, dar nu le servește pe toate înapoi, deci nimic nu a fost modificat.
+core-move-accepted-community-events-but = { $relay } a acceptat evenimentele comunității, dar nu le returnează pe toate, deci nu s-a schimbat nimic.
 
 core-move-announcing-move = Se anunță mutarea
 
-core-move-community-no-longer-held = Această comunitate nu mai este deținută
+core-move-community-no-longer-held = Nu mai ai această comunitate pe acest dispozitiv
 
 core-move-community-relays-changed-while = Releele comunității s-au schimbat în timpul acestei mutări, deci nimic nu a fost anunțat; încearcă din nou
 
-core-move-none-current-relays-took = Niciunul dintre releele curente nu a preluat anunțul, deci membrii nu au putut afla de mutare și nimic nu a fost modificat ({ $error })
+core-move-none-current-relays-took = Niciunul dintre releele curente nu a acceptat anunțul, deci membrii nu ar afla de mutare; nu s-a schimbat nimic ({ $error })
 
-core-move-take-announcement = { $relay } nu a preluat anunțul ({ $error })
+core-move-take-announcement = { $relay } nu a acceptat anunțul ({ $error })
 
 core-move-updating-community-list = Se actualizează lista ta de comunități
 
 core-channel-join-calls-channel = Nu te poți alătura apelurilor din acest canal
 
-core-channel-only-channel-writers-post = Doar scriitorii acestui canal pot posta aici
+core-channel-only-channel-writers-post = Aici pot posta doar cei care au voie să scrie în acest canal
 
-core-crypto-account-changed-before-write = Contul s-a schimbat înainte de această scriere; cheia lui nu mai este deblocată
+core-crypto-account-changed-before-write = Contul s-a schimbat înainte de această salvare; cheia lui nu mai este deblocată
 
 core-crypto-decryption-failed-wrong-key = Decriptarea a eșuat (cheie greșită sau date corupte)
 

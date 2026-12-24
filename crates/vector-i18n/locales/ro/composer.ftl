@@ -12,7 +12,7 @@ composer-attach = Atașează
 
 composer-staged-edit = Editează { $name }
 
-composer-staged-remove = Elimină { $name }
+composer-staged-remove = Scoate { $name }
 
 composer-attach-file = Fișier
 
@@ -44,7 +44,7 @@ composer-spell-no-guesses = Nicio sugestie
 
 composer-spell-ignore = Ignoră ortografia
 
-composer-spell-learn = Reține ortografia
+composer-spell-learn = Adaugă în dicționar
 
 composer-cut = Decupează
 
@@ -68,8 +68,8 @@ mention-voice = Voce
 
 mention-text = Text
 
-composer-color-needs-two = are nevoie de două culori, de ex. /gradient pink #60a5fa text
+composer-color-needs-two = are nevoie de două culori, de exemplu /gradient pink #60a5fa text
 
-composer-color-needs-one = are nevoie de o culoare, de ex. /{ $word } pink text
+composer-color-needs-one = are nevoie de o culoare, de exemplu /{ $word } pink text
 
-composer-color-needs-text = are nevoie de un text pentru /{ $word }
+composer-color-needs-text = scrie și textul pentru /{ $word }

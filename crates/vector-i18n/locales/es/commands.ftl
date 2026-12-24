@@ -1,6 +1,6 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
-command-text-arg = El mensaje al que darle color
+command-text-arg = El mensaje que quieres colorear
 command-message-arg = Qué decir antes
 command-rainbow = Envía tu mensaje en los colores del arcoíris
 command-gradient = Haz que tu mensaje pase de un color a otro

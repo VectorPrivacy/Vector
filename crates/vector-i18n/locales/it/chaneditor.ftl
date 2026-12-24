@@ -106,7 +106,7 @@ channel-editor-why-role = Questo ruolo è pari o superiore al tuo, quindi puoi v
 
 channel-editor-saving = Salvataggio...
 channel-editor-save-first = Salva o ripristina prima le regole per { $target }
-channel-editor-save-first-unnamed = Salva o ripristina prima le regole per questo destinatario
+channel-editor-save-first-unnamed = Salva o ripristina prima le regole per questo ruolo o membro
 channel-editor-save-before-closing = Salva o ripristina le modifiche prima di chiudere
 channel-editor-unsaved = Hai modifiche non salvate
 channel-editor-reset = Ripristina
