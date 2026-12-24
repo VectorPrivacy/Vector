@@ -65,7 +65,33 @@ fn preview(pic: &callvideo::yuv::I420) -> Option<Arc<RenderImage>> {
     Some(Arc::new(RenderImage::new(vec![image::Frame::new(buf)])))
 }
 
+/// Shows a frame and reads it for a code. False once there is nothing more to scan.
+fn scan(got: In, last: &mut Instant, out: &UnboundedSender<Out>) -> bool {
+    match got {
+        In::Frame { pic, .. } => {
+            if let Some(image) = preview(&pic)
+                && out.unbounded_send(Out::Frame(image)).is_err()
+            {
+                return false;
+            }
+            if last.elapsed() >= DECODE_EVERY {
+                *last = Instant::now();
+                if let Some(text) = read_qr(&pic) {
+                    let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
+                }
+            }
+            true
+        }
+        In::SourceLost(_) => {
+            let _ = out.unbounded_send(Out::Lost);
+            false
+        }
+        _ => true,
+    }
+}
+
 /// Newest frame only: a slow decode drops what queued behind it rather than falling behind.
+#[cfg(not(target_family = "wasm"))]
 fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
     let mut last = Instant::now() - DECODE_EVERY;
     loop {
@@ -80,25 +106,28 @@ fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
                 Err(TryRecvError::Disconnected) => return,
             }
         }
-        match newest {
-            In::Frame { pic, .. } => {
-                if let Some(image) = preview(&pic)
-                    && out.unbounded_send(Out::Frame(image)).is_err()
-                {
-                    return;
-                }
-                if last.elapsed() >= DECODE_EVERY {
-                    last = Instant::now();
-                    if let Some(text) = read_qr(&pic) {
-                        let _ = out.unbounded_send(Out::Read(text.trim().to_string()));
-                    }
-                }
+        if !scan(newest, &mut last, &out) {
+            return;
+        }
+    }
+}
+
+/// The browser's frames are looked for on a timer, on the page's thread they arrive on.
+#[cfg(target_family = "wasm")]
+async fn pump(rx: Receiver<In>, out: UnboundedSender<Out>) {
+    let mut last = Instant::now() - DECODE_EVERY;
+    while !out.is_closed() {
+        callvideo::pause(66).await;
+        let mut newest = None;
+        loop {
+            match rx.try_recv() {
+                Ok(m) => newest = Some(m),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return,
             }
-            In::SourceLost(_) => {
-                let _ = out.unbounded_send(Out::Lost);
-                return;
-            }
-            _ => {}
+        }
+        if newest.is_some_and(|got| !scan(got, &mut last, &out)) {
+            return;
         }
     }
 }
@@ -116,11 +145,18 @@ impl VectorApp {
         }
         let (tx, rx) = std::sync::mpsc::channel();
         let (out_tx, mut out_rx) = unbounded();
+        #[cfg(not(target_family = "wasm"))]
         let opening = cx.background_spawn(async move { callvideo::open_back_camera(VideoKind::Camera, tx) });
+        // The page's camera is reachable only from the page's own thread.
+        #[cfg(target_family = "wasm")]
+        let opening = Task::ready(callvideo::open_back_camera(VideoKind::Camera, tx));
+        #[cfg(not(target_family = "wasm"))]
         crate::thread::Builder::new()
             .name("qr-scan".into())
             .spawn(move || pump(rx, out_tx))
             .ok();
+        #[cfg(target_family = "wasm")]
+        wasm_bindgen_futures::spawn_local(pump(rx, out_tx));
         let task = cx.spawn(async move |this, cx| {
             let capture = opening.await;
             let ok = this

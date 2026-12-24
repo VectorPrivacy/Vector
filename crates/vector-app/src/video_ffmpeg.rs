@@ -25,6 +25,11 @@ fn init() -> bool {
     *OK.get_or_init(|| {
         let ok = ffmpeg::init().is_ok();
         ffmpeg::log::set_level(ffmpeg::log::Level::Fatal);
+        // Without it only the hardware decoders are lost.
+        #[cfg(target_os = "android")]
+        if let Err(e) = super::encode::register_java_vm() {
+            log::warn!("{e}");
+        }
         ok
     })
 }
@@ -470,6 +475,45 @@ impl Video {
     }
 }
 
+/// Below this a software decode is as cheap as opening MediaCodec, and starts sooner.
+#[cfg(target_os = "android")]
+const HARDWARE_PIXELS: u64 = 854 * 480;
+
+#[cfg(target_os = "android")]
+impl Video {
+    /// Switches an unread stream to the phone's decoder where it takes it, and returns the one
+    /// replaced. It hands out NV12 or 4:2:0 planes, converted as FFmpeg's own are.
+    fn hardware(&mut self) -> Option<Dec> {
+        let stream = self.src.input.stream(self.index)?;
+        if pixels(&stream) <= HARDWARE_PIXELS {
+            return None;
+        }
+        let params = stream.parameters();
+        let name = match params.id() {
+            ffmpeg::codec::Id::H264 => "h264_mediacodec",
+            ffmpeg::codec::Id::HEVC => "hevc_mediacodec",
+            ffmpeg::codec::Id::VP8 => "vp8_mediacodec",
+            ffmpeg::codec::Id::VP9 => "vp9_mediacodec",
+            _ => return None,
+        };
+        let codec = ffmpeg::codec::decoder::find_by_name(name)?;
+        let ctx = ffmpeg::codec::context::Context::from_parameters(params).ok()?;
+        let decoder = Dec::Ff(ctx.decoder().open_as(codec).ok()?.video().ok()?);
+        Some(std::mem::replace(&mut self.decoder, decoder))
+    }
+
+    /// The hardware decoder, kept only if it gives a picture: some open and then refuse a stream.
+    fn use_hardware(&mut self) {
+        let Some(software) = self.hardware() else { return };
+        let (mut frame, mut eof) = (Pic::empty(), false);
+        if self.next(&mut frame, &mut eof).is_none() {
+            log::info!("video: the hardware decoder gave nothing, decoding in software");
+            self.decoder = software;
+        }
+        self.seek(0);
+    }
+}
+
 /// A HEIF sequence's track a frame at a time, for the animation path: its delay first, its
 /// pixels only for a frame that is kept.
 pub struct Sequence {
@@ -750,6 +794,8 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     v.src.afresh = seeks_afresh(&input);
     #[cfg(target_os = "macos")]
     v.use_hardware(size);
+    #[cfg(target_os = "android")]
+    v.use_hardware();
     let rot = v.rot;
     #[cfg(target_os = "macos")]
     let gpu = gpu && gpui::yuv_on_gpu() && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");

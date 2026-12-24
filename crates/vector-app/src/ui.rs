@@ -21209,7 +21209,6 @@ impl VectorApp {
         }
     }
 
-    /// `openQrScanner`: needs a camera decoder this client doesn't carry yet.
     fn open_switcher(&mut self, cx: &mut Context<Self>) {
         let active = self.store.borrow().my_npub.clone();
         if !self.live {

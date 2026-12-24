@@ -84,7 +84,9 @@ impl VectorApp {
                 } else {
                     (kit::MenuItem::new(t::msg_reveal(), "file-search"), act(MsgAct::File(a.id.clone())))
                 });
-                rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
+                if crate::attachments::can_copy(a) {
+                    rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
+                }
                 if !a.resident {
                     rows.push((kit::MenuItem::new(t::dialog_open(), "external"), act(MsgAct::Act(timeline::Act::OpenFile(a.id.clone())))));
                 }
@@ -324,6 +326,7 @@ impl VectorApp {
     }
 
     /// A downloaded file's place on disk, or a stored one saved where the user picks.
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn copy_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {
         let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
         // A held attachment's path names where it would be saved, not a file: its bytes go instead.
@@ -378,6 +381,7 @@ impl VectorApp {
 
     /// A custom emoji's cached file, by the same two routes as an attachment: held in memory
     /// under Private Clipboard, else a plain file other apps can paste.
+    #[cfg(not(target_family = "wasm"))]
     pub(super) fn copy_emoji(&mut self, path: String, name: String, cx: &mut Context<Self>) {
         let private = crate::fileclip::is_private();
         let held_name = name.clone();
@@ -402,6 +406,41 @@ impl VectorApp {
                 },
                 Ok(_) => {}
                 Err(e) => this.show_toast(&e, cx),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(super) fn copy_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {
+        let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
+        self.copy_picture(vector_core::simd::hex::hex_to_bytes_32_checked(&a.id), a.path, cx);
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub(super) fn copy_emoji(&mut self, path: String, _: String, cx: &mut Context<Self>) {
+        self.copy_picture(None, path, cx);
+    }
+
+    #[cfg(target_family = "wasm")]
+    fn copy_picture(&mut self, hash: Option<[u8; 32]>, path: String, cx: &mut Context<Self>) {
+        let pixels = crate::backend::run(async move {
+            let bytes = match crate::backend::attachments::bytes(hash, String::new()).await {
+                Some(bytes) => bytes,
+                None => vector_core::media::read(&path).await?,
+            };
+            let bytes = vector_core::vcache::unseal(bytes)?;
+            let image = crate::media::decode_rgba(&bytes, 8192).ok_or_else(|| t::clip_file_gone().to_string())?;
+            let (width, height) = image.dimensions();
+            Ok((image.into_raw(), width, height))
+        });
+        let copied = crate::backend::webpick::copy_image(async move { pixels.await.unwrap_or_else(|_| Err(t::backend_stopped().into())) });
+        cx.spawn(async move |this, cx| {
+            let copied = copied.await;
+            this.update(cx, |this, cx| match copied {
+                Ok(()) => this.show_toast(&t::msg_file_copied(), cx),
+                Err(e) => this.show_toast(&t::clip_write_failed(e), cx),
             })
             .ok();
         })

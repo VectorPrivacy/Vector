@@ -93,21 +93,29 @@ fn init() -> Result<(), String> {
     INIT.get_or_init(|| {
         ffmpeg::init().map_err(err("ffmpeg init"))?;
         ffmpeg::log::set_level(ffmpeg::log::Level::Error);
-        // MediaCodec is a Java API: FFmpeg reaches it through the app's JavaVM.
         #[cfg(target_os = "android")]
-        {
-            if !crate::android::utils::context_registered() {
-                return Err("video: Android context not registered".into());
-            }
-            let vm = ndk_context::android_context().vm();
-            // SAFETY: the JavaVM outlives the process's use of FFmpeg.
-            if unsafe { ffmpeg::ffi::av_jni_set_java_vm(vm, std::ptr::null_mut()) } < 0 {
-                return Err("video: FFmpeg refused the JavaVM".into());
-            }
-        }
+        register_java_vm()?;
         Ok(())
     })
     .clone()
+}
+
+/// MediaCodec is a Java API: FFmpeg reaches it through the app's JavaVM.
+#[cfg(target_os = "android")]
+pub(super) fn register_java_vm() -> Result<(), String> {
+    // Declared here: the bindings leave libavcodec/jni.h out.
+    unsafe extern "C" {
+        fn av_jni_set_java_vm(vm: *mut std::ffi::c_void, log_ctx: *mut std::ffi::c_void) -> std::ffi::c_int;
+    }
+    if !crate::android::utils::context_registered() {
+        return Err("video: Android context not registered".into());
+    }
+    let vm = ndk_context::android_context().vm();
+    // SAFETY: the JavaVM outlives the process's use of FFmpeg.
+    if unsafe { av_jni_set_java_vm(vm, std::ptr::null_mut()) } < 0 {
+        return Err("video: FFmpeg refused the JavaVM".into());
+    }
+    Ok(())
 }
 
 /// The first encoder this build and device provide.
