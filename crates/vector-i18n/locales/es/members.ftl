@@ -8,7 +8,7 @@ member-timeout-lift = Quitar aislamiento
 member-kick = Expulsar
     .hint = puede volver con una invitación
 member-ban = Banear
-    .hint = no puede volver
+    .hint = no puede volver a entrar
 
 ## Toasts
 
@@ -18,13 +18,13 @@ member-timeout-lifted = Se quitó el aislamiento de { $name }
 ## Confirmations
 
 member-kick-title = Expulsar miembro
-member-kick-text = ¿Expulsar a <b>{ $name }</b>? Se le quitará de la comunidad, pero puede volver con una invitación nueva.
+member-kick-text = ¿Expulsar a <b>{ $name }</b>? Saldrá de la comunidad, pero podrá volver con una invitación nueva.
 member-ban-title = Banear miembro
-member-ban-text = ¿Banear a <b>{ $name }</b>? Se le quitará de la comunidad y no podrá volver a unirse a menos que le quites el baneo.
+member-ban-text = ¿Banear a <b>{ $name }</b>? Saldrá de la comunidad y no podrá volver a menos que le quites el baneo.
 member-ban-failed = No se pudo banear
 
 member-timeout-ends = El aislamiento termina en { $left }
-member-timeout-ending = El aislamiento está terminando
+member-timeout-ending = El aislamiento está a punto de terminar
 
 ## A member's small profile card
 

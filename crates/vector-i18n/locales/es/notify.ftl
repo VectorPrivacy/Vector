@@ -11,9 +11,9 @@ notify-unavailable = Ajustes de notificaciones no disponibles
 notify-level-all = Todos los mensajes
 notify-level-mentions = Menciones
 notify-level-nothing = Nada
-notify-use-default = Usar el valor de la comunidad ({ $level })
+notify-use-default = Igual que la comunidad ({ $level })
 notify-everyone-allow = Permitir
-notify-everyone-suppress = Suprimir
+notify-everyone-suppress = Ignorar
 notify-everyone-off = desactivado en los ajustes de la app
 notify-mute = Silenciar
 notify-muted = Silenciado
@@ -30,4 +30,4 @@ notify-mute-hours = { $count ->
     [many] Durante { $count } de horas
    *[other] Durante { $count } horas
 }
-notify-mute-forever = Hasta que lo reactives
+notify-mute-forever = Hasta que lo reactive

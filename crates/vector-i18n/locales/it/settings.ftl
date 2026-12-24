@@ -322,7 +322,7 @@ settings-private-keys = Chiavi private
 settings-private-keys-show = Mostra
 settings-auto-lock = Blocca dopo
 settings-auto-lock-off = Disattivato
-settings-auto-lock-needs-encryption = Attiva la cifratura locale per il blocco automatico: Vector si blocca dietro il tuo PIN o la tua password.
+settings-auto-lock-needs-encryption = Attiva la crittografia locale per il blocco automatico: Vector si blocca dietro il tuo PIN o la tua password.
 settings-lock-now = Blocca Vector
 settings-lock-now-btn = Blocca ora
 

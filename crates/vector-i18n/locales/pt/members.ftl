@@ -12,19 +12,19 @@ member-ban = Banir
 
 ## Toasts
 
-member-timed-out = { $name } está suspenso
+member-timed-out = Suspensão aplicada a { $name }
 member-timeout-lifted = A suspensão de { $name } foi levantada
 
 ## Confirmations
 
 member-kick-title = Expulsar membro
-member-kick-text = Expulsar <b>{ $name }</b>? Será removido da comunidade, mas pode voltar a entrar com um novo convite.
+member-kick-text = Expulsar <b>{ $name }</b>? A pessoa sai da comunidade, mas pode voltar a entrar com um novo convite.
 member-ban-title = Banir membro
-member-ban-text = Banir <b>{ $name }</b>? Será removido da comunidade e não poderá voltar a entrar a menos que o desbana.
+member-ban-text = Banir <b>{ $name }</b>? A pessoa sai da comunidade e só poderá voltar a entrar se lhe retirar o banimento.
 member-ban-failed = Não foi possível banir
 
 member-timeout-ends = A suspensão termina em { $left }
-member-timeout-ending = A suspensão está a terminar
+member-timeout-ending = A suspensão está quase a terminar
 
 ## A member's small profile card
 

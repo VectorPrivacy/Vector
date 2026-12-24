@@ -1,7 +1,7 @@
 ### it: machine-drafted, awaiting review by native speakers.
 
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = Portafoglio dismesso - tocca per le tue chiavi
+oldwallet-bubble-hint = Portafoglio dismesso: tocca per vedere le tue chiavi
 
 oldwallet-title = Chiavi del portafoglio
 oldwallet-warning = Chiunque abbia queste chiavi può spendere ciò che contengono. Importale solo in un portafoglio di cui ti fidi e non condividerle mai.

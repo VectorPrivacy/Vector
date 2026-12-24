@@ -14,9 +14,9 @@ member-timed-out = { $name } è in timeout
 member-timeout-lifted = Il timeout di { $name } è stato revocato
 
 member-kick-title = Espelli membro
-member-kick-text = Espellere <b>{ $name }</b>? Sarà rimosso dalla community ma potrà rientrare con un nuovo invito.
+member-kick-text = Espellere <b>{ $name }</b>? Uscirà dalla community, ma potrà rientrare con un nuovo invito.
 member-ban-title = Banna membro
-member-ban-text = Bannare <b>{ $name }</b>? Sarà rimosso dalla community e non potrà rientrare finché non lo sbanni.
+member-ban-text = Bannare <b>{ $name }</b>? Uscirà dalla community e non potrà rientrare finché non revochi il ban.
 member-ban-failed = Impossibile bannare
 
 member-timeout-ends = Il timeout termina tra { $left }

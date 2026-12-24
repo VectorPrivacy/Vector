@@ -20,11 +20,11 @@ notify-level-mentions = Mențiuni
 
 notify-level-nothing = Nimic
 
-notify-use-default = Folosește setarea comunității ({ $level })
+notify-use-default = La fel ca în comunitate ({ $level })
 
 notify-everyone-allow = Permite
 
-notify-everyone-suppress = Suprimă
+notify-everyone-suppress = Ignoră
 
 notify-everyone-off = dezactivat în setările aplicației
 

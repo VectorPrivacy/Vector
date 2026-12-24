@@ -69,7 +69,7 @@ keys-mark-community-read = Marchează comunitatea ca citită
 
 keys-oldest-unread = Sari la cel mai vechi mesaj necitit
 
-keys-focus-composer = Focalizează caseta de mesaje
+keys-focus-composer = Mergi la caseta de mesaje
 
 keys-upload-file = Atașează un fișier
 
@@ -85,7 +85,7 @@ keys-new-community = Creează o comunitate
 
 keys-toggle-mute = Pornește/oprește microfonul
 
-keys-toggle-deafen = Pornește/oprește auzul
+keys-toggle-deafen = Pornește/oprește sunetul
 
 keys-return-to-voice = Revino la canalul vocal activ
 

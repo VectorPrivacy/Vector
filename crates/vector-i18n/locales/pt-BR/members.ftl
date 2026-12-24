@@ -30,7 +30,7 @@ member-ban-failed = Não foi possível banir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".
 member-timeout-ends = O castigo termina em { $left }
-member-timeout-ending = Castigo terminando
+member-timeout-ending = O castigo está quase acabando
 
 ## A member's small profile card
 

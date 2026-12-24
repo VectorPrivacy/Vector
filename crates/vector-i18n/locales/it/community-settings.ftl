@@ -56,10 +56,10 @@ community-settings-add = Aggiungi
 community-settings-no-relays = Nessun relay registrato per questa community.
 community-settings-iroh-relays = Si usano i relay pubblici di iroh, gestiti da n0.
 community-settings-learn-more = Scopri di più
-community-settings-relays-lede = Ogni messaggio, canale ed elenco di membri di questa community risiede su questi relay, con cifratura end-to-end.
+community-settings-relays-lede = Ogni messaggio, canale ed elenco di membri di questa community risiede su questi relay, con crittografia end-to-end.
 community-settings-relays-hint = Un nuovo relay viene verificato e riceve l'intera cronologia della community prima che qualcuno ci passi, e i vecchi relay dicono ai membri dove si sono spostati tutti.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = I canali vocali si collegano tramite questi relay, con cifratura end-to-end. Ogni relay vede da dove si collegano i partecipanti.
+community-settings-voice-relays-lede = I canali vocali si collegano tramite questi relay, con crittografia end-to-end. Ogni relay vede da dove si collegano i partecipanti.
 
 community-settings-no-matches = Nessuna corrispondenza.
 community-settings-no-bans = Nessuno è bannato da questa community.

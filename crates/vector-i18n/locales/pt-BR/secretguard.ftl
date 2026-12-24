@@ -1,9 +1,9 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 secret-key-title = Esta é uma chave privada
-secret-seed-title = Esta é uma frase semente
+secret-seed-title = Esta é uma frase de recuperação
 secret-wallet-title = Esta é uma chave de carteira
 secret-key-text = Sua mensagem contém uma **nsec**: a chave privada de uma conta Nostr. Quem a tiver pode ler todas as mensagens privadas, publicar como essa conta e assumir o controle dela, para sempre. Depois de enviada, não dá para recolher.
-secret-seed-text = Sua mensagem parece uma **frase semente**. Quem a tiver pode levar tudo o que está nessa carteira, na hora e para sempre.
+secret-seed-text = Sua mensagem parece uma **frase de recuperação**. Quem a tiver pode levar tudo o que está nessa carteira, na hora e para sempre.
 secret-wallet-text = Sua mensagem parece uma **chave privada de carteira**. Quem a tiver pode levar tudo o que está nessa carteira, na hora e para sempre.
 secret-community = Isto é uma comunidade. Todos em **{ $place }** veriam, e também quem entrar depois.
 secret-key-scam = Ninguém nunca precisa da sua chave privada: nem o Vector, nem o suporte, nem um amigo. Se **{ $place }** pediu a sua, quase certamente é golpe.

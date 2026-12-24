@@ -22,7 +22,6 @@ outside-browser-open = Ouvrir
 outside-browser-copy = Copier le lien
 # $count is how many relays you use.
 network-relays-unreachable = { $count ->
-    [one] Impossible de joindre votre relais, il peut manquer de nouveaux messages
-    [many] Impossible de joindre l’un de vos { $count } relais, il peut manquer de nouveaux messages
-   *[other] Impossible de joindre l’un de vos { $count } relais, il peut manquer de nouveaux messages
+    [one] Votre relais est injoignable, il peut manquer de nouveaux messages
+   *[other] Aucun de vos { $count } relais n’est joignable, il peut manquer de nouveaux messages
 }

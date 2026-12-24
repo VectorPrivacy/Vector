@@ -132,7 +132,7 @@ security-keys-proceed = Arată cheile oricum
 
 security-keys-lead = Cheile tale sunt contul tău. Oricine le are îți poate citi mesajele și vorbi în numele tău. <b>Notează-le offline și nu le distribui niciodată.</b>
 
-security-keys-seed = Frază seed
+security-keys-seed = Frază de recuperare
 
 security-keys-nsec = Cheie privată
 

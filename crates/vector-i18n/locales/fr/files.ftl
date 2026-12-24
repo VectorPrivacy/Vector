@@ -15,7 +15,7 @@ file-tap-retry = Toucher pour réessayer
 file-resume-note = Reprendre le téléchargement · { $progress }
 file-resume-done = { $progress } terminé
 file-unknown-size = Taille inconnue
-file-failed-retry = Échec : { $reason } · Toucher pour réessayer
+file-failed-retry = Erreur : { $reason } · Toucher pour réessayer
 file-failed = Erreur : { $reason }
 
 file-why-missing = Absent du serveur ({ $code })

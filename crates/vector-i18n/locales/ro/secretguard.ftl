@@ -2,13 +2,13 @@
 
 secret-key-title = Aceasta este o cheie privată
 
-secret-seed-title = Aceasta este o frază seed
+secret-seed-title = Aceasta este o frază de recuperare
 
 secret-wallet-title = Aceasta este o cheie de portofel
 
 secret-key-text = Mesajul tău conține un **nsec**: cheia privată a unui cont Nostr. Oricine o are poate citi toate mesajele private, poate scrie ca acel cont și îl poate prelua definitiv. După trimitere, nu mai poate fi retrasă.
 
-secret-seed-text = Mesajul tău pare să fie o **frază seed**. Oricine o are poate lua tot ce se află în acel portofel, instant și definitiv.
+secret-seed-text = Mesajul tău pare să fie o **frază de recuperare**. Oricine o are poate lua tot ce se află în acel portofel, instant și definitiv.
 
 secret-wallet-text = Mesajul tău pare să fie o **cheie privată de portofel**. Oricine o are poate lua tot ce se află în acel portofel, instant și definitiv.
 

@@ -26,23 +26,23 @@ security-reenter-password = Reinserisci la password.
 security-mismatch-pin = I PIN non coincidono. Riprova.
 security-mismatch-password = Le password non coincidono. Riprova.
 
-security-enable-title = Configura la cifratura
+security-enable-title = Configura la crittografia
 security-enable-text = Scegli come proteggere i tuoi dati locali. Se te lo dimentichi, non c'è modo di recuperarlo!
-security-enabling = Attivazione della cifratura
+security-enabling = Attivazione della crittografia
 security-enabled = Cifratura attivata
 security-enable-failed = Cifratura non riuscita
-security-enable-failed-text = Impossibile attivare la cifratura: { $error }
+security-enable-failed-text = Impossibile attivare la crittografia: { $error }
 
-security-disable-title = Disattivare la cifratura?
+security-disable-title = Disattivare la crittografia?
 security-disable-text = Verranno decifrati tutti i tuoi dati locali e rimossa la protezione con PIN.<br><br><b>I tuoi messaggi e le tue chiavi verranno salvati in chiaro.</b><br><br>Può servire per avviare l'app più in fretta su dispositivi personali, ma riduce la sicurezza se il dispositivo viene perso o rubato.
 security-disable-enter-pin = Inserisci il PIN
 security-disable-enter-password = Inserisci la password
 security-disable-lead-pin = Inserisci il PIN per disattivare la Cifratura locale.
 security-disable-lead-password = Inserisci la password per disattivare la Cifratura locale.
-security-disabling = Disattivazione della cifratura
+security-disabling = Disattivazione della crittografia
 security-disabled = Cifratura disattivata
 security-disable-failed = Decifratura non riuscita
-security-disable-failed-text = Impossibile disattivare la cifratura: { $error }
+security-disable-failed-text = Impossibile disattivare la crittografia: { $error }
 
 security-current-pin = Inserisci il PIN attuale
 security-current-password = Inserisci la password attuale
@@ -83,9 +83,9 @@ security-keys-moving = Cambi dispositivo? Accedi lì con un codice
 security-export-failed = Esportazione non riuscita
 
 security-migration-running = Una migrazione è già in corso
-security-wait-for-change = Attendi che la modifica della cifratura finisca
+security-wait-for-change = Attendi che la modifica della crittografia finisca
 security-not-enabled = La Cifratura locale non è attiva
-security-already-enabled = La cifratura è già attiva
+security-already-enabled = La crittografia è già attiva
 security-account-changed = Account cambiato, nulla è stato modificato
 security-export-external = Questo è un account con firmatario esterno. La tua chiave di identità sta nell'app del firmatario, mai su questo dispositivo, quindi qui non c'è nulla da esportare.
 security-export-account-changed = L'account è cambiato, quindi non è stato esportato nulla

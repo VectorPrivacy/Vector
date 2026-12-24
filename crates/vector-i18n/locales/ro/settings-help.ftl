@@ -142,7 +142,7 @@ settings-help-change-password = Schimbă parola
     .text = Parola ta criptează toate datele locale, inclusiv mesajele, cheile și secretele stocate pe dispozitiv. Resetarea ei va recripta totul cu noua parolă.
 
 settings-help-export-account = Chei private
-    .text = Arată cheia privată și fraza seed. Ai nevoie de ele doar pentru a face o copie offline a contului sau pentru a-l folosi într-o altă aplicație Nostr. Pentru a folosi Vector pe alt dispozitiv, folosește în schimb Conectează-te pe alt dispozitiv.
+    .text = Arată cheia privată și fraza de recuperare. Ai nevoie de ele doar pentru a face o copie offline a contului sau pentru a-l folosi într-o altă aplicație Nostr. Pentru a folosi Vector pe alt dispozitiv, folosește în schimb Conectează-te pe alt dispozitiv.
 
 settings-help-transfer = Conectează-te pe alt dispozitiv
     .text = Adu acest cont pe un telefon, computer sau browser scanând un cod sau scriindu-l. Ambele dispozitive verifică împreună un număr și tu aprobi pe acest dispozitiv, așa că cheile nu îl părăsesc niciodată într-o formă pe care altcineva o poate citi. Acest dispozitiv rămâne conectat.

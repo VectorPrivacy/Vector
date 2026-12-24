@@ -8,7 +8,7 @@ member-timeout-lift = Aixeca l’aïllament temporal
 member-kick = Expulsa
     .hint = pot tornar a unir-se amb una invitació
 member-ban = Veta
-    .hint = no pot tornar a unir-se
+    .hint = no pot tornar a entrar
 
 ## Avisos. $name és el nom del membre en aquesta comunitat.
 
@@ -18,13 +18,13 @@ member-timeout-lifted = S’ha aixecat l’aïllament temporal de { $name }
 ## Confirmacions. <b> és negreta; $name és el nom del membre en aquesta comunitat.
 
 member-kick-title = Expulsa el membre
-member-kick-text = Vols expulsar <b>{ $name }</b>? Se’l traurà de la comunitat, però podrà tornar-hi amb una invitació nova.
+member-kick-text = Vols expulsar <b>{ $name }</b>? Sortirà de la comunitat, però podrà tornar-hi amb una invitació nova.
 member-ban-title = Veta el membre
-member-ban-text = Vols vetar <b>{ $name }</b>? Se’l traurà de la comunitat i no podrà tornar-hi tret que n’aixequis el veto.
+member-ban-text = Vols vetar <b>{ $name }</b>? Sortirà de la comunitat i no podrà tornar-hi tret que n’aixequis el veto.
 member-ban-failed = No s’ha pogut vetar
 
 member-timeout-ends = L’aïllament temporal acaba d’aquí a { $left }
-member-timeout-ending = L’aïllament temporal està acabant
+member-timeout-ending = L’aïllament temporal és a punt d’acabar
 
 ## La targeta de perfil petita d’un membre
 

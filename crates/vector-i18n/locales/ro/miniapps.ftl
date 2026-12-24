@@ -24,7 +24,7 @@ miniapp-file-missing = Fișierul nu a fost găsit: { $path }
 
 miniapp-unknown-file = Fișier necunoscut
 
-miniapp-player = Jucător
+miniapp-player = Player
 
 miniapp-web-no-worker = Mini Apps au nevoie de un service worker, pe care acest browser privat nu îl permite
 
@@ -56,27 +56,27 @@ miniapp-none-found-hint = Încearcă o altă căutare sau intră în App Store!
 
 miniapp-upload-failed = Încărcarea a eșuat
 
-miniapp-launch-hint = Joacă aici sau adu și conversația
+miniapp-launch-hint = Joacă aici sau invită și acest chat
 
 miniapp-play-invite = Joacă și invită
 
-miniapp-play-alone = Joacă singur
+miniapp-play-alone = Joacă solo
 
 miniapp-open-invite = Deschide și invită
 
-miniapp-open-alone = Deschide singur
+miniapp-open-alone = Deschide doar pentru mine
 
 miniapp-unnamed = Mini App
 
-miniapp-not-a-link = Nu este un URL de Mini App
+miniapp-not-a-link = Nu este un link de Mini App
 
 miniapp-store-not-ready = App Store nu este încă gata
 
-miniapp-listing-not-found = Listarea nu a fost găsită
+miniapp-listing-not-found = Pagina aplicației nu a fost găsită
 
 miniapp-too-large = Aplicația este prea mare pentru instalare
 
-miniapp-hash-mismatch = Descărcarea nu a corespuns listării, așa că nu a fost instalată
+miniapp-hash-mismatch = Descărcarea nu corespunde cu pagina aplicației, așa că nu a fost instalată
 
 miniapp-edit-account-changed = Contul s-a schimbat în timpul editării
 
@@ -90,7 +90,7 @@ miniapp-game-invite-dm = Inviți pe <b>{ $name }</b> la { $app }?
 
 miniapp-game-invite-channel = Inviți <b>#{ $channel }</b> la { $app }?
 
-miniapp-game-invite-which = La ce joc îl inviți pe <b>{ $name }</b>?
+miniapp-game-invite-which = Inviți pe <b>{ $name }</b> la ce joc?
 
 miniapp-game-invite = Invită
 
@@ -100,7 +100,7 @@ miniapp-game-invite-failed = Invitația nu a putut fi trimisă
 
 miniapp-game-card-title = Joacă { $app }
 
-miniapp-game-card-hint = Ai fost invitat la acest joc
+miniapp-game-card-hint = Ai o invitație la acest joc
 
 miniapp-game-join = Intră
 
@@ -108,9 +108,9 @@ miniapp-game-joining = Se intră...
 
 miniapp-game-expired = Acest joc s-a încheiat
 
-miniapp-public-title = Faci { $app } public?
+miniapp-public-title = Faci public jocul { $app }?
 
-miniapp-public-text = Oricine îți vede profilul poate intra și juca, împreună cu oricine primește de la ei invitația. Rămâne public până îl închizi; pentru unul privat, începe un joc nou.
+miniapp-public-text = Oricine îți vede profilul poate intra și juca, la fel și cei cărora le trimite mai departe invitația. Rămâne public până îl închizi; pentru unul privat, începe alt joc.
 
 miniapp-public-confirm = Fă public
 
@@ -118,4 +118,4 @@ miniapp-public-failed = Jocul nu a putut fi făcut public
 
 miniapp-ask-to-join = Pot intra în jocul tău { $app }? 🎮
 
-miniapp-asked-to-join = I-ai cerut lui { $name } să te invite
+miniapp-asked-to-join = I-ai cerut lui { $name } o invitație

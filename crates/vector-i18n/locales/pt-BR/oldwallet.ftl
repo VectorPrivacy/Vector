@@ -1,12 +1,12 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = Carteira aposentada - toque para ver suas chaves
+oldwallet-bubble-hint = Carteira aposentada: toque para ver suas chaves
 oldwallet-title = Chaves da carteira
 oldwallet-warning = Quem tiver estas chaves pode gastar o que há nelas. Importe-as apenas em uma carteira de confiança e nunca as compartilhe.
 oldwallet-total = Último saldo conhecido
 oldwallet-keys = Chaves
 oldwallet-copy-all = Copiar tudo
-oldwallet-key-sent = Enviada em uma conversa, pode já ter sido resgatada
+oldwallet-key-sent = Enviado em uma conversa, pode já ter sido resgatado
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 oldwallet-qr = Código QR
 oldwallet-codes = Códigos recebidos em conversas
