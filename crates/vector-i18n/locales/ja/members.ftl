@@ -6,17 +6,17 @@ member-roles = ロール
 member-timeout = タイムアウト
 member-timeout-lift = タイムアウトを解除
 member-kick = キック
-    .hint = 招待があれば再参加可能
+    .hint = 招待があれば再参加できます
 member-ban = BAN
-    .hint = 再参加不可
+    .hint = 再参加できません
 
 member-timed-out = { $name }をタイムアウトしました
 member-timeout-lifted = { $name }のタイムアウトを解除しました
 
 member-kick-title = メンバーをキック
-member-kick-text = <b>{ $name }</b>をキックしますか？コミュニティから退出させられますが、新しい招待があれば再参加できます。
+member-kick-text = <b>{ $name }</b>をキックしますか？コミュニティから外されますが、新しい招待があれば再参加できます。
 member-ban-title = メンバーをBAN
-member-ban-text = <b>{ $name }</b>をBANしますか？コミュニティから追放され、BANを解除しない限り再参加できません。
+member-ban-text = <b>{ $name }</b>をBANしますか？コミュニティから外され、BANを解除するまで再参加できません。
 member-ban-failed = BANできませんでした
 
 member-timeout-ends = タイムアウト終了まで{ $left }

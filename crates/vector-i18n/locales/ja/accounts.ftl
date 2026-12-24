@@ -1,15 +1,15 @@
 ### ja: machine-drafted, awaiting review by native speakers.
 account-unnamed = 名前なし
 account-add = プロフィールを追加
-account-max = アカウント数の上限
-account-logout-failed = ログアウトに失敗しました
-account-delete-failed = 削除に失敗しました
-account-switch-failed = 切り替えに失敗しました
+account-max = アカウント数が上限に達しています
+account-logout-failed = ログアウトできませんでした
+account-delete-failed = 削除できませんでした
+account-switch-failed = 切り替えできませんでした
 account-delete-streamer = 別のアカウントを削除するには、配信者モードをオフにしてください。
 account-this = このアカウント
-account-remove-title = プロフィールを削除しますか？
-account-remove-text = { $name }を、Vectorが保存しているファイルとともにこの端末から完全に削除します。後で復元したい場合は、シードフレーズまたはnsecを必ずバックアップしてください。残したいファイルも保存しておいてください。
-account-remove-last = これはこの端末上の唯一のVectorアカウントです。ダウンロードした添付ファイルもすべて削除されます。続行する前に、残したいファイルをコピーしてください。
-account-syncing = アカウントを同期中です。しばらくしてからもう一度お試しください
-account-sign-out-first = 先にこのアカウントからサインアウトしてください
-account-changed = アカウントが変更されました。もう一度お試しください。
+account-remove-title = このプロフィールを削除しますか？
+account-remove-text = { $name }と、Vector内に保存されているファイルが、この端末から完全に削除されます。あとで復元したい場合は、シードフレーズまたはnsecを必ずバックアップしてください。残しておきたいファイルは、先に保存してください。
+account-remove-last = この端末にあるVectorアカウントはこれだけです。ダウンロードした添付ファイルもすべて削除されます。残しておきたいファイルは、続ける前にコピーしてください。
+account-syncing = アカウントを同期中です。少ししてからもう一度お試しください
+account-sign-out-first = 先にこのアカウントからログアウトしてください
+account-changed = アカウントが切り替わりました。もう一度お試しください。

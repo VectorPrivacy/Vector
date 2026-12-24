@@ -7,23 +7,24 @@ dialog-close = 閉じる
 dialog-open = 開く
 dialog-rename = 名前を変更
 dialog-save = 保存
+dialog-shift-skip = ヒント：Shiftキーを押しながらクリックすると、この確認を省略できます。
 
 window-minimize = 最小化
-window-restore = 元に戻す
+window-restore = 元のサイズに戻す
 window-maximize = 最大化
 window-close = 閉じる
 help = ヘルプ
 
 a11y-web-enable = スクリーンリーダー対応を有効にする
 
-backend-stopped = バックエンドが停止しました
+backend-stopped = 内部処理が停止しました
 
 copied = コピーしました
 copied-link = リンクをコピーしました
 copied-clipboard = クリップボードにコピーしました
 copied-app-link = アプリのリンクをコピーしました
 copy-link = リンクをコピー
-save-failed = 保存に失敗しました
+save-failed = 保存できませんでした
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
 
@@ -73,4 +74,7 @@ community-unnamed = コミュニティ
 picker-filter-images = 画像
 picker-filter-image = 画像
 picker-filter-audio = オーディオファイル
+picker-filter-program = プログラム
 picker-filter-files = ファイル
+select-search = 検索
+select-no-match = 見つかりませんでした

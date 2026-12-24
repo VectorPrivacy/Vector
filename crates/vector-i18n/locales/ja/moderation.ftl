@@ -2,10 +2,10 @@
 
 moderation-title = モデレーション
 moderation-unnamed = コミュニティ
-moderation-epoch = エポック { $epoch }
+moderation-epoch = 鍵の世代：{ $epoch }
 moderation-close = 閉じる
 moderation-tab-members = メンバー
-moderation-tab-policies = ポリシー
+moderation-tab-policies = モデレーションルール
 moderation-search = メンバーを検索…
 
 moderation-ago-unknown = 不明
@@ -15,25 +15,23 @@ moderation-ago-hours = { $count }時間
 moderation-ago-days = { $count }日
 moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) }年
 
-moderation-raid = { $count ->
-   *[other] レイド：{ $count }件のアカウントにフラグが付いています。
-}
-moderation-raid-cohort = { $count }件が「{ $sample }」を投稿しました。
-moderation-raid-burst = { $count }件が{ $span }以内に参加しました。
-moderation-raid-unticked = 最初はチェックが外れており、削除の対象になっています。
-moderation-publishing = 公開中です。完了するまでこのまま開いておいてください。
+moderation-raid = レイドの疑い：{ $count }件のアカウントを検出しました。
+moderation-raid-cohort = { $count }件が「{ $sample }」と投稿しました。
+moderation-raid-burst = { $count }件が{ $span }のうちに続けて参加しました。
+moderation-raid-unticked = 最初からチェックが外れていて、このまま進めると削除されます。
+moderation-publishing = 送信中です。終わるまでこの画面を開いたままにしてください。
 
 moderation-stat-members = メンバー
 moderation-stat-trusted = 信頼済み
 moderation-stat-staff = スタッフ
-moderation-stat-flagged = フラグ付き
+moderation-stat-flagged = 要注意
 
-moderation-filter-all = 全員
-moderation-filter-removing = 削除
-moderation-filter-staying = 残留
-moderation-kept-note = 初期状態では全員が残ります。次のローテーションで締め出す人は、チェックを外してください。
-moderation-no-match = 一致するメンバーがいません。
-moderation-protected = 保護
+moderation-filter-all = すべて
+moderation-filter-removing = 削除する人
+moderation-filter-staying = 残す人
+moderation-kept-note = 最初は全員が残る設定です。チェックを外した人は、次に鍵を更新したときに締め出されます。
+moderation-no-match = 該当するメンバーはいません。
+moderation-protected = 保護対象
 moderation-badge-owner = オーナー
 moderation-badge-you = あなた
 moderation-badge-staff = スタッフ
@@ -41,64 +39,46 @@ moderation-badge-regular = 常連
 moderation-badge-check = 要確認
 moderation-meta-here = 参加から<b>{ $age }</b>
 moderation-meta-age-unknown = 参加時期不明
-moderation-meta-messages = { $count ->
-   *[other] <b>{ $count }</b>件
-}
-moderation-meta-distinct = 異なる内容<b>{ $count }</b>件
-moderation-meta-via = { $label }経由
+moderation-meta-messages = <b>{ $count }</b>件
+moderation-meta-distinct = 重複を除いて<b>{ $count }</b>件
+moderation-meta-via = { $label }から参加
 
-moderation-staying = 残留<b>{ $count }</b>
-moderation-removing = 削除<b>{ $count }</b>
+moderation-staying = <b>{ $count }</b>人を残す
+moderation-removing = <b>{ $count }</b>人を削除
 moderation-banlist = BANリスト { $count }/{ $max }
-moderation-revoke = { $count ->
-   *[other] 招待{ $count }件を無効化
-}
+moderation-revoke = 招待リンク{ $count }件を無効にする
 moderation-no-invites = 招待リンクなし
-moderation-remove-rotate = { $count }人を削除してローテーション
-moderation-rotate = 鍵をローテーション
-moderation-ban-rotate-count = { $count }人をBANしてローテーション
-moderation-ban-rotate = BANしてローテーション
-moderation-banlist-full = { $room ->
-   *[other] BANリストの上限は{ $max }件で、空きは{ $room }件のみです。代わりにローテーションを使ってください。上限はありません。
-}
+moderation-remove-rotate = { $count }人を削除して鍵を更新
+moderation-rotate = 鍵を更新
+moderation-ban-rotate-count = { $count }人をBANして鍵を更新
+moderation-ban-rotate = BANして鍵を更新
+moderation-banlist-full = BANリストの上限は{ $max }人で、空きはあと{ $room }人分です。代わりに、人数に上限のない鍵の更新を使ってください。
 
-moderation-revoke-title = すべての招待リンクを無効化
-moderation-revoke-text = { $count ->
-   *[other] 公開招待リンク{ $count }件をすべて停止しますか？リンクを持っている人は参加できなくなります。既存のメンバーには影響しません。
-}
-moderation-remove-title = メンバーを削除してローテーション
-moderation-remove-text = { $count ->
-   *[other] コミュニティから{ $count }人のメンバーを削除し、残りの{ $kept }人だけが引き継げる新しいエポックを発行します。削除された人は全員のメンバーリストから外れ、アクセスを失いますが、BANはされません。
-}
-moderation-remove-slow = 1人ずつ削除を公開するため、{ $count }人では時間がかかります。
-moderation-rotate-title = 鍵をローテーション
-moderation-rotate-text = 現在コミュニティにいる全員のために新しいエポックを発行します。招待リンクが流出したものの、メンバーはすべて本物である場合に使用してください。
-moderation-links-live = { $count ->
-   *[other] 招待リンクが{ $count }件まだ有効です。リンクを持っている人は、この直後に再参加できます。先にリンクを無効化してください。
-}
-moderation-ban-title = BANしてローテーション
-moderation-ban-text = { $count ->
-   *[other] { $count }人のメンバーをBANし、その周囲で鍵をローテーションします。BANリストに追加され、すべてのロールが外され、BANが解除されるまで再参加できません。
-}
+moderation-revoke-title = すべての招待リンクを無効にする
+moderation-revoke-text = 公開中の招待リンク{ $count }件をすべて無効にしますか？リンクを持っている人は参加できなくなります。今いるメンバーには影響しません。
+moderation-remove-title = メンバーを削除して鍵を更新
+moderation-remove-text = { $count }人をコミュニティから削除し、残りの{ $kept }人だけに新しい鍵を渡します。削除された人は全員のメンバー一覧から消え、コミュニティを見られなくなりますが、BANはされません。
+moderation-remove-slow = 削除は1人ずつ送信するため、{ $count }人だと時間がかかります。
+moderation-rotate-title = 鍵を更新
+moderation-rotate-text = 今コミュニティにいる全員に新しい鍵を渡します。招待リンクは流出したけれど、メンバーに怪しい人はいない、というときに使ってください。
+moderation-links-live = まだ有効な招待リンクが{ $count }件あります。リンクを持っている人は、このあとすぐに再参加できてしまいます。先に無効にしてください。
+moderation-ban-title = BANして鍵を更新
+moderation-ban-text = { $count }人をBANし、残るメンバーの鍵を更新します。対象の人はBANリストに追加され、ロールをすべて失い、BANが解除されるまで再参加できません。
 
-moderation-revoking = 招待リンクを無効化中…
-moderation-revoked = { $count ->
-   *[other] 招待リンク{ $count }件を無効化しました
-}
-moderation-revoked-some = { $count }件を無効化、{ $failed }件は失敗
-moderation-revoke-failed = 無効化できませんでした
-moderation-banning = { $count }人をBAN中…
+moderation-revoking = 招待リンクを無効にしています…
+moderation-revoked = 招待リンク{ $count }件を無効にしました
+moderation-revoked-some = { $count }件を無効にしました。{ $failed }件は無効にできませんでした
+moderation-revoke-failed = 無効にできませんでした
+moderation-banning = { $count }人をBANしています…
 moderation-removing-progress = 削除中 { $done }/{ $total }
-moderation-removing-percent = { $percent }% — 完了するまでこのまま開いておいてください。
-moderation-rotating = 鍵をローテーション中…
-moderation-banned = { $count }人をBANし、ローテーションしました。
-moderation-removed = { $count }人を削除し、ローテーションしました。
-moderation-removed-refused = { $count }人を削除し、ローテーションしました。{ $refused }件は拒否されました。
-moderation-rotated = 鍵をローテーションしました。
+moderation-removing-percent = { $percent }%：終わるまでこの画面を開いたままにしてください。
+moderation-rotating = 鍵を更新中…
+moderation-banned = { $count }人をBANし、鍵を更新しました。
+moderation-removed = { $count }人を削除し、鍵を更新しました。
+moderation-removed-refused = { $count }人を削除し、鍵を更新しました。{ $refused }人は削除できませんでした。
+moderation-rotated = 鍵を更新しました。
 moderation-ban-failed = BANできませんでした
-moderation-ban-unrotated = BANしましたが、鍵はローテーションされていません
-moderation-ban-unrotated-text = { $count ->
-   *[other] { $count }件のアカウントをBANしたため、投稿はできません。ただし現在の鍵をまだ持っており、ローテーションが完了するまで読むことはできます。「鍵をローテーション」で完了してください。
-}
-moderation-remove-failed = 削除を完了できませんでした
-moderation-no-data = モデレーションデータはありません。
+moderation-ban-unrotated = BANはしましたが、鍵を更新できていません
+moderation-ban-unrotated-text = { $count }人をBANしたので、投稿はできなくなりました。ただし今の鍵をまだ持っているため、鍵を更新するまではメッセージを読めてしまいます。「鍵を更新」を実行してください。
+moderation-remove-failed = 削除を最後まで終えられませんでした
+moderation-no-data = モデレーションのデータはありません。
