@@ -4,7 +4,7 @@ audio-not-found = Ljudfilen hittades inte
 
 audio-video-not-found = Videofilen hittades inte
 
-audio-model-downloading = Laddar ner modell...
+audio-model-downloading = Laddar ner modellen...
 
 audio-play = Spela upp
 
@@ -20,7 +20,7 @@ audio-lyrics = Sångtext
 
 audio-lyrics-hide = Dölj sångtext
 
-audio-cover-art = Visa omslag
+audio-cover-art = Visa omslaget
 
 audio-album-stats = { $count ->
     [one] { $count } låt · { $minutes } min
@@ -34,11 +34,11 @@ audio-album-songs = { $count ->
 
 audio-shuffle = Blanda
 
-audio-repeat = Upprepa
+audio-repeat = Repetera
 
-audio-repeat-one = Upprepa en
+audio-repeat-one = Repetera en
 
-audio-repeat-all = Upprepa alla
+audio-repeat-all = Repetera alla
 
 audio-show-all = Visa alla { $count } låtar
 
@@ -46,7 +46,7 @@ audio-show-fewer = Visa färre
 
 video-speed = Uppspelningshastighet
 
-video-mute = Tysta
+video-mute = Ljud av
 
 video-unmute = Ljud på
 
@@ -64,14 +64,37 @@ transcript-downloading = Laddar ner... { $percent } %
 
 transcript-ready = Klart!
 
-transcript-download-failed = Nedladdningen misslyckades
+transcript-download-failed = Det gick inte att ladda ner
 
 transcript-error = Fel: { $error }
 
-transcript-language = Språk som upptäckts:
+transcript-language = Språk:
 
-transcript-none = Ingen transkription tillgänglig
+transcript-none = Det finns ingen transkription
 
-video-sound-stopped = Ljudet slutade läsas in
+video-sound-stopped = Ljudet slutade laddas
 
 viewer-scroll-zoom = Scrolla för att zooma
+captions-toggle = Undertexter
+captions-settings = Inställningar för undertexter
+captions-translate = Översätt
+captions-translate-off = Av
+captions-spoken = Talat språk
+captions-auto = Identifiera automatiskt
+captions-auto-heard = Identifiera automatiskt ({ $language })
+captions-size = Storlek
+captions-size-small = Liten
+captions-size-medium = Medel
+captions-size-large = Stor
+captions-size-huge = Jättestor
+captions-background = Bakgrund
+captions-bg-clear = Ingen
+captions-bg-shaded = Tonad
+captions-bg-solid = Fylld
+captions-back = Tillbaka
+captions-model = Hämtar talmodellen... { $percent } %
+captions-fetching = Hämtar översättningen...
+captions-unavailable = Det finns inga undertexter för den här videon
+captions-slow = Enheten hinner inte med undertexterna
+captions-retry = Försök med undertexter igen
+captions-sounds = Ljudeffekter

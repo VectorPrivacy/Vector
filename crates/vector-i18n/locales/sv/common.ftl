@@ -1,6 +1,6 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-dialog-okay = Okej
+dialog-okay = OK
 
 dialog-confirm = Bekräfta
 
@@ -13,6 +13,7 @@ dialog-open = Öppna
 dialog-rename = Byt namn
 
 dialog-save = Spara
+dialog-shift-skip = Tips: håll in Skift när du klickar för att hoppa över den här frågan.
 
 window-minimize = Minimera
 
@@ -26,15 +27,15 @@ help = Hjälp
 
 a11y-web-enable = Aktivera stöd för skärmläsare
 
-backend-stopped = Bakgrundsdelen har stoppats
+backend-stopped = Vectors bakgrundsprocess har stoppats
 
 copied = Kopierat
 
-copied-link = Länk kopierad
+copied-link = Länken har kopierats
 
 copied-clipboard = Kopierat till urklipp
 
-copied-app-link = Applänk kopierad
+copied-app-link = Applänken har kopierats
 
 copy-link = Kopiera länk
 
@@ -47,19 +48,19 @@ cancelled = Avbrutet
 search = Sök
 
 copy-id-message = Kopiera meddelande-ID
-    .done = Meddelande-ID kopierat
+    .done = Meddelande-ID har kopierats
 
 copy-id-user = Kopiera användar-ID
-    .done = Användar-ID kopierat
+    .done = Användar-ID har kopierats
 
 copy-id-role = Kopiera roll-ID
-    .done = Roll-ID kopierat
+    .done = Roll-ID har kopierats
 
 copy-id-community = Kopiera community-ID
-    .done = Community-ID kopierat
+    .done = Community-ID har kopierats
 
 copy-id-channel = Kopiera kanal-ID
-    .done = Kanal-ID kopierat
+    .done = Kanal-ID har kopierats
 
 time-seconds = { $count ->
     [one] { $count } sekund
@@ -86,9 +87,9 @@ time-weeks = { $count ->
    *[other] { $count } veckor
 }
 
-countdown-days = { $days } d { $hours } h
+countdown-days = { $days } d { $hours } tim
 
-countdown-hours = { $hours } h { $minutes } min
+countdown-hours = { $hours } tim { $minutes } min
 
 main-menu-pin = Fäst i huvudmenyn
 
@@ -105,5 +106,8 @@ picker-filter-images = Bilder
 picker-filter-image = Bild
 
 picker-filter-audio = Ljudfiler
+picker-filter-program = Program
 
 picker-filter-files = Filer
+select-search = Sök
+select-no-match = Inga träffar

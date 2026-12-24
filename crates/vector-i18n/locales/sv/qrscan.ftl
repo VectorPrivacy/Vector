@@ -1,7 +1,7 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-qrscan-camera-unavailable = Kameran är inte tillgänglig
+qrscan-camera-unavailable = Kameran går inte att använda
 
-qrscan-not-vector = Inte en QR-kod för Vector
+qrscan-not-vector = Det är ingen QR-kod från Vector
 
-qrscan-point = Rikta kameran mot en QR-kod för Vector
+qrscan-point = Rikta kameran mot en QR-kod från Vector

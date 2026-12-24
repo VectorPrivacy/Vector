@@ -16,7 +16,7 @@ audit-family-voice = Röst
 
 audit-someone = Någon
 
-audit-deleted-role = en borttagen roll
+audit-deleted-role = en raderad roll
 
 audit-private-channel = en privat kanal
 
@@ -36,11 +36,11 @@ audit-role-create = { $actor } skapade rollen { $role }
 
 audit-role-update = { $actor } uppdaterade rollen { $role }
 
-audit-role-delete = { $actor } tog bort rollen { $role }
+audit-role-delete = { $actor } raderade rollen { $role }
 
 audit-member-role-give = { $actor } gav { $member } rollen { $role }
 
-audit-member-role-take = { $actor } tog { $role } från { $member }
+audit-member-role-take = { $actor } tog bort rollen { $role } från { $member }
 
 audit-member-roles-update = { $actor } ändrade rollerna för { $member }
 
@@ -48,7 +48,7 @@ audit-member-ban = { $actor } bannlyste { $member }
 
 audit-member-unban = { $actor } hävde bannlysningen av { $member }
 
-audit-banlist-update = { $actor } uppdaterade bannlistan
+audit-banlist-update = { $actor } uppdaterade listan över bannlysta
 
 audit-member-kick = { $actor } sparkade ut { $member }
 
@@ -58,9 +58,9 @@ audit-member-timeout-until = { $actor } gav { $member } timeout till { $until }
 
 audit-member-timeout-remove = { $actor } hävde timeouten för { $member }
 
-audit-nick-set-own = { $actor } satte sitt smeknamn till { $nick }
+audit-nick-set-own = { $actor } bytte smeknamn till { $nick }
 
-audit-nick-set = { $actor } satte smeknamnet för { $member } till { $nick }
+audit-nick-set = { $actor } gav { $member } smeknamnet { $nick }
 
 audit-nick-remove-own = { $actor } tog bort sitt smeknamn
 
@@ -76,15 +76,15 @@ audit-channel-create-private-voice = { $actor } skapade den privata röstkanalen
 
 audit-channel-update = { $actor } uppdaterade { $channel }
 
-audit-channel-delete = { $actor } tog bort kanalen { $channel }
+audit-channel-delete = { $actor } raderade kanalen { $channel }
 
 audit-category-create = { $actor } skapade kategorin { $category }
 
 audit-category-update = { $actor } uppdaterade kategorin { $category }
 
-audit-category-delete = { $actor } tog bort kategorin { $category }
+audit-category-delete = { $actor } raderade kategorin { $category }
 
-audit-overwrite-create = { $actor } satte behörigheter för { $target } i { $channel }
+audit-overwrite-create = { $actor } ställde in behörigheter för { $target } i { $channel }
 
 audit-overwrite-update = { $actor } ändrade behörigheter för { $target } i { $channel }
 
@@ -92,7 +92,7 @@ audit-overwrite-delete = { $actor } rensade behörigheterna för { $target } i {
 
 audit-channel-sync = { $actor } synkade { $channel } med { $category }
 
-audit-channel-unsync = { $actor } avsynkade { $channel } från sin kategori
+audit-channel-unsync = { $actor } slutade synka { $channel } med dess kategori
 
 audit-message-pin = { $actor } fäste ett meddelande av { $author } i { $channel }
 
@@ -100,7 +100,7 @@ audit-message-unpin = { $actor } lossade ett meddelande av { $author } i { $chan
 
 audit-pins-update = { $actor } ändrade de fästa meddelandena i { $channel }
 
-audit-message-delete = { $actor } tog bort ett meddelande av { $author } i { $channel }
+audit-message-delete = { $actor } raderade ett meddelande av { $author } i { $channel }
 
 audit-invite-create = { $count ->
     [one] { $actor } skapade en inbjudningslänk
@@ -112,13 +112,13 @@ audit-invite-delete = { $count ->
    *[other] { $actor } återkallade { $count } inbjudningslänkar
 }
 
-audit-keys-lockdown = { $actor } låste ner communityn och roterade dess nycklar
+audit-keys-lockdown = { $actor } låste ner communityn och bytte dess nycklar
 
-audit-keys-rotate = { $actor } roterade communityns nycklar
+audit-keys-rotate = { $actor } bytte communityns nycklar
 
-audit-voice-mute = { $actor } tystade { $member } i { $channel }
+audit-voice-mute = { $actor } stängde av mikrofonen för { $member } i { $channel }
 
-audit-voice-unmute = { $actor } slog på ljudet för { $member } i { $channel }
+audit-voice-unmute = { $actor } slog på mikrofonen för { $member } i { $channel }
 
 audit-voice-deafen = { $actor } stängde av ljudet för { $member } i { $channel }
 
@@ -126,7 +126,7 @@ audit-voice-undeafen = { $actor } slog på ljudet igen för { $member } i { $cha
 
 audit-voice-move = { $actor } flyttade { $member } till { $channel }
 
-audit-voice-disconnect = { $actor } kopplade från { $member } från { $channel }
+audit-voice-disconnect = { $actor } kopplade bort { $member } från { $channel }
 
 audit-unknown = { $actor } gjorde en ändring
 
@@ -166,11 +166,11 @@ audit-detail-landing = Nya medlemmar börjar i { $channel }
 
 audit-detail-landing-default = Nya medlemmar börjar i standardkanalen
 
-audit-detail-system-off = Stängde av meddelanden om att gå med och lämna
+audit-detail-system-off = Stängde av meddelanden när någon går med eller lämnar
 
-audit-detail-system = Meddelanden om att gå med och lämna går till { $channel }
+audit-detail-system = Meddelanden när någon går med eller lämnar visas i { $channel }
 
-audit-detail-system-default = Meddelanden om att gå med och lämna går till standardkanalen
+audit-detail-system-default = Meddelanden när någon går med eller lämnar visas i standardkanalen
 
 audit-detail-relay-added = Lade till reläet { $relay }
 
@@ -186,35 +186,35 @@ audit-detail-colour = Färg: { $new }
 
 audit-detail-permissions = Behörigheter: { $list }
 
-audit-detail-granted = Beviljade: { $list }
+audit-detail-granted = Gav: { $list }
 
-audit-detail-revoked = Återkallade: { $list }
+audit-detail-revoked = Tog bort: { $list }
 
-audit-detail-allowed = Tillåtna: { $list }
+audit-detail-allowed = Tillåter: { $list }
 
-audit-detail-unallowed = Inte längre tillåtna: { $list }
+audit-detail-unallowed = Tillåter inte längre: { $list }
 
-audit-detail-denied = Nekade: { $list }
+audit-detail-denied = Nekar: { $list }
 
-audit-detail-undenied = Inte längre nekade: { $list }
+audit-detail-undenied = Nekar inte längre: { $list }
 
-audit-detail-position = Flyttade den i listan
+audit-detail-position = Flyttade i listan
 
-audit-detail-display = Visas separat i medlemslistan
+audit-detail-display = Visas för sig i medlemslistan
 
-audit-detail-display-off = Visas inte längre separat i medlemslistan
+audit-detail-display-off = Visas inte längre för sig i medlemslistan
 
-audit-detail-mentionable = Vem som helst kan nämna den
+audit-detail-mentionable = Alla kan nämna den
 
-audit-detail-mentionable-off = Kan inte längre nämnas av alla
+audit-detail-mentionable-off = Alla kan inte längre nämna den
 
 audit-detail-view = Typ: { $old } → { $new }
 
 audit-detail-private = Gjorde den privat
 
-audit-detail-moved = Flyttad till { $category }
+audit-detail-moved = Flyttade till { $category }
 
-audit-detail-uncategorised = Flyttad ut från sin kategori
+audit-detail-uncategorised = Flyttade ut ur kategorin
 
 audit-detail-role-added = Lade till { $role }
 
@@ -226,13 +226,13 @@ audit-detail-roles = Har { $roles }
 
 audit-detail-renick = Smeknamn: { $old } → { $new }
 
-audit-detail-nick-removed = Var { $old }
+audit-detail-nick-removed = Hette { $old }
 
 audit-detail-no-bans = Ingen är bannlyst
 
 audit-detail-bans = Bannlysta: { $members }
 
-audit-detail-partial = Det som kom före detta komprimerades när communityns nycklar roterades, så det är okänt vad som ändrades.
+audit-detail-partial = Det som hände tidigare slogs ihop när communityns nycklar byttes, så det går inte att se vad som ändrades.
 
 audit-just-now = Nyss
 

@@ -4,9 +4,9 @@ community-hide-banner = Dölj banner
 
 community-show-banner = Visa banner
 
-community-invite = Bjud in personer
+community-invite = Bjud in folk
 
-community-nickname = Ändra smeknamn
+community-nickname = Byt smeknamn
 
 community-settings = Communityinställningar
 
@@ -14,85 +14,85 @@ community-moderation = Moderering
 
 community-flagged = { $count } flaggade
 
-community-delete = Ta bort community
+community-delete = Radera communityn
 
-community-leave = Lämna community
+community-leave = Lämna communityn
 
-channel-menu-delete = Ta bort kanal
+channel-menu-delete = Radera kanal
 
 channel-menu-edit-category = Redigera kategori
 
-channel-menu-delete-category = Ta bort kategori
+channel-menu-delete-category = Radera kategori
 
-community-delete-title = Ta bort den här communityn?
+community-delete-title = Radera communityn?
 
-community-delete-text = Detta avslutar "<b>{ $name }</b>" permanent för alla, även dig. Inga nya meddelanden kan skickas och ingen kan gå med igen. Folk kan fortfarande ta bort sina egna tidigare meddelanden. Det går inte att ångra.<br><br>Skriv communityns namn för att bekräfta:
+community-delete-text = ”<b>{ $name }</b>” försvinner för gott för alla, även för dig. Det går inte att skicka nya meddelanden och ingen kan gå med igen. Alla kan fortfarande radera sina egna gamla meddelanden. Det går inte att ångra.<br><br>Skriv communityns namn för att bekräfta:
 
-community-leave-text = Lämna "<b>{ $name }</b>"? Du behöver en ny inbjudan för att gå med igen.
+community-leave-text = Lämna ”<b>{ $name }</b>”? Du behöver en ny inbjudan för att gå med igen.
 
-community-departed-title = Medlem som lämnat
+community-departed-title = Har lämnat
 
-community-departed-text = Personen lämnade eller togs bort, men skriver fortfarande. Det kan vara misstänkt, ha koll på personen.
+community-departed-text = Personen har lämnat eller tagits bort men skriver fortfarande. Det kan vara misstänkt, så håll koll.
 
 community-unannounced-title = Oannonserad medlem
 
-community-unannounced-text = Personen gick med och skriver utan att någonsin ha publicerat en anslutningshändelse. Det kan vara misstänkt, ha koll på personen.
+community-unannounced-text = Personen skriver här utan att det någonsin meddelats att hen gick med. Det kan vara misstänkt, så håll koll.
 
 community-private-channel = privat kanal
 
-community-name-placeholder = Communitynamn
+community-name-placeholder = Communityns namn
 
-community-description-placeholder = Berätta för folk vad som för alla hit
+community-description-placeholder = Berätta vad som för er samman
 
-community-nickname-title = Ändra smeknamn
+community-nickname-title = Byta smeknamn
 
-community-nickname-title-other = Ändra smeknamn för { $name }
+community-nickname-title-other = Byt smeknamn för { $name }
 
 community-nickname-placeholder = Smeknamn
 
-community-nickname-text-mine = Alla i den här communityn ser det. Lämna tomt för att använda ditt eget namn.
+community-nickname-text-mine = Alla i communityn ser det. Lämna tomt för att använda ditt eget namn.
 
-community-nickname-text-theirs = Alla i den här communityn ser det. Lämna tomt för att använda personens eget namn.
+community-nickname-text-theirs = Alla i communityn ser det. Lämna tomt för att använda personens eget namn.
 
-community-nickname-failed = Det gick inte att ange smeknamnet
+community-nickname-failed = Det gick inte att byta smeknamn
 
 community-invalid-invite = Ogiltig inbjudan
 
-community-invalid-invite-text = Den här inbjudningslänken kunde inte läsas in.
+community-invalid-invite-text = Det gick inte att ladda inbjudan.
 
-community-invalid-invite-why = Den här inbjudningslänken kunde inte läsas in.
+community-invalid-invite-why = Det gick inte att ladda inbjudan.
 
     { $error }
 
-community-invite-loading = Läser in community-inbjudan…
+community-invite-loading = Laddar communityinbjudan…
 
 community-join-title = Gå med i { $name }?
 
-community-join-text = Du har blivit inbjuden att gå med i { $name }.
+community-join-text = Du är inbjuden till { $name }.
 
 community-joining = Går med i { $name }…
 
 community-join-failed = Det gick inte att gå med
 
-community-join-refused = Kunde inte gå med
+community-join-refused = Det gick inte att gå med
 
-community-removed-by-admin = Du togs bort från den här communityn av en admin
+community-removed-by-admin = En admin har tagit bort dig från communityn
 
 community-move-failed = Det gick inte att flytta
 
-go-broken = Den länken är trasig
+go-broken = Länken är trasig
 
 go-not-member = Du är inte med i den här communityn
 
-go-channel-unavailable = Den kanalen är inte tillgänglig för dig
+go-channel-unavailable = Du har inte tillgång till den kanalen
 
-go-message-deleted = Det meddelandet har tagits bort
+go-message-deleted = Det meddelandet har raderats
 
 go-message-not-yet = Det meddelandet finns inte på den här enheten än
 
 go-message-missing = Det meddelandet finns inte på den här enheten
 
-community-channel-invite = Bjud in personer
+community-channel-invite = Bjud in folk
 
 community-channel-edit = Redigera kanal
 
@@ -123,17 +123,17 @@ community-owner = Ägare
 
 community-bot = Bot
 
-community-departed = Skriver efter att ha lämnat
+community-departed = Skriver trots att personen har lämnat
 
-community-unannounced = Har aldrig annonserat sin anslutning
+community-unannounced = Meddelade aldrig att personen gick med
 
-community-members-loading = Läser in medlemmar…
+community-members-loading = Laddar medlemmar…
 
 community-members-quiet = Ingen har sagt något än. Medlemmar dyker upp här när de skriver.
 
 community-members-no-matches = Inga träffar.
 
-community-invite-card = Community-inbjudan
+community-invite-card = Communityinbjudan
 
 community-invite-accept = Acceptera inbjudan
 
@@ -161,14 +161,14 @@ community-channel-not-found = Kanalen hittades inte i communityn
 
 community-channel-needs-name = En kanal behöver ett namn
 
-community-no-relays = Inga reläer är tillgängliga för att hosta communityn
+community-no-relays = Det finns inga reläer som communityn kan ligga på
 
-community-no-media-servers = Inga Blossom-servrar är konfigurerade.
+community-no-media-servers = Inga Blossom-servrar är inställda.
 
-community-first-channel = Communityns första kanal kan inte tas bort
+community-first-channel = Communityns första kanal kan inte raderas
 
-community-empty-attachment = Tom bilaga
+community-empty-attachment = Bilagan är tom
 
-community-signer-unavailable = Signeraren är inte tillgänglig: { $error }
+community-signer-unavailable = Signeraren går inte att nå: { $error }
 
-community-upload-failed = Uppladdningen misslyckades: { $error }
+community-upload-failed = Det gick inte att ladda upp: { $error }

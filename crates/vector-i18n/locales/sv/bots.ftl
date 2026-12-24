@@ -1,8 +1,8 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-bot-failed = Den här interaktionen misslyckades
+bot-failed = Något gick fel. Försök igen.
 
-bot-rate-limited = Ta det lugnt: det blev många tryck
+bot-rate-limited = Ta det lugnt, det blev många tryck
 
 bot-gone = Den knappen finns inte längre
 
@@ -10,7 +10,7 @@ bot-only-you = Bara du kan se det här
 
 bot-dismiss = Ta bort meddelandet
 
-bot-load-picture = Läs in bild från { $host }
+bot-load-picture = Ladda bilden från { $host }
 
 bot-link = Öppnar { $url }
 
@@ -32,8 +32,8 @@ bot-form-choose-file = Välj en fil
 
 bot-form-choose-files = Välj filer
 
-bot-form-file-too-big = { $name } är över { $max }
+bot-form-file-too-big = { $name } är större än { $max }
 
-bot-form-file-type = Formuläret tar inte emot { $name }
+bot-form-file-type = Det går inte att skicka { $name } i formuläret
 
 bot-form-uploading = Laddar upp...
