@@ -1140,6 +1140,7 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
             let veiled = crate::attachments::spoiler(a) || store.pictures_held(&ch.channel_id);
             if !veiled {
                 if let Some(source) = crate::attachments::local_source(a, &store.media_root) {
+                    media.auto_arrived(&a.id);
                     if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), source, &a.extension, size) {
                         return Picture::Ready(image);
                     }
@@ -1148,9 +1149,8 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
                     && a.size > 0
                     && a.size <= media.auto_download.limit
                     && !media.failed.contains_key(&a.id)
-                    && media.auto_fired.insert(a.id.clone())
                 {
-                    media.auto_queue.push((ch.channel_id.clone(), p.id.clone(), a.id.clone()));
+                    media.want_auto(&ch.channel_id, &p.id, &a.id);
                 }
             }
             match blur {
