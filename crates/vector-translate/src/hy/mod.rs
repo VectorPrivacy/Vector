@@ -6,6 +6,7 @@ mod bpe;
 mod langs;
 mod memory;
 mod model;
+mod ops;
 pub mod service;
 
 use std::path::Path;

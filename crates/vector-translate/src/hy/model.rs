@@ -6,9 +6,11 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 
 use vector_ai::gguf::Gguf;
+use vector_ai::q4;
 use whisper_rs_sys as g;
 
 use super::bpe::{Bpe, Pre};
+use super::ops::{Graph, Weight};
 
 /// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
 static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -39,16 +41,16 @@ pub struct HParams {
 
 struct Layer {
     attn_norm: *mut g::ggml_tensor,
-    wq: *mut g::ggml_tensor,
-    wk: *mut g::ggml_tensor,
-    wv: *mut g::ggml_tensor,
-    wo: *mut g::ggml_tensor,
+    wq: Weight,
+    wk: Weight,
+    wv: Weight,
+    wo: Weight,
     q_norm: *mut g::ggml_tensor,
     k_norm: *mut g::ggml_tensor,
     ffn_norm: *mut g::ggml_tensor,
-    gate: *mut g::ggml_tensor,
-    up: *mut g::ggml_tensor,
-    down: *mut g::ggml_tensor,
+    gate: Weight,
+    up: Weight,
+    down: Weight,
     k_cache: *mut g::ggml_tensor,
     v_cache: *mut g::ggml_tensor,
 }
@@ -74,7 +76,7 @@ pub struct Model {
     galloc: g::ggml_gallocr_t,
     ctxs: Vec<*mut g::ggml_context>,
     bufs: Vec<g::ggml_backend_buffer_t>,
-    tok_embd: *mut g::ggml_tensor,
+    tok_embd: Weight,
     out_norm: *mut g::ggml_tensor,
     layers: Vec<Layer>,
     /// The tokens whose keys and values the cache holds, in order.
@@ -284,9 +286,25 @@ impl Model {
             let mut groups: Vec<(g::ggml_backend_buffer_type_t, *mut g::ggml_context)> = vec![(plain, mk())];
             let probes: Vec<g::ggml_backend_buffer_t> = extra.iter().map(|&b| g::ggml_backend_buft_alloc_buffer(b, 0)).collect();
             let mut placed: Vec<(*mut g::ggml_tensor, *mut g::ggml_tensor)> = Vec::with_capacity(n_tensors);
+            // Four-bit matrices our own kernel reads, kept out of ggml's buffers.
+            let ours_here = matches!(device, Device::Cpu { .. }) && q4::supported();
+            let mut ours: std::collections::HashMap<String, q4::Matrix> = Default::default();
+            let mut ours_bytes = 0;
             let mut t = g::ggml_get_first_tensor(meta);
             while !t.is_null() {
                 let name = CStr::from_ptr(g::ggml_get_name(t)).to_string_lossy().into_owned();
+                let multiplied = name == "token_embd.weight" || (name.starts_with("blk.") && name.ends_with(".weight") && (*t).ne[1] > 1);
+                if ours_here && multiplied && (*t).type_ == g::ggml_type_GGML_TYPE_Q4_0 {
+                    let n = g::ggml_nbytes(t);
+                    let at = offsets.get(name.as_bytes()).and_then(|&o| usize::try_from(o).ok()?.checked_add(gg.data_offset));
+                    let bytes = at.and_then(|at| map.get(at..at.checked_add(n)?)).ok_or("truncated model file")?;
+                    if let Some(m) = q4::Matrix::pack(bytes, (*t).ne[0] as usize, (*t).ne[1] as usize) {
+                        ours.insert(name, m);
+                        ours_bytes += n;
+                        t = g::ggml_get_next_tensor(meta, t);
+                        continue;
+                    }
+                }
                 let matrix = name.starts_with("blk.") && name.ends_with(".weight") && (*t).ne[1] > 1;
                 let mut target = 0usize;
                 if matrix {
@@ -341,7 +359,7 @@ impl Model {
             if let Some(m) = mapped {
                 held.bufs.push(m);
             }
-            let mut weight_bytes = 0;
+            let mut weight_bytes = ours_bytes;
             for &(b, c) in &groups {
                 if g::ggml_get_first_tensor(c).is_null() {
                     g::ggml_free(c);
@@ -384,7 +402,11 @@ impl Model {
                 held.ctxs.iter().map(|&c2| g::ggml_get_tensor(c2, c.as_ptr())).find(|t| !t.is_null()).ok_or(format!("missing tensor {n}"))
             };
 
-            let tok_embd = get("token_embd.weight")?;
+            let mut weight = |n: &str| match ours.remove(n) {
+                Some(m) => Ok(Weight::Ours(m)),
+                None => get(n).map(Weight::Ggml),
+            };
+            let tok_embd = weight("token_embd.weight")?;
             let out_norm = get("output_norm.weight")?;
             // The cache: K and V per layer, rows of n_head_kv × head_dim, F16.
             let kv_dim = hp.head_dim * hp.n_head_kv;
@@ -394,18 +416,19 @@ impl Model {
                 let k_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
                 let v_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
                 let p = |s: &str| get(&format!("blk.{l}.{s}.weight"));
+                let mut w = |s: &str| weight(&format!("blk.{l}.{s}.weight"));
                 layers.push(Layer {
                     attn_norm: p("attn_norm")?,
-                    wq: p("attn_q")?,
-                    wk: p("attn_k")?,
-                    wv: p("attn_v")?,
-                    wo: p("attn_output")?,
+                    wq: w("attn_q")?,
+                    wk: w("attn_k")?,
+                    wv: w("attn_v")?,
+                    wo: w("attn_output")?,
                     q_norm: p("attn_q_norm")?,
                     k_norm: p("attn_k_norm")?,
                     ffn_norm: p("ffn_norm")?,
-                    gate: p("ffn_gate")?,
-                    up: p("ffn_up")?,
-                    down: p("ffn_down")?,
+                    gate: w("ffn_gate")?,
+                    up: w("ffn_up")?,
+                    down: w("ffn_down")?,
                     k_cache,
                     v_cache,
                 });
@@ -512,12 +535,14 @@ impl Model {
             let kv_dim = hd * nkv;
             let scale = 1.0 / (hd as f32).sqrt();
             let f16 = g::ggml_type_GGML_TYPE_F16;
-            let mut x = g::ggml_get_rows(ctx, self.tok_embd, inp);
+            let ids: Vec<i32> = tokens.iter().map(|&t| t as i32).collect();
+            let mut ops = Graph::new(ctx);
+            let mut x = ops.rows(&self.tok_embd, inp, &ids);
             for l in &self.layers {
                 let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.attn_norm);
-                let q = g::ggml_reshape_3d(ctx, g::ggml_mul_mat(ctx, l.wq, cur), hd, nh, n as i64);
-                let k = g::ggml_reshape_3d(ctx, g::ggml_mul_mat(ctx, l.wk, cur), hd, nkv, n as i64);
-                let v = g::ggml_mul_mat(ctx, l.wv, cur);
+                let q = g::ggml_reshape_3d(ctx, ops.mul(&l.wq, cur), hd, nh, n as i64);
+                let k = g::ggml_reshape_3d(ctx, ops.mul(&l.wk, cur), hd, nkv, n as i64);
+                let v = ops.mul(&l.wv, cur);
                 let rope = |t| g::ggml_rope_ext(ctx, t, pos, null_mut(), hd as i32, ROPE_NEOX, hp.n_ctx_train, hp.rope_base, 1.0, 0.0, 1.0, 32.0, 1.0);
                 let q = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(q), hp.eps), l.q_norm);
                 let k = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(k), hp.eps), l.k_norm);
@@ -535,15 +560,15 @@ impl Model {
                 let att = g::ggml_flash_attn_ext(ctx, qq, kk, vv, mask, scale, 0.0, 0.0);
                 g::ggml_prec_set_acc(att, g::ggml_prec_GGML_PREC_F32);
                 let att = g::ggml_reshape_2d(ctx, att, hd * nh, n as i64);
-                x = g::ggml_add(ctx, g::ggml_mul_mat(ctx, l.wo, att), x);
+                x = g::ggml_add(ctx, ops.mul(&l.wo, att), x);
 
                 let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.ffn_norm);
-                let ff = g::ggml_swiglu_split(ctx, g::ggml_mul_mat(ctx, l.gate, cur), g::ggml_mul_mat(ctx, l.up, cur));
-                x = g::ggml_add(ctx, g::ggml_mul_mat(ctx, l.down, ff), x);
+                let ff = g::ggml_swiglu_split(ctx, ops.mul(&l.gate, cur), ops.mul(&l.up, cur));
+                x = g::ggml_add(ctx, ops.mul(&l.down, ff), x);
             }
             let last = g::ggml_view_2d(ctx, x, hp.n_embd, 1, (*x).nb[1], (*x).nb[1] * (n - 1));
             let last = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, last, hp.eps), self.out_norm);
-            let out = g::ggml_mul_mat(ctx, self.tok_embd, last);
+            let out = ops.mul(&self.tok_embd, last);
             g::ggml_set_output(out);
             g::ggml_build_forward_expand(gf, out);
 
@@ -551,7 +576,6 @@ impl Model {
                 g::ggml_free(ctx);
                 return Err("out of memory for the graph".into());
             }
-            let ids: Vec<i32> = tokens.iter().map(|&t| t as i32).collect();
             g::ggml_backend_tensor_set(inp, ids.as_ptr() as *const c_void, 0, n * 4);
             let ps: Vec<i32> = (n_past..n_kv).map(|p| p as i32).collect();
             g::ggml_backend_tensor_set(pos, ps.as_ptr() as *const c_void, 0, n * 4);

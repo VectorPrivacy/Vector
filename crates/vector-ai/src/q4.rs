@@ -42,12 +42,18 @@ impl Matrix {
             for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
                 let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
                 dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
-                // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`.
-                let value = |i: usize| (block[2 + i % 16] >> (4 * (i / 16))) & 0x0F;
-                for j in 0..4 {
-                    for c in 0..4 {
-                        dst[TILE * 2 + j * 64 + lane * 4 + c] = value(8 * j + c) | value(8 * j + 4 + c) << 4;
-                    }
+                // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
+                // so four bytes at a time pair up as `vpdpbusd` wants them.
+                let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
+                let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
+                let regrouped = [
+                    (w(0) & low) | (w(1) & low) << 4,
+                    (w(2) & low) | (w(3) & low) << 4,
+                    ((w(0) & high) >> 4) | (w(1) & high),
+                    ((w(2) & high) >> 4) | (w(3) & high),
+                ];
+                for (j, four) in regrouped.iter().enumerate() {
+                    dst[TILE * 2 + j * 64 + lane * 4..][..4].copy_from_slice(&four.to_le_bytes());
                 }
             }
         }
@@ -60,6 +66,23 @@ impl Matrix {
 
     pub fn cols(&self) -> usize {
         self.blocks * BLOCK
+    }
+
+    /// Writes row `r` as floats into `out`.
+    pub fn row(&self, r: usize, out: &mut [f32]) {
+        assert!(r < self.rows && out.len() == self.cols());
+        let (tile, lane) = (r / TILE, r % TILE);
+        for (b, out) in out.chunks_exact_mut(BLOCK).enumerate() {
+            let block = &self.data[(tile * self.blocks + b) * PACKED..][..PACKED];
+            let scale = half(u16::from_le_bytes([block[lane * 2], block[lane * 2 + 1]]));
+            for j in 0..4 {
+                for c in 0..4 {
+                    let byte = block[TILE * 2 + j * 64 + lane * 4 + c];
+                    out[8 * j + c] = (i32::from(byte & 15) - 8) as f32 * scale;
+                    out[8 * j + 4 + c] = (i32::from(byte >> 4) - 8) as f32 * scale;
+                }
+            }
+        }
     }
 
     /// Row tiles, the unit [`Matrix::mul`] is split by.
@@ -141,6 +164,17 @@ impl Matrix {
     }
 }
 
+/// A half-precision float.
+fn half(v: u16) -> f32 {
+    let sign = u32::from(v & 0x8000) << 16;
+    let (exp, frac) = (u32::from(v >> 10) & 31, u32::from(v & 0x3FF));
+    match exp {
+        0 => f32::from_bits(sign | (frac as f32 / (1 << 24) as f32).to_bits()),
+        31 => f32::from_bits(sign | 0x7F80_0000 | frac << 13),
+        _ => f32::from_bits(sign | (exp + 112) << 23 | frac << 13),
+    }
+}
+
 /// Float vectors quantised to ggml's Q8_0, as its own products take them.
 #[derive(Default)]
 pub struct Vectors {
@@ -191,11 +225,6 @@ mod tests {
         *seed >> 33
     }
 
-    fn half(v: u16) -> f32 {
-        // The test's scales are normal half floats.
-        f32::from_bits(u32::from(v & 0x8000) << 16 | (u32::from(v & 0x7FFF) << 13) + (112 << 23))
-    }
-
     #[test]
     fn matches_the_plain_product() {
         if !supported() {
@@ -218,6 +247,16 @@ mod tests {
             let mut out = vec![f32::NAN; rows * vectors];
             // SAFETY: `out` holds rows × vectors, and nothing else touches it.
             unsafe { m.mul(&q, 0..m.tiles(), out.as_mut_ptr()) };
+            let mut row = vec![0f32; cols];
+            for r in 0..rows {
+                m.row(r, &mut row);
+                for (e, &got) in row.iter().enumerate() {
+                    let block = &q4[(r * (cols / BLOCK) + e / BLOCK) * Q4_BLOCK..][..Q4_BLOCK];
+                    let i = e % BLOCK;
+                    let value = i32::from((block[2 + i % 16] >> (4 * (i / 16))) & 15) - 8;
+                    assert_eq!(got, value as f32 * half(u16::from_le_bytes([block[0], block[1]])));
+                }
+            }
             for v in 0..vectors {
                 for r in 0..rows {
                     let mut want = 0f32;
