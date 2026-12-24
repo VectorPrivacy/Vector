@@ -37,10 +37,13 @@ pub fn find(known: Option<u32>, search: bool, is_game: impl Fn(u32) -> bool) -> 
 }
 
 /// Where Sway says `pid`'s window is, and whether it has the keyboard.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Placed {
+    /// In the desktop's own layout.
     pub frame: [i32; 4],
     pub focused: bool,
+    /// The monitor it's on: the connector's name and its place in that layout.
+    pub output: Option<(String, [i32; 4])>,
 }
 
 const RUN_COMMAND: u32 = 0;
@@ -70,12 +73,64 @@ pub fn sway_tree() -> Option<serde_json::Value> {
 }
 
 pub fn sway_window(node: &serde_json::Value, pid: u32) -> Option<Placed> {
-    if node["pid"].as_u64() == Some(u64::from(pid)) {
-        let r = &node["rect"];
-        let n = |k: &str| r[k].as_i64().unwrap_or(0) as i32;
-        return Some(Placed { frame: [n("x"), n("y"), n("width"), n("height")], focused: node["focused"].as_bool() == Some(true) });
+    sway_walk(node, pid, None)
+}
+
+fn sway_walk(node: &serde_json::Value, pid: u32, mut output: Option<(String, [i32; 4])>) -> Option<Placed> {
+    let rect = |key: &str| {
+        let n = |k: &str| node[key][k].as_i64().unwrap_or(0) as i32;
+        [n("x"), n("y"), n("width"), n("height")]
+    };
+    if node["type"] == "output" {
+        output = node["name"].as_str().map(|name| (name.to_string(), rect("rect")));
     }
-    ["nodes", "floating_nodes"].iter().filter_map(|k| node[*k].as_array()).flatten().find_map(|n| sway_window(n, pid))
+    if node["pid"].as_u64() == Some(u64::from(pid)) {
+        let [mut x, mut y, mut w, mut h] = rect("rect");
+        // The window itself, inside its border.
+        let [dx, dy, cw, ch] = rect("window_rect");
+        if cw > 0 && ch > 0 {
+            [x, y, w, h] = [x + dx, y + dy, cw, ch];
+        }
+        // A fullscreened floating window still reports where it floated.
+        if node["fullscreen_mode"].as_i64() == Some(1)
+            && let Some((_, screen)) = &output
+        {
+            [x, y, w, h] = *screen;
+        }
+        return Some(Placed { frame: [x, y, w, h], focused: node["focused"].as_bool() == Some(true), output });
+    }
+    ["nodes", "floating_nodes"].iter().filter_map(|k| node[*k].as_array()).flatten().find_map(|n| sway_walk(n, pid, output.clone()))
+}
+
+/// Hyprland's windows and monitors, from its `j/clients` and `j/monitors`.
+pub fn hypr_tree() -> Option<(serde_json::Value, serde_json::Value)> {
+    let ask = |q| serde_json::from_slice(&hypr(q)?).ok();
+    Some((ask("j/clients")?, ask("j/monitors")?))
+}
+
+pub fn hypr_window((clients, monitors): &(serde_json::Value, serde_json::Value), pid: u32) -> Option<Placed> {
+    let int = |v: &serde_json::Value| v.as_i64().unwrap_or(0) as i32;
+    let client = clients.as_array()?.iter().filter(|c| c["pid"].as_u64() == Some(u64::from(pid))).min_by_key(|c| int(&c["focusHistoryID"]))?;
+    let frame = [int(&client["at"][0]), int(&client["at"][1]), int(&client["size"][0]), int(&client["size"][1])];
+    let output = monitors.as_array()?.iter().find(|m| m["id"] == client["monitor"]).and_then(|m| {
+        let scale = m["scale"].as_f64().filter(|s| *s > 0.)?;
+        let (mut w, mut h) = (m["width"].as_f64()?, m["height"].as_f64()?);
+        // Odd transforms are the quarter turns.
+        if int(&m["transform"]) % 2 == 1 {
+            std::mem::swap(&mut w, &mut h);
+        }
+        let logical = [int(&m["x"]), int(&m["y"]), (w / scale).round() as i32, (h / scale).round() as i32];
+        Some((m["name"].as_str()?.to_string(), logical))
+    });
+    Some(Placed { frame, focused: int(&client["focusHistoryID"]) == 0, output })
+}
+
+/// `frame`, on the monitor at `from` in the desktop's layout, in the X server's pixels where that
+/// monitor is at `to`. XWayland need not lay monitors out as the desktop does.
+pub fn onto_x([x, y, w, h]: [i32; 4], from: [i32; 4], to: [i32; 4]) -> [i32; 4] {
+    let across = |v: i32| (i64::from(v) * i64::from(to[2]) / i64::from(from[2].max(1))) as i32;
+    let down = |v: i32| (i64::from(v) * i64::from(to[3]) / i64::from(from[3].max(1))) as i32;
+    [to[0] + across(x - from[0]), to[1] + down(y - from[1]), across(w), down(h)]
 }
 
 /// The keysym name of a W3C `code`.
@@ -491,7 +546,28 @@ mod tests {
     #[test]
     fn a_sway_tree_gives_a_window_its_rect_and_focus() {
         let tree = serde_json::json!({"nodes": [{"nodes": [], "floating_nodes": [{"pid": 7, "focused": true, "rect": {"x": 1, "y": 2, "width": 3, "height": 4}}]}]});
-        assert_eq!(sway_window(&tree, 7), Some(Placed { frame: [1, 2, 3, 4], focused: true }));
+        assert_eq!(sway_window(&tree, 7), Some(Placed { frame: [1, 2, 3, 4], focused: true, output: None }));
         assert_eq!(sway_window(&tree, 8), None);
+        let under = serde_json::json!({"nodes": [{"type": "output", "name": "DP-1", "rect": {"x": -5, "y": 0, "width": 10, "height": 20}, "nodes": [{"pid": 7, "rect": {}}]}]});
+        assert_eq!(sway_window(&under, 7).and_then(|p| p.output), Some(("DP-1".to_string(), [-5, 0, 10, 20])));
+        let full = serde_json::json!({"type": "output", "name": "DP-1", "rect": {"x": 800, "y": 400, "width": 10, "height": 20}, "floating_nodes": [{"pid": 7, "fullscreen_mode": 1, "rect": {"x": 900, "y": 900, "width": 10, "height": 20}}]});
+        assert_eq!(sway_window(&full, 7).map(|p| p.frame), Some([800, 400, 10, 20]));
+        let bordered = serde_json::json!({"pid": 7, "rect": {"x": 10, "y": 20, "width": 104, "height": 80}, "window_rect": {"x": 2, "y": 0, "width": 100, "height": 78}});
+        assert_eq!(sway_window(&bordered, 7).map(|p| p.frame), Some([12, 20, 100, 78]));
+    }
+
+    #[test]
+    fn a_hyprland_window_lands_on_the_same_spot_of_xwaylands_monitor() {
+        let tree = (
+            serde_json::json!([{"pid": 7, "at": [-1500, -700], "size": [800, 500], "monitor": 0, "focusHistoryID": 0}]),
+            serde_json::json!([{"id": 0, "name": "DP-1", "x": -1600, "y": -800, "width": 2560, "height": 1600, "scale": 1.0, "transform": 1}]),
+        );
+        let placed = hypr_window(&tree, 7).unwrap();
+        assert!(placed.focused);
+        let (name, from) = placed.output.unwrap();
+        assert_eq!((name.as_str(), from), ("DP-1", [-1600, -800, 1600, 2560]));
+        assert_eq!(onto_x(placed.frame, from, [0, 0, 1600, 2560]), [100, 100, 800, 500]);
+        // XWayland at the panel's own pixels, on a desktop scaled by 2.
+        assert_eq!(onto_x([10, 20, 30, 40], [0, 0, 960, 540], [1920, 0, 1920, 1080]), [1940, 40, 60, 80]);
     }
 }

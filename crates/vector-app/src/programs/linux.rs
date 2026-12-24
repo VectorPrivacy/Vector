@@ -131,6 +131,13 @@ impl X {
         Some([i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)])
     }
 
+    /// The monitor RandR knows as `name`, in X pixels.
+    fn monitor_named(&self, name: &str) -> Option<[i32; 4]> {
+        let all = self.conn.randr_get_monitors(self.root, true).ok()?.reply().ok()?.monitors;
+        let m = all.iter().find(|m| self.conn.get_atom_name(m.name).ok().and_then(|c| c.reply().ok()).is_some_and(|r| r.name == name.as_bytes()))?;
+        Some([i32::from(m.x), i32::from(m.y), i32::from(m.width), i32::from(m.height)])
+    }
+
     /// The lowest window of another program seen over `game`, 0 for none.
     fn over(&self, stacking: &[Window], game: &Found) -> Window {
         let [gx, gy, gw, gh] = game.frame;
@@ -216,10 +223,11 @@ fn no_x_window(active: Window, clients: &[Window], gnome: bool) -> bool {
 }
 
 /// Whether a game on Wayland itself has the keyboard, as far as can be told. `ours` is the
-/// overlay holding it for the game. Sway says which window is focused; elsewhere it's taken to
-/// be the game whenever neither an X window nor Vector is, so another Wayland app counts too.
-fn native_front(ours: bool, own: bool, sway: Option<bool>, no_x: bool) -> bool {
-    ours || (!own && sway.unwrap_or(no_x))
+/// overlay holding it for the game. Sway and Hyprland say which window is focused; elsewhere it's
+/// taken to be the game whenever neither an X window nor Vector is, so another Wayland app counts
+/// too.
+fn native_front(ours: bool, own: bool, told: Option<bool>, no_x: bool) -> bool {
+    ours || (!own && told.unwrap_or(no_x))
 }
 
 /// The games among `programs` and Steam's that are on Wayland itself, so have no window in `found`.
@@ -241,6 +249,7 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
         kept.searched = Some(std::time::Instant::now());
     }
     let mut tree = None;
+    let mut hypr = None;
     let ours = x.is_keys_window(active);
     let own = OWN_FOCUS.load(Ordering::Relaxed);
     let no_x = no_x_window(active, clients, wayland::gnome());
@@ -253,9 +262,17 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
         };
         let Some(pid) = wayland::find(kept.known.get(&label).copied(), search, is_game) else { continue };
         kept.known.insert(label.clone(), pid);
-        // Sway says where the window is; elsewhere it's taken to fill the screen.
-        let placed = tree.get_or_insert_with(wayland::sway_tree).as_ref().and_then(|t| wayland::sway_window(t, pid));
-        let Some(frame) = placed.map(|p| p.frame).or_else(|| x.monitor()) else { continue };
+        // Sway and Hyprland say where the window is; elsewhere it's taken to fill the screen.
+        let placed = tree
+            .get_or_insert_with(wayland::sway_tree)
+            .as_ref()
+            .and_then(|t| wayland::sway_window(t, pid))
+            .or_else(|| hypr.get_or_insert_with(wayland::hypr_tree).as_ref().and_then(|t| wayland::hypr_window(t, pid)));
+        let at = placed.as_ref().map(|p| match p.output.as_ref().and_then(|(name, from)| Some((*from, x.monitor_named(name)?))) {
+            Some((from, to)) => wayland::onto_x(p.frame, from, to),
+            None => p.frame,
+        });
+        let Some(frame) = at.or_else(|| x.monitor()) else { continue };
         let front = native_front(ours, own, placed.map(|p| p.focused), no_x);
         out.push(Found { label, name, pid, xid: 0, frame, steam: app, under: 0, front });
     }
