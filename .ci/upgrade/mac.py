@@ -24,7 +24,7 @@ def version():
 
 def install():
     subprocess.run(['rm', '-rf', app])
-    RUN('tar', '-xzf', 'v052/Vector_x64.app.tar.gz', '-C', '/Applications')
+    RUN('tar', '-xzf', 'v052/Vector_aarch64.app.tar.gz', '-C', '/Applications')
 
 def binary():
     return glob.glob(f'{app}/Contents/MacOS/*')[0]
