@@ -10,6 +10,6 @@ popout-transcribe = 文字起こし
 popout-songs = 曲
 popout-songs-hide = 曲を隠す
 popout-show-video = 動画を表示
-popout-sound-only = 音声のみ
+popout-sound-only = 音声だけにする
 popout-show-in-chat = チャットで表示
 popout-close = 閉じる

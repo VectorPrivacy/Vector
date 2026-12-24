@@ -1,11 +1,11 @@
 ### gu: machine-drafted, awaiting review by native speakers.
 popout-place = { $community } › { $channel }
 popout-track = { $number } / { $total }
-popout-voice-message = વૉઇસ સંદેશ
+popout-voice-message = વૉઇસ મેસેજ
 popout-video = વિડિયો
 popout-audio = ઑડિયો
-popout-transcript-hide = ટ્રાન્સક્રિપ્ટ છુપાવો
-popout-transcript-show = ટ્રાન્સક્રિપ્ટ બતાવો
+popout-transcript-hide = લખાણ છુપાવો
+popout-transcript-show = લખાણ બતાવો
 popout-transcribe = લખાણમાં ફેરવો
 popout-songs = ગીતો
 popout-songs-hide = ગીતો છુપાવો

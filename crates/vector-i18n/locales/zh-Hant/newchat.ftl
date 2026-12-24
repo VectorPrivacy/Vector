@@ -1,20 +1,20 @@
 ### zh-Hant: machine-drafted, awaiting review by native speakers.
 newchat-title = 新訊息
 newchat-start = 開始聊天
-newchat-search = 搜尋（貼上 npub、邀請連結等）
-newchat-empty = 還沒有聯絡人。貼上 npub 來邀請別人。
+newchat-search = 搜尋（可貼上 npub、邀請連結等）
+newchat-empty = 還沒有聯絡人。貼上 npub 就能邀請別人。
 newchat-no-matches = 沒有符合的結果。
-newchat-hub = <hub>探索 Vector Hub</hub>，發現可加入的社群並認識新朋友。
+newchat-hub = <hub>逛逛 Vector Hub</hub>，找到想加入的社群，認識新朋友。
 newchat-invite = 社群邀請
 newchat-invite-loading = 正在載入邀請…
 newchat-invite-failed = 邀請無法使用
-    .desc = 無法載入此邀請。它可能已被撤銷或過期，或其中繼站無法連線。
-newchat-invited = 你受邀加入
+    .desc = 無法載入這個邀請。可能已被撤銷或過期，也可能是連不上它的中繼站。
+newchat-invited = 有人邀你加入
 newchat-your-community = 你的社群
-newchat-member = 你已經是成員
+newchat-member = 你已經是成員了
 newchat-link = Vector 連結
 newchat-link-open = 在 Vector 中開啟
-    .desc = 此連結會開啟 Vector 內的某個位置。
+    .desc = 這個連結會開啟 Vector 裡的某個地方。
 newchat-open-link = 開啟連結
 newchat-joining = 加入中…
 newchat-open-community = 開啟社群

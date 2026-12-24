@@ -1,7 +1,7 @@
 ### zh-Hant: machine-drafted, awaiting review by native speakers.
-bot-failed = 此互動失敗
-bot-rate-limited = 請慢一點：按得太快了
-bot-gone = 該按鈕已不存在
+bot-failed = 互動失敗
+bot-rate-limited = 慢一點，你按太多次了
+bot-gone = 這個按鈕已經不在了
 bot-only-you = 只有你看得到
 bot-dismiss = 關閉訊息
 bot-load-picture = 從 { $host } 載入圖片
@@ -11,10 +11,10 @@ bot-form-sending = 傳送中…
 bot-menu-done = 完成
 bot-you-used = 你使用了 <b>{ $command }</b>
 bot-thinking = { $bot } 正在思考…
-bot-command-private = 只有你看得到此指令及其回覆
+bot-command-private = 只有你看得到這個指令及其回覆
 bot-menu-apps = 應用程式
 bot-form-choose-file = 選擇檔案
 bot-form-choose-files = 選擇檔案
-bot-form-file-too-big = { $name } 超過了 { $max }
-bot-form-file-type = 此表單不接受 { $name }
+bot-form-file-too-big = { $name } 超過 { $max } 上限
+bot-form-file-type = 這個表單不接受 { $name }
 bot-form-uploading = 上傳中…

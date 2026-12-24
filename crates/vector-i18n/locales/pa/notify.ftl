@@ -1,32 +1,32 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-notify-new-message = ਨਵਾਂ ਸੁਨੇਹਾ
+notify-new-message = ਨਵਾਂ ਮੈਸੇਜ
 
 notify-someone = ਕੋਈ
 
-notify-you-have-a-new-message = ਤੁਹਾਡੇ ਕੋਲ ਨਵਾਂ ਸੁਨੇਹਾ ਹੈ
+notify-you-have-a-new-message = ਤੁਹਾਨੂੰ ਨਵਾਂ ਮੈਸੇਜ ਆਇਆ ਹੈ
 
-notify-web-offer-text = Vector ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਹੋਣ ਦੌਰਾਨ ਸੁਨੇਹੇ ਆਉਣ ਉੱਤੇ ਤੁਹਾਨੂੰ ਦੱਸ ਸਕਦਾ ਹੈ।<br><br>ਤੁਸੀਂ ਇਸਨੂੰ ਬਾਅਦ ਵਿੱਚ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲ ਸਕਦੇ ਹੋ।
+notify-web-offer-text = ਜਦੋਂ Vector ਬੈਕਗ੍ਰਾਊਂਡ ਵਿੱਚ ਹੋਵੇ, ਤਾਂ ਵੀ ਨਵੇਂ ਮੈਸੇਜ ਦੀ ਸੂਚਨਾ ਤੁਹਾਨੂੰ ਮਿਲ ਸਕਦੀ ਹੈ।<br><br>ਇਹ ਬਾਅਦ ਵਿੱਚ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਦਲਿਆ ਜਾ ਸਕਦਾ ਹੈ।
 
 notify-web-allow = ਇਜਾਜ਼ਤ ਦਿਓ
 
 notify-settings = ਸੂਚਨਾ ਸੈਟਿੰਗਾਂ
 
-notify-unavailable = ਸੂਚਨਾ ਸੈਟਿੰਗਾਂ ਉਪਲਬਧ ਨਹੀਂ
+notify-unavailable = ਸੂਚਨਾ ਸੈਟਿੰਗਾਂ ਉਪਲਬਧ ਨਹੀਂ ਹਨ
 
-notify-level-all = ਸਾਰੇ ਸੁਨੇਹੇ
+notify-level-all = ਸਾਰੇ ਮੈਸੇਜ
 
-notify-level-mentions = ਜ਼ਿਕਰ
+notify-level-mentions = ਮੈਂਸ਼ਨ
 
-notify-level-nothing = ਕੁਝ ਨਹੀਂ
+notify-level-nothing = ਕੁਝ ਵੀ ਨਹੀਂ
 
 notify-use-default = ਕਮਿਊਨਿਟੀ ਡਿਫ਼ਾਲਟ ਵਰਤੋ ({ $level })
 
-notify-everyone-allow = ਆਗਿਆ ਦਿਓ
+notify-everyone-allow = ਆਉਣ ਦਿਓ
 
-notify-everyone-suppress = ਦਬਾਓ
+notify-everyone-suppress = ਨਜ਼ਰਅੰਦਾਜ਼ ਕਰੋ
 
-notify-everyone-off = ਐਪ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬੰਦ
+notify-everyone-off = ਐਪ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬੰਦ ਹੈ
 
 notify-mute = ਮਿਊਟ ਕਰੋ
 

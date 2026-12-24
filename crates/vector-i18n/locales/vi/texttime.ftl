@@ -34,6 +34,7 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count } ngày trước
 }
+time-ago-weeks = { $count } tuần trước
 time-ago-months = { $count ->
    *[other] { $count } tháng trước
 }
@@ -43,17 +44,17 @@ time-ago-years = { $count ->
 
 ## Ngày giờ đầy đủ
 
-time-date-at = { $time } { $date }
-time-date-at-zone = { $time } { $zone } { $date }
+time-date-at = { $time }, { $date }
+time-date-at-zone = { $time } { $zone }, { $date }
 
 ## Bộ chọn giờ trong khung soạn
 
 time-picker-title = Giờ
 time-picker-hint = Thử “tomorrow 5pm”, “next monday”, “dec 25” hoặc “in 2 hours”
 time-style-countdown = Đếm ngược
-time-style-since = Thời gian đã qua
+time-style-since = Thời gian đã trôi qua
 time-style-time = Giờ
 time-style-date = Ngày
 time-style-date-time = Ngày và giờ
-time-suggest-countdown = Đặt thành đếm ngược: { $when }
-time-suggest-local = Hiện theo giờ của mỗi người: { $when }
+time-suggest-countdown = Đổi thành đếm ngược: { $when }
+time-suggest-local = Hiện theo múi giờ của từng người: { $when }

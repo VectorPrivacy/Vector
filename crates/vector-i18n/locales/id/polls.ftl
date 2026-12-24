@@ -1,39 +1,35 @@
 ### id: machine-drafted, awaiting review by native speakers.
 
 composer-attach-poll = Polling
-poll-create = Buat Polling
+poll-create = Buat polling
 poll-question = Pertanyaan
 poll-question-placeholder = Ajukan pertanyaan...
 poll-answers = Jawaban
 poll-answer-placeholder = Jawaban { $number }
-poll-add-answer = Tambah Jawaban
+poll-add-answer = Tambah jawaban
 poll-remove-answer = Hapus jawaban { $number }
-poll-multiple = Izinkan beberapa jawaban
-poll-multiple-desc = Anggota dapat memilih lebih dari satu
+poll-multiple = Boleh pilih beberapa jawaban
+poll-multiple-desc = Anggota bisa memilih lebih dari satu
 poll-duration = Durasi
-poll-days = { $days ->
-   *[other] { $days } hari
-}
+poll-days = { $days } hari
 poll-no-end = Tanpa batas waktu
-poll-visible-note = Anggota dapat melihat siapa memilih apa.
-poll-post = Kirim Polling
+poll-visible-note = Anggota bisa melihat siapa memilih apa.
+poll-post = Kirim polling
 poll-posting = Mengirim...
 poll-needs-two = Polling butuh pertanyaan dan setidaknya dua jawaban.
 poll-label = Polling
 poll-label-multiple = Polling · Pilihan ganda
-poll-votes = { $count ->
-   *[other] { $count } suara
-}
+poll-votes = { $count } suara
 poll-vote = Pilih
 poll-see-voters = Lihat siapa yang memilih
 poll-no-voters = Belum ada suara
-poll-voting = Memilih...
+poll-voting = Mengirim suara...
 poll-ended = Berakhir
 poll-ends-in = Berakhir dalam { $span }
 poll-select-one = Pilih satu jawaban
 poll-select-many = Pilih satu jawaban atau lebih
-poll-already-voted = Sudah memilih di polling ini
-poll-closed = Polling ini telah berakhir
+poll-already-voted = Kamu sudah memilih di polling ini
+poll-closed = Polling ini sudah berakhir
 poll-pick-first = Pilih jawaban dulu
-poll-vote-denied = Tidak dapat memilih di kanal ini
+poll-vote-denied = Kamu tidak bisa ikut polling di kanal ini
 poll-missing = Polling itu sudah tidak ada

@@ -1,10 +1,10 @@
 ### vi: machine-drafted, awaiting review by native speakers.
 golink-broken = Liên kết hỏng
 golink-broken-tip = Liên kết này bị hỏng hoặc không đầy đủ
-golink-unknown-community = Cộng đồng không xác định
+golink-unknown-community = Không rõ cộng đồng
 golink-unknown-community-tip = Một cộng đồng bạn chưa tham gia
-golink-unknown-channel = Kênh không xác định
-golink-unknown-channel-tip = Một kênh bạn không có quyền truy cập
+golink-unknown-channel = Không rõ kênh
+golink-unknown-channel-tip = Một kênh bạn không có quyền vào
 golink-channel = kênh
 golink-private-channel-tip = Kênh riêng tư trong { $name }
 golink-deleted = đã xóa

@@ -16,7 +16,7 @@ poll-add-answer = ਜਵਾਬ ਜੋੜੋ
 
 poll-remove-answer = ਜਵਾਬ { $number } ਹਟਾਓ
 
-poll-multiple = ਕਈ ਜਵਾਬਾਂ ਦੀ ਆਗਿਆ ਦਿਓ
+poll-multiple = ਇੱਕ ਤੋਂ ਵੱਧ ਜਵਾਬ ਚੁਣਨ ਦਿਓ
 
 poll-multiple-desc = ਮੈਂਬਰ ਇੱਕ ਤੋਂ ਵੱਧ ਚੁਣ ਸਕਦੇ ਹਨ
 
@@ -27,9 +27,9 @@ poll-days = { $days ->
    *[other] { $days } ਦਿਨ
 }
 
-poll-no-end = ਕੋਈ ਅੰਤ ਨਹੀਂ
+poll-no-end = ਕੋਈ ਹੱਦ ਨਹੀਂ
 
-poll-visible-note = ਮੈਂਬਰ ਦੇਖ ਸਕਦੇ ਹਨ ਕਿ ਕਿਸਨੇ ਕਿਸ ਨੂੰ ਵੋਟ ਦਿੱਤੀ।
+poll-visible-note = ਮੈਂਬਰ ਦੇਖ ਸਕਦੇ ਹਨ ਕਿ ਕਿਸਨੇ ਕਿਸ ਜਵਾਬ ਨੂੰ ਵੋਟ ਪਾਈ।
 
 poll-post = ਪੋਲ ਪੋਸਟ ਕਰੋ
 
@@ -39,35 +39,35 @@ poll-needs-two = ਪੋਲ ਲਈ ਇੱਕ ਸਵਾਲ ਅਤੇ ਘੱਟੋ-
 
 poll-label = ਪੋਲ
 
-poll-label-multiple = ਪੋਲ · ਕਈ ਵਿਕਲਪ
+poll-label-multiple = ਪੋਲ · ਕਈ ਜਵਾਬ ਚੁਣ ਸਕਦੇ ਹੋ
 
 poll-votes = { $count ->
     [one] { $count } ਵੋਟ
    *[other] { $count } ਵੋਟਾਂ
 }
 
-poll-vote = ਵੋਟ ਦਿਓ
+poll-vote = ਵੋਟ ਪਾਓ
 
-poll-see-voters = ਦੇਖੋ ਕਿਸਨੇ ਵੋਟ ਦਿੱਤੀ
+poll-see-voters = ਦੇਖੋ ਕਿਸਨੇ ਵੋਟ ਪਾਈ
 
 poll-no-voters = ਹਾਲੇ ਕੋਈ ਵੋਟ ਨਹੀਂ
 
 poll-voting = ਵੋਟ ਪੈ ਰਹੀ ਹੈ...
 
-poll-ended = ਖਤਮ ਹੋਇਆ
+poll-ended = ਖ਼ਤਮ
 
-poll-ends-in = { $span } ਵਿੱਚ ਖਤਮ
+poll-ends-in = { $span } ਬਾਕੀ
 
 poll-select-one = ਇੱਕ ਜਵਾਬ ਚੁਣੋ
 
 poll-select-many = ਇੱਕ ਜਾਂ ਵੱਧ ਜਵਾਬ ਚੁਣੋ
 
-poll-already-voted = ਤੁਸੀਂ ਇਸ ਪੋਲ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਵੋਟ ਦੇ ਚੁੱਕੇ ਹੋ
+poll-already-voted = ਤੁਸੀਂ ਇਸ ਪੋਲ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ ਵੋਟ ਪਾ ਚੁੱਕੇ ਹੋ
 
-poll-closed = ਇਹ ਪੋਲ ਖਤਮ ਹੋ ਗਿਆ ਹੈ
+poll-closed = ਇਹ ਪੋਲ ਖ਼ਤਮ ਹੋ ਗਿਆ ਹੈ
 
-poll-pick-first = ਪਹਿਲਾਂ ਇੱਕ ਜਵਾਬ ਚੁਣੋ
+poll-pick-first = ਪਹਿਲਾਂ ਕੋਈ ਜਵਾਬ ਚੁਣੋ
 
-poll-vote-denied = ਤੁਸੀਂ ਇਸ ਚੈਨਲ ਵਿੱਚ ਵੋਟ ਨਹੀਂ ਦੇ ਸਕਦੇ
+poll-vote-denied = ਤੁਸੀਂ ਇਸ ਚੈਨਲ ਵਿੱਚ ਵੋਟ ਨਹੀਂ ਪਾ ਸਕਦੇ
 
 poll-missing = ਉਹ ਪੋਲ ਹੁਣ ਇੱਥੇ ਨਹੀਂ ਹੈ

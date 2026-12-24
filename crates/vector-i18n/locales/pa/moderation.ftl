@@ -4,58 +4,58 @@ moderation-title = ਮੌਡਰੇਸ਼ਨ
 
 moderation-unnamed = ਕਮਿਊਨਿਟੀ
 
-moderation-epoch = ਏਪੋਕ { $epoch }
+moderation-epoch = ਕੀਜ਼ ਦਾ ਦੌਰ { $epoch }
 
 moderation-close = ਬੰਦ ਕਰੋ
 
 moderation-tab-members = ਮੈਂਬਰ
 
-moderation-tab-policies = ਨੀਤੀਆਂ
+moderation-tab-policies = ਨਿਯਮ
 
 moderation-search = ਮੈਂਬਰ ਖੋਜੋ...
 
-moderation-ago-unknown = ਅਣਜਾਣ
+moderation-ago-unknown = ਪਤਾ ਨਹੀਂ
 
-moderation-ago-seconds = { $count } ਸ
+moderation-ago-seconds = { $count } ਸਕਿੰ
 
-moderation-ago-minutes = { $count } ਮਿ
+moderation-ago-minutes = { $count } ਮਿੰ
 
 moderation-ago-hours = { $count } ਘੰ
 
-moderation-ago-days = { $count } ਦਿ
+moderation-ago-days = { $count } ਦਿਨ
 
-moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) } ਸਾ
+moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) } ਸਾਲ
 
 moderation-raid = { $count ->
-    [one] ਰੇਡ: { $count } ਖਾਤੇ ਉੱਤੇ ਨਿਸ਼ਾਨ ਲੱਗਿਆ।
-   *[other] ਰੇਡ: { $count } ਖਾਤਿਆਂ ਉੱਤੇ ਨਿਸ਼ਾਨ ਲੱਗਿਆ।
+    [one] ਰੇਡ: { $count } ਸ਼ੱਕੀ ਖਾਤਾ।
+   *[other] ਰੇਡ: { $count } ਸ਼ੱਕੀ ਖਾਤੇ।
 }
 
-moderation-raid-cohort = { $count } ਨੇ “{ $sample }” ਪੋਸਟ ਕੀਤਾ।
+moderation-raid-cohort = { $count } ਖਾਤਿਆਂ ਨੇ “{ $sample }” ਪੋਸਟ ਕੀਤਾ।
 
-moderation-raid-burst = { $count } ਇੱਕ ਦੂਜੇ ਦੇ { $span } ਅੰਦਰ ਸ਼ਾਮਲ ਹੋਏ।
+moderation-raid-burst = { $count } ਖਾਤੇ { $span } ਦੇ ਅੰਦਰ-ਅੰਦਰ ਸ਼ਾਮਲ ਹੋਏ।
 
-moderation-raid-unticked = ਇਹ ਬਿਨਾਂ ਨਿਸ਼ਾਨ ਤੋਂ ਸ਼ੁਰੂ ਹੁੰਦੇ ਹਨ, ਇਸ ਲਈ ਇਹੀ ਹਟਾਏ ਜਾ ਰਹੇ ਹਨ।
+moderation-raid-unticked = ਇਨ੍ਹਾਂ 'ਤੇ ਪਹਿਲਾਂ ਤੋਂ ਟਿੱਕ ਨਹੀਂ ਹੈ, ਯਾਨੀ ਇਹੀ ਹਟਾਏ ਜਾਣਗੇ।
 
-moderation-publishing = ਪ੍ਰਕਾਸ਼ਿਤ ਹੋ ਰਿਹਾ ਹੈ। ਪੂਰਾ ਹੋਣ ਤੱਕ ਇਹ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।
+moderation-publishing = ਬਦਲਾਅ ਭੇਜੇ ਜਾ ਰਹੇ ਹਨ। ਪੂਰਾ ਹੋਣ ਤੱਕ ਇਹ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।
 
 moderation-stat-members = ਮੈਂਬਰ
 
-moderation-stat-trusted = ਭਰੋਸੇਯੋਗ
+moderation-stat-trusted = ਭਰੋਸੇਮੰਦ
 
 moderation-stat-staff = ਸਟਾਫ਼
 
-moderation-stat-flagged = ਨਿਸ਼ਾਨਬੱਧ
+moderation-stat-flagged = ਸ਼ੱਕੀ
 
 moderation-filter-all = ਸਭ
 
-moderation-filter-removing = ਹਟਾਏ ਜਾ ਰਹੇ
+moderation-filter-removing = ਹਟ ਰਹੇ
 
 moderation-filter-staying = ਰਹਿ ਰਹੇ
 
-moderation-kept-note = ਡਿਫ਼ਾਲਟ ਰੂਪ ਵਿੱਚ ਸਭ ਰੱਖੇ ਜਾਂਦੇ ਹਨ। ਅਗਲੀ ਰੋਟੇਸ਼ਨ ਉੱਤੇ ਕਿਸੇ ਨੂੰ ਕੱਟਣ ਲਈ ਉਸਦਾ ਨਿਸ਼ਾਨ ਹਟਾਓ।
+moderation-kept-note = ਪਹਿਲਾਂ ਤੋਂ ਸਭ 'ਤੇ ਟਿੱਕ ਹੈ। ਜਿਸਨੂੰ ਅਗਲੀ ਵਾਰ ਕੀਜ਼ ਬਦਲਣ 'ਤੇ ਬਾਹਰ ਕਰਨਾ ਹੈ, ਉਸਦੀ ਟਿੱਕ ਹਟਾਓ।
 
-moderation-no-match = ਕੋਈ ਮੈਂਬਰ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।
+moderation-no-match = ਕੋਈ ਮੈਂਬਰ ਨਹੀਂ ਮਿਲਿਆ।
 
 moderation-protected = ਸੁਰੱਖਿਅਤ
 
@@ -65,28 +65,28 @@ moderation-badge-you = ਤੁਸੀਂ
 
 moderation-badge-staff = ਸਟਾਫ਼
 
-moderation-badge-regular = ਨਿਯਮਿਤ
+moderation-badge-regular = ਪੱਕੇ ਮੈਂਬਰ
 
-moderation-badge-check = ਜਾਂਚੋ
+moderation-badge-check = ਜਾਂਚਣ ਯੋਗ
 
-moderation-meta-here = ਇੱਥੇ <b>{ $age }</b>
+moderation-meta-here = <b>{ $age }</b> ਤੋਂ ਇੱਥੇ
 
-moderation-meta-age-unknown = ਉਮਰ ਅਣਜਾਣ
+moderation-meta-age-unknown = ਕਦੋਂ ਤੋਂ, ਪਤਾ ਨਹੀਂ
 
 moderation-meta-messages = { $count ->
-    [one] <b>{ $count }</b> ਸੁਨੇਹਾ
-   *[other] <b>{ $count }</b> ਸੁਨੇਹੇ
+    [one] <b>{ $count }</b> ਮੈਸੇਜ
+   *[other] <b>{ $count }</b> ਮੈਸੇਜ
 }
 
-moderation-meta-distinct = <b>{ $count }</b> ਵੱਖਰੇ
+moderation-meta-distinct = <b>{ $count }</b> ਵੱਖ-ਵੱਖ
 
 moderation-meta-via = { $label } ਰਾਹੀਂ
 
 moderation-staying = <b>{ $count }</b> ਰਹਿ ਰਹੇ
 
-moderation-removing = <b>{ $count }</b> ਹਟਾਏ ਜਾ ਰਹੇ
+moderation-removing = <b>{ $count }</b> ਹਟ ਰਹੇ
 
-moderation-banlist = ਪਾਬੰਦੀ ਸੂਚੀ { $count }/{ $max }
+moderation-banlist = ਬੈਨ ਸੂਚੀ { $count }/{ $max }
 
 moderation-revoke = { $count ->
     [one] { $count } ਸੱਦਾ ਰੱਦ ਕਰੋ
@@ -95,87 +95,87 @@ moderation-revoke = { $count ->
 
 moderation-no-invites = ਕੋਈ ਸੱਦਾ ਲਿੰਕ ਨਹੀਂ
 
-moderation-remove-rotate = { $count } ਹਟਾਓ ਅਤੇ ਰੋਟੇਟ ਕਰੋ
+moderation-remove-rotate = { $count } ਹਟਾਓ ਅਤੇ ਕੀਜ਼ ਬਦਲੋ
 
-moderation-rotate = ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ
+moderation-rotate = ਕੀਜ਼ ਬਦਲੋ
 
-moderation-ban-rotate-count = { $count } ਉੱਤੇ ਪਾਬੰਦੀ ਅਤੇ ਰੋਟੇਟ
+moderation-ban-rotate-count = { $count } ਬੈਨ ਕਰੋ ਅਤੇ ਕੀਜ਼ ਬਦਲੋ
 
-moderation-ban-rotate = ਪਾਬੰਦੀ ਅਤੇ ਰੋਟੇਟ
+moderation-ban-rotate = ਬੈਨ ਕਰੋ ਅਤੇ ਕੀਜ਼ ਬਦਲੋ
 
 moderation-banlist-full = { $room ->
-    [one] ਪਾਬੰਦੀ ਸੂਚੀ ਵਿੱਚ { $max } ਆ ਸਕਦੇ ਹਨ; ਸਿਰਫ਼ { $room } ਥਾਂ ਖਾਲੀ ਹੈ। ਇਸਦੀ ਥਾਂ ਰੋਟੇਟ ਕਰੋ: ਇਸਦੀ ਕੋਈ ਹੱਦ ਨਹੀਂ।
-   *[other] ਪਾਬੰਦੀ ਸੂਚੀ ਵਿੱਚ { $max } ਆ ਸਕਦੇ ਹਨ; ਸਿਰਫ਼ { $room } ਥਾਂਵਾਂ ਖਾਲੀ ਹਨ। ਇਸਦੀ ਥਾਂ ਰੋਟੇਟ ਕਰੋ: ਇਸਦੀ ਕੋਈ ਹੱਦ ਨਹੀਂ।
+    [one] ਬੈਨ ਸੂਚੀ ਵਿੱਚ { $max } ਤੱਕ ਲੋਕ ਆ ਸਕਦੇ ਹਨ; ਸਿਰਫ਼ { $room } ਥਾਂ ਖ਼ਾਲੀ ਹੈ। ਇਸਦੀ ਬਜਾਏ ਕੀਜ਼ ਬਦਲੋ: ਉਸਦੀ ਕੋਈ ਹੱਦ ਨਹੀਂ।
+   *[other] ਬੈਨ ਸੂਚੀ ਵਿੱਚ { $max } ਤੱਕ ਲੋਕ ਆ ਸਕਦੇ ਹਨ; ਸਿਰਫ਼ { $room } ਥਾਵਾਂ ਖ਼ਾਲੀ ਹਨ। ਇਸਦੀ ਬਜਾਏ ਕੀਜ਼ ਬਦਲੋ: ਉਸਦੀ ਕੋਈ ਹੱਦ ਨਹੀਂ।
 }
 
-moderation-revoke-title = ਹਰ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰੋ
+moderation-revoke-title = ਸਾਰੇ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰੋ
 
 moderation-revoke-text = { $count ->
-    [one] ਜਨਤਕ ਸੱਦਾ ਲਿੰਕ ਬੰਦ ਕਰਨਾ ਹੈ? ਜਿਸ ਕੋਲ ਵੀ ਇਹ ਹੈ ਉਹ ਹੁਣ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇਗਾ। ਮੌਜੂਦਾ ਮੈਂਬਰਾਂ ਉੱਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ।
-   *[other] ਸਾਰੇ { $count } ਜਨਤਕ ਸੱਦਾ ਲਿੰਕ ਬੰਦ ਕਰਨੇ ਹਨ? ਜਿਸ ਕੋਲ ਵੀ ਕੋਈ ਹੈ ਉਹ ਹੁਣ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇਗਾ। ਮੌਜੂਦਾ ਮੈਂਬਰਾਂ ਉੱਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ।
+    [one] ਜਨਤਕ ਸੱਦਾ ਲਿੰਕ ਬੰਦ ਕਰਨਾ ਹੈ? ਜਿਸ ਕੋਲ ਇਹ ਲਿੰਕ ਹੈ, ਉਹ ਇਸ ਨਾਲ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇਗਾ। ਮੌਜੂਦਾ ਮੈਂਬਰਾਂ 'ਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ ਪਵੇਗਾ।
+   *[other] ਸਾਰੇ { $count } ਜਨਤਕ ਸੱਦਾ ਲਿੰਕ ਬੰਦ ਕਰਨੇ ਹਨ? ਜਿਸ ਕੋਲ ਇਨ੍ਹਾਂ ਵਿੱਚੋਂ ਕੋਈ ਲਿੰਕ ਹੈ, ਉਹ ਉਸ ਨਾਲ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇਗਾ। ਮੌਜੂਦਾ ਮੈਂਬਰਾਂ 'ਤੇ ਕੋਈ ਅਸਰ ਨਹੀਂ ਪਵੇਗਾ।
 }
 
-moderation-remove-title = ਮੈਂਬਰ ਹਟਾਓ ਅਤੇ ਰੋਟੇਟ ਕਰੋ
+moderation-remove-title = ਮੈਂਬਰ ਹਟਾਓ ਅਤੇ ਕੀਜ਼ ਬਦਲੋ
 
 moderation-remove-text = { $count ->
-    [one] { $count } ਮੈਂਬਰ ਨੂੰ ਕਮਿਊਨਿਟੀ ਤੋਂ ਹਟਾਓ, ਫਿਰ ਨਵਾਂ ਏਪੋਕ ਬਣਾਓ ਜਿਸਦਾ ਪਾਲਣ ਸਿਰਫ਼ ਬਾਕੀ { $kept } ਕਰ ਸਕਦੇ ਹਨ। ਉਹ ਸਭ ਦੀ ਮੈਂਬਰ ਸੂਚੀ ਤੋਂ ਹਟ ਜਾਂਦੇ ਹਨ ਅਤੇ ਪਹੁੰਚ ਗੁਆ ਦਿੰਦੇ ਹਨ, ਬਿਨਾਂ ਪਾਬੰਦੀ ਦੇ।
-   *[other] { $count } ਮੈਂਬਰਾਂ ਨੂੰ ਕਮਿਊਨਿਟੀ ਤੋਂ ਹਟਾਓ, ਫਿਰ ਨਵਾਂ ਏਪੋਕ ਬਣਾਓ ਜਿਸਦਾ ਪਾਲਣ ਸਿਰਫ਼ ਬਾਕੀ { $kept } ਕਰ ਸਕਦੇ ਹਨ। ਉਹ ਸਭ ਦੀ ਮੈਂਬਰ ਸੂਚੀ ਤੋਂ ਹਟ ਜਾਂਦੇ ਹਨ ਅਤੇ ਪਹੁੰਚ ਗੁਆ ਦਿੰਦੇ ਹਨ, ਬਿਨਾਂ ਪਾਬੰਦੀ ਦੇ।
+    [one] { $count } ਮੈਂਬਰ ਨੂੰ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟਾਓ ਅਤੇ ਨਵੀਆਂ ਕੀਜ਼ ਬਣਾਓ, ਜੋ ਸਿਰਫ਼ ਬਾਕੀ { $kept } ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਲਣਗੀਆਂ। ਹਟਾਇਆ ਗਿਆ ਮੈਂਬਰ ਕਿਸੇ ਦੀ ਵੀ ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਨਹੀਂ ਦਿਸੇਗਾ ਅਤੇ ਉਸਦਾ ਐਕਸੈੱਸ ਖ਼ਤਮ ਹੋ ਜਾਵੇਗਾ, ਪਰ ਉਹ ਬੈਨ ਨਹੀਂ ਹੋਵੇਗਾ।
+   *[other] { $count } ਮੈਂਬਰਾਂ ਨੂੰ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟਾਓ ਅਤੇ ਨਵੀਆਂ ਕੀਜ਼ ਬਣਾਓ, ਜੋ ਸਿਰਫ਼ ਬਾਕੀ { $kept } ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਲਣਗੀਆਂ। ਹਟਾਏ ਗਏ ਮੈਂਬਰ ਕਿਸੇ ਦੀ ਵੀ ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਨਹੀਂ ਦਿਸਣਗੇ ਅਤੇ ਉਨ੍ਹਾਂ ਦਾ ਐਕਸੈੱਸ ਖ਼ਤਮ ਹੋ ਜਾਵੇਗਾ, ਪਰ ਉਹ ਬੈਨ ਨਹੀਂ ਹੋਣਗੇ।
 }
 
-moderation-remove-slow = ਇਹ ਹਰ ਮੈਂਬਰ ਲਈ ਇੱਕ ਹਟਾਉਣਾ ਪ੍ਰਕਾਸ਼ਿਤ ਕਰਦਾ ਹੈ, ਇਸ ਲਈ { $count } ਨੂੰ ਕੁਝ ਸਮਾਂ ਲੱਗੇਗਾ।
+moderation-remove-slow = ਹਰ ਮੈਂਬਰ ਨੂੰ ਇੱਕ-ਇੱਕ ਕਰਕੇ ਹਟਾਇਆ ਜਾਂਦਾ ਹੈ, ਇਸ ਲਈ { $count } ਮੈਂਬਰਾਂ ਵਿੱਚ ਕੁਝ ਸਮਾਂ ਲੱਗੇਗਾ।
 
-moderation-rotate-title = ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ
+moderation-rotate-title = ਕੀਜ਼ ਬਦਲੋ
 
-moderation-rotate-text = ਇਸ ਵੇਲੇ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਮੌਜੂਦ ਸਭ ਲਈ ਨਵਾਂ ਏਪੋਕ ਬਣਾਓ। ਇਹ ਉਦੋਂ ਵਰਤੋ ਜਦੋਂ ਸੱਦਾ ਲਿੰਕ ਲੀਕ ਹੋ ਗਿਆ ਹੋਵੇ ਪਰ ਮੈਂਬਰ ਸਾਰੇ ਅਸਲੀ ਹੋਣ।
+moderation-rotate-text = ਕਮਿਊਨਿਟੀ ਦੇ ਸਾਰੇ ਮੌਜੂਦਾ ਮੈਂਬਰਾਂ ਲਈ ਨਵੀਆਂ ਕੀਜ਼ ਬਣਾਓ। ਇਹ ਉਦੋਂ ਵਰਤੋ ਜਦੋਂ ਸੱਦਾ ਲਿੰਕ ਲੀਕ ਹੋ ਗਿਆ ਹੋਵੇ, ਪਰ ਸਾਰੇ ਮੈਂਬਰ ਅਸਲੀ ਹੋਣ।
 
 moderation-links-live = { $count ->
-    [one] 1 ਸੱਦਾ ਲਿੰਕ ਹਾਲੇ ਵੀ ਚਾਲੂ ਹੈ। ਜਿਸ ਕੋਲ ਵੀ ਹੈ ਉਹ ਇਸ ਤੋਂ ਤੁਰੰਤ ਬਾਅਦ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਪਹਿਲਾਂ ਇਸਨੂੰ ਰੱਦ ਕਰੋ।
-   *[other] { $count } ਸੱਦਾ ਲਿੰਕ ਹਾਲੇ ਵੀ ਚਾਲੂ ਹਨ। ਜਿਸ ਕੋਲ ਵੀ ਕੋਈ ਹੈ ਉਹ ਇਸ ਤੋਂ ਤੁਰੰਤ ਬਾਅਦ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਪਹਿਲਾਂ ਉਨ੍ਹਾਂ ਨੂੰ ਰੱਦ ਕਰੋ।
+    [one] 1 ਸੱਦਾ ਲਿੰਕ ਹਾਲੇ ਚਾਲੂ ਹੈ। ਜਿਸ ਕੋਲ ਇਹ ਹੈ, ਉਹ ਇਸ ਤੋਂ ਤੁਰੰਤ ਬਾਅਦ ਫਿਰ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਪਹਿਲਾਂ ਇਸਨੂੰ ਰੱਦ ਕਰੋ।
+   *[other] { $count } ਸੱਦਾ ਲਿੰਕ ਹਾਲੇ ਚਾਲੂ ਹਨ। ਜਿਸ ਕੋਲ ਕੋਈ ਵੀ ਲਿੰਕ ਹੈ, ਉਹ ਇਸ ਤੋਂ ਤੁਰੰਤ ਬਾਅਦ ਫਿਰ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਪਹਿਲਾਂ ਇਨ੍ਹਾਂ ਨੂੰ ਰੱਦ ਕਰੋ।
 }
 
-moderation-ban-title = ਪਾਬੰਦੀ ਅਤੇ ਰੋਟੇਟ
+moderation-ban-title = ਬੈਨ ਕਰੋ ਅਤੇ ਕੀਜ਼ ਬਦਲੋ
 
 moderation-ban-text = { $count ->
-    [one] { $count } ਮੈਂਬਰ ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਓ ਅਤੇ ਉਸਦੇ ਆਲੇ-ਦੁਆਲੇ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ। ਉਹ ਪਾਬੰਦੀ ਸੂਚੀ ਵਿੱਚ ਜੋੜਿਆ ਜਾਂਦਾ ਹੈ, ਹਰ ਭੂਮਿਕਾ ਤੋਂ ਵਾਂਝਾ ਹੁੰਦਾ ਹੈ, ਅਤੇ ਪਾਬੰਦੀ ਹਟਣ ਤੱਕ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਦਾ।
-   *[other] { $count } ਮੈਂਬਰਾਂ ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਓ ਅਤੇ ਉਨ੍ਹਾਂ ਦੇ ਆਲੇ-ਦੁਆਲੇ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ। ਉਹ ਪਾਬੰਦੀ ਸੂਚੀ ਵਿੱਚ ਜੋੜੇ ਜਾਂਦੇ ਹਨ, ਹਰ ਭੂਮਿਕਾ ਤੋਂ ਵਾਂਝੇ ਹੁੰਦੇ ਹਨ, ਅਤੇ ਪਾਬੰਦੀ ਹਟਣ ਤੱਕ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਦੇ।
+    [one] { $count } ਮੈਂਬਰ ਨੂੰ ਬੈਨ ਕਰੋ ਅਤੇ ਬਾਕੀਆਂ ਲਈ ਕੀਜ਼ ਬਦਲੋ। ਉਹ ਬੈਨ ਸੂਚੀ ਵਿੱਚ ਪੈ ਜਾਵੇਗਾ, ਉਸਦੇ ਸਾਰੇ ਰੋਲ ਹਟ ਜਾਣਗੇ, ਅਤੇ ਬੈਨ ਹਟਣ ਤੱਕ ਉਹ ਫਿਰ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕੇਗਾ।
+   *[other] { $count } ਮੈਂਬਰਾਂ ਨੂੰ ਬੈਨ ਕਰੋ ਅਤੇ ਬਾਕੀਆਂ ਲਈ ਕੀਜ਼ ਬਦਲੋ। ਉਹ ਬੈਨ ਸੂਚੀ ਵਿੱਚ ਪੈ ਜਾਣਗੇ, ਉਨ੍ਹਾਂ ਦੇ ਸਾਰੇ ਰੋਲ ਹਟ ਜਾਣਗੇ, ਅਤੇ ਬੈਨ ਹਟਣ ਤੱਕ ਉਹ ਫਿਰ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਣਗੇ।
 }
 
-moderation-revoking = ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਹੋ ਰਹੇ ਹਨ…
+moderation-revoking = ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕੀਤੇ ਜਾ ਰਹੇ ਹਨ…
 
 moderation-revoked = { $count ->
     [one] { $count } ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਹੋਇਆ
    *[other] { $count } ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਹੋਏ
 }
 
-moderation-revoked-some = { $count } ਰੱਦ ਹੋਏ, { $failed } ਫ਼ੇਲ੍ਹ ਹੋਏ
+moderation-revoked-some = { $count } ਰੱਦ ਹੋਏ, { $failed } ਨਹੀਂ ਹੋ ਸਕੇ
 
 moderation-revoke-failed = ਰੱਦ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-moderation-banning = { $count } ਉੱਤੇ ਪਾਬੰਦੀ ਲੱਗ ਰਹੀ ਹੈ…
+moderation-banning = { $count } ਨੂੰ ਬੈਨ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…
 
-moderation-removing-progress = { $done }/{ $total } ਹਟਾਏ ਜਾ ਰਹੇ ਹਨ
+moderation-removing-progress = ਹਟਾਏ ਜਾ ਰਹੇ ਹਨ: { $done }/{ $total }
 
-moderation-removing-percent = { $percent }% — ਪੂਰਾ ਹੋਣ ਤੱਕ ਇਹ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।
+moderation-removing-percent = { $percent }%। ਪੂਰਾ ਹੋਣ ਤੱਕ ਇਹ ਖੁੱਲ੍ਹਾ ਰੱਖੋ।
 
-moderation-rotating = ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਹੋ ਰਹੀਆਂ ਹਨ…
+moderation-rotating = ਕੀਜ਼ ਬਦਲੀਆਂ ਜਾ ਰਹੀਆਂ ਹਨ…
 
-moderation-banned = { $count } ਉੱਤੇ ਪਾਬੰਦੀ ਲੱਗੀ ਅਤੇ ਰੋਟੇਟ ਹੋਈ।
+moderation-banned = { $count } ਨੂੰ ਬੈਨ ਕਰ ਦਿੱਤਾ ਅਤੇ ਕੀਜ਼ ਬਦਲ ਦਿੱਤੀਆਂ।
 
-moderation-removed = { $count } ਹਟਾਏ ਅਤੇ ਰੋਟੇਟ ਹੋਏ।
+moderation-removed = { $count } ਨੂੰ ਹਟਾ ਦਿੱਤਾ ਅਤੇ ਕੀਜ਼ ਬਦਲ ਦਿੱਤੀਆਂ।
 
-moderation-removed-refused = { $count } ਹਟਾਏ ਅਤੇ ਰੋਟੇਟ ਹੋਏ। { $refused } ਨੇ ਇਨਕਾਰ ਕੀਤਾ।
+moderation-removed-refused = { $count } ਨੂੰ ਹਟਾ ਦਿੱਤਾ ਅਤੇ ਕੀਜ਼ ਬਦਲ ਦਿੱਤੀਆਂ। ਨਹੀਂ ਹਟਾਏ ਜਾ ਸਕੇ: { $refused }।
 
-moderation-rotated = ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਹੋ ਗਈਆਂ।
+moderation-rotated = ਕੀਜ਼ ਬਦਲ ਗਈਆਂ।
 
-moderation-ban-failed = ਪਾਬੰਦੀ ਨਹੀਂ ਲੱਗ ਸਕੀ
+moderation-ban-failed = ਬੈਨ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-moderation-ban-unrotated = ਪਾਬੰਦੀ ਲੱਗੀ, ਪਰ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਨਹੀਂ ਹੋਈਆਂ
+moderation-ban-unrotated = ਬੈਨ ਹੋ ਗਏ, ਪਰ ਕੀਜ਼ ਨਹੀਂ ਬਦਲੀਆਂ
 
 moderation-ban-unrotated-text = { $count ->
-    [one] { $count } ਖਾਤੇ ਉੱਤੇ ਪਾਬੰਦੀ ਹੈ ਅਤੇ ਉਹ ਪੋਸਟ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਉਸ ਕੋਲ ਹਾਲੇ ਵੀ ਮੌਜੂਦਾ ਕੁੰਜੀ ਹੈ ਅਤੇ ਰੋਟੇਸ਼ਨ ਹੋਣ ਤੱਕ ਉਹ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਪੂਰਾ ਕਰਨ ਲਈ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ ਵਰਤੋ।
-   *[other] { $count } ਖਾਤਿਆਂ ਉੱਤੇ ਪਾਬੰਦੀ ਹੈ ਅਤੇ ਉਹ ਪੋਸਟ ਨਹੀਂ ਕਰ ਸਕਦੇ। ਉਨ੍ਹਾਂ ਕੋਲ ਹਾਲੇ ਵੀ ਮੌਜੂਦਾ ਕੁੰਜੀ ਹੈ ਅਤੇ ਰੋਟੇਸ਼ਨ ਹੋਣ ਤੱਕ ਉਹ ਪੜ੍ਹ ਸਕਦੇ ਹਨ। ਪੂਰਾ ਕਰਨ ਲਈ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕਰੋ ਵਰਤੋ।
+    [one] { $count } ਖਾਤਾ ਬੈਨ ਹੈ ਅਤੇ ਪੋਸਟ ਨਹੀਂ ਕਰ ਸਕਦਾ। ਪਰ ਮੌਜੂਦਾ ਕੀ ਹਾਲੇ ਉਸ ਕੋਲ ਹੈ, ਇਸ ਲਈ ਕੀਜ਼ ਬਦਲਣ ਤੱਕ ਉਹ ਮੈਸੇਜ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਕੰਮ ਪੂਰਾ ਕਰਨ ਲਈ "ਕੀਜ਼ ਬਦਲੋ" ਵਰਤੋ।
+   *[other] { $count } ਖਾਤੇ ਬੈਨ ਹਨ ਅਤੇ ਪੋਸਟ ਨਹੀਂ ਕਰ ਸਕਦੇ। ਪਰ ਮੌਜੂਦਾ ਕੀ ਹਾਲੇ ਉਨ੍ਹਾਂ ਕੋਲ ਹੈ, ਇਸ ਲਈ ਕੀਜ਼ ਬਦਲਣ ਤੱਕ ਉਹ ਮੈਸੇਜ ਪੜ੍ਹ ਸਕਦੇ ਹਨ। ਕੰਮ ਪੂਰਾ ਕਰਨ ਲਈ "ਕੀਜ਼ ਬਦਲੋ" ਵਰਤੋ।
 }
 
-moderation-remove-failed = ਹਟਾਉਣਾ ਪੂਰਾ ਨਹੀਂ ਹੋ ਸਕਿਆ
+moderation-remove-failed = ਹਟਾਉਣ ਦਾ ਕੰਮ ਪੂਰਾ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
 moderation-no-data = ਕੋਈ ਮੌਡਰੇਸ਼ਨ ਡਾਟਾ ਨਹੀਂ।

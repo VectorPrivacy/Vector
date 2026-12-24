@@ -8,57 +8,57 @@ create-community-step-invite = Undang
 
 ## Each step's title and lead line
 
-create-community-name-title = Beri nama komunitas
-    .lead = Pilih nama dan, jika mau, sebuah ikon. Keduanya bisa diubah nanti.
+create-community-name-title = Beri nama komunitasmu
+    .lead = Pilih nama dan, kalau mau, ikonnya. Keduanya bisa diganti nanti.
 create-community-access-title = Siapa yang bisa bergabung?
-    .lead = Bisa mengubahnya nanti lewat Undang Orang.
-create-community-share-title = Bagikan tautan undangan
-    .lead = Komunitas sudah aktif. Kirim tautan ini ke mana pun orang-orang berada.
-create-community-invite-title = Undang teman-teman
-    .lead = Hanya orang yang diundang yang bisa bergabung. Pilih beberapa sekarang, atau undang nanti.
+    .lead = Kamu bisa mengubahnya nanti lewat “Undang orang”.
+create-community-share-title = Bagikan tautan undanganmu
+    .lead = Komunitasmu sudah aktif. Kirim tautan ini ke mana pun teman-temanmu berada.
+create-community-invite-title = Undang teman-temanmu
+    .lead = Hanya orang yang kamu undang yang bisa bergabung. Pilih beberapa sekarang, atau undang mereka nanti.
 
 ## The form
 
 create-community-icon = Pilih ikon komunitas
 create-community-private = Privat
-    .desc = Hanya anggota yang bisa mengundang orang lain masuk.
+    .desc = Hanya anggota yang bisa mengundang orang lain.
 create-community-public = Publik
-    .desc = Siapa pun dengan tautan undangan bisa bergabung. Satu langsung didapat untuk dibagikan.
+    .desc = Siapa pun yang punya tautan undangan bisa bergabung. Kamu akan langsung mendapat satu tautan untuk dibagikan.
 
 ## A public community's invite link
 
-create-community-link = Tautan Undangan
+create-community-link = Tautan undangan
 create-community-link-enlarge = Perbesar kode QR
-create-community-link-failed = Tidak bisa membuat tautan. { $error }
+create-community-link-failed = Tautan gagal dibuat. { $error }
 create-community-link-preparing = Bersiap
-create-community-link-retry = Coba Lagi
-create-community-link-copy = Salin Tautan
-create-community-link-copied = Tersalin
+create-community-link-retry = Coba lagi
+create-community-link-copy = Salin tautan
+create-community-link-copied = Disalin
 create-community-link-qr = Tampilkan QR
-create-community-link-note = Bisa membuat tautan lagi, atau mematikan yang ini, kapan saja di Undang Orang.
+create-community-link-note = Kamu bisa membuat tautan lagi, atau mematikan yang ini, kapan saja di “Undang orang”.
 
 ## Buttons
 
 create-community-next = Lanjut
 create-community-back = Kembali
-create-community-create = Buat Komunitas
-create-community-open = Buka Komunitas
+create-community-create = Buat komunitas
+create-community-open = Buka komunitas
 create-community-invite = Undang { $count }
 create-community-invite-none = Undang
 create-community-skip = Lewati dulu
 
 ## While it's made
 
-create-community-name-placeholder = Nama Komunitas
+create-community-name-placeholder = Nama komunitas
 create-community-friends-search = Cari teman, atau tempel npub
-create-community-link-making = Membuat tautan
-create-community-link-ready = Tautan undangan siap di Undang Orang
-create-community-stage-creating = Membuat komunitas
-create-community-stage-online = Mengaktifkannya secara online
-create-community-stage-owner = Menjadikan pemilik
+create-community-link-making = Membuat tautanmu
+create-community-link-ready = Tautan undangan siap di “Undang orang”
+create-community-stage-creating = Membuat komunitasmu
+create-community-stage-online = Menyiapkannya secara online
+create-community-stage-owner = Menjadikanmu pemilik
 create-community-stage-done = Hampir selesai
-create-community-failed = Pembuatan komunitas gagal
-create-community-avatar-failed = Komunitas dibuat, tetapi pengunggahan avatar gagal
+create-community-failed = Komunitas gagal dibuat
+create-community-avatar-failed = Komunitas sudah dibuat, tetapi avatarnya gagal diunggah
 create-community-inviting = Mengundang { $done } dari { $total }
 create-community-invites-failed = Undangan gagal
 create-community-invites-sent = Undangan terkirim

@@ -9,11 +9,11 @@ daterange-this-year = এই বছর
 daterange-any = যেকোনো সময়
 daterange-prev = আগের মাস
 daterange-next = পরের মাস
-daterange-pick-start = একটি দিন বা সময়কালের প্রথম দিন বেছে নিন
-daterange-pick-end = এবার শেষ দিন বেছে নিন
+daterange-pick-start = একটি দিন বেছে নিন, অথবা সময়সীমার প্রথম দিন
+daterange-pick-end = এবার শেষ দিনটি বেছে নিন
 daterange-month = { $month } { $year }
 daterange-span = { $from } – { $to }
 daterange-day-hover = { $date }: { $count ->
-    [one] { $count }টি বার্তা
-   *[other] { $count }টি বার্তা
+    [one] { $count }টি মেসেজ
+   *[other] { $count }টি মেসেজ
 }

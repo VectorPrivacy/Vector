@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] { $count } दिन पहले
    *[other] { $count } दिन पहले
 }
+time-ago-weeks = { $count ->
+    [one] { $count } हफ़्ते पहले
+   *[other] { $count } हफ़्ते पहले
+}
 time-ago-months = { $count ->
     [one] { $count } महीने पहले
    *[other] { $count } महीने पहले
@@ -52,17 +56,17 @@ time-ago-years = { $count ->
 
 ## A full date and time
 
-time-date-at = { $date } को { $time } बजे
-time-date-at-zone = { $date } को { $time } { $zone } बजे
+time-date-at = { $date }, { $time }
+time-date-at-zone = { $date }, { $time } { $zone }
 
 ## The time picker in the composer
 
 time-picker-title = समय
-time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” या “in 2 hours” आज़माएँ
+time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” या “in 2 hours” लिखकर देखें
 time-style-countdown = काउंटडाउन
-time-style-since = बीता समय
+time-style-since = कितना समय बीता
 time-style-time = समय
-time-style-date = तारीख़
-time-style-date-time = तारीख़ और समय
-time-suggest-countdown = इसे काउंटडाउन बनाएँ: { $when }
-time-suggest-local = सबके अपने समय में दिखाएँ: { $when }
+time-style-date = तारीख
+time-style-date-time = तारीख और समय
+time-suggest-countdown = काउंटडाउन बनाएँ: { $when }
+time-suggest-local = हर किसी को अपने समय में दिखाएँ: { $when }

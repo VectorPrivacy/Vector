@@ -1,7 +1,7 @@
 ### vi: machine-drafted, awaiting review by native speakers.
 ### The list of chats, and a chat row's right-click menu.
 
-chats-archived = Chat đã lưu trữ
+chats-archived = Đoạn chat đã lưu trữ
 
 ## A chat row's menu
 
@@ -16,21 +16,21 @@ chats-mark-all-read = Đánh dấu tất cả đã đọc
 
 ## Toasts
 
-chats-unarchived = Đã bỏ lưu trữ chat
-chats-archived-toast = Đã lưu trữ chat
-chats-archived-hint = Đã lưu trữ chat. Kéo hoặc cuộn qua đầu danh sách chat để tìm lại.
+chats-unarchived = Đã bỏ lưu trữ đoạn chat
+chats-archived-toast = Đã lưu trữ đoạn chat
+chats-archived-hint = Đã lưu trữ đoạn chat. Kéo hoặc cuộn quá đầu danh sách chat để tìm lại.
 
 ## A chat's preview line: its last message
 
-chats-preview-start = Bắt đầu cuộc trò chuyện
+chats-preview-start = Bắt đầu trò chuyện
 chats-preview-empty = Chưa có tin nhắn
 chats-preview-members = { $count ->
    *[other] { $count } thành viên
 }
 chats-preview-file = Đã gửi một tệp
 chats-preview-sending = Đang gửi...
-chats-preview-payment = Đã gửi khoản thanh toán PIVX
-chats-preview-sent = Đã gửi { $kind }
+chats-preview-payment = Đã gửi một khoản PIVX
+chats-preview-sent = Đã gửi tệp: { $kind }
 chats-preview-invite = Lời mời cộng đồng
 chats-preview-mine = Bạn: { $body }
 
@@ -63,13 +63,13 @@ chats-new-tip = Tin nhắn hoặc cộng đồng mới
 chats-new-message = Tin nhắn mới
 chats-new-community = Cộng đồng mới
 chats-tab-messages = Tin nhắn
-chats-tab-requests = Yêu cầu
-chats-requests-empty = Những người mới nhắn tin cho bạn sẽ hiện ở đây.
+chats-tab-requests = Tin nhắn chờ
+chats-requests-empty = Khi người lạ nhắn tin cho bạn, tin nhắn sẽ hiện ở đây.
 chats-get-started = Bắt đầu
-chats-get-started-text = Tạo cuộc trò chuyện riêng tư đầu tiên của bạn.
+chats-get-started-text = Tạo cuộc trò chuyện riêng tư đầu tiên.
 
 ## The empty main pane
 
-welcome-pick = Chọn một cuộc trò chuyện để bắt đầu
+welcome-pick = Chọn một đoạn chat để bắt đầu
 welcome-title = Chào mừng đến với Vector!
 badge-unread = Tin nhắn chưa đọc

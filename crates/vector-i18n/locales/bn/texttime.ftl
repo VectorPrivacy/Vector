@@ -40,6 +40,10 @@ time-ago-days = { $count ->
     [one] { $count } দিন আগে
    *[other] { $count } দিন আগে
 }
+time-ago-weeks = { $count ->
+    [one] { $count } সপ্তাহ আগে
+   *[other] { $count } সপ্তাহ আগে
+}
 time-ago-months = { $count ->
     [one] { $count } মাস আগে
    *[other] { $count } মাস আগে
@@ -51,11 +55,11 @@ time-ago-years = { $count ->
 time-date-at = { $date }, { $time }
 time-date-at-zone = { $date }, { $time } { $zone }
 time-picker-title = সময়
-time-picker-hint = Try “tomorrow 5pm”, “next monday”, “dec 25” or “in 2 hours”
+time-picker-hint = লিখে দেখুন “tomorrow 5pm”, “next monday”, “dec 25” বা “in 2 hours”
 time-style-countdown = কাউন্টডাউন
 time-style-since = কতক্ষণ আগে
 time-style-time = সময়
 time-style-date = তারিখ
 time-style-date-time = তারিখ ও সময়
-time-suggest-countdown = কাউন্টডাউন বানান: { $when }
-time-suggest-local = সবার নিজের সময়ে দেখান: { $when }
+time-suggest-countdown = কাউন্টডাউন করুন: { $when }
+time-suggest-local = যার যার সময়ে দেখান: { $when }

@@ -3,7 +3,7 @@
 slim-filter-all = 全部
 slim-filter-communities = 社群
 slim-add-friend = 加好友
-slim-bookmark = 書籤
+slim-bookmark = 加入書籤
 slim-search = 搜尋…
 slim-switch-profile = 切換個人檔案
 slim-clear-search = 清除搜尋
@@ -18,11 +18,9 @@ slim-communities-empty = 你加入的社群會顯示在這裡。
 
 slim-invite = 邀請
 slim-moderate = 管理
-slim-raid-flagged = { $count ->
-   *[other] { $count } 個帳號被標記為突襲
-}
+slim-raid-flagged = { $count } 個帳號疑似突襲
 slim-leave = 離開
 slim-muted = 已靜音
 slim-notify = 通知
-slim-settings-danger = 不可復原的操作
-slim-settings-update-pending = 更新待處理
+slim-settings-danger = 無法復原的操作
+slim-settings-update-pending = 有待安裝的更新

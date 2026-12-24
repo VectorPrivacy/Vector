@@ -6,21 +6,21 @@ member-roles = रोल
 member-timeout = टाइमआउट
 member-timeout-lift = टाइमआउट हटाएँ
 member-kick = किक करें
-    .hint = इन्वाइट से दोबारा जुड़ सकता है
+    .hint = इन्वाइट से दोबारा जुड़ सकते हैं
 member-ban = बैन करें
-    .hint = दोबारा नहीं जुड़ सकता
+    .hint = दोबारा नहीं जुड़ सकते
 
 ## Toasts
 
-member-timed-out = { $name } को टाइमआउट मिला
+member-timed-out = { $name } को टाइमआउट दिया गया
 member-timeout-lifted = { $name } का टाइमआउट हटा दिया गया
 
 ## Confirmations
 
 member-kick-title = सदस्य को किक करें
-member-kick-text = <b>{ $name }</b> को किक करें? उन्हें कम्युनिटी से हटा दिया जाएगा, पर वे नए इन्वाइट से दोबारा जुड़ सकते हैं।
+member-kick-text = <b>{ $name }</b> को किक करें? वे कम्युनिटी से हट जाएँगे, पर नए इन्वाइट से दोबारा जुड़ सकते हैं।
 member-ban-title = सदस्य को बैन करें
-member-ban-text = <b>{ $name }</b> को बैन करें? उन्हें कम्युनिटी से हटा दिया जाएगा और आपके अनबैन किए बिना वे दोबारा नहीं जुड़ सकते।
+member-ban-text = <b>{ $name }</b> को बैन करें? वे कम्युनिटी से हट जाएँगे और बैन हटाए बिना दोबारा नहीं जुड़ सकेंगे।
 member-ban-failed = बैन नहीं हो सका
 
 member-timeout-ends = टाइमआउट { $left } में खत्म होगा

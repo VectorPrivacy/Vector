@@ -20,12 +20,10 @@ typing-strip = { $count ->
 }
 
 hidden-blocked = 已封鎖的訊息
-hidden-unauthorized = 未授權的發送者
-hidden-no-send = 在無權傳送的地方發布
-hidden-timed-out = 禁言期間傳送
-hidden-blocked-run = { $count ->
-   *[other] { $count } 則已封鎖的訊息
-}
+hidden-unauthorized = 沒有發言權限的成員
+hidden-no-send = 在無權發言的地方發送
+hidden-timed-out = 在禁言期間傳送
+hidden-blocked-run = { $count } 則已封鎖的訊息
 hidden-hide = { $what } · 隱藏
 
 system-left = <b>{ $name }</b> 已離開
@@ -41,59 +39,63 @@ system-wallpaper-removed = { $count ->
    *[other] <b>{ $name }</b> 移除了桌布 { $count } 次
 }
 system-pins-modified = { $count ->
-    [1] <b>{ $name }</b> 修改了置頂
-   *[other] <b>{ $name }</b> 修改了置頂 { $count } 次
+    [1] <b>{ $name }</b> 變更了置頂訊息
+   *[other] <b>{ $name }</b> 變更了 { $count } 次置頂訊息
 }
+system-hide-title = 要隱藏這 { $count } 則系統訊息嗎？
+system-hide-text = 這 { $count } 則系統訊息會對社群中的所有人永久隱藏，而且無法復原。
 system-timer-set = <b>{ $name }</b> 將自毀計時設為 { $duration }
 system-timer-off = <b>{ $name }</b> 關閉了自毀計時
 system-via-tip = { $name } 的邀請連結
 
 compose-lock-blocked = 解除封鎖後才能傳送訊息
-compose-lock-dissolved = 此社群已解散。
-compose-lock-no-permission = 你無法在此頻道傳送訊息
-compose-lock-key-pending = 你在此發言所需的金鑰正在路上
-compose-lock-timed-out = 你被禁言至 { $until }
+compose-lock-dissolved = 這個社群已解散。
+compose-lock-no-permission = 你無法在這個頻道傳送訊息
+compose-lock-key-pending = 你在這裡發言所需的金鑰正在傳送中
+compose-lock-timed-out = 你已被禁言至 { $until }
 
 chat-end-blocked = 已封鎖：你不會再收到對方的新訊息
-chat-end-dissolved = 此社群已被擁有者解散。
-chat-end-dissolved-named = { $name } 已被擁有者解散。
+chat-end-dissolved = 擁有者已解散這個社群。
+chat-end-dissolved-named = 擁有者已解散 { $name }。
 
-wallpaper-remove-title = 移除桌布？
-wallpaper-remove-text = 這會移除桌布並還原為預設佈景主題。此變更會同步到你的聯絡人和你的其他裝置。
+wallpaper-remove-title = 要移除桌布嗎？
+wallpaper-remove-text = 這會移除桌布並還原為預設主題，並同步到對方和你的其他裝置。
 wallpaper-uploading = 上傳中…
 wallpaper-uploading-percent = 上傳中… { $percent }%
 
 block-user-title = 封鎖使用者
-block-user-text = 確定要封鎖此使用者嗎？你將不再收到對方的私訊。
+block-user-text = 確定要封鎖這位使用者嗎？你將不再收到對方的私訊。
 
 chat-notify-failed = 通知設定
 chat-mute-failed = 靜音
 
 unread-jump-syncing = 同步中…
 unread-jump-syncing-percent = 同步中… { $percent }%
-unread-jump-unreachable = 無法前往第一則未讀訊息。
+unread-jump-unreachable = 無法跳到第一則未讀訊息。
 
 emoji-unavailable-title = 表情符號無法使用
-emoji-unavailable-text = 無法載入此表情符號（主機可能已離線，或檔案已被移除）。
-emoji-unavailable-why = 無法載入此表情符號（{ $why }）。
+emoji-unavailable-text = 無法載入這個表情符號（主機可能已離線，或檔案已被移除）。
+emoji-unavailable-why = 無法載入這個表情符號（{ $why }）。
 
-block-user-done = 已封鎖使用者
-unblock-user-done = 已解除封鎖使用者
+block-user-done = 已封鎖這位使用者
+unblock-user-done = 已解除封鎖這位使用者
 unblock-user-title = 解除封鎖使用者
 unblock-user-text = 確定要解除封鎖 { $name } 嗎？
-request-accept-failed = 接受失敗
-wallpaper-remove-failed = 未移除桌布
+request-accept-failed = 無法接受
+wallpaper-remove-failed = 未能移除桌布
+self-destruct-share-failed = 沒有變更自毀計時
+self-destruct-unshared = { $name } 最新的訊息沒有設定消失時間，對方的應用程式可能還不支援共用計時。
 wallpaper-processing = 正在處理圖片…
-wallpaper-bad-image = 無法使用該圖片
-wallpaper-edit-mode = 編輯模式已啟用。
+wallpaper-bad-image = 無法使用這張圖片
+wallpaper-edit-mode = 正在編輯個人檔案
 wallpaper-static-title = 僅支援靜態桌布
-wallpaper-static-text = Vector 桌布不支援動畫。我們已擷取你圖片的第一個影格來使用。
+wallpaper-static-text = Vector 的桌布不會動，因此已改用這張圖片的第一個影格。
 wallpaper-hidden-title = 背景桌布
-wallpaper-hidden-text = 你的桌布已設定。若要看到它，請啟用<b>設定 → 顯示 → 背景桌布</b>。
+wallpaper-hidden-text = 桌布已設定完成。若要看到它，請開啟<b>設定 → 顯示 → 背景桌布</b>。
 wallpaper-not-sent = 桌布未傳送
 
 chat-notes = 筆記
-chat-notes-subtitle = 加密的自我筆記
+chat-notes-subtitle = 傳給自己的加密筆記
 chat-call = 通話
 chat-options = 聊天選項
 chat-menu-self-destruct = 自毀計時
@@ -130,24 +132,24 @@ history-failed = 無法載入較舊的訊息
 history-retry = 重試
 chat-unread-divider = 新訊息
 chat-start-channel-title = 歡迎來到 #{ $name }
-chat-start-channel = 這是頻道的開端。
-chat-start-channel-alone = 這是頻道的最初，來打個招呼吧！👋
-chat-start-limited = 這是你歷史記錄的開端。
-chat-start-notes = 這是你筆記的開端。
-chat-start-dm = 這是你們對話的開端。
-unread-jump-lots = 有大量未讀歷史訊息：要繼續載入嗎？
+chat-start-channel = 這裡是頻道的開頭。
+chat-start-channel-alone = 這裡就是頻道的起點，來打個招呼吧！👋
+chat-start-limited = 這裡是訊息記錄的開頭。
+chat-start-notes = 這裡是筆記的開頭。
+chat-start-dm = 這裡是你們對話的開頭。
+unread-jump-lots = 還有很多未讀訊息，要繼續載入嗎？
 unread-jump-count = { NUMBER($count) }+ 則新訊息
 
 request-title = 訊息請求
-request-load-pictures = 接受後載入媒體與個人檔案
-request-load = 接受後載入媒體
+request-load-pictures = 接受後才會載入媒體與個人檔案
+request-load = 接受後才會載入媒體
 request-block = 封鎖
 request-accept = 接受
 emoji-why-cancelled = 已取消
 emoji-why-not-found = 找不到
 emoji-why-invalid = 圖片無效
 emoji-why-too-large = 圖片過大
-emoji-why-no-cache = 沒有快取目錄
+emoji-why-no-cache = 沒有快取資料夾
 emoji-why-bad-url = 表情符號網址無效
 emoji-why-integrity = 圖片未通過完整性檢查
 wallpaper-blur = 模糊
@@ -159,11 +161,11 @@ react-by-3 = { $a }、{ $b } 和 { $c } 回應了
 react-by-more = { $count ->
    *[other] { $a }、{ $b }、{ $c } 和其他 { $count } 人回應了
 }
-react-details = 按右鍵查看詳情
+react-details = 按右鍵查看詳細資料
 
-jump-present = 跳到最新
+jump-present = 跳到最新訊息
 jump-new = { $count ->
    *[other] { $count } 則新訊息
 }
 jump-new-many = 99+ 則新訊息
-share-choose-chat = 選擇要轉傳的聊天
+share-choose-chat = 選擇要轉傳到哪個聊天室

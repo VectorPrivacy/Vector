@@ -2,49 +2,49 @@
 
 ## Sensitivity
 
-policies-relaxed = ढीला
-    .desc = कुछ कहने से पहले एक मैसेज में दो हिट, कम कॉन्फ़िडेंस के साथ।
-policies-balanced = संतुलित
-    .desc = एक हिट काफ़ी है, इस टेम्पलेट के अपने कॉन्फ़िडेंस पर।
-policies-strict = सख़्त
-    .desc = एक हिट काफ़ी है, ज़्यादा कॉन्फ़िडेंस के साथ।
-policies-sensitivity = संवेदनशीलता
-policies-sensitivity-intro = संवेदनशीलता तय करती है कि नियम लगने के लिए कितना चाहिए, और नतीजे पर कितना भरोसा है।
-policies-sensitivity-relaxed = ढीला: एक मैसेज में दो हिट, कम कॉन्फ़िडेंस के साथ।
-policies-sensitivity-balanced = संतुलित: एक हिट, टेम्पलेट के अपने कॉन्फ़िडेंस पर।
-policies-sensitivity-strict = सख़्त: एक हिट, ज़्यादा कॉन्फ़िडेंस के साथ।
+policies-relaxed = हल्की
+    .desc = एक मैसेज में दो चीज़ें मिलने पर ही कुछ कहता है, और कम भरोसे के साथ।
+policies-balanced = सामान्य
+    .desc = एक चीज़ मिलना काफ़ी है, भरोसा उतना ही जितना इस टेम्पलेट में तय है।
+policies-strict = सख्त
+    .desc = एक चीज़ मिलना काफ़ी है, और ज़्यादा भरोसे के साथ।
+policies-sensitivity = सख्ती
+policies-sensitivity-intro = सख्ती से तय होता है कि कोई शर्त कितने में लागू होगी, और नतीजे पर कितना भरोसा किया जाएगा।
+policies-sensitivity-relaxed = हल्की: एक मैसेज में दो चीज़ें मिलने पर, कम भरोसे के साथ।
+policies-sensitivity-balanced = सामान्य: एक चीज़ मिलने पर, टेम्पलेट में तय भरोसे के साथ।
+policies-sensitivity-strict = सख्त: एक चीज़ मिलने पर, ज़्यादा भरोसे के साथ।
 
 ## Why a policy can't be previewed yet
 
-policies-not-ready = यह पॉलिसी अभी तैयार नहीं है।
-policies-no-rules = प्रीव्यू से पहले कम से कम एक नियम जोड़ें।
-policies-no-domains = आपके एक नियम में कोई डोमेन नहीं है।
-policies-no-words = आपके एक नियम में कोई शब्द नहीं है।
-policies-invalid = यह पॉलिसी मान्य नहीं है।
-policies-save-failed = पॉलिसी सेव नहीं हो सकी
+policies-not-ready = यह नियम अभी तैयार नहीं है।
+policies-no-rules = प्रीव्यू देखने से पहले कम से कम एक शर्त जोड़ें।
+policies-no-domains = आपकी एक शर्त में कोई डोमेन नहीं है।
+policies-no-words = आपकी एक शर्त में कोई शब्द नहीं है।
+policies-invalid = इस नियम में कुछ गलत है।
+policies-save-failed = नियम सेव नहीं हो सका
 
 ## The policy list
 
-policies-builtin = Vector के डिफ़ॉल्ट
-policies-builtin-running = रेड की लहरों पर नज़र · चालू
-policies-builtin-replaced = नीचे आपके अपने वर्शन से बदला गया।
-policies-inspect = नियम देखें
+policies-builtin = Vector के डिफ़ॉल्ट नियम
+policies-builtin-running = रेड पर नज़र रख रहा है · चालू
+policies-builtin-replaced = इसकी जगह नीचे वाला आपका अपना वर्शन चल रहा है।
+policies-inspect = शर्तें देखें
 policies-active = { $count ->
-    [one] { $count } नियम · सक्रिय
-   *[other] { $count } नियम · सक्रिय
+    [one] { $count } शर्त · चालू
+   *[other] { $count } शर्तें · चालू
 }
 policies-paused = { $count ->
-    [one] { $count } नियम · रुका हुआ
-   *[other] { $count } नियम · रुके हुए
+    [one] { $count } शर्त · रुका हुआ
+   *[other] { $count } शर्तें · रुका हुआ
 }
-policies-not-running = चालू नहीं: { $reason }
-policies-not-running-invalid = चालू नहीं: अमान्य
+policies-not-running = चालू नहीं है: { $reason }
+policies-not-running-invalid = चालू नहीं है: नियम में गलती है
 
 ## Templates and the editor
 
 policies-templates = टेम्पलेट से शुरू करें
-policies-catches = पकड़ता है: { $example }
-policies-after-another = सिर्फ़ किसी दूसरे नियम के लगने के बाद
+policies-catches = क्या पकड़ता है: { $example }
+policies-after-another = सिर्फ़ कोई दूसरी शर्त लागू होने के बाद
 policies-no-channels = इस कम्युनिटी में कोई चैनल नहीं है।
 policies-loading-channels = चैनल लोड हो रहे हैं…
 policies-words-placeholder = हर लाइन में एक शब्द
@@ -52,30 +52,30 @@ policies-spoiler-placeholder = स्पॉइलर फ़िल्टर
 
 ## The preview
 
-policies-preview-failed = तैयार नहीं: { $reason }
-policies-preview-head = पिछले 7 दिनों में यह { $count ->
+policies-preview-failed = तैयार नहीं है: { $reason }
+policies-preview-head = यह नियम पिछले 7 दिनों में { $count ->
     [one] <b>{ $count }</b> सदस्य
    *[other] <b>{ $count }</b> सदस्यों
-} को फ़्लैग करता और { $cited ->
+} को पकड़ता, { $cited ->
     [one] <b>{ $cited }</b> मैसेज
    *[other] <b>{ $cited }</b> मैसेज
-} का हवाला देता।
+} के आधार पर।
 policies-preview-nothing = { $count ->
-    [one] { $count } मैसेज के विरुद्ध जाँचा गया, और कुछ भी इस नियम में नहीं फँसा। यह आम तौर पर अच्छी खबर है, पर इसका मतलब यह भी है कि प्रीव्यू नहीं बता सकता कि नियम काम करता है या नहीं। कोई ऐसा शब्द आज़माएँ जो किसी ने इस्तेमाल किया हो।
-   *[other] { $count } मैसेज के विरुद्ध जाँचा गया, और कुछ भी इस नियम में नहीं फँसा। यह आम तौर पर अच्छी खबर है, पर इसका मतलब यह भी है कि प्रीव्यू नहीं बता सकता कि नियम काम करता है या नहीं। कोई ऐसा शब्द आज़माएँ जो किसी ने इस्तेमाल किया हो।
+    [one] { $count } मैसेज जाँचा गया और इस शर्त में कुछ नहीं फँसा। आम तौर पर यह अच्छी बात है, पर इससे यह पता नहीं चलता कि शर्त ठीक से काम करती है या नहीं। कोई ऐसा शब्द डालकर देखें जो यहाँ किसी ने लिखा हो।
+   *[other] { $count } मैसेज जाँचे गए और इस शर्त में कुछ नहीं फँसा। आम तौर पर यह अच्छी बात है, पर इससे यह पता नहीं चलता कि शर्त ठीक से काम करती है या नहीं। कोई ऐसा शब्द डालकर देखें जो यहाँ किसी ने लिखा हो।
 }
 policies-shielded-name = { $count ->
     [one] { $name } ({ $count } मैसेज)
    *[other] { $name } ({ $count } मैसेज)
 }
 policies-shielded = { $count ->
-    [one] { $count } भरोसेमंद सदस्य भी इस नियम से मेल खाया और सिर्फ़ अपनी साख की वजह से बचा: { $names }। अगर यह नियम रेडर के लिए है, तो यह आम बातचीत को पकड़ रहा है।
-   *[other] { $count } भरोसेमंद सदस्य भी इस नियम से मेल खाए और सिर्फ़ अपनी साख की वजह से बचे: { $names }। अगर यह नियम रेडर के लिए है, तो यह आम बातचीत को पकड़ रहा है।
+    [one] { $count } भरोसेमंद सदस्य भी इस शर्त में फँसे और सिर्फ़ भरोसेमंद होने की वजह से बचे: { $names }। अगर यह शर्त रेड करने वालों के लिए है, तो यह आम बातचीत को भी पकड़ रही है।
+   *[other] { $count } भरोसेमंद सदस्य भी इस शर्त में फँसे और सिर्फ़ भरोसेमंद होने की वजह से बचे: { $names }। अगर यह शर्त रेड करने वालों के लिए है, तो यह आम बातचीत को भी पकड़ रही है।
 }
-policies-unchecked = यहाँ जाँचा नहीं गया: { $rules }
-policies-suspected = { $score } · संदिग्ध
-policies-provable = { $score } · प्रमाणित
-policies-checking = असली इतिहास जाँचा जा रहा है…
-policies-preview = असली इतिहास पर प्रीव्यू
-policies-enable = यह पॉलिसी चालू करें
-policies-preview-first = चालू करने से पहले प्रीव्यू करें
+policies-unchecked = यहाँ नहीं जाँची गईं: { $rules }
+policies-suspected = { $score } · शक है
+policies-provable = { $score } · पक्का
+policies-checking = असली मैसेज जाँचे जा रहे हैं…
+policies-preview = असली मैसेज पर प्रीव्यू
+policies-enable = यह नियम चालू करें
+policies-preview-first = चालू करने से पहले प्रीव्यू देखें

@@ -10,45 +10,45 @@ file-accept-to-view = ਦੇਖਣ ਲਈ ਮਨਜ਼ੂਰ ਕਰੋ
 
 file-unavailable = ਫ਼ਾਈਲ ਉਪਲਬਧ ਨਹੀਂ
 
-file-download-failed = ਡਾਊਨਲੋਡ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+file-download-failed = ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-file-resume-download = ਡਾਊਨਲੋਡ ਜਾਰੀ ਰੱਖੋ
+file-resume-download = ਡਾਊਨਲੋਡ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ
 
 file-download = ਡਾਊਨਲੋਡ ਕਰੋ
 
 file-download-type = { $type } ਡਾਊਨਲੋਡ ਕਰੋ
 
-file-gone = ਮਿਟਾਈ ਗਈ, ਜਾਂ ਸਰਵਰ ਤੋਂ ਗੁੰਮ ਹੋ ਗਈ
+file-gone = ਮਿਟਾ ਦਿੱਤੀ ਗਈ ਜਾਂ ਸਰਵਰ ਤੋਂ ਗੁਆਚ ਗਈ
 
-file-tap-retry = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਲਈ ਛੂਹੋ
+file-tap-retry = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ
 
-file-resume-note = ਡਾਊਨਲੋਡ ਜਾਰੀ ਰੱਖੋ · { $progress }
+file-resume-note = ਡਾਊਨਲੋਡ ਮੁੜ ਸ਼ੁਰੂ ਕਰੋ · { $progress }
 
 file-resume-done = { $progress } ਹੋ ਗਿਆ
 
-file-unknown-size = ਅਣਜਾਣ ਆਕਾਰ
+file-unknown-size = ਆਕਾਰ ਪਤਾ ਨਹੀਂ
 
-file-failed-retry = ਫ਼ੇਲ੍ਹ: { $reason } · ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਲਈ ਛੂਹੋ
+file-failed-retry = ਨਹੀਂ ਹੋ ਸਕਿਆ: { $reason } · ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ
 
-file-failed = ਫ਼ੇਲ੍ਹ: { $reason }
+file-failed = ਨਹੀਂ ਹੋ ਸਕਿਆ: { $reason }
 
-file-why-missing = ਸਰਵਰ ਉੱਤੇ ਨਹੀਂ ਹੈ ({ $code })
+file-why-missing = ਸਰਵਰ 'ਤੇ ਨਹੀਂ ਹੈ ({ $code })
 
-file-why-refused = ਸਰਵਰ ਨੇ ਮਨ੍ਹਾ ਕੀਤਾ ({ $code })
+file-why-refused = ਸਰਵਰ ਨੇ ਇਨਕਾਰ ਕਰ ਦਿੱਤਾ ({ $code })
 
 file-why-busy = ਸਰਵਰ ਰੁੱਝਿਆ ਹੋਇਆ ਹੈ, ਬਾਅਦ ਵਿੱਚ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
 file-why-down = ਸਰਵਰ ਬੰਦ ਹੈ ({ $code })
 
-file-why-timeout = ਸਰਵਰ ਨੇ ਬਹੁਤ ਸਮਾਂ ਲਗਾਇਆ
+file-why-timeout = ਸਰਵਰ ਨੇ ਬਹੁਤ ਦੇਰ ਲਾ ਦਿੱਤੀ
 
-file-why-unreachable = ਸਰਵਰ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਹੋ ਸਕੀ
+file-why-unreachable = ਸਰਵਰ ਨਾਲ ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-file-tap-to-load = ਲੋਡ ਕਰਨ ਲਈ ਛੂਹੋ · { $host }
+file-tap-to-load = ਲੋਡ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ · { $host }
 
-file-unavailable-gone = ਉਪਲਬਧ ਨਹੀਂ · ਮਿਟਾਈ ਗਈ, ਜਾਂ ਸਰਵਰ ਤੋਂ ਗੁੰਮ ਹੋ ਗਈ
+file-unavailable-gone = ਉਪਲਬਧ ਨਹੀਂ · ਮਿਟਾ ਦਿੱਤੀ ਗਈ ਜਾਂ ਸਰਵਰ ਤੋਂ ਗੁਆਚ ਗਈ
 
-file-download-failed-retry = ਡਾਊਨਲੋਡ ਫ਼ੇਲ੍ਹ ਹੋਇਆ · ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਲਈ ਛੂਹੋ
+file-download-failed-retry = ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ · ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰਨ ਲਈ ਟੈਪ ਕਰੋ
 
 file-kind-size = { $kind } — { $size }
 
@@ -63,20 +63,20 @@ file-app-online = { $count ->
    *[other] { $count } ਆਨਲਾਈਨ
 }
 
-file-too-large-to-hold = ਬਿਨਾਂ ਸੰਭਾਲੇ ਰੱਖਣ ਲਈ ਬਹੁਤ ਵੱਡੀ ਹੈ
+file-too-large-to-hold = ਸੇਵ ਕੀਤੇ ਬਿਨਾਂ ਖੋਲ੍ਹਣ ਲਈ ਬਹੁਤ ਵੱਡੀ ਹੈ
 
 file-already-downloading = ਇਹ ਫ਼ਾਈਲ ਪਹਿਲਾਂ ਹੀ ਡਾਊਨਲੋਡ ਹੋ ਰਹੀ ਹੈ
 
-file-memory-full = ਇਸਨੂੰ ਦਿਖਾਉਣ ਲਈ ਬਹੁਤ ਜ਼ਿਆਦਾ ਮੀਡੀਆ ਖੁੱਲ੍ਹਾ ਹੈ
+file-memory-full = ਪਹਿਲਾਂ ਹੀ ਬਹੁਤ ਮੀਡੀਆ ਖੁੱਲ੍ਹਾ ਹੈ, ਇਸ ਲਈ ਇਹ ਨਹੀਂ ਦਿਖਾਇਆ ਜਾ ਸਕਦਾ
 
-file-not-on-device = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ
+file-not-on-device = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ
 
-file-save-failed = ਫ਼ਾਈਲ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ: { $error }
+file-save-failed = ਫ਼ਾਈਲ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 
-file-save-mismatch = ਫ਼ਾਈਲ ਸੰਭਾਲੀ ਨਹੀਂ ਜਾ ਸਕੀ: ਵਾਪਸ ਪੜ੍ਹਨ ਉੱਤੇ ਇਹ ਭੇਜੀ ਗਈ ਫ਼ਾਈਲ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ
+file-save-mismatch = ਫ਼ਾਈਲ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੀ: ਸੇਵ ਹੋਈ ਕਾਪੀ ਅਸਲ ਫ਼ਾਈਲ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ
 
-file-empty = ਫ਼ਾਈਲ ਖਾਲੀ ਹੈ (0 ਬਾਈਟ)
+file-empty = ਫ਼ਾਈਲ ਖ਼ਾਲੀ ਹੈ (0 ਬਾਈਟ)
 
-file-metadata-failed = ਫ਼ਾਈਲ ਮੈਟਾਡਾਟਾ ਪੜ੍ਹਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+file-metadata-failed = ਫ਼ਾਈਲ ਦੀ ਜਾਣਕਾਰੀ ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ: { $error }
 
 file-read-failed = ਫ਼ਾਈਲ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ: { $error }

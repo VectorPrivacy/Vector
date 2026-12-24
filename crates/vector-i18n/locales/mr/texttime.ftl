@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] { $count } दिवसापूर्वी
    *[other] { $count } दिवसांपूर्वी
 }
+time-ago-weeks = { $count ->
+    [one] { $count } आठवड्यापूर्वी
+   *[other] { $count } आठवड्यांपूर्वी
+}
 time-ago-months = { $count ->
     [one] { $count } महिन्यापूर्वी
    *[other] { $count } महिन्यांपूर्वी
@@ -54,11 +58,11 @@ time-date-at = { $date } रोजी { $time }
 time-date-at-zone = { $date } रोजी { $time } { $zone }
 
 time-picker-title = वेळ
-time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” किंवा “in 2 hours” वापरून पाहा
-time-style-countdown = उलटगणना
-time-style-since = झालेला वेळ
+time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” किंवा “in 2 hours” असे लिहून पाहा
+time-style-countdown = काउंटडाउन
+time-style-since = किती वेळ झाला
 time-style-time = वेळ
 time-style-date = तारीख
 time-style-date-time = तारीख आणि वेळ
-time-suggest-countdown = उलटगणना करा: { $when }
-time-suggest-local = सर्वांच्या वेळेत दाखवा: { $when }
+time-suggest-countdown = काउंटडाउन करा: { $when }
+time-suggest-local = प्रत्येकाच्या स्थानिक वेळेत दाखवा: { $when }

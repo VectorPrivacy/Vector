@@ -1,12 +1,12 @@
 ### ja: machine-drafted, awaiting review by native speakers.
-voice-mute-for-me = 自分だけミュート
-voice-unmute-for-me = 自分だけミュート解除
+voice-mute-for-me = 自分側でミュート
+voice-unmute-for-me = 自分側のミュートを解除
 voice-volume = 音量
 voice-server-mute = サーバーミュート
 voice-server-unmute = サーバーミュート解除
 voice-server-deafen = サーバースピーカーミュート
 voice-server-undeafen = サーバースピーカーミュート解除
-voice-move-to = { $channel } に移動
+voice-move-to = { $channel }に移動
 voice-disconnect = 切断
 voice-sharing-their-screen = 画面を共有中
 voice-camera-on = カメラオン
@@ -21,12 +21,12 @@ voice-stage-minimise = 1行に折りたたむ
 voice-stage-expand = 通話全体を表示
 voice-note-elsewhere = 別のアプリ
 voice-note-connecting = 接続中
-voice-elsewhere-tip = 別のアプリでこの通話に参加中のため、お互いの声は聞こえません
-voice-path-direct = { $ms } ms、損失 { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、直接
-voice-path-relay = { $ms } ms、損失 { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、リレー経由
-voice-path-usual-direct = { $ms } ms（通常 { $usual } ms）、損失 { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、直接
-voice-path-usual-relay = { $ms } ms（通常 { $usual } ms）、損失 { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、リレー経由
-voice-link-loss = 損失 { $percent }%
+voice-elsewhere-tip = 別のアプリでこの通話に参加しているため、お互いの声は聞こえません
+voice-path-direct = { $ms } ms、パケット損失{ NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、直接接続
+voice-path-relay = { $ms } ms、パケット損失{ NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、リレー経由
+voice-path-usual-direct = { $ms } ms（普段は{ $usual } ms）、パケット損失{ NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、直接接続
+voice-path-usual-relay = { $ms } ms（普段は{ $usual } ms）、パケット損失{ NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%、リレー経由
+voice-link-loss = パケット損失{ $percent }%
 voice-hide-their-screen = 相手の画面を隠す
 voice-show-their-screen = 相手の画面を表示
 voice-mute-key = ミュート（{ $key }）
@@ -41,27 +41,21 @@ voice-leave = 通話から退出
 voice-join = ボイスに参加
 voice-joining = 参加中…
 voice-your-screen = あなたの画面
-voice-their-screen = { $name } の画面
+voice-their-screen = { $name }の画面
 voice-smaller = 小さく
 voice-bigger = 大きく
 voice-hide = 隠す
 voice-nobody = まだ誰もいません
-voice-in-call = { $count ->
-   *[other] 通話中：{ $count }人
-}
+voice-in-call = { $count }人が通話中
 voice-sharing = 画面を共有中
-voice-sharing-watched = { $count ->
-   *[other] 画面を共有中 · { $count }人が視聴中
-}
-voice-no-mic = マイクにアクセスできません。他の人に声が聞こえません
+voice-sharing-watched = 画面を共有中 · { $count }人が視聴中
+voice-no-mic = マイクを使えません。自分の声は相手に聞こえていません
 voice-unstable = 接続が不安定です
-voice-unstable-tip = ほとんどの接続が遅いか、パケットを損失しています
+voice-unstable-tip = ほとんどの相手との接続が遅いか、途切れがちです
 voice-no-audio = 音声なし
-voice-waiting = 他の人を待機中 · { $time }
-voice-in-call-time = { $count ->
-   *[other] 通話中：{ $count }人 · { $time }
-}
+voice-waiting = 他の人を待っています · { $time }
+voice-in-call-time = { $count }人が通話中 · { $time }
 voice-fallback-name = ボイス
-voice-here-you = ここのボイス通話に参加中です
-voice-here-someone = 誰かがボイス通話中です
+voice-here-you = ここでボイス通話に参加中です
+voice-here-someone = 誰かがボイス通話をしています
 voice-restore = チャンネルに戻る（Esc）

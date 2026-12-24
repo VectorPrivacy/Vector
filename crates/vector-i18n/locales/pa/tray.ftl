@@ -9,6 +9,6 @@ tray-hide = Vector ਲੁਕਾਓ
 tray-quit = Vector ਬੰਦ ਕਰੋ
 
 tray-unread = { $count ->
-    [one] { $count } ਨਾ-ਪੜ੍ਹਿਆ ਸੁਨੇਹਾ
-   *[other] { $count } ਨਾ-ਪੜ੍ਹੇ ਸੁਨੇਹੇ
+    [one] { $count } ਨਾ-ਪੜ੍ਹਿਆ ਮੈਸੇਜ
+   *[other] { $count } ਨਾ-ਪੜ੍ਹੇ ਮੈਸੇਜ
 }

@@ -2,6 +2,6 @@
 
 qrscan-camera-unavailable = ਕੈਮਰਾ ਉਪਲਬਧ ਨਹੀਂ
 
-qrscan-not-vector = ਇਹ Vector QR ਕੋਡ ਨਹੀਂ ਹੈ
+qrscan-not-vector = ਇਹ Vector ਦਾ QR ਕੋਡ ਨਹੀਂ ਹੈ
 
-qrscan-point = Vector QR ਕੋਡ ਵੱਲ ਕਰੋ
+qrscan-point = ਕੈਮਰਾ Vector ਦੇ QR ਕੋਡ ਵੱਲ ਕਰੋ

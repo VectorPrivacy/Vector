@@ -10,6 +10,7 @@ dialog-close = Đóng
 dialog-open = Mở
 dialog-rename = Đổi tên
 dialog-save = Lưu
+dialog-shift-skip = Mẹo: giữ Shift khi nhấp để bỏ qua bước xác nhận này.
 
 ## The window's title bar
 
@@ -25,7 +26,7 @@ a11y-web-enable = Bật hỗ trợ trình đọc màn hình
 
 ## Shown where an action's answer never came back
 
-backend-stopped = Phần nền đã dừng
+backend-stopped = Phần chạy nền của Vector đã dừng
 
 ## Toasts once something is on the clipboard
 
@@ -34,7 +35,7 @@ copied-link = Đã sao chép liên kết
 copied-clipboard = Đã sao chép vào bộ nhớ tạm
 copied-app-link = Đã sao chép liên kết ứng dụng
 copy-link = Sao chép liên kết
-save-failed = Lưu không thành công
+save-failed = Không lưu được
 
 ## A download's progress
 
@@ -103,7 +104,10 @@ community-unnamed = Cộng đồng
 
 ## File types in the system's file picker
 
-picker-filter-images = Hình ảnh
-picker-filter-image = Hình ảnh
+picker-filter-images = Ảnh
+picker-filter-image = Ảnh
 picker-filter-audio = Tệp âm thanh
+picker-filter-program = Chương trình
 picker-filter-files = Tệp
+select-search = Tìm kiếm
+select-no-match = Không tìm thấy kết quả

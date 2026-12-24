@@ -12,18 +12,18 @@ slim-new = नया
 slim-back = वापस
 slim-hide-communities = कम्युनिटी छिपाएँ
 slim-show-communities = कम्युनिटी दिखाएँ
-slim-communities-empty = आप जिन कम्युनिटी से जुड़ेंगे वे यहाँ रहेंगी।
+slim-communities-empty = आप जिन कम्युनिटी से जुड़ेंगे, वे यहाँ दिखेंगी।
 
 ## A community channel's header buttons
 
 slim-invite = इन्वाइट करें
 slim-moderate = मॉडरेट करें
 slim-raid-flagged = { $count ->
-    [one] { $count } अकाउंट रेड के रूप में फ़्लैग हुआ
-   *[other] { $count } अकाउंट रेड के रूप में फ़्लैग हुए
+    [one] { $count } अकाउंट पर रेड का शक है
+   *[other] { $count } अकाउंट पर रेड का शक है
 }
 slim-leave = छोड़ें
 slim-muted = म्यूट
-slim-notify = नोटिफ़ाई करें
-slim-settings-danger = अपरिवर्तनीय कार्रवाइयाँ
+slim-notify = नोटिफ़िकेशन दें
+slim-settings-danger = इन्हें बदला नहीं जा सकता
 slim-settings-update-pending = अपडेट बाकी है

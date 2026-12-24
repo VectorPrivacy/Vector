@@ -7,18 +7,12 @@ preview-compress-failed = 无法压缩此文件
 preview-compress-image = 压缩图片
 preview-compress-video = 压缩视频
 preview-keep-metadata = 保留元数据
-preview-keep-metadata-hint = 包含位置、相机和日期信息
-preview-zip-files = { $size }（{ $files ->
-   *[other] { $files } 个文件
-}）
-preview-zip-files-folders = { $size }（{ $files ->
-   *[other] { $files } 个文件
-}，{ $folders ->
-   *[other] { $folders } 个文件夹
-}）
-preview-zip-too-large = { $size } — 太大
+preview-keep-metadata-hint = 包括拍摄地点、相机型号和日期
+preview-zip-files = { $size }（{ $files } 个文件）
+preview-zip-files-folders = { $size }（{ $files } 个文件，{ $folders } 个文件夹）
+preview-zip-too-large = { $size }，文件太大
 preview-zip-more = …还有 { $count } 项
-preview-zip-deep = 嵌套过深…
+preview-zip-deep = 文件夹嵌套太深…
 preview-spoiler = 剧透
 preview-spoiler-remove = 取消剧透标记
 preview-spoiler-mark = 标记为剧透
@@ -27,18 +21,18 @@ preview-publish = 发布
 preview-send = 发送
 preview-done = 完成
 preview-remove = 移除
-preview-too-large = 太大
-preview-sending-when-ready = 准备好后发送
+preview-too-large = 文件太大
+preview-sending-when-ready = 准备好后自动发送
 preview-zip-name = 压缩包
 preview-zip-folder = 文件夹
-preview-zip-empty = 目录为空
-preview-zip-nothing = 没有可压缩的内容
-preview-zip-too-deep = 目录嵌套过深（超过 128 层）
-preview-zip-read-dir-failed = 无法读取目录 { $path }：{ $error }
-preview-zip-read-entry-failed = 无法读取条目：{ $error }
+preview-zip-empty = 文件夹是空的
+preview-zip-nothing = 没有可压缩的文件
+preview-zip-too-deep = 文件夹嵌套太深（超过 128 层）
+preview-zip-read-dir-failed = 无法读取文件夹 { $path }：{ $error }
+preview-zip-read-entry-failed = 无法读取其中一项：{ $error }
 preview-zip-create-failed = 无法创建 zip 文件：{ $error }
-preview-zip-add-dir-failed = 无法添加目录：{ $error }
-preview-zip-start-file-failed = 无法在 zip 中开始写入文件：{ $error }
+preview-zip-add-dir-failed = 无法添加文件夹：{ $error }
+preview-zip-start-file-failed = 无法将文件写入 zip：{ $error }
 preview-zip-read-file-failed = 无法读取文件 { $path }：{ $error }
 preview-zip-write-failed = 无法写入 zip：{ $error }
-preview-zip-finish-failed = 无法完成 zip：{ $error }
+preview-zip-finish-failed = 无法完成 zip 文件：{ $error }

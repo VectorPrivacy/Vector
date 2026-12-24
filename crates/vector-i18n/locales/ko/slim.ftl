@@ -4,7 +4,7 @@ slim-filter-all = 전체
 slim-filter-communities = 커뮤니티
 slim-add-friend = 친구 추가
 slim-bookmark = 북마크
-slim-search = 검색...
+slim-search = 검색…
 slim-switch-profile = 프로필 전환
 slim-clear-search = 검색어 지우기
 slim-scan = QR 코드 스캔
@@ -16,9 +16,7 @@ slim-communities-empty = 가입한 커뮤니티가 여기에 표시돼요.
 
 slim-invite = 초대
 slim-moderate = 운영
-slim-raid-flagged = { $count ->
-   *[other] 레이드로 표시된 계정 { $count }개
-}
+slim-raid-flagged = 레이드로 의심되는 계정 { $count }개
 slim-leave = 나가기
 slim-muted = 음소거됨
 slim-notify = 알림

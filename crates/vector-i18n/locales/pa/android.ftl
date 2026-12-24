@@ -1,14 +1,14 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-android-call-incoming = ਆ ਰਹੀ ਕਾਲ
+android-call-incoming = ਕਾਲ ਆ ਰਹੀ ਹੈ
 
-android-call-incoming-video = ਆ ਰਹੀ ਵੀਡੀਓ ਕਾਲ
+android-call-incoming-video = ਵੀਡੀਓ ਕਾਲ ਆ ਰਹੀ ਹੈ
 
 android-call-missed = ਮਿਸ ਕਾਲ
 
 android-call-decline = ਰੱਦ ਕਰੋ
 
-android-call-answer = ਜਵਾਬ ਦਿਓ
+android-call-answer = ਚੁੱਕੋ
 
 android-call-voice = ਕਾਲ
 
@@ -22,45 +22,45 @@ android-call-unmute = ਅਣਮਿਊਟ ਕਰੋ
 
 android-call-ongoing = ਕਾਲ ਵਿੱਚ
 
-android-call-return = Vector ਵਿੱਚ ਵਾਪਸ ਜਾਣ ਲਈ ਛੂਹੋ
+android-call-return = Vector 'ਤੇ ਵਾਪਸ ਜਾਣ ਲਈ ਟੈਪ ਕਰੋ
 
-android-call-leave = ਛੱਡੋ
+android-call-leave = ਬਾਹਰ ਜਾਓ
 
 android-notify-someone = ਕੋਈ
 
-android-notify-me = ਮੈਂ
+android-notify-me = ਤੁਸੀਂ
 
 android-notify-reply = ਜਵਾਬ ਦਿਓ
 
-android-notify-mark-read = ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+android-notify-mark-read = ਪੜ੍ਹਿਆ ਹੋਇਆ ਮਾਰਕ ਕਰੋ
 
-android-service-listening = ਸੁਨੇਹਿਆਂ ਦੀ ਉਡੀਕ ਹੈ
+android-service-listening = ਨਵੇਂ ਮੈਸੇਜਾਂ ਦੀ ਉਡੀਕ ਵਿੱਚ
 
-android-service-tagline-watch = ਨਿਗਰਾਨੀ ਜਾਰੀ ਹੈ
+android-service-tagline-watch = ਧਿਆਨ ਰੱਖਿਆ ਜਾ ਰਿਹਾ ਹੈ
 
-android-service-tagline-miss = ਤੁਹਾਡੇ ਤੋਂ ਕੁਝ ਨਹੀਂ ਛੁੱਟੇਗਾ
+android-service-tagline-miss = ਤੁਹਾਡੇ ਤੋਂ ਕੁਝ ਨਹੀਂ ਖੁੰਝੇਗਾ
 
-android-service-tagline-standby = ਤਿਆਰ ਹਾਂ
+android-service-tagline-standby = ਤਿਆਰ-ਬਰ-ਤਿਆਰ
 
-android-channel-ring = ਆ ਰਹੀਆਂ ਕਾਲਾਂ
+android-channel-ring = ਆਉਣ ਵਾਲੀਆਂ ਕਾਲਾਂ
 
-android-channel-ring-about = ਜਦੋਂ ਕੋਈ ਤੁਹਾਨੂੰ ਕਾਲ ਕਰੇ ਤਾਂ ਵੱਜਦੀ ਹੈ
+android-channel-ring-about = ਕੋਈ ਤੁਹਾਨੂੰ ਕਾਲ ਕਰੇ ਤਾਂ ਘੰਟੀ ਵੱਜਦੀ ਹੈ
 
 android-channel-missed = ਮਿਸ ਕਾਲਾਂ
 
-android-channel-missed-about = ਉਹ ਕਾਲਾਂ ਜਿਨ੍ਹਾਂ ਦਾ ਤੁਸੀਂ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ
+android-channel-missed-about = ਜਿਹੜੀਆਂ ਕਾਲਾਂ ਤੁਸੀਂ ਨਹੀਂ ਚੁੱਕੀਆਂ
 
 android-channel-calls = ਕਾਲਾਂ
 
-android-channel-calls-about = ਕਾਲ ਦੌਰਾਨ ਦਿਖਾਈ ਜਾਂਦੀ ਹੈ
+android-channel-calls-about = ਕਾਲ ਦੌਰਾਨ ਦਿਸਦੀ ਹੈ
 
-android-channel-messages = ਸੁਨੇਹੇ
+android-channel-messages = ਮੈਸੇਜ
 
-android-channel-messages-about = ਨਵੇਂ ਸੁਨੇਹਿਆਂ ਦੀਆਂ ਸੂਚਨਾਵਾਂ
+android-channel-messages-about = ਨਵੇਂ ਮੈਸੇਜਾਂ ਦੀਆਂ ਸੂਚਨਾਵਾਂ
 
 android-channel-service = ਬੈਕਗ੍ਰਾਊਂਡ ਸੇਵਾ
 
-android-channel-service-about = ਰੀਅਲ-ਟਾਈਮ ਸੁਨੇਹਿਆਂ ਲਈ Vector ਨੂੰ ਕਨੈਕਟ ਰੱਖਦੀ ਹੈ
+android-channel-service-about = ਮੈਸੇਜ ਤੁਰੰਤ ਮਿਲਣ, ਇਸ ਲਈ Vector ਨੂੰ ਕਨੈਕਟ ਰੱਖਦੀ ਹੈ
 
 android-open-with = ਇਸ ਨਾਲ ਖੋਲ੍ਹੋ
 
@@ -74,10 +74,12 @@ android-biometric-enable = ਬਾਇਓਮੈਟ੍ਰਿਕ ਅਨਲੌਕ ਚ
 
 android-biometric-unlock = Vector ਅਨਲੌਕ ਕਰੋ
 
-android-miniapp-exit = Mini App ਬੰਦ ਕਰੋ
+android-miniapp-exit = ਮਿੰਨੀ ਐਪ ਬੰਦ ਕਰੋ
+android-miniapp-overlay = ਓਵਰਲੇ ਖੋਲ੍ਹੋ
+android-miniapp-reply = ਜਵਾਬ ਦੇਣ ਲਈ ਟੈਪ ਕਰੋ
 
-android-miniapp-resume = Mini App ਉੱਤੇ ਵਾਪਸ ਜਾਓ
+android-miniapp-resume = ਮਿੰਨੀ ਐਪ 'ਤੇ ਵਾਪਸ ਜਾਓ
 
-android-miniapp-crashed = Mini App ਅਚਾਨਕ ਰੁਕ ਗਈ
+android-miniapp-crashed = ਮਿੰਨੀ ਐਪ ਅਚਾਨਕ ਰੁਕ ਗਈ
 
 android-player-crashed = ਪਲੇਅਰ ਅਚਾਨਕ ਰੁਕ ਗਿਆ

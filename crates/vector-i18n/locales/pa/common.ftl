@@ -12,11 +12,12 @@ dialog-open = ਖੋਲ੍ਹੋ
 
 dialog-rename = ਨਾਮ ਬਦਲੋ
 
-dialog-save = ਸੰਭਾਲੋ
+dialog-save = ਸੇਵ ਕਰੋ
+dialog-shift-skip = ਨੁਕਤਾ: Shift ਦਬਾ ਕੇ ਕਲਿੱਕ ਕਰੋ ਤਾਂ ਇਹ ਨਹੀਂ ਪੁੱਛਿਆ ਜਾਵੇਗਾ।
 
 window-minimize = ਛੋਟਾ ਕਰੋ
 
-window-restore = ਮੁੜ ਬਹਾਲ ਕਰੋ
+window-restore = ਪਹਿਲੇ ਆਕਾਰ ਵਿੱਚ ਲਿਆਓ
 
 window-maximize = ਵੱਡਾ ਕਰੋ
 
@@ -24,9 +25,9 @@ window-close = ਬੰਦ ਕਰੋ
 
 help = ਮਦਦ
 
-a11y-web-enable = ਸਕ੍ਰੀਨ ਰੀਡਰ ਸਹਾਇਤਾ ਚਾਲੂ ਕਰੋ
+a11y-web-enable = ਸਕ੍ਰੀਨ ਰੀਡਰ ਲਈ ਸਹੂਲਤ ਚਾਲੂ ਕਰੋ
 
-backend-stopped = ਬੈਕਐਂਡ ਰੁਕ ਗਿਆ
+backend-stopped = Vector ਦਾ ਅੰਦਰੂਨੀ ਪ੍ਰੋਗਰਾਮ ਰੁਕ ਗਿਆ
 
 copied = ਕਾਪੀ ਹੋ ਗਿਆ
 
@@ -38,7 +39,7 @@ copied-app-link = ਐਪ ਲਿੰਕ ਕਾਪੀ ਹੋਇਆ
 
 copy-link = ਲਿੰਕ ਕਾਪੀ ਕਰੋ
 
-save-failed = ਸੰਭਾਲਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+save-failed = ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
 
@@ -46,14 +47,14 @@ cancelled = ਰੱਦ ਕੀਤਾ ਗਿਆ
 
 search = ਖੋਜੋ
 
-copy-id-message = ਸੁਨੇਹਾ ID ਕਾਪੀ ਕਰੋ
-    .done = ਸੁਨੇਹਾ ID ਕਾਪੀ ਹੋਈ
+copy-id-message = ਮੈਸੇਜ ID ਕਾਪੀ ਕਰੋ
+    .done = ਮੈਸੇਜ ID ਕਾਪੀ ਹੋਈ
 
-copy-id-user = ਵਰਤੋਂਕਾਰ ID ਕਾਪੀ ਕਰੋ
-    .done = ਵਰਤੋਂਕਾਰ ID ਕਾਪੀ ਹੋਈ
+copy-id-user = ਯੂਜ਼ਰ ID ਕਾਪੀ ਕਰੋ
+    .done = ਯੂਜ਼ਰ ID ਕਾਪੀ ਹੋਈ
 
-copy-id-role = ਭੂਮਿਕਾ ID ਕਾਪੀ ਕਰੋ
-    .done = ਭੂਮਿਕਾ ID ਕਾਪੀ ਹੋਈ
+copy-id-role = ਰੋਲ ID ਕਾਪੀ ਕਰੋ
+    .done = ਰੋਲ ID ਕਾਪੀ ਹੋਈ
 
 copy-id-community = ਕਮਿਊਨਿਟੀ ID ਕਾਪੀ ਕਰੋ
     .done = ਕਮਿਊਨਿਟੀ ID ਕਾਪੀ ਹੋਈ
@@ -105,5 +106,8 @@ picker-filter-images = ਤਸਵੀਰਾਂ
 picker-filter-image = ਤਸਵੀਰ
 
 picker-filter-audio = ਆਡੀਓ ਫ਼ਾਈਲਾਂ
+picker-filter-program = ਪ੍ਰੋਗਰਾਮ
 
 picker-filter-files = ਫ਼ਾਈਲਾਂ
+select-search = ਖੋਜੋ
+select-no-match = ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ
