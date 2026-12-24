@@ -4396,6 +4396,19 @@ impl Window {
         true
     }
 
+    /// Gives back the tiles of pictures this window no longer shows. Drawing does so as it goes,
+    /// which a window at rest never reaches: call it on a slow timer.
+    pub fn release_unseen_tiles(&mut self) {
+        for image in std::mem::take(&mut self.deferred_drops) {
+            if self.image_on_screen(&image) {
+                self.deferred_drops.push(image);
+            } else {
+                self.release_image(&image);
+            }
+        }
+        self.sweep_animation_tiles(Instant::now());
+    }
+
     /// Packs the atlas onto fewer pages once the window has drawn nothing since the last call:
     /// call it on a slow timer. The pixels move as they are, so nothing needs drawing again.
     pub fn pack_idle_atlas(&mut self) -> bool {
@@ -4449,7 +4462,7 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
-        self.sweep_animation_tiles();
+        self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
@@ -7825,10 +7838,9 @@ impl Window {
     /// more), a copy of pixels the cache holds anyway. One unpainted for a few seconds (an
     /// animation, each frame its own tile, sooner) and absent from the frame on screen gives its
     /// tiles back now; drawn again, it uploads again.
-    fn sweep_animation_tiles(&mut self) {
+    fn sweep_animation_tiles(&mut self, now: Instant) {
         const IDLE: Duration = Duration::from_secs(2);
         const IDLE_STILL: Duration = Duration::from_secs(5);
-        let now = self.last_full_draw;
         if self.anim_painted.is_empty() || now.duration_since(self.anim_swept) < Duration::from_secs(1) {
             return;
         }
@@ -7852,6 +7864,11 @@ impl Window {
             .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
             .collect();
         for (id, frames) in stale {
+            // A compositor layer may be showing it in place of its sprite.
+            if self.rendered_frame.animated.iter().any(|a| a.data.id == id) {
+                self.anim_painted.insert(id, (now, frames));
+                continue;
+            }
             let keys: Vec<AtlasKey> = (0..frames)
                 .map(|frame_index| RenderImageParams { image_id: id, frame_index }.into())
                 .collect();
