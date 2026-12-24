@@ -1,22 +1,23 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
 dialog-okay = ठीक है
-dialog-confirm = पक्का करें
+dialog-confirm = पुष्टि करें
 dialog-cancel = रद्द करें
 dialog-close = बंद करें
 dialog-open = खोलें
 dialog-rename = नाम बदलें
 dialog-save = सेव करें
+dialog-shift-skip = टिप: अगली बार बिना पूछे करना हो, तो Shift दबाकर क्लिक करें।
 
 window-minimize = छोटा करें
-window-restore = रीस्टोर करें
+window-restore = पहले जैसा करें
 window-maximize = बड़ा करें
 window-close = बंद करें
 help = मदद
 
 a11y-web-enable = स्क्रीन रीडर सपोर्ट चालू करें
 
-backend-stopped = बैकएंड बंद हो गया
+backend-stopped = ऐप का बैकएंड बंद हो गया
 
 copied = कॉपी हो गया
 copied-link = लिंक कॉपी हो गया
@@ -63,8 +64,8 @@ time-weeks = { $count ->
    *[other] { $count } हफ़्ते
 }
 
-countdown-days = { $days } दिन { $hours } घं
-countdown-hours = { $hours } घं { $minutes } मि
+countdown-days = { $days } दिन { $hours } घं.
+countdown-hours = { $hours } घं. { $minutes } मि.
 
 main-menu-pin = मुख्य मेन्यू में पिन करें
 main-menu-unpin = अनपिन करें
@@ -78,4 +79,7 @@ community-unnamed = कम्युनिटी
 picker-filter-images = तस्वीरें
 picker-filter-image = तस्वीर
 picker-filter-audio = ऑडियो फ़ाइलें
+picker-filter-program = प्रोग्राम
 picker-filter-files = फ़ाइलें
+select-search = खोजें
+select-no-match = कुछ नहीं मिला

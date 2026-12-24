@@ -11,6 +11,6 @@ popout-transcribe = ट्रांसक्राइब करें
 popout-songs = गाने
 popout-songs-hide = गाने छिपाएँ
 popout-show-video = वीडियो दिखाएँ
-popout-sound-only = सिर्फ़ आवाज़
+popout-sound-only = सिर्फ़ ऑडियो
 popout-show-in-chat = चैट में दिखाएँ
 popout-close = बंद करें

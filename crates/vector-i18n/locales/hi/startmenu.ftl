@@ -21,7 +21,7 @@ start-kind-miniapp = मिनी ऐप
 start-kind-community = कम्युनिटी
 start-kind-you = आप
 start-kind-person = व्यक्ति
-start-kind-not-member = एक कम्युनिटी जिसमें आप नहीं हैं
+start-kind-not-member = ऐसी कम्युनिटी जिसमें आप नहीं हैं
 
 ## Names for pins
 
@@ -42,7 +42,7 @@ start-add-pins = पिन जोड़ें
 start-no-results = <b>“{ $query }”</b> के लिए कोई नतीजा नहीं
     .hint = कोई नाम, कम्युनिटी, मिनी ऐप या सेटिंग आज़माएँ।
     .action = ऐप स्टोर में खोजें
-start-nothing-to-pin = <b>“{ $query }”</b> नाम का पिन करने लायक कुछ नहीं
+start-nothing-to-pin = पिन करने के लिए <b>“{ $query }”</b> नाम का कुछ नहीं मिला
     .hint = कोई मिनी ऐप, चैट, कम्युनिटी या सेटिंग्स की कोई जगह पिन करें।
 start-message = मैसेज
 
@@ -54,26 +54,26 @@ start-view-list = लिस्ट
 start-view-grid = ग्रिड
 start-mute = म्यूट करें
 start-unmute = अनम्यूट करें
-start-deafen = डीफ़न करें
-start-undeafen = अनडीफ़न करें
-start-input-device = इनपुट डिवाइस
-start-output-device = आउटपुट डिवाइस
+start-deafen = साउंड बंद करें
+start-undeafen = साउंड चालू करें
+start-input-device = माइक
+start-output-device = स्पीकर
 
 ## A pin's menu, and folders of pins
 
 start-open = खोलें
-start-ungroup = ग्रुप हटाएँ
-start-details = विवरण देखें
+start-ungroup = फ़ोल्डर हटाकर सब अलग करें
+start-details = जानकारी देखें
 start-move-out = फ़ोल्डर से बाहर ले जाएँ
 start-copy-link = लिंक कॉपी करें
 start-unpin = अनपिन करें
 start-folder-rename = फ़ोल्डर का नाम बदलें
-start-pins-syncing = आपके पिन अभी सिंक हो रहे हैं, थोड़ी देर में दोबारा कोशिश करें
+start-pins-syncing = आपके पिन अभी सिंक हो रहे हैं, थोड़ी देर में फिर कोशिश करें
 start-not-member = आप इस कम्युनिटी में नहीं हैं
-start-unsupported = यह पिन कुछ ऐसा खोलता है जो इस बिल्ड में अभी नहीं है
-start-resize-tip = आकार बदलने के लिए ड्रैग करें (रीसेट के लिए डबल-क्लिक)
+start-unsupported = यह पिन जो खोलता है, वह इस बिल्ड में अभी नहीं है
+start-resize-tip = साइज़ बदलने के लिए खींचें (पहले जैसा करने के लिए डबल-क्लिक करें)
 start-folder-colour = रंग
-start-folder-grey = स्लेटी
+start-folder-grey = ग्रे
 start-folder-name = फ़ोल्डर का नाम
 start-folder-red = लाल
 start-folder-orange = नारंगी
@@ -83,4 +83,4 @@ start-folder-teal = टील
 start-folder-blue = नीला
 start-folder-purple = बैंगनी
 start-folder-pink = गुलाबी
-start-communities-syncing = आपकी कम्युनिटी अभी सिंक हो रही हैं, थोड़ी देर में दोबारा कोशिश करें
+start-communities-syncing = आपकी कम्युनिटी अभी सिंक हो रही हैं, थोड़ी देर में फिर कोशिश करें

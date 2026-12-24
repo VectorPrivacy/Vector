@@ -5,34 +5,34 @@
 file-not-sent = भेजा नहीं गया
 file-sending = भेजा जा रहा है…
 file-spoiler = स्पॉइलर
-file-accept-to-view = देखने के लिए स्वीकार करें
+file-accept-to-view = देखने के लिए रिक्वेस्ट स्वीकार करें
 
 ## Downloading
 
-file-unavailable = फ़ाइल उपलब्ध नहीं
-file-download-failed = डाउनलोड नहीं हुआ
+file-unavailable = फ़ाइल उपलब्ध नहीं है
+file-download-failed = डाउनलोड नहीं हो सका
 file-resume-download = डाउनलोड फिर शुरू करें
 file-download = डाउनलोड करें
 file-download-type = { $type } डाउनलोड करें
-file-gone = डिलीट हो गई, या सर्वर से खो गई
-file-tap-retry = दोबारा कोशिश के लिए टैप करें
+file-gone = डिलीट कर दी गई, या सर्वर पर नहीं रही
+file-tap-retry = फिर कोशिश के लिए टैप करें
 file-resume-note = डाउनलोड फिर शुरू करें · { $progress }
 file-resume-done = { $progress } पूरा
 file-unknown-size = साइज़ पता नहीं
-file-failed-retry = विफल: { $reason } · दोबारा कोशिश के लिए टैप करें
-file-failed = विफल: { $reason }
+file-failed-retry = नहीं हो सका: { $reason } · फिर कोशिश के लिए टैप करें
+file-failed = नहीं हो सका: { $reason }
 
 ## Why a download failed, after "Failed:"
 
 file-why-missing = सर्वर पर नहीं है ({ $code })
-file-why-refused = सर्वर ने मना कर दिया ({ $code })
-file-why-busy = सर्वर व्यस्त है, बाद में कोशिश करें
+file-why-refused = सर्वर ने देने से मना कर दिया ({ $code })
+file-why-busy = सर्वर अभी व्यस्त है, थोड़ी देर बाद कोशिश करें
 file-why-down = सर्वर बंद है ({ $code })
-file-why-timeout = सर्वर ने बहुत देर लगाई
-file-why-unreachable = सर्वर तक नहीं पहुँच सके
+file-why-timeout = सर्वर ने जवाब देने में बहुत देर लगा दी
+file-why-unreachable = सर्वर से संपर्क नहीं हो सका
 file-tap-to-load = लोड करने के लिए टैप करें · { $host }
-file-unavailable-gone = उपलब्ध नहीं · डिलीट हो गई, या सर्वर से खो गई
-file-download-failed-retry = डाउनलोड नहीं हुआ · दोबारा कोशिश के लिए टैप करें
+file-unavailable-gone = उपलब्ध नहीं · डिलीट कर दी गई, या सर्वर पर नहीं रही
+file-download-failed-retry = डाउनलोड नहीं हो सका · फिर कोशिश के लिए टैप करें
 file-kind-size = { $kind } — { $size }
 
 ## A Mini App someone shared, and who is in it
@@ -47,18 +47,18 @@ file-app-online = { $count ->
 
 ## Why a download stopped
 
-file-too-large-to-hold = इतनी बड़ी फ़ाइल सेव किए बिना रखी नहीं जा सकती
+file-too-large-to-hold = इतनी बड़ी फ़ाइल सेव किए बिना नहीं खोली जा सकती
 file-already-downloading = यह फ़ाइल पहले से डाउनलोड हो रही है
-file-memory-full = इसे दिखाने के लिए बहुत ज़्यादा मीडिया खुला है
+file-memory-full = बहुत सारे फ़ोटो-वीडियो खुले हैं, इसलिए यह नहीं दिखाया जा सकता
 
 ## Saving a file out of Vector
 
 file-not-on-device = यह फ़ाइल अब इस डिवाइस पर नहीं है
 file-save-failed = फ़ाइल सेव नहीं हो सकी: { $error }
-file-save-mismatch = फ़ाइल सेव नहीं हो सकी: वह भेजी गई फ़ाइल जैसी नहीं पढ़ी गई
+file-save-mismatch = फ़ाइल सेव नहीं हो सकी: सेव हुई फ़ाइल असली जैसी नहीं निकली
 
 ## Sending a file
 
-file-empty = फ़ाइल ख़ाली है (0 बाइट)
-file-metadata-failed = फ़ाइल का मेटाडेटा पढ़ने में विफल: { $error }
-file-read-failed = फ़ाइल पढ़ी नहीं जा सकी: { $error }
+file-empty = फ़ाइल खाली है (0 बाइट)
+file-metadata-failed = फ़ाइल की जानकारी पढ़ी नहीं जा सकी: { $error }
+file-read-failed = फ़ाइल नहीं पढ़ी जा सकी: { $error }

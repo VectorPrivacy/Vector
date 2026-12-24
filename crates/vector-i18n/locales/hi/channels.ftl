@@ -13,14 +13,14 @@ channel-duplicating = कॉपी बन रही है…
 
 ## The form. Field labels are shown in capitals.
 
-channel-type = चैनल का प्रकार
+channel-type = चैनल का टाइप
 channel-type-text = टेक्स्ट
-    .desc = मैसेज, तस्वीरें और फ़ाइलें
+    .desc = मैसेज, इमेज और फ़ाइलें
 channel-type-voice = वॉइस
-    .desc = वॉइस और वीडियो पर साथ बैठकर बातें करें
+    .desc = वॉइस और वीडियो पर गपशप करें
 channel-name = चैनल का नाम
 channel-category-name = कैटेगरी का नाम
-channel-duplicate-note = वही सेटिंग्स और अनुमतियाँ, पर इतिहास नया।
+channel-duplicate-note = सेटिंग्स और अनुमतियाँ वही, हिस्ट्री एकदम नई।
 channel-private = प्राइवेट चैनल
 channel-private-text = इसे सिर्फ़ वही सदस्य और रोल देख सकते हैं जिन्हें आप अनुमति दें।
 channel-private-voice = इसमें सिर्फ़ वही सदस्य और रोल जुड़ सकते हैं जिन्हें आप अनुमति दें।

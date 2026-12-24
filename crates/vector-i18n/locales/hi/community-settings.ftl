@@ -27,16 +27,17 @@ community-settings-section-voice-relays = वॉइस रिले
 community-settings-section-ban-list = बैन किए गए सदस्य
     .keys = बैन बैन किए गए अनबैन ब्लॉक हटाए गए bans banned unban blocked removed
 community-settings-section-audit-list = ऑडिट लॉग
-    .keys = ऑडिट लॉग इतिहास बदलाव कार्रवाई किसने कब रिकॉर्ड audit log history changes actions who when record
+    .keys = ऑडिट लॉग हिस्ट्री इतिहास बदलाव कार्रवाई किसने कब रिकॉर्ड audit log history changes actions who when record
 
 ## Checking a relay address as it's added
 
-community-settings-relay-invalid = यह रिले का पता नहीं है।
-community-settings-relay-scheme = wss:// इस्तेमाल करें, या .onion या .i2p पते के लिए ws://।
-community-settings-relay-listed = यह रिले पहले से लिस्ट में है।
-community-settings-voice-relay-scheme = वॉइस रिले एक https:// पता होता है।
+community-settings-relay-invalid = यह किसी रिले का पता नहीं है।
+community-settings-relay-scheme = wss:// लगाएँ। .onion या .i2p पते के लिए ws:// चलेगा।
+community-settings-relay-listed = यह रिले लिस्ट में पहले से है।
+community-settings-voice-relay-scheme = वॉइस रिले का पता https:// से शुरू होता है।
 community-settings-voice-relays-max = { $count ->
-   *[other] अधिकतम { $count } वॉइस रिले।
+    [one] ज़्यादा से ज़्यादा { $count } वॉइस रिले जोड़ सकते हैं।
+   *[other] ज़्यादा से ज़्यादा { $count } वॉइस रिले जोड़ सकते हैं।
 }
 
 ## Overview
@@ -49,36 +50,36 @@ community-settings-change-banner = बैनर बदलें
 community-settings-remove = हटाएँ
 community-settings-remove-banner = बैनर हटाएँ
 community-settings-name = कम्युनिटी का नाम
-community-settings-icon-hint = आइकन रेल पर और हर इन्वाइट के पास दिखता है। चौकोर इमेज सबसे अच्छी क्रॉप होती हैं।
+community-settings-icon-hint = आइकन कम्युनिटी बार में और हर इन्वाइट के साथ दिखता है। चौकोर इमेज सबसे अच्छी लगती है।
 community-settings-description-hint = यह कम्युनिटी किस बारे में है
 community-settings-system-messages = जुड़ने और छोड़ने के मैसेज
-community-settings-system-messages-hint = प्राइवेट चैनल में सिर्फ़ वही सदस्य उन्हें देखते हैं जो उसे पढ़ सकते हैं।
-community-settings-landing = नए सदस्य कहाँ से शुरू करें
-community-settings-landing-hint = जुड़ने के बाद पहले यही खुलता है, जब तक वे कोई दूसरा चैनल नहीं चुनते।
-community-settings-landing-first = पहला चैनल जो वे पढ़ सकें
+community-settings-system-messages-hint = प्राइवेट चैनल में ये मैसेज सिर्फ़ उन्हीं सदस्यों को दिखते हैं जो वह चैनल पढ़ सकते हैं।
+community-settings-landing = नए सदस्यों का पहला चैनल
+community-settings-landing-hint = जुड़ने के बाद सबसे पहले यही चैनल खुलता है, जब तक वे कोई और चैनल न चुनें।
+community-settings-landing-first = पहला चैनल जिसे वे पढ़ सकते हैं
 community-settings-system-messages-off = बंद
 
 ## Relays
 
-community-settings-auth-tip = AUTH का मतलब
+community-settings-auth-tip = AUTH का क्या मतलब है
 community-settings-add = जोड़ें
-community-settings-no-relays = इस कम्युनिटी के लिए कोई रिले दर्ज नहीं है।
-community-settings-iroh-relays = n0 के चलाए iroh के सार्वजनिक रिले इस्तेमाल हो रहे हैं।
+community-settings-no-relays = इस कम्युनिटी के लिए अभी कोई रिले सेट नहीं है।
+community-settings-iroh-relays = iroh के पब्लिक रिले इस्तेमाल हो रहे हैं, जिन्हें n0 चलाता है।
 community-settings-learn-more = और जानें
-community-settings-relays-lede = इस कम्युनिटी का हर मैसेज, चैनल और सदस्य सूची इन्हीं रिले पर रहती है, एंड-टू-एंड एन्क्रिप्टेड।
-community-settings-relays-hint = नए रिले को जाँचा जाता है और किसी के वहाँ जाने से पहले उसे इस कम्युनिटी का पूरा इतिहास दिया जाता है, और पुराने रिले सदस्यों को बताते हैं कि सब कहाँ गए।
-community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = वॉइस चैनल इन रिले से जुड़ते हैं, एंड-टू-एंड एन्क्रिप्टेड। हर रिले देखता है कि कॉल करने वाले कहाँ से जुड़ रहे हैं।
+community-settings-relays-lede = इस कम्युनिटी के सारे मैसेज, चैनल और सदस्यों की लिस्ट इन्हीं रिले पर रहते हैं और एंड-टू-एंड एन्क्रिप्टेड होते हैं।
+community-settings-relays-hint = नए रिले की पहले जाँच होती है और कम्युनिटी की पूरी हिस्ट्री उस पर कॉपी की जाती है। उसके बाद ही सब वहाँ जाते हैं, और पुराने रिले सदस्यों को नई जगह बता देते हैं।
+community-settings-relay-auth = AUTH
+community-settings-voice-relays-lede = वॉइस चैनल इन्हीं रिले के ज़रिए जुड़ते हैं और एंड-टू-एंड एन्क्रिप्टेड होते हैं। हर रिले को यह दिखता है कि लोग कहाँ से कनेक्ट कर रहे हैं।
 
 ## Bans
 
-community-settings-no-matches = कोई मिलान नहीं।
-community-settings-no-bans = इस कम्युनिटी से किसी को बैन नहीं किया गया है।
+community-settings-no-matches = कुछ नहीं मिला।
+community-settings-no-bans = इस कम्युनिटी में किसी पर बैन नहीं है।
 community-settings-select-all = सभी चुनें ({ $count })
-community-settings-deselect-all = सभी चुनाव हटाएँ ({ $count })
-community-settings-select-matches = मिलान वाले चुनें ({ $count })
-community-settings-deselect-matches = मिलान वाले हटाएँ ({ $count })
-community-settings-bans-lede = बैन किया गया सदस्य इस कम्युनिटी में हर जगह म्यूट हो जाता है और अनबैन होने तक दोबारा नहीं जुड़ सकता।
+community-settings-deselect-all = किसी को न चुनें ({ $count })
+community-settings-select-matches = जो मिले उन्हें चुनें ({ $count })
+community-settings-deselect-matches = जो मिले उन्हें न चुनें ({ $count })
+community-settings-bans-lede = बैन किए गए सदस्य इस कम्युनिटी में कहीं कुछ नहीं भेज सकते और अनबैन होने तक दोबारा जुड़ भी नहीं सकते।
 community-settings-bans-count = { $max } में से { $count }
 community-settings-unban-all = सभी को अनबैन करें
 community-settings-unban = { $count } को अनबैन करें
@@ -87,61 +88,61 @@ community-settings-selected = { $count ->
     [one] { $count } सदस्य चुना गया
    *[other] { $count } सदस्य चुने गए
 }
-community-settings-clear = साफ़ करें
+community-settings-clear = सिलेक्शन हटाएँ
 
 ## Audit Log
 
-community-settings-audit-reading = इस कम्युनिटी का इतिहास पढ़ा जा रहा है…
+community-settings-audit-reading = इस कम्युनिटी की हिस्ट्री पढ़ी जा रही है…
 community-settings-audit-empty = यहाँ अभी तक कुछ नहीं हुआ है।
 community-settings-show-more = और दिखाएँ
-community-settings-audit-compacted = किसी ऐसे कुंजी-रोटेशन से पहले का कुछ इतिहास, जिसमें यह डिवाइस शामिल नहीं था, वापस नहीं पढ़ा जा सकता।
+community-settings-audit-compacted = पिछली बार एन्क्रिप्शन कीज़ बदले जाने से पहले की कुछ हिस्ट्री यहाँ नहीं पढ़ी जा सकती, क्योंकि उस समय यह डिवाइस कम्युनिटी में नहीं था।
 community-settings-sync-report = सिंक रिपोर्ट
-community-settings-refresh = रीफ़्रेश
-community-settings-audit-lede = इस कम्युनिटी में हुआ हर बदलाव, जिसने किया उसके हस्ताक्षर के साथ।
+community-settings-refresh = रीफ़्रेश करें
+community-settings-audit-lede = इस कम्युनिटी में हुआ हर बदलाव, उसे करने वाले के डिजिटल सिग्नेचर के साथ।
 
 ## The save bar
 
 community-settings-saving-progress = सेव हो रहा है { $percent }%
 community-settings-saving = सेव हो रहा है...
-community-settings-save-before-closing = बंद करने से पहले बदलाव सेव या रीसेट करें
+community-settings-save-before-closing = बंद करने से पहले अपने बदलाव सेव या रीसेट करें
 community-settings-unsaved = आपके बदलाव सेव नहीं हुए हैं
-community-settings-reset = रीसेट
+community-settings-reset = रीसेट करें
 community-settings-save = बदलाव सेव करें
 
 community-settings-unnamed = कम्युनिटी
 
 ## Sync Report
 
-community-settings-report-reading = कंट्रोल प्लेन पढ़ा जा रहा है…
-community-settings-report-flagged = देखने लायक
+community-settings-report-reading = कम्युनिटी का कंट्रोल डेटा पढ़ा जा रहा है…
+community-settings-report-flagged = इन पर ध्यान दें
 community-settings-report-full = पूरी रिपोर्ट
-community-settings-report-lede = यह डिवाइस कम्युनिटी को कैसे पढ़ता है। सिर्फ़ वर्शन और छोटी ID, शेयर करना सुरक्षित है।
+community-settings-report-lede = यह डिवाइस कम्युनिटी को किस हाल में देख रहा है। इसमें सिर्फ़ वर्शन और छोटी ID हैं, इसलिए इसे शेयर करना सुरक्षित है।
 community-settings-report-close = बंद करें
 community-settings-report-copy = रिपोर्ट कॉपी करें
 
 ## Leaving or deleting a community
 
-community-settings-not-deleted = डिलीट नहीं हुई
-community-settings-not-deleted-text = नाम मेल नहीं खाया, इसलिए कुछ नहीं बदला गया।
+community-settings-not-deleted = कम्युनिटी डिलीट नहीं हुई
+community-settings-not-deleted-text = नाम मेल नहीं खाया, इसलिए कुछ नहीं बदला।
 community-settings-delete-failed = डिलीट नहीं हो सकी
-community-settings-leave-failed = छोड़ नहीं सके
+community-settings-leave-failed = कम्युनिटी छोड़ी नहीं जा सकी
 
 ## Relays
 
 community-settings-auth-title = यह रिले AUTH इस्तेमाल करता है
-community-settings-auth-text = AUTH रिले हर ऐप से उसकी Nostr कुंजी से साइन इन करवाते हैं। Vector आपके रूप में साइन इन करता है, इसलिए रिले हर बार कनेक्ट होने पर आपके npub को इस कम्युनिटी से जोड़ सकता है। AUTH के बिना रिले इस कम्युनिटी को सिर्फ़ Concord की गुमनाम कुंजियों से देखता है।
+community-settings-auth-text = AUTH रिले हर ऐप से Nostr अकाउंट से साइन इन करने को कहते हैं। Vector आपके अकाउंट से साइन इन करता है, इसलिए हर बार कनेक्ट होने पर रिले जान सकता है कि आपका npub इस कम्युनिटी में है। AUTH न हो, तो रिले को इस कम्युनिटी की सिर्फ़ Concord वाली गुमनाम कीज़ दिखती हैं।
 
     तेज़ कनेक्शन और ज़्यादा प्राइवेसी के लिए बिना AUTH वाले रिले इस्तेमाल करें।
-community-settings-relays-max = अधिकतम { $max } रिले।
-community-settings-relays-checking = नए रिले जाँचे जा रहे हैं
-community-settings-relay-refused = यह रिले कम्युनिटी को होस्ट नहीं कर सकता
-community-settings-relay-cant-hold = { $relay } इस कम्युनिटी को नहीं रख सकता।
+community-settings-relays-max = ज़्यादा से ज़्यादा { $max } रिले।
+community-settings-relays-checking = नए रिले की जाँच हो रही है
+community-settings-relay-refused = इस रिले पर कम्युनिटी नहीं रखी जा सकती
+community-settings-relay-cant-hold = { $relay } पर यह कम्युनिटी नहीं रखी जा सकती।
 community-settings-move-title = कम्युनिटी को ले जाने से पहले
 community-settings-move-text = { $cautions }<br><br>फिर भी ले जाएँ?
 community-settings-move-anyway = फिर भी ले जाएँ
-community-settings-moving = नए रिले पर ले जाया जा रहा है
-community-settings-moved = सब लोग कम्युनिटी के साथ उसके नए रिले पर आ जाएँगे
-community-settings-moved-gaps = ले जाया गया, कुछ कमियों के साथ
+community-settings-moving = कम्युनिटी नए रिले पर जा रही है
+community-settings-moved = सब लोग अपने आप कम्युनिटी के नए रिले पर पहुँच जाएँगे
+community-settings-moved-gaps = कम्युनिटी नए रिले पर पहुँच गई, पर कुछ चीज़ें छूट गईं
 community-settings-unban-failed = अनबैन नहीं हो सका
 community-settings-report-copied = सिंक रिपोर्ट कॉपी हो गई
 community-settings-report-unread = रिपोर्ट पढ़ी नहीं जा सकी।
@@ -149,22 +150,22 @@ community-settings-audit-unread = ऑडिट लॉग पढ़ा नही�
 
 ## What could go wrong moving to these relays
 
-community-settings-caution-throttled = { $relays } ने टेस्ट इवेंट की एक छोटी बौछार को धीमा कर दिया। रेट-लिमिट वाले रिले पर कम्युनिटी व्यस्त होने पर पोस्ट गँवा सकती है और सिंक से बाहर हो सकती है।
+community-settings-caution-throttled = { $relays } ने एक साथ भेजे गए कुछ टेस्ट इवेंट की रफ़्तार घटा दी। रेट लिमिट वाले रिले पर, कम्युनिटी में हलचल बढ़ने पर कुछ पोस्ट छूट सकती हैं और सिंक बिगड़ सकता है।
 community-settings-caution-tor = { $count ->
-    [one] { $relays } सिर्फ़ Tor से पहुँचा जा सकता है। Vector को Standard या I2P से इस्तेमाल करने वाले सदस्य उस तक नहीं पहुँच पाएँगे।
-   *[other] { $relays } सिर्फ़ Tor से पहुँचे जा सकते हैं। Vector को Standard या I2P से इस्तेमाल करने वाले सदस्य उन तक नहीं पहुँच पाएँगे।
+    [one] { $relays } तक सिर्फ़ Tor से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या I2P पर चलाते हैं, वे इस तक नहीं पहुँच पाएँगे।
+   *[other] { $relays } तक सिर्फ़ Tor से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या I2P पर चलाते हैं, वे इन तक नहीं पहुँच पाएँगे।
 }
 community-settings-caution-tor-last = { $count ->
-    [one] { $relays } सिर्फ़ Tor से पहुँचा जा सकता है। Vector को Standard या I2P से इस्तेमाल करने वाले सदस्य उस तक नहीं पहुँच पाएँगे, और कोई दूसरा रिले न बचने पर वे यह कम्युनिटी खो देंगे।
-   *[other] { $relays } सिर्फ़ Tor से पहुँचे जा सकते हैं। Vector को Standard या I2P से इस्तेमाल करने वाले सदस्य उन तक नहीं पहुँच पाएँगे, और कोई दूसरा रिले न बचने पर वे यह कम्युनिटी खो देंगे।
+    [one] { $relays } तक सिर्फ़ Tor से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या I2P पर चलाते हैं, वे इस तक नहीं पहुँच पाएँगे। कोई और रिले भी नहीं बचा है, इसलिए उनसे यह कम्युनिटी छूट जाएगी।
+   *[other] { $relays } तक सिर्फ़ Tor से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या I2P पर चलाते हैं, वे इन तक नहीं पहुँच पाएँगे। कोई और रिले भी नहीं बचा है, इसलिए उनसे यह कम्युनिटी छूट जाएगी।
 }
 community-settings-caution-i2p = { $count ->
-    [one] { $relays } सिर्फ़ I2P से पहुँचा जा सकता है। Vector को Standard या Tor से इस्तेमाल करने वाले सदस्य उस तक नहीं पहुँच पाएँगे।
-   *[other] { $relays } सिर्फ़ I2P से पहुँचे जा सकते हैं। Vector को Standard या Tor से इस्तेमाल करने वाले सदस्य उन तक नहीं पहुँच पाएँगे।
+    [one] { $relays } तक सिर्फ़ I2P से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या Tor पर चलाते हैं, वे इस तक नहीं पहुँच पाएँगे।
+   *[other] { $relays } तक सिर्फ़ I2P से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या Tor पर चलाते हैं, वे इन तक नहीं पहुँच पाएँगे।
 }
 community-settings-caution-i2p-last = { $count ->
-    [one] { $relays } सिर्फ़ I2P से पहुँचा जा सकता है। Vector को Standard या Tor से इस्तेमाल करने वाले सदस्य उस तक नहीं पहुँच पाएँगे, और कोई दूसरा रिले न बचने पर वे यह कम्युनिटी खो देंगे।
-   *[other] { $relays } सिर्फ़ I2P से पहुँचे जा सकते हैं। Vector को Standard या Tor से इस्तेमाल करने वाले सदस्य उन तक नहीं पहुँच पाएँगे, और कोई दूसरा रिले न बचने पर वे यह कम्युनिटी खो देंगे।
+    [one] { $relays } तक सिर्फ़ I2P से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या Tor पर चलाते हैं, वे इस तक नहीं पहुँच पाएँगे। कोई और रिले भी नहीं बचा है, इसलिए उनसे यह कम्युनिटी छूट जाएगी।
+   *[other] { $relays } तक सिर्फ़ I2P से पहुँचा जा सकता है। जो सदस्य Vector को स्टैंडर्ड या Tor पर चलाते हैं, वे इन तक नहीं पहुँच पाएँगे। कोई और रिले भी नहीं बचा है, इसलिए उनसे यह कम्युनिटी छूट जाएगी।
 }
 
 ## Changing a community's icon or banner

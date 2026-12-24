@@ -21,52 +21,52 @@ channel-menu-delete-category = कैटेगरी डिलीट करे�
 
 ## Leaving or deleting a community
 
-community-delete-title = यह कम्युनिटी डिलीट करें?
-community-delete-text = यह "<b>{ $name }</b>" को आपके समेत सबके लिए हमेशा के लिए खत्म कर देता है। कोई नया मैसेज नहीं भेजा जा सकेगा और कोई दोबारा नहीं जुड़ सकेगा। लोग अपने पुराने मैसेज फिर भी डिलीट कर सकते हैं। इसे पहले जैसा नहीं किया जा सकता।<br><br>पुष्टि के लिए कम्युनिटी का नाम लिखें:
-community-leave-text = "<b>{ $name }</b>" छोड़ें? दोबारा जुड़ने के लिए आपको नया इन्वाइट चाहिए होगा।
+community-delete-title = यह कम्युनिटी डिलीट करनी है?
+community-delete-text = “<b>{ $name }</b>” आपके समेत सबके लिए हमेशा के लिए बंद हो जाएगी। इसके बाद कोई नया मैसेज नहीं भेज सकेगा और कोई दोबारा नहीं जुड़ सकेगा। लोग अपने पुराने मैसेज तब भी डिलीट कर सकेंगे। यह फ़ैसला वापस नहीं लिया जा सकता।<br><br>पुष्टि के लिए कम्युनिटी का नाम लिखें:
+community-leave-text = “<b>{ $name }</b>” को छोड़ना है? दोबारा जुड़ने के लिए नया इन्वाइट चाहिए होगा।
 
 ## A member posting without a membership on record
 
-community-departed-title = छोड़ चुका सदस्य
-community-departed-text = इन्होंने कम्युनिटी छोड़ दी या इन्हें हटा दिया गया, फिर भी ये पोस्ट कर रहे हैं। यह संदिग्ध हो सकता है, इन पर नज़र रखें।
-community-unannounced-title = बिना घोषणा वाला सदस्य
-community-unannounced-text = ये बिना कभी जॉइन इवेंट पब्लिश किए जुड़े और पोस्ट कर रहे हैं। यह संदिग्ध हो सकता है, इन पर नज़र रखें।
+community-departed-title = कम्युनिटी छोड़ चुके सदस्य
+community-departed-text = ये कम्युनिटी छोड़ चुके हैं या हटाए जा चुके हैं, फिर भी इनकी पोस्ट आ रही हैं। यह गड़बड़ का इशारा हो सकता है, इन पर नज़र रखें।
+community-unannounced-title = बिना सूचना जुड़े सदस्य
+community-unannounced-text = इनके जुड़ने की कोई सूचना नहीं आई, फिर भी इनकी पोस्ट आ रही हैं। यह गड़बड़ का इशारा हो सकता है, इन पर नज़र रखें।
 
 community-private-channel = प्राइवेट चैनल
 community-name-placeholder = कम्युनिटी का नाम
-community-description-placeholder = लोगों को बताएँ कि सब यहाँ क्यों हैं
+community-description-placeholder = बताएँ कि यह कम्युनिटी किस लिए है
 
 ## Setting a nickname in a community
 
 community-nickname-title = निकनेम बदलें
 community-nickname-title-other = { $name } का निकनेम बदलें
 community-nickname-placeholder = निकनेम
-community-nickname-text-mine = इस कम्युनिटी में सब इसे देखते हैं। अपने असली नाम से जाने जाने के लिए इसे खाली छोड़ें।
-community-nickname-text-theirs = इस कम्युनिटी में सब इसे देखते हैं। उनके अपने नाम से जाने जाने के लिए इसे खाली छोड़ें।
+community-nickname-text-mine = यह इस कम्युनिटी में सबको दिखता है। अपना आम नाम ही रखना हो, तो इसे खाली छोड़ दें।
+community-nickname-text-theirs = यह इस कम्युनिटी में सबको दिखता है। इनका अपना नाम ही रखना हो, तो इसे खाली छोड़ दें।
 community-nickname-failed = निकनेम सेट नहीं हो सका
 
 ## Joining
 
-community-invalid-invite = अमान्य इन्वाइट
+community-invalid-invite = इन्वाइट सही नहीं है
 community-invalid-invite-text = यह इन्वाइट लिंक लोड नहीं हो सका।
 community-invalid-invite-why = यह इन्वाइट लिंक लोड नहीं हो सका।
 
     { $error }
 community-invite-loading = कम्युनिटी इन्वाइट लोड हो रहा है…
-community-join-title = { $name } से जुड़ें?
-community-join-text = आपको { $name } से जुड़ने का इन्वाइट मिला है।
-community-joining = { $name } से जुड़ रहे हैं…
-community-join-failed = जुड़ नहीं सके
-community-join-refused = जुड़ नहीं सके
-community-removed-by-admin = आपको एडमिन ने इस कम्युनिटी से हटा दिया
-community-move-failed = इसे ले जा नहीं सके
+community-join-title = { $name } जॉइन करें?
+community-join-text = आपको { $name } का इन्वाइट मिला है।
+community-joining = { $name } में जुड़ रहे हैं…
+community-join-failed = कम्युनिटी जॉइन नहीं हो सकी
+community-join-refused = कम्युनिटी जॉइन नहीं हो सकी
+community-removed-by-admin = एक एडमिन ने आपको इस कम्युनिटी से हटा दिया है
+community-move-failed = इसकी जगह नहीं बदली जा सकी
 
 ## Opening a go link
 
-go-broken = यह लिंक टूटा हुआ है
+go-broken = यह लिंक काम नहीं कर रहा
 go-not-member = आप इस कम्युनिटी में नहीं हैं
-go-channel-unavailable = वह चैनल आपके लिए उपलब्ध नहीं है
-go-message-deleted = वह मैसेज डिलीट कर दिया गया था
+go-channel-unavailable = आपके पास उस चैनल का एक्सेस नहीं है
+go-message-deleted = वह मैसेज डिलीट हो चुका है
 go-message-not-yet = वह मैसेज अभी इस डिवाइस पर नहीं है
 go-message-missing = वह मैसेज इस डिवाइस पर नहीं है
 
@@ -76,9 +76,9 @@ community-channel-invite = लोगों को इन्वाइट कर�
 community-channel-edit = चैनल एडिट करें
 community-channel-chat = चैट खोलें
 community-add-channel-to = { $category } में चैनल जोड़ें
-community-chat-options = चैट विकल्प
-community-details-hide = विवरण छिपाएँ
-community-details-show = विवरण दिखाएँ
+community-chat-options = चैट के विकल्प
+community-details-hide = जानकारी छिपाएँ
+community-details-show = जानकारी दिखाएँ
 community-member-count = { $count ->
     [one] { $count } सदस्य
    *[other] { $count } सदस्य
@@ -86,8 +86,8 @@ community-member-count = { $count ->
 
 ## Unread hints
 
-community-unread-messages = अपठित मैसेज
-community-unread-mentions = अपठित मेंशन
+community-unread-messages = बिना पढ़े मैसेज
+community-unread-mentions = बिना पढ़े मेंशन
 
 ## The member list
 
@@ -95,11 +95,11 @@ community-section-admin = एडमिन
 community-section-members = सदस्य
 community-owner = ओनर
 community-bot = बॉट
-community-departed = छोड़ने के बाद पोस्ट कर रहे हैं
-community-unannounced = जुड़ने की घोषणा कभी नहीं की
+community-departed = छोड़ने के बाद भी पोस्ट आ रही हैं
+community-unannounced = जुड़ने की सूचना कभी नहीं आई
 community-members-loading = सदस्य लोड हो रहे हैं…
-community-members-quiet = अभी तक किसी ने कुछ नहीं कहा। सदस्य पोस्ट करते ही यहाँ दिखेंगे।
-community-members-no-matches = कोई मिलान नहीं।
+community-members-quiet = अभी तक किसी ने कुछ नहीं लिखा। जो सदस्य पोस्ट करेंगे, वे यहाँ दिखेंगे।
+community-members-no-matches = कुछ नहीं मिला।
 
 ## An invite to a community
 
@@ -110,19 +110,19 @@ community-invite-from = किसकी तरफ़ से
 community-invite-owner = ओनर
 community-invite-sent = भेजा गया
 community-invite-received = मिला
-community-invite-expires = समाप्ति
+community-invite-expires = एक्सपायर होगा
 community-invite-accept-short = स्वीकार करें
 community-invite-decline-short = अस्वीकार करें
 
 ## Why a community step failed
 
 community-not-found = कम्युनिटी नहीं मिली
-community-unknown-channel = अज्ञात कम्युनिटी चैनल
+community-unknown-channel = कम्युनिटी में यह चैनल पहचाना नहीं गया
 community-channel-not-found = कम्युनिटी में चैनल नहीं मिला
-community-channel-needs-name = चैनल का नाम होना ज़रूरी है
-community-no-relays = कम्युनिटी को होस्ट करने के लिए कोई रिले उपलब्ध नहीं
-community-no-media-servers = कोई Blossom सर्वर कॉन्फ़िगर नहीं है।
-community-first-channel = कम्युनिटी का पहला चैनल डिलीट नहीं किया जा सकता
+community-channel-needs-name = चैनल को कोई नाम दें
+community-no-relays = कम्युनिटी को रखने के लिए कोई रिले उपलब्ध नहीं है
+community-no-media-servers = कोई Blossom सर्वर सेट नहीं है।
+community-first-channel = कम्युनिटी का सबसे पहला चैनल डिलीट नहीं हो सकता
 community-empty-attachment = खाली अटैचमेंट
 community-signer-unavailable = साइनर उपलब्ध नहीं: { $error }
 community-upload-failed = अपलोड नहीं हो सका: { $error }
