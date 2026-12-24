@@ -458,6 +458,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
+name = "vector-ai"
+version = "0.1.0"
+
+[[package]]
 name = "vector-translate"
 version = "0.1.0"
 dependencies = [
@@ -466,6 +470,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "unicode-general-category",
+ "vector-ai",
  "web-time",
  "whisper-rs-sys",
 ]

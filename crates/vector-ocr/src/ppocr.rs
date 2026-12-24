@@ -1065,7 +1065,7 @@ pub fn recognize_lines(img: &Rgb, det: &Graph, rec: &Graph) -> Vec<(Rect, Vec<(S
             for _ in 0..threads {
                 s.spawn(|| {
                     if all_busy {
-                        crate::onnx::run_serial_here();
+                        vector_ai::pool::run_serial_here();
                     }
                     loop {
                     let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
