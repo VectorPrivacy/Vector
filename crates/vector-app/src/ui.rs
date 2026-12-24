@@ -1622,18 +1622,18 @@ impl VectorApp {
             let _ = window.drop_image(old);
         }
         self.call_seen = crate::call::Seen {
-            peer: std::array::from_fn(|k| p.peer[k].as_ref().map(|x| (x.image.clone(), x.w, x.h))),
-            mine: std::array::from_fn(|k| p.mine[k].as_ref().map(|x| x.image.clone())),
+            peer: std::array::from_fn(|k| p.peer[k].as_mut().map(|x| (x.show(), x.w, x.h))),
+            mine: std::array::from_fn(|k| p.mine[k].as_mut().map(|x| x.show())),
             dec_fps: p.dec_fps,
             can_send: self.call.peer_decodes,
         };
         self.voice_seen = crate::voice::Seen {
             members: p
                 .members
-                .iter()
-                .map(|(k, v)| (k.clone(), v.image.clone()))
+                .iter_mut()
+                .map(|(k, v)| (k.clone(), v.show()))
                 .collect(),
-            mine: std::array::from_fn(|k| p.mine[k].as_ref().map(|x| x.image.clone())),
+            mine: std::array::from_fn(|k| p.mine[k].as_mut().map(|x| x.show())),
         };
     }
 

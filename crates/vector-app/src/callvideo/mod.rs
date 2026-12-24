@@ -79,12 +79,19 @@ pub struct Pic {
     pub image: Arc<RenderImage>,
     pub w: u32,
     pub h: u32,
+    shown: bool,
 }
 
 impl Pic {
+    /// The picture, for the window to draw: from here on it must be told when it goes.
+    pub fn show(&mut self) -> Arc<RenderImage> {
+        self.shown = true;
+        self.image.clone()
+    }
+
     fn new(w: u32, h: u32, bgra: Vec<u8>) -> Option<Self> {
         let buf = image::RgbaImage::from_raw(w, h, bgra)?;
-        Some(Self { image: Arc::new(RenderImage::new(vec![image::Frame::new(buf)])), w, h })
+        Some(Self { image: Arc::new(RenderImage::new(vec![image::Frame::new(buf)])), w, h, shown: false })
     }
 }
 
@@ -100,8 +107,23 @@ pub struct Pictures {
     pub members: HashMap<(String, usize), Pic>,
     /// Captures that ended from outside (a camera unplugged).
     pub lost: Vec<VideoKind>,
-    /// Replaced pictures, for the window to let go of.
+    /// Replaced pictures the window was shown, for it to let go of.
     pub retired: Vec<Arc<RenderImage>>,
+}
+
+impl Pictures {
+    /// Lets a replaced picture go. A window that isn't drawing (hidden, covered) takes none, so
+    /// what it was never shown is freed here rather than kept until it draws again.
+    fn retire(&mut self, old: impl IntoIterator<Item = Pic>) {
+        self.retired.extend(old.into_iter().filter(|p| p.shown).map(|p| p.image));
+    }
+
+    /// Every picture held, let go.
+    fn retire_all(&mut self) {
+        let slots: Vec<Pic> = self.peer.iter_mut().chain(&mut self.mine).filter_map(Option::take).collect();
+        let members = std::mem::take(&mut self.members);
+        self.retire(slots.into_iter().chain(members.into_values()));
+    }
 }
 
 pub struct Video {

@@ -86,16 +86,10 @@ impl Worker {
         for k in 0..2 {
             webjs::stop(k);
         }
-        let mut guard = self.pics();
-        let p = &mut *guard;
+        let mut p = self.pics();
         p.open = false;
-        for s in p.peer.iter_mut().chain(p.mine.iter_mut()) {
-            if let Some(old) = s.take() {
-                p.retired.push(old.image);
-            }
-        }
-        p.retired.extend(p.members.drain().map(|(_, v)| v.image));
-        drop(guard);
+        p.retire_all();
+        drop(p);
         self.wake.ping();
     }
 
@@ -108,9 +102,8 @@ impl Worker {
             In::Stop(kind) => {
                 webjs::stop(kind.index() as u32);
                 let mut p = self.pics();
-                if let Some(old) = p.mine[kind.index()].take() {
-                    p.retired.push(old.image);
-                }
+                let old = p.mine[kind.index()].take();
+                p.retire(old);
                 drop(p);
                 self.wake.ping();
             }
@@ -167,9 +160,8 @@ impl Worker {
                         for k in KINDS {
                             if !tracks.has(k) {
                                 webjs::drop_slot(&slot(&None, k.index()));
-                                if let Some(old) = p.peer[k.index()].take() {
-                                    p.retired.push(old.image);
-                                }
+                                let old = p.peer[k.index()].take();
+                                p.retire(old);
                             }
                         }
                         drop(p);
@@ -253,9 +245,7 @@ impl Worker {
                         p.members.insert(key, new)
                     }
                 };
-                if let Some(old) = old {
-                    p.retired.push(old.image);
-                }
+                p.retire(old);
             }
             drop(p);
             self.wake.ping();
