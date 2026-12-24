@@ -4,10 +4,8 @@ search-placeholder-in = 搜索 { $chat }
 search-placeholder-everything = 搜索聊天和消息
 search-indexing = 正在读取你的消息…
 search-none = 没有结果
-search-none-hint = 试试减少关键词，或去掉一个筛选条件。
-search-results = { $count ->
-   *[other] { $count } 条结果
-}
+search-none-hint = 减少关键词，或去掉一个筛选条件试试。
+search-results = { $count } 条结果
 search-results-capped = 显示 { $count } 条结果中最新的 { $shown } 条
 search-results-capped-oldest = 显示 { $count } 条结果中最早的 { $shown } 条
 search-newest = 最新
@@ -18,8 +16,8 @@ search-opt-from = 来自某人
 search-opt-mentions = 提到某人
 search-opt-has = 含链接、图片、视频、音频或文件
 search-opt-in = 在某个聊天或频道中
-search-opt-before = 某日期之前
-search-opt-after = 某日期之后
+search-opt-before = 某个日期之前
+search-opt-after = 某个日期之后
 search-opt-during = 某一天
 search-has-link = 链接
 search-has-image = 图片
