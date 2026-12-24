@@ -1457,17 +1457,14 @@ pub fn video_link(token: &str) -> Option<&str> {
     let url = token
         .trim_start_matches(['(', '<', '[', '"', '\''])
         .trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
-    let lower = url.to_ascii_lowercase();
-    let path = lower.split(['?', '#']).next().unwrap_or("");
-    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    let named = path.rsplit_once('.').is_some_and(|(_, x)| ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| x.eq_ignore_ascii_case(e)));
+    (named && url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))).then_some(url)
 }
 
 pub fn is_image_url(url: &str) -> bool {
     const EXTS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "webp", "jxl", "avif", "heic", "bmp", "ico", "svg"];
-    let lower = url.to_ascii_lowercase();
-    let path = lower.split(['?', '#']).next().unwrap_or("");
-    EXTS.iter()
-        .any(|e| path.ends_with(&format!(".{e}")) || lower.contains(&format!(".{e}")))
+    url.split('.').skip(1).any(|rest| EXTS.iter().any(|e| rest.get(..e.len()).is_some_and(|x| x.eq_ignore_ascii_case(e))))
 }
 
 /// The picture a link names: a picture file itself, or the GIF behind a Giphy page.
@@ -2861,6 +2858,8 @@ mod tests {
         assert_eq!(video_link("http://x.io/a.mp4"), None);
         assert_eq!(video_link("https://x.io/a.mp4.html"), None);
         assert_eq!(video_link("https://x.io/mp4"), None);
+        assert!(is_image_url("https://x.io/A.PNG?x=1") && is_image_url("https://x.io/i?f=a.jpg&s=2") && is_image_url("https://é.io/é.webp"));
+        assert!(!is_image_url("https://x.io/png") && !is_image_url("https://x.io/a.pn") && !is_image_url("https://x.io/a.é"));
     }
 
     #[test]

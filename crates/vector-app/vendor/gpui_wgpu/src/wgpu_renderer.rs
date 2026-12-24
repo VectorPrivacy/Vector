@@ -196,11 +196,7 @@ struct WgpuPipelines {
 /// One frame allocation of instance data, ready to bind.
 struct InstanceBinding {
     bind_group: wgpu::BindGroup,
-    /// Index of the allocation's first instance within the bound data. Always
-    /// zero on the storage-buffer path, where the binding offset already
-    /// positions the array; on the WebGL texture path the shader indexes the
-    /// shared instance texture absolutely, so draws must offset their
-    /// instance (or vertex) ranges by this value.
+    /// Where the allocation starts in the bound data, in instances (or vertices).
     first_instance: u32,
 }
 
@@ -235,6 +231,22 @@ enum InstanceData {
     },
 }
 
+impl InstanceData {
+    fn bind(&self, device: &wgpu::Device, layout: &wgpu::BindGroupLayout) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("instances_bind_group"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: match self {
+                    InstanceData::Storage(buffer) => buffer.as_entire_binding(),
+                    InstanceData::Texture { view, .. } => wgpu::BindingResource::TextureView(view),
+                },
+            }],
+        })
+    }
+}
+
 /// GPU resources that must be dropped together during device recovery.
 struct WgpuResources {
     device: Arc<wgpu::Device>,
@@ -247,6 +259,8 @@ struct WgpuResources {
     globals_bind_group: wgpu::BindGroup,
     path_globals_bind_group: wgpu::BindGroup,
     instance_data: InstanceData,
+    /// The whole of `instance_data`; draws find their records by first instance.
+    instances_bind_group: wgpu::BindGroup,
     path_intermediate_texture: Option<wgpu::Texture>,
     path_intermediate_view: Option<wgpu::TextureView>,
     path_msaa_texture: Option<wgpu::Texture>,
@@ -279,7 +293,9 @@ struct WgpuRendererCore {
     /// On GL, the instance textures or buffers earlier frames wrote, oldest first, with their
     /// capacities. A tiler draws a frame behind, so writing what it still reads stalls or makes
     /// the driver copy it; each frame writes the one read longest ago.
-    instance_spares: std::collections::VecDeque<(InstanceData, u64)>,
+    instance_spares: std::collections::VecDeque<(InstanceData, wgpu::BindGroup, u64)>,
+    /// The uniforms the GPU holds.
+    globals_written: Option<([GlobalParams; 2], GammaParams)>,
     max_instance_data_size: u64,
     instance_data_alignment: u64,
     uses_webgl_instance_data: bool,
@@ -1596,7 +1612,7 @@ impl WgpuRendererCore {
                 InstanceData::Storage(buffer),
                 initial_capacity,
                 max_buffer_size,
-                device.limits().min_storage_buffer_offset_alignment as u64,
+                wgpu::COPY_BUFFER_ALIGNMENT,
             )
         };
         let globals_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -1645,6 +1661,8 @@ impl WgpuRendererCore {
         });
         let max_texture_size = device.limits().max_texture_dimension_2d;
 
+        let instances_bind_group = instance_data.bind(&device, &bind_group_layouts.instances);
+
         Self {
             resources: WgpuResources {
                 device,
@@ -1657,6 +1675,7 @@ impl WgpuRendererCore {
                 globals_bind_group,
                 path_globals_bind_group,
                 instance_data,
+                instances_bind_group,
                 path_intermediate_texture: None,
                 path_intermediate_view: None,
                 path_msaa_texture: None,
@@ -1680,6 +1699,7 @@ impl WgpuRendererCore {
             path_origin: (0, 0),
             path_frame: (0, 0),
             instance_spares: std::collections::VecDeque::new(),
+            globals_written: None,
             backdrops: None,
             frame_size: (0, 0),
             scissor: Vec::new(),
@@ -1810,21 +1830,14 @@ impl WgpuRendererCore {
             premultiplied_alpha: 0,
             ..globals
         };
-        self.resources.queue.write_buffer(
-            &self.resources.globals_buffer,
-            0,
-            bytemuck::bytes_of(&globals),
-        );
-        self.resources.queue.write_buffer(
-            &self.resources.globals_buffer,
-            self.path_globals_offset,
-            bytemuck::bytes_of(&path_globals),
-        );
-        self.resources.queue.write_buffer(
-            &self.resources.globals_buffer,
-            self.gamma_offset,
-            bytemuck::bytes_of(&gamma_params),
-        );
+        let written = ([globals, path_globals], gamma_params);
+        if self.globals_written.as_ref().is_none_or(|w| bytemuck::bytes_of(&w.0) != bytemuck::bytes_of(&written.0) || bytemuck::bytes_of(&w.1) != bytemuck::bytes_of(&written.1)) {
+            let (queue, buffer) = (&self.resources.queue, &self.resources.globals_buffer);
+            queue.write_buffer(buffer, 0, bytemuck::bytes_of(&globals));
+            queue.write_buffer(buffer, self.path_globals_offset, bytemuck::bytes_of(&path_globals));
+            queue.write_buffer(buffer, self.gamma_offset, bytemuck::bytes_of(&gamma_params));
+            self.globals_written = Some(written);
+        }
 
         self.frame_size = (size.width.0 as u32, size.height.0 as u32);
         self.record_frame(scene, target_view, target_texture, clear_color)
@@ -2206,37 +2219,84 @@ impl WgpuRendererCore {
         instance_offset: &mut u64,
     ) -> Result<InstanceBindings> {
         self.rotate_instance_texture();
+        let lists = unsafe {
+            [
+                Self::instance_records(&scene.quads),
+                Self::instance_records(&scene.shadows),
+                Self::instance_records(&scene.underlines),
+                Self::instance_records(&scene.monochrome_sprites),
+                Self::instance_records(&scene.subpixel_sprites),
+                Self::instance_records(&scene.polychrome_sprites),
+            ]
+        };
+        let mut end = 0u64;
+        let offsets = lists.map(|(data, stride)| {
+            let at = end.next_multiple_of(self.instance_alignment(stride));
+            if data.is_empty() {
+                return at;
+            }
+            end = at + self.instance_allocation(data);
+            at
+        });
+        if end > self.instance_data_capacity {
+            self.grow_instance_data(end)?;
+        }
+        *instance_offset = end;
+
+        let resources = self.resources();
+        match &resources.instance_data {
+            InstanceData::Storage(buffer) => {
+                if let Some(size) = NonZeroU64::new(end) {
+                    let mut upload = resources
+                        .queue
+                        .write_buffer_with(buffer, 0, size)
+                        .context("no memory for the frame's instances")?;
+                    for ((data, _), at) in lists.iter().zip(offsets) {
+                        if !data.is_empty() {
+                            upload.slice(at as usize..at as usize + data.len()).copy_from_slice(data);
+                        }
+                    }
+                }
+            }
+            InstanceData::Texture { .. } => {
+                for ((data, _), at) in lists.iter().zip(offsets) {
+                    Self::write_instance_texture(resources, at, data);
+                }
+            }
+        }
+
+        let mut bindings = lists.iter().zip(offsets).map(|((_, stride), at)| self.instance_binding(at, *stride));
+        let mut next = || bindings.next().context("a binding for each list")?;
         Ok(InstanceBindings {
-            quads: self.write_instance_binding(
-                "quads_bind_group",
-                instance_offset,
-                &scene.quads,
-            )?,
-            shadows: self.write_instance_binding(
-                "shadows_bind_group",
-                instance_offset,
-                &scene.shadows,
-            )?,
-            underlines: self.write_instance_binding(
-                "underlines_bind_group",
-                instance_offset,
-                &scene.underlines,
-            )?,
-            monochrome_sprites: self.write_instance_binding(
-                "monochrome_sprites_bind_group",
-                instance_offset,
-                &scene.monochrome_sprites,
-            )?,
-            subpixel_sprites: self.write_instance_binding(
-                "subpixel_sprites_bind_group",
-                instance_offset,
-                &scene.subpixel_sprites,
-            )?,
-            polychrome_sprites: self.write_instance_binding(
-                "polychrome_sprites_bind_group",
-                instance_offset,
-                &scene.polychrome_sprites,
-            )?,
+            quads: next()?,
+            shadows: next()?,
+            underlines: next()?,
+            monochrome_sprites: next()?,
+            subpixel_sprites: next()?,
+            polychrome_sprites: next()?,
+        })
+    }
+
+    /// A list's bytes and the size of one record.
+    unsafe fn instance_records<T>(instances: &[T]) -> (&[u8], u64) {
+        (unsafe { Self::instance_bytes(instances) }, (std::mem::size_of::<T>() as u64).max(1))
+    }
+
+    /// The whole buffer is bound, so an allocation starts on a multiple of its own record.
+    fn instance_alignment(&self, stride: u64) -> u64 {
+        least_common_multiple(self.instance_data_alignment, stride)
+    }
+
+    /// The texture transport ends on a whole texel: its last one is padded with zeroes.
+    fn instance_allocation(&self, data: &[u8]) -> u64 {
+        let size = data.len() as u64;
+        if self.uses_webgl_instance_data { size.next_multiple_of(INSTANCE_TEXTURE_TEXEL_SIZE) } else { size }
+    }
+
+    fn instance_binding(&self, offset: u64, stride: u64) -> Result<InstanceBinding> {
+        Ok(InstanceBinding {
+            bind_group: self.resources().instances_bind_group.clone(),
+            first_instance: u32::try_from(offset / stride).context("instance index exceeds u32 range")?,
         })
     }
 
@@ -2394,7 +2454,7 @@ impl WgpuRendererCore {
             return Ok(());
         };
         let instances =
-            self.write_instance_binding("path_sprites_bind_group", instance_offset, &sprites)?;
+            self.write_instance_binding(instance_offset, &sprites)?;
         if self.resources().path_intermediate_bind_group.is_none() {
             let bind_group = self.create_texture_bind_group(
                 "path_intermediate_texture_bind_group",
@@ -2440,7 +2500,6 @@ impl WgpuRendererCore {
         }
 
         let vertex_binding = self.write_instance_binding(
-            "path_rasterization_bind_group",
             instance_offset,
             &vertices,
         )?;
@@ -2494,40 +2553,17 @@ impl WgpuRendererCore {
 
     fn write_instance_binding<T>(
         &mut self,
-        label: &str,
         instance_offset: &mut u64,
         instances: &[T],
     ) -> Result<InstanceBinding> {
-        let data = unsafe { Self::instance_bytes(instances) };
-        // wgpu rejects zero-sized bindings, so empty primitive arrays still
-        // reserve the 16-byte minimum.
-        let size = (data.len() as u64).max(16);
-        let stride = (std::mem::size_of::<T>() as u64).max(1);
-        let (alignment, allocation_size) = if self.uses_webgl_instance_data {
-            // The texture transport has no binding offset: the shader indexes
-            // the instance texture absolutely, so each allocation must start on
-            // a whole instance (a stride multiple) and a whole texel, and must
-            // end on a texel boundary so the zero padding of its final partial
-            // texel cannot overlap the next allocation.
-            (
-                least_common_multiple(self.instance_data_alignment, stride),
-                size.next_multiple_of(INSTANCE_TEXTURE_TEXEL_SIZE),
-            )
-        } else {
-            (self.instance_data_alignment.max(1), size)
-        };
-        let mut offset = (*instance_offset).next_multiple_of(alignment);
-        if offset + allocation_size > self.instance_data_capacity {
-            self.grow_instance_data(allocation_size)?;
+        let (data, stride) = unsafe { Self::instance_records(instances) };
+        let size = self.instance_allocation(data);
+        let mut offset = (*instance_offset).next_multiple_of(self.instance_alignment(stride));
+        if offset + size > self.instance_data_capacity {
+            self.grow_instance_data(size)?;
             offset = 0;
         }
-        *instance_offset = offset + allocation_size;
-
-        let first_instance = if self.uses_webgl_instance_data {
-            u32::try_from(offset / stride).context("instance index exceeds u32 range")?
-        } else {
-            0
-        };
+        *instance_offset = offset + size;
 
         let resources = self.resources();
         if !data.is_empty() {
@@ -2538,31 +2574,7 @@ impl WgpuRendererCore {
                 }
             }
         }
-        let bind_group = resources
-            .device
-            .create_bind_group(&wgpu::BindGroupDescriptor {
-                label: Some(label),
-                layout: &resources.bind_group_layouts.instances,
-                entries: &[wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: match &resources.instance_data {
-                        InstanceData::Storage(buffer) => {
-                            wgpu::BindingResource::Buffer(wgpu::BufferBinding {
-                                buffer,
-                                offset,
-                                size: NonZeroU64::new(size),
-                            })
-                        }
-                        InstanceData::Texture { view, .. } => {
-                            wgpu::BindingResource::TextureView(view)
-                        }
-                    },
-                }],
-            });
-        Ok(InstanceBinding {
-            bind_group,
-            first_instance,
-        })
+        self.instance_binding(offset, stride)
     }
 
     fn write_instance_texture(resources: &WgpuResources, offset: u64, data: &[u8]) {
@@ -2659,11 +2671,13 @@ impl WgpuRendererCore {
         }
         let capacity = self.instance_data_capacity;
         let spare = if self.instance_spares.len() >= SPARES { self.instance_spares.pop_front() } else { None };
-        let (data, next_capacity) = match spare {
-            Some(spare) if spare.1 >= capacity => spare,
+        let (data, bind_group, next_capacity) = match spare {
+            Some((data, bind_group, held)) if held >= capacity => (data, Some(bind_group), held),
             _ if self.uses_webgl_instance_data => {
                 let max_texture_dimension = self.resources.device.limits().max_texture_dimension_2d;
-                Self::create_instance_texture(&self.resources.device, capacity, max_texture_dimension)
+                let (data, capacity) =
+                    Self::create_instance_texture(&self.resources.device, capacity, max_texture_dimension);
+                (data, None, capacity)
             }
             _ => {
                 let buffer = self.resources.device.create_buffer(&wgpu::BufferDescriptor {
@@ -2672,11 +2686,15 @@ impl WgpuRendererCore {
                     usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                     mapped_at_creation: false,
                 });
-                (InstanceData::Storage(buffer), capacity)
+                (InstanceData::Storage(buffer), None, capacity)
             }
         };
-        let old = std::mem::replace(&mut self.resources.instance_data, data);
-        self.instance_spares.push_back((old, capacity));
+        let resources = &mut self.resources;
+        let bind_group = bind_group
+            .unwrap_or_else(|| data.bind(&resources.device, &resources.bind_group_layouts.instances));
+        let old = std::mem::replace(&mut resources.instance_data, data);
+        let old_group = std::mem::replace(&mut resources.instances_bind_group, bind_group);
+        self.instance_spares.push_back((old, old_group, capacity));
         self.instance_data_capacity = next_capacity;
     }
 
@@ -2698,7 +2716,7 @@ impl WgpuRendererCore {
             "instance data grown from {} to {capacity}",
             self.instance_data_capacity
         );
-        // Bind groups created earlier in the frame keep the previous buffer or
+        // Bindings made earlier in the frame keep the previous buffer or
         // texture alive, so allocations written before the grow remain valid;
         // only subsequent writes land in the new allocation.
         let uses_webgl_instance_data = self.uses_webgl_instance_data;
@@ -2719,6 +2737,9 @@ impl WgpuRendererCore {
                 }));
             self.instance_data_capacity = capacity;
         }
+        let resources = self.resources_mut();
+        resources.instances_bind_group =
+            resources.instance_data.bind(&resources.device, &resources.bind_group_layouts.instances);
         Ok(())
     }
 }
