@@ -106,6 +106,8 @@ pub(crate) struct WindowState {
     again: Cell<bool>,
     /// When the last frame ended, and how long it took.
     pace: RefCell<crate::pace::Pace>,
+    /// A finger landed or lifted since the last frame: the next one is not paced.
+    touched: Cell<bool>,
     /// The vsync, or else the moment, the last frame was drawn at.
     drawn_at: Cell<i64>,
     /// The vsync that asked for the frame about to be drawn.
@@ -208,7 +210,7 @@ unsafe extern "C" fn on_frame(frame_time_nanos: c_long, _data: *mut c_void) {
     let at = if size_of::<c_long>() == 8 { frame_time_nanos as i64 } else { now_ns() };
     let Some(window) = FRAME_WINDOW.with(|w| w.borrow().upgrade()) else { return };
     // At half rate the vsync after a frame's own passes untouched.
-    if window.halved() && window.frame_pending.get() && at - window.drawn_at.get() < window.vsync().as_nanos() as i64 * 3 / 2 {
+    if window.halved() && !window.touched.get() && window.frame_pending.get() && at - window.drawn_at.get() < window.vsync().as_nanos() as i64 * 3 / 2 {
         window.post_vsync();
         return;
     }
@@ -269,6 +271,7 @@ impl AndroidWindow {
             again: Cell::new(false),
             last_frame: Cell::new(None),
             pace: RefCell::new(crate::pace::Pace::new()),
+            touched: Cell::new(false),
             drawn_at: Cell::new(0),
             vsync_at: Cell::new(None),
             drawn: Cell::new(None),
@@ -317,7 +320,7 @@ impl WindowState {
         }
         let vsync = self.vsync();
         // At half rate motion stays on the vsync grid unless it overran the whole of it.
-        let spare = if self.halved() { vsync * 2 } else { vsync };
+        let spare = if self.halved() && !self.touched.get() { vsync * 2 } else { vsync };
         let late = self.last_frame.get().is_none_or(|(ended, took)| took >= spare || ended.elapsed() >= spare);
         if late {
             bridge::signal(frame_wake_fd());
@@ -336,9 +339,10 @@ impl WindowState {
         let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < vsync * 3);
         let at = vsync_at.unwrap_or_else(now_ns);
         self.drawn_at.set(at);
+        let touched = self.touched.take();
         // Shown at the fourth refresh: with the GPU clocked down for half the frames, many are
         // not ready for the third. Asked half a period early, so it can't miss.
-        let show = vsync_at.filter(|_| moving && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 7 / 2);
+        let show = vsync_at.filter(|_| moving && !touched && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 7 / 2);
         SHOW_AT.store(show, Ordering::Relaxed);
         moving
     }
@@ -545,6 +549,10 @@ impl WindowState {
         };
         if phase == TouchPhase::Ended {
             self.lifted.set(Some(time));
+        }
+        // What a touch or a tap changes shows as soon as it can.
+        if phase != TouchPhase::Moved {
+            self.touched.set(true);
         }
         let scale = self.scale.get();
         let position = point(px(x / scale), px(y / scale));
