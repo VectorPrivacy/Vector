@@ -4,23 +4,23 @@ audit-family-all = ਸਾਰੀਆਂ ਕਾਰਵਾਈਆਂ
 
 audit-family-community = ਕਮਿਊਨਿਟੀ
 
-audit-family-roles = ਭੂਮਿਕਾਵਾਂ
+audit-family-roles = ਰੋਲ
 
 audit-family-members = ਮੈਂਬਰ
 
 audit-family-channels = ਚੈਨਲ
 
-audit-family-messages = ਸੁਨੇਹੇ
+audit-family-messages = ਮੈਸੇਜ
 
 audit-family-voice = ਵੌਇਸ
 
 audit-someone = ਕਿਸੇ ਨੇ
 
-audit-deleted-role = ਇੱਕ ਮਿਟਾਈ ਭੂਮਿਕਾ
+audit-deleted-role = ਮਿਟਾਇਆ ਗਿਆ ਰੋਲ
 
-audit-private-channel = ਇੱਕ ਨਿੱਜੀ ਚੈਨਲ
+audit-private-channel = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ
 
-audit-unknown-category = ਇੱਕ ਸ਼੍ਰੇਣੀ
+audit-unknown-category = ਸ਼੍ਰੇਣੀ
 
 audit-permission-unknown = ਇਜਾਜ਼ਤ { $bit }
 
@@ -28,27 +28,27 @@ audit-community-create = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਬਣਾਈ
 
 audit-community-update = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਅੱਪਡੇਟ ਕੀਤੀ
 
-audit-roles-activate = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਨੂੰ ਨਵੀਆਂ ਭੂਮਿਕਾਵਾਂ ਉੱਤੇ ਬਦਲਿਆ
+audit-roles-activate = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਨਵੇਂ ਰੋਲ ਚਾਲੂ ਕੀਤੇ
 
-audit-everyone-update = { $actor } ਨੇ ਬਦਲਿਆ ਕਿ { $role } ਕੀ ਕਰ ਸਕਦਾ ਹੈ
+audit-everyone-update = { $actor } ਨੇ { $role } ਰੋਲ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਬਦਲੀਆਂ
 
-audit-role-create = { $actor } ਨੇ ਭੂਮਿਕਾ { $role } ਬਣਾਈ
+audit-role-create = { $actor } ਨੇ { $role } ਰੋਲ ਬਣਾਇਆ
 
-audit-role-update = { $actor } ਨੇ ਭੂਮਿਕਾ { $role } ਅੱਪਡੇਟ ਕੀਤੀ
+audit-role-update = { $actor } ਨੇ { $role } ਰੋਲ ਅੱਪਡੇਟ ਕੀਤਾ
 
-audit-role-delete = { $actor } ਨੇ ਭੂਮਿਕਾ { $role } ਮਿਟਾਈ
+audit-role-delete = { $actor } ਨੇ { $role } ਰੋਲ ਮਿਟਾਇਆ
 
-audit-member-role-give = { $actor } ਨੇ { $member } ਨੂੰ ਭੂਮਿਕਾ { $role } ਦਿੱਤੀ
+audit-member-role-give = { $actor } ਨੇ { $member } ਨੂੰ { $role } ਰੋਲ ਦਿੱਤਾ
 
-audit-member-role-take = { $actor } ਨੇ { $member } ਤੋਂ { $role } ਲੈ ਲਈ
+audit-member-role-take = { $actor } ਨੇ { $member } ਤੋਂ { $role } ਰੋਲ ਵਾਪਸ ਲਿਆ
 
-audit-member-roles-update = { $actor } ਨੇ { $member } ਦੀਆਂ ਭੂਮਿਕਾਵਾਂ ਬਦਲੀਆਂ
+audit-member-roles-update = { $actor } ਨੇ { $member } ਦੇ ਰੋਲ ਬਦਲੇ
 
-audit-member-ban = { $actor } ਨੇ { $member } ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਈ
+audit-member-ban = { $actor } ਨੇ { $member } ਨੂੰ ਬੈਨ ਕੀਤਾ
 
-audit-member-unban = { $actor } ਨੇ { $member } ਦੀ ਪਾਬੰਦੀ ਹਟਾਈ
+audit-member-unban = { $actor } ਨੇ { $member } ਦਾ ਬੈਨ ਹਟਾਇਆ
 
-audit-banlist-update = { $actor } ਨੇ ਪਾਬੰਦੀ ਸੂਚੀ ਅੱਪਡੇਟ ਕੀਤੀ
+audit-banlist-update = { $actor } ਨੇ ਬੈਨ ਸੂਚੀ ਅੱਪਡੇਟ ਕੀਤੀ
 
 audit-member-kick = { $actor } ਨੇ { $member } ਨੂੰ ਬਾਹਰ ਕੱਢਿਆ
 
@@ -68,11 +68,11 @@ audit-nick-remove = { $actor } ਨੇ { $member } ਦਾ ਉਪਨਾਮ ਹਟ�
 
 audit-channel-create = { $actor } ਨੇ ਚੈਨਲ { $channel } ਬਣਾਇਆ
 
-audit-channel-create-private = { $actor } ਨੇ ਨਿੱਜੀ ਚੈਨਲ { $channel } ਬਣਾਇਆ
+audit-channel-create-private = { $actor } ਨੇ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ { $channel } ਬਣਾਇਆ
 
 audit-channel-create-voice = { $actor } ਨੇ ਵੌਇਸ ਚੈਨਲ { $channel } ਬਣਾਇਆ
 
-audit-channel-create-private-voice = { $actor } ਨੇ ਨਿੱਜੀ ਵੌਇਸ ਚੈਨਲ { $channel } ਬਣਾਇਆ
+audit-channel-create-private-voice = { $actor } ਨੇ ਪ੍ਰਾਈਵੇਟ ਵੌਇਸ ਚੈਨਲ { $channel } ਬਣਾਇਆ
 
 audit-channel-update = { $actor } ਨੇ { $channel } ਅੱਪਡੇਟ ਕੀਤਾ
 
@@ -88,19 +88,19 @@ audit-overwrite-create = { $actor } ਨੇ { $channel } ਵਿੱਚ { $target }
 
 audit-overwrite-update = { $actor } ਨੇ { $channel } ਵਿੱਚ { $target } ਲਈ ਇਜਾਜ਼ਤਾਂ ਬਦਲੀਆਂ
 
-audit-overwrite-delete = { $actor } ਨੇ { $channel } ਵਿੱਚ { $target } ਲਈ ਇਜਾਜ਼ਤਾਂ ਸਾਫ਼ ਕੀਤੀਆਂ
+audit-overwrite-delete = { $actor } ਨੇ { $channel } ਵਿੱਚ { $target } ਲਈ ਇਜਾਜ਼ਤਾਂ ਹਟਾਈਆਂ
 
 audit-channel-sync = { $actor } ਨੇ { $channel } ਨੂੰ { $category } ਨਾਲ ਸਿੰਕ ਕੀਤਾ
 
-audit-channel-unsync = { $actor } ਨੇ { $channel } ਨੂੰ ਉਸਦੀ ਸ਼੍ਰੇਣੀ ਤੋਂ ਅਣਸਿੰਕ ਕੀਤਾ
+audit-channel-unsync = { $actor } ਨੇ { $channel } ਦਾ ਉਸਦੀ ਸ਼੍ਰੇਣੀ ਨਾਲ ਸਿੰਕ ਬੰਦ ਕੀਤਾ
 
-audit-message-pin = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਸੁਨੇਹਾ ਪਿੰਨ ਕੀਤਾ
+audit-message-pin = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਮੈਸੇਜ ਪਿੰਨ ਕੀਤਾ
 
-audit-message-unpin = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਸੁਨੇਹਾ ਅਣਪਿੰਨ ਕੀਤਾ
+audit-message-unpin = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਮੈਸੇਜ ਅਣਪਿੰਨ ਕੀਤਾ
 
-audit-pins-update = { $actor } ਨੇ { $channel } ਵਿੱਚ ਪਿੰਨ ਬਦਲੇ
+audit-pins-update = { $actor } ਨੇ { $channel } ਦੇ ਪਿੰਨ ਬਦਲੇ
 
-audit-message-delete = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਸੁਨੇਹਾ ਮਿਟਾਇਆ
+audit-message-delete = { $actor } ਨੇ { $channel } ਵਿੱਚ { $author } ਦਾ ਮੈਸੇਜ ਮਿਟਾਇਆ
 
 audit-invite-create = { $count ->
     [one] { $actor } ਨੇ ਇੱਕ ਸੱਦਾ ਲਿੰਕ ਬਣਾਇਆ
@@ -112,19 +112,19 @@ audit-invite-delete = { $count ->
    *[other] { $actor } ਨੇ { $count } ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕੀਤੇ
 }
 
-audit-keys-lockdown = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਲੌਕਡਾਊਨ ਕੀਤੀ ਅਤੇ ਇਸਦੀਆਂ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕੀਤੀਆਂ
+audit-keys-lockdown = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਲੌਕਡਾਊਨ ਲਗਾਇਆ ਅਤੇ ਇਸਦੀਆਂ ਕੀਜ਼ ਬਦਲੀਆਂ
 
-audit-keys-rotate = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਦੀਆਂ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਕੀਤੀਆਂ
+audit-keys-rotate = { $actor } ਨੇ ਕਮਿਊਨਿਟੀ ਦੀਆਂ ਕੀਜ਼ ਬਦਲੀਆਂ
 
 audit-voice-mute = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਨੂੰ ਮਿਊਟ ਕੀਤਾ
 
 audit-voice-unmute = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਨੂੰ ਅਣਮਿਊਟ ਕੀਤਾ
 
-audit-voice-deafen = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਨੂੰ ਡੈੱਫ਼ਨ ਕੀਤਾ
+audit-voice-deafen = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਲਈ ਆਵਾਜ਼ ਬੰਦ ਕੀਤੀ
 
-audit-voice-undeafen = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਨੂੰ ਅਣਡੈੱਫ਼ਨ ਕੀਤਾ
+audit-voice-undeafen = { $actor } ਨੇ { $channel } ਵਿੱਚ { $member } ਲਈ ਆਵਾਜ਼ ਚਾਲੂ ਕੀਤੀ
 
-audit-voice-move = { $actor } ਨੇ { $member } ਨੂੰ { $channel } ਵਿੱਚ ਮੂਵ ਕੀਤਾ
+audit-voice-move = { $actor } ਨੇ { $member } ਨੂੰ { $channel } ਵਿੱਚ ਭੇਜਿਆ
 
 audit-voice-disconnect = { $actor } ਨੇ { $member } ਨੂੰ { $channel } ਤੋਂ ਡਿਸਕਨੈਕਟ ਕੀਤਾ
 
@@ -162,23 +162,23 @@ audit-detail-banner-removed = ਬੈਨਰ ਹਟਾਇਆ
 
 audit-detail-banner-changed = ਬੈਨਰ ਬਦਲਿਆ
 
-audit-detail-landing = ਨਵੇਂ ਮੈਂਬਰ { $channel } ਵਿੱਚ ਸ਼ੁਰੂ ਕਰਦੇ ਹਨ
+audit-detail-landing = ਨਵੇਂ ਮੈਂਬਰ ਪਹਿਲਾਂ { $channel } ਵਿੱਚ ਆਉਂਦੇ ਹਨ
 
-audit-detail-landing-default = ਨਵੇਂ ਮੈਂਬਰ ਡਿਫ਼ਾਲਟ ਚੈਨਲ ਵਿੱਚ ਸ਼ੁਰੂ ਕਰਦੇ ਹਨ
+audit-detail-landing-default = ਨਵੇਂ ਮੈਂਬਰ ਪਹਿਲਾਂ ਡਿਫ਼ਾਲਟ ਚੈਨਲ ਵਿੱਚ ਆਉਂਦੇ ਹਨ
 
-audit-detail-system-off = ਸ਼ਾਮਲ ਹੋਣ ਅਤੇ ਛੱਡਣ ਦੇ ਸੁਨੇਹੇ ਬੰਦ ਕੀਤੇ
+audit-detail-system-off = ਕਿਸੇ ਦੇ ਆਉਣ-ਜਾਣ ਦੇ ਮੈਸੇਜ ਬੰਦ ਕੀਤੇ
 
-audit-detail-system = ਸ਼ਾਮਲ ਹੋਣ ਅਤੇ ਛੱਡਣ ਦੇ ਸੁਨੇਹੇ { $channel } ਵਿੱਚ ਜਾਂਦੇ ਹਨ
+audit-detail-system = ਕਿਸੇ ਦੇ ਆਉਣ-ਜਾਣ ਦੇ ਮੈਸੇਜ { $channel } ਵਿੱਚ ਜਾਂਦੇ ਹਨ
 
-audit-detail-system-default = ਸ਼ਾਮਲ ਹੋਣ ਅਤੇ ਛੱਡਣ ਦੇ ਸੁਨੇਹੇ ਡਿਫ਼ਾਲਟ ਚੈਨਲ ਵਿੱਚ ਜਾਂਦੇ ਹਨ
+audit-detail-system-default = ਕਿਸੇ ਦੇ ਆਉਣ-ਜਾਣ ਦੇ ਮੈਸੇਜ ਡਿਫ਼ਾਲਟ ਚੈਨਲ ਵਿੱਚ ਜਾਂਦੇ ਹਨ
 
-audit-detail-relay-added = ਰੀਲੇ { $relay } ਜੋੜਿਆ
+audit-detail-relay-added = ਰਿਲੇਅ { $relay } ਜੋੜਿਆ
 
-audit-detail-relay-removed = ਰੀਲੇ { $relay } ਹਟਾਇਆ
+audit-detail-relay-removed = ਰਿਲੇਅ { $relay } ਹਟਾਇਆ
 
-audit-detail-voice-relay-added = ਵੌਇਸ ਰੀਲੇ { $relay } ਜੋੜਿਆ
+audit-detail-voice-relay-added = ਵੌਇਸ ਰਿਲੇਅ { $relay } ਜੋੜਿਆ
 
-audit-detail-voice-relay-removed = ਵੌਇਸ ਰੀਲੇ { $relay } ਹਟਾਇਆ
+audit-detail-voice-relay-removed = ਵੌਇਸ ਰਿਲੇਅ { $relay } ਹਟਾਇਆ
 
 audit-detail-recolour = ਰੰਗ: { $old } → { $new }
 
@@ -190,49 +190,49 @@ audit-detail-granted = ਦਿੱਤੀਆਂ: { $list }
 
 audit-detail-revoked = ਵਾਪਸ ਲਈਆਂ: { $list }
 
-audit-detail-allowed = ਆਗਿਆ ਹੈ: { $list }
+audit-detail-allowed = ਇਜਾਜ਼ਤ ਹੈ: { $list }
 
-audit-detail-unallowed = ਹੁਣ ਆਗਿਆ ਨਹੀਂ: { $list }
+audit-detail-unallowed = ਹੁਣ ਇਜਾਜ਼ਤ ਨਹੀਂ: { $list }
 
 audit-detail-denied = ਮਨ੍ਹਾ: { $list }
 
 audit-detail-undenied = ਹੁਣ ਮਨ੍ਹਾ ਨਹੀਂ: { $list }
 
-audit-detail-position = ਸੂਚੀ ਵਿੱਚ ਇਸਦੀ ਥਾਂ ਬਦਲੀ
+audit-detail-position = ਸੂਚੀ ਵਿੱਚ ਜਗ੍ਹਾ ਬਦਲੀ
 
-audit-detail-display = ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਵੱਖਰਾ ਦਿਖਾਇਆ ਜਾਂਦਾ ਹੈ
+audit-detail-display = ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਵੱਖਰਾ ਦਿਸਦਾ ਹੈ
 
-audit-detail-display-off = ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਹੁਣ ਵੱਖਰਾ ਨਹੀਂ ਦਿਖਾਇਆ ਜਾਂਦਾ
+audit-detail-display-off = ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਹੁਣ ਵੱਖਰਾ ਨਹੀਂ ਦਿਸਦਾ
 
-audit-detail-mentionable = ਕੋਈ ਵੀ ਇਸਦਾ ਜ਼ਿਕਰ ਕਰ ਸਕਦਾ ਹੈ
+audit-detail-mentionable = ਕੋਈ ਵੀ ਇਸਨੂੰ ਮੈਂਸ਼ਨ ਕਰ ਸਕਦਾ ਹੈ
 
-audit-detail-mentionable-off = ਹੁਣ ਹਰ ਕੋਈ ਇਸਦਾ ਜ਼ਿਕਰ ਨਹੀਂ ਕਰ ਸਕਦਾ
+audit-detail-mentionable-off = ਹੁਣ ਹਰ ਕੋਈ ਇਸਨੂੰ ਮੈਂਸ਼ਨ ਨਹੀਂ ਕਰ ਸਕਦਾ
 
 audit-detail-view = ਕਿਸਮ: { $old } → { $new }
 
-audit-detail-private = ਨਿੱਜੀ ਬਣਾਇਆ
+audit-detail-private = ਪ੍ਰਾਈਵੇਟ ਬਣਾਇਆ
 
-audit-detail-moved = { $category } ਵਿੱਚ ਮੂਵ ਕੀਤਾ
+audit-detail-moved = { $category } ਵਿੱਚ ਭੇਜਿਆ
 
-audit-detail-uncategorised = ਆਪਣੀ ਸ਼੍ਰੇਣੀ ਤੋਂ ਬਾਹਰ ਮੂਵ ਕੀਤਾ
+audit-detail-uncategorised = ਆਪਣੀ ਸ਼੍ਰੇਣੀ ਵਿੱਚੋਂ ਕੱਢਿਆ
 
-audit-detail-role-added = { $role } ਜੋੜੀ
+audit-detail-role-added = { $role } ਰੋਲ ਦਿੱਤਾ
 
-audit-detail-role-removed = { $role } ਹਟਾਈ
+audit-detail-role-removed = { $role } ਰੋਲ ਹਟਾਇਆ
 
-audit-detail-no-roles = ਕੋਈ ਭੂਮਿਕਾ ਨਹੀਂ
+audit-detail-no-roles = ਕੋਈ ਰੋਲ ਨਹੀਂ
 
-audit-detail-roles = ਭੂਮਿਕਾਵਾਂ: { $roles }
+audit-detail-roles = ਰੋਲ: { $roles }
 
 audit-detail-renick = ਉਪਨਾਮ: { $old } → { $new }
 
-audit-detail-nick-removed = ਸੀ { $old }
+audit-detail-nick-removed = ਪਹਿਲਾਂ ਸੀ: { $old }
 
-audit-detail-no-bans = ਕਿਸੇ ਉੱਤੇ ਪਾਬੰਦੀ ਨਹੀਂ
+audit-detail-no-bans = ਕੋਈ ਵੀ ਬੈਨ ਨਹੀਂ
 
-audit-detail-bans = ਪਾਬੰਦੀਸ਼ੁਦਾ: { $members }
+audit-detail-bans = ਬੈਨ ਕੀਤੇ: { $members }
 
-audit-detail-partial = ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਇਤਿਹਾਸ ਕਮਿਊਨਿਟੀ ਦੀਆਂ ਕੁੰਜੀਆਂ ਰੋਟੇਟ ਹੋਣ ਸਮੇਂ ਸੰਖੇਪ ਕਰ ਦਿੱਤਾ ਗਿਆ ਸੀ, ਇਸ ਲਈ ਇਸਨੇ ਕੀ ਬਦਲਿਆ ਇਹ ਪਤਾ ਨਹੀਂ।
+audit-detail-partial = ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਇਤਿਹਾਸ ਕਮਿਊਨਿਟੀ ਦੀਆਂ ਕੀਜ਼ ਬਦਲਣ ਵੇਲੇ ਸੰਖੇਪ ਕਰ ਦਿੱਤਾ ਗਿਆ ਸੀ, ਇਸ ਲਈ ਇਹ ਪਤਾ ਨਹੀਂ ਕਿ ਇੱਥੇ ਕੀ ਬਦਲਿਆ।
 
 audit-just-now = ਹੁਣੇ
 

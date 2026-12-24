@@ -1,26 +1,26 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-call-calling = ਕਾਲ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ…
+call-calling = ਕਾਲ ਲੱਗ ਰਹੀ ਹੈ…
 
-call-incoming = ਆਉਂਦੀ ਕਾਲ
+call-incoming = ਕਾਲ ਆ ਰਹੀ ਹੈ
 
-call-incoming-video = ਆਉਂਦੀ ਵੀਡੀਓ ਕਾਲ
+call-incoming-video = ਵੀਡੀਓ ਕਾਲ ਆ ਰਹੀ ਹੈ
 
 call-connecting = ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ…
 
-call-peer-away = ਉਨ੍ਹਾਂ ਦੇ ਵਾਪਸ ਆਉਣ ਦੀ ਉਡੀਕ…
+call-peer-away = ਉਨ੍ਹਾਂ ਦੇ ਵਾਪਸ ਆਉਣ ਦੀ ਉਡੀਕ ਹੈ…
 
 call-reconnecting = ਦੁਬਾਰਾ ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ…
 
 call-status-muted = { $status } · ਮਿਊਟ
 
-call-ended = ਕਾਲ ਖ਼ਤਮ ਹੋਈ
+call-ended = ਕਾਲ ਖ਼ਤਮ
 
-call-ended-declined = ਰੱਦ ਕੀਤੀ
+call-ended-declined = ਕਾਲ ਕੱਟ ਦਿੱਤੀ
 
-call-ended-busy = ਰੁੱਝਿਆ ਹੋਇਆ
+call-ended-busy = ਕਿਸੇ ਹੋਰ ਕਾਲ 'ਤੇ ਹਨ
 
-call-ended-no-answer = ਜਵਾਬ ਨਹੀਂ ਮਿਲਿਆ
+call-ended-no-answer = ਕਿਸੇ ਨੇ ਨਹੀਂ ਚੁੱਕਿਆ
 
 call-ended-missed = ਮਿਸ ਕਾਲ
 
@@ -28,31 +28,31 @@ call-ended-connect-failed = ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
 call-ended-disconnected = ਕਨੈਕਸ਼ਨ ਟੁੱਟ ਗਿਆ
 
-call-ended-audio-failed = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਉਪਲਬਧ ਨਹੀਂ
+call-ended-audio-failed = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਨਹੀਂ ਚੱਲ ਰਿਹਾ
 
-call-ended-send-failed = ਰੀਲੇ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਹੋ ਸਕੀ
+call-ended-send-failed = ਰਿਲੇਅ ਨਾਲ ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-call-ended-elsewhere = ਹੋਰ ਡਿਵਾਈਸ ਉੱਤੇ ਜਵਾਬ ਦਿੱਤਾ ਗਿਆ
+call-ended-elsewhere = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਚੁੱਕੀ ਗਈ
 
-call-mic-off = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਬੰਦ ਹੈ
+call-mic-off = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਇਜਾਜ਼ਤ ਬੰਦ ਹੈ
 
-call-mic-denied-muted = ਤੁਸੀਂ ਮਿਊਟ ਹੋ: Vector ਕੋਲ ਤੁਹਾਡੇ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਨਹੀਂ ਹੈ।
+call-mic-denied-muted = ਤੁਸੀਂ ਮਿਊਟ ਹੋ: Vector ਨੂੰ ਤੁਹਾਡਾ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਵਰਤਣ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਹੈ।
 
-call-no-video = ਉਹ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਵੀਡੀਓ ਪ੍ਰਾਪਤ ਨਹੀਂ ਕਰ ਸਕਦੇ
+call-no-video = ਉਨ੍ਹਾਂ ਨੂੰ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਵੀਡੀਓ ਨਹੀਂ ਮਿਲ ਸਕਦਾ
 
-call-camera-failed = ਕੈਮਰਾ ਖੋਲ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+call-camera-failed = ਕੈਮਰਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ
 
 call-screen-failed = ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ
 
-call-not-in-call = ਕਾਲ ਵਿੱਚ ਨਹੀਂ
+call-not-in-call = ਤੁਸੀਂ ਕਾਲ ਵਿੱਚ ਨਹੀਂ ਹੋ
 
-call-mic-access-title = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਪਹੁੰਚ
+call-mic-access-title = ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਇਜਾਜ਼ਤ
 
-call-mic-access-text-macos = Vector ਕੋਲ ਤੁਹਾਡੇ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਨਹੀਂ ਹੈ। ਇਸਨੂੰ System Settings → Privacy & Security → Microphone ਵਿੱਚ ਆਗਿਆ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+call-mic-access-text-macos = Vector ਨੂੰ ਤੁਹਾਡਾ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਵਰਤਣ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਹੈ। System Settings → Privacy & Security → Microphone ਵਿੱਚ ਜਾ ਕੇ ਇਜਾਜ਼ਤ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-call-mic-access-text-windows = Vector ਕੋਲ ਤੁਹਾਡੇ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਨਹੀਂ ਹੈ। ਇਸਨੂੰ Settings → Privacy → Microphone ਵਿੱਚ ਆਗਿਆ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+call-mic-access-text-windows = Vector ਨੂੰ ਤੁਹਾਡਾ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਵਰਤਣ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਹੈ। Settings → Privacy → Microphone ਵਿੱਚ ਜਾ ਕੇ ਇਜਾਜ਼ਤ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-call-mic-access-text-other = Vector ਕੋਲ ਤੁਹਾਡੇ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਦੀ ਪਹੁੰਚ ਨਹੀਂ ਹੈ। ਇਸਨੂੰ ਆਪਣੇ ਡਿਵਾਈਸ ਦੀਆਂ ਐਪ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਆਗਿਆ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+call-mic-access-text-other = Vector ਨੂੰ ਤੁਹਾਡਾ ਮਾਈਕ੍ਰੋਫ਼ੋਨ ਵਰਤਣ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਹੈ। ਆਪਣੇ ਡਿਵਾਈਸ ਦੀਆਂ ਐਪ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਜਾ ਕੇ ਇਜਾਜ਼ਤ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
 call-mic-open-settings = ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ
 
@@ -70,7 +70,7 @@ call-sound-speaker = ਆਵਾਜ਼: ਸਪੀਕਰ
 
 call-sound-bluetooth = ਆਵਾਜ਼: Bluetooth
 
-call-route-unavailable = ਇਹ ਹੁਣੇ ਉਪਲਬਧ ਨਹੀਂ ਹੈ
+call-route-unavailable = ਇਹ ਫ਼ਿਲਹਾਲ ਉਪਲਬਧ ਨਹੀਂ ਹੈ
 
 call-accept = ਸਵੀਕਾਰ ਕਰੋ
 
@@ -78,7 +78,7 @@ call-decline = ਰੱਦ ਕਰੋ
 
 call-open-channel = ਚੈਨਲ ਖੋਲ੍ਹੋ
 
-call-their-volume = ਉਨ੍ਹਾਂ ਦੀ ਆਵਾਜ਼
+call-their-volume = ਉਨ੍ਹਾਂ ਦਾ ਵੌਲਿਊਮ
 
 call-quality-excellent = ਬਹੁਤ ਵਧੀਆ
 
@@ -86,17 +86,18 @@ call-quality-good = ਵਧੀਆ
 
 call-quality-fair = ਠੀਕ-ਠਾਕ
 
-call-quality-poor = ਮਾੜਾ
+call-quality-poor = ਮਾੜੀ
+call-weak-connection = ਕਨੈਕਸ਼ਨ ਹੌਲੀ ਹੈ ਜਾਂ ਡਾਟਾ ਰਾਹ ਵਿੱਚ ਗੁੰਮ ਹੋ ਰਿਹਾ ਹੈ
 
 call-your-voice = ਤੁਹਾਡੀ ਆਵਾਜ਼
 
 call-processing = ਆਵਾਜ਼ ਪ੍ਰੋਸੈਸਿੰਗ
 
-call-auto-gain = ਆਟੋਮੈਟਿਕ ਗੇਨ
+call-auto-gain = ਆਟੋ ਵੌਲਿਊਮ
 
-call-echo-cancel = ਈਕੋ ਕੈਂਸਲੇਸ਼ਨ
+call-echo-cancel = ਗੂੰਜ ਹਟਾਓ
 
-call-noise-suppress = ਸ਼ੋਰ ਦਬਾਉਣਾ
+call-noise-suppress = ਸ਼ੋਰ ਘਟਾਓ
 
 call-connection = ਕਨੈਕਸ਼ਨ
 
@@ -108,23 +109,23 @@ call-delay = ਦੇਰੀ
 
 call-delay-ms = { $ms } ms
 
-call-via-relay = ਰੀਲੇ ਰਾਹੀਂ
+call-via-relay = ਰਿਲੇਅ ਰਾਹੀਂ
 
 call-direct = ਸਿੱਧਾ
 
-call-lost = ਗੁੰਮ ਆਡੀਓ
-    .tip = ਉਹ ਪਲ ਜੋ ਸਪੀਕਰ ਨੂੰ ਭਰਨੇ ਪਏ ਕਿਉਂਕਿ ਆਡੀਓ ਦੇਰ ਨਾਲ ਆਈ ਜਾਂ ਗੁੰਮ ਸੀ
+call-lost = ਗੁੰਮ ਹੋਈ ਆਵਾਜ਼
+    .tip = ਉਹ ਪਲ ਜਦੋਂ ਆਵਾਜ਼ ਦੇਰ ਨਾਲ ਆਈ ਜਾਂ ਆਈ ਹੀ ਨਹੀਂ, ਅਤੇ ਸਪੀਕਰ ਨੂੰ ਖ਼ਾਲੀ ਥਾਂ ਭਰਨੀ ਪਈ
 
 call-lost-none = ਕੋਈ ਨਹੀਂ
 
 call-lost-under-one = 1% ਤੋਂ ਘੱਟ
 
 call-bitrate = ਬਿੱਟਰੇਟ
-    .tip = ਤੁਹਾਡੀ ਆਵਾਜ਼ ਕਿੰਨਾ ਡਾਟਾ ਵਰਤਦੀ ਹੈ। ਸਾਫ਼ ਕਨੈਕਸ਼ਨ ਉੱਤੇ ਇਹ ਵਧਦਾ ਹੈ ਅਤੇ ਪੈਕੇਟ ਗੁੰਮ ਹੋਣ ਉੱਤੇ ਘਟਦਾ ਹੈ
+    .tip = ਤੁਹਾਡੀ ਆਵਾਜ਼ ਕਿੰਨਾ ਡਾਟਾ ਵਰਤਦੀ ਹੈ। ਕਨੈਕਸ਼ਨ ਵਧੀਆ ਹੋਵੇ ਤਾਂ ਇਹ ਵਧਦਾ ਹੈ, ਡਾਟਾ ਗੁੰਮ ਹੋਣ ਲੱਗੇ ਤਾਂ ਘਟਦਾ ਹੈ
 
 call-bitrate-kbps = { $kbps } kbit/s
 
-call-bitrate-lowered = ਘਟਾਇਆ, ਨੈੱਟਵਰਕ ਪੈਕੇਟ ਗੁਆ ਰਿਹਾ ਹੈ
+call-bitrate-lowered = ਘਟਾਇਆ ਗਿਆ, ਨੈੱਟਵਰਕ 'ਤੇ ਡਾਟਾ ਗੁੰਮ ਹੋ ਰਿਹਾ ਹੈ
 
 call-bitrate-full = ਪੂਰੀ ਕੁਆਲਿਟੀ
 
@@ -132,7 +133,7 @@ call-graph-measuring = ਕਨੈਕਸ਼ਨ ਮਾਪਿਆ ਜਾ ਰਿਹਾ
 
 call-graph-delay = ਦੇਰੀ, { $ms } ms ਤੱਕ
 
-call-graph-lost = ਗੁੰਮ ਆਡੀਓ
+call-graph-lost = ਗੁੰਮ ਹੋਈ ਆਵਾਜ਼
 
 call-graph-now = ਹੁਣ
 
@@ -148,29 +149,29 @@ call-camera-off = ਕੈਮਰਾ ਬੰਦ ਕਰੋ
 
 call-camera-on = ਕੈਮਰਾ ਚਾਲੂ ਕਰੋ
 
-call-screen-stop = ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰਨਾ ਬੰਦ ਕਰੋ
+call-screen-stop = ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰਨੀ ਬੰਦ ਕਰੋ
 
 call-screen-share = ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰੋ
 
-call-waiting-camera = ਉਨ੍ਹਾਂ ਦੇ ਕੈਮਰੇ ਦੀ ਉਡੀਕ…
+call-waiting-camera = ਉਨ੍ਹਾਂ ਦੇ ਕੈਮਰੇ ਦੀ ਉਡੀਕ ਹੈ…
 
-call-waiting-screen = ਉਨ੍ਹਾਂ ਦੀ ਸਕ੍ਰੀਨ ਦੀ ਉਡੀਕ…
+call-waiting-screen = ਉਨ੍ਹਾਂ ਦੀ ਸਕ੍ਰੀਨ ਦੀ ਉਡੀਕ ਹੈ…
 
-call-fill-window = ਵਿੰਡੋ ਭਰੋ
+call-fill-window = ਪੂਰੀ ਵਿੰਡੋ ਵਿੱਚ ਦਿਖਾਓ
 
-call-fill-with-camera = ਵਿੰਡੋ ਨੂੰ ਉਨ੍ਹਾਂ ਦੇ ਕੈਮਰੇ ਨਾਲ ਭਰੋ
+call-fill-with-camera = ਉਨ੍ਹਾਂ ਦਾ ਕੈਮਰਾ ਪੂਰੀ ਵਿੰਡੋ ਵਿੱਚ ਦਿਖਾਓ
 
-call-sharing-screen = { $name } ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰ ਰਿਹਾ ਹੈ
+call-sharing-screen = { $name } ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰ ਰਹੇ ਹਨ
 
 call-their-camera-off = ਉਨ੍ਹਾਂ ਦਾ ਕੈਮਰਾ ਬੰਦ ਹੈ
 
-call-restore = ਕਾਲ ਵਿੰਡੋ ਉੱਤੇ ਵਾਪਸ (Esc)
+call-restore = ਕਾਲ ਵਿੰਡੋ 'ਤੇ ਵਾਪਸ (Esc)
 
-call-swap = ਅਦਲਾ-ਬਦਲੀ
+call-swap = ਅਦਲਾ-ਬਦਲੀ ਕਰੋ
 
-call-camera-quality = ਕੈਮਰਾ ਕੁਆਲਿਟੀ
+call-camera-quality = ਕੈਮਰੇ ਦੀ ਕੁਆਲਿਟੀ
 
-call-screen-quality = ਸਕ੍ਰੀਨਸ਼ੇਅਰ ਕੁਆਲਿਟੀ
+call-screen-quality = ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰਨ ਦੀ ਕੁਆਲਿਟੀ
 
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
@@ -178,7 +179,7 @@ call-video-size = { $size } · { $fps } fps
 
 call-frame-rate = ਫ਼੍ਰੇਮ ਰੇਟ
 
-call-adaptive = ਅਨੁਕੂਲ
+call-adaptive = ਕਨੈਕਸ਼ਨ ਮੁਤਾਬਕ
 
 call-fps = { $fps } fps
 
@@ -186,7 +187,7 @@ call-rung-low = ਘੱਟ
 
 call-rung-medium = ਦਰਮਿਆਨੀ
 
-call-rung-high = ਉੱਚ
+call-rung-high = ਉੱਚੀ
 
 call-rung-best = ਸਭ ਤੋਂ ਵਧੀਆ
 
@@ -199,18 +200,22 @@ call-window-change = ਬਦਲੋ…
 call-sound = ਆਵਾਜ਼
 
 call-sound-sharing = ਸਾਂਝੀ ਹੋ ਰਹੀ ਹੈ
+call-share-window-audio = ਵਿੰਡੋ ਦੀ ਆਵਾਜ਼ ਵੀ ਸਾਂਝੀ ਕਰੋ
+call-share-system-audio = ਸਿਸਟਮ ਦੀ ਆਵਾਜ਼ ਵੀ ਸਾਂਝੀ ਕਰੋ
 
 call-sound-not-shared = ਸਾਂਝੀ ਨਹੀਂ
 
-call-sound-permission = ਸਿਸਟਮ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ
+call-sound-permission = ਸਿਸਟਮ ਦੀ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ
 
-call-sound-unavailable = ਇਹ ਵਿੰਡੋ ਪੇਸ਼ ਨਹੀਂ ਕਰਦੀ
+call-sound-unavailable = ਇਸ ਵਿੰਡੋ ਵਿੱਚ ਉਪਲਬਧ ਨਹੀਂ
 
 call-their-camera = ਉਨ੍ਹਾਂ ਦਾ ਕੈਮਰਾ
 
 call-their-screen = ਉਨ੍ਹਾਂ ਦੀ ਸਕ੍ਰੀਨ
 
-call-share-unavailable = ਇਸ ਸਿਸਟਮ ਉੱਤੇ ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰਨਾ ਉਪਲਬਧ ਨਹੀਂ ਹੈ
+call-share-unavailable = ਇਸ ਸਿਸਟਮ 'ਤੇ ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕਦੀ
+call-share-needs-portal = ਇਸ ਡੈਸਕਟਾਪ 'ਤੇ ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰਨ ਲਈ PipeWire ਅਤੇ xdg-desktop-portal ਚਾਹੀਦੇ ਹਨ
+call-share-desktop-asks = ਤੁਹਾਡਾ ਡੈਸਕਟਾਪ ਪੁੱਛੇਗਾ ਕਿ ਕਿਹੜੀ ਸਕ੍ਰੀਨ ਜਾਂ ਵਿੰਡੋ ਸਾਂਝੀ ਕਰਨੀ ਹੈ।
 
 call-share-entire-screen = ਪੂਰੀ ਸਕ੍ਰੀਨ
 
@@ -218,19 +223,19 @@ call-share-screen = ਸਕ੍ਰੀਨ { $number }
 
 call-share-window = { $title } — { $app }
 
-call-share-screen-gone = ਸਕ੍ਰੀਨ ਨਹੀਂ ਰਹੀ
+call-share-screen-gone = ਉਹ ਸਕ੍ਰੀਨ ਹੁਣ ਨਹੀਂ ਮਿਲ ਰਹੀ
 
 call-share-window-closed = ਵਿੰਡੋ ਬੰਦ ਹੋ ਗਈ
 
-call-share-pixel-format = ਇਸ ਸਕ੍ਰੀਨ ਦਾ ਪਿਕਸਲ ਫ਼ਾਰਮੈਟ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ
+call-share-pixel-format = ਇਸ ਸਕ੍ਰੀਨ ਦਾ ਪਿਕਸਲ ਫ਼ਾਰਮੈਟ Vector ਵਿੱਚ ਨਹੀਂ ਚੱਲਦਾ
 
 call-in-progress = ਕਾਲ ਚੱਲ ਰਹੀ ਹੈ
 
-call-camera-blocked = ਕੈਮਰੇ ਦੀ ਪਹੁੰਚ ਤੁਹਾਡੀਆਂ ਸਿਸਟਮ ਪ੍ਰਾਈਵੇਸੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਬਲੌਕ ਹੈ
+call-camera-blocked = ਤੁਹਾਡੇ ਸਿਸਟਮ ਦੀਆਂ ਪ੍ਰਾਈਵੇਸੀ ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਕੈਮਰਾ ਬਲੌਕ ਹੈ
 
-call-camera-silent = ਕੈਮਰੇ ਨੇ ਕਦੇ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ
+call-camera-silent = ਕੈਮਰੇ ਤੋਂ ਕੋਈ ਜਵਾਬ ਨਹੀਂ ਆਇਆ
 
-call-camera-open-failed = ਕੈਮਰਾ ਖੋਲ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+call-camera-open-failed = ਕੈਮਰਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ
 
 call-share-looking = ਸਕ੍ਰੀਨਾਂ ਅਤੇ ਵਿੰਡੋਆਂ ਲੱਭੀਆਂ ਜਾ ਰਹੀਆਂ ਹਨ…
 

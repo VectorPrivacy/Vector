@@ -2,9 +2,9 @@
 
 chats-archived = ਆਰਕਾਈਵ ਕੀਤੀਆਂ ਚੈਟਾਂ
 
-chats-mark-read = ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+chats-mark-read = ਪੜ੍ਹਿਆ ਹੋਇਆ ਮਾਰਕ ਕਰੋ
 
-chats-mark-unread = ਨਾ-ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+chats-mark-unread = ਨਾ-ਪੜ੍ਹਿਆ ਮਾਰਕ ਕਰੋ
 
 chats-pin = ਪਿੰਨ ਕਰੋ
 
@@ -12,21 +12,21 @@ chats-unpin = ਅਣਪਿੰਨ ਕਰੋ
 
 chats-archive = ਆਰਕਾਈਵ ਕਰੋ
 
-chats-unarchive = ਅਣਆਰਕਾਈਵ ਕਰੋ
+chats-unarchive = ਆਰਕਾਈਵ ਤੋਂ ਹਟਾਓ
 
 chats-block = ਬਲੌਕ ਕਰੋ
 
-chats-mark-all-read = ਸਭ ਨੂੰ ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+chats-mark-all-read = ਸਾਰੇ ਪੜ੍ਹੇ ਹੋਏ ਮਾਰਕ ਕਰੋ
 
-chats-unarchived = ਚੈਟ ਅਣਆਰਕਾਈਵ ਹੋਈ
+chats-unarchived = ਚੈਟ ਆਰਕਾਈਵ ਤੋਂ ਹਟਾਈ ਗਈ
 
-chats-archived-toast = ਚੈਟ ਆਰਕਾਈਵ ਹੋਈ
+chats-archived-toast = ਚੈਟ ਆਰਕਾਈਵ ਹੋ ਗਈ
 
-chats-archived-hint = ਚੈਟ ਆਰਕਾਈਵ ਹੋਈ। ਇਸਨੂੰ ਲੱਭਣ ਲਈ ਆਪਣੀਆਂ ਚੈਟਾਂ ਦੇ ਉੱਪਰ ਤੱਕ ਖਿੱਚੋ ਜਾਂ ਸਕ੍ਰੋਲ ਕਰੋ।
+chats-archived-hint = ਚੈਟ ਆਰਕਾਈਵ ਹੋ ਗਈ। ਇਸਨੂੰ ਲੱਭਣ ਲਈ ਚੈਟਾਂ ਦੇ ਸਿਖਰ 'ਤੇ ਜਾ ਕੇ ਹੋਰ ਹੇਠਾਂ ਨੂੰ ਖਿੱਚੋ ਜਾਂ ਉੱਪਰ ਸਕ੍ਰੋਲ ਕਰੋ।
 
 chats-preview-start = ਗੱਲਬਾਤ ਸ਼ੁਰੂ ਕਰੋ
 
-chats-preview-empty = ਹਾਲੇ ਕੋਈ ਸੁਨੇਹਾ ਨਹੀਂ
+chats-preview-empty = ਹਾਲੇ ਕੋਈ ਮੈਸੇਜ ਨਹੀਂ
 
 chats-preview-members = { $count ->
     [one] { $count } ਮੈਂਬਰ
@@ -37,11 +37,11 @@ chats-preview-file = ਫ਼ਾਈਲ ਭੇਜੀ
 
 chats-preview-sending = ਭੇਜਿਆ ਜਾ ਰਿਹਾ ਹੈ...
 
-chats-preview-payment = PIVX ਭੁਗਤਾਨ ਭੇਜਿਆ
+chats-preview-payment = PIVX ਪੇਮੈਂਟ ਭੇਜੀ
 
 chats-preview-sent = { $kind } ਭੇਜਿਆ
 
-chats-preview-invite = ਕਮਿਊਨਿਟੀ ਸੱਦਾ
+chats-preview-invite = ਕਮਿਊਨਿਟੀ ਦਾ ਸੱਦਾ
 
 chats-preview-mine = ਤੁਸੀਂ: { $body }
 
@@ -53,25 +53,31 @@ ago-hours = { $count } ਘੰ
 
 ago-days = { $count } ਦਿਨ
 
-ago-weeks = { $count } ਹਫ਼ਤੇ
+ago-weeks = { $count ->
+    [one] { $count } ਹਫ਼ਤਾ
+   *[other] { $count } ਹਫ਼ਤੇ
+}
 
-ago-months = { $count } ਮਹੀਨੇ
+ago-months = { $count ->
+    [one] { $count } ਮਹੀਨਾ
+   *[other] { $count } ਮਹੀਨੇ
+}
 
 ago-years = { $count } ਸਾਲ
 
-rail-messages = ਸੁਨੇਹੇ
+rail-messages = ਮੈਸੇਜ
 
-rail-new-messages = ਨਵੇਂ ਸੁਨੇਹੇ
+rail-new-messages = ਨਵੇਂ ਮੈਸੇਜ
 
 rail-communities = ਕਮਿਊਨਿਟੀਆਂ
 
 rail-create-community = ਕਮਿਊਨਿਟੀ ਬਣਾਓ
 
-rail-expand = ਸਾਈਡਬਾਰ ਫੈਲਾਓ
+rail-expand = ਸਾਈਡਬਾਰ ਖੋਲ੍ਹੋ
 
-rail-collapse-tip = ਸਾਈਡਬਾਰ ਸਮੇਟੋ
+rail-collapse-tip = ਸਾਈਡਬਾਰ ਛੋਟੀ ਕਰੋ
 
-rail-collapse = ਸਮੇਟੋ
+rail-collapse = ਛੋਟਾ ਕਰੋ
 
 rail-set-status = ਸਟੇਟਸ ਲਗਾਓ
 
@@ -79,25 +85,25 @@ rail-switch-account = ਖਾਤਾ ਬਦਲੋ
 
 chats-title = ਚੈਟਾਂ
 
-chats-new-tip = ਨਵਾਂ ਸੁਨੇਹਾ ਜਾਂ ਕਮਿਊਨਿਟੀ
+chats-new-tip = ਨਵਾਂ ਮੈਸੇਜ ਜਾਂ ਕਮਿਊਨਿਟੀ
 
-chats-new-message = ਨਵਾਂ ਸੁਨੇਹਾ
+chats-new-message = ਨਵਾਂ ਮੈਸੇਜ
 
 chats-new-community = ਨਵੀਂ ਕਮਿਊਨਿਟੀ
 
-chats-tab-messages = ਸੁਨੇਹੇ
+chats-tab-messages = ਮੈਸੇਜ
 
 chats-tab-requests = ਬੇਨਤੀਆਂ
 
-chats-requests-empty = ਜੋ ਨਵੇਂ ਲੋਕ ਤੁਹਾਨੂੰ ਸੁਨੇਹਾ ਭੇਜਣਗੇ ਉਹ ਇੱਥੇ ਦਿਖਣਗੇ।
+chats-requests-empty = ਜਦੋਂ ਕੋਈ ਨਵਾਂ ਬੰਦਾ ਤੁਹਾਨੂੰ ਮੈਸੇਜ ਭੇਜੇਗਾ, ਉਹ ਇੱਥੇ ਦਿਸੇਗਾ।
 
 chats-get-started = ਸ਼ੁਰੂ ਕਰੋ
 
-chats-get-started-text = ਆਪਣੀ ਪਹਿਲੀ ਨਿੱਜੀ ਚੈਟ ਬਣਾਓ।
+chats-get-started-text = ਆਪਣੀ ਪਹਿਲੀ ਪ੍ਰਾਈਵੇਟ ਚੈਟ ਸ਼ੁਰੂ ਕਰੋ।
 
-welcome-pick = ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇੱਕ ਗੱਲਬਾਤ ਚੁਣੋ
+welcome-pick = ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਕੋਈ ਗੱਲਬਾਤ ਚੁਣੋ
 
 welcome-title = Vector ਵਿੱਚ ਜੀ ਆਇਆਂ ਨੂੰ!
 
 
-badge-unread = ਨਾ-ਪੜ੍ਹੇ ਸੁਨੇਹੇ
+badge-unread = ਨਾ-ਪੜ੍ਹੇ ਮੈਸੇਜ

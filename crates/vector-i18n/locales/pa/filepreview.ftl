@@ -4,9 +4,9 @@ preview-compressing-percent = ਕੰਪ੍ਰੈੱਸ ਹੋ ਰਿਹਾ ਹ�
 
 preview-compressing = ਕੰਪ੍ਰੈੱਸ ਹੋ ਰਿਹਾ ਹੈ...
 
-preview-compress-saving = ~{ $size } ({ $percent }% ਛੋਟਾ)
+preview-compress-saving = ~{ $size } ({ $percent }% ਛੋਟੀ)
 
-preview-compress-no-savings = ਕੋਈ ਖ਼ਾਸ ਬੱਚਤ ਨਹੀਂ
+preview-compress-no-savings = ਕੋਈ ਖ਼ਾਸ ਫ਼ਰਕ ਨਹੀਂ ਪੈਂਦਾ
 
 preview-compress-failed = ਇਹ ਫ਼ਾਈਲ ਕੰਪ੍ਰੈੱਸ ਨਹੀਂ ਹੋ ਸਕੀ
 
@@ -14,9 +14,9 @@ preview-compress-image = ਤਸਵੀਰ ਕੰਪ੍ਰੈੱਸ ਕਰੋ
 
 preview-compress-video = ਵੀਡੀਓ ਕੰਪ੍ਰੈੱਸ ਕਰੋ
 
-preview-keep-metadata = ਮੈਟਾਡਾਟਾ ਰੱਖੋ
+preview-keep-metadata = ਮੈਟਾਡਾਟਾ ਰਹਿਣ ਦਿਓ
 
-preview-keep-metadata-hint = ਟਿਕਾਣਾ, ਕੈਮਰਾ ਅਤੇ ਤਾਰੀਖ਼ ਸ਼ਾਮਲ
+preview-keep-metadata-hint = ਟਿਕਾਣਾ, ਕੈਮਰਾ ਅਤੇ ਤਾਰੀਖ਼ ਸਮੇਤ
 
 preview-zip-files = { $size } ({ $files ->
     [one] { $files } ਫ਼ਾਈਲ
@@ -27,23 +27,23 @@ preview-zip-files-folders = { $size } ({ $files ->
     [one] { $files } ਫ਼ਾਈਲ
    *[other] { $files } ਫ਼ਾਈਲਾਂ
 }, { $folders ->
-    [one] { $folders } ਫੋਲਡਰ
-   *[other] { $folders } ਫੋਲਡਰ
+    [one] { $folders } ਫ਼ੋਲਡਰ
+   *[other] { $folders } ਫ਼ੋਲਡਰ
 })
 
 preview-zip-too-large = { $size } — ਬਹੁਤ ਵੱਡੀ
 
 preview-zip-more = ...ਅਤੇ { $count } ਹੋਰ
 
-preview-zip-deep = ਡੂੰਘੇ ਨੇਸਟ ਕੀਤੇ...
+preview-zip-deep = ਅੰਦਰ ਹੋਰ ਵੀ ਫ਼ੋਲਡਰ ਹਨ...
 
 preview-spoiler = ਸਪੌਇਲਰ
 
 preview-spoiler-remove = ਸਪੌਇਲਰ ਹਟਾਓ
 
-preview-spoiler-mark = ਸਪੌਇਲਰ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+preview-spoiler-mark = ਸਪੌਇਲਰ ਵਜੋਂ ਮਾਰਕ ਕਰੋ
 
-preview-crop = ਕੱਟੋ
+preview-crop = ਕ੍ਰੌਪ ਕਰੋ
 
 preview-publish = ਪ੍ਰਕਾਸ਼ਿਤ ਕਰੋ
 
@@ -55,30 +55,30 @@ preview-remove = ਹਟਾਓ
 
 preview-too-large = ਬਹੁਤ ਵੱਡੀ
 
-preview-sending-when-ready = ਤਿਆਰ ਹੋਣ ਉੱਤੇ ਭੇਜੀ ਜਾਵੇਗੀ
+preview-sending-when-ready = ਤਿਆਰ ਹੁੰਦੇ ਹੀ ਭੇਜੀ ਜਾਵੇਗੀ
 
 preview-zip-name = ਆਰਕਾਈਵ
 
-preview-zip-folder = ਫੋਲਡਰ
+preview-zip-folder = ਫ਼ੋਲਡਰ
 
-preview-zip-empty = ਡਾਇਰੈਕਟਰੀ ਖਾਲੀ ਹੈ
+preview-zip-empty = ਫ਼ੋਲਡਰ ਖ਼ਾਲੀ ਹੈ
 
-preview-zip-nothing = ਜ਼ਿਪ ਕਰਨ ਲਈ ਕੁਝ ਨਹੀਂ
+preview-zip-nothing = ਜ਼ਿਪ ਕਰਨ ਲਈ ਕੁਝ ਨਹੀਂ ਹੈ
 
-preview-zip-too-deep = ਡਾਇਰੈਕਟਰੀ ਨੇਸਟਿੰਗ ਬਹੁਤ ਡੂੰਘੀ ਹੈ (>128 ਪੱਧਰ)
+preview-zip-too-deep = ਫ਼ੋਲਡਰਾਂ ਦੇ ਅੰਦਰ ਬਹੁਤ ਜ਼ਿਆਦਾ ਫ਼ੋਲਡਰ ਹਨ (128 ਪੱਧਰਾਂ ਤੋਂ ਵੱਧ)
 
-preview-zip-read-dir-failed = ਡਾਇਰੈਕਟਰੀ { $path } ਪੜ੍ਹਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-read-dir-failed = ਫ਼ੋਲਡਰ { $path } ਨਹੀਂ ਪੜ੍ਹਿਆ ਜਾ ਸਕਿਆ: { $error }
 
-preview-zip-read-entry-failed = ਐਂਟਰੀ ਪੜ੍ਹਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-read-entry-failed = ਫ਼ੋਲਡਰ ਦੀ ਇੱਕ ਚੀਜ਼ ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ: { $error }
 
-preview-zip-create-failed = ਜ਼ਿਪ ਫ਼ਾਈਲ ਬਣਾਉਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-create-failed = ਜ਼ਿਪ ਫ਼ਾਈਲ ਨਹੀਂ ਬਣ ਸਕੀ: { $error }
 
-preview-zip-add-dir-failed = ਡਾਇਰੈਕਟਰੀ ਜੋੜਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-add-dir-failed = ਫ਼ੋਲਡਰ ਜ਼ਿਪ ਵਿੱਚ ਨਹੀਂ ਜੋੜਿਆ ਜਾ ਸਕਿਆ: { $error }
 
-preview-zip-start-file-failed = ਜ਼ਿਪ ਵਿੱਚ ਫ਼ਾਈਲ ਸ਼ੁਰੂ ਕਰਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-start-file-failed = ਫ਼ਾਈਲ ਜ਼ਿਪ ਵਿੱਚ ਨਹੀਂ ਜੋੜੀ ਜਾ ਸਕੀ: { $error }
 
-preview-zip-read-file-failed = ਫ਼ਾਈਲ { $path } ਪੜ੍ਹਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-read-file-failed = ਫ਼ਾਈਲ { $path } ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ: { $error }
 
-preview-zip-write-failed = ਜ਼ਿਪ ਵਿੱਚ ਲਿਖਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-write-failed = ਜ਼ਿਪ ਫ਼ਾਈਲ ਵਿੱਚ ਨਹੀਂ ਲਿਖਿਆ ਜਾ ਸਕਿਆ: { $error }
 
-preview-zip-finish-failed = ਜ਼ਿਪ ਪੂਰੀ ਕਰਨਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+preview-zip-finish-failed = ਜ਼ਿਪ ਫ਼ਾਈਲ ਪੂਰੀ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
