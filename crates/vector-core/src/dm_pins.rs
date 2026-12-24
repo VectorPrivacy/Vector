@@ -3,6 +3,7 @@
 //! Each pin or unpin is its own rumor, merged as a last-write-wins register per message, so two
 //! people pinning at once both keep their pin, and replaying history in any order converges.
 
+use nostr_sdk::prelude::{Tag, Timestamp, ToBech32};
 use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 
@@ -56,7 +57,7 @@ fn expired(until: Option<u64>) -> bool {
     until.is_some_and(|t| t <= crate::clock::now_secs())
 }
 
-fn is_message_id(id: &str) -> bool {
+pub(crate) fn is_message_id(id: &str) -> bool {
     id.len() == 64 && id.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
@@ -107,6 +108,51 @@ pub fn next_stamp(chat: &str, target: &str) -> u64 {
     crate::clock::now_ms().max(held.saturating_add(1))
 }
 
+/// Pin or unpin a message for both sides. Fails without changing anything if it can't be sent.
+pub async fn set(chat: &str, message_id: &str, on: bool) -> Result<(), String> {
+    // One account for the whole publish, whoever logs in meanwhile.
+    let (chat, target) = (chat.to_string(), message_id.to_ascii_lowercase());
+    crate::db::scoped(async move {
+        let shown = pinned(&chat);
+        let held = shown.iter().any(|p| p.id == target);
+        if on && !held && shown.len() >= DM_PIN_MAX {
+            return Err(format!("This chat already holds {DM_PIN_MAX} pins. Unpin one first."));
+        }
+        if on && crate::db::events::locate_message(&target)?.chat.as_deref() != Some(chat.as_str()) {
+            return Err("That message isn't in this chat".to_string()); // i18n-exempt: developer error
+        }
+        // An unpin of a message already gone has no expiry left to carry.
+        let until = match crate::self_destruct::edit_expiry(&target).await {
+            Ok(until) => until,
+            Err(e) if on => return Err(e),
+            Err(_) => None,
+        };
+        let mut tags = vec![Tag::custom("e", [target.clone()]), Tag::custom("pin", [if on { "1" } else { "0" }])];
+        tags.extend(until.map(|t| Tag::expiration(Timestamp::from_secs(t))));
+        let at_ms = next_stamp(&chat, &target);
+        let rumor = crate::dm_shared::rumor(&chat, crate::dm_shared::PIN_D, tags, at_ms)?;
+        let rumor_id = rumor.id.ok_or("Rumor has no id")?.to_hex(); // i18n-exempt: developer error
+        crate::dm_shared::deliver(&chat, rumor).await?;
+        let me = crate::state::my_public_key()
+            .and_then(|pk| pk.to_bech32().ok())
+            .ok_or("Not logged in")?; // i18n-exempt: developer error
+        apply(&chat, &me, &PinOp { target: &target, on, at_ms, rumor_id: &rumor_id, until }).await;
+        Ok(())
+    })
+    .await
+}
+
+/// Take one op, ours or theirs: merge it, note it in the chat and tell the UI.
+pub async fn apply(chat: &str, by: &str, op: &PinOp<'_>) {
+    if let Err(e) = merge(chat, op) {
+        crate::log_warn!("[DM] pin for {chat} failed to apply: {e}");
+        return;
+    }
+    // A line per op, not per change seen: devices replaying history out of order still agree.
+    crate::dm_shared::note_line(chat, op.rumor_id, crate::stored_event::SystemEventType::PinsModified, by, op.at_ms, Vec::new()).await;
+    crate::traits::emit_event("dm_pins_updated", &serde_json::json!({ "chat_id": chat }));
+}
+
 /// The chat's pins, oldest pin first. A message deleted here, or one belonging to another chat,
 /// is left out; one this device doesn't hold yet stays.
 pub fn pinned(chat: &str) -> Vec<DmPin> {
@@ -124,7 +170,7 @@ pub fn pinned(chat: &str) -> Vec<DmPin> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nostr_sdk::prelude::{Keys, ToBech32};
+    use nostr_sdk::prelude::Keys;
 
     fn fresh_account() -> std::sync::MutexGuard<'static, ()> {
         let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
@@ -214,6 +260,26 @@ mod tests {
         crate::db::events::delete_event(&id(2)).await.unwrap();
         crate::db::events::add_message_tombstone(&id(2)).unwrap();
         assert_eq!(ids(&here), vec![id(3)]);
+        crate::db::close_database();
+    }
+
+    #[tokio::test]
+    async fn a_pin_rumor_reads_back_and_leaves_one_line() {
+        let _guard = fresh_account();
+        let me = Keys::generate();
+        crate::state::set_my_public_key(me.public_key());
+        let peer = Keys::generate().public_key().to_bech32().unwrap();
+        let target = id(5);
+        let tags = vec![Tag::custom("e", [target.clone()]), Tag::custom("pin", ["1"])];
+        let rumor = crate::dm_shared::rumor(&peer, crate::dm_shared::PIN_D, tags, 1_700_000_000_123).unwrap();
+        let change = crate::dm_shared::Change::from_tags(&rumor.tags, rumor.created_at.as_secs()).unwrap();
+        assert_eq!(change, crate::dm_shared::Change::Pin { target: target.clone(), on: true, until: None });
+        let rumor_id = rumor.id.unwrap().to_hex();
+        for _ in 0..2 {
+            crate::dm_shared::apply(&peer, &peer, &rumor_id, 1_700_000_000_123, change.clone()).await;
+        }
+        assert_eq!(ids(&peer), vec![target]);
+        assert_eq!(crate::db::events::get_system_events_for_chat(&peer).unwrap().len(), 1);
         crate::db::close_database();
     }
 }

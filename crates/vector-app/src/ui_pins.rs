@@ -31,12 +31,22 @@ impl VectorApp {
         }
         self.pins.can_pin = match &community {
             Some(c) => self.community_caps(c).contains("pin_messages"),
-            // A pin is a message to them: none before a request is answered.
-            None => self.store.borrow().chat(&chat).is_none_or(|c| !self.store.borrow().is_request(c)),
+            None => self.dm_can_pin(&chat),
         };
         self.pins.community = community.unwrap_or_default();
         self.pins.channel = chat.to_string();
         self.pins_refresh(cx);
+    }
+
+    /// A pin is a message to them: none before their request is answered.
+    fn dm_can_pin(&self, chat: &str) -> bool {
+        let store = self.store.borrow();
+        store.chat(chat).is_none_or(|c| !store.is_request(c))
+    }
+
+    /// Whether the message menu offers Pin in this chat.
+    pub(super) fn can_pin_here(&self, chat: &str) -> bool {
+        self.pins.channel == chat && !self.pins.sealed && if self.pins.community.is_empty() { self.dm_can_pin(chat) } else { self.pins.can_pin }
     }
 
     pub(super) fn pins_on(&self, cx: &mut Context<Self>) -> crate::pins::OnAct {
@@ -144,7 +154,14 @@ impl VectorApp {
 
     pub(super) fn on_pins(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
-            Act::Toggle => self.pins.open = !self.pins.open,
+            Act::Toggle => {
+                self.pins.open = !self.pins.open;
+                // A DM's rows are read from its messages, which change without a pin event.
+                if self.pins.open && self.pins.community.is_empty() {
+                    self.pins.can_pin = self.dm_can_pin(&self.pins.channel);
+                    self.pins_refresh(cx);
+                }
+            }
             Act::Close => self.pins.open = false,
             Act::Row(id) => {
                 let Some(pin) = self.pins.list.iter().find(|p| p.id == id) else { return };

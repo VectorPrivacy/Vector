@@ -532,6 +532,10 @@ pub async fn dm_pins(chat_id: String) -> Vec<(vector_core::dm_pins::DmPin, Optio
     out
 }
 
+pub async fn set_dm_pinned(chat_id: String, message_id: String, on: bool) -> Result<(), String> {
+    vector_core::dm_pins::set(&chat_id, &message_id, on).await
+}
+
 /// `get_system_events`: a chat's saved system lines, oldest first.
 pub fn system_lines(chat_id: &str) -> Vec<crate::data::SysLine> {
     let tag = |e: &vector_core::StoredEvent, k: &str| e.tags.iter().find(|t| t.len() >= 2 && t[0] == k).map(|t| t[1].clone());
