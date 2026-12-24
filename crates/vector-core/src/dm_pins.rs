@@ -64,7 +64,7 @@ pub(crate) fn is_message_id(id: &str) -> bool {
 /// Merge one op into the chat's pins. True when it changed what is pinned.
 pub fn merge(chat: &str, op: &PinOp) -> Result<bool, String> {
     if !is_message_id(op.target) {
-        return Err("not a message id".into());
+        return Err("not a message id".into()); // i18n-exempt: developer error
     }
     let _write = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut all = load(chat);

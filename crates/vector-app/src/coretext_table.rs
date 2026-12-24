@@ -200,6 +200,7 @@
     ("a copy of your invite list couldn't be read, so it isn't written over: {err}", |a| Some(t::core_community_copy_invite_list_read(&a[0]).to_string())),
     ("this channel's pins are sealed under a key you don't hold; pinning would erase them", |_| Some(t::core_community_channel_pins_sealed_under().to_string())),
     ("this channel already holds {} pins; unpin one first", |a| Some(t::core_community_channel_already_holds_pins(n(&a[0])?).to_string())),
+    ("This chat already holds {DM_PIN_MAX} pins. Unpin one first.", |a| Some(t::core_dm_already_holds_pins(n(&a[0])?).to_string())),
     ("message not found in this device's history", |_| Some(t::core_community_message_not_found_device().to_string())),
     ("the message's wrap is no longer served by this community's relays", |_| Some(t::core_community_message_wrap_no_longer().to_string())),
     ("that message is from a key epoch this device no longer holds", |_| Some(t::core_community_message_from_key_epoch().to_string())),
