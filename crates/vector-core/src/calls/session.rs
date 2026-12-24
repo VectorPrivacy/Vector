@@ -5,7 +5,7 @@
 //! call id it was started for and does nothing if the call it finds is another.
 
 use super::platform::{self, AudioStart, AwakeLevel, CallAudio};
-use super::share::ShareInput;
+use super::share::{ShareInput, ShareSource};
 use super::video::{Hooks, Prefs, VideoSnapshot, VideoTrack};
 use super::wire::{read_control, write_control, Control, Tracks, VideoCodec, VideoKind, CALL_ALPN};
 use crate::event_ext::FinalizeUnsignedWithId;
@@ -146,6 +146,7 @@ struct Call {
     shown: (String, Option<String>),
     /// The shared screen's sound from the webview, for the engine's share thread.
     share: Arc<ShareInput>,
+    share_source: ShareSource,
     share_audio_mine: bool,
     share_audio_peer: bool,
     share_volume: f32,
@@ -490,6 +491,7 @@ pub async fn start(peer: String, video: bool) -> Result<CallState, String> {
             call_audio: None,
             shown,
             share: Arc::new(ShareInput::new()),
+            share_source: ShareSource::System,
             share_audio_mine: false,
             share_audio_peer: false,
             share_volume: 1.0,
@@ -738,16 +740,16 @@ async fn tell_tracks((tracks, control): (Tracks, Option<Arc<tokio::sync::Mutex<S
 /// The shared screen's sound goes with it, or stops; it cannot outlive the screen.
 /// `native` asks this platform to capture it itself, for a picker that gave none.
 pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
-    let (on, share) = with_call(|c| {
+    let (on, share, source) = with_call(|c| {
         if c.phase != Phase::Active {
             return Err("Not in a call".to_string());
         }
-        Ok((on && c.video_mine.screen, Arc::clone(&c.share)))
+        Ok((on && c.video_mine.screen, Arc::clone(&c.share), c.share_source))
     })
     .unwrap_or(Err("No call".into()))?;
     let platform = platform::get()?;
     if on && native {
-        if let Err(e) = platform.start_share_audio(share).await {
+        if let Err(e) = platform.start_share_audio(share, source).await {
             // A declined prompt is a plain no; a standing refusal is for the panel to show.
             let denied = !platform.share_audio_permitted();
             with_call(|c| c.share_audio_denied = denied);
@@ -768,6 +770,11 @@ pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
     .ok_or("No call")?;
     tell_tracks(tracks).await;
     Ok(())
+}
+
+/// Which sound the shared screen carries. Takes effect the next time it is turned on.
+pub fn set_share_source(source: ShareSource) {
+    with_call(|c| c.share_source = source);
 }
 
 /// Listener-side volume for their screen's sound.
@@ -960,6 +967,7 @@ pub async fn on_signal(sender: &str, call_id: &str, signal: &str, node_addr: Opt
                             call_audio: None,
                             shown,
                             share: Arc::new(ShareInput::new()),
+                            share_source: ShareSource::System,
                             share_audio_mine: false,
                             share_audio_peer: false,
                             share_volume: 1.0,

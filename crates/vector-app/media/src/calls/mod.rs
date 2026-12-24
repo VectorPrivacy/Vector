@@ -11,15 +11,18 @@ pub mod media;
 pub mod session;
 #[path = "../../../shared/src/calls/share_native.rs"]
 mod share_native_shared;
-/// The desktop's native screen audio, offered only where ScreenCaptureKit captures sound: its
-/// classes arrive in macOS 12.3, audio capture in 13, and this client runs from 12.
+/// The desktop's native screen audio. On macOS only where ScreenCaptureKit captures sound: its
+/// classes arrive in 12.3, audio capture in 13, and this client runs from 12.
 pub mod share_native {
     use super::share_native_shared as shared;
     pub use shared::{permitted, stop};
     #[cfg(target_os = "macos")]
     pub use shared::pcm_of;
+    #[cfg(target_os = "windows")]
+    pub use shared::{listen, Loopback, Tree, RATE};
     use crate::calls::media::ShareInput;
     use std::sync::Arc;
+    use vector_core::calls::share::ShareSource;
 
     pub fn available() -> bool {
         #[cfg(target_os = "macos")]
@@ -33,11 +36,11 @@ pub mod share_native {
         shared::available()
     }
 
-    pub async fn start(share: Arc<ShareInput>) -> Result<(), String> {
+    pub async fn start(share: Arc<ShareInput>, source: ShareSource) -> Result<(), String> {
         if !available() {
-            return Err("Screen audio needs macOS 13 or later".into());
+            return Err("This system can't share sound".into());
         }
-        shared::start(share).await
+        shared::start(share, source).await
     }
 }
 #[path = "../../../shared/src/calls/voice.rs"]

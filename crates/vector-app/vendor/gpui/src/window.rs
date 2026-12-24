@@ -1293,6 +1293,11 @@ pub(crate) struct DrawCtx {
 }
 
 impl Frame {
+    /// Every picture sprite this frame draws, by [`sprite_key`].
+    fn drawn_sprites(&self) -> FxHashSet<SpriteKey> {
+        self.scene.polychrome_sprites.iter().chain(&self.overlay.polychrome_sprites).map(|s| sprite_key(&s.tile, &s.bounds)).collect()
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn record_debug_bounds(&mut self, selector: String, bounds: Bounds<Pixels>) {
         self.debug_bounds.insert(selector.clone(), bounds);
@@ -7299,10 +7304,10 @@ impl Window {
         // holds will do, rather than one decoded and uploaded for nothing. Should it come off
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
-        let before = self.next_frame.scene.polychrome_sprites.len();
+        let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         self.paint_image(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale)?;
-        if let Some(sprite) = self.next_frame.scene.polychrome_sprites.get(before) {
-            let (tile, at) = (sprite.tile, sprite.bounds);
+        // As recorded for replay, so a picture this frame's clip hides counts too.
+        if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
                 data,
                 clock,
@@ -7337,10 +7342,10 @@ impl Window {
         live: LiveImage,
     ) -> Result<()> {
         let data = live.borrow().clone();
-        let before = self.next_frame.scene.polychrome_sprites.len();
+        let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         self.paint_image(bounds, image_bounds, corner_radii, data.clone(), 0, false)?;
-        if let Some(sprite) = self.next_frame.scene.polychrome_sprites.get(before) {
-            let (tile, at) = (sprite.tile, sprite.bounds);
+        // As recorded for replay, so a picture this frame's clip hides counts too.
+        if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
                 data,
                 clock: Rc::default(),
@@ -7361,7 +7366,12 @@ impl Window {
 
     /// Whether the presented frame shows `live`.
     pub fn live_shown(&self, live: &LiveImage) -> bool {
-        self.rendered_frame.animated.iter().any(|a| a.live.as_ref().is_some_and(|l| Rc::ptr_eq(l, live)))
+        let mut records = self.rendered_frame.animated.iter().filter(|a| a.live.as_ref().is_some_and(|l| Rc::ptr_eq(l, live))).peekable();
+        if records.peek().is_none() {
+            return false;
+        }
+        let drawn = self.rendered_frame.drawn_sprites();
+        records.any(|a| drawn.contains(&sprite_key(&a.tile, &a.at)))
     }
 
     /// Moves every animated picture on screen to its due frame by swapping tiles in the
@@ -7402,11 +7412,13 @@ impl Window {
         }
         let tick = crate::elements::anim_tick();
         self.release_left_frames(&records);
+        // A replayed row keeps records for pictures its clip hides: those wait.
+        let on_screen = self.rendered_frame.drawn_sprites();
         // (tile shown, where, tile due): applied in one pass over the scene below.
         let mut swaps: Vec<(AtlasTile, Bounds<ScaledPixels>, AtlasTile)> = Vec::new();
         for r in &mut records {
             let count = r.data.frame_count();
-            if count < 2 {
+            if count < 2 || !on_screen.contains(&sprite_key(&r.tile, &r.at)) {
                 continue;
             }
             let shown = r.shown.min(count - 1);
@@ -13527,6 +13539,14 @@ fn image_tile(atlas: &dyn PlatformAtlas, data: &RenderImage, ix: usize) -> Resul
     atlas.get_or_insert_padded_with(params.into(), &mut || {
         Ok(data.as_bytes(ix).map(|bytes| (data.size(ix), bytes)))
     })
+}
+
+/// A sprite by its atlas tile and where it sits.
+type SpriteKey = (AtlasTextureId, u32, [u32; 4]);
+
+fn sprite_key(tile: &AtlasTile, at: &Bounds<ScaledPixels>) -> SpriteKey {
+    let at = [at.origin.x.0, at.origin.y.0, at.size.width.0, at.size.height.0].map(f32::to_bits);
+    (tile.texture_id, tile.tile_id.0, at)
 }
 
 /// The part of `tile` that shows when an image laid out at `image_bounds` is cut to `visible_bounds`.

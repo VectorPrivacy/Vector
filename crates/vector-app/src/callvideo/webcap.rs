@@ -52,6 +52,7 @@ pub mod screen {
         pub target: Target,
         pub name: String,
         pub thumb: Option<(u32, u32, Vec<u8>)>,
+        pub sound: vector_core::calls::share::ShareSource,
     }
 
     /// The browser lists what can be shared in its own picker.

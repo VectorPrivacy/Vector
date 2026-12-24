@@ -8,6 +8,8 @@ use std::sync::Arc;
 use gpui::{AnyElement, App, FontWeight, SharedString, InteractiveElement, IntoElement, ObjectFit, ParentElement, RenderImage, StatefulInteractiveElement, Styled, StyledImage, Window, div, prelude::FluentBuilder, px};
 use crate::pic::img;
 
+use vector_core::calls::share::ShareSource;
+
 use crate::callvideo::screen::{Source, Target};
 use crate::theme::{INTER, TEXT, c, ca, white_a};
 
@@ -15,6 +17,7 @@ pub struct Choice {
     pub target: Target,
     pub name: String,
     pub thumb: Option<(Arc<RenderImage>, u32, u32)>,
+    pub sound: ShareSource,
 }
 
 pub struct Picker {
@@ -23,11 +26,13 @@ pub struct Picker {
     pub selected: Option<usize>,
     /// A share is already running: the pick replaces its source.
     pub change: bool,
+    /// Whether its sound goes with it; None where none can be sent.
+    pub sound: Option<bool>,
 }
 
 impl Picker {
-    pub fn new(change: bool) -> Self {
-        Self { choices: None, selected: None, change }
+    pub fn new(change: bool, sound: Option<bool>) -> Self {
+        Self { choices: None, selected: None, change, sound }
     }
 
     pub fn fill(&mut self, found: Result<Vec<Source>, String>) {
@@ -36,6 +41,7 @@ impl Picker {
                 .map(|s| Choice {
                     target: s.target,
                     name: s.name,
+                    sound: s.sound,
                     thumb: s.thumb.and_then(|(w, h, bgra)| {
                         let buf = image::RgbaImage::from_raw(w, h, bgra)?;
                         Some((Arc::new(RenderImage::new(vec![image::Frame::new(buf)])), w, h))
@@ -55,14 +61,15 @@ impl Picker {
             .collect()
     }
 
-    pub fn chosen(&self) -> Option<Target> {
+    pub fn chosen(&self) -> Option<&Choice> {
         let list = self.choices.as_ref()?.as_ref().ok()?;
-        list.get(self.selected?).map(|c| c.target)
+        list.get(self.selected?)
     }
 }
 
 pub enum Act {
     Select(usize),
+    Sound(bool),
     Share,
     Cancel,
 }
@@ -110,6 +117,22 @@ fn button(id: &'static str, label: SharedString, primary: bool, enabled: bool, o
         .when(enabled, |d| d.on_click(move |_, w, cx| on(w, cx)))
 }
 
+fn switch(on: bool) -> impl IntoElement {
+    let track: gpui::Background = if on {
+        gpui::linear_gradient(90., gpui::linear_color_stop(c(crate::theme::TOGGLE_FROM), 0.), gpui::linear_color_stop(c(crate::theme::TOGGLE_TO), 1.))
+    } else {
+        c(0x1a1a1a).into()
+    };
+    div()
+        .relative()
+        .flex_shrink_0()
+        .w(px(40.))
+        .h(px(19.2))
+        .rounded(px(9.6))
+        .bg(track)
+        .child(div().absolute().top(px(1.6)).left(px(if on { 22.4 } else { 1.6 })).size(px(16.)).rounded_full().bg(c(0xffffff)))
+}
+
 pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyElement {
     let body: AnyElement = match &p.choices {
         None => div().py(px(40.)).text_center().text_color(c(0xb2b2b2)).child(crate::t::call_share_looking()).into_any_element(),
@@ -145,6 +168,19 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
     };
     let (share, cancel) = (on.clone(), on.clone());
     let can = p.chosen().is_some();
+    let sound = p.sound.map(|wanted| {
+        let window = p.chosen().is_some_and(|c| matches!(c.target, Target::Window(_)));
+        let flip = on.clone();
+        div()
+            .id("screen-pick-sound")
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .cursor_pointer()
+            .on_click(move |_, w, cx| flip(Act::Sound(!wanted), w, cx))
+            .child(switch(wanted))
+            .child(div().text_size(px(13.)).child(if window { crate::t::call_share_window_audio() } else { crate::t::call_share_system_audio() }))
+    });
     let card = crate::kit::modal_card()
         .id("screen-pick")
         .gap(px(18.))
@@ -158,8 +194,10 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
         .child(
             div()
                 .flex()
+                .items_center()
                 .justify_end()
                 .gap(px(10.))
+                .children(sound.map(|s| div().mr_auto().child(s)))
                 .child(button("screen-pick-cancel", crate::t::dialog_cancel(), false, true, move |w, cx| cancel(Act::Cancel, w, cx)))
                 .child(button("screen-pick-share", crate::t::call_share_button(), true, can, move |w, cx| share(Act::Share, w, cx))),
         );

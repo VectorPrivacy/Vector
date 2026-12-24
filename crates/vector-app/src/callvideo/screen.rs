@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use std::time::Duration;
 use web_time::Instant;
 
+use vector_core::calls::share::ShareSource;
 use vector_core::calls::wire::VideoKind;
 
 use super::yuv::I420;
@@ -29,6 +30,8 @@ pub struct Source {
     pub name: String,
     /// A small BGRA picture of it, as it looks now.
     pub thumb: Option<(u32, u32, Vec<u8>)>,
+    /// Where its sound comes from.
+    pub sound: ShareSource,
 }
 
 /// One grab: packed 4-byte pixels, BGRX or RGBA.
@@ -57,7 +60,7 @@ impl Grab {
 
 #[cfg(target_os = "linux")]
 mod imp {
-    use super::{Grab, Target};
+    use super::{Grab, ShareSource, Target};
     use x11rb::connection::Connection;
     use x11rb::protocol::randr::ConnectionExt as _;
     use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, ImageFormat, Window};
@@ -117,6 +120,16 @@ mod imp {
             read(net, utf8).or_else(|| read(AtomEnum::WM_NAME.into(), AtomEnum::STRING.into()))
         }
 
+        pub fn sound_of(&self, t: Target) -> ShareSource {
+            let Target::Window(id) = t else { return ShareSource::System };
+            let pid = self
+                .atom("_NET_WM_PID")
+                .and_then(|a| self.conn.get_property(false, id, a, AtomEnum::CARDINAL, 0, 1).ok()?.reply().ok())
+                .and_then(|r| r.value32()?.next());
+            // Zero names no process, so a window that gives none gets no sound rather than everything's.
+            ShareSource::Window { id, pid: pid.unwrap_or(0) }
+        }
+
         pub fn list(&self) -> Vec<(Target, String)> {
             let mut out: Vec<(Target, String)> = self.rects().into_iter().map(|(i, name, _)| (Target::Monitor(i), name)).collect();
             if out.len() == 1 {
@@ -156,7 +169,7 @@ mod imp {
 
 #[cfg(target_os = "android")]
 mod imp {
-    use super::{Grab, Target};
+    use super::{Grab, ShareSource, Target};
 
     pub struct Session;
 
@@ -169,6 +182,10 @@ mod imp {
             Vec::new()
         }
 
+        pub fn sound_of(&self, _t: Target) -> ShareSource {
+            ShareSource::System
+        }
+
         pub fn grab(&self, _t: Target) -> Result<Grab, String> {
             Err(crate::t::call_share_unavailable().to_string())
         }
@@ -177,9 +194,42 @@ mod imp {
 
 #[cfg(not(any(target_os = "linux", target_os = "android")))]
 mod imp {
-    use super::{Grab, Target};
+    use super::{Grab, ShareSource, Target};
 
     pub struct Session;
+
+    /// A Store app's window belongs to the frame host; the app, and its sound, is the child's.
+    #[cfg(windows)]
+    fn owner(id: u32, pid: u32) -> u32 {
+        use windows::Win32::Foundation::{HWND, LPARAM};
+        use windows::Win32::UI::WindowsAndMessaging::{EnumChildWindows, GetClassNameW, GetWindowThreadProcessId};
+        use windows::core::BOOL;
+
+        unsafe extern "system" fn other(child: HWND, found: LPARAM) -> BOOL {
+            // SAFETY: `found` is the pair below, alive for the whole enumeration.
+            let found = unsafe { &mut *(found.0 as *mut (u32, u32)) };
+            let mut pid = 0;
+            // SAFETY: a window the system just handed us.
+            unsafe { GetWindowThreadProcessId(child, Some(&mut pid)) };
+            if pid != 0 && pid != found.0 {
+                found.1 = pid;
+                return false.into();
+            }
+            true.into()
+        }
+
+        let window = HWND(id as usize as *mut _);
+        let mut class = [0u16; 64];
+        // SAFETY: reads the class name into our buffer.
+        let n = unsafe { GetClassNameW(window, &mut class) } as usize;
+        if String::from_utf16_lossy(&class[..n]) != "ApplicationFrameWindow" {
+            return pid;
+        }
+        let mut found = (pid, pid);
+        // SAFETY: the callback only runs during this call.
+        let _ = unsafe { EnumChildWindows(Some(window), Some(other), LPARAM(&mut found as *mut _ as isize)) };
+        found.1
+    }
 
     fn grab_of(img: image::RgbaImage) -> Grab {
         let (w, h) = (img.width() as usize, img.height() as usize);
@@ -217,6 +267,14 @@ mod imp {
             out
         }
 
+        pub fn sound_of(&self, t: Target) -> ShareSource {
+            let Target::Window(id) = t else { return ShareSource::System };
+            let pid = xcap::Window::all().ok().and_then(|ws| ws.into_iter().find(|w| w.id().ok() == Some(id))?.pid().ok()).unwrap_or(0);
+            #[cfg(windows)]
+            let pid = owner(id, pid);
+            ShareSource::Window { id, pid }
+        }
+
         pub fn grab(&self, t: Target) -> Result<Grab, String> {
             match t {
                 Target::Monitor(id) => {
@@ -238,7 +296,7 @@ pub fn sources() -> Result<Vec<Source>, String> {
     let s = imp::Session::open()?;
     Ok(s.list()
         .into_iter()
-        .map(|(target, name)| Source { target, name, thumb: s.grab(target).ok().and_then(|g| g.thumb()) })
+        .map(|(target, name)| Source { target, name, thumb: s.grab(target).ok().and_then(|g| g.thumb()), sound: s.sound_of(target) })
         .collect())
 }
 
