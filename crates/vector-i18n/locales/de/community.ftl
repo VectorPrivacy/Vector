@@ -9,7 +9,7 @@ community-invite = Leute einladen
 community-nickname = Spitznamen ändern
 community-settings = Community-Einstellungen
 community-moderation = Moderation
-community-flagged = { $count } markiert
+community-flagged = { $count } auffällig
 community-delete = Community löschen
 community-leave = Community verlassen
 
@@ -22,27 +22,27 @@ channel-menu-delete-category = Kategorie löschen
 ## Leaving or deleting a community
 
 community-delete-title = Diese Community löschen?
-community-delete-text = Dadurch wird „<b>{ $name }</b>“ für alle endgültig beendet, auch für dich. Es können keine neuen Nachrichten gesendet werden und niemand kann wieder beitreten. Jede Person kann ihre früheren Nachrichten weiterhin löschen. Das kann nicht rückgängig gemacht werden.<br><br>Gib zur Bestätigung den Namen der Community ein:
-community-leave-text = „<b>{ $name }</b>“ verlassen? Für einen erneuten Beitritt brauchst du eine neue Einladung.
+community-delete-text = Damit ist für alle endgültig Schluss mit „<b>{ $name }</b>“, auch für dich. Niemand kann mehr Nachrichten senden oder wieder beitreten. Eigene frühere Nachrichten lassen sich weiterhin löschen. Das kann nicht rückgängig gemacht werden.<br><br>Gib zur Bestätigung den Namen der Community ein:
+community-leave-text = „<b>{ $name }</b>“ verlassen? Um zurückzukommen, brauchst du eine neue Einladung.
 
 ## A member posting without a membership on record, on clicking their mark
 
 community-departed-title = Ehemaliges Mitglied
-community-departed-text = Die Person hat die Community verlassen oder wurde entfernt, schreibt aber weiterhin. Das könnte verdächtig sein, behalte sie im Auge.
-community-unannounced-title = Nicht angekündigtes Mitglied
-community-unannounced-text = Die Person ist beigetreten und schreibt, ohne je ein Beitrittsereignis veröffentlicht zu haben. Das könnte verdächtig sein, behalte sie im Auge.
+community-departed-text = Die Person ist gegangen oder wurde entfernt, schreibt aber weiterhin. Das könnte verdächtig sein, behalte sie im Auge.
+community-unannounced-title = Unangekündigtes Mitglied
+community-unannounced-text = Die Person schreibt hier, ohne dass ihr Beitritt je gemeldet wurde. Das könnte verdächtig sein, behalte sie im Auge.
 
 community-private-channel = privater Kanal
 community-name-placeholder = Community-Name
-community-description-placeholder = Erzähl den Leuten, was alle hier zusammenbringt
+community-description-placeholder = Erzähl, was alle hier verbindet
 
 ## Setting a nickname in a community
 
 community-nickname-title = Spitznamen ändern
 community-nickname-title-other = Spitznamen von { $name } ändern
 community-nickname-placeholder = Spitzname
-community-nickname-text-mine = Alle in dieser Community sehen ihn. Leer lassen, um deinen eigenen Namen zu verwenden.
-community-nickname-text-theirs = Alle in dieser Community sehen ihn. Leer lassen, um den eigenen Namen der Person zu verwenden.
+community-nickname-text-mine = Alle in dieser Community sehen ihn. Lass das Feld leer, um deinen normalen Namen zu verwenden.
+community-nickname-text-theirs = Alle in dieser Community sehen ihn. Lass das Feld leer, um den normalen Namen der Person zu verwenden.
 community-nickname-failed = Spitzname konnte nicht festgelegt werden
 
 ## Joining
@@ -52,20 +52,20 @@ community-invalid-invite-text = Dieser Einladungslink konnte nicht geladen werde
 community-invalid-invite-why = Dieser Einladungslink konnte nicht geladen werden.
 
     { $error }
-community-invite-loading = Community-Einladung wird geladen …
+community-invite-loading = Community-Einladung wird geladen…
 community-join-title = { $name } beitreten?
-community-join-text = Du wurdest eingeladen, { $name } beizutreten.
-community-joining = Beitritt zu { $name } …
+community-join-text = Du wurdest eingeladen: { $name }
+community-joining = Beitritt zu { $name }…
 community-join-failed = Beitritt fehlgeschlagen
 community-join-refused = Beitritt nicht möglich
-community-removed-by-admin = Du wurdest von einem Admin aus dieser Community entfernt
+community-removed-by-admin = Ein Admin hat dich aus dieser Community entfernt
 community-move-failed = Verschieben fehlgeschlagen
 
 ## Opening a go link
 
 go-broken = Dieser Link ist defekt
 go-not-member = Du bist nicht in dieser Community
-go-channel-unavailable = Dieser Kanal ist für dich nicht verfügbar
+go-channel-unavailable = Auf diesen Kanal hast du keinen Zugriff
 go-message-deleted = Diese Nachricht wurde gelöscht
 go-message-not-yet = Diese Nachricht ist noch nicht auf diesem Gerät
 go-message-missing = Diese Nachricht ist nicht auf diesem Gerät
@@ -93,12 +93,12 @@ community-unread-mentions = Ungelesene Erwähnungen
 
 community-section-admin = Admin
 community-section-members = Mitglieder
-community-owner = Eigentümer
+community-owner = Owner
 community-bot = Bot
-community-departed = Schreibt nach dem Verlassen
-community-unannounced = Beitritt nie angekündigt
-community-members-loading = Mitglieder werden geladen …
-community-members-quiet = Noch hat niemand geschrieben. Mitglieder erscheinen hier, sobald sie etwas posten.
+community-departed = Schreibt trotz Austritt
+community-unannounced = Beitritt nie gemeldet
+community-members-loading = Mitglieder werden geladen…
+community-members-quiet = Hier hat noch niemand geschrieben. Mitglieder erscheinen, sobald sie etwas posten.
 community-members-no-matches = Keine Treffer.
 
 ## An invite to a community
@@ -107,7 +107,7 @@ community-invite-card = Community-Einladung
 community-invite-accept = Einladung annehmen
 community-invite-decline = Einladung ablehnen
 community-invite-from = Von
-community-invite-owner = Eigentümer
+community-invite-owner = Owner
 community-invite-sent = Gesendet
 community-invite-received = Erhalten
 community-invite-expires = Läuft ab
@@ -121,8 +121,8 @@ community-unknown-channel = Unbekannter Community-Kanal
 community-channel-not-found = Kanal in der Community nicht gefunden
 community-channel-needs-name = Ein Kanal braucht einen Namen
 community-no-relays = Keine Relays verfügbar, um die Community zu hosten
-community-no-media-servers = Keine Blossom-Server konfiguriert.
+community-no-media-servers = Keine Blossom-Server eingerichtet.
 community-first-channel = Der erste Kanal der Community kann nicht gelöscht werden
 community-empty-attachment = Leerer Anhang
-community-signer-unavailable = Signierer nicht verfügbar: { $error }
+community-signer-unavailable = Signer nicht verfügbar: { $error }
 community-upload-failed = Upload fehlgeschlagen: { $error }

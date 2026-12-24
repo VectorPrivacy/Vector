@@ -8,14 +8,14 @@ create-community-step-invite = Einladen
 
 ## Each step's title and lead line
 
-create-community-name-title = Benenne deine Community
+create-community-name-title = Gib deiner Community einen Namen
     .lead = Wähle einen Namen und, wenn du magst, ein Symbol. Beides kannst du später ändern.
 create-community-access-title = Wer darf beitreten?
     .lead = Das kannst du später unter „Leute einladen“ ändern.
 create-community-share-title = Teile deinen Einladungslink
-    .lead = Deine Community ist online. Sende diesen Link dorthin, wo deine Leute sind.
+    .lead = Deine Community ist startklar. Schick diesen Link dorthin, wo deine Leute sind.
 create-community-invite-title = Lade deine Freunde ein
-    .lead = Nur eingeladene Personen können beitreten. Wähle jetzt einige aus oder lade sie später ein.
+    .lead = Beitreten können nur Personen, die du einlädst. Wähle jetzt ein paar aus oder lade sie später ein.
 
 ## The form
 
@@ -23,14 +23,14 @@ create-community-icon = Community-Symbol wählen
 create-community-private = Privat
     .desc = Nur Mitglieder können andere Leute einladen.
 create-community-public = Öffentlich
-    .desc = Alle mit einem Einladungslink können beitreten. Du bekommst sofort einen zum Teilen.
+    .desc = Alle mit einem Einladungslink können beitreten. Du bekommst gleich einen zum Teilen.
 
 ## A public community's invite link. Headings are shown in capitals.
 
 create-community-link = Einladungslink
 create-community-link-enlarge = QR-Code vergrößern
 create-community-link-failed = Link konnte nicht erstellt werden. { $error }
-create-community-link-preparing = Wird vorbereitet
+create-community-link-preparing = Es wird alles vorbereitet
 create-community-link-retry = Erneut versuchen
 create-community-link-copy = Link kopieren
 create-community-link-copied = Kopiert
@@ -54,12 +54,12 @@ create-community-friends-search = Freunde suchen oder npub einfügen
 create-community-link-making = Link wird erstellt
 create-community-link-ready = Einladungslink unter „Leute einladen“ bereit
 create-community-stage-creating = Deine Community wird erstellt
-create-community-stage-online = Wird online gestellt
-create-community-stage-owner = Du wirst zum Eigentümer gemacht
+create-community-stage-online = Deine Community geht online
+create-community-stage-owner = Du wirst als Owner eingetragen
 create-community-stage-done = Fast fertig
 create-community-failed = Community konnte nicht erstellt werden
-create-community-avatar-failed = Community erstellt, aber der Avatar-Upload ist fehlgeschlagen
-create-community-inviting = Einladung { $done } von { $total }
+create-community-avatar-failed = Die Community wurde erstellt, aber das Bild konnte nicht hochgeladen werden
+create-community-inviting = Einladungen: { $done } von { $total }
 create-community-invites-failed = Einladungen fehlgeschlagen
 create-community-invites-sent = Einladungen gesendet
 create-community-invites-some-failed = { $count ->
