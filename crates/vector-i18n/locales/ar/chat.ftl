@@ -61,6 +61,18 @@ system-pins-modified = { $count ->
     [many] عدّل <b>{ $name }</b> المثبّتات { $count } مرة
    *[other] عدّل <b>{ $name }</b> المثبّتات { $count } مرة
 }
+system-hide-title = { $count ->
+    [one] إخفاء رسالة النظام هذه؟
+    [two] إخفاء رسالتي النظام هاتين؟
+    [few] إخفاء { $count } رسائل نظام؟
+    [many] إخفاء { $count } رسالة نظام؟
+   *[other] إخفاء { $count } رسالة نظام؟
+}
+system-hide-text = { $count ->
+    [one] ستختفي رسالة النظام هذه نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+    [two] ستختفي رسالتا النظام هاتان نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+   *[other] ستختفي رسائل النظام هذه نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+}
 system-timer-set = ضبط <b>{ $name }</b> مؤقّت الحذف الذاتي على { $duration }
 system-timer-off = أوقف <b>{ $name }</b> مؤقّت الحذف الذاتي
 system-via-tip = رابط الدعوة الذي أنشأه { $name }
@@ -100,9 +112,11 @@ unblock-user-title = إلغاء حظر المستخدم
 unblock-user-text = هل تريد إلغاء حظر { $name }؟
 request-accept-failed = تعذّر القبول
 wallpaper-remove-failed = لم تتم إزالة الخلفية
+self-destruct-share-failed = لم يتغيّر مؤقّت الحذف الذاتي
+self-destruct-unshared = أحدث رسالة من { $name } غير مضبوطة على الحذف الذاتي. ربما لا يدعم التطبيق الآخر مشاركة المؤقّت بعد.
 wallpaper-processing = جارٍ تجهيز الصورة...
 wallpaper-bad-image = تعذّر استخدام هذه الصورة
-wallpaper-edit-mode = وضع التحرير مفعّل.
+wallpaper-edit-mode = وضع التعديل مفعّل
 wallpaper-static-title = خلفيات ثابتة فقط
 wallpaper-static-text = خلفيات Vector لا تتحرك، لذا استخدمنا اللقطة الأولى من صورتك.
 wallpaper-hidden-title = خلفية المحادثة

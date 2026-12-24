@@ -10,6 +10,8 @@ outside-browser-text = ستُفتح الصفحة خارج { $network }.<br><br>{
 outside-browser-text-unknown = ستُفتح الصفحة خارج الشبكة المستخدمة.<br><br>{ $url }
 outside-browser-open = فتح
 outside-browser-copy = نسخ الرابط
+link-request-title = فتح هذا الرابط؟
+link-request-warning = لم تقبل هذا الشخص بعد. لا تفتح الرابط إلا إذا كنت تثق به.
 network-relays-unreachable = { $count ->
     [zero] تعذّر الوصول إلى أي من مرحّلاتك، وقد لا تظهر الرسائل الجديدة
     [one] تعذّر الوصول إلى مرحّلك، وقد لا تظهر الرسائل الجديدة

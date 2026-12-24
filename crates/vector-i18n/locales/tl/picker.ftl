@@ -1,7 +1,6 @@
 ### tl: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Emoji
-picker-search-results = Mga Resulta ng Paghahanap
 picker-recently-used = Kamakailang Ginamit
 picker-emojis = Mga Emoji
 picker-search-emojis = Maghanap ng Emoji...

@@ -41,7 +41,7 @@ moderation-no-match = لا يوجد أعضاء مطابقون.
 moderation-protected = محمي
 moderation-badge-owner = المالك
 moderation-badge-you = أنت
-moderation-badge-staff = الطاقم
+moderation-badge-staff = فريق الإدارة
 moderation-badge-regular = عضو عادي
 moderation-badge-check = للمراجعة
 moderation-meta-here = هنا منذ <b>{ $age }</b>
@@ -101,7 +101,7 @@ moderation-remove-text = { $count ->
    *[other] سيُزال { $count } عضو من المجتمع، ثم تُنشأ مفاتيح جديدة للباقين فقط ({ $kept }). يختفون من قائمة الأعضاء لدى الجميع ولا يعودون قادرين على قراءة شيء، دون أن يُحظروا.
 }
 moderation-remove-slow = تُنشر إزالة كل عضو على حدة، لذا سيستغرق الأمر بعض الوقت (العدد: { $count }).
-moderation-rotate-title = تدوير المفاتيح
+moderation-rotate-title = تجديد المفاتيح
 moderation-rotate-text = إنشاء مفاتيح جديدة لكل من في المجتمع الآن. استخدم هذا إذا تسرّب رابط دعوة لكن الأعضاء كلهم موثوقون.
 moderation-links-live = { $count ->
     [zero] لا روابط دعوة فعّالة.

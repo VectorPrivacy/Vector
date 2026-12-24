@@ -1,7 +1,6 @@
 ### ml: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = ഇമോജി
-picker-search-results = തിരയൽ ഫലങ്ങൾ
 picker-recently-used = അടുത്തിടെ ഉപയോഗിച്ചവ
 picker-emojis = ഇമോജികൾ
 picker-search-emojis = ഇമോജികൾ തിരയുക...

@@ -1,6 +1,5 @@
 ### th: machine-drafted, awaiting review by native speakers.
 picker-emoji = อีโมจิ
-picker-search-results = ผลการค้นหา
 picker-recently-used = ใช้ล่าสุด
 picker-emojis = อีโมจิ
 picker-search-emojis = ค้นหาอีโมจิ...

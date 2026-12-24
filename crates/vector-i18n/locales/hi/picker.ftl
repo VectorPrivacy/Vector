@@ -1,7 +1,6 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = इमोजी
-picker-search-results = सर्च रिज़ल्ट
 picker-recently-used = हाल में इस्तेमाल की गई
 picker-emojis = इमोजी
 picker-search-emojis = इमोजी खोजें...

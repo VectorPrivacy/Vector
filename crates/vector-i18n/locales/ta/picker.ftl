@@ -1,6 +1,5 @@
 ### ta: machine-drafted, awaiting review by native speakers.
 picker-emoji = எமோஜி
-picker-search-results = தேடல் முடிவுகள்
 picker-recently-used = சமீபத்தில் பயன்படுத்தியவை
 picker-emojis = எமோஜிகள்
 picker-search-emojis = எமோஜிகளைத் தேடு...

@@ -2,7 +2,6 @@
 
 picker-emoji = Emoji
 
-picker-search-results = Keresési találatok
 
 picker-recently-used = Nemrég használt
 

@@ -13,10 +13,12 @@ packs-full-hint = أزل حزمة أولًا.
 packs-name-placeholder = اسم الحزمة
 packs-save = حفظ الحزمة
 packs-upload = رفع رمز
+packs-upload-drop = أو أفلت ملفات أو مجلدًا أو ملف zip
+packs-upload-many = اختر عدة صور أو ملف zip
 packs-upload-full = وصلت إلى الحد الأقصى ({ $max })
 packs-icon-gone = لم تعد أيقونة هذه الحزمة متاحة (ربما حُذفت).
 packs-emoji-gone = هذا الرمز لم يعد متاحًا (ربما حُذف).
-packs-got-it = حسنًا
+packs-got-it = فهمت
 packs-try-again = حاول مجددًا
 packs-error-title = حاول مجددًا.
 packs-skip = تخطّي
@@ -118,3 +120,60 @@ packs-file-too-large = حجم الملف { $size } كيلوبايت، والحد
 packs-file-empty = الملف فارغ.
 packs-no-media-servers = لم تُضف أي خوادم Blossom.
 packs-needs-emoji = تحتاج الحزمة إلى رمز واحد على الأقل.
+packs-import-title = استيراد رموز تعبيرية
+packs-import-reading = جارٍ قراءة صورك…
+packs-import-count = المختار: { $count }، والأماكن الفارغة: { $room }
+packs-import-fill = ملء المربع
+packs-import-keep = إبقاء الأبعاد
+packs-import-upload = { $count ->
+    [zero] رفع الرموز التعبيرية
+    [one] رفع رمز تعبيري واحد
+    [two] رفع رمزين تعبيريين
+    [few] رفع { $count } رموز تعبيرية
+    [many] رفع { $count } رمزًا تعبيريًا
+   *[other] رفع { $count } رمز تعبيري
+}
+packs-import-over = { $over ->
+    [one] هناك رمز تعبيري واحد زائد عن سعة هذه الحزمة.
+    [two] هناك رمزان تعبيريان زائدان عن سعة هذه الحزمة.
+    [few] هناك { $over } رموز تعبيرية زائدة عن سعة هذه الحزمة.
+    [many] هناك { $over } رمزًا تعبيريًا زائدًا عن سعة هذه الحزمة.
+   *[other] هناك { $over } رمز تعبيري زائد عن سعة هذه الحزمة.
+}
+packs-import-trim = ترك الزائد
+packs-import-skipped = { $count ->
+    [one] تم تخطي ملف واحد ليس صورة.
+    [two] تم تخطي ملفين ليسا صورتين.
+    [few] تم تخطي { $count } ملفات ليست صورًا.
+    [many] تم تخطي { $count } ملفًا ليست صورًا.
+   *[other] تم تخطي { $count } ملف ليست صورًا.
+}
+packs-import-cut = أُخذت أول { $max } من الصور فقط.
+packs-import-bad-zip = تعذّر فتح أحد ملفات zip، أو أنه كبير جدًا.
+packs-import-empty = لا توجد صور هناك.
+packs-import-hint = اختر رمزًا لتغيير اسمه أو قصّه.
+packs-import-crop = قص
+packs-import-uncrop = التراجع عن القص
+packs-import-remove = إزالة
+packs-import-renamed = الاسم مستخدم، فأُضيف إليه رقم.
+packs-import-wide = هذه الصورة عريضة أو طويلة جدًا، فقد تظهر صغيرة.
+packs-import-duplicate = لا يمكن أن يحمل رمزان الاسم نفسه.
+packs-import-unreadable = تعذّرت قراءة هذه الصورة.
+packs-import-too-large = هذه الصورة أكبر من أن تُستورد.
+packs-import-too-long = في هذه الصورة المتحركة إطارات كثيرة جدًا.
+packs-import-too-big = ما زالت أكبر من 256 كيلوبايت بعد تصغيرها. جرّب قصّها.
+packs-import-left-out = { $count ->
+    [one] لا يمكن استخدام صورة واحدة، وستُترك.
+    [two] لا يمكن استخدام صورتين، وستُتركان.
+    [few] لا يمكن استخدام { $count } صور، وستُترك.
+    [many] لا يمكن استخدام { $count } صورة، وستُترك.
+   *[other] لا يمكن استخدام { $count } صورة، وستُترك.
+}
+packs-retry = { $count ->
+    [one] إعادة محاولة رفع رمز واحد
+    [two] إعادة محاولة رفع رمزين
+    [few] إعادة محاولة رفع { $count } رموز
+    [many] إعادة محاولة رفع { $count } رمزًا
+   *[other] إعادة محاولة رفع { $count } رمز
+}
+packs-upload-partial = لم يُرفع { $failed } من { $total } من الرموز التعبيرية. البقية محفوظة هنا، أعد المحاولة لإكمال الحزمة.

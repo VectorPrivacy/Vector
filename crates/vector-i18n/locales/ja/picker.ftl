@@ -1,6 +1,5 @@
 ### ja: machine-drafted, awaiting review by native speakers.
 picker-emoji = 絵文字
-picker-search-results = 検索結果
 picker-recently-used = 最近使ったもの
 picker-emojis = 絵文字
 picker-search-emojis = 絵文字を検索…

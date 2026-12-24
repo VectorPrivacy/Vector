@@ -2,7 +2,6 @@
 
 picker-emoji = ਇਮੋਜੀ
 
-picker-search-results = ਖੋਜ ਨਤੀਜੇ
 
 picker-recently-used = ਹਾਲ ਹੀ ਵਿੱਚ ਵਰਤੇ
 

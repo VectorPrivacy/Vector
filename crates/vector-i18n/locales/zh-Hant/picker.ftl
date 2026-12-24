@@ -1,6 +1,5 @@
 ### zh-Hant: machine-drafted, awaiting review by native speakers.
 picker-emoji = 表情符號
-picker-search-results = 搜尋結果
 picker-recently-used = 最近使用
 picker-emojis = 表情符號
 picker-search-emojis = 搜尋表情符號…

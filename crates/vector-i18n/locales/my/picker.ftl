@@ -2,7 +2,6 @@
 
 picker-emoji = အီမိုဂျီ
 
-picker-search-results = ရှာဖွေမှု ရလဒ်များ
 
 picker-recently-used = မကြာသေးမီက သုံးထားသည်
 

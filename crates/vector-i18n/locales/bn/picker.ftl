@@ -1,6 +1,5 @@
 ### bn: machine-drafted, awaiting review by native speakers.
 picker-emoji = ইমোজি
-picker-search-results = অনুসন্ধানের ফলাফল
 picker-recently-used = সম্প্রতি ব্যবহৃত
 picker-emojis = ইমোজি
 picker-search-emojis = ইমোজি খুঁজুন...

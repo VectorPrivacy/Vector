@@ -38,7 +38,7 @@ file-app-online = { $count ->
 }
 file-too-large-to-hold = الملف أكبر من أن يُفتح دون حفظه
 file-already-downloading = هذا الملف قيد التنزيل بالفعل
-file-memory-full = وسائط كثيرة جدًا مفتوحة لعرض هذا
+file-memory-full = لا يمكن عرض هذا لأن وسائط كثيرة مفتوحة
 file-not-on-device = هذا الملف لم يعد على هذا الجهاز
 file-save-failed = تعذّر حفظ الملف: { $error }
 file-save-mismatch = تعذّر حفظ الملف: النسخة المحفوظة لا تطابق الأصل

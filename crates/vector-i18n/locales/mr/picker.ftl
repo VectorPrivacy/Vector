@@ -1,7 +1,6 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = इमोजी
-picker-search-results = शोध निकाल
 picker-recently-used = अलीकडे वापरलेले
 picker-emojis = इमोजी
 picker-search-emojis = इमोजी शोधा...

@@ -9,6 +9,7 @@ dialog-close = إغلاق
 dialog-open = فتح
 dialog-rename = إعادة تسمية
 dialog-save = حفظ
+dialog-shift-skip = تلميح: انقر مع الضغط على Shift لتخطي هذا التأكيد.
 
 ## The window's title bar
 
@@ -102,4 +103,7 @@ community-unnamed = مجتمع
 picker-filter-images = الصور
 picker-filter-image = صورة
 picker-filter-audio = ملفات صوتية
+picker-filter-program = البرامج
 picker-filter-files = الملفات
+select-search = بحث
+select-no-match = لا توجد نتائج

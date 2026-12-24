@@ -1,7 +1,6 @@
 ### te: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = ఎమోజీ
-picker-search-results = శోధన ఫలితాలు
 picker-recently-used = ఇటీవల వాడినవి
 picker-emojis = ఎమోజీలు
 picker-search-emojis = ఎమోజీలను వెతకండి...

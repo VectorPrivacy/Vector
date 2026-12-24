@@ -3,7 +3,6 @@
 ## Välilehdet, osiot ja haku
 
 picker-emoji = Emoji
-picker-search-results = Hakutulokset
 picker-recently-used = Viimeksi käytetyt
 picker-emojis = Emojit
 picker-search-emojis = Etsi emojeja...

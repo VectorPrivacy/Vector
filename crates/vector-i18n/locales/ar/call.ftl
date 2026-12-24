@@ -48,6 +48,7 @@ call-quality-excellent = ممتازة
 call-quality-good = جيدة
 call-quality-fair = مقبولة
 call-quality-poor = ضعيفة
+call-weak-connection = الاتصال بطيء أو متقطّع
 
 call-your-voice = صوتك
 call-processing = معالجة الصوت
@@ -109,6 +110,8 @@ call-window = النافذة
 call-window-change = تغيير…
 call-sound = الصوت
 call-sound-sharing = تتم مشاركته
+call-share-window-audio = مشاركة صوت النافذة
+call-share-system-audio = مشاركة صوت الجهاز
 call-sound-not-shared = لا تتم مشاركته
 call-sound-permission = يلزم إذن من النظام
 call-sound-unavailable = غير متاح في هذه النافذة
@@ -116,6 +119,8 @@ call-their-camera = كاميرا الطرف الآخر
 call-their-screen = شاشة الطرف الآخر
 
 call-share-unavailable = مشاركة الشاشة غير متاحة على هذا النظام
+call-share-needs-portal = تحتاج مشاركة الشاشة على سطح المكتب هذا إلى PipeWire وxdg-desktop-portal
+call-share-desktop-asks = سيسألك نظامك عن الشاشة أو النافذة التي تريد مشاركتها.
 call-share-entire-screen = الشاشة بالكامل
 call-share-screen = الشاشة { $number }
 call-share-window = { $title } — { $app }

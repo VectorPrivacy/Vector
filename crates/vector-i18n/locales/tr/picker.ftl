@@ -1,7 +1,6 @@
 ### tr: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Emoji
-picker-search-results = Arama sonuçları
 picker-recently-used = Son kullanılanlar
 picker-emojis = Emojiler
 picker-search-emojis = Emoji ara...

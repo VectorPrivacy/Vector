@@ -141,5 +141,5 @@ audit-minutes-ago = { $count ->
     [many] منذ { $count } دقيقة
    *[other] منذ { $count } دقيقة
 }
-audit-today-at = اليوم في { $time }
-audit-yesterday-at = أمس في { $time }
+audit-today-at = اليوم { $time }
+audit-yesterday-at = أمس { $time }

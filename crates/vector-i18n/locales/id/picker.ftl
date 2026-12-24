@@ -1,7 +1,6 @@
 ### id: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Emoji
-picker-search-results = Hasil Pencarian
 picker-recently-used = Terakhir dipakai
 picker-emojis = Emoji
 picker-search-emojis = Cari emoji...

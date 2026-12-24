@@ -2,7 +2,6 @@
 
 picker-emoji = Emoji
 
-picker-search-results = Asil Panelusuran
 
 picker-recently-used = Bubar Dienggo
 

@@ -1,6 +1,5 @@
 ### gu: machine-drafted, awaiting review by native speakers.
 picker-emoji = ઇમોજી
-picker-search-results = શોધ પરિણામ
 picker-recently-used = તાજેતરમાં વાપરેલાં
 picker-emojis = ઇમોજી
 picker-search-emojis = ઇમોજી શોધો...

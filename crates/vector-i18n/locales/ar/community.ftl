@@ -17,7 +17,7 @@ channel-menu-delete-category = حذف الفئة
 
 community-delete-title = حذف هذا المجتمع؟
 community-delete-text = سيُغلق «<b>{ $name }</b>» نهائيًا للجميع، وأنت منهم. لن يستطيع أحد إرسال رسائل جديدة أو الانضمام من جديد، لكن يمكن لكل شخص حذف رسائله السابقة. لا يمكن التراجع عن هذا.<br><br>اكتب اسم المجتمع للتأكيد:
-community-leave-text = مغادرة "<b>{ $name }</b>"؟ ستحتاج إلى دعوة جديدة للانضمام من جديد.
+community-leave-text = مغادرة «<b>{ $name }</b>»؟ ستحتاج إلى دعوة جديدة للانضمام من جديد.
 
 community-departed-title = عضو غادر
 community-departed-text = غادر أو أُزيل، لكنه ما زال ينشر. قد يكون الأمر مريبًا، فأبقِ عينك عليه.

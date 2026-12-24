@@ -1,6 +1,5 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
 picker-emoji = 表情
-picker-search-results = 搜索结果
 picker-recently-used = 最近使用
 picker-emojis = 表情
 picker-search-emojis = 搜索表情…

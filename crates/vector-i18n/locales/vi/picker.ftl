@@ -2,7 +2,6 @@
 ### The emoji, GIF and kaomoji picker.
 
 picker-emoji = Emoji
-picker-search-results = Kết quả tìm kiếm
 picker-recently-used = Dùng gần đây
 picker-emojis = Emoji
 picker-search-emojis = Tìm emoji...

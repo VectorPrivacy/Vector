@@ -1,7 +1,6 @@
 ### ko: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = 이모지
-picker-search-results = 검색 결과
 picker-recently-used = 최근 사용
 picker-emojis = 이모지
 picker-search-emojis = 이모지 검색…
