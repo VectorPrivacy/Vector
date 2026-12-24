@@ -12,9 +12,13 @@ adb shell avbctl disable-verification
 adb disable-verity
 adb reboot && adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done
-adb root && adb wait-for-device && adb remount
 printf '127.0.0.1 localhost\n10.0.2.2 github.com objects.githubusercontent.com\n' > hosts
-adb push hosts /system/etc/hosts
+# adbd restarts under root and can answer before it has: retry until the file lands.
+for i in $(seq 8); do
+  adb root; sleep 5; adb wait-for-device; adb remount && adb push hosts /system/etc/hosts && break
+  [ $i = 4 ] && { adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done; }
+done
+adb shell grep -q github.com /system/etc/hosts || exit 1
 
 sudo python3 "$here/lib.py" serve > serve.log 2>&1 &
 sleep 2
