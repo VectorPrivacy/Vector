@@ -9,7 +9,7 @@ use gpui::{
 use parking_lot::Mutex;
 use std::{borrow::Cow, ops, sync::Arc};
 
-use crate::WgpuContext;
+use crate::{WgpuContext, atlas_uploads::Uploads};
 
 fn device_size_to_etagere(size: Size<DevicePixels>) -> etagere::Size {
     size2(size.width.0, size.height.0)
@@ -32,6 +32,7 @@ struct WgpuAtlasTextures {
     storage: WgpuAtlasStorage,
     /// Border columns of a padded tile, gathered between writes.
     scratch: Vec<u8>,
+    uploads: Uploads,
     next_texture_generation: u64,
     /// The tiles last written, newest last, and how many were ever written.
     writes: std::collections::VecDeque<(AtlasTextureId, gpui::TileId)>,
@@ -61,6 +62,7 @@ impl WgpuAtlas {
             color_texture_format,
             storage: WgpuAtlasStorage::default(),
             scratch: Vec::new(),
+            uploads: Uploads::default(),
             next_texture_generation: 0,
             writes: Default::default(),
             written: 0,
@@ -88,11 +90,19 @@ impl WgpuAtlas {
         })
     }
 
+    /// The tiles written since the last call, to submit ahead of the frame that samples them.
+    pub(crate) fn take_uploads(&self) -> Option<wgpu::CommandBuffer> {
+        let mut lock = self.0.lock();
+        let t = &mut lock.backend;
+        t.uploads.take(&t.device)
+    }
+
     /// Clears all cached textures and tiles, forcing them to be recreated.
     /// Use this for incremental recovery when the device is still valid.
     pub fn clear(&self) {
         self.0.lock().clear(|textures| {
             textures.storage = WgpuAtlasStorage::default();
+            textures.uploads.clear();
             textures.forget_writes();
         });
     }
@@ -105,6 +115,7 @@ impl WgpuAtlas {
             textures.queue = context.queue.clone();
             textures.color_texture_format = context.color_texture_format();
             textures.storage = WgpuAtlasStorage::default();
+            textures.uploads.clear();
             textures.forget_writes();
         });
     }
@@ -167,7 +178,7 @@ impl AtlasBackend for WgpuAtlasTextures {
         bytes: &[u8],
     ) -> Result<AtlasTile> {
         let tile = self.allocate(size, kind).context("failed to allocate")?;
-        self.upload_texture(tile.texture_id, tile.bounds, bytes);
+        self.upload_texture(tile.texture_id, tile.tile_id, tile.bounds, bytes);
         self.wrote(&tile);
         Ok(tile)
     }
@@ -189,13 +200,13 @@ impl AtlasBackend for WgpuAtlasTextures {
             let mut data = Vec::new();
             edge_padded_into(&mut data, bytes, size, bpp);
             swap_red_blue(&mut data);
-            write_tile(&self.queue, texture, tile.bounds, &data);
+            write_tile(&self.device, &self.queue, &mut self.uploads, texture, tile.tile_id, tile.bounds, &data);
             return Ok(tile);
         }
         let origin = tile.bounds.origin;
         write_edge_padded(bytes, size, bpp, &mut self.scratch, |at, part, src| {
             let bounds = Bounds { origin: Point { x: origin.x + at.x, y: origin.y + at.y }, size: part };
-            write_tile(&self.queue, texture, bounds, src);
+            write_tile(&self.device, &self.queue, &mut self.uploads, texture, tile.tile_id, bounds, src);
             Ok(())
         })?;
         Ok(tile)
@@ -208,6 +219,7 @@ impl AtlasBackend for WgpuAtlasTextures {
         };
 
         if let Some(mut texture) = texture_slot.take() {
+            self.uploads.cancel(&texture.texture, tile.tile_id);
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
@@ -317,19 +329,35 @@ impl WgpuAtlasTextures {
         }
     }
 
-    /// Written now, from the caller's bytes: the queue copies them, so only a swizzle needs its own.
-    fn upload_texture(&mut self, id: AtlasTextureId, bounds: Bounds<DevicePixels>, bytes: &[u8]) {
+    /// Copied now from the caller's bytes, so only a swizzle needs its own.
+    fn upload_texture(&mut self, id: AtlasTextureId, tile: gpui::TileId, bounds: Bounds<DevicePixels>, bytes: &[u8]) {
         let Some(texture) = self.storage.get(id) else {
             return;
         };
         let data = swizzle_upload_data(bytes, texture.format);
-        write_tile(&self.queue, texture, bounds, &data);
+        write_tile(&self.device, &self.queue, &mut self.uploads, texture, tile, bounds, &data);
     }
 
 }
 
-fn write_tile(queue: &wgpu::Queue, texture: &WgpuAtlasTexture, bounds: Bounds<DevicePixels>, data: &[u8]) {
+fn write_tile(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    uploads: &mut Uploads,
+    texture: &WgpuAtlasTexture,
+    tile: gpui::TileId,
+    bounds: Bounds<DevicePixels>,
+    data: &[u8],
+) {
     gpui::draw_stats::uploaded(data.len());
+    let row = bounds.size.width.0 as usize * texture.bytes_per_pixel() as usize;
+    if Uploads::takes(row, bounds.size.height.0 as usize) {
+        uploads.push(&texture.texture, tile, bounds, data, row);
+        if uploads.is_full() {
+            queue.submit(uploads.take(device));
+        }
+        return;
+    }
     queue.write_texture(
         wgpu::TexelCopyTextureInfo {
             texture: &texture.texture,

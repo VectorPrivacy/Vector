@@ -205,7 +205,7 @@ impl Overlay {
     /// The draft's `:` state, read on every edit, as the window's composer reads it.
     fn update_shortcode(&mut self, text: &str, cx: &mut Context<Self>) {
         let Some(a) = app().and_then(|a| a.upgrade()) else { return };
-        let busy = self.compose.commands.is_list() || self.compose.commands.is_hint() || text.starts_with('/');
+        let busy = self.compose.commands.is_list() || self.compose.commands.is_hint();
         let caret = self.composer.read(cx).caret();
         let popup = if busy {
             None

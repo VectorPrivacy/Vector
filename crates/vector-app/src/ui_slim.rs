@@ -230,7 +230,7 @@ impl VectorApp {
 
     /// The rail's pull, by the rail itself, the screen's edge or the tab. In a channel's drawer
     /// a sideways pull moves the drawer, so the rail stays as it is.
-    fn rail_scroll(&mut self, e: &gpui::ScrollEvent, window: &Window, cx: &mut Context<Self>) {
+    fn rail_scroll(&mut self, e: &gpui::ScrollEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.slim_layer() || self.slim.hidden {
             return;
         }
@@ -241,6 +241,7 @@ impl VectorApp {
         let Slim { rail_pull, rail_p, .. } = &mut self.slim;
         let p = rail_p.value();
         let grabs = x < RAIL_W * p || (p < 1. && x < 20.) || tab;
+        let was = rail_pull.pulling();
         match rail_pull.feed(e, |_| grabs.then(|| (rail_p.stop(), RAIL_W))) {
             Some(Step::Move(v)) => self.slim.rail_p.set(v),
             Some(Step::End(open)) if open != self.slim.rail => self.slim_set_rail(open, cx),
@@ -248,7 +249,7 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        cx.notify();
+        Self::pulled(was && self.slim.rail_pull.pulling(), window, cx);
     }
 
     /// The drawer's pull: out from the channel, back from the drawer or its shade, either way
@@ -283,7 +284,7 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        cx.notify();
+        Self::pulled(was && self.slim.drawer_pull.pulling(), window, cx);
     }
 
     /// The details slide away to the right, then close.
@@ -299,6 +300,7 @@ impl VectorApp {
         let width = f32::from(window.viewport_size().width);
         let e = &*pull::logical(e, window);
         let Slim { sheet_pull, sheet_p, .. } = &mut self.slim;
+        let was = sheet_pull.pulling();
         match sheet_pull.feed(e, |dx| pull::takes(sheet_p, dx).then(|| (sheet_p.stop(), width))) {
             Some(Step::Move(v)) => self.slim.sheet_p.set(v),
             Some(Step::End(gone)) => {
@@ -308,7 +310,13 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        cx.notify();
+        Self::pulled(was && self.slim.sheet_pull.pulling(), window, cx);
+    }
+
+    /// A pull under way (`moves`) only shifts the panes, which reuse their drawing; one that
+    /// starts or lets go changes what they show.
+    fn pulled(moves: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if moves { window.rerender_soon(cx.entity_id()) } else { cx.notify() }
     }
 
     fn drawer_listener(cx: &mut Context<Self>) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + 'static {

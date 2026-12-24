@@ -29,6 +29,10 @@ composer-transcribe-failed = Couldn't turn that into text
 # $languages is the pair, like "English → Japanese", and $size like "37 MB".
 composer-translate-fetching = Downloading { $languages } ({ $size }), then translating…
 composer-translate-busy = Another language is still downloading. Try again when it's done.
+# The bar over the message box while /translate is being written. $language is a language's name.
+composer-translating-into = Translating into { $language }
+composer-translating-hint = Enter to translate, then edit
+composer-translating-cancel = Stop translating
 composer-recording = Recording...
 composer-recording-error = Recording Error
 composer-processing = Processing...
@@ -80,6 +84,8 @@ mention-members = Members
 mention-time = Time
 mention-role = Role
 mention-time-hint = A time everyone sees in their own zone
+# Beside @here: it only pings the people who are online as the message arrives.
+mention-here-hint = Only those online now
 mention-voice = Voice
 mention-text = Text
 

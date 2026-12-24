@@ -232,6 +232,16 @@ fn no_text_panics_a_parser() {
     assert!(failed.is_empty(), "inputs that panicked: {failed:#?}");
 }
 
+/// `has_rtl` skips the class lookup for text that cannot hold a right-to-left character.
+#[test]
+fn right_to_left_text_is_found_wherever_it_is() {
+    use unicode_bidi::{BidiClass, bidi_class};
+    for c in (0..=char::MAX as u32).filter_map(char::from_u32) {
+        let rtl = matches!(bidi_class(c), BidiClass::R | BidiClass::AL);
+        assert_eq!(crate::inline::has_rtl(&format!("a{c}é")), rtl, "{:x}", c as u32);
+    }
+}
+
 /// Deep nesting and long runs, on the stack a main thread gets, and no parser that grows faster
 /// than its text: eight times the run may take at most thirty-two times as long. Growth rather
 /// than seconds, which a slow runner fails, with room for a long text outgrowing the caches a

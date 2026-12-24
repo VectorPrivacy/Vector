@@ -144,6 +144,12 @@ impl Boxes {
         }
     }
 
+    fn mostly(&self, (w, h): (u32, u32)) -> bool {
+        let (w, h) = (w as f32, h as f32);
+        let within = |b: &[f32; 4]| [b[0].clamp(0., w), b[1].clamp(0., h), b[2].clamp(0., w), b[3].clamp(0., h)];
+        self.0.iter().map(|b| area(within(b)) as f64).sum::<f64>() >= MOSTLY * w as f64 * h as f64
+    }
+
     /// The boxes in whole device pixels within `size`, grown by `fringe` first when given.
     fn region(self, clip: Option<((u32, u32), f32)>) -> Region {
         let mut rects = Vec::new();
@@ -323,7 +329,11 @@ fn diff(old: &[(u64, [f32; 4])], new: &[(u64, [f32; 4])], size: (u32, u32)) -> R
     let (old, new) = (&old[prefix..old.len() - suffix], &new[prefix..new.len() - suffix]);
     let mut boxes = Boxes::default();
     let mut j = 0;
-    for n in new {
+    for (i, n) in new.iter().enumerate() {
+        // The boxes only grow: a scroll's first rows already say the frame is drawn whole.
+        if i % 64 == 63 && boxes.mostly(size) {
+            return Region::All;
+        }
         match old[j..].iter().take(LOOKAHEAD).position(|o| o.0 == n.0) {
             Some(skip) => {
                 for o in &old[j..j + skip] {

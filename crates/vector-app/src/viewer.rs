@@ -1004,7 +1004,7 @@ impl Render for Viewer {
         .absolute()
         .inset_0();
         if hint > 0. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         let tip = shown_for(self.opened, 0.5, 3.0, 0.3);
         let zoom = self
@@ -1019,7 +1019,7 @@ impl Render for Viewer {
             .unwrap_or(0.);
         let fading = tip > 0. && tip < 1. || zoom > 0. && zoom < 1.;
         if fading {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         let pct = format!("{}%", (self.scale * 100.).round() as i32);
 

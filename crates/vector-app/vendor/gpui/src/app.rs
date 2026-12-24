@@ -4187,8 +4187,6 @@ fn settle_asset<A: Asset>(cx: &mut App, id: (TypeId, u64), deadline: scheduler::
     else {
         return false;
     };
-    for view in views {
-        cx.notify(view);
-    }
+    crate::asset_cache::tell(views, cx);
     true
 }

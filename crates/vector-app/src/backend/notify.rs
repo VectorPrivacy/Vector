@@ -446,7 +446,7 @@ pub async fn known_as(npub: &str) -> (String, Option<String>) {
 }
 
 /// A Community message rings by its channel's level: everything, or only a ping (an
-/// @mention, a reply to us, a standing Role mention, or an allowed @everyone). A blocked or
+/// @mention, a reply to us, a standing Role mention, or an allowed @everyone or live @here). A blocked or
 /// DM-muted sender, or a post its readers collapse, never rings.
 pub async fn community(chat_id: &str, msg: &Message) {
     if msg.xdc_invite.is_some() {
@@ -470,7 +470,7 @@ pub async fn community(chat_id: &str, msg: &Message) {
     if silenced {
         return;
     }
-    let everyone = msg.mentions_everyone()
+    let everyone = msg.calls_everyone()
         && notify::everyone_allowed(Some(&community_id))
         && VectorCore
             .member_has_permission(&community_id, sender_npub, vector_core::community::roles::Permissions::MENTION_EVERYONE)

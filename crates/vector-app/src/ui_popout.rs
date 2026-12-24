@@ -271,7 +271,7 @@ impl VectorApp {
                 let b = sh.bounds();
                 let by = |d: f32| crate::transcript::Follow::scroll_by(&sh, d);
                 if m.audio.follow(true, Some(&item.att), f32::from(b.top()), f32::from(b.bottom()), by) {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
             }
         }
@@ -824,7 +824,7 @@ impl VectorApp {
             move |b: Bounds<Pixels>, window, _| {
                 let h = f32::from(b.size.height);
                 if measured.replace(h) != h {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
             },
             |_, _, _, _| {},

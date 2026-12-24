@@ -364,7 +364,7 @@ impl VectorApp {
         if t >= 1. {
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         let e = crate::kit::bezier(0., 0., 0.58, 1.)(t);
         let publisher = n.details.as_deref().and_then(|id| n.app(id)).and_then(|a| {
             let store = self.store.borrow();

@@ -1365,7 +1365,7 @@ impl StateBar {
         gpui::canvas(|_, _, _| (), move |bounds, _, window, _| {
             let ([o, l, r, g, b, a], moving) = tween(&key, target, 0.13, window.is_first_shown_frame() || gpui::animations_asleep());
             if moving {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
             if o <= 0. {
                 return;
@@ -1511,7 +1511,7 @@ fn tween(key: &SharedString, to: [f32; 6], secs: f32, settled: bool) -> ([f32; 6
             let from = at(t);
             *t = Tween { from, to, since: now };
         }
-        let moving = (now - t.since).as_secs_f32() < secs;
+        let moving = t.from != t.to && (now - t.since).as_secs_f32() < secs;
         (if moving { at(t) } else { to }, moving)
     })
 }
@@ -1570,7 +1570,8 @@ pub fn emoji_loading(size: f32) -> gpui::Div {
 
 thread_local! {
     static EASES: std::cell::RefCell<std::collections::HashMap<SharedString, (f32, f32, web_time::Instant)>> = Default::default();
-    static EASING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The views drawing something that still moves; None for a window's root.
+    static EASING: std::cell::RefCell<Vec<Option<gpui::EntityId>>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// A render-time transition: `key` eased toward `to` over `secs` along `curve`, from wherever it
@@ -1586,8 +1587,8 @@ pub fn ease(key: SharedString, to: f32, secs: f32, curve: impl Fn(f32) -> f32) -
         if e.1 != to {
             *e = (at(e), to, now);
         }
-        if (now - e.2).as_secs_f32() < secs {
-            EASING.set(true);
+        if e.0 != e.1 && (now - e.2).as_secs_f32() < secs {
+            keep_moving();
             at(e)
         } else {
             to
@@ -1637,19 +1638,36 @@ pub fn pump_all() -> impl IntoElement {
 
 /// Something built now is still moving: the view drawing it asks for another frame.
 pub fn keep_moving() {
-    EASING.set(true);
+    let view = gpui::drawing_view();
+    EASING.with_borrow_mut(|all| {
+        if !all.contains(&view) {
+            all.push(view);
+        }
+    });
 }
 
 /// Runs `build`, answering whether an [`ease`] it drew still moves, and leaving the shared flag as it was.
 pub fn scoped_easing<R>(build: impl FnOnce() -> R) -> (R, bool) {
-    let outer = EASING.replace(false);
+    let outer = EASING.take();
     let r = build();
-    (r, EASING.replace(outer))
+    (r, !EASING.replace(outer).is_empty())
 }
 
-/// Whether an [`ease`] built since the last call is still moving: its view wants another frame.
+/// Whether an [`ease`] the view being drawn built since its last call is still moving: it wants
+/// another frame.
 pub fn easing() -> bool {
-    EASING.replace(false)
+    let view = gpui::drawing_view();
+    EASING.with_borrow_mut(|all| all.iter().position(|v| *v == view).map(|i| all.swap_remove(i))).is_some()
+}
+
+/// The next frame for the eases built after their views' own [`easing`], as list rows are.
+pub fn easing_elsewhere(window: &mut gpui::Window) {
+    for view in EASING.take() {
+        match view {
+            Some(view) => window.request_animation_frame_for(view),
+            None => window.request_refresh_frame(),
+        }
+    }
 }
 
 thread_local!(static CLOSING: std::cell::Cell<f32> = const { std::cell::Cell::new(1.) });
@@ -1754,7 +1772,7 @@ pub fn roll(key: SharedString, n: usize, line: f32) -> AnyElement {
         .h(px(line))
         .child(div().relative().top(px(dir * (1. - k) * line)).opacity(k).child(crate::lang::num(to)))
         .child(div().absolute().left_0().top(px(-dir * k * line)).opacity(1. - k).child(crate::lang::num(from)))
-        .child(gpui::canvas(|_, window, _| window.request_animation_frame(), |_, _, _, _| {}).absolute().size_0())
+        .child(gpui::canvas(|_, window, _| window.request_slide_frame(), |_, _, _, _| {}).absolute().size_0())
         .into_any_element()
 }
 
@@ -1828,7 +1846,7 @@ impl<T: Clone> Linger<T> {
             self.gone.set(None);
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         Some((last, 1. - ease(t)))
     }
 
@@ -1857,7 +1875,7 @@ impl<T> Linger<T> {
             self.gone.set(None);
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         let last = self.last.borrow();
         let last = last.as_ref()?;
         let shown = 1. - bezier(0., 0., 0.58, 1.)(t);
@@ -1918,7 +1936,7 @@ impl Reveal {
         }
         let t = self.at.map_or(1., |at| (at.elapsed().as_secs_f32() / secs).min(1.));
         if t < 1. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         t
     }
@@ -2850,6 +2868,19 @@ pub fn context_menu(
 
 #[cfg(test)]
 mod tests {
+    /// Frames are asked for only while something moves: not when it is first shown.
+    #[test]
+    fn an_ease_asks_for_frames_only_while_it_moves() {
+        let ease = |to| super::scoped_easing(|| super::ease("test-ease".into(), to, 0.05, |t| t));
+        assert_eq!(ease(1.), (1., false));
+        assert!(ease(0.).1);
+        std::thread::sleep(std::time::Duration::from_millis(60));
+        assert_eq!(ease(0.), (0., false));
+        let bar = |to| super::tween(&"test-tween".into(), [to; 6], 0.05, false);
+        assert!(!bar(1.).1);
+        assert!(bar(0.).1);
+    }
+
     /// A claimed finger stays with its claim through redraws, and only that claim hears it.
     #[test]
     fn a_touch_claim_hears_its_finger_until_it_lifts() {
