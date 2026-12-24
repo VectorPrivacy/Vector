@@ -271,6 +271,11 @@ pub fn insert(item: &Item) -> String {
     }
 }
 
+/// [`resolve`] undone: each tracked `@<npub>` reads as its name again.
+pub fn restore(text: &str, tracked: &[(String, String)]) -> String {
+    tracked.iter().fold(text.to_string(), |out, (name, npub)| out.replace(&format!("@{npub}"), &format!("@{name}"))) // i18n-exempt: mention syntax
+}
+
 /// Every tracked `@Name` standing alone becomes `@<npub>`, longest name first.
 pub fn resolve(text: &str, tracked: &[(String, String)]) -> String {
     let mut sorted: Vec<&(String, String)> = tracked.iter().collect();

@@ -13324,7 +13324,7 @@ impl VectorApp {
                         app.update(cx, |app, cx| app.rec_ui(ui, w, cx)).ok();
                     })
                 },
-                self.command_form_view(cx),
+                self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
                 self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
@@ -13795,14 +13795,13 @@ fn composer(
     (timer, send_probe): (Option<u64>, Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>),
     rec: &crate::recorder::Recorder,
     on_rec: crate::recorder::On,
-    command: Option<(AnyElement, AnyElement)>,
+    (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
     translating: bool,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
-    let (strip, form) = command.map_or((None, None), |(s, f)| (Some(s), Some(f)));
     let commanding = form.is_some();
     let locked = lock.is_some();
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
@@ -13879,7 +13878,7 @@ fn composer(
         })
         .flex_shrink_0()
         .px(px(8.))
-        .pt(px(5. + 34. * opened + tray_h + if commanding { 34. } else { 0. }))
+        .pt(px(5. + 34. * opened + tray_h + if strip.is_some() { 34. } else { 0. }))
         .pb(px(5.))
         .bg(linear_gradient(
             90.,
