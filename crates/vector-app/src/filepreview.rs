@@ -659,11 +659,10 @@ impl FilePreview {
         self.compressed.clone().filter(|_| o.compress && !o.keep_metadata)
     }
 
-    /// Taken out of the composer, or sent: its encode stops and its clip goes.
+    /// Taken out of the composer: its encode stops and its clip goes. By its own flag, not its
+    /// path: the same file can be staged twice.
     pub fn discard(&mut self) {
-        if !self.outgoing().compress {
-            self.stop_compressing();
-        }
+        self.cancel.store(true, Ordering::Relaxed);
         self.forget_clip();
     }
 

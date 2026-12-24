@@ -289,7 +289,7 @@ pub fn compress(input: &Path, output: &Path, quality: Quality, cancel: &AtomicBo
     let mut decoded = frame::Video::empty();
     let mut last_pts: Option<i64> = None;
     for (stream, mut packet) in ictx.packets() {
-        if cancel.load(Ordering::Relaxed) {
+        if cancel.load(Ordering::Relaxed) || crate::shared::cancel::check().is_err() {
             return Err("video compression cancelled".into());
         }
         let si = stream.index();
