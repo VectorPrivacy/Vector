@@ -4,11 +4,11 @@ channel-create = Δημιουργία καναλιού
 
 channel-create-category = Δημιουργία κατηγορίας
 
-channel-duplicate = Αντιγραφή καναλιού
+channel-duplicate = Αντίγραφο καναλιού
 
-channel-duplicate-category = Αντιγραφή κατηγορίας
+channel-duplicate-category = Αντίγραφο κατηγορίας
 
-channel-duplicate-of = από { $name }
+channel-duplicate-of = του { $name }
 
 channel-create-in = στην κατηγορία { $name }
 
@@ -28,13 +28,13 @@ channel-name = Όνομα καναλιού
 
 channel-category-name = Όνομα κατηγορίας
 
-channel-duplicate-note = Ίδιες ρυθμίσεις και δικαιώματα, με καθαρό ιστορικό.
+channel-duplicate-note = Ίδιες ρυθμίσεις και δικαιώματα, χωρίς το παλιό ιστορικό.
 
 channel-private = Ιδιωτικό κανάλι
 
-channel-private-text = Μόνο τα μέλη και οι ρόλοι που επιτρέπετε μπορούν να το δουν.
+channel-private-text = Το βλέπουν μόνο τα μέλη και οι ρόλοι που επιτρέπεις.
 
-channel-private-voice = Μόνο τα μέλη και οι ρόλοι που επιτρέπετε μπορούν να συμμετέχουν.
+channel-private-voice = Μπαίνουν μόνο τα μέλη και οι ρόλοι που επιτρέπεις.
 
 channel-placeholder-category = Νέα κατηγορία
 

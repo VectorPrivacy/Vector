@@ -1,20 +1,20 @@
 ### el: machine-drafted, awaiting review by native speakers.
 
-embed-youtube-owner-only = Ο ιδιοκτήτης του το επιτρέπει μόνο στο YouTube
+embed-youtube-owner-only = Ο δημιουργός του το επιτρέπει μόνο στο YouTube
 
-embed-youtube-removed = Αφαιρέθηκε ή έγινε ιδιωτικό στο YouTube
+embed-youtube-removed = Διαγράφηκε ή έγινε ιδιωτικό στο YouTube
 
-embed-youtube-refused = Το YouTube δεν το αναπαράγει σε άλλες εφαρμογές
+embed-youtube-refused = Το YouTube δεν επιτρέπει να παίξει σε άλλες εφαρμογές
 
 embed-copy = Αντιγραφή { $kind }
 
-embed-copied = Το { $kind } αντιγράφηκε
+embed-copied = Αντιγράφηκε: { $kind }
 
-embed-note-id = αναγνωριστικό σημείωσης
+embed-note-id = ID σημείωσης
 
 embed-nostr = Nostr
 
-embed-nostr-post = Ανάρτηση Nostr
+embed-nostr-post = Δημοσίευση Nostr
 
 embed-nostr-comment = Σχόλιο Nostr
 
@@ -26,25 +26,25 @@ embed-nostr-short = Short Nostr
 
 embed-nostr-repost = Αναδημοσίευση Nostr
 
-embed-reposted-by = Αναδημοσιεύτηκε από { $name }
+embed-reposted-by = Αναδημοσίευση: { $name }
 
 embed-quote = Παράθεση
 
-embed-quote-post = Παράθεση ανάρτησης
+embed-quote-post = Δημοσίευση σε παράθεση
 
-embed-quote-comment = Παράθεση σχολίου
+embed-quote-comment = Σχόλιο σε παράθεση
 
-embed-quote-article = Παράθεση άρθρου
+embed-quote-article = Άρθρο σε παράθεση
 
-embed-quote-video = Παράθεση βίντεο
+embed-quote-video = Βίντεο σε παράθεση
 
-embed-quote-short = Παράθεση short
+embed-quote-short = Short σε παράθεση
 
-embed-quote-repost = Παράθεση αναδημοσίευσης
+embed-quote-repost = Αναδημοσίευση σε παράθεση
 
-embed-failed = Δεν ήταν δυνατή η φόρτωση αυτής της ανάρτησης
+embed-failed = Αυτή η δημοσίευση δεν φορτώθηκε
 
-embed-open-externally = Άνοιγμα εξωτερικά
+embed-open-externally = Άνοιγμα εκτός Vector
 
 embed-read-article = Ανάγνωση άρθρου
 
@@ -56,11 +56,11 @@ embed-content-warning-reason = Προειδοποίηση περιεχομένο
 
 embed-show = Εμφάνιση
 
-embed-video-failed = Δεν ήταν δυνατή η λήψη του βίντεο. Πατήστε για νέα προσπάθεια.
+embed-video-failed = Το βίντεο δεν κατέβηκε. Πάτησε για νέα προσπάθεια.
 
 embed-replying-to = Απάντηση σε
 
-embed-reply-post = μια ανάρτηση
+embed-reply-post = μια δημοσίευση
 
 embed-reply-comment = ένα σχόλιο
 
@@ -76,27 +76,27 @@ embed-reply-live = μια ζωντανή μετάδοση
 
 embed-reply-community = μια κοινότητα
 
-embed-reply-event = ένα συμβάν Nostr
+embed-reply-event = ένα στοιχείο Nostr
 
-embed-video-not-web = Δεν είναι βίντεο ιστού
+embed-video-not-web = Δεν είναι βίντεο από ιστότοπο
 
 embed-video-not-video = Δεν είναι βίντεο
 
-embed-video-memory-show = Είναι ανοιχτά πάρα πολλά πολυμέσα για να εμφανιστεί αυτό
+embed-video-memory-show = Είναι ανοιχτά πάρα πολλά πολυμέσα για να εμφανιστεί και αυτό
 
-embed-video-memory-play = Είναι ανοιχτά πάρα πολλά πολυμέσα για να αναπαραχθεί αυτό
+embed-video-memory-play = Είναι ανοιχτά πάρα πολλά πολυμέσα για να παίξει και αυτό
 
-embed-video-downloading = Αυτό το βίντεο λαμβάνεται ήδη
+embed-video-downloading = Αυτό το βίντεο κατεβαίνει ήδη
 
-embed-video-too-large = Αυτό το βίντεο είναι πολύ μεγάλο για αναπαραγωγή στη συνομιλία
+embed-video-too-large = Αυτό το βίντεο είναι πολύ μεγάλο για να παίξει μέσα στη συνομιλία
 
 embed-video-download-failed = Η λήψη απέτυχε
 
-embed-video-server-error = Ο διακομιστής πολυμέσων επέστρεψε κατάσταση σφάλματος
+embed-video-server-error = Ο διακομιστής πολυμέσων έβγαλε σφάλμα
 
-embed-video-ended-early = Η λήψη τερματίστηκε νωρίς
+embed-video-ended-early = Η λήψη σταμάτησε πριν τελειώσει
 
-embed-video-fingerprint = Το βίντεο δεν ταιριάζει με το αποτύπωμα της ανάρτησης
+embed-video-fingerprint = Το βίντεο δεν είναι ίδιο με αυτό της δημοσίευσης
 
 embed-video-host-silent = Ο διακομιστής του βίντεο σταμάτησε να απαντά
 
@@ -104,15 +104,15 @@ embed-video-host-stalled = Ο διακομιστής του βίντεο κόλ�
 
 embed-video-stopped-loading = Το βίντεο σταμάτησε να φορτώνει
 
-embed-video-no-ranges = Ο διακομιστής του βίντεο σταμάτησε να απαντά σε αιτήματα range
+embed-video-no-ranges = Ο διακομιστής του βίντεο σταμάτησε να στέλνει τμήματα
 
-embed-video-host-status = Ο διακομιστής του βίντεο απάντησε { $status }
+embed-video-host-status = Απάντηση από τον διακομιστή του βίντεο: { $status }
 
-embed-video-short-range = Ο διακομιστής του βίντεο έστειλε σύντομο range
+embed-video-short-range = Ο διακομιστής του βίντεο έστειλε λιγότερα δεδομένα από όσα ζητήθηκαν
 
 embed-link-preview = Προεπισκόπηση συνδέσμου
 
-embed-plays-from = Αναπαράγεται από { $service }
+embed-plays-from = Παίζει από: { $service }
 
 embed-opens-browser = Ανοίγει στο πρόγραμμα περιήγησης
 

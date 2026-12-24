@@ -2,15 +2,15 @@
 
 crop-square-title = Περικοπή σε τετράγωνο
 
-crop-square-hint = Σύρετε για μετακίνηση. Σύρετε μια γωνία για αλλαγή μεγέθους.
+crop-square-hint = Σύρε για μετακίνηση. Σύρε μια γωνία για αλλαγή μεγέθους.
 
 crop-avatar-title = Περικοπή εικόνας προφίλ
 
-crop-avatar-hint = Σύρετε για μετακίνηση ή σύρετε μια γωνία για αλλαγή μεγέθους.
+crop-avatar-hint = Σύρε για μετακίνηση ή σύρε μια γωνία για αλλαγή μεγέθους.
 
 crop-preview = Προεπισκόπηση
 
-crop-unreadable = Δεν ήταν δυνατή η ανάγνωση της εικόνας
+crop-unreadable = Η εικόνα δεν διαβάστηκε
 
 crop-banner-title = Περικοπή banner
 
@@ -22,8 +22,8 @@ crop-confirm = Περικοπή
 
 crop-file-title = Περικοπή εικόνας
 
-crop-file-hint = Σύρετε για μετακίνηση ή σύρετε μια γωνία ή ακμή για αλλαγή μεγέθους.
+crop-file-hint = Σύρε για μετακίνηση ή σύρε μια γωνία ή πλευρά για αλλαγή μεγέθους.
 
-crop-shape-free = Ελεύθερο
+crop-shape-free = Ελεύθερη
 
-crop-shape-original = Αρχικό
+crop-shape-original = Αρχική

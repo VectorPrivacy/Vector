@@ -2,19 +2,19 @@
 
 presence-online = Σε σύνδεση
 
-presence-idle = Λείπω
+presence-idle = Απουσιάζει
 
 presence-dnd = Μην ενοχλείτε
 
-presence-invisible = Αόρατος
+presence-invisible = Αόρατη παρουσία
 
 presence-offline = Εκτός σύνδεσης
 
-presence-dnd-hint = Σιγεί ειδοποιήσεις και κλήσεις
+presence-dnd-hint = Χωρίς ειδοποιήσεις και κλήσεις
 
-presence-invisible-hint = Θα φαίνεστε εκτός σύνδεσης
+presence-invisible-hint = Θα φαίνεσαι εκτός σύνδεσης
 
-presence-status = Η κατάστασή σας
+presence-status = Η κατάστασή σου
 
 presence-device-desktop = Υπολογιστής
 
@@ -26,19 +26,21 @@ presence-playing = Παίζει { $name }
 
 presence-listening = Ακούει { $title }
 
-presence-listening-by = Ακούει { $title } από { $artist }
+presence-listening-by = Ακούει { $title } · { $artist }
 
 presence-listening-on = Ακούει στο { $service }
 
-presence-in-voice = Στο φωνητικό κανάλι { $channel }
+presence-in-voice = Στο κανάλι { $channel } (φωνή)
 
 presence-in-a-voice = Σε φωνητικό κανάλι
 
 presence-view-game = Προβολή παιχνιδιού
+presence-view-on-steam = Προβολή
+presence-join-on-steam = Συμμετοχή στο Steam
 
-presence-show-track = Εμφάνιση κομματιού
+presence-show-track = Προβολή κομματιού
 
-presence-play-on = Αναπαραγωγή στο { $service }
+presence-play-on = Ακρόαση στο { $service }
 
 presence-in-a-call = Σε κλήση
 
@@ -46,40 +48,40 @@ presence-party = { $count } από { $max }
 
 presence-join = Συμμετοχή
 
-presence-join-full = Πλήρες
+presence-join-full = Γεμάτο
 
 settings-section-presence = Κατάσταση και δραστηριότητα
-    .keys = παρουσία σε σύνδεση λείπω απασχολημένος μην ενοχλείτε αόρατος δραστηριότητα παίζω ακούω μουσική παιχνίδι κουκκίδα κατάστασης presence status
+    .keys = παρουσία σύνδεση απουσιάζει απασχολημένος μην ενοχλείτε αόρατος δραστηριότητα παίζω ακούω μουσική παιχνίδι κουκκίδα κατάσταση presence status online away invisible
 
 settings-toggle-presence-private = Ιδιωτική λειτουργία
 
-settings-toggle-presence-playing-contacts = Οι Επαφές να βλέπουν τι παίζω
+settings-toggle-presence-playing-contacts = Οι επαφές να βλέπουν τι παίζω
 
-settings-toggle-presence-playing-communities = Οι Κοινότητες να βλέπουν τι παίζω
+settings-toggle-presence-playing-communities = Οι κοινότητες να βλέπουν τι παίζω
 
-settings-toggle-presence-listening-contacts = Οι Επαφές να βλέπουν τι ακούω
+settings-toggle-presence-listening-contacts = Οι επαφές να βλέπουν τι ακούω
 
-settings-toggle-presence-listening-communities = Οι Κοινότητες να βλέπουν τι ακούω
+settings-toggle-presence-listening-communities = Οι κοινότητες να βλέπουν τι ακούω
 
-settings-toggle-presence-voice-contacts = Οι Επαφές να βλέπουν πότε είμαι σε φωνητικό κανάλι
+settings-toggle-presence-voice-contacts = Οι επαφές να βλέπουν πότε είμαι σε φωνητικό κανάλι
 
-settings-toggle-presence-voice-communities = Οι Κοινότητες να βλέπουν πότε είμαι σε φωνητικό κανάλι
+settings-toggle-presence-voice-communities = Οι κοινότητες να βλέπουν πότε είμαι σε φωνητικό κανάλι
 
-settings-toggle-presence-dmcall-contacts = Οι Επαφές να βλέπουν πότε είμαι σε προσωπική κλήση
+settings-toggle-presence-dmcall-contacts = Οι επαφές να βλέπουν πότε είμαι σε ιδιωτική κλήση
 
-settings-toggle-presence-dmcall-communities = Οι Κοινότητες να βλέπουν πότε είμαι σε προσωπική κλήση
+settings-toggle-presence-dmcall-communities = Οι κοινότητες να βλέπουν πότε είμαι σε ιδιωτική κλήση
 
-settings-toggle-presence-music-public = Δημόσια κοινοποίηση μουσικής στο Nostr
+settings-toggle-presence-music-public = Δημόσια κοινοποίηση της μουσικής μου στο Nostr
 
 settings-toggle-presence-device = Εμφάνιση της συσκευής μου
 
-settings-presence-audience = Ποιος βλέπει την κατάστασή σας
+settings-presence-audience = Ποιος βλέπει την κατάστασή σου
 
-settings-presence-audience-public = Επαφές και Κοινότητες
+settings-presence-audience-public = Επαφές και κοινότητες
 
-settings-presence-audience-private = Μόνο Επαφές
+settings-presence-audience-private = Μόνο επαφές
 
-settings-presence-doing = Εμφάνιση του τι κάνω
+settings-presence-doing = Να φαίνεται τι κάνω
 
 settings-presence-contacts = Επαφές
 
@@ -89,50 +91,50 @@ settings-presence-playing = Παιχνίδια
 
 settings-presence-voice = Φωνητικά κανάλια
 
-settings-presence-dmcall = Προσωπικές κλήσεις
+settings-presence-dmcall = Ιδιωτικές κλήσεις
 
-settings-presence-listening = Ακρόαση
+settings-presence-listening = Μουσική
 
 settings-presence-listening-hint = Μόνο εφαρμογές μουσικής
 
 settings-presence-playing-hint = Παιχνίδια και Mini Apps
 
-settings-presence-voice-hint = Το όνομα του καναλιού μόνο στα μέλη του
+settings-presence-voice-hint = Το όνομα του καναλιού το βλέπουν μόνο τα μέλη του
 
-settings-presence-dmcall-hint = Δεν λέει ποτέ με ποιον
+settings-presence-dmcall-hint = Δεν φαίνεται ποτέ με ποιον μιλάς
 
-settings-presence-dot-note = Η κουκκίδα κατάστασής σας φαίνεται πάντα σε αυτούς.
+settings-presence-dot-note = Την κουκκίδα κατάστασής σου τη βλέπουν πάντα.
 
-settings-help-presence = Ποιος βλέπει την κατάστασή σας
+settings-help-presence = Ποιος βλέπει την κατάστασή σου
 
-settings-help-presence-text = Κρυπτογραφημένη, ώστε να τη βλέπουν μόνο όσοι επιλέγετε.
+settings-help-presence-text = Κρυπτογραφημένη, ώστε να τη βλέπουν μόνο όσοι θέλεις.
 
 settings-help-presence-music = Δημόσια μουσική
 
-settings-help-presence-music-text = Άλλες εφαρμογές Nostr δείχνουν τι ακούτε σε οποιονδήποτε.
+settings-help-presence-music-text = Άλλες εφαρμογές Nostr δείχνουν τι ακούς, και μπορεί να το δει οποιοσδήποτε.
 
-settings-help-presence-device = Η συσκευή σας
+settings-help-presence-device = Η συσκευή σου
 
-settings-help-presence-device-text = Δείχνει σε όσους βλέπουν την κατάστασή σας αν είστε σε υπολογιστή, κινητό ή web. Απενεργοποιήστε το για να το κρατήσετε για εσάς.
+settings-help-presence-device-text = Δείχνει σε όσους βλέπουν την κατάστασή σου αν είσαι σε υπολογιστή, κινητό ή web. Απενεργοποίησέ το αν προτιμάς να μην το ξέρουν.
 
-presence-hide-from = Απόκρυψη της κατάστασής μου από αυτόν
+presence-hide-from = Να μη βλέπει την κατάστασή μου
 
-presence-show-to = Εμφάνιση της κατάστασής μου σε αυτόν
+presence-show-to = Να βλέπει την κατάστασή μου
 
-presence-community = Η κατάστασή σας εδώ
+presence-community = Η κατάστασή σου εδώ
 
 presence-community-show = Ορατή
 
 presence-community-show-hint = Κατάσταση και δραστηριότητες
 
-presence-community-dot = Μόνο κατάσταση
+presence-community-dot = Μόνο η κατάσταση
 
-presence-community-dot-hint = Δραστηριότητες κρυφές
+presence-community-dot-hint = Χωρίς δραστηριότητες
 
 presence-community-hide = Κρυφή
 
-presence-community-hide-hint = Εμφανίζεστε εκτός σύνδεσης εδώ
+presence-community-hide-hint = Να φαίνομαι εκτός σύνδεσης εδώ
 
-presence-failed = Δεν ήταν δυνατή η αλλαγή της κατάστασής σας. Δοκιμάστε ξανά.
+presence-failed = Η κατάστασή σου δεν άλλαξε. Δοκίμασε ξανά.
 
-core-presence-syncing = Οι ρυθμίσεις κατάστασής σας συγχρονίζονται ακόμη. Δοκιμάστε ξανά σε λίγο.
+core-presence-syncing = Οι ρυθμίσεις κατάστασής σου συγχρονίζονται ακόμη. Δοκίμασε ξανά σε λίγο.

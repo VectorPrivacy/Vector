@@ -6,9 +6,9 @@ member-nickname = Αλλαγή ψευδωνύμου
 
 member-roles = Ρόλοι
 
-member-timeout = Προσωρινός αποκλεισμός
+member-timeout = Τάιμ άουτ
 
-member-timeout-lift = Άρση προσωρινού αποκλεισμού
+member-timeout-lift = Ακύρωση τάιμ άουτ
 
 member-kick = Αποβολή
     .hint = μπορεί να ξαναμπεί με πρόσκληση
@@ -16,25 +16,25 @@ member-kick = Αποβολή
 member-ban = Αποκλεισμός
     .hint = δεν μπορεί να ξαναμπεί
 
-member-timed-out = Ο/Η { $name } έχει αποκλειστεί προσωρινά
+member-timed-out = Έλαβε τάιμ άουτ: { $name }
 
-member-timeout-lifted = Ο προσωρινός αποκλεισμός του/της { $name } άρθηκε
+member-timeout-lifted = Ακυρώθηκε το τάιμ άουτ: { $name }
 
 member-kick-title = Αποβολή μέλους
 
-member-kick-text = Αποβολή του/της <b>{ $name }</b>; Θα αφαιρεθεί από την κοινότητα αλλά μπορεί να ξαναμπεί με νέα πρόσκληση.
+member-kick-text = Αποβολή του μέλους <b>{ $name }</b>; Θα αφαιρεθεί από την κοινότητα, αλλά θα μπορεί να ξαναμπεί με νέα πρόσκληση.
 
 member-ban-title = Αποκλεισμός μέλους
 
-member-ban-text = Αποκλεισμός του/της <b>{ $name }</b>; Θα αφαιρεθεί από την κοινότητα και δεν θα μπορεί να ξαναμπεί αν δεν άρετε τον αποκλεισμό.
+member-ban-text = Αποκλεισμός του μέλους <b>{ $name }</b>; Θα αφαιρεθεί από την κοινότητα και δεν θα μπορεί να ξαναμπεί, εκτός αν άρεις τον αποκλεισμό.
 
 member-ban-failed = Ο αποκλεισμός απέτυχε
 
-member-timeout-ends = Ο προσωρινός αποκλεισμός λήγει σε { $left }
+member-timeout-ends = Το τάιμ άουτ λήγει σε { $left }
 
-member-timeout-ending = Ο προσωρινός αποκλεισμός λήγει
+member-timeout-ending = Το τάιμ άουτ λήγει
 
-member-anon = Ανώνυμος
+member-anon = Χωρίς όνομα
 
 member-loading = Φόρτωση…
 

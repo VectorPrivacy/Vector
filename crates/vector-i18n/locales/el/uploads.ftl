@@ -1,6 +1,6 @@
 ### el: machine-drafted, awaiting review by native speakers.
 
-upload-cancelled = Η μεταφόρτωση ακυρώθηκε
+upload-cancelled = Το ανέβασμα ακυρώθηκε
 
 upload-open-routing = Άνοιγμα δρομολόγησης
 
@@ -8,49 +8,49 @@ upload-compression-failed = Η συμπίεση απέτυχε
 
 upload-no-server-title = Κανένας διακομιστής πολυμέσων δεν δέχεται αυτό το αρχείο
 
-upload-no-server-text = Αυτό το αρχείο είναι <b>{ $size }</b>.{ $reasons }<br><br>Μικρύνετε το αρχείο ή προσθέστε διακομιστή στις Ρυθμίσεις → Δίκτυο.
+upload-no-server-text = Αυτό το αρχείο είναι <b>{ $size }</b>.{ $reasons }<br><br>Μίκρυνε το αρχείο ή πρόσθεσε έναν διακομιστή στις Ρυθμίσεις → Δίκτυο.
 
 upload-no-server-accepted = Κανένας διακομιστής πολυμέσων δεν δέχτηκε το αρχείο
 
-upload-servers-hint = Οι διακομιστές πολυμέσων σας βρίσκονται στις Ρυθμίσεις → Δίκτυο.
+upload-servers-hint = Οι διακομιστές πολυμέσων σου βρίσκονται στις Ρυθμίσεις → Δίκτυο.
 
-upload-net-i2p-only = Η λειτουργία Μόνο I2P είναι ενεργή
+upload-net-i2p-only = Είναι ενεργό το «Μόνο I2P»
 
-upload-net-other = Απαιτεί άλλο δίκτυο
+upload-net-other = Χρειάζεται άλλο δίκτυο
 
 upload-net-changed = Το δίκτυο άλλαξε
 
-upload-net-missing = Το δίκτυο δεν περιλαμβάνεται σε αυτή την έκδοση
+upload-net-missing = Αυτή η έκδοση δεν έχει αυτό το δίκτυο
 
-upload-net-connecting = Δεν έχει συνδεθεί ακόμη
+upload-net-connecting = Δεν συνδέθηκε ακόμη
 
-upload-allowance = Το όριο μεταφόρτωσης εξαντλήθηκε
+upload-allowance = Έφτασες το όριο ανεβάσματος
 
-upload-storage-full = Ο αποθηκευτικός χώρος είναι γεμάτος
+upload-storage-full = Ο χώρος γέμισε
 
-upload-too-large = Το αρχείο είναι πολύ μεγάλο
+upload-too-large = Πολύ μεγάλο αρχείο
 
 upload-bad-type = Ο τύπος αρχείου δεν υποστηρίζεται
 
-upload-unknown-account = Ο διακομιστής πολυμέσων δεν αναγνωρίζει τον λογαριασμό σας
+upload-unknown-account = Ο διακομιστής πολυμέσων δεν αναγνωρίζει τον λογαριασμό σου
 
-upload-clock = Ελέγξτε το ρολόι της συσκευής
+upload-clock = Έλεγξε το ρολόι της συσκευής
 
-upload-slow-down = Περιμένετε λίγο
+upload-slow-down = Περίμενε λίγο
 
-upload-rejected = Ο διακομιστής πολυμέσων απέρριψε τον λογαριασμό σας
+upload-rejected = Ο διακομιστής πολυμέσων απέρριψε τον λογαριασμό σου
 
-upload-unreachable = Ο διακομιστής πολυμέσων δεν είναι προσβάσιμος
+upload-unreachable = Ο διακομιστής πολυμέσων δεν απαντά
 
-upload-no-server = Δεν έχει ρυθμιστεί διακομιστής πολυμέσων
+upload-no-server = Δεν υπάρχει διακομιστής πολυμέσων
 
-upload-failed = Η αποστολή του αρχείου απέτυχε
+upload-failed = Το αρχείο δεν στάλθηκε
 
-upload-failed-text = Το Vector δεν μπόρεσε να στείλει αυτό το αρχείο. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά ή επιλέξτε άλλο αρχείο.
+upload-failed-text = Το Vector δεν κατάφερε να στείλει το αρχείο. Έλεγξε τη σύνδεσή σου και δοκίμασε ξανά ή διάλεξε άλλο αρχείο.
 
 file-stage-encrypting = Κρυπτογράφηση
 
-file-stage-starting = Έναρξη μεταφόρτωσης
+file-stage-starting = Έναρξη ανεβάσματος
 
 file-stage-decrypting = Αποκρυπτογράφηση
 

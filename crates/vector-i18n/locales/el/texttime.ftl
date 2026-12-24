@@ -18,8 +18,8 @@ time-in-hours = { $count ->
 }
 
 time-in-days = { $count ->
-    [one] σε { $count } ημέρα
-   *[other] σε { $count } ημέρες
+    [one] σε { $count } μέρα
+   *[other] σε { $count } μέρες
 }
 
 time-in-months = { $count ->
@@ -28,8 +28,8 @@ time-in-months = { $count ->
 }
 
 time-in-years = { $count ->
-    [one] σε { $count } έτος
-   *[other] σε { $count } έτη
+    [one] σε { $count } χρόνο
+   *[other] σε { $count } χρόνια
 }
 
 time-ago-seconds = { $count ->
@@ -48,8 +48,12 @@ time-ago-hours = { $count ->
 }
 
 time-ago-days = { $count ->
-    [one] πριν από { $count } ημέρα
-   *[other] πριν από { $count } ημέρες
+    [one] πριν από { $count } μέρα
+   *[other] πριν από { $count } μέρες
+}
+time-ago-weeks = { $count ->
+    [one] πριν από { $count } εβδομάδα
+   *[other] πριν από { $count } εβδομάδες
 }
 
 time-ago-months = { $count ->
@@ -58,8 +62,8 @@ time-ago-months = { $count ->
 }
 
 time-ago-years = { $count ->
-    [one] πριν από { $count } έτος
-   *[other] πριν από { $count } έτη
+    [one] πριν από { $count } χρόνο
+   *[other] πριν από { $count } χρόνια
 }
 
 time-date-at = { $date } στις { $time }
@@ -68,11 +72,11 @@ time-date-at-zone = { $date } στις { $time } { $zone }
 
 time-picker-title = Ώρα
 
-time-picker-hint = Δοκιμάστε “tomorrow 5pm”, “next monday”, “dec 25” ή “in 2 hours”
+time-picker-hint = Δοκίμασε «tomorrow 5pm», «next monday», «dec 25» ή «in 2 hours»
 
 time-style-countdown = Αντίστροφη μέτρηση
 
-time-style-since = Χρόνος από τότε
+time-style-since = Πόσος χρόνος πέρασε
 
 time-style-time = Ώρα
 
@@ -80,6 +84,6 @@ time-style-date = Ημερομηνία
 
 time-style-date-time = Ημερομηνία και ώρα
 
-time-suggest-countdown = Κάντε το αντίστροφη μέτρηση: { $when }
+time-suggest-countdown = Ως αντίστροφη μέτρηση: { $when }
 
-time-suggest-local = Εμφάνιση στην ώρα του καθενός: { $when }
+time-suggest-local = Στην ώρα του καθενός: { $when }

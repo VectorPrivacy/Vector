@@ -20,9 +20,9 @@ daterange-prev = Προηγούμενος μήνας
 
 daterange-next = Επόμενος μήνας
 
-daterange-pick-start = Επιλέξτε μια ημέρα ή την πρώτη ενός διαστήματος
+daterange-pick-start = Διάλεξε μια ημέρα ή την πρώτη ενός διαστήματος
 
-daterange-pick-end = Τώρα επιλέξτε την τελευταία ημέρα
+daterange-pick-end = Τώρα διάλεξε την τελευταία ημέρα
 
 daterange-month = { $month } { $year }
 

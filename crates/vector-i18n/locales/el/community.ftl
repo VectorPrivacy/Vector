@@ -10,9 +10,9 @@ community-nickname = Αλλαγή ψευδωνύμου
 
 community-settings = Ρυθμίσεις κοινότητας
 
-community-moderation = Εποπτεία
+community-moderation = Συντονισμός
 
-community-flagged = { $count } επισημασμένα
+community-flagged = Επισημάνσεις: { $count }
 
 community-delete = Διαγραφή κοινότητας
 
@@ -26,69 +26,69 @@ channel-menu-delete-category = Διαγραφή κατηγορίας
 
 community-delete-title = Διαγραφή αυτής της κοινότητας;
 
-community-delete-text = Αυτό τερματίζει οριστικά την κοινότητα «<b>{ $name }</b>» για όλους, και για εσάς. Δεν μπορούν να σταλούν νέα μηνύματα και κανείς δεν μπορεί να ξαναμπεί. Οι χρήστες μπορούν ακόμη να διαγράψουν τα δικά τους παλαιότερα μηνύματα. Δεν μπορεί να αναιρεθεί.<br><br>Πληκτρολογήστε το όνομα της κοινότητας για επιβεβαίωση:
+community-delete-text = Η κοινότητα «<b>{ $name }</b>» θα κλείσει οριστικά για όλους, κι εσένα μαζί. Δεν θα στέλνονται νέα μηνύματα και κανείς δεν θα μπορεί να ξαναμπεί. Ο καθένας θα μπορεί ακόμη να διαγράψει τα δικά του παλιά μηνύματα. Αυτό δεν αναιρείται.<br><br>Γράψε το όνομα της κοινότητας για επιβεβαίωση:
 
-community-leave-text = Αποχώρηση από την «<b>{ $name }</b>»; Θα χρειαστείτε νέα πρόσκληση για να ξαναμπείτε.
+community-leave-text = Αποχώρηση από την κοινότητα «<b>{ $name }</b>»; Για να ξαναμπείς θα χρειαστείς νέα πρόσκληση.
 
 community-departed-title = Μέλος που αποχώρησε
 
-community-departed-text = Αποχώρησε ή αφαιρέθηκε, αλλά εξακολουθεί να δημοσιεύει. Αυτό μπορεί να είναι ύποπτο, να το προσέξετε.
+community-departed-text = Αποχώρησε ή αφαιρέθηκε, αλλά συνεχίζει να γράφει. Μπορεί να είναι ύποπτο, οπότε έχε τον νου σου.
 
-community-unannounced-title = Μέλος χωρίς δήλωση
+community-unannounced-title = Μέλος χωρίς είσοδο
 
-community-unannounced-text = Μπήκε και δημοσιεύει χωρίς να έχει δημοσιεύσει ποτέ συμβάν συμμετοχής. Αυτό μπορεί να είναι ύποπτο, να το προσέξετε.
+community-unannounced-text = Γράφει χωρίς να έχει καταγραφεί ποτέ η είσοδός του. Μπορεί να είναι ύποπτο, οπότε έχε τον νου σου.
 
 community-private-channel = ιδιωτικό κανάλι
 
 community-name-placeholder = Όνομα κοινότητας
 
-community-description-placeholder = Πείτε στον κόσμο τι μας φέρνει όλους εδώ
+community-description-placeholder = Πες στον κόσμο τι σας φέρνει όλους εδώ
 
 community-nickname-title = Αλλαγή ψευδωνύμου
 
-community-nickname-title-other = Αλλαγή ψευδωνύμου του/της { $name }
+community-nickname-title-other = Αλλαγή ψευδωνύμου: { $name }
 
 community-nickname-placeholder = Ψευδώνυμο
 
-community-nickname-text-mine = Όλοι σε αυτή την κοινότητα το βλέπουν. Αφήστε κενό για να εμφανίζεται το δικό σας όνομα.
+community-nickname-text-mine = Το βλέπουν όλοι σε αυτή την κοινότητα. Άφησέ το κενό για να φαίνεται το κανονικό σου όνομα.
 
-community-nickname-text-theirs = Όλοι σε αυτή την κοινότητα το βλέπουν. Αφήστε κενό για να εμφανίζεται το δικό του όνομα.
+community-nickname-text-theirs = Το βλέπουν όλοι σε αυτή την κοινότητα. Άφησέ το κενό για να φαίνεται το κανονικό του όνομα.
 
-community-nickname-failed = Δεν ήταν δυνατός ο ορισμός ψευδωνύμου
+community-nickname-failed = Το ψευδώνυμο δεν άλλαξε
 
 community-invalid-invite = Μη έγκυρη πρόσκληση
 
-community-invalid-invite-text = Δεν ήταν δυνατή η φόρτωση αυτού του συνδέσμου πρόσκλησης.
+community-invalid-invite-text = Αυτός ο σύνδεσμος πρόσκλησης δεν φορτώθηκε.
 
-community-invalid-invite-why = Δεν ήταν δυνατή η φόρτωση αυτού του συνδέσμου πρόσκλησης.
+community-invalid-invite-why = Αυτός ο σύνδεσμος πρόσκλησης δεν φορτώθηκε
 
     { $error }
 
 community-invite-loading = Φόρτωση πρόσκλησης κοινότητας…
 
-community-join-title = Συμμετοχή στην κοινότητα { $name };
+community-join-title = Θέλεις να μπεις στην κοινότητα { $name };
 
-community-join-text = Έχετε προσκληθεί να συμμετάσχετε στην κοινότητα { $name }.
+community-join-text = Έχεις πρόσκληση για την κοινότητα { $name }.
 
 community-joining = Συμμετοχή στην κοινότητα { $name }…
 
 community-join-failed = Η συμμετοχή απέτυχε
 
-community-join-refused = Δεν ήταν δυνατή η συμμετοχή
+community-join-refused = Η συμμετοχή απέτυχε
 
-community-removed-by-admin = Αφαιρεθήκατε από αυτή την κοινότητα από διαχειριστή
+community-removed-by-admin = Ένας διαχειριστής σε αφαίρεσε από αυτή την κοινότητα
 
-community-move-failed = Δεν ήταν δυνατή η μετακίνηση
+community-move-failed = Η μετακίνηση δεν έγινε
 
-go-broken = Αυτός ο σύνδεσμος είναι κατεστραμμένος
+go-broken = Ο σύνδεσμος δεν λειτουργεί
 
-go-not-member = Δεν ανήκετε σε αυτή την κοινότητα
+go-not-member = Δεν είσαι μέλος αυτής της κοινότητας
 
-go-channel-unavailable = Αυτό το κανάλι δεν είναι διαθέσιμο σε εσάς
+go-channel-unavailable = Δεν έχεις πρόσβαση σε αυτό το κανάλι
 
 go-message-deleted = Αυτό το μήνυμα διαγράφηκε
 
-go-message-not-yet = Αυτό το μήνυμα δεν υπάρχει ακόμη σε αυτή τη συσκευή
+go-message-not-yet = Αυτό το μήνυμα δεν έχει φτάσει ακόμη σε αυτή τη συσκευή
 
 go-message-missing = Αυτό το μήνυμα δεν υπάρχει σε αυτή τη συσκευή
 
@@ -111,9 +111,9 @@ community-member-count = { $count ->
    *[other] { $count } μέλη
 }
 
-community-unread-messages = Μη αναγνωσμένα μηνύματα
+community-unread-messages = Αδιάβαστα μηνύματα
 
-community-unread-mentions = Μη αναγνωσμένες αναφορές
+community-unread-mentions = Αδιάβαστες αναφορές
 
 community-section-admin = Διαχειριστές
 
@@ -123,15 +123,15 @@ community-owner = Ιδιοκτήτης
 
 community-bot = Bot
 
-community-departed = Δημοσιεύει μετά την αποχώρηση
+community-departed = Γράφει μετά την αποχώρηση
 
-community-unannounced = Δεν δήλωσε ποτέ συμμετοχή
+community-unannounced = Δεν καταγράφηκε είσοδος
 
 community-members-loading = Φόρτωση μελών…
 
-community-members-quiet = Κανείς δεν έχει μιλήσει ακόμη. Τα μέλη εμφανίζονται εδώ μόλις δημοσιεύσουν.
+community-members-quiet = Δεν έχει μιλήσει κανείς ακόμη. Τα μέλη εμφανίζονται εδώ μόλις γράψουν κάτι.
 
-community-members-no-matches = Δεν βρέθηκαν αποτελέσματα.
+community-members-no-matches = Δεν βρέθηκε τίποτα.
 
 community-invite-card = Πρόσκληση σε κοινότητα
 
@@ -143,7 +143,7 @@ community-invite-from = Από
 
 community-invite-owner = Ιδιοκτήτης
 
-community-invite-sent = Εστάλη
+community-invite-sent = Στάλθηκε
 
 community-invite-received = Ελήφθη
 
@@ -159,16 +159,16 @@ community-unknown-channel = Άγνωστο κανάλι κοινότητας
 
 community-channel-not-found = Το κανάλι δεν βρέθηκε στην κοινότητα
 
-community-channel-needs-name = Ένα κανάλι χρειάζεται όνομα
+community-channel-needs-name = Το κανάλι χρειάζεται όνομα
 
-community-no-relays = Δεν υπάρχουν διαθέσιμα relays για φιλοξενία της κοινότητας
+community-no-relays = Δεν υπάρχουν διαθέσιμα relay για φιλοξενία της κοινότητας
 
-community-no-media-servers = Δεν έχουν ρυθμιστεί διακομιστές Blossom.
+community-no-media-servers = Δεν έχεις ορίσει διακομιστές Blossom.
 
 community-first-channel = Το πρώτο κανάλι της κοινότητας δεν μπορεί να διαγραφεί
 
 community-empty-attachment = Κενό συνημμένο
 
-community-signer-unavailable = Ο υπογράφων δεν είναι διαθέσιμος: { $error }
+community-signer-unavailable = Η εφαρμογή υπογραφής δεν είναι διαθέσιμη: { $error }
 
-community-upload-failed = Η μεταφόρτωση απέτυχε: { $error }
+community-upload-failed = Το ανέβασμα απέτυχε: { $error }
