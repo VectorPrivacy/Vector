@@ -39,6 +39,8 @@ pub enum Kind {
     Member { avatar: Option<std::path::PathBuf> },
     Role(Option<u32>),
     Everyone,
+    /// Everyone online as it arrives.
+    Here,
     Channel { voice: bool, url: String },
     /// Hands over to the `@time` picker.
     Time,
@@ -46,7 +48,7 @@ pub enum Kind {
 
 #[derive(Clone)]
 pub struct Item {
-    /// What the draft's `@name` becomes on send: an npub, `role:<id>` or `everyone`.
+    /// What the draft's `@name` becomes on send: an npub, `role:<id>`, `everyone` or `here`.
     pub npub: String,
     pub name: String,
     /// The real name behind a nickname, for matching.
@@ -190,6 +192,12 @@ pub fn candidates(
                 name: "everyone".into(),
                 search: String::new(),
                 kind: Kind::Everyone,
+            });
+            out.push(Item {
+                npub: "here".into(),
+                name: "here".into(),
+                search: String::new(),
+                kind: Kind::Here,
             });
         }
     }
@@ -337,7 +345,7 @@ pub fn view(p: &Popup, pick: Rc<dyn Fn(usize, &mut Window, &mut App)>) -> AnyEle
                     .into_any_element(),
                     None,
                 ),
-                Kind::Everyone => (
+                Kind::Everyone | Kind::Here => (
                     img("icons/user-placeholder.svg")
                         .size(px(30.))
                         .flex_shrink_0()
@@ -345,7 +353,7 @@ pub fn view(p: &Popup, pick: Rc<dyn Fn(usize, &mut Window, &mut App)>) -> AnyEle
                         .border(px(1.5))
                         .border_color(white_a(0.1))
                         .into_any_element(),
-                    None,
+                    matches!(item.kind, Kind::Here).then(crate::t::mention_here_hint),
                 ),
                 Kind::Role(color) => {
                     let tint = color.map_or(c(PRIMARY), |c| gpui::rgb(c & 0xffffff).into());

@@ -1175,6 +1175,22 @@ mod tests {
     }
 
     #[test]
+    fn here_is_marked_only_on_a_message_that_arrives_as_it_is_sent() {
+        let (author, me) = (Keys::generate(), Keys::generate().public_key());
+        let marked = |at: u64, me: &PublicKey| {
+            let rumor = build_message_rumor(author.public_key(), &chan(), Epoch(0), "@here lobby's up", None, &[], vec![], at);
+            let ChatEvent::Message { opened, reply_to, emoji } = open(&seal(&rumor, &author)).unwrap() else {
+                panic!("expected a Message");
+            };
+            crate::community::v2::inbound::chat_message_to_message(&opened, &reply_to, &emoji, me).here
+        };
+        let now = crate::clock::now_ms();
+        assert!(marked(now, &me));
+        assert!(!marked(now - 2 * crate::community::HERE_WINDOW_MS, &me), "read later");
+        assert!(!marked(now, &author.public_key()), "my own message calls on nobody here");
+    }
+
+    #[test]
     fn message_without_q_has_no_reply() {
         let author = Keys::generate();
         let rumor = build_message_rumor(author.public_key(), &chan(), Epoch(0), "hi", None, &[], vec![], AT);

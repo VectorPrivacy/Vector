@@ -84,6 +84,8 @@ mention-members = Members
 mention-time = Time
 mention-role = Role
 mention-time-hint = A time everyone sees in their own zone
+# Beside @here: it only pings the people who are online as the message arrives.
+mention-here-hint = Only those online now
 mention-voice = Voice
 mention-text = Text
 

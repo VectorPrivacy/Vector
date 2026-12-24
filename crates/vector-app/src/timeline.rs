@@ -287,7 +287,7 @@ pub fn find<'b>(ctx: &Ctx<'b>, id: &str) -> Option<&'b Message> {
     }
 }
 
-/// `_dmsgIsPinged`: a tag of me, an authorised `@everyone`, a Role I hold, or a reply to me.
+/// `_dmsgIsPinged`: a tag of me, an authorised `@everyone` or live `@here`, a Role I hold, or a reply to me.
 fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     if m.mine || m.npub.as_deref().is_some_and(|n| ctx.store.profiles.get(n).is_some_and(|p| p.is_blocked)) {
         return false;
@@ -309,11 +309,7 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     let Some(rules) = ctx.rules else { return false };
     let sender = m.npub.as_deref().unwrap_or_default();
     let by_anyone = rules.anyone || rules.pingers.iter().any(|p| p == sender);
-    let everyone = by_anyone
-        && text.match_indices("@everyone").any(|(i, _)| {
-            !text[i + 9..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_')
-        });
-    everyone
+    (by_anyone && m.calls_everyone())
         || rules.roles.iter().any(|r| {
             r.held
                 && !r.name.is_empty()
@@ -323,7 +319,7 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
         })
 }
 
-/// The `@everyone` and Role chips `m` may show (`standingRoleMentions`): names and colours.
+/// The `@everyone`, `@here` and Role chips `m` may show (`standingRoleMentions`): names and colours.
 fn tag_chips(ctx: &Ctx, m: &Message) -> Vec<(String, Option<u32>)> {
     let Some(rules) = ctx.rules else { return Vec::new() };
     let sender = if m.mine { ctx.store.my_npub.as_str() } else { m.npub.as_deref().unwrap_or_default() };
@@ -342,6 +338,7 @@ fn tag_chips(ctx: &Ctx, m: &Message) -> Vec<(String, Option<u32>)> {
         .collect();
     if by_anyone {
         out.push(("everyone".into(), None));
+        out.push(("here".into(), None));
     }
     out
 }

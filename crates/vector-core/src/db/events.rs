@@ -90,6 +90,13 @@ pub(super) fn carried_by_writer(tags: &[Vec<String>]) -> bool {
 /// A stored community message its writers' rules don't stand behind, kept for managers.
 const UNAUTHORIZED_TAG: &str = "unauthorized";
 
+/// An `@here` that found this device online; local to it, never on the wire.
+const HERE_TAG: &str = "here";
+
+fn is_here(tags: &[Vec<String>]) -> bool {
+    tags.iter().any(|t| t.len() == 1 && t[0] == HERE_TAG)
+}
+
 fn held_unauthorized(tags: &[Vec<String>]) -> bool {
     tags.iter().any(|t| t.len() == 1 && t[0] == UNAUTHORIZED_TAG)
 }
@@ -464,6 +471,9 @@ fn message_to_stored_event(message: &Message, chat_id: i64, user_id: Option<i64>
     }
     tags.extend(message.text_spans.iter().map(|s| s.to_tag_parts()));
     tags.extend(crate::community::mentions::to_stored(&message.role_mentions));
+    if message.here {
+        tags.push(vec![HERE_TAG.to_string()]);
+    }
     if message.writer {
         tags.push(vec![WRITER_TAG.to_string()]);
     }
@@ -1877,6 +1887,7 @@ pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> R
             addressed_bots,
             text_spans,
             role_mentions: crate::community::mentions::from_stored(&event.tags),
+            here: is_here(&event.tags),
             title: None,
             thread: None,
             forum_tags: Vec::new(),
@@ -2337,6 +2348,7 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 addressed_bots,
                 text_spans,
                 role_mentions: crate::community::mentions::from_stored(&stored_tags),
+                here: is_here(&stored_tags),
                 title: None,
                 thread: None,
                 forum_tags: Vec::new(),
@@ -4266,7 +4278,7 @@ mod tests {
     async fn role_mentions_survive_a_reload() {
         let (_tmp, _guard) = init_test_db();
         let ids = vec!["ab".repeat(32), "cd".repeat(32)];
-        let msg = Message { id: "pings-a-role".into(), content: "@Raid Team go".into(), at: 1_000_000, role_mentions: ids.clone(), ..Default::default() };
+        let msg = Message { id: "pings-a-role".into(), content: "@Raid Team go".into(), at: 1_000_000, role_mentions: ids.clone(), here: true, ..Default::default() };
         save_message("npub1roles", &msg).await.unwrap();
         let (_, back) = get_message_by_id("pings-a-role").await.unwrap().unwrap();
         assert_eq!(back.role_mentions, ids, "through the message view");
