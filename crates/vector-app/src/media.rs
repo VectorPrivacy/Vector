@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{App, ImageFrame, RenderImage, WeakEntity};
+use gpui::{App, EntityId, ImageFrame, RenderImage, WeakEntity};
 use image::{
     DynamicImage, Frame, ImageDecoder, ImageReader, imageops::FilterType,
 };
@@ -293,6 +293,9 @@ pub struct Media {
     pub clip_queue: Vec<(String, String, bool)>,
     /// Open streams, oldest first.
     clip_order: std::collections::VecDeque<String>,
+    /// The views each picture still loading was drawn without, by `used` key; None where it was
+    /// asked for in a window's root or outside a draw.
+    askers: HashMap<(u8, String), Vec<Option<EntityId>>>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it
@@ -524,12 +527,13 @@ impl Media {
             return Slot::Ready { image: s.current.clone(), w: s.w, h: s.h };
         }
         if let Some(s) = self.images.get(key) {
+            let s = s.clone();
             if matches!(s, Slot::Loading) {
-                gpui::keyed_volatile();
+                self.awaited(1, key);
             }
-            return s.clone();
+            return s;
         }
-        gpui::keyed_volatile();
+        self.awaited(1, key);
         self.images.insert(key.to_string(), Slot::Loading);
         let (hash, path) = match source {
             Source::Held(h) => (Some(h), None),
@@ -608,15 +612,18 @@ impl Media {
             s.seen = now;
         }
         if let Some(l) = self.linked.get(url) {
-            if matches!(l, Linked::Loading(_)) {
-                gpui::keyed_volatile();
-            }
-            if self.linked_restart.remove(url) {
+            let l = l.clone();
+            let restarts = self.linked_restart.remove(url);
+            if restarts {
                 self.linked_wants.push(url.to_string());
             }
-            return l.clone();
+            let restarting = |m: &Self| !m.askers.is_empty() && m.askers.contains_key(&(2, url.to_string()));
+            if restarts || matches!(l, Linked::Loading(_)) || restarting(self) {
+                self.awaited(2, url);
+            }
+            return l;
         }
-        gpui::keyed_volatile();
+        self.awaited(2, url);
         self.linked.insert(url.to_string(), Linked::Loading(None));
         self.linked_wants.push(url.to_string());
         Linked::Loading(None)
@@ -746,6 +753,17 @@ impl Media {
         landed && self.decoded_bytes() + self.videos.held() > crate::tradeoffs::decoded_budget()
     }
 
+    /// What is being drawn shows without this picture: its row draws afresh until it lands, and
+    /// its view is told then.
+    fn awaited(&mut self, kind: u8, key: &str) {
+        gpui::keyed_volatile();
+        let view = gpui::drawing_view();
+        let views = self.askers.entry((kind, key.to_string())).or_default();
+        if !views.contains(&view) {
+            views.push(view);
+        }
+    }
+
     /// Whether rows have drawn since without `key`: scrolled past, its decode waits for the next
     /// sight. Time alone can't tell, a pane at rest drawing nothing.
     fn stale(&self, key: &(u8, String)) -> bool {
@@ -820,12 +838,13 @@ impl Media {
     pub fn custom(&mut self, url: &str, icon: bool) -> Custom {
         self.used.insert((3, url.to_string()), web_time::Instant::now());
         if let Some(c) = self.custom.get(url) {
+            let c = c.clone();
             if matches!(c, Custom::Pending) {
-                gpui::keyed_volatile();
+                self.awaited(3, url);
             }
-            return c.clone();
+            return c;
         }
-        gpui::keyed_volatile();
+        self.awaited(3, url);
         self.custom.insert(url.to_string(), Custom::Pending);
         self.custom_wants.push((url.to_string(), icon));
         Custom::Pending
@@ -951,6 +970,18 @@ fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<
     rx
 }
 
+/// A picture landed or was let go: redraws the rows that showed without it, or all of `app`
+/// where something else asked.
+fn told<V: 'static>(media: &std::cell::RefCell<Media>, key: &(u8, String), app: &WeakEntity<V>, cx: &mut App) {
+    let views = media.borrow_mut().askers.remove(key).unwrap_or_default();
+    if views.is_empty() || views.contains(&None) {
+        app.update(cx, |_, cx| cx.notify()).ok();
+    }
+    for view in views.into_iter().flatten() {
+        cx.notify_motion(view);
+    }
+}
+
 pub fn pump<V: 'static>(
     media: &std::rc::Rc<std::cell::RefCell<Media>>,
     app: WeakEntity<V>,
@@ -965,16 +996,14 @@ pub fn pump<V: 'static>(
             let (media, app) = (media.clone(), app.clone());
             cx.wait_in_hold(move |cx, deadline| {
                 if let Some(decoded) = crate::kit::recv_until(&mut rx, deadline) {
-                    land(&mut media.borrow_mut(), w.key, w.plays, decoded);
-                    if let Some(app) = app.upgrade() {
-                        cx.notify(app.entity_id());
-                    }
+                    land(&mut media.borrow_mut(), w.key.clone(), w.plays, decoded);
+                    told(&media, &(1, w.key), &app, cx);
                     return true;
                 }
                 cx.spawn(async move |cx| {
                     let decoded = rx.await.ok().flatten();
-                    land(&mut media.borrow_mut(), w.key, w.plays, decoded);
-                    app.update(cx, |_, cx| cx.notify()).ok();
+                    land(&mut media.borrow_mut(), w.key.clone(), w.plays, decoded);
+                    cx.update(|cx| told(&media, &(1, w.key), &app, cx));
                 })
                 .detach();
                 false
@@ -989,7 +1018,7 @@ pub fn pump<V: 'static>(
             // Scrolled past while it queued: nothing read, the next sight asks again.
             if media.borrow().stale(&(1, w.key.clone())) {
                 media.borrow_mut().images.remove(&w.key);
-                app.update(cx, |_, cx| cx.notify()).ok();
+                cx.update(|cx| told(&media, &(1, w.key), &app, cx));
                 return;
             }
             let bytes = if live {
@@ -1011,7 +1040,7 @@ pub fn pump<V: 'static>(
             // Scrolled past while its bytes were read: the next sight asks again.
             if media.borrow().stale(&(1, w.key.clone())) {
                 media.borrow_mut().images.remove(&w.key);
-                app.update(cx, |_, cx| cx.notify()).ok();
+                cx.update(|cx| told(&media, &(1, w.key), &app, cx));
                 return;
             }
             let (ext, max, still) = (w.ext.clone(), w.max, w.still);
@@ -1023,8 +1052,8 @@ pub fn pump<V: 'static>(
                 }
                 None => None,
             };
-            land(&mut media.borrow_mut(), w.key, w.plays, decoded);
-            app.update(cx, |_, cx| cx.notify()).ok();
+            land(&mut media.borrow_mut(), w.key.clone(), w.plays, decoded);
+            cx.update(|cx| told(&media, &(1, w.key), &app, cx));
         })
         .detach();
     }
@@ -1079,13 +1108,13 @@ pub fn pump<V: 'static>(
             {
                 let mut m = media.borrow_mut();
                 if plays == m.plays {
-                    m.custom.insert(url, state);
+                    m.custom.insert(url.clone(), state);
                 } else {
                     m.custom.remove(&url);
                 }
                 m.pressed = true;
             }
-            app.update(cx, |_, cx| cx.notify()).ok();
+            cx.update(|cx| told(&media, &(3, url), &app, cx));
         })
         .detach();
     }
@@ -1112,7 +1141,7 @@ pub fn pump<V: 'static>(
             let _slot = decode_slots().acquire_owned().await;
             if bytes.is_some() && media.borrow().stale(&(2, url.clone())) {
                 media.borrow_mut().linked.remove(&url);
-                app.update(cx, |_, cx| cx.notify()).ok();
+                cx.update(|cx| told(&media, &(2, url), &app, cx));
                 return;
             }
             let decoded = match bytes {
@@ -1149,10 +1178,10 @@ pub fn pump<V: 'static>(
                 } else if !ready || restarts {
                     m.land_linked(url.clone(), decoded);
                 }
-                m.linked_settled.push(url);
+                m.linked_settled.push(url.clone());
                 m.pressed = true;
             }
-            app.update(cx, |_, cx| cx.notify()).ok();
+            cx.update(|cx| told(&media, &(2, url), &app, cx));
         })
         .detach();
     }

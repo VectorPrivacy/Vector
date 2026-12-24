@@ -154,6 +154,11 @@ pub fn mic_test_running() -> bool {
     mic_test_slot().lock().unwrap_or_else(|e| e.into_inner()).is_some()
 }
 
+/// The running test's level as it stands, for a meter drawn every frame.
+pub fn mic_test_level() -> Option<f32> {
+    mic_test_slot().lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|t| t.engine.stats.mic_level())
+}
+
 pub async fn mic_test_start() -> Result<(), String> {
     mic_test_stop();
     let engine = tokio::task::spawn_blocking(|| MediaEngine::start(None, 1.0, None, None, 1.0))

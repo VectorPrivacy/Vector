@@ -264,6 +264,32 @@ pub fn arg_error(a: &Arg, v: &str) -> Option<SharedString> {
     bad
 }
 
+/// The language of a `/translate`, once its word is finished.
+fn translate_target(rest: &str, languages: &[&'static str]) -> Option<&'static str> {
+    let (typed, _) = rest.trim_start().split_once(char::is_whitespace)?;
+    crate::langnames::lookup(typed, languages)
+}
+
+/// Whether `rest` has reached the free text a command of Vector's ends in.
+fn writes_message(cmd: &Cmd, rest: &str) -> bool {
+    let Some((last, before)) = cmd.args.split_last() else { return false };
+    if last.kind != ArgType::String || cmd.builtin == Some(Builtin::Translate) {
+        return false;
+    }
+    let mut at = 0;
+    for _ in before {
+        let Some(Ok((_, next))) = next_token(rest, at) else { return false };
+        at = next;
+    }
+    !rest[at..].trim().is_empty()
+}
+
+/// A `/translate` draft without the command: the words alone.
+pub fn translate_words(draft: &str) -> &str {
+    let after = draft.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start());
+    after.split_once(char::is_whitespace).map_or("", |(_, r)| r.trim_start())
+}
+
 fn validate(cmd: &Cmd, parsed: &[(String, String)]) -> Option<String> {
     for a in &cmd.args {
         match parsed.iter().find(|(n, _)| *n == a.name) {
@@ -358,6 +384,8 @@ pub fn bot_menus(bot: &str, menus: &[vector_core::bot_interface::MenuCommand]) -
 
 #[derive(Default)]
 pub struct Picker {
+    /// The target of a `/translate` whose words are being written.
+    pub translating: Option<&'static str>,
     pub view: Option<View>,
     pub active: usize,
     /// The explicitly picked command: (chat, bot, name).
@@ -429,6 +457,7 @@ impl Picker {
 
     /// Re-read the draft: the list while the name is typed, the hint once past it.
     pub fn on_input(&mut self, ctx: &Ctx, text: &str) {
+        self.translating = None;
         if !text.starts_with('/') {
             self.armed = None;
             self.suppressed = None;
@@ -447,6 +476,13 @@ impl Picker {
         let name = &text[1..end];
         match self.resolve(ctx, name) {
             Some(c) if c.builtin == Some(Builtin::Time) => self.close(),
+            // Past its arguments the draft is a message: the panel steps aside so the chat shows
+            // and `:`, `@` and the rest suggest as usual.
+            Some(c) if c.builtin == Some(Builtin::Translate) && let Some(to) = translate_target(&text[end..], ctx.languages) => {
+                self.translating = Some(to);
+                self.close();
+            }
+            Some(c) if c.is_system() && writes_message(&c, &text[end..]) => self.close(),
             Some(c) if self.suppressed.as_deref() != Some(text) => self.hint(c, &text[end..], ctx.languages),
             _ => self.close(),
         }
@@ -710,6 +746,48 @@ impl Picker {
         self.close();
         Route::Translate { to, text: text.to_string() }
     }
+}
+
+/// The composer's bar while the words of a `/translate` are typed.
+pub fn translate_strip(to: &str, on_cancel: impl Fn(&mut Window, &mut App) + 'static) -> AnyElement {
+    let language = crate::langnames::english(to).unwrap_or(to).to_string();
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .child(gpui::svg().path("icons/globe.svg").size(px(15.)).flex_shrink_0().text_color(c(PRIMARY)))
+        .child(
+            div()
+                .min_w_0()
+                .truncate()
+                .text_size(px(13.5))
+                .text_color(white_a(0.85))
+                .child(t::composer_translating_into(language)),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_right()
+                .text_size(px(12.))
+                .text_color(white_a(0.45))
+                .child(t::composer_translating_hint()),
+        )
+        .child(
+            div()
+                .id("translate-cancel")
+                .aria_label(t::composer_translating_cancel())
+                .absolute()
+                .right(px(10.5 - 44.))
+                .size(px(24.))
+                .p(px(3.))
+                .cursor_pointer()
+                .on_click(move |_, w, cx| on_cancel(w, cx))
+                .child(gpui::svg().path("icons/cancel.svg").size(px(18.)).text_color(c(crate::timeline::DANGER))),
+        )
+        .into_any_element()
 }
 
 const PANEL_BG: u32 = 0x0a0a0a;
@@ -1063,6 +1141,30 @@ mod tests {
         assert!(matches!(p.route(&ctx, "/tr klingon hi"), Route::Error(_)));
         assert!(matches!(p.route(&ctx, "/tr ja"), Route::Error(_)));
         assert!(matches!(p.route(&ctx, "/tr"), Route::Error(_)));
+    }
+
+    #[test]
+    fn the_panel_steps_aside_for_the_message() {
+        let face = |_: &str| (SharedString::default(), None);
+        let ctx = ctx(&face);
+        let mut p = Picker::default();
+        for typing in ["/tr ", "/tr j", "/tr jp", "/tr nope hello", "/shrug ", "/shrug"] {
+            p.on_input(&ctx, typing);
+            assert!(p.view.is_some() && p.translating.is_none(), "{typing}");
+        }
+        for typing in ["/tr jp ", "/tr jp hello :wave", "/translate jp @al"] {
+            p.on_input(&ctx, typing);
+            assert!(p.view.is_none(), "{typing}");
+            assert_eq!(p.translating, Some("ja"), "{typing}");
+        }
+        for typing in ["/shrug oh :we", "/flip @al"] {
+            p.on_input(&ctx, typing);
+            assert!(p.view.is_none(), "{typing}");
+        }
+        p.on_input(&ctx, "hello");
+        assert_eq!(p.translating, None);
+        assert_eq!(translate_words("/tr jp  how are you? "), "how are you? ");
+        assert_eq!(translate_words("/tr jp "), "");
     }
 
     #[test]

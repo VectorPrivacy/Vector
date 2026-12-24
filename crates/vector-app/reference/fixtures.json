@@ -5526,5 +5526,70 @@
    "c959c30e23883e837f583d1984ece2f7ebd32d24cb1f0d8e869f9115d2161ef4",
    "8da9d6e670d630c07bbd95ec87a781289fe32eaf33bdd3670bea4593fd45c91b"
   ]
+ },
+ "thread_demo": {
+  "chat": "a0f367a05f629b3bb09ee8f1561bf03267962217d9ff6fc7ce3b235235702bc1",
+  "replies": [
+   {
+    "id": "7a017a017a017a017a017a017a017a017a017a017a017a017a017a017a017a01",
+    "content": "How does scrolling feel on the big channels?",
+    "replied_to": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732",
+    "preview_metadata": null,
+    "attachments": [],
+    "reactions": [],
+    "at": 1794361300000,
+    "pending": false,
+    "failed": false,
+    "mine": false,
+    "npub": "npub190vqdjtlpcq27xslcveglfmr4ynfwg7gmw86cnun4acakxrdd6gqnp929a",
+    "edited": false,
+    "thread": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732"
+   },
+   {
+    "id": "7a027a027a027a027a027a027a027a027a027a027a027a027a027a027a027a02",
+    "content": "Smooth. 120 Hz the whole way, even with a few thousand messages loaded.",
+    "replied_to": "7a017a017a017a017a017a017a017a017a017a017a017a017a017a017a017a01",
+    "preview_metadata": null,
+    "attachments": [],
+    "reactions": [],
+    "at": 1794361360000,
+    "pending": false,
+    "failed": false,
+    "mine": true,
+    "npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+    "edited": false,
+    "thread": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732"
+   },
+   {
+    "id": "7a037a037a037a037a037a037a037a037a037a037a037a037a037a037a037a03",
+    "content": "Android too? My old phone struggled with the last build.",
+    "replied_to": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732",
+    "preview_metadata": null,
+    "attachments": [],
+    "reactions": [],
+    "at": 1794361420000,
+    "pending": false,
+    "failed": false,
+    "mine": false,
+    "npub": "npub1sxmr0k8u6trd5c6eu6trzyapzux7090ykujmsng7pdx0m8k93n5sd02fwn",
+    "edited": false,
+    "thread": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732"
+   },
+   {
+    "id": "7a047a047a047a047a047a047a047a047a047a047a047a047a047a047a047a04",
+    "content": "Much better now, give the next build a go and tell me what you see.",
+    "replied_to": "7a037a037a037a037a037a037a037a037a037a037a037a037a037a037a037a03",
+    "preview_metadata": null,
+    "attachments": [],
+    "reactions": [],
+    "at": 1794361500000,
+    "pending": false,
+    "failed": false,
+    "mine": true,
+    "npub": "npub1yazve5gvw5em6um2mzg0nh2u4v4dkfas04gqh9yn72wdcssvktsqfmmmv4",
+    "edited": false,
+    "thread": "3b5ddcbb97a2556731cd4376b27b365b56eb569277b419bc8afe248833527732"
+   }
+  ]
  }
 }

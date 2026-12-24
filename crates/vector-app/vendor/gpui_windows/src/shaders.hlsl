@@ -1035,15 +1035,36 @@ ShadowVertexOutput shadow_vertex(uint vertex_id: SV_VertexID, uint instance_id: 
 float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
     Shadow shadow = shadows[input.shadow_id];
 
+    float element_distance = 0.;
+    if (shadow.inset != 0u) {
+        element_distance = quad_sdf(input.position.xy, shadow.element_bounds, shadow.element_corner_radii);
+        // Under the element, a shadow drawn outside it only covers nothing.
+        if (shadow.inset == 2u && element_distance <= -0.5) {
+            return float4(input.color.rgb, 0.);
+        }
+    }
+
     float2 half_size = shadow.bounds.size / 2.;
     float2 center = shadow.bounds.origin + half_size;
     float2 point0 = input.position.xy - center;
     float corner_radius = pick_corner_radius(point0, shadow.corner_radii);
 
+    // As `fs_shadow` in shaders.wgsl: solid three blur radii in from every edge and corner, and
+    // separable as far from every corner in one axis.
+    float max_radius = max(max(shadow.corner_radii.top_left, shadow.corner_radii.top_right),
+                           max(shadow.corner_radii.bottom_right, shadow.corner_radii.bottom_left));
+    bool2 clear_of = abs(point0) < half_size - (3. * shadow.blur_radius + max_radius);
+
     float alpha;
-    if (shadow.blur_radius == 0.) {
+    if (all(clear_of)) {
+        alpha = 1.;
+    } else if (shadow.blur_radius == 0.) {
         float distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
         alpha = saturate(0.5 - distance);
+    } else if (any(clear_of)) {
+        float scale = sqrt(0.5) / shadow.blur_radius;
+        float2 edges = 0.5 * (erf((point0 + half_size) * scale) - erf((point0 - half_size) * scale));
+        alpha = edges.x * edges.y;
     } else {
         // The signal is only non-zero in a limited range, so don't waste samples
         float low = point0.y - half_size.y;
@@ -1066,14 +1087,9 @@ float4 shadow_fragment(ShadowFragmentInput input): SV_TARGET {
     if (shadow.inset == 1u) {
         // The inset shadow is the complement of the (blurred) hole rect, clipped to the element.
         // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
-        alpha = 1.0 - alpha;
-        float element_distance = quad_sdf(input.position.xy, shadow.element_bounds,
-                                          shadow.element_corner_radii);
-        alpha *= saturate(0.5 - element_distance);
+        alpha = (1.0 - alpha) * saturate(0.5 - element_distance);
     } else if (shadow.inset == 2u) {
         // A box's own shadow, as CSS draws it: outside its border box only.
-        float element_distance = quad_sdf(input.position.xy, shadow.element_bounds,
-                                          shadow.element_corner_radii);
         alpha *= saturate(0.5 + element_distance);
     }
 
@@ -1544,4 +1560,61 @@ float4 glitch_fragment(GlitchVertexOutput input): SV_Target {
         return inst.params.z > 0.5 ? float4(0.0, 0.0, 0.0, 0.0) : float4(0.0, 0.0, 0.0, 1.0);
     }
     return float4(col, 1.0);
+}
+
+/*
+**
+**              Plain quads and glyphs
+**
+*/
+
+// What `Scene::quad_runs` and `glyph_runs` sort out: one colour, or a glyph's coverage, under a
+// square clip. The clip cuts the geometry, so the fragment stage tests nothing and reads no quad.
+
+float2 clip_corner(float2 corner, Bounds clip_bounds) {
+    return clamp(corner, clip_bounds.origin, clip_bounds.origin + clip_bounds.size);
+}
+
+struct PlainQuadVertexOutput {
+    float4 position: SV_Position;
+    nointerpolation float4 color: COLOR;
+};
+
+PlainQuadVertexOutput plain_quad_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    Quad quad = quads[batch_start_index + instance_id];
+
+    PlainQuadVertexOutput output;
+    output.position = to_device_position_impl(clip_corner(unit_vertex * quad.bounds.size + quad.bounds.origin, quad.content_mask));
+    output.color = hsla_to_rgba(quad.background.solid);
+    return output;
+}
+
+float4 plain_quad_fragment(PlainQuadVertexOutput input): SV_Target {
+    return input.color;
+}
+
+struct PlainGlyphVertexOutput {
+    float4 position: SV_Position;
+    float2 tile_position: POSITION;
+    nointerpolation float4 color: COLOR;
+};
+
+PlainGlyphVertexOutput plain_glyph_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    MonochromeSprite sprite = mono_sprites[batch_start_index + instance_id];
+    float2 corner = unit_vertex * sprite.bounds.size + sprite.bounds.origin;
+    float2 clipped = clip_corner(corner, sprite.content_mask);
+
+    PlainGlyphVertexOutput output;
+    output.position = to_device_position_impl(clipped);
+    output.tile_position = to_tile_position(unit_vertex + (clipped - corner) / sprite.bounds.size, sprite.tile);
+    output.color = hsla_to_rgba(sprite.color);
+    return output;
+}
+
+float4 plain_glyph_fragment(PlainGlyphVertexOutput input): SV_Target {
+    float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
+    float alpha = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
+    return float4(input.color.rgb, input.color.a * alpha);
 }

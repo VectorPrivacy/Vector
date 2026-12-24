@@ -101,6 +101,10 @@ pub fn mic_test_stop() {
     session::mic_test_stop();
 }
 
+pub fn mic_test_level() -> Option<f32> {
+    session::mic_test_level()
+}
+
 /// One of our pictures starts or stops; the codec is the first of ours the peer decodes.
 pub async fn set_video(kind: vector_core::calls::wire::VideoKind, on: bool) -> Result<(), String> {
     vector_core::db::scoped(session::set_video(kind, on)).await

@@ -61,8 +61,10 @@ pub struct Scene {
     pub polychrome_sprites: Vec<PolychromeSprite>,
     pub surfaces: Vec<PaintSurface>,
     pub backdrops: Vec<Backdrop>,
-    /// Sort keys with each primitive's index, kept between frames so sorting allocates nothing.
+    /// Sort keys with each primitive's index, and how many share each: kept between frames so
+    /// sorting allocates nothing.
     sort_keys: Vec<(u64, u32)>,
+    sort_counts: Vec<u32>,
     /// While a zoomed subtree paints: `p -> a + p * k` on every primitive's geometry, in device
     /// pixels. Content masks are mapped where they are pushed, so outer clips stay put.
     pub(crate) zoom: Option<(Point<ScaledPixels>, f32)>,
@@ -238,32 +240,84 @@ fn overdraw_report() -> bool {
     *ON.get_or_init(|| std::env::var_os("VECTOR_OVERDRAW").is_some())
 }
 
-/// Sorts `items` by `key`, keeping insertion order among equal keys (a layer's primitives share
-/// one order and must draw as painted), through `keys` rather than a fresh merge buffer.
-fn sort_stable<T>(items: &mut [T], keys: &mut Vec<(u64, u32)>, key: impl Fn(&T) -> u64) {
+/// Sorts `items` by `key`, a draw order above 32 bits of texture index, keeping insertion order
+/// among equal keys (a layer's primitives share one order and must draw as painted). Both halves
+/// run from 0 to a few dozen, so items are counted into place rather than compared.
+fn sort_stable<T>(items: &mut [T], keys: &mut Vec<(u64, u32)>, counts: &mut Vec<u32>, key: impl Fn(&T) -> u64) {
     keys.clear();
-    keys.extend(items.iter().enumerate().map(|(i, item)| (key(item), i as u32)));
-    if keys.is_sorted() {
+    let (mut sorted, mut last, mut high, mut low) = (true, 0, 0, 0);
+    keys.extend(items.iter().map(|item| {
+        let k = key(item);
+        sorted &= last <= k;
+        last = k;
+        high = high.max(k >> 32);
+        low = low.max(k & u32::MAX as u64);
+        (k, 0)
+    }));
+    if sorted {
         return;
     }
-    keys.sort_unstable();
+    let width = low as usize + 1;
+    let places = (high as usize + 1).saturating_mul(width);
+    if places <= items.len() * 4 + 1024 {
+        let place = |k: u64| (k >> 32) as usize * width + (k & u32::MAX as u64) as usize;
+        counts.clear();
+        counts.resize(places, 0);
+        for (k, _) in keys.iter() {
+            counts[place(*k)] += 1;
+        }
+        let mut before = 0;
+        for count in counts.iter_mut() {
+            before += std::mem::replace(count, before);
+        }
+        for i in 0..keys.len() {
+            let next = &mut counts[place(keys[i].0)];
+            keys[*next as usize].1 = i as u32;
+            *next += 1;
+        }
+    } else {
+        for (i, k) in keys.iter_mut().enumerate() {
+            k.1 = i as u32;
+        }
+        keys.sort_unstable();
+    }
     // Position `j` takes the item from `keys[j].1`: follow each cycle once, marking it done.
     const DONE: u32 = u32::MAX;
     for start in 0..items.len() {
-        let mut at = start;
-        loop {
-            let from = keys[at].1;
-            if from == DONE {
-                break;
+        if keys[start].1 == DONE || keys[start].1 as usize == start {
+            continue;
+        }
+        // SAFETY: the indices are a permutation of `items`, so each cycle comes back to `start`,
+        // whose item is held aside meanwhile; every slot is written once from another in bounds,
+        // and nothing between the read and the last write can panic or drop.
+        unsafe {
+            let base = items.as_mut_ptr();
+            let held = std::mem::ManuallyDrop::new(std::ptr::read(base.add(start)));
+            let mut at = start;
+            loop {
+                let from = std::mem::replace(&mut keys.get_unchecked_mut(at).1, DONE) as usize;
+                if from == start {
+                    std::ptr::copy_nonoverlapping(&*held, base.add(at), 1);
+                    break;
+                }
+                std::ptr::copy_nonoverlapping(base.add(from), base.add(at), 1);
+                at = from;
             }
-            keys[at].1 = DONE;
-            if from as usize == start {
-                break;
-            }
-            items.swap(at, from as usize);
-            at = from as usize;
         }
     }
+}
+
+/// Drops the items `hidden` holds for, of those ordered under `top`: `items` sort by `order`,
+/// and nothing hides the rest.
+fn drop_hidden<T>(items: &mut Vec<T>, top: DrawOrder, order: impl Fn(&T) -> DrawOrder, hidden: impl Fn(&T) -> bool) {
+    let under = items.partition_point(|item| order(item) < top);
+    let Some(first) = items[..under].iter().position(&hidden) else { return };
+    let mut at = 0;
+    items.retain(|item| {
+        let i = at;
+        at += 1;
+        i < first || i >= under || !hidden(item)
+    });
 }
 
 #[expect(missing_docs)]
@@ -555,23 +609,23 @@ impl Scene {
 
     pub fn finish(&mut self) {
         let _timed = crate::draw_stats::Stage::start(crate::draw_stats::FINISH, self.paint_operations.len());
-        let keys = &mut self.sort_keys;
+        let (keys, counts) = (&mut self.sort_keys, &mut self.sort_counts);
         let order = |order: DrawOrder| (order as u64) << 32;
-        sort_stable(&mut self.shadows, keys, |shadow| order(shadow.order));
-        sort_stable(&mut self.quads, keys, |quad| order(quad.order));
-        sort_stable(&mut self.paths, keys, |path| order(path.order));
-        sort_stable(&mut self.underlines, keys, |underline| order(underline.order));
-        sort_stable(&mut self.monochrome_sprites, keys, |sprite| {
+        sort_stable(&mut self.shadows, keys, counts, |shadow| order(shadow.order));
+        sort_stable(&mut self.quads, keys, counts, |quad| order(quad.order));
+        sort_stable(&mut self.paths, keys, counts, |path| order(path.order));
+        sort_stable(&mut self.underlines, keys, counts, |underline| order(underline.order));
+        sort_stable(&mut self.monochrome_sprites, keys, counts, |sprite| {
             order(sprite.order) | sprite.tile.texture_id.index as u64
         });
-        sort_stable(&mut self.subpixel_sprites, keys, |sprite| {
+        sort_stable(&mut self.subpixel_sprites, keys, counts, |sprite| {
             order(sprite.order) | sprite.tile.texture_id.index as u64
         });
-        sort_stable(&mut self.polychrome_sprites, keys, |sprite| {
+        sort_stable(&mut self.polychrome_sprites, keys, counts, |sprite| {
             order(sprite.order) | sprite.tile.texture_id.index as u64
         });
-        sort_stable(&mut self.surfaces, keys, |surface| order(surface.order));
-        sort_stable(&mut self.backdrops, keys, |backdrop| order(backdrop.order));
+        sort_stable(&mut self.surfaces, keys, counts, |surface| order(surface.order));
+        sort_stable(&mut self.backdrops, keys, counts, |backdrop| order(backdrop.order));
         self.cull_covered();
         if overdraw_report() {
             self.report_overdraw();
@@ -631,19 +685,23 @@ impl Scene {
             return;
         }
         let target = Bounds { origin: Point::default(), size: self.target };
+        let top = covers.iter().map(|c| c.0).max().unwrap_or_default();
         let base = (!target.is_empty())
             .then(|| self.quads.iter().rposition(|q| q.is_plain_fill() && q.opaque_rect().is_some_and(|r| encloses(&r, &target))))
             .flatten();
         let hidden = |order: DrawOrder, bounds: Bounds<ScaledPixels>| {
             covers.iter().any(|(above, cover)| order < *above && encloses(cover, &bounds))
         };
-        self.shadows.retain(|s| {
+        drop_hidden(&mut self.shadows, top, |s| s.order, |s| {
             let reach = s.bounds.dilate(ScaledPixels(3.0 * s.blur_radius.0)).union(&s.element_bounds);
-            !hidden(s.order, reach.intersect(&s.content_mask.bounds))
+            hidden(s.order, reach.intersect(&s.content_mask.bounds))
         });
         let base_order = base.map(|i| self.quads[i].order);
         let mut pieces = smallvec::SmallVec::<[(usize, smallvec::SmallVec<[Quad; 3]>); 2]>::new();
         for (i, q) in self.quads.iter_mut().enumerate() {
+            if q.order >= top {
+                break;
+            }
             // Cleared to, it costs nothing whole.
             if Some(i) == base {
                 continue;
@@ -657,35 +715,26 @@ impl Scene {
         for (at, rest) in pieces.into_iter().rev() {
             self.quads.splice(at..at, rest);
         }
-        self.quads.retain(|q| q.background.pad != 0 || !hidden(q.order, q.bounds.intersect(&q.content_mask.bounds)));
+        drop_hidden(&mut self.quads, top, |q| q.order, |q| {
+            q.background.pad == 0 && hidden(q.order, q.bounds.intersect(&q.content_mask.bounds))
+        });
         // Paths and surfaces may ignore their mask: only their own bounds are safe.
-        self.paths.retain(|p| !hidden(p.order, p.bounds));
-        self.monochrome_sprites.retain(|g| {
-            if g.pad != 0 {
-                return true;
-            }
-            // A transformed glyph can leave its bounds; its mask still clips it.
-            let extent = if g.transformation == TransformationMatrix::unit() {
-                g.bounds.intersect(&g.content_mask.bounds)
-            } else {
-                g.content_mask.bounds
-            };
-            !hidden(g.order, extent)
+        drop_hidden(&mut self.paths, top, |p| p.order, |p| hidden(p.order, p.bounds));
+        // A transformed glyph can leave its bounds; its mask still clips it.
+        let extent = |bounds: &Bounds<ScaledPixels>, mask: &ContentMask<ScaledPixels>, by: &TransformationMatrix| {
+            if *by == TransformationMatrix::unit() { bounds.intersect(&mask.bounds) } else { mask.bounds }
+        };
+        drop_hidden(&mut self.monochrome_sprites, top, |g| g.order, |g| {
+            g.pad == 0 && hidden(g.order, extent(&g.bounds, &g.content_mask, &g.transformation))
         });
-        self.subpixel_sprites.retain(|g| {
-            if g.pad != 0 {
-                return true;
-            }
-            let extent = if g.transformation == TransformationMatrix::unit() {
-                g.bounds.intersect(&g.content_mask.bounds)
-            } else {
-                g.content_mask.bounds
-            };
-            !hidden(g.order, extent)
+        drop_hidden(&mut self.subpixel_sprites, top, |g| g.order, |g| {
+            g.pad == 0 && hidden(g.order, extent(&g.bounds, &g.content_mask, &g.transformation))
         });
-        self.polychrome_sprites.retain(|i| i.grayscale.0 >> 8 != 0 || !hidden(i.order, i.bounds.intersect(&i.content_mask.bounds)));
-        self.surfaces.retain(|v| !hidden(v.order, v.bounds));
-        self.backdrops.retain(|b| !hidden(b.order, b.bounds.intersect(&b.content_mask.bounds)));
+        drop_hidden(&mut self.polychrome_sprites, top, |i| i.order, |i| {
+            i.grayscale.0 >> 8 == 0 && hidden(i.order, i.bounds.intersect(&i.content_mask.bounds))
+        });
+        drop_hidden(&mut self.surfaces, top, |v| v.order, |v| hidden(v.order, v.bounds));
+        drop_hidden(&mut self.backdrops, top, |b| b.order, |b| hidden(b.order, b.bounds.intersect(&b.content_mask.bounds)));
         if let Some(order) = base_order {
             self.take_base(order, target);
         }
@@ -879,7 +928,7 @@ fn zoomed_corners(r: Corners<ScaledPixels>, k: f32) -> Corners<ScaledPixels> {
 }
 
 macro_rules! scene_primitive {
-    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
+    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block $(, bounds |$s:ident| $bounds:block)? $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
         #[allow(private_interfaces)]
         impl ScenePrimitive for $ty {
             const KIND: PrimitiveKind = PrimitiveKind::$kind;
@@ -892,7 +941,12 @@ macro_rules! scene_primitive {
                 &mut recorded.$list
             }
             #[inline]
+            #[allow(unreachable_code)]
             fn bounds(&self) -> &Bounds<ScaledPixels> {
+                $({
+                    let $s = self;
+                    return $bounds;
+                })?
                 &self.bounds
             }
             #[inline]
@@ -928,6 +982,10 @@ scene_primitive!(Shadow, Shadow, shadows, |x, a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
     x.element_bounds = zoomed(x.element_bounds, a, k);
     x.element_corner_radii = zoomed_corners(x.element_corner_radii, k);
+}, bounds |s| {
+    // An inset shadow draws across its element: its hole may lie wholly outside, and ordering
+    // or clipping by the hole would put it under what it covers, or drop it.
+    if s.inset == 1 { &s.element_bounds } else { &s.bounds }
 });
 scene_primitive!(Quad, Quad, quads, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
@@ -1970,5 +2028,38 @@ impl Scene {
         self.polychrome_sprites.extend(other.polychrome_sprites.iter().map(|p| PolychromeSprite { order: p.order + base, ..p.clone() }));
         self.surfaces.extend(other.surfaces.iter().map(|p| PaintSurface { order: p.order + base, ..p.clone() }));
         self.backdrops.extend(other.backdrops.iter().map(|p| Backdrop { order: p.order + base, ..p.clone() }));
+    }
+}
+
+#[cfg(test)]
+mod inset_shadow_tests {
+    use super::*;
+
+    fn rect(x: f32, width: f32) -> Bounds<ScaledPixels> {
+        Bounds { origin: point(ScaledPixels(x), ScaledPixels(0.)), size: crate::size(ScaledPixels(width), ScaledPixels(8.)) }
+    }
+
+    #[test]
+    fn an_inset_shadow_stays_over_its_element_when_its_hole_leaves_it() {
+        // The hole beside the element, then outside the clip altogether.
+        for (clip, hole) in [(rect(0., 300.), rect(0., 100.)), (rect(100., 100.), rect(0., 100.))] {
+            let mask = ContentMask { bounds: clip, ..Default::default() };
+            let mut scene = Scene::default();
+            scene.insert_primitive(Quad { bounds: rect(100., 100.), content_mask: mask, ..Default::default() });
+            scene.insert_primitive(Shadow {
+                order: 0,
+                blur_radius: ScaledPixels(0.),
+                bounds: hole,
+                corner_radii: Default::default(),
+                content_mask: mask,
+                color: Default::default(),
+                element_bounds: rect(100., 100.),
+                element_corner_radii: Default::default(),
+                inset: 1,
+                pad: 0,
+            });
+            assert_eq!(scene.shadows.len(), 1);
+            assert!(scene.shadows[0].order > scene.quads[0].order);
+        }
     }
 }

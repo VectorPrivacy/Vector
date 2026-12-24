@@ -184,6 +184,13 @@ pub enum RumorProcessingResult {
         /// The rumor ID, used as the system-event row id.
         event_id: String,
     },
+    /// A change to something both people in a DM share.
+    DmShared {
+        sender_npub: String,
+        event_id: String,
+        at_ms: u64,
+        change: crate::dm_shared::Change,
+    },
     /// Event was ignored (invalid, expired, or should not be stored)
     Ignored,
     /// A NIP-09 deletion request — sender asks live clients to drop a
@@ -380,6 +387,7 @@ fn process_text_message(
         addressed_bots,
         text_spans,
         role_mentions: crate::community::mentions::from_tags(rumor.tags.iter()),
+        here: false,
         title: crate::community::forum::title_from_tags(rumor.tags.iter()),
         thread: None,
         forum_tags: Vec::new(),
@@ -651,6 +659,7 @@ fn process_file_attachment(
         addressed_bots: crate::bot_interface::addressed_bots(rumor.tags.iter()),
         text_spans: Vec::new(),
         role_mentions: Vec::new(),
+        here: false,
         title: None,
         thread: None,
         forum_tags: Vec::new(),
@@ -918,6 +927,18 @@ fn process_app_specific(
             address,
             message_id,
             event,
+        });
+    }
+
+    let shared = (context.conversation_type == ConversationType::DirectMessage)
+        .then(|| crate::dm_shared::Change::from_tags(&rumor.tags, rumor.created_at.as_secs()))
+        .flatten();
+    if let Some(change) = shared {
+        return Ok(RumorProcessingResult::DmShared {
+            sender_npub: rumor.pubkey.to_bech32().unwrap_or_default(),
+            event_id: rumor.id.to_hex(),
+            at_ms: extract_millisecond_timestamp(&rumor),
+            change,
         });
     }
 

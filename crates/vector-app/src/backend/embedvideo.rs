@@ -6,10 +6,16 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 
+use futures::StreamExt;
 use serde_json::json;
 
 /// Larger than any clip a chat bubble should hold; a longer video belongs in a player.
+#[cfg(not(target_family = "wasm"))]
 const MAX_VIDEO_BYTES: u64 = 1024 * 1024 * 1024;
+/// Held whole in the worker's memory while it downloads.
+#[cfg(target_family = "wasm")]
+const MAX_VIDEO_BYTES: u64 = 128 * 1024 * 1024;
+#[cfg(not(target_family = "wasm"))]
 const CACHE_MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 const MAX_ATTEMPTS: u32 = 3;
 const CANCELLED: &str = "Download cancelled"; // i18n-exempt: sentinel, never shown
@@ -45,10 +51,36 @@ fn progress(url: &str, pct: i64) {
     vector_core::emit_event("embed_video_progress", &json!({ "url": url, "progress": pct }));
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn dir() -> Result<PathBuf, String> {
     let dir = vector_core::db::get_app_data_dir()?.join("cache").join("embed_videos");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
+}
+
+#[cfg(target_family = "wasm")]
+fn dir() -> Result<PathBuf, String> {
+    Ok(PathBuf::from("/cache/embed_videos"))
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn readable(path: &Path) -> bool {
+    vector_core::vcache::readable(path)
+}
+
+#[cfg(target_family = "wasm")]
+async fn readable(path: &Path) -> bool {
+    vector_core::webfiles::exists(path).await
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    vector_core::vcache::write(path, bytes)
+}
+
+#[cfg(target_family = "wasm")]
+async fn store(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    vector_core::webfiles::write(path, &vector_core::vcache::seal(bytes)?).await
 }
 
 /// A file is reused only for the same link AND the same promised hash: another event naming
@@ -79,12 +111,14 @@ fn mime(ext: &str) -> &'static str {
     }
 }
 
-fn cached(dir: &Path, stem: &str) -> Option<Fetched> {
-    ["mp4", "webm", "mov"]
-        .into_iter()
-        .map(|ext| (dir.join(format!("{stem}.{ext}")), ext))
-        .find(|(p, _)| vector_core::vcache::readable(p))
-        .map(|(p, ext)| Fetched::Sealed(p, mime(ext)))
+async fn cached(dir: &Path, stem: &str) -> Option<Fetched> {
+    for ext in ["mp4", "webm", "mov"] {
+        let path = dir.join(format!("{stem}.{ext}"));
+        if readable(&path).await {
+            return Some(Fetched::Sealed(path, mime(ext)));
+        }
+    }
+    None
 }
 
 /// The video's opening, enough for its first frame, fetched as byte ranges rather than the
@@ -99,7 +133,7 @@ pub async fn preview(url: String, sha256: Option<String>) -> Result<Fetched, Str
     if vector_core::media::resident(&whole) {
         return Ok(Fetched::Held(whole));
     }
-    if let Some(done) = cached(&dir, &stem) {
+    if let Some(done) = cached(&dir, &stem).await {
         return Ok(done);
     }
     let named = format!("{stem}-poster");
@@ -107,7 +141,7 @@ pub async fn preview(url: String, sha256: Option<String>) -> Result<Fetched, Str
     if vector_core::media::resident(&held) {
         return Ok(Fetched::Held(held));
     }
-    if let Some(done) = cached(&dir, &named) {
+    if let Some(done) = cached(&dir, &named).await {
         return Ok(done);
     }
     let poster = vector_core::video_poster::fetch(&url).await?;
@@ -116,7 +150,7 @@ pub async fn preview(url: String, sha256: Option<String>) -> Result<Fetched, Str
         return Ok(Fetched::Held(held));
     }
     let path = dir.join(format!("{named}.{}", poster.ext));
-    vector_core::vcache::write(&path, &poster.bytes)?;
+    store(&path, &poster.bytes).await?;
     Ok(Fetched::Sealed(path, mime(poster.ext)))
 }
 
@@ -137,9 +171,11 @@ pub async fn play(url: String, size: Option<u64>, sha256: Option<String>, fallba
     if vector_core::media::resident(&held) {
         return Ok(Playable::Fetched(Fetched::Held(held)));
     }
-    if let Some(done) = cached(&dir, &stem) {
+    if let Some(done) = cached(&dir, &stem).await {
         return Ok(Playable::Fetched(done));
     }
+    // The browser's copy is fetched whole.
+    #[cfg(not(target_family = "wasm"))]
     match super::stream::open(super::stream::Web::new(&url)?, sha256.clone()).await {
         Ok(s) => return Ok(Playable::Stream(s)),
         Err(super::stream::Open::NoRanges) => {}
@@ -155,8 +191,10 @@ pub async fn fetch(url: String, size: Option<u64>, sha256: Option<String>, fallb
     let dir = dir()?;
     let stem = stem(&url, sha256.as_deref());
     let held = vector_core::media::url_key("embed-video", &stem);
-    let ready = |dir: &Path| vector_core::media::resident(&held).then_some(Fetched::Held(held)).or_else(|| cached(dir, &stem));
-    if let Some(done) = ready(&dir) {
+    if vector_core::media::resident(&held) {
+        return Ok(Fetched::Held(held));
+    }
+    if let Some(done) = cached(&dir, &stem).await {
         return Ok(done);
     }
     if !RUNNING.lock().unwrap_or_else(|e| e.into_inner()).insert(url.clone()) {
@@ -208,6 +246,7 @@ pub async fn fetch(url: String, size: Option<u64>, sha256: Option<String>, fallb
     STOP.lock().unwrap_or_else(|e| e.into_inner()).remove(&url);
     if result.is_ok() {
         progress(&url, 100);
+        #[cfg(not(target_family = "wasm"))]
         vector_core::rt::spawn_blocking(move || prune(&dir));
     }
     result
@@ -225,7 +264,7 @@ enum Fail {
 async fn stream(url: &str, source: &str, limit: u64, mut sink: impl FnMut(u64, &[u8]) -> Result<(), String>) -> Result<u64, Fail> {
     vector_core::net::validate_url_not_private(source).map_err(|e| Fail::Refused(e.to_string()))?;
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true).map_err(Fail::Dropped)?;
-    let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, source)
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, source)
         .await
         .send()
         .await
@@ -240,7 +279,9 @@ async fn stream(url: &str, source: &str, limit: u64, mut sink: impl FnMut(u64, &
     progress(url, if total.is_some() { 0 } else { -1 });
     let mut at = 0u64;
     let mut last = -1;
-    while let Some(chunk) = resp.chunk().await.map_err(|e| Fail::Dropped(e.to_string()))? {
+    let mut body = resp.bytes_stream();
+    while let Some(chunk) = body.next().await {
+        let chunk = chunk.map_err(|e| Fail::Dropped(e.to_string()))?;
         if stopped(url) {
             return Err(Fail::Cancelled);
         }
@@ -292,7 +333,24 @@ async fn hold(url: &str, source: &str, key: [u8; 32], limit: u64, expected: Opti
     Ok(Fetched::Held(key))
 }
 
+/// Downloaded whole, then sealed into the store.
+#[cfg(target_family = "wasm")]
+async fn keep(url: &str, source: &str, dir: &Path, stem: &str, limit: u64, expected: Option<&str>) -> Result<Fetched, Fail> {
+    let mut body = Vec::new();
+    stream(url, source, limit, |_, chunk| {
+        body.extend_from_slice(chunk);
+        Ok(())
+    })
+    .await?;
+    let hash = expected.map(|_| vector_core::crypto::sha256_hex(&body));
+    let ext = verify(&body[..body.len().min(12)], hash, expected)?;
+    let path = dir.join(format!("{stem}.{ext}"));
+    store(&path, &body).await.map_err(Fail::Refused)?;
+    Ok(Fetched::Sealed(path, mime(ext)))
+}
+
 /// Streamed into a sealed part file, so no byte of it is ever plain on disk; kept by a rename.
+#[cfg(not(target_family = "wasm"))]
 async fn keep(url: &str, source: &str, dir: &Path, stem: &str, limit: u64, expected: Option<&str>) -> Result<Fetched, Fail> {
     use std::io::Write;
     let part = dir.join(format!("{stem}.part"));
@@ -331,6 +389,7 @@ async fn keep(url: &str, source: &str, dir: &Path, stem: &str, limit: u64, expec
 }
 
 /// Oldest videos go first once the folder is past its cap, down to 80%.
+#[cfg(not(target_family = "wasm"))]
 fn prune(dir: &Path) {
     let Ok(rd) = std::fs::read_dir(dir) else { return };
     let mut entries: Vec<(PathBuf, web_time::SystemTime, u64)> = rd

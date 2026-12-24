@@ -161,6 +161,19 @@ fn emoticon(rest: &str) -> Option<usize> {
     (n >= 2 && drawn && markless(chars[0].1)).then_some(end)
 }
 
+/// The length of a `<t:unix>` or `<t:unix:style>` time at the start of `s`.
+fn timestamp(s: &str) -> Option<usize> {
+    let body = s.strip_prefix("<t:")?;
+    let digits = body.bytes().take_while(|b| b.is_ascii_digit() || *b == b'-').count();
+    let tail = &body.as_bytes()[digits..];
+    let end = match tail {
+        [b'>', ..] => 1,
+        [b':', style, b'>', ..] if style.is_ascii_alphabetic() => 3,
+        _ => return None,
+    };
+    (digits > 0).then_some(3 + digits + end)
+}
+
 /// The length of a piece to keep that starts at byte `i`.
 fn kept_at(s: &str, i: usize) -> Option<usize> {
     let rest = &s[i..];
@@ -172,6 +185,11 @@ fn kept_at(s: &str, i: usize) -> Option<usize> {
         let ticks = rest.bytes().take_while(|&c| c == b'`').count();
         let close = &rest[..ticks];
         return rest[ticks..].find(close).map(|at| at + 2 * ticks);
+    }
+    if b == b'<'
+        && let Some(len) = timestamp(rest)
+    {
+        return Some(len);
     }
     if (i == 0 || !s[..i].chars().next_back().is_some_and(markless))
         && let Some(len) = emoticon(rest)
@@ -234,6 +252,9 @@ mod tests {
         let p = split("Schau mal https://example.com/x. Und `ls -la` hier :party_parrot:!");
         let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
         assert_eq!(prose, ["Schau mal", "Und", "hier"]);
+        let p = split("Bis <t:1766500000:R> oder <t:1766500000> dann");
+        let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
+        assert_eq!(prose, ["Bis", "oder", "dann"]);
         let p = split("```\nWie geht's\n```\n# Titel hier\n> Zitat");
         let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
         assert_eq!(prose, ["Titel hier", "Zitat"]);

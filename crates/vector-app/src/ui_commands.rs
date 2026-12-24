@@ -55,10 +55,14 @@ impl VectorApp {
             }
         });
         let was_open = self.commands.view.is_some();
+        let was_translating = self.commands.translating;
         if text.starts_with('/') {
             self.load_commands(!was_open, cx);
         }
         self.with_commands(|p, ctx| p.on_input(ctx, text));
+        if self.commands.translating != was_translating {
+            cx.notify();
+        }
         let (list, hint) = (self.commands.is_list(), self.commands.is_hint());
         if list || hint {
             self.shortcode = None;
@@ -376,6 +380,24 @@ impl VectorApp {
             app.update(cx, |app, cx| app.exit_command_form(false, w, cx)).ok();
         });
         Some((strip, form.into_any_element()))
+    }
+
+    /// The bar over the composer while a `/translate` is written.
+    pub(super) fn translate_strip(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let app = cx.entity().downgrade();
+        Some(crate::commands::translate_strip(self.commands.translating?, move |window, cx| {
+            app.update(cx, |app, cx| app.cancel_translate(window, cx)).ok();
+        }))
+    }
+
+    /// Drops the command and keeps the words.
+    fn cancel_translate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let words = crate::commands::translate_words(self.input.read(cx).text()).to_string();
+        self.input.update(cx, |input, cx| {
+            let len = input.text().len();
+            input.replace(0..len, &words, window, cx);
+        });
+        window.focus(&self.input.read(cx).focus_handle(cx), cx);
     }
 
     pub(super) fn command_popup(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

@@ -17,6 +17,10 @@ pub const SECURITY_TYPE: &str = "device";
 /// another device or user. The detail follows after a colon.
 pub const KEY_LOST: &str = "DEVICE_KEY_LOST";
 
+/// The keystore didn't answer (not running, locked, prompt refused): the key may well still be
+/// there, so nothing destructive may be offered. The detail follows after a colon.
+pub const UNREACHABLE: &str = "DEVICE_KEYSTORE_UNREACHABLE";
+
 /// Written once an automatic move onto device protection failed, with why. Never retried.
 pub const FAILED_ROW: &str = "device_protect_failed";
 
@@ -78,7 +82,8 @@ pub fn wrap(id: &str, key: &[u8; 32]) -> Result<String, String> {
     }
 }
 
-/// The key a [`wrap`] holds. Every failure reads as [`KEY_LOST`] with its cause.
+/// The key a [`wrap`] holds. Fails as [`UNREACHABLE`] where the keystore couldn't be asked, and
+/// as [`KEY_LOST`] otherwise, each with its cause.
 pub fn unwrap(id: &str, stored: &str) -> Result<Zeroizing<[u8; 32]>, String> {
     let lost = |why: &str| format!("{KEY_LOST}: {why}");
     let (format, rest) = stored.split_once(':').ok_or_else(|| lost("damaged wrap"))?; // i18n-exempt: logged
@@ -86,15 +91,19 @@ pub fn unwrap(id: &str, stored: &str) -> Result<Zeroizing<[u8; 32]>, String> {
     if format != FORMAT {
         return Err(lost("wrap from a newer Vector")); // i18n-exempt: logged
     }
-    let ks = keystore().ok_or_else(|| lost("no keystore on this device"))?; // i18n-exempt: logged
+    let ks = keystore().ok_or_else(|| format!("{UNREACHABLE}: no keystore on this device"))?; // i18n-exempt: logged
     if ks.name() != name {
         return Err(lost(&format!("wrapped by {name}, this device has {}", ks.name()))); // i18n-exempt: logged
     }
-    ks.open(id, sealed).map_err(|e| lost(&e))
+    ks.open(id, sealed).map_err(|e| if is_unreachable(&e) { e } else { lost(&e) })
 }
 
 pub fn is_key_lost(error: &str) -> bool {
     error.starts_with(KEY_LOST)
+}
+
+pub fn is_unreachable(error: &str) -> bool {
+    error.starts_with(UNREACHABLE)
 }
 
 /// Whether the open account is sealed under a keystore-held key.
@@ -234,6 +243,7 @@ mod tests {
         pub keys: Mutex<HashMap<String, [u8; 32]>>,
         pub fail_seal: std::sync::atomic::AtomicBool,
         pub wrong_open: std::sync::atomic::AtomicBool,
+        pub locked: std::sync::atomic::AtomicBool,
     }
 
     impl Keystore for Memory {
@@ -248,6 +258,9 @@ mod tests {
             Ok(format!("held-{id}"))
         }
         fn open(&self, id: &str, sealed: &str) -> Result<Zeroizing<[u8; 32]>, String> {
+            if self.locked.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(format!("{UNREACHABLE}: locked"));
+            }
             if sealed != format!("held-{id}") {
                 return Err("not ours".into());
             }
@@ -413,6 +426,9 @@ mod tests {
         assert!(is_key_lost(&unwrap("npub1a", &stored.replace(":memory:", ":dpapi:")).unwrap_err()));
         assert!(is_key_lost(&unwrap("npub1a", &stored.replacen("v1:", "v9:", 1)).unwrap_err()));
         assert!(is_key_lost(&unwrap("npub1a", "garbage").unwrap_err()));
+        _m.locked.store(true, std::sync::atomic::Ordering::Relaxed);
+        let err = unwrap("npub1a", &stored).unwrap_err();
+        assert!(is_unreachable(&err) && !is_key_lost(&err), "{err}");
     }
 
     #[test]

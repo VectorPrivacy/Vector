@@ -76,6 +76,65 @@ struct StateInner {
     measuring_behavior: ListMeasuringBehavior,
     item_measurement_ready: Option<Box<dyn Fn(usize, &App) -> bool>>,
     follow_state: FollowState,
+    ahead: Ahead,
+}
+
+/// Rows drawn before they scroll in. One the overdraw has to build to measure is drawn at once
+/// and replayed until it shows, rather than built again then, if the scroll will soon reach it.
+#[derive(Clone, Default)]
+struct Ahead {
+    top: ListOffset,
+    /// How far the last scroll moved, down the list being positive.
+    step: Pixels,
+    /// Layouts since that scroll.
+    still: u8,
+    /// Rows drawn past the visible ones in the last layout.
+    drawn: [Range<usize>; 2],
+    /// Hidden rows measured by this layout.
+    fresh: usize,
+    /// Measured rows this layout may still build early, so that the drawn ones come to meet
+    /// those being measured without a frame ever building many more than it would have.
+    early: usize,
+}
+
+impl Ahead {
+    /// Replaying a hidden row for longer than this costs about what building it twice does.
+    const FRAMES: f32 = 6.;
+    const REST: u8 = 3;
+    const SLICE: usize = 3;
+
+    fn moved(&mut self, by: Pixels) {
+        let fresh = std::mem::take(&mut self.fresh);
+        self.early = if fresh > 0 { fresh + 2 } else { 0 };
+        if by != px(0.) {
+            (self.step, self.still) = (by, 0);
+        } else {
+            self.still = self.still.saturating_add(1).min(Self::REST);
+            if self.still == Self::REST {
+                self.step = px(0.);
+            }
+        }
+    }
+
+    /// Whether hidden row `ix`, next past those drawn on the side a scroll of `sign` heads for, is
+    /// worth drawing.
+    fn draws(&mut self, ix: usize, unmeasured: bool, sign: f32, overdraw: Pixels) -> bool {
+        let step = self.step.0 * sign;
+        if step <= 0. {
+            return false;
+        }
+        if self.drawn.iter().any(|d| d.contains(&ix)) {
+            return true;
+        }
+        if overdraw.0 > step * Self::FRAMES {
+            return false;
+        }
+        if !unmeasured && self.early > 0 {
+            self.early -= 1;
+            return true;
+        }
+        unmeasured
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -331,6 +390,7 @@ impl ListState {
             measuring_behavior: ListMeasuringBehavior::default(),
             item_measurement_ready: None,
             follow_state: FollowState::default(),
+            ahead: Ahead::default(),
         })));
         state.splice(0..0, item_count);
         state
@@ -586,6 +646,7 @@ impl ListState {
             state.deferred_scroll -= distance;
             return;
         }
+        state.defer_past_measured(-distance, state.scroll_top(&current_offset));
 
         let mut cursor = state.items.cursor::<ListItemSummary>(());
         cursor.seek(&Count(current_offset.item_ix), Bias::Right);
@@ -924,6 +985,7 @@ impl StateInner {
         let scroll_top = &if tail { self.offset_at(scroll_max) } else { *scroll_top };
         let new_scroll_top = (old_scroll_top - delta.y).max(px(0.)).min(scroll_max);
         let moved = new_scroll_top != old_scroll_top;
+        self.defer_past_measured(delta.y, old_scroll_top);
         if moved {
             window.report_scroll_moved(bounds);
         }
@@ -958,6 +1020,14 @@ impl StateInner {
 
         if moved {
             cx.notify_motion(current_view);
+        }
+    }
+
+    /// A scroll `up` from `top` that runs past the rows measured so far: the rest of it is made
+    /// once a layout has their heights.
+    fn defer_past_measured(&mut self, up: Pixels, top: Pixels) {
+        if up > top && self.offset_at(px(0.)).item_ix > 0 {
+            self.deferred_scroll += up - top;
         }
     }
 
@@ -1131,10 +1201,20 @@ impl StateInner {
             AvailableSpace::MinContent,
         );
 
+        // Following the end, the top is wherever the last row leaves it: not a scroll.
+        let by = match preserve_anchor {
+            true => self.scroll_top(&scroll_top) - self.scroll_top(&self.ahead.top),
+            false => px(0.),
+        };
+        self.ahead.moved(by);
+        let overdraw = self.overdraw;
+
         let mut cursor = old_items.cursor::<Count>(());
         // One hidden item past each edge is laid out and prepainted too, so the keyboard can Tab
         // onto it and scroll it in.
         let mut past_edge = false;
+        let mut drawn_below = 0..0;
+        let mut arriving = false;
 
         // Render items after the scroll top, including those in the trailing overdraw
         cursor.seek(&Count(scroll_top.item_ix), Bias::Right);
@@ -1147,8 +1227,19 @@ impl StateInner {
             let item_index = scroll_top.item_ix + ix;
             let edge = visible_height >= available_height && !past_edge;
             past_edge |= edge;
+            let ahead = visible_height >= available_height
+                && !edge
+                && drawn_below.end == item_index
+                && self.ahead.draws(item_index, item.size().is_none(), 1., overdraw);
+            self.ahead.fresh += (visible_height >= available_height && item.size().is_none()) as usize;
+            if edge {
+                drawn_below = item_index..item_index + 1;
+            } else if ahead {
+                drawn_below.end = item_index + 1;
+            }
             let (size, ready) = if visible_height >= available_height
                 && !edge
+                && !ahead
                 && let Some(size) = item.size()
             {
                 (size, self.is_item_ready(item_index, cx))
@@ -1172,7 +1263,8 @@ impl StateInner {
                     anchor.position = scroll_top;
                 }
 
-                if visible_height < available_height || edge {
+                arriving |= visible_height < available_height && item.size().is_none();
+                if visible_height < available_height || edge || ahead {
                     item_layouts.push_back(ItemLayout {
                         index: item_index,
                         element,
@@ -1211,6 +1303,7 @@ impl StateInner {
                     let element_size = element.layout_as_root(available_item_space, window, cx);
                     let ready = self.is_item_ready(item_index, cx);
                     provisional |= !ready;
+                    arriving |= item.size().is_none();
                     rendered_height += element_size.height;
                     measured_items.push_front(item.with_measurement(element_size, ready));
                     item_layouts.push_front(ItemLayout {
@@ -1259,21 +1352,52 @@ impl StateInner {
             anchor.pending_end = !preserve_anchor && provisional;
         }
 
-        // Measure items in the leading overdraw
+        // Measure items in the leading overdraw, keeping those to draw: always the one past the edge.
+        let leads = !provisional && item_layouts.front().is_some_and(|l: &ItemLayout| l.index == scroll_top.item_ix);
+        let mut above = Vec::new();
+        // At rest, rows above are measured a few a layout, and none in the one that first builds
+        // the rows shown: it is the slowest already. A scroll needs their heights at once.
+        let mut slice = match (self.ahead.step == px(0.), arriving) {
+            (true, true) => 0,
+            (true, false) => Ahead::SLICE,
+            (false, _) => usize::MAX,
+        };
         if !provisional {
             let mut leading_overdraw = scroll_top.offset_in_item;
             while leading_overdraw < self.overdraw {
                 cursor.prev();
+                // The first is drawn, so it is built whatever it costs.
+                if cursor.start().0 + 1 < scroll_top.item_ix && cursor.item().is_some_and(|item| item.size().is_none()) {
+                    if slice == 0 {
+                        cursor.next();
+                        let view = window.current_view();
+                        window.on_next_frame(move |_, cx| cx.notify_motion(view));
+                        break;
+                    }
+                    slice -= 1;
+                }
                 if let Some(item) = cursor.item() {
-                    let size = if let ListItem::Measured { size, .. } = item {
-                        *size
-                    } else {
-                        let mut element = render_item(cursor.start().0, window, cx);
-                        element.layout_as_root(available_item_space, window, cx)
+                    let index = cursor.start().0;
+                    let measured = item.size();
+                    self.ahead.fresh += measured.is_none() as usize;
+                    let draw = leads
+                        && above.len() == scroll_top.item_ix - 1 - index
+                        && (above.is_empty() || self.ahead.draws(index, measured.is_none(), -1., overdraw));
+                    let size = match measured.filter(|_| !draw) {
+                        Some(size) => size,
+                        None => {
+                            let mut element = render_item(index, window, cx);
+                            let size = element.layout_as_root(available_item_space, window, cx);
+                            if draw {
+                                rendered_focused_item |= item.contains_focused(window, cx);
+                                above.push(ItemLayout { index, element, size });
+                            }
+                            size
+                        }
                     };
 
                     leading_overdraw += size.height;
-                    let ready = self.is_item_ready(cursor.start().0, cx);
+                    let ready = self.is_item_ready(index, cx);
                     measured_items.push_front(item.with_measurement(size, ready));
                     if !ready {
                         break;
@@ -1304,14 +1428,17 @@ impl StateInner {
             }
         }
 
-        let mut lead = px(0.);
-        let first_shown = item_layouts.front().map(|l| l.index);
-        if !provisional && first_shown == Some(scroll_top.item_ix) && scroll_top.item_ix > 0 {
-            let item_index = scroll_top.item_ix - 1;
-            let mut element = render_item(item_index, window, cx);
+        if above.is_empty() && leads && scroll_top.item_ix > 0 {
+            let index = scroll_top.item_ix - 1;
+            let mut element = render_item(index, window, cx);
             let size = element.layout_as_root(available_item_space, window, cx);
-            lead = size.height;
-            item_layouts.push_front(ItemLayout { index: item_index, element, size });
+            above.push(ItemLayout { index, element, size });
+        }
+        self.ahead.top = scroll_top;
+        self.ahead.drawn = [scroll_top.item_ix - above.len()..scroll_top.item_ix, drawn_below];
+        let lead = above.iter().fold(px(0.), |sum, row| sum + row.size.height);
+        for row in above {
+            item_layouts.push_front(row);
         }
 
         // If none of the visible items are focused, check if an off-screen item is focused

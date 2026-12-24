@@ -287,7 +287,7 @@ pub fn find<'b>(ctx: &Ctx<'b>, id: &str) -> Option<&'b Message> {
     }
 }
 
-/// `_dmsgIsPinged`: a tag of me, an authorised `@everyone`, a Role I hold, or a reply to me.
+/// `_dmsgIsPinged`: a tag of me, an authorised `@everyone` or live `@here`, a Role I hold, or a reply to me.
 fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     if m.mine || m.npub.as_deref().is_some_and(|n| ctx.store.profiles.get(n).is_some_and(|p| p.is_blocked)) {
         return false;
@@ -297,7 +297,9 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     if !me.is_empty() && text.contains(&format!("@{me}")) {
         return true;
     }
-    if !m.replied_to.is_empty() {
+    // Answering a thread's first message is just being in the thread, so it doesn't highlight there.
+    let to_open_root = m.thread.is_some() && ctx.forum.root.as_deref() == Some(m.replied_to.as_str());
+    if !m.replied_to.is_empty() && !to_open_root {
         let to_me = match find(ctx, &m.replied_to) {
             Some(p) => p.mine,
             None => m.replied_to_npub.as_deref() == Some(me),
@@ -309,11 +311,7 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     let Some(rules) = ctx.rules else { return false };
     let sender = m.npub.as_deref().unwrap_or_default();
     let by_anyone = rules.anyone || rules.pingers.iter().any(|p| p == sender);
-    let everyone = by_anyone
-        && text.match_indices("@everyone").any(|(i, _)| {
-            !text[i + 9..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_')
-        });
-    everyone
+    (by_anyone && m.calls_everyone())
         || rules.roles.iter().any(|r| {
             r.held
                 && !r.name.is_empty()
@@ -323,7 +321,7 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
         })
 }
 
-/// The `@everyone` and Role chips `m` may show (`standingRoleMentions`): names and colours.
+/// The `@everyone`, `@here` and Role chips `m` may show (`standingRoleMentions`): names and colours.
 fn tag_chips(ctx: &Ctx, m: &Message) -> Vec<(String, Option<u32>)> {
     let Some(rules) = ctx.rules else { return Vec::new() };
     let sender = if m.mine { ctx.store.my_npub.as_str() } else { m.npub.as_deref().unwrap_or_default() };
@@ -342,6 +340,7 @@ fn tag_chips(ctx: &Ctx, m: &Message) -> Vec<(String, Option<u32>)> {
         .collect();
     if by_anyone {
         out.push(("everyone".into(), None));
+        out.push(("here".into(), None));
     }
     out
 }
@@ -652,6 +651,9 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         let count = ctx.forum.counts.get(&m.id).copied().unwrap_or_else(|| ctx.chat.messages.iter().filter(|c| c.thread.as_deref() == Some(m.id.as_str())).count() as u32);
         body = body.child(crate::forum::comments_button(&m.id, count, Rc::new(move |w, cx| act(&id, Act::Thread, w, cx))));
+    } else if let Some(p) = ctx.forum.threads.get(&m.id).filter(|p| p.comments > 0 && ctx.forum.root.is_none() && tree.is_none()) {
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        body = body.child(crate::forum::thread_chip(ctx.store, p, Rc::new(move |w, cx| act(&id, Act::Thread, w, cx))));
     }
     row_shell(ctx, m, gap, gutter, body, pinged, replying, failed, hovered, first)
 }
@@ -2333,7 +2335,23 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 }
 
 /// `.dmsg-reply`: the quoted parent above a reply, one line, with the elbow from the avatar.
+/// Whether a thread can be started under `m` from here.
+pub fn can_thread(forum: &crate::forum::RowCtx, store: &Store, chat: &str, m: &Message) -> bool {
+    forum.root.is_none()
+        && forum.tree.is_none()
+        && m.thread.is_none()
+        && m.title.is_none()
+        && !(m.mine && (m.pending || m.failed))
+        && store.community_of(chat).is_some_and(|c| {
+            !c.dissolved && c.channel(chat).is_some_and(|ch| ch.threads_apart() && (ch.can_comment || ch.manage_threads))
+        })
+}
+
 fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
+    // Every reply in a thread answers its first message unless it says otherwise.
+    if ctx.forum.root.as_deref() == Some(m.replied_to.as_str()) && m.thread.is_some() {
+        return None;
+    }
     let parent = find(ctx, &m.replied_to);
     let content = m
         .replied_to_content
@@ -2491,6 +2509,9 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         }
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
+        }
+        if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
+            acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
         if !ctx.overlay && !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));

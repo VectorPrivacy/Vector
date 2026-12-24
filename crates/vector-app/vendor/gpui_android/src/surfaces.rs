@@ -34,6 +34,7 @@ struct Api {
     set_transparency: unsafe extern "C" fn(*mut Txn, *mut Sc, i8),
     set_geometry: unsafe extern "C" fn(*mut Txn, *mut Sc, *const ARect, *const ARect, i32),
     reparent: unsafe extern "C" fn(*mut Txn, *mut Sc, *mut Sc),
+    set_present_time: unsafe extern "C" fn(*mut Txn, i64),
     on_complete: unsafe extern "C" fn(*mut Txn, *mut c_void, unsafe extern "C" fn(*mut c_void, *mut Stats)),
     latch_time: unsafe extern "C" fn(*mut Stats) -> i64,
     release_fence: unsafe extern "C" fn(*mut Stats, *mut Sc) -> c_int,
@@ -64,6 +65,7 @@ fn api() -> Option<&'static Api> {
                 set_transparency: std::mem::transmute(sym(c"ASurfaceTransaction_setBufferTransparency")?),
                 set_geometry: std::mem::transmute(sym(c"ASurfaceTransaction_setGeometry")?),
                 reparent: std::mem::transmute(sym(c"ASurfaceTransaction_reparent")?),
+                set_present_time: std::mem::transmute(sym(c"ASurfaceTransaction_setDesiredPresentTime")?),
                 on_complete: std::mem::transmute(sym(c"ASurfaceTransaction_setOnComplete")?),
                 latch_time: std::mem::transmute(sym(c"ASurfaceTransactionStats_getLatchTime")?),
                 release_fence: std::mem::transmute(sym(c"ASurfaceTransactionStats_getPreviousReleaseFenceFd")?),
@@ -412,6 +414,10 @@ impl Surfaces {
         let t = unsafe {
             let t = (api.txn_create)();
             (api.set_buffer)(t, self.main, self.slots[ix].buffer, fence);
+            let show_at = crate::window::show_at();
+            if show_at != 0 {
+                (api.set_present_time)(t, show_at);
+            }
             if std::mem::take(&mut self.moved) {
                 for layer in self.layers.values_mut() {
                     if let Some((src, dst)) = &layer.geometry {

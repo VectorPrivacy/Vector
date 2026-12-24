@@ -12,6 +12,7 @@ mod bridge;
 mod dispatcher;
 mod display;
 mod keys;
+mod pace;
 mod platform;
 mod surfaces;
 mod text_input;
@@ -21,6 +22,7 @@ use std::cell::{Cell, RefCell};
 
 pub use bridge::{app_context, java_vm, with_env};
 pub use platform::AndroidPlatform;
+pub use window::set_steady_pace;
 
 pub fn current_platform(headless: bool) -> std::rc::Rc<dyn gpui::Platform> {
     std::rc::Rc::new(AndroidPlatform::new(headless))

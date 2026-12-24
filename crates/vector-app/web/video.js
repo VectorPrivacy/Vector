@@ -116,7 +116,43 @@
     return t.id;
   }
 
+  // The code scanner's camera: a picture is drawn only when one is asked for.
+  let scanner = null;
+  function scan() {
+    if (!navigator.mediaDevices?.getUserMedia) return 0;
+    close(scanner?.id);
+    const s = scanner = { id: nextId++, stream: null, video: null, at: -1, lost: false };
+    navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: { ideal: 'environment' } } }).then((stream) => {
+      if (scanner !== s) { stream.getTracks().forEach((t) => t.stop()); return; }
+      s.stream = stream;
+      stream.getVideoTracks()[0]?.addEventListener('ended', () => { s.lost = true; });
+      const v = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.srcObject = stream;
+      s.video = v;
+      v.play().catch(() => {});
+    }, () => { s.lost = true; });
+    return s.id;
+  }
+
+  // undefined once closed, false once the camera is gone, null when there is no new picture.
+  function takeScan(id) {
+    const s = scanner;
+    if (!s || s.id !== id) return undefined;
+    if (s.lost) return false;
+    const v = s.video;
+    if (!v?.videoWidth || v.currentTime === s.at) return null;
+    s.at = v.currentTime;
+    const w = Math.min(960, v.videoWidth) & ~1, h = Math.round(v.videoHeight * w / v.videoWidth) & ~1;
+    return { w, h, data: rgba(v, w, h) };
+  }
+
   function close(id) {
+    if (scanner && scanner.id === id) {
+      scanner.stream?.getTracks().forEach((t) => t.stop());
+      if (scanner.video) scanner.video.srcObject = null;
+      scanner = null;
+      return;
+    }
     const i = tracks.findIndex((t) => t && t.id === id);
     if (i < 0) return;
     const t = tracks[i];
@@ -145,11 +181,16 @@
   }
 
   window.__vectorVideo = {
+    // Phone browsers define getDisplayMedia, or nothing, but can't share a screen.
+    canShare: () => !!navigator.mediaDevices?.getDisplayMedia && typeof VideoEncoder === 'function' && !/Android|iPhone|iPad|iPod/.test(navigator.userAgent),
     supported: () => typeof VideoEncoder === 'function' && typeof VideoDecoder === 'function' && !!navigator.mediaDevices,
     camera: (kind) => begin(kind, () => navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' } })),
     // Must run inside the tap: the browser asks for the screen only on a user's gesture.
     screen: (kind) => begin(kind, () => navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15 } }, audio: false })),
     close,
+    scan,
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    nextScan: (id) => new Promise((resolve) => setTimeout(() => resolve(takeScan(id)), 66)),
     capture: (kind, fps, kbps) => { const t = tracks[kind]; if (t) { t.spec = { fps, kbps }; t.forceKey = true; t.lastSent = 0; if (t.enc) { t.enc.close(); t.enc = null; } } },
     stop: (kind) => { const t = tracks[kind]; if (t) { t.spec = null; if (t.enc) { try { t.enc.close(); } catch {} t.enc = null; } } },
     rate: (kind, kbps, width, height, fps) => {

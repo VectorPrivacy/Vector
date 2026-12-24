@@ -46,6 +46,9 @@ pub struct Bar {
     pub here: String,
     /// The row at the top of the view and the newest held one it's counted from, as last measured.
     pub sig: Option<(usize, String, usize)>,
+    /// Places of the open chat's messages that don't count (pending or failed), for this write of
+    /// the store, chat and length: so a scroll never walks the messages it passes.
+    pub skips: Option<((u64, String, usize), Vec<usize>)>,
     /// The newest held message of the view's run, with its rank from the newest.
     pub anchor: Option<(String, usize)>,
     pub ranks: HashMap<String, (Option<(usize, usize)>, Instant)>,
@@ -75,6 +78,22 @@ pub enum Ev {
 pub type OnEv = Rc<dyn Fn(Ev, &mut Window, &mut App)>;
 
 impl Bar {
+    /// Notes which of `msgs` don't count, once per change of them.
+    pub fn note_skips<M>(&mut self, seq: u64, chat: &str, msgs: &[M], skip: impl Fn(&M) -> bool) {
+        if self.skips.as_ref().is_some_and(|((s, c, n), _)| *s == seq && *n == msgs.len() && c == chat) {
+            return;
+        }
+        let at = msgs.iter().enumerate().filter(|(_, m)| skip(m)).map(|(i, _)| i).collect();
+        self.skips = Some(((seq, chat.to_owned(), msgs.len()), at));
+    }
+
+    /// How many messages of `range` count, of those last noted.
+    pub fn counted_in(&self, range: std::ops::Range<usize>) -> usize {
+        let skips = self.skips.as_ref().map_or(&[][..], |(_, at)| at);
+        let before = |i: usize| skips.partition_point(|s| *s < i);
+        range.len() - (before(range.end) - before(range.start)).min(range.len())
+    }
+
     pub fn track_h(&self) -> f32 {
         self.track.get().map_or(0., |b| f32::from(b.size.height))
     }
@@ -406,5 +425,20 @@ mod tests {
         assert_eq!(seen.borrow().bar.first(), Some(&"grab"));
         assert!(seen.borrow().bar.contains(&"move"));
         assert_eq!(seen.borrow().chat_pans, 0);
+    }
+
+    #[test]
+    fn messages_that_dont_count_are_noted_once_per_change() {
+        let mut bar = Bar::default();
+        let msgs = [1, 0, 1, 1, 0, 0, 1];
+        bar.note_skips(1, "chat", &msgs, |m| *m == 0);
+        for from in 0..=msgs.len() {
+            for to in from..=msgs.len() {
+                assert_eq!(bar.counted_in(from..to), msgs[from..to].iter().filter(|m| **m == 1).count(), "{from}..{to}");
+            }
+        }
+        bar.note_skips(1, "chat", &msgs, |_| unreachable!("nothing changed"));
+        bar.note_skips(2, "chat", &[1, 1, 1], |m| *m == 0);
+        assert_eq!(bar.counted_in(0..3), 3);
     }
 }

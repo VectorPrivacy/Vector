@@ -1021,10 +1021,35 @@ fn translate_pieces(engine: &fxtranslate::engine::Engine, text: &str, to: &str) 
         match p {
             text::Piece::Keep(s) => out.push_str(s),
             text::Piece::Prose(s) if unspaced(to) => out.push_str(&translate_prose(engine, s)),
-            text::Piece::Prose(s) => out.push_str(&translate_prose(engine, &space_sentences(s))),
+            text::Piece::Prose(s) => {
+                let got = translate_prose(engine, &space_sentences(s));
+                out.push_str(&if continues(&out, s, to) { uncapitalise(got) } else { got });
+            }
         }
     }
     out
+}
+
+/// Whether `src` carries on a sentence that a kept piece (an emoji, a mention) cut in two. The
+/// model sees it alone and capitalises it. German is left be: its nouns keep their capitals.
+fn continues(before: &str, src: &str, to: &str) -> bool {
+    let line = before.rsplit('\n').next().unwrap_or(before).trim_end();
+    !matches!(to, "de" | "lb")
+        && src.starts_with(char::is_lowercase)
+        && !line.is_empty()
+        && !line.ends_with(['.', '!', '?', '…', '。', '！', '？', ':'])
+}
+
+/// The first letter in lower case, unless its word is "I" or has capitals of its own.
+fn uncapitalise(s: String) -> String {
+    let word = s.split(|c: char| !c.is_alphabetic()).next().unwrap_or("");
+    let mut letters = word.chars();
+    let Some(first) = letters.next() else { return s };
+    if !first.is_uppercase() || word == "I" || letters.any(char::is_uppercase) {
+        return s;
+    }
+    let rest = &s[first.len_utf8()..];
+    first.to_lowercase().chain(rest.chars()).collect()
 }
 
 /// Sentences go through in units of a few words at least: alone, a "Danke!" or "Hey!" comes
@@ -1233,6 +1258,21 @@ pub fn kernel() -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_sentence_cut_by_an_emoji_is_not_capitalised_again() {
+        assert!(continues("Bonjour 😄 ", "and welcome", "fr"));
+        assert!(!continues("Bonjour. ", "and welcome", "fr"));
+        assert!(!continues("Bonjour 😄\n", "and welcome", "fr"));
+        assert!(!continues("Bonjour 😄 ", "And welcome", "fr"));
+        assert!(!continues("Hallo 😄 ", "and welcome", "de"));
+        assert!(!continues("", "and welcome", "fr"));
+        assert_eq!(uncapitalise("Et bienvenue".into()), "et bienvenue");
+        assert_eq!(uncapitalise("Être là".into()), "être là");
+        for kept in ["I am here", "I'm here", "USB key", "iPhone", "42"] {
+            assert_eq!(uncapitalise(kept.into()), kept);
+        }
+    }
 
     #[test]
     fn a_sentence_said_twice_is_said_once() {

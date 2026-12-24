@@ -2373,12 +2373,13 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
             Entry::Occupied(entry) => Ok(Some(*entry.get())),
             Entry::Vacant(entry) => {
                 profiling::scope!("new tile");
+                let from = Instant::now();
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
-                let tile = self
-                    .backend
-                    .insert(entry.key().texture_kind(), size, &bytes)?;
+                let kind = entry.key().texture_kind();
+                let tile = self.backend.insert(kind, size, &bytes)?;
+                crate::hitch::fresh(kind == AtlasTextureKind::Polychrome, 1, bytes.len(), from);
                 entry.insert(tile);
                 Ok(Some(tile))
             }
@@ -2396,6 +2397,7 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
             Entry::Occupied(entry) => Ok(Some(*entry.get())),
             Entry::Vacant(entry) => {
                 profiling::scope!("new tile");
+                let from = Instant::now();
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
@@ -2410,6 +2412,7 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                 } else {
                     self.backend.insert(kind, size, &bytes)?
                 };
+                crate::hitch::fresh(kind == AtlasTextureKind::Polychrome, 1, bytes.len(), from);
                 entry.insert(tile);
                 Ok(Some(tile))
             }

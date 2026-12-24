@@ -22,7 +22,7 @@ const MIRRORED_ICONS: &[&str] = &[
 ];
 const PACK_EXT: &str = "vpack";
 /// Where translating Vector starts, until the translation project has a home of its own.
-pub const TRANSLATE_URL: &str = "https://github.com/VectorPrivacy/Vector/blob/gpui/crates/vector-i18n/TRANSLATING.md";
+pub const TRANSLATE_URL: &str = "https://github.com/VectorPrivacy/Vector/blob/master/crates/vector-i18n/TRANSLATING.md";
 
 /// A count shown on its own (a badge, a tally) in the language's digits.
 pub fn num(n: impl std::fmt::Display) -> gpui::SharedString {
