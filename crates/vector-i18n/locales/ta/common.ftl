@@ -3,36 +3,37 @@
 ## Popup buttons
 
 dialog-okay = சரி
-dialog-confirm = உறுதிசெய்
-dialog-cancel = ரத்துசெய்
+dialog-confirm = சரி, செய்
+dialog-cancel = வேண்டாம்
 dialog-close = மூடு
 dialog-open = திற
 dialog-rename = மறுபெயரிடு
 dialog-save = சேமி
+dialog-shift-skip = டிப்ஸ்: Shift-ஐ அழுத்திக்கொண்டு கிளிக் செய்தால் இந்தக் கேள்வி வராது.
 
 ## The window's title bar
 
 window-minimize = சிறிதாக்கு
-window-restore = மீட்டமை
+window-restore = பழைய அளவுக்கு மாற்று
 window-maximize = பெரிதாக்கு
 window-close = மூடு
 help = உதவி
 
 ## Vector Web
 
-a11y-web-enable = திரை வாசிப்பு ஆதரவை இயக்கு
+a11y-web-enable = ஸ்கிரீன் ரீடர் ஆதரவை ஆன் செய்
 
 ## Backend
 
-backend-stopped = பின்புலம் நிறுத்தப்பட்டது
+backend-stopped = ஆப்பின் உள் சேவை நின்றுவிட்டது
 
 ## Clipboard
 
 copied = நகலெடுக்கப்பட்டது
-copied-link = இணைப்பு நகலெடுக்கப்பட்டது
+copied-link = லிங்க் நகலெடுக்கப்பட்டது
 copied-clipboard = கிளிப்போர்டுக்கு நகலெடுக்கப்பட்டது
-copied-app-link = ஆப் இணைப்பு நகலெடுக்கப்பட்டது
-copy-link = இணைப்பை நகலெடு
+copied-app-link = ஆ லிங்க் நகலெடுக்கப்பட்டது
+copy-link = லிங்கை நகலெடு
 save-failed = சேமிக்க முடியவில்லை
 
 ## Progress
@@ -41,7 +42,7 @@ progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1
 
 ## Cancelled
 
-cancelled = ரத்துசெய்யப்பட்டது
+cancelled = ரத்து செய்யப்பட்டது
 
 ## Search
 
@@ -49,12 +50,12 @@ search = தேடு
 
 ## Copying an id
 
-copy-id-message = செய்தி ஐடியை நகலெடு
-    .done = செய்தி ஐடி நகலெடுக்கப்பட்டது
+copy-id-message = மெசேஜ் ஐடியை நகலெடு
+    .done = மெசேஜ் ஐடி நகலெடுக்கப்பட்டது
 copy-id-user = பயனர் ஐடியை நகலெடு
     .done = பயனர் ஐடி நகலெடுக்கப்பட்டது
-copy-id-role = பங்கு ஐடியை நகலெடு
-    .done = பங்கு ஐடி நகலெடுக்கப்பட்டது
+copy-id-role = ரோல் ஐடியை நகலெடு
+    .done = ரோல் ஐடி நகலெடுக்கப்பட்டது
 copy-id-community = சமூக ஐடியை நகலெடு
     .done = சமூக ஐடி நகலெடுக்கப்பட்டது
 copy-id-channel = சேனல் ஐடியை நகலெடு
@@ -72,7 +73,7 @@ time-minutes = { $count ->
 }
 time-hours = { $count ->
     [one] { $count } மணிநேரம்
-   *[other] { $count } மணிநேரங்கள்
+   *[other] { $count } மணிநேரம்
 }
 time-days = { $count ->
     [one] { $count } நாள்
@@ -109,5 +110,8 @@ community-unnamed = சமூகம்
 
 picker-filter-images = படங்கள்
 picker-filter-image = படம்
-picker-filter-audio = ஒலிக் கோப்புகள்
+picker-filter-audio = ஆடியோ கோப்புகள்
+picker-filter-program = புரோகிராம்கள்
 picker-filter-files = கோப்புகள்
+select-search = தேடு
+select-no-match = எதுவும் கிடைக்கவில்லை

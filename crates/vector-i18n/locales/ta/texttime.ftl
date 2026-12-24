@@ -10,7 +10,7 @@ time-in-minutes = { $count ->
 }
 time-in-hours = { $count ->
     [one] { $count } மணிநேரத்தில்
-   *[other] { $count } மணிநேரங்களில்
+   *[other] { $count } மணிநேரத்தில்
 }
 time-in-days = { $count ->
     [one] { $count } நாளில்
@@ -21,8 +21,8 @@ time-in-months = { $count ->
    *[other] { $count } மாதங்களில்
 }
 time-in-years = { $count ->
-    [one] { $count } ஆண்டில்
-   *[other] { $count } ஆண்டுகளில்
+    [one] { $count } வருடத்தில்
+   *[other] { $count } வருடங்களில்
 }
 time-ago-seconds = { $count ->
     [one] { $count } விநாடிக்கு முன்
@@ -34,28 +34,32 @@ time-ago-minutes = { $count ->
 }
 time-ago-hours = { $count ->
     [one] { $count } மணிநேரத்துக்கு முன்
-   *[other] { $count } மணிநேரங்களுக்கு முன்
+   *[other] { $count } மணிநேரத்துக்கு முன்
 }
 time-ago-days = { $count ->
     [one] { $count } நாளுக்கு முன்
    *[other] { $count } நாட்களுக்கு முன்
+}
+time-ago-weeks = { $count ->
+    [one] { $count } வாரத்துக்கு முன்
+   *[other] { $count } வாரங்களுக்கு முன்
 }
 time-ago-months = { $count ->
     [one] { $count } மாதத்துக்கு முன்
    *[other] { $count } மாதங்களுக்கு முன்
 }
 time-ago-years = { $count ->
-    [one] { $count } ஆண்டுக்கு முன்
-   *[other] { $count } ஆண்டுகளுக்கு முன்
+    [one] { $count } வருடத்துக்கு முன்
+   *[other] { $count } வருடங்களுக்கு முன்
 }
-time-date-at = { $date } அன்று { $time }
-time-date-at-zone = { $date } அன்று { $time } { $zone }
+time-date-at = { $date }, { $time }
+time-date-at-zone = { $date }, { $time } { $zone }
 time-picker-title = நேரம்
-time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” அல்லது “in 2 hours” என முயலவும்
+time-picker-hint = ஆங்கிலத்தில் “tomorrow 5pm”, “next monday”, “dec 25” அல்லது “in 2 hours” என்று டைப் செய்து பாருங்கள்
 time-style-countdown = கவுண்ட்டவுன்
-time-style-since = கடந்த நேரம்
+time-style-since = எவ்வளவு நேரம் ஆனது
 time-style-time = நேரம்
 time-style-date = தேதி
 time-style-date-time = தேதியும் நேரமும்
-time-suggest-countdown = கவுண்ட்டவுன் ஆக்கு: { $when }
-time-suggest-local = அனைவரின் நேரத்திலும் காட்டு: { $when }
+time-suggest-countdown = கவுண்ட்டவுனாக மாற்று: { $when }
+time-suggest-local = ஒவ்வொருவரின் ஊர் நேரத்திலும் காட்டு: { $when }
