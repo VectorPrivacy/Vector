@@ -82,6 +82,7 @@ struct Atoms {
     pid: u32,
     steam_game: u32,
     role: u32,
+    shadow: u32,
 }
 
 struct X {
@@ -102,6 +103,7 @@ impl X {
             pid: atom("_NET_WM_PID")?,                    // i18n-exempt: X11 atom
             steam_game: atom("STEAM_GAME")?,              // i18n-exempt: X11 atom
             role: atom("WM_WINDOW_ROLE")?,                // i18n-exempt: X11 atom
+            shadow: atom("_GTK_FRAME_EXTENTS")?,          // i18n-exempt: X11 atom
         };
         Some(X { conn, root, atoms })
     }
@@ -153,10 +155,19 @@ impl X {
         Some([i32::from(at.dst_x), i32::from(at.dst_y), i32::from(g.width), i32::from(g.height)])
     }
 
-    /// The content of a window big enough to be a game.
+    /// The content of a window big enough to be a game, less any shadow it draws itself.
     fn frame(&self, w: Window) -> Option<[i32; 4]> {
-        self.area(w).filter(|f| f[2] >= i32::from(MIN_SIDE) && f[3] >= i32::from(MIN_SIDE))
+        let shadow = self.conn.get_property(false, w, self.atoms.shadow, AtomEnum::CARDINAL, 0, 4).ok().and_then(|c| c.reply().ok());
+        let shadow: Vec<u32> = shadow.and_then(|r| r.value32().map(Iterator::collect)).unwrap_or_default();
+        self.area(w).map(|f| inset(f, &shadow)).filter(|f| f[2] >= i32::from(MIN_SIDE) && f[3] >= i32::from(MIN_SIDE))
     }
+}
+
+/// `frame` without the margins `_GTK_FRAME_EXTENTS` gives: left, right, top, bottom.
+fn inset([x, y, w, h]: [i32; 4], margins: &[u32]) -> [i32; 4] {
+    let &[l, r, t, b] = margins else { return [x, y, w, h] };
+    let [l, r, t, b] = [l, r, t, b].map(|m| i32::try_from(m).unwrap_or(0).clamp(0, 512));
+    [x + l, y + t, w - l - r, h - t - b]
 }
 
 /// What a process says about itself: its executable, and the Steam game or AppImage it runs as.

@@ -3,7 +3,7 @@
 //! game's pixels read from the X server for instant replay and screenshots. Nothing touches the
 //! game's process. Compiled into `vector-app-miniapp` only, run with GDK on X11.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +31,10 @@ struct Program {
     replay: Option<(Arc<Replay>, Arc<AtomicBool>)>,
     /// The window of a game on Wayland itself, as the desktop shares it.
     native: Arc<NativeWindow>,
+    /// Where the game is, in the X server's pixels.
+    frame: Rc<Cell<[i32; 4]>>,
+    /// The monitor it was last shown on (Hyprland only).
+    on: Option<(i32, i32)>,
 }
 
 struct NativeWindow {
@@ -126,20 +130,30 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         let layer = overlay_layer::attach(label, &holder, under.upcast_ref(), &window, send);
         layer.set_top(&window);
         holder.show_all();
+        let frame = Rc::new(Cell::new(frame));
+        let at = frame.clone();
+        window.connect_scale_factor_notify(move |w| fit(w, at.get()));
         let native = Arc::new(NativeWindow { label: label.to_string(), cast: Mutex::new(None), token: Mutex::new(None), refused: AtomicBool::new(false), send });
-        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None, native }));
+        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None, native, frame, on: None }));
     }
     PROGRAMS.with(|p| {
         let mut p = p.borrow_mut();
         let Some(prog) = p.get_mut(label) else { return };
         prog.xid = xid;
         prog.layer.set_native(xid == 0);
-        // The frame is in the X server's pixels; GTK multiplies what it's given by its window scale.
-        let s = prog.window.scale_factor().max(1);
-        let [x, y, w, h] = frame;
-        prog.window.move_(x.div_euclid(s), y.div_euclid(s));
-        prog.window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
+        prog.frame.set(frame);
+        fit(&prog.window, frame);
         if front {
+            // Hyprland reads a moved overlay's position against the monitor it was mapped on, and
+            // XWayland's monitor layout need not match its own: a new monitor needs a new map.
+            if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+                let on = monitor_under(&prog.window, frame);
+                if prog.on != on && prog.window.is_visible() {
+                    prog.window.hide();
+                    prog.layer.lost_front();
+                }
+                prog.on = on;
+            }
             prog.window.show();
             restack(&prog.window, under);
         } else {
@@ -148,6 +162,21 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         }
     });
     hold_keys(label, front);
+}
+
+/// Puts `window` over `frame`. The frame is in the X server's pixels; GTK multiplies what it's
+/// given by its window scale.
+fn fit(window: &gtk::Window, [x, y, w, h]: [i32; 4]) {
+    let s = window.scale_factor().max(1);
+    window.move_(x.div_euclid(s), y.div_euclid(s));
+    window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
+}
+
+/// The monitor holding the middle of `frame`, as its place in the layout.
+fn monitor_under(window: &gtk::Window, [x, y, w, h]: [i32; 4]) -> Option<(i32, i32)> {
+    let s = window.scale_factor().max(1);
+    let m = WidgetExt::display(window).monitor_at_point((x + w / 2).div_euclid(s), (y + h / 2).div_euclid(s))?;
+    Some((m.geometry().x(), m.geometry().y()))
 }
 
 unsafe extern "C" {
@@ -302,7 +331,7 @@ impl Grabber {
 }
 
 thread_local! {
-    static SEND: std::cell::Cell<Option<fn(&FromHost, &[u8])>> = const { std::cell::Cell::new(None) };
+    static SEND: Cell<Option<fn(&FromHost, &[u8])>> = const { Cell::new(None) };
 }
 
 pub fn init(send: fn(&FromHost, &[u8])) {
