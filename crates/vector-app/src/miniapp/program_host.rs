@@ -5,8 +5,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::io::{Read, Write};
-use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -185,18 +183,7 @@ fn fit(window: &gtk::Window, [x, y, w, h]: [i32; 4]) {
 
 /// Hyprland 0.56 reads a move against the window's monitor. Older ones read a move right and a
 /// new map wrong.
-static HYPR_REMAPS: LazyLock<bool> = LazyLock::new(|| hypr_version().is_some_and(|v| v >= (0, 56)));
-
-fn hypr_version() -> Option<(u32, u32)> {
-    let socket = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("hypr").join(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
-    let mut s = UnixStream::connect(socket.join(".socket.sock")).ok()?;
-    s.write_all(b"j/version").ok()?;
-    let mut reply = Vec::new();
-    s.read_to_end(&mut reply).ok()?;
-    let reply: serde_json::Value = serde_json::from_slice(&reply).ok()?;
-    let mut parts = reply["tag"].as_str()?.trim_start_matches('v').split(['.', '-']).map(|p| p.parse().ok());
-    Some((parts.next()??, parts.next()??))
-}
+static HYPR_REMAPS: LazyLock<bool> = LazyLock::new(|| crate::cast::hypr::version().is_some_and(|v| v >= (0, 56)));
 
 /// The monitor at a point of GTK's, in the X server's pixels.
 fn monitor_frame(window: &gtk::Window, x: i32, y: i32) -> Option<[i32; 4]> {

@@ -16,6 +16,9 @@ use futures::{FutureExt, StreamExt};
 use zbus::MessageStream;
 use zbus::zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value};
 
+#[path = "hypr_linux.rs"]
+pub mod hypr;
+
 /// The parts of SPA's binary parameter format a video capture needs.
 mod pod {
     const ID: u32 = 3;
@@ -330,6 +333,10 @@ struct Shared {
     format: AtomicU32,
     width: AtomicU32,
     height: AtomicU32,
+    /// Every frame there has been.
+    frames: AtomicU32,
+    /// Frames come upright whatever they are labelled.
+    upright: bool,
     dead: AtomicBool,
 }
 
@@ -379,6 +386,7 @@ unsafe extern "C" fn on_process(data: *mut c_void) {
             return;
         }
     }
+    shared.frames.fetch_add(1, Ordering::Relaxed);
     if let Ok(mut fresh) = shared.fresh.lock() {
         *fresh = true;
         shared.arrived.notify_all();
@@ -432,7 +440,8 @@ unsafe fn view<'a>(shared: &Shared, buffer: &'a SpaBuffer) -> Option<Frame<'a>> 
     // SAFETY: the bounds checked above cover every row and column of it.
     let data = unsafe { std::slice::from_raw_parts(d.data.add(offset + y * stride + x * 4), stride * (ch - 1) + cw * 4) };
     let bgr = !matches!(shared.format.load(Ordering::Relaxed), pod::RGBX | pod::RGBA);
-    Some(Frame { data, w: cw, h: ch, stride, bgr, turn: meta(pod::META_VIDEO_TRANSFORM, 1).map_or(0, |t| t[0]) })
+    let turn = if shared.upright { 0 } else { meta(pod::META_VIDEO_TRANSFORM, 1).map_or(0, |t| t[0]) };
+    Some(Frame { data, w: cw, h: ch, stride, bgr, turn })
 }
 
 /// The PipeWire side of a capture: its thread, connection and stream.
@@ -463,6 +472,9 @@ impl Stream {
             format: AtomicU32::new(0),
             width: AtomicU32::new(0),
             height: AtomicU32::new(0),
+            frames: AtomicU32::new(0),
+            // From 0.57 Hyprland turns a rotated screen itself, and its portal still says it is turned.
+            upright: hypr::version().is_some_and(|v| v >= (0, 57)),
             dead: AtomicBool::new(false),
         });
         let mut out = Stream { pw, thread: std::ptr::null_mut(), context: std::ptr::null_mut(), core: std::ptr::null_mut(), stream: std::ptr::null_mut(), _hook: Box::new([0; 8]), shared };
@@ -645,6 +657,8 @@ pub struct ScreenCast {
     session: OwnedObjectPath,
     /// The desktop's word that it ended the session: its stream only falls silent.
     closed: Mutex<MessageStream>,
+    /// Hyprland's portal gives no such word when a shared window closes.
+    window: Mutex<Option<hypr::Watch>>,
     /// The last frame [`ScreenCast::picture`] read, and its size.
     last: Mutex<(Vec<u8>, usize, usize)>,
     /// Hands the same window back next time without asking.
@@ -703,6 +717,7 @@ impl ScreenCast {
         }
         request(&conn, "SelectSources", &select, &(&path, &options))?;
 
+        let mut window = hypr::Watch::new();
         // Only an answer that doesn't come at once is waiting on the person.
         let (answered, waiting) = std::sync::mpsc::channel::<()>();
         let _ = std::thread::Builder::new().name("program-cast-ask".into()).spawn(move || {
@@ -722,17 +737,22 @@ impl ScreenCast {
         let options: HashMap<&str, Value> = HashMap::new();
         let reply = conn.call_method(Some(PORTAL), DESKTOP, Some(SCREEN_CAST), "OpenPipeWireRemote", &(&path, &options)).map_err(e)?;
         let fd: zbus::zvariant::OwnedFd = reply.body().deserialize().map_err(e)?;
+        if let Some(w) = &mut window {
+            w.begin();
+        }
         let stream = Stream::open(fd.into(), node)?;
-        Ok(ScreenCast { stream, conn, session, closed: Mutex::new(closed), last: Mutex::default(), restore })
+        Ok(ScreenCast { stream, conn, session, closed: Mutex::new(closed), window: Mutex::new(window), last: Mutex::default(), restore })
     }
 
     /// False once the window closed or the person stopped sharing it.
     pub fn alive(&self) -> bool {
         let Ok(mut closed) = self.closed.lock() else { return false };
-        if closed.next().now_or_never().is_some() {
-            self.stream.shared.dead.store(true, Ordering::Relaxed);
+        let shared = &self.stream.shared;
+        let gone = || self.window.lock().is_ok_and(|mut w| w.as_mut().is_some_and(|w| w.over(shared.frames.load(Ordering::Relaxed))));
+        if closed.next().now_or_never().is_some() || gone() {
+            shared.dead.store(true, Ordering::Relaxed);
         }
-        !self.stream.shared.dead.load(Ordering::Relaxed)
+        !shared.dead.load(Ordering::Relaxed)
     }
 
     /// Copies the newest picture into `into`, upright: its size, or `None` while there is none.
