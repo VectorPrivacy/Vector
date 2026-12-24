@@ -78,9 +78,9 @@ core-upload-allows-files-up = { $host } leyfir skrár upp að { $bytes }.
 
 core-upload-invalid-server-url = Ógild vefslóð netþjóns: { $error }
 
-core-upload-clock-slow = Samkvæmt { $host } er klukkan í þessu tæki um { $span } of sein. { $hint }
+core-upload-clock-slow = Samkvæmt { $host } er klukkan í þessu tæki um það bil { $span } of sein. { $hint }
 
-core-upload-clock-fast = Samkvæmt { $host } er klukkan í þessu tæki um { $span } of fljót. { $hint }
+core-upload-clock-fast = Samkvæmt { $host } er klukkan í þessu tæki um það bil { $span } of fljót. { $hint }
 
 core-span-seconds = { $count ->
     [one] { $count } sekúndu
@@ -311,7 +311,7 @@ core-preset-one-message-names-crowd = Ein skilaboð sem merkja fjölda fólks í
 
 core-preset-post-tagging-twelve-people = Skilaboð sem merkja tólf manns í einu
 
-core-preset-counts-distinct-people-per = Telur ólíkt fólk í hverjum skilaboðum: ef sama manneskjan er merkt tuttugu sinnum telst það sem ein, enda er hún bara ein.
+core-preset-counts-distinct-people-per = Telur hve margir eru merktir í hverjum skilaboðum: þótt sama manneskjan sé merkt tuttugu sinnum telst hún bara einu sinni.
 
 core-preset-announcement-channels-where-tagging = Tilkynningarásir, þar sem tilgangurinn er að ná til allra.
 
@@ -435,7 +435,7 @@ core-community-no-relay-accepted-event = Enginn endurvarpi tók við færslunni
 
 core-community-no-relay-accepted-the-event-within = Enginn endurvarpi tók við færslunni innan { $seconds } sek.
 
-core-community-only-community-staff-hold = Aðeins umsjónarteymið hefur skrifunarlykil samfélagsins. Biddu stjórnanda um að veita þér hlutverkið aftur
+core-community-only-community-staff-hold = Aðeins umsjónarteymið er með skriflykil samfélagsins. Biddu stjórnanda um að veita þér hlutverkið aftur
 
 core-community-already-invite-link-labeled = Þú ert þegar með boðshlekk sem heitir „{ $label }“. Veldu annað heiti.
 
@@ -453,9 +453,9 @@ core-community-no-room-between-those-channels = Ekki er pláss á milli þessara
 
 core-community-category-sets-own-permissions = Þessi flokkur er með sínar eigin heimildir. Til að búa til rás í honum þarftu heimildina „Sýsla með hlutverk“ þar
 
-core-community-duplicate-private-channel-read = Þú getur ekki tvítekið einkarás sem þú hefur ekki aðgang að
+core-community-duplicate-private-channel-read = Þú getur ekki afritað einkarás sem þú hefur ekki aðgang að
 
-core-community-channel-permissions-set-above = Þessi rás er með heimildir sem eru ofar en þín hlutverk, svo aðeins einhver ofar en þú getur tvítekið hana
+core-community-channel-permissions-set-above = Þessi rás er með heimildir sem eru ofar en þín hlutverk, svo aðeins einhver ofar en þú getur afritað hana
 
 core-community-channel-made-but-not = Rásin var búin til en ekki tókst að afrita allt yfir á hana: { $error }
 
@@ -475,7 +475,7 @@ core-community-channel-no-permission-less = Rásin á ekkert hlutverk sem veitir
 
 core-community-channel-public-there-no = Rásin er opin – þar er enginn aðgangur til að taka af neinum
 
-core-community-owner-supreme-cannot-removed = Eigandinn er öllum ofar og ekki er hægt að fjarlægja hann
+core-community-owner-supreme-cannot-removed = Enginn er ofar eigandanum og ekki er hægt að fjarlægja eigandann
 
 core-community-channel-access-role-not = Aðgangshlutverk rásarinnar hefur ekki borist enn – reyndu aftur þegar endurvarparnir hafa skilað því
 
@@ -569,9 +569,9 @@ core-community-admin-rights-synced-device = Stjórnandaréttindin þín hafa ekk
 
 core-community-founded-mid-action-epoch = Skipt var um lykla samfélagsins í miðri aðgerð (lyklar { $old } -> { $new }). Reyndu aftur
 
-core-community-hold-community-staff-write = Þú hefur ekki skrifunarlykil umsjónarteymisins og getur því ekki bætt neinum í teymið enn
+core-community-hold-community-staff-write = Þú hefur ekki skriflykil umsjónarteymisins og getur því ekki bætt neinum í teymið enn
 
-core-community-held-staff-write-key = Skrifunarlykill umsjónarteymisins er skemmdur. Samstilltu samfélagið aftur áður en þú bætir við í teymið
+core-community-held-staff-write-key = Skriflykill umsjónarteymisins er skemmdur. Samstilltu samfélagið aftur áður en þú bætir við í teymið
 
 core-community-only-community-owner-grant = Aðeins eigandi samfélagsins getur veitt @admin
 
@@ -637,7 +637,7 @@ core-community-too-many-roles-carry = Hlutverkin eru of mörg til að flytja yfi
 
 core-community-the-control-plane-couldn-t-be = Ekki tókst að lesa öll stjórngögn samfélagsins og því var engu breytt
 
-core-community-member-holds-permissions-their = Þessi meðlimur hefur heimildir sem þú hefur ekki, svo ekki er hægt að halda því sem hann hefur ákveðið. Biddu einhvern sem hefur þær
+core-community-member-holds-permissions-their = Þessi meðlimur hefur heimildir sem þú hefur ekki, svo ekki er hægt að halda því sem viðkomandi hefur ákveðið. Biddu einhvern sem hefur þær
 
 core-community-member-decided-more-than = Þessi meðlimur hefur tekið fleiri ákvarðanir en komast fyrir í einni færslu og því var engu breytt
 
@@ -758,7 +758,7 @@ core-crypto-encryption-failed = Dulkóðun mistókst: { $error }
 
 core-crypto-file-too-large-encrypt = Skráin er of stór til að dulkóða sem eitt viðhengi (yfir 64 GiB)
 
-core-crypto-refusing-download-name-outside = Skráarheitið vísar út fyrir niðurhalsmöppuna og var því hafnað
+core-crypto-refusing-download-name-outside = Skráarheiti sem vísar út fyrir niðurhalsmöppuna var hafnað
 
 core-crypto-file-changed-while-being = Skráin breyttist á meðan verið var að senda hana. Hengdu hana aftur við til að senda hana.
 
@@ -1186,7 +1186,7 @@ core-network-blocked = Lokað á: { $detail }
 
 core-network-inside = Innan { $network }
 
-core-network-through = Í gegnum vistfang netþjónsins ({ $address })
+core-network-through = Í gegnum { $address } netþjónsins
 
 core-network-through-tor = Í gegnum Tor
 
@@ -1198,9 +1198,9 @@ core-network-build-include = { $network } er ekki með í þessari útgáfu.
 
 core-network-look-up-i2p-only = Ekki er hægt að fletta þessu upp þegar kveikt er á „Aðeins I2P“.
 
-core-network-relay-list = Þessi endurvarpi gefur ekki upp vistfang af þessari gerð ({ $noun }).
+core-network-relay-list = Þessi endurvarpi gefur ekki upp { $noun }.
 
-core-network-relay-lists = Þessi endurvarpi gefur upp vistfang af þessari gerð ({ $noun }).
+core-network-relay-lists = Þessi endurvarpi gefur upp { $noun }.
 
 core-network-checked-serves = Athugað. Þetta er rétt vistfang fyrir { $host }.
 
@@ -1208,7 +1208,7 @@ core-network-address-serve-vector-use = Þetta vistfang tilheyrir ekki { $host }
 
 core-network-connect-check-address = Tengstu { $network } til að athuga þetta vistfang.
 
-core-network-server-no-yet = Þessi netþjónn er ekki með vistfang af þessari gerð enn ({ $address }).
+core-network-server-no-yet = Þessi netþjónn er ekki með { $address } enn.
 
 core-network-cancelled = Hætt við.
 

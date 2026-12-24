@@ -62,7 +62,7 @@ transfer-match-lead = Heakskiitmiseks sisesta teises seadmes see number.
 
 transfer-signing-in-as = Logid sisse kontole
 
-transfer-approve-warning = Annad teisele seadmele selle konto üle täieliku ja jäädava kontrolli. <b>Jätka ainult siis, kui seadistad praegu oma enda seadet.</b> Vector ei küsi seda kunagi selleks, et midagi kinnitada, avada või kuhugi liituda.
+transfer-approve-warning = Annad teisele seadmele selle konto üle täieliku ja jäädava kontrolli. <b>Jätka ainult siis, kui seadistad praegu oma enda seadet.</b> Vector ei küsi seda kunagi millegi kinnitamiseks, avamiseks ega kuhugi liitumiseks.
 
 transfer-number-label = Uues seadmes kuvatav number
 
@@ -77,7 +77,7 @@ transfer-wrong-number = { $count ->
 
 transfer-sending = Konto saatmine…
 
-transfer-sent-unconfirmed = Sinu konto on teel. Vii sisselogimine uues seadmes lõpule.
+transfer-sent-unconfirmed = Sinu konto on teel. Sisselogimise lõpetamiseks vaata uut seadet.
 
 transfer-sent = Uus seade logib sisse. Sinu vestlused ja kogukonnad sünkroonitakse sinna iseenesest.
 

@@ -14,9 +14,9 @@ secret-wallet-text = Skilaboðin líta út eins og **einkalykill að veski**. Hv
 
 secret-community = Þetta er samfélag. Allir í **{ $place }** myndu sjá þetta og sömuleiðis þau sem bætast við síðar.
 
-secret-key-scam = Enginn þarf nokkurn tíma á einkalyklinum þínum að halda: ekki Vector, ekki þjónustuver og ekki vinur. Ef **{ $place }** bað þig um hann er það nær örugglega svindl.
+secret-key-scam = Enginn þarf nokkurn tíma á einkalyklinum þínum að halda: ekki Vector, ekki þjónustuver og ekki vinur. Ef beiðnin um hann kom frá **{ $place }** er það nær örugglega svindl.
 
-secret-wallet-scam = Svindlarar þykjast vera þjónustufulltrúar eða vinir, eða segjast vera með gjafaleik, til að komast yfir þetta. Ef **{ $place }** bað um þetta skaltu staldra við og ganga úr skugga um hver það er í raun og veru.
+secret-wallet-scam = Svindlarar þykjast vera þjónustufulltrúar eða vinir, eða segjast vera með gjafaleik, til að komast yfir þetta. Ef beiðnin kom frá **{ $place }** skaltu staldra við og ganga úr skugga um hver stendur í raun á bak við hana.
 
 secret-timer-offer = Ef þú vilt samt senda þetta skaltu fyrst stilla **eyðingartíma skilaboða** svo að skilaboðin liggi ekki á tækjum og endurvörpum til frambúðar.
 

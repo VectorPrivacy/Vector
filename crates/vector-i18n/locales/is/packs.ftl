@@ -38,7 +38,7 @@ packs-icon-gone = Tákn pakkans er ekki lengur tiltækt (því gæti hafa verið
 
 packs-emoji-gone = Þetta tjákn er ekki lengur tiltækt (því gæti hafa verið eytt).
 
-packs-got-it = Skil
+packs-got-it = Í lagi
 
 packs-try-again = Reyna aftur
 

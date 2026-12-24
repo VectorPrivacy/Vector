@@ -12,7 +12,7 @@ relay-mode-write-only = Aðeins skrifa
 
 relay-add-title = Bæta við endurvarpa
 
-relay-add-inside = Aðeins fólk sem notar { $network } getur sent þér á þessum endurvarpa.
+relay-add-inside = Aðeins fólk sem notar { $network } getur sent þér skilaboð um þennan endurvarpa.
 
 relay-add = Bæta við
 

@@ -90,7 +90,7 @@ compose-lock-key-pending = Lykillinn sem þú þarft til að skrifa hér er á l
 
 compose-lock-timed-out = Tímabundin þöggun til { $until }
 
-chat-end-blocked = Þú lokaðir á þennan notanda og færð engin ný skilaboð frá honum
+chat-end-blocked = Þú lokaðir á þennan notanda og færð engin ný skilaboð frá viðkomandi
 
 chat-end-dissolved = Eigandinn lagði þetta samfélag niður.
 
@@ -106,7 +106,7 @@ wallpaper-uploading-percent = Hleð upp… { $percent }%
 
 block-user-title = Loka á notanda
 
-block-user-text = Viltu loka á þennan notanda? Þú færð þá ekki lengur bein skilaboð frá honum.
+block-user-text = Viltu loka á þennan notanda? Þú færð þá ekki lengur bein skilaboð frá viðkomandi.
 
 chat-notify-failed = Tilkynningastillingar
 

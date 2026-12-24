@@ -121,7 +121,7 @@ voice-in-call-time = { $count ->
    *[other] { $count } í símtalinu · { $time }
 }
 
-voice-fallback-name = Tal
+voice-fallback-name = Raddrás
 
 voice-here-you = Þú ert í símtali hér
 

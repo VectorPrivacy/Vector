@@ -489,7 +489,7 @@ core-community-message-from-key-epoch = See sõnum on krüptitud vanema võtmega
 
 core-community-message-seal-form-cannot = Seda tüüpi sõnumit ei saa kinnitada
 
-core-community-message-proof-did-not = Selle sõnumi ehtsust ei õnnestunud tõestada
+core-community-message-proof-did-not = Selle sõnumi ehtsust ei õnnestunud kontrollida
 
 core-community-message-from-root-epoch = See sõnum on krüptitud kogukonna vanema võtmega, mida selles seadmes enam pole
 
@@ -1154,7 +1154,7 @@ core-network-no-outproxy-here-allows = Ükski siinne väljundproksi ei luba port
 
 core-network-timed-out = Aeg sai otsa.
 
-core-network-use-wss-ws-i2p = Kasuta algust wss:// või .i2p ja .onion-aadresside puhul ws://.
+core-network-use-wss-ws-i2p = Aadress peab algama wss://; .i2p ja .onion-aadressi puhul sobib ka ws://.
 
 core-network-relay-url-must-include = Relee URL-is peab olema serveri aadress
 
@@ -1188,9 +1188,9 @@ core-network-relay-list = Relee andmetes pole seda aadressi: { $noun }.
 
 core-network-relay-lists = Relee andmetes on olemas { $noun }.
 
-core-network-checked-serves = Kontrollitud. Siit vastab { $host }.
+core-network-checked-serves = Kontrollitud. Sellel aadressil töötab { $host }.
 
-core-network-address-serve-vector-use = Sellelt aadressilt ei vasta { $host }. Vector seda ei kasuta.
+core-network-address-serve-vector-use = Sellel aadressil ei tööta { $host }. Vector seda ei kasuta.
 
 core-network-connect-check-address = Aadressi kontrollimiseks ühendu võrguga { $network }.
 

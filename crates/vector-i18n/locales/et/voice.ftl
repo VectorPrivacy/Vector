@@ -44,7 +44,7 @@ voice-note-elsewhere = teine rakendus
 
 voice-note-connecting = ühendamine
 
-voice-elsewhere-tip = On selles kõnes teise rakendusega: te ei kuule teineteist
+voice-elsewhere-tip = Sama kõne, aga teises rakenduses: te ei kuule teineteist
 
 voice-path-direct = { $ms } ms, kadu { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%, otseühendus
 

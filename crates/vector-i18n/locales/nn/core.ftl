@@ -790,7 +790,7 @@ core-i2p-service-port-i2p-sam = Tenesta på port { $port } er ikkje ei SAM-bru f
 
 core-i2p-sam-port = SAM { $version } på port { $port }
 
-core-i2p-not-answering = Svarer ikkje
+core-i2p-not-answering = Svarar ikkje
 
 core-i2p-building = Byggjer… { $seconds } s
 
@@ -934,7 +934,7 @@ core-app-send-uncompressed-share = { $error }. Send utan komprimering for å del
 
 core-app-invalid-nsec = Ugyldig nsec: { $error }
 
-core-media-file-changed-while-being = Fila blei endra medan ho blei flytt inn
+core-media-file-changed-while-being = Fila blei endra medan ho blei flytta inn
 
 core-media-keep-file = Fekk ikkje teke vare på fila: { $error }
 

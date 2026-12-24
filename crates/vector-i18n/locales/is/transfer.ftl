@@ -6,7 +6,7 @@ transfer-approve-pin = Sláðu inn PIN-númerið þitt til að senda þennan að
 
 transfer-approve-password = Sláðu inn lykilorðið þitt til að senda þennan aðgang í nýja tækið.
 
-transfer-title-match = Berðu saman töluna
+transfer-title-match = Athugaðu töluna
 
 transfer-title-approve = Skrá inn á nýju tæki?
 

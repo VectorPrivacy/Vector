@@ -19,10 +19,10 @@ roles-perm-manage-community = Sýsla með samfélagið
     .desc = Breyta heiti, tákni og lýsingu samfélagsins.
 
 roles-perm-manage-channels = Sýsla með rásir
-    .desc = Búa til, endurnefna og eyða rásum.
+    .desc = Búa til rásir, endurnefna þær og eyða þeim.
 
 roles-perm-manage-roles = Sýsla með hlutverk
-    .desc = Búa til og breyta hlutverkum fyrir neðan sitt eigið og veita meðlimum þau.
+    .desc = Búa til hlutverk fyrir neðan sitt eigið, breyta þeim og veita meðlimum þau.
 
 roles-perm-create-invites = Búa til boð
     .desc = Búa til boðshlekki og bjóða fólki beint.

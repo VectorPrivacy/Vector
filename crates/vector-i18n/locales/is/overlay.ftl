@@ -98,7 +98,7 @@ overlay-badge-bughunter = Villuveiðari, 3. stig
 
 overlay-premium-free = Allir fá ókeypis uppsetningu fyrir hvern leik og festipunkta og geta valið hvaða græjur sjást.
 
-overlay-got-it = Skil
+overlay-got-it = Í lagi
 
 overlay-close = Loka
 

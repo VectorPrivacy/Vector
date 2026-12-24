@@ -160,7 +160,7 @@ security-export-external = Þessi aðgangur notar utanaðkomandi undirritunarfor
 
 security-export-account-changed = Skipt var um aðgang, svo ekkert var flutt út
 
-security-rekey-starting = Byrja...
+security-rekey-starting = Fer af stað...
 
 security-rekey-keep-open = Ekki loka appinu á meðan
 

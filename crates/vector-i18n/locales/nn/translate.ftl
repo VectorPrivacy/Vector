@@ -34,7 +34,7 @@ translate-unsupported = Kan ikkje omsetje { $language } enno
 
 translate-no-translation = Fann inga omsetjing
 
-translate-no-translation-tip = Lese som { $language }, men modellane fekk ikkje meining i det. Det kan vere eit ordspel eller ein skrivefeil.
+translate-no-translation-tip = Tolka som { $language }, men modellane fekk ikkje meining i det. Det kan vere eit ordspel eller ein skrivefeil.
 
 translate-failed-short = Fekk ikkje omsett
 

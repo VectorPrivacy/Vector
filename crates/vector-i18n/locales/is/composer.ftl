@@ -2,7 +2,7 @@
 
 composer-placeholder = Skrifaðu skilaboð...
 
-composer-replying-to = Svar til <b>{ $name }</b>
+composer-replying-to = Svar til: <b>{ $name }</b>
 
 composer-emoji = Tjákn
 

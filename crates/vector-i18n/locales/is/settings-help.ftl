@@ -82,13 +82,13 @@ settings-help-tor-multi-circuit = Margar leiðir
     .text = Hver endurvarpi og gagnaþjónn fær sína eigin leið um Tor. Enginn einn útgangshnútur sér þá alla þjónana sem þú notar og hæg leið tefur aðeins þá einu tengingu sem fer um hana.<br><br>Ef slökkt er á þessu fer allt um eina sameiginlega leið, eins og í VPN. Þá þarf að byggja færri leiðir en öll umferðin fer út á sama stað.
 
 settings-help-tor-external = Nota Tor sem er í gangi
-    .text = Vector tengist um Tor sem er þegar í gangi á þessu tæki í stað þess að ræsa sitt eigið: <b>Tor Browser</b> (gátt 9150) eða <b>tor</b> eða <b>Orbot</b> (gátt 9050). Tengingin er tilbúin strax og notar brýrnar sem þar eru stilltar.<br><br>Vector treystir hverju því sem svarar á þessari gátt. Hafðu reitinn auðan til að finna gáttina sjálfkrafa.
+    .text = Vector tengist um Tor sem er þegar í gangi á þessu tæki í stað þess að ræsa sitt eigið: <b>Tor Browser</b> (port 9150) eða <b>tor</b> eða <b>Orbot</b> (port 9050). Tengingin er tilbúin strax og notar brýrnar sem þar eru stilltar.<br><br>Vector treystir hverju því sem svarar á þessu porti. Hafðu reitinn auðan til að finna portið sjálfkrafa.
 
 settings-help-tor-bridges = Nota brýr
     .text = Brýr eru Tor-endurvarpar sem eru ekki á opinberum listum. Net sem lokar á Tor á því erfiðara með að loka á þær.<br><br>Kveiktu á þessu ef Tor nær ekki að tengjast þar sem þú ert og límdu inn brýr frá <b>bridges.torproject.org</b>. Þú getur sett þær upp áður en þú skiptir yfir í Tor.
 
 settings-help-i2p-router = I2P-beinir
-    .text = Vector notar I2P-beininn sem er þegar í gangi á þessu tæki, gegnum SAM-brúna í honum.<br><br>Í i2pd stillirðu <b>[sam] enabled = true</b>. Í Java I2P ræsirðu <b>SAM application bridge</b>. Á Android kveikirðu á <b>SAM</b> í i2pd-appinu, þar sem sjálfgefið er slökkt á því.<br><br>Ef beinirinn er á annarri vél skaltu framsenda SAM-gáttina hingað, til dæmis með SSH.<br><br>Vector treystir hverju því sem svarar á þessari gátt. Önnur forrit sem ná sambandi við beininn þinn geta notað I2P-vistfang Vector.
+    .text = Vector notar I2P-beininn sem er þegar í gangi á þessu tæki, gegnum SAM-brúna í honum.<br><br>Í i2pd stillirðu <b>[sam] enabled = true</b>. Í Java I2P ræsirðu <b>SAM application bridge</b>. Á Android kveikirðu á <b>SAM</b> í i2pd-appinu, þar sem sjálfgefið er slökkt á því.<br><br>Ef beinirinn er á annarri vél skaltu framsenda SAM-portið hingað, til dæmis með SSH.<br><br>Vector treystir hverju því sem svarar á þessu porti. Önnur forrit sem ná sambandi við beininn þinn geta notað I2P-vistfang Vector.
 
 settings-help-i2p-auth = SAM-lykilorð
     .text = Aðeins nauðsynlegt ef beinirinn þinn biður um það.

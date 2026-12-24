@@ -40,7 +40,7 @@ settings-help-everyone = Vaigista @everyone-mainimised
     .text = Kui see on sees, <b>ei lähe</b> grupi administraatorite <b>@everyone</b>-mainimised grupi vaigistusest mööda.<br><br>Vaikimisi saad administraatori @everyone-mainimisest teavituse ka siis, kui oled grupi vaigistanud.
 
 settings-help-notif-privacy = Teavituste sisu privaatsus
-    .text = Määrab, kui palju on sõnumist süsteemi teavitustes näha (lukustuskuval ja hüpikteavitustes).<br><br><b>Näita saatjat ja sõnumit</b>: näha on kõik.<br><b>Peida sõnum</b>: näha on, kes kirjutas, aga mitte, mida.<br><b>Peida saatja</b>: näha on sõnum, aga mitte selle saatja.<br><b>Peida saatja ja sõnum</b>: üldine teade „Said sõnumi“, mis ei paljasta midagi.
+    .text = Määrab, kui palju on sõnumist süsteemi teavitustes näha (lukustuskuval ja hüpikteavitustes).<br><br><b>Näita saatjat ja sõnumit</b>: näha on kõik.<br><b>Peida sõnum</b>: näha on, kes kirjutas, aga mitte, mida.<br><b>Peida saatja</b>: näha on sõnum, aga mitte selle saatja.<br><b>Peida saatja ja sõnum</b>: üldine teade „Sulle saabus sõnum“, mis ei paljasta midagi.
 
 settings-help-clock = Detsentraliseeritud kell
     .text = Kui see on sees, tuleb kellaaeg Nostri releedelt, mitte sellest seadmest. Vector küsib iga tunni järel aega kuni kaheksalt releelt ja kasutab seda ainult siis, kui vähemalt kolm neist on ühel meelel. Muidu jääb kehtima seadme kell.<br><br>Kui seadme kell on nihkes, paistavad sinu sõnumid teistele mitu minutit vanad või tulevikust pärit, sina näed teiste sõnumeid samamoodi ning kellaaega kontrollivad meediaserverid ei võta sinu faile vastu.<br><br>Väljas: Vector kasutab seadme kella sellisena, nagu see on.

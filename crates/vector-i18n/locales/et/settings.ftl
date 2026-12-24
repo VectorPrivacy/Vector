@@ -451,7 +451,7 @@ settings-server-disabled = Välja lülitatud
 
 settings-clock-checking = Kellaaja võrdlemine releedega…
 
-settings-clock-too-few = Kellaajas oli ühel meelel vähem kui kolm releed, seega on kasutusel selle seadme kell.
+settings-clock-too-few = Kellaaja osas polnud vähemalt kolm sinu releed ühel meelel, seega kasutatakse selle seadme kella.
 
 settings-clock-matches = Selle seadme kell käib releedega ühte sammu.
 
@@ -531,7 +531,7 @@ settings-update-latest = Sinu Vector on ajakohane.
     .more = Kasutad uusimat versiooni.
 
 settings-update-preview = See on eelversioon.
-    .more = Eelversioon ilmub enne ametlikku versiooni. See on avalik prooviversioon, millega katsetame uusi funktsioone ja otsime vigu, nii et sinu tagasiside aitab lõppversiooni paremaks teha. Arvesta vigade, pooleli funktsioonide ja vahel ka tõrgetega.
+    .more = Eelversioon ilmub enne ametlikku versiooni. See on avalik prooviversioon, millega katsetame uusi funktsioone ja otsime vigu, nii et sinu tagasiside aitab lõppversiooni paremaks teha. Arvesta vigade, poolikute funktsioonide ja vahel ka tõrgetega.
 
 settings-update-whats-new = Mis on uut:
 
@@ -708,7 +708,7 @@ settings-keep-stop-text = { $count ->
 
 settings-keep-plain-title = Kas hoida meediat krüptimata?
 
-settings-keep-plain-text = Kõik, mida Vector alles hoiab, muutub tavaliseks failiks kaustas { $folder }. Neid saab avada iga rakendus ja inimene, kellel on ligipääs selle seadme failidele.
+settings-keep-plain-text = Kõik, mida Vector alles hoiab, muutub tavaliseks failiks kaustas { $folder }. Neid saavad avada kõik rakendused ja inimesed, kellel on ligipääs selle seadme failidele.
 
 settings-keep-plain = Hoia krüptimata
 

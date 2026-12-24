@@ -144,7 +144,7 @@ call-graph-lost-none = ekkert tapaðist
 
 call-graph-lost-under-one = undir 1% tapaðist
 
-call-graph-lost-percent = { $percent }% töpuðust
+call-graph-lost-percent = { $percent }% tapaðist
 
 call-camera-off = Slökkva á myndavélinni
 
@@ -200,7 +200,7 @@ call-window-change = Skipta…
 
 call-sound = Hljóð
 
-call-sound-sharing = Deilt
+call-sound-sharing = Deiling
 
 call-share-window-audio = Deila hljóði gluggans
 

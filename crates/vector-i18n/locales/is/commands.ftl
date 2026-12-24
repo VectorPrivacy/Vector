@@ -67,4 +67,4 @@ command-recent = Nýlega notað
 
 command-checking-updates = Leita að uppfærslum
 
-command-using = Nota <b>{ $command }</b> með <bot>{ $bot }</bot>
+command-using = Skipunin <b>{ $command }</b> með <bot>{ $bot }</bot>

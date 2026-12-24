@@ -35,7 +35,7 @@ chats-preview-members = { $count ->
 
 chats-preview-file = Sendi skrá
 
-chats-preview-sending = Sendist...
+chats-preview-sending = Sendi...
 
 chats-preview-payment = Sendi PIVX-greiðslu
 

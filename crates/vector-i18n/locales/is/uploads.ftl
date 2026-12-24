@@ -16,7 +16,7 @@ upload-servers-hint = Gagnaþjónarnir þínir eru í Stillingar → Net.
 
 upload-net-i2p-only = Kveikt er á „Aðeins I2P“
 
-upload-net-other = Annað net þarf til
+upload-net-other = Þarf annað net
 
 upload-net-changed = Skipt var um net
 

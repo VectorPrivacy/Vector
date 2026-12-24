@@ -159,7 +159,7 @@ routing-i2p-only = Aðeins I2P
 
 routing-stranded = Enginn af endurvörpunum þínum er á I2P.
 
-routing-open-network = Opna Net
+routing-open-network = Opna netstillingar
 
 routing-only-note = Aðeins I2P-netþjónar og I2P-vistföng sem þú bættir við.
 
@@ -259,7 +259,7 @@ routing-keep-realtime-text = Það tengist beint, fram hjá { $network }.
 
 routing-keep-realtime-end = Lokaðu því til að halda allri umferð á { $network }.
 
-routing-keep = Halda áfram
+routing-keep = Halda gangandi
 
 routing-end = Loka
 

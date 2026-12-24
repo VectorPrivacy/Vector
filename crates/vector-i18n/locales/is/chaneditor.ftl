@@ -128,11 +128,11 @@ channel-editor-not-activated = Rásarheimildir fylgja nýju hlutverkunum. Skiptu
 
 channel-editor-synced = Þessi rás fylgir heimildum flokksins. Breyttu þeim í flokknum eða hættu að samstilla til að rásin fái sínar eigin.
 
-channel-editor-synced-held = Þessi rás fylgir heimildum flokksins. Breyttu þeim í flokknum eða hættu að samstilla til að rásin fái sínar eigin. Ef samstillingu er hætt breytast reglur um hlutverk ofar en þín, svo aðeins einhver með hærra hlutverk getur gert það.
+channel-editor-synced-held = Þessi rás fylgir heimildum flokksins. Breyttu þeim í flokknum eða hættu að samstilla til að rásin fái sínar eigin. Ef samstillingu er hætt breytast reglur fyrir hlutverk ofar þínum, svo aðeins einhver með hærra hlutverk getur gert það.
 
 channel-editor-own = Þessi rás hefur sínar eigin heimildir.
 
-channel-editor-own-held = Þessi rás hefur sínar eigin heimildir. Samstilling kæmi í stað reglna um hlutverk ofar en þín, svo aðeins einhver með hærra hlutverk getur gert það.
+channel-editor-own-held = Þessi rás hefur sínar eigin heimildir. Samstilling kæmi í stað reglna fyrir hlutverk ofar þínum, svo aðeins einhver með hærra hlutverk getur gert það.
 
 channel-editor-stop-sync = Hætta að samstilla
 

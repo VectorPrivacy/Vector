@@ -36,7 +36,7 @@ community-departed-text = Þessi meðlimur yfirgaf samfélagið eða var fjarlæ
 
 community-unannounced-title = Ótilkynntur meðlimur
 
-community-unannounced-text = Þessi meðlimur skrifar hér án þess að koma hans í samfélagið hafi nokkurn tíma verið tilkynnt. Það gæti verið grunsamlegt, svo fylgstu með.
+community-unannounced-text = Þessi meðlimur skrifar hér þótt aldrei hafi verið tilkynnt að viðkomandi hafi gengið í samfélagið. Það gæti verið grunsamlegt, svo fylgstu með.
 
 community-private-channel = einkarás
 

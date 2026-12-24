@@ -39,7 +39,7 @@ slim-leave = Forlat
 
 slim-muted = Dempa
 
-slim-notify = Varsel
+slim-notify = Varsle
 
 slim-settings-danger = Kan ikkje angrast
 
