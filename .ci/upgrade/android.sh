@@ -61,10 +61,12 @@ cat driver.log
 adb shell dumpsys package $pkg | grep -E 'versionName|versionCode' | head -3
 adb logcat -c
 launch; sleep 45; shot 4-v06
-adb logcat -d | grep -iE 'vector|FATAL|panic' | tail -40
+adb logcat -d > out/logcat.txt
+grep -iE 'DeviceKey|Device protection|FATAL|panic' out/logcat.txt | tail -40
 adb shell am force-stop $pkg
 pull b 'after update'
 launch; sleep 30; shot 5-v06-second
 adb shell am force-stop $pkg
 pull c 'v0.6 second launch'
+cp "$(find pulled-c -name vector.log | head -1)" out/vector.log
 cat serve.log | tail -20
