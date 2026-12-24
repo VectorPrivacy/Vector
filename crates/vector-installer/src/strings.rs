@@ -457,6 +457,7 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("en", &EN),
     ("de", &DE),
     ("es", &ES),
+    ("af", &crate::langs::af::S),
     ("ar", &crate::langs::ar::S),
     ("az", &crate::langs::az::S),
     ("be", &crate::langs::be::S),
