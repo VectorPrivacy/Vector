@@ -8,6 +8,7 @@ use crate::keys;
 use crate::platform::PlatformState;
 use crate::text_input::{self, Field};
 use crate::CallbackSlot;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use gpui::{
     AnyWindowHandle, Bounds, Capslock, DevicePixels, DispatchEventResult, Edges, GpuSpecs,
     KeyDownEvent, KeyUpEvent, Modifiers, Pixels, PlatformAtlas, PlatformDisplay, PlatformInput,
@@ -104,6 +105,13 @@ pub(crate) struct WindowState {
     drawing: Cell<bool>,
     again: Cell<bool>,
     /// When the last frame ended, and how long it took.
+    pace: RefCell<crate::pace::Pace>,
+    /// A finger landed or lifted since the last frame: the next one is not paced.
+    touched: Cell<bool>,
+    /// The vsync, or else the moment, the last frame was drawn at.
+    drawn_at: Cell<i64>,
+    /// The vsync that asked for the frame about to be drawn.
+    vsync_at: Cell<Option<i64>>,
     last_frame: Cell<Option<(Instant, Duration)>>,
     /// The last draw's time, its acquire, submit and present, and its scene's quads, shadows,
     /// paths, glyphs and images.
@@ -172,7 +180,41 @@ pub(crate) fn frame_wake_fd() -> RawFd {
     FRAME_WAKE.get_or_init(bridge::new_eventfd).as_raw_fd()
 }
 
-unsafe extern "C" fn on_frame(_frame_time_nanos: c_long, _data: *mut c_void) {
+/// Settings' steady pace: `crate::pace`.
+static STEADY: AtomicBool = AtomicBool::new(false);
+
+pub fn set_steady_pace(on: bool) {
+    STEADY.store(on, Ordering::Relaxed);
+}
+
+/// When the frame being drawn should reach the screen, in `CLOCK_MONOTONIC` nanoseconds; 0 for
+/// as soon as it can.
+static SHOW_AT: AtomicI64 = AtomicI64::new(0);
+
+pub(crate) fn show_at() -> i64 {
+    SHOW_AT.load(Ordering::Relaxed)
+}
+
+fn now_ns() -> i64 {
+    let mut now = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: the clock the choreographer and SurfaceFlinger count on.
+    unsafe { libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut now) };
+    // `c_long` is 32 bits on armv7.
+    #[allow(clippy::useless_conversion)]
+    let ns = i64::from(now.tv_sec) * 1_000_000_000 + i64::from(now.tv_nsec);
+    ns
+}
+
+unsafe extern "C" fn on_frame(frame_time_nanos: c_long, _data: *mut c_void) {
+    // Too narrow to hold a time on armv7.
+    let at = if size_of::<c_long>() == 8 { frame_time_nanos as i64 } else { now_ns() };
+    let Some(window) = FRAME_WINDOW.with(|w| w.borrow().upgrade()) else { return };
+    // At half rate the vsync after a frame's own passes untouched.
+    if window.halved() && !window.touched.get() && window.frame_pending.get() && at - window.drawn_at.get() < window.vsync().as_nanos() as i64 * 3 / 2 {
+        window.post_vsync();
+        return;
+    }
+    window.vsync_at.set(Some(at));
     draw_pending(false);
 }
 
@@ -228,6 +270,10 @@ impl AndroidWindow {
             drawing: Cell::new(false),
             again: Cell::new(false),
             last_frame: Cell::new(None),
+            pace: RefCell::new(crate::pace::Pace::new()),
+            touched: Cell::new(false),
+            drawn_at: Cell::new(0),
+            vsync_at: Cell::new(None),
             drawn: Cell::new(None),
             slow: Cell::new((None, 0)),
             frames: RefCell::new(FrameStats::default()),
@@ -273,7 +319,9 @@ impl WindowState {
             return;
         }
         let vsync = self.vsync();
-        let late = self.last_frame.get().is_none_or(|(ended, took)| took >= vsync || ended.elapsed() >= vsync);
+        // At half rate motion stays on the vsync grid unless it overran the whole of it.
+        let spare = if self.halved() && !self.touched.get() { vsync * 2 } else { vsync };
+        let late = self.last_frame.get().is_none_or(|(ended, took)| took >= spare || ended.elapsed() >= spare);
         if late {
             bridge::signal(frame_wake_fd());
         } else {
@@ -281,7 +329,29 @@ impl WindowState {
         }
     }
 
+    fn halved(&self) -> bool {
+        STEADY.load(Ordering::Relaxed) && self.pace.borrow().half()
+    }
+
+    /// Before a frame: whether it continues motion, and if it is paced, when to show it.
+    fn pace_frame(&self, vsync_at: Option<i64>) -> bool {
+        let vsync = self.vsync();
+        let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < vsync * 3);
+        let at = vsync_at.unwrap_or_else(now_ns);
+        self.drawn_at.set(at);
+        let touched = self.touched.take();
+        // Shown at the fourth refresh: with the GPU clocked down for half the frames, many are
+        // not ready for the third. Asked half a period early, so it can't miss.
+        let show = vsync_at.filter(|_| moving && !touched && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 7 / 2);
+        SHOW_AT.store(show, Ordering::Relaxed);
+        moving
+    }
+
     fn next_vsync(&self) {
+        self.post_vsync();
+    }
+
+    fn post_vsync(&self) {
         // SAFETY: GPUI's thread has a looper, which the choreographer needs; the callback
         // takes no data.
         unsafe {
@@ -300,6 +370,7 @@ impl WindowState {
             return;
         }
         let force_render = self.force_next_frame.replace(false);
+        let moving = self.pace_frame(self.vsync_at.take());
         let started = Instant::now();
         self.drawing.set(true);
         self.callbacks.request_frame.with(|callback| {
@@ -311,9 +382,15 @@ impl WindowState {
         self.drawing.set(false);
         let took = started.elapsed();
         self.last_frame.set(Some((Instant::now(), took)));
+        if moving && STEADY.load(Ordering::Relaxed) {
+            let mut pace = self.pace.borrow_mut();
+            if pace.note(took, self.vsync()) {
+                log::info!("gpui_android: steady pace: every {} vsync", if pace.half() { "second" } else { "single" });
+            }
+        }
         self.note_frame(took, early);
         if self.again.take() {
-            if took >= self.vsync() {
+            if took >= self.vsync() * if self.halved() { 2 } else { 1 } {
                 bridge::signal(frame_wake_fd());
             } else {
                 self.next_vsync();
@@ -472,6 +549,10 @@ impl WindowState {
         };
         if phase == TouchPhase::Ended {
             self.lifted.set(Some(time));
+        }
+        // What a touch or a tap changes shows as soon as it can.
+        if phase != TouchPhase::Moved {
+            self.touched.set(true);
         }
         let scale = self.scale.get();
         let position = point(px(x / scale), px(y / scale));

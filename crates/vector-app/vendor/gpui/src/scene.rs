@@ -928,7 +928,7 @@ fn zoomed_corners(r: Corners<ScaledPixels>, k: f32) -> Corners<ScaledPixels> {
 }
 
 macro_rules! scene_primitive {
-    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
+    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block $(, bounds |$s:ident| $bounds:block)? $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
         #[allow(private_interfaces)]
         impl ScenePrimitive for $ty {
             const KIND: PrimitiveKind = PrimitiveKind::$kind;
@@ -941,7 +941,12 @@ macro_rules! scene_primitive {
                 &mut recorded.$list
             }
             #[inline]
+            #[allow(unreachable_code)]
             fn bounds(&self) -> &Bounds<ScaledPixels> {
+                $({
+                    let $s = self;
+                    return $bounds;
+                })?
                 &self.bounds
             }
             #[inline]
@@ -977,6 +982,10 @@ scene_primitive!(Shadow, Shadow, shadows, |x, a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
     x.element_bounds = zoomed(x.element_bounds, a, k);
     x.element_corner_radii = zoomed_corners(x.element_corner_radii, k);
+}, bounds |s| {
+    // An inset shadow draws across its element: its hole may lie wholly outside, and ordering
+    // or clipping by the hole would put it under what it covers, or drop it.
+    if s.inset == 1 { &s.element_bounds } else { &s.bounds }
 });
 scene_primitive!(Quad, Quad, quads, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
@@ -2019,5 +2028,38 @@ impl Scene {
         self.polychrome_sprites.extend(other.polychrome_sprites.iter().map(|p| PolychromeSprite { order: p.order + base, ..p.clone() }));
         self.surfaces.extend(other.surfaces.iter().map(|p| PaintSurface { order: p.order + base, ..p.clone() }));
         self.backdrops.extend(other.backdrops.iter().map(|p| Backdrop { order: p.order + base, ..p.clone() }));
+    }
+}
+
+#[cfg(test)]
+mod inset_shadow_tests {
+    use super::*;
+
+    fn rect(x: f32, width: f32) -> Bounds<ScaledPixels> {
+        Bounds { origin: point(ScaledPixels(x), ScaledPixels(0.)), size: crate::size(ScaledPixels(width), ScaledPixels(8.)) }
+    }
+
+    #[test]
+    fn an_inset_shadow_stays_over_its_element_when_its_hole_leaves_it() {
+        // The hole beside the element, then outside the clip altogether.
+        for (clip, hole) in [(rect(0., 300.), rect(0., 100.)), (rect(100., 100.), rect(0., 100.))] {
+            let mask = ContentMask { bounds: clip, ..Default::default() };
+            let mut scene = Scene::default();
+            scene.insert_primitive(Quad { bounds: rect(100., 100.), content_mask: mask, ..Default::default() });
+            scene.insert_primitive(Shadow {
+                order: 0,
+                blur_radius: ScaledPixels(0.),
+                bounds: hole,
+                corner_radii: Default::default(),
+                content_mask: mask,
+                color: Default::default(),
+                element_bounds: rect(100., 100.),
+                element_corner_radii: Default::default(),
+                inset: 1,
+                pad: 0,
+            });
+            assert_eq!(scene.shadows.len(), 1);
+            assert!(scene.shadows[0].order > scene.quads[0].order);
+        }
     }
 }
