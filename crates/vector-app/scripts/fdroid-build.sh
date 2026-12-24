@@ -22,6 +22,7 @@ prepare() {
     rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal --target "$TARGET"
     # Every platform's crates: cargo resolves the whole lock even when building one target.
     (cd crates/vector-app && cargo fetch --locked)
+    scripts/build-ffmpeg.sh --fetch
 }
 
 build() {

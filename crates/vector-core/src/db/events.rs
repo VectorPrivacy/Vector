@@ -2403,6 +2403,16 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
     Ok(result)
 }
 
+/// Holds for an event `e` that is not a reply inside a text Channel's thread. Those are read in
+/// their thread, so they neither badge the Channel nor mark it read. A Forum's comments still do:
+/// their post has a `threads` row of its own.
+fn in_channel(e: &str) -> String {
+    format!(
+        "NOT EXISTS (SELECT 1 FROM threads th WHERE th.event_id = {e}.id AND th.root <> th.event_id \
+         AND NOT EXISTS (SELECT 1 FROM threads tp WHERE tp.event_id = th.root))"
+    )
+}
+
 /// The most unread a chat is counted to. Badges stop at 99+, and a channel never opened would
 /// otherwise have its whole history read on every recount.
 pub const UNREAD_COUNT_CAP: i64 = 1000;
@@ -2429,11 +2439,12 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
     // the index can range-seek either way.
     let mut stmt = conn
         .prepare_cached(
+            &format!(
             "WITH anchors AS MATERIALIZED ( \
                 SELECT c.id AS chat_id, c.chat_identifier AS chat_identifier, MAX( \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1), 0), \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2), 0), \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1 AND {mine}), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2 AND {mine}), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3 AND {mine}), 0), \
                     COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = c.last_read AND chat_id = c.id), 0) \
                 ) AS anchor_ts, \
                 (SELECT created_at FROM events WHERE c.unread_from != '' AND id = c.unread_from AND chat_id = c.id) AS from_ts \
@@ -2442,7 +2453,7 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
              counts AS MATERIALIZED ( \
                 SELECT a.chat_identifier AS chat_identifier, ( \
                     SELECT COUNT(*) FROM (SELECT 1 FROM events e \
-                    WHERE e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) \
+                    WHERE e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
                       AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
                       AND instr(e.tags, '[\"unauthorized\"]') = 0 \
                       AND (e.npub IS NULL OR e.npub NOT IN ( \
@@ -2458,7 +2469,9 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                 FROM anchors a \
              ) \
              SELECT chat_identifier, unread FROM counts WHERE unread > 0",
-        )
+            mine = in_channel("events"),
+            theirs = in_channel("e"),
+        ))
         .map_err(|e| format!("prepare unread_counts: {e}"))?;
     let rows = stmt
         .query_map(
@@ -2490,17 +2503,18 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
     let count: i64 = conn
         .prepare_cached(
             // `unread_counts`' anchor for one chat, computed once so the count range-seeks the index.
+            &format!(
             "WITH a AS MATERIALIZED ( \
                 SELECT c.id AS chat_id, MAX( \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1), 0), \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2), 0), \
-                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1 AND {mine}), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2 AND {mine}), 0), \
+                    COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3 AND {mine}), 0), \
                     COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = c.last_read AND chat_id = c.id), 0) \
                 ) AS anchor_ts, \
                 (SELECT created_at FROM events WHERE c.unread_from != '' AND id = c.unread_from AND chat_id = c.id) AS from_ts \
                 FROM chats c WHERE c.chat_identifier = ?4 \
              ) \
-             SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) \
+             SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
                AND e.created_at >= COALESCE(a.from_ts, a.anchor_ts + 1) \
              WHERE instr(e.tags, '[\"unauthorized\"]') = 0 \
                AND (e.npub IS NULL OR e.npub NOT IN ( \
@@ -2509,7 +2523,9 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                      SELECT npub FROM profiles WHERE is_blocked = 1)) \
                AND (?5 IS NULL OR e.npub IS NULL OR e.npub NOT IN (SELECT value FROM json_each(?5))) \
              LIMIT ?6)",
-        )
+            mine = in_channel("events"),
+            theirs = in_channel("e"),
+        ))
         .and_then(|mut stmt| {
             stmt.query_row(
                 rusqlite::params![
@@ -2553,9 +2569,9 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
     // Newest non-mine message second (the target) and newest overall (to detect we spoke last).
     let (target_ts, newest_ts): (Option<i64>, Option<i64>) = conn
         .query_row(
-            "SELECT MAX(CASE WHEN e.mine = 0 THEN e.created_at END), MAX(e.created_at) \
+            &format!("SELECT MAX(CASE WHEN e.mine = 0 THEN e.created_at END), MAX(e.created_at) \
              FROM events e JOIN chats c ON e.chat_id = c.id \
-             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4)",
+             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND {}", in_channel("e")),
             rusqlite::params![chat_identifier, k0, k1, k2],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
@@ -2571,9 +2587,9 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
 
     let anchor_id: Option<String> = conn
         .query_row(
-            "SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
-             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND e.created_at < ?5 \
-             ORDER BY e.created_at DESC LIMIT 1",
+            &format!("SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+             WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND e.created_at < ?5 AND {} \
+             ORDER BY e.created_at DESC LIMIT 1", in_channel("e")),
             rusqlite::params![chat_identifier, k0, k1, k2, target_ts],
             |row| row.get(0),
         )

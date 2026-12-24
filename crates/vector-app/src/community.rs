@@ -32,6 +32,8 @@ pub enum Act {
     /// A Category or member section folded or unfolded.
     Fold(String),
     Panel,
+    /// The open channel's thread list.
+    Threads,
     /// The Community's own menu, hung off its header.
     HeadMenu,
     BannerMenu(gpui::Point<gpui::Pixels>),
@@ -998,6 +1000,23 @@ pub fn header(
                 })),
         )
         .child(crate::search::button(click(on, || Act::Search)))
+        .when(ch.threads_apart(), |d| {
+            d.child(
+                div()
+                    .id("threads-button")
+                    .tip(t::thread_list())
+                    .aria_label(t::thread_list())
+                    .size(px(40.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .cursor_pointer()
+                    .rounded(px(6.))
+                    .hover(|d| d.bg(white_a(0.045)))
+                    .on_click(click(on, || Act::Threads))
+                    .child(icon("ui/comment.svg", 22., c(ICON_MUTED))),
+            )
+        })
         .children(pins.map(crate::pins::button))
         .child(
             div()

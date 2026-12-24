@@ -5,6 +5,7 @@
 # Outputs to native-deps/ffmpeg/<rust-target>/{include,lib}
 #
 # Usage: scripts/build-ffmpeg.sh [rust-target ...]   (default: the host)
+#        scripts/build-ffmpeg.sh --fetch               (download only, for an offline build later)
 #   aarch64-apple-darwin | x86_64-apple-darwin          (macOS, VideoToolbox)
 #   aarch64-linux-android | armv7-linux-androideabi | x86_64-linux-android  (NDK, MediaCodec)
 #   x86_64-pc-windows-msvc | aarch64-pc-windows-msvc    (Media Foundation; from MSYS2, below)
@@ -187,6 +188,7 @@ build_ffmpeg() {
     echo "Done: $out"
 }
 
+[ "$1" = --fetch ] && exit 0
 targets=("$@")
 [ ${#targets[@]} -eq 0 ] && targets=("$(host_target)")
 for t in "${targets[@]}"; do

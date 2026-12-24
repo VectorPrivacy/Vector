@@ -7,12 +7,20 @@ use wasm_bindgen::prelude::*;
 extern "C" {
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn supported() -> bool;
+    #[wasm_bindgen(js_namespace = __vectorVideo, js_name = canShare)]
+    pub fn can_share() -> bool;
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn camera(kind: u32) -> u32;
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn screen(kind: u32) -> u32;
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn close(id: u32);
+    #[wasm_bindgen(js_namespace = __vectorVideo)]
+    pub fn scan() -> u32;
+    #[wasm_bindgen(js_namespace = __vectorVideo)]
+    pub fn sleep(ms: u32) -> js_sys::Promise;
+    #[wasm_bindgen(js_namespace = __vectorVideo, js_name = nextScan)]
+    pub fn next_scan(id: u32) -> js_sys::Promise;
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn capture(kind: u32, fps: u32, kbps: u32);
     #[wasm_bindgen(js_namespace = __vectorVideo)]
