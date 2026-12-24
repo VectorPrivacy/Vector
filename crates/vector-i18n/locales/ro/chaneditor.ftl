@@ -53,7 +53,7 @@ channel-editor-perm-history = Citește istoricul mesajelor
     .desc = Citește ce s-a spus înainte să poată vedea canalul.
 
 channel-editor-perm-manage = Gestionează mesajele
-    .desc = Ascunde aici mesajele membrilor aflați sub ei.
+    .desc = Ascunde aici mesajele membrilor cu rang inferior.
 
 channel-editor-perm-connect = Conectare
     .desc = Intră în apelul canalului.
@@ -77,7 +77,7 @@ channel-editor-perm-move = Mută membri
     .desc = Mută alți membri între apeluri.
 
 channel-editor-perm-timeout = Suspendă temporar membri
-    .desc = Suspendă temporar aici membrii aflați sub ei.
+    .desc = Suspendă temporar aici membrii cu rang inferior.
 
 channel-editor-perm-closed = Un canal privat se deschide doar pentru rolurile și membrii cărora le dai acces.
 

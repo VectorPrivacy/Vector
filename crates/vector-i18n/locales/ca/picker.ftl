@@ -29,6 +29,6 @@ picker-pack-revoked-2 = El seu creador ha eliminat aquest paquet.
 picker-pack-revoked-3 = El creador d’aquest paquet l’ha retirat.
 picker-pack-missing-1 = Aquest paquet ja no està disponible.
 picker-pack-missing-2 = Sembla que aquest paquet ha desaparegut.
-picker-pack-missing-3 = Aquest paquet ja no s’ha pogut trobar.
+picker-pack-missing-3 = Aquest paquet ja no es troba enlloc.
 picker-pack-dead-note = Els missatges antics continuaran mostrant-ne els emojis.
 picker-pack-remove = Treu el paquet

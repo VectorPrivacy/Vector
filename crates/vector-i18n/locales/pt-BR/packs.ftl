@@ -6,9 +6,9 @@ packs-emoji-rename = Renomear emoji
 packs-emoji-delete = Excluir emoji
 packs-remove-failed = Não foi possível remover o pacote
 packs-add-failed = Não foi possível adicionar o pacote
-packs-equipped = Pacote equipado
-packs-full-title = Espaços de pacote cheios!
-packs-full-text = O Vector aceita até { $max } pacotes equipados. Remova um para adicionar outro.
+packs-equipped = Pacote adicionado
+packs-full-title = Não cabem mais pacotes!
+packs-full-text = O Vector aceita até { $max } pacotes ativos. Remova um para adicionar outro.
 packs-full-hint = Remova um pacote primeiro.
 packs-name-placeholder = Nome do pacote
 packs-save = Salvar pacote
@@ -33,8 +33,8 @@ packs-crop-failed = Ops! Não foi possível cortar!
 packs-too-big = Ops! Tamanho do arquivo excedido!
 packs-too-big-text = Não foi possível reduzir esta imagem para menos de 256 KB. Tente uma menor ou mais simples.
 packs-crop-too-big = Ops! Grande demais após o corte!
-packs-crop-too-big-text = Ao cortar em quadrado, a imagem foi recodificada acima do limite de 256 KB. Tente uma versão já quadrada ou reduza-a um pouco antes de adicionar.
-packs-crop-too-big-title = O corte passou do limite.
+packs-crop-too-big-text = Ao cortar em quadrado, a imagem passou do limite de 256 KB. Tente uma versão já quadrada ou reduza um pouco antes de adicionar.
+packs-crop-too-big-title = O corte fez passar do limite.
 packs-bad-format = Ops! Formato não suportado!
 packs-bad-format-text = Use PNG, JPG, GIF ou WebP.
 packs-unreadable = Ops! Não foi possível ler!
@@ -73,14 +73,13 @@ packs-deleting-nostr = Removendo do Nostr…
 packs-deleting-emoji = Excluindo o emoji { $done } de { $total } dos servidores de mídia…
 packs-deleting-icon = Excluindo o ícone do pacote ({ $done } de { $total })…
 packs-deleting-orphans = { $count ->
-    [one] Limpando { $count } arquivo órfão…
-    [many] Limpando { $count } de arquivos órfãos…
-   *[other] Limpando { $count } arquivos órfãos…
+    [one] Limpando { $count } arquivo que sobrou…
+   *[other] Limpando { $count } arquivos que sobraram…
 }
 packs-deleting-pack = Removendo o pacote do Nostr…
 packs-loading = Carregando pacote…
 packs-unavailable = Pacote indisponível
-packs-fetch-failed = Falha ao buscar
+packs-fetch-failed = Não foi possível carregar
 packs-untitled = Sem título
 packs-empty = Pacote vazio
 packs-removing = Removendo…

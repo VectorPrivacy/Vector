@@ -39,7 +39,7 @@ routing-use = Usar { $network }
 
 ## Tor
 
-routing-tor-external = Usar Tor em execução
+routing-tor-external = Usar o Tor já em execução
 routing-save = Salvar
 routing-find = Procurar
 routing-port = Porta
@@ -48,24 +48,23 @@ routing-found-tor-browser = Tor Browser encontrado na porta { $port }.
 # $port is a port number.
 routing-found-tor = Tor encontrado na porta { $port }.
 routing-no-tor = Nenhum Tor encontrado. Abra o Tor Browser ou inicie o tor.
-routing-bridges = Usar bridges
+routing-bridges = Usar pontes
 routing-multi-circuit = Multicircuito
-routing-bridges-none = Nenhuma bridge configurada.
+routing-bridges-none = Nenhuma ponte configurada.
 # $count is how many bridges are saved.
 routing-bridges-count = { $count ->
-    [one] { $count } bridge configurada
-    [many] { $count } de bridges configuradas
-   *[other] { $count } bridges configuradas
+    [one] { $count } ponte configurada
+   *[other] { $count } pontes configuradas
 }
-routing-obfs4-missing = Bridges obfs4 exigem o obfs4proxy instalado. Salvar vai falhar até ele estar disponível.
-routing-bridges-hint = Uma bridge por linha. obfs4 recomendado (contorna DPI). Fingerprint simples IP:porta também funciona para bridges privadas.
-routing-bridges-get = Obtenha bridges em bridges.torproject.org.
+routing-obfs4-missing = Pontes obfs4 exigem o obfs4proxy instalado. Não vai dar para salvar até ele estar disponível.
+routing-bridges-hint = Uma ponte por linha. Recomendamos obfs4 (contorna a DPI). Em pontes privadas também funciona o formato simples IP:porta com fingerprint.
+routing-bridges-get = Obtenha pontes em bridges.torproject.org.
 routing-apply-reconnect = Aplicar e reconectar
 routing-circuit-new-tip = Criar um novo circuito
 routing-circuit-new = Novo
 routing-circuits = Circuitos
 routing-circuit-active = Circuito ativo
-routing-circuits-external = Esse Tor constrói os circuitos. Novo dá a cada servidor um circuito novo.
+routing-circuits-external = Esse Tor constrói os circuitos. “Novo” dá a cada servidor um circuito novo.
 # Under the number of open circuits, which shows larger beside it. $count is that number.
 routing-circuits-active = { $count ->
     [one] circuito ativo
@@ -74,21 +73,20 @@ routing-circuits-active = { $count ->
 }
 # $hosts is how many relays and servers the circuits serve.
 routing-circuits-across = { $hosts ->
-    [one] em { $hosts } host. O circuito de cada um está nas informações dele.
-    [many] em { $hosts } de relays e servidores. O circuito de cada um está nas informações dele.
+    [one] em { $hosts } servidor. O circuito de cada um está nas informações dele.
    *[other] em { $hosts } relays e servidores. O circuito de cada um está nas informações dele.
 }
 routing-circuit-building = Construindo circuito…
 # $error is the reason, as the network gave it.
 routing-circuit-failed = Falhou: { $error }
 routing-circuit-none = Nenhum circuito ativo.
-routing-hop-guard = Guard
-routing-hop-middle = Middle
-routing-hop-exit = Exit
+routing-hop-guard = Guarda
+routing-hop-middle = Intermediário
+routing-hop-exit = Saída
 routing-hop-onion = Onion
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Ponto de encontro
 # A circuit hop that is also a bridge. $position is the hop's name, like Guard.
-routing-hop-bridge = { $position } · Bridge
+routing-hop-bridge = { $position } · Ponte
 
 ## I2P
 
@@ -125,14 +123,14 @@ routing-outproxies-max = Você pode adicionar até { $count } outproxies.
 routing-foot = Funciona com i2pd ou Java I2P com o SAM ativado.
 routing-health-untried = Não testado
 # $minutes is a whole number of minutes.
-routing-health-resting = Em pausa { $minutes }min
+routing-health-resting = Em pausa { $minutes } min
 routing-health-failing = Falhando
 routing-health-ok = OK
 # $ports is a list of port numbers, like "80, 443".
 routing-health-ok-except = OK, exceto a porta { $ports }
 # $ports is a list of port numbers, like "80, 443".
 routing-health-refuses = Recusa a porta { $ports }
-routing-health-unreached = Ainda não alcançado
+routing-health-unreached = Ainda sem contato
 
 ## The line over the chat list while the network holds traffic back. The pane is narrow, so
 ## these are short.
@@ -148,28 +146,28 @@ routing-notice-tor-failed = O Tor não conseguiu conectar.
 # $network is the network's name, like Tor or I2P.
 routing-notice-not-starting = { $network } não está iniciando.
 routing-notice-unnamed-not-starting = A rede não está iniciando.
-routing-notice-stranded = Somente I2P está ativado e nenhum dos seus relays está no I2P.
+routing-notice-stranded = O modo Somente I2P está ativado e nenhum dos seus relays está no I2P.
 routing-notice-no-outproxy = Nenhum outproxy está acessível no momento.
 
 ## Routing's popups, toasts and notes
 
 routing-new-address-toast = Novo endereço I2P em uso.
 routing-port-auto = Auto
-routing-i2p-only-ask = Ativar somente I2P?
+routing-i2p-only-ask = Ativar Somente I2P?
 routing-i2p-only-ask-text = Nenhum dos seus relays está no I2P. Ativar Somente I2P mesmo assim?
 routing-i2p-only-ask-confirm = Ativar
 # $name is the outproxy's name.
 routing-outproxy-remove-ask = Remover { $name }?
 routing-outproxy-remove-text = O Vector deixa de usar este outproxy.
 routing-outproxies-reset-ask = Usar os outproxies integrados?
-routing-outproxies-reset-own = Seus próprios outproxies são removidos.
+routing-outproxies-reset-own = Seus outproxies serão removidos.
 routing-outproxies-reset-order = A ordem integrada volta.
 routing-address-copied = Endereço copiado
 # $port is a port number.
 routing-no-router = Nenhum roteador I2P respondeu na porta { $port }.
 routing-switch-i2p-ask = Mudar para o I2P?
 # $reason is why the router check failed, in one or more sentences.
-routing-switch-i2p-text = { $reason } mudar mesmo assim?
+routing-switch-i2p-text = { $reason } Mudar mesmo assim?
 routing-switch = Mudar
 routing-keep-realtime-ask = Manter sua sessão do Mini App?
 # $network is the network's name, like Tor or I2P.
@@ -178,18 +176,18 @@ routing-keep-realtime-text = Ela se conecta diretamente, fora do { $network }.
 routing-keep-realtime-end = Encerre-a para manter tudo no { $network }.
 routing-keep = Manter
 routing-end = Encerrar
-routing-bridges-add-apply = Adicione linhas de bridge e depois Aplique.
-routing-bridges-add-save = Adicione linhas de bridge e depois Salve.
-routing-bridges-enabling = Ativando bridges, reconectando…
-routing-bridges-disabling = Desativando bridges, reconectando…
+routing-bridges-add-apply = Adicione linhas de ponte e depois escolha Aplicar.
+routing-bridges-add-save = Adicione linhas de ponte e depois escolha Salvar.
+routing-bridges-enabling = Ativando pontes, reconectando…
+routing-bridges-disabling = Desativando pontes, reconectando…
 routing-bridges-applying = Aplicando e reconectando…
 routing-bridges-saving = Salvando…
-routing-bridges-enabled = Bridges ativadas. Tor reconectado.
-routing-bridges-disabled = Bridges desativadas. Tor reconectado diretamente.
-routing-bridges-on = Bridges ativadas. O Tor vai conectar por elas.
-routing-bridges-off = Bridges desativadas. O Tor vai conectar diretamente.
-routing-bridges-saved = Bridges salvas. O Tor vai usá-las.
-routing-bridges-applied = Bridges aplicadas. Tor reconectado.
+routing-bridges-enabled = Pontes ativadas. Tor reconectado.
+routing-bridges-disabled = Pontes desativadas. Tor reconectado diretamente.
+routing-bridges-on = Pontes ativadas. O Tor vai conectar por elas.
+routing-bridges-off = Pontes desativadas. O Tor vai conectar diretamente.
+routing-bridges-saved = Pontes salvas. O Tor vai usá-las.
+routing-bridges-applied = Pontes aplicadas. Tor reconectado.
 routing-port-range = Digite uma porta de 1 a 65535.
 
 ## Why a network change was refused
@@ -202,4 +200,4 @@ routing-save-failed = Não foi possível salvar a escolha de rede. Ela vale até
 routing-alias-needs-network = Use Tor ou I2P para verificar este endereço.
 routing-alias-own-relays = O Vector consulta isso apenas para os seus próprios relays.
 routing-tor-before-login = O Tor só pode ser ativado aqui antes de entrar.
-routing-circuit-timeout = Tempo esgotado ao construir/ler o circuito (20s)
+routing-circuit-timeout = Tempo esgotado ao construir/ler o circuito (20 s)

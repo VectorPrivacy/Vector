@@ -172,7 +172,7 @@ settings-perf-rest-60 = 1 Minuto
 settings-perf-rest-300 = 5 Minutos
 settings-perf-rest-900 = 15 Minutos
 settings-perf-models = Modelos de fala e tradução
-settings-perf-models-soon = Descarregar logo
+settings-perf-models-soon = Liberar logo
 settings-perf-models-default = Equilibrado
 settings-perf-models-later = Manter carregados por mais tempo
 

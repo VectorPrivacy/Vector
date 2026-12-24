@@ -16,7 +16,7 @@ packs-add-failed = Pachetul nu a putut fi adăugat
 
 packs-equipped = Pachet activat
 
-packs-full-title = Locurile pentru pachete sunt pline!
+packs-full-title = Nu mai e loc pentru pachete!
 
 packs-full-text = Vector acceptă până la { $max } pachete active. Elimină unul pentru a adăuga altul.
 
@@ -68,7 +68,7 @@ packs-too-big-text = Această imagine nu a putut fi micșorată sub 256 KB. Înc
 
 packs-crop-too-big = Hopa! Prea mare după decupare!
 
-packs-crop-too-big-text = Decuparea în pătrat a recodat imaginea peste limita de 256 KB. Încearcă o versiune deja pătrată sau micșoreaz-o puțin înainte de adăugare.
+packs-crop-too-big-text = Decupată în pătrat, imaginea a trecut de limita de 256 KB. Încearcă o versiune deja pătrată sau micșoreaz-o puțin înainte de adăugare.
 
 packs-crop-too-big-title = Decuparea a depășit limita.
 
@@ -94,7 +94,7 @@ packs-emoji-large-title = Comprimă și reîncarcă.
 
 packs-emoji-unavailable = Hopa! Emoji indisponibil!
 
-packs-emoji-unavailable-text = Acest emoji a fost șters de gazda sa. Reîncărcarea o va remedia: șterge acest emoji, apoi încarcă-l din nou.
+packs-emoji-unavailable-text = Serverul care găzduia acest emoji l-a șters. Ca să rezolvi, șterge acest emoji, apoi încarcă-l din nou.
 
 packs-emoji-unavailable-title = Șterge-l și reîncarcă-l.
 
@@ -139,9 +139,9 @@ packs-deleting-emoji = Se șterge emoji-ul { $done } din { $total } de pe server
 packs-deleting-icon = Se șterge pictograma pachetului ({ $done } din { $total })…
 
 packs-deleting-orphans = { $count ->
-    [one] Se curăță { $count } fișier orfan…
-    [few] Se curăță { $count } fișiere orfane…
-   *[other] Se curăță { $count } de fișiere orfane…
+    [one] Se curăță { $count } fișier rămas…
+    [few] Se curăță { $count } fișiere rămase…
+   *[other] Se curăță { $count } de fișiere rămase…
 }
 
 packs-deleting-pack = Se elimină pachetul din Nostr…
@@ -150,7 +150,7 @@ packs-loading = Se încarcă pachetul…
 
 packs-unavailable = Pachet indisponibil
 
-packs-fetch-failed = Preluarea a eșuat
+packs-fetch-failed = Nu s-a putut încărca
 
 packs-untitled = Fără titlu
 

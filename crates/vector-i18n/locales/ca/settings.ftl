@@ -468,7 +468,7 @@ settings-perf-rest-60 = 1 minut
 settings-perf-rest-300 = 5 minuts
 settings-perf-rest-900 = 15 minuts
 settings-perf-models = Models de veu i de traducció
-settings-perf-models-soon = Descarrega aviat
+settings-perf-models-soon = Allibera aviat
 settings-perf-models-default = Equilibrat
 settings-perf-models-later = Mantén carregats més temps
 

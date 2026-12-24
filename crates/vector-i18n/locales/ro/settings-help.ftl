@@ -1,7 +1,7 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
 settings-help-start-menu = Meniul principal
-    .text = <b>Când este activat:</b> Profilul, Conversațiile, Marcajele, Mini Apps și Setările tale se află într-un Meniu principal care se deschide din rândul tău din partea de jos a barei laterale, alături de fixări pentru aplicațiile, conversațiile și locurile pe care le folosești cel mai des.<br><br><b>Când este dezactivat:</b> apar în bara laterală ca file, ca înainte.<br><br>Se aplică doar acestui dispozitiv.
+    .text = <b>Când este activat:</b> Profilul, Conversațiile, Marcajele, Mini Apps și Setările tale se află într-un Meniu principal care se deschide din rândul tău din partea de jos a barei laterale, alături de elementele fixate: aplicațiile, conversațiile și locurile pe care le folosești cel mai des.<br><br><b>Când este dezactivat:</b> apar în bara laterală ca file, ca înainte.<br><br>Se aplică doar acestui dispozitiv.
 
 settings-help-hide-rail = Ascunde bara comunităților
     .text = Când este activat, <b>bara comunităților și butonul ei de tragere sunt ascunse</b>, iar comunitățile tale apar în lista de conversații, sub filtrele <b>Toate</b>, <b>Mesaje</b>, <b>Comunități</b> și <b>Solicitări</b>.<br><br>Se aplică doar acestui dispozitiv.
@@ -13,7 +13,7 @@ settings-help-chat-bg = Fundal
     .text = Această funcție activează sau dezactivează imaginile de fundal din conversații (mesaje directe și comunități).<br><br>Se aplică doar anumitor teme.
 
 settings-help-time-suggestions = Sugestii de oră
-    .text = Când scrii o oră viitoare, ca <b>in 6 hours</b> sau <b>dec 25 at 8pm</b>, compozitorul se oferă să o trimită ca oră pe care fiecare o vede în propriul fus orar: o numărătoare inversă live sau data și ora de la ei.<br><br>Apasă <b>Tab</b> sau atinge sugestia pentru a o folosi; continuă să scrii pentru a o lăsa așa cum ai scris-o.
+    .text = Când scrii o oră viitoare, ca <b>in 6 hours</b> sau <b>dec 25 at 8pm</b>, caseta de mesaj se oferă să o trimită ca oră pe care fiecare o vede în propriul fus orar: o numărătoare inversă live sau data și ora de la ei.<br><br>Apasă <b>Tab</b> sau atinge sugestia pentru a o folosi; continuă să scrii pentru a o lăsa așa cum ai scris-o.
 
 settings-help-emoticons = Sugestii de emoticoane
     .text = Când este activat, emoticoanele text sugerează emoji-ul corespunzător pe măsură ce scrii:<br><br><b>:)</b> → 🙂&nbsp;&nbsp; <b>:D</b> → 😄&nbsp;&nbsp; <b>:P</b> → 😛&nbsp;&nbsp; <b>:3</b> → 😺<br><br>Dezactivează-l pentru a scrie emoticoane ca text simplu (de ex. <b>:3</b>) fără ca selectorul de emoji să te încurce.
@@ -37,7 +37,7 @@ settings-help-mute = Dezactivează sunetele notificărilor
     .text = Când este activat, Vector <b>nu va reda niciun sunet de notificare</b> pentru mesajele primite.<br><br>Vei primi în continuare notificări vizuale și insigne.
 
 settings-help-everyone = Dezactivează notificările @everyone
-    .text = Când este activat, mențiunile <b>@everyone</b> de la administratorii grupului <b>nu vor ocoli</b> setarea ta de dezactivare a sunetului grupului.<br><br>Implicit, notificările @everyone de la administratori te vor anunța chiar dacă grupul are sunetul dezactivat.
+    .text = Când este activat, mențiunile <b>@everyone</b> ale administratorilor grupului <b>nu mai trec</b> peste modul silențios al grupului.<br><br>Implicit, mențiunile @everyone ale administratorilor te anunță chiar dacă grupul este pe silențios.
 
 settings-help-notif-privacy = Confidențialitatea conținutului notificărilor
     .text = Controlează cât din mesaj apare în notificările sistemului (ecran de blocare, bannere).<br><br><b>Arată expeditorul și mesajul</b>: previzualizare completă.<br><b>Ascunde mesajul</b>: arată cine ți-a scris, nu ce.<br><b>Ascunde expeditorul</b>: arată mesajul, nu cine l-a trimis.<br><b>Ascunde expeditorul și mesajul</b>: un generic „Ai primit un mesaj”, fără să dezvăluie nimic.
@@ -46,31 +46,31 @@ settings-help-clock = Ceas descentralizat
     .text = Când este activat, Vector ține ora după releele tale Nostr, nu după acest dispozitiv. Cere ora de la până la opt dintre ele în fiecare oră și o folosește doar când cel puțin trei sunt de acord; altfel o păstrează pe cea a dispozitivului.<br><br>Un dispozitiv cu ceasul decalat trimite mesaje care par vechi de minute sau din viitor, vede la fel mesajele altora și este refuzat de serverele media care verifică ora.<br><br>Dezactivat: Vector folosește ceasul acestui dispozitiv așa cum este.
 
 settings-help-keep-media = Păstrează fișierele pe acest dispozitiv
-    .text = <b>Când este activat:</b> fiecare fișier primit este păstrat criptat pe acest dispozitiv, deci se deschide instant și nu se descarcă niciodată de două ori.<br><br><b>Când este dezactivat:</b> fișierele rămân în memorie cât timp Vector este deschis și se încarcă din nou după închidere. Unul prea mare pentru a fi ținut în memorie așteaptă o atingere, apoi este păstrat. Dezactivarea șterge ce a fost păstrat.
+    .text = <b>Când este activat:</b> fiecare fișier primit este păstrat criptat pe acest dispozitiv, deci se deschide instant și nu se descarcă niciodată de două ori.<br><br><b>Când este dezactivat:</b> fișierele rămân în memorie cât timp Vector este deschis și se încarcă din nou la următoarea deschidere. Unul prea mare pentru a fi ținut în memorie așteaptă o atingere, apoi este păstrat. Dezactivarea șterge ce a fost păstrat.
 
 settings-help-perf-pictures = Memorie pentru imagini
-    .text = Câte imagini decodate ține Vector pregătite, ca să apară imediat când derulezi înapoi la ele.<br><br><b>Economic</b>: circa 24 MB, eliberate după 20 de secunde în afara ecranului. Imaginile la care revii se decodează din nou.<br><b>Echilibrat</b>: circa 64 MB, eliberate după un minut.<br><b>Generos</b>: circa 160 MB, păstrate trei minute. Cel mai fluid în chaturile cu multe imagini.
+    .text = Câte imagini decodate ține Vector pregătite, ca să apară imediat când derulezi înapoi la ele.<br><br><b>Economic</b>: circa 24 MB, eliberate după 20 de secunde în afara ecranului. Imaginile la care revii se decodează din nou.<br><b>Echilibrat</b>: circa 64 MB, eliberate după un minut.<br><b>Generos</b>: circa 160 MB, păstrate trei minute. Cel mai fluid în conversațiile cu multe imagini.
 
 settings-help-perf-animations = Imagini animate
     .text = <b>Păstrează cadrele pregătite</b>: un GIF sau autocolant animat este decodat o dată, iar cadrele sunt păstrate (până la 24 MB fiecare), deci se redă aproape fără efort.<br><br><b>Decodează în timpul redării</b>: orice depășește 4 MB de cadre se redă direct din fișier, cu câteva cadre în avans. Mult mai puțină memorie, mai mult timp de procesor în timpul redării.
 
-settings-help-perf-rest = Animațiile se odihnesc după
+settings-help-perf-rest = Pauză la animații după
     .text = Imaginile și efectele animate se opresc după atât timp fără să atingi Vector și repornesc la următoarea mișcare.<br><br>Un timp mai scurt permite driverului grafic să elibereze mai repede memoria de lucru. Mesajele primite nu le trezesc.
 
 settings-help-perf-models = Modele de voce și traducere
-    .text = Cât timp rămân încărcate modelele de transcriere și traducere după ultima utilizare. Sunt mari, sute de megaocteți fiecare.<br><br><b>Descarcă rapid din memorie</b>: un sfert din timpul obișnuit; următoarea utilizare le reîncarcă.<br><b>Echilibrat</b>: un minut pentru transcriere, câteva minute pentru traducere.<br><b>Păstrează mai mult</b>: de zece ori mai mult, ca seriile de mesaje vocale sau traduceri să rămână instantanee.
+    .text = Cât timp rămân încărcate modelele de transcriere și traducere după ultima utilizare. Sunt mari, sute de megaocteți fiecare.<br><br><b>Eliberează repede</b>: un sfert din timpul obișnuit; următoarea utilizare le reîncarcă.<br><b>Echilibrat</b>: un minut pentru transcriere, câteva minute pentru traducere.<br><b>Păstrează mai mult</b>: de zece ori mai mult, ca seriile de mesaje vocale sau traduceri să rămână instantanee.
 
-settings-help-strip-tracking = Elimină markerii de urmărire
-    .text = Când este activat, Vector <b>elimină automat markerii de urmărire</b> din URL-uri înainte de a le afișa sau trimite.<br><br>Îți reduce amprenta și îți sporește confidențialitatea fără pierderi de funcționalitate; dezactivează-l doar dacă știi ce faci.
+settings-help-strip-tracking = Elimină codurile de urmărire
+    .text = Când este activat, Vector <b>elimină automat codurile de urmărire</b> din linkuri înainte de a le afișa sau trimite.<br><br>Îți reduce amprenta și îți sporește confidențialitatea fără pierderi de funcționalitate; dezactivează-l doar dacă știi ce faci.
 
 settings-help-minimize-to-tray = Minimizează în bara de sistem
-    .text = Când este activat, închiderea ferestrei <b>ascunde Vector în bara de sistem</b> în loc să îl închidă. Rulează în continuare: mesajele sosesc, notificările apar și apelurile sună, iar fereastra nu desenează nimic.<br><br>Apasă pictograma din bara de sistem ca să revină imediat, deja la zi.<br><br>Dezactivat: închiderea ferestrei închide Vector.
+    .text = Când este activat, închiderea ferestrei <b>ascunde Vector în bara de sistem</b> în loc să îl închidă. Rulează în continuare: mesajele sosesc, notificările apar și apelurile sună, iar fereastra nu consumă nimic.<br><br>Apasă pictograma din bara de sistem ca să revină imediat, deja la zi.<br><br>Dezactivat: închiderea ferestrei închide Vector.
 
 settings-help-private-clipboard = Clipboard privat
     .text = Când este activat, un fișier copiat în Vector <b>rămâne în memoria Vector</b>: lipește-l în orice conversație de aici și ajunge cu numele și tipul lui, fără să atingă vreodată discul.<br><br>Alte aplicații nu îl pot lipi cât timp este activ.<br><br>Dezactivat: fișierele copiate ajung în clipboardul sistemului ca fișiere reale, deci pot fi lipite în orice aplicație, Finder sau Explorer. Asta scrie o copie temporară pe disc, ștearsă la următoarea deschidere a Vector.
 
 settings-help-send-typing = Trimite indicatorii de scriere
-    .text = Când este activat, Vector <b>își anunță contactele când scrii</b> un mesaj pentru ele.<br><br>Dezactivează-l dacă preferi să scrii fără ca ceilalți să știe că redactezi un mesaj.
+    .text = Când este activat, Vector <b>își anunță contactele când scrii</b> un mesaj pentru ele.<br><br>Dezactivează-l dacă preferi ca ele să nu știe.
 
 settings-help-proxy-media = Previzualizări și fișiere media prin proxy
     .text = Preia previzualizările linkurilor și fiecare descărcare (avatare, bannere, emoji personalizate, GIF-uri, imagini postate ca linkuri, atașamente, fundaluri, sigle de comunități, mini apps) prin serverul tău Magnitude, nu de pe acest dispozitiv. Doar releele tale Nostr și serverele proprii Vector sunt contactate direct.<br><br>Un fișier încărcat direct este o cerere de la adresa <b>ta</b> către cel care îl găzduiește; prin Magnitude, aceștia văd serverul. Necesită un server Magnitude în lista ta Blossom care oferă această funcție.<br><br>Pe Tor sau I2P, o previzualizare de link fără server Magnitude care să o preia se încarcă prin acea rețea.<br><br>Dezactivat: totul se încarcă direct din sursă.
@@ -78,11 +78,11 @@ settings-help-proxy-media = Previzualizări și fișiere media prin proxy
 settings-help-tor-multi-circuit = Circuite multiple
     .text = Fiecare releu și server media primește propriul circuit Tor. Niciun nod de ieșire nu vede toate serverele pe care le folosești, iar un circuit lent încetinește doar conexiunea care îl folosește.<br><br>Dezactivează-l pentru a trimite totul printr-un singur circuit comun, ca un VPN: mai puține circuite de construit și un singur nod de ieșire pentru tot traficul tău.
 
-settings-help-tor-external = Folosește Tor deja pornit
-    .text = Vector se conectează printr-un Tor care rulează deja pe acest dispozitiv, în loc să pornească unul propriu: <b>Tor Browser</b> (portul 9150) sau <b>tor</b> ori <b>Orbot</b> (portul 9050). Pornește instant și folosește bridge-urile acelui Tor.<br><br>Vector are încredere în orice răspunde pe acest port. Lasă portul gol pentru a-l găsi automat.
+settings-help-tor-external = Folosește Tor-ul deja pornit
+    .text = Vector se conectează printr-un Tor care rulează deja pe acest dispozitiv, în loc să pornească unul propriu: <b>Tor Browser</b> (portul 9150) sau <b>tor</b> ori <b>Orbot</b> (portul 9050). Pornește instant și folosește punțile acelui Tor.<br><br>Vector are încredere în orice răspunde pe acest port. Lasă portul gol pentru a-l găsi automat.
 
-settings-help-tor-bridges = Folosește bridge-uri
-    .text = Bridge-urile sunt relee Tor private, care nu sunt listate public, deci o rețea care blochează Tor nu le poate bloca la fel de ușor.<br><br>Activează-l dacă Tor nu se conectează de unde ești, apoi lipește liniile de bridge de la <b>bridges.torproject.org</b>. Le poți configura înainte de a trece la Tor.
+settings-help-tor-bridges = Folosește punți
+    .text = Punțile sunt relee Tor private, care nu sunt listate public, deci o rețea care blochează Tor nu le poate bloca la fel de ușor.<br><br>Activează opțiunea dacă Tor nu se conectează de unde ești, apoi lipește liniile de punți de la <b>bridges.torproject.org</b>. Le poți configura înainte de a trece la Tor.
 
 settings-help-i2p-router = Router I2P
     .text = Vector folosește routerul I2P care rulează deja pe acest dispozitiv, prin puntea sa SAM.<br><br>În i2pd, setează <b>[sam] enabled = true</b>. În Java I2P, pornește <b>puntea de aplicații SAM</b>. Pe Android, activează <b>SAM</b> în aplicația i2pd, unde este oprit implicit.<br><br>Pentru un router de pe alt computer, redirecționează portul său SAM către acesta, de exemplu prin SSH.<br><br>Vector are încredere în orice răspunde pe acest port. Alte aplicații care pot ajunge la routerul tău pot folosi adresa I2P a Vector.
@@ -117,14 +117,14 @@ settings-help-auto-download-limit = Limită de descărcare automată
 settings-help-video-quality = Calitatea video
     .text = Cât micșorează Vector videoclipurile pe care le trimiți. Videoclipurile mai mici se trimit mai repede și rulează fluent pe telefoane mai vechi.<br><br><b>Mic</b> se încadrează în 540p, <b>Echilibrat</b> și <b>Mare</b> în 720p, toate la maximum 30 fps. Un video deja suficient de mic se trimite ca atare.<br><br><b>Original</b> nu comprimă niciodată, iar opțiunea Comprimă nu mai apare.
 
-settings-help-clear-storage = Șterge spațiul de stocare
+settings-help-clear-storage = Golește spațiul de stocare
     .text = Șterge fișierele descărcate și trimise pe care Vector le-a păstrat în cache pe acest dispozitiv, pentru a elibera spațiu.<br><br>Mesajele tale rămân. Atașamentele pot fi descărcate din nou mai târziu dacă mai sunt disponibile de la expeditor.
 
 settings-help-encryption = Criptare locală
-    .text = Îți protejează mesajele și cheile dacă dispozitivul este pierdut sau furat.<br><br>Dezactivarea accelerează pornirea aplicației, dar stochează datele ca text simplu.
+    .text = Îți protejează mesajele și cheile dacă dispozitivul este pierdut sau furat.<br><br>Dezactivarea accelerează pornirea aplicației, dar stochează datele necriptate.
 
 settings-help-unlock-method = Metodă de deblocare
-    .text = Datele tale locale sunt mereu criptate. Aceasta alege ce le deblochează:<br><br><b>Biometria</b> folosește securitatea dispozitivului (amprentă, față sau PIN-ul dispozitivului) cu o cheie ținută în hardware.<br><br><b>PIN sau parolă</b> folosește o credențială pe care o scrii și o ții minte.
+    .text = Datele tale locale sunt mereu criptate. Aceasta alege ce le deblochează:<br><br><b>Biometria</b> folosește securitatea dispozitivului (amprentă, față sau PIN-ul dispozitivului) cu o cheie ținută în hardware.<br><br><b>PIN sau parolă</b> folosește ceva ce ții minte și introduci.
 
 settings-help-auto-lock = Blocare automată
     .text = Blochează Vector după acest timp de neutilizare, apoi cere din nou PIN-ul sau parola. Contează și timpul petrecut în afara Vector.<br><br>Blocarea șterge din memorie cheile și mesajele decriptate. Până deblochezi, notificările spun doar că a sosit ceva.<br><br>Vector nu se blochează niciodată în timpul unui apel, al unei înregistrări, al unei încărcări sau cât alegi un fișier.

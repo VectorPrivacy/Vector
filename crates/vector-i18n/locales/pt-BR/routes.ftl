@@ -2,7 +2,7 @@
 
 route-connecting = Conectando
 route-blocked = Bloqueado
-route-off-i2p-only = Desativado em somente I2P
+route-off-i2p-only = Desativado em Somente I2P
 route-unreachable = Inacessível
 # $network is the network's name, like Tor or I2P.
 route-needs = Precisa do { $network }
@@ -20,9 +20,9 @@ route-no-443-i2p = Este servidor não usa a porta 443, então não pode usar um 
 route-no-443-saved = Este servidor não usa a porta 443, então este endereço não é usado.
 route-built-in = Integrado ao Vector.
 # $host is the server's address, like relay.example.com.
-route-checked = Verificado. Ele atende { $host }.
+route-checked = Verificado. Leva a { $host }.
 # $host is the server's address, like relay.example.com.
-route-check-failed = Este endereço não atende { $host }. O Vector não vai usá-lo.
+route-check-failed = Este endereço não leva a { $host }. O Vector não vai usá-lo.
 # $network is the network's name, like Tor or I2P.
 route-unchecked = Ainda não verificado. O Vector verifica quando o { $network } conectar.
 route-save = Salvar

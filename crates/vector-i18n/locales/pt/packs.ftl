@@ -7,9 +7,9 @@ packs-emoji-rename = Mudar o nome do emoji
 packs-emoji-delete = Eliminar emoji
 packs-remove-failed = Não foi possível remover o pacote
 packs-add-failed = Não foi possível adicionar o pacote
-packs-equipped = Pacote equipado
-packs-full-title = Espaços de pacotes cheios!
-packs-full-text = O Vector suporta até { $max } pacotes equipados. Remova um para adicionar outro.
+packs-equipped = Pacote adicionado
+packs-full-title = Não cabem mais pacotes!
+packs-full-text = O Vector suporta até { $max } pacotes ativos. Remova um para adicionar outro.
 packs-full-hint = Remova primeiro um pacote.
 packs-name-placeholder = Nome do pacote
 packs-save = Guardar pacote
@@ -34,8 +34,8 @@ packs-crop-failed = Ups! Não foi possível recortar!
 packs-too-big = Ups! Tamanho excedido!
 packs-too-big-text = Não foi possível reduzir esta imagem abaixo de 256 KB. Tente uma mais pequena ou mais simples.
 packs-crop-too-big = Ups! Demasiado grande após o recorte!
-packs-crop-too-big-text = Recortar isto em quadrado voltou a codificá-lo acima do limite de 256 KB. Tente uma versão já quadrada ou reduza-a um pouco antes de adicionar.
-packs-crop-too-big-title = O recorte ultrapassou o limite.
+packs-crop-too-big-text = Ao recortar em quadrado, a imagem passou o limite de 256 KB. Tente uma versão já quadrada ou reduza-a um pouco antes de a adicionar.
+packs-crop-too-big-title = O recorte fê-la passar do limite.
 packs-bad-format = Ups! Formato não suportado!
 packs-bad-format-text = Use PNG, JPG, GIF ou WebP.
 packs-unreadable = Ups! Não foi possível ler!
@@ -50,7 +50,7 @@ packs-emoji-large = Ups! Emoji demasiado grande!
 packs-emoji-large-text = Este emoji excede o limite de 1 MB, por isso não pode ser usado. Comprima-o para menos de 1 MB, elimine este e carregue a versão mais pequena.
 packs-emoji-large-title = Comprima e volte a carregar.
 packs-emoji-unavailable = Ups! Emoji indisponível!
-packs-emoji-unavailable-text = Este emoji foi eliminado pelo seu anfitrião. Voltar a carregá-lo resolve: elimine este emoji e carregue-o de novo.
+packs-emoji-unavailable-text = O servidor que alojava este emoji eliminou-o. Para resolver, elimine este emoji e volte a carregá-lo.
 packs-emoji-unavailable-title = Elimine e volte a carregar.
 packs-need-emoji = Ups! Adicione primeiro um emoji!
 packs-need-emoji-text = Um pacote precisa de pelo menos um emoji. Adicione um para o guardar ou elimine-o para descartar o rascunho.
@@ -62,7 +62,7 @@ packs-save-failed = Não foi possível guardar o pacote
 packs-save-failed-text = Os seus emojis estão seguros, nada se perdeu. Um envio não terminou (normalmente uma falha passageira da rede). Toque em Concluído para tentar novamente.
 packs-save-failed-title = O seu progresso está seguro.
 packs-discard-title = Descartar este pacote?
-packs-discard-text = Este pacote nunca foi guardado. Os emojis que adicionou perder-se-ão.
+packs-discard-text = Este pacote nunca foi guardado. Os emojis que adicionou vão perder-se.
 packs-delete-title = Eliminar este pacote?
 packs-delete-text = Esta ação remove permanentemente os ficheiros de emoji dos seus servidores de média e o pacote do Nostr. Não pode ser anulada.
 packs-deleting = A eliminar pacote
@@ -76,15 +76,13 @@ packs-deleting-nostr = A remover do Nostr…
 packs-deleting-emoji = A eliminar o emoji { $done } de { $total } dos servidores de média…
 packs-deleting-icon = A eliminar o ícone do pacote ({ $done } de { $total })…
 packs-deleting-orphans = { $count ->
-    [0] A limpar { $count } ficheiros órfãos…
-    [one] A limpar { $count } ficheiro órfão…
-    [many] A limpar { $count } de ficheiros órfãos…
-   *[other] A limpar { $count } ficheiros órfãos…
+    [one] A limpar { $count } ficheiro que sobrou…
+   *[other] A limpar { $count } ficheiros que sobraram…
 }
 packs-deleting-pack = A remover o pacote do Nostr…
 packs-loading = A carregar pacote…
 packs-unavailable = Pacote indisponível
-packs-fetch-failed = Falha ao obter
+packs-fetch-failed = Não foi possível carregar
 packs-untitled = Sem título
 packs-empty = Pacote vazio
 packs-removing = A remover…

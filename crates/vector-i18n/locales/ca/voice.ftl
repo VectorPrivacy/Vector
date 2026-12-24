@@ -8,8 +8,8 @@ voice-volume = Volum
 
 voice-server-mute = Silencia al servidor
 voice-server-unmute = Activa el so al servidor
-voice-server-deafen = Ensordeix al servidor
-voice-server-undeafen = Torna l’oïda al servidor
+voice-server-deafen = Treu el so al servidor
+voice-server-undeafen = Torna el so al servidor
 voice-move-to = Mou a { $channel }
 voice-disconnect = Desconnecta
 
@@ -19,8 +19,8 @@ voice-sharing-their-screen = Compartint la seva pantalla
 voice-camera-on = Càmera encesa
 voice-muted = Silenciat
 voice-muted-by-mod = Silenciat per un moderador
-voice-deafened = Ensordit
-voice-deafened-by-mod = Ensordit per un moderador
+voice-deafened = Sense so
+voice-deafened-by-mod = Un moderador li ha tret el so
 voice-live = En directe
 voice-you = Tu
 voice-stage-compact = Mostra només les cares
@@ -41,8 +41,8 @@ voice-show-their-screen = Mostra la seva pantalla
 
 voice-mute-key = Silencia ({ $key })
 voice-unmute-key = Activa el so ({ $key })
-voice-deafen-key = Ensordeix ({ $key })
-voice-undeafen-key = Torna l’oïda ({ $key })
+voice-deafen-key = Treu el so ({ $key })
+voice-undeafen-key = Torna el so ({ $key })
 voice-camera-turn-off = Apaga la càmera
 voice-camera-turn-on = Encén la càmera
 voice-screen-stop = Deixa de compartir la pantalla

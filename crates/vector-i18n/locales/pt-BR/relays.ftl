@@ -14,7 +14,7 @@ relay-add = Adicionar
 # $seconds is a whole number of seconds.
 relay-seconds-ago = há { $seconds } s
 # $minutes is a whole number of minutes.
-relay-minutes-ago = há { $minutes }min
+relay-minutes-ago = há { $minutes } min
 relay-no-activity = Nenhuma atividade registrada ainda
 relay-enable = Ativar
 relay-disable = Desativar

@@ -84,10 +84,10 @@ go-message-missing = Essa mensagem não está neste dispositivo
 
 community-channel-invite = Convidar pessoas
 community-channel-edit = Editar canal
-community-channel-chat = Abrir chat
+community-channel-chat = Abrir conversa
 # $category is the category's name.
 community-add-channel-to = Adicionar um canal em { $category }
-community-chat-options = Opções do chat
+community-chat-options = Opções da conversa
 community-details-hide = Ocultar detalhes
 community-details-show = Mostrar detalhes
 # $count is how many members the community has.

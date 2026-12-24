@@ -20,7 +20,7 @@ oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFracti
 
 oldwallet-qr = Cod QR
 
-oldwallet-codes = Coduri primite în chaturi
+oldwallet-codes = Coduri primite în conversații
 
 oldwallet-codes-hint = Poate au fost deja folosite. Folosește unul în MyPIVXWallet, la Promos.
 

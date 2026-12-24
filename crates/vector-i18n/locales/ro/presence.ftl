@@ -10,7 +10,7 @@ presence-invisible = Invizibil
 
 presence-offline = Offline
 
-presence-dnd-hint = Dezactivează notificările și apelurile
+presence-dnd-hint = Oprește notificările și apelurile
 
 presence-invisible-hint = Vei apărea offline
 
@@ -97,11 +97,11 @@ settings-presence-listening-hint = Doar aplicații de muzică
 
 settings-presence-playing-hint = Jocuri și Mini Apps
 
-settings-presence-voice-hint = Numele canalului doar pentru membrii lui
+settings-presence-voice-hint = Numele canalului apare doar membrilor lui
 
 settings-presence-dmcall-hint = Nu spune niciodată cu cine
 
-settings-presence-dot-note = Punctul tău de stare le este mereu vizibil.
+settings-presence-dot-note = Ei văd mereu punctul tău de stare.
 
 settings-help-presence = Cine îți vede starea
 
@@ -115,9 +115,9 @@ settings-help-presence-device = Dispozitivul tău
 
 settings-help-presence-device-text = Le arată celor care îți pot vedea starea dacă ești pe desktop, mobil sau web. Dezactivează ca să păstrezi asta pentru tine.
 
-presence-hide-from = Ascunde-mi starea de el
+presence-hide-from = Ascunde starea mea de această persoană
 
-presence-show-to = Arată-i starea mea
+presence-show-to = Arată-i acestei persoane starea mea
 
 presence-community = Starea ta aici
 

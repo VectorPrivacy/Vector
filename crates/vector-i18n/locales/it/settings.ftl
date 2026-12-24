@@ -166,7 +166,7 @@ settings-perf-rest-60 = 1 minuto
 settings-perf-rest-300 = 5 minuti
 settings-perf-rest-900 = 15 minuti
 settings-perf-models = Modelli vocali e di traduzione
-settings-perf-models-soon = Scarica presto
+settings-perf-models-soon = Libera presto
 settings-perf-models-default = Equilibrato
 settings-perf-models-later = Tieni caricati più a lungo
 
@@ -306,7 +306,7 @@ settings-signer-reauthorized = Firmatario autorizzato di nuovo.
 settings-signer-not-offline = Questo non è un account con firmatario offline.
 settings-signer-app-missing = Nessuna app di firma compatibile è installata. Installa Amber e riprova.
 settings-signer-other-identity = Il firmatario ha restituito un'identità diversa da quella di questo account. Esci e aggiungi di nuovo l'account per usare un'altra identità.
-settings-encryption = Cifratura locale
+settings-encryption = Crittografia locale
 settings-change-password = Cambia password
 settings-change-pin = Cambia PIN
 settings-change = Cambia

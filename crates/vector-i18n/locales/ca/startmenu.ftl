@@ -54,8 +54,8 @@ start-view-list = Llista
 start-view-grid = Quadrícula
 start-mute = Silencia
 start-unmute = Activa el so
-start-deafen = Ensordeix
-start-undeafen = Torna l’oïda
+start-deafen = Treu el so
+start-undeafen = Torna el so
 start-input-device = Dispositiu d’entrada
 start-output-device = Dispositiu de sortida
 

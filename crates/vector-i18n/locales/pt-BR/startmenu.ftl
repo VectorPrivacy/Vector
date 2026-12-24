@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 start-accounts = Contas
 start-profile = Perfil
-start-chat = Chat
+start-chat = Conversas
 start-bookmarks = Favoritos
 start-miniapps = Mini Apps
 start-settings = Configurações

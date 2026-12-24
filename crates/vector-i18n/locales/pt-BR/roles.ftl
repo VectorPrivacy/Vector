@@ -28,13 +28,13 @@ roles-perm-view-audit-log = Ver registro de auditoria
 roles-perm-kick = Expulsar membros
     .desc = Remover membros abaixo do seu cargo. Um membro expulso pode voltar.
 roles-perm-ban = Banir membros
-    .desc = Banir membros abaixo do seu cargo, silenciando-os e cortando o acesso de vez.
+    .desc = Banir membros abaixo do seu cargo: eles não podem mais escrever e perdem o acesso de vez.
 roles-perm-manage-messages = Gerenciar mensagens
     .desc = Ocultar mensagens de membros abaixo do seu cargo.
 roles-perm-pin = Fixar mensagens
     .desc = Fixar mensagens em um canal para todos verem.
 roles-perm-timeout = Castigar membros
-    .desc = Colocar de castigo membros abaixo do seu cargo, impedindo-os de participar por um tempo.
+    .desc = Deixar de castigo por um tempo membros abaixo do seu cargo.
 roles-perm-manage-nicknames = Gerenciar apelidos
     .desc = Alterar os apelidos de membros abaixo do seu cargo.
 roles-perm-view-channels = Ver canais
@@ -58,9 +58,9 @@ roles-perm-video = Vídeo
 roles-perm-priority = Voz prioritária
     .desc = Ter a voz ouvida acima das demais enquanto fala.
 roles-perm-mute = Silenciar membros
-    .desc = Silenciar o microfone de membros abaixo do seu cargo nas chamadas.
+    .desc = Silenciar membros abaixo do seu cargo nas chamadas.
 roles-perm-deafen = Ensurdecer membros
-    .desc = Desativar o áudio de membros abaixo do seu cargo nas chamadas.
+    .desc = Ensurdecer membros abaixo do seu cargo nas chamadas.
 roles-perm-move = Mover membros
     .desc = Mover membros abaixo do seu cargo entre chamadas.
 roles-perm-mention-everyone = Mencionar @everyone
@@ -125,11 +125,11 @@ roles-access = Acesso
 roles-access-every-channel = Todos os canais
 # A choice scoping a new role to one private channel. $channel is its name, after its # sign.
 roles-access-only = Somente #{ $channel }
-roles-access-hint = Um cargo restrito a um canal privado é a lista de acesso desse canal: ter o cargo é o que permite alguém ler lá. Isso não pode ser alterado depois que o cargo existe.
+roles-access-hint = Um cargo de um canal privado controla o acesso a esse canal: só quem tem o cargo pode ler. Isso não pode ser alterado depois de criar o cargo.
 # $channel is the private channel's name, after its # sign.
-roles-access-scoped = Somente #{ $channel }. Ter este cargo é o que permite alguém ler esse canal.
+roles-access-scoped = Somente #{ $channel }: quem tem este cargo pode ler o canal.
 roles-access-everywhere = Todos os canais.
-roles-permissions-lede = Você só pode ativar permissões que você mesmo tem.
+roles-permissions-lede = Você só pode ativar permissões que também tem.
 roles-all-hold = Todos já têm este cargo.
 roles-no-matches = Nenhum resultado.
 roles-cancel = Cancelar
@@ -153,8 +153,8 @@ roles-delete-title = Excluir cargo
 # $name is the role's name; $holders is how many members hold it.
 roles-delete-text = { $holders ->
     [0] Excluir { $name }? Isso não pode ser desfeito.
-    [one] Excluir { $name }? O membro que o tem perde as permissões dele. Isso não pode ser desfeito.
-   *[other] Excluir { $name }? Os { $holders } membros que o têm perdem as permissões dele. Isso não pode ser desfeito.
+    [one] Excluir { $name }? O membro que tem esse cargo perde as permissões dele. Isso não pode ser desfeito.
+   *[other] Excluir { $name }? Os { $holders } membros que têm esse cargo perdem as permissões dele. Isso não pode ser desfeito.
 }
 roles-switch-title = Mudar para os novos cargos
 roles-switch-text = Adiciona @everyone, permissões de canal e exclusão de cargos. Todos os cargos são mantidos. Membros em um Vector mais antigo mantêm os cargos de antes da mudança e não verão as alterações seguintes até atualizarem.

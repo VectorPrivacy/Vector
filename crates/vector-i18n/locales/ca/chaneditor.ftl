@@ -26,7 +26,7 @@ channel-editor-section-targets = Rols i membres
 channel-editor-section-perm-channel = Canal
     .keys = veure enviar fils adjuntar fitxers reaccions historial gestionar missatges amagar
 channel-editor-section-perm-voice = Veu
-    .keys = connectar parlar vídeo prioritat silenciar ensordir moure aïllar
+    .keys = connectar parlar vídeo prioritat silenciar ensordir treure el so moure aïllar
 
 ## Permisos
 
@@ -54,7 +54,7 @@ channel-editor-perm-priority = Orador prioritari
     .desc = Abaixar el volum dels altres mentre parla.
 channel-editor-perm-mute = Silenciar membres
     .desc = Silenciar els altres a la trucada.
-channel-editor-perm-deafen = Ensordir membres
+channel-editor-perm-deafen = Treure el so a membres
     .desc = Evitar que els altres sentin la trucada.
 channel-editor-perm-move = Moure membres
     .desc = Moure els altres entre trucades.

@@ -56,7 +56,7 @@ routing-visit-tor = Vizitează torproject.org
 
 routing-use = Folosește { $network }
 
-routing-tor-external = Folosește Tor care rulează
+routing-tor-external = Folosește Tor-ul deja pornit
 
 routing-save = Salvează
 
@@ -72,7 +72,7 @@ routing-no-tor = Tor nu a fost găsit. Deschide Tor Browser sau pornește tor.
 
 routing-bridges = Folosește punți
 
-routing-multi-circuit = Multi-circuit
+routing-multi-circuit = Circuite multiple
 
 routing-bridges-none = Nicio punte configurată.
 
@@ -82,7 +82,7 @@ routing-bridges-count = { $count ->
    *[other] { $count } de punți configurate
 }
 
-routing-obfs4-missing = Punțile obfs4 necesită obfs4proxy instalat. Salvarea va eșua până devine disponibil.
+routing-obfs4-missing = Punțile obfs4 necesită obfs4proxy instalat. Nu vei putea salva până nu este disponibil.
 
 routing-bridges-hint = O punte pe linie. Se recomandă obfs4 (ocolește DPI). Formatul simplu IP:port amprentă funcționează și pentru punți private.
 
@@ -98,7 +98,7 @@ routing-circuits = Circuite
 
 routing-circuit-active = Circuit activ
 
-routing-circuits-external = Tor-ul acela construiește circuitele. „Nou” dă fiecărui server unul proaspăt.
+routing-circuits-external = Acel Tor construiește circuitele. „Nou” îi dă fiecărui server unul nou.
 
 routing-circuits-active = { $count ->
     [one] circuit activ
@@ -107,7 +107,7 @@ routing-circuits-active = { $count ->
 }
 
 routing-circuits-across = { $hosts ->
-    [one] pe { $hosts } gazdă. Circuitul fiecăreia se află în informațiile ei.
+    [one] pe { $hosts } server. Circuitul fiecăruia se află în informațiile lui.
     [few] pe { $hosts } relee și servere. Circuitul fiecăruia se află în informațiile lui.
    *[other] pe { $hosts } de relee și servere. Circuitul fiecăruia se află în informațiile lui.
 }
@@ -120,13 +120,13 @@ routing-circuit-none = Niciun circuit activ.
 
 routing-hop-guard = Gardă
 
-routing-hop-middle = Mijloc
+routing-hop-middle = Intermediar
 
 routing-hop-exit = Ieșire
 
 routing-hop-onion = Onion
 
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Punct de întâlnire
 
 routing-hop-bridge = { $position } · Punte
 
@@ -200,7 +200,7 @@ routing-health-ok-except = OK, nu pe portul { $ports }
 
 routing-health-refuses = Refuză portul { $ports }
 
-routing-health-unreached = Încă neatins
+routing-health-unreached = Încă necontactat
 
 routing-notice-router-unreachable = Routerul I2P nu răspunde.
 
@@ -224,7 +224,7 @@ routing-notice-unnamed-not-starting = Rețeaua nu pornește.
 
 routing-notice-stranded = Modul Doar I2P este activ și niciunul dintre releele tale nu este pe I2P.
 
-routing-notice-no-outproxy = Niciun outproxy nu poate fi atins acum.
+routing-notice-no-outproxy = Niciun outproxy nu este accesibil acum.
 
 routing-new-address-toast = Se folosește o adresă I2P nouă.
 
@@ -242,7 +242,7 @@ routing-outproxy-remove-text = Vector nu va mai folosi acest outproxy.
 
 routing-outproxies-reset-ask = Folosești outproxy-urile încorporate?
 
-routing-outproxies-reset-own = Outproxy-urile tale proprii sunt eliminate.
+routing-outproxies-reset-own = Outproxy-urile tale vor fi eliminate.
 
 routing-outproxies-reset-order = Revine ordinea încorporată.
 

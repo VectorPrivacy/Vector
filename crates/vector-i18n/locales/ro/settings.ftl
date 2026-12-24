@@ -254,7 +254,7 @@ settings-perf-rest-900 = 15 minute
 
 settings-perf-models = Modele de voce și traducere
 
-settings-perf-models-soon = Descarcă rapid
+settings-perf-models-soon = Eliberează repede
 
 settings-perf-models-default = Echilibrat
 
@@ -272,7 +272,7 @@ settings-perf-keep-open = Ține Vector deschis. Atingerea și tastele sunt suspe
 
 settings-perf-stage = { $step }/{ $total } · { $stage }
 
-settings-perf-stage-chats = Se deschid chaturile
+settings-perf-stage-chats = Se deschid conversațiile
 
 settings-perf-stage-fling = Se derulează un chat
 

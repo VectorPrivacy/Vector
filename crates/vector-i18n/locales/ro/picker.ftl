@@ -35,7 +35,7 @@ picker-pack-revoked-1 = Creatorul a retras acest pachet.
 
 picker-pack-revoked-2 = Acest pachet a fost eliminat de creatorul său.
 
-picker-pack-revoked-3 = Creatorul acestui pachet l-a scos din uz.
+picker-pack-revoked-3 = Creatorul a retras acest pachet din circulație.
 
 picker-pack-missing-1 = Acest pachet nu mai este disponibil.
 
