@@ -25,7 +25,7 @@ keys-show-sheet = Rodyti klavišų atmintinę
 
 keys-replace = Pakeisti
 
-keys-conflict = { $chord } jau priskirta veiksmui „{ $action }“. Pakeitus šis veiksmas liks be sparčiojo klavišo.
+keys-conflict = { $chord } jau priskirtas veiksmui „{ $action }“. Pakeitus šis veiksmas liks be sparčiojo klavišo.
 
 keys-taken = Darbalaukio aplinka { $chord } naudoja veiksmui „{ $action }“. Pasirink kitą derinį.
 
@@ -39,7 +39,7 @@ keys-refused-plain = Derinyje turi būti Ctrl, Alt, Shift ar panašus klavišas,
 
 keys-refused-plain-game = Perdangos derinyje turi būti Ctrl, Alt, Shift ar panašus klavišas, kad niekada netrukdytų žaisti. Funkciniai klavišai veikia ir vieni.
 
-keys-refused-reserved = { $chord } skirta tekstui žinutės laukelyje redaguoti.
+keys-refused-reserved = { $chord } skirtas tekstui žinutės laukelyje redaguoti.
 
 keys-sheet-title = Spartieji klavišai
 

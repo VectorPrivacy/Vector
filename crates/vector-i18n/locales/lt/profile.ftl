@@ -86,7 +86,7 @@ profile-npub = npub raktas
 
 profile-copy-npub = Kopijuoti npub
 
-profile-edit-exit = Baigti
+profile-edit-exit = Išeiti
 
 profile-edit-unsaved = Yra neišsaugotų pakeitimų
 

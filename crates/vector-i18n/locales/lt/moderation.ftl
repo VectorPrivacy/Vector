@@ -116,9 +116,9 @@ moderation-revoke-title = Atšaukti visas kvietimo nuorodas
 moderation-revoke-text = { $count ->
     [1] Atšaukti viešą kvietimo nuorodą? Ją turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
     [one] Atšaukti { $count } viešą kvietimo nuorodą? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
-    [few] Atšaukti visas { $count } viešas kvietimo nuorodas? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
+    [few] Atšaukti { $count } viešas kvietimo nuorodas? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
     [many] Atšaukti { $count } viešos kvietimo nuorodos? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
-   *[other] Atšaukti visas { $count } viešų kvietimo nuorodų? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
+   *[other] Atšaukti { $count } viešų kvietimo nuorodų? Jas turintys žmonės nebegalės prisijungti. Esamiems nariams tai įtakos neturės.
 }
 
 moderation-remove-title = Pašalinti narius ir atnaujinti raktus
@@ -189,7 +189,7 @@ moderation-ban-unrotated = Užblokuota, bet raktai NEATNAUJINTI
 moderation-ban-unrotated-text = { $count ->
     [one] { $count } paskyra užblokuota ir negali rašyti. Dabartinis raktas vis dar galioja, tad ji gali SKAITYTI, kol raktai nebus atnaujinti. Kad užbaigtum, pasirink „Atnaujinti raktus“.
     [few] { $count } paskyros užblokuotos ir negali rašyti. Dabartinis raktas vis dar galioja, tad jos gali SKAITYTI, kol raktai nebus atnaujinti. Kad užbaigtum, pasirink „Atnaujinti raktus“.
-    [many] { $count } paskyros užblokuota. Dabartinis raktas vis dar galioja, tad jos gali SKAITYTI, kol raktai nebus atnaujinti. Kad užbaigtum, pasirink „Atnaujinti raktus“.
+    [many] { $count } paskyros užblokuota ir negali rašyti. Dabartinis raktas vis dar galioja, tad jos gali SKAITYTI, kol raktai nebus atnaujinti. Kad užbaigtum, pasirink „Atnaujinti raktus“.
    *[other] { $count } paskyrų užblokuota, ir jos negali rašyti. Dabartinis raktas vis dar galioja, tad jos gali SKAITYTI, kol raktai nebus atnaujinti. Kad užbaigtum, pasirink „Atnaujinti raktus“.
 }
 

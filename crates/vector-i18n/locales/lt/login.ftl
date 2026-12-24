@@ -16,7 +16,7 @@ login-net-change-port = Keisti prievadą
 
 login-net-sam-port = SAM prievadas
 
-login-net-sam-only-if = Tik jei to reikalauja tavo maršruto parinktuvas.
+login-net-sam-only-if = Tik jei to reikalauja tavo maršrutizatorius.
 
 login-net-sam-both = Įvesk ir naudotojo vardą, ir slaptažodį.
 
@@ -188,7 +188,7 @@ login-signer-connect = Prisijungti
 
 login-signer-title = Prisijungti per nuotolinį pasirašymą
 
-login-signer-reconnect-title = Iš naujo prijunk nuotolinį pasirašymą
+login-signer-reconnect-title = Iš naujo prijunk nuotolinio pasirašymo programą
 
 login-signer-generating = Kuriama susiejimo nuoroda…
 
@@ -198,7 +198,7 @@ login-signer-copied = Nukopijuota
 
 login-methods-title = Prisijungimo būdai
 
-login-methods-text = <b>QR kodas</b><br>Tiks įrenginys, kuriame jau naudoji savo paskyrą. Jame atidaryk Nustatymus ir pasirink „Prisijungti kitame įrenginyje“, tada nuskaityk šio įrenginio rodomą kodą arba įvesk jį ranka. Abiejuose įrenginiuose reikės patvirtinti skaičių, todėl perduodamų raktų niekas kitas neperskaitys.<br><br><b>Privatusis raktas</b><br>Įklijuok nsec arba įvesk atkūrimo frazę. Patogu, kai turi rakto atsarginę kopiją, bet po ranka nėra kito įrenginio.<br><br><b>Nuotolinis pasirašymas</b><br>Raktas lieka pasirašymo programoje, pavyzdžiui, Amber arba nsec.app, ir ji tvirtina tai, ką pasirašo Vector. Įklijuok jos bunker:// nuorodą arba susiek ją nuskaitydama Vector rodomą kodą.
+login-methods-text = <b>QR kodas</b><br>Tiks įrenginys, kuriame jau naudoji savo paskyrą. Jame atidaryk Nustatymus ir pasirink „Prisijungti kitame įrenginyje“, tada nuskaityk šio įrenginio rodomą kodą arba įvesk jį ranka. Abiejuose įrenginiuose reikės patvirtinti skaičių, todėl perduodamų raktų niekas kitas neperskaitys.<br><br><b>Privatusis raktas</b><br>Įklijuok nsec arba įvesk atkūrimo frazę. Patogu, kai turi rakto atsarginę kopiją, bet po ranka nėra kito įrenginio.<br><br><b>Nuotolinis pasirašymas</b><br>Raktas lieka pasirašymo programoje, pavyzdžiui, Amber arba nsec.app, ir ji tvirtina tai, ką pasirašo Vector. Įklijuok jos bunker:// nuorodą arba susiek: ja nuskaityk Vector rodomą kodą.
 
 login-loading-error = Įkėlimo klaida
 

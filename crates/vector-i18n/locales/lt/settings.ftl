@@ -220,7 +220,7 @@ settings-notif-sound = Pranešimo garsas
 
 settings-notif-sound-none = Be garso
 
-settings-notif-sound-custom = Kitas...
+settings-notif-sound-custom = Kitas…
 
 settings-notif-sound-preview = Išklausyti garsą
 
@@ -377,7 +377,7 @@ settings-storage-total = Iš viso
 
 settings-storage-delete = Ištrinti
 
-settings-storage-deleting = Ištrinama...
+settings-storage-deleting = Trinama…
 
 settings-storage-megabytes = { $count } MB
 
@@ -401,7 +401,7 @@ settings-clear-storage = Išvalyti saugyklą
 
 settings-storage-clear = Išvalyti
 
-settings-storage-clearing = Išvaloma...
+settings-storage-clearing = Išvaloma…
 
 settings-add-relay = Pridėti savo perdavimo serverį
 
@@ -541,11 +541,11 @@ settings-update-check = Ieškoti naujinimų
 
 settings-update-download = Atsisiųsti naujinimą
 
-settings-update-button-checking = Ieškoma...
+settings-update-button-checking = Ieškoma…
 
-settings-update-downloading = Atsisiunčiama...
+settings-update-downloading = Atsisiunčiama…
 
-settings-update-checking = Ieškoma naujinimų...
+settings-update-checking = Ieškoma naujinimų…
 
 settings-update-ready = Naujinimas paruoštas! Paleisk iš naujo, kad jis būtų pritaikytas.
 
@@ -583,7 +583,7 @@ settings-voice-model-low-ram = { $model } (nepakanka RAM)
 
 settings-voice-model-recommended = { $model } [rekomenduojama]
 
-settings-voice-downloading = Atsisiunčiama... { $progress }
+settings-voice-downloading = Atsisiunčiama… { $progress }
 
 settings-voice-ready = Vector DI paruoštas
 
@@ -697,7 +697,7 @@ settings-keep-files = Laikyti failus
 
 settings-keep-downloading = Vyksta atsisiuntimas
 
-settings-keep-downloading-text = Išjungsi, kai viskas bus atsisiųsta.
+settings-keep-downloading-text = Tai galėsi išjungti, kai viskas bus atsisiųsta.
 
 settings-keep-stop-title = Nebelaikyti failų?
 

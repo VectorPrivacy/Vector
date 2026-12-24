@@ -28,6 +28,6 @@ model3d-mode-roam = Laisvas skrydis
 
 model3d-roam-hint-keys = WASD arba rodyklės – judėti · Q ir E – leistis ir kilti · Tempk – apsidairyti · Slink – keisti greitį · Laikyk Shift – judėti greičiau
 
-model3d-roam-hint-touch = Judėk svirtele · Tempk, kad apsidairytum · Suimk pirštais, kad judėtum pirmyn arba atgal
+model3d-roam-hint-touch = Judėk svirtele · Tempk, kad apsidairytum · Suglausk ar išskėsk pirštus, kad pajudėtum pirmyn arba atgal
 
 model3d-roam-speed = Greitis { $speed }×

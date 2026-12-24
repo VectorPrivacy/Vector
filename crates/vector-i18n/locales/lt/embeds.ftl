@@ -102,7 +102,7 @@ embed-video-host-silent = Vaizdo įrašo serveris nustojo atsakyti
 
 embed-video-host-stalled = Vaizdo įrašo serveris užstrigo
 
-embed-video-stopped-loading = Vaizdo įrašas nustojo krautis
+embed-video-stopped-loading = Vaizdo įrašas nustojo įsikelti
 
 embed-video-no-ranges = Vaizdo įrašo serveris nebesiunčia atskirų failo dalių
 

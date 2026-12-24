@@ -16,17 +16,17 @@ member-kick = Išmesti
 member-ban = Blokuoti
     .hint = sugrįžti negalės
 
-member-timed-out = Laikinai nutildyta: { $name }
+member-timed-out = Laikinas nutildymas pritaikytas: { $name }
 
 member-timeout-lifted = Laikinas nutildymas atšauktas: { $name }
 
 member-kick-title = Išmesti narį
 
-member-kick-text = Išmesti narį <b>{ $name }</b>? Jis bus pašalintas iš bendruomenės, bet galės sugrįžti su nauju kvietimu.
+member-kick-text = Išmesti narį <b>{ $name }</b>? Šis narys bus pašalintas iš bendruomenės, bet galės sugrįžti su nauju kvietimu.
 
 member-ban-title = Blokuoti narį
 
-member-ban-text = Blokuoti narį <b>{ $name }</b>? Jis bus pašalintas iš bendruomenės ir negalės sugrįžti, kol jo neatblokuosi.
+member-ban-text = Blokuoti narį <b>{ $name }</b>? Šis narys bus pašalintas iš bendruomenės ir negalės sugrįžti, kol jo neatblokuosi.
 
 member-ban-failed = Nepavyko užblokuoti
 

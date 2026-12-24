@@ -109,10 +109,10 @@ routing-circuits-active = { $count ->
 }
 
 routing-circuits-across = { $hosts ->
-    [one] skirta { $hosts } serveriui. Kiekvieno grandinę rasi jo informacijoje.
-    [few] skirta { $hosts } serveriams. Kiekvieno grandinę rasi jo informacijoje.
-    [many] skirta { $hosts } serverio. Kiekvieno grandinę rasi jo informacijoje.
-   *[other] skirta { $hosts } serverių. Kiekvieno grandinę rasi jo informacijoje.
+    [one] { $hosts } serveriui. Kiekvieno grandinę rasi jo informacijoje.
+    [few] { $hosts } serveriams. Kiekvieno grandinę rasi jo informacijoje.
+    [many] { $hosts } serverio. Kiekvieno grandinę rasi jo informacijoje.
+   *[other] { $hosts } serverių. Kiekvieno grandinę rasi jo informacijoje.
 }
 
 routing-circuit-building = Kuriama grandinė…

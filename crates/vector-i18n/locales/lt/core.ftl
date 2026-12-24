@@ -565,7 +565,7 @@ core-community-timed-out-here-until = Čia tau laikinai neleidžiama rašyti iki
 
 core-community-not-authorized-kick-member = Neturi teisės išmesti šio nario
 
-core-community-only-time-out-members = Laikinai nutildyti gali tik už tave žemesnius narius, ir tik turint leidimą „Laikinai nutildyti narius“
+core-community-only-time-out-members = Laikinai nutildyti gali tik žemesnio rango narius, ir tik turint leidimą „Laikinai nutildyti narius“
 
 core-community-nickname-hold-line-breaks = Slapyvardyje negali būti eilučių lūžių ir valdymo simbolių
 
@@ -573,9 +573,9 @@ core-community-nickname-most-characters = Didžiausias slapyvardžio ilgis simbo
 
 core-community-change-nickname-here = Čia savo slapyvardžio pakeisti negali
 
-core-community-only-change-nicknames-members = Keisti gali tik už tave žemesnių narių slapyvardžius, ir tik turint leidimą „Tvarkyti slapyvardžius“
+core-community-only-change-nicknames-members = Keisti gali tik žemesnio rango narių slapyvardžius, ir tik turint leidimą „Tvarkyti slapyvardžius“
 
-core-community-do-not-outrank-member = Šis narys nėra už tave žemesnis
+core-community-do-not-outrank-member = Šio nario rangas nėra žemesnis už tavąjį
 
 core-community-rescuing-stranded-members-requires = Atskirtus narius sugrąžinti gali tik tie, kas gali atnaujinti raktus (savininkas arba leidimą „Blokuoti narius“ turintis narys)
 
@@ -611,7 +611,7 @@ core-community-tombstone-published-but-relays = Ištrynimo žyma paskelbta, bet 
 
 core-community-admin-rights-synced-device = Tavo administratoriaus teisės šiame įrenginyje dar nesinchronizuotos – atverk bendruomenę iš naujo ir bandyk dar kartą
 
-core-community-founded-mid-action-epoch = Tuo metu bendruomenė buvo perkurta (raktų karta { $old } → { $new }); bandyk dar kartą
+core-community-founded-mid-action-epoch = Tuo metu bendruomenė buvo perkurta (raktų versija { $old } → { $new }); bandyk dar kartą
 
 core-community-hold-community-staff-write = Neturi šios bendruomenės komandos rašymo rakto, todėl skirti komandos narių dar negali
 
@@ -659,7 +659,7 @@ core-community-no-such-channel-category = Tokio kanalo ar kategorijos nėra
 
 core-community-owner-holds-every-permission = Savininkas visur turi visus leidimus
 
-core-community-only-set-permissions-hold = Nustatyti gali tik tuos leidimus, kuriuos turi, ir tik už tave žemesnėms rolėms bei nariams
+core-community-only-set-permissions-hold = Nustatyti gali tik tuos leidimus, kuriuos turi, ir tik žemesnio rango rolėms bei nariams
 
 core-community-syncing-swaps-permissions-set = Sinchronizuojant pasikeistų leidimai, kurių nustatyti negali; paprašyk to, kas gali
 
@@ -691,7 +691,7 @@ core-community-only-owner-sets-owner = Savininko roles keisti gali tik savininka
 
 core-community-owner-holds-roles-only = Savininkas gali turėti rolių tik tada, kai bendruomenė naudoja naująsias roles
 
-core-community-only-change-roles-members = Keisti gali tik už tave žemesnių narių roles
+core-community-only-change-roles-members = Keisti gali tik žemesnio rango narių roles
 
 core-community-grant-beneath-own-role = Negali suteikti „{ $role }“: ši rolė nėra žemesnė už tavąją
 
@@ -705,7 +705,7 @@ core-community-member-current-grant-could = Nepavyko gauti dabartinių šio nari
 
 core-community-editing-banlist-needs-ban = Užblokuotųjų sąrašui redaguoti reikia leidimo „Blokuoti narius“
 
-core-community-you-do-not-outrank-a-member = Tarp blokuojamų narių yra už tave nežemesnis narys
+core-community-you-do-not-outrank-a-member = Tarp blokuojamų narių yra toks, kurio rangas nėra žemesnis už tavąjį
 
 core-community-private-channel-details-sealed = Šio privataus kanalo duomenys užšifruoti raktu, kurio šis įrenginys neturi
 

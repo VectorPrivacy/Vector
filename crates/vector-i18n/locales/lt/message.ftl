@@ -54,9 +54,9 @@ msg-delete-text = Ar tikrai nori ištrinti šią žinutę?
 
 msg-delete-limited-title = Ribotas ištrynimas
 
-msg-delete-limited-file = Šios žinutės visiškai pašalinti iš perdavimo serverių negalima, nes jos pasirašymo rakto šiame įrenginyje nėra (ji išsiųsta iš kito įrenginio arba dar prieš atsirandant ištrynimui).<br><br>Vis dėlto galime:<br><b>Ištrinti pridėtą failą</b> iš saugyklos serverio.<br><b>Pranešti kitiems Vector naudotojams</b>, kad žinutė būtų pašalinta.<br><br>Tęsti?
+msg-delete-limited-file = Šios žinutės visiškai pašalinti iš perdavimo serverių negalima, nes jos pasirašymo rakto šiame įrenginyje nėra (ji išsiųsta iš kito įrenginio arba dar tada, kai ištrynimas nebuvo palaikomas).<br><br>Vis dėlto galime:<br><b>Ištrinti pridėtą failą</b> iš saugyklos serverio.<br><b>Pranešti kitiems Vector naudotojams</b>, kad žinutė būtų pašalinta.<br><br>Tęsti?
 
-msg-delete-limited-text = Šios žinutės visiškai pašalinti iš perdavimo serverių negalima, nes jos pasirašymo rakto šiame įrenginyje nėra (ji išsiųsta iš kito įrenginio arba dar prieš atsirandant ištrynimui).<br><br>Vis dėlto galime <b>pranešti kitiems Vector naudotojams</b>, kad žinutė būtų pašalinta ir pas juos.<br><br>Tęsti?
+msg-delete-limited-text = Šios žinutės visiškai pašalinti iš perdavimo serverių negalima, nes jos pasirašymo rakto šiame įrenginyje nėra (ji išsiųsta iš kito įrenginio arba dar tada, kai ištrynimas nebuvo palaikomas).<br><br>Vis dėlto galime <b>pranešti kitiems Vector naudotojams</b>, kad žinutė būtų pašalinta ir pas juos.<br><br>Tęsti?
 
 msg-hide-title = Slėpti šią žinutę?
 

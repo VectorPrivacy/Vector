@@ -124,7 +124,7 @@ security-keys-lead-password = Kad pamatytum raktus, įvesk slaptažodį.
 
 security-keys-transfer = Prisijungti kitame įrenginyje
 
-security-keys-transfer-hint = Jei nori naudoti Vector kitame įrenginyje, geriau rinkis <b>{ $button }</b>. Taip greičiau, o raktai niekada nepalieka šio įrenginio tokie, kad juos galėtų perskaityti kas nors kitas.
+security-keys-transfer-hint = Jei nori naudoti Vector kitame įrenginyje, geriau rinkis <b>{ $button }</b>. Taip greičiau, o raktai niekada nepalieka šio įrenginio tokiu pavidalu, kad juos galėtų perskaityti kas nors kitas.
 
 security-keys-warning = Rodyk raktus tik tada, kai nori jų atsarginę kopiją laikyti ne internete arba naudoti juos kitoje Nostr programėlėje. Kas juos pamatys, galės skaityti tavo žinutes ir veikti tavo vardu.
 
@@ -172,7 +172,7 @@ security-use-biometrics = Naudoti biometriją
 
 security-biometric-warning-title = Prieš tęsiant
 
-security-biometric-warning-text = Vector saugos įrenginio ekrano užraktas: piršto atspaudas, veidas arba įrenginio PIN kodas.<br><br><b>Prieš pašalindami telefono ekrano užraktą, pirma programėlėje Vector išjunk vietinį šifravimą.</b> Kitaip šiame įrenginyje nebepasieksi užšifruotų duomenų ir teks iš naujo prisijungti su raktais.<br><br>Keisti PIN kodą ar pridėti pirštų atspaudų visada saugu.
+security-biometric-warning-text = Vector saugos įrenginio ekrano užraktas: piršto atspaudas, veidas arba įrenginio PIN kodas.<br><br><b>Prieš pašalinant telefono ekrano užraktą, programėlėje Vector reikia išjungti vietinį šifravimą.</b> Kitaip šiame įrenginyje nebepasieksi užšifruotų duomenų ir teks iš naujo prisijungti su raktais.<br><br>Keisti PIN kodą ar pridėti naują piršto atspaudą visada saugu.
 
 security-biometric-rejected = Biometrinis jutiklis atmetė raktą, bandyk dar kartą
 

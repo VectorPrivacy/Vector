@@ -79,7 +79,7 @@ roles-perm-video = Vaizdas
     .desc = Skambučiuose įjungti kamerą arba bendrinti ekraną.
 
 roles-perm-priority = Kalbėti pirmumo teise
-    .desc = Kalbant pritildyti kitus.
+    .desc = Kalbant kiti girdimi tyliau.
 
 roles-perm-mute = Išjungti narių mikrofonus
     .desc = Skambučiuose išjungti mikrofoną žemesnes roles turintiems nariams.
@@ -129,7 +129,7 @@ roles-held-everyone = visi nariai
 
 roles-upgrade-title = Atsirado naujos rolės
 
-roles-upgrade-text = Yra @everyone, kanalų ir balso leidimai, o roles galima ištrinti. Visos esamos rolės išliks, o privačius kanalus skaitys tie patys žmonės.
+roles-upgrade-text = Atsirado @everyone, kanalų ir balso leidimai, o roles dabar galima ištrinti. Visos esamos rolės išliks, o privačius kanalus skaitys tie patys žmonės.
 
 roles-upgrade = Pereiti
 

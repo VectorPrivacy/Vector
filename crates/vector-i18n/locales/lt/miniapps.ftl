@@ -4,7 +4,7 @@ miniapp-not-found = Nerasta
 
 miniapp-gone = Šios programėlės įrenginyje nebėra
 
-miniapp-load-timeout = Miniprogramėlė per ilgai kraunasi
+miniapp-load-timeout = Miniprogramėlė įkeliama per ilgai
 
 miniapp-read-timeout = Miniprogramėlė per ilgai nuskaitoma
 
@@ -108,7 +108,7 @@ miniapp-steam-invite-channel = Pakviesti kanalą <b>#{ $channel }</b> į žaidim
 
 miniapp-steam-invite-sub = Bus išsiųstas tavo Steam profilis.
 
-miniapp-steam-message = Žaiskim kartu { $app } per Steam: { $link }
+miniapp-steam-message = Prisijunk prie manęs žaidime { $app } per Steam: { $link }
 
 miniapp-steam-show-join = Būsenoje rodyti „Prisijungti per Steam“
 
@@ -132,6 +132,6 @@ miniapp-public-failed = Nepavyko žaidimo padaryti viešo
 
 miniapp-ask-to-join = Ar galiu prisijungti prie tavo { $app } žaidimo? 🎮
 
-miniapp-asked-to-join = Kvietimo prašymas išsiųstas: { $name }
+miniapp-asked-to-join = Naudotojui { $name } išsiųstas prašymas tave pakviesti
 
 miniapp-join-downloading = Atsisiunčiama { $app }…

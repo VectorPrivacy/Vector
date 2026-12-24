@@ -42,7 +42,7 @@ pub const S: Strings = Strings {
     verified: "Patikrinta: diegimo programa tikra ir nepakeista",
     tip_kicker: "VERTA ŽINOTI",
     tips: [
-        ("Žaisk, kur nori", "Kelių žaidėjų žaidimai yra tiesiai pokalbiuose. Paleisk kurį nors, ir draugai iškart prisijungs."),
+        ("Žaisk, kur nori", "Kelių žaidėjų žaidimai yra tiesiai pokalbiuose. Paleisk kurį nors, ir draugai galės iškart prisijungti."),
         ("Pasikviesk savus", "Pasidalyk savo Vector nuoroda, ir draugai galės iškart tau parašyti."),
         ("Skambučiai irgi privatūs", "Balso ir vaizdo skambučiai apsaugoti taip pat kaip žinutės."),
         ("Prisitaikyk sau", "Temas, fonus ir pranešimų garsus rasi nustatymuose."),
