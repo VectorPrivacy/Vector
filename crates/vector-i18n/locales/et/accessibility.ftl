@@ -1,9 +1,9 @@
 ### et: machine-drafted, awaiting review by native speakers.
 
-settings-page-accessibility = Juurdepääsetavus
+settings-page-accessibility = Hõlbustus
 
 settings-section-motion = Vähem liikumist
-    .keys = juurdepääsetavus ligipääsetavus vähenda liikumist liikumine animatsioon animatsioonid animeeritud automaatne esitus gif gifid emoji emojid kleebised liikuvad pildid vestibulaarne epilepsia hood paigal peata autoplay
+    .keys = hõlbustus juurdepääsetavus ligipääsetavus vähenda liikumist liikumine animatsioon animatsioonid animeeritud automaatne esitus gif gifid emoji emojid kleebised liikuvad pildid vestibulaarne epilepsia hood paigal peata autoplay
 
 settings-motion-reduce = Vähenda liikumist
 
