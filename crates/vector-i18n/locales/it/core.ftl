@@ -366,7 +366,7 @@ core-community-only-set-permissions-hold = Puoi impostare solo permessi che hai,
 core-community-syncing-swaps-permissions-set = La sincronizzazione cambierebbe permessi che non puoi impostare; chiedi a qualcuno che può
 core-community-change-who-see-private = Non puoi cambiare chi vede questo canale privato, perché non hai accesso nemmeno tu.
 core-community-device-hold-channel-key = Questo dispositivo non ha la chiave di quel canale
-core-community-active-signer-account = Il firmatario attivo appartiene a un altro account
+core-community-active-signer-account = L'app di firma attiva appartiene a un altro account
 core-community-roster-read-whole-no-key-delivered = Non è stato possibile leggere l'elenco completo dei membri; nessuna chiave è stata consegnata
 core-community-only-owner-moves-community = Solo il proprietario può passare la community ai nuovi ruoli
 core-community-already-uses-new-roles = Questa community usa già i nuovi ruoli
@@ -580,7 +580,7 @@ core-download-failed-save-download = Salvataggio del download non riuscito
 core-expiry-message-already-expired = Quel messaggio è già scaduto
 
 core-signer-network-changed-try-again = La rete è cambiata. Riprova.
-core-signer-connected-yet = Il tuo firmatario non è ancora connesso.
+core-signer-connected-yet = La tua app di firma non è ancora connessa.
 core-signer-invalid-bunker-url = URL bunker non valido: { $error }
 
 core-start-pinned = Non può essere fissato

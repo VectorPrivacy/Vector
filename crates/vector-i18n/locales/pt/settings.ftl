@@ -23,7 +23,7 @@ settings-section-privacy = Privacidade
 settings-section-blocked = Utilizadores bloqueados
     .keys = bloqueados utilizadores bloquear desbloquear blocked users block unblock
 settings-section-display = Ecrã
-    .keys = tema cor vector satoshi chatstr cosmic roxo neon xmr ecrã imagem tipos fundo papel de parede compositor emoticons sugestões hora contagem decrescente correção automática enviar com enter tecla de retorno leitor flutuante menu principal navegação fixados barra lateral separadores bandeja barra de menus minimizar fechar ícone monocromático colorido theme colour color display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar minimise minimize close icon monochrome coloured
+    .keys = tema cor vector satoshi chatstr cosmic roxo neon xmr ecrã imagem tipos fundo papel de parede compositor emoticons sugestões hora contagem decrescente correção automática enviar com enter tecla de retorno leitor flutuante menu principal navegação fixados barra lateral separadores bandeja barra de menus minimizar arranque iniciar com o sistema início automático startup boot autostart fechar ícone monocromático colorido theme colour color display image types background wallpaper rich composer emoticon suggestions time countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar minimise minimize close icon monochrome coloured
 settings-section-language = Idioma
     .keys = idioma idiomas tradução traduzir região inglês transferir descarregar language languages translation translate locale english download
 settings-section-translation = Tradução de mensagens
@@ -64,8 +64,8 @@ settings-section-routing = Encaminhamento
 ## Switches, with the headings that group them on the Display page
 
 settings-group-navigation = Navegação
-settings-group-chat = Conversa
-settings-group-composer = Compositor
+settings-group-chat = Conversas
+settings-group-composer = Escrita
 settings-group-media = Multimédia
 settings-group-chat-list = Lista de conversas
 settings-group-auto-lock = Bloqueio automático
@@ -89,8 +89,8 @@ settings-toggle-send-typing-indicators = Enviar indicadores de escrita
 settings-toggle-privacy-proxy-media = Pré-visualizações e multimédia via proxy
 settings-toggle-players = Leitores de vídeo
 settings-toggle-streamer-on = Modo streamer
-settings-toggle-stream-consent = Mostrar-me em transmissões
-settings-toggle-streamer-wallpapers = Ocultar papéis de parede
+settings-toggle-stream-consent = Mostrar-me nas transmissões
+settings-toggle-streamer-wallpapers = Ocultar papéis de parede das conversas
 settings-toggle-advanced = Modo avançado
 settings-toggle-notif-global-mute = Silenciar todos os sons de notificação
 settings-toggle-notif-mute-everyone = Silenciar menções @everyone
@@ -161,7 +161,7 @@ settings-perf-pictures-generous = Generosa
 settings-perf-animations = Imagens animadas
 settings-perf-animations-hold = Manter fotogramas prontos
 settings-perf-animations-stream = Descodificar durante a reprodução
-settings-perf-rest = Animações param após
+settings-perf-rest = Pausar animações após
 settings-perf-rest-60 = 1 minuto
 settings-perf-rest-300 = 5 minutos
 settings-perf-rest-900 = 15 minutos
@@ -183,7 +183,7 @@ settings-perf-stage-fling = A deslocar uma conversa
 settings-perf-stage-emoji = A abrir o seletor de emojis
 settings-perf-stage-tabs = A mudar de separador
 settings-perf-stage-community = A abrir uma comunidade
-settings-perf-stage-drawer = A deslizar a gaveta de canais
+settings-perf-stage-drawer = A deslizar o painel de canais
 settings-perf-stage-rail = A recolher a barra de comunidades
 settings-perf-stage-rest = Em repouso
 settings-perf-stage-report = A escrever o relatório
@@ -322,7 +322,7 @@ settings-private-keys = Chaves privadas
 settings-private-keys-show = Mostrar
 settings-auto-lock = Bloquear após
 settings-auto-lock-off = Desativado
-settings-auto-lock-needs-encryption = Ative a encriptação local para o bloqueio automático: o Vector bloqueia com o seu PIN ou palavra-passe.
+settings-auto-lock-needs-encryption = Ative a encriptação local para o bloqueio automático: o Vector bloqueia e pede o seu PIN ou palavra-passe.
 settings-lock-now = Bloquear o Vector
 settings-lock-now-btn = Bloquear agora
 
@@ -391,7 +391,7 @@ settings-toggle-background = Executar em segundo plano
 settings-battery-warning = A otimização da bateria está ativa
 settings-battery-required-title = Otimização da bateria
 settings-battery-required = A otimização da bateria tem de ser desativada para notificações fiáveis em segundo plano.
-settings-toggle-push = Notificar quando fechada
+settings-toggle-push = Notificar com o Vector fechado
 settings-push-unavailable = Este telemóvel não tem forma de receber notificações push: instale uma aplicação UnifiedPush, como o ntfy
 settings-push-offer-title = Notificações
 settings-push-offer-text = Receba notificações de novas mensagens, mesmo com o Vector fechado.
@@ -413,12 +413,12 @@ settings-server-remove-title = Remover servidor de multimédia?
 settings-server-remove-text = <b>{ $server }</b> será removido da sua lista. Os envios existentes nesse servidor continuam acessíveis.
 settings-server-add-title = Adicionar servidor de multimédia
 settings-server-add-text = Introduza o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.
-settings-server-add-text-i2p = Introduza o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.<br><br>Um servidor <b>.i2p</b> recebe <b>http://</b>. Só quem usa I2P consegue carregar ficheiros dele.
+settings-server-add-text-i2p = Introduza o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.<br><br>Nos servidores <b>.i2p</b>, adiciona <b>http://</b>. Só quem usa I2P consegue transferir ficheiros deles.
 settings-error = Erro
 
 ## Storage
 
-settings-storage-freed = Libertado: { $size }
+settings-storage-freed = { $size } libertados
 settings-storage-delete-failed = Falha ao eliminar
 settings-storage-clear-failed = Falha ao limpar
 settings-storage-delete-failed-text = Não foi possível eliminar: { $error }
@@ -464,8 +464,8 @@ settings-mic-test-stopped = O teste do microfone parou
 
 ## Installing an update in the app
 
-settings-update-bad-signature = A assinatura da atualização está malformada
-settings-update-bad-key = A chave da versão está malformada
+settings-update-bad-signature = A assinatura da atualização não é válida
+settings-update-bad-key = A chave da versão não é válida
 settings-update-signature-mismatch = A assinatura da atualização não corresponde, por isso não foi instalada
 settings-update-download-failed = Falha na transferência da atualização: { $error }
 settings-update-download-http = Falha na transferência da atualização: HTTP { $status }

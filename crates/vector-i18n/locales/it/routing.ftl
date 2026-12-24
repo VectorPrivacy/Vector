@@ -158,7 +158,7 @@ routing-port-range = Inserisci una porta da 1 a 65535.
 
 routing-pref-not-loaded = La preferenza di rete non è caricata.
 routing-change-before-login = La rete può essere cambiata qui solo prima di accedere.
-routing-finish-signer = Completa o annulla prima la connessione del firmatario.
+routing-finish-signer = Completa o annulla prima la connessione dell'app di firma.
 routing-end-call = Termina la chiamata per cambiare rete.
 routing-save-failed = Impossibile salvare la scelta della rete. Vale fino al riavvio di Vector.
 routing-alias-needs-network = Usa Tor o I2P per verificare questo indirizzo.

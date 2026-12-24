@@ -12,7 +12,7 @@ account-delete-failed = Ștergerea a eșuat
 
 account-switch-failed = Schimbarea a eșuat
 
-account-delete-streamer = Dezactivează modul Streamer pentru a șterge alt cont.
+account-delete-streamer = Dezactivează modul streamer pentru a șterge alt cont.
 
 account-this = Acest cont
 

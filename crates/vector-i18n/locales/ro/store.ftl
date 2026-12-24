@@ -48,7 +48,7 @@ store-play-with-friends = Joacă cu prietenii
 
 store-details = Detalii
 
-store-edit-listing = Editează listarea
+store-edit-listing = Editează pagina
 
 store-copy-link = Copiază linkul
 
@@ -94,9 +94,9 @@ store-no-controls = Nu s-au găsit controale
 
 store-add-controller = Apasă un buton de pe un controler pentru a-l adăuga
 
-store-fit-only = Doar ce se potrivește
+store-fit-only = Doar compatibile
 
-store-fits = Se potrivește acestui dispozitiv
+store-fits = Compatibil cu acest dispozitiv
 
 store-search = Caută
 
@@ -114,7 +114,7 @@ store-spotlight-new = Noutăți în App Store
 
 store-shelf-controller = Ia-ți controlerul
 
-store-shelf-touch = Joacă din mers
+store-shelf-touch = Joacă oriunde
 
 store-shelf-keys = Creat pentru tastatură și mouse
 
@@ -150,7 +150,7 @@ store-up-to-date = Ești la zi
 
 store-up-to-date-hint = Toate aplicațiile tale au cea mai nouă versiune
 
-store-nothing-fits = Nimic de aici nu se potrivește acestui dispozitiv
+store-nothing-fits = Nimic de aici nu e compatibil cu acest dispozitiv
 
 store-nothing-fits-hint = Acestea sunt create pentru alte controale
 
@@ -160,7 +160,7 @@ store-unfit = { $count ->
    *[other] Încă { $count } de aplicații sunt create pentru alte controale
 }
 
-store-showing-unfit = Se afișează ce poate să nu se potrivească acestui dispozitiv
+store-showing-unfit = Se afișează și ce s-ar putea să nu fie compatibil
 
 store-show = Afișează
 

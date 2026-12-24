@@ -68,7 +68,7 @@ file-too-large-to-hold = Prea mare ca să fie deschis fără să fie salvat
 
 file-already-downloading = Acest fișier se descarcă deja
 
-file-memory-full = Prea multe fișiere media sunt deschise pentru a-l afișa pe acesta
+file-memory-full = Sunt deschise prea multe fișiere media ca să fie afișat și acesta
 
 file-not-on-device = Acest fișier nu mai este pe acest dispozitiv
 

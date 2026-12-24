@@ -8,7 +8,7 @@ bio-translate-tip = Traduci questa bio su questo dispositivo
 status-translate-tip = Traduci questo stato su questo dispositivo
 
 translate-working = Traduzione in corso…
-translate-from-tip = Tradotto da { $language }. Clicca per vedere l'originale.
+translate-from-tip = Lingua originale: { $language }. Clicca per vedere il testo originale.
 translate-back-tip = Mostra la traduzione in { $language }
 translate-get = Scarica { $language } · { $size }
 translate-get-detect = Scarica il rilevatore di lingua · { $size }

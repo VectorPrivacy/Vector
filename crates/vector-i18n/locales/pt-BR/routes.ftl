@@ -28,6 +28,6 @@ route-unchecked = Ainda não verificado. O Vector verifica quando o { $network }
 route-save = Salvar
 route-remove = Remover
 route-find = Procurar
-route-check = Verificar
+route-check = A verificar
 route-found-checked = Encontrado e verificado. Salve para usá-lo.
 route-found = Encontrado. Salve para usá-lo.

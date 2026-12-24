@@ -14,7 +14,7 @@ status-translate-tip = Tradueix aquest estat en aquest dispositiu
 ## Al costat del text d’un missatge, després de demanar-ne la traducció
 
 translate-working = Traduint…
-translate-from-tip = Traduït de { $language }. Fes clic per veure l’original.
+translate-from-tip = Idioma original: { $language }. Fes clic per veure el text original.
 translate-back-tip = Mostra la traducció a { $language }
 translate-get = Obtén { $language } · { $size }
 translate-get-detect = Obtén el detector d’idioma · { $size }

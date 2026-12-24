@@ -23,7 +23,7 @@ settings-section-privacy = Privacidade
 settings-section-blocked = Usuários bloqueados
     .keys = bloqueados usuários bloquear desbloquear
 settings-section-display = Exibição
-    .keys = tema cor cores vector satoshi chatstr cosmic roxo neon xmr exibição tela imagem tipos fundo papel de parede wallpaper compositor emoticon sugestões hora sugestões contagem regressiva autocorreção corretor enviar enter tecla flutuante player menu principal navegação fixados barra lateral abas bandeja barra de menus minimizar fechar segundo plano ícone monocromático colorido
+    .keys = tema cor cores vector satoshi chatstr cosmic roxo neon xmr exibição tela imagem tipos fundo papel de parede wallpaper compositor emoticon sugestões hora sugestões contagem regressiva autocorreção corretor enviar enter tecla flutuante player menu principal navegação fixados barra lateral abas bandeja barra de menus minimizar inicialização iniciar com o sistema início automático boot startup fechar segundo plano ícone monocromático colorido
 settings-section-language = Idioma
     .keys = idioma idiomas língua tradução traduzir português inglês baixar download
 settings-section-translation = Tradução de mensagens
@@ -56,7 +56,7 @@ settings-section-logout = Sair
     .keys = sair logout deslogar desconectar encerrar sessão
 settings-section-calls = Chamadas
     .keys = chamadas ligações microfone alto-falante caixa de som ganho automático eco cancelamento ruído supressão teste mic dispositivo
-settings-section-streamer = Modo Streamer
+settings-section-streamer = Modo streamer
     .keys = streamer transmissão transmitir live ao vivo obs twitch compartilhar tela ocultar nomes fotos notificações
 settings-section-routing = Roteamento
     .keys = roteamento rede tor i2p onion padrão clearnet pontes bridges obfs4 circuito outproxy sam router anonimato
@@ -64,8 +64,8 @@ settings-section-routing = Roteamento
 ## Switches, with the headings that group them on the Display page
 
 settings-group-navigation = Navegação
-settings-group-chat = Conversa
-settings-group-composer = Compositor
+settings-group-chat = Conversas
+settings-group-composer = Escrita
 settings-group-media = Mídia
 settings-group-chat-list = Lista de conversas
 settings-group-auto-lock = Bloqueio automático
@@ -89,12 +89,12 @@ settings-toggle-private-clipboard = Área de transferência privada
 settings-toggle-send-typing-indicators = Enviar indicadores de digitação
 settings-toggle-privacy-proxy-media = Prévias e mídia via proxy
 settings-toggle-players = Players de vídeo
-settings-toggle-streamer-on = Modo Streamer
-settings-toggle-stream-consent = Mostrar-me em transmissões
+settings-toggle-streamer-on = Modo streamer
+settings-toggle-stream-consent = Me mostrar nas transmissões
 settings-toggle-streamer-wallpapers = Ocultar papéis de parede das conversas
 settings-toggle-advanced = Modo avançado
 settings-toggle-notif-global-mute = Silenciar todos os sons de notificação
-settings-toggle-notif-mute-everyone = Silenciar menções a @Everyone
+settings-toggle-notif-mute-everyone = Silenciar menções a @everyone
 settings-toggle-auto-download-enabled = Baixar mídia automaticamente
 settings-toggle-keep-media = Manter arquivos neste dispositivo
 settings-toggle-keep-unencrypted = Manter sem criptografia
@@ -117,7 +117,7 @@ settings-about = Sobre { $name }
 
 ## Streamer Mode
 
-settings-streamer = Modo Streamer
+settings-streamer = Modo streamer
 settings-streamer-also-hide = Ao transmitir, ocultar também
 settings-streamer-hide-none = Nada além disso
 settings-streamer-hide-content = Mensagens
@@ -167,10 +167,10 @@ settings-perf-pictures-generous = Generosa
 settings-perf-animations = Imagens animadas
 settings-perf-animations-hold = Manter quadros prontos
 settings-perf-animations-stream = Decodificar durante a reprodução
-settings-perf-rest = Animações pausam após
-settings-perf-rest-60 = 1 Minuto
-settings-perf-rest-300 = 5 Minutos
-settings-perf-rest-900 = 15 Minutos
+settings-perf-rest = Pausar animações após
+settings-perf-rest-60 = 1 minuto
+settings-perf-rest-300 = 5 minutos
+settings-perf-rest-900 = 15 minutos
 settings-perf-models = Modelos de fala e tradução
 settings-perf-models-soon = Liberar logo
 settings-perf-models-default = Equilibrado
@@ -179,7 +179,7 @@ settings-perf-models-later = Manter carregados por mais tempo
 ## Performance
 
 settings-perf = Relatório de desempenho
-settings-perf-run = Executar Benchmark
+settings-perf-run = Executar benchmark
 settings-perf-session = Relatório da sessão
 settings-perf-running = Benchmark em execução
 # Under the progress bar while the benchmark drives the app; input is paused until it ends.
@@ -191,15 +191,15 @@ settings-perf-stage-fling = Rolando uma conversa
 settings-perf-stage-emoji = Abrindo o seletor de emojis
 settings-perf-stage-tabs = Trocando de abas
 settings-perf-stage-community = Abrindo uma comunidade
-settings-perf-stage-drawer = Deslizando a gaveta de canais
-settings-perf-stage-rail = Recolhendo a barra de Comunidades
+settings-perf-stage-drawer = Deslizando o painel de canais
+settings-perf-stage-rail = Recolhendo a barra de comunidades
 settings-perf-stage-rest = Descansando
 settings-perf-stage-report = Escrevendo o relatório
 # Android test builds: how frames reach the screen.
-settings-perf-handoff-try = Testar Buffers de Hardware
-settings-perf-handoff-cancel = Cancelar Buffers de Hardware
-settings-perf-handoff-keep = Manter Buffers de Hardware
-settings-perf-handoff-drop = Usar Swap Chain
+settings-perf-handoff-try = Testar buffers de hardware
+settings-perf-handoff-cancel = Cancelar buffers de hardware
+settings-perf-handoff-keep = Manter buffers de hardware
+settings-perf-handoff-drop = Usar swap chain
 settings-perf-handoff-trial = Reinicie o Vector para testar buffers de hardware por uma execução. Se a tela ficar em branco, abra o Vector de novo.
 settings-perf-handoff-cancelled = O Vector continua com a swap chain.
 settings-perf-handoff-kept = Buffers de hardware mantidos.
@@ -223,17 +223,17 @@ settings-link-privacy = Política de privacidade
 
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-images = Imagens
-    .ask = Excluir todas as Imagens?
+    .ask = Excluir todas as imagens?
     .text = Isso excluirá { $size } de imagens baixadas deste dispositivo.
     .again = Você poderá baixá-las de novo depois, nas conversas, se ainda estiverem disponíveis.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-video = Vídeo
-    .ask = Excluir todos os Vídeos?
+    .ask = Excluir todos os vídeos?
     .text = Isso excluirá { $size } de vídeos baixados deste dispositivo.
     .again = Você poderá baixá-los de novo depois, nas conversas, se ainda estiverem disponíveis.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-audio = Áudio
-    .ask = Excluir todo o Áudio?
+    .ask = Excluir todo o áudio?
     .text = Isso excluirá { $size } de áudios e mensagens de voz baixados deste dispositivo.
     .again = Você poderá baixá-los de novo depois, nas conversas, se ainda estiverem disponíveis.
 # .text: $size is how much space they take up, like "12 MB".
@@ -253,7 +253,7 @@ settings-storage-cache = Cache
     .again = O Vector reconstrói esse cache automaticamente com o tempo.
 # .text: $size is how much space they take up, like "12 MB".
 settings-storage-files = Arquivos
-    .ask = Excluir todos os Arquivos?
+    .ask = Excluir todos os arquivos?
     .text = Isso excluirá { $size } de arquivos baixados deste dispositivo.
     .again = Você poderá baixá-los de novo depois, nas conversas, se ainda estiverem disponíveis.
 
@@ -265,7 +265,7 @@ settings-storage-deleting = Excluindo...
 # A size limit. $count is a number of megabytes.
 settings-storage-megabytes = { $count } MB
 settings-auto-download-limit = Limite de download automático
-settings-video-quality = Qualidade do vídeo
+settings-video-quality = Qualidade de vídeo
 settings-video-quality-small = Pequena
 settings-video-quality-balanced = Equilibrada
 settings-video-quality-high = Alta
@@ -333,9 +333,9 @@ settings-encryption = Criptografia local
 settings-change-password = Alterar senha
 settings-change-pin = Alterar PIN
 settings-change = Alterar
-settings-unlock-biometrics = Desbloqueio: Biometria
+settings-unlock-biometrics = Desbloqueio: biometria
 settings-unlock-pin = Desbloqueio: PIN
-settings-unlock-password = Desbloqueio: Senha
+settings-unlock-password = Desbloqueio: senha
 settings-use-pin = Usar PIN
 settings-use-biometrics = Usar biometria
 settings-transfer = Entrar em outro dispositivo
@@ -345,7 +345,7 @@ settings-private-keys = Chaves privadas
 settings-private-keys-show = Mostrar
 settings-auto-lock = Bloquear após
 settings-auto-lock-off = Desativado
-settings-auto-lock-needs-encryption = Ative a criptografia local para usar o bloqueio automático: o Vector bloqueia com seu PIN ou senha.
+settings-auto-lock-needs-encryption = Ative a criptografia local para usar o bloqueio automático: o Vector bloqueia e pede seu PIN ou senha.
 settings-lock-now = Bloquear o Vector
 settings-lock-now-btn = Bloquear agora
 
@@ -357,7 +357,7 @@ settings-update-outdated = Seu app está desatualizado. A versão mais recente �
 settings-update-latest = Seu app está atualizado.
     .more = Ele está na versão mais recente.
 settings-update-preview = Esta é uma versão prévia.
-    .more = Ela é lançada antes da versão oficial. Versões de Prévia são protótipos públicos usados para testar novos recursos e encontrar bugs, então o feedback dos usuários ajuda a melhorar a versão final. Espere bugs, recursos inacabados e instabilidade ocasional.
+    .more = Ela é lançada antes da versão oficial. Versões prévias são protótipos públicos usados para testar novos recursos e encontrar bugs, então o feedback dos usuários ajuda a melhorar a versão final. Espere bugs, recursos inacabados e instabilidade ocasional.
 settings-update-whats-new = Novidades:
 settings-update-beta = Atualizações beta
 settings-update-check = Verificar atualizações
@@ -453,7 +453,7 @@ settings-server-add-title = Adicionar servidor de mídia
 # <b> is bold.
 settings-server-add-text = Digite o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.
 # The same, where I2P is on. <b> is bold, <br> a line break.
-settings-server-add-text-i2p = Digite o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.<br><br>Um servidor <b>.i2p</b> recebe <b>http://</b>. só quem usa I2P consegue carregar arquivos dele.
+settings-server-add-text-i2p = Digite o endereço de um servidor compatível com Blossom. Um domínio simples como <b>blossom.primal.net</b> funciona. O Vector adiciona <b>https://</b> automaticamente.<br><br>Em servidores <b>.i2p</b>, ele adiciona <b>http://</b>. Só quem usa I2P consegue baixar arquivos deles.
 settings-error = Erro
 
 ## Storage
@@ -476,8 +476,8 @@ settings-keep-downloading-text = Desative isso quando seus downloads terminarem.
 settings-keep-stop-title = Parar de manter arquivos?
 # $count is how many files and $size how much space they take, like "12 MB".
 settings-keep-stop-text = { $count ->
-    [one] { $count } arquivo mantido ({ $size }) será excluído deste dispositivo. Ele será carregado de novo quando você abri-lo.
-   *[other] { $count } arquivos mantidos ({ $size }) serão excluídos deste dispositivo. Eles serão carregados de novo quando você abri-los.
+    [one] { $count } arquivo mantido ({ $size }) será excluído deste dispositivo. Ele será carregado de novo quando você abrir.
+   *[other] { $count } arquivos mantidos ({ $size }) serão excluídos deste dispositivo. Eles serão carregados de novo quando você os abrir.
 }
 settings-keep-plain-title = Manter mídia sem criptografia?
 # $folder is where the files go.
@@ -495,7 +495,10 @@ settings-sound-too-long-text = Os sons de notificação devem ter no máximo 10 
 
 settings-link-copied = Link das configurações copiado
 # $count is how many log lines were copied.
-settings-logs-copied = { $count } entradas de log copiadas para a área de transferência
+settings-logs-copied = { $count ->
+    [one] { $count } entrada de log copiada para a área de transferência
+   *[other] { $count } entradas de log copiadas para a área de transferência
+}
 settings-logs-none = Não há logs para copiar!
 # $error is why.
 settings-voice-download-failed = Falha no download: { $error }
@@ -506,8 +509,8 @@ settings-mic-test-stopped = O teste do microfone foi interrompido
 
 ## Installing an update in the app
 
-settings-update-bad-signature = A assinatura da atualização está malformada
-settings-update-bad-key = A chave de lançamento está malformada
+settings-update-bad-signature = A assinatura da atualização não é válida
+settings-update-bad-key = A chave de lançamento não é válida
 settings-update-signature-mismatch = A assinatura da atualização não confere, então ela não foi instalada
 # $error is why.
 settings-update-download-failed = Falha ao baixar a atualização: { $error }

@@ -36,7 +36,7 @@ community-unannounced-title = Membro sem aviso
 community-unannounced-text = Essa pessoa entrou e está postando sem nunca ter publicado um evento de entrada. Isso pode ser suspeito, fique de olho.
 
 # A private channel whose name this device can't read.
-community-private-channel = canal privado
+community-private-channel = Canal privado
 # The community name field's and description field's placeholders.
 community-name-placeholder = Nome da comunidade
 community-description-placeholder = Conte o que reúne todo mundo aqui

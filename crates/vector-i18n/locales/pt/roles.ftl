@@ -74,7 +74,7 @@ roles-group-community = Comunidade
 roles-group-moderation = Moderação
 roles-group-channels = Canais
 roles-group-voice = Voz
-roles-group-chat = Conversa
+roles-group-chat = Conversas
 
 ## The role list
 

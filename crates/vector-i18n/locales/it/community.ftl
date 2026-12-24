@@ -101,5 +101,5 @@ community-no-relays = Nessun relay disponibile per ospitare la community
 community-no-media-servers = Nessun server Blossom configurato.
 community-first-channel = Il primo canale della community non può essere eliminato
 community-empty-attachment = Allegato vuoto
-community-signer-unavailable = Firmatario non disponibile: { $error }
+community-signer-unavailable = App di firma non disponibile: { $error }
 community-upload-failed = Caricamento non riuscito: { $error }

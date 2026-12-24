@@ -10,7 +10,7 @@ account-max = Máximo de contas
 account-logout-failed = Falha ao sair
 account-delete-failed = Falha ao excluir
 account-switch-failed = Falha ao trocar de conta
-account-delete-streamer = Desative o Modo Streamer para excluir outra conta.
+account-delete-streamer = Desative o Modo streamer para excluir outra conta.
 # Stands in for an account's name in account-remove-text.
 account-this = Esta conta
 account-remove-title = Remover perfil?

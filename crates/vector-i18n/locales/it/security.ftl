@@ -87,7 +87,7 @@ security-wait-for-change = Attendi che la modifica della crittografia finisca
 security-not-enabled = La crittografia locale non è attiva
 security-already-enabled = La crittografia è già attiva
 security-account-changed = Account cambiato, nulla è stato modificato
-security-export-external = Questo è un account con firmatario esterno. La tua chiave di identità sta nell'app del firmatario, mai su questo dispositivo, quindi qui non c'è nulla da esportare.
+security-export-external = Questo è un account con app di firma esterna. La tua chiave di identità sta nell'app di firma, mai su questo dispositivo, quindi qui non c'è nulla da esportare.
 security-export-account-changed = L'account è cambiato, quindi non è stato esportato nulla
 
 security-rekey-starting = Avvio…

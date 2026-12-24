@@ -48,7 +48,7 @@ voice-camera-turn-on = Encén la càmera
 voice-screen-stop = Deixa de compartir la pantalla
 voice-screen-share = Comparteix la pantalla
 voice-leave = Surt de la trucada
-voice-join = Uneix-te a la veu
+voice-join = Entra al canal de veu
 voice-joining = Unint-t’hi…
 
 ## Una pantalla compartida
@@ -73,7 +73,7 @@ voice-sharing-watched = { $count ->
 }
 voice-no-mic = Sense accés al micròfon: els altres no et senten
 voice-unstable = La teva connexió és inestable
-voice-unstable-tip = La majoria dels teus enllaços són lents o perden paquets
+voice-unstable-tip = La majoria de les teves connexions són lentes o perden paquets
 voice-no-audio = Sense àudio
 voice-waiting = Esperant els altres · { $time }
 voice-in-call-time = { $count ->

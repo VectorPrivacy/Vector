@@ -74,7 +74,7 @@ roles-group-community = Comunidade
 roles-group-moderation = Moderação
 roles-group-channels = Canais
 roles-group-voice = Voz
-roles-group-chat = Chat
+roles-group-chat = Conversas
 
 ## The role list
 
@@ -89,7 +89,7 @@ roles-unnamed = Cargo sem nome
 # $count is how many members hold the role.
 roles-held = { $count ->
     [one] { $count } membro
-    [many] { $count } de membros
+    [many] { $count } de Membros
    *[other] { $count } membros
 }
 # Beside @everyone, in place of a count
@@ -112,7 +112,7 @@ roles-back = Todos os cargos
 roles-everyone-lede = O que todo membro tem antes de qualquer cargo. Um cargo pode acrescentar a isso, nunca tirar.
 roles-custom-colour = Cor personalizada
 # The preview of a role that has no name yet
-roles-preview-unnamed = novo cargo
+roles-preview-unnamed = Novo cargo
 roles-new = Novo cargo
 roles-read-only = Este cargo está no mesmo nível ou acima do seu, então você pode vê-lo, mas não alterá-lo.
 roles-name = Nome do cargo
@@ -146,7 +146,7 @@ roles-delete = Excluir cargo
 ## Deleting a role, and switching a community to the new roles
 
 # A new role's name until it's given one.
-roles-new-name = novo cargo
+roles-new-name = Novo cargo
 # Stands in for a role with no name in roles-delete-text.
 roles-this-role = este cargo
 roles-delete-title = Excluir cargo

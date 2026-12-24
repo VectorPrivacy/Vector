@@ -97,7 +97,7 @@ moderation-remove-text = { $count ->
    *[other] { $count } membros saem da comunidade e as chaves são renovadas, para que só as { $kept } pessoas restantes continuem a ler. Desaparecem da lista de membros e perdem o acesso, mas não ficam banidos.
 }
 moderation-remove-slow = É preciso publicar uma remoção por membro, por isso com { $count } vai demorar um pouco.
-moderation-rotate-title = Rodar chaves
+moderation-rotate-title = Renovar chaves
 moderation-rotate-text = Renova as chaves para todos os membros atuais. Use isto se uma ligação de convite tiver sido divulgada, mas todos os membros forem de confiança.
 moderation-links-live = { $count ->
     [one] Ainda há 1 ligação de convite ativa. Quem a tiver pode voltar a entrar logo a seguir. Revogue-a primeiro.

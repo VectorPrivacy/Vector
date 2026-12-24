@@ -32,7 +32,7 @@ channel-editor-section-perm-channel = Canal
     .keys = vezi trimite fire atașează fișiere reacții istoric gestionează mesaje ascunde
 
 channel-editor-section-perm-voice = Voce
-    .keys = conectare vorbește video prioritate dezactivează sunet auz mută suspendă
+    .keys = conectare vorbește video prioritate dezactivează sunet surzire mută suspendă
 
 channel-editor-perm-view = Vezi canalul
     .desc = Vede canalul și îl citește. Cheia unui canal privat vine odată cu această permisiune.

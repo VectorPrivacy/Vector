@@ -16,7 +16,7 @@ notify-unavailable = Setările de notificări nu sunt disponibile
 
 notify-level-all = Toate mesajele
 
-notify-level-mentions = Mențiuni
+notify-level-mentions = Menționează
 
 notify-level-nothing = Nimic
 
@@ -28,7 +28,7 @@ notify-everyone-suppress = Ignoră
 
 notify-everyone-off = dezactivat în setările aplicației
 
-notify-mute = Silențios
+notify-mute = Pune pe silențios
 
 notify-muted = Silențios
 

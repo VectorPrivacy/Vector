@@ -24,7 +24,7 @@ slim-hide-communities = Ascunde comunitățile
 
 slim-show-communities = Arată comunitățile
 
-slim-communities-empty = Comunitățile la care te alături apar aici.
+slim-communities-empty = Comunitățile în care intri apar aici.
 
 slim-invite = Invită
 

@@ -121,7 +121,7 @@ moderation-remove-text = { $count ->
 }
 # $count is how many members are removed.
 moderation-remove-slow = É preciso publicar uma remoção por membro, então com { $count } vai demorar um pouco.
-moderation-rotate-title = Rotacionar chaves
+moderation-rotate-title = Trocar chaves
 moderation-rotate-text = Troca as chaves para todos os membros atuais. Use se um link de convite vazou, mas todos os membros são de confiança.
 # $count is how many invite links still work.
 moderation-links-live = { $count ->

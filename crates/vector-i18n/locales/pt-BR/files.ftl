@@ -34,7 +34,7 @@ file-app-online = { $count ->
 }
 file-too-large-to-hold = Grande demais para abrir sem salvar
 file-already-downloading = Este arquivo já está sendo baixado
-file-memory-full = Há mídia demais aberta para mostrar este
+file-memory-full = Há mídia demais aberta para mostrar esta
 file-not-on-device = Este arquivo não está mais neste dispositivo
 file-save-failed = Não foi possível salvar o arquivo: { $error }
 file-save-mismatch = Não foi possível salvar o arquivo: o resultado não bate com o original

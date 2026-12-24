@@ -64,7 +64,7 @@ moderation-badge-owner = Proprietar
 
 moderation-badge-you = Tu
 
-moderation-badge-staff = Personal
+moderation-badge-staff = Echipă
 
 moderation-badge-regular = Obișnuit
 
@@ -130,7 +130,7 @@ moderation-remove-text = { $count ->
 
 moderation-remove-slow = Se publică o eliminare pentru fiecare membru, deci cu { $count } va dura ceva.
 
-moderation-rotate-title = Rotește cheile
+moderation-rotate-title = Reînnoiește cheile
 
 moderation-rotate-text = Reînnoiește cheile pentru toți membrii actuali. Folosește asta dacă a scăpat un link de invitație, dar toți membrii sunt de încredere.
 

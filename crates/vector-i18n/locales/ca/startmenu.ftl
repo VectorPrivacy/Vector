@@ -31,16 +31,16 @@ start-unknown-community = Comunitat
 start-unknown-channel = Canal
 start-folder = Carpeta
 start-pinned = Fixats
-start-add-pin = Afegeix un element fixat
+start-add-pin = Fixa un element
 start-add-account = Afegeix un compte
 start-you = Tu
 
 ## Cerca. Els encapçalaments es mostren en majúscules.
 
 start-results = Resultats
-start-add-pins = Afegeix elements fixats
+start-add-pins = Fixa elements
 start-no-results = Cap resultat per a <b>«{ $query }»</b>
-    .hint = Prova amb un nom, una comunitat, una Mini App o un ajust.
+    .hint = Prova amb un nom, una comunitat, una Mini App o una opció de configuració.
     .action = Cerca a l’App Store
 start-nothing-to-pin = No hi ha res per fixar anomenat <b>«{ $query }»</b>
     .hint = Fixa una Mini App, un xat, una comunitat o un lloc de la Configuració.

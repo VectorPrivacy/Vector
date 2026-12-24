@@ -72,7 +72,7 @@ settings-help-private-clipboard = Clipboard privat
 settings-help-send-typing = Trimite indicatorii de scriere
     .text = Când este activat, Vector <b>își anunță contactele când scrii</b> un mesaj pentru ele.<br><br>Dezactivează-l dacă preferi ca ele să nu știe.
 
-settings-help-proxy-media = Previzualizări și fișiere media prin proxy
+settings-help-proxy-media = Previzualizări și media prin proxy
     .text = Preia previzualizările linkurilor și fiecare descărcare (avatare, bannere, emoji personalizate, GIF-uri, imagini postate ca linkuri, atașamente, fundaluri, sigle de comunități, mini apps) prin serverul tău Magnitude, nu de pe acest dispozitiv. Doar releele tale Nostr și serverele proprii Vector sunt contactate direct.<br><br>Un fișier încărcat direct este o cerere de la adresa <b>ta</b> către cel care îl găzduiește; prin Magnitude, aceștia văd serverul. Necesită un server Magnitude în lista ta Blossom care oferă această funcție.<br><br>Pe Tor sau I2P, o previzualizare de link fără server Magnitude care să o preia se încarcă prin acea rețea.<br><br>Dezactivat: totul se încarcă direct din sursă.
 
 settings-help-tor-multi-circuit = Circuite multiple
@@ -175,17 +175,17 @@ settings-help-battery = Rulează în fundal
 settings-help-direct = Conexiune directă
     .text = Dezactivat, apelurile și Mini Apps ajung la oameni printr-un releu, deci aceștia nu află niciodată adresa ta IP. Activat, te conectezi direct la ei pentru latență mai mică, iar ei îți pot vedea adresa IP.
 
-settings-help-streamer-mode = Mod Streamer
+settings-help-streamer-mode = Mod streamer
     .text = Ascunde numele, pozele și cheile celor care nu au permis transmisiile, ca să îți poți partaja ecranul.
 
 settings-help-stream-consent = Arată-mă în transmisiuni
-    .text = Permite celor care folosesc modul Streamer să îți arate numele și poza în transmisiunile lor.
+    .text = Permite celor care folosesc modul streamer să îți arate numele și poza în transmisiunile lor.
 
 settings-help-streamer-wallpapers = Ascunde fundalurile conversațiilor
     .text = Arată un fundal simplu în conversații cât timp transmiți, deoarece un fundal poate trăda cu cine vorbești.
 
 settings-help-streamer-notif = Cât timp transmiți, ascunde și
-    .text = Ascunde mai mult din fiecare notificare cât timp modul Streamer este activ, peste Confidențialitatea conținutului notificărilor.
+    .text = Ascunde mai mult din fiecare notificare cât timp modul streamer este activ, pe lângă Confidențialitatea conținutului notificărilor.
 
 settings-help-players = Playere video
     .text = Permite linkurilor YouTube să ruleze direct în conversație, din Previzualizarea web. Nimic nu se încarcă de la YouTube până nu apeși redare, iar atunci YouTube îți vede adresa IP ca la orice vizită.<br><br>Playerele rămân dezactivate cât folosești Tor sau I2P, deoarece se încarcă în afara lor.<br><br>Această setare te urmează pe celelalte dispozitive.
@@ -203,7 +203,7 @@ settings-help-voice-translate = Traduceri Vector Voice
     .text = Vector Voice AI poate <b>traduce automat mesajele vocale în limba ta.</b><br><br>Atinge eticheta de limbă ca să revii la ce s-a spus. Traducerile rulează pe acest dispozitiv, cu aceleași modele ca traducerea mesajelor.
 
 settings-help-voice-transcribe = Transcrieri Vector Voice
-    .text = Vector Voice AI poate <b>transcrie automat mesajele vocale primite</b> pentru citire imediată, fără să trebuiască să le asculți.<br><br>Poți decide dacă Vector Voice transcrie automat sau preferi să transcrii fiecare mesaj explicit.
+    .text = Vector Voice AI poate <b>transcrie automat mesajele vocale primite</b> pentru citire imediată, fără să trebuiască să le asculți.<br><br>Poți decide dacă Vector Voice transcrie automat sau preferi s-o faci tu, mesaj cu mesaj.
 
 settings-help-logout = Deconectare
     .text = Deconectarea va șterge baza de date locală și va elimina toate cheile stocate. Vei pierde accesul la comunitățile tale dacă nu ai o copie de rezervă.

@@ -57,5 +57,5 @@ profile-remove-banner = Rimuovi banner
 profile-image-load-failed = Impossibile caricare l'immagine dal disco
 profile-image-type = Tipo di file non consentito per gli avatar (sono ammesse solo immagini)
 profile-not-connected = Non connesso
-profile-signer-unavailable = Firmatario non disponibile: { $error }
+profile-signer-unavailable = App di firma non disponibile: { $error }
 profile-broadcast-failed = Impossibile inviare l'aggiornamento alla rete.

@@ -101,7 +101,7 @@ roles-group-channels = Canale
 
 roles-group-voice = Voce
 
-roles-group-chat = Conversație
+roles-group-chat = Conversații
 
 roles-title = Roluri
 

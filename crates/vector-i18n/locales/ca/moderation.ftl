@@ -91,7 +91,7 @@ moderation-remove-text = { $count ->
    *[other] Es trauran { $count } membres de la comunitat i es renovaran les claus, de manera que només les { $kept } persones restants podran continuar llegint. Desapareixeran de la llista de membres i perdran l’accés, però sense cap veto.
 }
 moderation-remove-slow = Cal publicar una baixa per membre, així que amb { $count } trigarà una estona.
-moderation-rotate-title = Rota les claus
+moderation-rotate-title = Renova les claus
 moderation-rotate-text = Renova les claus per a tots els membres actuals. Fes-ho servir si s’ha filtrat un enllaç d’invitació, però tots els membres són de confiança.
 moderation-links-live = { $count ->
     [one] Encara hi ha 1 enllaç d’invitació actiu. Qui el tingui podrà tornar a entrar just després d’això. Revoca’l abans.

@@ -80,7 +80,7 @@ moderation-remove-text = { $count ->
    *[other] { $count } membri escono dalla community e le chiavi vengono rinnovate, così solo le { $kept } persone rimaste possono continuare a leggere. Spariscono dalla lista dei membri e perdono l'accesso, ma senza ban.
 }
 moderation-remove-slow = Va pubblicata una rimozione per ogni membro, quindi con { $count } ci vorrà un po'.
-moderation-rotate-title = Ruota le chiavi
+moderation-rotate-title = Rinnova le chiavi
 moderation-rotate-text = Rinnova le chiavi per tutti i membri attuali. Usalo se un link di invito è finito in giro ma i membri sono tutti affidabili.
 moderation-links-live = { $count ->
     [one] C'è ancora 1 link di invito attivo. Chi ce l'ha può rientrare subito dopo. Revocalo prima.
