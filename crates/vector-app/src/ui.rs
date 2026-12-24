@@ -23569,6 +23569,10 @@ impl VectorApp {
                 self.show_toast(&note, cx);
                 crate::pane::notify(&self.panes.settings, cx);
             }
+            Act::PerfSteady => {
+                crate::handoff::step_steady();
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::CopyLogs => self.copy_logs(cx),
             Act::OverlayGame(key, name, on) => {
                 crate::overlay::switch_game(&key, None, &name, on);

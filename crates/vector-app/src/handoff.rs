@@ -52,6 +52,15 @@ pub(crate) fn apply_at_launch() {
         _ => SWAP,
     };
     NOW.store(now, Ordering::Relaxed);
+    let steady = steady_path().exists();
+    // For measuring: `setprop debug.vector.steady 1` or `0` decides over the switch.
+    #[cfg(target_os = "android")]
+    let steady = match crate::android::prop(c"debug.vector.steady").as_str() {
+        "1" => true,
+        "0" => false,
+        _ => steady,
+    };
+    set_steady(steady);
     #[cfg(target_os = "android")]
     if now != SWAP {
         gpui_wgpu::set_android_property_default("debug.vector.ahb", "1");
@@ -112,4 +121,34 @@ pub(crate) fn step() -> SharedString {
             t::settings_perf_handoff_trial()
         }
     }
+}
+
+/// Test builds: an even 30 frames a second while motion can't hold 60 (`gpui_android::pace`).
+static STEADY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn steady_path() -> std::path::PathBuf {
+    crate::backend::default_data_dir().join("steady-pace")
+}
+
+fn set_steady(on: bool) {
+    STEADY.store(on, Ordering::Relaxed);
+    #[cfg(target_os = "android")]
+    gpui_platform::set_steady_pace(on);
+}
+
+pub(crate) fn steady_label() -> SharedString {
+    if STEADY.load(Ordering::Relaxed) {
+        "Steady Pace: On".into() // i18n-exempt: test-build switch
+    } else {
+        "Steady Pace: Off".into() // i18n-exempt: test-build switch
+    }
+}
+
+pub(crate) fn step_steady() {
+    let on = !STEADY.load(Ordering::Relaxed);
+    let r = if on { std::fs::write(steady_path(), "") } else { std::fs::remove_file(steady_path()) };
+    if let Err(e) = r {
+        log::warn!("steady pace not saved: {e}");
+    }
+    set_steady(on);
 }
