@@ -117,7 +117,7 @@ fn hyprland_binds(binds: &serde_json::Value, want: &Combo, keycode: Option<u32>)
         let key = b["key"].as_str().is_some_and(|k| keysym_alias(k) == want.key);
         let code = keycode.is_some_and(|c| b["keycode"].as_u64() == Some(u64::from(c)));
         let arg = b["arg"].as_str().unwrap_or_default();
-        if mods != want.mods || !(key || code) || arg.contains(wayland::SERVICE) || !b["submap"].as_str().unwrap_or_default().is_empty() {
+        if mods != want.mods || !(key || code) || arg.contains(wayland::SERVICE) || b["description"].as_str() == Some(wayland::SERVICE) || !b["submap"].as_str().unwrap_or_default().is_empty() {
             return None;
         }
         Some(format!("{} {arg}", b["dispatcher"].as_str().unwrap_or_default()).trim().to_string())
