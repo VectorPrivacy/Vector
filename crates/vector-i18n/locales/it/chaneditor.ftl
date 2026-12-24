@@ -25,7 +25,7 @@ channel-editor-section-perm-voice = Vocale
     .keys = connettersi parlare video priorità silenziare disattivare audio spostare timeout connect speak mute deafen move
 
 channel-editor-perm-view = Visualizza canale
-    .desc = Vedi il canale e lo leggi. La chiave di un canale privato segue questo permesso.
+    .desc = Vedi il canale e leggilo. La chiave di un canale privato va insieme a questo permesso.
 channel-editor-perm-send = Invia messaggi
     .desc = Scrivi qui. Se manca a @everyone, possono scrivere solo quelli che autorizzi.
 channel-editor-perm-threads = Scrivi nei thread
@@ -66,9 +66,9 @@ channel-editor-topic-hint = A cosa serve questo canale
 channel-editor-timer-lede = I nuovi messaggi qui vengono eliminati per tutti dopo questo tempo, su ogni dispositivo e sui relay. I membri possono scegliere un timer più breve per i propri messaggi. Le modifiche valgono solo per i nuovi messaggi.
 channel-editor-timer-lede-category = I nuovi messaggi nei canali di questa categoria vengono eliminati per tutti dopo questo tempo, a meno che un canale non imposti il proprio.
 channel-editor-timer-inherit = Categoria ({ $duration })
-channel-editor-timer-inherit-off = Categoria (Off)
-channel-editor-timer-off = Off
-channel-editor-opens-as-lede = Come il client di un membro apre il canale. Non cambia nulla su chi può fare cosa.
+channel-editor-timer-inherit-off = Categoria (disattivato)
+channel-editor-timer-off = Disattivato
+channel-editor-opens-as-lede = Come si apre il canale nell'app di ogni membro. Non cambia chi può fare cosa.
 channel-editor-private = Canale privato
 channel-editor-private-voice = Solo i membri e i ruoli che fai entrare possono unirsi.
 channel-editor-private-text = Solo i membri e i ruoli che fai entrare possono vederlo.
@@ -95,11 +95,7 @@ channel-editor-targets = Scegli per chi impostare le regole. Tutto ciò che lasc
 channel-editor-for = per { $target }
 channel-editor-roles = Ruoli
 channel-editor-members = Membri
-channel-editor-search-more = { $count ->
-    [one] Cerca per trovare l'altro.
-    [many] Cerca per trovare gli altri { $count } di membri.
-   *[other] Cerca per trovare gli altri { $count }.
-}
+channel-editor-search-more = Cerca per trovare gli altri { $count }.
 channel-editor-no-match = Nessuno corrisponde a "{ $query }".
 channel-editor-deleted-role = Ruolo eliminato
 channel-editor-why-support = Le sue regole qui includono permessi che i tuoi ruoli non ti danno, quindi può modificarle solo chi ha un grado superiore al tuo.

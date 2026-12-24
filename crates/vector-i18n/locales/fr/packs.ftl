@@ -30,9 +30,9 @@ packs-delete = Supprimer
 packs-name-title = Nommer cet émoji
 packs-shortcode-rules = Lettres, chiffres et tirets bas uniquement.
 packs-name-progress = { $done } sur { $total }
-packs-shortcode-used = :{ $shortcode }: est déjà utilisé dans ce pack.
+packs-shortcode-used = :{ $shortcode }: est déjà utilisé dans ce pack.
 packs-shortcode-taken = Oups ! Nom déjà pris !
-packs-shortcode-taken-text = :{ $shortcode }: est déjà utilisé par un autre émoji de ce pack. Choisissez un autre nom.
+packs-shortcode-taken-text = :{ $shortcode }: est déjà utilisé par un autre émoji de ce pack. Choisissez un autre nom.
 packs-shortcode-taken-title = Raccourci en double.
 
 packs-crop-failed = Oups ! Recadrage impossible !

@@ -63,12 +63,12 @@ audit-invite-delete = { $count ->
     [many] { $actor } revocó { $count } de enlaces de invitación
    *[other] { $actor } revocó { $count } enlaces de invitación
 }
-audit-keys-lockdown = { $actor } bloqueó la comunidad y rotó sus claves
-audit-keys-rotate = { $actor } rotó las claves de la comunidad
+audit-keys-lockdown = { $actor } bloqueó la comunidad y renovó sus claves
+audit-keys-rotate = { $actor } renovó las claves de la comunidad
 audit-voice-mute = { $actor } silenció a { $member } en { $channel }
 audit-voice-unmute = { $actor } quitó el silencio a { $member } en { $channel }
 audit-voice-deafen = { $actor } ensordeció a { $member } en { $channel }
-audit-voice-undeafen = { $actor } quitó la sordera a { $member } en { $channel }
+audit-voice-undeafen = { $actor } volvió a activar el audio de { $member } en { $channel }
 audit-voice-move = { $actor } movió a { $member } a { $channel }
 audit-voice-disconnect = { $actor } desconectó a { $member } de { $channel }
 audit-unknown = { $actor } hizo un cambio
@@ -121,10 +121,10 @@ audit-detail-role-removed = Quitó { $role }
 audit-detail-no-roles = No tiene roles
 audit-detail-roles = Tiene { $roles }
 audit-detail-renick = Apodo: { $old } → { $new }
-audit-detail-nick-removed = Era { $old }
+audit-detail-nick-removed = Antes: { $old }
 audit-detail-no-bans = Nadie está baneado
 audit-detail-bans = Baneados: { $members }
-audit-detail-partial = Lo anterior se compactó al rotar las claves de la comunidad, así que no se sabe qué cambió.
+audit-detail-partial = Lo anterior se compactó al renovar las claves de la comunidad, así que no se sabe qué cambió.
 
 audit-just-now = Justo ahora
 audit-minutes-ago = { $count ->

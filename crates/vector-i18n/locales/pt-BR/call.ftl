@@ -29,7 +29,7 @@ call-ended-elsewhere = Atendida em outro dispositivo
 
 call-mic-off = O acesso ao microfone está desativado
 call-mic-denied-muted = Você está no mudo: o Vector não tem acesso ao seu microfone.
-call-no-video = A pessoa não pode receber vídeo deste dispositivo
+call-no-video = Essa pessoa não consegue receber vídeo deste dispositivo
 call-camera-failed = Não foi possível abrir a câmera
 call-screen-failed = Não foi possível compartilhar a tela
 call-not-in-call = Fora de uma chamada
@@ -78,7 +78,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = via relay
 call-direct = direta
 call-lost = Áudio perdido
-    .tip = Momentos que o alto-falante precisou preencher porque o áudio chegou atrasado ou não chegou
+    .tip = Momentos que precisaram ser preenchidos porque o áudio chegou atrasado ou não chegou
 call-lost-none = nenhum
 call-lost-under-one = menos de 1%
 call-bitrate = Taxa de bits

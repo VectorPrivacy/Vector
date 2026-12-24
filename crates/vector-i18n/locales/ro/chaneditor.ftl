@@ -35,10 +35,10 @@ channel-editor-section-perm-voice = Voce
     .keys = conectare vorbește video prioritate dezactivează sunet auz mută suspendă
 
 channel-editor-perm-view = Vezi canalul
-    .desc = Vede canalul și îl citește. Cheia unui canal privat urmează această permisiune.
+    .desc = Vede canalul și îl citește. Cheia unui canal privat vine odată cu această permisiune.
 
 channel-editor-perm-send = Trimite mesaje
-    .desc = Postează aici. Fără ea pentru @everyone, doar cei pe care îi permiți pot posta.
+    .desc = Postează aici. Fără ea pentru @everyone, pot posta doar cei cărora le dai voie.
 
 channel-editor-perm-threads = Trimite în fire
     .desc = Răspunde într-un fir de discuție.
@@ -67,10 +67,10 @@ channel-editor-perm-video = Video
 channel-editor-perm-priority = Vorbitor prioritar
     .desc = Reduce volumul celorlalți cât vorbește.
 
-channel-editor-perm-mute = Dezactivează sunetul membrilor
-    .desc = Dezactivează sunetul altora în apel.
+channel-editor-perm-mute = Oprește microfonul membrilor
+    .desc = Oprește microfonul altora în apel.
 
-channel-editor-perm-deafen = Oprește auzul membrilor
+channel-editor-perm-deafen = Oprește sunetul membrilor
     .desc = Îi împiedică pe alții să audă apelul.
 
 channel-editor-perm-move = Mută membri
@@ -79,7 +79,7 @@ channel-editor-perm-move = Mută membri
 channel-editor-perm-timeout = Suspendă temporar membri
     .desc = Suspendă temporar aici membrii aflați sub ei.
 
-channel-editor-perm-closed = Un canal privat se deschide doar rolurilor și membrilor pe care îi permiți.
+channel-editor-perm-closed = Un canal privat se deschide doar pentru rolurile și membrii cărora le dai acces.
 
 channel-editor-view-chat = Text
     .desc = Mai întâi mesajele.
@@ -103,13 +103,13 @@ channel-editor-timer-inherit-off = Categorie (oprit)
 
 channel-editor-timer-off = Oprit
 
-channel-editor-opens-as-lede = Cum deschide clientul unui membru canalul. Nu schimbă cine poate face ce.
+channel-editor-opens-as-lede = Cum se deschide canalul în aplicația fiecărui membru. Nu schimbă cine ce poate face.
 
 channel-editor-private = Canal privat
 
-channel-editor-private-voice = Doar membrii și rolurile pe care le accepți se pot alătura.
+channel-editor-private-voice = Se pot alătura doar membrii și rolurile pe care le lași să intre.
 
-channel-editor-private-text = Doar membrii și rolurile pe care le accepți îl pot vedea.
+channel-editor-private-text = Îl pot vedea doar membrii și rolurile pe care le lași să intre.
 
 channel-editor-loading = Se încarcă...
 
@@ -129,9 +129,9 @@ channel-editor-stop-sync = Oprește sincronizarea
 
 channel-editor-sync = Sincronizează cu categoria
 
-channel-editor-locked = Blocat. Doar rolurile și membrii pe care îi permiți pot posta, reacționa sau intra în apeluri aici.
+channel-editor-locked = Blocat. Doar rolurile și membrii cărora le dai voie pot posta, reacționa sau intra în apeluri aici.
 
-channel-editor-lock-note = Doar rolurile și membrii pe care îi permiți pot posta, reacționa sau intra în apeluri, iar nimic din ce trimite altcineva nu ajunge la cititori.
+channel-editor-lock-note = Doar rolurile și membrii cărora le dai voie pot posta, reacționa sau intra în apeluri, iar nimic din ce trimite altcineva nu ajunge la cititori.
 
 channel-editor-unlock = Deblochează
 

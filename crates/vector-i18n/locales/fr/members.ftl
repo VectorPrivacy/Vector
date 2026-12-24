@@ -43,4 +43,4 @@ member-owner = Propriétaire
 # Screen readers name the button that takes a role away. $role is its name.
 member-role-remove = Retirer { $role }
 member-send-message = Envoyer un message
-member-private-channels = Canaux privés
+member-private-channels = Salons privés

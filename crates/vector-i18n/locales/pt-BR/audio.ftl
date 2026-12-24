@@ -61,4 +61,4 @@ transcript-error = Erro: { $error }
 transcript-language = Idioma Detectado:
 transcript-none = Nenhuma transcrição disponível
 video-sound-stopped = O som parou de carregar
-viewer-scroll-zoom = Role para ampliar
+viewer-scroll-zoom = Role para dar zoom

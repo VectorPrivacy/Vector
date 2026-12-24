@@ -27,7 +27,7 @@ call-ended-elsewhere = Contestada en un altre dispositiu
 
 call-mic-off = L’accés al micròfon està desactivat
 call-mic-denied-muted = Estàs silenciat: Vector no té accés al teu micròfon.
-call-no-video = No pot rebre vídeo des d’aquest dispositiu
+call-no-video = Aquesta persona no pot rebre vídeo d’aquest dispositiu
 call-camera-failed = No s’ha pogut obrir la càmera
 call-screen-failed = No s’ha pogut compartir la pantalla
 call-not-in-call = No estàs en cap trucada
@@ -75,7 +75,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = per relé
 call-direct = directa
 call-lost = Àudio perdut
-    .tip = Moments que l’orador ha hagut d’omplir perquè l’àudio arribava tard o no arribava
+    .tip = Moments que s’han hagut d’omplir perquè l’àudio arribava tard o no arribava
 call-lost-none = cap
 call-lost-under-one = menys d’un 1%
 call-bitrate = Taxa de bits

@@ -19,9 +19,9 @@ community-settings-section-banner = Bannière
 community-settings-section-description = Description
     .keys = description à propos bio résumé présentation
 community-settings-section-system-messages = Messages système
-    .keys = messages système arrivée départ rejoint quitté bienvenue canal
-community-settings-section-landing-channel = Canal d’accueil
-    .keys = canal accueil premier début nouveaux membres règles bienvenue vérification captcha intégration
+    .keys = messages système arrivée départ rejoint quitté bienvenue salon
+community-settings-section-landing-channel = Salon d’accueil
+    .keys = salon accueil premier début nouveaux membres règles bienvenue vérification captcha intégration
 community-settings-section-relay-list = Relais d’hébergement
     .keys = relais serveurs hébergement réseau nostr
 community-settings-section-voice-relays = Relais vocaux
@@ -58,10 +58,10 @@ community-settings-name = Nom de la communauté
 community-settings-icon-hint = L’icône s’affiche dans la barre latérale et à côté de chaque invitation. Les images carrées se recadrent le mieux.
 community-settings-description-hint = De quoi parle cette communauté
 community-settings-system-messages = Messages d’arrivée et de départ
-community-settings-system-messages-hint = Dans un canal privé, seuls les membres qui peuvent le lire les voient.
+community-settings-system-messages-hint = Dans un salon privé, seuls les membres qui peuvent le lire les voient.
 community-settings-landing = Où commencent les nouveaux membres
-community-settings-landing-hint = Il s’ouvre en premier après l’arrivée, jusqu’à ce qu’ils choisissent un autre canal.
-community-settings-landing-first = Premier canal qu’ils peuvent lire
+community-settings-landing-hint = Il s’ouvre en premier après l’arrivée, jusqu’à ce qu’ils choisissent un autre salon.
+community-settings-landing-first = Premier salon qu’ils peuvent lire
 community-settings-system-messages-off = Désactivés
 
 ## Relays
@@ -71,11 +71,11 @@ community-settings-add = Ajouter
 community-settings-no-relays = Aucun relais enregistré pour cette communauté.
 community-settings-iroh-relays = Utilise les relais publics d’iroh, gérés par n0.
 community-settings-learn-more = En savoir plus
-community-settings-relays-lede = Chaque message, canal et liste de membres de cette communauté vit sur ces relais, chiffré de bout en bout.
+community-settings-relays-lede = Chaque message, salon et liste de membres de cette communauté vit sur ces relais, chiffré de bout en bout.
 community-settings-relays-hint = Un nouveau relais est vérifié et reçoit tout l’historique de la communauté avant que quiconque s’y déplace, et les anciens relais indiquent aux membres où tout le monde est allé.
 # Tag on a relay that asks members to sign in before reading. Shown in capitals.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = Les canaux vocaux se connectent via ces relais, chiffrés de bout en bout. Chaque relais voit d’où les participants se connectent.
+community-settings-voice-relays-lede = Les salons vocaux se connectent via ces relais, chiffrés de bout en bout. Chaque relais voit d’où les participants se connectent.
 
 ## Bans
 

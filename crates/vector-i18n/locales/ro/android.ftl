@@ -10,15 +10,15 @@ android-call-decline = Respinge
 
 android-call-answer = Răspunde
 
-android-call-voice = Apelează
+android-call-voice = Apel
 
 android-call-video = Apel video
 
-android-call-muted = Fără sunet
+android-call-muted = Microfon oprit
 
-android-call-mute = Dezactivează sunetul
+android-call-mute = Oprește microfonul
 
-android-call-unmute = Activează sunetul
+android-call-unmute = Pornește microfonul
 
 android-call-ongoing = Într-un apel
 

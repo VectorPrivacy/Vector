@@ -31,7 +31,7 @@ call-mic-denied-muted = Votre micro est coupé : Vector n’a pas accès à vot
 call-no-video = Cette personne ne peut pas recevoir de vidéo depuis cet appareil
 call-camera-failed = Impossible d’ouvrir la caméra
 call-screen-failed = Impossible de partager l’écran
-call-not-in-call = Pas en appel
+call-not-in-call = Aucun appel en cours
 
 ## Asking for the microphone
 
@@ -50,7 +50,7 @@ call-sound-bluetooth = Son : Bluetooth
 call-route-unavailable = Indisponible pour le moment
 call-accept = Accepter
 call-decline = Refuser
-call-open-channel = Ouvrir le canal
+call-open-channel = Ouvrir le salon
 call-their-volume = Son de l’interlocuteur
 
 ## How good the connection is
@@ -75,7 +75,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = via un relais
 call-direct = directe
 call-lost = Audio perdu
-    .tip = Moments que le haut-parleur a dû combler parce que l’audio était en retard ou manquant
+    .tip = Moments qu’il a fallu combler parce que l’audio était en retard ou manquant
 call-lost-none = aucun
 call-lost-under-one = moins de 1 %
 call-bitrate = Débit
@@ -127,7 +127,7 @@ call-rung-ultra = Ultra
 call-window = Fenêtre
 call-window-change = Changer…
 call-sound = Son
-call-sound-sharing = Partagé
+call-sound-sharing = Partage
 call-sound-not-shared = Non partagé
 call-sound-permission = Permission système requise
 call-sound-unavailable = Non proposé par cette fenêtre

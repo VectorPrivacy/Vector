@@ -14,7 +14,7 @@ audio-previous = Anterior
 
 audio-next = Următor
 
-audio-seek = Caută în piesă
+audio-seek = Derulează piesa
 
 audio-lyrics = Versuri
 

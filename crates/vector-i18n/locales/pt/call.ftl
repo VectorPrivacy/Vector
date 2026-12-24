@@ -27,8 +27,8 @@ call-ended-elsewhere = Atendida noutro dispositivo
 ## Controls
 
 call-mic-off = O acesso ao microfone está desativado
-call-mic-denied-muted = Está silenciado: o Vector não tem acesso ao microfone.
-call-no-video = Não é possível receber vídeo deste dispositivo
+call-mic-denied-muted = Microfone silenciado: o Vector não tem acesso ao seu microfone.
+call-no-video = Esta pessoa não consegue receber vídeo deste dispositivo
 call-camera-failed = Não foi possível abrir a câmara
 call-screen-failed = Não foi possível partilhar o ecrã
 call-not-in-call = Sem chamada em curso
@@ -49,7 +49,7 @@ call-route-unavailable = Não disponível neste momento
 call-accept = Atender
 call-decline = Recusar
 call-open-channel = Abrir o canal
-call-their-volume = Volume do outro
+call-their-volume = Volume da pessoa
 
 ## How good the connection is
 
@@ -73,7 +73,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = via relay
 call-direct = direta
 call-lost = Áudio perdido
-    .tip = Momentos que o altifalante teve de preencher porque o áudio chegou tarde ou não chegou
+    .tip = Momentos que foi preciso preencher porque o áudio chegou tarde ou não chegou
 call-lost-none = nenhum
 call-lost-under-one = menos de 1%
 call-bitrate = Taxa de bits
@@ -129,8 +129,8 @@ call-sound-sharing = A partilhar
 call-sound-not-shared = Não partilhado
 call-sound-permission = Requer permissão do sistema
 call-sound-unavailable = Não oferecido por esta janela
-call-their-camera = A câmara do outro
-call-their-screen = O ecrã do outro
+call-their-camera = Câmara da pessoa
+call-their-screen = Ecrã da pessoa
 
 ## Choosing what to share
 

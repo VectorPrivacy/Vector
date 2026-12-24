@@ -18,7 +18,7 @@ community-leave = Quitter la communauté
 
 ## A channel's or category's menu
 
-channel-menu-delete = Supprimer le canal
+channel-menu-delete = Supprimer le salon
 channel-menu-edit-category = Modifier la catégorie
 channel-menu-delete-category = Supprimer la catégorie
 
@@ -38,7 +38,7 @@ community-unannounced-title = Membre non annoncé
 community-unannounced-text = Cette personne a rejoint la communauté et publie sans avoir jamais publié d’événement d’arrivée. Cela peut être suspect, gardez un œil dessus.
 
 # A private channel whose name this device can't read.
-community-private-channel = canal privé
+community-private-channel = salon privé
 # The community name field's and description field's placeholders.
 community-name-placeholder = Nom de la communauté
 community-description-placeholder = Dites aux gens ce qui vous réunit
@@ -77,7 +77,7 @@ community-move-failed = Impossible de la déplacer
 
 go-broken = Ce lien est cassé
 go-not-member = Vous n’êtes pas dans cette communauté
-go-channel-unavailable = Ce canal ne vous est pas accessible
+go-channel-unavailable = Ce salon ne vous est pas accessible
 go-message-deleted = Ce message a été supprimé
 go-message-not-yet = Ce message n’est pas encore sur cet appareil
 go-message-missing = Ce message n’est pas sur cet appareil
@@ -85,10 +85,10 @@ go-message-missing = Ce message n’est pas sur cet appareil
 ## A channel row's buttons, and the header's
 
 community-channel-invite = Inviter des personnes
-community-channel-edit = Modifier le canal
+community-channel-edit = Modifier le salon
 community-channel-chat = Ouvrir la discussion
 # $category is the category's name.
-community-add-channel-to = Ajouter un canal à { $category }
+community-add-channel-to = Ajouter un salon à { $category }
 community-chat-options = Options de la discussion
 community-details-hide = Masquer les détails
 community-details-show = Afficher les détails
@@ -134,12 +134,12 @@ community-invite-decline-short = Refuser
 ## Why a community step failed
 
 community-not-found = Communauté introuvable
-community-unknown-channel = Canal de communauté inconnu
-community-channel-not-found = Canal introuvable dans la communauté
-community-channel-needs-name = Un canal a besoin d’un nom
+community-unknown-channel = Salon de communauté inconnu
+community-channel-not-found = Salon introuvable dans la communauté
+community-channel-needs-name = Un salon a besoin d’un nom
 community-no-relays = Aucun relais disponible pour héberger la communauté
 community-no-media-servers = Aucun serveur Blossom configuré.
-community-first-channel = Le premier canal de la communauté ne peut pas être supprimé
+community-first-channel = Le premier salon de la communauté ne peut pas être supprimé
 community-empty-attachment = Pièce jointe vide
 # $error is why.
 community-signer-unavailable = Signataire indisponible : { $error }

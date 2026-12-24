@@ -22,13 +22,13 @@ call-ended-connect-failed = Connessione non riuscita
 call-ended-disconnected = Connessione persa
 call-ended-audio-failed = Microfono non disponibile
 call-ended-send-failed = Impossibile raggiungere i relay
-call-ended-elsewhere = Risposta da un altro dispositivo
+call-ended-elsewhere = Hai risposto da un altro dispositivo
 
 ## Controlli
 
 call-mic-off = L'accesso al microfono è disattivato
 call-mic-denied-muted = Il tuo microfono è silenziato: Vector non ha accesso al microfono.
-call-no-video = Non può ricevere video da questo dispositivo
+call-no-video = Questa persona non può ricevere video da questo dispositivo
 call-camera-failed = Impossibile aprire la fotocamera
 call-screen-failed = Impossibile condividere lo schermo
 call-not-in-call = Non sei in chiamata
@@ -75,7 +75,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = tramite relay
 call-direct = diretta
 call-lost = Audio perso
-    .tip = Momenti che chi ascolta ha dovuto colmare perché l'audio era in ritardo o mancava
+    .tip = Momenti che è stato necessario colmare perché l'audio era in ritardo o mancava
 call-lost-none = nessuno
 call-lost-under-one = meno dell'1%
 call-bitrate = Bitrate

@@ -31,7 +31,7 @@ composer-copy = Copier
 composer-paste = Coller
 composer-select-all = Tout sélectionner
 
-mention-channels = Canaux
+mention-channels = Salons
 mention-members = Membres
 mention-time = Heure
 mention-role = Rôle

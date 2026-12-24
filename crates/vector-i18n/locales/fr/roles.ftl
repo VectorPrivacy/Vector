@@ -9,7 +9,7 @@ roles-section-role-list = Liste des rôles
 roles-section-everyone-permissions = Permissions
     .keys = tout le monde everyone rôle permissions bannir expulser gérer
 roles-section-role-display = Affichage
-    .keys = rôle nom couleur accès canal portée
+    .keys = rôle nom couleur accès salon portée
 roles-section-role-permissions = Permissions
     .keys = rôle permissions bannir expulser gérer
 roles-section-role-members = Membres
@@ -19,8 +19,8 @@ roles-section-role-members = Membres
 
 roles-perm-manage-community = Gérer la communauté
     .desc = Modifier le nom, l’icône et la description de la communauté.
-roles-perm-manage-channels = Gérer les canaux
-    .desc = Créer, renommer et supprimer des canaux.
+roles-perm-manage-channels = Gérer les salons
+    .desc = Créer, renommer et supprimer des salons.
 roles-perm-manage-roles = Gérer les rôles
     .desc = Créer et modifier des rôles inférieurs au leur, et les attribuer aux membres.
 roles-perm-create-invites = Créer des invitations
@@ -34,15 +34,15 @@ roles-perm-ban = Bannir des membres
 roles-perm-manage-messages = Gérer les messages
     .desc = Masquer les messages de membres de rang inférieur.
 roles-perm-pin = Épingler des messages
-    .desc = Épingler des messages dans un canal pour que tout le monde les voie.
+    .desc = Épingler des messages dans un salon pour que tout le monde les voie.
 roles-perm-timeout = Exclure temporairement des membres
     .desc = Exclure temporairement des membres de rang inférieur.
 roles-perm-manage-nicknames = Gérer les surnoms
     .desc = Changer les surnoms des membres de rang inférieur.
-roles-perm-view-channels = Voir les canaux
-    .desc = Voir les canaux et lire ce qui y est publié.
+roles-perm-view-channels = Voir les salons
+    .desc = Voir les salons et lire ce qui y est publié.
 roles-perm-send = Envoyer des messages
-    .desc = Publier dans les canaux.
+    .desc = Publier dans les salons.
 roles-perm-threads = Envoyer dans les fils
     .desc = Répondre dans les fils.
 roles-perm-attach = Joindre des fichiers
@@ -50,7 +50,7 @@ roles-perm-attach = Joindre des fichiers
 roles-perm-react = Ajouter des réactions
     .desc = Réagir aux messages.
 roles-perm-history = Lire l’historique des messages
-    .desc = Lire ce qui a été publié avant de pouvoir voir un canal.
+    .desc = Lire ce qui a été publié avant de pouvoir voir un salon.
 roles-perm-connect = Se connecter
     .desc = Rejoindre des appels.
 roles-perm-speak = Parler
@@ -74,7 +74,7 @@ roles-perm-change-nickname = Changer de surnom
 
 roles-group-community = Communauté
 roles-group-moderation = Modération
-roles-group-channels = Canaux
+roles-group-channels = Salons
 roles-group-voice = Voix
 roles-group-chat = Discussion
 
@@ -83,7 +83,7 @@ roles-group-chat = Discussion
 roles-title = Rôles
 roles-loading = Chargement…
 # Stands in for a channel whose name isn't known
-roles-private-channel = un canal privé
+roles-private-channel = un salon privé
 # Marks the community's owner at the top of the role list
 roles-owner = Propriétaire
 roles-none = Aucun rôle pour l’instant. Créez-en un pour commencer à donner des permissions aux membres.
@@ -97,7 +97,7 @@ roles-held = { $count ->
 # Beside @everyone, in place of a count
 roles-held-everyone = tous les membres
 roles-upgrade-title = De nouveaux rôles sont disponibles
-roles-upgrade-text = @everyone, permissions de canal et de voix, et rôles supprimables. Chaque rôle est conservé, et les canaux privés gardent la liste de ceux qui peuvent les lire.
+roles-upgrade-text = @everyone, permissions de salon et de voix, et rôles supprimables. Chaque rôle est conservé, et les salons privés gardent la liste de ceux qui peuvent les lire.
 roles-upgrade = Passer
 roles-create = Créer un rôle
 roles-lede = Les membres obtiennent les permissions de chaque rôle qu’ils détiennent. Un rôle ne peut gérer que les rôles inférieurs, l’ordre compte donc : faites glisser pour organiser.
@@ -124,13 +124,13 @@ roles-display-separately = Afficher les membres séparément
 roles-mentionable = Permettre à tous de mentionner ce rôle
     .desc = Sinon seuls les membres pouvant mentionner @everyone le notifient.
 roles-access = Accès
-roles-access-every-channel = Tous les canaux
+roles-access-every-channel = Tous les salons
 # A choice scoping a new role to one private channel. $channel is its name, after its # sign.
 roles-access-only = #{ $channel } uniquement
-roles-access-hint = Un rôle limité à un canal privé est la liste d’accès de ce canal : le détenir permet d’y lire. Cela ne peut plus être changé une fois le rôle créé.
+roles-access-hint = Un rôle limité à un salon privé est la liste d’accès de ce salon : le détenir permet d’y lire. Cela ne peut plus être changé une fois le rôle créé.
 # $channel is the private channel's name, after its # sign.
-roles-access-scoped = #{ $channel } uniquement. Détenir ce rôle permet de lire ce canal.
-roles-access-everywhere = Tous les canaux.
+roles-access-scoped = #{ $channel } uniquement. Détenir ce rôle permet de lire ce salon.
+roles-access-everywhere = Tous les salons.
 roles-permissions-lede = Vous ne pouvez activer que les permissions que vous détenez vous-même.
 roles-all-hold = Tout le monde détient déjà ce rôle.
 roles-no-matches = Aucun résultat.
@@ -160,7 +160,7 @@ roles-delete-text = { $holders ->
    *[other] Supprimer { $name } ? Les { $holders } membres qui le détiennent perdent ses permissions. Cette action est irréversible.
 }
 roles-switch-title = Passer aux nouveaux rôles
-roles-switch-text = Ajoute @everyone, les permissions de canal et la suppression de rôles. Chaque rôle est conservé. Les membres sur un Vector plus ancien gardent les rôles d’avant le changement et ne verront pas les modifications ultérieures avant de mettre à jour.
+roles-switch-text = Ajoute @everyone, les permissions de salon et la suppression de rôles. Chaque rôle est conservé. Les membres sur un Vector plus ancien gardent les rôles d’avant le changement et ne verront pas les modifications ultérieures avant de mettre à jour.
 roles-switch = Passer
 roles-name-required = Un rôle a besoin d’un nom
 roles-change-failed = Impossible de modifier les rôles

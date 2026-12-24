@@ -20,7 +20,7 @@ android-notify-reply = Répondre
 android-notify-mark-read = Marquer comme lu
 
 android-service-listening = À l’écoute des messages
-android-service-tagline-watch = À l’affût
+android-service-tagline-watch = Toujours aux aguets
 android-service-tagline-miss = Rien ne vous échappera
 android-service-tagline-standby = En veille
 

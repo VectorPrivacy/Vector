@@ -15,7 +15,7 @@ account-delete-streamer = Desative o Modo Streamer para excluir outra conta.
 account-this = Esta conta
 account-remove-title = Remover Perfil?
 # $name is the account's name.
-account-remove-text = { $name } será removida permanentemente deste dispositivo, junto com os arquivos que ela guarda no Vector. Confira se você tem a frase semente ou a nsec salva caso queira recuperá-la depois, e salve os arquivos que quiser manter.
+account-remove-text = O perfil { $name } será removido permanentemente deste dispositivo, junto com os arquivos que ele guarda no Vector. Confira se você tem uma cópia da frase semente ou da nsec caso queira recuperá-lo depois, e salve os arquivos que quiser manter.
 account-remove-last = Esta é sua única conta do Vector neste dispositivo. Todos os anexos baixados também serão removidos. Copie os arquivos que quiser manter antes de continuar.
 account-syncing = Sincronizando sua conta — tente novamente em instantes
 account-sign-out-first = Saia desta conta primeiro

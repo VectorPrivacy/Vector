@@ -54,8 +54,8 @@ policies-templates = Partir d’un modèle
 # $example is a message the template would catch.
 policies-catches = Détecte : { $example }
 policies-after-another = seulement après le déclenchement d’une autre règle
-policies-no-channels = Cette communauté n’a aucun canal.
-policies-loading-channels = Chargement des canaux…
+policies-no-channels = Cette communauté n’a aucun salon.
+policies-loading-channels = Chargement des salons…
 policies-words-placeholder = un mot par ligne
 policies-spoiler-placeholder = Filtre anti-spoiler
 
