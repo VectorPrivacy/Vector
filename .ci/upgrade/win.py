@@ -66,9 +66,16 @@ os.makedirs(appdata, exist_ok=True)
 tarfile.open(os.path.join(os.path.dirname(__file__), 'fixture.tar.gz')).extractall(appdata)
 lib.state(appdata, 'v0.5.2 data')
 
+# The policy reaches the webview however the app was started.
+for hive in ('HKLM', 'HKCU'):
+    RUN('reg', 'add', hive + r'\SOFTWARE\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments', '/v', 'Vector.exe',
+        '/d', '--remote-debugging-port=9222', '/f')
 launch(path)
-time.sleep(25)
+time.sleep(45)
 shot('1-v052')
+subprocess.run(['powershell', '-c', "netstat -ano | findstr 9222; Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe'\" |"
+                " ?{$_.CommandLine -match 'vector' -and $_.CommandLine -notmatch '--type='} | % CommandLine;"
+                " try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9222/json).Content } catch { $_.Exception.Message }"])
 processes('v0.5.2 running:')
 drive = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'cdp.cjs'), 'check_channel_update'], timeout=400)
 print('driver exit', drive.returncode)
