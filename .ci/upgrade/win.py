@@ -5,7 +5,8 @@ import lib
 repo, kind = sys.argv[1], sys.argv[2]
 RUN = lib.RUN
 appdata = os.path.join(os.environ['APPDATA'], 'io.vectorapp')
-old = f'v052/Vector_0.5.2_x64-setup.exe' if kind == 'nsis' else 'v052/Vector_0.5.2_x64_en-US.msi'
+arch = sys.argv[3]
+old = f'v052/Vector_0.5.2_{arch}-setup.exe' if kind == 'nsis' else f'v052/Vector_0.5.2_{arch}_en-US.msi'
 pub = lib.key()
 lib.channel(glob.glob('v06/*.msi') + glob.glob('v06/*setup.exe'), 'v052/latest.json', repo)
 lib.ca()

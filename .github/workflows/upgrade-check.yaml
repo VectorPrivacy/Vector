@@ -22,7 +22,8 @@ jobs:
       fail-fast: false
       matrix:
         kind: [nsis, msi]
-    runs-on: windows-2022
+        arch: [arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -30,25 +31,32 @@ jobs:
         with: { node-version: 22 }
       - name: Fetch both versions
         shell: bash
+        env:
+          ARCH: ${{ matrix.arch }}
         run: |
           mkdir -p work/v052 && cd work
-          gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p Vector_0.5.2_x64-setup.exe -p Vector_0.5.2_x64_en-US.msi -p latest.json
-          gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-pc-windows-msvc -D v06
+          gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p "Vector_0.5.2_$ARCH-setup.exe" -p "Vector_0.5.2_${ARCH}_en-US.msi" -p latest.json
+          if [ "$ARCH" = arm64 ]; then
+            gh run download 51657065792 -R "$GITHUB_REPOSITORY" -n vector-desktop-aarch64-pc-windows-msvc -D v06
+          else
+            gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-pc-windows-msvc -D v06
+          fi
           npm i --no-save @tauri-apps/cli@2.12.2
       # A PC gets Vulkan with its graphics driver; the runner has none, and v0.5.2 needs it to start.
       - name: Vulkan loader
         shell: pwsh
         run: |
-          Invoke-WebRequest https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip -OutFile rt.zip
+          $os = if ('${{ matrix.arch }}' -eq 'arm64') { 'warm' } else { 'windows' }
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/latest/$os/vulkan-runtime-components.zip" -OutFile rt.zip
           Expand-Archive rt.zip rt
-          Copy-Item (Get-ChildItem rt -Recurse -Filter vulkan-1.dll | ?{ $_.FullName -match 'x64' } | Select -First 1) C:\Windows\System32\
+          Copy-Item (Get-ChildItem rt -Recurse -Filter vulkan-1.dll | ?{ $_.FullName -notmatch 'x86' } | Select -First 1) C:\Windows\System32\
       - name: Upgrade
         shell: bash
-        run: cd work && python ../.ci/upgrade/win.py .. ${{ matrix.kind }}
+        run: cd work && python ../.ci/upgrade/win.py .. ${{ matrix.kind }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: upgrade-windows-${{ matrix.kind }}
+          name: upgrade-windows-${{ matrix.kind }}-${{ matrix.arch }}
           path: work/out/
           retention-days: 7
 
