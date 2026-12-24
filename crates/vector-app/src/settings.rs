@@ -730,6 +730,8 @@ pub enum Act {
     PerfSession,
     /// Android test builds: try, keep or drop drawing into hardware buffers.
     PerfHandoff,
+    /// Android test builds: the steady-pace switch.
+    PerfSteady,
     Logout,
     AddRelay,
     AddServer,
@@ -5117,6 +5119,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
                 .child(small_button("perf-session", t::settings_perf_session(), || Act::PerfSession, on))
                 .when(cfg!(all(target_os = "android", feature = "test-build")), |d| {
                     d.child(small_button("perf-handoff", crate::handoff::label(), || Act::PerfHandoff, on))
+                        .child(small_button("perf-steady", crate::handoff::steady_label(), || Act::PerfSteady, on))
                 })
                 .into_any_element(),
             on,

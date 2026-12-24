@@ -287,6 +287,8 @@ pub struct VectorApp {
     send_long: bool,
     /// The open chat's Self-Destruct Timer, in seconds.
     self_destruct: Option<u64>,
+    /// When the open DM's shared timer was last changed, in ms.
+    self_destruct_since: Option<u64>,
     wallpaper: crate::wallpaper::Wallpaper,
     /// `showProcessingOverlay`: a blocking card while this runs.
     processing: Option<SharedString>,
@@ -1382,6 +1384,7 @@ impl VectorApp {
             send_held: None,
             send_long: false,
             self_destruct: None,
+            self_destruct_since: None,
             wallpaper: Default::default(),
             processing: None,
             chat_box: Rc::default(),
@@ -2716,11 +2719,22 @@ impl VectorApp {
                 self.ask(popup, PopupAct::RemoveWallpaper(chat), window, cx);
             }
             MenuAct::SetSelfDestruct(chat, secs) => {
-                if self.live && vector_core::self_destruct::set_chat_duration_secs(&chat, secs).is_err() {
+                // A DM's timer is both people's; a Channel's is this account's own.
+                let shared = self.live && chat.starts_with("npub1");
+                if self.live && !shared && vector_core::self_destruct::set_chat_duration_secs(&chat, secs).is_err() {
                     return;
                 }
                 if self.open.as_deref() == Some(chat.as_str()) {
                     self.self_destruct = secs;
+                }
+                if shared {
+                    let rx = backend::run(async move { vector_core::dm_shared::set_timer(&chat, secs).await });
+                    cx.spawn(async move |this, cx| {
+                        if let Ok(Err(e)) = rx.await {
+                            this.update(cx, |this, cx| this.notice(&t::self_destruct_share_failed(), e, cx)).ok();
+                        }
+                    })
+                    .detach();
                 }
             }
             MenuAct::CommunityRead(id) => {
@@ -4889,6 +4903,14 @@ impl VectorApp {
                 }
                 self.sweep_wallpapers(cx);
             }
+            "dm_timer_changed" => {
+                let secs = payload.get("secs").and_then(Value::as_u64).filter(|s| *s > 0);
+                if self.open.as_deref() == payload.get("chat_id").and_then(Value::as_str) {
+                    self.self_destruct = secs;
+                    self.self_destruct_since = self.open.as_deref().and_then(vector_core::dm_shared::timer_changed_at);
+                    cx.notify();
+                }
+            }
             "wallpaper_upload_progress" => {
                 if self.wallpaper.busy {
                     let pct = payload.get("progress").and_then(Value::as_f64).unwrap_or(0.).clamp(0., 100.).round();
@@ -5566,6 +5588,15 @@ impl VectorApp {
             // Fixtures: VECTOR_SELF_DESTRUCT=<secs> sets every chat's timer.
             std::env::var("VECTOR_SELF_DESTRUCT").ok().and_then(|v| v.parse().ok())
         };
+        self.self_destruct_since = if self.live {
+            vector_core::dm_shared::timer_changed_at(&id)
+        } else {
+            self.self_destruct.map(|_| 0)
+        };
+        if self.live && id.starts_with("npub1") {
+            let chat = id.to_string();
+            drop(backend::run(vector_core::db::scoped(async move { vector_core::dm_shared::release_held(&chat).await })));
+        }
         // Fixtures: VECTOR_WALLPAPER_EDIT=<media path> stages that picture on the chat opened.
         if let Some(pick) = std::env::var("VECTOR_WALLPAPER_EDIT").ok().filter(|_| !self.live) {
             let path = self.store.borrow().media_root.join(pick);
@@ -12021,6 +12052,24 @@ impl VectorApp {
         store.community_of(chat)?.channel(chat)?.timer
     }
 
+    /// Above the composer while their newest message ignores the DM's timer.
+    fn unshared_timer_note(&self, id: &str) -> Option<gpui::Div> {
+        let (secs, since) = (self.self_destruct?, self.self_destruct_since?);
+        let store = self.store.borrow();
+        let chat = store.chat(id).filter(|c| c.chat_type == vector_core::ChatType::DirectMessage)?;
+        let theirs = chat.messages.iter().rev().find(|m| !m.mine)?;
+        vector_core::dm_shared::outlives_timer(secs, since, theirs.at, theirs.expiration).then(|| {
+            div()
+                .flex_shrink_0()
+                .px(px(16.))
+                .py(px(4.))
+                .text_size(px(12.))
+                .text_center()
+                .text_color(white_a(0.55))
+                .child(t::self_destruct_unshared(&*store.name(id)))
+        })
+    }
+
     /// The timer picker, from a right-click or a long press on Send.
     fn open_send_timer(&mut self, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
@@ -13306,6 +13355,7 @@ impl VectorApp {
             )
             .children(preview_bar)
             .children(forum_edit)
+            .children(self.unshared_timer_note(&id))
             .children((!hide_composer).then(|| composer(
                 self.input.clone(),
                 reply_shown.as_ref().unwrap_or(&self.mode),
@@ -23526,6 +23576,10 @@ impl VectorApp {
             Act::PerfHandoff => {
                 let note = crate::handoff::step();
                 self.show_toast(&note, cx);
+                crate::pane::notify(&self.panes.settings, cx);
+            }
+            Act::PerfSteady => {
+                crate::handoff::step_steady();
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::CopyLogs => self.copy_logs(cx),
