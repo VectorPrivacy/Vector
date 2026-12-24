@@ -23,6 +23,10 @@ language-index-unsigned = La llista d’idiomes no està signada per Vector
 language-pack-mismatch = La baixada no coincidia amb la llista d’idiomes
 language-pack-unsaved = No s’ha pogut desar l’idioma en aquest dispositiu
 language-not-listed = Encara no està a punt per baixar
+language-change = Canvia
+language-search = Cerca idiomes
+language-search-none = Cap idioma trobat
+language-fonts-missing = Cap tipus de lletra instal·lat no cobreix aquesta escriptura, així que potser hi veuràs quadrets. Instal·la { $package } i reinicia Vector.
 
 ## Pantalla de benvinguda
 

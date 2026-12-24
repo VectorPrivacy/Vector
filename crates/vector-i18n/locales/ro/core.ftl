@@ -135,6 +135,7 @@ core-call-no-incoming-call-accept = Niciun apel primit
 core-call-no-call = Niciun apel
 
 core-call-they-cannot-receive-video = Persoana nu poate primi video
+core-call-their-vector-cannot-play = Aplicația Vector a celeilalte persoane nu îți poate reda videoclipul. O versiune mai nouă poate.
 
 core-call-screen-recording-off-vector = Înregistrarea ecranului este dezactivată pentru Vector în Setările sistemului
 
@@ -559,6 +560,7 @@ core-community-rescue-requires-split-community = Această comunitate nu are nevo
 core-community-dissolved-accepts-no-new = Această comunitate a fost desființată și nu mai acceptă acțiuni de moderare
 
 core-community-hide-message-channel = Nu poți ascunde acel mesaj în acest canal
+core-community-hide-system-channel = Nu poți ascunde mesajele de sistem din acest canal
 
 core-community-only-owner-dissolve-community = Doar proprietarul poate desființa o comunitate
 

@@ -41,6 +41,8 @@ roles-perm-manage-messages = Gestionează mesajele
 
 roles-perm-pin = Fixează mesaje
     .desc = Fixează mesaje într-un canal pentru ca toți să le vadă.
+roles-perm-manage-threads = Gestionează firele
+    .desc = Blochează postări și editează titlul și etichetele oricăreia.
 
 roles-perm-timeout = Suspendă temporar membri
     .desc = Suspendă pentru o vreme membrii cu rang inferior.

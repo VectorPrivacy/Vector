@@ -27,6 +27,8 @@ packs-name-placeholder = Numele pachetului
 packs-save = Salvează pachetul
 
 packs-upload = Încarcă emoji
+packs-upload-drop = sau trage aici fișiere, un folder ori un zip
+packs-upload-many = alege mai multe sau un zip
 
 packs-upload-full = Maximum { $max } atins
 
@@ -187,3 +189,53 @@ packs-file-empty = Fișierul este gol.
 packs-no-media-servers = Niciun server Blossom configurat.
 
 packs-needs-emoji = Un pachet are nevoie de cel puțin un emoji.
+packs-import-title = Importă emoji
+packs-import-reading = Se citesc imaginile…
+packs-import-count = Alese: { $count } · Locuri libere: { $room }
+packs-import-fill = Umple pătratul
+packs-import-keep = Păstrează încadrarea
+packs-import-upload = { $count ->
+    [one] Încarcă { $count } emoji
+    [few] Încarcă { $count } emoji
+   *[other] Încarcă { $count } de emoji
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji în plus față de cât încape în pachet.
+    [few] { $over } emoji în plus față de cât încape în pachet.
+   *[other] { $over } de emoji în plus față de cât încape în pachet.
+}
+packs-import-trim = Lasă-le pe dinafară pe cele în plus
+packs-import-skipped = { $count ->
+    [one] { $count } fișier care nu este imagine a fost omis.
+    [few] { $count } fișiere care nu sunt imagini au fost omise.
+   *[other] { $count } de fișiere care nu sunt imagini au fost omise.
+}
+packs-import-cut = { $max ->
+    [one] A fost luată doar prima imagine.
+    [few] Au fost luate doar primele { $max } imagini.
+   *[other] Au fost luate doar primele { $max } de imagini.
+}
+packs-import-bad-zip = Un zip nu s-a putut deschide sau este prea mare.
+packs-import-empty = Nu s-a găsit nicio imagine acolo.
+packs-import-hint = Selectează un emoji ca să-l redenumești sau să-l decupezi.
+packs-import-crop = Decupează
+packs-import-uncrop = Anulează decuparea
+packs-import-remove = Elimină
+packs-import-renamed = Numele era deja folosit, așa că a primit un număr.
+packs-import-wide = Imaginea e foarte lată sau înaltă și ar putea părea mică.
+packs-import-duplicate = Două emoji nu pot avea același nume.
+packs-import-unreadable = Imaginea nu a putut fi citită.
+packs-import-too-large = Imaginea este prea mare.
+packs-import-too-long = Animația are prea multe cadre.
+packs-import-too-big = Tot depășește 256 KB după micșorare. Încearcă să o decupezi.
+packs-import-left-out = { $count ->
+    [one] { $count } imagine nu poate fi folosită și va fi omisă.
+    [few] { $count } imagini nu pot fi folosite și vor fi omise.
+   *[other] { $count } de imagini nu pot fi folosite și vor fi omise.
+}
+packs-retry = { $count ->
+    [one] Reîncearcă { $count } încărcare
+    [few] Reîncearcă { $count } încărcări
+   *[other] Reîncearcă { $count } de încărcări
+}
+packs-upload-partial = Emoji neîncărcate: { $failed } din { $total }. Restul sunt salvate aici: încearcă din nou ca să termini pachetul.

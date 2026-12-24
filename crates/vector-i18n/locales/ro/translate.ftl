@@ -45,6 +45,7 @@ translate-download-failed = Descărcarea a eșuat: { $error }
 translate-retry = Reîncearcă
 
 translate-unsaved = Traducerea nu este disponibilă pe acest dispozitiv
+translate-low-memory = Momentan nu e destulă memorie liberă pentru Calitate maximă
 
 translate-mismatch = Descărcarea nu a fost fișierul așteptat
 
@@ -53,6 +54,8 @@ settings-translate-intro = Mesajele sunt traduse pe acest dispozitiv: nimic din 
 settings-translate-into = Traduce mesajele în
 
 settings-translate-engine = Motor
+settings-translate-engine-fast = Rapid
+settings-translate-engine-fast-detail = Ușor și iute, circa { $size } pe limbă. Bun pentru traduceri rapide, cu consum mic.
 
 
 
@@ -71,6 +74,9 @@ settings-translate-add = Adaugă o limbă
 settings-translate-add-detail = { $language } · { $size }
 
 settings-translate-choose = Alege o limbă
+settings-translate-engine-high-quality = Calitate înaltă
+settings-translate-engine-high-quality-detail = Traduceri mai precise în 102 limbi, dar mai lente. O singură descărcare de { $size }.
+settings-translate-hy-web = Traduceri mai precise în 102 limbi. Ca să le folosești, instalează Vector pentru Windows, macOS, Linux sau Android.
 
 
 
@@ -83,3 +89,5 @@ settings-translate-hy-get = Obține · { $size }
 settings-translate-hy-downloading = Se descarcă… { $percent }%
 
 settings-translate-hy-measuring = Se verifică viteza acestui dispozitiv…
+settings-translate-hy-best = Calitate maximă
+settings-translate-hy-best-detail = Cea mai bună precizie, ca să vorbești cu oricine în 102 limbi. O singură descărcare de { $size }.

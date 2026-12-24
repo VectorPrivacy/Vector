@@ -87,6 +87,7 @@ call-quality-good = Bună
 call-quality-fair = Acceptabilă
 
 call-quality-poor = Slabă
+call-weak-connection = Conexiunea e lentă sau pierde pachete
 
 call-your-voice = Vocea ta
 
@@ -199,6 +200,8 @@ call-window-change = Schimbă…
 call-sound = Sunet
 
 call-sound-sharing = Se partajează
+call-share-window-audio = Partajează sunetul ferestrei
+call-share-system-audio = Partajează sunetul sistemului
 
 call-sound-not-shared = Nepartajat
 
@@ -211,6 +214,8 @@ call-their-camera = Camera persoanei
 call-their-screen = Ecranul persoanei
 
 call-share-unavailable = Partajarea ecranului nu este disponibilă pe acest sistem
+call-share-needs-portal = Pe acest desktop, partajarea ecranului are nevoie de PipeWire și xdg-desktop-portal
+call-share-desktop-asks = Sistemul te va întreba ce ecran sau fereastră partajezi.
 
 call-share-entire-screen = Tot ecranul
 

@@ -81,6 +81,15 @@ login-encrypting = Se criptează cheile...
 login-strengthening = Se consolidează criptarea…
 
 login-strengthening-at = Se consolidează criptarea… { $percent }%
+login-protecting = Se protejează datele tale pe acest dispozitiv…
+login-protecting-at = Se protejează datele tale pe acest dispozitiv… { $percent }%
+login-protect-failed = Datele tale nu au putut fi protejate
+login-protect-failed-text = Vector nu ți-a putut muta cheile în portcheiul acestui dispozitiv, așa că nu s-a schimbat nimic și Vector merge ca înainte.<br><br>Copiază jurnalele și trimite-le dezvoltatorilor Vector, ca să putem repara problema.
+login-device-key-lost = Acest cont nu poate fi deschis
+login-device-key-lost-text = Datele acestui cont sunt protejate cu o cheie păstrată în portcheiul sistemului, iar cheia nu mai este acolo. Se întâmplă după resetarea portcheiului sau când folderul Vector vine de pe alt computer.<br><br>Încearcă din nou sau ia-o de la zero: datele contului sunt eliminate de pe acest dispozitiv și te poți conecta din nou cu cheia privată. Mesajele revin de pe relee.
+login-device-keychain-unreachable-text = Datele acestui cont sunt protejate cu o cheie păstrată în portcheiul sistemului, iar Vector nu a putut ajunge la el. Datele tale sunt în siguranță.<br><br>Asigură-te că portcheiul rulează și este deblocat, apoi încearcă din nou. Dacă nu ajută, închide Vector și deschide-l iar.
+login-device-key-lost-afresh = Ia-o de la zero
+login-device-key-lost-retry = Încearcă din nou
 
 login-enter-pin = Introdu PIN-ul
 
@@ -183,6 +192,7 @@ login-methods-title = Moduri de conectare
 login-methods-text = <b>Cod QR</b><br>Folosește un dispozitiv pe care ești deja conectat. Acolo deschide Setări și alege Conectează-te pe alt dispozitiv, apoi scanează codul afișat de acest dispozitiv sau scrie-l. Ambele dispozitive confirmă un număr, deci cheile trec între ele fără ca altcineva să le poată citi.<br><br><b>Cheie privată</b><br>Lipește nsec-ul sau scrie fraza de recuperare. Potrivit când ai cheia salvată și niciun alt dispozitiv la îndemână.<br><br><b>Semnatar la distanță</b><br>Păstrează cheia într-o aplicație de semnare precum Amber sau nsec.app, care aprobă ce semnează Vector. Lipește linkul bunker:// sau asociază-l scanând codul afișat de Vector.
 
 login-loading-error = Eroare de încărcare
+login-load-retrying = Conversațiile nu au putut fi încărcate încă. Se încearcă din nou…
 
 login-signer-open-title = Aprobă în semnatar
 

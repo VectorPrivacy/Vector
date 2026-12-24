@@ -9,6 +9,7 @@ dialog-close = Tanca
 dialog-open = Obre
 dialog-rename = Canvia el nom
 dialog-save = Desa
+dialog-shift-skip = Consell: mantén premuda la tecla Maj en fer clic per saltar-te aquesta confirmació.
 
 ## Barra de títol
 
@@ -106,5 +107,8 @@ community-unnamed = Comunitat
 picker-filter-images = Imatges
 picker-filter-image = Imatge
 picker-filter-audio = Fitxers d’àudio
+picker-filter-program = Programes
 a11y-web-enable = Activa la compatibilitat amb lectors de pantalla
 picker-filter-files = Fitxers
+select-search = Cerca
+select-no-match = Cap resultat

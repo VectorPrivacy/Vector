@@ -65,6 +65,8 @@ settings-help-strip-tracking = Elimină codurile de urmărire
 
 settings-help-minimize-to-tray = Minimizează în bara de sistem
     .text = Când este activat, închiderea ferestrei <b>ascunde Vector în bara de sistem</b> în loc să îl închidă. Rulează în continuare: mesajele sosesc, notificările apar și apelurile sună, iar fereastra nu consumă nimic.<br><br>Apasă pictograma din bara de sistem ca să revină imediat, deja la zi.<br><br>Dezactivat: închiderea ferestrei închide Vector.
+settings-help-open-at-startup = Deschide Vector la pornirea computerului
+    .text = Când este activat, Vector <b>se deschide singur</b> când te conectezi la computer, ca să primești mesaje și apeluri fără să-l pornești tu.<br><br>Dezactivat: Vector se deschide doar când îl deschizi tu.
 
 settings-help-private-clipboard = Clipboard privat
     .text = Când este activat, un fișier copiat în Vector <b>rămâne în memoria Vector</b>: lipește-l în orice conversație de aici și ajunge cu numele și tipul lui, fără să atingă vreodată discul.<br><br>Alte aplicații nu îl pot lipi cât timp este activ.<br><br>Dezactivat: fișierele copiate ajung în clipboardul sistemului ca fișiere reale, deci pot fi lipite în orice aplicație, Finder sau Explorer. Asta scrie o copie temporară pe disc, ștearsă la următoarea deschidere a Vector.
@@ -222,3 +224,9 @@ settings-help-web-previews-routed = Ai <b>{ $network }</b> activ, deci previzual
 settings-help-web-previews-exposed = Asta poate expune adresa ta IP site-urilor din linkuri. <b>Folosește un VPN</b> dacă te îngrijorează.
 
 settings-help-web-previews-exposed-networks = Asta poate expune adresa ta IP site-urilor din linkuri. <b>Folosește { $networks }</b> (Confidențialitate, Rutare) <b>sau un VPN</b> dacă te îngrijorează.
+settings-help-autoplay-gifs = Redă GIF-uri și clipuri
+    .text = Când este activat, <b>GIF-urile, imaginile animate și clipurile în buclă rulează singure</b> în conversații și în previzualizările linkurilor.<br><br>Dezactivează opțiunea ca să le vezi ca imagini statice. Dacă deschizi una, tot rulează. „Redu mișcarea” are prioritate.<br><br>Se aplică doar pe acest dispozitiv.
+settings-help-autoplay-emoji = Redă emoji animate
+    .text = Când este activat, <b>emoji-urile personalizate animate se mișcă singure</b> în mesaje, reacții și selector.<br><br>Dezactivează opțiunea ca să le vezi ca imagini statice. „Redu mișcarea” are prioritate.<br><br>Se aplică doar pe acest dispozitiv.
+settings-help-game-overlay = Overlay în joc
+    .text = Overlay-ul Vector se deschide peste jocuri cu propria scurtătură, pentru conversații, apeluri, invitații și capturi. Dezactivează-l aici pentru toate jocurile sau mai jos, pe rând. Ce joc apare în starea ta se alege în Confidențialitate.

@@ -61,6 +61,11 @@ time-ago-days = { $count ->
     [few] acum { $count } zile
    *[other] acum { $count } de zile
 }
+time-ago-weeks = { $count ->
+    [one] acum { $count } săptămână
+    [few] acum { $count } săptămâni
+   *[other] acum { $count } de săptămâni
+}
 
 time-ago-months = { $count ->
     [one] acum { $count } lună

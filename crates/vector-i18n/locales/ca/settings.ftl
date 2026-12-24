@@ -69,6 +69,7 @@ settings-group-media = Multimèdia
 settings-group-chat-list = Llista de xats
 settings-group-auto-lock = Bloqueig automàtic
 settings-group-tray = Safata del sistema
+settings-group-startup = Inici
 settings-group-appearance = Aspecte
 settings-theme = Tema
 
@@ -100,6 +101,9 @@ settings-toggle-gallery = Mostra a la galeria
 settings-toggle-clock-decentralised = Rellotge descentralitzat
 settings-toggle-auto-lock-hidden = Bloqueja quan s’amagui
 settings-toggle-minimize-to-tray = Minimitza a la safata
+settings-toggle-open-at-startup = Obre Vector en engegar l’ordinador
+settings-open-at-startup-failed = No s’ha pogut canviar «Obre Vector en engegar l’ordinador»: { $error }
+settings-open-at-startup-no-folder = No hi ha cap carpeta on desar l’inici automàtic
 settings-tray-icon = Icona de la safata
 settings-tray-icon-mono = Monocroma
 settings-tray-icon-colour = En color
@@ -285,6 +289,7 @@ settings-private-keys-show = Mostra
 settings-auto-lock = Bloqueja després de
 settings-auto-lock-off = Desactivat
 settings-auto-lock-needs-encryption = Activa el xifratge local per al bloqueig automàtic: Vector es bloqueja i et demana el PIN o la contrasenya.
+settings-no-keystore = Aquest sistema no té clauer, així que les teves claus es desen sense protecció. Un PIN les protegeix.
 settings-lock-now = Bloqueja Vector
 settings-lock-now-btn = Bloqueja ara
 
@@ -419,6 +424,16 @@ settings-voice-download-failed = La baixada ha fallat: { $error }
 settings-voice-delete-title = Eliminar el model?
 settings-voice-delete-text = Segur que vols eliminar el model «{ $model }»? Alliberaràs espai al disc, però l’hauràs de tornar a baixar per usar-lo.
 settings-mic-test-stopped = La prova del micròfon s’ha aturat
+logout-unsecured-title = No has fet mai cap còpia de seguretat d’aquest compte
+logout-unsecured-text = No has fet còpia de les teves claus ni has passat aquest compte a un altre dispositiu. <b>Si tanques la sessió, hi perdràs l’accés per sempre.</b> Després no hi ha manera de recuperar-lo.
+logout-unsecured-backup = Fes la còpia ara
+logout-unsecured-continue = Tanca la sessió igualment
+logout-hold-title = Vols tancar la sessió de Vector?
+logout-hold-text-unsecured = No es pot desfer. Les teves claus surten d’aquest dispositiu i <b>no queda res desat enlloc més.</b>
+logout-hold-text = Per tornar a aquest compte necessitaràs la còpia de les claus o el teu altre dispositiu.
+logout-hold-idle = Mantén premut per tancar la sessió
+logout-hold-left = Continua prement… { $left }
+logout-hold-done = Tancant la sessió
 
 ## Instal·lar una actualització
 
@@ -456,6 +471,16 @@ settings-storage-clear-busy = Buida-ho quan s’acabin de moure els fitxers.
 settings-update-server-status = El servidor d’actualitzacions ha respost { $status }
 settings-update-manifest-large = El manifest d’actualització és massa gran
 settings-update-manifest-invalid = Manifest d’actualització no vàlid: { $error }
+settings-page-overlay = Superposició de joc
+settings-section-overlay = Superposició en el joc
+    .keys = superposició overlay en el joc joc jocs steam programa programes mini app desactivar activar apagar amagar drecera tecla repetició replay clip captura de pantalla
+settings-toggle-game-overlay = Mostra la superposició als jocs
+settings-overlay-about = Si la desactives, el joc no té la finestra de superposició, es queda les dreceres per a ell i no té clips ni captures de Vector.
+settings-overlay-games = Jocs i programes
+settings-overlay-search = Cerca jocs
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Programa
+settings-overlay-none = Aquí surten els jocs a què jugues i els programes que afegeixes a la Biblioteca.
 
 ## Memòria i velocitat: on Vector canvia memòria per velocitat. Cada fila és una elecció entre tres o dues opcions.
 

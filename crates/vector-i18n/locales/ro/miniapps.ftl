@@ -33,6 +33,8 @@ miniapp-web-ip-host = Mini Apps au nevoie ca Vector să fie deschis după numele
 miniapp-web-isolated = { $name } are nevoie de Chrome, Edge sau alt browser Chromium pe un computer, sau de aplicația Vector
 
 miniapp-web-exit = Ieși din Mini App
+miniapp-web-overlay = Deschide overlay-ul
+miniapp-web-reply = Atinge pentru a răspunde
 
 miniapp-web-old-browser = Browserul tău trebuie actualizat
 
@@ -97,6 +99,11 @@ miniapp-game-invite = Invită
 miniapp-game-not-now = Nu acum
 
 miniapp-game-invite-failed = Invitația nu a putut fi trimisă
+miniapp-steam-invite-dm = Îi trimiți lui <b>{ $name }</b> o invitație la { $app }?
+miniapp-steam-invite-channel = Inviți <b>#{ $channel }</b> la { $app }?
+miniapp-steam-invite-sub = Trimite profilul tău Steam.
+miniapp-steam-message = Joacă { $app } cu mine pe Steam: { $link }
+miniapp-steam-show-join = Arată „Intră prin Steam” în starea mea
 
 miniapp-game-card-title = Joacă { $app }
 
@@ -119,3 +126,4 @@ miniapp-public-failed = Jocul nu a putut fi făcut public
 miniapp-ask-to-join = Pot intra în jocul tău { $app }? 🎮
 
 miniapp-asked-to-join = I-ai cerut lui { $name } o invitație
+miniapp-join-downloading = Se descarcă { $app }…

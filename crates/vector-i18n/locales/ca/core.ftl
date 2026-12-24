@@ -85,6 +85,7 @@ core-call-already-call = Ja ets en una trucada
 core-call-no-incoming-call-accept = No hi ha cap trucada entrant
 core-call-no-call = Cap trucada
 core-call-they-cannot-receive-video = No pot rebre vídeo
+core-call-their-vector-cannot-play = El Vector de l’altra persona no pot reproduir el teu vídeo. Una versió més nova sí que pot.
 core-call-screen-recording-off-vector = La gravació de pantalla està desactivada per a Vector a la Configuració del sistema
 
 ## Canals de veu d’una comunitat.
@@ -331,6 +332,7 @@ core-community-rescuing-stranded-members-requires = Per recuperar membres que s�
 core-community-rescue-requires-split-community = Aquesta comunitat no necessita recuperació (falta la clau de control)
 core-community-dissolved-accepts-no-new = Aquesta comunitat està dissolta i ja no accepta accions de moderació
 core-community-hide-message-channel = No pots amagar aquest missatge en aquest canal
+core-community-hide-system-channel = No pots amagar missatges del sistema en aquest canal
 core-community-only-owner-dissolve-community = Només el propietari pot dissoldre una comunitat
 core-community-been-dissolved-cannot-founded = Aquesta comunitat està dissolta; no se’n poden renovar les claus
 core-community-founding-requires-ban-permission = Per renovar les claus de la comunitat cal el permís Vetar membres i estar per sobre de tots els membres expulsats

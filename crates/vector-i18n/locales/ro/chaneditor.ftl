@@ -18,6 +18,8 @@ channel-editor-section-private = Confidențialitate
 
 channel-editor-section-timer = Cronometru de autodistrugere
     .keys = cronometru autodistrugere dispar expirare expiră efemer ștergere
+channel-editor-section-forum = Forum
+    .keys = forum etichete postări sortare ordine blocare inactivitate fire de discuție
 
 channel-editor-section-sync = Sincronizare cu categoria
     .keys = sincronizare categorie moștenește
@@ -54,6 +56,8 @@ channel-editor-perm-history = Citește istoricul mesajelor
 
 channel-editor-perm-manage = Gestionează mesajele
     .desc = Ascunde aici mesajele membrilor cu rang inferior.
+channel-editor-perm-manage-threads = Gestionează firele
+    .desc = Blochează postări și editează titlul și etichetele oricăreia.
 
 channel-editor-perm-connect = Conectare
     .desc = Intră în apelul canalului.
@@ -86,6 +90,8 @@ channel-editor-view-chat = Text
 
 channel-editor-view-voice = Voce
     .desc = Deschide apelul, cu conversația alături.
+channel-editor-view-forum = Forum
+    .desc = Postări cu titlu, fiecare cu propriile comentarii.
 
 channel-editor-category-name = Numele categoriei
 

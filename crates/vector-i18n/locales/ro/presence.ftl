@@ -35,6 +35,8 @@ presence-in-voice = În canalul vocal { $channel }
 presence-in-a-voice = Într-un canal vocal
 
 presence-view-game = Vezi jocul
+presence-view-on-steam = Vezi
+presence-join-on-steam = Intră prin Steam
 
 presence-show-track = Arată piesa
 

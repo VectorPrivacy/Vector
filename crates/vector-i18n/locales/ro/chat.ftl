@@ -61,6 +61,16 @@ system-pins-modified = { $count ->
     [few] <b>{ $name }</b> a modificat mesajele fixate de { $count } ori
    *[other] <b>{ $name }</b> a modificat mesajele fixate de { $count } de ori
 }
+system-hide-title = { $count ->
+    [one] Ascunzi acest mesaj de sistem?
+    [few] Ascunzi aceste { $count } mesaje de sistem?
+   *[other] Ascunzi aceste { $count } de mesaje de sistem?
+}
+system-hide-text = { $count ->
+    [one] Mesajul de sistem va fi ascuns definitiv pentru toată comunitatea. Nu se poate anula.
+    [few] Mesajele de sistem vor fi ascunse definitiv pentru toată comunitatea. Nu se poate anula.
+   *[other] Mesajele de sistem vor fi ascunse definitiv pentru toată comunitatea. Nu se poate anula.
+}
 
 system-timer-set = <b>{ $name }</b> a setat cronometrul de autodistrugere la { $duration }
 
@@ -123,6 +133,8 @@ unblock-user-text = Sigur vrei să deblochezi { $name }?
 request-accept-failed = Acceptarea a eșuat
 
 wallpaper-remove-failed = Fundalul nu a fost eliminat
+self-destruct-share-failed = Cronometrul de autodistrugere nu a fost schimbat
+self-destruct-unshared = Cel mai nou mesaj de la { $name } nu este setat să dispară. E posibil ca aplicația acestei persoane să nu trimită încă cronometrul.
 
 wallpaper-processing = Se procesează imaginea...
 

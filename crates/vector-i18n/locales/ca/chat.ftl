@@ -51,6 +51,14 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> ha modificat els missatges fixats
    *[other] <b>{ $name }</b> ha modificat els missatges fixats { $count } vegades
 }
+system-hide-title = { $count ->
+    [one] Vols amagar aquest missatge del sistema?
+   *[other] Vols amagar aquests { $count } missatges del sistema?
+}
+system-hide-text = { $count ->
+    [one] Amaga per sempre aquest missatge del sistema a tota la comunitat. No es pot desfer.
+   *[other] Amaga per sempre aquests missatges del sistema a tota la comunitat. No es pot desfer.
+}
 system-via-tip = Enllaç d’invitació de { $name }
 
 ## Per què no es pot enviar
@@ -104,6 +112,8 @@ unblock-user-title = Desbloqueja l’usuari
 unblock-user-text = Segur que vols desbloquejar { $name }?
 request-accept-failed = No s’ha pogut acceptar
 wallpaper-remove-failed = No s’ha tret el fons de pantalla
+self-destruct-share-failed = No s’ha canviat el temporitzador d’autodestrucció
+self-destruct-unshared = El missatge més recent de { $name } no està configurat per desaparèixer. Potser la seva aplicació encara no comparteix el temporitzador.
 wallpaper-processing = Processant la imatge...
 wallpaper-bad-image = No s’ha pogut usar aquesta imatge
 wallpaper-edit-mode = El mode d’edició està activat.

@@ -18,8 +18,13 @@ keys-show-sheet = Mostra el full de consulta
 keys-replace = Substitueix
 
 keys-conflict = { $chord } ja pertany a «{ $action }». Si el substitueixes, aquesta acció es queda sense drecera.
+keys-taken = El teu escriptori usa { $chord } per a «{ $action }». Tria una altra drecera.
+keys-taken-app = Una altra aplicació ja usa { $chord }. Tria una altra drecera.
+keys-unavailable = El teu escriptori no cedeix { $chord } a Vector per sobre dels jocs Wayland. Tria’n una altra.
+keys-taken-title = Drecera de la superposició no disponible
 
 keys-refused-plain = Una drecera necessita una tecla modificadora premuda, com Ctrl, Alt o Maj, perquè no destorbi quan escrius. Esc i les tecles de funció funcionen soles.
+keys-refused-plain-game = La drecera de la superposició necessita una tecla com Ctrl, Alt o Maj premuda, perquè mai no et destorbi en el joc. Les tecles de funció van bé soles.
 
 keys-refused-reserved = { $chord } es reserva per editar text al quadre de missatge.
 
@@ -34,6 +39,10 @@ keys-group-navigation = Navegació
 keys-group-messages = Xat
 keys-group-voice = Veu i trucades
 keys-group-app = Aplicació
+keys-group-game = Superposició en el joc
+keys-game-summon = Obre o tanca la superposició
+keys-game-clip = Desa un clip dels últims moments
+keys-game-shot = Fes una captura del joc
 
 ## Accions
 

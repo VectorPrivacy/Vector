@@ -17,6 +17,8 @@ outside-browser-text-unknown = Se încarcă în afara rețelei folosite.<br><br>
 outside-browser-open = Deschide
 
 outside-browser-copy = Copiază linkul
+link-request-title = Deschizi acest link?
+link-request-warning = Nu ai acceptat încă această persoană. Deschide-l doar dacă ai încredere în ea.
 
 network-relays-unreachable = { $count ->
     [one] Releul tău nu a putut fi contactat, este posibil să lipsească mesaje noi

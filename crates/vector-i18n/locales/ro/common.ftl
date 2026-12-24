@@ -13,6 +13,7 @@ dialog-open = Deschide
 dialog-rename = Redenumește
 
 dialog-save = Salvează
+dialog-shift-skip = Sfat: ține apăsat Shift când dai clic ca să sari peste această confirmare.
 
 window-minimize = Minimizează
 
@@ -110,5 +111,8 @@ picker-filter-images = Imagini
 picker-filter-image = Imagine
 
 picker-filter-audio = Fișiere audio
+picker-filter-program = Programe
 
 picker-filter-files = Fișiere
+select-search = Caută
+select-no-match = Niciun rezultat

@@ -101,6 +101,7 @@ settings-group-auto-lock = Blocare automată
 settings-group-appearance = Aspect
 
 settings-group-tray = Bara de sistem
+settings-group-startup = Pornire
 
 settings-theme = Temă
 
@@ -159,6 +160,9 @@ settings-toggle-clock-decentralised = Ceas descentralizat
 settings-toggle-auto-lock-hidden = Blochează când este ascuns
 
 settings-toggle-minimize-to-tray = Minimizează în bara de sistem
+settings-toggle-open-at-startup = Deschide Vector la pornirea computerului
+settings-open-at-startup-failed = Nu s-a putut schimba „Deschide Vector la pornirea computerului”: { $error }
+settings-open-at-startup-no-folder = Lipsește folderul în care se salvează pornirea automată
 
 settings-tray-icon = Pictogramă în bară
 
@@ -508,6 +512,7 @@ settings-auto-lock = Blochează după
 settings-auto-lock-off = Dezactivat
 
 settings-auto-lock-needs-encryption = Activează criptarea locală pentru blocare automată: Vector se blochează și îți cere PIN-ul sau parola.
+settings-no-keystore = Acest sistem nu are portchei, așa că cheile tale sunt stocate fără protecție. Un PIN le protejează.
 
 settings-lock-now = Blochează Vector
 
@@ -728,6 +733,16 @@ settings-voice-delete-title = Ștergi modelul?
 settings-voice-delete-text = Sigur vrei să ștergi modelul „{ $model }”? Aceasta eliberează spațiu pe disc, dar va trebui să-l descarci din nou pentru a-l folosi.
 
 settings-mic-test-stopped = Testul microfonului s-a oprit
+logout-unsecured-title = Nu ai făcut niciodată o copie de rezervă a acestui cont
+logout-unsecured-text = Nu ți-ai salvat cheile și nici nu ai mutat contul pe alt dispozitiv. <b>Dacă te deconectezi, pierzi definitiv accesul la el.</b> După aceea nu mai poate fi recuperat.
+logout-unsecured-backup = Fă copia acum
+logout-unsecured-continue = Deconectează-mă oricum
+logout-hold-title = Te deconectezi de la Vector?
+logout-hold-text-unsecured = Nu se poate anula. Cheile tale părăsesc acest dispozitiv și <b>nu rămâne nimic salvat în altă parte.</b>
+logout-hold-text = Ca să revii în acest cont, vei avea nevoie de copia cheilor sau de celălalt dispozitiv.
+logout-hold-idle = Ține apăsat ca să te deconectezi
+logout-hold-left = Ține apăsat în continuare… { $left }
+logout-hold-done = Se deconectează
 
 
 
@@ -786,3 +801,13 @@ settings-update-server-status = Serverul de actualizări a răspuns { $status }
 settings-update-manifest-large = Manifestul actualizării este prea mare
 
 settings-update-manifest-invalid = Manifest de actualizare nevalid: { $error }
+settings-page-overlay = Overlay de joc
+settings-section-overlay = Overlay în joc
+    .keys = overlay în joc joc jocuri steam program programe mini app dezactivează activează oprește ascunde scurtătură tastă reluare replay clip captură de ecran
+settings-toggle-game-overlay = Arată overlay-ul în jocuri
+settings-overlay-about = Dacă e dezactivat, jocul nu primește fereastra overlay-ului, își păstrează scurtăturile pentru el și nu are clipuri sau capturi din Vector.
+settings-overlay-games = Jocuri și programe
+settings-overlay-search = Caută jocuri
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
+settings-overlay-none = Aici apar jocurile pe care le joci și programele pe care le adaugi în Bibliotecă.

@@ -37,6 +37,10 @@ language-pack-mismatch = Descărcarea nu corespunde cu lista de limbi
 language-pack-unsaved = Limba nu a putut fi salvată pe acest dispozitiv
 
 language-not-listed = Încă nu este gata de descărcare
+language-change = Schimbă
+language-search = Caută limbi
+language-search-none = Nicio limbă găsită
+language-fonts-missing = Niciun font instalat nu acoperă această scriere, așa că s-ar putea să vezi pătrățele. Instalează { $package } și repornește Vector.
 
 language-offer = Vector este disponibil în <b>{ $name }</b>. Treci la această limbă?
 
