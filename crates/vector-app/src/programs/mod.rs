@@ -30,7 +30,7 @@ use linux as platform;
 #[cfg(target_os = "linux")]
 mod shortcuts_linux;
 #[cfg(target_os = "linux")]
-mod wayland_linux;
+pub(crate) mod wayland_linux;
 #[cfg(windows)]
 use win as platform;
 #[cfg(windows)]

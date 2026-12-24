@@ -219,6 +219,19 @@ pub fn hypr(request: &str) -> Option<Vec<u8>> {
     Some(reply)
 }
 
+/// Whether a `GDK_SCALE` in the environment speaks for the screen X windows are on. On Wayland
+/// the desktop scales XWayland itself or says so in the X settings, so one left set for another
+/// program only doubles the overlay. Hyprland can leave XWayland unscaled with nothing but the
+/// variable to say by how much.
+pub fn gdk_scale_is_meant() -> bool {
+    if std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return true;
+    }
+    let ask = |q| serde_json::from_slice::<serde_json::Value>(&hypr(q)?).ok();
+    let unscaled = ask("j/getoption xwayland:force_zero_scaling").is_some_and(|o| o["int"] == 1 || o["bool"] == true); // i18n-exempt: desktop protocol
+    unscaled && ask("j/monitors").is_some_and(|m| m.as_array().is_some_and(|m| m.iter().any(|m| m["scale"].as_f64().is_some_and(|s| s > 1.))))
+}
+
 /// Qt's codes for `h`, as KDE's shortcut service takes them. A shifted mark may arrive as
 /// itself or as what Shift makes of it, so both are asked for.
 pub fn qt_keys(h: &Hotkey) -> Vec<i32> {
@@ -463,7 +476,7 @@ pub fn apply() {
             }
             Desktop::Hyprland => {
                 if let Some(old) = hypr_combo(&old) {
-                    hypr(&format!("keyword unbind {old}")); // i18n-exempt: desktop protocol
+                    hypr_unbind(&old);
                 }
             }
             Desktop::Gnome => {
@@ -485,13 +498,44 @@ pub fn apply() {
     let bus = BUS.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let ok = bus.is_some_and(|bus| match desktop {
         Desktop::Sway => sway_combo(&key).is_some_and(|new| sway_run(&format!("bindsym --no-repeat {new} exec {}", press_command()))), // i18n-exempt: desktop protocol
-        Desktop::Hyprland => hypr_combo(&key).is_some_and(|new| hypr(&format!("keyword bind {new}, exec, {}", press_command())).is_some_and(|r| r == b"ok")), // i18n-exempt: desktop protocol
+        Desktop::Hyprland => hypr_combo(&key).is_some_and(|new| hypr_bind(&new)),
         Desktop::Gnome => gnome_combo(&key).is_some_and(|new| gnome_bind(Some(&new))),
         Desktop::Kde => kde_bind(&bus, Some(&qt_keys(&key))),
     });
     set_trouble(&key, (!ok).then_some(Trouble::Refused));
     if ok {
         *held = Some(key);
+    }
+}
+
+fn hypr_ok(request: String) -> bool {
+    hypr(&request).is_some_and(|r| r == b"ok")
+}
+
+/// `combo` as a Lua config writes it; such a Hyprland refuses `keyword`.
+fn hypr_lua_keys(combo: &str) -> String {
+    combo.replace(',', " ").split_whitespace().collect::<Vec<_>>().join(" + ")
+}
+
+fn hypr_bind(combo: &str) -> bool {
+    static RELOADS: std::sync::Once = std::sync::Once::new();
+    let command = press_command();
+    let ok = hypr_ok(format!("keyword bind {combo}, exec, {command}")) // i18n-exempt: desktop protocol
+        || hypr_ok(format!("eval hl.bind(\"{}\", hl.dsp.exec_cmd([[{command}]]), {{ description = \"{SERVICE}\" }})", hypr_lua_keys(combo))); // i18n-exempt: desktop protocol
+    if ok {
+        RELOADS.call_once(|| {
+            crate::capture::cast_linux::hypr::on_reload(|| {
+                HELD.lock().unwrap_or_else(|e| e.into_inner()).take();
+                apply();
+            })
+        });
+    }
+    ok
+}
+
+fn hypr_unbind(combo: &str) {
+    if !hypr_ok(format!("keyword unbind {combo}")) { // i18n-exempt: desktop protocol
+        hypr_ok(format!("eval hl.unbind(\"{}\")", hypr_lua_keys(combo))); // i18n-exempt: desktop protocol
     }
 }
 
@@ -531,6 +575,8 @@ mod tests {
     fn hyprland_and_kde_take_the_same_keys() {
         let k = key("Backquote", true, true, false);
         assert_eq!(hypr_combo(&k).as_deref(), Some("CTRL SHIFT, grave"));
+        assert_eq!(hypr_lua_keys("CTRL SHIFT, grave"), "CTRL + SHIFT + grave");
+        assert_eq!(hypr_lua_keys(", F9"), "F9");
         assert_eq!(qt_keys(&k), [0x0600_0060, 0x0600_007e, 0x0400_007e]);
         assert_eq!(qt_keys(&key("F1", false, false, false)), [0x0100_0030]);
         assert_eq!(qt_keys(&key("KeyO", false, false, true)), [0x0800_004f]);
