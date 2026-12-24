@@ -1,11 +1,11 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
-search-placeholder = संदेश शोधा
+search-placeholder = मेसेज शोधा
 search-placeholder-in = { $chat } मध्ये शोधा
-search-placeholder-everything = चॅट आणि संदेश शोधा
-search-indexing = आपले संदेश वाचत आहे…
-search-none = निकाल नाहीत
-search-none-hint = कमी शब्द वापरा, किंवा एखादा फिल्टर काढा.
+search-placeholder-everything = चॅट आणि मेसेज शोधा
+search-indexing = तुमचे मेसेज वाचत आहे…
+search-none = काही सापडले नाही
+search-none-hint = कमी शब्द वापरून पाहा किंवा एखादा फिल्टर काढा.
 search-results = { $count ->
     [one] { $count } निकाल
    *[other] { $count } निकाल
@@ -17,40 +17,40 @@ search-oldest = सर्वात जुने
 search-sort = क्रम
 search-close = शोध बंद करा
 
-search-opt-from = एखाद्या व्यक्तीकडून
-search-opt-mentions = एखाद्या व्यक्तीचा उल्लेख
-search-opt-has = लिंक, चित्र, व्हिडिओ, ऑडिओ किंवा फाइल असलेले
-search-opt-in = चॅट किंवा चॅनेलमध्ये
-search-opt-before = तारखेपूर्वी
-search-opt-after = तारखेनंतर
-search-opt-during = एका तारखेला
+search-opt-from = एखाद्या व्यक्तीने पाठवलेले
+search-opt-mentions = एखाद्या व्यक्तीला मेन्शन केलेले
+search-opt-has = लिंक, फोटो, व्हिडिओ, ऑडिओ किंवा फाइल असलेले
+search-opt-in = एखाद्या चॅट किंवा चॅनलमधले
+search-opt-before = एखाद्या तारखेच्या आधीचे
+search-opt-after = एखाद्या तारखेनंतरचे
+search-opt-during = एखाद्या तारखेचे
 search-has-link = लिंक
-search-has-image = चित्र
+search-has-image = फोटो
 search-has-video = व्हिडिओ
 search-has-audio = ऑडिओ
 search-has-file = फाइल
 search-me = मी
 search-today = आज
 search-yesterday = काल
-search-date-hint = एक तारीख, जसे 2026-11-18, 2026-11 किंवा 2026
+search-date-hint = तारीख, जसे 2026-11-18, 2026-11 किंवा 2026
 search-remove-filter = फिल्टर काढा
-search-you = आपण
+search-you = तुम्ही
 search-in-chat = चॅटमध्ये शोधा
-search-mini-messages = संदेश
+search-mini-messages = मेसेज
 search-mini = शोधा
 search-button-tip = शोधा ({ $keys })
 
-search-filter-from = कडून
-search-filter-in = मध्ये
-search-filter-has = असलेले
-search-filter-mentions = उल्लेख
+search-filter-from = कोणाकडून
+search-filter-in = कुठे
+search-filter-has = यात आहे
+search-filter-mentions = मेन्शन
 search-filter-date = तारीख
 
 search-recent-chats = अलीकडील चॅट
 search-recent-people = लोक
-search-all-channels = सर्व चॅनेल
+search-all-channels = सर्व चॅनल
 search-pick-dates = कॅलेंडरवर तारखा निवडा
 
 search-places = चॅट
-search-messages = संदेश
+search-messages = मेसेज
 search-see-all = सर्व { $count } पाहा

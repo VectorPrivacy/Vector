@@ -3,8 +3,8 @@
 tray-title = Vector
 tray-open = Vector उघडा
 tray-hide = Vector लपवा
-tray-quit = Vector बंद करा
+tray-quit = Vector मधून बाहेर पडा
 tray-unread = { $count ->
-    [one] { $count } न वाचलेला संदेश
-   *[other] { $count } न वाचलेले संदेश
+    [one] { $count } न वाचलेला मेसेज
+   *[other] { $count } न वाचलेले मेसेज
 }
