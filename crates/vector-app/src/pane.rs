@@ -372,6 +372,101 @@ mod tests {
         assert_ne!(built.get(), before, "a change of the root still reaches them");
     }
 
+    #[gpui::test]
+    fn rows_whose_pane_sat_out_frames_replay_when_it_next_draws(cx: &mut gpui::TestAppContext) {
+        let (built, holder, cx) = held(cx, true);
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        cx.run_until_parked();
+        let before = built.get();
+        holder.update(cx, |h, cx| {
+            h.slides = false;
+            cx.notify_motion(h.rows.entity_id());
+        });
+        cx.run_until_parked();
+        assert_eq!(built.get(), before);
+        holder.update(cx, |h, cx| h.rows.update(cx, |_, cx| cx.notify()));
+        cx.run_until_parked();
+        assert_eq!(built.get(), [before[0] + 1, before[1] + 1], "a change of their data still reaches them");
+    }
+
+    /// A row that tells where it is, in a pane that slides in from the right.
+    struct Told {
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+        at: std::rc::Rc<std::cell::Cell<f32>>,
+        top: f32,
+    }
+
+    impl Render for Told {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (built, at) = (self.built.clone(), self.at.clone());
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(50.)).h(px(20.)), move |_, _| {
+                built.set(built.get() + 1);
+                let at = at.clone();
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        let at = at.clone();
+                        window.place(bounds, std::rc::Rc::new(move |b| at.set(f32::from(b.origin.x) + f32::from(b.origin.y))));
+                    },
+                    |_, _, _, _| {},
+                )
+                .size_full()
+                .bg(gpui::red())
+                .into_any_element()
+            });
+            div().size_full().child(div().absolute().left(px(20.)).top(px(self.top)).child(row))
+        }
+    }
+
+    struct Arriving {
+        told: Entity<Told>,
+        left: f32,
+    }
+
+    impl Render for Arriving {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            if self.left > 0. {
+                self.left -= 100.;
+                window.request_slide_frame();
+            }
+            let pane = AnyView::from(self.told.clone()).cached(StyleRefinement::default().w(px(100.)).h(px(100.))).slides();
+            div().size_full().child(div().absolute().left(px(self.left)).child(pane))
+        }
+    }
+
+    #[gpui::test]
+    fn a_row_carried_in_by_a_sliding_pane_replays_from_where_it_landed(cx: &mut gpui::TestAppContext) {
+        let (built, at) = (std::rc::Rc::new(std::cell::Cell::new(0)), std::rc::Rc::new(std::cell::Cell::new(0.)));
+        let (rows, told) = (built.clone(), at.clone());
+        let (view, cx) = cx.add_window_view(|_, cx| Arriving { told: cx.new(|_| Told { built: rows, at: told, top: 0. }), left: 0. });
+        cx.update(|window, _| window.cache_root(true));
+        view.update(cx, |v, cx| {
+            v.left = 500.;
+            cx.notify();
+        });
+        for _ in 0..7 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        }
+        cx.run_until_parked();
+        let before = built.get();
+        view.update(cx, |v, cx| {
+            assert_eq!(v.left, 0.);
+            v.told.update(cx, |t, cx| {
+                t.top = 30.;
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+        });
+        cx.run_until_parked();
+        assert_eq!(built.get(), before, "the row was rebuilt, not replayed");
+        assert_eq!(at.get(), 50.);
+        let red = cx.update(|window, _| window.painted_quads().iter().map(|q| (q.bounds.origin.x.0, q.bounds.origin.y.0)).collect::<Vec<_>>());
+        let scale = cx.update(|window, _| window.scale_factor());
+        assert_eq!(red, [(20. * scale, 30. * scale)]);
+    }
+
     /// A pane that notes the pointer over it.
     struct Lit(std::rc::Rc<std::cell::Cell<bool>>);
 

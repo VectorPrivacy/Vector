@@ -4121,7 +4121,9 @@ impl VectorApp {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
                 this.unread_running = false;
-                if let Some(counts) = counts {
+                if let Some(counts) = counts
+                    && this.store.borrow().unread.as_ref() != Some(&counts)
+                {
                     this.store.borrow_mut().unread = Some(counts);
                     cx.notify();
                 }
@@ -4144,9 +4146,9 @@ impl VectorApp {
         if showing {
             return;
         }
-        // Shown only by the open chat's strip and the chat list's previews.
+        // Shown only by the open chat's strip, which floats over it, and the chat list's previews.
         if self.open.as_deref() == Some(chat) {
-            crate::pane::notify(&self.panes.chat, cx);
+            crate::pane::notify(&self.panes.overlay, cx);
         }
         self.notify_side(cx);
     }
@@ -4281,7 +4283,33 @@ impl VectorApp {
         })
     }
 
+    /// At phone width, an open chat at rest over the list: the list draws anew on the way back.
+    fn list_covered(&self) -> bool {
+        self.is_slim && self.open.is_some() && self.slim.chat_alone() && self.just_a_chat()
+    }
+
+    /// A chat is open with nothing over it or in its place.
+    fn just_a_chat(&self) -> bool {
+        self.open.is_some()
+            && self.settings.is_none()
+            && self.nexus.is_none()
+            && self.hub.is_none()
+            && self.profile.is_none()
+            && self.mini_profile.is_none()
+            && self.new_chat.is_none()
+            && self.create_community.is_none()
+            && self.viewer.is_none()
+            && self.model_viewer.is_none()
+            && self.file_preview.is_none()
+            && self.mini.is_none()
+            && self.popup.is_none()
+            && self.menu.is_none()
+    }
+
     pub(super) fn notify_side(&mut self, cx: &mut Context<Self>) {
+        if self.list_covered() {
+            return;
+        }
         if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             cx.notify();
         } else {
@@ -4290,9 +4318,16 @@ impl VectorApp {
         }
     }
 
-    /// Transfers show only in message rows (and what draws over them).
+    /// Redraws every message row, for what more than one may show.
     fn notify_timeline(&mut self, cx: &mut Context<Self>) {
         crate::pane::notify(&self.panes.timeline, cx);
+        self.scoped = true;
+    }
+
+    /// A transfer shows only in the row of the message or attachment `id` names.
+    fn notify_transfer(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.media.borrow_mut().touch(id);
+        crate::pane::notify_keyed(&self.panes.timeline, cx);
         self.scoped = true;
     }
 
@@ -4481,13 +4516,15 @@ impl VectorApp {
                     }
                     store.presence.insert(npub.to_string(), view);
                     drop(store);
-                    for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
-                        crate::pane::notify(pane, cx);
+                    crate::pane::notify(&self.panes.members, cx);
+                    // An open chat shows one presence: a DM's header, theirs.
+                    if self.open.as_deref() == Some(npub) {
+                        crate::pane::notify(&self.panes.chat, cx);
                     }
-                    // The mini profile is drawn by the root.
-                    if self.mini_profile.as_ref().is_some_and(|m| m.npub == npub) {
-                        cx.notify();
-                    }
+                    self.notify_side(cx);
+                    self.scoped = self.just_a_chat() && self.store.borrow().my_npub != npub;
+                } else {
+                    self.scoped = true;
                 }
             }
             "chat_accepted" => {
@@ -4995,6 +5032,10 @@ impl VectorApp {
                     }
                 }
                 let changed = msg.id.clone();
+                let files_only = name == "message_update"
+                    && self.open.as_deref() == Some(chat_id.as_str())
+                    && self.just_a_chat()
+                    && self.store.borrow().chat(&chat_id).and_then(|c| c.messages.iter().rfind(|m| m.id == changed)).is_some_and(|m| only_files_differ(m, &msg));
                 let threaded = msg.title.is_some() || msg.thread.is_some();
                 let arrives = name == "message_new"
                     && !msg.mine
@@ -5036,7 +5077,9 @@ impl VectorApp {
                     self.refresh_rows_at(&changed, true);
                     self.check_reactors(cx);
                 }
-                if known {
+                if files_only {
+                    self.notify_transfer(&changed, cx);
+                } else if known {
                     self.notify_chat(&chat_id, cx);
                 }
                 if threaded {
@@ -5159,7 +5202,7 @@ impl VectorApp {
                 }
                 t.bps = payload.get("bytesPerSec").and_then(Value::as_f64);
                 drop(media);
-                self.notify_timeline(cx);
+                self.notify_transfer(id, cx);
             }
             "inline_image_progress" => {
                 let (Some(url), Some(p)) = (
@@ -5171,7 +5214,9 @@ impl VectorApp {
                 if p >= 0. {
                     self.media.borrow_mut().linked_progress(url, p as f32);
                 }
-                self.notify_timeline(cx);
+                // Its rows draw afresh whenever they can while it loads.
+                crate::pane::notify_keyed(&self.panes.timeline, cx);
+                self.scoped = true;
             }
             "attachment_upload_progress" => {
                 let Some(id) = payload.get("id").and_then(Value::as_str) else {
@@ -5195,7 +5240,7 @@ impl VectorApp {
                     t.sent_at = Some(web_time::Instant::now());
                 }
                 drop(media);
-                self.notify_timeline(cx);
+                self.notify_transfer(id, cx);
             }
             "attachment_upload_stage" => {
                 let Some(id) = payload.get("id").and_then(Value::as_str) else {
@@ -5213,7 +5258,7 @@ impl VectorApp {
                 t.stage = stage;
                 t.stage_pct = payload.get("progress").and_then(Value::as_f64).map(|p| p as f32);
                 drop(media);
-                self.notify_timeline(cx);
+                self.notify_transfer(id, cx);
             }
             "attachment_download_stage" => {
                 let Some(id) = payload.get("id").and_then(Value::as_str) else {
@@ -5229,7 +5274,7 @@ impl VectorApp {
                     .entry(id.to_string())
                     .or_default()
                     .stage = stage;
-                self.notify_timeline(cx);
+                self.notify_transfer(id, cx);
             }
             "attachment_download_result" => {
                 let id = payload
@@ -5268,7 +5313,7 @@ impl VectorApp {
                         .and_then(Value::as_str)
                         .unwrap_or_default()
                         .to_string();
-                    media.failed.insert(matched, reason);
+                    media.failed.insert(matched.clone(), reason);
                 } else {
                     media.failed.remove(&matched);
                 }
@@ -5276,11 +5321,18 @@ impl VectorApp {
                     media.refetched(&id);
                 }
                 drop(media);
+                for k in [&id, &matched] {
+                    self.notify_transfer(k, cx);
+                }
+                self.scoped = self.just_a_chat();
                 if success && let Some(msg) = payload.get("msg_id").and_then(Value::as_str) {
                     self.forum_file_landed(msg, cx);
                 }
             }
-            "unread_counts_stale" => self.refresh_unread(cx),
+            "unread_counts_stale" => {
+                self.refresh_unread(cx);
+                self.scoped = true;
+            }
             "forum_post_changed" => self.forum_post_changed(&chat_id, cx),
             "chat_commands_updated" => self.on_commands_updated(&payload, cx),
             "sync_progress" => {
@@ -5288,6 +5340,9 @@ impl VectorApp {
                 self.syncing = true;
             }
             "transport_state" => self.on_transport_view(payload, cx),
+            // Settings reads these for itself, and nothing else shows them.
+            "relay_status_change" | "relay_list_updated" | "blossom_status_updated" | "blossom_info_updated" | "blossom_capabilities_updated"
+            | "blossom_servers_updated" | "push_contacts_changed" => self.scoped = self.settings.is_none(),
             "sync_finished" => {
                 self.syncing = false;
                 self.refresh_unread(cx);
@@ -7284,7 +7339,8 @@ impl VectorApp {
                     app.clip_wake_at.set(None);
                 }
                 if app.clips_in_timeline(&app.media.borrow()) {
-                    crate::pane::notify(&app.panes.timeline, cx);
+                    // Rows with a clip under way draw afresh each time.
+                    crate::pane::notify_keyed(&app.panes.timeline, cx);
                 } else {
                     cx.notify();
                 }
@@ -8744,18 +8800,21 @@ impl VectorApp {
             s.slim = slim;
             s.search.update(cx, |t, cx| t.set_look(settings_search_look(slim), cx));
         }
-        self.bar_update(window, cx);
+        self.bar_follow(window);
         self.video_tick(window, cx);
         let audio = self.media.borrow_mut().audio.tick();
-        if audio || self.rec.animating() {
-            // The recorder and pinned players are the chat's own; players also stand in rows, and popped out.
+        if self.rec.animating() {
             for view in [cx.entity_id(), self.panes.chat.entity_id()] {
                 window.request_rerender_frame(view);
             }
-            window.request_animation_frame_for(self.panes.forum.entity_id());
         }
         if audio {
-            window.request_animation_frame_for(self.panes.timeline.entity_id());
+            // Players stand in rows, which draw afresh while they move, in posts and popped out.
+            window.request_rerender_frame(self.panes.timeline.entity_id());
+            window.request_animation_frame_for(self.panes.forum.entity_id());
+            if self.popout.item.is_some() {
+                window.request_rerender_frame(cx.entity_id());
+            }
         }
         {
             let tl = self.timeline.clone();
@@ -12406,6 +12465,7 @@ impl VectorApp {
             &self.panes.overlay,
             gpui::StyleRefinement::default().absolute().inset_0(),
             move |app, window, cx| {
+                app.bar_update(cx);
                 let store = app.store.clone();
                 let store = store.borrow();
                 let bar = (listed && bare).then(|| crate::scrollbar::render(&app.bar, window, app.bar_on(cx)));
@@ -12893,6 +12953,9 @@ impl VectorApp {
                         key = (id.is_some() && ctx.hovered == id) as u64 | ((ctx.hover_head == Some(*index)) as u64) << 1;
                         // A lit thread line redraws its rows without renaming them, which would drop the hover.
                         key |= lit_key(comment.and_then(|(_, lit)| lit));
+                        if let Some(m) = chat.messages.get(*index) {
+                            key ^= ctx.media.borrow().touches(m);
+                        }
                     }
                     Row::System { index, count } => (1u8, index, count).hash(&mut h),
                     Row::More { parent } => {
@@ -13764,6 +13827,16 @@ fn timeline_row(ctx: &timeline::Ctx, row: &Row, after_message: bool) -> AnyEleme
 
 /// How long rows take to settle in as a branch unfolds.
 const UNFOLD_SECS: f32 = 0.22;
+
+/// Both are the same message but for where its files have got to.
+fn only_files_differ(a: &Message, b: &Message) -> bool {
+    if a.attachments.len() != b.attachments.len() || a.attachments.iter().zip(&b.attachments).any(|(a, b)| a.extension != b.extension) {
+        return false;
+    }
+    let mut a = a.clone();
+    a.attachments.clone_from(&b.attachments);
+    a == *b
+}
 
 fn lit_key(lit: Option<String>) -> u64 {
     use std::hash::{Hash, Hasher};

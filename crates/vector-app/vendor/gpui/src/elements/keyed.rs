@@ -11,7 +11,7 @@ use refineable::Refineable;
 use crate::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, EntityId,
     GlobalElementId, InspectorElementId, LayoutId, PaintIndex, Pixels, Point,
-    PrepaintStateIndex, Size, Style, StyleRefinement, TextStyle, Window,
+    PrepaintStateIndex, Size, window::Place, Style, StyleRefinement, TextStyle, Window,
 };
 
 /// A subtree drawn by `build` only when `key` changes, the view drawing it is told its data
@@ -72,9 +72,8 @@ pub(crate) struct KeyedSpot {
     pub(crate) drawn: Cell<u64>,
     pub(crate) prepaint: RefCell<Range<PrepaintStateIndex>>,
     pub(crate) paint: RefCell<Range<PaintIndex>>,
-    /// Whether a reused view carries it: only a pure one, so other rows still build afresh
-    /// after their pane sat out a frame. `Window::place` records are never carried.
-    pub(crate) carried: Cell<bool>,
+    /// How far a reuse around it has moved the drawing since its [`KeyedState`] was written.
+    pub(crate) moved: Cell<Point<Pixels>>,
 }
 
 /// A measured build, made while laying out: drawn this frame, not replayed.
@@ -94,14 +93,36 @@ struct KeyedState {
     accessed_entities: FxHashSet<EntityId>,
     /// Drawn with the pointer over it, so its hover styles may be stale anywhere else.
     hovered: bool,
+    /// Drawn as a finger moved it: whatever its press lit has gone out.
+    dragged: bool,
     /// `bounds` and every hit area drawn in it, where the pointer can hover it.
     extent: Bounds<Pixels>,
     /// Holds what cannot move: tooltips, deferred draws, text input.
     pinned: bool,
     /// Asked for another frame while drawn: it is animating, so it draws afresh.
     moving: bool,
-    /// What it told of their place, in the frame it was drawn in.
-    places: Range<usize>,
+    /// What it told of their place, and the place last told.
+    places: Vec<Place>,
+}
+
+impl KeyedState {
+    /// Whether `outer` clips the drawing as the clip it was drawn in does: that very one, or
+    /// that one moved along with it.
+    fn clipped_as(&self, outer: &ContentMask<Pixels>) -> bool {
+        let by = self.spot.moved.get();
+        self.outer == *outer || (by != Point::default() && {
+            let mut moved = self.outer.clone();
+            moved.bounds.origin = moved.bounds.origin + by;
+            moved == *outer
+        })
+    }
+
+    /// Whether the hover it was drawn with is right `by` further on. A finger that drags the
+    /// rows takes the one under it along, as it was drawn.
+    fn pointer_allows(&self, mouse: Point<Pixels>, by: Point<Pixels>, touch: bool) -> bool {
+        let over = self.extent.contains(&(mouse - by));
+        (!self.hovered && !over) || (touch && self.dragged && self.hovered && over && by != Point::default())
+    }
 }
 
 /// `element` filling `size`, as it would in the slot it was laid out for: as a layout root of
@@ -220,36 +241,61 @@ impl Element for Keyed {
         let mouse = window.mouse_position();
         let may_replay = window.keyed_may_replay_if(self.pure);
         let scale = window.scale_factor();
+        let touch = window.last_input_was_touch();
         window.with_element_state::<KeyedState, _>(id.unwrap(), |state, window| {
+            let dragged = touch && state.as_ref().is_some_and(|s| s.bounds.origin != bounds.origin);
+            let why = crate::hitch::counting().then(|| {
+                state.as_ref().map_or("new", |s| {
+                    let by = bounds.origin - s.bounds.origin;
+                    if s.spot.drawn.get() + 1 != window.draw_count {
+                        "new"
+                    } else if !may_replay {
+                        window.keyed_refused(self.pure)
+                    } else if s.key != key {
+                        "changed"
+                    } else if s.bounds.size.width != bounds.size.width || (prebuilt.is_none() && s.bounds.size != bounds.size) {
+                        "resized"
+                    } else if !s.clipped_as(&outer) || s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() {
+                        "clip or style"
+                    } else if s.moving {
+                        "moving"
+                    } else if !s.pointer_allows(mouse, by, touch) {
+                        "pointer"
+                    } else {
+                        "part-pixel or pinned"
+                    }
+                })
+            });
             if let Some(mut state) = state.filter(|_| prebuilt.is_none()) {
                 let by = bounds.origin - state.bounds.origin;
                 // Text sits on whole device pixels; a part-pixel move would blur it.
                 let whole = |v: Pixels| ((v.0 * scale) - (v.0 * scale).round()).abs() < 1e-3;
-                let moved = by != Point::default();
+                // From where the last frame has the drawing, which a view around it may have moved.
+                let slid = by - state.spot.moved.get();
+                let moved = slid != Point::default();
                 if may_replay
                     && state.spot.drawn.get() + 1 == window.draw_count
                     && state.key == key
                     && state.bounds.size == bounds.size
-                    && state.outer == outer
+                    && state.clipped_as(&outer)
                     && state.text_style == text_style
                     && state.opacity.to_bits() == opacity.to_bits()
-                    && !state.hovered
                     && !state.moving
-                    && !state.extent.contains(&(mouse - by))
-                    && (!moved || (!state.pinned && whole(by.x) && whole(by.y)))
+                    && state.pointer_allows(mouse, by, touch)
+                    && (!moved || (!state.pinned && whole(slid.x) && whole(slid.y)))
                 {
                     let start = window.prepaint_index();
-                    let places = window.places_index();
                     window.keyed_outer.push(outer.clone());
                     let old = state.spot.prepaint.borrow().clone();
                     if moved {
-                        window.reuse_prepaint_shifted(old, by);
+                        window.reuse_prepaint_shifted(old, slid);
                     } else {
                         window.reuse_prepaint(old);
                     }
-                    window.replay_places(state.places.clone(), by);
+                    window.replay_places(&mut state.places, by);
                     window.keyed_outer.pop();
-                    state.places = places..window.places_index();
+                    state.outer = outer;
+                    state.spot.moved.take();
                     cx.entities.extend_accessed(state.accessed_entities.iter().copied());
                     *state.spot.prepaint.borrow_mut() = start..window.prepaint_index();
                     state.spot.drawn.set(window.draw_count);
@@ -257,10 +303,13 @@ impl Element for Keyed {
                     state.bounds = bounds;
                     state.extent.origin = state.extent.origin + by;
                     crate::draw_stats::keyed(true);
-                    return (Some(KeyedDraw::Replayed(by)), state);
+                    return (Some(KeyedDraw::Replayed(slid)), state);
                 }
             }
             crate::draw_stats::keyed(false);
+            if let Some(why) = why {
+                crate::hitch::keyed_why(why);
+            }
             let start = window.prepaint_index();
             let places = window.places_index();
             let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
@@ -296,7 +345,7 @@ impl Element for Keyed {
                 drawn: Cell::new(window.draw_count),
                 prepaint: RefCell::new(start..end),
                 paint: RefCell::default(),
-                carried: Cell::new(self.pure && window.places_index() == places),
+                moved: Cell::default(),
             });
             window.next_frame.keyed_prepaint.push(spot.clone());
             let state = KeyedState {
@@ -308,10 +357,11 @@ impl Element for Keyed {
                 opacity,
                 accessed_entities,
                 hovered: extent.contains(&mouse),
+                dragged,
                 extent,
                 pinned,
                 moving,
-                places: places..window.places_index(),
+                places: window.places_since(places),
             };
             (Some(KeyedDraw::Built(element)), state)
         })
