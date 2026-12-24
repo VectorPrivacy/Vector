@@ -59,4 +59,4 @@ chats-get-started-text = Crea tu primer chat privado.
 
 welcome-pick = Elige una conversación para empezar
 welcome-title = ¡Te damos la bienvenida a Vector!
-badge-unread = Mensajes no leídos
+badge-unread = Mensajes sin leer

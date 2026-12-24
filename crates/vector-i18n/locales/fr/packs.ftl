@@ -9,9 +9,9 @@ packs-emoji-delete = Supprimer l’émoji
 
 packs-remove-failed = Impossible de retirer le pack
 packs-add-failed = Impossible d’ajouter le pack
-packs-equipped = Pack équipé
-packs-full-title = Emplacements de packs pleins !
-packs-full-text = Vector prend en charge jusqu’à { $max } packs équipés. Retirez-en un pour en ajouter un autre.
+packs-equipped = Pack ajouté
+packs-full-title = Plus de place pour un autre pack !
+packs-full-text = Vous pouvez avoir jusqu’à { $max } packs. Retirez-en un pour en ajouter un autre.
 packs-full-hint = Retirez d’abord un pack.
 
 packs-name-placeholder = Nom du pack
@@ -39,7 +39,7 @@ packs-crop-failed = Oups ! Recadrage impossible !
 packs-too-big = Oups ! Taille de fichier dépassée !
 packs-too-big-text = Cette image n’a pas pu être réduite sous 256 Ko. Essayez-en une plus petite ou plus simple.
 packs-crop-too-big = Oups ! Trop lourd après recadrage !
-packs-crop-too-big-text = Le recadrage en carré a ré-encodé l’image au-dessus de la limite de 256 Ko. Essayez une version déjà carrée, ou réduisez-la un peu avant de l’ajouter.
+packs-crop-too-big-text = Une fois recadrée en carré, l’image dépasse la limite de 256 Ko. Essayez une image déjà carrée, ou réduisez-la un peu avant de l’ajouter.
 packs-crop-too-big-title = Le recadrage l’a fait dépasser.
 packs-bad-format = Oups ! Format non pris en charge !
 packs-bad-format-text = Utilisez PNG, JPG, GIF ou WebP.
@@ -82,15 +82,14 @@ packs-deleting-nostr = Suppression de Nostr…
 packs-deleting-emoji = Suppression de l’émoji { $done } sur { $total } des serveurs de médias…
 packs-deleting-icon = Suppression de l’icône du pack ({ $done } sur { $total })…
 packs-deleting-orphans = { $count ->
-    [one] Nettoyage de { $count } fichier orphelin…
-    [many] Nettoyage de { $count } de fichiers orphelins…
-   *[other] Nettoyage de { $count } fichiers orphelins…
+    [one] Nettoyage de { $count } fichier inutilisé…
+   *[other] Nettoyage de { $count } fichiers inutilisés…
 }
 packs-deleting-pack = Suppression du pack de Nostr…
 
 packs-loading = Chargement du pack…
 packs-unavailable = Pack indisponible
-packs-fetch-failed = Échec de la récupération
+packs-fetch-failed = Échec du chargement
 packs-untitled = Sans titre
 packs-empty = Pack vide
 packs-removing = Retrait…

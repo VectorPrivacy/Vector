@@ -23,9 +23,9 @@ route-no-443-i2p = Ce serveur n’utilise pas le port 443, il ne peut donc pas u
 route-no-443-saved = Ce serveur n’utilise pas le port 443, cette adresse n’est donc pas utilisée.
 route-built-in = Intégré à Vector.
 # $host is the server's address, like relay.example.com.
-route-checked = Vérifiée. Elle dessert { $host }.
+route-checked = Vérifiée. Elle mène bien à { $host }.
 # $host is the server's address, like relay.example.com.
-route-check-failed = Cette adresse ne dessert pas { $host }. Vector ne l’utilisera pas.
+route-check-failed = Cette adresse ne mène pas à { $host }. Vector ne l’utilisera pas.
 # $network is the network's name, like Tor or I2P.
 route-unchecked = Pas encore vérifiée. Vector la vérifie quand { $network } se connecte.
 route-save = Enregistrer

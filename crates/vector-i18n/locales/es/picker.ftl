@@ -13,10 +13,10 @@ picker-create-pack = Crear paquete nuevo
 picker-edit-pack = Editar paquete
 
 picker-gifs-no-trending = No se encontraron GIFs en tendencia
-picker-gifs-none = No se encontraron GIFs para "{ $query }"
+picker-gifs-none = No se encontraron GIFs para «{ $query }»
 picker-gifs-failed = No se pudieron cargar los GIFs
 picker-gifs-search-failed = La búsqueda falló
-picker-kaomoji-none = No hay kaomojis para “{ $query }”
+picker-kaomoji-none = No hay kaomojis para «{ $query }»
 
 picker-pack-revoked-1 = Su creador ha retirado este paquete.
 picker-pack-revoked-2 = Su creador eliminó este paquete.

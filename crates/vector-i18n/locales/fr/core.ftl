@@ -34,7 +34,7 @@ core-upload-stopped-accepting-file-mid = { $host } a cessé d’accepter le fich
 core-upload-could-not-reached = { $host } est injoignable.
 core-upload-altered-file-instead-storing = { $host } a modifié le fichier au lieu de le garder tel quel.
 core-upload-no-media-server-is-configured-add = Aucun serveur multimédia n’est configuré. Ajoutez-en un dans Paramètres → Réseau.
-core-upload-no-media-server-accepted = Aucun serveur multimédia n’a accepté le fichier :
+core-upload-no-media-server-accepted = Aucun serveur de médias n’a accepté le fichier
 core-upload-i2p-only-media-servers = I2P uniquement est activé, vos serveurs multimédias sont donc désactivés.
 core-upload-take-uploads-from-account = { $host } n’acceptera pas les envois de ce compte.
 core-upload-allows-files-up = { $host } autorise des fichiers jusqu’à { $bytes }.
@@ -484,7 +484,7 @@ core-delete-account-changed-before-deletion = Le compte a changé avant la signa
 
 core-emoji-pack-not-found-any = Pack introuvable sur les relais
 core-emoji-equip-most-packs-remove = Vous pouvez avoir au plus { $max } packs actifs. Retirez-en un pour en ajouter un autre.
-core-emoji-pack-hold-most-emojis = Un pack peut contenir au plus { $max } emojis.
+core-emoji-pack-hold-most-emojis = Un pack peut contenir au plus { $max } émojis.
 core-emoji-cannot-delete-pack-own = Impossible de supprimer un pack qui ne vous appartient pas
 core-emoji-account-swapped-during-reorder = Le compte a changé pendant la réorganisation : opération annulée
 
@@ -815,7 +815,7 @@ core-permission-bluetooth = Bluetooth
 
 ## Mini Apps.
 
-core-miniapp-listing-keeps-app-id = Une fiche conserve son identifiant d’app
+core-miniapp-listing-keeps-app-id = Une fiche conserve son identifiant d’application
 core-miniapp-only-publisher-edit-listing = Seul son éditeur peut modifier cette fiche
 core-miniapp-realtime-unavailable = Temps réel indisponible : { $error }
 core-miniapp-not-community-channel = Ce n’est pas un salon de communauté

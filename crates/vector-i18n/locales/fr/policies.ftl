@@ -68,7 +68,7 @@ policies-preview-head = Au cours des 7 derniers jours, cela aurait signalé { $c
     [one] <b>{ $count }</b> membre
     [many] <b>{ $count }</b> membres
    *[other] <b>{ $count }</b> membres
-} et cité { $cited ->
+} et relevé { $cited ->
     [one] <b>{ $cited }</b> message
     [many] <b>{ $cited }</b> messages
    *[other] <b>{ $cited }</b> messages
@@ -100,4 +100,4 @@ policies-provable = { $score } · avéré
 policies-checking = Vérification de l’historique réel…
 policies-preview = Aperçu sur l’historique réel
 policies-enable = Activer cette politique
-policies-preview-first = Faire un aperçu avant d’activer
+policies-preview-first = Prévisualiser avant d’activer

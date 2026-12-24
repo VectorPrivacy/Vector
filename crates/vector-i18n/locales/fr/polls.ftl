@@ -4,7 +4,7 @@ composer-attach-poll = Sondage
 
 poll-create = Créer un sondage
 poll-question = Question
-poll-question-placeholder = Poser une question…
+poll-question-placeholder = Posez une question…
 poll-answers = Réponses
 poll-answer-placeholder = Réponse { $number }
 poll-add-answer = Ajouter une réponse

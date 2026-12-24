@@ -6,7 +6,7 @@ file-spoiler = Spoiler
 file-accept-to-view = Acepta para ver
 
 file-unavailable = Archivo no disponible
-file-download-failed = No se pudo descargar
+file-download-failed = Error de descarga
 file-resume-download = Reanudar descarga
 file-download = Descargar
 file-download-type = Descargar { $type }

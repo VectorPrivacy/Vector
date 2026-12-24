@@ -29,7 +29,7 @@ miniapp-back = Atrás
 miniapp-no-recent = No hay Mini Apps recientes
 miniapp-none-found = No se encontraron Mini Apps
 miniapp-none-found-hint = Prueba otra búsqueda, ¡o echa un vistazo a la App Store!
-miniapp-upload-failed = Error al subir
+miniapp-upload-failed = No se pudo subir
 
 miniapp-launch-hint = Juega aquí o invita a este chat
 miniapp-play-invite = Jugar e invitar

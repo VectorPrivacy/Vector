@@ -9,15 +9,15 @@ packs-emoji-delete = Eliminar emoji
 
 packs-remove-failed = No se pudo quitar el paquete
 packs-add-failed = No se pudo añadir el paquete
-packs-equipped = Paquete equipado
-packs-full-title = ¡Espacios de paquetes llenos!
-packs-full-text = Vector admite hasta { $max } paquetes equipados. Quita uno para añadir otro.
+packs-equipped = Paquete añadido
+packs-full-title = ¡No caben más paquetes!
+packs-full-text = Puedes tener hasta { $max } paquetes. Quita uno para añadir otro.
 packs-full-hint = Quita un paquete primero.
 
 packs-name-placeholder = Nombre del paquete
 packs-save = Guardar paquete
 packs-upload = Subir emoji
-packs-upload-full = Se alcanzó el máximo de { $max }
+packs-upload-full = Máximo de { $max } alcanzado
 packs-icon-gone = Este icono del paquete ya no está disponible (puede que se haya eliminado).
 packs-emoji-gone = Este emoji ya no está disponible (puede que se haya eliminado).
 packs-got-it = Entendido
@@ -39,7 +39,7 @@ packs-crop-failed = ¡Ups! ¡No se pudo recortar!
 packs-too-big = ¡Ups! ¡El archivo es demasiado grande!
 packs-too-big-text = No se pudo reducir esta imagen por debajo de 256 KB. Prueba con una más pequeña o más sencilla.
 packs-crop-too-big = ¡Ups! ¡Demasiado grande tras recortar!
-packs-crop-too-big-text = Al recortarla en cuadrado se volvió a codificar por encima del límite de 256 KB. Prueba con una versión que ya sea cuadrada, o redúcela un poco antes de añadirla.
+packs-crop-too-big-text = Al recortarla en cuadrado, la imagen pasó del límite de 256 KB. Prueba con una que ya sea cuadrada o redúcela un poco antes de añadirla.
 packs-crop-too-big-title = El recorte la hizo pasarse del límite.
 packs-bad-format = ¡Ups! ¡Formato no admitido!
 packs-bad-format-text = Usa PNG, JPG, GIF o WebP.
@@ -82,15 +82,14 @@ packs-deleting-nostr = Quitando de Nostr…
 packs-deleting-emoji = Eliminando emoji { $done } de { $total } de los servidores multimedia…
 packs-deleting-icon = Eliminando icono del paquete ({ $done } de { $total })…
 packs-deleting-orphans = { $count ->
-    [one] Limpiando { $count } archivo huérfano…
-    [many] Limpiando { $count } de archivos huérfanos…
-   *[other] Limpiando { $count } archivos huérfanos…
+    [one] Limpiando { $count } archivo sobrante…
+   *[other] Limpiando { $count } archivos sobrantes…
 }
 packs-deleting-pack = Quitando el paquete de Nostr…
 
 packs-loading = Cargando paquete…
 packs-unavailable = Paquete no disponible
-packs-fetch-failed = No se pudo obtener
+packs-fetch-failed = No se pudo cargar
 packs-untitled = Sin título
 packs-empty = Paquete vacío
 packs-removing = Quitando…

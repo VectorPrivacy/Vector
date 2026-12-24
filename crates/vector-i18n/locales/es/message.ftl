@@ -46,7 +46,7 @@ msg-accept-to-download = Acepta la solicitud para descargar archivos
 msg-save-failed = No se pudo guardar
 msg-saved-to = Guardado en { $folder }
 msg-file-gone = Este archivo ya no está en este dispositivo
-msg-apk-allow-source = Android necesita tu permiso primero: activa "Permitir desde esta fuente" y vuelve a tocar el archivo
+msg-apk-allow-source = Android necesita tu permiso primero: activa «Permitir desde esta fuente» y vuelve a tocar el archivo
 msg-jump-unshown = No se puede mostrar ese mensaje
 msg-jump-not-local = Ese mensaje no está en este dispositivo
 

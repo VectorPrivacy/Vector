@@ -54,7 +54,7 @@ system-timer-off = <b>{ $name }</b> desactivó el temporizador de autodestrucci�
 system-via-tip = Enlace de invitación de { $name }
 
 compose-lock-blocked = Desbloquea para enviar mensajes
-compose-lock-dissolved = Esta comunidad ha sido disuelta.
+compose-lock-dissolved = Esta comunidad se ha disuelto
 compose-lock-no-permission = No puedes enviar mensajes en este canal
 compose-lock-key-pending = Tu clave para publicar aquí está en camino
 compose-lock-timed-out = Tienes un aislamiento temporal hasta { $until }
@@ -90,7 +90,7 @@ request-accept-failed = No se pudo aceptar
 wallpaper-remove-failed = No se quitó el fondo de pantalla
 wallpaper-processing = Procesando imagen...
 wallpaper-bad-image = No se pudo usar esa imagen
-wallpaper-edit-mode = El modo de edición está activado.
+wallpaper-edit-mode = Modo de edición activado
 wallpaper-static-title = Solo fondos estáticos
 wallpaper-static-text = Los fondos de pantalla de Vector no se animan. Usamos el primer fotograma de tu imagen en su lugar.
 wallpaper-hidden-title = Fondo de pantalla

@@ -21,6 +21,6 @@ relay-copy-logs = Copiar registros al portapapeles
 relay-disconnected = Desconectado
 
 relay-exists = El relé ya existe
-relay-not-found = Relay no encontrado
+relay-not-found = No se encontró el relé
 relay-is-default = No se puede añadir un relé predeterminado como relé personalizado
 relay-not-default = No es un relé predeterminado

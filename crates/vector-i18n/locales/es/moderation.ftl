@@ -94,7 +94,7 @@ moderation-remove-text = { $count ->
    *[other] Se elimina a { $count } miembros de la comunidad y se renuevan las claves, de modo que solo las { $kept } personas restantes pueden seguir leyendo. Desaparecen de la lista de miembros y pierden el acceso, pero no quedan baneados.
 }
 moderation-remove-slow = Hay que publicar una eliminación por miembro, así que con { $count } tardará un rato.
-moderation-rotate-title = Rotar claves
+moderation-rotate-title = Renovar claves
 moderation-rotate-text = Renueva las claves para todos los miembros actuales. Úsalo si se ha filtrado un enlace de invitación, pero todos los miembros son de fiar.
 moderation-links-live = { $count ->
     [one] Queda 1 enlace de invitación activo. Quien lo tenga puede volver a entrar justo después de esto. Revócalo antes.

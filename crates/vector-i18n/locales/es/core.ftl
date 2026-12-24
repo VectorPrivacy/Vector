@@ -173,7 +173,7 @@ core-preset-counts-shapes-not-words = Se fija en la forma, no en las palabras: c
 core-preset-word-filter = Filtro de palabras
 core-preset-any-list-words-choose = Cualquier lista de palabras que elijas, con excepciones por canal.
 core-preset-spoilers-slurs-scam-phrase = Spoilers, insultos o la típica frase de estafa
-core-preset-whole-words-default-filtering = Solo palabras completas por defecto: filtrar "arte" no afecta a "parte".
+core-preset-whole-words-default-filtering = Solo palabras completas por defecto: filtrar «arte» no afecta a «parte».
 core-preset-allowed-these-channels = Permitidas en estos canales
 core-preset-filter-ignores-these-channels = El filtro ignora estos canales por completo.
 core-preset-mass-tagging-name = Menciones masivas
@@ -440,7 +440,7 @@ core-emoji-account-swapped-during-reorder = La cuenta cambió durante la reorden
 
 core-send-too-large-send-once = Demasiado grande para enviar: { $size } una vez cifrado, los relés aceptan como máximo 64 KB
 core-send-read-file = No se pudo leer el archivo: { $error }
-core-send-upload-failed = Falló la subida:
+core-send-upload-failed = No se pudo subir
 core-send-upload-failed-error = Falló la subida: { $error }
 core-send-no-relay-accepted-message = Ningún relé aceptó el mensaje.
 core-send-failed-send-dm-after = No se pudo enviar el mensaje directo tras { $max } intentos (ningún relé lo aceptó)
@@ -542,7 +542,7 @@ core-embed-unsupported-nostr-event-kind = Evento de Nostr no compatible (tipo { 
 core-notify-sent-message = Envió un mensaje
 core-notify-sent-you-a-message = Te envió un mensaje
 core-notify-new-message = Nuevo mensaje
-core-notify-received-message = Recibiste un mensaje
+core-notify-received-message = Has recibido un mensaje
 
 core-pins-pin-up-chats-unpin = Puedes fijar hasta { $max } chats; desfija uno primero
 core-pins-chat-not-pinned = Ese chat no está fijado
@@ -612,7 +612,7 @@ core-tor-obfs4-bridges-configured-but = Hay puentes obfs4 configurados, pero no 
 core-tor-not-running = Tor no está en ejecución
 
 core-transfer-code-look-right-number = Ese código no parece correcto. Es un número y tres palabras, como 7-orbit-lemon-stage.
-core-transfer-one-code-words-check = "{ $word }" no es una de las palabras del código. Revisa la ortografía.
+core-transfer-one-code-words-check = «{ $word }» no es una de las palabras del código. Revisa la ortografía.
 core-transfer-account-no-key-device = Esta cuenta no tiene en este dispositivo ninguna clave que transferir
 core-transfer-newer-transfer-replaced-one = Una transferencia más reciente reemplazó a esta
 core-transfer-no-transfer-running = No hay ninguna transferencia en curso

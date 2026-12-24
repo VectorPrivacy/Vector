@@ -147,7 +147,7 @@ community-settings-leave-failed = Échec du départ
 ## Relays
 
 community-settings-auth-title = Ce relais utilise AUTH
-community-settings-auth-text = Les relais AUTH demandent à chaque app de se connecter avec sa clé Nostr. Vector se connecte en tant que vous, donc le relais peut relier votre npub à cette communauté à chaque connexion. Sans AUTH, le relais ne voit cette communauté qu’à travers les clés anonymes de Concord.
+community-settings-auth-text = Les relais AUTH demandent à chaque application de se connecter avec sa clé Nostr. Vector se connecte en tant que vous, donc le relais peut relier votre npub à cette communauté à chaque connexion. Sans AUTH, le relais ne voit cette communauté qu’à travers les clés anonymes de Concord.
 
     Pour des connexions plus rapides et plus de confidentialité, utilisez des relais sans AUTH.
 # $max is the most relays a community can have.

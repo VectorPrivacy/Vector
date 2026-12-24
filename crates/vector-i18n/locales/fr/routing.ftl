@@ -11,8 +11,8 @@ routing-missing = Cette version n’inclut pas { $network }.
 routing-direct-note = Se connecte directement aux relais et serveurs.
 routing-connected = Connecté.
 # $percent is a whole number from 0 to 100.
-routing-bootstrapping-at = Amorçage { $percent } %…
-routing-bootstrapping = Amorçage…
+routing-bootstrapping-at = Initialisation { $percent } %…
+routing-bootstrapping = Initialisation…
 routing-failed = Échec du démarrage.
 routing-starting = Démarrage…
 routing-connected-inside = Connecté à l’intérieur d’I2P uniquement.
@@ -60,15 +60,15 @@ routing-bridges-count = { $count ->
     [many] { $count } ponts configurés
    *[other] { $count } ponts configurés
 }
-routing-obfs4-missing = Les ponts obfs4 nécessitent l’installation d’obfs4proxy. L’enregistrement échouera tant qu’il n’est pas disponible.
-routing-bridges-hint = Un pont par ligne. obfs4 recommandé (contourne le DPI). Le format simple IP:port empreinte fonctionne aussi pour les ponts privés.
+routing-obfs4-missing = Les ponts obfs4 ont besoin d’obfs4proxy. Vous ne pourrez pas enregistrer tant qu’il n’est pas installé.
+routing-bridges-hint = Un pont par ligne. obfs4 est recommandé, car il contourne les blocages. Pour les ponts privés, le format simple « IP:port empreinte » fonctionne aussi.
 routing-bridges-get = Obtenez des ponts sur bridges.torproject.org.
 routing-apply-reconnect = Appliquer et se reconnecter
 routing-circuit-new-tip = Construire un nouveau circuit
 routing-circuit-new = Nouveau
 routing-circuits = Circuits
 routing-circuit-active = Circuit actif
-routing-circuits-external = Ce Tor construit les circuits. Nouveau donne un circuit neuf à chaque serveur.
+routing-circuits-external = C’est ce Tor qui crée les circuits. « Nouveau » en donne un neuf à chaque serveur.
 # Under the number of open circuits, which shows larger beside it. $count is that number.
 routing-circuits-active = { $count ->
     [one] circuit actif
@@ -77,7 +77,7 @@ routing-circuits-active = { $count ->
 }
 # $hosts is how many relays and servers the circuits serve.
 routing-circuits-across = { $hosts ->
-    [one] sur { $hosts } hôte. Le circuit de chacun est dans ses infos.
+    [one] sur { $hosts } serveur. Le circuit de chacun est dans ses infos.
     [many] sur { $hosts } relais et serveurs. Le circuit de chacun est dans ses infos.
    *[other] sur { $hosts } relais et serveurs. Le circuit de chacun est dans ses infos.
 }
@@ -151,22 +151,22 @@ routing-notice-tor-failed = Tor n’a pas pu se connecter.
 # $network is the network's name, like Tor or I2P.
 routing-notice-not-starting = { $network } ne démarre pas.
 routing-notice-unnamed-not-starting = Le réseau ne démarre pas.
-routing-notice-stranded = I2P uniquement est activé et aucun de vos relais n’est sur I2P.
+routing-notice-stranded = Le mode I2P uniquement est activé et aucun de vos relais n’est sur I2P.
 routing-notice-no-outproxy = Aucun proxy de sortie n’est joignable pour le moment.
 
 ## Routing's popups, toasts and notes
 
 routing-new-address-toast = Nouvelle adresse I2P utilisée.
 routing-port-auto = Auto
-routing-i2p-only-ask = Activer I2P uniquement ?
-routing-i2p-only-ask-text = Aucun de vos relais n’est sur I2P. Activer I2P uniquement malgré tout ?
+routing-i2p-only-ask = Activer le mode I2P uniquement ?
+routing-i2p-only-ask-text = Aucun de vos relais n’est sur I2P. Activer le mode I2P uniquement malgré tout ?
 routing-i2p-only-ask-confirm = Activer
 # $name is the outproxy's name.
 routing-outproxy-remove-ask = Retirer { $name } ?
-routing-outproxy-remove-text = Vector cesse d’utiliser ce proxy de sortie.
+routing-outproxy-remove-text = Vector cessera d’utiliser ce proxy de sortie.
 routing-outproxies-reset-ask = Utiliser les proxys de sortie intégrés ?
 routing-outproxies-reset-own = Vos propres proxys de sortie sont retirés.
-routing-outproxies-reset-order = L’ordre intégré revient.
+routing-outproxies-reset-order = L’ordre d’origine est rétabli.
 routing-address-copied = Adresse copiée
 # $port is a port number.
 routing-no-router = Aucun routeur I2P n’a répondu sur le port { $port }.
@@ -197,7 +197,7 @@ routing-port-range = Saisissez un port de 1 à 65535.
 
 ## Why a network change was refused
 
-routing-pref-not-loaded = La préférence de réseau n’est pas chargée.
+routing-pref-not-loaded = Le réglage du réseau n’est pas encore chargé.
 routing-change-before-login = Le réseau ne peut être changé ici qu’avant la connexion.
 routing-finish-signer = Terminez ou annulez d’abord la connexion au signataire.
 routing-end-call = Terminez l’appel pour changer de réseau.
@@ -205,4 +205,4 @@ routing-save-failed = Impossible d’enregistrer le choix du réseau. Il s’app
 routing-alias-needs-network = Utilisez Tor ou I2P pour vérifier cette adresse.
 routing-alias-own-relays = Vector ne les recherche que pour vos propres relais.
 routing-tor-before-login = Tor ne peut être activé ici qu’avant la connexion.
-routing-circuit-timeout = Délai dépassé pour la construction/lecture du circuit (20 s)
+routing-circuit-timeout = Délai dépassé lors de la préparation du circuit (20 s)

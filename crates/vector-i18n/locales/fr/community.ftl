@@ -76,7 +76,7 @@ community-move-failed = Impossible de la déplacer
 ## Opening a go link
 
 go-broken = Ce lien est cassé
-go-not-member = Vous n’êtes pas dans cette communauté
+go-not-member = Vous ne faites pas partie de cette communauté
 go-channel-unavailable = Ce salon ne vous est pas accessible
 go-message-deleted = Ce message a été supprimé
 go-message-not-yet = Ce message n’est pas encore sur cet appareil
