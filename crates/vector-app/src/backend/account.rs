@@ -672,14 +672,24 @@ impl Opener {
 
 /// Unlock the stored account: its key opened under `password` when it is encrypted.
 pub async fn unlock(password: Option<Zeroizing<String>>) -> Result<String, String> {
-    open_with(password.map_or(Opener::Plain, Opener::Password)).await
+    // Only a secret someone typed: the windowless sign-in passes none, and must leave the shade be.
+    let typed = password.is_some();
+    let out = open_with(password.map_or(Opener::Plain, Opener::Password)).await;
+    if typed && out.is_ok() {
+        super::notify::unlocked();
+    }
+    out
 }
 
 /// Unlock with the vault key itself. A key that does not open the stored one is refused with
 /// [`super::biometric::INVALIDATED`] before the vault sees it.
 #[cfg(target_os = "android")]
 pub(super) async fn unlock_with_key(key: Zeroizing<[u8; 32]>) -> Result<String, String> {
-    open_with(Opener::Key(key)).await
+    let out = open_with(Opener::Key(key)).await;
+    if out.is_ok() {
+        super::notify::unlocked();
+    }
+    out
 }
 
 /// The window and the background service can both open the account at boot.

@@ -102,15 +102,17 @@ pub fn cancel_notification_jni(chat_id: &str) {
     });
 }
 
-/// The notification that names no chat, and the lines it has gathered under `title`.
-pub fn cancel_generic_notification_jni(title: &str) {
+/// The notification that names no chat, and the lines it has gathered under `title`. `successor`
+/// is the chat whose notification takes its place, if one does.
+pub fn cancel_generic_notification_jni(title: &str, successor: &str) {
     with_service("cancel generic", |env, class, context| {
         let title = env.new_string(title)?;
+        let successor = env.new_string(successor)?;
         env.call_static_method(
             class,
             "cancelGenericNotification",
-            "(Landroid/content/Context;Ljava/lang/String;)V",
-            &[JValue::Object(context), JValue::Object(&title)],
+            "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)V",
+            &[JValue::Object(context), JValue::Object(&title), JValue::Object(&successor)],
         )
         .map(drop)
     });
