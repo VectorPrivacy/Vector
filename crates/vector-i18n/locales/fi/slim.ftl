@@ -1,10 +1,11 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Puhelimen levyinen asettelu: keskustelulista, yhteisön otsikko ja alapalkki.
 
 slim-filter-all = Kaikki
 slim-filter-communities = Yhteisöt
-slim-add-friend = Lisää ystävä
+slim-add-friend = Lisää kaveri
 slim-bookmark = Kirjanmerkki
-slim-search = Haku...
+slim-search = Hae…
 slim-switch-profile = Vaihda profiilia
 slim-clear-search = Tyhjennä haku
 slim-scan = Skannaa QR-koodi
@@ -12,7 +13,7 @@ slim-new = Uusi
 slim-back = Takaisin
 slim-hide-communities = Piilota yhteisöt
 slim-show-communities = Näytä yhteisöt
-slim-communities-empty = Yhteisöt, joihin liityt, näkyvät täällä.
+slim-communities-empty = Täällä näkyvät yhteisöt, joihin liityt.
 
 ## Yhteisön kanavan otsikkopainikkeet
 

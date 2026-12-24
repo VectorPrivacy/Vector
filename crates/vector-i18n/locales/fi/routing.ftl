@@ -1,76 +1,77 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ## Asetukset > Yksityisyys > Reititys: pilleri kullekin verkolle, katsottavan verkon kortti ja
 ## sitten kyseisen verkon omat asetukset. Tor ja I2P ovat nimiä ja pysyvät sellaisinaan.
 
-routing-standard = Standard
+routing-standard = Tavallinen
 routing-in-use = Käytössä
-routing-choose = Valitse, miten Vector yhdistää.
-routing-missing = Tämä versio ei sisällä verkkoa { $network }.
+routing-choose = Valitse, miten Vector muodostaa yhteyden.
+routing-missing = Tässä Vectorin versiossa ei ole tukea verkolle { $network }.
 routing-direct-note = Yhdistää suoraan releisiin ja palvelimiin.
 routing-connected = Yhdistetty.
-routing-bootstrapping-at = Käynnistetään yhteyttä { $percent } %…
-routing-bootstrapping = Käynnistetään yhteyttä…
-routing-failed = Käynnistys epäonnistui.
+routing-bootstrapping-at = Muodostetaan yhteyttä… { $percent } %
+routing-bootstrapping = Muodostetaan yhteyttä…
+routing-failed = Käynnistys ei onnistunut.
 routing-starting = Käynnistetään…
-routing-connected-inside = Yhdistetty vain I2P:n sisällä.
-routing-finding-router = Etsitään reititintäsi…
-routing-building-tunnels = Rakennetaan tunneleita…
+routing-connected-inside = Yhteys vain I2P:n sisällä.
+routing-finding-router = Etsitään reititintä…
+routing-building-tunnels = Luodaan tunneleita…
 routing-not-in-use = Ei käytössä.
-routing-held-call = Lopeta puhelu vaihtaaksesi verkkoa.
-routing-held-tor = Odota, että Tor on valmis yhdistämään.
-routing-retrying-in = Yritetään uudelleen { $seconds } s kuluttua.
-routing-retry-now = Yritä nyt
+routing-held-call = Lopeta puhelu, niin voit vaihtaa verkkoa.
+routing-held-tor = Odota, että Tor saa yhteyden muodostettua.
+routing-retrying-in = Yritetään uudelleen { $seconds } sekunnin päästä.
+routing-retry-now = Yritä heti
 routing-retry = Yritä uudelleen
 routing-choose-title = Valitse verkko
-routing-tor-title = Reititä liikenne Torin kautta
+routing-tor-title = Ohjaa liikenne Torin kautta
 routing-direct-title = Suora yhteys
-routing-route-through = Reititä liikenne verkon { $network } kautta
-routing-spoken-connected = Yhdistetty: { $network }.
-routing-spoken-failed = Käynnistys epäonnistui: { $network }.
-routing-spoken-connecting = Yhdistetään: { $network }.
-routing-visit-tor = Avaa torproject.org
-routing-use = Käytä: { $network }
+routing-route-through = Ohjaa liikenne verkon { $network } kautta
+routing-spoken-connected = { $network }: yhdistetty.
+routing-spoken-failed = { $network }: käynnistys ei onnistunut.
+routing-spoken-connecting = { $network }: yhdistetään.
+routing-visit-tor = Siirry osoitteeseen torproject.org
+routing-use = Käytä verkkoa { $network }
 
 ## Tor
 
-routing-tor-external = Käytä käynnissä olevaa Toria
+routing-tor-external = Käytä jo käynnissä olevaa Toria
 routing-save = Tallenna
 routing-find = Etsi
 routing-port = Portti
 routing-found-tor-browser = Tor Browser löytyi portista { $port }.
 routing-found-tor = Tor löytyi portista { $port }.
-routing-no-tor = Toria ei löytynyt. Avaa Tor Browser tai käynnistä tor.
+routing-no-tor = Toria ei löytynyt. Avaa Tor Browser tai käynnistä Tor.
 routing-bridges = Käytä siltoja
-routing-multi-circuit = Monipiiri
+routing-multi-circuit = Useita piirejä
 routing-bridges-none = Siltoja ei ole määritetty.
 routing-bridges-count = { $count ->
     [one] { $count } silta määritetty
    *[other] { $count } siltaa määritetty
 }
-routing-obfs4-missing = obfs4-siltoihin tarvitaan obfs4proxy asennettuna. Tallennus epäonnistuu, kunnes se on saatavilla.
-routing-bridges-hint = Yksi silta riviä kohden. Suositeltu obfs4 (kiertää DPI:n). Tavallinen IP:portti sormenjälki toimii myös yksityisillä silloilla.
-routing-bridges-get = Hanki siltoja osoitteesta bridges.torproject.org.
+routing-obfs4-missing = obfs4-sillat vaativat, että obfs4proxy on asennettu. Tallentaminen ei onnistu ennen sitä.
+routing-bridges-hint = Yksi silta per rivi. Suosittelemme obfs4-siltoja (kiertävät DPI-suodatuksen). Yksityisille silloille käy myös tavallinen muoto IP:portti sormenjälki.
+routing-bridges-get = Siltoja saat osoitteesta bridges.torproject.org.
 routing-apply-reconnect = Ota käyttöön ja yhdistä uudelleen
-routing-circuit-new-tip = Rakenna uusi piiri
+routing-circuit-new-tip = Luo uusi piiri
 routing-circuit-new = Uusi
 routing-circuits = Piirit
-routing-circuit-active = Aktiivinen piiri
-routing-circuits-external = Tuo Tor rakentaa piirit. Uusi antaa jokaiselle palvelimelle tuoreen.
+routing-circuit-active = Nykyinen piiri
+routing-circuits-external = Piirit luo käynnissä oleva Tor. ”Uusi” antaa jokaiselle palvelimelle uuden piirin.
 routing-circuits-active = { $count ->
     [one] aktiivinen piiri
    *[other] aktiivista piiriä
 }
 routing-circuits-across = { $hosts ->
-    [one] { $hosts } isännän kesken. Kunkin piiri on sen tiedoissa.
-   *[other] { $hosts } releen ja palvelimen kesken. Kunkin piiri on sen tiedoissa.
+    [one] käytössä { $hosts } palvelimella. Kunkin piiri näkyy sen tiedoissa.
+   *[other] käytössä { $hosts } releellä ja palvelimella. Kunkin piiri näkyy sen tiedoissa.
 }
-routing-circuit-building = Rakennetaan piiriä…
-routing-circuit-failed = Epäonnistui: { $error }
+routing-circuit-building = Luodaan piiriä…
+routing-circuit-failed = Ei onnistunut: { $error }
 routing-circuit-none = Ei aktiivista piiriä.
-routing-hop-guard = Guard
-routing-hop-middle = Middle
-routing-hop-exit = Exit
+routing-hop-guard = Vartija
+routing-hop-middle = Välisolmu
+routing-hop-exit = Poistumissolmu
 routing-hop-onion = Onion
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Kohtauspiste
 routing-hop-bridge = { $position } · Silta
 
 ## I2P
@@ -78,26 +79,26 @@ routing-hop-bridge = { $position } · Silta
 routing-connection = Yhteys
 routing-test = Testaa
 routing-router = Reititin
-routing-signs-in-as = Kirjautuu käyttäjänä: { $user }.
+routing-signs-in-as = Kirjautuu käyttäjänä { $user }.
 routing-remove = Poista
 routing-sam-password = SAM-salasana
 routing-username = Käyttäjänimi
 routing-password = Salasana
 routing-add-sam-password = Lisää SAM-salasana
 routing-address = Osoite
-routing-address-account = releesi
+routing-address-account = omat releet
 routing-address-shared = muut palvelimet
 routing-new-address = Uusi osoite
 routing-renew = Uusi
 routing-i2p-only = Vain I2P
-routing-stranded = Mikään releistäsi ei ole I2P:ssä.
+routing-stranded = Mikään releistäsi ei ole I2P-verkossa.
 routing-open-network = Avoin verkko
 routing-only-note = Vain I2P-palvelimet ja lisäämäsi I2P-osoitteet.
 routing-outproxies = Outproxyt
 routing-reset = Nollaa
 routing-move-up = Siirrä ylös
 routing-move-down = Siirrä alas
-routing-stale = Viimeksi tiedossa. I2P ei ole yhdistetty.
+routing-stale = Viimeksi tiedossa ollut. I2P-yhteyttä ei ole.
 routing-on = Päällä
 routing-off = Pois
 routing-name = Nimi
@@ -105,73 +106,73 @@ routing-add-outproxy = Lisää outproxy
 routing-outproxies-max = Voit lisätä enintään { $count } outproxya.
 routing-foot = Toimii i2pd:n tai Java I2P:n kanssa, kun SAM on otettu käyttöön.
 routing-health-untried = Ei kokeiltu
-routing-health-resting = Lepää { $minutes } min
-routing-health-failing = Epäonnistuu
+routing-health-resting = Tauolla { $minutes } min
+routing-health-failing = Ei toimi
 routing-health-ok = OK
-routing-health-ok-except = OK, ei portti { $ports }
-routing-health-refuses = Kieltäytyy portista { $ports }
-routing-health-unreached = Ei vielä tavoitettu
+routing-health-ok-except = OK, paitsi portti { $ports }
+routing-health-refuses = Ei salli porttia { $ports }
+routing-health-unreached = Ei vielä yhteyttä
 
 ## Chat-listan yläpuolella oleva rivi, kun verkko pidättää liikennettä. Ruutu on kapea, joten
 ## tekstit ovat lyhyitä.
 
 routing-notice-router-unreachable = I2P-reititin ei vastaa.
-routing-notice-sam-refused = Tuo portti ei ole I2P-reititin.
+routing-notice-sam-refused = Portissa ei ole I2P-reititintä.
 routing-notice-sam-too-old = I2P-reititin on liian vanha Vectorille.
 routing-notice-sam-auth-required = I2P-reititin pyytää salasanaa.
-routing-notice-sam-auth-failed = I2P-reititin hylkäsi salasanan.
+routing-notice-sam-auth-failed = I2P-reititin ei hyväksynyt salasanaa.
 routing-notice-session-failed = I2P-reititin ei voinut avata istuntoa.
 routing-notice-session-lost = Yhdistetään I2P:hen uudelleen.
-routing-notice-tor-failed = Tor ei voinut yhdistää.
-routing-notice-not-starting = Ei käynnisty: { $network }
+routing-notice-tor-failed = Tor ei saanut yhteyttä.
+routing-notice-not-starting = { $network } ei käynnisty.
 routing-notice-unnamed-not-starting = Verkko ei käynnisty.
-routing-notice-stranded = Vain I2P on päällä, eikä mikään releistäsi ole I2P:ssä.
-routing-notice-no-outproxy = Yhtään outproxya ei tavoiteta juuri nyt.
+routing-notice-stranded = Vain I2P on päällä, mutta mikään releistäsi ei ole I2P-verkossa.
+routing-notice-no-outproxy = Mihinkään outproxyyn ei juuri nyt saada yhteyttä.
 
 ## Reitityksen ponnahdusikkunat, ilmoitukset ja huomautukset
 
 routing-new-address-toast = Uusi I2P-osoite käytössä.
-routing-port-auto = Auto
+routing-port-auto = Automaattinen
 routing-i2p-only-ask = Otetaanko Vain I2P käyttöön?
-routing-i2p-only-ask-text = Mikään releistäsi ei ole I2P:ssä. Otetaanko Vain I2P silti käyttöön?
+routing-i2p-only-ask-text = Mikään releistäsi ei ole I2P-verkossa. Otetaanko Vain I2P silti käyttöön?
 routing-i2p-only-ask-confirm = Ota käyttöön
 routing-outproxy-remove-ask = Poistetaanko outproxy { $name }?
-routing-outproxy-remove-text = Vector lopettaa tämän outproxyn käytön.
-routing-outproxies-reset-ask = Käytetäänkö sisäänrakennettuja outproxyja?
-routing-outproxies-reset-own = Omat outproxysi poistetaan.
-routing-outproxies-reset-order = Sisäänrakennettu järjestys palaa.
+routing-outproxy-remove-text = Vector ei enää käytä tätä outproxya.
+routing-outproxies-reset-ask = Käytetäänkö Vectorin omia outproxyja?
+routing-outproxies-reset-own = Itse lisäämäsi outproxyt poistetaan.
+routing-outproxies-reset-order = Alkuperäinen järjestys palautetaan.
 routing-address-copied = Osoite kopioitu
-routing-no-router = Portissa { $port } ei vastannut I2P-reititin.
+routing-no-router = Mikään I2P-reititin ei vastannut portissa { $port }.
 routing-switch-i2p-ask = Vaihdetaanko I2P:hen?
 routing-switch-i2p-text = { $reason } Vaihdetaanko silti?
 routing-switch = Vaihda
-routing-keep-realtime-ask = Säilytetäänkö Mini App -istuntosi?
+routing-keep-realtime-ask = Jätetäänkö minisovellus auki?
 routing-keep-realtime-text = Se yhdistää suoraan, verkon { $network } ulkopuolella.
-routing-keep-realtime-end = Lopeta se, niin kaikki pysyy verkossa { $network }.
-routing-keep = Säilytä
-routing-end = Lopeta
+routing-keep-realtime-end = Jos suljet sen, kaikki liikenne pysyy verkossa { $network }.
+routing-keep = Jätä auki
+routing-end = Sulje
 routing-bridges-add-apply = Lisää siltarivit ja valitse sitten Ota käyttöön.
 routing-bridges-add-save = Lisää siltarivit ja valitse sitten Tallenna.
-routing-bridges-enabling = Otetaan siltoja käyttöön, yhdistetään uudelleen…
-routing-bridges-disabling = Poistetaan siltoja käytöstä, yhdistetään uudelleen…
+routing-bridges-enabling = Otetaan siltoja käyttöön ja yhdistetään uudelleen…
+routing-bridges-disabling = Poistetaan siltoja käytöstä ja yhdistetään uudelleen…
 routing-bridges-applying = Otetaan käyttöön ja yhdistetään uudelleen…
 routing-bridges-saving = Tallennetaan…
-routing-bridges-enabled = Sillat käytössä. Tor yhdistyi uudelleen.
-routing-bridges-disabled = Sillat pois käytöstä. Tor yhdistyi uudelleen suoraan.
+routing-bridges-enabled = Sillat käytössä. Tor yhdistettiin uudelleen.
+routing-bridges-disabled = Sillat pois käytöstä. Tor yhdistettiin suoraan.
 routing-bridges-on = Sillat päällä. Tor yhdistää niiden kautta.
-routing-bridges-off = Sillat pois. Tor yhdistää suoraan.
+routing-bridges-off = Sillat pois päältä. Tor yhdistää suoraan.
 routing-bridges-saved = Sillat tallennettu. Tor käyttää niitä.
-routing-bridges-applied = Sillat otettu käyttöön. Tor yhdistyi uudelleen.
+routing-bridges-applied = Sillat otettu käyttöön. Tor yhdistettiin uudelleen.
 routing-port-range = Anna portti väliltä 1–65535.
 
 ## Miksi verkon vaihto evättiin
 
-routing-pref-not-loaded = Verkkoasetusta ei ole ladattu.
-routing-change-before-login = Verkkoa voi vaihtaa täällä vain ennen kirjautumista.
-routing-finish-signer = Viimeistele tai peruuta ensin allekirjoittajan yhteys.
-routing-end-call = Lopeta puhelu vaihtaaksesi verkkoa.
-routing-save-failed = Verkkovalintaa ei voitu tallentaa. Se on voimassa, kunnes Vector käynnistyy uudelleen.
-routing-alias-needs-network = Käytä Toria tai I2P:tä tarkistaaksesi tämän osoitteen.
-routing-alias-own-relays = Vector hakee nämä vain omille releillesi.
-routing-tor-before-login = Toriin voi vaihtaa täällä vain ennen kirjautumista.
-routing-circuit-timeout = Piirin rakennus/luku aikakatkaistiin (20 s)
+routing-pref-not-loaded = Verkkoasetusta ei ole vielä ladattu.
+routing-change-before-login = Täällä verkkoa voi vaihtaa vain ennen kirjautumista.
+routing-finish-signer = Viimeistele tai peruuta ensin allekirjoitussovelluksen yhdistäminen.
+routing-end-call = Lopeta puhelu, niin voit vaihtaa verkkoa.
+routing-save-failed = Verkkovalintaa ei voitu tallentaa. Se on voimassa Vectorin uudelleenkäynnistykseen asti.
+routing-alias-needs-network = Osoitteen tarkistaminen vaatii Torin tai I2P:n.
+routing-alias-own-relays = Vector hakee näitä vain omille releillesi.
+routing-tor-before-login = Täällä Torin voi vaihtaa vain ennen kirjautumista.
+routing-circuit-timeout = Piirin luominen tai lukeminen kesti liian kauan (20 s)
