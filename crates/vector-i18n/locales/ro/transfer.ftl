@@ -62,7 +62,7 @@ transfer-match-lead = Pe celălalt dispozitiv, scrie acest număr pentru a aprob
 
 transfer-signing-in-as = Te conectezi ca
 
-transfer-approve-warning = Dai control complet și permanent asupra acestui cont altui dispozitiv. <b>Continuă doar dacă îți configurezi chiar acum propriul dispozitiv.</b> Vector nu cere niciodată asta pentru a verifica, debloca sau alătura ceva.
+transfer-approve-warning = Dai control complet și permanent asupra acestui cont altui dispozitiv. <b>Continuă doar dacă îți configurezi chiar acum propriul dispozitiv.</b> Vector nu cere niciodată asta pentru verificare, deblocare sau ca să intri undeva.
 
 transfer-number-label = Numărul afișat pe noul dispozitiv
 

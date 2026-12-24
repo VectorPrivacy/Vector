@@ -1,9 +1,9 @@
 ### it: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector non è riuscito a raggiungere questo server di recente. I caricamenti passano altrove finché non risponde di nuovo.
-server-notice-maxed = Un limite di questo server è esaurito. I caricamenti passano altrove finché non si libera.
+server-notice-offline = Vector non è riuscito a raggiungere questo server di recente. I caricamenti passano da un altro server finché non risponde di nuovo.
+server-notice-maxed = Un limite di questo server è esaurito. I caricamenti passano da un altro server finché non si libera spazio.
 server-notice-no-access = Questo server non accetta caricamenti dal tuo account.
-server-notice-disabled = Disattivato — i caricamenti non passano da qui.
+server-notice-disabled = Disattivato: qui non si caricano file.
 server-remove = Rimuovi
 server-add-failed = Impossibile aggiungere il server
 server-disable = Disattiva
@@ -30,7 +30,7 @@ server-no-access = Nessun accesso
 server-member = Membro
 server-your-plan = Il tuo piano
 server-per-file = per file
-server-storage = Spazio
+server-storage = Archiviazione
 server-files = { $count ->
     [one] { $count } file
     [many] { $count } di file
@@ -41,10 +41,10 @@ server-resets = si azzera alle 00:00 UTC
 server-caps-title = Cosa abbiamo imparato
 server-caps-blurb = Questo server non dichiara cosa accetta, quindi Vector lo impara man mano che invii: il file più grande accettato per ogni tipo e i tipi rifiutati. I caricamenti passano automaticamente dal server più adatto.
 server-caps-loading = Caricamento…
-server-caps-error = Impossibile caricare i dati sulle capacità.
-server-caps-none = Ancora nessun dato sulle capacità. Vector impara i limiti di tipo e dimensione file di ogni server mentre invii file.
+server-caps-error = Impossibile caricare cosa accetta ogni server.
+server-caps-none = Ancora nessun dato. Vector impara i limiti di tipo e dimensione dei file di ogni server mentre invii file.
 server-caps-accepts = Accetta
-server-caps-limited = Limitato in dimensione
+server-caps-limited = Con limite di dimensione
 server-caps-rejects = Rifiuta
 server-cap-encrypted = Cifrato
     .tip = Testato con dati di chat cifrati

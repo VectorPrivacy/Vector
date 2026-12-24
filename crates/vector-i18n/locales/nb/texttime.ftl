@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 time-relative-now = nå
 time-in-seconds = { $count ->
     [one] om { $count } sekund
@@ -39,6 +40,10 @@ time-ago-days = { $count ->
     [one] for { $count } dag siden
    *[other] for { $count } dager siden
 }
+time-ago-weeks = { $count ->
+    [one] for { $count } uke siden
+   *[other] for { $count } uker siden
+}
 time-ago-months = { $count ->
     [one] for { $count } måned siden
    *[other] for { $count } måneder siden
@@ -59,4 +64,4 @@ time-style-time = Tid
 time-style-date = Dato
 time-style-date-time = Dato og tid
 time-suggest-countdown = Gjør det til en nedtelling: { $when }
-time-suggest-local = Vis i alles tid: { $when }
+time-suggest-local = Vis i alles tidssone: { $when }

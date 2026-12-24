@@ -19,8 +19,8 @@ slim-communities-empty = Les comunitats a les quals t’unis són aquí.
 slim-invite = Convida
 slim-moderate = Modera
 slim-raid-flagged = { $count ->
-    [one] { $count } compte marcat com a atac massiu
-   *[other] { $count } comptes marcats com a atac massiu
+    [one] { $count } compte marcat com a part d’un atac massiu
+   *[other] { $count } comptes marcats com a part d’un atac massiu
 }
 slim-leave = Surt
 slim-muted = Silenciat

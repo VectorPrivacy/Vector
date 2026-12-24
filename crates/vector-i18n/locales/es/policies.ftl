@@ -25,8 +25,8 @@ policies-save-failed = No se pudo guardar la política
 
 ## The policy list
 
-policies-builtin = Predeterminadas de Vector
-policies-builtin-running = Vigilando oleadas de raids · en ejecución
+policies-builtin = Reglas de Vector
+policies-builtin-running = Vigilando oleadas de raids · activa
 policies-builtin-replaced = Reemplazada por tu propia versión de abajo.
 policies-inspect = Ver las reglas
 policies-active = { $count ->
@@ -59,7 +59,7 @@ policies-preview-head = En los últimos 7 días esto habría marcado a { $count 
     [one] <b>{ $count }</b> miembro
     [many] <b>{ $count }</b> de miembros
    *[other] <b>{ $count }</b> miembros
-} y citado { $cited ->
+} y señalado { $cited ->
     [one] <b>{ $cited }</b> mensaje
     [many] <b>{ $cited }</b> de mensajes
    *[other] <b>{ $cited }</b> mensajes
@@ -85,4 +85,4 @@ policies-provable = { $score } · demostrable
 policies-checking = Comprobando el historial real…
 policies-preview = Previsualizar con el historial real
 policies-enable = Activar esta política
-policies-preview-first = Previsualiza antes de activar
+policies-preview-first = Previsualizar antes de activar

@@ -17,7 +17,7 @@ policies-sensitivity-strict = Rigorosa: uma ocorrência, com mais confiança.
 ## Why a policy can't be previewed yet
 
 policies-not-ready = Esta política ainda não está pronta.
-policies-no-rules = Adicione ao menos uma regra antes de visualizar.
+policies-no-rules = Adicione pelo menos uma regra antes de ver a prévia.
 policies-no-domains = Uma das suas regras não tem nenhum domínio.
 policies-no-words = Uma das suas regras não tem nenhuma palavra.
 policies-invalid = Esta política não é válida.
@@ -25,7 +25,7 @@ policies-save-failed = Não foi possível salvar a política
 
 ## The policy list
 
-policies-builtin = Padrões do Vector
+policies-builtin = Regras do Vector
 policies-builtin-running = Vigiando ondas de raid · em execução
 policies-builtin-replaced = Substituída pela sua própria versão abaixo.
 policies-inspect = Ver as regras
@@ -96,6 +96,6 @@ policies-suspected = { $score } · suspeito
 # $score is how strongly the member was flagged.
 policies-provable = { $score } · comprovável
 policies-checking = Verificando o histórico real…
-policies-preview = Prévia no histórico real
+policies-preview = Ver prévia com o histórico real
 policies-enable = Ativar esta política
-policies-preview-first = Visualize antes de Ativar
+policies-preview-first = Veja a prévia antes de ativar

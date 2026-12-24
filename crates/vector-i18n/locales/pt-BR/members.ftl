@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 
-member-view-profile = Ver Perfil
-member-nickname = Alterar Apelido
+member-view-profile = Ver perfil
+member-nickname = Alterar apelido
 member-roles = Cargos
 member-timeout = Castigo
 member-timeout-lift = Remover castigo
@@ -30,7 +30,7 @@ member-ban-failed = Não foi possível banir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".
 member-timeout-ends = O castigo termina em { $left }
-member-timeout-ending = Castigo terminando
+member-timeout-ending = O castigo está quase acabando
 
 ## A member's small profile card
 
@@ -40,5 +40,5 @@ member-loading = Carregando…
 member-owner = Dono
 # Screen readers name the button that takes a role away. $role is its name.
 member-role-remove = Remover { $role }
-member-send-message = Enviar Mensagem
+member-send-message = Enviar mensagem
 member-private-channels = Canais privados

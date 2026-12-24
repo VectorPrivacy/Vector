@@ -12,16 +12,16 @@ policies-sensitivity-relaxed = Rilassata: due corrispondenze in un messaggio, co
 policies-sensitivity-balanced = Equilibrata: una corrispondenza, con la sicurezza propria del modello.
 policies-sensitivity-strict = Rigida: una corrispondenza, con maggiore sicurezza.
 
-policies-not-ready = Questa policy non è ancora pronta.
+policies-not-ready = Queste regole non sono ancora pronte.
 policies-no-rules = Aggiungi almeno una regola prima dell'anteprima.
 policies-no-domains = Una delle tue regole non contiene domini.
 policies-no-words = Una delle tue regole non contiene parole.
-policies-invalid = Questa policy non è valida.
-policies-save-failed = Impossibile salvare la policy
+policies-invalid = Queste regole non sono valide.
+policies-save-failed = Impossibile salvare le regole
 
-policies-builtin = Predefiniti di Vector
-policies-builtin-running = Controlla le ondate di raid · attiva
-policies-builtin-replaced = Sostituita dalla tua versione qui sotto.
+policies-builtin = Regole di Vector
+policies-builtin-running = Controlla le ondate di raid · attive
+policies-builtin-replaced = Sostituite dalla tua versione qui sotto.
 policies-inspect = Vedi le regole
 policies-active = { $count ->
     [one] { $count } regola · attiva
@@ -34,7 +34,7 @@ policies-paused = { $count ->
    *[other] { $count } regole · in pausa
 }
 policies-not-running = Non in esecuzione: { $reason }
-policies-not-running-invalid = Non in esecuzione: non valida
+policies-not-running-invalid = Non in esecuzione: non valide
 
 policies-templates = Parti da un modello
 policies-catches = Intercetta: { $example }
@@ -44,7 +44,7 @@ policies-loading-channels = Caricamento dei canali…
 policies-words-placeholder = una parola per riga
 policies-spoiler-placeholder = Filtro spoiler
 
-policies-preview-failed = Non pronta: { $reason }
+policies-preview-failed = Non pronte: { $reason }
 policies-preview-head = Negli ultimi 7 giorni avrebbe segnalato { $count ->
     [one] <b>{ $count }</b> membro
     [many] <b>{ $count }</b> di membri
@@ -74,5 +74,5 @@ policies-suspected = { $score } · sospetto
 policies-provable = { $score } · dimostrabile
 policies-checking = Verifica della cronologia reale…
 policies-preview = Anteprima sulla cronologia reale
-policies-enable = Attiva questa policy
+policies-enable = Attiva queste regole
 policies-preview-first = Guarda l'anteprima prima di attivare

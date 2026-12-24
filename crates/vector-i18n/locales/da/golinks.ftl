@@ -1,9 +1,10 @@
-golink-broken = Ødelagt link
-golink-broken-tip = Dette link er ødelagt eller ufuldstændigt
+### da: machine-drafted, awaiting review by native speakers.
+golink-broken = Ugyldigt link
+golink-broken-tip = Linket er ugyldigt eller ufuldstændigt
 golink-unknown-community = Ukendt fællesskab
 golink-unknown-community-tip = Et fællesskab, du ikke er med i
 golink-unknown-channel = Ukendt kanal
-golink-unknown-channel-tip = En kanal, der ikke er tilgængelig for dig
+golink-unknown-channel-tip = En kanal, du ikke har adgang til
 golink-channel = kanal
 golink-private-channel-tip = Privat kanal i { $name }
 golink-deleted = slettet

@@ -6,7 +6,7 @@ community-settings-page-relays = Relee
 
 community-settings-page-roles = Roluri
 
-community-settings-page-bans = Interziceri
+community-settings-page-bans = Banuri
 
 community-settings-page-audit = Jurnal de audit
 
@@ -31,8 +31,8 @@ community-settings-section-relay-list = Relee de găzduire
 community-settings-section-voice-relays = Relee vocale
     .keys = relee vocale iroh apeluri audio
 
-community-settings-section-ban-list = Membri interziși
-    .keys = interziceri interzis deblocare blocat eliminat
+community-settings-section-ban-list = Membri cu ban
+    .keys = ban banuri interzis scos ban deblocare blocat dat afară
 
 community-settings-section-audit-list = Jurnal de audit
     .keys = audit jurnal istoric modificări acțiuni cine când înregistrare
@@ -67,7 +67,7 @@ community-settings-remove-banner = Elimină bannerul
 
 community-settings-name = Numele comunității
 
-community-settings-icon-hint = Pictograma apare în bară și lângă fiecare invitație. Imaginile pătrate se decupează cel mai bine.
+community-settings-icon-hint = Pictograma apare în bara laterală și lângă fiecare invitație. Imaginile pătrate se decupează cel mai bine.
 
 community-settings-description-hint = Despre ce este această comunitate
 
@@ -101,9 +101,9 @@ community-settings-relay-auth = Auth
 
 community-settings-voice-relays-lede = Canalele vocale se conectează prin aceste relee, criptat integral (end-to-end). Fiecare releu vede de unde se conectează apelanții.
 
-community-settings-no-matches = Nicio potrivire.
+community-settings-no-matches = Niciun rezultat
 
-community-settings-no-bans = Nimeni nu este interzis în această comunitate.
+community-settings-no-bans = Nimeni nu are ban în această comunitate.
 
 community-settings-select-all = Selectează tot ({ $count })
 
@@ -113,15 +113,15 @@ community-settings-select-matches = Selectează potrivirile ({ $count })
 
 community-settings-deselect-matches = Deselectează potrivirile ({ $count })
 
-community-settings-bans-lede = Un membru interzis este redus la tăcere peste tot în această comunitate și nu se poate realătura până nu este deblocat.
+community-settings-bans-lede = Un membru cu ban nu mai poate scrie nicăieri în această comunitate și nu poate reveni până nu i se scoate banul.
 
 community-settings-bans-count = { $count } din { $max }
 
-community-settings-unban-all = Deblochează tot
+community-settings-unban-all = Scoate toate banurile
 
-community-settings-unban = Deblochează { $count }
+community-settings-unban = Scoate banul ({ $count })
 
-community-settings-unbanning = Se deblochează { $count }...
+community-settings-unbanning = Se scot banurile ({ $count })...
 
 community-settings-selected = { $count ->
     [one] { $count } membru selectat
@@ -137,7 +137,7 @@ community-settings-audit-empty = Încă nu s-a întâmplat nimic aici.
 
 community-settings-show-more = Arată mai multe
 
-community-settings-audit-compacted = O parte din istoricul dinaintea unei rotiri de chei pe care acest dispozitiv nu a trăit-o nu poate fi citită.
+community-settings-audit-compacted = O parte din istoricul dinaintea unei reînnoiri a cheilor nu poate fi citită, pentru că acest dispozitiv nu era încă în comunitate.
 
 community-settings-sync-report = Raport de sincronizare
 
@@ -171,7 +171,7 @@ community-settings-report-close = Închide
 
 community-settings-report-copy = Copiază raportul
 
-community-settings-not-deleted = Nu a fost șters
+community-settings-not-deleted = Nu a fost ștearsă
 
 community-settings-not-deleted-text = Numele nu s-a potrivit, deci nimic nu a fost modificat.
 
@@ -182,7 +182,7 @@ community-settings-leave-failed = Părăsirea a eșuat
 community-settings-auth-title = Acest releu folosește AUTH
 
 community-settings-auth-text = Releele AUTH cer fiecărei aplicații să se autentifice cu cheia sa Nostr. Vector se autentifică ca tine, deci releul poate lega npub-ul tău de această comunitate la fiecare conectare. Fără AUTH, releul vede această comunitate doar prin cheile anonime Concord.
-    Pentru conexiuni mai rapide și mai multă confidențialitate, folosește relee fără AUTH.
+   
 
 community-settings-relays-max = Cel mult { $max } relee.
 
@@ -190,7 +190,7 @@ community-settings-relays-checking = Se verifică releele noi
 
 community-settings-relay-refused = Acest releu nu poate găzdui comunitatea
 
-community-settings-relay-cant-hold = { $relay } nu poate păstra această comunitate.
+community-settings-relay-cant-hold = { $relay } nu poate găzdui această comunitate.
 
 community-settings-move-title = Înainte ca această comunitate să se mute
 
@@ -204,7 +204,7 @@ community-settings-moved = Toți vor urma comunitatea pe noile ei relee
 
 community-settings-moved-gaps = Mutat, cu câteva goluri
 
-community-settings-unban-failed = Deblocarea a eșuat
+community-settings-unban-failed = Banul nu a putut fi scos
 
 community-settings-report-copied = Raport de sincronizare copiat
 
@@ -212,31 +212,15 @@ community-settings-report-unread = Raportul nu a putut fi citit.
 
 community-settings-audit-unread = Jurnalul de audit nu a putut fi citit.
 
-community-settings-caution-throttled = { $relays } a încetinit un scurt val de evenimente de test. O comunitate pe un releu cu rată limitată poate pierde postări și se poate desincroniza când e aglomerat.
+community-settings-caution-throttled = { $relays } a încetinit un scurt val de evenimente de test. O comunitate pe un releu cu limită de cereri poate pierde postări și se poate desincroniza când e aglomerat.
 
-community-settings-caution-tor = { $count ->
-    [one] { $relays } poate fi atins doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu îl vor atinge.
-    [few] { $relays } pot fi atinse doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu le vor atinge.
-   *[other] { $relays } pot fi atinse doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu le vor atinge.
-}
+community-settings-caution-tor = Se poate ajunge la { $relays } doar prin Tor. Cine folosește Vector prin Standard sau I2P nu se va putea conecta.
 
-community-settings-caution-tor-last = { $count ->
-    [one] { $relays } poate fi atins doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu îl vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-    [few] { $relays } pot fi atinse doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu le vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-   *[other] { $relays } pot fi atinse doar prin Tor. Membrii care folosesc Vector prin Standard sau I2P nu le vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-}
+community-settings-caution-tor-last = Se poate ajunge la { $relays } doar prin Tor. Cine folosește Vector prin Standard sau I2P nu se va putea conecta și, fără alt releu, ar pierde această comunitate.
 
-community-settings-caution-i2p = { $count ->
-    [one] { $relays } poate fi atins doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu îl vor atinge.
-    [few] { $relays } pot fi atinse doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu le vor atinge.
-   *[other] { $relays } pot fi atinse doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu le vor atinge.
-}
+community-settings-caution-i2p = Se poate ajunge la { $relays } doar prin I2P. Cine folosește Vector prin Standard sau Tor nu se va putea conecta.
 
-community-settings-caution-i2p-last = { $count ->
-    [one] { $relays } poate fi atins doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu îl vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-    [few] { $relays } pot fi atinse doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu le vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-   *[other] { $relays } pot fi atinse doar prin I2P. Membrii care folosesc Vector prin Standard sau Tor nu le vor atinge și, fără alt releu rămas, ar pierde această comunitate.
-}
+community-settings-caution-i2p-last = Se poate ajunge la { $relays } doar prin I2P. Cine folosește Vector prin Standard sau Tor nu se va putea conecta și, fără alt releu, ar pierde această comunitate.
 
 community-art-upload-stopped = Încărcarea s-a oprit
 

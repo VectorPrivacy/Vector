@@ -7,7 +7,7 @@ chats-archived = Xats arxivats
 chats-mark-read = Marca com a llegit
 chats-mark-unread = Marca com a no llegit
 chats-pin = Fixa
-chats-unpin = Deixa de fixar
+chats-unpin = Desfixa
 chats-archive = Arxiva
 chats-unarchive = Desarxiva
 chats-block = Bloqueja
@@ -59,7 +59,7 @@ rail-switch-account = Canvia de compte
 ## La capçalera i les pestanyes de la llista de xats
 
 chats-title = Xats
-chats-new-tip = Missatge o comunitat nous
+chats-new-tip = Nou missatge o comunitat
 chats-new-message = Missatge nou
 chats-new-community = Comunitat nova
 chats-tab-messages = Missatges

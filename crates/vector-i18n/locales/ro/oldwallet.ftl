@@ -2,7 +2,7 @@
 
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 
-oldwallet-bubble-hint = Portofel retras – atinge pentru cheile tale
+oldwallet-bubble-hint = Portofel retras: atinge ca să vezi cheile
 
 oldwallet-title = Cheile portofelului
 
@@ -14,15 +14,15 @@ oldwallet-keys = Chei
 
 oldwallet-copy-all = Copiază tot
 
-oldwallet-key-sent = Trimisă într-un chat, poate fi deja revendicată
+oldwallet-key-sent = Trimis într-un chat, poate a fost deja folosit
 
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 
 oldwallet-qr = Cod QR
 
-oldwallet-codes = Coduri primite în chaturi
+oldwallet-codes = Coduri primite în conversații
 
-oldwallet-codes-hint = Acestea pot fi deja revendicate. Răscumpără unul în MyPIVXWallet, la Promos.
+oldwallet-codes-hint = Poate au fost deja folosite. Folosește unul în MyPIVXWallet, la Promos.
 
 oldwallet-how = Cum le imporți
 

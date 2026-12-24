@@ -3,6 +3,9 @@
 //!
 //! Self-Destruct Timer: `["d","vector-timer"]`, `["timer",<secs>]` (0 = off), `["p",<peer>]`,
 //! `["ms",<0..999>]`. The newest change wins, ties by rumor id.
+//!
+//! Pins: `["d","vector-pin"]`, `["e",<message>]`, `["pin","1"|"0"]`, plus the message's own
+//! `["expiration",<secs>]` if it has one. Merged per message (see [`crate::dm_pins`]).
 
 use std::sync::Arc;
 
@@ -14,6 +17,7 @@ use crate::stored_event::{event_kind, SystemEventType};
 use crate::tags::TagsExt;
 
 const TIMER_D: &str = "vector-timer";
+pub(crate) const PIN_D: &str = "vector-pin";
 
 /// The shortest timer either side may impose on the other.
 pub const MIN_TIMER_SECS: u64 = 10;
@@ -29,6 +33,8 @@ const HELD_PREFIX: &str = "dm_timer_held:";
 pub enum Change {
     /// The Self-Destruct Timer in seconds, 0 = off.
     Timer(u64),
+    /// A message pinned or unpinned; `until` is its own expiry (unix secs).
+    Pin { target: String, on: bool, until: Option<u64> },
 }
 
 impl Change {
@@ -40,6 +46,16 @@ impl Change {
         }
         match tags.find_kind("d")?.content()? {
             TIMER_D => tags.find_kind("timer")?.content()?.parse().ok().filter(|s| valid_timer(*s)).map(Change::Timer),
+            PIN_D => {
+                let target = tags.find_kind("e")?.content()?.to_string();
+                let on = match tags.find_kind("pin")?.content()? {
+                    "1" => true,
+                    "0" => false,
+                    _ => return None,
+                };
+                let until = tags.find_kind("expiration").and_then(|t| t.content()).and_then(|s| s.parse().ok());
+                crate::dm_pins::is_message_id(&target).then_some(Change::Pin { target, on, until })
+            }
             _ => None,
         }
     }
@@ -211,11 +227,10 @@ async fn held_back(chat_npub: &str, sender_npub: &str) -> bool {
 
 /// A change that arrived in the DM with `chat_npub`, from them or from another of our devices.
 pub async fn apply(chat_npub: &str, sender_npub: &str, event_id: &str, at_ms: u64, change: Change) {
-    if my_npub().is_ok_and(|me| me == chat_npub) {
-        return;
-    }
     let stamp = Stamp { at_ms, id: event_id.to_string() };
     match change {
+        // Notes to self have no shared timer.
+        Change::Timer(_) if my_npub().is_ok_and(|me| me == chat_npub) => {}
         Change::Timer(secs) => {
             note_timer(chat_npub, secs, sender_npub, &stamp).await;
             if held_back(chat_npub, sender_npub).await {
@@ -226,6 +241,10 @@ pub async fn apply(chat_npub: &str, sender_npub: &str, event_id: &str, at_ms: u6
             } else if let Err(e) = adopt_timer(chat_npub, secs, &stamp) {
                 crate::log_warn!("[DM] timer for {chat_npub} failed to apply: {e}");
             }
+        }
+        Change::Pin { target, on, until } => {
+            let op = crate::dm_pins::PinOp { target: &target, on, at_ms, rumor_id: event_id, until };
+            crate::dm_pins::apply(chat_npub, sender_npub, &op).await;
         }
     }
 }

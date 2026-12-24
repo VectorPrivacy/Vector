@@ -8,7 +8,7 @@ embed-youtube-refused = YouTube nu îl redă în alte aplicații
 
 embed-copy = Copiază { $kind }
 
-embed-copied = { $kind } copiat
+embed-copied = S-a copiat: { $kind }
 
 embed-note-id = ID-ul notei
 
@@ -56,7 +56,7 @@ embed-content-warning-reason = Avertisment de conținut: { $reason }
 
 embed-show = Arată
 
-embed-video-failed = Video nu a putut fi descărcat. Atinge pentru a reîncerca.
+embed-video-failed = Videoclipul nu a putut fi descărcat. Atinge pentru a reîncerca.
 
 embed-replying-to = Răspuns la
 
@@ -72,7 +72,7 @@ embed-reply-short = un short
 
 embed-reply-file = un fișier
 
-embed-reply-live = o transmisiune live
+embed-reply-live = un live
 
 embed-reply-community = o comunitate
 
@@ -82,33 +82,33 @@ embed-video-not-web = Nu este un video web
 
 embed-video-not-video = Nu este un video
 
-embed-video-memory-show = Prea multe fișiere media sunt deschise pentru a-l afișa pe acesta
+embed-video-memory-show = Sunt deschise prea multe fișiere media ca să fie afișat și acesta
 
-embed-video-memory-play = Prea multe fișiere media sunt deschise pentru a-l reda pe acesta
+embed-video-memory-play = Sunt deschise prea multe fișiere media ca să fie redat și acesta
 
-embed-video-downloading = Acest video se descarcă deja
+embed-video-downloading = Videoclipul se descarcă deja
 
-embed-video-too-large = Acest video este prea mare pentru a fi redat în conversație
+embed-video-too-large = Videoclipul e prea mare pentru a fi redat în conversație
 
 embed-video-download-failed = Descărcarea a eșuat
 
-embed-video-server-error = Serverul media a returnat o stare de eroare
+embed-video-server-error = Serverul media a returnat o eroare
 
 embed-video-ended-early = Descărcarea s-a încheiat prea devreme
 
-embed-video-fingerprint = Video nu corespunde amprentei postării
+embed-video-fingerprint = Videoclipul nu corespunde cu amprenta postării
 
-embed-video-host-silent = Gazda video a încetat să răspundă
+embed-video-host-silent = Serverul videoclipului nu mai răspunde
 
-embed-video-host-stalled = Gazda video s-a blocat
+embed-video-host-stalled = Serverul videoclipului s-a blocat
 
-embed-video-stopped-loading = Video a încetat să se încarce
+embed-video-stopped-loading = Videoclipul nu se mai încarcă
 
-embed-video-no-ranges = Gazda video a încetat să răspundă la intervale
+embed-video-no-ranges = Serverul videoclipului a încetat să răspundă la jumătate
 
-embed-video-host-status = Gazda video a răspuns { $status }
+embed-video-host-status = Serverul videoclipului a răspuns { $status }
 
-embed-video-short-range = Gazda video a trimis un interval scurt
+embed-video-short-range = Serverul videoclipului a trimis date incomplete
 
 embed-link-preview = Previzualizare link
 

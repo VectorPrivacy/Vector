@@ -6,11 +6,11 @@ file-spoiler = Spoiler
 file-accept-to-view = Acepta para ver
 
 file-unavailable = Archivo no disponible
-file-download-failed = Falló la descarga
+file-download-failed = Error de descarga
 file-resume-download = Reanudar descarga
 file-download = Descargar
 file-download-type = Descargar { $type }
-file-gone = Eliminado, o perdido por su servidor
+file-gone = Eliminado o perdido por su servidor
 file-tap-retry = Toca para reintentar
 file-resume-note = Reanudar descarga · { $progress }
 file-resume-done = { $progress } completado
@@ -38,13 +38,13 @@ file-app-online = { $count ->
    *[other] { $count } personas en línea
 }
 
-file-too-large-to-hold = Demasiado grande para mantenerlo sin guardarlo
+file-too-large-to-hold = Demasiado grande para abrirlo sin guardarlo
 file-already-downloading = Este archivo ya se está descargando
 file-memory-full = Hay demasiados archivos multimedia abiertos para mostrar este
 
 file-not-on-device = Este archivo ya no está en este dispositivo
 file-save-failed = No se pudo guardar el archivo: { $error }
-file-save-mismatch = No se pudo guardar el archivo: no se leyó igual que se envió
+file-save-mismatch = No se pudo guardar el archivo: el resultado no coincide con el original
 
 file-empty = El archivo está vacío (0 bytes)
 file-metadata-failed = No se pudieron leer los metadatos del archivo: { $error }

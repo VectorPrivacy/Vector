@@ -80,8 +80,65 @@ pub enum Kind {
 #[derive(Clone, Copy, Debug)]
 pub struct Quad {
     pub rect: [f32; 4],
-    pub radius: f32,
+    /// Corner radii: top left, top right, bottom right, bottom left.
+    pub radii: [f32; 4],
     pub kind: Kind,
+}
+
+impl Quad {
+    fn round(rect: [f32; 4], radius: f32, kind: Kind) -> Self {
+        Self { rect, radii: [radius; 4], kind }
+    }
+}
+
+/// Translucent boxes as one shape: no two overlap, and corners where boxes join are square.
+fn merged(rects: Vec<Rect>, radius: f32, kind: Kind, f: &Frame) -> impl Iterator<Item = Quad> {
+    let boxes: Vec<[f32; 4]> = disjoint(join_rows(rects)).into_iter().map(|r| f.rect(r)).collect();
+    (0..boxes.len()).map(move |i| {
+        let [x0, y0, x1, y1] = boxes[i];
+        let radii = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)].map(|(x, y)| {
+            let joined = boxes.iter().enumerate().any(|(j, b)| j != i && x >= b[0] - 0.5 && x <= b[2] + 0.5 && y >= b[1] - 0.5 && y <= b[3] + 0.5);
+            if joined { 0. } else { radius }
+        });
+        Quad { rect: boxes[i], radii, kind }
+    })
+}
+
+/// Boxes that overlap on one visual row become one box.
+fn join_rows(mut rects: Vec<Rect>) -> Vec<Rect> {
+    let mut i = 0;
+    while i < rects.len() {
+        let a = rects[i];
+        let same_row = |b: &Rect| a.x0 <= b.x1 && b.x0 <= a.x1 && a.v_overlap(b) >= 0.5 * a.h().min(b.h());
+        match (i + 1..rects.len()).find(|&j| same_row(&rects[j])) {
+            // The grown box may now reach one already passed over.
+            Some(j) => {
+                rects[i] = a.union(&rects.swap_remove(j));
+                i = 0;
+            }
+            None => i += 1,
+        }
+    }
+    rects
+}
+
+/// Trims what stacked boxes share, half from each, so the fill is never painted twice.
+fn disjoint(mut rects: Vec<Rect>) -> Vec<Rect> {
+    for i in 0..rects.len() {
+        for j in i + 1..rects.len() {
+            let (a, b) = (rects[i], rects[j]);
+            let across = a.x1.min(b.x1) - a.x0.max(b.x0);
+            let down = a.v_overlap(&b);
+            if across <= 0. || down <= 0. {
+                continue;
+            }
+            let (upper, lower) = if a.cy() <= b.cy() { (i, j) } else { (j, i) };
+            let mid = (rects[upper].y1.min(rects[lower].y1) + rects[lower].y0.max(rects[upper].y0)) / 2.;
+            rects[upper].y1 = mid;
+            rects[lower].y0 = mid;
+        }
+    }
+    rects
 }
 
 /// Selection handles are for fingers; a pointer drags the text itself.
@@ -385,17 +442,14 @@ impl Live {
         let mut out = Vec::new();
         match self.sel {
             None if hints => {
-                for l in line_boxes(&page.lines) {
-                    out.push(Quad { rect: f.rect(l.expand(2. / s)), radius: 3., kind: Kind::Hint });
-                }
+                let boxes = line_boxes(&page.lines).iter().map(|l| l.expand(2. / s)).collect();
+                out.extend(merged(boxes, 3., Kind::Hint, f));
             }
             None => {}
             Some(sel) => {
-                for r in self.rects(sel) {
-                    out.push(Quad { rect: f.rect(r.expand(SEL_PAD / s)), radius: 4., kind: Kind::Fill });
-                }
-                let (radius, _) = self.handle_size(f);
                 let rects = self.rects(sel);
+                out.extend(merged(rects.iter().map(|r| r.expand(SEL_PAD / s)).collect(), 4., Kind::Fill, f));
+                let (radius, _) = self.handle_size(f);
                 if !self.handles {
                     return out;
                 }
@@ -404,10 +458,10 @@ impl Live {
                         let w = (radius * 0.44).max(2.2);
                         let (x0, x1) = (tip.0.min(edge.0) - w / 2., tip.0.max(edge.0) + w / 2.);
                         let (y0, y1) = (tip.1.min(edge.1) - w / 2., tip.1.max(edge.1) + w / 2.);
-                        out.push(Quad { rect: [x0, y0, x1, y1], radius: w / 2., kind: Kind::Stem });
+                        out.push(Quad::round([x0, y0, x1, y1], w / 2., Kind::Stem));
                         let ring = radius + 1.8;
-                        out.push(Quad { rect: [tip.0 - ring, tip.1 - ring, tip.0 + ring, tip.1 + ring], radius: ring, kind: Kind::Ring });
-                        out.push(Quad { rect: [tip.0 - radius, tip.1 - radius, tip.0 + radius, tip.1 + radius], radius, kind: Kind::Knob });
+                        out.push(Quad::round([tip.0 - ring, tip.1 - ring, tip.0 + ring, tip.1 + ring], ring, Kind::Ring));
+                        out.push(Quad::round([tip.0 - radius, tip.1 - radius, tip.0 + radius, tip.1 + radius], radius, Kind::Knob));
                     }
                 }
             }
@@ -1019,5 +1073,36 @@ mod tests {
         let text: Vec<&str> = page.words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(text, ["BIG", "HELLO", "WORLD"]);
         assert_eq!(page.words[1].line, page.words[2].line);
+    }
+
+    #[test]
+    fn overlapping_boxes_on_one_row_select_as_one() {
+        let mut l = Live { handles: false, ..Live::default() };
+        let words = vec![word("Cat", 100., 100., 300., 220., 0), word("cursor", 290., 125., 800., 220., 1)];
+        l.land(TextResult { words, lines: vec![Rect::new(100., 100., 320., 220.), Rect::new(280., 125., 800., 220.)] }, (1000, 400));
+        l.select_all();
+        let f = Frame { t: (0., 0.), vis: (1000., 400.), src: (1000., 400.), turns: 0 };
+        let q = l.quads(&f, false);
+        assert_eq!(q.len(), 1);
+        assert!(q[0].rect.iter().zip([97.5, 97.5, 802.5, 222.5]).all(|(a, b)| (a - b).abs() < 1e-3), "{:?}", q[0].rect);
+        assert_eq!(q[0].radii, [4.; 4]);
+    }
+
+    #[test]
+    fn stacked_boxes_meet_without_painting_twice() {
+        let f = frame(0);
+        let rects = vec![Rect::new(10., 10., 90., 32.), Rect::new(10., 28., 60., 50.)];
+        let q: Vec<Quad> = merged(rects, 4., Kind::Fill, &f).collect();
+        assert_eq!(q.len(), 2);
+        assert_eq!(q[0].rect[3], q[1].rect[1]);
+        // The joined corners are square; the free ones stay round.
+        assert_eq!(q[0].radii, [4., 4., 4., 0.]);
+        assert_eq!(q[1].radii, [0., 0., 4., 4.]);
+    }
+
+    #[test]
+    fn a_box_grown_by_a_join_takes_in_those_it_now_reaches() {
+        let rects = vec![Rect::new(0., 0., 10., 10.), Rect::new(30., 0., 40., 10.), Rect::new(8., 0., 32., 10.)];
+        assert_eq!(join_rows(rects), [Rect::new(0., 0., 40., 10.)]);
     }
 }

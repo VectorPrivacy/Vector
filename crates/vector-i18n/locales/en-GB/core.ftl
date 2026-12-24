@@ -409,6 +409,8 @@ core-community-copy-invite-list-read = A copy of your invite list couldn't be re
 core-community-channel-pins-sealed-under = This channel's pins are sealed under a key you don't hold; pinning would erase them
 # $max: a number, the most allowed
 core-community-channel-already-holds-pins = This channel already holds { $max } pins; unpin one first
+# $max: a number, the most allowed
+core-dm-already-holds-pins = This chat already holds { $max } pins. Unpin one first.
 core-community-message-not-found-device = Message not found in this device's history
 core-community-message-wrap-no-longer = The message's wrap is no longer served by this community's relays
 core-community-message-from-key-epoch = That message is from a key epoch this device no longer holds

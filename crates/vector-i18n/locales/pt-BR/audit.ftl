@@ -3,7 +3,7 @@
 
 ## The filter
 
-audit-family-all = Todas as Ações
+audit-family-all = Todas as ações
 audit-family-community = Comunidade
 audit-family-roles = Cargos
 audit-family-members = Membros
@@ -95,8 +95,8 @@ audit-detail-rename = Nome: { $old } → { $new }
 audit-detail-name = Nome: { $new }
 audit-detail-description = Alterou a descrição
 audit-detail-description-removed = Removeu a descrição
-audit-detail-topic = Tópico: { $topic }
-audit-detail-topic-removed = Removeu o tópico
+audit-detail-topic = Assunto: { $topic }
+audit-detail-topic-removed = Removeu o assunto
 audit-detail-icon-added = Adicionou o ícone
 audit-detail-icon-removed = Removeu o ícone
 audit-detail-icon-changed = Alterou o ícone

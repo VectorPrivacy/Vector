@@ -14,7 +14,7 @@ miniapp-prepare-failed = No s’ha pogut preparar l’aplicació: { $error }
 miniapp-no-path = Ruta de fitxer buida
 miniapp-file-missing = No s’ha trobat el fitxer: { $path }
 miniapp-unknown-file = Fitxer desconegut
-miniapp-player = Jugador
+miniapp-player = Reproductor
 
 ## Vector Web: cada aplicació s’executa en un marc sobre la pàgina.
 
@@ -22,6 +22,8 @@ miniapp-web-no-worker = Les Mini Apps necessiten un service worker, que aquest n
 miniapp-web-ip-host = Les Mini Apps necessiten que Vector s’obri amb un nom d’amfitrió, no amb una adreça IP
 miniapp-web-isolated = { $name } necessita Chrome, Edge o un altre navegador basat en Chromium en un ordinador, o bé l’aplicació Vector
 miniapp-web-exit = Surt de la Mini App
+miniapp-web-overlay = Obre la superposició
+miniapp-web-reply = Toca per respondre
 miniapp-web-old-browser = El teu navegador necessita una actualització
 miniapp-web-old-browser-hint = Les Mini Apps funcionen amb les últimes versions de Firefox, Chrome i Safari.
 miniapp-web-failed = Aquesta Mini App no s’ha pogut iniciar
@@ -40,13 +42,13 @@ miniapp-upload-failed = Ha fallat la pujada
 ## Llançar una aplicació des d’un xat: sol o convidant el xat. Els jocs diuen Juga, les altres
 ## aplicacions diuen Obre.
 
-miniapp-launch-hint = Juga aquí o porta aquest xat
+miniapp-launch-hint = Juga aquí o convida aquest xat
 miniapp-play-invite = Juga i convida
-miniapp-play-alone = Juga sol
+miniapp-play-alone = Juga en solitari
 miniapp-open-invite = Obre i convida
-miniapp-open-alone = Obre sol
+miniapp-open-alone = Obre només per a mi
 miniapp-unnamed = Mini App
-miniapp-not-a-link = No és un URL de Mini App
+miniapp-not-a-link = No és un enllaç de Mini App
 miniapp-store-not-ready = L’App Store encara no està a punt
 miniapp-listing-not-found = No s’ha trobat la fitxa
 miniapp-too-large = Aquesta aplicació és massa gran per instal·lar-la
@@ -57,21 +59,27 @@ miniapp-closing = L’aplicació s’està tancant
 
 ## Convidar el xat en pantalla a un joc obert, i la invitació que s’envia.
 
-miniapp-game-invite-button = Convida al teu joc
+miniapp-game-invite-button = Convida a la teva partida
 miniapp-game-invite-dm = Vols convidar <b>{ $name }</b> a { $app }?
 miniapp-game-invite-channel = Vols convidar <b>#{ $channel }</b> a { $app }?
-miniapp-game-invite-which = A quin joc vols convidar <b>{ $name }</b>?
+miniapp-game-invite-which = A quina partida vols convidar <b>{ $name }</b>?
 miniapp-game-invite = Convida
 miniapp-game-not-now = Ara no
 miniapp-game-invite-failed = No s’ha pogut enviar la invitació
+miniapp-steam-invite-dm = Vols convidar <b>{ $name }</b> a { $app }?
+miniapp-steam-invite-channel = Vols convidar <b>#{ $channel }</b> a { $app }?
+miniapp-steam-invite-sub = Envia el teu perfil de Steam.
+miniapp-steam-message = Juga amb mi a { $app } a Steam: { $link }
+miniapp-steam-show-join = Mostra «Uneix-t’hi a Steam» al meu estat
 miniapp-game-card-title = Juga a { $app }
-miniapp-game-card-hint = Estàs convidat a unir-te a aquest joc
+miniapp-game-card-hint = T’han convidat a aquesta partida
 miniapp-game-join = Uneix-t’hi
-miniapp-game-joining = Unint-s’hi...
-miniapp-game-expired = Aquest joc ha acabat
-miniapp-public-title = Fer públic { $app }?
-miniapp-public-text = Qualsevol que vegi el teu perfil s’hi podrà unir i jugar, igual que qualsevol a qui passi la invitació. Continua sent públic fins que el tanquis; comença una partida nova per tenir-ne una de privada.
-miniapp-public-confirm = Fes-lo públic
-miniapp-public-failed = No s’ha pogut fer públic el joc
+miniapp-game-joining = Unint-t’hi...
+miniapp-game-expired = Aquesta partida ha acabat
+miniapp-public-title = Fer pública la partida de { $app }?
+miniapp-public-text = Qualsevol que vegi el teu perfil s’hi podrà unir i jugar, igual que les persones a qui passi la invitació. Continuarà sent pública fins que la tanquis; si en vols una de privada, comença una altra partida.
+miniapp-public-confirm = Fes-la pública
+miniapp-public-failed = No s’ha pogut fer pública la partida
 miniapp-ask-to-join = Puc unir-me a la teva partida de { $app }? 🎮
-miniapp-asked-to-join = Has demanat a { $name } que et convidi
+miniapp-asked-to-join = Has demanat una invitació a { $name }
+miniapp-join-downloading = Baixant { $app }…

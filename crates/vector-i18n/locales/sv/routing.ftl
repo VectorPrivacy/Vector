@@ -6,21 +6,21 @@ routing-in-use = Används
 
 routing-choose = Välj hur Vector ansluter.
 
-routing-missing = Den här versionen innehåller inte { $network }.
+routing-missing = Den här versionen har inte stöd för { $network }.
 
 routing-direct-note = Ansluter direkt till reläer och servrar.
 
 routing-connected = Ansluten.
 
-routing-bootstrapping-at = Startar upp { $percent } %…
+routing-bootstrapping-at = Startar { $percent } %…
 
-routing-bootstrapping = Startar upp…
+routing-bootstrapping = Startar…
 
 routing-failed = Det gick inte att starta.
 
 routing-starting = Startar…
 
-routing-connected-inside = Ansluten endast inom I2P.
+routing-connected-inside = Ansluten, bara inom I2P.
 
 routing-finding-router = Letar efter din router…
 
@@ -42,13 +42,13 @@ routing-choose-title = Välj ett nätverk
 
 routing-tor-title = Skicka trafiken via Tor
 
-routing-direct-title = Direkt anslutning
+routing-direct-title = Direktanslutning
 
 routing-route-through = Skicka trafiken via { $network }
 
-routing-spoken-connected = { $network } ansluten.
+routing-spoken-connected = { $network } är anslutet.
 
-routing-spoken-failed = { $network } kunde inte starta.
+routing-spoken-failed = Det gick inte att starta { $network }.
 
 routing-spoken-connecting = { $network } ansluter.
 
@@ -56,7 +56,7 @@ routing-visit-tor = Besök torproject.org
 
 routing-use = Använd { $network }
 
-routing-tor-external = Använd körande Tor
+routing-tor-external = Använd Tor som redan är igång
 
 routing-save = Spara
 
@@ -68,26 +68,26 @@ routing-found-tor-browser = Hittade Tor Browser på port { $port }.
 
 routing-found-tor = Hittade Tor på port { $port }.
 
-routing-no-tor = Hittade inget Tor. Öppna Tor Browser eller starta tor.
+routing-no-tor = Tor hittades inte. Öppna Tor Browser eller starta tor.
 
 routing-bridges = Använd bryggor
 
 routing-multi-circuit = Flera kretsar
 
-routing-bridges-none = Inga bryggor konfigurerade.
+routing-bridges-none = Inga bryggor är inställda.
 
 routing-bridges-count = { $count ->
-    [one] { $count } brygga konfigurerad
-   *[other] { $count } bryggor konfigurerade
+    [one] { $count } brygga inställd
+   *[other] { $count } bryggor inställda
 }
 
-routing-obfs4-missing = obfs4-bryggor kräver att obfs4proxy är installerat. Det går inte att spara förrän det finns.
+routing-obfs4-missing = obfs4-bryggor kräver att obfs4proxy är installerat. Det går inte att spara innan dess.
 
-routing-bridges-hint = En brygga per rad. obfs4 rekommenderas (kringgår DPI). Vanlig IP:port med fingeravtryck fungerar också för privata bryggor.
+routing-bridges-hint = En brygga per rad. obfs4 rekommenderas (tar sig förbi trafikfiltrering). Vanlig IP:port med fingeravtryck fungerar också för privata bryggor.
 
 routing-bridges-get = Hämta bryggor på bridges.torproject.org.
 
-routing-apply-reconnect = Tillämpa och återanslut
+routing-apply-reconnect = Använd och återanslut
 
 routing-circuit-new-tip = Bygg en ny krets
 
@@ -97,7 +97,7 @@ routing-circuits = Kretsar
 
 routing-circuit-active = Aktiv krets
 
-routing-circuits-external = Det Tor bygger kretsarna. Ny ger varje server en ny.
+routing-circuits-external = Tor som körs på enheten bygger kretsarna. Ny ger varje server en ny.
 
 routing-circuits-active = { $count ->
     [one] aktiv krets
@@ -105,25 +105,25 @@ routing-circuits-active = { $count ->
 }
 
 routing-circuits-across = { $hosts ->
-    [one] över { $hosts } värd. Varje värds krets finns i dess info.
-   *[other] över { $hosts } reläer och servrar. Varje enhets krets finns i dess info.
+    [one] till { $hosts } server. Kretsen visas i serverns info.
+   *[other] till { $hosts } reläer och servrar. Varje krets visas i serverns info.
 }
 
 routing-circuit-building = Bygger krets…
 
-routing-circuit-failed = Misslyckades: { $error }
+routing-circuit-failed = Det gick inte: { $error }
 
 routing-circuit-none = Ingen aktiv krets.
 
-routing-hop-guard = Guard
+routing-hop-guard = Ingång
 
-routing-hop-middle = Mellan
+routing-hop-middle = Mitten
 
-routing-hop-exit = Exit
+routing-hop-exit = Utgång
 
 routing-hop-onion = Onion
 
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Mötespunkt
 
 routing-hop-bridge = { $position } · Brygga
 
@@ -161,9 +161,9 @@ routing-stranded = Inget av dina reläer finns på I2P.
 
 routing-open-network = Öppet nätverk
 
-routing-only-note = Bara I2P-servrar och I2P-adresser som du lagt till.
+routing-only-note = Bara I2P-servrar och I2P-adresser som du har lagt till.
 
-routing-outproxies = Utproxyn
+routing-outproxies = Utproxyer
 
 routing-reset = Återställ
 
@@ -181,11 +181,11 @@ routing-name = Namn
 
 routing-add-outproxy = Lägg till utproxy
 
-routing-outproxies-max = Du kan lägga till upp till { $count } utproxyn.
+routing-outproxies-max = Du kan lägga till högst { $count } utproxyer.
 
-routing-foot = Fungerar med i2pd eller Java I2P med SAM aktiverat.
+routing-foot = Fungerar med i2pd eller Java I2P med SAM påslaget.
 
-routing-health-untried = Inte prövad
+routing-health-untried = Inte provad
 
 routing-health-resting = Vilar { $minutes } min
 
@@ -205,9 +205,9 @@ routing-notice-sam-refused = Den porten är inte en I2P-router.
 
 routing-notice-sam-too-old = I2P-routern är för gammal för Vector.
 
-routing-notice-sam-auth-required = I2P-routern ber om ett lösenord.
+routing-notice-sam-auth-required = I2P-routern kräver ett lösenord.
 
-routing-notice-sam-auth-failed = I2P-routern avvisade lösenordet.
+routing-notice-sam-auth-failed = I2P-routern godkände inte lösenordet.
 
 routing-notice-session-failed = I2P-routern kunde inte öppna en session.
 
@@ -221,9 +221,9 @@ routing-notice-unnamed-not-starting = Nätverket startar inte.
 
 routing-notice-stranded = Endast I2P är på och inget av dina reläer finns på I2P.
 
-routing-notice-no-outproxy = Ingen utproxy går att nå just nu.
+routing-notice-no-outproxy = Det går inte att nå någon utproxy just nu.
 
-routing-new-address-toast = Ny I2P-adress används.
+routing-new-address-toast = En ny I2P-adress används.
 
 routing-port-auto = Auto
 
@@ -235,15 +235,15 @@ routing-i2p-only-ask-confirm = Slå på
 
 routing-outproxy-remove-ask = Ta bort { $name }?
 
-routing-outproxy-remove-text = Vector slutar använda den här utproxyn.
+routing-outproxy-remove-text = Vector slutar använda utproxyn.
 
-routing-outproxies-reset-ask = Använda de inbyggda utproxyna?
+routing-outproxies-reset-ask = Använda de inbyggda utproxyerna?
 
-routing-outproxies-reset-own = Dina egna utproxyn tas bort.
+routing-outproxies-reset-own = Dina egna utproxyer tas bort.
 
 routing-outproxies-reset-order = Den inbyggda ordningen kommer tillbaka.
 
-routing-address-copied = Adress kopierad
+routing-address-copied = Adressen har kopierats
 
 routing-no-router = Ingen I2P-router svarade på port { $port }.
 
@@ -253,56 +253,56 @@ routing-switch-i2p-text = { $reason } Byt ändå?
 
 routing-switch = Byt
 
-routing-keep-realtime-ask = Behålla din Mini-app-session?
+routing-keep-realtime-ask = Behålla miniappens session?
 
 routing-keep-realtime-text = Den ansluter direkt, utanför { $network }.
 
-routing-keep-realtime-end = Avsluta den för att hålla allt på { $network }.
+routing-keep-realtime-end = Avsluta den för att all trafik ska gå via { $network }.
 
 routing-keep = Behåll
 
 routing-end = Avsluta
 
-routing-bridges-add-apply = Lägg till bryggrader och tillämpa sedan.
+routing-bridges-add-apply = Lägg till bryggor och välj sedan Använd.
 
-routing-bridges-add-save = Lägg till bryggrader och spara sedan.
+routing-bridges-add-save = Lägg till bryggor och välj sedan Spara.
 
-routing-bridges-enabling = Aktiverar bryggor, återansluter…
+routing-bridges-enabling = Slår på bryggor, återansluter…
 
-routing-bridges-disabling = Inaktiverar bryggor, återansluter…
+routing-bridges-disabling = Stänger av bryggor, återansluter…
 
-routing-bridges-applying = Tillämpar och återansluter…
+routing-bridges-applying = Ändrar och återansluter…
 
 routing-bridges-saving = Sparar…
 
-routing-bridges-enabled = Bryggor aktiverade. Tor återanslöt.
+routing-bridges-enabled = Bryggor är på. Tor har återanslutit.
 
-routing-bridges-disabled = Bryggor inaktiverade. Tor återanslöt direkt.
+routing-bridges-disabled = Bryggor är av. Tor har återanslutit direkt.
 
-routing-bridges-on = Bryggor på. Tor ansluter via dem.
+routing-bridges-on = Bryggor är på. Tor ansluter via dem.
 
-routing-bridges-off = Bryggor av. Tor ansluter direkt.
+routing-bridges-off = Bryggor är av. Tor ansluter direkt.
 
-routing-bridges-saved = Bryggor sparade. Tor kommer att använda dem.
+routing-bridges-saved = Bryggorna har sparats. Tor använder dem.
 
-routing-bridges-applied = Bryggor tillämpade. Tor återanslöt.
+routing-bridges-applied = Bryggorna används nu. Tor har återanslutit.
 
 routing-port-range = Ange en port från 1 till 65535.
 
-routing-pref-not-loaded = Nätverksvalet är inte inläst.
+routing-pref-not-loaded = Nätverksvalet har inte laddats.
 
-routing-change-before-login = Nätverket kan bara ändras här innan du loggar in.
+routing-change-before-login = Nätverket går bara att ändra här innan du loggar in.
 
-routing-finish-signer = Slutför eller avbryt signerarens anslutning först.
+routing-finish-signer = Gör först klart anslutningen till signeraren, eller avbryt den.
 
 routing-end-call = Avsluta samtalet för att byta nätverk.
 
 routing-save-failed = Det gick inte att spara nätverksvalet. Det gäller tills Vector startas om.
 
-routing-alias-needs-network = Använd Tor eller I2P för att kontrollera den här adressen.
+routing-alias-needs-network = Använd Tor eller I2P för att kontrollera adressen.
 
-routing-alias-own-relays = Vector slår bara upp dessa för dina egna reläer.
+routing-alias-own-relays = Vector slår bara upp de här för dina egna reläer.
 
-routing-tor-before-login = Tor kan bara slås på här innan du loggar in.
+routing-tor-before-login = Tor går bara att slå på eller av här innan du loggar in.
 
-routing-circuit-timeout = Tidsgränsen överskreds vid bygge/läsning av krets (20 s)
+routing-circuit-timeout = Kretsen svarade inte i tid (20 s)

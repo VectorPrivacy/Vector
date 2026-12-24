@@ -27,7 +27,7 @@ preview-zip-files-folders = { $size } ({ $files ->
 })
 preview-zip-too-large = { $size } — Massa gran
 preview-zip-more = ...i { $count } més
-preview-zip-deep = Molt aniuat...
+preview-zip-deep = Massa subcarpetes...
 
 ## Espòilers i botons
 
@@ -46,13 +46,13 @@ preview-sending-when-ready = S’enviarà quan estigui a punt
 
 preview-zip-name = Arxiu
 preview-zip-folder = carpeta
-preview-zip-empty = El directori és buit
+preview-zip-empty = La carpeta és buida
 preview-zip-nothing = No hi ha res per comprimir
-preview-zip-too-deep = L’aniuament del directori és massa profund (>128 nivells)
-preview-zip-read-dir-failed = No s’ha pogut llegir el directori { $path }: { $error }
+preview-zip-too-deep = Massa subcarpetes (>128 nivells)
+preview-zip-read-dir-failed = No s’ha pogut llegir la carpeta { $path }: { $error }
 preview-zip-read-entry-failed = No s’ha pogut llegir l’entrada: { $error }
 preview-zip-create-failed = No s’ha pogut crear el fitxer zip: { $error }
-preview-zip-add-dir-failed = No s’ha pogut afegir el directori: { $error }
+preview-zip-add-dir-failed = No s’ha pogut afegir la carpeta: { $error }
 preview-zip-start-file-failed = No s’ha pogut iniciar el fitxer dins del zip: { $error }
 preview-zip-read-file-failed = No s’ha pogut llegir el fitxer { $path }: { $error }
 preview-zip-write-failed = No s’ha pogut escriure al zip: { $error }

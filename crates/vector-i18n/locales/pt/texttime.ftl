@@ -61,6 +61,10 @@ time-ago-days = { $count ->
     [many] há { $count } de dias
    *[other] há { $count } dias
 }
+time-ago-weeks = { $count ->
+    [one] há { $count } semana
+   *[other] há { $count } semanas
+}
 time-ago-months = { $count ->
     [0] há { $count } meses
     [one] há { $count } mês
@@ -76,7 +80,7 @@ time-ago-years = { $count ->
 time-date-at = { $date } às { $time }
 time-date-at-zone = { $date } às { $time } { $zone }
 time-picker-title = Hora
-time-picker-hint = Experimenta “tomorrow 5pm”, “next monday”, “dec 25” ou “in 2 hours”
+time-picker-hint = Experimente “tomorrow 5pm”, “next monday”, “dec 25” ou “in 2 hours”
 time-style-countdown = Contagem decrescente
 time-style-since = Tempo decorrido
 time-style-time = Hora

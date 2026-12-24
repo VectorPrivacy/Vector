@@ -8,7 +8,7 @@ login-net-couldnt-connect = { $network } nu s-a putut conecta.
 
 login-net-not-yet = { $network } nu este încă conectat. Încearcă din nou sau alege altă rețea.
 
-login-net-connecting = { $network } se conectează…
+login-net-connecting = Se conectează { $network }…
 
 login-net-keep-open = Nu închide aplicația.
 
@@ -34,7 +34,7 @@ login-sign-in-with = Conectează-te cu
 
 login-sign-in-with-about = Despre aceste moduri de conectare
 
-login-key-placeholder = Introdu nsec sau fraza seed...
+login-key-placeholder = Introdu nsec sau fraza de recuperare...
 
 login-password-placeholder = Introdu parola...
 
@@ -81,8 +81,17 @@ login-encrypting = Se criptează cheile...
 login-strengthening = Se consolidează criptarea…
 
 login-strengthening-at = Se consolidează criptarea… { $percent }%
+login-protecting = Se protejează datele tale pe acest dispozitiv…
+login-protecting-at = Se protejează datele tale pe acest dispozitiv… { $percent }%
+login-protect-failed = Datele tale nu au putut fi protejate
+login-protect-failed-text = Vector nu ți-a putut muta cheile în portcheiul acestui dispozitiv, așa că nu s-a schimbat nimic și Vector merge ca înainte.<br><br>Copiază jurnalele și trimite-le dezvoltatorilor Vector, ca să putem repara problema.
+login-device-key-lost = Acest cont nu poate fi deschis
+login-device-key-lost-text = Datele acestui cont sunt protejate cu o cheie păstrată în portcheiul sistemului, iar cheia nu mai este acolo. Se întâmplă după resetarea portcheiului sau când folderul Vector vine de pe alt computer.<br><br>Încearcă din nou sau ia-o de la zero: datele contului sunt eliminate de pe acest dispozitiv și te poți conecta din nou cu cheia privată. Mesajele revin de pe relee.
+login-device-keychain-unreachable-text = Datele acestui cont sunt protejate cu o cheie păstrată în portcheiul sistemului, iar Vector nu a putut ajunge la el. Datele tale sunt în siguranță.<br><br>Asigură-te că portcheiul rulează și este deblocat, apoi încearcă din nou. Dacă nu ajută, închide Vector și deschide-l iar.
+login-device-key-lost-afresh = Ia-o de la zero
+login-device-key-lost-retry = Încearcă din nou
 
-login-enter-pin = Introdu PIN-ul de decriptare
+login-enter-pin = Introdu PIN-ul
 
 login-create-your-pin = Creează-ți PIN-ul
 
@@ -104,9 +113,9 @@ login-pin-incorrect = PIN incorect, încearcă din nou
 
 login-password-incorrect = Parolă incorectă, încearcă din nou
 
-login-wrong-pin = Hopa! Ai introdus PIN-ul greșit!
+login-wrong-pin = Hopa! PIN-ul nu e corect!
 
-login-wrong-password = Hopa! Ai introdus parola greșită!
+login-wrong-password = Hopa! Parola nu e corectă!
 
 login-correct-pin = Introdu PIN-ul corect.
 
@@ -180,9 +189,10 @@ login-signer-copied = Copiat
 
 login-methods-title = Moduri de conectare
 
-login-methods-text = <b>Cod QR</b><br>Folosește un dispozitiv pe care ești deja conectat. Acolo deschide Setări și alege Conectează-te pe alt dispozitiv, apoi scanează codul afișat de acest dispozitiv sau scrie-l. Ambele dispozitive confirmă un număr, deci cheile trec între ele fără ca altcineva să le poată citi.<br><br><b>Cheie privată</b><br>Lipește nsec-ul sau scrie fraza seed. Potrivit când ai cheia salvată și niciun alt dispozitiv la îndemână.<br><br><b>Semnatar la distanță</b><br>Păstrează cheia într-o aplicație de semnare precum Amber sau nsec.app, care aprobă ce semnează Vector. Lipește linkul bunker:// sau asociază-l scanând codul afișat de Vector.
+login-methods-text = <b>Cod QR</b><br>Folosește un dispozitiv pe care ești deja conectat. Acolo deschide Setări și alege Conectează-te pe alt dispozitiv, apoi scanează codul afișat de acest dispozitiv sau scrie-l. Ambele dispozitive confirmă un număr, deci cheile trec între ele fără ca altcineva să le poată citi.<br><br><b>Cheie privată</b><br>Lipește nsec-ul sau scrie fraza de recuperare. Potrivit când ai cheia salvată și niciun alt dispozitiv la îndemână.<br><br><b>Semnatar la distanță</b><br>Păstrează cheia într-o aplicație de semnare precum Amber sau nsec.app, care aprobă ce semnează Vector. Lipește linkul bunker:// sau asociază-l scanând codul afișat de Vector.
 
 login-loading-error = Eroare de încărcare
+login-load-retrying = Conversațiile nu au putut fi încărcate încă. Se încearcă din nou…
 
 login-signer-open-title = Aprobă în semnatar
 
@@ -194,13 +204,13 @@ login-signer-online = Semnatarul la distanță este din nou online.
 
 login-invalid-nsec = nsec nevalid
 
-login-invalid-seed = Frază seed nevalidă
+login-invalid-seed = Frază de recuperare nevalidă
 
 login-already-signed-in = Alt cont este deja conectat.
 
-login-password-empty = Parola nu trebuie să fie goală.
+login-password-empty = Parola nu poate fi goală.
 
-login-external-signer = Acest cont se semnează cu un semnatar extern, pe care acest client nu îl poate folosi încă.
+login-external-signer = Acest cont se semnează cu un semnatar extern, pe care aplicația nu îl poate folosi încă.
 
 login-nip55 = Conectează-te cu Amber (offline)
 
@@ -210,32 +220,32 @@ login-extension-missing = Nu s-a găsit nicio extensie de semnare cu NIP-44. Act
 
 login-extension-timeout = Extensia ta de semnare nu a răspuns la timp.
 
-login-extension-refused = Extensia ta de semnare a refuzat. Deschide-o, permite Vector, apoi încearcă din nou.
+login-extension-refused = Extensia ta de semnare a refuzat cererea. Deschide-o, permite accesul pentru Vector și încearcă din nou.
 
 login-signer-app-missing = Nu este instalată nicio aplicație de semnare compatibilă. Instalează Amber pentru a te conecta offline.
 
-login-signer-setup-lost = Starea configurării semnatarului offline lipsește. Rulează din nou Conectează-te cu Amber.
+login-signer-setup-lost = Configurarea Amber s-a pierdut. Alege din nou „Conectează-te cu Amber”.
 
 login-no-private-key = Nu s-a găsit nicio cheie privată
 
 login-invalid-stored-key = Cheie stocată nevalidă
 
-login-remove-failed = Directorul contului nu a putut fi eliminat: { $error }
+login-remove-failed = Folderul contului nu a putut fi eliminat: { $error }
 
-login-signer-gone = Semnatarul a dispărut înainte de a fi configurat
+login-signer-gone = Conexiunea cu semnatarul s-a pierdut înainte de terminarea configurării
 
-login-signer-setup-failed = Configurarea bunker a eșuat: { $error }
+login-signer-setup-failed = Semnatarul la distanță nu a putut fi configurat: { $error }
 
-login-signer-no-pubkey-manual = Semnatarul nu ți-a returnat cheia publică. Dacă ești în modul manual, verifică aplicația de semnare pentru o cerere de aprobare. ({ $error })
+login-signer-no-pubkey-manual = Semnatarul nu ți-a trimis cheia publică. Dacă ești în modul manual, verifică aplicația de semnare pentru o cerere de aprobare. ({ $error })
 
-login-signer-no-pubkey = Semnatarul nu ți-a returnat cheia publică. Verifică aplicația de semnare pentru o cerere de aprobare. ({ $error })
+login-signer-no-pubkey = Semnatarul nu ți-a trimis cheia publică. Verifică aplicația de semnare pentru o cerere de aprobare. ({ $error })
 
 login-signer-not-remote = Acest cont nu este un cont cu semnatar la distanță.
 
-login-signer-no-client-key = Nicio pereche de chei client încărcată — revino la ecranul de autentificare și încearcă din nou
+login-signer-no-client-key = Lipsește cheia de conexiune: revino la ecranul de autentificare și încearcă din nou
 
-login-signer-other-identity = Semnatarul a returnat o altă identitate. Reautorizarea este doar pentru contul original — deconectează-te pentru a schimba conturile.
+login-signer-other-identity = Semnatarul a răspuns cu alt cont. Poți reautoriza doar contul original: ca să schimbi contul, deconectează-te.
 
-login-signer-save-failed = URL-ul bunker nu a putut fi păstrat: { $error }
+login-signer-save-failed = Linkul bunker nu a putut fi salvat: { $error }
 
-login-signer-wrong-identity = Semnatarul la distanță a returnat o altă identitate decât cea a acestui cont. Reautorizează din Setări sau deconectează-te și adaugă din nou contul.
+login-signer-wrong-identity = Semnatarul la distanță a răspuns cu alt cont decât acesta. Reautorizează-l din Setări sau deconectează-te și adaugă din nou contul.

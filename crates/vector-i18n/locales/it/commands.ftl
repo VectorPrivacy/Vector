@@ -15,17 +15,21 @@ command-face = Aggiungi { $face } al messaggio
 command-coinflip = Lancia una moneta: testa o croce
 command-coinflip-heads = 🪙 Lancio della moneta: **Testa**
 command-coinflip-tails = 🪙 Lancio della moneta: **Croce**
+command-translate = Traduci il messaggio, poi modificalo prima di inviarlo
+command-translate-language = Una lingua o il suo codice, come “ja” o “tedesco”
+command-translate-text = Cosa tradurre
+command-translate-unknown = /translate: Vector non traduce in “{ $language }”
 
 ## Quando gli argomenti di un comando non vanno bene
 
-command-arg-too-long = "{ $name }" è troppo lungo (max 1024 caratteri)
-command-arg-whole-number = "{ $name }" deve essere un numero intero
-command-arg-number = "{ $name }" deve essere un numero
-command-arg-bool = "{ $name }" deve essere true o false
-command-arg-user = "{ $name }" deve essere un utente (npub)
-command-arg-choice = "{ $name }" deve essere uno tra: { $choices }
-command-arg-colour = "{ $name }" deve essere un nome di colore o #hex
-command-arg-missing = Manca l'argomento obbligatorio "{ $name }"
+command-arg-too-long = “{ $name }” è troppo lungo (max 1024 caratteri)
+command-arg-whole-number = “{ $name }” deve essere un numero intero
+command-arg-number = “{ $name }” deve essere un numero
+command-arg-bool = “{ $name }” deve essere true o false
+command-arg-user = “{ $name }” deve essere un utente (npub)
+command-arg-choice = “{ $name }” deve essere uno tra: { $choices }
+command-arg-colour = “{ $name }” deve essere un nome di colore o #hex
+command-arg-missing = Manca l'argomento obbligatorio “{ $name }”
 command-unclosed-quote = Virgolette non chiuse in /{ $command }
 command-error = /{ $command }: { $error }
 
@@ -38,5 +42,5 @@ command-loading-bots = { $count ->
 }
 command-finding-bots = Ricerca di bot…
 command-recent = Usati di recente
-command-checking-updates = Controllo degli aggiornamenti
+command-checking-updates = Ricerca di aggiornamenti...
 command-using = Uso di <b>{ $command }</b> con <bot>{ $bot }</bot>

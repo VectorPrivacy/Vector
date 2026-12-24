@@ -32,7 +32,7 @@ routing-use = Usa { $network }
 
 ## Tor
 
-routing-tor-external = Usa el Tor en execució
+routing-tor-external = Usa el Tor que ja funciona
 routing-save = Desa
 routing-find = Cerca
 routing-port = Port
@@ -46,7 +46,7 @@ routing-bridges-count = { $count ->
     [one] { $count } pont configurat
    *[other] { $count } ponts configurats
 }
-routing-obfs4-missing = Els ponts obfs4 necessiten tenir obfs4proxy instal·lat. Desar fallarà fins que estigui disponible.
+routing-obfs4-missing = Els ponts obfs4 necessiten tenir obfs4proxy instal·lat. No es podran desar fins que estigui disponible.
 routing-bridges-hint = Un pont per línia. Es recomana obfs4 (evita la DPI). També funciona la forma simple IP:port amb empremta per a ponts privats.
 routing-bridges-get = Aconsegueix ponts a bridges.torproject.org.
 routing-apply-reconnect = Aplica i reconnecta
@@ -54,20 +54,20 @@ routing-circuit-new-tip = Construeix un circuit nou
 routing-circuit-new = Nou
 routing-circuits = Circuits
 routing-circuit-active = Circuit actiu
-routing-circuits-external = Aquest Tor construeix els circuits. Nou dona a cada servidor un circuit nou.
+routing-circuits-external = Aquest Tor construeix els circuits. «Nou» dona a cada servidor un circuit nou.
 routing-circuits-active = { $count ->
     [one] circuit actiu
    *[other] circuits actius
 }
 routing-circuits-across = { $hosts ->
-    [one] en { $hosts } amfitrió. El circuit de cadascun és a la seva informació.
+    [one] en { $hosts } servidor. El circuit de cadascun és a la seva informació.
    *[other] en { $hosts } relés i servidors. El circuit de cadascun és a la seva informació.
 }
 routing-circuit-building = Construint el circuit…
 routing-circuit-failed = Ha fallat: { $error }
 routing-circuit-none = No hi ha cap circuit actiu.
 routing-hop-guard = Guarda
-routing-hop-middle = Mitjà
+routing-hop-middle = Intermedi
 routing-hop-exit = Sortida
 routing-hop-onion = Onion
 routing-hop-rendezvous = Punt de trobada
@@ -107,10 +107,10 @@ routing-foot = Funciona amb i2pd o Java I2P amb SAM activat.
 routing-health-untried = No provat
 routing-health-resting = En repòs { $minutes } min
 routing-health-failing = Falla
-routing-health-ok = D’acord
-routing-health-ok-except = D’acord, excepte el port { $ports }
+routing-health-ok = OK
+routing-health-ok-except = OK, excepte el port { $ports }
 routing-health-refuses = Rebutja el port { $ports }
-routing-health-unreached = Encara no s’hi ha arribat
+routing-health-unreached = Encara sense contacte
 
 ## La línia sobre la llista de xats mentre la xarxa reté el trànsit. El tauler és estret, així que
 ## són curtes.
@@ -138,7 +138,7 @@ routing-i2p-only-ask-confirm = Activa
 routing-outproxy-remove-ask = Treure { $name }?
 routing-outproxy-remove-text = Vector deixa d’usar aquest outproxy.
 routing-outproxies-reset-ask = Usar els outproxies integrats?
-routing-outproxies-reset-own = Se suprimeixen els teus propis outproxies.
+routing-outproxies-reset-own = S’eliminaran els teus outproxies.
 routing-outproxies-reset-order = Torna l’ordre integrat.
 routing-address-copied = Adreça copiada
 routing-no-router = Cap router I2P ha respost al port { $port }.
@@ -150,8 +150,8 @@ routing-keep-realtime-text = Es connecta directament, fora de { $network }.
 routing-keep-realtime-end = Acaba-la per mantenir-ho tot a { $network }.
 routing-keep = Conserva
 routing-end = Acaba
-routing-bridges-add-apply = Afegeix línies de ponts i després Aplica.
-routing-bridges-add-save = Afegeix línies de ponts i després Desa.
+routing-bridges-add-apply = Afegeix les línies dels ponts i després prem Aplica.
+routing-bridges-add-save = Afegeix les línies dels ponts i després prem Desa.
 routing-bridges-enabling = Activant els ponts, reconnectant…
 routing-bridges-disabling = Desactivant els ponts, reconnectant…
 routing-bridges-applying = Aplicant i reconnectant…

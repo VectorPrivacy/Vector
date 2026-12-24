@@ -2,7 +2,7 @@
 
 golink-broken = Trasig länk
 
-golink-broken-tip = Den här länken är trasig eller ofullständig
+golink-broken-tip = Länken är trasig eller ofullständig
 
 golink-unknown-community = Okänd community
 
@@ -10,15 +10,15 @@ golink-unknown-community-tip = En community som du inte är med i
 
 golink-unknown-channel = Okänd kanal
 
-golink-unknown-channel-tip = En kanal som inte är tillgänglig för dig
+golink-unknown-channel-tip = En kanal som du inte har tillgång till
 
 golink-channel = kanal
 
 golink-private-channel-tip = Privat kanal i { $name }
 
-golink-deleted = borttaget
+golink-deleted = raderat
 
-golink-deleted-message = Borttaget meddelande
+golink-deleted-message = Raderat meddelande
 
 golink-not-here-yet = Finns inte på den här enheten än
 

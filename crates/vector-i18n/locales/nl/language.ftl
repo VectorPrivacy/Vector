@@ -11,17 +11,21 @@ language-detail-installed = { $name } · { $coverage }%
 language-detail-unnamed = { $coverage }% · { $size }
 language-detail-coverage = { $coverage }%
 language-checking = Talen zoeken…
-language-check-failed = Kon de lijst met talen niet laden: { $error }
+language-check-failed = Kan de talenlijst niet laden: { $error }
 language-retry = Opnieuw proberen
 language-downloading = Downloaden… { $percent }%
-language-download-failed = Kon niet downloaden: { $error }
+language-download-failed = Downloaden mislukt: { $error }
 language-help-translate = Help Vector vertalen
-language-index-status = De lijst met talen gaf als antwoord { $status }
-language-index-invalid = De lijst met talen kon niet worden gelezen
-language-index-unsigned = De lijst met talen is niet ondertekend door Vector
-language-pack-mismatch = De download kwam niet overeen met de lijst met talen
-language-pack-unsaved = De taal kon niet op dit apparaat worden opgeslagen
+language-index-status = Antwoord van de talenlijst: { $status }
+language-index-invalid = Kan de talenlijst niet lezen
+language-index-unsigned = De talenlijst is niet door Vector ondertekend
+language-pack-mismatch = De download komt niet overeen met de talenlijst
+language-pack-unsaved = De taal opslaan op dit apparaat is mislukt
 language-not-listed = Nog niet klaar om te downloaden
+language-change = Wijzigen
+language-search = Talen zoeken
+language-search-none = Geen taal gevonden
+language-fonts-missing = Geen van je lettertypen ondersteunt dit schrift, dus misschien zie je blokjes. Installeer { $package } en start Vector opnieuw.
 
 ## The welcome screen, on first launch, when the system's language can be downloaded
 

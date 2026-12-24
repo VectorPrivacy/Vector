@@ -2,15 +2,15 @@
 
 upload-cancelled = Uppladdningen avbröts
 
-upload-open-routing = Öppna routing
+upload-open-routing = Öppna Trafikväg
 
-upload-compression-failed = Komprimeringen misslyckades
+upload-compression-failed = Det gick inte att komprimera
 
-upload-no-server-title = Ingen mediaserver tar emot den här filen
+upload-no-server-title = Ingen mediaserver tar emot filen
 
-upload-no-server-text = Den här filen är <b>{ $size }</b>.{ $reasons }<br><br>Gör filen mindre, eller lägg till en server i Inställningar → Nätverk.
+upload-no-server-text = Filen är <b>{ $size }</b>.{ $reasons }<br><br>Gör den mindre, eller lägg till en server i Inställningar → Nätverk.
 
-upload-no-server-accepted = Ingen mediaserver accepterade filen
+upload-no-server-accepted = Ingen mediaserver tog emot filen
 
 upload-servers-hint = Dina mediaservrar finns i Inställningar → Nätverk.
 
@@ -24,7 +24,7 @@ upload-net-missing = Nätverket finns inte i den här versionen
 
 upload-net-connecting = Inte ansluten än
 
-upload-allowance = Uppladdningskvoten är förbrukad
+upload-allowance = Uppladdningskvoten är slut
 
 upload-storage-full = Lagringen är full
 
@@ -32,29 +32,29 @@ upload-too-large = Filen är för stor
 
 upload-bad-type = Filtypen stöds inte
 
-upload-unknown-account = Mediaservern känner inte igen ditt konto
+upload-unknown-account = Mediaservern känner inte igen kontot
 
 upload-clock = Kontrollera enhetens klocka
 
-upload-slow-down = Vänta lite
+upload-slow-down = Ta det lite lugnt
 
-upload-rejected = Mediaservern avvisade ditt konto
+upload-rejected = Mediaservern nekade kontot
 
-upload-unreachable = Mediaservern kan inte nås
+upload-unreachable = Mediaservern går inte att nå
 
-upload-no-server = Ingen mediaserver är konfigurerad
+upload-no-server = Ingen mediaserver är inställd
 
 upload-failed = Det gick inte att skicka filen
 
-upload-failed-text = Vector kunde inte skicka den här filen. Kontrollera anslutningen och försök igen, eller välj en annan fil.
+upload-failed-text = Vector kunde inte skicka filen. Kontrollera anslutningen och försök igen, eller välj en annan fil.
 
 file-stage-encrypting = Krypterar
 
-file-stage-starting = Startar uppladdning
+file-stage-starting = Startar uppladdningen
 
 file-stage-decrypting = Dekrypterar
 
-file-stage-verifying = Verifierar
+file-stage-verifying = Kontrollerar
 
 file-stage-saving = Sparar
 

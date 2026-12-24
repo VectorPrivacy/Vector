@@ -12,7 +12,7 @@ preview-compress-failed = Fișierul nu a putut fi comprimat
 
 preview-compress-image = Comprimă imaginea
 
-preview-compress-video = Comprimă video
+preview-compress-video = Comprimă videoclipul
 
 preview-keep-metadata = Păstrează metadatele
 
@@ -38,7 +38,7 @@ preview-zip-too-large = { $size } — Prea mare
 
 preview-zip-more = ...și încă { $count }
 
-preview-zip-deep = Structură prea adâncă...
+preview-zip-deep = Prea multe subfoldere...
 
 preview-spoiler = Spoiler
 
@@ -64,19 +64,19 @@ preview-zip-name = Arhivă
 
 preview-zip-folder = folder
 
-preview-zip-empty = Directorul este gol
+preview-zip-empty = Folderul este gol
 
 preview-zip-nothing = Nimic de arhivat
 
-preview-zip-too-deep = Directoare imbricate prea adânc (>128 de niveluri)
+preview-zip-too-deep = Prea multe subfoldere (>128 de niveluri)
 
-preview-zip-read-dir-failed = Directorul { $path } nu a putut fi citit: { $error }
+preview-zip-read-dir-failed = Folderul { $path } nu a putut fi citit: { $error }
 
 preview-zip-read-entry-failed = Intrarea nu a putut fi citită: { $error }
 
 preview-zip-create-failed = Fișierul zip nu a putut fi creat: { $error }
 
-preview-zip-add-dir-failed = Directorul nu a putut fi adăugat: { $error }
+preview-zip-add-dir-failed = Folderul nu a putut fi adăugat: { $error }
 
 preview-zip-start-file-failed = Fișierul nu a putut fi început în zip: { $error }
 

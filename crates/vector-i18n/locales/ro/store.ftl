@@ -48,7 +48,7 @@ store-play-with-friends = Joacă cu prietenii
 
 store-details = Detalii
 
-store-edit-listing = Editează listarea
+store-edit-listing = Editează pagina
 
 store-copy-link = Copiază linkul
 
@@ -94,9 +94,9 @@ store-no-controls = Nu s-au găsit controale
 
 store-add-controller = Apasă un buton de pe un controler pentru a-l adăuga
 
-store-fit-only = Doar ce se potrivește
+store-fit-only = Doar compatibile
 
-store-fits = Se potrivește acestui dispozitiv
+store-fits = Compatibil cu acest dispozitiv
 
 store-search = Caută
 
@@ -114,7 +114,7 @@ store-spotlight-new = Noutăți în App Store
 
 store-shelf-controller = Ia-ți controlerul
 
-store-shelf-touch = Joacă din mers
+store-shelf-touch = Joacă oriunde
 
 store-shelf-keys = Creat pentru tastatură și mouse
 
@@ -150,7 +150,7 @@ store-up-to-date = Ești la zi
 
 store-up-to-date-hint = Toate aplicațiile tale au cea mai nouă versiune
 
-store-nothing-fits = Nimic de aici nu se potrivește acestui dispozitiv
+store-nothing-fits = Nimic de aici nu e compatibil cu acest dispozitiv
 
 store-nothing-fits-hint = Acestea sunt create pentru alte controale
 
@@ -160,7 +160,7 @@ store-unfit = { $count ->
    *[other] Încă { $count } de aplicații sunt create pentru alte controale
 }
 
-store-showing-unfit = Se afișează ce poate să nu se potrivească acestui dispozitiv
+store-showing-unfit = Se afișează și ce s-ar putea să nu fie compatibil
 
 store-show = Afișează
 
@@ -267,3 +267,18 @@ store-permissions-ask = { $name } cere acces
 store-permissions-ask-text = Activează ce ești dispus să partajezi. Poate funcționa și cu mai puțin, iar pe acestea le poți schimba mai târziu pe pagina sa din App Store.
 
 store-permissions-continue = Continuă
+store-filter-all = Toate
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = Apare că joci. Apasă ca să ții jocul privat
+store-steam-activity-hidden = Privat. Apasă ca să apară că joci
+store-steam-playing = Se joacă
+store-filter-programs = Programe
+store-add-program = Adaugă program
+store-programs-empty = Încă niciun program
+store-add-program-hint = Alege fișierul .exe al unui joc ca să folosești overlay-ul peste el
+store-program-remove = Elimină din Bibliotecă
+store-program-not-exe = Vector nu poate sta peste acest program
+store-program-failed = Programul nu a putut fi pornit
+store-overlay-shown = Are overlay. Apasă ca să-l dezactivezi pentru acest joc
+store-overlay-hidden = Fără overlay în acest joc. Apasă ca să-l activezi

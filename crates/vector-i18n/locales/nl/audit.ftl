@@ -18,7 +18,7 @@ audit-someone = Iemand
 audit-deleted-role = een verwijderde rol
 audit-private-channel = een privékanaal
 audit-unknown-category = een categorie
-audit-permission-unknown = Toestemming { $bit }
+audit-permission-unknown = Machtiging { $bit }
 
 ## Sentences. $actor is who did it.
 
@@ -39,8 +39,8 @@ audit-member-kick = { $actor } heeft { $member } uit de community gezet
 audit-member-timeout = { $actor } heeft { $member } een time-out gegeven
 audit-member-timeout-until = { $actor } heeft { $member } een time-out gegeven tot { $until }
 audit-member-timeout-remove = { $actor } heeft de time-out van { $member } opgeheven
-audit-nick-set-own = { $actor } heeft een eigen bijnaam ingesteld op { $nick }
-audit-nick-set = { $actor } heeft de bijnaam van { $member } ingesteld op { $nick }
+audit-nick-set-own = { $actor } heeft de eigen bijnaam gewijzigd in { $nick }
+audit-nick-set = { $actor } heeft de bijnaam van { $member } gewijzigd in { $nick }
 audit-nick-remove-own = { $actor } heeft de eigen bijnaam verwijderd
 audit-nick-remove = { $actor } heeft de bijnaam van { $member } verwijderd
 audit-channel-create = { $actor } heeft het kanaal { $channel } gemaakt
@@ -76,7 +76,7 @@ audit-voice-unmute = { $actor } heeft het dempen van { $member } opgeheven in { 
 audit-voice-deafen = { $actor } heeft het geluid van { $member } uitgeschakeld in { $channel }
 audit-voice-undeafen = { $actor } heeft het geluid van { $member } weer ingeschakeld in { $channel }
 audit-voice-move = { $actor } heeft { $member } verplaatst naar { $channel }
-audit-voice-disconnect = { $actor } heeft { $member } losgekoppeld van { $channel }
+audit-voice-disconnect = { $actor } heeft { $member } uit { $channel } gehaald
 audit-unknown = { $actor } heeft een wijziging aangebracht
 
 ## Details, one line each
@@ -99,9 +99,9 @@ audit-detail-banner-removed = Banner verwijderd
 audit-detail-banner-changed = Banner gewijzigd
 audit-detail-landing = Nieuwe leden beginnen in { $channel }
 audit-detail-landing-default = Nieuwe leden beginnen in het standaardkanaal
-audit-detail-system-off = Join- en verlaatberichten uitgezet
-audit-detail-system = Join- en verlaatberichten gaan naar { $channel }
-audit-detail-system-default = Join- en verlaatberichten gaan naar het standaardkanaal
+audit-detail-system-off = Berichten over komen en gaan uitgezet
+audit-detail-system = Berichten over komen en gaan staan voortaan in { $channel }
+audit-detail-system-default = Berichten over komen en gaan staan voortaan in het standaardkanaal
 audit-detail-relay-added = Relay { $relay } toegevoegd
 audit-detail-relay-removed = Relay { $relay } verwijderd
 audit-detail-voice-relay-added = Spraakrelay { $relay } toegevoegd
@@ -118,7 +118,7 @@ audit-detail-undenied = Niet meer geweigerd: { $list }
 audit-detail-position = Verplaatst in de lijst
 audit-detail-display = Apart getoond in de ledenlijst
 audit-detail-display-off = Niet meer apart getoond in de ledenlijst
-audit-detail-mentionable = Iedereen kan de rol vermelden
+audit-detail-mentionable = Iedereen kan deze rol vermelden
 audit-detail-mentionable-off = Niet meer door iedereen te vermelden
 audit-detail-view = Type: { $old } → { $new }
 audit-detail-private = Privé gemaakt
@@ -132,7 +132,7 @@ audit-detail-renick = Bijnaam: { $old } → { $new }
 audit-detail-nick-removed = Was { $old }
 audit-detail-no-bans = Niemand is gebannen
 audit-detail-bans = Gebannen: { $members }
-audit-detail-partial = Wat hieraan voorafging is samengevoegd toen de sleutels van de community werden vernieuwd, dus wat er veranderd is, is niet bekend.
+audit-detail-partial = De geschiedenis van hiervoor is samengevoegd toen de sleutels van de community werden vernieuwd. Wat er precies is veranderd, is niet meer bekend.
 
 ## When an entry happened
 

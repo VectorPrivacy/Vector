@@ -1,9 +1,10 @@
-bot-failed = Interaktionen mislykkedes
-bot-rate-limited = Rolig nu: det var mange tryk
+### da: machine-drafted, awaiting review by native speakers.
+bot-failed = Handlingen kunne ikke udføres
+bot-rate-limited = Rolig nu: Det var mange tryk på én gang
 bot-gone = Den knap findes ikke længere
 
 bot-only-you = Kun du kan se dette
-bot-dismiss = Afvis besked
+bot-dismiss = Luk beskeden
 
 bot-load-picture = Indlæs billede fra { $host }
 bot-link = Åbner { $url }
@@ -19,6 +20,6 @@ bot-menu-apps = Apps
 
 bot-form-choose-file = Vælg en fil
 bot-form-choose-files = Vælg filer
-bot-form-file-too-big = { $name } er over { $max }
+bot-form-file-too-big = { $name } fylder mere end { $max }
 bot-form-file-type = Formularen tager ikke imod { $name }
 bot-form-uploading = Uploader...

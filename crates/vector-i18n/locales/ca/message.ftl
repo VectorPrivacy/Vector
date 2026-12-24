@@ -10,7 +10,7 @@ msg-cancel-upload = Cancel·la la pujada
 msg-react = Reacciona
 msg-reply = Respon
 msg-pin = Fixa
-msg-unpin = Deixa de fixar
+msg-unpin = Desfixa
 msg-edit = Edita
 msg-copy = Copia
 msg-copy-text = Copia el text
@@ -37,7 +37,7 @@ msg-delete-limited-title = Eliminació limitada
 msg-delete-limited-file = Aquest missatge no es pot eliminar del tot dels relés perquè la clau de signatura no és en aquest dispositiu (s’ha enviat des d’un altre dispositiu o és anterior a la compatibilitat amb l’eliminació).<br><br>Tot i això, podem:<br><b>Eliminar el fitxer adjunt</b> del servidor d’emmagatzematge.<br><b>Avisar els altres usuaris de Vector</b> perquè descartin el missatge.<br><br>Vols continuar?
 msg-delete-limited-text = Aquest missatge no es pot eliminar del tot dels relés perquè la clau de signatura no és en aquest dispositiu (s’ha enviat des d’un altre dispositiu o és anterior a la compatibilitat amb l’eliminació).<br><br>Tot i això, podem <b>avisar els altres usuaris de Vector</b> perquè descartin el missatge de la seva còpia.<br><br>Vols continuar?
 msg-hide-title = Amagar aquest missatge?
-msg-hide-text = Amagaràs aquest missatge per a tothom a la comunitat de manera permanent. No es pot desfer.
+msg-hide-text = El missatge quedarà amagat per sempre per a tota la comunitat. No es pot desfer.
 msg-hide-failed = No s’ha pogut amagar
 msg-react-failed = No s’ha pogut reaccionar
 msg-delete-failed = No s’ha pogut eliminar
@@ -52,12 +52,12 @@ msg-save-failed = No s’ha pogut desar
 msg-saved-to = Desat a { $folder }
 msg-file-gone = Aquest fitxer ja no és en aquest dispositiu
 msg-jump-unshown = No es pot mostrar aquest missatge
-msg-jump-not-local = Aquest missatge no és al teu historial local
+msg-jump-not-local = Aquest missatge no és en aquest dispositiu
 
 ## Barra d’eines d’un missatge
 
 msg-bar-retry-why = Torna a enviar. { $why }
-msg-bar-delete-failed = Elimina el missatge fallit
+msg-bar-delete-failed = Elimina el missatge no enviat
 msg-bar-react = Afegeix una reacció
 msg-bar-delete = Elimina el missatge
 msg-bar-delete-limited = Elimina el missatge (limitat)
@@ -65,8 +65,8 @@ msg-bar-hide = Amaga el missatge
 
 ## Missatges temporals
 
-msg-dissolves-in = El missatge es dissol d’aquí a { $left }
-msg-dissolving = Dissolent...
+msg-dissolves-in = El missatge desapareixerà d’aquí a { $left }
+msg-dissolving = Desapareixent...
 
 ## Invitació a una comunitat
 
@@ -95,10 +95,10 @@ clip-file-gone = Aquest fitxer ja no és en aquest dispositiu
 clip-private-marker = Fitxer copiat a Vector (porta-retalls privat activat)
 clip-prepare-failed = No s’ha pogut preparar el fitxer: { $error }
 clip-no-cache = No hi ha carpeta de memòria cau
-clip-rejected = El porta-retalls ha rebutjat les referències del fitxer
+clip-rejected = El porta-retalls no ha acceptat el fitxer
 clip-open-failed = No s’ha pogut obrir el porta-retalls: { $error }
 clip-write-failed = No s’ha pogut escriure al porta-retalls: { $error }
-clip-unsupported = Copiar fitxers al porta-retalls encara no és compatible amb aquesta plataforma
+clip-unsupported = En aquest sistema encara no es poden copiar fitxers al porta-retalls
 
 ## Indicadors d’un missatge
 

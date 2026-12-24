@@ -14,11 +14,11 @@ android-call-voice = Samtal
 
 android-call-video = Videosamtal
 
-android-call-muted = Tystad
+android-call-muted = Mikrofonen är av
 
-android-call-mute = Tysta
+android-call-mute = Stäng av mikrofonen
 
-android-call-unmute = Ljud på
+android-call-unmute = Slå på mikrofonen
 
 android-call-ongoing = I ett samtal
 
@@ -38,7 +38,7 @@ android-service-listening = Lyssnar efter meddelanden
 
 android-service-tagline-watch = Håller utkik
 
-android-service-tagline-miss = Du missar ingenting
+android-service-tagline-miss = Du missar inget
 
 android-service-tagline-standby = Redo
 
@@ -60,7 +60,7 @@ android-channel-messages-about = Aviseringar om nya meddelanden
 
 android-channel-service = Bakgrundstjänst
 
-android-channel-service-about = Håller Vector ansluten för meddelanden i realtid
+android-channel-service-about = Håller Vector ansluten så att meddelanden kommer direkt
 
 android-open-with = Öppna med
 
@@ -74,10 +74,12 @@ android-biometric-enable = Aktivera biometrisk upplåsning
 
 android-biometric-unlock = Lås upp Vector
 
-android-miniapp-exit = Stäng Mini App
+android-miniapp-exit = Stäng miniappen
+android-miniapp-overlay = Öppna overlayen
+android-miniapp-reply = Tryck för att svara
 
-android-miniapp-resume = Tillbaka till Mini App
+android-miniapp-resume = Tillbaka till miniappen
 
-android-miniapp-crashed = Mini App stoppades oväntat
+android-miniapp-crashed = Miniappen stoppades oväntat
 
 android-player-crashed = Spelaren stoppades oväntat

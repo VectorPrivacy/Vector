@@ -39,9 +39,9 @@ hidden-hide = { $what } · Nascondi
 
 ## Eventi di appartenenza e di chat
 
-system-left = <b>{ $name }</b> ha lasciato
-system-joined = <b>{ $name }</b> ha fatto ingresso
-system-joined-via = <b>{ $name }</b> ha fatto ingresso tramite { $link }
+system-left = <b>{ $name }</b> ha lasciato la community
+system-joined = <b>{ $name }</b> è ora nella community
+system-joined-via = <b>{ $name }</b> è ora nella community tramite { $link }
 system-removed = <b>{ $name }</b> è stato rimosso
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> ha cambiato lo sfondo
@@ -54,9 +54,17 @@ system-wallpaper-removed = { $count ->
    *[other] <b>{ $name }</b> ha rimosso lo sfondo { $count } volte
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> ha modificato i fissati
-    [many] <b>{ $name }</b> ha modificato i fissati { $count } di volte
-   *[other] <b>{ $name }</b> ha modificato i fissati { $count } volte
+    [one] <b>{ $name }</b> ha modificato i messaggi fissati
+    [many] <b>{ $name }</b> ha modificato i messaggi fissati { $count } di volte
+   *[other] <b>{ $name }</b> ha modificato i messaggi fissati { $count } volte
+}
+system-hide-title = { $count ->
+    [one] Nascondere questo messaggio di sistema?
+   *[other] Nascondere questi { $count } messaggi di sistema?
+}
+system-hide-text = { $count ->
+    [one] Nasconde per sempre questo messaggio di sistema a tutta la community. Non si può annullare.
+   *[other] Nasconde per sempre questi messaggi di sistema a tutta la community. Non si può annullare.
 }
 system-timer-set = <b>{ $name }</b> ha impostato il Timer di autodistruzione su { $duration }
 system-timer-off = <b>{ $name }</b> ha disattivato il Timer di autodistruzione
@@ -86,7 +94,7 @@ wallpaper-uploading-percent = Caricamento… { $percent }%
 ## Bloccare qualcuno da una chat
 
 block-user-title = Blocca utente
-block-user-text = Vuoi davvero bloccare questo utente? Non riceverai più messaggi diretti da questo utente.
+block-user-text = Vuoi davvero bloccare questo utente? Non riceverai più i suoi messaggi diretti.
 
 ## Titoli del popup se un'impostazione di notifica non si salva
 
@@ -102,7 +110,7 @@ unread-jump-unreachable = Impossibile raggiungere il primo messaggio non letto.
 ## Un emoji personalizzato che non si è caricato
 
 emoji-unavailable-title = Emoji non disponibile
-emoji-unavailable-text = Non è stato possibile caricare questo emoji (l'host potrebbe essere offline o il file è stato rimosso).
+emoji-unavailable-text = Non è stato possibile caricare questo emoji (il server potrebbe essere offline o il file è stato rimosso).
 emoji-unavailable-why = Non è stato possibile caricare questo emoji ({ $why }).
 
 ## Bloccare e sbloccare: il toast a operazione finita
@@ -111,8 +119,10 @@ block-user-done = Utente bloccato
 unblock-user-done = Utente sbloccato
 unblock-user-title = Sblocca utente
 unblock-user-text = Vuoi davvero sbloccare { $name }?
-request-accept-failed = Accettazione non riuscita
+request-accept-failed = Impossibile accettare
 wallpaper-remove-failed = Sfondo non rimosso
+self-destruct-share-failed = Timer di autodistruzione non modificato
+self-destruct-unshared = Il messaggio più recente di { $name } non è impostato per scomparire. Forse la sua app non condivide ancora il timer.
 wallpaper-processing = Elaborazione dell'immagine...
 wallpaper-bad-image = Impossibile usare questa immagine
 wallpaper-edit-mode = La modalità di modifica è attiva.
@@ -209,9 +219,9 @@ react-by-1 = reazione di { $a }
 react-by-2 = reazione di { $a } e { $b }
 react-by-3 = reazione di { $a }, { $b } e { $c }
 react-by-more = { $count ->
-    [one] reazione di { $a }, { $b }, { $c } e { $count } altro
+    [one] reazione di { $a }, { $b }, { $c } e { $count } altra persona
     [many] reazione di { $a }, { $b }, { $c } e { $count } di altri
-   *[other] reazione di { $a }, { $b }, { $c } e { $count } altri
+   *[other] reazione di { $a }, { $b }, { $c } e { $count } altre persone
 }
 react-details = Clic destro per i dettagli
 

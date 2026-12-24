@@ -4,7 +4,7 @@ start-accounts = Conturi
 
 start-profile = Profil
 
-start-chat = Conversație
+start-chat = Conversații
 
 start-bookmarks = Marcaje
 
@@ -46,7 +46,7 @@ start-folder = Folder
 
 start-pinned = Fixate
 
-start-add-pin = Adaugă fixare
+start-add-pin = Fixează un element
 
 start-add-account = Adaugă cont
 
@@ -54,7 +54,7 @@ start-you = Tu
 
 start-results = Rezultate
 
-start-add-pins = Adaugă fixări
+start-add-pins = Fixează elemente
 
 start-no-results = Niciun rezultat pentru <b>„{ $query }”</b>
     .hint = Încearcă un nume, o comunitate, o Mini App sau o setare.
@@ -73,13 +73,13 @@ start-view-list = Listă
 
 start-view-grid = Grilă
 
-start-mute = Dezactivează sunetul
+start-mute = Pune pe silențios
 
-start-unmute = Activează sunetul
+start-unmute = Scoate de pe silențios
 
-start-deafen = Oprește auzul
+start-deafen = Oprește sunetul
 
-start-undeafen = Reactivează auzul
+start-undeafen = Repornește sunetul
 
 start-input-device = Dispozitiv de intrare
 
@@ -99,11 +99,11 @@ start-unpin = Anulează fixarea
 
 start-folder-rename = Redenumește folderul
 
-start-pins-syncing = Fixările tale încă se sincronizează, încearcă din nou într-un moment
+start-pins-syncing = Elementele fixate se sincronizează încă, încearcă din nou într-un moment
 
 start-not-member = Nu faci parte din această comunitate
 
-start-unsupported = Această fixare deschide ceva ce nu există încă în această versiune
+start-unsupported = Acest element fixat deschide ceva ce nu există încă în această versiune
 
 start-resize-tip = Trage pentru a redimensiona (dublu clic pentru resetare)
 

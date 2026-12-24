@@ -44,7 +44,7 @@ security-enable-failed-text = No s’ha pogut activar el xifratge: { $error }
 ## Desactivar el xifratge
 
 security-disable-title = Desactivar el xifratge?
-security-disable-text = Es desxifraran totes les teves dades locals i se’n traurà la protecció amb PIN.<br><br><b>Els teus missatges i claus es desaran en text pla.</b><br><br>Això serveix per iniciar l’aplicació més de pressa en dispositius personals, però redueix la seguretat si perds el dispositiu o te’l roben.
+security-disable-text = Es desxifraran totes les teves dades locals i se’n traurà la protecció amb PIN.<br><br><b>Els teus missatges i claus es desaran sense xifrar.</b><br><br>Això serveix per iniciar l’aplicació més de pressa en dispositius personals, però redueix la seguretat si perds el dispositiu o te’l roben.
 security-disable-enter-pin = Introdueix el PIN
 security-disable-enter-password = Introdueix la contrasenya
 security-disable-lead-pin = Introdueix el PIN per desactivar el xifratge local.
@@ -62,11 +62,11 @@ security-current-lead-pin = Introdueix el PIN actual per continuar.
 security-current-lead-password = Introdueix la contrasenya actual per continuar.
 security-change-pin = Canvia el PIN
 security-change-password = Canvia la contrasenya
-security-change-text = Tria un nou tipus de seguretat i una nova credencial.
-security-changing = Canviant la credencial
+security-change-text = Tria un tipus de protecció nou i un PIN o una contrasenya nous.
+security-changing = Canviant el mètode de desbloqueig
 security-changed = Mètode de desbloqueig actualitzat
-security-change-failed = No s’ha pogut canviar la clau
-security-change-failed-text = No s’ha pogut canviar la credencial: { $error }
+security-change-failed = No s’han pogut tornar a xifrar les dades
+security-change-failed-text = No s’ha pogut canviar el mètode de desbloqueig: { $error }
 
 ## Mentre es xifren o desxifren les dades
 
@@ -88,7 +88,7 @@ security-keys-transfer = Inicia la sessió en un altre dispositiu
 security-keys-transfer-hint = Per usar Vector en un altre dispositiu, fes servir <b>{ $button }</b>. És més ràpid, i les teves claus no surten mai d’aquest dispositiu d’una forma que algú altre pugui llegir.
 security-keys-warning = Mostra les claus només per fer-ne una còpia fora de línia o per usar-les en una altra aplicació de Nostr. Qualsevol que les vegi pot llegir els teus missatges i actuar com si fossis tu.
 security-keys-proceed = Mostra les claus igualment
-security-keys-lead = Les teves claus són el teu compte. Qui les tingui pot llegir els teus missatges i parlar en nom teu. <b>Apunta-les fora de línia i no les comparteixis mai.</b>
+security-keys-lead = Les teves claus són el teu compte. Qui les tingui pot llegir els teus missatges i parlar en nom teu. <b>Apunta-les en paper i no les comparteixis mai.</b>
 security-keys-seed = Frase de recuperació
 security-keys-nsec = Clau privada
 security-keys-copy = Copia
@@ -99,7 +99,7 @@ security-export-failed = No s’ha pogut exportar
 
 ## Per què s’ha rebutjat un canvi de xifratge o una exportació
 
-security-migration-running = Ja hi ha una migració en curs
+security-migration-running = Ja hi ha un canvi de xifratge en curs
 security-wait-for-change = Espera que acabi el canvi de xifratge
 security-not-enabled = El xifratge local no està activat
 security-already-enabled = El xifratge ja està activat
@@ -122,7 +122,7 @@ security-biometric-warning-text = Vector quedarà protegit pel bloqueig de panta
 security-biometric-rejected = El maquinari biomètric ha rebutjat la clau, torna-ho a provar
 security-biometric-failed = No s’ha pogut activar la biometria
 security-switch-credential-title = Canvia a PIN o contrasenya
-security-switch-credential-text = Tria la credencial que desbloquejarà Vector a partir d’ara. Si l’oblides, no hi ha manera de recuperar-la!
+security-switch-credential-text = Tria el PIN o la contrasenya que desbloquejarà Vector a partir d’ara. Si l’oblides, no hi ha manera de recuperar-ho!
 security-switch-biometric-lead-pin = Introdueix el PIN actual per passar al desbloqueig biomètric.
 security-switch-biometric-lead-password = Introdueix la contrasenya actual per passar al desbloqueig biomètric.
 security-now-biometric = Ara es desbloqueja amb biometria

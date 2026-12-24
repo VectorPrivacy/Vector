@@ -2,7 +2,6 @@
 
 picker-emoji = Emoji
 
-picker-search-results = Rezultatele căutării
 
 picker-recently-used = Folosite recent
 
@@ -27,6 +26,16 @@ picker-gifs-no-trending = Niciun GIF în tendințe
 picker-gifs-none = Niciun GIF pentru „{ $query }”
 
 picker-gifs-failed = GIF-urile nu au putut fi încărcate
+picker-gifs-favourites = Favorite
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+    [few] { $count } GIF-uri
+   *[other] { $count } de GIF-uri
+}
+picker-gifs-back = Înapoi
+gif-favourite = Adaugă GIF-ul la favorite
+gif-unfavourite = Scoate GIF-ul din favorite
+gif-favourites-full = Nu mai încap GIF-uri la favorite
 
 picker-gifs-search-failed = Căutarea a eșuat
 
@@ -36,7 +45,7 @@ picker-pack-revoked-1 = Creatorul a retras acest pachet.
 
 picker-pack-revoked-2 = Acest pachet a fost eliminat de creatorul său.
 
-picker-pack-revoked-3 = Creatorul acestui pachet l-a scos din uz.
+picker-pack-revoked-3 = Creatorul a retras acest pachet din circulație.
 
 picker-pack-missing-1 = Acest pachet nu mai este disponibil.
 
@@ -47,3 +56,4 @@ picker-pack-missing-3 = Acest pachet nu a mai putut fi găsit.
 picker-pack-dead-note = Mesajele vechi vor afișa în continuare emoji-urile lui.
 
 picker-pack-remove = Elimină pachetul
+picker-copy-url = Copiază URL-ul

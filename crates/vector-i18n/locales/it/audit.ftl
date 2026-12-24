@@ -58,7 +58,7 @@ audit-channel-sync = { $actor } ha sincronizzato { $channel } con { $category }
 audit-channel-unsync = { $actor } ha scollegato { $channel } dalla sua categoria
 audit-message-pin = { $actor } ha fissato un messaggio di { $author } in { $channel }
 audit-message-unpin = { $actor } ha rimosso dai fissati un messaggio di { $author } in { $channel }
-audit-pins-update = { $actor } ha cambiato i fissati in { $channel }
+audit-pins-update = { $actor } ha modificato i messaggi fissati in { $channel }
 audit-message-delete = { $actor } ha eliminato un messaggio di { $author } in { $channel }
 audit-invite-create = { $count ->
     [one] { $actor } ha creato un link di invito
@@ -70,8 +70,8 @@ audit-invite-delete = { $count ->
     [many] { $actor } ha revocato { $count } di link di invito
    *[other] { $actor } ha revocato { $count } link di invito
 }
-audit-keys-lockdown = { $actor } ha messo la community in blocco e ha ruotato le sue chiavi
-audit-keys-rotate = { $actor } ha ruotato le chiavi della community
+audit-keys-lockdown = { $actor } ha bloccato la community e ne ha rinnovato le chiavi
+audit-keys-rotate = { $actor } ha rinnovato le chiavi della community
 audit-voice-mute = { $actor } ha silenziato { $member } in { $channel }
 audit-voice-unmute = { $actor } ha riattivato { $member } in { $channel }
 audit-voice-deafen = { $actor } ha disattivato l'audio in ingresso di { $member } in { $channel }
@@ -130,10 +130,10 @@ audit-detail-role-removed = Ha rimosso { $role }
 audit-detail-no-roles = Nessun ruolo
 audit-detail-roles = Ha { $roles }
 audit-detail-renick = Soprannome: { $old } → { $new }
-audit-detail-nick-removed = Era { $old }
+audit-detail-nick-removed = Prima: { $old }
 audit-detail-no-bans = Nessuno è bannato
 audit-detail-bans = Bannati: { $members }
-audit-detail-partial = Quanto veniva prima è stato compattato quando le chiavi della community sono state ruotate, quindi non si sa cosa abbia cambiato.
+audit-detail-partial = Quello che c'era prima è stato compattato quando sono state rinnovate le chiavi della community, quindi non si sa cosa sia cambiato.
 
 ## Quando è avvenuta una voce
 

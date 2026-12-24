@@ -1,5 +1,6 @@
-bot-failed = Denne interaksjonen mislyktes
-bot-rate-limited = Ta det rolig: det var mange trykk
+### nb: machine-drafted, awaiting review by native speakers.
+bot-failed = Handlingen kunne ikke utføres
+bot-rate-limited = Rolig nå: Det var mange trykk på kort tid
 bot-gone = Den knappen finnes ikke lenger
 
 bot-only-you = Bare du kan se dette
@@ -19,6 +20,6 @@ bot-menu-apps = Apper
 
 bot-form-choose-file = Velg en fil
 bot-form-choose-files = Velg filer
-bot-form-file-too-big = { $name } er over { $max }
-bot-form-file-type = Skjemaet tar ikke imot { $name }
+bot-form-file-too-big = { $name } er større enn { $max }
+bot-form-file-type = Skjemaet godtar ikke { $name }
 bot-form-uploading = Laster opp …

@@ -1,8 +1,8 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-upload-cancelled = Încărcare anulată
+upload-cancelled = Încărcarea a fost anulată
 
-upload-open-routing = Deschide rutarea
+upload-open-routing = Deschide Rutarea
 
 upload-compression-failed = Comprimarea a eșuat
 

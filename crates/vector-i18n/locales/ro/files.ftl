@@ -28,19 +28,19 @@ file-resume-done = { $progress } gata
 
 file-unknown-size = Dimensiune necunoscută
 
-file-failed-retry = Eșuat: { $reason } · Atinge pentru a reîncerca
+file-failed-retry = Eroare: { $reason } · Atinge pentru a reîncerca
 
-file-failed = Eșuat: { $reason }
+file-failed = Eroare: { $reason }
 
 file-why-missing = Nu este pe server ({ $code })
 
 file-why-refused = Serverul l-a refuzat ({ $code })
 
-file-why-busy = Serverul este ocupat, încearcă mai târziu
+file-why-busy = Serverul e ocupat, încearcă mai târziu
 
-file-why-down = Serverul nu funcționează ({ $code })
+file-why-down = Serverul nu merge ({ $code })
 
-file-why-timeout = Serverul a durat prea mult
+file-why-timeout = Serverului i-a luat prea mult
 
 file-why-unreachable = Serverul nu a putut fi contactat
 
@@ -54,7 +54,7 @@ file-kind-size = { $kind } — { $size }
 
 file-app-playing = Se joacă
 
-file-app-join = Apasă pentru a te alătura
+file-app-join = Apasă pentru a intra
 
 file-app-play = Apasă pentru a juca
 
@@ -64,17 +64,17 @@ file-app-online = { $count ->
    *[other] { $count } online
 }
 
-file-too-large-to-hold = Prea mare pentru a fi ținut fără a fi păstrat
+file-too-large-to-hold = Prea mare ca să fie deschis fără să fie salvat
 
 file-already-downloading = Acest fișier se descarcă deja
 
-file-memory-full = Prea multe fișiere media sunt deschise pentru a-l afișa pe acesta
+file-memory-full = Sunt deschise prea multe fișiere media ca să fie afișat și acesta
 
 file-not-on-device = Acest fișier nu mai este pe acest dispozitiv
 
 file-save-failed = Fișierul nu a putut fi salvat: { $error }
 
-file-save-mismatch = Fișierul nu a putut fi salvat: nu a fost citit înapoi așa cum a fost trimis
+file-save-mismatch = Fișierul nu a putut fi salvat: rezultatul nu corespunde cu originalul
 
 file-empty = Fișierul este gol (0 octeți)
 

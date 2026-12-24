@@ -4,13 +4,13 @@ profile-link-copied = Profiellink gekopieerd
 profile-npub-copied = npub gekopieerd
 profile-saved = Profiel opgeslagen
 profile-update-failed = Profiel bijwerken mislukt!
-profile-update-failed-text = Kon de profielupdate niet naar het netwerk verzenden.
+profile-update-failed-text = Je nieuwe profiel is niet op het netwerk aangekomen.
 profile-pick-banner = Bannerafbeelding kiezen
 profile-pick-avatar = Profielfoto kiezen
-profile-unsupported = Niet-ondersteund bestand
+profile-unsupported = Bestand niet ondersteund
 profile-unsupported-text = Alleen PNG-, JPEG-, GIF- en WebP-afbeeldingen kunnen worden gebruikt.
-profile-unreadable = Afbeelding onleesbaar
-profile-unreadable-text = Die afbeelding kon niet worden geopend.
+profile-unreadable = Afbeelding niet te lezen
+profile-unreadable-text = Kan die afbeelding niet openen.
 profile-crop-failed = Bijsnijden mislukt
 profile-image-unreadable = Kan de afbeelding niet lezen
 profile-banner-upload-failed = Banner uploaden mislukt!
@@ -20,17 +20,17 @@ profile-avatar-upload-failed = Profielfoto uploaden mislukt!
 
 profile-nickname = Bijnaam
 profile-nickname-title = Kies een bijnaam
-profile-nickname-long-title = Wow, rustig aan!
-profile-nickname-long-text = Een bijnaam van { $count } tekens lijkt wat overdreven!
+profile-nickname-long-title = Ho ho!
+profile-nickname-long-text = Een bijnaam van { $count } tekens is wel wat veel!
 
 ## Your status
 
 profile-status-title = Status
-profile-status-placeholder = Wat gebeurt er?
+profile-status-placeholder = Waar ben je mee bezig?
 profile-status-none = Geen status
 profile-status-clear = Status wissen
 profile-status-failed = Status bijwerken mislukt!
-profile-status-failed-text = Kon de statusupdate niet naar het netwerk verzenden.
+profile-status-failed-text = Je nieuwe status is niet op het netwerk aangekomen.
 
 ## Edit Mode field labels. Shown in capitals.
 
@@ -66,8 +66,8 @@ profile-remove-banner = Banner verwijderen
 
 ## Why a profile picture couldn't be uploaded
 
-profile-image-load-failed = Afbeelding kon niet van schijf worden geladen
-profile-image-type = Bestandstype is niet toegestaan voor profielfoto's (alleen afbeeldingen)
+profile-image-load-failed = Kan de afbeelding niet laden
+profile-image-type = Dit bestandstype kan geen profielfoto zijn (alleen afbeeldingen)
 profile-not-connected = Niet verbonden
-profile-signer-unavailable = Ondertekenaar niet beschikbaar: { $error }
-profile-broadcast-failed = Kon de update niet naar het netwerk verzenden.
+profile-signer-unavailable = Ondertekenapp niet beschikbaar: { $error }
+profile-broadcast-failed = De wijziging is niet op het netwerk aangekomen.

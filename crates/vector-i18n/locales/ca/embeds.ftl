@@ -9,8 +9,8 @@ embed-youtube-refused = YouTube no el reprodueix en altres aplicacions
 ## Copiar una referència de Nostr que no s’ha carregat
 
 embed-copy = Copia { $kind }
-embed-copied = S’ha copiat { $kind }
-embed-note-id = l’ID de la nota
+embed-copied = S’ha copiat: { $kind }
+embed-note-id = ID de la nota
 
 ## Què és una referència de Nostr, com a fragment de la llista de xats o pretítol d’una targeta
 
@@ -63,15 +63,15 @@ embed-video-memory-play = Hi ha massa multimèdia oberta per reproduir aquest
 embed-video-downloading = Aquest vídeo ja s’està baixant
 embed-video-too-large = Aquest vídeo és massa gran per reproduir-lo al xat
 embed-video-download-failed = La baixada ha fallat
-embed-video-server-error = El servidor multimèdia ha retornat un estat d’error
+embed-video-server-error = El servidor multimèdia ha retornat un error
 embed-video-ended-early = La baixada ha acabat abans d’hora
 embed-video-fingerprint = El vídeo no coincideix amb l’empremta de la publicació
-embed-video-host-silent = L’amfitrió del vídeo ha deixat de respondre
-embed-video-host-stalled = L’amfitrió del vídeo s’ha encallat
-embed-video-stopped-loading = El vídeo ha deixat de carregar-se
-embed-video-no-ranges = L’amfitrió del vídeo ha deixat de respondre als intervals
-embed-video-host-status = L’amfitrió del vídeo ha respost { $status }
-embed-video-short-range = L’amfitrió del vídeo ha enviat un interval més curt
+embed-video-host-silent = El servidor del vídeo ha deixat de respondre
+embed-video-host-stalled = El servidor del vídeo s’ha encallat
+embed-video-stopped-loading = El vídeo ha deixat de carregar
+embed-video-no-ranges = El servidor del vídeo ha deixat de respondre a mig camí
+embed-video-host-status = El servidor del vídeo ha respost { $status }
+embed-video-short-range = El servidor del vídeo ha enviat dades incompletes
 
 ## Una targeta de previsualització d’enllaç
 

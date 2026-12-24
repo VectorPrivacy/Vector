@@ -26,23 +26,23 @@ security-reenter-password = Reinserisci la password.
 security-mismatch-pin = I PIN non coincidono. Riprova.
 security-mismatch-password = Le password non coincidono. Riprova.
 
-security-enable-title = Configura la cifratura
+security-enable-title = Configura la crittografia
 security-enable-text = Scegli come proteggere i tuoi dati locali. Se te lo dimentichi, non c'è modo di recuperarlo!
-security-enabling = Attivazione della cifratura
-security-enabled = Cifratura attivata
-security-enable-failed = Cifratura non riuscita
-security-enable-failed-text = Impossibile attivare la cifratura: { $error }
+security-enabling = Attivazione della crittografia
+security-enabled = Crittografia attivata
+security-enable-failed = Crittografia non riuscita
+security-enable-failed-text = Impossibile attivare la crittografia: { $error }
 
-security-disable-title = Disattivare la cifratura?
+security-disable-title = Disattivare la crittografia?
 security-disable-text = Verranno decifrati tutti i tuoi dati locali e rimossa la protezione con PIN.<br><br><b>I tuoi messaggi e le tue chiavi verranno salvati in chiaro.</b><br><br>Può servire per avviare l'app più in fretta su dispositivi personali, ma riduce la sicurezza se il dispositivo viene perso o rubato.
 security-disable-enter-pin = Inserisci il PIN
 security-disable-enter-password = Inserisci la password
-security-disable-lead-pin = Inserisci il PIN per disattivare la Cifratura locale.
-security-disable-lead-password = Inserisci la password per disattivare la Cifratura locale.
-security-disabling = Disattivazione della cifratura
-security-disabled = Cifratura disattivata
+security-disable-lead-pin = Inserisci il PIN per disattivare la crittografia locale.
+security-disable-lead-password = Inserisci la password per disattivare la crittografia locale.
+security-disabling = Disattivazione della crittografia
+security-disabled = Crittografia disattivata
 security-disable-failed = Decifratura non riuscita
-security-disable-failed-text = Impossibile disattivare la cifratura: { $error }
+security-disable-failed-text = Impossibile disattivare la crittografia: { $error }
 
 security-current-pin = Inserisci il PIN attuale
 security-current-password = Inserisci la password attuale
@@ -50,11 +50,11 @@ security-current-lead-pin = Inserisci il PIN attuale per continuare.
 security-current-lead-password = Inserisci la password attuale per continuare.
 security-change-pin = Cambia PIN
 security-change-password = Cambia password
-security-change-text = Scegli un nuovo tipo di protezione e una nuova credenziale.
-security-changing = Cambio della credenziale
+security-change-text = Scegli un nuovo tipo di protezione e un nuovo PIN o una nuova password.
+security-changing = Cambio del metodo di sblocco
 security-changed = Metodo di sblocco aggiornato
-security-change-failed = Ricifratura non riuscita
-security-change-failed-text = Impossibile cambiare la credenziale: { $error }
+security-change-failed = Impossibile cifrare di nuovo i dati
+security-change-failed-text = Impossibile cambiare il metodo di sblocco: { $error }
 
 security-preparing = Preparazione…
 security-phase-decrypting = Decifratura dei messaggi… { $done } / { $total }
@@ -82,12 +82,12 @@ security-keys-moving = Cambi dispositivo? Accedi lì con un codice
 
 security-export-failed = Esportazione non riuscita
 
-security-migration-running = Una migrazione è già in corso
-security-wait-for-change = Attendi che la modifica della cifratura finisca
-security-not-enabled = La Cifratura locale non è attiva
-security-already-enabled = La cifratura è già attiva
+security-migration-running = È già in corso una modifica della crittografia
+security-wait-for-change = Attendi che la modifica della crittografia finisca
+security-not-enabled = La crittografia locale non è attiva
+security-already-enabled = La crittografia è già attiva
 security-account-changed = Account cambiato, nulla è stato modificato
-security-export-external = Questo è un account con firmatario esterno. La tua chiave di identità sta nell'app del firmatario, mai su questo dispositivo, quindi qui non c'è nulla da esportare.
+security-export-external = Questo è un account con app di firma esterna. La tua chiave di identità sta nell'app di firma, mai su questo dispositivo, quindi qui non c'è nulla da esportare.
 security-export-account-changed = L'account è cambiato, quindi non è stato esportato nulla
 
 security-rekey-starting = Avvio…
@@ -95,13 +95,13 @@ security-rekey-keep-open = Non chiudere l'app durante questa operazione
 
 security-biometric-offer-title = Proteggere con la biometria?
 security-biometric-offer-text = Sblocca Vector con impronta, volto o PIN del dispositivo. Nessun PIN di Vector da ricordare.<br><br>Scegli Annulla per impostare invece un PIN o una password.
-security-use-biometrics = Usa biometria
+security-use-biometrics = Usa la biometria
 security-biometric-warning-title = Prima di continuare
-security-biometric-warning-text = Vector sarà protetto dal blocco schermo del dispositivo: impronta, volto o PIN del dispositivo.<br><br><b>Non rimuovere il blocco schermo del telefono senza prima disattivare la Cifratura locale in Vector</b>, altrimenti questo dispositivo perde l'accesso ai suoi dati cifrati e dovrai accedere di nuovo con le tue chiavi.<br><br>Cambiare il PIN o aggiungere impronte è sempre sicuro.
+security-biometric-warning-text = Vector sarà protetto dal blocco schermo del dispositivo: impronta, volto o PIN del dispositivo.<br><br><b>Non rimuovere il blocco schermo del telefono senza prima disattivare la crittografia locale in Vector</b>, altrimenti questo dispositivo perde l'accesso ai suoi dati cifrati e dovrai accedere di nuovo con le tue chiavi.<br><br>Cambiare il PIN o aggiungere impronte è sempre sicuro.
 security-biometric-rejected = L'hardware biometrico ha rifiutato la chiave, riprova
 security-biometric-failed = Impossibile attivare la biometria
 security-switch-credential-title = Passa a PIN o password
-security-switch-credential-text = Scegli la credenziale che sbloccherà Vector d'ora in poi. Se te la dimentichi, non c'è modo di recuperarla!
+security-switch-credential-text = Scegli il PIN o la password che sbloccherà Vector d'ora in poi. Se te li dimentichi, non c'è modo di recuperarli!
 security-switch-biometric-lead-pin = Inserisci il PIN attuale per passare allo sblocco biometrico.
 security-switch-biometric-lead-password = Inserisci la password attuale per passare allo sblocco biometrico.
 security-now-biometric = Ora si sblocca con la biometria

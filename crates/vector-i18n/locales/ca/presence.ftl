@@ -21,6 +21,8 @@ presence-listening-on = Escoltant a { $service }
 presence-in-voice = Al canal de veu { $channel }
 presence-in-a-voice = En un canal de veu
 presence-view-game = Mostra el joc
+presence-view-on-steam = Mostra
+presence-join-on-steam = Uneix-t’hi a Steam
 presence-show-track = Mostra la cançó
 presence-play-on = Reprodueix a { $service }
 presence-in-a-call = En una trucada
@@ -39,12 +41,12 @@ settings-toggle-presence-playing-contacts = Mostra als contactes a què jugo
 settings-toggle-presence-playing-communities = Mostra a les comunitats a què jugo
 settings-toggle-presence-listening-contacts = Mostra als contactes què escolto
 settings-toggle-presence-listening-communities = Mostra a les comunitats què escolto
-settings-toggle-presence-voice-contacts = Mostra als contactes quan sóc en un canal de veu
-settings-toggle-presence-voice-communities = Mostra a les comunitats quan sóc en un canal de veu
-settings-toggle-presence-dmcall-contacts = Mostra als contactes quan sóc en una trucada directa
-settings-toggle-presence-dmcall-communities = Mostra a les comunitats quan sóc en una trucada directa
+settings-toggle-presence-voice-contacts = Mostra als contactes quan soc en un canal de veu
+settings-toggle-presence-voice-communities = Mostra a les comunitats quan soc en un canal de veu
+settings-toggle-presence-dmcall-contacts = Mostra als contactes quan soc en una trucada directa
+settings-toggle-presence-dmcall-communities = Mostra a les comunitats quan soc en una trucada directa
 settings-toggle-presence-music-public = Comparteix la música públicament a Nostr
-settings-toggle-presence-device = Mostra en quin dispositiu sóc
+settings-toggle-presence-device = Mostra en quin dispositiu soc
 settings-presence-audience = Qui veu el teu estat
 settings-presence-audience-public = Contactes i comunitats
 settings-presence-audience-private = Només contactes
@@ -57,9 +59,9 @@ settings-presence-dmcall = Trucades directes
 settings-presence-listening = Escoltant
 settings-presence-listening-hint = Només aplicacions de música
 settings-presence-playing-hint = Jocs i Mini Apps
-settings-presence-voice-hint = El canal només es nomena als seus membres
-settings-presence-dmcall-hint = Mai diu amb qui
-settings-presence-dot-note = El punt del teu estat sempre se’ls mostra.
+settings-presence-voice-hint = El nom del canal només el veuen els seus membres
+settings-presence-dmcall-hint = No diu mai amb qui
+settings-presence-dot-note = Sempre veuen el punt del teu estat.
 settings-help-presence = Qui veu el teu estat
 settings-help-presence-text = Xifrat perquè només les persones que triïs el puguin veure.
 settings-help-presence-music = Música pública
@@ -69,15 +71,15 @@ settings-help-presence-device-text = Mostra a les persones que poden veure el te
 
 ## L’opció d’estat d’un perfil o d’una comunitat
 
-presence-hide-from = Amaga-li el meu estat
-presence-show-to = Mostra-li el meu estat
+presence-hide-from = Amaga el meu estat a aquesta persona
+presence-show-to = Mostra el meu estat a aquesta persona
 presence-community = El teu estat aquí
 presence-community-show = Visible
 presence-community-show-hint = Estat i activitats
 presence-community-dot = Només l’estat
 presence-community-dot-hint = Activitats amagades
 presence-community-hide = Amagat
-presence-community-hide-hint = Apareixeràs fora de línia aquí
+presence-community-hide-hint = Apareix fora de línia aquí
 
 ## Errors del nucli de Vector
 

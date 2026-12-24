@@ -1,0 +1,14 @@
+{
+  "decimal": ",",
+  "group": " ",
+  "list_last": " og ",
+  "list_pair": " og ",
+  "dates": {
+    "months": ["januar", "februar", "mars", "april", "mai", "juni", "juli", "august", "september", "oktober", "november", "desember"],
+    "months_short": ["jan.", "feb.", "mars", "apr.", "mai", "juni", "juli", "aug.", "sep.", "okt.", "nov.", "des."],
+    "weekdays": ["søndag", "måndag", "tysdag", "onsdag", "torsdag", "fredag", "laurdag"],
+    "weekdays_short": ["sø.", "må.", "ty.", "on.", "to.", "fr.", "la."],
+    "am_pm": ["f.m.", "e.m."],
+    "patterns": ["d.M.y", "dd.MM.y", "d. MMM y", "d. MMMM y", "EEEE d. MMMM y", "d. MMM", "E d. MMM", "E d. MMM y", "ccc"]
+  }
+}

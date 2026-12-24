@@ -3,7 +3,7 @@
 notify-new-message = Nieuw bericht
 notify-someone = Iemand
 notify-you-have-a-new-message = Je hebt een nieuw bericht
-notify-web-offer-text = Vector kan je laten weten wanneer er berichten binnenkomen terwijl het op de achtergrond draait.<br><br>Je kunt dit later wijzigen in de instellingen.
+notify-web-offer-text = Vector kan je een melding geven als er berichten binnenkomen terwijl de app op de achtergrond draait.<br><br>Je kunt dit later wijzigen in de instellingen.
 notify-web-allow = Toestaan
 
 ## The notification menu of a chat, channel or community
@@ -13,7 +13,7 @@ notify-unavailable = Meldingsinstellingen niet beschikbaar
 notify-level-all = Alle berichten
 notify-level-mentions = Vermeldingen
 notify-level-nothing = Niets
-notify-use-default = Communitystandaard gebruiken ({ $level })
+notify-use-default = Standaard van community ({ $level })
 notify-everyone-allow = Toestaan
 notify-everyone-suppress = Onderdrukken
 notify-everyone-off = uit in app-instellingen

@@ -27,7 +27,7 @@ call-ended-elsewhere = Contestada en un altre dispositiu
 
 call-mic-off = L’accés al micròfon està desactivat
 call-mic-denied-muted = Estàs silenciat: Vector no té accés al teu micròfon.
-call-no-video = No pot rebre vídeo des d’aquest dispositiu
+call-no-video = Aquesta persona no pot rebre vídeo d’aquest dispositiu
 call-camera-failed = No s’ha pogut obrir la càmera
 call-screen-failed = No s’ha pogut compartir la pantalla
 call-not-in-call = No estàs en cap trucada
@@ -59,6 +59,7 @@ call-quality-excellent = Excel·lent
 call-quality-good = Bona
 call-quality-fair = Acceptable
 call-quality-poor = Dolenta
+call-weak-connection = La connexió és lenta o perd paquets
 
 ## El panell de connexió. Els encapçalaments es mostren en majúscules.
 
@@ -75,7 +76,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = per relé
 call-direct = directa
 call-lost = Àudio perdut
-    .tip = Moments que l’orador ha hagut d’omplir perquè l’àudio arribava tard o no arribava
+    .tip = Moments que s’han hagut d’omplir perquè l’àudio arribava tard o no arribava
 call-lost-none = cap
 call-lost-under-one = menys d’un 1%
 call-bitrate = Taxa de bits
@@ -128,6 +129,8 @@ call-window = Finestra
 call-window-change = Canvia…
 call-sound = So
 call-sound-sharing = Compartint
+call-share-window-audio = Comparteix l’àudio de la finestra
+call-share-system-audio = Comparteix l’àudio del sistema
 call-sound-not-shared = No compartit
 call-sound-permission = Cal permís del sistema
 call-sound-unavailable = Aquesta finestra no l’ofereix
@@ -137,6 +140,8 @@ call-their-screen = La seva pantalla
 ## Triar què compartir
 
 call-share-unavailable = Compartir la pantalla no està disponible en aquest sistema
+call-share-needs-portal = En aquest escriptori, per compartir la pantalla calen PipeWire i xdg-desktop-portal
+call-share-desktop-asks = El sistema et preguntarà quina pantalla o finestra vols compartir.
 call-share-entire-screen = Pantalla sencera
 call-share-screen = Pantalla { $number }
 call-share-window = { $title } — { $app }

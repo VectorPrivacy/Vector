@@ -5,7 +5,7 @@ embed-youtube-removed = Rimosso o reso privato su YouTube
 embed-youtube-refused = YouTube non lo riproduce in altre app
 
 embed-copy = Copia { $kind }
-embed-copied = { $kind } copiato
+embed-copied = Copiato: { $kind }
 embed-note-id = ID della nota
 
 embed-nostr = Nostr
@@ -26,7 +26,7 @@ embed-quote-short = Short citato
 embed-quote-repost = Ricondivisione citata
 
 embed-failed = Impossibile caricare questo post
-embed-open-externally = Apri all'esterno
+embed-open-externally = Apri nel browser
 embed-read-article = Leggi l'articolo
 embed-show-more = Mostra altro
 embed-content-warning = Avviso sul contenuto
@@ -51,15 +51,15 @@ embed-video-memory-play = Troppi contenuti multimediali aperti per riprodurre qu
 embed-video-downloading = Questo video è già in download
 embed-video-too-large = Questo video è troppo grande per essere riprodotto in chat
 embed-video-download-failed = Download non riuscito
-embed-video-server-error = Il server multimediale ha restituito uno stato di errore
+embed-video-server-error = Il server multimediale ha restituito un errore
 embed-video-ended-early = Il download si è interrotto prima della fine
 embed-video-fingerprint = Il video non corrisponde all'impronta del post
-embed-video-host-silent = L'host del video ha smesso di rispondere
-embed-video-host-stalled = L'host del video si è bloccato
-embed-video-stopped-loading = Il video ha smesso di caricarsi
-embed-video-no-ranges = L'host del video ha smesso di rispondere alle richieste di intervallo
-embed-video-host-status = L'host del video ha risposto { $status }
-embed-video-short-range = L'host del video ha inviato un intervallo troppo breve
+embed-video-host-silent = Il server del video ha smesso di rispondere
+embed-video-host-stalled = Il server del video si è bloccato
+embed-video-stopped-loading = Il video ha smesso di caricare
+embed-video-no-ranges = Il server del video ha smesso di rispondere a metà
+embed-video-host-status = Il server del video ha risposto { $status }
+embed-video-short-range = Il server del video ha inviato dati incompleti
 
 embed-link-preview = Anteprima del link
 embed-plays-from = Si riproduce da { $service }

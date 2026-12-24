@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 chats-archived = Arkiverede chats
 
 chats-mark-read = Markér som læst
@@ -11,12 +12,12 @@ chats-mark-all-read = Markér alle som læst
 
 chats-unarchived = Chat fjernet fra arkiv
 chats-archived-toast = Chat arkiveret
-chats-archived-hint = Chat arkiveret. Træk eller rul forbi toppen af dine chats for at finde den.
+chats-archived-hint = Chat arkiveret. Træk eller rul op forbi toppen af dine chats for at finde den.
 
 chats-preview-file = Sendte en fil
 chats-preview-sending = Sender...
-chats-preview-sent = Sendte { $kind }
-chats-preview-invite = Fællesskabsinvitation
+chats-preview-sent = Sendte: { $kind }
+chats-preview-invite = Invitation til fællesskab
 chats-preview-mine = Dig: { $body }
 
 ago-now = Nu

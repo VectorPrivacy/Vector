@@ -1,7 +1,7 @@
 ### it: machine-drafted, awaiting review by native speakers.
 
 invite-label-title = Dai un'etichetta a questo link
-invite-label-text = Facoltativo. Un'etichetta ti permette di vedere da quale link entrano le persone (es. "Reddit", "Twitter"). Lascia vuoto per saltare.
+invite-label-text = Facoltativo. Un'etichetta ti permette di vedere da quale link entrano le persone (es. “Reddit”, “Twitter”). Lascia vuoto per saltare.
 invite-label-create = Crea link
 invite-label-placeholder = Etichetta (facoltativa)
 

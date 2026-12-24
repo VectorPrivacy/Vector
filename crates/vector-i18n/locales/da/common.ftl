@@ -1,10 +1,12 @@
-dialog-okay = Okay
+### da: machine-drafted, awaiting review by native speakers.
+dialog-okay = OK
 dialog-confirm = Bekræft
-dialog-cancel = Annuller
+dialog-cancel = Annullér
 dialog-close = Luk
 dialog-open = Åbn
 dialog-rename = Omdøb
 dialog-save = Gem
+dialog-shift-skip = Tip: Hold Shift nede, når du klikker, for at springe denne bekræftelse over.
 
 window-minimize = Minimér
 window-restore = Gendan
@@ -12,12 +14,12 @@ window-maximize = Maksimér
 window-close = Luk
 help = Hjælp
 
-backend-stopped = Baggrundsdelen er stoppet
+backend-stopped = Vectors baggrundsproces er stoppet
 
 copied = Kopieret
 copied-link = Link kopieret
 copied-clipboard = Kopieret til udklipsholder
-copied-app-link = App-link kopieret
+copied-app-link = Link til app kopieret
 copy-link = Kopiér link
 save-failed = Kunne ikke gemme
 
@@ -74,5 +76,8 @@ community-unnamed = Fællesskab
 picker-filter-images = Billeder
 picker-filter-image = Billede
 picker-filter-audio = Lydfiler
+picker-filter-program = Programmer
 a11y-web-enable = Aktivér understøttelse af skærmlæser
 picker-filter-files = Filer
+select-search = Søg
+select-no-match = Ingen resultater

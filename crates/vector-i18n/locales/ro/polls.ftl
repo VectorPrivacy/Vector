@@ -18,7 +18,7 @@ poll-remove-answer = Elimină răspunsul { $number }
 
 poll-multiple = Permite mai multe răspunsuri
 
-poll-multiple-desc = Membrii pot alege mai mult de unul
+poll-multiple-desc = Membrii pot alege mai multe
 
 poll-duration = Durată
 
@@ -70,6 +70,6 @@ poll-closed = Acest sondaj s-a încheiat
 
 poll-pick-first = Alege mai întâi un răspuns
 
-poll-vote-denied = Nu poți vota pe acest canal
+poll-vote-denied = Nu poți vota în acest canal
 
 poll-missing = Acel sondaj nu mai există aici

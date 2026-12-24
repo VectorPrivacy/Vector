@@ -3,7 +3,7 @@
 ## Naming a new invite link
 
 invite-label-title = Etiqueta este enlace
-invite-label-text = Opcional. Una etiqueta te permite ver por qué enlace se une la gente (p. ej., "Reddit", "Twitter"). Déjala en blanco para omitirla.
+invite-label-text = Opcional. Una etiqueta te permite ver por qué enlace se une la gente (p. ej., «Reddit», «Twitter»). Déjala en blanco para omitirla.
 invite-label-create = Crear enlace
 invite-label-placeholder = Etiqueta (opcional)
 

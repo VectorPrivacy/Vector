@@ -48,7 +48,7 @@ invite-public = Publică
 
 invite-private = Privată
 
-invite-public-tip = Oricine are un link se poate alătura
+invite-public-tip = Oricine are un link poate intra
 
 invite-private-tip = Doar pe invitație — fără linkuri publice
 
@@ -70,7 +70,7 @@ invite-none-own = Nu ai încă niciun link propriu. Creează unul pentru a înce
 
 invite-links-title = Linkuri de invitație
 
-invite-links-text = Oricine are un link se poate alătura. Revocă toate linkurile pentru a reveni la privat.
+invite-links-text = Oricine are un link poate intra. Revocă toate linkurile ca să redevină privată.
 
 invite-link-unlabelled = Invitație · { $tail }
 

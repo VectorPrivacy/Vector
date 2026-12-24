@@ -11,10 +11,10 @@ create-community-step-invite = Convite
 create-community-name-title = Dê um nome à sua comunidade
     .lead = Escolha um nome e, se quiser, um ícone. Você pode mudar os dois depois.
 create-community-access-title = Quem pode entrar?
-    .lead = Você pode mudar isso depois em Convidar Pessoas.
+    .lead = Você pode mudar isso depois em Convidar pessoas.
 # The last step of a public community: it has a link to share.
 create-community-share-title = Compartilhe seu link de convite
-    .lead = Sua comunidade está no ar. Envie este link onde sua galera estiver.
+    .lead = Sua comunidade está no ar. Envie este link para a galera.
 # The last step of a private community: picking people to invite.
 create-community-invite-title = Convide seus amigos
     .lead = Só quem você convidar pode entrar. Escolha algumas pessoas agora ou convide depois.
@@ -29,23 +29,23 @@ create-community-public = Pública
 
 ## A public community's invite link. Headings are shown in capitals.
 
-create-community-link = Link de Convite
-create-community-link-enlarge = Ampliar QR code
+create-community-link = Link de convite
+create-community-link-enlarge = Ampliar código QR
 # $error says what went wrong.
 create-community-link-failed = Não foi possível criar o link. { $error }
 create-community-link-preparing = Preparando
-create-community-link-retry = Tentar de Novo
-create-community-link-copy = Copiar Link
+create-community-link-retry = Tentar de novo
+create-community-link-copy = Copiar link
 create-community-link-copied = Copiado
 create-community-link-qr = Mostrar QR
-create-community-link-note = Você pode criar mais links, ou desativar este, a qualquer momento em Convidar Pessoas.
+create-community-link-note = Você pode criar mais links, ou desativar este, a qualquer momento em Convidar pessoas.
 
 ## Buttons
 
 create-community-next = Avançar
 create-community-back = Voltar
-create-community-create = Criar Comunidade
-create-community-open = Abrir Comunidade
+create-community-create = Criar comunidade
+create-community-open = Abrir comunidade
 # $count is how many people are picked; with none, the button reads create-community-invite-none.
 create-community-invite = Convidar { $count }
 create-community-invite-none = Convidar
@@ -53,10 +53,10 @@ create-community-skip = Pular por enquanto
 
 ## While it's made
 
-create-community-name-placeholder = Nome da Comunidade
+create-community-name-placeholder = Nome da comunidade
 create-community-friends-search = Busque amigos ou cole um npub
 create-community-link-making = Criando seu link
-create-community-link-ready = Link de convite pronto em Convidar Pessoas
+create-community-link-ready = Link de convite pronto em Convidar pessoas
 create-community-stage-creating = Criando sua comunidade
 create-community-stage-online = Colocando no ar
 create-community-stage-owner = Tornando você o dono

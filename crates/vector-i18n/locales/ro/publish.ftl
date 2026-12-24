@@ -2,7 +2,7 @@
 
 publish-title = Publică în App Store
 
-publish-title-edit = Editează listarea
+publish-title-edit = Editează pagina
 
 publish-lead = Toți cei de pe Vector o pot găsi și instala
 
@@ -42,7 +42,7 @@ publish-controller = Controler
 
 publish-keyboard = Tastatură
 
-publish-plays-with-hint = Dispozitivele cu acestea o primesc ca recomandare, iar telefoanele au nevoie de ecran tactil pentru a o lista.
+publish-plays-with-hint = Este recomandată dispozitivelor care le au. Ca să apară pe telefoane, e nevoie de Ecran tactil.
 
 publish-categories = Categorii
 
@@ -76,9 +76,9 @@ publish-need-id = ID-ul aplicației este obligatoriu
 
 publish-need-name = Numele este obligatoriu
 
-publish-need-name-edit = O listare are nevoie de un nume
+publish-need-name-edit = Pagina aplicației are nevoie de un nume
 
-publish-updated = Listare actualizată
+publish-updated = Pagina aplicației a fost actualizată
 
 publish-done = Publicată!
 

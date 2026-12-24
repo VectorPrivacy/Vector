@@ -4658,6 +4658,11 @@ impl VectorApp {
                     self.pins_refresh(cx);
                 }
             }
+            "dm_pins_updated" => {
+                if payload.get("chat_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
+                    self.pins_refresh(cx);
+                }
+            }
             "start_layout_updated" => {
                 if let Ok(layout) = serde_json::from_value::<vector_core::rail_layout::RailLayout>(payload.clone()) {
                     if let Some(k) = self.kept_start.as_mut() {
@@ -4952,6 +4957,9 @@ impl VectorApp {
                 if self.open.as_deref() == Some(chat_id.as_str()) {
                     self.refresh_rows(false);
                 }
+                if self.dm_pin_shown(&chat_id, &id) {
+                    self.pins_refresh(cx);
+                }
                 if payload.get("reason").and_then(Value::as_str) == Some("cancelled") {
                     self.show_toast(&t::upload_cancelled(), cx);
                 }
@@ -5033,6 +5041,9 @@ impl VectorApp {
                 }
                 if threaded {
                     self.forum_message(&chat_id, cx);
+                }
+                if self.dm_pin_shown(&chat_id, &changed) {
+                    self.pins_refresh(cx);
                 }
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
@@ -5244,6 +5255,9 @@ impl VectorApp {
                     media.transfers.remove(k);
                     media.started.remove(k);
                     media.paused.remove(k);
+                }
+                if cancelled {
+                    media.auto_stopped(&matched);
                 }
                 if let Some(at) = payload.get("partial").and_then(|p| serde_json::from_value::<(u64, Option<u64>)>(p.clone()).ok()) {
                     media.paused.insert(matched.clone(), at);
@@ -6200,7 +6214,7 @@ impl VectorApp {
         let state: Vec<_> = m
             .attachments
             .iter()
-            .map(|a| serde_json::json!({ "id": a.id, "started": media.started.contains(&a.id), "auto_fired": media.auto_fired.contains(&a.id), "transfer": media.transfers.contains_key(&a.id), "failed": media.failed.get(&a.id) }))
+            .map(|a| serde_json::json!({ "id": a.id, "started": media.started.contains(&a.id), "auto_fired": media.auto_tries.contains_key(&a.id), "transfer": media.transfers.contains_key(&a.id), "failed": media.failed.get(&a.id) }))
             .collect();
         serde_json::json!({ "message": m, "ui": state })
     }
@@ -6435,6 +6449,7 @@ impl VectorApp {
                 } else {
                     self.media.borrow_mut().started.remove(&att);
                 }
+                self.media.borrow_mut().auto_stopped(&att);
                 cx.notify();
             }
             Act::RevealMedia(att) => {
@@ -7018,6 +7033,9 @@ impl VectorApp {
         auto: bool,
         cx: &mut Context<Self>,
     ) {
+        if auto {
+            self.media.borrow_mut().auto_taken(&att_id);
+        }
         // A tap on a streamable clip plays it from its host.
         if !auto
             && let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
@@ -7053,7 +7071,9 @@ impl VectorApp {
             auto,
         ));
         cx.spawn(async move |this, cx| {
-            let _ = rx.await;
+            if rx.await.is_err() {
+                vector_core::log_net_fail!("attachment {att_id}: the download ended without finishing");
+            }
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().started.remove(&att_id);
                 cx.notify();
@@ -11666,8 +11686,9 @@ impl VectorApp {
                     .child(if notes { t::chat_notes().to_string() } else { store.name(&id) }),
             );
         let menu = !notes || store.chat(&id).is_some();
+        let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
         // The header's grid: centred while the name fits, else it takes the room up to the buttons.
-        let actions_w = 40. * ((!notes) as u8 + menu as u8) as f32 + 10.;
+        let actions_w = 40. * ((!notes) as u8 + menu as u8 + pins.is_some() as u8) as f32 + 10.;
         div()
             .h(px(61.))
             .flex_shrink_0()
@@ -11752,6 +11773,7 @@ impl VectorApp {
                         )
                     })
                     .when(!self.is_slim, |d| d.child(crate::search::button(cx.listener(|app, _, window, cx| app.open_search(true, window, cx)))))
+                    .children(pins.map(crate::pins::button))
                     .when(menu, |d| d.child({
                         let probe = self.chat_menu_btn.clone();
                         let chat = id.to_string();

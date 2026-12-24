@@ -13942,6 +13942,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "accd4ea62f7bb7a82fe23066fb0957d48ef677f6eeb8215f372f52e48bb32426"
 
 [[package]]
+name = "vector-ai"
+version = "0.1.0"
+
+[[package]]
 name = "vector-app"
 version = "0.6.0-7"
 dependencies = [
@@ -14282,6 +14286,9 @@ dependencies = [
 [[package]]
 name = "vector-ocr"
 version = "0.1.0"
+dependencies = [
+ "vector-ai",
+]
 
 [[package]]
 name = "vector-push"
@@ -14348,6 +14355,7 @@ dependencies = [
  "memmap2",
  "sha2 0.10.9",
  "unicode-general-category",
+ "vector-ai",
  "web-time",
  "whisper-rs-sys",
 ]

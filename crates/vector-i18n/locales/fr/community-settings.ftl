@@ -19,9 +19,9 @@ community-settings-section-banner = Bannière
 community-settings-section-description = Description
     .keys = description à propos bio résumé présentation
 community-settings-section-system-messages = Messages système
-    .keys = messages système arrivée départ rejoint quitté bienvenue canal
-community-settings-section-landing-channel = Canal d’accueil
-    .keys = canal accueil premier début nouveaux membres règles bienvenue vérification captcha intégration
+    .keys = messages système arrivée départ rejoint quitté bienvenue salon
+community-settings-section-landing-channel = Salon d’accueil
+    .keys = salon accueil premier début nouveaux membres règles bienvenue vérification captcha intégration
 community-settings-section-relay-list = Relais d’hébergement
     .keys = relais serveurs hébergement réseau nostr
 community-settings-section-voice-relays = Relais vocaux
@@ -58,10 +58,10 @@ community-settings-name = Nom de la communauté
 community-settings-icon-hint = L’icône s’affiche dans la barre latérale et à côté de chaque invitation. Les images carrées se recadrent le mieux.
 community-settings-description-hint = De quoi parle cette communauté
 community-settings-system-messages = Messages d’arrivée et de départ
-community-settings-system-messages-hint = Dans un canal privé, seuls les membres qui peuvent le lire les voient.
+community-settings-system-messages-hint = Dans un salon privé, seuls les membres qui peuvent le lire les voient.
 community-settings-landing = Où commencent les nouveaux membres
-community-settings-landing-hint = Il s’ouvre en premier après l’arrivée, jusqu’à ce qu’ils choisissent un autre canal.
-community-settings-landing-first = Premier canal qu’ils peuvent lire
+community-settings-landing-hint = Il s’ouvre en premier après l’arrivée, jusqu’à ce qu’ils choisissent un autre salon.
+community-settings-landing-first = Premier salon qu’ils peuvent lire
 community-settings-system-messages-off = Désactivés
 
 ## Relays
@@ -71,11 +71,11 @@ community-settings-add = Ajouter
 community-settings-no-relays = Aucun relais enregistré pour cette communauté.
 community-settings-iroh-relays = Utilise les relais publics d’iroh, gérés par n0.
 community-settings-learn-more = En savoir plus
-community-settings-relays-lede = Chaque message, canal et liste de membres de cette communauté vit sur ces relais, chiffré de bout en bout.
+community-settings-relays-lede = Chaque message, salon et liste de membres de cette communauté vit sur ces relais, chiffré de bout en bout.
 community-settings-relays-hint = Un nouveau relais est vérifié et reçoit tout l’historique de la communauté avant que quiconque s’y déplace, et les anciens relais indiquent aux membres où tout le monde est allé.
 # Tag on a relay that asks members to sign in before reading. Shown in capitals.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = Les canaux vocaux se connectent via ces relais, chiffrés de bout en bout. Chaque relais voit d’où les participants se connectent.
+community-settings-voice-relays-lede = Les salons vocaux se connectent via ces relais, chiffrés de bout en bout. Chaque relais voit d’où les participants se connectent.
 
 ## Bans
 
@@ -110,7 +110,7 @@ community-settings-clear = Effacer
 community-settings-audit-reading = Lecture de l’historique de cette communauté…
 community-settings-audit-empty = Rien ne s’est encore passé ici.
 community-settings-show-more = Afficher plus
-community-settings-audit-compacted = Une partie de l’historique antérieure à une rotation de clé que cet appareil n’a pas vécue ne peut pas être relue.
+community-settings-audit-compacted = Une partie de l’historique antérieur à un renouvellement des clés est illisible, car cet appareil n’était pas encore dans la communauté.
 community-settings-sync-report = Rapport de synchronisation
 community-settings-refresh = Actualiser
 community-settings-audit-lede = Chaque modification de cette communauté, signée par son auteur.
@@ -120,7 +120,7 @@ community-settings-audit-lede = Chaque modification de cette communauté, signé
 # $percent is how much of an upload has gone.
 community-settings-saving-progress = Enregistrement { $percent } %
 community-settings-saving = Enregistrement…
-community-settings-save-before-closing = Enregistrez ou annulez vos modifications avant de fermer
+community-settings-save-before-closing = Enregistrez ou réinitialisez vos modifications avant de fermer
 community-settings-unsaved = Vous avez des modifications non enregistrées
 community-settings-reset = Réinitialiser
 community-settings-save = Enregistrer les modifications
@@ -147,7 +147,7 @@ community-settings-leave-failed = Échec du départ
 ## Relays
 
 community-settings-auth-title = Ce relais utilise AUTH
-community-settings-auth-text = Les relais AUTH demandent à chaque app de se connecter avec sa clé Nostr. Vector se connecte en tant que vous, donc le relais peut relier votre npub à cette communauté à chaque connexion. Sans AUTH, le relais ne voit cette communauté qu’à travers les clés anonymes de Concord.
+community-settings-auth-text = Les relais AUTH demandent à chaque application de se connecter avec sa clé Nostr. Vector se connecte en tant que vous, donc le relais peut relier votre npub à cette communauté à chaque connexion. Sans AUTH, le relais ne voit cette communauté qu’à travers les clés anonymes de Concord.
 
     Pour des connexions plus rapides et plus de confidentialité, utilisez des relais sans AUTH.
 # $max is the most relays a community can have.
@@ -155,7 +155,7 @@ community-settings-relays-max = { $max } relais au maximum.
 community-settings-relays-checking = Vérification des nouveaux relais
 community-settings-relay-refused = Ce relais ne peut pas héberger la communauté
 # $relay is the relay's address.
-community-settings-relay-cant-hold = { $relay } ne peut pas contenir cette communauté.
+community-settings-relay-cant-hold = { $relay } ne peut pas héberger cette communauté.
 community-settings-move-title = Avant le déplacement de cette communauté
 # <br> is a line break. $cautions is each caution, already set out as paragraphs.
 community-settings-move-text = { $cautions }<br><br>Déplacer quand même ?

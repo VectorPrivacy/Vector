@@ -25,7 +25,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Missatge bloquejat
 hidden-unauthorized = Remitent no autoritzat
-hidden-no-send = Publicat on no pot enviar
+hidden-no-send = Publicat on no té permís per escriure
 hidden-timed-out = Enviat durant un aïllament temporal
 hidden-blocked-run = { $count ->
     [one] { $count } missatge bloquejat
@@ -38,7 +38,7 @@ hidden-hide = { $what } · Amaga
 system-left = <b>{ $name }</b> ha marxat
 system-joined = <b>{ $name }</b> s’hi ha unit
 system-joined-via = <b>{ $name }</b> s’hi ha unit amb { $link }
-system-removed = <b>{ $name }</b> ha estat expulsat
+system-removed = S’ha expulsat <b>{ $name }</b>
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> ha canviat el fons de pantalla
    *[other] <b>{ $name }</b> ha canviat el fons de pantalla { $count } vegades
@@ -48,8 +48,16 @@ system-wallpaper-removed = { $count ->
    *[other] <b>{ $name }</b> ha tret el fons de pantalla { $count } vegades
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> ha modificat els fixats
-   *[other] <b>{ $name }</b> ha modificat els fixats { $count } vegades
+    [one] <b>{ $name }</b> ha modificat els missatges fixats
+   *[other] <b>{ $name }</b> ha modificat els missatges fixats { $count } vegades
+}
+system-hide-title = { $count ->
+    [one] Vols amagar aquest missatge del sistema?
+   *[other] Vols amagar aquests { $count } missatges del sistema?
+}
+system-hide-text = { $count ->
+    [one] Amaga per sempre aquest missatge del sistema a tota la comunitat. No es pot desfer.
+   *[other] Amaga per sempre aquests missatges del sistema a tota la comunitat. No es pot desfer.
 }
 system-via-tip = Enllaç d’invitació de { $name }
 
@@ -82,7 +90,7 @@ block-user-text = Segur que vols bloquejar aquest usuari? Ja no en rebràs missa
 ## Títols quan no s’ha pogut desar una opció de notificació
 
 chat-notify-failed = Configuració de notificacions
-chat-mute-failed = Silenci
+chat-mute-failed = Silencia
 
 ## Saltar al primer missatge no llegit
 
@@ -93,7 +101,7 @@ unread-jump-unreachable = No s’ha pogut arribar al primer missatge no llegit.
 ## Emoji personalitzat que no ha carregat
 
 emoji-unavailable-title = Emoji no disponible
-emoji-unavailable-text = No s’ha pogut carregar aquest emoji (potser l’amfitrió està fora de línia o s’ha eliminat el fitxer).
+emoji-unavailable-text = No s’ha pogut carregar aquest emoji (potser el servidor està fora de línia o s’ha eliminat el fitxer).
 emoji-unavailable-why = No s’ha pogut carregar aquest emoji ({ $why }).
 
 ## Bloquejar i desbloquejar
@@ -104,6 +112,8 @@ unblock-user-title = Desbloqueja l’usuari
 unblock-user-text = Segur que vols desbloquejar { $name }?
 request-accept-failed = No s’ha pogut acceptar
 wallpaper-remove-failed = No s’ha tret el fons de pantalla
+self-destruct-share-failed = No s’ha canviat el temporitzador d’autodestrucció
+self-destruct-unshared = El missatge més recent de { $name } no està configurat per desaparèixer. Potser la seva aplicació encara no comparteix el temporitzador.
 wallpaper-processing = Processant la imatge...
 wallpaper-bad-image = No s’ha pogut usar aquesta imatge
 wallpaper-edit-mode = El mode d’edició està activat.

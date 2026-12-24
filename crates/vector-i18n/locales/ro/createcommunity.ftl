@@ -9,14 +9,14 @@ create-community-step-invite = Invită
 create-community-name-title = Dă un nume comunității
     .lead = Alege un nume și, dacă vrei, o pictogramă. Le poți schimba pe amândouă mai târziu.
 
-create-community-access-title = Cine se poate alătura?
+create-community-access-title = Cine poate intra?
     .lead = Poți schimba asta mai târziu din Invită persoane.
 
-create-community-share-title = Distribuie linkul de invitație
-    .lead = Comunitatea ta este activă. Trimite acest link oriunde sunt oamenii tăi.
+create-community-share-title = Trimite linkul de invitație
+    .lead = Comunitatea ta e gata. Trimite acest link oamenilor tăi.
 
 create-community-invite-title = Invită-ți prietenii
-    .lead = Doar persoanele pe care le inviți se pot alătura. Alege câteva acum sau invită-le mai târziu.
+    .lead = Pot intra doar persoanele pe care le inviți. Alege câteva acum sau invită-le mai târziu.
 
 create-community-icon = Alege pictograma comunității
 
@@ -24,7 +24,7 @@ create-community-private = Privată
     .desc = Doar membrii pot invita alte persoane.
 
 create-community-public = Publică
-    .desc = Oricine are un link de invitație se poate alătura. Vei primi unul de distribuit imediat.
+    .desc = Oricine are un link de invitație poate intra. Primești imediat unul de trimis.
 
 create-community-link = Link de invitație
 
@@ -68,9 +68,9 @@ create-community-link-ready = Linkul de invitație este gata în Invită persoan
 
 create-community-stage-creating = Se creează comunitatea
 
-create-community-stage-online = Se pune online
+create-community-stage-online = Se publică
 
-create-community-stage-owner = Ești făcut proprietar
+create-community-stage-owner = Devii proprietar
 
 create-community-stage-done = Aproape gata
 

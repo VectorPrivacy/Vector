@@ -1,5 +1,4 @@
 picker-emoji = Емоџи
-picker-search-results = Резултати претраге
 picker-recently-used = Недавно коришћено
 picker-emojis = Емоџији
 picker-search-emojis = Претражи емоџије...

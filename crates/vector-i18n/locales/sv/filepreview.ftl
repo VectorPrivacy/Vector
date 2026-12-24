@@ -6,17 +6,17 @@ preview-compressing = Komprimerar...
 
 preview-compress-saving = ~{ $size } ({ $percent } % mindre)
 
-preview-compress-no-savings = Ingen betydande besparing
+preview-compress-no-savings = Blir knappt mindre
 
 preview-compress-failed = Det gick inte att komprimera filen
 
-preview-compress-image = Komprimera bild
+preview-compress-image = Komprimera bilden
 
-preview-compress-video = Komprimera video
+preview-compress-video = Komprimera videon
 
 preview-keep-metadata = Behåll metadata
 
-preview-keep-metadata-hint = Inkluderar plats, kamera och datum
+preview-keep-metadata-hint = Innehåller plats, kamera och datum
 
 preview-zip-files = { $size } ({ $files ->
     [one] { $files } fil
@@ -31,11 +31,11 @@ preview-zip-files-folders = { $size } ({ $files ->
    *[other] { $folders } mappar
 })
 
-preview-zip-too-large = { $size } — För stor
+preview-zip-too-large = { $size } – För stor
 
 preview-zip-more = ...och { $count } till
 
-preview-zip-deep = Djupt nästlade...
+preview-zip-deep = Många mappnivåer...
 
 preview-spoiler = Spoiler
 
@@ -63,19 +63,19 @@ preview-zip-folder = mapp
 
 preview-zip-empty = Mappen är tom
 
-preview-zip-nothing = Inget att zippa
+preview-zip-nothing = Det finns inget att zippa
 
-preview-zip-too-deep = Mappen är för djupt nästlad (>128 nivåer)
+preview-zip-too-deep = För många mappar i varandra (fler än 128 nivåer)
 
 preview-zip-read-dir-failed = Det gick inte att läsa mappen { $path }: { $error }
 
-preview-zip-read-entry-failed = Det gick inte att läsa posten: { $error }
+preview-zip-read-entry-failed = Det gick inte att läsa en fil i mappen: { $error }
 
 preview-zip-create-failed = Det gick inte att skapa zip-filen: { $error }
 
 preview-zip-add-dir-failed = Det gick inte att lägga till mappen: { $error }
 
-preview-zip-start-file-failed = Det gick inte att starta filen i zip-filen: { $error }
+preview-zip-start-file-failed = Det gick inte att lägga till filen i zip-filen: { $error }
 
 preview-zip-read-file-failed = Det gick inte att läsa filen { $path }: { $error }
 

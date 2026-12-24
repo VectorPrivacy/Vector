@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 slim-filter-all = Todas
 slim-filter-communities = Comunidades
-slim-add-friend = Adicionar Amigo
+slim-add-friend = Adicionar amigo
 slim-bookmark = Favorito
 slim-search = Pesquisar...
 slim-switch-profile = Trocar de perfil
@@ -21,5 +21,5 @@ slim-raid-flagged = { $count ->
 slim-leave = Sair
 slim-muted = Silenciado
 slim-notify = Notificar
-slim-settings-danger = Ações Irreversíveis
-slim-settings-update-pending = Atualização Pendente
+slim-settings-danger = Ações irreversíveis
+slim-settings-update-pending = Atualização pendente

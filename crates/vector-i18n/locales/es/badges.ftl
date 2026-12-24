@@ -1,19 +1,19 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
-badge-inviter = Invitador de la beta de Vector
+badge-inviter = Embajador de la beta de Vector
 badge-inviter-text = Conseguida al invitar a <b>{ $count ->
     [one] { $count } usuario
    *[other] { $count } usuarios
 }</b> a la beta de Vector.
 badge-fawkes = Insignia V de Vector
 badge-fawkes-text = Conseguida al iniciar sesión el Día de Guy Fawkes (5 de noviembre de 2025).
-badge-fawkes-aside = Recuerda, recuerda el 5 de noviembre...
-badge-bug-hunter = Cazador de errores
+badge-fawkes-aside = Recuerden, recuerden el 5 de noviembre...
+badge-bug-hunter = Cazador de bugs
 badge-tier = Nivel { $tier }
-badge-bug-hunter-text = Las insignias de Cazador de errores son uno de los reconocimientos más prestigiosos para quienes contribuyen de verdad a Vector identificando y reportando errores o fallos.
+badge-bug-hunter-text = Las insignias de Cazador de bugs son uno de los reconocimientos más prestigiosos: las reciben quienes de verdad ayudan a Vector encontrando y avisando de errores.
 badge-v2026-edition = Edición 2026
-badge-v2026-text = Recuerda, recuerda... el cinco de noviembre.
-badge-v2026-quote = “Los pueblos no deberían temer a sus gobiernos. Los gobiernos deberían temer a sus pueblos.”
+badge-v2026-text = Recuerden, recuerden... el cinco de noviembre.
+badge-v2026-quote = «El pueblo no debería temer a sus gobernantes. Los gobernantes deberían temer al pueblo.»
 
 badge-full-access = Acceso Premium completo
 badge-partial-access = Acceso Premium parcial

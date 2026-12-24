@@ -10,29 +10,29 @@ member-timeout = Suspendă temporar
 
 member-timeout-lift = Ridică suspendarea
 
-member-kick = Elimină
-    .hint = se poate realătura cu o invitație
+member-kick = Dă afară
+    .hint = poate reveni cu o invitație
 
-member-ban = Interzice
-    .hint = nu se mai poate realătura
+member-ban = Dă ban
+    .hint = nu mai poate reveni
 
-member-timed-out = { $name } este suspendat temporar
+member-timed-out = { $name } are o suspendare temporară
 
-member-timeout-lifted = Suspendarea lui { $name } a fost ridicată
+member-timeout-lifted = Suspendarea pentru { $name } a fost ridicată
 
-member-kick-title = Elimină membrul
+member-kick-title = Dă afară membrul
 
-member-kick-text = Elimini pe <b>{ $name }</b>? Va fi scos din comunitate, dar se poate realătura cu o invitație nouă.
+member-kick-text = Dai afară pe <b>{ $name }</b>? Iese din comunitate, dar poate reveni cu o invitație nouă.
 
-member-ban-title = Interzice membrul
+member-ban-title = Dă ban membrului
 
-member-ban-text = Interzici accesul lui <b>{ $name }</b>? Va fi scos din comunitate și nu se va mai putea realătura decât dacă îi ridici interdicția.
+member-ban-text = Dai ban pentru <b>{ $name }</b>? Iese din comunitate și nu mai poate reveni decât dacă îi scoți banul.
 
-member-ban-failed = Interdicția nu a reușit
+member-ban-failed = Nu s-a putut da ban
 
 member-timeout-ends = Suspendarea se termină în { $left }
 
-member-timeout-ending = Suspendarea se termină
+member-timeout-ending = Suspendarea e pe terminate
 
 member-anon = Anonim
 

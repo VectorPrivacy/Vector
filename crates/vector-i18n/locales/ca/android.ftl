@@ -6,7 +6,7 @@ android-call-incoming = Trucada entrant
 android-call-incoming-video = Videotrucada entrant
 android-call-missed = Trucada perduda
 android-call-decline = Rebutja
-android-call-answer = Respon
+android-call-answer = Contesta
 android-call-voice = Trucada
 android-call-video = Videotrucada
 android-call-muted = Silenciat
@@ -26,7 +26,7 @@ android-notify-mark-read = Marca com a llegit
 ## Mentre Vector funciona en segon pla
 
 android-service-listening = Esperant missatges
-android-service-tagline-watch = Vigilant
+android-service-tagline-watch = Sempre a l’aguait
 android-service-tagline-miss = No et perdràs res
 android-service-tagline-standby = A punt
 
@@ -55,6 +55,8 @@ android-biometric-unlock = Desbloqueja Vector
 ## Mini Apps
 
 android-miniapp-exit = Tanca la Mini App
+android-miniapp-overlay = Obre la superposició
+android-miniapp-reply = Toca per respondre
 android-miniapp-resume = Torna a la Mini App
 android-miniapp-crashed = La Mini App s’ha aturat inesperadament
 android-player-crashed = El reproductor s’ha aturat inesperadament

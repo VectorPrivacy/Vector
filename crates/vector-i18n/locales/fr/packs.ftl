@@ -9,14 +9,16 @@ packs-emoji-delete = Supprimer l’émoji
 
 packs-remove-failed = Impossible de retirer le pack
 packs-add-failed = Impossible d’ajouter le pack
-packs-equipped = Pack équipé
-packs-full-title = Emplacements de packs pleins !
-packs-full-text = Vector prend en charge jusqu’à { $max } packs équipés. Retirez-en un pour en ajouter un autre.
+packs-equipped = Pack ajouté
+packs-full-title = Plus de place pour un autre pack !
+packs-full-text = Vous pouvez avoir jusqu’à { $max } packs. Retirez-en un pour en ajouter un autre.
 packs-full-hint = Retirez d’abord un pack.
 
 packs-name-placeholder = Nom du pack
 packs-save = Enregistrer le pack
 packs-upload = Importer un émoji
+packs-upload-drop = ou déposez des fichiers, un dossier ou un zip
+packs-upload-many = choisissez-en plusieurs, ou un zip
 packs-upload-full = Maximum de { $max } atteint
 packs-icon-gone = L’icône de ce pack n’est plus disponible (elle a peut-être été supprimée).
 packs-emoji-gone = Cet émoji n’est plus disponible (il a peut-être été supprimé).
@@ -30,16 +32,16 @@ packs-delete = Supprimer
 packs-name-title = Nommer cet émoji
 packs-shortcode-rules = Lettres, chiffres et tirets bas uniquement.
 packs-name-progress = { $done } sur { $total }
-packs-shortcode-used = :{ $shortcode }: est déjà utilisé dans ce pack.
+packs-shortcode-used = :{ $shortcode }: est déjà utilisé dans ce pack.
 packs-shortcode-taken = Oups ! Nom déjà pris !
-packs-shortcode-taken-text = :{ $shortcode }: est déjà utilisé par un autre émoji de ce pack. Choisissez un autre nom.
+packs-shortcode-taken-text = :{ $shortcode }: est déjà utilisé par un autre émoji de ce pack. Choisissez un autre nom.
 packs-shortcode-taken-title = Raccourci en double.
 
 packs-crop-failed = Oups ! Recadrage impossible !
 packs-too-big = Oups ! Taille de fichier dépassée !
 packs-too-big-text = Cette image n’a pas pu être réduite sous 256 Ko. Essayez-en une plus petite ou plus simple.
 packs-crop-too-big = Oups ! Trop lourd après recadrage !
-packs-crop-too-big-text = Le recadrage en carré a ré-encodé l’image au-dessus de la limite de 256 Ko. Essayez une version déjà carrée, ou réduisez-la un peu avant de l’ajouter.
+packs-crop-too-big-text = Une fois recadrée en carré, l’image dépasse la limite de 256 Ko. Essayez une image déjà carrée, ou réduisez-la un peu avant de l’ajouter.
 packs-crop-too-big-title = Le recadrage l’a fait dépasser.
 packs-bad-format = Oups ! Format non pris en charge !
 packs-bad-format-text = Utilisez PNG, JPG, GIF ou WebP.
@@ -82,15 +84,14 @@ packs-deleting-nostr = Suppression de Nostr…
 packs-deleting-emoji = Suppression de l’émoji { $done } sur { $total } des serveurs de médias…
 packs-deleting-icon = Suppression de l’icône du pack ({ $done } sur { $total })…
 packs-deleting-orphans = { $count ->
-    [one] Nettoyage de { $count } fichier orphelin…
-    [many] Nettoyage de { $count } de fichiers orphelins…
-   *[other] Nettoyage de { $count } fichiers orphelins…
+    [one] Nettoyage de { $count } fichier inutilisé…
+   *[other] Nettoyage de { $count } fichiers inutilisés…
 }
 packs-deleting-pack = Suppression du pack de Nostr…
 
 packs-loading = Chargement du pack…
 packs-unavailable = Pack indisponible
-packs-fetch-failed = Échec de la récupération
+packs-fetch-failed = Échec du chargement
 packs-untitled = Sans titre
 packs-empty = Pack vide
 packs-removing = Retrait…
@@ -114,3 +115,44 @@ packs-file-too-large = Le fichier fait { $size } Ko, le maximum est { $max } Ko.
 packs-file-empty = Le fichier est vide.
 packs-no-media-servers = Aucun serveur Blossom configuré.
 packs-needs-emoji = Un pack a besoin d’au moins un émoji.
+packs-import-title = Importer des emojis
+packs-import-reading = Lecture de vos images…
+packs-import-count = { $count } choisis, { $room } emplacements libres
+packs-import-fill = Remplir le carré
+packs-import-keep = Garder le cadrage
+packs-import-upload = { $count ->
+    [one] Envoyer { $count } emoji
+   *[other] Envoyer { $count } emojis
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji de trop pour ce pack.
+   *[other] { $over } emojis de trop pour ce pack.
+}
+packs-import-trim = Laisser le surplus de côté
+packs-import-skipped = { $count ->
+    [one] { $count } fichier ignoré : ce n’est pas une image.
+   *[other] { $count } fichiers ignorés : ce ne sont pas des images.
+}
+packs-import-cut = Seules les { $max } premières images ont été prises.
+packs-import-bad-zip = Un zip n’a pas pu être ouvert, ou il est trop volumineux.
+packs-import-empty = Aucune image trouvée ici.
+packs-import-hint = Sélectionnez un emoji pour le renommer ou le recadrer.
+packs-import-crop = Recadrer
+packs-import-uncrop = Annuler le recadrage
+packs-import-remove = Retirer
+packs-import-renamed = Ce nom était déjà pris, un numéro a donc été ajouté.
+packs-import-wide = Cette image est très large ou très haute, elle risque de paraître petite.
+packs-import-duplicate = Deux emojis ne peuvent pas porter le même nom.
+packs-import-unreadable = Impossible de lire cette image.
+packs-import-too-large = Cette image est trop grande.
+packs-import-too-long = Cette animation compte trop d’images.
+packs-import-too-big = Dépasse encore 256 Ko après réduction. Essayez de la recadrer.
+packs-import-left-out = { $count ->
+    [one] { $count } image est inutilisable et sera laissée de côté.
+   *[other] { $count } images sont inutilisables et seront laissées de côté.
+}
+packs-retry = { $count ->
+    [one] Réessayer { $count } envoi
+   *[other] Réessayer { $count } envois
+}
+packs-upload-partial = { $failed } emojis sur { $total } n’ont pas été envoyés. Les autres sont enregistrés ici : réessayez pour terminer le pack.

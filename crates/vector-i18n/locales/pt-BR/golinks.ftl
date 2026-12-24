@@ -5,7 +5,7 @@
 golink-broken = Link quebrado
 golink-broken-tip = Este link está quebrado ou incompleto
 golink-unknown-community = Comunidade desconhecida
-golink-unknown-community-tip = Uma comunidade da qual você não participa
+golink-unknown-community-tip = Uma comunidade da qual você não faz parte
 golink-unknown-channel = Canal desconhecido
 golink-unknown-channel-tip = Um canal que não está disponível para você
 # Stands in for a channel with no name.

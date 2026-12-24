@@ -60,7 +60,7 @@ msg-delete-limited-text = Acest mesaj nu poate fi eliminat complet de pe relee d
 
 msg-hide-title = Ascunzi acest mesaj?
 
-msg-hide-text = Ascunde definitiv acest mesaj pentru toți din comunitate. Acțiunea nu poate fi anulată.
+msg-hide-text = Mesajul va fi ascuns definitiv pentru toată comunitatea. Acțiunea nu poate fi anulată.
 
 msg-hide-failed = Ascunderea a eșuat
 
@@ -88,15 +88,15 @@ msg-saved-to = Salvat în { $folder }
 
 msg-file-gone = Acest fișier nu mai este pe acest dispozitiv
 
-msg-apk-allow-source = Android are nevoie mai întâi de permisiunea ta: activează „Allow from this source”, apoi atinge din nou fișierul
+msg-apk-allow-source = Android are nevoie mai întâi de permisiunea ta: activează „Permite din această sursă”, apoi atinge din nou fișierul
 
 msg-jump-unshown = Acel mesaj nu poate fi afișat
 
-msg-jump-not-local = Acel mesaj nu se află în istoricul tău local
+msg-jump-not-local = Acel mesaj nu este pe acest dispozitiv
 
 msg-bar-retry-why = Reîncearcă trimiterea. { $why }
 
-msg-bar-delete-failed = Șterge mesajul eșuat
+msg-bar-delete-failed = Șterge mesajul netrimis
 
 msg-bar-react = Adaugă reacție
 
@@ -108,17 +108,17 @@ msg-bar-hide = Ascunde mesajul
 
 msg-dissolves-in = Mesajul dispare în { $left }
 
-msg-dissolving = Se dizolvă...
+msg-dissolving = Dispare...
 
 invite-card-title = Invitație în comunitate
 
 invite-card-unavailable = Invitație indisponibilă
 
-invite-card-unavailable-text = Această invitație nu a putut fi încărcată — poate fi revocată sau expirată.
+invite-card-unavailable-text = Această invitație nu a putut fi încărcată: poate a fost revocată sau a expirat.
 
 invite-card-open = Deschide
 
-invite-card-join = Alătură-te
+invite-card-join = Intră
 
 preview-divider = Separator
 
@@ -126,7 +126,7 @@ preview-codeblock = Bloc de cod
 
 preview-codeblock-named = Bloc de cod { $name }
 
-msg-react-not-yours = Nu poți revoca o reacție care nu este a ta
+msg-react-not-yours = Nu poți retrage o reacție care nu e a ta
 
 edit-history-title = Istoricul editărilor
 
@@ -142,13 +142,13 @@ clip-prepare-failed = Fișierul nu a putut fi pregătit: { $error }
 
 clip-no-cache = Niciun folder cache
 
-clip-rejected = Clipboardul a respins referințele de fișiere
+clip-rejected = Clipboardul nu a acceptat fișierul
 
 clip-open-failed = Clipboardul nu a putut fi deschis: { $error }
 
 clip-write-failed = Scrierea în clipboard a eșuat: { $error }
 
-clip-unsupported = Copierea fișierelor în clipboard nu este încă acceptată pe această platformă
+clip-unsupported = Pe acest sistem nu se pot copia încă fișiere în clipboard
 
 msg-edited-tip = Apasă pentru a vedea istoricul editărilor
 

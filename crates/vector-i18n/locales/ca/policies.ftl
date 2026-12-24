@@ -25,7 +25,7 @@ policies-save-failed = No s’ha pogut desar la política
 
 ## La llista de polítiques
 
-policies-builtin = Valors predeterminats de Vector
+policies-builtin = Regles de Vector
 policies-builtin-running = Vigilant onades d’atacs massius · activa
 policies-builtin-replaced = Substituïda per la teva pròpia versió a continuació.
 policies-inspect = Mira les regles

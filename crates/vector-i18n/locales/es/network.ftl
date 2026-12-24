@@ -14,6 +14,8 @@ outside-browser-text = Se carga fuera de { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Se carga fuera de la red en uso.<br><br>{ $url }
 outside-browser-open = Abrir
 outside-browser-copy = Copiar enlace
+link-request-title = ¿Abrir este enlace?
+link-request-warning = Aún no has aceptado a esta persona. Ábrelo solo si te fías de ella.
 network-relays-unreachable = { $count ->
     [one] No se pudo conectar con tu relé, puede que falten mensajes nuevos
     [many] No se pudo conectar con ninguno de tus { $count } de relés, puede que falten mensajes nuevos

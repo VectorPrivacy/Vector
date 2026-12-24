@@ -1,9 +1,9 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = O Vector não conseguiu alcançar este servidor recentemente. Os envios são roteados para outro lugar até ele responder de novo.
-server-notice-maxed = Um limite neste servidor foi atingido. Os envios são roteados para outro lugar até ele liberar.
+server-notice-offline = O Vector não conseguiu acessar este servidor recentemente. Os envios vão para outro servidor até ele voltar a responder.
+server-notice-maxed = Um limite deste servidor foi atingido. Os envios vão para outro servidor até voltar a ter espaço.
 server-notice-no-access = Este servidor não aceita envios da sua conta.
-server-notice-disabled = Desativado — os envios não são roteados para cá.
+server-notice-disabled = Desativado: nenhum arquivo é enviado para cá.
 server-remove = Remover
 server-add-failed = Não foi possível adicionar o servidor
 server-disable = Desativar
@@ -47,13 +47,13 @@ server-resets = reinicia às 00:00 UTC
 server-caps-title = O que aprendemos
 server-caps-blurb = Este servidor não diz o que aceita, então o Vector aprende conforme você envia: o maior arquivo que ele já aceitou de cada tipo e os tipos que recusou. Os envios são roteados automaticamente para o servidor mais adequado.
 server-caps-loading = Carregando…
-server-caps-error = Não foi possível carregar os dados de capacidade.
-server-caps-none = Ainda não há dados de capacidade. O Vector aprende os limites de tipo e tamanho de arquivo de cada servidor conforme você envia arquivos.
+server-caps-error = Não foi possível carregar o que cada servidor aceita.
+server-caps-none = Ainda não há dados. O Vector aprende os limites de tipo e tamanho de arquivo de cada servidor conforme você envia arquivos.
 server-caps-accepts = Aceita
-server-caps-limited = Limitado por tamanho
+server-caps-limited = Com limite de tamanho
 server-caps-rejects = Recusa
 server-cap-encrypted = Criptografado
-    .tip = Testado com dados de chat criptografados
+    .tip = Testado com dados de conversa criptografados
 server-cap-public = Público
     .tip = Testado com envios públicos (avatar, banner etc.)
 # $size is a file size, like "25 MB".

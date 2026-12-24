@@ -22,25 +22,25 @@ call-ended-missed = Chamada perdida
 call-ended-connect-failed = Não foi possível conectar
 call-ended-disconnected = Conexão perdida
 call-ended-audio-failed = Microfone indisponível
-call-ended-send-failed = Não foi possível alcançar os relays
+call-ended-send-failed = Não foi possível acessar os relays
 call-ended-elsewhere = Atendida em outro dispositivo
 
 ## Controls
 
 call-mic-off = O acesso ao microfone está desativado
 call-mic-denied-muted = Você está no mudo: o Vector não tem acesso ao seu microfone.
-call-no-video = A pessoa não pode receber vídeo deste dispositivo
+call-no-video = Essa pessoa não consegue receber vídeo deste dispositivo
 call-camera-failed = Não foi possível abrir a câmera
 call-screen-failed = Não foi possível compartilhar a tela
 call-not-in-call = Fora de uma chamada
 
 ## Asking for the microphone, where the system refused it.
 
-call-mic-access-title = Acesso ao Microfone
-call-mic-access-text-macos = O Vector não tem acesso ao seu microfone. Permita em Ajustes do Sistema → Privacidade e Segurança → Microfone e tente de novo.
+call-mic-access-title = Acesso ao microfone
+call-mic-access-text-macos = O Vector não tem acesso ao seu microfone. Permita em Ajustes do sistema → Privacidade e Segurança → Microfone e tente de novo.
 call-mic-access-text-windows = O Vector não tem acesso ao seu microfone. Permita em Configurações → Privacidade → Microfone e tente de novo.
 call-mic-access-text-other = O Vector não tem acesso ao seu microfone. Permita nas configurações de apps do seu dispositivo e tente de novo.
-call-mic-open-settings = Abrir Configurações
+call-mic-open-settings = Abrir configurações
 call-mute = Silenciar microfone
 call-unmute = Ativar microfone
 call-hang-up = Desligar
@@ -61,6 +61,7 @@ call-quality-excellent = Excelente
 call-quality-good = Boa
 call-quality-fair = Razoável
 call-quality-poor = Ruim
+call-weak-connection = A conexão está lenta ou perdendo pacotes
 
 ## The connection panel. Section headings are shown in capitals.
 
@@ -78,7 +79,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = via relay
 call-direct = direta
 call-lost = Áudio perdido
-    .tip = Momentos que o alto-falante precisou preencher porque o áudio chegou atrasado ou não chegou
+    .tip = Momentos que precisaram ser preenchidos porque o áudio chegou atrasado ou não chegou
 call-lost-none = nenhum
 call-lost-under-one = menos de 1%
 call-bitrate = Taxa de bits
@@ -144,6 +145,8 @@ call-window-change = Alterar…
 # Whether the shared window's sound goes with it.
 call-sound = Som
 call-sound-sharing = Compartilhando
+call-share-window-audio = Compartilhar o áudio da janela
+call-share-system-audio = Compartilhar o áudio do sistema
 call-sound-not-shared = Não compartilhado
 call-sound-permission = Permissão do sistema necessária
 call-sound-unavailable = Não disponível nesta janela
@@ -153,6 +156,8 @@ call-their-screen = Tela da pessoa
 ## Choosing what to share
 
 call-share-unavailable = O compartilhamento de tela não está disponível neste sistema
+call-share-needs-portal = Para compartilhar a tela neste ambiente, é preciso ter PipeWire e xdg-desktop-portal
+call-share-desktop-asks = O sistema vai perguntar qual tela ou janela você quer compartilhar.
 call-share-entire-screen = Tela inteira
 # $number counts the screens from 1.
 call-share-screen = Tela { $number }

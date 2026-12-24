@@ -115,6 +115,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             media.clips.insert(att.id.clone(), media::Streaming::Opening);
             media.clip_queue.push((m.id.clone(), att.id.clone(), false));
         }
+        if ready {
+            media.auto_arrived(&att.id);
+        }
         ready |= live.is_some();
         let auto = media.auto_download.on
             && !streams
@@ -122,13 +125,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             && !ctx.held
             && !unsent
             && failed.is_none()
-            && !media.auto_fired.contains(&att.id)
             && att.size > 0
-            && att.size <= media.auto_download.limit;
-        if auto {
-            media.auto_fired.insert(att.id.clone());
-            media.auto_queue.push((ctx.chat.id.clone(), m.id.clone(), att.id.clone()));
-        }
+            && att.size <= media.auto_download.limit
+            && media.want_auto(&ctx.chat.id, &m.id, &att.id);
         let downloading =
             media.transfers.contains_key(&att.id) || media.started.contains(&att.id) || auto;
         let phase = if ready {

@@ -9,7 +9,7 @@ moderation-title = Modération
 # Stands in for a community with no name
 moderation-unnamed = Communauté
 # $epoch is the community's key generation, a number.
-moderation-epoch = Époque { $epoch }
+moderation-epoch = Version des clés { $epoch }
 moderation-close = Fermer
 moderation-tab-members = Membres
 moderation-tab-policies = Politiques
@@ -38,10 +38,10 @@ moderation-raid = { $count ->
    *[other] Raid : { $count } comptes signalés.
 }
 # $count is how many accounts posted the same thing, $sample the start of what they posted.
-moderation-raid-cohort = { $count } ont publié « { $sample } ».
+moderation-raid-cohort = { $count } ont écrit « { $sample } ».
 # $count is how many joined, $span how close together, such as 3m.
-moderation-raid-burst = { $count } ont rejoint à { $span } d’intervalle.
-moderation-raid-unticked = Ils sont décochés au départ : ce sont eux qui seront retirés.
+moderation-raid-burst = { $count } ont rejoint en l’espace de { $span }.
+moderation-raid-unticked = Ils apparaissent décochés : ce sont les comptes qui seront retirés.
 moderation-publishing = Publication en cours. Laissez ceci ouvert jusqu’à la fin.
 
 ## Counts across the top, shown in capitals
@@ -56,7 +56,7 @@ moderation-stat-flagged = Signalés
 moderation-filter-all = Tout le monde
 moderation-filter-removing = Retirés
 moderation-filter-staying = Conservés
-moderation-kept-note = Tout le monde est conservé par défaut. Décochez quelqu’un pour le couper à la prochaine rotation.
+moderation-kept-note = Par défaut, tout le monde reste. Décochez quelqu’un pour qu’il perde l’accès au prochain renouvellement des clés.
 moderation-no-match = Aucun membre ne correspond.
 # A member's protection, when the reason isn't given
 moderation-protected = Protégé
@@ -96,16 +96,15 @@ moderation-revoke = { $count ->
 }
 moderation-no-invites = Aucun lien d’invitation
 # $count is how many members are being removed.
-moderation-remove-rotate = Retirer { $count } et renouveler
+moderation-remove-rotate = Retirer { $count } et renouveler les clés
 moderation-rotate = Renouveler les clés
 # $count is how many members are being banned.
-moderation-ban-rotate-count = Bannir { $count } et renouveler
-moderation-ban-rotate = Bannir et renouveler
+moderation-ban-rotate-count = Bannir { $count } et renouveler les clés
+moderation-ban-rotate = Bannir et renouveler les clés
 # $max is the most the banlist holds, $room how many places are left.
 moderation-banlist-full = { $room ->
-    [one] La liste des bannis contient { $max } entrées ; il ne reste que { $room } place. Renouvelez plutôt : il n’y a pas de plafond.
-    [many] La liste des bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
-   *[other] La liste des bannis contient { $max } entrées ; il ne reste que { $room } places. Renouvelez plutôt : il n’y a pas de plafond.
+    [one] La liste des bannis contient { $max } places au maximum et il n’en reste que { $room }. Renouvelez plutôt les clés : il n’y a pas de limite.
+   *[other] La liste des bannis contient { $max } places au maximum et il n’en reste que { $room }. Renouvelez plutôt les clés : il n’y a pas de limite.
 }
 
 ## Confirming an action
@@ -113,33 +112,29 @@ moderation-banlist-full = { $room ->
 moderation-revoke-title = Révoquer tous les liens d’invitation
 # $count is how many public invite links there are.
 moderation-revoke-text = { $count ->
-    [one] Retirer le lien d’invitation public ? Quiconque le détient ne peut plus rejoindre. Les membres existants ne sont pas affectés.
-    [many] Retirer les { $count } liens d’invitation publics ? Quiconque en détient un ne peut plus rejoindre. Les membres existants ne sont pas affectés.
-   *[other] Retirer les { $count } liens d’invitation publics ? Quiconque en détient un ne peut plus rejoindre. Les membres existants ne sont pas affectés.
+    [one] Révoquer le lien d’invitation public ? Les personnes qui l’ont ne pourront plus rejoindre. Rien ne change pour les membres actuels.
+   *[other] Révoquer les { $count } liens d’invitation publics ? Les personnes qui en ont un ne pourront plus rejoindre. Rien ne change pour les membres actuels.
 }
-moderation-remove-title = Retirer des membres et renouveler
+moderation-remove-title = Retirer des membres et renouveler les clés
 # $count is how many members are removed, $kept how many remain.
 moderation-remove-text = { $count ->
-    [one] Retirer { $count } membre de la communauté, puis créer une nouvelle époque que seuls les { $kept } restants peuvent suivre. Il est retiré de la liste des membres de chacun et perd l’accès, sans être banni.
-    [many] Retirer { $count } membres de la communauté, puis créer une nouvelle époque que seuls les { $kept } restants peuvent suivre. Ils sont retirés de la liste des membres de chacun et perdent l’accès, sans être bannis.
-   *[other] Retirer { $count } membres de la communauté, puis créer une nouvelle époque que seuls les { $kept } restants peuvent suivre. Ils sont retirés de la liste des membres de chacun et perdent l’accès, sans être bannis.
+    [one] { $count } membre est retiré de la communauté et les clés sont renouvelées : seules les { $kept } personnes restantes pourront continuer à lire. Il disparaît de la liste des membres et perd l’accès, sans être banni.
+   *[other] { $count } membres sont retirés de la communauté et les clés sont renouvelées : seules les { $kept } personnes restantes pourront continuer à lire. Ils disparaissent de la liste des membres et perdent l’accès, sans être bannis.
 }
 # $count is how many members are removed.
-moderation-remove-slow = Cela publie un retrait par membre, donc { $count } prendront un certain temps.
+moderation-remove-slow = Il faut publier un retrait par membre : avec { $count }, cela prendra un moment.
 moderation-rotate-title = Renouveler les clés
-moderation-rotate-text = Crée une nouvelle époque pour tous ceux qui sont actuellement dans la communauté. À utiliser quand un lien d’invitation a fuité mais que tous les membres sont légitimes.
+moderation-rotate-text = Renouvelle les clés pour tous les membres actuels. À utiliser si un lien d’invitation a fuité mais que tous les membres sont de confiance.
 # $count is how many invite links still work.
 moderation-links-live = { $count ->
-    [one] 1 lien d’invitation est encore actif. Quiconque le détient peut revenir juste après. Révoquez-le d’abord.
-    [many] { $count } liens d’invitation sont encore actifs. Quiconque en détient un peut revenir juste après. Révoquez-les d’abord.
-   *[other] { $count } liens d’invitation sont encore actifs. Quiconque en détient un peut revenir juste après. Révoquez-les d’abord.
+    [one] Il reste 1 lien d’invitation actif. Les personnes qui l’ont pourront revenir juste après. Révoquez-le d’abord.
+   *[other] Il reste { $count } liens d’invitation actifs. Les personnes qui en ont un pourront revenir juste après. Révoquez-les d’abord.
 }
-moderation-ban-title = Bannir et renouveler
+moderation-ban-title = Bannir et renouveler les clés
 # $count is how many members are banned.
 moderation-ban-text = { $count ->
-    [one] Bannir { $count } membre et renouveler les clés autour de lui. Il est ajouté à la liste des bannis, privé de tout rôle, et ne peut pas revenir tant qu’il n’est pas débanni.
-    [many] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste des bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
-   *[other] Bannir { $count } membres et renouveler les clés autour d’eux. Ils sont ajoutés à la liste des bannis, privés de tout rôle, et ne peuvent pas revenir tant qu’ils ne sont pas débannis.
+    [one] { $count } membre est banni et les clés sont renouvelées sans lui. Il est ajouté à la liste des bannis, perd tous ses rôles et ne pourra pas revenir tant que son bannissement n’est pas levé.
+   *[other] { $count } membres sont bannis et les clés sont renouvelées sans eux. Ils sont ajoutés à la liste des bannis, perdent tous leurs rôles et ne pourront pas revenir tant que leur bannissement n’est pas levé.
 }
 
 ## Progress and results
@@ -166,15 +161,14 @@ moderation-banned = { $count } bannis et clés renouvelées.
 # $count is how many members were removed.
 moderation-removed = { $count } retirés et clés renouvelées.
 # $count is how many members were removed, $refused how many refused it.
-moderation-removed-refused = { $count } retirés et clés renouvelées. { $refused } refusés.
+moderation-removed-refused = { $count } retirés et clés renouvelées. { $refused } n’ont pas pu être retirés.
 moderation-rotated = Clés renouvelées.
 moderation-ban-failed = Impossible de bannir
-moderation-ban-unrotated = Banni, mais les clés n’ont PAS été renouvelées
+moderation-ban-unrotated = Bannissement appliqué, mais les clés n’ont PAS été renouvelées
 # $count is how many were banned.
 moderation-ban-unrotated-text = { $count ->
-    [one] Le compte ({ $count }) est banni et ne peut pas publier. Il détient encore la clé actuelle et peut LIRE tant qu’un renouvellement n’a pas eu lieu. Utilisez Renouveler les clés pour terminer.
-    [many] Les { $count } comptes sont bannis et ne peuvent pas publier. Ils détiennent encore la clé actuelle et peuvent LIRE tant qu’un renouvellement n’a pas eu lieu. Utilisez Renouveler les clés pour terminer.
-   *[other] Les { $count } comptes sont bannis et ne peuvent pas publier. Ils détiennent encore la clé actuelle et peuvent LIRE tant qu’un renouvellement n’a pas eu lieu. Utilisez Renouveler les clés pour terminer.
+    [one] Le compte ({ $count }) est banni et ne peut pas écrire, mais il a encore la clé actuelle et peut LIRE tant que les clés ne sont pas renouvelées. Utilisez « Renouveler les clés » pour terminer.
+   *[other] Les { $count } comptes sont bannis et ne peuvent pas écrire, mais ils ont encore la clé actuelle et peuvent LIRE tant que les clés ne sont pas renouvelées. Utilisez « Renouveler les clés » pour terminer.
 }
 moderation-remove-failed = Impossible de terminer le retrait
 moderation-no-data = Aucune donnée de modération.

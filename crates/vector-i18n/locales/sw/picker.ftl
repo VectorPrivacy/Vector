@@ -1,6 +1,5 @@
 ### sw: machine-drafted, awaiting review by native speakers.
 picker-emoji = Emoji
-picker-search-results = Matokeo ya Utafutaji
 picker-recently-used = Zilizotumika Hivi Karibuni
 picker-emojis = Emoji
 picker-search-emojis = Tafuta Emoji...

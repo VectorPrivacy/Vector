@@ -4,7 +4,7 @@
 
 moderation-title = Moderación
 moderation-unnamed = Comunidad
-moderation-epoch = Época { $epoch }
+moderation-epoch = Versión de claves { $epoch }
 moderation-close = Cerrar
 moderation-tab-members = Miembros
 moderation-tab-policies = Políticas
@@ -26,9 +26,9 @@ moderation-raid = { $count ->
     [many] Raid: { $count } de cuentas marcadas.
    *[other] Raid: { $count } cuentas marcadas.
 }
-moderation-raid-cohort = { $count } publicaron “{ $sample }”.
-moderation-raid-burst = { $count } se unieron con menos de { $span } entre sí.
-moderation-raid-unticked = Empiezan sin marcar, así que son los que se van a eliminar.
+moderation-raid-cohort = { $count } han escrito «{ $sample }».
+moderation-raid-burst = { $count } se unieron con menos de { $span } de diferencia.
+moderation-raid-unticked = Aparecen sin marcar: son las cuentas que se van a eliminar.
 moderation-publishing = Publicando. Deja esto abierto hasta que termine.
 
 ## Counts across the top
@@ -41,16 +41,16 @@ moderation-stat-flagged = Marcados
 ## The member list
 
 moderation-filter-all = Todos
-moderation-filter-removing = Eliminando
+moderation-filter-removing = Salen
 moderation-filter-staying = Se quedan
-moderation-kept-note = Todos se conservan por defecto. Desmarca a alguien para apartarlo en la próxima rotación.
+moderation-kept-note = Por defecto se quedan todos. Desmarca a alguien para que pierda el acceso la próxima vez que se renueven las claves.
 moderation-no-match = Ningún miembro coincide.
 moderation-protected = Protegido
 moderation-badge-owner = Propietario
 moderation-badge-you = Tú
 moderation-badge-staff = Equipo
 moderation-badge-regular = Habitual
-moderation-badge-check = Revisar
+moderation-badge-check = Por revisar
 moderation-meta-here = aquí desde hace <b>{ $age }</b>
 moderation-meta-age-unknown = antigüedad desconocida
 moderation-meta-messages = { $count ->
@@ -64,7 +64,7 @@ moderation-meta-via = vía { $label }
 ## The footer
 
 moderation-staying = <b>{ $count }</b> se quedan
-moderation-removing = <b>{ $count }</b> se eliminan
+moderation-removing = <b>{ $count }</b> salen
 moderation-banlist = lista de baneos { $count }/{ $max }
 moderation-revoke = { $count ->
     [one] Revocar { $count } invitación
@@ -72,43 +72,38 @@ moderation-revoke = { $count ->
    *[other] Revocar { $count } invitaciones
 }
 moderation-no-invites = Sin enlaces de invitación
-moderation-remove-rotate = Eliminar { $count } y rotar
-moderation-rotate = Rotar claves
-moderation-ban-rotate-count = Banear { $count } y rotar
-moderation-ban-rotate = Banear y rotar
+moderation-remove-rotate = Eliminar { $count } y renovar claves
+moderation-rotate = Renovar claves
+moderation-ban-rotate-count = Banear { $count } y renovar claves
+moderation-ban-rotate = Banear y renovar claves
 moderation-banlist-full = { $room ->
-    [one] La lista de baneos admite { $max }; solo queda { $room } hueco. Mejor rota: no tiene límite.
-    [many] La lista de baneos admite { $max }; solo quedan { $room } de huecos. Mejor rota: no tiene límite.
-   *[other] La lista de baneos admite { $max }; solo quedan { $room } huecos. Mejor rota: no tiene límite.
+    [one] En la lista de baneos caben { $max } y solo queda { $room } hueco. Mejor renueva las claves: ahí no hay límite.
+   *[other] En la lista de baneos caben { $max } y solo quedan { $room } huecos. Mejor renueva las claves: ahí no hay límite.
 }
 
 ## Confirming an action
 
 moderation-revoke-title = Revocar todos los enlaces de invitación
 moderation-revoke-text = { $count ->
-    [one] ¿Retirar el enlace de invitación público? Quien lo tenga ya no podrá unirse. Los miembros actuales no se ven afectados.
-    [many] ¿Retirar los { $count } de enlaces de invitación públicos? Quien tenga uno ya no podrá unirse. Los miembros actuales no se ven afectados.
-   *[other] ¿Retirar los { $count } enlaces de invitación públicos? Quien tenga uno ya no podrá unirse. Los miembros actuales no se ven afectados.
+    [one] ¿Revocar el enlace público de invitación? Quien lo tenga ya no podrá unirse. A los miembros actuales no les afecta.
+   *[other] ¿Revocar los { $count } enlaces públicos de invitación? Quien tenga uno ya no podrá unirse. A los miembros actuales no les afecta.
 }
-moderation-remove-title = Eliminar miembros y rotar
+moderation-remove-title = Eliminar miembros y renovar claves
 moderation-remove-text = { $count ->
-    [one] Eliminar a { $count } miembro de la comunidad y luego crear una época nueva que solo puedan seguir los { $kept } restantes. Se quita de la lista de miembros de todos y pierde el acceso, sin ser baneado.
-    [many] Eliminar a { $count } de miembros de la comunidad y luego crear una época nueva que solo puedan seguir los { $kept } restantes. Se quitan de la lista de miembros de todos y pierden el acceso, sin ser baneados.
-   *[other] Eliminar a { $count } miembros de la comunidad y luego crear una época nueva que solo puedan seguir los { $kept } restantes. Se quitan de la lista de miembros de todos y pierden el acceso, sin ser baneados.
+    [one] Se elimina a { $count } miembro de la comunidad y se renuevan las claves, de modo que solo las { $kept } personas restantes pueden seguir leyendo. Desaparece de la lista de miembros y pierde el acceso, pero no queda baneado.
+   *[other] Se elimina a { $count } miembros de la comunidad y se renuevan las claves, de modo que solo las { $kept } personas restantes pueden seguir leyendo. Desaparecen de la lista de miembros y pierden el acceso, pero no quedan baneados.
 }
-moderation-remove-slow = Esto publica una eliminación por miembro, así que { $count } tardarán un rato.
-moderation-rotate-title = Rotar claves
-moderation-rotate-text = Crea una época nueva para todos los que están ahora en la comunidad. Úsalo cuando un enlace de invitación se filtró pero los miembros son todos auténticos.
+moderation-remove-slow = Hay que publicar una eliminación por miembro, así que con { $count } tardará un rato.
+moderation-rotate-title = Renovar claves
+moderation-rotate-text = Renueva las claves para todos los miembros actuales. Úsalo si se ha filtrado un enlace de invitación, pero todos los miembros son de fiar.
 moderation-links-live = { $count ->
-    [one] 1 enlace de invitación sigue activo. Quien lo tenga puede volver a unirse justo después. Revócalo primero.
-    [many] { $count } de enlaces de invitación siguen activos. Quien tenga uno puede volver a unirse justo después. Revócalos primero.
-   *[other] { $count } enlaces de invitación siguen activos. Quien tenga uno puede volver a unirse justo después. Revócalos primero.
+    [one] Queda 1 enlace de invitación activo. Quien lo tenga puede volver a entrar justo después de esto. Revócalo antes.
+   *[other] Quedan { $count } enlaces de invitación activos. Quien tenga uno puede volver a entrar justo después de esto. Revócalos antes.
 }
-moderation-ban-title = Banear y rotar
+moderation-ban-title = Banear y renovar claves
 moderation-ban-text = { $count ->
-    [one] Banear a { $count } miembro y rotar las claves a su alrededor. Se añade a la lista de baneos, pierde cualquier rol y no puede volver a unirse hasta que se le quite el baneo.
-    [many] Banear a { $count } de miembros y rotar las claves a su alrededor. Se añaden a la lista de baneos, pierden cualquier rol y no pueden volver a unirse hasta que se les quite el baneo.
-   *[other] Banear a { $count } miembros y rotar las claves a su alrededor. Se añaden a la lista de baneos, pierden cualquier rol y no pueden volver a unirse hasta que se les quite el baneo.
+    [one] Se banea a { $count } miembro y se renuevan las claves sin incluirlo. Pasa a la lista de baneos, pierde todos sus roles y no puede volver a entrar hasta que se le quite el baneo.
+   *[other] Se banea a { $count } miembros y se renuevan las claves sin incluirlos. Pasan a la lista de baneos, pierden todos sus roles y no pueden volver a entrar hasta que se les quite el baneo.
 }
 
 ## Progress and results
@@ -123,18 +118,17 @@ moderation-revoked-some = { $count } revocados, { $failed } fallaron
 moderation-revoke-failed = No se pudo revocar
 moderation-banning = Baneando { $count }…
 moderation-removing-progress = Eliminando { $done }/{ $total }
-moderation-removing-percent = { $percent }% — deja esto abierto hasta que termine.
-moderation-rotating = Rotando claves…
-moderation-banned = { $count } baneados y claves rotadas.
-moderation-removed = { $count } eliminados y claves rotadas.
-moderation-removed-refused = { $count } eliminados y claves rotadas. { $refused } lo rechazaron.
-moderation-rotated = Claves rotadas.
+moderation-removing-percent = { $percent } % — deja esto abierto hasta que termine.
+moderation-rotating = Renovando claves…
+moderation-banned = { $count } baneados y claves renovadas.
+moderation-removed = { $count } eliminados y claves renovadas.
+moderation-removed-refused = { $count } eliminados y claves renovadas. { $refused } no se pudieron eliminar.
+moderation-rotated = Claves renovadas.
 moderation-ban-failed = No se pudo banear
-moderation-ban-unrotated = Baneado, pero las claves NO se rotaron
+moderation-ban-unrotated = Baneo aplicado, pero las claves NO se han renovado
 moderation-ban-unrotated-text = { $count ->
-    [one] La cuenta ({ $count }) está baneada y no puede publicar. Aún tiene la clave actual y puede LEER hasta que se haga una rotación. Usa Rotar claves para terminar.
-    [many] Las { $count } de cuentas están baneadas y no pueden publicar. Aún tienen la clave actual y pueden LEER hasta que se haga una rotación. Usa Rotar claves para terminar.
-   *[other] Las { $count } cuentas están baneadas y no pueden publicar. Aún tienen la clave actual y pueden LEER hasta que se haga una rotación. Usa Rotar claves para terminar.
+    [one] La cuenta ({ $count }) está baneada y no puede escribir, pero aún tiene la clave actual y puede LEER hasta que se renueven las claves. Usa «Renovar claves» para terminar.
+   *[other] Las { $count } cuentas están baneadas y no pueden escribir, pero aún tienen la clave actual y pueden LEER hasta que se renueven las claves. Usa «Renovar claves» para terminar.
 }
 moderation-remove-failed = No se pudo completar la eliminación
 moderation-no-data = Sin datos de moderación.

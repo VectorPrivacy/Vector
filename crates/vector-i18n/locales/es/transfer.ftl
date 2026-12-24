@@ -17,7 +17,7 @@ transfer-pick-lead = En tu dispositivo con la sesión iniciada, abre Ajustes y e
 transfer-scan = Escanear código QR
 transfer-text-instead = Usar un código de texto
 transfer-scan-other-instead = Escanear el otro dispositivo
-transfer-scan-instead = Escanear en su lugar
+transfer-scan-instead = Mejor escanear
 
 transfer-unnamed = Cuenta sin nombre
 transfer-code-lead-send = En el dispositivo nuevo, toca Iniciar sesión, luego Iniciar sesión con otro dispositivo, y escanea esto o escribe el código.
@@ -56,7 +56,7 @@ transfer-try-again = Reintentar
 transfer-stopped-early = La transferencia se detuvo antes de empezar
 transfer-ended = La transferencia ha terminado
 transfer-stopped = La transferencia se detuvo.
-transfer-arrival-expired = La cuenta que llegó ha caducado. Empieza de nuevo.
+transfer-arrival-expired = El envío de la cuenta ha caducado. Empieza de nuevo.
 transfer-finish-failed = No se pudo terminar de iniciar sesión: { $error }
 
 transfer-not-waiting = La transferencia ya no está esperando aprobación

@@ -12,6 +12,7 @@ use gpui::prelude::*;
 use gpui::{AnimationExt, AnyElement, App, FontWeight, SharedString, Window, div, px, svg};
 use crate::pic::img;
 use serde_json::Value;
+use vector_core::types::{Attachment, Message};
 
 use crate::data::Store;
 use crate::inline::{Atom, Kind, Look, inline};
@@ -84,6 +85,30 @@ impl Pin {
         Some(Self { id, content, ms: v["ms"].as_u64().unwrap_or(0), files, media, jumpable: false, emoji })
     }
 
+    /// A DM pin of a message this device holds.
+    pub fn from_message(m: &Message) -> Self {
+        let files: Vec<(String, String)> = m
+            .attachments
+            .iter()
+            .map(|a| {
+                let name = if a.name.is_empty() { a.extension.clone() } else { a.name.clone() };
+                (name, a.extension.to_ascii_lowercase())
+            })
+            .collect();
+        let media = files.first().and_then(|(_, ext)| match crate::data::file_type(ext).0 {
+            "image" => Some("image"),
+            "video" => Some("video"),
+            _ => None,
+        });
+        Self { id: m.id.clone(), content: m.content.clone(), ms: m.at, files, media, jumpable: true, emoji: m.emoji_tags.clone() }
+    }
+
+    /// A DM pin whose message hasn't reached this device.
+    pub fn absent(id: String, pinned_ms: u64) -> Self {
+        let content = crate::t::pins_absent().to_string();
+        Self { id, content, ms: pinned_ms, files: Vec::new(), media: None, jumpable: false, emoji: Vec::new() }
+    }
+
     fn lines(&self) -> usize {
         self.content.lines().filter(|l| !l.trim().is_empty()).count()
     }
@@ -91,6 +116,7 @@ impl Pin {
 
 #[derive(Default)]
 pub struct Pins {
+    /// Empty for a DM, whose `channel` is then the other person.
     pub community: String,
     /// The channel these pins are for; a different open chat shows none of it.
     pub channel: String,
@@ -103,6 +129,8 @@ pub struct Pins {
     pub shown: HashMap<String, bool>,
     /// Decrypted previews of media pins, by rumor id.
     pub previews: HashMap<String, PathBuf>,
+    /// A DM pin's downloaded file, by rumor id.
+    pub local: HashMap<String, Attachment>,
     /// Rows whose one-line preview is cut, as last laid out.
     pub clips: Rc<RefCell<HashMap<String, Rc<Cell<bool>>>>>,
 }
@@ -114,6 +142,11 @@ impl Pins {
             return None;
         }
         self.shown.get(chat).copied().unwrap_or(false).then_some(self.open)
+    }
+
+    /// The Community whose names a pin's mentions resolve in.
+    fn scope(&self) -> Option<&str> {
+        Some(self.community.as_str()).filter(|c| !c.is_empty())
     }
 
     pub fn pinned(&self, id: &str) -> bool {
@@ -205,7 +238,7 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
     let expanded = pins.expanded.contains(&pin.id);
     let clipped = pins.clip(&pin.id);
     let expandable = clipped.get() || pin.media.is_some() || pin.lines() > 1;
-    let can_open = !pin.files.is_empty() && pin.media.is_none();
+    let can_open = !pin.files.is_empty() && pin.media.is_none() && (!pins.community.is_empty() || pins.local.contains_key(&pin.id));
     let hot = pin.jumpable || expandable;
     let icon = pin.files.first().map(|(_, ext)| crate::data::file_type(ext).0);
 
@@ -266,11 +299,11 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
                 revealed,
                 custom,
                 now: store.now_ms() as f64 / 1000.,
-                mention: Some(&|npub: &str| store.name_in(npub, Some(&pins.community))),
+                mention: Some(&|npub: &str| store.name_in(npub, pins.scope())),
                 tags: &[],
                 mask: Some(&|t: &str| store.stream_mask(t)),
                 colors: &[],
-                go: Some(&|url: &str, look: &crate::inline::Look| crate::golinks::pill(store, url, Some(&pins.community), look)),
+                go: Some(&|url: &str, look: &crate::inline::Look| crate::golinks::pill(store, url, pins.scope(), look)),
             },
         );
         let on_text: crate::inline::OnClick = {
@@ -295,7 +328,7 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
         }
         col.into_any_element()
     } else {
-        let source = store.resolve_mentions(first_line(&pin.content), Some(&pins.community));
+        let source = store.resolve_mentions(first_line(&pin.content), pins.scope());
         let mut atoms = crate::preview::atoms(&source, usize::MAX, &look());
         if let Some(custom) = custom {
             atoms = crate::preview::with_customs(atoms, custom);

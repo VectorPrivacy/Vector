@@ -5,7 +5,7 @@ embed-youtube-removed = Eliminado o puesto en privado en YouTube
 embed-youtube-refused = YouTube no lo reproduce en otras apps
 
 embed-copy = Copiar { $kind }
-embed-copied = { $kind } copiado
+embed-copied = Se copió { $kind }
 embed-note-id = ID de nota
 
 embed-nostr = Nostr
@@ -40,7 +40,7 @@ embed-reply-article = un artículo
 embed-reply-video = un vídeo
 embed-reply-short = un short
 embed-reply-file = un archivo
-embed-reply-live = una transmisión en vivo
+embed-reply-live = un directo
 embed-reply-community = una comunidad
 embed-reply-event = un evento de Nostr
 
@@ -51,15 +51,15 @@ embed-video-memory-play = Hay demasiados archivos multimedia abiertos para repro
 embed-video-downloading = Este vídeo ya se está descargando
 embed-video-too-large = Este vídeo es demasiado grande para reproducirlo en el chat
 embed-video-download-failed = Falló la descarga
-embed-video-server-error = El servidor multimedia devolvió un estado de error
+embed-video-server-error = El servidor multimedia devolvió un error
 embed-video-ended-early = La descarga terminó antes de tiempo
 embed-video-fingerprint = El vídeo no coincide con la huella de la publicación
 embed-video-host-silent = El servidor del vídeo dejó de responder
-embed-video-host-stalled = El servidor del vídeo se detuvo
-embed-video-stopped-loading = El vídeo dejó de cargarse
-embed-video-no-ranges = El servidor del vídeo dejó de responder a los rangos
+embed-video-host-stalled = El servidor del vídeo se quedó parado
+embed-video-stopped-loading = El vídeo dejó de cargar
+embed-video-no-ranges = El servidor del vídeo dejó de responder a mitad
 embed-video-host-status = El servidor del vídeo respondió { $status }
-embed-video-short-range = El servidor del vídeo envió un rango incompleto
+embed-video-short-range = El servidor del vídeo envió datos incompletos
 
 embed-link-preview = Vista previa del enlace
 embed-plays-from = Se reproduce desde { $service }

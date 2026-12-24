@@ -1,6 +1,5 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 picker-emoji = الرموز التعبيرية
-picker-search-results = نتائج البحث
 picker-recently-used = المستخدمة مؤخرًا
 picker-emojis = الرموز التعبيرية
 picker-search-emojis = ابحث عن رموز تعبيرية...

@@ -1,5 +1,4 @@
 picker-emoji = Emoji
-picker-search-results = Výsledky hľadania
 picker-recently-used = Naposledy použité
 picker-emojis = Emoji
 picker-search-emojis = Hľadať emoji...

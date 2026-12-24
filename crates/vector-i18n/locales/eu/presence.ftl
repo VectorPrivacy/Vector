@@ -1,0 +1,142 @@
+### eu: machine-drafted, awaiting review by native speakers.
+
+presence-online = Konektatuta
+
+presence-idle = Kanpoan
+
+presence-dnd = Ez molestatu
+
+presence-invisible = Ikusezina
+
+presence-offline = Deskonektatuta
+
+presence-dnd-hint = Jakinarazpenak eta deiak isilarazten ditu
+
+presence-invisible-hint = Deskonektatuta agertuko zara
+
+presence-status = Zure egoera
+
+presence-device-desktop = Ordenagailua
+
+presence-device-mobile = Mugikorra
+
+presence-device-web = Weba
+
+presence-playing = Jokatzen: { $name }
+
+presence-listening = Entzuten: { $title }
+
+presence-listening-by = Entzuten: { $title } · { $artist }
+
+presence-listening-on = { $service } bidez entzuten
+
+presence-in-voice = { $channel } ahots-kanalean
+
+presence-in-a-voice = Ahots-kanal batean
+
+presence-view-game = Ikusi jokoa
+
+presence-view-on-steam = Ikusi
+
+presence-join-on-steam = Sartu Steam-en
+
+presence-show-track = Erakutsi abestia
+
+presence-play-on = Entzun { $service } zerbitzuan
+
+presence-in-a-call = Dei batean
+
+presence-party = { $count }/{ $max }
+
+presence-join = Sartu
+
+presence-join-full = Beteta
+
+settings-section-presence = Egoera eta jarduera
+    .keys = egoera jarduera konektatuta kanpoan lanpetuta ez molestatu ikusezina jokatzen entzuten musika jokoa puntua
+
+settings-toggle-presence-private = Modu pribatua
+
+settings-toggle-presence-playing-contacts = Erakutsi kontaktuei zertara ari naizen jokatzen
+
+settings-toggle-presence-playing-communities = Erakutsi komunitateei zertara ari naizen jokatzen
+
+settings-toggle-presence-listening-contacts = Erakutsi kontaktuei zer entzuten ari naizen
+
+settings-toggle-presence-listening-communities = Erakutsi komunitateei zer entzuten ari naizen
+
+settings-toggle-presence-voice-contacts = Erakutsi kontaktuei ahots-kanal batean nagoela
+
+settings-toggle-presence-voice-communities = Erakutsi komunitateei ahots-kanal batean nagoela
+
+settings-toggle-presence-dmcall-contacts = Erakutsi kontaktuei dei zuzen batean nagoela
+
+settings-toggle-presence-dmcall-communities = Erakutsi komunitateei dei zuzen batean nagoela
+
+settings-toggle-presence-music-public = Partekatu musika publikoki Nostr-en
+
+settings-toggle-presence-device = Erakutsi zein gailutan nagoen
+
+settings-presence-audience = Nork ikusten du zure egoera
+
+settings-presence-audience-public = Kontaktuek eta komunitateek
+
+settings-presence-audience-private = Kontaktuek bakarrik
+
+settings-presence-doing = Erakutsi zertan ari naizen
+
+settings-presence-contacts = Kontaktuak
+
+settings-presence-communities = Komunitateak
+
+settings-presence-playing = Jokatzen
+
+settings-presence-voice = Ahots-kanalak
+
+settings-presence-dmcall = Dei zuzenak
+
+settings-presence-listening = Entzuten
+
+settings-presence-listening-hint = Musika-aplikazioak bakarrik
+
+settings-presence-playing-hint = Jokoak eta Mini App-ak
+
+settings-presence-voice-hint = Kanalaren izena bertako kideek bakarrik ikusten dute
+
+settings-presence-dmcall-hint = Ez du inoiz esaten norekin
+
+settings-presence-dot-note = Zure egoeraren puntua beti ikusten dute.
+
+settings-help-presence = Nork ikusten du zure egoera
+
+settings-help-presence-text = Zifratuta dago, zuk aukeratutakoek bakarrik ikus dezaten.
+
+settings-help-presence-music = Musika publikoa
+
+settings-help-presence-music-text = Nostr-eko beste aplikazioek entzuten ari zarena erakusten dute, edonork ikusteko moduan.
+
+settings-help-presence-device = Zure gailua
+
+settings-help-presence-device-text = Zure egoera ikus dezaketenei erakusten die ordenagailuan, mugikorrean edo webean zauden. Zuretzat gorde nahi baduzu, desaktibatu.
+
+presence-hide-from = Ezkutatu nire egoera kontu honi
+
+presence-show-to = Erakutsi nire egoera kontu honi
+
+presence-community = Zure egoera hemen
+
+presence-community-show = Ikusgai
+
+presence-community-show-hint = Egoera eta jarduerak
+
+presence-community-dot = Egoera bakarrik
+
+presence-community-dot-hint = Jarduerak ezkutatuta
+
+presence-community-hide = Ezkutatuta
+
+presence-community-hide-hint = Hemen deskonektatuta agertuko zara
+
+presence-failed = Ezin izan da zure egoera aldatu. Saiatu berriro.
+
+core-presence-syncing = Egoeraren ezarpenak sinkronizatzen ari dira oraindik. Saiatu berriro pixka bat barru.

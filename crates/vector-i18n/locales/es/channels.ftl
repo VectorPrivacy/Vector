@@ -21,6 +21,6 @@ channel-private = Canal privado
 channel-private-text = Solo pueden verlo los miembros y roles que dejes entrar.
 channel-private-voice = Solo pueden unirse los miembros y roles que dejes entrar.
 
-channel-placeholder-category = Categoría nueva
+channel-placeholder-category = Nueva categoría
 channel-placeholder-voice = Sala
 channel-placeholder-text = canal-nuevo

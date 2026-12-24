@@ -10,6 +10,7 @@ dialog-close = Fechar
 dialog-open = Abrir
 dialog-rename = Renomear
 dialog-save = Guardar
+dialog-shift-skip = Dica: mantenha Shift premido ao clicar para saltar esta confirmação.
 
 ## The window's title bar
 
@@ -32,7 +33,7 @@ backend-stopped = Serviço interno parado
 copied = Copiado
 copied-link = Ligação copiada
 copied-clipboard = Copiado para a área de transferência
-copied-app-link = Ligação da app copiada
+copied-app-link = Ligação da aplicação copiada
 copy-link = Copiar ligação
 save-failed = Falha ao guardar
 
@@ -121,4 +122,7 @@ community-unnamed = Comunidade
 picker-filter-images = Imagens
 picker-filter-image = Imagem
 picker-filter-audio = Ficheiros de áudio
+picker-filter-program = Programas
 picker-filter-files = Ficheiros
+select-search = Pesquisar
+select-no-match = Sem resultados

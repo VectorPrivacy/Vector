@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] vor { $count } Tag
    *[other] vor { $count } Tagen
 }
+time-ago-weeks = { $count ->
+    [one] vor { $count } Woche
+   *[other] vor { $count } Wochen
+}
 time-ago-months = { $count ->
     [one] vor { $count } Monat
    *[other] vor { $count } Monaten
@@ -54,9 +58,9 @@ time-date-at-zone = { $date } um { $time } { $zone }
 time-picker-title = Zeit
 time-picker-hint = Probiere „tomorrow 5pm“, „next monday“, „dec 25“ oder „in 2 hours“
 time-style-countdown = Countdown
-time-style-since = Zeit seit
-time-style-time = Uhrzeit
+time-style-since = Vergangene Zeit
+time-style-time = Zeit
 time-style-date = Datum
 time-style-date-time = Datum und Uhrzeit
 time-suggest-countdown = Als Countdown anzeigen: { $when }
-time-suggest-local = In der Zeit jedes Einzelnen anzeigen: { $when }
+time-suggest-local = Allen in ihrer Zeitzone anzeigen: { $when }

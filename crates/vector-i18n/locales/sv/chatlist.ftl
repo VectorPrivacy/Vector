@@ -12,17 +12,17 @@ chats-unpin = Lossa
 
 chats-archive = Arkivera
 
-chats-unarchive = Avarkivera
+chats-unarchive = Ta bort från arkivet
 
 chats-block = Blockera
 
 chats-mark-all-read = Markera alla som lästa
 
-chats-unarchived = Chatten avarkiverad
+chats-unarchived = Chatten togs bort från arkivet
 
-chats-archived-toast = Chatten arkiverad
+chats-archived-toast = Chatten arkiverades
 
-chats-archived-hint = Chatten arkiverad. Dra eller scrolla förbi toppen av dina chattar för att hitta den.
+chats-archived-hint = Chatten arkiverades. Dra eller scrolla förbi toppen av chattlistan för att hitta den.
 
 chats-preview-start = Starta en konversation
 
@@ -39,9 +39,9 @@ chats-preview-sending = Skickar...
 
 chats-preview-payment = Skickade en PIVX-betalning
 
-chats-preview-sent = Skickade { $kind }
+chats-preview-sent = Skickade en fil: { $kind }
 
-chats-preview-invite = Community-inbjudan
+chats-preview-invite = Communityinbjudan
 
 chats-preview-mine = Du: { $body }
 
@@ -49,7 +49,7 @@ ago-now = Nu
 
 ago-minutes = { $count } min
 
-ago-hours = { $count } h
+ago-hours = { $count } tim
 
 ago-days = { $count } d
 
@@ -63,17 +63,17 @@ rail-messages = Meddelanden
 
 rail-new-messages = Nya meddelanden
 
-rail-communities = Communityn
+rail-communities = Communities
 
 rail-create-community = Skapa community
 
-rail-expand = Expandera sidofältet
+rail-expand = Visa hela sidofältet
 
 rail-collapse-tip = Fäll ihop sidofältet
 
 rail-collapse = Fäll ihop
 
-rail-set-status = Ange en status
+rail-set-status = Ange status
 
 rail-switch-account = Byt konto
 
@@ -89,13 +89,13 @@ chats-tab-messages = Meddelanden
 
 chats-tab-requests = Förfrågningar
 
-chats-requests-empty = Nya personer som skriver till dig visas här.
+chats-requests-empty = När någon ny skriver till dig hamnar det här.
 
 chats-get-started = Kom igång
 
 chats-get-started-text = Skapa din första privata chatt.
 
-welcome-pick = Välj en konversation för att komma igång
+welcome-pick = Välj en chatt för att komma igång
 
 welcome-title = Välkommen till Vector!
 

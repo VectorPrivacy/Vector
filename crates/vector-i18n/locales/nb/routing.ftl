@@ -1,7 +1,8 @@
+### nb: machine-drafted, awaiting review by native speakers.
 routing-standard = Standard
 routing-in-use = I bruk
 routing-choose = Velg hvordan Vector kobler til.
-routing-missing = Denne versjonen inkluderer ikke { $network }.
+routing-missing = { $network } følger ikke med i denne versjonen.
 routing-direct-note = Kobler direkte til reléer og servere.
 routing-connected = Tilkoblet.
 routing-bootstrapping-at = Starter opp { $percent } % …
@@ -18,16 +19,16 @@ routing-retrying-in = Prøver igjen om { $seconds } s.
 routing-retry-now = Prøv igjen nå
 routing-retry = Prøv igjen
 routing-choose-title = Velg et nettverk
-routing-tor-title = Rut trafikken gjennom Tor
+routing-tor-title = Send trafikken gjennom Tor
 routing-direct-title = Direkte tilkobling
-routing-route-through = Rut trafikken gjennom { $network }
+routing-route-through = Send trafikken gjennom { $network }
 routing-spoken-connected = { $network } er tilkoblet.
 routing-spoken-failed = { $network } kunne ikke starte.
 routing-spoken-connecting = { $network } kobler til.
-routing-visit-tor = Besøk torproject.org
+routing-visit-tor = Gå til torproject.org
 routing-use = Bruk { $network }
 
-routing-tor-external = Bruk Tor som kjører
+routing-tor-external = Bruk Tor som allerede kjører
 routing-save = Lagre
 routing-find = Finn
 routing-port = Port
@@ -36,36 +37,36 @@ routing-found-tor = Fant Tor på port { $port }.
 routing-no-tor = Fant ikke Tor. Åpne Tor Browser eller start tor.
 routing-bridges = Bruk broer
 routing-multi-circuit = Flere kretser
-routing-bridges-none = Ingen broer er konfigurert.
+routing-bridges-none = Ingen broer er satt opp.
 routing-bridges-count = { $count ->
-    [one] { $count } bro konfigurert
-   *[other] { $count } broer konfigurert
+    [one] { $count } bro er satt opp
+   *[other] { $count } broer er satt opp
 }
-routing-obfs4-missing = obfs4-broer krever at obfs4proxy er installert. Lagring mislykkes til den er tilgjengelig.
-routing-bridges-hint = Én bro per linje. obfs4 anbefales (omgår DPI). Vanlig IP:port-fingeravtrykk fungerer også for private broer.
-routing-bridges-get = Få broer på bridges.torproject.org.
+routing-obfs4-missing = obfs4-broer krever at obfs4proxy er installert. Du kan ikke lagre før den er på plass.
+routing-bridges-hint = Én bro per linje. obfs4 anbefales (omgår DPI). Private broer kan også skrives som vanlig IP:port og fingeravtrykk.
+routing-bridges-get = Finn broer på bridges.torproject.org.
 routing-apply-reconnect = Bruk og koble til på nytt
 routing-circuit-new-tip = Bygg en ny krets
 routing-circuit-new = Ny
 routing-circuits = Kretser
 routing-circuit-active = Aktiv krets
-routing-circuits-external = Den Tor-en bygger kretsene. Ny gir hver server en fersk en.
+routing-circuits-external = Det er den Tor-en som bygger kretsene. «Ny» gir hver server en ny krets.
 routing-circuits-active = { $count ->
     [one] aktiv krets
    *[other] aktive kretser
 }
 routing-circuits-across = { $hosts ->
-    [one] på tvers av { $hosts } vert. Hver enkelts krets står i infoen.
-   *[other] på tvers av { $hosts } reléer og servere. Hver enkelts krets står i infoen.
+    [one] fordelt på { $hosts } server. Du ser kretsen under info.
+   *[other] fordelt på { $hosts } reléer og servere. Du ser hver krets under info.
 }
 routing-circuit-building = Bygger krets …
-routing-circuit-failed = Mislyktes: { $error }
+routing-circuit-failed = Det gikk ikke: { $error }
 routing-circuit-none = Ingen aktiv krets.
-routing-hop-guard = Guard
-routing-hop-middle = Midt
-routing-hop-exit = Exit
+routing-hop-guard = Inngang
+routing-hop-middle = Midten
+routing-hop-exit = Utgang
 routing-hop-onion = Onion
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Møtepunkt
 routing-hop-bridge = { $position } · Bro
 
 routing-connection = Tilkobling
@@ -85,8 +86,8 @@ routing-renew = Forny
 routing-i2p-only = Bare I2P
 routing-stranded = Ingen av reléene dine er på I2P.
 routing-open-network = Åpent nettverk
-routing-only-note = Bare I2P-servere og I2P-adresser du la til.
-routing-outproxies = Utgangsproxyer
+routing-only-note = Bare I2P-servere og I2P-adresser du har lagt til.
+routing-outproxies = Outproxyer
 routing-reset = Tilbakestill
 routing-move-up = Flytt opp
 routing-move-down = Flytt ned
@@ -94,70 +95,70 @@ routing-stale = Sist kjent. I2P er ikke tilkoblet.
 routing-on = På
 routing-off = Av
 routing-name = Navn
-routing-add-outproxy = Legg til utgangsproxy
-routing-outproxies-max = Du kan legge til opptil { $count } utgangsproxyer.
+routing-add-outproxy = Legg til outproxy
+routing-outproxies-max = Du kan legge til opptil { $count } outproxyer.
 routing-foot = Fungerer med i2pd eller Java I2P med SAM slått på.
-routing-health-untried = Ikke prøvd
-routing-health-resting = Hviler { $minutes } min
-routing-health-failing = Feiler
+routing-health-untried = Ikke prøvd ennå
+routing-health-resting = Pause i { $minutes } min
+routing-health-failing = Virker ikke
 routing-health-ok = OK
 routing-health-ok-except = OK, ikke port { $ports }
 routing-health-refuses = Avviser port { $ports }
-routing-health-unreached = Ikke nådd ennå
+routing-health-unreached = Ikke kontaktet ennå
 
 routing-notice-router-unreachable = I2P-ruteren svarer ikke.
 routing-notice-sam-refused = Den porten er ikke en I2P-ruter.
-routing-notice-sam-too-old = I2P-ruteren er for gammel for Vector.
+routing-notice-sam-too-old = I2P-ruteren er for gammel til Vector.
 routing-notice-sam-auth-required = I2P-ruteren ber om passord.
 routing-notice-sam-auth-failed = I2P-ruteren avviste passordet.
 routing-notice-session-failed = I2P-ruteren kunne ikke åpne en økt.
 routing-notice-session-lost = Kobler til I2P på nytt.
-routing-notice-tor-failed = Tor fikk ikke koblet til.
+routing-notice-tor-failed = Tor klarte ikke å koble til.
 routing-notice-not-starting = { $network } starter ikke.
 routing-notice-unnamed-not-starting = Nettverket starter ikke.
-routing-notice-stranded = Bare I2P er på, og ingen av reléene dine er på I2P.
-routing-notice-no-outproxy = Ingen utgangsproxy kan nås akkurat nå.
+routing-notice-stranded = «Bare I2P» er på, og ingen av reléene dine er på I2P.
+routing-notice-no-outproxy = Får ikke kontakt med noen outproxy akkurat nå.
 
 routing-new-address-toast = Ny I2P-adresse i bruk.
 routing-port-auto = Auto
-routing-i2p-only-ask = Slå på Bare I2P?
-routing-i2p-only-ask-text = Ingen av reléene dine er på I2P. Slå på Bare I2P likevel?
+routing-i2p-only-ask = Slå på «Bare I2P»?
+routing-i2p-only-ask-text = Ingen av reléene dine er på I2P. Vil du slå på «Bare I2P» likevel?
 routing-i2p-only-ask-confirm = Slå på
 routing-outproxy-remove-ask = Fjerne { $name }?
-routing-outproxy-remove-text = Vector slutter å bruke denne utgangsproxyen.
-routing-outproxies-reset-ask = Bruke de innebygde utgangsproxyene?
-routing-outproxies-reset-own = Dine egne utgangsproxyer fjernes.
-routing-outproxies-reset-order = Den innebygde rekkefølgen kommer tilbake.
+routing-outproxy-remove-text = Vector slutter å bruke denne outproxyen.
+routing-outproxies-reset-ask = Bruke de innebygde outproxyene?
+routing-outproxies-reset-own = Dine egne outproxyer blir fjernet.
+routing-outproxies-reset-order = Den opprinnelige rekkefølgen kommer tilbake.
 routing-address-copied = Adresse kopiert
-routing-no-router = Ingen I2P-ruter svarte på port { $port }.
+routing-no-router = Fikk ikke svar fra noen I2P-ruter på port { $port }.
 routing-switch-i2p-ask = Bytte til I2P?
-routing-switch-i2p-text = { $reason } Bytte likevel?
+routing-switch-i2p-text = { $reason } Vil du bytte likevel?
 routing-switch = Bytt
-routing-keep-realtime-ask = Beholde Mini App-økten din?
+routing-keep-realtime-ask = Beholde miniapp-økten din?
 routing-keep-realtime-text = Den kobler til direkte, utenfor { $network }.
-routing-keep-realtime-end = Avslutt den for å holde alt på { $network }.
+routing-keep-realtime-end = Avslutt den for å holde all trafikk på { $network }.
 routing-keep = Behold
 routing-end = Avslutt
-routing-bridges-add-apply = Legg til brolinjer, og trykk deretter Bruk.
-routing-bridges-add-save = Legg til brolinjer, og trykk deretter Lagre.
-routing-bridges-enabling = Slår på broer, kobler til på nytt …
-routing-bridges-disabling = Slår av broer, kobler til på nytt …
-routing-bridges-applying = Bruker og kobler til på nytt …
+routing-bridges-add-apply = Legg til brolinjer, og velg Bruk.
+routing-bridges-add-save = Legg til brolinjer, og velg Lagre.
+routing-bridges-enabling = Slår på broer og kobler til på nytt …
+routing-bridges-disabling = Slår av broer og kobler til på nytt …
+routing-bridges-applying = Tar i bruk og kobler til på nytt …
 routing-bridges-saving = Lagrer …
-routing-bridges-enabled = Broer slått på. Tor koblet til på nytt.
-routing-bridges-disabled = Broer slått av. Tor koblet til på nytt direkte.
-routing-bridges-on = Broer på. Tor kobler til via dem.
-routing-bridges-off = Broer av. Tor kobler til direkte.
-routing-bridges-saved = Broer lagret. Tor kommer til å bruke dem.
-routing-bridges-applied = Broer tatt i bruk. Tor koblet til på nytt.
+routing-bridges-enabled = Broene er på. Tor er koblet til på nytt.
+routing-bridges-disabled = Broene er av. Tor er koblet direkte til på nytt.
+routing-bridges-on = Broene er på. Tor kobler til gjennom dem.
+routing-bridges-off = Broene er av. Tor kobler til direkte.
+routing-bridges-saved = Broene er lagret. Tor kommer til å bruke dem.
+routing-bridges-applied = Broene er tatt i bruk. Tor er koblet til på nytt.
 routing-port-range = Skriv inn en port fra 1 til 65535.
 
-routing-pref-not-loaded = Nettverksvalget er ikke lastet.
-routing-change-before-login = Nettverket kan bare endres her før du logger inn.
-routing-finish-signer = Fullfør eller avbryt signerer-tilkoblingen først.
+routing-pref-not-loaded = Nettverksvalget er ikke lastet ennå.
+routing-change-before-login = Her kan nettverket bare endres før du logger inn.
+routing-finish-signer = Fullfør eller avbryt tilkoblingen til signeringsappen først.
 routing-end-call = Avslutt anropet for å bytte nettverk.
 routing-save-failed = Kunne ikke lagre nettverksvalget. Det gjelder til Vector starter på nytt.
 routing-alias-needs-network = Bruk Tor eller I2P for å sjekke denne adressen.
-routing-alias-own-relays = Vector slår opp disse bare for dine egne reléer.
-routing-tor-before-login = Tor kan bare byttes her før du logger inn.
-routing-circuit-timeout = Tidsavbrudd under bygging/lesing av krets (20 s)
+routing-alias-own-relays = Vector slår bare opp dette for dine egne reléer.
+routing-tor-before-login = Her kan Tor bare slås av og på før du logger inn.
+routing-circuit-timeout = Det tok for lang tid å bygge eller lese kretsen (20 s)

@@ -28,7 +28,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Message bloqué
 hidden-unauthorized = Expéditeur non autorisé
-hidden-no-send = Publié là où l’envoi est interdit
+hidden-no-send = Publié là où l’envoi n’est pas permis
 hidden-timed-out = Envoyé pendant une exclusion temporaire
 hidden-blocked-run = { $count ->
     [one] { $count } message bloqué
@@ -39,10 +39,10 @@ hidden-hide = { $what } · Masquer
 
 ## Membership and chat events
 
-system-left = <b>{ $name }</b> a quitté la discussion
-system-joined = <b>{ $name }</b> a rejoint la discussion
-system-joined-via = <b>{ $name }</b> a rejoint via { $link }
-system-removed = <b>{ $name }</b> a été retiré
+system-left = <b>{ $name }</b> a quitté la communauté
+system-joined = <b>{ $name }</b> a rejoint la communauté
+system-joined-via = <b>{ $name }</b> a rejoint la communauté via { $link }
+system-removed = <b>{ $name }</b> a été exclu
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> a changé le fond d’écran
    *[other] <b>{ $name }</b> a changé le fond d’écran { $count } fois
@@ -52,8 +52,16 @@ system-wallpaper-removed = { $count ->
    *[other] <b>{ $name }</b> a supprimé le fond d’écran { $count } fois
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> a modifié les épingles
-   *[other] <b>{ $name }</b> a modifié les épingles { $count } fois
+    [one] <b>{ $name }</b> a modifié les messages épinglés
+   *[other] <b>{ $name }</b> a modifié les messages épinglés { $count } fois
+}
+system-hide-title = { $count ->
+    [one] Masquer ce message système ?
+   *[other] Masquer ces { $count } messages système ?
+}
+system-hide-text = { $count ->
+    [one] Ce message système sera masqué définitivement pour toute la communauté. Cette action est irréversible.
+   *[other] Ces messages système seront masqués définitivement pour toute la communauté. Cette action est irréversible.
 }
 system-timer-set = <b>{ $name }</b> a réglé le minuteur d’autodestruction sur { $duration }
 system-timer-off = <b>{ $name }</b> a désactivé le minuteur d’autodestruction
@@ -63,7 +71,7 @@ system-via-tip = Lien d’invitation partagé par { $name }
 
 compose-lock-blocked = Débloquez pour envoyer des messages
 compose-lock-dissolved = Cette communauté a été dissoute.
-compose-lock-no-permission = Vous ne pouvez pas envoyer de messages dans ce canal
+compose-lock-no-permission = Vous ne pouvez pas envoyer de messages dans ce salon
 compose-lock-key-pending = Votre clé pour publier ici est en route
 compose-lock-timed-out = Vous êtes en exclusion temporaire jusqu’au { $until }
 
@@ -99,7 +107,7 @@ unread-jump-unreachable = Impossible d’atteindre le premier message non lu.
 ## A custom emoji that didn't load
 
 emoji-unavailable-title = Émoji indisponible
-emoji-unavailable-text = Cet émoji n’a pas pu être chargé (l’hôte est peut-être hors ligne, ou le fichier a été supprimé).
+emoji-unavailable-text = Cet émoji n’a pas pu être chargé (le serveur est peut-être hors ligne, ou le fichier a été supprimé).
 emoji-unavailable-why = Cet émoji n’a pas pu être chargé ({ $why }).
 
 ## Blocking and unblocking
@@ -110,9 +118,11 @@ unblock-user-title = Débloquer l’utilisateur
 unblock-user-text = Voulez-vous vraiment débloquer { $name } ?
 request-accept-failed = Échec de l’acceptation
 wallpaper-remove-failed = Fond d’écran non supprimé
+self-destruct-share-failed = Minuteur d’autodestruction inchangé
+self-destruct-unshared = Le dernier message de { $name } n’est pas réglé pour disparaître. Son application ne partage peut-être pas encore le minuteur.
 wallpaper-processing = Traitement de l’image…
 wallpaper-bad-image = Impossible d’utiliser cette image
-wallpaper-edit-mode = Le mode édition est activé.
+wallpaper-edit-mode = Mode édition activé
 wallpaper-static-title = Fonds d’écran fixes uniquement
 wallpaper-static-text = Les fonds d’écran de Vector ne sont pas animés. Nous avons pris la première image de la vôtre à la place.
 wallpaper-hidden-title = Fond d’écran
@@ -127,14 +137,14 @@ chat-call = Appeler
 chat-options = Options de la discussion
 chat-menu-self-destruct = Minuteur d’autodestruction
 chat-menu-auto-translate = Traduction automatique
-chat-menu-edit-channel = Modifier le canal
+chat-menu-edit-channel = Modifier le salon
 chat-menu-wallpaper-change = Changer le fond d’écran
 chat-menu-wallpaper-remove = Supprimer le fond d’écran
 
 ## How long new messages last
 
 self-destruct-permanent = Permanent
-self-destruct-channel = Minuteur du canal ({ $duration })
+self-destruct-channel = Minuteur du salon ({ $duration })
 self-destruct-years = { $count ->
     [one] { $count } an
    *[other] { $count } ans
@@ -169,11 +179,11 @@ history-failed = Impossible de charger les anciens messages
 history-retry = Réessayer
 chat-unread-divider = Nouveau
 chat-start-channel-title = Bienvenue dans #{ $name }
-chat-start-channel = Ceci est le début du canal.
-chat-start-channel-alone = Ceci est tout le début du canal, dites bonjour ! 👋
-chat-start-limited = Ceci est le début de votre historique.
-chat-start-notes = Ceci est le début de vos notes.
-chat-start-dm = Ceci est le début de votre conversation.
+chat-start-channel = C’est ici que commence le salon.
+chat-start-channel-alone = C’est le tout début du salon, dites bonjour ! 👋
+chat-start-limited = C’est ici que commence votre historique.
+chat-start-notes = C’est ici que commencent vos notes.
+chat-start-dm = C’est ici que commence votre conversation.
 unread-jump-lots = Beaucoup d’historique non lu : continuer à charger ?
 unread-jump-count = { NUMBER($count) }+ nouveaux messages
 

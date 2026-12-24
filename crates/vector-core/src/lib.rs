@@ -463,6 +463,7 @@ pub mod requests;
 pub mod deletion;
 pub mod search;
 pub mod early;
+pub mod dm_pins;
 pub mod self_destruct;
 pub mod transfer;
 

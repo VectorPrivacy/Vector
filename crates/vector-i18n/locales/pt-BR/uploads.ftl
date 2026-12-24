@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
-upload-cancelled = Envio Cancelado
-upload-open-routing = Abrir Roteamento
-upload-compression-failed = Falha na Compressão
+upload-cancelled = Envio cancelado
+upload-open-routing = Abrir roteamento
+upload-compression-failed = Falha na compressão
 upload-no-server-title = Nenhum servidor de mídia aceita este arquivo
 upload-no-server-text = Este arquivo tem <b>{ $size }</b>.{ $reasons }<br><br>Reduza o arquivo ou adicione um servidor em Configurações → Rede.
 upload-no-server-accepted = Nenhum servidor de mídia aceitou o arquivo

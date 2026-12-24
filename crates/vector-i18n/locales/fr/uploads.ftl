@@ -8,7 +8,7 @@ upload-no-server-text = Ce fichier fait <b>{ $size }</b>.{ $reasons }<br><br>Ré
 
 upload-no-server-accepted = Aucun serveur de médias n’a accepté le fichier
 upload-servers-hint = Vos serveurs de médias se trouvent dans Paramètres → Réseau.
-upload-net-i2p-only = I2P seul est activé
+upload-net-i2p-only = I2P uniquement est activé
 upload-net-other = Nécessite un autre réseau
 upload-net-changed = Le réseau a changé
 upload-net-missing = Réseau absent de cette version

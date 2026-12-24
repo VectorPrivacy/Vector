@@ -4,26 +4,26 @@ account-unnamed = Namnlös
 
 account-add = Lägg till profil
 
-account-max = Maximalt antal konton
+account-max = Högsta antal konton
 
 account-logout-failed = Det gick inte att logga ut
 
-account-delete-failed = Det gick inte att ta bort
+account-delete-failed = Det gick inte att radera
 
 account-switch-failed = Det gick inte att byta
 
-account-delete-streamer = Stäng av streamerläget för att ta bort ett annat konto.
+account-delete-streamer = Stäng av streamerläget för att radera ett annat konto.
 
 account-this = Det här kontot
 
 account-remove-title = Ta bort profilen?
 
-account-remove-text = { $name } tas bort permanent från den här enheten, tillsammans med de filer det har i Vector. Se till att du har säkerhetskopierat din seed-fras eller nsec om du vill återställa kontot senare, och spara alla filer du vill behålla.
+account-remove-text = { $name } tas bort från den här enheten för gott, tillsammans med filerna som kontot har sparat i Vector. Se till att du har en säkerhetskopia av seedfrasen eller nsec om du vill kunna återställa kontot, och spara alla filer du vill ha kvar.
 
-account-remove-last = Det här är ditt enda Vector-konto på den här enheten. Alla nedladdade bilagor tas också bort. Kopiera de filer du vill behålla innan du fortsätter.
+account-remove-last = Det här är ditt enda Vector-konto på den här enheten. Alla nedladdade bilagor tas också bort. Kopiera de filer du vill ha kvar innan du fortsätter.
 
-account-syncing = Ditt konto synkroniseras – försök igen om en stund
+account-syncing = Ditt konto synkas – försök igen om en stund
 
-account-sign-out-first = Logga ut från det här kontot först
+account-sign-out-first = Logga först ut från det här kontot
 
-account-changed = Kontot ändrades. Försök igen.
+account-changed = Kontot byttes. Försök igen.

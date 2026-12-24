@@ -1,12 +1,12 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector nu a putut contacta recent acest server. Încărcările sunt direcționate în altă parte până când răspunde din nou.
+server-notice-offline = Vector nu a putut contacta recent acest server. Încărcările merg pe alt server până când răspunde din nou.
 
-server-notice-maxed = O cotă de pe acest server a fost epuizată. Încărcările sunt direcționate în altă parte până când se eliberează.
+server-notice-maxed = O cotă de pe acest server a fost epuizată. Încărcările merg pe alt server până se eliberează spațiu.
 
 server-notice-no-access = Acest server nu va accepta încărcări din contul tău.
 
-server-notice-disabled = Dezactivat — încărcările nu sunt direcționate aici.
+server-notice-disabled = Dezactivat: aici nu se încarcă fișiere.
 
 server-remove = Elimină
 
@@ -70,13 +70,13 @@ server-caps-blurb = Acest server nu spune ce acceptă, așa că Vector învață
 
 server-caps-loading = Se încarcă…
 
-server-caps-error = Datele despre capabilități nu au putut fi încărcate.
+server-caps-error = Nu s-a putut încărca ce acceptă fiecare server.
 
-server-caps-none = Încă nu există date despre capabilități. Vector învață limitele de tip și dimensiune ale fiecărui server pe măsură ce trimiți fișiere.
+server-caps-none = Încă nu există date. Vector învață limitele de tip și dimensiune ale fiecărui server pe măsură ce trimiți fișiere.
 
 server-caps-accepts = Acceptă
 
-server-caps-limited = Limitat ca dimensiune
+server-caps-limited = Cu limită de dimensiune
 
 server-caps-rejects = Refuză
 

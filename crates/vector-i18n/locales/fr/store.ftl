@@ -11,7 +11,7 @@ store-needs-pad-touch = une manette ou un écran tactile
 store-needs-all = un clavier, une manette ou un écran tactile
 store-needs-none = un clavier et une souris
 store-for = Pour { $needs }
-store-made-for = Conçu pour { $needs }, que cet appareil ne semble pas avoir
+store-made-for = Conçu pour { $needs }, ce que cet appareil ne semble pas avoir
 
 store-control-touch = Tactile
 store-control-keys = Clavier et souris
@@ -37,7 +37,7 @@ store-played-now = à l’instant
 store-played-minutes = il y a { $count } min
 store-played-hours = il y a { $count } h
 store-played-days = il y a { $count } j
-store-played = Joué { $when }
+store-played = Dernière partie { $when }
 store-not-played = Pas encore joué
 
 store-discover = Découvrir
@@ -52,8 +52,8 @@ store-more = { $count } de plus
 store-this-device = Cet appareil
 store-no-controls = Aucune commande trouvée
 store-add-controller = Appuyez sur un bouton d’une manette pour l’ajouter
-store-fit-only = Seulement ce qui convient
-store-fits = Convient à cet appareil
+store-fit-only = Compatibles uniquement
+store-fits = Compatible avec cet appareil
 store-search = Rechercher
 store-results = Résultats
 store-app-count = { $count ->
@@ -85,15 +85,15 @@ store-library-empty = Rien d’installé pour l’instant
 store-library-empty-hint = Les applications que vous installez depuis l’App Store apparaissent ici
 store-discover-apps = Découvrir des applications
 store-up-to-date = Tout est à jour
-store-up-to-date-hint = Chaque application que vous avez est à sa dernière version
-store-nothing-fits = Rien ici ne convient à cet appareil
+store-up-to-date-hint = Toutes vos applications sont à leur dernière version
+store-nothing-fits = Rien ici n’est compatible avec cet appareil
 store-nothing-fits-hint = Ces applications sont conçues pour d’autres commandes
 store-unfit = { $count ->
     [one] { $count } autre est conçue pour d’autres commandes
     [many] { $count } d’autres sont conçues pour d’autres commandes
    *[other] { $count } autres sont conçues pour d’autres commandes
 }
-store-showing-unfit = Affichage de ce qui peut ne pas convenir à cet appareil
+store-showing-unfit = Affiche aussi ce qui n’est peut-être pas compatible avec cet appareil
 store-show = Afficher
 store-hide = Masquer
 store-loading = Ouverture de l’App Store
@@ -118,13 +118,13 @@ store-publisher = Éditeur
 store-developer = Développeur
 store-category = Catégorie
 store-installed = Installée
-store-source = Source
+store-source = Code source
 store-app-id = ID de l’application
 store-information = Informations
 
 store-permissions = Permissions
 store-permissions-loading = Chargement des permissions…
-store-permissions-hint = Ce que { $name } peut utiliser. Désactivez-en à tout moment.
+store-permissions-hint = Ce que { $name } peut utiliser. Vous pouvez désactiver ce que vous voulez à tout moment.
 store-permissions-reset = Réinitialiser les permissions
 
 store-search-placeholder = Rechercher dans l’App Store
@@ -142,13 +142,28 @@ store-install-first = Installez-la d’abord
 store-friends-search = Rechercher des discussions
 store-friends-community = Communauté
 store-friends-dm = Message privé
-store-friends-hint = Envoyez { $name } à une discussion, et elle s’ouvre pour vous
+store-friends-hint = Envoyez { $name } dans une discussion, et l’application s’ouvrira pour vous
 store-friends-no-chats = Aucune discussion pour l’instant : lancez-en une pour jouer ensemble
 store-friends-no-match = Aucune discussion ne correspond
 store-friends-send = Envoyer
 
-store-permissions-none = Aucune autorisation disponible
+store-permissions-none = Aucune permission disponible
 store-permissions-failed = Impossible de charger les permissions
 store-permissions-ask = { $name } demande l’accès
-store-permissions-ask-text = Activez ce que vous acceptez de partager. Elle peut fonctionner avec moins, et vous pourrez modifier cela plus tard sur sa page de l’App Store.
+store-permissions-ask-text = Activez ce que vous acceptez de partager. L’application peut fonctionner avec moins, et vous pourrez changer d’avis plus tard sur sa page de l’App Store.
 store-permissions-continue = Continuer
+store-filter-all = Tout
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = Visible dans votre statut. Cliquez pour garder ce jeu privé
+store-steam-activity-hidden = Gardé privé. Cliquez pour l’afficher dans votre statut
+store-steam-playing = En jeu
+store-filter-programs = Programmes
+store-add-program = Ajouter un programme
+store-programs-empty = Aucun programme pour l’instant
+store-add-program-hint = Choisissez le .exe d’un jeu pour utiliser l’overlay par-dessus
+store-program-remove = Retirer de la Bibliothèque
+store-program-not-exe = Vector ne peut pas s’afficher par-dessus ce programme
+store-program-failed = Impossible de lancer ce programme
+store-overlay-shown = L’overlay est actif dans ce jeu. Cliquez pour le désactiver
+store-overlay-hidden = L’overlay est désactivé pour ce jeu. Cliquez pour l’activer

@@ -21,6 +21,10 @@ language-index-unsigned = La liste des langues n’est pas signée par Vector
 language-pack-mismatch = Le téléchargement ne correspondait pas à la liste des langues
 language-pack-unsaved = Impossible d’enregistrer la langue sur cet appareil
 language-not-listed = Elle n’est pas encore prête à être téléchargée
+language-change = Changer
+language-search = Rechercher une langue
+language-search-none = Aucune langue ne correspond
+language-fonts-missing = Aucune police installée ne couvre cette écriture, des carrés peuvent donc s’afficher. Installez { $package }, puis redémarrez Vector.
 
 language-offer = Vector est disponible en <b>{ $name }</b>. Changer de langue ?
 language-offer-switch = Changer

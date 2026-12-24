@@ -12,7 +12,7 @@ community-settings = Setările comunității
 
 community-moderation = Moderare
 
-community-flagged = { $count } marcate
+community-flagged = { $count } de urmărit
 
 community-delete = Șterge comunitatea
 
@@ -32,11 +32,11 @@ community-leave-text = Părăsești „<b>{ $name }</b>”? Vei avea nevoie de o
 
 community-departed-title = Membru plecat
 
-community-departed-text = A plecat sau a fost eliminat, dar încă postează. Poate fi suspect, ține-l sub observație.
+community-departed-text = A plecat sau a fost dat afară, dar încă postează. Poate fi suspect, urmărește situația.
 
 community-unannounced-title = Membru nedeclarat
 
-community-unannounced-text = S-a alăturat și postează fără să fi publicat vreodată un eveniment de alăturare. Poate fi suspect, ține-l sub observație.
+community-unannounced-text = S-a alăturat și postează fără să fi publicat vreodată un eveniment de alăturare. Poate fi suspect, urmărește situația.
 
 community-private-channel = canal privat
 
@@ -52,7 +52,7 @@ community-nickname-placeholder = Poreclă
 
 community-nickname-text-mine = O văd toți din această comunitate. Lasă gol pentru a folosi propriul nume.
 
-community-nickname-text-theirs = O văd toți din această comunitate. Lasă gol pentru a folosi propriul lor nume.
+community-nickname-text-theirs = O văd toți din această comunitate. Lasă gol pentru a-i afișa numele obișnuit.
 
 community-nickname-failed = Porecla nu a putut fi setată
 
@@ -61,21 +61,20 @@ community-invalid-invite = Invitație nevalidă
 community-invalid-invite-text = Acest link de invitație nu a putut fi încărcat.
 
 community-invalid-invite-why = Acest link de invitație nu a putut fi încărcat.
-    { $error }
 
 community-invite-loading = Se încarcă invitația în comunitate…
 
-community-join-title = Te alături la { $name }?
+community-join-title = Intri în { $name }?
 
-community-join-text = Ai fost invitat să te alături la { $name }.
+community-join-text = Ai primit o invitație în { $name }.
 
-community-joining = Te alături la { $name }…
+community-joining = Se intră în { $name }…
 
-community-join-failed = Alăturarea a eșuat
+community-join-failed = Nu s-a putut intra
 
-community-join-refused = Nu te-ai putut alătura
+community-join-refused = Nu s-a putut intra
 
-community-removed-by-admin = Ai fost eliminat din această comunitate de un administrator
+community-removed-by-admin = Un administrator te-a dat afară din această comunitate
 
 community-move-failed = Nu a putut fi mutat
 
@@ -169,6 +168,6 @@ community-first-channel = Primul canal al comunității nu poate fi șters
 
 community-empty-attachment = Atașament gol
 
-community-signer-unavailable = Semnatarul nu este disponibil: { $error }
+community-signer-unavailable = Semnatarul nu e disponibil: { $error }
 
 community-upload-failed = Încărcarea a eșuat: { $error }

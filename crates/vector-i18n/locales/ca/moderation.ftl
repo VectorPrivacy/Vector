@@ -4,7 +4,7 @@
 
 moderation-title = Moderació
 moderation-unnamed = Comunitat
-moderation-epoch = Època { $epoch }
+moderation-epoch = Versió de les claus { $epoch }
 moderation-close = Tanca
 moderation-tab-members = Membres
 moderation-tab-policies = Polítiques
@@ -26,9 +26,9 @@ moderation-raid = { $count ->
    *[other] Atac massiu: { $count } comptes marcats.
 }
 moderation-raid-cohort = { $count } han publicat «{ $sample }».
-moderation-raid-burst = { $count } s’hi han unit amb pocs moments de diferència ({ $span }).
-moderation-raid-unticked = Comencen sense marcar, així que són els que se suprimiran.
-moderation-publishing = Publicant. Deixa això obert fins que acabi.
+moderation-raid-burst = { $count } s’hi han unit amb menys de { $span } de diferència.
+moderation-raid-unticked = Apareixen sense marcar: són els comptes que es trauran.
+moderation-publishing = S’està publicant. Deixa això obert fins que acabi.
 
 ## Recomptes a la part superior, en majúscules
 
@@ -40,16 +40,16 @@ moderation-stat-flagged = Marcats
 ## La llista de membres
 
 moderation-filter-all = Tothom
-moderation-filter-removing = Se suprimeixen
+moderation-filter-removing = Surten
 moderation-filter-staying = Es queden
-moderation-kept-note = Per defecte es queden tots. Desmarca algú per tallar-li l’accés en la propera rotació.
+moderation-kept-note = Per defecte es queden tots. Desmarca algú perquè perdi l’accés la propera vegada que es renovin les claus.
 moderation-no-match = Cap membre coincideix.
 moderation-protected = Protegit
 moderation-badge-owner = Propietari
 moderation-badge-you = Tu
 moderation-badge-staff = Equip
 moderation-badge-regular = Habitual
-moderation-badge-check = Revisa
+moderation-badge-check = Per revisar
 moderation-meta-here = aquí fa <b>{ $age }</b>
 moderation-meta-age-unknown = antiguitat desconeguda
 moderation-meta-messages = { $count ->
@@ -62,45 +62,45 @@ moderation-meta-via = per { $label }
 ## El peu
 
 moderation-staying = <b>{ $count }</b> es queden
-moderation-removing = <b>{ $count }</b> se suprimeixen
+moderation-removing = <b>{ $count }</b> surten
 moderation-banlist = llista de vetos { $count }/{ $max }
 moderation-revoke = { $count ->
     [one] Revoca { $count } invitació
    *[other] Revoca { $count } invitacions
 }
 moderation-no-invites = No hi ha enllaços d’invitació
-moderation-remove-rotate = Suprimeix { $count } i rota
-moderation-rotate = Rota les claus
-moderation-ban-rotate-count = Veta { $count } i rota
-moderation-ban-rotate = Veta i rota
+moderation-remove-rotate = Treu { $count } i renova les claus
+moderation-rotate = Renova les claus
+moderation-ban-rotate-count = Veta { $count } i renova les claus
+moderation-ban-rotate = Veta i renova les claus
 moderation-banlist-full = { $room ->
-    [one] La llista de vetos admet { $max }; només queda { $room } lloc lliure. Rota les claus: no té límit.
-   *[other] La llista de vetos admet { $max }; només queden { $room } llocs lliures. Rota les claus: no té límit.
+    [one] A la llista de vetos hi caben { $max } i només queda { $room } lloc lliure. Val més renovar les claus: no té límit.
+   *[other] A la llista de vetos hi caben { $max } i només queden { $room } llocs lliures. Val més renovar les claus: no té límit.
 }
 
 ## Confirmar una acció
 
 moderation-revoke-title = Revoca tots els enllaços d’invitació
 moderation-revoke-text = { $count ->
-    [one] Vols retirar l’enllaç d’invitació públic? Qui el tingui ja no s’hi podrà unir. Els membres actuals no es veuen afectats.
-   *[other] Vols retirar els { $count } enllaços d’invitació públics? Qui en tingui un ja no s’hi podrà unir. Els membres actuals no es veuen afectats.
+    [one] Vols revocar l’enllaç públic d’invitació? Qui el tingui ja no s’hi podrà unir. Als membres actuals no els afecta.
+   *[other] Vols revocar els { $count } enllaços públics d’invitació? Qui en tingui un ja no s’hi podrà unir. Als membres actuals no els afecta.
 }
-moderation-remove-title = Suprimeix membres i rota
+moderation-remove-title = Treu membres i renova les claus
 moderation-remove-text = { $count ->
-    [one] Se suprimirà { $count } membre de la comunitat i després es crearà una època nova que només podran seguir els { $kept } restants. Se’l traurà de la llista de membres de tothom i perdrà l’accés, sense ser vetat.
-   *[other] Se suprimiran { $count } membres de la comunitat i després es crearà una època nova que només podran seguir els { $kept } restants. Se’ls traurà de la llista de membres de tothom i perdran l’accés, sense ser vetats.
+    [one] Es traurà { $count } membre de la comunitat i es renovaran les claus, de manera que només les { $kept } persones restants podran continuar llegint. Desapareixerà de la llista de membres i perdrà l’accés, però sense cap veto.
+   *[other] Es trauran { $count } membres de la comunitat i es renovaran les claus, de manera que només les { $kept } persones restants podran continuar llegint. Desapareixeran de la llista de membres i perdran l’accés, però sense cap veto.
 }
-moderation-remove-slow = Es publica una supressió per membre, així que { $count } trigaran una estona.
-moderation-rotate-title = Rota les claus
-moderation-rotate-text = Crea una època nova per a tothom qui ara és a la comunitat. Fes-ho servir quan s’hagi filtrat un enllaç d’invitació però tots els membres siguin reals.
+moderation-remove-slow = Cal publicar una baixa per membre, així que amb { $count } trigarà una estona.
+moderation-rotate-title = Renova les claus
+moderation-rotate-text = Renova les claus per a tots els membres actuals. Fes-ho servir si s’ha filtrat un enllaç d’invitació, però tots els membres són de confiança.
 moderation-links-live = { $count ->
-    [one] 1 enllaç d’invitació encara és actiu. Qui el tingui podrà tornar a unir-se just després d’això. Revoca’l primer.
-   *[other] { $count } enllaços d’invitació encara són actius. Qui en tingui un podrà tornar a unir-se just després d’això. Revoca’ls primer.
+    [one] Encara hi ha 1 enllaç d’invitació actiu. Qui el tingui podrà tornar a entrar just després d’això. Revoca’l abans.
+   *[other] Encara hi ha { $count } enllaços d’invitació actius. Qui en tingui un podrà tornar a entrar just després d’això. Revoca’ls abans.
 }
-moderation-ban-title = Veta i rota
+moderation-ban-title = Veta i renova les claus
 moderation-ban-text = { $count ->
-    [one] Vetaràs { $count } membre i es rotaran les claus al seu voltant. S’afegirà a la llista de vetos, perdrà tots els rols i no podrà tornar a unir-se fins que se li aixequi el veto.
-   *[other] Vetaràs { $count } membres i es rotaran les claus al seu voltant. S’afegiran a la llista de vetos, perdran tots els rols i no podran tornar a unir-se fins que se’ls aixequi el veto.
+    [one] Es vetarà { $count } membre i es renovaran les claus sense incloure’l. Passarà a la llista de vetos, perdrà tots els rols i no podrà tornar a entrar fins que se li aixequi el veto.
+   *[other] Es vetaran { $count } membres i es renovaran les claus sense incloure’ls. Passaran a la llista de vetos, perdran tots els rols i no podran tornar a entrar fins que se’ls aixequi el veto.
 }
 
 ## Progrés i resultats
@@ -113,18 +113,18 @@ moderation-revoked = { $count ->
 moderation-revoked-some = S’han revocat { $count }; { $failed } han fallat
 moderation-revoke-failed = No s’ha pogut revocar
 moderation-banning = Vetant { $count }…
-moderation-removing-progress = Suprimint { $done }/{ $total }
+moderation-removing-progress = S’està traient { $done }/{ $total }
 moderation-removing-percent = { $percent }% — deixa això obert fins que acabi.
-moderation-rotating = Rotant les claus…
-moderation-banned = S’han vetat { $count } i s’han rotat les claus.
-moderation-removed = S’han suprimit { $count } i s’han rotat les claus.
-moderation-removed-refused = S’han suprimit { $count } i s’han rotat les claus. { $refused } rebutjats.
-moderation-rotated = Claus rotades.
+moderation-rotating = S’estan renovant les claus…
+moderation-banned = S’han vetat { $count } i s’han renovat les claus.
+moderation-removed = S’han tret { $count } i s’han renovat les claus.
+moderation-removed-refused = S’han tret { $count } i s’han renovat les claus. { $refused } no s’han pogut treure.
+moderation-rotated = Claus renovades.
 moderation-ban-failed = No s’ha pogut vetar
-moderation-ban-unrotated = Vetat, però les claus NO s’han rotat
+moderation-ban-unrotated = Veto aplicat, però les claus NO s’han renovat
 moderation-ban-unrotated-text = { $count ->
-    [one] El { $count } compte està vetat i no pot publicar. Encara té la clau actual i pot LLEGIR fins que es faci una rotació. Fes servir Rota les claus per acabar.
-   *[other] Els { $count } comptes estan vetats i no poden publicar. Encara tenen la clau actual i poden LLEGIR fins que es faci una rotació. Fes servir Rota les claus per acabar.
+    [one] El compte ({ $count }) està vetat i no pot escriure, però encara té la clau actual i pot LLEGIR fins que es renovin les claus. Fes servir «Renova les claus» per acabar.
+   *[other] Els { $count } comptes estan vetats i no poden escriure, però encara tenen la clau actual i poden LLEGIR fins que es renovin les claus. Fes servir «Renova les claus» per acabar.
 }
-moderation-remove-failed = No s’ha pogut completar la supressió
+moderation-remove-failed = No s’ha pogut completar la baixa
 moderation-no-data = No hi ha dades de moderació.

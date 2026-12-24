@@ -1,31 +1,41 @@
+### nb: machine-drafted, awaiting review by native speakers.
 settings-page-keybinds = Hurtigtaster
-settings-section-keybinds = Tastatursnarveier
-    .keys = tastatursnarveier hurtigtaster taster tastekombinasjoner endre snarvei discord juksark
+settings-section-keybinds = Hurtigtaster
+    .keys = tastatursnarveier hurtigtaster snarveier taster tastekombinasjoner endre keybinds discord juksark
 
-keys-hint = Klikk på en snarvei, og trykk deretter på tastene du vil bruke. Esc avbryter. Hvis du begynner å skrive en bokstav hvor som helst i en chat, havner du også i meldingsfeltet.
+keys-hint = Klikk på en hurtigtast, og trykk på tastene du vil bruke. Esc avbryter. Du kan også bare begynne å skrive i en chat, så havner du i meldingsfeltet.
 keys-press = Trykk på tastene …
 keys-search = Søk i hurtigtaster
-keys-no-match = Ingen hurtigtaster samsvarer.
+keys-no-match = Ingen treff.
 keys-unbound = Ikke angitt
-keys-clear = Fjern snarvei
+keys-clear = Fjern hurtigtast
 keys-reset = Gjenopprett standard
 keys-reset-all = Tilbakestill alle til standard
 keys-show-sheet = Vis juksark
 keys-replace = Erstatt
 
-keys-conflict = { $chord } brukes allerede av «{ $action }». Hvis du erstatter den, mister den handlingen snarveien sin.
+keys-conflict = { $chord } brukes allerede til «{ $action }». Hvis du erstatter den, har den handlingen ikke lenger noen hurtigtast.
+keys-taken = Skrivebordet ditt bruker { $chord } til «{ $action }». Velg en annen hurtigtast.
+keys-taken-app = En annen app bruker allerede { $chord }. Velg en annen hurtigtast.
+keys-unavailable = Skrivebordet lar ikke Vector bruke { $chord } over Wayland-spill. Velg en annen.
+keys-taken-title = Hurtigtasten til overlegget virker ikke
 
-keys-refused-plain = En snarvei må ha en modifikatortast nede, for eksempel Ctrl, Alt eller Shift, slik at den ikke kommer i veien når du skriver. Esc og funksjonstastene fungerer alene.
+keys-refused-plain = En hurtigtast må ha med Ctrl, Alt, Shift eller lignende, så den ikke kommer i veien når du skriver. Esc og funksjonstastene fungerer alene.
+keys-refused-plain-game = En hurtigtast til overlegget må ha med Ctrl, Alt, Shift eller lignende, så den aldri kommer i veien for spillet. Funksjonstastene fungerer alene.
 
-keys-refused-reserved = { $chord } er reservert for redigering av tekst i meldingsfeltet.
+keys-refused-reserved = { $chord } brukes til å redigere tekst i meldingsfeltet.
 
-keys-sheet-title = Tastatursnarveier
-keys-sheet-customise = Tilpass i innstillinger
+keys-sheet-title = Hurtigtaster
+keys-sheet-customise = Tilpass i innstillingene
 
 keys-group-navigation = Navigering
 keys-group-messages = Chat
 keys-group-voice = Tale og anrop
 keys-group-app = App
+keys-group-game = Overlegg i spill
+keys-game-summon = Åpne eller lukk overlegget
+keys-game-clip = Lagre et klipp av det siste som skjedde
+keys-game-shot = Ta skjermbilde av spillet
 
 keys-quick-switcher = Hurtigbytte
 keys-search-chat = Søk i denne chatten
@@ -41,21 +51,21 @@ keys-back-chat = Tilbake til forrige chat
 keys-mark-read = Merk chatten som lest
 keys-mark-community-read = Merk fellesskapet som lest
 keys-oldest-unread = Gå til eldste uleste melding
-keys-focus-composer = Fokuser meldingsfeltet
+keys-focus-composer = Gå til meldingsfeltet
 keys-upload-file = Legg ved en fil
 keys-emoji-picker = Vis/skjul emojivelger
 keys-toggle-members = Vis/skjul medlemslisten
 keys-toggle-pins = Vis/skjul festede meldinger
 keys-new-chat = Start en ny chat
 keys-new-community = Opprett et fellesskap
-keys-toggle-mute = Slå demping av/på
-keys-toggle-deafen = Slå av/på innkommende lyd
+keys-toggle-mute = Slå mikrofonen av/på
+keys-toggle-deafen = Slå lyden av/på
 keys-return-to-voice = Gå tilbake til aktiv talekanal
 keys-start-call = Start et anrop
 keys-answer-call = Svar på innkommende anrop
 keys-end-call = Avvis eller avslutt anrop
 keys-open-settings = Åpne innstillinger
-keys-cheat-sheet = Vis tastatursnarveier
+keys-cheat-sheet = Vis hurtigtaster
 
 keys-key-ctrl = Ctrl
 keys-key-alt = Alt
