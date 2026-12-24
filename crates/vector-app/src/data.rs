@@ -87,6 +87,15 @@ struct Fixtures {
     /// A Forum channel, its chat, locks and unread posts, which VECTOR_FORUM=1 adds.
     #[serde(default)]
     forum_demo: Option<ForumDemo>,
+    /// Replies threaded under a channel message, which VECTOR_THREADS=1 adds.
+    #[serde(default)]
+    thread_demo: Option<ThreadDemo>,
+}
+
+#[derive(Deserialize)]
+struct ThreadDemo {
+    chat: String,
+    replies: Vec<vector_core::types::Message>,
 }
 
 #[derive(Deserialize)]
@@ -289,6 +298,11 @@ impl Channel {
 
     pub fn is_forum(&self) -> bool {
         self.view == "forum"
+    }
+
+    /// Replies in a thread here stay off the channel's own timeline.
+    pub fn threads_apart(&self) -> bool {
+        !self.is_forum()
     }
 
     /// Listed: a private channel only with its current key, and only with View.
@@ -635,6 +649,12 @@ impl Store {
             if let Some(c) = f.communities.iter_mut().find(|c| c.community_id == demo.community) {
                 c.channels.push(demo.channel.clone());
             }
+        }
+        if let Some(demo) = f.thread_demo.take().filter(|_| std::env::var_os("VECTOR_THREADS").is_some())
+            && let Some(chat) = chats.iter_mut().find(|c| c.id == demo.chat)
+        {
+            chat.messages.extend(demo.replies);
+            chat.messages.sort_by_key(|m| m.at);
         }
         // VECTOR_REQUESTS=<n>: the last n chats lose our side, so they wait under Requests.
         let requests = std::env::var("VECTOR_REQUESTS")
@@ -1603,7 +1623,10 @@ pub fn timeline(
     commands: Option<&HashSet<String>>,
     blocked: &dyn Fn(&vector_core::Message) -> bool,
     revealed: &dyn Fn(&vector_core::Message) -> bool,
+    threads_apart: bool,
 ) -> Vec<Row> {
+    let elsewhere = |m: &vector_core::Message| threads_apart && m.thread.is_some();
+    let mut prev: Option<usize> = None;
     let mut rows = Vec::with_capacity(chat.messages.len() + 2);
     let mut last_day = None;
     let mut run_head: Option<usize> = None;
@@ -1611,7 +1634,7 @@ pub fn timeline(
     let at = |id: &str| chat.messages.iter().position(|m| m.id == id);
     let divider = match read_anchor {
         Some(Unread::At(id)) => at(id),
-        Some(Unread::After(id)) => at(id).and_then(|r| (r + 1..chat.messages.len()).find(|&i| !chat.messages[i].mine)),
+        Some(Unread::After(id)) => at(id).and_then(|r| (r + 1..chat.messages.len()).find(|&i| !chat.messages[i].mine && !elsewhere(&chat.messages[i]))),
         None => None,
     };
     // Lines older than the oldest loaded message wait until that history is in.
@@ -1639,6 +1662,9 @@ pub fn timeline(
         any
     };
     for (i, m) in chat.messages.iter().enumerate() {
+        if elsewhere(m) {
+            continue;
+        }
         if push_system(&mut rows, &mut last_day, m.at) {
             after_system = true;
             run_head = None;
@@ -1658,7 +1684,8 @@ pub fn timeline(
             rows.push(Row::Unread);
         }
         // As `deriveWindow`: a day divider doesn't end a streak.
-        let first = (i == 0 || after_system || !collapses(&chat.messages[i - 1], m)) && command(m, commands).is_none();
+        let first = (after_system || prev.is_none_or(|p| !collapses(&chat.messages[p], m))) && command(m, commands).is_none();
+        prev = Some(i);
         after_system = false;
         if !blocked(m) {
             run_head = None;

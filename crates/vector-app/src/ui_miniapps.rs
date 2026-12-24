@@ -729,6 +729,11 @@ impl VectorApp {
         };
         let prior = self.newest_own_xdc(&chat).map(|x| x.id);
         let receiver = chat.clone();
+        // Shared from inside a thread or a post, it stays there.
+        let thread = (self.open.as_deref() == Some(chat.as_str()))
+            .then(|| self.thread_target(cx))
+            .flatten()
+            .filter(|t| matches!(t, backend::community::Thread::Comment { .. }));
         let send = match src {
             MediaRef::File(path) => backend::run(backend::messaging::send_file(
                 receiver,
@@ -738,12 +743,12 @@ impl VectorApp {
                 false,
                 false,
                 None,
-                None,
+                thread,
             )),
             // A kept app has no file name of its own: it goes out under the app's.
             MediaRef::Held(hash) => {
                 let name = format!("{}.xdc", if app.name.is_empty() { "app" } else { app.name.as_str() }); // i18n-exempt: a file name
-                backend::run(backend::messaging::send_held(receiver, hash, name))
+                backend::run(backend::messaging::send_held(receiver, hash, name, thread))
             }
         };
         let chat2 = chat.clone();

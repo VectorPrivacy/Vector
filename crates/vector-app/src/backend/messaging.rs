@@ -418,7 +418,7 @@ fn path_source(path: &std::path::Path) -> Result<vector_core::sending::FileSourc
 }
 
 /// Media Vector holds (a Mini App kept from a chat), sent from its bytes under `name`.
-pub async fn send_held(receiver: String, hash: [u8; 32], name: String) -> Result<(), String> {
+pub async fn send_held(receiver: String, hash: [u8; 32], name: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let src = vector_core::media::open(&hash).ok_or_else(|| crate::t::file_not_on_device().to_string())?;
     let bytes = vector_core::rt::spawn_blocking(move || vector_core::media::read_all(&*src))
         .await
@@ -426,7 +426,7 @@ pub async fn send_held(receiver: String, hash: [u8; 32], name: String) -> Result
         .map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?;
     let name = vector_core::crypto::sanitize_filename(&name);
     if !receiver.starts_with("npub1") {
-        return super::community_files::send_bytes(receiver, bytes, name).await;
+        return super::community_files::send_bytes(receiver, bytes, name, thread).await;
     }
     let extension = std::path::Path::new(&name)
         .extension()
