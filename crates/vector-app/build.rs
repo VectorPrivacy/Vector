@@ -12,7 +12,27 @@ fn field<'a>(line: &'a str, key: &str) -> Option<&'a str> {
 #[path = "build/webstub.rs"]
 mod webstub;
 
+fn git(args: &[&str]) -> Option<String> {
+    let out = std::process::Command::new("git").args(args).output().ok()?;
+    let text = String::from_utf8(out.stdout).ok()?.trim().to_string();
+    (out.status.success() && !text.is_empty()).then_some(text)
+}
+
+/// The commit this build is of: test builds share a version number.
+fn stamp_commit() {
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    let commit = git(&["rev-parse", "--short=9", "HEAD"])
+        .or_else(|| std::env::var("GITHUB_SHA").ok().map(|s| s.chars().take(9).collect()))
+        .unwrap_or_else(|| "unknown".into());
+    println!("cargo:rustc-env=VECTOR_COMMIT={commit}");
+    // Written by every commit and checkout. A missing path would rerun this script every build.
+    if let Some(log) = git(&["rev-parse", "--git-path", "logs/HEAD"]).filter(|p| std::path::Path::new(p).exists()) {
+        println!("cargo:rerun-if-changed={log}");
+    }
+}
+
 fn main() {
+    stamp_commit();
     // ScreenCaptureKit arrives in macOS 12.3: weakly linked, 12.0-12.2 open without native screen audio.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-Wl,-weak_framework,ScreenCaptureKit");

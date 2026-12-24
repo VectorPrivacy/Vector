@@ -63,6 +63,19 @@ pub fn append(line: &str) {
     }
 }
 
+/// A library error can quote a whole relay message: its start and its cause are enough.
+#[cfg(not(target_family = "wasm"))]
+fn clip(message: String) -> String {
+    const HEAD: usize = 240;
+    const TAIL: usize = 120;
+    let chars = message.chars().count();
+    if chars <= HEAD + TAIL {
+        return message;
+    }
+    let at = |n| message.char_indices().nth(n).map_or(message.len(), |(i, _)| i);
+    format!("{}…{}", &message[..at(HEAD)], &message[at(chars - TAIL)..])
+}
+
 /// How long an identical library error stays out of the file: one dead relay retrying would
 /// otherwise push everything else out of it.
 #[cfg(not(target_family = "wasm"))]
@@ -102,7 +115,7 @@ impl log::Log for Logger {
     fn log(&self, record: &log::Record) {
         if record.level() <= log::Level::Error {
             static SEEN: std::sync::LazyLock<std::sync::Mutex<Repeats>> = std::sync::LazyLock::new(Default::default);
-            let message = format!("{}: {}", record.target(), record.args()); // i18n-exempt: log format
+            let message = clip(format!("{}: {}", record.target(), record.args())); // i18n-exempt: log format
             if SEEN.lock().unwrap_or_else(|e| e.into_inner()).admit(&message, std::time::Instant::now()) {
                 append(&format!("[{} ERROR] {message}", vector_core::logging::timestamp_utc())); // i18n-exempt: log format
             }
@@ -397,5 +410,14 @@ mod tests {
             seen.admit(&i.to_string(), start + REPEAT_HOLD);
         }
         assert!(seen.0.len() <= 256);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_long_error_keeps_its_start_and_its_cause() {
+        assert_eq!(clip("short".into()), "short");
+        let out = clip(format!("relay: msg={} error=event expired", "é".repeat(5000)));
+        assert!(out.starts_with("relay: msg=é") && out.ends_with("é error=event expired"));
+        assert_eq!(out.chars().count(), 361);
     }
 }

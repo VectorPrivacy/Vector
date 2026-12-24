@@ -38,9 +38,15 @@ impl vector_core::ProfileSyncHandler for ProfileHandler {
 /// Load chats and profiles from the database into state, then hand them to the UI. A failed read
 /// is retried: an empty list would look like a wiped account.
 async fn hydrate() {
-    let Ok(npub) = db::get_current_account() else {
-        return;
+    let npub = match db::get_current_account() {
+        Ok(npub) => npub,
+        Err(e) => {
+            vector_core::log_net_fail!("[Boot] no account to read: {e}"); // i18n-exempt: log line
+            return;
+        }
     };
+    // Written before the read, so a log copied while it runs shows that it started.
+    vector_core::log_net_info!("[Boot] reading the account"); // i18n-exempt: log line
     let session = db::current_session();
     let started = web_time::Instant::now();
     let mut wait = Duration::from_millis(500);

@@ -362,7 +362,12 @@ pub fn run() {
     let args = args();
     // A fixture run without its own data dir keeps out of the real account's log.
     applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));
-    log::info!("starting {}", env!("CARGO_PKG_VERSION"));
+    vector_core::log_net_info!(
+        "[Boot] Vector {} ({}) on {}", // i18n-exempt: log line
+        env!("CARGO_PKG_VERSION"),
+        env!("VECTOR_COMMIT"),
+        std::env::consts::OS
+    );
     #[cfg(not(target_family = "wasm"))]
     {
         backend::keystore::register();

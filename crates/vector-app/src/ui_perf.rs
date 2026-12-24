@@ -598,7 +598,7 @@ impl VectorApp {
         );
         let size = window.viewport_size();
         vec![
-            format!("Vector perf report · {} {}", env!("CARGO_PKG_VERSION"), option_env!("GITHUB_SHA").map_or("local", |s| &s[..s.len().min(8)])), // i18n-exempt: diagnostic report
+            format!("Vector perf report · {} {}", env!("CARGO_PKG_VERSION"), env!("VECTOR_COMMIT")), // i18n-exempt: diagnostic report
             format!("device: {}", device()),  // i18n-exempt: diagnostic report
             format!("gpu: {gpu}"),             // i18n-exempt: diagnostic report
             format!(
