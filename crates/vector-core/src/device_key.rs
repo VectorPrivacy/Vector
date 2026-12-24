@@ -22,7 +22,8 @@ pub const KEY_LOST: &str = "DEVICE_KEY_LOST";
 pub const UNREACHABLE: &str = "DEVICE_KEYSTORE_UNREACHABLE";
 
 /// Written once an automatic move onto device protection failed, with why. Never retried.
-pub const FAILED_ROW: &str = "device_protect_failed";
+// Android gets a fresh row: builds whose shrinker dropped the Keystore class recorded failures that must be retried.
+pub const FAILED_ROW: &str = if cfg!(target_os = "android") { "device_protect_failed_2" } else { "device_protect_failed" };
 
 /// The cache key's keystore id; accounts use their npub.
 pub const CACHE_ID: &str = "vcache";

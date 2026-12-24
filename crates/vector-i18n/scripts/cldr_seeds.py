@@ -3,6 +3,7 @@
 so `vector-i18n new <tag>` hands a translator dates, lists and numbers already right.
 
     npm pack cldr-core@45 cldr-dates-modern@45 cldr-numbers-modern@45 cldr-misc-modern@45
+    # Esperanto is only in the cldr-{dates,numbers,misc}-full@45 packages.
     # untar each into <cldr>/<package name>, then:
     python3 -I scripts/cldr_seeds.py <cldr>
 
@@ -23,6 +24,9 @@ TAGS = {
     "lv": "lv", "nb": "nb", "nl": "nl", "pl": "pl", "pt": "pt-PT", "pt-BR": "pt", "ro": "ro",
     "ru": "ru", "sk": "sk", "sl": "sl", "sr": "sr", "sv": "sv", "th": "th", "tr": "tr", "uk": "uk",
     "vi": "vi", "zh-Hans": "zh-Hans", "zh-Hant": "zh-Hant",
+    "af": "af", "az": "az", "be": "be", "bs": "bs", "cy": "cy", "eo": "eo", "eu": "eu",
+    "fr-CA": "fr-CA", "gl": "gl", "is": "is", "mk": "mk", "ne": "ne", "nn": "nn", "sq": "sq",
+    "sr-Latn": "sr-Latn", "zh-Hant-HK": "zh-Hant-HK",
 }
 DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
 LATIN = "0123456789"
@@ -49,7 +53,10 @@ BUILT_IN = {
 
 
 def load(root, package, *path):
-    with open(root / f"{package}-{VERSION}" / Path(*path), encoding="utf-8") as f:
+    file = root / f"{package}-{VERSION}" / Path(*path)
+    if not file.exists():
+        file = root / f"{package.replace('-modern', '-full')}-{VERSION}" / Path(*path)
+    with open(file, encoding="utf-8") as f:
         return json.load(f)
 
 

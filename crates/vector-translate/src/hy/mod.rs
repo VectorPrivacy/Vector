@@ -112,7 +112,7 @@ impl Fit {
 
 /// Threads for Hy on the CPU: two cores left to the UI on desktops, a phone's big cores.
 pub fn cpu_threads(phone: bool) -> usize {
-    let n = std::thread::available_parallelism().map_or(4, |n| n.get());
+    let n = vector_ai::cpu::cores();
     if phone { n.min(4) } else { n.saturating_sub(2).clamp(2, 8) }
 }
 
@@ -135,12 +135,7 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     if model::gpu().is_some_and(|(_, free, _)| free >= GPU_FREE) {
         out.push(Device::Gpu);
     }
-    #[cfg(target_arch = "x86_64")]
-    let fast_cpu = std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma");
-    #[cfg(target_arch = "aarch64")]
-    let fast_cpu = std::arch::is_aarch64_feature_detected!("dotprod");
-    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
-    let fast_cpu = false;
+    let fast_cpu = vector_ai::cpu::avx2_fma() || vector_ai::cpu::dotprod();
     if fast_cpu {
         out.push(cpu);
     }

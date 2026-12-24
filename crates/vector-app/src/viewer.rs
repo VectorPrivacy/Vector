@@ -987,7 +987,10 @@ impl Render for Viewer {
             move |b, _, window, _| {
                 use crate::livetext::Kind;
                 for q in &quads {
-                    let [x0, y0, x1, y1] = q.rect;
+                    // Whole device pixels, so boxes that share an edge leave no seam.
+                    let device = window.scale_factor();
+                    let [x0, y0, x1, y1] = q.rect.map(|v| (v * device).round() / device);
+                    let [tl, tr, br, bl] = q.radii.map(px);
                     let colour = match q.kind {
                         Kind::Hint => gpui::white().opacity(0.2 * hint),
                         Kind::Fill => c(0x3b82f6).opacity(0.42),
@@ -996,7 +999,7 @@ impl Render for Viewer {
                     };
                     window.paint_quad(
                         gpui::fill(Bounds::new(b.origin + point(px(x0), px(y0)), gpui::size(px(x1 - x0), px(y1 - y0))), colour)
-                            .corner_radii(px(q.radius)),
+                            .corner_radii(gpui::Corners { top_left: tl, top_right: tr, bottom_right: br, bottom_left: bl }),
                     );
                 }
             },

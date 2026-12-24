@@ -18,7 +18,8 @@
 #include "./xsimd_register.hpp"
 
 #if XSIMD_WITH_NEON
-#if defined(_WIN32) && XSIMD_WITH_NEON64
+// clang-cl has clang's own NEON types, which MSVC's header redefines.
+#if defined(_WIN32) && XSIMD_WITH_NEON64 && !defined(__clang__)
 #include <arm64_neon.h>
 #else
 #include <arm_neon.h>

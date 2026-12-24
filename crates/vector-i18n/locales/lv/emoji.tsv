@@ -1,0 +1,2291 @@
+!	izsaukumzīme	izsaucējs|izsaukuma zīme
+#	restīte	jaucēj-|jaukšana|skaits|tēmturis
+#⃣	taustiņš: #	taustiņš
+$	dolārs	ASV dolārs|nauda|USD
+%	procenti	procentu zīme
+&	ampersands	& zīme|un
+'	taisnais apostrofs	apostrofs|pēdiņa|vienpēdiņa
+)	aizverošā iekava	apaļās iekavas|iekava|iekavas|pusiekava|pusiekavas
+*	zvaigznīte	aizstājējzīme|zvaigzne
+*⃣	taustiņš: *	taustiņš
++	pluszīme (+)	pieskaitīt|plus
+,	komats	
+-	mīnuszīme	defise|pārnesumzīme
+.	punkts	
+/	slīpsvītra	uz priekšu vērsta slīpsvītra
+0⃣	taustiņš: 0	taustiņš
+1⃣	taustiņš: 1	taustiņš
+2⃣	taustiņš: 2	taustiņš
+3⃣	taustiņš: 3	taustiņš
+4⃣	taustiņš: 4	taustiņš
+5⃣	taustiņš: 5	taustiņš
+6⃣	taustiņš: 6	taustiņš
+7⃣	taustiņš: 7	taustiņš
+8⃣	taustiņš: 8	taustiņš
+9⃣	taustiņš: 9	taustiņš
+:	kols	
+;	semikols	
+<	mazāk nekā	atverošais tags|mazāks nekā|tags
+=	vienāds	vienāds ar
+>	lielāks nekā	aizverošais tags|tags
+?	jautājumzīme	jautājums
+@	komerciālais a	@ zīme|et|et zīme|komerc-a
+[	atverošā kvadrātiekava	kvadrātiekava|kvadrātiekavas
+\	atpakaļvērsta slīpsvītra	atpakaļvērstā slīpsvītra
+]	aizverošā kvadrātiekava	kvadrātiekava|kvadrātiekavas
+^	jumtiņš	jauda|kāsītis|leņķis|rādītājs|uzsvars|vadīkla
+_	pasvītra	defise|līnija|pasvītrojums|zemsvītra
+`	gravis	tonis|uzsvars
+{	atverošā figūriekava	figūriekava|figūriekavas|iekava|iekavas
+|	vertikāla līnija	josla|līnija|svītra|vert. josla|vertikāla josla|vertikāla svītra
+}	aizverošā figūriekava	figūriekava|figūriekavas|iekava|iekavas
+~	tilde	
+¡	apgriezta izsaukuma zīme	apgriezta|izsaukuma zīme|izsaukums
+¢	cents	
+£	mārciņa	EGP|GBP|valūta
+¤	Nezināma valūta	
+¥	jena	CNY|JPY|juaņa|valūta
+§	sadaļa	daļa|paragrāfa zīme|paragrāfs
+¨	dierēze	umlauts
+©	autortiesības	(C)|c
+«	kreisās stūra pēdiņas	iekavas|jumtiņi|kreisais|leņķis|pēdiņas|stūra pēdiņas
+¬	negācija	nav
+®	reģistrēta preču zīme	(R)|preču zīme|r|reģistrēts
+°	pakāpe	grāds|stunda
+±	plusa/mīnusa zīme	plus/mīnus
+²	divi augšrakstā	augšraksts|divi|kvadrātā
+³	trīs augšrakstā	augšraksts|kubā|trīs
+´	akūts	tonis|uzsvars
+µ	mikrozīme	mērvienība|mikro zime
+¶	rindkopas atzīme	rindkopa
+·	viduspunkts	punkts|vidus
+¹	viens augšrakstā	augšraksts|viens
+»	labās stūra pēdiņas	iekavas|jumtiņi|labais|leņķis|pēdiņas|stūra pēdiņas
+¿	apgriezta jautājuma zīme	apvērsta|jautājuma zīme|jautājums
+×	reizināšanas zīme	reizes|reizināšana|reizināt
+÷	dalīšanas zīme	dalīšana|dalīt
+֏	Armēnijas drams	
+؋	Afganistānas afgāns	
+،	arābu komats	arābu|komats
+؛	arābu semikols	arābu|semikols
+؟	arābu jautājuma zīme	arābu|jautājuma zīme|jautājums
+৳	Bangladešas taka	
+฿	Taizemes bāts	
+៛	Kambodžas riels	
+‐	pārnesumzīme	defise
+–	vienotājzīme	svītra
+—	domuzīme	svītra
+―	horizontāla līnija	defise|domuzīme|līnija
+‘	kreisais apostrofs	apostrofs|pēdiņa|viedā pēdiņa|vienpēdiņa
+’	labais apostrofs	apostrofs|pēdiņa|viedā pēdiņa|vienpēdiņa
+‚	apakšējais labais apostrofs	apakšējā pēdiņa|apostrofs|pēdiņa
+“	kreisā pēdiņa	citēšana|dubultpēdiņa|pēdiņa|viedā pēdiņa
+”	labā pēdiņa	citēšana|dubultpēdiņa|pēdiņa|viedā pēdiņa
+„	apakšējā labā pēdiņa	apakšējā pēdiņa|citēšana|dubultpēdiņa|pēdiņa|viedā pēdiņa
+†	dunča zīme	duncis|krustiņš
+‡	divu dunču zīme	divi|duncis|krustiņš
+•	aizzīme	punkts
+…	daudzpunkte	aprauts teksts|elipse
+‧	pārnešanas punkts	defise|pārnešana|punkts
+‰	promile	promiles
+′	prim	prim zīme
+″	divkārša prim zīme	prim zīmes
+‴	trīskārša prim zīme	prim zīmes
+‸	jumtiņa zīme	jumtiņš
+※	atsauces zīme	
+‼	divas izsaukuma zīmes	!|!!|izsaukums|pieturzīme
+‽	interobangs	
+‾	virssvītrojums	pārsvītrojums|vinkuls
+⁂	asterisms	dinkus|zvaigznītes
+⁄	daļsvītra	svītra|virgule
+⁉	izsaukuma un jautājuma zīme	!|!?|?|izsaukums|jautājums|pieturzīme
+⁻	mīnus augšrakstā	augšraksts|mīnus
+₡	Kostarikas kolons	
+₢	cruzeiro	
+₣	Francijas franks	franks|valūta
+₤	lira	valūta
+₥	miljems	
+₦	Nigērijas naira	
+₧	Spānijas peseta	
+₨	rūpija	valūta
+₩	vona	KPW|KRW
+₪	Izraēlas šekelis	
+₫	Vjetnamas dongi	
+€	eiro	EUR|valūta
+₭	Laosas kips	
+₮	Mongolijas tugriks	
+₰	vācu feniņš	feniņš|valūta
+₱	peso	
+₲	Paragvajas guarani	
+₳	austrāls	ARA|valūta
+₴	Ukrainas grivna	
+₵	Ganas sedi	
+₶	tūras lira	valūta
+₷	spesmilo	valūta
+₸	Kazahstānas tenge	
+₹	Indijas rūpija	rūpija|valūta
+₺	Turcijas lira	
+₼	Azerbaidžānas manats	
+₽	rublis	valūta
+₾	Gruzijas lari	
+₿	bitmonēta	BTC
+℗	skaņu ieraksta autortiesības	autortiesības|ieraksts|skaņa
+™	preču zīme	TM
+ℹ	informācijas simbols	i|informācija
+←	pa kreisi vērsta bultiņa	bultiņa|kreisā
+↑	augšupvērsta bultiņa	augšup|bultiņa
+→	pa labi vērsta bultiņa	bultiņa|labā
+↓	lejupvērsta bultiņa	bultiņa|lejup
+↔	pa kreisi un pa labi vērsta bultiņa	bultiņa
+↕	augšup un lejup vērsta bultiņa	bultiņa
+↖	uz augšējo kreiso stūri vērsta bultiņa	bultiņa|norāde|ziemeļrietumi
+↗	uz augšējo labo stūri vērsta bultiņa	bultiņa|norāde|ziemeļaustrumi
+↘	uz apakšējo labo stūri vērsta bultiņa	bultiņa|dienvidaustrumi|norāde
+↙	uz apakšējo kreiso stūri vērsta bultiņa	bultiņa|dienvidrietumi|norāde
+↚	pārsvītrota kreisā bultiņa	
+↛	pārsvītrota labā bultiņa	
+↜	viļņota kreisā bultiņa	
+↝	viļņota labā bultiņa	
+↞	kreisā bultiņa ar dubultu smaili	
+↟	augšupvērsta bultiņa ar dubultu smaili	
+↠	labā bultiņa ar dubultu smaili	
+↡	lejupvērsta bultiņa ar dubultu smaili	
+↢	kreisā bultiņa ar asti	
+↣	labā bultiņa ar asti	
+↤	kreisā bultiņa no svītras	
+↥	augšupvērsta bultiņa no svītras	
+↦	labā bultiņa no svītras	
+↧	lejupvērsta bultiņa no svītras	
+↨	augšupvērsta bultiņa ar pamatni	
+↩	pa kreisi vērsta izliekta bultiņa	bultiņa
+↪	pa labi vērsta izliekta bultiņa	bultiņa
+↫	kreisā bultiņa ar cilpu	
+↬	labā bultiņa ar cilpu	
+↭	kreisā-labā viļņotā bultiņa	
+↮	pārsvītrota kreisā-labā bultiņa	
+↯	lejupvērsta zigzaga bultiņa	
+↰	augšup un pa kreisi vērsta bultiņa	
+↱	augšup un pa labi vērsta bultiņa	
+↲	lejup un pa kreisi vērsta bultiņa	
+↳	lejup un pa labi vērsta bultiņa	
+↴	labā bultiņa norāda lejup	
+↵	lejupvērsta bultiņa norāda pa kreisi	
+↶	pusloka bultiņa pretēji pulksteņrādītāja kustības virzienam	
+↷	pusloka bultiņa pulksteņrādītāja kustības virzienā	
+↸	uz ZR vērsta bultiņa ar garu svītru	
+↹	kreisā bultiņa ar svītru virs labās bultiņas ar svītru	
+↺	atvērta apļa bultiņa pretēji pulksteņrādītāja kustības virzienam	
+↻	atvērta apļa bultiņa pulksteņrādītāja kustības virzienā	
+↼	augšupvērsta kreisā harpūna ar atkarpi	
+↽	lejupvērsta kreisā harpūna ar atkarpi	
+↾	augšupvērsta labā harpūna ar atkarpi	
+↿	augšupvērsta harpūna ar atkarpi pa kreisi	
+⇀	labā harpūna ar atkarpi uz augšu	
+⇁	labā harpūna ar atkarpi uz leju	
+⇂	lejupvērsta harpūna ar atkarpi pa labi	
+⇃	lejupvērsta harpūna ar atkarpi pa kreisi	
+⇄	labā bultiņa virs kreisās bultiņas	
+⇅	augšupvērsta bultiņa un lejupvērsta bultiņa	augšup|bultiņa|lejup
+⇆	kreisā bultiņa virs labās bultiņas	bultiņa|kreisā|labā|pa kreisi vērsta bultiņa virs pa labi vērstas bultiņas
+⇇	kreiso bultiņu pāris	
+⇈	augšupvērsto bultiņu pāris	
+⇉	labo bultiņu pāris	
+⇊	lejupvērsto bultiņu pāris	
+⇋	kreisā harpūna virs labās harpūnas	
+⇌	labā harpūna virs kreisās harpūnas	
+⇍	pārsvītrota kreisā dubultbultiņa	
+⇎	pārsvītrota kreisā-labā dubultbultiņa	
+⇏	pārsvītrota labā dubultbultiņa	
+⇐	kreisā dubultbultiņa	
+⇑	augšupvērsta dubultbultiņa	
+⇒	labā dubultbultiņa	
+⇓	lejupvērsta dubultbultiņa	
+⇔	kreisā-labā dubultbultiņa	
+⇖	uz ZR vērsta dubultbultiņa	
+⇗	uz ZA vērsta dubultbultiņa	
+⇘	uz DA vērsta dubultbultiņa	
+⇙	uz DR vērsta dubultbultiņa	
+⇚	kreisā trīskāršā bultiņa	
+⇛	labā trīskāršā bultiņa	
+⇜	kreisā salocītā bultiņa	
+⇝	labā salocītā bultiņa	
+⇞	augšupvērsta dubultpārsvītrota bultiņa	
+⇟	lejupvērsta dubultpārsvītrota bultiņa	
+⇠	kreisā svītrbultiņa	
+⇡	augšupvērsta svītrbultiņa	
+⇢	labā svītrbultiņa	
+⇣	lejupvērsta svītrbultiņa	
+⇤	kreisā bultiņa ar svītru	
+⇥	labā bultiņa ar svītru	
+⇦	kreisā baltā bultiņa	
+⇧	augšupvērsta baltā bultiņa	
+⇨	labā baltā bultiņa	
+⇩	lejupvērsta baltā bultiņa	
+⇪	augšupvērsta baltā bultiņa no svītras	
+⇵	lejupvērsta bultiņa pa kreisi no augšupvērstas bultiņas	
+∀	visiem	jebkuram|katram|universāls|visi
+∂	daļējs diferenciālis	
+∃	pastāv	
+∅	tukša kopa	matemātika|secības operators
+∆	pieaugums	trīsstūris
+∇	nabla	trīsstūris
+∈	elements no	elements|kopa|piederība|satur
+∉	nav elements	
+∋	ietver kā locekli	
+∎	pierādīšanas beigas	beigas|kapakmens
+∏	n-ārs produkts	loģika|produkts
+∑	n-āra summa	matemātika|summa
+−	mīnusa zīme	atņemt|mīnus
+∓	mīnus/plus	
+∕	atdalītājslīpsvītra	slīpsvītra|svītra|virgule
+∗	zvaigznes operators	zvaigznīte
+∘	riņķa operators	
+∙	aizzīmes operators	
+√	kvadrātsakne	bāze|iracionāls skaitlis|kvadrāts|sakne
+∝	proporcionāli	
+∞	bezgalības zīme	bezgalība
+∟	labais leņķis	
+∠	leņķis	
+∣	dalīšana	dalītājs
+∥	paralēli	
+∧	loģiski un	
+∩	šķēlums	kopa
+∪	kopums	datu kopa|kopa
+∫	integrālis	rēķini
+∬	dubults integrālis	rēķini
+∮	kontūras integrālis	
+∴	tāpēc	
+∵	jo	
+∶	attiecība	
+∷	proporcija	
+∼	tildes operators	
+∽	apgrieztā tilde	
+∾	apgriezts slinks s	
+≃	asimptotiski vienāds	
+≅	aptuveni vienāds	izomorfisms|matemātika|vienādība
+≈	gandrīz vienāds	aptuvena aprēķināšana|aptuvens
+≌	visi vienādi	
+≒	aptuveni vienāds ar attēlu	
+≖	gredzens vienādi	
+≠	nav vienāds	nav vienāds ar|nevienādība
+≡	vienāds ar	precīzs|trīskāršs|vienāds
+≣	stingri līdzvērtīgi	
+≤	mazāks nekā vai vienāds ar	mazāks nekā|nevienādība|vienāds|vienāds ar
+≥	lielāks nekā vai vienāds ar	lielāks nekā|nevienādība|vienāds|vienāds ar
+≦	mazāks vai vienāds	matemātika|nevienādība
+≧	lielāks vai vienāds	matemātika|nevienādība
+≪	daudz mazāk nekā	
+≫	daudz lielāks-nekā	
+≬	starp	
+≮	nav mazāks par	matemātika|nevienādība
+≯	nav lielāks par	matemātika|nevienādība
+≳	lielāks nekā ekvivalents	
+≺	pirms	kopas operators|matemātika
+≻	seko	
+⊁	neseko	kopas operators|matemātika
+⊂	apakškopa no	apakškopa|kopa
+⊃	virskopa	kopas operators|matemātika
+⊆	sakrītoša apakškopa	
+⊇	sakrītoša virskopa	matemātika|vienādība
+⊕	pluszīme apļveida ietvarā	
+⊖	mīnuszīme apļveida ietvarā	samazināšana|simetriskā atšķirība
+⊗	reizināšanas zīme apļveida ietvarā	produkts|tensors
+⊘	dalīšanas zīme apļveida ietvarā	matemātika
+⊙	punkta operators apļveida ietvarā	operators|XNOR
+⊚	gredzena operators apļveida ietvarā	
+⊛	zvaigznīte apļveida ietvarā	asterikss|operators|zvaigznīte
+⊞	pluss kvadrātveida ietvarā	līdzīgs saskaitīšanai|matemātika
+⊟	mīnuss kvadrātveida ietvarā	atņemšanai līdzīgs|matemātika
+⊥	piespraude uz augšu	eet|falsum|piespraude
+⊮	neuzspiež	
+⊰	atrodas pirms attiecības	kopas operators|matemātika
+⊱	atrodas pēc attiecības	kopas operators|matemātika
+⊶	oriģināls	
+⊹	hermita konjugāta matrica	kvadrātveida matrica|matemātika|pašsavienotā matrica
+⊿	taisnleņķa trīsstūris	matemātika|trīsstūris
+⋁	n-āri loģisks vai	disjunkcija|loģika
+⋂	n-āra krustošanās	kopas operators|krustošanās|matemātika
+⋃	n-āra apvienošana	apvienošana|kopas operators|matemātika
+⋅	punktveida operators	
+⋆	zvaigznītes operators	operators
+⋈	dabiski pievienoties	binārs operators|tauriņš
+⋒	dubulta krustošanās	kopas operators|krustošanās|matemātika
+⋘	ļoti daudz mazāk nekā	matemātika|nevienādība
+⋙	ļoti daudz lielāks nekā	ļoti daudz mazāk nekā|matemātika|nevienādība
+⋭	nesatur kā parasto apakšgrupu, kas vienāda	grupas teorija|kas vienāda|matemātika|nesatur kā parasto apakšgrupu
+⋮	vertikāla daudzpunkte	daudzpunkte|matemātika
+⋯	viduslīnijas horizontālā daudzpunkte	viduslīnija
+⋰	augšupvērsta diagonāla daudzpunkte	daudzpunkte|matemātika
+⋱	lejupvērsta diagonāla daudzpunkte	daudzpunkte|matemātika
+⌚	rokaspulkstenis	pulkstenis
+⌛	iztecējis smilšu pulstenis	iztecējis smilšu pulkstenis|smiltis|taimeris
+⌨	tastatūra	dators
+⏏	poga Izstumt	izstumt
+⏩	poga Pārtīt uz priekšu	pa labi|pārtīt|uz priekšu
+⏪	poga Attīt atpakaļ	atpakaļ|attīt|pa kreisi
+⏫	poga Ātri augšup	augšup
+⏬	poga Ātri lejup	lejup
+⏭	poga Nākamā dziesma	nākamais|pa labi|tālāk
+⏮	poga Iepriekšējā dziesma	atpakaļ|iepriekšējais|pa kreisi|trijstūris|trīsstūris
+⏯	poga Atskaņot vai apturēt	apturēt|atskaņot|pa labi|pārtraukt|pauze
+⏰	modinātājpulkstenis	modināt|pulkstenis
+⏱	hronometrs	pulkstenis
+⏲	taimeris	pulkstenis
+⏳	smilšu pulkstenis ar plūstošām smiltīm	pulkstenis|smiltis|taimeris
+⏸	poga Pauze	apturēt|pārtraukt|pauze
+⏹	poga Pārtraukt	apturēt|kvadrāts|pārtraukt
+⏺	poga Ierakstīt	aplis|ierakstīt|riņķis
+Ⓜ	burts M apļveida ietvarā	aplis|M
+■	pilns kvadrāts	
+□	tukšs kvadrāts	
+▢	tukšs kvadrāts ar noapaļotiem stūriem	
+▣	tukšs kvadrāts ietver pilnu kvadrātu	
+▤	kvadrāts ar horizontālu aizpildījumu	
+▥	kvadrāts ar vertikālu aizpildījumu	
+▦	ortogonāli šķērssvītroti aizpildīts kvadrāts	
+▧	slīpi no kreisās puses uz labo no augšas uz apakšu aizpildīts kvadrāts	
+▨	slīpi no kreisās puses uz labo no apakšas uz augšu aizpildīts kvadrāts	
+▩	pa diagonāli šķērssvītroti aizpildīts kvadrāts	
+▪	mazs melns kvadrāts	ģeometrija|kvadrāts
+▫	mazs balts kvadrāts	ģeometrija|kvadrāts
+▬	pilns taisnstūris	
+▭	tukšs taisnstūris	
+▮	pilns vertikāls taisnstūris	
+▰	pilns paralelograms	
+▲	pilns augšupvērsts trīsstūris	augšup|bultiņa|pilns|trīsstūris
+△	tukšs uz augšu vērsts trīsstūris	
+▴	pilns uz augšu vērsts mazs trīsstūris	
+▵	tukšs uz augšu vērsts mazs trīsstūris	
+▶	poga Atskaņot	atskaņot|pa labi|trijstūris|trīsstūris
+▷	tukšs pa labi vērsts trīsstūris	
+▸	pilns pa labi vērsts mazs trīsstūris	
+▹	tukšs pa labi vērsts mazs trīsstūris	
+►	pilns pa labi vērsts rādītājs	
+▻	tukšs pa labi vērsts rādītājs	
+▼	pilns lejupvērsts trīsstūris	bultiņa|lejup|pilns|trīsstūris
+▽	tukšs uz leju vērsts trīsstūris	
+▾	pilns uz leju vērsts mazs trīsstūris	
+▿	tukšs uz leju vērsts mazs trīsstūris	
+◀	poga Atpakaļ	atpakaļ|pa kreisi|trijstūris|trīsstūris
+◁	tukšs pa kreisi vērsts trīsstūris	
+◂	pilns pa kreisi vērsts mazs trīsstūris	
+◃	tukšs pa kreisi vērsts mazs trīsstūris	
+◄	pilns pa kreisi vērsts rādītājs	
+◅	tukšs pa kreisi vērsts rādītājs	
+◆	pilns rombs	
+◇	tukšs rombs	
+◈	tukšs rombs ietver pilnu rombu	
+◉	tukšs aplis ietver pilnu apli	
+◊	rombs	rombveida
+○	tukšs riņķis	gredzens|riņķis
+◌	punktots aplis	
+◍	aplis ar vertikālu aizpildījumu	
+◎	koncentriski apļi	dubults aplis|mērķis
+●	pilns riņķis	riņķis
+◐	aplis ar aizpildītu kreiso pusi	
+◑	aplis ar aizpildītu labo pusi	
+◒	aplis ar aizpildītu apakšpusi	
+◓	aplis ar aizpildītu augšpusi	
+◔	aplis ar aizpildītu augšējo labo kvadrantu	
+◕	aplis ar neaizpildītu augšējo kreiso kvadrantu	
+◖	aizpildīts kreisais pusaplis	
+◗	aizpildīts labais pusaplis	
+◘	inversā aizzīme	
+◙	pilns kvadrāts ietver tukšu riņķi	apvērsts tukšs riņķis
+◜	augšējā kreisā kvadranta apļveida loks	
+◝	augšējā labā kvadranta apļveida loks	
+◞	apakšējā labā kvadranta apļveida loks	
+◟	apakšējā kreisā kvadranta apļveida loks	
+◠	augšējais pusaplis	
+◡	apakšējais pusaplis	
+◢	aizpildīts apakšējais labais trīsstūris	
+◣	aizpildīts apakšējais kreisais trīsstūris	
+◤	aizpildīts augšējais kreisais trīsstūris	
+◥	aizpildīts augšējais labais trīsstūris	
+◦	tukša aizzīme	
+◯	liels tukšs riņķis	gredzens|riņķis
+◳	tukšs kvadrāts ar augšējo labo kvadrantu	
+◷	tukšs aplis ar augšējo labo kvadrantu	
+◻	vidējs balts kvadrāts	ģeometrija|kvadrāts
+◼	vidējs melns kvadrāts	ģeometrija|kvadrāts
+◽	vidēji mazs balts kvadrāts	ģeometrija|kvadrāts
+◾	vidēji mazs melns kvadrāts	ģeometrija|kvadrāts
+◿	apakšējais labais trīsstūris	
+☀	saule	laikapstākļi|laiks|stari
+☁	mākonis	laikapstākļi|laiks
+☂	lietussargs	lietus
+☃	sniegavīrs	auksts|laikapstākļi|laiks|sniegs
+☄	komēta	kosmoss|visums
+☎	tālrunis	telefons
+☑	atzīmēta izvēles rūtiņa	✓|atzīme|ķeksītis|rūtiņa
+☔	lietussargs ar lietus lāsēm	laikapstākļi|laiks|lāses|lietus|lietussargs
+☕	karsts dzēriens	dzēriens|dzert|kafija|karsts|tēja
+☘	āboliņa lapa	āboliņš|lapa
+☝	augšup vērsts rādītājpirksts	delna|ķermenis|pirksts|rādīt|rādītājpirksts|roka
+☠	miroņgalva	galva|galvaskauss|jautrais Rodžers|kauli|nāve
+☢	radioaktīvs	bīstami
+☣	bioloģiskais apdraudējums	bīstami
+☦	pareizticīgo krusts	kristietība|krusts|pareizticība|reliģija
+☪	zvaigzne un pusmēness	islāms|musulmaņi|reliģija
+☮	miera simbols	miers
+☯	iņ un jaņ	daoisms|iņ|jaņ|reliģija
+☸	darmas rats	budisms|darma|rats|reliģija
+☹	bēdīga seja	bēdas|bēdīgs|seja
+☺	smaidoša seja	mierīgs|prieks|seja|smaids
+♀	sieviešu simbols	sieviete
+♂	vīriešu simbols	vīrietis
+♈	zodiaka zīme Auns	auns|zodiaks
+♉	zodiaka zīme Vērsis	vērsis|zodiaks
+♊	zodiaka zīme Dvīņi	dvīņi|zodiaks
+♋	zodiaka zīme Vēzis	vēzis|zodiaks
+♌	zodiaka zīme Lauva	lauva|zodiaks
+♍	zodiaka zīme Jaunava	jaunava|zodiaks
+♎	zodiaka zīme Svari	svari|zodiaks
+♏	zodiaka zīme Skorpions	skorpions|zodiaks
+♐	zodiaka zīme Strēlnieks	strēlnieks|zodiaks
+♑	zodiaka zīme Mežāzis	mežāzis|zodiaks
+♒	zodiaka zīme Ūdensvīrs	ūdensvīrs|zodiaks
+♓	zodiaka zīme Zivis	zivis|zodiaks
+♟	bandinieks	kopija|lietojams|šahs
+♠	pīķis	kārtis
+♣	kreicis	kārtis
+♥	ercens	kārtis
+♦	kāravs	kārtis
+♨	karstie avoti	avots|karsts
+♪	astotdaļnots	astotdaļa|mūzika|nots
+♭	bemols	mūzika|nots
+♯	diēzs	mūzika|nots
+♻	atkritumu pārstrādes simbols	pārstrāde
+♾	bezgalība	bezgalīgs|mūžība|vispārīgs
+♿	ratiņkrēsls	piekļūt
+⚒	āmurs un cirtnis	āmurs|cirtnis
+⚓	enkurs	kuģis
+⚔	sakrustoti zobeni	ierocis|sakrustots|zobens
+⚕	medicīnas simbols	eskulaps|medicīna|personāls
+⚖	svari	līdzsvars|Svari|svars|taisnīgums|zodiaks
+⚗	destilēšanas aparāts	ķīmija|mēģene
+⚙	zobrats	darbarīks
+⚛	atoma simbols	ateisms|atoms
+⚜	lilijas simbols	lilija
+⚠	brīdinājums	
+⚡	augstspriegums	bīstami|elektrība|spriegums|zibens
+⚧	transdzimuma simbols	transdzimums
+⚪	balts aplis	aplis|ģeometrija
+⚫	melns aplis	aplis|ģeometrija
+⚰	zārks	bēres|nāve
+⚱	pelnu urna	bēres|nāve|urna
+⚽	futbola bumba	bumba|futbols|sports
+⚾	beisbola bumba	beisbols|bumba|sports
+⛄	sniegavīrs bez sniega	auksts|laikapstākļi|laiks|sniegavīrs|sniegs
+⛅	saule aiz mākoņa	laikapstākļi|laiks|mākonis|saule
+⛈	mākonis ar zibeni un lietu	laikapstākļi|laiks|lietus|mākonis|zibens
+⛎	zodiaka zīme Čūsknesis	čūsknesis|zodiaks
+⛏	cirtnis	cirst
+⛑	glābēja ķivere	ķivere|krusts|palīdzība
+⛓	ķēdes	ķēde
+⛓‍💥	saplēsta ķēde	brīvība|ķēde|plīstošs|rokudzelži|saplēst|sarauta ķēde
+⛔	iebraukt aizliegts	aizliegts|ieeja|nē|nedrīkst|satiksme
+⛩	sintoistu svētnīca	lūgties|reliģija|sintoisms|svētnīca
+⛪	baznīca	ēka|kristieši|krusts|lūgties|māja|reliģija
+⛰	kalns	
+⛱	saulessargs	pludmale|saule
+⛲	strūklaka	ūdens
+⛳	karodziņš bedrītē	bedrīte|golfs
+⛴	prāmis	kuģis|pasažieri|transports|ūdens
+⛵	buru laiva	jahta|jūra|laiva|transports|ūdens
+⛷	slēpotājs	slēpes|sniegs
+⛸	slida	ledus
+⛹	cilvēks driblē bumbu	bumba
+⛹‍♀	sieviete ar bumbu	basketbols|bumba|sieviete|sports
+⛹‍♂	vīrietis ar bumbu	basketbols|bumba|sports|vīrietis
+⛺	telts	kempings
+⛽	degvielas sūknis	benzīns|degviela|DUS|sūknis
+✂	šķēres	griezt|rīks
+✅	balta kontrolzīme	✓|atzīme|ķeksītis
+✈	lidmašīna	transports
+✉	aploksne	e-pasts|vēstule
+✊	pacelta dūre	dūre|ķermenis|roka|sist
+✋	pacelta roka	ķermenis|roka
+✌	uzvaras simbols	ķermenis|roka|uzvara
+✍	rakstoša roka	ķermenis|rakstīt|roka
+✏	zīmulis	
+✒	melna rakstāmspalva	rakstāmspalva|spalva
+✔	kontrolzīme	✓|atzīme|ķeksītis
+✖	reizināt	×|atcelt|krustiņš|matemātika|reizināšanas zīme|x
+✝	kristiešu krusts	kristietība|krusts|reliģija
+✡	Dāvida zvaigzne	Dāvids|ebreji|ebreju|jūdi|reliģija|zvaigzne
+✨	zibšņi	*|zibsnis|zvaigzne
+✳	astoņstaru zvaigznīte	*|zvaigznīte
+✴	četrstaru zvaigzne	*|astoņstaru zvaigzne|zvaigzne
+❄	sniegpārsla	auksts|laikapstākļi|laiks|sniegs
+❇	dzirkstis	*
+❌	krustiņš	×|atcelt|reizināt|x
+❎	krustiņa poga	atcelt|krustiņš|reizināt|rūtiņa|x
+❓	sarkana jautājuma zīme	?|jautājuma zīme|jautājums|pieturzīme
+❔	balta jautājuma zīme	?|jautājums|pieturzīme
+❕	balta izsaukuma zīme	!|izsaukums|pieturzīme
+❗	sarkana izsaukuma zīme	!|izsaukuma zīme|izsaukums|pieturzīme
+❣	izsaukuma zīme sirds formā	izsaukums|pieturzīme|sirds
+❤	sarkana sirds	sarkans|sirds
+❤‍🔥	degoša sirds	kaisle|liesmas|mīla|sirds|svēta sirds
+❤‍🩹	pārsieta sirds	atkopties|atspirgt|labi|pārsiet|uzlabot|veselību
+➕	pluszīme	+|matemātika|plus|saskaitīt
+➖	mīnuss	-|–|atņemt|matemātika|mīnuszīme
+➗	dalīt	/|÷|dalīšanas zīme|matemātika
+➡	labā bultiņa	austrumi|bultiņa|norāde|pa labi vērsta bultiņa
+➰	cilpiņa	cilpa|sproga
+➿	dubulta cilpa	cilpa
+⤴	augšup vērsta izliekta bultiņa	bultiņa
+⤵	lejup vērsta izliekta bultiņa	bultiņa
+⨧	plus divi apakšrakstā	
+⨯	vektoriālais reizinājums	
+⨼	iekšējais reizinājums	
+⩣	loģisks ar dubultu pasvītrojumu	
+⩽	mazāks par vai vienāds ar	
+⪍	mazāks par virs vienāds vai līdzvērtīgs	
+⪚	dubultlīnija ir vienāda ar lielāku par	
+⪺	iekļauts virs nav gandrīz vienāds	
+⬅	kreisā bultiņa	bultiņa|norāde|pa kreisi vērsta bultiņa|rietumi
+⬆	augšupbultiņa	augšupvērsta bultiņa|bultiņa|norāde|ziemeļi
+⬇	lejupbultiņa	bultiņa|dienvidi|lejupvērsta bultiņa|norāde
+⬛	liels melns kvadrāts	ģeometrija|kvadrāts
+⬜	liels balts kvadrāts	ģeometrija|kvadrāts
+⭐	zvaigzne	
+⭕	liels aplis	aplis|liels|o|riņķis|sarkans
+、	ideogrāfisks komats	ideogrāfija|komats
+。	ideogrāfisks punkts	ideogrāfija|punkts
+〈	atverošā leņķiekava	iekava|iekavas|leņķiekava|leņķiekavas|leņķis
+〉	aizverošā leņķiekava	iekava|iekavas|leņķiekava|leņķiekavas|leņķis
+《	atverošā dubultā leņķiekava	dubultā leņķiekava|iekava
+》	aizverošā dubultā leņķiekava	dubultā leņķiekava|iekava
+「	atverošā stūriekava	iekava|stūriekava
+」	aizverošā stūriekava	iekava|stūriekava
+『	atverošā baltā stūriekava	baltā stūriekava|iekava
+』	aizverošā baltā stūriekava	baltā stūriekava|iekava
+【	atverošā melnā lēcveida iekava	iekava|lēcas veida iekava|lēcveida iekava
+】	aizverošā melnā lēcveida iekava	iekava|lēcas veida iekava|lēcveida iekava
+〔	atverošā īpašā japāņu iekava	iekava|īpašās japāņu iekavas|japāņu iekavas
+〕	aizverošā īpašā japāņu iekava	iekava|īpašās japāņu iekavas|japāņu iekavas
+〖	atverošā baltā lēcveida iekava	baltā lēcas veida iekava|baltā lēcveida iekava|iekava
+〗	aizverošā baltā lēcveida iekava	baltā lēcas veida iekava|baltā lēcveida iekava|iekava
+〰	viļņota domuzīme	domuzīme|viļņota
+〽	partijas sākuma zīme	mūzika|zīme
+・	katakanas atdalītājpunkts	atdalītājpunkts|interpunkts|katakana|punkti
+㊗	ideogramma Apsveikums kvadrātveida ietvarā	ķīniešu
+㊙	ideogramma Slepens kvadrātveida ietvarā	ķīniešu
+﷼	riāls	valūta
+🀄	Mahjong kauliņš, sarkanais pūķis	mahjong|Mahjong kauliņš|sarkanais pūķis|sarkans|spēle
+🃏	džokers	kārtis
+🅰	A poga (asinsgrupa)	A|asinsgrupa|poga A
+🅱	B poga (asinsgrupa)	asinsgrupa|B|poga B
+🅾	O poga (asinsgrupa)	asinsgrupa|O|poga O
+🅿	poga P	P|stāvvieta
+🆎	AB poga (asinsgrupa)	AB|asinsgrupa|poga AB
+🆑	poga CL	CL|notīrīt
+🆒	uzraksts Cool kvadrātveida ietvarā	cool
+🆓	uzraksts Free kvadrātveida ietvarā	bezmaksas|free
+🆔	uzraksts ID kvadrātveida ietvarā	ID|identitāte
+🆕	uzraksts New kvadrātveida ietvarā	jauns|new
+🆖	uzraksts NG kvadrātveida ietvarā	NG
+🆗	uzraksts OK kvadrātveida ietvarā	labi|ok
+🆘	uzraksts SOS kvadrātveida ietvarā	palīdzība|SOS
+🆙	poga Up!	poga|up
+🆚	uzraksts VS kvadrātveida ietvarā	poga|vs
+🇦🇨	karogs: Debesbraukšanas sala	karogs
+🇦🇩	karogs: Andora	karogs
+🇦🇪	karogs: Apvienotie Arābu Emirāti	karogs
+🇦🇫	karogs: Afganistāna	karogs
+🇦🇬	karogs: Antigva un Barbuda	karogs
+🇦🇮	karogs: Angilja	karogs
+🇦🇱	karogs: Albānija	karogs
+🇦🇲	karogs: Armēnija	karogs
+🇦🇴	karogs: Angola	karogs
+🇦🇶	karogs: Antarktika	karogs
+🇦🇷	karogs: Argentīna	karogs
+🇦🇸	karogs: ASV Samoa	karogs
+🇦🇹	karogs: Austrija	karogs
+🇦🇺	karogs: Austrālija	karogs
+🇦🇼	karogs: Aruba	karogs
+🇦🇽	karogs: Olandes salas	karogs
+🇦🇿	karogs: Azerbaidžāna	karogs
+🇧🇦	karogs: Bosnija un Hercegovina	karogs
+🇧🇧	karogs: Barbadosa	karogs
+🇧🇩	karogs: Bangladeša	karogs
+🇧🇪	karogs: Beļģija	karogs
+🇧🇫	karogs: Burkinafaso	karogs
+🇧🇬	karogs: Bulgārija	karogs
+🇧🇭	karogs: Bahreina	karogs
+🇧🇮	karogs: Burundija	karogs
+🇧🇯	karogs: Benina	karogs
+🇧🇱	karogs: Senbartelmī	karogs
+🇧🇲	karogs: Bermudu salas	karogs
+🇧🇳	karogs: Bruneja	karogs
+🇧🇴	karogs: Bolīvija	karogs
+🇧🇶	karogs: Nīderlandes Karību salas	karogs
+🇧🇷	karogs: Brazīlija	karogs
+🇧🇸	karogs: Bahamu salas	karogs
+🇧🇹	karogs: Butāna	karogs
+🇧🇻	karogs: Buvē sala	karogs
+🇧🇼	karogs: Botsvāna	karogs
+🇧🇾	karogs: Baltkrievija	karogs
+🇧🇿	karogs: Beliza	karogs
+🇨🇦	karogs: Kanāda	karogs
+🇨🇨	karogs: Kokosu (Kīlinga) salas	karogs
+🇨🇩	karogs: Kongo (Kinšasa)	karogs
+🇨🇫	karogs: Centrālāfrikas Republika	karogs
+🇨🇬	karogs: Kongo (Brazavila)	karogs
+🇨🇭	karogs: Šveice	karogs
+🇨🇮	karogs: Kotdivuāra	karogs
+🇨🇰	karogs: Kuka salas	karogs
+🇨🇱	karogs: Čīle	karogs
+🇨🇲	karogs: Kamerūna	karogs
+🇨🇳	karogs: Ķīna	karogs
+🇨🇴	karogs: Kolumbija	karogs
+🇨🇵	karogs: Klipertona sala	karogs
+🇨🇷	karogs: Kostarika	karogs
+🇨🇺	karogs: Kuba	karogs
+🇨🇻	karogs: Kaboverde	karogs
+🇨🇼	karogs: Kirasao	karogs
+🇨🇽	karogs: Ziemsvētku sala	karogs
+🇨🇾	karogs: Kipra	karogs
+🇨🇿	karogs: Čehija	karogs
+🇩🇪	karogs: Vācija	karogs
+🇩🇬	karogs: Djego Garsijas atols	karogs
+🇩🇯	karogs: Džibutija	karogs
+🇩🇰	karogs: Dānija	karogs
+🇩🇲	karogs: Dominika	karogs
+🇩🇴	karogs: Dominikāna	karogs
+🇩🇿	karogs: Alžīrija	karogs
+🇪🇦	karogs: Seūta un Melilja	karogs
+🇪🇨	karogs: Ekvadora	karogs
+🇪🇪	karogs: Igaunija	karogs
+🇪🇬	karogs: Ēģipte	karogs
+🇪🇭	karogs: Rietumsahāra	karogs
+🇪🇷	karogs: Eritreja	karogs
+🇪🇸	karogs: Spānija	karogs
+🇪🇹	karogs: Etiopija	karogs
+🇪🇺	karogs: Eiropas Savienība	karogs
+🇫🇮	karogs: Somija	karogs
+🇫🇯	karogs: Fidži	karogs
+🇫🇰	karogs: Folklenda salas	karogs
+🇫🇲	karogs: Mikronēzija	karogs
+🇫🇴	karogs: Fēru salas	karogs
+🇫🇷	karogs: Francija	karogs
+🇬🇦	karogs: Gabona	karogs
+🇬🇧	karogs: Apvienotā Karaliste	karogs
+🇬🇩	karogs: Grenāda	karogs
+🇬🇪	karogs: Gruzija	karogs
+🇬🇫	karogs: Francijas Gviāna	karogs
+🇬🇬	karogs: Gērnsija	karogs
+🇬🇭	karogs: Gana	karogs
+🇬🇮	karogs: Gibraltārs	karogs
+🇬🇱	karogs: Grenlande	karogs
+🇬🇲	karogs: Gambija	karogs
+🇬🇳	karogs: Gvineja	karogs
+🇬🇵	karogs: Gvadelupa	karogs
+🇬🇶	karogs: Ekvatoriālā Gvineja	karogs
+🇬🇷	karogs: Grieķija	karogs
+🇬🇸	karogs: Dienviddžordžija un Dienvidsendviču salas	karogs
+🇬🇹	karogs: Gvatemala	karogs
+🇬🇺	karogs: Guama	karogs
+🇬🇼	karogs: Gvineja-Bisava	karogs
+🇬🇾	karogs: Gajāna	karogs
+🇭🇰	karogs: Ķīnas īpašās pārvaldes apgabals Honkonga	karogs
+🇭🇲	karogs: Hērda sala un Makdonalda salas	karogs
+🇭🇳	karogs: Hondurasa	karogs
+🇭🇷	karogs: Horvātija	karogs
+🇭🇹	karogs: Haiti	karogs
+🇭🇺	karogs: Ungārija	karogs
+🇮🇨	karogs: Kanāriju salas	karogs
+🇮🇩	karogs: Indonēzija	karogs
+🇮🇪	karogs: Īrija	karogs
+🇮🇱	karogs: Izraēla	karogs
+🇮🇲	karogs: Menas sala	karogs
+🇮🇳	karogs: Indija	karogs
+🇮🇴	karogs: Indijas okeāna Britu teritorija	karogs
+🇮🇶	karogs: Irāka	karogs
+🇮🇷	karogs: Irāna	karogs
+🇮🇸	karogs: Islande	karogs
+🇮🇹	karogs: Itālija	karogs
+🇯🇪	karogs: Džērsija	karogs
+🇯🇲	karogs: Jamaika	karogs
+🇯🇴	karogs: Jordānija	karogs
+🇯🇵	karogs: Japāna	karogs
+🇰🇪	karogs: Kenija	karogs
+🇰🇬	karogs: Kirgizstāna	karogs
+🇰🇭	karogs: Kambodža	karogs
+🇰🇮	karogs: Kiribati	karogs
+🇰🇲	karogs: Komoru salas	karogs
+🇰🇳	karogs: Sentkitsa un Nevisa	karogs
+🇰🇵	karogs: Ziemeļkoreja	karogs
+🇰🇷	karogs: Dienvidkoreja	karogs
+🇰🇼	karogs: Kuveita	karogs
+🇰🇾	karogs: Kaimanu salas	karogs
+🇰🇿	karogs: Kazahstāna	karogs
+🇱🇦	karogs: Laosa	karogs
+🇱🇧	karogs: Libāna	karogs
+🇱🇨	karogs: Sentlūsija	karogs
+🇱🇮	karogs: Lihtenšteina	karogs
+🇱🇰	karogs: Šrilanka	karogs
+🇱🇷	karogs: Libērija	karogs
+🇱🇸	karogs: Lesoto	karogs
+🇱🇹	karogs: Lietuva	karogs
+🇱🇺	karogs: Luksemburga	karogs
+🇱🇻	karogs: Latvija	karogs
+🇱🇾	karogs: Lībija	karogs
+🇲🇦	karogs: Maroka	karogs
+🇲🇨	karogs: Monako	karogs
+🇲🇩	karogs: Moldova	karogs
+🇲🇪	karogs: Melnkalne	karogs
+🇲🇫	karogs: Senmartēna	karogs
+🇲🇬	karogs: Madagaskara	karogs
+🇲🇭	karogs: Māršala salas	karogs
+🇲🇰	karogs: Ziemeļmaķedonija	karogs
+🇲🇱	karogs: Mali	karogs
+🇲🇲	karogs: Mjanma (Birma)	karogs
+🇲🇳	karogs: Mongolija	karogs
+🇲🇴	karogs: ĶTR īpašais administratīvais reģions Makao	karogs
+🇲🇵	karogs: Ziemeļu Marianas salas	karogs
+🇲🇶	karogs: Martinika	karogs
+🇲🇷	karogs: Mauritānija	karogs
+🇲🇸	karogs: Montserrata	karogs
+🇲🇹	karogs: Malta	karogs
+🇲🇺	karogs: Maurīcija	karogs
+🇲🇻	karogs: Maldīvija	karogs
+🇲🇼	karogs: Malāvija	karogs
+🇲🇽	karogs: Meksika	karogs
+🇲🇾	karogs: Malaizija	karogs
+🇲🇿	karogs: Mozambika	karogs
+🇳🇦	karogs: Namībija	karogs
+🇳🇨	karogs: Jaunkaledonija	karogs
+🇳🇪	karogs: Nigēra	karogs
+🇳🇫	karogs: Norfolkas sala	karogs
+🇳🇬	karogs: Nigērija	karogs
+🇳🇮	karogs: Nikaragva	karogs
+🇳🇱	karogs: Nīderlande	karogs
+🇳🇴	karogs: Norvēģija	karogs
+🇳🇵	karogs: Nepāla	karogs
+🇳🇷	karogs: Nauru	karogs
+🇳🇺	karogs: Niue	karogs
+🇳🇿	karogs: Jaunzēlande	karogs
+🇴🇲	karogs: Omāna	karogs
+🇵🇦	karogs: Panama	karogs
+🇵🇪	karogs: Peru	karogs
+🇵🇫	karogs: Francijas Polinēzija	karogs
+🇵🇬	karogs: Papua-Jaungvineja	karogs
+🇵🇭	karogs: Filipīnas	karogs
+🇵🇰	karogs: Pakistāna	karogs
+🇵🇱	karogs: Polija	karogs
+🇵🇲	karogs: Senpjēra un Mikelona	karogs
+🇵🇳	karogs: Pitkērnas salas	karogs
+🇵🇷	karogs: Puertoriko	karogs
+🇵🇸	karogs: Palestīnas teritorijas	karogs
+🇵🇹	karogs: Portugāle	karogs
+🇵🇼	karogs: Palau	karogs
+🇵🇾	karogs: Paragvaja	karogs
+🇶🇦	karogs: Katara	karogs
+🇷🇪	karogs: Reinjona	karogs
+🇷🇴	karogs: Rumānija	karogs
+🇷🇸	karogs: Serbija	karogs
+🇷🇺	karogs: Krievija	karogs
+🇷🇼	karogs: Ruanda	karogs
+🇸🇦	karogs: Saūda Arābija	karogs
+🇸🇧	karogs: Zālamana salas	karogs
+🇸🇨	karogs: Seišelu salas	karogs
+🇸🇩	karogs: Sudāna	karogs
+🇸🇪	karogs: Zviedrija	karogs
+🇸🇬	karogs: Singapūra	karogs
+🇸🇭	karogs: Sv.Helēnas sala	karogs
+🇸🇮	karogs: Slovēnija	karogs
+🇸🇯	karogs: Svalbāra un Jana Majena sala	karogs
+🇸🇰	karogs: Slovākija	karogs
+🇸🇱	karogs: Sjerraleone	karogs
+🇸🇲	karogs: Sanmarīno	karogs
+🇸🇳	karogs: Senegāla	karogs
+🇸🇴	karogs: Somālija	karogs
+🇸🇷	karogs: Surinama	karogs
+🇸🇸	karogs: Dienvidsudāna	karogs
+🇸🇹	karogs: Santome un Prinsipi	karogs
+🇸🇻	karogs: Salvadora	karogs
+🇸🇽	karogs: Sintmārtena	karogs
+🇸🇾	karogs: Sīrija	karogs
+🇸🇿	karogs: Svatini	karogs
+🇹🇦	karogs: Tristana da Kuņjas salu teritorijas	karogs
+🇹🇨	karogs: Tērksas un Kaikosas salas	karogs
+🇹🇩	karogs: Čada	karogs
+🇹🇫	karogs: Francijas Dienvidjūru teritorija	karogs
+🇹🇬	karogs: Togo	karogs
+🇹🇭	karogs: Taizeme	karogs
+🇹🇯	karogs: Tadžikistāna	karogs
+🇹🇰	karogs: Tokelau	karogs
+🇹🇱	karogs: Austrumtimora	karogs
+🇹🇲	karogs: Turkmenistāna	karogs
+🇹🇳	karogs: Tunisija	karogs
+🇹🇴	karogs: Tonga	karogs
+🇹🇷	karogs: Turcija	karogs
+🇹🇹	karogs: Trinidāda un Tobāgo	karogs
+🇹🇻	karogs: Tuvalu	karogs
+🇹🇼	karogs: Taivāna	karogs
+🇹🇿	karogs: Tanzānija	karogs
+🇺🇦	karogs: Ukraina	karogs
+🇺🇬	karogs: Uganda	karogs
+🇺🇲	karogs: ASV Mazās Aizjūras salas	karogs
+🇺🇳	karogs: Apvienoto Nāciju Organizācija	karogs
+🇺🇸	karogs: Amerikas Savienotās Valstis	karogs
+🇺🇾	karogs: Urugvaja	karogs
+🇺🇿	karogs: Uzbekistāna	karogs
+🇻🇦	karogs: Vatikāns	karogs
+🇻🇨	karogs: Sentvinsenta un Grenadīnas	karogs
+🇻🇪	karogs: Venecuēla	karogs
+🇻🇬	karogs: Britu Virdžīnas	karogs
+🇻🇮	karogs: ASV Virdžīnas	karogs
+🇻🇳	karogs: Vjetnama	karogs
+🇻🇺	karogs: Vanuatu	karogs
+🇼🇫	karogs: Volisa un Futunas salas	karogs
+🇼🇸	karogs: Samoa	karogs
+🇽🇰	karogs: Kosova	karogs
+🇾🇪	karogs: Jemena	karogs
+🇾🇹	karogs: Majota	karogs
+🇿🇦	karogs: Dienvidāfrikas Republika	karogs
+🇿🇲	karogs: Zambija	karogs
+🇿🇼	karogs: Zimbabve	karogs
+🈁	uzraksts Šeit katakanā kvadrātveida ietvarā	japāņu
+🈂	uzraksts Pakalpojums katakanā kvadrātveida ietvarā	japāņu
+🈚	ideogramma Nebūt kvadrātveida ietvarā	japāņu
+🈯	ideogramma Norāde kvadrātveida ietvarā	japāņu
+🈲	ideogramma Aizliegt kvadrātveida ietvarā	japāņu
+🈳	ideogramma Brīvs kvadrātveida ietvarā	ķīniešu
+🈴	ideogramma Kopā kvadrātveida ietvarā	ķīniešu
+🈵	ideogramma Pilns kvadrātveida ietvarā	ķīniešu
+🈶	ideogramma Būt kvadrātveida ietvarā	japāņu
+🈷	ideogramma Mēness kvadrātveida ietvarā	japāņu
+🈸	ideogramma Pieprasīt kvadrātveida ietvarā	ķīniešu
+🈹	ideogramma Atlaide kvadrātveida ietvarā	japāņu
+🈺	ideogramma Strādā kvadrātveida ietvarā	ķīniešu
+🉐	ideogramma Izdevīgi apļveida ietvarā	japāņu
+🉑	ideogramma Piekrist apļveida ietvarā	ķīniešu
+🌀	ciklons	laikapstākļi|laiks
+🌁	miglains	laikapstākļi|laiks|migla
+🌂	aizvērts lietussargs	lietus|lietussargs
+🌃	zvaigžņota debess	nakts|zvaigzne
+🌄	saullēkts pār kalniem	kalns|rīts|saule|saullēkts
+🌅	saullēkts	rīts|saule
+🌆	pilsētas panorāma krēslā	ainava|ēka|krēsla|māja|panorāma|pilsēta
+🌇	saulriets	ēka|māja|saule
+🌈	varavīksne	laikapstākļi|laiks|lietus
+🌉	tilts naktī	nakts|tilts
+🌊	vilnis	jūra|okeāns|ūdens
+🌋	vulkāns	izvirdums|kalns
+🌌	Piena ceļš	debesis|kosmoss|visums
+🌍	globuss ar Eiropu un Āfriku	Āfrika|Eiropa|globuss|pasaule|zemeslode
+🌎	globuss ar Ameriku	Dienvidamerika|globuss|pasaule|zemeslode|Ziemeļamerika
+🌏	globuss ar Āziju un Austrāliju	Austrālija|Āzija|globuss|pasaule|zemeslode
+🌐	globuss ar meridiāniem	globuss|meridiāni
+🌑	jauns mēness	mēness|tumšs
+🌒	augoša mēness sirpis	augošs|mēness|sirpis
+🌓	augošs pusmēness	augošs|mēness|pusmēness
+🌔	izliekts augošs mēness	augošs|izliekts|mēness
+🌕	pilnmēness	mēness
+🌖	izliekts dilstošs mēness	dilstošs|izliekts|mēness
+🌗	dilstošs pusmēness	dilstošs|mēness|pusmēness
+🌘	dilstoša mēness sirpis	dilstošs|mēness|sirpis
+🌙	mēness sirpis	mēness|sirpis
+🌚	jauna mēness seja	mēness|seja
+🌛	augoša mēness sirpja seja	augošs|mēness|seja|sirpis
+🌜	dilstoša mēness sirpja seja	dilstošs|mēness|seja|sirpis
+🌝	pilnmēness seja	mēness|pilnmēness|seja
+🌞	saules seja	saule|seja
+🌟	spīdoša zvaigzne	spīdēt|zvaigzne
+🌠	krītoša zvaigzne	krist|zvaigzne
+🌡	termometrs	temperatūra
+🌤	saule aiz maza mākoņa	laikapstākļi|laiks|mākonis|saule
+🌥	saule aiz liela mākoņa	laikapstākļi|laiks|mākonis|saule
+🌦	saule aiz lietus mākoņa	laikapstākļi|laiks|lietus|mākonis|saule
+🌧	lietus mākonis	laikapstākļi|laiks|lietus|mākonis
+🌨	sniega mākonis	laikapstākļi|laiks|mākonis|sniegs
+🌩	mākonis ar zibeni	laikapstākļi|laiks|mākonis|zibens
+🌪	tornado	laikapstākļi|laiks|mākonis|viesulis|virpulis
+🌫	migla	laikapstākļi|laiks|mākonis
+🌬	pūš vējš	laikapstākļi|laiks|pūst|vējš
+🌭	hotdogs	desiņa
+🌮	tako	meksikāņu
+🌯	burito	meksikāņu
+🌰	kastanis	augs
+🌱	asns	augs
+🌲	skujkoks	augs|koks
+🌳	lapu koks	augs|koks|lapas
+🌴	palma	augs|koks
+🌵	kaktuss	augs
+🌶	asais pipars	ass|augs|pipars
+🌷	tulpe	augs|zieds
+🌸	ķiršu zieds	augs|ķirši|zieds
+🌹	roze	augs|zieds
+🌺	hibisks	augs|zieds
+🌻	saulespuķe	augs|zieds
+🌼	zieds	augs
+🌽	kukurūzas vālīte	augs|dārzenis|kukurūza
+🌾	rīsa augs	augs|rīsi
+🌿	augs	lapa
+🍀	četrlapu āboliņš	4|āboliņš|augs|lapa
+🍁	kļavas lapa	augs|kļava|lapa
+🍂	nokritusi lapa	augs|krist|lapa
+🍃	vējā plīvojoša lapa	augs|lapa|plīvot|vējš
+🍄	sēne	augs
+🍄‍🟫	brūna sēne	beka|daba|dārzenis|ēdiens|sēnes
+🍅	tomāts	dārzenis
+🍆	baklažāns	augs|dārzenis
+🍇	vīnogas	auglis|augs
+🍈	melone	auglis|augs
+🍉	arbūzs	auglis|augs
+🍊	mandarīns	auglis|augs|citruss|oranžs
+🍋	citrons	auglis|augs|citruss
+🍋‍🟩	laims	auglis|citruss|tropisks
+🍌	banāns	auglis|augs
+🍍	ananass	auglis|augs
+🍎	sarkans ābols	ābols|auglis|augs|sarkans
+🍏	zaļš ābols	ābols|auglis|augs|zaļš
+🍐	bumbieris	auglis|augs
+🍑	persiks	auglis|augs
+🍒	ķirši	augs|ķirsis|oga
+🍓	zemene	augs|oga
+🍔	hamburgers	burgers
+🍕	pica	šķēle
+🍖	kauls ar gaļu	gaļa|kauls
+🍗	putna kāja	gaļa|kāja|kauls|putns
+🍘	rīsu galete	galete|rīsi
+🍙	rīsu bumbiņa	bumbiņa|japāņu|rīsi
+🍚	vārīti rīsi	rīsi|vārīts
+🍛	rīsu karijs	karijs|rīsi
+🍜	kūpoša bļodiņa	bļoda|ēdiens|karsts
+🍝	spageti	pasta
+🍞	maize	kukulis
+🍟	frī kartupeļi	frī|kartupeļi
+🍠	cepti saldie kartupeļi	cepts|kartupeļi|salds
+🍡	dango	deserts|irbulīši|japāņu|salds
+🍢	ēdiens uz irbulīšiem	ēdiens|irbulīši
+🍣	suši	ēdiens
+🍤	cepta garnele	cepts|ēdiens|garnele
+🍥	zivju pīrāgs ar rotājumu	pīrāgs|rotājums|zivs
+🍦	saldējums vafeļu glāzītē	deserts|krēms|mīksts|saldējums|salds
+🍧	smalcināts ledus ar sīrupu	deserts|ledus|salds
+🍨	saldējums	deserts|krēms|salds
+🍩	virtulis	deserts|salds
+🍪	cepums	deserts|salds
+🍫	šokolādes tāfelīte	deserts|salds|šokolāde
+🍬	konfekte	salds|saldumi
+🍭	konfekte uz kociņa	konfekte|salds|saldumi
+🍮	olu krēms	deserts|salds
+🍯	medus pods	medus|pods|salds
+🍰	kūka	deserts|salds|torte
+🍱	bento kastīte	bento|kastīte
+🍲	ēdiena bļodiņa	bļoda|ēdiens
+🍳	ēdiena gatavošana	cept|ola|panna
+🍴	nazis un dakša	dakša|nazis
+🍵	tējas tase bez osiņas	dzēriens|dzert|tēja
+🍶	sakē	bārs|dzēriens|dzert|pudele
+🍷	vīna glāze	bārs|dzēriens|dzert|glāze|vīns
+🍸	kokteiļa glāze	bārs|dzēriens|dzert|glāze|kokteilis|martini
+🍹	tropu kokteilis	bārs|dzēriens|dzert|glāze|kokteilis
+🍺	alus kauss	alus|bārs|dzēriens|dzert|kauss
+🍻	saskandināti alus kausi	alus|bārs|dzēriens|dzert|kauss
+🍼	bērna pudelīte	bērns|dzert|piens|pudele|zīdainis
+🍽	nazis un dakša ar šķīvi	dakša|nazis|šķīvis
+🍾	pudele ar izšautu korķi	bārs|dzēriens|dzert|korķis|pudele|šampanietis
+🍿	popkorns	kukurūza
+🎀	pušķītis	lente|pušķis
+🎁	iesaiņota dāvana	dāvana|iesaiņot|lente
+🎂	dzimšanas dienas kūka	deserts|dzimšanas diena|jubileja|kūka|svinības
+🎃	izgrebts ķirbis	Helovīns|ķirbis|svētki|visu svēto dienas priekšvakars
+🎄	Ziemassvētku eglīte	koks|svētki|Ziemassvētki
+🎅	Ziemassvētku vecītis	santaklauss|vecītis|ziemassvētki
+🎆	salūts	raķete|svētki
+🎇	brīnumsvecīte	mirdzēt|salūts
+🎈	balons	svētki
+🎉	konfeti plaukšķene	ballīte|konfeti|plaukšķene|svētki
+🎊	konfeti bumbiņa	ballīte|konfeti|plaukšķene|svētki
+🎋	vēlmju koks	japāņu|koks|vēlēšanās
+🎌	sakrustoti karogi	japāņu|karogs|sakrustot|svētki
+🎍	priedes dekorācija	bambuss|japāņu|priede|svētki
+🎎	japāņu lelles	japāņu|lelle|svētki
+🎏	zivju veida karodziņi	karpa|svētki|zivs
+🎐	vēja zvans	svētki|vējš|zvans
+🎑	mēness vērošanas ceremonija	japāņu|mēness|svētki
+🎒	mugursoma	skola|skolas mugursoma|soma
+🎓	izlaiduma cepure	absolventa cepure|cepure|izlaidums|svinības
+🎖	militāra medaļa	armija|medaļa|ordenis
+🎗	atceres lentīte	atcere|lente|piemiņa|svētki
+🎙	studijas mikrofons	mikrofons|studija
+🎚	skaļuma slīdnis	mūzika|skaļums|slīdnis
+🎛	slēdži	mūzika|pogas|vadība
+🎞	filmas lente	filma|kadri|kino
+🎟	ieejas biļetes	biļete|ieeja
+🎠	karuseļa zirdziņš	karuselis|zirgs
+🎡	panorāmas rats	atrakciju parks|panorāma|rats
+🎢	amerikāņu kalniņi	atrakciju parks
+🎣	makšķere	zivs
+🎤	mikrofons	karaoke
+🎥	kinokamera	filma|kamera|kino
+🎦	kino	filma|kamera
+🎧	austiņas	ieauši
+🎨	gleznotāja palete	glezna|māksla|palete
+🎩	cilindrs	apģērbs|cepure
+🎪	cirka telts	cirks|telts
+🎫	biļete	ieeja
+🎬	klapīte	filma
+🎭	skatuves māksla	māksla|maska|teātris
+🎮	videospēle	konsole
+🎯	šautriņa mērķī	mērķis|šautriņa
+🎰	spēļu automāts	automāts|spēle
+🎱	biljarda bumbiņa	8|astoņi|biljards|spēle
+🎲	metamais kauliņš	galda spēle|kauliņš
+🎳	boulings	bumba|spēle|sports
+🎴	ziedu kārtis	japāņu|kārtis|spēle
+🎵	nots	mūzika
+🎶	notis	mūzika
+🎷	saksofons	instruments|mūzika
+🎸	ģitāra	instruments|mūzika
+🎹	klavieru taustiņi	instruments|klaviatūra|klavieres|mūzika
+🎺	trompete	instruments|mūzika|taure
+🎻	vijole	instruments|mūzika
+🎼	nošu līnijas	mūzika|notis
+🎽	skriešanas krekls	krekls|skriet
+🎾	tenisa bumbiņa	bumba|sports|teniss
+🎿	slēpes	sniegs
+🏀	basketbola bumba	basketbols|bumba|sports
+🏁	finiša karogs	melnbalts|rūtots|sacīkstes
+🏂	snovbordists	sniegs|snovbords
+🏃	skrējējs	maratons|skriešana
+🏃‍♀	sieviete skrien	maratons|sacīkstes|sieviete|skrējiens
+🏃‍♀‍➡	sieviete skrien skatās pa labi	maratons|sacīkstes|sieviete|sieviete skrien|skrējiens
+🏃‍♂	vīrietis skrien	maratons|sacīkstes|skrējiens|vīrietis
+🏃‍♂‍➡	vīrietis skrien skatās pa labi	maratons|sacīkstes|skrējiens|vīrietis|vīrietis skrien
+🏃‍➡	skrējējs skatās pa labi	maratons|skrējējs|skriešana
+🏄	sērfotājs	okeāns|sērfot|ūdens
+🏄‍♀	sieviete sērfo	sērfošana|sieviete|sports
+🏄‍♂	vīrietis sērfo	sērfošana|sports|vīrietis
+🏅	sporta medaļa	medaļa|sports
+🏆	kauss	balva
+🏇	zirgu skriešanās sacīkstes	sacīkstes|zirgs|žokejs
+🏈	amerikāņu futbola bumba	amerikāņu futbols|bumba|sports
+🏉	regbija bumba	bumba|regbijs|sports
+🏊	peldētājs	peldēt|ūdens
+🏊‍♀	peldētāja	peldēšana|sieviete|sports
+🏊‍♂	vīrietis peld	peldēšana|sports|vīrietis
+🏋	cilvēks ar svaru stieni	cēlājs|sportists|svari
+🏋‍♀	svarcēlāja	sieviete|sports|svarcelšana
+🏋‍♂	svarcēlājs	sports|svarcelšana|vīrietis
+🏌	golfa spēlētājs	bedrīte|bumbiņa
+🏌‍♀	sieviete spēlē golfu	golfs|sieviete|sports
+🏌‍♂	vīrietis spēlē golfu	golfs|sports|vīrietis
+🏍	motocikls	sacīkstes
+🏎	sacīkšu automašīna	mašīna|sacīkstes
+🏏	krikets	bumba|nūja
+🏐	volejbola bumba	bumba|sports|volejbols
+🏑	lauka hokejs	bumba|hokejs|nūja|sports
+🏒	hokejs uz ledus	hokejs|nūja|ripa|sports
+🏓	galda teniss	bumbiņa|pingpongs|rakete
+🏔	sniegoti kalni	auksts|kalni|sniegs
+🏕	kempings	nometne|telts
+🏖	pludmale ar saulessargu	pludmale|saulessargs
+🏗	būvlaukums	būvniecība|celtniecība
+🏘	ēkas	ēka|māja
+🏙	pilsētas panorāma	māja|panorāma|pilsēta
+🏚	pamesta ēka	ēka|māja|nolaists|pamests
+🏛	klasicisma stila ēka	ēka|klasicisms|māja
+🏜	tuksnesis	
+🏝	vientuļa sala	sala|vientuļš
+🏞	nacionālais parks	daba|parks
+🏟	stadions	sacensības
+🏠	ēka	māja
+🏡	māja ar dārzu	dārzs|ēka|māja
+🏢	biroju ēka	ēka|māja
+🏣	japāņu pasta nodaļa	ēka|japāņu|māja|pasts
+🏤	pasta nodaļa	ēka|māja|pasts
+🏥	slimnīca	ārsts|ēka|māja|medicīna
+🏦	banka	ēka|māja|nauda
+🏧	bankomāta zīme	ATM|bankomāts|nauda
+🏨	viesnīca	ēka|māja
+🏩	mīlas viesnīca	ēka|māja|viesnīca
+🏪	diennakts veikals	ēka|māja|veikals
+🏫	skola	ēka|māja
+🏬	tirdzniecības centrs	ēka|māja|tirdzniecība|veikals
+🏭	rūpnīca	ēka|fabrika|māja
+🏮	sarkana papīra laterna	bārs|japāņu|laterna|papīrs|sarkans
+🏯	japāņu pils	ēka|japāņu|māja|pils
+🏰	pils	Eiropas|eiropiešu
+🏳	balts karogs	karogs|plīvot
+🏳‍⚧	zils, rozā un balts karogs	balts|gaiši zils|karogs|rozā|rozā un balts karogs|transpersonu|zils
+🏳‍🌈	varavīksnes karogs	karogs|varavīksne
+🏴	melns karogs	karogs|plīvot
+🏴‍☠	pirātu karogs	bagātības|laupījums|pirāts
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	karogs: Anglija	karogs
+🏴󠁧󠁢󠁳󠁣󠁴󠁿	karogs: Skotija	karogs
+🏴󠁧󠁢󠁷󠁬󠁳󠁿	karogs: Velsa	karogs
+🏵	rozete	augs|zieds
+🏷	atzīme	
+🏸	badmintons	rakete|volāns
+🏹	loks un bulta	bulta|ierocis|loks|strēlnieks
+🏺	amfora	dzert|trauks|Ūdensvīrs|zodiaks
+🐀	žurka	
+🐁	pele	
+🐂	vērsis	bullis|Vērsis|zodiaks
+🐃	bifelis	ūdens
+🐄	govs	
+🐅	tīģeris	
+🐆	leopards	
+🐇	trusis	mājdzīvnieks
+🐈	kaķis	mājdzīvnieks
+🐈‍⬛	melns kaķis	kaķis|melns|neveiksme
+🐉	pūķis	pasaka
+🐊	krokodils	aligators
+🐋	valis	
+🐌	gliemezis	
+🐍	čūska	ziņnesis|zodiaks
+🐎	zirgs	sacīkstes|skriešana
+🐏	auns	aita|Auns|zodiaks
+🐐	kaza	mežāzis|zodiaks
+🐑	aita	auns
+🐒	mērkaķis	
+🐓	gailis	putns
+🐔	vista	putns
+🐕	suns	mājdzīvnieks
+🐕‍🦺	dienesta suns	atbalsts|dienests|pieejamība|suns
+🐖	cūka	ruksis|sivēns
+🐗	mežacūka	galva
+🐘	zilonis	
+🐙	astoņkājis	
+🐚	gliemežvāks	spirāle
+🐛	kukainis	blakts
+🐜	skudra	kukainis
+🐝	bite	kukainis
+🐞	mārīte	bizbizmārīte|kukainis
+🐟	zivs	zivis|zodiaks
+🐠	tropu zivs	tropi|zivs
+🐡	balonzivs	zivs
+🐢	bruņurupucis	
+🐣	cālis šķiļas	cālis|ola|putns|šķilties
+🐤	cālis	galva|putns
+🐥	cālis no priekšpuses	cālis|putns
+🐦	putns	
+🐦‍⬛	melns putns	krauķis|krauklis|melns|putns|vārna
+🐦‍🔥	fēnikss	atdzimšana|fantastika|fantāzija|reinkarnācija
+🐧	pingvīns	putns
+🐨	koala	lācis
+🐩	pūdelis	mājdzīvnieks|suns
+🐪	kamielis	kupris
+🐫	divkupru kamielis	kamielis|kupris
+🐬	delfīns	peldpleznas
+🐭	peles galva	galva|pele
+🐮	govs galva	galva|govs
+🐯	tīģera galva	galva|tīģeris
+🐰	truša galva	galva|mājdzīvnieks|trusis
+🐱	kaķa galva	galva|kaķis|mājdzīvnieks
+🐲	pūķa galva	galva|pūķis
+🐳	valis šļāc ūdeni	ūdens|valis
+🐴	zirga galva	galva|zirgs
+🐵	pērtiķa galva	galva|pērtiķis
+🐶	suņa galva	galva|mājdzīvnieks|suns
+🐷	cūkas galva	cūka|galva|ruksis|sivēns
+🐸	varde	galva
+🐹	kāmis	galva|mīļdzīvnieks
+🐺	vilks	galva
+🐻	lācis	galva
+🐻‍❄	polārlācis	arktisks|balts|lācis|leduslācis
+🐼	panda	galva
+🐽	šņukurs	cūka|ruksis|sivēns
+🐾	ķepu nospiedumi	ķepa|nospiedums
+🐿	burunduks	
+👀	acis	acs|ķermenis
+👁	acs	ķermenis
+👁‍🗨	liecinieka zīme	acs|liecinieks|runas burbulis
+👂	auss	ķermenis
+👃	deguns	ķermenis
+👄	mute	ķermenis|lūpas
+👅	mēle	ķermenis|mute
+👆	augšup vērsts rādītājpirksts ar prom vērstu delnu	delna|ķermenis|pirksts|rādīt|rādītājpirksts|roka
+👇	lejup vērsts rādītājpirksts	delna|ķermenis|pirksts|rādīt|rādītājpirksts|roka
+👈	pa kreisi vērsts rādītājpirksts	delna|ķermenis|pirksts|rādīt|rādītājpirksts|roka
+👉	pa labi vērsts rādītājpirksts	delna|ķermenis|pirksts|rādīt|rādītājpirksts|roka
+👊	pretim vērsta dūre	dūre|ķermenis|roka|sist
+👋	mājoša roka	ķermenis|māt|roka
+👌	simbols OK	ķermenis|labi|ok|roka
+👍	augšupvērsts īkšķis	+1|augšup|īkšķis|ķermenis|patīk|roka
+👎	lejupvērsts īkšķis	-1|īkšķis|ķermenis|lejup|nepatīk|roka
+👏	aplausi	aplaudēt|ķermenis|roka
+👐	atvērtas rokas	ķermenis|roka
+👑	kronis	karaliene|karalis
+👒	sieviešu cepure	cepure|platmale
+👓	brilles	acis
+👔	kaklasaite	apģērbs|drēbes
+👕	T krekls	apģērbs|drēbes
+👖	džinsi	apģērbs|bikses|drēbes
+👗	kleita	apģērbs
+👘	kimono	apģērbs
+👙	bikini	apģērbs|peldēt
+👚	sieviešu drēbes	apģērbs|sieviešu
+👛	naudasmaks	maks|monētas|nauda
+👜	rokassoma	soma
+👝	kosmētikas maciņš	apģērbs|maisiņš|soma
+👞	vīriešu kurpe	apavi|vīriešu
+👟	skriešanas apavi	apavi|skriešanas kurpe|sports
+👠	augstpapēžu kurpe	apavi|papēdis|sieviešu
+👡	sieviešu sandale	apavi|sandale|sieviešu
+👢	sieviešu zābaks	apavi|sieviešu|zābaks
+👣	pēdu nospiedumi	ķermenis|nospiedumi
+👤	krūšutēla siluets	krūšutēls|siluets
+👥	divu krūšutēlu silueti	krūšutēls|siluets
+👦	zēns	puika|seja
+👧	meitene	jauna|Jaunava|zodiaks
+👨	vīrietis	kungs|seja|vīrs
+👨‍⚕	veselības aprūpes speciālists	ārsts|brālītis|dakteris|terapeits|vīrietis
+👨‍⚖	tiesnesis	likums|svari|vīrietis
+👨‍✈	pilots	lidmašīna|vīrietis
+👨‍❤‍👨	pāris ar sirdi: vīrietis un vīrietis	mīlestība|pāris|pāris ar sirdi|romantika|sirds|vīrietis
+👨‍❤‍💋‍👨	skūpsts: vīrietis un vīrietis	pāris|romantika|skūpsts|vīrietis
+👨‍🌾	lauksaimnieks	dārzenieks|vīrietis
+👨‍🍳	pavārs	šefpavārs|vīrietis
+👨‍🍼	bērnu barojošs cilvēks	barošana|cilvēks|kopšana|mazulis
+👨‍🎓	students	absolvents|vīrietis
+👨‍🎤	dziedātājs	aktieris|izklaide|roks|vīrietis|zvaigzne
+👨‍🎨	mākslinieks	palete|vīrietis
+👨‍🏫	skolotājs	pasniedzējs|profesors|vīrietis
+👨‍🏭	fabrikas strādnieks	ražošana|rūpnīca|strādnieks|vīrietis
+👨‍👦	ģimene: vīrietis un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👦‍👦	ģimene: vīrietis, zēns un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👧	ģimene: vīrietis un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍👧‍👦	ģimene: vīrietis, meitene un zēns	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis|zēns
+👨‍👧‍👧	ģimene: vīrietis, meitene un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍👨‍👦	ģimene: vīrietis, vīrietis un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👨‍👦‍👦	ģimene: vīrietis, vīrietis, zēns un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👨‍👧	ģimene: vīrietis, vīrietis un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍👨‍👧‍👦	ģimene: vīrietis, vīrietis, meitene un zēns	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis|zēns
+👨‍👨‍👧‍👧	ģimene: vīrietis, vīrietis, meitene un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍👩‍👦	ģimene: vīrietis, sieviete un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👩‍👦‍👦	ģimene: vīrietis, sieviete, zēns un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👨‍👩‍👧	ģimene: vīrietis, sieviete un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍👩‍👧‍👦	ģimene: vīrietis, sieviete, meitene un zēns	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis|zēns
+👨‍👩‍👧‍👧	ģimene: vīrietis, sieviete, meitene un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👨‍💻	tehniķis	izstrādātājs|programmatūra|programmētājs|vīrietis
+👨‍💼	biroja darbinieks	arhitekts|baltās apkaklītes|birojs|menedžeris|uzņēmējdarbība|virietis
+👨‍🔧	mehāniķis	elektriķis|santehniķis|vīrietis
+👨‍🔬	zinātnieks	biologs|fiziķis|inženieris|ķīmiķis|matemātiķis|vīrietis
+👨‍🚀	astronauts	kosmoss|raķete|vīrietis
+👨‍🚒	ugunsdzēsējs	vīrietis
+👨‍🦯	vīrietis ar balto atbalsta spieķi	akls|cilvēks|pieejamība
+👨‍🦯‍➡	vīrietis ar balto atbalsta spieķi skatās pa labi	akls|cilvēks|pieejamība|vīrietis ar balto atbalsta spieķi
+👨‍🦰	vīrietis: sarkani mati	kungs|sarkani mati|seja|vīrietis|vīrs
+👨‍🦱	vīrietis: sprogaini mati	kungs|seja|sprogaini mati|vīrietis|vīrs
+👨‍🦲	vīrietis: bez matiem	bez matiem|kungs|seja|vīrietis|vīrs
+👨‍🦳	vīrietis: sirmi mati	kungs|seja|sirmi mati|vīrietis|vīrs
+👨‍🦼	vīrietis motorizētā ratiņkrēslā	cilvēks|pieejamība|ratiņkrēsls
+👨‍🦼‍➡	vīrietis motorizētā ratiņkrēslā skatās pa labi	cilvēks|pieejamība|ratiņkrēsls|vīrietis motorizētā ratiņkrēslā
+👨‍🦽	vīrietis manuālā ratiņkrēslā	pieejamība|ratiņkrēsls|vīrietis
+👨‍🦽‍➡	vīrietis manuālā ratiņkrēslā skatās pa labi	pieejamība|ratiņkrēsls|vīrietis|vīrietis manuālā ratiņkrēslā
+👩	sieviete	dāma|kundze|seja
+👩‍⚕	veselības aprūpes speciāliste	ārste|daktere|medmāsa|sieviete|terapeite
+👩‍⚖	tiesnese	likums|sieviete|svari
+👩‍✈	pilote	lidmašīna|sieviete
+👩‍❤‍👨	pāris ar sirdi: sieviete un vīrietis	mīlestība|pāris|pāris ar sirdi|romantika|sieviete|sirds|vīrietis
+👩‍❤‍👩	pāris ar sirdi: sieviete un sieviete	mīlestība|pāris|pāris ar sirdi|romantika|sieviete|sirds
+👩‍❤‍💋‍👨	skūpsts: sieviete un vīrietis	pāris|romantika|sieviete|skūpsts|vīrietis
+👩‍❤‍💋‍👩	skūpsts: sieviete un sieviete	pāris|romantika|sieviete|skūpsts
+👩‍🌾	lauksaimniece	dārzeniece|sieviete
+👩‍🍳	pavāre	šefpavāre|sieviete
+👩‍🍼	sieviete baro bērnu	barošana|mazulis|sieviete|zīdīšana
+👩‍🎓	studente	absolvente|sieviete
+👩‍🎤	dziedātāja	aktrise|izklaide|roks|sieviete|zvaigzne
+👩‍🎨	māksliniece	palete|sieviete
+👩‍🏫	skolotāja	pasniedzēja|profesore|sieviete
+👩‍🏭	fabrikas strādniece	ražošana|rūpnīca|sieviete|strādniece
+👩‍👦	ģimene: sieviete un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👩‍👦‍👦	ģimene: sieviete, zēns un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👩‍👧	ģimene: sieviete un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👩‍👧‍👦	ģimene: sieviete, meitene un zēns	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis|zēns
+👩‍👧‍👧	ģimene: sieviete, meitene un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👩‍👩‍👦	ģimene: sieviete, sieviete un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👩‍👩‍👦‍👦	ģimene: sieviete, sieviete, zēns un zēns	bērns|ģimene|māte|sieviete|tēvs|vīrietis|zēns
+👩‍👩‍👧	ģimene: sieviete, sieviete un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👩‍👩‍👧‍👦	ģimene: sieviete, sieviete, meitene un zēns	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis|zēns
+👩‍👩‍👧‍👧	ģimene: sieviete, sieviete, meitene un meitene	bērns|ģimene|māte|meitene|sieviete|tēvs|vīrietis
+👩‍💻	tehniķe	izstrādātāja|programmatūra|programmētāja|sieviete
+👩‍💼	biroja darbiniece	arhitekte|baltās apkaklītes|birojs|menedžere|sieviete|uzņēmējdarbība
+👩‍🔧	mehāniķe	elektriķe|santehniķe|sieviete
+👩‍🔬	zinātniece	bioloģe|fiziķe|inženiere|ķīmiķe|matemātiķe|sieviete
+👩‍🚀	astronaute	kosmoss|raķete|sieviete
+👩‍🚒	ugunsdzēsēja	sieviete
+👩‍🦯	sieviete ar balto atbalsta spieķi	akls|pieejamība|sieviete
+👩‍🦯‍➡	sieviete ar balto atbalsta spieķi skatās pa labi	akls|pieejamība|sieviete|sieviete ar balto atbalsta spieķi
+👩‍🦰	sieviete: sarkani mati	dāma|kundze|sarkani mati|seja|sieviete
+👩‍🦱	sieviete: sprogaini mati	dāma|kundze|seja|sieviete|sprogaini mati
+👩‍🦲	sieviete: bez matiem	bez matiem|dāma|kundze|seja|sieviete
+👩‍🦳	sieviete: sirmi mati	dāma|kundze|seja|sieviete|sirmi mati
+👩‍🦼	sieviete motorizētā ratiņkrēslā	pieejamība|ratiņkrēsls|sieviete
+👩‍🦼‍➡	sieviete motorizētā ratiņkrēslā skatās pa labi	pieejamība|ratiņkrēsls|sieviete|sieviete motorizētā ratiņkrēslā
+👩‍🦽	sieviete manuālā ratiņkrēslā	pieejamība|ratiņkrēsls|sieviete
+👩‍🦽‍➡	sieviete manuālā ratiņkrēslā skatās pa labi	pieejamība|ratiņkrēsls|sieviete|sieviete manuālā ratiņkrēslā
+👪	ģimene	bērns|māte|sieviete|tēvs|vīrietis
+👫	sieviete un vīrietis sadevušies rokās	pāris|rokas|sadot|sieviete|vīrietis
+👬	vīrieši sadevušies rokās	dvīņi|pāris|rokas|sadot|sieviete|vīrietis|zodiaks
+👭	sievietes sadevušās rokās	pāris|rokas|sadot|sieviete
+👮	policists	policija|virsnieks
+👮‍♀	policiste	policija|sieviete|virsniece
+👮‍♂	policijas virsnieks	policija|policists|vīrietis|virsnieks
+👯	dejotāju šovs	ausis|dejotāja|meitene|sieviete|zaķis
+👯‍♀	dejotājas	ballīte|dejotājs|sieviete|zaķa ausis
+👯‍♂	dejotāji	ballīte|dejotājs|vīrietis|zaķa ausis
+👰	cilvēks ar plīvuru	kāzas|līgava|persona|persona ar plīvuru|plīvurs
+👰‍♀	sieviete ar plīvuru	plīvurs|sieviete
+👰‍♂	vīrietis ar plīvuru	plīvurs|vīrietis
+👱	blonds cilvēks	blonds|seja
+👱‍♀	blondīne	blonda|blondi mati|sieviete
+👱‍♂	blondīns	vīrietis
+👲	vīrietis ar ķīniešu cepuri	cepure|seja|vīrietis
+👳	persona ar turbānu	seja|turbāns|vīrietis
+👳‍♀	sieviete ar turbānu	sieviete|turbāns
+👳‍♂	vīrietis ar turbānu	turbāns|vīrietis
+👴	vecs vīrietis	seja|vecs|vectēvs|vīrietis
+👵	veca sieviete	seja|sieviete|vecmamma|vecs
+👶	zīdainis	bērns|mazulis|seja
+👷	celtnieks	ķivere|seja
+👷‍♀	būvstrādniece	celtniece|sieviete|strādniece
+👷‍♂	būvstrādnieks	celtnieks|strādnieks|vīrietis
+👸	princese	fantāzija|pasaka
+👹	cilvēkēdājs	fantāzija|monstrs|pasaka|radījums|seja
+👺	goblins	fantāzija|monstrs|pasaka|radījums|seja
+👻	spoks	fantāzija|monstrs|pasaka|radījums|seja
+👼	mazs eņģelītis	eņģelis|fantāzija|mazulis|pasaka|seja
+👽	citplanētietis	briesmonis|kosmoss|NLO|visums
+👾	citplanētiešu briesmonis	briesmonis|citplanētietis|kosmoss|NLO|visums
+👿	velniņš	dēmons|seja|velns
+💀	galvaskauss	galva|nāve
+💁	persona ar pastieptu roku	informācija|palīdzība|pastiept|roka
+💁‍♀	sieviete ar pastieptu roku	bezkaunība|sieviete|žests
+💁‍♂	vīrietis ar pastieptu roku	bezkaunība|vīrietis|žests
+💂	sargs	seja
+💂‍♀	sardze	sieviete
+💂‍♂	apsargs	sargs|vīrietis
+💃	sieviete dejo	deja|sieviete
+💄	lūpukrāsa	kosmētika|lūpas
+💅	nagu laka	ķermenis|kosmētika|laka|manikīrs|nagi|skaistumkopšana
+💆	sejas masāža	masāža|seja
+💆‍♀	sievietei masē seju	masāža|seja|sieviete
+💆‍♂	vīrietim masē seju	masāža|seja|vīrietis
+💇	frizūra	frizētava|frizieris
+💇‍♀	sieviete pie friziera	frizieris|griezums|sieviete|šķēres
+💇‍♂	vīrietis pie friziera	frizieris|griezums|šķēres|vīrietis
+💈	friziera izkārtne	bārddzinis|frizieris
+💉	šļirce	adata|ārsts|medicīna|slims
+💊	zāļu kapsula	ārsts|medicīna|slims|zāles
+💋	skūpsta nospiedums	lūpas|lūpukrāsa|nospiedums|skūpsts
+💌	mīlestības vēstule	mīlestība|pasts|romantika|sirds|vēstule
+💍	gredzens	dārgakmens|dimants|romantika
+💎	dārgakmens	dārglieta|dimants
+💏	skūpsts	pāris|romantika
+💐	pušķis	romantika|ziedi
+💑	pāris ar sirdi	mīlestība|pāris|romantika|sirds
+💒	kāzas	kapela|romantika
+💓	pukstoša sirds	pukstēt|sirds|sirdspuksti
+💔	salauzta sirds	salauzt|sirds
+💕	divas sirdis	mīlestība|sirds
+💖	mirdzoša sirds	mirdzēt|sirds|spīdēt
+💗	augoša sirds	sirds|sirdspuksti
+💘	sirds ar bultu	bulta|romantika|sirds
+💙	zila sirds	sirds|zils
+💚	zaļa sirds	sirds|zaļš
+💛	dzeltena sirds	dzeltens|sirds
+💜	violeta sirds	sirds|violets
+💝	sirds ar lentīti	lentīte|sirds|Valentīndiena
+💞	rotējošas sirdis	sirds
+💟	sirds rotājums	sirds
+💠	rombs ar punktu	ģeometrija|rombs
+💡	spuldze	elektrība|gaisma|ideja|komikss
+💢	dusmu simbols	dusmīgs
+💣	spridzeklis	bumba|sprāgt|spridzināt
+💤	zzz	gulēt|miegs
+💥	sadursme	bums|troksnis
+💦	sviedru lāses	lāses|sviedri
+💧	lāse	sviedri|ūdens
+💨	bēgšana	bēgt|skriešana
+💩	ekskrementi	briesmonis|kakas|mēslu čupa|smieklīgs
+💪	bicepss	ķermenis|muskulis|saliekt
+💫	apdullis	zvaigzne
+💬	runas burbulis	burbulis|dialogs|runa
+💭	domu burbulis	burbulis|domas
+💮	balts zieds	augs|zieds
+💯	simt punktu	100|simt|simts
+💰	naudas maiss	dolārs|maiss|nauda
+💱	valūtas maiņa	banka|maiņa|nauda|valūta
+💲	dolāra zīme	dolārs|nauda
+💳	kredītkarte	nauda
+💴	jenas banknote	banknote|jena|nauda
+💵	dolāra banknote	banknote|dolārs|nauda
+💶	eiro banknote	banknote|eiro|nauda
+💷	sterliņu mārciņas banknote	banknote|nauda|sterliņu mārciņa
+💸	banknote ar spārniem	banknote|lidot|nauda|spārni
+💹	augšupejoša diagrammas līkne ar jenas simbolu	augšup|diagramma|jena|līkne|tirgus
+💺	sēdeklis	krēsls
+💻	klēpjdators	dators|personālais
+💼	portfelis	soma
+💽	minidisks	dators|disks|optiskais
+💾	diskete	dators
+💿	optiskais disks	CD|dators|kompaktdisks
+📀	dvd	blu-ray|CD|dators|DVD|kompaktdisks
+📁	dokumentu mape	dokuments|mape
+📂	atvērta dokumentu mape	atvērts|dokuments|mape
+📃	lapa ar atliektu malu	dokuments|lapa
+📄	papīra lapa	dokuments|papīrs
+📅	kalendārs	datums
+📆	noplēšamais kalendārs	datums|kalendārs
+📇	kartīšu rādītājs	kartīte|rādītājs
+📈	augšupejoša diagrammas līkne	augšup|diagramma|līkne
+📉	lejupejoša diagrammas līkne	diagramma|lejup|līkne
+📊	joslu diagramma	diagramma|josla
+📋	dokumentu paliktnis	dokuments|paliktnis
+📌	piespraude	spraudīte
+📍	apaļa spraudīte	apaļš|spraudīte
+📎	papīra saspraude	saspraude
+📏	taisns lineāls	lineāls
+📐	trīsstūra lineāls	lineāls
+📑	līmkarodziņi	grāmatzīme|zīme
+📒	grāmata ar spirāli	grāmata|spirāle
+📓	piezīmju grāmata	
+📔	bloknots ar dekoratīvu vāku	bloknots|dekoratīvs|grāmata|vāks
+📕	aizvērta grāmata	aizvērta|grāmata
+📖	atvērta grāmata	atvērta|grāmata
+📗	zaļa grāmata	grāmata|zaļa
+📘	zila grāmata	grāmata|zila
+📙	oranža grāmata	grāmata|oranža
+📚	grāmatas	grāmata
+📛	vārda nozīmīte	nozīmīte|vārds
+📜	papīra tīstoklis	papīrs
+📝	piezīme	zīmulis
+📞	tālruņa klausule	klausule|tālrunis|telefons
+📟	peidžers	
+📠	fakss	faksa aparāts
+📡	satelīta šķīvis	antena|satelīts|šķīvis
+📢	pastiprinātājs	skaļrunis|skaļš
+📣	megafons	ovācijas
+📤	izejošo dokumentu paliktnis	dokuments|kaste|pasts|sūtīt
+📥	ienākošo dokumentu paliktnis	dokuments|kaste|pasts|saņemt
+📦	paciņa	kaste|paka
+📧	e-pasts	aploksne|vēstule
+📨	ienākoša aploksne	aploksne|e-pasts|saņemt|vēstule
+📩	aploksne ar bultiņu	aploksne|bultiņa|e-pasts|sūtīt|vēstule
+📪	aizvērta pastkaste ar nolaistu karodziņu	aizvērta|pastkaste|pasts
+📫	aizvērta pastkaste ar paceltu karodziņu	aizvērta|pastkaste|pasts
+📬	atvērta pastkaste ar paceltu karodziņu	atvērta|pastkaste|pasts
+📭	atvērta pastkaste ar nolaistu karodziņu	atvērta|pastkaste|pasts
+📮	pastkaste	pasts
+📯	pastnieka taure	pastnieks|taure
+📰	avīze	laikraksts|ziņas
+📱	mobilais tālrunis	mobilais|tālrunis|telefons
+📲	mobilais tālrunis ar bultiņu	bultiņa|mobilais|tālrunis|telefons
+📳	vibrozvana režīms	mobilais|tālrunis|telefons|vibrozvans
+📴	izslēgts mobilais tālrunis	izslēgt|mobilais|tālrunis|telefons
+📵	mobilie tālruņi aizliegti	aizliegts|mobilais|nē|nedrīkst|tālrunis|telefons
+📶	signāla stipruma joslas	antena|mobilais|signāls|stiprums|tālrunis|telefons
+📷	fotokamera	fotoaparāts|kamera
+📸	fotokamera ar zibspuldzi	fotoaparāts|fotokamera|kamera|zibspuldze
+📹	videokamera	kamera
+📺	televizors	TV|video
+📻	radio	video
+📼	videokasete	kasete|VHS
+📽	filmu projektors	filma|kino|projektors
+📿	lūgšanu krelles	kaklarota|krelles|lūgšana|reliģija
+🔀	poga Jaukta secība	bultiņa|sakrustota
+🔁	poga Atkārtot	atkārtot|bultiņa|pulksteņrādītāja virzienā
+🔂	poga Atkārtot vienu dziesmu	bultiņa|pulksteņrādītāja virzienā|vienreiz
+🔃	pulksteņrādītāja virzienā vērstas vertikālas bultiņas	bultiņa|pulksteņrādītāja virzienā
+🔄	pretēji pulksteņrādītāja virzienam vērstas bultiņas	bultiņa|pretēji pulksteņrādītāja virzienam
+🔅	samazināt spilgtumu	samazināt|spilgtums
+🔆	palielināt spilgtumu	palielināt|spilgtums
+🔇	izslēgts skaļrunis	bez skaņas|izslēgts|kluss|klusums|skaļrunis|skaļums
+🔈	skaļrunis	kluss|mazs skaļruņa skaļums
+🔉	ieslēgts skaļrunis	vidējs|vidējs skaļruņa skaļums
+🔊	skaļš skaļrunis	skaļrunis|skaļš|skaļums
+🔋	baterija	
+🔌	kontaktdakša	elektrība|spraudnis
+🔍	pa kreisi vērsta lupa	lupa|palielināt
+🔎	pa labi vērsta lupa	lupa|palielināt
+🔏	slēdzene ar rakstāmspalvu	konfidencialitāte|rakstāmspalva|slēdzene
+🔐	aizvērta slēdzene ar atslēgu	atslēga|drošs|slēdzene
+🔑	atslēga	parole
+🔒	slēdzene	aizslēgts
+🔓	atvērta slēdzene	atslēgta|piekaramā atslēga|slēdzene
+🔔	zvans	
+🔕	pārsvītrots zvaniņš	aizliegts|bez skaņas|klusums|zvaniņš
+🔖	grāmatzīme	zīme
+🔗	ķēdes posms	ķēde
+🔘	radiopoga	opcijas|poga
+🔙	bultiņa ar uzrakstu Back	atpakaļ|bultiņa
+🔚	bultiņa ar uzrakstu End	beigas|beigt|bultiņa
+🔛	bultiņa ar uzrakstu On!	bultiņa|ieslēgts
+🔜	bultiņa ar uzrakstu Soon	bultiņa|drīz
+🔝	bultiņa ar uzrakstu Top	augšup|bultiņa
+🔞	tikai no 18 gadu vecuma	18|aizliegts|astoņpadsmit|nē|nedrīkst|nepilngadīgs
+🔟	taustiņš: 10	taustiņš
+🔠	lielie latīņu burti	burti|ievade|latīņu|lielie
+🔡	mazie latīņu burti	burti|ievade|latīņu|mazie
+🔢	cipari	1234|ievade
+🔣	simboli	ievade
+🔤	latīņu burti	abc|alfabēts|burti|ievade|latīņu
+🔥	uguns	degt
+🔦	kabatas lukturītis	elektrība|gaisma
+🔧	uzgriežņu atslēga	darbarīks
+🔨	āmurs	darbarīks
+🔩	skrūve un uzgrieznis	skrūve|tapa|uzgrieznis
+🔪	virtuves nazis	ēst|ierocis|nazis
+🔫	ūdens pistole	ierocis|pistole|revolveris|šaujamierocis
+🔬	mikroskops	rīks|zinātne
+🔭	teleskops	rīks|zinātne
+🔮	kristāla lode	kristāls|lode|pareģot|zīlēt
+🔯	sešstaru zvaigzne ar punktu vidū	laime|zvaigzne
+🔰	japāņu simbols, kas apzīmē iesācēju	iesācējs|japāņu|japāņu apzīmējums iesācējam|kas apzīmē iesācēju|simbols
+🔱	trijzaris	enkurs|kuģis
+🔲	melna kvadrātveida poga	ģeometrija|kvadrāts
+🔳	balta kvadrātveida poga	ģeometrija|kvadrāts
+🔴	sarkans aplis	aplis|ģeometrija
+🔵	zils aplis	aplis|ģeometrija
+🔶	liels oranžs rombs	ģeometrija|rombs
+🔷	liels zils rombs	ģeometrija|rombs
+🔸	mazs oranžs rombs	ģeometrija|rombs
+🔹	mazs zils rombs	ģeometrija|rombs
+🔺	augšupvērsts sarkans trīsstūris	ģeometrija|trīsstūris
+🔻	lejupvērsts sarkans trīsstūris	ģeometrija|trīsstūris
+🔼	poga Augšup	augšup
+🔽	poga Lejup	lejup
+🕉	om simbols	hinduisms|reliģija
+🕊	dūja	balodis|lidot|miers|putns
+🕋	kaaba	ēka|islams|lūgties|māja|musulmaņi|reliģija
+🕌	mošeja	ēka|islams|lūgties|māja|musulmaņi|reliģija
+🕍	sinagoga	ebreji|ēka|lūgties|māja|reliģija|templis
+🕎	menora	reliģija|svečturis
+🕐	pulksten viens	00|1|1:00|pulkstenis
+🕑	pulksten divi	00|2|2:00|pulkstenis
+🕒	pulksten trīs	00|3|3:00|pulkstenis
+🕓	pulksten četri	00|4|4:00|pulkstenis
+🕔	pulksten pieci	00|5|5:00|pulkstenis
+🕕	pulksten seši	00|6|6:00|pulkstenis
+🕖	pulksten septiņi	00|7|7:00|pulkstenis
+🕗	pulksten astoņi	00|8|8:00|pulkstenis
+🕘	pulksten deviņi	00|9|9:00|pulkstenis
+🕙	pulksten desmit	00|10|10:00|pulkstenis
+🕚	pulksten vienpadsmit	00|11|11:00|pulkstenis
+🕛	pulksten divpadsmit	00|12|12:00|pulkstenis
+🕜	pulksten pusdivi	1|1:30|30|pulkstenis
+🕝	pustrīs	2|2:30|30|pulksten pustrīs|pulkstenis
+🕞	pusčetri	3|3:30|30|pulksten pusčetri|pulkstenis
+🕟	puspieci	30|4|4:30|pulksten puspieci|pulkstenis
+🕠	pusseši	30|5|5:30|pulksten pusseši|pulkstenis
+🕡	pusseptiņi	30|6|6:30|pulksten pusseptiņi|pulkstenis
+🕢	pusastoņi	30|7|7:30|pulksten pusastoņi|pulkstenis
+🕣	pusdeviņi	30|8|8:30|pulksten pusdeviņi|pulkstenis
+🕤	pusdesmit	30|9|9:30|pulksten pusdesmit|pulkstenis
+🕥	pusvienpadsmit	10|10:30|30|pulksten pusvienpadsmit|pulkstenis
+🕦	pusdivpadsmit	11|11:30|30|pulksten pusdivpadsmit|pulkstenis
+🕧	pusviens	00|12|12:30|30|pulksten pusviens|pulkstenis
+🕯	svece	uguns
+🕰	kamīna pulkstenis	pulkstenis
+🕳	caurums	
+🕴	levitējošs cilvēks uzvalkā	uzvalks|vīrietis
+🕵	detektīvs	seja|spiegs
+🕵‍♀	detektīve	detektīvs|sieviete|spiedze
+🕵‍♂	detektīvs (vīrietis)	detektīvs|spiegs|vīrietis|vīrietis izmeklē
+🕶	saulesbrilles	acis|brilles
+🕷	zirneklis	kukainis
+🕸	zirnekļa tīkls	tīkls|zirneklis
+🕹	kursorsvira	spēle|videospēle
+🕺	vīrietis dejo	deja|vīrietis
+🖇	savienotas saspraudes	saspraude
+🖊	pildspalva	lodīšu pildspalva
+🖋	tintes pildspalva	pildspalva|tinte
+🖌	ota	gleznot
+🖍	krītiņš	
+🖐	pacelta roka ar izvērstiem pirkstiem	izvērsts|ķermenis|pirksts|roka
+🖕	vidējais pirksts	delna|ķermenis|pirksts|rādīt|roka
+🖖	vulkāniešu sveiciens	ķermenis|pirksts|roka|Spoks|Vulkāns
+🖤	melna sirds	ļaunums|melna|sirds
+🖥	galddators	dators
+🖨	printeris	dators
+🖱	datorpele	dators|pele
+🖲	kursorbumba	dators
+🖼	ierāmēta glezna	glezna|māksla|muzejs|rāmis
+🗂	dokumentu sadalītājs	dokuments|kartīte|sadalītājs
+🗃	dokumentu kaste	dokuments|kaste
+🗄	dokumentu skapis	dokuments|skapis
+🗑	atkritumu grozs	papīrkurvis
+🗒	bloknots ar spirāli	bloknots|piezīmes|spirāle
+🗓	kalendārs ar spirāli	kalendārs|spirāle
+🗜	skrūvspīles	darbarīks|saspiest
+🗝	veca atslēga	atrisinājums|atslēga
+🗞	satīta avīze	avīze|laikraksts|satīts|ziņas
+🗡	duncis	ierocis|nazis
+🗣	runājoša galva	galva|runāt|siluets
+🗨	pa kreisi vērsts runas burbulis	burbulis|dialogs|runa
+🗯	pa labi vērsts dusmu burbulis	burbulis|dialogs|dusmīgs|runa
+🗳	vēlēšanu urna ar vēlēšanu zīmi	urna|vēlēšanas
+🗺	pasaules karte	karte|pasaule
+🗻	Fudzi kalns	Fudzi|kalns
+🗼	Tokijas tornis	Tokija|tornis
+🗽	Brīvības statuja	Brīvība|statuja
+🗾	Japānas karte	Japāna|karte
+🗿	Lieldienu salu statuja	galva|moai|statuja
+😀	smiekli	seja|smaids
+😁	plats smaids un smaidošas acis	seja|smaids|smīns
+😂	seja ar prieka asarām	asaras|prieks|seja|smiekli
+😃	plats smaids un lielas acis	atvērts|mute|seja|smaids
+😄	smaidoša seja ar atvērtu muti un smaidošām acīm	atvērts|mute|seja|smaids
+😅	plats smaids ar sviedru lāsi	atvērts|auksts|seja|smaids|sviedri
+😆	smaidoša seja ar atvērtu muti un aizmiegtām acīm	atvērts|laimīgs|mute|seja|smaids|smiekli
+😇	smaidoša seja ar nimbu	eņģelis|nevainīgs|nimbs|seja|smaids|svētais
+😈	smaidoša seja ar ragiem	ragi|seja|smaids|velns
+😉	seja ar piemiegtu aci	acs|miegt|mirkšķināt|seja
+😊	smaidoša seja ar smaidošām acīm	nosarkt|prieks|seja|smaids
+😋	ēdienu baudoša seja	garšīgs|ņamm|seja|smaids
+😌	seja ar atvieglojuma izteiksmi	atvieglojums|seja
+😍	smaidoša seja ar sirds formas acīm	acs|mīlestība|seja|sirds|smaids
+😎	smaidoša seja ar saulesbrillēm	saulesbrilles|seja|smaids|stilīgs
+😏	smīnoša seja	seja|smīns|viltīgs
+😐	neitrāla seja	bez izteiksmes|neitrāls|neizteiksmīgs|seja
+😑	seja bez izteiksmes	bez izteiksmes|neizteiksmīgs|seja
+😒	saīgusi seja	dusmas|dusmīgs|saīdzis|seja
+😓	seja ar aukstu sviedru lāsi	auksts|seja|sviedri
+😔	domās iegrimusi seja	domīgs|pārdomas|seja
+😕	apjukusi seja	apjucis|apjukums|seja
+😖	apmulsusi seja	apmulsis|apmulsums|seja
+😗	seja sniedz skūpstu	seja|skūpsts
+😘	skūpstoša seja	seja|sirds|skūpsts
+😙	seja ar smaidošām acīm sniedz skūpstu	seja|skūpsts|smaids
+😚	seja ar aizvērtām acīm sniedz skūpstu	acs|aizvērts|seja|skūpsts|smaids
+😛	seja ar izbāztu mēli	mēle|seja
+😜	seja ar izbāztu mēli un piemiegtu aci	acs|mēle|miegt|mirkšķināt|seja
+😝	seja ar izbāztu mēli un aizmiegtām acīm	acs|garša|mēle|negaršīgs|seja
+😞	vīlusies seja	seja|vīlies
+😟	noraizējusies seja	noraizējies|rūpes|seja
+😠	dusmīga seja	dusmīgs|seja
+😡	sabozusies seja	dusmas|dusmīgs|sabozies|seja
+😢	raudoša seja	asaras|bēdīgs|raudāt|seja|skumjas
+😣	piepūlēta seja	neatlaidīgs|pacietīgs|piepūle|seja
+😤	seja ar tvaiku no deguna	dusmas|seja|tvaiks
+😥	vīlusies un atvieglota seja	atvieglojums|seja|sviedri|vīlies|vilties
+😦	bēdīga seja ar atvērtu muti	atvērts|bēdas|mute|seja
+😧	sāpjpilna seja	pārsteigt|sāpes|sāpināt|seja
+😨	nobijusies seja	bailes|bailīgs|nobijies|seja
+😩	nogurdināta seja	noguris|seja
+😪	miegaina seja	gulēt|miegs|seja
+😫	nogurusi seja	nogurums|seja
+😬	saviebta seja	grimase|seja
+😭	aizgūtnēm raudoša seja	asaras|bēdas|raudāt|seja|skumjš
+😮	seja ar atvērtu muti	atvērts|mute|pārsteigt|seja
+😮‍💨	nopūta	atvieglojums|čuksti|izelpa|seja nopūšas|svilpošana|vaids
+😯	pārsteigta seja	apklusināt|pārsteigt|seja
+😰	seja ar atvērtu muti un aukstiem sviedriem	atvērts|auksts|mute|seja|sviedri|zils
+😱	bailēs kliedzoša seja	bailes|kliedziens|Munks|nobijies|seja
+😲	šokēta seja	pārsteigts|seja|šokēts
+😳	nosarkusi seja	apmulsis|nosarkt|seja
+😴	guļoša seja	gulēt|seja|žāvāties
+😵	apreibusi seja	apreibis|seja
+😵‍💫	seja ar spirālēm acu vietā	apreibis|hipnozē|nepatikšanas|oho|spirāles
+😶	seja bez mutes	kluss|mute|seja
+😶‍🌫	seja mākoņos	galva mākoņos|pārdomas|seja miglā
+😷	seja ar medicīnas masku	ārsts|maska|medicīna|seja|slims
+😸	plati smaidošs kaķis ar smaidošām acīm	acis|kaķis|plats smaids|seja|smaids
+😹	kaķis ar prieka asarām	asaras|kaķis|prieks|seja
+😺	plati smaidošs kaķis	atvērts|galva|kaķis|mute|plats smaids|smaids
+😻	smaidošs kaķis ar sirds formas acīm	acis|kaķis|mīlestība|sirds|smaids
+😼	kaķis ar viltīgu smaidu	ironisks|kaķis|sājš|seja|smaids
+😽	kaķis sniedz skūpstu	acis|kaķis|seja|skūpsts
+😾	sabozies kaķis	kaķis|sabozies|seja
+😿	raudošs kaķis	asaras|kaķis|raudāt|seja|skumjš
+🙀	noraizējies kaķis	ak|kaķis|noraizējies|pārsteigts|seja
+🙁	nedaudz bēdīga seja	bēdas|bēdīgs|seja
+🙂	seja ar vieglu smaidu	seja|smaids
+🙂‍↔	krata galvu horizontāli	kratīt|nē
+🙂‍↕	krata galvu vertikāli	pamāt jā
+🙃	apgriezta seja	apgriezts|otrādi|seja
+🙄	seja ar pārgrieztām acīm	acis|neapmierināts|pārgriezt|seja
+🙅	cilvēks ar aizlieguma žestu	aizliegts|cilvēks ar noraidījuma žestu|nē|nedrīkst|roka|žests
+🙅‍♀	sieviete ar aizlieguma žestu	aizliegts|nedrīkst|roka|sieviete|žests
+🙅‍♂	vīrietis ar aizlieguma žestu	nepiekrišana|pret|vīrietis|vīrietis ar noraidījuma žestu|žests
+🙆	cilvēks ar apstiprinājuma žestu	labi|ok|roka|žests
+🙆‍♀	sieviete ar apstiprinājuma žestu	par|piekrišana|sieviete|žests
+🙆‍♂	vīrietis ar apstiprinājuma žestu	par|piekrišana|vīrietis|žests
+🙇	cilvēks paklanās	atvainošanās|paklanīties|žests
+🙇‍♀	sieviete paklanās	cieņa|paklanīšanās|sieviete
+🙇‍♂	vīrietis paklanās	cieņa|paklanīšanās|vīrietis
+🙈	neko neredzu	aizliegts|galva|ļauns|nē|nedrīkst|pērtiķis|redzēt|žests
+🙉	neko nedzirdu	aizliegts|dzirdēt|galva|ļauns|nē|nedrīkst|pērtiķis|žests
+🙊	neko nesaku	aizliegts|galva|ļauns|nē|nedrīkst|pērtiķis|runāt|žests
+🙋	cilvēks ar paceltu roku	laimīgs|pacelts|roka|žests
+🙋‍♀	sieviete ar paceltu roku	pacelta roka|sieviete|žests
+🙋‍♂	vīrietis ar paceltu roku	pacelta roka|vīrietis|žests
+🙌	paceltas rokas	pacelts|rokas|svinēt|uzvara
+🙍	norūpējies cilvēks	bēdīgs|žests
+🙍‍♀	norūpējusies sieviete	dusmoties|sieviete|žests
+🙍‍♂	norūpējies vīrietis	dusmoties|vīrietis|žests
+🙎	sabozies cilvēks	sabozies|žests
+🙎‍♀	sabozusies sieviete	bēdāties|sieviete|žests
+🙎‍♂	sabozies vīrietis	bēdāties|vīrietis|žests
+🙏	lūgšanā saliktas rokas	lūgt|lūgties|rokas|žests
+🚀	raķete	kosmoss|visums
+🚁	helikopters	transports
+🚂	lokomotīve	dzelzceļš|dzinējs|transports|vilciens
+🚃	dzelzceļa vagons	dzelzceļš|tramvajs|trolejbuss|vagons|vilciens
+🚄	ātrvilciens	ātrums|dzelzceļš|transports|vilciens
+🚅	ātrvilciens ar noapaļotu priekšgalu	ātrums|dzelzceļš|transports|vilciens
+🚆	vilciens	dzelzceļš|transports
+🚇	metro	transports
+🚈	piepilsētas vilciens	dzelzceļš|transports|vilciens
+🚉	stacija	dzelzceļš|transports|vilciens
+🚊	tramvajs	transports
+🚋	tramvaja vagons	tramvajs|transports|vagons
+🚌	autobuss	transports
+🚍	pretī braucošs autobuss	autobuss|transports
+🚎	trolejbuss	transports
+🚏	autobusa pietura	autobuss|pietura
+🚐	mikroautobuss	autobuss|transports
+🚑	ātrās palīdzības mašīna	ārsts|medicīna|transports
+🚒	ugunsdzēsēju mašīna	transports|uguns|ugunsdzēsēji
+🚓	policijas mašīna	automašīna|mašīna|policija|transports
+🚔	pretī braucoša policijas mašīna	automašīna|mašīna|policija|transports
+🚕	taksometrs	automašīna|mašīna|transports
+🚖	pretī braucošs taksometrs	automašīna|mašīna|transports
+🚗	automašīna	mašīna|transports
+🚘	pretī braucoša automašīna	automašīna|mašīna|transports
+🚙	kemperis	automašīna|mašīna|transports
+🚚	kravas automašīna	automašīna|krava|mašīna|transports
+🚛	smagā automašīna	automašīna|krava|mašīna|transports
+🚜	traktors	transports
+🚝	viensliedes dzelzceļš	dzelzceļš|transports|vilciens
+🚞	kalnu dzelzceļš	dzelzceļš|kalni|transports|vagons|vilciens
+🚟	trošu vilciens	transports|trose|vagons|vilciens
+🚠	kalnu trošu ceļš	gondola|kalns|kalnu trošu vilciens|transports|trose
+🚡	gaisa tramvajs	gondola|kalns|transports|trose
+🚢	kuģis	transports|ūdens
+🚣	cilvēks airē	laiva|transports|ūdens
+🚣‍♀	airētāja	airi|laiva|sieviete|sports
+🚣‍♂	airētājs	airi|laiva|sports|vīrietis
+🚤	ātrlaiva	laiva|transports|ūdens
+🚥	horizontāls luksofors	luksofors|signāls
+🚦	vertikāls luksofors	luksofors|signāls
+🚧	celtniecība	barjera|konstrukcija
+🚨	policijas mašīnas bākuguns	bākuguns|mašīna|policija
+🚩	trīsstūrveida karogs	karogs
+🚪	durvis	ieeja|izeja
+🚫	aizliegts	ieeja|nē|nedrīkst
+🚬	aizdegta cigarete	cigarete|smēķēt
+🚭	smēķēt aizliegts	aizliegts|nē|nedrīkst|smēķēt
+🚮	atkritumu urnas zīme	atkritumi|urna
+🚯	atkritumus mest aizliegts	aizliegts|atkritumi|nē|nedrīkst
+🚰	dzeramais ūdens	dzert|ūdens
+🚱	nav dzeramais ūdens	aizliegts|dzert|nē|nedrīkst|ūdens
+🚲	velosipēds	ritenis|transports
+🚳	velosipēdiem braukt aizliegts	aizliegts|nē|velosipēds
+🚴	velosipēdists	braukt|ritenis|velosipēds
+🚴‍♀	riteņbraucēja	sieviete|sports|velosipēds
+🚴‍♂	riteņbraucējs	sports|velosipēds|vīrietis
+🚵	kalnu velosipēdists	braukt|kalns|ritenis|velosipēds
+🚵‍♀	riteņbraucēja ar kalnu velosipēdu	kalnu velosipēds|sieviete|sports
+🚵‍♂	riteņbraucējs ar kalnu velosipēdu	kalnu velosipēds|sports|vīrietis
+🚶	gājējs	iešana|kājāmgājējs|pārgājiens
+🚶‍♀	sieviete pastaigājas	pārgājiens|pastaiga|sieviete
+🚶‍♀‍➡	sieviete pastaigājas skatās pa labi	pārgājiens|pastaiga|sieviete|sieviete pastaigājas
+🚶‍♂	vīrietis pastaigājas	pārgājiens|pastaiga|vīrietis
+🚶‍♂‍➡	vīrietis pastaigājas skatās pa labi	pārgājiens|pastaiga|vīrietis|vīrietis pastaigājas
+🚶‍➡	gājējs skatās pa labi	gājējs|iešana|kājāmgājējs|pārgājiens
+🚷	gājējiem iet aizliegts	aizliegts|gājēji|kājāmgājēji|nē|nedrīkst
+🚸	bērni šķērso ielu	bērni|gājēji|pāreja|satiksme
+🚹	vīriešu tualete	tualete|vīriešu|WC
+🚺	sieviešu tualete	sieviešu|tualete|WC
+🚻	tualete	WC
+🚼	zīdaiņa simbols	pārtīt|zīdainis
+🚽	tualetes pods	pods|tualete
+🚾	ateja	tualete|WC
+🚿	duša	ūdens
+🛀	cilvēks vannā	cilvēks mazgājas|mazgāties|ūdens|vanna
+🛁	vanna	ūdens
+🛂	pasu kontrole	kontrole|pase
+🛃	muita	
+🛄	bagāžas saņemšana	bagāža
+🛅	bagāžas glabātava	bagāža|glabāt
+🛋	dīvāns un lampa	dīvāns|lampa|viesnīca
+🛌	cilvēks gultā	cilvēks|gulēt|gulta
+🛍	iepirkumu maisiņi	iepirkumu somas|maisiņš|soma
+🛎	galda zvans	viesnīca|zvaniņš|zvans
+🛏	gulta	gulēt|viesnīca
+🛐	lūgšanu vieta	lūgšanas|reliģija
+🛑	stopzīme	astoņstūris zīme stop
+🛒	iepirkumu ratiņi	iepirkšanās|ratiņi|veikals
+🛕	hinduistu templis	hinduistu|templis
+🛖	būda	apaļa māja|jurta|māja
+🛗	lifts	pacēlājs|pieejamība
+🛜	bezvadu internets	dators|internets|tīkls
+🛝	rotaļu laukuma slidkalniņš	atrakciju parks|spēlēt
+🛞	ritenis	aplis|pagriezties|riepa
+🛟	gredzenu boja	drošība|dzīvības glābējs|glābējs|glābšana|pludiņš
+🛠	āmurs un uzgriežņu atslēga	āmurs|cirtnis|uzgriežņu atslēga
+🛡	vairogs	ierocis
+🛢	eļļas tvertne	eļļa|tvertne
+🛣	automaģistrāle	ceļš|šoseja
+🛤	dzelzceļa sliedes	dzelzceļš|sliedes|vilciens
+🛥	motorlaiva	laiva|transports|ūdens
+🛩	maza lidmašīna	lidmašīna|transports
+🛫	lidmašīnas pacelšanās	aizlidot|lidmašīna|pacelties|transports
+🛬	lidmašīnas nosēšanās	atlidot|lidmašīna|nosēsties|transports
+🛰	satelīts	kosmoss|visums
+🛳	pasažieru kuģis	kuģis|pasažieri|transports|ūdens
+🛴	skuteris	skuteris divritenis
+🛵	motorollers	
+🛶	kanoe	laiva
+🛷	kamaniņas	kamanas
+🛸	lidojošais šķīvītis	NLO
+🛹	skrituļdēlis	dēlis
+🛺	autorikša	tuktuks
+🛻	piegādes auto	mašīna|piegāde|pikaps
+🛼	skrituļslida	skritulis|slida
+🟠	oranžs aplis	aplis|oranžs
+🟡	dzeltens aplis	aplis|dzeltens
+🟢	zaļš aplis	aplis|zaļš
+🟣	violets aplis	aplis|violets
+🟤	brūns aplis	aplis|brūns
+🟥	sarkans kvadrāts	kvadrāts|sarkans
+🟦	zils kvadrāts	kvadrāts|zils
+🟧	oranžs kvadrāts	kvadrāts|oranžs
+🟨	dzeltens kvadrāts	dzeltens|kvadrāts
+🟩	zaļš kvadrāts	kvadrāts|zaļš
+🟪	violets kvadrāts	kvadrāts|violets
+🟫	brūns kvadrāts	brūns|kvadrāts
+🟰	smagā vienādības zīme	matemātika|vienlīdzība
+🤌	pastiepti pirksti	pirksti|rokas žests|sarkastisks|saspiests
+🤍	balta sirds	balta|sirds
+🤎	brūna sirds	brūna|sirds
+🤏	roka rāda drusciņu	nedaudz
+🤐	seja ar rāvējslēdzēju mutes vietā	ciet|mute|rāvējslēdzējs|seja
+🤑	seja ar naudu mutē	mute|nauda|seja
+🤒	seja ar termometru	seja|slims|termometrs
+🤓	gudrītis	briļļainais|seja
+🤔	domīga seja	domāt|seja
+🤕	seja ar galvas apsēju	apsējs|ievainojums|seja
+🤖	robots	monstrs|seja
+🤗	seja ar apskāvienu	apskaut|apskāviens|seja
+🤘	ragu simbols	Dio|pirksts|ragi|roka|rokmūzika|smagais metāls
+🤙	piezvani man	roka|zvans
+🤚	pacelta plauksta	pacelta|roka
+🤛	dūre pa kreisi	dūre|pa kreisi
+🤜	dūre pa labi	dūre|pa labi
+🤝	rokasspiediens	līgums|roka|sarokoties|tikšanās
+🤞	sakrustoti pirksti	pirksts|roka|sakrustot|turēt īkšķus|veiksme
+🤟	mīlas žests	EMT|roka
+🤠	seja kovboja cepurē	cepure|kovbojs|seja|seja ar kovboja cepuri
+🤡	klauna seja	klauns|seja
+🤢	nelabums	seja|slimība
+🤣	vārtās smieklos pa grīdu	grīda|seja|smieties
+🤤	siekalojas	seja|siekalas
+🤥	melojoša seja	meli|pinokio|seja
+🤦	cilvēks ar saķertu galvu	neticība|nu nopietni|plauksta|seja
+🤦‍♀	sieviete ar saķertu galvu	aizkaitinājums|nav vārdu|roka|sieviete
+🤦‍♂	vīrietis ar saķertu galvu	aizkaitinājums|nav vārdu|roka|vīrietis
+🤧	šķauda	seja
+🤨	seja ar paceltām uzacīm	neuzticīgs|skeptisks
+🤩	zvaigžņu pārņemts	acis|seja|smaidīt|zvaigznes
+🤪	traka seja	acs|liels|mazs
+🤫	šušinoša seja	klusēt|klusināt|kuš|šušināt
+🤬	seja ar simboliem uz mutes	lamāšanās
+🤭	seja ar roku pār muti	vai
+🤮	vemjoša seja	nelabums|slimība
+🤯	eksplodējoša galva	šokēts
+🤰	sieviete stāvoklī	sieviete|stāvoklī
+🤱	barošana ar krūti	krūts|mazulis|zīdīšana
+🤲	plaukstas kopā	lūdzējs
+🤳	pašfoto	kamera|tālrunis
+🤴	princis	
+🤵	persona smokingā	līgavainis|persona|smokings
+🤵‍♀	sieviete smokingā	sieviete|smokings
+🤵‍♂	vīrietis smokingā	smokings|vīrietis
+🤶	Ziemassvētku omīte	omīte|salavecis|ziemassvētki|ziemassvētku vecītis
+🤷	rausta plecus	neziņa|šaubas|vienaldzība
+🤷‍♀	sieviete rausta plecus	neziņa|rausta plecus|sieviete|vienaldzība|vienalga
+🤷‍♂	vīrietis rausta plecus	neziņa|rausta plecus|vienaldzība|vienalga|vīrietis
+🤸	ritenītis	cilvēks|sports|vingrošana
+🤸‍♀	akrobāte	akrobātika|sieviete|sports|vingrošana
+🤸‍♂	akrobāts	akrobātika|sports|vingrošana|vīrietis
+🤹	žonglēšana	līdzsvars|prasme|vairāki uzdevumi|žonglēt
+🤹‍♀	žongliere	sieviete|sports|vairāki uzdevumi|žonglieris
+🤹‍♂	žonglieris	sports|vairāki uzdevumi|vīrietis
+🤺	paukotājs	paukošana|rapieris
+🤼	cīkstoņi	cīkstēties|cīkstonis|cilvēks|sports
+🤼‍♀	cīkstone	cīņa|sieviete|sports
+🤼‍♂	cīkstonis	cīņa|sports|vīrietis
+🤽	ūdenspolo sportists	cilvēks|polo|sports|ūdens
+🤽‍♀	ūdenspolo spēlētāja	sieviete|sports|ūdenspolo
+🤽‍♂	ūdenspolo spēlētājs	sports|ūdenspolo|vīrietis
+🤾	rokasbumba	bumba|cilvēks|handbols|sports
+🤾‍♀	rokasbumbas spēlētāja	rokasbumba|sieviete|sports
+🤾‍♂	rokasbumbas spēlētājs	rokasbumba|sports|vīrietis
+🤿	niršanas maska	elpošanas aparāts|niršana|snorkelēšana
+🥀	novītusi puķe	novītusi|puķe
+🥁	bungas	bungu vālītes|mūzika
+🥂	glāžu skandināšana	dzert|glāze|šampanietis|svinēt
+🥃	viskija glāze	glāze|liķieris|šots|viskijs
+🥄	karote	galda piederumi
+🥅	vārti ar tīklu	sports|tīkls|vārti
+🥇	medaļa par 1. vietu	medaļa|pirmā|zelta
+🥈	medaļa par 2. vietu	medaļa|otrā|sudraba
+🥉	medaļa par 3. vietu	bronzas|medaļa|trešā
+🥊	boksa cimds	bokss|cimds|sports
+🥋	cīņu sporta tērps	cīņas māksla|džudo|karatē|kimono|taekvondo|tērps
+🥌	kērlinga akmens	akmens|spēle
+🥍	lakross	bumba|mērķis|nūja
+🥎	softbols	bumba|cimds|paduse
+🥏	lidojošais šķīvis	galīgs
+🥐	kruasāns	ēdiens|franču|maize
+🥑	avokado	auglis|pārtika
+🥒	gurķis	dārzenis|pārtika|skābēts
+🥓	bekons	ēdiens|gaļa
+🥔	kartupelis	dārzenis|pārtika
+🥕	burkāns	dārzenis|pārtika
+🥖	bagete	ēdiens|franču|maize
+🥗	zaļie salāti	ēdiens|salāti|zaļi
+🥘	sautējums pannā	ēdiens|paelja|panna|sautējums
+🥙	pildīts lavašs	ēdiens|giross|kebabs|lavašs|pildīts
+🥚	ola	ēdiens
+🥛	piena glāze	dzert|glāze|piens
+🥜	zemesrieksti	dārzenis|ēdiens|rieksti
+🥝	kivi auglis	auglis|kivi|pārtika
+🥞	pankūkas	bliņa|ēdiens|pankūka
+🥟	pelmeņi	gioza|vareņiki
+🥠	laimes cepumiņš	pravietojums
+🥡	kastīte līdzņemšanai	ķīniešu ēdienu kastīte līdzņemšanai
+🥢	irbulīši	haši
+🥣	bļoda ar karoti	brokastis|graudaugi|rīsu putra
+🥤	dzēriens ar salmiņu	gāzēts|limonāda|sula
+🥥	kokosrieksts	palma|pina colada
+🥦	brokoļi	dārza kāposts
+🥧	pīrāgs	mīkla|pildījums
+🥨	kliņģeris	savīts
+🥩	gaļas gabals	cūkgaļas karbonāde|jēra karbonāde|karbonāde|steiks
+🥪	sendvičs	maize
+🥫	konservi	konservs
+🥬	lapu dārzenis	kacenkāposts|kāposts|Ķīnas kāposts|lapu kāposts
+🥭	mango	auglis|tropiskais
+🥮	Mēness kūka	festivāls|rudens
+🥯	beigelis	maiznīca|smērējams
+🥰	smaidoša seja ar sirsniņām	aizrāvies|dievināt|iemīlējies|sirdis
+🥱	seja žāvājas	garlaikots|nogurdināts|žāvas
+🥲	smaidoša seja ar asaru	aizkustināts|asara|atvieglots|lepns|pateicīgs|smaidošs
+🥳	ballīšu seja	ballīte|cepure|svinības|taurīte
+🥴	noreibusi seja	apreibis|piedzēries|šķībām acīm|šķību muti
+🥵	piesārtusi seja	drudzī|karstuma dūriens|nosvīdis|sarkanu seju|saules dūriens
+🥶	nosalusi seja	apsaldējies|auksts|lāstekas|nozilējis|stindzinošs
+🥷	nindzja	cīnītājs|paslēpts|slepens
+🥸	paslēpta seja	brilles|deguns|inkognito|maska|seja
+🥹	seja ar aizturētām asarām	dusmīgs|lepns|pretoties|raudāt|skumji
+🥺	lūdzoša seja	kucēna acis|lūgšanās|žēlastība
+🥻	sari	apģērbs|kleita
+🥼	laboratorijas halāts	ārsts|eksperiments|zinātnieks
+🥽	aizsargbrilles	acu aizsardzība|metināšana|peldēšana
+🥾	pārgājienu zābaks	kempings|mugursoma|pārgājiens|zābaks
+🥿	baleta kurpe	čība|iešļūcene
+🦀	krabis	Vēzis|zodiaks
+🦁	lauva	galva|Lauva|zodiaks
+🦂	skorpions	zodiaks
+🦃	tītars	putns
+🦄	vienradzis	galva
+🦅	ērglis	putns
+🦆	pīle	putns
+🦇	sikspārnis	dzīvnieks|vampīrs
+🦈	haizivs	zivs
+🦉	pūce	gudrs|putns|vieds
+🦊	lapsa	galva
+🦋	taurenis	insekts|skaists
+🦌	briedis	dzīvnieks
+🦍	gorilla	dzīvnieks
+🦎	ķirzaka	rāpulis
+🦏	degunradzis	dzīvnieks
+🦐	garnele	ēdiens|mazs
+🦑	kalmārs	ēdiens|molusks
+🦒	žirafe	plankumi
+🦓	zebra	svītra
+🦔	ezis	adatains
+🦕	zauropods	brahiozaurs|brontozaurs|diplodoks
+🦖	tiranozaurs	tiranozaurs rekss
+🦗	circenis	sienāzis
+🦘	ķengurs	Austrālija|ķengura mazulis|lēciens|somainis
+🦙	lama	alpaka|gvanako|vikunja|vilna
+🦚	pāvs	ārišķīgs|iedomīgs|pāvu mātīte|putns
+🦛	nīlzirgs	begemots
+🦜	papagailis	pirāts|putns|runāt
+🦝	jenots	viltīgs|ziņkārīgs
+🦞	omārs	bisks|jūras veltes|spīles
+🦟	ods	drudzis|insekts|malārija|slimība|vīruss
+🦠	mikrobs	amēba|baktērija|vīruss
+🦡	āpsis	medusāpsis|traucētājs
+🦢	gulbis	jauns gulbis|neglītais pīlēns|putns
+🦣	mamuts	ilknis|izmiršana|liels|vilnains
+🦤	dodo	izmiršana|liels|Maurīcija
+🦥	sliņķis	lēns|slinks
+🦦	ūdrs	rotaļāties|spēlēties|zivju ķeršana
+🦧	orangutans	pērtiķis
+🦨	skunkss	smaka
+🦩	flamingo	spilgts|tropisks
+🦪	austere	niršana|pērle
+🦫	bebrs	dambis
+🦬	bizons	bifelis|ganāmpulks|sumbrs
+🦭	ronis	jūras lauva
+🦮	suns pavadonis	akls|pavadonis|pieejamība
+🦯	baltais atbalsta spieķis	akls|pieejamība
+🦰	sarkani mati	rudi mati
+🦱	sprogaini mati	afrikāņu|sprogaini|sprogas
+🦲	bez matiem	ķīmijterapija|nav matu|skūts
+🦳	sirmi mati	mati|pelēki|sirmi|vecs
+🦴	kauls	skelets
+🦵	kāja	ekstremitāte|spēriens
+🦶	pēda	spēriens
+🦷	zobs	zobārsts
+🦸	supervaronis	labais|superspēks|varone|varonis
+🦸‍♀	sieviete supervarone	labais|sieviete|superspēks|varone|varonis
+🦸‍♂	vīrietis supervaronis	labais|superspēks|varonis|vīrietis
+🦹	superļaunais	krimināls|ļaunums|nelietis|superspēks
+🦹‍♀	superļaunā sieviete	krimināls|ļaunums|nelietis|sieviete|superspēks
+🦹‍♂	superļaunais vīrietis	krimināls|ļaunums|nelietis|superspēks|vīrietis
+🦺	drošības veste	ārkārtas|drošība|veste
+🦻	auss ar dzirdes aparātu	apgrūtināta dzirde|pieejamība
+🦼	ar motoru darbināms ratiņkrēsls	pieejamība
+🦽	manuāli darbināms ratiņkrēsls	pieejamība
+🦾	mehāniska roka	pieejamība|protēzes
+🦿	mehāniska kāja	pieejamība|protēzes
+🧀	siera šķēle	siers
+🧁	kēksiņš	maiznīca|salds
+🧂	sāls	garšviela|trauciņš
+🧃	dzēriena kārba	sulas kārba|sulas paka
+🧄	ķiploks	garšviela
+🧅	sīpols	garšviela
+🧆	felāfels	aunazirņi / frikadele
+🧇	vafele	brokastis|panna|pusgatavas
+🧈	sviests	piena produkti
+🧉	mate	dzēriens
+🧊	ledus gabaliņš	aisbergs|auksts
+🧋	burbuļtēja	burbulis|pērle|piens|tēja
+🧌	trollis	briesmonis|fantāzija|pasaka
+🧍	stāvoša persona	stāvēšana|stāvēt
+🧍‍♀	stāvoša sieviete	sieviete|stāvēšana
+🧍‍♂	stāvošs vīrietis	stāvēšana|vīrietis
+🧎	persona uz ceļiem	celis|uz ceļiem
+🧎‍♀	sieviete uz ceļiem	sieviete|uz ceļiem
+🧎‍♀‍➡	sieviete uz ceļiem skatās pa labi	sieviete|sieviete uz ceļiem|uz ceļiem
+🧎‍♂	vīrietis uz ceļiem	uz ceļiem|vīrietis
+🧎‍♂‍➡	vīrietis uz ceļiem skatās pa labi	uz ceļiem|vīrietis|vīrietis uz ceļiem
+🧎‍➡	persona uz ceļiem skatās pa labi	celis|persona uz ceļiem|uz ceļiem
+🧏	nedzirdīga persona	auss|dzirde|nedzirdīgs|pieejamība
+🧏‍♀	nedzirdīga sieviete	nedzirdīga|sieviete
+🧏‍♂	nedzirdīgs vīrietis	nedzirdīgs|vīrietis
+🧐	seja ar monokli	vecmodīga
+🧑	pieaugušais	bezdzimuma|dzimumneitrāls
+🧑‍⚕	veselības aprūpes darbinieks	ārsts|medmāsa|veselības aprūpe
+🧑‍⚖	soģis	svari|tiesnesis
+🧑‍✈	vīrietis pilots	lidmašīna|pilots
+🧑‍🌾	fermeris	dārznieks|lauksaimnieks|zemnieks
+🧑‍🍳	vīrietis pavārs	pavārs|šefpavārs
+🧑‍🍼	persona baro bērnu	barošana|mazulis|persona|zīdīšana
+🧑‍🎄	dzimumneitrāls santaklauss	Ziemassvētku santaklauss
+🧑‍🎓	absolvents	izlaidums|students
+🧑‍🎤	vīrietis dziedātājs	aktieris|dziedātājs|izklaidētājs|roks|zvaigzne
+🧑‍🎨	vīrietis mākslinieks	mākslinieks|palete
+🧑‍🏫	pedagogs	instruktors|profesors|skolotājs
+🧑‍🏭	rūpnīcas strādnieks	montāža|nozare|rūpnīca|strādnieks
+🧑‍💻	vīrietis tehniķis	izgudrotājs|izstrādātājs|kodētājs|programmatūra|tehnologs
+🧑‍💼	vīrietis biroja darbinieks	arhitekts|baltā apkaklīte|pārvaldnieks|uzņēmējs
+🧑‍🔧	vīrietis mehāniķis	elektriķis|mehāniķis|santehniķis|vīrietis
+🧑‍🔬	vīrietis zinātnieks	biologs|fiziķis|inženieris|ķīmiķis|zinātnieks
+🧑‍🚀	vīrietis astronauts	astronauts|raķete
+🧑‍🚒	vīrietis ugunsdzēsējs	ugunsdzēsēja|ugunsdzēsējs
+🧑‍🤝‍🧑	cilvēki sadevušies rokās	pāris|persona|roka|sadotas rokas|satvēriens
+🧑‍🦯	persona ar balto spieķi	akls|pieejamība
+🧑‍🦯‍➡	persona ar balto spieķi skatās pa labi	akls|persona ar balto spieķi|pieejamība
+🧑‍🦰	pieaugušais: sarkani mati	bezdzimuma|dzimumneitrāls|pieaugušais|sarkani mati
+🧑‍🦱	pieaugušais: sprogaini mati	bezdzimuma|dzimumneitrāls|pieaugušais|sprogaini mati
+🧑‍🦲	pieaugušais: bez matiem	bez matiem|bezdzimuma|dzimumneitrāls|pieaugušais
+🧑‍🦳	pieaugušais: sirmi mati	bezdzimuma|dzimumneitrāls|pieaugušais|sirmi mati
+🧑‍🦼	persona ratiņkrēslā	pieejamība|ratiņkrēsls
+🧑‍🦼‍➡	persona ratiņkrēslā skatās pa labi	persona ratiņkrēslā|pieejamība|ratiņkrēsls
+🧑‍🦽	persona manuālajā ratiņkrēslā	pieejamība|ratiņkrēsls
+🧑‍🦽‍➡	persona manuālajā ratiņkrēslā skatās pa labi	persona manuālajā ratiņkrēslā|pieejamība|ratiņkrēsls
+🧑‍🧑‍🧒	ģimene: pieaugušais, pieaugušais, bērns	bērns|ģimene: pieaugušais|pieaugušais
+🧑‍🧑‍🧒‍🧒	ģimene: pieaugušais, pieaugušais, bērns, bērns	bērns|ģimene: pieaugušais|pieaugušais
+🧑‍🧒	ģimene: pieaugušais, bērns	bērns|ģimene: pieaugušais
+🧑‍🧒‍🧒	ģimene: pieaugušais, bērns, bērns	bērns|ģimene: pieaugušais
+🧒	bērns	bezdzimuma|dzimumneitrāls|jauns
+🧓	vecāks pieaugušais	bezdzimuma|dzimumneitrāls|vecs
+🧔	bārdains vīrietis	bārda|bārdaina persona|persona
+🧔‍♀	sieviete ar bārdu	bārda|sieviete
+🧔‍♂	vīrietis ar bārdu	bārda|vīrietis
+🧕	sieviete ar lakatu	galvas lakats|hidžabs|lakats
+🧖	cilvēks tvaika telpā	sauna|tvaika telpa
+🧖‍♀	sieviete tvaika telpā	sauna|tvaika telpa
+🧖‍♂	vīrietis tvaika telpā	sauna|tvaika telpa
+🧗	kalnā kāpējs	alpīniste|alpīnists
+🧗‍♀	alpīniste	alpīnists
+🧗‍♂	alpīnists	kāpēja|kāpējs
+🧘	cilvēks lotosa pozā	joga|meditācija
+🧘‍♀	sieviete lotosa pozā	joga|meditācija
+🧘‍♂	vīrietis lotosa pozā	joga|meditācija
+🧙	mags	burvis|ragana
+🧙‍♀	zintniece	burve|ragana
+🧙‍♂	zintnieks	burvis
+🧚	feja	Oberons|Paks|Titānija
+🧚‍♀	laumiņa	Titānija
+🧚‍♂	laumiņš	Oberons|Paks|pasaku burvis
+🧛	vampīrs	Drakula|nemirstīgais
+🧛‍♀	vampīre	nemirstīgs
+🧛‍♂	vīriešu kārtas vampīrs	Drakula|nemirstīgais
+🧜	cilvēks nāra	nāra|nāris|nārveidīgs
+🧜‍♀	nāra	sieviete nāra
+🧜‍♂	vīrietis nāra	Tritons
+🧝	elfs	maģisks
+🧝‍♀	elfa	maģiska
+🧝‍♂	elfu vīrietis	maģisks
+🧞	džins	burvis
+🧞‍♀	sieviete džins	džins
+🧞‍♂	vīrietis džins	burvis|džins
+🧟	zombijs	dzīvais mironis|nemirstīgs
+🧟‍♀	zombijsieviete	nemirstīgs|sieviete zombijs|staigājošais mironis
+🧟‍♂	zombijvīrietis	nemirstīgs|staigājošais mironis|vīrietis zombijs
+🧠	smadzenes	intelekts
+🧡	oranža sirds	oranžs|sirds
+🧢	cepure ar nagu	beisbola cepure
+🧣	šalle	kakls
+🧤	cimdi	roka
+🧥	mētelis	jaka
+🧦	zeķes	zeķbikses
+🧧	sarkana aploksne	aploksne|dāvana|nauda|veiksme
+🧨	petarde	dinamīts|spridzeklis|uguņošana
+🧩	attēlu mīkla	gabaliņš|līme|puzle|puzles gabaliņš|savienošana
+🧪	mēģene	eksperiments|ķīmija|ķīmiķis|laboratorija|zinātne
+🧫	Petri trauks	baktērija|bioloģija|biologs|kultūra|laboratorija
+🧬	DNS	biologs|dzīve|evolūcija|ģenētika|gēns
+🧭	kompass	magnētisks|navigācija|orientēšanās
+🧮	skaitīkļi	skaitīšana
+🧯	ugunsdzēsības aparāts	apdzēst|dzēst|uguns
+🧰	darbarīku kaste	kaste|mehānisks|rīks
+🧱	ķieģelis	kaļķu java|ķieģeļi|māls|siena
+🧲	magnēts	magnētisks|pakavs|pievilkšana
+🧳	bagāža	ceļojums|pakošanās
+🧴	losjona pudele	losjons|mitrinātājs|šampūns|sauļošanās krēms
+🧵	pavediens	adata|spolīte|šūšana
+🧶	dzija	adīt|kamoliņš|tambrorējums
+🧷	saspraude	autiņi|pankroks
+🧸	lāčuks	manta|pildīts|plīšs|rotaļlieta
+🧹	slota	slaucīšana|tīrīšana
+🧺	grozs	lauksaimniecība|pikniks|veļas mazgātuve
+🧻	papīra rullis	papīra dvieļi|tualetes papīrs
+🧼	ziepes	tīrīšana|vannošana|ziepju putas|ziepju trauks
+🧽	sūklis	porains|tīrīšana|uzsūkšana
+🧾	kvīts	apstiprinājums|grāmatvedība|pierādījums|uzskaite
+🧿	amulets pret ļaunu aci	krelle|ļaunā acs|nazars|piekariņš|talismans
+🩰	baleta kurpes	balets|deja
+🩱	kopējais peldkostīms	peldkostīms
+🩲	peldbikses	apakšveļa|peldēšanās tērps|peldkostīms|viengabala
+🩳	šorti	apakšveļa|bikses|peldkostīms
+🩴	siksniņsandale	pirkstiņsandales|pludmales sandales|sandales|siksniņsandales
+🩵	gaiši zila sirds	ciānzils|gaiši zils|sirds|zilganzaļš
+🩶	pelēka sirds	pelēks|šīferis|sirds|sudrabs
+🩷	rozā sirds	jauka|mīlestība|patīk|rozā|sirds
+🩸	asins pile	asins ziedošana|medicīna|menstruācija
+🩹	plāksteris	
+🩺	stetoskops	ārsts|medicīna|sirds
+🩻	rentgens	ārsts|kauli|medicīnas|skelets
+🩼	kruķis	ievainots|invaliditāte|mobilitātes atbalsts|nūja|spieķis
+🪀	jojo	rotaļlieta|svārstīgs
+🪁	gaisa pūķis	lidot|pacelties
+🪂	izpletnis	lidošana|lidošana ar paraplānu|paraplāns
+🪃	bumerangs	atlēciens|atsitiens|Austrālija
+🪄	burvju nūjiņa	burvis|burvju|ragana
+🪅	pinjata	ballīte|svinības
+🪆	matrjoškas	krievu|lelle|matrjoška
+🪇	marakass	grabulis|instruments|kratīt|mūzika|perkusijas
+🪈	flauta	ierakstītājs|koka pūšaminstrumenti|mūzika|stabule
+🪐	gredzenota planēta	mīnijs|saturns
+🪑	krēsls	sēdeklis|sēdēt
+🪒	bārdas nazis	ass|skūt
+🪓	cirvis	koks|skaida|skaldīt
+🪔	eļļas lampa	eļļa|lampa
+🪕	bandžo	mūzika|stīgu
+🪖	militārā ķivere	armija|karavīrs|ķivere|militārā|zaldāts
+🪗	akordeons	koncertīna|rokas armoņikas
+🪘	garās bungas	bungas|konga|ritms|vālīte
+🪙	monēta	bagātība|metāls|nauda|sudrabs|zelts
+🪚	vienrokas zāģis	darbarīks|galdnieks|kokmateriāli|zāģis
+🪛	skrūvgriezis	darbarīks|skrūvēt
+🪜	kāpnes	kāpt|pakāpiens|šķērskoks
+🪝	āķis	pārdošanas arguments|pievilināt|uzķeršanās
+🪞	spogulis	atspīdums|reflektors
+🪟	logs	atvērums|caurspīdīgs|rāmis|skats|svaigs gaiss
+🪠	vantūzs	kanalizācijas buča|santehniķis|sūkšana|tualete
+🪡	šujamadata	adata|izšūšana|piegrieztne|šūšana|šuves
+🪢	mezgls	mudžeklis|striķis|virve
+🪣	spainis	toveris|tvertne
+🪤	peļu slazds	ēsma|lamatas|slazds
+🪥	zobu suka	higiēna|suka|tīrs|vannasistaba|zobi|zobu
+🪦	kapakmens	kapa piemineklis|kapi|kaps|kapsēta
+🪧	plakāts	demonstrācija|pikets|protests|zīme
+🪨	akmens	ciets|iezis|klints|smags
+🪩	spoguļa bumba	ballīte|deja|diskotēka|mirdzēt
+🪪	identifikācijas karte	akreditācijas dati|drošība|ID|licence
+🪫	zems akumulatora līmenis	elektroniska|zema enerģija
+🪬	hamsa	aizsardzība|amulets|Fatima|Marija|Mirjama|roka
+🪭	salokāms rokas vēdeklis	atvēsināties|dejot|karsts|kautrīgs|vēcināt|vēdeklis
+🪮	matu ķemme	Afro|ķemme|mati|saspraust
+🪯	khanda	reliģija|sikhi
+🪰	muša	kaitēklis|kāpurs|pūšana|slimība
+🪱	tārps	parazīts|posmtārps|slieka
+🪲	vabole	insekts|kukainis
+🪳	tarakāns	insekts|kaitēklis|prusaks
+🪴	augs podiņā	audzēt|augs|augt|garlaicība|māja|nevajadzīgs
+🪵	koks	baļķis|kokmateriāls
+🪶	spalva	apspalvojums|putns|viegls
+🪷	lotoss	Budisms|Hinduisms|Indija|tīrība|Vjetnama|zieds
+🪸	koraļļi	okeāns|rifs
+🪹	tukša ligzda	ligzdošana
+🪺	ligzda ar olām	ligzdošana
+🪻	hiacinte	lauvmutīte|lavanda|lupīna|zieds|zilie zvaniņi
+🪼	medūza	apdegt|bezmugurkaulnieks|dzelonis|jūras iemītnieks|sāpīgi|želeja
+🪽	spārns	aviācija|eņģelisks|lidojošs|mitoloģija|putns
+🪿	zoss	dumjš|gāgināt|putns|vista
+🫀	cilvēka sirds	kardioloģija|orgāns|pulss|sirdspuksti
+🫁	plaušas	ekshalācija|elpošana|inhalācija|orgāns|respirācija
+🫂	cilvēki apkampjas	apskāviens|ardievu|labdien|paldies
+🫃	vīrietis stāvoklī	apaļš|pilns|stāvoklī|vēders
+🫄	cilvēks stāvoklī	apaļš|pilns|stāvoklī|vēders
+🫅	persona ar vainagu	cēls|honorārs|monarhs|valdnieks
+🫎	alnis	dzīvnieks|ragi|zīdītājs
+🫏	ēzelis	dzīvnieks|mūlis|spītīgs|stulbenis|zīdītājs
+🫐	mellenes	mellene|oga|zilene|zils
+🫑	paprika	dārzenis|pipars|sarkanie pipari
+🫒	olīva	ēdiens
+🫓	plācenis	arepa|lavašs|nāanmaize|pita
+🫔	tamale	meksikāņu|satīts|vraps
+🫕	fondī	kausēts|podiņš|siers|šokolāde|šveiciešu
+🫖	tējkanna	dzēriens|kanna|tēja
+🫗	ielejot šķidrumu	dzēriens|noplūde|stikls|tukšs
+🫘	pupiņas	nieres|pākšaugi|pārtika
+🫙	burka	garšviela|konteiners|mērce|tukšs|veikalā
+🫚	ingvera sakne	alus|garšviela|ingveralus
+🫛	zirņu pāksts	dārzenis|edamame|pākšaugi|pāksts|pupas|zirnis
+🫠	kūstoša seja	izkausēt|izšķīst|pazūd|šķidrums
+🫡	salutējoša seja	karavīri|labi|salutēt|saulains
+🫢	seja ar atvērtām acīm un roku pār muti	apkaunot|bijība|izbrīns|neticība|nobijies|pārsteigums
+🫣	seja ar lūrošu aci	blenzt|palūrēt|valdzināts
+🫤	seja ar diagonālu muti	meh|nezinu|skeptiski|vīlies
+🫥	punktētas līnijas seja	intraverts|neredzams|nomākts|pazūd|slēpt
+🫦	košana lūpā	bailes|flirts|neērti|nervozs|noraizējies
+🫧	burbuļi	tīrs|zem ūdens|ziepes
+🫨	trīcoša seja	seja|šoks|trīcošs|vibrācija|zemestrīce
+🫰	roka ar rādītājpirkstu un īkšķi sakrustota	dārgs|knipis|mīlestība|nauda|sirds
+🫱	labā roka	pa labi|pareizi|roka
+🫲	kreiso roku	pa kreisi|roka
+🫳	plaukstu uz leju	atlaist|nomest|shoo
+🫴	plaukstu uz augšu	aicināt|nāc|nozveja|piedāvājums
+🫵	rādītājpirksts pret sevi	jūs|punkts
+🫶	sirds žests	mīlestība
+🫷	pa kreisi spiedoša roka	atteikt|dod pieci|gaidīt|pa kreisi|stop|stumt
+🫸	pa labi spiedoša roka	dod pieci|gaidīt|pa labi|stop|stumt|Vote atteikt
