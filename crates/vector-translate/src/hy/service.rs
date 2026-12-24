@@ -215,10 +215,7 @@ pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String
     let squeezed = crate::squeeze(text);
     let model = |body: &str| {
         let first = hy.translate(from, to, body)?.0;
-        if !hy.rewordable(from, to) {
-            return Ok(first);
-        }
-        second_try(body, to, first, || Ok(hy.translate_plain(from, to, body)?.0))
+        second_try(body, to, first, || hy.translate_again(from, to, body).map(|r| r.map(|r| r.0)))
     };
     let out = whole_or_pieces(model, &squeezed)?;
     Ok(crate::drop_new_emoji(text, &out))
@@ -252,11 +249,11 @@ fn whole_or_pieces(mut model: impl FnMut(&str) -> Result<String, String>, text: 
 
 /// `first`, unless it is no translation and another wording of the request gives one. Checked line
 /// by line: a message mostly translated passes as a whole with a line still in its own language.
-fn second_try(src: &str, to: &str, first: String, again: impl FnOnce() -> Result<String, String>) -> Result<String, String> {
+fn second_try(src: &str, to: &str, first: String, again: impl FnOnce() -> Option<Result<String, String>>) -> Result<String, String> {
     if !crate::failed_output(src, &first, to) {
         return Ok(first);
     }
-    let second = again()?;
+    let Some(second) = again().transpose()? else { return Ok(first) };
     Ok(if crate::failed_output(src, &second, to) { first } else { second })
 }
 
@@ -295,9 +292,9 @@ mod tests {
     #[test]
     fn a_line_handed_back_is_asked_again() {
         let src = "ただ、コンテンツをブラジルまで取りに行くと重いので";
-        let got = second_try(src, "en", src.into(), || Ok("But fetching content from Brazil is slow".into())).unwrap();
+        let got = second_try(src, "en", src.into(), || Some(Ok("But fetching content from Brazil is slow".into()))).unwrap();
         assert_eq!(got, "But fetching content from Brazil is slow");
-        assert_eq!(second_try(src, "en", src.into(), || Ok(src.into())).unwrap(), src);
+        assert_eq!(second_try(src, "en", src.into(), || Some(Ok(src.into()))).unwrap(), src);
         assert_eq!(second_try(src, "en", "Fine".into(), || panic!("asked twice")).unwrap(), "Fine");
     }
 

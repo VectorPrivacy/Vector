@@ -213,6 +213,14 @@ fn worded(from: &str, to: &str, text: &str, chinese: bool) -> Option<String> {
     })
 }
 
+/// The 7B's second wording: it leaves the source unnamed, as naming it has the model paraphrase
+/// some short Japanese lines in Japanese.
+fn reworded(from: &str, to: &str, text: &str) -> Option<String> {
+    code(from)?;
+    let (_, zh) = names(code(to)?)?;
+    Some(format!("把下面的文本翻译成{zh}，不要额外解释。\n\n{text}"))
+}
+
 /// Failures of the message itself, which no other model or device would change.
 const TOO_LONG: &str = "message too long";
 const UNSUPPORTED: &str = "language not supported";
@@ -251,14 +259,11 @@ impl Hy {
         self.run(worded(from, to, text, chinese).ok_or(UNSUPPORTED)?)
     }
 
-    /// Whether [`Hy::translate_plain`] would word the request differently.
-    fn rewordable(&self, from: &str, to: &str) -> bool {
-        self.model.is_7b() && prompt(from, to, "") != worded(from, to, "", true)
-    }
-
-    /// [`Hy::translate`] in Tencent's default wording.
-    fn translate_plain(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
-        self.run(prompt(from, to, text).ok_or(UNSUPPORTED)?)
+    /// [`Hy::translate`] asked in other words, for a line the 7B handed back; `None` with a model
+    /// that has no second wording.
+    fn translate_again(&mut self, from: &str, to: &str, text: &str) -> Option<Result<(String, Timing), String>> {
+        let p = self.model.is_7b().then(|| reworded(from, to, text)).flatten()?;
+        Some(self.run(p))
     }
 
     fn run(&mut self, p: String) -> Result<(String, Timing), String> {
