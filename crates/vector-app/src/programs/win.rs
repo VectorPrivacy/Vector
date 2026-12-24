@@ -120,7 +120,7 @@ pub fn start(cx: &mut App) {
         loop {
             let programs = super::list();
             let steam = crate::steam::running().and_then(|app| Some((app, steam_dir(app, &mut steam_dirs)?)));
-            let found = if programs.is_empty() && steam.is_none() { Vec::new() } else { scan(&programs, steam.as_ref(), &mut paths) };
+            let found = if programs.is_empty() && steam.is_none() { Vec::new() } else { scan(&programs, steam.as_ref(), &last, &mut paths) };
             if found != last {
                 if tx.unbounded_send(found.clone()).is_err() {
                     return;
@@ -176,8 +176,9 @@ fn seen(now: Vec<Found>, cx: &mut App) {
     }
 }
 
-/// Every program's largest plain window, among the top-level windows on screen.
-fn scan(programs: &[super::Program], steam: Option<&(u32, String)>, paths: &mut HashMap<u32, Option<String>>) -> Vec<Found> {
+/// Every program's largest plain window, among the top-level windows on screen; else the one it
+/// had in `last`, while that is only put away.
+fn scan(programs: &[super::Program], steam: Option<&(u32, String)>, last: &[Found], paths: &mut HashMap<u32, Option<String>>) -> Vec<Found> {
     let mut windows: Vec<(isize, u32, i64)> = Vec::new();
     unsafe extern "system" fn each(hwnd: HWND, out: LPARAM) -> BOOL {
         // SAFETY: `out` is the Vec handed to EnumWindows below, alive for the call.
@@ -212,6 +213,13 @@ fn scan(programs: &[super::Program], steam: Option<&(u32, String)>, paths: &mut 
         best.insert(label.clone(), Found { label, name, hwnd, pid, steam: app });
     }
     let mut v: Vec<Found> = best.into_values().collect();
+    super::keep_parked(last, &mut v, |f| &f.label, |f| {
+        let wanted = match f.steam {
+            Some(app) => steam.is_some_and(|s| s.0 == app),
+            None => programs.iter().any(|p| p.label() == f.label),
+        };
+        wanted && pid_of(f.hwnd) == Some(f.pid) && put_away(HWND(f.hwnd as *mut _))
+    });
     v.sort_by(|a, b| a.label.cmp(&b.label));
     v
 }
@@ -222,6 +230,19 @@ fn matching<'a>(programs: &'a [super::Program], path: &str) -> Option<&'a super:
         let name = Path::new(path).file_name()?;
         programs.iter().find(|p| Path::new(&p.path).file_name().is_some_and(|n| n.eq_ignore_ascii_case(name)))
     })
+}
+
+/// Kept off screen by DWM, as a window on another virtual desktop is.
+fn cloaked(hwnd: HWND) -> bool {
+    let mut cloaked = 0u32;
+    // SAFETY: a read of window state into a buffer of the size passed.
+    unsafe { DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4) }.is_ok() && cloaked != 0
+}
+
+/// Still open, but not on screen: minimised, or on another desktop.
+fn put_away(hwnd: HWND) -> bool {
+    // SAFETY: reads of window state.
+    (unsafe { IsWindowVisible(hwnd).as_bool() }) && (unsafe { IsIconic(hwnd).as_bool() } || cloaked(hwnd))
 }
 
 /// A visible, unowned, uncloaked application window of a useful size: its process and area.
@@ -237,8 +258,7 @@ fn candidate(hwnd: HWND) -> Option<(isize, u32, i64)> {
         if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW.0 != 0 {
             return None;
         }
-        let mut cloaked = 0u32;
-        if DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &mut cloaked as *mut u32 as *mut _, 4).is_ok() && cloaked != 0 {
+        if cloaked(hwnd) {
             return None;
         }
         let mut r = RECT::default();

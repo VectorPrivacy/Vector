@@ -126,6 +126,17 @@ fn name_of(path: &Path) -> String {
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+/// A minimised game, or one on another desktop, is still running: it keeps its place, and so its
+/// overlay and replay, unless another window of its own is up.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn keep_parked<T: Clone>(last: &[T], found: &mut Vec<T>, label: impl Fn(&T) -> &str, parked: impl Fn(&T) -> bool) {
+    for was in last {
+        if !found.iter().any(|f| label(f) == label(was)) && parked(was) {
+            found.push(was.clone());
+        }
+    }
+}
+
 /// Starts watching for the picked programs.
 pub fn start(cx: &mut gpui::App) {
     #[cfg(any(windows, target_os = "macos", target_os = "linux"))]
@@ -238,6 +249,14 @@ impl Trouble {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_minimised_game_keeps_its_place_until_another_window_of_its_is_up() {
+        let last = [("a", 1), ("b", 2), ("c", 3)];
+        let mut found = vec![("b", 20)];
+        keep_parked(&last, &mut found, |f| f.0, |f| f.0 != "c");
+        assert_eq!(found, [("b", 20), ("a", 1)]);
+    }
 
     #[test]
     fn a_label_ignores_the_paths_case() {
