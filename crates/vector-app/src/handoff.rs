@@ -69,8 +69,17 @@ pub(crate) fn describe() -> &'static str {
     match NOW.load(Ordering::Relaxed) {
         TRIAL => "hardware buffers, partial redraw (trial launch)", // i18n-exempt: diagnostic report
         KEPT => "hardware buffers, partial redraw",                 // i18n-exempt: diagnostic report
-        _ => "swap chain",                                          // i18n-exempt: diagnostic report
+        _ => swap_or_default(),
     }
+}
+
+/// Unasked, some GPUs still get hardware buffers (`hardware_buffers::check_gl`).
+fn swap_or_default() -> &'static str {
+    #[cfg(target_os = "android")]
+    if gpui_wgpu::hardware_buffers::enabled() {
+        return "hardware buffers, partial redraw (this GPU's default)"; // i18n-exempt: diagnostic report
+    }
+    "swap chain" // i18n-exempt: diagnostic report
 }
 
 /// The Performance row's button.

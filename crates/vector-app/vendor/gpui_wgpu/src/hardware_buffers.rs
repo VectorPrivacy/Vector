@@ -338,6 +338,16 @@ impl VkHandoff {
     }
 }
 
+/// When a drawn frame may be shown.
+pub enum Done {
+    /// SurfaceFlinger waits for this sync file itself.
+    Fence(OwnedFd),
+    /// It already may.
+    Ready,
+    /// The caller waits, then hands the buffer over.
+    Later(gl::GpuWait),
+}
+
 /// A buffer's hand-offs to SurfaceFlinger: what wgpu's backend needs around each frame.
 pub enum Target {
     Vulkan(VkTarget),
@@ -376,11 +386,11 @@ impl Handoff {
         }
     }
 
-    /// Right after wgpu's submit of a frame drawn into `target`: a sync file that signals once
-    /// the frame is done.
-    pub fn release(&self, device: &wgpu::Device, target: &mut Target) -> Option<OwnedFd> {
+    /// Right after wgpu's submit of a frame drawn into `target`: how to tell when the frame is
+    /// done. None when it couldn't.
+    pub fn release(&self, device: &wgpu::Device, target: &mut Target) -> Option<Done> {
         match (self, target) {
-            (Self::Vulkan(h), Target::Vulkan(t)) => h.release(device, t),
+            (Self::Vulkan(h), Target::Vulkan(t)) => h.release(device, t).map(Done::Fence),
             (Self::Gl(f), _) => f.signal(device),
             _ => None,
         }
@@ -401,23 +411,37 @@ impl Handoff {
 }
 
 /// Whether a GL device can draw into hardware buffers: the EGL and GL extensions for an
-/// EGLImage of one and a native fence, checked with its context current. Opt-in until GL
-/// drivers beyond the emulator's have been compared against the swap chain.
-pub(crate) fn check_gl(device: &wgpu::Device) {
-    if !wanted() || android_property(c"debug.vector.ahb") != "1" {
+/// EGLImage of one, checked with its context current. Opt-in, except on PowerVR drivers without
+/// native fences: measured on a GE8300 (Android 11), where this draws far more frames than the
+/// swap chain. `debug.vector.ahb` 0 or 1 overrides either.
+pub(crate) fn check_gl(device: &wgpu::Device, renderer: &str) {
+    if !wanted() {
         return;
     }
+    let by_default = match android_property(c"debug.vector.ahb").as_str() {
+        "1" => false,
+        "" if renderer.contains("PowerVR") && gl::lacks_native_fences(device) => true,
+        _ => return,
+    };
     if gl::supported(device) {
+        if by_default {
+            // Read when the renderer is made, after this.
+            crate::set_android_property_default("debug.vector.damage", "1");
+        }
         ENABLED.store(true, Ordering::Relaxed);
         log::info!("hardware buffers: GL can draw into them");
     }
 }
 
-mod gl {
-    //! EGLImages of hardware buffers as GL textures wgpu draws into, and native fences.
+pub mod gl {
+    //! EGLImages of hardware buffers as GL textures wgpu draws into, and native fences. A
+    //! driver without native fences (PowerVR GE8300) has each frame waited for off the drawing
+    //! thread instead, with `EGL_KHR_fence_sync`.
     use std::ffi::{CStr, c_char, c_int, c_uint, c_void};
     use std::os::fd::{FromRawFd, OwnedFd};
     use std::sync::OnceLock;
+
+    use super::Done;
 
     use wgpu::hal::api::Gles;
 
@@ -427,6 +451,7 @@ mod gl {
     const EGL_TRUE: c_int = 1;
     const EGL_EXTENSIONS: c_int = 0x3055;
     const EGL_SYNC_NATIVE_FENCE_ANDROID: c_uint = 0x3144;
+    const EGL_SYNC_FENCE: c_uint = 0x30F9;
     const EGL_NO_NATIVE_FENCE_FD_ANDROID: c_int = -1;
     const GL_TEXTURE_2D: c_uint = 0x0DE1;
     const GL_TEXTURE_BINDING_2D: c_uint = 0x8069;
@@ -441,6 +466,8 @@ mod gl {
         create_sync: unsafe extern "C" fn(*mut c_void, c_uint, *const c_int) -> *mut c_void,
         destroy_sync: unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_uint,
         dup_fence: unsafe extern "C" fn(*mut c_void, *mut c_void) -> c_int,
+        finish: unsafe extern "C" fn(),
+        client_wait: unsafe extern "C" fn(*mut c_void, *mut c_void, c_int, u64) -> c_int,
         image_target: unsafe extern "C" fn(c_uint, *mut c_void),
         gen_textures: unsafe extern "C" fn(c_int, *mut c_uint),
         bind_texture: unsafe extern "C" fn(c_uint, c_uint),
@@ -483,6 +510,8 @@ mod gl {
                     get_integer: std::mem::transmute(sym(gles, c"glGetIntegerv")?),
                     get_string: std::mem::transmute(sym(gles, c"glGetString")?),
                     flush: std::mem::transmute(sym(gles, c"glFlush")?),
+                    finish: std::mem::transmute(sym(gles, c"glFinish")?),
+                    client_wait: std::mem::transmute(ext(c"eglClientWaitSyncKHR")?),
                 })
             }
         })
@@ -504,6 +533,22 @@ mod gl {
         }
     }
 
+    /// Whether frames would have to be waited for on the CPU, with fences to do it by.
+    pub(super) fn lacks_native_fences(device: &wgpu::Device) -> bool {
+        with_context(device, |fns, display| {
+            // SAFETY: the extension string of the current display.
+            let all = unsafe { (fns.query_string)(display, EGL_EXTENSIONS) };
+            if all.is_null() {
+                return None;
+            }
+            // SAFETY: NUL terminated.
+            let all = unsafe { CStr::from_ptr(all) }.to_string_lossy();
+            let has = |name: &str| all.split(' ').any(|e| e == name);
+            (!has("EGL_ANDROID_native_fence_sync") && has("EGL_KHR_fence_sync")).then_some(())
+        })
+        .is_some()
+    }
+
     pub(super) fn supported(device: &wgpu::Device) -> bool {
         with_context(device, |fns, display| {
             // SAFETY: extension strings of the current display and context.
@@ -518,7 +563,6 @@ mod gl {
                 let has = |all: &str, name: &str| all.split(' ').any(|e| e == name);
                 let missing: Vec<&str> = [
                     ("EGL_ANDROID_image_native_buffer", has(&egl, "EGL_ANDROID_image_native_buffer")),
-                    ("EGL_ANDROID_native_fence_sync", has(&egl, "EGL_ANDROID_native_fence_sync")),
                     ("GL_OES_EGL_image", has(&gl, "GL_OES_EGL_image")),
                 ]
                 .into_iter()
@@ -590,28 +634,92 @@ mod gl {
         }
     }
 
-    /// Native fences after wgpu's GL commands.
-    pub struct Fences(());
+    /// A frame's commands, to be waited for on any thread.
+    pub struct GpuWait {
+        display: *mut c_void,
+        sync: *mut c_void,
+    }
+
+    // SAFETY: EGL displays and sync objects are used from any thread, with no context current.
+    unsafe impl Send for GpuWait {}
+
+    impl GpuWait {
+        /// Blocks until the GPU is through them, at most a second.
+        pub fn wait(self) {
+            let Some(fns) = fns() else { return };
+            // SAFETY: a live sync of a live display, destroyed once, here.
+            unsafe {
+                (fns.client_wait)(self.display, self.sync, 0, 1_000_000_000);
+                (fns.destroy_sync)(self.display, self.sync);
+            }
+        }
+    }
+
+    #[derive(Clone, Copy)]
+    enum How {
+        Native,
+        Wait,
+        Finish,
+    }
+
+    /// Fences after wgpu's GL commands: native ones where the driver has them.
+    pub struct Fences(OnceLock<How>);
 
     impl Fences {
         pub(super) fn new() -> Option<Self> {
-            fns().map(|_| Self(()))
+            fns().map(|_| Self(OnceLock::new()))
         }
 
-        pub(super) fn signal(&self, device: &wgpu::Device) -> Option<OwnedFd> {
+        pub(super) fn signal(&self, device: &wgpu::Device) -> Option<Done> {
             with_context(device, |fns, display| {
-                // SAFETY: a native fence sync after the commands so far, flushed so it can
-                // signal, its descriptor duplicated out before it goes.
-                unsafe {
-                    let attrs = [0x3145 /* EGL_SYNC_NATIVE_FENCE_FD_ANDROID */, EGL_NO_NATIVE_FENCE_FD_ANDROID, EGL_NONE];
-                    let sync = (fns.create_sync)(display, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs.as_ptr());
-                    if sync.is_null() {
-                        return None;
+                let how = *self.0.get_or_init(|| {
+                    // SAFETY: the extension string of the current display.
+                    let all = unsafe { (fns.query_string)(display, EGL_EXTENSIONS) };
+                    if all.is_null() {
+                        return How::Finish;
                     }
-                    (fns.flush)();
-                    let fd = (fns.dup_fence)(display, sync);
-                    (fns.destroy_sync)(display, sync);
-                    (fd >= 0).then(|| OwnedFd::from_raw_fd(fd))
+                    // SAFETY: NUL terminated.
+                    let all = unsafe { CStr::from_ptr(all) }.to_string_lossy();
+                    let has = |name: &str| all.split(' ').any(|e| e == name);
+                    if has("EGL_ANDROID_native_fence_sync") {
+                        How::Native
+                    } else if has("EGL_KHR_fence_sync") {
+                        log::info!("hardware buffers: no native fences, waiting for each frame off the drawing thread");
+                        How::Wait
+                    } else {
+                        log::info!("hardware buffers: no fences, finishing each frame instead");
+                        How::Finish
+                    }
+                });
+                // SAFETY: a fence after the commands so far, flushed so it can signal; a native
+                // one's descriptor is duplicated out before it goes.
+                unsafe {
+                    match how {
+                        How::Native => {
+                            let attrs = [0x3145 /* EGL_SYNC_NATIVE_FENCE_FD_ANDROID */, EGL_NO_NATIVE_FENCE_FD_ANDROID, EGL_NONE];
+                            let sync = (fns.create_sync)(display, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs.as_ptr());
+                            if sync.is_null() {
+                                return None;
+                            }
+                            (fns.flush)();
+                            let fd = (fns.dup_fence)(display, sync);
+                            (fns.destroy_sync)(display, sync);
+                            (fd >= 0).then(|| Done::Fence(OwnedFd::from_raw_fd(fd)))
+                        }
+                        How::Wait => {
+                            let sync = (fns.create_sync)(display, EGL_SYNC_FENCE, [EGL_NONE].as_ptr());
+                            if sync.is_null() {
+                                (fns.finish)();
+                                return Some(Done::Ready);
+                            }
+                            (fns.flush)();
+                            Some(Done::Later(GpuWait { display, sync }))
+                        }
+                        How::Finish => {
+                            (fns.finish)();
+                            Some(Done::Ready)
+                        }
+                    }
                 }
             })
         }
