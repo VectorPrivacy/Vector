@@ -500,38 +500,79 @@ struct LineLayoutCacheState {
     retained: Retained,
 }
 
-/// Recently dropped layouts, each stamped with the frame it was last drawn in.
+/// Recently dropped layouts.
 #[derive(Default)]
 struct Retained {
     frame: u32,
-    lines: FxHashMap<Arc<CacheKey>, (Arc<LineLayout>, u32)>,
-    wrapped_lines: FxHashMap<Arc<CacheKey>, (Arc<WrappedLineLayout>, u32)>,
+    lines: Kept<Arc<LineLayout>>,
+    wrapped_lines: Kept<Arc<WrappedLineLayout>>,
 }
 
-/// A few screens of text, bounded in memory.
-const RETAINED_LINES: usize = 3072;
-const RETAINED_WRAPPED_LINES: usize = 1536;
+/// Layouts by key, each with its size and the frame it was last drawn in, bounded in bytes: a
+/// long draft leaves a layout as long as itself on every keystroke, so a count bounds nothing.
+struct Kept<V> {
+    map: FxHashMap<Arc<CacheKey>, (V, u32, u32)>,
+    bytes: usize,
+}
 
-/// Drops the oldest entries until `map` holds at most `cap`.
-fn trim_retained<V>(map: &mut FxHashMap<Arc<CacheKey>, (V, u32)>, cap: usize) {
-    if map.len() <= cap {
-        return;
+impl<V> Default for Kept<V> {
+    fn default() -> Self {
+        Self { map: FxHashMap::default(), bytes: 0 }
     }
-    // Down to three quarters, so the trim runs rarely rather than every frame at the cap.
-    let keep = cap * 3 / 4;
-    let mut stamps: Vec<u32> = map.values().map(|(_, s)| *s).collect();
-    let drop = stamps.len() - keep;
-    let (_, cutoff, _) = stamps.select_nth_unstable(drop - 1);
-    let cutoff = *cutoff;
-    let mut over = drop;
-    map.retain(|_, (_, s)| {
-        if *s < cutoff || (*s == cutoff && over > 0) {
-            over = over.saturating_sub(1);
-            false
-        } else {
-            true
+}
+
+/// What each kind of layout may hold: a few dozen screens of text.
+const RETAINED_BYTES: usize = 4 << 20;
+
+impl<V> Kept<V> {
+    fn take(&mut self, key: &dyn AsCacheKeyRef) -> Option<(Arc<CacheKey>, V)> {
+        let (key, (layout, bytes, _)) = self.map.remove_entry(key)?;
+        self.bytes -= bytes as usize;
+        Some((key, layout))
+    }
+
+    fn keep(&mut self, key: Arc<CacheKey>, layout: V, bytes: usize, frame: u32) {
+        let bytes = (bytes + key.text.len() + size_of::<CacheKey>()) as u32;
+        self.bytes += bytes as usize;
+        if let Some((_, old, _)) = self.map.insert(key, (layout, bytes, frame)) {
+            self.bytes -= old as usize;
         }
-    });
+    }
+
+    /// Drops the oldest layouts until at most `cap` bytes stay.
+    fn trim(&mut self, cap: usize) {
+        if self.bytes <= cap {
+            return;
+        }
+        // Down to three quarters, so the trim runs rarely rather than every frame at the cap.
+        let mut over = self.bytes - cap * 3 / 4;
+        let mut ages: Vec<(u32, u32)> = self.map.values().map(|(_, bytes, frame)| (*frame, *bytes)).collect();
+        ages.sort_unstable();
+        let mut cutoff = 0;
+        for (frame, bytes) in ages {
+            cutoff = frame;
+            if bytes as usize >= over {
+                break;
+            }
+            over -= bytes as usize;
+        }
+        let held = &mut self.bytes;
+        self.map.retain(|_, (_, bytes, frame)| {
+            let stays = *frame > cutoff;
+            if !stays {
+                *held -= *bytes as usize;
+            }
+            stays
+        });
+        self.map.shrink_to(self.map.len() * 2);
+    }
+}
+
+impl LineLayout {
+    fn bytes(&self) -> usize {
+        size_of::<Self>()
+            + self.runs.iter().map(|r| size_of::<ShapedRun>() + r.glyphs.capacity() * size_of::<ShapedGlyph>()).sum::<usize>()
+    }
 }
 
 #[derive(Default)]
@@ -568,16 +609,15 @@ impl LineLayoutCache {
         let mut bytes = 0;
         let mut add = |line: &Arc<LineLayout>| {
             if seen.insert(Arc::as_ptr(line) as usize) {
-                bytes += std::mem::size_of::<LineLayout>()
-                    + line.runs.iter().map(|r| std::mem::size_of::<ShapedRun>() + r.glyphs.capacity() * std::mem::size_of::<ShapedGlyph>()).sum::<usize>();
+                bytes += line.bytes();
             }
         };
         for frame in [&state.previous_frame, &state.current_frame] {
             frame.lines.values().for_each(&mut add);
             frame.wrapped_lines.values().for_each(|w| add(&w.unwrapped_layout));
         }
-        state.retained.lines.values().for_each(|(l, _)| add(l));
-        state.retained.wrapped_lines.values().for_each(|(w, _)| add(&w.unwrapped_layout));
+        state.retained.lines.map.values().for_each(|(l, ..)| add(l));
+        state.retained.wrapped_lines.map.values().for_each(|(w, ..)| add(&w.unwrapped_layout));
         (seen.len(), bytes)
     }
 
@@ -660,10 +700,16 @@ impl LineLayoutCache {
         std::mem::swap(previous_frame, current_frame);
         retained.frame = retained.frame.wrapping_add(1);
         let stamp = retained.frame;
-        retained.lines.extend(current_frame.lines.drain().map(|(k, v)| (k, (v, stamp))));
-        retained.wrapped_lines.extend(current_frame.wrapped_lines.drain().map(|(k, v)| (k, (v, stamp))));
-        trim_retained(&mut retained.lines, RETAINED_LINES);
-        trim_retained(&mut retained.wrapped_lines, RETAINED_WRAPPED_LINES);
+        for (key, line) in current_frame.lines.drain() {
+            let bytes = line.bytes();
+            retained.lines.keep(key, line, bytes, stamp);
+        }
+        for (key, line) in current_frame.wrapped_lines.drain() {
+            let bytes = size_of::<WrappedLineLayout>() + line.unwrapped_layout.bytes();
+            retained.wrapped_lines.keep(key, line, bytes, stamp);
+        }
+        retained.lines.trim(RETAINED_BYTES);
+        retained.wrapped_lines.trim(RETAINED_BYTES);
         current_frame.used_lines.clear();
         current_frame.used_wrapped_lines.clear();
     }
@@ -700,7 +746,7 @@ impl LineLayoutCache {
             .previous_frame
             .wrapped_lines
             .remove_entry(key)
-            .or_else(|| state.retained.wrapped_lines.remove_entry(key).map(|(k, (v, _))| (k, v)));
+            .or_else(|| state.retained.wrapped_lines.take(key));
         if let Some((key, layout)) = previous_frame_entry {
             state
                 .current_frame
@@ -882,7 +928,7 @@ impl LineLayoutCache {
         if let Some((key, layout)) = previous_frame
             .lines
             .remove_entry(key)
-            .or_else(|| retained.lines.remove_entry(key).map(|(k, (v, _))| (k, v)))
+            .or_else(|| retained.lines.take(key))
         {
             current_frame.lines.insert(key.clone(), layout.clone());
             current_frame.used_lines.push(key);

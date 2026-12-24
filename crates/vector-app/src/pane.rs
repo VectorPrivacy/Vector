@@ -171,4 +171,30 @@ mod tests {
         areas.sort_by_key(|a| *a as u8);
         assert_eq!(areas, [WindowControlArea::Drag, WindowControlArea::Close]);
     }
+
+    struct Draft(String);
+
+    impl Render for Draft {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.0.clone())
+        }
+    }
+
+    // Each keystroke retires a layout as long as the whole draft.
+    #[gpui::test]
+    fn typing_a_long_draft_holds_a_bounded_amount_of_shaped_text(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, _| Draft("a longish draft ".repeat(200)));
+        for _ in 0..400 {
+            window
+                .update(cx, |draft, _, cx| {
+                    draft.0.push('x');
+                    cx.notify();
+                })
+                .unwrap();
+            cx.run_until_parked();
+        }
+        let (lines, bytes) = window.update(cx, |_, window, _| window.text_system().layout_census()).unwrap();
+        assert!(lines > 20, "recent layouts stay for reuse: {lines}");
+        assert!(bytes < 9 << 20, "{lines} layouts hold {} KB", bytes >> 10);
+    }
 }
