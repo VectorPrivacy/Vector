@@ -65,6 +65,7 @@ mod asm {
         let arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap();
         let os = env::var("CARGO_CFG_TARGET_OS").unwrap();
         let vendor = env::var("CARGO_CFG_TARGET_VENDOR").unwrap();
+        let abi_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
         let pointer_width = env::var("CARGO_CFG_TARGET_POINTER_WIDTH").unwrap();
         let features = env::var("CARGO_CFG_TARGET_FEATURE").unwrap_or_default();
 
@@ -323,6 +324,10 @@ mod asm {
         } else {
             let mut cc = cc::Build::new();
             if arch == Arch::Arm(ArchArm::Arm64) {
+                // cl.exe skips GNU-syntax assembly and leaves the library empty.
+                if os == "windows" && abi_env == "msvc" {
+                    cc.compiler("clang");
+                }
                 if cfg!(feature = "asm_arm64_sve2") {
                     cc.flag("-march=armv8.6-a+sve2")
                 } else {

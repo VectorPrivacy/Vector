@@ -107,9 +107,18 @@ fn main() {
             .include(&xsimd)
             .file("src/gemmology_shim.cpp")
             .flag_if_supported("-Wno-psabi");
+        // cl.exe has no `-march` for the NEON and i8mm kernels; clang-cl keeps MSVC's runtime.
+        let clang_cl = arch == "aarch64" && std::env::var("CARGO_CFG_TARGET_ENV").is_ok_and(|e| e == "msvc");
+        if clang_cl {
+            build.compiler("clang-cl");
+        }
         if !flag.is_empty() {
             let msvc = build.get_compiler().is_like_msvc();
-            build.flag(if msvc && *flag == "-mavx2" { "/arch:AVX2" } else { flag });
+            if clang_cl {
+                build.flag(format!("/clang:{flag}"));
+            } else {
+                build.flag(if msvc && *flag == "-mavx2" { "/arch:AVX2" } else { flag });
+            }
         }
         if !suffix.is_empty() {
             for name in EXPORTS {
