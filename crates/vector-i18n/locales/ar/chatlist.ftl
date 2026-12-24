@@ -56,7 +56,7 @@ chats-new-message = رسالة جديدة
 chats-new-community = مجتمع جديد
 chats-tab-messages = الرسائل
 chats-tab-requests = الطلبات
-chats-requests-empty = سيظهر هنا الأشخاص الجدد الذين يراسلونك.
+chats-requests-empty = من يراسلك لأول مرة يظهر هنا.
 chats-get-started = ابدأ الآن
 chats-get-started-text = أنشئ أول محادثة خاصة لك.
 

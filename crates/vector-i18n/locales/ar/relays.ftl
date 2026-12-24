@@ -20,5 +20,5 @@ relay-copy-logs = نسخ السجلات إلى الحافظة
 relay-disconnected = غير متصل
 relay-exists = المرحّل موجود بالفعل
 relay-not-found = المرحّل غير موجود
-relay-is-default = لا يمكن إضافة مرحّل افتراضي كمرحّل مخصّص
+relay-is-default = هذا مرحّل افتراضي، ولا يمكن إضافته كمرحّل مخصص
 relay-not-default = ليس مرحّلًا افتراضيًا

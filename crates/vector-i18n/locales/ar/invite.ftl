@@ -1,7 +1,7 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 
 invite-label-title = سمِّ هذا الرابط
-invite-label-text = اختياري. تتيح لك التسمية معرفة الرابط الذي ينضم الناس عبره (مثل "Reddit" أو "Twitter"). اتركه فارغًا للتخطي.
+invite-label-text = اختياري. تعرف من التسمية أي رابط انضم الناس عبره (مثل «Reddit» أو «Twitter»). اتركها فارغة إن لم تحتج إليها.
 invite-label-create = إنشاء الرابط
 invite-label-placeholder = التسمية (اختياري)
 
@@ -12,10 +12,10 @@ invite-privatized = أصبح المجتمع خاصًا
 invite-privatize-failed = تعذّر جعله خاصًا
 
 invite-public-title = جعل المجتمع عامًا؟
-invite-public-text = إنشاء رابط دعوة يجعل هذا المجتمع <b>عامًا</b>: يستطيع أي شخص لديه الرابط الانضمام. يمكنك جعله خاصًا من جديد لاحقًا بإلغاء كل الروابط.
+invite-public-text = إنشاء رابط دعوة يجعل هذا المجتمع <b>عامًا</b>: يستطيع الانضمام كل من لديه الرابط. يمكنك إعادته خاصًا لاحقًا بإلغاء كل الروابط.
 invite-public-confirm = جعله عامًا
 invite-private-title = جعل المجتمع خاصًا؟
-invite-private-text = إلغاء آخر رابط دعوة يجعل هذا المجتمع <b>خاصًا</b> من جديد. قد يستغرق ذلك بضع ثوانٍ.
+invite-private-text = إلغاء آخر رابط دعوة يعيد هذا المجتمع <b>خاصًا</b>. قد يستغرق ذلك بضع ثوانٍ.
 invite-private-confirm = جعله خاصًا
 
 invite-sending = { $count ->
@@ -34,13 +34,13 @@ invite-sent = { $count ->
     [many] تمت دعوة { $count } شخصًا!
    *[other] تمت دعوة { $count } شخص!
 }
-invite-partial = تمت دعوة { $ok }، وفشلت { $failed }.
+invite-partial = أُرسلت { $ok }، وتعذّر إرسال { $failed }.
 
 invite-public = عام
 invite-private = خاص
 
-invite-public-tip = يستطيع أي شخص لديه رابط الانضمام
-invite-private-tip = بالدعوة فقط — لا روابط عامة
+invite-public-tip = يستطيع الانضمام كل من لديه رابط
+invite-private-tip = بالدعوة فقط، بلا روابط عامة
 invite-view-others = { $count ->
     [zero] عرض الدعوات الأخرى
     [one] عرض دعوة أخرى واحدة
@@ -57,10 +57,10 @@ invite-member-links = { $count ->
     [many] لدى { $name } { $count } رابط دعوة نشطًا
    *[other] لدى { $name } { $count } رابط دعوة نشط
 }
-invite-none-yet = لا روابط نشطة بعد. أنشئ رابطًا لتبدأ بالدعوة.
-invite-none-own = ليس لديك روابط خاصة بك بعد. أنشئ رابطًا لتبدأ بالدعوة.
+invite-none-yet = لا توجد روابط نشطة بعد. أنشئ رابطًا وابدأ الدعوة.
+invite-none-own = لم تنشئ روابط بعد. أنشئ رابطًا وابدأ الدعوة.
 invite-links-title = روابط الدعوة
-invite-links-text = يستطيع أي شخص لديه رابط الانضمام. ألغِ كل الروابط لتعود خاصًا.
+invite-links-text = يستطيع الانضمام كل من لديه رابط. ألغِ كل الروابط ليعود المجتمع خاصًا.
 invite-link-unlabelled = دعوة · { $tail }
 invite-link-joins = { $count ->
     [zero] لم ينضم أي عضو عبر هذا الرابط
@@ -75,8 +75,8 @@ invite-revoke-link = إلغاء الرابط
 invite-creating-short = جارٍ الإنشاء…
 invite-create-link = إنشاء رابط دعوة
 invite-title = دعوة إلى { $name }
-invite-lead = اجلب الناس إلى مجتمعك.
+invite-lead = أحضر أصدقاءك إلى مجتمعك.
 invite-direct-title = دعوات مباشرة
-invite-direct-text = اختر جهات اتصال لدعوتها، أو الصق npub لإضافة شخص جديد.
+invite-direct-text = اختر من تريد دعوته، أو الصق npub لدعوة شخص جديد.
 invite-send = دعوة { $count }
 invite-done = تم

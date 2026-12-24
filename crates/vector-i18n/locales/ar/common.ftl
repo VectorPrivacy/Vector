@@ -20,7 +20,7 @@ help = مساعدة
 
 a11y-web-enable = تفعيل دعم قارئ الشاشة
 
-backend-stopped = توقّف الخادم الخلفي
+backend-stopped = توقّف محرّك التطبيق
 
 copied = تم النسخ
 copied-link = تم نسخ الرابط

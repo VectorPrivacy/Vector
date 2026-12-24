@@ -3,7 +3,7 @@
 server-notice-offline = تعذّر على Vector الوصول إلى هذا الخادم مؤخرًا. تُوجَّه عمليات الرفع إلى مكان آخر حتى يردّ من جديد.
 server-notice-maxed = استُنفدت حصة على هذا الخادم. تُوجَّه عمليات الرفع إلى مكان آخر حتى تتحرر.
 server-notice-no-access = لن يقبل هذا الخادم عمليات رفع من حسابك.
-server-notice-disabled = معطّل — لا تُوجَّه عمليات الرفع إلى هنا.
+server-notice-disabled = معطّل، ولن تُرفع الملفات إلى هنا.
 server-remove = إزالة
 server-add-failed = تعذّرت إضافة الخادم
 server-disable = تعطيل

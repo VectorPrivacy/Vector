@@ -3,82 +3,82 @@
 routing-standard = عادي
 routing-in-use = قيد الاستخدام
 routing-choose = اختر كيف يتصل Vector.
-routing-missing = لا يتضمن هذا الإصدار { $network }.
+routing-missing = لا تدعم هذه النسخة { $network }.
 routing-direct-note = يتصل مباشرة بالمرحّلات والخوادم.
 routing-connected = متصل.
-routing-bootstrapping-at = جارٍ التهيئة { $percent }%…
-routing-bootstrapping = جارٍ التهيئة…
+routing-bootstrapping-at = جارٍ البدء { $percent }%…
+routing-bootstrapping = جارٍ البدء…
 routing-failed = تعذّر البدء.
 routing-starting = جارٍ البدء…
 routing-connected-inside = متصل داخل I2P فقط.
 routing-finding-router = جارٍ البحث عن موجّهك…
-routing-building-tunnels = جارٍ بناء الأنفاق…
+routing-building-tunnels = جارٍ إنشاء الأنفاق…
 routing-not-in-use = غير مستخدم.
 routing-held-call = أنهِ المكالمة لتغيير الشبكات.
 routing-held-tor = انتظر حتى ينتهي Tor من الاتصال.
-routing-retrying-in = إعادة المحاولة خلال { $seconds } ثانية.
+routing-retrying-in = إعادة المحاولة بعد { $seconds } ث.
 routing-retry-now = أعد المحاولة الآن
 routing-retry = أعد المحاولة
 routing-choose-title = اختر شبكة
-routing-tor-title = تمرير الحركة عبر Tor
+routing-tor-title = توجيه الاتصال عبر Tor
 routing-direct-title = اتصال مباشر
-routing-route-through = تمرير الحركة عبر { $network }
+routing-route-through = توجيه الاتصال عبر { $network }
 routing-spoken-connected = { $network } متصل.
-routing-spoken-failed = تعذّر بدء { $network }.
+routing-spoken-failed = تعذّر تشغيل { $network }.
 routing-spoken-connecting = { $network } قيد الاتصال.
 routing-visit-tor = زيارة torproject.org
 routing-use = استخدام { $network }
 
 ## Tor
 
-routing-tor-external = استخدام Tor قيد التشغيل
+routing-tor-external = استخدام Tor المشغّل على الجهاز
 routing-save = حفظ
 routing-find = بحث
 routing-port = المنفذ
-routing-found-tor-browser = عُثر على Tor Browser على المنفذ { $port }.
+routing-found-tor-browser = عُثر على متصفح Tor على المنفذ { $port }.
 routing-found-tor = عُثر على Tor على المنفذ { $port }.
-routing-no-tor = لم يُعثر على Tor. افتح Tor Browser أو شغّل tor.
+routing-no-tor = لم يُعثر على Tor. افتح متصفح Tor أو شغّل tor.
 routing-bridges = استخدام الجسور
-routing-multi-circuit = دوائر متعددة
-routing-bridges-none = لا توجد جسور مضبوطة.
+routing-multi-circuit = مسارات متعددة
+routing-bridges-none = لم تُضف جسور.
 routing-bridges-count = { $count ->
-    [zero] لا جسور مضبوطة
-    [one] جسر واحد مضبوط
-    [two] جسران مضبوطان
-    [few] { $count } جسور مضبوطة
-    [many] { $count } جسرًا مضبوطًا
-   *[other] { $count } جسر مضبوط
+    [zero] لم تُضف جسور
+    [one] أُضيف جسر واحد
+    [two] أُضيف جسران
+    [few] أُضيفت { $count } جسور
+    [many] أُضيف { $count } جسرًا
+   *[other] أُضيف { $count } جسر
 }
-routing-obfs4-missing = تحتاج جسور obfs4 إلى تثبيت obfs4proxy. سيفشل الحفظ حتى يتوفر.
-routing-bridges-hint = جسر واحد في كل سطر. يُنصح بـ obfs4 (يتجاوز فحص الحزم العميق DPI). كما تعمل بصمة IP:port العادية مع الجسور الخاصة.
+routing-obfs4-missing = تحتاج جسور obfs4 إلى تثبيت obfs4proxy. لن يمكن الحفظ حتى يتوفر.
+routing-bridges-hint = جسر واحد في كل سطر. يُنصح بـ obfs4 لأنه يتجاوز الفحص العميق للاتصال (DPI). وللجسور الخاصة يمكنك أيضًا استخدام صيغة IP:port العادية مع البصمة.
 routing-bridges-get = احصل على جسور من bridges.torproject.org.
 routing-apply-reconnect = تطبيق وإعادة الاتصال
-routing-circuit-new-tip = بناء دائرة جديدة
-routing-circuit-new = جديدة
-routing-circuits = الدوائر
-routing-circuit-active = الدائرة النشطة
-routing-circuits-external = ذلك Tor هو من يبني الدوائر. تمنح "جديدة" كل خادم دائرة جديدة.
+routing-circuit-new-tip = إنشاء مسار جديد
+routing-circuit-new = جديد
+routing-circuits = المسارات
+routing-circuit-active = المسار الحالي
+routing-circuits-external = Tor المشغّل على جهازك هو من ينشئ المسارات. زر «جديد» يعطي كل خادم مسارًا جديدًا.
 routing-circuits-active = { $count ->
-    [zero] لا دوائر نشطة
-    [one] دائرة نشطة
-    [two] دائرتان نشطتان
-    [few] دوائر نشطة
-    [many] دائرة نشطة
-   *[other] دائرة نشطة
+    [zero] لا مسارات نشطة
+    [one] مسار نشط
+    [two] مساران نشطان
+    [few] مسارات نشطة
+    [many] مسارًا نشطًا
+   *[other] مسار نشط
 }
 routing-circuits-across = { $hosts ->
-    [zero] عبر 0 مضيف. دائرة كل منها في معلوماتها.
-    [one] عبر مضيف واحد. دائرته في معلوماته.
-    [two] عبر مضيفين. دائرة كل منهما في معلوماتهما.
-    [few] عبر { $hosts } من المرحّلات والخوادم. دائرة كل منها في معلوماتها.
-    [many] عبر { $hosts } من المرحّلات والخوادم. دائرة كل منها في معلوماتها.
-   *[other] عبر { $hosts } من المرحّلات والخوادم. دائرة كل منها في معلوماتها.
+    [zero] ولا يوجد اتصال بأي خادم.
+    [one] إلى خادم واحد. تجد مساره في معلوماته.
+    [two] إلى خادمين. تجد مسار كل منهما في معلوماته.
+    [few] إلى { $hosts } مرحّلات وخوادم. تجد مسار كل منها في معلوماته.
+    [many] إلى { $hosts } مرحّلًا وخادمًا. تجد مسار كل منها في معلوماته.
+   *[other] إلى { $hosts } مرحّل وخادم. تجد مسار كل منها في معلوماته.
 }
-routing-circuit-building = جارٍ بناء الدائرة…
+routing-circuit-building = جارٍ إنشاء المسار…
 routing-circuit-failed = فشل: { $error }
-routing-circuit-none = لا توجد دائرة نشطة.
-routing-hop-guard = الحارس
-routing-hop-middle = الوسيط
+routing-circuit-none = لا يوجد مسار نشط.
+routing-hop-guard = الدخول
+routing-hop-middle = الوسط
 routing-hop-exit = الخروج
 routing-hop-onion = Onion
 routing-hop-rendezvous = نقطة اللقاء

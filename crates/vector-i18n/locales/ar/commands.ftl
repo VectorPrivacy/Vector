@@ -22,7 +22,7 @@ command-arg-bool = يجب أن تكون قيمة "{ $name }" true أو false
 command-arg-user = يجب أن يكون "{ $name }" مستخدمًا (npub)
 command-arg-choice = يجب أن يكون "{ $name }" واحدًا مما يلي: { $choices }
 command-arg-colour = يجب أن يكون "{ $name }" اسم لون أو #hex
-command-arg-missing = المعامل المطلوب "{ $name }" مفقود
+command-arg-missing = الخيار المطلوب "{ $name }" ناقص
 command-unclosed-quote = علامة اقتباس غير مغلقة في /{ $command }
 command-error = /{ $command }: { $error }
 
