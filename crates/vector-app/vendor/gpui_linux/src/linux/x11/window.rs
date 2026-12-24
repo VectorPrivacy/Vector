@@ -30,7 +30,7 @@ use x11rb::{
 };
 
 use std::{
-    cell::RefCell, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc,
+    cell::{Cell, RefCell}, ffi::c_void, fmt::Display, num::NonZeroU32, ptr::NonNull, rc::Rc, sync::Arc, time::Duration,
 };
 
 use super::{X11Display, XINPUT_ALL_DEVICE_GROUPS, XINPUT_ALL_DEVICES};
@@ -315,6 +315,50 @@ pub(crate) struct X11WindowStatePtr {
     pub(crate) callbacks: Rc<RefCell<Callbacks>>,
     xcb: Rc<XCBConnection>,
     pub(crate) x_window: xproto::Window,
+    pub(crate) pace: Rc<FramePace>,
+}
+
+/// Frame requests in a row that found nothing to do before the refresh timer slows down.
+const IDLE_REFRESHES: u32 = 60;
+
+/// How often a resting window is still asked: events xcb queued while reading a reply, and any
+/// demand that reached no waker, wait at most this long.
+const RESTING_REFRESH: Duration = Duration::from_millis(250);
+
+/// Whether the refresh timer finds work, so a window at rest doesn't wake every vsync.
+pub(crate) struct FramePace {
+    demanded: Cell<bool>,
+    idle: Cell<u32>,
+    resting: Cell<bool>,
+    client: X11ClientStatePtr,
+    executor: ForegroundExecutor,
+    x_window: xproto::Window,
+}
+
+impl FramePace {
+    pub(crate) fn begin(&self) {
+        self.demanded.set(false);
+    }
+
+    /// Ends a refresh: how long to wait for the next instead of a vsync, if the window rests.
+    pub(crate) fn end(&self) -> Option<Duration> {
+        let idle = if self.demanded.get() { 0 } else { (self.idle.get() + 1).min(IDLE_REFRESHES) };
+        self.idle.set(idle);
+        let resting = idle == IDLE_REFRESHES;
+        self.resting.set(resting);
+        resting.then_some(RESTING_REFRESH)
+    }
+
+    /// Something wants a frame: a resting timer is brought forward for it.
+    fn demand(&self) {
+        self.demanded.set(true);
+        self.idle.set(0);
+        if self.resting.replace(false) {
+            let (client, x_window) = (self.client.clone(), self.x_window);
+            // The client may be borrowed by whatever asked.
+            self.executor.spawn(async move { client.hasten_refresh(x_window) }).detach();
+        }
+    }
 }
 
 impl rwh::HasWindowHandle for RawWindow {
@@ -939,7 +983,16 @@ impl X11Window {
         supports_xinput_gestures: bool,
         is_bgr: bool,
     ) -> anyhow::Result<Self> {
+        let pace = Rc::new(FramePace {
+            demanded: Cell::new(false),
+            idle: Cell::new(0),
+            resting: Cell::new(false),
+            client: client.clone(),
+            executor: executor.clone(),
+            x_window,
+        });
         let ptr = X11WindowStatePtr {
+            pace,
             state: Rc::new(RefCell::new(X11WindowState::new(
                 handle,
                 client,
@@ -1793,7 +1846,21 @@ impl PlatformWindow for X11Window {
         self.0.callbacks.borrow_mut().button_layout_changed = Some(callback);
     }
 
+    fn schedule_frame(&self) {
+        self.0.pace.demand();
+    }
+
+    fn frame_waker(&self) -> Option<Rc<dyn Fn()>> {
+        let pace = Rc::downgrade(&self.0.pace);
+        Some(Rc::new(move || {
+            if let Some(pace) = pace.upgrade() {
+                pace.demand();
+            }
+        }))
+    }
+
     fn draw(&self, scene: &Scene) {
+        self.0.pace.demand();
         let mut inner = self.0.state.borrow_mut();
         let inner = &mut *inner;
         let Some(renderer) = &mut inner.renderer else {

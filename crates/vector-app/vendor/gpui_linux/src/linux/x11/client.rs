@@ -249,6 +249,27 @@ impl X11ClientStatePtr {
         self.0.upgrade().map(X11Client)
     }
 
+    /// Restarts a resting window's refresh timer, so its next frame is asked for now.
+    pub(crate) fn hasten_refresh(&self, x_window: xproto::Window) {
+        let Some(client) = self.get_client() else {
+            return;
+        };
+        let mut state = client.0.borrow_mut();
+        let Some(window_ref) = state.windows.get_mut(&x_window) else {
+            return;
+        };
+        match window_ref.refresh_state.take() {
+            Some(RefreshState::PeriodicRefresh { refresh_rate, event_loop_token }) => {
+                state.loop_handle.remove(event_loop_token);
+                let event_loop_token = state.start_refresh_loop(x_window, refresh_rate);
+                if let Some(window_ref) = state.windows.get_mut(&x_window) {
+                    window_ref.refresh_state = Some(RefreshState::PeriodicRefresh { refresh_rate, event_loop_token });
+                }
+            }
+            other => window_ref.refresh_state = other,
+        }
+    }
+
     pub fn drop_window(&self, x_window: u32) {
         let Some(client) = self.get_client() else {
             return;
@@ -2060,25 +2081,31 @@ impl X11ClientState {
                     let Some(client) = this.get_client() else {
                         return calloop::timer::TimeoutAction::Drop;
                     };
+                    let mut rest = None;
                     let xcb_connection = {
                         let mut state = client.0.borrow_mut();
                         let xcb_connection = state.xcb_connection.clone();
                         if let Some(window) = state.windows.get_mut(&x_window) {
                             let window = window.window.clone();
                             drop(state);
+                            window.pace.begin();
                             window.refresh(RequestFrameOptions {
                                 require_presentation: false,
                                 force_render: false,
                                 signal_at: PlatformFrameSignal::capture(|| instant),
                                 signal_source: FrameRequestSource::LocalSchedule,
                             });
+                            rest = window.pace.end();
                         }
                         xcb_connection
                     };
                     client.process_x11_events(&xcb_connection).log_err();
 
-                    // Take into account that some frames have been skipped
                     let now = Instant::now();
+                    if let Some(rest) = rest {
+                        return calloop::timer::TimeoutAction::ToInstant(now + rest);
+                    }
+                    // Take into account that some frames have been skipped
                     while instant < now {
                         instant += refresh_rate;
                     }
