@@ -20636,6 +20636,7 @@ impl VectorApp {
         }
         if timed {
             cx.evict_idle_images(idle, Some(window));
+            window.release_unseen_tiles();
             pack_atlas(window);
         }
         if any || shed {

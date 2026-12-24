@@ -172,6 +172,67 @@ mod tests {
         assert_eq!(areas, [WindowControlArea::Drag, WindowControlArea::Close]);
     }
 
+    struct Draft(String);
+
+    impl Render for Draft {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(self.0.clone())
+        }
+    }
+
+    // Each keystroke retires a layout as long as the whole draft.
+    #[gpui::test]
+    fn typing_a_long_draft_holds_a_bounded_amount_of_shaped_text(cx: &mut gpui::TestAppContext) {
+        let window = cx.add_window(|_, _| Draft("a longish draft ".repeat(200)));
+        for _ in 0..400 {
+            window
+                .update(cx, |draft, _, cx| {
+                    draft.0.push('x');
+                    cx.notify();
+                })
+                .unwrap();
+            cx.run_until_parked();
+        }
+        let (lines, bytes) = window.update(cx, |_, window, _| window.text_system().layout_census()).unwrap();
+        assert!(lines > 20, "recent layouts stay for reuse: {lines}");
+        assert!(bytes < 9 << 20, "{lines} layouts hold {} KB", bytes >> 10);
+    }
+
+    struct Shown(Option<std::sync::Arc<gpui::RenderImage>>);
+
+    impl Render for Shown {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().children(self.0.clone().map(|i| gpui::img(gpui::ImageSource::Render(i)).size(px(20.))))
+        }
+    }
+
+    // Nothing draws after a viewer closes: its picture must not wait for the next frame.
+    #[gpui::test]
+    fn a_window_at_rest_gives_back_a_closed_pictures_tiles(cx: &mut gpui::TestAppContext) {
+        let picture = |side| std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
+        let (dropped, stale) = (picture(4), picture(8));
+        let window = cx.add_window(|_, _| Shown(Some(dropped.clone())));
+        let show = |cx: &mut gpui::TestAppContext, image: Option<_>| {
+            window.update(cx, |v, _, cx| { v.0 = image; cx.notify(); }).unwrap();
+            cx.run_until_parked();
+        };
+        show(cx, Some(dropped.clone()));
+        window.update(cx, |_, window, _| {
+            window.drop_image(dropped.clone()).unwrap();
+            window.release_unseen_tiles();
+            assert!(window.has_image_atlas_entry(&dropped), "still on screen");
+        }).unwrap();
+        show(cx, Some(stale.clone()));
+        show(cx, None);
+        std::thread::sleep(std::time::Duration::from_millis(5100));
+        window.update(cx, |_, window, _| {
+            assert!(window.has_image_atlas_entry(&dropped) && window.has_image_atlas_entry(&stale));
+            window.release_unseen_tiles();
+            assert!(!window.has_image_atlas_entry(&dropped));
+            assert!(!window.has_image_atlas_entry(&stale));
+        }).unwrap();
+    }
+
     struct ScrolledPicture {
         live: gpui::LiveImage,
         top: f32,

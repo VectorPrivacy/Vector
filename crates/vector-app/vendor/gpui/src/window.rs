@@ -1178,8 +1178,8 @@ pub(crate) struct FrameRoom {
     mouse_listeners: usize,
     hitboxes: usize,
     nodes: usize,
-    scene: [usize; 12],
-    overlay: [usize; 12],
+    scene: crate::scene::SceneRoom,
+    overlay: crate::scene::SceneRoom,
     layout_nodes: usize,
 }
 
@@ -4396,6 +4396,19 @@ impl Window {
         true
     }
 
+    /// Gives back the tiles of pictures this window no longer shows. Drawing does so as it goes,
+    /// which a window at rest never reaches: call it on a slow timer.
+    pub fn release_unseen_tiles(&mut self) {
+        for image in std::mem::take(&mut self.deferred_drops) {
+            if self.image_on_screen(&image) {
+                self.deferred_drops.push(image);
+            } else {
+                self.release_image(&image);
+            }
+        }
+        self.sweep_animation_tiles(Instant::now());
+    }
+
     /// Packs the atlas onto fewer pages once the window has drawn nothing since the last call:
     /// call it on a slow timer. The pixels move as they are, so nothing needs drawing again.
     pub fn pack_idle_atlas(&mut self) -> bool {
@@ -4449,7 +4462,7 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
-        self.sweep_animation_tiles();
+        self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
@@ -6327,18 +6340,16 @@ impl Window {
         let tag = ((key ^ (key >> 32)) as u32 & 0x7fff_fffe) | 1;
         let shadows = (live.make)(live.level.get());
         self.live_shadows.insert(tag, (live, self.element_opacity()));
-        let first = self.next_frame.scene.paint_operations.len();
+        let first = self.next_frame.scene.recorded.shadows.len();
         if inset {
             self.paint_inset_shadows(bounds, corner_radii, &shadows);
         } else {
             self.paint_outset_shadows(bounds, corner_radii, &shadows, 2);
         }
         let mut nth = 0u32;
-        for op in &mut self.next_frame.scene.paint_operations[first..] {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::Shadow(s)) = op {
-                s.pad = tag | (nth << 31);
-                nth += 1;
-            }
+        for s in &mut self.next_frame.scene.recorded.shadows[first..] {
+            s.pad = tag | (nth << 31);
+            nth += 1;
         }
         // Only those that landed: one scrolled out of its mask is never inserted.
         for s in self.next_frame.scene.shadows.iter_mut().rev().take(nth as usize) {
@@ -6420,10 +6431,8 @@ impl Window {
             restyle(s);
         }
         // A cached view's next frame replays these recorded copies.
-        for op in scene.paint_operations.iter_mut() {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::Shadow(s)) = op {
-                restyle(s);
-            }
+        for s in scene.recorded.shadows.iter_mut() {
+            restyle(s);
         }
         let changed = changed || swapped;
         if changed && !self.invalidator.is_dirty() {
@@ -6724,10 +6733,8 @@ impl Window {
                     sprite.tile = tile;
                 }
             }
-            for op in scene.paint_operations.iter_mut() {
-                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                {
+            for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                     sprite.tile = tile;
                 }
             }
@@ -7310,9 +7317,10 @@ impl Window {
         // holds will do, rather than one decoded and uploaded for nothing. Should it come off
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
-        let before = self.next_frame.scene.paint_operations.len();
+        let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         self.paint_image(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale)?;
-        if let Some((tile, at)) = self.next_frame.scene.sprite_since(before) {
+        // As recorded for replay, so a picture this frame's clip hides counts too.
+        if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
                 data,
                 clock,
@@ -7347,9 +7355,10 @@ impl Window {
         live: LiveImage,
     ) -> Result<()> {
         let data = live.borrow().clone();
-        let before = self.next_frame.scene.paint_operations.len();
+        let before = self.next_frame.scene.recorded.polychrome_sprites.len();
         self.paint_image(bounds, image_bounds, corner_radii, data.clone(), 0, false)?;
-        if let Some((tile, at)) = self.next_frame.scene.sprite_since(before) {
+        // As recorded for replay, so a picture this frame's clip hides counts too.
+        if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
                 data,
                 clock: Rc::default(),
@@ -7469,10 +7478,8 @@ impl Window {
                     }
                 }
                 // A cached view's next frame replays these recorded copies, not the sprites above.
-                for op in scene.paint_operations.iter_mut() {
-                    if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                        && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                    {
+                for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                    if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                         sprite.tile = tile;
                     }
                 }
@@ -7522,10 +7529,8 @@ impl Window {
                     sprite.tile = tile;
                 }
             }
-            for op in scene.paint_operations.iter_mut() {
-                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                {
+            for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                     sprite.tile = tile;
                 }
             }
@@ -7833,10 +7838,9 @@ impl Window {
     /// more), a copy of pixels the cache holds anyway. One unpainted for a few seconds (an
     /// animation, each frame its own tile, sooner) and absent from the frame on screen gives its
     /// tiles back now; drawn again, it uploads again.
-    fn sweep_animation_tiles(&mut self) {
+    fn sweep_animation_tiles(&mut self, now: Instant) {
         const IDLE: Duration = Duration::from_secs(2);
         const IDLE_STILL: Duration = Duration::from_secs(5);
-        let now = self.last_full_draw;
         if self.anim_painted.is_empty() || now.duration_since(self.anim_swept) < Duration::from_secs(1) {
             return;
         }
@@ -7860,6 +7864,11 @@ impl Window {
             .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
             .collect();
         for (id, frames) in stale {
+            // A compositor layer may be showing it in place of its sprite.
+            if self.rendered_frame.animated.iter().any(|a| a.data.id == id) {
+                self.anim_painted.insert(id, (now, frames));
+                continue;
+            }
             let keys: Vec<AtlasKey> = (0..frames)
                 .map(|frame_index| RenderImageParams { image_id: id, frame_index }.into())
                 .collect();

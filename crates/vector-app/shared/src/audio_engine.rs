@@ -139,9 +139,9 @@ const SEGMENT_WARMUP_SECS: f64 = 0.3;
 /// Cap on parallel segment workers (plus the head decode on the coordinator).
 const MAX_DECODE_WORKERS: usize = 6;
 /// Files at least this long play from a window around the playhead instead of being
-/// decoded whole: an album or a mix would otherwise hold a gigabyte, and a seek deep into
-/// it would wait for everything before.
-const STREAM_MIN_SECS: u64 = 8 * 60;
+/// decoded whole: a four-minute song would otherwise hold 90 MB (an album a gigabyte), and a
+/// seek deep into it would wait for everything before.
+const STREAM_MIN_SECS: u64 = 90;
 /// How far ahead of the playhead a window keeps decoded.
 const WINDOW_AHEAD_SECS: u64 = 20;
 /// How much already-played audio a window keeps, for a short seek back.
@@ -1888,8 +1888,16 @@ fn window_decode_worker(
             match cursor.seek_before(target, sample_rate) {
                 Ok(()) => eof = false,
                 Err(e) => {
-                    // Nowhere to decode from (past the end, or a demuxer that can't seek):
-                    // the window ends here rather than playing the old place as the new one.
+                    // A demuxer that can't seek still reads forward: from the start, letting
+                    // go of everything before the target.
+                    let fresh = (!input.is_remote()).then(|| PacketCursor::open(input).ok()).flatten();
+                    if let Some(fresh) = fresh {
+                        cursor = fresh;
+                        eof = false;
+                        continue;
+                    }
+                    // Nowhere to decode from: the window ends here rather than playing the
+                    // old place as the new one.
                     eprintln!("[AudioEngine] Window seek failed for source {}: {}", id, e);
                     eof = true;
                     if let Ok(mut sources) = shared.sources.lock() {
