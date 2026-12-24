@@ -35,6 +35,9 @@ struct Program {
     frame: Rc<Cell<[i32; 4]>>,
     /// The monitor it was last shown on (Hyprland only).
     on: Option<(i32, i32)>,
+    /// GNOME and KDE don't say which monitor a Wayland game is on. A new window opens on the
+    /// one in use, so this is where the keys window last landed, in GTK's coordinates.
+    screen: Option<(i32, i32)>,
 }
 
 struct NativeWindow {
@@ -129,18 +132,24 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         window.add(&holder);
         let layer = overlay_layer::attach(label, &holder, under.upcast_ref(), &window, send);
         layer.set_top(&window);
+        let program = label.to_string();
+        layer.on_keys_window_placed(move |x, y| moved_to(&program, x, y));
         holder.show_all();
         let frame = Rc::new(Cell::new(frame));
         let at = frame.clone();
         window.connect_scale_factor_notify(move |w| fit(w, at.get()));
         let native = Arc::new(NativeWindow { label: label.to_string(), cast: Mutex::new(None), token: Mutex::new(None), refused: AtomicBool::new(false), send });
-        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None, native, frame, on: None }));
+        PROGRAMS.with(|p| p.borrow_mut().insert(label.to_string(), Program { window, layer, xid, replay: None, native, frame, on: None, screen: None }));
     }
     PROGRAMS.with(|p| {
         let mut p = p.borrow_mut();
         let Some(prog) = p.get_mut(label) else { return };
         prog.xid = xid;
         prog.layer.set_native(xid == 0);
+        let frame = match prog.screen {
+            Some((x, y)) if xid == 0 => monitor_frame(&prog.window, x, y).unwrap_or(frame),
+            _ => frame,
+        };
         prog.frame.set(frame);
         fit(&prog.window, frame);
         if front {
@@ -170,6 +179,27 @@ fn fit(window: &gtk::Window, [x, y, w, h]: [i32; 4]) {
     let s = window.scale_factor().max(1);
     window.move_(x.div_euclid(s), y.div_euclid(s));
     window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
+}
+
+/// The monitor at a point of GTK's, in the X server's pixels.
+fn monitor_frame(window: &gtk::Window, x: i32, y: i32) -> Option<[i32; 4]> {
+    let s = window.scale_factor().max(1);
+    let m = WidgetExt::display(window).monitor_at_point(x, y)?.geometry();
+    Some([m.x() * s, m.y() * s, m.width() * s, m.height() * s])
+}
+
+/// The keys window of a Wayland game's overlay opened at `x`, `y`: the overlay joins it there.
+fn moved_to(label: &str, x: i32, y: i32) {
+    let told = ["SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE"].iter().any(|v| std::env::var_os(v).is_some());
+    PROGRAMS.with(|p| {
+        let mut p = p.borrow_mut();
+        let Some(prog) = p.get_mut(label).filter(|p| p.xid == 0 && !told) else { return };
+        let Some(frame) = monitor_frame(&prog.window, x, y) else { return };
+        prog.screen = Some((x, y));
+        if prog.frame.replace(frame) != frame {
+            fit(&prog.window, frame);
+        }
+    });
 }
 
 /// The monitor holding the middle of `frame`, as its place in the layout.

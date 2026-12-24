@@ -42,6 +42,8 @@ pub struct Layer {
     /// The game below is on Wayland itself: keys come through a window of their own (`sink`).
     native: Cell<bool>,
     sink: RefCell<Option<gtk::Window>>,
+    /// Told where the window manager put the keys window, in GTK's root coordinates.
+    landed: RefCell<Option<Box<dyn Fn(i32, i32)>>>,
     send: fn(&FromHost, &[u8]),
 }
 
@@ -78,6 +80,7 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         top: RefCell::new(None),
         native: Cell::new(false),
         sink: RefCell::new(None),
+        landed: RefCell::new(None),
         send,
     });
     {
@@ -314,7 +317,20 @@ impl Layer {
         } else {
             sink.present();
             activate(&sink);
+            // Once the window manager has had time to place it.
+            let (l, sink) = (self.clone(), sink.downgrade());
+            glib::timeout_add_local_once(Duration::from_millis(150), move || {
+                if let Some((_, x, y)) = sink.upgrade().and_then(|s| s.window()).map(|w| w.origin())
+                    && let Some(tell) = l.landed.borrow().as_ref()
+                {
+                    tell(x, y);
+                }
+            });
         }
+    }
+
+    pub fn on_keys_window_placed(&self, tell: impl Fn(i32, i32) + 'static) {
+        *self.landed.borrow_mut() = Some(Box::new(tell));
     }
 
     /// The overlay stands in `window` of its own: input passes through it to the game below.
