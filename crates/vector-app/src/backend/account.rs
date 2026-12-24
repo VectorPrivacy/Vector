@@ -256,11 +256,22 @@ async fn locked_watch() {
     };
     let mut seen = std::collections::HashSet::new();
     let mut last: Option<web_time::Instant> = None;
+    let mut waiting: Option<web_time::Instant> = None;
     let mut notes = client.notifications();
     loop {
         // Signed in: the account's own client takes over.
         if vector_core::my_public_key().is_some() {
             break;
+        }
+        // With push on, its notice names the sender: ours is only for what it never covers.
+        let grace = if vector_core::push::device().is_some() { super::notify::PUSH_GRACE } else { std::time::Duration::ZERO };
+        if let Some(arrived) = waiting.filter(|a| a.elapsed() >= grace) {
+            waiting = None;
+            // No ledger to tell new mail from a replay: one notice per half minute.
+            if !super::notify::push_covers(arrived) && last.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30)) {
+                last = Some(web_time::Instant::now());
+                super::notify::pushed_unknown();
+            }
         }
         let n = match vector_core::rt::time::timeout(std::time::Duration::from_secs(2), futures::StreamExt::next(&mut notes)).await {
             Ok(Some(n)) => n,
@@ -274,11 +285,7 @@ async fn locked_watch() {
         if seen.len() > 1000 {
             seen.clear();
         }
-        // No ledger to tell new mail from a replay: one notice per half minute.
-        if last.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(30)) {
-            last = Some(web_time::Instant::now());
-            super::notify::pushed_unknown();
-        }
+        waiting.get_or_insert_with(web_time::Instant::now);
     }
     client.disconnect().await;
 }

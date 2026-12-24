@@ -347,6 +347,27 @@ pub async fn direct(chat_id: &str, msg: &Message) {
     );
 }
 
+/// How long the locked account's watch waits for a push to name what arrived.
+pub const PUSH_GRACE: std::time::Duration = std::time::Duration::from_secs(12);
+
+static PUSH_SPOKE: std::sync::Mutex<Option<web_time::Instant>> = std::sync::Mutex::new(None);
+
+/// A contact's push is giving its own notice.
+#[cfg(target_os = "android")]
+pub fn push_spoke() {
+    *PUSH_SPOKE.lock().unwrap_or_else(|e| e.into_inner()) = Some(web_time::Instant::now());
+}
+
+/// Whether a push already speaks for something the watch saw arrive at `arrived`.
+pub fn push_covers(arrived: web_time::Instant) -> bool {
+    covers(*PUSH_SPOKE.lock().unwrap_or_else(|e| e.into_inner()), arrived)
+}
+
+/// A push can overtake the watch's own relay, so one shortly before the arrival counts.
+fn covers(spoke: Option<web_time::Instant>, arrived: web_time::Instant) -> bool {
+    spoke.is_some_and(|at| at + std::time::Duration::from_secs(10) >= arrived)
+}
+
 /// What a contact's push says, for a phone whose connection was down: their words when their
 /// app sealed some in, else that they wrote.
 #[cfg(target_os = "android")]
@@ -572,6 +593,22 @@ pub fn web_offer_due() -> bool {
     }
     super::prefs::set_sql("web_notif_prompted", "true".into());
     true
+}
+
+#[cfg(test)]
+mod push_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn a_push_speaks_for_arrivals_around_it() {
+        let arrived = web_time::Instant::now();
+        let secs = Duration::from_secs;
+        assert!(!covers(None, arrived));
+        assert!(covers(Some(arrived + PUSH_GRACE), arrived));
+        assert!(covers(Some(arrived - secs(5)), arrived));
+        assert!(!covers(Some(arrived - secs(30)), arrived));
+    }
 }
 
 #[cfg(test)]
