@@ -131,8 +131,8 @@ moderation-rotated = Chaves renovadas.
 moderation-ban-failed = Não foi possível banir
 moderation-ban-unrotated = Banimento aplicado, mas as chaves NÃO foram renovadas
 moderation-ban-unrotated-text = { $count ->
-    [one] A conta ({ $count }) está banida e não pode escrever, mas ainda tem a chave atual e pode LER até as chaves serem renovadas. Use "Renovar chaves" para concluir.
-   *[other] As { $count } contas estão banidas e não podem escrever, mas ainda têm a chave atual e podem LER até as chaves serem renovadas. Use "Renovar chaves" para concluir.
+    [one] A conta ({ $count }) está banida e não pode escrever, mas ainda tem a chave atual e pode LER até as chaves serem renovadas. Use “Renovar chaves” para concluir.
+   *[other] As { $count } contas estão banidas e não podem escrever, mas ainda têm a chave atual e podem LER até as chaves serem renovadas. Use “Renovar chaves” para concluir.
 }
 moderation-remove-failed = Não foi possível concluir a remoção
 moderation-no-data = Sem dados de moderação.

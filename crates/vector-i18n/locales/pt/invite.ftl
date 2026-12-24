@@ -1,7 +1,7 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
 invite-label-title = Dar um nome a esta ligação
-invite-label-text = Opcional. Um nome permite ver por que ligação as pessoas entram (por exemplo, "Reddit", "Twitter"). Deixe em branco para saltar.
+invite-label-text = Opcional. Um nome permite ver por que ligação as pessoas entram (por exemplo, “Reddit”, “Twitter”). Deixe em branco para saltar.
 invite-label-create = Criar ligação
 invite-label-placeholder = Nome (opcional)
 

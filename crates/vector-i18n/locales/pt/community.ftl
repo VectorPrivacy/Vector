@@ -22,8 +22,8 @@ channel-menu-delete-category = Eliminar categoria
 ## Leaving or deleting a community
 
 community-delete-title = Eliminar esta comunidade?
-community-delete-text = Isto acaba de vez com "<b>{ $name }</b>" para todos, incluindo para si. Não podem ser enviadas novas mensagens e ninguém pode voltar a entrar. As pessoas ainda podem eliminar as suas mensagens anteriores. Esta ação não pode ser anulada.<br><br>Escreva o nome da comunidade para confirmar:
-community-leave-text = Sair de "<b>{ $name }</b>"? Vai precisar de um novo convite para voltar a entrar.
+community-delete-text = Isto acaba de vez com “<b>{ $name }</b>” para todos, incluindo para si. Não podem ser enviadas novas mensagens e ninguém pode voltar a entrar. As pessoas ainda podem eliminar as suas mensagens anteriores. Esta ação não pode ser anulada.<br><br>Escreva o nome da comunidade para confirmar:
+community-leave-text = Sair de “<b>{ $name }</b>”? Vai precisar de um novo convite para voltar a entrar.
 
 ## A member posting without a membership on record
 

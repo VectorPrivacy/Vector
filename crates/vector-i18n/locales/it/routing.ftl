@@ -52,7 +52,7 @@ routing-circuit-new-tip = Crea un nuovo circuito
 routing-circuit-new = Nuovo
 routing-circuits = Circuiti
 routing-circuit-active = Circuito attivo
-routing-circuits-external = Quel Tor crea i circuiti. "Nuovo" ne dà uno nuovo a ogni server.
+routing-circuits-external = Quel Tor crea i circuiti. “Nuovo” ne dà uno nuovo a ogni server.
 routing-circuits-active = { $count ->
     [one] circuito attivo
     [many] di circuiti attivi

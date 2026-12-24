@@ -111,8 +111,8 @@ moderation-rotated = Chiavi rinnovate.
 moderation-ban-failed = Impossibile bannare
 moderation-ban-unrotated = Ban applicato, ma le chiavi NON sono state rinnovate
 moderation-ban-unrotated-text = { $count ->
-    [one] L'account ({ $count }) è bannato e non può scrivere, ma ha ancora la chiave attuale e può LEGGERE finché le chiavi non vengono rinnovate. Usa "Rinnova le chiavi" per finire.
-   *[other] I { $count } account sono bannati e non possono scrivere, ma hanno ancora la chiave attuale e possono LEGGERE finché le chiavi non vengono rinnovate. Usa "Rinnova le chiavi" per finire.
+    [one] L'account ({ $count }) è bannato e non può scrivere, ma ha ancora la chiave attuale e può LEGGERE finché le chiavi non vengono rinnovate. Usa “Rinnova le chiavi” per finire.
+   *[other] I { $count } account sono bannati e non possono scrivere, ma hanno ancora la chiave attuale e possono LEGGERE finché le chiavi non vengono rinnovate. Usa “Rinnova le chiavi” per finire.
 }
 moderation-remove-failed = Impossibile completare la rimozione
 moderation-no-data = Nessun dato di moderazione.

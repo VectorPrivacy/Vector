@@ -22,14 +22,14 @@ command-translate-unknown = /translate: o Vector não traduz para “{ $language
 
 ## When a command's arguments don't fit
 
-command-arg-too-long = "{ $name }" é demasiado longo (máx. 1024 caracteres)
-command-arg-whole-number = "{ $name }" tem de ser um número inteiro
-command-arg-number = "{ $name }" tem de ser um número
-command-arg-bool = "{ $name }" tem de ser true ou false
-command-arg-user = "{ $name }" tem de ser um utilizador (npub)
-command-arg-choice = "{ $name }" tem de ser um de: { $choices }
-command-arg-colour = "{ $name }" tem de ser um nome de cor ou #hex
-command-arg-missing = Falta o argumento obrigatório "{ $name }"
+command-arg-too-long = “{ $name }” é demasiado longo (máx. 1024 caracteres)
+command-arg-whole-number = “{ $name }” tem de ser um número inteiro
+command-arg-number = “{ $name }” tem de ser um número
+command-arg-bool = “{ $name }” tem de ser true ou false
+command-arg-user = “{ $name }” tem de ser um utilizador (npub)
+command-arg-choice = “{ $name }” tem de ser um de: { $choices }
+command-arg-colour = “{ $name }” tem de ser um nome de cor ou #hex
+command-arg-missing = Falta o argumento obrigatório “{ $name }”
 command-unclosed-quote = Aspas por fechar em /{ $command }
 command-error = /{ $command }: { $error }
 

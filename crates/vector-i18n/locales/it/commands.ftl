@@ -22,14 +22,14 @@ command-translate-unknown = /translate: Vector non traduce in “{ $language }�
 
 ## Quando gli argomenti di un comando non vanno bene
 
-command-arg-too-long = "{ $name }" è troppo lungo (max 1024 caratteri)
-command-arg-whole-number = "{ $name }" deve essere un numero intero
-command-arg-number = "{ $name }" deve essere un numero
-command-arg-bool = "{ $name }" deve essere true o false
-command-arg-user = "{ $name }" deve essere un utente (npub)
-command-arg-choice = "{ $name }" deve essere uno tra: { $choices }
-command-arg-colour = "{ $name }" deve essere un nome di colore o #hex
-command-arg-missing = Manca l'argomento obbligatorio "{ $name }"
+command-arg-too-long = “{ $name }” è troppo lungo (max 1024 caratteri)
+command-arg-whole-number = “{ $name }” deve essere un numero intero
+command-arg-number = “{ $name }” deve essere un numero
+command-arg-bool = “{ $name }” deve essere true o false
+command-arg-user = “{ $name }” deve essere un utente (npub)
+command-arg-choice = “{ $name }” deve essere uno tra: { $choices }
+command-arg-colour = “{ $name }” deve essere un nome di colore o #hex
+command-arg-missing = Manca l'argomento obbligatorio “{ $name }”
 command-unclosed-quote = Virgolette non chiuse in /{ $command }
 command-error = /{ $command }: { $error }
 

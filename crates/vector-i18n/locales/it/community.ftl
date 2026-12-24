@@ -16,8 +16,8 @@ channel-menu-edit-category = Modifica categoria
 channel-menu-delete-category = Elimina categoria
 
 community-delete-title = Eliminare questa community?
-community-delete-text = Questo chiude definitivamente "<b>{ $name }</b>" per tutti, te compreso. Non sarà più possibile inviare messaggi né rientrare. Ognuno può ancora eliminare i propri messaggi passati. L'azione non può essere annullata.<br><br>Scrivi il nome della community per confermare:
-community-leave-text = Uscire da "<b>{ $name }</b>"? Ti servirà un nuovo invito per rientrare.
+community-delete-text = Questo chiude definitivamente “<b>{ $name }</b>” per tutti, te compreso. Non sarà più possibile inviare messaggi né rientrare. Ognuno può ancora eliminare i propri messaggi passati. L'azione non può essere annullata.<br><br>Scrivi il nome della community per confermare:
+community-leave-text = Uscire da “<b>{ $name }</b>”? Ti servirà un nuovo invito per rientrare.
 
 community-departed-title = Membro uscito
 community-departed-text = Non fa più parte della community, ma continua a scrivere. Potrebbe essere sospetto, tienilo d'occhio.
