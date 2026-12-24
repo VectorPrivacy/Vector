@@ -5223,6 +5223,9 @@ impl VectorApp {
                     media.started.remove(k);
                     media.paused.remove(k);
                 }
+                if cancelled {
+                    media.auto_stopped(&matched);
+                }
                 if let Some(at) = payload.get("partial").and_then(|p| serde_json::from_value::<(u64, Option<u64>)>(p.clone()).ok()) {
                     media.paused.insert(matched.clone(), at);
                 }
@@ -6169,7 +6172,7 @@ impl VectorApp {
         let state: Vec<_> = m
             .attachments
             .iter()
-            .map(|a| serde_json::json!({ "id": a.id, "started": media.started.contains(&a.id), "auto_fired": media.auto_fired.contains(&a.id), "transfer": media.transfers.contains_key(&a.id), "failed": media.failed.get(&a.id) }))
+            .map(|a| serde_json::json!({ "id": a.id, "started": media.started.contains(&a.id), "auto_fired": media.auto_tries.contains_key(&a.id), "transfer": media.transfers.contains_key(&a.id), "failed": media.failed.get(&a.id) }))
             .collect();
         serde_json::json!({ "message": m, "ui": state })
     }
@@ -6404,6 +6407,7 @@ impl VectorApp {
                 } else {
                     self.media.borrow_mut().started.remove(&att);
                 }
+                self.media.borrow_mut().auto_stopped(&att);
                 cx.notify();
             }
             Act::RevealMedia(att) => {
@@ -6987,6 +6991,9 @@ impl VectorApp {
         auto: bool,
         cx: &mut Context<Self>,
     ) {
+        if auto {
+            self.media.borrow_mut().auto_taken(&att_id);
+        }
         // A tap on a streamable clip plays it from its host.
         if !auto
             && let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
@@ -7022,7 +7029,9 @@ impl VectorApp {
             auto,
         ));
         cx.spawn(async move |this, cx| {
-            let _ = rx.await;
+            if rx.await.is_err() {
+                vector_core::log_net_fail!("attachment {att_id}: the download ended without finishing");
+            }
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().started.remove(&att_id);
                 cx.notify();
