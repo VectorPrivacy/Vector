@@ -85,7 +85,7 @@ impl Engine {
 }
 
 /// Lets the shared worker threads exit; call once the last engine is dropped.
-pub use onnx::release_workers;
+pub use vector_ai::pool::release as release_workers;
 
 /// A rectangle in image pixels. Half-open: `[x0, x1) x [y0, y1)`.
 #[derive(Clone, Copy, Debug, PartialEq)]

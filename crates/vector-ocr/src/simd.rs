@@ -370,10 +370,7 @@ impl Be for B8 {
 #[cfg(target_arch = "x86_64")]
 fn avx2() -> bool {
     static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *F.get_or_init(|| {
-        std::is_x86_feature_detected!("avx2")
-            && std::is_x86_feature_detected!("fma")
-    })
+    *F.get_or_init(vector_ai::cpu::avx2_fma)
 }
 
 // ------------------------------------------------------------ small pieces

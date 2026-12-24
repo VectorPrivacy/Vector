@@ -3,13 +3,16 @@ name = "vector-ocr"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Dependency-free on-device OCR: PP-OCRv3 over an in-house ONNX interpreter, with word boxes for selection"
+description = "On-device OCR: PP-OCRv3 over an in-house ONNX interpreter, on vector-ai alone, with word boxes for selection"
 
 [lib]
 name = "ocr"
 
 # Its own root until it joins the crates workspace with the client.
 [workspace]
+
+[dependencies]
+vector-ai = { path = "../vector-ai" }
 
 [features]
 # Fused multiply-add on aarch64; same text and boxes, not bit-identical to the scalar kernels.

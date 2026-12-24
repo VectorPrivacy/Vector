@@ -1,10 +1,11 @@
 //! Hunyuan-dense on ggml: RMSNorm blocks with grouped-query attention (NeoX RoPE, then a
 //! per-head RMSNorm on Q and K), SwiGLU feed-forward, and the embedding tied as the output.
 
-use std::ffi::{CStr, CString, c_char, c_void};
+use std::ffi::{CStr, CString, c_void};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 
+use vector_ai::gguf::Gguf;
 use whisper_rs_sys as g;
 
 use super::bpe::{Bpe, Pre};
@@ -14,29 +15,6 @@ static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::ne
 
 pub fn live() -> usize {
     LIVE.load(std::sync::atomic::Ordering::Acquire)
-}
-
-#[repr(C)]
-struct GgufInitParams {
-    no_alloc: bool,
-    ctx: *mut *mut g::ggml_context,
-}
-
-#[allow(non_camel_case_types)]
-type gguf_context = c_void;
-
-unsafe extern "C" {
-    fn gguf_init_from_file(fname: *const c_char, params: GgufInitParams) -> *mut gguf_context;
-    fn gguf_free(ctx: *mut gguf_context);
-    fn gguf_find_key(ctx: *const gguf_context, key: *const c_char) -> i64;
-    fn gguf_get_val_u32(ctx: *const gguf_context, id: i64) -> u32;
-    fn gguf_get_val_f32(ctx: *const gguf_context, id: i64) -> f32;
-    fn gguf_get_val_str(ctx: *const gguf_context, id: i64) -> *const c_char;
-    fn gguf_get_arr_n(ctx: *const gguf_context, id: i64) -> usize;
-    fn gguf_get_arr_str(ctx: *const gguf_context, id: i64, i: usize) -> *const c_char;
-    fn gguf_get_data_offset(ctx: *const gguf_context) -> usize;
-    fn gguf_find_tensor(ctx: *const gguf_context, name: *const c_char) -> i64;
-    fn gguf_get_tensor_offset(ctx: *const gguf_context, id: i64) -> usize;
 }
 
 type ExtraBufts = unsafe extern "C" fn(g::ggml_backend_dev_t) -> *mut g::ggml_backend_buffer_type_t;
@@ -147,61 +125,73 @@ fn cs(s: &str) -> CString {
     CString::new(s).unwrap()
 }
 
+/// A context holding the shape of every tensor in `gg`, in file order. ggml aborts on a shape
+/// it can't hold, so each is checked first.
+fn tensor_headers(gg: &Gguf) -> Result<*mut g::ggml_context, String> {
+    let room = gg.tensors.len() + 8;
+    // SAFETY: a context sized for the tensors, which only ever get a shape and a name.
+    unsafe {
+        let ctx = g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * room, mem_buffer: null_mut(), no_alloc: true });
+        for t in &gg.tensors {
+            let known = i64::from(t.kind) < i64::from(g::ggml_type_GGML_TYPE_COUNT);
+            let kind = t.kind as g::ggml_type;
+            // Numbers ggml has retired report no size.
+            let block = if known { g::ggml_blck_size(kind) } else { 0 };
+            let name = CString::new(t.name);
+            match name {
+                Ok(name) if block > 0 && g::ggml_type_size(kind) > 0 && t.dims[0] % block as u64 == 0 && t.dims.iter().all(|&d| d > 0) => {
+                    let ne = t.dims.map(|d| d as i64);
+                    let tensor = g::ggml_new_tensor(ctx, kind, t.n_dims as i32, ne.as_ptr());
+                    g::ggml_set_name(tensor, name.as_ptr());
+                }
+                _ => {
+                    g::ggml_free(ctx);
+                    return Err("unsupported tensor in the model file".into());
+                }
+            }
+        }
+        Ok(ctx)
+    }
+}
+
 impl Model {
     pub fn load(path: &Path, device: Device) -> Result<Model, String> {
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         // SAFETY: the model file is only ever replaced whole, never written in place; the map
         // lives as long as the weights that may point into it.
         let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
-        let cpath = CString::new(path.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
-        let mut meta: *mut g::ggml_context = null_mut();
-        unsafe {
-            let gg = gguf_init_from_file(cpath.as_ptr(), GgufInitParams { no_alloc: true, ctx: &mut meta });
-            if gg.is_null() || meta.is_null() {
-                return Err("not a GGUF file".into());
-            }
-            // Counted from before the first GPU allocation, so a quit waits on a load under way.
-            LIVE.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-            let r = Self::from_gguf(gg, meta, map, device);
-            if r.is_err() {
-                LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
-            }
-            gguf_free(gg);
-            g::ggml_free(meta);
-            r
+        let gg = Gguf::read(&map)?;
+        let meta_ctx = tensor_headers(&gg)?;
+        // Counted from before the first GPU allocation, so a quit waits on a load under way.
+        LIVE.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
+        // SAFETY: `meta_ctx` lists `gg`'s tensors and outlives the call.
+        let r = unsafe { Self::from_gguf(&gg, meta_ctx, &map, device) };
+        if r.is_err() {
+            LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
         }
+        unsafe { g::ggml_free(meta_ctx) };
+        let mut model = r?;
+        drop(gg);
+        model._map = model.mapped.then_some(map);
+        Ok(model)
     }
 
-    unsafe fn from_gguf(gg: *mut gguf_context, meta: *mut g::ggml_context, map: memmap2::Mmap, device: Device) -> Result<Model, String> {
+    unsafe fn from_gguf(gg: &Gguf, meta: *mut g::ggml_context, map: &memmap2::Mmap, device: Device) -> Result<Model, String> {
         unsafe {
-            let key = |k: &str| gguf_find_key(gg, cs(k).as_ptr());
-            let u32k = |k: &str| {
-                let id = key(k);
-                if id < 0 { Err(format!("missing {k}")) } else { Ok(gguf_get_val_u32(gg, id)) }
-            };
-            let f32k = |k: &str| {
-                let id = key(k);
-                if id < 0 { Err(format!("missing {k}")) } else { Ok(gguf_get_val_f32(gg, id)) }
-            };
-            let arch_id = key("general.architecture");
-            if arch_id < 0 || CStr::from_ptr(gguf_get_val_str(gg, arch_id)).to_bytes() != b"hunyuan-dense" {
+            let u32k = |k: &str| gg.u32(k).ok_or_else(|| format!("missing {k}"));
+            let f32k = |k: &str| gg.f32(k).ok_or_else(|| format!("missing {k}"));
+            if gg.str("general.architecture") != Some(b"hunyuan-dense") {
                 return Err("not a Hunyuan dense model".into());
             }
             let a = "hunyuan-dense";
             let n_embd = u32k(&format!("{a}.embedding_length"))? as i64;
             let n_head = u32k(&format!("{a}.attention.head_count"))? as i64;
-            let tok_id = key("tokenizer.ggml.tokens");
-            let merge_id = key("tokenizer.ggml.merges");
-            if tok_id < 0 || merge_id < 0 {
+            let (Some(tokens), Some(merges)) = (gg.strings("tokenizer.ggml.tokens"), gg.strings("tokenizer.ggml.merges")) else {
                 return Err("no tokenizer".into());
-            }
-            let tokens: Vec<Box<str>> = (0..gguf_get_arr_n(gg, tok_id))
-                .map(|i| CStr::from_ptr(gguf_get_arr_str(gg, tok_id, i)).to_string_lossy().into())
-                .collect();
-            let merges_owned: Vec<String> = (0..gguf_get_arr_n(gg, merge_id))
-                .map(|i| CStr::from_ptr(gguf_get_arr_str(gg, merge_id, i)).to_string_lossy().into_owned())
-                .collect();
-            let merges: Vec<&str> = merges_owned.iter().map(|s| s.as_str()).collect();
+            };
+            let tokens: Vec<Box<str>> = tokens.into_iter().map(|t| String::from_utf8_lossy(t).into()).collect();
+            let merges_owned: Vec<std::borrow::Cow<str>> = merges.into_iter().map(String::from_utf8_lossy).collect();
+            let merges: Vec<&str> = merges_owned.iter().map(|s| &**s).collect();
             let hp = HParams {
                 n_embd,
                 n_layer: u32k(&format!("{a}.block_count"))? as usize,
@@ -222,8 +212,7 @@ impl Model {
             // Some 7B conversions name an ordinary token as its end; the turn's real end has a name.
             let eos = if user.is_none() { special("<|eos|>").unwrap_or(eos) } else { eos };
             let special_from = bos.min(user.unwrap_or(bos)).min(assistant).min(eos);
-            let pre_id = key("tokenizer.ggml.pre");
-            let pre = if pre_id < 0 { None } else { CStr::from_ptr(gguf_get_val_str(gg, pre_id)).to_str().ok().and_then(Pre::named) };
+            let pre = gg.str("tokenizer.ggml.pre").and_then(|p| std::str::from_utf8(p).ok()).and_then(Pre::named);
             let bpe = Bpe::new(tokens, &merges, pre.ok_or("unknown pre-tokenizer")?);
 
             quiet_logs();
@@ -280,6 +269,7 @@ impl Model {
                 vec![]
             };
 
+            let offsets: std::collections::HashMap<&[u8], u64> = gg.tensors.iter().map(|t| (t.name.as_bytes(), t.offset)).collect();
             // One context per buffer type: the matrices the CPU repacks, and everything else.
             let n_tensors = {
                 let mut n = 0;
@@ -329,11 +319,12 @@ impl Model {
                 g::ggml_backend_buffer_free(p);
             }
 
-            let base = gguf_get_data_offset(gg);
             let at = |src: *mut g::ggml_tensor| -> Result<(usize, usize), String> {
-                let off = base + gguf_get_tensor_offset(gg, gguf_find_tensor(gg, g::ggml_get_name(src)));
+                let name = CStr::from_ptr(g::ggml_get_name(src)).to_bytes();
+                let t = offsets.get(name).ok_or("lost a tensor")?;
                 let n = g::ggml_nbytes(src);
-                if off + n > map.len() { Err("truncated model file".into()) } else { Ok((off, n)) }
+                let off = usize::try_from(*t).ok().and_then(|o| o.checked_add(gg.data_offset)).filter(|o| o.checked_add(n).is_some_and(|end| end <= map.len()));
+                off.map(|off| (off, n)).ok_or("truncated model file".into())
             };
             // A GPU that reads host memory (Apple's unified memory) uses the weights where they
             // lie in the file's pages: nothing copied, and a reload after an idle unload is the
@@ -451,7 +442,7 @@ impl Model {
                 device,
                 weight_bytes,
                 mapped: mapped.is_some(),
-                _map: mapped.is_some().then_some(map),
+                _map: None,
             })
         }
     }

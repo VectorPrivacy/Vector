@@ -10,6 +10,8 @@
 //! contiguous rows. The gather form is ~100x slower (the same lesson as the
 //! hand-written recognizer in nn.rs) because it defeats autovectorisation.
 
+use vector_ai::pool;
+
 pub const NONE: u32 = u32::MAX;
 
 /// Attribute encoding, per opcode. Mirrors tools/onnx2bin.py.
@@ -921,7 +923,7 @@ impl Graph {
                     // without touching its arithmetic. The squeeze-and-excite
                     // blocks in the detector have 8..64 channels over
                     // 10k-170k elements each.
-                    let threads = n_threads().min(planes);
+                    let threads = pool::threads().min(planes);
                     if threads <= 1 || planes * hw < 65_536 {
                         for nc in 0..planes {
                             let s: f32 = x[nc * hw..nc * hw + hw].iter().sum();
@@ -930,7 +932,7 @@ impl Graph {
                     } else {
                         let per = planes.div_ceil(threads);
                         let outp = RawPtr(v.as_mut_ptr());
-                        pool().run(planes.div_ceil(per), |j| {
+                        pool::shared().run(planes.div_ceil(per), |j| {
                             let p0 = j * per;
                             let p1 = (p0 + per).min(planes);
                             // SAFETY: each job writes its own channel range,
@@ -1386,120 +1388,15 @@ impl Graph {
     }
 }
 
-thread_local! {
-    static SERIAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// Makes this thread run its graphs on itself: for a caller that already has one thread per
-/// task, whose kernels would only queue behind each other's on the shared pool.
-pub fn run_serial_here() {
-    SERIAL.with(|s| s.set(true));
-}
-
-fn n_threads() -> usize {
-    if SERIAL.with(|s| s.get()) {
-        return 1;
-    }
-    static N: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *N.get_or_init(|| {
-        #[cfg(target_family = "wasm")]
-        return 1;
-        #[cfg(not(target_family = "wasm"))]
-        std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
-    })
-}
-
 /// Split `count` planes of output between threads, handing each worker a
 /// contiguous slice of the output buffer. Falls back to a plain loop when the
 /// work is too small to be worth a spawn (a spawn costs ~15us here).
-/// The worker threads, created once and reused for every parallel op.
-///
-/// Spawning per op was costing more than the arithmetic: one screenshot of the
-/// phone chat spawns 32,930 threads through 2,058 ops, and the recognizer runs
-/// one graph per line on top of that, so a 16-line image was asking for
-/// 16 x 16 threads at a time. A spawn costs ~15us here, which is the whole
-/// kernel of a small conv.
-///
-/// A job is sent as a boxed closure. The closure borrows the output slice it
-/// writes into, which Rust will not let us send anywhere — the lifetime is
-/// erased here and put back by blocking: `par_run` does not return until every
-/// job it submitted has run to completion and dropped its closure. That is the
-/// same contract `std::thread::scope` gives, and the same one this pool relies
-/// on for soundness.
-struct Pool {
-    txs: Vec<std::sync::mpsc::Sender<Job>>,
-    next: std::sync::atomic::AtomicUsize,
-}
-
-type Job = Box<dyn FnOnce() + Send + 'static>;
-
-impl Pool {
-    fn new(threads: usize) -> Pool {
-        let mut txs = Vec::new();
-        for i in 0..threads.saturating_sub(1) {
-            let (tx, rx) = std::sync::mpsc::channel::<Job>();
-            txs.push(tx);
-            let _ = std::thread::Builder::new()
-                .name(format!("ocr-worker-{i}"))
-                .spawn(move || {
-                    while let Ok(job) = rx.recv() {
-                        job();
-                    }
-                });
-        }
-        Pool { txs, next: std::sync::atomic::AtomicUsize::new(0) }
-    }
-
-    /// Hand one closure to a worker. The caller must keep whatever the
-    /// closure borrows alive until every submitted job has finished.
-    fn submit(&self, f: impl FnOnce() + Send) {
-        if self.txs.is_empty() {
-            f();
-            return;
-        }
-        let i = self.next.fetch_add(1, std::sync::atomic::Ordering::Relaxed) % self.txs.len();
-        // SAFETY: `par_run` blocks until every job it submitted has been
-        // dropped, and the closure only borrows data that outlives that wait.
-        let job: Job = unsafe {
-            std::mem::transmute::<Box<dyn FnOnce() + Send + '_>, Job>(Box::new(f))
-        };
-        if let Err(e) = self.txs[i].send(job) {
-            // A worker died (it cannot: the loop has no failure path). Run the
-            // job here rather than lose it.
-            (e.0)();
-        }
-    }
-
-    /// Run `f` on all workers plus this thread, and return when all are done.
-    fn run(&self, n: usize, f: impl Fn(usize) + Sync) {
-        if n <= 1 || self.txs.is_empty() || SERIAL.with(|s| s.get()) {
-            for i in 0..n {
-                f(i);
-            }
-            return;
-        }
-        let (tx, rx) = std::sync::mpsc::channel::<()>();
-        for i in 0..n {
-            let done = tx.clone();
-            let f = &f;
-            self.submit(move || {
-                f(i);
-                drop(done);
-            });
-        }
-        drop(tx);
-        // Every job holds a clone of the sender; the channel closes when the
-        // last one has finished.
-        for () in rx {}
-    }
-}
-
 /// Floats of input one 1x1 panel reads: about 256 KB, a share of the second-level cache.
 const PANEL_FLOATS: usize = 65536;
 
 /// A mutable slice handed to exactly one worker job.
 ///
-/// The compiler cannot see that `pool().run` uses each index once and blocks
+/// The compiler cannot see that `pool::shared().run` uses each index once and blocks
 /// until every job is done, so the pointer travels as a value and is turned
 /// back into a slice inside the job.
 #[derive(Clone, Copy)]
@@ -1518,18 +1415,6 @@ fn raws(parts: &mut [&mut [f32]]) -> Vec<RawSlice> {
     parts.iter_mut().map(|p| RawSlice(p.as_mut_ptr(), p.len())).collect()
 }
 
-static POOL: std::sync::Mutex<Option<std::sync::Arc<Pool>>> = std::sync::Mutex::new(None);
-
-fn pool() -> std::sync::Arc<Pool> {
-    let mut held = POOL.lock().unwrap_or_else(|e| e.into_inner());
-    held.get_or_insert_with(|| std::sync::Arc::new(Pool::new(n_threads()))).clone()
-}
-
-/// Lets the worker threads exit once the work in flight is done; the next call starts them again.
-pub fn release_workers() {
-    *POOL.lock().unwrap_or_else(|e| e.into_inner()) = None;
-}
-
 fn par_planes(
     count: usize,
     work_per_plane: usize,
@@ -1542,7 +1427,7 @@ fn par_planes(
     // small convolutions per text line and most of them are below that line:
     // splitting a 15us convolution across 16 threads costs more than it saves.
     let total = count * work_per_plane;
-    let threads = n_threads().min(count).min(total / 300_000).max(1);
+    let threads = pool::threads().min(count).min(total / 300_000).max(1);
     if threads <= 1 {
         for i in 0..count {
             f(i, &mut out[i * plane_len..(i + 1) * plane_len]);
@@ -1551,7 +1436,7 @@ fn par_planes(
     }
     let per = count.div_ceil(threads);
     let chunks = raws(&mut out.chunks_mut(per * plane_len).collect::<Vec<_>>());
-    pool().run(chunks.len(), |ti| {
+    pool::shared().run(chunks.len(), |ti| {
         let base = ti * per;
         let n_here = (count - base).min(per);
         // SAFETY: index `ti` is submitted once and awaited before return.
@@ -1568,7 +1453,7 @@ fn par_fill(out: &mut [f32], f: impl Fn(usize, &mut [f32]) + Sync) {
     let len = out.len();
     // A job costs ~2us to hand over, so only split when there is enough work
     // to pay for it. 64k floats per thread is roughly break-even.
-    let threads = n_threads().min(len / 65536).max(1);
+    let threads = pool::threads().min(len / 65536).max(1);
     if threads <= 1 {
         f(0, out);
         return;
@@ -1584,7 +1469,7 @@ fn par_fill(out: &mut [f32], f: impl Fn(usize, &mut [f32]) + Sync) {
             })
             .unzip()
     };
-    pool().run(parts.len(), |ti| {
+    pool::shared().run(parts.len(), |ti| {
         // SAFETY: index `ti` is submitted once and awaited before return.
         f(bases[ti], unsafe { parts[ti].get() });
     });
@@ -1728,7 +1613,7 @@ fn broadcast2(
         // Same rule as par_fill: 64k floats of work per thread before it is
         // worth handing a job over (a handover is ~2us, and a squeeze gate
         // over 512 channels is under a microsecond of arithmetic).
-        let threads = n_threads().min(n / 65_536).max(1);
+        let threads = pool::threads().min(n / 65_536).max(1);
         if threads <= 1 {
             for i in 0..nb {
                 gate_block(
@@ -1743,7 +1628,7 @@ fn broadcast2(
         }
         let per = nb.div_ceil(threads);
         let parts = raws(&mut v.chunks_mut(per * inner).collect::<Vec<_>>());
-        pool().run(parts.len(), |ti| {
+        pool::shared().run(parts.len(), |ti| {
             let b0 = ti * per;
             let here = (nb - b0).min(per);
             // SAFETY: index `ti` is submitted once and awaited before return.
@@ -1812,7 +1697,7 @@ fn bias_block(bias: Option<&[f32]>, oc0: usize, ocblk: usize) -> Vec<f32> {
 #[derive(Clone, Copy)]
 struct RawPtr(*mut f32);
 // SAFETY: every job that holds one of these writes a disjoint range, and
-// `pool().run` returns only after all of them have finished.
+// `pool::shared().run` returns only after all of them have finished.
 unsafe impl Send for RawPtr {}
 unsafe impl Sync for RawPtr {}
 
@@ -2063,7 +1948,7 @@ fn conv(
         // Every position of the plane is independent, so when there are fewer
         // channel blocks than threads the plane is cut as well: the detector
         // opens with `m=8` — two blocks — over 168,960 positions.
-        let threads = n_threads();
+        let threads = pool::threads();
         let work = cg * plane * ocblk;
         let mut pchunks = 1usize;
         if threads > blocks && plane >= 8 * crate::simd::PAD_LANES && work * blocks / 300_000 >= threads
@@ -2120,7 +2005,7 @@ fn conv(
         }
         let panels = plane.div_ceil(pw);
         let outp = RawPtr(out.as_mut_ptr());
-        pool().run(n * panels, |j| {
+        pool::shared().run(n * panels, |j| {
             let (b, pc) = (j / panels, j % panels);
             let (p0, p1) = (pc * pw, ((pc + 1) * pw).min(plane));
             if packed {
@@ -2182,7 +2067,7 @@ fn conv(
         // than threads — the detector's 24-channel 3x3 convs are six — the
         // rows are cut too, or most of the machine sits idle. Six blocks on
         // sixteen cores was the whole reason the detector was the slow half.
-        let threads = n_threads();
+        let threads = pool::threads();
         let work = cg * kh * kw * plane * ocblk;
         let mut rowchunks = 1usize;
         if threads > blocks && oh > 1 && work * blocks / 300_000 >= threads {
@@ -2249,7 +2134,7 @@ fn conv(
             return out;
         }
         let outp = RawPtr(out.as_mut_ptr());
-        pool().run(jobs, |j| {
+        pool::shared().run(jobs, |j| {
             let u0 = j * per;
             let u1 = (u0 + per).min(units);
             let mut scratch = if per_unit_pad { vec![0f32; cg * ph * pw] } else { Vec::new() };
@@ -2507,7 +2392,7 @@ fn conv_transpose_tile(
     if kh == 2 && kw == 2 && ww >= 8 {
         let mut out = alloc_f32(n * m * oh * ow);
         let units = n * m;
-        let threads = n_threads();
+        let threads = pool::threads();
         // Rows are independent: with few channels, as in the detector's head, cut them as well.
         let rc = if units * c * phases * hw < 4 * PAR_MIN_MACS {
             1
@@ -2539,7 +2424,7 @@ fn conv_transpose_tile(
         if units * rc == 1 {
             job(0);
         } else {
-            pool().run(units * rc, job);
+            pool::shared().run(units * rc, job);
         }
         return out;
     }
