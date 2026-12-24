@@ -1594,6 +1594,8 @@ pub struct Window {
     pub(crate) needs_present: Rc<Cell<bool>>,
     /// Glows painted live, by the tag their shadows carry: see [`Window::paint_live_shadows`].
     live_shadows: FxHashMap<u32, (LiveShadow, f32)>,
+    /// The next frame draws the live paths again: see [`Window::paint_live_path`].
+    live_paths_armed: bool,
     /// What each projection slot draws through: [`Window::set_projection`].
     projections: [crate::Projection; crate::PROJECTION_SLOTS],
     last_full_draw: Instant,
@@ -2340,16 +2342,17 @@ impl Window {
                     })
                     .log_err();
 
-                // Keep presenting briefly after high-rate input to prevent display
-                // underclocking, but subject to the same power limits as redraws.
                 let high_rate_input = input_rate_tracker.borrow_mut().is_high_rate();
+                // Presenting the same frame again keeps a ProMotion display from underclocking
+                // between inputs. Elsewhere it would only draw identical pixels.
+                let hold_rate = high_rate_input && cfg!(target_os = "macos");
                 let has_next_frame_callbacks = !next_frame_callbacks.borrow().is_empty();
                 let has_frame_demand = invalidator.is_dirty()
                     || force_render
                     || has_next_frame_callbacks
                     || request_frame_options.require_presentation
                     || needs_present.get()
-                    || high_rate_input;
+                    || hold_rate;
 
                 let should_throttle = !request_frame_options.require_presentation;
                 let inactive_without_high_rate_input =
@@ -2429,12 +2432,12 @@ impl Window {
                 if force_render {
                     redraw_census::note("forced render", std::panic::Location::caller());
                 }
-                if high_rate_input && !should_draw {
+                if hold_rate && !should_draw {
                     redraw_census::note("present: high-rate input", std::panic::Location::caller());
                 }
                 let needs_present = request_frame_options.require_presentation
                     || needs_present.get()
-                    || high_rate_input;
+                    || hold_rate;
                 let hold = if should_draw {
                     cx.update(|cx| {
                         let budget = cx.frame_hold.asked.take()?;
@@ -2872,6 +2875,7 @@ impl Window {
             hovered,
             needs_present,
             live_shadows: FxHashMap::default(),
+            live_paths_armed: false,
             projections: [crate::Projection::IDENTITY; crate::PROJECTION_SLOTS],
             last_full_draw: Instant::now(),
             input_rate_tracker,
@@ -3051,6 +3055,30 @@ shift_mask!(Pixels);
 shift_mask!(ScaledPixels);
 
 impl ContentMask<ScaledPixels> {
+    /// Whether this only clips what is drawn in `area` to its rectangle: no rounded corner or
+    /// fade reaches it.
+    pub(crate) fn is_square_over(&self, area: &Bounds<ScaledPixels>) -> bool {
+        let (r, f) = (&self.corner_radii, &self.fade);
+        let radius = r.top_left.0.max(r.top_right.0).max(r.bottom_right.0).max(r.bottom_left.0);
+        let faded = f.top_len.0 > 0. || f.bottom_len.0 > 0. || f.left_len.0 > 0. || f.right_len.0 > 0.;
+        if radius <= 0. && !faded {
+            return true;
+        }
+        let edges = |b: &Bounds<ScaledPixels>| {
+            [b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0]
+        };
+        let (m, a) = (edges(&self.bounds), edges(&area.intersect(&self.bounds)));
+        let clear_of = |inset_x: f32, inset_y: f32| {
+            a[0] >= m[0] + inset_x && a[2] <= m[2] - inset_x && a[1] >= m[1] + inset_y && a[3] <= m[3] - inset_y
+        };
+        // A rounded mask antialiases its straight sides too.
+        (radius <= 0. || clear_of(radius + 0.5, 0.5) || clear_of(0.5, radius + 0.5))
+            && (f.top_len.0 <= 0. || a[1] >= f.top.0 + f.top_len.0)
+            && (f.bottom_len.0 <= 0. || a[3] <= f.bottom.0 - f.bottom_len.0)
+            && (f.left_len.0 <= 0. || a[0] >= f.left.0 + f.left_len.0)
+            && (f.right_len.0 <= 0. || a[2] <= f.right.0 - f.right_len.0)
+    }
+
     pub(crate) fn unscale(&self, factor: f32) -> ContentMask<Pixels> {
         let u = |v: ScaledPixels| px(v.0 / factor);
         let b = self.bounds;
@@ -3777,9 +3805,17 @@ impl Window {
 
     /// Borrows the most recently rendered frame's scene, so benchmarks can validate their
     /// output and report batch counts without cloning it.
-    #[cfg(feature = "bench-support")]
+    #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
     pub fn rendered_scene(&self) -> &Scene {
         &self.rendered_frame.scene
+    }
+
+    /// Runs what waits for the next frame, as the platform's request for one would, without drawing.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn run_next_frame_callbacks(&mut self, cx: &mut App) {
+        for callback in self.next_frame_callbacks.take() {
+            callback(self, cx);
+        }
     }
 
     /// Returns the quads in the most recently rendered frame's scene, so tests can assert on
@@ -4548,6 +4584,8 @@ impl Window {
 
         self.layout_engine.as_mut().unwrap().clear();
         self.text_system().finish_frame();
+        let target = self.viewport_size.scale(self.scale_factor());
+        self.next_frame.scene.target = size(target.width.floor(), target.height.floor());
         self.next_frame.finish(&mut self.rendered_frame);
 
         self.invalidator.set_phase(DrawPhase::Focus);
@@ -7015,6 +7053,46 @@ impl Window {
         self.next_frame
             .scene
             .insert_primitive(path.scale(scale_factor));
+    }
+
+    /// Paints what `make` draws in `bounds`, and again on every frame after with no render, layout
+    /// or paint: only the frame is presented anew. Drawn within `bounds`, whatever `make` draws.
+    pub fn paint_live_path(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        color: impl Into<Background>,
+        make: impl Fn(Bounds<Pixels>) -> Option<Path<Pixels>> + 'static,
+    ) {
+        self.invalidator.debug_assert_paint();
+        let scale = self.scale_factor();
+        let mut path = make(bounds).unwrap_or_else(|| Path::new(bounds.origin));
+        path.bounds = bounds;
+        path.content_mask = self.content_mask();
+        path.color = color.into().opacity(self.element_opacity());
+        let mut path = path.scale(scale);
+        path.live = Some(crate::scene::LivePath { make: Rc::new(make), bounds, scale, moved: Point::default(), zoomed: 1. });
+        self.next_frame.scene.insert_primitive(path);
+        self.arm_live_paths();
+    }
+
+    fn arm_live_paths(&mut self) {
+        if !std::mem::replace(&mut self.live_paths_armed, true) {
+            self.on_next_frame(|window, _| window.step_live_paths());
+        }
+    }
+
+    fn step_live_paths(&mut self) {
+        self.live_paths_armed = false;
+        let (shown, held) = self.rendered_frame.scene.step_live_paths();
+        let (over_shown, over_held) = self.rendered_frame.overlay.step_live_paths();
+        if held || over_held {
+            self.arm_live_paths();
+        }
+        // A pending redraw replays the paths just stepped.
+        if (shown || over_shown) && !self.invalidator.is_dirty() {
+            redraw_census::note("present: live path", std::panic::Location::caller());
+            self.needs_present.set(true);
+        }
     }
 
     /// Paint an underline into the scene for the next frame at the current z-index.

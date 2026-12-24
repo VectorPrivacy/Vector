@@ -434,7 +434,7 @@ fn fingerprint(scene: &Scene, written: &[(AtlasTextureId, TileId)], out: &mut Ve
                 for p in &scene.paths[range] {
                     let mut h = collections::FxHasher::default();
                     6u8.hash(&mut h);
-                    for v in &p.vertices {
+                    for v in p.vertices.iter() {
                         for f in [v.xy_position.x.0, v.xy_position.y.0, v.st_position.x, v.st_position.y] {
                             f.to_bits().hash(&mut h);
                         }

@@ -430,8 +430,9 @@ impl DirectXRenderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<()> {
-        self.pre_draw(&match background_appearance {
-            WindowBackgroundAppearance::Opaque => [1.0f32; 4],
+        self.pre_draw(&match (scene.base, background_appearance) {
+            (Some(base), _) => base.shader_rgba(),
+            (None, WindowBackgroundAppearance::Opaque) => [1.0f32; 4],
             _ => [0.0f32; 4],
         }, scene)?;
         self.upload_scene_buffers(scene)?;

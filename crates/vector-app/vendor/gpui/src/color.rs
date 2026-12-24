@@ -521,6 +521,24 @@ pub const fn yellow() -> Hsla {
 }
 
 impl Hsla {
+    /// The channels the shaders paint this colour with, bit for bit where a clear stands in for
+    /// a fill: `Rgba::from` rounds its sums in another order.
+    pub fn shader_rgba(self) -> [f32; 4] {
+        let h = self.h * 6.0;
+        let c = (1.0 - (2.0 * self.l - 1.0).abs()) * self.s;
+        let x = c * (1.0 - (h % 2.0 - 1.0).abs());
+        let m = self.l - c / 2.0;
+        let (r, g, b) = match h {
+            h if (0.0..1.0).contains(&h) => (c, x, 0.0),
+            h if (1.0..2.0).contains(&h) => (x, c, 0.0),
+            h if (2.0..3.0).contains(&h) => (0.0, c, x),
+            h if (3.0..4.0).contains(&h) => (0.0, x, c),
+            h if (4.0..5.0).contains(&h) => (x, 0.0, c),
+            _ => (c, 0.0, x),
+        };
+        [r + m, g + m, b + m, self.a]
+    }
+
     /// Converts this HSLA color to an RGBA color.
     pub fn to_rgb(self) -> Rgba {
         self.into()

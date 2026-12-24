@@ -83,6 +83,22 @@ pub(crate) fn pipeline(
     pipeline
 }
 
+/// What `build` makes, unless the driver refuses any of it.
+pub(crate) fn accepted<T>(device: &wgpu::Device, build: impl FnOnce() -> T) -> Option<T> {
+    let internal = device.push_error_scope(wgpu::ErrorFilter::Internal);
+    let validation = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let built = build();
+    let validation = gpui::block_on(validation.pop());
+    let internal = gpui::block_on(internal.pop());
+    match validation.or(internal) {
+        None => Some(built),
+        Some(error) => {
+            log::warn!("the GPU refused the plain shaders, so the full ones draw everything: {error}");
+            None
+        }
+    }
+}
+
 /// Lets a GPU that takes `vs_quad` reproduce what a refusing one draws: `debug.vector.gpu=gl-lean`
 /// on Android, `VECTOR_GL_LEAN=1` elsewhere.
 fn forced_lean() -> bool {

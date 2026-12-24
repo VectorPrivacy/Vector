@@ -4,7 +4,7 @@ use block2::RcBlock;
 use gpui::{
     AtlasTextureId, Backdrop, Background, Bounds, ContentMask, DevicePixels, PaintSurface, Path, Point,
     PolychromeSprite,
-    PrimitiveBatch, ScaledPixels, Scene, Size, point, size,
+    PrimitiveBatch, ScaledPixels, Scene, Shading, Size, point, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
 use image::RgbaImage;
@@ -47,6 +47,22 @@ const PATH_SAMPLE_COUNT: u32 = 4;
 /// Path textures are window-sized and most frames draw no paths, so they go once no frame has
 /// drawn one for this long; a spinner that comes and goes keeps them.
 pub const PATH_TEXTURE_IDLE: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// A path texture this many pixels or fewer is kept whatever the frame's paths need.
+const PATH_TEXTURE_KEPT: usize = 256 * 256;
+
+/// `[x, y, width, height]` of the frame that the paths reach, in whole device pixels.
+fn path_reach(paths: &[Path<ScaledPixels>], frame: Size<DevicePixels>) -> [i32; 4] {
+    let (fw, fh) = (frame.width.0.max(1) as f32, frame.height.0.max(1) as f32);
+    let mut b = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+    for path in paths {
+        let c = path.clipped_bounds();
+        b = [b[0].min(c.origin.x.0), b[1].min(c.origin.y.0), b[2].max(c.origin.x.0 + c.size.width.0), b[3].max(c.origin.y.0 + c.size.height.0)];
+    }
+    let (x0, y0) = (b[0].floor().clamp(0., fw - 1.), b[1].floor().clamp(0., fh - 1.));
+    let (x1, y1) = (b[2].ceil().clamp(x0 + 1., fw), b[3].ceil().clamp(y0 + 1., fh));
+    [x0 as i32, y0 as i32, (x1 - x0) as i32, (y1 - y0) as i32]
+}
 
 /// How long a window that drew its last frame keeps its spare drawables.
 pub const DRAWABLES_IDLE: std::time::Duration = std::time::Duration::from_secs(3);
@@ -234,6 +250,10 @@ pub struct MetalRenderer {
     path_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     shadows_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    plain_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// Without blending, so a tile keeps only the topmost of what these cover.
+    opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    plain_glyphs_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -258,6 +278,9 @@ pub struct MetalRenderer {
     core_video_texture_cache: CFRetained<CVMetalTextureCache>,
     path_intermediate_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
     path_intermediate_msaa_texture: Option<Retained<ProtocolObject<dyn MTLTexture>>>,
+    /// Where this frame's path texture sits on screen: it covers what the paths reach, not the
+    /// whole window, which every frame with a path would else clear and resolve.
+    path_origin: [f32; 2],
     path_sample_count: u32,
     last_path_frame: Option<std::time::Instant>,
     /// A second Metal layer over the window's pictures, sized to the overlay scene it shows.
@@ -482,6 +505,27 @@ impl MetalRenderer {
             "quad_fragment",
             MTLPixelFormat::BGRA8Unorm,
         )?;
+        let plain_quads = |label, blended| {
+            build_pipeline_state_with(
+                &device,
+                &library,
+                label,
+                "plain_quad_vertex",
+                "plain_quad_fragment",
+                MTLPixelFormat::BGRA8Unorm,
+                blended,
+            )
+        };
+        let plain_quads_pipeline_state = plain_quads("plain_quads", true)?;
+        let opaque_quads_pipeline_state = plain_quads("opaque_quads", false)?;
+        let plain_glyphs_pipeline_state = build_pipeline_state(
+            &device,
+            &library,
+            "plain_glyphs",
+            "plain_glyph_vertex",
+            "plain_glyph_fragment",
+            MTLPixelFormat::BGRA8Unorm,
+        )?;
         let underlines_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -575,6 +619,9 @@ impl MetalRenderer {
             path_sprites_pipeline_state,
             shadows_pipeline_state,
             quads_pipeline_state,
+            plain_quads_pipeline_state,
+            opaque_quads_pipeline_state,
+            plain_glyphs_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
@@ -595,6 +642,7 @@ impl MetalRenderer {
             core_video_texture_cache,
             path_intermediate_texture: None,
             path_intermediate_msaa_texture: None,
+            path_origin: [0.; 2],
             path_sample_count: PATH_SAMPLE_COUNT,
             last_path_frame: None,
             overlay: None,
@@ -820,13 +868,9 @@ impl MetalRenderer {
         if let Some(layer) = &self.layer {
             layer.setDrawableSize(CGSize::new(size.width.0 as f64, size.height.0 as f64));
         }
-        if self.path_intermediate_texture.is_some()
-            && let Err(error) = self.update_path_intermediate_textures(size)
-        {
-            log::error!("failed to resize path textures: {error:#}");
-        }
     }
 
+    /// Makes the path textures hold `size`, in steps so paths that move or grow keep them.
     fn update_path_intermediate_textures(&mut self, size: Size<DevicePixels>) -> Result<()> {
         // We are uncertain when this happens, but sometimes size can be 0 here. Most likely before
         // the layout pass on window creation. Zero-sized texture creation causes SIGABRT.
@@ -841,8 +885,10 @@ impl MetalRenderer {
             .path_intermediate_texture
             .as_ref()
             .is_some_and(|texture| {
-                texture.width() == size.width.0 as usize
-                    && texture.height() == size.height.0 as usize
+                let (held, wanted) = (texture.width() * texture.height(), size.width.0 as usize * size.height.0 as usize);
+                texture.width() >= size.width.0 as usize
+                    && texture.height() >= size.height.0 as usize
+                    && held <= (wanted * 4).max(PATH_TEXTURE_KEPT)
             })
         {
             return Ok(());
@@ -853,8 +899,8 @@ impl MetalRenderer {
         let texture_descriptor = MTLTextureDescriptor::new();
         // SAFETY: The dimensions are positive and this descriptor creates a 2D texture.
         unsafe {
-            texture_descriptor.setWidth(size.width.0 as usize);
-            texture_descriptor.setHeight(size.height.0 as usize);
+            texture_descriptor.setWidth((size.width.0 as usize).next_multiple_of(64));
+            texture_descriptor.setHeight((size.height.0 as usize).next_multiple_of(64));
         }
         texture_descriptor.setPixelFormat(MTLPixelFormat::BGRA8Unorm);
         texture_descriptor.setStorageMode(MTLStorageMode::Private);
@@ -1048,9 +1094,9 @@ impl MetalRenderer {
             }
         } else {
             self.last_path_frame = Some(std::time::Instant::now());
-            if self.path_intermediate_texture.is_none() {
-                self.update_path_intermediate_textures(viewport_size)?;
-            }
+            let reach = path_reach(&scene.paths, viewport_size);
+            self.path_origin = [reach[0] as f32, reach[1] as f32];
+            self.update_path_intermediate_textures(size(DevicePixels(reach[2]), DevicePixels(reach[3])))?;
         }
         let mut writer = InstanceBufferWriter::new(
             &self.device,
@@ -1142,7 +1188,6 @@ impl MetalRenderer {
         // Headless callers do not have a Cocoa event-loop pool to release
         // autoreleased command buffers and render-pass descriptors.
         objc2::rc::autoreleasepool(|_| {
-            self.update_path_intermediate_textures(size)?;
             self.render_offscreen(scene, size)
         })
     }
@@ -1209,7 +1254,6 @@ impl MetalRenderer {
         }
 
         objc2::rc::autoreleasepool(|_| {
-            self.update_path_intermediate_textures(size)?;
 
             let needs_new_target = self.headless_render_target.as_ref().is_none_or(|texture| {
                 texture.width() != size.width.0 as usize
@@ -1258,7 +1302,7 @@ impl MetalRenderer {
         let command_buffer = command_queue
             .commandBuffer()
             .context("creating command buffer")?;
-        let alpha = if self.opaque { 1. } else { 0. };
+        let clear = scene.base.map_or([0., 0., 0., if self.opaque { 1. } else { 0. }], |base| base.shader_rgba());
         self.fill_yuv_tiles(&command_buffer, surface_textures);
 
         // Ending the encoder for a path batch makes the tiled GPU store the frame and load it
@@ -1274,10 +1318,10 @@ impl MetalRenderer {
             texture,
             viewport_size,
             Some(MTLClearColor {
-                red: 0.,
-                green: 0.,
-                blue: 0.,
-                alpha,
+                red: clear[0].into(),
+                green: clear[1].into(),
+                blue: clear[2].into(),
+                alpha: clear[3].into(),
             }),
         )?;
 
@@ -1287,7 +1331,7 @@ impl MetalRenderer {
                     self.draw_shadows(range, instance_bindings, viewport_size, &command_encoder)
                 }
                 PrimitiveBatch::Quads(range) => {
-                    self.draw_quads(range, instance_bindings, viewport_size, &command_encoder)
+                    self.draw_quads(scene, range, instance_bindings, viewport_size, &command_encoder)
                 }
                 PrimitiveBatch::Paths(range) => {
                     let paths = &scene.paths[range];
@@ -1338,6 +1382,7 @@ impl MetalRenderer {
                 }
                 PrimitiveBatch::MonochromeSprites { texture_id, range } => self
                     .draw_monochrome_sprites(
+                        scene,
                         texture_id,
                         range,
                         instance_bindings,
@@ -1692,6 +1737,15 @@ impl MetalRenderer {
         let command_encoder = command_buffer
             .renderCommandEncoderWithDescriptor(&render_pass_descriptor)
             .context("creating path render command encoder")?;
+        // The frame drawn shifted so the texture's corner is the paths' reach's.
+        command_encoder.setViewport(MTLViewport {
+            originX: -f64::from(self.path_origin[0]),
+            originY: -f64::from(self.path_origin[1]),
+            width: i32::from(viewport_size.width) as f64,
+            height: i32::from(viewport_size.height) as f64,
+            znear: 0.0,
+            zfar: 1.0,
+        });
         command_encoder.setRenderPipelineState(&self.paths_rasterization_pipeline_state);
         // SAFETY: The binding contains vertices.len() shader-compatible vertices at an aligned offset.
         // Metal retains the buffer, and writer.finish publishes CPU writes before submission.
@@ -1711,6 +1765,11 @@ impl MetalRenderer {
                 Some(&vertex_instance_bindings.buffer),
                 vertex_instance_bindings.offset,
                 PathRasterizationInputIndex::Vertices as usize,
+            );
+            command_encoder.setFragmentBytes_length_atIndex(
+                ptr::NonNull::from(&self.path_origin).cast(),
+                mem::size_of_val(&self.path_origin),
+                PathRasterizationInputIndex::Origin as usize,
             );
             command_encoder.drawPrimitives_vertexStart_vertexCount(
                 MTLPrimitiveType::Triangle,
@@ -1770,6 +1829,7 @@ impl MetalRenderer {
 
     fn draw_quads(
         &self,
+        scene: &Scene,
         quads: Range<usize>,
         instance_bindings: &InstanceBindings,
         viewport_size: Size<DevicePixels>,
@@ -1779,9 +1839,8 @@ impl MetalRenderer {
             return;
         }
 
-        command_encoder.setRenderPipelineState(&self.quads_pipeline_state);
         bind_projections(command_encoder, instance_bindings);
-        // SAFETY: Six unit vertices and the scene's quad range match the uploaded shader layouts and slots.
+        // SAFETY: Six unit vertices and runs of the scene's quad range match the uploaded shader layouts and slots.
         // Metal retains the buffers, writer.finish publishes their writes, and viewport bytes are copied.
         unsafe {
             command_encoder.setVertexBuffer_offset_atIndex(
@@ -1804,13 +1863,20 @@ impl MetalRenderer {
                 mem::size_of_val(&viewport_size),
                 QuadInputIndex::ViewportSize as usize,
             );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::Triangle,
-                0,
-                6,
-                quads.len(),
-                quads.start,
-            );
+            for (shading, run) in scene.quad_runs(quads) {
+                command_encoder.setRenderPipelineState(match shading {
+                    Shading::Full => &self.quads_pipeline_state,
+                    Shading::Plain => &self.plain_quads_pipeline_state,
+                    Shading::Opaque => &self.opaque_quads_pipeline_state,
+                });
+                command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                    MTLPrimitiveType::Triangle,
+                    0,
+                    6,
+                    run.len(),
+                    run.start,
+                );
+            }
         }
     }
 
@@ -1829,6 +1895,12 @@ impl MetalRenderer {
             .as_ref()
             .context("missing path intermediate texture")?;
 
+        let placed = [
+            self.path_origin[0],
+            self.path_origin[1],
+            intermediate_texture.width() as f32,
+            intermediate_texture.height() as f32,
+        ];
         command_encoder.setRenderPipelineState(&self.path_sprites_pipeline_state);
         // SAFETY: The shader slots match the unit vertices, copied viewport, and retained path texture.
         // The preceding render pass writes this tracked texture before it is sampled.
@@ -1842,6 +1914,11 @@ impl MetalRenderer {
                 ptr::NonNull::from(&viewport_size).cast(),
                 mem::size_of_val(&viewport_size),
                 SpriteInputIndex::ViewportSize as usize,
+            );
+            command_encoder.setVertexBytes_length_atIndex(
+                ptr::NonNull::from(&placed).cast(),
+                mem::size_of_val(&placed),
+                SpriteInputIndex::PathTexture as usize,
             );
             command_encoder.setFragmentTexture_atIndex(
                 Some(intermediate_texture),
@@ -1938,6 +2015,7 @@ impl MetalRenderer {
 
     fn draw_monochrome_sprites(
         &self,
+        scene: &Scene,
         texture_id: AtlasTextureId,
         sprites: Range<usize>,
         instance_bindings: &InstanceBindings,
@@ -1955,9 +2033,8 @@ impl MetalRenderer {
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
         );
-        command_encoder.setRenderPipelineState(&self.monochrome_sprites_pipeline_state);
         bind_projections(command_encoder, instance_bindings);
-        // SAFETY: The scene's sprite range, six unit vertices, and copied sizes match the shader layouts and slots.
+        // SAFETY: Runs of the scene's sprite range, six unit vertices, and copied sizes match the shader layouts and slots.
         // Metal retains the buffers and texture, and writer.finish publishes the instance writes.
         unsafe {
             command_encoder.setVertexBuffer_offset_atIndex(
@@ -1989,13 +2066,19 @@ impl MetalRenderer {
                 Some(&texture),
                 SpriteInputIndex::AtlasTexture as usize,
             );
-            command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
-                MTLPrimitiveType::Triangle,
-                0,
-                6,
-                sprites.len(),
-                sprites.start,
-            );
+            for (shading, run) in scene.glyph_runs(sprites) {
+                command_encoder.setRenderPipelineState(match shading {
+                    Shading::Full => &self.monochrome_sprites_pipeline_state,
+                    Shading::Plain | Shading::Opaque => &self.plain_glyphs_pipeline_state,
+                });
+                command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(
+                    MTLPrimitiveType::Triangle,
+                    0,
+                    6,
+                    run.len(),
+                    run.start,
+                );
+            }
         }
     }
 
@@ -2405,6 +2488,18 @@ fn build_pipeline_state(
     fragment_fn_name: &str,
     pixel_format: MTLPixelFormat,
 ) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
+    build_pipeline_state_with(device, library, label, vertex_fn_name, fragment_fn_name, pixel_format, true)
+}
+
+fn build_pipeline_state_with(
+    device: &ProtocolObject<dyn MTLDevice>,
+    library: &ProtocolObject<dyn MTLLibrary>,
+    label: &str,
+    vertex_fn_name: &str,
+    fragment_fn_name: &str,
+    pixel_format: MTLPixelFormat,
+    blended: bool,
+) -> Result<Retained<ProtocolObject<dyn MTLRenderPipelineState>>> {
     let vertex_fn = library
         .newFunctionWithName(&NSString::from_str(vertex_fn_name))
         .with_context(|| format!("locating vertex function {vertex_fn_name}"))?;
@@ -2419,7 +2514,7 @@ fn build_pipeline_state(
     // SAFETY: Index zero is within the pipeline's color attachment array.
     let color_attachment = unsafe { descriptor.colorAttachments().objectAtIndexedSubscript(0) };
     color_attachment.setPixelFormat(pixel_format);
-    color_attachment.setBlendingEnabled(true);
+    color_attachment.setBlendingEnabled(blended);
     color_attachment.setRgbBlendOperation(MTLBlendOperation::Add);
     color_attachment.setAlphaBlendOperation(MTLBlendOperation::Add);
     color_attachment.setSourceRGBBlendFactor(MTLBlendFactor::SourceAlpha);
@@ -2802,6 +2897,7 @@ enum SpriteInputIndex {
     ViewportSize = 2,
     AtlasTextureSize = 3,
     AtlasTexture = 4,
+    PathTexture = 5,
 }
 
 #[repr(C)]
@@ -2818,6 +2914,7 @@ enum SurfaceInputIndex {
 enum PathRasterizationInputIndex {
     Vertices = 0,
     ViewportSize = 1,
+    Origin = 2,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

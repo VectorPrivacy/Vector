@@ -9,10 +9,12 @@ use crate::{
     Point, Radians, ScaledPixels, Size, bounds_tree::BoundsTree, point, size,
 };
 use std::{
-    fmt::Debug,
+    fmt::{self, Debug},
     iter::Peekable,
     ops::{Add, Range, Sub},
+    rc::Rc,
     slice,
+    sync::Arc,
 };
 
 #[allow(non_camel_case_types, unused)]
@@ -71,6 +73,45 @@ pub struct Scene {
     pub(crate) projecting: u8,
     /// Each slot's homography and lighting, copied in as the frame is presented.
     pub projections: [Projection; PROJECTION_SLOTS],
+    /// The window's device pixels, for a scene that fills one.
+    pub(crate) target: Size<ScaledPixels>,
+    /// An opaque colour under everything else, which the renderer clears to rather than shade.
+    pub base: Option<Hsla>,
+}
+
+/// Runs of `items` shaded alike, numbered from `start`; one not `worth` a change of pipeline is
+/// drawn with whatever surrounds it.
+fn runs<T>(
+    items: &[T],
+    start: usize,
+    shading: impl Fn(&T) -> Shading,
+    worth: impl Fn(&[T]) -> bool,
+) -> smallvec::SmallVec<[(Shading, Range<usize>); 8]> {
+    let mut out = smallvec::SmallVec::<[(Shading, Range<usize>); 8]>::new();
+    let mut at = 0;
+    while at < items.len() {
+        let kind = shading(&items[at]);
+        let len = 1 + items[at + 1..].iter().take_while(|item| shading(item) == kind).count();
+        let run = at..at + len;
+        at = run.end;
+        let kind = if kind == Shading::Full || worth(&items[run.clone()]) { kind } else { Shading::Full };
+        match out.last_mut() {
+            Some((last, range)) if *last == kind => range.end = start + run.end,
+            _ => out.push((kind, start + run.start..start + run.end)),
+        }
+    }
+    out
+}
+
+/// How little a run of quads or glyphs needs from its shader.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shading {
+    /// Anything the primitive can be.
+    Full,
+    /// Its colour, or its glyph's coverage, clipped to a square: no corners, borders or fades.
+    Plain,
+    /// [`Self::Plain`], and opaque: nothing under it shows, so it need not blend.
+    Opaque,
 }
 
 /// How many perspective layers a frame can draw through at once.
@@ -259,6 +300,35 @@ impl Scene {
         out
     }
 
+    /// Draws every live path as it is now. Whether the scene shows any, and whether it holds any
+    /// at all: a replay may yet show one its clip hides.
+    pub(crate) fn step_live_paths(&mut self) -> (bool, bool) {
+        let step = |paths: &mut [Path<ScaledPixels>]| paths.iter_mut().fold(false, |any, path| path.step_live() || any);
+        (step(&mut self.paths), step(&mut self.recorded.paths))
+    }
+
+    /// Splits a batch of quads where a cheaper shader can take over, in drawing order.
+    pub fn quad_runs(&self, range: Range<usize>) -> smallvec::SmallVec<[(Shading, Range<usize>); 8]> {
+        // Below this many device pixels, a pipeline change costs more than its shader saves.
+        const WORTH: f32 = 96. * 96.;
+        runs(&self.quads[range.clone()], range.start, |q| q.shading(), |run| {
+            run.iter().map(|q| area_of(&q.bounds.intersect(&q.content_mask.bounds))).sum::<f32>() >= WORTH
+        })
+    }
+
+    /// Splits a batch of glyphs as [`Self::quad_runs`] does quads.
+    pub fn glyph_runs(&self, range: Range<usize>) -> smallvec::SmallVec<[(Shading, Range<usize>); 8]> {
+        const WORTH: usize = 8;
+        let shading = |g: &MonochromeSprite| {
+            if g.pad == 0 && g.content_mask.is_square_over(&g.bounds) && g.transformation == TransformationMatrix::unit() {
+                Shading::Plain
+            } else {
+                Shading::Full
+            }
+        };
+        runs(&self.monochrome_sprites[range.clone()], range.start, shading, |run| run.len() >= WORTH)
+    }
+
     /// Lets go of what a cleared scene holds for the next frame's primitives; returns how much
     /// room it had, for [`Scene::reserve`].
     pub(crate) fn shed(&mut self) -> SceneRoom {
@@ -323,6 +393,7 @@ impl Scene {
     }
 
     pub fn clear(&mut self) {
+        self.base = None;
         self.paint_operations.clear();
         self.recorded.clear();
         self.primitive_bounds.clear();
@@ -559,6 +630,10 @@ impl Scene {
         if covers.is_empty() {
             return;
         }
+        let target = Bounds { origin: Point::default(), size: self.target };
+        let base = (!target.is_empty())
+            .then(|| self.quads.iter().rposition(|q| q.is_plain_fill() && q.opaque_rect().is_some_and(|r| encloses(&r, &target))))
+            .flatten();
         let hidden = |order: DrawOrder, bounds: Bounds<ScaledPixels>| {
             covers.iter().any(|(above, cover)| order < *above && encloses(cover, &bounds))
         };
@@ -566,8 +641,13 @@ impl Scene {
             let reach = s.bounds.dilate(ScaledPixels(3.0 * s.blur_radius.0)).union(&s.element_bounds);
             !hidden(s.order, reach.intersect(&s.content_mask.bounds))
         });
+        let base_order = base.map(|i| self.quads[i].order);
         let mut pieces = smallvec::SmallVec::<[(usize, smallvec::SmallVec<[Quad; 3]>); 2]>::new();
         for (i, q) in self.quads.iter_mut().enumerate() {
+            // Cleared to, it costs nothing whole.
+            if Some(i) == base {
+                continue;
+            }
             let rest = q.trim_under(&covers);
             if !rest.is_empty() {
                 pieces.push((i + 1, rest));
@@ -606,6 +686,33 @@ impl Scene {
         self.polychrome_sprites.retain(|i| i.grayscale.0 >> 8 != 0 || !hidden(i.order, i.bounds.intersect(&i.content_mask.bounds)));
         self.surfaces.retain(|v| !hidden(v.order, v.bounds));
         self.backdrops.retain(|b| !hidden(b.order, b.bounds.intersect(&b.content_mask.bounds)));
+        if let Some(order) = base_order {
+            self.take_base(order, target);
+        }
+    }
+
+    /// Turns the lowest quad into [`Self::base`] if it fills the window and nothing draws under it.
+    fn take_base(&mut self, order: DrawOrder, target: Bounds<ScaledPixels>) {
+        let above = [
+            self.shadows.first().map(|p| p.order),
+            self.paths.first().map(|p| p.order),
+            self.underlines.first().map(|p| p.order),
+            self.monochrome_sprites.first().map(|p| p.order),
+            self.subpixel_sprites.first().map(|p| p.order),
+            self.polychrome_sprites.first().map(|p| p.order),
+            self.surfaces.first().map(|p| p.order),
+            self.backdrops.first().map(|p| p.order),
+        ]
+        .into_iter()
+        .flatten()
+        .all(|o| o > order);
+        let first = self.quads.first().filter(|q| {
+            above && q.order == order && q.is_plain_fill() && q.opaque_rect().is_some_and(|r| encloses(&r, &target))
+        });
+        if let Some(color) = first.and_then(|q| q.background.as_solid()) {
+            self.base = Some(color);
+            self.quads.remove(0);
+        }
     }
 
     /// Whether no two path batches overlap, so a renderer can rasterize every path into one
@@ -828,9 +935,13 @@ scene_primitive!(Quad, Quad, quads, |x, _a, k| {
     x.border_widths = Edges { top: w.top * k, right: w.right * k, bottom: w.bottom * k, left: w.left * k };
 }, project |x, slot| { x.background.pad = slot as u32; });
 scene_primitive!(Path<ScaledPixels>, Path, paths, |x, a, k| {
-    for v in &mut x.vertices {
+    for v in Arc::make_mut(&mut x.vertices) {
         let p = v.xy_position;
         v.xy_position = point(a.x + p.x * k, a.y + p.y * k);
+    }
+    if let Some(live) = &mut x.live {
+        live.moved = point(a.x + live.moved.x * k, a.y + live.moved.y * k);
+        live.zoomed *= k;
     }
 }, id |x, at| { x.id = PathId(at); });
 scene_primitive!(Underline, Underline, underlines, |x, _a, k| {
@@ -1184,20 +1295,30 @@ impl Quad {
 }
 
 impl Quad {
+    /// One colour, square, borderless and drawn flat.
+    fn is_plain_fill(&self) -> bool {
+        let (r, b) = (&self.corner_radii, &self.border_widths);
+        self.background.pad == 0
+            && self.background.as_solid().is_some()
+            && [r.top_left, r.top_right, r.bottom_right, r.bottom_left, b.top, b.right, b.bottom, b.left].iter().all(|v| v.0 == 0.0)
+    }
+
+    fn shading(&self) -> Shading {
+        match self.background.as_solid() {
+            Some(color) if self.is_plain_fill() && self.content_mask.is_square_over(&self.bounds) => {
+                if color.a >= 1. { Shading::Opaque } else { Shading::Plain }
+            }
+            _ => Shading::Full,
+        }
+    }
+
     /// A plain fill (solid, square, borderless) paints every pixel its bounds hold alike, so the
     /// part a later cover hides can be cut out: a backdrop left showing only round a pane shades
     /// that margin, not the window. This quad keeps one piece of what is left and returns the
     /// others, at most three, for a cover inside it.
     fn trim_under(&mut self, covers: &[(DrawOrder, Bounds<ScaledPixels>)]) -> smallvec::SmallVec<[Quad; 3]> {
         let mut rest = smallvec::SmallVec::new();
-        let square = |c: &Corners<ScaledPixels>| {
-            c.top_left.0 == 0.0 && c.top_right.0 == 0.0 && c.bottom_right.0 == 0.0 && c.bottom_left.0 == 0.0
-        };
-        let borderless = {
-            let b = &self.border_widths;
-            b.top.0 == 0.0 && b.right.0 == 0.0 && b.bottom.0 == 0.0 && b.left.0 == 0.0
-        };
-        if self.background.pad != 0 || self.background.as_solid().is_none() || !square(&self.corner_radii) || !borderless {
+        if !self.is_plain_fill() {
             return rest;
         }
         let piece = |q: &Quad, x0: f32, y0: f32, x1: f32, y1: f32| Quad {
@@ -1504,6 +1625,24 @@ impl Backdrop {
 #[expect(missing_docs)]
 pub struct PathId(pub usize);
 
+/// A path drawn again each frame from what it is made by: [`crate::Window::paint_live_path`].
+#[derive(Clone)]
+pub(crate) struct LivePath {
+    pub(crate) make: Rc<dyn Fn(Bounds<Pixels>) -> Option<Path<Pixels>>>,
+    /// Where it was painted, then device pixels per logical one.
+    pub(crate) bounds: Bounds<Pixels>,
+    pub(crate) scale: f32,
+    /// What replays and zooms have done to it since: `p -> moved + p * zoomed`.
+    pub(crate) moved: Point<ScaledPixels>,
+    pub(crate) zoomed: f32,
+}
+
+impl Debug for LivePath {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("LivePath").field("bounds", &self.bounds).field("moved", &self.moved).finish_non_exhaustive()
+    }
+}
+
 /// A line made up of a series of vertices and control points.
 #[derive(Clone, Debug)]
 #[expect(missing_docs)]
@@ -1512,8 +1651,10 @@ pub struct Path<P: Clone + Debug + Default + PartialEq> {
     pub order: DrawOrder,
     pub bounds: Bounds<P>,
     pub content_mask: ContentMask<P>,
-    pub vertices: Vec<PathVertex<P>>,
+    /// Shared by the drawn path and its recorded copy, and by each frame that replays it.
+    pub vertices: Arc<Vec<PathVertex<P>>>,
     pub color: Background,
+    pub(crate) live: Option<LivePath>,
     start: Point<P>,
     current: Point<P>,
     contour_count: usize,
@@ -1525,7 +1666,8 @@ impl Path<Pixels> {
         Self {
             id: PathId(0),
             order: DrawOrder::default(),
-            vertices: Vec::new(),
+            vertices: Arc::default(),
+            live: None,
             start,
             current: start,
             bounds: Bounds {
@@ -1545,11 +1687,8 @@ impl Path<Pixels> {
             order: self.order,
             bounds: self.bounds.scale(factor),
             content_mask: self.content_mask.scale(factor),
-            vertices: self
-                .vertices
-                .iter()
-                .map(|vertex| vertex.scale(factor))
-                .collect(),
+            vertices: Arc::new(self.vertices.iter().map(|vertex| vertex.scale(factor)).collect()),
+            live: None,
             start: self.start.map(|start| start.scale(factor)),
             current: self.current.scale(factor),
             contour_count: self.contour_count,
@@ -1614,21 +1753,27 @@ impl Path<Pixels> {
                 size: Default::default(),
             });
 
-        self.vertices.push(PathVertex {
-            xy_position: xy.0,
-            st_position: st.0,
-            content_mask: Default::default(),
+        Arc::make_mut(&mut self.vertices).extend([
+            PathVertex { xy_position: xy.0, st_position: st.0 },
+            PathVertex { xy_position: xy.1, st_position: st.1 },
+            PathVertex { xy_position: xy.2, st_position: st.2 },
+        ]);
+    }
+}
+
+impl Path<ScaledPixels> {
+    /// Draws a live path as it is now, where it was painted; whether it is one.
+    pub(crate) fn step_live(&mut self) -> bool {
+        let Some(live) = &self.live else { return false };
+        let vertices = (live.make)(live.bounds).map(|path| {
+            let at = |p: Point<Pixels>| {
+                let p = p.scale(live.scale);
+                point(live.moved.x + p.x * live.zoomed, live.moved.y + p.y * live.zoomed)
+            };
+            path.vertices.iter().map(|v| PathVertex { xy_position: at(v.xy_position), st_position: v.st_position }).collect()
         });
-        self.vertices.push(PathVertex {
-            xy_position: xy.1,
-            st_position: st.1,
-            content_mask: Default::default(),
-        });
-        self.vertices.push(PathVertex {
-            xy_position: xy.2,
-            st_position: st.2,
-            content_mask: Default::default(),
-        });
+        self.vertices = Arc::new(vertices.unwrap_or_default());
+        true
     }
 }
 
@@ -1649,7 +1794,6 @@ where
 pub struct PathVertex<P: Clone + Debug + Default + PartialEq> {
     pub xy_position: Point<P>,
     pub st_position: Point<f32>,
-    pub content_mask: ContentMask<P>,
 }
 
 #[expect(missing_docs)]
@@ -1658,7 +1802,6 @@ impl PathVertex<Pixels> {
         PathVertex {
             xy_position: self.xy_position.scale(factor),
             st_position: self.st_position,
-            content_mask: self.content_mask.scale(factor),
         }
     }
 }
@@ -1667,7 +1810,8 @@ impl PathVertex<Pixels> {
 impl Scene {
     /// Whether it draws nothing.
     pub fn is_empty(&self) -> bool {
-        self.shadows.is_empty()
+        self.base.is_none()
+            && self.shadows.is_empty()
             && self.quads.is_empty()
             && self.paths.is_empty()
             && self.underlines.is_empty()
@@ -1781,6 +1925,7 @@ impl Scene {
 
     /// Draws nothing, keeping what was painted for a reused draw to replay.
     pub(crate) fn drop_primitives(&mut self) {
+        self.base = None;
         self.shadows.clear();
         self.quads.clear();
         self.paths.clear();

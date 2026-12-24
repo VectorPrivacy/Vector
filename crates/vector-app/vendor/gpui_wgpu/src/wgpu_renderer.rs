@@ -4,7 +4,7 @@ use bytemuck::{Pod, Zeroable};
 use collections::FxHashMap;
 use gpui::{
     AtlasTextureId, Background, Bounds, DevicePixels, GpuSpecs, Path, Point, PrimitiveBatch,
-    ScaledPixels, Scene, Size, get_gamma_correction_ratios,
+    ScaledPixels, Scene, Shading, Size, get_gamma_correction_ratios,
 };
 use log::warn;
 #[cfg(not(target_family = "wasm"))]
@@ -51,11 +51,22 @@ const STORAGE_BUFFER_SHADERS: &str = concat!(
     include_str!("shaders_storage.wgsl"),
 );
 
+/// The shaders of `Scene::quad_runs` and `glyph_runs`' cheaper runs with the rest, or on their own
+/// for GL: naga's GLSL would carry them into the other stages as dead code.
+const PLAIN_SHADERS: &str = concat!(
+    include_str!("shaders.wgsl"),
+    include_str!("shaders_storage.wgsl"),
+    include_str!("shaders_plain.wgsl"),
+    include_str!("shaders_plain_storage.wgsl"),
+);
+
 /// Shader variant for WebGL2, which has no storage buffers: the shared shader
 /// logic plus the texture-based instance transport.
 const WEBGL_SHADERS: &str = concat!(
     include_str!("shaders.wgsl"),
     include_str!("shaders_webgl.wgsl"),
+    include_str!("shaders_plain.wgsl"),
+    include_str!("shaders_plain_webgl.wgsl"),
 );
 
 /// Subpixel text rendering requires dual-source blending, which WebGL2 lacks, so
@@ -158,8 +169,17 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
+/// What draws the runs `Scene::quad_runs` and `glyph_runs` find need little.
+struct PlainPipelines {
+    opaque_quads: wgpu::RenderPipeline,
+    quads: wgpu::RenderPipeline,
+    glyphs: wgpu::RenderPipeline,
+}
+
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
+    /// `None` where the driver refused them: the full shaders draw everything.
+    plain: Option<PlainPipelines>,
     shadows: wgpu::RenderPipeline,
     path_rasterization: wgpu::RenderPipeline,
     paths: wgpu::RenderPipeline,
@@ -802,10 +822,13 @@ impl WgpuRendererCore {
         let dual_source_blending =
             dual_source_blending && device_has_feature && !uses_webgl_instance_data;
 
+        let gl = !uses_webgl_instance_data && device.adapter_info().backend == wgpu::Backend::Gl;
         let shader_source = if uses_webgl_instance_data {
             WEBGL_SHADERS
-        } else {
+        } else if gl {
             STORAGE_BUFFER_SHADERS
+        } else {
+            PLAIN_SHADERS
         };
         let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("gpui_shaders"),
@@ -902,7 +925,7 @@ impl WgpuRendererCore {
             )
         };
         #[cfg(not(target_family = "wasm"))]
-        let quads = if !uses_webgl_instance_data && device.adapter_info().backend == wgpu::Backend::Gl {
+        let quads = if gl {
             crate::gl_quads::pipeline(device, &shader_module, quads_with)
         } else {
             quads_with("quads", "vs_quad", "fs_quad", &shader_module)
@@ -1038,13 +1061,61 @@ impl WgpuRendererCore {
             &layouts.surfaces,
             None,
             wgpu::PrimitiveTopology::TriangleStrip,
-            &[Some(color_target)],
+            &[Some(color_target.clone())],
             1,
             &shader_module,
         );
 
+        let plain = |module: &wgpu::ShaderModule| {
+            let opaque = wgpu::ColorTargetState { blend: None, ..color_target.clone() };
+            let quads = |label: &str, target: &wgpu::ColorTargetState| {
+                create_pipeline(
+                    label,
+                    "vs_plain_quad",
+                    "fs_plain",
+                    &layouts.globals,
+                    &layouts.instances,
+                    None,
+                    wgpu::PrimitiveTopology::TriangleStrip,
+                    &[Some(target.clone())],
+                    1,
+                    module,
+                )
+            };
+            PlainPipelines {
+                opaque_quads: quads("opaque_quads", &opaque),
+                quads: quads("plain_quads", &color_target),
+                glyphs: create_pipeline(
+                    "plain_glyphs",
+                    "vs_plain_glyph",
+                    "fs_plain_glyph",
+                    &layouts.globals,
+                    &layouts.instances,
+                    Some(&layouts.texture),
+                    wgpu::PrimitiveTopology::TriangleStrip,
+                    &[Some(color_target.clone())],
+                    1,
+                    module,
+                ),
+            }
+        };
+        #[cfg(not(target_family = "wasm"))]
+        let plain = if gl {
+            crate::gl_quads::accepted(device, || {
+                plain(&device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("gpui_plain_shaders"),
+                    source: wgpu::ShaderSource::Wgsl(PLAIN_SHADERS.into()),
+                }))
+            })
+        } else {
+            Some(plain(&shader_module))
+        };
+        #[cfg(target_family = "wasm")]
+        let plain = Some(plain(&shader_module));
+
         WgpuPipelines {
             quads,
+            plain,
             shadows,
             path_rasterization,
             paths,
@@ -1404,7 +1475,7 @@ impl WgpuRenderer {
         // transparent clear, the result is premultiplied.
         let premultiplied = self.surface_config.alpha_mode == wgpu::CompositeAlphaMode::PreMultiplied;
         if core.limit_redraws {
-            let key = crate::damage::key(target.format(), premultiplied, clear);
+            let key = crate::damage::key(target.format(), premultiplied, cleared_to(scene, clear));
             core.damage.frame(scene, (size.width.0 as u32, size.height.0 as u32), key, &*core.atlas);
             match core.damage.since(age) {
                 // The buffer already shows this frame.
@@ -1438,6 +1509,14 @@ impl WgpuRenderer {
     pub fn frame_timing(&self) -> [std::time::Duration; 3] {
         self.frame_timing
     }
+}
+
+/// What a frame of `scene` clears to: its base colour, or `otherwise`.
+fn cleared_to(scene: &Scene, otherwise: wgpu::Color) -> wgpu::Color {
+    scene.base.map_or(otherwise, |base| {
+        let [r, g, b, a] = base.shader_rgba().map(f64::from);
+        wgpu::Color { r, g, b, a }
+    })
 }
 
 impl WgpuRendererCore {
@@ -1671,6 +1750,7 @@ impl WgpuRendererCore {
         premultiplied_alpha: bool,
         clear_color: wgpu::Color,
     ) -> Result<wgpu::SubmissionIndex> {
+        let clear_color = cleared_to(scene, clear_color);
         anyhow::ensure!(
             size.width.0 > 0 && size.height.0 > 0,
             "invalid render target size: {size:?}"
@@ -1790,7 +1870,7 @@ impl WgpuRendererCore {
             self.damage.reset();
         }
         let canvas = self.canvas.clone().expect("made above");
-        let key = crate::damage::key(frame.format(), premultiplied_alpha, wgpu::Color::TRANSPARENT);
+        let key = crate::damage::key(frame.format(), premultiplied_alpha, cleared_to(scene, wgpu::Color::TRANSPARENT));
         self.damage.frame(scene, (width, height), key, &*self.atlas);
         let region = self.damage.latest();
         let view = canvas.create_view(&wgpu::TextureViewDescriptor::default());
@@ -1934,12 +2014,17 @@ impl WgpuRendererCore {
 
                 for batch in scene.batches() {
                     match batch {
-                        PrimitiveBatch::Quads(range) => self.draw_instances(
-                            &instance_bindings.quads,
-                            &self.resources().pipelines.quads,
-                            instance_range(range),
-                            &mut pass,
-                        ),
+                        PrimitiveBatch::Quads(range) => {
+                            let pipelines = &self.resources().pipelines;
+                            for (shading, run) in scene.quad_runs(range) {
+                                let pipeline = match (shading, &pipelines.plain) {
+                                    (Shading::Opaque, Some(plain)) => &plain.opaque_quads,
+                                    (Shading::Plain, Some(plain)) => &plain.quads,
+                                    _ => &pipelines.quads,
+                                };
+                                self.draw_instances(&instance_bindings.quads, pipeline, instance_range(run), &mut pass);
+                            }
+                        }
                         PrimitiveBatch::Shadows(range) => self.draw_instances(
                             &instance_bindings.shadows,
                             &self.resources().pipelines.shadows,
@@ -1998,13 +2083,20 @@ impl WgpuRendererCore {
                             &mut pass,
                         ),
                         PrimitiveBatch::MonochromeSprites { texture_id, range } => {
-                            self.draw_sprites(
-                                &instance_bindings.monochrome_sprites,
-                                texture_id,
-                                &self.resources().pipelines.mono_sprites,
-                                instance_range(range),
-                                &mut pass,
-                            )?;
+                            let pipelines = &self.resources().pipelines;
+                            for (shading, run) in scene.glyph_runs(range) {
+                                let pipeline = match (shading, &pipelines.plain) {
+                                    (Shading::Plain, Some(plain)) => &plain.glyphs,
+                                    _ => &pipelines.mono_sprites,
+                                };
+                                self.draw_sprites(
+                                    &instance_bindings.monochrome_sprites,
+                                    texture_id,
+                                    pipeline,
+                                    instance_range(run),
+                                    &mut pass,
+                                )?;
+                            }
                         }
                         PrimitiveBatch::SubpixelSprites { texture_id, range } => {
                             let resources = self.resources();
@@ -3346,6 +3438,7 @@ mod tests {
     #[test]
     fn storage_buffer_shader_is_valid_wgsl() {
         validate_wgsl(STORAGE_BUFFER_SHADERS, naga::valid::Capabilities::empty());
+        validate_wgsl(PLAIN_SHADERS, naga::valid::Capabilities::empty());
     }
 
     #[test]

@@ -984,7 +984,26 @@ pub fn spinner(
     spinner_with(size, thickness, period, move || fill, track, color)
 }
 
-/// [`spinner`] with its fill read at each paint.
+/// The part of a ring filling `bounds` between two angles, clockwise from the top.
+fn ring_arc(bounds: Bounds<Pixels>, thickness: f32, from: f32, to: f32) -> Option<gpui::Path<Pixels>> {
+    let center = bounds.center();
+    let r_out = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
+    let r_in = r_out - thickness;
+    let steps = ((to - from).abs() / TAU * 96.).ceil().max(2.) as usize;
+    let at = |r: f32, a: f32| point(center.x + px(r * a.sin()), center.y - px(r * a.cos()));
+    let mut pts = Vec::with_capacity(steps * 2 + 2);
+    for k in 0..=steps {
+        pts.push(at(r_out, from + (to - from) * k as f32 / steps as f32));
+    }
+    for k in (0..=steps).rev() {
+        pts.push(at(r_in, from + (to - from) * k as f32 / steps as f32));
+    }
+    let mut b = PathBuilder::fill();
+    b.add_polygon(&pts, true);
+    b.build().ok()
+}
+
+/// [`spinner`] with its fill read at each frame.
 fn spinner_with(
     size: f32,
     thickness: f32,
@@ -993,41 +1012,20 @@ fn spinner_with(
     track: gpui::Hsla,
     color: gpui::Hsla,
 ) -> AnyElement {
+    let fill = std::rc::Rc::new(fill);
     canvas(
         |_, _, _| {},
         move |bounds: Bounds<Pixels>, _, window, _| {
-            let turn = (EPOCH.elapsed().as_secs_f32() / period).fract() * TAU;
-            let center = bounds.center();
-            let r_out = f32::from(bounds.size.width.min(bounds.size.height)) / 2.;
-            let r_in = r_out - thickness;
-            let arc = |from: f32, to: f32| -> Option<gpui::Path<Pixels>> {
-                let steps = ((to - from).abs() / TAU * 96.).ceil().max(2.) as usize;
-                let at =
-                    |r: f32, a: f32| point(center.x + px(r * a.sin()), center.y - px(r * a.cos()));
-                let mut pts = Vec::with_capacity(steps * 2 + 2);
-                for k in 0..=steps {
-                    pts.push(at(r_out, from + (to - from) * k as f32 / steps as f32));
-                }
-                for k in (0..=steps).rev() {
-                    pts.push(at(r_in, from + (to - from) * k as f32 / steps as f32));
-                }
-                let mut b = PathBuilder::fill();
-                b.add_polygon(&pts, true);
-                b.build().ok()
-            };
-            let fill = fill();
-            let split = turn + fill * TAU;
-            if fill < 1.
-                && let Some(p) = arc(split, turn + TAU)
-            {
-                window.paint_path(p, track);
-            }
-            if fill > 0.
-                && let Some(p) = arc(turn, split)
-            {
-                window.paint_path(p, color);
-            }
-            window.request_animation_frame();
+            let turn = move || (EPOCH.elapsed().as_secs_f32() / period).fract() * TAU;
+            let read = fill.clone();
+            window.paint_live_path(bounds, track, move |bounds| {
+                let (turn, fill) = (turn(), read());
+                (fill < 1.).then(|| ring_arc(bounds, thickness, turn + fill * TAU, turn + TAU)).flatten()
+            });
+            window.paint_live_path(bounds, color, move |bounds| {
+                let (turn, fill) = (turn(), fill());
+                (fill > 0.).then(|| ring_arc(bounds, thickness, turn, turn + fill * TAU)).flatten()
+            });
         },
     )
     .size(px(size))

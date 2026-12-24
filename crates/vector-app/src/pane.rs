@@ -285,4 +285,112 @@ mod tests {
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(cx.update(|window, _| window.live_shown(&shown)));
     }
+
+    /// A spinner on a window-wide background, in a row that moves.
+    struct Turning {
+        top: f32,
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for Turning {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let built = self.built.clone();
+            let row = StyleRefinement::default().w(px(100.)).h(px(40.));
+            let row = gpui::keyed("row", 0, row, move |_, _| {
+                built.set(built.get() + 1);
+                let ring = crate::attachments::spinner(20., 2., 1., 0.3, gpui::white(), gpui::black());
+                div().size_full().child(ring).into_any_element()
+            });
+            div().size_full().bg(gpui::blue()).pl(px(20.)).child(div().relative().top(px(self.top)).child(row))
+        }
+    }
+
+    // A turning spinner presents the frame again; it must not build, lay out or paint one.
+    #[gpui::test]
+    fn a_spinner_turns_without_a_redraw_and_follows_its_row(cx: &mut gpui::TestAppContext) {
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let builds = built.clone();
+        let (view, cx) = cx.add_window_view(|_, _| Turning { top: 0., built });
+        cx.update(|window, _| window.cache_root(true));
+        let ring = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| {
+                let path = &window.rendered_scene().paths[0];
+                (path.bounds.origin.y.0, path.vertices.iter().map(|v| (v.xy_position.x.0, v.xy_position.y.0)).collect::<Vec<_>>())
+            })
+        };
+        let turn = |cx: &mut gpui::VisualTestContext| {
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        };
+        let motion = |cx: &mut gpui::VisualTestContext, top: f32| {
+            view.update(cx, |view, cx| {
+                view.top = top;
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        };
+        motion(cx, 0.);
+        motion(cx, 0.);
+        let (before, first) = (builds.get(), ring(cx));
+        for _ in 0..2 {
+            let still = ring(cx);
+            turn(cx);
+            assert_ne!(ring(cx).1, still.1, "the spinner stopped");
+        }
+        assert_eq!(builds.get(), before);
+        motion(cx, 50.);
+        turn(cx);
+        let (y, points) = ring(cx);
+        assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
+        assert!(y > first.0, "the spinner stayed behind its row");
+        assert!(points.iter().all(|p| p.1 >= y - 1.), "the turned ring was drawn where its row used to be");
+    }
+
+    struct Fills(fn() -> gpui::Div);
+
+    impl Render for Fills {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().bg(gpui::blue()).child((self.0)())
+        }
+    }
+
+    #[gpui::test]
+    fn a_window_wide_background_is_the_clear_not_a_quad(cx: &mut gpui::TestAppContext) {
+        let shown = |cx: &mut gpui::TestAppContext, fills: fn() -> gpui::Div| {
+            let window = cx.add_window(|_, _| Fills(fills));
+            cx.run_until_parked();
+            window.update(cx, |_, window, _| (window.rendered_scene().base, window.painted_quads().len())).unwrap()
+        };
+        assert_eq!(shown(cx, div), (Some(gpui::blue()), 0));
+        assert_eq!(shown(cx, || div().size(px(50.)).bg(gpui::red())), (Some(gpui::blue()), 1));
+    }
+
+    #[gpui::test]
+    fn only_quads_no_corner_or_fade_reaches_take_the_plain_shader(cx: &mut gpui::TestAppContext) {
+        use gpui::Shading::*;
+        let kinds = |cx: &mut gpui::TestAppContext, fills: fn() -> gpui::Div| {
+            let window = cx.add_window(|_, _| Fills(fills));
+            cx.run_until_parked();
+            window
+                .update(cx, |_, window, _| {
+                    let scene = window.rendered_scene();
+                    scene.quad_runs(0..scene.quads.len()).iter().map(|(shading, _)| *shading).collect::<Vec<_>>()
+                })
+                .unwrap()
+        };
+        fn fill(color: gpui::Hsla) -> gpui::Div {
+            div().size(px(200.)).flex_shrink_0().bg(color)
+        }
+        fn clip(inset: f32) -> gpui::Div {
+            div().size(px(300.)).flex_shrink_0().rounded(px(8.)).overflow_hidden().p(px(inset)).child(fill(gpui::red()))
+        }
+        assert_eq!(kinds(cx, || fill(gpui::red())), [Opaque]);
+        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Plain]);
+        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Full]);
+        assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
+        assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
+        assert_eq!(kinds(cx, || clip(0.)), [Full], "the clip's corner cuts it");
+        assert_eq!(kinds(cx, || clip(20.)), [Opaque]);
+    }
 }

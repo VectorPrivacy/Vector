@@ -527,7 +527,17 @@ vertex ShadowVertexOutput shadow_vertex(
 fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
                                 constant Shadow *shadows
                                 [[buffer(ShadowInputIndex_Shadows)]]) {
-  Shadow shadow = shadows[input.shadow_id];
+  constant Shadow &shadow = shadows[input.shadow_id];
+
+  float element_distance = 0.;
+  if (shadow.inset != 0u) {
+    element_distance = quad_sdf(input.position.xy, shadow.element_bounds,
+                                shadow.element_corner_radii);
+    // Under the element, a shadow drawn outside it only covers nothing.
+    if (shadow.inset == 2u && element_distance <= -0.5) {
+      return float4(0.);
+    }
+  }
 
   float2 origin = float2(shadow.bounds.origin.x, shadow.bounds.origin.y);
   float2 size = float2(shadow.bounds.size.width, shadow.bounds.size.height);
@@ -549,10 +559,24 @@ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
     }
   }
 
+  // Three blur radii in from every edge and corner, the shadow is all but solid (alpha within
+  // 0.3% of 1, under an 8-bit step at shadow opacities): skip the samples.
+  float max_radius = max(max(shadow.corner_radii.top_left, shadow.corner_radii.top_right),
+                         max(shadow.corner_radii.bottom_right, shadow.corner_radii.bottom_left));
+  bool2 clear = abs(point) < half_size - (3. * shadow.blur_radius + max_radius);
+
   float alpha;
-  if (shadow.blur_radius == 0.) {
+  if (all(clear)) {
+    alpha = 1.;
+  } else if (shadow.blur_radius == 0.) {
     float distance = quad_sdf(input.position.xy, shadow.bounds, shadow.corner_radii);
     alpha = saturate(0.5 - distance);
+  } else if (any(clear)) {
+    // As far from every corner in one axis, the rounding can't reach: a sharp rect's blur,
+    // which separates into one erf pair per axis.
+    float scale = sqrt(0.5) / shadow.blur_radius;
+    float2 edges = 0.5 * (erf((point + half_size) * scale) - erf((point - half_size) * scale));
+    alpha = edges.x * edges.y;
   } else {
     // The signal is only non-zero in a limited range, so don't waste samples
     float low = point.y - half_size.y;
@@ -576,13 +600,9 @@ fragment float4 shadow_fragment(ShadowFragmentInput input [[stage_in]],
     // The inset shadow is the complement of the (blurred) hole rect, clipped to the element.
     // `saturate(0.5 - d)` gives a 1-pixel antialiased edge: d <= -0.5 -> 1, d >= 0.5 -> 0.
     alpha = 1. - alpha;
-    float element_distance = quad_sdf(input.position.xy, shadow.element_bounds,
-                                      shadow.element_corner_radii);
     alpha *= saturate(0.5 - element_distance);
   } else if (shadow.inset == 2u) {
     // A box's own shadow, as CSS draws it: outside its border box only.
-    float element_distance = quad_sdf(input.position.xy, shadow.element_bounds,
-                                      shadow.element_corner_radii);
     alpha *= saturate(0.5 + element_distance);
   }
 
@@ -719,6 +739,74 @@ fragment float4 monochrome_sprite_fragment(
   float4 color = input.color;
   MonochromeSprite sprite = sprites[input.sprite_id];
   color.a *= sample.a * mask_alpha(unproject(input.position.xy, sprite.pad, proj), sprite.content_mask);
+  return color;
+}
+
+// What `Scene::quad_runs` and `glyph_runs` sort out: one colour, or a glyph's coverage, under a
+// square clip. The clip cuts the geometry, so the fragment stage tests nothing and reads no quad.
+
+struct PlainQuadOutput {
+  float4 position [[position]];
+  float4 color [[flat]];
+};
+
+float2 clip_corner(float2 corner, Bounds_ScaledPixels clip) {
+  float2 lo = float2(clip.origin.x, clip.origin.y);
+  return clamp(corner, lo, lo + float2(clip.size.width, clip.size.height));
+}
+
+vertex PlainQuadOutput plain_quad_vertex(uint unit_vertex_id [[vertex_id]],
+                                         uint quad_id [[instance_id]],
+                                         constant float2 *unit_vertices
+                                         [[buffer(QuadInputIndex_Vertices)]],
+                                         constant Quad *quads
+                                         [[buffer(QuadInputIndex_Quads)]],
+                                         constant Size_DevicePixels *viewport_size
+                                         [[buffer(QuadInputIndex_ViewportSize)]]) {
+  constant Quad &quad = quads[quad_id];
+  float2 corner = unit_vertices[unit_vertex_id] * float2(quad.bounds.size.width, quad.bounds.size.height) +
+                  float2(quad.bounds.origin.x, quad.bounds.origin.y);
+  return PlainQuadOutput{
+      project_clip(clip_corner(corner, quad.content_mask.bounds), 0, viewport_size, nullptr),
+      hsla_to_rgba(quad.background.solid)};
+}
+
+fragment float4 plain_quad_fragment(PlainQuadOutput input [[stage_in]]) {
+  return input.color;
+}
+
+struct PlainGlyphOutput {
+  float4 position [[position]];
+  float2 tile_position;
+  float4 color [[flat]];
+};
+
+vertex PlainGlyphOutput plain_glyph_vertex(
+    uint unit_vertex_id [[vertex_id]], uint sprite_id [[instance_id]],
+    constant float2 *unit_vertices [[buffer(SpriteInputIndex_Vertices)]],
+    constant MonochromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
+    constant Size_DevicePixels *viewport_size
+    [[buffer(SpriteInputIndex_ViewportSize)]],
+    constant Size_DevicePixels *atlas_size
+    [[buffer(SpriteInputIndex_AtlasTextureSize)]]) {
+  float2 unit_vertex = unit_vertices[unit_vertex_id];
+  constant MonochromeSprite &sprite = sprites[sprite_id];
+  float2 size = float2(sprite.bounds.size.width, sprite.bounds.size.height);
+  float2 corner = unit_vertex * size + float2(sprite.bounds.origin.x, sprite.bounds.origin.y);
+  float2 clipped = clip_corner(corner, sprite.content_mask.bounds);
+  return PlainGlyphOutput{
+      project_clip(clipped, 0, viewport_size, nullptr),
+      to_tile_position(unit_vertex + (clipped - corner) / size, sprite.tile, atlas_size),
+      hsla_to_rgba(sprite.color)};
+}
+
+fragment float4 plain_glyph_fragment(
+    PlainGlyphOutput input [[stage_in]],
+    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
+  constexpr sampler atlas_texture_sampler(mag_filter::linear,
+                                          min_filter::linear);
+  float4 color = input.color;
+  color.a *= atlas_texture.sample(atlas_texture_sampler, input.tile_position).a;
   return color;
 }
 
@@ -859,7 +947,8 @@ vertex PathRasterizationVertexOutput path_rasterization_vertex(
 
 fragment float4 path_rasterization_fragment(
   PathRasterizationFragmentInput input [[stage_in]],
-  constant PathRasterizationVertex *vertices [[buffer(PathRasterizationInputIndex_Vertices)]]
+  constant PathRasterizationVertex *vertices [[buffer(PathRasterizationInputIndex_Vertices)]],
+  constant float2 *origin [[buffer(PathRasterizationInputIndex_Origin)]]
 ) {
   float2 dx = dfdx(input.st_position);
   float2 dy = dfdy(input.st_position);
@@ -890,7 +979,7 @@ fragment float4 path_rasterization_fragment(
 
   float4 color = fill_color(
     background,
-    input.position.xy,
+    input.position.xy + *origin,
     path_bounds,
     gradient_color.solid,
     gradient_color.color0,
@@ -909,7 +998,8 @@ vertex PathSpriteVertexOutput path_sprite_vertex(
   uint sprite_id [[instance_id]],
   constant float2 *unit_vertices [[buffer(SpriteInputIndex_Vertices)]],
   constant PathSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
-  constant Size_DevicePixels *viewport_size [[buffer(SpriteInputIndex_ViewportSize)]]
+  constant Size_DevicePixels *viewport_size [[buffer(SpriteInputIndex_ViewportSize)]],
+  constant float4 *path_texture [[buffer(SpriteInputIndex_PathTexture)]]
 ) {
   float2 unit_vertex = unit_vertices[unit_vertex_id];
   PathSprite sprite = sprites[sprite_id];
@@ -919,7 +1009,8 @@ vertex PathSpriteVertexOutput path_sprite_vertex(
       to_device_position(unit_vertex, sprite.bounds, viewport_size);
 
   float2 screen_position = float2(sprite.bounds.origin.x, sprite.bounds.origin.y) + unit_vertex * float2(sprite.bounds.size.width, sprite.bounds.size.height);
-  float2 texture_coords = screen_position / float2(viewport_size->width, viewport_size->height);
+  // The texture covers the paths' reach: its corner on screen, then its size.
+  float2 texture_coords = (screen_position - path_texture->xy) / path_texture->zw;
 
   return PathSpriteVertexOutput{
     device_position,
