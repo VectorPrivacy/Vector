@@ -1178,8 +1178,8 @@ pub(crate) struct FrameRoom {
     mouse_listeners: usize,
     hitboxes: usize,
     nodes: usize,
-    scene: [usize; 12],
-    overlay: [usize; 12],
+    scene: crate::scene::SceneRoom,
+    overlay: crate::scene::SceneRoom,
     layout_nodes: usize,
 }
 
@@ -6322,18 +6322,16 @@ impl Window {
         let tag = ((key ^ (key >> 32)) as u32 & 0x7fff_fffe) | 1;
         let shadows = (live.make)(live.level.get());
         self.live_shadows.insert(tag, (live, self.element_opacity()));
-        let first = self.next_frame.scene.paint_operations.len();
+        let first = self.next_frame.scene.recorded.shadows.len();
         if inset {
             self.paint_inset_shadows(bounds, corner_radii, &shadows);
         } else {
             self.paint_outset_shadows(bounds, corner_radii, &shadows, 2);
         }
         let mut nth = 0u32;
-        for op in &mut self.next_frame.scene.paint_operations[first..] {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::Shadow(s)) = op {
-                s.pad = tag | (nth << 31);
-                nth += 1;
-            }
+        for s in &mut self.next_frame.scene.recorded.shadows[first..] {
+            s.pad = tag | (nth << 31);
+            nth += 1;
         }
         // Only those that landed: one scrolled out of its mask is never inserted.
         for s in self.next_frame.scene.shadows.iter_mut().rev().take(nth as usize) {
@@ -6415,10 +6413,8 @@ impl Window {
             restyle(s);
         }
         // A cached view's next frame replays these recorded copies.
-        for op in scene.paint_operations.iter_mut() {
-            if let crate::scene::PaintOperation::Primitive(crate::Primitive::Shadow(s)) = op {
-                restyle(s);
-            }
+        for s in scene.recorded.shadows.iter_mut() {
+            restyle(s);
         }
         let changed = changed || swapped;
         if changed && !self.invalidator.is_dirty() {
@@ -6719,10 +6715,8 @@ impl Window {
                     sprite.tile = tile;
                 }
             }
-            for op in scene.paint_operations.iter_mut() {
-                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                {
+            for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                     sprite.tile = tile;
                 }
             }
@@ -7459,10 +7453,8 @@ impl Window {
                     }
                 }
                 // A cached view's next frame replays these recorded copies, not the sprites above.
-                for op in scene.paint_operations.iter_mut() {
-                    if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                        && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                    {
+                for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                    if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                         sprite.tile = tile;
                     }
                 }
@@ -7512,10 +7504,8 @@ impl Window {
                     sprite.tile = tile;
                 }
             }
-            for op in scene.paint_operations.iter_mut() {
-                if let crate::scene::PaintOperation::Primitive(crate::Primitive::PolychromeSprite(sprite)) = op
-                    && let Some(tile) = due(&sprite.tile, &sprite.bounds)
-                {
+            for sprite in scene.recorded.polychrome_sprites.iter_mut() {
+                if let Some(tile) = due(&sprite.tile, &sprite.bounds) {
                     sprite.tile = tile;
                 }
             }
