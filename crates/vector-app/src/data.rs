@@ -1442,6 +1442,12 @@ pub fn ago_key(now_ms: u64, at_ms: u64) -> u64 {
     now_ms.saturating_sub(at_ms) / 60_000
 }
 
+/// [`time_ago`] in a keyed row, which draws anew once it reads differently.
+pub fn time_ago_live(now_ms: u64, at_ms: u64) -> String {
+    gpui::keyed_for(std::time::Duration::from_millis(60_000 - now_ms.saturating_sub(at_ms) % 60_000));
+    time_ago(now_ms, at_ms)
+}
+
 pub fn time_ago(now_ms: u64, at_ms: u64) -> String {
     match ago_unit(now_ms, at_ms) {
         (0, _) => t::ago_now().into(),

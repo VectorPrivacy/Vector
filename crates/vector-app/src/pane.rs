@@ -391,6 +391,55 @@ mod tests {
         assert_eq!(built.get(), [before[0] + 1, before[1] + 1], "a change of their data still reaches them");
     }
 
+    /// A row whose time label holds for a minute, beside one with none.
+    struct Aging([std::rc::Rc<std::cell::Cell<u32>>; 2]);
+
+    impl Render for Aging {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |i: usize| {
+                let built = self.0[i].clone();
+                gpui::keyed(("row", i), 0, StyleRefinement::default().w(px(50.)).h(px(20.)), move |_, _| {
+                    built.set(built.get() + 1);
+                    if i == 0 {
+                        gpui::keyed_for(std::time::Duration::from_secs(60));
+                    }
+                    div().size_full().into_any_element()
+                })
+            };
+            div().size_full().pl(px(20.)).child(row(0)).child(row(1))
+        }
+    }
+
+    #[gpui::test]
+    fn a_row_with_a_time_label_is_built_again_only_when_it_is_due(cx: &mut gpui::TestAppContext) {
+        let built = [0; 2].map(|_| std::rc::Rc::new(std::cell::Cell::new(0)));
+        let rows = built.clone();
+        let (view, cx) = cx.add_window_view(|_, _| Aging(rows));
+        cx.update(|window, _| window.cache_root(true));
+        cx.run_until_parked();
+        let counts = || [built[0].get(), built[1].get()];
+        let start = counts();
+        let scroll = |cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        };
+        for _ in 0..3 {
+            cx.executor().advance_clock(std::time::Duration::from_secs(15));
+            scroll(cx);
+        }
+        assert_eq!(counts(), start, "it still holds");
+        // Nothing asks for a frame: the label is due.
+        cx.executor().advance_clock(std::time::Duration::from_secs(16));
+        cx.run_until_parked();
+        assert_eq!(counts(), [start[0] + 1, start[1]]);
+        cx.executor().advance_clock(std::time::Duration::from_secs(61));
+        cx.run_until_parked();
+        assert_eq!(counts(), [start[0] + 2, start[1]], "and again a minute on");
+    }
+
     /// A row that tells where it is, in a pane that slides in from the right.
     struct Told {
         built: std::rc::Rc<std::cell::Cell<u32>>,

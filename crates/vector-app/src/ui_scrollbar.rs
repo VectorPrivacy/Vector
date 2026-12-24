@@ -195,12 +195,13 @@ impl VectorApp {
         if self.bar.dragging {
             return;
         }
-        if fresh || self.bar.samples == 0 {
+        if self.bar.samples <= 1 && (following || !fresh) {
+            // The chat is still settling where it opened: its one measure follows the rows.
+            self.bar.samples = 1;
+            self.bar.span = visible;
+        } else if fresh {
             self.bar.samples = (self.bar.samples + 1).min(SPAN_SAMPLES);
             self.bar.span += (visible - self.bar.span) / self.bar.samples as f32;
-        } else if self.bar.samples == 1 && (visible - self.bar.span).abs() > 0.01 {
-            // The chat is still settling where it opened: its one measure follows the rows.
-            self.bar.span = visible;
         }
         self.bar.visible = visible;
         self.bar.size = (self.bar.span / total as f32).min(1.);

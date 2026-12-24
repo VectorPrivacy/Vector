@@ -1633,6 +1633,8 @@ pub struct Window {
     pub(crate) draw_count: u64,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
     shown_draw: Cell<u64>,
+    /// When each view's first keyed subtree goes out of date, and the wait for it.
+    keyed_due: FxHashMap<EntityId, (scheduler::Instant, Task<()>)>,
     /// How deep in keyed subtrees' own drawing this is, and the frames they asked for.
     pub(crate) keyed_depth: usize,
     pub(crate) keyed_asks: Cell<u64>,
@@ -2930,6 +2932,7 @@ impl Window {
             client_inset: None,
             image_cache_stack: Vec::new(),
             captured_hitbox: None,
+            keyed_due: FxHashMap::default(),
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -5642,6 +5645,21 @@ impl Window {
                 .rendered_entity_stack
                 .iter()
                 .any(|view| self.data_dirty.contains(view) && !(pure && Some(*view) == root))
+    }
+
+    /// Draws the view being drawn again at `due`, when a keyed subtree in it goes out of date.
+    pub(crate) fn redraw_when_due(&mut self, due: scheduler::Instant, cx: &mut App) {
+        let view = self.current_view();
+        let now = cx.background_executor().now();
+        if self.keyed_due.get(&view).is_some_and(|(at, _)| *at <= due && *at > now) {
+            return;
+        }
+        let timer = cx.background_executor().timer(due.saturating_duration_since(now));
+        let task = cx.spawn(async move |cx| {
+            timer.await;
+            cx.update(|cx| cx.notify_motion(view));
+        });
+        self.keyed_due.insert(view, (due, task));
     }
 
     /// Why [`Self::keyed_may_replay_if`] said no.
@@ -13768,6 +13786,28 @@ thread_local! {
 /// still loading, a window onto a long block): it draws afresh next frame rather than replay.
 pub fn keyed_volatile() {
     KEYED_VOLATILE.with(|v| v.set(v.get() + 1));
+}
+
+thread_local! {
+    static KEYED_FOR: Cell<Option<Duration>> = const { Cell::new(None) };
+}
+
+/// The keyed subtree being built shows something the clock changes (a "2m ago") that holds for
+/// `time`: it replays until then, and its view is drawn again when it is due.
+pub fn keyed_for(time: Duration) {
+    KEYED_FOR.with(|k| k.set(Some(k.get().map_or(time, |t| t.min(time)))));
+}
+
+/// Runs `f`, returning how long what it drew holds: [`keyed_for`]. What is drawn around it holds
+/// no longer.
+pub(crate) fn holding<R>(f: impl FnOnce() -> R) -> (R, Option<Duration>) {
+    let around = KEYED_FOR.with(|k| k.take());
+    let result = f();
+    let inside = KEYED_FOR.with(|k| k.replace(around));
+    if let Some(time) = inside {
+        keyed_for(time);
+    }
+    (result, inside)
 }
 
 thread_local! {

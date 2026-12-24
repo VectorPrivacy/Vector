@@ -1448,7 +1448,7 @@ pub fn thread_chip(store: &Store, p: &ForumPost, on: Rc<dyn Fn(&mut Window, &mut
                     div().when(k > 0, |d| d.ml(px(-6.))).rounded_full().border_2().border_color(c(0x111111)).child(crate::ui::avatar(store, n, 18.))
                 })))
                 .child(div().font_weight(if new { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).text_color(white_a(if new { 1. } else { 0.85 })).child(t::forum_replies(p.comments as i64)))
-                .child(div().text_color(white_a(0.4)).child(crate::data::time_ago(store.now_ms(), p.last_at)))
+                .child(div().text_color(white_a(0.4)).child(crate::data::time_ago_live(store.now_ms(), p.last_at)))
                 .when(new, |d| d.child(div().size(px(7.)).rounded_full().bg(c(ACCENT)))),
         )
         .into_any_element()
