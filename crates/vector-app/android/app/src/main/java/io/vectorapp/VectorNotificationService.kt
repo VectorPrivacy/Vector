@@ -170,6 +170,14 @@ class VectorNotificationService : Service() {
             manager.cancel(chatId.hashCode())
         }
 
+        /** The row shared by notifications without a chat, whose history is kept by its title. */
+        @JvmStatic
+        fun cancelGenericNotification(context: Context, title: String) {
+            chatMessageHistory.remove(title)
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.cancel(GENERIC_NOTIFICATION_ID)
+        }
+
         /** Every message notification and its history; the service's own row stays. */
         @JvmStatic
         fun cancelAllMessageNotifications(context: Context) {

@@ -13,7 +13,9 @@ use vector_core::{Message, STATE, VectorCore, db};
 use vector_media::services::native_notify;
 use vector_media::services::{NotificationData, strip_content_for_preview};
 
-static FOCUSED: AtomicBool = AtomicBool::new(true);
+// Android can start the client with no window (at boot, or by a push): nothing is in front until
+// one says so, or those notices are dropped as already seen.
+static FOCUSED: AtomicBool = AtomicBool::new(!cfg!(target_os = "android"));
 
 /// A game overlay is up. It takes the notices only while its game is in front.
 static GAME_OVERLAY: AtomicBool = AtomicBool::new(false);
@@ -378,6 +380,11 @@ pub async fn pushed(npub: &str, message_id: &str, text: String) {
     }
     let (name, avatar) = known_as(npub).await;
     let body = if text.is_empty() { crate::t::core_notify_sent_you_a_message().to_string() } else { text };
+    // A push late enough that the locked account's watch already spoke: its generic notice goes,
+    // and this one, which names the sender, takes its place.
+    if !dnd() {
+        crate::android::background_sync::cancel_generic_notification_jni(&crate::t::notify_new_message());
+    }
     show(NotificationData::direct_message(name, body, avatar, npub.to_string()));
 }
 

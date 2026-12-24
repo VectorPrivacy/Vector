@@ -102,6 +102,20 @@ pub fn cancel_notification_jni(chat_id: &str) {
     });
 }
 
+/// The notification that names no chat, and the lines it has gathered under `title`.
+pub fn cancel_generic_notification_jni(title: &str) {
+    with_service("cancel generic", |env, class, context| {
+        let title = env.new_string(title)?;
+        env.call_static_method(
+            class,
+            "cancelGenericNotification",
+            "(Landroid/content/Context;Ljava/lang/String;)V",
+            &[JValue::Object(context), JValue::Object(&title)],
+        )
+        .map(drop)
+    });
+}
+
 /// Every message notification, for an account leaving the phone's screen.
 pub fn cancel_all_message_notifications_jni() {
     with_service("cancel all", |env, class, context| {
