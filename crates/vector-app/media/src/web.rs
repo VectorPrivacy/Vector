@@ -1000,6 +1000,10 @@ pub mod calls {
         }
 
         pub fn mic_test_stop() {}
+
+        pub fn mic_test_level() -> Option<f32> {
+            None
+        }
     }
 }
 
