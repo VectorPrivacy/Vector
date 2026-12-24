@@ -727,6 +727,7 @@ enum PopupAct {
     CopyLogs,
     /// The keystore no longer opens this account: start it afresh, or try again (cancel).
     DeviceKeyLost(String),
+    DeviceKeyUnreachable,
     /// The offer of Run in Background after sign-in.
     #[cfg(target_os = "android")]
     Background,
@@ -3933,6 +3934,15 @@ impl VectorApp {
                             p.cancel = Some(t::dialog_cancel());
                             this.popup = Some((p, PopupAct::CopyLogs));
                         }
+                    }
+                    Err(e) if vector_core::device_key::is_unreachable(&e) => {
+                        log::error!("unlock failed: {e}");
+                        this.show_login(None, window, cx);
+                        let mut p = kit::Popup::notice(t::login_device_key_lost());
+                        p.icon = None;
+                        p.text = Some(t::login_device_keychain_unreachable_text());
+                        p.confirm = t::login_device_key_lost_retry();
+                        this.popup = Some((p, PopupAct::DeviceKeyUnreachable));
                     }
                     Err(e) if vector_core::device_key::is_key_lost(&e) => {
                         log::error!("unlock failed: {e}");
@@ -7857,6 +7867,9 @@ impl VectorApp {
             }
             return;
         }
+        if let PopupAct::DeviceKeyUnreachable = act {
+            return if yes { self.reboot(window, cx) } else {};
+        }
         if let PopupAct::DeviceKeyLost(npub) = act {
             if !yes {
                 return self.reboot(window, cx);
@@ -7892,7 +7905,7 @@ impl VectorApp {
         match act {
             PopupAct::Notice | PopupAct::LogoutUnsecured => {}
             PopupAct::CopyLogs => self.copy_logs(cx),
-            PopupAct::DeviceKeyLost(_) => {}
+            PopupAct::DeviceKeyLost(_) | PopupAct::DeviceKeyUnreachable => {}
             #[cfg(target_os = "android")]
             PopupAct::Background => {}
             #[cfg(any(target_os = "android", target_family = "wasm"))]
