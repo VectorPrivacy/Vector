@@ -22,7 +22,7 @@ android-call-unmute = Némítás feloldása
 
 android-call-ongoing = Hívásban
 
-android-call-return = Koppints a Vectorhoz való visszatéréshez
+android-call-return = Koppints ide, hogy visszatérj a Vectorba
 
 android-call-leave = Kilépés
 
@@ -32,11 +32,11 @@ android-notify-me = Én
 
 android-notify-reply = Válasz
 
-android-notify-mark-read = Olvasottnak jelölés
+android-notify-mark-read = Olvasott
 
-android-service-listening = Üzenetek figyelése
+android-service-listening = Várjuk az üzeneteket
 
-android-service-tagline-watch = Résen vagyunk
+android-service-tagline-watch = Rajta tartjuk a szemünket
 
 android-service-tagline-miss = Semmiről nem maradsz le
 
@@ -52,7 +52,7 @@ android-channel-missed-about = Hívások, amelyeket nem vettél fel
 
 android-channel-calls = Hívások
 
-android-channel-calls-about = Hívás közben látható
+android-channel-calls-about = Hívás közben jelenik meg
 
 android-channel-messages = Üzenetek
 
@@ -60,9 +60,9 @@ android-channel-messages-about = Értesítések új üzenetekről
 
 android-channel-service = Háttérszolgáltatás
 
-android-channel-service-about = Kapcsolatban tartja a Vectort a valós idejű üzenetekhez
+android-channel-service-about = Fenntartja a kapcsolatot, hogy az üzenetek azonnal megérkezzenek
 
-android-open-with = Megnyitás ezzel
+android-open-with = Megnyitás ezzel:
 
 android-share = Megosztás
 
@@ -70,14 +70,16 @@ android-biometric-use = Biometrikus azonosítás használata
 
 android-biometric-screen-lock = Képernyőzár használata
 
-android-biometric-enable = Biometrikus feloldás engedélyezése
+android-biometric-enable = Biometrikus feloldás bekapcsolása
 
 android-biometric-unlock = Vector feloldása
 
-android-miniapp-exit = Mini App bezárása
+android-miniapp-exit = Miniapp bezárása
+android-miniapp-overlay = Átfedés megnyitása
+android-miniapp-reply = Koppints a válaszhoz
 
-android-miniapp-resume = Vissza a Mini Apphoz
+android-miniapp-resume = Vissza a miniapphoz
 
-android-miniapp-crashed = A Mini App váratlanul leállt
+android-miniapp-crashed = A miniapp váratlanul leállt
 
 android-player-crashed = A lejátszó váratlanul leállt

@@ -7,26 +7,27 @@ dialog-confirm = Onayla
 dialog-cancel = İptal
 dialog-close = Kapat
 dialog-open = Aç
-dialog-rename = Yeniden Adlandır
+dialog-rename = Yeniden adlandır
 dialog-save = Kaydet
+dialog-shift-skip = İpucu: Bu onayı atlamak için tıklarken Shift tuşunu basılı tut.
 
 ## The window's title bar
 
-window-minimize = Simge Durumuna Küçült
-window-restore = Önceki Boyut
-window-maximize = Ekranı Kapla
+window-minimize = Küçült
+window-restore = Önceki boyut
+window-maximize = Büyüt
 window-close = Kapat
 help = Yardım
 
 a11y-web-enable = Ekran okuyucu desteğini etkinleştir
 
-backend-stopped = Arka uç durdu
+backend-stopped = Uygulamanın arka plan işlemi durdu
 
 copied = Kopyalandı
-copied-link = Bağlantı Kopyalandı
-copied-clipboard = Panoya Kopyalandı
-copied-app-link = Uygulama Bağlantısı Kopyalandı
-copy-link = Bağlantıyı Kopyala
+copied-link = Bağlantı kopyalandı
+copied-clipboard = Panoya kopyalandı
+copied-app-link = Uygulama bağlantısı kopyalandı
+copy-link = Bağlantıyı kopyala
 save-failed = Kaydedilemedi
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
@@ -35,16 +36,16 @@ cancelled = İptal edildi
 
 search = Ara
 
-copy-id-message = Mesaj Kimliğini Kopyala
-    .done = Mesaj Kimliği Kopyalandı
-copy-id-user = Kullanıcı Kimliğini Kopyala
-    .done = Kullanıcı Kimliği Kopyalandı
-copy-id-role = Rol Kimliğini Kopyala
-    .done = Rol Kimliği Kopyalandı
-copy-id-community = Topluluk Kimliğini Kopyala
-    .done = Topluluk Kimliği Kopyalandı
-copy-id-channel = Kanal Kimliğini Kopyala
-    .done = Kanal Kimliği Kopyalandı
+copy-id-message = Mesaj kimliğini kopyala
+    .done = Mesaj kimliği kopyalandı
+copy-id-user = Kullanıcı kimliğini kopyala
+    .done = Kullanıcı kimliği kopyalandı
+copy-id-role = Rol kimliğini kopyala
+    .done = Rol kimliği kopyalandı
+copy-id-community = Topluluk kimliğini kopyala
+    .done = Topluluk kimliği kopyalandı
+copy-id-channel = Kanal kimliğini kopyala
+    .done = Kanal kimliği kopyalandı
 
 ## Lengths of time, for choices like a timeout's
 
@@ -69,11 +70,11 @@ time-weeks = { $count ->
    *[other] { $count } hafta
 }
 
-countdown-days = { $days }g { $hours }sa
-countdown-hours = { $hours }sa { $minutes }dk
+countdown-days = { $days } g { $hours } sa
+countdown-hours = { $hours } sa { $minutes } dk
 
-main-menu-pin = Ana Menüye Sabitle
-main-menu-unpin = Sabitlemeyi Kaldır
+main-menu-pin = Ana menüye sabitle
+main-menu-unpin = Sabitlemeyi kaldır
 
 percent = %{ $value }
 
@@ -83,5 +84,8 @@ community-unnamed = Topluluk
 
 picker-filter-images = Görseller
 picker-filter-image = Görsel
-picker-filter-audio = Ses Dosyaları
+picker-filter-audio = Ses dosyaları
+picker-filter-program = Programlar
 picker-filter-files = Dosyalar
+select-search = Ara
+select-no-match = Eşleşen yok

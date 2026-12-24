@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Liitteen tiedostotyyppi tunnisteen mukaan. Kielten ja tuotteiden nimet pysyvät yleensä sellaisinaan.
 
 file-type-picture = Kuva
@@ -74,7 +75,7 @@ file-type-rpm-package = RPM-paketti
 file-type-android-package = Android-paketti
 file-type-ios-app = iOS-sovellus
 file-type-java-archive = Java-arkisto
-file-type-web-archive = Verkkoarkisto
+file-type-web-archive = Web-arkisto
 file-type-enterprise-archive = Enterprise-arkisto
 file-type-3d-object = 3D-objekti
 file-type-autodesk-fbx = Autodesk FBX
@@ -114,8 +115,8 @@ file-type-java = Java
 file-type-kotlin = Kotlin
 file-type-cpp = C++
 file-type-c = C
-file-type-header-file = Otsikkotiedosto
-file-type-cpp-header = C++-otsikko
+file-type-header-file = Otsaketiedosto
+file-type-cpp-header = C++-otsaketiedosto
 file-type-c-sharp = C#
 file-type-ruby = Ruby
 file-type-php = PHP
@@ -178,6 +179,6 @@ file-type-embedded-opentype = Embedded OpenType
 file-type-calendar-file = Kalenteritiedosto
 file-type-vcard-contact = vCard-yhteystieto
 file-type-torrent-file = Torrent-tiedosto
-file-type-mini-app = Mini App
+file-type-mini-app = Minisovellus
 file-type-unknown-file = Tuntematon tiedosto
 file-type-attachment = Liite

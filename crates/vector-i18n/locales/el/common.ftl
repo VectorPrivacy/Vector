@@ -13,6 +13,7 @@ dialog-open = Άνοιγμα
 dialog-rename = Μετονομασία
 
 dialog-save = Αποθήκευση
+dialog-shift-skip = Συμβουλή: κράτα πατημένο το Shift στο κλικ για να μη σε ξαναρωτήσουμε.
 
 window-minimize = Ελαχιστοποίηση
 
@@ -24,9 +25,9 @@ window-close = Κλείσιμο
 
 help = Βοήθεια
 
-a11y-web-enable = Ενεργοποίηση υποστήριξης αναγνώστη οθόνης
+a11y-web-enable = Υποστήριξη αναγνώστη οθόνης
 
-backend-stopped = Το backend σταμάτησε
+backend-stopped = Η μηχανή του Vector σταμάτησε
 
 copied = Αντιγράφηκε
 
@@ -90,7 +91,7 @@ countdown-days = { $days }ημ { $hours }ω
 
 countdown-hours = { $hours }ω { $minutes }λ
 
-main-menu-pin = Καρφίτσωμα στο Κύριο μενού
+main-menu-pin = Καρφίτσωμα στο κύριο μενού
 
 main-menu-unpin = Ξεκαρφίτσωμα
 
@@ -105,5 +106,8 @@ picker-filter-images = Εικόνες
 picker-filter-image = Εικόνα
 
 picker-filter-audio = Αρχεία ήχου
+picker-filter-program = Προγράμματα
 
 picker-filter-files = Αρχεία
+select-search = Αναζήτηση
+select-no-match = Δεν βρέθηκε τίποτα

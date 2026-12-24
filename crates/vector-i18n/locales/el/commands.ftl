@@ -1,32 +1,36 @@
 ### el: machine-drafted, awaiting review by native speakers.
 
-command-text-arg = Το μήνυμα προς χρωματισμό ({ $colour })
+command-text-arg = Το μήνυμα που θα χρωματιστεί ({ $colour })
 
-command-message-arg = Τι να λεχθεί πριν από αυτό
+command-message-arg = Τι θα γραφτεί πριν από αυτό
 
-command-rainbow = Στείλτε το μήνυμά σας σε χρώματα ουράνιου τόξου ({ $colours })
+command-rainbow = Στείλε το μήνυμά σου στα χρώματα του ουράνιου τόξου ({ $colours })
 
-command-gradient = Κάντε το μήνυμά σας να περνά από ένα χρώμα ({ $colour }) σε ένα άλλο
+command-gradient = Κάνε το μήνυμά σου να αλλάζει σταδιακά χρώμα ({ $colour })
 
-command-gradient-from = Το χρώμα ({ $colour }) εκκίνησης: όνομα ή #hex
+command-gradient-from = Το αρχικό χρώμα ({ $colour }): όνομα ή #hex
 
-command-gradient-to = Το χρώμα ({ $colour }) λήξης: όνομα ή #hex
+command-gradient-to = Το τελικό χρώμα ({ $colour }): όνομα ή #hex
 
-command-colour = Στείλτε το μήνυμά σας σε ένα χρώμα ({ $colour })
+command-colour = Στείλε το μήνυμά σου σε ένα χρώμα ({ $colour })
 
 command-colour-arg = Το χρώμα ({ $colour }): όνομα ή #hex
 
-command-time = Μια ώρα που όλοι βλέπουν στη δική τους ζώνη
+command-time = Μια ώρα που ο καθένας βλέπει στη δική του ζώνη
 
-command-time-arg = Όπως “friday 8pm” ή “in 2 hours”
+command-time-arg = Για παράδειγμα «friday 8pm» ή «in 2 hours»
 
-command-face = Προσθέστε { $face } στο μήνυμά σας
+command-face = Πρόσθεσε { $face } στο μήνυμά σου
 
-command-coinflip = Ρίξτε ένα νόμισμα: κορώνα ή γράμματα
+command-coinflip = Στρίψε ένα νόμισμα: κορώνα ή γράμματα
 
-command-coinflip-heads = 🪙 Ρίψη νομίσματος: **Κορώνα**
+command-coinflip-heads = 🪙 Κορώνα ή γράμματα: **Κορώνα**
 
-command-coinflip-tails = 🪙 Ρίψη νομίσματος: **Γράμματα**
+command-coinflip-tails = 🪙 Κορώνα ή γράμματα: **Γράμματα**
+command-translate = Μετάφρασε το μήνυμά σου και διόρθωσέ το πριν το στείλεις
+command-translate-language = Γλώσσα ή ο κωδικός της, π.χ. «ja» ή «Γερμανικά»
+command-translate-text = Τι θα μεταφραστεί
+command-translate-unknown = /translate: το Vector δεν μεταφράζει σε «{ $language }»
 
 command-arg-too-long = Το «{ $name }» είναι πολύ μεγάλο (έως 1024 χαρακτήρες)
 
@@ -42,21 +46,21 @@ command-arg-choice = Το «{ $name }» πρέπει να είναι ένα απ
 
 command-arg-colour = Το «{ $name }» πρέπει να είναι όνομα χρώματος ({ $colour }) ή #hex
 
-command-arg-missing = Λείπει το απαιτούμενο όρισμα «{ $name }»
+command-arg-missing = Λείπει το υποχρεωτικό «{ $name }»
 
-command-unclosed-quote = Ανοιχτά εισαγωγικά στο /{ $command }
+command-unclosed-quote = Δεν έκλεισαν τα εισαγωγικά στο /{ $command }
 
 command-error = /{ $command }: { $error }
 
 command-loading-bots = { $count ->
     [one] Φόρτωση { $count } bot…
-   *[other] Φόρτωση { $count } bots…
+   *[other] Φόρτωση { $count } bot…
 }
 
-command-finding-bots = Αναζήτηση bots…
+command-finding-bots = Αναζήτηση bot…
 
 command-recent = Πρόσφατα
 
-command-checking-updates = Έλεγχος για ενημερώσεις
+command-checking-updates = Έλεγχος ενημερώσεων
 
 command-using = Χρήση του <b>{ $command }</b> με <bot>{ $bot }</bot>

@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Useilla näytöillä jaetut sanat ja rivit.
 
 ## Ponnahdusikkunoiden painikkeet
@@ -9,11 +10,12 @@ dialog-close = Sulje
 dialog-open = Avaa
 dialog-rename = Nimeä uudelleen
 dialog-save = Tallenna
+dialog-shift-skip = Vinkki: ohitat tämän vahvistuksen pitämällä Shiftiä painettuna, kun napsautat.
 
 ## Ikkunan otsikkopalkki
 
 window-minimize = Pienennä
-window-restore = Palauta
+window-restore = Palauta koko
 window-maximize = Suurenna
 window-close = Sulje
 help = Ohje
@@ -24,16 +26,16 @@ a11y-web-enable = Ota ruudunlukijatuki käyttöön
 
 ## Näytetään, kun toiminnon vastausta ei koskaan tullut, koska sovelluksen taustaosa pysähtyi
 
-backend-stopped = Tausta pysähtyi
+backend-stopped = Taustaprosessi pysähtyi
 
 ## Ilmoitukset, kun jotain on leikepöydällä
 
 copied = Kopioitu
 copied-link = Linkki kopioitu
 copied-clipboard = Kopioitu leikepöydälle
-copied-app-link = Sovelluslinkki kopioitu
+copied-app-link = Sovelluksen linkki kopioitu
 copy-link = Kopioi linkki
-save-failed = Tallennus epäonnistui
+save-failed = Tallentaminen ei onnistunut
 
 ## Latauksen edistyminen
 
@@ -110,4 +112,7 @@ community-unnamed = Yhteisö
 picker-filter-images = Kuvat
 picker-filter-image = Kuva
 picker-filter-audio = Äänitiedostot
+picker-filter-program = Ohjelmat
 picker-filter-files = Tiedostot
+select-search = Hae
+select-no-match = Ei osumia

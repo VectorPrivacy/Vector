@@ -8,11 +8,11 @@ daterange-last-7 = Elmúlt 7 nap
 
 daterange-last-30 = Elmúlt 30 nap
 
-daterange-this-month = Ez a hónap
+daterange-this-month = Ebben a hónapban
 
-daterange-last-month = Előző hónap
+daterange-last-month = Múlt hónapban
 
-daterange-this-year = Ez az év
+daterange-this-year = Idén
 
 daterange-any = Bármikor
 

@@ -4,35 +4,35 @@ upload-cancelled = Feltöltés megszakítva
 
 upload-open-routing = Útválasztás megnyitása
 
-upload-compression-failed = A tömörítés nem sikerült
+upload-compression-failed = Nem sikerült tömöríteni
 
-upload-no-server-title = Egy médiaszerver sem fogadja el ezt a fájlt
+upload-no-server-title = Egyik médiaszerver sem fogadja el ezt a fájlt
 
-upload-no-server-text = A fájl mérete <b>{ $size }</b>.{ $reasons }<br><br>Csökkentsd a fájl méretét, vagy adj hozzá szervert itt: Beállítások → Hálózat.
+upload-no-server-text = A fájl mérete <b>{ $size }</b>.{ $reasons }<br><br>Csökkentsd a méretét, vagy adj hozzá egy szervert itt: Beállítások → Hálózat.
 
-upload-no-server-accepted = Egy médiaszerver sem fogadta el a fájlt
+upload-no-server-accepted = Egyik médiaszerver sem fogadta el a fájlt
 
-upload-servers-hint = A médiaszervereid itt vannak: Beállítások → Hálózat.
+upload-servers-hint = A médiaszervereidet itt találod: Beállítások → Hálózat.
 
-upload-net-i2p-only = Az „Csak I2P” be van kapcsolva
+upload-net-i2p-only = A „Csak I2P” be van kapcsolva
 
-upload-net-other = Másik hálózat szükséges
+upload-net-other = Másik hálózat kell hozzá
 
 upload-net-changed = A hálózat megváltozott
 
-upload-net-missing = A hálózat nincs ebben a buildben
+upload-net-missing = Ez a hálózat nincs benne ebben a verzióban
 
 upload-net-connecting = Még nincs kapcsolat
 
-upload-allowance = A feltöltési keret elfogyott
+upload-allowance = Elfogyott a feltöltési kereted
 
-upload-storage-full = A tárhely megtelt
+upload-storage-full = Megtelt a tárhely
 
 upload-too-large = A fájl túl nagy
 
-upload-bad-type = A fájltípus nem támogatott
+upload-bad-type = Ez a fájltípus nem támogatott
 
-upload-unknown-account = A médiaszerver nem ismeri fel a fiókodat
+upload-unknown-account = A médiaszerver nem ismeri a fiókodat
 
 upload-clock = Ellenőrizd az eszköz óráját
 
@@ -44,9 +44,9 @@ upload-unreachable = A médiaszerver nem érhető el
 
 upload-no-server = Nincs beállítva médiaszerver
 
-upload-failed = A fájl küldése nem sikerült
+upload-failed = Nem sikerült elküldeni a fájlt
 
-upload-failed-text = A Vector nem tudta elküldeni ezt a fájlt. Ellenőrizd a kapcsolatot, és próbáld újra, vagy válassz másik fájlt.
+upload-failed-text = A Vector nem tudta elküldeni ezt a fájlt. Ellenőrizd az internetkapcsolatot, és próbáld újra, vagy válassz másik fájlt.
 
 file-stage-encrypting = Titkosítás
 

@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Viesteihin kirjoitetut ajat, näytetään kunkin lukijan omalla aikavyöhykkeellä.
 
 ## Kuinka kaukana aika on
@@ -43,6 +44,10 @@ time-ago-days = { $count ->
     [one] { $count } päivä sitten
    *[other] { $count } päivää sitten
 }
+time-ago-weeks = { $count ->
+    [one] { $count } viikko sitten
+   *[other] { $count } viikkoa sitten
+}
 time-ago-months = { $count ->
     [one] { $count } kuukausi sitten
    *[other] { $count } kuukautta sitten
@@ -60,11 +65,11 @@ time-date-at-zone = { $date } klo { $time } { $zone }
 ## Viestikentän aikavalitsin
 
 time-picker-title = Aika
-time-picker-hint = Kokeile “tomorrow 5pm”, “next monday”, “dec 25” tai “in 2 hours”
+time-picker-hint = Kirjoita englanniksi, esim. ”tomorrow 5pm”, ”next monday”, ”dec 25” tai ”in 2 hours”
 time-style-countdown = Lähtölaskenta
 time-style-since = Kulunut aika
 time-style-time = Aika
 time-style-date = Päivämäärä
 time-style-date-time = Päivämäärä ja aika
-time-suggest-countdown = Tee siitä lähtölaskenta: { $when }
-time-suggest-local = Näytä kaikille heidän ajassaan: { $when }
+time-suggest-countdown = Muuta lähtölaskennaksi: { $when }
+time-suggest-local = Näytä kaikille heidän omassa ajassaan: { $when }

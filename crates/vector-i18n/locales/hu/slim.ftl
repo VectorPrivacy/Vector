@@ -24,23 +24,23 @@ slim-hide-communities = Közösségek elrejtése
 
 slim-show-communities = Közösségek megjelenítése
 
-slim-communities-empty = Itt jelennek meg a közösségek, amelyekhez csatlakozol.
+slim-communities-empty = Itt lesznek a közösségek, amelyekbe belépsz.
 
 slim-invite = Meghívás
 
 slim-moderate = Moderálás
 
 slim-raid-flagged = { $count ->
-    [one] { $count } fiók raidként megjelölve
-   *[other] { $count } fiók raidként megjelölve
+    [one] { $count } gyanús fiók, valószínűleg raid
+   *[other] { $count } gyanús fiók, valószínűleg raid
 }
 
 slim-leave = Kilépés
 
 slim-muted = Némítva
 
-slim-notify = Értesítés
+slim-notify = Értesítések
 
-slim-settings-danger = Visszafordíthatatlan műveletek
+slim-settings-danger = Végleges műveletek
 
-slim-settings-update-pending = Frissítés függőben
+slim-settings-update-pending = Frissítésre vár

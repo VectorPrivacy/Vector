@@ -1,33 +1,38 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-settings-page-keybinds = Billentyűparancsok
+settings-page-keybinds = Gyorsbillentyűk
 
 settings-section-keybinds = Gyorsbillentyűk
-    .keys = gyorsbillentyűk billentyűparancsok billentyűk hozzárendelés parancs discord puska
+    .keys = gyorsbillentyűk billentyűparancsok billentyűkombinációk hotkey keybind bind discord puska
 
-keys-hint = Kattints egy parancsra, majd nyomd le a kívánt billentyűket. Az Esc megszakítja. Ha egy csevegésben betűt kezdesz gépelni, az is az üzenetmezőbe ugrik.
+keys-hint = Kattints egy gyorsbillentyűre, majd nyomd le a kívánt billentyűket. Az Esc megszakítja. Ha egy csevegésben bárhol gépelni kezdesz, a kurzor az üzenetmezőbe ugrik.
 
-keys-press = Nyomj billentyűket…
-keys-search = Parancsok keresése
-keys-no-match = Nincs egyező parancs.
+keys-press = Nyomd le a billentyűket…
+keys-search = Gyorsbillentyűk keresése
+keys-no-match = Nincs találat.
 
 keys-unbound = Nincs beállítva
 
-keys-clear = Parancs eltávolítása
+keys-clear = Gyorsbillentyű eltávolítása
 
 keys-reset = Alapértelmezett visszaállítása
 
-keys-reset-all = Mind alapértelmezettre
+keys-reset-all = Összes alaphelyzetbe állítása
 
 keys-show-sheet = Puska megjelenítése
 
 keys-replace = Csere
 
-keys-conflict = A(z) { $chord } már ehhez tartozik: „{ $action }”. Ha lecseréled, ennek nem marad parancsa.
+keys-conflict = { $chord }: ezt már használja a „{ $action }” művelet. Ha lecseréled, annak nem marad gyorsbillentyűje.
+keys-taken = { $chord }: ezt az asztali környezeted már használja erre: „{ $action }”. Válassz másik gyorsbillentyűt.
+keys-taken-app = { $chord }: ezt már egy másik alkalmazás használja. Válassz másik gyorsbillentyűt.
+keys-unavailable = { $chord }: ezt az asztali környezeted Wayland-játékok felett nem adja át a Vectornak. Válassz másikat.
+keys-taken-title = Az átfedés gyorsbillentyűje nem használható
 
-keys-refused-plain = A parancshoz egy módosítóbillentyűt kell lenyomva tartani, például Ctrl, Alt vagy Shift, hogy ne zavarja a gépelést. Az Esc és a funkcióbillentyűk önmagukban is működnek.
+keys-refused-plain = A gyorsbillentyűhöz módosítóbillentyű is kell, például Ctrl, Alt vagy Shift, különben zavarná a gépelést. Az Esc és a funkcióbillentyűk önmagukban is működnek.
+keys-refused-plain-game = Az átfedés gyorsbillentyűjéhez módosítóbillentyű is kell, például Ctrl, Alt vagy Shift, hogy sose zavarja a játékot. A funkcióbillentyűk önmagukban is működnek.
 
-keys-refused-reserved = A(z) { $chord } az üzenetmező szövegszerkesztéséhez van fenntartva.
+keys-refused-reserved = { $chord }: ez az üzenetmezőben a szöveg szerkesztésére van fenntartva.
 
 keys-sheet-title = Gyorsbillentyűk
 
@@ -40,6 +45,10 @@ keys-group-messages = Csevegés
 keys-group-voice = Hang és hívások
 
 keys-group-app = Alkalmazás
+keys-group-game = Játékon belüli átfedés
+keys-game-summon = Átfedés megnyitása vagy bezárása
+keys-game-clip = Klip mentése az utolsó pillanatokról
+keys-game-shot = Képernyőkép készítése a játékról
 
 keys-quick-switcher = Gyorsváltó
 
@@ -73,11 +82,11 @@ keys-focus-composer = Ugrás az üzenetmezőbe
 
 keys-upload-file = Fájl csatolása
 
-keys-emoji-picker = Emojiválasztó be/ki
+keys-emoji-picker = Emojiválasztó megnyitása/bezárása
 
-keys-toggle-members = Taglista be/ki
+keys-toggle-members = Taglista megjelenítése/elrejtése
 
-keys-toggle-pins = Kitűzött üzenetek be/ki
+keys-toggle-pins = Kitűzött üzenetek megjelenítése/elrejtése
 
 keys-new-chat = Új csevegés indítása
 

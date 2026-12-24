@@ -1,10 +1,10 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-community-hide-banner = Banner elrejtése
+community-hide-banner = Szalagkép elrejtése
 
-community-show-banner = Banner megjelenítése
+community-show-banner = Szalagkép megjelenítése
 
-community-invite = Emberek meghívása
+community-invite = Mások meghívása
 
 community-nickname = Becenév módosítása
 
@@ -12,7 +12,7 @@ community-settings = Közösség beállításai
 
 community-moderation = Moderálás
 
-community-flagged = { $count } megjelölve
+community-flagged = { $count } gyanús
 
 community-delete = Közösség törlése
 
@@ -26,73 +26,73 @@ channel-menu-delete-category = Kategória törlése
 
 community-delete-title = Törlöd ezt a közösséget?
 
-community-delete-text = Ez véglegesen megszünteti a(z) „<b>{ $name }</b>” közösséget mindenki számára, veled együtt. Új üzenet nem küldhető, és senki sem csatlakozhat újra. Az emberek továbbra is törölhetik a saját korábbi üzeneteiket. Ez nem vonható vissza.<br><br>A megerősítéshez írd be a közösség nevét:
+community-delete-text = Ezzel véglegesen megszünteted ezt a közösséget mindenkinek, magadnak is: „<b>{ $name }</b>”. Senki sem küldhet új üzenetet, és senki sem léphet vissza. A saját korábbi üzeneteit továbbra is mindenki törölheti. Ez nem vonható vissza.<br><br>A megerősítéshez írd be a közösség nevét:
 
-community-leave-text = Kilépsz innen: „<b>{ $name }</b>”? Az újracsatlakozáshoz új meghívó kell.
+community-leave-text = Kilépsz innen: „<b>{ $name }</b>”? A visszalépéshez új meghívóra lesz szükséged.
 
 community-departed-title = Kilépett tag
 
-community-departed-text = Kilépett vagy eltávolították, mégis posztol. Ez gyanús lehet, tartsd rajta a szemed.
+community-departed-text = Kilépett vagy eltávolították, mégis küld üzeneteket. Ez gyanús lehet, figyelj rá.
 
 community-unannounced-title = Be nem jelentett tag
 
-community-unannounced-text = Csatlakozott és posztol, de soha nem tett közzé csatlakozási eseményt. Ez gyanús lehet, tartsd rajta a szemed.
+community-unannounced-text = Úgy lépett be és küld üzeneteket, hogy a belépését sosem jelentette be. Ez gyanús lehet, figyelj rá.
 
 community-private-channel = privát csatorna
 
 community-name-placeholder = Közösség neve
 
-community-description-placeholder = Mondd el, mi hozza össze az embereket
+community-description-placeholder = Írd le, mi hozza össze az embereket
 
 community-nickname-title = Becenév módosítása
 
-community-nickname-title-other = { $name } becenevének módosítása
+community-nickname-title-other = Becenév módosítása: { $name }
 
 community-nickname-placeholder = Becenév
 
-community-nickname-text-mine = A közösség minden tagja látja. Hagyd üresen, hogy a saját neveddel szerepelj.
+community-nickname-text-mine = A közösségben mindenki látja. Ha üresen hagyod, a saját neveden szerepelsz.
 
-community-nickname-text-theirs = A közösség minden tagja látja. Hagyd üresen, hogy a saját nevével szerepeljen.
+community-nickname-text-theirs = A közösségben mindenki látja. Ha üresen hagyod, a saját nevén szerepel.
 
-community-nickname-failed = A becenév beállítása nem sikerült
+community-nickname-failed = Nem sikerült beállítani a becenevet
 
 community-invalid-invite = Érvénytelen meghívó
 
-community-invalid-invite-text = Ezt a meghívó linket nem sikerült betölteni.
+community-invalid-invite-text = Nem sikerült betölteni ezt a meghívólinket.
 
-community-invalid-invite-why = Ezt a meghívó linket nem sikerült betölteni.
+community-invalid-invite-why = Ezt a meghívólinket nem sikerült betölteni.
 
     { $error }
 
 community-invite-loading = Közösségi meghívó betöltése…
 
-community-join-title = Csatlakozol ide: { $name }?
+community-join-title = Belépsz ide: { $name }?
 
-community-join-text = Meghívtak, hogy csatlakozz ide: { $name }.
+community-join-text = Meghívtak ebbe a közösségbe: { $name }.
 
-community-joining = Csatlakozás ide: { $name }…
+community-joining = Belépés ide: { $name }…
 
-community-join-failed = A csatlakozás nem sikerült
+community-join-failed = Nem sikerült belépni
 
-community-join-refused = Nem sikerült csatlakozni
+community-join-refused = Nem sikerült belépni
 
 community-removed-by-admin = Egy admin eltávolított ebből a közösségből
 
-community-move-failed = Az áthelyezés nem sikerült
+community-move-failed = Nem sikerült áthelyezni
 
 go-broken = Ez a link hibás
 
 go-not-member = Nem vagy tagja ennek a közösségnek
 
-go-channel-unavailable = Ez a csatorna nem érhető el számodra
+go-channel-unavailable = Ehhez a csatornához nincs hozzáférésed
 
 go-message-deleted = Ezt az üzenetet törölték
 
-go-message-not-yet = Ez az üzenet még nincs ezen az eszközön
+go-message-not-yet = Ez az üzenet még nem érkezett meg erre az eszközre
 
-go-message-missing = Ez az üzenet nincs ezen az eszközön
+go-message-missing = Ez az üzenet nincs meg ezen az eszközön
 
-community-channel-invite = Emberek meghívása
+community-channel-invite = Mások meghívása
 
 community-channel-edit = Csatorna szerkesztése
 
@@ -123,13 +123,13 @@ community-owner = Tulajdonos
 
 community-bot = Bot
 
-community-departed = Kilépés után is posztol
+community-departed = Kilépése után is küld üzeneteket
 
-community-unannounced = Soha nem jelentette be a csatlakozást
+community-unannounced = Nem jelentette be a belépését
 
 community-members-loading = Tagok betöltése…
 
-community-members-quiet = Még senki sem szólalt meg. A tagok itt jelennek meg, ha posztolnak.
+community-members-quiet = Még senki sem írt. A tagok akkor jelennek meg itt, ha küldenek valamit.
 
 community-members-no-matches = Nincs találat.
 
@@ -145,7 +145,7 @@ community-invite-owner = Tulajdonos
 
 community-invite-sent = Elküldve
 
-community-invite-received = Megkapva
+community-invite-received = Érkezett
 
 community-invite-expires = Lejár
 
@@ -157,13 +157,13 @@ community-not-found = A közösség nem található
 
 community-unknown-channel = Ismeretlen közösségi csatorna
 
-community-channel-not-found = A csatorna nem található a közösségben
+community-channel-not-found = Ez a csatorna nem található a közösségben
 
-community-channel-needs-name = A csatornának nevet kell adni
+community-channel-needs-name = Adj nevet a csatornának
 
-community-no-relays = Nincs elérhető relé a közösség tárolásához
+community-no-relays = Nincs elérhető relé, amely tárolná a közösséget
 
-community-no-media-servers = Nincs beállítva Blossom szerver.
+community-no-media-servers = Nincs beállítva Blossom-szerver.
 
 community-first-channel = A közösség első csatornája nem törölhető
 
@@ -171,4 +171,4 @@ community-empty-attachment = Üres melléklet
 
 community-signer-unavailable = Az aláíró nem érhető el: { $error }
 
-community-upload-failed = A feltöltés nem sikerült: { $error }
+community-upload-failed = Nem sikerült feltölteni: { $error }

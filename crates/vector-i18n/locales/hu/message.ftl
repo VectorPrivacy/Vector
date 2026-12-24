@@ -28,7 +28,7 @@ msg-copy-kind = { $kind } másolása
 
 msg-copy-file = Fájl másolása
 
-msg-save-kind = { $kind } mentése
+msg-save-kind = Mentés ({ $kind })
 
 msg-save-file = Fájl mentése
 
@@ -50,37 +50,37 @@ msg-file-copied-private = Fájl másolva: illeszd be bárhol a Vectorban
 
 msg-delete-title = Törlöd ezt az üzenetet?
 
-msg-delete-text = Biztosan törölni szeretnéd ezt az üzenetet?
+msg-delete-text = Biztosan törlöd ezt az üzenetet?
 
 msg-delete-limited-title = Korlátozott törlés
 
-msg-delete-limited-file = Ez az üzenet nem távolítható el teljesen a relékről, mert az aláírókulcs nincs ezen az eszközön (másik eszközről lett küldve, vagy a törlés támogatása előtti).<br><br>Ezeket még megtehetjük:<br><b>A csatolt fájl törlése</b> a tárhelyszerverről.<br><b>Más Vector-felhasználók értesítése</b>, hogy dobják az üzenetet.<br><br>Folytatod?
+msg-delete-limited-file = Ezt az üzenetet nem lehet teljesen törölni a relékről, mert az aláíró kulcsa nincs meg ezen az eszközön (másik eszközről küldted, vagy még a törlés bevezetése előtt).<br><br>Ennyit tehetünk:<br><b>Töröljük a csatolt fájlt</b> a tárhelyszerverről.<br><b>Szólunk a többi Vector-felhasználónak</b>, hogy töröljék az üzenetet.<br><br>Folytatod?
 
-msg-delete-limited-text = Ez az üzenet nem távolítható el teljesen a relékről, mert az aláírókulcs nincs ezen az eszközön (másik eszközről lett küldve, vagy a törlés támogatása előtti).<br><br>Azt még megtehetjük, hogy <b>értesítjük a többi Vector-felhasználót</b>, hogy dobják az üzenetet a saját példányukból.<br><br>Folytatod?
+msg-delete-limited-text = Ezt az üzenetet nem lehet teljesen törölni a relékről, mert az aláíró kulcsa nincs meg ezen az eszközön (másik eszközről küldted, vagy még a törlés bevezetése előtt).<br><br>Annyit tehetünk, hogy <b>szólunk a többi Vector-felhasználónak</b>, hogy náluk is törlődjön az üzenet.<br><br>Folytatod?
 
 msg-hide-title = Elrejted ezt az üzenetet?
 
-msg-hide-text = Az üzenet véglegesen el lesz rejtve a közösség mindenki számára. Ez nem vonható vissza.
+msg-hide-text = Az üzenetet végleg elrejted a közösségben mindenki elől. Ez nem vonható vissza.
 
-msg-hide-failed = Az elrejtés nem sikerült
+msg-hide-failed = Nem sikerült elrejteni
 
-msg-react-failed = A reakció nem sikerült
+msg-react-failed = Nem sikerült reagálni
 
 msg-delete-failed = A törlés nem sikerült
 
-msg-edit-failed = A szerkesztés nem sikerült
+msg-edit-failed = Nem sikerült szerkeszteni
 
 msg-retry-impossible = Nem lehet újrapróbálni
 
-msg-retry-file-missing = Ez a fájl már nincs ezen az eszközön. Csatold újra a küldéshez.
+msg-retry-file-missing = Ez a fájl már nincs meg ezen az eszközön. Csatold újra, ha el szeretnéd küldeni.
 
 msg-react-denied = Ebben a csatornában nem reagálhatsz
 
-msg-react-not-sent = A reakció nem lett elküldve: { $error }
+msg-react-not-sent = Nem sikerült elküldeni a reakciót: { $error }
 
-msg-not-sent = Nem lett elküldve: { $error }
+msg-not-sent = Nem sikerült elküldeni: { $error }
 
-msg-accept-to-download = Fogadd el a kérést a fájlok letöltéséhez
+msg-accept-to-download = A fájlok letöltéséhez fogadd el a kérést
 
 msg-save-failed = A mentés nem sikerült
 
@@ -88,11 +88,11 @@ msg-saved-to = Mentve ide: { $folder }
 
 msg-file-gone = Ez a fájl már nincs ezen az eszközön
 
-msg-apk-allow-source = Az Androidnak előbb engedély kell: kapcsold be az „Allow from this source” lehetőséget, majd koppints újra a fájlra
+msg-apk-allow-source = Előbb engedélyezned kell az Androidon: kapcsold be az „Engedélyezés ebből a forrásból” lehetőséget, majd koppints újra a fájlra
 
-msg-jump-unshown = Az az üzenet nem jeleníthető meg
+msg-jump-unshown = Ez az üzenet nem jeleníthető meg
 
-msg-jump-not-local = Az az üzenet nincs a helyi előzményeidben
+msg-jump-not-local = Ez az üzenet nincs meg az eszköz előzményeiben
 
 msg-bar-retry-why = Küldés újra. { $why }
 
@@ -106,27 +106,27 @@ msg-bar-delete-limited = Üzenet törlése (korlátozott)
 
 msg-bar-hide = Üzenet elrejtése
 
-msg-dissolves-in = Az üzenet megsemmisül: { $left } múlva
+msg-dissolves-in = Az üzenet eltűnik: { $left } múlva
 
-msg-dissolving = Megsemmisülés...
+msg-dissolving = Eltűnik...
 
 invite-card-title = Közösségi meghívó
 
 invite-card-unavailable = A meghívó nem érhető el
 
-invite-card-unavailable-text = Ezt a meghívót nem sikerült betölteni — lehet, hogy visszavonták vagy lejárt.
+invite-card-unavailable-text = Nem sikerült betölteni a meghívót. Lehet, hogy visszavonták vagy lejárt.
 
 invite-card-open = Megnyitás
 
-invite-card-join = Csatlakozás
+invite-card-join = Belépés
 
 preview-divider = Elválasztó
 
 preview-codeblock = Kódblokk
 
-preview-codeblock-named = { $name } kódblokk
+preview-codeblock-named = Kódblokk ({ $name })
 
-msg-react-not-yours = Nem vonhatod vissza más reakcióját
+msg-react-not-yours = Csak a saját reakciódat vonhatod vissza
 
 edit-history-title = Szerkesztési előzmények
 
@@ -140,16 +140,16 @@ clip-private-marker = A Vectorban másolt fájl (a privát vágólap be van kapc
 
 clip-prepare-failed = Nem sikerült előkészíteni a fájlt: { $error }
 
-clip-no-cache = Nincs gyorsítótár-mappa
+clip-no-cache = Nincs gyorsítótármappa
 
-clip-rejected = A vágólap elutasította a fájlhivatkozásokat
+clip-rejected = A vágólap nem fogadta el a fájlokat
 
-clip-open-failed = A vágólap megnyitása nem sikerült: { $error }
+clip-open-failed = Nem sikerült megnyitni a vágólapot: { $error }
 
-clip-write-failed = A vágólapra írás nem sikerült: { $error }
+clip-write-failed = Nem sikerült a vágólapra másolni: { $error }
 
-clip-unsupported = A fájlok vágólapra másolása ezen a platformon még nem támogatott
+clip-unsupported = Ezen a platformon még nem lehet fájlt a vágólapra másolni
 
-msg-edited-tip = Kattints a szerkesztési előzmények megtekintéséhez
+msg-edited-tip = Kattints a szerkesztési előzményekhez
 
 msg-emoji-missing-tip = Az emoji nem érhető el (koppints a részletekért)

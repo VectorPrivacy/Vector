@@ -2,25 +2,25 @@
 
 secret-key-title = Ez egy privát kulcs
 
-secret-seed-title = Ez egy seed phrase
+secret-seed-title = Ez egy helyreállítási kifejezés
 
 secret-wallet-title = Ez egy tárcakulcs
 
-secret-key-text = Az üzeneted egy **nsec**-et tartalmaz: egy Nostr-fiók privát kulcsát. Aki birtokolja, elolvashatja az összes privát üzenetet, a fiók nevében posztolhat, és végleg átveheti az irányítást. Elküldés után nem vonható vissza.
+secret-key-text = Az üzenetedben egy **nsec** van: egy Nostr-fiók privát kulcsa. Akinél megvan, elolvashatja az összes privát üzenetet, írhat a fiók nevében, és végleg át is veheti. Ha egyszer elküldted, nem vonhatod vissza.
 
-secret-seed-text = Az üzeneted **seed phrase**-nek tűnik. Aki birtokolja, azonnal és végleg elviheti a tárca teljes tartalmát.
+secret-seed-text = Az üzeneted **helyreállítási kifejezésnek** tűnik. Akinél megvan, azonnal és végleg elviheti a tárcából az összes pénzt.
 
-secret-wallet-text = Az üzeneted **tárca privát kulcsának** tűnik. Aki birtokolja, azonnal és végleg elviheti a tárca teljes tartalmát.
+secret-wallet-text = Az üzeneted egy **tárca privát kulcsának** tűnik. Akinél megvan, azonnal és végleg elviheti a tárcából az összes pénzt.
 
-secret-community = Ez egy közösség. Mindenki látná itt: **{ $place }**, és bárki, aki később csatlakozik.
+secret-community = Ez egy közösség. Mindenki látná, aki itt van: **{ $place }**, és az is, aki később lép be.
 
-secret-key-scam = Senkinek sincs szüksége a privát kulcsodra: sem a Vectornak, sem az ügyfélszolgálatnak, sem egy barátnak. Ha **{ $place }** kérte, szinte biztosan átverés.
+secret-key-scam = A privát kulcsodra soha senkinek nincs szüksége: se a Vectornak, se az ügyfélszolgálatnak, se egy barátnak. Ha innen kérték: **{ $place }**, az szinte biztosan átverés.
 
-secret-wallet-scam = A csalók ügyfélszolgálatnak, nyereményjátéknak vagy barátnak adják ki magukat, hogy ezeket elkérjék. Ha **{ $place }** kérte, állj meg, és ellenőrizd, ki ő valójában.
+secret-wallet-scam = A csalók gyakran ügyfélszolgálatnak, nyereményjátéknak vagy barátnak adják ki magukat, hogy ezeket megszerezzék. Ha innen kérték: **{ $place }**, állj meg egy pillanatra, és nézz utána, kivel beszélsz valójában.
 
-secret-timer-offer = Ha biztos vagy benne, előbb kapcsold be az **Önmegsemmisítő időzítőt**, hogy ne maradjon örökre az eszközökön és a reléken.
+secret-timer-offer = Ha biztos vagy a dolgodban, előbb kapcsold be az **önmegsemmisítő időzítőt**, hogy ne maradjon ott örökre az eszközökön és a reléken.
 
-secret-timer-on = Ebben a csevegésben be van kapcsolva az önmegsemmisítő időzítő, így nem marad meg az eszközökön és a reléken.
+secret-timer-on = Ebben a csevegésben be van kapcsolva az önmegsemmisítő időzítő, így nem marad ott az eszközökön és a reléken.
 
 secret-keep = Nem küldöm el
 

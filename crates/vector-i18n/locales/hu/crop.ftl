@@ -1,29 +1,29 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-crop-square-title = Vágás négyzetre
+crop-square-title = Kivágás négyzetre
 
-crop-square-hint = Húzd az áthelyezéshez. A sarok húzásával átméretezheted.
+crop-square-hint = Húzással mozgathatod, a sarkánál fogva átméretezheted.
 
-crop-avatar-title = Profilkép vágása
+crop-avatar-title = Profilkép kivágása
 
-crop-avatar-hint = Húzd az áthelyezéshez, vagy húzd a sarkot az átméretezéshez.
+crop-avatar-hint = Húzással mozgathatod, a sarkánál fogva átméretezheted.
 
 crop-preview = Előnézet
 
 crop-unreadable = Nem sikerült beolvasni a képet
 
-crop-banner-title = Banner vágása
+crop-banner-title = Szalagkép kivágása
 
-crop-icon-title = Ikon vágása
+crop-icon-title = Ikon kivágása
 
-crop-community-icon-title = Közösségi ikon vágása
+crop-community-icon-title = Közösség ikonjának kivágása
 
-crop-confirm = Vágás
+crop-confirm = Kivágás
 
-crop-file-title = Kép vágása
+crop-file-title = Kép kivágása
 
-crop-file-hint = Húzd az áthelyezéshez, vagy húzd a sarkot vagy élt az átméretezéshez.
+crop-file-hint = Húzással mozgathatod, a sarkánál vagy a szélénél fogva átméretezheted.
 
-crop-shape-free = Szabad
+crop-shape-free = Szabadon
 
 crop-shape-original = Eredeti

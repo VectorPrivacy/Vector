@@ -1,72 +1,75 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Yhteisön roolit: roolilista ja yksittäisen roolin sivut.
 
 ## Osiot. Kunkin osion .keys ovat sanat, joilla haku löytää sen, välilyönnillä erotettuina.
 
 roles-section-role-list = Roolilista
-    .keys = roolit rooli lista järjestys taso luo oikeudet
+    .keys = roolit rooli luettelo järjestys taso luo oikeudet
 roles-section-everyone-permissions = Oikeudet
-    .keys = kaikki rooli oikeudet porttikielto poista hallinta
+    .keys = kaikki everyone rooli oikeudet porttikielto poista hallinta
 roles-section-role-display = Näkyvyys
     .keys = rooli nimi väri pääsy kanava laajuus
 roles-section-role-permissions = Oikeudet
     .keys = rooli oikeudet porttikielto poista hallinta
 roles-section-role-members = Jäsenet
-    .keys = rooli jäsenet kantajat anna lisää
+    .keys = rooli jäsenet anna lisää
 
 ## Roolin oikeudet. Jokaisella on nimi ja .desc-kentässä kuvaus siitä, mitä se sallii.
 
 roles-perm-manage-community = Hallitse yhteisöä
-    .desc = Muuta yhteisön nimeä, kuvaketta ja kuvausta.
+    .desc = Yhteisön nimen, kuvakkeen ja kuvauksen muuttaminen.
 roles-perm-manage-channels = Hallitse kanavia
-    .desc = Luo, nimeä uudelleen ja poista kanavia.
+    .desc = Kanavien luominen, nimeäminen ja poistaminen.
 roles-perm-manage-roles = Hallitse rooleja
-    .desc = Luo ja muokkaa omansa alapuolella olevia rooleja ja anna niitä jäsenille.
+    .desc = Oman roolin alapuolella olevien roolien luominen ja muokkaaminen sekä niiden antaminen jäsenille.
 roles-perm-create-invites = Luo kutsuja
-    .desc = Tee kutsulinkkejä ja kutsu ihmisiä suoraan.
-roles-perm-view-audit-log = Näytä auditointiloki
-    .desc = Näe moderointi- ja hallintatoimien tiedot.
+    .desc = Kutsulinkkien luominen ja ihmisten kutsuminen suoraan.
+roles-perm-view-audit-log = Näytä valvontaloki
+    .desc = Moderointi- ja hallintatoimien näkeminen lokista.
 roles-perm-kick = Poista jäseniä yhteisöstä
-    .desc = Poista omansa alapuolella olevia jäseniä. Poistettu jäsen voi liittyä uudelleen.
+    .desc = Alempana olevien jäsenten poistaminen. Poistettu jäsen voi liittyä takaisin.
 roles-perm-ban = Anna jäsenille porttikielto
-    .desc = Anna porttikielto omansa alapuolella oleville jäsenille: heidät hiljennetään ja suljetaan pysyvästi ulos.
+    .desc = Porttikiellon antaminen alempana oleville jäsenille. He eivät voi enää kirjoittaa eivätkä palata.
 roles-perm-manage-messages = Hallitse viestejä
-    .desc = Piilota omansa alapuolella olevien jäsenten viestejä.
+    .desc = Alempana olevien jäsenten viestien piilottaminen.
 roles-perm-pin = Kiinnitä viestejä
-    .desc = Kiinnitä viestejä kanavalle kaikkien nähtäväksi.
+    .desc = Viestien kiinnittäminen kanavalle kaikkien nähtäväksi.
+roles-perm-manage-threads = Hallitse ketjuja
+    .desc = Julkaisujen lukitseminen sekä kaikkien julkaisujen otsikoiden ja tunnisteiden muokkaaminen.
 roles-perm-timeout = Anna jäsenille jäähy
-    .desc = Hiljennä omansa alapuolella olevia jäseniä joksikin aikaa.
+    .desc = Alempana olevien jäsenten hiljentäminen joksikin aikaa.
 roles-perm-manage-nicknames = Hallitse lempinimiä
-    .desc = Muuta omansa alapuolella olevien jäsenten lempinimiä.
-roles-perm-view-channels = Näe kanavat
-    .desc = Näe kanavat ja lue, mitä niihin kirjoitetaan.
+    .desc = Alempana olevien jäsenten lempinimien muuttaminen.
+roles-perm-view-channels = Näytä kanavat
+    .desc = Kanavien näkeminen ja viestien lukeminen.
 roles-perm-send = Lähetä viestejä
-    .desc = Kirjoita kanaville.
+    .desc = Kanaville kirjoittaminen.
 roles-perm-threads = Lähetä ketjuihin
-    .desc = Vastaa ketjuissa.
+    .desc = Ketjuihin vastaaminen.
 roles-perm-attach = Liitä tiedostoja
-    .desc = Jaa kuvia, videoita ja tiedostoja.
+    .desc = Kuvien, videoiden ja tiedostojen jakaminen.
 roles-perm-react = Lisää reaktioita
-    .desc = Reagoi viesteihin.
-roles-perm-history = Lue viestihistoria
-    .desc = Lue, mitä kirjoitettiin ennen kuin he näkivät kanavan.
+    .desc = Viesteihin reagoiminen.
+roles-perm-history = Lue viestihistoriaa
+    .desc = Sellaisten viestien lukeminen, jotka on lähetetty ennen kuin pääsi kanavalle.
 roles-perm-connect = Yhdistä
-    .desc = Liity puheluihin.
+    .desc = Puheluihin liittyminen.
 roles-perm-speak = Puhu
-    .desc = Puhu puheluissa.
+    .desc = Puhuminen puheluissa.
 roles-perm-video = Video
-    .desc = Jaa kameransa tai näyttönsä puheluissa.
-roles-perm-priority = Etusijapuhuja
-    .desc = Tule kuulluksi muiden yli, kun he puhuvat.
+    .desc = Kamerakuvan tai näytön jakaminen puheluissa.
+roles-perm-priority = Etusija puhujana
+    .desc = Oma puhe kuuluu muiden yli.
 roles-perm-mute = Mykistä jäseniä
-    .desc = Mykistä omansa alapuolella olevia jäseniä puheluissa.
-roles-perm-deafen = Mykistä jäsenten kuulokkeet
-    .desc = Mykistä omansa alapuolella olevien jäsenten kuulokkeet puheluissa.
+    .desc = Alempana olevien jäsenten mykistäminen puheluissa.
+roles-perm-deafen = Katkaise äänet jäseniltä
+    .desc = Estää alempana olevia jäseniä kuulemasta puheluita.
 roles-perm-move = Siirrä jäseniä
-    .desc = Siirrä omansa alapuolella olevia jäseniä puhelusta toiseen.
+    .desc = Alempana olevien jäsenten siirtäminen puhelusta toiseen.
 roles-perm-mention-everyone = Mainitse @everyone
-    .desc = Ilmoita kaikille kerralla ja mainitse mikä tahansa rooli.
+    .desc = Ilmoituksen lähettäminen kaikille kerralla ja minkä tahansa roolin mainitseminen.
 roles-perm-change-nickname = Vaihda lempinimi
-    .desc = Valitse, millä nimellä heidät tunnetaan tässä yhteisössä.
+    .desc = Oman lempinimen valitseminen tässä yhteisössä.
 
 ## Ryhmät, joiden alla oikeudet luetellaan
 
@@ -79,10 +82,10 @@ roles-group-chat = Keskustelu
 ## Roolilista
 
 roles-title = Roolit
-roles-loading = Ladataan...
+roles-loading = Ladataan…
 roles-private-channel = yksityinen kanava
 roles-owner = Omistaja
-roles-none = Ei vielä rooleja. Luo yksi aloittaaksesi oikeuksien antamisen jäsenille.
+roles-none = Ei vielä rooleja. Luo rooli, niin voit antaa jäsenille oikeuksia.
 roles-unnamed = Nimetön rooli
 roles-held = { $count ->
     [one] { $count } jäsen
@@ -90,10 +93,10 @@ roles-held = { $count ->
 }
 roles-held-everyone = kaikki jäsenet
 roles-upgrade-title = Uudet roolit ovat saatavilla
-roles-upgrade-text = @everyone-, kanava- ja ääniluvat sekä poistettavat roolit. Jokainen rooli siirtyy mukana, ja yksityisillä kanavilla säilyy tieto siitä, ketkä voivat lukea niitä.
-roles-upgrade = Vaihda
+roles-upgrade-text = Saat käyttöön @everyone-roolin, kanava- ja äänioikeudet sekä mahdollisuuden poistaa rooleja. Kaikki roolit siirtyvät mukana, ja yksityisiä kanavia voivat lukea samat jäsenet kuin ennenkin.
+roles-upgrade = Ota käyttöön
 roles-create = Luo rooli
-roles-lede = Jäsenet saavat kaikkien omistamiensa roolien oikeudet. Rooli voi hallita vain alapuolellaan olevia rooleja, joten järjestyksellä on väliä: järjestä vetämällä.
+roles-lede = Jäsen saa kaikkien rooliensa oikeudet. Roolilla voi hallita vain sen alapuolella olevia rooleja, joten järjestyksellä on väliä. Muuta järjestystä vetämällä.
 roles-count = { $max ->
    *[other] { $count } / { $max } roolia
 }
@@ -101,30 +104,30 @@ roles-count = { $max ->
 ## Yksittäisen roolin sivut
 
 roles-back = Kaikki roolit
-roles-everyone-lede = Mitä jokaisella jäsenellä on ennen mitään rooleja. Rooli voi lisätä siihen, mutta ei koskaan poistaa.
+roles-everyone-lede = Oikeudet, jotka jokaisella jäsenellä on ilman mitään rooleja. Rooli voi lisätä niihin, mutta ei poistaa niistä.
 roles-custom-colour = Oma väri
 roles-preview-unnamed = uusi rooli
 roles-new = Uusi rooli
-roles-read-only = Tämä rooli on omasi tasolla tai sen yläpuolella, joten voit katsoa sitä mutta et muuttaa sitä.
+roles-read-only = Rooli on vähintään yhtä korkealla kuin omasi, joten voit katsoa sitä mutta et muuttaa.
 roles-name = Roolin nimi
 roles-colour = Roolin väri
 roles-display-separately = Näytä jäsenet erikseen
-    .desc = Listaa sen jäsenet roolin nimen alla jäsenluettelossa.
-roles-mentionable = Salli kenen tahansa mainita tämä rooli
-    .desc = Muuten vain @everyone-maininnan oikeudella olevat jäsenet voivat ilmoittaa sille.
+    .desc = Roolin jäsenet näkyvät jäsenluettelossa roolin nimen alla.
+roles-mentionable = Kuka tahansa voi mainita tämän roolin
+    .desc = Muuten roolille voivat lähettää ilmoituksen vain jäsenet, joilla on oikeus mainita @everyone.
 roles-access = Pääsy
 roles-access-every-channel = Kaikki kanavat
 roles-access-only = Vain #{ $channel }
-roles-access-hint = Yksityiseen kanavaan rajattu rooli on kyseisen kanavan pääsylista: roolin kantaja voi lukea siellä. Tätä ei voi muuttaa roolin luonnin jälkeen.
-roles-access-scoped = Vain #{ $channel }. Tämän roolin kantaja voi lukea kyseistä kanavaa.
+roles-access-hint = Yksityiseen kanavaan rajattu rooli määrää, ketkä pääsevät kanavalle: vain roolin jäsenet voivat lukea sitä. Tätä ei voi muuttaa roolin luomisen jälkeen.
+roles-access-scoped = Vain #{ $channel }. Tämän roolin jäsenet voivat lukea kanavaa.
 roles-access-everywhere = Kaikki kanavat.
 roles-permissions-lede = Voit ottaa käyttöön vain oikeuksia, jotka sinulla itselläsi on.
 roles-all-hold = Kaikilla on jo tämä rooli.
 roles-no-matches = Ei osumia.
 roles-cancel = Peruuta
-roles-adding = Lisätään...
+roles-adding = Lisätään…
 roles-add = Lisää
-roles-add-count = Lisää { $count }
+roles-add-count = Lisää ({ $count })
 roles-nobody = Kenelläkään ei ole vielä tätä roolia.
 roles-remove = Poista roolista
 roles-members = Jäsenet
@@ -138,12 +141,12 @@ roles-this-role = tämä rooli
 roles-delete-title = Poista rooli
 roles-delete-text = { $holders ->
     [0] Poistetaanko rooli { $name }? Tätä ei voi perua.
-    [one] Poistetaanko rooli { $name }? Sen kantaja menettää roolin oikeudet. Tätä ei voi perua.
-   *[other] Poistetaanko rooli { $name }? Sen { $holders } kantajaa menettävät roolin oikeudet. Tätä ei voi perua.
+    [one] Poistetaanko rooli { $name }? Jäsen, jolla se on, menettää sen antamat oikeudet. Tätä ei voi perua.
+   *[other] Poistetaanko rooli { $name }? Sen { $holders } jäsentä menettävät roolin antamat oikeudet. Tätä ei voi perua.
 }
-roles-switch-title = Vaihda uusiin rooleihin
-roles-switch-text = Lisää @everyone-roolin, kanavaoikeudet ja roolien poiston. Jokainen rooli siirtyy mukana. Vanhemmalla Vectorin versiolla olevat jäsenet pitävät ennen vaihtoa olleet roolit eivätkä näe myöhempiä muutoksia ennen kuin päivittävät.
-roles-switch = Vaihda
-roles-name-required = Roolilla täytyy olla nimi
+roles-switch-title = Ota uudet roolit käyttöön
+roles-switch-text = Tuo @everyone-roolin, kanavaoikeudet ja mahdollisuuden poistaa rooleja. Kaikki roolit siirtyvät mukana. Jos jäsenellä on vanhempi Vector, hänellä säilyvät vaihtoa edeltäneet roolit, eikä hän näe myöhempiä muutoksia ennen kuin päivittää.
+roles-switch = Ota käyttöön
+roles-name-required = Rooli tarvitsee nimen
 roles-change-failed = Rooleja ei voitu muuttaa
-roles-holders-failed = Roolin kantajia ei voitu muuttaa
+roles-holders-failed = Roolin jäseniä ei voitu muuttaa

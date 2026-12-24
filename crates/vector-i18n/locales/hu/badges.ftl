@@ -1,15 +1,15 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-badge-inviter = Vector Béta meghívó
+badge-inviter = Vector béta-meghívó
 
-badge-inviter-text = Megszerezted <b>{ $count ->
-    [one] { $count } felhasználó
-   *[other] { $count } felhasználó
-}</b> meghívásával a Vector Bétába!
+badge-inviter-text = Azért kaptad, mert <b>{ $count ->
+    [one] { $count } embert
+   *[other] { $count } embert
+}</b> hívtál meg a Vector bétájába!
 
 badge-fawkes = V for Vector jelvény
 
-badge-fawkes-text = Megszerezted a Guy Fawkes-napon (2025. november 5.) való bejelentkezéssel.
+badge-fawkes-text = Azért kaptad, mert bejelentkeztél a Guy Fawkes-napon (2025. november 5.).
 
 badge-fawkes-aside = Remember, remember the 5th of November...
 
@@ -17,7 +17,7 @@ badge-bug-hunter = Bug Hunter
 
 badge-tier = { $tier }. szint
 
-badge-bug-hunter-text = A Bug Hunter jelvény az egyik legrangosabb elismerés a Vector igazi közreműködőinek, akik hibákat vagy problémákat találtak és jelentettek.
+badge-bug-hunter-text = A Bug Hunter a Vector egyik legrangosabb jelvénye: azok kapják, akik hibák felderítésével és bejelentésével igazán hozzátettek a Vectorhoz.
 
 badge-v2026-edition = 2026-os kiadás
 
@@ -29,4 +29,4 @@ badge-full-access = Teljes prémium hozzáférés
 
 badge-partial-access = Részleges prémium hozzáférés
 
-badge-no-invite-code = Ehhez a felhasználóhoz nem található meghívókód
+badge-no-invite-code = Ehhez a felhasználóhoz nincs meghívókód

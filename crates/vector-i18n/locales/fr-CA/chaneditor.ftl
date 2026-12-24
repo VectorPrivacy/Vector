@@ -1,0 +1,137 @@
+### fr-CA: machine-drafted, awaiting review by native speakers.
+
+channel-editor-page-overview = Vue d’ensemble
+channel-editor-page-permissions = Permissions
+
+channel-editor-section-name = Nom
+    .keys = nom renommer titre
+channel-editor-section-topic = Sujet
+    .keys = sujet description à propos
+channel-editor-section-view = S’ouvre en
+    .keys = affichage texte vocal ouvre
+channel-editor-section-private = Confidentialité
+    .keys = privé confidentialité public masqué clé
+channel-editor-section-timer = Minuteur d’autodestruction
+    .keys = autodestruction minuteur messages éphémères expirer expiration supprimer
+channel-editor-section-forum = Forum
+    .keys = forum tags étiquettes étiquette publications posts tri ordre verrouiller inactivité fils
+channel-editor-section-sync = Synchronisation avec la catégorie
+    .keys = synchroniser synchronisation catégorie hériter
+channel-editor-section-lock = Verrouillage
+    .keys = verrouiller verrouillage bloqué pourriel spam lecture seule annonces
+channel-editor-section-targets = Rôles et membres
+    .keys = rôles membres tout le monde remplacer qui
+channel-editor-section-perm-channel = Salon
+    .keys = voir envoyer fils joindre fichiers réactions historique gérer messages masquer
+channel-editor-section-perm-voice = Vocal
+    .keys = connecter parler vidéo priorité muet sourd déplacer exclusion temporaire
+
+channel-editor-perm-view = Voir le salon
+    .desc = Voir le salon et le lire. La clé d’un salon privé suit cette permission.
+channel-editor-perm-send = Envoyer des messages
+    .desc = Écrire ici. Sans elle pour @everyone, seuls ceux que vous autorisez peuvent écrire.
+channel-editor-perm-threads = Envoyer dans les fils
+    .desc = Répondre dans un fil.
+channel-editor-perm-attach = Joindre des fichiers
+    .desc = Partager des images, des vidéos et des fichiers.
+channel-editor-perm-react = Ajouter des réactions
+    .desc = Réagir aux messages.
+channel-editor-perm-history = Lire l’historique des messages
+    .desc = Lire ce qui a été dit avant de pouvoir voir le salon.
+channel-editor-perm-manage = Gérer les messages
+    .desc = Masquer ici les messages des membres de rang inférieur.
+channel-editor-perm-manage-threads = Gérer les fils
+    .desc = Verrouiller des publications, modifier le titre et les étiquettes de n’importe quelle publication.
+channel-editor-perm-connect = Se connecter
+    .desc = Rejoindre l’appel du salon.
+channel-editor-perm-speak = Parler
+    .desc = Être entendu pendant l’appel.
+channel-editor-perm-video = Vidéo
+    .desc = Partager une caméra ou un écran.
+channel-editor-perm-priority = Voix prioritaire
+    .desc = Baisser le volume des autres pendant qu’on parle.
+channel-editor-perm-mute = Couper le micro de membres
+    .desc = Couper le micro des autres pendant l’appel.
+channel-editor-perm-deafen = Couper le son de membres
+    .desc = Empêcher les autres d’entendre l’appel.
+channel-editor-perm-move = Déplacer des membres
+    .desc = Déplacer les autres d’un appel à un autre.
+channel-editor-perm-timeout = Exclure temporairement des membres
+    .desc = Exclure temporairement ici les membres de rang inférieur.
+channel-editor-perm-closed = Un salon privé n’est ouvert qu’aux rôles et aux membres que vous autorisez.
+
+channel-editor-view-chat = Texte
+    .desc = Les messages d’abord.
+channel-editor-view-voice = Vocal
+    .desc = Ouvre son appel, avec la discussion à côté.
+channel-editor-view-forum = Forum
+    .desc = Des publications avec un titre, chacune avec ses commentaires.
+channel-editor-category-name = Nom de la catégorie
+channel-editor-channel-name = Nom du salon
+channel-editor-topic-hint = À quoi sert ce salon
+channel-editor-timer-lede = Les nouveaux messages ici sont supprimés pour tout le monde après ce délai, sur tous les appareils et sur les relais. Les membres peuvent choisir un délai plus court pour leurs propres messages. Les changements ne s’appliquent qu’aux nouveaux messages.
+channel-editor-timer-lede-category = Les nouveaux messages des salons de cette catégorie sont supprimés pour tout le monde après ce délai, sauf si un salon définit le sien.
+channel-editor-timer-inherit = Catégorie ({ $duration })
+channel-editor-timer-inherit-off = Catégorie (désactivée)
+channel-editor-timer-off = Désactivée
+channel-editor-opens-as-lede = La façon dont le salon s’ouvre dans l’application de chaque membre. Cela ne change rien à qui peut faire quoi.
+channel-editor-private = Salon privé
+channel-editor-private-voice = Seuls les membres et les rôles que vous autorisez peuvent le rejoindre.
+channel-editor-private-text = Seuls les membres et les rôles que vous autorisez peuvent le voir.
+
+channel-editor-loading = Chargement…
+channel-editor-needs-manage-roles = Changer qui peut faire quoi ici nécessite la permission Gérer les rôles.
+channel-editor-not-activated = Les permissions des salons arrivent avec les nouveaux rôles. Passez-y dans les paramètres de la communauté, sous Rôles.
+channel-editor-synced = Ce salon suit les permissions de sa catégorie. Modifiez-les depuis la catégorie, ou arrêtez la synchronisation pour définir les siennes.
+channel-editor-synced-held = Ce salon suit les permissions de sa catégorie. Modifiez-les depuis la catégorie, ou arrêtez la synchronisation pour définir les siennes. Arrêter modifierait des règles définies au-dessus de vos rôles : seul quelqu’un de rang supérieur peut le faire.
+channel-editor-own = Ce salon définit ses propres permissions.
+channel-editor-own-held = Ce salon définit ses propres permissions. Synchroniser remplacerait des règles définies au-dessus de vos rôles : seul quelqu’un de rang supérieur peut le faire.
+channel-editor-stop-sync = Arrêter la synchronisation
+channel-editor-sync = Synchroniser avec sa catégorie
+channel-editor-locked = Verrouillé. Seuls les rôles et les membres que vous autorisez peuvent écrire, réagir ou rejoindre les appels ici.
+channel-editor-lock-note = Seuls les rôles et les membres que vous autorisez peuvent écrire, réagir ou rejoindre les appels, et rien de ce que les autres envoient n’atteint les lecteurs.
+channel-editor-unlock = Déverrouiller
+channel-editor-lock-category = Verrouiller la catégorie
+channel-editor-lock-channel = Verrouiller le salon
+channel-editor-add = Ajouter
+channel-editor-no-rules = aucune règle pour l’instant
+channel-editor-cant-change = Vous ne pouvez pas modifier ces règles
+channel-editor-category-targets = Les salons synchronisés avec cette catégorie suivent ces règles.
+channel-editor-targets = Choisissez pour qui définir des règles. Tout ce qui n’est pas modifié suit ce qu’ils détiennent dans toute la communauté.
+channel-editor-for = pour { $target }
+channel-editor-roles = Rôles
+channel-editor-members = Membres
+channel-editor-search-more = Recherchez pour trouver { $count ->
+    [one] l’autre
+   *[other] les { $count } autres
+}.
+channel-editor-no-match = Personne ne correspond à « { $query } ».
+channel-editor-deleted-role = Rôle supprimé
+channel-editor-why-support = Ses règles ici incluent des permissions que vos rôles ne vous donnent pas : seul quelqu’un de rang supérieur peut les modifier.
+channel-editor-why-everyone = Modifier @everyone ici nécessite Gérer les rôles via l’un de vos rôles.
+channel-editor-why-self = Ce sont vos propres règles ici : seul quelqu’un de rang supérieur peut les modifier.
+channel-editor-why-member = Ce membre a un rôle égal ou supérieur au vôtre : vous pouvez voir ses règles ici, mais pas les modifier.
+channel-editor-why-role = Ce rôle est égal ou supérieur au vôtre : vous pouvez voir ses règles ici, mais pas les modifier.
+
+channel-editor-saving = Enregistrement…
+channel-editor-save-first = Enregistrez ou réinitialisez d’abord les règles de { $target }
+channel-editor-save-first-unnamed = Enregistrez ou réinitialisez d’abord les règles de ce rôle ou membre
+channel-editor-save-before-closing = Enregistrez ou réinitialisez vos modifications avant de fermer
+channel-editor-unsaved = Vous avez des modifications non enregistrées
+channel-editor-reset = Réinitialiser
+channel-editor-save = Enregistrer les modifications
+channel-editor-category = Catégorie
+channel-editor-channel = Salon
+channel-editor-delete-category = Supprimer la catégorie
+channel-editor-delete-channel = Supprimer le salon
+
+channel-editor-topic-placeholder = Affiché en haut du salon
+channel-editor-find-target = Trouver un rôle ou un membre
+
+channel-editor-delete-category-title = Supprimer la catégorie
+channel-editor-delete-channel-title = Supprimer le salon
+channel-editor-delete-category-text = Supprimer <b>{ $name }</b>? Ses salons restent, sans catégorie.
+channel-editor-delete-text-channel-text = Supprimer <b>#{ $name }</b>? Il est supprimé pour tout le monde, avec tous ses messages et fichiers.
+channel-editor-delete-voice-channel-text = Supprimer <b>{ $name }</b>? Il est supprimé pour tout le monde, avec tous ses messages et fichiers.
+channel-editor-delete-category-failed = Impossible de supprimer la catégorie
+channel-editor-delete-channel-failed = Impossible de supprimer le salon

@@ -12,13 +12,13 @@ relay-mode-write-only = Μόνο εγγραφή
 
 relay-add-title = Προσθήκη relay
 
-relay-add-inside = Μόνο όσοι χρησιμοποιούν { $network } μπορούν να σας στείλουν μέσω αυτού του relay.
+relay-add-inside = Σε αυτό το relay μπορούν να σου στείλουν μόνο όσοι χρησιμοποιούν { $network }.
 
 relay-add = Προσθήκη
 
-relay-seconds-ago = πριν από { $seconds }δ
+relay-seconds-ago = πριν από { $seconds } δ.
 
-relay-minutes-ago = πριν από { $minutes }λ
+relay-minutes-ago = πριν από { $minutes } λ.
 
 relay-no-activity = Δεν έχει καταγραφεί δραστηριότητα
 
@@ -42,6 +42,6 @@ relay-exists = Το relay υπάρχει ήδη
 
 relay-not-found = Το relay δεν βρέθηκε
 
-relay-is-default = Δεν μπορείτε να προσθέσετε προεπιλεγμένο relay ως προσαρμοσμένο
+relay-is-default = Αυτό το relay είναι ήδη στα προεπιλεγμένα
 
 relay-not-default = Δεν είναι προεπιλεγμένο relay

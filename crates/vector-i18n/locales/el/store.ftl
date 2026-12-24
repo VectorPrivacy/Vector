@@ -18,9 +18,9 @@ store-needs-all = πληκτρολόγιο ή χειριστήριο ή οθόν
 
 store-needs-none = πληκτρολόγιο και ποντίκι
 
-store-for = Για: { $needs }
+store-for = Για { $needs }
 
-store-made-for = Φτιαγμένο για: { $needs }, που η συσκευή αυτή δεν φαίνεται να διαθέτει
+store-made-for = Θέλει { $needs }, που μάλλον δεν έχει αυτή η συσκευή
 
 store-control-touch = Αφή
 
@@ -28,7 +28,7 @@ store-control-keys = Πληκτρολόγιο και ποντίκι
 
 store-control-pad = Χειριστήριο
 
-store-play = Παιχνίδι
+store-play = Παίξε
 
 store-open = Άνοιγμα
 
@@ -42,9 +42,9 @@ store-install = Εγκατάσταση
 
 store-update-ready = Η ενημέρωση είναι έτοιμη
 
-store-see-all = Εμφάνιση όλων
+store-see-all = Προβολή όλων
 
-store-play-with-friends = Παιχνίδι με φίλους
+store-play-with-friends = Παίξε με φίλους
 
 store-details = Λεπτομέρειες
 
@@ -54,21 +54,21 @@ store-copy-link = Αντιγραφή συνδέσμου
 
 store-refresh = Ανανέωση
 
-store-try-again = Δοκιμάστε ξανά
+store-try-again = Νέα προσπάθεια
 
-store-uninstall = Απεγκατάσταση του { $name }
+store-uninstall = Απεγκατάσταση: { $name }
 
 store-played-now = μόλις τώρα
 
-store-played-minutes = πριν { $count }λ
+store-played-minutes = πριν { $count } λ.
 
-store-played-hours = πριν { $count }ω
+store-played-hours = πριν { $count } ώ.
 
-store-played-days = πριν { $count }ημ
+store-played-days = πριν { $count } ημ.
 
-store-played = Παίχτηκε { $when }
+store-played = Το έπαιξες { $when }
 
-store-not-played = Δεν έχει παιχτεί ακόμη
+store-not-played = Δεν το έχεις παίξει ακόμη
 
 store-discover = Ανακάλυψη
 
@@ -90,13 +90,13 @@ store-more = { $count } ακόμη
 
 store-this-device = Αυτή η συσκευή
 
-store-no-controls = Δεν βρέθηκαν χειριστήρια
+store-no-controls = Δεν βρέθηκε χειριστήριο
 
-store-add-controller = Πατήστε ένα κουμπί σε ένα χειριστήριο για να το προσθέσετε
+store-add-controller = Πάτησε ένα κουμπί στο χειριστήριο για να το προσθέσεις
 
-store-fit-only = Μόνο ό,τι ταιριάζει
+store-fit-only = Μόνο ό,τι παίζει εδώ
 
-store-fits = Ταιριάζει σε αυτή τη συσκευή
+store-fits = Παίζει σε αυτή τη συσκευή
 
 store-search = Αναζήτηση
 
@@ -111,19 +111,19 @@ store-spotlight-together = Παίξτε μαζί
 
 store-spotlight-new = Νέο στο App Store
 
-store-shelf-controller = Πιάστε το χειριστήριό σας
+store-shelf-controller = Πιάσε το χειριστήριο
 
-store-shelf-touch = Παίξτε εν κινήσει
+store-shelf-touch = Παίξε όπου κι αν είσαι
 
 store-shelf-keys = Φτιαγμένα για πληκτρολόγιο και ποντίκι
 
-store-shelf-recent = Συνεχίστε από εκεί που μείνατε
+store-shelf-recent = Συνέχισε από εκεί που σταμάτησες
 
 store-shelf-together = Παίξτε μαζί
 
-store-new-arrivals = Νέες αφίξεις
+store-new-arrivals = Μόλις ήρθαν
 
-store-browse = Περιήγηση ανά κατηγορία
+store-browse = Ανά κατηγορία
 
 store-updates-ready = { $count ->
     [one] { $count } ενημέρωση έτοιμη
@@ -134,30 +134,30 @@ store-updating = Ενημέρωση
 
 store-update-all = Ενημέρωση όλων
 
-store-no-results = Κανένα αποτέλεσμα για “{ $query }”
+store-no-results = Δεν βρέθηκε τίποτα για «{ $query }»
 
-store-no-results-hint = Δοκιμάστε ένα όνομα, έναν δημιουργό ή ένα είδος παιχνιδιού
+store-no-results-hint = Δοκίμασε ένα όνομα, έναν δημιουργό ή ένα είδος παιχνιδιού
 
-store-library-empty = Δεν έχει εγκατασταθεί τίποτα ακόμη
+store-library-empty = Δεν έχεις εγκαταστήσει τίποτα ακόμη
 
-store-library-empty-hint = Οι εφαρμογές που εγκαθιστάτε από το App Store βρίσκονται εδώ
+store-library-empty-hint = Οι εφαρμογές που εγκαθιστάς από το App Store εμφανίζονται εδώ
 
-store-discover-apps = Ανακαλύψτε εφαρμογές
+store-discover-apps = Ανακάλυψη εφαρμογών
 
-store-up-to-date = Είστε ενημερωμένοι
+store-up-to-date = Όλα είναι ενημερωμένα
 
-store-up-to-date-hint = Κάθε εφαρμογή που έχετε είναι στην πιο πρόσφατη έκδοσή της
+store-up-to-date-hint = Όλες οι εφαρμογές σου έχουν την πιο πρόσφατη έκδοση
 
-store-nothing-fits = Τίποτα εδώ δεν ταιριάζει σε αυτή τη συσκευή
+store-nothing-fits = Τίποτα από εδώ δεν παίζει σε αυτή τη συσκευή
 
-store-nothing-fits-hint = Αυτά είναι φτιαγμένα για άλλα χειριστήρια
+store-nothing-fits-hint = Είναι φτιαγμένα για άλλα χειριστήρια
 
 store-unfit = { $count ->
     [one] { $count } ακόμη είναι φτιαγμένο για άλλα χειριστήρια
    *[other] { $count } ακόμη είναι φτιαγμένα για άλλα χειριστήρια
 }
 
-store-showing-unfit = Εμφάνιση όσων μπορεί να μην ταιριάζουν σε αυτή τη συσκευή
+store-showing-unfit = Εμφανίζονται και όσα μπορεί να μην παίζουν σε αυτή τη συσκευή
 
 store-show = Εμφάνιση
 
@@ -171,11 +171,11 @@ store-unknown-maker = Άγνωστος δημιουργός
 
 store-version = Έκδοση
 
-store-you-have = Έχετε την { $version }
+store-you-have = Έχεις την έκδοση { $version }
 
 store-size = Μέγεθος
 
-store-released = Κυκλοφόρησε
+store-released = Κυκλοφορία
 
 store-players = Παίκτες
 
@@ -183,7 +183,7 @@ store-kind = Είδος
 
 store-multiplayer = Πολλών παικτών
 
-store-solo = Μόνος παίκτης
+store-solo = Ενός παίκτη
 
 store-app = Εφαρμογή
 
@@ -199,15 +199,15 @@ store-version-number = Έκδοση { $version }
 
 store-publisher = Εκδότης
 
-store-developer = Προγραμματιστής
+store-developer = Δημιουργός
 
 store-category = Κατηγορία
 
-store-installed = Εγκαταστάθηκε
+store-installed = Εγκατάσταση
 
 store-source = Πηγή
 
-store-app-id = ID εφαρμογής
+store-app-id = App ID
 
 store-information = Πληροφορίες
 
@@ -215,13 +215,13 @@ store-permissions = Δικαιώματα
 
 store-permissions-loading = Φόρτωση δικαιωμάτων…
 
-store-permissions-hint = Τι μπορεί να χρησιμοποιεί το { $name }. Απενεργοποιήστε οποιοδήποτε ανά πάσα στιγμή.
+store-permissions-hint = Σε τι έχει πρόσβαση το { $name }. Μπορείς να απενεργοποιήσεις ό,τι θέλεις, όποτε θέλεις.
 
 store-permissions-reset = Επαναφορά δικαιωμάτων
 
 store-search-placeholder = Αναζήτηση στο App Store
 
-store-refresh-failed = Δεν ήταν δυνατή η ανανέωση του App Store
+store-refresh-failed = Το App Store δεν ανανεώθηκε
 
 store-link-copied = Ο σύνδεσμος εφαρμογής αντιγράφηκε
 
@@ -231,15 +231,15 @@ store-uninstalling = Απεγκατάσταση...
 
 store-failed-action = Απέτυχε
 
-store-uninstall-title = Απεγκατάσταση του { $name };
+store-uninstall-title = Απεγκατάσταση: { $name };
 
-store-uninstall-text = Αυτό θα αφαιρέσει την εφαρμογή από τη συσκευή σας. Μπορείτε να την εγκαταστήσετε ξανά οποτεδήποτε.
+store-uninstall-text = Η εφαρμογή θα αφαιρεθεί από τη συσκευή σου. Μπορείς να την εγκαταστήσεις ξανά όποτε θέλεις.
 
 store-uninstall-confirm = Απεγκατάσταση
 
 store-uninstalled = Η εφαρμογή απεγκαταστάθηκε
 
-store-install-first = Εγκαταστήστε την πρώτα
+store-install-first = Εγκατέστησέ την πρώτα
 
 store-friends-search = Αναζήτηση συνομιλιών
 
@@ -247,20 +247,35 @@ store-friends-community = Κοινότητα
 
 store-friends-dm = Προσωπικό μήνυμα
 
-store-friends-hint = Στείλτε το { $name } σε μια συνομιλία και ανοίγει για εσάς
+store-friends-hint = Στείλε το { $name } σε μια συνομιλία και θα ανοίξει και σε εσένα
 
-store-friends-no-chats = Δεν υπάρχουν συνομιλίες ακόμη: ξεκινήστε μία για να παίξετε μαζί
+store-friends-no-chats = Δεν έχεις συνομιλίες ακόμη. Ξεκίνα μία για να παίξετε μαζί
 
-store-friends-no-match = Καμία συνομιλία δεν ταιριάζει
+store-friends-no-match = Δεν βρέθηκε συνομιλία
 
 store-friends-send = Αποστολή
 
-store-permissions-none = Δεν υπάρχουν διαθέσιμα δικαιώματα
+store-permissions-none = Δεν χρειάζεται δικαιώματα
 
-store-permissions-failed = Αποτυχία φόρτωσης δικαιωμάτων
+store-permissions-failed = Τα δικαιώματα δεν φορτώθηκαν
 
 store-permissions-ask = Το { $name } ζητά πρόσβαση
 
-store-permissions-ask-text = Ενεργοποιήστε ό,τι θέλετε να μοιραστείτε. Μπορεί να λειτουργεί και με λιγότερα και μπορείτε να τα αλλάξετε αργότερα στη σελίδα του στο App Store.
+store-permissions-ask-text = Ενεργοποίησε μόνο όσα θέλεις. Μπορεί να λειτουργεί και με λιγότερα, και τα αλλάζεις αργότερα από τη σελίδα του στο App Store.
 
 store-permissions-continue = Συνέχεια
+store-filter-all = Όλα
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = Φαίνεται ότι το παίζεις. Κάνε κλικ για να μείνει ιδιωτικό
+store-steam-activity-hidden = Μένει ιδιωτικό. Κάνε κλικ για να φαίνεται ότι το παίζεις
+store-steam-playing = Παίζεις τώρα
+store-filter-programs = Προγράμματα
+store-add-program = Προσθήκη προγράμματος
+store-programs-empty = Δεν υπάρχουν προγράμματα ακόμη
+store-add-program-hint = Διάλεξε το .exe ενός παιχνιδιού για να ανοίγει η επικάλυψη από πάνω του
+store-program-remove = Αφαίρεση από τη Βιβλιοθήκη
+store-program-not-exe = Το Vector δεν μπορεί να ανοίξει πάνω από αυτό το πρόγραμμα
+store-program-failed = Το πρόγραμμα δεν ξεκίνησε
+store-overlay-shown = Έχει επικάλυψη στο παιχνίδι. Κάνε κλικ για να την απενεργοποιήσεις εδώ
+store-overlay-hidden = Δεν έχει επικάλυψη στο παιχνίδι. Κάνε κλικ για να την ενεργοποιήσεις

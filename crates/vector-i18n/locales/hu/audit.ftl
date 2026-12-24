@@ -26,107 +26,107 @@ audit-permission-unknown = { $bit }. jogosultság
 
 audit-community-create = { $actor } létrehozta a közösséget
 
-audit-community-update = { $actor } frissítette a közösséget
+audit-community-update = { $actor } módosította a közösséget
 
-audit-roles-activate = { $actor } átváltotta a közösséget az új rangokra
+audit-roles-activate = { $actor } átállította a közösséget az új rangokra
 
-audit-everyone-update = { $actor } módosította, mit tehet a(z) { $role }
+audit-everyone-update = { $actor } módosította egy rang jogosultságait: { $role }
 
-audit-role-create = { $actor } létrehozta a(z) { $role } rangot
+audit-role-create = { $actor } létrehozott egy rangot: { $role }
 
-audit-role-update = { $actor } frissítette a(z) { $role } rangot
+audit-role-update = { $actor } módosított egy rangot: { $role }
 
-audit-role-delete = { $actor } törölte a(z) { $role } rangot
+audit-role-delete = { $actor } törölt egy rangot: { $role }
 
-audit-member-role-give = { $actor } odaadta a(z) { $role } rangot neki: { $member }
+audit-member-role-give = { $actor } rangot adott neki: { $member } · { $role }
 
-audit-member-role-take = { $actor } elvette a(z) { $role } rangot tőle: { $member }
+audit-member-role-take = { $actor } elvett egy rangot tőle: { $member } · { $role }
 
-audit-member-roles-update = { $actor } módosította { $member } rangjait
+audit-member-roles-update = { $actor } módosította a rangjait: { $member }
 
 audit-member-ban = { $actor } kitiltotta: { $member }
 
 audit-member-unban = { $actor } feloldotta a kitiltását: { $member }
 
-audit-banlist-update = { $actor } frissítette a tiltólistát
+audit-banlist-update = { $actor } módosította a kitiltások listáját
 
 audit-member-kick = { $actor } kirúgta: { $member }
 
-audit-member-timeout = { $actor } időkorlátozta: { $member }
+audit-member-timeout = { $actor } felfüggesztette: { $member }
 
-audit-member-timeout-until = { $actor } időkorlátozta: { $member } eddig: { $until }
+audit-member-timeout-until = { $actor } felfüggesztette: { $member } · eddig: { $until }
 
-audit-member-timeout-remove = { $actor } feloldotta { $member } időkorlátozását
+audit-member-timeout-remove = { $actor } megszüntette a felfüggesztését: { $member }
 
-audit-nick-set-own = { $actor } a beceneve erre változtatta: { $nick }
+audit-nick-set-own = { $actor } új becenevet választott magának: { $nick }
 
-audit-nick-set = { $actor } { $member } becenevét erre állította: { $nick }
+audit-nick-set = { $actor } új becenevet adott neki: { $member } · { $nick }
 
-audit-nick-remove-own = { $actor } eltávolította a becenevét
+audit-nick-remove-own = { $actor } törölte a saját becenevét
 
-audit-nick-remove = { $actor } eltávolította { $member } becenevét
+audit-nick-remove = { $actor } törölte a becenevét: { $member }
 
-audit-channel-create = { $actor } létrehozta a(z) { $channel } csatornát
+audit-channel-create = { $actor } létrehozott egy csatornát: { $channel }
 
-audit-channel-create-private = { $actor } létrehozta a(z) { $channel } privát csatornát
+audit-channel-create-private = { $actor } létrehozott egy privát csatornát: { $channel }
 
-audit-channel-create-voice = { $actor } létrehozta a(z) { $channel } hangcsatornát
+audit-channel-create-voice = { $actor } létrehozott egy hangcsatornát: { $channel }
 
-audit-channel-create-private-voice = { $actor } létrehozta a(z) { $channel } privát hangcsatornát
+audit-channel-create-private-voice = { $actor } létrehozott egy privát hangcsatornát: { $channel }
 
-audit-channel-update = { $actor } frissítette: { $channel }
+audit-channel-update = { $actor } módosította: { $channel }
 
-audit-channel-delete = { $actor } törölte a(z) { $channel } csatornát
+audit-channel-delete = { $actor } törölt egy csatornát: { $channel }
 
-audit-category-create = { $actor } létrehozta a(z) { $category } kategóriát
+audit-category-create = { $actor } létrehozott egy kategóriát: { $category }
 
-audit-category-update = { $actor } frissítette a(z) { $category } kategóriát
+audit-category-update = { $actor } módosított egy kategóriát: { $category }
 
-audit-category-delete = { $actor } törölte a(z) { $category } kategóriát
+audit-category-delete = { $actor } törölt egy kategóriát: { $category }
 
-audit-overwrite-create = { $actor } jogosultságokat állított be ennek: { $target } itt: { $channel }
+audit-overwrite-create = { $actor } jogosultságokat állított be · Kinek: { $target } · Hol: { $channel }
 
-audit-overwrite-update = { $actor } módosította { $target } jogosultságait itt: { $channel }
+audit-overwrite-update = { $actor } jogosultságokat módosított · Kinek: { $target } · Hol: { $channel }
 
-audit-overwrite-delete = { $actor } törölte { $target } jogosultságait itt: { $channel }
+audit-overwrite-delete = { $actor } törölte az egyedi jogosultságokat · Kinek: { $target } · Hol: { $channel }
 
-audit-channel-sync = { $actor } szinkronizálta a(z) { $channel } csatornát ezzel: { $category }
+audit-channel-sync = { $actor } szinkronizált egy csatornát a kategóriájával: { $channel } → { $category }
 
-audit-channel-unsync = { $actor } leválasztotta a(z) { $channel } csatornát a kategóriájáról
+audit-channel-unsync = { $actor } leválasztott egy csatornát a kategóriájáról: { $channel }
 
-audit-message-pin = { $actor } kitűzte { $author } egy üzenetét itt: { $channel }
+audit-message-pin = { $actor } kitűzött egy üzenetet · Szerző: { $author } · Hol: { $channel }
 
-audit-message-unpin = { $actor } levette { $author } egy üzenetét a kitűzöttek közül itt: { $channel }
+audit-message-unpin = { $actor } levett egy kitűzött üzenetet · Szerző: { $author } · Hol: { $channel }
 
-audit-pins-update = { $actor } módosította a kitűzéseket itt: { $channel }
+audit-pins-update = { $actor } módosította a kitűzött üzeneteket itt: { $channel }
 
-audit-message-delete = { $actor } törölte { $author } egy üzenetét itt: { $channel }
+audit-message-delete = { $actor } törölt egy üzenetet · Szerző: { $author } · Hol: { $channel }
 
 audit-invite-create = { $count ->
-    [one] { $actor } létrehozott egy meghívó linket
-   *[other] { $actor } létrehozott { $count } meghívó linket
+    [one] { $actor } létrehozott egy meghívólinket
+   *[other] { $actor } létrehozott { $count } meghívólinket
 }
 
 audit-invite-delete = { $count ->
-    [one] { $actor } visszavont egy meghívó linket
-   *[other] { $actor } visszavont { $count } meghívó linket
+    [one] { $actor } visszavont egy meghívólinket
+   *[other] { $actor } visszavont { $count } meghívólinket
 }
 
-audit-keys-lockdown = { $actor } lezárta a közösséget és elforgatta a kulcsait
+audit-keys-lockdown = { $actor } lezárta a közösséget, és lecserélte a kulcsait
 
-audit-keys-rotate = { $actor } elforgatta a közösség kulcsait
+audit-keys-rotate = { $actor } lecserélte a közösség kulcsait
 
-audit-voice-mute = { $actor } elnémította: { $member } itt: { $channel }
+audit-voice-mute = { $actor } elnémította: { $member } · Hol: { $channel }
 
-audit-voice-unmute = { $actor } feloldotta a némítását: { $member } itt: { $channel }
+audit-voice-unmute = { $actor } feloldotta a némítását: { $member } · Hol: { $channel }
 
-audit-voice-deafen = { $actor } megsüketítette: { $member } itt: { $channel }
+audit-voice-deafen = { $actor } süketítette: { $member } · Hol: { $channel }
 
-audit-voice-undeafen = { $actor } feloldotta a süketítését: { $member } itt: { $channel }
+audit-voice-undeafen = { $actor } feloldotta a süketítését: { $member } · Hol: { $channel }
 
-audit-voice-move = { $actor } áthelyezte: { $member } ide: { $channel }
+audit-voice-move = { $actor } áthelyezte: { $member } → { $channel }
 
-audit-voice-disconnect = { $actor } lecsatlakoztatta: { $member } innen: { $channel }
+audit-voice-disconnect = { $actor } bontotta a kapcsolatát: { $member } · Hol: { $channel }
 
 audit-unknown = { $actor } módosított valamit
 
@@ -144,11 +144,11 @@ audit-detail-name = Név: { $new }
 
 audit-detail-description = Módosította a leírást
 
-audit-detail-description-removed = Eltávolította a leírást
+audit-detail-description-removed = Törölte a leírást
 
 audit-detail-topic = Téma: { $topic }
 
-audit-detail-topic-removed = Eltávolította a témát
+audit-detail-topic-removed = Törölte a témát
 
 audit-detail-icon-added = Hozzáadta az ikont
 
@@ -166,19 +166,19 @@ audit-detail-landing = Az új tagok itt kezdenek: { $channel }
 
 audit-detail-landing-default = Az új tagok az alapértelmezett csatornán kezdenek
 
-audit-detail-system-off = Kikapcsolta a csatlakozási és kilépési üzeneteket
+audit-detail-system-off = Kikapcsolta a belépési és kilépési üzeneteket
 
-audit-detail-system = A csatlakozási és kilépési üzenetek ide mennek: { $channel }
+audit-detail-system = A belépési és kilépési üzenetek ide érkeznek: { $channel }
 
-audit-detail-system-default = A csatlakozási és kilépési üzenetek az alapértelmezett csatornára mennek
+audit-detail-system-default = A belépési és kilépési üzenetek az alapértelmezett csatornára érkeznek
 
-audit-detail-relay-added = Hozzáadta a relét: { $relay }
+audit-detail-relay-added = Hozzáadott egy relét: { $relay }
 
-audit-detail-relay-removed = Eltávolította a relét: { $relay }
+audit-detail-relay-removed = Eltávolított egy relét: { $relay }
 
-audit-detail-voice-relay-added = Hozzáadta a hangrelét: { $relay }
+audit-detail-voice-relay-added = Hozzáadott egy hangrelét: { $relay }
 
-audit-detail-voice-relay-removed = Eltávolította a hangrelét: { $relay }
+audit-detail-voice-relay-removed = Eltávolított egy hangrelét: { $relay }
 
 audit-detail-recolour = Szín: { $old } → { $new }
 
@@ -192,27 +192,27 @@ audit-detail-revoked = Visszavonva: { $list }
 
 audit-detail-allowed = Engedélyezve: { $list }
 
-audit-detail-unallowed = Már nem engedélyezett: { $list }
+audit-detail-unallowed = Már nincs engedélyezve: { $list }
 
 audit-detail-denied = Megtagadva: { $list }
 
-audit-detail-undenied = Már nem megtagadott: { $list }
+audit-detail-undenied = Már nincs megtagadva: { $list }
 
 audit-detail-position = Áthelyezte a listában
 
-audit-detail-display = Külön látszik a taglistában
+audit-detail-display = Külön csoportban jelenik meg a taglistán
 
-audit-detail-display-off = Már nem látszik külön a taglistában
+audit-detail-display-off = Már nem jelenik meg külön csoportban a taglistán
 
-audit-detail-mentionable = Bárki említheti
+audit-detail-mentionable = Bárki megemlítheti
 
-audit-detail-mentionable-off = Már nem említheti mindenki
+audit-detail-mentionable-off = Már nem említheti meg bárki
 
 audit-detail-view = Típus: { $old } → { $new }
 
 audit-detail-private = Privátra állította
 
-audit-detail-moved = Áthelyezve ide: { $category }
+audit-detail-moved = Új kategóriája: { $category }
 
 audit-detail-uncategorised = Kikerült a kategóriájából
 
@@ -232,9 +232,9 @@ audit-detail-no-bans = Senki sincs kitiltva
 
 audit-detail-bans = Kitiltva: { $members }
 
-audit-detail-partial = Ami ez előtt volt, tömörítve lett a közösség kulcsainak forgatásakor, így nem ismert, mit módosított.
+audit-detail-partial = A közösség kulcsainak cseréjekor a korábbi előzmények összevonva mentődtek, ezért nem tudni, hogy itt pontosan mi változott.
 
-audit-just-now = Épp most
+audit-just-now = Az imént
 
 audit-minutes-ago = { $count ->
     [one] Egy perce

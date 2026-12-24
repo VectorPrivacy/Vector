@@ -2,7 +2,7 @@
 
 file-type-picture = Εικόνα
 
-file-type-gif-animation = Κινούμενη εικόνα GIF
+file-type-gif-animation = GIF
 
 file-type-vector-image = Διανυσματική εικόνα
 
@@ -26,7 +26,7 @@ file-type-panasonic-raw = Panasonic RAW
 
 file-type-voice-message = Φωνητικό μήνυμα
 
-file-type-audio-clip = Ηχητικό απόσπασμα
+file-type-audio-clip = Ήχος
 
 file-type-audacity-project = Έργο Audacity
 
@@ -146,11 +146,11 @@ file-type-android-package = Πακέτο Android
 
 file-type-ios-app = Εφαρμογή iOS
 
-file-type-java-archive = Αρχείο Java
+file-type-java-archive = Συμπιεσμένο αρχείο Java
 
-file-type-web-archive = Αρχείο ιστού
+file-type-web-archive = Συμπιεσμένο αρχείο ιστού
 
-file-type-enterprise-archive = Αρχείο Enterprise
+file-type-enterprise-archive = Συμπιεσμένο αρχείο Enterprise
 
 file-type-3d-object = Αντικείμενο 3D
 

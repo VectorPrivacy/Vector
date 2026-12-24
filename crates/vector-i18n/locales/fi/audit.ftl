@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Yhteisön auditointiloki: jokainen merkintä lauseena, tiedot joihin se aukeaa sekä suodatin.
 ### Lauseen nimet ($actor, $member, $role, $channel jne.) näytetään lihavoituina.
 
@@ -22,44 +23,44 @@ audit-permission-unknown = Oikeus { $bit }
 ## Lauseet. $actor on tekijä.
 
 audit-community-create = { $actor } loi yhteisön
-audit-community-update = { $actor } päivitti yhteisöä
-audit-roles-activate = { $actor } vaihtoi yhteisön uusiin rooleihin
-audit-everyone-update = { $actor } muutti, mitä { $role } saa tehdä
+audit-community-update = { $actor } päivitti yhteisön tietoja
+audit-roles-activate = { $actor } otti yhteisössä käyttöön uudet roolit
+audit-everyone-update = { $actor } muutti roolin { $role } oikeuksia
 audit-role-create = { $actor } loi roolin { $role }
-audit-role-update = { $actor } päivitti roolia { $role }
+audit-role-update = { $actor } muokkasi roolia { $role }
 audit-role-delete = { $actor } poisti roolin { $role }
 audit-member-role-give = { $actor } antoi jäsenelle { $member } roolin { $role }
-audit-member-role-take = { $actor } otti roolin { $role } pois jäseneltä { $member }
+audit-member-role-take = { $actor } poisti roolin { $role } jäseneltä { $member }
 audit-member-roles-update = { $actor } muutti jäsenen { $member } rooleja
 audit-member-ban = { $actor } antoi jäsenelle { $member } porttikiellon
-audit-member-unban = { $actor } poisti jäsenen { $member } porttikiellon
-audit-banlist-update = { $actor } päivitti porttikieltolistaa
+audit-member-unban = { $actor } kumosi jäsenen { $member } porttikiellon
+audit-banlist-update = { $actor } muokkasi porttikieltojen listaa
 audit-member-kick = { $actor } poisti jäsenen { $member } yhteisöstä
 audit-member-timeout = { $actor } antoi jäsenelle { $member } jäähyn
-audit-member-timeout-until = { $actor } antoi jäsenelle { $member } jäähyn, joka päättyy: { $until }
-audit-member-timeout-remove = { $actor } poisti jäsenen { $member } jäähyn
-audit-nick-set-own = { $actor } asetti lempinimekseen { $nick }
-audit-nick-set = { $actor } asetti jäsenen { $member } lempinimeksi { $nick }
-audit-nick-remove-own = { $actor } poisti lempinimensä
+audit-member-timeout-until = { $actor } antoi jäsenelle { $member } jäähyn, joka päättyy { $until }
+audit-member-timeout-remove = { $actor } kumosi jäsenen { $member } jäähyn
+audit-nick-set-own = { $actor } vaihtoi lempinimekseen { $nick }
+audit-nick-set = { $actor } vaihtoi jäsenen { $member } lempinimeksi { $nick }
+audit-nick-remove-own = { $actor } poisti oman lempinimensä
 audit-nick-remove = { $actor } poisti jäsenen { $member } lempinimen
 audit-channel-create = { $actor } loi kanavan { $channel }
 audit-channel-create-private = { $actor } loi yksityisen kanavan { $channel }
 audit-channel-create-voice = { $actor } loi äänikanavan { $channel }
 audit-channel-create-private-voice = { $actor } loi yksityisen äänikanavan { $channel }
-audit-channel-update = { $actor } päivitti kanavaa { $channel }
+audit-channel-update = { $actor } muokkasi kanavaa { $channel }
 audit-channel-delete = { $actor } poisti kanavan { $channel }
 audit-category-create = { $actor } loi kategorian { $category }
-audit-category-update = { $actor } päivitti kategoriaa { $category }
+audit-category-update = { $actor } muokkasi kategoriaa { $category }
 audit-category-delete = { $actor } poisti kategorian { $category }
-audit-overwrite-create = { $actor } asetti oikeudet kohteelle { $target } kanavalla { $channel }
-audit-overwrite-update = { $actor } muutti kohteen { $target } oikeuksia kanavalla { $channel }
-audit-overwrite-delete = { $actor } tyhjensi kohteen { $target } oikeudet kanavalla { $channel }
-audit-channel-sync = { $actor } synkronoi kanavan { $channel } kategoriaan { $category }
-audit-channel-unsync = { $actor } lopetti kanavan { $channel } synkronoinnin kategoriaansa
-audit-message-pin = { $actor } kiinnitti käyttäjän { $author } viestin kanavalla { $channel }
-audit-message-unpin = { $actor } poisti käyttäjän { $author } viestin kiinnityksen kanavalla { $channel }
+audit-overwrite-create = { $actor } asetti oikeudet kanavalle { $channel }, kohde: { $target }
+audit-overwrite-update = { $actor } muutti oikeuksia kanavalla { $channel }, kohde: { $target }
+audit-overwrite-delete = { $actor } poisti oikeusasetukset kanavalta { $channel }, kohde: { $target }
+audit-channel-sync = { $actor } synkronoi kanavan { $channel } kategorian { $category } kanssa
+audit-channel-unsync = { $actor } lopetti kanavan { $channel } synkronoinnin sen kategorian kanssa
+audit-message-pin = { $actor } kiinnitti viestin kanavalla { $channel }, kirjoittaja: { $author }
+audit-message-unpin = { $actor } poisti viestin kiinnityksen kanavalla { $channel }, kirjoittaja: { $author }
 audit-pins-update = { $actor } muutti kiinnityksiä kanavalla { $channel }
-audit-message-delete = { $actor } poisti käyttäjän { $author } viestin kanavalla { $channel }
+audit-message-delete = { $actor } poisti viestin kanavalta { $channel }, kirjoittaja: { $author }
 audit-invite-create = { $count ->
     [one] { $actor } loi kutsulinkin
    *[other] { $actor } loi { $count } kutsulinkkiä
@@ -68,14 +69,14 @@ audit-invite-delete = { $count ->
     [one] { $actor } mitätöi kutsulinkin
    *[other] { $actor } mitätöi { $count } kutsulinkkiä
 }
-audit-keys-lockdown = { $actor } lukitsi yhteisön ja kierrätti sen avaimet
-audit-keys-rotate = { $actor } kierrätti yhteisön avaimet
+audit-keys-lockdown = { $actor } lukitsi yhteisön ja vaihtoi sen avaimet
+audit-keys-rotate = { $actor } vaihtoi yhteisön avaimet
 audit-voice-mute = { $actor } mykisti jäsenen { $member } kanavalla { $channel }
 audit-voice-unmute = { $actor } poisti jäsenen { $member } mykistyksen kanavalla { $channel }
-audit-voice-deafen = { $actor } mykisti jäsenen { $member } kuulokkeen kanavalla { $channel }
-audit-voice-undeafen = { $actor } palautti jäsenen { $member } kuulokkeen kanavalla { $channel }
+audit-voice-deafen = { $actor } katkaisi äänet jäseneltä { $member } kanavalla { $channel }
+audit-voice-undeafen = { $actor } palautti äänet jäsenelle { $member } kanavalla { $channel }
 audit-voice-move = { $actor } siirsi jäsenen { $member } kanavalle { $channel }
-audit-voice-disconnect = { $actor } katkaisi jäsenen { $member } yhteyden kanavalta { $channel }
+audit-voice-disconnect = { $actor } katkaisi jäsenen { $member } yhteyden kanavaan { $channel }
 audit-unknown = { $actor } teki muutoksen
 
 ## Tiedot, yksi rivi kullekin
@@ -98,29 +99,29 @@ audit-detail-banner-removed = Poisti bannerin
 audit-detail-banner-changed = Vaihtoi bannerin
 audit-detail-landing = Uudet jäsenet aloittavat kanavalla { $channel }
 audit-detail-landing-default = Uudet jäsenet aloittavat oletuskanavalla
-audit-detail-system-off = Poisti liittymis- ja poistumisviestit käytöstä
-audit-detail-system = Liittymis- ja poistumisviestit menevät kanavalle { $channel }
-audit-detail-system-default = Liittymis- ja poistumisviestit menevät oletuskanavalle
+audit-detail-system-off = Poisti käytöstä liittymis- ja poistumisviestit
+audit-detail-system = Liittymis- ja poistumisviestit näkyvät kanavalla { $channel }
+audit-detail-system-default = Liittymis- ja poistumisviestit näkyvät oletuskanavalla
 audit-detail-relay-added = Lisäsi releen { $relay }
 audit-detail-relay-removed = Poisti releen { $relay }
-audit-detail-voice-relay-added = Lisäsi ääni-releen { $relay }
-audit-detail-voice-relay-removed = Poisti ääni-releen { $relay }
+audit-detail-voice-relay-added = Lisäsi äänireleen { $relay }
+audit-detail-voice-relay-removed = Poisti äänireleen { $relay }
 audit-detail-recolour = Väri: { $old } → { $new }
 audit-detail-colour = Väri: { $new }
 audit-detail-permissions = Oikeudet: { $list }
 audit-detail-granted = Myönnetty: { $list }
-audit-detail-revoked = Peruttu: { $list }
+audit-detail-revoked = Poistettu: { $list }
 audit-detail-allowed = Sallittu: { $list }
 audit-detail-unallowed = Ei enää sallittu: { $list }
 audit-detail-denied = Kielletty: { $list }
 audit-detail-undenied = Ei enää kielletty: { $list }
-audit-detail-position = Siirsi sen listassa
-audit-detail-display = Näytetään erikseen jäsenluettelossa
-audit-detail-display-off = Ei enää näytetä erikseen jäsenluettelossa
-audit-detail-mentionable = Kuka tahansa voi mainita sen
-audit-detail-mentionable-off = Kaikki eivät enää voi mainita sitä
+audit-detail-position = Vaihtoi sen paikkaa listassa
+audit-detail-display = Näytetään jäsenluettelossa omana ryhmänään
+audit-detail-display-off = Ei enää näytetä jäsenluettelossa omana ryhmänään
+audit-detail-mentionable = Kuka tahansa voi mainita roolin
+audit-detail-mentionable-off = Kaikki eivät enää voi mainita roolia
 audit-detail-view = Tyyppi: { $old } → { $new }
-audit-detail-private = Teki siitä yksityisen
+audit-detail-private = Teki kanavasta yksityisen
 audit-detail-moved = Siirretty kategoriaan { $category }
 audit-detail-uncategorised = Siirretty pois kategoriastaan
 audit-detail-role-added = Lisäsi roolin { $role }
@@ -129,9 +130,9 @@ audit-detail-no-roles = Ei rooleja
 audit-detail-roles = Roolit: { $roles }
 audit-detail-renick = Lempinimi: { $old } → { $new }
 audit-detail-nick-removed = Aiempi: { $old }
-audit-detail-no-bans = Kukaan ei ole porttikiellossa
-audit-detail-bans = Porttikiellossa: { $members }
-audit-detail-partial = Tätä edeltänyt tieto tiivistettiin yhteisön avainten kierrätyksessä, joten sen muutoksia ei tiedetä.
+audit-detail-no-bans = Kenelläkään ei ole porttikieltoa
+audit-detail-bans = Porttikiellot: { $members }
+audit-detail-partial = Aiemmat tiedot tiivistettiin, kun yhteisön avaimet vaihdettiin, joten ei tiedetä, mitä tässä muuttui.
 
 ## Milloin merkintä tapahtui
 

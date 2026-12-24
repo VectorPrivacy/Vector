@@ -6,33 +6,33 @@ member-nickname = Becenév módosítása
 
 member-roles = Rangok
 
-member-timeout = Időkorlát
+member-timeout = Felfüggesztés
 
-member-timeout-lift = Időkorlát feloldása
+member-timeout-lift = Felfüggesztés megszüntetése
 
 member-kick = Kirúgás
-    .hint = meghívóval újra csatlakozhat
+    .hint = meghívóval visszatérhet
 
 member-ban = Kitiltás
-    .hint = nem csatlakozhat újra
+    .hint = nem térhet vissza
 
-member-timed-out = { $name } időkorlátot kapott
+member-timed-out = { $name } fel lett függesztve
 
-member-timeout-lifted = { $name } időkorlátja feloldva
+member-timeout-lifted = { $name } felfüggesztése megszűnt
 
 member-kick-title = Tag kirúgása
 
-member-kick-text = Kirúgod <b>{ $name }</b> tagot? Eltávolítjuk a közösségből, de új meghívóval újra csatlakozhat.
+member-kick-text = Kirúgod? <b>{ $name }</b> kikerül a közösségből, de új meghívóval visszatérhet.
 
 member-ban-title = Tag kitiltása
 
-member-ban-text = Kitiltod <b>{ $name }</b> tagot? Eltávolítjuk a közösségből, és nem csatlakozhat újra, amíg fel nem oldod a kitiltását.
+member-ban-text = Kitiltod? <b>{ $name }</b> kikerül a közösségből, és csak akkor térhet vissza, ha feloldod a kitiltását.
 
-member-ban-failed = A kitiltás nem sikerült
+member-ban-failed = Nem sikerült kitiltani
 
-member-timeout-ends = Az időkorlát vége: { $left } múlva
+member-timeout-ends = Felfüggesztés vége: { $left } múlva
 
-member-timeout-ending = Az időkorlát hamarosan lejár
+member-timeout-ending = Mindjárt lejár a felfüggesztés
 
 member-anon = Anonim
 
@@ -40,7 +40,7 @@ member-loading = Betöltés…
 
 member-owner = Tulajdonos
 
-member-role-remove = { $role } eltávolítása
+member-role-remove = Rang elvétele: { $role }
 
 member-send-message = Üzenet küldése
 

@@ -14,7 +14,7 @@ audio-previous = Προηγούμενο
 
 audio-next = Επόμενο
 
-audio-seek = Αναζήτηση
+audio-seek = Μετακίνηση στον χρόνο
 
 audio-lyrics = Στίχοι
 
@@ -48,7 +48,7 @@ video-speed = Ταχύτητα αναπαραγωγής
 
 video-mute = Σίγαση
 
-video-unmute = Κατάργηση σίγασης
+video-unmute = Άρση σίγασης
 
 video-volume = Ένταση
 
@@ -58,7 +58,7 @@ video-exit-full-screen = Έξοδος από πλήρη οθόνη
 
 media-pop-out = Άνοιγμα σε ξεχωριστό παράθυρο
 
-video-popped-out = Αναπαράγεται σε δικό του παράθυρο
+video-popped-out = Παίζει σε ξεχωριστό παράθυρο
 
 transcript-downloading = Λήψη... { $percent }%
 
@@ -68,10 +68,33 @@ transcript-download-failed = Η λήψη απέτυχε
 
 transcript-error = Σφάλμα: { $error }
 
-transcript-language = Εντοπίστηκε γλώσσα:
+transcript-language = Γλώσσα που εντοπίστηκε:
 
-transcript-none = Δεν υπάρχει διαθέσιμη απομαγνητοφώνηση
+transcript-none = Δεν υπάρχει απομαγνητοφώνηση
 
 video-sound-stopped = Ο ήχος σταμάτησε να φορτώνει
 
-viewer-scroll-zoom = Κύλιση για ζουμ
+viewer-scroll-zoom = Κύλησε για ζουμ
+captions-toggle = Υπότιτλοι
+captions-settings = Ρυθμίσεις υποτίτλων
+captions-translate = Μετάφραση
+captions-translate-off = Όχι
+captions-spoken = Γλώσσα ομιλίας
+captions-auto = Αυτόματος εντοπισμός
+captions-auto-heard = Αυτόματος εντοπισμός ({ $language })
+captions-size = Μέγεθος
+captions-size-small = Μικρό
+captions-size-medium = Μεσαίο
+captions-size-large = Μεγάλο
+captions-size-huge = Τεράστιο
+captions-background = Φόντο
+captions-bg-clear = Χωρίς
+captions-bg-shaded = Ημιδιάφανο
+captions-bg-solid = Συμπαγές
+captions-back = Πίσω
+captions-model = Λήψη μοντέλου ομιλίας... { $percent }%
+captions-fetching = Ετοιμάζεται η μετάφραση...
+captions-unavailable = Δεν υπάρχουν υπότιτλοι για αυτό το βίντεο
+captions-slow = Οι υπότιτλοι δεν προλαβαίνουν σε αυτή τη συσκευή
+captions-retry = Νέα προσπάθεια για υπότιτλους
+captions-sounds = Ηχητικά εφέ

@@ -4,21 +4,21 @@ publish-title = Δημοσίευση στο App Store
 
 publish-title-edit = Επεξεργασία καταχώρισης
 
-publish-lead = Όλοι στο Vector μπορούν να το βρουν και να το εγκαταστήσουν
+publish-lead = Θα μπορούν να το βρουν και να το εγκαταστήσουν όλοι στο Vector
 
-publish-lead-edit = Οι αλλαγές εφαρμόζονται χωρίς νέα μεταφόρτωση της εφαρμογής
+publish-lead-edit = Οι αλλαγές φαίνονται αμέσως, χωρίς να ανεβάσεις ξανά την εφαρμογή
 
 publish-optional = (προαιρετικό)
 
-publish-app-id = Αναγνωριστικό εφαρμογής
+publish-app-id = App ID
 
-publish-app-id-hint = Μοναδικό αναγνωριστικό (πεζά, χωρίς κενά)
+publish-app-id-hint = Μοναδικό όνομα (πεζά, χωρίς κενά)
 
-publish-prefilled = ✓ Συμπληρώθηκε από την υπάρχουσα εφαρμογή σας. Ενημερώστε την έκδοση και το changelog!
+publish-prefilled = ✓ Συμπληρώθηκε από την εφαρμογή που έχεις ήδη. Άλλαξε την έκδοση και γράψε τι νέο υπάρχει!
 
 publish-name = Όνομα
 
-publish-name-placeholder = Το φανταστικό μου παιχνίδι
+publish-name-placeholder = Το φοβερό μου παιχνίδι
 
 publish-description = Περιγραφή
 
@@ -26,7 +26,7 @@ publish-description-placeholder = Μία-δύο γραμμές για το τι 
 
 publish-version = Έκδοση
 
-publish-version-fixed = Μια νέα έκδοση είναι νέα μεταφόρτωση
+publish-version-fixed = Για νέα έκδοση χρειάζεται νέο ανέβασμα
 
 publish-kind = Είδος
 
@@ -42,7 +42,7 @@ publish-controller = Χειριστήριο
 
 publish-keyboard = Πληκτρολόγιο
 
-publish-plays-with-hint = Οι συσκευές με αυτά το λαμβάνουν ως πρόταση και τα κινητά χρειάζονται Αφή για να εμφανιστεί.
+publish-plays-with-hint = Προτείνεται σε συσκευές που τα έχουν. Στα κινητά εμφανίζεται μόνο με «Αφή».
 
 publish-categories = Κατηγορίες
 
@@ -50,7 +50,7 @@ publish-categories-placeholder = πολλών παικτών, arcade, 2d
 
 publish-categories-hint = Χωρισμένες με κόμμα
 
-publish-developer = Προγραμματιστής
+publish-developer = Δημιουργός
 
 publish-developer-placeholder = Ποιος το έφτιαξε
 
@@ -62,7 +62,7 @@ publish-whats-new-placeholder = Τι άλλαξε σε αυτή την έκδο�
 
 publish-permissions = Δικαιώματα
 
-publish-permissions-hint = Το καθένα ζητείται στην πρώτη εκκίνηση. Αφήστε τα όλα απενεργοποιημένα αν η εφαρμογή δεν χρειάζεται κάποιο.
+publish-permissions-hint = Ζητούνται ένα ένα στο πρώτο άνοιγμα. Άφησέ τα όλα κλειστά, εκτός αν η εφαρμογή χρειάζεται κάποιο.
 
 publish-submit = Δημοσίευση
 
@@ -72,9 +72,9 @@ publish-save = Αποθήκευση αλλαγών
 
 publish-saving = Αποθήκευση…
 
-publish-need-id = Το αναγνωριστικό εφαρμογής είναι υποχρεωτικό
+publish-need-id = Συμπλήρωσε το App ID
 
-publish-need-name = Το όνομα είναι υποχρεωτικό
+publish-need-name = Συμπλήρωσε το όνομα
 
 publish-need-name-edit = Η καταχώριση χρειάζεται όνομα
 

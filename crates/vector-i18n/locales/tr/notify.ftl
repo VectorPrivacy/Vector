@@ -9,23 +9,23 @@ notify-web-allow = İzin ver
 notify-settings = Bildirim ayarları
 notify-unavailable = Bildirim ayarları kullanılamıyor
 notify-level-all = Tüm mesajlar
-notify-level-mentions = Bahsetmeler
+notify-level-mentions = Etiketlemeler
 notify-level-nothing = Hiçbiri
-notify-use-default = Topluluk varsayılanını kullan ({ $level })
+notify-use-default = Topluluk varsayılanı ({ $level })
 notify-everyone-allow = İzin ver
-notify-everyone-suppress = Bastır
-notify-everyone-off = Uygulama Ayarları'nda kapalı
+notify-everyone-suppress = Yok say
+notify-everyone-off = uygulama ayarlarında kapalı
 notify-mute = Sessize al
 notify-muted = Sessizde
 notify-unmute = Sesi aç
-notify-muted-by-community = Topluluk tarafından sessize alındı
-notify-muted-until = { $time } saatine kadar
+notify-muted-by-community = Topluluk sessize almış
+notify-muted-until = bitiş: { $time }
 notify-mute-minutes = { $count ->
-    [one] { $count } dakika boyunca
-   *[other] { $count } dakika boyunca
+    [one] { $count } dakika
+   *[other] { $count } dakika
 }
 notify-mute-hours = { $count ->
-    [one] { $count } saat boyunca
-   *[other] { $count } saat boyunca
+    [one] { $count } saat
+   *[other] { $count } saat
 }
-notify-mute-forever = Ben tekrar açana kadar
+notify-mute-forever = Ben açana kadar

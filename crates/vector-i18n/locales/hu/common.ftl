@@ -13,20 +13,21 @@ dialog-open = Megnyitás
 dialog-rename = Átnevezés
 
 dialog-save = Mentés
+dialog-shift-skip = Tipp: ha kattintás közben lenyomva tartod a Shiftet, kihagyod ezt a megerősítést.
 
-window-minimize = Minimalizálás
+window-minimize = Kis méret
 
-window-restore = Visszaállítás
+window-restore = Előző méret
 
-window-maximize = Maximalizálás
+window-maximize = Teljes méret
 
 window-close = Bezárás
 
 help = Súgó
 
-a11y-web-enable = Képernyőolvasó-támogatás bekapcsolása
+a11y-web-enable = Képernyőolvasó támogatásának bekapcsolása
 
-backend-stopped = A háttérszolgáltatás leállt
+backend-stopped = A háttérfolyamat leállt
 
 copied = Másolva
 
@@ -46,20 +47,20 @@ cancelled = Megszakítva
 
 search = Keresés
 
-copy-id-message = Üzenetazonosító másolása
-    .done = Üzenetazonosító másolva
+copy-id-message = Üzenet azonosítójának másolása
+    .done = Üzenet azonosítója másolva
 
-copy-id-user = Felhasználóazonosító másolása
-    .done = Felhasználóazonosító másolva
+copy-id-user = Felhasználó azonosítójának másolása
+    .done = Felhasználó azonosítója másolva
 
-copy-id-role = Rangazonosító másolása
-    .done = Rangazonosító másolva
+copy-id-role = Rang azonosítójának másolása
+    .done = Rang azonosítója másolva
 
-copy-id-community = Közösségazonosító másolása
-    .done = Közösségazonosító másolva
+copy-id-community = Közösség azonosítójának másolása
+    .done = Közösség azonosítója másolva
 
-copy-id-channel = Csatornaazonosító másolása
-    .done = Csatornaazonosító másolva
+copy-id-channel = Csatorna azonosítójának másolása
+    .done = Csatorna azonosítója másolva
 
 time-seconds = { $count ->
     [one] { $count } másodperc
@@ -105,5 +106,8 @@ picker-filter-images = Képek
 picker-filter-image = Kép
 
 picker-filter-audio = Hangfájlok
+picker-filter-program = Programok
 
 picker-filter-files = Fájlok
+select-search = Keresés
+select-no-match = Nincs találat

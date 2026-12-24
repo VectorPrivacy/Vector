@@ -4,31 +4,31 @@ newchat-title = Νέο μήνυμα
 
 newchat-start = Έναρξη συνομιλίας
 
-newchat-search = Αναζήτηση (επικολλήστε npub, σύνδεσμο πρόσκλησης κ.λπ.)
+newchat-search = Αναζήτηση (επικόλλησε npub, σύνδεσμο πρόσκλησης κ.λπ.)
 
-newchat-empty = Δεν υπάρχουν ακόμη επαφές. Επικολλήστε ένα npub για να προσκαλέσετε κάποιον.
+newchat-empty = Δεν υπάρχουν ακόμη επαφές. Επικόλλησε ένα npub για να προσκαλέσεις κάποιον.
 
-newchat-no-matches = Δεν βρέθηκαν αποτελέσματα.
+newchat-no-matches = Δεν βρέθηκε τίποτα
 
-newchat-hub = <hub>Εξερευνήστε το Vector Hub</hub> για να βρείτε κοινότητες και να γνωρίσετε νέους ανθρώπους.
+newchat-hub = <hub>Εξερεύνησε το Vector Hub</hub> για να βρεις κοινότητες και να γνωρίσεις νέους ανθρώπους.
 
 newchat-invite = Πρόσκληση σε κοινότητα
 
 newchat-invite-loading = Φόρτωση πρόσκλησης...
 
 newchat-invite-failed = Η πρόσκληση δεν είναι διαθέσιμη
-    .desc = Δεν ήταν δυνατή η φόρτωση αυτής της πρόσκλησης. Ίσως ανακλήθηκε ή έληξε, ή τα relays της δεν είναι προσβάσιμα.
+    .desc = Αυτή η πρόσκληση δεν φορτώθηκε. Ίσως ανακλήθηκε ή έληξε, ή τα relay της δεν απαντούν.
 
-newchat-invited = Έχετε προσκληθεί να γίνετε μέλος του
+newchat-invited = Σε προσκάλεσαν στην κοινότητα
 
-newchat-your-community = Η κοινότητά σας
+newchat-your-community = Η κοινότητά σου
 
-newchat-member = Είστε ήδη μέλος
+newchat-member = Είσαι ήδη μέλος
 
 newchat-link = Σύνδεσμος Vector
 
 newchat-link-open = Άνοιγμα στο Vector
-    .desc = Αυτός ο σύνδεσμος ανοίγει ένα σημείο μέσα στο Vector.
+    .desc = Αυτός ο σύνδεσμος οδηγεί κάπου μέσα στο Vector.
 
 newchat-open-link = Άνοιγμα συνδέσμου
 
