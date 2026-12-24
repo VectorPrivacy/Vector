@@ -22,7 +22,7 @@ hub-try-again = Паўтарыць
 
 hub-open-web = Адкрыць vectorapp.io/hub у браўзеры
 
-hub-offline = Няма сувязі з Hub. Паказаны спіс, захаваны { $ago }.
+hub-offline = Няма сувязі з Hub. Паказаны спіс, захаваны { $ago } таму.
 
 hub-retry = Паўтарыць
 

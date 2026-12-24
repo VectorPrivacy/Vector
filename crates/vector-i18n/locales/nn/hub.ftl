@@ -22,7 +22,7 @@ hub-try-again = Prøv igjen
 
 hub-open-web = Opne vectorapp.io/hub i nettlesaren
 
-hub-offline = Får ikkje kontakt med Vector Hub. Viser lista som blei lagra { $ago }.
+hub-offline = Får ikkje kontakt med Vector Hub. Viser lista som blei lagra for { $ago } sidan.
 
 hub-retry = Prøv igjen
 

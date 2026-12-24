@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } iruzkin
 }
 
-forum-active-ago = azken jarduera: { $ago }
+forum-active-ago = azken jarduera: duela { $ago }
 
 forum-locked = Blokeatuta
 

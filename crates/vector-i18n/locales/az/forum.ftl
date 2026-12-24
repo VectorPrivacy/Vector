@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } şərh
 }
 
-forum-active-ago = son aktivlik: { $ago }
+forum-active-ago = son aktivlik: { $ago } əvvəl
 
 forum-locked = Kilidlənib
 

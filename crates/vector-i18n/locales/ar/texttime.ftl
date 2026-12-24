@@ -96,14 +96,14 @@ time-ago-years = { $count ->
     [many] قبل { $count } سنة
    *[other] قبل { $count } سنة
 }
-time-date-at = { $date } في { $time }
-time-date-at-zone = { $date } في { $time } { $zone }
+time-date-at = { $date }، { $time }
+time-date-at-zone = { $date }، { $time } { $zone }
 time-picker-title = الوقت
 time-picker-hint = جرّب “tomorrow 5pm” أو “next monday” أو “dec 25” أو “in 2 hours”
 time-style-countdown = عدّ تنازلي
-time-style-since = الوقت المنقضي
+time-style-since = الوقت المنقضي منذ ذلك
 time-style-time = الوقت
 time-style-date = التاريخ
 time-style-date-time = التاريخ والوقت
 time-suggest-countdown = اجعله عدًّا تنازليًا: { $when }
-time-suggest-local = أظهره بتوقيت كل شخص: { $when }
+time-suggest-local = عرض الوقت بحسب منطقة كل شخص: { $when }

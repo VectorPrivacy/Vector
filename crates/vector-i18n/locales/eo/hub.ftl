@@ -22,7 +22,7 @@ hub-try-again = Provi denove
 
 hub-open-web = Malfermi vectorapp.io/hub en via retumilo
 
-hub-offline = La Hub ne atingeblas. Vi vidas la liston konservitan { $ago }.
+hub-offline = La Hub ne atingeblas. Vi vidas la liston konservitan antaŭ { $ago }.
 
 hub-retry = Provi denove
 

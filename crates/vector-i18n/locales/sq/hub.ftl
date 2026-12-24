@@ -22,7 +22,7 @@ hub-try-again = Provo përsëri
 
 hub-open-web = Hape vectorapp.io/hub në shfletues
 
-hub-offline = Hub-i nuk arrihet dot. Po shfaqet lista e ruajtur { $ago }.
+hub-offline = Hub-i nuk arrihet dot. Po shfaqet lista e ruajtur para { $ago }.
 
 hub-retry = Provo përsëri
 

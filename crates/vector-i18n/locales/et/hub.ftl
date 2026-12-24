@@ -22,7 +22,7 @@ hub-try-again = Proovi uuesti
 
 hub-open-web = Ava vectorapp.io/hub brauseris
 
-hub-offline = Hubiga ei saa ühendust. Näed loendit, mis salvestati { $ago }.
+hub-offline = Hubiga ei saa ühendust. Näed loendit, mis salvestati { $ago } tagasi.
 
 hub-retry = Proovi uuesti
 

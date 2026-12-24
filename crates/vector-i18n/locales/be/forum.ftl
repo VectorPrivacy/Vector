@@ -43,7 +43,7 @@ forum-comments = { $count ->
    *[other] { $count } каментарыя
 }
 
-forum-active-ago = актыўнасць: { $ago }
+forum-active-ago = актыўнасць { $ago } таму
 
 forum-locked = Закрыты
 

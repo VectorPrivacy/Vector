@@ -22,7 +22,7 @@ hub-try-again = Probeer weer
 
 hub-open-web = Maak vectorapp.io/hub in jou blaaier oop
 
-hub-offline = Kan nie die Hub bereik nie. Hierdie lys is { $ago } gestoor.
+hub-offline = Kan nie die Hub bereik nie. Hierdie lys is { $ago } gelede gestoor.
 
 hub-retry = Probeer weer
 

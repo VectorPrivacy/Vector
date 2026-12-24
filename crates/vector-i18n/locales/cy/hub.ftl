@@ -22,7 +22,7 @@ hub-try-again = Ceisio eto
 
 hub-open-web = Agor vectorapp.io/hub yn eich porwr
 
-hub-offline = Methu cyrraedd yr Hub. Dyma’r rhestr a gadwyd { $ago }.
+hub-offline = Methu cyrraedd yr Hub. Dyma’r rhestr a gadwyd { $ago } yn ôl.
 
 hub-retry = Ceisio eto
 

@@ -11,5 +11,5 @@ popout-songs = الأغاني
 popout-songs-hide = إخفاء الأغاني
 popout-show-video = إظهار الفيديو
 popout-sound-only = الصوت فقط
-popout-show-in-chat = إظهار في الدردشة
+popout-show-in-chat = إظهار في المحادثة
 popout-close = إغلاق

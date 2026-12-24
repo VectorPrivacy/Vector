@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } वटा कमेन्ट
 }
 
-forum-active-ago = सक्रिय: { $ago }
+forum-active-ago = { $ago } अघि सक्रिय
 
 forum-locked = लक गरिएको
 

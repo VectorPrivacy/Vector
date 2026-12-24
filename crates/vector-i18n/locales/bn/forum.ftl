@@ -21,7 +21,7 @@ forum-comments = { $count ->
     [one] { $count }টি কমেন্ট
    *[other] { $count }টি কমেন্ট
 }
-forum-active-ago = সর্বশেষ সক্রিয়: { $ago }
+forum-active-ago = { $ago } আগে সক্রিয়
 forum-locked = লক করা
 forum-unread = নতুন কমেন্ট আছে
 forum-moderated-tag = শুধু মডারেটরদের জন্য

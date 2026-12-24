@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } kommentaari
 }
 
-forum-active-ago = viimati aktiivne: { $ago }
+forum-active-ago = viimati aktiivne { $ago } tagasi
 
 forum-locked = Lukus
 

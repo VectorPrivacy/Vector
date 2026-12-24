@@ -22,7 +22,7 @@ hub-try-again = Mēģināt vēlreiz
 
 hub-open-web = Atvērt vectorapp.io/hub pārlūkā
 
-hub-offline = Neizdodas sasniegt Hub. Redzams saglabātais saraksts ({ $ago }).
+hub-offline = Neizdodas sasniegt Hub. Redzams saglabātais saraksts (pirms { $ago }).
 
 hub-retry = Mēģināt vēlreiz
 

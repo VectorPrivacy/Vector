@@ -38,7 +38,7 @@ forum-clear-filter = Clirio
 
 forum-comments = { $count } sylw
 
-forum-active-ago = sylw diweddaraf: { $ago }
+forum-active-ago = sylw diweddaraf { $ago } yn ôl
 
 forum-locked = Ar glo
 

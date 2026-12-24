@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } komente
 }
 
-forum-active-ago = aktiviteti: { $ago }
+forum-active-ago = aktiv para { $ago }
 
 forum-locked = I kyçur
 

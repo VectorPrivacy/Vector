@@ -41,7 +41,7 @@ forum-comments = { $count ->
    *[other] { $count } kommentare
 }
 
-forum-active-ago = laas aktief: { $ago }
+forum-active-ago = laas aktief { $ago } gelede
 
 forum-locked = Gesluit
 

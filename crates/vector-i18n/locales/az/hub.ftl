@@ -22,7 +22,7 @@ hub-try-again = Yenidən cəhd et
 
 hub-open-web = vectorapp.io/hub səhifəsini brauzerdə aç
 
-hub-offline = Hub-a qoşulmaq mümkün olmadı. Göstərilən siyahı { $ago } saxlanılıb.
+hub-offline = Hub-a qoşulmaq mümkün olmadı. Göstərilən siyahı { $ago } əvvəl saxlanılıb.
 
 hub-retry = Yenidən cəhd et
 

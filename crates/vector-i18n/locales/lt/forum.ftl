@@ -43,7 +43,7 @@ forum-comments = { $count ->
    *[other] { $count } komentarų
 }
 
-forum-active-ago = aktyvumas: { $ago }
+forum-active-ago = aktyvumas prieš { $ago }
 
 forum-locked = Užrakinta
 

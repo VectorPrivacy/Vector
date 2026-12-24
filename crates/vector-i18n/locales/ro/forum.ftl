@@ -22,7 +22,7 @@ forum-comments = { $count ->
     [few] { $count } comentarii
    *[other] { $count } de comentarii
 }
-forum-active-ago = activă { $ago }
+forum-active-ago = activă acum { $ago }
 forum-locked = Blocată
 forum-unread = Activitate nouă
 forum-moderated-tag = Doar moderatorii

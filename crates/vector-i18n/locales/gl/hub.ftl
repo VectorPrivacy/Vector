@@ -22,7 +22,7 @@ hub-try-again = Tentar de novo
 
 hub-open-web = Abrir vectorapp.io/hub no navegador
 
-hub-offline = Non se pode conectar co Hub. Esta é a lista gardada { $ago }.
+hub-offline = Non se pode conectar co Hub. Esta é a lista gardada hai { $ago }.
 
 hub-retry = Tentar de novo
 

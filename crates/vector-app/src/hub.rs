@@ -1595,7 +1595,7 @@ pub fn view(h: &Hub, width: f32, desc: Option<AnyElement>, tr: &dyn Fn(&Listing)
         );
     } else {
         if !h.error.is_empty() {
-            let ago = crate::moderation::ago(h.now.saturating_sub(h.saved_at));
+            let ago = crate::moderation::ago(h.now.saturating_sub(h.saved_at).max(1));
             page = page.child(
                 div()
                     .mb(px(16.))

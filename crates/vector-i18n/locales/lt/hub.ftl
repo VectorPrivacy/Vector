@@ -22,7 +22,7 @@ hub-try-again = Bandyti dar kartą
 
 hub-open-web = Atidaryti vectorapp.io/hub naršyklėje
 
-hub-offline = Nepavyksta pasiekti Vector Hub. Rodomas sąrašas, išsaugotas { $ago }.
+hub-offline = Nepavyksta pasiekti Vector Hub. Rodomas sąrašas, išsaugotas prieš { $ago }.
 
 hub-retry = Bandyti dar kartą
 

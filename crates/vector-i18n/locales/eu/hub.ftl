@@ -22,7 +22,7 @@ hub-try-again = Saiatu berriro
 
 hub-open-web = Ireki vectorapp.io/hub nabigatzailean
 
-hub-offline = Ezin da Hub-era konektatu. Gordetako zerrenda ikusten ari zara ({ $ago }).
+hub-offline = Ezin da Hub-era konektatu. Gordetako zerrenda ikusten ari zara (duela { $ago }).
 
 hub-retry = Saiatu berriro
 

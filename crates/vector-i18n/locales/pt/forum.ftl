@@ -21,7 +21,7 @@ forum-comments = { $count ->
     [one] { $count } comentário
    *[other] { $count } comentários
 }
-forum-active-ago = ativa { $ago }
+forum-active-ago = ativa há { $ago }
 forum-locked = Bloqueada
 forum-unread = Atividade nova
 forum-moderated-tag = Só moderadores
