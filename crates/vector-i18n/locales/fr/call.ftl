@@ -36,7 +36,7 @@ call-not-in-call = Aucun appel en cours
 ## Asking for the microphone
 
 call-mic-access-title = Accès au microphone
-call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres système → Confidentialité et sécurité → Microphone, puis réessayez.
+call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Réglages Système → Confidentialité et sécurité → Microphone, puis réessayez.
 call-mic-access-text-windows = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres → Confidentialité → Microphone, puis réessayez.
 call-mic-access-text-other = Vector n’a pas accès à votre microphone. Autorisez-le dans les paramètres des applications de votre appareil, puis réessayez.
 call-mic-open-settings = Ouvrir les paramètres
@@ -59,6 +59,7 @@ call-quality-excellent = Excellente
 call-quality-good = Bonne
 call-quality-fair = Moyenne
 call-quality-poor = Mauvaise
+call-weak-connection = La connexion est lente ou perd des données
 
 ## The connection panel
 
@@ -128,6 +129,8 @@ call-window = Fenêtre
 call-window-change = Changer…
 call-sound = Son
 call-sound-sharing = Partage
+call-share-window-audio = Partager le son de la fenêtre
+call-share-system-audio = Partager le son du système
 call-sound-not-shared = Non partagé
 call-sound-permission = Permission système requise
 call-sound-unavailable = Non proposé par cette fenêtre
@@ -137,6 +140,8 @@ call-their-screen = Son écran
 ## Choosing what to share
 
 call-share-unavailable = Le partage d’écran n’est pas disponible sur ce système
+call-share-needs-portal = Sur ce bureau, le partage d’écran nécessite PipeWire et xdg-desktop-portal
+call-share-desktop-asks = Votre bureau vous demandera quel écran ou quelle fenêtre partager.
 call-share-entire-screen = Écran entier
 call-share-screen = Écran { $number }
 call-share-window = { $title } — { $app }

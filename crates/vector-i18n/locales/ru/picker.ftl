@@ -3,7 +3,6 @@
 ## Tabs, sections and search
 
 picker-emoji = Эмодзи
-picker-search-results = Результаты поиска
 picker-recently-used = Недавние
 picker-emojis = Эмодзи
 picker-search-emojis = Поиск эмодзи…

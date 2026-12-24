@@ -3,7 +3,6 @@
 ## Pestanyes, seccions i cerca
 
 picker-emoji = Emoji
-picker-search-results = Resultats de la cerca
 picker-recently-used = Usats recentment
 picker-emojis = Emojis
 picker-search-emojis = Cerca emojis...

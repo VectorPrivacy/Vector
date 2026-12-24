@@ -1,6 +1,5 @@
 ### it: machine-drafted, awaiting review by native speakers.
 picker-emoji = Emoji
-picker-search-results = Risultati della ricerca
 picker-recently-used = Usate di recente
 picker-emojis = Emoji
 picker-search-emojis = Cerca emoji...

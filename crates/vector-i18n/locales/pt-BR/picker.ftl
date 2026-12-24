@@ -1,6 +1,5 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 picker-emoji = Emoji
-picker-search-results = Resultados da pesquisa
 picker-recently-used = Usados recentemente
 picker-emojis = Emojis
 picker-search-emojis = Pesquisar emojis...

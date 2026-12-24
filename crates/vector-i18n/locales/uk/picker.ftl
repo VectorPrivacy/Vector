@@ -1,7 +1,6 @@
 ### uk: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Емодзі
-picker-search-results = Результати пошуку
 picker-recently-used = Нещодавно використані
 picker-emojis = Емодзі
 picker-search-emojis = Пошук емодзі...

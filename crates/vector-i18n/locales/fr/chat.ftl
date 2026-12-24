@@ -55,6 +55,14 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> a modifié les messages épinglés
    *[other] <b>{ $name }</b> a modifié les messages épinglés { $count } fois
 }
+system-hide-title = { $count ->
+    [one] Masquer ce message système ?
+   *[other] Masquer ces { $count } messages système ?
+}
+system-hide-text = { $count ->
+    [one] Ce message système sera masqué définitivement pour toute la communauté. Cette action est irréversible.
+   *[other] Ces messages système seront masqués définitivement pour toute la communauté. Cette action est irréversible.
+}
 system-timer-set = <b>{ $name }</b> a réglé le minuteur d’autodestruction sur { $duration }
 system-timer-off = <b>{ $name }</b> a désactivé le minuteur d’autodestruction
 system-via-tip = Lien d’invitation partagé par { $name }
@@ -110,6 +118,8 @@ unblock-user-title = Débloquer l’utilisateur
 unblock-user-text = Voulez-vous vraiment débloquer { $name } ?
 request-accept-failed = Échec de l’acceptation
 wallpaper-remove-failed = Fond d’écran non supprimé
+self-destruct-share-failed = Minuteur d’autodestruction inchangé
+self-destruct-unshared = Le dernier message de { $name } n’est pas réglé pour disparaître. Son application ne partage peut-être pas encore le minuteur.
 wallpaper-processing = Traitement de l’image…
 wallpaper-bad-image = Impossible d’utiliser cette image
 wallpaper-edit-mode = Mode édition activé

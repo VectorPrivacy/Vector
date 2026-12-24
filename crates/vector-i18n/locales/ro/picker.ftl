@@ -2,7 +2,6 @@
 
 picker-emoji = Emoji
 
-picker-search-results = Rezultatele căutării
 
 picker-recently-used = Folosite recent
 

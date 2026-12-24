@@ -1,7 +1,6 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = ایموجی
-picker-search-results = تلاش کے نتائج
 picker-recently-used = حال ہی میں استعمال شدہ
 picker-emojis = ایموجیز
 picker-search-emojis = ایموجی تلاش کریں...

@@ -36,7 +36,7 @@ video-exit-full-screen = Salir de pantalla completa
 media-pop-out = Abrir en ventana
 video-popped-out = Reproduciendo en su propia ventana
 
-transcript-downloading = Descargando... { $percent }%
+transcript-downloading = Descargando... { $percent } %
 transcript-ready = ¡Listo!
 transcript-download-failed = Error de descarga
 transcript-error = Error: { $error }

@@ -25,11 +25,11 @@ voice-stage-expand = Mostrar toda la llamada
 voice-note-elsewhere = otra app
 voice-note-connecting = conectando
 voice-elsewhere-tip = Está en esta llamada desde otra app: no podéis oíros
-voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% de pérdida, directo
-voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% de pérdida, a través de un relé
-voice-path-usual-direct = { $ms } ms (normalmente { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% de pérdida, directo
-voice-path-usual-relay = { $ms } ms (normalmente { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% de pérdida, a través de un relé
-voice-link-loss = { $percent }% de pérdida
+voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % de pérdida, directo
+voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % de pérdida, a través de un relé
+voice-path-usual-direct = { $ms } ms (normalmente { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % de pérdida, directo
+voice-path-usual-relay = { $ms } ms (normalmente { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % de pérdida, a través de un relé
+voice-link-loss = { $percent } % de pérdida
 voice-hide-their-screen = Ocultar su pantalla
 voice-show-their-screen = Mostrar su pantalla
 

@@ -1,7 +1,6 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = ایموجی
-picker-search-results = نتایج جست‌وجو
 picker-recently-used = اخیراً استفاده‌شده
 picker-emojis = ایموجی‌ها
 picker-search-emojis = جست‌وجوی ایموجی...

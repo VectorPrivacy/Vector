@@ -1,5 +1,4 @@
 picker-emoji = אמוג'י
-picker-search-results = תוצאות חיפוש
 picker-recently-used = שימוש אחרון
 picker-emojis = אמוג'י
 picker-search-emojis = חיפוש אמוג'י...

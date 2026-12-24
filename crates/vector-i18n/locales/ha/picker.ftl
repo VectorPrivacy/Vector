@@ -2,7 +2,6 @@
 
 picker-emoji = Emoji
 
-picker-search-results = Sakamakon Bincike
 
 picker-recently-used = An Yi Amfani da su Kwanan Nan
 

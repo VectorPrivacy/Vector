@@ -1,8 +1,8 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
-preview-compressing-percent = Comprimiendo... { $percent }%
+preview-compressing-percent = Comprimiendo... { $percent } %
 preview-compressing = Comprimiendo...
-preview-compress-saving = ~{ $size } ({ $percent }% menos)
+preview-compress-saving = ~{ $size } ({ $percent } % menos)
 preview-compress-no-savings = Sin ahorro significativo
 preview-compress-failed = No se pudo comprimir este archivo
 preview-compress-image = Comprimir imagen
