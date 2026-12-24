@@ -5,9 +5,11 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::io::{Read, Write};
+use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use gtk::glib::translate::ToGlibPtr;
@@ -153,9 +155,9 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         prog.frame.set(frame);
         fit(&prog.window, frame);
         if front {
-            // Hyprland reads a moved overlay's position against the monitor it was mapped on, and
-            // XWayland's monitor layout need not match its own: a new monitor needs a new map.
-            if std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some() {
+            // Newer Hyprland reads a moved overlay's position against the monitor it was mapped
+            // on, and XWayland's layout need not match its own: a new monitor needs a new map.
+            if *HYPR_REMAPS {
                 let on = monitor_under(&prog.window, frame);
                 if prog.on != on && prog.window.is_visible() {
                     prog.window.hide();
@@ -179,6 +181,21 @@ fn fit(window: &gtk::Window, [x, y, w, h]: [i32; 4]) {
     let s = window.scale_factor().max(1);
     window.move_(x.div_euclid(s), y.div_euclid(s));
     window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
+}
+
+/// Hyprland 0.56 reads a move against the window's monitor. Older ones read a move right and a
+/// new map wrong.
+static HYPR_REMAPS: LazyLock<bool> = LazyLock::new(|| hypr_version().is_some_and(|v| v >= (0, 56)));
+
+fn hypr_version() -> Option<(u32, u32)> {
+    let socket = std::path::PathBuf::from(std::env::var_os("XDG_RUNTIME_DIR")?).join("hypr").join(std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE")?);
+    let mut s = UnixStream::connect(socket.join(".socket.sock")).ok()?;
+    s.write_all(b"j/version").ok()?;
+    let mut reply = Vec::new();
+    s.read_to_end(&mut reply).ok()?;
+    let reply: serde_json::Value = serde_json::from_slice(&reply).ok()?;
+    let mut parts = reply["tag"].as_str()?.trim_start_matches('v').split(['.', '-']).map(|p| p.parse().ok());
+    Some((parts.next()??, parts.next()??))
 }
 
 /// The monitor at a point of GTK's, in the X server's pixels.
