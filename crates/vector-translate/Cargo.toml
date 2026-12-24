@@ -31,3 +31,7 @@ serde_json = "1"
 
 [profile.dev.package."*"]
 opt-level = 3
+
+[[example]]
+name = "kernels"
+required-features = ["hy"]

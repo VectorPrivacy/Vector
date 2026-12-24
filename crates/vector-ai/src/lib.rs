@@ -4,3 +4,4 @@ pub mod cpu;
 pub mod gguf;
 pub mod memory;
 pub mod pool;
+pub mod q4;
