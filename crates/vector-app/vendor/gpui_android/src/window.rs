@@ -336,8 +336,9 @@ impl WindowState {
         let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < vsync * 3);
         let at = vsync_at.unwrap_or_else(now_ns);
         self.drawn_at.set(at);
-        // Two refreshes to make it, shown at the third: half a period early, so it can't miss.
-        let show = vsync_at.filter(|_| moving && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 5 / 2);
+        // Shown at the fourth refresh: with the GPU clocked down for half the frames, many are
+        // not ready for the third. Asked half a period early, so it can't miss.
+        let show = vsync_at.filter(|_| moving && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 7 / 2);
         SHOW_AT.store(show, Ordering::Relaxed);
         moving
     }
