@@ -7,7 +7,7 @@ moderation-unnamed = انجمن
 moderation-epoch = دوره { $epoch }
 moderation-close = بستن
 moderation-tab-members = اعضا
-moderation-tab-policies = خط‌مشی‌ها
+moderation-tab-policies = سیاست‌ها
 moderation-search = جستجوی اعضا...
 
 ## Lengths of time
@@ -22,36 +22,36 @@ moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractio
 ## The raid warning
 
 moderation-raid = { $count ->
-    [one] هجوم: { $count } حساب علامت‌گذاری شد.
-   *[other] هجوم: { $count } حساب علامت‌گذاری شد.
+    [one] هجوم: { $count } حساب مشکوک.
+   *[other] هجوم: { $count } حساب مشکوک.
 }
-moderation-raid-cohort = { $count } نفر «{ $sample }» را ارسال کردند.
-moderation-raid-burst = { $count } نفر در فاصله { $span } از یکدیگر پیوستند.
-moderation-raid-unticked = آن‌ها بدون تیک شروع می‌شوند، پس همان‌هایی‌اند که حذف می‌شوند.
-moderation-publishing = در حال انتشار. تا پایان کار این را باز نگه دارید.
+moderation-raid-cohort = { $count } حساب «{ $sample }» را فرستادند.
+moderation-raid-burst = { $count } نفر در فاصله { $span } آمدند.
+moderation-raid-unticked = از اول تیک ندارند، یعنی همین‌ها حذف می‌شوند.
+moderation-publishing = در حال انتشار. تا تمام نشده این را نبندید.
 
 ## Counts across the top
 
 moderation-stat-members = اعضا
 moderation-stat-trusted = مورد اعتماد
-moderation-stat-staff = کادر
-moderation-stat-flagged = علامت‌گذاری‌شده
+moderation-stat-staff = تیم
+moderation-stat-flagged = مشکوک
 
 ## The member list
 
 moderation-filter-all = همه
-moderation-filter-removing = در حال حذف
+moderation-filter-removing = حذف می‌شوند
 moderation-filter-staying = می‌مانند
-moderation-kept-note = به‌طور پیش‌فرض همه نگه داشته می‌شوند. تیک کسی را بردارید تا در چرخش بعدی قطع شود.
-moderation-no-match = هیچ عضوی مطابقت ندارد.
+moderation-kept-note = در حالت عادی همه می‌مانند. تیک هر کس را بردارید، با تعویض بعدی کلیدها دسترسی‌اش قطع می‌شود.
+moderation-no-match = عضوی پیدا نشد.
 moderation-protected = محافظت‌شده
 moderation-badge-owner = مالک
 moderation-badge-you = شما
-moderation-badge-staff = کادر
+moderation-badge-staff = تیم
 moderation-badge-regular = عادی
 moderation-badge-check = بررسی
 moderation-meta-here = <b>{ $age }</b> است که اینجاست
-moderation-meta-age-unknown = مدت نامشخص
+moderation-meta-age-unknown = معلوم نیست از کی
 moderation-meta-messages = { $count ->
     [one] <b>{ $count }</b> پیام
    *[other] <b>{ $count }</b> پیام
@@ -63,68 +63,68 @@ moderation-meta-via = از طریق { $label }
 
 moderation-staying = <b>{ $count }</b> می‌مانند
 moderation-removing = <b>{ $count }</b> حذف می‌شوند
-moderation-banlist = فهرست مسدودشدگان { $count }/{ $max }
+moderation-banlist = فهرست بن‌شده‌ها { $count }/{ $max }
 moderation-revoke = { $count ->
-    [one] ابطال { $count } دعوت‌نامه
-   *[other] ابطال { $count } دعوت‌نامه
+    [one] باطل کردن { $count } دعوت
+   *[other] باطل کردن { $count } دعوت
 }
-moderation-no-invites = بدون پیوند دعوت
-moderation-remove-rotate = حذف { $count } و چرخش
-moderation-rotate = چرخش کلیدها
-moderation-ban-rotate-count = مسدود کردن { $count } و چرخش
-moderation-ban-rotate = مسدود کردن و چرخش
+moderation-no-invites = لینک دعوتی نیست
+moderation-remove-rotate = حذف { $count } نفر و تعویض کلیدها
+moderation-rotate = تعویض کلیدها
+moderation-ban-rotate-count = بن { $count } نفر و تعویض کلیدها
+moderation-ban-rotate = بن و تعویض کلیدها
 moderation-banlist-full = { $room ->
-    [one] فهرست مسدودشدگان { $max } جا دارد؛ فقط { $room } جای خالی مانده. به‌جای آن چرخش را به کار ببرید: سقفی ندارد.
-   *[other] فهرست مسدودشدگان { $max } جا دارد؛ فقط { $room } جای خالی مانده. به‌جای آن چرخش را به کار ببرید: سقفی ندارد.
+    [one] فهرست بن { $max } نفر جا دارد و فقط { $room } جا مانده. به‌جایش کلیدها را عوض کنید: محدودیتی ندارد.
+   *[other] فهرست بن { $max } نفر جا دارد و فقط { $room } جا مانده. به‌جایش کلیدها را عوض کنید: محدودیتی ندارد.
 }
 
 ## Confirming an action
 
-moderation-revoke-title = ابطال همه پیوندهای دعوت
+moderation-revoke-title = باطل کردن همه لینک‌های دعوت
 moderation-revoke-text = { $count ->
-    [one] پیوند دعوت عمومی لغو شود؟ هر کسی که آن را دارد دیگر نمی‌تواند بپیوندد. اعضای فعلی تحت تأثیر قرار نمی‌گیرند.
-   *[other] هر { $count } پیوند دعوت عمومی لغو شود؟ هر کسی که یکی از آن‌ها را دارد دیگر نمی‌تواند بپیوندد. اعضای فعلی تحت تأثیر قرار نمی‌گیرند.
+    [one] لینک دعوت عمومی باطل شود؟ هر کس آن را دارد دیگر نمی‌تواند با آن بیاید. برای اعضای فعلی چیزی عوض نمی‌شود.
+   *[other] هر { $count } لینک دعوت عمومی باطل شود؟ هر کس یکی از آن‌ها را دارد دیگر نمی‌تواند با آن بیاید. برای اعضای فعلی چیزی عوض نمی‌شود.
 }
-moderation-remove-title = حذف اعضا و چرخش
+moderation-remove-title = حذف اعضا و تعویض کلیدها
 moderation-remove-text = { $count ->
-    [one] { $count } عضو از انجمن حذف می‌شود، سپس دوره جدیدی ساخته می‌شود که فقط { $kept } عضو باقی‌مانده می‌توانند آن را دنبال کنند. او از فهرست اعضای همه حذف می‌شود و دسترسی‌اش را از دست می‌دهد، بدون اینکه مسدود شود.
-   *[other] { $count } عضو از انجمن حذف می‌شوند، سپس دوره جدیدی ساخته می‌شود که فقط { $kept } عضو باقی‌مانده می‌توانند آن را دنبال کنند. آن‌ها از فهرست اعضای همه حذف می‌شوند و دسترسی‌شان را از دست می‌دهند، بدون اینکه مسدود شوند.
+    [one] { $count } عضو از انجمن حذف می‌شود و کلیدهای تازه فقط به { $kept } نفر باقی‌مانده می‌رسد. از فهرست اعضا برداشته می‌شود و دسترسی‌اش قطع می‌شود، ولی بن نمی‌شود.
+   *[other] { $count } عضو از انجمن حذف می‌شوند و کلیدهای تازه فقط به { $kept } نفر باقی‌مانده می‌رسد. از فهرست اعضا برداشته می‌شوند و دسترسی‌شان قطع می‌شود، ولی بن نمی‌شوند.
 }
-moderation-remove-slow = این کار برای هر عضو یک حذف منتشر می‌کند، پس { $count } مورد زمان می‌برد.
-moderation-rotate-title = چرخش کلیدها
-moderation-rotate-text = یک دوره جدید برای همه کسانی که اکنون در انجمن هستند می‌سازد. وقتی پیوند دعوتی لو رفته اما همه اعضا واقعی‌اند از این استفاده کنید.
+moderation-remove-slow = حذف هر عضو جدا منتشر می‌شود، پس { $count } نفر کمی طول می‌کشد.
+moderation-rotate-title = تعویض کلیدها
+moderation-rotate-text = برای همه کسانی که الان در انجمن هستند کلید تازه می‌سازد. وقتی به درد می‌خورد که لینک دعوت لو رفته ولی همه اعضا آشنا هستند.
 moderation-links-live = { $count ->
-    [one] ۱ پیوند دعوت هنوز فعال است. هر کسی که آن را دارد بلافاصله پس از این می‌تواند دوباره بپیوندد. ابتدا آن را باطل کنید.
-   *[other] { $count } پیوند دعوت هنوز فعال‌اند. هر کسی که یکی از آن‌ها را دارد بلافاصله پس از این می‌تواند دوباره بپیوندد. ابتدا آن‌ها را باطل کنید.
+    [one] ۱ لینک دعوت هنوز فعال است. هر کس آن را دارد می‌تواند بلافاصله برگردد. اول باطلش کنید.
+   *[other] { $count } لینک دعوت هنوز فعال‌اند. هر کس یکی را دارد می‌تواند بلافاصله برگردد. اول باطلشان کنید.
 }
-moderation-ban-title = مسدود کردن و چرخش
+moderation-ban-title = بن و تعویض کلیدها
 moderation-ban-text = { $count ->
-    [one] { $count } عضو مسدود می‌شود و کلیدها بدون او چرخانده می‌شوند. او به فهرست مسدودشدگان اضافه می‌شود، هر نقشی از او گرفته می‌شود و تا رفع مسدودیت نمی‌تواند دوباره بپیوندد.
-   *[other] { $count } عضو مسدود می‌شوند و کلیدها بدون آن‌ها چرخانده می‌شوند. آن‌ها به فهرست مسدودشدگان اضافه می‌شوند، هر نقشی از آن‌ها گرفته می‌شود و تا رفع مسدودیت نمی‌توانند دوباره بپیوندند.
+    [one] { $count } عضو بن شود و کلیدها هم عوض شوند؟ به فهرست بن اضافه می‌شود، همه نقش‌هایش گرفته می‌شود و تا وقتی بن است نمی‌تواند برگردد.
+   *[other] { $count } عضو بن شوند و کلیدها هم عوض شوند؟ به فهرست بن اضافه می‌شوند، همه نقش‌هایشان گرفته می‌شود و تا وقتی بن هستند نمی‌توانند برگردند.
 }
 
 ## Progress and results
 
-moderation-revoking = در حال ابطال پیوندهای دعوت…
+moderation-revoking = در حال باطل کردن لینک‌های دعوت…
 moderation-revoked = { $count ->
-    [one] { $count } پیوند دعوت باطل شد
-   *[other] { $count } پیوند دعوت باطل شد
+    [one] { $count } لینک دعوت باطل شد
+   *[other] { $count } لینک دعوت باطل شد
 }
-moderation-revoked-some = { $count } باطل شد، { $failed } ناموفق
-moderation-revoke-failed = ابطال ممکن نشد
-moderation-banning = در حال مسدود کردن { $count }…
+moderation-revoked-some = { $count } باطل شد، { $failed } نشد
+moderation-revoke-failed = باطل نشد
+moderation-banning = در حال بن کردن { $count } نفر…
 moderation-removing-progress = در حال حذف { $done }/{ $total }
-moderation-removing-percent = { $percent }٪ — تا پایان کار این را باز نگه دارید.
-moderation-rotating = در حال چرخش کلیدها…
-moderation-banned = { $count } مسدود و چرخانده شد.
-moderation-removed = { $count } حذف و چرخانده شد.
-moderation-removed-refused = { $count } حذف و چرخانده شد. { $refused } رد شد.
-moderation-rotated = کلیدها چرخانده شدند.
-moderation-ban-failed = مسدود کردن ممکن نشد
-moderation-ban-unrotated = مسدود شد، اما کلیدها چرخانده نشدند
+moderation-removing-percent = { $percent }٪ · تا تمام نشده این را نبندید.
+moderation-rotating = در حال تعویض کلیدها…
+moderation-banned = { $count } نفر بن شدند و کلیدها عوض شد.
+moderation-removed = { $count } نفر حذف شدند و کلیدها عوض شد.
+moderation-removed-refused = { $count } نفر حذف شدند و کلیدها عوض شد. { $refused } مورد قبول نشد.
+moderation-rotated = کلیدها عوض شد.
+moderation-ban-failed = بن نشد
+moderation-ban-unrotated = بن شد، ولی کلیدها عوض نشد
 moderation-ban-unrotated-text = { $count ->
-    [one] { $count } حساب مسدود شده و نمی‌تواند پیام بگذارد. هنوز کلید فعلی را دارد و تا چرخش بعدی می‌تواند بخواند. برای تکمیل از «چرخش کلیدها» استفاده کنید.
-   *[other] { $count } حساب مسدود شده‌اند و نمی‌توانند پیام بگذارند. هنوز کلید فعلی را دارند و تا چرخش بعدی می‌توانند بخوانند. برای تکمیل از «چرخش کلیدها» استفاده کنید.
+    [one] { $count } حساب بن شده و نمی‌تواند بنویسد، ولی کلید فعلی را دارد و تا وقتی کلیدها عوض نشود هنوز می‌تواند بخواند. برای تمام کردن کار «تعویض کلیدها» را بزنید.
+   *[other] { $count } حساب بن شده‌اند و نمی‌توانند بنویسند، ولی کلید فعلی را دارند و تا وقتی کلیدها عوض نشود هنوز می‌توانند بخوانند. برای تمام کردن کار «تعویض کلیدها» را بزنید.
 }
 moderation-remove-failed = حذف کامل نشد
-moderation-no-data = داده نظارتی نیست.
+moderation-no-data = چیزی برای نظارت نیست.

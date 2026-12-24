@@ -1,18 +1,20 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
 outside-connect-title = اتصال بیرون از { $network }؟
-outside-connect-title-unknown = اتصال بیرون از شبکه در حال استفاده؟
-outside-connect-text = تماس‌ها و مینی‌اپ‌های چندنفره مستقیم وصل می‌شوند.<br>افرادی که با آن‌ها وصل می‌شوید و رله iroh می‌توانند نشانی IP شما را ببینند.<br>تا زمانی که Vector را ببندید، حساب را عوض کنید یا شبکه را تغییر دهید مجاز است.
-outside-connect = اتصال
+outside-connect-title-unknown = اتصال بیرون از شبکه فعلی؟
+outside-connect-text = تماس‌ها و مینی‌اپ‌های چندنفره مستقیم وصل می‌شوند.<br>طرف‌های مقابل و رله iroh می‌توانند IP شما را ببینند.<br>این اجازه تا وقتی می‌ماند که Vector را ببندید، یا حساب یا شبکه را عوض کنید.
+outside-connect = وصل شو
 
 ## Asked before a web link opens in the browser
 
-outside-browser-title = در مرورگر شما باز شود؟
-outside-browser-text = بیرون از { $network } بارگیری می‌شود.<br><br>{ $url }
-outside-browser-text-unknown = بیرون از شبکه در حال استفاده بارگیری می‌شود.<br><br>{ $url }
+outside-browser-title = در مرورگر باز شود؟
+outside-browser-text = بیرون از { $network } باز می‌شود.<br><br>{ $url }
+outside-browser-text-unknown = بیرون از شبکه فعلی باز می‌شود.<br><br>{ $url }
 outside-browser-open = باز کردن
-outside-browser-copy = کپی پیوند
+outside-browser-copy = کپی لینک
+link-request-title = این لینک باز شود؟
+link-request-warning = درخواست این شخص را هنوز قبول نکرده‌اید. فقط اگر به او اعتماد دارید بازش کنید.
 network-relays-unreachable = { $count ->
-    [one] به رله شما نرسید، ممکن است پیام‌های جدید موجود نباشند
-   *[other] به هیچ‌یک از { $count } رله شما نرسید، ممکن است پیام‌های جدید موجود نباشند
+    [one] رله شما جواب نمی‌دهد، شاید پیام‌های جدید نرسیده باشند
+   *[other] هیچ‌کدام از { $count } رله شما جواب نمی‌دهد، شاید پیام‌های جدید نرسیده باشند
 }

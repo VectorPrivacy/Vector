@@ -2,39 +2,39 @@
 
 ## Naming a new invite link
 
-invite-label-title = برچسب‌گذاری این پیوند
-invite-label-text = اختیاری. برچسب به شما نشان می‌دهد افراد از کدام پیوند می‌پیوندند (مثلاً «Reddit»، «Twitter»). برای رد شدن خالی بگذارید.
-invite-label-create = ساخت پیوند
-invite-label-placeholder = برچسب (اختیاری)
+invite-label-title = اسم این لینک
+invite-label-text = اختیاری است. با اسم گذاشتن می‌فهمید هر کس از کدام لینک آمده (مثلاً «Reddit» یا «Twitter»). اگر نمی‌خواهید خالی بگذارید.
+invite-label-create = ساخت لینک
+invite-label-placeholder = اسم (اختیاری)
 
 ## Progress
 
-invite-creating = در حال ساختن پیوند...
-invite-revoking = در حال ابطال…
+invite-creating = در حال ساختن لینک...
+invite-revoking = در حال باطل کردن…
 invite-privatizing = در حال خصوصی کردن انجمن
-invite-privatized = انجمن اکنون خصوصی است
-invite-privatize-failed = خصوصی کردن ممکن نشد
+invite-privatized = انجمن حالا خصوصی است
+invite-privatize-failed = خصوصی نشد
 
 ## Making a community public or private through its links
 
 invite-public-title = انجمن عمومی شود؟
-invite-public-text = ساختن پیوند دعوت این انجمن را <b>عمومی</b> می‌کند: هر کسی با پیوند می‌تواند بپیوندد. بعداً با ابطال همه پیوندها می‌توانید دوباره آن را خصوصی کنید.
+invite-public-text = با ساختن لینک دعوت، این انجمن <b>عمومی</b> می‌شود: هر کس لینک را داشته باشد می‌تواند بیاید. بعداً با باطل کردن همه لینک‌ها دوباره خصوصی می‌شود.
 invite-public-confirm = عمومی شود
 invite-private-title = انجمن خصوصی شود؟
-invite-private-text = ابطال آخرین پیوند دعوت، این انجمن را دوباره <b>خصوصی</b> می‌کند. این ممکن است چند ثانیه طول بکشد.
+invite-private-text = با باطل کردن آخرین لینک دعوت، این انجمن دوباره <b>خصوصی</b> می‌شود. شاید چند ثانیه طول بکشد.
 invite-private-confirm = خصوصی شود
 
 ## Inviting people directly
 
 invite-sending = { $count ->
-    [one] در حال دعوت از { $count } نفر…
-   *[other] در حال دعوت از { $count } نفر…
+    [one] در حال دعوت { $count } نفر…
+   *[other] در حال دعوت { $count } نفر…
 }
 invite-sent = { $count ->
-    [one] از { $count } نفر دعوت شد!
-   *[other] از { $count } نفر دعوت شد!
+    [one] { $count } نفر دعوت شد!
+   *[other] { $count } نفر دعوت شدند!
 }
-invite-partial = از { $ok } نفر دعوت شد، { $failed } ناموفق.
+invite-partial = { $ok } نفر دعوت شدند، { $failed } دعوت نرسید.
 
 ## A community link's visibility tag
 
@@ -43,32 +43,32 @@ invite-private = خصوصی
 
 ## The invite screen
 
-invite-public-tip = هر کسی با پیوند می‌تواند بپیوندد
-invite-private-tip = فقط با دعوت — بدون پیوند عمومی
+invite-public-tip = هر کس لینک داشته باشد می‌تواند بیاید
+invite-private-tip = فقط با دعوت، بدون لینک عمومی
 invite-view-others = { $count ->
-    [one] مشاهده { $count } دعوت‌نامه دیگر
-   *[other] مشاهده { $count } دعوت‌نامه دیگر
+    [one] دیدن { $count } دعوت دیگر
+   *[other] دیدن { $count } دعوت دیگر
 }
 invite-member-links = { $count ->
-    [one] { $name } { $count } پیوند دعوت فعال دارد
-   *[other] { $name } { $count } پیوند دعوت فعال دارد
+    [one] { $name } { $count } لینک دعوت فعال دارد
+   *[other] { $name } { $count } لینک دعوت فعال دارد
 }
-invite-none-yet = هنوز پیوند فعالی نیست. برای شروع دعوت یکی بسازید.
-invite-none-own = هنوز پیوندی از خودتان ندارید. برای شروع دعوت یکی بسازید.
-invite-links-title = پیوندهای دعوت
-invite-links-text = هر کسی با پیوند می‌تواند بپیوندد. برای خصوصی شدن دوباره، همه پیوندها را باطل کنید.
+invite-none-yet = هنوز لینکی ندارید. یکی بسازید و دعوت را شروع کنید.
+invite-none-own = هنوز لینکی از خودتان ندارید. یکی بسازید و دعوت را شروع کنید.
+invite-links-title = لینک‌های دعوت
+invite-links-text = هر کس لینک داشته باشد می‌تواند بیاید. برای خصوصی شدن، همه لینک‌ها را باطل کنید.
 invite-link-unlabelled = دعوت · { $tail }
 invite-link-joins = { $count ->
-    [one] { $count } عضو از طریق این پیوند پیوست
-   *[other] { $count } عضو از طریق این پیوند پیوستند
+    [one] { $count } عضو با این لینک آمد
+   *[other] { $count } عضو با این لینک آمدند
 }
-invite-copy-link = کپی پیوند
-invite-revoke-link = ابطال پیوند
-invite-creating-short = در حال ساختن…
-invite-create-link = ساخت پیوند دعوت
+invite-copy-link = کپی لینک
+invite-revoke-link = باطل کردن لینک
+invite-creating-short = در حال ساخت…
+invite-create-link = ساخت لینک دعوت
 invite-title = دعوت به { $name }
-invite-lead = افراد را به انجمن خود بیاورید.
+invite-lead = دوستانتان را به انجمن بیاورید.
 invite-direct-title = دعوت مستقیم
-invite-direct-text = مخاطبان را برای دعوت انتخاب کنید یا برای افزودن فردی تازه یک npub بچسبانید.
-invite-send = دعوت از { $count }
+invite-direct-text = از مخاطب‌ها انتخاب کنید، یا برای آدم جدید npub بچسبانید.
+invite-send = دعوت { $count } نفر
 invite-done = تمام
