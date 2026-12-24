@@ -73,6 +73,7 @@ fn api() -> Option<&'static Api> {
     .as_ref()
 }
 
+const BUFFERS: usize = 4;
 const FORMAT_RGBA8: u32 = 1;
 const USAGE_CPU_WRITE_OFTEN: u64 = 3 << 4;
 const USAGE_GPU_SAMPLED: u64 = 1 << 8;
@@ -322,7 +323,9 @@ impl Surfaces {
             drawn: 0,
             presenter: None,
         };
-        for _ in 0..3 {
+        // One on screen, one with the compositor, one the GPU is drawing and one to draw next: with
+        // three, a GE8300 scrolling media waited for a buffer and missed every third refresh.
+        for _ in 0..BUFFERS {
             let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY);
             let Some(buffer) = buffer else {
                 handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
@@ -357,7 +360,7 @@ impl Surfaces {
             (api.txn_apply)(t);
             (api.txn_delete)(t);
         }
-        log::info!("surfaces: 3 buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
+        log::info!("surfaces: {BUFFERS} buffers of {width}x{height} {format:?} imported in {:?}", started.elapsed());
         Some(this)
     }
 
