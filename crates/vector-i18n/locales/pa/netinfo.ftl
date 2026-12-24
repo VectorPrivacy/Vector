@@ -24,7 +24,7 @@ netinfo-tor-lead = Vector ਦਾ ਕਨੈਕਸ਼ਨ Tor ਰਾਹੀਂ ਭ�
 
 netinfo-tor-point-ip = <b>IP ਲੁਕਿਆ ਰਹਿੰਦਾ ਹੈ</b>: ਰਿਲੇਅ ਨੂੰ Tor ਦਿਸਦਾ ਹੈ, ਤੁਸੀਂ ਨਹੀਂ
 
-netinfo-tor-point-location = <b>ਟਿਕਾਣਾ ਨਿੱਜੀ</b>: ਤੁਹਾਡਾ ਦੇਸ਼ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਦਿਸਦਾ
+netinfo-tor-point-location = <b>ਟਿਕਾਣਾ ਗੁਪਤ</b>: ਤੁਹਾਡਾ ਦੇਸ਼ ਕਿਸੇ ਨੂੰ ਨਹੀਂ ਦਿਸਦਾ
 
 netinfo-tor-point-isp = <b>ਇੰਟਰਨੈੱਟ ਕੰਪਨੀ ਤੋਂ ਓਹਲਾ</b>: ਤੁਹਾਡੀ ਕੰਪਨੀ ਨਹੀਂ ਦੇਖ ਸਕਦੀ ਕਿ ਤੁਸੀਂ ਕਿਹੜੇ ਰਿਲੇਅ ਵਰਤਦੇ ਹੋ
 

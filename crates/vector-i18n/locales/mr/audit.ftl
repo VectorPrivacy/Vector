@@ -5,7 +5,7 @@ audit-family-community = कम्युनिटी
 audit-family-roles = रोल
 audit-family-members = सदस्य
 audit-family-channels = चॅनल
-audit-family-messages = संदेश
+audit-family-messages = मेसेज
 audit-family-voice = व्हॉइस
 
 audit-someone = कोणीतरी
@@ -74,7 +74,7 @@ audit-unknown = { $actor } यांनी एक बदल केला
 audit-view-chat = मजकूर
 audit-view-voice = व्हॉइस
 audit-view-forum = फोरम
-audit-colour-none = काहीही नाही
+audit-colour-none = काही नाही
 audit-detail-rename = नाव: { $old } → { $new }
 audit-detail-name = नाव: { $new }
 audit-detail-description = वर्णन बदलले

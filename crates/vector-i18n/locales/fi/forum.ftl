@@ -21,7 +21,7 @@ forum-comments = { $count ->
     [one] { $count } kommentti
    *[other] { $count } kommenttia
 }
-forum-active-ago = aktiivinen { $ago } sitten
+forum-active-ago = viimeksi aktiivinen { $ago } sitten
 forum-locked = Lukittu
 forum-unread = Uutta toimintaa
 forum-moderated-tag = Vain moderaattorit

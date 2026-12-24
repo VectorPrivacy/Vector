@@ -36,7 +36,7 @@ roles-perm-kick = ਮੈਂਬਰਾਂ ਨੂੰ ਬਾਹਰ ਕੱਢੋ
 roles-perm-ban = ਮੈਂਬਰਾਂ ਨੂੰ ਬੈਨ ਕਰੋ
     .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਬੈਨ ਕਰੋ। ਬੈਨ ਹੋਏ ਮੈਂਬਰ ਨਾ ਕੁਝ ਲਿਖ ਸਕਦੇ ਹਨ, ਨਾ ਵਾਪਸ ਆ ਸਕਦੇ ਹਨ।
 
-roles-perm-manage-messages = ਸੁਨੇਹਿਆਂ ਦਾ ਪ੍ਰਬੰਧ
+roles-perm-manage-messages = ਮੈਸੇਜਾਂ ਦਾ ਪ੍ਰਬੰਧ
     .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਦੇ ਮੈਸੇਜ ਲੁਕਾਓ।
 
 roles-perm-pin = ਮੈਸੇਜ ਪਿੰਨ ਕਰੋ
@@ -53,22 +53,22 @@ roles-perm-manage-nicknames = ਉਪਨਾਮਾਂ ਦਾ ਪ੍ਰਬੰਧ
 roles-perm-view-channels = ਚੈਨਲ ਦੇਖੋ
     .desc = ਚੈਨਲ ਦੇਖੋ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿਚਲੀਆਂ ਪੋਸਟਾਂ ਪੜ੍ਹੋ।
 
-roles-perm-send = ਸੁਨੇਹੇ ਭੇਜੋ
+roles-perm-send = ਮੈਸੇਜ ਭੇਜੋ
     .desc = ਚੈਨਲਾਂ ਵਿੱਚ ਪੋਸਟ ਕਰੋ।
 
-roles-perm-threads = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਭੇਜੋ
+roles-perm-threads = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਮੈਸੇਜ ਭੇਜੋ
     .desc = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਜਵਾਬ ਦਿਓ।
 
 roles-perm-attach = ਫ਼ਾਈਲਾਂ ਜੋੜੋ
     .desc = ਤਸਵੀਰਾਂ, ਵੀਡੀਓ ਅਤੇ ਫ਼ਾਈਲਾਂ ਸਾਂਝੀਆਂ ਕਰੋ।
 
-roles-perm-react = ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ ਜੋੜੋ
-    .desc = ਸੁਨੇਹਿਆਂ ਉੱਤੇ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿਓ।
+roles-perm-react = ਰਿਐਕਸ਼ਨ ਦਿਓ
+    .desc = ਮੈਸੇਜਾਂ 'ਤੇ ਰਿਐਕਸ਼ਨ ਦਿਓ।
 
-roles-perm-history = ਸੁਨੇਹਾ ਇਤਿਹਾਸ ਪੜ੍ਹੋ
+roles-perm-history = ਪੁਰਾਣੇ ਮੈਸੇਜ ਪੜ੍ਹੋ
     .desc = ਚੈਨਲ ਦੀ ਪਹੁੰਚ ਮਿਲਣ ਤੋਂ ਪਹਿਲਾਂ ਦੇ ਮੈਸੇਜ ਵੀ ਪੜ੍ਹੋ।
 
-roles-perm-connect = ਕਨੈਕਟ
+roles-perm-connect = ਕਨੈਕਟ ਕਰੋ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ।
 
 roles-perm-speak = ਬੋਲੋ
@@ -77,22 +77,22 @@ roles-perm-speak = ਬੋਲੋ
 roles-perm-video = ਵੀਡੀਓ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣਾ ਕੈਮਰਾ ਜਾਂ ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰੋ।
 
-roles-perm-priority = ਤਰਜੀਹੀ ਬੁਲਾਰਾ
+roles-perm-priority = ਪਹਿਲ ਵਾਲਾ ਬੁਲਾਰਾ
     .desc = ਬੋਲਣ ਵੇਲੇ ਬਾਕੀਆਂ ਨਾਲੋਂ ਉੱਚੀ ਆਵਾਜ਼ ਵਿੱਚ ਸੁਣਾਈ ਦਿਓ।
 
-roles-perm-mute = ਮੈਂਬਰ ਮਿਊਟ ਕਰੋ
+roles-perm-mute = ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਊਟ ਕਰੋ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਊਟ ਕਰੋ।
 
-roles-perm-deafen = ਮੈਂਬਰ ਡੈੱਫ਼ਨ ਕਰੋ
+roles-perm-deafen = ਮੈਂਬਰਾਂ ਲਈ ਆਵਾਜ਼ ਬੰਦ ਕਰੋ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਲਈ ਸਭ ਦੀ ਆਵਾਜ਼ ਬੰਦ ਕਰੋ।
 
-roles-perm-move = ਮੈਂਬਰ ਮੂਵ ਕਰੋ
+roles-perm-move = ਮੈਂਬਰਾਂ ਨੂੰ ਦੂਜੀ ਕਾਲ ਵਿੱਚ ਭੇਜੋ
     .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਇੱਕ ਕਾਲ ਤੋਂ ਦੂਜੀ ਵਿੱਚ ਭੇਜੋ।
 
 roles-perm-mention-everyone = @everyone ਨੂੰ ਮੈਂਸ਼ਨ ਕਰੋ
     .desc = ਸਭ ਨੂੰ ਇੱਕੋ ਵਾਰ ਸੂਚਨਾ ਭੇਜੋ ਅਤੇ ਕਿਸੇ ਵੀ ਰੋਲ ਨੂੰ ਮੈਂਸ਼ਨ ਕਰੋ।
 
-roles-perm-change-nickname = ਉਪਨਾਮ ਬਦਲੋ
+roles-perm-change-nickname = ਨਿੱਕਨੇਮ ਬਦਲੋ
     .desc = ਇਸ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਆਪਣਾ ਨਾਮ ਆਪ ਚੁਣੋ।
 
 roles-group-community = ਕਮਿਊਨਿਟੀ
@@ -105,11 +105,11 @@ roles-group-voice = ਵੌਇਸ
 
 roles-group-chat = ਚੈਟ
 
-roles-title = ਭੂਮਿਕਾਵਾਂ
+roles-title = ਰੋਲ
 
 roles-loading = ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...
 
-roles-private-channel = ਇੱਕ ਨਿੱਜੀ ਚੈਨਲ
+roles-private-channel = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ
 
 roles-owner = ਮਾਲਕ
 
@@ -126,7 +126,7 @@ roles-held-everyone = ਸਾਰੇ ਮੈਂਬਰ
 
 roles-upgrade-title = ਨਵੇਂ ਰੋਲ ਆ ਗਏ ਹਨ
 
-roles-upgrade-text = @everyone, ਚੈਨਲ ਅਤੇ ਵੌਇਸ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ, ਅਤੇ ਅਜਿਹੇ ਰੋਲ ਜੋ ਮਿਟਾਏ ਜਾ ਸਕਦੇ ਹਨ। ਤੁਹਾਡੇ ਸਾਰੇ ਰੋਲ ਨਾਲ ਹੀ ਆ ਜਾਣਗੇ, ਅਤੇ ਨਿੱਜੀ ਚੈਨਲ ਉਹੀ ਲੋਕ ਪੜ੍ਹ ਸਕਣਗੇ ਜੋ ਹੁਣ ਪੜ੍ਹਦੇ ਹਨ।
+roles-upgrade-text = @everyone, ਚੈਨਲ ਅਤੇ ਵੌਇਸ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ, ਅਤੇ ਅਜਿਹੇ ਰੋਲ ਜੋ ਮਿਟਾਏ ਜਾ ਸਕਦੇ ਹਨ। ਤੁਹਾਡੇ ਸਾਰੇ ਰੋਲ ਨਾਲ ਹੀ ਆ ਜਾਣਗੇ, ਅਤੇ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ ਉਹੀ ਲੋਕ ਪੜ੍ਹ ਸਕਣਗੇ ਜੋ ਹੁਣ ਪੜ੍ਹਦੇ ਹਨ।
 
 roles-upgrade = ਚਾਲੂ ਕਰੋ
 
@@ -161,13 +161,13 @@ roles-display-separately = ਮੈਂਬਰ ਵੱਖਰੇ ਦਿਖਾਓ
 roles-mentionable = ਹਰ ਕੋਈ ਇਸ ਰੋਲ ਨੂੰ ਮੈਂਸ਼ਨ ਕਰ ਸਕੇ
     .desc = ਨਹੀਂ ਤਾਂ ਸਿਰਫ਼ ਉਨ੍ਹਾਂ ਮੈਂਬਰਾਂ ਦੇ ਮੈਂਸ਼ਨ ਕਰਨ 'ਤੇ ਸੂਚਨਾ ਜਾਂਦੀ ਹੈ ਜੋ @everyone ਨੂੰ ਮੈਂਸ਼ਨ ਕਰ ਸਕਦੇ ਹਨ।
 
-roles-access = ਪਹੁੰਚ
+roles-access = ਐਕਸੈੱਸ
 
 roles-access-every-channel = ਹਰ ਚੈਨਲ
 
 roles-access-only = ਸਿਰਫ਼ #{ $channel }
 
-roles-access-hint = ਨਿੱਜੀ ਚੈਨਲ ਲਈ ਬਣਿਆ ਰੋਲ ਹੀ ਉਸ ਚੈਨਲ ਦੀ ਐਂਟਰੀ ਹੈ: ਜਿਸ ਕੋਲ ਇਹ ਰੋਲ ਹੈ, ਉਹੀ ਉੱਥੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਰੋਲ ਬਣਨ ਤੋਂ ਬਾਅਦ ਇਹ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
+roles-access-hint = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ ਲਈ ਬਣਿਆ ਰੋਲ ਹੀ ਉਸ ਚੈਨਲ ਦੀ ਐਂਟਰੀ ਹੈ: ਜਿਸ ਕੋਲ ਇਹ ਰੋਲ ਹੈ, ਉਹੀ ਉੱਥੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਰੋਲ ਬਣਨ ਤੋਂ ਬਾਅਦ ਇਹ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
 
 roles-access-scoped = ਸਿਰਫ਼ #{ $channel }। ਜਿਸ ਕੋਲ ਇਹ ਰੋਲ ਹੈ, ਉਹੀ ਇਹ ਚੈਨਲ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।
 
@@ -177,7 +177,7 @@ roles-permissions-lede = ਤੁਸੀਂ ਸਿਰਫ਼ ਉਹੀ ਇਜਾਜ�
 
 roles-all-hold = ਇਹ ਰੋਲ ਪਹਿਲਾਂ ਹੀ ਸਭ ਕੋਲ ਹੈ।
 
-roles-no-matches = ਕੋਈ ਮੇਲ ਨਹੀਂ।
+roles-no-matches = ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।
 
 roles-cancel = ਰੱਦ ਕਰੋ
 

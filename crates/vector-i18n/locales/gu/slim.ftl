@@ -18,7 +18,7 @@ slim-raid-flagged = { $count ->
     [one] { $count } એકાઉન્ટ રેઇડનું હોવાની શંકા
    *[other] { $count } એકાઉન્ટ રેઇડનાં હોવાની શંકા
 }
-slim-leave = છોડો
+slim-leave = નીકળો
 slim-muted = મ્યૂટ
 slim-notify = જાણ કરો
 slim-settings-danger = પાછું ન ફેરવી શકાય તેવું

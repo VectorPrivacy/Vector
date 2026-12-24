@@ -2,7 +2,7 @@
 
 ## Pages
 
-community-settings-page-overview = आढावा
+community-settings-page-overview = ओव्हरव्ह्यू
 community-settings-page-relays = रिले
 community-settings-page-roles = रोल
 community-settings-page-bans = बॅन

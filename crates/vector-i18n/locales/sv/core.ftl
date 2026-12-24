@@ -491,6 +491,7 @@ core-community-copy-invite-list-read = En kopia av din inbjudningslista gick int
 core-community-channel-pins-sealed-under = Kanalens fästa meddelanden är låsta med en nyckel du inte har. Om du fäster något nu raderas de
 
 core-community-channel-already-holds-pins = Kanalen har redan { $max } fästa meddelanden. Lossa ett först
+core-dm-already-holds-pins = Chatten har redan { $max } fästa meddelanden. Lossa ett först.
 
 core-community-message-not-found-device = Meddelandet finns inte i den här enhetens historik
 

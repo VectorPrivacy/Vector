@@ -4,7 +4,7 @@ security-pin = PIN
 security-password = पासवर्ड
 security-pin-desc = 6 अंकी कोड. झटपट आणि सोपा.
 security-password-desc = अक्षरांचा पासवर्ड. जास्त सुरक्षित, पण टाकायला जास्त वेळ लागतो.
-security-continue = पुढे चला
+security-continue = पुढे
 
 security-checking-pin = तुमचा PIN तपासत आहे…
 security-checking-password = तुमचा पासवर्ड तपासत आहे…
@@ -77,7 +77,7 @@ security-keys-seed = सीड फ्रेज
 security-keys-nsec = प्रायव्हेट की
 security-keys-copy = कॉपी करा
 security-keys-reveal = दाखवण्यासाठी टॅप करा
-security-keys-done = पूर्ण
+security-keys-done = झाले
 security-keys-moving = दुसऱ्या डिव्हाइसवर जाताय? त्याऐवजी तिथे कोडने साइन इन करा
 security-export-failed = एक्सपोर्ट करता आले नाही
 

@@ -11,6 +11,7 @@ pins-show-more = Daha çox göstər
 pins-locked = Bu kanalın sancaqları hələ sizdə olmayan açarla qorunur.
 
 pins-none = Hələ sancaqlanmış mesaj yoxdur.
+pins-absent = Bu mesaj hələ bu cihazda yoxdur.
 
 pins-click-close = Bağlamaq üçün klikləyin
 

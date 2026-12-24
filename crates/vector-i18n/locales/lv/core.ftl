@@ -517,6 +517,7 @@ core-community-copy-invite-list-read = Neizdevās nolasīt vienu tava ielūgumu 
 core-community-channel-pins-sealed-under = Šī kanāla piespraustās ziņas ir šifrētas ar atslēgu, kuras tev nav. Ja piespraustu jaunu, vecās pazustu
 
 core-community-channel-already-holds-pins = Šajā kanālā jau ir { $max } piespraustas ziņas. Vispirms kādu atspraud
+core-dm-already-holds-pins = Šajā čatā jau ir { $max } piespraustas ziņas. Vispirms kādu atspraud.
 
 core-community-message-not-found-device = Ziņa šīs ierīces vēsturē nav atrasta
 

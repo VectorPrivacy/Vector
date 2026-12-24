@@ -1086,6 +1086,7 @@ core-crypto-file-too-large-encrypt	ab7bcd767d8f102e
 core-crypto-incorrect-password	4471da61c47c8bdf
 core-crypto-refusing-download-name-outside	13a25a08537341ee
 core-delete-account-changed-before-deletion	4789d790eecbff48
+core-dm-already-holds-pins	06c2e3a39b30026f
 core-download-cancelled	6138669337269ac6
 core-download-failed-prepare-download	5e9339732a6caa11
 core-download-failed-save-download	9e811cd6e56db641
@@ -3046,6 +3047,7 @@ picker-recently-used	b0c2b4db2287bdda
 picker-search-emojis	8303b0e7aecee6de
 picker-search-gifs	c4ff987293ad2a82
 picker-search-kaomoji	78e0d14d8d11934f
+pins-absent	cdd4b1b081a206d2
 pins-click-close	8f4090d569ff2748
 pins-locked	e30fa45427ce9249
 pins-none	e3f64b9b3f3acd20

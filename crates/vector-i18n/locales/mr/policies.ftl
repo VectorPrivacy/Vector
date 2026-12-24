@@ -25,7 +25,7 @@ policies-save-failed = नियम सेव्ह करता आला न�
 
 ## The policy list
 
-policies-builtin = Vector चे डीफॉल्ट
+policies-builtin = Vector चे डीफॉल्ट नियम
 policies-builtin-running = रेडवर लक्ष ठेवत आहे · सुरू
 policies-builtin-replaced = याऐवजी खाली दिलेले तुमचे स्वतःचे व्हर्जन वापरले जाते.
 policies-inspect = अटी पाहा

@@ -279,6 +279,7 @@ core-community-private-channel-key-not = Yksityisen kanavan avain ei ole vielä 
 core-community-copy-invite-list-read = Kutsulistasi kopiota ei voitu lukea, joten sitä ei korvata: { $error }
 core-community-channel-pins-sealed-under = Kanavan kiinnitykset on salattu avaimella, jota sinulla ei ole. Uusi kiinnitys poistaisi ne
 core-community-channel-already-holds-pins = Kanavalla on jo { $max } kiinnitystä. Poista ensin yksi
+core-dm-already-holds-pins = Tässä keskustelussa on jo { $max } kiinnitystä. Poista ensin yksi.
 core-community-message-not-found-device = Viestiä ei löydy tämän laitteen historiasta
 core-community-message-wrap-no-longer = Viestiä ei enää löydy yhteisön releiltä
 core-community-message-from-key-epoch = Viesti on ajalta, jonka avainta tällä laitteella ei enää ole

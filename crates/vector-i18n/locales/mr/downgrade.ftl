@@ -8,4 +8,4 @@ downgrade-this-build = हे व्हर्जन
 downgrade-data-needs = तुमच्या डेटासाठी हवे
 downgrade-safe = काहीही गमावलेले नाही. तुमचे मेसेज सुरक्षित आहेत आणि नवीन व्हर्जनमध्ये पुन्हा उघडतील.
 downgrade-get-latest = नवीन व्हर्जन मिळवा
-downgrade-quit = Vector बंद करा
+downgrade-quit = Vector मधून बाहेर पडा

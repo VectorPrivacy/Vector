@@ -538,6 +538,7 @@ core-community-copy-invite-list-read = Адну з копій вашага сп�
 core-community-channel-pins-sealed-under = Замацаваныя паведамленні гэтага канала зашыфраваны ключом, якога ў вас няма. Калі замацаваць новае, яны знікнуць
 
 core-community-channel-already-holds-pins = Замацаваных паведамленняў у гэтым канале ўжо { $max }, больш нельга. Спачатку адмацуйце адно
+core-dm-already-holds-pins = Замацаваных паведамленняў у гэтым чаце ўжо { $max }, больш нельга. Спачатку адмацуйце адно.
 
 core-community-message-not-found-device = Паведамлення няма ў гісторыі на гэтай прыладзе
 

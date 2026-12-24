@@ -469,11 +469,13 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("da", &crate::langs::da::S),
     ("el", &crate::langs::el::S),
     ("eo", &crate::langs::eo::S),
+    ("es-419", &crate::langs::es_419::S),
     ("et", &crate::langs::et::S),
     ("eu", &crate::langs::eu::S),
     ("fa", &crate::langs::fa::S),
     ("fi", &crate::langs::fi::S),
     ("fr", &crate::langs::fr::S),
+    ("fr-CA", &crate::langs::fr_ca::S),
     ("gl", &crate::langs::gl::S),
     ("gu", &crate::langs::gu::S),
     ("ha", &crate::langs::ha::S),
@@ -535,6 +537,8 @@ pub fn for_locale(tag: &str) -> usize {
         "zh" if rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) => "zh-Hant",
         "zh" => "zh-Hans",
         "pt" if rest.first() == Some(&"br") => "pt-BR",
+        "es" if rest.iter().any(|p| !matches!(*p, "es" | "ea" | "ic" | "gq" | "ph" | "latn")) => "es-419",
+        "fr" if rest.contains(&"ca") => "fr-CA",
         p => p,
     };
     ALL.iter().position(|(code, _)| code.eq_ignore_ascii_case(want)).unwrap_or(0)
@@ -578,7 +582,12 @@ mod tests {
     #[test]
     fn locales_pick_their_language() {
         assert_eq!(ALL[for_locale("de-AT")].0, "de");
-        assert_eq!(ALL[for_locale("es_419")].0, "es");
+        assert_eq!(ALL[for_locale("es_419")].0, "es-419");
+        assert_eq!(ALL[for_locale("es-MX")].0, "es-419");
+        assert_eq!(ALL[for_locale("es-ES")].0, "es");
+        assert_eq!(ALL[for_locale("es")].0, "es");
+        assert_eq!(ALL[for_locale("fr_CA")].0, "fr-CA");
+        assert_eq!(ALL[for_locale("fr-BE")].0, "fr");
         assert_eq!(ALL[for_locale("en-US")].0, "en");
         assert_eq!(ALL[for_locale("xx")].0, "en");
         assert_eq!(ALL[for_locale("pt-BR")].0, "pt-BR");

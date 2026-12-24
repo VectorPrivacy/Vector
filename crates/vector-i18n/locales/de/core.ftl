@@ -288,6 +288,7 @@ core-community-private-channel-key-not = Der Schlüssel dieses privaten Kanals i
 core-community-copy-invite-list-read = Eine Kopie deiner Einladungsliste konnte nicht gelesen werden und wird deshalb nicht überschrieben: { $error }
 core-community-channel-pins-sealed-under = Die angehefteten Nachrichten dieses Kanals sind mit einem Schlüssel verschlüsselt, den du nicht hast. Würdest du etwas anheften, gingen sie verloren
 core-community-channel-already-holds-pins = In diesem Kanal sind schon { $max } Nachrichten angeheftet; löse zuerst eine los
+core-dm-already-holds-pins = In diesem Chat sind schon { $max } Nachrichten angeheftet. Löse zuerst eine los.
 core-community-message-not-found-device = Nachricht im Verlauf dieses Geräts nicht gefunden
 core-community-message-wrap-no-longer = Die Relays dieser Community liefern das Original dieser Nachricht nicht mehr aus
 core-community-message-from-key-epoch = Diese Nachricht wurde mit einem Schlüssel gesendet, den dieses Gerät nicht mehr hat

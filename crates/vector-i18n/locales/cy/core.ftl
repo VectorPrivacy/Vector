@@ -500,6 +500,7 @@ core-community-copy-invite-list-read = Doedd dim modd darllen copi o’ch rhestr
 core-community-channel-pins-sealed-under = Mae’r negeseuon sydd wedi’u pinio yn y sianel hon wedi’u cloi ag allwedd sydd ddim gennych chi. Byddai pinio un arall yn eu dileu
 
 core-community-channel-already-holds-pins = Mae { $max } neges wedi’u pinio yn y sianel hon yn barod. Dad-biniwch un yn gyntaf
+core-dm-already-holds-pins = Mae { $max } neges wedi’u pinio yn y sgwrs hon yn barod. Dad-biniwch un yn gyntaf.
 
 core-community-message-not-found-device = Dydy’r neges ddim yn yr hanes ar y ddyfais hon
 

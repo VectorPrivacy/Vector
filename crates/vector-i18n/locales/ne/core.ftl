@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = तपाईंको निमन्त�
 core-community-channel-pins-sealed-under = यो च्यानलका पिनहरू तपाईंसँग नभएको इन्क्रिप्सन कीले इन्क्रिप्ट गरिएका छन्। अहिले पिन गरे ती मेटिन्छन्।
 
 core-community-channel-already-holds-pins = यो च्यानलमा पहिल्यै { $max } वटा पिन छन्। पहिले एउटा हटाउनुहोस्।
+core-dm-already-holds-pins = यो च्याटमा पहिल्यै { $max } वटा पिन छन्। पहिले एउटा हटाउनुहोस्।
 
 core-community-message-not-found-device = यो डिभाइसमा त्यो सन्देश भेटिएन
 

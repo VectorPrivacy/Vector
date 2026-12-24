@@ -21,7 +21,7 @@ forum-comments = { $count ->
     [one] { $count } yorum
    *[other] { $count } yorum
 }
-forum-active-ago = son etkinlik { $ago }
+forum-active-ago = son etkinlik { $ago } önce
 forum-locked = Kilitli
 forum-unread = Yeni etkinlik
 forum-moderated-tag = Yalnızca moderatörler

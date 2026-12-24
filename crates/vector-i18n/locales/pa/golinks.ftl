@@ -14,7 +14,7 @@ golink-unknown-channel-tip = ਇਹ ਚੈਨਲ ਤੁਹਾਡੇ ਲਈ ਉ�
 
 golink-channel = ਚੈਨਲ
 
-golink-private-channel-tip = ਕਮਿਊਨਿਟੀ { $name } ਦਾ ਨਿੱਜੀ ਚੈਨਲ
+golink-private-channel-tip = ਕਮਿਊਨਿਟੀ { $name } ਦਾ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ
 
 golink-deleted = ਮਿਟਾਇਆ ਗਿਆ
 

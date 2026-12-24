@@ -145,7 +145,7 @@ login-link-website = ਵੈੱਬਸਾਈਟ
 
 login-link-docs = ਗਾਈਡ
 
-login-link-privacy = ਪ੍ਰਾਈਵੇਸੀ ਨੀਤੀ
+login-link-privacy = ਪ੍ਰਾਈਵੇਸੀ ਪਾਲਿਸੀ
 
 login-link-donate = ਦਾਨ ਕਰੋ
 

@@ -21,7 +21,7 @@ forum-comments = { $count ->
     [one] { $count } σχόλιο
    *[other] { $count } σχόλια
 }
-forum-active-ago = δραστηριότητα { $ago }
+forum-active-ago = δραστηριότητα πριν από { $ago }
 forum-locked = Κλειδωμένη
 forum-unread = Νέα δραστηριότητα
 forum-moderated-tag = Μόνο για συντονιστές

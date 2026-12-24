@@ -42,7 +42,7 @@ core-upload-blocked-file = { $host } ਨੇ ਇਹ ਫ਼ਾਈਲ ਬਲੌਕ 
 
 core-upload-vector-checking-time-relays = Vector ਤੁਹਾਡੇ ਰਿਲੇਅ ਤੋਂ ਸਹੀ ਸਮਾਂ ਪਤਾ ਕਰ ਰਿਹਾ ਹੈ; ਥੋੜ੍ਹੀ ਦੇਰ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-core-upload-turn-decentralised-clock-settings = ਸੈਟਿੰਗਾਂ ਵਿੱਚ "ਵਿਕੇਂਦਰੀਕ੍ਰਿਤ ਘੜੀ" ਚਾਲੂ ਕਰੋ, ਜਾਂ ਇਸ ਡਿਵਾਈਸ ਦੀ ਘੜੀ ਨੂੰ ਆਪਣੇ-ਆਪ ਅੱਪਡੇਟ ਹੋਣ 'ਤੇ ਲਗਾਓ।
+core-upload-turn-decentralised-clock-settings = ਸੈਟਿੰਗਾਂ ਵਿੱਚ "ਰਿਲੇਅ ਵਾਲੀ ਘੜੀ" ਚਾਲੂ ਕਰੋ, ਜਾਂ ਇਸ ਡਿਵਾਈਸ ਦੀ ਘੜੀ ਨੂੰ ਆਪਣੇ-ਆਪ ਅੱਪਡੇਟ ਹੋਣ 'ਤੇ ਲਗਾਓ।
 
 core-upload-rejected-upload-signature-timestamp = { $host } ਨੇ ਅੱਪਲੋਡ ਨਹੀਂ ਲਿਆ ਕਿਉਂਕਿ ਉਸ 'ਤੇ ਲੱਗਾ ਸਮਾਂ ਸਹੀ ਨਹੀਂ ਸੀ। ਸ਼ਾਇਦ ਇਸ ਡਿਵਾਈਸ ਦੀ ਘੜੀ ਗਲਤ ਹੈ।
 
@@ -491,6 +491,7 @@ core-community-copy-invite-list-read = ਤੁਹਾਡੀ ਸੱਦਾ ਸੂਚ
 core-community-channel-pins-sealed-under = ਇਸ ਚੈਨਲ ਦੇ ਪਿੰਨ ਅਜਿਹੀ ਕੀ ਨਾਲ ਐਨਕ੍ਰਿਪਟ ਹਨ ਜੋ ਤੁਹਾਡੇ ਕੋਲ ਨਹੀਂ; ਕੁਝ ਪਿੰਨ ਕਰਨ ਨਾਲ ਉਹ ਮਿਟ ਜਾਣਗੇ
 
 core-community-channel-already-holds-pins = ਇਸ ਚੈਨਲ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ { $max } ਪਿੰਨ ਹਨ; ਪਹਿਲਾਂ ਇੱਕ ਅਣਪਿੰਨ ਕਰੋ
+core-dm-already-holds-pins = ਇਸ ਚੈਟ ਵਿੱਚ ਪਹਿਲਾਂ ਹੀ { $max } ਪਿੰਨ ਹਨ। ਪਹਿਲਾਂ ਇੱਕ ਅਣਪਿੰਨ ਕਰੋ।
 
 core-community-message-not-found-device = ਇਸ ਡਿਵਾਈਸ ਦੇ ਇਤਿਹਾਸ ਵਿੱਚ ਮੈਸੇਜ ਨਹੀਂ ਮਿਲਿਆ
 
@@ -754,7 +755,7 @@ core-crypto-encryption-failed = ਐਨਕ੍ਰਿਪਟ ਨਹੀਂ ਹੋ ਸ
 
 core-crypto-file-too-large-encrypt = ਫ਼ਾਈਲ ਏਨੀ ਵੱਡੀ ਹੈ ਕਿ ਇੱਕੋ ਅਟੈਚਮੈਂਟ ਵਜੋਂ ਐਨਕ੍ਰਿਪਟ ਨਹੀਂ ਹੋ ਸਕਦੀ (64 GiB ਤੋਂ ਵੱਧ)
 
-core-crypto-refusing-download-name-outside = ਇਸ ਫ਼ਾਈਲ ਦਾ ਨਾਮ ਡਾਊਨਲੋਡ ਫੋਲਡਰ ਤੋਂ ਬਾਹਰ ਜਾਂਦਾ ਹੈ, ਇਸ ਲਈ ਡਾਊਨਲੋਡ ਨਹੀਂ ਕੀਤੀ ਗਈ
+core-crypto-refusing-download-name-outside = ਇਸ ਫ਼ਾਈਲ ਦਾ ਨਾਮ ਡਾਊਨਲੋਡ ਫ਼ੋਲਡਰ ਤੋਂ ਬਾਹਰ ਜਾਂਦਾ ਹੈ, ਇਸ ਲਈ ਡਾਊਨਲੋਡ ਨਹੀਂ ਕੀਤੀ ਗਈ
 
 core-crypto-file-changed-while-being = ਭੇਜਦੇ ਸਮੇਂ ਫ਼ਾਈਲ ਬਦਲ ਗਈ। ਭੇਜਣ ਲਈ ਦੁਬਾਰਾ ਜੋੜੋ।
 
@@ -976,9 +977,9 @@ core-profile-read-profile-from-relays = ਤੁਹਾਡੇ ਰਿਲੇਅ ਤ�
 
 core-rail-arranged-newer-version-vector = ਸਾਈਡਬਾਰ ਦੀ ਇਹ ਤਰਤੀਬ Vector ਦੇ ਨਵੇਂ ਵਰਜਨ ਵਿੱਚ ਬਣੀ ਹੈ
 
-core-rail-holds-most-folders = ਸਾਈਡਬਾਰ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ { $max } ਫੋਲਡਰ ਹੋ ਸਕਦੇ ਹਨ
+core-rail-holds-most-folders = ਸਾਈਡਬਾਰ ਵਿੱਚ ਵੱਧ ਤੋਂ ਵੱਧ { $max } ਫ਼ੋਲਡਰ ਹੋ ਸਕਦੇ ਹਨ
 
-core-rail-no-such-folder = ਅਜਿਹਾ ਕੋਈ ਫੋਲਡਰ ਨਹੀਂ ਹੈ
+core-rail-no-such-folder = ਅਜਿਹਾ ਕੋਈ ਫ਼ੋਲਡਰ ਨਹੀਂ ਹੈ
 
 core-rail-no-such-row = ਅਜਿਹੀ ਕੋਈ ਕਤਾਰ ਨਹੀਂ ਹੈ
 
@@ -1042,7 +1043,7 @@ core-tor-onion-address-valid = ਇਹ onion ਪਤਾ ਸਹੀ ਨਹੀਂ ਹ
 
 core-tor-reach-server = Tor ਇਸ ਸਰਵਰ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਸਕਿਆ।
 
-core-tor-needs-data-directories = Tor ਦੇ ਡਾਟਾ ਫੋਲਡਰ ਨਹੀਂ ਮਿਲੇ।
+core-tor-needs-data-directories = Tor ਦੇ ਡਾਟਾ ਫ਼ੋਲਡਰ ਨਹੀਂ ਮਿਲੇ।
 
 core-tor-timed-out-after = { $seconds } ਸਕਿੰਟ ਬਾਅਦ ਵੀ Tor ਤੋਂ ਜਵਾਬ ਨਹੀਂ ਆਇਆ।
 
@@ -1094,7 +1095,7 @@ core-transfer-codes-match-check-code = ਕੋਡ ਮੇਲ ਨਹੀਂ ਖਾ�
 
 core-transfer-another-device-tried-use = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਨੇ ਇਹ ਕੋਡ ਵਰਤਣ ਦੀ ਕੋਸ਼ਿਸ਼ ਕੀਤੀ, ਇਸ ਲਈ ਟ੍ਰਾਂਸਫ਼ਰ ਰੁਕ ਗਿਆ। ਨਵੇਂ ਕੋਡ ਨਾਲ ਦੁਬਾਰਾ ਸ਼ੁਰੂ ਕਰੋ।
 
-core-transfer-both-devices-signed-new = ਦੋਵੇਂ ਡਿਵਾਈਸ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹਨ। ਨਵੇਂ ਡਿਵਾਈਸ ਦੀ ਸਾਈਨ ਇਨ ਸਕ੍ਰੀਨ 'ਤੇ "ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ" ਚੁਣੋ।
+core-transfer-both-devices-signed-new = ਦੋਵੇਂ ਡਿਵਾਈਸ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹਨ। ਨਵੇਂ ਡਿਵਾਈਸ ਦੀ ਸਾਈਨ ਇਨ ਸਕ੍ਰੀਨ 'ਤੇ "ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ" ਚੁਣੋ।
 
 core-transfer-neither-device-signed-signed = ਕੋਈ ਵੀ ਡਿਵਾਈਸ ਸਾਈਨ ਇਨ ਨਹੀਂ ਹੈ। ਜਿਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਸੀਂ ਸਾਈਨ ਇਨ ਹੋ, ਉੱਥੇ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹ ਕੇ "ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ" ਚੁਣੋ।
 

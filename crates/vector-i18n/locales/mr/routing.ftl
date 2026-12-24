@@ -3,7 +3,7 @@
 routing-standard = स्टँडर्ड
 routing-in-use = सध्या वापरात
 routing-choose = Vector ने कसे कनेक्ट व्हायचे ते निवडा.
-routing-missing = Vector च्या या बिल्डमध्ये { $network } नाही.
+routing-missing = Vector च्या या आवृत्तीत { $network } नाही.
 routing-direct-note = रिले आणि सर्व्हरशी थेट कनेक्ट होते.
 routing-connected = कनेक्ट झाले.
 routing-bootstrapping-at = सुरू होत आहे… { $percent }%
@@ -45,7 +45,7 @@ routing-bridges-count = { $count ->
     [one] { $count } ब्रिज सेट केला आहे
    *[other] { $count } ब्रिज सेट केले आहेत
 }
-routing-obfs4-missing = obfs4 ब्रिजसाठी obfs4proxy इंस्टॉल असावे लागते. ते नसेल तोपर्यंत सेव्ह करता येणार नाही.
+routing-obfs4-missing = obfs4 ब्रिजसाठी obfs4proxy इन्स्टॉल असावे लागते. ते नसेल तोपर्यंत सेव्ह करता येणार नाही.
 routing-bridges-hint = प्रत्येक ओळीत एक ब्रिज. obfs4 वापरणे चांगले (ते DPI चुकवते). खाजगी ब्रिजसाठी साधे IP:port fingerprint देखील चालते.
 routing-bridges-get = bridges.torproject.org वर ब्रिज मिळतात.
 routing-apply-reconnect = लागू करा आणि पुन्हा कनेक्ट करा

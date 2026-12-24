@@ -2,8 +2,8 @@
 
 newchat-title = Nouveau message
 newchat-start = Démarrer la discussion
-newchat-search = Rechercher (collez une npub, un lien d’invitation, etc.)
-newchat-empty = Aucun contact pour l’instant. Collez une npub pour inviter quelqu’un.
+newchat-search = Rechercher (collez un npub, un lien d’invitation, etc.)
+newchat-empty = Aucun contact pour l’instant. Collez un npub pour inviter quelqu’un.
 newchat-no-matches = Aucun résultat.
 newchat-hub = <hub>Explorez le Vector Hub</hub> pour découvrir des communautés à rejoindre et faire de nouvelles rencontres.
 

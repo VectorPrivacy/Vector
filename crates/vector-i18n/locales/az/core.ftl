@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Dəvət siyahınızın bir nüsxəsi oxun
 core-community-channel-pins-sealed-under = Bu kanalın sancaqlanmış mesajları sizdə olmayan açarla şifrələnib. Yeni mesaj sancaqlasanız, onlar silinər
 
 core-community-channel-already-holds-pins = Bu kanalda artıq { $max } sancaqlanmış mesaj var. Əvvəlcə birini sancaqdan çıxarın
+core-dm-already-holds-pins = Bu çatda artıq { $max } sancaqlanmış mesaj var. Əvvəlcə birini sancaqdan çıxarın.
 
 core-community-message-not-found-device = Mesaj bu cihazın tarixçəsində tapılmadı
 

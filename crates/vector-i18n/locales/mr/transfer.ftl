@@ -11,7 +11,7 @@ transfer-title-sent = पाठवले
 transfer-title-done = सर्व तयार
 transfer-title-stopped = ट्रान्सफर थांबले
 transfer-title-send = दुसऱ्या डिव्हाइसवर साइन इन करा
-transfer-title-receive = दुसऱ्या डिव्हाइसने साइन इन करा
+transfer-title-receive = दुसऱ्या डिव्हाइसवरून साइन इन करा
 
 transfer-pick-lead = तुम्ही आधीच साइन इन असलेल्या डिव्हाइसवर सेटिंग्ज उघडा आणि 'दुसऱ्या डिव्हाइसवर साइन इन करा' निवडा. मग तिथे दिसणारा QR कोड स्कॅन करा.
 transfer-scan = QR कोड स्कॅन करा
@@ -20,7 +20,7 @@ transfer-scan-other-instead = त्याऐवजी दुसरे डिव
 transfer-scan-instead = त्याऐवजी स्कॅन करा
 
 transfer-unnamed = नाव नसलेले खाते
-transfer-code-lead-send = नवीन डिव्हाइसवर 'लॉगिन' वर टॅप करा, मग 'दुसऱ्या डिव्हाइसने साइन इन करा' निवडा, आणि हा कोड स्कॅन किंवा टाइप करा.
+transfer-code-lead-send = नवीन डिव्हाइसवर 'लॉगिन' वर टॅप करा, मग 'दुसऱ्या डिव्हाइसवरून साइन इन करा' निवडा, आणि हा कोड स्कॅन किंवा टाइप करा.
 transfer-code-lead-receive = तुम्ही आधीच साइन इन असलेल्या डिव्हाइसवर सेटिंग्ज उघडा आणि 'दुसऱ्या डिव्हाइसवर साइन इन करा' निवडा. मग हा कोड स्कॅन किंवा टाइप करा.
 transfer-copy = कॉपी करा
 transfer-code-copied = कोड कॉपी केला
@@ -48,7 +48,7 @@ transfer-wrong-number = { $count ->
 transfer-sending = तुमचे खाते पाठवत आहे…
 transfer-sent-unconfirmed = तुमचे खाते पाठवले आहे. साइन इन पूर्ण करण्यासाठी नवीन डिव्हाइस पाहा.
 transfer-sent = तुमचे नवीन डिव्हाइस साइन इन होत आहे. तुमची चॅट आणि कम्युनिटी तिथे आपोआप सिंक होतील.
-transfer-done = पूर्ण
+transfer-done = झाले
 transfer-signing-in = साइन इन होत आहे…
 transfer-try-again = पुन्हा प्रयत्न करा
 

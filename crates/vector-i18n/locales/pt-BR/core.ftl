@@ -309,6 +309,7 @@ core-community-private-channel-key-not = A chave deste canal privado ainda não 
 core-community-copy-invite-list-read = Não foi possível ler uma cópia da sua lista de convites, então ela não será sobrescrita: { $error }
 core-community-channel-pins-sealed-under = As mensagens fixadas deste canal estão criptografadas com uma chave que você não tem; fixar uma apagaria as outras
 core-community-channel-already-holds-pins = Este canal já tem { $max } mensagens fixadas; desafixe uma primeiro
+core-dm-already-holds-pins = Esta conversa já tem { $max } mensagens fixadas. Desafixe uma primeiro.
 core-community-message-not-found-device = Mensagem não encontrada no histórico deste dispositivo
 core-community-message-wrap-no-longer = Os relays desta comunidade não guardam mais o original desta mensagem
 core-community-message-from-key-epoch = Essa mensagem usa uma chave antiga que este dispositivo não tem mais

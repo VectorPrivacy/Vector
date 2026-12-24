@@ -81,7 +81,7 @@ login-biometric-recovery-text = या डिव्हाइसवरील ए�
 
 login-link-website = वेबसाइट
 login-link-docs = डॉक्युमेंटेशन
-login-link-privacy = गोपनीयता धोरण
+login-link-privacy = प्रायव्हसी पॉलिसी
 login-link-donate = देणगी द्या
 login-show-background = बॅकग्राउंड दाखवा
 login-hide-background = बॅकग्राउंड लपवा

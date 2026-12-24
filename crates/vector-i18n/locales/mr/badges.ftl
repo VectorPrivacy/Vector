@@ -15,6 +15,6 @@ badge-v2026-edition = 2026 आवृत्ती
 badge-v2026-text = Remember, Remember... the Fifth of November.
 badge-v2026-quote = “People should not be afraid of their governments. Governments should be afraid of their people.”
 
-badge-full-access = सर्व प्रीमियम सुविधा
-badge-partial-access = काही प्रीमियम सुविधा
+badge-full-access = पूर्ण प्रीमियम अ‍ॅक्सेस
+badge-partial-access = काही प्रीमियम अ‍ॅक्सेस
 badge-no-invite-code = या व्यक्तीसाठी आमंत्रण कोड सापडला नाही

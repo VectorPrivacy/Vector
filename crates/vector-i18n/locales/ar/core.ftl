@@ -372,6 +372,7 @@ core-community-private-channel-key-not = لم يصل مفتاح هذه القن�
 core-community-copy-invite-list-read = تعذّرت قراءة نسخة من قائمة دعواتك، لذا لم تُستبدل: { $error }
 core-community-channel-pins-sealed-under = مثبّتات هذه القناة مقفلة بمفتاح ليس لديك؛ لو ثبّتّ رسالة الآن لمُحيت كلها
 core-community-channel-already-holds-pins = بلغت القناة الحد الأقصى من المثبّتات ({ $max })؛ ألغِ تثبيت رسالة أولًا
+core-dm-already-holds-pins = بلغت هذه المحادثة الحد الأقصى من المثبّتات ({ $max }). ألغِ تثبيت رسالة أولًا.
 core-community-message-not-found-device = هذه الرسالة غير موجودة في سجل هذا الجهاز
 core-community-message-wrap-no-longer = لم تعد هذه الرسالة موجودة على مرحّلات المجتمع
 core-community-message-from-key-epoch = هذه الرسالة مشفّرة بمفتاح قديم لم يعد على هذا الجهاز

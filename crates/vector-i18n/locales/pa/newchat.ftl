@@ -12,7 +12,7 @@ newchat-no-matches = ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।
 
 newchat-hub = <hub>Vector ਹੱਬ 'ਤੇ ਜਾਓ</hub>, ਕਮਿਊਨਿਟੀਆਂ ਲੱਭੋ ਅਤੇ ਨਵੇਂ ਲੋਕਾਂ ਨੂੰ ਮਿਲੋ।
 
-newchat-invite = ਕਮਿਊਨਿਟੀ ਸੱਦਾ
+newchat-invite = ਕਮਿਊਨਿਟੀ ਦਾ ਸੱਦਾ
 
 newchat-invite-loading = ਸੱਦਾ ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...
 

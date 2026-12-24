@@ -491,6 +491,7 @@ core-community-copy-invite-list-read = Ένα αντίγραφο της λίστ
 core-community-channel-pins-sealed-under = Τα καρφιτσωμένα αυτού του καναλιού είναι κλειδωμένα με κλειδί που δεν έχεις. Αν καρφιτσώσεις κάτι, θα σβηστούν
 
 core-community-channel-already-holds-pins = Αυτό το κανάλι έχει ήδη { $max } καρφιτσωμένα. Ξεκαρφίτσωσε πρώτα ένα
+core-dm-already-holds-pins = Αυτή η συνομιλία έχει ήδη { $max } καρφιτσωμένα. Ξεκαρφίτσωσε πρώτα ένα.
 
 core-community-message-not-found-device = Το μήνυμα δεν υπάρχει στο ιστορικό αυτής της συσκευής
 

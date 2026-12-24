@@ -230,6 +230,7 @@ core-community-private-channel-key-not = 이 비공개 채널의 키를 아직 �
 core-community-copy-invite-list-read = 저장된 초대 목록을 읽지 못해서 덮어쓰지 않았어요: { $error }
 core-community-channel-pins-sealed-under = 이 채널의 고정 메시지를 읽을 키가 없어요. 지금 고정하면 기존 고정 메시지가 지워져요
 core-community-channel-already-holds-pins = 이 채널에는 고정 메시지가 이미 { $max }개 있어요. 먼저 하나를 고정 해제해 주세요
+core-dm-already-holds-pins = 이 채팅에는 고정 메시지가 이미 { $max }개 있어요. 먼저 하나를 고정 해제해 주세요.
 core-community-message-not-found-device = 이 기기에 저장된 기록에서 메시지를 찾을 수 없어요
 core-community-message-wrap-no-longer = 이 커뮤니티의 릴레이에 메시지 원본이 더 이상 없어요
 core-community-message-from-key-epoch = 예전 키 버전으로 암호화된 메시지예요. 이 기기에는 그 키가 더 이상 없어요

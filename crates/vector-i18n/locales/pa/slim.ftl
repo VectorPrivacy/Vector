@@ -35,7 +35,7 @@ slim-raid-flagged = { $count ->
    *[other] { $count } ਖਾਤੇ ਰੇਡ ਦਾ ਹਿੱਸਾ ਲੱਗਦੇ ਹਨ
 }
 
-slim-leave = ਛੱਡੋ
+slim-leave = ਬਾਹਰ ਜਾਓ
 
 slim-muted = ਮਿਊਟ
 

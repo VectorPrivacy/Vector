@@ -8,7 +8,7 @@ chats-pin = पिन करा
 chats-unpin = अनपिन करा
 chats-archive = आर्काइव्ह करा
 chats-unarchive = आर्काइव्हमधून काढा
-chats-block = ब्लॉक
+chats-block = ब्लॉक करा
 chats-mark-all-read = सर्व वाचलेले म्हणून मार्क करा
 
 chats-unarchived = चॅट आर्काइव्हमधून काढले
@@ -25,7 +25,7 @@ chats-preview-file = एक फाइल पाठवली
 chats-preview-sending = पाठवत आहे...
 chats-preview-payment = PIVX पेमेंट पाठवले
 chats-preview-sent = पाठवले: { $kind }
-chats-preview-invite = कम्युनिटी आमंत्रण
+chats-preview-invite = कम्युनिटीचे आमंत्रण
 chats-preview-mine = तुम्ही: { $body }
 
 ago-now = आत्ता
@@ -36,7 +36,7 @@ ago-weeks = { $count } आ.
 ago-months = { $count } म.
 ago-years = { $count } व.
 
-rail-messages = संदेश
+rail-messages = मेसेज
 rail-new-messages = नवीन मेसेज
 rail-communities = कम्युनिटी
 rail-create-community = कम्युनिटी तयार करा
@@ -50,7 +50,7 @@ chats-title = चॅट
 chats-new-tip = नवीन मेसेज किंवा कम्युनिटी
 chats-new-message = नवीन मेसेज
 chats-new-community = नवीन कम्युनिटी
-chats-tab-messages = संदेश
+chats-tab-messages = मेसेज
 chats-tab-requests = रिक्वेस्ट
 chats-requests-empty = तुम्हाला पहिल्यांदा मेसेज करणारे लोक येथे दिसतात.
 chats-get-started = सुरुवात करा

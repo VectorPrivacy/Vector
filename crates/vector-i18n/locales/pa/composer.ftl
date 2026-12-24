@@ -17,7 +17,7 @@ composer-staged-remove = { $name } ਹਟਾਓ
 
 composer-attach-file = ਫ਼ਾਈਲ
 
-composer-attach-folder = ਫੋਲਡਰ
+composer-attach-folder = ਫ਼ੋਲਡਰ
 
 composer-attach-commands = ਕਮਾਂਡਾਂ
 

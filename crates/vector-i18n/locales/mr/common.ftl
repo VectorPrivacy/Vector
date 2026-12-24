@@ -19,7 +19,7 @@ a11y-web-enable = स्क्रीन रीडर सपोर्ट सु�
 
 backend-stopped = Vector चा आतला भाग बंद पडला
 
-copied = कॉपी केले
+copied = कॉपी झाले
 copied-link = लिंक कॉपी केली
 copied-clipboard = क्लिपबोर्डवर कॉपी केले
 copied-app-link = अ‍ॅप लिंक कॉपी केली

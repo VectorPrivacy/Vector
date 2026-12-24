@@ -76,7 +76,7 @@ block-user-title = ब्लॉक करा
 block-user-text = या व्यक्तीला ब्लॉक करायचे? तुम्हाला त्यांचे डायरेक्ट मेसेज मिळणार नाहीत.
 
 chat-notify-failed = सूचनांच्या सेटिंग्ज
-chat-mute-failed = म्यूट
+chat-mute-failed = म्यूट करा
 
 unread-jump-syncing = सिंक होत आहे…
 unread-jump-syncing-percent = सिंक होत आहे… { $percent }%
@@ -92,8 +92,8 @@ unblock-user-title = अनब्लॉक करा
 unblock-user-text = { $name } यांना अनब्लॉक करायचे?
 request-accept-failed = स्वीकारता आले नाही
 wallpaper-remove-failed = वॉलपेपर काढता आला नाही
-self-destruct-share-failed = आपोआप हटवण्याचा टायमर बदलला नाही
-self-destruct-unshared = { $name } यांचा नवीन मेसेज आपोआप हटण्यासाठी सेट केलेला नाही. कदाचित त्यांचे अ‍ॅप अजून हा टायमर पाठवत नसेल.
+self-destruct-share-failed = आपोआप हटवण्याचा टाइमर बदलला नाही
+self-destruct-unshared = { $name } यांचा नवीन मेसेज आपोआप हटण्यासाठी सेट केलेला नाही. कदाचित त्यांचे अ‍ॅप अजून हा टाइमर पाठवत नसेल.
 wallpaper-processing = इमेजवर प्रक्रिया सुरू आहे...
 wallpaper-bad-image = ती इमेज वापरता आली नाही
 wallpaper-edit-mode = एडिट मोड सुरू आहे.
@@ -107,7 +107,7 @@ chat-notes = नोट्स
 chat-notes-subtitle = फक्त स्वतःसाठी एन्क्रिप्टेड नोट्स
 chat-call = कॉल
 chat-options = चॅटचे पर्याय
-chat-menu-self-destruct = स्वयं-नष्ट टाइमर
+chat-menu-self-destruct = आपोआप हटवण्याचा टाइमर
 chat-menu-auto-translate = ऑटो-भाषांतर
 chat-menu-edit-channel = चॅनल एडिट करा
 chat-menu-wallpaper-change = वॉलपेपर बदला
@@ -140,7 +140,7 @@ self-destruct-seconds = { $count ->
    *[other] { $count } सेकंद
 }
 
-chat-timeline = संदेश
+chat-timeline = मेसेज
 day-divider = <b>{ $day }</b>, { $time }
 history-loading = जुने मेसेज लोड होत आहेत…
 history-failed = जुने मेसेज लोड करता आले नाहीत

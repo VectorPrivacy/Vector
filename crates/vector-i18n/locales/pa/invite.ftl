@@ -12,23 +12,23 @@ invite-creating = ਲਿੰਕ ਬਣ ਰਿਹਾ ਹੈ...
 
 invite-revoking = ਰੱਦ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…
 
-invite-privatizing = ਕਮਿਊਨਿਟੀ ਨਿੱਜੀ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ
+invite-privatizing = ਕਮਿਊਨਿਟੀ ਪ੍ਰਾਈਵੇਟ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ
 
-invite-privatized = ਕਮਿਊਨਿਟੀ ਹੁਣ ਨਿੱਜੀ ਹੈ
+invite-privatized = ਕਮਿਊਨਿਟੀ ਹੁਣ ਪ੍ਰਾਈਵੇਟ ਹੈ
 
-invite-privatize-failed = ਨਿੱਜੀ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ
+invite-privatize-failed = ਪ੍ਰਾਈਵੇਟ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ
 
 invite-public-title = ਕਮਿਊਨਿਟੀ ਜਨਤਕ ਕਰਨੀ ਹੈ?
 
-invite-public-text = ਸੱਦਾ ਲਿੰਕ ਬਣਾਉਣ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ <b>ਜਨਤਕ</b> ਹੋ ਜਾਂਦੀ ਹੈ: ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਬਾਅਦ ਵਿੱਚ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰਕੇ ਤੁਸੀਂ ਇਸਨੂੰ ਫਿਰ ਨਿੱਜੀ ਕਰ ਸਕਦੇ ਹੋ।
+invite-public-text = ਸੱਦਾ ਲਿੰਕ ਬਣਾਉਣ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ <b>ਜਨਤਕ</b> ਹੋ ਜਾਂਦੀ ਹੈ: ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਬਾਅਦ ਵਿੱਚ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰਕੇ ਤੁਸੀਂ ਇਸਨੂੰ ਫਿਰ ਪ੍ਰਾਈਵੇਟ ਕਰ ਸਕਦੇ ਹੋ।
 
 invite-public-confirm = ਜਨਤਕ ਕਰੋ
 
-invite-private-title = ਕਮਿਊਨਿਟੀ ਨਿੱਜੀ ਕਰਨੀ ਹੈ?
+invite-private-title = ਕਮਿਊਨਿਟੀ ਪ੍ਰਾਈਵੇਟ ਕਰਨੀ ਹੈ?
 
-invite-private-text = ਆਖ਼ਰੀ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰਨ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ ਫਿਰ <b>ਨਿੱਜੀ</b> ਹੋ ਜਾਵੇਗੀ। ਇਸ ਵਿੱਚ ਕੁਝ ਸਕਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ।
+invite-private-text = ਆਖ਼ਰੀ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰਨ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ ਫਿਰ <b>ਪ੍ਰਾਈਵੇਟ</b> ਹੋ ਜਾਵੇਗੀ। ਇਸ ਵਿੱਚ ਕੁਝ ਸਕਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ।
 
-invite-private-confirm = ਨਿੱਜੀ ਕਰੋ
+invite-private-confirm = ਪ੍ਰਾਈਵੇਟ ਕਰੋ
 
 invite-sending = { $count ->
     [one] { $count } ਜਣੇ ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ…
@@ -44,7 +44,7 @@ invite-partial = ਸੱਦੇ ਭੇਜੇ: { $ok }, ਨਹੀਂ ਭੇਜੇ �
 
 invite-public = ਜਨਤਕ
 
-invite-private = ਨਿੱਜੀ
+invite-private = ਪ੍ਰਾਈਵੇਟ
 
 invite-public-tip = ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ
 
@@ -66,7 +66,7 @@ invite-none-own = ਤੁਸੀਂ ਹਾਲੇ ਕੋਈ ਲਿੰਕ ਨਹੀ�
 
 invite-links-title = ਸੱਦਾ ਲਿੰਕ
 
-invite-links-text = ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਕਮਿਊਨਿਟੀ ਫਿਰ ਨਿੱਜੀ ਕਰਨ ਲਈ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰੋ।
+invite-links-text = ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਕਮਿਊਨਿਟੀ ਫਿਰ ਪ੍ਰਾਈਵੇਟ ਕਰਨ ਲਈ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰੋ।
 
 invite-link-unlabelled = ਸੱਦਾ · { $tail }
 

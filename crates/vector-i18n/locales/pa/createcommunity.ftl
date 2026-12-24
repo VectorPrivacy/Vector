@@ -20,7 +20,7 @@ create-community-invite-title = ਆਪਣੇ ਦੋਸਤਾਂ ਨੂੰ ਸੱ
 
 create-community-icon = ਕਮਿਊਨਿਟੀ ਆਈਕਨ ਚੁਣੋ
 
-create-community-private = ਨਿੱਜੀ
+create-community-private = ਪ੍ਰਾਈਵੇਟ
     .desc = ਸਿਰਫ਼ ਮੈਂਬਰ ਹੀ ਹੋਰ ਲੋਕਾਂ ਨੂੰ ਸੱਦ ਸਕਦੇ ਹਨ।
 
 create-community-public = ਜਨਤਕ

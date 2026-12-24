@@ -230,6 +230,7 @@ core-community-private-channel-key-not = Chưa nhận được khóa của kênh
 core-community-copy-invite-list-read = Không đọc được một bản sao danh sách lời mời của bạn, nên Vector không ghi đè lên: { $error }
 core-community-channel-pins-sealed-under = Bạn không có khóa để mở các tin nhắn đã ghim của kênh này; nếu ghim thêm, chúng sẽ bị xóa mất
 core-community-channel-already-holds-pins = Kênh này đã có { $max } tin nhắn ghim; hãy bỏ ghim một tin trước
+core-dm-already-holds-pins = Cuộc trò chuyện này đã có { $max } tin nhắn ghim. Hãy bỏ ghim một tin trước.
 core-community-message-not-found-device = Không tìm thấy tin nhắn trong lịch sử trên thiết bị này
 core-community-message-wrap-no-longer = Relay của cộng đồng này không còn giữ tin nhắn đó nữa
 core-community-message-from-key-epoch = Tin nhắn đó dùng khóa kênh cũ mà thiết bị này không còn giữ

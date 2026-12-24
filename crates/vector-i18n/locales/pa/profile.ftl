@@ -102,6 +102,6 @@ profile-image-type = ਪ੍ਰੋਫ਼ਾਈਲ ਤਸਵੀਰ ਲਈ ਇਹ �
 
 profile-not-connected = ਕਨੈਕਟ ਨਹੀਂ ਹੈ
 
-profile-signer-unavailable = ਸਾਈਨਰ ਉਪਲਬਧ ਨਹੀਂ: { $error }
+profile-signer-unavailable = ਸਾਈਨਰ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
 profile-broadcast-failed = ਬਦਲਾਅ ਨੈੱਟਵਰਕ 'ਤੇ ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ।

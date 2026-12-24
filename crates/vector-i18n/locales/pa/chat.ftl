@@ -244,7 +244,7 @@ emoji-why-invalid = ਤਸਵੀਰ ਸਹੀ ਨਹੀਂ ਹੈ
 
 emoji-why-too-large = ਤਸਵੀਰ ਬਹੁਤ ਵੱਡੀ ਹੈ
 
-emoji-why-no-cache = ਕੈਸ਼ ਫੋਲਡਰ ਨਹੀਂ ਮਿਲਿਆ
+emoji-why-no-cache = ਕੈਸ਼ ਫ਼ੋਲਡਰ ਨਹੀਂ ਮਿਲਿਆ
 
 emoji-why-bad-url = ਇਮੋਜੀ ਦਾ URL ਸਹੀ ਨਹੀਂ ਹੈ
 

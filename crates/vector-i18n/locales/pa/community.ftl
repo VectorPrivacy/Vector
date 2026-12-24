@@ -6,7 +6,7 @@ community-show-banner = ਬੈਨਰ ਦਿਖਾਓ
 
 community-invite = ਲੋਕਾਂ ਨੂੰ ਸੱਦੋ
 
-community-nickname = ਉਪਨਾਮ ਬਦਲੋ
+community-nickname = ਨਿੱਕਨੇਮ ਬਦਲੋ
 
 community-settings = ਕਮਿਊਨਿਟੀ ਸੈਟਿੰਗਾਂ
 
@@ -44,11 +44,11 @@ community-name-placeholder = ਕਮਿਊਨਿਟੀ ਦਾ ਨਾਮ
 
 community-description-placeholder = ਲੋਕਾਂ ਨੂੰ ਦੱਸੋ ਕਿ ਇੱਥੇ ਸਾਰੇ ਕਿਸ ਲਈ ਜੁੜੇ ਹਨ
 
-community-nickname-title = ਉਪਨਾਮ ਬਦਲੋ
+community-nickname-title = ਨਿੱਕਨੇਮ ਬਦਲੋ
 
 community-nickname-title-other = { $name } ਦਾ ਉਪਨਾਮ ਬਦਲੋ
 
-community-nickname-placeholder = ਉਪਨਾਮ
+community-nickname-placeholder = ਨਿੱਕਨੇਮ
 
 community-nickname-text-mine = ਇਹ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਸਾਰਿਆਂ ਨੂੰ ਦਿਸਦਾ ਹੈ। ਆਪਣਾ ਆਮ ਨਾਮ ਵਰਤਣ ਲਈ ਖ਼ਾਲੀ ਛੱਡੋ।
 

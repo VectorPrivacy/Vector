@@ -67,19 +67,19 @@ search-you = ਤੁਸੀਂ
 
 search-in-chat = ਚੈਟ ਵਿੱਚ ਖੋਜੋ
 
-search-mini-messages = ਸੁਨੇਹੇ
+search-mini-messages = ਮੈਸੇਜ
 
 search-mini = ਖੋਜੋ
 
 search-button-tip = ਖੋਜੋ ({ $keys })
 
-search-filter-from = ਵੱਲੋਂ
+search-filter-from = ਭੇਜਣ ਵਾਲੇ
 
 search-filter-in = ਕਿੱਥੇ
 
 search-filter-has = ਸ਼ਾਮਲ ਹੈ
 
-search-filter-mentions = ਜ਼ਿਕਰ
+search-filter-mentions = ਮੈਂਸ਼ਨ
 
 search-filter-date = ਤਾਰੀਖ਼
 
@@ -93,6 +93,6 @@ search-pick-dates = ਕੈਲੰਡਰ ਤੋਂ ਤਾਰੀਖ਼ਾਂ ਚੁ
 
 search-places = ਚੈਟਾਂ
 
-search-messages = ਸੁਨੇਹੇ
+search-messages = ਮੈਸੇਜ
 
 search-see-all = ਸਾਰੇ { $count } ਦੇਖੋ

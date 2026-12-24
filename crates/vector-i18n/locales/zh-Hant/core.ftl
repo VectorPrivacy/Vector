@@ -219,6 +219,7 @@ core-community-private-channel-key-not = 這個私人頻道的金鑰尚未送達
 core-community-copy-invite-list-read = 有一份邀請清單無法讀取，為避免覆蓋，未做任何變更：{ $error }
 core-community-channel-pins-sealed-under = 這個頻道的置頂訊息使用你沒有的金鑰加密，現在置頂會把它們清掉
 core-community-channel-already-holds-pins = 這個頻道已有 { $max } 則置頂訊息，請先取消一則
+core-dm-already-holds-pins = 這個聊天已有 { $max } 則置頂訊息，請先取消一則。
 core-community-message-not-found-device = 在這台裝置的歷史記錄中找不到這則訊息
 core-community-message-wrap-no-longer = 這個社群的中繼站上已找不到這則訊息的原始資料
 core-community-message-from-key-epoch = 這則訊息使用較舊的金鑰加密，這台裝置已經沒有那把金鑰

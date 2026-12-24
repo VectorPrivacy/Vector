@@ -245,6 +245,7 @@ core-community-private-channel-key-not = Kunci kanal privat ini belum diterima
 core-community-copy-invite-list-read = Salinan daftar undanganmu tidak bisa dibaca, jadi tidak ditimpa: { $error }
 core-community-channel-pins-sealed-under = Pesan tersemat di kanal ini dikunci dengan kunci yang tidak kamu punya. Menyematkan pesan baru akan menghapus semuanya
 core-community-channel-already-holds-pins = Kanal ini sudah punya { $max } pesan tersemat. Lepas salah satu dulu
+core-dm-already-holds-pins = Obrolan ini sudah punya { $max } pesan tersemat. Lepas salah satu dulu.
 core-community-message-not-found-device = Pesan itu tidak ada di riwayat perangkat ini
 core-community-message-wrap-no-longer = Pesan ini sudah tidak tersedia di relay komunitas
 core-community-message-from-key-epoch = Pesan itu memakai kunci lama yang sudah tidak ada di perangkat ini

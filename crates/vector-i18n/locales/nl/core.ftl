@@ -307,6 +307,7 @@ core-community-private-channel-key-not = De sleutel van dit privékanaal is er n
 core-community-copy-invite-list-read = Een kopie van je uitnodigingslijst is niet te lezen en wordt daarom niet overschreven: { $error }
 core-community-channel-pins-sealed-under = De vastgezette berichten in dit kanaal zijn versleuteld met een sleutel die jij niet hebt. Als je iets vastzet, gaan ze verloren.
 core-community-channel-already-holds-pins = Dit kanaal heeft al { $max } vastgezette berichten. Maak er eerst een los.
+core-dm-already-holds-pins = Deze chat heeft al { $max } vastgezette berichten. Maak er eerst een los.
 core-community-message-not-found-device = Dit bericht staat niet in de geschiedenis op dit apparaat
 core-community-message-wrap-no-longer = Dit bericht staat niet meer op de relays van deze community
 core-community-message-from-key-epoch = Dat bericht is versleuteld met een oude sleutel die dit apparaat niet meer heeft

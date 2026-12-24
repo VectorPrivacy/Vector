@@ -52,7 +52,7 @@ channel-editor-perm-priority = प्राधान्याने बोलण
     .desc = बोलताना इतरांचा आवाज कमी होतो.
 channel-editor-perm-mute = सदस्यांना म्यूट करा
     .desc = कॉलमध्ये इतरांना म्यूट करणे.
-channel-editor-perm-deafen = सदस्यांसाठी आवाज बंद करा
+channel-editor-perm-deafen = सदस्यांचा आवाज बंद करा
     .desc = इतरांना कॉल ऐकू येणे बंद करणे.
 channel-editor-perm-move = सदस्यांना हलवा
     .desc = इतरांना एका कॉलमधून दुसऱ्यात हलवणे.
@@ -62,7 +62,7 @@ channel-editor-perm-closed = खाजगी चॅनल फक्त तुम
 
 channel-editor-view-chat = मजकूर
     .desc = आधी मेसेज दिसतात.
-channel-editor-view-voice = आवाज
+channel-editor-view-voice = व्हॉइस
     .desc = त्यातील कॉल उघडतो, बाजूला चॅट दिसते.
 channel-editor-view-forum = फोरम
     .desc = शीर्षक असलेल्या पोस्ट, प्रत्येकीवर वेगळ्या कमेंट.
@@ -118,7 +118,7 @@ channel-editor-unsaved = तुम्ही केलेले बदल अज�
 channel-editor-reset = रीसेट करा
 channel-editor-save = बदल सेव्ह करा
 channel-editor-category = कॅटेगरी
-channel-editor-channel = चॅनेल
+channel-editor-channel = चॅनल
 channel-editor-delete-category = कॅटेगरी हटवा
 channel-editor-delete-channel = चॅनल हटवा
 
@@ -126,7 +126,7 @@ channel-editor-topic-placeholder = चॅनलच्या सर्वात �
 channel-editor-find-target = रोल किंवा सदस्य शोधा
 
 channel-editor-delete-category-title = कॅटेगरी हटवा
-channel-editor-delete-channel-title = चॅनेल हटवा
+channel-editor-delete-channel-title = चॅनल हटवा
 channel-editor-delete-category-text = <b>{ $name }</b> ही कॅटेगरी हटवायची? त्यातील चॅनल राहतील, पण कॅटेगरीशिवाय.
 channel-editor-delete-text-channel-text = <b>#{ $name }</b> हटवायचे? ते सर्व मेसेज आणि फाइलसह सर्वांसाठी हटवले जाईल.
 channel-editor-delete-voice-channel-text = <b>{ $name }</b> हटवायचे? ते सर्व मेसेज आणि फाइलसह सर्वांसाठी हटवले जाईल.

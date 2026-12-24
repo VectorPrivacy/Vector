@@ -28,8 +28,8 @@ audio-show-all = सर्व { $count } गाणी दाखवा
 audio-show-fewer = कमी दाखवा
 
 video-speed = प्लेबॅकचा वेग
-video-mute = म्यूट
-video-unmute = अनम्यूट
+video-mute = म्यूट करा
+video-unmute = अनम्यूट करा
 video-volume = आवाज
 video-full-screen = फुल स्क्रीन
 video-exit-full-screen = फुल स्क्रीन बंद करा

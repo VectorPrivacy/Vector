@@ -20,7 +20,7 @@ transfer-title-stopped = ਟ੍ਰਾਂਸਫ਼ਰ ਰੁਕ ਗਿਆ
 
 transfer-title-send = ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ
 
-transfer-title-receive = ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
+transfer-title-receive = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
 
 transfer-pick-lead = ਜਿਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਸੀਂ ਪਹਿਲਾਂ ਤੋਂ ਸਾਈਨ ਇਨ ਹੋ, ਉਸ 'ਤੇ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹ ਕੇ "ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ" ਚੁਣੋ। ਫਿਰ ਉੱਥੇ ਦਿਸਦਾ QR ਕੋਡ ਸਕੈਨ ਕਰੋ।
 

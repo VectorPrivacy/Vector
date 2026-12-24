@@ -180,7 +180,7 @@ settings-streamer-also-hide = ਸਟ੍ਰੀਮ ਕਰਦੇ ਸਮੇਂ ਇ�
 
 settings-streamer-hide-none = ਹੋਰ ਕੁਝ ਨਹੀਂ
 
-settings-streamer-hide-content = ਸੁਨੇਹੇ
+settings-streamer-hide-content = ਮੈਸੇਜ
 
 settings-streamer-hide-sender = ਨਾਮ
 
@@ -206,7 +206,7 @@ settings-notif-privacy = ਸੂਚਨਾਵਾਂ ਵਿੱਚ ਪ੍ਰਾਈ�
 
 settings-notif-privacy-full = ਭੇਜਣ ਵਾਲਾ ਅਤੇ ਮੈਸੇਜ ਦਿਖਾਓ
 
-settings-notif-privacy-hide-content = ਸੁਨੇਹਾ ਲੁਕਾਓ
+settings-notif-privacy-hide-content = ਮੈਸੇਜ ਲੁਕਾਓ
 
 settings-notif-privacy-hide-sender = ਭੇਜਣ ਵਾਲਾ ਲੁਕਾਓ
 
@@ -614,11 +614,11 @@ settings-group-microphone = ਮਾਈਕ੍ਰੋਫ਼ੋਨ
 
 settings-group-connection = ਕਨੈਕਸ਼ਨ
 
-settings-toggle-auto-gain = ਆਟੋਮੈਟਿਕ ਗੇਨ
+settings-toggle-auto-gain = ਆਟੋ ਵੌਲਿਊਮ
 
 settings-toggle-echo-cancel = ਗੂੰਜ ਹਟਾਓ
 
-settings-toggle-noise-suppress = ਸ਼ੋਰ ਦਬਾਉਣਾ
+settings-toggle-noise-suppress = ਸ਼ੋਰ ਘਟਾਓ
 
 settings-toggle-direct = ਸਿੱਧਾ ਕਨੈਕਸ਼ਨ
 
@@ -638,9 +638,9 @@ settings-push-offer-title = ਸੂਚਨਾਵਾਂ
 
 settings-push-offer-text = Vector ਬੰਦ ਹੋਵੇ, ਫਿਰ ਵੀ ਨਵੇਂ ਮੈਸੇਜਾਂ ਦੀ ਸੂਚਨਾ ਪਾਓ।
 
-settings-push-allow = ਆਗਿਆ ਦਿਓ
+settings-push-allow = ਇਜਾਜ਼ਤ ਦਿਓ
 
-settings-push-not-now = ਹੁਣੇ ਨਹੀਂ
+settings-push-not-now = ਹੁਣ ਨਹੀਂ
 
 settings-background-offer-title = ਬੈਕਗ੍ਰਾਊਂਡ ਸੂਚਨਾਵਾਂ
 
@@ -674,7 +674,7 @@ settings-error = ਗੜਬੜ
 
 settings-storage-freed = { $size } ਥਾਂ ਖ਼ਾਲੀ ਹੋ ਗਈ
 
-settings-storage-delete-failed = ਮਿਟਾਉਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+settings-storage-delete-failed = ਮਿਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
 
 settings-storage-clear-failed = ਖ਼ਾਲੀ ਨਹੀਂ ਹੋ ਸਕਿਆ
 

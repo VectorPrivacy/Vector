@@ -304,6 +304,7 @@ core-community-private-channel-key-not = La chiave di questo canale privato non 
 core-community-copy-invite-list-read = Non è stato possibile leggere una copia del tuo elenco di inviti, quindi non viene sovrascritta: { $error }
 core-community-channel-pins-sealed-under = I messaggi fissati di questo canale sono crittografati con una chiave che non hai; se ne fissi uno, gli altri si cancellano
 core-community-channel-already-holds-pins = Questo canale ha già { $max } messaggi fissati; prima rimuovine uno
+core-dm-already-holds-pins = Questa chat ha già { $max } messaggi fissati. Prima rimuovine uno.
 core-community-message-not-found-device = Messaggio non trovato nella cronologia di questo dispositivo
 core-community-message-wrap-no-longer = I relay di questa community non conservano più l'originale di questo messaggio
 core-community-message-from-key-epoch = Quel messaggio usa una vecchia chiave che questo dispositivo non ha più

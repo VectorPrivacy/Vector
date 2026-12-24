@@ -8,7 +8,7 @@ start-chat = ਚੈਟ
 
 start-bookmarks = ਬੁੱਕਮਾਰਕ
 
-start-miniapps = Mini Apps
+start-miniapps = ਮਿੰਨੀ ਐਪਾਂ
 
 start-settings = ਸੈਟਿੰਗਾਂ
 
@@ -20,11 +20,11 @@ start-kind-settings = ਸੈਟਿੰਗਾਂ
 
 start-kind-settings-page = ਸੈਟਿੰਗਾਂ › { $page }
 
-start-kind-messages = ਸੁਨੇਹੇ
+start-kind-messages = ਮੈਸੇਜ
 
-start-kind-miniapps = Mini Apps
+start-kind-miniapps = ਮਿੰਨੀ ਐਪਾਂ
 
-start-kind-miniapp = Mini App
+start-kind-miniapp = ਮਿੰਨੀ ਐਪ
 
 start-kind-community = ਕਮਿਊਨਿਟੀ
 
@@ -32,7 +32,7 @@ start-kind-you = ਤੁਸੀਂ
 
 start-kind-person = ਯੂਜ਼ਰ
 
-start-kind-not-member = ਇੱਕ ਕਮਿਊਨਿਟੀ ਜਿਸ ਵਿੱਚ ਤੁਸੀਂ ਨਹੀਂ ਹੋ
+start-kind-not-member = ਅਜਿਹੀ ਕਮਿਊਨਿਟੀ ਜਿਸ ਵਿੱਚ ਤੁਸੀਂ ਨਹੀਂ ਹੋ
 
 start-requests = ਬੇਨਤੀਆਂ
 
@@ -42,7 +42,7 @@ start-unknown-community = ਕਮਿਊਨਿਟੀ
 
 start-unknown-channel = ਚੈਨਲ
 
-start-folder = ਫੋਲਡਰ
+start-folder = ਫ਼ੋਲਡਰ
 
 start-pinned = ਪਿੰਨ ਕੀਤੇ
 
@@ -63,7 +63,7 @@ start-no-results = <b>“{ $query }”</b> ਲਈ ਕੁਝ ਨਹੀਂ ਮਿ�
 start-nothing-to-pin = <b>“{ $query }”</b> ਨਾਮ ਦਾ ਪਿੰਨ ਕਰਨ ਲਈ ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ
     .hint = ਕੋਈ ਮਿੰਨੀ ਐਪ, ਚੈਟ, ਕਮਿਊਨਿਟੀ ਜਾਂ ਸੈਟਿੰਗਾਂ ਦਾ ਕੋਈ ਪੰਨਾ ਪਿੰਨ ਕਰੋ।
 
-start-message = ਸੁਨੇਹਾ
+start-message = ਮੈਸੇਜ ਭੇਜੋ
 
 start-back = ਪਿੱਛੇ
 

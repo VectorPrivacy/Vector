@@ -53,7 +53,7 @@ presence-join-full = ਥਾਂ ਭਰ ਗਈ
 settings-section-presence = ਸਟੇਟਸ ਅਤੇ ਸਰਗਰਮੀ
     .keys = ਸਟੇਟਸ ਆਨਲਾਈਨ ਆਫ਼ਲਾਈਨ ਹੁਣ ਨਹੀਂ ਹਨ ਰੁੱਝੇ ਪਰੇਸ਼ਾਨ ਨਾ ਕਰੋ ਅਦਿੱਖ ਸਰਗਰਮੀ ਗੇਮ ਖੇਡਣਾ ਸੁਣਨਾ ਸੰਗੀਤ ਗਾਣੇ ਬਿੰਦੀ status online away dnd
 
-settings-toggle-presence-private = ਨਿੱਜੀ ਮੋਡ
+settings-toggle-presence-private = ਪ੍ਰਾਈਵੇਟ ਮੋਡ
 
 settings-toggle-presence-playing-contacts = ਸੰਪਰਕਾਂ ਨੂੰ ਮੇਰੀ ਚੱਲ ਰਹੀ ਗੇਮ ਦਿਖਾਓ
 

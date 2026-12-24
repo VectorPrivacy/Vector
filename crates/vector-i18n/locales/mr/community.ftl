@@ -15,7 +15,7 @@ community-leave = कम्युनिटीतून बाहेर पडा
 
 ## A channel's or category's menu
 
-channel-menu-delete = चॅनेल हटवा
+channel-menu-delete = चॅनल हटवा
 channel-menu-edit-category = कॅटेगरी एडिट करा
 channel-menu-delete-category = कॅटेगरी हटवा
 
@@ -32,7 +32,7 @@ community-departed-text = ते बाहेर पडले किंवा �
 community-unannounced-title = सामील झाल्याची नोंद नसलेले सदस्य
 community-unannounced-text = सामील झाल्याची नोंद न करताच ते येथे पोस्ट करत आहेत. हे संशयास्पद असू शकते, त्यांच्यावर लक्ष ठेवा.
 
-community-private-channel = खाजगी चॅनेल
+community-private-channel = खाजगी चॅनल
 community-name-placeholder = कम्युनिटीचे नाव
 community-description-placeholder = येथे सर्वजण कशासाठी एकत्र आले आहेत ते सांगा
 
@@ -49,7 +49,7 @@ community-nickname-failed = टोपणनाव बदलता आले न�
 
 community-invalid-invite = आमंत्रण योग्य नाही
 community-invalid-invite-text = ही आमंत्रण लिंक उघडता आली नाही.
-community-invalid-invite-why = ही आमंत्रण लिंक लोड करता आली नाही.
+community-invalid-invite-why = ही आमंत्रण लिंक उघडता आली नाही.
 
     { $error }
 community-invite-loading = कम्युनिटीचे आमंत्रण लोड होत आहे…
@@ -73,10 +73,10 @@ go-message-missing = तो मेसेज या डिव्हाइसव�
 ## A channel row's buttons, and the header's
 
 community-channel-invite = लोकांना आमंत्रित करा
-community-channel-edit = चॅनेल संपादित करा
+community-channel-edit = चॅनल एडिट करा
 community-channel-chat = चॅट उघडा
 community-add-channel-to = { $category } कॅटेगरीत चॅनल जोडा
-community-chat-options = चॅट पर्याय
+community-chat-options = चॅटचे पर्याय
 community-details-hide = माहिती लपवा
 community-details-show = माहिती दाखवा
 community-member-count = { $count ->
@@ -86,7 +86,7 @@ community-member-count = { $count ->
 
 ## A quiet hint at the top or bottom edge of the channel list
 
-community-unread-messages = न वाचलेले संदेश
+community-unread-messages = न वाचलेले मेसेज
 community-unread-mentions = न वाचलेले मेन्शन
 
 ## The member list
@@ -99,11 +99,11 @@ community-departed = बाहेर पडल्यानंतरही पो
 community-unannounced = सामील झाल्याची नोंद नाही
 community-members-loading = सदस्य लोड होत आहेत…
 community-members-quiet = अजून कोणीही काही लिहिलेले नाही. पोस्ट केल्यावर सदस्य येथे दिसतील.
-community-members-no-matches = काहीही जुळले नाही.
+community-members-no-matches = काही सापडले नाही.
 
 ## An invite to a community
 
-community-invite-card = कम्युनिटी आमंत्रण
+community-invite-card = कम्युनिटीचे आमंत्रण
 community-invite-accept = आमंत्रण स्वीकारा
 community-invite-decline = आमंत्रण नाकारा
 community-invite-from = पाठवणारे

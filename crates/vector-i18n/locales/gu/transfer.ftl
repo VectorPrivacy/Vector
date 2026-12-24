@@ -1,7 +1,7 @@
 ### gu: machine-drafted, awaiting review by native speakers.
 transfer-approve-title = ટ્રાન્સફરને મંજૂરી આપો
-transfer-approve-pin = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો PIN દાખલ કરો.
-transfer-approve-password = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો પાસવર્ડ દાખલ કરો.
+transfer-approve-pin = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો PIN નાખો.
+transfer-approve-password = આ એકાઉન્ટ નવા ડિવાઇસ પર મોકલવા તમારો પાસવર્ડ નાખો.
 transfer-title-match = નંબર ચકાસો
 transfer-title-approve = નવા ડિવાઇસ પર સાઇન ઇન થવા દેવું છે?
 transfer-title-finishing = સાઇન ઇન થાય છે

@@ -3,7 +3,7 @@
 settings-page-keybinds = शॉर्टकट
 settings-section-keybinds = कीबोर्ड शॉर्टकट
     .keys = कीबोर्ड शॉर्टकट हॉटकी की बटणे कीबाइंड सेट करा बदला डिस्कॉर्ड चीट शीट keyboard shortcuts keybinds hotkeys keys bind rebind shortcut discord cheat sheet
-keys-hint = शॉर्टकटवर क्लिक करा, मग हव्या त्या की दाबा. Esc ने रद्द होते. चॅटमध्ये कुठेही अक्षर टाइप केले तरी थेट मेसेज बॉक्समध्ये जाता.
+keys-hint = शॉर्टकटवर क्लिक करा, मग हव्या त्या की दाबा. Esc ने रद्द होते. चॅटमध्ये कुठेही अक्षर टाइप केले तरी डायरेक्ट मेसेज बॉक्समध्ये जाता.
 keys-press = की दाबा…
 keys-search = शॉर्टकट शोधा
 keys-no-match = एकही शॉर्टकट सापडला नाही.

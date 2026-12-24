@@ -307,6 +307,7 @@ core-community-private-channel-key-not = इस प्राइवेट चै�
 core-community-copy-invite-list-read = आपकी इन्वाइट लिस्ट की एक कॉपी पढ़ी नहीं जा सकी, इसलिए उसमें कोई बदलाव नहीं किया गया: { $error }
 core-community-channel-pins-sealed-under = इस चैनल के पिन जिस एन्क्रिप्शन की से लॉक हैं, वह आपके पास नहीं है; कुछ पिन करने पर वे मिट जाएँगे
 core-community-channel-already-holds-pins = इस चैनल में पहले से { $max } मैसेज पिन हैं; पहले किसी एक को अनपिन करें
+core-dm-already-holds-pins = इस चैट में पहले से { $max } मैसेज पिन हैं। पहले किसी एक को अनपिन करें।
 core-community-message-not-found-device = यह मैसेज इस डिवाइस की हिस्ट्री में नहीं मिला
 core-community-message-wrap-no-longer = यह मैसेज अब इस कम्युनिटी के रिले पर नहीं है
 core-community-message-from-key-epoch = वह मैसेज एक पुरानी एन्क्रिप्शन की से लॉक है, जो अब इस डिवाइस पर नहीं है

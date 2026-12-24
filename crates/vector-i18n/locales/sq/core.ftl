@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Një kopje e listës sate të ftesave nuk
 core-community-channel-pins-sealed-under = Mesazhet e fiksuara të këtij kanali janë mbyllur me një çelës që ti nuk e ke; po të fiksosh diçka, ato do të fshiheshin
 
 core-community-channel-already-holds-pins = Ky kanal ka tashmë { $max } mesazhe të fiksuara; hiqi fiksimin njërit së pari
+core-dm-already-holds-pins = Kjo bisedë ka tashmë { $max } mesazhe të fiksuara. Hiqi fiksimin njërit së pari.
 
 core-community-message-not-found-device = Mesazhi nuk u gjet në historikun e kësaj pajisjeje
 

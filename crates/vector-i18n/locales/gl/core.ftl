@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Non se puido ler unha copia da túa lista
 core-community-channel-pins-sealed-under = As mensaxes fixadas desta canle están cifradas cunha chave que non tes; se fixases algo, borraríanse
 
 core-community-channel-already-holds-pins = Esta canle xa ten { $max } mensaxes fixadas; deixa de fixar algunha antes
+core-dm-already-holds-pins = Esta conversa xa ten { $max } mensaxes fixadas. Deixa de fixar algunha antes.
 
 core-community-message-not-found-device = A mensaxe non está no historial deste dispositivo
 

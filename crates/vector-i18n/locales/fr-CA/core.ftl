@@ -327,6 +327,7 @@ core-community-private-channel-key-not = La clé de ce salon privé n’est pas 
 core-community-copy-invite-list-read = Une copie de votre liste d’invitations n’a pas pu être lue, elle ne sera donc pas écrasée : { $error }
 core-community-channel-pins-sealed-under = Les messages épinglés de ce salon sont chiffrés avec une clé que vous n’avez pas; en épingler un effacerait les autres
 core-community-channel-already-holds-pins = Ce salon a déjà { $max } messages épinglés; désépinglez-en un d’abord
+core-dm-already-holds-pins = Cette discussion a déjà { $max } messages épinglés. Désépinglez-en un d’abord.
 core-community-message-not-found-device = Message introuvable dans l’historique de cet appareil
 core-community-message-wrap-no-longer = Les relais de cette communauté ne conservent plus l’original de ce message
 core-community-message-from-key-epoch = Ce message utilise une ancienne clé que cet appareil n’a plus

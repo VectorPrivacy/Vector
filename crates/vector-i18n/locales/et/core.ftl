@@ -480,6 +480,7 @@ core-community-copy-invite-list-read = Üht sinu kutsete nimekirja koopiat ei õ
 core-community-channel-pins-sealed-under = Selle kanali kinnitatud sõnumid on krüptitud võtmega, mida sul pole. Uue kinnitamine kustutaks need
 
 core-community-channel-already-holds-pins = Selles kanalis on juba { $max } kinnitatud sõnumit. Vabasta enne mõni neist
+core-dm-already-holds-pins = Selles vestluses on juba { $max } kinnitatud sõnumit. Vabasta enne mõni neist.
 
 core-community-message-not-found-device = Selle seadme ajaloost sõnumit ei leitud
 

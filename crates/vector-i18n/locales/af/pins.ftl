@@ -11,6 +11,7 @@ pins-show-more = Wys meer
 pins-locked = Hierdie kanaal se vasgepende boodskappe word beskerm deur ’n sleutel wat jy nog nie het nie.
 
 pins-none = Nog geen vasgepende boodskappe nie.
+pins-absent = Hierdie boodskap is nog nie op hierdie toestel nie.
 
 pins-click-close = Klik om toe te maak
 

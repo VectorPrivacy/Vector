@@ -280,6 +280,7 @@ core-community-private-channel-key-not = Bu özel kanalın anahtarı henüz gelm
 core-community-copy-invite-list-read = Davet listenin bir kopyası okunamadı, bu yüzden üzerine yazılmadı: { $error }
 core-community-channel-pins-sealed-under = Bu kanaldaki sabitlenen mesajlar sende olmayan bir anahtarla korunuyor. Yeni bir mesaj sabitlersen onlar silinir
 core-community-channel-already-holds-pins = Bu kanalda zaten { $max } sabitlenen mesaj var. Önce birini kaldır
+core-dm-already-holds-pins = Bu sohbette zaten { $max } sabitlenen mesaj var. Önce birini kaldır.
 core-community-message-not-found-device = Mesaj bu cihazın geçmişinde bulunamadı
 core-community-message-wrap-no-longer = Bu topluluğun rölelerinde bu mesaj artık yok
 core-community-message-from-key-epoch = Bu mesaj eski bir anahtarla şifrelenmiş ve o anahtar artık bu cihazda yok

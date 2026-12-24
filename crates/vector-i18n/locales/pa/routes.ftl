@@ -40,7 +40,7 @@ route-check-failed = ਇਹ { $host } ਦਾ ਪਤਾ ਨਹੀਂ ਹੈ। Ve
 
 route-unchecked = ਹਾਲੇ ਜਾਂਚ ਨਹੀਂ ਹੋਈ। { $network } ਕਨੈਕਟ ਹੋਣ 'ਤੇ Vector ਇਸਨੂੰ ਜਾਂਚੇਗਾ।
 
-route-save = ਸੰਭਾਲੋ
+route-save = ਸੇਵ ਕਰੋ
 
 route-remove = ਹਟਾਓ
 

@@ -6,7 +6,7 @@ routing-in-use = ਵਰਤਿਆ ਜਾ ਰਿਹਾ ਹੈ
 
 routing-choose = ਚੁਣੋ ਕਿ Vector ਕਿਵੇਂ ਕਨੈਕਟ ਹੋਵੇ।
 
-routing-missing = ਇਸ ਬਿਲਡ ਵਿੱਚ { $network } ਸ਼ਾਮਲ ਨਹੀਂ ਹੈ।
+routing-missing = Vector ਦੇ ਇਸ ਬਿਲਡ ਵਿੱਚ { $network } ਨਹੀਂ ਹੈ।
 
 routing-direct-note = ਰਿਲੇਅ ਅਤੇ ਸਰਵਰਾਂ ਨਾਲ ਸਿੱਧਾ ਕਨੈਕਟ ਹੁੰਦਾ ਹੈ।
 
@@ -58,7 +58,7 @@ routing-use = { $network } ਵਰਤੋ
 
 routing-tor-external = ਪਹਿਲਾਂ ਤੋਂ ਚੱਲ ਰਿਹਾ Tor ਵਰਤੋ
 
-routing-save = ਸੰਭਾਲੋ
+routing-save = ਸੇਵ ਕਰੋ
 
 routing-find = ਲੱਭੋ
 
@@ -83,7 +83,7 @@ routing-bridges-count = { $count ->
 
 routing-obfs4-missing = obfs4 ਬ੍ਰਿਜਾਂ ਲਈ obfs4proxy ਇੰਸਟਾਲ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ। ਉਸ ਤੋਂ ਬਿਨਾਂ ਸੇਵ ਨਹੀਂ ਹੋਵੇਗਾ।
 
-routing-bridges-hint = ਹਰ ਲਾਈਨ ਵਿੱਚ ਇੱਕ ਬ੍ਰਿਜ। obfs4 ਸਭ ਤੋਂ ਚੰਗਾ ਹੈ (DPI ਤੋਂ ਬਚ ਜਾਂਦਾ ਹੈ)। ਨਿੱਜੀ ਬ੍ਰਿਜਾਂ ਲਈ ਸਾਦਾ IP:port fingerprint ਵੀ ਚੱਲਦਾ ਹੈ।
+routing-bridges-hint = ਹਰ ਲਾਈਨ ਵਿੱਚ ਇੱਕ ਬ੍ਰਿਜ। obfs4 ਸਭ ਤੋਂ ਚੰਗਾ ਹੈ (DPI ਤੋਂ ਬਚ ਜਾਂਦਾ ਹੈ)। ਪ੍ਰਾਈਵੇਟ ਬ੍ਰਿਜਾਂ ਲਈ ਸਾਦਾ IP:port fingerprint ਵੀ ਚੱਲਦਾ ਹੈ।
 
 routing-bridges-get = ਬ੍ਰਿਜ bridges.torproject.org ਤੋਂ ਲਓ।
 
@@ -165,7 +165,7 @@ routing-only-note = ਸਿਰਫ਼ I2P ਸਰਵਰ ਅਤੇ ਤੁਹਾਡ�
 
 routing-outproxies = ਆਊਟਪ੍ਰੌਕਸੀਆਂ
 
-routing-reset = ਰੀਸੈੱਟ
+routing-reset = ਰੀਸੈੱਟ ਕਰੋ
 
 routing-move-up = ਉੱਪਰ ਕਰੋ
 
@@ -273,7 +273,7 @@ routing-bridges-disabling = ਬ੍ਰਿਜ ਬੰਦ ਕਰਕੇ ਦੁਬਾ�
 
 routing-bridges-applying = ਲਾਗੂ ਕਰਕੇ ਦੁਬਾਰਾ ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ…
 
-routing-bridges-saving = ਸੰਭਾਲਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+routing-bridges-saving = ਸੇਵ ਹੋ ਰਿਹਾ ਹੈ…
 
 routing-bridges-enabled = ਬ੍ਰਿਜ ਚਾਲੂ ਹੋ ਗਏ। Tor ਦੁਬਾਰਾ ਕਨੈਕਟ ਹੋ ਗਿਆ।
 

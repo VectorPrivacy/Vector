@@ -134,7 +134,7 @@ security-keys-lead = ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਹੀ ਤੁਹਾ�
 
 security-keys-seed = ਸੀਡ ਫ਼੍ਰੇਜ਼
 
-security-keys-nsec = ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ
+security-keys-nsec = ਪ੍ਰਾਈਵੇਟ ਕੀ
 
 security-keys-copy = ਕਾਪੀ ਕਰੋ
 

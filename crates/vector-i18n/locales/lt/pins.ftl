@@ -11,6 +11,7 @@ pins-show-more = Rodyti daugiau
 pins-locked = Šio kanalo prisegtos žinutės apsaugotos raktu, kurio dar neturi.
 
 pins-none = Prisegtų žinučių dar nėra.
+pins-absent = Šios žinutės šiame įrenginyje dar nėra.
 
 pins-click-close = Spustelėk, kad uždarytum
 

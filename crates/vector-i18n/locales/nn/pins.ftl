@@ -11,6 +11,7 @@ pins-show-more = Vis meir
 pins-locked = Dei festa meldingane i denne kanalen er verna med ein nøkkel du ikkje har enno.
 
 pins-none = Ingen festa meldingar enno.
+pins-absent = Denne meldinga er ikkje på denne eininga enno.
 
 pins-click-close = Klikk for å lukke
 

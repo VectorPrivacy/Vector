@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Fekk ikkje lese ein kopi av invitasjonsli
 core-community-channel-pins-sealed-under = Dei festa meldingane i denne kanalen er låste med ein nøkkel du ikkje har. Om du festar noko no, blir dei sletta.
 
 core-community-channel-already-holds-pins = Denne kanalen har alt { $max } festa meldingar. Løys ei av dei først.
+core-dm-already-holds-pins = Denne chatten har alt { $max } festa meldingar. Løys ei av dei først.
 
 core-community-message-not-found-device = Fann ikkje meldinga i loggen på denne eininga
 

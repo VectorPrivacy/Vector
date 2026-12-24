@@ -58,13 +58,13 @@ composer-copy = कॉपी करा
 composer-paste = पेस्ट करा
 composer-select-all = सर्व निवडा
 
-mention-channels = चॅनेल
+mention-channels = चॅनल
 mention-members = सदस्य
 mention-time = वेळ
 mention-role = रोल
 mention-time-hint = प्रत्येकाला त्यांच्या टाइम झोननुसार दिसणारी वेळ
 mention-here-hint = फक्त आत्ता ऑनलाइन असलेले
-mention-voice = आवाज
+mention-voice = व्हॉइस
 mention-text = मजकूर
 
 composer-color-needs-two = साठी दोन रंग हवेत, उदा. /gradient pink #60a5fa text

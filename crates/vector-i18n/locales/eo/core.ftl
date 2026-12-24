@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Ne eblis legi unu kopion de via listo de 
 core-community-channel-pins-sealed-under = La alpinglitaj mesaĝoj de ĉi tiu kanalo estas ĉifritaj per ŝlosilo, kiun vi ne havas; nova alpinglo forigus ilin
 
 core-community-channel-already-holds-pins = Ĉi tiu kanalo jam havas { $max } alpinglitajn mesaĝojn; unue malalpinglu iun
+core-dm-already-holds-pins = Ĉi tiu babilo jam havas { $max } alpinglitajn mesaĝojn. Unue malalpinglu iun.
 
 core-community-message-not-found-device = La mesaĝo ne troviĝas en ĉi tiu aparato
 

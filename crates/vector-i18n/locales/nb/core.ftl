@@ -288,6 +288,7 @@ core-community-private-channel-key-not = Nøkkelen til denne private kanalen har
 core-community-copy-invite-list-read = Kunne ikke lese en kopi av invitasjonslisten din, så den blir ikke overskrevet: { $error }
 core-community-channel-pins-sealed-under = De festede meldingene i denne kanalen er låst med en nøkkel du ikke har. Hvis du fester noe, blir de slettet.
 core-community-channel-already-holds-pins = Denne kanalen har allerede { $max } festede meldinger. Løsne én først.
+core-dm-already-holds-pins = Denne chatten har allerede { $max } festede meldinger. Løsne én først.
 core-community-message-not-found-device = Fant ikke meldingen i historikken på denne enheten
 core-community-message-wrap-no-longer = Meldingens krypterte innpakning finnes ikke lenger på reléene til fellesskapet
 core-community-message-from-key-epoch = Meldingen ble låst med en eldre nøkkel som denne enheten ikke lenger har

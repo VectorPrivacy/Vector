@@ -14,10 +14,10 @@ channel-type-text = मजकूर
     .desc = मेसेज, फोटो आणि फाइल
 channel-type-voice = व्हॉइस
     .desc = व्हॉइस आणि व्हिडिओवर गप्पा मारा
-channel-name = चॅनेलचे नाव
+channel-name = चॅनलचे नाव
 channel-category-name = कॅटेगरीचे नाव
 channel-duplicate-note = सेटिंग्ज आणि परवानग्या त्याच, इतिहास मात्र कोरा.
-channel-private = खाजगी चॅनेल
+channel-private = खाजगी चॅनल
 channel-private-text = तुम्ही परवानगी दिलेले सदस्य आणि रोलच हे पाहू शकतात.
 channel-private-voice = तुम्ही परवानगी दिलेले सदस्य आणि रोलच यात सामील होऊ शकतात.
 

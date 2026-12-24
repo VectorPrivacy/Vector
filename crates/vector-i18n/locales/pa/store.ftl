@@ -52,7 +52,7 @@ store-edit-listing = ਜਾਣਕਾਰੀ ਬਦਲੋ
 
 store-copy-link = ਲਿੰਕ ਕਾਪੀ ਕਰੋ
 
-store-refresh = ਤਾਜ਼ਾ ਕਰੋ
+store-refresh = ਰਿਫ੍ਰੈਸ਼ ਕਰੋ
 
 store-try-again = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
@@ -189,7 +189,7 @@ store-app = ਐਪ
 
 store-game = ਗੇਮ
 
-store-plays-with = ਇਸ ਨਾਲ ਚੱਲਦੀ ਹੈ
+store-plays-with = ਕਿਸ ਨਾਲ ਚੱਲਦੀ ਹੈ
 
 store-about = ਜਾਣਕਾਰੀ
 

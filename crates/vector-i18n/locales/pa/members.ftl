@@ -44,4 +44,4 @@ member-role-remove = { $role } ਹਟਾਓ
 
 member-send-message = ਮੈਸੇਜ ਭੇਜੋ
 
-member-private-channels = ਨਿੱਜੀ ਚੈਨਲ
+member-private-channels = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ

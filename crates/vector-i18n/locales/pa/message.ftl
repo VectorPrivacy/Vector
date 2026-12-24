@@ -110,7 +110,7 @@ msg-dissolves-in = ਮੈਸੇਜ ਗਾਇਬ ਹੋਣ ਵਿੱਚ { $left }
 
 msg-dissolving = ਗਾਇਬ ਹੋ ਰਿਹਾ ਹੈ...
 
-invite-card-title = ਕਮਿਊਨਿਟੀ ਸੱਦਾ
+invite-card-title = ਕਮਿਊਨਿਟੀ ਦਾ ਸੱਦਾ
 
 invite-card-unavailable = ਸੱਦਾ ਉਪਲਬਧ ਨਹੀਂ
 
@@ -136,7 +136,7 @@ edit-history-edited = ਸੋਧਿਆ ਗਿਆ
 
 clip-file-gone = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ
 
-clip-private-marker = Vector ਵਿੱਚ ਕਾਪੀ ਕੀਤੀ ਫ਼ਾਈਲ (ਨਿੱਜੀ ਕਲਿੱਪਬੋਰਡ ਚਾਲੂ ਹੈ)
+clip-private-marker = Vector ਵਿੱਚ ਕਾਪੀ ਕੀਤੀ ਫ਼ਾਈਲ (ਪ੍ਰਾਈਵੇਟ ਕਲਿੱਪਬੋਰਡ ਚਾਲੂ ਹੈ)
 
 clip-prepare-failed = ਫ਼ਾਈਲ ਤਿਆਰ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 

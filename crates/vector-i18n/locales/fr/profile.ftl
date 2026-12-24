@@ -1,7 +1,7 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
 profile-link-copied = Lien du profil copié
-profile-npub-copied = npub copiée
+profile-npub-copied = npub copié
 profile-saved = Profil enregistré
 profile-update-failed = Échec de la mise à jour du profil !
 profile-update-failed-text = Impossible d’envoyer la mise à jour du profil sur le réseau.
@@ -46,7 +46,7 @@ profile-unmute = Réactiver le son
 profile-no-description = Aucune description pour l’instant
 profile-my-npub = Ma clé nPub
 profile-npub = Clé nPub
-profile-copy-npub = Copier la npub
+profile-copy-npub = Copier le npub
 
 profile-edit-exit = Quitter
 profile-edit-unsaved = Modifications non enregistrées

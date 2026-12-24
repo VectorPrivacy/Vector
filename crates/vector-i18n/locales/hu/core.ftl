@@ -491,6 +491,7 @@ core-community-copy-invite-list-read = Nem sikerült beolvasni a meghívóid lis
 core-community-channel-pins-sealed-under = A csatorna kitűzött üzeneteit olyan kulcs védi, amely nálad nincs meg. Ha most kitűznél valamit, elvesznének
 
 core-community-channel-already-holds-pins = Ebben a csatornában már a megengedett { $max } üzenet van kitűzve. Előbb vegyél le egyet
+core-dm-already-holds-pins = Ebben a csevegésben már a megengedett { $max } üzenet van kitűzve. Előbb vegyél le egyet.
 
 core-community-message-not-found-device = Ez az üzenet nincs meg az eszköz előzményeiben
 

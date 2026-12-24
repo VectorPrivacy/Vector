@@ -4,7 +4,7 @@ voice-mute-for-me = ਮੇਰੇ ਲਈ ਮਿਊਟ ਕਰੋ
 
 voice-unmute-for-me = ਮੇਰੇ ਲਈ ਅਣਮਿਊਟ ਕਰੋ
 
-voice-volume = ਆਵਾਜ਼
+voice-volume = ਵੌਲਿਊਮ
 
 voice-server-mute = ਸਭ ਲਈ ਮਿਊਟ ਕਰੋ
 
@@ -80,7 +80,7 @@ voice-leave = ਕਾਲ ਛੱਡੋ
 
 voice-join = ਕਾਲ ਵਿੱਚ ਆਓ
 
-voice-joining = ਸ਼ਾਮਲ ਹੋ ਰਿਹਾ ਹੈ…
+voice-joining = ਸ਼ਾਮਲ ਹੋ ਰਹੇ ਹੋ…
 
 voice-your-screen = ਤੁਹਾਡੀ ਸਕ੍ਰੀਨ
 

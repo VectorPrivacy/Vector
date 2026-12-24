@@ -20,7 +20,7 @@ slim-raid-flagged = { $count ->
     [one] { $count } खाते रेडमधील असल्याचा संशय
    *[other] { $count } खाती रेडमधील असल्याचा संशय
 }
-slim-leave = सोडा
+slim-leave = बाहेर पडा
 slim-muted = म्यूट आहे
 slim-notify = सूचना द्या
 slim-settings-danger = परत न फिरवता येणाऱ्या कृती

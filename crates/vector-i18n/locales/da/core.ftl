@@ -280,6 +280,7 @@ core-community-private-channel-key-not = Den private kanals nøgle er ikke komme
 core-community-copy-invite-list-read = En kopi af din invitationsliste kunne ikke læses, så den bliver ikke overskrevet: { $error }
 core-community-channel-pins-sealed-under = Kanalens fastgjorte beskeder er låst med en nøgle, du ikke har. Hvis du fastgør en besked, slettes de
 core-community-channel-already-holds-pins = Denne kanal har allerede { $max } fastgjorte beskeder. Frigør en først
+core-dm-already-holds-pins = Denne chat har allerede { $max } fastgjorte beskeder. Frigør en først.
 core-community-message-not-found-device = Beskeden blev ikke fundet i denne enheds historik
 core-community-message-wrap-no-longer = Beskeden findes ikke længere på fællesskabets relays
 core-community-message-from-key-epoch = Beskeden er fra en ældre nøgleperiode, som denne enhed ikke længere har nøglen til

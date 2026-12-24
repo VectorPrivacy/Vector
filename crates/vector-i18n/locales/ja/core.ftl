@@ -219,6 +219,7 @@ core-community-private-channel-key-not = このプライベートチャンネル
 core-community-copy-invite-list-read = 招待リストの一部を読み込めなかったため、上書きせずに残しました：{ $error }
 core-community-channel-pins-sealed-under = このチャンネルのピン留めは、この端末にない鍵で暗号化されています。ここでピン留めすると既存のピン留めが消えるため、中止しました
 core-community-channel-already-holds-pins = このチャンネルのピン留めは上限の{ $max }件に達しています。先にどれかを解除してください
+core-dm-already-holds-pins = このチャットのピン留めは上限の{ $max }件に達しています。先にどれかを解除してください。
 core-community-message-not-found-device = この端末の履歴に、このメッセージが見つかりません
 core-community-message-wrap-no-longer = このメッセージの元データが、コミュニティのリレーに残っていません
 core-community-message-from-key-epoch = このメッセージは、この端末にもうない古い鍵で暗号化されています

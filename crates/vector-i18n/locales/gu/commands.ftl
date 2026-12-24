@@ -32,6 +32,6 @@ command-loading-bots = { $count ->
    *[other] { $count } બૉટ લોડ થાય છે…
 }
 command-finding-bots = બૉટ શોધાય છે…
-command-recent = તાજેતરમાં વાપરેલા
+command-recent = તાજેતરમાં વાપરેલાં
 command-checking-updates = અપડેટ તપાસાય છે
 command-using = <bot>{ $bot }</bot> સાથે <b>{ $command }</b> વાપરો છો

@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = Ezin izan da zure gonbidapen-zerrendaren 
 core-community-channel-pins-sealed-under = Kanal honetako mezu finkatuak zuk ez duzun gako batekin zifratuta daude; beste bat finkatuz gero, galdu egingo lirateke
 
 core-community-channel-already-holds-pins = Kanal honek { $max } mezu ditu finkatuta dagoeneko; desfinkatu bat lehenik
+core-dm-already-holds-pins = Txat honek { $max } mezu ditu finkatuta dagoeneko. Desfinkatu bat lehenik.
 
 core-community-message-not-found-device = Mezua ez dago gailu honen historian
 

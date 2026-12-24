@@ -538,6 +538,7 @@ core-community-copy-invite-list-read = Nepavyko perskaityti tavo kvietimų sąra
 core-community-channel-pins-sealed-under = Šio kanalo prisegtos žinutės užšifruotos raktu, kurio neturi; prisegus naują, jos dingtų
 
 core-community-channel-already-holds-pins = Daugiausia prisegtų žinučių šiame kanale: { $max }. Pirma kurią nors atsek
+core-dm-already-holds-pins = Daugiausia prisegtų žinučių šiame pokalbyje: { $max }. Pirma kurią nors atsek.
 
 core-community-message-not-found-device = Šio įrenginio istorijoje tokios žinutės nėra
 

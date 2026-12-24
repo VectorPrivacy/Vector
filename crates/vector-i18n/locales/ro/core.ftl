@@ -514,6 +514,7 @@ core-community-copy-invite-list-read = O copie a listei tale de invitații nu a 
 core-community-channel-pins-sealed-under = Mesajele fixate ale acestui canal sunt criptate cu o cheie pe care nu o ai; dacă fixezi unul, celelalte se șterg
 
 core-community-channel-already-holds-pins = Acest canal are deja { $max } mesaje fixate; anulează mai întâi fixarea unuia
+core-dm-already-holds-pins = Conversația are deja { $max } mesaje fixate. Anulează mai întâi fixarea unuia.
 
 core-community-message-not-found-device = Mesajul nu a fost găsit în istoricul acestui dispozitiv
 

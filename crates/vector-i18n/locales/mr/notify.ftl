@@ -6,7 +6,7 @@ notify-you-have-a-new-message = तुम्हाला नवीन मेस�
 notify-web-offer-text = Vector बॅकग्राउंडमध्ये असताना मेसेज आल्यास तुम्हाला कळवू शकते.<br><br>हे नंतर सेटिंग्जमध्ये बदलता येते.
 notify-web-allow = परवानगी द्या
 
-notify-settings = सूचना सेटिंग्ज
+notify-settings = सूचनांच्या सेटिंग्ज
 notify-unavailable = सूचना सेटिंग्ज उपलब्ध नाहीत
 notify-level-all = सर्व मेसेज
 notify-level-mentions = मेन्शन
@@ -16,7 +16,7 @@ notify-everyone-allow = परवानगी द्या
 notify-everyone-suppress = दुर्लक्ष करा
 notify-everyone-off = अ‍ॅप सेटिंग्जमध्ये बंद आहे
 notify-mute = म्यूट करा
-notify-muted = म्यूट केले
+notify-muted = म्यूट आहे
 notify-unmute = अनम्यूट करा
 notify-muted-by-community = कम्युनिटीने म्यूट केले
 notify-muted-until = { $time } पर्यंत

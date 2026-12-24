@@ -220,6 +220,7 @@ core-community-private-channel-key-not = 此私密频道的密钥还没有送达
 core-community-copy-invite-list-read = 有一份邀请列表无法读取，为避免丢失数据，没有覆盖它：{ $error }
 core-community-channel-pins-sealed-under = 你没有此频道置顶消息的密钥，现在置顶会清掉原有的置顶
 core-community-channel-already-holds-pins = 此频道已有 { $max } 条置顶消息，请先取消一条
+core-dm-already-holds-pins = 此聊天已有 { $max } 条置顶消息，请先取消一条。
 core-community-message-not-found-device = 此设备的聊天记录中找不到这条消息
 core-community-message-wrap-no-longer = 此社区的中继上已经没有这条消息的原始数据
 core-community-message-from-key-epoch = 这条消息使用的是旧密钥，此设备上已经没有了

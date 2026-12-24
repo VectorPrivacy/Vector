@@ -492,6 +492,7 @@ core-community-copy-invite-list-read = ’n Kopie van jou uitnodigingslys kon ni
 core-community-channel-pins-sealed-under = Hierdie kanaal se vasgepende boodskappe is met ’n sleutel verseël wat jy nie het nie; as jy iets vaspen, word hulle uitgewis
 
 core-community-channel-already-holds-pins = Hierdie kanaal het reeds { $max } vasgepende boodskappe; maak eers een los
+core-dm-already-holds-pins = Hierdie klets het reeds { $max } vasgepende boodskappe. Maak eers een los.
 
 core-community-message-not-found-device = Boodskap nie in hierdie toestel se geskiedenis gevind nie
 

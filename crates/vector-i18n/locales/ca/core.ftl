@@ -309,6 +309,7 @@ core-community-private-channel-key-not = La clau d’aquest canal privat encara 
 core-community-copy-invite-list-read = No s’ha pogut llegir una còpia de la teva llista d’invitacions, així que no se sobreescriu: { $error }
 core-community-channel-pins-sealed-under = Els missatges fixats d’aquest canal estan xifrats amb una clau que no tens; si en fixes un, s’esborraran
 core-community-channel-already-holds-pins = Aquest canal ja té { $max } fixats; primer deixa’n de fixar un
+core-dm-already-holds-pins = Aquest xat ja té { $max } missatges fixats. Primer deixa’n de fixar un.
 core-community-message-not-found-device = No s’ha trobat el missatge a l’historial d’aquest dispositiu
 core-community-message-wrap-no-longer = Els relés d’aquesta comunitat ja no conserven l’original d’aquest missatge
 core-community-message-from-key-epoch = Aquest missatge fa servir una clau antiga que aquest dispositiu ja no té

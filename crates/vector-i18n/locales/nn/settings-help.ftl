@@ -13,7 +13,7 @@ settings-help-chat-bg = Chatbakgrunn
     .text = Slår bakgrunnsbilete i chattar av og på, både i direktemeldingar og i fellesskap.<br><br>Gjeld berre for enkelte tema.
 
 settings-help-time-suggestions = Tidsforslag
-    .text = Når du skriv eit tidspunkt fram i tid, som <b>om 6 timar</b> eller <b>25. des kl. 20</b>, kan skrivefeltet gjere det om til ei tid som alle ser i si eiga tidssone: ei nedteljing, eller datoen og klokkeslettet der dei er.<br><br>Trykk <b>Tab</b> eller trykk på forslaget for å bruke det. Skriv vidare om du vil la teksten stå som han er.
+    .text = Når du skriv eit tidspunkt fram i tid på engelsk, som <b>in 6 hours</b> eller <b>dec 25 at 8pm</b>, kan skrivefeltet gjere det om til ei tid som alle ser i si eiga tidssone: ei nedteljing, eller datoen og klokkeslettet der dei er.<br><br>Trykk <b>Tab</b> eller trykk på forslaget for å bruke det. Skriv vidare om du vil la teksten stå som han er.
 
 settings-help-emoticons = Emotikonforslag
     .text = Når dette er på, får du forslag til emojiar som passar til emotikona du skriv:<br><br><b>:)</b> → 🙂&nbsp;&nbsp; <b>:D</b> → 😄&nbsp;&nbsp; <b>:P</b> → 😛&nbsp;&nbsp; <b>:3</b> → 😺<br><br>Slå det av for å skrive emotikon som vanleg tekst (t.d. <b>:3</b>) utan at emojiveljaren kjem i vegen.
