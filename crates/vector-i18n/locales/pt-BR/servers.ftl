@@ -1,6 +1,6 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = O Vector não conseguiu alcançar este servidor recentemente. Os envios são roteados para outro lugar até ele responder de novo.
+server-notice-offline = O Vector não conseguiu acessar este servidor recentemente. Os envios são roteados para outro lugar até ele responder de novo.
 server-notice-maxed = Um limite neste servidor foi atingido. Os envios são roteados para outro lugar até ele liberar.
 server-notice-no-access = Este servidor não aceita envios da sua conta.
 server-notice-disabled = Desativado — os envios não são roteados para cá.

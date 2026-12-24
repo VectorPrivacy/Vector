@@ -3,7 +3,7 @@
 
 ## The filter
 
-audit-family-all = Todas as Ações
+audit-family-all = Todas as ações
 audit-family-community = Comunidade
 audit-family-roles = Cargos
 audit-family-members = Membros

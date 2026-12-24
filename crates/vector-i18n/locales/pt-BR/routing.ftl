@@ -19,12 +19,12 @@ routing-not-in-use = Não está em uso.
 routing-held-call = Encerre a chamada para trocar de rede.
 routing-held-tor = Aguarde o Tor terminar de conectar.
 # $seconds is a whole number of seconds.
-routing-retrying-in = Tentando de novo em { $seconds }s.
+routing-retrying-in = Tentando de novo em { $seconds } s.
 routing-retry-now = Tentar agora
 routing-retry = Tentar de novo
-routing-choose-title = Escolha uma Rede
+routing-choose-title = Escolha uma rede
 routing-tor-title = Rotear o tráfego pelo Tor
-routing-direct-title = Conexão Direta
+routing-direct-title = Conexão direta
 # $network is the network's name, like I2P.
 routing-route-through = Rotear o tráfego pelo { $network }
 # Read out by screen readers. $network is the network's name, like Tor or I2P, or the word for Standard.
@@ -39,7 +39,7 @@ routing-use = Usar { $network }
 
 ## Tor
 
-routing-tor-external = Usar Tor em Execução
+routing-tor-external = Usar Tor em execução
 routing-save = Salvar
 routing-find = Procurar
 routing-port = Porta
@@ -48,7 +48,7 @@ routing-found-tor-browser = Tor Browser encontrado na porta { $port }.
 # $port is a port number.
 routing-found-tor = Tor encontrado na porta { $port }.
 routing-no-tor = Nenhum Tor encontrado. Abra o Tor Browser ou inicie o tor.
-routing-bridges = Usar Bridges
+routing-bridges = Usar bridges
 routing-multi-circuit = Multicircuito
 routing-bridges-none = Nenhuma bridge configurada.
 # $count is how many bridges are saved.
@@ -60,11 +60,11 @@ routing-bridges-count = { $count ->
 routing-obfs4-missing = Bridges obfs4 exigem o obfs4proxy instalado. Salvar vai falhar até ele estar disponível.
 routing-bridges-hint = Uma bridge por linha. obfs4 recomendado (contorna DPI). Fingerprint simples IP:porta também funciona para bridges privadas.
 routing-bridges-get = Obtenha bridges em bridges.torproject.org.
-routing-apply-reconnect = Aplicar e Reconectar
+routing-apply-reconnect = Aplicar e reconectar
 routing-circuit-new-tip = Criar um novo circuito
 routing-circuit-new = Novo
 routing-circuits = Circuitos
-routing-circuit-active = Circuito Ativo
+routing-circuit-active = Circuito ativo
 routing-circuits-external = Esse Tor constrói os circuitos. Novo dá a cada servidor um circuito novo.
 # Under the number of open circuits, which shows larger beside it. $count is that number.
 routing-circuits-active = { $count ->
@@ -101,15 +101,15 @@ routing-remove = Remover
 routing-sam-password = Senha do SAM
 routing-username = Nome de usuário
 routing-password = Senha
-routing-add-sam-password = Adicionar Senha do SAM
+routing-add-sam-password = Adicionar senha do SAM
 routing-address = Endereço
 routing-address-account = seus relays
 routing-address-shared = outros servidores
-routing-new-address = Novo Endereço
+routing-new-address = Novo endereço
 routing-renew = Renovar
 routing-i2p-only = Somente I2P
 routing-stranded = Nenhum dos seus relays está no I2P.
-routing-open-network = Rede Aberta
+routing-open-network = Rede aberta
 routing-only-note = Apenas servidores I2P e endereços I2P que você adicionou.
 routing-outproxies = Outproxies
 routing-reset = Redefinir
@@ -119,7 +119,7 @@ routing-stale = Último conhecido. O I2P não está conectado.
 routing-on = Ativado
 routing-off = Desativado
 routing-name = Nome
-routing-add-outproxy = Adicionar Outproxy
+routing-add-outproxy = Adicionar outproxy
 # $count is the most outproxies allowed.
 routing-outproxies-max = Você pode adicionar até { $count } outproxies.
 routing-foot = Funciona com i2pd ou Java I2P com o SAM ativado.
@@ -155,7 +155,7 @@ routing-notice-no-outproxy = Nenhum outproxy está acessível no momento.
 
 routing-new-address-toast = Novo endereço I2P em uso.
 routing-port-auto = Auto
-routing-i2p-only-ask = Ativar Somente I2P?
+routing-i2p-only-ask = Ativar somente I2P?
 routing-i2p-only-ask-text = Nenhum dos seus relays está no I2P. Ativar Somente I2P mesmo assim?
 routing-i2p-only-ask-confirm = Ativar
 # $name is the outproxy's name.
@@ -169,7 +169,7 @@ routing-address-copied = Endereço copiado
 routing-no-router = Nenhum roteador I2P respondeu na porta { $port }.
 routing-switch-i2p-ask = Mudar para o I2P?
 # $reason is why the router check failed, in one or more sentences.
-routing-switch-i2p-text = { $reason } Mudar mesmo assim?
+routing-switch-i2p-text = { $reason } mudar mesmo assim?
 routing-switch = Mudar
 routing-keep-realtime-ask = Manter sua sessão do Mini App?
 # $network is the network's name, like Tor or I2P.

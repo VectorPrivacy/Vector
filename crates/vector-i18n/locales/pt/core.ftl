@@ -35,7 +35,7 @@ core-upload-could-not-reached = Não foi possível contactar { $host }.
 core-upload-altered-file-instead-storing = { $host } alterou o ficheiro em vez de o guardar.
 core-upload-no-media-server-is-configured-add = Nenhum servidor de multimédia está configurado. Adicione um em Definições → Rede.
 core-upload-no-media-server-accepted = Nenhum servidor de multimédia aceitou o ficheiro:
-core-upload-i2p-only-media-servers = Só I2P está ativo, por isso os seus servidores de multimédia estão desligados.
+core-upload-i2p-only-media-servers = Apenas I2P está ativo, por isso os seus servidores de multimédia estão desligados.
 core-upload-take-uploads-from-account = { $host } não aceita envios desta conta.
 core-upload-allows-files-up = { $host } permite ficheiros até { $bytes }.
 core-upload-invalid-server-url = URL de servidor inválido: { $error }
@@ -474,13 +474,13 @@ core-channel-only-channel-writers-post = Só pode publicar aqui quem tem permiss
 
 core-crypto-account-changed-before-write = A conta foi trocada antes de isto ser guardado; a chave dela já não está desbloqueada
 core-crypto-decryption-failed-wrong-key = Falha na desencriptação (chave errada ou dados corrompidos)
-core-crypto-account-key-derivation-from = A derivação de chaves desta conta é de um Vector mais recente; atualize para a desbloquear
-core-crypto-account-key-derivation-record = O registo de derivação de chaves desta conta está danificado
+core-crypto-account-key-derivation-from = A chave desta conta foi criada por um Vector mais recente; atualize para a desbloquear
+core-crypto-account-key-derivation-record = Os dados de desbloqueio desta conta estão danificados
 core-crypto-account-encryption-changed-while = A encriptação desta conta mudou durante o desbloqueio; introduza novamente o seu PIN
 core-crypto-incorrect-password = Palavra-passe incorreta
 core-crypto-encryption-failed = Falha na encriptação: { $error }
 core-crypto-file-too-large-encrypt = Ficheiro demasiado grande para encriptar como um único anexo (mais de 64 GiB)
-core-crypto-refusing-download-name-outside = A recusar um nome de transferência fora da pasta de transferências
+core-crypto-refusing-download-name-outside = Foi recusado um nome de ficheiro que apontava para fora da pasta de transferências
 core-crypto-file-changed-while-being = O ficheiro mudou enquanto estava a ser enviado. Anexe-o novamente para o enviar.
 
 ## Deleting messages.
@@ -490,32 +490,32 @@ core-delete-account-changed-before-deletion = A conta mudou antes de a eliminaç
 ## Emoji packs.
 
 core-emoji-pack-not-found-any = Pacote não encontrado em nenhum relay
-core-emoji-equip-most-packs-remove = Pode equipar no máximo { $max } pacotes. Remova um para adicionar outro.
+core-emoji-equip-most-packs-remove = Pode ter ativos no máximo { $max } pacotes. Remova um para adicionar outro.
 core-emoji-pack-hold-most-emojis = Um pacote pode ter no máximo { $max } emojis.
 core-emoji-cannot-delete-pack-own = Não pode eliminar um pacote que não é seu
-core-emoji-account-swapped-during-reorder = A conta mudou durante a reordenação — abortado
+core-emoji-account-swapped-during-reorder = A conta mudou durante a reordenação: cancelado
 
 ## Sending messages and files.
 
-core-send-too-large-send-once = Demasiado grande para enviar: { $size } depois de encriptado, os relays aceitam no máximo 64 KB
+core-send-too-large-send-once = Demasiado grande para enviar: { $size } depois de encriptado; os relays aceitam no máximo 64 KB
 core-send-read-file = Não foi possível ler o ficheiro: { $error }
 core-send-upload-failed = O envio falhou:
 core-send-upload-failed-error = O envio falhou: { $error }
 core-send-no-relay-accepted-message = Nenhum relay aceitou a mensagem.
-core-send-failed-send-dm-after = Falha ao enviar a mensagem direta após { $max } tentativas (nenhum relay aceitou o gift-wrap)
+core-send-failed-send-dm-after = Não foi possível enviar a mensagem direta após { $max } tentativas (nenhum relay a aceitou)
 core-send-invalid-npub = npub inválida: { $error }
 
 ## I2P: the router, its SAM bridge and outproxies.
 
 core-i2p-service-port-i2p-sam = O serviço na porta { $port } não é uma ponte SAM do I2P.
 core-i2p-sam-port = SAM { $version } na porta { $port }
-core-i2p-not-answering = Não responde
+core-i2p-not-answering = Sem resposta
 core-i2p-building = A construir… { $seconds } s
-core-i2p-off-i2p-only = Desligado (só I2P)
+core-i2p-off-i2p-only = Desligado (Apenas I2P)
 core-i2p-no-outproxy-answering = Nenhum outproxy responde
 core-i2p-through = Através de { $name }
 core-i2p-not-used-yet = Ainda não utilizado
-core-i2p-reach-i2p-router-127 = Não foi possível contactar o seu router I2P em 127.0.0.1:{ $port }.
+core-i2p-reach-i2p-router-127 = O seu router I2P não foi encontrado em 127.0.0.1:{ $port }.
 core-i2p-router-open-session = O seu router não conseguiu abrir uma sessão: { $error }
 core-i2p-lost-i2p-session-reconnecting = Perdeu-se a sessão I2P. A religar.
 core-i2p-refused-port = Porta { $port } recusada ({ $code })
@@ -523,13 +523,13 @@ core-i2p-busy = Ocupado ({ $code })
 core-i2p-router-closed-session = O router fechou a sessão
 core-i2p-router-closed-connection = O router fechou a ligação
 core-i2p-no-router-answered-port = Nenhum router respondeu na porta { $port }
-core-i2p-found-router-sam = Encontrado um router. SAM { $version }.
+core-i2p-found-router-sam = Router encontrado. SAM { $version }.
 core-i2p-no-router-answered-on-this-port = Nenhum router respondeu nesta porta.
 core-i2p-port-sam-bridge = Esta porta não é uma ponte SAM.
 core-i2p-router-asks-sam-username = O seu router pede um nome de utilizador e palavra-passe SAM.
 core-i2p-router-turned-down-sam = O seu router recusou o nome de utilizador ou a palavra-passe SAM.
 core-i2p-router-sam-too-old = O SAM do seu router é demasiado antigo. O Vector precisa da versão 3.2 ou superior.
-core-i2p-router-speaks-sam-vector = O seu router fala SAM { $version }. O Vector precisa da versão 3.2 ou superior.
+core-i2p-router-speaks-sam-vector = O seu router usa SAM { $version }. O Vector precisa da versão 3.2 ou superior.
 core-i2p-looking = A procurar…
 core-i2p-tunnels = Túneis
 core-i2p-ready = Pronto
@@ -542,47 +542,47 @@ core-image-not-image-vector-read = Não é uma imagem que o Vector consiga ler (
 core-image-read-strip-metadata = Este { $format } não pôde ser lido para remover os seus metadados
 core-image-x-too-many-pixels = Esta imagem tem { $width }x{ $height }: demasiados píxeis para recodificar
 core-image-brought-under-kb = Esta imagem não pode ser reduzida para menos de { $size } KB
-core-image-gif-declares-x-canvas = Este GIF declara um ecrã de { $width }x{ $height }; o máximo é 4096x4096
+core-image-gif-declares-x-canvas = Este GIF tem { $width }x{ $height }; o máximo é 4096x4096
 
 ## Finding where to deliver a direct message.
 
-core-inbox-i2p-only-their-inbox = O modo só I2P está ativo, por isso os relays de caixa de entrada deles estão desligados.
-core-inbox-their-inbox-relays-only = Os relays de caixa de entrada deles só são acessíveis através de { $network }.
-core-inbox-none-their-inbox-relays = Nenhum dos relays de caixa de entrada deles está acessível nesta rede.
-core-inbox-i2p-only-vector-find = O modo só I2P está ativo, por isso o Vector não consegue encontrar os relays de caixa de entrada deles.
-core-inbox-vector-find-their-inbox = O Vector não consegue encontrar os relays de caixa de entrada deles nesta rede.
+core-inbox-i2p-only-their-inbox = O Apenas I2P está ativo, por isso os relays de caixa de entrada da pessoa estão desligados.
+core-inbox-their-inbox-relays-only = Os relays de caixa de entrada da pessoa só são acessíveis através de { $network }.
+core-inbox-none-their-inbox-relays = Nenhum dos relays de caixa de entrada da pessoa está acessível nesta rede.
+core-inbox-i2p-only-vector-find = O Apenas I2P está ativo, por isso o Vector não consegue encontrar os relays de caixa de entrada da pessoa.
+core-inbox-vector-find-their-inbox = O Vector não consegue encontrar os relays de caixa de entrada da pessoa nesta rede.
 
 ## Communities, files and messages.
 
-core-app-dms-no-per-message = As mensagens diretas não têm expiração por mensagem
-core-app-only-own-author-withdraw = Só o próprio autor pode retirar uma reação
+core-app-dms-no-per-message = As mensagens diretas não podem expirar individualmente
+core-app-only-own-author-withdraw = Só quem reagiu pode retirar a reação
 core-app-empty-image-file = Ficheiro de imagem vazio
 core-app-no-blossom-servers-configured = Nenhum servidor Blossom configurado
 core-app-not-vector-invite-link = Não é uma ligação de convite do Vector
-core-app-community-been-dissolved-invite = Esta comunidade foi dissolvida — o convite foi removido
+core-app-community-been-dissolved-invite = Esta comunidade foi dissolvida e o convite foi removido
 core-app-npub-hex-pubkey = { $bot } não é uma npub nem uma chave pública hex
 core-app-empty-file = Ficheiro vazio
 core-app-community-been-dissolved = Esta comunidade foi dissolvida
-core-app-reacted-message-not-found = Mensagem reagida não encontrada
+core-app-reacted-message-not-found = Mensagem a que reagiu não encontrada
 core-app-message-not-found-already = Mensagem não encontrada (já eliminada?)
 core-app-no-such-channel-community = Esse canal não existe nesta comunidade
-core-app-private-channel-no-key = Este canal privado ainda não tem chave (a aguardar a entrega da nova chave)
+core-app-private-channel-no-key = Este canal privado ainda não tem chave (a aguardar a nova)
 core-app-moderation-tools-require-concord = As ferramentas de moderação requerem uma comunidade Concord v2
 core-app-policies-require-concord-v2 = As políticas requerem uma comunidade Concord v2
-core-app-policy-exceeds-maximum-document = A política excede o tamanho máximo do documento
+core-app-policy-exceeds-maximum-document = A política é demasiado grande
 core-app-none-relays-answered = Nenhum dos seus relays respondeu
-core-app-founding-requires-concord-v2 = Refundar requer uma comunidade Concord v2
-core-app-kicking-requires-concord-v2 = Expulsar requer uma comunidade Concord v2
+core-app-founding-requires-concord-v2 = Para renovar as chaves é preciso uma comunidade Concord v2
+core-app-kicking-requires-concord-v2 = Para expulsar é preciso uma comunidade Concord v2
 core-app-pins-only-available-concord = As mensagens fixadas só estão disponíveis em comunidades Concord v2
 core-app-message-not-pinned = Essa mensagem não está fixada
 core-app-pin-carries-no-attachment = Esta mensagem fixada não tem anexo
 core-app-roles-need-concord-v2 = Os cargos requerem uma comunidade Concord v2
-core-app-new-roles-channel-access = Nos novos cargos, o acesso ao canal é definido no canal
+core-app-new-roles-channel-access = Com os novos cargos, o acesso define-se no próprio canal
 core-app-needs-concord-v2-community = Isto requer uma comunidade Concord v2
-core-app-rescuing-requires-concord-v2 = Resgatar requer uma comunidade Concord v2
+core-app-rescuing-requires-concord-v2 = Para recuperar membros é preciso uma comunidade Concord v2
 core-app-community-image-url-refused = URL da imagem da comunidade recusado: { $error }
 core-app-community-image-too-large = Imagem da comunidade demasiado grande
-core-app-community-image-failed-integrity = A imagem da comunidade falhou a verificação de integridade
+core-app-community-image-failed-integrity = A imagem da comunidade está danificada ou foi alterada
 core-app-relay-address = { $relay } não é um endereço de relay
 core-app-voice-relay-https-address = { $relay }: um relay de voz é um endereço https://
 core-app-most-voice-relays = No máximo { $max } relays de voz
@@ -599,8 +599,8 @@ core-media-keep-file = Não foi possível guardar o ficheiro: { $error }
 ## Web addresses Vector refuses to visit.
 
 core-net-only-http-urls-allowed = Só são permitidos URLs HTTP(S)
-core-net-private-internal-ip-addresses = Os endereços IP privados/internos não são permitidos
-core-net-local-hostnames-not-allowed = Os nomes de anfitrião locais não são permitidos
+core-net-private-internal-ip-addresses = Não são permitidos endereços IP privados ou internos
+core-net-local-hostnames-not-allowed = Não são permitidos nomes de servidor locais
 core-net-vector-open-local-proxy = O Vector não conseguiu abrir o seu proxy local.
 core-net-network-changed = A rede mudou.
 
@@ -621,14 +621,14 @@ core-notify-received-message = Recebeu uma mensagem
 
 ## Pinned chats.
 
-core-pins-pin-up-chats-unpin = Pode fixar até { $max } conversas — desafixe uma primeiro
+core-pins-pin-up-chats-unpin = Pode fixar até { $max } conversas; desafixe uma primeiro
 core-pins-chat-not-pinned = Essa conversa não está fixada
 
 ## Your profile.
 
-core-profile-relays-one-vector-read = O seu perfil nos relays não é um que o Vector consiga ler, por isso foi deixado como está
+core-profile-relays-one-vector-read = O Vector não consegue ler o perfil que tem nos relays, por isso ficou como estava
 core-profile-find-profile-relays = Não foi possível encontrar o seu perfil nos seus relays
-core-profile-read-profile-from-relays = Não foi possível ler o seu perfil a partir dos seus relays
+core-profile-read-profile-from-relays = Não foi possível ler o seu perfil nos seus relays
 
 ## The community rail and its folders.
 
@@ -665,16 +665,16 @@ core-start-holds-up-pins = O menu Iniciar suporta até { $max } itens fixados
 
 core-sync-archive-full-chats = O arquivo está cheio ({ $max } conversas)
 core-sync-still-syncing-settings-try = Ainda a sincronizar as suas definições, tente novamente daqui a um momento
-core-sync-list-full-would-no = Esta lista está cheia: já não caberia num só evento
+core-sync-list-full-would-no = Esta lista está cheia
 
 ## Tor: connecting, bridges and onion services.
 
-core-tor-exit-timed-out-reaching = A saída Tor excedeu o tempo ao contactar este servidor.
-core-tor-timed-out-building-path = O Tor excedeu o tempo ao construir um caminho. Tente novamente.
+core-tor-exit-timed-out-reaching = O nó de saída Tor demorou demasiado a contactar este servidor.
+core-tor-timed-out-building-path = O Tor demorou demasiado a criar um circuito. Tente novamente.
 core-tor-server-refused-connection-from = Este servidor recusou a ligação do Tor.
-core-tor-no-tor-exit-allows = Nenhuma saída Tor permite esta porta.
-core-tor-exit-find-server = A saída Tor não conseguiu encontrar este servidor.
-core-tor-exit-reach-server = A saída Tor não conseguiu contactar este servidor.
+core-tor-no-tor-exit-allows = Nenhum nó de saída Tor permite esta porta.
+core-tor-exit-find-server = O nó de saída Tor não encontrou este servidor.
+core-tor-exit-reach-server = O nó de saída Tor não conseguiu contactar este servidor.
 core-tor-server-closed-connection = Este servidor fechou a ligação.
 core-tor-relays-busy-try-again = Os relays Tor estão ocupados. Tente novamente.
 core-tor-onion-service-found = Este serviço onion não foi encontrado.
@@ -685,13 +685,13 @@ core-tor-onion-service-needs-key = Este serviço onion precisa de uma chave que 
 core-tor-onion-address-valid = Esse endereço onion não é válido.
 core-tor-reach-server = O Tor não conseguiu contactar este servidor.
 core-tor-needs-data-directories = O Tor precisa das suas pastas de dados.
-core-tor-timed-out-after = O Tor excedeu o tempo após { $seconds } s.
+core-tor-timed-out-after = O Tor não respondeu em { $seconds } s.
 core-tor-closed-connection = O Tor fechou a ligação.
 core-tor-program-port-tor = O programa nesta porta não é o Tor.
 core-tor-refused-vector-connection = O Tor recusou a ligação do Vector.
 core-tor-answered-incorrectly = O Tor respondeu incorretamente.
 core-tor-exit-policy-refused-connection = A política de saída do Tor recusou esta ligação.
-core-tor-exit-reach-server-network = A saída Tor não conseguiu contactar a rede deste servidor.
+core-tor-exit-reach-server-network = O nó de saída Tor não conseguiu chegar à rede deste servidor.
 core-tor-onion-service-descriptor-invalid = O descritor deste serviço onion é inválido.
 core-tor-waiting-tor-port-open = A aguardar o Tor na porta { $port }. Abra o Tor Browser ou inicie o tor.
 core-tor-waiting-tor-open-tor = A aguardar o Tor. Abra o Tor Browser ou inicie o tor.
@@ -708,24 +708,24 @@ core-tor-not-running = Tor não está em execução
 
 core-transfer-code-look-right-number = Esse código não parece correto. É um número e três palavras, como 7-orbit-lemon-stage.
 core-transfer-one-code-words-check = "{ $word }" não é uma das palavras do código. Verifique a ortografia.
-core-transfer-account-no-key-device = Esta conta não tem nenhuma chave neste dispositivo para mover
+core-transfer-account-no-key-device = Esta conta não tem neste dispositivo nenhuma chave para transferir
 core-transfer-newer-transfer-replaced-one = Uma transferência mais recente substituiu esta
 core-transfer-no-transfer-running = Nenhuma transferência está em curso
 core-transfer-codes-match-check-code = Os códigos não coincidiram. Verifique o código e tente novamente.
 core-transfer-another-device-tried-use = Outro dispositivo tentou usar este código, por isso a transferência parou. Recomece com um novo código.
 core-transfer-both-devices-signed-new = Ambos os dispositivos têm sessão iniciada. No novo dispositivo, escolha Iniciar sessão com outro dispositivo no ecrã de início de sessão.
-core-transfer-neither-device-signed-signed = Nenhum dos dispositivos tem sessão iniciada. No dispositivo com sessão iniciada, abra as Definições e escolha Iniciar sessão noutro dispositivo.
+core-transfer-neither-device-signed-signed = Nenhum dos dois dispositivos tem sessão iniciada. No que já usa com a sua conta, abra as Definições e escolha Iniciar sessão noutro dispositivo.
 core-transfer-other-device-running-different = O outro dispositivo está a usar uma versão diferente do Vector. Atualize ambos e tente novamente.
 core-transfer-declined-other-device = A transferência foi recusada no seu outro dispositivo.
-core-transfer-account-arrive-intact-nothing = A conta não chegou intacta, por isso nada foi guardado. Tente novamente.
+core-transfer-account-arrive-intact-nothing = A conta não chegou completa, por isso nada foi guardado. Tente novamente.
 core-transfer-number-entered-wrong-too = O número foi introduzido incorretamente demasiadas vezes. Recomece.
 core-transfer-something-went-wrong-between = Algo correu mal entre os dispositivos. Tente novamente.
-core-transfer-both-devices-same-side = Ambos os dispositivos estão do mesmo lado da transferência. Um deve ter sessão iniciada e o outro ser novo.
+core-transfer-both-devices-same-side = Os dois dispositivos estão a fazer o mesmo. Um deve ter sessão iniciada e o outro ser o novo.
 core-transfer-the-number-was-entered-wrong-too = O número foi introduzido incorretamente demasiadas vezes no seu outro dispositivo. Recomece.
 core-transfer-other-device-stopped-waiting = O seu outro dispositivo deixou de esperar. Recomece.
 core-transfer-cancelled-other-device = A transferência foi cancelada no seu outro dispositivo.
 core-transfer-lost-connection-relays-check = Perdeu-se a ligação aos relays. Verifique a sua ligação e se o relógio do dispositivo está certo.
-core-transfer-nothing-happened-while-transfer = Nada aconteceu durante algum tempo, por isso a transferência parou. Recomece quando estiver pronto.
+core-transfer-nothing-happened-while-transfer = Nada aconteceu durante algum tempo, por isso a transferência parou. Recomece quando quiser.
 core-transfer-code-expired-start-again = O código expirou. Recomece para obter um novo.
 core-transfer-reach-relays-check-connection = Não foi possível contactar os relays. Verifique a sua ligação e tente novamente.
 
@@ -735,12 +735,12 @@ core-network-valid-server-address = Esse não é um endereço de servidor válid
 core-network-enter-b32-i2p-address = Introduza um endereço .b32.i2p.
 core-network-enter-onion-address = Introduza um endereço .onion.
 core-network-addresses-supported-yet = Os endereços { $kind } ainda não são suportados.
-core-network-already-running = Já está em execução uma rede.
+core-network-already-running = Já há uma rede em execução.
 core-network-add-up-8-outproxies = Pode adicionar até 8 outproxies.
 core-network-enter-name-up-32 = Introduza um nome até 32 carateres.
 core-network-enter-b32-i2p-i2p = Introduza um endereço .b32.i2p ou .i2p.
 core-network-outproxy-already-list = Este outproxy já está na lista.
-core-network-keep-one-outproxy-turn = Mantenha um outproxy ativo, ou ative o modo só I2P.
+core-network-keep-one-outproxy-turn = Mantenha um outproxy ativo, ou ative Apenas I2P.
 core-network-save-applies-until-vector = Não foi possível guardar isto. Aplica-se até o Vector reiniciar.
 core-network-i2p-address = Endereço I2P
 core-network-vector-still-connecting = O Vector ainda está a ligar.
@@ -752,24 +752,24 @@ core-network-outproxy-reach-server = O outproxy { $name } não conseguiu contact
 core-network-no-outproxy-here-allows = Nenhum outproxy aqui permite a porta { $port }.
 core-network-timed-out = Tempo esgotado.
 core-network-use-wss-ws-i2p = Use wss://, ou ws:// para um endereço .i2p ou .onion.
-core-network-relay-url-must-include = O URL do relay tem de incluir um anfitrião
+core-network-relay-url-must-include = Falta o nome do servidor no URL do relay
 core-network-server-only-reachable-over = Este servidor só é acessível através de { $network }.
 core-network-vector-reach-addresses-yet = O Vector ainda não consegue contactar endereços { $network }.
-core-network-i2p-only-server-off = O modo só I2P está ativo, por isso este servidor está desligado.
-core-network-i2p-reach-bare-ip = O I2P não consegue contactar um endereço IP simples.
+core-network-i2p-only-server-off = O Apenas I2P está ativo, por isso este servidor está desligado.
+core-network-i2p-reach-bare-ip = O I2P não consegue contactar um endereço IP.
 core-network-local-addresses-reachable-over = Os endereços locais não são acessíveis através do I2P.
 core-network-blocked = Bloqueado: { $detail }
-core-network-inside = Dentro de { $network }
+core-network-inside = Dentro do { $network }
 core-network-through = Através do seu { $address }
 core-network-through-tor = Através do Tor
 core-network-through-outproxy = Através do outproxy { $name }
 core-network-through-an-outproxy = Através de um outproxy
-core-network-build-include = Esta compilação não inclui o { $network }.
-core-network-look-up-i2p-only = Não é possível consultá-lo no modo só I2P.
+core-network-build-include = Esta versão não inclui o { $network }.
+core-network-look-up-i2p-only = Não é possível consultar com Apenas I2P ativo.
 core-network-relay-list = Este relay não indica { $noun }.
 core-network-relay-lists = Este relay indica { $noun }.
-core-network-checked-serves = Verificado. Serve { $host }.
-core-network-address-serve-vector-use = Este endereço não serve { $host }. O Vector não o vai usar.
+core-network-checked-serves = Verificado. Leva a { $host }.
+core-network-address-serve-vector-use = Este endereço não leva a { $host }. O Vector não o vai usar.
 core-network-connect-check-address = Ligue-se ao { $network } para verificar este endereço.
 core-network-server-no-yet = Este servidor ainda não tem { $address }.
 core-network-cancelled = Cancelado.

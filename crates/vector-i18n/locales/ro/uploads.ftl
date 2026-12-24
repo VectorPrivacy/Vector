@@ -1,6 +1,6 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-upload-cancelled = Încărcare anulată
+upload-cancelled = Încărcarea a fost anulată
 
 upload-open-routing = Deschide rutarea
 

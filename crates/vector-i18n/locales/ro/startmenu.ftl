@@ -73,9 +73,9 @@ start-view-list = Listă
 
 start-view-grid = Grilă
 
-start-mute = Dezactivează sunetul
+start-mute = Pune pe silențios
 
-start-unmute = Activează sunetul
+start-unmute = Scoate de pe silențios
 
 start-deafen = Oprește auzul
 

@@ -22,7 +22,7 @@ call-ended-missed = Chamada perdida
 call-ended-connect-failed = Não foi possível conectar
 call-ended-disconnected = Conexão perdida
 call-ended-audio-failed = Microfone indisponível
-call-ended-send-failed = Não foi possível alcançar os relays
+call-ended-send-failed = Não foi possível acessar os relays
 call-ended-elsewhere = Atendida em outro dispositivo
 
 ## Controls
@@ -36,11 +36,11 @@ call-not-in-call = Fora de uma chamada
 
 ## Asking for the microphone, where the system refused it.
 
-call-mic-access-title = Acesso ao Microfone
-call-mic-access-text-macos = O Vector não tem acesso ao seu microfone. Permita em Ajustes do Sistema → Privacidade e Segurança → Microfone e tente de novo.
+call-mic-access-title = Acesso ao microfone
+call-mic-access-text-macos = O Vector não tem acesso ao seu microfone. Permita em Ajustes do sistema → Privacidade e Segurança → Microfone e tente de novo.
 call-mic-access-text-windows = O Vector não tem acesso ao seu microfone. Permita em Configurações → Privacidade → Microfone e tente de novo.
 call-mic-access-text-other = O Vector não tem acesso ao seu microfone. Permita nas configurações de apps do seu dispositivo e tente de novo.
-call-mic-open-settings = Abrir Configurações
+call-mic-open-settings = Abrir configurações
 call-mute = Silenciar microfone
 call-unmute = Ativar microfone
 call-hang-up = Desligar

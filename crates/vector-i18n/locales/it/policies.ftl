@@ -19,7 +19,7 @@ policies-no-words = Una delle tue regole non contiene parole.
 policies-invalid = Questa policy non è valida.
 policies-save-failed = Impossibile salvare la policy
 
-policies-builtin = Predefiniti di Vector
+policies-builtin = Regole di Vector
 policies-builtin-running = Controlla le ondate di raid · attiva
 policies-builtin-replaced = Sostituita dalla tua versione qui sotto.
 policies-inspect = Vedi le regole

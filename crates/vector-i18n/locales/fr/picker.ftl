@@ -1,6 +1,6 @@
 ### fr: machine-drafted, awaiting review by native speakers.
 
-picker-emoji = Émoji
+picker-emoji = Emoji
 picker-search-results = Résultats de recherche
 picker-recently-used = Récemment utilisés
 picker-emojis = Émojis

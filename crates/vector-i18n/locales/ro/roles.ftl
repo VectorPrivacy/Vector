@@ -78,10 +78,10 @@ roles-perm-video = Video
 roles-perm-priority = Vorbitor prioritar
     .desc = Este auzit peste ceilalți cât timp vorbesc.
 
-roles-perm-mute = Dezactivează sunetul membrilor
+roles-perm-mute = Oprește microfonul membrilor
     .desc = Dezactivează sunetul membrilor aflați sub ei în apeluri.
 
-roles-perm-deafen = Oprește auzul membrilor
+roles-perm-deafen = Oprește sunetul membrilor
     .desc = Oprește auzul membrilor aflați sub ei în apeluri.
 
 roles-perm-move = Mută membri

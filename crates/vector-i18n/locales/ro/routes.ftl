@@ -36,7 +36,7 @@ route-built-in = Inclusă în Vector.
 
 route-checked = Verificată. Servește { $host }.
 
-route-check-failed = Această adresă nu servește { $host }. Vector nu o va folosi.
+route-check-failed = Această adresă nu duce la { $host }. Vector nu o va folosi.
 
 route-unchecked = Încă neverificată. Vector o verifică la conectarea { $network }.
 

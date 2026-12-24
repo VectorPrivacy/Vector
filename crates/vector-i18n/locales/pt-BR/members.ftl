@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 
-member-view-profile = Ver Perfil
-member-nickname = Alterar Apelido
+member-view-profile = Ver perfil
+member-nickname = Alterar apelido
 member-roles = Cargos
 member-timeout = Castigo
 member-timeout-lift = Remover castigo
@@ -40,5 +40,5 @@ member-loading = Carregando…
 member-owner = Dono
 # Screen readers name the button that takes a role away. $role is its name.
 member-role-remove = Remover { $role }
-member-send-message = Enviar Mensagem
+member-send-message = Enviar mensagem
 member-private-channels = Canais privados

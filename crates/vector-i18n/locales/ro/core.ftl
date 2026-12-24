@@ -316,7 +316,7 @@ core-preset-allowed-these-channels = Permis în aceste canale
 
 core-preset-filter-ignores-these-channels = Filtrul ignoră complet aceste canale.
 
-core-preset-mass-tagging-name = Etichetare în masă
+core-preset-mass-tagging-name = Mențiuni în masă
 
 core-preset-one-message-names-crowd = Un mesaj care menționează o mulțime, nu o persoană.
 
@@ -766,9 +766,9 @@ core-crypto-account-changed-before-write = Contul s-a schimbat înainte de aceas
 
 core-crypto-decryption-failed-wrong-key = Decriptarea a eșuat (cheie greșită sau date corupte)
 
-core-crypto-account-key-derivation-from = Derivarea cheii acestui cont provine dintr-un Vector mai nou; actualizează pentru a-l debloca
+core-crypto-account-key-derivation-from = Cheia acestui cont a fost creată de o versiune mai nouă de Vector; actualizează ca să-l deblochezi
 
-core-crypto-account-key-derivation-record = Înregistrarea de derivare a cheii acestui cont este deteriorată
+core-crypto-account-key-derivation-record = Datele de deblocare ale acestui cont sunt deteriorate
 
 core-crypto-account-encryption-changed-while = Criptarea acestui cont s-a schimbat în timpul deblocării; introdu din nou PIN-ul
 
@@ -778,7 +778,7 @@ core-crypto-encryption-failed = Criptarea a eșuat: { $error }
 
 core-crypto-file-too-large-encrypt = Fișier prea mare pentru a fi criptat ca un singur atașament (peste 64 GiB)
 
-core-crypto-refusing-download-name-outside = Se refuză un nume de descărcare în afara dosarului de descărcări
+core-crypto-refusing-download-name-outside = A fost refuzat un nume de fișier care indica în afara dosarului de descărcări
 
 core-crypto-file-changed-while-being = Fișierul s-a schimbat în timpul trimiterii. Atașează-l din nou pentru a-l trimite.
 
@@ -788,13 +788,13 @@ core-emoji-pack-not-found-any = Pachetul nu a fost găsit pe niciun releu
 
 core-emoji-equip-most-packs-remove = Poți activa cel mult { $max } pachete. Elimină unul pentru a adăuga altul.
 
-core-emoji-pack-hold-most-emojis = Un pachet poate conține cel mult { $max } de emoji-uri.
+core-emoji-pack-hold-most-emojis = Un pachet poate conține cel mult { $max } emoji-uri.
 
 core-emoji-cannot-delete-pack-own = Nu poți șterge un pachet care nu îți aparține
 
-core-emoji-account-swapped-during-reorder = Contul s-a schimbat în timpul reordonării — anulat
+core-emoji-account-swapped-during-reorder = Contul s-a schimbat în timpul reordonării: anulat
 
-core-send-too-large-send-once = Prea mare pentru a fi trimis: { $size } după criptare, releele acceptă cel mult 64 KB
+core-send-too-large-send-once = Prea mare pentru a fi trimis: { $size } după criptare; releele acceptă cel mult 64 KB
 
 core-send-read-file = Fișierul nu a putut fi citit: { $error }
 
@@ -804,7 +804,7 @@ core-send-upload-failed-error = Încărcarea a eșuat: { $error }
 
 core-send-no-relay-accepted-message = Niciun releu nu a acceptat mesajul.
 
-core-send-failed-send-dm-after = Mesajul direct nu a putut fi trimis după { $max } încercări (niciun releu nu a acceptat gift-wrap-ul)
+core-send-failed-send-dm-after = Mesajul direct nu a putut fi trimis după { $max } încercări (niciun releu nu l-a acceptat)
 
 core-send-invalid-npub = npub nevalid: { $error }
 
@@ -824,7 +824,7 @@ core-i2p-through = Prin { $name }
 
 core-i2p-not-used-yet = Încă nefolosit
 
-core-i2p-reach-i2p-router-127 = Nu pot atinge routerul tău I2P la 127.0.0.1:{ $port }.
+core-i2p-reach-i2p-router-127 = Routerul tău I2P nu a fost găsit la 127.0.0.1:{ $port }.
 
 core-i2p-router-open-session = Routerul tău nu a putut deschide o sesiune: { $error }
 
@@ -872,21 +872,21 @@ core-image-x-too-many-pixels = Această imagine este { $width }x{ $height }: pre
 
 core-image-brought-under-kb = Această imagine nu poate fi redusă sub { $size } KB
 
-core-image-gif-declares-x-canvas = Acest GIF declară o pânză de { $width }x{ $height }; maximum 4096x4096
+core-image-gif-declares-x-canvas = Acest GIF are { $width }x{ $height }; maximum este 4096x4096
 
-core-inbox-i2p-only-their-inbox = Modul Doar I2P este activ, deci releele lor de inbox sunt oprite.
+core-inbox-i2p-only-their-inbox = Modul Doar I2P este activ, deci releele sale de mesaje primite sunt oprite.
 
-core-inbox-their-inbox-relays-only = Releele lor de inbox pot fi atinse doar prin { $network }.
+core-inbox-their-inbox-relays-only = La releele sale de mesaje primite se poate ajunge doar prin { $network }.
 
-core-inbox-none-their-inbox-relays = Niciunul dintre releele lor de inbox nu poate fi atins pe această rețea.
+core-inbox-none-their-inbox-relays = Nu se poate ajunge la niciunul dintre releele sale de mesaje primite în această rețea.
 
-core-inbox-i2p-only-vector-find = Modul Doar I2P este activ, deci Vector nu poate găsi releele lor de inbox.
+core-inbox-i2p-only-vector-find = Modul Doar I2P este activ, deci Vector nu poate găsi releele sale de mesaje primite.
 
-core-inbox-vector-find-their-inbox = Vector nu poate găsi releele lor de inbox pe această rețea.
+core-inbox-vector-find-their-inbox = Vector nu poate găsi releele sale de mesaje primite în această rețea.
 
-core-app-dms-no-per-message = Mesajele directe nu au expirare per mesaj
+core-app-dms-no-per-message = Mesajele directe nu pot expira individual
 
-core-app-only-own-author-withdraw = Doar autorul unei reacții o poate retrage
+core-app-only-own-author-withdraw = O reacție poate fi retrasă doar de cine a pus-o
 
 core-app-empty-image-file = Fișier de imagine gol
 
@@ -894,53 +894,53 @@ core-app-no-blossom-servers-configured = Niciun server Blossom configurat
 
 core-app-not-vector-invite-link = Nu este un link de invitație Vector
 
-core-app-community-been-dissolved-invite = Această comunitate a fost desființată — invitația a fost eliminată
+core-app-community-been-dissolved-invite = Această comunitate a fost desființată și invitația a fost ștearsă
 
-core-app-npub-hex-pubkey = { $bot } nu este un npub sau o cheie publică hex
+core-app-npub-hex-pubkey = { $bot } nu este nici npub, nici cheie publică hex
 
 core-app-empty-file = Fișier gol
 
 core-app-community-been-dissolved = Această comunitate a fost desființată
 
-core-app-reacted-message-not-found = Mesajul la care s-a reacționat nu a fost găsit
+core-app-reacted-message-not-found = Mesajul la care ai reacționat nu a fost găsit
 
-core-app-message-not-found-already = Mesajul nu a fost găsit (poate a fost deja șters?)
+core-app-message-not-found-already = Mesajul nu a fost găsit (poate a fost deja șters)
 
-core-app-no-such-channel-community = Nu există un astfel de canal în această comunitate
+core-app-no-such-channel-community = Canalul nu există în această comunitate
 
-core-app-private-channel-no-key = Acest canal privat nu are încă o cheie (se așteaptă livrarea noii chei)
+core-app-private-channel-no-key = Acest canal privat nu are încă o cheie (se așteaptă cea nouă)
 
 core-app-moderation-tools-require-concord = Instrumentele de moderare necesită o comunitate Concord v2
 
 core-app-policies-require-concord-v2 = Politicile necesită o comunitate Concord v2
 
-core-app-policy-exceeds-maximum-document = Politica depășește dimensiunea maximă a documentului
+core-app-policy-exceeds-maximum-document = Politica este prea mare
 
 core-app-none-relays-answered = Niciunul dintre releele tale nu a răspuns
 
-core-app-founding-requires-concord-v2 = Refondarea necesită o comunitate Concord v2
+core-app-founding-requires-concord-v2 = Pentru reînnoirea cheilor e nevoie de o comunitate Concord v2
 
-core-app-kicking-requires-concord-v2 = Eliminarea necesită o comunitate Concord v2
+core-app-kicking-requires-concord-v2 = Ca să dai pe cineva afară e nevoie de o comunitate Concord v2
 
 core-app-pins-only-available-concord = Mesajele fixate sunt disponibile doar în comunitățile Concord v2
 
 core-app-message-not-pinned = Acel mesaj nu este fixat
 
-core-app-pin-carries-no-attachment = Această fixare nu conține niciun atașament
+core-app-pin-carries-no-attachment = Acest mesaj fixat nu are atașamente
 
 core-app-roles-need-concord-v2 = Rolurile necesită o comunitate Concord v2
 
-core-app-new-roles-channel-access = La noile roluri, accesul la canal se setează pe canal
+core-app-new-roles-channel-access = Cu noile roluri, accesul se setează chiar pe canal
 
 core-app-needs-concord-v2-community = Aceasta necesită o comunitate Concord v2
 
-core-app-rescuing-requires-concord-v2 = Salvarea necesită o comunitate Concord v2
+core-app-rescuing-requires-concord-v2 = Pentru recuperarea membrilor e nevoie de o comunitate Concord v2
 
 core-app-community-image-url-refused = URL-ul imaginii comunității a fost refuzat: { $error }
 
 core-app-community-image-too-large = Imaginea comunității este prea mare
 
-core-app-community-image-failed-integrity = Imaginea comunității a eșuat la verificarea integrității
+core-app-community-image-failed-integrity = Imaginea comunității este deteriorată sau a fost modificată
 
 core-app-relay-address = { $relay } nu este o adresă de releu
 
@@ -952,7 +952,7 @@ core-app-join-leave-messages-go = Mesajele de alăturare și părăsire merg în
 
 core-app-new-members-start-public = Membrii noi încep într-un canal public de text sau forum
 
-core-app-send-uncompressed-share = { $error }; trimite-l necomprimat pentru a-l distribui așa cum este
+core-app-send-uncompressed-share = { $error }; trimite-l necomprimat ca să-l partajezi așa cum e
 
 core-app-invalid-nsec = nsec nevalid: { $error }
 
@@ -964,7 +964,7 @@ core-net-only-http-urls-allowed = Sunt permise doar URL-uri HTTP(S)
 
 core-net-private-internal-ip-addresses = Adresele IP private/interne nu sunt permise
 
-core-net-local-hostnames-not-allowed = Numele de gazdă locale nu sunt permise
+core-net-local-hostnames-not-allowed = Numele de server locale nu sunt permise
 
 core-net-vector-open-local-proxy = Vector nu a putut deschide proxy-ul său local.
 
@@ -974,25 +974,25 @@ core-embed-not-post-article-video = Nu este o referință la o postare, un artic
 
 core-embed-not-found-any-relay = Nu a fost găsit pe niciun releu
 
-core-embed-repost-say-what-reposted = Această redistribuire nu spune ce a redistribuit
+core-embed-repost-say-what-reposted = Această repostare nu spune ce a repostat
 
-core-embed-reposted-post-wasn-found = Postarea redistribuită nu a fost găsită
+core-embed-reposted-post-wasn-found = Postarea repostată nu a fost găsită
 
 core-embed-unsupported-nostr-event-kind = Eveniment Nostr neacceptat (tip { $kind })
 
 core-notify-sent-message = A trimis un mesaj
 
-core-notify-sent-you-a-message = ți-a trimis un mesaj
+core-notify-sent-you-a-message = Ți-a trimis un mesaj
 
 core-notify-new-message = Mesaj nou
 
 core-notify-received-message = Ai primit un mesaj
 
-core-pins-pin-up-chats-unpin = Poți fixa până la { $max } conversații — anulează mai întâi fixarea uneia
+core-pins-pin-up-chats-unpin = Poți fixa până la { $max } conversații; anulează mai întâi fixarea uneia
 
 core-pins-chat-not-pinned = Acea conversație nu este fixată
 
-core-profile-relays-one-vector-read = Profilul tău de pe relee nu este unul pe care Vector îl poate citi, deci a fost lăsat așa cum este
+core-profile-relays-one-vector-read = Vector nu poate citi profilul tău de pe relee, așa că l-a lăsat cum era
 
 core-profile-find-profile-relays = Profilul tău nu a putut fi găsit pe releele tale
 
@@ -1002,15 +1002,15 @@ core-rail-arranged-newer-version-vector = Această bară a fost aranjată de o v
 
 core-rail-holds-most-folders = O bară poate conține cel mult { $max } dosare
 
-core-rail-no-such-folder = Nu există un astfel de dosar
+core-rail-no-such-folder = Dosarul nu există
 
-core-rail-no-such-row = Nu există un astfel de rând
+core-rail-no-such-row = Rândul nu există
 
-core-rail-no-such-community = Nu există o astfel de comunitate
+core-rail-no-such-community = Comunitatea nu există
 
 core-download-file-exceeds-maximum-download = Fișierul depășește dimensiunea maximă de descărcare
 
-core-download-cancelled = Descărcare anulată
+core-download-cancelled = Descărcarea a fost anulată
 
 core-download-failed-prepare-download = Descărcarea nu a putut fi pregătită
 
@@ -1034,19 +1034,19 @@ core-sync-archive-full-chats = Arhiva este plină ({ $max } conversații)
 
 core-sync-still-syncing-settings-try = Încă se sincronizează setările tale, încearcă din nou într-o clipă
 
-core-sync-list-full-would-no = Această listă este plină: nu ar mai încăpea într-un singur eveniment
+core-sync-list-full-would-no = Această listă este plină
 
-core-tor-exit-timed-out-reaching = Ieșirea Tor a expirat în timp ce încerca să ajungă la acest server.
+core-tor-exit-timed-out-reaching = Nodul de ieșire Tor a avut nevoie de prea mult timp ca să ajungă la acest server.
 
-core-tor-timed-out-building-path = Tor a expirat la construirea unei căi. Încearcă din nou.
+core-tor-timed-out-building-path = Tor a avut nevoie de prea mult timp ca să creeze un circuit. Încearcă din nou.
 
 core-tor-server-refused-connection-from = Acest server a refuzat conexiunea de la Tor.
 
-core-tor-no-tor-exit-allows = Nicio ieșire Tor nu permite acest port.
+core-tor-no-tor-exit-allows = Niciun nod de ieșire Tor nu permite acest port.
 
-core-tor-exit-find-server = Ieșirea Tor nu a putut găsi acest server.
+core-tor-exit-find-server = Nodul de ieșire Tor nu a găsit acest server.
 
-core-tor-exit-reach-server = Ieșirea Tor nu a putut ajunge la acest server.
+core-tor-exit-reach-server = Nodul de ieșire Tor nu a putut ajunge la acest server.
 
 core-tor-server-closed-connection = Acest server a închis conexiunea.
 
@@ -1068,7 +1068,7 @@ core-tor-reach-server = Tor nu a putut ajunge la acest server.
 
 core-tor-needs-data-directories = Tor are nevoie de directoarele sale de date.
 
-core-tor-timed-out-after = Tor a expirat după { $seconds } s.
+core-tor-timed-out-after = Tor nu a răspuns în { $seconds } s.
 
 core-tor-closed-connection = Tor a închis conexiunea.
 
@@ -1080,7 +1080,7 @@ core-tor-answered-incorrectly = Tor a răspuns incorect.
 
 core-tor-exit-policy-refused-connection = Politica de ieșire a Tor a refuzat această conexiune.
 
-core-tor-exit-reach-server-network = Ieșirea Tor nu a putut ajunge la rețeaua acestui server.
+core-tor-exit-reach-server-network = Nodul de ieșire Tor nu a putut ajunge la rețeaua acestui server.
 
 core-tor-onion-service-descriptor-invalid = Descriptorul acestui serviciu onion este nevalid.
 
@@ -1108,31 +1108,31 @@ core-transfer-code-look-right-number = Codul nu pare corect. Este un număr și 
 
 core-transfer-one-code-words-check = „{ $word }” nu este unul dintre cuvintele codului. Verifică ortografia.
 
-core-transfer-account-no-key-device = Acest cont nu are nicio cheie pe acest dispozitiv de mutat
+core-transfer-account-no-key-device = Acest cont nu are pe acest dispozitiv nicio cheie de transferat
 
 core-transfer-newer-transfer-replaced-one = Un transfer mai nou l-a înlocuit pe acesta
 
-core-transfer-no-transfer-running = Niciun transfer nu rulează
+core-transfer-no-transfer-running = Nu există niciun transfer în curs
 
 core-transfer-codes-match-check-code = Codurile nu s-au potrivit. Verifică codul și încearcă din nou.
 
 core-transfer-another-device-tried-use = Alt dispozitiv a încercat să folosească acest cod, deci transferul s-a oprit. Începe din nou cu un cod nou.
 
-core-transfer-both-devices-signed-new = Ambele dispozitive sunt autentificate. Pe dispozitivul nou, alege Conectează-te cu alt dispozitiv pe ecranul de autentificare.
+core-transfer-both-devices-signed-new = Ambele dispozitive sunt deja conectate la un cont. Pe dispozitivul nou, alege Conectează-te cu alt dispozitiv pe ecranul de conectare.
 
-core-transfer-neither-device-signed-signed = Niciun dispozitiv nu este autentificat. Pe dispozitivul tău autentificat, deschide Setări și alege Conectează-te pe alt dispozitiv.
+core-transfer-neither-device-signed-signed = Niciunul dintre dispozitive nu este conectat la un cont. Pe cel pe care îl folosești deja, deschide Setări și alege Conectează-te pe alt dispozitiv.
 
-core-transfer-other-device-running-different = Celălalt dispozitiv rulează o altă versiune de Vector. Actualizează-le pe ambele și încearcă din nou.
+core-transfer-other-device-running-different = Celălalt dispozitiv folosește o altă versiune de Vector. Actualizează-le pe ambele și încearcă din nou.
 
 core-transfer-declined-other-device = Transferul a fost refuzat pe celălalt dispozitiv.
 
-core-transfer-account-arrive-intact-nothing = Contul nu a ajuns intact, deci nimic nu a fost salvat. Încearcă din nou.
+core-transfer-account-arrive-intact-nothing = Contul nu a ajuns complet, deci nu s-a salvat nimic. Încearcă din nou.
 
-core-transfer-number-entered-wrong-too = Numărul a fost introdus greșit de prea multe ori. Începe din nou.
+core-transfer-number-entered-wrong-too = Numărul a fost introdus greșit de prea multe ori. Ia-o de la capăt.
 
 core-transfer-something-went-wrong-between = Ceva nu a mers bine între dispozitive. Încearcă din nou.
 
-core-transfer-both-devices-same-side = Ambele dispozitive sunt de aceeași parte a transferului. Unul trebuie să fie autentificat, iar celălalt nou.
+core-transfer-both-devices-same-side = Ambele dispozitive fac același lucru. Unul trebuie să fie deja conectat la cont, iar celălalt să fie cel nou.
 
 core-transfer-the-number-was-entered-wrong-too = Numărul a fost introdus greșit de prea multe ori pe celălalt dispozitiv. Începe din nou.
 
@@ -1142,7 +1142,7 @@ core-transfer-cancelled-other-device = Transferul a fost anulat pe celălalt dis
 
 core-transfer-lost-connection-relays-check = S-a pierdut conexiunea la relee. Verifică conexiunea și dacă ceasul dispozitivului este corect.
 
-core-transfer-nothing-happened-while-transfer = Nu s-a întâmplat nimic o vreme, deci transferul s-a oprit. Începe din nou când ești gata.
+core-transfer-nothing-happened-while-transfer = Nu s-a întâmplat nimic o vreme, deci transferul s-a oprit. Începe din nou când vrei.
 
 core-transfer-code-expired-start-again = Codul a expirat. Începe din nou pentru unul nou.
 
@@ -1156,7 +1156,7 @@ core-network-enter-onion-address = Introdu o adresă .onion.
 
 core-network-addresses-supported-yet = Adresele { $kind } nu sunt încă acceptate.
 
-core-network-already-running = O rețea rulează deja.
+core-network-already-running = O rețea este deja activă.
 
 core-network-add-up-8-outproxies = Poți adăuga până la 8 outproxy-uri.
 
@@ -1190,21 +1190,21 @@ core-network-timed-out = Timp expirat.
 
 core-network-use-wss-ws-i2p = Folosește wss:// sau ws:// pentru o adresă .i2p sau .onion.
 
-core-network-relay-url-must-include = URL-ul releului trebuie să includă o gazdă
+core-network-relay-url-must-include = Din URL-ul releului lipsește numele serverului
 
-core-network-server-only-reachable-over = Acest server poate fi atins doar prin { $network }.
+core-network-server-only-reachable-over = La acest server se poate ajunge doar prin { $network }.
 
 core-network-vector-reach-addresses-yet = Vector nu poate încă ajunge la adrese { $network }.
 
 core-network-i2p-only-server-off = Modul Doar I2P este activ, deci acest server este oprit.
 
-core-network-i2p-reach-bare-ip = I2P nu poate ajunge la o adresă IP simplă.
+core-network-i2p-reach-bare-ip = I2P nu poate ajunge la o adresă IP.
 
-core-network-local-addresses-reachable-over = Adresele locale nu pot fi atinse prin I2P.
+core-network-local-addresses-reachable-over = La adresele locale nu se poate ajunge prin I2P.
 
 core-network-blocked = Blocat: { $detail }
 
-core-network-inside = În interiorul { $network }
+core-network-inside = În { $network }
 
 core-network-through = Prin { $address }
 
@@ -1218,13 +1218,13 @@ core-network-build-include = Această versiune nu include { $network }.
 
 core-network-look-up-i2p-only = Nu poate fi căutat în modul Doar I2P.
 
-core-network-relay-list = Acest releu nu listează { $noun }.
+core-network-relay-list = Acest releu nu indică { $noun }.
 
-core-network-relay-lists = Acest releu listează { $noun }.
+core-network-relay-lists = Acest releu indică { $noun }.
 
-core-network-checked-serves = Verificat. Servește { $host }.
+core-network-checked-serves = Verificat. Duce la { $host }.
 
-core-network-address-serve-vector-use = Această adresă nu servește { $host }. Vector nu o va folosi.
+core-network-address-serve-vector-use = Această adresă nu duce la { $host }. Vector nu o va folosi.
 
 core-network-connect-check-address = Conectează-te la { $network } pentru a verifica această adresă.
 
@@ -1232,7 +1232,7 @@ core-network-server-no-yet = Acest server nu are încă { $address }.
 
 core-network-cancelled = Anulat.
 
-core-wallpaper-image-too-large-mb = Imaginea este prea mare ({ $size } MB). Fundalurile au maximum { $max } MB.
+core-wallpaper-image-too-large-mb = Imaginea este prea mare ({ $size } MB). Limita pentru fundaluri este { $max } MB.
 
 core-wallpaper-wallpapers-must-image-files = Fundalurile trebuie să fie fișiere de imagine.
 

@@ -8,7 +8,7 @@ language-detail-unnamed = { $coverage }% · { $size }
 language-detail-coverage = { $coverage }%
 language-checking = Procurando idiomas…
 language-check-failed = Não foi possível carregar a lista de idiomas: { $error }
-language-retry = Tentar Novamente
+language-retry = Tentar novamente
 language-downloading = Baixando… { $percent }%
 language-download-failed = Não foi possível baixar: { $error }
 language-help-translate = Ajude a traduzir o Vector
@@ -20,7 +20,7 @@ language-pack-unsaved = Não foi possível salvar o idioma neste dispositivo
 language-not-listed = Ainda não está pronto para baixar
 language-offer = O Vector está disponível em <b>{ $name }</b>. Quer mudar?
 language-offer-switch = Mudar
-language-offer-dismiss = Agora Não
+language-offer-dismiss = Agora não
 
 ## First launch, before the welcome screen, while the system's language downloads
 

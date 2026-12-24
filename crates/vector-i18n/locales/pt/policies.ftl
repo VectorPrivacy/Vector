@@ -23,7 +23,7 @@ policies-save-failed = Não foi possível guardar a política
 
 ## The policy list
 
-policies-builtin = Predefinições do Vector
+policies-builtin = Regras do Vector
 policies-builtin-running = A vigiar vagas de raids · em execução
 policies-builtin-replaced = Substituída pela sua própria versão abaixo.
 policies-inspect = Ver as regras

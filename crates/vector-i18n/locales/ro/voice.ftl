@@ -22,7 +22,7 @@ voice-sharing-their-screen = Își partajează ecranul
 
 voice-camera-on = Cameră pornită
 
-voice-muted = Fără sunet
+voice-muted = Microfon oprit
 
 voice-muted-by-mod = Redus la tăcere de un moderator
 

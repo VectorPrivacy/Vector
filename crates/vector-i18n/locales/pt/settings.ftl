@@ -75,7 +75,7 @@ settings-theme = Tema
 
 settings-toggle-ws-nav = Menu principal
 settings-toggle-display-image-types = Mostrar tipos de imagem
-settings-toggle-chat-bg-enabled = Papel de parede de fundo
+settings-toggle-chat-bg-enabled = Papel de parede
 settings-toggle-emoticon-suggestions = Sugestões de emoticons
 settings-toggle-time-suggestions = Sugestões de hora
 settings-toggle-autocorrect = Correção automática

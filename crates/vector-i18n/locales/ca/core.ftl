@@ -446,13 +446,13 @@ core-channel-only-channel-writers-post = Només hi poden publicar els qui tenen 
 
 core-crypto-account-changed-before-write = S’ha canviat de compte abans de desar això; la seva clau ja no està desbloquejada
 core-crypto-decryption-failed-wrong-key = Ha fallat el desxifratge (clau incorrecta o dades malmeses)
-core-crypto-account-key-derivation-from = La derivació de la clau d’aquest compte és d’un Vector més nou; actualitza per desbloquejar-lo
-core-crypto-account-key-derivation-record = El registre de derivació de la clau d’aquest compte està malmès
+core-crypto-account-key-derivation-from = La clau d’aquest compte la va crear una versió més nova de Vector; actualitza per desbloquejar-lo
+core-crypto-account-key-derivation-record = Les dades de desbloqueig d’aquest compte estan malmeses
 core-crypto-account-encryption-changed-while = El xifratge d’aquest compte ha canviat mentre es desbloquejava; torna a introduir el teu PIN
 core-crypto-incorrect-password = Contrasenya incorrecta
 core-crypto-encryption-failed = Ha fallat el xifratge: { $error }
 core-crypto-file-too-large-encrypt = El fitxer és massa gran per xifrar-lo com un sol adjunt (més de 64 GiB)
-core-crypto-refusing-download-name-outside = Es refusa un nom de baixada fora de la carpeta de baixades
+core-crypto-refusing-download-name-outside = S’ha rebutjat un nom de fitxer que apuntava fora de la carpeta de baixades
 core-crypto-file-changed-while-being = El fitxer ha canviat mentre s’enviava. Torna’l a adjuntar per enviar-lo.
 
 ## Eliminar missatges.
@@ -462,10 +462,10 @@ core-delete-account-changed-before-deletion = El compte ha canviat abans que se 
 ## Paquets d’emojis.
 
 core-emoji-pack-not-found-any = No s’ha trobat el paquet en cap relé
-core-emoji-equip-most-packs-remove = Pots equipar com a màxim { $max } paquets. Treu-ne un per afegir-ne un altre.
+core-emoji-equip-most-packs-remove = Pots tenir actius com a màxim { $max } paquets. Treu-ne un per afegir-ne un altre.
 core-emoji-pack-hold-most-emojis = Un paquet pot tenir com a màxim { $max } emojis.
 core-emoji-cannot-delete-pack-own = No pots eliminar un paquet que no és teu
-core-emoji-account-swapped-during-reorder = El compte ha canviat durant la reordenació — s’ha avortat
+core-emoji-account-swapped-during-reorder = El compte ha canviat durant la reordenació: s’ha cancel·lat
 
 ## Enviar missatges i fitxers.
 
@@ -474,7 +474,7 @@ core-send-read-file = No s’ha pogut llegir el fitxer: { $error }
 core-send-upload-failed = Ha fallat la pujada:
 core-send-upload-failed-error = Ha fallat la pujada: { $error }
 core-send-no-relay-accepted-message = Cap relé ha acceptat el missatge.
-core-send-failed-send-dm-after = No s’ha pogut enviar el missatge directe després de { $max } intents (cap relé ha acceptat l’embolcall regal)
+core-send-failed-send-dm-after = No s’ha pogut enviar el missatge directe després de { $max } intents (cap relé l’ha acceptat)
 core-send-invalid-npub = npub no vàlid: { $error }
 
 ## I2P: el router, el seu pont SAM i els outproxies.
@@ -483,13 +483,13 @@ core-i2p-service-port-i2p-sam = El servei del port { $port } no és un pont SAM 
 core-i2p-sam-port = SAM { $version } al port { $port }
 core-i2p-not-answering = No respon
 core-i2p-building = Construint… { $seconds } s
-core-i2p-off-i2p-only = Desactivat (I2P-Only)
+core-i2p-off-i2p-only = Desactivat (Només I2P)
 core-i2p-no-outproxy-answering = Cap outproxy respon
 core-i2p-through = Mitjançant { $name }
 core-i2p-not-used-yet = Encara no s’ha usat
-core-i2p-reach-i2p-router-127 = No es pot arribar al teu router I2P a 127.0.0.1:{ $port }.
+core-i2p-reach-i2p-router-127 = No es troba el teu router I2P a 127.0.0.1:{ $port }.
 core-i2p-router-open-session = El teu router no ha pogut obrir una sessió: { $error }
-core-i2p-lost-i2p-session-reconnecting = S’ha perdut la sessió d’I2P. Tornant a connectar.
+core-i2p-lost-i2p-session-reconnecting = S’ha perdut la sessió d’I2P. S’està tornant a connectar.
 core-i2p-refused-port = Port { $port } refusat ({ $code })
 core-i2p-busy = Ocupat ({ $code })
 core-i2p-router-closed-session = El router ha tancat la sessió
@@ -501,7 +501,7 @@ core-i2p-port-sam-bridge = Aquest port no és un pont SAM.
 core-i2p-router-asks-sam-username = El teu router demana un nom d’usuari i una contrasenya de SAM.
 core-i2p-router-turned-down-sam = El teu router ha rebutjat el nom d’usuari o la contrasenya de SAM.
 core-i2p-router-sam-too-old = El SAM del teu router és massa antic. Vector necessita la 3.2 o una de més nova.
-core-i2p-router-speaks-sam-vector = El teu router parla SAM { $version }. Vector necessita la 3.2 o una de més nova.
+core-i2p-router-speaks-sam-vector = El teu router fa servir SAM { $version }. Vector necessita la 3.2 o una de més nova.
 core-i2p-looking = Cercant…
 core-i2p-tunnels = Túnels
 core-i2p-ready = A punt
@@ -514,47 +514,47 @@ core-image-not-image-vector-read = No és una imatge que Vector pugui llegir (PN
 core-image-read-strip-metadata = No s’ha pogut llegir aquest { $format } per treure’n les metadades
 core-image-x-too-many-pixels = Aquesta imatge és de { $width }x{ $height }: massa píxels per tornar-la a codificar
 core-image-brought-under-kb = Aquesta imatge no es pot reduir per sota de { $size } KB
-core-image-gif-declares-x-canvas = Aquest GIF declara un llenç de { $width }x{ $height }; com a màxim 4096x4096
+core-image-gif-declares-x-canvas = Aquest GIF fa { $width }x{ $height }; el màxim és 4096x4096
 
 ## Trobar on lliurar un missatge directe.
 
-core-inbox-i2p-only-their-inbox = I2P-Only està activat, així que els seus relés de safata d’entrada estan desactivats.
+core-inbox-i2p-only-their-inbox = Només I2P està activat, així que els seus relés de safata d’entrada estan desactivats.
 core-inbox-their-inbox-relays-only = Els seus relés de safata d’entrada només són accessibles per { $network }.
 core-inbox-none-their-inbox-relays = Cap dels seus relés de safata d’entrada és accessible en aquesta xarxa.
-core-inbox-i2p-only-vector-find = I2P-Only està activat, així que Vector no pot trobar els seus relés de safata d’entrada.
+core-inbox-i2p-only-vector-find = Només I2P està activat, així que Vector no pot trobar els seus relés de safata d’entrada.
 core-inbox-vector-find-their-inbox = Vector no pot trobar els seus relés de safata d’entrada en aquesta xarxa.
 
 ## Comunitats, fitxers i missatges.
 
-core-app-dms-no-per-message = Els missatges directes no tenen caducitat per missatge
-core-app-only-own-author-withdraw = Només el seu propi autor pot retirar una reacció
+core-app-dms-no-per-message = Els missatges directes no poden caducar per separat
+core-app-only-own-author-withdraw = Una reacció només la pot treure qui l’ha posada
 core-app-empty-image-file = Fitxer d’imatge buit
 core-app-no-blossom-servers-configured = No hi ha cap servidor Blossom configurat
 core-app-not-vector-invite-link = No és un enllaç d’invitació de Vector
-core-app-community-been-dissolved-invite = Aquesta comunitat s’ha dissolt — s’ha eliminat la invitació
+core-app-community-been-dissolved-invite = Aquesta comunitat s’ha dissolt i s’ha eliminat la invitació
 core-app-npub-hex-pubkey = { $bot } no és un npub ni una clau pública en hexadecimal
 core-app-empty-file = Fitxer buit
 core-app-community-been-dissolved = Aquesta comunitat s’ha dissolt
-core-app-reacted-message-not-found = No s’ha trobat el missatge al qual s’ha reaccionat
-core-app-message-not-found-already = No s’ha trobat el missatge (potser ja està eliminat?)
+core-app-reacted-message-not-found = No s’ha trobat el missatge al qual has reaccionat
+core-app-message-not-found-already = No s’ha trobat el missatge (potser ja s’ha eliminat)
 core-app-no-such-channel-community = No existeix aquest canal en aquesta comunitat
-core-app-private-channel-no-key = Aquest canal privat encara no té clau (esperant el lliurament de la nova clau)
+core-app-private-channel-no-key = Aquest canal privat encara no té clau (esperant rebre la nova)
 core-app-moderation-tools-require-concord = Les eines de moderació requereixen una comunitat Concord v2
 core-app-policies-require-concord-v2 = Les polítiques requereixen una comunitat Concord v2
-core-app-policy-exceeds-maximum-document = La política supera la mida màxima del document
+core-app-policy-exceeds-maximum-document = La política és massa gran
 core-app-none-relays-answered = Cap dels teus relés ha respost
-core-app-founding-requires-concord-v2 = Tornar a fundar requereix una comunitat Concord v2
-core-app-kicking-requires-concord-v2 = Expulsar requereix una comunitat Concord v2
+core-app-founding-requires-concord-v2 = Per renovar les claus cal una comunitat Concord v2
+core-app-kicking-requires-concord-v2 = Per expulsar cal una comunitat Concord v2
 core-app-pins-only-available-concord = Els fixats només estan disponibles en comunitats Concord v2
 core-app-message-not-pinned = Aquest missatge no està fixat
 core-app-pin-carries-no-attachment = Aquest fixat no porta cap adjunt
 core-app-roles-need-concord-v2 = Els rols necessiten una comunitat Concord v2
-core-app-new-roles-channel-access = Amb els rols nous, l’accés als canals es defineix al canal
+core-app-new-roles-channel-access = Amb els rols nous, l’accés es configura al mateix canal
 core-app-needs-concord-v2-community = Això necessita una comunitat Concord v2
-core-app-rescuing-requires-concord-v2 = Rescatar requereix una comunitat Concord v2
+core-app-rescuing-requires-concord-v2 = Per recuperar membres cal una comunitat Concord v2
 core-app-community-image-url-refused = URL d’imatge de comunitat refusada: { $error }
 core-app-community-image-too-large = La imatge de la comunitat és massa gran
-core-app-community-image-failed-integrity = La imatge de la comunitat no ha superat la comprovació d’integritat
+core-app-community-image-failed-integrity = La imatge de la comunitat està malmesa o s’ha modificat
 core-app-relay-address = { $relay } no és una adreça de relé
 core-app-voice-relay-https-address = { $relay }: un relé de veu és una adreça https://
 core-app-most-voice-relays = Com a màxim { $max } relés de veu
@@ -565,15 +565,15 @@ core-app-invalid-nsec = nsec no vàlid: { $error }
 
 ## Fitxers conservats en aquest dispositiu.
 
-core-media-file-changed-while-being = El fitxer ha canviat mentre es movia a dins
+core-media-file-changed-while-being = El fitxer ha canviat mentre es movia
 core-media-keep-file = No s’ha pogut conservar el fitxer: { $error }
 
 ## Adreces web que Vector es nega a visitar.
 
 core-net-only-http-urls-allowed = Només es permeten URL HTTP(S)
-core-net-private-internal-ip-addresses = No es permeten adreces IP privades/internes
-core-net-local-hostnames-not-allowed = No es permeten noms d’amfitrió locals
-core-net-vector-open-local-proxy = Vector no ha pogut obrir el seu servidor intermediari local.
+core-net-private-internal-ip-addresses = No es permeten adreces IP privades ni internes
+core-net-local-hostnames-not-allowed = No es permeten noms de servidor locals
+core-net-vector-open-local-proxy = Vector no ha pogut obrir el seu proxy local.
 core-net-network-changed = La xarxa ha canviat.
 
 ## Previsualitzacions de publicacions de Nostr en un missatge.
@@ -593,12 +593,12 @@ core-notify-received-message = Has rebut un missatge
 
 ## Xats fixats.
 
-core-pins-pin-up-chats-unpin = Pots fixar fins a { $max } xats — primer deixa’n de fixar un
+core-pins-pin-up-chats-unpin = Pots fixar fins a { $max } xats; primer deixa’n de fixar un
 core-pins-chat-not-pinned = Aquest xat no està fixat
 
 ## El teu perfil.
 
-core-profile-relays-one-vector-read = El teu perfil als relés no és un que Vector pugui llegir, així que s’ha deixat tal com estava
+core-profile-relays-one-vector-read = Vector no pot llegir el perfil que tens als relés, així que s’ha deixat tal com estava
 core-profile-find-profile-relays = No s’ha trobat el teu perfil als teus relés
 core-profile-read-profile-from-relays = No s’ha pogut llegir el teu perfil dels teus relés
 
@@ -637,12 +637,12 @@ core-start-holds-up-pins = L’inici admet fins a { $max } fixats
 
 core-sync-archive-full-chats = L’arxiu és ple ({ $max } xats)
 core-sync-still-syncing-settings-try = Encara s’està sincronitzant la teva configuració, torna-ho a provar d’aquí a un moment
-core-sync-list-full-would-no = Aquesta llista és plena: ja no cabria en un sol esdeveniment
+core-sync-list-full-would-no = Aquesta llista és plena
 
 ## Tor: connexió, ponts i serveis onion.
 
-core-tor-exit-timed-out-reaching = La sortida de Tor ha esgotat el temps en arribar a aquest servidor.
-core-tor-timed-out-building-path = Tor ha esgotat el temps en construir un camí. Torna-ho a provar.
+core-tor-exit-timed-out-reaching = El node de sortida de Tor ha trigat massa a arribar a aquest servidor.
+core-tor-timed-out-building-path = Tor ha trigat massa a crear un circuit. Torna-ho a provar.
 core-tor-server-refused-connection-from = Aquest servidor ha refusat la connexió des de Tor.
 core-tor-no-tor-exit-allows = Cap sortida de Tor permet aquest port.
 core-tor-exit-find-server = La sortida de Tor no ha trobat aquest servidor.
@@ -657,7 +657,7 @@ core-tor-onion-service-needs-key = Aquest servei onion necessita una clau que Ve
 core-tor-onion-address-valid = Aquesta adreça onion no és vàlida.
 core-tor-reach-server = Tor no ha pogut arribar a aquest servidor.
 core-tor-needs-data-directories = Tor necessita els seus directoris de dades.
-core-tor-timed-out-after = Tor ha esgotat el temps després de { $seconds } s.
+core-tor-timed-out-after = Tor no ha respost en { $seconds } s.
 core-tor-closed-connection = Tor ha tancat la connexió.
 core-tor-program-port-tor = El programa d’aquest port no és Tor.
 core-tor-refused-vector-connection = Tor ha refusat la connexió de Vector.
@@ -680,24 +680,24 @@ core-tor-not-running = Tor no s’està executant
 
 core-transfer-code-look-right-number = Aquest codi no sembla correcte. És un número i tres paraules, com 7-orbit-lemon-stage.
 core-transfer-one-code-words-check = «{ $word }» no és una de les paraules del codi. Comprova l’ortografia.
-core-transfer-account-no-key-device = Aquest compte no té cap clau en aquest dispositiu per moure
+core-transfer-account-no-key-device = Aquest compte no té en aquest dispositiu cap clau per transferir
 core-transfer-newer-transfer-replaced-one = Una transferència més nova ha substituït aquesta
 core-transfer-no-transfer-running = No hi ha cap transferència en curs
 core-transfer-codes-match-check-code = Els codis no coincidien. Comprova el codi i torna-ho a provar.
 core-transfer-another-device-tried-use = Un altre dispositiu ha provat d’usar aquest codi, així que la transferència s’ha aturat. Torna a començar amb un codi nou.
 core-transfer-both-devices-signed-new = Els dos dispositius tenen la sessió iniciada. Al dispositiu nou, tria Inicia la sessió amb un altre dispositiu a la pantalla d’inici de sessió.
-core-transfer-neither-device-signed-signed = Cap dels dos dispositius té la sessió iniciada. Al dispositiu amb la sessió iniciada, obre Configuració i tria Inicia la sessió en un altre dispositiu.
-core-transfer-other-device-running-different = L’altre dispositiu executa una versió diferent de Vector. Actualitza’ls tots dos i torna-ho a provar.
+core-transfer-neither-device-signed-signed = Cap dels dos dispositius no té la sessió iniciada. Al que ja fas servir amb el teu compte, obre Configuració i tria Inicia la sessió en un altre dispositiu.
+core-transfer-other-device-running-different = L’altre dispositiu fa servir una versió diferent de Vector. Actualitza’ls tots dos i torna-ho a provar.
 core-transfer-declined-other-device = La transferència s’ha rebutjat a l’altre dispositiu.
-core-transfer-account-arrive-intact-nothing = El compte no ha arribat intacte, així que no s’ha desat res. Torna-ho a provar.
+core-transfer-account-arrive-intact-nothing = El compte no ha arribat complet, així que no s’ha desat res. Torna-ho a provar.
 core-transfer-number-entered-wrong-too = El número s’ha escrit malament massa vegades. Torna a començar.
-core-transfer-something-went-wrong-between = Alguna cosa ha anat malament entre els dispositius. Torna-ho a provar.
-core-transfer-both-devices-same-side = Els dos dispositius són al mateix costat de la transferència. Un ha de tenir la sessió iniciada i l’altre ha de ser nou.
+core-transfer-something-went-wrong-between = Alguna cosa ha fallat entre els dispositius. Torna-ho a provar.
+core-transfer-both-devices-same-side = Els dos dispositius fan el mateix. Un ha de tenir la sessió iniciada i l’altre ha de ser el nou.
 core-transfer-the-number-was-entered-wrong-too = El número s’ha escrit malament massa vegades a l’altre dispositiu. Torna a començar.
 core-transfer-other-device-stopped-waiting = L’altre dispositiu ha deixat d’esperar. Torna a començar.
 core-transfer-cancelled-other-device = La transferència s’ha cancel·lat a l’altre dispositiu.
 core-transfer-lost-connection-relays-check = S’ha perdut la connexió amb els relés. Comprova la connexió i que el rellotge del dispositiu estigui bé.
-core-transfer-nothing-happened-while-transfer = Durant una estona no ha passat res, així que la transferència s’ha aturat. Torna a començar quan estiguis a punt.
+core-transfer-nothing-happened-while-transfer = Durant una estona no ha passat res, així que la transferència s’ha aturat. Torna a començar quan vulguis.
 core-transfer-code-expired-start-again = El codi ha caducat. Torna a començar per obtenir-ne un de nou.
 core-transfer-reach-relays-check-connection = No s’ha pogut arribar als relés. Comprova la connexió i torna-ho a provar.
 
@@ -712,7 +712,7 @@ core-network-add-up-8-outproxies = Pots afegir fins a 8 outproxies.
 core-network-enter-name-up-32 = Introdueix un nom de fins a 32 caràcters.
 core-network-enter-b32-i2p-i2p = Introdueix una adreça .b32.i2p o .i2p.
 core-network-outproxy-already-list = Aquest outproxy ja és a la llista.
-core-network-keep-one-outproxy-turn = Deixa un outproxy activat, o activa I2P-Only.
+core-network-keep-one-outproxy-turn = Deixa un outproxy activat, o activa Només I2P.
 core-network-save-applies-until-vector = No s’ha pogut desar això. S’aplica fins que Vector es reiniciï.
 core-network-i2p-address = Adreça I2P
 core-network-vector-still-connecting = Vector encara s’està connectant.
@@ -724,11 +724,11 @@ core-network-outproxy-reach-server = L’outproxy { $name } no ha pogut arribar 
 core-network-no-outproxy-here-allows = Cap outproxy d’aquí permet el port { $port }.
 core-network-timed-out = S’ha esgotat el temps.
 core-network-use-wss-ws-i2p = Fes servir wss://, o ws:// per a una adreça .i2p o .onion.
-core-network-relay-url-must-include = L’URL del relé ha d’incloure un amfitrió
+core-network-relay-url-must-include = Falta el nom del servidor a l’URL del relé
 core-network-server-only-reachable-over = Aquest servidor només és accessible per { $network }.
 core-network-vector-reach-addresses-yet = Vector encara no pot arribar a adreces { $network }.
-core-network-i2p-only-server-off = I2P-Only està activat, així que aquest servidor està desactivat.
-core-network-i2p-reach-bare-ip = I2P no pot arribar a una adreça IP nua.
+core-network-i2p-only-server-off = Només I2P està activat, així que aquest servidor està desactivat.
+core-network-i2p-reach-bare-ip = I2P no pot arribar a una adreça IP.
 core-network-local-addresses-reachable-over = Les adreces locals no són accessibles per I2P.
 core-network-blocked = Bloquejat: { $detail }
 core-network-inside = Dins de { $network }
@@ -737,11 +737,11 @@ core-network-through-tor = Mitjançant Tor
 core-network-through-outproxy = Mitjançant l’outproxy { $name }
 core-network-through-an-outproxy = Mitjançant un outproxy
 core-network-build-include = Aquesta compilació no inclou { $network }.
-core-network-look-up-i2p-only = No es pot consultar en mode I2P-Only.
+core-network-look-up-i2p-only = No es pot consultar en mode Només I2P.
 core-network-relay-list = Aquest relé no llista cap { $noun }.
 core-network-relay-lists = Aquest relé llista una { $noun }.
-core-network-checked-serves = Comprovat. Serveix { $host }.
-core-network-address-serve-vector-use = Aquesta adreça no serveix { $host }. Vector no la farà servir.
+core-network-checked-serves = Comprovat. Porta a { $host }.
+core-network-address-serve-vector-use = Aquesta adreça no porta a { $host }. Vector no la farà servir.
 core-network-connect-check-address = Connecta’t a { $network } per comprovar aquesta adreça.
 core-network-server-no-yet = Aquest servidor encara no té cap { $address }.
 core-network-cancelled = Cancel·lat.

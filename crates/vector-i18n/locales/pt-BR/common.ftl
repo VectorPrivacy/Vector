@@ -31,10 +31,10 @@ backend-stopped = O serviço interno parou
 ## Toasts once something is on the clipboard
 
 copied = Copiado
-copied-link = Link Copiado
-copied-clipboard = Copiado para a Área de Transferência
-copied-app-link = Link do App Copiado
-copy-link = Copiar Link
+copied-link = Link copiado
+copied-clipboard = Copiado para a área de transferência
+copied-app-link = Link do app copiado
+copy-link = Copiar link
 # The answer when a save never came back.
 save-failed = Falha ao salvar
 
@@ -53,16 +53,16 @@ search = Pesquisar
 
 ## Copying an id, in Advanced mode
 
-copy-id-message = Copiar ID da Mensagem
-    .done = ID da Mensagem Copiado
-copy-id-user = Copiar ID do Usuário
-    .done = ID do Usuário Copiado
-copy-id-role = Copiar ID do Cargo
-    .done = ID do Cargo Copiado
-copy-id-community = Copiar ID da Comunidade
-    .done = ID da Comunidade Copiado
-copy-id-channel = Copiar ID do Canal
-    .done = ID do Canal Copiado
+copy-id-message = Copiar ID da mensagem
+    .done = ID da mensagem copiado
+copy-id-user = Copiar ID do usuário
+    .done = ID do usuário copiado
+copy-id-role = Copiar ID do cargo
+    .done = ID do cargo copiado
+copy-id-community = Copiar ID da comunidade
+    .done = ID da comunidade copiado
+copy-id-channel = Copiar ID do canal
+    .done = ID do canal copiado
 
 ## Lengths of time, for choices like a timeout's
 
@@ -101,7 +101,7 @@ countdown-hours = { $hours }h { $minutes }min
 
 ## The Main Menu toggle on anything that can be pinned there
 
-main-menu-pin = Fixar no Menu Principal
+main-menu-pin = Fixar no menu principal
 main-menu-unpin = Desafixar
 
 ## Numbers
@@ -123,5 +123,5 @@ community-unnamed = Comunidade
 
 picker-filter-images = Imagens
 picker-filter-image = Imagem
-picker-filter-audio = Arquivos de Áudio
+picker-filter-audio = Arquivos de áudio
 picker-filter-files = Arquivos

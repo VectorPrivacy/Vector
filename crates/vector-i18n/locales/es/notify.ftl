@@ -1,6 +1,6 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
-notify-new-message = Mensaje nuevo
+notify-new-message = Nuevo mensaje
 notify-someone = Alguien
 notify-you-have-a-new-message = Tienes un mensaje nuevo
 notify-web-offer-text = Vector puede avisarte cuando lleguen mensajes mientras está en segundo plano.<br><br>Puedes cambiarlo más tarde en Ajustes.

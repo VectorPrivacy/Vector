@@ -67,9 +67,9 @@ system-pins-modified = { $count ->
    *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
 }
 # <b> marks who changed a channel's Self-Destruct Timer.
-system-timer-set = <b>{ $name }</b> definiu o Temporizador de Autodestruição para { $duration }
+system-timer-set = <b>{ $name }</b> definiu o temporizador de autodestruição para { $duration }
 # <b> marks who turned a channel's Self-Destruct Timer off.
-system-timer-off = <b>{ $name }</b> desativou o Temporizador de Autodestruição
+system-timer-off = <b>{ $name }</b> desativou o temporizador de autodestruição
 # Tooltip on the invite link's label in a join line. $name made the link.
 system-via-tip = Link de convite de { $name }
 
@@ -99,12 +99,12 @@ wallpaper-uploading-percent = Enviando… { $percent }%
 
 ## Blocking someone from a chat
 
-block-user-title = Bloquear Usuário
+block-user-title = Bloquear usuário
 block-user-text = Tem certeza de que quer bloquear este usuário? Você não receberá mais mensagens diretas desta pessoa.
 
 ## Titles of the popup when a notification setting couldn't be saved
 
-chat-notify-failed = Configurações de Notificação
+chat-notify-failed = Configurações de notificação
 chat-mute-failed = Silenciar
 
 ## Jumping to the first unread message
@@ -123,69 +123,69 @@ emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
 
 ## Blocking and unblocking: the toast once it's done
 
-block-user-done = Usuário Bloqueado
-unblock-user-done = Usuário Desbloqueado
-unblock-user-title = Desbloquear Usuário
+block-user-done = Usuário bloqueado
+unblock-user-done = Usuário desbloqueado
+unblock-user-title = Desbloquear usuário
 # $name is who would be unblocked.
 unblock-user-text = Tem certeza de que quer desbloquear { $name }?
 request-accept-failed = Falha ao aceitar
 wallpaper-remove-failed = Papel de parede não removido
 wallpaper-processing = Processando imagem...
 wallpaper-bad-image = Não foi possível usar essa imagem
-wallpaper-edit-mode = O Modo de Edição está ativado.
+wallpaper-edit-mode = O modo de edição está ativado.
 wallpaper-static-title = Apenas papéis de parede estáticos
 wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usamos o primeiro quadro da sua imagem no lugar.
 wallpaper-hidden-title = Papel de parede
 # <b> is bold. The path names the switch in Settings.
-wallpaper-hidden-text = Seu papel de parede está definido. Para vê-lo, ative <b>Configurações → Exibição → Papel de Parede de Fundo</b>.
+wallpaper-hidden-text = Seu papel de parede está definido. Para vê-lo, ative <b>Configurações → Exibição → Papel de parede</b>.
 wallpaper-not-sent = Papel de parede não enviado
 
 ## A chat's header
 
 chat-notes = Notas
-chat-notes-subtitle = Notas Criptografadas para Você
+chat-notes-subtitle = Notas criptografadas para você
 chat-call = Ligar
-chat-options = Opções da Conversa
-chat-menu-self-destruct = Temporizador de Autodestruição
-chat-menu-auto-translate = Tradução Automática
-chat-menu-edit-channel = Editar Canal
-chat-menu-wallpaper-change = Mudar Papel de Parede
-chat-menu-wallpaper-remove = Remover Papel de Parede
+chat-options = Opções da conversa
+chat-menu-self-destruct = Temporizador de autodestruição
+chat-menu-auto-translate = Tradução automática
+chat-menu-edit-channel = Editar canal
+chat-menu-wallpaper-change = Mudar papel de parede
+chat-menu-wallpaper-remove = Remover papel de parede
 
 ## How long new messages last, in the Self-Destruct Timer menu
 
 self-destruct-permanent = Permanente
 # In a Community channel with its own timer: send with the channel's.
-self-destruct-channel = Temporizador do Canal ({ $duration })
+self-destruct-channel = Temporizador do canal ({ $duration })
 # $count is how many years.
 self-destruct-years = { $count ->
-    [one] { $count } Ano
-   *[other] { $count } Anos
+    [one] { $count } ano
+   *[other] { $count } anos
 }
 # $count is how many weeks.
 self-destruct-weeks = { $count ->
-    [one] { $count } Semana
-   *[other] { $count } Semanas
+    [one] { $count } semana
+   *[other] { $count } semanas
 }
 # $count is how many days.
 self-destruct-days = { $count ->
-    [one] { $count } Dia
-   *[other] { $count } Dias
+    [one] { $count } dia
+   *[other] { $count } dias
 }
 # $count is how many hours.
 self-destruct-hours = { $count ->
-    [one] { $count } Hora
-   *[other] { $count } Horas
+    [one] { $count } hora
+   *[other] { $count } horas
 }
 # $count is how many minutes.
 self-destruct-minutes = { $count ->
-    [one] { $count } Minuto
-   *[other] { $count } Minutos
+    [one] { $count } minuto
+   *[other] { $count } minutos
 }
 # $count is how many seconds.
 self-destruct-seconds = { $count ->
-    [one] { $count } Segundo
-   *[other] { $count } Segundos
+    [one] { $count } segundo
+   *[other] { $count } segundos
 }
 
 ## The timeline

@@ -1,11 +1,11 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 composer-attach-poll = Enquete
-poll-create = Criar Enquete
+poll-create = Criar enquete
 poll-question = Pergunta
 poll-question-placeholder = Faça uma pergunta...
 poll-answers = Respostas
 poll-answer-placeholder = Resposta { $number }
-poll-add-answer = Adicionar Resposta
+poll-add-answer = Adicionar resposta
 poll-remove-answer = Remover resposta { $number }
 poll-multiple = Permitir várias respostas
 poll-multiple-desc = Os membros podem escolher mais de uma
@@ -16,7 +16,7 @@ poll-days = { $days ->
 }
 poll-no-end = Sem fim
 poll-visible-note = Os membros podem ver quem votou em quê.
-poll-post = Publicar Enquete
+poll-post = Publicar enquete
 poll-posting = Publicando...
 poll-needs-two = Uma enquete precisa de uma pergunta e de pelo menos duas respostas.
 poll-label = Enquete

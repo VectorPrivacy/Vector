@@ -36,7 +36,7 @@ publish-permissions-hint = Chacune est demandée au premier lancement. Laissez-l
 
 publish-submit = Publier
 publish-submitting = Publication…
-publish-save = Enregistrer les changements
+publish-save = Enregistrer les modifications
 publish-saving = Enregistrement…
 publish-need-id = L’ID de l’application est obligatoire
 publish-need-name = Le nom est obligatoire

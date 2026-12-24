@@ -2,7 +2,7 @@
 
 route-connecting = Conectando
 route-blocked = Bloqueado
-route-off-i2p-only = Desativado em Somente I2P
+route-off-i2p-only = Desativado em somente I2P
 route-unreachable = Inacessível
 # $network is the network's name, like Tor or I2P.
 route-needs = Precisa do { $network }
@@ -13,7 +13,7 @@ route-connection = Conexão
 route-waiting = Aguardando a rede conectar
 # $network is the network's name, like Tor or I2P.
 route-waiting-for = Aguardando o { $network } conectar
-route-alias-onion = Endereço Onion
+route-alias-onion = Endereço onion
 route-alias-i2p = Endereço I2P
 route-no-443-onion = Este servidor não usa a porta 443, então não pode usar um endereço onion.
 route-no-443-i2p = Este servidor não usa a porta 443, então não pode usar um endereço I2P.

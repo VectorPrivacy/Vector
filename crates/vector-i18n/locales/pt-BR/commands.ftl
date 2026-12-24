@@ -58,7 +58,7 @@ command-loading-bots = { $count ->
    *[other] Carregando { $count } bots…
 }
 command-finding-bots = Procurando bots…
-command-recent = Usados Recentemente
-command-checking-updates = Verificando Atualizações
+command-recent = Usados recentemente
+command-checking-updates = Verificando atualizações
 # The strip above the composer while a command's form is open.
 command-using = Usando <b>{ $command }</b> com <bot>{ $bot }</bot>

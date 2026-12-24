@@ -55,10 +55,10 @@ video-popped-out = Reproduzindo em janela própria
 # $percent is from 0 to 100.
 transcript-downloading = Baixando... { $percent }%
 transcript-ready = Pronto!
-transcript-download-failed = Falha no Download
+transcript-download-failed = Falha no download
 # $error is why.
 transcript-error = Erro: { $error }
-transcript-language = Idioma Detectado:
+transcript-language = Idioma detectado:
 transcript-none = Nenhuma transcrição disponível
 video-sound-stopped = O som parou de carregar
 viewer-scroll-zoom = Role para dar zoom

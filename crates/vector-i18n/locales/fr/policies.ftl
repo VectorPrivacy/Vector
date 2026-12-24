@@ -27,7 +27,7 @@ policies-save-failed = Impossible d’enregistrer la politique
 
 ## The policy list
 
-policies-builtin = Paramètres par défaut de Vector
+policies-builtin = Règles de Vector
 policies-builtin-running = Surveillance des vagues de raid · active
 policies-builtin-replaced = Remplacée par votre propre version ci-dessous.
 policies-inspect = Voir les règles
