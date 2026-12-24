@@ -37,6 +37,7 @@ pull() { rm -rf "pulled-$1" && adb pull "$data" "pulled-$1" >/dev/null && python
 pull a 'v0.5.2 data'
 
 launch; sleep 30; shot 2-v052
+adb shell dumpsys webviewupdate | grep -i 'current webview'
 adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $pkg | tr -d '\r')
 node "$here/cdp.cjs" check_app_update > driver.log 2>&1 &
 # The system asks before it installs.
@@ -47,7 +48,7 @@ for i in $(seq 60); do
   at=$(python3 - <<'PY'
 import re
 x = open('ui.xml', errors='ignore').read()
-m = re.search(r'text="(?:Update|Install|UPDATE|INSTALL)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+m = re.search(r'text="(?:Update|Install|UPDATE|INSTALL)"[^>]*?package="[^"]*packageinstaller"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
 if m:
     a, b, c, d = map(int, m.groups())
     print((a + c) // 2, (b + d) // 2)
