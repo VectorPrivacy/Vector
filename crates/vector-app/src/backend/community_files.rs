@@ -47,9 +47,9 @@ pub async fn send_file(
 }
 
 /// Bytes in hand sent as they are, under `name`.
-pub async fn send_bytes(channel: String, bytes: Vec<u8>, name: String) -> Result<(), String> {
+pub async fn send_bytes(channel: String, bytes: Vec<u8>, name: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let prepared = prepare_bytes(bytes, &name, false, false, None).await?;
-    dispatch(channel, String::new(), String::new(), vec![prepared], None).await.map(|_| ())
+    dispatch(channel, String::new(), String::new(), vec![prepared], thread).await.map(|_| ())
 }
 
 /// A voice note: a nameless audio file, which members draw as a waveform.

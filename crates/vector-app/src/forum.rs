@@ -28,6 +28,14 @@ pub struct Body {
 }
 
 impl Body {
+    /// The line that names a thread: the message's words, or what it attached.
+    pub fn heading(&self) -> String {
+        if !self.excerpt.is_empty() {
+            return self.excerpt.to_string();
+        }
+        self.attachments.first().map(|a| crate::data::attachment_type(a).1.to_string()).unwrap_or_default()
+    }
+
     pub fn of(m: &Message) -> Self {
         Body { excerpt: crate::preview::plain(&m.content).into(), attachments: m.attachments.clone() }
     }
@@ -235,6 +243,10 @@ pub struct RowCtx {
     pub tree: Option<Tree>,
     pub lit: Option<String>,
     pub counts: HashMap<String, u32>,
+    /// A text channel's threads, by the message each hangs from.
+    pub threads: HashMap<String, ForumPost>,
+    /// The thread open in a text channel: its replies quote only each other.
+    pub root: Option<String>,
 }
 
 /// The New Post pane: its title and tags; the composer below takes the body.
@@ -269,6 +281,8 @@ pub struct Forum {
     pub width: Rc<std::cell::Cell<f32>>,
     /// The post open on the open channel.
     pub post: Option<String>,
+    /// A text channel's thread list is up.
+    pub listing: bool,
     pub compose: Option<Compose>,
     pub edit: Option<EditPost>,
     pub list: ListState,
@@ -304,6 +318,7 @@ impl Forum {
             gallery,
             width: Rc::new(std::cell::Cell::new(0.)),
             post: None,
+            listing: false,
             compose: None,
             edit: None,
             list: ListState::new(0, ListAlignment::Top, px(800.)),
@@ -525,10 +540,10 @@ pub fn tree(messages: &[Message], post: &str) -> Vec<(usize, u8)> {
 }
 
 /// A fixture Forum's feed from the messages it holds: `locks` names each locked post's locker.
-pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, String>) -> Vec<ForumPost> {
+pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, String>, threads: bool) -> Vec<ForumPost> {
     messages
         .iter()
-        .filter(|m| m.title.is_some() && m.thread.is_none())
+        .filter(|m| m.thread.is_none() && if threads { messages.iter().any(|c| c.thread.as_deref() == Some(m.id.as_str())) } else { m.title.is_some() })
         .map(|p| {
             let comments: Vec<&Message> = messages.iter().filter(|c| c.thread.as_deref() == Some(p.id.as_str())).collect();
             let last = comments.iter().map(|c| c.at).max().unwrap_or(p.at);
@@ -560,6 +575,7 @@ pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, Str
                 edited: false,
                 unread: false,
                 follow: None,
+                joined: p.npub.as_deref() == Some(me) || comments.iter().any(|c| c.npub.as_deref() == Some(me)),
             }
         })
         .collect()
@@ -567,6 +583,8 @@ pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, Str
 
 pub enum Act {
     NewPost,
+    /// A text channel's thread list.
+    Threads,
     SortMenu(gpui::Point<gpui::Pixels>),
     Filter(String),
     ClearFilter,
@@ -838,6 +856,16 @@ pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &Hash
     match row {
         FeedRow::Pinned => section_head(t::forum_pinned()),
         FeedRow::Posts => section_head(t::forum_posts()),
+        FeedRow::Empty(_) if ch.threads_apart() => div()
+            .py(px(56.))
+            .px(px(24.))
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(12.))
+            .child(svg().path("ui/comment.svg").size(px(36.)).text_color(white_a(0.25)))
+            .child(div().text_center().text_size(px(14.5)).text_color(white_a(0.5)).child(t::thread_list_empty()))
+            .into_any_element(),
         FeedRow::Empty(filtered) => div()
             .py(px(56.))
             .flex()
@@ -862,7 +890,8 @@ pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &Hash
             .child(div().text_size(px(14.)).text_color(white_a(0.5)).child(t::forum_loading()))
             .into_any_element(),
         FeedRow::Post(i) => match posts.get(*i) {
-            Some(p) => post_row(store, p, ch, bodies.get(&p.id).map(|b| &b.excerpt), &pictures(p), open == Some(p.id.as_str()), newest, slim, on),
+            // A thread's card is headed by its message's words, so they aren't repeated below.
+            Some(p) => post_row(store, p, ch, bodies.get(&p.id).filter(|_| ch.is_forum()).map(|b| &b.excerpt), &pictures(p), open == Some(p.id.as_str()), newest, slim, on),
             None => div().into_any_element(),
         },
         FeedRow::Cards(line, cols) => div()
@@ -1387,6 +1416,73 @@ pub fn comment_lock(store: &Store, ch: &Channel, post: Option<&ForumPost>) -> Op
         Some(n) => t::forum_locked_by(store.chat_name(n, &ch.channel_id)),
         None => t::forum_auto_locked(),
     })
+}
+
+/// Under a message with replies: who replied, how many and when last.
+pub fn thread_chip(store: &Store, p: &ForumPost, on: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
+    let new = p.unread && p.joined;
+    div()
+        .flex()
+        .mt(px(6.))
+        .child(
+            div()
+                .id(SharedString::from(format!("thread-open-{}", p.id)))
+                .h(px(30.))
+                .pl(px(6.))
+                .pr(px(10.))
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .rounded(px(8.))
+                .border_1()
+                .border_color(c(0x262626))
+                .bg(c(0x111111))
+                .cursor_pointer()
+                .text_size(px(13.))
+                .hover(|d| d.bg(c(0x181818)).border_color(c(0x3a3a3a)))
+                .on_click(move |_, w, cx| {
+                    cx.stop_propagation();
+                    on(w, cx)
+                })
+                .child(div().flex().children(p.participants.iter().enumerate().map(|(k, n)| {
+                    div().when(k > 0, |d| d.ml(px(-6.))).rounded_full().border_2().border_color(c(0x111111)).child(crate::ui::avatar(store, n, 18.))
+                })))
+                .child(div().font_weight(if new { FontWeight::BOLD } else { FontWeight::SEMIBOLD }).text_color(white_a(if new { 1. } else { 0.85 })).child(t::forum_replies(p.comments as i64)))
+                .child(div().text_color(white_a(0.4)).child(crate::data::time_ago(store.now_ms(), p.last_at)))
+                .when(new, |d| d.child(div().size(px(7.)).rounded_full().bg(c(ACCENT)))),
+        )
+        .into_any_element()
+}
+
+/// The bar over an open thread, or over a channel's thread list: back, what this is, and where.
+pub fn thread_bar(title: SharedString, channel: &str, slim: bool, on: &OnAct) -> AnyElement {
+    let back = div()
+        .id("thread-back")
+        .aria_label(t::thread_back())
+        .tip(t::thread_back())
+        .size(px(32.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(white_a(0.08)))
+        .on_click(click(on, || Act::Back))
+        .child(svg().path("icons/chevron-left.svg").size(px(18.)).text_color(white_a(0.8)));
+    div()
+        .flex_shrink_0()
+        .px(px(if slim { 10. } else { 14. }))
+        .py(px(8.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .border_b_1()
+        .border_color(white_a(0.06))
+        .child(back)
+        .child(div().flex_shrink_0().font_weight(FontWeight::BOLD).text_size(px(15.)).text_color(c(0xffffff)).child(title))
+        .child(div().min_w_0().truncate().text_size(px(12.5)).text_color(white_a(0.45)).child(t::thread_in_channel(channel)))
+        .into_any_element()
 }
 
 /// "N comments" under a titled post in a chat timeline.
