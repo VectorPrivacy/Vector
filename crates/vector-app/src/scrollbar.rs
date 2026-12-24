@@ -16,6 +16,8 @@ const MIN_THUMB: f32 = 32.;
 /// The date eases after its place over this time constant (ms).
 const FOLLOW_MS: f32 = 70.;
 const LABEL_H: f32 = 34.;
+/// A finger's margin above and below the handle.
+const HANDLE_SLOP: f32 = 10.;
 
 #[derive(Default)]
 pub struct Bar {
@@ -61,6 +63,8 @@ pub struct Bar {
 #[derive(Clone, Copy)]
 pub enum Ev {
     Down(f32),
+    /// A finger on the handle: it is held where it is, and nothing seeks until it moves.
+    Grab(f32),
     Move(f32),
     Up(f32),
     Leave,
@@ -140,6 +144,8 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
     let probe = bar.track.clone();
     let (down, mv, leave, wheel, finger) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
     let dragging = bar.dragging;
+    // A thumb scrolling the chat often runs down the right edge: only the handle takes a finger.
+    let touch = cfg!(target_os = "android") || window.last_input_was_touch();
     let rel = |b: Option<Bounds<Pixels>>, p: gpui::Point<Pixels>| b.map_or(0., |b| f32::from(p.y - b.top()));
     let label = (!text.is_empty()).then(|| {
         div()
@@ -177,11 +183,9 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
         .top(px(4.))
         .bottom(px(4.))
         .right_0()
-        // A finger is wider than a pointer: the touch strip reaches further into the timeline.
-        .w(px(if cfg!(target_os = "android") { 36. } else { 22. }))
+        // A finger is wider than a pointer: the handle's touch area reaches further into the timeline.
+        .w(px(if touch { 36. } else { 22. }))
         .when(!bar.shown, |d| d.invisible())
-        .when(bar.shown, |d| d.occlude())
-        .on_scroll(move |e, w, cx| wheel(Ev::Wheel(f32::from(e.delta.pixel_delta(w.line_height()).y)), w, cx))
         .child(
             gpui::canvas(
                 move |b, _, _| probe.set(Some(b)),
@@ -206,40 +210,53 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
             .absolute()
             .size_full(),
         )
-        // Touch: the finger is held from touch-down, so the thumb drags instead of the timeline panning.
-        .when(bar.shown, |d| {
+        // Touch: held from touch-down, so the handle drags instead of the timeline panning.
+        .when(bar.shown && touch, |d| {
             let track = bar.track.clone();
-            d.child(crate::kit::touch_claim("chat-scrollbar", move |phase, at, w, cx| {
-                let y = rel(track.get(), at);
-                match phase {
-                    gpui::TouchPhase::Started => finger(Ev::Down(y), w, cx),
-                    gpui::TouchPhase::Moved => finger(Ev::Move(y), w, cx),
-                    gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
-                        finger(Ev::Up(y), w, cx);
-                        finger(Ev::Leave, w, cx);
+            d.child(
+                div()
+                    .absolute()
+                    .right_0()
+                    .w_full()
+                    .top(px(thumb_y - HANDLE_SLOP))
+                    .h(px(thumb_h + HANDLE_SLOP * 2.))
+                    .occlude()
+                    .child(crate::kit::touch_claim("chat-scrollbar", move |phase, at, w, cx| {
+                        let y = rel(track.get(), at);
+                        match phase {
+                            gpui::TouchPhase::Started => finger(Ev::Grab(y), w, cx),
+                            gpui::TouchPhase::Moved => finger(Ev::Move(y), w, cx),
+                            gpui::TouchPhase::Ended | gpui::TouchPhase::Cancelled => {
+                                finger(Ev::Up(y), w, cx);
+                                finger(Ev::Leave, w, cx);
+                            }
+                        }
+                    })),
+            )
+        })
+        .when(bar.shown && !touch, |d| {
+            d.occlude()
+                .on_scroll(move |e, w, cx| wheel(Ev::Wheel(f32::from(e.delta.pixel_delta(w.line_height()).y)), w, cx))
+                .on_mouse_down(MouseButton::Left, {
+                    let track = bar.track.clone();
+                    move |e, w, cx| {
+                        cx.stop_propagation();
+                        down(Ev::Down(rel(track.get(), e.position)), w, cx)
                     }
-                }
-            }))
-        })
-        .on_mouse_down(MouseButton::Left, {
-            let track = bar.track.clone();
-            move |e, w, cx| {
-                cx.stop_propagation();
-                down(Ev::Down(rel(track.get(), e.position)), w, cx)
-            }
-        })
-        .on_mouse_move({
-            let track = bar.track.clone();
-            move |e, w, cx| {
-                if !dragging {
-                    mv(Ev::Move(rel(track.get(), e.position)), w, cx)
-                }
-            }
-        })
-        .on_hover(move |h, w, cx| {
-            if !*h {
-                leave(Ev::Leave, w, cx)
-            }
+                })
+                .on_mouse_move({
+                    let track = bar.track.clone();
+                    move |e, w, cx| {
+                        if !dragging {
+                            mv(Ev::Move(rel(track.get(), e.position)), w, cx)
+                        }
+                    }
+                })
+                .on_hover(move |h, w, cx| {
+                    if !*h {
+                        leave(Ev::Leave, w, cx)
+                    }
+                })
         })
         .child(
             div()
@@ -308,4 +325,83 @@ pub fn return_button(unread: u32, on: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyE
                 .child(label),
         )
         .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use gpui::{Context, PlatformInput, Render, TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext};
+
+    use super::*;
+
+    #[derive(Default)]
+    struct Seen {
+        bar: Vec<&'static str>,
+        chat_pans: usize,
+    }
+
+    struct Probe {
+        bar: Bar,
+        seen: Rc<RefCell<Seen>>,
+    }
+
+    impl Render for Probe {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (bar, chat) = (self.seen.clone(), self.seen.clone());
+            let on: OnEv = Rc::new(move |ev, _, _| {
+                bar.borrow_mut().bar.push(match ev {
+                    Ev::Down(_) => "down",
+                    Ev::Grab(_) => "grab",
+                    Ev::Move(_) => "move",
+                    Ev::Up(_) => "up",
+                    Ev::Leave => "leave",
+                    Ev::Wheel(_) => "wheel",
+                })
+            });
+            div()
+                .size_full()
+                .child(div().id("chat").size_full().on_scroll(move |_, _, _| chat.borrow_mut().chat_pans += 1))
+                .child(render(&self.bar, window, on))
+        }
+    }
+
+    /// A finger dragged up 80px from `from`.
+    fn swipe(cx: &mut VisualTestContext, from: gpui::Point<Pixels>) {
+        let steps = [(TouchPhase::Started, 0.), (TouchPhase::Moved, 40.), (TouchPhase::Moved, 80.), (TouchPhase::Ended, 80.)];
+        for (phase, up) in steps {
+            cx.update(|window, cx| {
+                let position = point(from.x, from.y - px(up));
+                let touch = TouchEvent { id: TouchId(1), phase, position, predicted_position: None, force: None, time: None };
+                window.dispatch_event(PlatformInput::Touch(touch), cx);
+            });
+            cx.run_until_parked();
+        }
+    }
+
+    #[gpui::test]
+    fn only_the_handle_takes_a_finger(cx: &mut TestAppContext) {
+        let seen = Rc::new(RefCell::new(Seen::default()));
+        let held = seen.clone();
+        let (view, cx) = cx.add_window_view(|_, _| Probe { bar: Bar { shown: true, top: 1., size: 0.2, ..Bar::default() }, seen: held });
+        cx.run_until_parked();
+        let track = view.read_with(cx, |v, _| v.bar.track.get()).expect("drawn");
+        let x = track.right() - px(8.);
+        // The first touch turns the bar to its touch layout.
+        swipe(cx, point(px(20.), px(200.)));
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        *seen.borrow_mut() = Seen::default();
+
+        swipe(cx, point(x, track.top() + px(150.)));
+        assert_eq!(seen.borrow().bar, Vec::<&str>::new(), "a swipe off the handle is the chat's");
+        assert!(seen.borrow().chat_pans > 0);
+
+        *seen.borrow_mut() = Seen::default();
+        let (thumb_h, thumb_y) = view.read_with(cx, |v, _| v.bar.thumb());
+        swipe(cx, point(x, track.top() + px(thumb_y + thumb_h / 2.)));
+        assert_eq!(seen.borrow().bar.first(), Some(&"grab"));
+        assert!(seen.borrow().bar.contains(&"move"));
+        assert_eq!(seen.borrow().chat_pans, 0);
+    }
 }

@@ -40,7 +40,7 @@ impl VectorApp {
             }
             return;
         }
-        if matches!(ev, Ev::Down(_) | Ev::Wheel(_)) || (matches!(ev, Ev::Move(_)) && self.bar.dragging) {
+        if matches!(ev, Ev::Down(_) | Ev::Grab(_) | Ev::Wheel(_)) || (matches!(ev, Ev::Move(_)) && self.bar.dragging) {
             self.media.borrow_mut().audio.hold_chat_transcripts();
         }
         let bar = &mut self.bar;
@@ -53,6 +53,11 @@ impl VectorApp {
                 bar.sought = y;
                 let p = bar.at(y, bar.grab);
                 self.bar_seek(p, false, cx);
+            }
+            Ev::Grab(y) => {
+                bar.grab = y - bar.thumb().1;
+                bar.sought = y;
+                bar.dragging = true;
             }
             Ev::Move(y) => {
                 if bar.dragging {
