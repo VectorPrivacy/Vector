@@ -1,7 +1,7 @@
 ### ru: machine-drafted, awaiting review by native speakers.
 
-composer-placeholder = Введите сообщение…
-composer-replying-to = Ответ для <b>{ $name }</b>
+composer-placeholder = Сообщение…
+composer-replying-to = Ответ <b>{ $name }</b>
 composer-emoji = Эмодзи
 composer-send = Отправить
 composer-attach = Прикрепить
@@ -17,20 +17,20 @@ composer-attach-miniapps = Мини-приложения
 
 ## Voice messages and dictation
 
-composer-no-words = В записи не слышно слов
+composer-no-words = В записи не удалось разобрать слов
 composer-transcribe-failed = Не удалось превратить запись в текст
 composer-recording = Запись…
 composer-recording-error = Ошибка записи
 composer-processing = Обработка…
-composer-voice-failed = Не удалось отправить голосовое сообщение
+composer-voice-failed = Не удалось отправить голосовое
 composer-slide-cancel = Смахните для отмены
-composer-hold-record = Удерживайте для записи
+composer-hold-record = Удерживайте, чтобы записать
 composer-dictate = Превратить в текст
 
 ## The text box's right-click menu
 
-composer-spell-no-guesses = Нет вариантов
-composer-spell-ignore = Игнорировать
+composer-spell-no-guesses = Вариантов нет
+composer-spell-ignore = Пропустить
 composer-spell-learn = Добавить в словарь
 composer-cut = Вырезать
 composer-copy = Копировать

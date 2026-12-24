@@ -13,14 +13,14 @@ dialog-save = Сохранить
 ## The window's title bar
 
 window-minimize = Свернуть
-window-restore = Восстановить
+window-restore = Вернуть размер
 window-maximize = Развернуть
 window-close = Закрыть
 help = Справка
 
 a11y-web-enable = Включить поддержку экранного диктора
 
-backend-stopped = Серверная часть остановлена
+backend-stopped = Vector перестал отвечать
 
 copied = Скопировано
 copied-link = Ссылка скопирована

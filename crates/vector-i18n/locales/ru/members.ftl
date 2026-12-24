@@ -1,27 +1,27 @@
 ### ru: machine-drafted, awaiting review by native speakers.
 
 member-view-profile = Открыть профиль
-member-nickname = Сменить псевдоним
+member-nickname = Сменить ник
 member-roles = Роли
 member-timeout = Тайм-аут
 member-timeout-lift = Снять тайм-аут
 member-kick = Исключить
-    .hint = может вернуться по приглашению
-member-ban = Заблокировать
-    .hint = не может вернуться
+    .hint = сможет вернуться по приглашению
+member-ban = Забанить
+    .hint = вернуться не сможет
 
 ## Toasts
 
-member-timed-out = { $name }: тайм-аут
-member-timeout-lifted = Тайм-аут снят: { $name }
+member-timed-out = { $name }: выдан тайм-аут
+member-timeout-lifted = { $name }: тайм-аут снят
 
 ## Confirmations
 
 member-kick-title = Исключить участника
-member-kick-text = Исключить <b>{ $name }</b>? Участник будет удалён из сообщества, но сможет вернуться по новому приглашению.
-member-ban-title = Заблокировать участника
-member-ban-text = Заблокировать <b>{ $name }</b>? Участник будет удалён из сообщества и не сможет вернуться, пока вы его не разблокируете.
-member-ban-failed = Не удалось заблокировать
+member-kick-text = Исключить <b>{ $name }</b>? Вернуться в сообщество можно будет по новому приглашению.
+member-ban-title = Забанить участника
+member-ban-text = Забанить <b>{ $name }</b>? Вернуться в сообщество можно будет, только если вы снимете бан.
+member-ban-failed = Не удалось забанить
 
 member-timeout-ends = Тайм-аут закончится через { $left }
 member-timeout-ending = Тайм-аут заканчивается
@@ -31,6 +31,6 @@ member-timeout-ending = Тайм-аут заканчивается
 member-anon = Аноним
 member-loading = Загрузка…
 member-owner = Владелец
-member-role-remove = Убрать { $role }
+member-role-remove = Убрать роль { $role }
 member-send-message = Написать сообщение
 member-private-channels = Приватные каналы
