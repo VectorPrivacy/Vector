@@ -1,17 +1,17 @@
 ### nl: machine-drafted, awaiting review by native speakers.
 
 search-placeholder = Berichten zoeken
-search-placeholder-in = { $chat } doorzoeken
-search-placeholder-everything = Chats en berichten zoeken
+search-placeholder-in = Zoeken in { $chat }
+search-placeholder-everything = Zoeken in chats en berichten
 search-indexing = Je berichten lezen…
 search-none = Geen resultaten
-search-none-hint = Probeer minder woorden, of haal een filter weg.
+search-none-hint = Gebruik minder woorden of haal een filter weg.
 search-results = { $count ->
     [one] { $count } resultaat
    *[other] { $count } resultaten
 }
-search-results-capped = De nieuwste { $shown } van { $count } resultaten worden getoond
-search-results-capped-oldest = De oudste { $shown } van { $count } resultaten worden getoond
+search-results-capped = De nieuwste { $shown } van { $count } resultaten
+search-results-capped-oldest = De oudste { $shown } van { $count } resultaten
 search-newest = Nieuwste
 search-oldest = Oudste
 search-sort = Sortering
@@ -20,7 +20,7 @@ search-close = Zoeken sluiten
 ## Filters.
 
 search-opt-from = Van een persoon
-search-opt-mentions = Noemt een persoon
+search-opt-mentions = Vermeldt een persoon
 search-opt-has = Bevat een link, afbeelding, video, audio of bestand
 search-opt-in = In een chat of kanaal
 search-opt-before = Vóór een datum
@@ -47,7 +47,7 @@ search-button-tip = Zoeken ({ $keys })
 search-filter-from = Van
 search-filter-in = In
 search-filter-has = Bevat
-search-filter-mentions = Noemt
+search-filter-mentions = Vermeldt
 search-filter-date = Datum
 
 ## Offered before anything is typed
@@ -55,7 +55,7 @@ search-filter-date = Datum
 search-recent-chats = Recente chats
 search-recent-people = Mensen
 search-all-channels = Alle kanalen
-search-pick-dates = Kies datums in een kalender
+search-pick-dates = Datums kiezen in een kalender
 
 ## A phone-sized window's search
 

@@ -1,11 +1,11 @@
 ### nl: machine-drafted, awaiting review by native speakers.
 
-golink-broken = Defecte link
-golink-broken-tip = Deze link is defect of onvolledig
+golink-broken = Kapotte link
+golink-broken-tip = Deze link werkt niet of is onvolledig
 golink-unknown-community = Onbekende community
 golink-unknown-community-tip = Een community waar je niet in zit
 golink-unknown-channel = Onbekend kanaal
-golink-unknown-channel-tip = Een kanaal dat niet voor je beschikbaar is
+golink-unknown-channel-tip = Een kanaal waar je geen toegang toe hebt
 golink-channel = kanaal
 golink-private-channel-tip = Privékanaal in { $name }
 golink-deleted = verwijderd

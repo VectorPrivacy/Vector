@@ -22,50 +22,50 @@ channel-menu-delete-category = Categorie verwijderen
 ## Leaving or deleting a community
 
 community-delete-title = Deze community verwijderen?
-community-delete-text = Dit maakt een definitief einde aan "<b>{ $name }</b>" voor iedereen, ook voor jou. Er kunnen geen nieuwe berichten meer worden verstuurd en niemand kan opnieuw toetreden. Mensen kunnen hun eigen eerdere berichten nog wel verwijderen. Dit kan niet ongedaan worden gemaakt.<br><br>Typ de communitynaam om te bevestigen:
-community-leave-text = "<b>{ $name }</b>" verlaten? Je hebt een nieuwe uitnodiging nodig om opnieuw toe te treden.
+community-delete-text = Hiermee stopt ‘<b>{ $name }</b>’ voorgoed voor iedereen, ook voor jou. Niemand kan nog berichten versturen of opnieuw lid worden. Eigen oude berichten verwijderen kan nog wel. Dit kun je niet ongedaan maken.<br><br>Typ de naam van de community om te bevestigen:
+community-leave-text = ‘<b>{ $name }</b>’ verlaten? Je hebt een nieuwe uitnodiging nodig om opnieuw lid te worden.
 
 ## A member posting without a membership on record
 
 community-departed-title = Vertrokken lid
-community-departed-text = Deze persoon is vertrokken of verwijderd, maar plaatst nog steeds berichten. Dit kan verdacht zijn, houd ze in de gaten.
-community-unannounced-title = Niet-aangekondigd lid
-community-unannounced-text = Deze persoon is toegetreden en plaatst berichten zonder ooit een toetredingsgebeurtenis te hebben gepubliceerd. Dit kan verdacht zijn, houd ze in de gaten.
+community-departed-text = Deze persoon is vertrokken of verwijderd, maar plaatst nog steeds berichten. Dat kan verdacht zijn, dus houd het in de gaten.
+community-unannounced-title = Onaangekondigd lid
+community-unannounced-text = Deze persoon plaatst berichten, maar is nooit officieel als lid aangemeld. Dat kan verdacht zijn, dus houd het in de gaten.
 
 community-private-channel = privékanaal
 community-name-placeholder = Communitynaam
-community-description-placeholder = Vertel mensen wat iedereen hier samenbrengt
+community-description-placeholder = Vertel wat iedereen hier samenbrengt
 
 ## Setting a nickname in a community
 
 community-nickname-title = Bijnaam wijzigen
 community-nickname-title-other = Bijnaam van { $name } wijzigen
 community-nickname-placeholder = Bijnaam
-community-nickname-text-mine = Iedereen in deze community ziet hem. Laat het leeg om je eigen naam te gebruiken.
-community-nickname-text-theirs = Iedereen in deze community ziet hem. Laat het leeg om hun eigen naam te gebruiken.
-community-nickname-failed = Kon de bijnaam niet instellen
+community-nickname-text-mine = Iedereen in deze community ziet hem. Laat leeg om je eigen naam te gebruiken.
+community-nickname-text-theirs = Iedereen in deze community ziet hem. Laat leeg om de eigen naam van dit lid te tonen.
+community-nickname-failed = Bijnaam instellen mislukt
 
 ## Joining
 
 community-invalid-invite = Ongeldige uitnodiging
-community-invalid-invite-text = Deze uitnodigingslink kon niet worden geladen.
-community-invalid-invite-why = Deze uitnodigingslink kon niet worden geladen.
+community-invalid-invite-text = Kan deze uitnodigingslink niet laden.
+community-invalid-invite-why = Kan deze uitnodigingslink niet laden.
 
     { $error }
 community-invite-loading = Communityuitnodiging laden…
-community-join-title = Toetreden tot { $name }?
-community-join-text = Je bent uitgenodigd om toe te treden tot { $name }.
-community-joining = Toetreden tot { $name }…
-community-join-failed = Toetreden mislukt
-community-join-refused = Kon niet toetreden
-community-removed-by-admin = Je bent door een beheerder uit deze community verwijderd
-community-move-failed = Kon niet worden verplaatst
+community-join-title = Lid worden van { $name }?
+community-join-text = Je bent uitgenodigd om lid te worden van { $name }.
+community-joining = Lid worden van { $name }…
+community-join-failed = Lid worden mislukt
+community-join-refused = Lid worden mislukt
+community-removed-by-admin = Een beheerder heeft je uit deze community verwijderd
+community-move-failed = Verplaatsen mislukt
 
 ## Opening a go link
 
-go-broken = Die link is kapot
+go-broken = Die link werkt niet
 go-not-member = Je zit niet in deze community
-go-channel-unavailable = Dat kanaal is niet beschikbaar voor jou
+go-channel-unavailable = Je hebt geen toegang tot dat kanaal
 go-message-deleted = Dat bericht is verwijderd
 go-message-not-yet = Dat bericht staat nog niet op dit apparaat
 go-message-missing = Dat bericht staat niet op dit apparaat
@@ -95,10 +95,10 @@ community-section-admin = Beheerder
 community-section-members = Leden
 community-owner = Eigenaar
 community-bot = Bot
-community-departed = Berichten na vertrek
-community-unannounced = Toetreding nooit aangekondigd
+community-departed = Plaatst berichten na vertrek
+community-unannounced = Nooit als lid aangemeld
 community-members-loading = Leden laden…
-community-members-quiet = Niemand heeft nog iets gezegd. Leden verschijnen hier zodra ze iets plaatsen.
+community-members-quiet = Er heeft nog niemand iets gezegd. Leden verschijnen hier zodra ze iets plaatsen.
 community-members-no-matches = Geen resultaten.
 
 ## An invite to a community
@@ -108,7 +108,7 @@ community-invite-accept = Uitnodiging accepteren
 community-invite-decline = Uitnodiging weigeren
 community-invite-from = Van
 community-invite-owner = Eigenaar
-community-invite-sent = Verzonden
+community-invite-sent = Verstuurd
 community-invite-received = Ontvangen
 community-invite-expires = Verloopt
 community-invite-accept-short = Accepteren
@@ -119,10 +119,10 @@ community-invite-decline-short = Weigeren
 community-not-found = Community niet gevonden
 community-unknown-channel = Onbekend communitykanaal
 community-channel-not-found = Kanaal niet gevonden in community
-community-channel-needs-name = Een kanaal heeft een naam nodig
-community-no-relays = Geen relays beschikbaar om de community te hosten
+community-channel-needs-name = Geef het kanaal een naam
+community-no-relays = Er zijn geen relays beschikbaar voor de community
 community-no-media-servers = Geen Blossom-servers ingesteld.
 community-first-channel = Het eerste kanaal van de community kan niet worden verwijderd
-community-empty-attachment = Lege bijlage
-community-signer-unavailable = Ondertekenaar niet beschikbaar: { $error }
+community-empty-attachment = De bijlage is leeg
+community-signer-unavailable = Ondertekenapp niet beschikbaar: { $error }
 community-upload-failed = Upload mislukt: { $error }

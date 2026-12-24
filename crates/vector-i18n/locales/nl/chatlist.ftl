@@ -19,7 +19,7 @@ chats-mark-all-read = Alles als gelezen markeren
 
 chats-unarchived = Chat uit archief gehaald
 chats-archived-toast = Chat gearchiveerd
-chats-archived-hint = Chat gearchiveerd. Trek of scrol voorbij de bovenkant van je chats om hem te vinden.
+chats-archived-hint = Chat gearchiveerd. Trek de lijst omlaag of scrol tot boven je chats om hem terug te vinden.
 
 ## A chat's preview line: its last message
 
@@ -50,7 +50,7 @@ ago-years = { $count }j
 
 rail-messages = Berichten
 rail-new-messages = Nieuwe berichten
-rail-communities = Communities
+rail-communities = Community's
 rail-create-community = Community maken
 rail-expand = Zijbalk uitklappen
 rail-collapse-tip = Zijbalk inklappen
@@ -66,7 +66,7 @@ chats-new-message = Nieuw bericht
 chats-new-community = Nieuwe community
 chats-tab-messages = Berichten
 chats-tab-requests = Verzoeken
-chats-requests-empty = Nieuwe mensen die je een bericht sturen verschijnen hier.
+chats-requests-empty = Hier zie je berichten van mensen die je nog niet kent.
 chats-get-started = Aan de slag
 chats-get-started-text = Maak je eerste privéchat.
 

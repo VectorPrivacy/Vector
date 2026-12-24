@@ -6,16 +6,16 @@ voice-volume = Volume
 
 ## A moderator's rows
 
-voice-server-mute = Op de server dempen
-voice-server-unmute = Dempen op de server opheffen
-voice-server-deafen = Geluid op de server uitschakelen
-voice-server-undeafen = Geluid op de server inschakelen
+voice-server-mute = Dempen in community
+voice-server-unmute = Dempen in community opheffen
+voice-server-deafen = Geluid uitschakelen in community
+voice-server-undeafen = Geluid inschakelen in community
 voice-move-to = Verplaatsen naar { $channel }
 voice-disconnect = Verbinding verbreken
 
 ## A participant's state, as a small icon's tooltip
 
-voice-sharing-their-screen = Deelt hun scherm
+voice-sharing-their-screen = Deelt het scherm
 voice-camera-on = Camera aan
 voice-muted = Gedempt
 voice-muted-by-mod = Gedempt door een moderator
@@ -28,14 +28,14 @@ voice-stage-minimise = Inklappen tot één rij
 voice-stage-expand = Het hele gesprek tonen
 voice-note-elsewhere = een andere app
 voice-note-connecting = verbinden
-voice-elsewhere-tip = In dit gesprek op een andere app: jullie kunnen elkaar niet horen
+voice-elsewhere-tip = Zit in dit gesprek via een andere app: jullie kunnen elkaar niet horen
 voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% verlies, direct
 voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% verlies, via een relay
 voice-path-usual-direct = { $ms } ms (normaal { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% verlies, direct
 voice-path-usual-relay = { $ms } ms (normaal { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% verlies, via een relay
 voice-link-loss = { $percent }% verlies
-voice-hide-their-screen = Hun scherm verbergen
-voice-show-their-screen = Hun scherm tonen
+voice-hide-their-screen = Scherm verbergen
+voice-show-their-screen = Scherm tonen
 
 ## Your controls.
 
@@ -43,13 +43,13 @@ voice-mute-key = Dempen ({ $key })
 voice-unmute-key = Dempen opheffen ({ $key })
 voice-deafen-key = Geluid uitschakelen ({ $key })
 voice-undeafen-key = Geluid inschakelen ({ $key })
-voice-camera-turn-off = Je camera uitzetten
-voice-camera-turn-on = Je camera aanzetten
-voice-screen-stop = Stoppen met je scherm delen
-voice-screen-share = Je scherm delen
-voice-leave = Het gesprek verlaten
-voice-join = Spraak starten
-voice-joining = Deelnemen…
+voice-camera-turn-off = Camera uitzetten
+voice-camera-turn-on = Camera aanzetten
+voice-screen-stop = Stoppen met scherm delen
+voice-screen-share = Scherm delen
+voice-leave = Gesprek verlaten
+voice-join = Meepraten
+voice-joining = Meedoen
 
 ## A shared screen
 
@@ -66,10 +66,10 @@ voice-in-call = { $count ->
     [one] { $count } in het gesprek
    *[other] { $count } in het gesprek
 }
-voice-sharing = Je scherm wordt gedeeld
+voice-sharing = Je deelt je scherm
 voice-sharing-watched = { $count ->
-    [one] Je scherm wordt gedeeld · { $count } kijkt mee
-   *[other] Je scherm wordt gedeeld · { $count } kijken mee
+    [one] Je deelt je scherm · { $count } kijker
+   *[other] Je deelt je scherm · { $count } kijkers
 }
 voice-no-mic = Geen toegang tot de microfoon: anderen kunnen je niet horen
 voice-unstable = Je verbinding is instabiel
@@ -82,5 +82,5 @@ voice-in-call-time = { $count ->
 }
 voice-fallback-name = Spraak
 voice-here-you = Je zit hier in een spraakgesprek
-voice-here-someone = Iemand zit in een spraakgesprek
+voice-here-someone = Er zit iemand in een spraakgesprek
 voice-restore = Terug naar het kanaal (Esc)

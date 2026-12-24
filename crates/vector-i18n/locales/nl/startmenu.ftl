@@ -31,7 +31,7 @@ start-unknown-community = Community
 start-unknown-channel = Kanaal
 start-folder = Map
 start-pinned = Vastgezet
-start-add-pin = Item vastzetten
+start-add-pin = Vastzetten
 start-add-account = Account toevoegen
 start-you = Jij
 
@@ -39,11 +39,11 @@ start-you = Jij
 
 start-results = Resultaten
 start-add-pins = Items vastzetten
-start-no-results = Geen resultaten voor <b>“{ $query }”</b>
+start-no-results = Geen resultaten voor <b>‘{ $query }’</b>
     .hint = Probeer een naam, een community, een mini-app of een instelling.
     .action = De App Store doorzoeken
-start-nothing-to-pin = Niets om vast te zetten met de naam <b>“{ $query }”</b>
-    .hint = Zet een mini-app, een chat, een community of een plek in de instellingen vast.
+start-nothing-to-pin = Niets gevonden om vast te zetten met <b>‘{ $query }’</b>
+    .hint = Zet een mini-app, een chat, een community of een pagina uit de instellingen vast.
 start-message = Bericht
 
 ## Buttons
@@ -70,7 +70,7 @@ start-unpin = Losmaken
 start-folder-rename = Map hernoemen
 start-pins-syncing = Je vastgezette items worden nog gesynchroniseerd, probeer het zo opnieuw
 start-not-member = Je zit niet in deze community
-start-unsupported = Dit vastgezette item opent iets wat nog niet in deze versie zit
+start-unsupported = Wat hier is vastgezet, werkt nog niet in deze versie
 start-resize-tip = Sleep om het formaat te wijzigen (dubbelklik om te herstellen)
 start-folder-colour = Kleur
 start-folder-grey = Grijs
@@ -83,4 +83,4 @@ start-folder-teal = Blauwgroen
 start-folder-blue = Blauw
 start-folder-purple = Paars
 start-folder-pink = Roze
-start-communities-syncing = Je communities worden nog gesynchroniseerd, probeer het zo opnieuw
+start-communities-syncing = Je community's worden nog gesynchroniseerd, probeer het zo opnieuw
