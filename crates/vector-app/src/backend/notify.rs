@@ -349,6 +349,13 @@ pub async fn direct(chat_id: &str, msg: &Message) {
     );
 }
 
+/// Someone unlocked the account: what arrived is on screen, so the locked notice goes, whichever
+/// process posted it.
+pub fn unlocked() {
+    #[cfg(target_os = "android")]
+    crate::android::background_sync::cancel_generic_notification_jni(&crate::t::notify_new_message(), "");
+}
+
 /// How long the locked account's watch waits for a push to name what arrived.
 pub const PUSH_GRACE: std::time::Duration = std::time::Duration::from_secs(12);
 
@@ -383,7 +390,7 @@ pub async fn pushed(npub: &str, message_id: &str, text: String) {
     // A push late enough that the locked account's watch already spoke: its generic notice goes,
     // and this one, which names the sender, takes its place.
     if !dnd() {
-        crate::android::background_sync::cancel_generic_notification_jni(&crate::t::notify_new_message());
+        crate::android::background_sync::cancel_generic_notification_jni(&crate::t::notify_new_message(), npub);
     }
     show(NotificationData::direct_message(name, body, avatar, npub.to_string()));
 }

@@ -233,6 +233,26 @@ impl<'a> FontFallbackIter<'a> {
         self.wanted.extend(chars);
     }
 
+    /// The font a run starts with. The family asked for may match no face, and no other face
+    /// may have any of the word's characters: any face then draws it as missing glyphs.
+    pub fn primary(&mut self) -> Arc<Font> {
+        if let Some(font) = self.next() {
+            return font;
+        }
+        let ids = self.font_match_keys.iter().map(|key| key.id);
+        let font = ids
+            .filter_map(|id| self.font_system.get_font(id, self.ideal_weight))
+            .next()
+            .expect("no font installed");
+        log::warn!(
+            "no font for {:?} at weight {}, drawing U+{:04X?} with another",
+            self.default_families.first(),
+            self.ideal_weight.0,
+            self.word.chars().map(u32::from).collect::<Vec<_>>(),
+        );
+        font
+    }
+
     pub fn check_missing(&self, word: &str) {
         if self.end {
             missing_warn!(

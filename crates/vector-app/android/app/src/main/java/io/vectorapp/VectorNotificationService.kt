@@ -32,6 +32,10 @@ class VectorNotificationService : Service() {
         // One row for every notification without a chat, so a replay can't pile them up.
         private const val GENERIC_NOTIFICATION_ID = 0x56454331
 
+        // The chat about to replace a row that has just alerted, and when: its post stays quiet.
+        @Volatile private var quietChat = ""
+        @Volatile private var quietSince = 0L
+
         /** MessagingStyle shows only what each post replays, so each chat keeps its recent lines. */
         private data class ChatMessage(val senderName: String, val senderAvatarPath: String, val body: String, val timestamp: Long)
         private val chatMessageHistory = java.util.concurrent.ConcurrentHashMap<String, MutableList<ChatMessage>>()
@@ -118,6 +122,11 @@ class VectorNotificationService : Service() {
                 .setDeleteIntent(deletePendingIntent)
                 .setOnlyAlertOnce(chatId.isEmpty())
 
+            if (chatId.isNotEmpty() && chatId == quietChat) {
+                quietChat = ""
+                if (System.currentTimeMillis() - quietSince < 5_000) builder.setSilent(true)
+            }
+
             // A notification without a chat (a locked account's) has nothing to act on.
             if (chatId.isNotEmpty()) {
                 val markReadIntent = Intent(context, NotificationActionReceiver::class.java).apply {
@@ -172,9 +181,16 @@ class VectorNotificationService : Service() {
 
         /** The row shared by notifications without a chat, whose history is kept by its title. */
         @JvmStatic
-        fun cancelGenericNotification(context: Context, title: String) {
+        fun cancelGenericNotification(context: Context, title: String, successor: String) {
             chatMessageHistory.remove(title)
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val justAlerted = manager.activeNotifications.any {
+                it.id == GENERIC_NOTIFICATION_ID && System.currentTimeMillis() - it.postTime < 60_000
+            }
+            if (successor.isNotEmpty() && justAlerted) {
+                quietChat = successor
+                quietSince = System.currentTimeMillis()
+            }
             manager.cancel(GENERIC_NOTIFICATION_ID)
         }
 
