@@ -1,0 +1,13 @@
+{
+  "list_last": " a ",
+  "list_pair": " a ",
+  "dates": {
+    "months": ["Ionawr", "Chwefror", "Mawrth", "Ebrill", "Mai", "Mehefin", "Gorffennaf", "Awst", "Medi", "Hydref", "Tachwedd", "Rhagfyr"],
+    "months_short": ["Ion", "Chwef", "Maw", "Ebr", "Mai", "Meh", "Gorff", "Awst", "Medi", "Hyd", "Tach", "Rhag"],
+    "weekdays": ["Dydd Sul", "Dydd Llun", "Dydd Mawrth", "Dydd Mercher", "Dydd Iau", "Dydd Gwener", "Dydd Sadwrn"],
+    "weekdays_short": ["Sul", "Llun", "Maw", "Mer", "Iau", "Gwen", "Sad"],
+    "am_pm": ["AM", "PM"],
+    "patterns": ["d/M/y", "dd/MM/y", "d MMM y", "d MMMM y", "EEEE, d MMMM y", "d MMM", "E, d MMM", "E, d MMM y", "ccc"],
+    "date_time": "{0} {1}"
+  }
+}

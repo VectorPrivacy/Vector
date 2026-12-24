@@ -458,15 +458,22 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("de", &DE),
     ("es", &ES),
     ("ar", &crate::langs::ar::S),
+    ("az", &crate::langs::az::S),
+    ("be", &crate::langs::be::S),
     ("bg", &crate::langs::bg::S),
     ("bn", &crate::langs::bn::S),
     ("ca", &crate::langs::ca::S),
     ("cs", &crate::langs::cs::S),
+    ("cy", &crate::langs::cy::S),
     ("da", &crate::langs::da::S),
     ("el", &crate::langs::el::S),
+    ("eo", &crate::langs::eo::S),
+    ("et", &crate::langs::et::S),
+    ("eu", &crate::langs::eu::S),
     ("fa", &crate::langs::fa::S),
     ("fi", &crate::langs::fi::S),
     ("fr", &crate::langs::fr::S),
+    ("gl", &crate::langs::gl::S),
     ("gu", &crate::langs::gu::S),
     ("ha", &crate::langs::ha::S),
     ("he", &crate::langs::he::S),
@@ -479,19 +486,24 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("jv", &crate::langs::jv::S),
     ("kn", &crate::langs::kn::S),
     ("ko", &crate::langs::ko::S),
+    ("lt", &crate::langs::lt::S),
+    ("lv", &crate::langs::lv::S),
     ("ml", &crate::langs::ml::S),
     ("mr", &crate::langs::mr::S),
     ("ms", &crate::langs::ms::S),
     ("my", &crate::langs::my::S),
     ("nb", &crate::langs::nb::S),
+    ("ne", &crate::langs::ne::S),
     ("nl", &crate::langs::nl::S),
+    ("nn", &crate::langs::nn::S),
     ("pa", &crate::langs::pa::S),
     ("pl", &crate::langs::pl::S),
-    ("pt-BR", &crate::langs::pt_br::S),
     ("pt", &crate::langs::pt::S),
+    ("pt-BR", &crate::langs::pt_br::S),
     ("ro", &crate::langs::ro::S),
     ("ru", &crate::langs::ru::S),
     ("sk", &crate::langs::sk::S),
+    ("sq", &crate::langs::sq::S),
     ("sr", &crate::langs::sr::S),
     ("sv", &crate::langs::sv::S),
     ("sw", &crate::langs::sw::S),
@@ -512,7 +524,7 @@ pub fn for_locale(tag: &str) -> usize {
     let tag = tag.replace('_', "-").to_ascii_lowercase();
     let mut parts = tag.split('-');
     let primary = match parts.next().unwrap_or("") {
-        "no" | "nn" => "nb",
+        "no" => "nb",
         "iw" => "he",
         "fil" => "tl",
         p => p,
@@ -532,11 +544,13 @@ pub fn is_rtl(code: &str) -> bool {
     matches!(code, "ar" | "fa" | "he" | "ur")
 }
 
-/// Digits in the language's own script: Arabic-Indic for Arabic, Persian ones for Persian and Urdu.
+/// Digits in the language's own script: Arabic-Indic for Arabic, Persian ones for Persian and Urdu,
+/// Devanagari for Nepali.
 pub fn native_digits(code: &str, text: String) -> String {
     let zero = match code {
         "ar" => '\u{660}',
         "fa" | "ur" => '\u{6f0}',
+        "ne" => '\u{966}',
         _ => return text,
     };
     text.chars().map(|ch| ch.to_digit(10).and_then(|d| char::from_u32(zero as u32 + d)).unwrap_or(ch)).collect()
@@ -571,6 +585,7 @@ mod tests {
         assert_eq!(ALL[for_locale("zh-TW")].0, "zh-Hant");
         assert_eq!(ALL[for_locale("zh-CN")].0, "zh-Hans");
         assert_eq!(ALL[for_locale("no")].0, "nb");
+        assert_eq!(ALL[for_locale("nn-NO")].0, "nn");
     }
 
     #[test]
