@@ -739,7 +739,10 @@ pub async fn add_pending(receiver_npub: &str, msg: &Message) {
     };
     if answered {
         let npub = receiver_npub.to_string();
-        crate::db::spawn_bound(async move { crate::wallpaper::release_held(&npub).await });
+        crate::db::spawn_bound(async move {
+            crate::wallpaper::release_held(&npub).await;
+            crate::dm_shared::release_held(&npub).await;
+        });
         crate::profile::sync::queue_profile_sync(receiver_npub.to_string(), crate::profile::sync::SyncPriority::Critical, true);
     }
 }
@@ -771,6 +774,9 @@ pub async fn send_dm(
     // our own-view echo populates `emoji_tags` for the renderer.
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(content);
 
+    // The chat's timer holds for every client, whether or not its caller resolved it.
+    let expiration = config.expiration.or_else(|| crate::self_destruct::resolve_send_expiry(receiver_npub));
+
     // Build pending message and add to state
     let mut msg = Message {
         id: pending_id.clone(),
@@ -782,7 +788,7 @@ pub async fn send_dm(
         npub: my_pk.to_bech32().ok(),
         emoji_tags: emoji_tags.clone(),
         text_spans: text_spans.clone(),
-        expiration: config.expiration,
+        expiration,
         components: config.components.clone(),
         ..Default::default()
     };
@@ -822,7 +828,7 @@ pub async fn send_dm(
     }
     // NIP-40 self-destruct: stamp the rumor so compliant receivers honor the
     // expiry; retry_send_gift_wrap mirrors it onto the outer wrap for relays.
-    if let Some(exp) = config.expiration {
+    if let Some(exp) = expiration {
         rumor = rumor.tag(Tag::expiration(Timestamp::from_secs(exp)));
     }
     let built_rumor = rumor.finalize_unsigned_with_id(my_pk);
@@ -1442,13 +1448,16 @@ pub async fn send_file_dm_from(
         stream: stream.clone(),
         ..Default::default()
     };
+    let lifespan = config.self_destruct_secs.or_else(|| {
+        config.expiration.is_none().then(|| crate::self_destruct::chat_duration_secs(receiver_npub)).flatten()
+    });
     let mut msg = Message {
         id: pending_id.clone(), content: content.unwrap_or("").to_string(),
         replied_to: reply_to.unwrap_or("").to_string(),
         at: now.as_millis() as u64, pending: true, mine: true,
         npub: my_pk.to_bech32().ok(), attachments: vec![attachment.clone()],
         // A lifespan is stamped after the upload; the bubble shows no clock until then.
-        expiration: if config.self_destruct_secs.is_some() { None } else { config.expiration },
+        expiration: if lifespan.is_some() { None } else { config.expiration },
         ..Default::default()
     };
     let _ = crate::db::events::populate_reply_context(&mut msg).await;
@@ -1658,8 +1667,7 @@ pub async fn send_file_dm_from(
     file_rumor = file_rumor.tag(Tag::custom("ms", [milliseconds.to_string()]));
     // The self-destruct clock starts at publish: resolve the lifespan now that the
     // upload is done, and put the same stamp on the sender's own bubble.
-    let expiration = config
-        .self_destruct_secs
+    let expiration = lifespan
         .and_then(crate::self_destruct::expiry_after)
         .or(config.expiration);
     if let Some(exp) = expiration {

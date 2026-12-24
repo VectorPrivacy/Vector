@@ -8,6 +8,10 @@ pub use gpui_web::WebBackendPreference;
 
 use std::rc::Rc;
 
+/// Android: an even half rate while motion can't hold the display's.
+#[cfg(target_os = "android")]
+pub use gpui_android::set_steady_pace;
+
 /// Returns a background executor for the current platform.
 pub fn background_executor() -> gpui::BackgroundExecutor {
     current_platform(true).background_executor()
