@@ -313,7 +313,7 @@ fn shape_run(
         attrs.weight,
     );
 
-    let font = font_iter.next().expect("no default font found");
+    let font = font_iter.primary();
 
     let glyph_start = glyphs.len();
     let mut missing = {
@@ -496,7 +496,7 @@ fn shape_skip(
         attrs.weight,
     );
 
-    let font = font_iter.next().expect("no default font found");
+    let font = font_iter.primary();
     let glyph_start = glyphs.len();
 
     shape_skip_glyphs(glyphs, &font, line, attrs_list, start_run, end_run);
