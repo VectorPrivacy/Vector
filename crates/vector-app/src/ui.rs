@@ -33,6 +33,7 @@ use chrono::TimeZone;
 
 /// Where the call pill was dragged, as a device setting.
 const PILL_POS_KEY: &str = "call_pill_pos";
+const SHARE_SOUND: &str = "share_window_audio";
 /// The title strip; Android has none, so what hangs under it starts at the top.
 pub(crate) const CHROME_H: f32 = if cfg!(any(target_os = "android", target_family = "wasm")) { 0. } else { 32. };
 pub(crate) const RAIL_W: f32 = 201.;
@@ -22288,7 +22289,15 @@ impl VectorApp {
         if self.screen_pick.is_some() {
             return;
         }
-        self.screen_pick = Some(crate::screenpick::Picker::new(change));
+        // Voice Channels carry no screen sound.
+        let sound = (self.call.live() && self.call.share_audio_native).then(|| {
+            if change {
+                self.call.share_audio_mine
+            } else {
+                !self.live || backend::prefs::sql_bools(&[(SHARE_SOUND, true)])[0]
+            }
+        });
+        self.screen_pick = Some(crate::screenpick::Picker::new(change, sound));
         cx.spawn(async move |this, cx| {
             let found = cx.background_executor().spawn(async { crate::callvideo::screen::sources() }).await;
             this.update(cx, |this, cx| {
@@ -22315,10 +22324,16 @@ impl VectorApp {
         let Some(p) = self.screen_pick.as_mut() else { return };
         match act {
             Act::Select(i) => p.selected = Some(i),
+            Act::Sound(on) => {
+                p.sound = Some(on);
+                if self.live {
+                    backend::prefs::set_sql(SHARE_SOUND, on.to_string());
+                }
+            }
             Act::Cancel => self.close_screen_pick(),
             Act::Share => {
-                let Some(target) = p.chosen() else { return };
-                let change = p.change;
+                let Some((target, source)) = p.chosen().map(|c| (c.target, c.sound)) else { return };
+                let (change, sound) = (p.change, p.sound);
                 self.close_screen_pick();
                 let Some(open) = self.video.screen_opener(target) else {
                     self.show_toast(&t::call_screen_failed(), cx);
@@ -22339,10 +22354,18 @@ impl VectorApp {
                     this.update(cx, |this, cx| {
                         this.video.starting[1] = false;
                         match (cap, told) {
-                            (Ok(cap), Ok(())) if change => this.video.replace(VideoKind::Screen, cap),
                             (Ok(cap), Ok(())) => {
-                                this.video.attach(VideoKind::Screen, cap);
-                                this.call.video_mine[1] = true;
+                                if change {
+                                    this.video.replace(VideoKind::Screen, cap);
+                                } else {
+                                    this.video.attach(VideoKind::Screen, cap);
+                                    this.call.video_mine[1] = true;
+                                }
+                                // After the screen: its sound can't go out ahead of it.
+                                if let Some(on) = sound {
+                                    this.call.share_audio_mine = on;
+                                    this.call_cmd(backend::calls::share_sound(source, on), cx);
+                                }
                             }
                             (Err(e), _) | (_, Err(e)) => this.show_toast(&e, cx),
                         }

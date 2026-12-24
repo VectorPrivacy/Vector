@@ -146,6 +146,8 @@ call-window-change = Change…
 # Whether the shared window's sound goes with it.
 call-sound = Sound
 call-sound-sharing = Sharing
+call-share-window-audio = Share window audio
+call-share-system-audio = Share system audio
 call-sound-not-shared = Not shared
 call-sound-permission = System permission required
 call-sound-unavailable = Not offered by this window

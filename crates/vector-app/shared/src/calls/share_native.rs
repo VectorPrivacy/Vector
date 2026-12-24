@@ -1,12 +1,14 @@
-//! The shared screen's sound on macOS, where the webview's picker gives none:
-//! ScreenCaptureKit captures the display's audio with this process left out, so
-//! the voices never enter the capture at all, and hands the samples to the same
-//! share input the webview's tap would. Picture-free: the stream is told to make
-//! the smallest, slowest frames it can and nothing listens for them.
+//! The shared screen's sound, captured by the system and never including this process, so
+//! the voices can't come back round. One program's sound for a shared window, everything
+//! the machine plays for a shared screen.
+//!
+//! macOS: ScreenCaptureKit, picture-free (the stream makes the smallest, slowest frames it
+//! can and nothing listens for them). Windows: process loopback. Linux: PipeWire.
 
 #[cfg(target_os = "macos")]
 mod imp {
     use crate::calls::media::ShareInput;
+    use vector_core::calls::share::ShareSource;
     use block2::RcBlock;
     use dispatch2::DispatchQueue;
     use objc2::rc::Retained;
@@ -152,7 +154,7 @@ mod imp {
 
     /// Everything Objective-C happens on one plain thread, so nothing that cannot
     /// cross threads is ever held across an await.
-    pub async fn start(share: Arc<ShareInput>) -> Result<(), String> {
+    pub async fn start(share: Arc<ShareInput>, source: ShareSource) -> Result<(), String> {
         if !available() {
             return Err("Screen audio needs macOS 13 or later".into());
         }
@@ -161,13 +163,13 @@ mod imp {
         std::thread::Builder::new()
             .name("calls-share-native".into())
             .spawn(move || {
-                let _ = tx.send(start_sync(share));
+                let _ = tx.send(start_sync(share, source));
             })
             .map_err(|e| e.to_string())?;
         rx.await.map_err(|_| "Screen audio setup was interrupted".to_string())?
     }
 
-    fn start_sync(share: Arc<ShareInput>) -> Result<(), String> {
+    fn start_sync(share: Arc<ShareInput>, source: ShareSource) -> Result<(), String> {
         // The display list comes back on a block; the first ask also raises the
         // system's screen recording prompt.
         let (tx, rx) = std::sync::mpsc::channel::<Carried<Result<Retained<SCShareableContent>, String>>>();
@@ -186,9 +188,18 @@ mod imp {
             .0?;
 
         let running = unsafe {
-            let displays = content.displays();
-            let display = displays.firstObject().ok_or("No display to capture")?;
-            let filter = SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &NSArray::new());
+            let filter = match source {
+                ShareSource::System => {
+                    let displays = content.displays();
+                    let display = displays.firstObject().ok_or("No display to capture")?;
+                    SCContentFilter::initWithDisplay_excludingWindows(SCContentFilter::alloc(), &display, &NSArray::new())
+                }
+                // A window filter's sound is its whole app's, and only that app's.
+                ShareSource::Window { id, .. } => {
+                    let window = content.windows().iter().find(|w| w.windowID() == id).ok_or("That window has closed")?;
+                    SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
+                }
+            };
             let config = SCStreamConfiguration::new();
             config.setCapturesAudio(true);
             config.setExcludesCurrentProcessAudio(true);
@@ -248,10 +259,19 @@ mod imp {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "windows")]
+#[path = "share_win.rs"]
+mod imp;
+
+#[cfg(target_os = "linux")]
+#[path = "share_linux.rs"]
+mod imp;
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
 mod imp {
     use crate::calls::media::ShareInput;
     use std::sync::Arc;
+    use vector_core::calls::share::ShareSource;
 
     pub fn available() -> bool {
         false
@@ -259,7 +279,7 @@ mod imp {
     pub fn permitted() -> bool {
         true
     }
-    pub async fn start(_share: Arc<ShareInput>) -> Result<(), String> {
+    pub async fn start(_share: Arc<ShareInput>, _source: ShareSource) -> Result<(), String> {
         Err("Native screen audio is not available on this platform".into())
     }
     pub async fn stop() {}
@@ -268,3 +288,5 @@ mod imp {
 pub use imp::{available, permitted, start, stop};
 #[cfg(target_os = "macos")]
 pub use imp::pcm_of;
+#[cfg(target_os = "windows")]
+pub use imp::{listen, Loopback, Tree, RATE};

@@ -6,6 +6,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use crate::ring::SpscRing;
 
+/// What a shared screen's sound is taken from. This process is never part of it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ShareSource {
+    /// Everything the machine plays.
+    #[default]
+    System,
+    /// One program's own sound: its window, and the process that owns it.
+    Window { id: u32, pid: u32 },
+}
+
 pub struct ShareInput {
     ring: SpscRing,
     rate: AtomicU32,

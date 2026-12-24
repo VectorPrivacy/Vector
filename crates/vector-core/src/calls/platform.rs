@@ -10,7 +10,7 @@ use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr};
 use tokio::sync::mpsc;
 
-use super::share::ShareInput;
+use super::share::{ShareInput, ShareSource};
 use super::stats::MediaStats;
 
 /// One video link, split: what goes to the side that decodes and paints, and what
@@ -84,7 +84,7 @@ pub trait CallPlatform: Send + Sync + 'static {
     fn share_audio_native(&self) -> bool {
         false
     }
-    async fn start_share_audio(&self, _share: Arc<ShareInput>) -> Result<(), String> {
+    async fn start_share_audio(&self, _share: Arc<ShareInput>, _source: ShareSource) -> Result<(), String> {
         Err("Not available on this platform".into())
     }
     async fn stop_share_audio(&self) {}

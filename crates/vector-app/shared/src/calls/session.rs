@@ -5,6 +5,7 @@
 pub use vector_core::calls::session::*;
 
 use super::media::{MediaEngine, ShareInput};
+use vector_core::calls::share::ShareSource;
 use crate::miniapps::realtime::{decode_node_addr, encode_node_addr};
 use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr};
@@ -75,8 +76,8 @@ impl CallPlatform for Desktop {
         super::share_native::available()
     }
 
-    async fn start_share_audio(&self, share: Arc<ShareInput>) -> Result<(), String> {
-        super::share_native::start(share).await
+    async fn start_share_audio(&self, share: Arc<ShareInput>, source: ShareSource) -> Result<(), String> {
+        super::share_native::start(share, source).await
     }
 
     async fn stop_share_audio(&self) {

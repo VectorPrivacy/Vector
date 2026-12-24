@@ -115,3 +115,9 @@ pub fn set_video_prefs(kind: vector_core::calls::wire::VideoKind, rung: Option<u
 pub async fn set_share_audio(on: bool) -> Result<(), String> {
     vector_core::db::scoped(session::set_share_audio(on, true)).await
 }
+
+/// The sound of what was just picked: its source, and whether it goes out.
+pub async fn share_sound(source: vector_core::calls::share::ShareSource, on: bool) -> Result<(), String> {
+    session::set_share_source(source);
+    set_share_audio(on).await
+}
