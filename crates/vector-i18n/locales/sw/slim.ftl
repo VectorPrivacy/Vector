@@ -4,23 +4,23 @@ slim-filter-communities = Jumuiya
 slim-add-friend = Ongeza Rafiki
 slim-bookmark = Alamisho
 slim-search = Tafuta...
-slim-switch-profile = Badili wasifu
+slim-switch-profile = Badilisha akaunti
 slim-clear-search = Futa utafutaji
-slim-scan = Changanua msimbo wa QR
+slim-scan = Skani msimbo wa QR
 slim-new = Mpya
 slim-back = Rudi
 slim-hide-communities = Ficha jumuiya
 slim-show-communities = Onyesha jumuiya
-slim-communities-empty = Jumuiya unazojiunga nazo huwa hapa.
+slim-communities-empty = Jumuiya unazojiunga nazo hukaa hapa.
 
 slim-invite = Alika
 slim-moderate = Simamia
 slim-raid-flagged = { $count ->
-    [one] Akaunti { $count } imewekewa alama ya shambulio
-   *[other] Akaunti { $count } zimewekewa alama ya shambulio
+    [one] Akaunti { $count } inashukiwa kuvamia
+   *[other] Akaunti { $count } zinashukiwa kuvamia
 }
 slim-leave = Ondoka
 slim-muted = Imenyamazishwa
 slim-notify = Arifu
-slim-settings-danger = Vitendo Visivyotenduliwa
-slim-settings-update-pending = Sasisho Linasubiri
+slim-settings-danger = Yasiyoweza Kutenduliwa
+slim-settings-update-pending = Toleo Jipya Linasubiri

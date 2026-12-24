@@ -1,14 +1,14 @@
 ### sw: machine-drafted, awaiting review by native speakers.
 composer-attach-poll = Kura
 
-poll-create = Unda Kura
+poll-create = Anzisha Kura
 poll-question = Swali
 poll-question-placeholder = Uliza swali...
 poll-answers = Majibu
 poll-answer-placeholder = Jibu { $number }
 poll-add-answer = Ongeza Jibu
 poll-remove-answer = Ondoa jibu { $number }
-poll-multiple = Ruhusu majibu mengi
+poll-multiple = Ruhusu majibu zaidi ya moja
 poll-multiple-desc = Wanachama wanaweza kuchagua zaidi ya moja
 poll-duration = Muda
 poll-days = { $days ->
@@ -16,27 +16,27 @@ poll-days = { $days ->
    *[other] siku { $days }
 }
 poll-no-end = Bila mwisho
-poll-visible-note = Wanachama wanaweza kuona nani alipigia kura nini.
-poll-post = Chapisha Kura
-poll-posting = Inachapisha...
+poll-visible-note = Wanachama wanaona nani amechagua nini.
+poll-post = Tuma Kura
+poll-posting = Inatuma...
 poll-needs-two = Kura inahitaji swali na angalau majibu mawili.
 
 poll-label = Kura
-poll-label-multiple = Kura · Chaguo nyingi
+poll-label-multiple = Kura · Chagua zaidi ya moja
 poll-votes = { $count ->
     [one] kura { $count }
    *[other] kura { $count }
 }
 poll-vote = Piga Kura
 poll-see-voters = Ona waliopiga kura
-poll-no-voters = Hakuna kura bado
+poll-no-voters = Bado hakuna kura
 poll-voting = Inapiga kura...
 poll-ended = Imeisha
-poll-ends-in = Inaisha baada ya { $span }
+poll-ends-in = Itaisha baada ya { $span }
 poll-select-one = Chagua jibu moja
 poll-select-many = Chagua jibu moja au zaidi
 
-poll-already-voted = Tayari umepiga kura kwenye kura hii
+poll-already-voted = Tayari umepiga kura hapa
 poll-closed = Kura hii imeisha
 poll-pick-first = Chagua jibu kwanza
 poll-vote-denied = Huwezi kupiga kura kwenye chaneli hii

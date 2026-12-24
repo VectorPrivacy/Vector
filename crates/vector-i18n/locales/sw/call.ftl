@@ -3,54 +3,54 @@
 ## What the call is doing
 
 call-calling = Inapiga simu…
-call-incoming = Simu inayoingia
-call-incoming-video = Simu ya video inayoingia
+call-incoming = Simu inaingia
+call-incoming-video = Simu ya video inaingia
 call-connecting = Inaunganisha…
-call-peer-away = Inamsubiri arudi…
+call-peer-away = Inasubiri arudi…
 call-reconnecting = Inaunganisha tena…
-call-status-muted = { $status } · amenyamazishwa
+call-status-muted = { $status } · maikrofoni imezimwa
 
 ## Why a call ended
 
 call-ended = Simu imeisha
-call-ended-declined = Imekataliwa
-call-ended-busy = Ana shughuli
+call-ended-declined = Amekataa
+call-ended-busy = Anaongea na simu
 call-ended-no-answer = Hakujibu
-call-ended-missed = Simu isiyopokelewa
-call-ended-connect-failed = Haikuweza kuunganisha
-call-ended-disconnected = Muunganisho umepotea
+call-ended-missed = Simu uliyoikosa
+call-ended-connect-failed = Imeshindwa kuunganisha
+call-ended-disconnected = Simu imekatika
 call-ended-audio-failed = Maikrofoni haipatikani
-call-ended-send-failed = Haikuweza kufikia relay
-call-ended-elsewhere = Imepokelewa kwenye kifaa kingine
+call-ended-send-failed = Imeshindwa kufikia relay
+call-ended-elsewhere = Umepokea kwenye kifaa kingine
 
 ## Controls
 
-call-mic-off = Ufikiaji wa maikrofoni umezimwa
-call-mic-denied-muted = Umenyamazishwa: Vector haina ufikiaji wa maikrofoni yako.
-call-no-video = Hawawezi kupokea video kutoka kwenye kifaa hiki
-call-camera-failed = Haikuweza kufungua kamera
-call-screen-failed = Haikuweza kushiriki skrini
-call-not-in-call = Hupo kwenye simu
+call-mic-off = Vector haina ruhusa ya maikrofoni
+call-mic-denied-muted = Hawakusikii: Vector haina ruhusa ya kutumia maikrofoni.
+call-no-video = Hawezi kupokea video kutoka kifaa hiki
+call-camera-failed = Imeshindwa kufungua kamera
+call-screen-failed = Imeshindwa kushiriki skrini
+call-not-in-call = Huko kwenye simu
 
 ## Asking for the microphone
 
-call-mic-access-title = Ufikiaji wa Maikrofoni
-call-mic-access-text-macos = Vector haina ufikiaji wa maikrofoni yako. Iruhusu katika Mipangilio ya Mfumo → Faragha na Usalama → Maikrofoni, kisha ujaribu tena.
-call-mic-access-text-windows = Vector haina ufikiaji wa maikrofoni yako. Iruhusu katika Mipangilio → Faragha → Maikrofoni, kisha ujaribu tena.
-call-mic-access-text-other = Vector haina ufikiaji wa maikrofoni yako. Iruhusu katika mipangilio ya programu ya kifaa chako, kisha ujaribu tena.
+call-mic-access-title = Ruhusa ya Maikrofoni
+call-mic-access-text-macos = Vector haina ruhusa ya kutumia maikrofoni. Iruhusu kwenye System Settings → Privacy & Security → Microphone, kisha ujaribu tena.
+call-mic-access-text-windows = Vector haina ruhusa ya kutumia maikrofoni. Iruhusu kwenye Mipangilio → Faragha → Maikrofoni, kisha ujaribu tena.
+call-mic-access-text-other = Vector haina ruhusa ya kutumia maikrofoni. Iruhusu kwenye mipangilio ya programu ya kifaa chako, kisha ujaribu tena.
 call-mic-open-settings = Fungua Mipangilio
-call-mute = Nyamazisha maikrofoni
+call-mute = Zima maikrofoni
 call-unmute = Washa maikrofoni
 call-hang-up = Kata simu
 call-sound-earpiece = Sauti: Simu
-call-sound-headset = Sauti: Vifaa vya Sikioni
+call-sound-headset = Sauti: Vipokea Sauti
 call-sound-speaker = Sauti: Spika
 call-sound-bluetooth = Sauti: Bluetooth
-call-route-unavailable = Hilo halipatikani kwa sasa
-call-accept = Kubali
+call-route-unavailable = Hilo haliwezekani kwa sasa
+call-accept = Pokea
 call-decline = Kataa
 call-open-channel = Fungua chaneli
-call-their-volume = Sauti yao
+call-their-volume = Sauti yake
 
 ## How good the connection is
 
@@ -58,12 +58,13 @@ call-quality-excellent = Bora kabisa
 call-quality-good = Nzuri
 call-quality-fair = Wastani
 call-quality-poor = Hafifu
+call-weak-connection = Mtandao una kasi ndogo au unapoteza data
 
 ## The connection panel
 
 call-your-voice = Sauti yako
-call-processing = Uchakataji wa sauti
-call-auto-gain = Faida otomatiki
+call-processing = Uboreshaji wa sauti
+call-auto-gain = Kurekebisha sauti yenyewe
 call-echo-cancel = Kuondoa mwangwi
 call-noise-suppress = Kupunguza kelele
 call-connection = Muunganisho
@@ -74,13 +75,13 @@ call-delay-ms = { $ms } ms
 call-via-relay = kupitia relay
 call-direct = moja kwa moja
 call-lost = Sauti iliyopotea
-    .tip = Nyakati ambazo spika ililazimika kujaza kwa sababu sauti ilichelewa au haikufika
+    .tip = Nyakati ambazo spika ilijaza pengo kwa sababu sauti ilichelewa au haikufika
 call-lost-none = hakuna
 call-lost-under-one = chini ya 1%
 call-bitrate = Kasi ya biti
-    .tip = Kiasi cha data ambacho sauti yako hutumia. Huongezeka kwenye muunganisho safi na hupungua pakiti zinapopotea
+    .tip = Data ambayo sauti yako hutumia. Huongezeka mtandao ukiwa mzuri na hupungua data inapopotea
 call-bitrate-kbps = { $kbps } kbit/s
-call-bitrate-lowered = imepunguzwa, mtandao unapoteza pakiti
+call-bitrate-lowered = imepunguzwa, mtandao unapoteza data
 call-bitrate-full = ubora kamili
 
 ## The connection graph
@@ -100,14 +101,14 @@ call-camera-off = Zima kamera
 call-camera-on = Washa kamera
 call-screen-stop = Acha kushiriki skrini
 call-screen-share = Shiriki skrini
-call-waiting-camera = Inasubiri kamera yao…
-call-waiting-screen = Inasubiri skrini yao…
+call-waiting-camera = Inasubiri kamera yake…
+call-waiting-screen = Inasubiri skrini yake…
 call-fill-window = Jaza dirisha
-call-fill-with-camera = Jaza dirisha na kamera yao
+call-fill-with-camera = Jaza dirisha kwa kamera yake
 call-sharing-screen = { $name } anashiriki skrini
-call-their-camera-off = Kamera yao imezimwa
+call-their-camera-off = Kamera yake imezimwa
 call-restore = Rudi kwenye dirisha la simu (Esc)
-call-swap = Badilishana
+call-swap = Badilishana nafasi
 
 ## The panel's picture blocks
 
@@ -115,8 +116,8 @@ call-camera-quality = Ubora wa kamera
 call-screen-quality = Ubora wa kushiriki skrini
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 call-video-size = { $size } · { $fps } fps
-call-frame-rate = Kasi ya fremu
-call-adaptive = Inayojirekebisha
+call-frame-rate = Fremu kwa sekunde
+call-adaptive = Hujirekebisha
 call-fps = { $fps } fps
 call-rung-low = Chini
 call-rung-medium = Wastani
@@ -127,28 +128,32 @@ call-window = Dirisha
 call-window-change = Badilisha…
 call-sound = Sauti
 call-sound-sharing = Inashirikiwa
+call-share-window-audio = Shiriki sauti ya dirisha
+call-share-system-audio = Shiriki sauti ya kompyuta
 call-sound-not-shared = Haishirikiwi
-call-sound-permission = Ruhusa ya mfumo inahitajika
-call-sound-unavailable = Haitolewi na dirisha hili
-call-their-camera = Kamera yao
-call-their-screen = Skrini yao
+call-sound-permission = Inahitaji ruhusa ya mfumo
+call-sound-unavailable = Dirisha hili haliwezi
+call-their-camera = Kamera yake
+call-their-screen = Skrini yake
 
 ## Choosing what to share
 
-call-share-unavailable = Kushiriki skrini hakupatikani kwenye mfumo huu
+call-share-unavailable = Mfumo huu hauwezi kushiriki skrini
+call-share-needs-portal = Ili ushiriki skrini hapa unahitaji PipeWire na xdg-desktop-portal
+call-share-desktop-asks = Kompyuta yako itakuuliza ushiriki skrini au dirisha gani.
 call-share-entire-screen = Skrini nzima
 call-share-screen = Skrini { $number }
 call-share-window = { $title } — { $app }
 call-share-screen-gone = Skrini haipo tena
 call-share-window-closed = Dirisha lilifungwa
-call-share-pixel-format = Muundo wa pikseli wa skrini hii hautumiki
-call-in-progress = Simu inaendelea
+call-share-pixel-format = Aina ya pikseli za skrini hii haitumiki
+call-in-progress = Uko kwenye simu
 
 ## The camera
 
-call-camera-blocked = Ufikiaji wa kamera umezuiwa katika mipangilio ya faragha ya mfumo wako
-call-camera-silent = Kamera haikujibu kamwe
-call-camera-open-failed = Haikuweza kufungua kamera
+call-camera-blocked = Kamera imezuiwa kwenye mipangilio ya faragha ya mfumo wako
+call-camera-silent = Kamera haikujibu
+call-camera-open-failed = Imeshindwa kufungua kamera
 call-share-looking = Inatafuta skrini na madirisha…
 call-share-screens = Skrini
 call-share-windows = Madirisha
