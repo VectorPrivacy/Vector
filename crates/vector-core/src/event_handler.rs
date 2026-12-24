@@ -1290,6 +1290,10 @@ pub async fn commit_prepared_event(
                     // Return true so the caller treats this as a stored event.
                     true
                 }
+                RumorProcessingResult::DmShared { sender_npub, event_id, at_ms, change } => {
+                    crate::dm_shared::apply(&contact, &sender_npub, &event_id, at_ms, change).await;
+                    true
+                }
                 RumorProcessingResult::DeletionRequest { target_event_id } => {
                     // A deletion targets a message OR a reaction (both event ids,
                     // never colliding). Try the message path; if it's not a known

@@ -144,6 +144,9 @@ unblock-user-title = Unblock User
 unblock-user-text = Are you sure you want to unblock { $name }?
 request-accept-failed = Failed to accept
 wallpaper-remove-failed = Wallpaper not removed
+self-destruct-share-failed = Self-Destruct Timer not changed
+# $name is the other person in the DM.
+self-destruct-unshared = { $name }’s newest message isn’t set to disappear. Their app may not share the timer yet.
 wallpaper-processing = Processing image...
 wallpaper-bad-image = Couldn’t use that image
 wallpaper-edit-mode = Edit Mode is enabled.

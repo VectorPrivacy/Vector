@@ -455,6 +455,8 @@ pub mod presence;
 pub mod notify;
 pub mod push;
 pub mod wallpaper;
+
+pub mod dm_shared;
 pub mod requests;
 
 // === Message Deletion (NIP-09 against retained gift-wraps) ===
