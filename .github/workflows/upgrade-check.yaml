@@ -54,7 +54,7 @@ jobs:
 
   macos:
     if: ${{ !contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-macos]') }}
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -63,8 +63,8 @@ jobs:
       - name: Fetch both versions
         run: |
           mkdir -p work/v052 && cd work
-          gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p Vector_aarch64.app.tar.gz -p latest.json
-          gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-aarch64-apple-darwin -D v06
+          gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p Vector_x64.app.tar.gz -p latest.json
+          gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-apple-darwin -D v06
           npm i --no-save @tauri-apps/cli@2.12.2
           which cliclick || brew install cliclick
       - name: Upgrade
