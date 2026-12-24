@@ -304,7 +304,10 @@ impl RealtimeManager {
     }
 
     /// Join the topic for the slot just made under the window's label, and tell its waiters.
-    async fn join_slot(&self, window: WindowSession<'_>, target: SharedEventTarget, ready: watch::Sender<JoinOutcome>) -> Result<()> {
+    ///
+    /// Boxed so callers' `Send` checks stop here instead of running past the recursion limit.
+    fn join_slot<'a>(&'a self, window: WindowSession<'a>, target: SharedEventTarget, ready: watch::Sender<JoinOutcome>) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'a>> {
+        Box::pin(async move {
         let label = window.label.to_string();
         self.wire_ws_receive(&label, &target);
         let fail = |e: String| {
@@ -370,6 +373,7 @@ impl RealtimeManager {
         });
         log_info!("[WEBXDC] Joined realtime session for {} (topic {})", label, &topic_b32[..8]);
         Ok(())
+        })
     }
 
     /// The app left the channel: its window keeps the session, but nothing
