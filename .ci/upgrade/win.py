@@ -1,0 +1,91 @@
+# Windows: the installed v0.5.2 updates itself to v0.6 through Beta Updates, then v0.5.2 goes back over it.
+import glob, json, os, shutil, subprocess, sys, tarfile, time
+import lib
+
+repo, kind = sys.argv[1], sys.argv[2]
+RUN = lib.RUN
+appdata = os.path.join(os.environ['APPDATA'], 'io.vectorapp')
+old = f'v052/Vector_0.5.2_x64-setup.exe' if kind == 'nsis' else 'v052/Vector_0.5.2_x64_en-US.msi'
+pub = lib.key()
+lib.channel(glob.glob('v06/*.msi') + glob.glob('v06/*setup.exe'), 'v052/latest.json', repo)
+lib.ca()
+RUN('certutil', '-addstore', '-f', 'Root', 'ca.crt', stdout=subprocess.DEVNULL)
+open(r'C:\Windows\System32\drivers\etc\hosts', 'a').write('\n127.0.0.1 github.com objects.githubusercontent.com\n')
+server = subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), 'lib.py'), 'serve'],
+                          stdout=open('serve.log', 'w'), stderr=subprocess.STDOUT)
+
+def install():
+    if kind == 'nsis':
+        RUN(os.path.abspath(old), '/S')
+    else:
+        RUN('msiexec', '/i', os.path.abspath(old), '/qn', '/norestart', '/l*v', 'msi.log')
+
+def exe():
+    roots = [os.environ['LOCALAPPDATA'], os.environ['ProgramFiles']]
+    found = [p for r in roots for p in glob.glob(os.path.join(r, 'Vector', 'Vector.exe'))]
+    assert found, 'no installed Vector.exe'
+    return found[0]
+
+def version(p):
+    return RUN('powershell', '-c', f"(Get-Item '{p}').VersionInfo.ProductVersion", capture_output=True, text=True).stdout.strip()
+
+def kill():
+    subprocess.run(['taskkill', '/F', '/IM', 'Vector.exe'], capture_output=True)
+    time.sleep(3)
+
+def shot(name):
+    ps = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+          "$b=[System.Windows.Forms.Screen]::PrimaryScreen.Bounds;$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
+          "[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
+          f"$i.Save('{os.path.abspath('out/' + name + '.png')}')")
+    subprocess.run(['powershell', '-c', ps])
+
+def launch(path, cdp=True):
+    env = dict(os.environ)
+    if cdp:
+        env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9222'
+    subprocess.Popen([path], env=env, creationflags=subprocess.DETACHED_PROCESS)
+
+os.makedirs('out', exist_ok=True)
+install()
+path = exe()
+print('installed', path, version(path))
+lib.patch(path, lib.release_pubkey(repo), pub)
+os.makedirs(appdata, exist_ok=True)
+tarfile.open(os.path.join(os.path.dirname(__file__), 'fixture.tar.gz')).extractall(appdata)
+lib.state(appdata, 'v0.5.2 data')
+
+launch(path)
+time.sleep(25)
+shot('1-v052')
+drive = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'cdp.cjs'), 'check_channel_update'], timeout=400)
+print('driver exit', drive.returncode)
+time.sleep(60)
+shot('2-after-update')
+path = exe()
+print('installed now', version(path))
+print(subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Vector.exe'], capture_output=True, text=True).stdout)
+lib.state(appdata, 'after update')
+kill()
+launch(path, cdp=False)
+time.sleep(40)
+shot('3-v06-relaunch')
+kill()
+lib.state(appdata, 'v0.6 second launch')
+
+# Going back: the v0.5.2 installer over v0.6.
+if kind == 'msi':
+    RUN('msiexec', '/x', os.path.abspath('assets/' + os.path.basename(glob.glob('v06/*.msi')[0])), '/qn', '/norestart')
+install()
+path = exe()
+print('went back to', version(path))
+launch(path)
+time.sleep(30)
+shot('4-went-back')
+kill()
+lib.state(appdata, 'after going back')
+print(open('serve.log').read()[-3000:])
+logs = glob.glob(os.path.join(appdata, '**', 'vector.log'), recursive=True)
+if logs:
+    shutil.copy(logs[0], 'out/vector.log')
+server.kill()

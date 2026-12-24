@@ -1,0 +1,69 @@
+#!/bin/bash
+# Android: the installed v0.5.2 updates itself to v0.6 through Beta Updates.
+set -x
+here=$(cd "$(dirname "$0")" && pwd)
+work=${1:?}
+cd "$work"
+mkdir -p out
+pkg=io.vectorapp
+
+adb root && adb wait-for-device
+adb shell avbctl disable-verification
+adb disable-verity
+adb reboot && adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 5; done
+adb root && adb wait-for-device && adb remount
+printf '127.0.0.1 localhost\n10.0.2.2 github.com objects.githubusercontent.com\n' > hosts
+adb push hosts /system/etc/hosts
+
+sudo python3 "$here/lib.py" serve > serve.log 2>&1 &
+sleep 2
+
+adb install -g v052-test.apk
+adb shell appops set $pkg REQUEST_INSTALL_PACKAGES allow
+launch() { adb shell monkey -p $pkg -c android.intent.category.LAUNCHER 1 >/dev/null; }
+shot() { adb exec-out screencap -p > "out/$1.png"; }
+launch; sleep 30; shot 1-v052-fresh
+adb shell am force-stop $pkg
+data=$(adb shell "find /data/data/$pkg -name vector.log" | head -1 | tr -d '\r' | xargs -r dirname)
+data=${data:-/data/data/$pkg}
+echo "data dir: $data"
+adb shell ls -R /data/data/$pkg | head -40
+uid=$(adb shell stat -c %u /data/data/$pkg | tr -d '\r')
+mkdir -p fx && tar -xzf "$here/fixture.tar.gz" -C fx
+adb push fx/. "$data/"
+adb shell "chown -R $uid:$uid /data/data/$pkg && restorecon -R /data/data/$pkg"
+pull() { rm -rf "pulled-$1" && adb pull "$data" "pulled-$1" >/dev/null && python3 "$here/lib.py" state "pulled-$1" "$2"; }
+pull a 'v0.5.2 data'
+
+launch; sleep 30; shot 2-v052
+adb forward tcp:9222 localabstract:webview_devtools_remote_$(adb shell pidof $pkg | tr -d '\r')
+node "$here/cdp.cjs" check_app_update > driver.log 2>&1 &
+# The system asks before it installs.
+for i in $(seq 60); do
+  sleep 5
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb shell cat /sdcard/ui.xml > ui.xml 2>/dev/null
+  at=$(python3 - <<'PY'
+import re
+x = open('ui.xml', errors='ignore').read()
+m = re.search(r'text="(?:Update|Install|UPDATE|INSTALL)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+if m:
+    a, b, c, d = map(int, m.groups())
+    print((a + c) // 2, (b + d) // 2)
+PY
+)
+  if [ -n "$at" ]; then shot 3-confirm; adb shell input tap $at; break; fi
+done
+sleep 45
+cat driver.log
+adb shell dumpsys package $pkg | grep -E 'versionName|versionCode' | head -3
+adb logcat -c
+launch; sleep 45; shot 4-v06
+adb logcat -d | grep -iE 'vector|FATAL|panic' | tail -40
+adb shell am force-stop $pkg
+pull b 'after update'
+launch; sleep 30; shot 5-v06-second
+adb shell am force-stop $pkg
+pull c 'v0.6 second launch'
+cat serve.log | tail -20
