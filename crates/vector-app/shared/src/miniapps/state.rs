@@ -736,6 +736,8 @@ impl MiniAppsState {
         i.chat_id = chat_id.to_string();
         i.message_id = message_id.to_string();
         i.realtime_topic = topic;
+        // Closing the old seat's session retires its id; the window joins again under this one.
+        i.instance_id = next_instance_id();
         Some(i.clone())
     }
 

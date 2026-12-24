@@ -10,7 +10,8 @@ use super::{Device, Hy, NO_ROOM, TOO_LONG, UNSUPPORTED, memory};
 use crate::text;
 
 /// Jobs past this, oldest first, are turned away rather than left to finish minutes later.
-const QUEUE: usize = 24;
+// Above what one scan of a chat submits, or its newest lines are the ones turned away.
+const QUEUE: usize = 128;
 /// The model is 1.3 GB in memory or more: dropped sooner than the Firefox ones.
 const IDLE: Duration = Duration::from_secs(90);
 /// How often a loaded 7B checks that nothing else now wants its memory.
@@ -212,7 +213,11 @@ fn answer(loaded: &mut Option<Loaded>, config: &Config, job: &Job) -> Result<Str
 /// one by one: the model joins them, and a transcript's lines are its sentences' timings.
 pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
     let squeezed = crate::squeeze(text);
-    let out = whole_or_pieces(|body| Ok(hy.translate(from, to, body)?.0), &squeezed)?;
+    let model = |body: &str| {
+        let first = hy.translate(from, to, body)?.0;
+        second_try(body, to, first, || hy.translate_again(from, to, body).map(|r| r.map(|r| r.0)))
+    };
+    let out = whole_or_pieces(model, &squeezed)?;
     Ok(crate::drop_new_emoji(text, &out))
 }
 
@@ -242,6 +247,16 @@ fn whole_or_pieces(mut model: impl FnMut(&str) -> Result<String, String>, text: 
     Ok(out)
 }
 
+/// `first`, unless it is no translation and another wording of the request gives one. Checked line
+/// by line: a message mostly translated passes as a whole with a line still in its own language.
+fn second_try(src: &str, to: &str, first: String, again: impl FnOnce() -> Option<Result<String, String>>) -> Result<String, String> {
+    if !crate::failed_output(src, &first, to) {
+        return Ok(first);
+    }
+    let Some(second) = again().transpose()? else { return Ok(first) };
+    Ok(if crate::failed_output(src, &second, to) { first } else { second })
+}
+
 /// `f` of `s` trimmed, with its leading and trailing space put back: the model trims its answer.
 /// A line comes back one line.
 fn around(s: &str, f: impl FnOnce(&str) -> Result<String, String>) -> Result<String, String> {
@@ -254,7 +269,7 @@ fn around(s: &str, f: impl FnOnce(&str) -> Result<String, String>) -> Result<Str
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, Device, Tier, whole_or_pieces};
+    use super::{Config, Device, Tier, second_try, whole_or_pieces};
 
     #[test]
     fn the_7b_needs_room_and_the_processor_backs_up_the_gpu() {
@@ -272,6 +287,15 @@ mod tests {
     /// Stands in for a model that runs sentences together across line breaks.
     fn joins_lines(body: &str) -> Result<String, String> {
         Ok(format!("[{}]", body.split_whitespace().collect::<Vec<_>>().join(" ")))
+    }
+
+    #[test]
+    fn a_line_handed_back_is_asked_again() {
+        let src = "ただ、コンテンツをブラジルまで取りに行くと重いので";
+        let got = second_try(src, "en", src.into(), || Some(Ok("But fetching content from Brazil is slow".into()))).unwrap();
+        assert_eq!(got, "But fetching content from Brazil is slow");
+        assert_eq!(second_try(src, "en", src.into(), || Some(Ok(src.into()))).unwrap(), src);
+        assert_eq!(second_try(src, "en", "Fine".into(), || panic!("asked twice")).unwrap(), "Fine");
     }
 
     #[test]
