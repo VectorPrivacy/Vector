@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 day-today = I dag
 day-yesterday = I går
 
@@ -19,16 +20,16 @@ typing-strip = { $count ->
 
 hidden-blocked = Blokkert melding
 hidden-unauthorized = Avsender uten tillatelse
-hidden-no-send = Sendt der de ikke kan sende
-hidden-timed-out = Sendt under tidsavbrudd
+hidden-no-send = Sendt et sted avsenderen ikke kan skrive
+hidden-timed-out = Sendt under timeout
 hidden-blocked-run = { $count ->
     [one] { $count } blokkert melding
    *[other] { $count } blokkerte meldinger
 }
 hidden-hide = { $what } · Skjul
 
-system-left = <b>{ $name }</b> har forlatt chatten
-system-joined = <b>{ $name }</b> har blitt med
+system-left = <b>{ $name }</b> dro
+system-joined = <b>{ $name }</b> ble med
 system-joined-via = <b>{ $name }</b> ble med via { $link }
 system-removed = <b>{ $name }</b> ble fjernet
 system-wallpaper-changed = { $count ->
@@ -43,36 +44,44 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> endret de festede meldingene
    *[other] <b>{ $name }</b> endret de festede meldingene { $count } ganger
 }
+system-hide-title = { $count ->
+    [one] Skjule denne systemmeldingen?
+   *[other] Skjule disse { $count } systemmeldingene?
+}
+system-hide-text = { $count ->
+    [one] Skjul denne systemmeldingen for alle i fellesskapet, for godt. Dette kan ikke angres.
+   *[other] Skjul disse systemmeldingene for alle i fellesskapet, for godt. Dette kan ikke angres.
+}
 system-via-tip = Invitasjonslenken til { $name }
 
 compose-lock-blocked = Fjern blokkeringen for å sende meldinger
 compose-lock-dissolved = Dette fellesskapet er oppløst.
 compose-lock-no-permission = Du kan ikke sende meldinger i denne kanalen
-compose-lock-key-pending = Nøkkelen din for å skrive her er på vei
-compose-lock-timed-out = Du har tidsavbrudd til { $until }
+compose-lock-key-pending = Nøkkelen du trenger for å skrive her, er på vei
+compose-lock-timed-out = Du har timeout til { $until }
 
-chat-end-blocked = Blokkert: du får ikke nye meldinger fra dem
+chat-end-blocked = Blokkert: Du får ikke nye meldinger herfra
 chat-end-dissolved = Dette fellesskapet ble oppløst av eieren.
 chat-end-dissolved-named = { $name } ble oppløst av eieren.
 
 wallpaper-remove-title = Fjerne bakgrunnsbildet?
-wallpaper-remove-text = Dette fjerner bakgrunnsbildet og går tilbake til standardtemaet. Endringen synkroniseres til kontakten din og de andre enhetene dine.
+wallpaper-remove-text = Dette fjerner bakgrunnsbildet og går tilbake til standardtemaet. Endringen synkroniseres til kontakten og til de andre enhetene dine.
 wallpaper-uploading = Laster opp …
 wallpaper-uploading-percent = Laster opp … { $percent } %
 
 block-user-title = Blokker bruker
-block-user-text = Er du sikker på at du vil blokkere denne brukeren? Du får ikke lenger direktemeldinger fra dem.
+block-user-text = Er du sikker på at du vil blokkere denne brukeren? Du får ikke lenger direktemeldinger fra personen.
 
 chat-notify-failed = Varslingsinnstillinger
 chat-mute-failed = Demp
 
 unread-jump-syncing = Synkroniserer …
 unread-jump-syncing-percent = Synkroniserer … { $percent } %
-unread-jump-unreachable = Kunne ikke nå den første uleste meldingen.
+unread-jump-unreachable = Fant ikke frem til den første uleste meldingen.
 
-emoji-unavailable-title = Emoji utilgjengelig
-emoji-unavailable-text = Denne emojien kunne ikke lastes (verten kan være frakoblet, eller filen er fjernet).
-emoji-unavailable-why = Denne emojien kunne ikke lastes ({ $why }).
+emoji-unavailable-title = Emojien er ikke tilgjengelig
+emoji-unavailable-text = Kunne ikke laste denne emojien (serveren kan være nede, eller filen kan være fjernet).
+emoji-unavailable-why = Kunne ikke laste denne emojien ({ $why }).
 
 block-user-done = Bruker blokkert
 unblock-user-done = Blokkeringen er fjernet
@@ -80,13 +89,15 @@ unblock-user-title = Fjern blokkering
 unblock-user-text = Er du sikker på at du vil fjerne blokkeringen av { $name }?
 request-accept-failed = Kunne ikke godta
 wallpaper-remove-failed = Bakgrunnsbildet ble ikke fjernet
+self-destruct-share-failed = Selvdestruksjonstimeren ble ikke endret
+self-destruct-unshared = Den siste meldingen fra { $name } er ikke satt til å forsvinne. Kanskje appen i den andre enden ikke støtter timeren ennå.
 wallpaper-processing = Behandler bildet …
-wallpaper-bad-image = Kunne ikke bruke det bildet
+wallpaper-bad-image = Kunne ikke bruke bildet
 wallpaper-edit-mode = Redigeringsmodus er på.
-wallpaper-static-title = Bare statiske bakgrunnsbilder
-wallpaper-static-text = Bakgrunnsbilder i Vector animeres ikke. Vi tok første ramme av bildet ditt og brukte den i stedet.
+wallpaper-static-title = Bare stillbilder som bakgrunn
+wallpaper-static-text = Bakgrunnsbilder i Vector er ikke animerte, så vi bruker det første bildet i animasjonen din.
 wallpaper-hidden-title = Bakgrunnsbilde
-wallpaper-hidden-text = Bakgrunnsbildet ditt er satt. Hvis du vil se det, slå på <b>Innstillinger → Visning → Bakgrunnsbilde</b>.
+wallpaper-hidden-text = Bakgrunnsbildet er lagt inn. For å se det må du slå på <b>Innstillinger → Visning → Bakgrunnsbilde</b>.
 wallpaper-not-sent = Bakgrunnsbildet ble ikke sendt
 
 chat-notes = Notater
@@ -126,14 +137,14 @@ day-divider = <b>{ $day }</b>, { $time }
 history-loading = Laster eldre meldinger …
 history-failed = Kunne ikke laste eldre meldinger
 history-retry = Prøv igjen
-chat-unread-divider = Ny
+chat-unread-divider = Nytt
 chat-start-channel-title = Velkommen til #{ $name }
-chat-start-channel = Dette er starten på kanalen.
-chat-start-channel-alone = Dette er helt starten på kanalen – si hei! 👋
-chat-start-limited = Dette er starten på historikken din.
-chat-start-notes = Dette er starten på notatene dine.
-chat-start-dm = Dette er starten på samtalen deres.
-unread-jump-lots = Mye ulest historikk: fortsette å laste?
+chat-start-channel = Her begynner kanalen.
+chat-start-channel-alone = Kanalen er helt ny – si hei! 👋
+chat-start-limited = Her begynner historikken din.
+chat-start-notes = Her begynner notatene dine.
+chat-start-dm = Her begynner samtalen deres.
+unread-jump-lots = Mye ulest historikk: Vil du laste mer?
 unread-jump-count = { NUMBER($count) }+ nye meldinger
 
 request-title = Meldingsforespørsel
@@ -145,32 +156,32 @@ emoji-why-cancelled = Avbrutt
 emoji-why-not-found = Ikke funnet
 emoji-why-invalid = Ugyldig bilde
 emoji-why-too-large = Bildet er for stort
-emoji-why-no-cache = Ingen hurtigminnemappe
+emoji-why-no-cache = Mangler mappe for hurtigbuffer
 emoji-why-bad-url = Ugyldig emoji-URL
 emoji-why-integrity = Bildet besto ikke integritetskontrollen
 wallpaper-blur = Uskarphet
 wallpaper-brightness = Lysstyrke
 
-react-by-1 = reaksjon fra { $a }
-react-by-2 = reaksjon fra { $a } og { $b }
-react-by-3 = reaksjon fra { $a }, { $b } og { $c }
+react-by-1 = { $a } reagerte
+react-by-2 = { $a } og { $b } reagerte
+react-by-3 = { $a }, { $b } og { $c } reagerte
 react-by-more = { $count ->
-    [one] reaksjon fra { $a }, { $b }, { $c } og { $count } til
-   *[other] reaksjon fra { $a }, { $b }, { $c } og { $count } til
+    [one] { $a }, { $b }, { $c } og { $count } til reagerte
+   *[other] { $a }, { $b }, { $c } og { $count } til reagerte
 }
 react-details = Høyreklikk for detaljer
 
-jump-present = Hopp til nåtid
+jump-present = Hopp til nyeste
 jump-new = { $count ->
     [one] { $count } ny melding
    *[other] { $count } nye meldinger
 }
 jump-new-many = 99+ nye meldinger
-share-choose-chat = Velg en chat å videresende til
+share-choose-chat = Velg en chat du vil videresende til
 
 system-timer-set = <b>{ $name }</b> satte selvdestruksjon til { $duration }
 system-timer-off = <b>{ $name }</b> slo av selvdestruksjon
-self-destruct-channel = Kanaltid ({ $duration })
+self-destruct-channel = Som i kanalen ({ $duration })
 self-destruct-years = { $count ->
     [one] { $count } år
    *[other] { $count } år

@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 chats-archived = Arkiverte chatter
 
 chats-mark-read = Merk som lest
@@ -5,13 +6,13 @@ chats-mark-unread = Merk som ulest
 chats-pin = Fest
 chats-unpin = Løsne
 chats-archive = Arkiver
-chats-unarchive = Fjern fra arkiv
+chats-unarchive = Hent ut av arkivet
 chats-block = Blokker
 chats-mark-all-read = Merk alle som lest
 
-chats-unarchived = Chat fjernet fra arkivet
-chats-archived-toast = Chat arkivert
-chats-archived-hint = Chat arkivert. Trekk eller rull forbi toppen av chattene dine for å finne den.
+chats-unarchived = Chatten er hentet ut av arkivet
+chats-archived-toast = Chatten er arkivert
+chats-archived-hint = Chatten er arkivert. Dra eller rull forbi toppen av chattene dine for å finne den.
 
 chats-preview-file = Sendte en fil
 chats-preview-sending = Sender …
@@ -24,7 +25,7 @@ ago-minutes = { $count } min
 ago-hours = { $count } t
 ago-days = { $count } d
 ago-weeks = { $count } u
-ago-months = { $count } md.
+ago-months = { $count } mnd
 ago-years = { $count } år
 
 rail-messages = Meldinger
@@ -43,9 +44,9 @@ chats-new-message = Ny melding
 chats-new-community = Nytt fellesskap
 chats-tab-messages = Meldinger
 chats-tab-requests = Forespørsler
-chats-requests-empty = Nye personer som sender deg melding, dukker opp her.
+chats-requests-empty = Meldinger fra nye folk dukker opp her.
 chats-get-started = Kom i gang
-chats-get-started-text = Opprett din første private chat.
+chats-get-started-text = Start din første private chat.
 
 welcome-pick = Velg en samtale for å komme i gang
 welcome-title = Velkommen til Vector!
