@@ -134,9 +134,11 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         let Some(prog) = p.get_mut(label) else { return };
         prog.xid = xid;
         prog.layer.set_native(xid == 0);
+        // The frame is in the X server's pixels; GTK multiplies what it's given by its window scale.
+        let s = prog.window.scale_factor().max(1);
         let [x, y, w, h] = frame;
-        prog.window.move_(x, y);
-        prog.window.resize(w.max(1), h.max(1));
+        prog.window.move_(x.div_euclid(s), y.div_euclid(s));
+        prog.window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
         if front {
             prog.window.show();
             restack(&prog.window, under);
