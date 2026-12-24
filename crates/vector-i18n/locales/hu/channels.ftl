@@ -4,17 +4,17 @@ channel-create = Csatorna létrehozása
 
 channel-create-category = Kategória létrehozása
 
-channel-duplicate = Csatorna duplikálása
+channel-duplicate = Csatorna másolása
 
-channel-duplicate-category = Kategória duplikálása
+channel-duplicate-category = Kategória másolása
 
-channel-duplicate-of = másolata ennek: { $name }
+channel-duplicate-of = Eredeti: { $name }
 
-channel-create-in = itt: { $name }
+channel-create-in = Kategória: { $name }
 
 channel-creating = Létrehozás…
 
-channel-duplicating = Duplikálás…
+channel-duplicating = Másolás…
 
 channel-type = Csatorna típusa
 
@@ -28,16 +28,16 @@ channel-name = Csatorna neve
 
 channel-category-name = Kategória neve
 
-channel-duplicate-note = Ugyanazok a beállítások és jogosultságok, tiszta előzmények.
+channel-duplicate-note = Ugyanazok a beállítások és jogosultságok, üres előzményekkel.
 
 channel-private = Privát csatorna
 
-channel-private-text = Csak az általad beengedett tagok és rangok láthatják.
+channel-private-text = Csak azok a tagok és rangok látják, akiket beengedsz.
 
-channel-private-voice = Csak az általad beengedett tagok és rangok csatlakozhatnak.
+channel-private-voice = Csak azok a tagok és rangok csatlakozhatnak, akiket beengedsz.
 
 channel-placeholder-category = Új kategória
 
 channel-placeholder-voice = Társalgó
 
-channel-placeholder-text = uj-csatorna
+channel-placeholder-text = új-csatorna

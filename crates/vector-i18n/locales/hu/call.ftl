@@ -8,7 +8,7 @@ call-incoming-video = Bejövő videóhívás
 
 call-connecting = Csatlakozás…
 
-call-peer-away = Várakozás a visszatérésére…
+call-peer-away = Várjuk, hogy visszatérjen…
 
 call-reconnecting = Újracsatlakozás…
 
@@ -20,7 +20,7 @@ call-ended-declined = Elutasítva
 
 call-ended-busy = Foglalt
 
-call-ended-no-answer = Nem válaszolt
+call-ended-no-answer = Nem vette fel
 
 call-ended-missed = Nem fogadott hívás
 
@@ -30,17 +30,17 @@ call-ended-disconnected = A kapcsolat megszakadt
 
 call-ended-audio-failed = A mikrofon nem érhető el
 
-call-ended-send-failed = A relék nem érhetők el
+call-ended-send-failed = Egy relé sem érhető el
 
-call-ended-elsewhere = Másik eszközön fogadva
+call-ended-elsewhere = Egy másik eszközön vetted fel
 
-call-mic-off = A mikrofon-hozzáférés ki van kapcsolva
+call-mic-off = Nincs engedélyezve a mikrofon
 
-call-mic-denied-muted = Némítva vagy: a Vectornak nincs hozzáférése a mikrofonodhoz.
+call-mic-denied-muted = Némítva vagy: a Vector nem fér hozzá a mikrofonodhoz.
 
-call-no-video = Erről az eszközről nem tudnak videót fogadni
+call-no-video = Nem tudja fogadni a videódat erről az eszközről
 
-call-camera-failed = Nem sikerült megnyitni a kamerát
+call-camera-failed = Nem sikerült elindítani a kamerát
 
 call-screen-failed = Nem sikerült megosztani a képernyőt
 
@@ -48,11 +48,11 @@ call-not-in-call = Nem vagy hívásban
 
 call-mic-access-title = Mikrofon-hozzáférés
 
-call-mic-access-text-macos = A Vectornak nincs hozzáférése a mikrofonodhoz. Engedélyezd a Rendszerbeállítások → Adatvédelem és biztonság → Mikrofon alatt, majd próbáld újra.
+call-mic-access-text-macos = A Vector nem fér hozzá a mikrofonodhoz. Engedélyezd itt: Rendszerbeállítások → Adatvédelem és biztonság → Mikrofon, majd próbáld újra.
 
-call-mic-access-text-windows = A Vectornak nincs hozzáférése a mikrofonodhoz. Engedélyezd a Beállítások → Adatvédelem → Mikrofon alatt, majd próbáld újra.
+call-mic-access-text-windows = A Vector nem fér hozzá a mikrofonodhoz. Engedélyezd itt: Gépház → Adatvédelem és biztonság → Mikrofon, majd próbáld újra.
 
-call-mic-access-text-other = A Vectornak nincs hozzáférése a mikrofonodhoz. Engedélyezd az eszközöd alkalmazásbeállításaiban, majd próbáld újra.
+call-mic-access-text-other = A Vector nem fér hozzá a mikrofonodhoz. Engedélyezd az eszközöd alkalmazásbeállításai között, majd próbáld újra.
 
 call-mic-open-settings = Beállítások megnyitása
 
@@ -60,7 +60,7 @@ call-mute = Mikrofon némítása
 
 call-unmute = Mikrofon bekapcsolása
 
-call-hang-up = Befejezés
+call-hang-up = Hívás befejezése
 
 call-sound-earpiece = Hang: Telefon
 
@@ -78,15 +78,16 @@ call-decline = Elutasítás
 
 call-open-channel = Csatorna megnyitása
 
-call-their-volume = Hangerejük
+call-their-volume = A másik fél hangereje
 
 call-quality-excellent = Kiváló
 
 call-quality-good = Jó
 
-call-quality-fair = Megfelelő
+call-quality-fair = Közepes
 
 call-quality-poor = Gyenge
+call-weak-connection = Lassú a kapcsolat, vagy csomagok vesznek el
 
 call-your-voice = A hangod
 
@@ -108,23 +109,23 @@ call-delay = Késleltetés
 
 call-delay-ms = { $ms } ms
 
-call-via-relay = relén keresztül
+call-via-relay = relén át
 
 call-direct = közvetlen
 
 call-lost = Elveszett hang
-    .tip = Azok a pillanatok, amiket a hangszórónak pótolnia kellett, mert a hang késett vagy hiányzott
+    .tip = Ennyiszer kellett kitölteni a kimaradt vagy későn érkező hangot
 
 call-lost-none = nincs
 
 call-lost-under-one = 1% alatt
 
 call-bitrate = Bitráta
-    .tip = Mennyi adatot használ a hangod. Tiszta kapcsolaton nő, csomagvesztésnél csökken
+    .tip = Ennyi adatot használ a hangod. Jó kapcsolatnál nő, csomagvesztésnél csökken
 
 call-bitrate-kbps = { $kbps } kbit/s
 
-call-bitrate-lowered = csökkentve, a hálózat csomagokat veszít
+call-bitrate-lowered = csökkentve, mert a hálózat csomagokat veszít
 
 call-bitrate-full = teljes minőség
 
@@ -152,17 +153,17 @@ call-screen-stop = Képernyőmegosztás leállítása
 
 call-screen-share = Képernyő megosztása
 
-call-waiting-camera = Várakozás a kamerájukra…
+call-waiting-camera = Várjuk a kameraképét…
 
-call-waiting-screen = Várakozás a képernyőjükre…
+call-waiting-screen = Várjuk a képernyőjét…
 
-call-fill-window = Kitöltés az ablakban
+call-fill-window = Ablak kitöltése
 
-call-fill-with-camera = Az ablak kitöltése a kamerájukkal
+call-fill-with-camera = Az ablak kitöltése a másik fél kameraképével
 
-call-sharing-screen = { $name } képernyőt oszt meg
+call-sharing-screen = { $name } megosztja a képernyőjét
 
-call-their-camera-off = A kamerájuk ki van kapcsolva
+call-their-camera-off = Kikapcsolta a kameráját
 
 call-restore = Vissza a hívás ablakához (Esc)
 
@@ -199,36 +200,40 @@ call-window-change = Módosítás…
 call-sound = Hang
 
 call-sound-sharing = Megosztva
+call-share-window-audio = Ablak hangjának megosztása
+call-share-system-audio = Rendszerhangok megosztása
 
 call-sound-not-shared = Nincs megosztva
 
 call-sound-permission = Rendszerengedély szükséges
 
-call-sound-unavailable = Ez az ablak nem kínálja
+call-sound-unavailable = Ez az ablak nem támogatja
 
-call-their-camera = Kamerájuk
+call-their-camera = Másik fél kamerája
 
-call-their-screen = Képernyőjük
+call-their-screen = Másik fél képernyője
 
-call-share-unavailable = A képernyőmegosztás nem érhető el ezen a rendszeren
+call-share-unavailable = Ezen a rendszeren nem lehet képernyőt megosztani
+call-share-needs-portal = Ezen az asztali környezeten a képernyőmegosztáshoz PipeWire és xdg-desktop-portal kell
+call-share-desktop-asks = A rendszer megkérdezi, melyik képernyőt vagy ablakot osztod meg.
 
 call-share-entire-screen = Teljes képernyő
 
 call-share-screen = { $number }. képernyő
 
-call-share-window = { $title } — { $app }
+call-share-window = { $title } – { $app }
 
-call-share-screen-gone = A képernyő megszűnt
+call-share-screen-gone = Ez a képernyő már nem érhető el
 
-call-share-window-closed = Az ablak be lett zárva
+call-share-window-closed = Az ablakot bezárták
 
-call-share-pixel-format = A képernyő pixelformátuma nem támogatott
+call-share-pixel-format = Ennek a képernyőnek a képpontformátuma nem támogatott
 
-call-in-progress = Hívás van folyamatban
+call-in-progress = Éppen hívásban vagy
 
-call-camera-blocked = A kamera-hozzáférést blokkolják a rendszer adatvédelmi beállításai
+call-camera-blocked = A rendszer adatvédelmi beállításai letiltják a kamerát
 
-call-camera-silent = A kamera nem válaszolt
+call-camera-silent = A kamera nem válaszol
 
 call-camera-open-failed = Nem sikerült megnyitni a kamerát
 
@@ -238,6 +243,6 @@ call-share-screens = Képernyők
 
 call-share-windows = Ablakok
 
-call-share-something-else = Valami más megosztása
+call-share-something-else = Más megosztása
 
 call-share-button = Megosztás

@@ -8,7 +8,7 @@ start-chat = Csevegés
 
 start-bookmarks = Könyvjelzők
 
-start-miniapps = Mini Apps
+start-miniapps = Miniappok
 
 start-settings = Beállítások
 
@@ -22,15 +22,15 @@ start-kind-settings-page = Beállítások › { $page }
 
 start-kind-messages = Üzenetek
 
-start-kind-miniapps = Mini Apps
+start-kind-miniapps = Miniappok
 
-start-kind-miniapp = Mini App
+start-kind-miniapp = Miniapp
 
 start-kind-community = Közösség
 
 start-kind-you = Te
 
-start-kind-person = Személy
+start-kind-person = Felhasználó
 
 start-kind-not-member = Olyan közösség, amelynek nem vagy tagja
 
@@ -46,7 +46,7 @@ start-folder = Mappa
 
 start-pinned = Kitűzve
 
-start-add-pin = Kitűzés hozzáadása
+start-add-pin = Kitűzés
 
 start-add-account = Fiók hozzáadása
 
@@ -54,14 +54,14 @@ start-you = Te
 
 start-results = Találatok
 
-start-add-pins = Kitűzések hozzáadása
+start-add-pins = Kitűzés
 
 start-no-results = Nincs találat erre: <b>„{ $query }”</b>
-    .hint = Próbálj egy nevet, közösséget, Mini Appet vagy beállítást.
+    .hint = Keress névre, közösségre, miniappra vagy beállításra.
     .action = Keresés az App Store-ban
 
-start-nothing-to-pin = Nincs kitűzhető elem ezzel a névvel: <b>„{ $query }”</b>
-    .hint = Tűzz ki egy Mini Appet, csevegést, közösséget vagy egy helyet a Beállításokban.
+start-nothing-to-pin = Nincs mit kitűzni erre: <b>„{ $query }”</b>
+    .hint = Kitűzhetsz egy miniappot, csevegést, közösséget vagy egy részt a Beállításokból.
 
 start-message = Üzenet
 
@@ -87,9 +87,9 @@ start-output-device = Kimeneti eszköz
 
 start-open = Megnyitás
 
-start-ungroup = Csoport feloldása
+start-ungroup = Mappa megszüntetése
 
-start-details = Részletek megtekintése
+start-details = Részletek
 
 start-move-out = Kivétel a mappából
 
@@ -99,13 +99,13 @@ start-unpin = Kitűzés megszüntetése
 
 start-folder-rename = Mappa átnevezése
 
-start-pins-syncing = A kitűzéseid még szinkronizálódnak, próbáld újra egy pillanat múlva
+start-pins-syncing = A kitűzött elemeid még szinkronizálódnak, próbáld újra egy kicsit később
 
 start-not-member = Nem vagy tagja ennek a közösségnek
 
-start-unsupported = Ez a kitűzés olyasmit nyit meg, ami még nincs ebben a buildben
+start-unsupported = Ez az elem olyasmit nyit meg, ami ebben a verzióban még nincs benne
 
-start-resize-tip = Húzd az átméretezéshez (dupla kattintással visszaáll)
+start-resize-tip = Húzással átméretezheted (dupla kattintás: alaphelyzet)
 
 start-folder-colour = Szín
 
@@ -115,13 +115,13 @@ start-folder-name = Mappa neve
 
 start-folder-red = Piros
 
-start-folder-orange = Narancs
+start-folder-orange = Narancssárga
 
 start-folder-yellow = Sárga
 
 start-folder-green = Zöld
 
-start-folder-teal = Pávakék
+start-folder-teal = Kékeszöld
 
 start-folder-blue = Kék
 
@@ -129,4 +129,4 @@ start-folder-purple = Lila
 
 start-folder-pink = Rózsaszín
 
-start-communities-syncing = A közösségeid még szinkronizálódnak, próbáld újra egy pillanat múlva
+start-communities-syncing = A közösségeid még szinkronizálódnak, próbáld újra egy kicsit később

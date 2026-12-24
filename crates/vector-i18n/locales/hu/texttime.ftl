@@ -51,6 +51,10 @@ time-ago-days = { $count ->
     [one] { $count } napja
    *[other] { $count } napja
 }
+time-ago-weeks = { $count ->
+    [one] { $count } hete
+   *[other] { $count } hete
+}
 
 time-ago-months = { $count ->
     [one] { $count } hónapja
@@ -68,18 +72,18 @@ time-date-at-zone = { $date }, { $time } { $zone }
 
 time-picker-title = Idő
 
-time-picker-hint = Próbáld ezt: “tomorrow 5pm”, “next monday”, “dec 25” vagy “in 2 hours”
+time-picker-hint = Próbáld ki: „tomorrow 5pm”, „next monday”, „dec 25” vagy „in 2 hours”
 
 time-style-countdown = Visszaszámlálás
 
 time-style-since = Eltelt idő
 
-time-style-time = Idő
+time-style-time = Időpont
 
 time-style-date = Dátum
 
 time-style-date-time = Dátum és idő
 
-time-suggest-countdown = Legyen visszaszámlálás: { $when }
+time-suggest-countdown = Visszaszámlálás legyen: { $when }
 
-time-suggest-local = Megjelenítés mindenki idejében: { $when }
+time-suggest-local = Mindenkinek a saját idejében: { $when }

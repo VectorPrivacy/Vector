@@ -36,11 +36,11 @@ audio-shuffle = Keverés
 
 audio-repeat = Ismétlés
 
-audio-repeat-one = Egy ismétlése
+audio-repeat-one = Egy szám ismétlése
 
 audio-repeat-all = Összes ismétlése
 
-audio-show-all = Mind a { $count } szám megjelenítése
+audio-show-all = Összes szám megjelenítése ({ $count })
 
 audio-show-fewer = Kevesebb megjelenítése
 
@@ -56,9 +56,9 @@ video-full-screen = Teljes képernyő
 
 video-exit-full-screen = Kilépés a teljes képernyőből
 
-media-pop-out = Kiemelés külön ablakba
+media-pop-out = Megnyitás külön ablakban
 
-video-popped-out = Külön ablakban játszódik
+video-popped-out = Külön ablakban szól
 
 transcript-downloading = Letöltés... { $percent }%
 
@@ -70,8 +70,31 @@ transcript-error = Hiba: { $error }
 
 transcript-language = Felismert nyelv:
 
-transcript-none = Nincs elérhető átirat
+transcript-none = Nincs átirat
 
-video-sound-stopped = A hang betöltése leállt
+video-sound-stopped = Megszakadt a hang betöltése
 
-viewer-scroll-zoom = Görgess a nagyításhoz
+viewer-scroll-zoom = Görgetéssel nagyíthatsz
+captions-toggle = Feliratok
+captions-settings = Feliratok beállításai
+captions-translate = Fordítás
+captions-translate-off = Ki
+captions-spoken = Beszélt nyelv
+captions-auto = Automatikus felismerés
+captions-auto-heard = Automatikus felismerés ({ $language })
+captions-size = Méret
+captions-size-small = Kicsi
+captions-size-medium = Közepes
+captions-size-large = Nagy
+captions-size-huge = Óriási
+captions-background = Háttér
+captions-bg-clear = Nincs
+captions-bg-shaded = Áttetsző
+captions-bg-solid = Tömör
+captions-back = Vissza
+captions-model = Beszédfelismerő modell letöltése... { $percent }%
+captions-fetching = Fordítási modell letöltése...
+captions-unavailable = Ehhez a videóhoz nem készíthető felirat
+captions-slow = Ez az eszköz nem bírja követni a feliratozást
+captions-retry = Feliratok újrapróbálása
+captions-sounds = Hangeffektek

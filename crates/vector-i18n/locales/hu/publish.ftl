@@ -2,31 +2,31 @@
 
 publish-title = Közzététel az App Store-ban
 
-publish-title-edit = Listázás szerkesztése
+publish-title-edit = Áruházi oldal szerkesztése
 
-publish-lead = A Vector minden felhasználója megtalálhatja és telepítheti
+publish-lead = A Vectorban bárki megtalálhatja és telepítheti
 
-publish-lead-edit = A módosítások az alkalmazás újrafeltöltése nélkül élesednek
+publish-lead-edit = A módosítások az alkalmazás újbóli feltöltése nélkül is megjelennek
 
-publish-optional = (opcionális)
+publish-optional = (nem kötelező)
 
-publish-app-id = Alkalmazásazonosító
+publish-app-id = App ID
 
-publish-app-id-hint = Egyedi azonosító (kisbetű, szóköz nélkül)
+publish-app-id-hint = Egyedi azonosító (kisbetűkkel, szóköz nélkül)
 
-publish-prefilled = ✓ Kitöltve a meglévő alkalmazásodból. Frissítsd a verziót és a változásnaplót!
+publish-prefilled = ✓ Kitöltöttük a meglévő alkalmazásod alapján. Frissítsd a verziót és az újdonságokat!
 
 publish-name = Név
 
-publish-name-placeholder = Az én szuper játékom
+publish-name-placeholder = Szuper játékom
 
 publish-description = Leírás
 
-publish-description-placeholder = Egy-két sor arról, mi ez
+publish-description-placeholder = Egy-két sorban, hogy mi ez
 
 publish-version = Verzió
 
-publish-version-fixed = Új verzió új feltöltés
+publish-version-fixed = Új verzióhoz új fájlt kell feltölteni
 
 publish-kind = Típus
 
@@ -34,7 +34,7 @@ publish-kind-game = Játék
 
 publish-kind-app = Alkalmazás
 
-publish-plays-with = Vezérlés
+publish-plays-with = Irányítás
 
 publish-touch = Érintés
 
@@ -42,11 +42,11 @@ publish-controller = Kontroller
 
 publish-keyboard = Billentyűzet
 
-publish-plays-with-hint = Az ilyen eszközökön ajánlott lesz, a telefonokon pedig az Érintés kell a listázáshoz.
+publish-plays-with-hint = Azoknak ajánljuk, akiknek van ilyen eszközük. Telefonon csak akkor jelenik meg, ha az „Érintés” be van jelölve.
 
 publish-categories = Kategóriák
 
-publish-categories-placeholder = többjátékos, arcade, 2d
+publish-categories-placeholder = többszereplős, árkád, 2d
 
 publish-categories-hint = Vesszővel elválasztva
 
@@ -62,7 +62,7 @@ publish-whats-new-placeholder = Mi változott ebben a verzióban
 
 publish-permissions = Engedélyek
 
-publish-permissions-hint = Mindegyiket az első indításkor kéri. Hagyd kikapcsolva, hacsak az alkalmazásnak nincs rá szüksége.
+publish-permissions-hint = Az első indításkor mindegyikre rákérdezünk. Csak azt kapcsold be, amelyikre az alkalmazásnak szüksége van.
 
 publish-submit = Közzététel
 
@@ -72,16 +72,16 @@ publish-save = Módosítások mentése
 
 publish-saving = Mentés…
 
-publish-need-id = Az alkalmazásazonosító kötelező
+publish-need-id = Add meg az App ID-t
 
-publish-need-name = A név kötelező
+publish-need-name = Add meg a nevet
 
-publish-need-name-edit = A listázáshoz név kell
+publish-need-name-edit = Az áruházi oldalhoz név kell
 
-publish-updated = Listázás frissítve
+publish-updated = Áruházi oldal frissítve
 
 publish-done = Közzétéve!
 
-publish-done-text = A(z) { $name } közzé lett téve az App Store-ban.
+publish-done-text = Megjelent az App Store-ban: { $name }.
 
-publish-failed = A közzététel nem sikerült: { $error }
+publish-failed = Nem sikerült közzétenni: { $error }

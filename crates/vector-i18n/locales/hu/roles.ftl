@@ -1,97 +1,99 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
 roles-section-role-list = Ranglista
-    .keys = rangok ranglista sorrend rang létrehozás jogosultságok
+    .keys = rangok rang lista sorrend létrehozás jogosultságok
 
 roles-section-everyone-permissions = Jogosultságok
-    .keys = mindenki rang jogosultságok kitiltás kirúgás kezelés
+    .keys = mindenki everyone rang jogosultságok kitiltás kirúgás kezelés
 
 roles-section-role-display = Megjelenítés
-    .keys = rang név szín hozzáférés csatorna hatókör
+    .keys = rang név szín hozzáférés csatorna
 
 roles-section-role-permissions = Jogosultságok
     .keys = rang jogosultságok kitiltás kirúgás kezelés
 
 roles-section-role-members = Tagok
-    .keys = rang tagok birtokosok hozzárendelés adás
+    .keys = rang tagok kinek van hozzárendelés adás
 
 roles-perm-manage-community = Közösség kezelése
-    .desc = A közösség nevének, ikonjának és leírásának módosítása.
+    .desc = Módosíthatja a közösség nevét, ikonját és leírását.
 
 roles-perm-manage-channels = Csatornák kezelése
-    .desc = Csatornák létrehozása, átnevezése és törlése.
+    .desc = Létrehozhat, átnevezhet és törölhet csatornákat.
 
 roles-perm-manage-roles = Rangok kezelése
-    .desc = Rangok létrehozása és szerkesztése a sajátjuk alatt, és adásuk tagoknak.
+    .desc = Létrehozhat és szerkeszthet a sajátjánál alacsonyabb rangokat, és a tagoknak adhatja őket.
 
 roles-perm-create-invites = Meghívók létrehozása
-    .desc = Meghívó linkek készítése és emberek közvetlen meghívása.
+    .desc = Létrehozhat meghívólinkeket, és közvetlenül is meghívhat másokat.
 
-roles-perm-view-audit-log = Auditnapló megtekintése
-    .desc = A moderációs és kezelési műveletek nyilvántartásának megtekintése.
+roles-perm-view-audit-log = Eseménynapló megtekintése
+    .desc = Láthatja a moderálási és kezelési műveletek naplóját.
 
 roles-perm-kick = Tagok kirúgása
-    .desc = Az alattuk lévő tagok eltávolítása. A kirúgott tag újra csatlakozhat.
+    .desc = Eltávolíthatja a nála alacsonyabb rangú tagokat. A kirúgott tag visszatérhet.
 
 roles-perm-ban = Tagok kitiltása
-    .desc = Az alattuk lévő tagok kitiltása, elnémítása és végleges kizárása.
+    .desc = Kitilthatja a nála alacsonyabb rangú tagokat. Nem írhatnak többé, és végleg elveszítik a hozzáférésüket.
 
 roles-perm-manage-messages = Üzenetek kezelése
-    .desc = Az alattuk lévő tagok üzeneteinek elrejtése.
+    .desc = Elrejtheti a nála alacsonyabb rangú tagok üzeneteit.
 
 roles-perm-pin = Üzenetek kitűzése
-    .desc = Üzenetek kitűzése egy csatornában, hogy mindenki lássa.
+    .desc = Kitűzhet üzeneteket a csatornákban, hogy mindenki lássa őket.
+roles-perm-manage-threads = Szálak kezelése
+    .desc = Posztokat zárolhat, és bármelyik poszt címét és címkéit szerkesztheti.
 
-roles-perm-timeout = Tagok időkorlátozása
-    .desc = Az alattuk lévő tagok elnémítása egy időre.
+roles-perm-timeout = Tagok felfüggesztése
+    .desc = Egy időre elnémíthatja a nála alacsonyabb rangú tagokat.
 
 roles-perm-manage-nicknames = Becenevek kezelése
-    .desc = Az alattuk lévő tagok becenevének módosítása.
+    .desc = Módosíthatja a nála alacsonyabb rangú tagok becenevét.
 
 roles-perm-view-channels = Csatornák megtekintése
-    .desc = A csatornák látása és az ott posztoltak olvasása.
+    .desc = Láthatja a csatornákat, és olvashatja a tartalmukat.
 
 roles-perm-send = Üzenetek küldése
-    .desc = Posztolás a csatornákban.
+    .desc = Írhat a csatornákba.
 
-roles-perm-threads = Küldés szálakban
-    .desc = Válaszolás szálakban.
+roles-perm-threads = Üzenetek küldése szálakban
+    .desc = Válaszolhat a szálakban.
 
 roles-perm-attach = Fájlok csatolása
-    .desc = Képek, videók és fájlok megosztása.
+    .desc = Képeket, videókat és fájlokat oszthat meg.
 
 roles-perm-react = Reakciók hozzáadása
-    .desc = Reagálás üzenetekre.
+    .desc = Reagálhat az üzenetekre.
 
 roles-perm-history = Üzenetelőzmények olvasása
-    .desc = Annak elolvasása, ami azelőtt lett posztolva, hogy látták a csatornát.
+    .desc = Olvashatja azokat az üzeneteket is, amelyek a hozzáférése előtt íródtak.
 
 roles-perm-connect = Csatlakozás
-    .desc = Csatlakozás hívásokhoz.
+    .desc = Csatlakozhat a hívásokhoz.
 
 roles-perm-speak = Beszéd
-    .desc = Beszélgetés a hívásokban.
+    .desc = Beszélhet a hívásokban.
 
 roles-perm-video = Videó
-    .desc = Kamera vagy képernyő megosztása a hívásokban.
+    .desc = Megoszthatja a kameráját vagy a képernyőjét a hívásokban.
 
 roles-perm-priority = Elsőbbségi beszélő
-    .desc = Hallhatóvá válás mások beszéde közben is.
+    .desc = Amíg beszél, a többiek lehalkulnak.
 
 roles-perm-mute = Tagok némítása
-    .desc = Az alattuk lévő tagok némítása a hívásokban.
+    .desc = Elnémíthatja a hívásokban a nála alacsonyabb rangú tagokat.
 
 roles-perm-deafen = Tagok süketítése
-    .desc = Az alattuk lévő tagok süketítése a hívásokban.
+    .desc = Süketítheti a hívásokban a nála alacsonyabb rangú tagokat.
 
 roles-perm-move = Tagok áthelyezése
-    .desc = Az alattuk lévő tagok áthelyezése hívások között.
+    .desc = Áthelyezheti a nála alacsonyabb rangú tagokat egyik hívásból a másikba.
 
-roles-perm-mention-everyone = @everyone említése
-    .desc = Mindenki egyszerre értesítése, és bármely rang említése.
+roles-perm-mention-everyone = Az @everyone megemlítése
+    .desc = Egyszerre értesíthet mindenkit, és bármelyik rangot megemlítheti.
 
 roles-perm-change-nickname = Becenév módosítása
-    .desc = Annak megválasztása, hogyan szerepelnek ebben a közösségben.
+    .desc = Megválaszthatja, milyen néven szerepel ebben a közösségben.
 
 roles-group-community = Közösség
 
@@ -111,7 +113,7 @@ roles-private-channel = egy privát csatorna
 
 roles-owner = Tulajdonos
 
-roles-none = Még nincsenek rangok. Hozz létre egyet, hogy jogosultságokat adhass a tagoknak.
+roles-none = Még nincs rang. Hozz létre egyet, hogy jogosultságokat adhass a tagoknak.
 
 roles-unnamed = Névtelen rang
 
@@ -122,15 +124,15 @@ roles-held = { $count ->
 
 roles-held-everyone = minden tag
 
-roles-upgrade-title = Új rangok érhetők el
+roles-upgrade-title = Új rangrendszer érhető el
 
-roles-upgrade-text = @everyone, csatorna- és hangjogosultságok, és törölhető rangok. Minden rang átkerül, és a privát csatornák megtartják, kik olvashatják őket.
+roles-upgrade-text = @everyone, csatornánkénti és hangjogosultságok, törölhető rangok. Minden rang megmarad, és a privát csatornákat továbbra is ugyanazok olvashatják.
 
-roles-upgrade = Váltás
+roles-upgrade = Bekapcsolás
 
 roles-create = Rang létrehozása
 
-roles-lede = A tagok minden általuk birtokolt rang jogosultságait megkapják. Egy rang csak a nála alacsonyabb rangokat kezelheti, ezért a sorrend számít: húzással rendezheted.
+roles-lede = A tagok minden rangjuk jogosultságait megkapják. Egy rang csak a nála alacsonyabbakat kezelheti, ezért számít a sorrend: húzással rendezheted őket.
 
 roles-count = { $max ->
     [one] { $count } / { $max } rang
@@ -139,7 +141,7 @@ roles-count = { $max ->
 
 roles-back = Összes rang
 
-roles-everyone-lede = Amit minden tag birtokol bármely rang előtt. Egy rang hozzáadhat, de soha nem vehet el belőle.
+roles-everyone-lede = Ennyi jogosultsága van minden tagnak, rang nélkül is. A rangok csak hozzáadhatnak ehhez, elvenni nem tudnak belőle.
 
 roles-custom-colour = Egyéni szín
 
@@ -147,17 +149,17 @@ roles-preview-unnamed = új rang
 
 roles-new = Új rang
 
-roles-read-only = Ez a rang a tiednél magasabban vagy azonos szinten van, ezért megtekintheted, de nem módosíthatod.
+roles-read-only = Ez a rang legalább olyan magas, mint a tiéd, ezért csak megnézheted, nem módosíthatod.
 
 roles-name = Rang neve
 
 roles-colour = Rang színe
 
-roles-display-separately = Tagok külön megjelenítése
-    .desc = A tagok listázása a rang neve alatt a taglistában.
+roles-display-separately = Tagok külön csoportban
+    .desc = A taglistán a rang neve alatt jelennek meg a tagjai.
 
-roles-mentionable = Bárki említheti ezt a rangot
-    .desc = Különben csak az @everyone-t említeni tudó tagok értesíthetik.
+roles-mentionable = Bárki megemlítheti ezt a rangot
+    .desc = Ha ki van kapcsolva, csak azok értesíthetik, akik az @everyone-t is megemlíthetik.
 
 roles-access = Hozzáférés
 
@@ -165,15 +167,15 @@ roles-access-every-channel = Minden csatorna
 
 roles-access-only = Csak #{ $channel }
 
-roles-access-hint = A privát csatornára korlátozott rang a csatorna hozzáférési listája: a birtoklása teszi lehetővé az olvasást. Ez a rang létrehozása után nem módosítható.
+roles-access-hint = Ha egy rang egyetlen privát csatornához tartozik, azzal lehet bejutni: a csatornát csak az olvashatja, akinek ez a rangja megvan. Ez a rang létrehozása után már nem módosítható.
 
-roles-access-scoped = Csak #{ $channel }. Ennek a rangnak a birtoklása teszi lehetővé annak a csatornának az olvasását.
+roles-access-scoped = Csak #{ $channel }. A csatornát az olvashatja, akinek megvan ez a rangja.
 
 roles-access-everywhere = Minden csatorna.
 
-roles-permissions-lede = Csak olyan jogosultságokat kapcsolhatsz be, amelyekkel te magad is rendelkezel.
+roles-permissions-lede = Csak olyan jogosultságot kapcsolhatsz be, amely neked is megvan.
 
-roles-all-hold = Mindenki birtokolja már ezt a rangot.
+roles-all-hold = Már mindenkinek megvan ez a rang.
 
 roles-no-matches = Nincs találat.
 
@@ -183,11 +185,11 @@ roles-adding = Hozzáadás...
 
 roles-add = Hozzáadás
 
-roles-add-count = Hozzáadás: { $count }
+roles-add-count = Hozzáadás ({ $count })
 
-roles-nobody = Még senki sem birtokolja ezt a rangot.
+roles-nobody = Még senkinek sincs meg ez a rang.
 
-roles-remove = Eltávolítás a rangból
+roles-remove = Rang elvétele
 
 roles-members = Tagok
 
@@ -202,19 +204,19 @@ roles-this-role = ez a rang
 roles-delete-title = Rang törlése
 
 roles-delete-text = { $holders ->
-    [0] Törlöd a(z) { $name } rangot? Ez nem vonható vissza.
-    [one] Törlöd a(z) { $name } rangot? A birtokló tag elveszíti a jogosultságait. Ez nem vonható vissza.
-   *[other] Törlöd a(z) { $name } rangot? A birtokló { $holders } tag elveszíti a jogosultságait. Ez nem vonható vissza.
+    [0] Törlöd ezt a rangot: { $name }? Ez nem vonható vissza.
+    [one] Törlöd ezt a rangot: { $name }? Akinek megvan, elveszíti a vele járó jogosultságokat. Ez nem vonható vissza.
+   *[other] Törlöd ezt a rangot: { $name }? Most { $holders } tagnak van meg, ők elveszítik a vele járó jogosultságokat. Ez nem vonható vissza.
 }
 
-roles-switch-title = Váltás az új rangokra
+roles-switch-title = Áttérés az új rangokra
 
-roles-switch-text = Hozzáadja az @everyone-t, a csatornajogosultságokat és a rangtörlést. Minden rang átkerül. A Vector régebbi verzióját használó tagok megtartják a váltás előtti rangokat, és a későbbi változásokat nem látják a frissítésig.
+roles-switch-text = Bevezeti az @everyone-t, a csatornánkénti jogosultságokat és a rangok törlését. Minden rang megmarad. Akik régebbi Vectort használnak, azoknál a váltás előtti rangok maradnak érvényben, és a későbbi változásokat csak frissítés után látják.
 
-roles-switch = Váltás
+roles-switch = Bekapcsolás
 
-roles-name-required = A rangnak nevet kell adni
+roles-name-required = Adj nevet a rangnak
 
-roles-change-failed = A rangokat nem sikerült módosítani
+roles-change-failed = Nem sikerült módosítani a rangokat
 
-roles-holders-failed = Nem sikerült módosítani, kik birtokolják ezt a rangot
+roles-holders-failed = Nem sikerült módosítani, kinek van meg ez a rang

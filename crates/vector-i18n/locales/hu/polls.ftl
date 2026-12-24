@@ -6,7 +6,7 @@ poll-create = Szavazás létrehozása
 
 poll-question = Kérdés
 
-poll-question-placeholder = Tegyél fel egy kérdést...
+poll-question-placeholder = Mit szeretnél kérdezni?
 
 poll-answers = Válaszok
 
@@ -16,7 +16,7 @@ poll-add-answer = Válasz hozzáadása
 
 poll-remove-answer = { $number }. válasz eltávolítása
 
-poll-multiple = Több válasz engedélyezése
+poll-multiple = Több válasz is adható
 
 poll-multiple-desc = A tagok több választ is megjelölhetnek
 
@@ -27,13 +27,13 @@ poll-days = { $days ->
    *[other] { $days } nap
 }
 
-poll-no-end = Nincs vége
+poll-no-end = Nincs lejárat
 
 poll-visible-note = A tagok láthatják, ki mire szavazott.
 
-poll-post = Szavazás közzététele
+poll-post = Szavazás indítása
 
-poll-posting = Közzététel...
+poll-posting = Indítás...
 
 poll-needs-two = A szavazáshoz kérdés és legalább két válasz kell.
 
@@ -52,17 +52,17 @@ poll-see-voters = Szavazók megtekintése
 
 poll-no-voters = Még nincs szavazat
 
-poll-voting = Szavazás...
+poll-voting = Szavazat küldése...
 
 poll-ended = Lezárult
 
 poll-ends-in = Lezárul: { $span } múlva
 
-poll-select-one = Válassz egy választ
+poll-select-one = Válassz egyet
 
-poll-select-many = Válassz egy vagy több választ
+poll-select-many = Válassz egyet vagy többet
 
-poll-already-voted = Már szavaztál ebben a szavazásban
+poll-already-voted = Itt már szavaztál
 
 poll-closed = Ez a szavazás lezárult
 
@@ -70,4 +70,4 @@ poll-pick-first = Előbb válassz egy választ
 
 poll-vote-denied = Ebben a csatornában nem szavazhatsz
 
-poll-missing = Ez a szavazás már nincs itt
+poll-missing = Ez a szavazás már nem létezik

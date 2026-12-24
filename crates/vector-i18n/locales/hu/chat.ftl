@@ -22,11 +22,11 @@ typing-strip = { $count ->
 
 hidden-blocked = Letiltott üzenet
 
-hidden-unauthorized = Jogosulatlan feladó
+hidden-unauthorized = Jogosulatlan üzenet
 
-hidden-no-send = Olyan helyen posztolt, ahová nem küldhet
+hidden-no-send = Olyan helyre írt, ahová nem írhat
 
-hidden-timed-out = Időkorlátozás alatt küldve
+hidden-timed-out = Felfüggesztés alatt küldte
 
 hidden-blocked-run = { $count ->
     [one] { $count } letiltott üzenet
@@ -37,9 +37,9 @@ hidden-hide = { $what } · Elrejtés
 
 system-left = <b>{ $name }</b> kilépett
 
-system-joined = <b>{ $name }</b> csatlakozott
+system-joined = <b>{ $name }</b> belépett
 
-system-joined-via = <b>{ $name }</b> csatlakozott ezen át: { $link }
+system-joined-via = <b>{ $name }</b> belépett · Meghívó: { $link }
 
 system-removed = <b>{ $name }</b> el lett távolítva
 
@@ -54,35 +54,43 @@ system-wallpaper-removed = { $count ->
 }
 
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> módosította a kitűzötteket
-   *[other] <b>{ $name }</b> { $count } alkalommal módosította a kitűzötteket
+    [one] <b>{ $name }</b> módosította a kitűzött üzeneteket
+   *[other] <b>{ $name }</b> { $count } alkalommal módosította a kitűzött üzeneteket
+}
+system-hide-title = { $count ->
+    [one] Elrejted ezt a rendszerüzenetet?
+   *[other] Elrejtesz { $count } rendszerüzenetet?
+}
+system-hide-text = { $count ->
+    [one] Ezzel a közösségben mindenki elől végleg elrejted ezt a rendszerüzenetet. Ez nem vonható vissza.
+   *[other] Ezzel a közösségben mindenki elől végleg elrejted ezeket a rendszerüzeneteket. Ez nem vonható vissza.
 }
 
-system-timer-set = <b>{ $name }</b> beállította az önmegsemmisítő időzítőt erre: { $duration }
+system-timer-set = <b>{ $name }</b> beállította az önmegsemmisítő időzítőt: { $duration }
 
 system-timer-off = <b>{ $name }</b> kikapcsolta az önmegsemmisítő időzítőt
 
-system-via-tip = { $name } meghívó linkje
+system-via-tip = Meghívólink – { $name }
 
-compose-lock-blocked = Oldd fel a tiltást az üzenetküldéshez
+compose-lock-blocked = Oldd fel a letiltást, ha írni szeretnél neki
 
-compose-lock-dissolved = Ez a közösség fel lett oszlatva.
+compose-lock-dissolved = Ez a közösség megszűnt.
 
-compose-lock-no-permission = Ebben a csatornában nem küldhetsz üzenetet
+compose-lock-no-permission = Ebbe a csatornába nem írhatsz
 
-compose-lock-key-pending = A posztoláshoz szükséges kulcsod úton van
+compose-lock-key-pending = Már úton van a kulcs, amellyel ide írhatsz
 
-compose-lock-timed-out = Időkorlátozás alatt vagy eddig: { $until }
+compose-lock-timed-out = Fel vagy függesztve eddig: { $until }
 
-chat-end-blocked = Letiltva: nem kapsz új üzeneteket tőle
+chat-end-blocked = Letiltva: nem kapsz tőle új üzeneteket
 
-chat-end-dissolved = Ezt a közösséget a tulajdonos feloszlatta.
+chat-end-dissolved = A tulajdonos megszüntette ezt a közösséget.
 
-chat-end-dissolved-named = A(z) { $name } közösséget a tulajdonos feloszlatta.
+chat-end-dissolved-named = A tulajdonos megszüntette ezt a közösséget: { $name }.
 
 wallpaper-remove-title = Eltávolítod a háttérképet?
 
-wallpaper-remove-text = Ez eltávolítja a háttérképet, és visszaáll az alapértelmezett témára. A változás szinkronizálódik a partnereddel és a többi eszközöddel.
+wallpaper-remove-text = Eltávolítja a háttérképet, és visszaállítja az alapértelmezett témát. A változás a beszélgetőpartnerednél és a többi eszközödön is megjelenik.
 
 wallpaper-uploading = Feltöltés…
 
@@ -90,7 +98,7 @@ wallpaper-uploading-percent = Feltöltés… { $percent }%
 
 block-user-title = Felhasználó letiltása
 
-block-user-text = Biztosan letiltod ezt a felhasználót? Többé nem kapsz tőle közvetlen üzeneteket.
+block-user-text = Biztosan letiltod ezt a felhasználót? Többé nem kapsz tőle közvetlen üzenetet.
 
 chat-notify-failed = Értesítési beállítások
 
@@ -100,41 +108,43 @@ unread-jump-syncing = Szinkronizálás…
 
 unread-jump-syncing-percent = Szinkronizálás… { $percent }%
 
-unread-jump-unreachable = Az első olvasatlan üzenet nem érhető el.
+unread-jump-unreachable = Nem sikerült eljutni az első olvasatlan üzenetig.
 
 emoji-unavailable-title = Az emoji nem érhető el
 
-emoji-unavailable-text = Ezt az emojit nem sikerült betölteni (a gazda lehet offline, vagy a fájl el lett távolítva).
+emoji-unavailable-text = Nem sikerült betölteni ezt az emojit (lehet, hogy a tárhelye nem érhető el, vagy a fájlt törölték).
 
-emoji-unavailable-why = Ezt az emojit nem sikerült betölteni ({ $why }).
+emoji-unavailable-why = Nem sikerült betölteni ezt az emojit ({ $why }).
 
 block-user-done = Felhasználó letiltva
 
-unblock-user-done = Felhasználó tiltása feloldva
+unblock-user-done = Letiltás feloldva
 
-unblock-user-title = Felhasználó tiltásának feloldása
+unblock-user-title = Letiltás feloldása
 
-unblock-user-text = Biztosan feloldod { $name } tiltását?
+unblock-user-text = Biztosan feloldod a letiltását? { $name }
 
-request-accept-failed = Az elfogadás nem sikerült
+request-accept-failed = Nem sikerült elfogadni
 
-wallpaper-remove-failed = A háttérkép nem lett eltávolítva
+wallpaper-remove-failed = Nem sikerült eltávolítani a háttérképet
+self-destruct-share-failed = Nem változott az önmegsemmisítő időzítő
+self-destruct-unshared = { $name } legújabb üzenete nem tűnik el magától. Lehet, hogy az alkalmazása még nem osztja meg az időzítőt.
 
 wallpaper-processing = Kép feldolgozása...
 
-wallpaper-bad-image = Ezt a képet nem lehet használni
+wallpaper-bad-image = Ez a kép nem használható
 
 wallpaper-edit-mode = A szerkesztési mód be van kapcsolva.
 
-wallpaper-static-title = Csak statikus háttérképek
+wallpaper-static-title = Csak állókép lehet
 
-wallpaper-static-text = A Vector háttérképei nem animáltak. A képed első képkockáját használjuk helyette.
+wallpaper-static-text = A Vector háttérképei nem mozognak, ezért a képed első képkockáját használjuk.
 
 wallpaper-hidden-title = Háttérkép
 
-wallpaper-hidden-text = A háttérképed be van állítva. Ha látni szeretnéd, kapcsold be: <b>Beállítások → Megjelenés → Háttérkép</b>.
+wallpaper-hidden-text = A háttérképed be van állítva. Hogy lásd is, kapcsold be itt: <b>Beállítások → Megjelenítés → Háttérkép</b>.
 
-wallpaper-not-sent = A háttérkép nem lett elküldve
+wallpaper-not-sent = Nem sikerült elküldeni a háttérképet
 
 chat-notes = Jegyzetek
 
@@ -194,7 +204,7 @@ day-divider = <b>{ $day }</b>, { $time }
 
 history-loading = Régebbi üzenetek betöltése…
 
-history-failed = A régebbi üzeneteket nem sikerült betölteni
+history-failed = Nem sikerült betölteni a régebbi üzeneteket
 
 history-retry = Újra
 
@@ -202,25 +212,25 @@ chat-unread-divider = Új
 
 chat-start-channel-title = Üdv itt: #{ $name }
 
-chat-start-channel = Ez a csatorna kezdete.
+chat-start-channel = Itt kezdődik a csatorna.
 
-chat-start-channel-alone = Ez a csatorna legeslegeleje, köszönj be! 👋
+chat-start-channel-alone = Itt kezdődik a csatorna, köszönj be! 👋
 
-chat-start-limited = Ez az előzményeid kezdete.
+chat-start-limited = Itt kezdődnek az előzményeid.
 
-chat-start-notes = Ez a jegyzeteid kezdete.
+chat-start-notes = Itt kezdődnek a jegyzeteid.
 
-chat-start-dm = Ez a beszélgetésetek kezdete.
+chat-start-dm = Itt kezdődik a beszélgetésetek.
 
-unread-jump-lots = Rengeteg olvasatlan előzmény: folytatod a betöltést?
+unread-jump-lots = Rengeteg olvasatlan üzenet van. Betöltsük a többit is?
 
 unread-jump-count = { NUMBER($count) }+ új üzenet
 
 request-title = Üzenetkérés
 
-request-load-pictures = Fogadd el a média és a profil betöltéséhez
+request-load-pictures = Fogadd el, hogy betöltődjön a profil és a média
 
-request-load = Fogadd el a média betöltéséhez
+request-load = Fogadd el, hogy betöltődjön a média
 
 request-block = Letiltás
 
@@ -234,28 +244,28 @@ emoji-why-invalid = Érvénytelen kép
 
 emoji-why-too-large = A kép túl nagy
 
-emoji-why-no-cache = Nincs gyorsítótár-könyvtár
+emoji-why-no-cache = Nincs gyorsítótármappa
 
-emoji-why-bad-url = Érvénytelen emoji URL
+emoji-why-bad-url = Érvénytelen emoji-URL
 
-emoji-why-integrity = A kép nem felelt meg az integritásellenőrzésen
+emoji-why-integrity = A kép sérült vagy módosult
 
 wallpaper-blur = Elmosás
 
 wallpaper-brightness = Fényerő
 
-react-by-1 = reagált: { $a }
+react-by-1 = { $a } reakciója
 
-react-by-2 = reagált: { $a } és { $b }
+react-by-2 = { $a } és { $b } reakciója
 
-react-by-3 = reagált: { $a }, { $b } és { $c }
+react-by-3 = { $a }, { $b } és { $c } reakciója
 
 react-by-more = { $count ->
-    [one] reagált: { $a }, { $b }, { $c } és { $count } másik
-   *[other] reagált: { $a }, { $b }, { $c } és { $count } másik
+    [one] { $a }, { $b }, { $c } és még { $count } ember reakciója
+   *[other] { $a }, { $b }, { $c } és még { $count } ember reakciója
 }
 
-react-details = Jobb kattintás a részletekhez
+react-details = Részletek: jobb kattintás
 
 jump-present = Ugrás a legújabbra
 
@@ -266,4 +276,4 @@ jump-new = { $count ->
 
 jump-new-many = 99+ új üzenet
 
-share-choose-chat = Válaszd ki a csevegést, ahová továbbítod
+share-choose-chat = Válaszd ki, melyik csevegésbe továbbítod

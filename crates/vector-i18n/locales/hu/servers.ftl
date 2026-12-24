@@ -1,20 +1,20 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = A Vector mostanában nem érte el ezt a szervert. A feltöltések máshová irányulnak, amíg újra nem válaszol.
+server-notice-offline = A Vector az utóbbi időben nem érte el ezt a szervert. Amíg nem válaszol újra, máshová tölt fel.
 
-server-notice-maxed = A szerver egyik kerete elfogyott. A feltöltések máshová irányulnak, amíg fel nem szabadul.
+server-notice-maxed = Betelt a kereted ezen a szerveren. Amíg fel nem szabadul, a Vector máshová tölt fel.
 
 server-notice-no-access = Ez a szerver nem fogad feltöltést a fiókodtól.
 
-server-notice-disabled = Letiltva — a feltöltések nem ide irányulnak.
+server-notice-disabled = Kikapcsolva, ide nem töltünk fel semmit.
 
 server-remove = Eltávolítás
 
-server-add-failed = A szerver hozzáadása nem sikerült
+server-add-failed = Nem sikerült hozzáadni a szervert
 
-server-disable = Letiltás
+server-disable = Kikapcsolás
 
-server-enable = Engedélyezés
+server-enable = Bekapcsolás
 
 server-latency = Késleltetés
 
@@ -42,7 +42,7 @@ server-meter-of = / { $size }
 
 server-accepts-up-to = Legfeljebb { $size } méretű fájlokat fogad.
 
-server-no-access = Nincs hozzáférés
+server-no-access = Nincs hozzáférésed
 
 server-member = Tag
 
@@ -59,17 +59,17 @@ server-files = { $count ->
 
 server-today = Ma
 
-server-resets = nullázódik 00:00-kor (UTC)
+server-resets = 00:00-kor (UTC) újraindul
 
-server-caps-title = Amit megtanultunk
+server-caps-title = Amit eddig megtudtunk
 
-server-caps-blurb = Ez a szerver nem árulja el, mit fogad el, ezért a Vector küldés közben tanul: típusonként a legnagyobb elfogadott fájlt, és az elutasított típusokat. A feltöltések automatikusan a legalkalmasabb szerverre kerülnek.
+server-caps-blurb = Ez a szerver nem árulja el, mit fogad el, ezért a Vector a küldéseidből tanul: megjegyzi a típusonként eddig elfogadott legnagyobb fájlt, és azt is, milyen típusokat utasított el. A feltöltés automatikusan a legmegfelelőbb szerverre kerül.
 
 server-caps-loading = Betöltés…
 
-server-caps-error = A képességadatokat nem sikerült betölteni.
+server-caps-error = Nem sikerült betölteni a szerver adatait.
 
-server-caps-none = Még nincsenek képességadatok. A Vector fájlküldés közben tanulja meg az egyes szerverek fájltípus- és méretkorlátait.
+server-caps-none = Még nincs adat. A Vector a fájlküldéseidből tanulja meg, milyen típusú és méretű fájlokat fogadnak az egyes szerverek.
 
 server-caps-accepts = Elfogad
 
@@ -78,14 +78,14 @@ server-caps-limited = Méretkorlátos
 server-caps-rejects = Elutasít
 
 server-cap-encrypted = Titkosított
-    .tip = Titkosított csevegési adatokkal tesztelve
+    .tip = Titkosított csevegési adatokkal kipróbálva
 
 server-cap-public = Nyilvános
-    .tip = Nyilvános feltöltésekkel tesztelve (avatar, banner stb.)
+    .tip = Nyilvános feltöltésekkel kipróbálva (profilkép, szalagkép stb.)
 
 server-cap-max = max. { $size }
 
-server-cap-rejects-from = elutasít ≥ { $size } felett
+server-cap-rejects-from = { $size } felett elutasít
 
 server-exists = A szerver már létezik
 

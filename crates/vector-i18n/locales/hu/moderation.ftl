@@ -27,17 +27,17 @@ moderation-ago-days = { $count } n
 moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) } é
 
 moderation-raid = { $count ->
-    [one] Raid: { $count } fiók megjelölve.
-   *[other] Raid: { $count } fiók megjelölve.
+    [one] Raid: { $count } gyanús fiók.
+   *[other] Raid: { $count } gyanús fiók.
 }
 
-moderation-raid-cohort = { $count } ezt posztolta: „{ $sample }”.
+moderation-raid-cohort = { $count } fiók ezt írta: „{ $sample }”.
 
-moderation-raid-burst = { $count } csatlakozott egymástól { $span } távolságon belül.
+moderation-raid-burst = { $count } fiók szinte egyszerre lépett be. Időtartam: { $span }.
 
-moderation-raid-unticked = Kijelölés nélkül indulnak, vagyis ők lesznek eltávolítva.
+moderation-raid-unticked = Az ő jelölőnégyzetük üres, vagyis őket fogod eltávolítani.
 
-moderation-publishing = Közzététel. Hagyd nyitva, amíg be nem fejeződik.
+moderation-publishing = Közzététel folyamatban. Ne zárd be, amíg be nem fejeződik.
 
 moderation-stat-members = Tagok
 
@@ -45,17 +45,17 @@ moderation-stat-trusted = Megbízható
 
 moderation-stat-staff = Stáb
 
-moderation-stat-flagged = Megjelölt
+moderation-stat-flagged = Gyanús
 
 moderation-filter-all = Mindenki
 
-moderation-filter-removing = Eltávolítandó
+moderation-filter-removing = Eltávolítandók
 
-moderation-filter-staying = Marad
+moderation-filter-staying = Maradók
 
-moderation-kept-note = Alapból mindenki marad. Vedd ki valakinek a jelölését, hogy a következő forgatáskor kizárd.
+moderation-kept-note = Alapból mindenki marad. Akinél kiveszed a pipát, az a következő kulcscserénél kikerül.
 
-moderation-no-match = Nincs egyező tag.
+moderation-no-match = Nincs ilyen tag.
 
 moderation-protected = Védett
 
@@ -67,11 +67,11 @@ moderation-badge-staff = Stáb
 
 moderation-badge-regular = Törzstag
 
-moderation-badge-check = Ellenőrizd
+moderation-badge-check = Nézd meg
 
-moderation-meta-here = itt <b>{ $age }</b>
+moderation-meta-here = itt van: <b>{ $age }</b>
 
-moderation-meta-age-unknown = ismeretlen kor
+moderation-meta-age-unknown = nem tudni, mióta van itt
 
 moderation-meta-messages = { $count ->
     [one] <b>{ $count }</b> üz.
@@ -80,102 +80,102 @@ moderation-meta-messages = { $count ->
 
 moderation-meta-distinct = <b>{ $count }</b> különböző
 
-moderation-meta-via = ezen át: { $label }
+moderation-meta-via = meghívó: { $label }
 
 moderation-staying = <b>{ $count }</b> marad
 
-moderation-removing = <b>{ $count }</b> eltávolítva
+moderation-removing = <b>{ $count }</b> eltávolítandó
 
-moderation-banlist = tiltólista { $count }/{ $max }
+moderation-banlist = kitiltások: { $count }/{ $max }
 
 moderation-revoke = { $count ->
     [one] { $count } meghívó visszavonása
    *[other] { $count } meghívó visszavonása
 }
 
-moderation-no-invites = Nincsenek meghívó linkek
+moderation-no-invites = Nincs meghívólink
 
-moderation-remove-rotate = { $count } eltávolítása és forgatás
+moderation-remove-rotate = Eltávolítás és kulcscsere ({ $count })
 
-moderation-rotate = Kulcsok forgatása
+moderation-rotate = Kulcscsere
 
-moderation-ban-rotate-count = { $count } kitiltása és forgatás
+moderation-ban-rotate-count = Kitiltás és kulcscsere ({ $count })
 
-moderation-ban-rotate = Kitiltás és forgatás
+moderation-ban-rotate = Kitiltás és kulcscsere
 
 moderation-banlist-full = { $room ->
-    [one] A tiltólista { $max } tételt tárol; csak { $room } hely szabad. Inkább forgass: annak nincs felső határa.
-   *[other] A tiltólista { $max } tételt tárol; csak { $room } hely szabad. Inkább forgass: annak nincs felső határa.
+    [one] A kitiltások listáján legfeljebb { $max } név lehet, és már csak { $room } hely szabad. Inkább cserélj kulcsot, annak nincs korlátja.
+   *[other] A kitiltások listáján legfeljebb { $max } név lehet, és már csak { $room } hely szabad. Inkább cserélj kulcsot, annak nincs korlátja.
 }
 
-moderation-revoke-title = Minden meghívó link visszavonása
+moderation-revoke-title = Összes meghívólink visszavonása
 
 moderation-revoke-text = { $count ->
-    [one] Visszavonod a nyilvános meghívó linket? Aki birtokolja, többé nem csatlakozhat. A meglévő tagokat nem érinti.
-   *[other] Visszavonod mind a(z) { $count } nyilvános meghívó linket? Aki birtokol egyet, többé nem csatlakozhat. A meglévő tagokat nem érinti.
+    [one] Visszavonod a nyilvános meghívólinket? Utána már senki sem léphet be vele. A mostani tagokat ez nem érinti.
+   *[other] Visszavonod az összes nyilvános meghívólinket ({ $count })? Utána már senki sem léphet be velük. A mostani tagokat ez nem érinti.
 }
 
-moderation-remove-title = Tagok eltávolítása és forgatás
+moderation-remove-title = Tagok eltávolítása és kulcscsere
 
 moderation-remove-text = { $count ->
-    [one] Eltávolítasz { $count } tagot a közösségből, majd új korszakot hozol létre, amelyet csak a megmaradó { $kept } tag követhet. Lekerül mindenki taglistájáról és elveszíti a hozzáférését, kitiltás nélkül.
-   *[other] Eltávolítasz { $count } tagot a közösségből, majd új korszakot hozol létre, amelyet csak a megmaradó { $kept } tag követhet. Lekerülnek mindenki taglistájáról és elveszítik a hozzáférésüket, kitiltás nélkül.
+    [one] { $count } tagot eltávolítasz a közösségből, majd új kulcs készül, amelyet csak a megmaradó { $kept } tag kap meg. Az eltávolított tag mindenkinél lekerül a taglistáról, és elveszíti a hozzáférését, de nem lesz kitiltva.
+   *[other] { $count } tagot eltávolítasz a közösségből, majd új kulcs készül, amelyet csak a megmaradó { $kept } tag kap meg. Az eltávolított tagok mindenkinél lekerülnek a taglistáról, és elveszítik a hozzáférésüket, de nem lesznek kitiltva.
 }
 
-moderation-remove-slow = Ez tagonként egy eltávolítást tesz közzé, így { $count } eltávolítása eltart egy ideig.
+moderation-remove-slow = Minden eltávolítást külön kell közzétenni, ezért ez ennyi tagnál ({ $count }) eltart egy ideig.
 
-moderation-rotate-title = Kulcsok forgatása
+moderation-rotate-title = Kulcscsere
 
-moderation-rotate-text = Új korszakot hoz létre mindenkinek, aki jelenleg a közösségben van. Akkor használd, ha egy meghívó link kiszivárgott, de a tagok mind valódiak.
+moderation-rotate-text = Új kulcsot készít mindenkinek, aki most a közösség tagja. Akkor hasznos, ha kiszivárgott egy meghívólink, de a tagok mind valódiak.
 
 moderation-links-live = { $count ->
-    [one] 1 meghívó link még él. Aki birtokolja, közvetlenül utána újra csatlakozhat. Előbb vond vissza.
-   *[other] { $count } meghívó link még él. Aki birtokol egyet, közvetlenül utána újra csatlakozhat. Előbb vond vissza őket.
+    [one] 1 meghívólink még működik. Akinél megvan, ezután rögtön visszaléphet. Előbb vond vissza.
+   *[other] { $count } meghívólink még működik. Akinél megvan valamelyik, ezután rögtön visszaléphet. Előbb vond vissza őket.
 }
 
-moderation-ban-title = Kitiltás és forgatás
+moderation-ban-title = Kitiltás és kulcscsere
 
 moderation-ban-text = { $count ->
-    [one] Kitiltasz { $count } tagot, és elforgatod körülötte a kulcsokat. Felkerül a tiltólistára, minden rangját elveszíti, és a feloldásáig nem csatlakozhat újra.
-   *[other] Kitiltasz { $count } tagot, és elforgatod körülöttük a kulcsokat. Felkerülnek a tiltólistára, minden rangjukat elveszítik, és a feloldásukig nem csatlakozhatnak újra.
+    [one] { $count } tagot kitiltasz, és lecseréled a kulcsokat. Felkerül a kitiltottak listájára, elveszíti a rangjait, és csak a kitiltás feloldása után térhet vissza.
+   *[other] { $count } tagot kitiltasz, és lecseréled a kulcsokat. Felkerülnek a kitiltottak listájára, elveszítik a rangjaikat, és csak a kitiltás feloldása után térhetnek vissza.
 }
 
-moderation-revoking = Meghívó linkek visszavonása…
+moderation-revoking = Meghívólinkek visszavonása…
 
 moderation-revoked = { $count ->
-    [one] { $count } meghívó link visszavonva
-   *[other] { $count } meghívó link visszavonva
+    [one] { $count } meghívólink visszavonva
+   *[other] { $count } meghívólink visszavonva
 }
 
-moderation-revoked-some = { $count } visszavonva, { $failed } sikertelen
+moderation-revoked-some = Visszavonva: { $count }, sikertelen: { $failed }
 
-moderation-revoke-failed = A visszavonás nem sikerült
+moderation-revoke-failed = Nem sikerült visszavonni
 
-moderation-banning = { $count } kitiltása…
+moderation-banning = Kitiltás ({ $count })…
 
 moderation-removing-progress = Eltávolítás { $done }/{ $total }
 
-moderation-removing-percent = { $percent }% — hagyd nyitva, amíg be nem fejeződik.
+moderation-removing-percent = { $percent }% – ne zárd be, amíg be nem fejeződik.
 
-moderation-rotating = Kulcsok forgatása…
+moderation-rotating = Kulcscsere…
 
-moderation-banned = { $count } kitiltva és elforgatva.
+moderation-banned = Kitiltva: { $count }. A kulcscsere kész.
 
-moderation-removed = { $count } eltávolítva és elforgatva.
+moderation-removed = Eltávolítva: { $count }. A kulcscsere kész.
 
-moderation-removed-refused = { $count } eltávolítva és elforgatva. { $refused } elutasította.
+moderation-removed-refused = Eltávolítva: { $count }. A kulcscsere kész. Elutasítva: { $refused }.
 
-moderation-rotated = Kulcsok elforgatva.
+moderation-rotated = A kulcscsere kész.
 
-moderation-ban-failed = A kitiltás nem sikerült
+moderation-ban-failed = Nem sikerült kitiltani
 
-moderation-ban-unrotated = Kitiltva, de a kulcsok NEM lettek elforgatva
+moderation-ban-unrotated = Ki vannak tiltva, de a kulcscsere NEM sikerült
 
 moderation-ban-unrotated-text = { $count ->
-    [one] A(z) { $count } fiók ki van tiltva, és nem posztolhat. Még birtokolja a jelenlegi kulcsot, és OLVASHAT, amíg a forgatás meg nem történik. A befejezéshez használd a Kulcsok forgatása lehetőséget.
-   *[other] A(z) { $count } fiók ki van tiltva, és nem posztolhat. Még birtokolják a jelenlegi kulcsot, és OLVASHATNAK, amíg a forgatás meg nem történik. A befejezéshez használd a Kulcsok forgatása lehetőséget.
+    [one] { $count } fiókot kitiltottál, és már nem írhat. A mostani kulcs viszont még megvan nála, így a kulcscseréig továbbra is OLVASHAT. A befejezéshez válaszd a „Kulcscsere” lehetőséget.
+   *[other] { $count } fiókot kitiltottál, és már nem írhatnak. A mostani kulcs viszont még megvan náluk, így a kulcscseréig továbbra is OLVASHATNAK. A befejezéshez válaszd a „Kulcscsere” lehetőséget.
 }
 
-moderation-remove-failed = Az eltávolítást nem sikerült befejezni
+moderation-remove-failed = Nem sikerült befejezni az eltávolítást
 
-moderation-no-data = Nincs moderációs adat.
+moderation-no-data = Nincs moderálási adat.

@@ -10,27 +10,29 @@ packs-emoji-rename = Emoji átnevezése
 
 packs-emoji-delete = Emoji törlése
 
-packs-remove-failed = A csomag eltávolítása nem sikerült
+packs-remove-failed = Nem sikerült eltávolítani a csomagot
 
-packs-add-failed = A csomag hozzáadása nem sikerült
+packs-add-failed = Nem sikerült hozzáadni a csomagot
 
-packs-equipped = Csomag felszerelve
+packs-equipped = Csomag hozzáadva
 
-packs-full-title = A csomaghelyek megteltek!
+packs-full-title = Nincs több hely csomagoknak!
 
-packs-full-text = A Vector legfeljebb { $max } felszerelt csomagot támogat. Távolíts el egyet egy másik hozzáadásához.
+packs-full-text = A Vectorban egyszerre legfeljebb { $max } csomagot használhatsz. Távolíts el egyet, hogy másikat adhass hozzá.
 
-packs-full-hint = Előbb távolíts el egy csomagot.
+packs-full-hint = Előbb távolíts el egyet.
 
 packs-name-placeholder = Csomag neve
 
 packs-save = Csomag mentése
 
 packs-upload = Emoji feltöltése
+packs-upload-drop = vagy húzz ide fájlokat, mappát vagy ZIP-et
+packs-upload-many = több képet vagy egy ZIP-et is választhatsz
 
-packs-upload-full = Elérted a maximumot: { $max }
+packs-upload-full = Elérted a maximumot ({ $max })
 
-packs-icon-gone = Ez a csomagikon már nem érhető el (lehet, hogy törölték).
+packs-icon-gone = A csomag ikonja már nem érhető el (lehet, hogy törölték).
 
 packs-emoji-gone = Ez az emoji már nem érhető el (lehet, hogy törölték).
 
@@ -48,80 +50,80 @@ packs-delete = Törlés
 
 packs-name-title = Nevezd el ezt az emojit
 
-packs-shortcode-rules = Csak betűk, számok és alsóvonás.
+packs-shortcode-rules = Csak betűk, számok és alulvonás.
 
 packs-name-progress = { $done } / { $total }
 
-packs-shortcode-used = A(z) :{ $shortcode }: már használatban van ebben a csomagban.
+packs-shortcode-used = Ebben a csomagban már van ilyen: :{ $shortcode }:
 
-packs-shortcode-taken = Hoppá! A név már foglalt!
+packs-shortcode-taken = Hoppá, ez a név már foglalt!
 
-packs-shortcode-taken-text = A(z) :{ $shortcode }: már egy másik emoji neve ebben a csomagban. Válassz másik nevet.
+packs-shortcode-taken-text = Ebben a csomagban már egy másik emojié ez a név: :{ $shortcode }: Válassz másikat.
 
-packs-shortcode-taken-title = Ismétlődő rövidkód.
+packs-shortcode-taken-title = Ismétlődő név.
 
-packs-crop-failed = Hoppá! Nem sikerült megvágni!
+packs-crop-failed = Hoppá, nem sikerült kivágni!
 
-packs-too-big = Hoppá! A fájlméret túl nagy!
+packs-too-big = Hoppá, túl nagy a fájl!
 
-packs-too-big-text = Ezt a képet nem sikerült 256 KB alá zsugorítani. Próbálj kisebbet vagy egyszerűbbet.
+packs-too-big-text = Ezt a képet nem sikerült 256 KB alá kicsinyíteni. Próbálj egy kisebbet vagy egyszerűbbet.
 
-packs-crop-too-big = Hoppá! Vágás után túl nagy!
+packs-crop-too-big = Hoppá, kivágás után túl nagy!
 
-packs-crop-too-big-text = A négyzetre vágás újrakódolta a képet a 256 KB-os korlát fölé. Próbálj már négyzet alakú változatot, vagy zsugorítsd kicsit hozzáadás előtt.
+packs-crop-too-big-text = A négyzetre vágott kép túllépte a 256 KB-os korlátot. Válassz olyat, amely eleve négyzetes, vagy kicsinyítsd le egy kicsit, mielőtt hozzáadod.
 
-packs-crop-too-big-title = A vágás túllépte a korlátot.
+packs-crop-too-big-title = Kivágás után túl nagy.
 
-packs-bad-format = Hoppá! Nem támogatott formátum!
+packs-bad-format = Hoppá, ez a formátum nem használható!
 
 packs-bad-format-text = Használj PNG, JPG, GIF vagy WebP formátumot.
 
-packs-unreadable = Hoppá! Nem sikerült beolvasni!
+packs-unreadable = Hoppá, nem sikerült beolvasni!
 
 packs-unreadable-text = { $count ->
-    [one] Ezt a képet nem sikerült importálni. Próbálj PNG, JPG, GIF vagy WebP formátumot.
-   *[other] { $count } képet nem sikerült importálni. Próbálj PNG, JPG, GIF vagy WebP formátumot.
+    [one] Ezt a képet nem sikerült importálni. PNG, JPG, GIF vagy WebP képpel próbáld.
+   *[other] { $count } képet nem sikerült importálni. PNG, JPG, GIF vagy WebP képekkel próbáld.
 }
 
-packs-unreadable-title = Nem támogatott kép.
+packs-unreadable-title = Nem használható kép.
 
-packs-emoji-large = Hoppá! Az emoji túl nagy!
+packs-emoji-large = Hoppá, túl nagy az emoji!
 
-packs-emoji-large-text = Ez az emoji meghaladja az 1 MB-os korlátot, ezért nem használható. Tömörítsd 1 MB alá, majd töröld ezt, és tölts fel a kisebb változatot.
+packs-emoji-large-text = Ez az emoji nagyobb 1 MB-nál, ezért nem használható. Tömörítsd 1 MB alá, majd töröld ezt, és töltsd fel a kisebb változatot.
 
-packs-emoji-large-title = Tömörítsd és töltsd fel újra.
+packs-emoji-large-title = Tömörítsd, és töltsd fel újra.
 
-packs-emoji-unavailable = Hoppá! Az emoji nem érhető el!
+packs-emoji-unavailable = Hoppá, az emoji nem érhető el!
 
-packs-emoji-unavailable-text = Ezt az emojit a tárhelyszolgáltatója törölte. Az újrafeltöltés megoldja: töröld ezt az emojit, majd tölts fel újra.
+packs-emoji-unavailable-text = Ezt az emojit törölte a tárhelye. Ha újra feltöltöd, megjavul: töröld ezt, majd töltsd fel még egyszer.
 
-packs-emoji-unavailable-title = Töröld és tölts fel újra.
+packs-emoji-unavailable-title = Töröld, és töltsd fel újra.
 
-packs-need-emoji = Hoppá! Előbb adj hozzá egy emojit!
+packs-need-emoji = Hoppá, előbb adj hozzá egy emojit!
 
-packs-need-emoji-text = A csomaghoz legalább egy emoji kell. Adj hozzá egyet a mentéshez, vagy töröld a vázlat elvetéséhez.
+packs-need-emoji-text = Egy csomagban legalább egy emojinak lennie kell. Adj hozzá egyet, hogy menthesd, vagy töröld a csomagot a vázlat elvetéséhez.
 
-packs-need-name = Hoppá! Előbb nevezd el a csomagot!
+packs-need-name = Hoppá, előbb nevezd el a csomagot!
 
-packs-need-name-text = Adj neki nevet a mentéshez, vagy töröld a vázlat elvetéséhez.
+packs-need-name-text = Adj neki nevet, hogy menthesd, vagy töröld a vázlat elvetéséhez.
 
-packs-need-shortcodes = Hoppá! Az emojiknak nevek kellenek!
+packs-need-shortcodes = Hoppá, az emojiknak név is kell!
 
-packs-need-shortcodes-text = Adj nevet minden emojinak, majd mentsd.
+packs-need-shortcodes-text = Adj nevet mindegyik emojinak, aztán mentsd el.
 
-packs-save-failed = A csomag mentése nem sikerült
+packs-save-failed = Nem sikerült menteni a csomagot
 
-packs-save-failed-text = Az emojijaid biztonságban vannak, semmi sem veszett el. Egy feltöltés nem fejeződött be (általában múló hálózati hiba). Koppints a Kész gombra az újrapróbáláshoz.
+packs-save-failed-text = Az emojijaid megvannak, semmi sem veszett el. Egy feltöltés félbemaradt (általában csak átmeneti hálózati hiba). Az újrapróbáláshoz koppints a Kész gombra.
 
-packs-save-failed-title = A haladásod biztonságban van.
+packs-save-failed-title = Amit eddig csináltál, megmaradt.
 
 packs-discard-title = Elveted ezt a csomagot?
 
-packs-discard-text = Ez a csomag soha nem lett mentve. A hozzáadott emojik elvesznek.
+packs-discard-text = Ezt a csomagot még nem mentetted el. A hozzáadott emojik elvesznek.
 
 packs-delete-title = Törlöd ezt a csomagot?
 
-packs-delete-text = Ez véglegesen eltávolítja az emojifájlokat a médiaszervereidről és a csomagot a Nostrról. Ez nem vonható vissza.
+packs-delete-text = Az emojik fájljai véglegesen törlődnek a médiaszervereidről, a csomag pedig a Nostrról. Ez nem vonható vissza.
 
 packs-deleting = Csomag törlése
 
@@ -137,8 +139,8 @@ packs-deleting-emoji = Emoji törlése a médiaszerverekről: { $done } / { $tot
 packs-deleting-icon = Csomagikon törlése ({ $done } / { $total })…
 
 packs-deleting-orphans = { $count ->
-    [one] { $count } árva fájl takarítása…
-   *[other] { $count } árva fájl takarítása…
+    [one] { $count } gazdátlan fájl törlése…
+   *[other] { $count } gazdátlan fájl törlése…
 }
 
 packs-deleting-pack = Csomag eltávolítása a Nostrról…
@@ -147,7 +149,7 @@ packs-loading = Csomag betöltése…
 
 packs-unavailable = A csomag nem érhető el
 
-packs-fetch-failed = A lekérés nem sikerült
+packs-fetch-failed = Nem sikerült lekérni
 
 packs-untitled = Névtelen
 
@@ -173,12 +175,53 @@ packs-emoji-count = { $count ->
    *[other] { $count } emoji
 }
 
-packs-image-unreadable = A képet nem sikerült beolvasni (nem támogatott vagy sérült fájl)
+packs-image-unreadable = Nem sikerült beolvasni a képet (nem támogatott vagy sérült fájl)
 
-packs-file-too-large = A fájl { $size } KB, a maximum { $max } KB.
+packs-file-too-large = A fájl { $size } KB, legfeljebb { $max } KB lehet.
 
 packs-file-empty = A fájl üres.
 
-packs-no-media-servers = Nincs beállítva Blossom szerver.
+packs-no-media-servers = Nincs beállítva Blossom-szerver.
 
-packs-needs-emoji = A csomaghoz legalább egy emoji kell.
+packs-needs-emoji = Egy csomagban legalább egy emojinak lennie kell.
+packs-import-title = Emojik importálása
+packs-import-reading = Képek beolvasása…
+packs-import-count = { $count } kiválasztva, { $room } szabad hely
+packs-import-fill = Négyzet kitöltése
+packs-import-keep = Eredeti keret megtartása
+packs-import-upload = { $count ->
+    [one] { $count } emoji feltöltése
+   *[other] { $count } emoji feltöltése
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji már nem fér el ebben a csomagban.
+   *[other] { $over } emoji már nem fér el ebben a csomagban.
+}
+packs-import-trim = Felesleg kihagyása
+packs-import-skipped = { $count ->
+    [one] { $count } fájl kimaradt, mert nem kép.
+   *[other] { $count } fájl kimaradt, mert nem kép.
+}
+packs-import-cut = Csak az első { $max } kép került be.
+packs-import-bad-zip = Az egyik ZIP nem nyitható meg, vagy túl nagy.
+packs-import-empty = Itt nem található kép.
+packs-import-hint = Jelölj ki egy emojit, ha átneveznéd vagy kivágnád.
+packs-import-crop = Kivágás
+packs-import-uncrop = Kivágás visszavonása
+packs-import-remove = Eltávolítás
+packs-import-renamed = Ez a név már foglalt volt, ezért kapott egy számot.
+packs-import-wide = Ez nagyon széles vagy magas, ezért kicsinek látszhat.
+packs-import-duplicate = Két emojinak nem lehet ugyanaz a neve.
+packs-import-unreadable = Nem sikerült beolvasni ezt a képet.
+packs-import-too-large = Ez a kép túl nagy, nem tölthető be.
+packs-import-too-long = Ebben az animációban túl sok a képkocka.
+packs-import-too-big = Kicsinyítés után is nagyobb 256 KB-nál. Próbáld meg kivágni.
+packs-import-left-out = { $count ->
+    [one] { $count } kép nem használható, ezért kimarad.
+   *[other] { $count } kép nem használható, ezért kimarad.
+}
+packs-retry = { $count ->
+    [one] { $count } feltöltés újrapróbálása
+   *[other] { $count } feltöltés újrapróbálása
+}
+packs-upload-partial = { $total } emojiból { $failed } nem töltődött fel. A többi itt megmaradt: próbáld újra, és kész a csomag.
