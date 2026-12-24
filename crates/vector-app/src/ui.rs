@@ -22251,7 +22251,9 @@ impl VectorApp {
         #[cfg(target_family = "wasm")]
         let opened = {
             let cap = if kind == VideoKind::Screen {
-                self.video.screen_opener(crate::callvideo::screen::Target::Monitor(0)).map(|o| o())
+                self.video
+                    .screen_opener(crate::callvideo::screen::Target::Monitor(0))
+                    .map(|o| o().and_then(|c| c.ok_or_else(|| t::call_screen_failed().to_string())))
             } else {
                 self.video.camera_opener(kind).map(|o| o())
             };
