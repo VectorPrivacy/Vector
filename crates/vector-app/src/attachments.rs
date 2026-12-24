@@ -1449,7 +1449,7 @@ fn session_line(ctx: &Ctx, live: &crate::media::XdcLive) -> AnyElement {
                                     .border_1()
                                     .border_color(c(0x1a1a2e))
                                     .overflow_hidden()
-                                    .child(crate::ui::avatar(ctx.store, npub, 14.))
+                                    .child(crate::ui::avatar(ctx.store, npub, 12.))
                                     .into_any_element()
                             }))
                             .when(n == 0, |d| {
