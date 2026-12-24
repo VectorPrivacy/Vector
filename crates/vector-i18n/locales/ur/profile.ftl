@@ -16,10 +16,10 @@ profile-image-unreadable = تصویر پڑھی نہیں جا سکی
 profile-banner-upload-failed = بینر اپ لوڈ ناکام!
 profile-avatar-upload-failed = اوتار اپ لوڈ ناکام!
 
-profile-nickname = عرف
-profile-nickname-title = عرف چنیں
+profile-nickname = نک نیم
+profile-nickname-title = نک نیم چنیں
 profile-nickname-long-title = ارے ارے!
-profile-nickname-long-text = { $count } حروف کا عرف کچھ زیادہ ہی ہے!
+profile-nickname-long-text = { $count } حروف کا نک نیم کچھ زیادہ ہی ہے!
 
 profile-status-title = حالت
 profile-status-placeholder = کیا ہو رہا ہے؟

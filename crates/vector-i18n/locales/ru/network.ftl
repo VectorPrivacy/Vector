@@ -12,6 +12,8 @@ outside-browser-text = Страница откроется в обход { $netw
 outside-browser-text-unknown = Страница откроется в обход выбранной сети.<br><br>{ $url }
 outside-browser-open = Открыть
 outside-browser-copy = Скопировать ссылку
+link-request-title = Открыть ссылку?
+link-request-warning = Вы ещё не приняли запрос от этого человека. Открывайте, только если доверяете ему.
 network-relays-unreachable = { $count ->
     [1] Нет связи с вашим релеем, новые сообщения могут не приходить
     [one] Нет связи ни с одним из ваших релеев ({ $count }), новые сообщения могут не приходить

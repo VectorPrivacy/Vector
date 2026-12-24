@@ -25,7 +25,7 @@ policies-save-failed = Не удалось сохранить набор пра�
 
 ## The policy list
 
-policies-builtin = Настройки Vector по умолчанию
+policies-builtin = Правила Vector по умолчанию
 policies-builtin-running = Следит за рейдами · работает
 policies-builtin-replaced = Заменено вашей версией, она ниже.
 policies-inspect = Посмотреть правила

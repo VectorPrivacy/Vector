@@ -2,7 +2,7 @@
 
 popout-place = { $community } › { $channel }
 popout-track = { $number } از { $total }
-popout-voice-message = صوتی پیغام
+popout-voice-message = وائس میسج
 popout-video = ویڈیو
 popout-audio = آڈیو
 popout-transcript-hide = نقل چھپائیں

@@ -25,6 +25,8 @@ packs-full-hint = Сначала уберите какой-нибудь набо
 packs-name-placeholder = Название набора
 packs-save = Сохранить набор
 packs-upload = Загрузить эмодзи
+packs-upload-drop = или перетащите сюда файлы, папку или zip
+packs-upload-many = можно выбрать сразу несколько или zip
 packs-upload-full = Больше { $max } не добавить
 packs-icon-gone = Значок этого набора больше недоступен (возможно, его удалили).
 packs-emoji-gone = Это эмодзи больше недоступно (возможно, его удалили).
@@ -130,5 +132,56 @@ packs-emoji-count = { $count } эмодзи
 packs-image-unreadable = Не удалось открыть картинку (формат не подходит или файл повреждён)
 packs-file-too-large = Файл весит { $size } КБ, а можно не больше { $max } КБ.
 packs-file-empty = Файл пустой.
-packs-no-media-servers = Серверы Blossom не настроены.
+packs-no-media-servers = Вы не добавили ни одного сервера Blossom.
 packs-needs-emoji = В наборе должно быть хотя бы одно эмодзи.
+packs-import-title = Добавить эмодзи
+packs-import-reading = Открываем ваши картинки…
+packs-import-count = Выбрано: { $count }, свободных мест: { $room }
+packs-import-fill = Заполнить квадрат
+packs-import-keep = Оставить как есть
+packs-import-upload = { $count ->
+    [one] Загрузить { $count } эмодзи
+    [few] Загрузить { $count } эмодзи
+    [many] Загрузить { $count } эмодзи
+   *[other] Загрузить { $count } эмодзи
+}
+packs-import-over = { $over ->
+    [one] В набор не помещается { $over } эмодзи.
+    [few] В набор не помещаются { $over } эмодзи.
+    [many] В набор не помещаются { $over } эмодзи.
+   *[other] В набор не помещаются { $over } эмодзи.
+}
+packs-import-trim = Убрать лишние
+packs-import-skipped = { $count ->
+    [one] Пропущен { $count } файл: это не картинка.
+    [few] Пропущено { $count } файла: это не картинки.
+    [many] Пропущено { $count } файлов: это не картинки.
+   *[other] Пропущено { $count } файла: это не картинки.
+}
+packs-import-cut = Взяты только первые картинки, не больше { $max }.
+packs-import-bad-zip = Один из zip-файлов не открылся или слишком большой.
+packs-import-empty = Картинок там не нашлось.
+packs-import-hint = Нажмите на эмодзи, чтобы переименовать или обрезать его.
+packs-import-crop = Обрезать
+packs-import-uncrop = Вернуть как было
+packs-import-remove = Убрать
+packs-import-renamed = Такое имя уже есть, поэтому к нему добавлена цифра.
+packs-import-wide = Картинка слишком вытянутая, поэтому может выглядеть мелко.
+packs-import-duplicate = У двух эмодзи не может быть одно имя.
+packs-import-unreadable = Не удалось открыть эту картинку.
+packs-import-too-large = Картинка слишком большая, её не добавить.
+packs-import-too-long = В этой анимации слишком много кадров.
+packs-import-too-big = Даже после сжатия больше 256 КБ. Попробуйте обрезать.
+packs-import-left-out = { $count ->
+    [one] { $count } картинка не подходит и не добавится.
+    [few] { $count } картинки не подходят и не добавятся.
+    [many] { $count } картинок не подходят и не добавятся.
+   *[other] { $count } картинки не подходят и не добавятся.
+}
+packs-retry = { $count ->
+    [one] Загрузить ещё раз ({ $count })
+    [few] Загрузить ещё раз ({ $count })
+    [many] Загрузить ещё раз ({ $count })
+   *[other] Загрузить ещё раз ({ $count })
+}
+packs-upload-partial = Не загрузилось { $failed } из { $total } эмодзи. Остальные сохранены здесь: попробуйте ещё раз, чтобы закончить набор.

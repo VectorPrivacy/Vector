@@ -51,7 +51,7 @@ file-app-online = { $count ->
 
 file-too-large-to-hold = Файл слишком большой, чтобы открыть его без сохранения
 file-already-downloading = Этот файл уже скачивается
-file-memory-full = Открыто слишком много медиа, чтобы показать это
+file-memory-full = Открыто слишком много медиа, это уже не поместится
 
 ## Saving a file out of Vector
 

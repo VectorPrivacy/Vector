@@ -49,7 +49,7 @@ moderation-no-match = Никого не нашлось.
 moderation-protected = Защищён
 moderation-badge-owner = Владелец
 moderation-badge-you = Вы
-moderation-badge-staff = Персонал
+moderation-badge-staff = Команда
 moderation-badge-regular = Свой
 moderation-badge-check = Проверить
 moderation-meta-here = здесь уже <b>{ $age }</b>
@@ -142,7 +142,7 @@ moderation-banned = Забанено: { $count }, ключи сменены.
 moderation-removed = Исключено: { $count }, ключи сменены.
 moderation-removed-refused = Исключено: { $count }, ключи сменены. Не получилось: { $refused }.
 moderation-rotated = Ключи сменены.
-moderation-ban-failed = Не удалось заблокировать
+moderation-ban-failed = Не удалось забанить
 moderation-ban-unrotated = Участники забанены, но ключи НЕ сменились
 moderation-ban-unrotated-text = { $count ->
     [one] { $count } аккаунт забанен и не может писать. Но у него остался нынешний ключ, поэтому он может ЧИТАТЬ, пока ключи не сменятся. Нажмите «Сменить ключи», чтобы закончить.

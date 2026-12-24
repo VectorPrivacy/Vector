@@ -12,7 +12,7 @@ msg-reply = Ответить
 msg-pin = Закрепить
 msg-unpin = Открепить
 msg-edit = Изменить
-msg-copy = Копировать
+msg-copy = Скопировать
 msg-copy-text = Копировать текст
 msg-copy-kind = Копировать { $kind }
 msg-copy-file = Копировать файл
@@ -21,8 +21,8 @@ msg-save-file = Сохранить файл
 msg-copy-markdown = (markdown)
 msg-reveal = Показать в папке
 msg-share = Поделиться
-msg-mark-unread = Отметить непрочитанным
-msg-copy-link = Копировать ссылку
+msg-mark-unread = Отметить как непрочитанное
+msg-copy-link = Скопировать ссылку
 
 ## Toasts
 

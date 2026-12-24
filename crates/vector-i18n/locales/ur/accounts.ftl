@@ -1,15 +1,15 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 account-unnamed = بے نام
 account-add = پروفائل شامل کریں
-account-max = اکاؤنٹس کی زیادہ سے زیادہ حد
-account-logout-failed = لاگ آؤٹ ناکام رہا
-account-delete-failed = حذف کرنا ناکام رہا
-account-switch-failed = تبدیل کرنا ناکام رہا
+account-max = مزید اکاؤنٹ شامل نہیں ہو سکتے
+account-logout-failed = لاگ آؤٹ نہیں ہو سکا
+account-delete-failed = حذف نہیں ہو سکا
+account-switch-failed = اکاؤنٹ نہیں بدلا جا سکا
 account-delete-streamer = دوسرا اکاؤنٹ حذف کرنے کے لیے اسٹریمر موڈ بند کریں۔
 account-this = یہ اکاؤنٹ
 account-remove-title = پروفائل ہٹائیں؟
-account-remove-text = { $name } اس ڈیوائس سے مستقل طور پر ہٹا دیا جائے گا، ان فائلوں سمیت جو Vector میں محفوظ ہیں۔ اگر بعد میں بحال کرنا چاہتے ہیں تو یقینی بنائیں کہ آپ کے پاس سیڈ فریز یا nsec کا بیک اپ ہے، اور جو فائلیں رکھنا چاہتے ہیں انہیں محفوظ کر لیں۔
-account-remove-last = یہ اس ڈیوائس پر آپ کا واحد Vector اکاؤنٹ ہے۔ ڈاؤن لوڈ کی گئی تمام منسلکات بھی ہٹا دی جائیں گی۔ آگے بڑھنے سے پہلے جو فائلیں رکھنا چاہتے ہیں انہیں کاپی کر لیں۔
-account-syncing = آپ کا اکاؤنٹ سنک ہو رہا ہے — کچھ دیر بعد دوبارہ کوشش کریں
-account-sign-out-first = پہلے اس اکاؤنٹ سے سائن آؤٹ کریں
-account-changed = اکاؤنٹ تبدیل ہو گیا۔ دوبارہ کوشش کریں۔
+account-remove-text = { $name } اس ڈیوائس سے ہمیشہ کے لیے ہٹ جائے گا، اور Vector میں رکھی اس کی فائلیں بھی۔ اگر بعد میں یہ اکاؤنٹ واپس چاہیے ہو تو پہلے دیکھ لیں کہ آپ کے پاس ریکوری فریز یا nsec محفوظ ہے، اور جو فائلیں رکھنی ہیں انہیں کاپی کر لیں۔
+account-remove-last = اس ڈیوائس پر آپ کا یہی ایک Vector اکاؤنٹ ہے۔ ڈاؤن لوڈ کی گئی سب اٹیچمنٹس بھی ہٹ جائیں گی۔ جو فائلیں رکھنی ہیں، پہلے انہیں کاپی کر لیں۔
+account-syncing = اکاؤنٹ سنک ہو رہا ہے، ذرا دیر بعد کوشش کریں
+account-sign-out-first = پہلے اس اکاؤنٹ سے لاگ آؤٹ کریں
+account-changed = اکاؤنٹ بدل گیا۔ دوبارہ کوشش کریں۔

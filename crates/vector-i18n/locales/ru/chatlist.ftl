@@ -2,8 +2,8 @@
 
 chats-archived = Архив чатов
 
-chats-mark-read = Отметить как прочитанное
-chats-mark-unread = Отметить как непрочитанное
+chats-mark-read = Отметить как прочитанный
+chats-mark-unread = Отметить как непрочитанный
 chats-pin = Закрепить
 chats-unpin = Открепить
 chats-archive = В архив
@@ -24,7 +24,7 @@ chats-preview-members = { $count ->
    *[other] { $count } участника
 }
 chats-preview-file = Файл
-chats-preview-sending = Отправка...
+chats-preview-sending = Отправка…
 chats-preview-payment = Перевод PIVX
 chats-preview-sent = { $kind }
 chats-preview-invite = Приглашение в сообщество

@@ -36,8 +36,8 @@ roles-perm-pin = پیغامات پن کرنا
     .desc = پیغامات کو چینل میں پن کریں تاکہ سب دیکھیں۔
 roles-perm-timeout = اراکین کو ٹائم آؤٹ دینا
     .desc = اپنے سے نیچے کے اراکین کو کچھ دیر کے لیے خاموش کریں۔
-roles-perm-manage-nicknames = عرفوں کا انتظام
-    .desc = اپنے سے نیچے کے اراکین کے عرف بدلیں۔
+roles-perm-manage-nicknames = نک نیمز کا انتظام
+    .desc = اپنے سے نیچے کے اراکین کے نک نیم بدلیں۔
 roles-perm-view-channels = چینلز دیکھنا
     .desc = چینلز دیکھیں اور ان میں پوسٹ کیا گیا پڑھیں۔
 roles-perm-send = پیغامات بھیجنا
@@ -66,7 +66,7 @@ roles-perm-move = اراکین کو منتقل کرنا
     .desc = اپنے سے نیچے کے اراکین کو کالز کے درمیان منتقل کریں۔
 roles-perm-mention-everyone = @everyone کا ذکر
     .desc = سب کو ایک ساتھ مطلع کریں، اور کسی بھی رول کا ذکر کریں۔
-roles-perm-change-nickname = عرف بدلنا
+roles-perm-change-nickname = نک نیم بدلنا
     .desc = اس کمیونٹی میں اپنا نام منتخب کریں۔
 
 ## The groups the permissions are listed under

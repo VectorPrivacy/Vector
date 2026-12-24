@@ -43,6 +43,8 @@ android-biometric-enable = Включить вход по отпечатку и�
 android-biometric-unlock = Разблокировать Vector
 
 android-miniapp-exit = Закрыть мини-приложение
+android-miniapp-overlay = Открыть оверлей
+android-miniapp-reply = Нажмите, чтобы ответить
 android-miniapp-resume = Вернуться в мини-приложение
 android-miniapp-crashed = Мини-приложение неожиданно закрылось
 android-player-crashed = Плеер неожиданно закрылся

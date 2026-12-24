@@ -47,7 +47,7 @@ transfer-wrong-number = { $count ->
 
 transfer-sending = آپ کا اکاؤنٹ بھیجا جا رہا ہے…
 transfer-sent-unconfirmed = آپ کا اکاؤنٹ راستے میں ہے۔ سائن ان مکمل کرنے کے لیے نئی ڈیوائس دیکھیں۔
-transfer-sent = آپ کی نئی ڈیوائس سائن ان ہو رہی ہے۔ آپ کی چیٹس اور کمیونٹیز وہاں خود ہم آہنگ ہو جائیں گی۔
+transfer-sent = آپ کی نئی ڈیوائس سائن ان ہو رہی ہے۔ آپ کی چیٹس اور کمیونٹیز وہاں خود سنک ہو جائیں گی۔
 transfer-done = مکمل
 transfer-signing-in = سائن ان ہو رہا ہے…
 transfer-try-again = دوبارہ کوشش کریں

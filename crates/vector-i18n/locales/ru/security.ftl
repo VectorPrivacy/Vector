@@ -91,7 +91,7 @@ security-keys-proceed = Всё равно показать
 security-keys-lead = Ваши ключи и есть ваш аккаунт. С ними кто угодно может читать ваши сообщения и писать от вашего имени. <b>Запишите их на бумаге и никому не показывайте.</b>
 security-keys-seed = Фраза восстановления
 security-keys-nsec = Приватный ключ
-security-keys-copy = Копировать
+security-keys-copy = Скопировать
 security-keys-reveal = Нажмите, чтобы показать
 security-keys-done = Готово
 security-keys-moving = Переходите на другое устройство? Там можно войти по коду
@@ -110,13 +110,13 @@ security-export-account-changed = Аккаунт сменился, поэтом�
 ## Changing how the account is encrypted
 
 security-rekey-starting = Начинаем…
-security-rekey-keep-open = Не закрывайте приложение, пока идёт процесс
+security-rekey-keep-open = Не закрывайте приложение, пока всё не закончится
 
 ## The phone's fingerprint or screen lock as the only credential
 
 security-biometric-offer-title = Включить вход по отпечатку или лицу?
 security-biometric-offer-text = Открывайте Vector отпечатком, лицом или PIN-кодом устройства. Отдельный PIN-код запоминать не нужно.<br><br>Если хотите PIN-код или пароль, нажмите «Отмена».
-security-use-biometrics = Использовать биометрию
+security-use-biometrics = По отпечатку или лицу
 security-biometric-warning-title = Прежде чем продолжить
 security-biometric-warning-text = Vector будет защищён блокировкой экрана вашего устройства: отпечатком, лицом или PIN-кодом.<br><br><b>Прежде чем убирать блокировку экрана на телефоне, отключите в Vector шифрование на устройстве.</b> Иначе зашифрованные данные здесь больше не открыть, и придётся снова входить со своими ключами.<br><br>Менять PIN-код и добавлять отпечатки можно спокойно.
 security-biometric-rejected = Датчик устройства не принял ключ, попробуйте ещё раз

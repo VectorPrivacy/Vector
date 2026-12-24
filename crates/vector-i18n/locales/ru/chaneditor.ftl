@@ -17,6 +17,8 @@ channel-editor-section-private = Приватность
     .keys = приватный приватность публичный скрытый ключ private privacy public hidden key
 channel-editor-section-timer = Таймер самоуничтожения
     .keys = самоуничтожение таймер исчезающие удаление срок self destruct timer disappearing expire ephemeral delete
+channel-editor-section-forum = Форум
+    .keys = форум теги посты сортировка порядок закрыть неактивность ветки forum tags posts sort order lock inactivity threads
 channel-editor-section-sync = Синхронизация с категорией
     .keys = синхронизация категория наследовать sync category inherit
 channel-editor-section-lock = Режим блокировки
@@ -30,21 +32,23 @@ channel-editor-section-perm-voice = Голос
 
 ## Permissions
 
-channel-editor-perm-view = Просмотр канала
+channel-editor-perm-view = Просматривать канал
     .desc = Видеть канал и читать его. Вместе с этим правом выдаётся ключ приватного канала.
-channel-editor-perm-send = Отправка сообщений
+channel-editor-perm-send = Отправлять сообщения
     .desc = Писать в канале. Если выключить для @everyone, писать смогут только те, кому вы разрешите.
-channel-editor-perm-threads = Отправка сообщений в ветках
+channel-editor-perm-threads = Отправлять сообщения в ветках
     .desc = Отвечать внутри ветки.
-channel-editor-perm-attach = Прикрепление файлов
+channel-editor-perm-attach = Прикреплять файлы
     .desc = Отправлять фото, видео и файлы.
-channel-editor-perm-react = Добавление реакций
+channel-editor-perm-react = Добавлять реакции
     .desc = Реагировать на сообщения.
-channel-editor-perm-history = Чтение истории сообщений
+channel-editor-perm-history = Читать историю сообщений
     .desc = Читать то, что писали до получения доступа к каналу.
-channel-editor-perm-manage = Управление сообщениями
+channel-editor-perm-manage = Управлять сообщениями
     .desc = Скрывать в этом канале сообщения участников ниже по роли.
-channel-editor-perm-connect = Подключение
+channel-editor-perm-manage-threads = Управлять ветками
+    .desc = Закрывать посты, менять заголовок и теги любого поста.
+channel-editor-perm-connect = Подключаться
     .desc = Входить в звонок канала.
 channel-editor-perm-speak = Говорить
     .desc = Говорить в звонке.
@@ -58,16 +62,18 @@ channel-editor-perm-deafen = Отключать звук участникам
     .desc = Отключать другим звук звонка.
 channel-editor-perm-move = Перемещать участников
     .desc = Перемещать других из звонка в звонок.
-channel-editor-perm-timeout = Тайм-аут участникам
+channel-editor-perm-timeout = Давать тайм-аут участникам
     .desc = Давать тайм-аут участникам ниже по роли.
 channel-editor-perm-closed = Приватный канал открыт только для ролей и участников, которым вы разрешили.
 
 ## Overview
 
-channel-editor-view-chat = Текст
+channel-editor-view-chat = Чат
     .desc = Сначала сообщения.
 channel-editor-view-voice = Голос
     .desc = Открывает звонок, чат рядом.
+channel-editor-view-forum = Форум
+    .desc = Посты с заголовками, у каждого свои комментарии.
 channel-editor-category-name = Название категории
 channel-editor-channel-name = Название канала
 channel-editor-topic-hint = О чём этот канал
@@ -84,7 +90,7 @@ channel-editor-private-text = Канал видят только участни�
 ## Permissions page
 
 channel-editor-loading = Загрузка…
-channel-editor-needs-manage-roles = Чтобы менять права, нужно право «Управление ролями».
+channel-editor-needs-manage-roles = Чтобы менять права, нужно право «Управлять ролями».
 channel-editor-not-activated = Права для каналов работают с новыми ролями. Перейти на них можно в настройках сообщества, в разделе «Роли».
 channel-editor-synced = У канала те же права, что у категории. Меняйте их в категории или отключите синхронизацию, чтобы задать свои.
 channel-editor-synced-held = У канала те же права, что у категории. Меняйте их в категории или отключите синхронизацию, чтобы задать свои. При отключении изменятся правила выше ваших ролей, поэтому это может сделать только тот, кто выше вас.
@@ -109,7 +115,7 @@ channel-editor-search-more = Остальных ({ $count }) можно найт
 channel-editor-no-match = По запросу «{ $query }» никого нет.
 channel-editor-deleted-role = Удалённая роль
 channel-editor-why-support = В этих правилах есть права, которых нет у ваших ролей, поэтому менять их может только тот, кто выше вас.
-channel-editor-why-everyone = Чтобы менять @everyone здесь, одной из ваших ролей нужно право «Управление ролями».
+channel-editor-why-everyone = Чтобы менять @everyone здесь, одной из ваших ролей нужно право «Управлять ролями».
 channel-editor-why-self = Это правила для вас самих, поэтому менять их может только тот, кто выше вас.
 channel-editor-why-member = Роль этого участника не ниже вашей, поэтому его правила видны, но изменить их нельзя.
 channel-editor-why-role = Эта роль не ниже вашей, поэтому её правила видны, но изменить их нельзя.

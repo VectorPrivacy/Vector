@@ -138,7 +138,7 @@ store-install-first = پہلے اسے انسٹال کریں
 
 store-friends-search = چیٹس تلاش کریں
 store-friends-community = کمیونٹی
-store-friends-dm = براہِ راست پیغام
+store-friends-dm = ڈائریکٹ میسج
 store-friends-hint = { $name } کسی چیٹ کو بھیجیں، اور یہ آپ کے لیے کھل جائے گی
 store-friends-no-chats = ابھی کوئی چیٹ نہیں: مل کر کھیلنے کے لیے ایک شروع کریں
 store-friends-no-match = کوئی چیٹ میل نہیں کھاتی

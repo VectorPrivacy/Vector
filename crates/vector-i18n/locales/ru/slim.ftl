@@ -12,20 +12,20 @@ slim-new = Новый
 slim-back = Назад
 slim-hide-communities = Скрыть сообщества
 slim-show-communities = Показать сообщества
-slim-communities-empty = Сообщества, в которые вы вступите, будут здесь.
+slim-communities-empty = Здесь появятся сообщества, в которые вы вступите.
 
 ## A community channel's header buttons
 
 slim-invite = Пригласить
-slim-moderate = Модерация
+slim-moderate = Модерировать
 slim-raid-flagged = { $count ->
-    [one] { $count } аккаунт отмечен как рейд
-    [few] { $count } аккаунта отмечены как рейд
-    [many] { $count } аккаунтов отмечены как рейд
-   *[other] { $count } аккаунта отмечены как рейд
+    [one] { $count } аккаунт похож на участника рейда
+    [few] { $count } аккаунта похожи на участников рейда
+    [many] { $count } аккаунтов похожи на участников рейда
+   *[other] { $count } аккаунта похожи на участников рейда
 }
 slim-leave = Покинуть
 slim-muted = Без звука
 slim-notify = Уведомлять
-slim-settings-danger = Необратимые действия
-slim-settings-update-pending = Ожидает обновления
+slim-settings-danger = Это нельзя отменить
+slim-settings-update-pending = Ждёт обновления

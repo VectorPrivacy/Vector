@@ -41,14 +41,14 @@ packs-too-big-text = یہ تصویر 256 KB سے کم نہیں ہو سکی۔ ک�
 packs-crop-too-big = افوہ! تراشنے کے بعد بہت بڑی ہو گئی!
 packs-crop-too-big-text = اسے مربع میں تراشنے سے یہ دوبارہ انکوڈ ہو کر 256 KB کی حد سے بڑھ گئی۔ پہلے سے مربع تصویر آزمائیں، یا شامل کرنے سے پہلے اسے تھوڑا چھوٹا کریں۔
 packs-crop-too-big-title = تراشنے سے حد پار ہو گئی۔
-packs-bad-format = افوہ! فارمیٹ تعاون یافتہ نہیں!
+packs-bad-format = افوہ! فارمیٹ سپورٹ نہیں!
 packs-bad-format-text = PNG، JPG، GIF یا WebP استعمال کریں۔
 packs-unreadable = افوہ! اسے پڑھا نہیں جا سکا!
 packs-unreadable-text = { $count ->
     [one] وہ تصویر امپورٹ نہیں ہو سکی۔ PNG، JPG، GIF یا WebP آزمائیں۔
    *[other] { $count } تصاویر امپورٹ نہیں ہو سکیں۔ PNG، JPG، GIF یا WebP آزمائیں۔
 }
-packs-unreadable-title = تصویر تعاون یافتہ نہیں۔
+packs-unreadable-title = تصویر سپورٹ نہیں۔
 
 packs-emoji-large = افوہ! ایموجی بہت بڑی ہے!
 packs-emoji-large-text = یہ ایموجی 1 MB کی حد سے بڑی ہے، اس لیے استعمال نہیں ہو سکتی۔ اسے 1 MB سے کم کریں، پھر اسے حذف کر کے چھوٹا ورژن اپ لوڈ کریں۔

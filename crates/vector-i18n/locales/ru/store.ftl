@@ -13,11 +13,11 @@ store-needs-pad-touch = геймпада или сенсорного экран�
 store-needs-all = клавиатуры, геймпада или сенсорного экрана
 store-needs-none = клавиатуры и мыши
 store-for = Для { $needs }
-store-made-for = Создано для { $needs }, а у этого устройства их, похоже, нет
+store-made-for = Рассчитано на управление с { $needs }, а здесь этого, похоже, нет
 
 ## Controls
 
-store-control-touch = Сенсор
+store-control-touch = Касания
 store-control-keys = Клавиатура и мышь
 store-control-pad = Геймпад
 
@@ -25,8 +25,8 @@ store-control-pad = Геймпад
 
 store-play = Играть
 store-open = Открыть
-store-launching = Запуск…
-store-opening = Открытие…
+store-launching = Запускаем…
+store-opening = Открываем…
 store-update = Обновить
 store-install = Установить
 store-update-ready = Есть обновление
@@ -34,7 +34,7 @@ store-see-all = Все
 store-play-with-friends = Играть с друзьями
 store-details = Подробнее
 store-edit-listing = Изменить карточку
-store-copy-link = Копировать ссылку
+store-copy-link = Скопировать ссылку
 store-refresh = Обновить
 store-try-again = Повторить
 store-uninstall = Удалить { $name }
@@ -45,8 +45,8 @@ store-played-now = только что
 store-played-minutes = { $count } мин назад
 store-played-hours = { $count } ч назад
 store-played-days = { $count } дн. назад
-store-played = Запуск: { $when }
-store-not-played = Ещё не запускалось
+store-played = Последний запуск: { $when }
+store-not-played = Ещё не запускали
 
 ## The sidebar and the phone's chips
 
@@ -60,8 +60,8 @@ store-apps-tools = Приложения и инструменты
 store-fewer = Меньше
 store-more = Ещё { $count }
 store-this-device = Это устройство
-store-no-controls = Устройства управления не найдены
-store-add-controller = Нажмите кнопку на геймпаде, чтобы добавить его
+store-no-controls = Управлять нечем
+store-add-controller = Нажмите любую кнопку на геймпаде, чтобы его добавить
 store-fit-only = Только подходящие
 store-fits = Подходит этому устройству
 store-search = Поиск
@@ -77,10 +77,10 @@ store-app-count = { $count ->
 
 store-spotlight-together = Играйте вместе
 store-spotlight-new = Новое в App Store
-store-shelf-controller = Берите геймпад
-store-shelf-touch = Играйте в дороге
+store-shelf-controller = Для геймпада
+store-shelf-touch = Играйте на ходу
 store-shelf-keys = Для клавиатуры и мыши
-store-shelf-recent = Вернуться к игре
+store-shelf-recent = Продолжить
 store-shelf-together = Играйте вместе
 store-new-arrivals = Новинки
 store-browse = По категориям
@@ -88,29 +88,29 @@ store-browse = По категориям
 ## Lists
 
 store-updates-ready = { $count ->
-    [one] { $count } обновление готово
-    [few] { $count } обновления готовы
-    [many] { $count } обновлений готовы
-   *[other] { $count } обновления готовы
+    [one] Есть { $count } обновление
+    [few] Есть { $count } обновления
+    [many] Есть { $count } обновлений
+   *[other] Есть { $count } обновления
 }
-store-updating = Обновление
+store-updating = Обновляем
 store-update-all = Обновить все
-store-no-results = Ничего не найдено по запросу «{ $query }»
+store-no-results = По запросу «{ $query }» ничего не нашлось
 store-no-results-hint = Попробуйте название, автора или жанр игры
 store-library-empty = Пока ничего не установлено
-store-library-empty-hint = Приложения, установленные из App Store, будут здесь
+store-library-empty-hint = Здесь появятся приложения, которые вы установите из App Store
 store-discover-apps = Найти приложения
 store-up-to-date = У вас всё обновлено
-store-up-to-date-hint = Все ваши приложения последней версии
-store-nothing-fits = Ничего не подходит этому устройству
-store-nothing-fits-hint = Всё это создано для других устройств управления
+store-up-to-date-hint = У всех ваших приложений последняя версия
+store-nothing-fits = Для этого устройства ничего не нашлось
+store-nothing-fits-hint = Этим приложениям нужно другое управление
 store-unfit = { $count ->
-    [one] Ещё { $count } создано для других устройств управления
-    [few] Ещё { $count } созданы для других устройств управления
-    [many] Ещё { $count } созданы для других устройств управления
-   *[other] Ещё { $count } созданы для других устройств управления
+    [one] Ещё { $count } приложению нужно другое управление
+    [few] Ещё { $count } приложениям нужно другое управление
+    [many] Ещё { $count } приложениям нужно другое управление
+   *[other] Ещё { $count } приложения требуют другого управления
 }
-store-showing-unfit = Показано то, что может не подойти этому устройству
+store-showing-unfit = Показаны и те, что могут не подойти этому устройству
 store-show = Показать
 store-hide = Скрыть
 store-loading = Открываем App Store
@@ -118,34 +118,34 @@ store-failed = App Store не загрузился
 
 ## An app's page
 
-store-unknown-maker = Неизвестный автор
+store-unknown-maker = Автор неизвестен
 store-version = Версия
 store-you-have = У вас { $version }
 store-size = Размер
-store-released = Выпущено
+store-released = Вышло
 store-players = Игроки
 store-kind = Тип
 store-multiplayer = Мультиплеер
-store-solo = Одиночная
+store-solo = Для одного
 store-app = Приложение
 store-game = Игра
-store-plays-with = Управление
-store-about = Описание
+store-plays-with = Чем управлять
+store-about = Об игре
 store-whats-new = Что нового
 store-version-number = Версия { $version }
-store-publisher = Издатель
+store-publisher = Кто опубликовал
 store-developer = Разработчик
 store-category = Категория
 store-installed = Установлено
-store-source = Источник
-store-app-id = ID приложения
+store-source = Исходный код
+store-app-id = App ID
 store-information = Информация
 
 ## Permissions
 
 store-permissions = Разрешения
 store-permissions-loading = Загрузка разрешений…
-store-permissions-hint = Что может использовать { $name }. Любое можно отключить в любой момент.
+store-permissions-hint = К чему есть доступ у { $name }. Любое разрешение можно отключить в любой момент.
 store-permissions-reset = Сбросить разрешения
 
 ## Around the store
@@ -153,29 +153,44 @@ store-permissions-reset = Сбросить разрешения
 store-search-placeholder = Поиск в App Store
 store-refresh-failed = Не удалось обновить App Store
 store-link-copied = Ссылка на приложение скопирована
-store-installing = Установка
-store-uninstalling = Удаление…
-store-failed-action = Ошибка
+store-installing = Устанавливаем
+store-uninstalling = Удаляем…
+store-failed-action = Не удалось
 store-uninstall-title = Удалить { $name }?
-store-uninstall-text = Приложение будет удалено с вашего устройства. Его можно установить снова в любой момент.
+store-uninstall-text = Приложение удалится с этого устройства. Его всегда можно установить снова.
 store-uninstall-confirm = Удалить
 store-uninstalled = Приложение удалено
 store-install-first = Сначала установите его
 
 ## Playing with friends: picking a chat to send the app to
 
-store-friends-search = Поиск чатов
+store-friends-search = Найти чат
 store-friends-community = Сообщество
 store-friends-dm = Личное сообщение
-store-friends-hint = Отправьте { $name } в чат, и оно откроется у вас
-store-friends-no-chats = Чатов пока нет: начните один, чтобы играть вместе
-store-friends-no-match = Подходящих чатов нет
+store-friends-hint = Отправьте { $name } в чат, и у вас всё откроется
+store-friends-no-chats = Чатов пока нет. Начните первый, чтобы играть вместе
+store-friends-no-match = Таких чатов нет
 store-friends-send = Отправить
 
 ## Asking for permissions before an app opens
 
-store-permissions-none = Нет доступных разрешений
+store-permissions-none = Разрешений нет
 store-permissions-failed = Не удалось загрузить разрешения
-store-permissions-ask = { $name } запрашивает доступ
-store-permissions-ask-text = Включите то, чем готовы поделиться. Возможно, оно будет работать и с меньшим, а изменить это можно позже на его странице в App Store.
+store-permissions-ask = { $name }: запрос доступа
+store-permissions-ask-text = Включите только то, чем готовы поделиться. Скорее всего, приложение обойдётся и меньшим, а поменять это можно потом на его странице в App Store.
 store-permissions-continue = Продолжить
+store-filter-all = Все
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = Все видят, что вы в это играете. Нажмите, чтобы скрыть
+store-steam-activity-hidden = Никто не видит, что вы в это играете. Нажмите, чтобы показывать
+store-steam-playing = Вы играете
+store-filter-programs = Программы
+store-add-program = Добавить программу
+store-programs-empty = Программ пока нет
+store-add-program-hint = Выберите .exe игры, чтобы открывать оверлей поверх неё
+store-program-remove = Убрать из библиотеки
+store-program-not-exe = Поверх этой программы Vector работать не может
+store-program-failed = Не удалось запустить программу
+store-overlay-shown = Оверлей в этой игре включён. Нажмите, чтобы выключить
+store-overlay-hidden = Оверлей в этой игре выключен. Нажмите, чтобы включить

@@ -12,7 +12,7 @@ profile-unsupported-text = Подойдут только картинки PNG, J
 profile-unreadable = Картинка не читается
 profile-unreadable-text = Не удалось открыть эту картинку.
 profile-crop-failed = Не удалось обрезать
-profile-image-unreadable = Не удалось прочитать изображение
+profile-image-unreadable = Не удалось открыть изображение
 profile-banner-upload-failed = Не удалось загрузить баннер!
 profile-avatar-upload-failed = Не удалось загрузить аватар!
 
@@ -39,7 +39,7 @@ profile-bio = О себе
 
 ## A profile
 
-profile-set-status = Задать статус
+profile-set-status = Установить статус
 profile-anonymous = Аноним
 profile-mine = Мой профиль
 profile-edit = Изменить
@@ -49,7 +49,7 @@ profile-more = Ещё
 profile-block = Заблокировать
 profile-unblock = Разблокировать
 profile-message = Написать
-profile-mute = Отключить звук
+profile-mute = Без звука
 profile-unmute = Включить звук
 profile-no-description = Пока ничего не написано
 profile-my-npub = Мой npub
@@ -69,5 +69,5 @@ profile-remove-banner = Убрать баннер
 profile-image-load-failed = Не удалось открыть картинку с диска
 profile-image-type = Этот файл не подойдёт для аватара, нужна картинка
 profile-not-connected = Нет подключения
-profile-signer-unavailable = Подписывающее приложение недоступно: { $error }
+profile-signer-unavailable = Нет связи с приложением для подписи: { $error }
 profile-broadcast-failed = Не получилось отправить изменения в сеть.

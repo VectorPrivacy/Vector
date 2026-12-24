@@ -49,7 +49,7 @@ community-settings-add-banner = Добавить баннер
 community-settings-no-banner = Нет баннера
 community-settings-change-icon = Сменить значок
 community-settings-change-banner = Сменить баннер
-community-settings-remove = Удалить
+community-settings-remove = Убрать
 community-settings-remove-banner = Удалить баннер
 community-settings-name = Название сообщества
 community-settings-icon-hint = Значок виден на панели и рядом с каждым приглашением. Лучше всего подходят квадратные картинки.
@@ -85,7 +85,7 @@ community-settings-bans-lede = Участник в бане не может ни
 community-settings-bans-count = { $count } из { $max }
 community-settings-unban-all = Снять все баны
 community-settings-unban = Снять бан: { $count }
-community-settings-unbanning = Снимаем бан: { $count }...
+community-settings-unbanning = Снимаем бан: { $count }…
 community-settings-selected = { $count ->
     [one] Выбран { $count } участник
     [few] Выбрано { $count } участника
@@ -107,8 +107,8 @@ community-settings-audit-lede = Все изменения в сообществ�
 ## The save bar
 
 community-settings-saving-progress = Сохранение { $percent }%
-community-settings-saving = Сохранение...
-community-settings-save-before-closing = Сохраните или сбросьте изменения перед закрытием
+community-settings-saving = Сохранение…
+community-settings-save-before-closing = Прежде чем закрыть, сохраните или сбросьте изменения
 community-settings-unsaved = Есть несохранённые изменения
 community-settings-reset = Сбросить
 community-settings-save = Сохранить изменения

@@ -18,6 +18,17 @@ picker-edit-pack = Изменить набор
 picker-gifs-no-trending = Популярных GIF не нашлось
 picker-gifs-none = По запросу «{ $query }» GIF не нашлось
 picker-gifs-failed = Не удалось загрузить GIF
+picker-gifs-favourites = Избранное
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+    [few] { $count } GIF
+    [many] { $count } GIF
+   *[other] { $count } GIF
+}
+picker-gifs-back = Назад
+gif-favourite = Добавить GIF в избранное
+gif-unfavourite = Убрать GIF из избранного
+gif-favourites-full = В избранном больше нет места для GIF
 picker-gifs-search-failed = Поиск не удался
 picker-kaomoji-none = По запросу «{ $query }» каомодзи не нашлось
 
@@ -31,3 +42,4 @@ picker-pack-missing-2 = Похоже, этот набор пропал.
 picker-pack-missing-3 = Этот набор больше не найти.
 picker-pack-dead-note = В старых сообщениях его эмодзи останутся.
 picker-pack-remove = Убрать набор
+picker-copy-url = Скопировать ссылку

@@ -35,8 +35,8 @@ settings-toggle-presence-listening-contacts = رابطوں کو میری سنن�
 settings-toggle-presence-listening-communities = کمیونٹیز کو میری سننے کی سرگرمی دکھائیں
 settings-toggle-presence-voice-contacts = جب میں وائس چینل میں ہوں تو رابطوں کو دکھائیں
 settings-toggle-presence-voice-communities = جب میں وائس چینل میں ہوں تو کمیونٹیز کو دکھائیں
-settings-toggle-presence-dmcall-contacts = جب میں براہِ راست پیغام کی کال میں ہوں تو رابطوں کو دکھائیں
-settings-toggle-presence-dmcall-communities = جب میں براہِ راست پیغام کی کال میں ہوں تو کمیونٹیز کو دکھائیں
+settings-toggle-presence-dmcall-contacts = جب میں ڈائریکٹ میسج کی کال میں ہوں تو رابطوں کو دکھائیں
+settings-toggle-presence-dmcall-communities = جب میں ڈائریکٹ میسج کی کال میں ہوں تو کمیونٹیز کو دکھائیں
 settings-toggle-presence-music-public = موسیقی Nostr پر عوامی طور پر شیئر کریں
 settings-toggle-presence-device = دکھائیں کہ میں کس ڈیوائس پر ہوں
 settings-presence-audience = آپ کی حالت کون دیکھتا ہے
@@ -47,7 +47,7 @@ settings-presence-contacts = رابطے
 settings-presence-communities = کمیونٹیز
 settings-presence-playing = کھیل رہے ہیں
 settings-presence-voice = وائس چینلز
-settings-presence-dmcall = براہِ راست پیغام کی کالیں
+settings-presence-dmcall = ڈائریکٹ میسج کی کالیں
 settings-presence-listening = سن رہے ہیں
 settings-presence-listening-hint = صرف موسیقی کی ایپس
 settings-presence-playing-hint = گیمز اور منی ایپس
@@ -73,4 +73,4 @@ presence-community-hide-hint = یہاں آف لائن دکھائی دیں
 
 presence-failed = آپ کی حالت نہیں بدلی جا سکی۔ دوبارہ کوشش کریں۔
 
-core-presence-syncing = آپ کی حالت کی ترتیبات ابھی ہم آہنگ ہو رہی ہیں۔ کچھ دیر بعد دوبارہ کوشش کریں۔
+core-presence-syncing = آپ کی حالت کی ترتیبات ابھی سنک ہو رہی ہیں۔ کچھ دیر بعد دوبارہ کوشش کریں۔

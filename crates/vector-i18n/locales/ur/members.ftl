@@ -2,7 +2,7 @@
 ### کمیونٹی کے رکن کا مینو، جہاں بھی انہیں دبایا جائے، اور اس کی ماڈریشن کی قطاریں کیا پوچھتی ہیں۔
 
 member-view-profile = پروفائل دیکھیں
-member-nickname = عرف بدلیں
+member-nickname = نک نیم بدلیں
 member-roles = رول
 member-timeout = ٹائم آؤٹ
 member-timeout-lift = ٹائم آؤٹ ختم کریں

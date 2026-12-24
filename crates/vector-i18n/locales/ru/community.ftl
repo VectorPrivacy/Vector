@@ -49,7 +49,7 @@ community-nickname-failed = Не удалось изменить ник
 
 community-invalid-invite = Приглашение не работает
 community-invalid-invite-text = Не удалось открыть эту ссылку-приглашение.
-community-invalid-invite-why = Не удалось загрузить эту ссылку-приглашение.
+community-invalid-invite-why = Не удалось открыть эту ссылку-приглашение.
 
     { $error }
 community-invite-loading = Загрузка приглашения в сообщество…

@@ -65,7 +65,7 @@ audit-invite-delete = { $count ->
     [many] { $actor }: отозвано { $count } ссылок-приглашений
    *[other] { $actor }: отозваны { $count } ссылки-приглашения
 }
-audit-keys-lockdown = { $actor }: сообщество закрыто на блокировку, ключи сменены
+audit-keys-lockdown = { $actor }: сообщество закрыто на время, ключи сменены
 audit-keys-rotate = { $actor }: ключи сообщества сменены
 audit-voice-mute = { $actor }: у { $member } отключён микрофон в { $channel }
 audit-voice-unmute = { $actor }: у { $member } включён микрофон в { $channel }

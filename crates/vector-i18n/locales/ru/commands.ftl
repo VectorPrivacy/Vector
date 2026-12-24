@@ -9,11 +9,15 @@ command-gradient-to = Конечный цвет: название или #hex
 command-colour = Отправьте сообщение одним цветом
 command-colour-arg = Цвет: название или #hex
 command-time = Время, которое каждый видит в своём часовом поясе
-command-time-arg = Например “friday 8pm” или “in 2 hours”
+command-time-arg = Например «friday 8pm» или «in 2 hours»
 command-face = Добавьте { $face } к сообщению
 command-coinflip = Подбросьте монету: орёл или решка
 command-coinflip-heads = 🪙 Монетка: **орёл**
 command-coinflip-tails = 🪙 Монетка: **решка**
+command-translate = Перевести сообщение и поправить его перед отправкой
+command-translate-language = Язык или его код, например ja или German
+command-translate-text = Что перевести
+command-translate-unknown = /translate: на «{ $language }» Vector переводить не умеет
 
 command-arg-too-long = «{ $name }»: слишком длинно (максимум 1024 символа)
 command-arg-whole-number = «{ $name }»: нужно целое число

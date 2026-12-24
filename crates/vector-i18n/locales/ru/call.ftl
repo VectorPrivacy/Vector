@@ -3,7 +3,7 @@
 call-calling = Звоним…
 call-incoming = Входящий звонок
 call-incoming-video = Входящий видеозвонок
-call-connecting = Соединение…
+call-connecting = Соединяем…
 call-peer-away = Ждём, пока собеседник вернётся…
 call-reconnecting = Повторное подключение…
 call-status-muted = { $status } · микрофон выключен
@@ -110,6 +110,8 @@ call-window = Окно
 call-window-change = Изменить…
 call-sound = Звук
 call-sound-sharing = Передаётся
+call-share-window-audio = Передавать звук окна
+call-share-system-audio = Передавать звук системы
 call-sound-not-shared = Не передаётся
 call-sound-permission = Нужно разрешение системы
 call-sound-unavailable = Это окно не даёт записать звук
@@ -117,6 +119,8 @@ call-their-camera = Камера собеседника
 call-their-screen = Экран собеседника
 
 call-share-unavailable = Показ экрана недоступен в этой системе
+call-share-needs-portal = Чтобы показывать экран, здесь нужны PipeWire и xdg-desktop-portal
+call-share-desktop-asks = Система спросит, какой экран или окно показать.
 call-share-entire-screen = Весь экран
 call-share-screen = Экран { $number }
 call-share-window = { $title } — { $app }
