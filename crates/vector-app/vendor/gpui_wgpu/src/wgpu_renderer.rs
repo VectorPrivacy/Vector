@@ -1830,7 +1830,7 @@ impl WgpuRendererCore {
         self.record_frame(scene, target_view, target_texture, clear_color)
             .inspect_err(|_| {
                 // Queue writes are staged before encoding; flush them even if the frame fails.
-                self.resources.queue.submit(std::iter::empty());
+                self.resources.queue.submit(self.atlas.take_uploads());
             })
     }
 
@@ -2195,10 +2195,8 @@ impl WgpuRendererCore {
             backdrops.copy_over(device, queue, &mut encoder, view, surface_view, self.frame_size, scene.backdrops.len());
         }
 
-        let submission = self
-            .resources()
-            .queue
-            .submit(std::iter::once(encoder.finish()));
+        let frame = self.atlas.take_uploads().into_iter().chain(std::iter::once(encoder.finish()));
+        let submission = self.resources().queue.submit(frame);
         Ok(submission)
     }
 

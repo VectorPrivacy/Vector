@@ -372,6 +372,53 @@ mod tests {
         assert_ne!(built.get(), before, "a change of the root still reaches them");
     }
 
+    /// A pane that notes the pointer over it.
+    struct Lit(std::rc::Rc<std::cell::Cell<bool>>);
+
+    impl Render for Lit {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let lit = self.0.clone();
+            div().id("lit").size_full().on_hover(move |on, _, _| lit.set(*on))
+        }
+    }
+
+    struct Slider {
+        lit: Entity<Lit>,
+        left: f32,
+    }
+
+    impl Render for Slider {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            if self.left > 0. {
+                self.left -= 100.;
+                window.request_slide_frame();
+            }
+            let pane = AnyView::from(self.lit.clone()).cached(StyleRefinement::default().w(px(100.)).h(px(100.))).slides();
+            div().size_full().child(div().absolute().left(px(self.left)).child(pane))
+        }
+    }
+
+    #[gpui::test]
+    fn a_pane_that_slides_under_a_still_pointer_is_lit_where_it_stops(cx: &mut gpui::TestAppContext) {
+        let lit = std::rc::Rc::new(std::cell::Cell::new(false));
+        let noted = lit.clone();
+        let (view, cx) = cx.add_window_view(|_, cx| Slider { lit: cx.new(|_| Lit(noted)), left: 0. });
+        cx.update(|window, _| window.cache_root(true));
+        view.update(cx, |v, cx| {
+            v.left = 500.;
+            cx.notify();
+        });
+        cx.simulate_mouse_move(gpui::point(px(50.), px(50.)), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(!lit.get());
+        for _ in 0..7 {
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+            cx.run_until_parked();
+        }
+        assert_eq!(view.read_with(cx, |v, _| v.left), 0.);
+        assert!(lit.get());
+    }
+
     /// A spinner on a window-wide background, in a row that moves.
     struct Turning {
         top: f32,
