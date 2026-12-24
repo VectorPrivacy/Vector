@@ -18,12 +18,12 @@ member-timeout-lifted = 已解除 { $name } 的禁言
 ## Confirmations. <b> is bold; $name is the member's name in this community.
 
 member-kick-title = 踢出成員
-member-kick-text = 要踢出 <b>{ $name }</b> 嗎？對方會被移出社群，但可透過新的邀請重新加入。
-member-ban-title = 停權成員
-member-ban-text = 要停權 <b>{ $name }</b> 嗎？對方會被移出社群，除非你解除停權，否則無法重新加入。
+member-kick-text = 要踢出 <b>{ $name }</b> 嗎？對方會被移出社群，但可以透過新的邀請重新加入。
+member-ban-title = 將成員停權
+member-ban-text = 要將 <b>{ $name }</b> 停權嗎？對方會被移出社群，除非你解除停權，否則無法重新加入。
 member-ban-failed = 無法停權
 
-member-timeout-ends = 禁言將於 { $left } 後結束
+member-timeout-ends = 禁言將在 { $left } 後結束
 member-timeout-ending = 禁言即將結束
 
 ## A member's small profile card
@@ -33,4 +33,4 @@ member-loading = 載入中…
 member-owner = 擁有者
 member-role-remove = 移除 { $role }
 member-send-message = 傳送訊息
-member-private-channels = 私密頻道
+member-private-channels = 私人頻道
