@@ -212,7 +212,7 @@ settings-help-keep-unencrypted = Păstrează necriptat
     .text = Ce păstrează Vector este salvat ca fișiere obișnuite în { $folder }, deci alte aplicații și copii de rezervă le pot deschide.<br><br>Oricine are acces la fișierele acestui dispozitiv le poate deschide și el.
 
 settings-help-gallery = Arată în Galerie
-    .text = Imaginile și videoclipurile pe care le salvezi ajung direct în { $folder } și apar în galeria ta.<br><br>Dezactivat: Vector întreabă unde să salveze fiecare fișier și își ascunde dosarul din galerie.
+    .text = Imaginile și videoclipurile pe care le salvezi ajung direct în { $folder } și apar în galeria ta.<br><br>Dezactivat: Vector întreabă unde să salveze fiecare fișier și își ascunde folderul din galerie.
 
 settings-help-web-previews = Previzualizări web
     .text = Când este activat, Vector <b>preia și afișează automat previzualizări</b> pentru linkurile distribuite în mesaje.

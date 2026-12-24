@@ -822,11 +822,11 @@ core-permission-bluetooth = Bluetooth
 
 ## Mini Apps.
 
-core-miniapp-listing-keeps-app-id = Uma listagem mantém o seu ID da app
-core-miniapp-only-publisher-edit-listing = Só o seu publicador pode editar esta listagem
+core-miniapp-listing-keeps-app-id = Uma página de app mantém o seu ID
+core-miniapp-only-publisher-edit-listing = Só quem a publicou pode editar esta página
 core-miniapp-realtime-unavailable = Tempo real indisponível: { $error }
 core-miniapp-not-community-channel = Não é um canal de comunidade
-core-miniapp-invalid-mini-app = Mini app inválida: { $error }
+core-miniapp-invalid-mini-app = Mini App inválida: { $error }
 core-miniapp-invalid-manifest-too-large = Manifesto inválido: demasiado grande
 core-miniapp-invalid-manifest = Manifesto inválido: { $error }
 core-search-prepare-failed = Falha ao preparar a consulta de pesquisa: { $error }

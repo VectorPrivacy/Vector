@@ -8,7 +8,7 @@ model3d-view = Vezi în 3D
 
 model3d-reset = Resetează vederea
 
-model3d-show-in-folder = Arată în dosar
+model3d-show-in-folder = Arată în folder
 
 model3d-viewer-failed = Vizualizatorul 3D nu a putut fi încărcat.
 

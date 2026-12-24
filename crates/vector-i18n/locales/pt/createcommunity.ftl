@@ -9,7 +9,7 @@ create-community-name-title = Dê um nome à comunidade
 create-community-access-title = Quem pode entrar?
     .lead = Pode alterar isto mais tarde em Convidar pessoas.
 create-community-share-title = Partilhe a ligação de convite
-    .lead = A sua comunidade está no ar. Envie esta ligação para onde estão as suas pessoas.
+    .lead = A sua comunidade está no ar. Envie esta ligação aos seus amigos.
 create-community-invite-title = Convide os seus amigos
     .lead = Só as pessoas que convidar podem entrar. Escolha algumas agora ou convide-as mais tarde.
 
@@ -42,7 +42,7 @@ create-community-friends-search = Procurar amigos ou colar um npub
 create-community-link-making = A criar a sua ligação
 create-community-link-ready = Ligação de convite pronta em Convidar pessoas
 create-community-stage-creating = A criar a sua comunidade
-create-community-stage-online = A colocá-la online
+create-community-stage-online = A publicar
 create-community-stage-owner = A torná-lo proprietário
 create-community-stage-done = Quase pronto
 create-community-failed = Falha ao criar a comunidade

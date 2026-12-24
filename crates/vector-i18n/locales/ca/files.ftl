@@ -19,8 +19,8 @@ file-tap-retry = Toca per tornar-ho a provar
 file-resume-note = Reprèn la baixada · { $progress }
 file-resume-done = { $progress } fet
 file-unknown-size = Mida desconeguda
-file-failed-retry = Ha fallat: { $reason } · Toca per tornar-ho a provar
-file-failed = Ha fallat: { $reason }
+file-failed-retry = Error: { $reason } · Toca per tornar-ho a provar
+file-failed = Error: { $reason }
 
 ## Per què ha fallat una baixada, després de «Ha fallat:»
 
@@ -47,7 +47,7 @@ file-app-online = { $count ->
 
 ## Per què s’ha aturat una baixada
 
-file-too-large-to-hold = Massa gran per mantenir-lo sense conservar-lo
+file-too-large-to-hold = Massa gran per obrir-lo sense desar-lo
 file-already-downloading = Aquest fitxer ja s’està baixant
 file-memory-full = Hi ha massa multimèdia oberta per mostrar aquest
 

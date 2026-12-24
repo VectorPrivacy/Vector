@@ -778,7 +778,7 @@ core-crypto-encryption-failed = Criptarea a eșuat: { $error }
 
 core-crypto-file-too-large-encrypt = Fișier prea mare pentru a fi criptat ca un singur atașament (peste 64 GiB)
 
-core-crypto-refusing-download-name-outside = A fost refuzat un nume de fișier care indica în afara dosarului de descărcări
+core-crypto-refusing-download-name-outside = A fost refuzat un nume de fișier care indica în afara folderului de descărcări
 
 core-crypto-file-changed-while-being = Fișierul s-a schimbat în timpul trimiterii. Atașează-l din nou pentru a-l trimite.
 
@@ -1000,9 +1000,9 @@ core-profile-read-profile-from-relays = Profilul tău nu a putut fi citit de pe 
 
 core-rail-arranged-newer-version-vector = Această bară a fost aranjată de o versiune mai nouă de Vector
 
-core-rail-holds-most-folders = O bară poate conține cel mult { $max } dosare
+core-rail-holds-most-folders = O bară poate conține cel mult { $max } foldere
 
-core-rail-no-such-folder = Dosarul nu există
+core-rail-no-such-folder = Folderul nu există
 
 core-rail-no-such-row = Rândul nu există
 
@@ -1242,25 +1242,25 @@ core-wallpaper-no-wallpaper-preview-publish = Nu există previzualizare de funda
 
 core-wallpaper-upload-failed = Încărcarea fundalului a eșuat: { $error }
 
-core-wallpaper-send-wallpaper-check-relays = Fundalul nu a putut fi trimis. Verifică dacă releele pe care le împărtășești cu contactul tău sunt accesibile, apoi încearcă din nou. ({ $error })
+core-wallpaper-send-wallpaper-check-relays = Fundalul nu a putut fi trimis. Verifică dacă releele pe care le ai în comun cu contactul tău sunt accesibile, apoi încearcă din nou. ({ $error })
 
 core-wallpaper-download-failed = Descărcarea fundalului a eșuat: { $error }
 
-core-wallpaper-remove-wallpaper-check-relays = Fundalul nu a putut fi eliminat. Verifică dacă releele pe care le împărtășești cu contactul tău sunt accesibile, apoi încearcă din nou. ({ $error })
+core-wallpaper-remove-wallpaper-check-relays = Fundalul nu a putut fi eliminat. Verifică dacă releele pe care le ai în comun cu contactul tău sunt accesibile, apoi încearcă din nou. ({ $error })
 
-core-permission-read-clipboard = Citire clipboard
+core-permission-read-clipboard = Citire din clipboard
 
-core-permission-write-clipboard = Scriere clipboard
+core-permission-write-clipboard = Scriere în clipboard
 
-core-permission-autoplay-media = Redare automată media
+core-permission-autoplay-media = Redare automată
 
 core-permission-screen-capture = Captură de ecran
 
 core-permission-midi-devices = Dispozitive MIDI
 
-core-permission-keep-screen = Păstrează ecranul aprins
+core-permission-keep-screen = Menținere ecran aprins
 
-core-permission-speaker-selection = Selectarea difuzorului
+core-permission-speaker-selection = Alegerea difuzorului
 
 core-permission-light-sensor = Senzor de lumină
 
@@ -1270,33 +1270,33 @@ core-permission-access-camera-video-calls = Acces la cameră pentru apeluri vide
 
 core-permission-access-device-location = Acces la locația dispozitivului
 
-core-permission-read-text-from-clipboard = Citește text din clipboard
+core-permission-read-text-from-clipboard = Citirea textului din clipboard
 
-core-permission-copy-text-clipboard = Copiază text în clipboard
+core-permission-copy-text-clipboard = Copierea textului în clipboard
 
-core-permission-enter-fullscreen-mode = Intră în modul ecran complet
+core-permission-enter-fullscreen-mode = Trecerea pe ecran complet
 
-core-permission-automatically-play-audio-video = Redă automat audio și video
+core-permission-automatically-play-audio-video = Redarea automată a sunetului și a videoclipurilor
 
-core-permission-capture-screen-window = Capturează ecranul sau fereastra
+core-permission-capture-screen-window = Capturarea ecranului sau a unei ferestre
 
-core-permission-connect-midi-instruments-controllers = Conectează-te la instrumente și controlere MIDI
+core-permission-connect-midi-instruments-controllers = Conectarea la instrumente și controlere MIDI
 
-core-permission-play-video-floating-window = Redă video într-o fereastră flotantă
+core-permission-play-video-floating-window = Redarea videoclipurilor într-o fereastră flotantă
 
-core-permission-prevent-screen-from-sleeping = Împiedică intrarea ecranului în repaus
+core-permission-prevent-screen-from-sleeping = Împiedicarea stingerii ecranului
 
-core-permission-choose-which-speaker-use = Alege ce difuzor să fie folosit pentru audio
+core-permission-choose-which-speaker-use = Alegerea difuzorului folosit pentru sunet
 
-core-permission-detect-device-acceleration-movement = Detectează accelerația și mișcarea dispozitivului
+core-permission-detect-device-acceleration-movement = Detectarea accelerației și a mișcării dispozitivului
 
-core-permission-detect-device-rotation-orientation = Detectează rotația și orientarea dispozitivului
+core-permission-detect-device-rotation-orientation = Detectarea rotației și a orientării dispozitivului
 
-core-permission-access-compass-magnetic-field = Acces la date despre busolă și câmp magnetic
+core-permission-access-compass-magnetic-field = Acces la datele busolei și ale câmpului magnetic
 
-core-permission-detect-ambient-light-levels = Detectează nivelurile de lumină ambientală
+core-permission-detect-ambient-light-levels = Detectarea nivelului de lumină din jur
 
-core-permission-connect-bluetooth-devices = Conectează-te la dispozitive Bluetooth
+core-permission-connect-bluetooth-devices = Conectarea la dispozitive Bluetooth
 
 core-permission-camera = Cameră
 
@@ -1312,9 +1312,9 @@ core-permission-magnetometer = Magnetometru
 
 core-permission-bluetooth = Bluetooth
 
-core-miniapp-listing-keeps-app-id = O listare își păstrează ID-ul aplicației
+core-miniapp-listing-keeps-app-id = Pagina unei aplicații își păstrează ID-ul
 
-core-miniapp-only-publisher-edit-listing = Doar editorul acesteia poate edita această listare
+core-miniapp-only-publisher-edit-listing = Doar cine a publicat-o poate edita această pagină
 
 core-miniapp-realtime-unavailable = Timp real indisponibil: { $error }
 

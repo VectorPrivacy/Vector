@@ -739,7 +739,7 @@ settings-update-download-http = Descărcarea actualizării a eșuat: HTTP { $sta
 
 settings-update-download-interrupted = Descărcarea actualizării a fost întreruptă: { $error }
 
-settings-update-folder-failed = Dosar de actualizare: { $error }
+settings-update-folder-failed = Folder de actualizare: { $error }
 
 settings-update-file-failed = Fișier de actualizare: { $error }
 
@@ -749,7 +749,7 @@ settings-update-stage-failed = Actualizarea nu a putut fi pregătită: { $error 
 
 settings-update-replace-failed = Aplicația nu a putut fi înlocuită: { $error }
 
-settings-update-no-folder = Aplicația nu are un dosar
+settings-update-no-folder = Aplicația nu are un folder
 
 settings-update-unpack-failed = Actualizarea nu a putut fi dezarhivată: { $error }
 

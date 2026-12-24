@@ -794,10 +794,10 @@ core-permission-bluetooth = Bluetooth
 
 ## Mini Apps.
 
-core-miniapp-listing-keeps-app-id = Uma listagem mantém seu ID de app
-core-miniapp-only-publisher-edit-listing = Só quem a publicou pode editar esta listagem
+core-miniapp-listing-keeps-app-id = Uma página de app mantém seu ID
+core-miniapp-only-publisher-edit-listing = Só quem a publicou pode editar esta página
 core-miniapp-realtime-unavailable = Tempo real indisponível: { $error }
-core-miniapp-not-community-channel = Não é um canal de Comunidade
+core-miniapp-not-community-channel = Não é um canal de comunidade
 core-miniapp-invalid-mini-app = Mini App inválido: { $error }
 core-miniapp-invalid-manifest-too-large = Manifesto inválido: grande demais
 core-miniapp-invalid-manifest = Manifesto inválido: { $error }

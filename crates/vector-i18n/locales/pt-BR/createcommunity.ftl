@@ -14,7 +14,7 @@ create-community-access-title = Quem pode entrar?
     .lead = Você pode mudar isso depois em Convidar pessoas.
 # The last step of a public community: it has a link to share.
 create-community-share-title = Compartilhe seu link de convite
-    .lead = Sua comunidade está no ar. Envie este link onde sua galera estiver.
+    .lead = Sua comunidade está no ar. Envie este link para a galera.
 # The last step of a private community: picking people to invite.
 create-community-invite-title = Convide seus amigos
     .lead = Só quem você convidar pode entrar. Escolha algumas pessoas agora ou convide depois.
@@ -30,7 +30,7 @@ create-community-public = Pública
 ## A public community's invite link. Headings are shown in capitals.
 
 create-community-link = Link de convite
-create-community-link-enlarge = Ampliar QR code
+create-community-link-enlarge = Ampliar código QR
 # $error says what went wrong.
 create-community-link-failed = Não foi possível criar o link. { $error }
 create-community-link-preparing = Preparando

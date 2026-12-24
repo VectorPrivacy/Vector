@@ -32,12 +32,12 @@ file-app-online = { $count ->
     [one] { $count } online
    *[other] { $count } online
 }
-file-too-large-to-hold = Grande demais para manter sem salvar
+file-too-large-to-hold = Grande demais para abrir sem salvar
 file-already-downloading = Este arquivo já está sendo baixado
 file-memory-full = Há mídia demais aberta para mostrar este
 file-not-on-device = Este arquivo não está mais neste dispositivo
 file-save-failed = Não foi possível salvar o arquivo: { $error }
-file-save-mismatch = Não foi possível salvar o arquivo: ele não foi lido de volta como enviado
+file-save-mismatch = Não foi possível salvar o arquivo: o resultado não bate com o original
 file-empty = O arquivo está vazio (0 bytes)
 file-metadata-failed = Falha ao ler os metadados do arquivo: { $error }
 file-read-failed = Não foi possível ler o arquivo: { $error }
