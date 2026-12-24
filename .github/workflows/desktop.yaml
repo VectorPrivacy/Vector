@@ -412,8 +412,7 @@ jobs:
     steps:
       # The Tauri client's release targets, on the same runners: each of its installs has a bundle
       # of its own kind to update to. macOS: both on the Intel image, Arm cross-compiled (ggml's
-      # native CPU probe would read the Intel host). Windows on Arm and its FFmpeg: none yet, so
-      # video attachments draw as files. Linux hosts: their glibc is the floor the packages run on.
+      # native CPU probe would read the Intel host). Linux hosts: their glibc is the floor the packages run on.
       # Windows x64 builds in the host's own target directory: a level deeper pushes whisper's
       # Vulkan shader build past MAX_PATH.
       - id: plan
@@ -425,7 +424,7 @@ jobs:
             {"platform":"macos-26-intel","target":"aarch64-apple-darwin","out":"aarch64-apple-darwin/release","features":"--target aarch64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true,"ggml_native":"OFF"},
             {"platform":"macos-26-intel","target":"x86_64-apple-darwin","out":"x86_64-apple-darwin/release","features":"--target x86_64-apple-darwin --no-default-features --features video-static,tor,i2p","ffmpeg":true},
             {"platform":"windows-2022","target":"x86_64-pc-windows-msvc","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
-            {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","out":"release","features":"--no-default-features --features tor,i2p"},
+            {"platform":"windows-11-arm","target":"aarch64-pc-windows-msvc","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
             {"platform":"ubuntu-22.04","target":"x86_64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true},
             {"platform":"ubuntu-22.04-arm","target":"aarch64-unknown-linux-gnu","out":"release","features":"--no-default-features --features video-static,tor,i2p","ffmpeg":true}
           ]
@@ -461,7 +460,7 @@ jobs:
           $drive = Split-Path -Qualifier $env:GITHUB_WORKSPACE
           echo "CARGO_TARGET_DIR=$drive\t" >> $env:GITHUB_ENV
 
-      # ring assembles its ARM64 Windows code with clang; MSVC's assembler can't.
+      # MSVC can't build the ARM64 assembly (ring, rav1d) or the translation kernels; clang does.
       - name: LLVM (Windows ARM)
         if: matrix.platform == 'windows-11-arm'
         shell: pwsh
@@ -506,6 +505,8 @@ jobs:
 
       - uses: ilammy/msvc-dev-cmd@v1
         if: matrix.ffmpeg && startsWith(matrix.platform, 'windows') && steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        with:
+          arch: ${{ matrix.platform == 'windows-11-arm' && 'arm64' || 'x64' }}
 
       - uses: msys2/setup-msys2@v2
         if: matrix.ffmpeg && startsWith(matrix.platform, 'windows') && steps.ffmpeg-cache.outputs.cache-hit != 'true'
