@@ -1,4 +1,4 @@
-//! `pins.js`: a channel's pins follow the open chat, refresh on `community_pins_updated`, and
+//! `pins.js`: a channel's or DM's pins follow the open chat, refresh on `community_pins_updated`, and
 //! are made and taken down from the message menu or the drawer's ✕.
 
 use std::rc::Rc;
@@ -17,18 +17,24 @@ impl VectorApp {
         self.pins.expanded.clear();
         let Some(chat) = self.open.clone() else { return };
         let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone()).filter(|c| c.len() == 64);
-        let Some(community) = community else {
+        let dm = chat.starts_with("npub1");
+        if community.is_none() && !dm {
             self.pins.channel.clear();
             return;
-        };
+        }
         if self.pins.channel != chat.as_ref() {
             self.pins.list.clear();
             self.pins.sealed = false;
             self.pins.previews.clear();
+            self.pins.local.clear();
             self.pins.clips.borrow_mut().clear();
         }
-        self.pins.can_pin = self.community_caps(&community).contains("pin_messages");
-        self.pins.community = community;
+        self.pins.can_pin = match &community {
+            Some(c) => self.community_caps(c).contains("pin_messages"),
+            // A pin is a message to them: none before a request is answered.
+            None => self.store.borrow().chat(&chat).is_none_or(|c| !self.store.borrow().is_request(c)),
+        };
+        self.pins.community = community.unwrap_or_default();
         self.pins.channel = chat.to_string();
         self.pins_refresh(cx);
     }
@@ -44,6 +50,10 @@ impl VectorApp {
     pub(super) fn pins_refresh(&mut self, cx: &mut Context<Self>) {
         let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
         if channel.is_empty() {
+            return;
+        }
+        if community.is_empty() && self.live {
+            self.dm_pins_refresh(channel, cx);
             return;
         }
         let fetched = if self.live {
@@ -96,6 +106,42 @@ impl VectorApp {
         .detach();
     }
 
+    fn dm_pins_refresh(&mut self, chat: String, cx: &mut Context<Self>) {
+        let rx = backend::run(backend::messaging::dm_pins(chat.clone()));
+        cx.spawn(async move |this, cx| {
+            let Ok(found) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if this.pins.channel != chat {
+                    return;
+                }
+                this.pins.local.clear();
+                this.pins.list = found
+                    .into_iter()
+                    .map(|(pin, message)| {
+                        let Some(m) = message else { return Pin::absent(pin.id, pin.at_ms) };
+                        let row = Pin::from_message(&m);
+                        if let Some(a) = m.attachments.into_iter().next().filter(|a| a.downloaded && (a.resident || !a.path.is_empty())) {
+                            if row.media == Some("image") && !a.resident {
+                                this.pins.previews.insert(m.id.clone(), a.path.clone().into());
+                            }
+                            this.pins.local.insert(m.id, a);
+                        }
+                        row
+                    })
+                    .collect();
+                this.pins.shown.insert(chat.clone(), !this.pins.list.is_empty());
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Whether a change to this message would change what an open DM's drawer shows.
+    pub(super) fn dm_pin_shown(&self, chat: &str, id: &str) -> bool {
+        self.pins.community.is_empty() && self.pins.channel == chat && self.pins.pinned(id)
+    }
+
     pub(super) fn on_pins(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             Act::Toggle => self.pins.open = !self.pins.open,
@@ -121,7 +167,7 @@ impl VectorApp {
         if !self.pins.expanded.remove(&id) {
             self.pins.expanded.insert(id.clone());
             let image = self.pins.list.iter().any(|p| p.id == id && p.media == Some("image"));
-            if image && self.live && !self.pins.previews.contains_key(&id) {
+            if image && self.live && !self.pins.community.is_empty() && !self.pins.previews.contains_key(&id) {
                 let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
                 let rx = backend::run(backend::community::pinned_attachment(community, channel, id.clone()));
                 cx.spawn(async move |this, cx| {
@@ -146,6 +192,16 @@ impl VectorApp {
             return;
         }
         let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
+        if community.is_empty() {
+            if let Some(a) = self.pins.local.get(&id).cloned() {
+                if a.resident {
+                    self.save_resident(a.id, a.name, cx);
+                } else {
+                    cx.reveal_path(std::path::Path::new(&a.path));
+                }
+            }
+            return;
+        }
         let rx = backend::run(backend::community::pinned_attachment(community, channel, id));
         cx.spawn(async move |this, cx| {
             let res = rx.await;
@@ -172,7 +228,13 @@ impl VectorApp {
             return;
         }
         let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
-        let rx = backend::run(backend::community::set_pinned(community, channel, id, on));
+        let rx = backend::run(async move {
+            if community.is_empty() {
+                backend::messaging::set_dm_pinned(channel, id, on).await
+            } else {
+                backend::community::set_pinned(community, channel, id, on).await
+            }
+        });
         cx.spawn(async move |this, cx| {
             let res = rx.await;
             this.update(cx, |this, cx| {
