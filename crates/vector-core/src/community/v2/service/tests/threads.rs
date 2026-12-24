@@ -66,3 +66,35 @@ async fn a_thread_hangs_from_a_message_without_badging_its_channel() {
     crate::community::forum::mark_post_read(&root, t.last_at);
     assert!(!crate::db::threads::channel_threads(&chat).unwrap()[0].unread);
 }
+
+/// A thread sealed by Armada's own `buildConcordCommentTags` and `wrapSeal`, under the channel
+/// secret `[7; 32]`, id `[9; 32]`, epoch 0.
+#[tokio::test]
+async fn a_thread_armada_wrote_reads_as_a_thread_here() {
+    use crate::community::v2::{chat, derive, inbound as inb};
+    #[derive(serde::Deserialize)]
+    struct Armada {
+        ids: [String; 3],
+        wraps: Vec<serde_json::Value>,
+    }
+    let armada: Armada = serde_json::from_str(include_str!("armada_thread.json")).unwrap();
+    let (bed, owner, _) = TestBed::new();
+    bed.swap_to(&owner);
+    let channel = ChannelId([9; 32]);
+    let group = derive::channel_group_key(&[7; 32], &channel, Epoch(0));
+    let cid = crate::simd::hex::bytes_to_hex_32(&channel.0);
+    let me = crate::state::my_public_key().unwrap();
+    for wrap in &armada.wraps {
+        let wrap = crate::event_json::event(&wrap.to_string()).unwrap();
+        let ev = chat::open_chat_event(&wrap, &group, &channel, Epoch(0)).unwrap();
+        assert!(inb::persist_chat_event(&ev, &cid, &me).await.is_some());
+    }
+
+    let [root, first, nested] = &armada.ids;
+    let threads = crate::db::threads::channel_threads(&cid).unwrap();
+    assert_eq!(threads.len(), 1);
+    assert_eq!((threads[0].id.as_str(), threads[0].comments), (root.as_str(), 2));
+    let replies = crate::db::threads::thread_messages(&cid, root).await.unwrap();
+    assert_eq!(replies.iter().map(|m| (m.id.as_str(), m.replied_to.as_str())).collect::<Vec<_>>(), [(first.as_str(), root.as_str()), (nested.as_str(), first.as_str())]);
+    assert!(replies.iter().all(|m| m.thread.as_deref() == Some(root.as_str())));
+}
