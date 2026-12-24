@@ -1,22 +1,23 @@
+### da: machine-drafted, awaiting review by native speakers.
 notify-new-message = Ny besked
 notify-someone = Nogen
 notify-you-have-a-new-message = Du har en ny besked
-notify-web-offer-text = Vector kan give dig besked, når der kommer beskeder, mens den kører i baggrunden.<br><br>Du kan ændre det senere i Indstillinger.
+notify-web-offer-text = Vector kan give dig besked, når du får beskeder, mens appen er i baggrunden.<br><br>Du kan ændre det senere i Indstillinger.
 notify-web-allow = Tillad
 
 notify-settings = Notifikationsindstillinger
 notify-unavailable = Notifikationsindstillinger er ikke tilgængelige
 notify-level-all = Alle beskeder
 notify-level-mentions = Omtaler
-notify-level-nothing = Intet
+notify-level-nothing = Ingen
 notify-use-default = Brug fællesskabets standard ({ $level })
 notify-everyone-allow = Tillad
-notify-everyone-suppress = Undertryk
-notify-everyone-off = slået fra i appindstillinger
-notify-mute = Gør lydløs
+notify-everyone-suppress = Ignorér
+notify-everyone-off = slået fra i appens indstillinger
+notify-mute = Sæt på lydløs
 notify-muted = Lydløs
-notify-unmute = Slå lyd til
-notify-muted-by-community = Gjort lydløs af fællesskabet
+notify-unmute = Slå lyden til
+notify-muted-by-community = Sat på lydløs af fællesskabet
 notify-muted-until = til { $time }
 notify-mute-minutes = { $count ->
     [one] I { $count } minut

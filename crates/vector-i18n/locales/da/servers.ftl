@@ -1,12 +1,13 @@
-server-notice-offline = Vector kunne ikke nå denne server for nylig. Uploads sendes andre steder hen, indtil den svarer igen.
-server-notice-maxed = En kvote på denne server er brugt op. Uploads sendes andre steder hen, indtil der er plads igen.
+### da: machine-drafted, awaiting review by native speakers.
+server-notice-offline = Vector har for nylig ikke kunnet nå denne server. Uploads sendes til andre servere, indtil den svarer igen.
+server-notice-maxed = En kvote på denne server er brugt op. Uploads sendes til andre servere, indtil der er plads igen.
 server-notice-no-access = Denne server tager ikke imod uploads fra din konto.
-server-notice-disabled = Deaktiveret — uploads sendes ikke hertil.
+server-notice-disabled = Slået fra – der sendes ikke uploads hertil.
 server-remove = Fjern
 server-add-failed = Kunne ikke tilføje server
 server-disable = Deaktivér
 server-enable = Aktivér
-server-latency = Latenstid
+server-latency = Svartid
 server-upload = Upload
 server-best = Bedst
 server-unit-ms = ms
@@ -33,13 +34,13 @@ server-files = { $count ->
 }
 server-today = I dag
 server-resets = nulstilles 00:00 UTC
-server-caps-title = Det her har vi lært
-server-caps-blurb = Denne server oplyser ikke, hvad den accepterer, så Vector lærer det, mens du sender: den største fil, den har taget imod af hver type, og de typer, den har afvist. Uploads sendes automatisk til den bedst egnede server.
+server-caps-title = Det har vi lært
+server-caps-blurb = Serveren oplyser ikke, hvad den tager imod, så Vector lærer det, efterhånden som du sender: den største fil af hver type, den har taget imod, og de typer, den har afvist. Uploads sendes automatisk til den server, der passer bedst.
 server-caps-loading = Indlæser…
-server-caps-error = Kunne ikke indlæse data om funktioner.
-server-caps-none = Ingen data om funktioner endnu. Vector lærer hver servers filtyper og størrelsesgrænser, mens du sender filer.
-server-caps-accepts = Accepterer
-server-caps-limited = Størrelsesbegrænset
+server-caps-error = Kunne ikke hente, hvad serveren tager imod.
+server-caps-none = Vi ved ikke noget om serveren endnu. Vector lærer hver servers grænser for filtyper og størrelse, efterhånden som du sender filer.
+server-caps-accepts = Tager imod
+server-caps-limited = Begrænset størrelse
 server-caps-rejects = Afviser
 server-cap-encrypted = Krypteret
     .tip = Testet med krypterede chatdata
@@ -50,4 +51,4 @@ server-cap-rejects-from = afviser ≥ { $size }
 
 server-exists = Serveren findes allerede
 server-not-found = Serveren blev ikke fundet
-server-is-default = Kan ikke tilføje en standardserver som brugerdefineret
+server-is-default = En standardserver kan ikke tilføjes som din egen

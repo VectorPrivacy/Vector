@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 file-type-picture = Billede
 file-type-gif-animation = GIF-animation
 file-type-vector-image = Vektorbillede
@@ -64,8 +65,8 @@ file-type-bzip2-archive = BZip2-arkiv
 file-type-xz-archive = XZ-arkiv
 file-type-compressed-tar = Komprimeret TAR
 file-type-cabinet-archive = Cabinet-arkiv
-file-type-disc-image = Diskaftryk
-file-type-macos-disk-image = macOS-diskaftryk
+file-type-disc-image = Diskbillede
+file-type-macos-disk-image = macOS-diskbillede
 file-type-package-file = Pakkefil
 file-type-debian-package = Debian-pakke
 file-type-rpm-package = RPM-pakke

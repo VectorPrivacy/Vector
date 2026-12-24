@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 relay-mode-both = Læs og skriv
 relay-mode-read = Læs
 relay-mode-write = Skriv
@@ -6,8 +7,8 @@ relay-mode-write-only = Kun skrivning
 relay-add-title = Tilføj relay
 relay-add-inside = Kun personer, der bruger { $network }, kan sende til dig på dette relay.
 relay-add = Tilføj
-relay-seconds-ago = { $seconds } s siden
-relay-minutes-ago = { $minutes } min siden
+relay-seconds-ago = for { $seconds } s siden
+relay-minutes-ago = for { $minutes } min. siden
 relay-no-activity = Ingen aktivitet registreret endnu
 relay-enable = Aktivér
 relay-disable = Deaktivér
