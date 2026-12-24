@@ -41,16 +41,26 @@ def shot(name):
     subprocess.run(['powershell', '-c', ps])
 
 def launch(path, cdp=True):
-    env = dict(os.environ)
-    if cdp:
-        env['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9222'
-    subprocess.Popen([path], env=env, creationflags=subprocess.DETACHED_PROCESS)
+    # As a double-click would; the debugging port is inherited from here.
+    os.environ['WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'] = '--remote-debugging-port=9222' if cdp else ''
+    os.startfile(path)
+
+def processes(label):
+    ps = ("Get-Process Vector,msedgewebview2 -ErrorAction SilentlyContinue | Select Name,Id,MainWindowTitle | Format-Table | Out-String;"
+          "Get-WinEvent -FilterHashtable @{LogName='Application';Id=1000,1001,1026} -MaxEvents 5 -ErrorAction SilentlyContinue |"
+          " ?{$_.Message -match 'Vector'} | Select -Expand Message")
+    print(label, subprocess.run(['powershell', '-c', ps], capture_output=True, text=True).stdout[:3000])
 
 os.makedirs('out', exist_ok=True)
 install()
 path = exe()
 print('installed', path, version(path))
 lib.patch(path, lib.release_pubkey(repo), pub)
+# v0.5.2 sets the webview's argument variable itself; point it elsewhere so the port can be set.
+b = open(path, 'rb').read()
+name = b'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS'
+print('argument variable named', b.count(name), 'times')
+open(path, 'wb').write(b.replace(name, name[:-1] + b'X'))
 os.makedirs(appdata, exist_ok=True)
 tarfile.open(os.path.join(os.path.dirname(__file__), 'fixture.tar.gz')).extractall(appdata)
 lib.state(appdata, 'v0.5.2 data')
@@ -58,10 +68,12 @@ lib.state(appdata, 'v0.5.2 data')
 launch(path)
 time.sleep(25)
 shot('1-v052')
+processes('v0.5.2 running:')
 drive = subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'cdp.cjs'), 'check_channel_update'], timeout=400)
 print('driver exit', drive.returncode)
 time.sleep(60)
 shot('2-after-update')
+processes('after update:')
 path = exe()
 print('installed now', version(path))
 print(subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Vector.exe'], capture_output=True, text=True).stdout)
@@ -75,7 +87,7 @@ lib.state(appdata, 'v0.6 second launch')
 
 # Going back: the v0.5.2 installer over v0.6.
 if kind == 'msi':
-    RUN('msiexec', '/x', os.path.abspath('assets/' + os.path.basename(glob.glob('v06/*.msi')[0])), '/qn', '/norestart')
+    subprocess.run(['powershell', '-c', "Get-Package Vector -ErrorAction SilentlyContinue | Uninstall-Package -Force"])
 install()
 path = exe()
 print('went back to', version(path))
