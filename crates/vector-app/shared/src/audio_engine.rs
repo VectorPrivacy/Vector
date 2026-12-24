@@ -1098,15 +1098,16 @@ impl AudioEngine {
 
     /// Stop and remove a source, freeing memory.
     pub fn stop(&self, id: u32) -> Result<(), String> {
-        let mut sources = self.shared.sources.lock().map_err(|_| "Lock poisoned")?;
-        sources.remove(&id);
+        // Freed once the lock is let go: the audio thread waits on it.
+        let gone = self.shared.sources.lock().map_err(|_| "Lock poisoned")?.remove(&id);
+        drop(gone);
         Ok(())
     }
 
     /// Stop and remove all non-oneshot sources (e.g. when navigating away from a chat).
     pub fn stop_all(&self) -> Result<(), String> {
-        let mut sources = self.shared.sources.lock().map_err(|_| "Lock poisoned")?;
-        sources.retain(|_, s| s.oneshot);
+        let gone: Vec<_> = self.shared.sources.lock().map_err(|_| "Lock poisoned")?.extract_if(|_, s| !s.oneshot).collect();
+        drop(gone);
         Ok(())
     }
 
@@ -1208,22 +1209,23 @@ impl AudioEngine {
 
     /// Drop decoded sources that have sat stopped past `IDLE_SOURCE_TTL`.
     pub fn evict_idle(&self) -> usize {
-        let Ok(mut sources) = self.shared.sources.lock() else { return 0 };
-        let before = sources.len();
         let now = std::time::Instant::now();
-        sources.retain(|_, s| {
+        let idle = |s: &mut AudioSource| {
             if s.playing || s.oneshot {
                 s.idle_since = None;
-                return true;
+                return false;
             }
-            let since = *s.idle_since.get_or_insert(now);
-            now.duration_since(since) < IDLE_SOURCE_TTL
-        });
-        before - sources.len()
+            now.duration_since(*s.idle_since.get_or_insert(now)) >= IDLE_SOURCE_TTL
+        };
+        let Ok(mut sources) = self.shared.sources.lock() else { return 0 };
+        let gone: Vec<_> = sources.extract_if(|_, s| idle(s)).collect();
+        drop(sources);
+        gone.len()
     }
 
     /// Evict oldest paused sources if we're at capacity
     fn evict_if_needed(&self) {
+        let mut gone = Vec::new();
         if let Ok(mut sources) = self.shared.sources.lock() {
             while sources.len() >= MAX_LOADED_SOURCES {
                 // Find oldest paused, non-oneshot source to evict
@@ -1234,7 +1236,7 @@ impl AudioEngine {
                     .min(); // lowest ID = oldest
 
                 if let Some(id) = evict_id {
-                    sources.remove(&id);
+                    gone.extend(sources.remove(&id));
                 } else {
                     break; // all sources are playing or oneshot, can't evict
                 }
@@ -1354,6 +1356,25 @@ fn redirect_window(source: &mut AudioSource, frame: u64) {
 // Mixer callback (runs on cpal audio thread)
 // ============================================================================
 
+/// The sources, for the audio thread: others hold them for microseconds, so it spins rather than
+/// play a buffer of silence, and gives up once `budget` is spent (a holder that lost its core).
+fn sources_within(shared: &SharedState, budget: std::time::Duration) -> Option<std::sync::MutexGuard<'_, HashMap<u32, AudioSource>>> {
+    let mut since = None;
+    loop {
+        match shared.sources.try_lock() {
+            Ok(s) => return Some(s),
+            Err(std::sync::TryLockError::Poisoned(_)) => return None,
+            Err(std::sync::TryLockError::WouldBlock) => {}
+        }
+        if since.get_or_insert_with(std::time::Instant::now).elapsed() >= budget {
+            return None;
+        }
+        for _ in 0..32 {
+            std::hint::spin_loop();
+        }
+    }
+}
+
 fn mixer_callback(output: &mut [f32], shared: &SharedState, channels: usize) {
     // Zero the output buffer
     output.fill(0.0);
@@ -1361,12 +1382,9 @@ fn mixer_callback(output: &mut [f32], shared: &SharedState, channels: usize) {
         OUTPUT_STRIDE.fetch_max((output.len() / channels.max(1)) as u32, Ordering::Relaxed);
     }
 
-    // try_lock: if contended (during add/remove source or decode batch flush),
-    // output silence for one buffer (~5ms)
-    let mut sources = match shared.sources.try_lock() {
-        Ok(s) => s,
-        Err(_) => return, // output silence
-    };
+    let rate = shared.device_sample_rate.load(Ordering::Relaxed).max(8_000) as u64;
+    let buffer = std::time::Duration::from_micros((output.len() / channels.max(1)) as u64 * 1_000_000 / rate);
+    let Some(mut sources) = sources_within(shared, buffer / 4) else { return };
 
     // Stack-allocated array for finished source IDs — NO heap allocation on RT thread.
     // MAX_LOADED_SOURCES is 5, so this is always sufficient.
@@ -1667,6 +1685,18 @@ struct PacketCursor {
     buf: Option<symphonia::core::audio::SampleBuffer<f32>>,
     /// The frame after the last packet handed out.
     frame: u64,
+    /// Set by a seek, to the rate frames count in: the first packet that sounds says where it is.
+    landed: Option<u32>,
+}
+
+fn frame_at(time_base: Option<symphonia::core::units::TimeBase>, ts: u64, sample_rate: u32) -> u64 {
+    match time_base {
+        Some(tb) => {
+            let t = tb.calc_time(ts);
+            ((t.seconds as f64 + t.frac) * sample_rate as f64).round() as u64
+        }
+        None => ts,
+    }
 }
 
 impl PacketCursor {
@@ -1691,7 +1721,7 @@ impl PacketCursor {
         let decoder = crate::audio_codecs::codecs()
             .make(&track.codec_params, &DecoderOptions::default())
             .map_err(|e| format!("decoder: {}", e))?;
-        Ok(Self { format, decoder, track_id, time_base, buf: None, frame: 0 })
+        Ok(Self { format, decoder, track_id, time_base, buf: None, frame: 0, landed: None })
     }
 
     /// Seek a warmup margin before `frame`, counting from wherever the seek lands. The
@@ -1707,13 +1737,8 @@ impl PacketCursor {
             .seek(SeekMode::Accurate, SeekTo::Time { time: Time::from(target_secs), track_id: Some(self.track_id) })
             .map_err(|e| format!("seek: {}", e))?;
         self.decoder.reset();
-        self.frame = match self.time_base {
-            Some(tb) => {
-                let t = tb.calc_time(seeked.actual_ts);
-                ((t.seconds as f64 + t.frac) * sample_rate as f64).round() as u64
-            }
-            None => seeked.actual_ts,
-        };
+        self.frame = frame_at(self.time_base, seeked.actual_ts, sample_rate);
+        self.landed = Some(sample_rate);
         Ok(())
     }
 
@@ -1741,6 +1766,13 @@ impl PacketCursor {
                         .buf
                         .get_or_insert_with(|| SampleBuffer::<f32>::new(audio_buf.capacity() as u64, *audio_buf.spec()));
                     buf.copy_interleaved_ref(audio_buf);
+                    // A reset codec may turn its first packets into nothing (Vorbis only primes
+                    // its overlap), so the count starts at the first one that sounds.
+                    if !buf.samples().is_empty() {
+                        if let Some(rate) = self.landed.take() {
+                            self.frame = frame_at(self.time_base, packet.ts(), rate);
+                        }
+                    }
                     let start = self.frame;
                     self.frame += (buf.samples().len() / channels) as u64;
                     return Some((buf.samples(), channels, start));
@@ -1919,8 +1951,8 @@ fn window_decode_worker(
             fresh.extend_from_slice(&mirror[cut..]);
             let swapped = match shared.sources.lock() {
                 Ok(mut sources) => match sources.get_mut(&id) {
-                    // Not if the reader seeked back into what this would let go.
-                    Some(src) if src.window_gen == gen && src.position >= keep_from as f64 => {
+                    // Not if the reader seeked back into what this would let go, or a seek still fades from it.
+                    Some(src) if src.window_gen == gen && src.position >= keep_from as f64 && src.crossfade.is_none() => {
                         std::mem::swap(&mut src.samples, &mut fresh);
                         src.base_frame = keep_from;
                         true
@@ -1935,6 +1967,8 @@ fn window_decode_worker(
             if swapped {
                 mirror.drain(..cut);
                 base = keep_from;
+            } else {
+                ctl.wait(std::time::Duration::from_millis(40));
             }
             continue;
         }
@@ -2713,6 +2747,194 @@ mod window_tests {
         ctl.nudge();
         worker.join().unwrap();
         let _ = std::fs::remove_file(&wav);
+    }
+
+    /// Every frame of the file, decoded straight through.
+    fn whole(path: &std::path::Path) -> Vec<f32> {
+        let mut cursor = PacketCursor::open(&AudioInput::File(path.into())).unwrap();
+        let (mut out, mut mono) = (Vec::new(), Vec::new());
+        while let Some((samples, channels, _)) = cursor.next() {
+            append_packet_frames(samples, channels, 0, samples.len() / channels, &mut out, &mut mono);
+        }
+        out
+    }
+
+    /// Plays `path` from its window beside a whole decode of it, through the real mixer, and
+    /// returns the largest difference between the two outputs, with where it was.
+    /// `seeks`: at this output buffer, to this millisecond.
+    fn windowed_against_whole(path: &std::path::Path, device_rate: u32, seeks: &[(usize, u64)]) -> (f32, f64) {
+        const FRAMES: usize = 480;
+        let engine = AudioEngine::create().unwrap();
+        engine.shared.device_sample_rate.store(device_rate, Ordering::Release);
+        let id = engine.load_streaming(&AudioInput::File(path.into())).unwrap().id;
+        let full = AudioEngine::create().unwrap();
+        {
+            let sources = engine.shared.sources.lock().unwrap();
+            let src = &sources[&id];
+            assert!(src.stream.is_some(), "not windowed");
+            full.shared.sources.lock().unwrap().insert(id, AudioSource {
+                id,
+                samples: whole(path),
+                src_channels: src.src_channels,
+                source_sample_rate: src.source_sample_rate,
+                rate_ratio: src.rate_ratio,
+                position: 0.0,
+                playing: true,
+                volume: 1.0,
+                duration_ms: src.duration_ms,
+                oneshot: false,
+                crossfade: None,
+                decode_complete: true,
+                base_frame: 0,
+                stream: None,
+                window_gen: 0,
+                pending_seek: None,
+                idle_since: None,
+            });
+        }
+        engine.play(id).unwrap();
+        let (mut a, mut b) = ([0f32; FRAMES * 2], [0f32; FRAMES * 2]);
+        let mut worst = (0f32, 0f64);
+        for buffer in 0.. {
+            if let Some((_, ms)) = seeks.iter().find(|(at, _)| *at == buffer) {
+                engine.seek(id, *ms).unwrap();
+                let (at, fade) = {
+                    let sources = engine.shared.sources.lock().unwrap();
+                    let src = &sources[&id];
+                    (src.position, src.crossfade.as_ref().map(|c| Crossfade { old_position: c.old_position, remaining: c.remaining }))
+                };
+                let mut sources = full.shared.sources.lock().unwrap();
+                let src = sources.get_mut(&id).unwrap();
+                (src.position, src.crossfade) = (at, fade);
+            }
+            // The mixer outruns real time here: only a decoder that never gets there is a fault.
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            let position = loop {
+                {
+                    let sources = engine.shared.sources.lock().unwrap();
+                    let src = &sources[&id];
+                    let held = src.base_frame as f64 + (src.samples.len() / src.src_channels) as f64;
+                    if src.pending_seek.is_none() && (src.decode_complete || held > src.position + FRAMES as f64 * src.rate_ratio + 3.0) {
+                        break src.position;
+                    }
+                    src.stream.as_ref().unwrap().nudge();
+                }
+                assert!(std::time::Instant::now() < deadline, "the window never reached its playhead");
+                std::thread::sleep(std::time::Duration::from_micros(200));
+            };
+            // A buffer lost to a busy test machine is another test's business.
+            let moved = |e: &AudioEngine| {
+                let sources = e.shared.sources.lock().unwrap();
+                sources[&id].position != position || !sources[&id].playing
+            };
+            while { mixer_callback(&mut a, &engine.shared, 2); !moved(&engine) } {}
+            mixer_callback(&mut b, &full.shared, 2);
+            for (x, y) in a.iter().zip(&b) {
+                if (x - y).abs() > worst.0 {
+                    worst = ((x - y).abs(), position / engine.shared.sources.lock().unwrap()[&id].source_sample_rate as f64);
+                }
+            }
+            let playing = |e: &AudioEngine| e.shared.sources.lock().unwrap()[&id].playing;
+            if !playing(&full) || !playing(&engine) {
+                assert_eq!(playing(&full), playing(&engine), "one ended first, at {position}");
+                break;
+            }
+        }
+        engine.stop(id).unwrap();
+        worst
+    }
+
+    /// Seeks out of the window both ways, inside it both ways, twice at once, and near the end.
+    const SEEKS: [(usize, u64); 9] =
+        [(700, 97_013), (1500, 98_777), (2300, 97_500), (2900, 31_111), (4300, 60_000), (4301, 5), (6500, 120_001), (6900, 77_777), (8200, 141_357)];
+
+    #[test]
+    #[ignore = "needs AUDIO_FIXTURES, a folder of songs over 90 s (AAC without noise substitution: its noise is random)"]
+    fn a_windowed_song_plays_sample_for_sample_as_a_whole_one() {
+        let dir = std::env::var("AUDIO_FIXTURES").unwrap();
+        let mut paths: Vec<_> = std::fs::read_dir(dir).unwrap().flatten().map(|e| e.path()).collect();
+        paths.sort();
+        let runs: Vec<_> = paths
+            .into_iter()
+            .map(|path| {
+                std::thread::spawn(move || {
+                    let mut bad = Vec::new();
+                    for (label, rate, seeks) in [("through", 44_100, &SEEKS[..0]), ("resampled", 48_000, &SEEKS[..0]), ("seeks", 48_000, &SEEKS[..]), ("half rate", 88_200, &SEEKS[..]), ("double rate", 22_050, &SEEKS[..4])] {
+                        let run = std::panic::catch_unwind(|| windowed_against_whole(&path, rate, seeks));
+                        let name = path.file_name().unwrap().to_string_lossy().into_owned();
+                        match run {
+                            Ok((worst, at)) => {
+                                eprintln!("CMP {name} {label}: worst {worst:.7} at {at:.3} s");
+                                if worst > 1e-4 {
+                                    bad.push(format!("{name} {label}"));
+                                }
+                            }
+                            Err(_) => bad.push(format!("{name} {label} failed")),
+                        }
+                    }
+                    bad
+                })
+            })
+            .collect();
+        let bad: Vec<String> = runs.into_iter().flat_map(|t| t.join().unwrap()).collect();
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    /// A file decoded in segments on several threads joins them without a seam.
+    #[test]
+    #[ignore = "needs AUDIO_FIXTURES, a folder of songs over 90 s"]
+    fn a_song_decoded_in_segments_matches_one_decoded_whole() {
+        let mut bad = Vec::new();
+        for path in std::fs::read_dir(std::env::var("AUDIO_FIXTURES").unwrap()).unwrap().flatten().map(|e| e.path()) {
+            let input = AudioInput::File(path.clone());
+            let (rate, channels, _) = probe_audio_metadata(&input).unwrap();
+            let full = whole(&path);
+            let cancel = std::sync::atomic::AtomicBool::new(false);
+            for start in [12u64, 41, 77].map(|s| s * rate as u64 + 123) {
+                let part = decode_segment(&input, rate, start, start + rate as u64, None, &cancel).unwrap().samples;
+                let at = start as usize * channels.min(2);
+                let worst = part.iter().zip(&full[at..]).map(|(a, b)| (a - b).abs()).fold(0., f32::max);
+                eprintln!("CMP segment {:?} {start}: {worst:.7}", path.file_name().unwrap());
+                if worst > 1e-4 || part.len() != rate as usize * channels.min(2) {
+                    bad.push((path.clone(), start));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "{bad:?}");
+    }
+
+    /// Buffers the mixer left silent because something else held the sources, over a song
+    /// played at twenty times its speed: as many locks and callbacks as the real one.
+    #[test]
+    #[ignore = "needs AUDIO_FIXTURES, a folder of songs over 90 s"]
+    fn a_song_is_never_silenced_by_its_own_decoder() {
+        let path = std::path::Path::new(&std::env::var("AUDIO_FIXTURES").unwrap()).join("pcm.wav");
+        let engine = AudioEngine::create().unwrap();
+        engine.shared.device_sample_rate.store(44_100, Ordering::Release);
+        let id = engine.load_streaming(&AudioInput::File(path)).unwrap().id;
+        engine.play(id).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1500));
+        let mut out = [0f32; 512];
+        let (mut buffers, mut stalled) = (0, 0);
+        let mut before = 0.0;
+        loop {
+            mixer_callback(&mut out, &engine.shared, 2);
+            buffers += 1;
+            {
+                let sources = engine.shared.sources.lock().unwrap();
+                let src = &sources[&id];
+                if !src.playing {
+                    break;
+                }
+                if src.position == before {
+                    stalled += 1;
+                }
+                before = src.position;
+            }
+            std::thread::sleep(std::time::Duration::from_micros(230));
+        }
+        eprintln!("CMP stalled {stalled} of {buffers} buffers");
+        assert_eq!(stalled, 0);
     }
 }
 
