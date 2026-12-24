@@ -85,7 +85,7 @@ impl VectorApp {
         if t >= 1. || crate::motion::reduced() {
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         let e = crate::kit::bezier(0., 0., 0.58, 1.)(t);
         let on: crate::hub::OnAct = std::rc::Rc::new(|_, _, _| {});
         let view = crate::hub::view(h, width, None, &|_| None, &on, cx);

@@ -943,10 +943,10 @@ fn reorder_bidi(
     laid: impl Iterator<Item = (usize, f32, f32)>,
 ) {
     use unicode_bidi::{BidiClass, BidiInfo, bidi_class};
-    if !text
-        .chars()
-        .any(|c| matches!(bidi_class(c), BidiClass::R | BidiClass::AL))
-    {
+    // No right-to-left character comes before U+0590, whose UTF-8 starts with 0xD6.
+    let rtl = text.bytes().any(|b| b >= 0xD6)
+        && text.chars().any(|c| c >= '\u{590}' && matches!(bidi_class(c), BidiClass::R | BidiClass::AL));
+    if !rtl {
         return;
     }
     let bidi = BidiInfo::new(text, None);

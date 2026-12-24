@@ -74,7 +74,7 @@ impl Eased {
     pub fn get(&mut self, window: &mut Window) -> f32 {
         let now = Instant::now();
         if self.moving_at(now) {
-            window.request_animation_frame();
+            window.request_slide_frame();
             self.value_at(now)
         } else {
             *self = Self::at(self.to);

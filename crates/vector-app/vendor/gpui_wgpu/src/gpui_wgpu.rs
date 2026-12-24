@@ -5,6 +5,7 @@ mod cosmic_text_system;
 mod gl_quads;
 #[cfg(target_os = "android")]
 pub mod hardware_buffers;
+mod atlas_uploads;
 mod wgpu_atlas;
 
 /// GPU bytes the renderer holds, by owner, for a memory census.

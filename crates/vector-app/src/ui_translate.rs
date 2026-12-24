@@ -647,6 +647,9 @@ impl VectorApp {
             return;
         }
         let writer = self.own_writing(&chat);
+        // An @npub is one word the engines keep; a name with a space in it is not.
+        let tracked = self.tracked.clone();
+        let words = crate::mentions::resolve(&words, &tracked);
         let alive = Translating::begin(&mut self.translating, &chat, &draft);
         cx.notify();
         let out: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
@@ -655,7 +658,8 @@ impl VectorApp {
                 return false;
             }
             if let Some(text) = text {
-                app.input.update(cx, |i, cx| i.set_text(text, cx));
+                let text = crate::mentions::restore(text, &tracked);
+                app.input.update(cx, |i, cx| i.set_text(&text, cx));
                 let now = app.input.read(cx).text().to_string();
                 app.update_commands(&now, cx);
                 cx.notify();

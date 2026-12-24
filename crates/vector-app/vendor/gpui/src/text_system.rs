@@ -558,7 +558,9 @@ impl TextSystem {
             Ok(*bounds)
         } else {
             let mut raster_bounds = RwLockUpgradableReadGuard::upgrade(raster_bounds);
+            let from = scheduler::Instant::now();
             let bounds = self.platform_text_system.glyph_raster_bounds(params)?;
+            crate::hitch::fresh(false, 0, 0, from);
             raster_bounds.insert(params.clone(), bounds);
             Ok(bounds)
         }

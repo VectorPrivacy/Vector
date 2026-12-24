@@ -475,7 +475,7 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                     _ if !self.animations[animation_ix].oneshot => {
                         crate::wake_window_in(window, cx, Duration::ZERO)
                     }
-                    _ => window.request_animation_frame(),
+                    _ => window.request_slide_frame(),
                 }
             }
 

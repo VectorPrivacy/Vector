@@ -300,7 +300,9 @@ jobs:
           base64 -d SHA256SUMS.txt.sig > SHA256SUMS.txt.minisig
           rm SHA256SUMS.txt.sig
 
+      # An attestation is written to a public transparency log, so a rehearsal makes none.
       - uses: actions/attest-build-provenance@v2
+        if: github.ref_name != 'rehearsal'
         with:
           subject-path: |
             assets/*

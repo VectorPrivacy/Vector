@@ -41,6 +41,8 @@ mod shader_compilation {
             "subpixel_sprite",
             "polychrome_sprite",
             "glitch",
+            "plain_quad",
+            "plain_glyph",
         ];
 
         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);

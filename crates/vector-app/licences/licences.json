@@ -2749,7 +2749,7 @@
    "name": "fxtranslate",
    "version": "0.5.0",
    "licence": "MPL-2.0",
-   "url": "https://github.com/VectorPrivacy/Vector/tree/gpui/crates/vector-translate/vendor/fxtranslate",
+   "url": "https://github.com/VectorPrivacy/Vector/tree/master/crates/vector-translate/vendor/fxtranslate",
    "texts": [
     81,
     150,

@@ -7,7 +7,7 @@ use crate::{
 use crate::{Empty, Window};
 use crate::key_dispatch::{DispatchNodeId, OpenReuse};
 use crate::window::DrawCtx;
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 use anyhow::Result;
 use collections::FxHashSet;
 use refineable::Refineable;
@@ -375,6 +375,24 @@ struct Slid {
     outer: ContentMask<Pixels>,
     pinned: bool,
     by: Point<Pixels>,
+    /// The draw that last moved it under the pointer.
+    passed: Rc<Cell<u64>>,
+}
+
+/// Draws `entity_id` once more when it has come to rest under a still pointer: a moved drawing
+/// keeps the hover it was made with, and no mouse event will come to correct it.
+fn hover_where_it_stops(entity_id: EntityId, passed: &Rc<Cell<u64>>, window: &mut Window) {
+    let draw = window.draw_count;
+    passed.set(draw);
+    let passed = passed.clone();
+    // The next frame may move it on, so the one after tells.
+    window.on_next_frame(move |window, _| {
+        window.on_next_frame(move |_, cx| {
+            if passed.get() == draw {
+                cx.notify_motion(entity_id);
+            }
+        })
+    });
 }
 
 fn move_slots(slots: &mut [ViewSlot], from: &PrepaintStateIndex, to: &PrepaintStateIndex) {
@@ -680,6 +698,11 @@ fn prepaint_view(
                                     // What it holds was drawn where it was: none can be drawn alone now.
                                     element_state.slots.clear();
                                     element_state.slots_painted = false;
+                                    let mouse = window.mouse_position();
+                                    let hovers = !window.last_input_was_keyboard() && !window.last_input_was_touch();
+                                    if hovers && (bounds.contains(&mouse) || element_state.cache_key.bounds.contains(&mouse)) {
+                                        hover_where_it_stops(entity_id, &slid.passed, window);
+                                    }
                                 }
                                 window.keyed_outer.pop();
                                 slid.by = by;
@@ -740,6 +763,7 @@ fn prepaint_view(
                     pinned: window.prepaint_pins(&prepaint_start, &prepaint_end),
                     outer,
                     by: Point::default(),
+                    passed: Rc::default(),
                 });
                 window.refreshing = refreshing;
 

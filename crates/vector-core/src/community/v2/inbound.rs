@@ -46,14 +46,19 @@ pub fn chat_message_to_message(
     } else {
         Vec::new()
     };
+    let mine = opened.author == *my_pubkey;
+    let here = !mine
+        && opened.at_ms.saturating_add(crate::community::HERE_WINDOW_MS) >= crate::clock::now_ms()
+        && crate::types::says_tag(&content, "@here");
     Message {
         id: opened.rumor_id.to_hex(),
+        here,
         content,
         text_spans,
         replied_to,
         replied_to_npub,
         at: opened.at_ms,
-        mine: opened.author == *my_pubkey,
+        mine,
         npub: opened.author.to_bech32().ok(),
         attachments,
         emoji_tags: emoji

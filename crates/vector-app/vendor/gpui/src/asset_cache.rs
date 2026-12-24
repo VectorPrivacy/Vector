@@ -1,5 +1,5 @@
 use crate::{App, EntityId, SharedString, SharedUri, Task};
-use collections::FxHashSet;
+use collections::FxHashMap;
 use futures::{Future, TryFutureExt};
 
 use std::cell::RefCell;
@@ -11,6 +11,18 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
 
+/// The views drawing without an asset, and whether each is its window's root.
+pub(crate) type Askers = FxHashMap<EntityId, bool>;
+
+/// Redraws what drew without an asset. Keyed rows waiting on it marked themselves volatile, so
+/// the rest replay; a root may have handed the gap on to views inside it, so it redraws whole.
+#[track_caller]
+pub(crate) fn tell(views: Askers, cx: &mut App) {
+    for (view, root) in views {
+        if root { cx.notify(view) } else { cx.notify_motion(view) }
+    }
+}
+
 pub(crate) struct CachedLoad<T> {
     state: Rc<RefCell<CachedLoadState<T>>>,
     done: Arc<Done<T>>,
@@ -19,7 +31,7 @@ pub(crate) struct CachedLoad<T> {
 }
 
 enum CachedLoadState<T> {
-    Loading(FxHashSet<EntityId>),
+    Loading(Askers),
     Loaded(T),
 }
 
@@ -32,7 +44,7 @@ struct Done<T> {
 
 impl<T: Clone + Send + 'static> CachedLoad<T> {
     pub(crate) fn new(future: impl Future<Output = T> + Send + 'static, cx: &App) -> Self {
-        let state = Rc::new(RefCell::new(CachedLoadState::Loading(FxHashSet::default())));
+        let state = Rc::new(RefCell::new(CachedLoadState::Loading(Askers::default())));
         let done = Arc::new(Done { slot: Mutex::new(None), ready: Condvar::new() });
         let task = cx.background_executor().spawn({
             let done = done.clone();
@@ -54,9 +66,7 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
                     return;
                 };
                 cx.update(|cx| {
-                    for view in views {
-                        cx.notify(view);
-                    }
+                    tell(views, cx);
                 });
             }
         });
@@ -64,7 +74,7 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
     }
 
     /// Wait for the load until `deadline`; returns the views to notify once it lands.
-    pub(crate) fn settle(&self, deadline: scheduler::Instant) -> Option<FxHashSet<EntityId>> {
+    pub(crate) fn settle(&self, deadline: scheduler::Instant) -> Option<Askers> {
         if matches!(&*self.state.borrow(), CachedLoadState::Loaded(_)) {
             return None;
         }
@@ -92,10 +102,10 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
         }
     }
 
-    pub(crate) fn use_by(&self, view: EntityId) -> Option<T> {
+    pub(crate) fn use_by(&self, view: EntityId, root: bool) -> Option<T> {
         match &mut *self.state.borrow_mut() {
             CachedLoadState::Loading(views) => {
-                views.insert(view);
+                views.insert(view, root);
                 None
             }
             CachedLoadState::Loaded(result) => Some(result.clone()),
@@ -103,7 +113,7 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
     }
 }
 
-fn publish<T>(state: &RefCell<CachedLoadState<T>>, done: &Done<T>) -> Option<FxHashSet<EntityId>> {
+fn publish<T>(state: &RefCell<CachedLoadState<T>>, done: &Done<T>) -> Option<Askers> {
     if matches!(&*state.borrow(), CachedLoadState::Loaded(_)) {
         return None;
     }
@@ -282,17 +292,17 @@ mod tests {
             (first_entity, second_entity)
         });
 
-        assert_eq!(load.use_by(first_entity.entity_id()), None);
-        assert_eq!(load.use_by(first_entity.entity_id()), None);
-        assert_eq!(load.use_by(second_entity.entity_id()), None);
+        assert_eq!(load.use_by(first_entity.entity_id(), false), None);
+        assert_eq!(load.use_by(first_entity.entity_id(), false), None);
+        assert_eq!(load.use_by(second_entity.entity_id(), false), None);
 
         assert!(sender.send(42).is_ok());
         cx.run_until_parked();
 
         assert_eq!(first_notification_count.get(), 1);
         assert_eq!(second_notification_count.get(), 1);
-        assert_eq!(load.use_by(first_entity.entity_id()), Some(42));
-        assert_eq!(load.use_by(second_entity.entity_id()), Some(42));
+        assert_eq!(load.use_by(first_entity.entity_id(), false), Some(42));
+        assert_eq!(load.use_by(second_entity.entity_id(), false), Some(42));
     }
 
     #[gpui::test]

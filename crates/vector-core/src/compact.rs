@@ -152,6 +152,8 @@ impl MessageFlags {
     pub const WRITER: Self = Self(0b100000);
     /// Its writers' rules don't stand behind it.
     pub const UNAUTHORIZED: Self = Self(0b1000000);
+    /// Its `@here` found this device online.
+    pub const HERE: Self = Self(0b10000000);
     // Bits 3-4 for replied_to_has_attachment:
     // 00 = None, 01 = Some(false), 10 = Some(true)
     const REPLY_ATTACH_MASK: u8 = 0b11000;
@@ -197,6 +199,20 @@ impl MessageFlags {
             self.0 |= Self::UNAUTHORIZED.0;
         } else {
             self.0 &= !Self::UNAUTHORIZED.0;
+        }
+    }
+
+    #[inline]
+    pub fn is_here(self) -> bool {
+        self.0 & Self::HERE.0 != 0
+    }
+
+    #[inline]
+    pub fn set_here(&mut self, value: bool) {
+        if value {
+            self.0 |= Self::HERE.0;
+        } else {
+            self.0 &= !Self::HERE.0;
         }
     }
 
@@ -2569,6 +2585,7 @@ impl CompactMessage {
                 let mut flags = MessageFlags::from_all(msg.mine, msg.pending, msg.failed, msg.replied_to_has_attachment);
                 flags.set_writer(msg.writer);
                 flags.set_unauthorized(msg.unauthorized);
+                flags.set_here(msg.here);
                 flags
             },
         }
@@ -2622,6 +2639,7 @@ impl CompactMessage {
                 .map(|(_, r)| crate::simd::hex::bytes_to_hex_string(r)),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
+            here: self.flags.is_here(),
             poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
             xdc_info: extras.and_then(|x| x.special.as_deref()?.info()).map(|i| Box::new(i.clone())),
             xdc_invite: extras.and_then(|x| x.special.as_deref()?.invite()).map(|i| Box::new(i.clone())),
@@ -3782,6 +3800,7 @@ mod tests {
             forum_tags: Vec::new(),
             writer: true,
             unauthorized: true,
+            here: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
             poll: None,
             xdc_info: None,
@@ -3964,6 +3983,7 @@ mod tests {
         assert_eq!(restored.title, msg.title, "title mismatch");
         assert_eq!(restored.writer, msg.writer, "writer mismatch");
         assert_eq!(restored.unauthorized, msg.unauthorized, "unauthorized mismatch");
+        assert_eq!(restored.here, msg.here, "here mismatch");
     }
 
     // The compact form deliberately keeps only the "replied-to has an attachment"

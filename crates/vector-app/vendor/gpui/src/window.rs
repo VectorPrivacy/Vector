@@ -3642,6 +3642,36 @@ impl Window {
         self.on_next_frame(move |_, cx| redraw_census::quiet(|| cx.notify_frame(entity)));
     }
 
+    /// [`Self::request_animation_frame`] for `view`, asked after it was built.
+    #[track_caller]
+    pub fn request_animation_frame_for(&self, view: EntityId) {
+        redraw_census::note("animation frame", std::panic::Location::caller());
+        self.on_next_frame(move |_, cx| redraw_census::quiet(|| cx.notify_frame(view)));
+    }
+
+    /// [`Self::request_animation_frame`] for motion of what the view draws itself: the cached
+    /// views inside it reuse their drawing, where an animation frame draws every one afresh.
+    #[track_caller]
+    pub fn request_slide_frame(&self) {
+        if self.keyed_depth > 0 {
+            return self.request_animation_frame();
+        }
+        self.request_rerender_frame(self.current_view());
+    }
+
+    /// [`Self::rerender`] in the next frame.
+    #[track_caller]
+    pub fn request_rerender_frame(&self, view: EntityId) {
+        redraw_census::note("slide frame", std::panic::Location::caller());
+        self.on_next_frame(move |window, _| window.rerender_soon(view));
+    }
+
+    /// [`Self::rerender`] for input handled between frames.
+    pub fn rerender_soon(&mut self, view: EntityId) {
+        self.rerender(view);
+        self.invalidator.set_dirty(true);
+    }
+
     /// [`Self::request_animation_frame`] that redraws every view next frame: for motion somewhere
     /// below that only the drawing, not a view, knows about.
     #[track_caller]
@@ -4500,6 +4530,7 @@ impl Window {
         self.draw_count += 1;
         self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
+        redraw_census::frame_begins();
         // Drain every draw in profiler builds so a previous frame's
         // first-invalidation timestamp can't be attributed to this one.
         #[cfg(feature = "profiler")]
@@ -5295,6 +5326,7 @@ impl Window {
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
         self.keep_ltr = ctx.keep_ltr;
+        self.note_drawing_view();
         let result = f(self);
         let DrawCtx {
             element_id_stack,
@@ -5313,6 +5345,7 @@ impl Window {
         self.text_style_stack = text_style_stack;
         self.content_mask_stack = content_mask_stack;
         self.rendered_entity_stack = rendered_entity_stack;
+        self.note_drawing_view();
         self.element_offset_stack = element_offset_stack;
         self.image_cache_stack = image_cache_stack;
         self.rem_size_override_stack = rem_size_override_stack;
@@ -6045,7 +6078,18 @@ impl Window {
     /// Note that the multiple calls to this method will only result in one `Asset::load` call at a
     /// time.
     pub fn use_asset<A: Asset>(&mut self, source: &A::Source, cx: &mut App) -> Option<A::Output> {
-        cx.asset_entry::<A>(source).use_by(self.current_view())
+        self.use_load(cx.asset_entry::<A>(source))
+    }
+
+    /// The load's result, or this view told once it lands.
+    pub(crate) fn use_load<T: Clone + Send + 'static>(&self, load: &crate::asset_cache::CachedLoad<T>) -> Option<T> {
+        let view = self.current_view();
+        let root = self.root.as_ref().map(|r| r.entity_id()) == Some(view);
+        let loaded = load.use_by(view, root);
+        if loaded.is_none() {
+            keyed_volatile();
+        }
+        loaded
     }
 
     /// Asynchronously load an asset, if the asset hasn't finished loading or doesn't exist this will return None.
@@ -8199,9 +8243,16 @@ impl Window {
         f: impl FnOnce(&mut Self) -> R,
     ) -> R {
         self.rendered_entity_stack.push(id);
+        self.note_drawing_view();
         let result = f(self);
         self.rendered_entity_stack.pop();
+        self.note_drawing_view();
         result
+    }
+
+    fn note_drawing_view(&self) {
+        let root = self.root.as_ref().map(|r| r.entity_id());
+        DRAWING_VIEW.with(|v| v.set(self.rendered_entity_stack.last().copied().filter(|id| Some(*id) != root)));
     }
 
     /// Executes the provided function with the specified image cache.
@@ -13699,6 +13750,17 @@ pub fn keyed_volatile() {
     KEYED_VOLATILE.with(|v| v.set(v.get() + 1));
 }
 
+thread_local! {
+    static DRAWING_VIEW: Cell<Option<EntityId>> = const { Cell::new(None) };
+}
+
+/// The view being drawn, for a cache that is asked for things while drawing and tells who asked
+/// once they load. None outside a draw, and in the window's root, which may hand what it read
+/// on to views inside it.
+pub fn drawing_view() -> Option<EntityId> {
+    DRAWING_VIEW.with(Cell::get)
+}
+
 pub(crate) fn keyed_volatile_count() -> u64 {
     KEYED_VOLATILE.with(Cell::get)
 }
@@ -13931,11 +13993,34 @@ pub mod redraw_census {
     thread_local! {
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
         static QUIET: Cell<bool> = const { Cell::new(false) };
+        /// Under `GPUI_FRAME_LOG`, what asked for the next draw, and for the one under way.
+        static ASKED: RefCell<[Vec<(&'static str, &'static Location<'static>)>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
+    }
+
+    /// A draw begins: what was asked for so far caused it.
+    pub(crate) fn frame_begins() {
+        if super::draw_stats::frame_log() {
+            ASKED.with_borrow_mut(|[next, now]| *now = std::mem::take(next));
+        }
+    }
+
+    pub(crate) fn frame_causes() -> String {
+        let place = |(cause, at): &(&str, &Location)| {
+            let file = at.file().rsplit('/').next().unwrap_or_default();
+            format!("{cause} {file}:{}", at.line())
+        };
+        ASKED.with_borrow(|[_, now]| now.iter().map(place).collect::<Vec<_>>().join("; "))
     }
 
     /// One `cause` raised at `at`: a notify, an animation frame asked for, a present.
     pub fn note(cause: &'static str, at: &'static Location<'static>) {
-        if !on() || QUIET.get() {
+        if QUIET.get() {
+            return;
+        }
+        if super::draw_stats::frame_log() {
+            ASKED.with_borrow_mut(|[next, _]| next.push((cause, at)));
+        }
+        if !on() {
             return;
         }
         TALLY.with(|t| *t.borrow_mut().causes.entry((cause, at)).or_default() += 1);
@@ -14067,6 +14152,44 @@ pub mod hitch {
     pub const PRESENT_WAIT: usize = 11;
     const PARTS: usize = 12;
 
+    /// Tiles a frame made for the atlas, glyphs then pictures: how many, their bytes, and how
+    /// long rasterizing or converting and uploading them took.
+    #[derive(Default, Clone, Copy)]
+    struct Fresh([(u32, usize, Duration); 2]);
+
+    impl Fresh {
+        fn merge(&mut self, o: &Fresh) {
+            for (a, b) in self.0.iter_mut().zip(o.0) {
+                *a = (a.0 + b.0, a.1 + b.1, a.2 + b.2);
+            }
+        }
+
+        fn line(&self) -> String {
+            ["glyphs", "pictures"]
+                .iter()
+                .zip(self.0)
+                .filter(|(_, (n, ..))| *n > 0)
+                .map(|(what, (n, bytes, took))| {
+                    format!("; new {what} {n} ({} KB) {} ms", bytes >> 10, (took.as_secs_f64() * 1e4).round() / 10.)
+                })
+                .collect()
+        }
+    }
+
+    thread_local! {
+        static FRESH: std::cell::Cell<Fresh> = const { std::cell::Cell::new(Fresh([(0, 0, Duration::ZERO); 2])) };
+    }
+
+    /// `n` new tiles of `bytes` in all, or part of the work on one (`n` 0).
+    pub(crate) fn fresh(picture: bool, n: u32, bytes: usize, from: Instant) {
+        FRESH.with(|f| {
+            let mut fresh = f.get();
+            let e = &mut fresh.0[picture as usize];
+            *e = (e.0 + n, e.1 + bytes, e.2 + from.elapsed());
+            f.set(fresh);
+        });
+    }
+
     #[derive(Default, Clone)]
     struct Tally {
         frames: u32,
@@ -14076,7 +14199,8 @@ pub mod hitch {
         /// Over-budget frames by their largest part.
         by_cause: [u32; PARTS],
         frame_sum: [Duration; PARTS],
-        worst_frame: (Duration, [Duration; PARTS]),
+        worst_frame: (Duration, [Duration; PARTS], Fresh),
+        fresh: Fresh,
         tasks: FxHashMap<&'static Location<'static>, (u32, Duration)>,
         inputs: (u32, Duration),
         /// Frames that waited over 100 ms for a drawable (the display's pacing, or a layer the
@@ -14180,6 +14304,7 @@ pub mod hitch {
             if o.worst_frame.0 > self.worst_frame.0 {
                 self.worst_frame = o.worst_frame;
             }
+            self.fresh.merge(&o.fresh);
             for (at, (n, worst)) in &o.tasks {
                 let e = self.tasks.entry(*at).or_default();
                 e.0 += n;
@@ -14226,14 +14351,16 @@ pub mod hitch {
             tasks.sort_unstable_by(|a, b| b.1.1.cmp(&a.1.1));
             let tasks: Vec<String> = tasks.iter().take(6).map(|(at, (n, worst))| format!("{}:{} {n}x worst {}", at.file(), at.line(), ms(*worst))).collect();
             let mut out = vec![format!(
-                "hitch census {secs:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}; all: {}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms) | drawable waits over 100 ms {} (worst {} ms) | paced by the display {}",
+                "hitch census {secs:.0}s: frames over {over} ms {} (2x {}, 4x {}; by largest part: {}) (worst {} ms: {}{}; all: {}{}) | tasks over {over} ms: {} | input over {over} ms {} (worst {} ms) | drawable waits over 100 ms {} (worst {} ms) | paced by the display {}",
                 t.frames,
                 t.frames_2x,
                 t.frames_4x,
                 NAMES.iter().zip(t.by_cause).filter(|(_, n)| *n > 0).map(|(name, n)| format!("{name} {n}")).collect::<Vec<_>>().join(", "),
                 ms(t.worst_frame.0),
                 parts(&t.worst_frame.1),
+                t.worst_frame.2.line(),
                 parts(&t.frame_sum),
+                t.fresh.line(),
                 if tasks.is_empty() { "none".into() } else { tasks.join("; ") },
                 t.inputs.0,
                 ms(t.inputs.1),
@@ -14363,6 +14490,7 @@ pub mod hitch {
         }
         FRAME.with(|f| *f.borrow_mut() = Some((Instant::now(), [Duration::ZERO; PARTS])));
         VIEWS.with(|v| *v.borrow_mut() = FrameViews::default());
+        FRESH.take();
         Some(FrameGuard)
     }
 
@@ -14415,8 +14543,10 @@ pub mod hitch {
                 for (sum, p) in t.frame_sum.iter_mut().zip(parts) {
                     *sum += p;
                 }
+                let fresh = FRESH.get();
+                t.fresh.merge(&fresh);
                 if total > t.worst_frame.0 {
-                    t.worst_frame = (total, parts);
+                    t.worst_frame = (total, parts, fresh);
                 }
                 VIEWS.with(|v| {
                     let v = v.borrow();
@@ -14574,7 +14704,8 @@ pub mod draw_stats {
             sum.fetch_add(t.as_nanos() as u64, Ordering::Relaxed);
         }
         if frame_log() {
-            eprintln!("[phases] {:?}", took.map(|t| (t.as_secs_f64() * 1e5).round() / 1e2));
+            let why = super::redraw_census::frame_causes();
+            eprintln!("[phases] {:?} {why}", took.map(|t| (t.as_secs_f64() * 1e5).round() / 1e2));
         }
     }
 
