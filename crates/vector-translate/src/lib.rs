@@ -552,6 +552,8 @@ enum Engines {
     Firefox,
     /// Hy had no memory for it: Firefox with what is here, and nothing to download.
     FirefoxHere,
+    /// Firefox, standing in for a Hy run that failed: only with what is installed.
+    AfterHy,
 }
 
 enum Job {
@@ -874,7 +876,11 @@ impl Worker {
         self.hy.submit(from, to, text, Box::new(move |r| match r {
             Ok(text) if !failed_output(&src, &text, &target) => reply(Outcome::Done { text, from: lang, engine: Engine::Hy }),
             r => {
-                let engines = if r.is_err_and(|e| e == hy::NO_ROOM) { Engines::FirefoxHere } else { Engines::Firefox };
+                let engines = match r {
+                    Err(e) if e == hy::NO_ROOM => Engines::FirefoxHere,
+                    Err(e) if e == "off" => Engines::Firefox,
+                    _ => Engines::AfterHy,
+                };
                 let _ = again.send(Job::Translate { text: src, writer, asked: true, from: Some(lang), to: target, reply, engines });
             }
         }));
@@ -934,6 +940,8 @@ impl Worker {
             Plan::Firefox(r) => r,
             Plan::Hy => return hy_step(from),
             Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::FirefoxHere => return Step::Now(Outcome::NoRoom),
+            // Hy was asked and gave nothing: a download is no answer to that.
+            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::AfterHy => return Step::Now(Outcome::NoTranslation(from)),
             Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
             Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
         };
