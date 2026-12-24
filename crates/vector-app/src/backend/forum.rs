@@ -22,9 +22,15 @@ fn community_of(channel_id: &str) -> Result<(CommunityV2, ChannelId), String> {
     Ok((community, ChannelId(id32(channel_id)?)))
 }
 
-/// Every post this device holds in a channel, as its Forum orders them.
+/// Every post this device holds in a channel, as its Forum orders them, or a text channel's
+/// threads.
 pub async fn posts(channel_id: String) -> Result<Vec<ForumPost>, String> {
-    db::scoped(async move { db::threads::forum_posts(&channel_id) }).await
+    db::scoped(async move {
+        let (community, ch) = community_of(&channel_id)?;
+        let forum = community.channel(&ch).is_some_and(|c| c.view() == vector_core::community::v2::community::ChannelView::Forum);
+        if forum { db::threads::forum_posts(&channel_id) } else { db::threads::channel_threads(&channel_id) }
+    })
+    .await
 }
 
 /// A post and the comments its readers see, oldest first; the post leads when held.

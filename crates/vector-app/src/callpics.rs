@@ -321,10 +321,11 @@ pub fn buttons(call: &Call, seen: &Seen, on: &OnAct) -> Vec<AnyElement> {
     if !call.live() || !seen.can_send {
         return Vec::new();
     }
-    vec![
-        video_btn("call-camera", 0, call, true, on).into_any_element(),
-        video_btn("call-screen", 1, call, true, on).into_any_element(),
-    ]
+    let mut row = vec![video_btn("call-camera", 0, call, true, on).into_any_element()];
+    if crate::callvideo::can_share_screen() {
+        row.push(video_btn("call-screen", 1, call, true, on).into_any_element());
+    }
+    row
 }
 
 fn small_btn(id: &'static str, icon: &'static str) -> gpui::Stateful<gpui::Div> {

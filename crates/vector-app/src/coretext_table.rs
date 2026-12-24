@@ -664,6 +664,7 @@
     ("Pick a tag for your post.", |_| Some(t::forum_core_pick_tag().to_string())),
     ("Only moderators can apply that tag.", |_| Some(t::forum_core_moderated_tag().to_string())),
     ("That post isn't here.", |_| Some(t::forum_core_no_post().to_string())),
+    ("That message isn't here.", |_| Some(t::forum_core_no_message().to_string())),
     ("This post is locked.", |_| Some(t::forum_core_locked().to_string())),
     ("That comment isn't here.", |_| Some(t::forum_core_no_comment().to_string())),
     ("Nothing to change.", |_| Some(t::forum_core_nothing().to_string())),

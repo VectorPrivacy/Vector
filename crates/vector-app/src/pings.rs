@@ -22,7 +22,7 @@ fn sender_muted(store: &Store, npub: &str) -> bool {
     store.chat(npub).is_some_and(|c| c.muted)
 }
 
-/// `countPingMessages`: unread messages that tag me, an allowed `@everyone`, or a Role I hold.
+/// `countPingMessages`: unread messages that tag me, an allowed `@everyone` or live `@here`, or a Role I hold.
 pub fn count(store: &Store, chat: &SerializableChat) -> usize {
     let group = is_group(chat);
     // Looked up at the first message that needs them: most chats are read, and every rail draw asks.
@@ -61,9 +61,7 @@ pub fn count(store: &Store, chat: &SerializableChat) -> usize {
         let rules = *rules.get_or_init(|| store.community_of(&chat.id).and_then(|c| store.mention_rules.get(&c.community_id)));
         let everyone = group
             && chat.everyone_pings
-            && text.match_indices("@everyone").any(|(i, _)| {
-                !text[i + 9..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_')
-            })
+            && m.calls_everyone()
             && may_mention_everyone(store, chat, rules, sender);
         let role = group
             && rules.is_some_and(|r| {

@@ -78,7 +78,7 @@ pub struct Spec {
     pub hash: String,
 }
 
-/// A cross-origin isolated app: served from its loopback host, in a data store of its own.
+/// An app served from its loopback host, in a data store of its own.
 pub struct Isolated {
     pub id: u64,
     pub port: u16,
@@ -443,7 +443,7 @@ pub async fn open(
         .map_err(|_| crate::t::miniapp_load_timeout().to_string())?
         .map_err(|e| e.to_string())?;
         let store = partition(&package.hash_hex()).await;
-        if package.cross_origin_isolated
+        if package.uses_loopback()
             && let Some(other) = core::isolated::window_for_partition(&store, &label)
         {
             host::focus(&other, None);
@@ -479,7 +479,7 @@ pub async fn open(
             });
         }
 
-        let isolated = if package.cross_origin_isolated {
+        let isolated = if package.uses_loopback() {
             match start_isolated(&label, &store, href.as_deref()).await {
                 Ok(Some(i)) => Some(i),
                 Ok(None) => {

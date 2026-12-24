@@ -121,6 +121,20 @@ forum-open-comments = { $count ->
 # Marks a post whose title or tags were changed.
 forum-edited = edited
 
+## Threads in text channels
+
+# Starts, or opens, a thread under a message.
+thread-reply = Reply in Thread
+# Heading of one thread, and the chat menu item and button that list a channel's threads.
+thread-title = Thread
+thread-list = Threads
+# The back arrow out of a thread or the thread list, for screen readers.
+thread-back = Back to chat
+# A channel's thread list with nothing in it.
+thread-list-empty = No threads yet. Reply to any message in a thread to start one.
+# Under a thread's heading. $channel is the channel's name.
+thread-in-channel = in #{ $channel }
+
 ## Writing a post
 
 # Heading of the New Post pane.
@@ -182,6 +196,7 @@ forum-core-forum-tags-max = A forum has at most twenty tags.
 forum-core-tag-name = A tag needs a name of 1 to 32 bytes.
 forum-core-autolock-max = Posts lock after a year of quiet at the latest.
 forum-core-no-post = That post isn't here.
+forum-core-no-message = That message isn't here.
 forum-core-pick-tag = Pick a tag for your post.
 forum-core-moderated-tag = Only moderators can apply that tag.
 forum-core-locked = This post is locked.

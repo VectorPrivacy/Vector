@@ -591,9 +591,12 @@ pub fn comment_notice(chat_identifier: &str, msg: &crate::types::Message) -> Opt
         return Some(CommentNotice::Silent);
     }
     let me = crate::state::my_public_key().and_then(|p| nostr_sdk::prelude::ToBech32::to_bech32(&p).ok());
-    let my_post = crate::db::threads::thread_author(root).is_some_and(|(author, _)| author.is_some() && author == me);
+    let my_post = crate::db::threads::thread_author(root).is_some_and(|(author, _)| author.is_some() && author == me)
+        || crate::db::events::is_own_event(root);
+    // A Channel thread rings whoever replied in it; a Forum post's readers follow it to ask.
+    let joined = crate::db::threads::thread_author(root).is_none() && crate::db::threads::replied_in(root);
     let answers_me = !msg.replied_to.is_empty() && crate::db::events::is_own_event(&msg.replied_to);
-    Some(if my_post || answers_me || follow == Some(true) { CommentNotice::Ping } else { CommentNotice::Normal })
+    Some(if my_post || joined || answers_me || follow == Some(true) { CommentNotice::Ping } else { CommentNotice::Normal })
 }
 
 // ── Per-post follow ──────────────────────────────────────────────────────────

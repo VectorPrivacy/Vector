@@ -583,6 +583,7 @@ pub(super) enum BotTarget {
 #[derive(Clone)]
 /// What a context menu row does.
 enum MenuAct {
+    Threads,
     FoldRail,
     /// Favourite or unfavourite a GIF picked from the picker, by link.
     FavGif(String),
@@ -729,6 +730,7 @@ enum PopupAct {
     CopyLogs,
     /// The keystore no longer opens this account: start it afresh, or try again (cancel).
     DeviceKeyLost(String),
+    DeviceKeyUnreachable,
     /// The offer of Run in Background after sign-in.
     #[cfg(target_os = "android")]
     Background,
@@ -2752,6 +2754,7 @@ impl VectorApp {
                 }
             }
             MenuAct::ChatUnread(id) => self.chat_mark_unread(id, cx),
+            MenuAct::Threads => self.open_threads(cx),
             MenuAct::ChatPin(id, pin) => self.chat_pin(id, pin, cx),
             MenuAct::ChatArchive(id, archive) => self.chat_archive(id, archive, cx),
             MenuAct::ChatBlock(npub) => {
@@ -3948,6 +3951,15 @@ impl VectorApp {
                             this.popup = Some((p, PopupAct::CopyLogs));
                         }
                     }
+                    Err(e) if vector_core::device_key::is_unreachable(&e) => {
+                        log::error!("unlock failed: {e}");
+                        this.show_login(None, window, cx);
+                        let mut p = kit::Popup::notice(t::login_device_key_lost());
+                        p.icon = None;
+                        p.text = Some(t::login_device_keychain_unreachable_text());
+                        p.confirm = t::login_device_key_lost_retry();
+                        this.popup = Some((p, PopupAct::DeviceKeyUnreachable));
+                    }
                     Err(e) if vector_core::device_key::is_key_lost(&e) => {
                         log::error!("unlock failed: {e}");
                         this.show_login(None, window, cx);
@@ -4963,7 +4975,8 @@ impl VectorApp {
                 let below = name == "message_new"
                     && !msg.mine
                     && self.open.as_deref() == Some(chat_id.as_str())
-                    && (self.gap.is_some() || !self.timeline.is_following_tail());
+                    && (self.gap.is_some() || !self.timeline.is_following_tail())
+                    && !(msg.thread.is_some() && self.threads_apart(&chat_id));
                 if below {
                     self.unread_below += 1;
                 }
@@ -5281,8 +5294,10 @@ impl VectorApp {
             self.translate_auto_due = true;
             return self.rows.len();
         }
-        if self.forum.rows_ctx.tree.is_some() {
-            Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
+        if self.forum.rows_ctx.tree.is_some() || self.forum.rows_ctx.root.is_some() {
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.tree = None;
+            ctx.root = None;
         }
         let names = self.command_names();
         let store = self.store.borrow();
@@ -5297,7 +5312,7 @@ impl VectorApp {
             .open
             .as_ref()
             .and_then(|id| store.chat(id))
-            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some()))
+            .map(|c| data::timeline(c, store.system.get(&c.id).map_or(&[][..], Vec::as_slice), self.history_done.contains(&c.id), store.now_ms(), self.read_anchor.as_ref(), names.as_deref(), &|m| store.hidden(c, m) == Some(data::Hidden::Blocked), &|m| store.revealed_as(c, m).is_some(), store.community_of(&c.id).and_then(|com| com.channel(&c.id)).is_some_and(|ch| ch.threads_apart())))
             .unwrap_or_default();
         let gap = self.gap_index(&store);
         if let Some(g) = gap {
@@ -6248,10 +6263,17 @@ impl VectorApp {
             if store.community_of(&chat).is_some_and(|c| c.dissolved) {
                 return;
             }
+            // Only the messages on screen: the open thread's, or the channel's own.
+            let thread = self.forum.post.as_deref();
+            let apart = store.community_of(&chat).and_then(|c| c.channel(&chat)).is_some_and(|ch| ch.threads_apart());
             store.chat(&chat).and_then(|c| {
                 c.messages
                     .iter()
                     .rev()
+                    .filter(|m| match thread {
+                        Some(post) => m.thread.as_deref() == Some(post) || m.id == post,
+                        None => !apart || m.thread.is_none(),
+                    })
                     .find(|m| m.mine && !m.pending && !m.failed)
                     .filter(|m| {
                         !m.content.is_empty()
@@ -7888,6 +7910,9 @@ impl VectorApp {
             }
             return;
         }
+        if let PopupAct::DeviceKeyUnreachable = act {
+            return if yes { self.reboot(window, cx) } else {};
+        }
         if let PopupAct::DeviceKeyLost(npub) = act {
             if !yes {
                 return self.reboot(window, cx);
@@ -7923,7 +7948,7 @@ impl VectorApp {
         match act {
             PopupAct::Notice | PopupAct::LogoutUnsecured => {}
             PopupAct::CopyLogs => self.copy_logs(cx),
-            PopupAct::DeviceKeyLost(_) => {}
+            PopupAct::DeviceKeyLost(_) | PopupAct::DeviceKeyUnreachable => {}
             #[cfg(target_os = "android")]
             PopupAct::Background => {}
             #[cfg(any(target_os = "android", target_family = "wasm"))]
@@ -12065,6 +12090,10 @@ impl VectorApp {
             });
         }
         let forum = self.store.borrow().community_of(&chat).and_then(|c| c.channel(&chat)).is_some_and(|ch| ch.is_forum());
+        if self.threads_apart(&chat) {
+            items.push(kit::MenuItem::new(t::thread_list(), "chat-bubble"));
+            acts.push(MenuAct::Threads);
+        }
         if forum {
             let chatty = self.forum.chat_view.contains(&chat);
             items.push(if chatty { kit::MenuItem::new(t::forum_view_feed(), "list") } else { kit::MenuItem::new(t::forum_view_chat(), "chats") });
@@ -12812,6 +12841,8 @@ impl VectorApp {
                         (first, run, shown).hash(&mut h);
                         id.map(|id| ctx.translations.rev(id)).hash(&mut h);
                         id.map(|id| ctx.forum.counts.get(id)).hash(&mut h);
+                        id.map(|id| ctx.forum.threads.get(id).map(|p| (p.comments, p.last_at, p.unread && p.joined, &p.participants))).hash(&mut h);
+                        ctx.forum.root.hash(&mut h);
                         let comment = id.and_then(|id| forum_row_key(ctx, id, id));
                         comment.as_ref().map(|(n, _)| n).hash(&mut h);
                         if let Some(m) = chat.messages.get(*index) {
@@ -13114,6 +13145,8 @@ impl VectorApp {
         let forum_mode = self.forum_mode();
         let on_forum = self.on_forum_act(cx);
         let post_bar = match (&forum_mode, channel) {
+            (Some(forum_ops::Mode::Post(_)), Some(ch)) if ch.threads_apart() => Some(crate::forum::thread_bar(t::thread_title().into(), &ch.name, self.is_slim, &on_forum)),
+            (Some(forum_ops::Mode::Feed), Some(ch)) if ch.threads_apart() => Some(crate::forum::thread_bar(t::thread_list().into(), &ch.name, self.is_slim, &on_forum)),
             (Some(forum_ops::Mode::Post(post)), Some(ch)) => {
                 let entry = self.forum.feeds.get(ch.channel_id.as_str()).and_then(|f| f.posts.iter().find(|p| p.id == *post));
                 let held = store.chat(&id).and_then(|c| c.messages.iter().find(|m| m.id == *post));
@@ -15440,6 +15473,7 @@ impl VectorApp {
             Act::DropCategory(moved, target, before) => self.drop_category(moved, target, before, cx),
             Act::Search => self.open_search(true, window, cx),
             Act::Find(act) => self.on_pane_find(act, window, cx),
+            Act::Threads => self.open_threads(cx),
             Act::ChatMenu => {
                 if let Some(chat) = self.open.clone() {
                     self.open_chat_menu(chat.to_string(), cx);
@@ -21287,7 +21321,6 @@ impl VectorApp {
         }
     }
 
-    /// `openQrScanner`: needs a camera decoder this client doesn't carry yet.
     fn open_switcher(&mut self, cx: &mut Context<Self>) {
         let active = self.store.borrow().my_npub.clone();
         if !self.live {

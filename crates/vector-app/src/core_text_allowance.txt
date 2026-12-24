@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3098 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3101 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 48
 blossom_capabilities.rs 17
@@ -48,6 +48,7 @@ community/v2/service/tests/control_sync.rs 10
 community/v2/service/tests/forum.rs 20
 community/v2/service/tests/paged_walks.rs 6
 community/v2/service/tests/relay_reads.rs 3
+community/v2/service/tests/threads.rs 3
 community/v2/service/tests/xdc_invite.rs 4
 community/v2/service/tests/xdc_state.rs 17
 community/v2/service/writing.rs 31

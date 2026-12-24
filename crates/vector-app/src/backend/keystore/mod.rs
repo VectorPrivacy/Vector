@@ -63,7 +63,8 @@ impl<S: SecretStore> Secrets<S> {
             let k: [u8; 32] = s.as_slice().try_into().map_err(|_| "stored secret has the wrong length".to_string())?; // i18n-exempt: logged
             Ok(Zeroizing::new(k))
         };
-        if let Some(s) = self.0.get(id)? {
+        let unreachable = |e: String| format!("{}: {e}", vector_core::device_key::UNREACHABLE);
+        if let Some(s) = self.0.get(id).map_err(unreachable)? {
             return to_key(s);
         }
         if !create {

@@ -187,6 +187,8 @@ pub struct ForumPost {
     pub unread: bool,
     /// This account follows it (`Some(true)`), muted it (`Some(false)`), or neither.
     pub follow: Option<bool>,
+    /// This account wrote it, replied in it or follows it.
+    pub joined: bool,
 }
 
 pub const PARTICIPANTS: usize = 3;
@@ -203,7 +205,8 @@ struct PostRow {
 type PostsAndComments = (Vec<PostRow>, HashMap<String, Vec<CommentFact>>);
 
 /// Every post this device holds in `chat_id` (or the one `only`), with each one's comments.
-fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&str>) -> Result<PostsAndComments, String> {
+/// `messages` also takes each untitled message that has replies: a text Channel's thread.
+fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&str>, messages: bool) -> Result<PostsAndComments, String> {
     let now_secs = crate::clock::now_secs();
     let bans = super::events::ban_param(conn, chat_id);
     let filter = super::events::ban_filter_sql(3);
@@ -213,12 +216,18 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
                 "SELECT t.event_id, t.title, t.tags, events.npub, events.mine, events.created_at, events.tags \
                  FROM threads t JOIN events ON events.id = t.event_id \
                  WHERE t.chat_id = ?1 AND t.root = t.event_id AND (?2 IS NULL OR t.event_id = ?2) \
+                 AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
+                 UNION ALL \
+                 SELECT events.id, NULL, NULL, events.npub, events.mine, events.created_at, events.tags \
+                 FROM (SELECT DISTINCT root FROM threads WHERE chat_id = ?1 AND root <> event_id AND (?2 IS NULL OR root = ?2)) c \
+                 JOIN events ON events.id = c.root \
+                 WHERE ?4 AND events.chat_id = ?1 AND NOT EXISTS (SELECT 1 FROM threads tp WHERE tp.event_id = c.root) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter}"
             ))
             .map_err(|e| format!("prepare forum posts: {e}"))?;
         type Raw = (String, Option<String>, Option<String>, Option<String>, bool, u64, String);
         let rows: Vec<Raw> = stmt
-            .query_map(rusqlite::params![chat_id, only, bans], |r| {
+            .query_map(rusqlite::params![chat_id, only, bans, messages], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i32>(4)? != 0, r.get::<_, i64>(5)? as u64, r.get(6)?))
             })
             .map_err(|e| format!("forum posts: {e}"))?
@@ -228,7 +237,10 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
             rows.into_iter()
                 .filter(|r| !super::events::expired_json(&r.6, now_secs))
                 .filter_map(|(id, title, tags, npub, mine, secs, raw)| {
-                    let title = forum::read_title(&at_rest.open_or_keep(title?))?;
+                    let title = match title {
+                        Some(t) => forum::read_title(&at_rest.open_or_keep(t))?,
+                        None => String::new(),
+                    };
                     Some(PostRow { id, title, tags: tags_of(tags), npub, mine, at: super::events::stored_at_ms(secs, &raw) })
                 })
                 .collect()
@@ -260,6 +272,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
 
 /// A post as its feed entry shows it, with the comments its readers don't see.
 fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[CommentFact], now_ms: u64) -> (ForumPost, PostView) {
+    let titled = !post.title.is_empty();
     let facts = PostFacts { npub: post.npub.clone(), at: post.at, title: post.title, tags: post.tags };
     let view = forum::fold_post(ctx, &facts, states, comments, now_ms);
     let mut seen: Vec<&CommentFact> = comments.iter().filter(|c| !view.hidden.contains(&c.id)).collect();
@@ -273,10 +286,15 @@ fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[Com
     let last_npub = seen.first().map_or_else(|| post.npub.clone(), |c| c.npub.clone());
     let me = crate::state::my_public_key().and_then(|p| nostr_sdk::prelude::ToBech32::to_bech32(&p).ok());
     let others = |npub: &Option<String>| me.is_none() || npub.as_deref() != me.as_deref();
-    let newest_by_others = seen.iter().filter(|c| others(&c.npub)).map(|c| c.at).max().into_iter().chain((others(&post.npub) && !post.mine).then_some(post.at)).max();
+    // A message a thread hangs from was read in its Channel; only replies are its news.
+    let post_is_news = titled && others(&post.npub) && !post.mine;
+    let newest_by_others = seen.iter().filter(|c| others(&c.npub)).map(|c| c.at).max().into_iter().chain(post_is_news.then_some(post.at)).max();
+    let follow = forum::post_follow(&post.id);
+    let joined = post.mine || follow == Some(true) || seen.iter().any(|c| !others(&c.npub) && c.npub.is_some());
     let entry = ForumPost {
         unread: newest_by_others.is_some_and(|at| !forum::post_read(&ctx.channel_hex, &post.id, at)),
-        follow: forum::post_follow(&post.id),
+        follow,
+        joined,
         id: post.id,
         title: view.title.clone(),
         npub: post.npub,
@@ -305,10 +323,24 @@ pub fn forum_posts(chat_identifier: &str) -> Result<Vec<ForumPost>, String> {
 
 /// [`forum_posts`] judged by `ctx` at `now_ms`.
 pub fn forum_posts_in(chat_identifier: &str, ctx: &ForumContext, now_ms: u64) -> Result<Vec<ForumPost>, String> {
+    listed(chat_identifier, ctx, now_ms, false)
+}
+
+/// The threads of a text Channel: every message with replies its readers see, the one replied to
+/// most recently first. A thread hanging from an untitled message has an empty title.
+pub fn channel_threads(chat_identifier: &str) -> Result<Vec<ForumPost>, String> {
+    let ctx = ForumContext::of_chat(chat_identifier);
+    let mut out = listed(chat_identifier, &ctx, crate::clock::now_ms(), true)?;
+    out.retain(|p| p.comments > 0);
+    out.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
+    Ok(out)
+}
+
+fn listed(chat_identifier: &str, ctx: &ForumContext, now_ms: u64, messages: bool) -> Result<Vec<ForumPost>, String> {
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(Vec::new()) };
     let (posts, mut comments, mut states) = {
         let conn = super::get_db_connection_guard_static()?;
-        let (posts, comments) = posts_with_comments(&conn, chat_id, None)?;
+        let (posts, comments) = posts_with_comments(&conn, chat_id, None, messages)?;
         (posts, comments, states_in(&conn, chat_id, None)?)
     };
     let mut out: Vec<ForumPost> = posts
@@ -329,7 +361,7 @@ pub fn forum_posts_in(chat_identifier: &str, ctx: &ForumContext, now_ms: u64) ->
 fn one_post(chat_identifier: &str, ctx: &ForumContext, root: &str, now_ms: u64) -> Result<Option<(ForumPost, PostView)>, String> {
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(None) };
     let conn = super::get_db_connection_guard_static()?;
-    let (mut posts, mut comments) = posts_with_comments(&conn, chat_id, Some(root))?;
+    let (mut posts, mut comments) = posts_with_comments(&conn, chat_id, Some(root), true)?;
     let mut states = states_in(&conn, chat_id, Some(root))?;
     drop(conn);
     let Some(post) = posts.pop() else { return Ok(None) };
@@ -440,6 +472,22 @@ pub(super) fn apply_states(messages: &mut [Message]) -> Result<(), String> {
         m.forum_tags = view.tags;
     }
     Ok(())
+}
+
+/// Whether this account has replied in the thread under `root`.
+pub fn replied_in(root: &str) -> bool {
+    super::get_db_connection_guard_static()
+        .ok()
+        .and_then(|c| {
+            c.prepare_cached(
+                "SELECT 1 FROM events WHERE mine = 1 AND id IN \
+                 (SELECT event_id FROM threads WHERE chat_id = (SELECT chat_id FROM events WHERE id = ?1) AND root = ?1) LIMIT 1",
+            )
+            .ok()?
+            .query_row([root], |_| Ok(()))
+            .ok()
+        })
+        .is_some()
 }
 
 /// The author and post of a stored post or comment `id`: `(author npub, root)`.

@@ -392,14 +392,17 @@ pub async fn try_send_post_at<T: Transport + ?Sized>(
     publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
 
-/// The post `post_id` in `channel_hex` as a comment answers it: `(author hex, expiry)`.
-async fn commented_post(channel_hex: &str, post_id: &str) -> Result<(String, Option<u64>), String> {
-    let (chat, post) = held_message(post_id).await.ok_or("That post isn't here.")?;
-    if chat != channel_hex || post.title.is_none() || post.thread.is_some() {
-        return Err("That post isn't here.".into());
+/// What a comment answers: a Forum's titled post, or the message a text Channel's thread hangs
+/// from. `(author hex, kind, expiry)`.
+async fn commented_post(channel_hex: &str, post_id: &str, forum: bool) -> Result<(String, u16, Option<u64>), String> {
+    let gone = if forum { "That post isn't here." } else { "That message isn't here." };
+    let (chat, post) = held_message(post_id).await.ok_or(gone)?;
+    if chat != channel_hex || (forum && post.title.is_none()) || post.thread.is_some() {
+        return Err(gone.into());
     }
-    let author = post.npub.as_deref().and_then(|n| PublicKey::parse(n).ok()).ok_or("That post isn't here.")?;
-    Ok((author.to_hex(), post.expiration))
+    let author = post.npub.as_deref().and_then(|n| PublicKey::parse(n).ok()).ok_or(gone)?;
+    let kind = if post.poll.is_some() { super::kind::POLL } else { super::kind::MESSAGE };
+    Ok((author.to_hex(), kind, post.expiration))
 }
 
 /// Comment on the Forum post `post_id` (NIP-22 kind 1111, CORD-03 §3), answering `parent_id`, one
@@ -421,8 +424,9 @@ pub async fn try_send_comment_at<T: Transport + ?Sized>(
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
     refuse_unless_commenting(community, channel_id, &author_pk)?;
     let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
-    let (post_author, post_expiry) = commented_post(&channel_hex, post_id).await?;
     let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
+    let forum = ch.view() == super::community::ChannelView::Forum;
+    let (post_author, post_kind, post_expiry) = commented_post(&channel_hex, post_id, forum).await?;
     let locked = crate::db::threads::forum_post(&channel_hex, post_id)?.is_some_and(|p| p.locked);
     if locked && !manages_threads_here(community, ch, &author_pk) {
         return Err("This post is locked.".into());
@@ -447,10 +451,9 @@ pub async fn try_send_comment_at<T: Transport + ?Sized>(
     if let Some(exp) = crate::community::forum::comment_expiry(own, post_expiry) {
         tags.push(nostr_sdk::prelude::Tag::expiration(Timestamp::from_secs(exp)));
     }
-    let message = super::kind::MESSAGE;
     let rumor = match &parent {
-        None => chat::build_comment_rumor(author_pk, channel_id, epoch, content, post_id, message, &post_author, None, emoji, tags, at_ms),
-        Some((pid, pauthor)) => chat::build_comment_rumor(author_pk, channel_id, epoch, content, pid, super::kind::COMMENT, pauthor, Some((post_id, message, &post_author)), emoji, tags, at_ms),
+        None => chat::build_comment_rumor(author_pk, channel_id, epoch, content, post_id, post_kind, &post_author, None, emoji, tags, at_ms),
+        Some((pid, pauthor)) => chat::build_comment_rumor(author_pk, channel_id, epoch, content, pid, super::kind::COMMENT, pauthor, Some((post_id, post_kind, &post_author)), emoji, tags, at_ms),
     };
     publish_chat_tracked(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, false).await
 }
@@ -471,7 +474,7 @@ pub async fn set_post_state<T: Transport + ?Sized>(
         return Err("Nothing to change.".into());
     }
     let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
-    let (post_author, expiry) = commented_post(&channel_hex, post_id).await?;
+    let (post_author, _, expiry) = commented_post(&channel_hex, post_id, true).await?;
     let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
     let manages = manages_threads_here(community, ch, &author_pk);
     if change.locked.is_some() && !manages {
@@ -17551,6 +17554,7 @@ mod tests {
     mod xdc_state;
     mod xdc_invite;
     mod forum;
+    mod threads;
     use crate::community::roles::{MemberGrant, Permissions, Role, RoleScope};
 
     /// A distinct npub-shaped account-dir name (bech32 charset) per counter.

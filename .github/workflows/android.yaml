@@ -12,6 +12,7 @@ on:
       - 'crates/vector-core/**'
       - 'crates/vector-calls/**'
       - 'crates/vector-app/shared/**'
+      - 'scripts/build-ffmpeg.sh'
       - '.github/workflows/android.yaml'
   workflow_dispatch:
 

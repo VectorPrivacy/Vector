@@ -54,6 +54,21 @@ pub enum In {
     Unwant((String, usize)),
 }
 
+/// A wait on the page's own clock.
+#[cfg(target_family = "wasm")]
+pub async fn pause(ms: u32) {
+    let _ = wasm_bindgen_futures::JsFuture::from(webjs::sleep(ms)).await;
+}
+
+/// Whether this device can share its screen: what decides if the button is drawn.
+pub fn can_share_screen() -> bool {
+    #[cfg(target_family = "wasm")]
+    let can = webjs::can_share();
+    #[cfg(not(target_family = "wasm"))]
+    let can = !cfg!(target_os = "android");
+    can
+}
+
 /// Microseconds on one clock for every capture.
 pub fn clock_us() -> u64 {
     static START: OnceLock<Instant> = OnceLock::new();

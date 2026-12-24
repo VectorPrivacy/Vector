@@ -6,7 +6,9 @@ use std::path::PathBuf;
 
 use serde_json::json;
 use vector_core::db::settings::{get_sql_setting, set_sql_setting};
+#[cfg(not(target_family = "wasm"))]
 use vector_media::miniapps::state::MiniAppPackage;
+#[cfg(not(target_family = "wasm"))]
 use vector_media::net::{self, ProgressReporter};
 
 #[derive(Clone)]
@@ -52,10 +54,12 @@ pub fn host(url: &str) -> String {
     url::Url::parse(url).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default()
 }
 
+#[cfg(not(target_family = "wasm"))]
 struct Progress<'a> {
     url: &'a str,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl ProgressReporter for Progress<'_> {
     fn report_progress(&self, pct: Option<u8>, _: Option<u64>, _: Option<f64>) -> Result<(), &'static str> {
         vector_core::emit_event("webxdc_url_progress", &json!({ "url": self.url, "progress": pct.unwrap_or(0) }));
@@ -88,6 +92,87 @@ async fn validator(url: &str) -> Option<String> {
     headers.get("etag").or_else(|| headers.get("last-modified"))?.to_str().ok().map(str::to_string)
 }
 
+#[cfg(not(target_family = "wasm"))]
+fn store_dir() -> Result<PathBuf, String> {
+    Ok(vector_core::db::get_app_data_dir()?.join("miniapps").join("url"))
+}
+
+#[cfg(target_family = "wasm")]
+fn store_dir() -> Result<PathBuf, String> {
+    Ok(PathBuf::from("/miniapps/url"))
+}
+
+async fn found(dir: &std::path::Path, hash: &str, topic: &str, name: String) -> Option<Resolved> {
+    let path = dir.join(format!("{hash}.xdc"));
+    #[cfg(not(target_family = "wasm"))]
+    let there = path.exists();
+    #[cfg(target_family = "wasm")]
+    let there = vector_core::webfiles::exists(&path).await;
+    there.then(|| Resolved { path, topic: topic.to_string(), name })
+}
+
+/// The package and its name, through the opener's own gates before anything is kept: a latch
+/// must never pin a package that can't open.
+#[cfg(not(target_family = "wasm"))]
+async fn fetch_package(url: &str, fallback: String) -> Result<(Vec<u8>, String), String> {
+    let bytes = net::download_with_reporter(url, &Progress { url }, None).await.map_err(str::to_string)?;
+    vector_core::rt::spawn_blocking(move || {
+        MiniAppPackage::validate_bytes_openable(&bytes).map_err(|e| e.to_string())?;
+        let (manifest, _) = MiniAppPackage::load_info_from_bytes(&bytes, &fallback).map_err(|e| e.to_string())?;
+        let name = if manifest.name.is_empty() { fallback } else { manifest.name };
+        Ok((bytes, name))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(target_family = "wasm")]
+async fn fetch_package(url: &str, fallback: String) -> Result<(Vec<u8>, String), String> {
+    use futures::StreamExt;
+    use vector_media::web_miniapps::package;
+    let failed = || crate::t::embed_video_download_failed().to_string();
+    let client = vector_core::net::shared_http_client();
+    let resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, url).await.send().await.map_err(|_| failed())?;
+    if !resp.status().is_success() {
+        return Err(failed());
+    }
+    let total = resp.content_length().unwrap_or(0);
+    let mut bytes = Vec::new();
+    let mut last = 0;
+    let mut body = resp.bytes_stream();
+    loop {
+        if total.max(bytes.len() as u64) > package::MAX_PACKAGE_BYTES as u64 {
+            return Err(crate::t::miniapp_too_large().into());
+        }
+        let Some(chunk) = body.next().await else { break };
+        let chunk = chunk.map_err(|_| failed())?;
+        bytes.extend_from_slice(&chunk);
+        let pct = if total > 0 { (bytes.len() as u64 * 100 / total).min(99) } else { 0 };
+        if pct != last {
+            last = pct;
+            vector_core::emit_event("webxdc_url_progress", &json!({ "url": url, "progress": pct }));
+        }
+    }
+    vector_core::emit_event("webxdc_url_progress", &json!({ "url": url, "progress": 100 }));
+    let parsed = package::parse(&bytes, fallback.trim_end_matches(".xdc"))?;
+    let name = if parsed.manifest.name.is_empty() { fallback } else { parsed.manifest.name };
+    Ok((bytes, name))
+}
+
+#[cfg(not(target_family = "wasm"))]
+async fn keep(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    let dir = path.parent().ok_or_else(|| crate::t::miniapp_not_found().to_string())?;
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension(format!("xdc.tmp-{}", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+#[cfg(target_family = "wasm")]
+async fn keep(path: &std::path::Path, bytes: &[u8]) -> Result<(), String> {
+    vector_core::webfiles::write(path, bytes).await
+}
+
 /// The package `msg_id`'s link resolved to. Without `download` this only reads what is here.
 pub async fn resolve(url: String, msg_id: String, download: bool) -> Result<Option<Resolved>, String> {
     resolve_pinned(url, Some(msg_id), download).await
@@ -101,16 +186,12 @@ pub async fn latest(url: String) -> Result<Option<Resolved>, String> {
 
 async fn resolve_pinned(url: String, msg_id: Option<String>, download: bool) -> Result<Option<Resolved>, String> {
     vector_core::db::scoped(async move {
-        let dir = vector_core::db::get_app_data_dir()?.join("miniapps").join("url");
+        let dir = store_dir()?;
         let url_key = format!("xdcurl:{}", hex(&vector_core::crypto::sha256::digest(url.as_bytes())));
         let msg_key = msg_id.as_ref().map(|m| format!("xdcmsg:{}", hex(&vector_core::crypto::sha256::digest(format!("{url}|{m}").as_bytes()))));
         let topic = vector_core::webxdc::derive_url_topic_id(&url, msg_id.as_deref().unwrap_or(""));
-        let found = |hash: &str, name: String| {
-            let path = dir.join(format!("{hash}.xdc"));
-            path.exists().then(|| Resolved { path, topic: topic.clone(), name })
-        };
         if let Some((hash, name)) = msg_key.clone().and_then(|k| get_sql_setting(k).ok().flatten()).as_deref().and_then(read_latch)
-            && let Some(done) = found(&hash, name)
+            && let Some(done) = found(&dir, &hash, &topic, name).await
         {
             return Ok(Some(done));
         }
@@ -129,7 +210,7 @@ async fn resolve_pinned(url: String, msg_id: Option<String>, download: bool) -> 
             let stored = serde_json::from_str::<serde_json::Value>(&saved).ok().and_then(|v| v.get("etag")?.as_str().map(str::to_string));
             if stored.as_deref().is_some_and(|s| !s.is_empty() && s == cur)
                 && let Some((hash, name)) = read_latch(&saved)
-                && let Some(done) = found(&hash, name.clone())
+                && let Some(done) = found(&dir, &hash, &topic, name.clone()).await
             {
                 if let Some(k) = msg_key {
                     let _ = set_sql_setting(k, json!({ "hash": hash, "name": name }).to_string());
@@ -137,24 +218,11 @@ async fn resolve_pinned(url: String, msg_id: Option<String>, download: bool) -> 
                 return Ok(Some(done));
             }
         }
-        let bytes = net::download_with_reporter(&url, &Progress { url: &url }, None).await.map_err(str::to_string)?;
         let fallback = lower.rsplit('/').next().unwrap_or("app.xdc").to_string();
-        // The opener's own gates, before anything is kept: a latch must never pin a package that
-        // can't open.
-        let (bytes, manifest) = vector_core::rt::spawn_blocking(move || {
-            MiniAppPackage::validate_bytes_openable(&bytes).map_err(|e| e.to_string())?;
-            let (manifest, _) = MiniAppPackage::load_info_from_bytes(&bytes, &fallback).map_err(|e| e.to_string())?;
-            Ok::<_, String>((bytes, manifest))
-        })
-        .await
-        .map_err(|e| e.to_string())??;
+        let (bytes, name) = fetch_package(&url, fallback).await?;
         let hash = hex(&vector_core::crypto::sha256::digest(&bytes));
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         let path = dir.join(format!("{hash}.xdc"));
-        let tmp = dir.join(format!("{hash}.xdc.tmp-{}", std::process::id()));
-        std::fs::write(&tmp, &bytes).map_err(|e| e.to_string())?;
-        std::fs::rename(&tmp, &path).map_err(|e| e.to_string())?;
-        let name = if manifest.name.is_empty() { lower.rsplit('/').next().unwrap_or("app.xdc").to_string() } else { manifest.name.clone() };
+        keep(&path, &bytes).await?;
         let _ = set_sql_setting(url_key, json!({ "hash": hash, "name": name, "etag": current.unwrap_or_default() }).to_string());
         if let Some(k) = msg_key {
             let _ = set_sql_setting(k, json!({ "hash": hash, "name": name }).to_string());

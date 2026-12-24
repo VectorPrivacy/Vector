@@ -32,9 +32,35 @@ pub fn open(kind: VideoKind, _to: Sender<In>) -> Result<Capture, String> {
     Ok(handle(webjs::camera(kind.index() as u32)))
 }
 
-/// Reading codes with the camera isn't on the web yet.
-pub fn open_back(_kind: VideoKind, _to: Sender<In>) -> Result<Capture, String> {
-    Err(crate::t::call_camera_failed().to_string())
+/// The rear camera for reading codes: its pictures go to `to` until the capture drops.
+pub fn open_back(kind: VideoKind, to: Sender<In>) -> Result<Capture, String> {
+    let id = webjs::scan();
+    if id == 0 {
+        return Err(crate::t::call_camera_failed().to_string());
+    }
+    wasm_bindgen_futures::spawn_local(async move {
+        loop {
+            let Ok(got) = wasm_bindgen_futures::JsFuture::from(webjs::next_scan(id)).await else { return };
+            if got.is_undefined() {
+                return;
+            }
+            if got.is_null() {
+                continue;
+            }
+            if got.as_bool() == Some(false) {
+                let _ = to.send(In::SourceLost(kind));
+                return;
+            }
+            let (w, h) = (webjs::num(&got, "w") as usize, webjs::num(&got, "h") as usize);
+            let rgba = webjs::bytes(&got, "data");
+            if let Some(pic) = super::yuv::I420::from_rgb(&rgba, w, h, w * 4, 4, false)
+                && to.send(In::Frame { kind, pic: std::sync::Arc::new(pic), ts_us: super::clock_us() }).is_err()
+            {
+                return;
+            }
+        }
+    });
+    Ok(handle(id))
 }
 
 pub mod screen {

@@ -66,6 +66,9 @@ pub struct Message {
     /// Roles a community message mentions, as hex ids (`["role", …]` tags, CORD-03 §3).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub role_mentions: Vec<String>,
+    /// It says `@here` and reached this device as it was sent, so here that pings like `@everyone`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub here: bool,
     /// Forum post title (NIP-14 `["subject", …]`, CORD-03 §3), at most 256 bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
@@ -256,7 +259,13 @@ impl Message {
 
     /// Check if this message contains an `@everyone` ping.
     pub fn mentions_everyone(&self) -> bool {
-        outside_code(&self.content).contains("@everyone")
+        says_tag(&self.content, "@everyone")
+    }
+
+    /// Whether this calls on the whole room as far as this device is concerned: `@everyone`,
+    /// or an `@here` that found it online. An edit that drops the tag drops the call.
+    pub fn calls_everyone(&self) -> bool {
+        self.mentions_everyone() || (self.here && says_tag(&self.content, "@here"))
     }
 
     /// Extract all mentioned npubs from the message content.
@@ -274,6 +283,16 @@ impl Message {
 // ============================================================================
 
 const BECH32_CHARS: &[u8] = b"qpzry9x8gf2tvdw0s3jn54khce6mua7l";
+
+/// Whether `text` says `tag` outside code, as a word of its own: not `@heretic`, not `me@here.com`.
+pub fn says_tag(text: &str, tag: &str) -> bool {
+    let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let text = outside_code(text);
+    text.match_indices(tag).any(|(i, _)| {
+        !text[..i].chars().next_back().is_some_and(word)
+            && !text[i + tag.len()..].chars().next().is_some_and(|c| c.is_alphanumeric() || c == '_')
+    })
+}
 
 /// The byte ranges of `text`'s code, fenced blocks and inline spans alike: a run of backticks up
 /// to the next run as long. A run nothing closes is just backticks.
@@ -845,6 +864,7 @@ mod tests {
             addressed_bots: Vec::new(),
             text_spans: Vec::new(),
             role_mentions: Vec::new(),
+            here: true,
             title: None,
             thread: None,
             forum_tags: Vec::new(),
@@ -1045,6 +1065,20 @@ mod tests {
         let npub = "npub1".to_string() + &"q".repeat(58);
         let msg = Message { content: format!("`@{npub}` and @{npub}"), ..Default::default() };
         assert_eq!(msg.mentioned_npubs().len(), 1, "only the one outside code");
+    }
+
+    #[test]
+    fn here_calls_only_a_device_that_was_there() {
+        let at = |content: &str, here| Message { content: content.to_string(), here, ..Default::default() }.calls_everyone();
+        assert!(at("@here lobby's up", true));
+        assert!(at("anyone @here?", true));
+        assert!(!at("@here lobby's up", false), "read later");
+        assert!(at("@everyone lobby's up", false));
+        assert!(!at("edited away", true));
+        assert!(!at("@heretic", true));
+        assert!(!at("me@here.com", true));
+        assert!(!at("`@here`", true));
+        assert!(!at("@everyoneelse", false));
     }
 
     #[test]

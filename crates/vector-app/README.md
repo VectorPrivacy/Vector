@@ -22,6 +22,8 @@ Video attachments decode through FFmpeg (the default `video` feature): the syste
 (`libavcodec-dev libavformat-dev libavutil-dev clang`), or the desktop
 client's selective static build with `FFMPEG_DIR` set and `--features video-static`.
 `--no-default-features` draws every clip as a file.
+The Android Gradle build makes that static FFmpeg itself, one per ABI, and decodes anything past
+480p on the phone's hardware decoder.
 
 ## Layout
 
