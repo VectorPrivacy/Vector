@@ -46,7 +46,7 @@ picker-gifs-search-failed = Neizdevās meklēt
 
 picker-kaomoji-none = Neviens kaomoji netika atrasts: „{ $query }”
 
-picker-pack-revoked-1 = Autors ir noņēmis šo pakotni.
+picker-pack-revoked-1 = Autors šo pakotni noņēma.
 
 picker-pack-revoked-2 = Šo pakotni noņēma tās autors.
 

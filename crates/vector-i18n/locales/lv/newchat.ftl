@@ -17,7 +17,7 @@ newchat-invite = Ielūgums kopienā
 newchat-invite-loading = Ielādē ielūgumu…
 
 newchat-invite-failed = Ielūgums nav pieejams
-    .desc = Šo ielūgumu neizdevās ielādēt. Iespējams, tas ir atsaukts, tam beidzies derīguma termiņš vai nav sasniedzami tā releji.
+    .desc = Šo ielūgumu neizdevās ielādēt. Iespējams, tas ir atsaukts, tam beidzies derīguma termiņš vai arī tā releji nav sasniedzami.
 
 newchat-invited = Tevi aicina pievienoties
 

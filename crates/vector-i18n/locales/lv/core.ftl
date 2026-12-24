@@ -498,7 +498,7 @@ core-community-channel-no-permission-less = Kanālam nav tādas piekļuves lomas
 
 core-community-channel-public-there-no = Kanāls ir publisks – nav piekļuves, ko atņemt
 
-core-community-owner-supreme-cannot-removed = Īpašnieka tiesības ir augstākās, un viņu nevar noņemt
+core-community-owner-supreme-cannot-removed = Īpašniekam ir augstākās tiesības, un īpašnieku nevar noņemt
 
 core-community-channel-access-role-not = Šī kanāla piekļuves loma vēl nav ielādēta. Mēģini vēlreiz pēc brīža, kad releji būs atsūtījuši kopienas datus
 
@@ -640,7 +640,7 @@ core-community-owner-holds-every-permission = Īpašniekam visur ir visas atļau
 
 core-community-only-set-permissions-hold = Iestatīt vari tikai tās atļaujas, kuras tev ir, un tikai lomām un dalībniekiem zem tevis
 
-core-community-syncing-swaps-permissions-set = Sinhronizējot mainītos atļaujas, kuras tu nevari iestatīt. Palūdz to kādam, kas var
+core-community-syncing-swaps-permissions-set = Sinhronizēšana nomainītu atļaujas, kuras tu nevari iestatīt. Palūdz to kādam, kas var
 
 core-community-change-who-see-private = Tu nevari mainīt, kas redz šo privāto kanālu: tev nav tam piekļuves.
 
@@ -662,7 +662,7 @@ core-community-the-control-plane-couldn-t-be = Kopienas pārvaldības datus neiz
 
 core-community-member-holds-permissions-their = Šim dalībniekam ir atļaujas, kuru tev nav, tāpēc šī dalībnieka lēmumus nevar saglabāt. Palūdz to kādam, kam šīs atļaujas ir
 
-core-community-member-decided-more-than = Šis dalībnieks ir pieņēmis vairāk lēmumu, nekā ietilpst vienā ierakstā. Nekas netika mainīts
+core-community-member-decided-more-than = Šis dalībnieks pieņēma vairāk lēmumu, nekā ietilpst vienā ierakstā. Nekas netika mainīts
 
 core-community-member-earlier-record-being = Releji neatsūta šī dalībnieka iepriekšējo ierakstu. Nekas netika mainīts; mēģini vēlreiz pēc brīža
 

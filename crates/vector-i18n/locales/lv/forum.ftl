@@ -42,7 +42,7 @@ forum-comments = { $count ->
    *[other] { $count } komentāri
 }
 
-forum-active-ago = aktivitāte pirms { $ago }
+forum-active-ago = aktivitāte: { $ago }
 
 forum-locked = Aizslēgts
 

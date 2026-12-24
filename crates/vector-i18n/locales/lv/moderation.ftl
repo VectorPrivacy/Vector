@@ -27,9 +27,9 @@ moderation-ago-days = { $count } d.
 moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) } g.
 
 moderation-raid = { $count ->
-    [zero] Masveida uzbrukums: { $count } aizdomīgu kontu.
-    [one] Masveida uzbrukums: { $count } aizdomīgs konts.
-   *[other] Masveida uzbrukums: { $count } aizdomīgi konti.
+    [zero] Reids: { $count } aizdomīgu kontu.
+    [one] Reids: { $count } aizdomīgs konts.
+   *[other] Reids: { $count } aizdomīgi konti.
 }
 
 moderation-raid-cohort = { $count ->
@@ -165,7 +165,7 @@ moderation-revoked = { $count ->
    *[other] Atsauktas { $count } ielūguma saites
 }
 
-moderation-revoked-some = Atsaukts: { $count }, neizdevās: { $failed }
+moderation-revoked-some = Atsauktas: { $count }, neizdevās: { $failed }
 
 moderation-revoke-failed = Neizdevās atsaukt
 

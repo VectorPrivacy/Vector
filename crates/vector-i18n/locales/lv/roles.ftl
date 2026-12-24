@@ -31,10 +31,10 @@ roles-perm-view-audit-log = Skatīt darbību žurnālu
     .desc = Redzēt moderēšanas un pārvaldības darbību vēsturi.
 
 roles-perm-kick = Izmest dalībniekus
-    .desc = Izmest no kopienas dalībniekus ar zemāku lomu. Pēc tam var pievienoties atkal.
+    .desc = Izmest no kopienas dalībniekus ar zemāku lomu. Izmestie dalībnieki var pievienoties atkal.
 
 roles-perm-ban = Bloķēt dalībniekus
-    .desc = Pilnībā un uz visiem laikiem liegt kopienu dalībniekiem ar zemāku lomu.
+    .desc = Bloķēt dalībniekus ar zemāku lomu: apklusināt un uz visiem laikiem atņemt piekļuvi.
 
 roles-perm-manage-messages = Pārvaldīt ziņas
     .desc = Paslēpt ziņas, ko rakstījuši dalībnieki ar zemāku lomu.
@@ -208,7 +208,7 @@ roles-delete-title = Dzēst lomu
 
 roles-delete-text = { $holders ->
     [0] Vai dzēst lomu „{ $name }”? To nevarēs atsaukt.
-    [zero] Vai dzēst lomu „{ $name }”? { $holders } dalībnieki, kuriem tā ir, zaudēs tās atļaujas. To nevarēs atsaukt.
+    [zero] Vai dzēst lomu „{ $name }”? { $holders } dalībnieku, kuriem tā ir, zaudēs tās atļaujas. To nevarēs atsaukt.
     [one] Vai dzēst lomu „{ $name }”? { $holders } dalībnieks, kuram tā ir, zaudēs tās atļaujas. To nevarēs atsaukt.
    *[other] Vai dzēst lomu „{ $name }”? { $holders } dalībnieki, kuriem tā ir, zaudēs tās atļaujas. To nevarēs atsaukt.
 }
