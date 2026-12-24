@@ -49,6 +49,14 @@ system-pins-modified = { $count ->
     [many] <b>{ $name }</b> modificó los mensajes fijados { $count } de veces
    *[other] <b>{ $name }</b> modificó los mensajes fijados { $count } veces
 }
+system-hide-title = { $count ->
+    [one] ¿Ocultar este mensaje del sistema?
+   *[other] ¿Ocultar estos { $count } mensajes del sistema?
+}
+system-hide-text = { $count ->
+    [one] Este mensaje del sistema se ocultará para siempre a toda la comunidad. No se puede deshacer.
+   *[other] Estos mensajes del sistema se ocultarán para siempre a toda la comunidad. No se puede deshacer.
+}
 system-timer-set = <b>{ $name }</b> estableció el temporizador de autodestrucción en { $duration }
 system-timer-off = <b>{ $name }</b> desactivó el temporizador de autodestrucción
 system-via-tip = Enlace de invitación de { $name }

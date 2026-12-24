@@ -48,6 +48,7 @@ call-quality-excellent = Excelente
 call-quality-good = Buena
 call-quality-fair = Aceptable
 call-quality-poor = Mala
+call-weak-connection = La conexión va lenta o pierde datos
 
 call-your-voice = Tu voz
 call-processing = Procesamiento de voz
@@ -109,6 +110,8 @@ call-window = Ventana
 call-window-change = Cambiar…
 call-sound = Sonido
 call-sound-sharing = Compartiendo
+call-share-window-audio = Compartir el audio de la ventana
+call-share-system-audio = Compartir el audio del sistema
 call-sound-not-shared = No compartido
 call-sound-permission = Se requiere permiso del sistema
 call-sound-unavailable = No lo ofrece esta ventana
@@ -116,6 +119,8 @@ call-their-camera = Su cámara
 call-their-screen = Su pantalla
 
 call-share-unavailable = Compartir pantalla no está disponible en este sistema
+call-share-needs-portal = Para compartir pantalla en este escritorio hacen falta PipeWire y xdg-desktop-portal
+call-share-desktop-asks = Tu escritorio te preguntará qué pantalla o ventana compartir.
 call-share-entire-screen = Toda la pantalla
 call-share-screen = Pantalla { $number }
 call-share-window = { $title } — { $app }

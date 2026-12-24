@@ -20,6 +20,10 @@ language-index-unsigned = La lista de idiomas no está firmada por Vector
 language-pack-mismatch = La descarga no coincide con la lista de idiomas
 language-pack-unsaved = No se pudo guardar el idioma en este dispositivo
 language-not-listed = Aún no está listo para descargar
+language-change = Cambiar
+language-search = Buscar idiomas
+language-search-none = Ningún idioma coincide
+language-fonts-missing = Ninguna fuente instalada incluye esta escritura, así que puede que veas cuadros. Instala { $package } y reinicia Vector.
 
 language-offer = Vector está disponible en <b>{ $name }</b>. ¿Quieres cambiar?
 language-offer-switch = Cambiar

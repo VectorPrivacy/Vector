@@ -14,6 +14,10 @@ command-face = Añade { $face } a tu mensaje
 command-coinflip = Lanza una moneda: cara o cruz
 command-coinflip-heads = 🪙 Lanzamiento de moneda: **Cara**
 command-coinflip-tails = 🪙 Lanzamiento de moneda: **Cruz**
+command-translate = Traduce tu mensaje y retócalo antes de enviarlo
+command-translate-language = Un idioma o su código, como «ja» o «alemán»
+command-translate-text = Qué quieres traducir
+command-translate-unknown = /translate: Vector no puede traducir a «{ $language }»
 
 command-arg-too-long = «{ $name }» es demasiado largo (máx. 1024 caracteres)
 command-arg-whole-number = «{ $name }» debe ser un número entero

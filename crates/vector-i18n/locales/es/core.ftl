@@ -75,6 +75,7 @@ core-call-already-call = Ya estás en una llamada
 core-call-no-incoming-call-accept = No hay ninguna llamada entrante
 core-call-no-call = Sin llamada
 core-call-they-cannot-receive-video = No puede recibir vídeo
+core-call-their-vector-cannot-play = Su versión de Vector no puede reproducir tu vídeo. Una más nueva sí.
 core-call-screen-recording-off-vector = La grabación de pantalla está desactivada para Vector en los Ajustes del sistema
 
 core-voice-not-call = No estás en esta llamada
@@ -311,6 +312,7 @@ core-community-rescuing-stranded-members-requires = Para recuperar a miembros qu
 core-community-rescue-requires-split-community = Esta comunidad no necesita recuperación (falta la clave de control)
 core-community-dissolved-accepts-no-new = Esta comunidad está disuelta y ya no admite acciones de moderación
 core-community-hide-message-channel = No puedes ocultar ese mensaje en este canal
+core-community-hide-system-channel = No puedes ocultar mensajes del sistema en este canal
 core-community-only-owner-dissolve-community = Solo el propietario puede disolver una comunidad
 core-community-been-dissolved-cannot-founded = Esta comunidad está disuelta; no se pueden renovar sus claves
 core-community-founding-requires-ban-permission = Para renovar las claves de la comunidad necesitas el permiso Banear miembros y estar por encima de todos los miembros expulsados
