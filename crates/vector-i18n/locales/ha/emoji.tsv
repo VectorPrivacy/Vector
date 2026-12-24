@@ -1,0 +1,2264 @@
+!	alamar motsin rai	ƙara|motsin rai|wurin motsin rai
+#	alamar hash	hash|hashtag|lamba|lb|pound
+#⃣	maɓalli na musamman: #	maɓalli na musamman
+$	dala	kuɗi|peso|USD
+%	kashi	kashi-kashi
+&	alamar da kuma	da kuma|et
+'	alamar ambato ta keken-rubutu	alamar ambato|ambato|ambato ɗaya
+)	bakar rufewa	baka biyu|baka mai daʼira|baka-biyu|paren|parens
+*	tauraro	wildcard
+*⃣	maɓalli na musamman: *	maɓalli na musamman
++	alamar da	ƙara|ƙari
+,	waƙafi	
+-	karan-ɗori-ɗebewa	ɗebewa|ɗigo|karan-ɗori
+.	alamar aya	aya|ɗigo
+/	karan-tsaye	bugu|tsaye|virgule|whack
+0⃣	maɓalli na musamman: 0	maɓalli na musamman
+1⃣	maɓalli na musamman: 1	maɓalli na musamman
+2⃣	maɓalli na musamman: 2	maɓalli na musamman
+3⃣	maɓalli na musamman: 3	maɓalli na musamman
+4⃣	maɓalli na musamman: 4	maɓalli na musamman
+5⃣	maɓalli na musamman: 5	maɓalli na musamman
+6⃣	maɓalli na musamman: 6	maɓalli na musamman
+7⃣	maɓalli na musamman: 7	maɓalli na musamman
+8⃣	maɓalli na musamman: 8	maɓalli na musamman
+9⃣	maɓalli na musamman: 9	maɓalli na musamman
+:	ruwa biyu	
+;	waƙafi mai ruwa	waƙafi-mai-ruwa
+<	ƙasa da	alama|alamar buɗewa|ƙasa-da
+=	daidai	
+>	mafi girma fiye da	alama|alamar rufewa
+?	alamar tambaya	tambaya
+@	alamar a	a alamar a|arobase|arroba|ciki|kasuwanci a
+[	bakar buɗewa sikwaya	baka sikwaya|baka-biyu|crotchet
+\	karan-tsaye ja da baya	baya-baya|whack
+]	bakar rufewa sikwaya	baka sikwaya|baka-biyu|crotchet
+^	alamar lafazi mai juyawa	alamar xor|chevron|dunƙule|hula|iko|kulawa|lafazi
+_	layi ƙarami	ɗigo|ɗigo ƙarami|ɗigo ƙasa|layi|layi ƙarƙashi
+`	alamar lafazin grave	kari|lafazi
+{	bakar buɗewa mai lanƙwasa	baka mai lanƙwas|baka mai lanƙwasa|baka-biyu|brace|gullwing
+|	layin tsaye	bugun jini|bututu|layi|sanda|sandar tsaye|stsy
+}	bakar rufewa mai lanƙwasa	aka mai lanƙwas|baka mai lanƙwasa|baka-biyu|brace|gullwing
+~	karkatar	
+¡	alamar motsin rai ɗigo sama	alamar motsin rai|ɗigo sama|ƙara|motsin rai|wurin motsin rai
+¢	anini	
+£	fam	EGP|GBP|kuɗin ƙasa
+¤	Kudin da ba a sani ba	
+¥	alamar yen	CNY|JPY|kuɗin ƙasa|yen|yuan
+§	sashe	sakin layi|sashi|silkin
+¨	ɗigon wasali	tréma|umlaut
+©	haƙƙin mallaka	c
+«	guillemet na hagu	ambato|baka-biyu|carets|chevron|hagu|kusurwa
+¬	rashi	ba
+®	an yi rajista	r
+°	digiri	hujja|saʼa
+±	da-ɗebe	
+²	biyu rubutun sama	biyu|mai murabbaʼi|rubutun sama
+³	uku rubutun sama	mai alamar kwali|rubutun sama|uku
+´	alamar lafazin acute	kari|lafazi
+µ	alamar micro	auna
+¶	alamar sakin layi	alinea|fasali|pilcrow|sakin layi
+·	ɗigon tsakiya	ɗigo|tsakiya
+¹	ɗaya mai rubutun sama	ɗaya|rubutun sama
+»	guillemet na dama	ambato|baka-biyu|carets|chevron|dama|kusurwa
+¿	alamar tambaya ɗigo sama	alamar tambaya|ɗigo sama|tambaya
+×	alamar yawaita	ninka|sau|yawaita
+÷	alamar rabo	obelus|raba|rarrabuwa
+֏	Kuɗin Armenia	
+؋	Afghani na ƙasar Afghanistan	
+،	waƙafin larabci	Larabci|waƙafi
+؛	waƙafi mai ruwa na larabci	larabci|waƙafi-mai-ruwa
+؟	alamar tambaya ta larabci	alamar tambaya|larabci|tambaya
+৳	Taka na ƙasar Bangladesh	
+฿	Baht na ƙasar Thailand	
+៛	Riel na ƙasar Cambodia	
+‐	karan-ɗori	ɗigo
+–	layi tsaka-tsaki	layi|tsaka-tsaki
+—	dogon layi	dogo|layi
+―	sandar kwance	ɗigo|layi|sanda
+‘	alamar buɗe ambato ta hagu	alamar ambato|alamar ambato ta dabara|alamar ambato ta hagu|ambato|ambato ɗaya
+’	alamar rufe ambato ta dama	alamar ambato|alamar ambato ta dabara|alamar ambato ta dama|ambato|ambato ɗaya
+‚	alamar rufe ambato kaɗan	alamar ambato|alamar ambato dama kaɗan|ambato|ambato kaɗan
+“	alamar buɗe ambato hagu	alamar ambato guda biyu|alamar ambato ta hagu|ambato|ambato ɗaya
+”	alamar rufe ambato dama	alamar ambato guda biyu|alamar ambato ta dama|ambato|ambato ɗaya
+„	alamar rufe ambato	alamar ambato guda biyu|alamar ambato ta dama kaɗan|ambato|ambato ɗaya|ambato kaɗan
+†	alamar wuƙar gindi	obelisk|obelus|wuƙar gindi
+‡	alamar wuƙar gindi biyu	biyu|obelisk|obelus|wuƙar gindi
+•	ɗigo	
+…	zarce	cirewa|ɗigo-ɗigo
+‧	wurin karan-ɗori	ɗigo|karan-ɗori|wuri
+‰	kowane mil	a mil
+′	waƙafin sama	
+″	waƙafin sama biyu	waƙafin sama
+‴	waƙafin sama uku	waƙafin sama
+‸	kula	
+※	alamar ishara	
+‼	alamar motsin rai biyu	!|!!|alama|alamar motsin rai|alamomin rubutu|bangbang
+‽	introbang	
+‾	kan layi	
+⁂	alada	
+⁄	alamar rabowa na kashi	alamar rabowa|yanke
+⁉	alamar motsin rai da tambaya	!|!?|?|alamar motsin rai|alamomin rubutu|tambaya
+⁻	debewar rubutun sama	ɗebe|rubutun sama
+₡	Colón na ƙasar Costa Rica	
+₢	cruzeiro	BRB|kuɗi
+₣	franc na faransanci	franc|kuɗi
+₤	lira	kuɗi
+₥	alamar mil	mill
+₦	Nairar Najeriya	
+₨	rupee	kuɗi
+₩	alamar won	alamar KPW|KRW|won
+₪	Sabbin Kuɗin Israʼila	
+₫	Kuɗin Vietnam	
+€	yuro	kuɗin ƙasa|YUR
+₭	Kuɗin Laos	
+₮	Tugrik na Mongolia	
+₰	penny na jamus	kuɗi|pfennig
+₱	alamar peso	
+₲	Guarani na ƙasar Paraguay	
+₳	sashen duniya na kudu	ARA|kuɗi
+₴	Kudin Ukrainian	
+₵	Sidi na Ghana	
+₶	yawon shakatawa	kuɗi
+₷	spsmilo	kuɗi
+₸	Tenge na ƙasar Kazkhstan	
+₹	rupee na indiya	kuɗin ƙasa|rupee
+₺	Kuɗin Turkiyya	
+₼	Kuɗin Azerbaijani	
+₽	ruble na rasha	kuɗin ƙasa
+₾	Kuɗin Georgia	
+₿	alamar bitcoin	BTC
+℗	haƙƙin mallakar naɗar sauti	haƙƙin mallaka|naɗa|sauti
+™	tambarin kamfani	maki|tm
+ℹ	bayani	b
+←	kibiya mai nuna hagu	hagu|kibiya
+↑	kibiya mai nuna sama	kibiya|sama
+→	kibiya mai nuna dama	dama|kibiya
+↓	kibiya mai nuna ƙasa	kibiya|ƙasa
+↔	kibiyar hagu-dama	kibiya
+↕	kibiyar ƙasa ta sama	kibiya
+↖	kibiyar sama ta hagu	a ƙetaren tsini shiyya|arewa maso yamma|kibiya|shiyya
+↗	kibiyar sama ta dama	a ƙetaren tsini shiyya|arewa maso gabas|kibiya|shiyya
+↘	kibiyar ƙasa ta dama	a ƙetaren tsini shiyya|kibiya|kudu maso gabas|shiyya
+↙	kibiyar ƙasa ta hagu	a ƙetaren tsini shiyya|kibiya|kudu maso yamma|shiyya
+↚	alamar nuna hanyar hagu	
+↛	alamar nuna hanyar dama	
+↜	alamar igiyar ruwa mai nuna hanyar hagu	
+↝	alamar igiyar ruwa mai nuna hanyar dama	
+↞	alamar nuna hanyar hagu mai kai biyu	
+↟	alamar nuna hanyar sama mai kai biyu	
+↠	alamar nuna hanyar dama mai kai biyu	
+↡	alamar nuna hanyar kasa mai kai biyu	
+↢	alamar bindi mai nuna hanyar hagu	
+↣	alamar bindi mai nuna hanyar dama	
+↤	alamar nuna hanyar hagu daga tushe	
+↥	alamar nuna hanyar sama daga tushe	
+↦	alamar nuna hanyar dama daga tushe	
+↧	alamar nuna hanyar kasa daga tushe	
+↨	alamar nuna hanyar kasa da sama da tushe	
+↩	kibiyar dama mai lanƙwasa ta hagu	kibiya
+↪	kibiyar hagu mai lanƙwasa ta dama	kibiya
+↫	lankwassasshen alamar nuna hanyar hagu	
+↬	lankwassasshen alamar nuna hanyar dama	
+↭	alamar igiyar ruwa mai nuna hanyar dama da hagu	
+↮	alamar nuna hanyar hagu da dama	
+↯	alamar wandar-wandar tafiyar maciji mai nuna hanyar kasa	alamar wandar-wandar tafiyar maciji
+↰	alamar nuna hanyar sama mai lankwassa ta hagu	
+↱	alamar nuna hanyar sama mai lankwassa ta dama	
+↲	alamar nuna hanyar kasa mai lankwassa ta hagu	
+↳	alamar nuna hanyar kasa mai lankwassa ta dama	
+↴	alamar nuna hanyar dama mai kwana zuwa kasa	
+↵	alamar nuna hanyar kasa mai kwana zuwa hagu	
+↶	juyyayen alamar agogo ta sama	
+↷	daidaitaccen alamar agogo ta sama	
+↸	alamar layi tsakanin arewa da yamma	
+↹	alamar nuna hagu bisa alamar nuna dama	layi|layin nuna alama|ta dama|ta hagu
+↺	juyyayen alamar agogo	
+↻	daidaitaccen alamar agogo	
+↼	layin hagu mai rabin alama zuwa sama	layi mai rabin alama
+↽	layin hagu mai rabin alama zuwa kasa	layin hagu mai rabin alama zuwa sama
+↾	layin nuna sama mai rabin alama zuwa dama	layin sama mai rabin alama zuwa dama
+↿	layin nuna sama mai rabin alama zuwa hagu	layi mai rabin alama|layin sama mai rabin alama zuwa hagu
+⇀	layin nuna dama mai rabin alama zuwa sama	layi mai rabin alama|layin dama mai rabin alama zuwa sama
+⇁	layin dama mai rabin alama zuwa kasa	layi mai rabin alama
+⇂	layin kasa mai rabin alama zuwa dama	layi mai rabin alama
+⇃	layin kasa mai rabin alama zuwa hagu	layi mai rabin alama
+⇄	alamar nuna hannun dama bisa mai nuna hanyar hagu	
+⇅	kibiyoyi masu nuna sama da ƙasa	kibiya|ƙasa|sama
+⇆	nuna hagu a kan kibiyoyi masu nuna dama	hagu|kibiya
+⇇	alamar nuna hanyar hagu guda biyu	
+⇈	alamar nuna hanyar sama guda biyu	
+⇉	alamar nuna hanyar dama guda biyu	
+⇊	alamar nuna hanyar kasa guda biyu	
+⇋	layin hagu mai rabin alama kan layin dama mai rabin alama	
+⇌	layin dama mai rabin alama kan layin hagu mai rabin alama	
+⇍	layin tsallake alamar hanyar hagu guda biyu	
+⇎	layin tsallake alamar hagu da dama biyu	
+⇏	layin tsallake alamar hanyar dama guda biyu	
+⇐	alamar hanyar hagu guda biyu	
+⇑	alamar hanyar sama guda biyu	
+⇒	alamar hanyar dama guda biyu	
+⇓	alamar kasa biyu	
+⇔	alamar hagu da dama biyu	
+⇖	alamar hanya biyu tsakanin arewa da yamma	
+⇗	alamar hanya biyu tsakanin arewa da gabas	
+⇘	alamar hanya biyu tsakanin kudu da gabas	
+⇙	alamar hanya biyu tsakanin kudu da yamma	
+⇚	layin alamar hagu uku	
+⇛	layin alamar dama uku	
+⇜	layin alamar hagu uku da zanen igiya	
+⇝	layin alamar dama uku da zanen igiya	
+⇞	alamar sama biyu da layi biyu	
+⇟	alamar kasa biyu da layi biyu	
+⇠	alamar layin hagu	
+⇡	alamar layin sama	
+⇢	alamar layin dama	
+⇣	alamar layin kasa	
+⇤	alamar layin hagu da tushe	
+⇥	alamar layin dama da tushe	
+⇦	ruffafen alamar layin hagu	
+⇧	ruffafen alamar layin sama	
+⇨	ruffafen alamar layin dama	
+⇩	ruffafen alamar layin kasa	
+⇪	ruffafen alamar layin sama daga tushe	uffafen alalamar layin sama daga tushe
+⇵	alamar layin kasa a hannun daman alamar kasa	
+∀	na duka	duka|kowane|na koʼina|wanda aka bayar
+∂	bangaren bambanci	banbanci
+∃	akwai	
+∅	fankon rukuni	ilmin kidaya|saita mai aiki
+∆	ƙari	alwatika
+∇	alamar nabla	alwatika
+∈	kashi na	kashi|saita|ya ƙunshi|zama memban
+∉	ba kashi ba	kashi
+∋	ya kunshi memba	kashi
+∎	karshen shaida	an yi bayyani daidai|karshe|karshen lissafi
+∏	samfur ba na kullum ba	dabaru|samfur
+∑	kari ba na yau da kullum ba	ilmin kidaya|kari
+−	alamar ɗebe	ɗebe|rage
+∓	cirewa-ko-karawa	karawa-cirewa
+∕	alamar rabowa	alamar bugun jini|yanke
+∗	alamar tauraro	tauraro
+∘	alamar zobe	alama|haduwa
+∙	alamar harsashi	alama
+√	sikwayarut	murabbaʼi|radix|saiwa|surd|tsattsaura
+∝	gwargwado	daidaito
+∞	alamar rashin iyaka	rashin iyaka
+∟	kusurwar dama	ilmin kidaya
+∠	kusurwa	babban
+∣	yana rabawa	mai rabawa
+∥	layi marasa haduwa	
+∧	maʼana da	a zahiri|dakko|tsinke
+∩	alamar mahaɗa	mahaɗa|saita
+∪	ƙungiya	saita|tari
+∫	kunshi	lissafi
+∬	alamar kunshi biyu	lissafi
+∮	lankwasashen kunshi	
+∴	saboda haka	dabaru
+∵	domin	dabaru
+∶	rabo	
+∷	rabbai	daidaito
+∼	alamar motsin ruwa	alama
+∽	juyayyen alamar motsin ruwa	motsin ruwa
+∾	juyayyen raggon S	
+≃	kusa da daidai	ilmin lissafi|kusa
+≅	kaman daidai	daidaita|ilmin kidaya|siffa daidai|siffa daya
+≈	kusan daidai	kimani|kusanci
+≌	duka daya	daidaita|ilmin lissafi
+≒	kusan daidai da siffan hoton	
+≖	zobe cikin alamar daidaita	daidaita|ilmin lissafi
+≠	ba daidai ba	rashin daidaito
+≡	daidai yake da	daidai|iri ɗaya|sau uku
+≣	daidaitar dole	daidaita|ilmin lissafi
+≤	ƙasa da ko kuma daidai	daidai|ƙasa-da|rashin daidaito|ya yi daidai
+≥	mafi girma ko daidai	daidai|mafi girma|rashin daidaito|ya yi daidai
+≦	alamar kasa-da kan na daidaita	lissafi|rashin daidaita
+≧	alamar fiye-da kan na daidaita	ilmin lissafi|rashin daidaita
+≪	kasa-da sosai	ilmin lissafi|rashin daidaita
+≫	fiye-da sosai	ilmin lissafi|rashin daidaita
+≬	tsakanin	
+≮	ba kasa-da ba	ilmin kidaya|rashin daidaito
+≯	ba fiye da ba	ilmin kidaya|rashin daidaito
+≳	fiye-da mai daidaita	ilmin lissafi|rashin daidaita
+≺	kafin	alamar rukuni|ilmin lissafi
+≻	bayan	alamar rukuni|ilmin lissafi
+⊁	bai cin gaba	alamar rukuni|ilmin lissafi
+⊂	rukuni na	rukuni|saita
+⊃	babban rukuni	alamar rukuni|ilmin lissafi
+⊆	daidai karamin rukuni	
+⊇	daidai babban rukuni	daidaita|ilmin lissafi
+⊕	alamar kari cikin daʼirar	kari
+⊖	alamar ragowa cikin daʼirar	banbancin siffa irir daya wankewa|symmetric difference
+⊗	alamar juyawa cikin daʼirar	amsan juya lambobi|awon lissafin wuri
+⊘	alamar rabawa cikin daʼirar	ilmin lissafi|raba-daidai
+⊙	alamar digo cikin daʼirar	alama|XNOR
+⊚	alamar zobe cikin daʼirar	
+⊛	alamar kaman tauraro cikin daʼirar	alama|alamar kaman tauraro
+⊞	murabbaʼi da ƙari	ilmin lissafi|kaman ƙari
+⊟	alamar ragowa cikin murabbaʼi	ilmin lissafi|kaman rabowa
+⊥	amsan karya	kalmomin amsan karya
+⊮	babu dole	
+⊰	riga cikin dangantaka	alamar rukuni|ilmin lissafi
+⊱	bayan cikin dangantaka	alamar rukuni|ilmin lissafi
+⊶	ainihi	
+⊹	hadaddun matiris dayawa	ilmin lisaffi|matiris da basu juyu ba|matiris na murabbaʼi
+⊿	alwakitan dama	ilmin lissafi|madaidaicin alwakitan dama
+⋁	maʼana ba na yau da kullum ba ko	dabaru|karkace
+⋂	shiga tsakiya ba na yau da kullum ba	alamar rukuni|ilmin lissafi|shiga tsakiya
+⋃	ƙungiya ba na yau da kullum ba	alamar rukuni|ilmin lissafi|ƙungiya
+⋅	alamar digo	alama
+⋆	alama na tauraro	alama
+⋈	ƙungiya na halitta	alamar 0 da 1 kawai|igiyan ado na wuya
+⋒	shiga tsakiya sau biyu	alamar rukuni|ilmin lissafi|shiga tsakiya
+⋘	kasa-da sosai sosai	ilmin lissafi|rashin daidaita
+⋙	yafi sosai sosai	ilmin lissafi|rashin daidaita
+⋭	kaman bai kunshi daidai bangaren rukuni ba	bayyanin rukuni|does not contkaman bai kunshi daidai bangaren rukuni ba|ilmin lissafi
+⋮	tsayayyen ellipsis	ellipsis|ilmin lissafi
+⋯	layin tsakiya na tsayayyen ellipsis	ellipsis
+⋰	daidai kwantanchen ellipsis	ellipsis|ilmin lissafi
+⋱	daidai kasan kwantanchen ellipsis	ellipsis|ilmin lissafi
+⌚	kallo	agogo
+⌛	gilashin lokaci	mai ƙirga lokaci|yashi
+⌨	kibod	kwamfuta
+⏏	maɓallin fitarwa	Vote fitarwa
+⏩	maɓallin turawa waƙa gaba	biyu|gaba|kibiya|sauri
+⏪	maɓallin juyawa baya mai sauri	biyu|kibiya|komawa baya
+⏫	maɓallin sama na sauri	biyu|kibiya
+⏬	maɓallin ƙasa na sauri	biyu|kibiya|ƙasa
+⏭	maɓallin waƙa ta gaba	alwatika|duba na gaba|kibiya|waƙa ta gaba
+⏮	maɓallin waƙa na ƙarshe	alwatika|fage na baya|kibiya|waƙa ta baya
+⏯	maɓallin kaɗa ko dakatar da	alwatika|dakatar da|dama|kaɗa|kibiya
+⏰	agogon faɗakarwa	agogo|faɗakarwa
+⏱	agogo mai awon gudu	agogo
+⏲	agogon mai ƙirga lokaci	agogo|mai ƙirga lokaci
+⏳	gilashin lokaci mai yashi mai gudana	gilashin lokaci|mai ƙirga lokaci|yashi
+⏸	maɓallin dakatar da	a tsaye|biyu|dakatar da|sanda
+⏹	maɓallin tsaya	murabba’i|tsaya
+⏺	maɓallin naɗawa	da’ira|naɗa
+Ⓜ	M da aka saka da’ira	da’ira|m
+■	cikkaken murabbaʼi	
+□	fankon murabbaʼi	
+▢	fankon murabbaʼi da zagayayyen kwana	
+▣	fankon murabbaʼi da cikkaken murabbaʼi	
+▤	fankon murabbaʼi da cikkon kwantacen layi	
+▥	fankon murabbaʼi da cikkon tsayyayen layi	
+▦	murabbbaʼi mai cike da juyayun layuka	
+▧	cikakken murabbaʼi na kasan dama a kusurwar sama na hagu	
+▨	cikakken murabbaʼi na kasan hagu a kusurwar sama na dama	
+▩	layin cika filin murabbaʼi	
+▪	baƙin ƙaramin murabba’i	ilimin halayen sura|murabba’i
+▫	farin ƙaramin murabba’i	ilimin halayen sura|murabba’i
+▬	cikkaken murabbaʼi mai dari	
+▭	fankon murabbaʼi mai dari	
+▮	murabbaʼi mai dari cike da tsayyayen layi	
+▰	cikkaken murabbaʼi mai dari da santsi	
+▲	cika alwatika mai nunawa sama	alwatika|cika|kibiya|sama
+△	fankon alwatika mai kanlon sama	
+▴	cikkaken karamin alwatika mai kanlon sama	
+▵	fankon karamin alwatika mai kanlon sama	
+▶	maɓallin kaɗa	alwatika|dama|kaɗa|kibiya
+▷	fankon alwatika mai kanlon dama	fankon karamin alwatika mai kanlon sama
+▸	cikkaken karamin alwatika mai kanlon dama	
+▹	fankon karamin alwatika mai kanlon dama	
+►	cikkaken alama mai kanlon dama	
+▻	fankon alama mai kanlon dama	
+▼	cika alwatika mai nunawa ƙasa	alwatika|cika|kibiya|ƙasa
+▽	fankon alwatika mai kanlon kasa	
+▾	cikkaken karamin alwatika mai kanlon kasa	
+▿	fankon karamin alwatika mai kanlon kasa	
+◀	maɓallin juyawa baya	alwatika|hagu|juya|kibiya
+◁	fankon alwatika mai kanlon hagu	
+◂	cikkaken karamin alwatika mai kanlon hagu	
+◃	fankon karamin alwatika mai kanlon hagu	
+◄	cikkaken alama mai kanlon hagu	
+◅	fankon alama mai kanlon hagu	
+◆	cikkaken zane mai kama da luʼu-luʼu	
+◇	fankon zane mai kama da luʼu-luʼu	
+◈	fankon zanen mai kama da luʼu-luʼu da luʼu-luʼu a ciki	
+◉	cikkaken daʼirar cikin fankon daʼirar	cikkakun daʼirar|daʼirar|digo cikin daʼirar|unguwa
+◊	alewa	daiman|rhombus
+○	daʼira buɗaɗɗiya	daʼira|zobe
+◌	daʼirar cike da digo	
+◍	daʼirar cike da tsayayyen layi	
+◎	daʼirar cikin daʼirar	daʼirar biyu|manufi
+●	daʼira cike	daʼira
+◐	rabin cikkaken daʼirar rabin fanko	
+◑	rabin cikkaken daʼirar dama rabin fanko	
+◒	rabin cikkaken daʼirar kasa rabin fanko	
+◓	rabin cikkaken daʼirar sama rabin fanko	
+◔	cikkaken daʼirar bangaren dama na sama	
+◕	cikkaken daʼirar banda bangaren hagu na sama	
+◖	cikkaken rabin daʼidar hagu	
+◗	cikkaken rabin daʼidar dama	
+◘	karkatacciyar harbi	
+◙	fankon daʼidar cikin cikkaken murabbaʼi	karkataccen fankon daʼidar
+◜	bakar kusurwar hagu na sama	
+◝	bakar kusurwar dama na sama	
+◞	bakar kusurwar dama na kasa	
+◟	bakar kusurwar hagu na kasa	
+◠	rabin daʼidar sama	
+◡	rabin daʼidar kasa	
+◢	cikkaken alwatikan kasa na dama	
+◣	cikkaken alwatikan kasa na hagu	
+◤	cikkaken alwatikan sama na hagu	
+◥	cikkaken alwatikan sama na dama	
+◦	fankon harbi	
+◯	babbar daʼira buɗaɗɗiya	daʼira|zobe
+◳	fankon murabbaʼi da karamin murabbaʼi na sama a kusurwan dama	fankon murabbaʼi karamin murabbaʼi na sama a kusurwan dama
+◷	fankon daʼidar da karamin murabbaʼin dama na sama	
+◻	farin matsakaicin murabba’i	ilimin halayen sura|murabba’i
+◼	baƙin matsakaicin murabba’i	ilimin halayen sura|murabba’i
+◽	farin matsakaicin-ƙaramin murabba’i	ilimin halayen sura|murabba’i
+◾	baƙin matsakaicin-ƙaramin murabba’i	ilimin halayen sura|murabba’i
+◿	alwatikan kusurwan kasa na dama	
+☀	rana	da rana|haske|tsirkiyoyi
+☁	gajimare	yanayi
+☂	laima	ruwan sama|sutura
+☃	mutumin ƙanƙari	ƙanƙara|sanyi
+☄	taurariya mai wutsiya	sarari
+☎	tarho	waya
+☑	akwatin ƙuri’a mai alamar yarda	✓|akwati|yarda
+☔	laima tare da ɗige-ɗigen ruwan sama	ɗigo|laima|ruwan sama|sutura
+☕	shayi mai zafi	kofi|mai tururi|sha|shayi|zafi
+☘	koren ganye	shuka
+☝	ɗan ali mai nunawa sama	ɗan ali|hannu|nuna|sama|yatsa
+☠	ƙoƙon kai da haɗaɗɗun ƙashushuwa	dodo|fuska|haɗaɗɗun ƙashushuwa|ƙoƙon kai|mutuwa
+☢	rediyoaktif	alama
+☣	mai haɗari ga hallitu	alama
+☦	kuros na gargajiya	addini|Kirista|kuros
+☪	tauroro da hilali	addini|islam|Musulmi
+☮	alamar zaman lafiya	zaman lafiya
+☯	alamar yin yang	addini|mai bin tao|tao|yang|yin
+☸	wilin dharma	addini|dharma|Mai addini Buddha|wili
+☹	fuska mai gama gira	fuska|gama gira
+☺	fuska mai murmushi	fuska|mai shaci|mai walwala|murmushi
+♀	alamar mace	mace
+♂	alamar namiji	namiji
+♈	Kan rago	falaki|rago
+♉	Bijimi	falaki|sa|takarkari
+♊	Tagwaye	falaki|ʼyan biyu
+♋	Ƙaguwa ta Falaki	falaki|Ƙaguwa
+♌	Zaki na Falaki	falaki|Zaki
+♍	Budurwa	falaki
+♎	Maʼauni	adalci|daidaito|falaki|sikeloli
+♏	Kunama ta Falaki	falaki|Kunama
+♐	Baka	falaki|mai baka
+♑	Taure	akuya|falaki
+♒	Guga	falaki|maɗauki|ruwa
+♓	Kifi na Falaki	falaki|Kifi
+♟	dara	dupe|mai faɗaɗuwa
+♠	zubin suffa	kati|wasa
+♣	zubin kuri	kati|wasa
+♥	zubin kubbi	kati|wasa
+♦	zubin zi	kati|wasa
+♨	maɓuɓɓuga mai zafi	maɓuɓɓuga|mai tururi|zafi
+♪	alama ta kiɗa	kiɗa|takwas
+♭	lebur	alama|bemolle|waƙa
+♯	alamar kiɗa	bayanin kula|dièse|diesis|waƙa
+♻	alamar maimaita	maimaita
+♾	rashin iyaka	duniya|har abada|mara iyaka
+♿	alamar kujera mai wili	samun dama
+⚒	guduma da diga	diga|guduma|kayan aiki
+⚓	babban karfi	jirgin ruwa|kayan aiki
+⚔	haɗaɗɗun takuba	haɗaɗɗe|makami|takuba
+⚕	alamar kula da lafiya	aesculapius|ma’aikata|magani
+⚖	sikeli	adalci|daidaito|falaki|Maʼauni
+⚗	tukunyar alembic	kayan aiki|kyamestare
+⚙	giya	kayan aiki
+⚛	alamar ƙwayar zarra	kafiri|ƙwayar zarra
+⚜	alamar fleur-de-lis	
+⚠	gargaɗi	
+⚡	ƙarfin wuta na sama	aradu|cizon lantarki|hatsari|ƙarfin wuta|lantarki|wutar lantarki
+⚧	alamar mata-maza	mata-maza
+⚪	farin da’ira	da’ira|ilimin halayen sura
+⚫	baƙin da’ira	da’ira|ilimin halayen sura
+⚰	akwatin gawa	mutuwa
+⚱	tukunyar jana’iza	jana’iza|mutuwa|toka|tukunyar toka
+⚽	ƙwallon ƙafa	ƙwallo
+⚾	wasan baseball	ƙwallo
+⛄	mutumin ƙanƙara ban da ƙanƙara	ƙanƙara|mutumin ƙanƙara|sanyi
+⛅	rana a bayan gajimare	gajimare|rana
+⛈	gajimare tare da aradu da ruwan sama	gajimare|ruwan sama|tsawa
+⛎	Taurarin Ophiuchus	falaki|gamsheƙa|maciji|maɗauki kaya
+⛏	diga	haƙo|kayan aiki
+⛑	hular kwano na ma’aikacin ceto	fuska|hula|hular kwano|kuros|taimako
+⛓	sarƙoƙi	sarƙa
+⛓‍💥	karyayyen sarkar	karyayyen sarka|karye|karyewa|sarka|sarkar hannu|ʼyanci
+⛔	ba shiga	a’a|an hana|babu|haram|shiga|tarafik
+⛩	wurin addu’a na shinto	addini|shinto|wurin addu’a
+⛪	coci	addini|Kirista|kuros
+⛰	tsauni	
+⛱	laima a ƙasa	laima|rana|ruwan sama
+⛲	marmaro	
+⛳	tuta a cikin rami	wasan golf
+⛴	jirgin fito	fasinja|jirgin ruwa na sauri
+⛵	jirgin ruwa mai filafilai	jirgin ruwa mai filafilai ɗaya|jirgin ruwa na sauri|shaƙatawa|teku
+⛷	ɗan wasan ski	ƙanƙara|wasan ski
+⛸	wasa kan ƙanƙara	ƙanƙara
+⛹	mutum mai tambara ƙwallo	ƙwallo
+⛹‍♀	mace mai tambara ƙwallo	ƙwallo|mace
+⛹‍♂	namiji mai tambara ƙwallo	ƙwallo|mutum
+⛺	tanti	zaman ruga
+⛽	famfon mai	famfo|gas|mai|tasha
+✂	almakashi	kayan aiki|yankewa
+✅	alamar zaɓi	✓|maki
+✈	jirgin sama	
+✉	ambulo	imel|wasiƙa
+✊	ɗagaggen dunƙulen hannu	dunƙulalle|dunƙulen hannu|hannu|naushi
+✋	ɗagaggen hannu	hannu|tafa yatsu biyar
+✌	hannun nasara	hannu|nasara|v
+✍	hannu mai rubutawa	hannu|rubuta
+✏	fensir	
+✒	baƙin bakin alƙalami	alƙalami|bakin alƙalami
+✔	alamar yarda	✓|alamar|yarda
+✖	riɓanya	sau|soke|x|x sau mai nauyi
+✝	kuros na latin	addini|Kirista|kuros
+✡	tauraron Dauda	addini|Dauda|Na yahudu|tauraro|Yahudu
+✨	ƙyalƙyalai	*|ƙyalƙyali|tauraro
+✳	asterisk mai tsini takwas	*|alamar asterisk
+✴	tauraro mai tsini takwas	*|tauraro
+❄	ɓarɓashin ƙanƙara	ƙanƙara|sanyi
+❇	ƙyalƙyali	*
+❌	alamar kuros	×|alamar|riɓa|sau|soke|x
+❎	maɓallin alamar kuros	×|alama|murabba’i
+❓	jar alamar tambaya	?|alama|alamomin rubutu|tambaya
+❔	farar alamar tambaya	?|alama|alamomin rubutu|mai rubutu a gefe|tambaya
+❕	farar alamar motsin rai	!|alama|alamar motsin rai|alamomin rubutu|mai rubutu a gefe
+❗	jar alamar motsin rai	!|alama|alamar motsin rai|alamomin rubutu
+❣	alamar motsin rai na nauyin zuciya	alama|alamar motsin rai|alamomin rubutu
+❤	jar zuciya	zuciya
+❤‍🔥	zuciya na wuna	konewa|shaʼawa|soyayya|ziciya mai tsarki|zuciya|zuciya na wuta
+❤‍🩹	gyaran zuciya	gyarawa|inganta|karin lafiya|lafiya|samun sauki|warwarewa
+➕	tarawa	+|alama|lissafi alamar
+➖	deɓewa	-|−|alama|lissafi
+➗	rabawa	÷|alama|lissafi|rarrabawa
+➡	kibiya dama	gabas|kibiya|shiyya|tsinin shiyya
+➰	lanƙwasasshen maɗauki	lanƙwasa|maɗauki
+➿	lanƙwasasshen maɗauki biyu	biyu|lanƙwasa|maɗauki
+⤴	kibiyar dama mai lanƙwasa ta sama	kibiya
+⤵	kibiyar dama mai lanƙwasa ta ƙasa	kibiya|ƙasa
+⨧	da lamba 2 a karkashi	
+⨯	samfurin haduwan vector	
+⨼	samfur na ciki	
+⩣	maʼana ko layin kas biyu	
+⩽	kasa-da kwantacce daidai	
+⪍	kasa-da sama da kaman daidai	
+⪚	layi biyu daidai fiye-da	riga sama ba kusa daidai
+⪺	riga sama ba kusa daidai	
+⬅	kibiya hagu	kibiya|shiyya|tsinin shiyya|yamma
+⬆	kibiya sama	arewa|kibiya|shiyya|tsinin shiyya
+⬇	kibiya ƙasa	kibiya|kudu|ƙasa|shiyya|tsinin shiyya
+⬛	baƙin babban murabba’i	ilimin halayen sura|murabba’i
+⬜	farin babban murabba’i	ilimin halayen sura|murabba’i
+⭐	farin matsakaicin tauraro	tauraro
+⭕	jar daʼira buɗaɗɗiya	babba|da’ira|ja|o
+、	waƙafin tsaye	tsaye|waƙafi
+。	rubutun alamu	aya
+〈	bakar kusurwa ta buɗewa	baka-biyu|bakar daimon|bakar kusurwa|bakar nunawa|chevron|tuple
+〉	bakar kusurwa ta rufewa	baka-biyu|bakar daimon|bakar kusurwa|bakar nunawa|chevron|tuple
+《	bakar kusurwa biyu ta buɗewa	baka-biyu|bakar kusurwa biyu
+》	bakar kusurwa biyu ta rufewa	baka-biyu|bakar kusurwa biyu
+「	bakar kusurwa ƙasa ta buɗewa	baka-biyu|bakar kusurwa ƙasa
+」	bakar kusurwa ƙasa ta rufewa	baka-biyu|bakar kusurwa ƙasa
+『	buɗaɗɗiyar bakar kusurwa ta buɗewa	baka-biyu|buɗaɗɗiyar bakar kusurwa
+』	buɗaɗɗiyar bakar rufewa ta kusurwa	baka-biyu|buɗaɗɗiyar bakar kusurwa|buɗaɗɗiyar bakar kusurwa ta rufewa
+【	baƙar bakar ruwan tabarau ta buɗewa	baka-biyu|baƙar bakar ruwan tabarau
+】	baƙar bakar ruwan tabarau ta rufewa	baka-biyu|baƙar bakar ruwan tabarau
+〔	bakar kunkuru ta buɗewa	baka-biyu|bakar kunkuru|bakar kwanso
+〕	bakar kunkuru ta rufewa	baka-biyu|bakar kunkuru|bakar kwanso
+〖	buɗaɗɗiyar bakar ruwan tabarau ta buɗewa	baka-biyu|buɗaɗɗiyar bakar ruwan tabarau
+〗	buɗaɗɗiyar bakar ruwan tabarau ta rufewa	baka-biyu|buɗaɗɗiyar bakar ruwan tabarau
+〰	alamar fid da ma’ana mai igiyar ruwa	alamar fid da ma’ana|alamomin rubutu|mai igiyar ruwa
+〽	alamar maimaitawar kashi	alama|kashi
+・	ɗigon tsakiya na katakana	ɗigo-ɗigo|katakana|tsakiya
+㊗	maɓallin "murna" Na Japan	"murna"|Na Japan|zanen harshe
+㊙	maɓallin "asiri" Na Japan	"asiri"|Na Japan|zanen harshe
+﷼	riyal	kuɗi
+🀄	jan daragon na mahjong	ja|mahjong|wasa
+🃏	joka	kati|wasa|wildcard
+🅰	maɓallin A (irin jini)	a|irin jini
+🅱	maɓallin B (irin jini)	b|irin jini
+🅾	maɓallin O (irin jini)	irin jini|o
+🅿	maɓallin P	fakin
+🆎	maɓallin AB (irin jini)	ab|irin jini
+🆑	maɓallin CL	cl
+🆒	maɓallin MAI NI’IMA	mai ni’ima
+🆓	maɓallin KYAUTA	kyauta
+🆔	maɓallin ID	id|shaida
+🆕	maɓallin SABO	sabo
+🆖	maɓallin NG	ng
+🆗	maɓallin TO	TO
+🆘	maɓallin SOS	sos|taimako
+🆙	maɓalli na SAMA!	maki|sama
+🆚	maɓallin VS	tare da|vs
+🇦🇨	tuta: Tsibirin Ascension	tuta
+🇦🇩	tuta: Andora	tuta
+🇦🇪	tuta: Haɗaɗɗiyar Daular Larabawa	tuta
+🇦🇫	tuta: Afaganistan	tuta
+🇦🇬	tuta: Antigua da Barbuda	tuta
+🇦🇮	tuta: Angila	tuta
+🇦🇱	tuta: Albaniya	tuta
+🇦🇲	tuta: Armeniya	tuta
+🇦🇴	tuta: Angola	tuta
+🇦🇶	tuta: Antatika	tuta
+🇦🇷	tuta: Arjantiniya	tuta
+🇦🇸	tuta: Samowa Ta Amurka	tuta
+🇦🇹	tuta: Ostiriya	tuta
+🇦🇺	tuta: Ostareliya	tuta
+🇦🇼	tuta: Aruba	tuta
+🇦🇽	tuta: Tsibirai na Åland	tuta
+🇦🇿	tuta: Azarbaijan	tuta
+🇧🇦	tuta: Bosniya da Harzagobina	tuta
+🇧🇧	tuta: Barbadas	tuta
+🇧🇩	tuta: Bangiladas	tuta
+🇧🇪	tuta: Belgiyom	tuta
+🇧🇫	tuta: Burkina Faso	tuta
+🇧🇬	tuta: Bulgariya	tuta
+🇧🇭	tuta: Baharan	tuta
+🇧🇮	tuta: Burundi	tuta
+🇧🇯	tuta: Binin	tuta
+🇧🇱	tuta: San Barthélemy	tuta
+🇧🇲	tuta: Barmuda	tuta
+🇧🇳	tuta: Burune	tuta
+🇧🇴	tuta: Bolibiya	tuta
+🇧🇶	tuta: Caribbean Netherlands	tuta
+🇧🇷	tuta: Birazil	tuta
+🇧🇸	tuta: Bahamas	tuta
+🇧🇹	tuta: Butan	tuta
+🇧🇻	tuta: Tsibirin Bouvet	tuta
+🇧🇼	tuta: Baswana	tuta
+🇧🇾	tuta: Belarus	tuta
+🇧🇿	tuta: Beliz	tuta
+🇨🇦	tuta: Kanada	tuta
+🇨🇨	tuta: Tsibirai Cocos (Keeling)	tuta
+🇨🇩	tuta: Jamhuriyar Dimokuraɗiyyar Kongo	tuta
+🇨🇫	tuta: Jamhuriyar Afirka Ta Tsakiya	tuta
+🇨🇬	tuta: Kongo	tuta
+🇨🇭	tuta: Suwizalan	tuta
+🇨🇮	tuta: Aibari Kwas	tuta
+🇨🇰	tuta: Tsibiran Kuku	tuta
+🇨🇱	tuta: Cayile	tuta
+🇨🇲	tuta: Kamaru	tuta
+🇨🇳	tuta: Sin	tuta
+🇨🇴	tuta: Kolambiya	tuta
+🇨🇵	tuta: Tsibirin Clipperton	tuta
+🇨🇷	tuta: Kwasta Rika	tuta
+🇨🇺	tuta: Kyuba	tuta
+🇨🇻	tuta: Tsibiran Kap Barde	tuta
+🇨🇼	tuta: Ƙasar Curaçao	tuta
+🇨🇽	tuta: Tsibirin Kirsmati	tuta
+🇨🇾	tuta: Sifurus	tuta
+🇨🇿	tuta: Jamhuriyar Cak	tuta
+🇩🇪	tuta: Jamus	tuta
+🇩🇬	tuta: Tsibirn Diego Garcia	tuta
+🇩🇯	tuta: Jibuti	tuta
+🇩🇰	tuta: Danmark	tuta
+🇩🇲	tuta: Dominika	tuta
+🇩🇴	tuta: Jamhuriyar Dominika	tuta
+🇩🇿	tuta: Aljeriya	tuta
+🇪🇦	tuta: Ceuta da Melilla	tuta
+🇪🇨	tuta: Ekwador	tuta
+🇪🇪	tuta: Estoniya	tuta
+🇪🇬	tuta: Misira	tuta
+🇪🇭	tuta: Yammacin Sahara	tuta
+🇪🇷	tuta: Eritireya	tuta
+🇪🇸	tuta: Sipen	tuta
+🇪🇹	tuta: Habasha	tuta
+🇪🇺	tuta: Tarayyar Turai	tuta
+🇫🇮	tuta: Finlan	tuta
+🇫🇯	tuta: Fiji	tuta
+🇫🇰	tuta: Tsibiran Falkilan	tuta
+🇫🇲	tuta: Mikuronesiya	tuta
+🇫🇴	tuta: Tsibirai na Faroe	tuta
+🇫🇷	tuta: Faransa	tuta
+🇬🇦	tuta: Gabon	tuta
+🇬🇧	tuta: Biritaniya	tuta
+🇬🇩	tuta: Girnada	tuta
+🇬🇪	tuta: Jiwarjiya	tuta
+🇬🇫	tuta: Gini Ta Faransa	tuta
+🇬🇬	tuta: Yankin Guernsey	tuta
+🇬🇭	tuta: Gana	tuta
+🇬🇮	tuta: Jibaraltar	tuta
+🇬🇱	tuta: Grinlan	tuta
+🇬🇲	tuta: Gambiya	tuta
+🇬🇳	tuta: Gini	tuta
+🇬🇵	tuta: Gwadaluf	tuta
+🇬🇶	tuta: Gini Ta Ikwaita	tuta
+🇬🇷	tuta: Girka	tuta
+🇬🇸	tuta: Kudancin Geogia da Kudancin Tsibirin Sandiwic	tuta
+🇬🇹	tuta: Gwatamala	tuta
+🇬🇺	tuta: Gwam	tuta
+🇬🇼	tuta: Gini Bisau	tuta
+🇬🇾	tuta: Guyana	tuta
+🇭🇰	tuta: Babban Yankin Mulkin Hong Kong na Ƙasar Sin	tuta
+🇭🇲	tuta: Tsibirin Heard da McDonald	tuta
+🇭🇳	tuta: Yankin Honduras	tuta
+🇭🇷	tuta: Kurowaishiya	tuta
+🇭🇹	tuta: Haiti	tuta
+🇭🇺	tuta: Hungari	tuta
+🇮🇨	tuta: Tsibiran Canary	tuta
+🇮🇩	tuta: Indunusiya	tuta
+🇮🇪	tuta: Ayalan	tuta
+🇮🇱	tuta: Israʼila	tuta
+🇮🇲	tuta: Isle na Mutum	tuta
+🇮🇳	tuta: Indiya	tuta
+🇮🇴	tuta: Yankin Birtaniya Na Tekun Indiya	tuta
+🇮🇶	tuta: Iraƙi	tuta
+🇮🇷	tuta: Iran	tuta
+🇮🇸	tuta: Aisalan	tuta
+🇮🇹	tuta: Italiya	tuta
+🇯🇪	tuta: Kasar Jersey	tuta
+🇯🇲	tuta: Jamaika	tuta
+🇯🇴	tuta: Jordan	tuta
+🇯🇵	tuta: Japan	tuta
+🇰🇪	tuta: Kenya	tuta
+🇰🇬	tuta: Kirgizistan	tuta
+🇰🇭	tuta: Kambodiya	tuta
+🇰🇮	tuta: Kiribati	tuta
+🇰🇲	tuta: Kwamoras	tuta
+🇰🇳	tuta: San Kiti Da Nebis	tuta
+🇰🇵	tuta: Koriya Ta Arewa	tuta
+🇰🇷	tuta: Koriya Ta Kudu	tuta
+🇰🇼	tuta: Kwiyat	tuta
+🇰🇾	tuta: Tsibiran Kaiman	tuta
+🇰🇿	tuta: Kazakistan	tuta
+🇱🇦	tuta: Lawas	tuta
+🇱🇧	tuta: Labanan	tuta
+🇱🇨	tuta: San Lusiya	tuta
+🇱🇮	tuta: Licansitan	tuta
+🇱🇰	tuta: Siri Lanka	tuta
+🇱🇷	tuta: Laberiya	tuta
+🇱🇸	tuta: Lesoto	tuta
+🇱🇹	tuta: Lituweniya	tuta
+🇱🇺	tuta: Lukusambur	tuta
+🇱🇻	tuta: Litibiya	tuta
+🇱🇾	tuta: Libiya	tuta
+🇲🇦	tuta: Maroko	tuta
+🇲🇨	tuta: Monako	tuta
+🇲🇩	tuta: Maldoba	tuta
+🇲🇪	tuta: Mantanegara	tuta
+🇲🇫	tuta: San Martin	tuta
+🇲🇬	tuta: Madagaskar	tuta
+🇲🇭	tuta: Tsibiran Marshal	tuta
+🇲🇰	tuta: Macedonia ta Arewa	tuta
+🇲🇱	tuta: Mali	tuta
+🇲🇲	tuta: Burma, Miyamar	tuta
+🇲🇳	tuta: Mangoliya	tuta
+🇲🇴	tuta: Babban Yankin Mulkin Macao na Ƙasar Sin	tuta
+🇲🇵	tuta: Tsibiran Mariyana Na Arewa	tuta
+🇲🇶	tuta: Martinik	tuta
+🇲🇷	tuta: Moritaniya	tuta
+🇲🇸	tuta: Manserati	tuta
+🇲🇹	tuta: Malta	tuta
+🇲🇺	tuta: Moritus	tuta
+🇲🇻	tuta: Maldibi	tuta
+🇲🇼	tuta: Malawi	tuta
+🇲🇽	tuta: Mesiko	tuta
+🇲🇾	tuta: Malaisiya	tuta
+🇲🇿	tuta: Mozambik	tuta
+🇳🇦	tuta: Namibiya	tuta
+🇳🇨	tuta: Kaledoniya Sabuwa	tuta
+🇳🇪	tuta: Nijar	tuta
+🇳🇫	tuta: Tsibirin Narfalk	tuta
+🇳🇬	tuta: Nijeriya	tuta
+🇳🇮	tuta: Nikaraguwa	tuta
+🇳🇱	tuta: Holan	tuta
+🇳🇴	tuta: Norwe	tuta
+🇳🇵	tuta: Nefal	tuta
+🇳🇷	tuta: Nauru	tuta
+🇳🇺	tuta: Niyu	tuta
+🇳🇿	tuta: Nuzilan	tuta
+🇴🇲	tuta: Oman	tuta
+🇵🇦	tuta: Panama	tuta
+🇵🇪	tuta: Feru	tuta
+🇵🇫	tuta: Folinesiya Ta Faransa	tuta
+🇵🇬	tuta: Papuwa Nugini	tuta
+🇵🇭	tuta: Filipin	tuta
+🇵🇰	tuta: Pakistan	tuta
+🇵🇱	tuta: Polan	tuta
+🇵🇲	tuta: San Piyar da Mikelan	tuta
+🇵🇳	tuta: Pitakarin	tuta
+🇵🇷	tuta: Porto Riko	tuta
+🇵🇸	tuta: Yankunan Palasɗinu	tuta
+🇵🇹	tuta: Portugal	tuta
+🇵🇼	tuta: Palau	tuta
+🇵🇾	tuta: Faragwai	tuta
+🇶🇦	tuta: Katar	tuta
+🇷🇪	tuta: Rawuniyan	tuta
+🇷🇴	tuta: Romaniya	tuta
+🇷🇸	tuta: Sabiya	tuta
+🇷🇺	tuta: Rasha	tuta
+🇷🇼	tuta: Ruwanda	tuta
+🇸🇦	tuta: Saudiyya	tuta
+🇸🇧	tuta: Tsibiran Salaman	tuta
+🇸🇨	tuta: Seychelles	tuta
+🇸🇩	tuta: Sudan	tuta
+🇸🇪	tuta: Suwedan	tuta
+🇸🇬	tuta: Singapur	tuta
+🇸🇭	tuta: San Helena	tuta
+🇸🇮	tuta: Sulobeniya	tuta
+🇸🇯	tuta: Svalbard da Jan Mayen	tuta
+🇸🇰	tuta: Sulobakiya	tuta
+🇸🇱	tuta: Salewo	tuta
+🇸🇲	tuta: San Marino	tuta
+🇸🇳	tuta: Sanigal	tuta
+🇸🇴	tuta: Somaliya	tuta
+🇸🇷	tuta: Suriname	tuta
+🇸🇸	tuta: Sudan ta Kudu	tuta
+🇸🇹	tuta: Sawo Tome Da Paransip	tuta
+🇸🇻	tuta: El Salbador	tuta
+🇸🇽	tuta: San Maarten	tuta
+🇸🇾	tuta: Sham, Siriya	tuta
+🇸🇿	tuta: Eswatini	tuta
+🇹🇦	tuta: Tritan da Kunha	tuta
+🇹🇨	tuta: Turkis Da Tsibiran Kaikwas	tuta
+🇹🇩	tuta: Cadi	tuta
+🇹🇫	tuta: Yankin Faransi ta Kudu	tuta
+🇹🇬	tuta: Togo	tuta
+🇹🇭	tuta: Tailan	tuta
+🇹🇯	tuta: Tajikistan	tuta
+🇹🇰	tuta: Takelau	tuta
+🇹🇱	tuta: Timor Ta Gabas	tuta
+🇹🇲	tuta: Turkumenistan	tuta
+🇹🇳	tuta: Tunisiya	tuta
+🇹🇴	tuta: Tonga	tuta
+🇹🇷	tuta: Turkiyya	tuta
+🇹🇹	tuta: Tirinidad Da Tobago	tuta
+🇹🇻	tuta: Tubalu	tuta
+🇹🇼	tuta: Taiwan	tuta
+🇹🇿	tuta: Tanzaniya	tuta
+🇺🇦	tuta: Yukaran	tuta
+🇺🇬	tuta: Yuganda	tuta
+🇺🇲	tuta: Rukunin Tsibirin U.S	tuta
+🇺🇳	tuta: Majalisar Ɗinkin Duniya	tuta
+🇺🇸	tuta: Amurka	tuta
+🇺🇾	tuta: Yurigwai	tuta
+🇺🇿	tuta: Uzubekistan	tuta
+🇻🇦	tuta: Batikan	tuta
+🇻🇨	tuta: San Binsan Da Girnadin	tuta
+🇻🇪	tuta: Benezuwela	tuta
+🇻🇬	tuta: Tsibirin Birjin Na Birtaniya	tuta
+🇻🇮	tuta: Tsibiran Birjin Ta Amurka	tuta
+🇻🇳	tuta: Biyetinam	tuta
+🇻🇺	tuta: Banuwatu	tuta
+🇼🇫	tuta: Walis Da Futuna	tuta
+🇼🇸	tuta: Samoa	tuta
+🇽🇰	tuta: Kasar Kosovo	tuta
+🇾🇪	tuta: Yamal	tuta
+🇾🇹	tuta: Mayoti	tuta
+🇿🇦	tuta: Afirka Ta Kudu	tuta
+🇿🇲	tuta: Zambiya	tuta
+🇿🇼	tuta: Zimbabuwe	tuta
+🈁	maɓallin "a nan" Na Japan	"a nan"|katakana|Na Japan
+🈂	maɓallin "cajin aiki" Na Japan	"cajin aiki"|katakana|Na Japan
+🈚	maɓallin "kyauta" Na Japan	"kyauta"|Na Japan|zanen harshe
+🈯	maɓallin "ƙayyadadde" Na Japan	"ƙayyadadde"|Na Japan|zanen harshe
+🈲	maɓallin "an hana" Na Japan	"an hana"|Na Japan|zanen harshe
+🈳	maɓallin "mara komai" Na Japan	"mara komai"|Na Japan|zanen harshe
+🈴	maɓallin "yarjejeniya" Na Japan	"yarjejeniya"|Na Japan|zanen harshe
+🈵	maɓallin "a cike" Na Japan	"a cike"|Na Japan|zanen harshe
+🈶	maɓallin "ba kyauta ba" Na Japan	"ba kyauta ba"|Na Japan|zanen harshe
+🈷	maɓallin "kuɗin wata-wata" Na Japan	"kuɗin wata-wata"|Na Japan|zanen harshe
+🈸	maɓallin "buƙata" Na Japan	"buƙata"|Na Japan|zanen harshe
+🈹	maɓallin "rangwame" Na Japan	"rangwame"|Na Japan|zanen harshe
+🈺	maɓallin "a buɗe don kasuwanci" Na Japan	"a buɗe don kasuwanci"|Na Japan|zanen harshe
+🉐	maɓallin "ciniki" Na Japan	"ciniki"|ideograph|Na Japan
+🉑	maɓallin "wanda ake yarda da" Na Japan	"wanda ake yarda da"|Na Japan|zanen harshe
+🌀	babban ruwa da iska	guguwa mai ƙarfi|guguwar iska tare da ruwa|jiri
+🌁	mai hazo	hazo
+🌂	rufaffiyar laima	laima|ruwan sama|sutura
+🌃	dare mai taurari	dare|tauraro
+🌄	fitowar rana bisa tsaunuka	fitowar rana|rana|safiya|tsauni
+🌅	fitowar rana	rana|safiya
+🌆	ganowar birni a magariba	birni|faɗuwar rana|magariba|rana|tsarin gari|yamma
+🌇	faɗuwar rana	magariba|rana
+🌈	baƙangizo	ruwan sama
+🌉	gada a dare	dare|gada
+🌊	igiyar ruwa	igiya|ruwa|teku
+🌋	dutse mai aman wuta	aman wuta|tsauni
+🌌	hanyar sama	sarari
+🌍	taswirar duniya mai nuna Turai-Afirka	Afirka|duniya|gulab na duniya|Turai
+🌎	taswirar duniya mai nuna Ƙasashen Amurka	duniya|Ƙasashen Amurka|taswirar duniya
+🌏	taswirar duniya mai nuna Asiya-Ostiraliya	Asiya|duniya|Ostiraliya|taswirar duniyag
+🌐	taswirar duniya mai nuna layukan lokaci	duniya|layukan lokaci|taswirar duniya
+🌑	sabon wata	duhu|wata
+🌒	hilalin wata mai ƙaruwa	hilalin wata|mai ƙaruwa|wata
+🌓	wata na farkon kwata	kwata|wata
+🌔	wata wucewa rabi mai ƙaruwa	mai ƙaruwa|wata|wucewa rabi
+🌕	cikakken wata	cikakke|wata
+🌖	wata wucewa rabi mai ragewa	mai ragewa|wata|wucewa rabi
+🌗	wata na ƙarshen kwata	kwata|wata
+🌘	hilalin wata mai ragewa	hilalin wata|mai ragewa|wata
+🌙	hilalin wata	wata
+🌚	fuskar sabon wata	fuska|wata
+🌛	wata na farkon kwata tare da fuska	fuska|kwata|wata
+🌜	wata na ƙarshen kwata tare da fuska	fuska|kwata|wata
+🌝	cikakken wata tare da fuska	cikakke|fuska|haske|wata
+🌞	rana tare da fuska	fuska|haske|rana
+🌟	tauraro mai haske	haska|haske|mai ƙyalƙyali|tauraro|yi ƙyalƙyali
+🌠	mashi	faɗuwa
+🌡	mai aunin zafin jiki	yanayi
+🌤	rana a bayan ƙaramin gajimare	gajimare|rana
+🌥	rana a bayan babban gajimare	gajimare|rana
+🌦	rana a bayan gajimaren ruwan sama	gajimare|rana|ruwan sama
+🌧	gajimare tare da ruwan sama	gajimare|ruwan sama
+🌨	gajimare tare da ƙanƙara	gajimare|ƙanƙara|sanyi
+🌩	gajimare tare da aradu	aradu|gajimare
+🌪	guguwa mai ƙarfi	gajimare|guguwa
+🌫	hazo	gajimare
+🌬	fuskar iska	fuska|gajimare|iska|kaɗe
+🌭	biredin hot dog	frankfurter|hot dog|sausage
+🌮	fanken taco	na mexico
+🌯	fanken burrito	na mexico|naɗi
+🌰	gyaɗar chestnut	chestnut|shuka
+🌱	dashe	ƙarami
+🌲	bishiya mai tsanwa	bishiya
+🌳	bishiya mai kaɗe ganye	bishiya|kaɗewa|mai kaɗe ganye
+🌴	bishiyar kwakwa	bishiya|kwakwa
+🌵	kyarana	shuke
+🌶	barkono mai zafi	barkono|zafi
+🌷	fure	
+🌸	hudar cherry	cherry|fure|huda
+🌹	furen wardi	fure
+🌺	zoɓorodo	fure
+🌻	furenrana	fure|rana
+🌼	huda	fure
+🌽	zangarniyar masara	hatsi|masara|tararrun gadina|zangarniya
+🌾	damin shinkafa	hatsi|shinkafa|zangarniya
+🌿	ganye	
+🍀	clover mai ganye huɗu	clover|ganye|huɗu|Vote 4
+🍁	busasshen ganye	busasshe|faɗuwa|ganye
+🍂	ganyen da ya faɗi	faɗuwa|ganye
+🍃	ganye mai yin filfilwa a iska	ganye|iska|kaɗa|yi filfilwa
+🍄	inuwar-kwaɗi	lemar-kwaɗi|shuken toadstool
+🍄‍🟫	naman kazan launin ruwan kasa	abinci|kayan lambu|naman gwari|yanayi
+🍅	tumatir	abincin ganye|ɗan itace
+🍆	gauta	abincin ganye|aubergine
+🍇	inabi	ɗan itace
+🍈	malo	ɗan itace
+🍉	kankana	ɗan itace
+🍊	tanjarin	ɗan itace|lemo
+🍋	ruwan lemo	ɗan itace|kayan lemo
+🍋‍🟩	lemun tsami	kayan lemu|wurare masu zafi|ʼyaʼyan itace
+🍌	ayaba	ɗan itace
+🍍	abarba	ɗan itace
+🍎	jan tuffa	ɗan itace|ja|tuffa
+🍏	koren tuffa	ɗan itace|kore|tuffa
+🍐	fiya	ɗan itace
+🍑	ruwan tufa	ɗan itace
+🍒	ceri	ɗan itace
+🍓	sitiroberi	beri|ɗan itace
+🍔	biredin hamburger	biredin burger
+🍕	fanken pizza	cuku|yanki
+🍖	nama a kan ƙashi	ƙashi|nama
+🍗	cinyar kaza	kaji|kaza|ƙafa|ƙashi
+🍘	biskit na shinkafa	biskit|shinkafa
+🍙	curin shinkafa	curi|Na japan|shinkafa
+🍚	dafaffen shinkafa	dafaffe|shinkafa
+🍛	shinkafa na kori	kori|shinkafa
+🍜	kwano mai dambatawa	dambatawa|kwano|ramen|taliya
+🍝	taliya	fasta
+🍞	burodi	burodi mai yanke-yanke
+🍟	soyayyen dankali	dankali|soyayye
+🍠	gasasshen dankali	dankali|gasasshe|zaƙi
+🍡	alawar dango	kayan zaƙi|Na japan|sanda|tsinke|zaƙi
+🍢	abincin oden	abincin teku|kebab|sanda|tsinke
+🍣	abincin sushi	
+🍤	soyayyen jatan lande	jatan lande|jatan lande turawa|soyayye|tempura
+🍥	kek na kifi mai juyawa	kayan kek|kek|kifi|mai juyawa
+🍦	ƙanƙara Mai taushi	kayan zaƙi|ƙanƙara|mai taushi|mai zaƙi
+🍧	rugurgujen ƙanƙara	kayan zaƙi|ƙanƙara|mai zaƙi|rugurguje
+🍨	ƙanƙara	kirim|ƙayan zaƙi|mai zaƙi
+🍩	donot	abincin safe|kayan zaƙi|mai zaƙi
+🍪	biskit	kayan zaƙi|mai zaƙi
+🍫	sandar Cakulan	cakulan|kayan zaƙi|mai zaƙi|sanda
+🍬	alawa	kayan zaƙi|mai zaƙi
+🍭	alawar lollipop	alawa|kayan zaƙi|mai zaƙi
+🍮	kwastad	alawa mai zaƙi|kayan zaƙi|mai zaƙi
+🍯	tukunyar zuma	mai zaƙi|tukunya|zuma
+🍰	yankin kek	kayan kek|kayan zaƙi|kek|mai zaƙi|shortcake|yanki
+🍱	akwatin bento	akwati|bento
+🍲	tukunyar abinci	miya|tukunya
+🍳	girkawa	abincin safe|kwanon tuya|ƙwai|soyawa
+🍴	cokali mai yatsu da wuƙa	cokali mai yatsu|girkawa|wuƙa
+🍵	kofin shayi mara mariƙi	kofi|kofin shayi|sha|shayi
+🍶	giyar sake	kofi|kwalba|mashaya|sake|sha
+🍷	gilashin giya	gilashi|giya|mashaya|sha|shayi
+🍸	gilashin cocktail	cocktail|gilashi|mashaya|sha
+🍹	abinsha na wurin zafi	mashaya|na wurin zafi|sha
+🍺	kofin giya	giya|kofi|mashaya|sha
+🍻	kofofin giya masu yin amo	amo|giya|kofi|mashaya|sha
+🍼	kwalbar jarirai	jariri|kwalba|madara|sha
+🍽	cokali mai yatsu da wuƙa tare da faranti	cokali mai yatsu|dafuwa|faranti|wuƙa
+🍾	kwalba mai murfi mai fashewa	fashewa|kwalba|mashaya|murfi|sha
+🍿	gugguru	
+🎀	ribon	shagali
+🎁	naɗaɗɗiyar tsaraba	akwati|kyauta|naɗaɗɗe|shagali|tsaraba
+🎂	kek na ranar haihuwa	kayan kek|kayan zaƙi|kek|mai zaƙi|ranar haihuwa|shagali
+🎃	fitilar-jack-o	bikin halloween|jack|shagali
+🎄	bishiyar kirsimati	bishiya|Kirsmati|shagali
+🎅	Tsoho-da-Gemu	claus|Kirsimati|santa|shagali|uba
+🎆	wasan wuta	shagali
+🎇	na’urar sa wuta a gas	ƙyalƙyali|shagali|wasan wuta
+🎈	balan-balan	shagali
+🎉	mai bashewa na biki	biki|mai bashewa|shagali|tada
+🎊	ƙwallon confetti	confetti|ƙwallo|shagali
+🎋	bishiyar tanabata	bishiya|Na japan|shagali|tuta
+🎌	haɗaɗɗun tutoci	haɗaɗɗe|kuros|Na Japan|shagali
+🎍	adon bishiyar pine	bishiyar pine|gora|Na Japan|shagali
+🎎	yar tsana Na Japan	biki|Na Japan|shagali|yar tsana
+🎏	tutar safa	safa|shagali|tuta
+🎐	ƙararrawar ƙarfe ta iska	iska|ƙararrawa|ƙararrawar ƙarfe|shagali
+🎑	bikin kallon wata	biki|shagali|wata
+🎒	jakar baya ta makaranta	gafaka|jaka|makaranta
+🎓	hular saukar karatu	hula|saukar karatu|shagali|sutura
+🎖	medal na soja	medal|shagali|soja
+🎗	ribon na tunatarwa	ribon|shagali|tunatarwa
+🎙	makurofon na sutudiyo	kiɗa|makurofon|sutudiyo
+🎚	majanyin lebur	kiɗa|lebur|majanyi
+🎛	mamurɗin sarrafa	kiɗa|mamurɗi|sarrafa
+🎞	firem-firem na fim	fim|firem-firem|silima
+🎟	shigarwa	tikiti|tikitin shigarwa
+🎠	dokin lilon mai juyawa	doki|lilon mai juyawa
+🎡	babban lilo	babban|lilo|wurin shaƙatawa
+🎢	motocin masa masu juyawa	masu juyawa|motocin wasa|wurin shaƙatawa
+🎣	fatsa	kifi|sanda
+🎤	makurofon	karaoke
+🎥	kyamarar fim	fim|kyamara|silima
+🎦	silima	fim|kyamara
+🎧	mazirorin kunne	mazirin kunne
+🎨	allon mai zane	allon fenti|fasaha|fenti|ma’adanar kayayyakin tarihi
+🎩	shaho	hula|sama|sutura
+🎪	tantin ’yan wasa	’yan wasa|tanti
+🎫	tikiti	shigarwa
+🎬	allon nunan wasan fim	allon nuna fim|fim
+🎭	wasan kwaikwayo	abin rufen ido|fasaha|kwaikwayo|wurin wasan kwaikwayo
+🎮	wasan bidiyo	masarrafa|wasa
+🎯	bugawa ta kai tsaye	abin bara|buga|ido|kai tsaye|wasa
+🎰	na’urar kaya mai karɓin kuɗi	rami|wasa
+🎱	ƙwallon pool 8	8|ƙwallo|takwas|wasa|wasan billard
+🎲	dayis na wasa	dayi|dayis|wasa
+🎳	wasan bowling	ƙwallo|wasa
+🎴	katunan wasa mai fure	bugawa|fure|kati|Na Japan|wasa
+🎵	rubutun kiɗa	kiɗa|rubutu
+🎶	rubuce-rubucen kiɗa	kiɗa|rubuce-rubuce|rubutu
+🎷	mabushi	kayan kiɗa|kiɗa
+🎸	jita	kayan kiɗa|kiɗa
+🎹	kibod na kiɗa	kayan kiɗa|kibod|kiɗa|piano
+🎺	kakaki	kayan kiɗa|kiɗa
+🎻	goge	kayan kiɗa|kiɗa
+🎼	alamar raujin kiɗa	alamar kiɗa|kiɗa
+🎽	rigar gudu	gudu|gyale|riga
+🎾	wasan tanis	ƙwallo|raket
+🎿	wasan skis	ƙanƙara|wasan ski
+🏀	wasan ƙwallon kwando	kwando|ƙwallo
+🏁	tuta mai alamar murabba’i	mai alamar murabba’a|mai alamar murabba’i tsere
+🏂	mai tsere kan ƙanƙara	allon wasan ƙanƙara|ƙanƙara|ski
+🏃	mutum mai yin gudu	gudu|gudun dogon zango
+🏃‍♀	mace mai yin gudu	gudu|gudun dogon zango|mace|tsere
+🏃‍♂	namiji mai yin gudu	gudu|gudun dogon zango|mutum|tsere
+🏄	mutum mai hawan allon wasa a kan teku	wasa a kan teku
+🏄‍♀	mace mai hawan allon wasa a kan teku	hawan allo wasa a kan teku|mace
+🏄‍♂	namiji mai hawan allon wasa a kan teku	mutum|wasa a kan teku
+🏅	medal na wasanni	medal
+🏆	kofi	lambar girma
+🏇	sukuwa	doki|mahayi|tsere
+🏈	ƙwallon ƙafa na amurka	ƙwallo|ƙwallon ƙafa|na amurka
+🏉	ƙwallon ƙafa na rugby	ƙwallo|ƙwallon ƙafa
+🏊	mutum mai yin ninƙaya	ninƙaya
+🏊‍♀	mace mai yin ninƙaya	mace|ninƙaya
+🏊‍♂	namiji mai yin ninƙaya	mutum|ninƙaya
+🏋	mutum mai ɗaukowa nauyi	maɗauki|nauyi
+🏋‍♀	mace mai ɗaukowa nauyi	mace|mai ɗaukowa nauyi
+🏋‍♂	namiji mai ɗaukowa nauyi	mai ɗaukowa nauyi|mutum
+🏌	mutum mai buga wasan golf	ƙwallo|wasan golf
+🏌‍♀	mace mai buga wasan golf	mace|wasan golf
+🏌‍♂	namiji mai buga wasan golf	mutum|wasan golf
+🏍	babur	tsere
+🏎	motar tsere	ƙaramar mota|tsere
+🏏	wasan kurket	kulki|ƙwallo|wasa
+🏐	wasan ƙwallon raga	ƙwallo|wasa
+🏑	wasan gora na fili	fili|ƙwallo|sanda|wasa
+🏒	wasan gora na ƙanƙara	kankara|ƙwallon bugu|sanda|wasa|wasan gora
+🏓	ƙwallon tebur	kulki|ƙwallo|matuƙi|wasa|wasan tanis
+🏔	tsauni mai saman ƙanƙara	ƙanƙara|sanyi|tsauni
+🏕	zaman ruga	
+🏖	bakin teku tare da laima	bakin teku|laima
+🏗	aikin gini na gini	aikin gini
+🏘	gidaje	
+🏙	ganowar birni	birni
+🏚	zaizayayyen gida	gida|zaizayayye
+🏛	gini na da	na da
+🏜	hamada	
+🏝	tsibirin hamada	hamada|tsibiri
+🏞	gandun daji na ƙasa	gandu
+🏟	filin wasa	
+🏠	gida	
+🏡	gida mai gadina	gadina|gida
+🏢	ginin ofis	gini
+🏣	gidan waya Na Japan	gidan waya|Na Japan
+🏤	gidan waya	Turai
+🏥	asibiti	likita|magani
+🏦	banki	gini
+🏧	alamar ATM	atm|banki|mai sarrafa kansa|tela
+🏨	hotal	gini
+🏩	hotal na soyayya	hotal|soyayya
+🏪	shago a wuri mai dacewa	shago|wuri mai dacewa
+🏫	makaranta	gini
+🏬	babban shago	babban|shago
+🏭	masana’anta	gini
+🏮	jan fitilan takarda	fitila|ja|sanda|wuta
+🏯	sansani Na Japan	Na Japan|sansani
+🏰	sansani	Na Turai
+🏳	farar tuta	kaɗawa
+🏳‍⚧	tutan transgender	fari|ruwan hoda|shuɗe mai haske|transgender|tuta
+🏳‍🌈	tutar baƙangizo	baƙangizo
+🏴	baƙar tuta	kaɗawa
+🏴‍☠	tutan ɗan fashin teku	dukiya|ɗan fashin teku|ganima
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	tuta: Ingila	tuta
+🏵	rosette	shuke
+🏷	alamar liƙawa	
+🏸	ƙwallon gashi	ƙwallo|maki|raket|wasa
+🏹	baka da kibiya	baka|falaki|kibiya|Mai baka|makami|wasan baka
+🏺	butar amphora	falaki|girkawa|Guga|sha|tukunya
+🐀	ɓera	
+🐁	kusu	
+🐂	takarkari	Bijimi|falaki|taƙarƙari
+🐃	ɓaunan ruwa	ɓauna|ruwa
+🐄	saniya	
+🐅	damisa mai ratsi-ratsi	
+🐆	damisa	
+🐇	zomo	dabbar gida
+🐈	kyanwa	dabbar gida
+🐈‍⬛	Bakin kyanwa	baki|kyanwa|mara saʼa
+🐉	daragon	labarin aljana
+🐊	kada	
+🐋	dabbar whale	
+🐌	dodon koɗi	
+🐍	maciji	maɗauki|Ophiuchus|zodiac
+🐎	doki	dawaki|sukuwa|tsere
+🐏	rago	falaki|Kan rago|mutum|tunkiya
+🐐	akuya	Capricorn|zodiac
+🐑	tunkiya	ta-mace
+🐒	biri	
+🐓	zakara	tsuntsu
+🐔	kaza	tsuntsu
+🐕	kare	dabbar gida
+🐕‍🦺	karen aiki	aiki|kare|samun wuri|taimako
+🐖	alade	ta-macen alade
+🐗	gadu	alade
+🐘	giwa	
+🐙	dabbar octopus	
+🐚	lanƙwasasshen ƙumba	ƙumba|lanƙwasasshe
+🐛	ƙwaro	
+🐜	cinnaka	ƙwaro
+🐝	zuma	ƙwaro
+🐞	buzuzun turawa	buzuzu|ƙwaro|ƙwaron ladybird|ƙwaron ladybug
+🐟	kifi	falaki|Kifi
+🐠	kifi na wuri mai zafi	kifi|wuri mai zafi
+🐡	kifi mai kumbura	kifi
+🐢	ƙififfiya	kunkuru|ƙififfiyar kogi
+🐣	ɗan tsako mai ƙyanƙyashe	ɗan|ƙyanƙyashe|tsako|tsuntsu
+🐤	ƙaramin ɗan tsako	ɗan|tsako|tsuntsu
+🐥	ƙaramin ɗan tsako mai dubawa-gaba	ɗan|tsako|tsuntsu
+🐦	tsuntsu	
+🐦‍⬛	babban tsuntsu	baki|hankaka|rok|tsuntsu
+🐦‍🔥	phoenix	haihuwan matacce|kirkirarren labari|sabon haihuwa|tsuntsun wuta
+🐧	tsuntsun Penguin	tsuntsu
+🐨	dabbar koala	fuska|marsupial
+🐩	karen poodle	kare
+🐪	raƙumi	tozo
+🐫	raƙumi mai tozon biyu	bactrian|raƙumi|tozo
+🐬	kifin dolphin	reshe mara yatsa
+🐭	fuskar kusu	fuska|kusu
+🐮	fuskar saniya	fuska|saniya
+🐯	fuskar damisa mai ratsi-ratsi	damisa|fuska
+🐰	fuskar zomo	dabbar gida|fuska|zomo
+🐱	fuskar kyanwa	dabbar gida|fuskar|kyanwa
+🐲	fuskar dabbar daragon	dabbar daragon|fuska|labarin aljana
+🐳	dabbar whale mai fitowar da ruwa	dabbar whale|fuska|mai fitowar da ruwa
+🐴	fuskar doki	doki|fuska
+🐵	fuskar biri	biri|fuska
+🐶	fuskar kare	dabbar gida|fuska|kare
+🐷	fuskar alade	alade|fuska
+🐸	kwaɗo	fuska
+🐹	dabbar hamster	dabbar gida|fuska|fuskar dabbar hamster
+🐺	ƙyarkaci	fuskar
+🐻	fuskar dabbar bear	dabbar bear|fuska
+🐻‍❄	dabban karshen duniya	fari|karshen duniya
+🐼	fuskar dabbar panda	dabbar panda|fuska
+🐽	hancin alade	alade|fuska|hanci
+🐾	zanen dagi	dagi|ƙafafu|zane
+🐿	kurege	chipmunk
+👀	idanu	fuska|ido
+👁	ido	jiki
+👁‍🗨	ido a cikin kumfan magana	ido|kumfa|kumfan magana|mai shaida
+👂	kunne	jiki
+👃	hanci	jiki
+👄	baki	leɓuna
+👅	harshe	jiki
+👆	ɗan ali na baya mai nunawa sama	bayan hannu|ɗan ali|hannu|nuna|sama|yatsa
+👇	ɗan ali na baya mai nunawa ƙasa	bayan hannu|ɗan ali|hannu|ƙasa|nuna|yatsa
+👈	ɗan ali na baya mai nunawa hagu	bayan hannu|ɗan ali|hannu|nuna|yatsa
+👉	ɗan ali na baya mai nunawa dama	bayan hannu|ɗan ali|hannu|nuna|yatsa
+👊	dunƙulen hannu mai zuwa	dunƙulalle|dunƙulen hannu|hannu|naushi
+👋	hannu mai wurgawa	hannu|wurga|wurgawa
+👌	hannun TO	hannu|TO
+👍	da kyau	+1|babban yatsa|hannu|sama
+👎	babu kyau	-1|babban yatsa|hannu|ƙasa
+👏	hannuwa mai tafawa	hannu|tafa
+👐	buɗaɗɗun hannuwa	a buɗe|hannu
+👑	kambi	sarauniya|sarki|sutura
+👒	hular mace	hula|mace|sutura
+👓	gilashin ido	ido|kayan ido|sutura|tabarau
+👔	taye	sutura
+👕	ti-shat	riga|sutura|tshat
+👖	jin	suruta|turoza|wanduna
+👗	riga	sutura
+👘	rigar kimono	kimono|sutura
+👙	kayan bikini	bikini|ninƙaya|sutura
+👚	suturar mace	mace|sutura
+👛	ƙaramar jakar hannu	sutura|tsaba
+👜	jakar mata	jaka|ƙaramar jakar hannu|sutura
+👝	jaka mara hannu	jaka|sutura|zabira
+👞	takalmin maza	mutum|sutura|takalmi
+👟	takalmin gudu	kambas|sutura|takalmi|wasan guje-guje
+👠	takalmi mai doguwar dunduniya	diddige|mace|sutura|takalmi
+👡	sandal na mata	mace|sandal|sutura|takalmi
+👢	but na mace	but|mace|sutura|takalmi
+👣	sawaye	buga|sawu|sutura
+👤	daga kai har ƙirji	daga kai|ƙirji
+👥	daga kanu har ƙirji	daga kai|ƙirji
+👦	yaro	ƙarami
+👧	yarinya	ƙarami|Virgo|zodiac
+👨	namiji	
+👨‍⚕	mutum ma’aikacin kula da lafiya	kula da lafiya|likita|mai ba da kula|mutum|nas
+👨‍⚖	mutum joji	mutum|shari’a|sikeloli
+👨‍✈	mutum mai tuƙin jirgin sama	jirgin sama|mai tuƙin jirgin sama|mutum
+👨‍❤‍👨	miji da mata tare da zuciya: namiji, namiji	miji da mata|miji da mata tare da zuciya|namiji|soyayya
+👨‍❤‍💋‍👨	sumba: namiji, namiji	miji da mata|namiji|sumba
+👨‍🌾	mutum manomi	gadina|mai kiwon shanu|manomi|mutum
+👨‍🍳	mutum kuku	kuku|mai girki|mutum
+👨‍🍼	na miji mai ba jariri abinci	ba da abinci|ba da nono|jariri|na miji
+👨‍🎓	mutum ɗalibi	ɗalibi|mai digiri|mutum
+👨‍🎤	mutum mawaƙi	ɗan wasa|mai shaƙatawa|mawaƙi|mutum|tauraro|waƙar rock
+👨‍🎨	mutum mai zane	allon zane|mai zane|mutum
+👨‍🏫	mutum malami	frafesa|mai koyarwa|malami|mutum
+👨‍🏭	mutum ma’aikacin masana’antu	ma’aikaci|ma’aikatar harhaɗa|masana’anta|masana’antu|mutum
+👨‍👦	iyali: namiji, yaro	iyali|namiji|yaro
+👨‍👦‍👦	iyali: namiji, yaro, yaro	iyali|namiji|yaro
+👨‍👧	iyali: namiji, yarinya	iyali|namiji|yarinya
+👨‍👧‍👦	iyali: namiji, yarinya, yaro	iyali|namiji|yarinya|yaro
+👨‍👧‍👧	iyali: namiji, yarinya, yarinya	iyali|namiji|yarinya
+👨‍👨‍👦	iyali: namiji, namiji, yaro	iyali|namiji|yaro
+👨‍👨‍👦‍👦	iyali: namiji, namiji, yaro, yaro	iyali|namiji|yaro
+👨‍👨‍👧	iyali: namiji, namiji, yarinya	iyali|namiji|yarinya
+👨‍👨‍👧‍👦	iyali: namiji, namiji, yarinya, yaro	iyali|namiji|yarinya|yaro
+👨‍👨‍👧‍👧	iyali: namiji, namiji, yarinya, yarinya	iyali|namiji|yarinya
+👨‍👩‍👦	iyali: namiji, mace, yaro	iyali|mace|namiji|yaro
+👨‍👩‍👦‍👦	iyali: namiji, mace, yaro, yaro	iyali|mace|namiji|yaro
+👨‍👩‍👧	iyali: namiji, mace, yarinya	iyali|mace|namiji|yarinya
+👨‍👩‍👧‍👦	iyali: namiji, mace, yarinya, yaro	iyali|mace|namiji|yarinya|yaro
+👨‍👩‍👧‍👧	iyali: namiji, mace, yarinya, yarinya	iyali|mace|namiji|yarinya
+👨‍💻	mutum mai fasaha	mai fasaha|mai ƙira|mai ƙirƙirowa|mai tsarin lambar sirri|mutum|sofwaya
+👨‍💼	mutum ma’aikacin ofis	aikin ofis|kasuwanci|mai ilimin zane|manaja|mutum|ofis
+👨‍🔧	mutum makanika	ɗan kasuwa|mai aikin lantarki|mai gyaran famfo|makanika|mutum
+👨‍🔬	mutum masanin kimiya	injiniya|mai ilimin lissafi|masanin ilimin fiziks|masanin ilimin halittu|masanin kimiya|mutum
+👨‍🚀	mutum ɗan sama jannati	ɗan sama jannati|mutum|roka
+👨‍🚒	mutum ɗan kwana-kwana	ɗan kwana-kwana|motar kwana-kwana|mutum
+👨‍🦰	namiji: jan gashi	jan gashi|namiji
+👨‍🦱	namiji: gashi mai laushi	gashi mai laushi|namiji
+👨‍🦲	namiji: sanƙo	namiji|sanƙo
+👨‍🦳	namiji: farin gashi	farin gashi|namiji
+👨‍🦽	na miji a cikin motan gurgu da ke bukatan tuki	kujeran kurgu|na miji|samun wuri
+👩	mace	
+👩‍⚕	mace ma’aikacin kula da lafiya	kula da lafiya|likita|mace|mai ba da kula|nas
+👩‍⚖	mace joji	joji|mace|sikeloli
+👩‍✈	mace mai tuƙin jirgin sama	jirgin sama|mace|mai tuƙin jirgin sama
+👩‍❤‍👨	miji da mata tare da zuciya: mace, namiji	mace|miji da mata|miji da mata tare da zuciya|namiji|soyayya
+👩‍❤‍👩	miji da mata tare da zuciya: mace, mace	mace|miji da mata|miji da mata tare da zuciya|soyayya
+👩‍❤‍💋‍👨	sumba: mace, namiji	mace|miji da mata|namiji|sumba
+👩‍❤‍💋‍👩	sumba: mace, mace	mace|miji da mata|sumba
+👩‍🌾	mace manomi	gadina|mace|mai kiwon shanu|manomi
+👩‍🍳	mace kuku	kuku|mace|mai girki
+👩‍🍼	mace mai ba jariri abinci	ba da abinci|bada nono|jariri|mace
+👩‍🎓	mace ɗalibi	ɗalibi|mace|mai digiri
+👩‍🎤	mace mawaƙi	ɗan wasa|mace|mai shaƙatawa|mawaƙi|tauraro|waƙar rock
+👩‍🎨	mace mai zane	allon zane|mace|mawaƙi
+👩‍🏫	mace malami	frafesa|mace|mai koyarwa|malami
+👩‍🏭	mace ma’aikacin masana’antu	ma’aikaci|ma’aikatar harhaɗa|mace|masana’anta|masana’antu
+👩‍👦	iyali: mace, yaro	iyali|mace|yaro
+👩‍👦‍👦	iyali: mace, yaro, yaro	iyali|mace|yaro
+👩‍👧	iyali: mace, yarinya	iyali|mace|yarinya
+👩‍👧‍👦	iyali: mace, yarinya, yaro	iyali|mace|yarinya|yaro
+👩‍👧‍👧	iyali: mace, yarinya, yarinya	iyali|mace|yarinya
+👩‍👩‍👦	iyali: mace, mace, yaro	iyali|mace|yaro
+👩‍👩‍👦‍👦	iyali: mace, mace, yaro, yaro	iyali|mace|yaro
+👩‍👩‍👧	iyali: mace, mace, yarinya	iyali|mace|yarinya
+👩‍👩‍👧‍👦	iyali: mace, mace, yarinya, yaro	iyali|mace|yarinya|yaro
+👩‍👩‍👧‍👧	iyali: mace, mace, yarinya, yarinya	iyali|mace|yarinya
+👩‍💻	mace mai fasaha	mace|mai fasaha|mai ƙira|mai ƙirƙirowa|mai tsarin lambar sirri|sofwaya
+👩‍💼	mace ma’aikacin ofis	aikin ofis|kasuwanci|mace|mai ilimin zane|manaja|ofis
+👩‍🔧	mace makanika	‘yar kasuwa|mace|mai aikin lantarki|mai gyaran famfo|makanika
+👩‍🔬	mace masanin kimiya	injiniya|mace|mai ilimin lissafi|masanin ilimin fiziks|masanin ilimin halittu|masanin kimiya
+👩‍🚀	mace ‘yar sama jannati	ɗan sama jannati|mace|roka
+👩‍🚒	mace ɗan kwana-kwana	ɗan kwana-kwana|mace|motar kwana-kwana
+👩‍🦰	mace: jan gashi	jan gashi|mace
+👩‍🦱	mace: gashi mai laushi	gashi mai laushi|mace
+👩‍🦲	mace: sanƙo	mace|sanƙo
+👩‍🦳	mace: farin gashi	farin gashi|mace
+👩‍🦽	na mace a cikin motan gurgu da ke bukatan tuki	kujeran gurgu|na mace|samun wuri
+👪	iyali	
+👫	namiji da mace riƙe da hannuwa	hannu|mace|miji da mata|mutum|riƙe hannuwa
+👬	maza biyu riƙe da hannuwa	falaki|mata da miji|maza|namiji|riƙe hannu|Tagwaye
+👭	namiji da mata suna riƙew da hannuwa	hannu|mata|mata biyu suna riƙe da hannuwa|miji da mata|riƙe hannuwa
+👮	ɗan sanda	falis|ofisa
+👮‍♀	ɗan sanda na mace	ɗan sanda|falis|mace|ofisa
+👮‍♂	mutum ɗan sanda	ɗan sanda|falis|mutum|ofisa
+👯	mutane masu kunnuwan zomo yin biki	kunnen zomo|mai rawa|yin biki
+👯‍♀	mata masu kunnuwan zomo yin biki	kunnen zomo|mace|mai rawa|yin biki
+👯‍♂	maza masu kunnuwan zomo yin biki	kunnen zomo|mai rawa|maza|yin biki
+👰	amarya da mayafi	amarya|bikin aure|mayafi
+👰‍♀	mace da ta yafa mayafi	mace|mayafi
+👰‍♂	miji da ya yafa mayafi	mayafi|miji
+👱	mutum mai farin gashi	mai farin gashi
+👱‍♀	mace mai farin gashi	mace|mai farin gashi
+👱‍♂	namiji mai farin gashi	mai farin gashi|mutum
+👲	mutum mai hulan ’yan Caina	gua pi mao|hula|mutum
+👳	mutum mai sakawa rawani	rawani
+👳‍♀	mace mai sakawa rawani	mace|rawani
+👳‍♂	namiji mai sakawa rawani	mutum|rawani
+👴	dattijo	mutum|tsoho
+👵	dattijuwa	baliga|mace
+👶	jariri	ƙarami
+👷	ma’aikacin gini	gini|hula|ma’aikaci
+👷‍♀	mace ma’aikacin gini	gini|ma’aikaci|mace
+👷‍♂	mutum ma’aikacin gini	gini|ma’aikaci|mutum
+👸	gimbiya	labarin aljana|tatsuniya
+👹	dodo	fuska|halitta|labarin aljana|tatsuniya
+👺	dodanni	dodo|fuska|halitta|labarin aljana|tatsuniya
+👻	fatalwa	dodo|fuska|halitta|labarin aljana|tatsuniya
+👼	jaririn malaika	fuska|jariri|labarin aljana|malaika|tatsuniya
+👽	baƙon sararin sama	dodo|fuska|halitta|halitta a waje da duniya|tatsuniya|ufo
+👾	dodon baƙon sararin sama	baƙon sararin sama|fuska|halitta|halitta a waje da duniya|tatsuniya|ufo
+👿	fuska mai fushi tare da ƙahoni	aljanu|fuska|iblis|labarin aljana|shaiɗan|tatsuniya
+💀	ƙoƙon kai	dodo|fuska|labarin aljana|mutuwa
+💁	mutum hannu mai ba da ci-goro	bayani|bayar da ci-goro|hannu|ƙarfin zuciya|taimako
+💁‍♀	mace hannu mai ba da ci-goro	hannu mai ba da ci-goro|ƙarfin zuciya|mace
+💁‍♂	namiji hannu mai ba da ci-goro	hannu mai ba da ci-goro|ƙarfin zuciya|mutum
+💂	mai gadi	
+💂‍♀	gadi na mace	gadi|mace
+💂‍♂	gadi namiji	gadi|mutum
+💃	mace mai yin rawa	mace|rawa
+💄	jan-baki	kayan shafawa|kwalliya
+💅	jan farce	farce|kayan shafawa|kula|mai|yankan farce
+💆	mutum mai samun tausa	fuska|shagon gyara gashi|tausa
+💆‍♀	mace mai samun tausa	fuska|mace|tausa
+💆‍♂	namiji mai samun tausa	fuska|mutum|tausa
+💇	mutum mai yin aski	aski|kyakkyawa|mai aski|shagon kyakkyawa
+💇‍♀	mace mai yin aski	aski|mace
+💇‍♂	namiji mai yin aski	aski|mutum
+💈	sandar mai aski	aski|mai aski|sanda
+💉	allura	ba da allura|kayan aiki|likita|magani|maras lafiya
+💊	ƙwaya	likita|magani|marar lafiya
+💋	alamar sumba	leɓuna|sumba
+💌	wasiƙar soyayya	mel|soyayya|wasiƙa|zuciya
+💍	zobe	daimun
+💎	lu’ulu’u	diamun|dutse
+💏	sumba	miji da mata
+💐	jerin fure	fure
+💑	miji da mata tare da zuciya	miji da mata|soyayya
+💒	bikin aure	ƙaramin coci|soyayya
+💓	zuciya mai bugawa	bugawa|bugawar zuciya
+💔	karyayyiyar zuciya	karye|karyeyye
+💕	zuciyoyi biyu	soyayye
+💖	zuciya mai ƙyalƙyali	mai ƙyalƙyali|tsima
+💗	zuciya mai bunƙasawa	bugun jini|juyayi|mai bunƙasawa|tsima
+💘	zuciya tare da kibiya	cupid|kibiya
+💙	shuɗin zuciya	shuɗi
+💚	koren zuciya	kore
+💛	rawayan zuciya	rawaya
+💜	zuciya algashi	algashi|algashin zuciya
+💝	zuciya tare da ribon	ribon|valentine
+💞	zuciyoyi masu juyawa	mai juyawa
+💟	adon zuciya	zuciya
+💠	daimun tare da ɗigo	ciki|daimun|ilimin halayen sura|mai ban dariya
+💡	kwan fitila	gulob|mai ban dariya|na lantarki|shawara|wuta
+💢	alamar fushi	fushi|haushi|mai ban dariya
+💣	bam	mai ban dariya
+💤	alamar zzz	barci|mai ban dariya|zzz
+💥	karo	boom|mai ban dariya
+💦	ɗige-ɗigen gumi	fantsama|gumi|mai ban dariya
+💧	ɗan ɗigo	ɗigo|gumi|mai ban dariya|sanyi
+💨	gudu mai sauri	gudu|mai ban dariya|yin gudu
+💩	tsibin kashi	dodo|fuska|kashi|mai ban dariya|taki|taroso
+💪	tanƙwararrun ƙwanji	ƙwanji|mai ban dariya|tanƙwara|tsoka
+💫	jiri	mai ban dariya|tauraro
+💬	balan-balan magana	balan-balan|kumfa|magana|mai ban dariya|zance
+💭	balan-balan tunani	balan-balan|kumfa|mai ban dariya|tunani
+💮	farin fure	fure
+💯	makunan ɗari	100|cikakke|ɗari|maki
+💰	jakar kuɗi	dala|jaka|kuɗi
+💱	musayar kuɗin ƙasa	banki|kuɗi|kuɗin ƙasa|musaya
+💲	alamar dala mai kauri	dala|kuɗi|kuɗin ƙasa
+💳	katin bashi	banki|bashi|kati|kuɗi
+💴	takardar kuɗi na yen	banki|kuɗi|kuɗin banki|kuɗin ƙasa|takardar kuɗi|yen
+💵	takardar kuɗi na dala	banki|dala|kuɗi|kuɗin banki|kuɗin ƙasa|takardar kuɗi
+💶	takardar kuɗi na euro	banki|euro|kuɗi|kuɗin banki|kuɗin ƙasa|takardar kuɗi
+💷	takardar kuɗi na fam	banki|fam|kuɗi|kuɗin banki|kuɗin ƙasa|takardar kuɗi
+💸	kuɗi mai fikafiki	fikafiki|kuɗi|kuɗin banki|takardar kuɗi|tashi
+💹	zanen lissafi mai ƙaruwa da yen	ƙaruwa|Vote kuɗi|yen|zane|zanen lissafi
+💺	wurin zama	kujera
+💻	kwamfutar tafi-da-gidanka	kwamfuta|na keɓe|pc
+💼	jakar hannu	
+💽	diskin kwamfuta	diski|kwamfuta|ƙaramin diski|na da’ira
+💾	diski na floppy	diski|kwamfuta|na floppy
+💿	diski na da’ira	cd|diski|kwamfuta|na da’ira
+📀	faifan dvd	Blu-ray|diski|DVD|kwamfuta|na da’ira
+📁	foldar fayil	fayil|folda
+📂	buɗaɗɗiyar foldar fayil	buɗaɗɗe|fayil|folda
+📃	shafi mai nannaɗi	daftari|nannaɗi|shafi
+📄	shafi mai kallon sama	daftari|shafi
+📅	kalanda	kwanan wata
+📆	kalanda da aka yage	kalanda
+📇	katin fihirisa	fihirisa|kati|rolodex
+📈	zanen-lissafi mai ƙarawa	ƙarawa|salo|zane|zanen lissafi|zuwa sama
+📉	zanen-lissafi mai ragewa	salo|zane|zanen-lissafi
+📊	allon jadawali	sanda|zane|zanen lissafi
+📋	allon zane	
+📌	mai yin maki wuri	fil
+📍	kewayen mai yin maki wuri	fil|mai yin maki wuri
+📎	kilif	
+📏	miƙaƙƙiyar rula	miƙaƙƙen gefe|rula
+📐	rula na alwatika	alwatika|rula|tsari
+📑	maɓallan ma’ajiyar rubutu	ma sa maki|ma’ajiyar rubutu|maɓallai|maki
+📒	laja	littafin rubutu
+📓	littafin rubutu	
+📔	littafin rubutu mai sama na ado	littafi|littafin rubutu|mai ado|sama
+📕	rufaffen littafi	littafi|rufaffe
+📖	buɗaɗɗen littafi	littafi buɗaɗɗe
+📗	koren littafi	kore|littafi
+📘	shuɗin littafi	littafi|shuɗi
+📙	littafi mai ruwan goro	ruwan goro|Vote littafi
+📚	littattafai	littafi
+📛	bajon suna	bajo|suna
+📜	gungura	takarda
+📝	daftari	fensir
+📞	kan tarho	tarho|waya
+📟	na’urar faɗakarwa	
+📠	injin faks	faks
+📡	eriya na kumbo	dish|eriya|kumbo
+📢	lasifika	jawabi ga jama’a|mai ƙarfi
+📣	bututun ƙara magana	shewa
+📤	tire na akwatin saƙon gefe	akwati|akwatin saƙon gefe|mel|tire|wasiƙa
+📥	tire na akwatin saƙo	akwati|akwatin saƙo|karɓa|mel|tire|wasiƙa
+📦	fakiti	akwati|fakit
+📧	imel	saƙo|wasiƙa
+📨	ambulo mai shigowa	ambulo|imel|karɓa|mai shigowa|wasiƙa
+📩	ambulo tare da kibiya	ambulo|imel|kibiya|mai fitowa
+📪	rufaffen akwatin saƙo tare tuta ƙasa-ƙasa	akwatin saƙo|akwatin wasiƙa|ƙasa-ƙasa|mel|rufaffe
+📫	rufaffen akwatin saƙo da ɗagaggiyar tuta	akwatin saƙo|akwatin wasiƙa|mel|rufaffe
+📬	buɗaɗɗen akwatin saƙo da ɗagaggiyar tuta	akwatin saƙo|akwatin wasiƙa|buɗaɗɗe|mel
+📭	buɗaɗɗen akwatin saƙo tare tuta ƙasa-ƙasa	akwatin saƙo|akwatin wasiƙa|buɗaɗɗe|ƙasa-ƙasa|mel
+📮	akwatin wasiƙa	akwatin saƙo|mel
+📯	kakaki na gidan waya	kakaki|na gidan waya|saƙo
+📰	jarida	labarai|takarda
+📱	wayar hannu	na hannu|sel|tarho|waya
+📲	wayar hannu tare da kibiya	karɓa|kibiya|na hannu|sel|tarho|waya
+📳	yanayin jijjiga	jijjiga|na hannu|sel|tarho|waya|yanayi
+📴	wayar hannu a kashe	a kashe|na hannu|sel|tarho|waya
+📵	an hana wayoyin hannu	a’a|an hana|na hannu|sel|waya
+📶	sandunan eriya	eriya|na hannu|sanda|sel|tarho|waya
+📷	kyamara	bidiyo
+📸	kyamara mai ƙyalla	bidiyo|kyamara|ƙyalla
+📹	kyamarar bidiyo	bidiyo|kyamara
+📺	talabijan	bidiyo|tv
+📻	rediyo	bidiyo
+📼	kaset na bidiyo	bidiyo|kaset|vhs
+📽	frajekta na fim	bidiyo|fim|frajekta|silima
+📿	cazbi	abin wuya|addini|addu’a|sutura
+🔀	maɓallin lale waƙoƙi	kibiya|Vote haɗaɗɗe
+🔁	maɓallin maimaitawa	kibiya|maimaita|ta hannun dama
+🔂	maɓallin maimaitawa sau ɗaya	kibiya|sau ɗaya|ta hannun dama
+🔃	kibiyoyi a tsaye ta hannun dama	kibiya|sake loda|ta hannun dama
+🔄	maɓallin kibiyoyi ta hannun hagu	akasin hanyar rana|kibiya|ta hannun hagu
+🔅	maɓallin dushe	dushe|haske|ƙasa
+🔆	maɓallin haske	haske|mai haske
+🔇	mai magana da aka yiwa shiru	mai magana|mai shiru|shiru|yi shiru
+🔈	sifika ƙarfin murya na ƙasa	maras ƙarfi
+🔉	sifika matsakaicin ƙarfin murya	matsakaici
+🔊	sifika ƙarfin murya na sama	mai ƙarfi
+🔋	batir	
+🔌	fulogin lantarki	fulogi|na lantarki|wutar lantarki
+🔍	gilashi mai ƙara girma mai nunawa hagu	gilashi|kayan aiki|mai ƙara girma|nema
+🔎	gilashi mai ƙara girma mai nunawa dama	gilashi|kayan aiki|mai ƙara girma|nema
+🔏	a kulle tare da alƙalami	alƙalami|bakin alƙalami|kulle|sirri|tawada
+🔐	a kulle da makulli	a kulle|mai tsaro|makulli|rufaffe
+🔑	makulli	kalmar sirri|kulle
+🔒	a kulle	rufaffe
+🔓	a buɗe	a kulle|buɗe
+🔔	ƙararrawa	
+🔕	ƙararrawa mai maƙalatu	an hana|ƙararrawa|mai shiru|shiru|yi shiru
+🔖	ma’ajiyar rubutu	maki
+🔗	mahaɗa	
+🔘	maɓallin rediyo	ilimin halayen sura|maɓallin|rediyo
+🔙	Kibiya Ta BAYA	baya|kibiya
+🔚	Kibiya Ta ƘARSHE	kibiya|ƙarshe
+🔛	Kibiyar A KUNNE!	a kunne|kibiya|maki
+🔜	Kibiyar BA DA DAƊEWA BA	ba da daɗewa ba|kibiya
+🔝	Kibiya KAI	kan|kibiya|sama
+🔞	an hana ga ƙasa da shekara sha takwas	18|an hana|ƙasa da munzali|ƙayyadewar shekara
+🔟	maɓalli na musamman: 10	maɓalli na musamman
+🔠	alamar shigarwar manyan baƙaƙe na latin	ABCD|baƙaƙe|latin|manyan baƙaƙe|shigarwa
+🔡	alamar shigarwa ƙananan baƙaƙe na latin	abcd|baƙaƙe|ƙananan baƙaƙe|latin|shigarwa
+🔢	shigarwar lambobi	1234|lambobi|shigarwa
+🔣	shigarwar alamomi	〒♪&%|shigarwa
+🔤	shigarwar baƙaƙe na latin	abacada|abc|baƙaƙe|latin|shigarwa
+🔥	wuta	harshen wuta|kayan aiki
+🔦	tocila	kayan aiki|na lantarki|wuta
+🔧	sufana	kayan aiki
+🔨	guduma	kayan aiki
+🔩	noti da ƙusa	kayan aiki|ƙusa|noti
+🔪	wuƙar kicin	girkawa|hocho|kayan aiki|makami|wuƙa
+🔫	ƙaramar bindiga	bindiga|bindigar hannu|kayan aiki|makami
+🔬	madubin kimiyya	kayan aiki|kimiyya
+🔭	madubin hangen nesa	kayan aiki|kimiyya
+🔮	balon kallo	bal|dukiya|kayan aiki|krisal|labarin aljana
+🔯	tauraro mai tsini-shida mai ɗigo	dukiya|tauraro
+🔰	alama Na Japan don ɗan koyo	alama ta Japan don ɗan koyo|chevron|ɗan koyo|ganye|kore|Na Japan
+🔱	alamar mashi mai ƙarshe uku	alama|jirgin ruwa|kayan aiki|ƙugiya|mashi mai ƙarshe uku
+🔲	maɓallin baƙin murabba’i	ilimin halayen sura|maɓallin|murabba’i
+🔳	maɓallin farin murabba’i	ilimin halayen sura|maɓallin|mai rubutu a gefe|murabba’i
+🔴	jar da’ira	da’ira|ilimin halayen sura|ja
+🔵	shuɗin da’ira	da’ira|ilimin halayen sura|shuɗi
+🔶	babban daimun na ruwan goro	daimun|ilimin halayen sura|ruwan goro
+🔷	babban daimun na shuɗi	daimun|ilimin halayen sura|shuɗi
+🔸	ƙaramin diamun na ruwan goro	daimun|ilimin halayen sura|ruwan goro
+🔹	ƙaramin diamun na shuɗi	daimun|ilimin halayen sura|shuɗi
+🔺	jan alwatika mai nunawa sama	ilimin halayen sura|ja
+🔻	jan alwatika mai nunawa ƙasa	ilimin halayen sura|ja|ƙasa
+🔼	maɓallin sama	ja|kibiya|maɓalli
+🔽	maɓallin ƙasa	ja|kibiya|ƙasa|maɓalli
+🕉	alamar om	addini|Hindu
+🕊	kurciya	tashi|tsuntsu|zaman lafiya
+🕋	ɗakin kaaba	addini|Musulmi|Musulunci
+🕌	masallaci	addini|islam|Musulmi
+🕍	wurin ibada na yahudawa	addini|Na yahudu|wurin ibada|Yahudu
+🕎	menora	addini|alkukin|candelabrum|menorah
+🕐	ƙarfe ɗaya	00|1|1:00|agogo|ɗaya|ƙarfe
+🕑	ƙarfe biyu	00|2|2:00|agogo|biyu|ƙarfe
+🕒	ƙarfe uku	00|3|3:00|agogo|ƙarfe|uku
+🕓	ƙarfe huɗu	00|4|4:00|agogo|huɗu|ƙarfe
+🕔	ƙarfe biyar	00|5|5:00|agogo|biyar|ƙarfe
+🕕	ƙarfe shida	00|6|6:00|agogo|ƙarfe|shida
+🕖	ƙarfe bakwai	00|7|7:00|agogo|bakwai|ƙarfe
+🕗	ƙarfe takwas	00|8|8:00|agogo|ƙarfe|takwas
+🕘	ƙarfe tara	00|9|9:00|agogo|ƙarfe|tara
+🕙	ƙarfe goma	00|10|10:00|agogo|goma|ƙarfe
+🕚	ƙarfe goma sha ɗaya	00|11|11:00|agogo|goma sha ɗaya|ƙarfe
+🕛	ƙarfe goma sha biyu	00|12|12:00|agogo|ƙarfe|sha biyu
+🕜	ɗaya da rabi	1|1:30|30|agogo|da rabi|ɗaya
+🕝	biyu da rabi	2|2:30|30|agogo|biyu|da rabi
+🕞	uku da rabi	3|3:30|30|agogo|da rabi|uku
+🕟	huɗu da rabi	30|4|4:30|agogo|da rabi|huɗu
+🕠	biyar da rabi	30|5|5:30|agogo|biyar|da rabi
+🕡	shida da rabi	30|6|6:30|agogo|da rabi|shida
+🕢	bakwai da rabi	30|7|7:30|agogo|bakwai|da rabi
+🕣	takwas da rabi	30|8|8:30|agogo|da rabi|takwas
+🕤	tara da rabi	30|9|9:30|agogo|da rabi|tara
+🕥	goma da rabi	10|10:30|30|agogo|da rabi|goma
+🕦	sha ɗaya da rabi	11|11:30|30|agogo|da rabi|goma sha ɗaya
+🕧	sha biyu da rabi	12|12:30|30|agogo|da rabi|sha biyu
+🕯	kyandir	wutar lantarki
+🕰	agogon mantelpiece	agogo
+🕳	rami	
+🕴	mutum a cikin kwat na kasuwanci mai jewa	kasuwanci|kwat|mutum
+🕵	si’aidi	ɗan leƙan asiri|ɗan sandan ciki
+🕵‍♀	mace si’aidi	ɗan leƙan asiri|ɗan sandan ciki|mace|si’aidi
+🕵‍♂	mutum si’aidi	ɗan leƙan asiri|ɗan sandan ciki|mutum|si’aidi
+🕶	gilashin rana	duhu|ido|kayan ido|tabarau
+🕷	gizo	ƙwaro
+🕸	yanar gizo-gizo	gizo-gizo|yanar
+🕹	abin buga wasa	wasan|wasan bidiyo
+🕺	mutum mai yin rawa	mutum|rawa
+🖇	haɗaɗɗen kilif	kilif|mahaɗi
+🖊	alƙalami	biro
+🖋	alƙalamin ruwa	alƙalami|marmaro
+🖌	buroshin fenti	fenti
+🖍	fensir mai launi	
+🖐	ɗagaggen hannu tare da yatsa a faɗaɗɗe	faɗaɗa hannu|hannu|yatsa
+🖕	ɗan yatsan tsakiya	hannu|yatsa
+🖖	gaisuwar vulcan	hannu|spock|vulcan|yatsa
+🖤	baƙar zuciya	baƙi|mugu|sharri
+🖥	kwamfutar na destof	destof|kwamfuta
+🖨	na’urar ɗab’i	kwamfuta
+🖱	linzamin kwamfuta	kwamfuta
+🖲	bal na bin sawu	kwamfuta
+🖼	hoto mai firem	fasaha|fenti|firem|hoto|ma’adanar kayayyakin tarihi
+🗂	masu rabawa fihirisan kati	fihirisa|kati|mai rabawa
+🗃	akwatin fayil na kati	akwati|fayil|kati
+🗄	kabad na fayil	fayil|kabad|naɗawa a fayil
+🗑	kwandon shara	
+🗒	littafin rubutu mai lanƙwasawa	abin rubutu|mai lanƙwasawa|rubutu
+🗓	kalanda mai lanƙwasawa	abin rubutu|kalanda|mai lanƙwasawa
+🗜	kayan ɗaurewa	datsa|kayan aiki|sakata
+🗝	tsohon makulli	kulle|makulli|matashiya|tsoho
+🗞	naɗaɗɗiyar jarida	jarida|labarai|naɗaɗɗe|takarda
+🗡	wuƙar ƙugu	makami|wuƙa
+🗣	kai mai yin magana	daga kai|fuska|kai|magana|yin magana
+🗨	kumfan magana na hagu	magana|zance
+🗯	kumfan fushi na dama	balan-balan|fushi|haushi|kumfa
+🗳	akwatin ƙuri’a mai ƙuri’a	akwati|ƙuri’a
+🗺	taswirar duniya	duniya|taswira
+🗻	tsaunin fuji	fuji|tsauni
+🗼	hasumiyar Tokyo	hasumiya|Tokyo
+🗽	mutum-mutumi na ’yanci	‘yanci|mutum-mutum
+🗾	taswirar Japan	Japan|taswira
+🗿	sassaƙar moai	fuska|moyai|mutum-mutumi
+😀	fuska mai murmushin baki har kunne	murmushi|uska
+😁	fuska mai murmushi tare da idanuu	fuska|fuska mai murmushi tare da idanu|ido|murmushi|murmushi na baki har kunne
+😂	fuska mai hawayen murna	dariya|fuska|hawaye|murna
+😃	fuska mai murmushi tare da manyan idanu	a buɗe|baki|fuska|fuska mai murmushi tare da baki a buɗe|murmushi
+😄	fuska mai murmushi tare da idanu	a buɗe|baki|fuska|ido|murmushi
+😅	fuska mai murmushi tare da gumi mai sanyi	a buɗe|gumi|murmushi|sanyi
+😆	murmushin yaƙe tare da lumshe ido	baki|dariya|fuska|gamsu|murmushi
+😇	fuska mai murmushi tare da da’irar haske	fuska|labarin aljana|malaika|maras laifi|murmushi|tatsuniya
+😈	fuska mai murmushi tare da ƙahoni	fuska|ƙahoni|labarin aljana|murmushi|tatsuniya
+😉	fuska mai yin ƙifta	fuska|yi ƙifta
+😊	fuska mai murmushi haɗe da idanu	fuska|ido|ji kunya|murmushi
+😋	fuska da take ɗanɗana abinci mai daɗi	ɗanɗano|fuska|mai daɗi|murmushi|um|yum
+😌	fuska mai kwancin hankali	fuska|kwancin hankali
+😍	fuska mai murmushi tare da idanun zuciya	fuska|ido|ƙauna|murmushi
+😎	fuska mai murmushi tare da tabarau	fuska|mai haske|mai ni’ima|rana|tabarau
+😏	fuska mai murmushin wauta	fuska|murmushin wauta
+😐	fuska mai tsaka-tsakanci	fuska|mai tsaka-tsakanci|mara shige
+😑	fuska mara shige	fuska|mara shige|maras shige
+😒	fuska mara sha’awa	baƙin ciki|fuska|mara sha’awa
+😓	fuska tare da gumi mai sanyi	fuska|gumi|sanyi
+😔	fuska mai yin tunani	fuska|mai sanyin jiki|mai yin tunani
+😕	rikitacciyar fuska	fuska|rikitacce
+😖	fuska mai rikitarwa	fuska|rikitarwa
+😗	Fuska mai yin sumba	fuska|sumba
+😘	fuska mai ba da wani sumba	fuska|sumba
+😙	fuska mai sumba da idanu masu murmushi	fuska|fuska mai yin sumba tare da idanu masu murmushi|ido|murmushi|sumba
+😚	fuska mai yin sumba tare da rufaffen Idanu	a rufe|fuska|ido|sumba
+😛	fuska tare da harshe a waje	fuska|harshe
+😜	fuska tare da harshe a waje da ido mai ƙifta	abin dariya|fuska|harshe|ido|ƙifta
+😝	fuska da harshe waje da rufaffun idanu	ɗanɗano|fuska|harshe|ido|maƙetaci
+😞	fuska mai ɓacin rai	ɓacin rai|fuska
+😟	fuska mai damuwa	fuska|mai damuwa
+😠	fuska mai fushi	fushi|fuska|haushi
+😡	fuska mai nuna ɓacin zuciya	ɓacin zuciya|fushi|fuska|hasala|haushi|ja
+😢	fuska mai kuka	baƙin ciki|fuska|hawaye|kuka
+😣	fuska mai nacewa	fuska|nacewa
+😤	fuska tare da tururi daga hanci	an yi nasara|fuska|nasara
+😥	fuska mai ɓata rai mai kwanciyar hankali	ɓata wa rai|fuska|kwancin hankali|whew
+😦	fuska mai gama gira tare da baki a buɗe	a buɗe|baki|fuska|gama gira
+😧	fuska mai tagayyara	fuska|mai tagayyara
+😨	fuska mai jin tsoro	firgita|fuska|jin tsoro|tsoro
+😩	gajiyayyiyar fuska	fuska|gajiya|gajiyayye
+😪	fuska mai jin barci	barci|fuska
+😫	fuska mai gajiya	fuska|gajiya
+😬	fuska na ɗauren fuska	ɗauren fuska|fuska
+😭	fuska mai kuka da ƙarfi	baƙin ciki|fuska|hawaye|kuka|kuka da shassheƙa
+😮	fuska tare da baki a buɗe	a buɗe|baki|fuska|tausayi
+😮‍💨	numfashin fuska	busa|kukan azaba|neman iska|numfashi|raɗa|sauki
+😯	fuska mai nitsuwa	fuska|mai mamaki|nitsuwa|rikitacce
+😰	fuska tare da baki a buɗe & gumi mai sanyi	fuska|fuska tare da baki a buɗe da gumi mai sanyi|gaggauta|gumi|sanyi|shuɗi
+😱	fuska mai yin ƙara a cikin tsoro	ci abinci da sauri|fuska|jin tsoro|mai tsoro|tsoro|yi ƙara
+😲	fuska mai burgewa	fuska|gaba ɗaya|mai burgewa|mai mamaki
+😳	fuska mai murna	fuska|mai murna|mamaki
+😴	fuska mai yin barci	barci|fuska|zzz
+😵	fuska mai jin jiri	fuska|jiri
+😵‍💫	fuska da ido karkatace	damuwa|jiri|karkace|ku|rikitace
+😶	fuska ban da baki	baki|fuska|mai shiru|shiru
+😶‍🌫	Fuska a sama	Fuskan mara mai da hankali
+😷	fuska mai abin rufen fuska na kula da lafiya	abin rufen fuska|fuska|fuska mai abin rufen fuska na aikin kula da lafiya|likita|magani|maras lafiya|sanyi
+😸	kyanwa baki buɗe idanu masu murmushi	fuska|ido|kyanwa|murmushi|murmushi baki har kunne
+😹	fuskar kyanwa tare da hawayen murna	fuska|hawaye|kyanwa|murna
+😺	kyanwa mai murmushi baki a buɗe	a buɗe|baki|fuska|kyanwa|murmushi
+😻	kyanwa mai murmushi da idanun-zuciya	fuska|ido|kyanwa|ƙauna|murmushi|zuciya
+😼	fuskar kyanwa tare da murmushin ɓacin rai	ɓacin rai|fuska|hutsu|kyanwa|murmushi
+😽	kyanwa mai sumba da rufaffun idanu	fuska|ido|kyanwa|kyanwa mai sumba|sumba
+😾	fuskar kyanwa mai nuna ɓacin zuciya	fuska|kyanwa|nuna ɓacin zuciya
+😿	fuskar kyanwa mai kuka	baƙin ciki|fuska|hawaye|kuka|kyanwa
+🙀	fuskar kyanwa mai gajiya	fuska|gajiya|jin mamaki|kyanwa|oho
+🙁	fuska mai gama gira kaɗan	fuska|gama gira
+🙂	fuska mai murmushi kaɗan	fuska|murmushi
+🙂‍↔	girgiza kai a kwance	aʼa|girgiza
+🙂‍↕	Girgiza kai a tsaye	e|yarda da kai
+🙃	fuska a birkice	a birkice|fuska
+🙄	fuska tare da idanu masu mirgina	fuska|idanu|mai mirgina
+🙅	mutum mai nunawa A’A da hannu	a’a|an hana|babu|hannu|haram|karimcin
+🙅‍♀	mace mai nunawa A’A da hannu	a’a|an hana|hannu|haram|karimcin|mace
+🙅‍♂	namiji mai nunawa A’A da hannu	a’a|an hana|hannu|haram|karimcin|mutum
+🙆	mutum mai nunawa TO da hannu	hannu|karimcin|TO
+🙆‍♀	mace mai nunawa TO da hannu	hannu|karimcin|mace|TO
+🙆‍♂	namiji mai nunawa TO da hannu	mutum|nunawa da hannu|TO
+🙇	mutum mai sunkuya	gafarta|haƙuri|karimcin|sunkuya
+🙇‍♀	mace mai sunkuya	alheri|gafarta|haƙuri|karimcin|mace|yin sunkuya
+🙇‍♂	namiji mai sunkuya	alheri|gafarta|haƙuri|karimcin|mutum|yin sunkuya
+🙈	biri na kada a gan mamuganci	an hana|biri|biri na kada a ga sharri|fuska|gani|sharri
+🙉	biri na kada a ji sharri	an hana|biri|fuska|ji|sharri
+🙊	iri na kada a faɗi sharri	an hana|biri|biri na kada a faɗi sharri|faɗa|fuska|sharri
+🙋	mutum mai ɗagawa hannu	ɗagagge|hannu|karimcin|murna
+🙋‍♀	mace mai ɗagawa hannu	ɗagawa hannu|karimcin|mace
+🙋‍♂	namiji mai ɗagawa hannu	ɗagawa hannu|karimcin|mutum
+🙌	ɗagaggun hannuwa	ɗagagge|hannu|karimcin|murna|shagali
+🙍	mutum mai ɓacin rai	ɓacin rai|karimcin
+🙍‍♀	mace mai ɓacin rai	ɓacin rai|karimcin|mace
+🙍‍♂	namiji mai ɓacin rai	ɓacin rai|karimcin|mutum
+🙎	mutum mai nunawa ɓacin zuciya	ɓacin zuciya|karimci
+🙎‍♀	mace mai ɓacin zuciya	ɓacin zuciya|karimci|mace
+🙎‍♂	mutum mai ɓacin zuciya	ɓacin zuciya|karimcin|mutum
+🙏	kalmasassun hannuwa	addu’a|don Allah|godiya|hannu|roƙo
+🚀	roka	sarari
+🚁	helikafta	mota
+🚂	jirgin ƙasa mai amfani da gawayi	inji|jirgin ƙasa|reluwe|tururi
+🚃	ƙaramar motar reluwe	bas mai aiki da lantarki|jirgin ƙasa|ƙaramar mota|na lantarki|reluwe|tram
+🚄	jirgin ƙasa mai matuƙar sauri	jirgin ƙasa|reluwe|sauri|shinkansen
+🚅	jirgin ƙasa mai gudun tsiya	harsashi|jirgin ƙasa|reluwe|sauri|shinkansen
+🚆	jirgin ƙasa	reluwe
+🚇	jirgin ƙarƙashin ƙasa	hanyar jirgin ƙasa na rami
+🚈	reluwe na cunkoso mara yawa	reluwe
+🚉	tasha	jirgin ƙasa|reluwe
+🚊	jirgin tram	bas mai aiki da lantarki
+🚋	ƙaramar motar tram	bas mai aiki da lantarki|ƙaramar mota|tram
+🚌	bas	mota
+🚍	bas mai zuwa	bas|mai Zuwa
+🚎	bas mai aiki da lantarki	bas|mai aiki da lantarki|tram
+🚏	tashar bas	bas|dakata
+🚐	ƙaramar bas	bas
+🚑	ambulan	mota
+🚒	injin wuta	babbar mota|inji|wuta
+🚓	motar ’yan sanda	‘yan sanda|ƙaramar mota|patiri
+🚔	motar ’yan sanda mai zuwa	’yan sanda|ƙaramar motar|mai zuwa
+🚕	tasi	mota
+🚖	tasi mai zuwa	mai zuwa|tasi
+🚗	mota	ƙaramar mota
+🚘	mota mai zuwa	ƙaramar mota|mai zuwa|mota
+🚙	motar amfani na wasanni	amfani na wasanni|na shaƙatawa
+🚚	babbar mota ta kai kaya	babbar mota|kai kaya
+🚛	tirela mai tarakta	babbar mota|kaɗan|tirela
+🚜	tarakta	mota
+🚝	reluwe guda	mota
+🚞	reluwen tsauni	ƙaramar mota|reluwe|tsauni
+🚟	reluwe mai rataya	rataya|reluwe
+🚠	motar sama na tsauni	gondola|kebur|tsauni
+🚡	hanyar mota ta sama	gondola|hanyar tram|kebur|ƙaramar mota|na sama
+🚢	jirgin ruwa	fasinja|jirgin ruwa na sauri
+🚣	mutum mai tuƙa jirgin ruwa	jirgin ruwa na sauri|jirgin ruwa na tuƙi
+🚣‍♀	mace mai tuƙa jirgin	jirgin ruwa na sauri|jirgin ruwa na tuƙi|mace
+🚣‍♂	namiji mai tuƙa jirgin ruwa	jirgin ruwa na sauri|jirgin ruwa na tuƙi|mutum
+🚤	jirgin ruwa mai sauri	jirgin ruwa na sauri
+🚥	wutar tarafik mai kwance	sigina|tarafik|wuta
+🚦	wutar tarafik mai tsaye	sigina|tarafik|wuta
+🚧	aikin gini	cikas
+🚨	wutar motar ’yan sanda	‘yan sanda|bikon|ƙaramar mota|mai juyawa|wuta
+🚩	tuta na alwatika	turke
+🚪	ƙofa	
+🚫	an hana	a’a|babu|haram|shiga
+🚬	sigari	shan taba
+🚭	ba a shan taba	a’a|an hana|babu|haram|shan taba
+🚮	alamar shara a cikin bola	kwandon shara|shara
+🚯	ba a zubar da shara	a’a|an hana|babu|haram|shara
+🚰	ruwan sha	mai sha|ruwa
+🚱	ruwa mara kyau	ba a iya sha|mara kyau|ruwa
+🚲	keke	
+🚳	an hana ma keke	a’a|an hana|babu|babur|haram|keke
+🚴	mutum mai tuƙa keke	keke|mai hawan keke|tuƙan babur
+🚴‍♀	mace mai tuƙan babur	hawan keke|keke|mace|mai hawan keke
+🚴‍♂	namiji mai tuƙan babur	hawan keke|keke|mai hawan keke|mutum
+🚵	mutum tuƙan babur a kan tsauni	babur|keke|mai hawan keke|tsauni
+🚵‍♀	mace tuƙan babur a kan tsauni	babur|keke|mace|mai hawan keke|mai tuƙan babur|tsauni
+🚵‍♂	namiji tuƙan babur a kan tsauni	babur|keke|mai hawan keke|mutum|tsauni
+🚶	mutum mai yin tafiya ƙafa	tafiya ƙafa|tafiyar nishaɗi|yin tafiya ƙafa
+🚶‍♀	mace mai yin tafiya ƙafa	mace|tafiya ƙafa|tafiyar nishaɗi
+🚶‍♂	namiji mai yin tafiya ƙafa	mutum|tafiya ƙafa|tafiyar nishaɗi
+🚷	an hana ma masu tafiya a ƙafa	a’a|an hana|babu|haram|mai taifya a ƙafa
+🚸	yara masu ƙetare hanya	ɗa|ƙetare|mai tafiya a ƙafa|tarafik
+🚹	ɗakin maza	bayan gida|makewayi|mutum|wc
+🚺	ɗakin mata	bayan gida|mace|makewayi|wc
+🚻	bayan gida	makewayi|WC
+🚼	alamar jariri	canzawa|jariri
+🚽	ban-ɗaki	
+🚾	tukunyar bahaya	bayan gida|mai rufewa|makewayi|ruwa|wc
+🚿	shawa	ruwa
+🛀	mutum mai yin wanka	baho|wanka
+🛁	baho	wanka
+🛂	mai duba fasfo	dubawa|fasfo
+🛃	kwastam	
+🛄	wajen ɗaukar kaya	kaya
+🛅	kaya da aka bari	kabad mai makulli|kaya
+🛋	kujerar kwance da fitila	fitila|hotal|kujerar kwance
+🛌	mutum a kan gado	barci|hotal
+🛍	jakukkuna sayayya	hotal|jaka|sayayya
+🛎	yaro mai taimaka baƙi ƙararrawa	hotal|ƙararrawa|yaro mai taimaka baƙi
+🛏	gado	barci|hotal
+🛐	wurin Ibada	addini|ibada
+🛑	alamar dakata	alama|dakata|na sura mai gefe takwas
+🛒	amalanke	kura|sayayya
+🛕	gidan ibanda na hindu	gidan ibada|hindu
+🛖	bukka	bukka mai tanti|gida|zagaye
+🛗	lif	ɗagawa|hau|samun dama
+🛜	hanyar iska	hanyar sadarwa|intanet|kwamfuta
+🛝	filin wasan motsa jiki	wasa|wurin nishaɗi
+🛞	taya	daʼira|juyawa
+🛟	balan-balan ceto na ruwa	aminci|ceto|mai ceton rai|shawagi
+🛠	gudana da sufana	guduma|kayan aiki|sufana
+🛡	garkuwa	makami
+🛢	gangar mai	ganga|mai
+🛣	hanyar mota	babbar hanya|hanya
+🛤	sawun reluwe	jirgin ƙasa|reluwe
+🛥	jirgin ruwa mai inji	jirgin ruwa na sauri
+🛩	ƙaramin jirgin sama	jirgin sama
+🛫	tasowar jirgin sama	jirgin sama|shigarwa|tasowa
+🛬	isarwar jirgin sama	isa|isarwa|jirgin sama|saukarwa
+🛰	kumbo	sarari
+🛳	jirgin ruwa na fasinja	fasinja|jirgin ruwa
+🛴	sukuta na ƙafa	na ƙafa
+🛵	sukuta na inji	inji|sukuta
+🛶	ƙaramin jirgin ruwa	jirgin ruwa mai sauri
+🛷	motar kaya kan ƙanƙara	jaka|siririya
+🛸	faranti mai tasowa	UFO
+🛹	allo mai taya	allo
+🛺	keken adaidaita-sahu	tuk tuk
+🛻	a-kori-kura	a kori kura|babbar mota
+🛼	takalmin taya	takalmi|taya
+🟠	daʼira ruwan lemo	daʼira|ruwan lemo
+🟡	daʼira rawaya	daʼira|rawaya
+🟢	daʼira kore	daʼira|kore
+🟣	daʼira launin shuni	daʼira|launin shuni
+🟤	daʼira ruwan ƙasa	daʼira|ruwan ƙasa
+🟥	jan murabbaʼi	jan|murabbaʼi
+🟦	shuɗi murabbaʼi	murabbaʼi|shuɗi
+🟧	ruwan lemo murabbaʼi	murabbaʼi|ruwan lemo
+🟨	rawaya murabbaʼi	murabbaʼi|rawaya
+🟩	koren murabbaʼi	kore|murabbaʼi
+🟪	ruwan shuni murabbaʼi	murabbaʼi|ruwan shuni
+🟫	ruwan ƙasa murabbaʼi	murabbaʼi|ruwan ƙasa
+🟰	alamar daidai mai nauyi	daidaito|lissafi
+🤌	tsuke yatsu	an finciko|baʼa|motsin hannu|tambaya|yatsu
+🤍	farar zuciya	farar|zuciya
+🤎	zuciya ƙasa-ƙasa	ƙasa-ƙasa|zuciya
+🤏	tsuke yatsu biyu	kaɗan
+🤐	fuskar baki mai zif	baki|fuska|zif
+🤑	fuska mai bakin-kuɗi	baki|fuska|kuɗi
+🤒	fuska mai tsinken awon zafin jiki	fuska|maras lafiya|rashin lafiya|tsinken awon zafin jiki
+🤓	fuska mai daƙiƙi	fuska|mai azanci|mai daƙiƙi
+🤔	fuska mai tunani	fuska|tunani
+🤕	fuska mai bandejin-kai	bandeji|ciwo|fuska|rauni
+🤖	fuskar Robot	dodo|fuska|robot
+🤗	fuska mai runguma	fuska|mai runguma|runguma
+🤘	alamar ƙaho	hannu|ƙaho|moriya|yatsa
+🤙	hannun kira ni	hannu|kira
+🤚	ɗagaggen bayan hannu	bayan hannu|ɗagagge
+🤛	dunƙulen hannu mai fuskanta hagu	dunƙulen hannu|ta hannun hagu
+🤜	dunƙulen hannu mai fuskanta dama	dunƙulen hannu|ta hannun dama
+🤝	musafiha	hannu|sha|taro|yarjejeniya
+🤞	haɗaɗɗun yatsu	haɗa|hannu|sa’a|yatsa
+🤟	nunin soyayya	hannu|ILY
+🤠	fuska mai hular kaboyi	fuska|hula|kaboyi|kaboyi na mace
+🤡	fuskar cali-cali	cali-cali|fuska
+🤢	fuska mai tashin zuciya	amai|fuska|mai tashin zuciya
+🤣	mirgina a daɓe da dariya	daɓe|dariya|fuska|mirgina
+🤤	fuska mai nuna ɓacin rai	fuska|nuna ɓacin rai
+🤥	fuska mai yin ƙarya	fuska|ƙarya|pinocchio
+🤦	mutum nunawa kunya	fushi|fuska|rashin imani|tafin hannu
+🤦‍♀	mace nunawa kunya	fushi|mace|rashin imani|tafin hannu na fuska
+🤦‍♂	namiji nunawa kunya	fushi|namiji|rashin imani|tafin hannu na fuska
+🤧	fuska mai yin atishawa	atishawa|fuska|geshundheit
+🤨	fuska tare da ɗagaggiyar gira	mai shakka|maras aminci
+🤩	buga-tauraro	fuska|idanu|tauraro|yin dariya har kunne
+🤪	fuska mai masifar so	babba|ido|ƙarami
+🤫	fuska mai shiru	mai shiru|shiru
+🤬	fuska tare da alamomi bisa baki	yin ashar
+🤭	fuska tare da hannu bisa baki	nunin baƙin ciki
+🤮	fuska yin amai	amai|maras lafiya
+🤯	kai mai bashewa	firgitacce
+🤰	mace mai ciki	ciki|mace
+🤱	shayarwa	jariri|jego|nono
+🤲	tafunan hannu a sama tare	addu’a
+🤳	hoton kanka	kyamara|waya
+🤴	ɗan sarki	
+🤵	mutum cikin kwat	ango|kwat|mutum
+🤵‍♀	mace da ta sa kayan baturai mai burgewa	kayan baturai mai burgewa|mace
+🤵‍♂	na mijin da ya sa kayan baturai mai burgewa	kayan mazan baturai mai burgewa|miji
+🤶	Matar Claus	claus|Kirsimati|Matar|shagalin biki|uwa
+🤷	mutum ɗaga kafaɗa	ɗaga kafaɗa|halin kurum|rashin sani|shakka
+🤷‍♀	mace ɗagawa kafaɗa	ɗaga kafaɗa|halin kurum|mace|rashin sani|shakka
+🤷‍♂	mutum ɗagawa kafaɗa	ɗaga kafaɗa|halin kurum|mutum|rashin sani|shakka
+🤸	mutum mai alkafura	alkafura|ayyukan motsa jiki|mutum alkafura
+🤸‍♀	mace tuƙan amalanke	amalanke|ayyukan motsa jiki|mace
+🤸‍♂	namiji tuƙan amalanke	amalanke|ayyukan motsa jiki|mutum
+🤹	mutum mai juyawa abu a sama	daidaita|iyawa|juyawa abu a sama|yawan ayyuka
+🤹‍♀	mace mai juyawa abu a sama	juyawa abu a sama|mace|yawan ayyuka
+🤹‍♂	mutum juyawa abu	juyawa abu a sama|mutum|yawan ayyuka
+🤺	mutum wasan zorro	mai wasan zorro|takobi|wasan zorro
+🤼	mutane masu kokawa	kokawa|mai kokawa
+🤼‍♀	mata masu kokawa	kokawa|mata
+🤼‍♂	maza masu kokawa	kokawa|maza
+🤽	mutum mai bugan wasan holo na ruwa	wasan holo
+🤽‍♀	mace mai bugan wasan holo na ruwa	mace|wasan hoto na ruwa
+🤽‍♂	namiji mai bugan wasan holo na ruwa	mutum|wasan holo na ruwa
+🤾	mutum mai bugan ƙwallon hannu	ƙwallo|ƙwallon hannu
+🤾‍♀	mace mai bugan ƙwallon hannu	ƙwallon hannu|mace
+🤾‍♂	namiji mai bugan ƙwallon hannu	ƙwallon hannu|mutum
+🤿	gilashin nutso	jannatin ruwa|nutso|shaƙatawa
+🥀	lanƙwasasshen fure	fure|lanƙwasasshe
+🥁	ganga	kiɗa|sandunan ganga
+🥂	gilasan giya masu yin amo	gilasai masu yin amo|gilashi|sha|yi shagali|yin amo
+🥃	gilashin tambular	gilashi|giya|giyar wiski|tambular
+🥄	cokali	kayan abinci
+🥅	ragar gol	gol|raga
+🥇	medal na farko	medal|na farko|zinari
+🥈	medal na biyu	azurfa|medal|na biyu
+🥉	medal na uku	medal|na uku|tagulla
+🥊	safar hannu na dambe	dambe|safar hannu
+🥋	rigar iyawar wasan faɗa	judo|karate|riga|taekwondo|yawar wasan faɗa
+🥌	dutsen wasan curling	dutse|wasa
+🥍	wasan lacrosse	bal|ƙwallo|sanda
+🥎	bal ta wasan kirket	kwallo|maras lokaci|safar hannu
+🥏	faifai na jifa	faifan jifa|na ƙarshe
+🥐	burodin croissant	abinci|abincin burodin croissant|burodi|na faransa
+🥑	abokado	abinci|ɗan itace
+🥒	kokwamba	abinci|ganye|mai daɗi
+🥓	naman alade	abinci|abincin safe|nama
+🥔	dankali	abinci|ganye
+🥕	karas	abinci|ganye
+🥖	burodin baguette	abinci|baguette|burodi|na faransa
+🥗	salak na ganye	abinci|ganyen|salak
+🥘	kwanon mara zurfi na abinci	abinci|kwanon tuya|mara zurfi|miyan casserole|paella
+🥙	cikakken burodi	abinci|burodi mai lebur|cikakke|falafel|kebab|wuta
+🥚	ƙwai	abinci|abincin safe
+🥛	gilashin madara	abinsha|gilashi|madara
+🥜	gyaɗa	ganye|kayan lambu|Vote abinci
+🥝	ɗan itacen kiwi	abinci|ɗan itace|kiwi
+🥞	fanke	abinci|abincin safe|crêpe|kek mai zafi|kek mai zafi fanke
+🥟	ƙaramar kwaɓaɓɓiyar fulawa	empanada|gyoza|jiaozi|pierogi|potsticker
+🥠	biskit na dukiya	duba
+🥡	akwatin abinci na fita waje	bokitin oyster
+🥢	sandunan cin abinci	hashi
+🥣	kwano tare da cokali	abincin safe|congee|hatsi
+🥤	kofi tare da tsinke	ruwan zaƙi|soda
+🥥	kwakwa	dabino|pina colada
+🥦	burokoli	kabeji na daji
+🥧	fai	cika|kayan fulawa
+🥨	biskit na pretzel	murɗaɗɗe
+🥩	yankan nama	naman shanu|yanka|yankan naman alade|yankan naman ɗan rago
+🥪	abincin sandwich	burodi
+🥫	abinci na gwangwani	gwangwani
+🥬	koren ganyayyaki	ganyen bok choy|kabeji|kale|latas
+🥭	mangoro	ɗan itace|na wurare masu zafi
+🥮	kek ɗin wata	biki|kaka|yuebing
+🥯	burodin bagel	burodin begel|cin abincin safe|gidan burodi
+🥰	fuska mai dariya da zukata	cikin soyayya|ƙauna|zukata
+🥱	fuska mai hamma	gaji|gundura|hamma
+🥲	fuska mai murmushi ɗauke da hawaye	godiya|hawaye|mai alfahari|murmushi|sami sauƙi|shafar
+🥳	fuska mai liyafa	biki|hula|liyafa|usur
+🥴	fuska mai kasala	buguwa|idanu mara kyau|jiri|matashin tukwici|tsuke baki
+🥵	fuska mai zafi	jar fuska|zafi|zafin bugu|zazzaɓi|zufa
+🥶	fuska mai sanyi	daskarewa|fuska mai shuɗi|icicles|sanyi
+🥷	shigar ninja	ɓoye|faɗa|mai faɗa|ninja
+🥸	sauya fuska	ɓuya|fuska|hanci|sake kama|tabarau
+🥹	fuska ido ya ciko	baƙin ciki|fushi|kuka|mai alfahari|tsayayya
+🥺	fuska mai roƙo	bara|idanun kwikuyo|neman fuska|rahama
+🥻	naɗin sari	sutura|tufafi
+🥼	rigar likita	gwaji|likita|masanin kimiyya
+🥽	tabarau na ido	iyo|kare ido|tabarau|walda
+🥾	takalmin yawo	jakar baya|takalmi|yawo|zango
+🥿	takalmi lebur	silifa|takalmin ballet|zamewa-kan
+🦀	ƙaguwa	falaki|Ƙaguwa
+🦁	zaki	falaki|fuskar zaki|Vote fuska|Zaki
+🦂	kunama	falaki|Kunama
+🦃	talo-talo	tsuntsu
+🦄	fuskar dabbar unicorn	dabbar unicorn|fuska
+🦅	mikiya	tsuntsu
+🦆	agwagwa	tsuntsu
+🦇	jemage	mai shan jini
+🦈	kifin shark	kifi
+🦉	mujiya	mai hikima|tsuntsu
+🦊	yanyawa	fuskar
+🦋	malam-buɗe-mana-littafi	kyakkyawa|ƙwaro
+🦌	barewa	
+🦍	birin gorilla	
+🦎	ƙadangare	ja jiki
+🦏	karkanda	
+🦐	jatanlande	abinci|kifi mai katantanwa|ƙarami
+🦑	jatan lande na turawa	abinci|molusc
+🦒	raƙumin dawa	ɗige-ɗige
+🦓	jakin dawa	ratsi
+🦔	dabbar hedgehog	mai tsini
+🦕	dabbar sauropod	brontosaurus|dabbobin brachiosaurus|diplodocus|sauropod
+🦖	dabbar T-Rex	Tyrannosaurus Rex
+🦗	gyare	fara
+🦘	kangaru	joey|marsupial|Ostiraliya|tsalle
+🦙	raƙumin dajin llama	alpaca|guanaco|ulu|vicuna
+🦚	ɗawisu	kwalliya|ƙarin rana|taƙama|tsuntsu
+🦛	dorina	dorinar ruwa
+🦜	aku	ɗan fashin teku|magana|tsuntsu
+🦝	rakon	son sani|wawa
+🦞	ƙaguwar lobster	abincin teku|bisque|fika
+🦟	sauro	cuta|ƙwaro|ƙwayar cuta|zazzaɓi|zazzaɓin cizon sauro
+🦠	tsutsar microbe	kwayoyin cuta|ƙwayar cuta|tsutsar amoeba
+🦡	baja	bajar zuma|damu
+🦢	agwagwar ruwa	cygnet|mummunar agwagwa|tsuntsu
+🦣	giwa mai dogon haure	babba|da ulu|haure|ƙarewa
+🦤	agwagwar dodo	babba|ƙarewa|Mauritius
+🦥	dabba mai kasala	a hankali|kasala
+🦦	otta	kamun kifi|mai wasa
+🦧	babban biri	biri
+🦨	bodari	mai wari
+🦩	filamingo	mai taƙama|na wurare masu zafi
+🦪	oyesta	luʼu-luʼu|nutso
+🦫	dabbar beaver	dam
+🦬	gwanki	ɓauna|garke
+🦭	ayu	zakin teku
+🦮	karen jagora	jagora|makaho|samun dama
+🦯	farar sanda	makaho|samun dama
+🦰	jan gashi	citta|jan kai
+🦱	gashi mai laushi	afuro|mai laushi|naɗe gashi
+🦲	sanƙo	aske|babu gashi|jiyyar cutar sankara|mara gashi
+🦳	farin gashi	fari|gashi|launin toka|tsoho
+🦴	ƙashi	ƙwarangwal
+🦵	ƙafa	harbi|ƙashin ƙafa
+🦶	tafin ƙafa	harbi|tattaka
+🦷	haƙuri	haƙori|likitan haƙori
+🦸	jarumi	gwarzo|jaruma|ƙarfi|mai kyau
+🦸‍♀	jaruma	abu mai kyau|babban karfi|jaruma ta mace|jarumi|na mace
+🦸‍♂	babban jarumin namiji	abu mai kyau|babban iko|jarumi|na miji
+🦹	jarumi cikin zane	jurumi cikin zane|ƙarfi|mai laifi|mugunta|sharri
+🦹‍♀	muguwar mace	babban iko|babban muguwar mace|mai laifi|mugun abu|mugunta|na mace
+🦹‍♂	mugun namiji	babban iko|mai laifi|mugu|mugun abu|na miji
+🦺	falmaran ta kariya	falmaran|gaggawa|kariya
+🦻	kunne da kayan ji	samun dama|wahalar ji
+🦼	keken hannu mai inji	samun dama
+🦽	keken hannu	samun dama
+🦾	hannu na inji	hannun inji|samun dama
+🦿	ƙafar inji	roba|samun dama
+🧀	mayankin cuku	cuku
+🧁	kek na kofi	gidan burodi|mai zaƙi
+🧂	gishiri	ɗanɗano|shaker
+🧃	lemon kwali	bambaro|kwali|lemo|mai daɗi|ruwan ʼyaʼyan itace
+🧄	tafarnuwa	ɗanɗano
+🧅	albasa	ɗanɗano
+🧆	dunƙulen falafel	kaji|nama
+🧇	waina	abincin safe|ayan|mara yanke shawara
+🧈	bota	na shanu
+🧉	kofin sha	kofi|sha
+🧊	ƙankara	ƙanƙara|sanyi|tsibirin ƙanƙara
+🧋	shayi mai kumfa	kumfa|luʼu-luʼu|madara|shayi
+🧌	mutum na zane	dodo|labarin aljana|tatsuniya
+🧍	mutum a tsaye	tsaya|tsaye
+🧍‍♀	mace mai tsayuwa	mace|tsayuwa
+🧍‍♂	miji mai tsaye	na miji|tsayuwa
+🧎	mutum a durƙushe	durƙusa|durƙushe
+🧏	kurma	ji|kunne|samun dama
+🧏‍♀	kurman mace	kurma|na mace
+🧏‍♂	namijin kurma	kurma|na miji
+🧐	fuska tare da tabarau mai ido ɗaya	mai cunkusa
+🧑	babba	jinsi da ba a tantance ba|mara jinsi|mutum
+🧑‍⚕	mai aikin asibiti	kula da lafiyan jiki|likita|mai warkewa|maʼaikaciyar jinya
+🧑‍⚖	hukunci	maʼauni|yankin hukunci
+🧑‍✈	mai tuka jirgi	jirgi
+🧑‍🌾	manomi	filin kiwon shanu|mai lambu
+🧑‍🍳	mai dafuwa	
+🧑‍🍼	mutum mai ba jariri abinci	ba da abinci|ba da nono|jariri|mutum
+🧑‍🎄	father Christmas	father Chrismas|kirisimati|maganan kirisimati
+🧑‍🎓	ɗalibi	dalibi|wanda ya kammala karatun digiri
+🧑‍🎤	mawaƙi	mai bada dariya|mai kwaikwayo|mai waka|sautin karfe|tauraro
+🧑‍🎨	mai zane	teburin aikin mai zane
+🧑‍🏫	mallami	ferfesa|mai ba da umurni|malami
+🧑‍🏭	mai aikin masanaʼanta	hadawa|mai aiki|masanaʼantu|masanaʼnta
+🧑‍💻	masanin fasaha	mai haɓakawa|mai ƙirƙira|mai tsarin komfuta|tsarin aikin kwamfuta
+🧑‍💼	mai aikin ofishi	aikin kamfani|kasuwanci|mai sarrafa gida|manaja
+🧑‍🔧	mai gyaran mota	mai gyaran pumpo|mai gyaran wuta|mai kasuwanci
+🧑‍🔬	masanin kimiyya	injiniya|masanin hallitu|masanin kimiyan lissafi
+🧑‍🚀	dan sama jannati	roka
+🧑‍🚒	maʼaikacin kashe gobara	motar kashe gobara
+🧑‍🤝‍🧑	mutane masu rikon hannaye	hannu|mace da miji|mutum|riko|rikon hannu
+🧑‍🦯	mutum mai farin bulala	makanci|mutum mai farin kara|samun wuri
+🧑‍🦰	babba: jan gashi	babba|jan gashi|jinsi da ba a tantance ba|mara jinsi|mutum
+🧑‍🦱	babba: gashi mai laushi	babba|gashi mai laushi|jinsi da ba a tantance ba|mara jinsi|mutum
+🧑‍🦲	babba: sanƙo	babba|jinsi da ba a tantance ba|mara jinsi|mutum|sanƙo
+🧑‍🦳	babba: farin gashi	babba|farin gashi|jinsi da ba a tantance ba|mara jinsi|mutum
+🧑‍🦼	mutum cikin kujeran gurgu	kujeran gurgu|samun hanya
+🧑‍🦽	mutum cikin motan gurgu wanda ke bukatan tuki da hannu	kujeran guragu|mutum a cikin motan guragu da ke bukatan tuki|samun hanya
+🧑‍🧑‍🧒	iyali: manya, manya, yara	iyali: manya|manya|yara
+🧑‍🧑‍🧒‍🧒	iyali: manya, manya, yara, yara	iyali: manya|manya|yara
+🧑‍🧒	iyali: manya, yara	iyali: manya|yara
+🧑‍🧒‍🧒	iyali: manya, yara, yara	iyali: manya|yara
+🧒	ɗa	ƙarami|mara danganta ga jinsi
+🧓	babba mafi tsufa	babba|jinsi da ba a fayyace ba|mara danganta ga jinsi|tsoho
+🧔	mutumi mai gemu	gemu
+🧔‍♀	mace:gemu	gemu|mace|mace: gemu
+🧔‍♂	na miji: gemu	gemu|na miji
+🧕	mace da ta saka ɗankwali	ɗankwali|ɗankwalin ‘yar Yahuda|hijabi|mantilla
+🧖	mutum a cikin ɗakin surace	ɗakin surace|sauna
+🧖‍♀	mace a cikin ɗakin surace	ɗakin surace|sauna
+🧖‍♂	namiji a cikin ɗakin surace	ɗakin surace|sauna
+🧗	mutum mai hawa	mai hawa
+🧗‍♀	mace mai hawa	mai hawa
+🧗‍♂	namiji mai hawa	mai hawa
+🧘	mutum a wurin furen lotus	tsokaci|yoga
+🧘‍♀	mace a wurin furen lotus	tsokaci|yoga
+🧘‍♂	namiji a wurin furen lotus	tsokaci|yoga
+🧙	mai dabo	maye|mayya
+🧙‍♀	mace mai dabo	mayya
+🧙‍♂	mutum mai dabo	maye
+🧚	aljana	Oberon|Puck|Titania
+🧚‍♀	mace aljana	Titania
+🧚‍♂	mutum aljani	Oberon|Puck
+🧛	mai shan jini	Dracula|mara mutuwa
+🧛‍♀	mace mai shan jini	mara mutuwa
+🧛‍♂	mutum mai shan jini	Dracula|mara mutuwa
+🧜	aljanun ruwa	aljanar ruwa|aljanin ruwa|babbar aljanar ruwa
+🧜‍♀	aljanar ruwa	babbar aljanar ruwa
+🧜‍♂	aljanin ruwa	Triton
+🧝	jinsiri	abin dabo
+🧝‍♀	jinsiri na mace	abin dabo
+🧝‍♂	jinsiri namiji	abin dabo
+🧞	aljanin larabawa	aljani
+🧞‍♀	aljanin larabawa na mace	aljani
+🧞‍♂	aljanin larabawa namiji	aljani
+🧟	gaya mai rai	gaya mai motsi|mara mutuwa
+🧟‍♀	gaya mai rai na mace	gaya mai motsi|mara mutuwa
+🧟‍♂	gaya mai rai namiji	gaya mai motsi|mara mutuwa
+🧠	ƙwaƙwalwa	mai azanci
+🧡	zuciyar na ruwan goro	ruwan goro
+🧢	hula mai baki	hular wasan baseball
+🧣	ɗankwali	wuya
+🧤	safar hannu	hannu
+🧥	kwat	jakiti
+🧦	safa	
+🧧	jar ambulan	fatan alheri|ganin lai|hongbao|kuɗi|kyauta
+🧨	mai ƙyalƙyalin wuta	mai fashewa|wasan wuta
+🧩	wasa mai wuyar warwara	bada haske|haɗa juna|wasa mai wuyar warwarewa|yanki|zarto
+🧪	bututun gwaji	gwaji|ilmin sunadarai|kimiyya|mai ilmin haɗa magani|wurin gwaji
+🧫	tasar petri	alʼada|ilmin halitta|ƙwayoyin cuta|masanin ilmin halitta|wurin gwaji
+🧬	dna	juyin halitta|ƙwayar halitta|ƙwayoyin|masanin ilmin halitta|rayuwa
+🧭	kamfas	fuskantarwa|kewayawa|maganaɗisu
+🧮	abakus	lissafi
+🧯	tokar kashe gobara	bugu|kashewa|wuta
+🧰	akwatin kayan aiki	kayan aiki|ƙirji|makaniki
+🧱	bulo	bango|bulalluka|laka|turmi
+🧲	maganaɗisu	jawowa|kofaton ƙafa|mai maganaɗisu
+🧳	kaya	shiryawa|tafiya
+🧴	kwalbar man shafawa	mai sa danshin fata|man hasken rana|man shafawa|shamfu
+🧵	zare	allura|ɗinki|kirtani|kwalliya
+🧶	ƙwallon zare	ƙwallo|ƙwanƙwasa|saƙa
+🧷	fil na kariya	kyallen jariri|punk rock
+🧸	tunkun wasa	buga wasa|cushe|ƙari|ʼyartsana
+🧹	tsintsiya	mayya|shara|tsabtacewa
+🧺	kwando	aikin gona|fikinik|wanki
+🧻	kwakwaron takarda	kwarkwaron takarda|takardar banɗaki|tawul ɗin takarda
+🧼	sabulu	leda|mazubin sabulu|sanda|tsabtacewa|wanka
+🧽	soso	mamaye|soso mai kaushi|tsabtacewa
+🧾	rasit	ajiyar kuɗi|hujja|lissafin kuɗi|shaida
+🧿	layar nazar	dutsen ado|ido mara kyau|laya|magani|nazar
+🩰	takalam rawar ballet	rawa|rawar ballet|takalman rawar ballet
+🩱	rigar ninƙaya-guda	rigar wanka
+🩲	ɗan diras	rigar ninƙaya|rigar wanka|yanki ɗaya|ʼyan ciki
+🩳	gajeren wando	rigar wanka|wando|ʼyan ciki
+🩴	sandal mai maɗauri	sandal|sandal na bakin teku|sandaloli|sandaloli masu maɗauri|zori
+🩵	zuciya shuɗiya mai haske	shayi|shuɗi mai haske|shuɗi-shuɗi|zuciya
+🩶	zuciya ruwan toka	allo|azurfa|ruwan toka|zuciya
+🩷	zuciya ruwan hoda	kamar|kyau|ruwan hoda|soyayya|zuciya
+🩸	ɗigon jini	gudummawar jini|jinin haila|magani|rauni|zub da jini
+🩹	bandeji na liƙawa	bandeji
+🩺	maʼunin likita	likita|magani|maʼaunin lilkita|zuciya
+🩻	hoton x-ray	ƙasusuwa|ƙwarangwal|likita
+🩼	sandar guragu	kara|nakasa|sanda|zafi
+🪀	zaren yo-yo	canzawa|ʼyartsana
+🪁	fiffiluwa	fifiluwa|kaya
+🪂	laimar jirgi	parasail|rataya-gudu|saukowa daga sararin sama
+🪃	majefi	komabaya|Ostiraliya|sake dawowa
+🪄	sandan sihiri	matsafi|mayya|sihiri
+🪅	pinata	biki|liyafa
+🪆	ʼyartsana mai sheƙa	rasha|sheƙa|ʼyartsana
+🪇	kacau-kacau	buga|girgiza|kayan aiki|waƙa
+🪈	sarewa	bututu|mabushi|rikoda|waƙa
+🪐	duniya mai zobe	satun|saturnayin
+🪑	kujera	wurin zama|zauna
+🪒	reza	aski|kaifi
+🪓	gatari	itace|ƙaramin gatari|sara|tsaga
+🪔	fitilar diya	diya|fitila|mai
+🪕	gurmin banjo	gurmi|kiɗa
+🪖	hular-kwano	jarumi|soja|soji
+🪗	akodiyon	akwatin matsawa|shagali
+🪘	doguwar ganga	conga|ganga|kaɗa|rauji
+🪙	tsabar kuɗi	azurfa|kuɗi|ƙarfe|taska|zinariya
+🪚	zarton kafinta	kafinta|katako|kayan aiki|zarto
+🪛	sukurudireba	kayan aiki|sukuru
+🪜	tsani	hau|mataki
+🪝	ƙugiya	kama|kwana|sandar kiwo|tarko|wurin sayarwa
+🪞	madubi	gani|mai nunawa|speculum
+🪟	taga	bayyane|buɗewa|duba|firam|iska mai kyau
+🪠	mazuƙin-ruwa	bayan gida|mai gyaran ruwa|mai liƙawa|tsotsa
+🪡	allurar ɗinki	allura|ɗinkawa|ɗinki|faci|kwalliya|sutura
+🪢	ƙulli	igiya|karkata|ƙulla|ruɗani
+🪣	bokiti	bokitin|guga|tulu|vat
+🪤	tarkon ɓera	koto|tarko
+🪥	burushin haƙori	burushi|gidan wanka|goge|haƙora|haƙori|tsafta
+🪦	dutsen rubutun kan kabari	dutsen kabar|kabari|maƙabarta
+🪧	alamar maƙalawa	alama|katako|zanga-zanga
+🪨	dutse	mai ƙwari|nauyi
+🪩	ƙwallon madubi	disko|ƙyalƙyali|liyafa
+🪪	katin shaida	ID|lasisi|takardun shaidarka|tsaro
+🪫	batir ya yi sanyi	lantarki|wuta ƙasa
+🪬	alamar hamsa	Fatima|hannu|kariya|laya|Maryam|Maryamu
+🪭	mafici mai naɗewa	fanka|jin kunya|maficin rawa|sanyaya|zafi|zagi
+🪮	matajin gashi	gashi|kum|mataji|Tara gashhi
+🪯	khanda	addini|Sikh
+🪰	ƙuda	cuta|ƙwaro|ruɓewa|tsutsa
+🪱	tsutsa	gwazarma|kaska|tana
+🪲	buzuzu	ƙwari|ƙwaro
+🪳	kyankyaso	ƙwari|ƙwaro
+🪴	tsire-tsire na tukunya	ciyarwa|gida|girma|gundura|mara amfani|shuka
+🪵	itace	gungume|katako
+🪶	gashin tsuntsu	haske|jirgin sama|tsuntsu
+🪷	magarya	Addinin Hindu|Buddha|fure|Indiya|tsarki|Vietnam
+🪸	ciyawa	ciyawar|teku
+🪹	sheƙar da ba komai	yin sheƙa
+🪺	sheƙa mai ƙwai	yin sheƙa
+🪻	hayasin	bluebonnet|fure|labenda|lufin|sinafdiragon
+🪼	jelisih	dabba marar ƙashi|jeli|ƙone|mai harbi|teku|uwa
+🪽	fuffuke	hikayar mafari|jirgin sama|na malaʼika|tsuntsu|yawo
+🪿	gis	kowa|tsuntsu|wauta
+🫀	surar zuciya	bugun jini|gaɓoɓi|ilimin zuciya|na sura|zuciya
+🫁	huhu	gaɓoɓi|numfasarwa|numfashi|shaƙar iska|tsarin numfashi
+🫂	mutane na runguma	ban kwana|godiya|runguma|sannu
+🫃	namiji mai ciki	cika|ciki|kumbura|mai ciki
+🫄	mutum mai ciki	cika|ciki|kumbura|mai ciki
+🫅	mutum mai kambi	daraja|masarauta|mulki|sarauta
+🫎	karakanda	dabba|dabbobi masu shayarwa|karkand|tururuwa
+🫏	jaki	alfadara|buro|dabba|dabbobi masu shayarwa|kasa|mai taurin kai
+🫐	buluberi	beri|bilberi|buluberis|shuɗi
+🫑	koren tattasai	barkono|kayan lambu|tattasai
+🫒	zaitun	abinci
+🫓	kewayayyen burodi	arepa|lavash|naan|pita
+🫔	biredin tamale	na mexico|nannaɗaɗɗe
+🫕	narkakken cuku	cakulan|cuku|narke|Swiss|tukunya
+🫖	butar shayi	sha|shayi|tukunya
+🫗	zuba ruwa	fanko|gilashi|sha|zubewa
+🫘	wake	abinci|jan wake|ƙoda
+🫙	kurtu	akwati|ɗanɗano|fanko|miya|shago
+🫚	saiwar citta	giya|kayan ƙanshi|saiwa
+🫛	koren wake na fis	karen|kayan lambu|koren wake|legume|wake|wake na fis
+🫠	fuska narke	ɓace|narke|ruwa
+🫡	fuska mai sarawa	eh|rana|sarawa|sojoji|to
+🫢	fuska da buɗe idanu da miƙa baki	kunya|mamaki|rashin yarda|tsorata|tsoro
+🫣	fuska tare da leƙo ido ɗaya	kame|leƙa ido ɗaya|leƙe|zura ido
+🫤	fuska mai karkataccen baki	mai shakka|meh|rashin jin daɗi|rashin tabbas
+🫥	kewaye da ɗige fuska	baƙin ciki|ɓace|ɓoye|ganuwa|mai gabatarwa
+🫦	ciza leɓe	damu|damuwa|juyayi|kwarkwasa|mara daɗi|tsoro
+🫧	kumfa	bugu|ƙarƙashin ruwa|sabulu|tsafta
+🫨	girgiza fuska	fuska|gigice|girgiza|girgizar ƙasa
+🫰	hannu da yatsa da babban yatsa a kewaye	karye|kuɗi|soyayya|tsada|zuciya
+🫱	hannun dama gaba	dama|dama gaba|hannu
+🫲	hannun hagu gaba	hagu|hagu gaba|hannu
+🫳	tafin hannu ƙasa	ihu|sallama|sauke
+🫴	tafin hannu sama	kama|kwalliya|tayi|zo
+🫵	yatsa yana nuna mai kallo	ka|nuna
+🫶	hannayen zuciya	soyayya
+🫷	hannun yana turawa hagu	hagu|jira|kin|tafawa|tsaya|tura
+🫸	hannu yana turawa dama	jira|ƙi|tafawa|tsaya|tura|zuwa
