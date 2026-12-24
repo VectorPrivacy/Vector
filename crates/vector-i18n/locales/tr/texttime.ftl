@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] { $count } gün önce
    *[other] { $count } gün önce
 }
+time-ago-weeks = { $count ->
+    [one] { $count } hafta önce
+   *[other] { $count } hafta önce
+}
 time-ago-months = { $count ->
     [one] { $count } ay önce
    *[other] { $count } ay önce
@@ -60,9 +64,9 @@ time-date-at-zone = { $date } { $time } { $zone }
 time-picker-title = Saat
 time-picker-hint = Şunları dene: “tomorrow 5pm”, “next monday”, “dec 25” veya “in 2 hours”
 time-style-countdown = Geri sayım
-time-style-since = Geçen süre
+time-style-since = Üzerinden geçen süre
 time-style-time = Saat
 time-style-date = Tarih
 time-style-date-time = Tarih ve saat
-time-suggest-countdown = Geri sayıma çevir: { $when }
-time-suggest-local = Herkesin saatinde göster: { $when }
+time-suggest-countdown = Geri sayım yap: { $when }
+time-suggest-local = Herkese kendi saatinde göster: { $when }

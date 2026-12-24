@@ -1,9 +1,9 @@
 ### tr: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector bu sunucuya son zamanlarda ulaşamadı. Sunucu yanıt verene kadar yüklemeler başka yere yönlendirilir.
-server-notice-maxed = Bu sunucudaki bir kota doldu. Kota boşalana kadar yüklemeler başka yere yönlendirilir.
-server-notice-no-access = Bu sunucu hesabından yükleme kabul etmiyor.
-server-notice-disabled = Devre dışı — yüklemeler buraya yönlendirilmez.
+server-notice-offline = Vector son zamanlarda bu sunucuya ulaşamadı. Yeniden yanıt verene kadar dosyaların başka sunuculara yüklenir.
+server-notice-maxed = Bu sunucudaki kullanım hakkın doldu. Yenilenene kadar dosyaların başka sunuculara yüklenir.
+server-notice-no-access = Bu sunucu hesabından dosya kabul etmiyor.
+server-notice-disabled = Kapalı, buraya dosya yüklenmez.
 server-remove = Kaldır
 server-add-failed = Sunucu eklenemedi
 server-disable = Devre dışı bırak
@@ -23,7 +23,7 @@ server-speed-of-last = { $count ->
    *[other] Son { $count } yüklemenin hızı
 }
 server-meter-of = / { $size }
-server-accepts-up-to = { $size } boyutuna kadar dosya kabul eder.
+server-accepts-up-to = En fazla { $size } boyutunda dosya kabul eder.
 server-no-access = Erişim yok
 server-member = Üye
 server-your-plan = Planın
@@ -34,22 +34,22 @@ server-files = { $count ->
    *[other] { $count } dosya
 }
 server-today = Bugün
-server-resets = 00:00 UTC'de sıfırlanır
-server-caps-title = Öğrendiklerimiz
-server-caps-blurb = Bu sunucu neyi kabul ettiğini söylemiyor; bu yüzden Vector sen gönderdikçe öğrenir: her türden kabul ettiği en büyük dosya ve reddettiği türler. Yüklemeler otomatik olarak en uygun sunucuya yönlendirilir.
+server-resets = 00:00 UTC'de yenilenir
+server-caps-title = Şimdiye kadar öğrendiklerimiz
+server-caps-blurb = Bu sunucu neleri kabul ettiğini söylemiyor. Vector sen dosya gönderdikçe öğreniyor: her türden kabul ettiği en büyük dosya ve reddettiği türler. Dosyaların otomatik olarak en uygun sunucuya yüklenir.
 server-caps-loading = Yükleniyor…
-server-caps-error = Yetenek verileri yüklenemedi.
-server-caps-none = Henüz yetenek verisi yok. Vector, dosya gönderdikçe her sunucunun dosya türü ve boyut sınırlarını öğrenir.
-server-caps-accepts = Kabul eder
-server-caps-limited = Boyut sınırlı
-server-caps-rejects = Reddeder
+server-caps-error = Sunucu bilgileri yüklenemedi.
+server-caps-none = Henüz bilgi yok. Vector, sen dosya gönderdikçe her sunucunun dosya türü ve boyut sınırlarını öğrenir.
+server-caps-accepts = Kabul ediyor
+server-caps-limited = Boyut sınırı var
+server-caps-rejects = Reddediyor
 server-cap-encrypted = Şifreli
     .tip = Şifreli sohbet verisiyle denendi
 server-cap-public = Herkese açık
-    .tip = Herkese açık yüklemelerle denendi (avatar, afiş vb.)
-server-cap-max = en çok { $size }
-server-cap-rejects-from = ≥ { $size } reddeder
+    .tip = Herkese açık yüklemelerle denendi (profil resmi, afiş vb.)
+server-cap-max = en fazla { $size }
+server-cap-rejects-from = { $size } ve üzerini reddediyor
 
-server-exists = Sunucu zaten var
+server-exists = Bu sunucu zaten ekli
 server-not-found = Sunucu bulunamadı
-server-is-default = Varsayılan sunucu özel sunucu olarak eklenemez
+server-is-default = Varsayılan bir sunucu özel sunucu olarak eklenemez
