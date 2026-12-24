@@ -38,7 +38,7 @@ MAIN = {
 FIRST = ["GPUI (Zed Industries)", "FFmpeg"]
 RENAME = {"vector-jpeg": "jpeg-decoder"}
 # Patched MPL crates: the source this build uses is Vector's copy.
-SOURCES = {"fxtranslate": "https://github.com/VectorPrivacy/Vector/tree/gpui/crates/vector-translate/vendor/fxtranslate"}
+SOURCES = {"fxtranslate": "https://github.com/VectorPrivacy/Vector/tree/master/crates/vector-translate/vendor/fxtranslate"}
 
 KINDS = [
     ("Apache-2.0", r"Apache License"),
