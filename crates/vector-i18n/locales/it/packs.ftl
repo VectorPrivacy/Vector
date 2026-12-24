@@ -13,6 +13,8 @@ packs-full-hint = Rimuovi prima un pacchetto.
 packs-name-placeholder = Nome del pacchetto
 packs-save = Salva pacchetto
 packs-upload = Carica emoji
+packs-upload-drop = oppure trascina file, una cartella o uno zip
+packs-upload-many = scegline diversi, o uno zip
 packs-upload-full = Raggiunto il massimo di { $max }
 packs-icon-gone = L'icona di questo pacchetto non è più disponibile (potrebbe essere stata eliminata).
 packs-emoji-gone = Questa emoji non è più disponibile (potrebbe essere stata eliminata).
@@ -102,3 +104,38 @@ packs-file-too-large = Il file è di { $size } KB, il massimo è { $max } KB.
 packs-file-empty = Il file è vuoto.
 packs-no-media-servers = Nessun server Blossom configurato.
 packs-needs-emoji = Un pacchetto richiede almeno un'emoji.
+packs-import-title = Importa emoji
+packs-import-reading = Lettura delle immagini…
+packs-import-count = Scelte: { $count } · Posti liberi: { $room }
+packs-import-fill = Riempi il quadrato
+packs-import-keep = Mantieni inquadratura
+packs-import-upload = Carica { $count } emoji
+packs-import-over = { $over } emoji di troppo per questo pacchetto.
+packs-import-trim = Escludi quelle in più
+packs-import-skipped = { $count ->
+    [one] Saltato { $count } file che non è un'immagine.
+   *[other] Saltati { $count } file che non sono immagini.
+}
+packs-import-cut = Sono state prese solo le prime { $max } immagini.
+packs-import-bad-zip = Uno zip non si apre oppure è troppo grande.
+packs-import-empty = Lì non ci sono immagini.
+packs-import-hint = Seleziona un'emoji per rinominarla o ritagliarla.
+packs-import-crop = Ritaglia
+packs-import-uncrop = Annulla ritaglio
+packs-import-remove = Rimuovi
+packs-import-renamed = Quel nome era già preso, quindi è stato aggiunto un numero.
+packs-import-wide = È molto larga o alta, quindi potrebbe apparire piccola.
+packs-import-duplicate = Due emoji non possono avere lo stesso nome.
+packs-import-unreadable = Impossibile leggere questa immagine.
+packs-import-too-large = Questa immagine è troppo grande.
+packs-import-too-long = Questa animazione ha troppi fotogrammi.
+packs-import-too-big = Supera ancora i 256 KB anche ridotta. Prova a ritagliarla.
+packs-import-left-out = { $count ->
+    [one] { $count } immagine non si può usare e verrà esclusa.
+   *[other] { $count } immagini non si possono usare e verranno escluse.
+}
+packs-retry = { $count ->
+    [one] Riprova { $count } caricamento
+   *[other] Riprova { $count } caricamenti
+}
+packs-upload-partial = { $failed } emoji su { $total } non sono state caricate. Il resto è salvato qui: riprova per completare il pacchetto.

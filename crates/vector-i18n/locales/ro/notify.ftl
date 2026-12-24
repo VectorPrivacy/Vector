@@ -16,7 +16,7 @@ notify-unavailable = Setările de notificări nu sunt disponibile
 
 notify-level-all = Toate mesajele
 
-notify-level-mentions = Menționează
+notify-level-mentions = Mențiuni
 
 notify-level-nothing = Nimic
 

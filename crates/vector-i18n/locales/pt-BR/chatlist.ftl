@@ -36,7 +36,7 @@ chats-preview-payment = Enviou um pagamento PIVX
 # $kind is a file type's name, like "Picture" or "PDF Document".
 chats-preview-sent = Enviou: { $kind }
 # Stands in for a community invite link.
-chats-preview-invite = Convite de comunidade
+chats-preview-invite = Convite para comunidade
 # The last message was yours.
 chats-preview-mine = Você: { $body }
 

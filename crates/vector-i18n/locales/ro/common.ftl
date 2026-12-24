@@ -34,7 +34,7 @@ copied-link = Link copiat
 
 copied-clipboard = Copiat în clipboard
 
-copied-app-link = Link de aplicație copiat
+copied-app-link = Link aplicație copiat
 
 copy-link = Copiază linkul
 

@@ -10,6 +10,7 @@ dialog-close = Fechar
 dialog-open = Abrir
 dialog-rename = Renomear
 dialog-save = Salvar
+dialog-shift-skip = Dica: segure Shift ao clicar para pular esta confirmação.
 
 ## The window's title bar
 
@@ -124,4 +125,7 @@ community-unnamed = Comunidade
 picker-filter-images = Imagens
 picker-filter-image = Imagem
 picker-filter-audio = Arquivos de áudio
+picker-filter-program = Programas
 picker-filter-files = Arquivos
+select-search = Pesquisar
+select-no-match = Nenhum resultado

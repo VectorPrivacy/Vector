@@ -18,8 +18,8 @@ channel-name = Nome do canal
 channel-category-name = Nome da categoria
 channel-duplicate-note = As mesmas definições e permissões, um histórico novo.
 channel-private = Canal privado
-channel-private-text = Só os membros e os cargos que admitir o podem ver.
-channel-private-voice = Só os membros e os cargos que admitir podem entrar nele.
+channel-private-text = Só os membros e cargos que deixar entrar o podem ver
+channel-private-voice = Só os membros e cargos que deixar entrar podem juntar-se
 
 channel-placeholder-category = Nova categoria
 channel-placeholder-voice = Sala de convívio

@@ -62,9 +62,9 @@ system-pins-modified = { $count ->
    *[other] <b>{ $name }</b> a modificat mesajele fixate de { $count } de ori
 }
 
-system-timer-set = <b>{ $name }</b> a setat cronometrul de autodestrugere la { $duration }
+system-timer-set = <b>{ $name }</b> a setat cronometrul de autodistrugere la { $duration }
 
-system-timer-off = <b>{ $name }</b> a oprit cronometrul de autodestrugere
+system-timer-off = <b>{ $name }</b> a oprit cronometrul de autodistrugere
 
 system-via-tip = Linkul de invitație al lui { $name }
 
@@ -148,7 +148,7 @@ chat-call = Apelează
 
 chat-options = Opțiuni conversație
 
-chat-menu-self-destruct = Cronometru de autodestrugere
+chat-menu-self-destruct = Cronometru de autodistrugere
 
 chat-menu-auto-translate = Traducere automată
 

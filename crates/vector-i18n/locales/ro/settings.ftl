@@ -108,7 +108,7 @@ settings-toggle-ws-nav = Meniul principal
 
 settings-toggle-display-image-types = Afișează tipurile de imagine
 
-settings-toggle-chat-bg-enabled = Imagine de fundal
+settings-toggle-chat-bg-enabled = Fundal
 
 settings-toggle-emoticon-suggestions = Sugestii de emoticoane
 
@@ -118,7 +118,7 @@ settings-toggle-autocorrect = Autocorectare
 
 settings-toggle-send-on-enter = Trimite cu Enter
 
-settings-toggle-floating-player = Player flotant
+settings-toggle-floating-player = Player plutitor
 
 settings-toggle-cc-rail-hidden = Ascunde bara comunităților
 
@@ -256,7 +256,7 @@ settings-perf-models = Modele de voce și traducere
 
 settings-perf-models-soon = Eliberează repede
 
-settings-perf-models-default = Echilibrată
+settings-perf-models-default = Echilibrat
 
 settings-perf-models-later = Păstrează mai mult
 
@@ -318,7 +318,7 @@ settings-perf-copied = Raport copiat
 
 settings-title = Setări
 
-settings-search-none = Nicio potrivire
+settings-search-none = Niciun rezultat
 
 settings-copy-link = Copiază linkul
 
@@ -375,7 +375,7 @@ settings-storage-megabytes = { $count } MB
 
 settings-auto-download-limit = Limită de descărcare automată
 
-settings-video-quality = Calitate video
+settings-video-quality = Calitatea video
 
 settings-video-quality-small = Mică
 
@@ -383,7 +383,7 @@ settings-video-quality-balanced = Echilibrată
 
 settings-video-quality-high = Ridicată
 
-settings-video-quality-original = Original
+settings-video-quality-original = Originală
 
 settings-storage-decrypting = Se decriptează fișierele păstrate
 

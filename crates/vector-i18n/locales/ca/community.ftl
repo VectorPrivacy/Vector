@@ -64,7 +64,7 @@ community-move-failed = No s’ha pogut moure
 ## Obrir un enllaç directe
 
 go-broken = Aquest enllaç està trencat
-go-not-member = No ets en aquesta comunitat
+go-not-member = No formes part d’aquesta comunitat
 go-channel-unavailable = Aquest canal no és disponible per a tu
 go-message-deleted = Aquest missatge s’ha eliminat
 go-message-not-yet = Aquest missatge encara no és en aquest dispositiu

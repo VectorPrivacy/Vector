@@ -46,7 +46,7 @@ route-remove = Elimină
 
 route-find = Caută
 
-route-check = De verificat
+route-check = Verifică
 
 route-found-checked = Găsită și verificată. Salvează pentru a o folosi.
 

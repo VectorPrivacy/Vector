@@ -61,6 +61,10 @@ time-ago-days = { $count ->
     [many] há { $count } de dias
    *[other] há { $count } dias
 }
+time-ago-weeks = { $count ->
+    [one] há { $count } semana
+   *[other] há { $count } semanas
+}
 time-ago-months = { $count ->
     [0] há { $count } meses
     [one] há { $count } mês

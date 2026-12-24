@@ -2,7 +2,7 @@
 
 publish-title = Publică în App Store
 
-publish-title-edit = Editează pagina aplicației
+publish-title-edit = Editează pagina
 
 publish-lead = Toți cei de pe Vector o pot găsi și instala
 

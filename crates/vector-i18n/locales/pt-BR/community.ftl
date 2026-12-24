@@ -74,7 +74,7 @@ community-move-failed = Não foi possível movê-la
 ## Opening a go link
 
 go-broken = Esse link está quebrado
-go-not-member = Você não está nesta comunidade
+go-not-member = Você não faz parte desta comunidade
 go-channel-unavailable = Esse canal não está disponível para você
 go-message-deleted = Essa mensagem foi excluída
 go-message-not-yet = Essa mensagem ainda não está neste dispositivo
@@ -93,7 +93,7 @@ community-details-show = Mostrar detalhes
 # $count is how many members the community has.
 community-member-count = { $count ->
     [one] { $count } membro
-    [many] { $count } de Membros
+    [many] { $count } de membros
    *[other] { $count } membros
 }
 

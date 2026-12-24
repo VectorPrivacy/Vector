@@ -61,6 +61,14 @@ system-pins-modified = { $count ->
     [many] <b>{ $name }</b> modificou as mensagens fixadas { $count } de vezes
    *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
 }
+system-hide-title = { $count ->
+    [one] Ocultar esta mensagem do sistema?
+   *[other] Ocultar estas { $count } mensagens do sistema?
+}
+system-hide-text = { $count ->
+    [one] Oculta para sempre esta mensagem do sistema a toda a comunidade. Não é possível anular.
+   *[other] Oculta para sempre estas mensagens do sistema a toda a comunidade. Não é possível anular.
+}
 system-timer-set = <b>{ $name }</b> definiu o Temporizador de autodestruição para { $duration }
 system-timer-off = <b>{ $name }</b> desativou o Temporizador de autodestruição
 system-via-tip = Ligação de convite de { $name }
@@ -116,6 +124,8 @@ unblock-user-title = Desbloquear utilizador
 unblock-user-text = Tem a certeza de que quer desbloquear { $name }?
 request-accept-failed = Falha ao aceitar
 wallpaper-remove-failed = Papel de parede não removido
+self-destruct-share-failed = O Temporizador de autodestruição não mudou
+self-destruct-unshared = A mensagem mais recente de { $name } não está definida para desaparecer. A aplicação dessa pessoa pode ainda não partilhar o temporizador.
 wallpaper-processing = A processar imagem...
 wallpaper-bad-image = Não foi possível usar essa imagem
 wallpaper-edit-mode = O modo de edição está ativado.

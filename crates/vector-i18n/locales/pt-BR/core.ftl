@@ -32,7 +32,7 @@ core-upload-hit-internal-error = { $host } encontrou um erro interno.
 core-upload-refused-vector-upload-signature = { $host } recusou a assinatura de upload do Vector ({ $detail }).
 core-upload-having-trouble-http = { $host } está com problemas (HTTP { $status }).
 core-upload-request-failed-short = O envio falhou
-core-upload-cancelled = Upload cancelado
+core-upload-cancelled = Envio cancelado
 core-upload-stalled = Upload travado
 core-upload-stopped-accepting-file-mid = { $host } parou de aceitar o arquivo no meio do envio.
 core-upload-could-not-reached = Não foi possível conectar a { $host }.
@@ -85,6 +85,7 @@ core-call-already-call = Você já está em uma chamada
 core-call-no-incoming-call-accept = Não há nenhuma chamada tocando
 core-call-no-call = Sem chamada
 core-call-they-cannot-receive-video = Essa pessoa não pode receber vídeo
+core-call-their-vector-cannot-play = O Vector da outra pessoa não consegue reproduzir seu vídeo. Uma versão mais nova consegue.
 core-call-screen-recording-off-vector = A gravação de tela está desativada para o Vector nas configurações do sistema
 
 ## Voice channels in a community.
@@ -331,6 +332,7 @@ core-community-rescuing-stranded-members-requires = Para resgatar membros que fi
 core-community-rescue-requires-split-community = Esta comunidade não precisa de resgate (falta a chave de controle)
 core-community-dissolved-accepts-no-new = Esta comunidade foi dissolvida e não aceita mais ações de moderação
 core-community-hide-message-channel = Você não pode ocultar essa mensagem neste canal
+core-community-hide-system-channel = Você não pode ocultar mensagens do sistema neste canal
 core-community-only-owner-dissolve-community = Só o dono pode dissolver uma comunidade
 core-community-been-dissolved-cannot-founded = Esta comunidade foi dissolvida; as chaves não podem mais ser trocadas
 core-community-founding-requires-ban-permission = Para trocar as chaves da comunidade, você precisa da permissão Banir membros e de estar acima de todos os membros removidos
@@ -471,8 +473,8 @@ core-emoji-account-swapped-during-reorder = A conta foi trocada durante a reorde
 
 core-send-too-large-send-once = Grande demais para enviar: { $size } depois de criptografado; os relays aceitam no máximo 64 KB
 core-send-read-file = Não foi possível ler o arquivo: { $error }
-core-send-upload-failed = Falha no upload:
-core-send-upload-failed-error = Falha no upload: { $error }
+core-send-upload-failed = Falha no envio
+core-send-upload-failed-error = Falha no envio: { $error }
 core-send-no-relay-accepted-message = Nenhum relay aceitou a mensagem.
 core-send-failed-send-dm-after = Não foi possível enviar a DM após { $max } tentativas (nenhum relay aceitou)
 core-send-invalid-npub = npub inválida: { $error }

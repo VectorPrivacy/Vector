@@ -15,6 +15,10 @@ command-face = Aggiungi { $face } al messaggio
 command-coinflip = Lancia una moneta: testa o croce
 command-coinflip-heads = 🪙 Lancio della moneta: **Testa**
 command-coinflip-tails = 🪙 Lancio della moneta: **Croce**
+command-translate = Traduci il messaggio, poi modificalo prima di inviarlo
+command-translate-language = Una lingua o il suo codice, come “ja” o “tedesco”
+command-translate-text = Cosa tradurre
+command-translate-unknown = /translate: Vector non traduce in “{ $language }”
 
 ## Quando gli argomenti di un comando non vanno bene
 
@@ -38,5 +42,5 @@ command-loading-bots = { $count ->
 }
 command-finding-bots = Ricerca di bot…
 command-recent = Usati di recente
-command-checking-updates = Controllo degli aggiornamenti
+command-checking-updates = Ricerca di aggiornamenti...
 command-using = Uso di <b>{ $command }</b> con <bot>{ $bot }</bot>

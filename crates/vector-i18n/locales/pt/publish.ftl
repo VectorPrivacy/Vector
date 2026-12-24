@@ -1,7 +1,7 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
 publish-title = Publicar na App Store
-publish-title-edit = Editar ficha
+publish-title-edit = Editar página
 publish-lead = Todos no Vector podem encontrá-la e instalá-la
 publish-lead-edit = As alterações entram em vigor sem voltar a enviar a aplicação
 publish-optional = (opcional)

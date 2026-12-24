@@ -72,10 +72,11 @@ settings-group-auto-lock = Bloqueio automático
 settings-group-appearance = Aparência
 # The heading over the system tray rows (the menu bar on macOS).
 settings-group-tray = Bandeja do sistema
+settings-group-startup = Inicialização
 settings-theme = Tema
 
 settings-toggle-ws-nav = Menu principal
-settings-toggle-display-image-types = Exibir tipos de imagem
+settings-toggle-display-image-types = Mostrar tipos de imagem
 settings-toggle-chat-bg-enabled = Papel de parede
 settings-toggle-emoticon-suggestions = Sugestões de emoticons
 settings-toggle-time-suggestions = Sugestões de horário
@@ -103,6 +104,9 @@ settings-toggle-gallery = Mostrar na galeria
 settings-toggle-clock-decentralised = Relógio descentralizado
 settings-toggle-auto-lock-hidden = Bloquear ao ocultar
 settings-toggle-minimize-to-tray = Minimizar para a bandeja
+settings-toggle-open-at-startup = Abrir o Vector ao ligar o computador
+settings-open-at-startup-failed = Não foi possível alterar “Abrir o Vector ao ligar o computador”: { $error }
+settings-open-at-startup-no-folder = Não há pasta para guardar a entrada de inicialização
 # Picks how the tray icon looks.
 settings-tray-icon = Ícone da bandeja
 settings-tray-icon-mono = Monocromático
@@ -346,6 +350,7 @@ settings-private-keys-show = Mostrar
 settings-auto-lock = Bloquear após
 settings-auto-lock-off = Desativado
 settings-auto-lock-needs-encryption = Ative a criptografia local para usar o bloqueio automático: o Vector bloqueia e pede seu PIN ou senha.
+settings-no-keystore = Este sistema não tem chaveiro, então suas chaves ficam guardadas sem proteção. Um PIN as protege.
 settings-lock-now = Bloquear o Vector
 settings-lock-now-btn = Bloquear agora
 
@@ -506,6 +511,16 @@ settings-voice-delete-title = Excluir modelo?
 # $model is the model's name.
 settings-voice-delete-text = Tem certeza de que quer excluir o modelo "{ $model }"? Isso libera espaço em disco, mas você precisará baixá-lo de novo para usá-lo.
 settings-mic-test-stopped = O teste do microfone foi interrompido
+logout-unsecured-title = Você nunca fez backup desta conta
+logout-unsecured-text = Você não fez backup das suas chaves nem levou esta conta para outro dispositivo. <b>Se sair, vai perder o acesso a ela para sempre.</b> Não há como recuperar depois.
+logout-unsecured-backup = Fazer backup agora
+logout-unsecured-continue = Sair mesmo assim
+logout-hold-title = Sair do Vector?
+logout-hold-text-unsecured = Isso não pode ser desfeito. Suas chaves saem deste dispositivo e <b>nada fica salvo em outro lugar.</b>
+logout-hold-text = Você vai precisar do backup das suas chaves ou do seu outro dispositivo para voltar a esta conta.
+logout-hold-idle = Segure para sair
+logout-hold-left = Continue segurando… { $left }
+logout-hold-done = Saindo
 
 ## Installing an update in the app
 
@@ -555,3 +570,13 @@ settings-update-server-status = O servidor de atualização respondeu { $status 
 settings-update-manifest-large = Manifesto de atualização grande demais
 # $error is why.
 settings-update-manifest-invalid = Manifesto de atualização inválido: { $error }
+settings-page-overlay = Overlay de jogo
+settings-section-overlay = Overlay no jogo
+    .keys = overlay sobreposição no jogo jogo jogos steam programa programas mini app desativar ativar desligar ocultar atalho tecla replay clipe captura de tela
+settings-toggle-game-overlay = Mostrar o overlay nos jogos
+settings-overlay-about = Se estiver desativado, o jogo não recebe a janela do overlay, fica com os atalhos do overlay para ele e não tem clipes nem capturas do Vector.
+settings-overlay-games = Jogos e programas
+settings-overlay-search = Pesquisar jogos
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Programa
+settings-overlay-none = Os jogos que você joga e os programas que você adiciona à Biblioteca aparecem aqui.

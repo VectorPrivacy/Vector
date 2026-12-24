@@ -95,7 +95,7 @@ security-rekey-keep-open = Non chiudere l'app durante questa operazione
 
 security-biometric-offer-title = Proteggere con la biometria?
 security-biometric-offer-text = Sblocca Vector con impronta, volto o PIN del dispositivo. Nessun PIN di Vector da ricordare.<br><br>Scegli Annulla per impostare invece un PIN o una password.
-security-use-biometrics = Usa biometria
+security-use-biometrics = Usa la biometria
 security-biometric-warning-title = Prima di continuare
 security-biometric-warning-text = Vector sarà protetto dal blocco schermo del dispositivo: impronta, volto o PIN del dispositivo.<br><br><b>Non rimuovere il blocco schermo del telefono senza prima disattivare la crittografia locale in Vector</b>, altrimenti questo dispositivo perde l'accesso ai suoi dati cifrati e dovrai accedere di nuovo con le tue chiavi.<br><br>Cambiare il PIN o aggiungere impronte è sempre sicuro.
 security-biometric-rejected = L'hardware biometrico ha rifiutato la chiave, riprova

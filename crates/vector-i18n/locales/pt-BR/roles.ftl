@@ -33,6 +33,8 @@ roles-perm-manage-messages = Gerenciar mensagens
     .desc = Ocultar mensagens de membros abaixo do seu cargo.
 roles-perm-pin = Fixar mensagens
     .desc = Fixar mensagens em um canal para todos verem.
+roles-perm-manage-threads = Gerenciar tópicos
+    .desc = Trancar posts e editar o título e as tags de qualquer post.
 roles-perm-timeout = Castigar membros
     .desc = Deixar de castigo por um tempo membros abaixo do seu cargo.
 roles-perm-manage-nicknames = Gerenciar apelidos
@@ -89,7 +91,7 @@ roles-unnamed = Cargo sem nome
 # $count is how many members hold the role.
 roles-held = { $count ->
     [one] { $count } membro
-    [many] { $count } de Membros
+    [many] { $count } de membros
    *[other] { $count } membros
 }
 # Beside @everyone, in place of a count

@@ -61,6 +61,7 @@ call-quality-excellent = Excelente
 call-quality-good = Boa
 call-quality-fair = Razoável
 call-quality-poor = Ruim
+call-weak-connection = A conexão está lenta ou perdendo pacotes
 
 ## The connection panel. Section headings are shown in capitals.
 
@@ -144,6 +145,8 @@ call-window-change = Alterar…
 # Whether the shared window's sound goes with it.
 call-sound = Som
 call-sound-sharing = Compartilhando
+call-share-window-audio = Compartilhar o áudio da janela
+call-share-system-audio = Compartilhar o áudio do sistema
 call-sound-not-shared = Não compartilhado
 call-sound-permission = Permissão do sistema necessária
 call-sound-unavailable = Não disponível nesta janela
@@ -153,6 +156,8 @@ call-their-screen = Tela da pessoa
 ## Choosing what to share
 
 call-share-unavailable = O compartilhamento de tela não está disponível neste sistema
+call-share-needs-portal = Para compartilhar a tela neste ambiente, é preciso ter PipeWire e xdg-desktop-portal
+call-share-desktop-asks = O sistema vai perguntar qual tela ou janela você quer compartilhar.
 call-share-entire-screen = Tela inteira
 # $number counts the screens from 1.
 call-share-screen = Tela { $number }

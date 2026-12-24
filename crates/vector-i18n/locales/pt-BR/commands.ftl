@@ -26,6 +26,10 @@ command-coinflip = Jogue uma moeda: cara ou coroa
 command-coinflip-heads = 🪙 Cara ou coroa: **Cara**
 # Sent into the chat. ** makes the result bold.
 command-coinflip-tails = 🪙 Cara ou coroa: **Coroa**
+command-translate = Traduza sua mensagem e edite antes de enviar
+command-translate-language = Um idioma ou o código dele, como “ja” ou “alemão”
+command-translate-text = O que traduzir
+command-translate-unknown = /translate: o Vector não traduz para “{ $language }”
 
 ## When a command's arguments don't fit.
 

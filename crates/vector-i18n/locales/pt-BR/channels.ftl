@@ -26,8 +26,8 @@ channel-name = Nome do canal
 channel-category-name = Nome da categoria
 channel-duplicate-note = Mesmas configurações e permissões, com um histórico novo.
 channel-private = Canal privado
-channel-private-text = Só os membros e cargos que você permitir podem vê-lo.
-channel-private-voice = Só os membros e cargos que você permitir podem entrar nele.
+channel-private-text = Só os membros e cargos que você deixar podem vê-lo
+channel-private-voice = Só entram os membros e cargos que você deixar
 
 ## Suggested names, in the empty name field
 

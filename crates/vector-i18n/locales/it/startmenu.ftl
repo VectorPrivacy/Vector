@@ -17,7 +17,7 @@ start-kind-miniapp = Mini App
 start-kind-community = Community
 start-kind-you = Tu
 start-kind-person = Persona
-start-kind-not-member = Una community in cui non sei
+start-kind-not-member = Una community di cui non fai parte
 
 start-requests = Richieste
 start-app-store = App Store

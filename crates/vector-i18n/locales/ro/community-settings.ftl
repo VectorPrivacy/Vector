@@ -101,7 +101,7 @@ community-settings-relay-auth = Auth
 
 community-settings-voice-relays-lede = Canalele vocale se conectează prin aceste relee, criptat integral (end-to-end). Fiecare releu vede de unde se conectează apelanții.
 
-community-settings-no-matches = Nicio potrivire.
+community-settings-no-matches = Niciun rezultat
 
 community-settings-no-bans = Nimeni nu are ban în această comunitate.
 

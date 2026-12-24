@@ -15,6 +15,10 @@ command-face = Adicionar { $face } à sua mensagem
 command-coinflip = Lançar uma moeda ao ar: cara ou coroa
 command-coinflip-heads = 🪙 Moeda ao ar: **Cara**
 command-coinflip-tails = 🪙 Moeda ao ar: **Coroa**
+command-translate = Traduza a sua mensagem e edite-a antes de enviar
+command-translate-language = Um idioma ou o respetivo código, como “ja” ou “alemão”
+command-translate-text = O que traduzir
+command-translate-unknown = /translate: o Vector não traduz para “{ $language }”
 
 ## When a command's arguments don't fit
 

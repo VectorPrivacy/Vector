@@ -10,6 +10,7 @@ dialog-close = Chiudi
 dialog-open = Apri
 dialog-rename = Rinomina
 dialog-save = Salva
+dialog-shift-skip = Suggerimento: tieni premuto Maiusc mentre clicchi per saltare questa conferma.
 
 ## La barra del titolo della finestra
 
@@ -108,4 +109,7 @@ community-unnamed = Community
 picker-filter-images = Immagini
 picker-filter-image = Immagine
 picker-filter-audio = File audio
+picker-filter-program = Programmi
 picker-filter-files = File
+select-search = Cerca
+select-no-match = Nessun risultato

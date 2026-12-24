@@ -16,8 +16,8 @@ channel-editor-section-view = Se deschide ca
 channel-editor-section-private = Confidențialitate
     .keys = privat confidențialitate public ascuns cheie
 
-channel-editor-section-timer = Cronometru de autodestrugere
-    .keys = cronometru autodestrugere dispar expirare expiră efemer ștergere
+channel-editor-section-timer = Cronometru de autodistrugere
+    .keys = cronometru autodistrugere dispar expirare expiră efemer ștergere
 
 channel-editor-section-sync = Sincronizare cu categoria
     .keys = sincronizare categorie moștenește

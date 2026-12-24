@@ -89,6 +89,7 @@ core-call-already-call = Já está numa chamada
 core-call-no-incoming-call-accept = Não há nenhuma chamada a chegar
 core-call-no-call = Sem chamada
 core-call-they-cannot-receive-video = Esta pessoa não pode receber vídeo
+core-call-their-vector-cannot-play = O Vector da outra pessoa não consegue reproduzir o seu vídeo. Uma versão mais recente consegue.
 core-call-screen-recording-off-vector = A gravação de ecrã está desativada para o Vector nas Definições do sistema
 
 ## Voice channels in a community.
@@ -357,6 +358,7 @@ core-community-rescuing-stranded-members-requires = Para recuperar membros que f
 core-community-rescue-requires-split-community = Esta comunidade não precisa de recuperação (falta a chave de controlo)
 core-community-dissolved-accepts-no-new = Esta comunidade foi dissolvida e já não aceita ações de moderação
 core-community-hide-message-channel = Não pode ocultar essa mensagem neste canal
+core-community-hide-system-channel = Não pode ocultar mensagens do sistema neste canal
 core-community-only-owner-dissolve-community = Só o proprietário pode dissolver uma comunidade
 core-community-been-dissolved-cannot-founded = Esta comunidade foi dissolvida; as chaves já não podem ser renovadas
 core-community-founding-requires-ban-permission = Para renovar as chaves da comunidade precisa da permissão Banir membros e de estar acima de todos os membros removidos
@@ -764,7 +766,7 @@ core-network-through = Através do seu { $address }
 core-network-through-tor = Através do Tor
 core-network-through-outproxy = Através do outproxy { $name }
 core-network-through-an-outproxy = Através de um outproxy
-core-network-build-include = Esta versão não inclui o { $network }.
+core-network-build-include = Esta versão não inclui { $network }.
 core-network-look-up-i2p-only = Não é possível consultar com Apenas I2P ativo.
 core-network-relay-list = Este relay não indica { $noun }.
 core-network-relay-lists = Este relay indica { $noun }.

@@ -15,9 +15,9 @@ android-call-voice = Chamada
 android-call-video = Chamada de vídeo
 android-call-muted = Mudo
 android-call-mute = Silenciar
-android-call-unmute = Ativar som
+android-call-unmute = Reativar o som
 # While a call is starting and nobody is shown yet.
-android-call-ongoing = Em chamada
+android-call-ongoing = Em uma chamada
 android-call-return = Toque para voltar ao Vector
 android-call-leave = Sair
 
@@ -66,6 +66,8 @@ android-biometric-unlock = Desbloquear o Vector
 
 # Read aloud for the round button over a running Mini App that closes it.
 android-miniapp-exit = Fechar Mini App
+android-miniapp-overlay = Abrir o overlay
+android-miniapp-reply = Toque para responder
 # Read aloud for the pill that brings back a Mini App stepped out of with Back.
 android-miniapp-resume = Voltar ao Mini App
 # A toast when a running Mini App's page crashed and was closed.

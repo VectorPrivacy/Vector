@@ -43,6 +43,8 @@ android-biometric-enable = Ativar desbloqueio biométrico
 android-biometric-unlock = Desbloquear o Vector
 
 android-miniapp-exit = Fechar Mini App
+android-miniapp-overlay = Abrir a sobreposição
+android-miniapp-reply = Toque para responder
 android-miniapp-resume = Voltar à Mini App
 android-miniapp-crashed = A Mini App parou inesperadamente
 android-player-crashed = O leitor parou inesperadamente

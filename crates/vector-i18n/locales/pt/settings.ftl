@@ -71,6 +71,7 @@ settings-group-chat-list = Lista de conversas
 settings-group-auto-lock = Bloqueio automático
 settings-group-appearance = Aspeto
 settings-group-tray = Área de notificação
+settings-group-startup = Arranque
 settings-theme = Tema
 
 settings-toggle-ws-nav = Menu principal
@@ -101,6 +102,9 @@ settings-toggle-gallery = Mostrar na galeria
 settings-toggle-clock-decentralised = Relógio descentralizado
 settings-toggle-auto-lock-hidden = Bloquear ao ocultar
 settings-toggle-minimize-to-tray = Minimizar para a área de notificação
+settings-toggle-open-at-startup = Abrir o Vector ao ligar o computador
+settings-open-at-startup-failed = Não foi possível alterar “Abrir o Vector ao ligar o computador”: { $error }
+settings-open-at-startup-no-folder = Não há pasta para guardar a entrada de arranque
 settings-tray-icon = Ícone da área de notificação
 settings-tray-icon-mono = Monocromático
 settings-tray-icon-colour = Colorido
@@ -323,6 +327,7 @@ settings-private-keys-show = Mostrar
 settings-auto-lock = Bloquear após
 settings-auto-lock-off = Desativado
 settings-auto-lock-needs-encryption = Ative a encriptação local para o bloqueio automático: o Vector bloqueia e pede o seu PIN ou palavra-passe.
+settings-no-keystore = Este sistema não tem porta-chaves, por isso as suas chaves ficam guardadas sem proteção. Um PIN protege-as.
 settings-lock-now = Bloquear o Vector
 settings-lock-now-btn = Bloquear agora
 
@@ -461,6 +466,16 @@ settings-voice-download-failed = Falha na transferência: { $error }
 settings-voice-delete-title = Eliminar modelo?
 settings-voice-delete-text = Tem a certeza de que quer eliminar o modelo "{ $model }"? Isto liberta espaço em disco, mas terá de o transferir novamente para o usar.
 settings-mic-test-stopped = O teste do microfone parou
+logout-unsecured-title = Nunca fez uma cópia de segurança desta conta
+logout-unsecured-text = Não fez cópia de segurança das suas chaves nem passou esta conta para outro dispositivo. <b>Se terminar a sessão, perde o acesso a ela para sempre.</b> Não há forma de a recuperar depois.
+logout-unsecured-backup = Fazer cópia agora
+logout-unsecured-continue = Terminar sessão mesmo assim
+logout-hold-title = Terminar sessão no Vector?
+logout-hold-text-unsecured = Não é possível anular. As suas chaves saem deste dispositivo e <b>nada fica guardado noutro lado.</b>
+logout-hold-text = Vai precisar da cópia das suas chaves ou do seu outro dispositivo para voltar a esta conta.
+logout-hold-idle = Mantenha premido para terminar sessão
+logout-hold-left = Continue a premir… { $left }
+logout-hold-done = A terminar sessão
 
 ## Installing an update in the app
 
@@ -498,3 +513,13 @@ settings-storage-clear-busy = Limpe isto quando os ficheiros terminarem de ser m
 settings-update-server-status = O servidor de atualizações respondeu { $status }
 settings-update-manifest-large = Manifesto de atualização demasiado grande
 settings-update-manifest-invalid = Manifesto de atualização inválido: { $error }
+settings-page-overlay = Sobreposição de jogo
+settings-section-overlay = Sobreposição no jogo
+    .keys = sobreposição overlay no jogo jogo jogos steam programa programas mini app desativar ativar desligar ocultar atalho tecla repetição replay clipe captura de ecrã
+settings-toggle-game-overlay = Mostrar a sobreposição nos jogos
+settings-overlay-about = Se a desativar, o jogo fica sem a janela da sobreposição, com os atalhos dela só para si, e sem clipes nem capturas do Vector.
+settings-overlay-games = Jogos e programas
+settings-overlay-search = Pesquisar jogos
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Programa
+settings-overlay-none = Os jogos que joga e os programas que adiciona à Biblioteca aparecem aqui.

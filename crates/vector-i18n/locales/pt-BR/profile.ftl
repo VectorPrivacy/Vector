@@ -49,6 +49,6 @@ profile-edit-save = Salvar
 profile-remove-banner = Remover banner
 profile-image-load-failed = Não foi possível carregar a imagem do disco
 profile-image-type = Este tipo de arquivo não é permitido para avatares (só imagens são permitidas)
-profile-not-connected = Não conectado
+profile-not-connected = Desconectado
 profile-signer-unavailable = Assinador indisponível: { $error }
 profile-broadcast-failed = Não foi possível enviar a atualização para a rede.

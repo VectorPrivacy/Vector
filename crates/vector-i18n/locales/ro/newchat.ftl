@@ -8,7 +8,7 @@ newchat-search = Caută (lipește npub, link de invitație etc.)
 
 newchat-empty = Încă nu ai contacte. Lipește un npub ca să inviți pe cineva.
 
-newchat-no-matches = Niciun rezultat.
+newchat-no-matches = Niciun rezultat
 
 newchat-hub = <hub>Explorează Vector Hub</hub> ca să descoperi comunități la care poți intra și să cunoști oameni noi.
 

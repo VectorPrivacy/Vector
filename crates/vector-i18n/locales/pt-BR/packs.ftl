@@ -13,11 +13,13 @@ packs-full-hint = Remova um pacote primeiro.
 packs-name-placeholder = Nome do pacote
 packs-save = Salvar pacote
 packs-upload = Enviar emoji
+packs-upload-drop = ou solte arquivos, uma pasta ou um zip
+packs-upload-many = escolha vários ou um zip
 packs-upload-full = Máximo de { $max } atingido
 packs-icon-gone = O ícone deste pacote não está mais disponível (pode ter sido excluído).
 packs-emoji-gone = Este emoji não está mais disponível (pode ter sido excluído).
 packs-got-it = Entendi
-packs-try-again = Tentar novamente
+packs-try-again = Tentar de novo
 packs-error-title = Tente novamente.
 packs-skip = Pular
 packs-discard = Descartar
@@ -102,3 +104,44 @@ packs-file-too-large = O arquivo tem { $size } KB, o máximo é { $max } KB.
 packs-file-empty = O arquivo está vazio.
 packs-no-media-servers = Nenhum servidor Blossom configurado.
 packs-needs-emoji = Um pacote precisa de pelo menos um emoji.
+packs-import-title = Importar emojis
+packs-import-reading = Lendo suas imagens…
+packs-import-count = Escolhidos: { $count } · Espaços livres: { $room }
+packs-import-fill = Preencher o quadrado
+packs-import-keep = Manter enquadramento
+packs-import-upload = { $count ->
+    [one] Enviar { $count } emoji
+   *[other] Enviar { $count } emojis
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji a mais do que cabe neste pacote.
+   *[other] { $over } emojis a mais do que cabe neste pacote.
+}
+packs-import-trim = Deixar os extras de fora
+packs-import-skipped = { $count ->
+    [one] { $count } arquivo que não é imagem foi ignorado.
+   *[other] { $count } arquivos que não são imagens foram ignorados.
+}
+packs-import-cut = Só as primeiras { $max } imagens foram usadas.
+packs-import-bad-zip = Um zip não pôde ser aberto ou é grande demais.
+packs-import-empty = Nenhuma imagem encontrada ali.
+packs-import-hint = Selecione um emoji para renomear ou cortar.
+packs-import-crop = Cortar
+packs-import-uncrop = Desfazer corte
+packs-import-remove = Remover
+packs-import-renamed = Esse nome já existia, então adicionamos um número.
+packs-import-wide = Esta imagem é muito larga ou alta e pode ficar pequena.
+packs-import-duplicate = Dois emojis não podem ter o mesmo nome.
+packs-import-unreadable = Não foi possível ler esta imagem.
+packs-import-too-large = Esta imagem é grande demais.
+packs-import-too-long = Esta animação tem quadros demais.
+packs-import-too-big = Ainda passa de 256 KB depois de reduzir. Tente cortar.
+packs-import-left-out = { $count ->
+    [one] { $count } imagem não pode ser usada e vai ficar de fora.
+   *[other] { $count } imagens não podem ser usadas e vão ficar de fora.
+}
+packs-retry = { $count ->
+    [one] Tentar { $count } envio de novo
+   *[other] Tentar { $count } envios de novo
+}
+packs-upload-partial = { $failed } de { $total } emojis não foram enviados. O resto está salvo aqui: tente de novo para terminar o pacote.

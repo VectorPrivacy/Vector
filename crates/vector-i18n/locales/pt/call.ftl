@@ -57,6 +57,7 @@ call-quality-excellent = Excelente
 call-quality-good = Boa
 call-quality-fair = Razoável
 call-quality-poor = Fraca
+call-weak-connection = A ligação está lenta ou a perder pacotes
 
 ## The connection panel
 
@@ -126,6 +127,8 @@ call-window = Janela
 call-window-change = Alterar…
 call-sound = Som
 call-sound-sharing = A partilhar
+call-share-window-audio = Partilhar o áudio da janela
+call-share-system-audio = Partilhar o áudio do sistema
 call-sound-not-shared = Não partilhado
 call-sound-permission = Requer permissão do sistema
 call-sound-unavailable = Não oferecido por esta janela
@@ -135,6 +138,8 @@ call-their-screen = Ecrã da pessoa
 ## Choosing what to share
 
 call-share-unavailable = A partilha de ecrã não está disponível neste sistema
+call-share-needs-portal = Para partilhar o ecrã neste ambiente de trabalho são precisos o PipeWire e o xdg-desktop-portal
+call-share-desktop-asks = O sistema vai perguntar que ecrã ou janela quer partilhar.
 call-share-entire-screen = Ecrã inteiro
 call-share-screen = Ecrã { $number }
 call-share-window = { $title } — { $app }

@@ -18,7 +18,7 @@ settings-help-time-suggestions = Sugestii de oră
 settings-help-emoticons = Sugestii de emoticoane
     .text = Când este activat, emoticoanele text sugerează emoji-ul corespunzător pe măsură ce scrii:<br><br><b>:)</b> → 🙂&nbsp;&nbsp; <b>:D</b> → 😄&nbsp;&nbsp; <b>:P</b> → 😛&nbsp;&nbsp; <b>:3</b> → 😺<br><br>Dezactivează-l pentru a scrie emoticoane ca text simplu (de ex. <b>:3</b>) fără ca selectorul de emoji să te încurce.
 
-settings-help-autocorrect = Corectare automată
+settings-help-autocorrect = Autocorectare
     .text = Când este activat, dispozitivul tău corectează greșelile de tastare pe măsură ce scrii în caseta de conversație, folosind corectarea automată a sistemului.<br><br>Dezactivează-l dacă sistemul „corectează” mereu cuvinte pe care voiai să le scrii așa.
 
 settings-help-send-on-enter = Trimite cu Enter
@@ -36,7 +36,7 @@ settings-help-servers = Servere media
 settings-help-mute = Dezactivează sunetele notificărilor
     .text = Când este activat, Vector <b>nu va reda niciun sunet de notificare</b> pentru mesajele primite.<br><br>Vei primi în continuare notificări vizuale și insigne.
 
-settings-help-everyone = Dezactivează notificările @everyone
+settings-help-everyone = Dezactivează mențiunile @everyone
     .text = Când este activat, mențiunile <b>@everyone</b> ale administratorilor grupului <b>nu mai trec</b> peste modul silențios al grupului.<br><br>Implicit, mențiunile @everyone ale administratorilor te anunță chiar dacă grupul este pe silențios.
 
 settings-help-notif-privacy = Confidențialitatea conținutului notificărilor
@@ -69,7 +69,7 @@ settings-help-minimize-to-tray = Minimizează în bara de sistem
 settings-help-private-clipboard = Clipboard privat
     .text = Când este activat, un fișier copiat în Vector <b>rămâne în memoria Vector</b>: lipește-l în orice conversație de aici și ajunge cu numele și tipul lui, fără să atingă vreodată discul.<br><br>Alte aplicații nu îl pot lipi cât timp este activ.<br><br>Dezactivat: fișierele copiate ajung în clipboardul sistemului ca fișiere reale, deci pot fi lipite în orice aplicație, Finder sau Explorer. Asta scrie o copie temporară pe disc, ștearsă la următoarea deschidere a Vector.
 
-settings-help-send-typing = Trimite indicatorii de scriere
+settings-help-send-typing = Trimite indicatori de scriere
     .text = Când este activat, Vector <b>își anunță contactele când scrii</b> un mesaj pentru ele.<br><br>Dezactivează-l dacă preferi ca ele să nu știe.
 
 settings-help-proxy-media = Previzualizări și media prin proxy
@@ -108,11 +108,11 @@ settings-help-i2p-alias = Adresă I2P
 settings-help-transport = Rutare
     .text = Alege cum ajunge Vector la relee și servere.<br><br><b>Tor</b> și <b>I2P</b> îți ascund adresa IP. Apelurile și Mini Apps multiplayer cer permisiunea înainte de a se conecta în afara lor.
 
-settings-help-auto-download = Descărcare automată a fișierelor media
+settings-help-auto-download = Descărcare automată media
     .text = Când este activat, Vector descarcă automat fotografiile, videoclipurile, mesajele vocale și fișierele primite (până la limita de dimensiune de mai jos).<br><br>Dezactivează-l pentru a păstra atașamentele ca previzualizări și a le descărca manual, pe rând.
 
 settings-help-auto-download-limit = Limită de descărcare automată
-    .text = Cea mai mare dimensiune de atașament pe care Vector o descarcă automat.<br><br>Tot ce depășește aceasta așteaptă să atingi Descarcă. Se aplică doar cât timp Descărcarea automată a fișierelor media este activă.
+    .text = Cea mai mare dimensiune de atașament pe care Vector o descarcă automat.<br><br>Tot ce depășește aceasta așteaptă să atingi Descarcă. Se aplică doar cât timp „Descărcare automată media” este activată.
 
 settings-help-video-quality = Calitatea video
     .text = Cât micșorează Vector videoclipurile pe care le trimiți. Videoclipurile mai mici se trimit mai repede și rulează fluent pe telefoane mai vechi.<br><br><b>Mic</b> se încadrează în 540p, <b>Echilibrat</b> și <b>Mare</b> în 720p, toate la maximum 30 fps. Un video deja suficient de mic se trimite ca atare.<br><br><b>Original</b> nu comprimă niciodată, iar opțiunea Comprimă nu mai apare.

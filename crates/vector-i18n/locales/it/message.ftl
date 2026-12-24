@@ -19,7 +19,7 @@ msg-save-file = Salva file
 msg-copy-markdown = (markdown)
 msg-reveal = Mostra nella cartella
 msg-share = Condividi
-msg-mark-unread = Segna come non letto
+msg-mark-unread = Segna come non letta
 msg-copy-link = Copia link
 
 msg-link-copied = Link del messaggio copiato

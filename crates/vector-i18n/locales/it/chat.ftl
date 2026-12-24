@@ -58,6 +58,14 @@ system-pins-modified = { $count ->
     [many] <b>{ $name }</b> ha modificato i messaggi fissati { $count } di volte
    *[other] <b>{ $name }</b> ha modificato i messaggi fissati { $count } volte
 }
+system-hide-title = { $count ->
+    [one] Nascondere questo messaggio di sistema?
+   *[other] Nascondere questi { $count } messaggi di sistema?
+}
+system-hide-text = { $count ->
+    [one] Nasconde per sempre questo messaggio di sistema a tutta la community. Non si può annullare.
+   *[other] Nasconde per sempre questi messaggi di sistema a tutta la community. Non si può annullare.
+}
 system-timer-set = <b>{ $name }</b> ha impostato il Timer di autodistruzione su { $duration }
 system-timer-off = <b>{ $name }</b> ha disattivato il Timer di autodistruzione
 system-via-tip = Link di invito di { $name }
@@ -113,6 +121,8 @@ unblock-user-title = Sblocca utente
 unblock-user-text = Vuoi davvero sbloccare { $name }?
 request-accept-failed = Impossibile accettare
 wallpaper-remove-failed = Sfondo non rimosso
+self-destruct-share-failed = Timer di autodistruzione non modificato
+self-destruct-unshared = Il messaggio più recente di { $name } non è impostato per scomparire. Forse la sua app non condivide ancora il timer.
 wallpaper-processing = Elaborazione dell'immagine...
 wallpaper-bad-image = Impossibile usare questa immagine
 wallpaper-edit-mode = La modalità di modifica è attiva.

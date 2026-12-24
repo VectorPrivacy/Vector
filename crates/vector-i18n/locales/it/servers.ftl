@@ -30,7 +30,7 @@ server-no-access = Nessun accesso
 server-member = Membro
 server-your-plan = Il tuo piano
 server-per-file = per file
-server-storage = Spazio
+server-storage = Archiviazione
 server-files = { $count ->
     [one] { $count } file
     [many] { $count } di file

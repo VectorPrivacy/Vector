@@ -35,7 +35,7 @@ keys-sheet-customise = Personalizează în Setări
 
 keys-group-navigation = Navigare
 
-keys-group-messages = Chat
+keys-group-messages = Conversații
 
 keys-group-voice = Voce și apeluri
 
