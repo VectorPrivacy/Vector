@@ -782,14 +782,33 @@ pub async fn host_solo(label: &str, name: &str, store: Option<&str>) -> Result<S
     if !xdc::reseat(label, opened.clone()) {
         xdc::register(label, xdc::Mode::Shared(opened), xdc_sink(label));
     }
-    apps.reseat_instance(label, &chat, &msg, realtime::decode_topic_id(&topic).ok()).await;
+    let seated = apps.reseat_instance(label, &chat, &msg, realtime::decode_topic_id(&topic).ok()).await;
     presence::reseated(label, &chat, &msg, &topic);
-    if inst.package.uses_realtime {
-        apps.remove_realtime_channel_if(label, inst.instance_id).await;
-        apps.realtime.close(label, inst.instance_id).await;
-        host::eval(label, "location.reload()".into());
+    if let Some(seated) = seated.filter(|s| s.package.uses_realtime) {
+        if let Err(e) = move_realtime(inst.instance_id, &seated).await {
+            vector_core::log_warn!("[WEBXDC] Realtime move failed, restarting the app: {e}");
+            host::eval(label, "location.reload()".into());
+        }
     }
     Ok(chat)
+}
+
+/// Carry the window's realtime channel from instance `from` to the one it now plays.
+async fn move_realtime(from: u64, seated: &state::MiniAppInstance) -> Result<(), String> {
+    let apps = core::apps();
+    apps.remove_realtime_channel_if(&seated.window_label, from).await;
+    if let Some(topic) = seated.realtime_topic {
+        let window = realtime::WindowSession {
+            label: &seated.window_label,
+            instance_id: seated.instance_id,
+            chat_id: &seated.chat_id,
+            topic,
+            advertise: true,
+        };
+        apps.realtime.reseat(from, window).await.map_err(|e| e.to_string())?;
+    }
+    // Attaches to the moved session, or joins one, and seats the lobby.
+    start_realtime(seated, None).await.map(|_| ())
 }
 
 /// `miniapp_join_realtime_channel`: the window's session delivers to its JS channel from now.

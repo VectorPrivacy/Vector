@@ -271,6 +271,41 @@ impl RealtimeManager {
                 }
             }
         };
+        self.join_slot(window, target, ready).await
+    }
+
+    /// Move window `from`'s session to another instance's topic under the running app: its event
+    /// target carries over, so the app's channel never notices. Nothing to do when it has none.
+    pub async fn reseat(&self, from: u64, window: WindowSession<'_>) -> Result<()> {
+        let label = window.label.to_string();
+        // A join still under way settles first, or it would be left on the old topic.
+        let pending = self.slots.lock().await.get(&label).filter(|s| s.instance_id == from).map(|s| s.ready.clone());
+        let Some(mut pending) = pending else { return Ok(()) };
+        let _ = tokio::time::timeout(JOIN_WAIT, pending.wait_for(Option::is_some)).await;
+        let (old, target, ready) = {
+            let mut slots = self.slots.lock().await;
+            if !slots.get(&label).is_some_and(|s| s.instance_id == from) {
+                return Ok(());
+            }
+            let old = slots.remove(&label).expect("present");
+            // Closed meanwhile: its close named the new id, so the old session ends here.
+            if self.closed.lock().unwrap_or_else(|e| e.into_inner()).get(&label).is_some_and(|&(c, _)| c >= window.instance_id) {
+                drop(slots);
+                self.finish(&label, old).await;
+                return Ok(());
+            }
+            let target = old.target.clone();
+            let (tx, rx) = watch::channel(None);
+            slots.insert(label.clone(), Slot { instance_id: window.instance_id, target: target.clone(), ready: rx, joined: None });
+            (old, target, tx)
+        };
+        self.finish(&label, old).await;
+        self.join_slot(window, target, ready).await
+    }
+
+    /// Join the topic for the slot just made under the window's label, and tell its waiters.
+    async fn join_slot(&self, window: WindowSession<'_>, target: SharedEventTarget, ready: watch::Sender<JoinOutcome>) -> Result<()> {
+        let label = window.label.to_string();
         self.wire_ws_receive(&label, &target);
         let fail = |e: String| {
             ready.send_replace(Some(Err(e.clone())));
