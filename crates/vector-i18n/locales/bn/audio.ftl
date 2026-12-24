@@ -4,7 +4,7 @@ audio-not-found = অডিও ফাইল পাওয়া যায়ন�
 audio-video-not-found = ভিডিও ফাইল পাওয়া যায়নি
 audio-model-downloading = মডেল ডাউনলোড হচ্ছে...
 audio-play = চালান
-audio-pause = বিরতি
+audio-pause = থামান
 audio-previous = আগের
 audio-next = পরের
 audio-seek = এগিয়ে-পিছিয়ে যান
@@ -23,10 +23,10 @@ audio-album-songs = { $count ->
    *[other] { $count }টি গান
 }
 audio-shuffle = শাফল
-audio-repeat = রিপিট
-audio-repeat-one = একটি রিপিট
-audio-repeat-all = সব রিপিট
-audio-show-all = { $count }টি গানই দেখান
+audio-repeat = বারবার চালান
+audio-repeat-one = একটি গান বারবার
+audio-repeat-all = সব গান বারবার
+audio-show-all = { $count }টি গানের সবগুলো দেখান
 audio-show-fewer = কম দেখান
 
 ## A video's controls
@@ -43,10 +43,33 @@ video-popped-out = আলাদা উইন্ডোতে চলছে
 ## Turning a voice message into text
 
 transcript-downloading = ডাউনলোড হচ্ছে... { $percent }%
-transcript-ready = প্রস্তুত!
-transcript-download-failed = ডাউনলোড ব্যর্থ হয়েছে
-transcript-error = ত্রুটি: { $error }
-transcript-language = শনাক্ত করা ভাষা:
-transcript-none = কোনো ট্রান্সক্রিপশন নেই
-video-sound-stopped = শব্দ লোড হওয়া থেমে গেছে
+transcript-ready = তৈরি!
+transcript-download-failed = ডাউনলোড করা যায়নি
+transcript-error = সমস্যা: { $error }
+transcript-language = শনাক্ত হওয়া ভাষা:
+transcript-none = কথার লিখিত রূপ নেই
+video-sound-stopped = অডিও লোড হওয়া থেমে গেছে
 viewer-scroll-zoom = জুম করতে স্ক্রল করুন
+captions-toggle = ক্যাপশন
+captions-settings = ক্যাপশন সেটিংস
+captions-translate = অনুবাদ
+captions-translate-off = বন্ধ
+captions-spoken = যে ভাষায় কথা বলা হচ্ছে
+captions-auto = নিজে থেকে শনাক্ত করুন
+captions-auto-heard = নিজে থেকে শনাক্ত ({ $language })
+captions-size = আকার
+captions-size-small = কম
+captions-size-medium = মাঝারি
+captions-size-large = বড়
+captions-size-huge = অনেক বড়
+captions-background = ব্যাকগ্রাউন্ড
+captions-bg-clear = নেই
+captions-bg-shaded = হালকা কালো
+captions-bg-solid = পুরো কালো
+captions-back = ফিরে যান
+captions-model = স্পিচ মডেল নামানো হচ্ছে... { $percent }%
+captions-fetching = অনুবাদ আনা হচ্ছে...
+captions-unavailable = এই ভিডিওতে ক্যাপশন দেখানো যাবে না
+captions-slow = এই ডিভাইস ক্যাপশনের সাথে তাল রাখতে পারছে না
+captions-retry = আবার ক্যাপশন চালু করে দেখুন
+captions-sounds = সাউন্ড ইফেক্ট
