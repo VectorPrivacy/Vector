@@ -371,6 +371,15 @@ impl Scene {
         }
     }
 
+    /// The first picture sprite recorded for replay since `from`, whether or not this frame's
+    /// clip shows it.
+    pub(crate) fn sprite_since(&self, from: usize) -> Option<(crate::AtlasTile, Bounds<ScaledPixels>)> {
+        self.paint_operations.get(from..)?.iter().find_map(|op| match op {
+            PaintOperation::Primitive(Primitive::PolychromeSprite(s)) => Some((s.tile, s.bounds)),
+            _ => None,
+        })
+    }
+
     pub fn insert_primitive(&mut self, primitive: impl Into<Primitive>) {
         let mut primitive = primitive.into();
         if let Some((a, k)) = self.zoom {

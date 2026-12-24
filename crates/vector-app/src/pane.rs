@@ -171,4 +171,57 @@ mod tests {
         areas.sort_by_key(|a| *a as u8);
         assert_eq!(areas, [WindowControlArea::Drag, WindowControlArea::Close]);
     }
+
+    struct ScrolledPicture {
+        live: gpui::LiveImage,
+        top: f32,
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for ScrolledPicture {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (live, built) = (self.live.clone(), self.built.clone());
+            let row = StyleRefinement::default().w(px(100.)).h(px(100.));
+            let row = gpui::keyed("row", 0, row, move |_, _| {
+                built.set(built.get() + 1);
+                let picture = gpui::canvas(|_, _, _| {}, move |b, _, window, _| {
+                    let _ = window.paint_live_image(b, Default::default(), live);
+                });
+                div().size_full().pt(px(60.)).child(picture.size(px(20.))).into_any_element()
+            });
+            // Clear of the pointer at the origin: a row under it is rebuilt rather than replayed.
+            div().ml(px(20.)).size(px(100.)).overflow_hidden().child(div().relative().top(px(self.top)).child(row))
+        }
+    }
+
+    // A replayed row paints nothing anew: what it drew while clipped must still be steppable.
+    #[gpui::test]
+    fn a_picture_first_painted_clipped_is_shown_once_replayed_into_view(cx: &mut gpui::TestAppContext) {
+        let frame = gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(4, 4))]);
+        let live: gpui::LiveImage = std::rc::Rc::new(std::cell::RefCell::new(std::sync::Arc::new(frame)));
+        let shown = live.clone();
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let builds = built.clone();
+        let (view, cx) = cx.add_window_view(|_, _| ScrolledPicture { live, top: 60., built });
+        // As the app draws its root.
+        cx.update(|window, _| window.cache_root(true));
+        for _ in 0..2 {
+            view.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        }
+        assert!(!cx.update(|window, _| window.live_shown(&shown)));
+        let before = builds.get();
+        // As a scroll asks: only the position changed, so the row replays where it now sits.
+        view.update(cx, |view, cx| {
+            view.top = 0.;
+            let id = cx.entity_id();
+            cx.notify_motion(id);
+        });
+        cx.run_until_parked();
+        assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
+        assert!(cx.update(|window, _| window.live_shown(&shown)));
+    }
 }
