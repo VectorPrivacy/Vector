@@ -22,6 +22,7 @@ use windows::{
         Graphics::Gdi::*,
         System::{
             Com::*, Diagnostics::Debug::MessageBeep, LibraryLoader::*, Ole::*, SystemServices::*,
+            Threading::{AttachThreadInput, GetCurrentThreadId},
         },
         UI::{Controls::*, HiDpi::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*},
     },
@@ -616,6 +617,31 @@ impl rwh::HasDisplayHandle for WindowsWindow {
     }
 }
 
+/// Windows may refuse the foreground and only flash the taskbar, as after a toast click.
+/// Sharing the front window's input queue for the ask gets it through.
+unsafe fn take_foreground(hwnd: HWND) {
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+        if GetForegroundWindow() == hwnd {
+            return;
+        }
+        let front = GetWindowThreadProcessId(GetForegroundWindow(), None);
+        let own = GetCurrentThreadId();
+        let joined = front != 0 && front != own && AttachThreadInput(own, front, true).as_bool();
+        let _ = BringWindowToTop(hwnd);
+        let _ = SetForegroundWindow(hwnd);
+        if joined {
+            let _ = AttachThreadInput(own, front, false);
+        }
+        if GetForegroundWindow() != hwnd {
+            SwitchToThisWindow(hwnd, true);
+        }
+        if GetForegroundWindow() != hwnd {
+            log::error!("Windows refused to bring the window to the front");
+        }
+    }
+}
+
 impl Drop for WindowsWindow {
     fn drop(&mut self) {
         self.0.dialog_owner.close();
@@ -867,9 +893,7 @@ impl PlatformWindow for WindowsWindow {
                 ];
                 unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
 
-                // todo(windows)
-                // crate `windows 0.56` reports true as Err
-                unsafe { SetForegroundWindow(hwnd).as_bool() };
+                unsafe { take_foreground(hwnd) };
             })
             .detach();
     }
@@ -1020,7 +1044,7 @@ impl PlatformWindow for WindowsWindow {
                 crate::platform::wake_vsync();
                 // A tray click lets this process take the foreground.
                 unsafe {
-                    let _ = SetForegroundWindow(hwnd);
+                    take_foreground(hwnd);
                     SetActiveWindow(hwnd).ok();
                     SetFocus(Some(hwnd)).ok();
                 }
