@@ -228,6 +228,7 @@ mod phone {
             notify::pushed_unknown();
             return;
         };
+        notify::push_spoke();
         match notice.kind.as_str() {
             "call" | "video_call" => {
                 let (name, avatar) = notify::known_as(&npub).await;
