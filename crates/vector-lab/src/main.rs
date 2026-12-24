@@ -10,6 +10,7 @@ mod forum;
 mod gap;
 mod gate;
 mod invite;
+mod pins;
 mod presence;
 mod push;
 mod stress;
@@ -196,6 +197,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "presence" => (["a", "b", "c"].map(String::from).to_vec(), if opts.long { 1500 } else { 600 }),
         "push" => (["phone", "friend"].map(String::from).to_vec(), 600),
         "invite" => (["host", "friend", "guest"].map(String::from).to_vec(), 600),
+        "pins" => (["a", "b"].map(String::from).to_vec(), 600),
         "timer" => (["a", "b"].map(String::from).to_vec(), 600),
         "components" => (["bot", "member"].map(String::from).to_vec(), 900),
         "forum" => (["owner", "moder", "sender", "threader", "none", "late"].map(String::from).to_vec(), 1800),
@@ -216,6 +218,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "presence" => presence::run(role, lab).await,
         "invite" => invite::run(role, lab).await,
         "timer" => timer::run(role, lab).await,
+        "pins" => pins::run(role, lab).await,
         "push" => push::run(role, lab).await,
         "components" => components::run(role, lab).await,
         "forum" => forum::run(role, lab).await,
@@ -301,7 +304,7 @@ async fn main() {
             "--keep" => keep = true,
             "--bots" => opts.bots = it.next().and_then(|n| n.parse().ok()).unwrap_or(4).max(2),
             "--messages" => opts.messages = it.next().and_then(|n| n.parse().ok()).unwrap_or(25).max(1),
-            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components", "forum", "timer"].map(String::from)),
+            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components", "forum", "timer", "pins"].map(String::from)),
             "-h" | "--help" => return usage(),
             s => wanted.push(s.to_string()),
         }
