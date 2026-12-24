@@ -4658,6 +4658,11 @@ impl VectorApp {
                     self.pins_refresh(cx);
                 }
             }
+            "dm_pins_updated" => {
+                if payload.get("chat_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
+                    self.pins_refresh(cx);
+                }
+            }
             "start_layout_updated" => {
                 if let Ok(layout) = serde_json::from_value::<vector_core::rail_layout::RailLayout>(payload.clone()) {
                     if let Some(k) = self.kept_start.as_mut() {
@@ -4952,6 +4957,9 @@ impl VectorApp {
                 if self.open.as_deref() == Some(chat_id.as_str()) {
                     self.refresh_rows(false);
                 }
+                if self.dm_pin_shown(&chat_id, &id) {
+                    self.pins_refresh(cx);
+                }
                 if payload.get("reason").and_then(Value::as_str) == Some("cancelled") {
                     self.show_toast(&t::upload_cancelled(), cx);
                 }
@@ -5033,6 +5041,9 @@ impl VectorApp {
                 }
                 if threaded {
                     self.forum_message(&chat_id, cx);
+                }
+                if self.dm_pin_shown(&chat_id, &changed) {
+                    self.pins_refresh(cx);
                 }
             }
             "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
@@ -11675,8 +11686,9 @@ impl VectorApp {
                     .child(if notes { t::chat_notes().to_string() } else { store.name(&id) }),
             );
         let menu = !notes || store.chat(&id).is_some();
+        let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
         // The header's grid: centred while the name fits, else it takes the room up to the buttons.
-        let actions_w = 40. * ((!notes) as u8 + menu as u8) as f32 + 10.;
+        let actions_w = 40. * ((!notes) as u8 + menu as u8 + pins.is_some() as u8) as f32 + 10.;
         div()
             .h(px(61.))
             .flex_shrink_0()
@@ -11761,6 +11773,7 @@ impl VectorApp {
                         )
                     })
                     .when(!self.is_slim, |d| d.child(crate::search::button(cx.listener(|app, _, window, cx| app.open_search(true, window, cx)))))
+                    .children(pins.map(crate::pins::button))
                     .when(menu, |d| d.child({
                         let probe = self.chat_menu_btn.clone();
                         let chat = id.to_string();
