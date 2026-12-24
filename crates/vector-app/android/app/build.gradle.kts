@@ -161,7 +161,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
                 environment("CARGO_TARGET_${key.uppercase()}_LINKER", File(bin, "${clang}26-clang$ext").path)
                 // Bindgen needs the NDK headers, or whisper falls back to bindings generated for 64-bit;
                 // the headers refuse a target without an API level.
-                environment("BINDGEN_EXTRA_CLANG_ARGS_$key", "--sysroot=${sysroot.parentFile.path} --target=${clang}26")
+                environment("BINDGEN_EXTRA_CLANG_ARGS_$key", "--sysroot=${sysroot.parentFile.parentFile.path} --target=${clang}26")
             }
             val dest = jniLibs.get().dir(abi).asFile.apply { mkdirs() }
             val lib = File(crate, "target/$triple/$outDir/libvector_app.so")

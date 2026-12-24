@@ -4679,7 +4679,10 @@ impl VectorApp {
                     .filter(|a| a.testing)
                 {
                     a.level = payload.get("mic").and_then(Value::as_f64).unwrap_or(0.) as f32;
-                    crate::pane::notify(&self.panes.settings, cx);
+                    // The event only wakes the meter, which reads the engine every frame.
+                    if window.is_window_active() && !gpui::animations_asleep() {
+                        self.arm_glows(window, cx);
+                    }
                 }
                 self.scoped = true;
             }
@@ -4709,10 +4712,7 @@ impl VectorApp {
             "call_level" => {
                 self.call.apply_level(&payload);
                 self.sync_call_meter();
-                // The glow and the panel's meter follow the level live; only Settings draws it.
-                if self.settings.as_ref().is_some_and(|s| s.audio.is_some()) {
-                    crate::pane::notify(&self.panes.chrome, cx);
-                }
+                // The glow and the meters follow the level live: nothing redraws for it.
                 if window.is_window_active() && !gpui::animations_asleep() {
                     self.arm_glows(window, cx);
                 }
@@ -12181,6 +12181,10 @@ impl VectorApp {
                 let shown = window.is_window_active() || cfg!(feature = "devctl") && std::env::var_os("VECTOR_GLOW_UNFOCUSED").is_some();
                 let mut lit = channel.is_some_and(|ch| app.voice.tick_glow(&ch, &me, app.live));
                 lit |= app.call.tick_glow(app.live);
+                let now = web_time::Instant::now();
+                if let Some(a) = app.settings.as_mut().filter(|s| s.cat == "audio").and_then(|s| s.audio.as_mut()) {
+                    lit |= a.tick_meter(app.live, now);
+                }
                 window.present_live();
                 if lit && shown && !gpui::animations_asleep() {
                     app.arm_glows(window, cx);
@@ -22016,6 +22020,8 @@ impl VectorApp {
                     testing: false,
                     level: 0.,
                     call: self.call.live_mic(),
+                    meter: Default::default(),
+                    meter_at: None,
                 });
             }
             return;
@@ -22045,6 +22051,8 @@ impl VectorApp {
                         testing,
                         level: 0.,
                         call: this.call.live_mic(),
+                        meter: s.audio.as_ref().map(|a| a.meter.clone()).unwrap_or_default(),
+                        meter_at: None,
                     });
                     cx.notify();
                 }
@@ -22597,6 +22605,7 @@ impl VectorApp {
         if a.testing {
             a.testing = false;
             a.level = 0.;
+            a.meter.set(0.);
             backend::mic::test_stop();
             return;
         }

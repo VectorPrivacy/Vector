@@ -36,6 +36,10 @@ pub async fn test_start() -> Result<(), String> {
     super::calls::mic_test_start().await
 }
 
+pub fn test_level() -> f32 {
+    super::calls::mic_test_level().unwrap_or(0.)
+}
+
 pub fn test_stop() {
     super::calls::mic_test_stop();
 }

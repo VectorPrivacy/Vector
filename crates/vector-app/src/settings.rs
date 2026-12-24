@@ -4,6 +4,7 @@
 use crate::kit::Tipped as _;
 use std::collections::{HashMap, HashSet};
 use std::f32::consts::TAU;
+use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::AnimationExt;
@@ -4592,6 +4593,28 @@ pub struct AudioView {
     pub level: f32,
     /// A call is up: the bench shows its mic instead of a test.
     pub call: Option<f32>,
+    /// What the meter shows, eased every frame and painted live.
+    pub meter: Rc<Cell<f32>>,
+    pub meter_at: Option<web_time::Instant>,
+}
+
+impl AudioView {
+    /// Steps the meter toward the mic as it stands (fixtures: the last event's); whether
+    /// another frame is wanted.
+    pub fn tick_meter(&mut self, live: bool, now: web_time::Instant) -> bool {
+        let target = match self.call {
+            Some(_) if live => vector_core::calls::session::levels_now().map_or(0., |l| l.0),
+            Some(level) => level,
+            None if !self.testing => 0.,
+            None if live => crate::backend::mic::test_level(),
+            None => self.level,
+        }
+        .clamp(0., 1.);
+        let dt = self.meter_at.replace(now).map_or(1., |a| now.saturating_duration_since(a).as_secs_f32()).min(1.);
+        let v = crate::voice::ease_glow(self.meter.get(), target, dt);
+        self.meter.set(if (v - target).abs() < 0.002 { target } else { v });
+        self.testing || self.call.is_some() || self.meter.get() != target
+    }
 }
 
 /// `.vselect-tag`: the pill that marks the system default.
@@ -4788,46 +4811,6 @@ fn slider(key: &'static str, value: f32, s: &Settings, on: &OnAct) -> AnyElement
         .into_any_element()
 }
 
-/// `VoiceMeter`: the gradient spans the track, the level uncovers as much as it reaches.
-pub fn voice_meter(level: f32, active: bool) -> impl IntoElement {
-    let level = level.clamp(0., 1.);
-    div()
-        .flex_1()
-        .h(px(6.))
-        .rounded(px(3.))
-        .bg(c(0x1a1a1a))
-        .overflow_hidden()
-        .child(
-            div()
-                .h_full()
-                .w(gpui::relative(level))
-                .overflow_hidden()
-                .rounded(px(3.))
-                .child(
-                    div()
-                        .h_full()
-                        .w(gpui::relative(if level > 0. { 1. / level } else { 0. }))
-                        .flex()
-                        .when(!active, |d| d.opacity(0.35))
-                        .child(
-                            div()
-                                .h_full()
-                                .w(gpui::relative(0.8))
-                                .bg(gpui::linear_gradient(
-                                    90.,
-                                    gpui::linear_color_stop(c(0x6ed99e), 0.),
-                                    gpui::linear_color_stop(c(0xf7e470), 1.),
-                                )),
-                        )
-                        .child(div().h_full().flex_1().bg(gpui::linear_gradient(
-                            90.,
-                            gpui::linear_color_stop(c(0xf7e470), 0.),
-                            gpui::linear_color_stop(c(0xea6662), 1.),
-                        ))),
-                ),
-        )
-}
-
 fn calls_field(label: SharedString, control: AnyElement) -> impl IntoElement {
     div()
         .flex_1()
@@ -4929,10 +4912,7 @@ fn calls_block(s: &Settings, on: &OnAct) -> AnyElement {
                     .on_click(click(on, || Act::MicTest))
                     .child(if a.testing { t::settings_mic_test_stop() } else { t::settings_mic_test() }),
             ))
-            .child(match a.call {
-                Some(level) => voice_meter(level, true),
-                None => voice_meter(a.level, a.testing),
-            }),
+            .child(crate::call::meter(a.meter.clone(), a.call.is_some() || a.testing, 6., 0x7365_745f_6d69_6372)),
     );
     // `.st-group`'s 36px margin swallows the bench's 16.
     col = col.child(div().mt(px(20.)).child(group_label(&t::settings_group_microphone(), true)));
