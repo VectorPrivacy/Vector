@@ -12,6 +12,6 @@ popout-transcribe = Chép lời
 popout-songs = Bài hát
 popout-songs-hide = Ẩn bài hát
 popout-show-video = Hiện video
-popout-sound-only = Chỉ âm thanh
+popout-sound-only = Chỉ nghe tiếng
 popout-show-in-chat = Hiện trong chat
 popout-close = Đóng
