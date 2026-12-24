@@ -36,6 +36,7 @@ source_code_url = "https://github.com/me/my-mini-app"
 | `icon` | An image in the package, for the app card |
 | `source_code_url` | Where people can read your code |
 | `cross_origin_isolated` | `true` for `SharedArrayBuffer` and threaded WASM ([where it runs](#where-mini-apps-run)) |
+| `secure_context` | `true` for APIs that need a secure context, such as WebGPU, on Windows too |
 
 ### A first app
 
