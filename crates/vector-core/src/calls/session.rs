@@ -740,6 +740,10 @@ async fn tell_tracks((tracks, control): (Tracks, Option<Arc<tokio::sync::Mutex<S
 /// The shared screen's sound goes with it, or stops; it cannot outlive the screen.
 /// `native` asks this platform to capture it itself, for a picker that gave none.
 pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
+    // One change at a time: a capture still starting (the system may be asking for
+    // permission) has to finish before an "off" can stop it.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
     let (on, share, source) = with_call(|c| {
         if c.phase != Phase::Active {
             return Err("Not in a call".to_string());
@@ -749,7 +753,7 @@ pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
     .unwrap_or(Err("No call".into()))?;
     let platform = platform::get()?;
     if on && native {
-        if let Err(e) = platform.start_share_audio(share, source).await {
+        if let Err(e) = platform.start_share_audio(Arc::clone(&share), source).await {
             // A declined prompt is a plain no; a standing refusal is for the panel to show.
             let denied = !platform.share_audio_permitted();
             with_call(|c| c.share_audio_denied = denied);
@@ -757,6 +761,13 @@ pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
                 emit_state(&s);
             }
             return Err(if denied { "Screen recording is off for Vector in System Settings".to_string() } else { e });
+        }
+        // The call or the screen may have ended while it started, after their own stop
+        // found nothing to stop.
+        let wanted = with_call(|c| Arc::ptr_eq(&c.share, &share) && c.video_mine.screen).unwrap_or(false);
+        if !wanted {
+            platform.stop_share_audio().await;
+            return Ok(());
         }
         with_call(|c| c.share_audio_denied = false);
     } else {
