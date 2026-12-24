@@ -13,11 +13,11 @@ packs-emoji-delete = Emoji verwijderen
 
 ## Adding and removing packs
 
-packs-remove-failed = Kon pakket niet verwijderen
-packs-add-failed = Kon pakket niet toevoegen
-packs-equipped = Pakket in gebruik
-packs-full-title = Pakketplaatsen vol!
-packs-full-text = Vector ondersteunt maximaal { $max } pakketten in gebruik. Verwijder er een om een ander toe te voegen.
+packs-remove-failed = Pakket verwijderen mislukt
+packs-add-failed = Pakket toevoegen mislukt
+packs-equipped = Pakket toegevoegd
+packs-full-title = Je pakketten zitten vol!
+packs-full-text = Je kunt maximaal { $max } pakketten tegelijk gebruiken. Verwijder er een om een ander toe te voegen.
 packs-full-hint = Verwijder eerst een pakket.
 
 ## Making or editing a pack.
@@ -25,9 +25,11 @@ packs-full-hint = Verwijder eerst een pakket.
 packs-name-placeholder = Pakketnaam
 packs-save = Pakket opslaan
 packs-upload = Emoji uploaden
+packs-upload-drop = of sleep bestanden, een map of een zip hierheen
+packs-upload-many = kies er meerdere, of een zip
 packs-upload-full = Maximum van { $max } bereikt
-packs-icon-gone = Dit pakketpictogram is niet meer beschikbaar (het is mogelijk verwijderd).
-packs-emoji-gone = Deze emoji is niet meer beschikbaar (hij is mogelijk verwijderd).
+packs-icon-gone = Dit pakketpictogram is niet meer beschikbaar (misschien is het verwijderd).
+packs-emoji-gone = Deze emoji is niet meer beschikbaar (misschien is die verwijderd).
 packs-got-it = Begrepen
 packs-try-again = Opnieuw proberen
 packs-error-title = Probeer het opnieuw.
@@ -40,55 +42,55 @@ packs-delete = Verwijderen
 packs-name-title = Geef deze emoji een naam
 packs-shortcode-rules = Alleen letters, cijfers en underscores.
 packs-name-progress = { $done } van { $total }
-packs-shortcode-used = :{ $shortcode }: wordt al gebruikt in dit pakket.
-packs-shortcode-taken = Oeps! Naam al in gebruik!
-packs-shortcode-taken-text = :{ $shortcode }: wordt al gebruikt door een andere emoji in dit pakket. Kies een andere naam.
+packs-shortcode-used = :{ $shortcode }: bestaat al in dit pakket.
+packs-shortcode-taken = Oeps! Die naam bestaat al!
+packs-shortcode-taken-text = Een andere emoji in dit pakket heet al :{ $shortcode }:. Kies een andere naam.
 packs-shortcode-taken-title = Dubbele shortcode.
 
 ## Adding images
 
 packs-crop-failed = Oeps! Bijsnijden mislukt!
 packs-too-big = Oeps! Bestand te groot!
-packs-too-big-text = Deze afbeelding kon niet onder 256 KB worden gebracht. Probeer een kleinere of eenvoudigere.
+packs-too-big-text = Deze afbeelding is niet kleiner te krijgen dan 256 KB. Probeer een kleinere of eenvoudigere.
 packs-crop-too-big = Oeps! Te groot na bijsnijden!
-packs-crop-too-big-text = Bijsnijden tot een vierkant maakte de afbeelding groter dan de limiet van 256 KB. Probeer een versie die al vierkant is, of verklein hem iets voor het toevoegen.
+packs-crop-too-big-text = Door het bijsnijden is de afbeelding groter geworden dan 256 KB. Probeer een afbeelding die al vierkant is, of maak hem eerst wat kleiner.
 packs-crop-too-big-title = Bijsnijden maakte het te groot.
-packs-bad-format = Oeps! Formaat niet ondersteund!
+packs-bad-format = Oeps! Dit formaat werkt niet!
 packs-bad-format-text = Gebruik PNG, JPG, GIF of WebP.
-packs-unreadable = Oeps! Kon dat niet lezen!
+packs-unreadable = Oeps! Dat is niet te lezen!
 packs-unreadable-text = { $count ->
-    [one] Die afbeelding kon niet worden geïmporteerd. Probeer PNG, JPG, GIF of WebP.
-   *[other] { $count } afbeeldingen konden niet worden geïmporteerd. Probeer PNG, JPG, GIF of WebP.
+    [one] Die afbeelding kan niet worden geïmporteerd. Probeer PNG, JPG, GIF of WebP.
+   *[other] { $count } afbeeldingen kunnen niet worden geïmporteerd. Probeer PNG, JPG, GIF of WebP.
 }
 packs-unreadable-title = Afbeelding niet ondersteund.
 
 ## An emoji that can't be used any more
 
 packs-emoji-large = Oeps! Emoji te groot!
-packs-emoji-large-text = Deze emoji is groter dan de limiet van 1 MB en kan dus niet worden gebruikt. Comprimeer hem onder 1 MB, verwijder deze en upload de kleinere versie.
+packs-emoji-large-text = Deze emoji is groter dan 1 MB en kan niet worden gebruikt. Verwijder hem en upload een gecomprimeerde versie van minder dan 1 MB.
 packs-emoji-large-title = Comprimeren en opnieuw uploaden.
 packs-emoji-unavailable = Oeps! Emoji niet beschikbaar!
-packs-emoji-unavailable-text = Deze emoji is verwijderd door de host. Opnieuw uploaden lost het op: verwijder deze emoji en upload hem opnieuw.
+packs-emoji-unavailable-text = Deze emoji staat niet meer op de server. Verwijder hem en upload hem opnieuw, dan werkt hij weer.
 packs-emoji-unavailable-title = Verwijderen en opnieuw uploaden.
 
 ## Saving
 
 packs-need-emoji = Oeps! Voeg eerst een emoji toe!
-packs-need-emoji-text = Een pakket heeft minstens één emoji nodig. Voeg er een toe om op te slaan, of verwijder het om het concept weg te gooien.
+packs-need-emoji-text = Een pakket heeft minstens één emoji nodig. Voeg er een toe om het op te slaan, of verwijder het concept.
 packs-need-name = Oeps! Geef je pakket eerst een naam!
-packs-need-name-text = Geef het een naam om op te slaan, of verwijder het om het concept weg te gooien.
-packs-need-shortcodes = Oeps! Je emoji's hebben namen nodig!
+packs-need-name-text = Geef het een naam om het op te slaan, of verwijder het concept.
+packs-need-shortcodes = Oeps! Je emoji's hebben nog geen naam!
 packs-need-shortcodes-text = Geef elke emoji een naam en sla dan op.
-packs-save-failed = Kon pakket niet opslaan
-packs-save-failed-text = Je emoji's zijn veilig, er is niets verloren gegaan. Een upload is niet afgerond (meestal een tijdelijke netwerkstoring). Tik op Klaar om het opnieuw te proberen.
-packs-save-failed-title = Je voortgang is veilig.
+packs-save-failed = Pakket opslaan mislukt
+packs-save-failed-text = Je emoji's zijn veilig, je bent niets kwijt. Een upload is niet afgerond, meestal door een korte netwerkstoring. Tik op Klaar om het opnieuw te proberen.
+packs-save-failed-title = Je werk is bewaard.
 
 ## Discarding or deleting a pack
 
 packs-discard-title = Dit pakket weggooien?
-packs-discard-text = Dit pakket is nooit opgeslagen. De emoji's die je hebt toegevoegd gaan verloren.
+packs-discard-text = Dit pakket is nog niet opgeslagen. Je raakt de toegevoegde emoji's kwijt.
 packs-delete-title = Dit pakket verwijderen?
-packs-delete-text = Hiermee worden de emojibestanden definitief van je mediaservers verwijderd en het pakket van Nostr. Dit kan niet ongedaan worden gemaakt.
+packs-delete-text = Hiermee verwijder je de emojibestanden definitief van je mediaservers en het pakket van Nostr. Dit kun je niet ongedaan maken.
 packs-deleting = Pakket verwijderen
 packs-deleting-files = { $count ->
     [one] { $count } bestand van mediaservers verwijderen…
@@ -126,8 +128,49 @@ packs-emoji-count = { $count ->
 
 ## Why an emoji or pack couldn't be uploaded
 
-packs-image-unreadable = Afbeelding kon niet worden gelezen (niet-ondersteund of beschadigd bestand)
-packs-file-too-large = Bestand is { $size } KB, maximum is { $max } KB.
-packs-file-empty = Bestand is leeg.
+packs-image-unreadable = Kan de afbeelding niet lezen (beschadigd of geen ondersteund formaat)
+packs-file-too-large = Het bestand is { $size } KB, maximaal { $max } KB is toegestaan.
+packs-file-empty = Het bestand is leeg.
 packs-no-media-servers = Geen Blossom-servers ingesteld.
 packs-needs-emoji = Een pakket heeft minstens één emoji nodig.
+packs-import-title = Emoji's importeren
+packs-import-reading = Je afbeeldingen lezen…
+packs-import-count = { $count } gekozen, nog { $room } plekken vrij
+packs-import-fill = Vierkant vullen
+packs-import-keep = Uitsnede behouden
+packs-import-upload = { $count ->
+    [one] { $count } emoji uploaden
+   *[other] { $count } emoji's uploaden
+}
+packs-import-over = { $over ->
+    [one] { $over } emoji te veel voor dit pakket.
+   *[other] { $over } emoji's te veel voor dit pakket.
+}
+packs-import-trim = Overtollige weglaten
+packs-import-skipped = { $count ->
+    [one] { $count } bestand overgeslagen dat geen afbeelding is.
+   *[other] { $count } bestanden overgeslagen die geen afbeelding zijn.
+}
+packs-import-cut = Alleen de eerste { $max } afbeeldingen zijn toegevoegd.
+packs-import-bad-zip = Een zipbestand is te groot of kan niet worden geopend.
+packs-import-empty = Geen afbeeldingen gevonden.
+packs-import-hint = Kies een emoji om de naam te wijzigen of hem bij te snijden.
+packs-import-crop = Bijsnijden
+packs-import-uncrop = Bijsnijden ongedaan maken
+packs-import-remove = Verwijderen
+packs-import-renamed = Die naam bestond al, dus er staat nu een nummer achter.
+packs-import-wide = Deze is erg breed of hoog en kan er dus klein uitzien.
+packs-import-duplicate = Twee emoji's kunnen niet dezelfde naam hebben.
+packs-import-unreadable = Kan deze afbeelding niet lezen.
+packs-import-too-large = Deze afbeelding is te groot om te gebruiken.
+packs-import-too-long = Deze animatie heeft te veel beelden.
+packs-import-too-big = Ook na verkleinen nog groter dan 256 KB. Probeer hem bij te snijden.
+packs-import-left-out = { $count ->
+    [one] { $count } afbeelding is niet te gebruiken en wordt weggelaten.
+   *[other] { $count } afbeeldingen zijn niet te gebruiken en worden weggelaten.
+}
+packs-retry = { $count ->
+    [one] { $count } upload opnieuw proberen
+   *[other] { $count } uploads opnieuw proberen
+}
+packs-upload-partial = { $failed } van de { $total } emoji's zijn niet geüpload. De rest is hier bewaard. Probeer het opnieuw om het pakket af te maken.

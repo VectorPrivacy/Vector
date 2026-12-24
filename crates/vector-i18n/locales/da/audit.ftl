@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 audit-family-all = Alle handlinger
 audit-family-community = Fællesskab
 audit-family-roles = Roller
@@ -14,14 +15,14 @@ audit-permission-unknown = Tilladelse { $bit }
 
 audit-community-create = { $actor } oprettede fællesskabet
 audit-community-update = { $actor } opdaterede fællesskabet
-audit-roles-activate = { $actor } skiftede fællesskabet til dets nye roller
+audit-roles-activate = { $actor } skiftede fællesskabet over til de nye roller
 audit-everyone-update = { $actor } ændrede, hvad { $role } kan
 audit-role-create = { $actor } oprettede rollen { $role }
 audit-role-update = { $actor } opdaterede rollen { $role }
 audit-role-delete = { $actor } slettede rollen { $role }
 audit-member-role-give = { $actor } gav { $member } rollen { $role }
 audit-member-role-take = { $actor } fjernede { $role } fra { $member }
-audit-member-roles-update = { $actor } ændrede { $member }s roller
+audit-member-roles-update = { $actor } ændrede rollerne for { $member }
 audit-member-ban = { $actor } bandlyste { $member }
 audit-member-unban = { $actor } ophævede bandlysningen af { $member }
 audit-banlist-update = { $actor } opdaterede listen over bandlyste
@@ -42,11 +43,11 @@ audit-channel-delete = { $actor } slettede kanalen { $channel }
 audit-category-create = { $actor } oprettede kategorien { $category }
 audit-category-update = { $actor } opdaterede kategorien { $category }
 audit-category-delete = { $actor } slettede kategorien { $category }
-audit-overwrite-create = { $actor } angav tilladelser for { $target } i { $channel }
+audit-overwrite-create = { $actor } satte tilladelser for { $target } i { $channel }
 audit-overwrite-update = { $actor } ændrede tilladelser for { $target } i { $channel }
 audit-overwrite-delete = { $actor } nulstillede tilladelserne for { $target } i { $channel }
 audit-channel-sync = { $actor } synkroniserede { $channel } med { $category }
-audit-channel-unsync = { $actor } afkoblede { $channel } fra dens kategori
+audit-channel-unsync = { $actor } stoppede synkroniseringen af { $channel } med kategorien
 audit-message-pin = { $actor } fastgjorde en besked fra { $author } i { $channel }
 audit-message-unpin = { $actor } frigjorde en besked fra { $author } i { $channel }
 audit-pins-update = { $actor } ændrede de fastgjorte beskeder i { $channel }
@@ -59,14 +60,14 @@ audit-invite-delete = { $count ->
     [one] { $actor } tilbagekaldte et invitationslink
    *[other] { $actor } tilbagekaldte { $count } invitationslinks
 }
-audit-keys-lockdown = { $actor } spærrede fællesskabet og roterede dets nøgler
-audit-keys-rotate = { $actor } roterede fællesskabets nøgler
-audit-voice-mute = { $actor } slog lyden fra for { $member } i { $channel }
-audit-voice-unmute = { $actor } slog lyden til for { $member } i { $channel }
-audit-voice-deafen = { $actor } gjorde { $member } døv i { $channel }
-audit-voice-undeafen = { $actor } ophævede døvheden for { $member } i { $channel }
+audit-keys-lockdown = { $actor } spærrede fællesskabet og fornyede dets nøgler
+audit-keys-rotate = { $actor } fornyede fællesskabets nøgler
+audit-voice-mute = { $actor } slog mikrofonen fra for { $member } i { $channel }
+audit-voice-unmute = { $actor } slog mikrofonen til for { $member } i { $channel }
+audit-voice-deafen = { $actor } slog lyden fra for { $member } i { $channel }
+audit-voice-undeafen = { $actor } slog lyden til for { $member } i { $channel }
 audit-voice-move = { $actor } flyttede { $member } til { $channel }
-audit-voice-disconnect = { $actor } afbrød { $member } fra { $channel }
+audit-voice-disconnect = { $actor } fjernede { $member } fra opkaldet i { $channel }
 audit-unknown = { $actor } foretog en ændring
 
 audit-view-chat = Tekst
@@ -87,9 +88,9 @@ audit-detail-banner-removed = Fjernede banneret
 audit-detail-banner-changed = Ændrede banneret
 audit-detail-landing = Nye medlemmer starter i { $channel }
 audit-detail-landing-default = Nye medlemmer starter i standardkanalen
-audit-detail-system-off = Slog tilmeldings- og afmeldingsbeskeder fra
-audit-detail-system = Tilmeldings- og afmeldingsbeskeder sendes til { $channel }
-audit-detail-system-default = Tilmeldings- og afmeldingsbeskeder sendes til standardkanalen
+audit-detail-system-off = Slog velkomst- og farvelbeskeder fra
+audit-detail-system = Velkomst- og farvelbeskeder sendes til { $channel }
+audit-detail-system-default = Velkomst- og farvelbeskeder sendes til standardkanalen
 audit-detail-relay-added = Tilføjede relayet { $relay }
 audit-detail-relay-removed = Fjernede relayet { $relay }
 audit-detail-voice-relay-added = Tilføjede talerelayet { $relay }
@@ -117,10 +118,10 @@ audit-detail-role-removed = Fjernede { $role }
 audit-detail-no-roles = Har ingen roller
 audit-detail-roles = Har { $roles }
 audit-detail-renick = Kaldenavn: { $old } → { $new }
-audit-detail-nick-removed = Var { $old }
+audit-detail-nick-removed = Før: { $old }
 audit-detail-no-bans = Ingen er bandlyst
 audit-detail-bans = Bandlyst: { $members }
-audit-detail-partial = Det, der kom før dette, blev komprimeret, da fællesskabets nøgler blev roteret, så det vides ikke, hvad der blev ændret.
+audit-detail-partial = Alt før dette blev slået sammen, da fællesskabets nøgler blev fornyet, så det vides ikke, hvad der blev ændret.
 
 audit-just-now = Lige nu
 audit-minutes-ago = { $count ->

@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 qrscan-camera-unavailable = Kameraet er ikke tilgængeligt
-qrscan-not-vector = Ikke en Vector QR-kode
-qrscan-point = Ret kameraet mod en Vector QR-kode
+qrscan-not-vector = Det er ikke en QR-kode fra Vector
+qrscan-point = Ret kameraet mod en QR-kode fra Vector

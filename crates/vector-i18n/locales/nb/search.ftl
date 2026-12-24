@@ -1,15 +1,16 @@
+### nb: machine-drafted, awaiting review by native speakers.
 search-placeholder = Søk i meldinger
 search-placeholder-in = Søk i { $chat }
 search-placeholder-everything = Søk i chatter og meldinger
 search-indexing = Leser meldingene dine …
-search-none = Ingen resultater
+search-none = Ingen treff
 search-none-hint = Prøv færre ord, eller fjern et filter.
 search-results = { $count ->
-    [one] { $count } resultat
-   *[other] { $count } resultater
+    [one] { $count } treff
+   *[other] { $count } treff
 }
-search-results-capped = Viser de { $shown } nyeste av { $count } resultater
-search-results-capped-oldest = Viser de { $shown } eldste av { $count } resultater
+search-results-capped = Viser de { $shown } nyeste av { $count } treff
+search-results-capped-oldest = Viser de { $shown } eldste av { $count } treff
 search-newest = Nyeste
 search-oldest = Eldste
 search-sort = Sortering
@@ -17,7 +18,7 @@ search-close = Lukk søk
 
 search-opt-from = Fra en person
 search-opt-mentions = Nevner en person
-search-opt-has = Har en lenke, et bilde, en video, lyd eller en fil
+search-opt-has = Har lenke, bilde, video, lyd eller fil
 search-opt-in = I en chat eller kanal
 search-opt-before = Før en dato
 search-opt-after = Etter en dato
@@ -30,7 +31,7 @@ search-has-file = Fil
 search-me = Meg
 search-today = I dag
 search-yesterday = I går
-search-date-hint = En dato, som 2026-11-18, 2026-11 eller 2026
+search-date-hint = En dato, for eksempel 2026-11-18, 2026-11 eller 2026
 search-remove-filter = Fjern filter
 search-you = Deg
 search-in-chat = Søk i chatten

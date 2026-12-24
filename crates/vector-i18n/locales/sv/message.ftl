@@ -1,10 +1,10 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-msg-retry = Försök skicka igen
+msg-retry = Skicka igen
 
-msg-delete = Ta bort
+msg-delete = Radera
 
-msg-delete-limited = Ta bort (begränsat)
+msg-delete-limited = Radera (begränsat)
 
 msg-hide = Dölj
 
@@ -42,37 +42,37 @@ msg-mark-unread = Markera som oläst
 
 msg-copy-link = Kopiera länk
 
-msg-link-copied = Meddelandelänk kopierad
+msg-link-copied = Meddelandelänken har kopierats
 
-msg-file-copied = Filen kopierad till urklipp
+msg-file-copied = Filen har kopierats
 
-msg-file-copied-private = Filen kopierad: klistra in den var som helst i Vector
+msg-file-copied-private = Filen har kopierats: klistra in den var som helst i Vector
 
-msg-delete-title = Ta bort det här meddelandet?
+msg-delete-title = Radera det här meddelandet?
 
-msg-delete-text = Vill du verkligen ta bort det här meddelandet?
+msg-delete-text = Vill du radera det här meddelandet?
 
-msg-delete-limited-title = Begränsad borttagning
+msg-delete-limited-title = Begränsad radering
 
-msg-delete-limited-file = Det här meddelandet kan inte tas bort helt från reläer eftersom signeringsnyckeln inte finns på den här enheten (skickat från en annan enhet, eller äldre än stödet för borttagning).<br><br>Vi kan fortfarande:<br><b>Ta bort den bifogade filen</b> från lagringsservern.<br><b>Meddela andra Vector-användare</b> att släppa meddelandet.<br><br>Fortsätta?
+msg-delete-limited-file = Meddelandet går inte att ta bort helt från reläerna, eftersom signeringsnyckeln inte finns på den här enheten (det skickades från en annan enhet eller innan det gick att radera).<br><br>Vi kan ändå:<br><b>Radera den bifogade filen</b> från lagringsservern.<br><b>Be andra Vector-användares appar</b> att ta bort meddelandet.<br><br>Fortsätta?
 
-msg-delete-limited-text = Det här meddelandet kan inte tas bort helt från reläer eftersom signeringsnyckeln inte finns på den här enheten (skickat från en annan enhet, eller äldre än stödet för borttagning).<br><br>Vi kan fortfarande <b>meddela andra Vector-användare</b> att ta bort meddelandet ur sin kopia.<br><br>Fortsätta?
+msg-delete-limited-text = Meddelandet går inte att ta bort helt från reläerna, eftersom signeringsnyckeln inte finns på den här enheten (det skickades från en annan enhet eller innan det gick att radera).<br><br>Vi kan ändå <b>be andra Vector-användares appar</b> att ta bort meddelandet.<br><br>Fortsätta?
 
 msg-hide-title = Dölja det här meddelandet?
 
-msg-hide-text = Dölj det här meddelandet permanent för alla i communityn. Det går inte att ångra.
+msg-hide-text = Meddelandet döljs för gott för alla i communityn. Det går inte att ångra.
 
 msg-hide-failed = Det gick inte att dölja
 
-msg-react-failed = Reaktionen misslyckades
+msg-react-failed = Det gick inte att reagera
 
-msg-delete-failed = Det gick inte att ta bort
+msg-delete-failed = Det gick inte att radera
 
 msg-edit-failed = Det gick inte att redigera
 
 msg-retry-impossible = Det går inte att försöka igen
 
-msg-retry-file-missing = Den här filen finns inte längre på den här enheten. Bifoga den igen för att skicka den.
+msg-retry-file-missing = Filen finns inte kvar på den här enheten. Bifoga den igen för att skicka den.
 
 msg-react-denied = Du kan inte reagera i den här kanalen
 
@@ -80,29 +80,29 @@ msg-react-not-sent = Reaktionen skickades inte: { $error }
 
 msg-not-sent = Skickades inte: { $error }
 
-msg-accept-to-download = Godkänn förfrågan för att ladda ner filer
+msg-accept-to-download = Acceptera förfrågan för att ladda ner filer
 
 msg-save-failed = Det gick inte att spara
 
 msg-saved-to = Sparad i { $folder }
 
-msg-file-gone = Den här filen finns inte längre på den här enheten
+msg-file-gone = Filen finns inte kvar på den här enheten
 
-msg-apk-allow-source = Android behöver ditt tillstånd först: slå på ”Allow from this source” och tryck sedan på filen igen
+msg-apk-allow-source = Android behöver ditt tillstånd först: slå på ”Tillåt från den här källan” och tryck sedan på filen igen
 
-msg-jump-unshown = Det meddelandet kan inte visas
+msg-jump-unshown = Meddelandet går inte att visa
 
-msg-jump-not-local = Det meddelandet finns inte i din lokala historik
+msg-jump-not-local = Meddelandet finns inte i historiken på den här enheten
 
-msg-bar-retry-why = Försök skicka igen. { $why }
+msg-bar-retry-why = Skicka igen. { $why }
 
-msg-bar-delete-failed = Ta bort misslyckat meddelande
+msg-bar-delete-failed = Radera meddelandet som inte skickades
 
 msg-bar-react = Lägg till reaktion
 
-msg-bar-delete = Ta bort meddelande
+msg-bar-delete = Radera meddelande
 
-msg-bar-delete-limited = Ta bort meddelande (begränsat)
+msg-bar-delete-limited = Radera meddelande (begränsat)
 
 msg-bar-hide = Dölj meddelande
 
@@ -110,11 +110,11 @@ msg-dissolves-in = Meddelandet försvinner om { $left }
 
 msg-dissolving = Försvinner...
 
-invite-card-title = Community-inbjudan
+invite-card-title = Communityinbjudan
 
-invite-card-unavailable = Inbjudan är inte tillgänglig
+invite-card-unavailable = Inbjudan går inte att öppna
 
-invite-card-unavailable-text = Den här inbjudan kunde inte läsas in – den kan vara återkallad eller utgången.
+invite-card-unavailable-text = Inbjudan gick inte att ladda – den kan ha återkallats eller gått ut.
 
 invite-card-open = Öppna
 
@@ -126,23 +126,23 @@ preview-codeblock = Kodblock
 
 preview-codeblock-named = { $name }-kodblock
 
-msg-react-not-yours = Det går inte att återkalla en reaktion som inte är din
+msg-react-not-yours = Du kan bara ta bort dina egna reaktioner
 
 edit-history-title = Redigeringshistorik
 
 edit-history-original = Original
 
-edit-history-edited = Redigerad
+edit-history-edited = Redigerat
 
-clip-file-gone = Den här filen finns inte längre på den här enheten
+clip-file-gone = Filen finns inte kvar på den här enheten
 
-clip-private-marker = En fil kopierad i Vector (Privat urklipp är på)
+clip-private-marker = En fil har kopierats i Vector (Privat urklipp är på)
 
 clip-prepare-failed = Det gick inte att förbereda filen: { $error }
 
 clip-no-cache = Ingen cachemapp
 
-clip-rejected = Urklippet avvisade filreferenserna
+clip-rejected = Urklipp tog inte emot filerna
 
 clip-open-failed = Det gick inte att öppna urklipp: { $error }
 
@@ -152,4 +152,4 @@ clip-unsupported = Det går inte att kopiera filer till urklipp på den här pla
 
 msg-edited-tip = Klicka för att visa redigeringshistorik
 
-msg-emoji-missing-tip = Emojin är inte tillgänglig (tryck för detaljer)
+msg-emoji-missing-tip = Emojin går inte att visa (tryck för detaljer)

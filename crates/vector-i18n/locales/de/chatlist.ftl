@@ -13,7 +13,7 @@ chats-mark-all-read = Alle als gelesen markieren
 
 chats-unarchived = Chat dearchiviert
 chats-archived-toast = Chat archiviert
-chats-archived-hint = Chat archiviert. Zieh oder scrolle über den Anfang deiner Chats hinaus, um ihn zu finden.
+chats-archived-hint = Chat archiviert. Zieh oder scrolle über den Anfang deiner Chats hinaus, dann findest du ihn.
 
 chats-preview-start = Unterhaltung beginnen
 chats-preview-empty = Noch keine Nachrichten
@@ -22,7 +22,7 @@ chats-preview-members = { $count ->
    *[other] { $count } Mitglieder
 }
 chats-preview-file = Hat eine Datei gesendet
-chats-preview-sending = Wird gesendet...
+chats-preview-sending = Wird gesendet…
 chats-preview-payment = Hat eine PIVX-Zahlung gesendet
 chats-preview-sent = Gesendet: { $kind }
 chats-preview-invite = Community-Einladung
@@ -52,10 +52,10 @@ chats-new-message = Neue Nachricht
 chats-new-community = Neue Community
 chats-tab-messages = Nachrichten
 chats-tab-requests = Anfragen
-chats-requests-empty = Neue Personen, die dir schreiben, erscheinen hier.
-chats-get-started = Los geht's
-chats-get-started-text = Erstelle deinen ersten privaten Chat.
+chats-requests-empty = Schreibt dir jemand zum ersten Mal, landet die Anfrage hier.
+chats-get-started = Los geht’s
+chats-get-started-text = Starte deinen ersten privaten Chat.
 
-welcome-pick = Wähle eine Unterhaltung, um loszulegen
+welcome-pick = Wähle eine Unterhaltung und leg los
 welcome-title = Willkommen bei Vector!
 badge-unread = Ungelesene Nachrichten

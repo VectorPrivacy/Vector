@@ -43,6 +43,10 @@ time-ago-days = { $count ->
     [one] { $count } dag geleden
    *[other] { $count } dagen geleden
 }
+time-ago-weeks = { $count ->
+    [one] { $count } week geleden
+   *[other] { $count } weken geleden
+}
 time-ago-months = { $count ->
     [one] { $count } maand geleden
    *[other] { $count } maanden geleden
@@ -60,11 +64,11 @@ time-date-at-zone = { $date } om { $time } { $zone }
 ## The time picker in the composer
 
 time-picker-title = Tijd
-time-picker-hint = Probeer “tomorrow 5pm”, “next monday”, “dec 25” of “in 2 hours”
-time-style-countdown = Aftelling
-time-style-since = Tijd sindsdien
+time-picker-hint = Probeer ‘tomorrow 5pm’, ‘next monday’, ‘dec 25’ of ‘in 2 hours’
+time-style-countdown = Aftellen
+time-style-since = Tijd sinds
 time-style-time = Tijd
 time-style-date = Datum
 time-style-date-time = Datum en tijd
-time-suggest-countdown = Maak er een aftelling van: { $when }
-time-suggest-local = Toon in ieders eigen tijd: { $when }
+time-suggest-countdown = Aftellen maken: { $when }
+time-suggest-local = Tonen in ieders eigen tijd: { $when }

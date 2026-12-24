@@ -3,9 +3,9 @@
 settings-page-keybinds = Kortkommandon
 
 settings-section-keybinds = Kortkommandon
-    .keys = kortkommandon snabbtangenter tangenter binda om genväg discord fusklapp
+    .keys = kortkommandon snabbtangenter tangenter tangentbord genvägar ändra keybinds hotkeys shortcuts discord lathund
 
-keys-hint = Klicka på ett kortkommando och tryck sedan tangenterna du vill ha. Esc avbryter. Skriver du en bokstav var som helst i en chatt hoppar du också till meddelanderutan.
+keys-hint = Klicka på ett kortkommando och tryck på tangenterna du vill ha. Esc avbryter. Om du börjar skriva var som helst i en chatt hamnar du också i meddelanderutan.
 
 keys-press = Tryck på tangenter…
 keys-search = Sök kortkommandon
@@ -13,21 +13,26 @@ keys-no-match = Inga kortkommandon matchar.
 
 keys-unbound = Inte inställt
 
-keys-clear = Ta bort kortkommando
+keys-clear = Ta bort kortkommandot
 
-keys-reset = Återställ standard
+keys-reset = Återställ
 
-keys-reset-all = Återställ alla till standard
+keys-reset-all = Återställ alla
 
-keys-show-sheet = Visa fusklapp
+keys-show-sheet = Visa lathund
 
 keys-replace = Ersätt
 
-keys-conflict = { $chord } tillhör redan ”{ $action }”. Ersätter du det blir den åtgärden utan kortkommando.
+keys-conflict = { $chord } används redan för ”{ $action }”. Om du ersätter det blir den åtgärden utan kortkommando.
+keys-taken = Skrivbordet använder { $chord } för ”{ $action }”. Välj ett annat kortkommando.
+keys-taken-app = En annan app använder redan { $chord }. Välj ett annat kortkommando.
+keys-unavailable = Skrivbordet låter inte Vector använda { $chord } över Wayland-spel. Välj ett annat.
+keys-taken-title = Overlayens kortkommando går inte att använda
 
-keys-refused-plain = Ett kortkommando behöver en modifierartangent nedtryckt, till exempel Ctrl, Alt eller Shift, så att det inte stör när du skriver. Esc och funktionstangenterna fungerar ensamma.
+keys-refused-plain = Ett kortkommando behöver en tangent som Ctrl, Alt eller Skift, så att det inte är i vägen när du skriver. Esc och funktionstangenterna fungerar som de är.
+keys-refused-plain-game = Ett kortkommando för overlayen behöver en tangent som Ctrl, Alt eller Skift, så att det inte är i vägen i spelet. Funktionstangenterna fungerar som de är.
 
-keys-refused-reserved = { $chord } är reserverat för textredigering i meddelanderutan.
+keys-refused-reserved = { $chord } används för att redigera text i meddelanderutan.
 
 keys-sheet-title = Kortkommandon
 
@@ -40,6 +45,10 @@ keys-group-messages = Chatt
 keys-group-voice = Röst och samtal
 
 keys-group-app = App
+keys-group-game = Overlay i spel
+keys-game-summon = Öppna eller stäng overlayen
+keys-game-clip = Spara ett klipp av det som nyss hände
+keys-game-shot = Ta en skärmbild av spelet
 
 keys-quick-switcher = Snabbväxlare
 
@@ -57,35 +66,35 @@ keys-prev-mention = Föregående olästa omnämnande
 
 keys-next-mention = Nästa olästa omnämnande
 
-keys-prev-community = Föregående Community
+keys-prev-community = Föregående community
 
-keys-next-community = Nästa Community
+keys-next-community = Nästa community
 
 keys-back-chat = Tillbaka till föregående chatt
 
 keys-mark-read = Markera chatten som läst
 
-keys-mark-community-read = Markera Community som läst
+keys-mark-community-read = Markera communityn som läst
 
 keys-oldest-unread = Gå till äldsta olästa meddelandet
 
-keys-focus-composer = Fokusera meddelanderutan
+keys-focus-composer = Gå till meddelanderutan
 
 keys-upload-file = Bifoga en fil
 
-keys-emoji-picker = Visa/dölj emojiväljaren
+keys-emoji-picker = Visa eller dölj emojis
 
-keys-toggle-members = Visa/dölj medlemslistan
+keys-toggle-members = Visa eller dölj medlemslistan
 
-keys-toggle-pins = Visa/dölj fästa meddelanden
+keys-toggle-pins = Visa eller dölj fästa meddelanden
 
 keys-new-chat = Starta en ny chatt
 
-keys-new-community = Skapa en Community
+keys-new-community = Skapa en community
 
-keys-toggle-mute = Tysta/slå på mikrofonen
+keys-toggle-mute = Mikrofon av/på
 
-keys-toggle-deafen = Stäng av/slå på ljudet
+keys-toggle-deafen = Ljud av/på
 
 keys-return-to-voice = Tillbaka till aktiv röstkanal
 
@@ -103,7 +112,7 @@ keys-key-ctrl = Ctrl
 
 keys-key-alt = Alt
 
-keys-key-shift = Shift
+keys-key-shift = Skift
 
 keys-key-win = Win
 

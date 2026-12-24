@@ -1,16 +1,16 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-command-text-arg = Meddelandet som ska färgläggas
+command-text-arg = Meddelandet som ska få färg
 
-command-message-arg = Vad som ska sägas före
+command-message-arg = Vad som ska stå före
 
 command-rainbow = Skicka ditt meddelande i regnbågsfärger
 
-command-gradient = Toning av ditt meddelande från en färg till en annan
+command-gradient = Låt meddelandet tona från en färg till en annan
 
-command-gradient-from = Färgen den börjar i: ett namn eller #hex
+command-gradient-from = Startfärgen: ett namn eller #hex
 
-command-gradient-to = Färgen den slutar i: ett namn eller #hex
+command-gradient-to = Slutfärgen: ett namn eller #hex
 
 command-colour = Skicka ditt meddelande i en färg
 
@@ -18,44 +18,48 @@ command-colour-arg = Färgen: ett namn eller #hex
 
 command-time = En tid som alla ser i sin egen tidszon
 
-command-time-arg = Som “friday 8pm” eller “in 2 hours”
+command-time-arg = Till exempel ”friday 8pm” eller ”in 2 hours”
 
 command-face = Lägg till { $face } i ditt meddelande
 
 command-coinflip = Singla slant: krona eller klave
 
-command-coinflip-heads = 🪙 Slantsingling: **Krona**
+command-coinflip-heads = 🪙 Singla slant: **Krona**
 
-command-coinflip-tails = 🪙 Slantsingling: **Klave**
+command-coinflip-tails = 🪙 Singla slant: **Klave**
+command-translate = Översätt meddelandet och redigera det innan du skickar
+command-translate-language = Ett språk eller dess kod, till exempel ”ja” eller ”tyska”
+command-translate-text = Vad som ska översättas
+command-translate-unknown = /translate: Vector kan inte översätta till ”{ $language }”
 
-command-arg-too-long = ”{ $name }” är för långt (max 1024 tecken)
+command-arg-too-long = ”{ $name }” är för långt (högst 1024 tecken)
 
 command-arg-whole-number = ”{ $name }” måste vara ett heltal
 
 command-arg-number = ”{ $name }” måste vara ett tal
 
-command-arg-bool = ”{ $name }” måste vara sant eller falskt
+command-arg-bool = ”{ $name }” måste vara true eller false
 
 command-arg-user = ”{ $name }” måste vara en användare (npub)
 
-command-arg-choice = ”{ $name }” måste vara ett av: { $choices }
+command-arg-choice = ”{ $name }” måste vara något av: { $choices }
 
 command-arg-colour = ”{ $name }” måste vara ett färgnamn eller #hex
 
-command-arg-missing = Det obligatoriska argumentet ”{ $name }” saknas
+command-arg-missing = ”{ $name }” måste fyllas i
 
-command-unclosed-quote = Ostängt citattecken i /{ $command }
+command-unclosed-quote = Ett citattecken saknas i /{ $command }
 
 command-error = /{ $command }: { $error }
 
 command-loading-bots = { $count ->
-    [one] Läser in { $count } bot…
-   *[other] Läser in { $count } botar…
+    [one] Laddar { $count } bot…
+   *[other] Laddar { $count } botar…
 }
 
 command-finding-bots = Söker efter botar…
 
-command-recent = Nyligen använda
+command-recent = Senast använda
 
 command-checking-updates = Söker efter uppdateringar
 

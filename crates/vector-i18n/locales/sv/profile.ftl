@@ -1,34 +1,34 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
-profile-link-copied = Profillänk kopierad
+profile-link-copied = Profillänken har kopierats
 
-profile-npub-copied = npub kopierad
+profile-npub-copied = npub har kopierats
 
-profile-saved = Profilen sparad
+profile-saved = Profilen har sparats
 
-profile-update-failed = Profiluppdateringen misslyckades!
+profile-update-failed = Profilen uppdaterades inte!
 
-profile-update-failed-text = Det gick inte att skicka profiluppdateringen till nätverket.
+profile-update-failed-text = Profilen gick inte att uppdatera på nätverket.
 
-profile-pick-banner = Välj bannerbild
+profile-pick-banner = Välj banner
 
 profile-pick-avatar = Välj profilbild
 
 profile-unsupported = Filen stöds inte
 
-profile-unsupported-text = Bara bilder i PNG, JPEG, GIF och WebP kan användas.
+profile-unsupported-text = Bara bilder i PNG, JPEG, GIF och WebP går att använda.
 
-profile-unreadable = Bilden kan inte läsas
+profile-unreadable = Bilden går inte att läsa
 
-profile-unreadable-text = Den bilden kunde inte öppnas.
+profile-unreadable-text = Det gick inte att öppna bilden.
 
-profile-crop-failed = Beskärningen misslyckades
+profile-crop-failed = Det gick inte att beskära
 
 profile-image-unreadable = Det gick inte att läsa bilden
 
-profile-banner-upload-failed = Uppladdningen av bannern misslyckades!
+profile-banner-upload-failed = Bannern laddades inte upp!
 
-profile-avatar-upload-failed = Uppladdningen av avataren misslyckades!
+profile-avatar-upload-failed = Profilbilden laddades inte upp!
 
 profile-nickname = Smeknamn
 
@@ -36,7 +36,7 @@ profile-nickname-title = Välj ett smeknamn
 
 profile-nickname-long-title = Oj oj oj!
 
-profile-nickname-long-text = Ett smeknamn på { $count } tecken verkar överdrivet!
+profile-nickname-long-text = Ett smeknamn på { $count } tecken är väl lite väl mycket?
 
 profile-status-title = Status
 
@@ -46,15 +46,15 @@ profile-status-none = Ingen status
 
 profile-status-clear = Rensa status
 
-profile-status-failed = Statusuppdateringen misslyckades!
+profile-status-failed = Statusen uppdaterades inte!
 
-profile-status-failed-text = Det gick inte att skicka statusuppdateringen till nätverket.
+profile-status-failed-text = Statusen gick inte att uppdatera på nätverket.
 
 profile-username = Användarnamn
 
 profile-bio = Bio
 
-profile-set-status = Ange en status
+profile-set-status = Ange status
 
 profile-anonymous = Anonym
 
@@ -70,38 +70,38 @@ profile-more = Mer
 
 profile-block = Blockera
 
-profile-unblock = Avblockera
+profile-unblock = Sluta blockera
 
 profile-message = Meddelande
 
 profile-mute = Tysta
 
-profile-unmute = Avtysta
+profile-unmute = Sluta tysta
 
 profile-no-description = Ingen beskrivning än
 
-profile-my-npub = Min npub-nyckel
+profile-my-npub = Min npub
 
-profile-npub = npub-nyckel
+profile-npub = npub
 
 profile-copy-npub = Kopiera npub
 
 profile-edit-exit = Avsluta
 
-profile-edit-unsaved = Osparade ändringar
+profile-edit-unsaved = Du har osparade ändringar
 
 profile-edit-on = Redigeringsläget är på
 
 profile-edit-save = Spara
 
-profile-remove-banner = Ta bort banner
+profile-remove-banner = Ta bort bannern
 
-profile-image-load-failed = Det gick inte att läsa in bilden från disken
+profile-image-load-failed = Det gick inte att ladda bilden från disken
 
-profile-image-type = Filtypen är inte tillåten för avatarer (bara bilder tillåts)
+profile-image-type = Filtypen går inte att använda som profilbild (bara bilder)
 
 profile-not-connected = Inte ansluten
 
-profile-signer-unavailable = Signeraren är inte tillgänglig: { $error }
+profile-signer-unavailable = Signeraren går inte att nå: { $error }
 
-profile-broadcast-failed = Det gick inte att skicka uppdateringen till nätverket.
+profile-broadcast-failed = Uppdateringen gick inte att skicka till nätverket.

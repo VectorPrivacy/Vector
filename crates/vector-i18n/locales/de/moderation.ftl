@@ -8,7 +8,7 @@ moderation-epoch = Epoche { $epoch }
 moderation-close = Schließen
 moderation-tab-members = Mitglieder
 moderation-tab-policies = Richtlinien
-moderation-search = Mitglieder suchen ...
+moderation-search = Mitglieder suchen…
 
 ## Lengths of time, written short: 5s, 3m, 2h, 4d, 1.5y
 
@@ -22,36 +22,36 @@ moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractio
 ## The raid warning
 
 moderation-raid = { $count ->
-    [one] Raid: { $count } Konto markiert.
-   *[other] Raid: { $count } Konten markiert.
+    [one] Raid: { $count } auffälliges Konto.
+   *[other] Raid: { $count } auffällige Konten.
 }
-moderation-raid-cohort = { $count } haben „{ $sample }“ gepostet.
+moderation-raid-cohort = „{ $sample }“ kam von { $count } Konten.
 moderation-raid-burst = { $count } sind innerhalb von { $span } beigetreten.
-moderation-raid-unticked = Sie sind nicht angehakt, also werden sie entfernt.
-moderation-publishing = Wird veröffentlicht. Lass dies geöffnet, bis es fertig ist.
+moderation-raid-unticked = Bei ihnen ist kein Haken gesetzt, sie werden also entfernt.
+moderation-publishing = Wird veröffentlicht. Lass dieses Fenster offen, bis alles fertig ist.
 
 ## Counts across the top, shown in capitals
 
 moderation-stat-members = Mitglieder
 moderation-stat-trusted = Vertrauenswürdig
 moderation-stat-staff = Team
-moderation-stat-flagged = Markiert
+moderation-stat-flagged = Auffällig
 
 ## The member list
 
 moderation-filter-all = Alle
-moderation-filter-removing = Werden entfernt
-moderation-filter-staying = Bleiben
-moderation-kept-note = Standardmäßig bleiben alle. Entferne den Haken bei jemandem, um die Person bei der nächsten Rotation auszuschließen.
+moderation-filter-removing = Wird entfernt
+moderation-filter-staying = Bleibt
+moderation-kept-note = Standardmäßig bleiben alle. Entferne den Haken bei allen, die bei der nächsten Schlüsselerneuerung rausfliegen sollen.
 moderation-no-match = Keine passenden Mitglieder.
 moderation-protected = Geschützt
-moderation-badge-owner = Eigentümer
+moderation-badge-owner = Owner
 moderation-badge-you = Du
 moderation-badge-staff = Team
 moderation-badge-regular = Stammmitglied
 moderation-badge-check = Prüfen
 moderation-meta-here = seit <b>{ $age }</b> dabei
-moderation-meta-age-unknown = Dauer unbekannt
+moderation-meta-age-unknown = dabei seit: unbekannt
 moderation-meta-messages = { $count ->
     [one] <b>{ $count }</b> Nachr.
    *[other] <b>{ $count }</b> Nachr.
@@ -62,69 +62,69 @@ moderation-meta-via = über { $label }
 ## The footer
 
 moderation-staying = <b>{ $count }</b> bleiben
-moderation-removing = <b>{ $count }</b> werden entfernt
-moderation-banlist = Sperrliste { $count }/{ $max }
+moderation-removing = <b>{ $count }</b> fliegen raus
+moderation-banlist = Bannliste { $count }/{ $max }
 moderation-revoke = { $count ->
     [one] { $count } Einladung widerrufen
    *[other] { $count } Einladungen widerrufen
 }
 moderation-no-invites = Keine Einladungslinks
-moderation-remove-rotate = { $count } entfernen & rotieren
-moderation-rotate = Schlüssel rotieren
-moderation-ban-rotate-count = { $count } sperren & rotieren
-moderation-ban-rotate = Sperren & rotieren
+moderation-remove-rotate = { $count } entfernen, Schlüssel erneuern
+moderation-rotate = Schlüssel erneuern
+moderation-ban-rotate-count = { $count } bannen, Schlüssel erneuern
+moderation-ban-rotate = Bannen, Schlüssel erneuern
 moderation-banlist-full = { $room ->
-    [one] Die Sperrliste fasst { $max }; nur { $room } Platz ist frei. Rotiere stattdessen: Das hat keine Obergrenze.
-   *[other] Die Sperrliste fasst { $max }; nur { $room } Plätze sind frei. Rotiere stattdessen: Das hat keine Obergrenze.
+    [one] Auf die Bannliste passen { $max }, nur noch { $room } Platz ist frei. Erneuere stattdessen die Schlüssel: Da gibt es keine Obergrenze.
+   *[other] Auf die Bannliste passen { $max }, nur noch { $room } Plätze sind frei. Erneuere stattdessen die Schlüssel: Da gibt es keine Obergrenze.
 }
 
 ## Confirming an action
 
 moderation-revoke-title = Alle Einladungslinks widerrufen
 moderation-revoke-text = { $count ->
-    [one] Den öffentlichen Einladungslink außer Kraft setzen? Wer ihn hat, kann nicht mehr beitreten. Bestehende Mitglieder sind nicht betroffen.
-   *[other] Alle { $count } öffentlichen Einladungslinks außer Kraft setzen? Wer einen davon hat, kann nicht mehr beitreten. Bestehende Mitglieder sind nicht betroffen.
+    [one] Den öffentlichen Einladungslink widerrufen? Dann kann niemand mehr darüber beitreten. Wer schon Mitglied ist, merkt davon nichts.
+   *[other] Alle { $count } öffentlichen Einladungslinks widerrufen? Dann kann niemand mehr darüber beitreten. Wer schon Mitglied ist, merkt davon nichts.
 }
-moderation-remove-title = Mitglieder entfernen und rotieren
+moderation-remove-title = Mitglieder entfernen und Schlüssel erneuern
 moderation-remove-text = { $count ->
-    [one] { $count } Mitglied aus der Community entfernen und dann eine neue Epoche erzeugen, der nur die { $kept } verbleibenden folgen können. Die Person verschwindet aus der Mitgliederliste aller und verliert den Zugriff, ohne gesperrt zu sein.
-   *[other] { $count } Mitglieder aus der Community entfernen und dann eine neue Epoche erzeugen, der nur die { $kept } verbleibenden folgen können. Sie verschwinden aus der Mitgliederliste aller und verlieren den Zugriff, ohne gesperrt zu sein.
+    [one] { $count } Mitglied fliegt aus der Community, dann gibt es neue Schlüssel nur für die übrigen { $kept }. Die Person verschwindet bei allen aus der Mitgliederliste und verliert den Zugriff, wird aber nicht gebannt.
+   *[other] { $count } Mitglieder fliegen aus der Community, dann gibt es neue Schlüssel nur für die übrigen { $kept }. Sie verschwinden bei allen aus der Mitgliederliste und verlieren den Zugriff, werden aber nicht gebannt.
 }
-moderation-remove-slow = Dabei wird pro Mitglied eine Entfernung veröffentlicht, daher dauert es bei { $count } eine Weile.
-moderation-rotate-title = Schlüssel rotieren
-moderation-rotate-text = Erzeuge eine neue Epoche für alle, die gerade in der Community sind. Nutze das, wenn ein Einladungslink durchgesickert ist, aber alle Mitglieder echt sind.
+moderation-remove-slow = Jedes Mitglied wird einzeln entfernt, bei { $count } dauert das eine Weile.
+moderation-rotate-title = Schlüssel erneuern
+moderation-rotate-text = Alle, die gerade in der Community sind, bekommen neue Schlüssel. Nutze das, wenn ein Einladungslink in falsche Hände geraten ist, die Mitglieder aber alle echt sind.
 moderation-links-live = { $count ->
-    [one] 1 Einladungslink ist noch aktiv. Wer ihn hat, kann direkt danach wieder beitreten. Widerrufe ihn zuerst.
-   *[other] { $count } Einladungslinks sind noch aktiv. Wer einen davon hat, kann direkt danach wieder beitreten. Widerrufe sie zuerst.
+    [one] 1 Einladungslink ist noch aktiv. Wer ihn hat, kann danach sofort wieder beitreten. Widerrufe ihn zuerst.
+   *[other] { $count } Einladungslinks sind noch aktiv. Wer einen davon hat, kann danach sofort wieder beitreten. Widerrufe sie zuerst.
 }
-moderation-ban-title = Sperren und rotieren
+moderation-ban-title = Bannen und Schlüssel erneuern
 moderation-ban-text = { $count ->
-    [one] { $count } Mitglied sperren und die Schlüssel ohne es rotieren. Es kommt auf die Sperrliste, verliert alle Rollen und kann erst nach Aufhebung der Sperre wieder beitreten.
-   *[other] { $count } Mitglieder sperren und die Schlüssel ohne sie rotieren. Sie kommen auf die Sperrliste, verlieren alle Rollen und können erst nach Aufhebung der Sperre wieder beitreten.
+    [one] { $count } Mitglied bannen und die Schlüssel für alle anderen erneuern. Die Person kommt auf die Bannliste, verliert alle Rollen und kann erst wieder beitreten, wenn der Bann aufgehoben ist.
+   *[other] { $count } Mitglieder bannen und die Schlüssel für alle anderen erneuern. Sie kommen auf die Bannliste, verlieren alle Rollen und können erst wieder beitreten, wenn der Bann aufgehoben ist.
 }
 
 ## Progress and results
 
-moderation-revoking = Einladungslinks werden widerrufen …
+moderation-revoking = Einladungslinks werden widerrufen…
 moderation-revoked = { $count ->
     [one] { $count } Einladungslink widerrufen
    *[other] { $count } Einladungslinks widerrufen
 }
 moderation-revoked-some = { $count } widerrufen, { $failed } fehlgeschlagen
 moderation-revoke-failed = Widerrufen fehlgeschlagen
-moderation-banning = { $count } werden gesperrt …
-moderation-removing-progress = Entfernen { $done }/{ $total }
-moderation-removing-percent = { $percent } % — lass dies geöffnet, bis es fertig ist.
-moderation-rotating = Schlüssel werden rotiert …
-moderation-banned = { $count } gesperrt und rotiert.
-moderation-removed = { $count } entfernt und rotiert.
-moderation-removed-refused = { $count } entfernt und rotiert. { $refused } abgelehnt.
-moderation-rotated = Schlüssel rotiert.
-moderation-ban-failed = Sperren fehlgeschlagen
-moderation-ban-unrotated = Gesperrt, aber die Schlüssel wurden NICHT rotiert
+moderation-banning = { $count } werden gebannt…
+moderation-removing-progress = Entfernt: { $done }/{ $total }
+moderation-removing-percent = { $percent } % – lass dieses Fenster offen, bis alles fertig ist.
+moderation-rotating = Schlüssel werden erneuert…
+moderation-banned = { $count } gebannt, Schlüssel erneuert.
+moderation-removed = { $count } entfernt, Schlüssel erneuert.
+moderation-removed-refused = { $count } entfernt, Schlüssel erneuert. { $refused } abgelehnt.
+moderation-rotated = Schlüssel erneuert.
+moderation-ban-failed = Bannen fehlgeschlagen
+moderation-ban-unrotated = Gebannt, aber die Schlüssel wurden NICHT erneuert
 moderation-ban-unrotated-text = { $count ->
-    [one] Das { $count } Konto ist gesperrt und kann nicht posten. Es besitzt noch den aktuellen Schlüssel und kann LESEN, bis eine Rotation erfolgt. Schließe mit „Schlüssel rotieren“ ab.
-   *[other] Die { $count } Konten sind gesperrt und können nicht posten. Sie besitzen noch den aktuellen Schlüssel und können LESEN, bis eine Rotation erfolgt. Schließe mit „Schlüssel rotieren“ ab.
+    [one] Das Konto ist gebannt und kann nichts mehr posten. Es hat aber noch den aktuellen Schlüssel und kann MITLESEN, bis die Schlüssel erneuert sind. Tippe dafür auf „Schlüssel erneuern“.
+   *[other] Die { $count } Konten sind gebannt und können nichts mehr posten. Sie haben aber noch den aktuellen Schlüssel und können MITLESEN, bis die Schlüssel erneuert sind. Tippe dafür auf „Schlüssel erneuern“.
 }
-moderation-remove-failed = Entfernen konnte nicht abgeschlossen werden
+moderation-remove-failed = Das Entfernen konnte nicht abgeschlossen werden
 moderation-no-data = Keine Moderationsdaten.

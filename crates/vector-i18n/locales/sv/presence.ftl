@@ -20,7 +20,7 @@ presence-device-desktop = Dator
 
 presence-device-mobile = Mobil
 
-presence-device-web = Webb
+presence-device-web = Webben
 
 presence-playing = Spelar { $name }
 
@@ -35,6 +35,8 @@ presence-in-voice = I röstkanalen { $channel }
 presence-in-a-voice = I en röstkanal
 
 presence-view-game = Visa spelet
+presence-view-on-steam = Visa
+presence-join-on-steam = Gå med på Steam
 
 presence-show-track = Visa låten
 
@@ -49,25 +51,25 @@ presence-join = Gå med
 presence-join-full = Fullt
 
 settings-section-presence = Status och aktivitet
-    .keys = närvaro online borta upptagen stör ej osynlig aktivitet spelar lyssnar musik spel statusprick
+    .keys = närvaro online borta upptagen stör ej osynlig aktivitet spelar lyssnar musik spel status prick
 
 settings-toggle-presence-private = Privat läge
 
-settings-toggle-presence-playing-contacts = Visa kontakter vad jag spelar
+settings-toggle-presence-playing-contacts = Visa för kontakter vad jag spelar
 
-settings-toggle-presence-playing-communities = Visa Communities vad jag spelar
+settings-toggle-presence-playing-communities = Visa för communities vad jag spelar
 
-settings-toggle-presence-listening-contacts = Visa kontakter vad jag lyssnar på
+settings-toggle-presence-listening-contacts = Visa för kontakter vad jag lyssnar på
 
-settings-toggle-presence-listening-communities = Visa Communities vad jag lyssnar på
+settings-toggle-presence-listening-communities = Visa för communities vad jag lyssnar på
 
-settings-toggle-presence-voice-contacts = Visa kontakter när jag är i en röstkanal
+settings-toggle-presence-voice-contacts = Visa för kontakter när jag är i en röstkanal
 
-settings-toggle-presence-voice-communities = Visa Communities när jag är i en röstkanal
+settings-toggle-presence-voice-communities = Visa för communities när jag är i en röstkanal
 
-settings-toggle-presence-dmcall-contacts = Visa kontakter när jag är i ett direktsamtal
+settings-toggle-presence-dmcall-contacts = Visa för kontakter när jag är i ett DM-samtal
 
-settings-toggle-presence-dmcall-communities = Visa Communities när jag är i ett direktsamtal
+settings-toggle-presence-dmcall-communities = Visa för communities när jag är i ett DM-samtal
 
 settings-toggle-presence-music-public = Dela musik offentligt på Nostr
 
@@ -75,9 +77,9 @@ settings-toggle-presence-device = Visa vilken enhet jag använder
 
 settings-presence-audience = Vem ser din status
 
-settings-presence-audience-public = Kontakter och Communities
+settings-presence-audience-public = Kontakter och communities
 
-settings-presence-audience-private = Endast kontakter
+settings-presence-audience-private = Bara kontakter
 
 settings-presence-doing = Visa vad jag gör
 
@@ -89,35 +91,35 @@ settings-presence-playing = Spelar
 
 settings-presence-voice = Röstkanaler
 
-settings-presence-dmcall = Direktsamtal
+settings-presence-dmcall = DM-samtal
 
 settings-presence-listening = Lyssnar
 
-settings-presence-listening-hint = Endast musikappar
+settings-presence-listening-hint = Bara musikappar
 
-settings-presence-playing-hint = Spel och Mini Apps
+settings-presence-playing-hint = Spel och miniappar
 
-settings-presence-voice-hint = Kanalnamnet syns bara för dess medlemmar
+settings-presence-voice-hint = Kanalens namn syns bara för dess medlemmar
 
-settings-presence-dmcall-hint = Säger aldrig med vem
+settings-presence-dmcall-hint = Visar aldrig med vem
 
 settings-presence-dot-note = Din statusprick syns alltid för dem.
 
 settings-help-presence = Vem ser din status
 
-settings-help-presence-text = Krypterad så att bara de du väljer kan se den.
+settings-help-presence-text = Krypterat, så att bara de du väljer kan se det.
 
 settings-help-presence-music = Offentlig musik
 
-settings-help-presence-music-text = Andra Nostr-appar visar vad du lyssnar på, för vem som helst.
+settings-help-presence-music-text = Andra Nostr-appar visar vad du lyssnar på, och vem som helst kan se det.
 
 settings-help-presence-device = Din enhet
 
-settings-help-presence-device-text = Visar dem som ser din status om du är på dator, mobil eller webben. Stäng av för att hålla det för dig själv.
+settings-help-presence-device-text = Visar om du är på datorn, mobilen eller webben för dem som ser din status. Stäng av om du vill ha det för dig själv.
 
-presence-hide-from = Dölj min status för dem
+presence-hide-from = Dölj min status för personen
 
-presence-show-to = Visa min status för dem
+presence-show-to = Visa min status för personen
 
 presence-community = Din status här
 
@@ -125,7 +127,7 @@ presence-community-show = Synlig
 
 presence-community-show-hint = Status och aktiviteter
 
-presence-community-dot = Endast status
+presence-community-dot = Bara status
 
 presence-community-dot-hint = Aktiviteter dolda
 
@@ -133,6 +135,6 @@ presence-community-hide = Dold
 
 presence-community-hide-hint = Visas som offline här
 
-presence-failed = Det gick inte att ändra din status. Försök igen.
+presence-failed = Det gick inte att ändra status. Försök igen.
 
-core-presence-syncing = Dina statusinställningar synkroniseras fortfarande. Försök igen om en stund.
+core-presence-syncing = Dina statusinställningar synkas fortfarande. Försök igen om en stund.

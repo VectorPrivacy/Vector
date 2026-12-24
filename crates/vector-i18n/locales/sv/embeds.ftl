@@ -2,13 +2,13 @@
 
 embed-youtube-owner-only = Ägaren tillåter det bara på YouTube
 
-embed-youtube-removed = Borttagen eller gjord privat på YouTube
+embed-youtube-removed = Borttagen från YouTube eller privat
 
 embed-youtube-refused = YouTube spelar inte upp den i andra appar
 
 embed-copy = Kopiera { $kind }
 
-embed-copied = { $kind } kopierad
+embed-copied = Kopierat: { $kind }
 
 embed-note-id = note-ID
 
@@ -24,7 +24,7 @@ embed-nostr-video = Nostr-video
 
 embed-nostr-short = Nostr-short
 
-embed-nostr-repost = Nostr-delning
+embed-nostr-repost = Delat Nostr-inlägg
 
 embed-reposted-by = Delad av { $name }
 
@@ -40,11 +40,11 @@ embed-quote-video = Citerad video
 
 embed-quote-short = Citerad short
 
-embed-quote-repost = Citerad delning
+embed-quote-repost = Citerat delat inlägg
 
-embed-failed = Det gick inte att läsa in inlägget
+embed-failed = Det gick inte att ladda inlägget
 
-embed-open-externally = Öppna externt
+embed-open-externally = Öppna i en annan app
 
 embed-read-article = Läs artikeln
 
@@ -82,33 +82,33 @@ embed-video-not-web = Inte en webbvideo
 
 embed-video-not-video = Inte en video
 
-embed-video-memory-show = För mycket media är öppet för att visa den här
+embed-video-memory-show = Det är för mycket media öppet för att visa det här
 
-embed-video-memory-play = För mycket media är öppet för att spela upp den här
+embed-video-memory-play = Det är för mycket media öppet för att spela upp det här
 
-embed-video-downloading = Den här videon laddas redan ner
+embed-video-downloading = Videon laddas redan ner
 
-embed-video-too-large = Den här videon är för stor för att spelas upp i chatten
+embed-video-too-large = Videon är för stor för att spelas upp i chatten
 
 embed-video-download-failed = Det gick inte att ladda ner
 
-embed-video-server-error = Mediaservern returnerade en felstatus
+embed-video-server-error = Mediaservern svarade med ett fel
 
-embed-video-ended-early = Nedladdningen avslutades i förtid
+embed-video-ended-early = Nedladdningen avbröts för tidigt
 
-embed-video-fingerprint = Videon matchar inte inläggets fingeravtryck
+embed-video-fingerprint = Videon stämmer inte med inläggets kontrollsumma
 
-embed-video-host-silent = Videovärden slutade svara
+embed-video-host-silent = Videoservern slutade svara
 
-embed-video-host-stalled = Videovärden hängde sig
+embed-video-host-stalled = Videoservern hängde sig
 
-embed-video-stopped-loading = Videon slutade läsas in
+embed-video-stopped-loading = Videon slutade laddas
 
-embed-video-no-ranges = Videovärden slutade svara på intervallförfrågningar
+embed-video-no-ranges = Videoservern slutade skicka delar av videon
 
-embed-video-host-status = Videovärden svarade { $status }
+embed-video-host-status = Videoservern svarade { $status }
 
-embed-video-short-range = Videovärden skickade ett för kort intervall
+embed-video-short-range = Videoservern skickade för lite data
 
 embed-link-preview = Länkförhandsvisning
 

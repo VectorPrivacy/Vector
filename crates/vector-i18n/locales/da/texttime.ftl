@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 time-relative-now = nu
 time-in-seconds = { $count ->
     [one] om { $count } sekund
@@ -24,39 +25,43 @@ time-in-years = { $count ->
    *[other] om { $count } år
 }
 time-ago-seconds = { $count ->
-    [one] { $count } sekund siden
-   *[other] { $count } sekunder siden
+    [one] for { $count } sekund siden
+   *[other] for { $count } sekunder siden
 }
 time-ago-minutes = { $count ->
-    [one] { $count } minut siden
-   *[other] { $count } minutter siden
+    [one] for { $count } minut siden
+   *[other] for { $count } minutter siden
 }
 time-ago-hours = { $count ->
-    [one] { $count } time siden
-   *[other] { $count } timer siden
+    [one] for { $count } time siden
+   *[other] for { $count } timer siden
 }
 time-ago-days = { $count ->
-    [one] { $count } dag siden
-   *[other] { $count } dage siden
+    [one] for { $count } dag siden
+   *[other] for { $count } dage siden
+}
+time-ago-weeks = { $count ->
+    [one] for { $count } uge siden
+   *[other] for { $count } uger siden
 }
 time-ago-months = { $count ->
-    [one] { $count } måned siden
-   *[other] { $count } måneder siden
+    [one] for { $count } måned siden
+   *[other] for { $count } måneder siden
 }
 time-ago-years = { $count ->
-    [one] { $count } år siden
-   *[other] { $count } år siden
+    [one] for { $count } år siden
+   *[other] for { $count } år siden
 }
 
 time-date-at = { $date } kl. { $time }
 time-date-at-zone = { $date } kl. { $time } { $zone }
 
 time-picker-title = Tid
-time-picker-hint = Prøv “tomorrow 5pm”, “next monday”, “dec 25” eller “in 2 hours”
+time-picker-hint = Prøv ”tomorrow 5pm”, ”next monday”, ”dec 25” eller ”in 2 hours”
 time-style-countdown = Nedtælling
 time-style-since = Tid siden
 time-style-time = Tid
 time-style-date = Dato
 time-style-date-time = Dato og tid
 time-suggest-countdown = Gør det til en nedtælling: { $when }
-time-suggest-local = Vis i alles tid: { $when }
+time-suggest-local = Vis i alles egen tidszone: { $when }

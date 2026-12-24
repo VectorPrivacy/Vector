@@ -1,7 +1,7 @@
 ### sv: machine-drafted, awaiting review by native speakers.
 
 policies-relaxed = Avslappnad
-    .desc = Två träffar i ett meddelande innan något sägs, med lägre säkerhet.
+    .desc = Två träffar i ett meddelande innan något händer, med lägre säkerhet.
 
 policies-balanced = Balanserad
     .desc = En träff räcker, med mallens egen säkerhet.
@@ -11,7 +11,7 @@ policies-strict = Sträng
 
 policies-sensitivity = Känslighet
 
-policies-sensitivity-intro = Känsligheten avgör hur mycket som krävs för att utlösa en regel, och hur säkert resultatet är.
+policies-sensitivity-intro = Känsligheten styr hur mycket som krävs för att en regel ska slå till, och hur säkert resultatet är.
 
 policies-sensitivity-relaxed = Avslappnad: två träffar i ett meddelande, med lägre säkerhet.
 
@@ -19,7 +19,7 @@ policies-sensitivity-balanced = Balanserad: en träff, med mallens egen säkerhe
 
 policies-sensitivity-strict = Sträng: en träff, med högre säkerhet.
 
-policies-not-ready = Den här policyn är inte redo än.
+policies-not-ready = Policyn är inte klar än.
 
 policies-no-rules = Lägg till minst en regel innan du förhandsgranskar.
 
@@ -27,17 +27,17 @@ policies-no-domains = En av dina regler har inga domäner.
 
 policies-no-words = En av dina regler har inga ord.
 
-policies-invalid = Den här policyn är inte giltig.
+policies-invalid = Policyn är inte giltig.
 
 policies-save-failed = Det gick inte att spara policyn
 
 policies-builtin = Vectors standardregler
 
-policies-builtin-running = Bevakar raidvågor · körs
+policies-builtin-running = Håller utkik efter raider · igång
 
 policies-builtin-replaced = Ersatt av din egen version nedan.
 
-policies-inspect = Se reglerna
+policies-inspect = Visa reglerna
 
 policies-active = { $count ->
     [one] { $count } regel · aktiv
@@ -57,11 +57,11 @@ policies-templates = Börja från en mall
 
 policies-catches = Fångar: { $example }
 
-policies-after-another = utlöses bara efter en annan regel
+policies-after-another = slår bara till efter en annan regel
 
-policies-no-channels = Den här communityn har inga kanaler.
+policies-no-channels = Communityn har inga kanaler.
 
-policies-loading-channels = Läser in kanaler…
+policies-loading-channels = Laddar kanaler…
 
 policies-words-placeholder = ett ord per rad
 
@@ -69,7 +69,7 @@ policies-spoiler-placeholder = Spoilerfilter
 
 policies-preview-failed = Inte redo: { $reason }
 
-policies-preview-head = Under de senaste 7 dagarna skulle detta ha flaggat { $count ->
+policies-preview-head = De senaste 7 dagarna skulle den ha flaggat { $count ->
     [one] <b>{ $count }</b> medlem
    *[other] <b>{ $count }</b> medlemmar
 } och hänvisat till { $cited ->
@@ -78,8 +78,8 @@ policies-preview-head = Under de senaste 7 dagarna skulle detta ha flaggat { $co
 }.
 
 policies-preview-nothing = { $count ->
-    [one] Kontrollerat mot { $count } meddelande, och inget utlöste den här regeln. Oftast goda nyheter, men det betyder också att förhandsgranskningen inte kan säga om regeln fungerar. Prova ett ord som du vet att någon har använt.
-   *[other] Kontrollerat mot { $count } meddelanden, och inget utlöste den här regeln. Oftast goda nyheter, men det betyder också att förhandsgranskningen inte kan säga om regeln fungerar. Prova ett ord som du vet att någon har använt.
+    [one] { $count } meddelande kontrollerades och regeln slog aldrig till. Oftast är det goda nyheter, men då går det inte heller att se om regeln fungerar. Prova ett ord som du vet att någon har använt.
+   *[other] { $count } meddelanden kontrollerades och regeln slog aldrig till. Oftast är det goda nyheter, men då går det inte heller att se om regeln fungerar. Prova ett ord som du vet att någon har använt.
 }
 
 policies-shielded-name = { $count ->
@@ -88,20 +88,20 @@ policies-shielded-name = { $count ->
 }
 
 policies-shielded = { $count ->
-    [one] { $count } betrodd medlem matchade också den här regeln och skonades bara på grund av sitt anseende: { $names }. Om regeln är avsedd för raiders fångar den vanliga samtal.
-   *[other] { $count } betrodda medlemmar matchade också den här regeln och skonades bara på grund av sitt anseende: { $names }. Om regeln är avsedd för raiders fångar den vanliga samtal.
+    [one] { $count } betrodd medlem matchade också regeln och klarade sig bara för att personen är betrodd: { $names }. Om regeln är till för raider fångar den vanliga samtal.
+   *[other] { $count } betrodda medlemmar matchade också regeln och klarade sig bara för att de är betrodda: { $names }. Om regeln är till för raider fångar den vanliga samtal.
 }
 
-policies-unchecked = Inte kontrollerat här: { $rules }
+policies-unchecked = Kontrolleras inte här: { $rules }
 
 policies-suspected = { $score } · misstänkt
 
-policies-provable = { $score } · bevisbar
+policies-provable = { $score } · går att bevisa
 
-policies-checking = Kontrollerar verklig historik…
+policies-checking = Går igenom historiken…
 
-policies-preview = Förhandsgranska på verklig historik
+policies-preview = Förhandsgranska med riktig historik
 
-policies-enable = Aktivera den här policyn
+policies-enable = Slå på policyn
 
-policies-preview-first = Förhandsgranska innan du aktiverar
+policies-preview-first = Förhandsgranska innan du slår på

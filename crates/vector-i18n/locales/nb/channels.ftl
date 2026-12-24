@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 channel-create = Opprett kanal
 channel-create-category = Opprett kategori
 channel-duplicate = Dupliser kanal
@@ -11,10 +12,10 @@ channel-type = Kanaltype
 channel-type-text = Tekst
     .desc = Meldinger, bilder og filer
 channel-type-voice = Tale
-    .desc = Hent deg inn over tale og video
+    .desc = Heng sammen med lyd og bilde
 channel-name = Kanalnavn
 channel-category-name = Kategorinavn
-channel-duplicate-note = Samme innstillinger og tillatelser, med blank historikk.
+channel-duplicate-note = Samme innstillinger og tillatelser, men uten historikk.
 channel-private = Privat kanal
 channel-private-text = Bare medlemmer og roller du slipper inn, kan se den.
 channel-private-voice = Bare medlemmer og roller du slipper inn, kan bli med.

@@ -2,7 +2,7 @@
 
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 
-oldwallet-bubble-hint = Plånboken är pensionerad – tryck för dina nycklar
+oldwallet-bubble-hint = Plånboken är nedlagd – tryck för dina nycklar
 
 oldwallet-title = Plånboksnycklar
 
@@ -20,7 +20,7 @@ oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFracti
 
 oldwallet-qr = QR-kod
 
-oldwallet-codes = Koder mottagna i chattar
+oldwallet-codes = Koder från chattar
 
 oldwallet-codes-hint = De här kan redan vara inlösta. Lös in en i MyPIVXWallet under Promos.
 
@@ -32,16 +32,16 @@ oldwallet-how-core = <b>PIVX Core</b>: öppna Window › Console och kör <b>imp
 
 oldwallet-none = Kontot har inga plånboksnycklar kvar.
 
-oldwallet-unreadable = Det gick inte att läsa en plånboksnyckel
+oldwallet-unreadable = Det gick inte att läsa en av plånbokens nycklar
 
-oldwallet-failed = Det gick inte att exportera dina plånboksnycklar
+oldwallet-failed = Det gick inte att exportera plånbokens nycklar
 
-oldwallet-copied-all = Nycklar kopierade
+oldwallet-copied-all = Nycklarna har kopierats
 
 oldwallet-tile = PIVX-nycklar
 
-oldwallet-restored = PIVX-nycklar återställda
+oldwallet-restored = PIVX-nycklarna är tillbaka
 
-oldwallet-restored-text = Dina PIVX-nycklar finns åter i panelen för Mini Apps.
+oldwallet-restored-text = Dina PIVX-nycklar finns i panelen Miniappar igen.
 
 pay-link = Betala

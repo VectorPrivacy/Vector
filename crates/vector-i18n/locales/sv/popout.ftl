@@ -22,7 +22,7 @@ popout-songs-hide = Dölj låtar
 
 popout-show-video = Visa video
 
-popout-sound-only = Endast ljud
+popout-sound-only = Bara ljud
 
 popout-show-in-chat = Visa i chatten
 

@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 crop-square-title = Beskjær til kvadrat
 crop-square-hint = Dra for å flytte. Dra i et hjørne for å endre størrelse.
 crop-avatar-title = Beskjær profilbilde

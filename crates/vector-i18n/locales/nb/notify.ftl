@@ -1,18 +1,19 @@
+### nb: machine-drafted, awaiting review by native speakers.
 notify-new-message = Ny melding
 notify-someone = Noen
 notify-you-have-a-new-message = Du har en ny melding
-notify-web-offer-text = Vector kan gi deg beskjed når det kommer meldinger mens det er i bakgrunnen.<br><br>Du kan endre dette senere i innstillinger.
+notify-web-offer-text = Vector kan si fra når du får meldinger mens appen er i bakgrunnen.<br><br>Du kan endre dette senere i innstillingene.
 notify-web-allow = Tillat
 
 notify-settings = Varslingsinnstillinger
-notify-unavailable = Varslingsinnstillinger er utilgjengelige
+notify-unavailable = Varslingsinnstillingene er ikke tilgjengelige
 notify-level-all = Alle meldinger
 notify-level-mentions = Omtaler
 notify-level-nothing = Ingenting
-notify-use-default = Bruk fellesskapets standard ({ $level })
+notify-use-default = Følg fellesskapets standard ({ $level })
 notify-everyone-allow = Tillat
-notify-everyone-suppress = Undertrykk
-notify-everyone-off = av i appinnstillinger
+notify-everyone-suppress = Ignorer
+notify-everyone-off = av i appinnstillingene
 notify-mute = Demp
 notify-muted = Dempet
 notify-unmute = Opphev demping

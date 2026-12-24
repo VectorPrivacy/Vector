@@ -4,36 +4,36 @@ newchat-title = Nytt meddelande
 
 newchat-start = Starta chatt
 
-newchat-search = Sök (klistra in npub, inbjudningslänk osv.)
+newchat-search = Sök (klistra in npub, inbjudningslänk m.m.)
 
-newchat-empty = Inga kontakter än. Klistra in en npub för att bjuda in någon.
+newchat-empty = Du har inga kontakter än. Klistra in en npub för att bjuda in någon.
 
 newchat-no-matches = Inga träffar.
 
-newchat-hub = <hub>Utforska Vector Hub</hub> för att hitta communityn att gå med i och träffa nya människor.
+newchat-hub = <hub>Utforska Vector Hub</hub> för att hitta communities att gå med i och träffa nya människor.
 
-newchat-invite = Community-inbjudan
+newchat-invite = Communityinbjudan
 
-newchat-invite-loading = Läser in inbjudan...
+newchat-invite-loading = Laddar inbjudan...
 
-newchat-invite-failed = Inbjudan är inte tillgänglig
-    .desc = Inbjudan kunde inte läsas in. Den kan ha återkallats eller gått ut, eller så går dess reläer inte att nå.
+newchat-invite-failed = Inbjudan går inte att öppna
+    .desc = Inbjudan gick inte att ladda. Den kan ha återkallats eller gått ut, eller så går reläerna inte att nå.
 
-newchat-invited = Du har blivit inbjuden att gå med i
+newchat-invited = Du är inbjuden till
 
 newchat-your-community = Din community
 
-newchat-member = Du är redan medlem
+newchat-member = Du är redan med
 
 newchat-link = Vector-länk
 
 newchat-link-open = Öppna i Vector
-    .desc = Den här länken öppnar en plats i Vector.
+    .desc = Länken öppnar en plats i Vector.
 
 newchat-open-link = Öppna länk
 
 newchat-joining = Går med…
 
-newchat-open-community = Öppna community
+newchat-open-community = Öppna communityn
 
-newchat-join-community = Gå med i community
+newchat-join-community = Gå med i communityn

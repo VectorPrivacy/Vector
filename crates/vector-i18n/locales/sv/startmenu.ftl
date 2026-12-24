@@ -8,7 +8,7 @@ start-chat = Chatt
 
 start-bookmarks = Bokmärken
 
-start-miniapps = Mini Apps
+start-miniapps = Miniappar
 
 start-settings = Inställningar
 
@@ -22,9 +22,9 @@ start-kind-settings-page = Inställningar › { $page }
 
 start-kind-messages = Meddelanden
 
-start-kind-miniapps = Mini Apps
+start-kind-miniapps = Miniappar
 
-start-kind-miniapp = Mini-app
+start-kind-miniapp = Miniapp
 
 start-kind-community = Community
 
@@ -36,7 +36,7 @@ start-kind-not-member = En community som du inte är med i
 
 start-requests = Förfrågningar
 
-start-app-store = App Store
+start-app-store = Appbutik
 
 start-unknown-community = Community
 
@@ -46,7 +46,7 @@ start-folder = Mapp
 
 start-pinned = Fästa
 
-start-add-pin = Lägg till fäst objekt
+start-add-pin = Fäst något
 
 start-add-account = Lägg till konto
 
@@ -54,14 +54,14 @@ start-you = Du
 
 start-results = Resultat
 
-start-add-pins = Lägg till fästa objekt
+start-add-pins = Fäst något
 
 start-no-results = Inga resultat för <b>”{ $query }”</b>
-    .hint = Prova ett namn, en community, en Mini App eller en inställning.
-    .action = Sök i App Store
+    .hint = Prova ett namn, en community, en miniapp eller en inställning.
+    .action = Sök i appbutiken
 
-start-nothing-to-pin = Inget att fästa som heter <b>”{ $query }”</b>
-    .hint = Fäst en Mini App, en chatt, en community eller en plats i Inställningar.
+start-nothing-to-pin = Det finns inget att fästa som heter <b>”{ $query }”</b>
+    .hint = Fäst en miniapp, en chatt, en community eller en plats i Inställningar.
 
 start-message = Meddelande
 
@@ -75,19 +75,19 @@ start-view-grid = Rutnät
 
 start-mute = Tysta
 
-start-unmute = Avtysta
+start-unmute = Sluta tysta
 
-start-deafen = Stäng av ljud
+start-deafen = Stäng av ljudet
 
-start-undeafen = Slå på ljud
+start-undeafen = Slå på ljudet
 
-start-input-device = Ingångsenhet
+start-input-device = Mikrofon
 
-start-output-device = Utgångsenhet
+start-output-device = Högtalare
 
 start-open = Öppna
 
-start-ungroup = Avgruppera
+start-ungroup = Dela upp gruppen
 
 start-details = Visa detaljer
 
@@ -103,7 +103,7 @@ start-pins-syncing = Dina fästa objekt synkas fortfarande, försök igen om en 
 
 start-not-member = Du är inte med i den här communityn
 
-start-unsupported = Det här fästa objektet öppnar något som inte finns i den här versionen än
+start-unsupported = Det du har fäst öppnar något som inte finns i den här versionen än
 
 start-resize-tip = Dra för att ändra storlek (dubbelklicka för att återställa)
 
@@ -121,7 +121,7 @@ start-folder-yellow = Gul
 
 start-folder-green = Grön
 
-start-folder-teal = Blågrön
+start-folder-teal = Turkos
 
 start-folder-blue = Blå
 
@@ -129,4 +129,4 @@ start-folder-purple = Lila
 
 start-folder-pink = Rosa
 
-start-communities-syncing = Dina communityn synkas fortfarande, försök igen om en stund
+start-communities-syncing = Dina communities synkas fortfarande, försök igen om en stund

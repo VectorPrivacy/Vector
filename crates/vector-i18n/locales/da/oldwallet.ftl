@@ -1,12 +1,13 @@
+### da: machine-drafted, awaiting review by native speakers.
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = Tegnebogen er udgået - tryk for dine nøgler
+oldwallet-bubble-hint = Tegnebogen er udfaset – tryk for at se dine nøgler
 
 oldwallet-title = Tegnebogsnøgler
-oldwallet-warning = Alle med disse nøgler kan bruge det, der ligger på dem. Importér dem kun i en tegnebog, du stoler på, og del dem aldrig.
+oldwallet-warning = Alle med disse nøgler kan bruge det, der ligger på dem. Importér dem kun i en tegnebog, du stoler på, og del dem aldrig med nogen.
 oldwallet-total = Senest kendte saldo
 oldwallet-keys = Nøgler
 oldwallet-copy-all = Kopiér alle
-oldwallet-key-sent = Sendt i en chat, er måske allerede indløst
+oldwallet-key-sent = Sendt i en chat, måske allerede indløst
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 oldwallet-qr = QR-kode
 oldwallet-codes = Koder modtaget i chats
