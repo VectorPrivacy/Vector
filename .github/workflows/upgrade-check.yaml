@@ -35,6 +35,13 @@ jobs:
           gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p Vector_0.5.2_x64-setup.exe -p Vector_0.5.2_x64_en-US.msi -p latest.json
           gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-pc-windows-msvc -D v06
           npm i --no-save @tauri-apps/cli@2.12.2
+      # A PC gets Vulkan with its graphics driver; the runner has none, and v0.5.2 needs it to start.
+      - name: Vulkan loader
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip -OutFile rt.zip
+          Expand-Archive rt.zip rt
+          Copy-Item (Get-ChildItem rt -Recurse -Filter vulkan-1.dll | ?{ $_.FullName -match 'x64' } | Select -First 1) C:\Windows\System32\
       - name: Upgrade
         shell: bash
         run: cd work && python ../.ci/upgrade/win.py .. ${{ matrix.kind }}
