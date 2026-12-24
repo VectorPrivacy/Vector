@@ -493,78 +493,130 @@ struct WrapScratch {
 
 #[derive(Default)]
 struct LineLayoutCacheState {
-    previous_frame: FrameCache,
-    current_frame: FrameCache,
-    /// Lines a frame stopped drawing, so a view drawn again (a chat reopened, a tab switched back)
-    /// reuses its shaping instead of shaping all its text in one frame.
-    retained: Retained,
+    lines: Layouts<Arc<LineLayout>>,
+    wrapped_lines: Layouts<Arc<WrappedLineLayout>>,
 }
 
-/// Recently dropped layouts.
-#[derive(Default)]
-struct Retained {
+/// Layouts by key. One a frame stopped drawing stays a while, so a view drawn again (a chat
+/// reopened, a tab switched back) reuses its shaping instead of shaping all its text in one frame.
+/// Frames name layouts by slot, so drawing one again neither hashes its text nor moves it.
+struct Layouts<V> {
+    slots: FxHashMap<Arc<CacheKey>, u32>,
+    entries: Vec<Option<Laid<V>>>,
+    free: Vec<u32>,
+    /// The slots each part of the last frame, and of this one, drew.
+    previous: Vec<u32>,
+    current: Vec<u32>,
     frame: u32,
-    lines: Kept<Arc<LineLayout>>,
-    wrapped_lines: Kept<Arc<WrappedLineLayout>>,
-}
-
-/// Layouts by key, each with its size and the frame it was last drawn in, bounded in bytes: a
-/// long draft leaves a layout as long as itself on every keystroke, so a count bounds nothing.
-struct Kept<V> {
-    map: FxHashMap<Arc<CacheKey>, (V, u32, u32)>,
     bytes: usize,
+    /// Bytes of the layouts this frame drew.
+    live: usize,
 }
 
-impl<V> Default for Kept<V> {
+struct Laid<V> {
+    key: Arc<CacheKey>,
+    layout: V,
+    bytes: u32,
+    /// The frame it was last drawn in.
+    drawn: u32,
+}
+
+impl<V> Default for Layouts<V> {
     fn default() -> Self {
-        Self { map: FxHashMap::default(), bytes: 0 }
+        Self {
+            slots: FxHashMap::default(),
+            entries: Vec::new(),
+            free: Vec::new(),
+            previous: Vec::new(),
+            current: Vec::new(),
+            frame: 1,
+            bytes: 0,
+            live: 0,
+        }
     }
 }
 
-/// What each kind of layout may hold: a few dozen screens of text.
+/// What the undrawn layouts of each kind may hold, a few dozen screens of text. In bytes: a long
+/// draft leaves a layout as long as itself on every keystroke, so a count bounds nothing.
 const RETAINED_BYTES: usize = 4 << 20;
 
-impl<V> Kept<V> {
-    fn take(&mut self, key: &dyn AsCacheKeyRef) -> Option<(Arc<CacheKey>, V)> {
-        let (key, (layout, bytes, _)) = self.map.remove_entry(key)?;
-        self.bytes -= bytes as usize;
-        Some((key, layout))
+impl<V: Clone> Layouts<V> {
+    fn get(&mut self, key: &dyn AsCacheKeyRef) -> Option<V> {
+        let slot = *self.slots.get(key)?;
+        self.draw(slot);
+        self.entries[slot as usize].as_ref().map(|e| e.layout.clone())
     }
 
-    fn keep(&mut self, key: Arc<CacheKey>, layout: V, bytes: usize, frame: u32) {
+    fn insert(&mut self, key: CacheKey, layout: V, bytes: usize) {
         let bytes = (bytes + key.text.len() + size_of::<CacheKey>()) as u32;
+        let key = Arc::new(key);
+        let entry = Some(Laid { key: key.clone(), layout, bytes, drawn: 0 });
+        let slot = match self.free.pop() {
+            Some(slot) => {
+                self.entries[slot as usize] = entry;
+                slot
+            }
+            None => {
+                self.entries.push(entry);
+                self.entries.len() as u32 - 1
+            }
+        };
         self.bytes += bytes as usize;
-        if let Some((_, old, _)) = self.map.insert(key, (layout, bytes, frame)) {
-            self.bytes -= old as usize;
+        self.slots.insert(key, slot);
+        self.draw(slot);
+    }
+
+    fn draw(&mut self, slot: u32) {
+        self.current.push(slot);
+        if let Some(entry) = &mut self.entries[slot as usize]
+            && entry.drawn != self.frame
+        {
+            entry.drawn = self.frame;
+            self.live += entry.bytes as usize;
         }
     }
 
-    /// Drops the oldest layouts until at most `cap` bytes stay.
+    fn redraw(&mut self, range: Range<usize>) {
+        for at in range {
+            self.draw(self.previous[at]);
+        }
+    }
+
+    fn finish_frame(&mut self) {
+        std::mem::swap(&mut self.previous, &mut self.current);
+        self.current.clear();
+        self.trim(RETAINED_BYTES);
+        self.frame = self.frame.wrapping_add(1);
+        self.live = 0;
+    }
+
+    /// Drops the longest undrawn layouts until at most `cap` bytes of them stay.
     fn trim(&mut self, cap: usize) {
-        if self.bytes <= cap {
+        let idle = self.bytes - self.live;
+        if idle <= cap {
             return;
         }
         // Down to three quarters, so the trim runs rarely rather than every frame at the cap.
-        let mut over = self.bytes - cap * 3 / 4;
-        let mut ages: Vec<(u32, u32)> = self.map.values().map(|(_, bytes, frame)| (*frame, *bytes)).collect();
+        let mut over = idle - cap * 3 / 4;
+        let mut ages: Vec<(u32, u32)> =
+            self.entries.iter().flatten().filter(|e| e.drawn != self.frame).map(|e| (e.drawn, e.bytes)).collect();
         ages.sort_unstable();
         let mut cutoff = 0;
-        for (frame, bytes) in ages {
-            cutoff = frame;
+        for (drawn, bytes) in ages {
+            cutoff = drawn;
             if bytes as usize >= over {
                 break;
             }
             over -= bytes as usize;
         }
-        let held = &mut self.bytes;
-        self.map.retain(|_, (_, bytes, frame)| {
-            let stays = *frame > cutoff;
-            if !stays {
-                *held -= *bytes as usize;
+        for (slot, held) in self.entries.iter_mut().enumerate() {
+            if let Some(entry) = held.take_if(|e| e.drawn != self.frame && e.drawn <= cutoff) {
+                self.bytes -= entry.bytes as usize;
+                self.slots.remove(&entry.key);
+                self.free.push(slot as u32);
             }
-            stays
-        });
-        self.map.shrink_to(self.map.len() * 2);
+        }
+        self.slots.shrink_to(self.slots.len() * 2);
     }
 }
 
@@ -573,14 +625,6 @@ impl LineLayout {
         size_of::<Self>()
             + self.runs.iter().map(|r| size_of::<ShapedRun>() + r.glyphs.capacity() * size_of::<ShapedGlyph>()).sum::<usize>()
     }
-}
-
-#[derive(Default)]
-struct FrameCache {
-    lines: FxHashMap<Arc<CacheKey>, Arc<LineLayout>>,
-    wrapped_lines: FxHashMap<Arc<CacheKey>, Arc<WrappedLineLayout>>,
-    used_lines: Vec<Arc<CacheKey>>,
-    used_wrapped_lines: Vec<Arc<CacheKey>>,
 }
 
 #[derive(Clone, Default)]
@@ -601,8 +645,8 @@ impl LineLayoutIndex {
 }
 
 impl LineLayoutCache {
-    /// Distinct line layouts held across both frames and the retained set, and an estimate of
-    /// their bytes. For a memory census.
+    /// Distinct line layouts held, drawn or not, and an estimate of their bytes. For a memory
+    /// census.
     pub(crate) fn census(&self) -> (usize, usize) {
         let state = self.state.borrow();
         let mut seen = collections::FxHashSet::default();
@@ -612,12 +656,8 @@ impl LineLayoutCache {
                 bytes += line.bytes();
             }
         };
-        for frame in [&state.previous_frame, &state.current_frame] {
-            frame.lines.values().for_each(&mut add);
-            frame.wrapped_lines.values().for_each(|w| add(&w.unwrapped_layout));
-        }
-        state.retained.lines.map.values().for_each(|(l, ..)| add(l));
-        state.retained.wrapped_lines.map.values().for_each(|(w, ..)| add(&w.unwrapped_layout));
+        state.lines.entries.iter().flatten().for_each(|e| add(&e.layout));
+        state.wrapped_lines.entries.iter().flatten().for_each(|e| add(&e.layout.unwrapped_layout));
         (seen.len(), bytes)
     }
 
@@ -638,11 +678,10 @@ impl LineLayoutCache {
     pub fn layout_index(&self) -> LineLayoutIndex {
         let font_generation = self.clear_if_font_generation_changed();
         let state = self.state.borrow();
-        let frame = &state.current_frame;
         LineLayoutIndex {
             font_generation,
-            lines_index: frame.used_lines.len(),
-            wrapped_lines_index: frame.used_wrapped_lines.len(),
+            lines_index: state.lines.current.len(),
+            wrapped_lines_index: state.wrapped_lines.current.len(),
         }
     }
 
@@ -654,27 +693,8 @@ impl LineLayoutCache {
             return;
         }
         let mut state = self.state.borrow_mut();
-        let LineLayoutCacheState {
-            previous_frame,
-            current_frame,
-            ..
-        } = &mut *state;
-
-        for key in &previous_frame.used_lines[range.start.lines_index..range.end.lines_index] {
-            if let Some((key, line)) = previous_frame.lines.remove_entry(key) {
-                current_frame.lines.insert(key, line);
-            }
-            current_frame.used_lines.push(key.clone());
-        }
-
-        for key in &previous_frame.used_wrapped_lines
-            [range.start.wrapped_lines_index..range.end.wrapped_lines_index]
-        {
-            if let Some((key, line)) = previous_frame.wrapped_lines.remove_entry(key) {
-                current_frame.wrapped_lines.insert(key, line);
-            }
-            current_frame.used_wrapped_lines.push(key.clone());
-        }
+        state.lines.redraw(range.start.lines_index..range.end.lines_index);
+        state.wrapped_lines.redraw(range.start.wrapped_lines_index..range.end.wrapped_lines_index);
     }
 
     pub fn truncate_layouts(&self, index: LineLayoutIndex) {
@@ -683,35 +703,15 @@ impl LineLayoutCache {
             return;
         }
         let mut state = self.state.borrow_mut();
-        let current_frame = &mut state.current_frame;
-        current_frame.used_lines.truncate(index.lines_index);
-        current_frame
-            .used_wrapped_lines
-            .truncate(index.wrapped_lines_index);
+        state.lines.current.truncate(index.lines_index);
+        state.wrapped_lines.current.truncate(index.wrapped_lines_index);
     }
 
     pub fn finish_frame(&self) {
         let _font_generation = self.clear_if_font_generation_changed();
-        let LineLayoutCacheState {
-            previous_frame,
-            current_frame,
-            retained,
-        } = &mut *self.state.borrow_mut();
-        std::mem::swap(previous_frame, current_frame);
-        retained.frame = retained.frame.wrapping_add(1);
-        let stamp = retained.frame;
-        for (key, line) in current_frame.lines.drain() {
-            let bytes = line.bytes();
-            retained.lines.keep(key, line, bytes, stamp);
-        }
-        for (key, line) in current_frame.wrapped_lines.drain() {
-            let bytes = size_of::<WrappedLineLayout>() + line.unwrapped_layout.bytes();
-            retained.wrapped_lines.keep(key, line, bytes, stamp);
-        }
-        retained.lines.trim(RETAINED_BYTES);
-        retained.wrapped_lines.trim(RETAINED_BYTES);
-        current_frame.used_lines.clear();
-        current_frame.used_wrapped_lines.clear();
+        let mut state = self.state.borrow_mut();
+        state.lines.finish_frame();
+        state.wrapped_lines.finish_frame();
     }
 
     pub fn layout_wrapped_line<Text>(
@@ -735,27 +735,10 @@ impl LineLayoutCache {
             force_width: None,
         } as &dyn AsCacheKeyRef;
 
-        let state = self.state.borrow();
-        if let Some(layout) = state.current_frame.wrapped_lines.get(key) {
-            return layout.clone();
-        }
-        drop(state);
-
-        let mut state = self.state.borrow_mut();
-        let previous_frame_entry = state
-            .previous_frame
-            .wrapped_lines
-            .remove_entry(key)
-            .or_else(|| state.retained.wrapped_lines.take(key));
-        if let Some((key, layout)) = previous_frame_entry {
-            state
-                .current_frame
-                .wrapped_lines
-                .insert(key.clone(), layout.clone());
-            state.current_frame.used_wrapped_lines.push(key);
+        let kept = self.state.borrow_mut().wrapped_lines.get(key);
+        if let Some(layout) = kept {
             layout
         } else {
-            drop(state);
             let text = SharedString::from(text);
             let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
             let bidi = wrap_width
@@ -779,21 +762,15 @@ impl LineLayoutCache {
                 wrap_boundaries,
                 wrap_width,
             });
-            let key = Arc::new(CacheKey {
+            let key = CacheKey {
                 text,
                 font_size,
                 runs: SmallVec::from(runs),
                 wrap_width,
                 force_width: None,
-            });
-
-            let mut state = self.state.borrow_mut();
-            state
-                .current_frame
-                .wrapped_lines
-                .insert(key.clone(), layout.clone());
-            state.current_frame.used_wrapped_lines.push(key);
-
+            };
+            let bytes = size_of::<WrappedLineLayout>() + layout.unwrapped_layout.bytes();
+            self.state.borrow_mut().wrapped_lines.insert(key, layout.clone(), bytes);
             layout
         }
     }
@@ -913,25 +890,8 @@ impl LineLayoutCache {
             force_width,
         } as &dyn AsCacheKeyRef;
 
-        let state = self.state.borrow();
-        if let Some(layout) = state.current_frame.lines.get(key) {
-            return layout.clone();
-        }
-        drop(state);
-
-        let mut state = self.state.borrow_mut();
-        let LineLayoutCacheState {
-            previous_frame,
-            current_frame,
-            retained,
-        } = &mut *state;
-        if let Some((key, layout)) = previous_frame
-            .lines
-            .remove_entry(key)
-            .or_else(|| retained.lines.take(key))
-        {
-            current_frame.lines.insert(key.clone(), layout.clone());
-            current_frame.used_lines.push(key);
+        let kept = self.state.borrow_mut().lines.get(key);
+        if let Some(layout) = kept {
             layout
         } else {
             let text = SharedString::from(text);
@@ -943,16 +903,15 @@ impl LineLayoutCache {
                 apply_force_width_to_layout(&mut layout, force_width);
             }
 
-            let key = Arc::new(CacheKey {
+            let key = CacheKey {
                 text,
                 font_size,
                 runs: SmallVec::from(runs),
                 wrap_width: None,
                 force_width,
-            });
+            };
             let layout = Arc::new(layout);
-            current_frame.lines.insert(key.clone(), layout.clone());
-            current_frame.used_lines.push(key);
+            self.state.borrow_mut().lines.insert(key, layout.clone(), layout.bytes());
             layout
         }
     }
@@ -1104,7 +1063,7 @@ mod tests {
 
         text_system.shape_line(text.clone(), px(14.), &runs, None);
         let state = text_system.line_layout_cache.state.borrow();
-        let (key, _) = state.current_frame.lines.iter().next().unwrap();
+        let (key, _) = state.lines.slots.iter().next().unwrap();
         assert_eq!(key.text.as_ptr(), text.as_ptr());
     }
 

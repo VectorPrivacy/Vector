@@ -878,7 +878,9 @@ fn piece_width(atoms: &[Atom], atom: usize, range: Range<usize>, cache: &mut Sha
 
 pub fn has_rtl(text: &str) -> bool {
     use unicode_bidi::{BidiClass, bidi_class};
-    text.chars().any(|c| matches!(bidi_class(c), BidiClass::R | BidiClass::AL))
+    // No right-to-left character comes before U+0590, whose UTF-8 starts with 0xD6.
+    text.bytes().fold(false, |any, b| any | (b >= 0xD6))
+        && text.chars().any(|c| c >= '\u{590}' && matches!(bidi_class(c), BidiClass::R | BidiClass::AL))
 }
 
 pub(crate) fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window: &Window) -> Laid {

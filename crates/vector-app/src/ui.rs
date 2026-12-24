@@ -6683,7 +6683,7 @@ impl VectorApp {
             (false, None) => return None,
         };
         if fade < 1. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         let el = gpui::zoom(self.emoji_picker.clone()).shift_rel(0., 1. - slide).opacity(fade);
         let el = gpui::pass_through(el, !open).into_any_element();
@@ -7194,7 +7194,9 @@ impl VectorApp {
     /// next frame, so a 30 fps clip redraws 30 times a second whatever the display's rate.
     fn clip_wake(&self, due: std::time::Duration, window: &mut Window, cx: &mut Context<Self>) {
         if due <= std::time::Duration::from_millis(6) {
-            window.request_animation_frame();
+            window.request_slide_frame();
+            window.request_animation_frame_for(self.panes.timeline.entity_id());
+            window.request_animation_frame_for(self.panes.forum.entity_id());
             return;
         }
         let at = web_time::Instant::now() + due;
@@ -7286,9 +7288,27 @@ impl VectorApp {
             let spec = spec.clone();
             media.videos.act(&att, Some(spec), crate::video::Act::Toggle);
         }
+        let in_timeline = self.clips_in_timeline(&media);
         drop(media);
-        self.refresh_rows(false);
-        cx.notify();
+        match self.attachment_row(&att).filter(|_| in_timeline) {
+            Some(row) => {
+                self.timeline.remeasure_items(row..row + 1);
+                crate::pane::notify(&self.panes.timeline, cx);
+            }
+            None => {
+                self.refresh_rows(false);
+                cx.notify();
+            }
+        }
+    }
+
+    /// The open chat's row showing attachment `att`.
+    fn attachment_row(&self, att: &str) -> Option<usize> {
+        let store = self.store.borrow();
+        let chat = store.chat(self.open.as_deref()?)?;
+        self.rows.iter().position(|r| {
+            matches!(r, Row::Message { index, .. } if chat.messages.get(*index).is_some_and(|m| m.attachments.iter().any(|a| a.id == att)))
+        })
     }
 
     fn audio_work(&mut self, work: Vec<crate::audio::Work>, cx: &mut Context<Self>) {
@@ -8639,7 +8659,7 @@ impl VectorApp {
             s.narrow = f32::from(window.viewport_size().width) <= 600.;
             s.phone = f32::from(window.viewport_size().width) <= 520.;
             if s.slim_geo.borrow_mut().step(&s.slim_scroll) {
-                window.request_animation_frame();
+                window.request_animation_frame_for(self.panes.settings.entity_id());
             }
         }
         if let Some(s) = self.settings.as_mut()
@@ -8650,8 +8670,16 @@ impl VectorApp {
         }
         self.bar_update(window, cx);
         self.video_tick(window, cx);
-        if self.media.borrow_mut().audio.tick() || self.rec.animating() {
-            window.request_animation_frame();
+        let audio = self.media.borrow_mut().audio.tick();
+        if audio || self.rec.animating() {
+            // The recorder and pinned players are the chat's own; players also stand in rows, and popped out.
+            for view in [cx.entity_id(), self.panes.chat.entity_id()] {
+                window.request_rerender_frame(view);
+            }
+            window.request_animation_frame_for(self.panes.forum.entity_id());
+        }
+        if audio {
+            window.request_animation_frame_for(self.panes.timeline.entity_id());
         }
         {
             let tl = self.timeline.clone();
@@ -8695,7 +8723,7 @@ impl VectorApp {
                     self.timeline.remeasure_items(*ix..*ix + 1);
                 }
                 if !rows.is_empty() {
-                    crate::pane::notify(&self.panes.timeline, cx);
+                    crate::pane::notify_keyed(&self.panes.timeline, cx);
                 }
             }
             // A clip in the chat ticks in the timeline pane, so its frames redraw it alone.
@@ -8755,8 +8783,11 @@ impl VectorApp {
             }
         }
         self.revoke_outlived_archives();
-        if self.mini_animating() || self.archive.animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
-            window.request_animation_frame();
+        if self.mini_animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
+            window.request_slide_frame();
+        }
+        if self.archive.animating() {
+            window.request_animation_frame_for(self.panes.side.entity_id());
         }
         match self.rec.due() {
             Some(crate::recorder::Due::Locked) => self.rec.locked(),
@@ -8867,9 +8898,7 @@ impl VectorApp {
             // before layout, a list following its tail places them past the end.
             let me = cx.entity().downgrade();
             window.after_each_prepaint(move |window, cx| {
-                if kit::easing() {
-                    window.request_refresh_frame();
-                }
+                kit::easing_elsewhere(window);
                 let due = me.update(cx, |app, _| std::mem::take(&mut app.translate_auto_due)).unwrap_or(false);
                 if due {
                     let me = me.clone();
@@ -9130,7 +9159,7 @@ impl VectorApp {
             .children(self.processing.clone().map(|t| gpui::deferred(kit::processing(t)).with_priority(16)))
             .children(self.rekey.as_ref().map(|r| {
                 if r.animating() {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
                 gpui::deferred(crate::rekey::view(r)).with_priority(16)
             }))
@@ -9399,7 +9428,7 @@ impl VectorApp {
                 self.badge_card.as_ref()
             }.map(|card| {
                 if card.shown().1 {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
                 // Laid out afresh (opening, a resize): the planes turn about where it now is.
                 self.arm_badge(window, cx);
@@ -24961,7 +24990,7 @@ impl VectorApp {
             (1. - (e - hold) / 0.3).max(0.)
         };
         if opacity < 1. && opacity > 0. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         Some(
             gpui::deferred(

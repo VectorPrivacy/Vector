@@ -286,6 +286,92 @@ mod tests {
         assert!(cx.update(|window, _| window.live_shown(&shown)));
     }
 
+    #[derive(Clone)]
+    enum Late {}
+
+    impl gpui::Asset for Late {
+        type Source = u8;
+        type Output = ();
+        fn load(_: u8, cx: &mut gpui::App) -> impl std::future::Future<Output = ()> + Send + 'static {
+            cx.background_executor().timer(std::time::Duration::from_secs(1))
+        }
+    }
+
+    /// Two rows, the first waiting on something still loading.
+    struct Rows(std::rc::Rc<std::cell::Cell<[u32; 2]>>);
+
+    impl Render for Rows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |i: usize| {
+                let built = self.0.clone();
+                let size = StyleRefinement::default().w(px(50.)).h(px(20.));
+                gpui::keyed(("row", i), 0, size, move |window, cx| {
+                    let mut n = built.get();
+                    n[i] += 1;
+                    built.set(n);
+                    let ready = i == 1 || window.use_asset::<Late>(&0, cx).is_some();
+                    div().size_full().when(ready, |d| d.bg(gpui::red())).into_any_element()
+                })
+            };
+            // Clear of the pointer at the origin: a row under it is rebuilt rather than replayed.
+            div().size_full().pl(px(20.)).child(row(0)).child(row(1))
+        }
+    }
+
+    /// A pane at a place its root moves it to.
+    struct Holder {
+        rows: Entity<Rows>,
+        slides: bool,
+        renders: u32,
+    }
+
+    impl Render for Holder {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.renders += 1;
+            if self.slides {
+                window.request_slide_frame();
+            }
+            div().size_full().child(AnyView::from(self.rows.clone()).cached(StyleRefinement::default().size_full()))
+        }
+    }
+
+    fn held(cx: &mut gpui::TestAppContext, slides: bool) -> (std::rc::Rc<std::cell::Cell<[u32; 2]>>, Entity<Holder>, &mut gpui::VisualTestContext) {
+        let built = std::rc::Rc::new(std::cell::Cell::new([0; 2]));
+        let rows = built.clone();
+        let (holder, cx) = cx.add_window_view(|_, cx| Holder { rows: cx.new(|_| Rows(rows)), slides, renders: 0 });
+        cx.update(|window, _| window.cache_root(true));
+        cx.run_until_parked();
+        (built, holder, cx)
+    }
+
+    #[gpui::test]
+    fn only_the_row_waiting_on_a_load_is_built_again_when_it_lands(cx: &mut gpui::TestAppContext) {
+        let (built, _, cx) = held(cx, false);
+        let red = |cx: &mut gpui::VisualTestContext| cx.update(|window, _| window.painted_quads().len());
+        let (before, shown) = (built.get(), red(cx));
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        assert_eq!(red(cx), shown + 1, "the row still shows without it");
+        assert_eq!(built.get(), [before[0] + 1, before[1]]);
+    }
+
+    #[gpui::test]
+    fn a_root_that_slides_its_panes_leaves_their_drawing(cx: &mut gpui::TestAppContext) {
+        let (built, holder, cx) = held(cx, true);
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        let (before, renders) = (built.get(), holder.read_with(cx, |h, _| h.renders));
+        for _ in 0..3 {
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+            cx.run_until_parked();
+        }
+        assert!(holder.read_with(cx, |h, _| h.renders) >= renders + 3, "a slide asks for its next frame");
+        assert_eq!(built.get(), before);
+        holder.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        assert_ne!(built.get(), before, "a change of the root still reaches them");
+    }
+
     /// A spinner on a window-wide background, in a row that moves.
     struct Turning {
         top: f32,
