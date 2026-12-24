@@ -21,9 +21,9 @@ chats-preview-members = { $count ->
    *[other] 멤버 { $count }명
 }
 chats-preview-file = 파일을 보냈어요
-chats-preview-sending = 보내는 중...
-chats-preview-payment = PIVX 결제를 보냈어요
-chats-preview-sent = 보낸 항목: { $kind }
+chats-preview-sending = 보내는 중…
+chats-preview-payment = PIVX를 보냈어요
+chats-preview-sent = { $kind } 보냄
 chats-preview-invite = 커뮤니티 초대
 chats-preview-mine = 나: { $body }
 
@@ -51,10 +51,10 @@ chats-new-message = 새 메시지
 chats-new-community = 새 커뮤니티
 chats-tab-messages = 메시지
 chats-tab-requests = 요청
-chats-requests-empty = 새로 메시지를 보낸 사람이 여기에 표시돼요.
+chats-requests-empty = 처음 연락한 사람의 메시지가 여기에 표시돼요.
 chats-get-started = 시작하기
-chats-get-started-text = 첫 비공개 채팅을 만들어 보세요.
+chats-get-started-text = 첫 비공개 대화를 시작해 보세요.
 
-welcome-pick = 대화를 선택해서 시작하세요
+welcome-pick = 대화를 선택해 시작해 보세요
 welcome-title = Vector에 오신 것을 환영해요!
 badge-unread = 읽지 않은 메시지

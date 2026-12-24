@@ -6,25 +6,25 @@ member-roles = 역할
 member-timeout = 타임아웃
 member-timeout-lift = 타임아웃 해제
 member-kick = 추방
-    .hint = 초대로 다시 참여할 수 있어요
+    .hint = 초대를 받으면 다시 가입할 수 있어요
 member-ban = 밴
-    .hint = 다시 참여할 수 없어요
+    .hint = 다시 가입할 수 없어요
 
 ## Toasts
 
-member-timed-out = { $name } 님이 타임아웃 상태예요
-member-timeout-lifted = { $name } 님의 타임아웃이 해제됐어요
+member-timed-out = { $name } 님은 타임아웃 상태예요
+member-timeout-lifted = { $name } 님의 타임아웃을 해제했어요
 
 ## Confirmations
 
 member-kick-title = 멤버 추방
-member-kick-text = <b>{ $name }</b> 님을 추방할까요? 커뮤니티에서 내보내지만 새 초대로 다시 참여할 수 있어요.
+member-kick-text = <b>{ $name }</b> 님을 추방할까요? 커뮤니티에서 내보내지만, 새 초대를 받으면 다시 가입할 수 있어요.
 member-ban-title = 멤버 밴
-member-ban-text = <b>{ $name }</b> 님을 밴할까요? 커뮤니티에서 내보내며, 밴을 해제하기 전에는 다시 참여할 수 없어요.
+member-ban-text = <b>{ $name }</b> 님을 밴할까요? 커뮤니티에서 내보내고, 밴을 해제하기 전에는 다시 가입할 수 없어요.
 member-ban-failed = 밴하지 못했어요
 
-member-timeout-ends = { $left } 후 타임아웃 종료
-member-timeout-ending = 타임아웃 종료 중
+member-timeout-ends = 타임아웃 종료까지 { $left }
+member-timeout-ending = 곧 타임아웃 종료
 
 ## A member's small profile card
 
