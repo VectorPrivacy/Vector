@@ -155,7 +155,8 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         if front {
             // Newer Hyprland reads a moved overlay's position against the monitor it was mapped
             // on, and XWayland's layout need not match its own: a new monitor needs a new map.
-            if *HYPR_REMAPS {
+            // A Wayland game's frame is its whole monitor, and a new map leaves it underneath.
+            if *HYPR_REMAPS && xid != 0 {
                 let on = monitor_under(&prog.window, frame);
                 if prog.on != on && prog.window.is_visible() {
                     prog.window.hide();
@@ -163,8 +164,12 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
                 }
                 prog.on = on;
             }
+            let shown = prog.window.is_visible();
             prog.window.show();
             restack(&prog.window, under);
+            if xid == 0 && !shown && *HYPR_REMAPS {
+                lift(label);
+            }
         } else {
             prog.window.hide();
             prog.layer.lost_front();
@@ -179,6 +184,25 @@ fn fit(window: &gtk::Window, [x, y, w, h]: [i32; 4]) {
     let s = window.scale_factor().max(1);
     window.move_(x.div_euclid(s), y.div_euclid(s));
     window.resize((w + s - 1).div_euclid(s).max(1), (h + s - 1).div_euclid(s).max(1));
+}
+
+/// Newer Hyprland draws a window over a fullscreen one again once it moves: off by a few pixels
+/// and back. Unmapping it instead would take the keyboard from the keys window.
+fn lift(label: &str) {
+    let label = label.to_string();
+    glib::timeout_add_local_once(Duration::from_millis(50), move || {
+        let at = |nudge: i32| {
+            PROGRAMS.with(|p| {
+                if let Some(prog) = p.borrow().get(&label) {
+                    let [x, y, w, h] = prog.frame.get();
+                    fit(&prog.window, [x + nudge, y, w, h]);
+                }
+            })
+        };
+        // Far enough to count at any window scale.
+        at(16);
+        at(0);
+    });
 }
 
 /// Hyprland 0.56 reads a move against the window's monitor. Older ones read a move right and a
@@ -197,6 +221,10 @@ fn moved_to(label: &str, x: i32, y: i32) {
     let told = ["SWAYSOCK", "HYPRLAND_INSTANCE_SIGNATURE"].iter().any(|v| std::env::var_os(v).is_some());
     PROGRAMS.with(|p| {
         let mut p = p.borrow_mut();
+        // Opening the keys window can leave the overlay under the game again.
+        if *HYPR_REMAPS && p.get(label).is_some_and(|p| p.xid == 0) {
+            lift(label);
+        }
         let Some(prog) = p.get_mut(label).filter(|p| p.xid == 0 && !told) else { return };
         let Some(frame) = monitor_frame(&prog.window, x, y) else { return };
         prog.screen = Some((x, y));
