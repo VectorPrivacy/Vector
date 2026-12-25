@@ -4891,7 +4891,7 @@ impl VectorApp {
                     file: None,
                 };
                 #[cfg(any(target_os = "android", target_family = "wasm"))]
-                self.phone_toast(&toast, payload.get("avatar").and_then(Value::as_str).unwrap_or_default());
+                self.phone_toast(&toast, payload.get("avatar").and_then(Value::as_str).unwrap_or_default(), cx);
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();
             }

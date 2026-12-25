@@ -137,13 +137,17 @@ pub(crate) fn notification_image(path: Option<String>) -> Option<String> {
     }
     let dir = vector_core::db::get_app_data_dir().ok()?.join("notifications").join("avatars");
     std::fs::create_dir_all(&dir).ok()?;
-    let ext = source.extension().and_then(|e| e.to_str()).unwrap_or("img");
+    let host = crate::notify_host::get();
+    let ext = if host.is_some() { "png" } else { source.extension().and_then(|e| e.to_str()).unwrap_or("img") };
     let modified = std::fs::metadata(source).and_then(|m| m.modified()).ok()?;
     let stamp = modified.duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
     let key = vector_core::crypto::sha256_hex(format!("{path}\n{stamp}").as_bytes());
     let out = dir.join(format!("{}.{ext}", &key[..32]));
     if !out.is_file() {
-        let bytes = vector_core::vcache::read(source).ok()?;
+        let mut bytes = vector_core::vcache::read(source).ok()?;
+        if let Some(png) = host.and_then(|h| (h.picture)(&bytes)) {
+            *bytes = png;
+        }
         let tmp = dir.join(format!(".{}.{:08x}.tmp", &key[..32], rand::random::<u32>()));
         if std::fs::write(&tmp, &*bytes).and_then(|_| std::fs::rename(&tmp, &out)).is_err() {
             let _ = std::fs::remove_file(&tmp);

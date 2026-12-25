@@ -356,7 +356,7 @@ pub fn phone_up() -> bool {
 }
 
 /// A message notice over game `label`'s window, which a tap turns into the overlay on its chat.
-pub fn phone_toast(label: &str, title: &str, body: &str, _avatar: &str) {
+pub fn phone_toast(label: &str, title: &str, body: &str, _avatar: &str, _: &gpui::App) {
     if page() {
         js_toast(label, title, body);
     }

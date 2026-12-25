@@ -156,7 +156,7 @@ impl Overlay {
                 move |_, w, cx| on(Act::Close, w, cx)
             });
 
-        let quits = self.host.as_ref().is_some_and(|h| h.quits());
+        let quits = self.phone();
         let rail = PhoneRail::fit(h, self.tabs_shown(), quits);
         let me_size = match tier {
             Tier::Full => 92.,
@@ -307,7 +307,7 @@ impl Overlay {
             }
             // The foot's hints and Edit layout sit under the panel, never over it.
             Tier::Mini => {
-                let foot = if self.host.as_ref().is_some_and(|h| h.quits()) { 72. } else { 52. };
+                let foot = if self.phone() { 72. } else { 52. };
                 (128., w - 16., (h - 128. - foot).max(160.), 8.)
             }
             Tier::Phone => (10., w - 98., h - 20., 88.),
@@ -643,7 +643,7 @@ impl Overlay {
     /// Pin: keeps a panel over the game once the overlay closes. Full Premium; the lock explains.
     fn pin_button(&self, w: Widget, on: &OnAct) -> AnyElement {
         // A phone's overlay closes onto the game alone: nothing stays over it to pin.
-        if self.host.as_ref().is_some_and(|h| h.quits()) {
+        if self.phone() {
             return div().into_any_element();
         }
         let premium = layout::premium();
@@ -1402,7 +1402,7 @@ impl Overlay {
         // Less the panel's border: a pixel over and the last column of tiles wraps.
         let inner = self.rest_width(tier, f32::from(self.area.width), f32::from(self.area.height)) - 2. - 2. * pad;
         let narrow = inner < 420.;
-        let phone = self.host.as_ref().is_some_and(|h| h.quits());
+        let phone = self.phone();
         let (clips, shots) = super::library::folders();
         let where_ = t::overlay_clips_where(clips, shots);
         let replay = super::saved().borrow().replay.clone();
@@ -1533,6 +1533,8 @@ impl Overlay {
         let tile_w = ((inner - 10. * (cols - 1.)) / cols).floor().max(60.);
         let tile_h = (tile_w * 88. / 156.).round();
         let mut moving = false;
+        // A finger has no hover: a phone's tiles always show their buttons.
+        let phone = self.phone();
         let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act, danger: bool| {
             let on = on.clone();
             div()
@@ -1580,6 +1582,7 @@ impl Overlay {
                 _ => div().absolute().inset_0().flex().items_center().justify_center().child(icon(if item.video { "icons/video.svg" } else { "icons/image.svg" }, 22., white_a(0.3))).into_any_element(),
             };
             let path = item.path.clone();
+            let trash = || corner(SharedString::from(format!("ov-cap-trash-{i}")), "icons/trash.svg", t::msg_delete(), Act::Trash(Some(path.clone())), true);
             // Deleted: the tile fades and folds away, closing the gap it leaves.
             let gone = self.cap_leaving.iter().find(|l| l.0 == path).map_or(0., |l| ease(phase(l.1.elapsed().as_secs_f32(), 0., 0.22), 0.4, 0., 0.2, 1.));
             let asking = self.cap_confirm.as_ref().filter(|c| c.0 == path).map(|c| ease(phase(c.1.elapsed().as_secs_f32(), 0., 0.18), 0.2, 1., 0.3, 1.));
@@ -1654,21 +1657,22 @@ impl Overlay {
                             .right(px(6.))
                             .flex()
                             .gap(px(5.))
-                            .opacity(0.)
+                            .opacity(if phone { 1. } else { 0. })
                             .group_hover(group.clone(), |d| d.opacity(1.))
                             .when(item.video && crate::clipedit::AVAILABLE, |d| d.child(corner(SharedString::from(format!("ov-cap-trim-{i}")), "ui/scissors.svg", t::trim_action(), Act::Trim(path.clone()), false)))
                             .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone())), false))
-                            .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)),
+                            .when(!phone, |d| d.child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)))
+                            .when(phone, |d| d.child(trash())),
                     )
-                    .child(
+                    .when(!phone, |d| d.child(
                         div()
                             .absolute()
                             .bottom(px(6.))
                             .right(px(6.))
                             .opacity(0.)
                             .group_hover(group.clone(), |d| d.opacity(1.))
-                            .child(corner(SharedString::from(format!("ov-cap-trash-{i}")), "icons/trash.svg", t::msg_delete(), Act::Trash(Some(path.clone())), true)),
-                    )
+                            .child(trash()),
+                    ))
                 })
                 // Its age, bottom right; the delete button takes the corner on hover.
                 .when(asking.is_none() && gone == 0. && !item.when.is_empty(), |d| {
@@ -1686,7 +1690,7 @@ impl Overlay {
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(white_a(0.9))
-                            .group_hover(group, |d| d.opacity(0.))
+                            .when(!phone, |d| d.group_hover(group, |d| d.opacity(0.)))
                             .child(item.when.clone()),
                     )
                 })
@@ -1858,7 +1862,7 @@ impl Overlay {
             .on_click(click(on, Act::Quit))
             .child(icon("icons/x.svg", 14., white_a(0.85)))
             .child(t::overlay_quit());
-        let quits = self.host.as_ref().is_some_and(|h| h.quits());
+        let quits = self.phone();
         div()
             .absolute()
             .bottom(px(if tier == Tier::Full { 18. } else { 10. }))

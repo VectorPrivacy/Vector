@@ -1354,12 +1354,16 @@ impl crate::overlay::Host for PhoneHost {
 
     /// The page as it showed when the overlay opened: the page itself sleeps under it.
     #[cfg(target_os = "android")]
-    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, _: &mut App) {
-        let path = crate::capture::shot_path(game);
-        let taken = crate::android::cache_dir().map(|d| d.join("overlay-shot.png")).filter(|s| s.exists()).is_some_and(|s| {
-            path.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok()) && std::fs::copy(s, &path).is_ok()
+    fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<std::path::PathBuf>)>, cx: &mut App) {
+        let (label, path) = (self.label.clone(), crate::capture::shot_path(game));
+        let saving = cx.background_executor().spawn(async move {
+            let saved = crate::miniapp::save_shot(&label, &path);
+            if saved {
+                crate::android::storage::scan_file(&path.to_string_lossy());
+            }
+            saved.then_some(path)
         });
-        done(taken.then_some(path));
+        cx.spawn(async move |_| done(saving.await)).detach();
     }
 
     fn quit(&self, _: &mut App) {
@@ -1370,7 +1374,7 @@ impl crate::overlay::Host for PhoneHost {
 #[cfg(any(target_os = "android", target_family = "wasm"))]
 impl VectorApp {
     /// A message notice over the game on a phone's screen, on the desktop's terms.
-    pub(super) fn phone_toast(&self, toast: &crate::overlay::Toast, avatar: &str) {
+    pub(super) fn phone_toast(&self, toast: &crate::overlay::Toast, avatar: &str, cx: &App) {
         use crate::overlay::ToastKind;
         if self.mobile_overlay.is_some() || !crate::miniapp::phone_up() {
             return;
@@ -1381,7 +1385,7 @@ impl VectorApp {
         }
         let Some(game) = crate::miniapp::presence::overlays().into_iter().next() else { return };
         NOTICE.with(|n| *n.borrow_mut() = Some((game.label.clone(), toast.clone())));
-        crate::miniapp::phone_toast(&game.label, &toast.title, &toast.body, avatar);
+        crate::miniapp::phone_toast(&game.label, &toast.title, &toast.body, avatar, cx);
     }
 
     /// The floating button was pressed over game `label` (open), or its overlay closed.
@@ -1674,6 +1678,43 @@ mod tests {
         overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
         assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
         crate::overlay::FORCE_PHONE.set(false);
+    }
+
+    #[gpui::test]
+    fn a_phones_capture_opens_over_the_overlay_and_back_closes_it_first(cx: &mut gpui::TestAppContext) {
+        let _app = hooks();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        let shot = std::env::temp_dir().join(format!("vector-shot-{}.png", std::process::id()));
+        image::RgbaImage::from_pixel(72, 160, image::Rgba([200, 40, 40, 255])).save(&shot).unwrap();
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+            o.act(Act::OpenFile(shot.clone()), window, cx);
+        });
+        cx.run_until_parked();
+        assert!(overlay.read_with(&cx, |o, _| o.viewing.is_some()));
+        overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
+        assert!(overlay.read_with(&cx, |o, _| o.viewing.is_none() && o.is_open()));
+        let _ = std::fs::remove_file(shot);
+    }
+
+    #[test]
+    fn a_senders_picture_reaches_the_edge_tab_in_any_format() {
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::from_pixel(400, 400, image::Rgba([255, 128, 0, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let face = crate::miniapp::Face::of(png.get_ref()).unwrap();
+        assert_eq!((face.width, face.argb.len()), (160, 160 * 160));
+        assert_eq!(face.argb[0] as u32, 0xffff8000);
+        let jxl = crate::miniapp::Face::of(include_bytes!("testdata/stripe.jxl")).unwrap();
+        assert_eq!(jxl.argb.len() as i32 % jxl.width, 0);
     }
 
     #[gpui::test]

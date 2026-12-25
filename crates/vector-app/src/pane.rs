@@ -200,6 +200,36 @@ mod tests {
     }
 
     // Each keystroke retires a layout as long as the whole draft.
+    /// Notes each layer as it paints: a popup of low priority, opened within a high one.
+    struct Layers(std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>);
+
+    impl gpui::Render for Layers {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            let mark = |name: &'static str| {
+                let seen = self.0.clone();
+                gpui::canvas(|_, _, _| {}, move |_, _, _, _| seen.borrow_mut().push(name)).size_full()
+            };
+            let popups = gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("picker")).with_priority(3))
+                .child(gpui::deferred(mark("menu")).with_priority(2));
+            gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("toast")).with_priority(15))
+                .child(gpui::deferred(gpui::div().size_full().child(mark("overlay")).child(popups)).with_priority(13))
+        }
+    }
+
+    #[gpui::test]
+    fn a_popup_paints_above_the_layer_it_opened_in(cx: &mut gpui::TestAppContext) {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let held = seen.clone();
+        cx.add_window(|_, _| Layers(held));
+        cx.run_until_parked();
+        let seen = seen.borrow();
+        assert_eq!(seen[seen.len() - 4..], ["overlay", "menu", "picker", "toast"]);
+    }
+
     #[gpui::test]
     fn typing_a_long_draft_holds_a_bounded_amount_of_shaped_text(cx: &mut gpui::TestAppContext) {
         let window = cx.add_window(|_, _| Draft("a longish draft ".repeat(200)));

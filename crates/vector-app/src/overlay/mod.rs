@@ -649,6 +649,8 @@ pub struct Overlay {
     /// A capture on its way to a chat, waiting for one to be picked.
     pub(crate) sharing: Option<std::path::PathBuf>,
     /// The clip being trimmed.
+    /// A picture opened over a phone's overlay, which has no other window to open it in.
+    pub(crate) viewing: Option<(gpui::Entity<crate::viewer::Viewer>, gpui::Subscription)>,
     pub(crate) trimming: Option<(gpui::Entity<crate::clipedit::ClipEditor>, gpui::Subscription)>,
     /// The capture whose delete is being asked about, and deleted ones folding away, from when.
     pub(crate) cap_confirm: Option<(std::path::PathBuf, Instant)>,
@@ -755,6 +757,7 @@ impl Overlay {
             library: None,
             library_fresh: false,
             sharing: None,
+            viewing: None,
             trimming: None,
             cap_confirm: None,
             removing: None,
@@ -813,6 +816,7 @@ impl Overlay {
             if let Some((editor, _)) = &self.trimming {
                 editor.update(cx, |e, _| e.hush());
             }
+            self.viewing = None;
             self.cap_confirm = None;
             self.removing = None;
             self.hide_media(cx);
@@ -901,6 +905,7 @@ impl Overlay {
             return;
         }
         let topmost = self.trimming.is_some()
+            || self.viewing.is_some()
             || self.removing.is_some()
             || self.status_open
             || self.lock_open
@@ -926,6 +931,10 @@ impl Overlay {
                 if let Some((editor, _)) = &self.trimming {
                     editor.update(cx, |e, cx| e.close(cx));
                 }
+                window.focus(&self.focus, cx);
+            }
+            Act::Close if self.viewing.is_some() => {
+                self.viewing = None;
                 window.focus(&self.focus, cx);
             }
             Act::Close if self.removing.is_some() => self.removing = None,
@@ -1156,6 +1165,7 @@ impl Overlay {
                 }
             }
             Act::Trim(file) => self.trim(file, window, cx),
+            Act::Reveal(file) | Act::OpenFile(file) if self.phone() && crate::formats::drawn(&library::ext_of(&file)) => self.view(file, window, cx),
             Act::Reveal(file) => {
                 hand_over();
                 cx.reveal_path(&file)
@@ -1352,6 +1362,38 @@ impl Overlay {
                 })
                 .ok();
             }
+        })
+        .detach();
+    }
+
+    /// The host is a phone's: the overlay fills the screen, in the main window.
+    pub(crate) fn phone(&self) -> bool {
+        self.host.as_ref().is_some_and(|h| h.quits())
+    }
+
+    /// Opens a capture over the overlay.
+    fn view(&mut self, file: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let picture = cx.background_executor().spawn(async move {
+            let bytes = std::fs::read(&file).ok()?;
+            crate::media::decode(&bytes, &library::ext_of(&file), (4096, 4096))
+        });
+        cx.spawn_in(window, async move |o, cx| {
+            let Some((image, w, h)) = picture.await else { return };
+            o.update_in(cx, |o, window, cx| {
+                if !o.open {
+                    return;
+                }
+                let open = crate::viewer::Open { image: std::sync::Arc::new(image), w, h, full: None };
+                let viewer = cx.new(|cx| crate::viewer::Viewer::new(open, false, window, cx));
+                let sub = cx.subscribe_in(&viewer, window, |o, _, _: &crate::viewer::Closed, window, cx| {
+                    o.viewing = None;
+                    window.focus(&o.focus, cx);
+                    cx.notify();
+                });
+                o.viewing = Some((viewer, sub));
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }
@@ -1599,6 +1641,7 @@ impl Render for Overlay {
             .size_full()
             .children(under)
             .children(over)
+            .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
             .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
             .child(crate::kit::pump_all())
             .into_any_element()

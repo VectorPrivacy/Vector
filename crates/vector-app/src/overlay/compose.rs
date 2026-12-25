@@ -523,6 +523,7 @@ impl Overlay {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: None, filters: None });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else { return };
+            let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
             this.update_in(cx, |o, window, cx| {
                 for path in paths {
                     o.stage_file(path, window, cx);

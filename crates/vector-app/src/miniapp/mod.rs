@@ -1000,8 +1000,49 @@ pub fn phone_up() -> bool {
 
 /// A message notice over game `label`'s page, which a tap turns into the overlay on its chat.
 #[cfg(target_os = "android")]
-pub fn phone_toast(label: &str, title: &str, body: &str, avatar: &str) {
-    host::toast(label, title, body, avatar);
+pub fn phone_toast(label: &str, title: &str, body: &str, avatar: &str, cx: &gpui::App) {
+    let faces = vector_core::db::current_session().scoped::<Faces, std::sync::Mutex<Option<(String, std::sync::Arc<Face>)>>>();
+    let [label, title, body, avatar] = [label, title, body, avatar].map(str::to_string);
+    cx.background_executor()
+        .spawn(async move {
+            let held = faces.lock().unwrap_or_else(|e| e.into_inner()).as_ref().filter(|(p, _)| *p == avatar).map(|(_, f)| f.clone());
+            let face = held.or_else(|| {
+                let bytes = vector_core::vcache::read(std::path::Path::new(&avatar)).ok()?;
+                let face = std::sync::Arc::new(Face::of(&bytes)?);
+                *faces.lock().unwrap_or_else(|e| e.into_inner()) = Some((avatar, face.clone()));
+                Some(face)
+            });
+            host::toast(&label, &title, &body, face.as_deref());
+        })
+        .detach();
+}
+
+/// The last notice's sender, kept for their next message.
+#[cfg(target_os = "android")]
+struct Faces;
+
+/// A sender's picture as the edge tab draws it.
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+pub(crate) struct Face {
+    /// Rows of 0xAARRGGBB.
+    pub argb: Vec<i32>,
+    pub width: i32,
+}
+
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+impl Face {
+    /// In any format Vector draws, which is more than Android itself reads.
+    pub fn of(bytes: &[u8]) -> Option<Self> {
+        let (image, _, _) = crate::media::decode_as(bytes, crate::formats::sniff(bytes)?, (160, 160), true)?;
+        let argb = image.as_bytes(0)?.as_chunks::<4>().0.iter().map(|p| i32::from_le_bytes(*p)).collect();
+        Some(Self { argb, width: image.size(0).width.0 })
+    }
+}
+
+/// Saves what game `label` showed when its overlay opened. Blocking.
+#[cfg(target_os = "android")]
+pub fn save_shot(label: &str, path: &std::path::Path) -> bool {
+    path.parent().is_some_and(|p| std::fs::create_dir_all(p).is_ok()) && host::save_shot(label, &path.to_string_lossy())
 }
 
 /// The instance's app message expired or was deleted: its windows close.

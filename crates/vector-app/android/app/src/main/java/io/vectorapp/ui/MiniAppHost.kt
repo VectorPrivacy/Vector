@@ -3,9 +3,10 @@ package io.vectorapp.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
-import android.graphics.BitmapFactory
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Rect
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Handler
@@ -14,6 +15,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
@@ -84,6 +86,8 @@ object MiniAppHost {
         var tab: EdgeTab? = null
         /** The overlay is open over it: the page sleeps with its frame hidden. */
         var overlay = false
+        /** The page as the overlay opened over it, in memory alone unless it is saved. */
+        @Volatile var shot: Bitmap? = null
         /** Minimised: the page sleeps behind Vector, whose Now Playing Bar brings it back. */
         var parked = false
         var pendingPermission: PermissionRequest? = null
@@ -105,13 +109,15 @@ object MiniAppHost {
         }
     }
 
-    private var page: Page? = null
+    @Volatile private var page: Page? = null
 
     /** The SoundCloud widget, playing under the app's own player: attached, never seen. */
     private var headless: Pair<String, WebView>? = null
     /** A link card's video over GPUI's surface, where the window punches its hole. */
     private var inline: Pair<Passthrough, WebView>? = null
     private const val INLINE = "inline"
+    /** The overlay opens without its picture sooner than keep a tap waiting. */
+    private const val SHOT_WAIT_MS = 250L
     /** YouTube may not play out of sight: the player's own pause, as the app sends it. */
     private const val PAUSE_INLINE = """(function(){var f=document.querySelector('iframe');if(f)f.contentWindow.postMessage('{"event":"command","func":"pauseVideo","args":""}','https://www.youtube-nocookie.com')})()"""
 
@@ -133,7 +139,7 @@ object MiniAppHost {
 
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
-            val p = page ?: return
+            val p = page?.takeIf { !it.overlay } ?: return
             val custom = p.custom
             if (custom != null) {
                 p.web.webChromeClient?.onHideCustomView()
@@ -502,37 +508,66 @@ object MiniAppHost {
         if (p.parked || p.overlay) return
         p.overlay = true
         p.tab?.seen()
-        snapshot(act, p)
-        back.isEnabled = false
-        immersive(act, false)
-        p.sleep()
-        p.frame.visibility = View.GONE
-        act.view?.requestFocus()
-        nativeOverlay(p.label, true)
+        shoot(act, p) {
+            if (page !== p) return@shoot
+            back.isEnabled = false
+            immersive(act, false)
+            p.sleep()
+            p.frame.visibility = View.GONE
+            act.view?.requestFocus()
+            nativeOverlay(p.label, true)
+        }
     }
 
-    /** What the page shows now, for the overlay's screenshot: it sleeps behind the overlay. */
-    private fun snapshot(act: MainActivity, p: Page) {
-        val file = java.io.File(act.cacheDir, "overlay-shot.png")
-        file.delete()
-        try {
-            val w = p.web
-            if (w.width <= 0 || w.height <= 0) return
-            val bitmap = android.graphics.Bitmap.createBitmap(w.width, w.height, android.graphics.Bitmap.Config.ARGB_8888)
-            w.draw(android.graphics.Canvas(bitmap))
-            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-            bitmap.recycle()
+    /** What the page shows now, for the overlay's screenshot: it sleeps behind the overlay. Read
+     *  back from the window, as a WebGL page draws nothing into a view's own canvas. */
+    private fun shoot(act: MainActivity, p: Page, then: () -> Unit) {
+        val w = p.web
+        var waiting = true
+        fun go(shot: Bitmap?) {
+            if (!waiting) return
+            waiting = false
+            p.shot = shot
+            p.tab?.visibility = View.VISIBLE
+            then()
+        }
+        if (w.width <= 0 || w.height <= 0) return go(null)
+        main.postDelayed({ go(null) }, SHOT_WAIT_MS)
+        p.tab?.visibility = View.INVISIBLE
+        // By the second frame, the one without the tab has been handed over to draw.
+        w.postOnAnimation { w.postOnAnimation {
+            if (waiting) try {
+                val at = IntArray(2)
+                w.getLocationInWindow(at)
+                val shot = Bitmap.createBitmap(w.width, w.height, Bitmap.Config.ARGB_8888)
+                val area = Rect(at[0], at[1], at[0] + w.width, at[1] + w.height)
+                PixelCopy.request(act.window, area, shot, { r ->
+                    if (r != PixelCopy.SUCCESS) Log.w(TAG, "overlay shot failed: $r")
+                    go(shot.takeIf { r == PixelCopy.SUCCESS })
+                }, main)
+            } catch (e: Exception) {
+                Log.w(TAG, "overlay shot failed", e)
+                go(null)
+            }
+        } }
+    }
+
+    /** Writes the page's picture to `path`, off the main thread. */
+    @JvmStatic fun saveShot(label: String, path: String): Boolean {
+        val shot = page?.takeIf { it.label == label }?.shot ?: return false
+        return try {
+            java.io.File(path).outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } catch (e: Exception) {
-            Log.w(TAG, "overlay snapshot failed", e)
-            file.delete()
+            Log.w(TAG, "screenshot not saved", e)
+            false
         }
     }
 
     /** A message slides out of the page's edge tab; a tap opens the overlay on its chat. */
-    @JvmStatic fun toast(label: String, title: String, body: String, avatar: String) {
-        val face = face(avatar)
+    @JvmStatic fun toast(label: String, title: String, body: String, face: IntArray, width: Int) {
+        val picture = if (width > 0) Bitmap.createBitmap(face, width, face.size / width, Bitmap.Config.ARGB_8888) else null
         post {
-            page?.takeIf { it.label == label && !it.overlay && !it.parked }?.tab?.message(title, body, face)
+            page?.takeIf { it.label == label && !it.overlay && !it.parked }?.tab?.message(title, body, picture)
         }
     }
 
@@ -544,19 +579,10 @@ object MiniAppHost {
         page?.tab?.unread(any)
     } }
 
-    /** The picture at `path`, no larger than the tab draws it. */
-    private fun face(path: String): android.graphics.Bitmap? {
-        if (path.isEmpty()) return null
-        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        BitmapFactory.decodeFile(path, o)
-        o.inJustDecodeBounds = false
-        o.inSampleSize = (min(o.outWidth, o.outHeight) / 96).coerceAtLeast(1)
-        return BitmapFactory.decodeFile(path, o)
-    }
-
     @JvmStatic fun overlayClosed(label: String) { post {
         val p = page?.takeIf { it.label == label && it.overlay } ?: return@post
         p.overlay = false
+        p.shot = null
         restore(p)
     } }
 
