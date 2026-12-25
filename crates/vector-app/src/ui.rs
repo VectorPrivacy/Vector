@@ -20129,7 +20129,14 @@ impl VectorApp {
             self.search_escape(window, cx);
             return true;
         }
-        if self.slim.details.is_some() {
+        // The composer's panels: Back blurs the field first, so their own Escape never hears it.
+        if self.picker_open {
+            self.close_picker(window, cx);
+        } else if self.attach.is_some() {
+            self.attach = None;
+            self.mini = None;
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        } else if self.slim.details.is_some() {
             self.slim_close_details(cx);
         } else if self.profile.is_some() {
             self.on_profile(crate::profile::Act::Back, window, cx);
