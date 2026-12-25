@@ -19,6 +19,7 @@ inline void column_shifts(const int8_t *b, size_t n, size_t k, size_t n_pad, int
 // One row of activations against one group of 8 columns over `pairs` (at least one) pairs of
 // 16-element blocks: four partial sums per column into `acc`. The group's data is, per block, 16
 // weights of each of the 8 columns in turn.
+template <int Ahead>
 inline void dot_pairs(const uint8_t *a, const int8_t *b, size_t pairs, int32_t *acc) {
   const int8_t *next = b + 128;
   // Four columns: their weights of one block in v2-v5, of the next in v6-v9. Two signed products
@@ -49,7 +50,12 @@ inline void dot_pairs(const uint8_t *a, const int8_t *b, size_t pairs, int32_t *
       "ld1 {v0.16b, v1.16b}, [%[a]], #32\n"
       "sub v0.16b, v0.16b, v31.16b\n"
       "sub v1.16b, v1.16b, v31.16b\n"
-      "prfm pldl1keep, [%[b], #512]\n"
+      ".if %c[ahead]\n"  // the four lines this turn's distance on
+      "prfm pldl1keep, [%[b], %[ahead]]\n"
+      "prfm pldl1keep, [%[b], %[ahead]+64]\n"
+      "prfm pldl1keep, [%[b], %[ahead]+128]\n"
+      "prfm pldl1keep, [%[b], %[ahead]+192]\n"
+      ".endif\n"
       SHIFTED_COLUMNS("v16", "v17", "v18", "v19")
       SHIFTED_COLUMNS("v20", "v21", "v22", "v23")
       "add %[b], %[b], #128\n"
@@ -59,7 +65,7 @@ inline void dot_pairs(const uint8_t *a, const int8_t *b, size_t pairs, int32_t *
       "st1 {v16.4s, v17.4s, v18.4s, v19.4s}, [%[acc]], #64\n"
       "st1 {v20.4s, v21.4s, v22.4s, v23.4s}, [%[acc]]\n"
       : [a] "+r"(a), [b] "+r"(b), [next] "+r"(next), [pairs] "+r"(pairs), [acc] "+r"(acc)
-      :
+      : [ahead] "i"(Ahead)
       : "cc", "memory", "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9", "v10", "v11",
         "v12", "v13", "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23", "v24", "v25", "v26",
         "v27", "v31");
@@ -75,6 +81,7 @@ inline int32x4_t totals(const int32_t *acc) {
 
 // out[m, n] = float(A[m,k] . B[n,k]) * unquant + bias[n], `a` the shifted uint8 activations and
 // `b` as PrepareBQuantizedTransposed left it. `k` is a multiple of 16.
+template <int Ahead = 512>
 inline void multiply(const uint8_t *a, const int8_t *b, const int32_t *shift, size_t m, size_t k,
                      size_t n, float unquant, const float *bias, float *out) {
   const size_t blocks = k / 16;
@@ -86,7 +93,7 @@ inline void multiply(const uint8_t *a, const int8_t *b, const int32_t *shift, si
     for (size_t r = 0; r < m; ++r) {
       const uint8_t *row = a + r * k;
       alignas(16) int32_t acc[32] = {};
-      if (blocks >= 2) dot_pairs(row, group, blocks / 2, acc);
+      if (blocks >= 2) dot_pairs<Ahead>(row, group, blocks / 2, acc);
       if (blocks & 1) {
         const size_t last = blocks - 1;
         const int8x16_t x = vreinterpretq_s8_u8(vsubq_u8(vld1q_u8(row + last * 16), vdupq_n_u8(127)));
