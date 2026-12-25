@@ -1078,9 +1078,19 @@ impl TextInput {
         self.sel_ends.map(|e| (e.1, e.2)).unwrap()
     }
 
-    /// Whether `at` is on the bar over this field's selection: a tap there keeps the keyboard.
-    pub(crate) fn on_selection_bar(&self, at: Point<Pixels>) -> bool {
-        !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+    /// Whether a press at `at`, outside the field, is still the field's own: on its menu, which
+    /// covers the window, or on the bar over its selection.
+    pub(crate) fn keeps_keyboard(&self, at: Point<Pixels>) -> bool {
+        self.menu.is_some() || !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+    }
+
+    /// Folds a selection to a caret at its end. False without one.
+    pub(crate) fn collapse_selection(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if self.selected_range.is_empty() {
+            return false;
+        }
+        self.move_to(self.selected_range.end, window, cx);
+        true
     }
 
     /// The handles and the bar over a selection made by finger.
@@ -2445,7 +2455,7 @@ impl Render for TextInput {
             .when(crate::touchsel::touch() && !self.held, |d| {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
                 d.on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                    if this.focus_handle.is_focused(window) && !this.on_selection_bar(e.position) {
+                    if this.focus_handle.is_focused(window) && !this.keeps_keyboard(e.position) {
                         window.move_focus(None, cx);
                     }
                 }))
