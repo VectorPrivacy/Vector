@@ -20856,6 +20856,10 @@ impl VectorApp {
             self.media.borrow_mut().videos.recycle(old);
         }
         let shed = timed && window.shed_idle_frame();
+        #[cfg(unix)]
+        if shed {
+            crate::uialloc::clear();
+        }
         if timed {
             gpui::rest_packed(std::time::Duration::from_secs(5));
             for image in self.wallpaper.rest(idle) {
