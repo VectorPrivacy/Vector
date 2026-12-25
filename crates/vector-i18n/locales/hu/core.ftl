@@ -1147,7 +1147,6 @@ core-network-keep-one-outproxy-turn = Hagyj bekapcsolva legalább egy outproxyt,
 
 core-network-save-applies-until-vector = Nem sikerült menteni. A Vector újraindításáig lesz érvényben.
 
-core-network-i2p-address = I2P-cím
 
 core-network-vector-still-connecting = A Vector még csatlakozik.
 
@@ -1183,7 +1182,8 @@ core-network-blocked = Letiltva: { $detail }
 
 core-network-inside = Hálózaton belül: { $network }
 
-core-network-through = Útvonal: { $address }
+core-network-through-onion-address = A saját onion címén keresztül
+core-network-through-i2p-address = A saját I2P-címén keresztül
 
 core-network-through-tor = Toron át
 
@@ -1195,9 +1195,11 @@ core-network-build-include = Ebből a verzióból hiányzik: { $network }
 
 core-network-look-up-i2p-only = „Csak I2P” módban nem kereshető meg.
 
-core-network-relay-list = Ez a relé nem adott meg ilyet: { $noun }.
+core-network-relay-no-onion-address = Ez a relé nem adott meg onion címet.
+core-network-relay-no-i2p-address = Ez a relé nem adott meg I2P-címet.
 
-core-network-relay-lists = Ez a relé megadott ilyet: { $noun }.
+core-network-relay-onion-address = Ez a relé megadott egy onion címet.
+core-network-relay-i2p-address = Ez a relé megadott egy I2P-címet.
 
 core-network-checked-serves = Ellenőrizve, ehhez a szerverhez tartozik: { $host }.
 
@@ -1205,7 +1207,8 @@ core-network-address-serve-vector-use = Ez a cím nem ehhez a szerverhez tartozi
 
 core-network-connect-check-address = A cím ellenőrzéséhez csatlakozz ehhez a hálózathoz: { $network }.
 
-core-network-server-no-yet = Ennek a szervernek ez még nincs megadva: { $address }.
+core-network-server-no-onion-address = Ennek a szervernek még nincs onion címe.
+core-network-server-no-i2p-address = Ennek a szervernek még nincs I2P-címe.
 
 core-network-cancelled = Megszakítva.
 

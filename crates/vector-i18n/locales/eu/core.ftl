@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Utzi irteerako proxy bat aktibatuta, edo a
 
 core-network-save-applies-until-vector = Ezin izan da gorde. Vector berrabiarazi arte bakarrik balioko du.
 
-core-network-i2p-address = I2P helbidea
 
 core-network-vector-still-connecting = Vector oraindik konektatzen ari da.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Blokeatuta: { $detail }
 
 core-network-inside = { $network } barruan
 
-core-network-through = Bere beste helbidearen bidez ({ $address })
+core-network-through-onion-address = Bere onion helbidearen bidez
+core-network-through-i2p-address = Bere I2P helbidearen bidez
 
 core-network-through-tor = Tor bidez
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Vector-en bertsio honek ez du { $network } onartzen
 
 core-network-look-up-i2p-only = “I2P bakarrik” aktibatuta dagoenean ezin da bilatu.
 
-core-network-relay-list = Errele honek ez du halako helbiderik iragartzen ({ $noun }).
+core-network-relay-no-onion-address = Errele honek ez du onion helbiderik iragartzen.
+core-network-relay-no-i2p-address = Errele honek ez du I2P helbiderik iragartzen.
 
-core-network-relay-lists = Errele honek halako helbide bat iragartzen du ({ $noun }).
+core-network-relay-onion-address = Errele honek onion helbide bat iragartzen du.
+core-network-relay-i2p-address = Errele honek I2P helbide bat iragartzen du.
 
 core-network-checked-serves = Egiaztatuta: { $host } zerbitzariarena da.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Helbide hau ez da { $host } zerbitzariar
 
 core-network-connect-check-address = Konektatu { $network } sarera helbide hau egiaztatzeko.
 
-core-network-server-no-yet = Zerbitzari honek oraindik ez du halako helbiderik ({ $address }).
+core-network-server-no-onion-address = Zerbitzari honek oraindik ez du onion helbiderik.
+core-network-server-no-i2p-address = Zerbitzari honek oraindik ez du I2P helbiderik.
 
 core-network-cancelled = Bertan behera utzita.
 

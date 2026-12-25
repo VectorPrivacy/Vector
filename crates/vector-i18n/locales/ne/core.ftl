@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = एउटा आउटप्रोक्�
 
 core-network-save-applies-until-vector = यो सेभ गर्न सकिएन। Vector रिस्टार्ट नहुन्जेल मात्र लागू रहन्छ।
 
-core-network-i2p-address = I2P ठेगाना
 
 core-network-vector-still-connecting = Vector अझै जोडिँदै छ।
 
@@ -1185,7 +1184,8 @@ core-network-blocked = रोकियो: { $detail }
 
 core-network-inside = { $network } भित्रै
 
-core-network-through = यसको { $address } मार्फत
+core-network-through-onion-address = यसको onion ठेगाना मार्फत
+core-network-through-i2p-address = यसको I2P ठेगाना मार्फत
 
 core-network-through-tor = Tor मार्फत
 
@@ -1197,9 +1197,11 @@ core-network-build-include = यो बिल्डमा { $network } राख
 
 core-network-look-up-i2p-only = “I2P मात्र” मोडमा यो खोज्न सकिँदैन।
 
-core-network-relay-list = यो रिलेले { $noun } दिएको छैन।
+core-network-relay-no-onion-address = यो रिलेले onion ठेगाना दिएको छैन।
+core-network-relay-no-i2p-address = यो रिलेले I2P ठेगाना दिएको छैन।
 
-core-network-relay-lists = यो रिलेले { $noun } दिएको छ।
+core-network-relay-onion-address = यो रिलेले onion ठेगाना दिएको छ।
+core-network-relay-i2p-address = यो रिलेले I2P ठेगाना दिएको छ।
 
 core-network-checked-serves = जाँचियो। यो ठेगाना { $host } सर्भरकै हो।
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = यो ठेगाना { $host } स�
 
 core-network-connect-check-address = यो ठेगाना जाँच्न { $network } नेटवर्कमा जोडिनुहोस्।
 
-core-network-server-no-yet = यो सर्भरको { $address } अझै छैन।
+core-network-server-no-onion-address = यो सर्भरको onion ठेगाना अझै छैन।
+core-network-server-no-i2p-address = यो सर्भरको I2P ठेगाना अझै छैन।
 
 core-network-cancelled = रद्द भयो।
 

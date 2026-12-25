@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Deixa activado algún outproxy ou activa �
 
 core-network-save-applies-until-vector = Non se puido gardar isto. Aplicarase ata que se reinicie Vector.
 
-core-network-i2p-address = enderezo I2P
 
 core-network-vector-still-connecting = Vector aínda se está conectando.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Bloqueado: { $detail }
 
 core-network-inside = Dentro de { $network }
 
-core-network-through = A través do seu { $address }
+core-network-through-onion-address = A través do seu enderezo onion
+core-network-through-i2p-address = A través do seu enderezo I2P
 
 core-network-through-tor = A través de Tor
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Esta versión non inclúe { $network }.
 
 core-network-look-up-i2p-only = Non se pode consultar co modo «Só I2P».
 
-core-network-relay-list = Este relé non indica ningún { $noun }.
+core-network-relay-no-onion-address = Este relé non indica ningún enderezo onion.
+core-network-relay-no-i2p-address = Este relé non indica ningún enderezo I2P.
 
-core-network-relay-lists = Este relé indica un { $noun }.
+core-network-relay-onion-address = Este relé indica un enderezo onion.
+core-network-relay-i2p-address = Este relé indica un enderezo I2P.
 
 core-network-checked-serves = Comprobado. Leva a { $host }.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Este enderezo non leva a { $host }. Vect
 
 core-network-connect-check-address = Conéctate a { $network } para comprobar este enderezo.
 
-core-network-server-no-yet = Este servidor aínda non ten { $address }.
+core-network-server-no-onion-address = Este servidor aínda non ten enderezo onion.
+core-network-server-no-i2p-address = Este servidor aínda non ten enderezo I2P.
 
 core-network-cancelled = Cancelouse.
 

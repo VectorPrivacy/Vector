@@ -1173,7 +1173,6 @@ core-network-keep-one-outproxy-turn = Păstrează un outproxy activ sau activeaz
 
 core-network-save-applies-until-vector = Nu s-a putut salva. Se aplică până la repornirea Vector.
 
-core-network-i2p-address = adresă I2P
 
 core-network-vector-still-connecting = Vector încă se conectează.
 
@@ -1209,7 +1208,8 @@ core-network-blocked = Blocat: { $detail }
 
 core-network-inside = În { $network }
 
-core-network-through = Prin { $address }
+core-network-through-onion-address = Prin adresa sa onion
+core-network-through-i2p-address = Prin adresa sa I2P
 
 core-network-through-tor = Prin Tor
 
@@ -1221,9 +1221,11 @@ core-network-build-include = Această versiune nu include { $network }.
 
 core-network-look-up-i2p-only = Nu poate fi căutat în modul Doar I2P.
 
-core-network-relay-list = Acest releu nu indică { $noun }.
+core-network-relay-no-onion-address = Acest releu nu indică o adresă onion.
+core-network-relay-no-i2p-address = Acest releu nu indică o adresă I2P.
 
-core-network-relay-lists = Acest releu indică { $noun }.
+core-network-relay-onion-address = Acest releu indică o adresă onion.
+core-network-relay-i2p-address = Acest releu indică o adresă I2P.
 
 core-network-checked-serves = Verificat. Duce la { $host }.
 
@@ -1231,7 +1233,8 @@ core-network-address-serve-vector-use = Această adresă nu duce la { $host }. V
 
 core-network-connect-check-address = Conectează-te la { $network } pentru a verifica această adresă.
 
-core-network-server-no-yet = Acest server nu are încă { $address }.
+core-network-server-no-onion-address = Acest server nu are încă o adresă onion.
+core-network-server-no-i2p-address = Acest server nu are încă o adresă I2P.
 
 core-network-cancelled = Anulat.
 

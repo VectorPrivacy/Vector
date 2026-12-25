@@ -1118,7 +1118,6 @@ core-network-keep-one-outproxy-turn = Urupake siji outproxy, utawa urupake Mung 
 
 core-network-save-applies-until-vector = Ora bisa nyimpen iki. Ditrapake nganti Vector diwiwiti maneh.
 
-core-network-i2p-address = Alamat I2P
 
 core-network-vector-still-connecting = Vector isih nyambung.
 
@@ -1154,7 +1153,8 @@ core-network-blocked = Diblokir: { $detail }
 
 core-network-inside = Ing njero { $network }
 
-core-network-through = Liwat { $address }-e
+core-network-through-onion-address = Liwat alamat onion-e
+core-network-through-i2p-address = Liwat alamat I2P-e
 
 core-network-through-tor = Liwat Tor
 
@@ -1166,9 +1166,11 @@ core-network-build-include = Build iki ora kalebu { $network }.
 
 core-network-look-up-i2p-only = Ora bisa digoleki ing mode Mung I2P.
 
-core-network-relay-list = Relay iki ora nyathet { $noun }.
+core-network-relay-no-onion-address = Relay iki ora nyathet alamat onion.
+core-network-relay-no-i2p-address = Relay iki ora nyathet alamat I2P.
 
-core-network-relay-lists = Relay iki nyathet { $noun }.
+core-network-relay-onion-address = Relay iki nyathet alamat onion.
+core-network-relay-i2p-address = Relay iki nyathet alamat I2P.
 
 core-network-checked-serves = Wis dipriksa. Nyedhiyakake { $host }.
 
@@ -1176,7 +1178,8 @@ core-network-address-serve-vector-use = Alamat iki ora nyedhiyakake { $host }. V
 
 core-network-connect-check-address = Nyambunga menyang { $network } kanggo mriksa alamat iki.
 
-core-network-server-no-yet = Server iki durung duwe { $address }.
+core-network-server-no-onion-address = Server iki durung duwe alamat onion.
+core-network-server-no-i2p-address = Server iki durung duwe alamat I2P.
 
 core-network-cancelled = Dibatalake.
 

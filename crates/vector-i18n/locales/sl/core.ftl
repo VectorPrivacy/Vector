@@ -1200,7 +1200,6 @@ core-network-keep-one-outproxy-turn = Pusti vklopljen vsaj en izhodni posrednik 
 
 core-network-save-applies-until-vector = Tega ni bilo mogoče shraniti. Velja do ponovnega zagona Vectorja.
 
-core-network-i2p-address = Naslov I2P
 
 core-network-vector-still-connecting = Vector se še povezuje.
 
@@ -1236,7 +1235,8 @@ core-network-blocked = Blokirano: { $detail }
 
 core-network-inside = Znotraj omrežja { $network }
 
-core-network-through = Prek svojega naslova { $address }
+core-network-through-onion-address = Prek svojega naslova onion
+core-network-through-i2p-address = Prek svojega naslova I2P
 
 core-network-through-tor = Prek Tora
 
@@ -1248,9 +1248,11 @@ core-network-build-include = Ta različica ne vključuje omrežja { $network }.
 
 core-network-look-up-i2p-only = V načinu Samo I2P tega ni mogoče poiskati.
 
-core-network-relay-list = Ta rele ne navaja naslova vrste { $noun }.
+core-network-relay-no-onion-address = Ta rele ne navaja naslova onion.
+core-network-relay-no-i2p-address = Ta rele ne navaja naslova I2P.
 
-core-network-relay-lists = Ta rele navaja naslov vrste { $noun }.
+core-network-relay-onion-address = Ta rele navaja naslov onion.
+core-network-relay-i2p-address = Ta rele navaja naslov I2P.
 
 core-network-checked-serves = Preverjeno. Vodi do { $host }.
 
@@ -1258,7 +1260,8 @@ core-network-address-serve-vector-use = Ta naslov ne vodi do { $host }. Vector g
 
 core-network-connect-check-address = Za preverjanje tega naslova se poveži z omrežjem { $network }.
 
-core-network-server-no-yet = Ta strežnik tega še nima: { $address }.
+core-network-server-no-onion-address = Ta strežnik še nima naslova onion.
+core-network-server-no-i2p-address = Ta strežnik še nima naslova I2P.
 
 core-network-cancelled = Preklicano.
 

@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Ha minst éin utgangsproxy på, eller slå
 
 core-network-save-applies-until-vector = Fekk ikkje lagra dette. Det gjeld til Vector startar på nytt.
 
-core-network-i2p-address = I2P-adresse
 
 core-network-vector-still-connecting = Vector koplar framleis til.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Blokkert: { $detail }
 
 core-network-inside = Inne i { $network }
 
-core-network-through = Via { $address }
+core-network-through-onion-address = Via onion-adressa
+core-network-through-i2p-address = Via I2P-adressa
 
 core-network-through-tor = Via Tor
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Denne utgåva har ikkje med { $network }.
 
 core-network-look-up-i2p-only = Kan ikkje slå opp adressa når «Berre I2P» er på.
 
-core-network-relay-list = Dette reléet har ikkje oppgitt noka { $noun }.
+core-network-relay-no-onion-address = Dette reléet har ikkje oppgitt noka onion-adresse.
+core-network-relay-no-i2p-address = Dette reléet har ikkje oppgitt noka I2P-adresse.
 
-core-network-relay-lists = Dette reléet har oppgitt ei { $noun }.
+core-network-relay-onion-address = Dette reléet har oppgitt ei onion-adresse.
+core-network-relay-i2p-address = Dette reléet har oppgitt ei I2P-adresse.
 
 core-network-checked-serves = Kontrollert. Adressa høyrer til { $host }.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Denne adressa høyrer ikkje til { $host 
 
 core-network-connect-check-address = Kople til { $network } for å kontrollere denne adressa.
 
-core-network-server-no-yet = Denne tenaren har ikkje { $address } enno.
+core-network-server-no-onion-address = Denne tenaren har inga onion-adresse enno.
+core-network-server-no-i2p-address = Denne tenaren har inga I2P-adresse enno.
 
 core-network-cancelled = Avbrote.
 

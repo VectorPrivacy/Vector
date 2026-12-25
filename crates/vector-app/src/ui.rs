@@ -4172,7 +4172,7 @@ impl VectorApp {
     }
 
     fn apply_event(&mut self, ev: UiEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let census = gpui::redraw_census::on().then(|| match &ev {
+        let census = (gpui::redraw_census::on() || gpui::hitch::counting()).then(|| match &ev {
             UiEvent::Core(name, _) => name.clone(),
             UiEvent::Booted(_) => "booted".to_string(),
         });
@@ -4221,6 +4221,7 @@ impl VectorApp {
         }
         if !std::mem::take(&mut self.scoped) {
             if let Some(name) = census {
+                gpui::hitch::redrew_all(&name);
                 *self.full_redraw_events.entry(name).or_default() += 1;
             }
             cx.notify();

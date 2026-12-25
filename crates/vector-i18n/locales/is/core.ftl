@@ -1150,7 +1150,6 @@ core-network-keep-one-outproxy-turn = Hafðu kveikt á einum útgangsþjóni eð
 
 core-network-save-applies-until-vector = Ekki tókst að vista þetta, svo það gildir bara þar til Vector er endurræst.
 
-core-network-i2p-address = I2P-vistfang
 
 core-network-vector-still-connecting = Vector er enn að tengjast.
 
@@ -1186,7 +1185,8 @@ core-network-blocked = Lokað á: { $detail }
 
 core-network-inside = Innan { $network }
 
-core-network-through = Í gegnum { $address } netþjónsins
+core-network-through-onion-address = Í gegnum onion-vistfang netþjónsins
+core-network-through-i2p-address = Í gegnum I2P-vistfang netþjónsins
 
 core-network-through-tor = Í gegnum Tor
 
@@ -1198,9 +1198,11 @@ core-network-build-include = { $network } er ekki með í þessari útgáfu.
 
 core-network-look-up-i2p-only = Ekki er hægt að fletta þessu upp á meðan kveikt er á „Aðeins I2P“.
 
-core-network-relay-list = Þessi endurvarpi gefur ekki upp { $noun }.
+core-network-relay-no-onion-address = Þessi endurvarpi gefur ekki upp onion-vistfang.
+core-network-relay-no-i2p-address = Þessi endurvarpi gefur ekki upp I2P-vistfang.
 
-core-network-relay-lists = Þessi endurvarpi gefur upp { $noun }.
+core-network-relay-onion-address = Þessi endurvarpi gefur upp onion-vistfang.
+core-network-relay-i2p-address = Þessi endurvarpi gefur upp I2P-vistfang.
 
 core-network-checked-serves = Athugað. Þetta er rétt vistfang fyrir { $host }.
 
@@ -1208,7 +1210,8 @@ core-network-address-serve-vector-use = Þetta vistfang tilheyrir ekki { $host }
 
 core-network-connect-check-address = Tengstu { $network } til að athuga þetta vistfang.
 
-core-network-server-no-yet = Þessi netþjónn er ekki með { $address } enn.
+core-network-server-no-onion-address = Þessi netþjónn er ekki með onion-vistfang enn.
+core-network-server-no-i2p-address = Þessi netþjónn er ekki með I2P-vistfang enn.
 
 core-network-cancelled = Hætt við.
 

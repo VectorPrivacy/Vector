@@ -1150,7 +1150,6 @@ core-network-keep-one-outproxy-turn = Остави барем еден изле�
 
 core-network-save-applies-until-vector = Ова не се зачува. Важи додека не се рестартира Vector.
 
-core-network-i2p-address = I2P-адреса
 
 core-network-vector-still-connecting = Vector сè уште се поврзува.
 
@@ -1186,7 +1185,8 @@ core-network-blocked = Блокирано: { $detail }
 
 core-network-inside = Во { $network }
 
-core-network-through = Преку својата { $address }
+core-network-through-onion-address = Преку својата onion-адреса
+core-network-through-i2p-address = Преку својата I2P-адреса
 
 core-network-through-tor = Преку Tor
 
@@ -1198,9 +1198,11 @@ core-network-build-include = Оваа верзија не содржи { $networ
 
 core-network-look-up-i2p-only = Не може да се провери во режимот „Само I2P“.
 
-core-network-relay-list = Релејот не наведува { $noun }.
+core-network-relay-no-onion-address = Релејот не наведува onion-адреса.
+core-network-relay-no-i2p-address = Релејот не наведува I2P-адреса.
 
-core-network-relay-lists = Релејот наведува { $noun }.
+core-network-relay-onion-address = Релејот наведува onion-адреса.
+core-network-relay-i2p-address = Релејот наведува I2P-адреса.
 
 core-network-checked-serves = Проверено. Води до { $host }.
 
@@ -1208,7 +1210,8 @@ core-network-address-serve-vector-use = Адресата не води до { $h
 
 core-network-connect-check-address = Поврзи се на { $network } за да ја провериш адресата.
 
-core-network-server-no-yet = Серверот сè уште нема { $address }.
+core-network-server-no-onion-address = Серверот сè уште нема onion-адреса.
+core-network-server-no-i2p-address = Серверот сè уште нема I2P-адреса.
 
 core-network-cancelled = Откажано.
 

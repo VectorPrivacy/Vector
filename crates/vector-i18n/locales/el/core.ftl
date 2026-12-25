@@ -1147,7 +1147,6 @@ core-network-keep-one-outproxy-turn = Κράτησε ενεργό ένα outprox
 
 core-network-save-applies-until-vector = Δεν αποθηκεύτηκε. Θα ισχύει μέχρι να κλείσει το Vector.
 
-core-network-i2p-address = Διεύθυνση I2P
 
 core-network-vector-still-connecting = Το Vector συνδέεται ακόμη.
 
@@ -1183,7 +1182,8 @@ core-network-blocked = Δεν επιτράπηκε: { $detail }
 
 core-network-inside = Μέσα στο { $network }
 
-core-network-through = Μέσω: { $address }
+core-network-through-onion-address = Μέσω της διεύθυνσης onion του
+core-network-through-i2p-address = Μέσω της διεύθυνσης I2P του
 
 core-network-through-tor = Μέσω Tor
 
@@ -1195,9 +1195,11 @@ core-network-build-include = Αυτή η έκδοση δεν υποστηρίζ�
 
 core-network-look-up-i2p-only = Δεν γίνεται αναζήτηση όταν είναι ενεργό το «Μόνο I2P».
 
-core-network-relay-list = Το relay δεν δηλώνει { $noun }.
+core-network-relay-no-onion-address = Το relay δεν δηλώνει διεύθυνση onion.
+core-network-relay-no-i2p-address = Το relay δεν δηλώνει διεύθυνση I2P.
 
-core-network-relay-lists = Το relay δηλώνει { $noun }.
+core-network-relay-onion-address = Το relay δηλώνει διεύθυνση onion.
+core-network-relay-i2p-address = Το relay δηλώνει διεύθυνση I2P.
 
 core-network-checked-serves = Ελέγχθηκε. Οδηγεί στον { $host }.
 
@@ -1205,7 +1207,8 @@ core-network-address-serve-vector-use = Αυτή η διεύθυνση δεν ο
 
 core-network-connect-check-address = Συνδέσου στο { $network } για να ελέγξεις αυτή τη διεύθυνση.
 
-core-network-server-no-yet = Αυτός ο διακομιστής δεν έχει ακόμη { $address }.
+core-network-server-no-onion-address = Αυτός ο διακομιστής δεν έχει ακόμη διεύθυνση onion.
+core-network-server-no-i2p-address = Αυτός ο διακομιστής δεν έχει ακόμη διεύθυνση I2P.
 
 core-network-cancelled = Ακυρώθηκε.
 

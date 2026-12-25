@@ -1201,7 +1201,6 @@ core-network-keep-one-outproxy-turn = Palik įjungtą bent vieną išėjimo tarp
 
 core-network-save-applies-until-vector = Nepavyko išsaugoti. Pakeitimas galios, kol programėlė Vector bus paleista iš naujo.
 
-core-network-i2p-address = I2P adresas
 
 core-network-vector-still-connecting = Vector dar jungiasi.
 
@@ -1237,7 +1236,8 @@ core-network-blocked = Užblokuota: { $detail }
 
 core-network-inside = { $network } viduje
 
-core-network-through = Per savo { $address }
+core-network-through-onion-address = Per savo onion adresą
+core-network-through-i2p-address = Per savo I2P adresą
 
 core-network-through-tor = Per Tor
 
@@ -1249,9 +1249,11 @@ core-network-build-include = Šioje versijoje { $network } nėra.
 
 core-network-look-up-i2p-only = Veikiant režimui „Tik I2P“ to patikrinti negalima.
 
-core-network-relay-list = Šis perdavimo serveris tokio adreso nenurodo: { $noun }.
+core-network-relay-no-onion-address = Šis perdavimo serveris nenurodo onion adreso.
+core-network-relay-no-i2p-address = Šis perdavimo serveris nenurodo I2P adreso.
 
-core-network-relay-lists = Šis perdavimo serveris nurodo tokį adresą: { $noun }.
+core-network-relay-onion-address = Šis perdavimo serveris nurodo onion adresą.
+core-network-relay-i2p-address = Šis perdavimo serveris nurodo I2P adresą.
 
 core-network-checked-serves = Patikrinta. Šiuo adresu veikia { $host }.
 
@@ -1259,7 +1261,8 @@ core-network-address-serve-vector-use = Šiuo adresu { $host } neveikia. Vector 
 
 core-network-connect-check-address = Prisijunk prie { $network }, kad patikrintum šį adresą.
 
-core-network-server-no-yet = Šis serveris dar neturi tokio adreso: { $address }.
+core-network-server-no-onion-address = Šis serveris dar neturi onion adreso.
+core-network-server-no-i2p-address = Šis serveris dar neturi I2P adreso.
 
 core-network-cancelled = Atšaukta.
 

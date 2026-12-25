@@ -161,7 +161,7 @@ transport/bridge.rs 21
 transport/guard.rs 3
 transport/host.rs 1
 transport/i2p_config.rs 1
-transport/mod.rs 3
+transport/mod.rs 2
 transport/prefs.rs 4
 transport/prelogin.rs 6
 transport/tests.rs 44

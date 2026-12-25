@@ -1177,7 +1177,6 @@ core-network-keep-one-outproxy-turn = Atstāj ieslēgtu vismaz vienu izejas star
 
 core-network-save-applies-until-vector = Neizdevās to saglabāt. Tas būs spēkā, līdz Vector tiks palaists no jauna.
 
-core-network-i2p-address = I2P adrese
 
 core-network-vector-still-connecting = Vector vēl savienojas.
 
@@ -1213,7 +1212,8 @@ core-network-blocked = Bloķēts: { $detail }
 
 core-network-inside = Tīklā { $network }
 
-core-network-through = Izmanto citu tā adresi: { $address }
+core-network-through-onion-address = Izmanto tā onion adresi
+core-network-through-i2p-address = Izmanto tā I2P adresi
 
 core-network-through-tor = Caur Tor
 
@@ -1225,9 +1225,11 @@ core-network-build-include = Šajā Vector versijā { $network } nav iekļauts.
 
 core-network-look-up-i2p-only = Režīmā „Tikai I2P” to nevar uzmeklēt.
 
-core-network-relay-list = Šim relejam nav norādīta { $noun }.
+core-network-relay-no-onion-address = Šim relejam nav norādīta onion adrese.
+core-network-relay-no-i2p-address = Šim relejam nav norādīta I2P adrese.
 
-core-network-relay-lists = Šim relejam ir norādīta { $noun }.
+core-network-relay-onion-address = Šim relejam ir norādīta onion adrese.
+core-network-relay-i2p-address = Šim relejam ir norādīta I2P adrese.
 
 core-network-checked-serves = Pārbaudīts. Šī adrese ved uz { $host }.
 
@@ -1235,7 +1237,8 @@ core-network-address-serve-vector-use = Šī adrese neved uz { $host }. Vector t
 
 core-network-connect-check-address = Izveido savienojumu ar { $network }, lai pārbaudītu šo adresi.
 
-core-network-server-no-yet = Šim serverim { $address } vēl nav norādīta.
+core-network-server-no-onion-address = Šim serverim vēl nav norādīta onion adrese.
+core-network-server-no-i2p-address = Šim serverim vēl nav norādīta I2P adrese.
 
 core-network-cancelled = Atcelts.
 

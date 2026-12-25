@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Ən azı bir çıxış proksisi aktiv qals
 
 core-network-save-applies-until-vector = Bunu saxlamaq mümkün olmadı. Vector yenidən başlayana qədər qüvvədə olacaq.
 
-core-network-i2p-address = I2P ünvanı
 
 core-network-vector-still-connecting = Vector hələ qoşulur.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Bloklandı: { $detail }
 
 core-network-inside = { $network } daxilində
 
-core-network-through = Relenin öz ünvanı üzərindən: { $address }
+core-network-through-onion-address = Öz onion ünvanı üzərindən
+core-network-through-i2p-address = Öz I2P ünvanı üzərindən
 
 core-network-through-tor = Tor üzərindən
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Bu versiyada { $network } dəstəyi yoxdur.
 
 core-network-look-up-i2p-only = “Yalnız I2P” rejimində bunu axtarmaq olmur.
 
-core-network-relay-list = Bu relenin məlumatlarında { $noun } göstərilməyib.
+core-network-relay-no-onion-address = Bu relenin məlumatlarında onion ünvanı göstərilməyib.
+core-network-relay-no-i2p-address = Bu relenin məlumatlarında I2P ünvanı göstərilməyib.
 
-core-network-relay-lists = Bu relenin məlumatlarında { $noun } göstərilib.
+core-network-relay-onion-address = Bu relenin məlumatlarında onion ünvanı göstərilib.
+core-network-relay-i2p-address = Bu relenin məlumatlarında I2P ünvanı göstərilib.
 
 core-network-checked-serves = Yoxlanıldı. Bu ünvan { $host } serverinə aiddir.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Bu ünvan { $host } serverinə aid deyil
 
 core-network-connect-check-address = Bu ünvanı yoxlamaq üçün { $network } şəbəkəsinə qoşulun.
 
-core-network-server-no-yet = Bu serverdə hələ { $address } yoxdur.
+core-network-server-no-onion-address = Bu serverin hələ onion ünvanı yoxdur.
+core-network-server-no-i2p-address = Bu serverin hələ I2P ünvanı yoxdur.
 
 core-network-cancelled = Ləğv edildi.
 
