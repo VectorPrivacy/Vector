@@ -44,12 +44,7 @@ fn plain_gradient(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, angle: f
 
 @fragment
 fn fs_plain_gradient(input: PlainGradientVarying) -> @location(0) vec4<f32> {
-    let mixed = mix(input.color0, input.color1, clamp(input.t, 0.0, 1.0));
-    // `srgb_to_linear` without its power, the dearest thing a gradient does on a phone: this
-    // quartic stays within a sixteenth of an 8-bit step of it.
-    let c = mixed.rgb;
-    let curve = (((-0.08400726 * c + 0.4615051) * c + 0.60143437) * c + 0.01935691) * c + 0.00156765;
-    return blend_color(vec4<f32>(select(curve, c / 12.92, c < vec3<f32>(0.04045)), mixed.a), 1.0);
+    return blend_color(linear_gradient_at(0u, input.t, input.color0, input.color1), 1.0);
 }
 
 struct PlainGlyphVarying {

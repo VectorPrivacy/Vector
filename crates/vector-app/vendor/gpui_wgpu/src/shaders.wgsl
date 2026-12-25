@@ -334,7 +334,9 @@ fn distance_from_clip_rect_transformed(unit_vertex: vec2<f32>, bounds: Bounds, c
 // https://gamedev.stackexchange.com/questions/92015/optimized-linear-to-srgb-glsl
 fn srgb_to_linear(srgb: vec3<f32>) -> vec3<f32> {
     let cutoff = srgb < vec3<f32>(0.04045);
-    let higher = pow((srgb + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
+    // The curve without its power, the dearest thing a gradient does on a phone: this quartic
+    // stays within a sixteenth of an 8-bit step of it.
+    let higher = (((-0.08400726 * srgb + 0.4615051) * srgb + 0.60143437) * srgb + 0.01935691) * srgb + 0.00156765;
     let lower = srgb / vec3<f32>(12.92);
     return select(higher, lower, cutoff);
 }
