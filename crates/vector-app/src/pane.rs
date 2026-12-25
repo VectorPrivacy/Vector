@@ -93,16 +93,29 @@ pub fn cached(
     AnyView::from(pane.clone()).cached(style).into_any_element()
 }
 
-/// [`cached`] for a pane that moves: a frame that only moves it by whole device pixels replays
-/// its last drawing there.
-pub fn sliding(
+/// [`cached`] for a pane being left: `still`, it repeats its last drawing whatever changed.
+pub fn leaving(
     pane: &Entity<Pane>,
+    still: bool,
     style: StyleRefinement,
     build: impl Fn(&mut VectorApp, &mut Window, &mut Context<VectorApp>) -> AnyElement + 'static,
     cx: &mut Context<VectorApp>,
 ) -> AnyElement {
     pane.update(cx, |p, _| p.build = Some(Rc::new(build)));
-    AnyView::from(pane.clone()).cached(style).slides().into_any_element()
+    AnyView::from(pane.clone()).cached(style).still(still).into_any_element()
+}
+
+/// [`cached`] for a pane that moves: a frame that only moves it by whole device pixels replays
+/// its last drawing there; `still`, it does so whatever changed.
+pub fn sliding(
+    pane: &Entity<Pane>,
+    still: bool,
+    style: StyleRefinement,
+    build: impl Fn(&mut VectorApp, &mut Window, &mut Context<VectorApp>) -> AnyElement + 'static,
+    cx: &mut Context<VectorApp>,
+) -> AnyElement {
+    pane.update(cx, |p, _| p.build = Some(Rc::new(build)));
+    AnyView::from(pane.clone()).cached(style).slides().still(still).into_any_element()
 }
 
 /// Redraw `pane` alone; off screen, GPUI falls back to redrawing the window.
@@ -284,6 +297,192 @@ mod tests {
         cx.run_until_parked();
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(cx.update(|window, _| window.live_shown(&shown)));
+    }
+
+    /// A view that counts its renders and holds a row that counts its builds.
+    struct Counted {
+        color: gpui::Hsla,
+        renders: u32,
+        rows: std::rc::Rc<std::cell::Cell<u32>>,
+        child: Option<Entity<Counted>>,
+    }
+
+    impl Counted {
+        fn new(color: gpui::Hsla, child: Option<Entity<Counted>>) -> Self {
+            Self { color, renders: 0, rows: Default::default(), child }
+        }
+    }
+
+    impl Render for Counted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.renders += 1;
+            let (rows, color) = (self.rows.clone(), self.color);
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(30.)).h(px(10.)), move |_, _| {
+                rows.set(rows.get() + 1);
+                div().id("row").size_full().bg(color).hover(|s| s.opacity(0.9)).into_any_element()
+            });
+            let sized = StyleRefinement::default().w(px(40.)).h(px(20.));
+            div().size_full().child(row).children(self.child.clone().map(|c| AnyView::from(c).cached(sized)))
+        }
+    }
+
+    /// `slider` at `left`, as the phone's drawer is drawn, `still` or not.
+    struct Slides {
+        left: f32,
+        still: bool,
+        slider: Entity<Counted>,
+    }
+
+    impl Render for Slides {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sized = StyleRefinement::default().size_full();
+            let slider = AnyView::from(self.slider.clone()).cached(sized).slides().still(self.still);
+            div().size_full().child(div().absolute().left(px(self.left)).top(px(50.)).w(px(60.)).h(px(60.)).child(slider))
+        }
+    }
+
+    type Slid<'a> = (Entity<Slides>, Entity<Counted>, Entity<Counted>, &'a mut gpui::VisualTestContext);
+
+    fn slides(cx: &mut gpui::TestAppContext) -> Slid<'_> {
+        let child = cx.new(|_| Counted::new(gpui::red(), None));
+        let slider = cx.new(|_| Counted::new(gpui::blue(), Some(child.clone())));
+        let held = slider.clone();
+        let (view, cx) = cx.add_window_view(move |_, _| Slides { left: 100., still: false, slider: held });
+        cx.update(|window, _| window.cache_root(true));
+        rest(&view, cx, |_| {});
+        (view, slider, child, cx)
+    }
+
+    /// Changes only what the root lays out, as a slide's frame does.
+    fn rest(view: &Entity<Slides>, cx: &mut gpui::VisualTestContext, f: impl FnOnce(&mut Slides)) {
+        view.update(cx, |v, _| f(v));
+        let id = view.entity_id();
+        cx.update(|window, _| window.rerender_soon(id));
+        cx.run_until_parked();
+    }
+
+    fn quads(cx: &mut gpui::VisualTestContext) -> Vec<(f32, f32, gpui::Background)> {
+        let mut quads: Vec<_> = cx.update(|window, _| {
+            let scale = window.scale_factor();
+            window.painted_quads().iter().map(|q| (q.bounds.origin.x.0 / scale, q.bounds.origin.y.0 / scale, q.background)).collect()
+        });
+        quads.sort_by(|a, b| (a.0, a.1).partial_cmp(&(b.0, b.1)).unwrap());
+        quads
+    }
+
+    #[gpui::test]
+    fn a_view_inside_one_that_slid_draws_alone_where_it_now_is(cx: &mut gpui::TestAppContext) {
+        let (view, slider, child, cx) = slides(cx);
+        let renders = |v: &Entity<Counted>, cx: &mut gpui::VisualTestContext| v.read_with(cx, |v, _| v.renders);
+        let before = renders(&slider, cx);
+        rest(&view, cx, |v| v.left = 70.);
+        rest(&view, cx, |v| v.left = 20.);
+        for color in [gpui::green(), gpui::yellow()] {
+            child.update(cx, |c, cx| {
+                c.color = color;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            assert_eq!(quads(cx), [(20., 50., gpui::blue().into()), (20., 60., color.into())]);
+        }
+        assert_eq!(renders(&slider, cx), before, "what holds it was drawn again");
+        // Its hit areas moved with it.
+        let rows = child.read_with(cx, |c, _| c.rows.clone());
+        let built = rows.get();
+        cx.simulate_mouse_move(gpui::point(px(25.), px(65.)), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(rows.get() > built, "the row was not hovered where it is");
+        // It slides on from there, then back to rest.
+        cx.simulate_mouse_move(gpui::point(px(300.), px(300.)), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        rest(&view, cx, |v| v.left = 100.);
+        assert_eq!(quads(cx), [(100., 50., gpui::blue().into()), (100., 60., gpui::yellow().into())]);
+    }
+
+    #[gpui::test]
+    fn a_still_view_repeats_its_drawing_then_catches_up(cx: &mut gpui::TestAppContext) {
+        let (view, slider, child, cx) = slides(cx);
+        let count = |cx: &mut gpui::VisualTestContext| {
+            let of = |v: &Counted| (v.renders, v.rows.get());
+            (slider.read_with(cx, |v, _| of(v)), child.read_with(cx, |v, _| of(v)))
+        };
+        let before = count(cx);
+        // As the tap that starts a slide does: everything is told to redraw.
+        view.update(cx, |v, cx| {
+            v.still = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        for changed in [&slider, &child] {
+            changed.update(cx, |v, cx| {
+                v.color = gpui::green();
+                cx.notify();
+            });
+            cx.run_until_parked();
+        }
+        rest(&view, cx, |v| v.left = 40.);
+        assert_eq!(count(cx), before);
+        assert_eq!(quads(cx), [(40., 50., gpui::blue().into()), (40., 60., gpui::red().into())]);
+        rest(&view, cx, |v| v.still = false);
+        assert_eq!(quads(cx), [(40., 50., gpui::green().into()), (40., 60., gpui::green().into())]);
+        let caught_up = count(cx);
+        rest(&view, cx, |v| v.left = 50.);
+        assert_eq!(count(cx), caught_up, "it caught up once");
+    }
+
+    struct Pair([Entity<Counted>; 2]);
+
+    impl Render for Pair {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sized = || StyleRefinement::default().w(px(60.)).h(px(60.));
+            div().size_full().pl(px(20.)).children(self.0.iter().map(|v| AnyView::from(v.clone()).cached(sized())))
+        }
+    }
+
+    // Reused along with its parent, a view is not told where the frame put it.
+    #[gpui::test]
+    fn a_view_carried_in_its_parents_reuse_replays_when_the_parent_next_draws(cx: &mut gpui::TestAppContext) {
+        let inner = cx.new(|_| Counted::new(gpui::red(), None));
+        let (first, second) = (cx.new(|_| Counted::new(gpui::blue(), Some(inner.clone()))), cx.new(|_| Counted::new(gpui::green(), None)));
+        let held = [first.clone(), second.clone()];
+        let (view, cx) = cx.add_window_view(move |_, _| Pair(held));
+        cx.update(|window, _| window.cache_root(true));
+        let id = view.entity_id();
+        let root = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, _| window.rerender_soon(id));
+            cx.run_until_parked();
+        };
+        root(cx);
+        let renders = |cx: &mut gpui::VisualTestContext| [&first, &inner, &second].map(|v| v.read_with(cx, |v, _| v.renders));
+        let before = renders(cx);
+        for (i, color) in [gpui::yellow(), gpui::white(), gpui::black()].into_iter().enumerate() {
+            second.update(cx, |v, cx| {
+                v.color = color;
+                cx.notify();
+            });
+            cx.run_until_parked();
+            root(cx);
+            assert_eq!(renders(cx), [before[0], before[1], before[2] + 1 + i as u32]);
+            assert_eq!(
+                quads(cx),
+                [(20., 0., gpui::blue().into()), (20., 10., gpui::red().into()), (20., 60., color.into())]
+            );
+        }
+        // One alone inside a view that was itself carried.
+        let before = renders(cx);
+        second.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        inner.update(cx, |v, cx| {
+            v.color = gpui::green();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        root(cx);
+        assert_eq!(renders(cx), [before[0], before[1] + 1, before[2] + 1]);
+        assert_eq!(
+            quads(cx),
+            [(20., 0., gpui::blue().into()), (20., 10., gpui::green().into()), (20., 60., gpui::black().into())]
+        );
     }
 
     #[derive(Clone)]
@@ -891,7 +1090,10 @@ mod tests {
         let built = std::rc::Rc::new(std::cell::Cell::new(0));
         let builds = built.clone();
         let (view, cx) = cx.add_window_view(|_, _| Turning { top: 0., built });
-        cx.update(|window, _| window.cache_root(true));
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.activate_window();
+        });
         let ring = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, _| {
                 let path = &window.rendered_scene().paths[0];
@@ -919,12 +1121,43 @@ mod tests {
             assert_ne!(ring(cx).1, still.1, "the spinner stopped");
         }
         assert_eq!(builds.get(), before);
+        let kept = gpui::redraw_census::kept_take(8);
+        assert!(kept.contains("present: live path window.rs:"), "the log can't say a spinner kept the window drawing: {kept}");
         motion(cx, 50.);
         turn(cx);
         let (y, points) = ring(cx);
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(y > first.0, "the spinner stayed behind its row");
         assert!(points.iter().all(|p| p.1 >= y - 1.), "the turned ring was drawn where its row used to be");
+    }
+
+    // A window nobody is at presents nothing for a spinner, which picks its turn up on the way back.
+    #[gpui::test]
+    fn a_spinner_rests_while_the_window_is_in_the_background(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Turning { top: 0., built: Default::default() });
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.activate_window();
+        });
+        cx.run_until_parked();
+        let turns = |cx: &mut gpui::VisualTestContext| {
+            let ring = |cx: &mut gpui::VisualTestContext| {
+                cx.update(|window, _| window.rendered_scene().paths[0].vertices.iter().map(|v| (v.xy_position.x.0, v.xy_position.y.0)).collect::<Vec<_>>())
+            };
+            let step = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+            step(cx);
+            let still = ring(cx);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            step(cx);
+            ring(cx) != still
+        };
+        assert!(turns(cx));
+        cx.deactivate_window();
+        cx.run_until_parked();
+        assert!(!turns(cx), "the spinner kept a background window presenting");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert!(turns(cx), "the spinner stayed stopped");
     }
 
     struct Fills(fn() -> gpui::Div);

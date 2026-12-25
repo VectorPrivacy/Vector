@@ -1291,6 +1291,13 @@ impl PaintIndex {
         self
     }
 
+    /// A sliding view's own record, from between the two operations that hold its outer clip.
+    pub(crate) fn within_outer(mut range: Range<Self>) -> Range<Self> {
+        range.start.scene_index += 1;
+        range.end.scene_index -= 1;
+        range
+    }
+
     /// Where this index, recorded at or after `from`, lands in a copy that starts at `to`.
     pub(crate) fn moved(&self, from: &Self, to: &Self) -> Self {
         let m = |v: usize, f: usize, t: usize| t + v - f;
@@ -1317,6 +1324,7 @@ impl PaintIndex {
 
 /// The stacks an element draws within: enough to draw a cached view again on its own, where
 /// its parent's drawing is reused around it.
+#[derive(Clone)]
 pub(crate) struct DrawCtx {
     element_id_stack: ElementIdStack,
     text_style_stack: Vec<TextStyleRefinement>,
@@ -1329,6 +1337,22 @@ pub(crate) struct DrawCtx {
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     keep_ltr: bool,
+    keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
+    keyed_depth: usize,
+}
+
+impl DrawCtx {
+    /// The same stacks for what a sliding view holds, once the view has moved by `by`.
+    pub(crate) fn moved(&self, by: Point<Pixels>) -> Self {
+        let mut ctx = self.clone();
+        if let Some(offset) = ctx.element_offset_stack.last_mut() {
+            *offset = *offset + by;
+        }
+        if let Some(mask) = ctx.content_mask_stack.last_mut() {
+            mask.bounds.origin = mask.bounds.origin + by;
+        }
+        ctx
+    }
 }
 
 impl Frame {
@@ -1643,6 +1667,8 @@ pub struct Window {
     live_shadows: FxHashMap<u32, (LiveShadow, f32)>,
     /// The next frame draws the live paths again: see [`Window::paint_live_path`].
     live_paths_armed: bool,
+    /// Live paths wait, as every animation does, for someone to be at the window.
+    live_paths_held: bool,
     /// What each projection slot draws through: [`Window::set_projection`].
     projections: [crate::Projection; crate::PROJECTION_SLOTS],
     last_full_draw: Instant,
@@ -1688,8 +1714,12 @@ pub struct Window {
     /// Where each cached view inside the one being painted afresh painted.
     pub(crate) view_paints: Vec<Vec<(EntityId, Range<PaintIndex>)>>,
     /// The last frame's ranges of a cached view drawn alone inside its parent's reuse.
-    pub(crate) punch_from: Option<Range<PrepaintStateIndex>>,
-    pub(crate) punch_paint_from: Option<Range<PaintIndex>>,
+    pub(crate) punch_from: Option<(Range<PrepaintStateIndex>, Range<PaintIndex>)>,
+    /// Per view being drawn afresh, where the last frame had the cached views inside it: a view
+    /// carried along in its parent's reuse does not know itself.
+    pub(crate) view_last: Vec<Vec<crate::view::ViewSlot>>,
+    /// The last draw that asked for a slide's next frame.
+    slid: Cell<u64>,
     /// Views that draw afresh this frame rather than reuse around the views inside them.
     pub(crate) unpunched: FxHashSet<EntityId>,
     asked_by_element: bool,
@@ -2928,6 +2958,7 @@ impl Window {
             needs_present,
             live_shadows: FxHashMap::default(),
             live_paths_armed: false,
+            live_paths_held: false,
             projections: [crate::Projection::IDENTITY; crate::PROJECTION_SLOTS],
             last_full_draw: Instant::now(),
             input_rate_tracker,
@@ -2960,7 +2991,8 @@ impl Window {
             view_slots: Vec::new(),
             view_paints: Vec::new(),
             punch_from: None,
-            punch_paint_from: None,
+            view_last: Vec::new(),
+            slid: Cell::new(0),
             unpunched: FxHashSet::default(),
             asked_by_element: false,
             each_draw: None,
@@ -3717,7 +3749,24 @@ impl Window {
     #[track_caller]
     pub fn request_rerender_frame(&self, view: EntityId) {
         redraw_census::note("slide frame", std::panic::Location::caller());
+        self.slid.set(self.draw_count);
         self.on_next_frame(move |window, _| window.rerender_soon(view));
+    }
+
+    /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
+    /// slides: for work a moving frame has no time to spare for.
+    pub(crate) fn notify_when_still(&self, view: EntityId) {
+        const PATIENCE: Duration = Duration::from_millis(600);
+        fn wait(window: &Window, view: EntityId, since: Instant) {
+            window.on_next_frame(move |window, cx| {
+                if window.slid.get() == window.draw_count && since.elapsed() < PATIENCE {
+                    wait(window, view, since);
+                } else {
+                    cx.notify_motion(view);
+                }
+            });
+        }
+        wait(self, view, Instant::now());
     }
 
     /// [`Self::rerender`] for input handled between frames.
@@ -4590,6 +4639,10 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
+        if self.live_paths_held && self.animations_run() {
+            self.live_paths_held = false;
+            self.arm_live_paths();
+        }
         self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
         redraw_census::frame_begins();
@@ -5372,6 +5425,8 @@ impl Window {
             input_muted: self.input_muted,
             zoom: self.element_zoom,
             keep_ltr: self.keep_ltr,
+            keyed_outer: self.keyed_outer.clone(),
+            keyed_depth: self.keyed_depth,
         }
     }
 
@@ -5389,6 +5444,8 @@ impl Window {
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
         self.keep_ltr = ctx.keep_ltr;
+        self.keyed_outer.clone_from(&ctx.keyed_outer);
+        self.keyed_depth = ctx.keyed_depth;
         self.note_drawing_view();
         let result = f(self);
         let DrawCtx {
@@ -5403,6 +5460,8 @@ impl Window {
             input_muted,
             zoom,
             keep_ltr,
+            keyed_outer,
+            keyed_depth,
         } = saved;
         self.element_id_stack = element_id_stack;
         self.text_style_stack = text_style_stack;
@@ -5416,6 +5475,8 @@ impl Window {
         self.input_muted = input_muted;
         self.element_zoom = zoom;
         self.keep_ltr = keep_ltr;
+        self.keyed_outer = keyed_outer;
+        self.keyed_depth = keyed_depth;
         result
     }
 
@@ -7227,6 +7288,7 @@ impl Window {
 
     /// Paints what `make` draws in `bounds`, and again on every frame after with no render, layout
     /// or paint: only the frame is presented anew. Drawn within `bounds`, whatever `make` draws.
+    /// Holds still while [`Self::animations_run`] says pictures do.
     pub fn paint_live_path(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -7253,6 +7315,10 @@ impl Window {
 
     fn step_live_paths(&mut self) {
         self.live_paths_armed = false;
+        self.live_paths_held = !self.animations_run();
+        if self.live_paths_held {
+            return;
+        }
         let (shown, held) = self.rendered_frame.scene.step_live_paths();
         let (over_shown, over_held) = self.rendered_frame.overlay.step_live_paths();
         if held || over_held {
@@ -7331,17 +7397,18 @@ impl Window {
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
-        let quantized_origin = Point::new(
-            round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
-                / SUBPIXEL_VARIANTS_X as f32,
-            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32)
-                / SUBPIXEL_VARIANTS_Y as f32,
+        // Rounded down, so that a glyph past the left edge is the one it is once slid inside.
+        let steps = Point::new(
+            (glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32 - 0.5).ceil(),
+            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32),
         );
+        let variants = Point::new(SUBPIXEL_VARIANTS_X as f32, SUBPIXEL_VARIANTS_Y as f32);
+        let whole = Point::new((steps.x / variants.x).floor(), (steps.y / variants.y).floor());
         let subpixel_variant = Point::new(
-            (quantized_origin.x.fract() * SUBPIXEL_VARIANTS_X as f32) as u8,
-            (quantized_origin.y.fract() * SUBPIXEL_VARIANTS_Y as f32) as u8,
+            (steps.x - whole.x * variants.x) as u8,
+            (steps.y - whole.y * variants.y) as u8,
         );
-        let integer_origin = quantized_origin.map(|c| ScaledPixels(c.trunc()));
+        let integer_origin = whole.map(ScaledPixels);
         let subpixel_rendering = self.should_use_subpixel_rendering(font_id, font_size);
         let dilation = self.text_system().glyph_dilation_for_color(color);
         let params = RenderGlyphParams {
@@ -14198,6 +14265,37 @@ pub mod redraw_census {
         static ASKED: RefCell<[Vec<(&'static str, &'static Location<'static>)>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
     }
 
+    /// What kept the windows drawing since the last [`kept_take`], counted in every build.
+    #[derive(Default)]
+    struct Kept {
+        presents: u32,
+        /// Seconds that had a present: the GPU driver holds its pool through each.
+        seconds: u32,
+        last: Option<Instant>,
+        causes: FxHashMap<(&'static str, usize), (u32, &'static Location<'static>)>,
+    }
+
+    thread_local! {
+        static KEPT: RefCell<Kept> = RefCell::new(Kept::default());
+    }
+
+    /// Presents since the last call, the seconds they fell in, and the `most` that asked for
+    /// frames most often. Counts and source locations only.
+    pub fn kept_take(most: usize) -> String {
+        let kept = KEPT.take();
+        let mut causes: Vec<_> = kept.causes.into_iter().map(|((cause, _), (n, at))| (n, cause, at)).collect();
+        causes.sort_unstable_by_key(|c| std::cmp::Reverse(c.0));
+        let causes: Vec<String> = causes
+            .iter()
+            .take(most)
+            .map(|(n, cause, at)| {
+                let file = at.file().rsplit(['/', '\\']).next().unwrap_or_default();
+                format!("{cause} {file}:{} x{n}", at.line())
+            })
+            .collect();
+        format!("{} presents in {} s: {}", kept.presents, kept.seconds, if causes.is_empty() { "none".into() } else { causes.join(", ") })
+    }
+
     /// A draw begins: what was asked for so far caused it.
     pub(crate) fn frame_begins() {
         if super::draw_stats::frame_log() {
@@ -14222,6 +14320,7 @@ pub mod redraw_census {
             ASKED.with_borrow_mut(|[next, _]| next.push((cause, at)));
         }
         super::hitch::asked(cause, at);
+        KEPT.with_borrow_mut(|k| k.causes.entry((cause, at as *const _ as usize)).or_insert((0, at)).0 += 1);
         if !on() {
             return;
         }
@@ -14243,6 +14342,14 @@ pub mod redraw_census {
     }
 
     pub(crate) fn presented() {
+        KEPT.with_borrow_mut(|k| {
+            k.presents += 1;
+            let now = Instant::now();
+            if k.last.is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1)) {
+                k.last = Some(now);
+                k.seconds += 1;
+            }
+        });
         if on() {
             TALLY.with(|t| t.borrow_mut().presents += 1);
         }
