@@ -3789,10 +3789,19 @@ fn shed_out_of_sight(lock: &mut MacWindowState, state: std::rc::Weak<Mutex<MacWi
         .detach();
 }
 
+/// `VECTOR_WAKE_ON_INPUT=0`: a resting window waits for a frame demand.
+static WAKE_ON_INPUT: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_WAKE_ON_INPUT").is_none_or(|v| v != "0"));
+
 /// Input or activation: the window is in use, so it draws (see `last_touch`), and a frame held
 /// back while it seemed out of sight is presented now.
 fn touched(lock: &mut MacWindowState, state: &Rc<Mutex<MacWindowState>>) {
     lock.last_touch = Some(std::time::Instant::now());
+    // A pointer moves, and fingers rest, before they scroll or click: the link and the drawables
+    // come back in that time. With no frame to draw, the link's next pause lets both go again.
+    if *WAKE_ON_INPUT && lock.link_idle.wake() {
+        resume(lock);
+    }
     if std::mem::take(&mut lock.unpresented) {
         present_soon(lock, Rc::downgrade(state));
     }
@@ -3815,20 +3824,21 @@ fn present_soon(lock: &MacWindowState, state: std::rc::Weak<Mutex<MacWindowState
         .detach();
 }
 
+fn resume(lock: &mut MacWindowState) {
+    if let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source {
+        frame_source.set_suspended(false);
+    }
+    // A window out of sight takes no drawable: one asked for then can wait a second.
+    let in_sight = !*gpui_apple::metal_renderer::DRAWABLE_GATE
+        || lock.native_window().occlusionState().contains(NSWindowOcclusionState::Visible);
+    if in_sight && !lock.hidden {
+        lock.renderer.prewarm();
+    }
+}
+
 /// Takes back a link let go while idle: now if the window's state is free, else straight after
 /// whatever holds it.
 fn resume_link(state: &std::rc::Weak<Mutex<MacWindowState>>, idle: &std::rc::Weak<crate::link_idle::LinkIdle>) {
-    fn resume(lock: &mut MacWindowState) {
-        if let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source {
-            frame_source.set_suspended(false);
-        }
-        // A window out of sight takes no drawable: one asked for then can wait a second.
-        let in_sight = !*gpui_apple::metal_renderer::DRAWABLE_GATE
-            || lock.native_window().occlusionState().contains(NSWindowOcclusionState::Visible);
-        if in_sight && !lock.hidden {
-            lock.renderer.prewarm();
-        }
-    }
     let Some(window_state) = state.upgrade() else { return };
     if let Some(mut lock) = window_state.try_lock() {
         resume(&mut lock);
