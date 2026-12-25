@@ -18,7 +18,8 @@ def nodes(xml):
         yield (a.get('text', '') + ' | ' + a.get('content-desc', '')), (x1 + x2) // 2, (y1 + y2) // 2
 
 name, pattern = sys.argv[1], sys.argv[2]
-for _ in range(5):
+# GPUI builds its accessibility tree on first ask, so early dumps come back empty.
+for _ in range(14):
     found = [(t, x, y) for t, x, y in nodes(dump(name)) if re.search(pattern, t, re.I)]
     if found:
         # Last drawn is on top: a sheet over a list, the newest message under older ones.
