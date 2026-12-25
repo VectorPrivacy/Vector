@@ -150,7 +150,9 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) -> gpui::Stateful<gpui::Div> {
         let editing = self.mini.as_ref().is_some_and(|m| m.edit.is_some());
-        tile.on_mouse_down(
+        // A touch screen never presses a button down while held: its hold arrives as a right click.
+        tile.on_mouse_down(gpui::MouseButton::Right, cx.listener(|app, _, _, cx| app.start_grid_edit(false, cx)))
+        .on_mouse_down(
             gpui::MouseButton::Left,
             cx.listener(|app, _, _, cx| {
                 let Some(m) = app.mini.as_mut() else { return };
@@ -159,16 +161,7 @@ impl VectorApp {
                 }
                 m.hold = Some(cx.spawn(async move |this, cx| {
                     cx.background_executor().timer(std::time::Duration::from_millis(500)).await;
-                    this.update(cx, |app, cx| {
-                        let covered = app.launch.is_some() || app.popup.is_some();
-                        if let Some(m) = app.mini.as_mut().filter(|_| !covered) {
-                            m.hold = None;
-                            m.edit = Some(web_time::Instant::now());
-                            m.just = true;
-                            cx.notify();
-                        }
-                    })
-                    .ok();
+                    this.update(cx, |app, cx| app.start_grid_edit(true, cx)).ok();
                 }));
             }),
         )
@@ -221,6 +214,17 @@ impl VectorApp {
         }
         self.end_edit(cx);
         true
+    }
+
+    /// `held`: a button is still down, and its release must not end edit mode.
+    fn start_grid_edit(&mut self, held: bool, cx: &mut Context<Self>) {
+        let covered = self.launch.is_some() || self.popup.is_some();
+        if let Some(m) = self.mini.as_mut().filter(|m| !covered && m.edit.is_none()) {
+            m.hold = None;
+            m.edit = Some(web_time::Instant::now());
+            m.just = held;
+            cx.notify();
+        }
     }
 
     fn cancel_hold(&mut self) {
