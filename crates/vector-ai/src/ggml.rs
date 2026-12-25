@@ -4,7 +4,6 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use crate::q4::Kernel;
 use crate::q8;
 
 /// `struct ggml_vector_kernels`.
@@ -22,7 +21,7 @@ static KERNELS: Kernels = Kernels { packed_size, pack, work_size, prepare, quant
 
 /// The table to register, where this CPU has a kernel.
 pub fn kernels() -> Option<&'static Kernels> {
-    Kernel::best().map(|_| &KERNELS)
+    q8::best().map(|_| &KERNELS)
 }
 
 /// The scratch starts with the next row tile no thread has taken, then the vectors' scales,
@@ -69,7 +68,7 @@ unsafe extern "C" fn quantize(x: *const f32, cols: i64, n: i64, v: i64, work: *m
 }
 
 unsafe extern "C" fn mul(packed: *const c_void, cols: i64, rows: i64, n: i64, work: *mut c_void, nth: i32, out: *mut f32) {
-    let Some(kernel) = Kernel::best() else { return };
+    let Some(kernel) = q8::best() else { return };
     let (cols_, rows) = (cols as usize, rows as usize);
     let tiles = rows.div_ceil(16);
     let step = (tiles / (nth.max(1) as usize * 8)).max(1);
