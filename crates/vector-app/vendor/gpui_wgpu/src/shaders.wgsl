@@ -1353,7 +1353,8 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
     }
 
     var out = ShadowVarying();
-    out.position = to_device_position(unit_vertex, geometry);
+    let corner = unit_vertex * geometry.size + geometry.origin;
+    out.position = to_device_position_impl(cut_to_mask(corner, shadow.content_mask, 0u));
     out.color = hsla_to_rgba(shadow.color);
     out.bounds = bounds_vec(shadow.bounds);
     out.corner_radii = corners_vec(shadow.corner_radii);

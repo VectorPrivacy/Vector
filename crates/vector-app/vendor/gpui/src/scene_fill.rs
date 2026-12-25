@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use smallvec::SmallVec;
 
 use crate::{
-    Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, PolychromeSprite, Quad, Rgba, ScaledPixels, Scene, Shading,
+    Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, PolychromeSprite, Quad, Rgba, ScaledPixels, Scene, Shading, Shadow,
     TransformationMatrix, point,
     scene::{area_of, encloses},
     size,
@@ -23,8 +23,10 @@ pub const FILL_PICTURES: u32 = 4;
 pub const FILL_TRIM: u32 = 8;
 /// Cards whose middle stays see-through are sliced too: only for telling costs apart.
 pub const FILL_SLICE_CLEAR: u32 = 16;
+/// A shadow is shaded only where it can show: round its element, and clear of what covers it.
+pub const FILL_SHADOWS: u32 = 32;
 
-static FILL: AtomicU32 = AtomicU32::new(FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM);
+static FILL: AtomicU32 = AtomicU32::new(FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS);
 
 /// Chooses which of the `FILL_*` savings scenes make, for comparing them on a device.
 pub fn set_fill_savings(bits: u32) {
@@ -37,8 +39,11 @@ pub(crate) fn fill_saves(bit: u32) -> bool {
 
 /// Below this many device pixels, pieces cost more than their shader saves.
 const WORTH: f32 = 96. * 96.;
+/// [`Shadow::inset`] of one drawn inside its element, and of one drawn only outside it.
+const INSET: u32 = 1;
+const OUTSIDE: u32 = 2;
 /// The most cards or pictures one frame takes apart.
-const MOST: usize = 12;
+const MOST: usize = 16;
 
 type Area = Bounds<ScaledPixels>;
 
@@ -104,15 +109,16 @@ fn around(bounds: &Area, mask: &ContentMask<ScaledPixels>, cut: &Area) -> Option
     if !square.is_square_over(bounds) {
         return None;
     }
-    let ([x0, y0, x1, y1], [cx0, cy0, cx1, cy1]) = (edges(&bounds.intersect(&mask.bounds)), edges(cut));
-    let bands = [[x0, y0, x1, cy0], [x0, cy1, x1, y1], [x0, cy0, cx0, cy1], [cx1, cy0, x1, cy1]];
-    Some(
-        bands
-            .into_iter()
-            .filter(|b| b[2] > b[0] && b[3] > b[1])
-            .map(|b| ContentMask { bounds: area(b), corner_radii: Corners::default(), ..mask.clone() })
-            .collect(),
-    )
+    let bands = bands(&bounds.intersect(&mask.bounds), cut);
+    Some(bands.map(|bounds| ContentMask { bounds, corner_radii: Corners::default(), ..mask.clone() }).collect())
+}
+
+fn bands(whole: &Area, cut: &Area) -> impl Iterator<Item = Area> + use<> {
+    let ([x0, y0, x1, y1], [cx0, cy0, cx1, cy1]) = (edges(whole), edges(cut));
+    [[x0, y0, x1, cy0], [x0, cy1, x1, y1], [x0, cy0, cx0, cy1], [cx1, cy0, x1, cy1]]
+        .into_iter()
+        .filter(|b| b[2] > b[0] && b[3] > b[1])
+        .map(area)
 }
 
 /// `over` blended on `under` in 8 bits a channel, as the target holds it.
@@ -126,6 +132,16 @@ fn blended(over: Hsla, under: Hsla) -> Hsla {
 }
 
 impl Quad {
+    /// This quad in pieces round `cut`, each drawing just what it drew there.
+    fn rim(&self, cut: &Area) -> Option<SmallVec<[Quad; 4]>> {
+        match around(&self.bounds, &self.content_mask, cut) {
+            Some(masks) => Some(masks.into_iter().map(|content_mask| Quad { content_mask, ..*self }).collect()),
+            // Without corners or borders of its own, its bounds can be cut and its mask kept.
+            None if self.is_plain_fill() => Some(bands(&self.bounds, cut).map(|bounds| Quad { bounds, ..*self }).collect()),
+            None => None,
+        }
+    }
+
     /// The parts of this quad `cover` leaves showing, this one keeping the first: for one that
     /// isn't a flat fill, whose bounds shape it, so the mask is what is cut.
     pub(crate) fn trim_masked(&mut self, covers: &[(DrawOrder, Area)]) -> SmallVec<[Quad; 3]> {
@@ -200,7 +216,16 @@ impl Scene {
             at += 1;
             let Some(color) = quad.background.as_solid() else { continue };
             let shown = quad.bounds.intersect(&quad.content_mask.bounds);
-            if color.a <= 0. || quad.background.pad != 0 || quad.shading() == Shading::Opaque || area_of(&shown) < WORTH {
+            let w = &quad.border_widths;
+            let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+            // An outline is a clear fill in a border: only the border draws anything.
+            let clear = color.a <= 0.;
+            if clear && borders == [0.; 4] {
+                at -= 1;
+                self.quads.remove(at);
+                continue;
+            }
+            if quad.background.pad != 0 || quad.shading() == Shading::Opaque || area_of(&shown) < WORTH {
                 continue;
             }
             if quad.shading() == Shading::Plain {
@@ -212,15 +237,21 @@ impl Scene {
             if !fill_saves(FILL_SLICE) {
                 continue;
             }
-            let w = &quad.border_widths;
-            let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
             let Some(inner) = middle(&quad.bounds, &quad.corner_radii, borders, &quad.content_mask, [0.; 2]) else { continue };
             if area_of(&inner) < WORTH {
                 continue;
             }
+            if clear {
+                let Some(rim) = quad.rim(&inner) else { continue };
+                let left = rim.len();
+                self.quads.splice(at - 1..at, rim);
+                at = at - 1 + left;
+                sliced += 1;
+                continue;
+            }
             let flat = if color.a >= 1. { Some(color) } else { self.flattened(at - 1, &inner, color) };
             let Some(flat) = flat.or_else(|| fill_saves(FILL_SLICE_CLEAR).then_some(color)) else { continue };
-            let Some(rim) = around(&quad.bounds, &quad.content_mask, &inner) else { continue };
+            let Some(rim) = quad.rim(&inner) else { continue };
             let flat = Quad {
                 bounds: inner,
                 content_mask: ContentMask::new(inner),
@@ -231,7 +262,7 @@ impl Scene {
             };
             let added = rim.len();
             self.quads[at - 1] = flat;
-            self.quads.splice(at..at, rim.into_iter().map(|content_mask| Quad { content_mask, ..quad }));
+            self.quads.splice(at..at, rim);
             at += added;
             sliced += 1;
         }
@@ -304,6 +335,45 @@ impl Scene {
             self.polychrome_sprites.splice(at..at, rim.into_iter().map(|content_mask| PolychromeSprite { content_mask, ..sprite }));
             at += added;
             sliced += 1;
+        }
+    }
+
+    /// Cuts each shadow round the element that casts it, where it draws nothing, or round the
+    /// largest cover over it. Shadows cost the most of anything per pixel. A live one (`pad`)
+    /// stays whole, as its glow is restyled in place.
+    pub(crate) fn slice_shadows(&mut self, covers: &[(DrawOrder, Area)]) {
+        if !fill_saves(FILL_SHADOWS) {
+            return;
+        }
+        let mut at = 0;
+        while at < self.shadows.len() {
+            let shadow = self.shadows[at];
+            at += 1;
+            if shadow.inset == INSET || shadow.pad != 0 {
+                continue;
+            }
+            let reach = shadow.bounds.dilate(ScaledPixels(3. * shadow.blur_radius.0));
+            let shown = reach.intersect(&shadow.content_mask.bounds);
+            if area_of(&shown) < WORTH {
+                continue;
+            }
+            let element = (shadow.inset == OUTSIDE)
+                .then(|| middle(&shadow.element_bounds, &shadow.element_corner_radii, [0.; 4], &ContentMask::new(shadow.element_bounds), [0.; 2]))
+                .flatten();
+            // A shadow draws before anything else of its order.
+            let over = covers.iter().filter(|(order, _)| *order >= shadow.order).map(|(_, cover)| *cover);
+            let Some(cut) = over
+                .chain(element)
+                .map(|cut| cut.intersect(&shown))
+                .filter(|cut| cut.size.width.0 > 0. && cut.size.height.0 > 0. && area_of(cut) >= WORTH)
+                .max_by(|a, b| area_of(a).total_cmp(&area_of(b)))
+            else {
+                continue;
+            };
+            let Some(masks) = around(&reach, &shadow.content_mask, &cut) else { continue };
+            let left = masks.len();
+            self.shadows.splice(at - 1..at, masks.into_iter().map(|content_mask| Shadow { content_mask, ..shadow }));
+            at = at - 1 + left;
         }
     }
 

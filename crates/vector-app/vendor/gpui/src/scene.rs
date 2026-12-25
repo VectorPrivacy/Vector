@@ -710,6 +710,7 @@ impl Scene {
                 add_cover(&mut covers, picture.order, rect);
             }
         }
+        self.slice_shadows(&covers);
         if covers.is_empty() {
             return;
         }
@@ -1383,7 +1384,7 @@ impl Quad {
 
 impl Quad {
     /// One colour, square, borderless and drawn flat.
-    fn is_plain_fill(&self) -> bool {
+    pub(crate) fn is_plain_fill(&self) -> bool {
         let (r, b) = (&self.corner_radii, &self.border_widths);
         self.background.pad == 0
             && self.background.as_solid().is_some()
@@ -1452,7 +1453,7 @@ impl Quad {
 
 /// The largest opaque rectangles of a frame, with what each is drawn over.
 type Covers = smallvec::SmallVec<[(DrawOrder, Bounds<ScaledPixels>); MAX_COVERS]>;
-const MAX_COVERS: usize = 8;
+const MAX_COVERS: usize = 12;
 
 fn add_cover(covers: &mut Covers, order: DrawOrder, rect: Bounds<ScaledPixels>) {
     if covers.len() < MAX_COVERS {

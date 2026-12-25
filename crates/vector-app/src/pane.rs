@@ -1672,7 +1672,7 @@ mod tests {
         assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Opaque, Full], "a flat middle in a rounded rim");
         assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
         assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
-        assert_eq!(kinds(cx, || clip(0.)), [Full], "the clip's corner cuts it");
+        assert_eq!(kinds(cx, || clip(0.)), [Opaque, Full], "the clip's corner cuts only its rim");
         assert_eq!(kinds(cx, || clip(20.)), [Opaque]);
     }
 }

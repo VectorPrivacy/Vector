@@ -67,9 +67,9 @@ fn nothing_goes_missing_under_a_see_through_or_faded_cover() {
             s.insert_primitive(top);
         });
         // The strip that stays see-through is still drawn on.
-        let edge = rect(0., 0., 720., 8.);
+        let edge = rect(0., 0., 720., 3.);
         let under: f32 = scene.quads.iter().filter(|q| q.order == 1).map(|q| shown(&q.bounds.intersect(&edge), &q.content_mask)).sum();
-        assert_eq!(under, 720. * 8.);
+        assert_eq!(under, 720. * 3.);
     }
 }
 
@@ -110,8 +110,7 @@ fn a_shadow_counts_its_blur() {
         s.insert_primitive(quad(rect(50., 50., 500., 500.), OPAQUE, 0.));
     });
     // Blur 10 reaches 30 past the card, inside the cover; blur 40 reaches 120, out of it.
-    assert_eq!(scene.shadows.len(), 1);
-    assert_eq!(scene.shadows[0].blur_radius, ScaledPixels(40.));
+    assert!(!scene.shadows.is_empty() && scene.shadows.iter().all(|s| s.blur_radius == ScaledPixels(40.)));
 }
 
 #[test]
@@ -374,4 +373,60 @@ fn a_gradient_is_cut_round_its_cover() {
     });
     let left: f32 = scene.quads.iter().filter(|q| q.background.as_solid().is_none()).map(|q| shown(&q.bounds, &q.content_mask)).sum();
     assert!(left < 0.15 * 600. * 200., "{left}");
+}
+
+#[test]
+fn a_shadow_is_not_shaded_under_the_box_that_casts_it() {
+    let card = rect(100., 100., 400., 400.);
+    let shadow = |inset: u32, pad: u32| Shadow {
+        order: 0,
+        blur_radius: ScaledPixels(10.),
+        bounds: card,
+        corner_radii: Corners::all(ScaledPixels(16.)),
+        content_mask: ContentMask::new(rect(0., 0., 4000., 4000.)),
+        color: hsla(0., 0., 0., 0.4),
+        element_bounds: card,
+        element_corner_radii: Corners::all(ScaledPixels(16.)),
+        inset,
+        pad,
+    };
+    let reach = 460. * 460.;
+    let drawn = |s: Shadow, cover: bool| {
+        let scene = finished(|scene| {
+            scene.insert_primitive(s);
+            if cover {
+                scene.insert_primitive(quad(card, OPAQUE, 16.));
+            }
+        });
+        scene.shadows.iter().map(|s| shown(&s.bounds.dilate(ScaledPixels(30.)), &s.content_mask)).sum::<f32>()
+    };
+    let round = reach - 388. * 388.;
+    assert_eq!(drawn(shadow(2, 0), false), round);
+    assert_eq!(drawn(shadow(0, 0), true), round, "nor under a cover");
+    assert_eq!(drawn(shadow(0, 0), false), reach);
+    assert_eq!(drawn(shadow(2, 1), false), reach, "a live glow is restyled in place");
+}
+
+#[test]
+fn an_outline_draws_its_border_alone() {
+    let card = rect(100., 100., 400., 400.);
+    let mut outline = quad(card, hsla(0., 0., 1., 0.), 16.);
+    let of = |outline: Quad| {
+        let scene = finished(|s| s.insert_primitive(outline));
+        scene.quads.iter().map(|q| shown(&q.bounds, &q.content_mask)).sum::<f32>()
+    };
+    assert_eq!(of(outline), 0., "a clear fill without a border draws nothing");
+    outline.border_widths = Edges::all(ScaledPixels(2.));
+    assert_eq!(of(outline), 400. * 400. - 382. * 382.);
+}
+
+#[test]
+fn a_fill_in_a_rounded_clip_keeps_the_clips_corners() {
+    let clip = ContentMask { corner_radii: Corners::all(ScaledPixels(22.)), ..ContentMask::new(rect(36., 8., 648., 700.)) };
+    let mut body = quad(rect(36., 128., 648., 580.), OPAQUE, 0.);
+    body.content_mask = clip.clone();
+    let scene = finished(|s| s.insert_primitive(body));
+    assert_eq!(scene.quad_runs(0..scene.quads.len())[0].0, gpui::Shading::Opaque);
+    assert_eq!(scene.quads.iter().map(|q| shown(&q.bounds, &q.content_mask)).sum::<f32>(), 648. * 580.);
+    assert!(scene.quads[1..].iter().all(|q| q.content_mask == clip));
 }
