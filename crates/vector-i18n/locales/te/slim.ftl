@@ -2,11 +2,11 @@
 
 slim-filter-all = అన్నీ
 slim-filter-communities = కమ్యూనిటీలు
-slim-add-friend = స్నేహితుడిని జోడించండి
+slim-add-friend = ఫ్రెండ్‌ను జోడించండి
 slim-bookmark = బుక్‌మార్క్
 slim-search = వెతకండి...
 slim-switch-profile = ప్రొఫైల్ మార్చండి
-slim-clear-search = శోధనను తొలగించండి
+slim-clear-search = సెర్చ్ తీసేయండి
 slim-scan = QR కోడ్‌ను స్కాన్ చేయండి
 slim-new = కొత్త
 slim-back = వెనక్కి
@@ -15,13 +15,13 @@ slim-show-communities = కమ్యూనిటీలను చూపండి
 slim-communities-empty = మీరు చేరిన కమ్యూనిటీలు ఇక్కడ ఉంటాయి.
 
 slim-invite = ఆహ్వానించండి
-slim-moderate = మోడరేట్ చేయండి
+slim-moderate = మోడరేషన్
 slim-raid-flagged = { $count ->
-    [one] { $count } ఖాతా రైడ్‌గా గుర్తించబడింది
-   *[other] { $count } ఖాతాలు రైడ్‌గా గుర్తించబడ్డాయి
+    [one] రైడ్ అనిపిస్తున్న { $count } ఖాతా
+   *[other] రైడ్ అనిపిస్తున్న { $count } ఖాతాలు
 }
-slim-leave = వదిలివేయండి
-slim-muted = మ్యూట్ చేయబడింది
-slim-notify = నోటిఫై
-slim-settings-danger = తిరిగి మార్చలేని చర్యలు
-slim-settings-update-pending = అప్‌డేట్ పెండింగ్‌లో ఉంది
+slim-leave = బయటకు రండి
+slim-muted = మ్యూట్ అయింది
+slim-notify = నోటిఫికేషన్ పంపండి
+slim-settings-danger = వెనక్కి తీసుకోలేనివి
+slim-settings-update-pending = అప్‌డేట్ సిద్ధంగా ఉంది

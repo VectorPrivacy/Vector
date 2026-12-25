@@ -1,126 +1,221 @@
+### sr: machine-drafted, awaiting review by native speakers.
+
 channel-editor-page-overview = Преглед
+
 channel-editor-page-permissions = Дозволе
 
 channel-editor-section-name = Назив
-    .keys = назив име преименуј наслов name rename title
+    .keys = назив име преименуј наслов
+
 channel-editor-section-topic = Тема
-    .keys = тема опис о томе topic description about
+    .keys = тема опис о каналу topic
+
 channel-editor-section-view = Отвара се као
-    .keys = приказ текст глас отвара view text voice opens
+    .keys = приказ текст глас отвара се
+
 channel-editor-section-private = Приватност
-    .keys = приватно приватност јавно скривено кључ private privacy public hidden key
+    .keys = приватно приватност јавно скривено кључ
+
 channel-editor-section-timer = Тајмер самоуништења
-    .keys = тајмер самоуништење нестајање истек истиче брисање self destruct timer disappearing expire expiry ephemeral delete
-channel-editor-section-sync = Усклађивање са категоријом
-    .keys = усклади синхронизуј категорија наслеђује sync category inherit
+    .keys = самоуништење тајмер нестајуће поруке истек истиче брисање
+
+channel-editor-section-forum = Форум
+    .keys = форум ознаке објаве сортирање редослед закључавање неактивност нити
+
+channel-editor-section-sync = Усклађеност са категоријом
+    .keys = усклади синхронизација категорија наследи
+
 channel-editor-section-lock = Закључавање
-    .keys = закључај закључавање закључано спам само за читање обавештења lock lockdown locked spam read only announcements
+    .keys = закључај закључавање закључано спам само за читање најаве lockdown
+
 channel-editor-section-targets = Улоге и чланови
-    .keys = улоге чланови сви преписивање ко roles members everyone overwrite who
+    .keys = улоге чланови сви everyone дозволе ко
+
 channel-editor-section-perm-channel = Канал
-    .keys = видети слање нити прилози датотеке реакције историја управљање порукама скривање view send threads attach files reactions history manage messages hide
+    .keys = преглед слање нити прилагање фајлови реакције историја управљање поруке сакриј
+
 channel-editor-section-perm-voice = Глас
-    .keys = повежи говори видео приоритет утишај заглуши премести ућуткај connect speak video priority mute deafen move timeout
+    .keys = улазак повезивање говор видео приоритет микрофон звук премештање ућуткавање mute deafen timeout
 
 channel-editor-perm-view = Преглед канала
-    .desc = Види канал и чита га. Кључ приватног канала прати ово.
+    .desc = Види канал и може да га чита. Од овога зависи и ко добија кључ приватног канала.
+
 channel-editor-perm-send = Слање порука
-    .desc = Објављује овде. Ако је нема за @everyone, могу да објављују само они које дозволиш.
+    .desc = Може да пише овде. Ако @everyone нема ову дозволу, пишу само они којима то дозволиш.
+
 channel-editor-perm-threads = Слање у нитима
-    .desc = Одговара унутар нити.
-channel-editor-perm-attach = Прилагање датотека
-    .desc = Дели слике, видео снимке и датотеке.
+    .desc = Може да одговара унутар нити.
+
+channel-editor-perm-attach = Прилагање фајлова
+    .desc = Може да дели слике, видео-снимке и фајлове.
+
 channel-editor-perm-react = Додавање реакција
-    .desc = Реагује на поруке.
+    .desc = Може да реагује на поруке.
+
 channel-editor-perm-history = Читање историје порука
-    .desc = Чита шта је речено пре него што је могао да види канал.
+    .desc = Може да чита и поруке послате пре добијања приступа каналу.
+
 channel-editor-perm-manage = Управљање порукама
-    .desc = Овде скрива поруке чланова испод себе.
-channel-editor-perm-connect = Повезивање
-    .desc = Придружује се позиву канала.
+    .desc = Може овде да сакрије поруке чланова са нижом улогом.
+
+channel-editor-perm-manage-threads = Управљање нитима
+    .desc = Може да закључава објаве и да мења наслов и ознаке сваке објаве.
+
+channel-editor-perm-connect = Улазак у позиве
+    .desc = Може да уђе у позив у каналу.
+
 channel-editor-perm-speak = Говор
-    .desc = Бити чуо у позиву.
+    .desc = Може да говори у позиву.
+
 channel-editor-perm-video = Видео
-    .desc = Дели камеру или екран.
-channel-editor-perm-priority = Приоритетни говорник
-    .desc = Утишава остале док говори.
-channel-editor-perm-mute = Утишавање чланова
-    .desc = Утишава остале у позиву.
-channel-editor-perm-deafen = Глушење чланова
-    .desc = Спречава остале да чују позив.
+    .desc = Може да дели камеру или екран.
+
+channel-editor-perm-priority = Приоритет у говору
+    .desc = Док говори, остали се утишавају.
+
+channel-editor-perm-mute = Искључивање микрофона члановима
+    .desc = Може другима у позиву да искључи микрофон.
+
+channel-editor-perm-deafen = Искључивање звука члановима
+    .desc = Може другима да искључи звук, па не чују позив.
+
 channel-editor-perm-move = Премештање чланова
-    .desc = Премешта остале између позива.
+    .desc = Може да премешта друге из позива у позив.
+
 channel-editor-perm-timeout = Ућуткавање чланова
-    .desc = Овде ућуткује чланове испод себе.
-channel-editor-perm-closed = Приватни канал је отворен само за улоге и чланове које дозволиш.
+    .desc = Може овде привремено да ућутка чланове са нижом улогом.
+
+channel-editor-perm-closed = Приватни канал виде само улоге и чланови којима то дозволиш.
 
 channel-editor-view-chat = Текст
-    .desc = Поруке на првом месту.
+    .desc = Поруке су у првом плану.
+
 channel-editor-view-voice = Глас
-    .desc = Отвара свој позив, са ћаскањем поред.
+    .desc = Отвара позив, а ћаскање је поред њега.
+
+channel-editor-view-forum = Форум
+    .desc = Објаве са насловом, свака са својим коментарима.
+
 channel-editor-category-name = Назив категорије
+
 channel-editor-channel-name = Назив канала
-channel-editor-topic-hint = Чему овај канал служи
-channel-editor-timer-lede = Нове поруке овде бришу се за све након овог времена, на сваком уређају и на релејима. Чланови могу да изаберу краћи тајмер за своје поруке. Промене важе само за нове поруке.
-channel-editor-timer-lede-category = Нове поруке у каналима ове категорије бришу се за све након овог времена, осим ако канал не постави своје.
+
+channel-editor-topic-hint = Чему служи овај канал
+
+channel-editor-timer-lede = Нове поруке у овом каналу бришу се за све после овог времена, на свим уређајима и релејима. Чланови за своје поруке могу да изаберу краћи тајмер. Измене важе само за нове поруке.
+
+channel-editor-timer-lede-category = Нове поруке у каналима ове категорије бришу се за све после овог времена, осим ако канал има свој тајмер.
+
 channel-editor-timer-inherit = Категорија ({ $duration })
+
 channel-editor-timer-inherit-off = Категорија (искључено)
+
 channel-editor-timer-off = Искључено
-channel-editor-opens-as-lede = Како клијент члана отвара канал. Ово не мења ко шта може да ради.
+
+channel-editor-opens-as-lede = Како се канал отвара у апликацији код чланова. На дозволе то не утиче.
+
 channel-editor-private = Приватни канал
-channel-editor-private-voice = Придружити се могу само чланови и улоге које пустиш.
-channel-editor-private-text = Видети га могу само чланови и улоге које пустиш.
+
+channel-editor-private-voice = Могу да уђу само чланови и улоге којима то дозволиш.
+
+channel-editor-private-text = Виде га само чланови и улоге којима то дозволиш.
 
 channel-editor-loading = Учитавање...
-channel-editor-needs-manage-roles = За промену ко овде шта може потребна је дозвола Управљање улогама.
-channel-editor-not-activated = Дозволе канала долазе са новим улогама. Пређи на њих у Подешавањима заједнице, под Улоге.
-channel-editor-synced = Овај канал прати дозволе своје категорије. Уреди их из категорије или прекини усклађивање да поставиш своје.
-channel-editor-synced-held = Овај канал прати дозволе своје категорије. Уреди их из категорије или прекини усклађивање да поставиш своје. Прекид би променио правила постављена изнад твојих улога, па то може само неко изнад тебе.
-channel-editor-own = Овај канал поставља своје дозволе.
-channel-editor-own-held = Овај канал поставља своје дозволе. Усклађивање би заменило правила постављена изнад твојих улога, па то може само неко изнад тебе.
+
+channel-editor-needs-manage-roles = За промену дозвола овде потребна је дозвола „Управљање улогама”.
+
+channel-editor-not-activated = Дозволе за канале стижу са новим улогама. Пређи на њих у подешавањима заједнице, под „Улоге”.
+
+channel-editor-synced = Овај канал прати дозволе своје категорије. Измени их у категорији или прекини усклађивање да канал добије своје.
+
+channel-editor-synced-held = Овај канал прати дозволе своје категорије. Измени их у категорији или прекини усклађивање да канал добије своје. Прекид би променио правила постављена изнад твојих улога, па то може само неко изнад тебе.
+
+channel-editor-own = Овај канал има своје дозволе.
+
+channel-editor-own-held = Овај канал има своје дозволе. Усклађивање би заменило правила постављена изнад твојих улога, па то може само неко изнад тебе.
+
 channel-editor-stop-sync = Прекини усклађивање
+
 channel-editor-sync = Усклади са категоријом
-channel-editor-locked = Закључано. Овде могу да пишу, реагују или се придружују позивима само улоге и чланови које дозволиш.
-channel-editor-lock-note = Само улоге и чланови које дозволиш могу да пишу, реагују или се придружују позивима, а оно што други шаљу не стиже до читалаца.
+
+channel-editor-locked = Закључано. Само улоге и чланови којима то дозволиш могу овде да пишу, реагују или улазе у позиве.
+
+channel-editor-lock-note = Само улоге и чланови којима то дозволиш могу да пишу, реагују или улазе у позиве. Ништа што пошаље неко други не стиже до читалаца.
+
 channel-editor-unlock = Откључај
+
 channel-editor-lock-category = Закључај категорију
+
 channel-editor-lock-channel = Закључај канал
+
 channel-editor-add = Додај
+
 channel-editor-no-rules = још нема правила
+
 channel-editor-cant-change = Не можеш да мењаш ова правила
+
 channel-editor-category-targets = Канали усклађени са овом категоријом прате ова правила.
-channel-editor-targets = Изабери за кога постављаш правила. Све што оставиш како јесте прати оно што имају у целој заједници.
+
+channel-editor-targets = Изабери коме постављаш правила. Све што не дираш остаје као у целој заједници.
+
 channel-editor-for = за { $target }
+
 channel-editor-roles = Улоге
+
 channel-editor-members = Чланови
-channel-editor-search-more = Претражи да нађеш осталих { $count }.
-channel-editor-no-match = Нико не одговара на „{ $query }“.
+
+channel-editor-search-more = Остале ћеш наћи претрагом ({ $count }).
+
+channel-editor-no-match = Нема никог за „{ $query }”.
+
 channel-editor-deleted-role = Обрисана улога
-channel-editor-why-support = Њена правила овде укључују дозволе које ти твоје улоге не дају, па их може мењати само неко изнад тебе.
-channel-editor-why-everyone = За промену @everyone овде потребна је дозвола Управљање улогама из једне од твојих улога.
-channel-editor-why-self = Ово су твоја сопствена правила овде, па их може мењати само неко изнад тебе.
-channel-editor-why-member = Овај члан има улогу једнаку твојој или вишу, па можеш да видиш његова правила овде, али не и да их мењаш.
-channel-editor-why-role = Ова улога је једнака твојој или виша, па можеш да видиш њена правила овде, али не и да их мењаш.
+
+channel-editor-why-support = Правила овде садрже дозволе које ти твоје улоге не дају, па може да их мења само неко изнад тебе.
+
+channel-editor-why-everyone = Дозволе за @everyone овде можеш да мењаш само ако једна од твојих улога има дозволу „Управљање улогама”.
+
+channel-editor-why-self = Ово су правила која овде важе за тебе, па може да их мења само неко изнад тебе.
+
+channel-editor-why-member = Улога овог члана је у рангу твоје или изнад ње, па правила овде можеш да видиш, али не и да мењаш.
+
+channel-editor-why-role = Ова улога је у рангу твоје или изнад ње, па њена правила овде можеш да видиш, али не и да мењаш.
 
 channel-editor-saving = Чување...
-channel-editor-save-first = Прво сачувај или ресетуј правила за { $target }
-channel-editor-save-first-unnamed = Прво сачувај или ресетуј правила за ову мету
-channel-editor-save-before-closing = Сачувај или ресетуј измене пре затварања
+
+channel-editor-save-first = Прво сачувај или поништи правила за { $target }
+
+channel-editor-save-first-unnamed = Прво сачувај или поништи ова правила
+
+channel-editor-save-before-closing = Сачувај или поништи измене пре затварања
+
 channel-editor-unsaved = Имаш несачуване измене
-channel-editor-reset = Ресетуј
+
+channel-editor-reset = Поништи
+
 channel-editor-save = Сачувај измене
+
 channel-editor-category = Категорија
+
 channel-editor-channel = Канал
+
 channel-editor-delete-category = Обриши категорију
+
 channel-editor-delete-channel = Обриши канал
 
 channel-editor-topic-placeholder = Приказује се на врху канала
-channel-editor-find-target = Нађи улогу или члана
+
+channel-editor-find-target = Пронађи улогу или члана
 
 channel-editor-delete-category-title = Брисање категорије
+
 channel-editor-delete-channel-title = Брисање канала
-channel-editor-delete-category-text = Обрисати <b>{ $name }</b>? Њени канали остају, без категорије.
-channel-editor-delete-text-channel-text = Обрисати <b>#{ $name }</b>? Брише се за све, са свим порукама и датотекама.
-channel-editor-delete-voice-channel-text = Обрисати <b>{ $name }</b>? Брише се за све, са свим порукама и датотекама.
-channel-editor-delete-category-failed = Категорија није могла да се обрише
-channel-editor-delete-channel-failed = Канал није могао да се обрише
+
+channel-editor-delete-category-text = Обрисати <b>{ $name }</b>? Канали остају, али без категорије.
+
+channel-editor-delete-text-channel-text = Обрисати <b>#{ $name }</b>? Канал се брише за све, заједно са порукама и фајловима.
+
+channel-editor-delete-voice-channel-text = Обрисати <b>{ $name }</b>? Канал се брише за све, заједно са порукама и фајловима.
+
+channel-editor-delete-category-failed = Категорија није обрисана
+
+channel-editor-delete-channel-failed = Канал није обрисан

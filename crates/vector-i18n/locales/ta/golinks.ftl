@@ -1,17 +1,17 @@
 ### ta: machine-drafted, awaiting review by native speakers.
 
-golink-broken = உடைந்த இணைப்பு
-golink-broken-tip = இந்த இணைப்பு உடைந்துள்ளது அல்லது முழுமையற்றது
-golink-unknown-community = அறியப்படாத சமூகம்
-golink-unknown-community-tip = நீங்கள் இல்லாத ஒரு சமூகம்
-golink-unknown-channel = அறியப்படாத சேனல்
-golink-unknown-channel-tip = உங்களுக்குக் கிடைக்காத ஒரு சேனல்
+golink-broken = தவறான லிங்க்
+golink-broken-tip = இந்த லிங்க் தவறானது அல்லது முழுமையாக இல்லை
+golink-unknown-community = தெரியாத சமூகம்
+golink-unknown-community-tip = நீங்கள் சேராத சமூகம்
+golink-unknown-channel = தெரியாத சேனல்
+golink-unknown-channel-tip = நீங்கள் பார்க்க முடியாத சேனல்
 golink-channel = சேனல்
-golink-private-channel-tip = { $name }-இல் உள்ள தனிப்பட்ட சேனல்
+golink-private-channel-tip = { $name } சமூகத்தில் ஒரு தனிப்பட்ட சேனல்
 golink-deleted = நீக்கப்பட்டது
-golink-deleted-message = நீக்கப்பட்ட செய்தி
-golink-not-here-yet = இன்னும் இந்தச் சாதனத்தில் இல்லை
-golink-message = செய்தி
-golink-message-in-tip = { $name } சமூகத்தின் { $room }-இல் உள்ள செய்தி
-golink-room-in-tip = { $name } சமூகத்தின் { $room }
-golink-message-with-tip = { $name } உடனான செய்தி
+golink-deleted-message = நீக்கப்பட்ட மெசேஜ்
+golink-not-here-yet = இந்தச் சாதனத்தில் இன்னும் இல்லை
+golink-message = மெசேஜ்
+golink-message-in-tip = { $name } சமூகத்தில் { $room }-இல் உள்ள மெசேஜ்
+golink-room-in-tip = { $name } சமூகத்தில் { $room }
+golink-message-with-tip = { $name } உடனான சாட்டில் உள்ள மெசேஜ்
