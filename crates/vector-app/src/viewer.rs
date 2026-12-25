@@ -248,6 +248,8 @@ pub struct Viewer {
     drag: Option<Point<f32>>,
     /// Where a pinch's fingers last met.
     pinch_at: Option<Point<f32>>,
+    /// Where a panning finger last was.
+    pan_at: Option<Point<f32>>,
     /// Backdrop press: where it began, and whether it has become a drag.
     press: Option<(Point<f32>, bool)>,
     opened: Instant,
@@ -397,6 +399,7 @@ impl Viewer {
             area: Bounds::default(),
             drag: None,
             pinch_at: None,
+            pan_at: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: Some(Instant::now()),
@@ -445,6 +448,7 @@ impl Viewer {
             area: Bounds::default(),
             drag: None,
             pinch_at: None,
+            pan_at: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: None,
@@ -751,12 +755,24 @@ impl Viewer {
         )
     }
 
-    fn wheel(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, e: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
         // A finger drags the picture; only a wheel or trackpad zooms by scrolling.
         if e.source == ScrollSource::Touch {
+            if e.touch_phase == TouchPhase::Started {
+                self.pan_at = Some(self.local(e.position));
+            }
+            // A scroll step holds to one axis, so a picture follows the finger itself; the
+            // fling after it lifts has only the steps.
+            let step = e.delta.pixel_delta(px(16.));
+            let mut d = point(f32::from(step.x), f32::from(step.y));
+            if let Some(finger) = window.touch_position() {
+                let finger = self.local(finger);
+                if let Some(last) = self.pan_at.replace(finger) {
+                    d = point(finger.x - last.x, finger.y - last.y);
+                }
+            }
             if self.scale > 1. {
-                let d = e.delta.pixel_delta(px(16.));
-                self.t = point(self.t.x + f32::from(d.x), self.t.y + f32::from(d.y));
+                self.t = point(self.t.x + d.x, self.t.y + d.y);
                 self.clamp();
                 cx.notify();
             }
@@ -1168,9 +1184,9 @@ impl Render for Viewer {
                 }
                 cx.stop_propagation();
             }))
-            .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| {
+            .on_scroll(cx.listener(|v, e: &ScrollEvent, window, cx| {
                 cx.stop_propagation();
-                v.wheel(e, cx)
+                v.wheel(e, window, cx)
             }))
             .on_pinch(cx.listener(|v, e: &PinchEvent, _, cx| {
                 cx.stop_propagation();
