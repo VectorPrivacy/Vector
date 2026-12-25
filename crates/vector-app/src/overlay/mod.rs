@@ -491,9 +491,10 @@ pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
 
 /// Every overlay that is up draws again: something it reads from the app changed.
 pub fn refresh_all(cx: &mut App) {
-    let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
-    for o in live {
-        let _ = o.update(cx, |_, cx| cx.notify());
+    // By id: one of them may be what made the change, and is being updated.
+    let live: Vec<_> = LIVE.with(|l| l.borrow().iter().map(|o| o.entity_id()).collect());
+    for id in live {
+        cx.notify(id);
     }
 }
 
