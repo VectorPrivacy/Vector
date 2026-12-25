@@ -3,10 +3,11 @@
 
 use nostr_sdk::prelude::*;
 
-/// First byte of a packed wrap. A body stored as JSON starts with `{`.
-const PACKED: u8 = 1;
+/// What a packed wrap starts with, long enough that a body that failed to decrypt never does. One
+/// stored as JSON starts with `{`.
+const PACKED: [u8; 4] = [1, b'c', b'w', 1];
 /// [`PACKED`], created_at, kind, id, author, signature, how the content is kept, tags length.
-const HEAD: usize = 1 + 8 + 2 + 32 + 32 + 64 + 1 + 4;
+const HEAD: usize = 4 + 8 + 2 + 32 + 32 + 64 + 1 + 4;
 const CONTENT_TEXT: u8 = 0;
 const CONTENT_BASE64: u8 = 1;
 
@@ -21,7 +22,7 @@ pub(crate) fn pack_wrap(wrap: &Event) -> Vec<u8> {
         None => (CONTENT_TEXT, wrap.content.as_bytes()),
     };
     let mut out = Vec::with_capacity(HEAD + tags.len() + content.len());
-    out.push(PACKED);
+    out.extend_from_slice(&PACKED);
     out.extend_from_slice(&wrap.created_at.as_secs().to_le_bytes());
     out.extend_from_slice(&wrap.kind.as_u16().to_le_bytes());
     out.extend_from_slice(wrap.id.as_bytes());
@@ -40,16 +41,16 @@ pub(crate) fn pack_wrap(wrap: &Event) -> Vec<u8> {
 /// The wrap a stored body holds, in either form. `Err` when the bytes are neither: a body that
 /// did not decrypt.
 pub(crate) fn unpack_wrap(body: &[u8]) -> Result<Option<Event>, String> {
-    match body.first() {
-        Some(&PACKED) => Ok(unpack(body)),
-        Some(b'{') => Ok(std::str::from_utf8(body).ok().and_then(|json| crate::event_json::event(json).ok())),
+    match body {
+        _ if body.starts_with(&PACKED) => Ok(unpack(body)),
+        [b'{', ..] => Ok(std::str::from_utf8(body).ok().and_then(|json| crate::event_json::event(json).ok())),
         _ => Err("a wrap held did not decrypt".into()),
     }
 }
 
 fn unpack(body: &[u8]) -> Option<Event> {
     let (head, rest) = body.split_at_checked(HEAD)?;
-    let mut at = 1;
+    let mut at = PACKED.len();
     let mut take = |n: usize| {
         at += n;
         &head[at - n..at]
@@ -123,7 +124,7 @@ fn pack_stored_wraps() -> Result<(), String> {
                 }
                 let Ok(Some(wrap)) = unpack_wrap(&body) else { continue };
                 let small = pack_wrap(&wrap);
-                if small.first() == Some(&PACKED) && small.len() < body.len() {
+                if small.starts_with(&PACKED) && small.len() < body.len() {
                     write.execute(rusqlite::params![row, sealer.seal_blob(&small)?]).map_err(|e| format!("pack wraps: {e}"))?;
                     packed += 1;
                 }
@@ -159,10 +160,6 @@ pub(super) fn owe_rebuild(conn: &rusqlite::Connection) -> Result<(), String> {
 /// Rebuild the file without its empty space, once owed or once empty pages are a quarter of it.
 /// Never needed to go on: SQLite reuses them, so any failure waits for a later login.
 fn reclaim() -> Result<(), String> {
-    // The web's file is mirrored elsewhere, whole or by page: it reuses its pages instead.
-    if cfg!(target_arch = "wasm32") {
-        return Ok(());
-    }
     let conn = super::get_write_connection_guard_static()?;
     let number = |pragma: &str| conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get::<_, i64>(0)).map_err(|e| format!("reclaim: {e}"));
     let (pages, empty, size) = (number("page_count")?, number("freelist_count")?, number("page_size")?);
@@ -195,7 +192,14 @@ fn reclaim() -> Result<(), String> {
 /// `VACUUM`'s copy of the whole among them, in memory.
 const ANDROID_REBUILD_BYTES: i64 = 96 << 20;
 
+/// The web's file is mirrored elsewhere, whole or by page: it reuses its pages instead.
+#[cfg(target_arch = "wasm32")]
+fn can_vacuum(_: &rusqlite::Connection, _: i64) -> bool {
+    false
+}
+
 /// Whether this device has the room to rebuild `bytes` of database.
+#[cfg(not(target_arch = "wasm32"))]
 fn can_vacuum(conn: &rusqlite::Connection, bytes: i64) -> bool {
     if cfg!(target_os = "android") && bytes > ANDROID_REBUILD_BYTES {
         return false;
@@ -237,7 +241,7 @@ mod tests {
         ] {
             let wrap = wrap(content, tags);
             let body = pack_wrap(&wrap);
-            assert_eq!(body[0], PACKED);
+            assert!(body.starts_with(&PACKED));
             let back = unpack_wrap(&body).unwrap().unwrap();
             assert_eq!(back.as_json(), wrap.as_json());
             assert!(back.verify().is_ok());
@@ -251,8 +255,9 @@ mod tests {
     fn a_body_that_is_neither_form_is_an_error_and_a_cut_one_is_no_event() {
         assert!(unpack_wrap(&[]).is_err());
         assert!(unpack_wrap(&[0x9c; 40]).is_err());
+        assert!(unpack_wrap(&[1; 400]).is_err(), "the first byte alone is chance");
         let body = pack_wrap(&wrap("QUJD", vec![]));
-        for cut in [1, HEAD - 1, HEAD, HEAD + 1] {
+        for cut in [PACKED.len(), HEAD - 1, HEAD, HEAD + 1] {
             assert_eq!(unpack_wrap(&body[..cut]).unwrap(), None);
         }
     }
@@ -291,7 +296,7 @@ mod tests {
         assert!(size() * 5 < before * 4, "{before} -> {}", size());
         assert_eq!(held(), json);
         let packed = crate::db::community::control_wrap_page("c", &[1; 32], None, 1000).unwrap();
-        assert!(packed.iter().all(|(_, _, body)| body[0] == PACKED));
+        assert!(packed.iter().all(|(_, _, body)| body.starts_with(&PACKED)));
         let on_disk: Vec<u8> = crate::db::get_db_connection_guard_static().unwrap().query_row("SELECT wrap FROM community_control_wraps LIMIT 1", [], |r| r.get(0)).unwrap();
         assert!(!packed.iter().any(|(_, _, body)| *body == on_disk), "sealed on disk");
         assert_eq!(crate::db::get_sql_setting(PACKED_KEY.into()).unwrap().as_deref(), Some("1"));
