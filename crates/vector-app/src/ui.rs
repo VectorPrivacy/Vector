@@ -9444,7 +9444,7 @@ impl VectorApp {
                     })
                     .when(self.settings.is_none() && self.nexus.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
-                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, cx)))
+                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, window, cx)))
                     })
                     .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
