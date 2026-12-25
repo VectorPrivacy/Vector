@@ -4,6 +4,7 @@ use std::ffi::c_void;
 use std::ptr::null_mut;
 use std::time::{Duration, Instant};
 
+use vector_ai::q4::Kernel;
 use whisper_rs_sys as g;
 
 fn best(mut f: impl FnMut()) -> Duration {
@@ -72,8 +73,10 @@ unsafe fn run(cols: usize, rows: usize, n: usize, threads: usize) {
         let mut want = vec![0f32; rows * n];
         g::ggml_backend_tensor_get(out, want.as_mut_ptr().cast(), 0, want.len() * 4);
 
-        let ours = if vector_ai::q4::supported() {
-            let m = vector_ai::q4::Matrix::pack(&q4, cols, rows).unwrap();
+        let ms = |d: Duration| d.as_secs_f64() * 1e3;
+        print!("{cols}x{rows} n={n} threads={threads}: ggml {:.3} ms", ms(theirs));
+        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
+            let m = vector_ai::q4::Matrix::pack(&q4, cols, rows).unwrap().using(kernel).unwrap();
             let pool = vector_ai::pool::Pool::new(threads);
             let mut got = vec![0f32; rows * n];
             let mut q = vector_ai::q4::Vectors::default();
@@ -89,15 +92,9 @@ unsafe fn run(cols: usize, rows: usize, n: usize, threads: usize) {
             });
             let worst = want.iter().zip(&got).map(|(a, b)| (a - b).abs()).fold(0f32, f32::max);
             let scale = want.iter().map(|a| a.abs()).fold(0f32, f32::max);
-            Some((took, worst / scale))
-        } else {
-            None
-        };
-        let ms = |d: Duration| d.as_secs_f64() * 1e3;
-        match ours {
-            Some((t, off)) => println!("{cols}x{rows} n={n} threads={threads}: ggml {:.3} ms, vector-ai {:.3} ms ({:.2}x), differ {off:.1e}", ms(theirs), ms(t), ms(theirs) / ms(t)),
-            None => println!("{cols}x{rows} n={n} threads={threads}: ggml {:.3} ms", ms(theirs)),
+            print!(", {kernel:?} {:.3} ms ({:.2}x, differ {:.1e})", ms(took), ms(theirs) / ms(took), worst / scale);
         }
+        println!();
         g::ggml_gallocr_free(galloc);
         g::ggml_backend_buffer_free(wbuf);
         g::ggml_backend_buffer_free(ibuf);

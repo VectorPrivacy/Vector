@@ -2,23 +2,23 @@
 
 chats-archived = ఆర్కైవ్ చేసిన చాట్‌లు
 
-chats-mark-read = చదివినట్లు గుర్తించండి
-chats-mark-unread = చదవనట్లు గుర్తించండి
+chats-mark-read = చదివినట్లు మార్క్ చేయండి
+chats-mark-unread = చదవనట్లు మార్క్ చేయండి
 chats-pin = పిన్ చేయండి
-chats-unpin = పిన్ తొలగించండి
+chats-unpin = అన్‌పిన్ చేయండి
 chats-archive = ఆర్కైవ్ చేయండి
 chats-unarchive = ఆర్కైవ్ నుండి తీయండి
-chats-block = బ్లాక్
-chats-mark-all-read = అన్నీ చదివినట్లు గుర్తించండి
+chats-block = బ్లాక్ చేయండి
+chats-mark-all-read = అన్నీ చదివినట్లు మార్క్ చేయండి
 
-chats-unarchived = చాట్ ఆర్కైవ్ నుండి తీయబడింది
-chats-archived-toast = చాట్ ఆర్కైవ్ అయింది
-chats-archived-hint = చాట్ ఆర్కైవ్ అయింది. దాన్ని కనుగొనడానికి మీ చాట్‌ల జాబితా పైకి లాగండి లేదా స్క్రోల్ చేయండి.
+chats-unarchived = చాట్‌ను ఆర్కైవ్ నుండి తీశారు
+chats-archived-toast = చాట్‌ను ఆర్కైవ్ చేశారు
+chats-archived-hint = చాట్‌ను ఆర్కైవ్ చేశారు. మళ్లీ చూడాలంటే చాట్‌ల లిస్ట్‌ను పై నుండి ఇంకా కిందకు లాగండి లేదా స్క్రోల్ చేయండి.
 
-chats-preview-start = సంభాషణ ప్రారంభించండి
-chats-preview-empty = ఇంకా సందేశాలు లేవు
+chats-preview-start = చాటింగ్ మొదలుపెట్టండి
+chats-preview-empty = ఇంకా మెసేజ్‌లు లేవు
 chats-preview-members = { $count ->
-    [one] { $count } సభ్యుడు
+    [one] { $count } సభ్యులు
    *[other] { $count } సభ్యులు
 }
 chats-preview-file = ఫైల్ పంపారు
@@ -36,26 +36,26 @@ ago-weeks = { $count }వా
 ago-months = { $count }నె
 ago-years = { $count }సం
 
-rail-messages = సందేశాలు
-rail-new-messages = కొత్త సందేశాలు
+rail-messages = మెసేజ్‌లు
+rail-new-messages = కొత్త మెసేజ్‌లు
 rail-communities = కమ్యూనిటీలు
-rail-create-community = కమ్యూనిటీ సృష్టించండి
-rail-expand = సైడ్‌బార్‌ను విస్తరించండి
-rail-collapse-tip = సైడ్‌బార్‌ను కుదించండి
-rail-collapse = కుదించండి
-rail-set-status = స్టేటస్ సెట్ చేయండి
+rail-create-community = కమ్యూనిటీ క్రియేట్ చేయండి
+rail-expand = సైడ్‌బార్‌ను పెద్దది చేయండి
+rail-collapse-tip = సైడ్‌బార్‌ను చిన్నది చేయండి
+rail-collapse = చిన్నది చేయండి
+rail-set-status = స్టేటస్ పెట్టండి
 rail-switch-account = ఖాతా మార్చండి
 
 chats-title = చాట్‌లు
-chats-new-tip = కొత్త సందేశం లేదా కమ్యూనిటీ
-chats-new-message = కొత్త సందేశం
+chats-new-tip = కొత్త మెసేజ్ లేదా కమ్యూనిటీ
+chats-new-message = కొత్త మెసేజ్
 chats-new-community = కొత్త కమ్యూనిటీ
-chats-tab-messages = సందేశాలు
-chats-tab-requests = అభ్యర్థనలు
-chats-requests-empty = మీకు సందేశం పంపే కొత్త వ్యక్తులు ఇక్కడ కనిపిస్తారు.
-chats-get-started = ప్రారంభించండి
-chats-get-started-text = మీ మొదటి ప్రైవేట్ చాట్‌ను సృష్టించండి.
+chats-tab-messages = మెసేజ్‌లు
+chats-tab-requests = రిక్వెస్ట్‌లు
+chats-requests-empty = కొత్తవారు మీకు మెసేజ్ పంపితే ఇక్కడ కనిపిస్తారు.
+chats-get-started = మొదలుపెట్టండి
+chats-get-started-text = మీ మొదటి ప్రైవేట్ చాట్ మొదలుపెట్టండి.
 
-welcome-pick = ప్రారంభించడానికి ఒక సంభాషణను ఎంచుకోండి
-welcome-title = Vector కు స్వాగతం!
-badge-unread = చదవని సందేశాలు
+welcome-pick = మొదలుపెట్టడానికి ఒక చాట్‌ను ఎంచుకోండి
+welcome-title = Vectorకు స్వాగతం!
+badge-unread = చదవని మెసేజ్‌లు

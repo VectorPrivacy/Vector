@@ -2,80 +2,80 @@
 
 ## Sensitivity
 
-policies-relaxed = సడలించినది
-    .desc = ఏదైనా చెప్పే ముందు ఒకే సందేశంలో రెండు హిట్‌లు, తక్కువ నమ్మకంతో.
-policies-balanced = సమతుల్యం
-    .desc = ఒక్క హిట్ చాలు, ఈ టెంప్లేట్ సొంత నమ్మకంతో.
+policies-relaxed = తేలిక
+    .desc = ఒకే మెసేజ్‌లో రెండు హిట్‌లు ఉంటేనే చెబుతుంది, నమ్మకం తక్కువగా లెక్కిస్తుంది.
+policies-balanced = మధ్యస్థం
+    .desc = ఒక్క హిట్ చాలు, నమ్మకం టెంప్లేట్‌లో ఉన్నట్లే.
 policies-strict = కఠినం
-    .desc = ఒక్క హిట్ చాలు, ఎక్కువ నమ్మకంతో.
-policies-sensitivity = సున్నితత్వం
-policies-sensitivity-intro = ఒక నియమం ప్రేరేపించబడటానికి ఎంత అవసరమో, ఫలితంపై ఎంత నమ్మకమో సున్నితత్వం నిర్ణయిస్తుంది.
-policies-sensitivity-relaxed = సడలించినది: ఒకే సందేశంలో రెండు హిట్‌లు, తక్కువ నమ్మకంతో.
-policies-sensitivity-balanced = సమతుల్యం: ఒక హిట్, టెంప్లేట్ సొంత నమ్మకంతో.
-policies-sensitivity-strict = కఠినం: ఒక హిట్, ఎక్కువ నమ్మకంతో.
+    .desc = ఒక్క హిట్ చాలు, నమ్మకం ఎక్కువగా లెక్కిస్తుంది.
+policies-sensitivity = ఎంత కఠినంగా
+policies-sensitivity-intro = షరతు ఎప్పుడు పట్టుకోవాలో, ఫలితాన్ని ఎంత నమ్మవచ్చో ఇది నిర్ణయిస్తుంది.
+policies-sensitivity-relaxed = తేలిక: ఒకే మెసేజ్‌లో రెండు హిట్‌లు కావాలి, నమ్మకం తక్కువ.
+policies-sensitivity-balanced = మధ్యస్థం: ఒక హిట్ చాలు, నమ్మకం టెంప్లేట్‌లో ఉన్నట్లే.
+policies-sensitivity-strict = కఠినం: ఒక హిట్ చాలు, నమ్మకం ఎక్కువ.
 
 ## Why a policy can't be previewed yet
 
-policies-not-ready = ఈ విధానం ఇంకా సిద్ధంగా లేదు.
-policies-no-rules = ప్రివ్యూ చేసే ముందు కనీసం ఒక నియమాన్ని జోడించండి.
-policies-no-domains = మీ నియమాలలో ఒకదానిలో డొమైన్‌లు లేవు.
-policies-no-words = మీ నియమాలలో ఒకదానిలో పదాలు లేవు.
-policies-invalid = ఈ విధానం చెల్లదు.
-policies-save-failed = విధానాన్ని సేవ్ చేయలేకపోయాము
+policies-not-ready = ఈ నియమం ఇంకా సిద్ధంగా లేదు.
+policies-no-rules = ప్రివ్యూ చూసే ముందు కనీసం ఒక షరతు జోడించండి.
+policies-no-domains = మీ షరతులలో ఒకదానిలో డొమైన్‌లు లేవు.
+policies-no-words = మీ షరతులలో ఒకదానిలో పదాలు లేవు.
+policies-invalid = ఈ నియమం సరైనది కాదు.
+policies-save-failed = నియమాన్ని సేవ్ చేయలేకపోయాం
 
 ## The policy list
 
 policies-builtin = Vector డిఫాల్ట్‌లు
-policies-builtin-running = రైడ్ తరంగాల కోసం గమనిస్తోంది · నడుస్తోంది
-policies-builtin-replaced = దిగువన ఉన్న మీ సొంత వెర్షన్‌తో భర్తీ చేయబడింది.
-policies-inspect = నియమాలను చూడండి
+policies-builtin-running = రైడ్‌ల కోసం గమనిస్తోంది · ఆన్‌లో ఉంది
+policies-builtin-replaced = కింద ఉన్న మీ సొంత వెర్షన్ దీని బదులు పనిచేస్తోంది.
+policies-inspect = షరతులు చూడండి
 policies-active = { $count ->
-    [one] { $count } నియమం · క్రియాశీలం
-   *[other] { $count } నియమాలు · క్రియాశీలం
+    [one] { $count } షరతు · ఆన్‌లో ఉంది
+   *[other] { $count } షరతులు · ఆన్‌లో ఉంది
 }
 policies-paused = { $count ->
-    [one] { $count } నియమం · పాజ్ చేయబడింది
-   *[other] { $count } నియమాలు · పాజ్ చేయబడ్డాయి
+    [one] { $count } షరతు · ఆపి ఉంచారు
+   *[other] { $count } షరతులు · ఆపి ఉంచారు
 }
-policies-not-running = నడవడం లేదు: { $reason }
-policies-not-running-invalid = నడవడం లేదు: చెల్లదు
+policies-not-running = పనిచేయడం లేదు: { $reason }
+policies-not-running-invalid = పనిచేయడం లేదు: సరైనది కాదు
 
 ## Templates and the editor
 
-policies-templates = టెంప్లేట్‌తో ప్రారంభించండి
-policies-catches = పట్టుకునేది: { $example }
-policies-after-another = మరో నియమం ప్రేరేపించిన తర్వాత మాత్రమే
+policies-templates = టెంప్లేట్‌తో మొదలుపెట్టండి
+policies-catches = పట్టుకునేవి: { $example }
+policies-after-another = మరో షరతు పట్టుకున్న తర్వాతే
 policies-no-channels = ఈ కమ్యూనిటీలో ఛానెల్‌లు లేవు.
 policies-loading-channels = ఛానెల్‌లను లోడ్ చేస్తోంది…
-policies-words-placeholder = ప్రతి లైన్‌కు ఒక పదం
+policies-words-placeholder = లైన్‌కు ఒక పదం
 policies-spoiler-placeholder = స్పాయిలర్ ఫిల్టర్
 
 ## The preview
 
 policies-preview-failed = సిద్ధంగా లేదు: { $reason }
 policies-preview-head = గత 7 రోజుల్లో ఇది { $count ->
-    [one] <b>{ $count }</b> సభ్యుడిని
-   *[other] <b>{ $count }</b> సభ్యులను
-} ఫ్లాగ్ చేసి, { $cited ->
-    [one] <b>{ $cited }</b> సందేశాన్ని
-   *[other] <b>{ $cited }</b> సందేశాలను
-} ఉదహరించేది.
+    [one] <b>{ $count }</b> సభ్యులను
+   *[other] <b>{ $count }</b> మంది సభ్యులను
+} పట్టుకుని, { $cited ->
+    [one] <b>{ $cited }</b> మెసేజ్‌ను
+   *[other] <b>{ $cited }</b> మెసేజ్‌లను
+} చూపించి ఉండేది.
 policies-preview-nothing = { $count ->
-    [one] { $count } సందేశంతో సరిపోల్చాము, ఈ నియమాన్ని ఏదీ ప్రేరేపించలేదు. సాధారణంగా ఇది మంచి వార్త, కానీ నియమం పనిచేస్తుందో లేదో ప్రివ్యూ చెప్పలేదని కూడా దీని అర్థం. ఎవరైనా వాడినట్లు మీకు తెలిసిన పదాన్ని ప్రయత్నించండి.
-   *[other] { $count } సందేశాలతో సరిపోల్చాము, ఈ నియమాన్ని ఏదీ ప్రేరేపించలేదు. సాధారణంగా ఇది మంచి వార్త, కానీ నియమం పనిచేస్తుందో లేదో ప్రివ్యూ చెప్పలేదని కూడా దీని అర్థం. ఎవరైనా వాడినట్లు మీకు తెలిసిన పదాన్ని ప్రయత్నించండి.
+    [one] { $count } మెసేజ్‌ను చూశాం, ఈ షరతుకు ఏదీ దొరకలేదు. సాధారణంగా ఇది మంచి విషయమే, కానీ షరతు పనిచేస్తోందో లేదో ప్రివ్యూ చెప్పలేదని కూడా అర్థం. ఎవరైనా వాడారని మీకు తెలిసిన పదంతో ప్రయత్నించండి.
+   *[other] { $count } మెసేజ్‌లను చూశాం, ఈ షరతుకు ఏదీ దొరకలేదు. సాధారణంగా ఇది మంచి విషయమే, కానీ షరతు పనిచేస్తోందో లేదో ప్రివ్యూ చెప్పలేదని కూడా అర్థం. ఎవరైనా వాడారని మీకు తెలిసిన పదంతో ప్రయత్నించండి.
 }
 policies-shielded-name = { $count ->
-    [one] { $name } ({ $count } సందేశం)
-   *[other] { $name } ({ $count } సందేశాలు)
+    [one] { $name } ({ $count } మెసేజ్)
+   *[other] { $name } ({ $count } మెసేజ్‌లు)
 }
 policies-shielded = { $count ->
-    [one] { $count } విశ్వసనీయ సభ్యుడు కూడా ఈ నియమానికి సరిపోలారు, వారి స్థాయి వల్ల మాత్రమే తప్పించుకున్నారు: { $names }. ఈ నియమం రైడర్‌ల కోసం అయితే, ఇది సాధారణ సంభాషణను పట్టుకుంటోంది.
-   *[other] { $count } విశ్వసనీయ సభ్యులు కూడా ఈ నియమానికి సరిపోలారు, వారి స్థాయి వల్ల మాత్రమే తప్పించుకున్నారు: { $names }. ఈ నియమం రైడర్‌ల కోసం అయితే, ఇది సాధారణ సంభాషణను పట్టుకుంటోంది.
+    [one] నమ్మకమైన { $count } సభ్యులు కూడా ఈ షరతుకు దొరికారు, పాతవారు కాబట్టి మాత్రమే వదిలేశాం: { $names }. ఇది రైడర్ల కోసం పెట్టిన షరతు అయితే, మామూలు మాటలను కూడా పట్టుకుంటోంది.
+   *[other] నమ్మకమైన { $count } మంది సభ్యులు కూడా ఈ షరతుకు దొరికారు, పాతవారు కాబట్టి మాత్రమే వదిలేశాం: { $names }. ఇది రైడర్ల కోసం పెట్టిన షరతు అయితే, మామూలు మాటలను కూడా పట్టుకుంటోంది.
 }
-policies-unchecked = ఇక్కడ తనిఖీ చేయలేదు: { $rules }
-policies-suspected = { $score } · అనుమానితం
-policies-provable = { $score } · నిరూపించదగినది
-policies-checking = నిజమైన చరిత్రను తనిఖీ చేస్తోంది…
-policies-preview = నిజమైన చరిత్రపై ప్రివ్యూ
-policies-enable = ఈ విధానాన్ని ప్రారంభించండి
-policies-preview-first = ప్రారంభించే ముందు ప్రివ్యూ చేయండి
+policies-unchecked = ఇక్కడ చూడలేదు: { $rules }
+policies-suspected = { $score } · అనుమానం
+policies-provable = { $score } · రుజువు ఉంది
+policies-checking = అసలు మెసేజ్‌లను చూస్తోంది…
+policies-preview = అసలు మెసేజ్‌లతో ప్రివ్యూ చూడండి
+policies-enable = ఈ నియమాన్ని ఆన్ చేయండి
+policies-preview-first = ఆన్ చేసే ముందు ప్రివ్యూ చూడండి
