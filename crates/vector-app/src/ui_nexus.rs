@@ -422,12 +422,26 @@ impl VectorApp {
             }
             Act::More => n.more = !n.more,
             Act::Spot(i) => {
+                n.swipe.rest();
                 n.spot = i;
                 n.spot_since = web_time::Instant::now();
             }
             Act::SpotHold(on) => {
                 n.spot_held = on;
                 n.spot_since = web_time::Instant::now();
+            }
+            Act::SpotSwipe(e) => {
+                let count = n.spotlight().len();
+                let Some(swiped) = n.swipe.feed(&e, count, crate::motion::reduced(), window) else { return };
+                if let crate::carousel::Swiped::Released(Some(next)) = swiped {
+                    let at = n.spot.min(count - 1);
+                    n.spot = if next { (at + 1) % count } else { (at + count - 1) % count };
+                }
+                // Once a swipe: each new time arms a wake.
+                if swiped != crate::carousel::Swiped::Held {
+                    n.spot_since = web_time::Instant::now();
+                }
+                cx.stop_propagation();
             }
             Act::Shelf(key, dir) => {
                 let h = n.shelf(key);
@@ -703,12 +717,17 @@ impl VectorApp {
         );
     }
 
-    pub(super) fn nexus_view(&mut self, width: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn nexus_view(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let n = self.nexus.as_mut()?;
         // The spotlight moves on by itself unless a pointer rests on it.
         let count = n.spotlight().len();
+        n.swipe.animate(window);
         if count > 1 && !n.spot_held && n.spot_since.elapsed().as_secs_f32() >= 7. {
-            n.spot = (n.spot + 1) % count;
+            // A finger on the card waits the turn out, and the clock starts over.
+            if !n.swipe.held(window) {
+                n.swipe.rest();
+                n.spot = (n.spot + 1) % count;
+            }
             n.spot_since = web_time::Instant::now();
         }
         if let Some(wait) = self.nexus_wake()

@@ -114,6 +114,8 @@ pub struct TextInput {
     /// Enter keeps the text (a login field's caller reads and clears it).
     clear_on_submit: bool,
     submit_empty: bool,
+    /// Enter submits this multiline field rather than breaking the line.
+    enter_submits: bool,
     /// A paste too long to send as words is handed over as [`Pasted::LongText`].
     long_paste_as_file: bool,
     /// Draws stock emoji as Twemoji art, as the rich composer does.
@@ -2636,6 +2638,7 @@ impl TextInput {
             look: Look::default(),
             clear_on_submit: true,
             submit_empty: false,
+            enter_submits: false,
             long_paste_as_file: false,
             twemoji: false,
             max_chars: None,
@@ -2881,7 +2884,6 @@ impl TextInput {
             .map_or(offset, |s| if forward { s.content.end } else { s.content.start })
     }
 
-    /// Wraps, takes Shift+Enter, and scrolls once taller than `max_height`.
     /// `text-align: center`.
     pub fn centered(mut self) -> Self {
         self.center = true;
@@ -2894,6 +2896,8 @@ impl TextInput {
         self
     }
 
+    /// Wraps, and scrolls once taller than `max_height`. Enter breaks the line unless the field
+    /// sends: see [`enter_submits`](Self::enter_submits) and [`decorated`](Self::decorated).
     pub fn multiline(mut self, max_height: Pixels) -> Self {
         self.multiline = Some(max_height);
         self
@@ -2974,6 +2978,11 @@ impl TextInput {
 
     pub fn submit_empty(mut self) -> Self {
         self.submit_empty = true;
+        self
+    }
+
+    pub fn enter_submits(mut self) -> Self {
+        self.enter_submits = true;
         self
     }
 
@@ -3186,6 +3195,11 @@ impl TextInput {
             .unwrap_or(self.content.len())
     }
 
+    /// A multiline field that sends nothing: submitting it would only wipe what was typed.
+    fn is_prose(&self) -> bool {
+        self.multiline.is_some() && !self.enter_submits && self.decorated.is_none()
+    }
+
     /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
@@ -3202,10 +3216,10 @@ impl TextInput {
         if self.nav {
             return cx.emit(Nav::Pick);
         }
-        if self.decorated.is_some()
-            && self.multiline.is_some()
-            && crate::backend::device::get("send_on_enter").as_deref() == Some("false")
-        {
+        let send_off = || {
+            self.decorated.is_some() && crate::backend::device::get("send_on_enter").as_deref() == Some("false")
+        };
+        if self.is_prose() || (self.multiline.is_some() && send_off()) {
             return self.replace_text_in_range(None, "\n", window, cx);
         }
         self.send_now(&SendNow, window, cx);
@@ -3213,7 +3227,7 @@ impl TextInput {
 
     /// Ctrl/Cmd + Enter sends whatever Send on Enter says.
     fn send_now(&mut self, _: &SendNow, window: &mut Window, cx: &mut Context<Self>) {
-        if self.marked_range.is_some() {
+        if self.marked_range.is_some() || self.is_prose() {
             return;
         }
         if self.nav {
@@ -3723,5 +3737,35 @@ mod fuzz_tests {
             let line = ts.layout_line(&flat, gpui::px(16.), &font_runs);
             assert_eq!(line.len, flat.len(), "{text:?}");
         });
+    }
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::*;
+
+    fn press(cx: &mut gpui::TestAppContext, build: fn(TextInput) -> TextInput, keys: &str) -> String {
+        cx.update(bind_keys);
+        let (input, cx) = cx.add_window_view(|_, cx| build(TextInput::new("", cx)));
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        input.read_with(cx, |i, _| i.text().to_string())
+    }
+
+    #[gpui::test]
+    fn enter_breaks_the_line_in_a_prose_field(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i.multiline(px(100.)), "a enter b shift-enter c"), "a\nb\nc");
+    }
+
+    #[gpui::test]
+    fn ctrl_enter_keeps_a_prose_fields_text(cx: &mut gpui::TestAppContext) {
+        let keys = if cfg!(target_os = "macos") { "a cmd-enter" } else { "a ctrl-enter" };
+        assert_eq!(press(cx, |i| i.multiline(px(100.)), keys), "a");
+    }
+
+    #[gpui::test]
+    fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
     }
 }

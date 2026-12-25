@@ -9030,7 +9030,7 @@ impl VectorApp {
             }
         }
         self.revoke_outlived_archives();
-        if self.mini_animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
+        if self.nexus.as_ref().is_some_and(|n| n.animating()) {
             window.request_slide_frame();
         }
         if self.archive.animating() {
@@ -9460,7 +9460,7 @@ impl VectorApp {
                     })
                     .when(self.settings.is_none() && self.nexus.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
-                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, cx)))
+                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, window, cx)))
                     })
                     .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
@@ -13585,7 +13585,7 @@ impl VectorApp {
                     let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
                     match self.attach {
                         Some(o) => {
-                            let mini = self.miniapps_view(cx);
+                            let mini = self.miniapps_view(window, cx);
                             self.attach_mini.set(mini.is_some());
                             Some(AttachPanel { opened: o, mini, polls, closing: None })
                         }

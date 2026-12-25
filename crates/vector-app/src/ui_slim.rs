@@ -427,7 +427,7 @@ impl VectorApp {
             return screen(view.into_any_element()).child(self.slim_navbar(store, cx)).into_any_element();
         }
         if self.nexus.is_some() {
-            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, cx)).into_any_element())
+            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, window, cx)).into_any_element())
                 .into_any_element();
         }
         if self.hub.is_some() {
