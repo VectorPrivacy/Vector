@@ -705,7 +705,7 @@ impl Overlay {
         let me = cx.entity().downgrade();
         LIVE.with(|l| l.borrow_mut().push(me));
         Overlay {
-            chat: Some(game.chat_id.clone()).filter(|c| !c.is_empty() && c != "solo"),
+            chat: crate::miniapp::presence::chat_of(&game.chat_id).map(str::to_string),
             space: String::new(),
             game,
             host: None,
