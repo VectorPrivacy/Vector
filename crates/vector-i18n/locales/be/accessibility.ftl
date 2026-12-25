@@ -1,6 +1,6 @@
 ### be: machine-drafted, awaiting review by native speakers.
 
-settings-page-accessibility = Спецыяльныя магчымасці
+settings-page-accessibility = Даступнасць
 
 settings-section-motion = Менш руху
     .keys = даступнасць спецыяльныя магчымасці рух менш руху паменшыць рух анімацыя анімацыі аўтапрайграванне гіф гіфкі gif gifs эмодзі анімаваныя эмодзі стыкеры рухомыя выявы вестыбулярны прыступ эпілепсія паўза спыніць

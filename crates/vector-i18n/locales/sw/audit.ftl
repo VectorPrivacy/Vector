@@ -22,8 +22,8 @@ audit-permission-unknown = Ruhusa { $bit }
 
 audit-community-create = { $actor } aliunda jumuiya
 audit-community-update = { $actor } alisasisha jumuiya
-audit-roles-activate = { $actor } alihamisha jumuiya hadi kwenye majukumu yake mapya
-audit-everyone-update = { $actor } alibadilisha uwezo wa { $role }
+audit-roles-activate = { $actor } alihamishia jumuiya kwenye majukumu mapya
+audit-everyone-update = { $actor } alibadilisha kile { $role } wanaweza kufanya
 audit-role-create = { $actor } aliunda jukumu { $role }
 audit-role-update = { $actor } alisasisha jukumu { $role }
 audit-role-delete = { $actor } alifuta jukumu { $role }
@@ -34,11 +34,11 @@ audit-member-ban = { $actor } alimpiga marufuku { $member }
 audit-member-unban = { $actor } alimwondolea marufuku { $member }
 audit-banlist-update = { $actor } alisasisha orodha ya marufuku
 audit-member-kick = { $actor } alimwondoa { $member }
-audit-member-timeout = { $actor } alimwekea { $member } zuio la muda
-audit-member-timeout-until = { $actor } alimwekea { $member } zuio la muda hadi { $until }
-audit-member-timeout-remove = { $actor } aliondoa zuio la muda kwa { $member }
-audit-nick-set-own = { $actor } aliweka jina lake la utani kuwa { $nick }
-audit-nick-set = { $actor } aliweka jina la utani la { $member } kuwa { $nick }
+audit-member-timeout = { $actor } alimzuia { $member } kwa muda
+audit-member-timeout-until = { $actor } alimzuia { $member } hadi { $until }
+audit-member-timeout-remove = { $actor } alimwondolea { $member } zuio la muda
+audit-nick-set-own = { $actor } alijipa jina la utani { $nick }
+audit-nick-set = { $actor } alimpa { $member } jina la utani { $nick }
 audit-nick-remove-own = { $actor } aliondoa jina lake la utani
 audit-nick-remove = { $actor } aliondoa jina la utani la { $member }
 audit-channel-create = { $actor } aliunda chaneli { $channel }
@@ -53,28 +53,28 @@ audit-category-delete = { $actor } alifuta kategoria { $category }
 audit-overwrite-create = { $actor } aliweka ruhusa za { $target } katika { $channel }
 audit-overwrite-update = { $actor } alibadilisha ruhusa za { $target } katika { $channel }
 audit-overwrite-delete = { $actor } alifuta ruhusa za { $target } katika { $channel }
-audit-channel-sync = { $actor } alilinganisha { $channel } na { $category }
+audit-channel-sync = { $actor } alisawazisha { $channel } na { $category }
 audit-channel-unsync = { $actor } alitenganisha { $channel } na kategoria yake
 audit-message-pin = { $actor } alibandika ujumbe wa { $author } katika { $channel }
-audit-message-unpin = { $actor } aliondoa kubandika ujumbe wa { $author } katika { $channel }
+audit-message-unpin = { $actor } alibandua ujumbe wa { $author } katika { $channel }
 audit-pins-update = { $actor } alibadilisha jumbe zilizobandikwa katika { $channel }
 audit-message-delete = { $actor } alifuta ujumbe wa { $author } katika { $channel }
 audit-invite-create = { $count ->
-    [one] { $actor } aliunda kiungo cha mwaliko
-   *[other] { $actor } aliunda viungo vya mwaliko ({ $count })
+    [one] { $actor } alitengeneza kiungo cha mwaliko
+   *[other] { $actor } alitengeneza viungo { $count } vya mwaliko
 }
 audit-invite-delete = { $count ->
     [one] { $actor } alibatilisha kiungo cha mwaliko
-   *[other] { $actor } alibatilisha viungo vya mwaliko ({ $count })
+   *[other] { $actor } alibatilisha viungo { $count } vya mwaliko
 }
-audit-keys-lockdown = { $actor } alifunga jumuiya kabisa na kubadilisha funguo zake
+audit-keys-lockdown = { $actor } alifunga jumuiya kwa dharura na kubadilisha funguo zake
 audit-keys-rotate = { $actor } alibadilisha funguo za jumuiya
-audit-voice-mute = { $actor } alimnyamazisha { $member } katika { $channel }
-audit-voice-unmute = { $actor } aliondoa unyamazishaji wa { $member } katika { $channel }
-audit-voice-deafen = { $actor } alimzimia { $member } usikilizaji katika { $channel }
-audit-voice-undeafen = { $actor } alimrejeshea { $member } usikilizaji katika { $channel }
-audit-voice-move = { $actor } alimhamishia { $member } { $channel }
-audit-voice-disconnect = { $actor } alimtenganisha { $member } na { $channel }
+audit-voice-mute = { $actor } alizima maikrofoni ya { $member } katika { $channel }
+audit-voice-unmute = { $actor } aliwasha maikrofoni ya { $member } katika { $channel }
+audit-voice-deafen = { $actor } alimzimia { $member } sauti ya { $channel }
+audit-voice-undeafen = { $actor } alimwashia { $member } sauti ya { $channel }
+audit-voice-move = { $actor } alimhamishia { $member } kwenye { $channel }
+audit-voice-disconnect = { $actor } alimtoa { $member } kwenye { $channel }
 audit-unknown = { $actor } alifanya mabadiliko
 
 ## Details, one line each
@@ -89,17 +89,17 @@ audit-detail-description = Alibadilisha maelezo
 audit-detail-description-removed = Aliondoa maelezo
 audit-detail-topic = Mada: { $topic }
 audit-detail-topic-removed = Aliondoa mada
-audit-detail-icon-added = Aliongeza ikoni
-audit-detail-icon-removed = Aliondoa ikoni
-audit-detail-icon-changed = Alibadilisha ikoni
+audit-detail-icon-added = Aliongeza aikoni
+audit-detail-icon-removed = Aliondoa aikoni
+audit-detail-icon-changed = Alibadilisha aikoni
 audit-detail-banner-added = Aliongeza bango
 audit-detail-banner-removed = Aliondoa bango
 audit-detail-banner-changed = Alibadilisha bango
 audit-detail-landing = Wanachama wapya huanzia { $channel }
-audit-detail-landing-default = Wanachama wapya huanzia chaneli ya chaguo-msingi
-audit-detail-system-off = Alizima jumbe za kujiunga na kuondoka
-audit-detail-system = Jumbe za kujiunga na kuondoka huenda { $channel }
-audit-detail-system-default = Jumbe za kujiunga na kuondoka huenda chaneli ya chaguo-msingi
+audit-detail-landing-default = Wanachama wapya huanzia chaneli ya chaguomsingi
+audit-detail-system-off = Alizima jumbe za wanaojiunga na kuondoka
+audit-detail-system = Jumbe za wanaojiunga na kuondoka huenda { $channel }
+audit-detail-system-default = Jumbe za wanaojiunga na kuondoka huenda chaneli ya chaguomsingi
 audit-detail-relay-added = Aliongeza relay { $relay }
 audit-detail-relay-removed = Aliondoa relay { $relay }
 audit-detail-voice-relay-added = Aliongeza relay ya sauti { $relay }
@@ -108,20 +108,20 @@ audit-detail-recolour = Rangi: { $old } → { $new }
 audit-detail-colour = Rangi: { $new }
 audit-detail-permissions = Ruhusa: { $list }
 audit-detail-granted = Zilizotolewa: { $list }
-audit-detail-revoked = Zilizobatilishwa: { $list }
+audit-detail-revoked = Zilizoondolewa: { $list }
 audit-detail-allowed = Zinazoruhusiwa: { $list }
 audit-detail-unallowed = Haziruhusiwi tena: { $list }
 audit-detail-denied = Zilizokataliwa: { $list }
 audit-detail-undenied = Hazikataliwi tena: { $list }
-audit-detail-position = Alihamisha nafasi yake kwenye orodha
+audit-detail-position = Alibadilisha nafasi yake kwenye orodha
 audit-detail-display = Huonyeshwa peke yake kwenye orodha ya wanachama
 audit-detail-display-off = Haionyeshwi tena peke yake kwenye orodha ya wanachama
 audit-detail-mentionable = Mtu yeyote anaweza kulitaja
 audit-detail-mentionable-off = Haliwezi tena kutajwa na kila mtu
 audit-detail-view = Aina: { $old } → { $new }
 audit-detail-private = Aliifanya ya faragha
-audit-detail-moved = Imehamishiwa { $category }
-audit-detail-uncategorised = Imetolewa kwenye kategoria yake
+audit-detail-moved = Ilihamishiwa { $category }
+audit-detail-uncategorised = Ilitolewa kwenye kategoria yake
 audit-detail-role-added = Aliongeza { $role }
 audit-detail-role-removed = Aliondoa { $role }
 audit-detail-no-roles = Hana majukumu
@@ -130,7 +130,7 @@ audit-detail-renick = Jina la utani: { $old } → { $new }
 audit-detail-nick-removed = Lilikuwa { $old }
 audit-detail-no-bans = Hakuna aliyepigwa marufuku
 audit-detail-bans = Waliopigwa marufuku: { $members }
-audit-detail-partial = Kilichotangulia kabla ya hili kilifupishwa funguo za jumuiya zilipobadilishwa, kwa hivyo kilichobadilishwa hakijulikani.
+audit-detail-partial = Yaliyotangulia hapa yalifupishwa funguo za jumuiya zilipobadilishwa, kwa hiyo haijulikani nini kilibadilika.
 
 ## When an entry happened
 

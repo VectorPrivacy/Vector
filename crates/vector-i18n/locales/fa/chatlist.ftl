@@ -1,21 +1,21 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-chats-archived = گفتگوهای بایگانی‌شده
+chats-archived = چت‌های بایگانی‌شده
 
-chats-mark-read = علامت‌گذاری به‌عنوان خوانده‌شده
-chats-mark-unread = علامت‌گذاری به‌عنوان نخوانده
+chats-mark-read = خوانده شد
+chats-mark-unread = نخوانده بماند
 chats-pin = سنجاق کردن
 chats-unpin = برداشتن سنجاق
 chats-archive = بایگانی
-chats-unarchive = خارج کردن از بایگانی
-chats-block = بلاک کردن
-chats-mark-all-read = علامت‌گذاری همه به‌عنوان خوانده‌شده
+chats-unarchive = درآوردن از بایگانی
+chats-block = بلاک
+chats-mark-all-read = همه خوانده شد
 
-chats-unarchived = گفتگو از بایگانی خارج شد
-chats-archived-toast = گفتگو بایگانی شد
-chats-archived-hint = گفتگو بایگانی شد. برای پیدا کردن آن، فهرست گفتگوها را از بالا بکشید یا بالاتر از آن اسکرول کنید.
+chats-unarchived = چت از بایگانی درآمد
+chats-archived-toast = چت بایگانی شد
+chats-archived-hint = چت بایگانی شد. برای پیدا کردنش، بالای فهرست چت‌ها را پایین بکشید یا رو به بالا اسکرول کنید.
 
-chats-preview-start = شروع گفتگو
+chats-preview-start = یک چت شروع کنید
 chats-preview-empty = هنوز پیامی نیست
 chats-preview-members = { $count ->
     [one] { $count } عضو
@@ -25,10 +25,10 @@ chats-preview-file = فایلی فرستاد
 chats-preview-sending = در حال ارسال...
 chats-preview-payment = پرداخت PIVX فرستاد
 chats-preview-sent = { $kind } فرستاد
-chats-preview-invite = دعوت‌نامه انجمن
+chats-preview-invite = دعوت به انجمن
 chats-preview-mine = شما: { $body }
 
-ago-now = اکنون
+ago-now = الان
 ago-minutes = { $count } دقیقه
 ago-hours = { $count } ساعت
 ago-days = { $count } روز
@@ -40,22 +40,22 @@ rail-messages = پیام‌ها
 rail-new-messages = پیام‌های جدید
 rail-communities = انجمن‌ها
 rail-create-community = ساخت انجمن
-rail-expand = گسترش نوار کناری
+rail-expand = باز کردن نوار کناری
 rail-collapse-tip = جمع کردن نوار کناری
 rail-collapse = جمع کردن
-rail-set-status = تنظیم وضعیت
-rail-switch-account = تغییر حساب
+rail-set-status = وضعیت بگذارید
+rail-switch-account = تعویض حساب
 
-chats-title = گفتگوها
+chats-title = چت‌ها
 chats-new-tip = پیام یا انجمن جدید
 chats-new-message = پیام جدید
 chats-new-community = انجمن جدید
 chats-tab-messages = پیام‌ها
 chats-tab-requests = درخواست‌ها
-chats-requests-empty = افراد جدیدی که به شما پیام بدهند اینجا نمایش داده می‌شوند.
-chats-get-started = شروع کنید
-chats-get-started-text = اولین گفتگوی خصوصی خود را بسازید.
+chats-requests-empty = آدم‌های جدیدی که به شما پیام می‌دهند اینجا دیده می‌شوند.
+chats-get-started = شروع
+chats-get-started-text = اولین چت خصوصی‌تان را بسازید.
 
-welcome-pick = برای شروع، یک گفتگو را انتخاب کنید
+welcome-pick = برای شروع یک چت را انتخاب کنید
 welcome-title = به Vector خوش آمدید!
 badge-unread = پیام‌های نخوانده

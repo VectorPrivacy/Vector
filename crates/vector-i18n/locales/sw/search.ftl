@@ -4,25 +4,25 @@ search-placeholder-in = Tafuta { $chat }
 search-placeholder-everything = Tafuta gumzo na jumbe
 search-indexing = Inasoma jumbe zako…
 search-none = Hakuna matokeo
-search-none-hint = Jaribu maneno machache, au ondoa kichujio.
+search-none-hint = Tumia maneno machache, au ondoa kichujio.
 search-results = { $count ->
     [one] Tokeo { $count }
    *[other] Matokeo { $count }
 }
-search-results-capped = Inaonyesha mapya zaidi { $shown } kati ya matokeo { $count }
-search-results-capped-oldest = Inaonyesha ya zamani zaidi { $shown } kati ya matokeo { $count }
-search-newest = Mapya zaidi
-search-oldest = Ya zamani zaidi
-search-sort = Mpangilio wa kupanga
+search-results-capped = Matokeo { $shown } mapya zaidi kati ya { $count }
+search-results-capped-oldest = Matokeo { $shown } ya zamani zaidi kati ya { $count }
+search-newest = Mapya kwanza
+search-oldest = Ya zamani kwanza
+search-sort = Panga kwa
 search-close = Funga utafutaji
 
 search-opt-from = Kutoka kwa mtu
-search-opt-mentions = Anamtaja mtu
-search-opt-has = Ina kiungo, picha, video, sauti au faili
+search-opt-mentions = Unamtaja mtu
+search-opt-has = Una kiungo, picha, video, sauti au faili
 search-opt-in = Kwenye gumzo au chaneli
 search-opt-before = Kabla ya tarehe
 search-opt-after = Baada ya tarehe
-search-opt-during = Katika tarehe
+search-opt-during = Tarehe fulani
 search-has-link = Kiungo
 search-has-image = Picha
 search-has-video = Video
@@ -40,8 +40,8 @@ search-mini = Tafuta
 search-button-tip = Tafuta ({ $keys })
 
 search-filter-from = Kutoka
-search-filter-in = Katika
-search-filter-has = Ina
+search-filter-in = Ndani ya
+search-filter-has = Una
 search-filter-mentions = Kutajwa
 search-filter-date = Tarehe
 

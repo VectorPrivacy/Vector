@@ -1,10 +1,10 @@
 ### fa: machine-drafted, awaiting review by native speakers.
-golink-broken = پیوند خراب
-golink-broken-tip = این پیوند خراب یا ناقص است
+golink-broken = لینک خراب
+golink-broken-tip = این لینک خراب یا ناقص است
 golink-unknown-community = انجمن ناشناس
-golink-unknown-community-tip = انجمنی که عضو آن نیستید
+golink-unknown-community-tip = انجمنی که عضوش نیستید
 golink-unknown-channel = کانال ناشناس
-golink-unknown-channel-tip = کانالی که در دسترس شما نیست
+golink-unknown-channel-tip = کانالی که به آن دسترسی ندارید
 golink-channel = کانال
 golink-private-channel-tip = کانال خصوصی در { $name }
 golink-deleted = حذف‌شده

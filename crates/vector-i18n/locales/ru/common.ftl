@@ -9,24 +9,25 @@ dialog-close = Закрыть
 dialog-open = Открыть
 dialog-rename = Переименовать
 dialog-save = Сохранить
+dialog-shift-skip = Совет: чтобы не подтверждать каждый раз, нажимайте с клавишей Shift.
 
 ## The window's title bar
 
 window-minimize = Свернуть
-window-restore = Восстановить
+window-restore = Вернуть размер
 window-maximize = Развернуть
 window-close = Закрыть
 help = Справка
 
 a11y-web-enable = Включить поддержку экранного диктора
 
-backend-stopped = Серверная часть остановлена
+backend-stopped = Vector перестал отвечать
 
 copied = Скопировано
 copied-link = Ссылка скопирована
 copied-clipboard = Скопировано в буфер обмена
 copied-app-link = Ссылка на приложение скопирована
-copy-link = Копировать ссылку
+copy-link = Скопировать ссылку
 save-failed = Не удалось сохранить
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } МБ
@@ -92,4 +93,7 @@ community-unnamed = Сообщество
 picker-filter-images = Изображения
 picker-filter-image = Изображение
 picker-filter-audio = Аудиофайлы
+picker-filter-program = Программы
 picker-filter-files = Файлы
+select-search = Поиск
+select-no-match = Ничего не нашлось

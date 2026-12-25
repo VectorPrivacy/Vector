@@ -1570,6 +1570,10 @@ pub struct Bar {
 }
 
 pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, radius: (f32, f32), on: OnAct, extra: Bar) -> AnyElement {
+    // Its frames, clock and captions move on their own.
+    if clip.play.is_some() || clip.loading || clip.hovered || clip.cc.track.is_some() {
+        gpui::keyed_volatile();
+    }
     let (top, bottom) = (px(radius.0), px(radius.1));
     let info = clip.info.as_ref();
     let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));

@@ -4,65 +4,65 @@
 
 create-community-step-name = نام
 create-community-step-access = دسترسی
-create-community-step-invite = دعوت
+create-community-step-invite = دعوت کردن
 
 ## Each step's title and lead line
 
-create-community-name-title = برای انجمن خود نام بگذارید
-    .lead = یک نام و در صورت تمایل یک نماد انتخاب کنید. هر دو را بعداً می‌توانید تغییر دهید.
-create-community-access-title = چه کسی می‌تواند بپیوندد؟
-    .lead = این را بعداً از «دعوت از افراد» می‌توانید تغییر دهید.
-create-community-share-title = پیوند دعوت خود را به اشتراک بگذارید
-    .lead = انجمن شما فعال است. این پیوند را هر جا که افرادتان هستند بفرستید.
+create-community-name-title = برای انجمنتان اسم بگذارید
+    .lead = یک اسم انتخاب کنید و اگر خواستید آیکون هم بگذارید. بعداً می‌شود هر دو را عوض کرد.
+create-community-access-title = چه کسانی می‌توانند بیایند؟
+    .lead = بعداً می‌توانید این را از «دعوت دوستان» عوض کنید.
+create-community-share-title = لینک دعوتتان را بفرستید
+    .lead = انجمنتان راه افتاد. این لینک را هر جا دوستانتان هستند بفرستید.
 create-community-invite-title = دوستانتان را دعوت کنید
-    .lead = فقط افرادی که دعوت کنید می‌توانند بپیوندند. همین حالا چند نفر را انتخاب کنید یا بعداً دعوتشان کنید.
+    .lead = فقط کسانی که دعوت کنید می‌توانند بیایند. همین حالا چند نفر انتخاب کنید یا بعداً دعوت کنید.
 
 ## The form
 
-create-community-icon = انتخاب نماد انجمن
+create-community-icon = انتخاب آیکون انجمن
 create-community-private = خصوصی
-    .desc = فقط اعضا می‌توانند افراد دیگر را دعوت کنند.
+    .desc = فقط اعضا می‌توانند بقیه را دعوت کنند.
 create-community-public = عمومی
-    .desc = هر کسی که پیوند دعوت داشته باشد می‌تواند بپیوندد. بلافاصله یک پیوند برای اشتراک‌گذاری می‌گیرید.
+    .desc = هر کس لینک دعوت داشته باشد می‌تواند بیاید. همین الان یک لینک می‌گیرید.
 
 ## A public community's invite link.
 
-create-community-link = پیوند دعوت
-create-community-link-enlarge = بزرگ‌نمایی کد QR
-create-community-link-failed = ساختن پیوند ممکن نشد. { $error }
+create-community-link = لینک دعوت
+create-community-link-enlarge = بزرگ کردن کد QR
+create-community-link-failed = لینک ساخته نشد. { $error }
 create-community-link-preparing = در حال آماده‌سازی
-create-community-link-retry = تلاش دوباره
-create-community-link-copy = کپی پیوند
+create-community-link-retry = دوباره امتحان کنید
+create-community-link-copy = کپی لینک
 create-community-link-copied = کپی شد
-create-community-link-qr = نمایش QR
-create-community-link-note = هر زمان در «دعوت از افراد» می‌توانید پیوندهای بیشتری بسازید یا این را خاموش کنید.
+create-community-link-qr = دیدن QR
+create-community-link-note = هر وقت خواستید از «دعوت دوستان» لینک بیشتری بسازید یا این یکی را خاموش کنید.
 
 ## Buttons
 
 create-community-next = بعدی
-create-community-back = بازگشت
+create-community-back = برگشت
 create-community-create = ساخت انجمن
 create-community-open = باز کردن انجمن
-create-community-invite = دعوت از { $count }
-create-community-invite-none = دعوت
-create-community-skip = فعلاً رد شوید
+create-community-invite = دعوت { $count } نفر
+create-community-invite-none = دعوت کردن
+create-community-skip = فعلاً نه
 
 ## While it's made
 
 create-community-name-placeholder = نام انجمن
-create-community-friends-search = جستجوی دوستان یا چسباندن npub
-create-community-link-making = در حال ساختن پیوند شما
-create-community-link-ready = پیوند دعوت در «دعوت از افراد» آماده است
+create-community-friends-search = دوستان را جستجو کنید یا npub بچسبانید
+create-community-link-making = در حال ساختن لینک شما
+create-community-link-ready = لینک دعوت در «دعوت دوستان» آماده است
 create-community-stage-creating = در حال ساختن انجمن شما
 create-community-stage-online = در حال آنلاین کردن
-create-community-stage-owner = در حال مالک کردن شما
-create-community-stage-done = تقریباً تمام شد
-create-community-failed = ساخت انجمن ناموفق بود
-create-community-avatar-failed = انجمن ساخته شد، اما بارگذاری آواتار ناموفق بود
+create-community-stage-owner = شما دارید مالک می‌شوید
+create-community-stage-done = چیزی نمانده
+create-community-failed = انجمن ساخته نشد
+create-community-avatar-failed = انجمن ساخته شد، ولی آیکونش آپلود نشد
 create-community-inviting = در حال دعوت { $done } از { $total }
-create-community-invites-failed = دعوت‌ها ناموفق بودند
-create-community-invites-sent = دعوت‌ها ارسال شدند
+create-community-invites-failed = دعوت‌ها فرستاده نشد
+create-community-invites-sent = دعوت‌ها فرستاده شد
 create-community-invites-some-failed = { $count ->
-    [one] ارسال { $count } دعوت ناموفق بود
-   *[other] ارسال { $count } دعوت ناموفق بود
+    [one] { $count } دعوت فرستاده نشد
+   *[other] { $count } دعوت فرستاده نشد
 }

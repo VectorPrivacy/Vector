@@ -10,36 +10,36 @@ create-community-step-invite = دعوت
 ## Each step's title and lead line
 
 create-community-name-title = اپنی کمیونٹی کا نام رکھیں
-    .lead = ایک نام چنیں اور چاہیں تو ایک آئیکن بھی۔ آپ دونوں بعد میں بدل سکتے ہیں۔
+    .lead = نام رکھیں، اور چاہیں تو آئیکن بھی۔ دونوں بعد میں بدلے جا سکتے ہیں۔
 create-community-access-title = کون شامل ہو سکتا ہے؟
-    .lead = آپ اسے بعد میں لوگوں کو مدعو کریں سے بدل سکتے ہیں۔
+    .lead = بعد میں یہ ”لوگوں کو مدعو کریں“ میں جا کر بدلا جا سکتا ہے۔
 # The last step of a public community: it has a link to share.
-create-community-share-title = اپنا دعوتی لنک شیئر کریں
-    .lead = آپ کی کمیونٹی چل پڑی ہے۔ یہ لنک وہاں بھیجیں جہاں آپ کے لوگ ہیں۔
+create-community-share-title = دعوتی لنک شیئر کریں
+    .lead = آپ کی کمیونٹی تیار ہے۔ یہ لنک اپنے لوگوں کو بھیجیں۔
 # The last step of a private community: picking people to invite.
 create-community-invite-title = اپنے دوستوں کو مدعو کریں
-    .lead = صرف وہی لوگ شامل ہو سکتے ہیں جنہیں آپ مدعو کریں۔ ابھی کچھ چنیں، یا بعد میں مدعو کریں۔
+    .lead = صرف وہی آ سکتے ہیں جنہیں آپ بلائیں۔ ابھی منتخب کر لیں، یا بعد میں بلا لیں۔
 
 ## The form
 
-create-community-icon = کمیونٹی آئیکن چنیں
+create-community-icon = کمیونٹی آئیکن منتخب کریں
 create-community-private = نجی
-    .desc = صرف اراکین دوسرے لوگوں کو اندر مدعو کر سکتے ہیں۔
+    .desc = نئے لوگوں کو صرف اراکین بلا سکتے ہیں۔
 create-community-public = عوامی
-    .desc = دعوتی لنک رکھنے والا کوئی بھی شامل ہو سکتا ہے۔ آپ کو فوراً شیئر کرنے کے لیے ایک ملے گا۔
+    .desc = جس کے پاس بھی دعوتی لنک ہو وہ شامل ہو سکتا ہے۔ لنک آپ کو ابھی مل جائے گا۔
 
 ## A public community's invite link. Headings are shown in capitals.
 
 create-community-link = دعوتی لنک
-create-community-link-enlarge = QR کوڈ بڑا کریں
+create-community-link-enlarge = QR کوڈ بڑا کر کے دیکھیں
 # $error says what went wrong.
 create-community-link-failed = لنک نہیں بن سکا۔ { $error }
-create-community-link-preparing = تیار ہو رہا ہے
+create-community-link-preparing = تیاری ہو رہی ہے
 create-community-link-retry = دوبارہ کوشش کریں
 create-community-link-copy = لنک کاپی کریں
 create-community-link-copied = کاپی ہو گیا
 create-community-link-qr = QR دکھائیں
-create-community-link-note = آپ مزید لنکس بنا سکتے ہیں، یا اسے کسی بھی وقت لوگوں کو مدعو کریں میں بند کر سکتے ہیں۔
+create-community-link-note = اور لنک بنانے یا اسے بند کرنے کے لیے کسی بھی وقت ”لوگوں کو مدعو کریں“ میں جائیں۔
 
 ## Buttons
 
@@ -48,28 +48,28 @@ create-community-back = پیچھے
 create-community-create = کمیونٹی بنائیں
 create-community-open = کمیونٹی کھولیں
 # $count is how many people are picked; with none, the button reads create-community-invite-none.
-create-community-invite = { $count } کو مدعو کریں
+create-community-invite = { $count } کو بلائیں
 create-community-invite-none = مدعو کریں
-create-community-skip = ابھی چھوڑیں
+create-community-skip = ابھی رہنے دیں
 
 ## While it's made
 
 create-community-name-placeholder = کمیونٹی کا نام
-create-community-friends-search = دوست تلاش کریں، یا npub پیسٹ کریں
+create-community-friends-search = دوست تلاش کریں یا npub پیسٹ کریں
 create-community-link-making = آپ کا لنک بن رہا ہے
-create-community-link-ready = دعوتی لنک لوگوں کو مدعو کریں میں تیار ہے
+create-community-link-ready = دعوتی لنک ”لوگوں کو مدعو کریں“ میں تیار ہے
 create-community-stage-creating = آپ کی کمیونٹی بن رہی ہے
 create-community-stage-online = اسے آن لائن کیا جا رہا ہے
 create-community-stage-owner = آپ کو مالک بنایا جا رہا ہے
-create-community-stage-done = تقریباً مکمل
-create-community-failed = کمیونٹی بنانے میں ناکامی
-create-community-avatar-failed = کمیونٹی بن گئی، لیکن اوتار اپ لوڈ نہیں ہو سکا
+create-community-stage-done = بس ہو گیا
+create-community-failed = کمیونٹی نہیں بن سکی
+create-community-avatar-failed = کمیونٹی بن گئی، مگر تصویر اپ لوڈ نہیں ہو سکی
 # $done is which invite is going out and $total how many there are.
-create-community-inviting = { $total } میں سے { $done } کو مدعو کیا جا رہا ہے
-create-community-invites-failed = دعوتیں ناکام
+create-community-inviting = دعوتیں جا رہی ہیں: { $total } میں سے { $done }
+create-community-invites-failed = دعوتیں نہیں جا سکیں
 create-community-invites-sent = دعوتیں بھیج دی گئیں
 # $count is how many invites didn't go out.
 create-community-invites-some-failed = { $count ->
-    [one] { $count } دعوت بھیجنے میں ناکام
-   *[other] { $count } دعوتیں بھیجنے میں ناکام
+    [one] { $count } دعوت نہیں جا سکی
+   *[other] { $count } دعوتیں نہیں جا سکیں
 }

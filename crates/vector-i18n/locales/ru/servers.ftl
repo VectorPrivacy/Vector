@@ -1,10 +1,10 @@
 ### ru: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector недавно не смог связаться с этим сервером. Загрузки направляются в другое место, пока он снова не ответит.
-server-notice-maxed = Лимит на этом сервере исчерпан. Загрузки направляются в другое место, пока он не освободится.
-server-notice-no-access = Этот сервер не принимает загрузки с вашей учётной записи.
-server-notice-disabled = Отключён — загрузки сюда не направляются.
-server-remove = Удалить
+server-notice-offline = Недавно Vector не смог связаться с этим сервером. Пока он не ответит, файлы загружаются на другие.
+server-notice-maxed = Лимит на этом сервере исчерпан. Пока он не обновится, файлы загружаются на другие.
+server-notice-no-access = Этот сервер не принимает файлы от вашего аккаунта.
+server-notice-disabled = Отключён, файлы сюда не загружаются.
+server-remove = Убрать
 server-add-failed = Не удалось добавить сервер
 server-disable = Отключить
 server-enable = Включить
@@ -42,23 +42,23 @@ server-files = { $count ->
 }
 server-today = Сегодня
 server-resets = сброс в 00:00 UTC
-server-caps-title = Что мы узнали
-server-caps-blurb = Этот сервер не сообщает, что он принимает, поэтому Vector узнаёт по ходу отправки: самый большой принятый файл каждого типа и типы, которые он отклонил. Загрузки автоматически направляются на наиболее подходящий сервер.
+server-caps-title = Что удалось узнать
+server-caps-blurb = Этот сервер не говорит, какие файлы принимает, поэтому Vector узнаёт это по ходу дела: какой самый большой файл каждого типа прошёл и какие типы сервер отклонил. Подходящий сервер для каждого файла выбирается автоматически.
 server-caps-loading = Загрузка…
-server-caps-error = Не удалось загрузить данные о возможностях.
-server-caps-none = Данных о возможностях пока нет. Vector узнаёт ограничения сервера по типам и размерам файлов по мере отправки.
+server-caps-error = Не удалось загрузить сведения об ограничениях.
+server-caps-none = Пока ничего не известно. Какие типы и размеры файлов принимает сервер, Vector узнаёт, когда вы их отправляете.
 server-caps-accepts = Принимает
-server-caps-limited = Ограничено по размеру
-server-caps-rejects = Отклоняет
+server-caps-limited = До определённого размера
+server-caps-rejects = Не принимает
 server-cap-encrypted = Зашифрованные
-    .tip = Проверено на зашифрованных данных чата
-server-cap-public = Публичные
-    .tip = Проверено на публичных загрузках (аватар, баннер и т. д.)
-server-cap-max = макс. { $size }
-server-cap-rejects-from = отклоняет от { $size }
+    .tip = Проверено на зашифрованных файлах из чатов
+server-cap-public = Открытые
+    .tip = Проверено на открытых файлах (аватар, баннер и т. п.)
+server-cap-max = до { $size }
+server-cap-rejects-from = не берёт от { $size }
 
 ## Why a media server couldn't be added or changed
 
-server-exists = Сервер уже существует
+server-exists = Этот сервер уже добавлен
 server-not-found = Сервер не найден
-server-is-default = Нельзя добавить сервер по умолчанию как пользовательский
+server-is-default = Этот сервер уже есть среди стандартных

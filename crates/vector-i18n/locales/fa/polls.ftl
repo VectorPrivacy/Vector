@@ -3,24 +3,24 @@
 composer-attach-poll = نظرسنجی
 
 poll-create = ساخت نظرسنجی
-poll-question = پرسش
-poll-question-placeholder = پرسشی بپرسید...
-poll-answers = پاسخ‌ها
-poll-answer-placeholder = پاسخ { $number }
-poll-add-answer = افزودن پاسخ
-poll-remove-answer = حذف پاسخ { $number }
-poll-multiple = اجازه پاسخ‌های چندگانه
-poll-multiple-desc = اعضا می‌توانند بیش از یکی انتخاب کنند
+poll-question = سؤال
+poll-question-placeholder = سؤالتان را بنویسید...
+poll-answers = گزینه‌ها
+poll-answer-placeholder = گزینه { $number }
+poll-add-answer = افزودن گزینه
+poll-remove-answer = حذف گزینه { $number }
+poll-multiple = چند جوابی
+poll-multiple-desc = هر کس می‌تواند بیشتر از یک گزینه را بزند
 poll-duration = مدت
 poll-days = { $days ->
     [one] { $days } روز
    *[other] { $days } روز
 }
 poll-no-end = بدون پایان
-poll-visible-note = اعضا می‌توانند ببینند چه کسی به چه چیزی رأی داده است.
-poll-post = انتشار نظرسنجی
-poll-posting = در حال انتشار...
-poll-needs-two = نظرسنجی به یک پرسش و دست‌کم دو پاسخ نیاز دارد.
+poll-visible-note = اعضا می‌بینند چه کسی به چه چیزی رأی داده.
+poll-post = فرستادن نظرسنجی
+poll-posting = در حال فرستادن...
+poll-needs-two = نظرسنجی یک سؤال و حداقل دو گزینه می‌خواهد.
 
 poll-label = نظرسنجی
 poll-label-multiple = نظرسنجی · چندگزینه‌ای
@@ -29,16 +29,16 @@ poll-votes = { $count ->
    *[other] { $count } رأی
 }
 poll-vote = رأی دادن
-poll-see-voters = دیدن رأی‌دهندگان
-poll-no-voters = هنوز رأیی نیست
+poll-see-voters = دیدن رأی‌ها
+poll-no-voters = هنوز رأیی نیامده
 poll-voting = در حال رأی دادن...
-poll-ended = پایان یافت
-poll-ends-in = پایان تا { $span }
-poll-select-one = یک پاسخ انتخاب کنید
-poll-select-many = یک یا چند پاسخ انتخاب کنید
+poll-ended = تمام شد
+poll-ends-in = { $span } تا پایان
+poll-select-one = یک گزینه را بزنید
+poll-select-many = یک یا چند گزینه را بزنید
 
-poll-already-voted = شما قبلاً در این نظرسنجی رأی داده‌اید
-poll-closed = این نظرسنجی پایان یافته است
-poll-pick-first = ابتدا یک پاسخ انتخاب کنید
+poll-already-voted = قبلاً در این نظرسنجی رأی داده‌اید
+poll-closed = این نظرسنجی تمام شده
+poll-pick-first = اول یک گزینه را انتخاب کنید
 poll-vote-denied = نمی‌توانید در این کانال رأی بدهید
 poll-missing = آن نظرسنجی دیگر اینجا نیست

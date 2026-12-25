@@ -1,49 +1,49 @@
 ### sw: machine-drafted, awaiting review by native speakers.
 
-policies-relaxed = Tulivu
-    .desc = Mapigo mawili kwenye ujumbe mmoja kabla ya kusema chochote, kwa uhakika wa chini.
+policies-relaxed = Mpole
+    .desc = Hadi maneno mawili yanaswe kwenye ujumbe mmoja, na uhakika wake ni mdogo.
 policies-balanced = Wastani
-    .desc = Pigo moja linatosha, kwa uhakika wa kiolezo chenyewe.
-policies-strict = Kali
-    .desc = Pigo moja linatosha, kwa uhakika wa juu.
-policies-sensitivity = Unyeti
-policies-sensitivity-intro = Unyeti huweka kiasi kinachohitajika kuamsha kanuni, na uhakika wa matokeo.
-policies-sensitivity-relaxed = Tulivu: mapigo mawili kwenye ujumbe mmoja, kwa uhakika wa chini.
-policies-sensitivity-balanced = Wastani: pigo moja, kwa uhakika wa kiolezo chenyewe.
-policies-sensitivity-strict = Kali: pigo moja, kwa uhakika wa juu.
+    .desc = Moja linatosha, kwa uhakika wa kiolezo chenyewe.
+policies-strict = Mkali
+    .desc = Moja linatosha, na uhakika wake ni mkubwa.
+policies-sensitivity = Ukali
+policies-sensitivity-intro = Ukali huamua kanuni inashtuka kwa urahisi gani, na matokeo yana uhakika kiasi gani.
+policies-sensitivity-relaxed = Mpole: hadi yanaswe mawili kwenye ujumbe mmoja, na uhakika wake ni mdogo.
+policies-sensitivity-balanced = Wastani: moja linatosha, kwa uhakika wa kiolezo chenyewe.
+policies-sensitivity-strict = Mkali: moja linatosha, na uhakika wake ni mkubwa.
 
 policies-not-ready = Sera hii bado haiko tayari.
-policies-no-rules = Ongeza angalau kanuni moja kabla ya kuhakiki.
-policies-no-domains = Moja ya kanuni zako haina vikoa.
-policies-no-words = Moja ya kanuni zako haina maneno.
-policies-invalid = Sera hii si halali.
-policies-save-failed = Haikuweza kuhifadhi sera
+policies-no-rules = Ongeza angalau kanuni moja kabla ya kujaribu.
+policies-no-domains = Kanuni yako moja haina tovuti yoyote.
+policies-no-words = Kanuni yako moja haina maneno yoyote.
+policies-invalid = Sera hii ina kasoro.
+policies-save-failed = Imeshindwa kuhifadhi sera
 
-policies-builtin = Chaguomsingi za Vector
-policies-builtin-running = Inafuatilia mawimbi ya mashambulizi · inaendesha
-policies-builtin-replaced = Imebadilishwa na toleo lako mwenyewe hapa chini.
-policies-inspect = Angalia kanuni
+policies-builtin = Za Vector
+policies-builtin-running = Inaangalia uvamizi · inafanya kazi
+policies-builtin-replaced = Toleo lako hapa chini linatumika badala yake.
+policies-inspect = Tazama kanuni
 policies-active = { $count ->
-    [one] Kanuni { $count } · inatumika
-   *[other] Kanuni { $count } · zinatumika
+    [one] Kanuni { $count } · inafanya kazi
+   *[other] Kanuni { $count } · zinafanya kazi
 }
 policies-paused = { $count ->
-    [one] Kanuni { $count } · imesitishwa
-   *[other] Kanuni { $count } · zimesitishwa
+    [one] Kanuni { $count } · imesimamishwa
+   *[other] Kanuni { $count } · zimesimamishwa
 }
-policies-not-running = Haiendeshi: { $reason }
-policies-not-running-invalid = Haiendeshi: si halali
+policies-not-running = Haifanyi kazi: { $reason }
+policies-not-running-invalid = Haifanyi kazi: ina kasoro
 
-policies-templates = Anza kutoka kiolezo
+policies-templates = Anza na kiolezo
 policies-catches = Hunasa: { $example }
-policies-after-another = baada tu ya kanuni nyingine kuamka
+policies-after-another = baada tu ya kanuni nyingine kushtuka
 policies-no-channels = Jumuiya hii haina chaneli.
 policies-loading-channels = Inapakia chaneli…
 policies-words-placeholder = neno moja kwa kila mstari
-policies-spoiler-placeholder = Kichujio cha viharibifu
+policies-spoiler-placeholder = Kichujio cha spoiler
 
 policies-preview-failed = Haiko tayari: { $reason }
-policies-preview-head = Katika siku 7 zilizopita hii ingeweka alama { $count ->
+policies-preview-head = Siku 7 zilizopita, sera hii ingewanasa { $count ->
     [one] mwanachama <b>{ $count }</b>
    *[other] wanachama <b>{ $count }</b>
 } na kutaja { $cited ->
@@ -51,18 +51,21 @@ policies-preview-head = Katika siku 7 zilizopita hii ingeweka alama { $count ->
    *[other] jumbe <b>{ $cited }</b>
 }.
 policies-preview-nothing = { $count ->
-    [one] Imekaguliwa dhidi ya ujumbe { $count }, na hakuna kilichoamsha kanuni hii. Kwa kawaida ni habari njema, ingawa pia inamaanisha hakiki haiwezi kukuambia kama kanuni inafanya kazi. Jaribu neno unalojua mtu ametumia.
-   *[other] Imekaguliwa dhidi ya jumbe { $count }, na hakuna kilichoamsha kanuni hii. Kwa kawaida ni habari njema, ingawa pia inamaanisha hakiki haiwezi kukuambia kama kanuni inafanya kazi. Jaribu neno unalojua mtu ametumia.
+    [one] Imeangalia ujumbe { $count }, na hakuna kilichonaswa. Kwa kawaida ni habari njema, ila jaribio haliwezi kukuambia kama kanuni inafanya kazi. Jaribu neno unalojua mtu ameshalitumia.
+   *[other] Imeangalia jumbe { $count }, na hakuna kilichonaswa. Kwa kawaida ni habari njema, ila jaribio haliwezi kukuambia kama kanuni inafanya kazi. Jaribu neno unalojua mtu ameshalitumia.
 }
-policies-shielded-name = { $name } (jumbe: { $count })
+policies-shielded-name = { $count ->
+    [one] { $name } (ujumbe { $count })
+   *[other] { $name } (jumbe { $count })
+}
 policies-shielded = { $count ->
-    [one] Mwanachama { $count } anayeaminika pia alilingana na kanuni hii na aliachwa kwa sababu ya hadhi yake tu: { $names }. Ikiwa kanuni hii imekusudiwa wavamizi, inanasa mazungumzo ya kawaida.
-   *[other] Wanachama { $count } wanaoaminika pia walilingana na kanuni hii na waliachwa kwa sababu ya hadhi yao tu: { $names }. Ikiwa kanuni hii imekusudiwa wavamizi, inanasa mazungumzo ya kawaida.
+    [one] Mwanachama { $count } unayemwamini naye amenaswa na kanuni hii, ameachwa tu kwa sababu ya heshima yake: { $names }. Kama kanuni hii ni ya wavamizi, basi inanasa mazungumzo ya kawaida.
+   *[other] Wanachama { $count } unaowaamini nao wamenaswa na kanuni hii, wameachwa tu kwa sababu ya heshima yao: { $names }. Kama kanuni hii ni ya wavamizi, basi inanasa mazungumzo ya kawaida.
 }
-policies-unchecked = Haikukaguliwa hapa: { $rules }
-policies-suspected = { $score } · inayoshukiwa
-policies-provable = { $score } · inayothibitika
-policies-checking = Inakagua historia halisi…
-policies-preview = Hakiki kwenye historia halisi
+policies-unchecked = Hazikuangaliwa hapa: { $rules }
+policies-suspected = { $score } · anashukiwa
+policies-provable = { $score } · kuna ushahidi
+policies-checking = Inaangalia historia halisi…
+policies-preview = Jaribu kwenye historia halisi
 policies-enable = Washa sera hii
-policies-preview-first = Hakiki kabla ya Kuwasha
+policies-preview-first = Jaribu Kabla ya Kuwasha

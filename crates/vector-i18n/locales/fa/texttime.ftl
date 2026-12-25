@@ -1,6 +1,6 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-time-relative-now = اکنون
+time-relative-now = الان
 time-in-seconds = { $count ->
     [one] { $count } ثانیه دیگر
    *[other] { $count } ثانیه دیگر
@@ -41,6 +41,10 @@ time-ago-days = { $count ->
     [one] { $count } روز پیش
    *[other] { $count } روز پیش
 }
+time-ago-weeks = { $count ->
+    [one] { $count } هفته پیش
+   *[other] { $count } هفته پیش
+}
 time-ago-months = { $count ->
     [one] { $count } ماه پیش
    *[other] { $count } ماه پیش
@@ -50,15 +54,15 @@ time-ago-years = { $count ->
    *[other] { $count } سال پیش
 }
 
-time-date-at = { $date } ساعت { $time }
-time-date-at-zone = { $date } ساعت { $time } { $zone }
+time-date-at = { $date }، ساعت { $time }
+time-date-at-zone = { $date }، ساعت { $time } { $zone }
 
 time-picker-title = زمان
-time-picker-hint = “tomorrow 5pm”، “next monday”، “dec 25” یا “in 2 hours” را امتحان کنید
+time-picker-hint = به انگلیسی بنویسید، مثل «tomorrow 5pm»، «next monday»، «dec 25» یا «in 2 hours»
 time-style-countdown = شمارش معکوس
-time-style-since = زمان سپری‌شده
+time-style-since = چقدر گذشته
 time-style-time = زمان
 time-style-date = تاریخ
-time-style-date-time = تاریخ و زمان
-time-suggest-countdown = تبدیل به شمارش معکوس: { $when }
-time-suggest-local = نمایش به وقت هر کس: { $when }
+time-style-date-time = تاریخ و ساعت
+time-suggest-countdown = شمارش معکوس شود: { $when }
+time-suggest-local = هر کس به وقت خودش ببیند: { $when }

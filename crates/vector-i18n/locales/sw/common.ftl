@@ -9,6 +9,7 @@ dialog-close = Funga
 dialog-open = Fungua
 dialog-rename = Badilisha Jina
 dialog-save = Hifadhi
+dialog-shift-skip = Dokezo: shikilia Shift unapobofya ili usiulizwe hivi.
 
 ## The window's title bar
 
@@ -20,20 +21,20 @@ help = Msaada
 
 ## Vector Web
 
-a11y-web-enable = Washa usaidizi wa kisoma skrini
+a11y-web-enable = Washa usaidizi wa kisomaji cha skrini
 
 ## Backend
 
-backend-stopped = Sehemu ya nyuma imesimama
+backend-stopped = Injini ya Vector imesimama
 
 ## Toasts once something is on the clipboard
 
 copied = Imenakiliwa
 copied-link = Kiungo Kimenakiliwa
-copied-clipboard = Imenakiliwa kwenye Ubao wa Kunakili
+copied-clipboard = Imenakiliwa
 copied-app-link = Kiungo cha Programu Kimenakiliwa
 copy-link = Nakili Kiungo
-save-failed = Kuhifadhi kumeshindwa
+save-failed = Imeshindwa kuhifadhi
 
 ## A download's progress
 
@@ -85,13 +86,13 @@ time-weeks = { $count ->
 
 ## Countdown
 
-countdown-days = siku { $days } saa { $hours }
-countdown-hours = saa { $hours } dk { $minutes }
+countdown-days = siku { $days }, saa { $hours }
+countdown-hours = saa { $hours }, dk { $minutes }
 
 ## The Main Menu toggle
 
 main-menu-pin = Bandika kwenye Menyu Kuu
-main-menu-unpin = Ondoa kubandika
+main-menu-unpin = Bandua
 
 ## Numbers
 
@@ -110,4 +111,7 @@ community-unnamed = Jumuiya
 picker-filter-images = Picha
 picker-filter-image = Picha
 picker-filter-audio = Faili za Sauti
+picker-filter-program = Programu
 picker-filter-files = Faili
+select-search = Tafuta
+select-no-match = Hakuna kilichopatikana

@@ -1,11 +1,11 @@
 ### ru: machine-drafted, awaiting review by native speakers.
 
-version-preview = v{ $version } Превью { $number }
+version-preview = v{ $version } Preview { $number }
 downgrade-newer = Более новая версия
-downgrade-title = Vector не может открыть эту учётную запись
-downgrade-text = Ваши данные в последний раз использовались в более новой версии Vector. Открытие в этой старой сборке повредит историю сообщений.
-downgrade-this-build = Эта сборка
-downgrade-data-needs = Вашим данным нужна
-downgrade-safe = Ничего не потеряно. Ваши сообщения целы и снова откроются в новой версии.
-downgrade-get-latest = Получить последнюю версию
+downgrade-title = Vector не может открыть этот аккаунт
+downgrade-text = В последний раз вы открывали аккаунт в более новой версии Vector. Если открыть его в этой, старой, история сообщений повредится.
+downgrade-this-build = Эта версия
+downgrade-data-needs = Нужна версия
+downgrade-safe = Ничего не пропало. Все сообщения на месте и снова откроются в новой версии.
+downgrade-get-latest = Скачать последнюю версию
 downgrade-quit = Выйти из Vector

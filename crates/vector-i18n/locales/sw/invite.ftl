@@ -1,22 +1,22 @@
 ### sw: machine-drafted, awaiting review by native speakers.
 
-invite-label-title = Weka lebo kwenye kiungo hiki
-invite-label-text = Hiari. Lebo hukuwezesha kuona watu wanajiunga kupitia kiungo kipi (k.m. "Reddit", "Twitter"). Acha wazi ili kuruka.
-invite-label-create = Unda kiungo
-invite-label-placeholder = Lebo (hiari)
+invite-label-title = Kipe kiungo hiki jina
+invite-label-text = Si lazima. Jina hukuonyesha watu wanajiunga kupitia kiungo kipi (mf. "Reddit", "Twitter"). Ukitaka kuruka, liache wazi.
+invite-label-create = Tengeneza kiungo
+invite-label-placeholder = Jina (si lazima)
 
-invite-creating = Inaunda kiungo...
+invite-creating = Inatengeneza kiungo...
 invite-revoking = Inabatilisha…
-invite-privatizing = Inafanya jumuiya kuwa ya faragha
+invite-privatizing = Inaifanya jumuiya iwe ya faragha
 invite-privatized = Jumuiya sasa ni ya faragha
-invite-privatize-failed = Haikuweza kufanya iwe ya faragha
+invite-privatize-failed = Haikuwa ya faragha
 
-invite-public-title = Fanya jumuiya iwe ya umma?
-invite-public-text = Kuunda kiungo cha mwaliko kunafanya jumuiya hii kuwa <b>ya umma</b>: yeyote mwenye kiungo anaweza kujiunga. Unaweza kuirudisha iwe ya faragha baadaye kwa kubatilisha kila kiungo.
-invite-public-confirm = Fanya ya umma
-invite-private-title = Fanya jumuiya iwe ya faragha?
-invite-private-text = Kubatilisha kiungo cha mwisho cha mwaliko kunafanya jumuiya hii kuwa <b>ya faragha</b> tena. Hii inaweza kuchukua sekunde chache.
-invite-private-confirm = Fanya ya faragha
+invite-public-title = Uifanye jumuiya iwe ya umma?
+invite-public-text = Ukitengeneza kiungo cha mwaliko, jumuiya hii inakuwa <b>ya umma</b>: yeyote mwenye kiungo anaweza kujiunga. Unaweza kuirudisha iwe ya faragha baadaye kwa kubatilisha viungo vyote.
+invite-public-confirm = Ifanye ya umma
+invite-private-title = Uifanye jumuiya iwe ya faragha?
+invite-private-text = Ukibatilisha kiungo cha mwisho cha mwaliko, jumuiya hii inakuwa <b>ya faragha</b> tena. Inaweza kuchukua sekunde chache.
+invite-private-confirm = Ifanye ya faragha
 
 invite-sending = { $count ->
     [one] Inamwalika mtu { $count }…
@@ -26,13 +26,13 @@ invite-sent = { $count ->
     [one] Mtu { $count } amealikwa!
    *[other] Watu { $count } wamealikwa!
 }
-invite-partial = Walioalikwa: { $ok }, walioshindwa: { $failed }.
+invite-partial = { $ok } wamealikwa, { $failed } hawakualikwa.
 
 invite-public = Ya umma
 invite-private = Ya faragha
 
 invite-public-tip = Yeyote mwenye kiungo anaweza kujiunga
-invite-private-tip = Kwa mwaliko tu — hakuna viungo vya umma
+invite-private-tip = Kwa mwaliko tu, hakuna viungo vya umma
 invite-view-others = { $count ->
     [one] Tazama mwaliko mwingine { $count }
    *[other] Tazama mialiko mingine { $count }
@@ -41,22 +41,22 @@ invite-member-links = { $count ->
     [one] { $name } ana kiungo { $count } cha mwaliko kinachotumika
    *[other] { $name } ana viungo { $count } vya mwaliko vinavyotumika
 }
-invite-none-yet = Hakuna viungo vinavyotumika bado. Unda kimoja ili kuanza kualika.
-invite-none-own = Huna viungo vyako mwenyewe bado. Unda kimoja ili kuanza kualika.
+invite-none-yet = Bado hakuna viungo vinavyotumika. Tengeneza kimoja uanze kualika.
+invite-none-own = Bado huna viungo vyako. Tengeneza kimoja uanze kualika.
 invite-links-title = Viungo vya Mwaliko
-invite-links-text = Yeyote mwenye kiungo anaweza kujiunga. Batilisha kila kiungo ili kurudi kuwa ya faragha.
+invite-links-text = Yeyote mwenye kiungo anaweza kujiunga. Batilisha viungo vyote ili jumuiya irudi kuwa ya faragha.
 invite-link-unlabelled = Mwaliko · { $tail }
 invite-link-joins = { $count ->
-    [one] Mwanachama { $count } alijiunga kupitia kiungo hiki
-   *[other] Wanachama { $count } walijiunga kupitia kiungo hiki
+    [one] Mwanachama { $count } amejiunga kwa kiungo hiki
+   *[other] Wanachama { $count } wamejiunga kwa kiungo hiki
 }
 invite-copy-link = Nakili kiungo
 invite-revoke-link = Batilisha kiungo
 invite-creating-short = Inaunda…
-invite-create-link = Unda kiungo cha mwaliko
+invite-create-link = Tengeneza kiungo cha mwaliko
 invite-title = Alika kwenye { $name }
-invite-lead = Leta watu kwenye jumuiya yako.
+invite-lead = Walete watu kwenye jumuiya yako.
 invite-direct-title = Mialiko ya Moja kwa Moja
-invite-direct-text = Chagua mawasiliano ya kualika, au bandika npub ili kuongeza mtu mpya.
+invite-direct-text = Chagua watu wa kualika, au bandika npub ili umwongeze mtu mpya.
 invite-send = Alika { $count }
 invite-done = Imekamilika

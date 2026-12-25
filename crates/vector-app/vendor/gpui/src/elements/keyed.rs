@@ -2,7 +2,10 @@ use std::{
     cell::{Cell, RefCell},
     ops::Range,
     rc::Rc,
+    time::Duration,
 };
+
+use scheduler::Instant;
 
 use collections::FxHashSet;
 
@@ -11,7 +14,7 @@ use refineable::Refineable;
 use crate::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, EntityId,
     GlobalElementId, InspectorElementId, LayoutId, PaintIndex, Pixels, Point,
-    PrepaintStateIndex, Size, Style, StyleRefinement, TextStyle, Window,
+    PrepaintStateIndex, Size, window::Place, Style, StyleRefinement, TextStyle, Window,
 };
 
 /// A subtree drawn by `build` only when `key` changes, the view drawing it is told its data
@@ -72,9 +75,8 @@ pub(crate) struct KeyedSpot {
     pub(crate) drawn: Cell<u64>,
     pub(crate) prepaint: RefCell<Range<PrepaintStateIndex>>,
     pub(crate) paint: RefCell<Range<PaintIndex>>,
-    /// Whether a reused view carries it: only a pure one, so other rows still build afresh
-    /// after their pane sat out a frame. `Window::place` records are never carried.
-    pub(crate) carried: Cell<bool>,
+    /// How far a reuse around it has moved the drawing since its [`KeyedState`] was written.
+    pub(crate) moved: Cell<Point<Pixels>>,
 }
 
 /// A measured build, made while laying out: drawn this frame, not replayed.
@@ -82,6 +84,7 @@ pub struct Prebuilt {
     element: AnyElement,
     accessed: FxHashSet<EntityId>,
     moving: bool,
+    holds: Option<Duration>,
 }
 
 struct KeyedState {
@@ -94,14 +97,38 @@ struct KeyedState {
     accessed_entities: FxHashSet<EntityId>,
     /// Drawn with the pointer over it, so its hover styles may be stale anywhere else.
     hovered: bool,
+    /// Drawn as a finger moved it: whatever its press lit has gone out.
+    dragged: bool,
     /// `bounds` and every hit area drawn in it, where the pointer can hover it.
     extent: Bounds<Pixels>,
     /// Holds what cannot move: tooltips, deferred draws, text input.
     pinned: bool,
     /// Asked for another frame while drawn: it is animating, so it draws afresh.
     moving: bool,
-    /// What it told of their place, in the frame it was drawn in.
-    places: Range<usize>,
+    /// When what it shows goes out of date: [`crate::keyed_for`].
+    until: Option<Instant>,
+    /// What it told of their place, and the place last told.
+    places: Vec<Place>,
+}
+
+impl KeyedState {
+    /// Whether `outer` clips the drawing as the clip it was drawn in does: that very one, or
+    /// that one moved along with it.
+    fn clipped_as(&self, outer: &ContentMask<Pixels>) -> bool {
+        let by = self.spot.moved.get();
+        self.outer == *outer || (by != Point::default() && {
+            let mut moved = self.outer.clone();
+            moved.bounds.origin = moved.bounds.origin + by;
+            moved == *outer
+        })
+    }
+
+    /// Whether the hover it was drawn with is right `by` further on. A finger that drags the
+    /// rows takes the one under it along, as it was drawn.
+    fn pointer_allows(&self, mouse: Point<Pixels>, by: Point<Pixels>, touch: bool) -> bool {
+        let over = self.extent.contains(&(mouse - by));
+        (!self.hovered && !over) || (touch && self.dragged && self.hovered && over && by != Point::default())
+    }
 }
 
 /// `element` filling `size`, as it would in the slot it was laid out for: as a layout root of
@@ -153,11 +180,12 @@ impl Element for Keyed {
             return (window.request_layout(style, None, cx), None);
         };
         let (key, draw_count) = (self.key, window.draw_count);
+        let now = cx.background_executor().now();
         let kept = window.keyed_may_replay_if(self.pure)
             && id
                 .and_then(|id| {
                     window.peek_element_state::<KeyedState, _>(id, |s| {
-                        (s.key == key && s.spot.drawn.get() + 1 == draw_count && !s.moving && s.bounds.size.width == width)
+                        (s.key == key && s.spot.drawn.get() + 1 == draw_count && !s.moving && s.until.is_none_or(|t| now < t) && s.bounds.size.width == width)
                             .then_some(s.bounds.size.height)
                     })
                 })
@@ -173,17 +201,17 @@ impl Element for Keyed {
             return (window.request_layout(style, None, cx), None);
         };
         let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
-        let ((element, size), accessed) = window.keyed_root(|window| {
+        let (((element, size), accessed), holds) = crate::holding(|| window.keyed_root(|window| {
             cx.detect_accessed_entities(|cx| {
                 let mut element = sized(build(window, cx), Size { width: Some(width), height: None });
                 let space = Size { width: AvailableSpace::Definite(width), height: AvailableSpace::MinContent };
                 let size = element.layout_as_root(space, window, cx);
                 (element, size)
             })
-        });
+        }));
         let moving = window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
         style.size.height = size.height.into();
-        (window.request_layout(style, None, cx), Some(Prebuilt { element, accessed, moving }))
+        (window.request_layout(style, None, cx), Some(Prebuilt { element, accessed, moving, holds }))
     }
 
     fn prepaint(
@@ -220,36 +248,69 @@ impl Element for Keyed {
         let mouse = window.mouse_position();
         let may_replay = window.keyed_may_replay_if(self.pure);
         let scale = window.scale_factor();
+        let touch = window.last_input_was_touch();
+        let now = cx.background_executor().now();
         window.with_element_state::<KeyedState, _>(id.unwrap(), |state, window| {
+            let dragged = touch && state.as_ref().is_some_and(|s| s.bounds.origin != bounds.origin);
+            let why = crate::hitch::counting().then(|| {
+                state.as_ref().map_or("new", |s| {
+                    let by = bounds.origin - s.bounds.origin;
+                    if s.spot.drawn.get() + 1 != window.draw_count {
+                        "new"
+                    } else if !may_replay {
+                        window.keyed_refused(self.pure)
+                    } else if s.key != key {
+                        "changed"
+                    } else if s.bounds.size.width != bounds.size.width || (prebuilt.is_none() && s.bounds.size != bounds.size) {
+                        "resized"
+                    } else if !s.clipped_as(&outer) || s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() {
+                        "clip or style"
+                    } else if s.until.is_some_and(|t| now >= t) {
+                        "out of date"
+                    } else if s.moving {
+                        "moving"
+                    } else if !s.pointer_allows(mouse, by, touch) {
+                        "pointer"
+                    } else {
+                        "part-pixel or pinned"
+                    }
+                })
+            });
             if let Some(mut state) = state.filter(|_| prebuilt.is_none()) {
                 let by = bounds.origin - state.bounds.origin;
                 // Text sits on whole device pixels; a part-pixel move would blur it.
                 let whole = |v: Pixels| ((v.0 * scale) - (v.0 * scale).round()).abs() < 1e-3;
-                let moved = by != Point::default();
+                // From where the last frame has the drawing, which a view around it may have moved.
+                let slid = by - state.spot.moved.get();
+                let moved = slid != Point::default();
                 if may_replay
                     && state.spot.drawn.get() + 1 == window.draw_count
                     && state.key == key
                     && state.bounds.size == bounds.size
-                    && state.outer == outer
+                    && state.clipped_as(&outer)
                     && state.text_style == text_style
                     && state.opacity.to_bits() == opacity.to_bits()
-                    && !state.hovered
                     && !state.moving
-                    && !state.extent.contains(&(mouse - by))
-                    && (!moved || (!state.pinned && whole(by.x) && whole(by.y)))
+                    && state.until.is_none_or(|t| now < t)
+                    && state.pointer_allows(mouse, by, touch)
+                    && (!moved || (!state.pinned && whole(slid.x) && whole(slid.y)))
                 {
                     let start = window.prepaint_index();
-                    let places = window.places_index();
                     window.keyed_outer.push(outer.clone());
                     let old = state.spot.prepaint.borrow().clone();
                     if moved {
-                        window.reuse_prepaint_shifted(old, by);
+                        window.reuse_prepaint_shifted(old, slid);
                     } else {
                         window.reuse_prepaint(old);
                     }
-                    window.replay_places(state.places.clone(), by);
+                    window.replay_places(&mut state.places, by);
+                    if let Some(until) = state.until {
+                        crate::keyed_for(until.saturating_duration_since(now));
+                        window.redraw_when_due(until, cx);
+                    }
                     window.keyed_outer.pop();
-                    state.places = places..window.places_index();
+                    state.outer = outer;
+                    state.spot.moved.take();
                     cx.entities.extend_accessed(state.accessed_entities.iter().copied());
                     *state.spot.prepaint.borrow_mut() = start..window.prepaint_index();
                     state.spot.drawn.set(window.draw_count);
@@ -257,21 +318,25 @@ impl Element for Keyed {
                     state.bounds = bounds;
                     state.extent.origin = state.extent.origin + by;
                     crate::draw_stats::keyed(true);
-                    return (Some(KeyedDraw::Replayed(by)), state);
+                    return (Some(KeyedDraw::Replayed(slid)), state);
                 }
             }
             crate::draw_stats::keyed(false);
+            if let Some(why) = why {
+                crate::hitch::keyed_why(why);
+            }
             let start = window.prepaint_index();
             let places = window.places_index();
             let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
             let mut moving = prebuilt.as_ref().is_some_and(|p| p.moving);
+            let held = prebuilt.as_ref().and_then(|p| p.holds);
             let mut accessed_entities = FxHashSet::default();
             let (prebuilt, build) = (prebuilt.map(|p| {
                 accessed_entities = p.accessed;
                 p.element
             }), build);
             window.keyed_outer.push(outer.clone());
-            let (element, accessed) = window.keyed_root(|window| {
+            let ((element, accessed), holds) = crate::holding(|| window.keyed_root(|window| {
                 cx.detect_accessed_entities(|cx| {
                     let mut element = match (prebuilt, build) {
                         (Some(element), _) => element,
@@ -285,7 +350,7 @@ impl Element for Keyed {
                     element.prepaint_at(bounds.origin, window, cx);
                     element
                 })
-            });
+            }));
             accessed_entities.extend(accessed);
             window.keyed_outer.pop();
             moving |= window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
@@ -296,9 +361,13 @@ impl Element for Keyed {
                 drawn: Cell::new(window.draw_count),
                 prepaint: RefCell::new(start..end),
                 paint: RefCell::default(),
-                carried: Cell::new(self.pure && window.places_index() == places),
+                moved: Cell::default(),
             });
             window.next_frame.keyed_prepaint.push(spot.clone());
+            let until = held.into_iter().chain(holds).min().map(|time| now + time);
+            if let Some(until) = until {
+                window.redraw_when_due(until, cx);
+            }
             let state = KeyedState {
                 key,
                 spot,
@@ -308,10 +377,12 @@ impl Element for Keyed {
                 opacity,
                 accessed_entities,
                 hovered: extent.contains(&mouse),
+                dragged,
                 extent,
                 pinned,
                 moving,
-                places: places..window.places_index(),
+                until,
+                places: window.places_since(places),
             };
             (Some(KeyedDraw::Built(element)), state)
         })

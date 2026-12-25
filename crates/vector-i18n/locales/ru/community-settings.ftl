@@ -5,7 +5,7 @@
 community-settings-page-overview = Обзор
 community-settings-page-relays = Релеи
 community-settings-page-roles = Роли
-community-settings-page-bans = Блокировки
+community-settings-page-bans = Баны
 community-settings-page-audit = Журнал аудита
 
 ## Sections
@@ -24,17 +24,17 @@ community-settings-section-relay-list = Релеи размещения
     .keys = релеи серверы размещение хостинг сеть nostr relays servers hosting network
 community-settings-section-voice-relays = Голосовые релеи
     .keys = голосовые релеи iroh звонки аудио voice relays calls audio
-community-settings-section-ban-list = Заблокированные участники
-    .keys = блокировки заблокированные разблокировать бан исключённые bans banned unban blocked removed
+community-settings-section-ban-list = Участники в бане
+    .keys = бан баны забанить разбанить блокировка исключённые bans banned unban blocked removed
 community-settings-section-audit-list = Журнал аудита
     .keys = аудит журнал история изменения действия кто когда запись audit log history changes actions
 
 ## Checking a relay address as it's added
 
 community-settings-relay-invalid = Это не адрес релея.
-community-settings-relay-scheme = Используйте wss:// или ws:// для адреса .onion или .i2p.
+community-settings-relay-scheme = Начните с wss://, а для адреса .onion или .i2p с ws://.
 community-settings-relay-listed = Этот релей уже в списке.
-community-settings-voice-relay-scheme = Голосовой релей — это адрес https://.
+community-settings-voice-relay-scheme = Адрес голосового релея начинается с https://.
 community-settings-voice-relays-max = { $count ->
     [one] Не более { $count } голосового релея.
     [few] Не более { $count } голосовых релеев.
@@ -49,43 +49,43 @@ community-settings-add-banner = Добавить баннер
 community-settings-no-banner = Нет баннера
 community-settings-change-icon = Сменить значок
 community-settings-change-banner = Сменить баннер
-community-settings-remove = Удалить
+community-settings-remove = Убрать
 community-settings-remove-banner = Удалить баннер
 community-settings-name = Название сообщества
-community-settings-icon-hint = Значок показывается на панели и рядом с каждым приглашением. Лучше всего обрезаются квадратные изображения.
+community-settings-icon-hint = Значок виден на панели и рядом с каждым приглашением. Лучше всего подходят квадратные картинки.
 community-settings-description-hint = О чём это сообщество
-community-settings-system-messages = Сообщения о входе и выходе
-community-settings-system-messages-hint = В приватном канале их видят только участники, которые могут его читать.
-community-settings-landing = С чего начинают новые участники
-community-settings-landing-hint = Открывается первым после вступления, пока они не выберут другой канал.
-community-settings-landing-first = Первый канал, который они могут читать
+community-settings-system-messages = Сообщения о новых и ушедших участниках
+community-settings-system-messages-hint = В приватном канале их видят только те, у кого есть к нему доступ.
+community-settings-landing = Куда попадают новые участники
+community-settings-landing-hint = Этот канал откроется сразу после вступления и будет открываться, пока участник не выберет другой.
+community-settings-landing-first = Первый канал, доступный участнику
 community-settings-system-messages-off = Выкл.
 
 ## Relays
 
 community-settings-auth-tip = Что означает AUTH
 community-settings-add = Добавить
-community-settings-no-relays = Для этого сообщества релеи не записаны.
-community-settings-iroh-relays = Используются публичные релеи iroh от n0.
+community-settings-no-relays = У этого сообщества не указано ни одного релея.
+community-settings-iroh-relays = Используются общие релеи iroh, их держит n0.
 community-settings-learn-more = Подробнее
-community-settings-relays-lede = Все сообщения, каналы и списки участников этого сообщества хранятся на этих релеях со сквозным шифрованием.
-community-settings-relays-hint = Новый релей проверяется и получает всю историю сообщества, прежде чем кто-либо на него перейдёт, а старые релеи сообщают участникам, куда все переехали.
+community-settings-relays-lede = На этих релеях хранятся все сообщения, каналы и списки участников сообщества, со сквозным шифрованием.
+community-settings-relays-hint = Новый релей сначала проверяется и получает всю историю сообщества, и только потом на него переходят участники. Старые релеи подскажут им, куда всё переехало.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = Голосовые каналы подключаются через эти релеи со сквозным шифрованием. Каждый релей видит, откуда подключаются участники звонка.
+community-settings-voice-relays-lede = Голосовые каналы работают через эти релеи со сквозным шифрованием. Релей видит, откуда подключаются участники звонка.
 
 ## Bans
 
 community-settings-no-matches = Ничего не найдено.
-community-settings-no-bans = В этом сообществе никто не заблокирован.
-community-settings-select-all = Выбрать все ({ $count })
+community-settings-no-bans = В этом сообществе никто не в бане.
+community-settings-select-all = Выбрать всех ({ $count })
 community-settings-deselect-all = Снять выбор со всех ({ $count })
 community-settings-select-matches = Выбрать найденных ({ $count })
 community-settings-deselect-matches = Снять выбор с найденных ({ $count })
-community-settings-bans-lede = Заблокированный участник лишён голоса везде в этом сообществе и не может вернуться, пока его не разблокируют.
+community-settings-bans-lede = Участник в бане не может ни писать в сообществе, ни вернуться в него, пока бан не снимут.
 community-settings-bans-count = { $count } из { $max }
-community-settings-unban-all = Разблокировать всех
-community-settings-unban = Разблокировать: { $count }
-community-settings-unbanning = Разблокировка: { $count }...
+community-settings-unban-all = Снять все баны
+community-settings-unban = Снять бан: { $count }
+community-settings-unbanning = Снимаем бан: { $count }…
 community-settings-selected = { $count ->
     [one] Выбран { $count } участник
     [few] Выбрано { $count } участника
@@ -99,16 +99,16 @@ community-settings-clear = Сбросить
 community-settings-audit-reading = Чтение истории сообщества…
 community-settings-audit-empty = Здесь пока ничего не происходило.
 community-settings-show-more = Показать ещё
-community-settings-audit-compacted = Часть истории до смены ключа, при которой это устройство не присутствовало, прочитать нельзя.
-community-settings-sync-report = Отчёт синхронизации
+community-settings-audit-compacted = Ключи сменились, когда этого устройства здесь ещё не было, поэтому часть более ранней истории прочитать нельзя.
+community-settings-sync-report = Отчёт о синхронизации
 community-settings-refresh = Обновить
-community-settings-audit-lede = Все изменения этого сообщества, подписанные тем, кто их внёс.
+community-settings-audit-lede = Все изменения в сообществе, каждое подписано тем, кто его внёс.
 
 ## The save bar
 
 community-settings-saving-progress = Сохранение { $percent }%
-community-settings-saving = Сохранение...
-community-settings-save-before-closing = Сохраните или сбросьте изменения перед закрытием
+community-settings-saving = Сохранение…
+community-settings-save-before-closing = Прежде чем закрыть, сохраните или сбросьте изменения
 community-settings-unsaved = Есть несохранённые изменения
 community-settings-reset = Сбросить
 community-settings-save = Сохранить изменения
@@ -117,10 +117,10 @@ community-settings-unnamed = Сообщество
 
 ## Sync Report
 
-community-settings-report-reading = Чтение плоскости управления…
-community-settings-report-flagged = Стоит проверить
+community-settings-report-reading = Чтение данных управления…
+community-settings-report-flagged = Стоит взглянуть
 community-settings-report-full = Полный отчёт
-community-settings-report-lede = Как это устройство видит сообщество. Только версии и короткие ID, можно безопасно передавать.
+community-settings-report-lede = Каким сообщество видит это устройство. Здесь только версии и короткие ID, этим можно спокойно делиться.
 community-settings-report-close = Закрыть
 community-settings-report-copy = Скопировать отчёт
 
@@ -134,27 +134,27 @@ community-settings-leave-failed = Не удалось выйти
 ## Relays
 
 community-settings-auth-title = Этот релей использует AUTH
-community-settings-auth-text = Релеи с AUTH просят каждое приложение входить с помощью ключа Nostr. Vector входит от вашего имени, поэтому релей может связать ваш npub с этим сообществом при каждом подключении. Без AUTH релей видит это сообщество только через анонимные ключи Concord.
+community-settings-auth-text = Релеи с AUTH просят каждое приложение войти с ключом Nostr. Vector входит от вашего имени, поэтому такой релей при каждом подключении может связать ваш npub с этим сообществом. Без AUTH релей видит только анонимные ключи Concord.
 
     Для более быстрых подключений и большей приватности используйте релеи без AUTH.
 community-settings-relays-max = Не более { $max } релеев.
 community-settings-relays-checking = Проверка новых релеев
-community-settings-relay-refused = Этот релей не может разместить сообщество
-community-settings-relay-cant-hold = { $relay } не может хранить это сообщество.
-community-settings-move-title = Перед переносом сообщества
+community-settings-relay-refused = Этот релей не подходит для сообщества
+community-settings-relay-cant-hold = { $relay } не подходит для этого сообщества.
+community-settings-move-title = Прежде чем переносить сообщество
 community-settings-move-text = { $cautions }<br><br>Всё равно перенести?
 community-settings-move-anyway = Всё равно перенести
 community-settings-moving = Перенос на новые релеи
-community-settings-moved = Все последуют за сообществом на новые релеи
-community-settings-moved-gaps = Перенесено, с небольшими пробелами
-community-settings-unban-failed = Не удалось разблокировать
-community-settings-report-copied = Отчёт синхронизации скопирован
+community-settings-moved = Все участники перейдут на новые релеи вместе с сообществом
+community-settings-moved-gaps = Перенесено, но не всё
+community-settings-unban-failed = Не удалось снять бан
+community-settings-report-copied = Отчёт о синхронизации скопирован
 community-settings-report-unread = Не удалось прочитать отчёт.
 community-settings-audit-unread = Не удалось прочитать журнал аудита.
 
 ## What could go wrong moving to these relays
 
-community-settings-caution-throttled = { $relays } замедлили короткую серию тестовых событий. Сообщество на релее с ограничением частоты может терять записи и выпадать из синхронизации при высокой нагрузке.
+community-settings-caution-throttled = Проверка показала, что { $relays } ограничивает частые отправки. Когда в сообществе много общения, часть сообщений там может потеряться.
 community-settings-caution-tor = { $count ->
     [1] { $relays } доступен только через Tor. Участники, использующие Vector через обычную сеть или I2P, до него не доберутся.
     [one] { $relays } доступны только через Tor. Участники, использующие Vector через обычную сеть или I2P, до них не доберутся.

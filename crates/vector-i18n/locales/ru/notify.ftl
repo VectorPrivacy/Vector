@@ -3,7 +3,7 @@
 notify-new-message = Новое сообщение
 notify-someone = Кто-то
 notify-you-have-a-new-message = У вас новое сообщение
-notify-web-offer-text = Vector может уведомлять вас о новых сообщениях, пока он работает в фоне.<br><br>Это можно изменить позже в настройках.
+notify-web-offer-text = Vector может сообщать о новых сообщениях, пока работает в фоне.<br><br>Потом это можно поменять в настройках.
 notify-web-allow = Разрешить
 
 ## The notification menu of a chat, channel or community
@@ -15,12 +15,12 @@ notify-level-mentions = Упоминания
 notify-level-nothing = Ничего
 notify-use-default = Как в сообществе ({ $level })
 notify-everyone-allow = Разрешить
-notify-everyone-suppress = Подавлять
+notify-everyone-suppress = Игнорировать
 notify-everyone-off = выключено в настройках приложения
-notify-mute = Отключить звук
-notify-muted = Звук отключён
+notify-mute = Без звука
+notify-muted = Без звука
 notify-unmute = Включить звук
-notify-muted-by-community = Отключено сообществом
+notify-muted-by-community = Звук отключён сообществом
 notify-muted-until = до { $time }
 notify-mute-minutes = { $count ->
     [one] На { $count } минуту
@@ -34,4 +34,4 @@ notify-mute-hours = { $count ->
     [many] На { $count } часов
    *[other] На { $count } часа
 }
-notify-mute-forever = Пока я не включу снова
+notify-mute-forever = Пока не включу

@@ -146,6 +146,11 @@ impl Slim {
         }
     }
 
+    /// Nothing of the list shows beside an open chat, nor is on its way back in.
+    pub(super) fn chat_alone(&self) -> bool {
+        !self.drawer && !self.on_list && self.details.is_none() && !self.drawer_pull.pulling() && self.drawer_p.target() <= 0. && self.drawer_p.value() <= 0.
+    }
+
     /// The tabs on offer: communities live on the rail while it shows.
     fn rail_out(&self) -> bool {
         self.rail && !self.hidden

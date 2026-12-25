@@ -1,35 +1,35 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-member-view-profile = مشاهده نمایه
+member-view-profile = دیدن پروفایل
 member-nickname = تغییر نام مستعار
 member-roles = نقش‌ها
-member-timeout = محدودیت موقت
-member-timeout-lift = برداشتن محدودیت موقت
+member-timeout = تایم‌اوت
+member-timeout-lift = برداشتن تایم‌اوت
 member-kick = اخراج
-    .hint = با دعوت‌نامه می‌تواند دوباره بپیوندد
-member-ban = مسدود کردن
-    .hint = نمی‌تواند دوباره بپیوندد
+    .hint = با دعوت می‌تواند برگردد
+member-ban = بن کردن
+    .hint = نمی‌تواند برگردد
 
 ## Toasts
 
-member-timed-out = { $name } محدودیت موقت دارد
-member-timeout-lifted = محدودیت موقت { $name } برداشته شد
+member-timed-out = { $name } تایم‌اوت شد
+member-timeout-lifted = تایم‌اوت { $name } برداشته شد
 
 ## Confirmations
 
 member-kick-title = اخراج عضو
-member-kick-text = <b>{ $name }</b> اخراج شود؟ از انجمن حذف می‌شود اما با دعوت‌نامه جدید می‌تواند دوباره بپیوندد.
-member-ban-title = مسدود کردن عضو
-member-ban-text = <b>{ $name }</b> مسدود شود؟ از انجمن حذف می‌شود و تا زمانی که رفع مسدودیت نکنید نمی‌تواند دوباره بپیوندد.
-member-ban-failed = مسدود کردن ممکن نشد
+member-kick-text = <b>{ $name }</b> اخراج شود؟ از انجمن بیرون می‌رود، ولی با دعوت جدید می‌تواند برگردد.
+member-ban-title = بن کردن عضو
+member-ban-text = <b>{ $name }</b> بن شود؟ از انجمن بیرون می‌رود و تا وقتی بنش را برندارید نمی‌تواند برگردد.
+member-ban-failed = بن نشد
 
-member-timeout-ends = محدودیت موقت تا { $left } دیگر تمام می‌شود
-member-timeout-ending = محدودیت موقت در حال پایان
+member-timeout-ends = تایم‌اوت تا { $left } دیگر تمام می‌شود
+member-timeout-ending = تایم‌اوت دارد تمام می‌شود
 
 ## A member's small profile card
 
 member-anon = ناشناس
-member-loading = در حال بارگیری…
+member-loading = در حال بارگذاری…
 member-owner = مالک
 member-role-remove = حذف { $role }
 member-send-message = ارسال پیام

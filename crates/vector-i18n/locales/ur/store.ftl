@@ -2,16 +2,16 @@
 
 store-title = App Store
 
-store-needs-keys = ایک کی بورڈ
-store-needs-pad = ایک کنٹرولر
-store-needs-touch = ایک ٹچ اسکرین
-store-needs-keys-pad = ایک کی بورڈ یا کنٹرولر
-store-needs-keys-touch = ایک کی بورڈ یا ٹچ اسکرین
-store-needs-pad-touch = ایک کنٹرولر یا ٹچ اسکرین
-store-needs-all = ایک کی بورڈ، کنٹرولر یا ٹچ اسکرین
-store-needs-none = ایک کی بورڈ اور ماؤس
+store-needs-keys = کی بورڈ
+store-needs-pad = کنٹرولر
+store-needs-touch = ٹچ اسکرین
+store-needs-keys-pad = کی بورڈ یا کنٹرولر
+store-needs-keys-touch = کی بورڈ یا ٹچ اسکرین
+store-needs-pad-touch = کنٹرولر یا ٹچ اسکرین
+store-needs-all = کی بورڈ، کنٹرولر یا ٹچ اسکرین
+store-needs-none = کی بورڈ اور ماؤس
 store-for = { $needs } کے لیے
-store-made-for = { $needs } کے لیے بنائی گئی، جو اس ڈیوائس پر نظر نہیں آتا
+store-made-for = یہ { $needs } کے لیے بنی ہے، جو اس ڈیوائس میں نہیں لگتا
 
 store-control-touch = ٹچ
 store-control-keys = کی بورڈ اور ماؤس
@@ -19,7 +19,7 @@ store-control-pad = کنٹرولر
 
 store-play = کھیلیں
 store-open = کھولیں
-store-launching = شروع ہو رہی ہے...
+store-launching = کھل رہی ہے...
 store-opening = کھل رہی ہے...
 store-update = اپ ڈیٹ
 store-install = انسٹال کریں
@@ -37,23 +37,23 @@ store-played-now = ابھی
 store-played-minutes = { $count } منٹ پہلے
 store-played-hours = { $count } گھنٹے پہلے
 store-played-days = { $count } دن پہلے
-store-played = کھیلی { $when }
-store-not-played = ابھی نہیں کھیلی
+store-played = { $when } کھیلی
+store-not-played = ابھی تک نہیں کھیلی
 
-store-discover = دریافت
-store-library = لائبریری
+store-discover = نئی چیزیں
+store-library = میری ایپس
 store-updates = اپ ڈیٹس
-store-all-apps = تمام ایپس
+store-all-apps = سب ایپس
 store-all = سب
 store-categories = زمرے
 store-apps-tools = ایپس اور ٹولز
 store-fewer = کم
-store-more = { $count } مزید
+store-more = مزید { $count }
 store-this-device = یہ ڈیوائس
 store-no-controls = کوئی کنٹرول نہیں ملا
 store-add-controller = کنٹرولر شامل کرنے کے لیے اس کا کوئی بٹن دبائیں
-store-fit-only = صرف مناسب
-store-fits = اس ڈیوائس کے مطابق
+store-fit-only = صرف جو یہاں چلے
+store-fits = اس ڈیوائس پر چلنے والی
 store-search = تلاش
 store-results = نتائج
 store-app-count = { $count ->
@@ -63,89 +63,104 @@ store-app-count = { $count ->
 
 store-spotlight-together = مل کر کھیلیں
 store-spotlight-new = App Store میں نیا
-store-shelf-controller = اپنا کنٹرولر اٹھائیں
+store-shelf-controller = کنٹرولر اٹھائیں
 store-shelf-touch = چلتے پھرتے کھیلیں
 store-shelf-keys = کی بورڈ اور ماؤس کے لیے
-store-shelf-recent = دوبارہ شروع کریں
+store-shelf-recent = وہیں سے پھر کھیلیں
 store-shelf-together = مل کر کھیلیں
-store-new-arrivals = نئی آمد
-store-browse = زمرے کے مطابق دیکھیں
+store-new-arrivals = نئی ایپس
+store-browse = زمرے
 
 store-updates-ready = { $count ->
-    [one] { $count } اپ ڈیٹ تیار
-   *[other] { $count } اپ ڈیٹس تیار
+    [one] { $count } اپ ڈیٹ تیار ہے
+   *[other] { $count } اپ ڈیٹس تیار ہیں
 }
 store-updating = اپ ڈیٹ ہو رہی ہے
 store-update-all = سب اپ ڈیٹ کریں
-store-no-results = “{ $query }” کا کوئی نتیجہ نہیں
-store-no-results-hint = کوئی نام، بنانے والا، یا گیم کی قسم آزمائیں
-store-library-empty = ابھی کچھ انسٹال نہیں
-store-library-empty-hint = App Store سے انسٹال کردہ ایپس یہاں رہتی ہیں
-store-discover-apps = ایپس دریافت کریں
-store-up-to-date = آپ اپ ٹو ڈیٹ ہیں
-store-up-to-date-hint = آپ کی ہر ایپ تازہ ترین ورژن پر ہے
-store-nothing-fits = یہاں کچھ بھی اس ڈیوائس کے مطابق نہیں
-store-nothing-fits-hint = یہ دوسرے کنٹرولز کے لیے بنی ہیں
+store-no-results = ”{ $query }“ کا کچھ نہیں ملا
+store-no-results-hint = ایپ یا بنانے والے کا نام، یا گیم کی قسم لکھ کر دیکھیں
+store-library-empty = ابھی کچھ انسٹال نہیں کیا
+store-library-empty-hint = App Store سے انسٹال کی گئی ایپس یہاں نظر آئیں گی
+store-discover-apps = ایپس دیکھیں
+store-up-to-date = سب اپ ڈیٹ ہے
+store-up-to-date-hint = آپ کی سب ایپس نئے ورژن پر ہیں
+store-nothing-fits = یہاں کوئی ایپ اس ڈیوائس کے لیے نہیں ہے
+store-nothing-fits-hint = یہ ایپس کسی اور طرح کے کنٹرول کے لیے بنی ہیں
 store-unfit = { $count ->
-    [one] { $count } مزید دوسرے کنٹرولز کے لیے بنی ہے
-   *[other] { $count } مزید دوسرے کنٹرولز کے لیے بنی ہیں
+    [one] ایک اور ایپ دوسرے کنٹرول کے لیے بنی ہے
+   *[other] { $count } اور ایپس دوسرے کنٹرول کے لیے بنی ہیں
 }
-store-showing-unfit = وہ بھی دکھایا جا رہا ہے جو شاید اس ڈیوائس کے مطابق نہ ہو
+store-showing-unfit = وہ ایپس بھی نظر آ رہی ہیں جو شاید یہاں ٹھیک نہ چلیں
 store-show = دکھائیں
 store-hide = چھپائیں
 store-loading = App Store کھل رہا ہے
-store-failed = App Store لوڈ نہیں ہوا
+store-failed = App Store نہیں کھلا
 
-store-unknown-maker = نامعلوم بنانے والا
+store-unknown-maker = بنانے والا نامعلوم
 store-version = ورژن
 store-you-have = آپ کے پاس { $version } ہے
 store-size = سائز
-store-released = جاری ہوئی
+store-released = کب آئی
 store-players = کھلاڑی
 store-kind = قسم
 store-multiplayer = ملٹی پلیئر
 store-solo = اکیلے
 store-app = ایپ
 store-game = گیم
-store-plays-with = کے ساتھ چلتی ہے
-store-about = تعارف
+store-plays-with = کس سے چلتی ہے
+store-about = اس کے بارے میں
 store-whats-new = نیا کیا ہے
 store-version-number = ورژن { $version }
-store-publisher = ناشر
+store-publisher = شائع کرنے والا
 store-developer = ڈویلپر
 store-category = زمرہ
-store-installed = انسٹال شدہ
-store-source = ماخذ
-store-app-id = ایپ آئی ڈی
+store-installed = انسٹال ہے
+store-source = سورس
+store-app-id = ایپ ID
 store-information = معلومات
 
 store-permissions = اجازتیں
 store-permissions-loading = اجازتیں لوڈ ہو رہی ہیں…
-store-permissions-hint = { $name } کیا استعمال کر سکتی ہے۔ کوئی بھی کسی وقت بند کریں۔
-store-permissions-reset = اجازتیں ری سیٹ کریں
+store-permissions-hint = { $name } کیا کیا استعمال کر سکتی ہے۔ کسی کو بھی کبھی بھی بند کر سکتے ہیں۔
+store-permissions-reset = اجازتیں پہلے جیسی کریں
 
 store-search-placeholder = App Store میں تلاش کریں
 store-refresh-failed = App Store ریفریش نہیں ہو سکا
 store-link-copied = ایپ کا لنک کاپی ہو گیا
 store-installing = انسٹال ہو رہی ہے
 store-uninstalling = ان انسٹال ہو رہی ہے...
-store-failed-action = ناکام
+store-failed-action = نہیں ہوئی
 store-uninstall-title = { $name } ان انسٹال کریں؟
-store-uninstall-text = اس سے ایپ آپ کی ڈیوائس سے ہٹ جائے گی۔ آپ اسے کبھی بھی دوبارہ انسٹال کر سکتے ہیں۔
+store-uninstall-text = ایپ آپ کی ڈیوائس سے ہٹ جائے گی۔ جب چاہیں دوبارہ انسٹال کر سکتے ہیں۔
 store-uninstall-confirm = ان انسٹال کریں
 store-uninstalled = ایپ ان انسٹال ہو گئی
 store-install-first = پہلے اسے انسٹال کریں
 
 store-friends-search = چیٹس تلاش کریں
 store-friends-community = کمیونٹی
-store-friends-dm = براہِ راست پیغام
-store-friends-hint = { $name } کسی چیٹ کو بھیجیں، اور یہ آپ کے لیے کھل جائے گی
-store-friends-no-chats = ابھی کوئی چیٹ نہیں: مل کر کھیلنے کے لیے ایک شروع کریں
-store-friends-no-match = کوئی چیٹ میل نہیں کھاتی
+store-friends-dm = ڈائریکٹ میسج
+store-friends-hint = { $name } کسی چیٹ میں بھیجیں، آپ کے ہاں کھل جائے گی
+store-friends-no-chats = ابھی کوئی چیٹ نہیں: ساتھ کھیلنے کے لیے کسی سے چیٹ شروع کریں
+store-friends-no-match = کوئی چیٹ نہیں ملی
 store-friends-send = بھیجیں
 
-store-permissions-none = کوئی اجازت دستیاب نہیں
+store-permissions-none = کوئی اجازت نہیں مانگی
 store-permissions-failed = اجازتیں لوڈ نہیں ہو سکیں
-store-permissions-ask = { $name } رسائی مانگتی ہے
-store-permissions-ask-text = جو شیئر کرنے میں آپ کو اعتراض نہ ہو اسے آن کریں۔ ہو سکتا ہے یہ کم میں بھی چل جائے، اور آپ انہیں بعد میں اس کے App Store صفحے پر بدل سکتے ہیں۔
-store-permissions-continue = جاری رکھیں
+store-permissions-ask = { $name } کو یہ اجازتیں چاہییں
+store-permissions-ask-text = جو ٹھیک لگے اسے آن کریں۔ شاید ایپ کم اجازتوں سے بھی چل جائے، اور آپ یہ بعد میں App Store میں اس کے صفحے پر بدل سکتے ہیں۔
+store-permissions-continue = آگے بڑھیں
+store-filter-all = سب
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = اسٹیٹس میں نظر آتی ہے۔ یہ گیم چھپانے کے لیے کلک کریں
+store-steam-activity-hidden = چھپی ہوئی ہے۔ اسٹیٹس میں دکھانے کے لیے کلک کریں
+store-steam-playing = چل رہی ہے
+store-filter-programs = پروگرام
+store-add-program = پروگرام شامل کریں
+store-programs-empty = ابھی کوئی پروگرام نہیں
+store-add-program-hint = گیم کی .exe فائل منتخب کریں، تاکہ اس کے اوپر اوورلے چلے
+store-program-remove = میری ایپس سے ہٹائیں
+store-program-not-exe = Vector اس پروگرام کے اوپر نہیں کھل سکتا
+store-program-failed = وہ پروگرام نہیں چل سکا
+store-overlay-shown = اوورلے آن ہے۔ اس گیم کے لیے بند کرنے کو کلک کریں
+store-overlay-hidden = اس گیم میں اوورلے بند ہے۔ آن کرنے کو کلک کریں

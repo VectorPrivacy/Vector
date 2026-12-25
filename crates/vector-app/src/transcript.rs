@@ -281,6 +281,11 @@ impl Transcripts {
         });
     }
 
+    /// Whether the card of `att` draws anew each frame.
+    pub fn moving(&self, att: &str) -> bool {
+        self.download.is_some() || self.by_att.get(att).is_some_and(Transcript::moving)
+    }
+
     /// One frame: true while anything still moves.
     pub fn tick(&mut self) -> bool {
         if self.download.as_ref().is_some_and(|d| d.until.is_some_and(|u| Instant::now() >= u)) {

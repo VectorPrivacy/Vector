@@ -1,14 +1,14 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-preview-compressing-percent = در حال فشرده‌سازی... { $percent }%
+preview-compressing-percent = در حال فشرده‌سازی... { $percent }٪
 preview-compressing = در حال فشرده‌سازی...
-preview-compress-saving = حدود { $size } ({ $percent }% کوچک‌تر)
-preview-compress-no-savings = صرفه‌جویی قابل‌توجهی نیست
-preview-compress-failed = فشرده‌سازی این فایل ممکن نشد
+preview-compress-saving = حدود { $size } ({ $percent }٪ کوچک‌تر)
+preview-compress-no-savings = فرق زیادی نمی‌کند
+preview-compress-failed = این فایل فشرده نشد
 preview-compress-image = فشرده‌سازی تصویر
 preview-compress-video = فشرده‌سازی ویدیو
-preview-keep-metadata = نگه‌داشتن فراداده
-preview-keep-metadata-hint = شامل مکان، دوربین و تاریخ
+preview-keep-metadata = نگه داشتن اطلاعات فایل
+preview-keep-metadata-hint = مکان، دوربین و تاریخ را هم دارد
 
 preview-zip-files = { $size } ({ $files ->
     [one] { $files } فایل
@@ -21,31 +21,31 @@ preview-zip-files-folders = { $size } ({ $files ->
     [one] { $folders } پوشه
    *[other] { $folders } پوشه
 })
-preview-zip-too-large = { $size } — بسیار بزرگ
+preview-zip-too-large = { $size } · خیلی بزرگ
 preview-zip-more = ...و { $count } مورد دیگر
-preview-zip-deep = تو در توی عمیق...
+preview-zip-deep = پوشه‌های خیلی تودرتو...
 
 preview-spoiler = اسپویلر
 preview-spoiler-remove = برداشتن اسپویلر
-preview-spoiler-mark = علامت‌گذاری به‌عنوان اسپویلر
+preview-spoiler-mark = اسپویلر شود
 preview-crop = برش
 preview-publish = انتشار
 preview-send = ارسال
 preview-done = تمام
 preview-remove = حذف
-preview-too-large = بسیار بزرگ
-preview-sending-when-ready = با آماده شدن ارسال می‌شود
+preview-too-large = خیلی بزرگ
+preview-sending-when-ready = وقتی آماده شد فرستاده می‌شود
 
-preview-zip-name = آرشیو
+preview-zip-name = فایل فشرده
 preview-zip-folder = پوشه
 preview-zip-empty = پوشه خالی است
-preview-zip-nothing = چیزی برای فشرده‌سازی نیست
-preview-zip-too-deep = تو در توی پوشه‌ها بسیار عمیق است (بیش از ۱۲۸ سطح)
-preview-zip-read-dir-failed = خواندن پوشه { $path } ناموفق بود: { $error }
-preview-zip-read-entry-failed = خواندن مورد ناموفق بود: { $error }
-preview-zip-create-failed = ساخت فایل zip ناموفق بود: { $error }
-preview-zip-add-dir-failed = افزودن پوشه ناموفق بود: { $error }
-preview-zip-start-file-failed = شروع فایل در zip ناموفق بود: { $error }
-preview-zip-read-file-failed = خواندن فایل { $path } ناموفق بود: { $error }
-preview-zip-write-failed = نوشتن در zip ناموفق بود: { $error }
-preview-zip-finish-failed = نهایی کردن zip ناموفق بود: { $error }
+preview-zip-nothing = چیزی برای zip کردن نیست
+preview-zip-too-deep = پوشه‌ها زیادی تودرتو هستند (بیشتر از ۱۲۸ لایه)
+preview-zip-read-dir-failed = پوشه { $path } خوانده نشد: { $error }
+preview-zip-read-entry-failed = یکی از موارد خوانده نشد: { $error }
+preview-zip-create-failed = فایل zip ساخته نشد: { $error }
+preview-zip-add-dir-failed = پوشه اضافه نشد: { $error }
+preview-zip-start-file-failed = فایل به zip اضافه نشد: { $error }
+preview-zip-read-file-failed = فایل { $path } خوانده نشد: { $error }
+preview-zip-write-failed = چیزی در zip نوشته نشد: { $error }
+preview-zip-finish-failed = ساخت zip کامل نشد: { $error }

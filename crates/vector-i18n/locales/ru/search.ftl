@@ -3,8 +3,8 @@
 search-placeholder = Поиск сообщений
 search-placeholder-in = Поиск: { $chat }
 search-placeholder-everything = Поиск чатов и сообщений
-search-indexing = Чтение ваших сообщений…
-search-none = Ничего не найдено
+search-indexing = Читаем ваши сообщения…
+search-none = Ничего не нашлось
 search-none-hint = Попробуйте меньше слов или уберите фильтр.
 search-results = { $count ->
     [one] { $count } результат
@@ -12,8 +12,8 @@ search-results = { $count ->
     [many] { $count } результатов
    *[other] { $count } результата
 }
-search-results-capped = Показаны новейшие { $shown } из { $count } результатов
-search-results-capped-oldest = Показаны старейшие { $shown } из { $count } результатов
+search-results-capped = Показаны { $shown } самых новых из { $count }
+search-results-capped-oldest = Показаны { $shown } самых старых из { $count }
 search-newest = Сначала новые
 search-oldest = Сначала старые
 search-sort = Порядок сортировки
@@ -21,22 +21,22 @@ search-close = Закрыть поиск
 
 ## Filters.
 
-search-opt-from = От человека
-search-opt-mentions = Упоминает человека
-search-opt-has = Есть ссылка, изображение, видео, аудио или файл
+search-opt-from = От кого
+search-opt-mentions = Кто упомянут
+search-opt-has = Со ссылкой, картинкой, видео, аудио или файлом
 search-opt-in = В чате или канале
 search-opt-before = До даты
 search-opt-after = После даты
-search-opt-during = В дату
+search-opt-during = В определённый день
 search-has-link = Ссылка
 search-has-image = Изображение
 search-has-video = Видео
 search-has-audio = Аудио
 search-has-file = Файл
-search-me = Я
+search-me = я
 search-today = Сегодня
 search-yesterday = Вчера
-search-date-hint = Дата вида 2026-11-18, 2026-11 или 2026
+search-date-hint = Дата, например 2026-11-18, 2026-11 или 2026
 search-remove-filter = Убрать фильтр
 search-you = Вы
 search-in-chat = Поиск в чате

@@ -1,12 +1,13 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-dialog-okay = تأیید
+dialog-okay = باشه
 dialog-confirm = تأیید
-dialog-cancel = انصراف
+dialog-cancel = لغو
 dialog-close = بستن
 dialog-open = باز کردن
 dialog-rename = تغییر نام
 dialog-save = ذخیره
+dialog-shift-skip = نکته: موقع کلیک Shift را نگه دارید تا این سؤال نیاید.
 
 window-minimize = کوچک کردن
 window-restore = بازگرداندن
@@ -14,16 +15,16 @@ window-maximize = بزرگ کردن
 window-close = بستن
 help = راهنما
 
-a11y-web-enable = فعال‌سازی پشتیبانی از صفحه‌خوان
+a11y-web-enable = پشتیبانی از صفحه‌خوان
 
-backend-stopped = بخش پس‌زمینه متوقف شد
+backend-stopped = بخش داخلی Vector از کار افتاد
 
 copied = کپی شد
-copied-link = پیوند کپی شد
-copied-clipboard = در کلیپ‌بورد کپی شد
-copied-app-link = پیوند برنامه کپی شد
-copy-link = کپی پیوند
-save-failed = ذخیره ناموفق بود
+copied-link = لینک کپی شد
+copied-clipboard = کپی شد
+copied-app-link = لینک برنامه کپی شد
+copy-link = کپی لینک
+save-failed = ذخیره نشد
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } مگابایت
 
@@ -78,4 +79,7 @@ community-unnamed = انجمن
 picker-filter-images = تصاویر
 picker-filter-image = تصویر
 picker-filter-audio = فایل‌های صوتی
+picker-filter-program = برنامه‌ها
 picker-filter-files = فایل‌ها
+select-search = جستجو
+select-no-match = چیزی پیدا نشد

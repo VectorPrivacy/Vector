@@ -1,10 +1,10 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-msg-retry = ارسال دوباره
+msg-retry = دوباره بفرست
 msg-delete = حذف
-msg-delete-limited = حذف (محدود)
+msg-delete-limited = حذف (ناقص)
 msg-hide = پنهان کردن
-msg-cancel-upload = لغو بارگذاری
+msg-cancel-upload = لغو آپلود
 msg-react = واکنش
 msg-reply = پاسخ
 msg-pin = سنجاق کردن
@@ -17,59 +17,59 @@ msg-copy-file = کپی فایل
 msg-save-kind = ذخیره { $kind }
 msg-save-file = ذخیره فایل
 msg-copy-markdown = (markdown)
-msg-reveal = نمایش در پوشه
+msg-reveal = نشان دادن در پوشه
 msg-share = اشتراک‌گذاری
-msg-mark-unread = علامت‌گذاری به‌عنوان نخوانده
-msg-copy-link = کپی پیوند
+msg-mark-unread = نخوانده بماند
+msg-copy-link = کپی لینک
 
-msg-link-copied = پیوند پیام کپی شد
-msg-file-copied = فایل در کلیپ‌بورد کپی شد
-msg-file-copied-private = فایل کپی شد: آن را هرجای Vector بچسبانید
+msg-link-copied = لینک پیام کپی شد
+msg-file-copied = فایل کپی شد
+msg-file-copied-private = فایل کپی شد: هر جای Vector خواستید بچسبانید
 
 msg-delete-title = این پیام حذف شود؟
-msg-delete-text = مطمئنید می‌خواهید این پیام را حذف کنید؟
-msg-delete-limited-title = حذف محدود
-msg-delete-limited-file = این پیام را نمی‌توان کاملاً از رله‌ها حذف کرد، زیرا کلید امضای آن روی این دستگاه نیست (از دستگاه دیگری فرستاده شده یا پیش از پشتیبانی از حذف بوده است).<br><br>همچنان می‌توانیم:<br><b>فایل پیوست را حذف کنیم</b> از سرور ذخیره‌سازی.<br><b>به کاربران دیگر Vector اطلاع دهیم</b> که پیام را کنار بگذارند.<br><br>ادامه می‌دهید؟
-msg-delete-limited-text = این پیام را نمی‌توان کاملاً از رله‌ها حذف کرد، زیرا کلید امضای آن روی این دستگاه نیست (از دستگاه دیگری فرستاده شده یا پیش از پشتیبانی از حذف بوده است).<br><br>همچنان می‌توانیم <b>به کاربران دیگر Vector اطلاع دهیم</b> که پیام را از نسخه خود کنار بگذارند.<br><br>ادامه می‌دهید؟
+msg-delete-text = مطمئنید می‌خواهید این پیام حذف شود؟
+msg-delete-limited-title = حذف ناقص
+msg-delete-limited-file = این پیام را نمی‌شود کامل از رله‌ها پاک کرد، چون کلید امضایش روی این دستگاه نیست (از دستگاه دیگری فرستاده شده، یا مال قبل از اضافه شدن حذف است).<br><br>ولی هنوز می‌توانیم:<br><b>فایل پیوست را</b> از سرور حذف کنیم.<br><b>به کاربرهای دیگر Vector خبر بدهیم</b> که پیام را بردارند.<br><br>ادامه می‌دهید؟
+msg-delete-limited-text = این پیام را نمی‌شود کامل از رله‌ها پاک کرد، چون کلید امضایش روی این دستگاه نیست (از دستگاه دیگری فرستاده شده، یا مال قبل از اضافه شدن حذف است).<br><br>ولی هنوز می‌توانیم <b>به کاربرهای دیگر Vector خبر بدهیم</b> که پیام را بردارند.<br><br>ادامه می‌دهید؟
 msg-hide-title = این پیام پنهان شود؟
-msg-hide-text = این پیام برای همه اعضای انجمن برای همیشه پنهان می‌شود. این کار قابل بازگشت نیست.
-msg-hide-failed = پنهان کردن ناموفق بود
-msg-react-failed = واکنش ناموفق بود
-msg-delete-failed = حذف ناموفق بود
-msg-edit-failed = ویرایش ناموفق بود
-msg-retry-impossible = ارسال دوباره ممکن نیست
+msg-hide-text = این پیام برای همیشه از دید همه اعضای انجمن پنهان می‌شود. این کار برگشت ندارد.
+msg-hide-failed = پنهان نشد
+msg-react-failed = واکنش فرستاده نشد
+msg-delete-failed = حذف نشد
+msg-edit-failed = ویرایش نشد
+msg-retry-impossible = دوباره فرستاده نمی‌شود
 msg-retry-file-missing = این فایل دیگر روی این دستگاه نیست. برای ارسال، دوباره پیوستش کنید.
-msg-react-denied = نمی‌توانید در این کانال واکنش نشان دهید
-msg-react-not-sent = واکنش ارسال نشد: { $error }
-msg-not-sent = ارسال نشد: { $error }
-msg-accept-to-download = برای دانلود فایل‌ها درخواست را بپذیرید
-msg-save-failed = ذخیره ناموفق بود
-msg-saved-to = ذخیره شد در { $folder }
+msg-react-denied = در این کانال نمی‌توانید واکنش بدهید
+msg-react-not-sent = واکنش فرستاده نشد: { $error }
+msg-not-sent = فرستاده نشد: { $error }
+msg-accept-to-download = برای دانلود فایل‌ها، درخواست را قبول کنید
+msg-save-failed = ذخیره نشد
+msg-saved-to = در { $folder } ذخیره شد
 msg-file-gone = این فایل دیگر روی این دستگاه نیست
-msg-apk-allow-source = Android ابتدا به اجازه شما نیاز دارد: «Allow from this source» را روشن کنید، سپس دوباره روی فایل ضربه بزنید
-msg-jump-unshown = این پیام قابل نمایش نیست
-msg-jump-not-local = این پیام در تاریخچه محلی شما نیست
+msg-apk-allow-source = اندروید اول اجازه می‌خواهد: «اجازه از این منبع» را روشن کنید و دوباره روی فایل بزنید
+msg-jump-unshown = این پیام را نمی‌شود نشان داد
+msg-jump-not-local = این پیام روی این دستگاه نیست
 
-msg-bar-retry-why = ارسال دوباره. { $why }
-msg-bar-delete-failed = حذف پیام ناموفق
+msg-bar-retry-why = دوباره بفرست. { $why }
+msg-bar-delete-failed = حذف پیام فرستاده‌نشده
 msg-bar-react = افزودن واکنش
 msg-bar-delete = حذف پیام
-msg-bar-delete-limited = حذف پیام (محدود)
+msg-bar-delete-limited = حذف پیام (ناقص)
 msg-bar-hide = پنهان کردن پیام
 
-msg-dissolves-in = پیام تا { $left } دیگر محو می‌شود
-msg-dissolving = در حال محو شدن...
+msg-dissolves-in = این پیام { $left } دیگر پاک می‌شود
+msg-dissolving = دارد پاک می‌شود...
 
 invite-card-title = دعوت به انجمن
-invite-card-unavailable = دعوت در دسترس نیست
-invite-card-unavailable-text = بارگذاری این دعوت ممکن نشد — شاید لغو یا منقضی شده باشد.
+invite-card-unavailable = این دعوت دیگر نیست
+invite-card-unavailable-text = این دعوت بار نشد؛ شاید باطل شده یا وقتش گذشته باشد.
 invite-card-open = باز کردن
 invite-card-join = پیوستن
 
-preview-divider = جداکننده
+preview-divider = خط جداکننده
 preview-codeblock = بلوک کد
 preview-codeblock-named = بلوک کد { $name }
-msg-react-not-yours = نمی‌توان واکنشی را که مال شما نیست لغو کرد
+msg-react-not-yours = واکنش کس دیگری را نمی‌توانید بردارید
 
 edit-history-title = تاریخچه ویرایش
 edit-history-original = اصلی
@@ -77,12 +77,12 @@ edit-history-edited = ویرایش‌شده
 
 clip-file-gone = این فایل دیگر روی این دستگاه نیست
 clip-private-marker = فایلی که در Vector کپی شده (کلیپ‌بورد خصوصی روشن است)
-clip-prepare-failed = آماده‌سازی فایل ممکن نشد: { $error }
-clip-no-cache = پوشه حافظه نهان وجود ندارد
-clip-rejected = Pasteboard ارجاع‌های فایل را رد کرد
-clip-open-failed = باز کردن کلیپ‌بورد ناموفق بود: { $error }
-clip-write-failed = نوشتن در کلیپ‌بورد ناموفق بود: { $error }
-clip-unsupported = کپی فایل در کلیپ‌بورد هنوز در این سکو پشتیبانی نمی‌شود
+clip-prepare-failed = فایل آماده نشد: { $error }
+clip-no-cache = پوشه کش وجود ندارد
+clip-rejected = کلیپ‌بورد فایل را قبول نکرد
+clip-open-failed = کلیپ‌بورد باز نشد: { $error }
+clip-write-failed = در کلیپ‌بورد نوشته نشد: { $error }
+clip-unsupported = روی این سیستم هنوز نمی‌شود فایل کپی کرد
 
 msg-edited-tip = برای دیدن تاریخچه ویرایش کلیک کنید
-msg-emoji-missing-tip = ایموجی در دسترس نیست (برای جزئیات ضربه بزنید)
+msg-emoji-missing-tip = ایموجی در دسترس نیست (برای جزئیات بزنید)
