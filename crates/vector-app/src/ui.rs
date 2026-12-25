@@ -5873,7 +5873,7 @@ impl VectorApp {
         let ahead = self.page_ahead.take().filter(|a| a.id == id && a.heard == self.heard);
         let (mut rx, early) = match ahead {
             Some(a) => (a.rx, true),
-            None => (self.read_page(&id), false),
+            None => (self.read_page(&id, None), false),
         };
         let asked = web_time::Instant::now();
         if let Some(res) = kit::recv_until(&mut rx, asked + OPEN_HOLD) {
@@ -5890,11 +5890,15 @@ impl VectorApp {
         .detach();
     }
 
-    /// Chat `id`'s newest page, with the pictures its link cards show.
-    fn read_page(&self, id: &SharedString) -> futures::channel::oneshot::Receiver<Page> {
+    /// Chat `id`'s newest page, with the pictures its link cards show; `art` hears which emoji
+    /// it opens on as soon as it is read.
+    fn read_page(&self, id: &SharedString, art: Option<futures::channel::oneshot::Sender<Vec<SharedString>>>) -> futures::channel::oneshot::Receiver<Page> {
         let (id, ready) = (id.to_string(), self.media.borrow().linked_ready());
         backend::run(async move {
             let views = messaging::message_views(id, 200, 0).await;
+            if let (Some(art), Ok(v)) = (art, &views) {
+                let _ = art.send(crate::emoji::art_of(v));
+            }
             let pics = match &views {
                 Ok(v) => crate::media::held_linked(v, &ready).await,
                 Err(_) => Vec::new(),
@@ -5959,13 +5963,18 @@ impl VectorApp {
             }
             let read = this.update_in(cx, |this, window, _| {
                 if finger && !window.touch_may_tap() {
-                    return false;
+                    return None;
                 }
-                let rx = this.read_page(&id);
+                let (tx, art) = futures::channel::oneshot::channel();
+                let rx = this.read_page(&id, Some(tx));
                 this.page_ahead = Some(PageAhead { id, rx, heard: this.heard });
-                true
+                Some(art)
             });
-            if matches!(read, Ok(true)) {
+            if let Ok(Some(art)) = read {
+                // Drawn already when the chat is, which else draws a second time with them.
+                for name in art.await.unwrap_or_default() {
+                    cx.update(|_, cx| cx.fetch_asset::<gpui::ImgResourceLoader>(&gpui::Resource::Embedded(name))).ok();
+                }
                 cx.background_executor().timer(KEPT).await;
                 this.update(cx, |this, _| this.page_ahead = None).ok();
             }

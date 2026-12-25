@@ -3252,14 +3252,21 @@ impl App {
             let future = A::load(source.clone(), self);
             let entry = CachedLoad::new(future, self);
             self.loading_assets.insert(asset_id, Box::new(entry));
-            if self.frame_hold.until.is_some() && A::holds_frame(source) {
-                self.frame_hold.fresh.push((asset_id, settle_asset::<A>, std::any::type_name::<A>()));
-            }
         }
-        self.loading_assets
+        let entry: &CachedLoad<A::Output> = self
+            .loading_assets
             .get(&asset_id)
             .and_then(|entry| entry.downcast_ref())
-            .expect("asset cache entries are keyed by their asset type")
+            .expect("asset cache entries are keyed by their asset type");
+        // One begun before the frame is waited for as well.
+        if entry.is_loading()
+            && self.frame_hold.until.is_some()
+            && A::holds_frame(source)
+            && !self.frame_hold.fresh.iter().any(|(id, ..)| *id == asset_id)
+        {
+            self.frame_hold.fresh.push((asset_id, settle_asset::<A>, std::any::type_name::<A>()));
+        }
+        entry
     }
 
     /// The next frame waits up to `budget` for what it starts loading from disk (images by

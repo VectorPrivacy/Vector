@@ -96,6 +96,16 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
         publish(&self.state, &self.done)
     }
 
+    /// Whether there is nothing to draw yet. A finished load that no view drew without is taken
+    /// at once, ahead of the foreground hop that would bring it.
+    pub(crate) fn is_loading(&self) -> bool {
+        let unseen = match &*self.state.borrow() {
+            CachedLoadState::Loaded(_) => return false,
+            CachedLoadState::Loading(views) => views.is_empty(),
+        };
+        !(unseen && publish(&self.state, &self.done).is_some())
+    }
+
     pub(crate) fn get(&self) -> Option<T> {
         match &*self.state.borrow() {
             CachedLoadState::Loading(_) => None,
@@ -244,6 +254,21 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_finished_load_is_taken_before_the_foreground_hears_unless_a_view_waits(cx: &mut TestAppContext) {
+        let [unseen, waited] = std::array::from_fn(|_| cx.update(|cx| CachedLoad::new(std::future::pending::<i32>(), cx)));
+        assert!(unseen.is_loading());
+        assert_eq!(waited.use_by(cx.update(|cx| cx.new(|_| ())).entity_id(), false), None);
+        for load in [&unseen, &waited] {
+            *load.done.slot.lock().unwrap() = Some(42);
+        }
+        assert!(!unseen.is_loading());
+        assert_eq!(unseen.get(), Some(42));
+        assert!(waited.is_loading(), "the view that drew without it is still to be told");
+        assert!(waited.settle(scheduler::Instant::now()).is_some_and(|views| views.len() == 1));
+        assert_eq!(waited.get(), Some(42));
+    }
+
+    #[gpui::test]
     fn completed_load_without_subscribers_is_cached_and_deduplicated(cx: &mut TestAppContext) {
         let (sender, receiver) = oneshot::channel();
         let source = TestAssetSource::new(1, [receiver]);
@@ -347,7 +372,6 @@ mod tests {
         while source.completion_count.load(Ordering::SeqCst) == 0 {
             assert!(cx.background_executor.tick());
         }
-        assert_eq!(cx.update(|cx| cx.fetch_asset::<TestAsset>(&source)), None);
 
         cx.update(|cx| {
             cx.remove_asset::<TestAsset>(&source);

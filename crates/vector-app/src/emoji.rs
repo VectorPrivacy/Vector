@@ -38,6 +38,22 @@ pub fn twemoji(g: &str) -> Option<SharedString> {
     NAMES.contains(&name).then(|| format!("twemoji/{name}.svg").into())
 }
 
+/// The art a screenful of `messages` draws, newest first: in their text and their reactions.
+pub fn art_of(messages: &[vector_core::Message]) -> Vec<SharedString> {
+    const SCREENFUL: usize = 16;
+    let mut art = Vec::new();
+    for m in messages.iter().take(SCREENFUL) {
+        // Emoji are never ASCII, bar the keycaps, and most text is.
+        let said = Some(m.content.as_str()).filter(|t| !t.is_ascii());
+        for g in said.into_iter().flat_map(|t| t.graphemes(true)).chain(m.reactions.iter().map(|r| r.emoji.as_str())) {
+            if let Some(name) = twemoji(g).filter(|n| !art.contains(n)) {
+                art.push(name);
+            }
+        }
+    }
+    art
+}
+
 /// ©, ® and ™, drawn as plain symbols in the text's own font and colour: Twemoji draws them
 /// dark, which a dark theme loses.
 fn is_text_symbol(ch: char) -> bool {
@@ -400,6 +416,16 @@ mod tests {
             assert_eq!(twemoji(g), None);
         }
         assert!(twemoji("\u{2764}\u{fe0f}").is_some());
+    }
+
+    #[test]
+    fn a_pages_art_is_its_first_screenfuls_once_each() {
+        let said = |content: &str| vector_core::Message { content: content.into(), ..Default::default() };
+        let mut page = vec![said("no art here"), said("\u{1f525} and \u{1f525}\u{2764}\u{fe0f}")];
+        page[0].reactions.push(vector_core::types::Reaction { id: String::new(), reference_id: String::new(), author_id: String::new(), emoji: "\u{1f680}".into(), emoji_url: None });
+        page.extend((0..40).map(|_| said("plain")));
+        page.push(said("\u{1f389}"));
+        assert_eq!(art_of(&page), ["twemoji/1f680.svg", "twemoji/1f525.svg", "twemoji/2764.svg"]);
     }
 
     #[test]
