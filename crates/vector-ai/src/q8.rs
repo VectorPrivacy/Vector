@@ -145,19 +145,24 @@ unsafe fn neon<const N: usize>(mut block: *const u8, x: Vectors, first: usize, o
         for b in 0..blocks {
             // Two lanes of rows to a register.
             let mut sum = [[vdupq_n_s32(0); 8]; N];
-            for j in [0, 2, 4, 6] {
-                let group = block.add(TILE * 2 + j * TILE * 4).cast::<i8>();
-                let a: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(q * 16)));
-                let c: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(TILE * 4 + q * 16)));
-                for (k, sum) in sum.iter_mut().enumerate() {
-                    let at = x.values.add(((first + k) * blocks + b) * BLOCK + 4 * j).cast::<i32>();
-                    let xa = vreinterpret_s8_s32(vdup_n_s32(at.read_unaligned()));
-                    let xc = vreinterpret_s8_s32(vdup_n_s32(at.add(1).read_unaligned()));
-                    for q in 0..4 {
-                        let low = vmlal_s8(vmull_s8(vget_low_s8(a[q]), xa), vget_low_s8(c[q]), xc);
-                        let high = vmlal_s8(vmull_s8(vget_high_s8(a[q]), xa), vget_high_s8(c[q]), xc);
-                        sum[2 * q] = vpadalq_s16(sum[2 * q], low);
-                        sum[2 * q + 1] = vpadalq_s16(sum[2 * q + 1], high);
+            let at = |v: usize| x.values.add((v * blocks + b) * BLOCK).cast_const();
+            if N == 2 {
+                dot2(block.add(TILE * 2), at(first), at(first + 1), sum.as_mut_ptr().cast());
+            } else {
+                for j in [0, 2, 4, 6] {
+                    let group = block.add(TILE * 2 + j * TILE * 4).cast::<i8>();
+                    let a: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(q * 16)));
+                    let c: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(TILE * 4 + q * 16)));
+                    for (k, sum) in sum.iter_mut().enumerate() {
+                        let at = at(first + k).add(4 * j).cast::<i32>();
+                        let xa = vreinterpret_s8_s32(vdup_n_s32(at.read_unaligned()));
+                        let xc = vreinterpret_s8_s32(vdup_n_s32(at.add(1).read_unaligned()));
+                        for q in 0..4 {
+                            let low = vmlal_s8(vmull_s8(vget_low_s8(a[q]), xa), vget_low_s8(c[q]), xc);
+                            let high = vmlal_s8(vmull_s8(vget_high_s8(a[q]), xa), vget_high_s8(c[q]), xc);
+                            sum[2 * q] = vpadalq_s16(sum[2 * q], low);
+                            sum[2 * q + 1] = vpadalq_s16(sum[2 * q + 1], high);
+                        }
                     }
                 }
             }
@@ -180,6 +185,76 @@ unsafe fn neon<const N: usize>(mut block: *const u8, x: Vectors, first: usize, o
         }
     }
     N
+}
+
+/// Two rows of weights (`$w`, then `$v` for the next four elements) times one vector's two groups.
+/// Each result is read four instructions after it is made, which an in-order core needs.
+#[cfg(target_arch = "aarch64")]
+macro_rules! pair {
+    ($w0:literal, $w1:literal, $v0:literal, $v1:literal, $x:literal, $y:literal, $s0:literal, $s1:literal, $s2:literal, $s3:literal) => {
+        concat!(
+            "smull v12.8h, ", $w0, ".8b, ", $x, ".8b\n",
+            "smull2 v13.8h, ", $w0, ".16b, ", $x, ".16b\n",
+            "smull v14.8h, ", $w1, ".8b, ", $x, ".8b\n",
+            "smull2 v15.8h, ", $w1, ".16b, ", $x, ".16b\n",
+            "smlal v12.8h, ", $v0, ".8b, ", $y, ".8b\n",
+            "smlal2 v13.8h, ", $v0, ".16b, ", $y, ".16b\n",
+            "smlal v14.8h, ", $v1, ".8b, ", $y, ".8b\n",
+            "smlal2 v15.8h, ", $v1, ".16b, ", $y, ".16b\n",
+            "sadalp ", $s0, ".4s, v12.8h\n",
+            "sadalp ", $s1, ".4s, v13.8h\n",
+            "sadalp ", $s2, ".4s, v14.8h\n",
+            "sadalp ", $s3, ".4s, v15.8h\n",
+        )
+    };
+}
+
+/// One tile's block against two vectors' blocks: eight sums of two rows each per vector, into
+/// `out`'s 64 integers.
+///
+/// # Safety
+/// `weights` holds the block's 512 bytes, `x0` and `x1` 32 each.
+#[cfg(target_arch = "aarch64")]
+#[inline(never)]
+unsafe fn dot2(weights: *const u8, x0: *const i8, x1: *const i8, out: *mut i32) {
+    // SAFETY: four turns read 128 bytes of weights and 8 of each vector.
+    unsafe {
+        std::arch::asm!(
+            "movi v16.4s, #0", "movi v17.4s, #0", "movi v18.4s, #0", "movi v19.4s, #0",
+            "movi v20.4s, #0", "movi v21.4s, #0", "movi v22.4s, #0", "movi v23.4s, #0",
+            "movi v24.4s, #0", "movi v25.4s, #0", "movi v26.4s, #0", "movi v27.4s, #0",
+            "movi v28.4s, #0", "movi v29.4s, #0", "movi v30.4s, #0", "movi v31.4s, #0",
+            "mov {turns:w}, #4",
+            "2:",
+            "ld1 {{v0.16b, v1.16b, v2.16b, v3.16b}}, [{w}], #64",
+            "ld1r {{v8.4s}}, [{x0}], #4",
+            "ld1r {{v10.4s}}, [{x1}], #4",
+            "ld1 {{v4.16b, v5.16b, v6.16b, v7.16b}}, [{w}], #64",
+            "ld1r {{v9.4s}}, [{x0}], #4",
+            "ld1r {{v11.4s}}, [{x1}], #4",
+            "prfm pldl1keep, [{w}, #320]",
+            pair!("v0", "v1", "v4", "v5", "v8", "v9", "v16", "v17", "v18", "v19"),
+            pair!("v2", "v3", "v6", "v7", "v8", "v9", "v20", "v21", "v22", "v23"),
+            pair!("v0", "v1", "v4", "v5", "v10", "v11", "v24", "v25", "v26", "v27"),
+            pair!("v2", "v3", "v6", "v7", "v10", "v11", "v28", "v29", "v30", "v31"),
+            "subs {turns:w}, {turns:w}, #1",
+            "b.ne 2b",
+            "st1 {{v16.4s, v17.4s, v18.4s, v19.4s}}, [{out}], #64",
+            "st1 {{v20.4s, v21.4s, v22.4s, v23.4s}}, [{out}], #64",
+            "st1 {{v24.4s, v25.4s, v26.4s, v27.4s}}, [{out}], #64",
+            "st1 {{v28.4s, v29.4s, v30.4s, v31.4s}}, [{out}], #64",
+            w = inout(reg) weights => _,
+            x0 = inout(reg) x0 => _,
+            x1 = inout(reg) x1 => _,
+            out = inout(reg) out => _,
+            turns = out(reg) _,
+            out("v0") _, out("v1") _, out("v2") _, out("v3") _, out("v4") _, out("v5") _, out("v6") _, out("v7") _,
+            out("v8") _, out("v9") _, out("v10") _, out("v11") _, out("v12") _, out("v13") _, out("v14") _, out("v15") _,
+            out("v16") _, out("v17") _, out("v18") _, out("v19") _, out("v20") _, out("v21") _, out("v22") _, out("v23") _,
+            out("v24") _, out("v25") _, out("v26") _, out("v27") _, out("v28") _, out("v29") _, out("v30") _, out("v31") _,
+            options(nostack),
+        );
+    }
 }
 
 /// Four half floats as floats. `fcvtl` is in every Arm64, though Rust's intrinsic for it is not
