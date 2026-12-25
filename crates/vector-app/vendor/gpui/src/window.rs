@@ -7684,6 +7684,53 @@ impl Window {
         Ok(())
     }
 
+    /// Puts the glyphs of a line of text in the atlas, at every subpixel offset, ahead of the
+    /// frame that first shows them.
+    pub fn warm_glyphs(&mut self, text: SharedString, font_size: Pixels, run: &crate::TextRun) -> Result<()> {
+        let line = self.text_system().shape_line(text, font_size, std::slice::from_ref(run), None);
+        let dilation = self.text_system().glyph_dilation_for_color(run.color);
+        for shaped in &line.runs {
+            let subpixel_rendering = self.should_use_subpixel_rendering(shaped.font_id, font_size);
+            for glyph in shaped.glyphs.iter().filter(|glyph| !glyph.is_emoji) {
+                for x in 0..SUBPIXEL_VARIANTS_X {
+                    let params = RenderGlyphParams {
+                        font_id: shaped.font_id,
+                        glyph_id: glyph.id,
+                        font_size,
+                        subpixel_variant: Point::new(x, 0),
+                        scale_factor: self.scale_factor(),
+                        is_emoji: false,
+                        subpixel_rendering,
+                        dilation,
+                    };
+                    if self.text_system().raster_bounds(&params)?.is_zero() {
+                        continue;
+                    }
+                    self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+                        let (size, bytes) = self.text_system().rasterize_glyph(&params)?;
+                        Ok(Some((size, Cow::Owned(bytes))))
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts an icon in the atlas at `size`, ahead of the frame that first shows it.
+    pub fn warm_svg(&mut self, path: SharedString, size: Size<Pixels>, cx: &App) -> Result<()> {
+        let scale_factor = self.scale_factor();
+        let params = RenderSvgParams {
+            path,
+            size: size.map(|side| {
+                DevicePixels::from((round_to_device_pixel(side.0, scale_factor) * SMOOTH_SVG_SCALE_FACTOR).ceil() as i32)
+            }),
+        };
+        self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+            Ok(cx.svg_renderer.render_alpha_mask(&params, None)?.map(|(size, bytes)| (size, Cow::Owned(bytes))))
+        })?;
+        Ok(())
+    }
+
     fn should_use_subpixel_rendering(&self, font_id: FontId, font_size: Pixels) -> bool {
         // Checked first because it's cheap, while some platforms lock the window to read its
         // background appearance, and this runs for every glyph.

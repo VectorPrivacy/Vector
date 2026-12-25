@@ -4248,6 +4248,7 @@ impl VectorApp {
                 self.prefetch_rosters(cx);
                 self.prefetch_mini_grid(cx);
                 self.reload_invites(cx);
+                self.warm_chat(window, cx);
             }
             UiEvent::Core(name, payload) => self.on_core_event(&name, payload, window, cx),
         }
@@ -5827,6 +5828,47 @@ impl VectorApp {
             };
             (views, pics)
         })
+    }
+
+    /// Draws the letters and icons any chat shows into the atlas while the app rests after a
+    /// boot, a few at a time, so the first chat opened has only its own left to draw.
+    fn warm_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        const SETTLE: std::time::Duration = std::time::Duration::from_millis(1200);
+        const BETWEEN: std::time::Duration = std::time::Duration::from_millis(40);
+        /// Most used first: a chat opened early finds those.
+        const LETTERS: [&str; 7] = ["etaoins", "hrdlumw", "cgfypbv", "kIxjqz.", ",'?!TSA", "WHMYBCD", "0123456"]; // i18n-exempt: glyphs
+        const ICONS: [(&str, f32); 6] = [
+            ("icons/chevron-double-left.svg", 30.),
+            ("ui/call.svg", 22.),
+            ("ui/menu-dots.svg", 28.),
+            ("icons/plus.svg", 23.),
+            ("icons/smile-face.svg", 23.),
+            ("icons/mic-on.svg", 23.),
+        ];
+        cx.spawn_in(window, async move |_, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            for (icon, side) in ICONS {
+                cx.update(|window, cx| window.warm_svg(icon.into(), gpui::size(px(side), px(side)), cx)).ok()?.ok();
+                cx.background_executor().timer(BETWEEN).await;
+            }
+            let body = crate::scale::chat_px(crate::timeline::TEXT_SIZE);
+            for (weight, size) in [(FontWeight::NORMAL, body), (FontWeight::BOLD, body), (FontWeight::BOLD, px(18.72))] {
+                for letters in LETTERS {
+                    let run = gpui::TextRun {
+                        len: letters.len(),
+                        font: gpui::Font { weight, ..gpui::font(RUBIK) },
+                        color: c(TEXT),
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    cx.update(|window, _| window.warm_glyphs(letters.into(), size, &run)).ok()?.ok();
+                    cx.background_executor().timer(BETWEEN).await;
+                }
+            }
+            Some(())
+        })
+        .detach();
     }
 
     /// Reads chat `id`'s page while the press that may open it is still down.
