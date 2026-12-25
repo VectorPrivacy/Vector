@@ -1785,6 +1785,35 @@ mod tests {
         let _ = std::fs::remove_file(file);
     }
 
+    #[gpui::test]
+    fn an_overlay_hears_of_other_chats_while_a_phones_chat_covers_the_list(cx: &mut gpui::TestAppContext) {
+        let _app = hooks();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let quiet = |ch: &&vector_core::chat::SerializableChat| ch.messages.iter().all(|m| m.attachments.is_empty() && m.preview_metadata.is_none());
+        let open = store.chats.iter().find(quiet).unwrap().id.clone();
+        let other = store.chats.iter().find(|ch| ch.id != open).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, Some(open), window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        crate::overlay::set_app(app.downgrade());
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.list_covered()));
+
+        let overlay = cx.new(|cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let heard = Rc::new(std::cell::Cell::new(0));
+        let count = heard.clone();
+        let _watch = cx.update(|_, cx| cx.observe(&overlay, move |_, _| count.set(count.get() + 1)));
+        app.update(&mut cx, |a, cx| a.notify_list_rows([other.as_str()], cx));
+        cx.run_until_parked();
+        assert_eq!(heard.get(), 1);
+        // One made by the overlay itself, while it is being updated.
+        overlay.update(&mut cx, |_, cx| app.update(cx, |a, cx| a.notify_side(cx)));
+        cx.run_until_parked();
+        assert_eq!(heard.get(), 2);
+    }
+
     #[test]
     fn a_senders_picture_reaches_the_edge_tab_in_any_format() {
         jxl_oxide::integration::register_image_decoding_hook();

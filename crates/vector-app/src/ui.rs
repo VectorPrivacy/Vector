@@ -4371,6 +4371,8 @@ impl VectorApp {
 
     pub(super) fn notify_side(&mut self, cx: &mut Context<Self>) {
         if self.list_covered() {
+            // A game's overlay lists chats too, and hears of them through the side pane.
+            crate::overlay::refresh_all(cx);
             return;
         }
         if self.just_the_list() {
@@ -4393,6 +4395,8 @@ impl VectorApp {
             }
         }
         if self.list_covered() {
+            // A game's overlay lists chats too, and hears of them through the side pane.
+            crate::overlay::refresh_all(cx);
             return;
         }
         if self.just_the_list() {
