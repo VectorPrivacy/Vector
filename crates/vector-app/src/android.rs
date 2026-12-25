@@ -193,6 +193,7 @@ fn battery_helper(method: &str, sig: &str, flag: Option<bool>) -> bool {
 /// else where a thumb swipes.
 pub fn claim_left_edge(span: Option<(f32, f32)>) {
     use jni::objects::JValue;
+    // i18n-exempt: log label and JNI signatures
     bridge("edge claim", |env, class| match span {
         // i18n-exempt: JNI signature
         Some((top, bottom)) => env.call_static_method(class, "claimLeft", "(FF)V", &[JValue::Float(top), JValue::Float(bottom)]).map(drop),
@@ -204,6 +205,7 @@ pub fn claim_left_edge(span: Option<(f32, f32)>) {
 pub fn immersive(on: bool) {
     static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if ON.swap(on, std::sync::atomic::Ordering::Relaxed) != on {
+        // i18n-exempt: log label and JNI signatures
         bridge("immersive", |env, class| env.call_static_method(class, "immersive", "(Z)V", &[jni::objects::JValue::Bool(on.into())]).map(drop));
     }
 }

@@ -217,6 +217,7 @@ pub struct Clip {
 impl Default for Clip {
     fn default() -> Self {
         Self {
+            touched: None,
             info: None,
             play: None,
             playing: false,
