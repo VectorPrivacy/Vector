@@ -42,10 +42,18 @@ impl Vectors {
     }
 
     /// Block `i`'s scale and sum.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     unsafe fn block(&self, i: usize) -> (f32, i32) {
         unsafe { (*self.scale.add(i), *self.sum.add(i)) }
     }
+}
+
+/// The kernel to run here. None on Arm with dot products, where ggml's KleidiAI does better.
+pub fn best() -> Option<Kernel> {
+    #[cfg(target_arch = "aarch64")]
+    return (!std::arch::is_aarch64_feature_detected!("dotprod")).then_some(Kernel::Neon);
+    #[cfg(not(target_arch = "aarch64"))]
+    Kernel::best()
 }
 
 /// Regroups `q8`, `rows` rows of `cols` values as ggml lays out Q8_0, into `out` of the same
@@ -96,15 +104,93 @@ pub unsafe fn mul(kernel: Kernel, packed: &[u8], rows: usize, x: Vectors, tiles:
                     (Kernel::AvxVnni, _) => vnni::<1>(data, x, v, to, rows, left),
                     (Kernel::Avx2, 2..) => plain::<2>(data, x, v, to, rows, left),
                     (Kernel::Avx2, _) => plain::<1>(data, x, v, to, rows, left),
+                    (Kernel::Neon, _) => unreachable!("an x86 processor"),
                 };
             }
         }
     }
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(target_arch = "aarch64")]
+    unsafe {
+        assert_eq!(kernel, Kernel::Neon, "unsupported processor");
+        let n = x.n;
+        for tile in tiles {
+            let data = packed.as_ptr().add(tile * x.blocks * PACKED);
+            let left = (rows - tile * TILE).min(TILE);
+            let at = out.add(tile * TILE);
+            let mut v = 0;
+            while v < n {
+                let to = at.add(v * rows);
+                v += match n - v {
+                    2.. => neon::<2>(data, x, v, to, rows, left),
+                    _ => neon::<1>(data, x, v, to, rows, left),
+                };
+            }
+        }
+    }
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
     {
         let _ = (kernel, out);
         unreachable!("unsupported processor");
     }
+}
+
+/// [`wide`] on plain Arm: each product of four weights and four inputs is made eight at a time,
+/// with two of them summed in sixteen bits, which 127 × 127 twice still fits.
+#[cfg(target_arch = "aarch64")]
+unsafe fn neon<const N: usize>(mut block: *const u8, x: Vectors, first: usize, out: *mut f32, stride: usize, left: usize) -> usize {
+    use std::arch::aarch64::*;
+    unsafe {
+        let blocks = x.blocks;
+        let mut total = [[vdupq_n_f32(0.0); 4]; N];
+        for b in 0..blocks {
+            // Two lanes of rows to a register.
+            let mut sum = [[vdupq_n_s32(0); 8]; N];
+            for j in [0, 2, 4, 6] {
+                let group = block.add(TILE * 2 + j * TILE * 4).cast::<i8>();
+                let a: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(q * 16)));
+                let c: [int8x16_t; 4] = std::array::from_fn(|q| vld1q_s8(group.add(TILE * 4 + q * 16)));
+                for (k, sum) in sum.iter_mut().enumerate() {
+                    let at = x.values.add(((first + k) * blocks + b) * BLOCK + 4 * j).cast::<i32>();
+                    let xa = vreinterpret_s8_s32(vdup_n_s32(at.read_unaligned()));
+                    let xc = vreinterpret_s8_s32(vdup_n_s32(at.add(1).read_unaligned()));
+                    for q in 0..4 {
+                        let low = vmlal_s8(vmull_s8(vget_low_s8(a[q]), xa), vget_low_s8(c[q]), xc);
+                        let high = vmlal_s8(vmull_s8(vget_high_s8(a[q]), xa), vget_high_s8(c[q]), xc);
+                        sum[2 * q] = vpadalq_s16(sum[2 * q], low);
+                        sum[2 * q + 1] = vpadalq_s16(sum[2 * q + 1], high);
+                    }
+                }
+            }
+            let scales: [float32x4_t; 4] = std::array::from_fn(|q| widen(vld1_u16(block.add(q * 8).cast())));
+            for (k, (total, sum)) in total.iter_mut().zip(&sum).enumerate() {
+                let (xs, _) = x.block((first + k) * blocks + b);
+                for q in 0..4 {
+                    let value = vpaddq_s32(sum[2 * q], sum[2 * q + 1]);
+                    total[q] = vfmaq_f32(total[q], vcvtq_f32_s32(value), vmulq_n_f32(scales[q], xs));
+                }
+            }
+            block = block.add(PACKED);
+        }
+        for (k, total) in total.into_iter().enumerate() {
+            let mut lanes = [0f32; TILE];
+            for (q, total) in total.into_iter().enumerate() {
+                vst1q_f32(lanes.as_mut_ptr().add(q * 4), total);
+            }
+            std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add(k * stride), left);
+        }
+    }
+    N
+}
+
+/// Four half floats as floats. `fcvtl` is in every Arm64, though Rust's intrinsic for it is not
+/// yet stable.
+#[cfg(target_arch = "aarch64")]
+#[inline]
+fn widen(half: std::arch::aarch64::uint16x4_t) -> std::arch::aarch64::float32x4_t {
+    let out;
+    // SAFETY: a register-to-register conversion.
+    unsafe { std::arch::asm!("fcvtl {out:v}.4s, {half:v}.4h", out = out(vreg) out, half = in(vreg) half, options(pure, nomem, nostack)) };
+    out
 }
 
 /// One tile against `N` vectors from `first`, row `r` of vector `k` to `out[k * stride + r]`.
@@ -235,7 +321,7 @@ mod tests {
     #[test]
     fn matches_the_plain_product() {
         let mut seed = 11;
-        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
+        for kernel in [Kernel::Avx512, Kernel::AvxVnni, Kernel::Avx2, Kernel::Neon].into_iter().filter(|k| k.available()) {
             for (cols, rows, vectors) in [(32, 1, 1), (64, 16, 2), (96, 17, 3), (128, 33, 7), (256, 50, 9)] {
                 let blocks = cols / BLOCK;
                 let q8: Vec<u8> = (0..rows * blocks)

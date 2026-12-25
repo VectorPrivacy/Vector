@@ -22,6 +22,8 @@ pub enum Kernel {
     AvxVnni,
     /// Everything else since Haswell and Excavator.
     Avx2,
+    /// Arm without the dot-product instructions; [`crate::q8`] only.
+    Neon,
 }
 
 impl Kernel {
@@ -36,10 +38,13 @@ impl Kernel {
                 Kernel::Avx512 => has!("avx512f") && has!("avx512bw") && has!("avx512vnni") && has!("f16c"),
                 Kernel::AvxVnni => has!("avx2") && has!("avxvnni") && has!("fma") && has!("f16c"),
                 Kernel::Avx2 => has!("avx2") && has!("fma") && has!("f16c"),
+                Kernel::Neon => false,
             }
         }
         #[cfg(not(target_arch = "x86_64"))]
-        false
+        {
+            cfg!(target_arch = "aarch64") && self == Kernel::Neon
+        }
     }
 
     pub fn best() -> Option<Kernel> {
@@ -176,7 +181,7 @@ impl Matrix {
     /// Runs on `kernel` rather than the best one here, for tests and benches. `None` where this
     /// CPU lacks it.
     pub fn using(mut self, kernel: Kernel) -> Option<Matrix> {
-        self.kernel = Some(kernel).filter(|k| k.available());
+        self.kernel = Some(kernel).filter(|k| *k != Kernel::Neon && k.available());
         self.kernel.map(|_| self)
     }
 
@@ -226,6 +231,7 @@ impl Matrix {
             for tile in tiles {
                 let mut v = 0;
                 match kernel {
+                    Kernel::Neon => unreachable!("no four-bit kernel"),
                     Kernel::Avx512 => {
                         while v + 4 <= n {
                             self.tile::<4>(x, v, tile, out);
