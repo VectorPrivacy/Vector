@@ -14175,8 +14175,9 @@ fn composer(
         )
         .relative()
         .when(blur_out, |d| {
-            d.on_mouse_down_out(move |_, window, cx| {
-                if typing.read(cx).focus_handle(cx).is_focused(window) {
+            d.on_mouse_down_out(move |e, window, cx| {
+                let field = typing.read(cx);
+                if field.focus_handle(cx).is_focused(window) && !field.on_selection_bar(e.position) {
                     window.move_focus(None, cx);
                 }
             })

@@ -231,7 +231,7 @@ mod tests {
 mod field_tests {
     use super::*;
     use crate::composer::TextInput;
-    use gpui::{Context, Entity, PlatformInput, Render, TestAppContext, TouchEvent, TouchId, VisualTestContext};
+    use gpui::{Context, Entity, Focusable as _, PlatformInput, Render, TestAppContext, TouchEvent, TouchId, VisualTestContext};
 
     struct Root(Entity<TextInput>);
 
@@ -304,6 +304,49 @@ mod field_tests {
         }
         // The first action is Cut.
         assert_eq!(cx.read_from_clipboard().and_then(|c| c.text()).as_deref(), Some("brave new world"));
+    }
+
+    #[gpui::test]
+    fn cut_takes_the_selection_while_the_keyboard_composes_another_word(cx: &mut TestAppContext) {
+        let (input, cx) = open(cx);
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                gpui::EntityInputHandler::replace_and_mark_text_in_range(i, Some(16..21), "world", None, window, cx);
+            })
+        });
+        cx.run_until_parked();
+        let on_brave = input.read_with(cx, |i, _| i.point_for_test(8));
+        tap(cx, on_brave);
+        tap(cx, on_brave);
+        let bar = BARS.with_borrow(|b| b.iter().find(|(k, _)| *k == "field-sel").map(|(_, r)| *r)).expect("no bar");
+        tap(cx, point(bar.left() + px(20.), bar.center().y));
+        assert_eq!(cx.read_from_clipboard().and_then(|c| c.text()).as_deref(), Some("brave"));
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "hello  new world");
+        cx.update(|window, cx| assert!(input.read(cx).focus_handle(cx).is_focused(window)));
+
+        // And Paste, over a selection made with a word composing.
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                gpui::EntityInputHandler::replace_and_mark_text_in_range(i, Some(11..16), "world", None, window, cx);
+            })
+        });
+        cx.run_until_parked();
+        let on_hello = input.read_with(cx, |i, _| i.point_for_test(2));
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        tap(cx, on_hello);
+        tap(cx, on_hello);
+        assert_eq!(picked(&input, cx), "hello");
+        let bar = BARS.with_borrow(|b| b.iter().find(|(k, _)| *k == "field-sel").map(|(_, r)| *r)).expect("no bar");
+        let mut x = bar.left() + px(20.);
+        // Cut, Copy, then Paste: walk the bar until the clipboard's word lands.
+        while x < bar.right() && !input.read_with(cx, |i, _| i.text().starts_with("brave")) {
+            if x > bar.left() + bar.size.width * 0.4 {
+                tap(cx, point(x, bar.center().y));
+            }
+            x += px(12.);
+        }
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "brave  new world");
+        cx.update(|window, cx| assert!(input.read(cx).focus_handle(cx).is_focused(window)));
     }
 
     #[gpui::test]

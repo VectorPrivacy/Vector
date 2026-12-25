@@ -1047,6 +1047,7 @@ impl TextInput {
         };
         // A word or line stays picked: a drag after the press doesn't fold it back to a caret.
         self.is_selecting = false;
+        self.marked_range = None;
         self.selected_range = span;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
@@ -1073,6 +1074,11 @@ impl TextInput {
     #[cfg(test)]
     pub(crate) fn end_for_test(&self) -> (Point<Pixels>, Pixels) {
         self.sel_ends.map(|e| (e.1, e.2)).unwrap()
+    }
+
+    /// Whether `at` is on the bar over this field's selection: a tap there keeps the keyboard.
+    pub(crate) fn on_selection_bar(&self, at: Point<Pixels>) -> bool {
+        !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
     }
 
     /// The handles and the bar over a selection made by finger.
@@ -1181,6 +1187,7 @@ impl TextInput {
             let guesses = crate::spell::backend().guesses(&self.content, word.clone()).into_iter().take(SPELL_GUESSES).collect();
             self.selected_range = word.clone();
             self.selection_reversed = false;
+            self.marked_range = None;
             window.notify_text_selection_changed(&self.focus_handle);
             if let Some(sp) = self.spell.as_mut() {
                 sp.menu = Some((word, guesses));
@@ -1293,6 +1300,8 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        // The selection is what's replaced, not a word the keyboard is still composing.
+        self.marked_range = None;
         if let Some((bytes, name)) = crate::fileclip::read_private(cx) {
             cx.emit(Pasted::Held { bytes, name });
             return;
@@ -1361,6 +1370,8 @@ impl TextInput {
         ));
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        // The selection is what's replaced, not a word the keyboard is still composing.
+        self.marked_range = None;
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
@@ -1370,6 +1381,7 @@ impl TextInput {
     }
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.marked_range = None;
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.reveal = true;
@@ -1404,6 +1416,8 @@ impl TextInput {
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        // An edit goes to the composing word while there is one, not to the selection.
+        self.marked_range = None;
         self.reveal = true;
         if self.selection_reversed {
             self.selected_range.start = offset
@@ -2429,8 +2443,7 @@ impl Render for TextInput {
             .when(crate::touchsel::touch() && !self.held, |d| {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
                 d.on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                    let on_bar = !this.selected_range.is_empty() && crate::touchsel::covers("field-sel", e.position);
-                    if this.focus_handle.is_focused(window) && !on_bar {
+                    if this.focus_handle.is_focused(window) && !this.on_selection_bar(e.position) {
                         window.move_focus(None, cx);
                     }
                 }))
