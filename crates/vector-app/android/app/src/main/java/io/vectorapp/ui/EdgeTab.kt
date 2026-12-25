@@ -471,7 +471,7 @@ internal class EdgeTab(context: Context, private val onOpen: () -> Unit) : View(
         val said = peek
         val talk = if (said == null) 0f else (reachOut.x / 60).coerceIn(0f, 1f)
         val up = ((d - TUCKED) / (AWAKE - TUCKED)).coerceIn(0f, 1f)
-        if (talk < 1) mark(canvas, e, x, y, d, held, up, alpha * (1 - talk))
+        if (talk < 1) mark(canvas, e, x, y, d, held, up, alpha * (1 - talk), 1 - talk)
         if (said != null && talk > 0) words(canvas, said, box(e), talk, alpha * talk)
         canvas.restore()
     }
@@ -482,7 +482,7 @@ internal class EdgeTab(context: Context, private val onOpen: () -> Unit) : View(
         canvas.drawPath(shape, LINE)
     }
 
-    private fun mark(canvas: Canvas, e: Edge, x: Float, y: Float, d: Float, held: Float, up: Float, alpha: Float) {
+    private fun mark(canvas: Canvas, e: Edge, x: Float, y: Float, d: Float, held: Float, up: Float, alpha: Float, bright: Float) {
         val off = max(d - 2 * held.coerceIn(0f, 1f), 11f) - d
         val mx = x + when (e) { Edge.LEFT -> off; Edge.RIGHT -> -off; else -> 0f }
         val my = y + when (e) { Edge.TOP -> off; Edge.BOTTOM -> -off; else -> 0f }
@@ -493,7 +493,8 @@ internal class EdgeTab(context: Context, private val onOpen: () -> Unit) : View(
         canvas.translate(-MARK_X, -MARK_Y)
         val green = lit.x.coerceIn(0f, 1f)
         if (green < 1) chevrons(canvas, GREY, alpha * (1 - green))
-        if (green > 0) chevrons(canvas, GREEN, alpha * green)
+        // News keeps its full colour on a dimmed tab.
+        if (green > 0) chevrons(canvas, GREEN, green * max(alpha, bright))
         canvas.restore()
     }
 
