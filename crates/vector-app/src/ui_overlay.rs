@@ -1434,6 +1434,7 @@ impl VectorApp {
     fn mobile_overlay_shut(&mut self, label: &str, cx: &mut Context<Self>) {
         if self.mobile_overlay.as_ref().is_some_and(|(l, o)| l == label && !o.read(cx).is_open()) {
             self.rest_overlay(cx);
+            self.resting_overlay.take_if(|r| !r.game_runs());
             cx.notify();
             crate::overlay::host::changed();
         }
@@ -1747,7 +1748,7 @@ mod tests {
         let _app = hooks();
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
-        let chat = store.chats[0].id.clone();
+        let [chat, other] = [0, 1].map(|i| store.chats[i].id.clone());
         let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
         let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
         crate::overlay::set_app(app.downgrade());
@@ -1758,7 +1759,7 @@ mod tests {
         image::RgbaImage::from_pixel(40, 40, image::Rgba([1, 2, 3, 255])).save(&file).unwrap();
         overlay.update_in(&mut cx, |o, window, cx| {
             o.set_host(Rc::new(Quits));
-            o.chat = Some(chat);
+            o.chat = Some(chat.clone());
             o.set_open(true, window, cx);
             assert!(!o.has_draft(cx));
             o.stage_file(file.clone(), window, cx);
@@ -1781,6 +1782,34 @@ mod tests {
             a.mobile_overlay = Some(("game".into(), overlay.clone()));
             a.rest_overlay(cx);
             assert!(a.woken_overlay("another").is_none());
+        });
+
+        // Opened from another chat's notice: the draft stays with its own chat.
+        let notice = crate::overlay::Toast {
+            key: crate::overlay::toast_key(),
+            npub: None,
+            title: "B".into(),
+            body: "hi".into(),
+            chat: Some(other.clone()),
+            msg: None,
+            direct: true,
+            kind: crate::overlay::ToastKind::Message,
+            at: web_time::Instant::now(),
+            file: None,
+        };
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.composer.update(cx, |i, cx| i.set_text("for A", cx));
+            o.push_toast(notice, cx);
+            o.set_open(true, window, cx);
+        });
+        cx.run_until_parked();
+        overlay.update_in(&mut cx, |o, window, cx| {
+            assert_eq!(o.chat.as_ref(), Some(&other));
+            assert!(o.compose.staged.is_empty() && o.composer.read(cx).text().is_empty() && o.has_draft(cx));
+            o.act(Act::Chat(chat.clone()), window, cx);
+            assert_eq!((o.compose.staged.len(), o.composer.read(cx).text().as_ref()), (1, "for A"));
+            o.act(Act::Quit, window, cx);
+            assert!(!o.has_draft(cx) && !o.is_open());
         });
         let _ = std::fs::remove_file(file);
     }

@@ -701,14 +701,7 @@ impl Overlay {
                     lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
                 }
                 o.stop_inline(cx);
-                // One on its way out may be sending still.
-                for s in o.compose.staged.drain(..).filter(|s| s.live()) {
-                    let path = s.preview.update(cx, |p, _| {
-                        p.discard();
-                        p.path().to_path_buf()
-                    });
-                    crate::backend::archive::forget(&path);
-                }
+                o.discard_files(cx);
             }));
         }
         let me = cx.entity().downgrade();
@@ -853,11 +846,9 @@ impl Overlay {
         if open {
             // The shortcut a message notice offers opens straight onto its chat.
             let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
-            // Files waiting in another chat stay with it: the notice stays too, to tap.
-            let elsewhere = fresh.clone().filter(|c| self.has_files() && self.chat.as_ref() != Some(c));
-            if let Some(chat) = fresh.filter(|_| elsewhere.is_none()) {
+            if let Some(chat) = fresh {
                 self.tab = Tab::Chats;
-                self.chat = Some(chat);
+                self.show_chat(Some(chat), window, cx);
                 self.replying = None;
                 self.chat_built = false;
             }
@@ -867,7 +858,7 @@ impl Overlay {
                 self.space = space;
                 self.chat = Some(chat);
             }
-            self.toasts.retain(|t| elsewhere.is_some() && t.chat == elsewhere);
+            self.toasts.clear();
             window.focus(&self.focus, cx);
         }
         // A host may hide the window as it shuts, and a hidden window renders nothing.
@@ -966,6 +957,7 @@ impl Overlay {
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Quit => {
+                self.discard_draft(cx);
                 if let Some(h) = self.host.clone() {
                     h.quit(cx);
                 }
@@ -1307,6 +1299,7 @@ impl Overlay {
         self.hide_media(cx);
         self.clear_compose(window, cx);
         self.chat = chat;
+        self.restage(cx);
         self.replying = None;
         self.chat_built = false;
         self.jump = None;
