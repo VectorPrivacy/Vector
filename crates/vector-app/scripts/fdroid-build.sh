@@ -77,8 +77,9 @@ build() {
     # C built through the cc crate embeds __FILE__ in its asserts.
     export CFLAGS="-ffile-prefix-map=$repo_physical=/vector -ffile-prefix-map=$repo_logical=/vector"
     export CXXFLAGS="$CFLAGS"
+    # F-Droid's builder deletes gradlew and puts its own verified wrapper on PATH as `gradle`.
     (cd crates/vector-app/android &&
-        ./gradlew --no-daemon :app:assembleRelease -PvectorNdk="$(basename "$NDK_HOME")" -PvectorAbis=arm64-v8a)
+        "$([ -x gradlew ] && echo ./gradlew || echo gradle)" --no-daemon :app:assembleRelease -PvectorNdk="$(basename "$NDK_HOME")" -PvectorAbis=arm64-v8a)
     local out=crates/vector-app/android/app/build/outputs/apk/release
     ls -l "$out/"
     if [ -n "$src_tree" ]; then
