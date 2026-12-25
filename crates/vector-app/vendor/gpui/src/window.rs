@@ -4648,6 +4648,7 @@ impl Window {
     fn quiet_pointer(&mut self, cx: &mut App) {
         /// Asked again this often, so a pointer that wanders there still counts as input.
         const HOLDS: Duration = Duration::from_secs(30);
+        const LOOKS: Duration = Duration::from_secs(1);
         let Some(area) = self.quiet_area() else { return };
         let zoom = ui_zoom();
         if !self.platform_window.still_pointer(Some(area.map(|v| v * zoom))) {
@@ -4655,9 +4656,20 @@ impl Window {
             return;
         }
         let handle = self.handle;
-        let timer = cx.background_executor().timer(HOLDS);
+        let mut was = self.mouse_position();
         let ends = cx.spawn(async move |cx| {
-            timer.await;
+            // Looked at now and then: a platform that fails to say the pointer left is found out,
+            // and one that rests is heard again, so nothing runs for it.
+            for _ in 0..HOLDS.as_secs() {
+                cx.background_executor().timer(LOOKS).await;
+                let stays = handle.update(cx, |_, window, _| {
+                    let now = window.mouse_position();
+                    now != std::mem::replace(&mut was, now) && area.contains(&now)
+                });
+                if !matches!(stays, Ok(true)) {
+                    break;
+                }
+            }
             handle.update(cx, |_, window, cx| window.hear_pointer(cx)).ok();
         });
         self.quiet = Some((area, ends));
@@ -4678,6 +4690,7 @@ impl Window {
         let Some((area, _)) = self.quiet.take() else { return };
         if !area.contains(&self.mouse_position) {
             let (position, modifiers) = (self.mouse_position, self.modifiers);
+            self.hover_settled = false;
             self.defer(cx, move |window, cx| {
                 // Unless a move there was heard meanwhile.
                 if window.mouse_position == position && !window.hover_settled {

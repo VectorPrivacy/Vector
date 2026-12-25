@@ -1227,10 +1227,20 @@ mod tests {
         cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a drag may follow a press"));
         cx.simulate_mouse_up(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
 
+        let mut looked = |x: f32, cx: &mut gpui::VisualTestContext| {
+            cx.move_pointer_unheard(gpui::point(px(x), px(30.)));
+            cx.executor().advance_clock(std::time::Duration::from_millis(1001));
+            cx.run_until_parked();
+            cx.update(|window, _| window.quiet_pointer_area().is_some())
+        };
         assert!(circle(cx, 100., 30.).is_some());
-        cx.executor().advance_clock(std::time::Duration::from_secs(31));
-        cx.run_until_parked();
-        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "it counts as input again in time"));
+        assert!(looked(110., cx) && looked(120., cx), "it stays quiet while the pointer moves about in there");
+        assert!(!looked(120., cx), "a pointer at rest needs no watching");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert!(!looked(70., cx), "a platform that did not say it left is found out");
+        assert!(heard.on.get()[1], "and what it left for hears of it");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert_eq!((0..40).take_while(|i| looked(110. + (i % 2) as f32, cx)).count(), 29, "it counts as input again in time");
 
         heard.calls.take();
         assert!(circle(cx, 25., 30.).is_none(), "a box that follows the pointer hears all of it");
