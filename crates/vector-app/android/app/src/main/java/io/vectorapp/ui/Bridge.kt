@@ -16,6 +16,9 @@ import android.view.View
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.OnBackPressedCallback
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import io.vectorapp.MainActivity
 import java.lang.ref.WeakReference
 
@@ -42,6 +45,24 @@ object Bridge {
         this.activity = WeakReference(activity)
         context = activity.applicationContext
         nativeStart(context)
+        if (fillsScreen) immersive(true)
+    }
+
+    private var fillsScreen = false
+
+    /** The status and navigation bars, hidden while a video fills the screen. */
+    @JvmStatic fun immersive(on: Boolean) {
+        main.post {
+            fillsScreen = on
+            val window = activity.get()?.window ?: return@post
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            if (on) {
+                bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                bars.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                bars.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
     }
 
     private fun ui(action: (MainActivity) -> Unit) {
