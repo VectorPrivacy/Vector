@@ -418,7 +418,7 @@ fn path_source(path: &std::path::Path) -> Result<vector_core::sending::FileSourc
 }
 
 /// Media Vector holds (a Mini App kept from a chat), sent from its bytes under `name`.
-pub async fn send_held(receiver: String, hash: [u8; 32], name: String) -> Result<(), String> {
+pub async fn send_held(receiver: String, hash: [u8; 32], name: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let src = vector_core::media::open(&hash).ok_or_else(|| crate::t::file_not_on_device().to_string())?;
     let bytes = vector_core::rt::spawn_blocking(move || vector_core::media::read_all(&*src))
         .await
@@ -426,7 +426,7 @@ pub async fn send_held(receiver: String, hash: [u8; 32], name: String) -> Result
         .map_err(|e| crate::t::file_read_failed(e.to_string()).to_string())?;
     let name = vector_core::crypto::sanitize_filename(&name);
     if !receiver.starts_with("npub1") {
-        return super::community_files::send_bytes(receiver, bytes, name).await;
+        return super::community_files::send_bytes(receiver, bytes, name, thread).await;
     }
     let extension = std::path::Path::new(&name)
         .extension()
@@ -517,6 +517,23 @@ pub async fn chat_commands(chat: String) -> crate::commands::Snapshot {
         menus: snap.commands.iter().flat_map(|b| crate::commands::bot_menus(&b.bot, &b.menus)).collect(),
         fresh: snap.fresh,
     }
+}
+
+/// A DM's pins, oldest first, each with its message where this device holds it.
+pub async fn dm_pins(chat_id: String) -> Vec<(vector_core::dm_pins::DmPin, Option<Message>)> {
+    let now = vector_core::clock::now_secs();
+    let mut out = Vec::new();
+    for pin in vector_core::dm_pins::pinned(&chat_id) {
+        let message = db::events::get_message_by_id(&pin.id).await.ok().flatten().map(|(_, m)| m);
+        if !message.as_ref().is_some_and(|m| m.expiration.is_some_and(|e| e <= now)) {
+            out.push((pin, message));
+        }
+    }
+    out
+}
+
+pub async fn set_dm_pinned(chat_id: String, message_id: String, on: bool) -> Result<(), String> {
+    vector_core::dm_pins::set(&chat_id, &message_id, on).await
 }
 
 /// `get_system_events`: a chat's saved system lines, oldest first.

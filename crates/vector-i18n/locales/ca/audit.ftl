@@ -57,8 +57,8 @@ audit-overwrite-delete = { $actor } ha esborrat els permisos de { $target } a { 
 audit-channel-sync = { $actor } ha sincronitzat { $channel } amb { $category }
 audit-channel-unsync = { $actor } ha desincronitzat { $channel } de la seva categoria
 audit-message-pin = { $actor } ha fixat un missatge de { $author } a { $channel }
-audit-message-unpin = { $actor } ha deixat de fixar un missatge de { $author } a { $channel }
-audit-pins-update = { $actor } ha canviat els fixats de { $channel }
+audit-message-unpin = { $actor } ha desfixat un missatge de { $author } a { $channel }
+audit-pins-update = { $actor } ha canviat els missatges fixats de { $channel }
 audit-message-delete = { $actor } ha eliminat un missatge de { $author } a { $channel }
 audit-invite-create = { $count ->
     [one] { $actor } ha creat un enllaç d’invitació
@@ -68,12 +68,12 @@ audit-invite-delete = { $count ->
     [one] { $actor } ha revocat un enllaç d’invitació
    *[other] { $actor } ha revocat { $count } enllaços d’invitació
 }
-audit-keys-lockdown = { $actor } ha blocat la comunitat i ha rotat les seves claus
-audit-keys-rotate = { $actor } ha rotat les claus de la comunitat
+audit-keys-lockdown = { $actor } ha blocat la comunitat i n’ha renovat les claus
+audit-keys-rotate = { $actor } ha renovat les claus de la comunitat
 audit-voice-mute = { $actor } ha silenciat { $member } a { $channel }
-audit-voice-unmute = { $actor } ha activat el so de { $member } a { $channel }
-audit-voice-deafen = { $actor } ha ensordit { $member } a { $channel }
-audit-voice-undeafen = { $actor } ha tornat l’oïda a { $member } a { $channel }
+audit-voice-unmute = { $actor } ha tornat a activar el micròfon de { $member } a { $channel }
+audit-voice-deafen = { $actor } ha tret el so a { $member } a { $channel }
+audit-voice-undeafen = { $actor } ha tornat el so a { $member } a { $channel }
 audit-voice-move = { $actor } ha mogut { $member } a { $channel }
 audit-voice-disconnect = { $actor } ha desconnectat { $member } de { $channel }
 audit-unknown = { $actor } ha fet un canvi
@@ -118,7 +118,7 @@ audit-detail-position = S’ha mogut a la llista
 audit-detail-display = Es mostra per separat a la llista de membres
 audit-detail-display-off = Ja no es mostra per separat a la llista de membres
 audit-detail-mentionable = Qualsevol pot mencionar-lo
-audit-detail-mentionable-off = Ja no el poden mencionar tots
+audit-detail-mentionable-off = Ja no el pot mencionar tothom
 audit-detail-view = Tipus: { $old } → { $new }
 audit-detail-private = S’ha fet privat
 audit-detail-moved = S’ha mogut a { $category }
@@ -128,10 +128,10 @@ audit-detail-role-removed = S’ha tret { $role }
 audit-detail-no-roles = No té cap rol
 audit-detail-roles = Té { $roles }
 audit-detail-renick = Sobrenom: { $old } → { $new }
-audit-detail-nick-removed = Era { $old }
+audit-detail-nick-removed = Abans: { $old }
 audit-detail-no-bans = Ningú no està vetat
 audit-detail-bans = Vetats: { $members }
-audit-detail-partial = El que hi havia abans d’això es va compactar quan es van rotar les claus de la comunitat, així que no se sap què va canviar.
+audit-detail-partial = El que hi havia abans es va compactar en renovar les claus de la comunitat, així que no se sap què va canviar.
 
 ## Quan va passar una entrada
 

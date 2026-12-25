@@ -1,29 +1,30 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
 dialog-okay = ठीक आहे
-dialog-confirm = निश्चित करा
+dialog-confirm = नक्की करा
 dialog-cancel = रद्द करा
 dialog-close = बंद करा
 dialog-open = उघडा
 dialog-rename = नाव बदला
-dialog-save = जतन करा
+dialog-save = सेव्ह करा
+dialog-shift-skip = टीप: ही खात्री टाळण्यासाठी क्लिक करताना Shift दाबून ठेवा.
 
 window-minimize = लहान करा
-window-restore = पूर्ववत करा
+window-restore = मूळ आकारात आणा
 window-maximize = मोठे करा
 window-close = बंद करा
 help = मदत
 
 a11y-web-enable = स्क्रीन रीडर सपोर्ट सुरू करा
 
-backend-stopped = बॅकएंड थांबले
+backend-stopped = Vector चा आतला भाग बंद पडला
 
-copied = कॉपी केले
+copied = कॉपी झाले
 copied-link = लिंक कॉपी केली
 copied-clipboard = क्लिपबोर्डवर कॉपी केले
 copied-app-link = अ‍ॅप लिंक कॉपी केली
 copy-link = लिंक कॉपी करा
-save-failed = जतन करता आले नाही
+save-failed = सेव्ह करता आले नाही
 
 progress-mb = { NUMBER($done, minimumFractionDigits: 1, maximumFractionDigits: 1) }/{ NUMBER($total, minimumFractionDigits: 1, maximumFractionDigits: 1) } MB
 
@@ -31,16 +32,16 @@ cancelled = रद्द केले
 
 search = शोधा
 
-copy-id-message = संदेश ID कॉपी करा
-    .done = संदेश ID कॉपी केला
-copy-id-user = वापरकर्ता ID कॉपी करा
-    .done = वापरकर्ता ID कॉपी केला
+copy-id-message = मेसेज ID कॉपी करा
+    .done = मेसेज ID कॉपी केला
+copy-id-user = युजर ID कॉपी करा
+    .done = युजर ID कॉपी केला
 copy-id-role = रोल ID कॉपी करा
     .done = रोल ID कॉपी केला
 copy-id-community = कम्युनिटी ID कॉपी करा
     .done = कम्युनिटी ID कॉपी केला
-copy-id-channel = चॅनेल ID कॉपी करा
-    .done = चॅनेल ID कॉपी केला
+copy-id-channel = चॅनल ID कॉपी करा
+    .done = चॅनल ID कॉपी केला
 
 time-seconds = { $count ->
     [one] { $count } सेकंद
@@ -63,8 +64,8 @@ time-weeks = { $count ->
    *[other] { $count } आठवडे
 }
 
-countdown-days = { $days }दि { $hours }ता
-countdown-hours = { $hours }ता { $minutes }मि
+countdown-days = { $days } दि. { $hours } ता.
+countdown-hours = { $hours } ता. { $minutes } मि.
 
 main-menu-pin = मुख्य मेनूवर पिन करा
 main-menu-unpin = अनपिन करा
@@ -75,7 +76,10 @@ either = { $first } किंवा { $second }
 
 community-unnamed = कम्युनिटी
 
-picker-filter-images = प्रतिमा
-picker-filter-image = प्रतिमा
-picker-filter-audio = ऑडिओ फाइल्स
-picker-filter-files = फाइल्स
+picker-filter-images = इमेज
+picker-filter-image = इमेज
+picker-filter-audio = ऑडिओ फाइल
+picker-filter-program = प्रोग्राम
+picker-filter-files = फाइल
+select-search = शोधा
+select-no-match = काही सापडले नाही

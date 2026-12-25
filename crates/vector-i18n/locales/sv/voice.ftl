@@ -2,31 +2,31 @@
 
 voice-mute-for-me = Tysta för mig
 
-voice-unmute-for-me = Avtysta för mig
+voice-unmute-for-me = Sluta tysta för mig
 
 voice-volume = Volym
 
-voice-server-mute = Servertysta
+voice-server-mute = Tysta för alla
 
-voice-server-unmute = Avservertysta
+voice-server-unmute = Sluta tysta för alla
 
-voice-server-deafen = Stäng av ljudet på servern
+voice-server-deafen = Stäng av ljudet för personen
 
-voice-server-undeafen = Slå på ljudet på servern
+voice-server-undeafen = Slå på ljudet för personen
 
 voice-move-to = Flytta till { $channel }
 
-voice-disconnect = Koppla från
+voice-disconnect = Koppla bort
 
-voice-sharing-their-screen = Delar sin skärm
+voice-sharing-their-screen = Delar skärmen
 
 voice-camera-on = Kameran på
 
-voice-muted = Tystad
+voice-muted = Mikrofonen är av
 
-voice-muted-by-mod = Tystad av en moderator
+voice-muted-by-mod = Mikrofonen avstängd av en moderator
 
-voice-deafened = Ljudet avstängt
+voice-deafened = Ljudet är av
 
 voice-deafened-by-mod = Ljudet avstängt av en moderator
 
@@ -44,29 +44,29 @@ voice-note-elsewhere = en annan app
 
 voice-note-connecting = ansluter
 
-voice-elsewhere-tip = I det här samtalet i en annan app: ni kan inte höra varandra
+voice-elsewhere-tip = Är med i samtalet från en annan app: ni kan inte höra varandra
 
-voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % förlust, direkt
+voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % paketförlust, direkt
 
-voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % förlust, via ett relä
+voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % paketförlust, via ett relä
 
-voice-path-usual-direct = { $ms } ms (vanligtvis { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % förlust, direkt
+voice-path-usual-direct = { $ms } ms (vanligtvis { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % paketförlust, direkt
 
-voice-path-usual-relay = { $ms } ms (vanligtvis { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % förlust, via ett relä
+voice-path-usual-relay = { $ms } ms (vanligtvis { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) } % paketförlust, via ett relä
 
-voice-link-loss = { $percent } % förlust
+voice-link-loss = { $percent } % tappat
 
-voice-hide-their-screen = Dölj deras skärm
+voice-hide-their-screen = Dölj skärmen
 
-voice-show-their-screen = Visa deras skärm
+voice-show-their-screen = Visa skärmen
 
-voice-mute-key = Tysta ({ $key })
+voice-mute-key = Stäng av mikrofonen ({ $key })
 
-voice-unmute-key = Avtysta ({ $key })
+voice-unmute-key = Slå på mikrofonen ({ $key })
 
-voice-deafen-key = Stäng av ljud ({ $key })
+voice-deafen-key = Stäng av ljudet ({ $key })
 
-voice-undeafen-key = Slå på ljud ({ $key })
+voice-undeafen-key = Slå på ljudet ({ $key })
 
 voice-camera-turn-off = Stäng av kameran
 
@@ -74,7 +74,7 @@ voice-camera-turn-on = Slå på kameran
 
 voice-screen-stop = Sluta dela skärmen
 
-voice-screen-share = Dela din skärm
+voice-screen-share = Dela skärmen
 
 voice-leave = Lämna samtalet
 
@@ -84,7 +84,7 @@ voice-joining = Går med…
 
 voice-your-screen = Din skärm
 
-voice-their-screen = { $name }s skärm
+voice-their-screen = Skärm från { $name }
 
 voice-smaller = Mindre
 
@@ -99,18 +99,18 @@ voice-in-call = { $count ->
    *[other] { $count } i samtalet
 }
 
-voice-sharing = Delar din skärm
+voice-sharing = Du delar skärmen
 
 voice-sharing-watched = { $count ->
-    [one] Delar din skärm · { $count } tittar
-   *[other] Delar din skärm · { $count } tittar
+    [one] Du delar skärmen · { $count } tittar
+   *[other] Du delar skärmen · { $count } tittar
 }
 
-voice-no-mic = Ingen åtkomst till mikrofonen: andra kan inte höra dig
+voice-no-mic = Mikrofonen är blockerad: andra kan inte höra dig
 
 voice-unstable = Din anslutning är instabil
 
-voice-unstable-tip = De flesta av dina länkar är långsamma eller tappar paket
+voice-unstable-tip = De flesta av dina anslutningar är långsamma eller tappar paket
 
 voice-no-audio = Utan ljud
 

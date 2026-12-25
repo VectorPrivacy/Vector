@@ -243,6 +243,24 @@ fn split_horizontal(rects: &[Rect], items: &[usize], h: f32) -> Option<(Vec<usiz
     Some((a, b))
 }
 
+/// The detector can cut one line into boxes that overlap; those are read as the one line.
+fn join_split_lines(mut lines: Vec<(Rect, Vec<(String, Rect)>)>) -> Vec<(Rect, Vec<(String, Rect)>)> {
+    lines.sort_by(|a, b| a.0.x0.total_cmp(&b.0.x0));
+    let mut out: Vec<(Rect, Vec<(String, Rect)>)> = Vec::with_capacity(lines.len());
+    for (r, chars) in lines {
+        let split = out.iter_mut().find(|(l, _)| r.x0 < l.x1 && l.v_overlap(&r) >= 0.5 * l.h().min(r.h()));
+        match split {
+            Some((l, head)) => {
+                head.push((" ".into(), Rect::new(r.x0, r.y0, r.x0, r.y1)));
+                head.extend(chars);
+                *l = l.union(&r);
+            }
+            None => out.push((r, chars)),
+        }
+    }
+    out
+}
+
 /// Group lines into blocks by vertical proximity, then order words within each
 /// line by x. `chars` is one entry per non-space character: (text, rect).
 pub fn assemble(lines: Vec<(Rect, Vec<(String, Rect)>)>) -> TextResult {
@@ -254,6 +272,7 @@ pub fn assemble(lines: Vec<(Rect, Vec<(String, Rect)>)>) -> TextResult {
     // cut split the header — and read the whole left column before the date.
     let lines: Vec<(Rect, Vec<(String, Rect)>)> =
         lines.into_iter().filter(|(_, c)| !c.is_empty()).collect();
+    let lines = join_split_lines(lines);
     let order = reading_order(&lines);
 
     // Blocks: consecutive lines in reading order, split at a big vertical gap.
@@ -430,6 +449,17 @@ mod tests {
             lines: vec![],
         };
         assert_eq!(r.full_text(), "-\nitem");
+    }
+
+    #[test]
+    fn boxes_that_overlap_on_one_row_are_one_line() {
+        let part = |s: &str, x0: f32, y0: f32, x1: f32| {
+            let r = Rect::new(x0, y0, x1, 40.0);
+            (r, vec![(s.to_string(), r)])
+        };
+        let r = assemble(vec![part("cursor", 90.0, 14.0, 200.0), part("Cat", 0.0, 0.0, 100.0)]);
+        assert_eq!(r.full_text(), "Cat cursor");
+        assert_eq!(r.lines.len(), 1);
     }
 
     #[test]

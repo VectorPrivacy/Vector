@@ -31,6 +31,7 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count } 天前
 }
+time-ago-weeks = { $count } 週前
 time-ago-months = { $count ->
    *[other] { $count } 個月前
 }
@@ -48,9 +49,9 @@ time-date-at-zone = { $date } { $time } { $zone }
 time-picker-title = 時間
 time-picker-hint = 試試「tomorrow 5pm」、「next monday」、「dec 25」或「in 2 hours」
 time-style-countdown = 倒數計時
-time-style-since = 已過時間
+time-style-since = 已經過時間
 time-style-time = 時間
 time-style-date = 日期
 time-style-date-time = 日期與時間
-time-suggest-countdown = 改為倒數計時：{ $when }
-time-suggest-local = 以每個人的當地時間顯示：{ $when }
+time-suggest-countdown = 改成倒數計時：{ $when }
+time-suggest-local = 改成每個人的當地時間：{ $when }

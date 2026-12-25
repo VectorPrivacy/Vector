@@ -1,30 +1,31 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Yhteisön jäsenen valikko, missä tahansa häntä painetaan, ja moderointirivien kysymykset.
 
 member-view-profile = Näytä profiili
 member-nickname = Vaihda lempinimi
 member-roles = Roolit
 member-timeout = Jäähy
-member-timeout-lift = Poista jäähy
+member-timeout-lift = Kumoa jäähy
 member-kick = Poista yhteisöstä
-    .hint = voi liittyä uudelleen kutsulla
+    .hint = voi liittyä takaisin kutsulla
 member-ban = Anna porttikielto
-    .hint = ei voi liittyä uudelleen
+    .hint = ei voi liittyä takaisin
 
 ## Ilmoitukset. $name on jäsenen nimi tässä yhteisössä.
 
 member-timed-out = { $name } on jäähyllä
-member-timeout-lifted = Jäähy poistettu käyttäjältä { $name }
+member-timeout-lifted = Jäähy kumottu: { $name }
 
 ## Vahvistukset. <b> on lihavointi; $name on jäsenen nimi tässä yhteisössä.
 
 member-kick-title = Poista jäsen yhteisöstä
-member-kick-text = Poistetaanko <b>{ $name }</b> yhteisöstä? Hänet poistetaan yhteisöstä, mutta hän voi liittyä uudelleen uudella kutsulla.
+member-kick-text = Poistetaanko <b>{ $name }</b> yhteisöstä? Hän voi liittyä takaisin uudella kutsulla.
 member-ban-title = Anna jäsenelle porttikielto
-member-ban-text = Annetaanko porttikielto: <b>{ $name }</b>? Hänet poistetaan yhteisöstä, eikä hän voi liittyä uudelleen, ellet poista porttikieltoa.
-member-ban-failed = Porttikiellon antaminen epäonnistui
+member-ban-text = Annetaanko jäsenelle <b>{ $name }</b> porttikielto? Hänet poistetaan yhteisöstä, eikä hän voi liittyä takaisin, ellet kumoa porttikieltoa.
+member-ban-failed = Porttikieltoa ei voitu antaa
 
-member-timeout-ends = Jäähy päättyy: { $left }
-member-timeout-ending = Jäähy päättymässä
+member-timeout-ends = Jäähyä jäljellä { $left }
+member-timeout-ending = Jäähy päättyy pian
 
 ## Jäsenen pieni profiilikortti
 

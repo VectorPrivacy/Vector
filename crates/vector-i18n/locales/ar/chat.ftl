@@ -19,17 +19,17 @@ typing-strip = { $count ->
    *[other] عدة أشخاص يكتبون
 }
 
-hidden-blocked = رسالة محظورة
-hidden-unauthorized = ناشر غير مصرّح له
-hidden-no-send = نُشرت حيث لا يملك إذن الإرسال
+hidden-blocked = رسالة محجوبة
+hidden-unauthorized = ليس لديه إذن بالنشر
+hidden-no-send = نُشرت حيث لا يُسمح له بالإرسال
 hidden-timed-out = أُرسلت أثناء التقييد المؤقت
 hidden-blocked-run = { $count ->
-    [zero] لا رسائل محظورة
-    [one] رسالة محظورة واحدة
-    [two] رسالتان محظورتان
-    [few] { $count } رسائل محظورة
-    [many] { $count } رسالة محظورة
-   *[other] { $count } رسالة محظورة
+    [zero] لا رسائل محجوبة
+    [one] رسالة محجوبة واحدة
+    [two] رسالتان محجوبتان
+    [few] { $count } رسائل محجوبة
+    [many] { $count } رسالة محجوبة
+   *[other] { $count } رسالة محجوبة
 }
 hidden-hide = { $what } · إخفاء
 
@@ -61,6 +61,18 @@ system-pins-modified = { $count ->
     [many] عدّل <b>{ $name }</b> المثبّتات { $count } مرة
    *[other] عدّل <b>{ $name }</b> المثبّتات { $count } مرة
 }
+system-hide-title = { $count ->
+    [one] إخفاء رسالة النظام هذه؟
+    [two] إخفاء رسالتي النظام هاتين؟
+    [few] إخفاء { $count } رسائل نظام؟
+    [many] إخفاء { $count } رسالة نظام؟
+   *[other] إخفاء { $count } رسالة نظام؟
+}
+system-hide-text = { $count ->
+    [one] ستختفي رسالة النظام هذه نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+    [two] ستختفي رسالتا النظام هاتان نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+   *[other] ستختفي رسائل النظام هذه نهائيًا لدى كل من في المجتمع. لا يمكن التراجع عن هذا.
+}
 system-timer-set = ضبط <b>{ $name }</b> مؤقّت الحذف الذاتي على { $duration }
 system-timer-off = أوقف <b>{ $name }</b> مؤقّت الحذف الذاتي
 system-via-tip = رابط الدعوة الذي أنشأه { $name }
@@ -68,45 +80,47 @@ system-via-tip = رابط الدعوة الذي أنشأه { $name }
 compose-lock-blocked = ألغِ الحظر لإرسال الرسائل
 compose-lock-dissolved = تم حلّ هذا المجتمع.
 compose-lock-no-permission = لا يمكنك إرسال الرسائل في هذه القناة
-compose-lock-key-pending = مفتاحك للنشر هنا في الطريق
-compose-lock-timed-out = تم تقييدك مؤقتًا حتى { $until }
+compose-lock-key-pending = مفتاح النشر هنا في طريقه إليك
+compose-lock-timed-out = لا يمكنك الكتابة مؤقتًا حتى { $until }
 
 chat-end-blocked = محظور: لن تصلك رسائل جديدة منه
 chat-end-dissolved = حلّ المالك هذا المجتمع.
 chat-end-dissolved-named = حلّ المالك { $name }.
 
 wallpaper-remove-title = إزالة الخلفية؟
-wallpaper-remove-text = ستتم إزالة الخلفية والعودة إلى السمة الافتراضية. يتم مزامنة هذا التغيير مع جهة الاتصال وأجهزتك الأخرى.
+wallpaper-remove-text = ستُزال الخلفية ويعود المظهر الافتراضي. سيظهر هذا التغيير لدى الطرف الآخر وعلى أجهزتك الأخرى.
 wallpaper-uploading = جارٍ الرفع…
 wallpaper-uploading-percent = جارٍ الرفع… { $percent }%
 
 block-user-title = حظر المستخدم
-block-user-text = هل أنت متأكد أنك تريد حظر هذا المستخدم؟ لن تصلك رسائل مباشرة منه بعد الآن.
+block-user-text = هل تريد حظر هذا المستخدم؟ لن تصلك رسائل خاصة منه بعد الآن.
 
 chat-notify-failed = إعدادات الإشعارات
-chat-mute-failed = كتم الصوت
+chat-mute-failed = كتم
 
 unread-jump-syncing = جارٍ المزامنة…
 unread-jump-syncing-percent = جارٍ المزامنة… { $percent }%
 unread-jump-unreachable = تعذّر الوصول إلى أول رسالة غير مقروءة.
 
 emoji-unavailable-title = الرمز التعبيري غير متاح
-emoji-unavailable-text = تعذّر تحميل هذا الرمز التعبيري (قد يكون المضيف غير متصل، أو أُزيل الملف).
+emoji-unavailable-text = تعذّر تحميل هذا الرمز التعبيري (ربما الخادم غير متصل، أو أُزيل الملف).
 emoji-unavailable-why = تعذّر تحميل هذا الرمز التعبيري ({ $why }).
 
 block-user-done = تم حظر المستخدم
 unblock-user-done = تم إلغاء حظر المستخدم
 unblock-user-title = إلغاء حظر المستخدم
-unblock-user-text = هل أنت متأكد أنك تريد إلغاء حظر { $name }؟
-request-accept-failed = فشل القبول
+unblock-user-text = هل تريد إلغاء حظر { $name }؟
+request-accept-failed = تعذّر القبول
 wallpaper-remove-failed = لم تتم إزالة الخلفية
-wallpaper-processing = جارٍ معالجة الصورة...
+self-destruct-share-failed = لم يتغيّر مؤقّت الحذف الذاتي
+self-destruct-unshared = أحدث رسالة من { $name } غير مضبوطة على الحذف الذاتي. ربما لا يدعم التطبيق الآخر مشاركة المؤقّت بعد.
+wallpaper-processing = جارٍ تجهيز الصورة...
 wallpaper-bad-image = تعذّر استخدام هذه الصورة
-wallpaper-edit-mode = وضع التحرير مفعّل.
+wallpaper-edit-mode = وضع التعديل مفعّل
 wallpaper-static-title = خلفيات ثابتة فقط
-wallpaper-static-text = خلفيات Vector لا تتحرك. استخدمنا الإطار الأول من صورتك بدلًا من ذلك.
+wallpaper-static-text = خلفيات Vector لا تتحرك، لذا استخدمنا اللقطة الأولى من صورتك.
 wallpaper-hidden-title = خلفية المحادثة
-wallpaper-hidden-text = تم تعيين خلفيتك. لتتمكن من رؤيتها، فعّل <b>الإعدادات ← العرض ← خلفية المحادثة</b>.
+wallpaper-hidden-text = تم تعيين خلفيتك. لتراها، فعّل <b>الإعدادات ← العرض ← خلفية المحادثة</b>.
 wallpaper-not-sent = لم يتم إرسال الخلفية
 
 chat-notes = الملاحظات
@@ -177,12 +191,12 @@ history-failed = تعذّر تحميل الرسائل الأقدم
 history-retry = إعادة المحاولة
 chat-unread-divider = جديد
 chat-start-channel-title = مرحبًا بك في #{ $name }
-chat-start-channel = هذه بداية القناة.
-chat-start-channel-alone = هذه هي بداية القناة تمامًا، ألقِ التحية! 👋
-chat-start-limited = هذه بداية سجلّك.
-chat-start-notes = هذه بداية ملاحظاتك.
-chat-start-dm = هذه بداية محادثتك.
-unread-jump-lots = سجل كبير غير مقروء: متابعة التحميل؟
+chat-start-channel = هنا تبدأ القناة.
+chat-start-channel-alone = هنا تبدأ القناة، ألقِ التحية! 👋
+chat-start-limited = هنا يبدأ سجلّك.
+chat-start-notes = هنا تبدأ ملاحظاتك.
+chat-start-dm = هنا تبدأ محادثتكما.
+unread-jump-lots = رسائل كثيرة غير مقروءة: هل تريد متابعة التحميل؟
 unread-jump-count = +{ NUMBER($count) } رسالة جديدة
 
 request-title = طلب مراسلة
@@ -196,7 +210,7 @@ emoji-why-invalid = صورة غير صالحة
 emoji-why-too-large = الصورة كبيرة جدًا
 emoji-why-no-cache = لا يوجد مجلد للذاكرة المؤقتة
 emoji-why-bad-url = رابط الرمز التعبيري غير صالح
-emoji-why-integrity = فشلت الصورة في فحص السلامة
+emoji-why-integrity = الصورة تالفة أو تم العبث بها
 wallpaper-blur = تمويه
 wallpaper-brightness = السطوع
 

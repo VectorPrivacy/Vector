@@ -731,7 +731,7 @@ mod tests {
         let conn = crate::db::get_write_connection_guard_static().unwrap();
         conn.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
         conn.execute(
-            "INSERT INTO attachments (event_id, att_index, hash, path, downloaded) VALUES ('plain', 0, ?1, ?2, 1)",
+            "INSERT INTO attachments (event_id, att_index, hash, path, downloaded) VALUES ('plain', 0, pack(?1), ?2, 1)",
             rusqlite::params![crate::simd::hex::bytes_to_hex_32(&hash), path.to_string_lossy()],
         )
         .unwrap();

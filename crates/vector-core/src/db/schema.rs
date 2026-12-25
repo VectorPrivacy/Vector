@@ -22,8 +22,6 @@ CREATE TABLE IF NOT EXISTS profiles (
     avatar_cached TEXT NOT NULL DEFAULT '',
     banner_cached TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX IF NOT EXISTS idx_profiles_npub ON profiles(npub);
-CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
 
 -- Chats table (plaintext - metadata)
 CREATE TABLE IF NOT EXISTS chats (
@@ -36,7 +34,6 @@ CREATE TABLE IF NOT EXISTS chats (
     metadata TEXT NOT NULL DEFAULT '{}',
     muted INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS idx_chats_identifier ON chats(chat_identifier);
 CREATE INDEX IF NOT EXISTS idx_chats_created ON chats(created_at DESC);
 
 
@@ -85,7 +82,6 @@ CREATE TABLE IF NOT EXISTS pivx_promos (
     amount_piv REAL,
     status TEXT NOT NULL DEFAULT 'active'
 );
-CREATE INDEX IF NOT EXISTS idx_pivx_promos_code ON pivx_promos(gift_code);
 CREATE INDEX IF NOT EXISTS idx_pivx_promos_address ON pivx_promos(address);
 CREATE INDEX IF NOT EXISTS idx_pivx_promos_status ON pivx_promos(status);
 
@@ -112,7 +108,6 @@ CREATE TABLE IF NOT EXISTS miniapp_permissions (
     granted_at INTEGER,
     UNIQUE(file_hash, permission)
 );
-CREATE INDEX IF NOT EXISTS idx_miniapp_permissions_hash ON miniapp_permissions(file_hash);
 
 -- Processed wrappers table (NIP-59 gift wrap dedup + NIP-77 negentropy)
 -- Universal outer-event ledger across transports. The `transport` discriminator
@@ -144,7 +139,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 137;
+pub const HIGHEST_MIGRATION_ID: u32 = 141;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -274,6 +269,8 @@ fn ensure_column_exists(
 /// - Migrations are tracked in schema_migrations table (idempotent - safe to re-run)
 /// - All errors are logged with `[DB]` prefix and propagated (no silent failures)
 pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
+    super::pack::install(conn).map_err(|e| format!("[DB] Failed to add the pack functions: {e}"))?;
+
     // Ensure schema_migrations table exists (bootstrap - must succeed before any migrations)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -2053,7 +2050,93 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         .map_err(|e| format!("migration 137: {e}"))
     })?;
 
+    // Ids and sealed text as bytes rather than hex: half the room in rows and indexes.
+    run_atomic_migration(conn, 138, "Pack ids and sealed text", |tx| {
+        super::pack::pack_tables(tx)?;
+        super::compact::owe_rebuild(tx)
+    })?;
+
+    // Each of these repeats a UNIQUE or primary key's own index, or serves no query.
+    run_atomic_migration(conn, 139, "Drop duplicate indexes", |tx| {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS idx_profiles_npub;
+             DROP INDEX IF EXISTS idx_profiles_name;
+             DROP INDEX IF EXISTS idx_chats_identifier;
+             DROP INDEX IF EXISTS idx_pivx_promos_code;
+             DROP INDEX IF EXISTS idx_miniapp_permissions_hash;
+             DROP INDEX IF EXISTS idx_community_bans_community;
+             DROP INDEX IF EXISTS idx_nip17_wrap_keys_pending;
+             CREATE INDEX idx_nip17_wrap_keys_pending ON nip17_wrap_keys(pending_id) WHERE pending_id IS NOT NULL;",
+        )
+        .map_err(|e| format!("migration 139: {e}"))
+    })?;
+
+    // The ledger's rows are their own key: with a rowid every wrapper id was kept twice over.
+    run_atomic_migration(conn, 140, "Wrapper ledger without rowids", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE processed_wrappers_new (
+                wrapper_id         BLOB PRIMARY KEY,
+                wrapper_created_at INTEGER NOT NULL DEFAULT 0,
+                transport          INTEGER NOT NULL DEFAULT 0
+             ) WITHOUT ROWID;
+             INSERT INTO processed_wrappers_new (wrapper_id, wrapper_created_at, transport)
+                SELECT wrapper_id, wrapper_created_at, transport FROM processed_wrappers
+                WHERE wrapper_id IS NOT NULL ORDER BY wrapper_id;
+             DROP TABLE processed_wrappers;
+             ALTER TABLE processed_wrappers_new RENAME TO processed_wrappers;
+             CREATE INDEX idx_processed_wrappers_neg ON processed_wrappers(transport, wrapper_created_at, wrapper_id);",
+        )
+        .map_err(|e| format!("migration 140: {e}"))
+    })?;
+
+    // Only an author's newest post says when they were last active, and the next newest is one
+    // index seek per Channel and kind, not a walk of every post in the Community.
+    run_atomic_migration(conn, 141, "Cheaper member activity on delete", |tx| {
+        tx.execute_batch(
+            "DROP TRIGGER IF EXISTS community_member_activity_delete;
+            CREATE TRIGGER community_member_activity_delete
+            AFTER DELETE ON events
+            WHEN OLD.npub IS NOT NULL AND OLD.npub != '' AND OLD.kind != 30078
+                AND EXISTS (
+                    SELECT 1 FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    JOIN community_member_activity a ON a.community_id = cc.community_id AND a.npub = OLD.npub
+                    WHERE c.id = OLD.chat_id AND a.last_at <= OLD.created_at)
+            BEGIN
+                DELETE FROM community_member_activity
+                WHERE npub = OLD.npub AND community_id IN (
+                    SELECT cc.community_id FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id);
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT x.community_id, OLD.npub, x.last_at FROM (
+                    SELECT cc.community_id AS community_id, (
+                        WITH RECURSIVE kinds(chat_id, kind) AS (
+                            SELECT c2.id, (SELECT MIN(kind) FROM events WHERE chat_id = c2.id)
+                            FROM community_channels cc2 JOIN chats c2 ON c2.chat_identifier = cc2.channel_id
+                            WHERE cc2.community_id = cc.community_id
+                            UNION ALL
+                            SELECT k.chat_id, (SELECT MIN(e.kind) FROM events e WHERE e.chat_id = k.chat_id AND e.kind > k.kind)
+                            FROM kinds k WHERE k.kind IS NOT NULL)
+                        SELECT MAX((SELECT MAX(e.created_at) FROM events e
+                                    WHERE e.chat_id = k.chat_id AND e.kind = k.kind AND e.npub = OLD.npub))
+                        FROM kinds k WHERE k.kind IS NOT NULL AND k.kind != 30078
+                    ) AS last_at
+                    FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id
+                ) x WHERE x.last_at IS NOT NULL;
+            END;",
+        )
+        .map_err(|e| format!("migration 141: {e}"))
+    })?;
+
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn migrated_for_tests() -> rusqlite::Connection {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(SQL_SCHEMA).unwrap();
+    run_migrations(&mut conn).unwrap();
+    conn
 }
 
 /// Copies every DM events-row wrapper id into `processed_wrappers` (transport 0); returns how
@@ -2062,8 +2145,8 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
 pub(crate) fn backfill_dm_wrapper_ledger(conn: &rusqlite::Connection) -> Result<usize, String> {
     let mut read = conn
         .prepare(
-            "SELECT e.wrapper_event_id FROM events e LEFT JOIN chats c ON c.id = e.chat_id \
-             WHERE e.wrapper_event_id IS NOT NULL AND length(e.wrapper_event_id) = 64 \
+            "SELECT unpack(e.wrapper_event_id) FROM events e LEFT JOIN chats c ON c.id = e.chat_id \
+             WHERE e.wrapper_event_id IS NOT NULL AND length(unpack(e.wrapper_event_id)) = 64 \
              AND c.chat_type IS NOT 2",
         )
         .map_err(|e| format!("prepare wrapper backfill read: {e}"))?;

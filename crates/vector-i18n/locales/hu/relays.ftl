@@ -12,19 +12,19 @@ relay-mode-write-only = Csak írás
 
 relay-add-title = Relé hozzáadása
 
-relay-add-inside = Ezen a reléen csak a(z) { $network } hálózatot használók küldhetnek neked.
+relay-add-inside = Ezen a relén csak azok küldhetnek neked, akik ezt a hálózatot használják: { $network }.
 
 relay-add = Hozzáadás
 
-relay-seconds-ago = { $seconds } mp-cel ezelőtt
+relay-seconds-ago = { $seconds } másodperce
 
-relay-minutes-ago = { $minutes } perccel ezelőtt
+relay-minutes-ago = { $minutes } perce
 
-relay-no-activity = Még nincs rögzített tevékenység
+relay-no-activity = Még nincs tevékenység
 
-relay-enable = Engedélyezés
+relay-enable = Bekapcsolás
 
-relay-disable = Letiltás
+relay-disable = Kikapcsolás
 
 relay-ping = Ping
 
@@ -34,7 +34,7 @@ relay-mode = Mód
 
 relay-activity = Legutóbbi tevékenység
 
-relay-copy-logs = Naplók másolása a vágólapra
+relay-copy-logs = Napló másolása a vágólapra
 
 relay-disconnected = Nincs kapcsolat
 
@@ -42,6 +42,6 @@ relay-exists = A relé már létezik
 
 relay-not-found = A relé nem található
 
-relay-is-default = Alapértelmezett relé nem adható hozzá egyéni reléként
+relay-is-default = Alapértelmezett relé nem adható hozzá egyéniként
 
 relay-not-default = Nem alapértelmezett relé

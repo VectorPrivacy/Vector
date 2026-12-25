@@ -4,7 +4,7 @@ search-placeholder = Caută mesaje
 
 search-placeholder-in = Caută în { $chat }
 
-search-placeholder-everything = Caută chaturi și mesaje
+search-placeholder-everything = Caută conversații și mesaje
 
 search-indexing = Se citesc mesajele tale…
 
@@ -80,7 +80,7 @@ search-filter-in = În
 
 search-filter-has = Conține
 
-search-filter-mentions = Mențiuni
+search-filter-mentions = Menționează
 
 search-filter-date = Data
 
@@ -92,7 +92,7 @@ search-all-channels = Toate canalele
 
 search-pick-dates = Alege datele într-un calendar
 
-search-places = Chaturi
+search-places = Conversații
 
 search-messages = Mesaje
 

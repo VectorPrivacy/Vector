@@ -14,13 +14,13 @@ member-timed-out = { $name } مقيَّد مؤقتًا
 member-timeout-lifted = رُفع التقييد المؤقت عن { $name }
 
 member-kick-title = طرد العضو
-member-kick-text = طرد <b>{ $name }</b>؟ سيُزال من المجتمع لكنه يستطيع الانضمام من جديد بدعوة جديدة.
+member-kick-text = طرد <b>{ $name }</b>؟ سيخرج من المجتمع، لكن يمكنه الانضمام من جديد بدعوة جديدة.
 member-ban-title = حظر العضو
-member-ban-text = حظر <b>{ $name }</b>؟ سيُزال من المجتمع ولا يستطيع الانضمام من جديد ما لم ترفع عنه الحظر.
+member-ban-text = حظر <b>{ $name }</b>؟ سيخرج من المجتمع ولن يستطيع الانضمام من جديد ما لم ترفع عنه الحظر.
 member-ban-failed = تعذّر الحظر
 
 member-timeout-ends = ينتهي التقييد المؤقت بعد { $left }
-member-timeout-ending = التقييد المؤقت على وشك الانتهاء
+member-timeout-ending = يكاد التقييد المؤقت ينتهي
 
 member-anon = مجهول
 member-loading = جارٍ التحميل…

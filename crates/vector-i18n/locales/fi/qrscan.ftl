@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### QR-koodin skannaus kameralla.
 
 qrscan-camera-unavailable = Kamera ei ole käytettävissä

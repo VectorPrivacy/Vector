@@ -16,7 +16,7 @@ create-community-access-title = Qui peut rejoindre ?
     .lead = Vous pourrez le modifier plus tard depuis Inviter des personnes.
 # The last step of a public community: it has a link to share.
 create-community-share-title = Partagez votre lien d’invitation
-    .lead = Votre communauté est en ligne. Envoyez ce lien là où se trouvent vos proches.
+    .lead = Votre communauté est en ligne. Envoyez ce lien à qui vous voulez.
 # The last step of a private community: picking people to invite.
 create-community-invite-title = Invitez vos amis
     .lead = Seules les personnes que vous invitez peuvent rejoindre. Choisissez-en dès maintenant, ou invitez-les plus tard.

@@ -20,9 +20,10 @@ outside-browser-text = Il se charge en dehors de { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Il se charge en dehors du réseau utilisé.<br><br>{ $url }
 outside-browser-open = Ouvrir
 outside-browser-copy = Copier le lien
+link-request-title = Ouvrir ce lien ?
+link-request-warning = Vous n’avez pas encore accepté cette personne. N’ouvrez ce lien que si vous lui faites confiance.
 # $count is how many relays you use.
 network-relays-unreachable = { $count ->
-    [one] Impossible de joindre votre relais, il peut manquer de nouveaux messages
-    [many] Impossible de joindre l’un de vos { $count } relais, il peut manquer de nouveaux messages
-   *[other] Impossible de joindre l’un de vos { $count } relais, il peut manquer de nouveaux messages
+    [one] Votre relais est injoignable, il peut manquer de nouveaux messages
+   *[other] Aucun de vos { $count } relais n’est joignable, il peut manquer de nouveaux messages
 }

@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 embed-youtube-owner-only = Ejeren tillader det kun på YouTube
 embed-youtube-removed = Fjernet eller gjort privat på YouTube
 embed-youtube-refused = YouTube afspiller det ikke i andre apps
@@ -24,7 +25,7 @@ embed-quote-short = Citeret short
 embed-quote-repost = Citeret deling
 
 embed-failed = Dette opslag kunne ikke indlæses
-embed-open-externally = Åbn eksternt
+embed-open-externally = Åbn uden for Vector
 embed-read-article = Læs artikel
 embed-show-more = Vis mere
 embed-content-warning = Indholdsadvarsel
@@ -44,22 +45,22 @@ embed-reply-event = en Nostr-hændelse
 
 embed-video-not-web = Ikke en webvideo
 embed-video-not-video = Ikke en video
-embed-video-memory-show = For meget medie er åbent til at vise denne
-embed-video-memory-play = For meget medie er åbent til at afspille denne
-embed-video-downloading = Denne video downloades allerede
+embed-video-memory-show = Der er for mange medier åbne til at vise dette
+embed-video-memory-play = Der er for mange medier åbne til at afspille dette
+embed-video-downloading = Videoen er allerede ved at blive downloadet
 embed-video-too-large = Denne video er for stor til at afspille i chatten
-embed-video-download-failed = Download mislykkedes
+embed-video-download-failed = Kunne ikke downloade
 embed-video-server-error = Medieserveren returnerede en fejlstatus
 embed-video-ended-early = Downloaden sluttede for tidligt
-embed-video-fingerprint = Videoen svarer ikke til opslagets fingeraftryk
-embed-video-host-silent = Videoværten holdt op med at svare
-embed-video-host-stalled = Videoværten gik i stå
-embed-video-stopped-loading = Videoen holdt op med at indlæses
-embed-video-no-ranges = Videoværten holdt op med at svare på områder
-embed-video-host-status = Videoværten svarede { $status }
-embed-video-short-range = Videoværten sendte et for kort område
+embed-video-fingerprint = Videoen passer ikke til opslagets fingeraftryk
+embed-video-host-silent = Videoserveren holdt op med at svare
+embed-video-host-stalled = Videoserveren gik i stå
+embed-video-stopped-loading = Videoen kunne ikke indlæses færdigt
+embed-video-no-ranges = Videoserveren holdt op med at sende dele af videoen
+embed-video-host-status = Videoserveren svarede { $status }
+embed-video-short-range = Videoserveren sendte for lidt data
 
 embed-link-preview = Linkforhåndsvisning
 embed-plays-from = Afspilles fra { $service }
 embed-opens-browser = Åbnes i din browser
-embed-soundcloud-preview = { $title } (eksempel)
+embed-soundcloud-preview = { $title } (forhåndsvisning)

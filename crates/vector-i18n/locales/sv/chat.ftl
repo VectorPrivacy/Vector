@@ -22,11 +22,11 @@ typing-strip = { $count ->
 
 hidden-blocked = Blockerat meddelande
 
-hidden-unauthorized = Obehörig avsändare
+hidden-unauthorized = Avsändaren får inte skriva här
 
-hidden-no-send = Postat där personen inte kan skicka
+hidden-no-send = Skrivet där personen inte får skriva
 
-hidden-timed-out = Skickat under timeout
+hidden-timed-out = Skickat under en timeout
 
 hidden-blocked-run = { $count ->
     [one] { $count } blockerat meddelande
@@ -57,32 +57,40 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> ändrade de fästa meddelandena
    *[other] <b>{ $name }</b> ändrade de fästa meddelandena { $count } gånger
 }
+system-hide-title = { $count ->
+    [one] Dölja systemmeddelandet?
+   *[other] Dölja de här { $count } systemmeddelandena?
+}
+system-hide-text = { $count ->
+    [one] Systemmeddelandet döljs för gott för alla i communityn. Det går inte att ångra.
+   *[other] Systemmeddelandena döljs för gott för alla i communityn. Det går inte att ångra.
+}
 
-system-timer-set = <b>{ $name }</b> ställde in självförstörelsetimern på { $duration }
+system-timer-set = <b>{ $name }</b> satte självförstörelsetimern på { $duration }
 
 system-timer-off = <b>{ $name }</b> stängde av självförstörelsetimern
 
-system-via-tip = { $name }s inbjudningslänk
+system-via-tip = Inbjudningslänk från { $name }
 
-compose-lock-blocked = Avblockera för att skicka meddelanden
+compose-lock-blocked = Sluta blockera för att skicka meddelanden
 
-compose-lock-dissolved = Den här communityn har upplösts.
+compose-lock-dissolved = Communityn är upplöst.
 
 compose-lock-no-permission = Du kan inte skicka meddelanden i den här kanalen
 
-compose-lock-key-pending = Din nyckel för att posta här är på väg
+compose-lock-key-pending = Nyckeln du behöver för att skriva här är på väg
 
 compose-lock-timed-out = Du har timeout till { $until }
 
 chat-end-blocked = Blockerad: du får inga nya meddelanden från personen
 
-chat-end-dissolved = Den här communityn upplöstes av ägaren.
+chat-end-dissolved = Ägaren har upplöst den här communityn.
 
-chat-end-dissolved-named = { $name } upplöstes av ägaren.
+chat-end-dissolved-named = Ägaren har upplöst { $name }.
 
-wallpaper-remove-title = Ta bort bakgrundsbild?
+wallpaper-remove-title = Ta bort bakgrundsbilden?
 
-wallpaper-remove-text = Detta tar bort bakgrundsbilden och återgår till standardtemat. Ändringen synkas till din kontakt och dina andra enheter.
+wallpaper-remove-text = Bakgrundsbilden tas bort och standardtemat visas igen. Ändringen synkas till din kontakt och dina andra enheter.
 
 wallpaper-uploading = Laddar upp…
 
@@ -90,7 +98,7 @@ wallpaper-uploading-percent = Laddar upp… { $percent } %
 
 block-user-title = Blockera användare
 
-block-user-text = Är du säker på att du vill blockera den här användaren? Du får inga fler DM från hen.
+block-user-text = Vill du blockera den här användaren? Du får inga fler DM från personen.
 
 chat-notify-failed = Aviseringsinställningar
 
@@ -100,39 +108,41 @@ unread-jump-syncing = Synkar…
 
 unread-jump-syncing-percent = Synkar… { $percent } %
 
-unread-jump-unreachable = Det gick inte att nå det första olästa meddelandet.
+unread-jump-unreachable = Det gick inte att hoppa till det första olästa meddelandet.
 
-emoji-unavailable-title = Emojin är inte tillgänglig
+emoji-unavailable-title = Emojin går inte att visa
 
-emoji-unavailable-text = Den här emojin kunde inte läsas in (värden kan vara offline, eller så har filen tagits bort).
+emoji-unavailable-text = Emojin kunde inte laddas (servern kan vara nere, eller så har filen tagits bort).
 
-emoji-unavailable-why = Den här emojin kunde inte läsas in ({ $why }).
+emoji-unavailable-why = Emojin kunde inte laddas ({ $why }).
 
-block-user-done = Användaren blockerad
+block-user-done = Användaren är blockerad
 
-unblock-user-done = Användaren avblockerad
+unblock-user-done = Användaren är inte längre blockerad
 
-unblock-user-title = Avblockera användare
+unblock-user-title = Sluta blockera
 
-unblock-user-text = Är du säker på att du vill avblockera { $name }?
+unblock-user-text = Vill du sluta blockera { $name }?
 
 request-accept-failed = Det gick inte att acceptera
 
 wallpaper-remove-failed = Bakgrundsbilden togs inte bort
+self-destruct-share-failed = Självförstörelsetimern ändrades inte
+self-destruct-unshared = Det senaste meddelandet från { $name } försvinner inte. Personens app kanske inte har fått timern än.
 
 wallpaper-processing = Bearbetar bild...
 
-wallpaper-bad-image = Den bilden kunde inte användas
+wallpaper-bad-image = Den bilden går inte att använda
 
-wallpaper-edit-mode = Redigeringsläge är aktiverat.
+wallpaper-edit-mode = Redigeringsläget är på.
 
-wallpaper-static-title = Bara statiska bakgrundsbilder
+wallpaper-static-title = Bara stillbilder som bakgrund
 
-wallpaper-static-text = Vectors bakgrundsbilder animeras inte. Vi tog den första bildrutan från din bild och använde den i stället.
+wallpaper-static-text = Bakgrundsbilder i Vector rör sig inte. Vi använde den första rutan i din bild i stället.
 
 wallpaper-hidden-title = Bakgrundsbild
 
-wallpaper-hidden-text = Din bakgrundsbild är inställd. Om du vill kunna se den, aktivera <b>Inställningar → Visning → Bakgrundsbild</b>.
+wallpaper-hidden-text = Bakgrundsbilden är inställd. Slå på <b>Inställningar → Visning → Bakgrundsbild</b> om du vill se den.
 
 wallpaper-not-sent = Bakgrundsbilden skickades inte
 
@@ -152,7 +162,7 @@ chat-menu-edit-channel = Redigera kanal
 
 chat-menu-wallpaper-change = Byt bakgrundsbild
 
-chat-menu-wallpaper-remove = Ta bort bakgrundsbild
+chat-menu-wallpaper-remove = Ta bort bakgrundsbilden
 
 self-destruct-permanent = Permanent
 
@@ -192,9 +202,9 @@ chat-timeline = Meddelanden
 
 day-divider = <b>{ $day }</b>, { $time }
 
-history-loading = Läser in äldre meddelanden…
+history-loading = Laddar äldre meddelanden…
 
-history-failed = Det gick inte att läsa in äldre meddelanden
+history-failed = Det gick inte att ladda äldre meddelanden
 
 history-retry = Försök igen
 
@@ -202,31 +212,31 @@ chat-unread-divider = Nytt
 
 chat-start-channel-title = Välkommen till #{ $name }
 
-chat-start-channel = Detta är början på kanalen.
+chat-start-channel = Här börjar kanalen.
 
-chat-start-channel-alone = Detta är allra första början på kanalen, säg hej! 👋
+chat-start-channel-alone = Här börjar kanalen. Säg hej! 👋
 
-chat-start-limited = Detta är början på din historik.
+chat-start-limited = Här börjar din historik.
 
-chat-start-notes = Detta är början på dina anteckningar.
+chat-start-notes = Här börjar dina anteckningar.
 
-chat-start-dm = Detta är början på din konversation.
+chat-start-dm = Här börjar er konversation.
 
-unread-jump-lots = Mycket oläst historik: fortsätta läsa in?
+unread-jump-lots = Det finns mycket oläst: fortsätta ladda?
 
 unread-jump-count = { NUMBER($count) }+ nya meddelanden
 
 request-title = Meddelandeförfrågan
 
-request-load-pictures = Acceptera för att läsa in media och profil
+request-load-pictures = Acceptera för att visa media och profil
 
-request-load = Acceptera för att läsa in media
+request-load = Acceptera för att visa media
 
 request-block = Blockera
 
 request-accept = Acceptera
 
-emoji-why-cancelled = Avbruten
+emoji-why-cancelled = Avbrutet
 
 emoji-why-not-found = Hittades inte
 
@@ -234,11 +244,11 @@ emoji-why-invalid = Ogiltig bild
 
 emoji-why-too-large = Bilden är för stor
 
-emoji-why-no-cache = Ingen cachekatalog
+emoji-why-no-cache = Cachemapp saknas
 
-emoji-why-bad-url = Ogiltig emoji-URL
+emoji-why-bad-url = Ogiltig webbadress till emojin
 
-emoji-why-integrity = Bilden klarade inte integritetskontrollen
+emoji-why-integrity = Bilden är skadad eller ändrad
 
 wallpaper-blur = Oskärpa
 
@@ -257,7 +267,7 @@ react-by-more = { $count ->
 
 react-details = Högerklicka för detaljer
 
-jump-present = Hoppa till nuet
+jump-present = Hoppa till det senaste
 
 jump-new = { $count ->
     [one] { $count } nytt meddelande

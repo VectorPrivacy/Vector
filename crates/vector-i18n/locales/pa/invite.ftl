@@ -1,54 +1,54 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-invite-label-title = ਇਸ ਲਿੰਕ ਨੂੰ ਲੇਬਲ ਦਿਓ
+invite-label-title = ਇਸ ਲਿੰਕ ਨੂੰ ਨਾਮ ਦਿਓ
 
-invite-label-text = ਵਿਕਲਪਿਕ। ਲੇਬਲ ਨਾਲ ਤੁਸੀਂ ਦੇਖ ਸਕਦੇ ਹੋ ਕਿ ਲੋਕ ਕਿਹੜੇ ਲਿੰਕ ਰਾਹੀਂ ਸ਼ਾਮਲ ਹੋਏ (ਜਿਵੇਂ "Reddit", "Twitter")। ਛੱਡਣ ਲਈ ਖਾਲੀ ਰੱਖੋ।
+invite-label-text = ਲੇਬਲ ਲਿਖਣਾ ਜ਼ਰੂਰੀ ਨਹੀਂ। ਇਸ ਨਾਲ ਪਤਾ ਲੱਗਦਾ ਹੈ ਕਿ ਲੋਕ ਕਿਹੜੇ ਲਿੰਕ ਰਾਹੀਂ ਆਏ (ਜਿਵੇਂ "Reddit", "Twitter")। ਨਾ ਚਾਹੋ ਤਾਂ ਖ਼ਾਲੀ ਛੱਡ ਦਿਓ।
 
 invite-label-create = ਲਿੰਕ ਬਣਾਓ
 
-invite-label-placeholder = ਲੇਬਲ (ਵਿਕਲਪਿਕ)
+invite-label-placeholder = ਲੇਬਲ (ਲਾਜ਼ਮੀ ਨਹੀਂ)
 
 invite-creating = ਲਿੰਕ ਬਣ ਰਿਹਾ ਹੈ...
 
 invite-revoking = ਰੱਦ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…
 
-invite-privatizing = ਕਮਿਊਨਿਟੀ ਨਿੱਜੀ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ
+invite-privatizing = ਕਮਿਊਨਿਟੀ ਪ੍ਰਾਈਵੇਟ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ
 
-invite-privatized = ਕਮਿਊਨਿਟੀ ਹੁਣ ਨਿੱਜੀ ਹੈ
+invite-privatized = ਕਮਿਊਨਿਟੀ ਹੁਣ ਪ੍ਰਾਈਵੇਟ ਹੈ
 
-invite-privatize-failed = ਨਿੱਜੀ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ
+invite-privatize-failed = ਪ੍ਰਾਈਵੇਟ ਨਹੀਂ ਕੀਤੀ ਜਾ ਸਕੀ
 
-invite-public-title = ਕਮਿਊਨਿਟੀ ਨੂੰ ਜਨਤਕ ਕਰਨਾ ਹੈ?
+invite-public-title = ਕਮਿਊਨਿਟੀ ਜਨਤਕ ਕਰਨੀ ਹੈ?
 
-invite-public-text = ਸੱਦਾ ਲਿੰਕ ਬਣਾਉਣ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ <b>ਜਨਤਕ</b> ਹੋ ਜਾਂਦੀ ਹੈ: ਲਿੰਕ ਵਾਲਾ ਕੋਈ ਵੀ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਹਰ ਲਿੰਕ ਰੱਦ ਕਰਕੇ ਤੁਸੀਂ ਇਸਨੂੰ ਬਾਅਦ ਵਿੱਚ ਦੁਬਾਰਾ ਨਿੱਜੀ ਕਰ ਸਕਦੇ ਹੋ।
+invite-public-text = ਸੱਦਾ ਲਿੰਕ ਬਣਾਉਣ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ <b>ਜਨਤਕ</b> ਹੋ ਜਾਂਦੀ ਹੈ: ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਬਾਅਦ ਵਿੱਚ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰਕੇ ਤੁਸੀਂ ਇਸਨੂੰ ਫਿਰ ਪ੍ਰਾਈਵੇਟ ਕਰ ਸਕਦੇ ਹੋ।
 
 invite-public-confirm = ਜਨਤਕ ਕਰੋ
 
-invite-private-title = ਕਮਿਊਨਿਟੀ ਨੂੰ ਨਿੱਜੀ ਕਰਨਾ ਹੈ?
+invite-private-title = ਕਮਿਊਨਿਟੀ ਪ੍ਰਾਈਵੇਟ ਕਰਨੀ ਹੈ?
 
-invite-private-text = ਆਖਰੀ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰਨ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ ਦੁਬਾਰਾ <b>ਨਿੱਜੀ</b> ਹੋ ਜਾਂਦੀ ਹੈ। ਇਸ ਵਿੱਚ ਕੁਝ ਸਕਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ।
+invite-private-text = ਆਖ਼ਰੀ ਸੱਦਾ ਲਿੰਕ ਰੱਦ ਕਰਨ ਨਾਲ ਇਹ ਕਮਿਊਨਿਟੀ ਫਿਰ <b>ਪ੍ਰਾਈਵੇਟ</b> ਹੋ ਜਾਵੇਗੀ। ਇਸ ਵਿੱਚ ਕੁਝ ਸਕਿੰਟ ਲੱਗ ਸਕਦੇ ਹਨ।
 
-invite-private-confirm = ਨਿੱਜੀ ਕਰੋ
+invite-private-confirm = ਪ੍ਰਾਈਵੇਟ ਕਰੋ
 
 invite-sending = { $count ->
-    [one] { $count } ਵਿਅਕਤੀ ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ…
-   *[other] { $count } ਲੋਕਾਂ ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+    [one] { $count } ਜਣੇ ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+   *[other] { $count } ਜਣਿਆਂ ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ…
 }
 
 invite-sent = { $count ->
-    [one] { $count } ਵਿਅਕਤੀ ਨੂੰ ਸੱਦਿਆ ਗਿਆ!
-   *[other] { $count } ਲੋਕਾਂ ਨੂੰ ਸੱਦਿਆ ਗਿਆ!
+    [one] { $count } ਜਣੇ ਨੂੰ ਸੱਦਾ ਭੇਜ ਦਿੱਤਾ!
+   *[other] { $count } ਜਣਿਆਂ ਨੂੰ ਸੱਦਾ ਭੇਜ ਦਿੱਤਾ!
 }
 
-invite-partial = { $ok } ਨੂੰ ਸੱਦਿਆ ਗਿਆ, { $failed } ਫ਼ੇਲ੍ਹ ਹੋਏ।
+invite-partial = ਸੱਦੇ ਭੇਜੇ: { $ok }, ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ: { $failed }।
 
 invite-public = ਜਨਤਕ
 
-invite-private = ਨਿੱਜੀ
+invite-private = ਪ੍ਰਾਈਵੇਟ
 
-invite-public-tip = ਲਿੰਕ ਵਾਲਾ ਕੋਈ ਵੀ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ
+invite-public-tip = ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ
 
-invite-private-tip = ਸਿਰਫ਼ ਸੱਦੇ ਨਾਲ — ਕੋਈ ਜਨਤਕ ਲਿੰਕ ਨਹੀਂ
+invite-private-tip = ਸਿਰਫ਼ ਸੱਦੇ ਨਾਲ, ਕੋਈ ਜਨਤਕ ਲਿੰਕ ਨਹੀਂ
 
 invite-view-others = { $count ->
     [one] { $count } ਹੋਰ ਸੱਦਾ ਦੇਖੋ
@@ -60,19 +60,19 @@ invite-member-links = { $count ->
    *[other] { $name } ਕੋਲ { $count } ਚਾਲੂ ਸੱਦਾ ਲਿੰਕ ਹਨ
 }
 
-invite-none-yet = ਹਾਲੇ ਕੋਈ ਚਾਲੂ ਲਿੰਕ ਨਹੀਂ। ਸੱਦਣਾ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇੱਕ ਬਣਾਓ।
+invite-none-yet = ਹਾਲੇ ਕੋਈ ਚਾਲੂ ਲਿੰਕ ਨਹੀਂ। ਲੋਕਾਂ ਨੂੰ ਸੱਦਣ ਲਈ ਇੱਕ ਬਣਾਓ।
 
-invite-none-own = ਤੁਹਾਡੇ ਕੋਲ ਹਾਲੇ ਆਪਣਾ ਕੋਈ ਲਿੰਕ ਨਹੀਂ। ਸੱਦਣਾ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇੱਕ ਬਣਾਓ।
+invite-none-own = ਤੁਸੀਂ ਹਾਲੇ ਕੋਈ ਲਿੰਕ ਨਹੀਂ ਬਣਾਇਆ। ਲੋਕਾਂ ਨੂੰ ਸੱਦਣ ਲਈ ਇੱਕ ਬਣਾਓ।
 
 invite-links-title = ਸੱਦਾ ਲਿੰਕ
 
-invite-links-text = ਲਿੰਕ ਵਾਲਾ ਕੋਈ ਵੀ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਦੁਬਾਰਾ ਨਿੱਜੀ ਕਰਨ ਲਈ ਹਰ ਲਿੰਕ ਰੱਦ ਕਰੋ।
+invite-links-text = ਜਿਸ ਕੋਲ ਵੀ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਕਮਿਊਨਿਟੀ ਫਿਰ ਪ੍ਰਾਈਵੇਟ ਕਰਨ ਲਈ ਸਾਰੇ ਲਿੰਕ ਰੱਦ ਕਰੋ।
 
 invite-link-unlabelled = ਸੱਦਾ · { $tail }
 
 invite-link-joins = { $count ->
-    [one] ਇਸ ਲਿੰਕ ਰਾਹੀਂ { $count } ਮੈਂਬਰ ਸ਼ਾਮਲ ਹੋਇਆ
-   *[other] ਇਸ ਲਿੰਕ ਰਾਹੀਂ { $count } ਮੈਂਬਰ ਸ਼ਾਮਲ ਹੋਏ
+    [one] ਇਸ ਲਿੰਕ ਰਾਹੀਂ ਆਏ: { $count } ਮੈਂਬਰ
+   *[other] ਇਸ ਲਿੰਕ ਰਾਹੀਂ ਆਏ: { $count } ਮੈਂਬਰ
 }
 
 invite-copy-link = ਲਿੰਕ ਕਾਪੀ ਕਰੋ
@@ -83,13 +83,13 @@ invite-creating-short = ਬਣ ਰਿਹਾ ਹੈ…
 
 invite-create-link = ਸੱਦਾ ਲਿੰਕ ਬਣਾਓ
 
-invite-title = { $name } ਲਈ ਸੱਦਾ
+invite-title = { $name } ਵਿੱਚ ਸੱਦੋ
 
 invite-lead = ਲੋਕਾਂ ਨੂੰ ਆਪਣੀ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਲਿਆਓ।
 
 invite-direct-title = ਸਿੱਧੇ ਸੱਦੇ
 
-invite-direct-text = ਸੱਦਣ ਲਈ ਸੰਪਰਕ ਚੁਣੋ, ਜਾਂ ਕਿਸੇ ਨਵੇਂ ਨੂੰ ਜੋੜਨ ਲਈ npub ਪੇਸਟ ਕਰੋ।
+invite-direct-text = ਸੱਦਣ ਲਈ ਸੰਪਰਕ ਚੁਣੋ, ਜਾਂ ਕਿਸੇ ਨਵੇਂ ਬੰਦੇ ਲਈ npub ਪੇਸਟ ਕਰੋ।
 
 invite-send = { $count } ਨੂੰ ਸੱਦੋ
 

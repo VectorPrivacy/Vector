@@ -19,7 +19,7 @@ msg-save-file = Salva file
 msg-copy-markdown = (markdown)
 msg-reveal = Mostra nella cartella
 msg-share = Condividi
-msg-mark-unread = Segna come non letto
+msg-mark-unread = Segna come non letta
 msg-copy-link = Copia link
 
 msg-link-copied = Link del messaggio copiato
@@ -32,7 +32,7 @@ msg-delete-limited-title = Eliminazione limitata
 msg-delete-limited-file = Questo messaggio non può essere rimosso del tutto dai relay perché la chiave di firma non è su questo dispositivo (inviato da un altro dispositivo, o precedente al supporto per l'eliminazione).<br><br>Possiamo comunque:<br><b>Eliminare il file allegato</b> dal server di archiviazione.<br><b>Avvisare gli altri utenti di Vector</b> di scartare il messaggio.<br><br>Continuare?
 msg-delete-limited-text = Questo messaggio non può essere rimosso del tutto dai relay perché la chiave di firma non è su questo dispositivo (inviato da un altro dispositivo, o precedente al supporto per l'eliminazione).<br><br>Possiamo comunque <b>avvisare gli altri utenti di Vector</b> di scartare il messaggio dalla loro copia.<br><br>Continuare?
 msg-hide-title = Nascondere questo messaggio?
-msg-hide-text = Nasconde questo messaggio in modo permanente per tutti nella community. Non si può annullare.
+msg-hide-text = Il messaggio verrà nascosto per sempre a tutta la community. Non si può annullare.
 msg-hide-failed = Impossibile nascondere
 msg-react-failed = Reazione non riuscita
 msg-delete-failed = Eliminazione non riuscita
@@ -46,19 +46,19 @@ msg-accept-to-download = Accetta la richiesta per scaricare i file
 msg-save-failed = Salvataggio non riuscito
 msg-saved-to = Salvato in { $folder }
 msg-file-gone = Questo file non è più su questo dispositivo
-msg-apk-allow-source = Android ha bisogno prima del tuo permesso: attiva "Consenti da questa fonte", poi tocca di nuovo il file
+msg-apk-allow-source = Android ha bisogno prima del tuo permesso: attiva “Consenti da questa origine”, poi tocca di nuovo il file
 msg-jump-unshown = Impossibile mostrare quel messaggio
-msg-jump-not-local = Quel messaggio non è nella tua cronologia locale
+msg-jump-not-local = Quel messaggio non è su questo dispositivo
 
 msg-bar-retry-why = Riprova l'invio. { $why }
-msg-bar-delete-failed = Elimina messaggio non riuscito
+msg-bar-delete-failed = Elimina messaggio non inviato
 msg-bar-react = Aggiungi reazione
 msg-bar-delete = Elimina messaggio
 msg-bar-delete-limited = Elimina messaggio (limitato)
 msg-bar-hide = Nascondi messaggio
 
-msg-dissolves-in = Il messaggio si dissolve tra { $left }
-msg-dissolving = Dissoluzione...
+msg-dissolves-in = Il messaggio scompare tra { $left }
+msg-dissolving = Sta scomparendo...
 
 invite-card-title = Invito alla community
 invite-card-unavailable = Invito non disponibile
@@ -69,7 +69,7 @@ invite-card-join = Unisciti
 preview-divider = Divisore
 preview-codeblock = Blocco di codice
 preview-codeblock-named = Blocco di codice { $name }
-msg-react-not-yours = Non puoi revocare una reazione che non è tua
+msg-react-not-yours = Non puoi togliere una reazione che non è tua
 
 edit-history-title = Cronologia modifiche
 edit-history-original = Originale
@@ -79,10 +79,10 @@ clip-file-gone = Questo file non è più su questo dispositivo
 clip-private-marker = Un file copiato in Vector (Appunti privati attivi)
 clip-prepare-failed = Impossibile preparare il file: { $error }
 clip-no-cache = Nessuna cartella della cache
-clip-rejected = Gli appunti hanno rifiutato i riferimenti al file
+clip-rejected = Gli appunti non hanno accettato il file
 clip-open-failed = Impossibile aprire gli appunti: { $error }
 clip-write-failed = Scrittura negli appunti non riuscita: { $error }
-clip-unsupported = La copia dei file negli appunti non è ancora supportata su questa piattaforma
+clip-unsupported = Su questo sistema non si possono ancora copiare file negli appunti
 
 msg-edited-tip = Clicca per vedere la cronologia modifiche
 msg-emoji-missing-tip = Emoji non disponibile (tocca per i dettagli)

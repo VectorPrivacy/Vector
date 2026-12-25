@@ -6,9 +6,9 @@ tray-open = Άνοιγμα του Vector
 
 tray-hide = Απόκρυψη του Vector
 
-tray-quit = Τερματισμός του Vector
+tray-quit = Έξοδος από το Vector
 
 tray-unread = { $count ->
-    [one] { $count } μη αναγνωσμένο μήνυμα
-   *[other] { $count } μη αναγνωσμένα μηνύματα
+    [one] { $count } αδιάβαστο μήνυμα
+   *[other] { $count } αδιάβαστα μηνύματα
 }

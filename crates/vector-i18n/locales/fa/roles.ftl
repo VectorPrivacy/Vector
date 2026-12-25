@@ -3,97 +3,99 @@
 ## Sections
 
 roles-section-role-list = فهرست نقش‌ها
-    .keys = نقش‌ها فهرست نقش ترتیب رتبه ساخت مجوزها roles role list order rank create permissions
-roles-section-everyone-permissions = مجوزها
-    .keys = همه نقش مجوزها مسدود اخراج مدیریت everyone role permissions ban kick manage
+    .keys = نقش‌ها فهرست نقش ترتیب رتبه ساخت دسترسی‌ها roles role list order rank create permissions
+roles-section-everyone-permissions = دسترسی‌ها
+    .keys = همه نقش دسترسی‌ها بن اخراج مدیریت everyone role permissions ban kick manage
 roles-section-role-display = نمایش
     .keys = نام نقش رنگ دسترسی کانال محدوده role name colour color access channel scope
-roles-section-role-permissions = مجوزها
-    .keys = نقش مجوزها مسدود اخراج مدیریت role permissions ban kick manage
+roles-section-role-permissions = دسترسی‌ها
+    .keys = نقش دسترسی‌ها بن اخراج مدیریت role permissions ban kick manage
 roles-section-role-members = اعضا
     .keys = نقش اعضا دارندگان اختصاص دادن role members holders assign give
 
 ## Permissions
 
 roles-perm-manage-community = مدیریت انجمن
-    .desc = تغییر نام، نماد و توضیحات انجمن.
+    .desc = تغییر اسم، آیکون و توضیحات انجمن.
 roles-perm-manage-channels = مدیریت کانال‌ها
-    .desc = ساختن، تغییر نام و حذف کانال‌ها.
+    .desc = ساخت، تغییر نام و حذف کانال‌ها.
 roles-perm-manage-roles = مدیریت نقش‌ها
-    .desc = ساختن و ویرایش نقش‌های پایین‌تر از نقش خود و دادن آن‌ها به اعضا.
-roles-perm-create-invites = ساختن دعوت‌نامه
-    .desc = ساختن پیوند دعوت و دعوت مستقیم افراد.
-roles-perm-view-audit-log = مشاهده گزارش حسابرسی
-    .desc = دیدن سابقه اقدامات نظارتی و مدیریتی.
+    .desc = ساخت و ویرایش نقش‌های پایین‌تر از خود و دادنشان به اعضا.
+roles-perm-create-invites = ساخت دعوت
+    .desc = ساخت لینک دعوت و دعوت مستقیم.
+roles-perm-view-audit-log = دیدن گزارش فعالیت‌ها
+    .desc = دیدن سابقه کارهای مدیریت و نظارت.
 roles-perm-kick = اخراج اعضا
-    .desc = حذف اعضای پایین‌تر از خود. عضو اخراج‌شده می‌تواند دوباره بپیوندد.
-roles-perm-ban = مسدود کردن اعضا
-    .desc = مسدود کردن اعضای پایین‌تر از خود، که ساکت می‌شوند و برای همیشه از انجمن قطع می‌شوند.
+    .desc = بیرون کردن اعضای پایین‌تر. کسی که اخراج شود می‌تواند برگردد.
+roles-perm-ban = بن کردن اعضا
+    .desc = بن کردن اعضای پایین‌تر، تا دیگر نتوانند بنویسند یا برگردند.
 roles-perm-manage-messages = مدیریت پیام‌ها
-    .desc = پنهان کردن پیام‌های اعضای پایین‌تر از خود.
+    .desc = پنهان کردن پیام اعضای پایین‌تر.
 roles-perm-pin = سنجاق کردن پیام‌ها
-    .desc = سنجاق کردن پیام‌ها در یک کانال تا همه ببینند.
-roles-perm-timeout = محدودیت موقت اعضا
-    .desc = ساکت کردن اعضای پایین‌تر از خود برای مدتی.
+    .desc = سنجاق کردن پیام در کانال تا همه ببینند.
+roles-perm-manage-threads = مدیریت رشته‌ها
+    .desc = قفل کردن پست‌ها و ویرایش عنوان و تگ هر پست.
+roles-perm-timeout = تایم‌اوت دادن به اعضا
+    .desc = بستن دهان اعضای پایین‌تر برای مدتی.
 roles-perm-manage-nicknames = مدیریت نام‌های مستعار
-    .desc = تغییر نام مستعار اعضای پایین‌تر از خود.
-roles-perm-view-channels = مشاهده کانال‌ها
-    .desc = دیدن کانال‌ها و خواندن آنچه در آن‌ها ارسال می‌شود.
-roles-perm-send = ارسال پیام
-    .desc = پیام گذاشتن در کانال‌ها.
-roles-perm-threads = ارسال در رشته‌ها
-    .desc = پاسخ دادن در رشته‌ها.
+    .desc = تغییر نام مستعار اعضای پایین‌تر.
+roles-perm-view-channels = دیدن کانال‌ها
+    .desc = دیدن کانال‌ها و خواندن پیام‌هایشان.
+roles-perm-send = فرستادن پیام
+    .desc = نوشتن در کانال‌ها.
+roles-perm-threads = فرستادن پیام در رشته‌ها
+    .desc = جواب دادن در رشته‌ها.
 roles-perm-attach = پیوست فایل
-    .desc = به اشتراک گذاشتن تصاویر، ویدیوها و فایل‌ها.
-roles-perm-react = افزودن واکنش
-    .desc = واکنش نشان دادن به پیام‌ها.
-roles-perm-history = خواندن تاریخچه پیام‌ها
-    .desc = خواندن آنچه پیش از دیدن کانال در آن ارسال شده است.
-roles-perm-connect = اتصال
+    .desc = فرستادن عکس، ویدیو و فایل.
+roles-perm-react = گذاشتن واکنش
+    .desc = واکنش دادن به پیام‌ها.
+roles-perm-history = خواندن پیام‌های قبلی
+    .desc = خواندن پیام‌هایی که قبل از دیدن کانال فرستاده شده.
+roles-perm-connect = ورود به تماس
     .desc = پیوستن به تماس‌ها.
 roles-perm-speak = صحبت کردن
-    .desc = صحبت در تماس‌ها.
+    .desc = حرف زدن در تماس‌ها.
 roles-perm-video = ویدیو
     .desc = اشتراک دوربین یا صفحه در تماس‌ها.
-roles-perm-priority = گوینده اولویت‌دار
-    .desc = شنیده شدن بالاتر از دیگران هنگام صحبت.
-roles-perm-mute = بی‌صدا کردن اعضا
-    .desc = بی‌صدا کردن اعضای پایین‌تر از خود در تماس‌ها.
-roles-perm-deafen = قطع شنیدن اعضا
-    .desc = قطع شنیدن اعضای پایین‌تر از خود در تماس‌ها.
+roles-perm-priority = صدای اصلی
+    .desc = موقع حرف زدن، صدایش از بقیه بلندتر باشد.
+roles-perm-mute = بستن میکروفون اعضا
+    .desc = بستن میکروفون اعضای پایین‌تر در تماس‌ها.
+roles-perm-deafen = قطع صدای تماس برای اعضا
+    .desc = قطع صدای تماس برای اعضای پایین‌تر.
 roles-perm-move = جابه‌جا کردن اعضا
-    .desc = جابه‌جا کردن اعضای پایین‌تر از خود بین تماس‌ها.
+    .desc = بردن اعضای پایین‌تر از یک تماس به تماس دیگر.
 roles-perm-mention-everyone = منشن @everyone
-    .desc = اطلاع دادن به همه یک‌جا و منشن هر نقش.
-roles-perm-change-nickname = تغییر نام مستعار
-    .desc = انتخاب نامی که در این انجمن با آن شناخته می‌شوند.
+    .desc = خبر کردن همه یکجا و منشن هر نقشی.
+roles-perm-change-nickname = تغییر نام مستعار خود
+    .desc = انتخاب اسمی که در این انجمن دیده می‌شود.
 
 ## The groups
 
 roles-group-community = انجمن
 roles-group-moderation = نظارت
 roles-group-channels = کانال‌ها
-roles-group-voice = صدا
-roles-group-chat = گفتگو
+roles-group-voice = صوتی
+roles-group-chat = چت
 
 ## The role list
 
 roles-title = نقش‌ها
-roles-loading = در حال بارگیری...
+roles-loading = در حال بار کردن…
 roles-private-channel = یک کانال خصوصی
 roles-owner = مالک
-roles-none = هنوز نقشی نیست. یکی بسازید تا به اعضا مجوز بدهید.
+roles-none = هنوز نقشی نیست. یکی بسازید تا به اعضا دسترسی بدهید.
 roles-unnamed = نقش بی‌نام
 roles-held = { $count ->
     [one] { $count } عضو
    *[other] { $count } عضو
 }
 roles-held-everyone = همه اعضا
-roles-upgrade-title = نقش‌های جدید در دسترس‌اند
-roles-upgrade-text = @everyone، مجوزهای کانال و صدا، و نقش‌هایی که می‌توانید حذف کنید. هر نقش منتقل می‌شود و کانال‌های خصوصی همچنان می‌دانند چه کسی می‌تواند آن‌ها را بخواند.
-roles-upgrade = تغییر
+roles-upgrade-title = نقش‌های جدید آمده‌اند
+roles-upgrade-text = @everyone، دسترسی کانال و صدا، و نقش‌هایی که می‌شود حذفشان کرد. همه نقش‌ها منتقل می‌شوند و خواننده‌های کانال‌های خصوصی همان می‌مانند.
+roles-upgrade = عوض کن
 roles-create = ساخت نقش
-roles-lede = اعضا مجوزهای همه نقش‌هایی را که دارند می‌گیرند. یک نقش فقط می‌تواند نقش‌های پایین‌تر از خود را مدیریت کند، پس ترتیب مهم است: برای چیدن بکشید.
+roles-lede = هر عضو دسترسی‌های همه نقش‌هایش را دارد. هر نقش فقط نقش‌های پایین‌تر از خودش را مدیریت می‌کند، پس ترتیب مهم است: بکشید تا مرتب شوند.
 roles-count = { $max ->
     [one] { $count } از { $max } نقش
    *[other] { $count } از { $max } نقش
@@ -102,32 +104,32 @@ roles-count = { $max ->
 ## One role's pages
 
 roles-back = همه نقش‌ها
-roles-everyone-lede = آنچه هر عضو پیش از هر نقشی دارد. نقش می‌تواند به آن اضافه کند، اما هرگز از آن کم نمی‌کند.
-roles-custom-colour = رنگ سفارشی
+roles-everyone-lede = چیزی که هر عضو بدون هیچ نقشی دارد. نقش‌ها فقط به آن اضافه می‌کنند و چیزی کم نمی‌کنند.
+roles-custom-colour = رنگ دلخواه
 roles-preview-unnamed = نقش جدید
 roles-new = نقش جدید
-roles-read-only = این نقش هم‌سطح یا بالاتر از نقش شماست، پس فقط می‌توانید آن را ببینید و نمی‌توانید تغییرش دهید.
+roles-read-only = این نقش هم‌سطح نقش شما یا بالاتر است. می‌توانید ببینیدش ولی نمی‌توانید تغییرش دهید.
 roles-name = نام نقش
 roles-colour = رنگ نقش
-roles-display-separately = نمایش جداگانه اعضا
-    .desc = اعضای آن را در فهرست اعضا زیر نام نقش فهرست می‌کند.
-roles-mentionable = اجازه منشن این نقش برای همه
-    .desc = در غیر این صورت فقط اعضایی که می‌توانند @everyone را منشن کنند به آن اطلاع می‌دهند.
+roles-display-separately = نمایش جدای اعضا
+    .desc = اعضایش در فهرست اعضا زیر اسم نقش می‌آیند.
+roles-mentionable = همه بتوانند این نقش را منشن کنند
+    .desc = وگرنه فقط اعضایی که می‌توانند @everyone بزنند، این نقش را خبر می‌کنند.
 roles-access = دسترسی
 roles-access-every-channel = همه کانال‌ها
 roles-access-only = فقط #{ $channel }
-roles-access-hint = نقشی که به یک کانال خصوصی محدود شده، فهرست دسترسی همان کانال است: داشتن آن چیزی است که به فرد اجازه خواندن آنجا را می‌دهد. پس از ساخته شدن نقش این را نمی‌توان تغییر داد.
-roles-access-scoped = فقط #{ $channel }. داشتن این نقش چیزی است که به فرد اجازه خواندن آن کانال را می‌دهد.
+roles-access-hint = نقشی که فقط برای یک کانال خصوصی است، فهرست دسترسی همان کانال است: هر کس آن را داشته باشد کانال را می‌خواند. بعد از ساخت نقش نمی‌شود این را عوض کرد.
+roles-access-scoped = فقط #{ $channel }. هر کس این نقش را داشته باشد آن کانال را می‌خواند.
 roles-access-everywhere = همه کانال‌ها.
-roles-permissions-lede = فقط می‌توانید مجوزهایی را روشن کنید که خودتان دارید.
-roles-all-hold = همه از قبل این نقش را دارند.
-roles-no-matches = موردی پیدا نشد.
+roles-permissions-lede = فقط دسترسی‌هایی را که خودتان دارید می‌توانید روشن کنید.
+roles-all-hold = همه این نقش را دارند.
+roles-no-matches = چیزی پیدا نشد.
 roles-cancel = لغو
 roles-adding = در حال افزودن...
 roles-add = افزودن
-roles-add-count = افزودن { $count }
-roles-nobody = هنوز هیچ‌کس این نقش را ندارد.
-roles-remove = حذف از نقش
+roles-add-count = افزودن { $count } نفر
+roles-nobody = هنوز کسی این نقش را ندارد.
+roles-remove = گرفتن این نقش
 roles-members = اعضا
 roles-add-members = افزودن اعضا
 roles-delete = حذف نقش
@@ -138,13 +140,13 @@ roles-new-name = نقش جدید
 roles-this-role = این نقش
 roles-delete-title = حذف نقش
 roles-delete-text = { $holders ->
-    [0] { $name } حذف شود؟ این کار قابل بازگشت نیست.
-    [one] { $name } حذف شود؟ عضوی که آن را دارد مجوزهایش را از دست می‌دهد. این کار قابل بازگشت نیست.
-   *[other] { $name } حذف شود؟ { $holders } عضوی که آن را دارند مجوزهایشان را از دست می‌دهند. این کار قابل بازگشت نیست.
+    [0] { $name } حذف شود؟ این کار برگشت ندارد.
+    [one] { $name } حذف شود؟ عضوی که این نقش را دارد دسترسی‌هایش را از دست می‌دهد. این کار برگشت ندارد.
+   *[other] { $name } حذف شود؟ { $holders } عضوی که این نقش را دارند دسترسی‌هایشان را از دست می‌دهند. این کار برگشت ندارد.
 }
-roles-switch-title = تغییر به نقش‌های جدید
-roles-switch-text = @everyone، مجوزهای کانال و حذف نقش را اضافه می‌کند. هر نقش منتقل می‌شود. اعضایی که Vector قدیمی‌تر دارند نقش‌های پیش از تغییر را نگه می‌دارند و تا زمانی که به‌روز نکنند تغییرات بعدی را نمی‌بینند.
-roles-switch = تغییر
-roles-name-required = نقش به نام نیاز دارد
-roles-change-failed = نقش‌ها تغییر نکردند
-roles-holders-failed = تغییر دارندگان این نقش ممکن نشد
+roles-switch-title = رفتن به نقش‌های جدید
+roles-switch-text = @everyone، دسترسی کانال‌ها و حذف نقش اضافه می‌شود. همه نقش‌ها منتقل می‌شوند. اعضایی که Vector قدیمی دارند نقش‌های قبلی را می‌بینند و تا به‌روز نکنند تغییرات بعدی را نمی‌بینند.
+roles-switch = عوض کن
+roles-name-required = نقش باید اسم داشته باشد
+roles-change-failed = نقش‌ها عوض نشد
+roles-holders-failed = دارنده‌های این نقش عوض نشدند

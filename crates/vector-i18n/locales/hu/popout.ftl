@@ -2,7 +2,7 @@
 
 popout-place = { $community } › { $channel }
 
-popout-track = { $number }. / { $total }
+popout-track = { $number } / { $total }
 
 popout-voice-message = Hangüzenet
 

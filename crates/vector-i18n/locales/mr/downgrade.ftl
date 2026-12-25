@@ -1,11 +1,11 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
 version-preview = v{ $version } प्रीव्ह्यू { $number }
-downgrade-newer = नवीन आवृत्ती
+downgrade-newer = नवीन व्हर्जन
 downgrade-title = Vector हे खाते उघडू शकत नाही
-downgrade-text = आपला डेटा शेवटचा Vector च्या नवीन आवृत्तीसह वापरला गेला होता. या जुन्या बिल्डसह उघडल्यास आपला संदेश इतिहास खराब होईल.
-downgrade-this-build = हा बिल्ड
-downgrade-data-needs = आपल्या डेटाला आवश्यक
-downgrade-safe = काहीही गमावले गेलेले नाही. आपले संदेश सुरक्षित आहेत आणि नवीन आवृत्तीवर पुन्हा उघडतील.
-downgrade-get-latest = नवीनतम आवृत्ती मिळवा
-downgrade-quit = Vector बंद करा
+downgrade-text = तुमचा डेटा याआधी Vector च्या नवीन व्हर्जनमध्ये वापरला गेला होता. या जुन्या व्हर्जनमध्ये तो उघडल्यास तुमचे जुने मेसेज खराब होतील.
+downgrade-this-build = हे व्हर्जन
+downgrade-data-needs = तुमच्या डेटासाठी हवे
+downgrade-safe = काहीही गमावलेले नाही. तुमचे मेसेज सुरक्षित आहेत आणि नवीन व्हर्जनमध्ये पुन्हा उघडतील.
+downgrade-get-latest = नवीन व्हर्जन मिळवा
+downgrade-quit = Vector मधून बाहेर पडा

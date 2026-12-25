@@ -52,12 +52,54 @@ impl VectorApp {
         store.community_of(id)?.channel(id).filter(|ch| ch.is_forum()).cloned()
     }
 
-    /// What the open channel's pane shows, when it is a Forum not viewed as a chat.
+    /// The open channel, when threads can hang from its messages.
+    pub(super) fn thread_channel(&self) -> Option<Channel> {
+        let id = self.open.as_deref()?;
+        let store = self.store.borrow();
+        store.community_of(id)?.channel(id).filter(|ch| ch.threads_apart()).cloned()
+    }
+
+    pub(super) fn threads_apart(&self, chat: &str) -> bool {
+        self.store.borrow().community_of(chat).and_then(|c| c.channel(chat)).is_some_and(|ch| ch.threads_apart())
+    }
+
+    /// What the composer's draft is kept under: the channel, or the open thread or post.
+    fn draft_key(&self) -> Option<SharedString> {
+        let chat = self.open.clone()?;
+        Some(match &self.forum.post {
+            Some(post) => format!("{chat}\u{1f}{post}").into(),
+            None => chat,
+        })
+    }
+
+    /// Puts the draft being left away and brings back the one being opened.
+    fn swap_draft(&mut self, leave: impl FnOnce(&mut Self), cx: &mut Context<Self>) {
+        self.stash_draft(cx);
+        leave(self);
+        let Some(key) = self.draft_key() else { return };
+        self.restore_draft(&key, cx);
+        self.draft_owner = Some(key);
+    }
+
+    /// The open channel's thread list.
+    pub(super) fn open_threads(&mut self, cx: &mut Context<Self>) {
+        let Some(ch) = self.thread_channel() else { return };
+        if self.forum.post.is_some() {
+            self.forum_back(cx);
+        }
+        self.forum.listing = true;
+        self.load_feed(ch.channel_id, cx);
+        self.notify_forum(cx);
+        cx.notify();
+    }
+
+    /// What the open channel's pane shows, when it is a Forum not viewed as a chat, or a thread
+    /// or the thread list is up.
     pub(super) fn forum_mode(&self) -> Option<Mode> {
         let id = self.open.as_deref()?;
         let forum = self.store.borrow().community_of(id).and_then(|c| c.channel(id)).is_some_and(|ch| ch.is_forum());
         if !forum {
-            return self.forum.post.clone().map(Mode::Post);
+            return self.forum.post.clone().map(Mode::Post).or_else(|| (self.forum.listing && self.threads_apart(id)).then_some(Mode::Feed));
         }
         if let Some(post) = &self.forum.post {
             return Some(Mode::Post(post.clone()));
@@ -120,6 +162,7 @@ impl VectorApp {
     pub(super) fn forum_opened(&mut self, switching: bool, cx: &mut Context<Self>) {
         if switching {
             self.forum.post = None;
+            self.forum.listing = false;
             self.forum.compose = None;
             self.forum.edit = None;
             self.forum.await_post = None;
@@ -241,6 +284,11 @@ impl VectorApp {
         let Ok((mut posts, mut bodies)) = res else { return };
         let feed = self.forum.feeds.entry(channel.clone()).or_default();
         bodies.extend(crate::forum::with_unsent(&self.store.borrow(), &channel, &mut posts, &feed.bodies));
+        // A thread hanging from an untitled message is named by that message's words.
+        for p in posts.iter_mut().filter(|p| p.title.is_empty()) {
+            let body = bodies.iter().find(|(id, _)| *id == p.id).map(|(_, b)| b).or_else(|| feed.bodies.get(&p.id));
+            p.title = body.map(crate::forum::Body::heading).unwrap_or_default();
+        }
         let changed = !feed.loaded || *feed.posts != posts || !bodies.is_empty();
         if *feed.posts != posts {
             feed.posts = Rc::new(posts);
@@ -284,25 +332,33 @@ impl VectorApp {
         let store = self.store.borrow();
         let Some(chat) = store.chat(channel) else { return Vec::new() };
         let locks: HashMap<String, String> = store.forum_locks.clone();
-        let mut posts = crate::forum::fixture_posts(&chat.messages, &store.my_npub, &locks);
+        let threads = store.community_of(channel).and_then(|c| c.channel(channel)).is_some_and(|ch| ch.threads_apart());
+        let mut posts = crate::forum::fixture_posts(&chat.messages, &store.my_npub, &locks, threads);
         for p in &mut posts {
             p.unread = store.forum_unread.contains(&p.id);
         }
         posts
     }
 
-    /// The comment counts a chat timeline's titled posts show, from the open channel's feed.
+    /// The comment counts and threads a chat timeline shows, from the open channel's feed.
     fn refresh_post_counts(&mut self, cx: &mut Context<Self>) {
         let Some(open) = self.open.clone() else { return };
         let counts: HashMap<String, u32> = self.forum.feeds.get(open.as_ref()).map(|f| f.posts.iter().map(|p| (p.id.clone(), p.comments)).collect()).unwrap_or_default();
-        if counts != self.forum.rows_ctx.counts {
-            Rc::make_mut(&mut self.forum.rows_ctx).counts = counts;
+        let apart = self.threads_apart(&open);
+        let threads: HashMap<String, ForumPost> = match self.forum.feeds.get(open.as_ref()).filter(|_| apart) {
+            Some(f) => f.posts.iter().map(|p| (p.id.clone(), p.clone())).collect(),
+            None => HashMap::new(),
+        };
+        if counts != self.forum.rows_ctx.counts || threads != self.forum.rows_ctx.threads {
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.counts = counts;
+            ctx.threads = threads;
             self.refresh_rows(false);
             crate::pane::notify(&self.panes.timeline, cx);
         }
         // A chat timeline with titled posts reads its feed for their counts.
         let titled = self.store.borrow().chat(&open).is_some_and(|c| c.messages.iter().any(|m| m.title.is_some()));
-        if titled && !self.forum.feeds.contains_key(open.as_ref()) && !self.forum.loading.contains(open.as_ref()) {
+        if (titled || apart) && !self.forum.feeds.contains_key(open.as_ref()) && !self.forum.loading.contains(open.as_ref()) {
             self.forum.feeds.entry(open.to_string()).or_default();
             self.load_feed(open.to_string(), cx);
         }
@@ -359,6 +415,9 @@ impl VectorApp {
     pub(super) fn open_post(&mut self, id: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
         // Not on the relays yet: its page opens once it lands.
+        if self.message(&id).is_some_and(|m| m.mine && (m.pending || m.failed)) {
+            return;
+        }
         if self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).is_some_and(|p| crate::forum::unsent(&self.store.borrow(), &chat, p).is_some()) {
             return;
         }
@@ -370,9 +429,9 @@ impl VectorApp {
             store.chat(&chat).filter(|_| store.forum_unread.contains(&id)).and_then(|c| c.messages.iter().find(|m| m.id == id)).map_or(0, |m| m.at / 1000 + 4 * 3600)
         };
         Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
-        self.forum.post = Some(id.clone());
+        let post = id.clone();
+        self.swap_draft(|app| app.forum.post = Some(post), cx);
         self.forum.compose = None;
-        self.mode_reset_for_thread(cx);
         self.relayout_thread(true, cx);
         if let Some(at) = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).map(|p| p.last_at.max(p.at)) {
             self.read_post(&chat, &id, at, cx);
@@ -428,7 +487,7 @@ impl VectorApp {
         }
     }
 
-    /// A reply or edit begun elsewhere doesn't carry into a post's page.
+    /// A reply or edit begun elsewhere doesn't carry into the New Post pane.
     fn mode_reset_for_thread(&mut self, cx: &mut Context<Self>) {
         if !matches!(self.mode, super::Mode::Normal) {
             let editing = matches!(self.mode, super::Mode::Edit { .. });
@@ -462,6 +521,30 @@ impl VectorApp {
         // A comment of mine on its way out is never left folded.
         for m in chat.messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post.as_str())) {
             self.forum.folding.reveal(&chat.messages, &post, &m.id);
+        }
+        if store.community_of(&chat.id).and_then(|c| c.channel(&chat.id)).is_some_and(|ch| ch.threads_apart()) {
+            let mut rows = Vec::new();
+            if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
+                rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+            }
+            let mut replies: Vec<usize> = (0..chat.messages.len()).filter(|&i| chat.messages[i].thread.as_deref() == Some(post.as_str())).collect();
+            replies.sort_by_key(|&i| chat.messages[i].at);
+            if !replies.is_empty() && !rows.is_empty() {
+                rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
+            }
+            let mut prev: Option<usize> = None;
+            for i in replies {
+                // A reply answering another reply shows that quote, so it heads its own run.
+                let m = &chat.messages[i];
+                let first = m.replied_to != post || prev.is_none_or(|p| chat.messages[p].npub != m.npub || m.at.saturating_sub(chat.messages[p].at) > 7 * 60_000);
+                rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
+                prev = Some(i);
+            }
+            drop(store);
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.tree = None;
+            ctx.root = Some(post);
+            return Some(rows);
         }
         let metrics = crate::forum::Metrics::new(self.is_slim);
         let (entries, nodes) = crate::forum::layout(&chat.messages, &post, &self.forum.folding, metrics);
@@ -552,12 +635,19 @@ impl VectorApp {
             self.notify_forum(cx);
             return true;
         }
-        if self.forum.post.take().is_some() {
-            Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
-            self.mode_reset_for_thread(cx);
+        if self.forum.post.is_some() {
+            self.swap_draft(|app| app.forum.post = None, cx);
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.tree = None;
+            ctx.root = None;
             let count = self.rebuild_rows();
             self.timeline = super::timeline_state(count, cx.entity().downgrade());
             self.timeline.scroll_to_end();
+            self.notify_forum(cx);
+            cx.notify();
+            return true;
+        }
+        if std::mem::take(&mut self.forum.listing) {
             self.notify_forum(cx);
             cx.notify();
             return true;
@@ -572,6 +662,9 @@ impl VectorApp {
 
     /// A jump to `id` in a Forum shown as posts opens the post holding it; true when it did.
     pub(super) fn forum_jump(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        if self.open.clone().is_some_and(|c| self.threads_apart(&c)) {
+            return self.thread_jump(id, cx);
+        }
         let Some(mode) = self.forum_mode() else { return false };
         let open = match &mode {
             Mode::Post(p) => Some(p.as_str()),
@@ -614,6 +707,26 @@ impl VectorApp {
         true
     }
 
+    /// A jump in a text channel: into the thread holding `id`, or back out to the channel.
+    fn thread_jump(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let root = match self.message(id) {
+            Some(m) => m.thread,
+            None => vector_core::db::threads::thread_author(id).map(|(_, root)| root).filter(|root| root != id),
+        };
+        let Some(root) = root else {
+            while self.forum_mode().is_some() && self.forum_back(cx) {}
+            return false;
+        };
+        if self.forum.post.as_ref() != Some(&root) {
+            self.open_post(root, cx);
+        }
+        if self.row_of(id).is_none() {
+            self.forum.jump_to = Some(id.to_string());
+            return true;
+        }
+        false
+    }
+
     pub(super) fn on_forum_act(&self, cx: &mut Context<Self>) -> crate::forum::OnAct {
         let app = cx.entity().downgrade();
         Rc::new(move |act, window, cx| {
@@ -649,6 +762,7 @@ impl VectorApp {
             Act::Back => {
                 self.forum_back(cx);
             }
+            Act::Threads => self.open_threads(cx),
             Act::ComposeTag(tag) => {
                 if let Some(c) = self.forum.compose.as_mut() {
                     toggle_tag(&mut c.tags, tag);
@@ -699,12 +813,17 @@ impl VectorApp {
         let manager = ch.manage_threads;
         let moderator = manager || self.store.borrow().community_of(&ch.channel_id).is_some_and(|c| c.is_owner);
         let mut rows = vec![(kit::MenuItem::new(t::forum_open(), "chat-bubble"), MenuAct::Forum(Pick::Open(id.clone())))];
-        let following = p.follow.unwrap_or(p.mine);
+        let following = p.follow.unwrap_or(if ch.threads_apart() { p.joined } else { p.mine });
         rows.push(if following {
             (kit::MenuItem::new(t::forum_unfollow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(false))))
         } else {
             (kit::MenuItem::new(t::forum_follow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(true))))
         });
+        // A thread has no title, lock or delete of its own: its message does.
+        if ch.threads_apart() {
+            rows.push((kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::Forum(Pick::CopyLink(id))));
+            return self.show_menu(at, rows, cx);
+        }
         if manager {
             let label = if p.locked { t::forum_unlock() } else { t::forum_lock() };
             rows.push((kit::MenuItem::new(label, "lock"), MenuAct::Forum(Pick::Lock(id.clone(), !p.locked))));
@@ -915,7 +1034,8 @@ impl VectorApp {
                 app.forum.sync_rows(&ch, &pins);
                 let on = app.on_forum_act(cx);
                 let can_post = ch.can_post && app.store.borrow().send_lock(&channel).is_none();
-                let bar = crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on);
+                let threads = ch.threads_apart();
+                let bar = (!threads).then(|| crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on));
                 let fab = on.clone();
                 let rows = app.forum.rows.clone();
                 let media = app.media.clone();
@@ -975,8 +1095,8 @@ impl VectorApp {
                     .size_full()
                     .flex()
                     .flex_col()
-                    .child(bar)
-                    .child(div().relative().flex_1().min_h_0().child(probe).child(list).when(slim && can_post, |d| d.child(crate::forum::post_fab(&fab))))
+                    .children(bar)
+                    .child(div().relative().flex_1().min_h_0().child(probe).child(list).when(slim && can_post && !threads, |d| d.child(crate::forum::post_fab(&fab))))
                     .into_any_element()
             },
             cx,
@@ -1020,6 +1140,7 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
             let veiled = crate::attachments::spoiler(a) || store.pictures_held(&ch.channel_id);
             if !veiled {
                 if let Some(source) = crate::attachments::local_source(a, &store.media_root) {
+                    media.auto_arrived(&a.id);
                     if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), source, &a.extension, size) {
                         return Picture::Ready(image);
                     }
@@ -1028,9 +1149,8 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
                     && a.size > 0
                     && a.size <= media.auto_download.limit
                     && !media.failed.contains_key(&a.id)
-                    && media.auto_fired.insert(a.id.clone())
                 {
-                    media.auto_queue.push((ch.channel_id.clone(), p.id.clone(), a.id.clone()));
+                    media.want_auto(&ch.channel_id, &p.id, &a.id);
                 }
             }
             match blur {

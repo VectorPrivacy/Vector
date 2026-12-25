@@ -1,31 +1,31 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-golink-broken = ਟੁੱਟਿਆ ਲਿੰਕ
+golink-broken = ਖ਼ਰਾਬ ਲਿੰਕ
 
-golink-broken-tip = ਇਹ ਲਿੰਕ ਟੁੱਟਿਆ ਜਾਂ ਅਧੂਰਾ ਹੈ
+golink-broken-tip = ਇਹ ਲਿੰਕ ਖ਼ਰਾਬ ਜਾਂ ਅਧੂਰਾ ਹੈ
 
 golink-unknown-community = ਅਣਜਾਣ ਕਮਿਊਨਿਟੀ
 
-golink-unknown-community-tip = ਇੱਕ ਕਮਿਊਨਿਟੀ ਜਿਸ ਵਿੱਚ ਤੁਸੀਂ ਨਹੀਂ ਹੋ
+golink-unknown-community-tip = ਅਜਿਹੀ ਕਮਿਊਨਿਟੀ ਜਿਸ ਵਿੱਚ ਤੁਸੀਂ ਨਹੀਂ ਹੋ
 
 golink-unknown-channel = ਅਣਜਾਣ ਚੈਨਲ
 
-golink-unknown-channel-tip = ਇੱਕ ਚੈਨਲ ਜੋ ਤੁਹਾਡੇ ਲਈ ਉਪਲਬਧ ਨਹੀਂ ਹੈ
+golink-unknown-channel-tip = ਇਹ ਚੈਨਲ ਤੁਹਾਡੇ ਲਈ ਉਪਲਬਧ ਨਹੀਂ ਹੈ
 
 golink-channel = ਚੈਨਲ
 
-golink-private-channel-tip = { $name } ਵਿੱਚ ਨਿੱਜੀ ਚੈਨਲ
+golink-private-channel-tip = ਕਮਿਊਨਿਟੀ { $name } ਦਾ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ
 
 golink-deleted = ਮਿਟਾਇਆ ਗਿਆ
 
-golink-deleted-message = ਮਿਟਾਇਆ ਸੁਨੇਹਾ
+golink-deleted-message = ਮਿਟਾਇਆ ਮੈਸੇਜ
 
-golink-not-here-yet = ਹਾਲੇ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ
+golink-not-here-yet = ਹਾਲੇ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ
 
-golink-message = ਸੁਨੇਹਾ
+golink-message = ਮੈਸੇਜ ਭੇਜੋ
 
-golink-message-in-tip = { $name } ਦੇ { $room } ਵਿੱਚ ਸੁਨੇਹਾ
+golink-message-in-tip = { $name } ਦੇ { $room } ਵਿੱਚ ਮੈਸੇਜ
 
 golink-room-in-tip = { $name } ਵਿੱਚ { $room }
 
-golink-message-with-tip = { $name } ਨਾਲ ਸੁਨੇਹਾ
+golink-message-with-tip = { $name } ਨਾਲ ਮੈਸੇਜ

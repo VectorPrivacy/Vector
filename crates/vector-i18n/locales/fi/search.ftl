@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Viestihaku: hakupaneeli, sen suodattimet ja tulokset.
 
 search-placeholder = Hae viesteistä
@@ -5,28 +6,28 @@ search-placeholder-in = Hae: { $chat }
 search-placeholder-everything = Hae keskusteluista ja viesteistä
 search-indexing = Luetaan viestejäsi…
 search-none = Ei tuloksia
-search-none-hint = Kokeile vähemmän sanoja tai poista suodatin.
+search-none-hint = Kokeile lyhyempää hakua tai poista jokin suodatin.
 search-results = { $count ->
     [one] { $count } tulos
    *[other] { $count } tulosta
 }
-search-results-capped = Näytetään uusimmat { $shown }, tuloksia yhteensä { $count }
-search-results-capped-oldest = Näytetään vanhimmat { $shown }, tuloksia yhteensä { $count }
+search-results-capped = Näytetään uusimmat { $shown } / { $count } tuloksesta
+search-results-capped-oldest = Näytetään vanhimmat { $shown } / { $count } tuloksesta
 search-newest = Uusimmat
 search-oldest = Vanhimmat
-search-sort = Lajittelujärjestys
+search-sort = Järjestys
 search-close = Sulje haku
 
 ## Suodattimet. Hakukentän kaksoispistettä edeltävät sanat (from:, in:, ...) pysyvät englanniksi
 ## kaikilla kielillä; nämä ovat niiden vieressä näytettävät nimet.
 
-search-opt-from = Henkilöltä
-search-opt-mentions = Mainitsee henkilön
+search-opt-from = Tietyltä henkilöltä
+search-opt-mentions = Mainitsee tietyn henkilön
 search-opt-has = Sisältää linkin, kuvan, videon, äänen tai tiedoston
-search-opt-in = Keskustelussa tai kanavalla
-search-opt-before = Ennen päivämäärää
-search-opt-after = Päivämäärän jälkeen
-search-opt-during = Päivämääränä
+search-opt-in = Tietyssä keskustelussa tai kanavalla
+search-opt-before = Ennen tiettyä päivää
+search-opt-after = Tietyn päivän jälkeen
+search-opt-during = Tiettynä päivänä
 search-has-link = Linkki
 search-has-image = Kuva
 search-has-video = Video
@@ -35,7 +36,7 @@ search-has-file = Tiedosto
 search-me = Minä
 search-today = Tänään
 search-yesterday = Eilen
-search-date-hint = Päivämäärä, kuten 2026-11-18, 2026-11 tai 2026
+search-date-hint = Päivämäärä, esim. 2026-11-18, 2026-11 tai 2026
 search-remove-filter = Poista suodatin
 search-you = Sinä
 search-in-chat = Hae keskustelusta

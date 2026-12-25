@@ -131,6 +131,8 @@ pub fn place(label: &str, xid: u32, frame: [i32; 4], front: bool, under: u32, se
         holder.add(&under);
         window.add(&holder);
         let layer = overlay_layer::attach(label, &holder, under.upcast_ref(), &window, send);
+        // Before the window maps: rules are read then.
+        LazyLock::force(&HYPR_RULES);
         layer.set_top(&window);
         let program = label.to_string();
         layer.on_keys_window_placed(move |x, y| moved_to(&program, x, y));
@@ -208,6 +210,12 @@ fn lift(label: &str) {
 /// Hyprland 0.56 reads a move against the window's monitor. Older ones read a move right and a
 /// new map wrong.
 static HYPR_REMAPS: LazyLock<bool> = LazyLock::new(|| crate::cast::hypr::version().is_some_and(|v| v >= (0, 56)));
+
+static HYPR_RULES: LazyLock<()> = LazyLock::new(|| {
+    let rules = || crate::cast::hypr::no_blur_behind("^([Vv]ector-app-miniapp)$"); // i18n-exempt: desktop protocol
+    rules();
+    crate::cast::hypr::on_reload(rules);
+});
 
 /// The monitor at a point of GTK's, in the X server's pixels.
 fn monitor_frame(window: &gtk::Window, x: i32, y: i32) -> Option<[i32; 4]> {

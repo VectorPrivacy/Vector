@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 popout-place = { $community } › { $channel }
 popout-track = { $number } af { $total }
 popout-voice-message = Talebesked

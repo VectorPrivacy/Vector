@@ -2,23 +2,23 @@
 
 voice-mute-for-me = Σίγαση για μένα
 
-voice-unmute-for-me = Κατάργηση σίγασης για μένα
+voice-unmute-for-me = Άρση σίγασης για μένα
 
 voice-volume = Ένταση
 
-voice-server-mute = Σίγαση από τον διακομιστή
+voice-server-mute = Σίγαση για όλους
 
-voice-server-unmute = Κατάργηση σίγασης από τον διακομιστή
+voice-server-unmute = Άρση σίγασης για όλους
 
-voice-server-deafen = Σίγαση ήχου από τον διακομιστή
+voice-server-deafen = Κλείσιμο ήχου από συντονιστή
 
-voice-server-undeafen = Κατάργηση σίγασης ήχου από τον διακομιστή
+voice-server-undeafen = Άνοιγμα ήχου από συντονιστή
 
 voice-move-to = Μετακίνηση στο { $channel }
 
 voice-disconnect = Αποσύνδεση
 
-voice-sharing-their-screen = Κοινοποιεί την οθόνη του
+voice-sharing-their-screen = Μοιράζεται την οθόνη
 
 voice-camera-on = Κάμερα ενεργή
 
@@ -26,15 +26,15 @@ voice-muted = Σε σίγαση
 
 voice-muted-by-mod = Σε σίγαση από συντονιστή
 
-voice-deafened = Με σίγαση ήχου
+voice-deafened = Με κλειστό ήχο
 
-voice-deafened-by-mod = Με σίγαση ήχου από συντονιστή
+voice-deafened-by-mod = Με κλειστό ήχο από συντονιστή
 
-voice-live = Ζωντανά
+voice-live = Live
 
-voice-you = Εσείς
+voice-you = Εσύ
 
-voice-stage-compact = Εμφάνιση μόνο προσώπων
+voice-stage-compact = Μόνο τα πρόσωπα
 
 voice-stage-minimise = Σύμπτυξη σε μία γραμμή
 
@@ -44,47 +44,47 @@ voice-note-elsewhere = άλλη εφαρμογή
 
 voice-note-connecting = σύνδεση
 
-voice-elsewhere-tip = Σε αυτή την κλήση από άλλη εφαρμογή: δεν ακούτε ο ένας τον άλλον
+voice-elsewhere-tip = Είναι στην κλήση από άλλη εφαρμογή: δεν ακούτε ο ένας τον άλλον
 
-voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, άμεσα
+voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, απευθείας
 
 voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, μέσω relay
 
-voice-path-usual-direct = { $ms } ms (συνήθως { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, άμεσα
+voice-path-usual-direct = { $ms } ms (συνήθως { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, απευθείας
 
 voice-path-usual-relay = { $ms } ms (συνήθως { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% απώλεια, μέσω relay
 
 voice-link-loss = { $percent }% απώλεια
 
-voice-hide-their-screen = Απόκρυψη της οθόνης του
+voice-hide-their-screen = Απόκρυψη της οθόνης του μέλους
 
-voice-show-their-screen = Εμφάνιση της οθόνης του
+voice-show-their-screen = Εμφάνιση της οθόνης του μέλους
 
 voice-mute-key = Σίγαση ({ $key })
 
-voice-unmute-key = Κατάργηση σίγασης ({ $key })
+voice-unmute-key = Άρση σίγασης ({ $key })
 
-voice-deafen-key = Σίγαση ήχου ({ $key })
+voice-deafen-key = Κλείσιμο ήχου ({ $key })
 
-voice-undeafen-key = Κατάργηση σίγασης ήχου ({ $key })
+voice-undeafen-key = Άνοιγμα ήχου ({ $key })
 
 voice-camera-turn-off = Απενεργοποίηση κάμερας
 
 voice-camera-turn-on = Ενεργοποίηση κάμερας
 
-voice-screen-stop = Διακοπή κοινοποίησης οθόνης
+voice-screen-stop = Διακοπή κοινής χρήσης οθόνης
 
-voice-screen-share = Κοινοποίηση οθόνης
+voice-screen-share = Κοινή χρήση οθόνης
 
 voice-leave = Αποχώρηση από την κλήση
 
-voice-join = Συμμετοχή στη φωνή
+voice-join = Είσοδος στην κλήση
 
-voice-joining = Συμμετοχή…
+voice-joining = Σύνδεση…
 
-voice-your-screen = Η οθόνη σας
+voice-your-screen = Η οθόνη σου
 
-voice-their-screen = Η οθόνη του/της { $name }
+voice-their-screen = Οθόνη: { $name }
 
 voice-smaller = Μικρότερο
 
@@ -92,29 +92,29 @@ voice-bigger = Μεγαλύτερο
 
 voice-hide = Απόκρυψη
 
-voice-nobody = Δεν υπάρχει κανείς ακόμη
+voice-nobody = Δεν είναι κανείς εδώ ακόμη
 
 voice-in-call = { $count ->
     [one] { $count } στην κλήση
    *[other] { $count } στην κλήση
 }
 
-voice-sharing = Κοινοποίηση της οθόνης σας
+voice-sharing = Μοιράζεσαι την οθόνη σου
 
 voice-sharing-watched = { $count ->
-    [one] Κοινοποίηση της οθόνης σας · { $count } θεατής
-   *[other] Κοινοποίηση της οθόνης σας · { $count } θεατές
+    [one] Μοιράζεσαι την οθόνη σου · { $count } άτομο βλέπει
+   *[other] Μοιράζεσαι την οθόνη σου · { $count } άτομα βλέπουν
 }
 
-voice-no-mic = Δεν υπάρχει πρόσβαση στο μικρόφωνο: οι άλλοι δεν σας ακούνε
+voice-no-mic = Δεν υπάρχει πρόσβαση στο μικρόφωνο: οι άλλοι δεν σε ακούν
 
-voice-unstable = Η σύνδεσή σας είναι ασταθής
+voice-unstable = Η σύνδεσή σου είναι ασταθής
 
-voice-unstable-tip = Οι περισσότερες συνδέσεις σας είναι αργές ή χάνουν πακέτα
+voice-unstable-tip = Οι περισσότερες συνδέσεις σου είναι αργές ή χάνουν πακέτα
 
 voice-no-audio = Χωρίς ήχο
 
-voice-waiting = Αναμονή για άλλους · { $time }
+voice-waiting = Περιμένεις τους άλλους · { $time }
 
 voice-in-call-time = { $count ->
     [one] { $count } στην κλήση · { $time }
@@ -123,8 +123,8 @@ voice-in-call-time = { $count ->
 
 voice-fallback-name = Φωνή
 
-voice-here-you = Είστε σε φωνητική κλήση εδώ
+voice-here-you = Είσαι εδώ σε φωνητική κλήση
 
-voice-here-someone = Κάποιος είναι σε φωνητική κλήση
+voice-here-someone = Γίνεται φωνητική κλήση
 
 voice-restore = Πίσω στο κανάλι (Esc)

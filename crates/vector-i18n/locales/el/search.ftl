@@ -2,24 +2,24 @@
 
 search-placeholder = Αναζήτηση μηνυμάτων
 
-search-placeholder-in = Αναζήτηση σε { $chat }
+search-placeholder-in = Αναζήτηση: { $chat }
 
 search-placeholder-everything = Αναζήτηση συνομιλιών και μηνυμάτων
 
-search-indexing = Ανάγνωση των μηνυμάτων σας…
+search-indexing = Ανάγνωση των μηνυμάτων σου…
 
-search-none = Κανένα αποτέλεσμα
+search-none = Δεν βρέθηκε τίποτα
 
-search-none-hint = Δοκιμάστε λιγότερες λέξεις ή αφαιρέστε ένα φίλτρο.
+search-none-hint = Δοκίμασε λιγότερες λέξεις ή αφαίρεσε ένα φίλτρο.
 
 search-results = { $count ->
     [one] { $count } αποτέλεσμα
    *[other] { $count } αποτελέσματα
 }
 
-search-results-capped = Εμφάνιση των { $shown } νεότερων από { $count } αποτελέσματα
+search-results-capped = Εμφανίζονται τα { $shown } νεότερα από { $count } αποτελέσματα
 
-search-results-capped-oldest = Εμφάνιση των { $shown } παλαιότερων από { $count } αποτελέσματα
+search-results-capped-oldest = Εμφανίζονται τα { $shown } παλαιότερα από { $count } αποτελέσματα
 
 search-newest = Νεότερα
 
@@ -59,11 +59,11 @@ search-today = Σήμερα
 
 search-yesterday = Χθες
 
-search-date-hint = Μια ημερομηνία, όπως 2026-11-18, 2026-11 ή 2026
+search-date-hint = Μια ημερομηνία, π.χ. 2026-11-18, 2026-11 ή 2026
 
 search-remove-filter = Αφαίρεση φίλτρου
 
-search-you = Εσείς
+search-you = Εσύ
 
 search-in-chat = Αναζήτηση στη συνομιλία
 
@@ -89,7 +89,7 @@ search-recent-people = Άτομα
 
 search-all-channels = Όλα τα κανάλια
 
-search-pick-dates = Επιλογή ημερομηνιών από ημερολόγιο
+search-pick-dates = Διάλεξε ημερομηνίες στο ημερολόγιο
 
 search-places = Συνομιλίες
 

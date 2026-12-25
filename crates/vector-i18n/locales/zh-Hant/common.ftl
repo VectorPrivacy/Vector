@@ -7,6 +7,7 @@ dialog-close = 關閉
 dialog-open = 開啟
 dialog-rename = 重新命名
 dialog-save = 儲存
+dialog-shift-skip = 提示：按住 Shift 再點，即可略過此確認。
 
 window-minimize = 最小化
 window-restore = 還原
@@ -16,7 +17,7 @@ help = 說明
 
 a11y-web-enable = 啟用螢幕閱讀器支援
 
-backend-stopped = 後端已停止
+backend-stopped = 後端已停止運作
 
 copied = 已複製
 copied-link = 已複製連結
@@ -58,19 +59,22 @@ time-weeks = { $count ->
    *[other] { $count } 週
 }
 
-countdown-days = { $days }天 { $hours }時
-countdown-hours = { $hours }時 { $minutes }分
+countdown-days = { $days }天 { $hours }小時
+countdown-hours = { $hours }小時 { $minutes }分鐘
 
 main-menu-pin = 釘選到主選單
 main-menu-unpin = 取消釘選
 
 percent = { $value }%
 
-either = { $first }或{ $second }
+either = { $first } 或 { $second }
 
 community-unnamed = 社群
 
 picker-filter-images = 圖片
 picker-filter-image = 圖片
 picker-filter-audio = 音訊檔案
+picker-filter-program = 程式
 picker-filter-files = 檔案
+select-search = 搜尋
+select-no-match = 沒有符合的結果

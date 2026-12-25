@@ -1,16 +1,18 @@
 ### sw: machine-drafted, awaiting review by native speakers.
 
-outside-connect-title = Unganisha nje ya { $network }?
-outside-connect-title-unknown = Unganisha nje ya mtandao unaotumika?
-outside-connect-text = Simu na Programu ndogo za wachezaji wengi huunganisha moja kwa moja.<br>Watu unaounganisha nao na relay ya iroh wanaweza kuona anwani yako ya IP.<br>Inaruhusiwa hadi ufunge Vector, ubadilishe akaunti au ubadilishe mitandao.
+outside-connect-title = Uunganishe nje ya { $network }?
+outside-connect-title-unknown = Uunganishe nje ya mtandao unaotumika?
+outside-connect-text = Simu na Programu Ndogo za wachezaji wengi huunganisha moja kwa moja.<br>Unaounganishwa nao na relay ya iroh wanaweza kuona anwani yako ya IP.<br>Imeruhusiwa hadi ufunge Vector, ubadilishe akaunti au ubadilishe mtandao.
 outside-connect = Unganisha
 
-outside-browser-title = Fungua kwenye kivinjari chako?
-outside-browser-text = Inapakia nje ya { $network }.<br><br>{ $url }
-outside-browser-text-unknown = Inapakia nje ya mtandao unaotumika.<br><br>{ $url }
+outside-browser-title = Ufungue kwenye kivinjari chako?
+outside-browser-text = Utafunguka nje ya { $network }.<br><br>{ $url }
+outside-browser-text-unknown = Utafunguka nje ya mtandao unaotumika.<br><br>{ $url }
 outside-browser-open = Fungua
 outside-browser-copy = Nakili Kiungo
+link-request-title = Ukifungue kiungo hiki?
+link-request-warning = Bado hujamkubali mtu huyu. Kifungue ikiwa tu unamwamini.
 network-relays-unreachable = { $count ->
-    [one] Haikuweza kufikia relay yako, jumbe mpya zinaweza kukosekana
-   *[other] Haikuweza kufikia relay zako zozote { $count }, jumbe mpya zinaweza kukosekana
+    [one] Relay yako haipatikani, huenda umekosa jumbe mpya
+   *[other] Hakuna hata moja ya relay zako { $count } inayopatikana, huenda umekosa jumbe mpya
 }

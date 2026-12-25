@@ -1,23 +1,23 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
-notify-new-message = नवीन संदेश
+notify-new-message = नवीन मेसेज
 notify-someone = कोणीतरी
-notify-you-have-a-new-message = आपल्याला नवीन संदेश आला आहे
-notify-web-offer-text = Vector पार्श्वभूमीत असताना संदेश आल्यास आपल्याला कळवू शकते.<br><br>हे आपण नंतर सेटिंग्जमध्ये बदलू शकता.
+notify-you-have-a-new-message = तुम्हाला नवीन मेसेज आला आहे
+notify-web-offer-text = Vector बॅकग्राउंडमध्ये असताना मेसेज आल्यास तुम्हाला कळवू शकते.<br><br>हे नंतर सेटिंग्जमध्ये बदलता येते.
 notify-web-allow = परवानगी द्या
 
-notify-settings = सूचना सेटिंग्ज
+notify-settings = सूचनांच्या सेटिंग्ज
 notify-unavailable = सूचना सेटिंग्ज उपलब्ध नाहीत
-notify-level-all = सर्व संदेश
-notify-level-mentions = उल्लेख
+notify-level-all = सर्व मेसेज
+notify-level-mentions = मेन्शन
 notify-level-nothing = काहीही नाही
-notify-use-default = कम्युनिटी डिफॉल्ट वापरा ({ $level })
+notify-use-default = कम्युनिटीचे डीफॉल्ट वापरा ({ $level })
 notify-everyone-allow = परवानगी द्या
-notify-everyone-suppress = दाबून ठेवा
-notify-everyone-off = अ‍ॅप सेटिंग्जमध्ये बंद
+notify-everyone-suppress = दुर्लक्ष करा
+notify-everyone-off = अ‍ॅप सेटिंग्जमध्ये बंद आहे
 notify-mute = म्यूट करा
-notify-muted = म्यूट केले
-notify-unmute = म्यूट काढा
+notify-muted = म्यूट आहे
+notify-unmute = अनम्यूट करा
 notify-muted-by-community = कम्युनिटीने म्यूट केले
 notify-muted-until = { $time } पर्यंत
 notify-mute-minutes = { $count ->

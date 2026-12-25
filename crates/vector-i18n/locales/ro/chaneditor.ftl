@@ -16,8 +16,10 @@ channel-editor-section-view = Se deschide ca
 channel-editor-section-private = Confidențialitate
     .keys = privat confidențialitate public ascuns cheie
 
-channel-editor-section-timer = Cronometru de autodestrugere
-    .keys = cronometru autodestrugere dispar expirare expiră efemer ștergere
+channel-editor-section-timer = Cronometru de autodistrugere
+    .keys = cronometru autodistrugere dispar expirare expiră efemer ștergere
+channel-editor-section-forum = Forum
+    .keys = forum etichete postări sortare ordine blocare inactivitate fire de discuție
 
 channel-editor-section-sync = Sincronizare cu categoria
     .keys = sincronizare categorie moștenește
@@ -32,13 +34,13 @@ channel-editor-section-perm-channel = Canal
     .keys = vezi trimite fire atașează fișiere reacții istoric gestionează mesaje ascunde
 
 channel-editor-section-perm-voice = Voce
-    .keys = conectare vorbește video prioritate dezactivează sunet auz mută suspendă
+    .keys = conectare vorbește video prioritate dezactivează sunet surzire mută suspendă
 
 channel-editor-perm-view = Vezi canalul
-    .desc = Vede canalul și îl citește. Cheia unui canal privat urmează această permisiune.
+    .desc = Vede canalul și îl citește. Cheia unui canal privat vine odată cu această permisiune.
 
 channel-editor-perm-send = Trimite mesaje
-    .desc = Postează aici. Fără ea pentru @everyone, doar cei pe care îi permiți pot posta.
+    .desc = Postează aici. Fără ea pentru @everyone, pot posta doar cei cărora le dai voie.
 
 channel-editor-perm-threads = Trimite în fire
     .desc = Răspunde într-un fir de discuție.
@@ -53,7 +55,9 @@ channel-editor-perm-history = Citește istoricul mesajelor
     .desc = Citește ce s-a spus înainte să poată vedea canalul.
 
 channel-editor-perm-manage = Gestionează mesajele
-    .desc = Ascunde aici mesajele membrilor aflați sub ei.
+    .desc = Ascunde aici mesajele membrilor cu rang inferior.
+channel-editor-perm-manage-threads = Gestionează firele
+    .desc = Blochează postări și editează titlul și etichetele oricăreia.
 
 channel-editor-perm-connect = Conectare
     .desc = Intră în apelul canalului.
@@ -67,25 +71,27 @@ channel-editor-perm-video = Video
 channel-editor-perm-priority = Vorbitor prioritar
     .desc = Reduce volumul celorlalți cât vorbește.
 
-channel-editor-perm-mute = Dezactivează sunetul membrilor
-    .desc = Dezactivează sunetul altora în apel.
+channel-editor-perm-mute = Oprește microfonul membrilor
+    .desc = Oprește microfonul altora în apel.
 
-channel-editor-perm-deafen = Oprește auzul membrilor
+channel-editor-perm-deafen = Oprește sunetul membrilor
     .desc = Îi împiedică pe alții să audă apelul.
 
 channel-editor-perm-move = Mută membri
     .desc = Mută alți membri între apeluri.
 
 channel-editor-perm-timeout = Suspendă temporar membri
-    .desc = Suspendă temporar aici membrii aflați sub ei.
+    .desc = Suspendă temporar aici membrii cu rang inferior.
 
-channel-editor-perm-closed = Un canal privat se deschide doar rolurilor și membrilor pe care îi permiți.
+channel-editor-perm-closed = Un canal privat se deschide doar pentru rolurile și membrii cărora le dai acces.
 
 channel-editor-view-chat = Text
     .desc = Mai întâi mesajele.
 
 channel-editor-view-voice = Voce
     .desc = Deschide apelul, cu conversația alături.
+channel-editor-view-forum = Forum
+    .desc = Postări cu titlu, fiecare cu propriile comentarii.
 
 channel-editor-category-name = Numele categoriei
 
@@ -93,7 +99,7 @@ channel-editor-channel-name = Numele canalului
 
 channel-editor-topic-hint = Pentru ce este acest canal
 
-channel-editor-timer-lede = Mesajele noi de aici se șterg pentru toți după acest timp, pe fiecare dispozitiv și pe releuri. Membrii pot alege un cronometru mai scurt pentru propriile mesaje. Modificările se aplică doar mesajelor noi.
+channel-editor-timer-lede = Mesajele noi de aici se șterg pentru toți după acest timp, pe fiecare dispozitiv și pe relee. Membrii pot alege un cronometru mai scurt pentru propriile mesaje. Modificările se aplică doar mesajelor noi.
 
 channel-editor-timer-lede-category = Mesajele noi din canalele acestei categorii se șterg pentru toți după acest timp, dacă un canal nu are unul propriu.
 
@@ -103,13 +109,13 @@ channel-editor-timer-inherit-off = Categorie (oprit)
 
 channel-editor-timer-off = Oprit
 
-channel-editor-opens-as-lede = Cum deschide clientul unui membru canalul. Nu schimbă cine poate face ce.
+channel-editor-opens-as-lede = Cum se deschide canalul în aplicația fiecărui membru. Nu schimbă cine ce poate face.
 
 channel-editor-private = Canal privat
 
-channel-editor-private-voice = Doar membrii și rolurile pe care le accepți se pot alătura.
+channel-editor-private-voice = Se pot alătura doar membrii și rolurile pe care le lași să intre.
 
-channel-editor-private-text = Doar membrii și rolurile pe care le accepți îl pot vedea.
+channel-editor-private-text = Îl pot vedea doar membrii și rolurile pe care le lași să intre.
 
 channel-editor-loading = Se încarcă...
 
@@ -129,9 +135,9 @@ channel-editor-stop-sync = Oprește sincronizarea
 
 channel-editor-sync = Sincronizează cu categoria
 
-channel-editor-locked = Blocat. Doar rolurile și membrii pe care îi permiți pot posta, reacționa sau intra în apeluri aici.
+channel-editor-locked = Blocat. Doar rolurile și membrii cărora le dai voie pot posta, reacționa sau intra în apeluri aici.
 
-channel-editor-lock-note = Doar rolurile și membrii pe care îi permiți pot posta, reacționa sau intra în apeluri, iar nimic din ce trimite altcineva nu ajunge la cititori.
+channel-editor-lock-note = Doar rolurile și membrii cărora le dai voie pot posta, reacționa sau intra în apeluri, iar nimic din ce trimite altcineva nu ajunge la cititori.
 
 channel-editor-unlock = Deblochează
 
@@ -175,7 +181,7 @@ channel-editor-saving = Se salvează...
 
 channel-editor-save-first = Salvează sau resetează mai întâi regulile pentru { $target }
 
-channel-editor-save-first-unnamed = Salvează sau resetează mai întâi regulile pentru această țintă
+channel-editor-save-first-unnamed = Salvează sau resetează mai întâi regulile pentru acest rol sau membru
 
 channel-editor-save-before-closing = Salvează sau resetează modificările înainte de a închide
 

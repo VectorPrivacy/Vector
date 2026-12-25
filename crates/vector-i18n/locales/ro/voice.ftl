@@ -1,8 +1,8 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-voice-mute-for-me = Dezactivează pentru mine
+voice-mute-for-me = Dezactivează sunetul pentru mine
 
-voice-unmute-for-me = Activează pentru mine
+voice-unmute-for-me = Activează sunetul pentru mine
 
 voice-volume = Volum
 
@@ -10,9 +10,9 @@ voice-server-mute = Dezactivare sunet de server
 
 voice-server-unmute = Activare sunet de server
 
-voice-server-deafen = Dezactivare auz de server
+voice-server-deafen = Oprește sunetul pe server
 
-voice-server-undeafen = Activare auz de server
+voice-server-undeafen = Repornește sunetul pe server
 
 voice-move-to = Mută în { $channel }
 
@@ -22,13 +22,13 @@ voice-sharing-their-screen = Își partajează ecranul
 
 voice-camera-on = Cameră pornită
 
-voice-muted = Fără sunet
+voice-muted = Microfon oprit
 
-voice-muted-by-mod = Redus la tăcere de un moderator
+voice-muted-by-mod = Microfon oprit de un moderator
 
-voice-deafened = Fără auz
+voice-deafened = Fără sunet
 
-voice-deafened-by-mod = Auz oprit de un moderator
+voice-deafened-by-mod = Sunet oprit de un moderator
 
 voice-live = Live
 
@@ -44,7 +44,7 @@ voice-note-elsewhere = altă aplicație
 
 voice-note-connecting = se conectează
 
-voice-elsewhere-tip = În acest apel din altă aplicație: nu vă puteți auzi
+voice-elsewhere-tip = În acest apel din altă aplicație: nu vă auziți între voi
 
 voice-path-direct = { $ms } ms, pierderi { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }%, direct
 
@@ -64,27 +64,27 @@ voice-mute-key = Fără sunet ({ $key })
 
 voice-unmute-key = Activează sunetul ({ $key })
 
-voice-deafen-key = Oprește auzul ({ $key })
+voice-deafen-key = Oprește sunetul ({ $key })
 
-voice-undeafen-key = Reactivează auzul ({ $key })
+voice-undeafen-key = Repornește sunetul ({ $key })
 
 voice-camera-turn-off = Oprește camera
 
 voice-camera-turn-on = Pornește camera
 
-voice-screen-stop = Nu-ți mai partaja ecranul
+voice-screen-stop = Oprește partajarea ecranului
 
 voice-screen-share = Partajează ecranul
 
 voice-leave = Părăsește apelul
 
-voice-join = Intră în voce
+voice-join = Intră în canalul de voce
 
 voice-joining = Se intră…
 
 voice-your-screen = Ecranul tău
 
-voice-their-screen = Ecranul lui { $name }
+voice-their-screen = Ecran: { $name }
 
 voice-smaller = Mai mic
 

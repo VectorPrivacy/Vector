@@ -1196,7 +1196,6 @@ core-network-keep-one-outproxy-turn = Nech zapnutý jeden outproxy, nebo zapni P
 
 core-network-save-applies-until-vector = Nepodařilo se to uložit. Platí to do restartu Vectoru.
 
-core-network-i2p-address = Adresa I2P
 
 core-network-vector-still-connecting = Vector se stále připojuje.
 
@@ -1232,7 +1231,8 @@ core-network-blocked = Zablokováno: { $detail }
 
 core-network-inside = Uvnitř { $network }
 
-core-network-through = Přes jeho { $address }
+core-network-through-onion-address = Přes jeho onion adresu
+core-network-through-i2p-address = Přes jeho adresu I2P
 
 core-network-through-tor = Přes Tor
 
@@ -1244,9 +1244,11 @@ core-network-build-include = Toto sestavení neobsahuje { $network }.
 
 core-network-look-up-i2p-only = V režimu Pouze I2P to nelze vyhledat.
 
-core-network-relay-list = Tento relay neuvádí { $noun }.
+core-network-relay-no-onion-address = Tento relay neuvádí onion adresu.
+core-network-relay-no-i2p-address = Tento relay neuvádí adresu I2P.
 
-core-network-relay-lists = Tento relay uvádí { $noun }.
+core-network-relay-onion-address = Tento relay uvádí onion adresu.
+core-network-relay-i2p-address = Tento relay uvádí adresu I2P.
 
 core-network-checked-serves = Ověřeno. Poskytuje { $host }.
 
@@ -1254,7 +1256,8 @@ core-network-address-serve-vector-use = Tato adresa neposkytuje { $host }. Vecto
 
 core-network-connect-check-address = Připoj se k { $network } a ověř tuto adresu.
 
-core-network-server-no-yet = Tento server zatím nemá { $address }.
+core-network-server-no-onion-address = Tento server zatím nemá onion adresu.
+core-network-server-no-i2p-address = Tento server zatím nemá adresu I2P.
 
 core-network-cancelled = Zrušeno.
 

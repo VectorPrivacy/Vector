@@ -12,7 +12,7 @@ chats-unpin = Kitűzés megszüntetése
 
 chats-archive = Archiválás
 
-chats-unarchive = Archiválás megszüntetése
+chats-unarchive = Visszaállítás az archívumból
 
 chats-block = Letiltás
 
@@ -22,11 +22,11 @@ chats-unarchived = Csevegés visszaállítva az archívumból
 
 chats-archived-toast = Csevegés archiválva
 
-chats-archived-hint = Csevegés archiválva. Húzd vagy görgesd a csevegéseid teteje fölé, hogy megtaláld.
+chats-archived-hint = Csevegés archiválva. Ha keresed, húzd vagy görgesd a csevegéslistát a tetején is túlra.
 
-chats-preview-start = Kezdj beszélgetést
+chats-preview-start = Kezdj egy beszélgetést
 
-chats-preview-empty = Még nincsenek üzenetek
+chats-preview-empty = Még nincs üzenet
 
 chats-preview-members = { $count ->
     [one] { $count } tag
@@ -37,9 +37,9 @@ chats-preview-file = Fájlt küldött
 
 chats-preview-sending = Küldés...
 
-chats-preview-payment = PIVX-fizetést küldött
+chats-preview-payment = PIVX-et küldött
 
-chats-preview-sent = Küldött egy fájlt: { $kind }
+chats-preview-sent = Küldött valamit: { $kind }
 
 chats-preview-invite = Közösségi meghívó
 
@@ -89,13 +89,13 @@ chats-tab-messages = Üzenetek
 
 chats-tab-requests = Kérések
 
-chats-requests-empty = Itt jelennek meg az új emberek, akik írnak neked.
+chats-requests-empty = Itt jelennek meg azok, akik először írnak neked.
 
 chats-get-started = Első lépések
 
-chats-get-started-text = Hozd létre az első privát csevegésedet.
+chats-get-started-text = Indítsd el az első privát csevegésed.
 
-welcome-pick = Válassz egy beszélgetést a kezdéshez
+welcome-pick = Válassz egy beszélgetést
 
 welcome-title = Üdv a Vectorban!
 

@@ -8,61 +8,61 @@ call-incoming-video = Εισερχόμενη βιντεοκλήση
 
 call-connecting = Σύνδεση…
 
-call-peer-away = Αναμονή να επιστρέψει…
+call-peer-away = Αναμονή για επανασύνδεση του άλλου…
 
 call-reconnecting = Επανασύνδεση…
 
 call-status-muted = { $status } · σε σίγαση
 
-call-ended = Η κλήση τελείωσε
+call-ended = Η κλήση τερματίστηκε
 
 call-ended-declined = Απορρίφθηκε
 
-call-ended-busy = Κατειλημμένο
+call-ended-busy = Μιλάει
 
 call-ended-no-answer = Καμία απάντηση
 
 call-ended-missed = Αναπάντητη κλήση
 
-call-ended-connect-failed = Αδυναμία σύνδεσης
+call-ended-connect-failed = Δεν έγινε σύνδεση
 
 call-ended-disconnected = Η σύνδεση χάθηκε
 
 call-ended-audio-failed = Το μικρόφωνο δεν είναι διαθέσιμο
 
-call-ended-send-failed = Αδυναμία επικοινωνίας με τα relays
+call-ended-send-failed = Δεν υπάρχει σύνδεση με τα relay
 
 call-ended-elsewhere = Απαντήθηκε σε άλλη συσκευή
 
-call-mic-off = Η πρόσβαση στο μικρόφωνο είναι απενεργοποιημένη
+call-mic-off = Το μικρόφωνο δεν επιτρέπεται
 
-call-mic-denied-muted = Είστε σε σίγαση: το Vector δεν έχει πρόσβαση στο μικρόφωνό σας.
+call-mic-denied-muted = Δεν ακούγεσαι: το Vector δεν έχει πρόσβαση στο μικρόφωνό σου.
 
-call-no-video = Δεν μπορεί να λάβει βίντεο από αυτή τη συσκευή
+call-no-video = Η άλλη πλευρά δεν μπορεί να λάβει βίντεο από αυτή τη συσκευή
 
-call-camera-failed = Δεν ήταν δυνατό το άνοιγμα της κάμερας
+call-camera-failed = Η κάμερα δεν άνοιξε
 
-call-screen-failed = Δεν ήταν δυνατή η κοινή χρήση της οθόνης
+call-screen-failed = Η κοινή χρήση οθόνης δεν ξεκίνησε
 
-call-not-in-call = Δεν είστε σε κλήση
+call-not-in-call = Δεν είσαι σε κλήση
 
 call-mic-access-title = Πρόσβαση στο μικρόφωνο
 
-call-mic-access-text-macos = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σας. Επιτρέψτε την στις Ρυθμίσεις συστήματος → Απόρρητο και ασφάλεια → Μικρόφωνο και δοκιμάστε ξανά.
+call-mic-access-text-macos = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σου. Δώσε άδεια από Ρυθμίσεις συστήματος → Απόρρητο και ασφάλεια → Μικρόφωνο και δοκίμασε ξανά.
 
-call-mic-access-text-windows = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σας. Επιτρέψτε την στις Ρυθμίσεις → Απόρρητο → Μικρόφωνο και δοκιμάστε ξανά.
+call-mic-access-text-windows = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σου. Δώσε άδεια από Ρυθμίσεις → Απόρρητο → Μικρόφωνο και δοκίμασε ξανά.
 
-call-mic-access-text-other = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σας. Επιτρέψτε την στις ρυθμίσεις εφαρμογών της συσκευής σας και δοκιμάστε ξανά.
+call-mic-access-text-other = Το Vector δεν έχει πρόσβαση στο μικρόφωνό σου. Δώσε άδεια από τις ρυθμίσεις εφαρμογών της συσκευής σου και δοκίμασε ξανά.
 
 call-mic-open-settings = Άνοιγμα ρυθμίσεων
 
 call-mute = Σίγαση μικροφώνου
 
-call-unmute = Κατάργηση σίγασης μικροφώνου
+call-unmute = Άρση σίγασης μικροφώνου
 
 call-hang-up = Τερματισμός
 
-call-sound-earpiece = Ήχος: Τηλέφωνο
+call-sound-earpiece = Ήχος: Ακουστικό τηλεφώνου
 
 call-sound-headset = Ήχος: Ακουστικά
 
@@ -70,7 +70,7 @@ call-sound-speaker = Ήχος: Ηχείο
 
 call-sound-bluetooth = Ήχος: Bluetooth
 
-call-route-unavailable = Αυτό δεν είναι διαθέσιμο αυτή τη στιγμή
+call-route-unavailable = Δεν είναι διαθέσιμο αυτή τη στιγμή
 
 call-accept = Αποδοχή
 
@@ -78,7 +78,7 @@ call-decline = Απόρριψη
 
 call-open-channel = Άνοιγμα του καναλιού
 
-call-their-volume = Η ένταση του άλλου
+call-their-volume = Ένταση του άλλου
 
 call-quality-excellent = Εξαιρετική
 
@@ -87,16 +87,17 @@ call-quality-good = Καλή
 call-quality-fair = Μέτρια
 
 call-quality-poor = Κακή
+call-weak-connection = Η σύνδεση είναι αργή ή χάνει πακέτα
 
-call-your-voice = Η φωνή σας
+call-your-voice = Η φωνή σου
 
 call-processing = Επεξεργασία φωνής
 
-call-auto-gain = Αυτόματη απολαβή
+call-auto-gain = Αυτόματη ρύθμιση έντασης
 
 call-echo-cancel = Ακύρωση ηχούς
 
-call-noise-suppress = Καταστολή θορύβου
+call-noise-suppress = Μείωση θορύβου
 
 call-connection = Σύνδεση
 
@@ -113,14 +114,14 @@ call-via-relay = μέσω relay
 call-direct = άμεση
 
 call-lost = Χαμένος ήχος
-    .tip = Στιγμές που το ηχείο έπρεπε να συμπληρώσει επειδή ο ήχος άργησε ή έλειπε
+    .tip = Στιγμές που έπρεπε να συμπληρωθούν, γιατί ο ήχος άργησε ή χάθηκε
 
-call-lost-none = κανένας
+call-lost-none = καθόλου
 
 call-lost-under-one = κάτω από 1%
 
 call-bitrate = Ρυθμός bit
-    .tip = Πόσα δεδομένα χρησιμοποιεί η φωνή σας. Αυξάνεται σε καθαρή σύνδεση και μειώνεται όταν χάνονται πακέτα
+    .tip = Πόσα δεδομένα χρησιμοποιεί η φωνή σου. Ανεβαίνει όταν η σύνδεση είναι καλή και πέφτει όταν χάνονται πακέτα
 
 call-bitrate-kbps = { $kbps } kbit/s
 
@@ -136,7 +137,7 @@ call-graph-lost = χαμένος ήχος
 
 call-graph-now = τώρα
 
-call-graph-ago = πριν { $seconds }δ
+call-graph-ago = πριν από { $seconds } δ.
 
 call-graph-lost-none = καμία απώλεια
 
@@ -152,25 +153,25 @@ call-screen-stop = Διακοπή κοινής χρήσης οθόνης
 
 call-screen-share = Κοινή χρήση οθόνης
 
-call-waiting-camera = Αναμονή για την κάμερά του…
+call-waiting-camera = Αναμονή για την κάμερα…
 
-call-waiting-screen = Αναμονή για την οθόνη του…
+call-waiting-screen = Αναμονή για την οθόνη…
 
-call-fill-window = Πλήρωση του παραθύρου
+call-fill-window = Γέμισμα παραθύρου
 
-call-fill-with-camera = Πλήρωση του παραθύρου με την κάμερά του
+call-fill-with-camera = Γέμισμα παραθύρου με την κάμερα του άλλου
 
-call-sharing-screen = Ο/Η { $name } μοιράζεται οθόνη
+call-sharing-screen = { $name }: κοινή χρήση οθόνης
 
-call-their-camera-off = Η κάμερά του είναι απενεργοποιημένη
+call-their-camera-off = Η κάμερα του άλλου είναι κλειστή
 
-call-restore = Επιστροφή στο παράθυρο κλήσης (Esc)
+call-restore = Πίσω στο παράθυρο κλήσης (Esc)
 
 call-swap = Εναλλαγή
 
 call-camera-quality = Ποιότητα κάμερας
 
-call-screen-quality = Ποιότητα κοινής οθόνης
+call-screen-quality = Ποιότητα οθόνης
 
 call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
@@ -178,7 +179,7 @@ call-video-size = { $size } · { $fps } fps
 
 call-frame-rate = Ρυθμός καρέ
 
-call-adaptive = Προσαρμοστική
+call-adaptive = Αυτόματη
 
 call-fps = { $fps } fps
 
@@ -188,7 +189,7 @@ call-rung-medium = Μεσαία
 
 call-rung-high = Υψηλή
 
-call-rung-best = Άριστη
+call-rung-best = Κορυφαία
 
 call-rung-ultra = Ultra
 
@@ -198,25 +199,29 @@ call-window-change = Αλλαγή…
 
 call-sound = Ήχος
 
-call-sound-sharing = Κοινοποιείται
+call-sound-sharing = Μεταδίδεται
+call-share-window-audio = Μετάδοση του ήχου του παραθύρου
+call-share-system-audio = Μετάδοση του ήχου του συστήματος
 
-call-sound-not-shared = Δεν κοινοποιείται
+call-sound-not-shared = Δεν μεταδίδεται
 
-call-sound-permission = Απαιτείται άδεια συστήματος
+call-sound-permission = Χρειάζεται άδεια από το σύστημα
 
-call-sound-unavailable = Δεν προσφέρεται από αυτό το παράθυρο
+call-sound-unavailable = Δεν υποστηρίζεται από αυτό το παράθυρο
 
-call-their-camera = Η κάμερά του
+call-their-camera = Η κάμερα του άλλου
 
-call-their-screen = Η οθόνη του
+call-their-screen = Η οθόνη του άλλου
 
-call-share-unavailable = Η κοινή χρήση οθόνης δεν είναι διαθέσιμη σε αυτό το σύστημα
+call-share-unavailable = Σε αυτό το σύστημα δεν γίνεται κοινή χρήση οθόνης
+call-share-needs-portal = Για κοινή χρήση οθόνης, αυτό το περιβάλλον εργασίας χρειάζεται PipeWire και xdg-desktop-portal
+call-share-desktop-asks = Το σύστημά σου θα σε ρωτήσει ποια οθόνη ή ποιο παράθυρο θα μοιραστείς.
 
 call-share-entire-screen = Ολόκληρη η οθόνη
 
 call-share-screen = Οθόνη { $number }
 
-call-share-window = { $title } — { $app }
+call-share-window = { $title } · { $app }
 
 call-share-screen-gone = Η οθόνη δεν υπάρχει πια
 
@@ -224,13 +229,13 @@ call-share-window-closed = Το παράθυρο έκλεισε
 
 call-share-pixel-format = Η μορφή pixel αυτής της οθόνης δεν υποστηρίζεται
 
-call-in-progress = Μια κλήση βρίσκεται σε εξέλιξη
+call-in-progress = Κλήση σε εξέλιξη
 
-call-camera-blocked = Η πρόσβαση στην κάμερα είναι αποκλεισμένη στις ρυθμίσεις απορρήτου του συστήματος
+call-camera-blocked = Οι ρυθμίσεις απορρήτου του συστήματος δεν επιτρέπουν την κάμερα
 
-call-camera-silent = Η κάμερα δεν απάντησε ποτέ
+call-camera-silent = Η κάμερα δεν ανταποκρίθηκε
 
-call-camera-open-failed = Δεν ήταν δυνατό το άνοιγμα της κάμερας
+call-camera-open-failed = Η κάμερα δεν άνοιξε
 
 call-share-looking = Αναζήτηση οθονών και παραθύρων…
 
@@ -238,6 +243,6 @@ call-share-screens = Οθόνες
 
 call-share-windows = Παράθυρα
 
-call-share-something-else = Κοινή χρήση κάτι άλλου
+call-share-something-else = Κοινή χρήση άλλου στοιχείου
 
 call-share-button = Κοινή χρήση

@@ -1204,7 +1204,7 @@ impl Element for InteractiveText {
                     }
                 }
 
-                window.on_mouse_event({
+                window.on_move_over({
                     let hover_listener = self.hover_listener.take();
                     let hitbox = hitbox.clone();
                     let text_layout = text_layout.clone();
@@ -1273,6 +1273,7 @@ impl Element for InteractiveText {
                         check_is_hovered_during_prepaint,
                         interactive_state.long_press_tooltip_active.clone(),
                         None,
+                        false,
                         window,
                     );
                 }

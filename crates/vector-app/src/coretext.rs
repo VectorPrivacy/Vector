@@ -383,6 +383,9 @@ mod tests {
         assert_eq!(say("Vector is still connecting."), t::core_network_vector_still_connecting().to_string());
         assert_eq!(say("Tor is still connecting."), t::core_network_still_connecting("Tor").to_string());
         assert_eq!(say("connection reset by peer"), "connection reset by peer");
+        for line in ["This relay doesn't list an onion address.", "This relay lists an I2P address.", "This server has no onion address yet.", "Through its onion address"] {
+            assert!(find(line, 0).is_some(), "{line}");
+        }
         assert_eq!(say("Checking 1 relays"), t::core_move_checking_relays(1).to_string());
         assert_eq!(say("Checking 3 relays"), "Checking 3 relays");
         let clock = say("cdn.example says this device's clock is about 5 minutes slow. Vector is checking the time with your relays; try again in a moment.");

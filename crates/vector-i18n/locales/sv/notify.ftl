@@ -6,13 +6,13 @@ notify-someone = Någon
 
 notify-you-have-a-new-message = Du har ett nytt meddelande
 
-notify-web-offer-text = Vector kan meddela dig när det kommer meddelanden medan appen är i bakgrunden.<br><br>Du kan ändra detta senare i Inställningar.
+notify-web-offer-text = Vector kan säga till när det kommer meddelanden medan appen är i bakgrunden.<br><br>Du kan ändra det senare i Inställningar.
 
 notify-web-allow = Tillåt
 
 notify-settings = Aviseringsinställningar
 
-notify-unavailable = Aviseringsinställningar är inte tillgängliga
+notify-unavailable = Aviseringsinställningarna går inte att öppna
 
 notify-level-all = Alla meddelanden
 
@@ -20,19 +20,19 @@ notify-level-mentions = Omnämnanden
 
 notify-level-nothing = Inget
 
-notify-use-default = Använd communityns standard ({ $level })
+notify-use-default = Som communityns standard ({ $level })
 
 notify-everyone-allow = Tillåt
 
 notify-everyone-suppress = Dölj
 
-notify-everyone-off = av i appinställningarna
+notify-everyone-off = av i appens inställningar
 
 notify-mute = Tysta
 
 notify-muted = Tystad
 
-notify-unmute = Avtysta
+notify-unmute = Sluta tysta
 
 notify-muted-by-community = Tystad av communityn
 
@@ -48,4 +48,4 @@ notify-mute-hours = { $count ->
    *[other] I { $count } timmar
 }
 
-notify-mute-forever = Tills jag slår på igen
+notify-mute-forever = Tills jag slår på dem igen

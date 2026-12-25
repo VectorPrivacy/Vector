@@ -72,7 +72,7 @@ audit-invite-delete = { $count ->
     [many] { $actor } revogou { $count } de ligações de convite
    *[other] { $actor } revogou { $count } ligações de convite
 }
-audit-keys-lockdown = { $actor } bloqueou a comunidade e renovou as suas chaves
+audit-keys-lockdown = { $actor } bloqueou a comunidade e renovou as chaves
 audit-keys-rotate = { $actor } renovou as chaves da comunidade
 audit-voice-mute = { $actor } silenciou { $member } em { $channel }
 audit-voice-unmute = { $actor } deixou de silenciar { $member } em { $channel }
@@ -92,8 +92,8 @@ audit-detail-rename = Nome: { $old } → { $new }
 audit-detail-name = Nome: { $new }
 audit-detail-description = Alterou a descrição
 audit-detail-description-removed = Removeu a descrição
-audit-detail-topic = Tema: { $topic }
-audit-detail-topic-removed = Removeu o tema
+audit-detail-topic = Assunto: { $topic }
+audit-detail-topic-removed = Removeu o assunto
 audit-detail-icon-added = Adicionou o ícone
 audit-detail-icon-removed = Removeu o ícone
 audit-detail-icon-changed = Alterou o ícone
@@ -132,7 +132,7 @@ audit-detail-role-removed = Removeu { $role }
 audit-detail-no-roles = Sem cargos
 audit-detail-roles = Tem { $roles }
 audit-detail-renick = Alcunha: { $old } → { $new }
-audit-detail-nick-removed = Era { $old }
+audit-detail-nick-removed = Antes: { $old }
 audit-detail-no-bans = Ninguém está banido
 audit-detail-bans = Banidos: { $members }
 audit-detail-partial = O que veio antes disto foi compactado quando as chaves da comunidade foram renovadas, por isso não se sabe o que alterou.

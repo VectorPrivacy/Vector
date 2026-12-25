@@ -44,17 +44,17 @@ audit-member-role-take = { $actor } i-a luat lui { $member } rolul { $role }
 
 audit-member-roles-update = { $actor } a schimbat rolurile lui { $member }
 
-audit-member-ban = { $actor } l-a interzis pe { $member }
+audit-member-ban = { $actor } i-a dat ban lui { $member }
 
-audit-member-unban = { $actor } l-a deblocat pe { $member }
+audit-member-unban = { $actor } i-a scos banul lui { $member }
 
-audit-banlist-update = { $actor } a actualizat lista de interziceri
+audit-banlist-update = { $actor } a actualizat lista de banuri
 
-audit-member-kick = { $actor } l-a eliminat pe { $member }
+audit-member-kick = { $actor } a dat afară utilizatorul { $member }
 
-audit-member-timeout = { $actor } l-a suspendat temporar pe { $member }
+audit-member-timeout = { $actor } a suspendat temporar utilizatorul { $member }
 
-audit-member-timeout-until = { $actor } l-a suspendat temporar pe { $member } până la { $until }
+audit-member-timeout-until = { $actor } a suspendat temporar utilizatorul { $member } până la { $until }
 
 audit-member-timeout-remove = { $actor } a ridicat suspendarea temporară a lui { $member }
 
@@ -114,21 +114,21 @@ audit-invite-delete = { $count ->
    *[other] { $actor } a revocat { $count } de linkuri de invitație
 }
 
-audit-keys-lockdown = { $actor } a blocat comunitatea și a rotit cheile ei
+audit-keys-lockdown = { $actor } a blocat comunitatea și i-a reînnoit cheile
 
-audit-keys-rotate = { $actor } a rotit cheile comunității
+audit-keys-rotate = { $actor } a reînnoit cheile comunității
 
-audit-voice-mute = { $actor } i-a dezactivat sunetul lui { $member } în { $channel }
+audit-voice-mute = { $actor } i-a oprit microfonul lui { $member } în { $channel }
 
-audit-voice-unmute = { $actor } i-a activat sunetul lui { $member } în { $channel }
+audit-voice-unmute = { $actor } i-a pornit microfonul lui { $member } în { $channel }
 
-audit-voice-deafen = { $actor } i-a oprit auzul lui { $member } în { $channel }
+audit-voice-deafen = { $actor } i-a oprit sunetul lui { $member } în { $channel }
 
-audit-voice-undeafen = { $actor } i-a repornit auzul lui { $member } în { $channel }
+audit-voice-undeafen = { $actor } i-a pornit sunetul lui { $member } în { $channel }
 
-audit-voice-move = { $actor } l-a mutat pe { $member } în { $channel }
+audit-voice-move = { $actor } a mutat utilizatorul { $member } în { $channel }
 
-audit-voice-disconnect = { $actor } l-a deconectat pe { $member } din { $channel }
+audit-voice-disconnect = { $actor } a deconectat utilizatorul { $member } din { $channel }
 
 audit-unknown = { $actor } a făcut o modificare
 
@@ -228,13 +228,13 @@ audit-detail-roles = Are { $roles }
 
 audit-detail-renick = Poreclă: { $old } → { $new }
 
-audit-detail-nick-removed = Era { $old }
+audit-detail-nick-removed = Înainte: { $old }
 
-audit-detail-no-bans = Nimeni nu este interzis
+audit-detail-no-bans = Nimeni nu are ban
 
-audit-detail-bans = Interziși: { $members }
+audit-detail-bans = Cu ban: { $members }
 
-audit-detail-partial = Ce a venit înainte a fost comprimat când cheile comunității au fost rotite, deci nu se știe ce a modificat.
+audit-detail-partial = Ce a fost înainte s-a compactat când au fost reînnoite cheile comunității, așa că nu se știe ce s-a schimbat.
 
 audit-just-now = Chiar acum
 

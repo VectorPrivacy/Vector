@@ -12,7 +12,7 @@ slim-search = Αναζήτηση...
 
 slim-switch-profile = Αλλαγή προφίλ
 
-slim-clear-search = Εκκαθάριση αναζήτησης
+slim-clear-search = Καθαρισμός αναζήτησης
 
 slim-scan = Σάρωση κωδικού QR
 
@@ -24,15 +24,15 @@ slim-hide-communities = Απόκρυψη κοινοτήτων
 
 slim-show-communities = Εμφάνιση κοινοτήτων
 
-slim-communities-empty = Οι κοινότητες που συμμετέχετε εμφανίζονται εδώ.
+slim-communities-empty = Οι κοινότητες όπου μπαίνεις εμφανίζονται εδώ.
 
 slim-invite = Πρόσκληση
 
-slim-moderate = Εποπτεία
+slim-moderate = Συντονισμός
 
 slim-raid-flagged = { $count ->
-    [one] { $count } λογαριασμός επισημάνθηκε ως επίθεση raid
-   *[other] { $count } λογαριασμοί επισημάνθηκαν ως επίθεση raid
+    [one] { $count } λογαριασμός επισημάνθηκε ως raid
+   *[other] { $count } λογαριασμοί επισημάνθηκαν ως raid
 }
 
 slim-leave = Αποχώρηση
@@ -41,6 +41,6 @@ slim-muted = Σε σίγαση
 
 slim-notify = Ειδοποίηση
 
-slim-settings-danger = Μη αναστρέψιμες ενέργειες
+slim-settings-danger = Ενέργειες που δεν αναιρούνται
 
 slim-settings-update-pending = Εκκρεμεί ενημέρωση

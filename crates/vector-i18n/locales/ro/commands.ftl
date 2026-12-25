@@ -6,7 +6,7 @@ command-message-arg = Ce să spui înainte
 
 command-rainbow = Trimite mesajul în culorile curcubeului
 
-command-gradient = Estompează mesajul de la o culoare la alta
+command-gradient = Fă mesajul să treacă de la o culoare la alta
 
 command-gradient-from = Culoarea de început: un nume sau #hex
 
@@ -27,6 +27,10 @@ command-coinflip = Aruncă o monedă: cap sau pajură
 command-coinflip-heads = 🪙 Aruncarea monedei: **Cap**
 
 command-coinflip-tails = 🪙 Aruncarea monedei: **Pajură**
+command-translate = Tradu mesajul, apoi editează-l înainte să-l trimiți
+command-translate-language = O limbă sau codul ei, ca „ja” sau „germană”
+command-translate-text = Ce vrei să traduci
+command-translate-unknown = /translate: Vector nu poate traduce în „{ $language }”
 
 command-arg-too-long = „{ $name }” este prea lung (maximum 1024 de caractere)
 

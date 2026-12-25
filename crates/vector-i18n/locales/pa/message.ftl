@@ -1,6 +1,6 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-msg-retry = ਭੇਜਣ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+msg-retry = ਦੁਬਾਰਾ ਭੇਜੋ
 
 msg-delete = ਮਿਟਾਓ
 
@@ -10,7 +10,7 @@ msg-hide = ਲੁਕਾਓ
 
 msg-cancel-upload = ਅੱਪਲੋਡ ਰੱਦ ਕਰੋ
 
-msg-react = ਪ੍ਰਤੀਕਿਰਿਆ ਦਿਓ
+msg-react = ਰਿਐਕਟ ਕਰੋ
 
 msg-reply = ਜਵਾਬ ਦਿਓ
 
@@ -28,128 +28,128 @@ msg-copy-kind = { $kind } ਕਾਪੀ ਕਰੋ
 
 msg-copy-file = ਫ਼ਾਈਲ ਕਾਪੀ ਕਰੋ
 
-msg-save-kind = { $kind } ਸੰਭਾਲੋ
+msg-save-kind = { $kind } ਸੇਵ ਕਰੋ
 
-msg-save-file = ਫ਼ਾਈਲ ਸੰਭਾਲੋ
+msg-save-file = ਫ਼ਾਈਲ ਸੇਵ ਕਰੋ
 
 msg-copy-markdown = (markdown)
 
-msg-reveal = ਫੋਲਡਰ ਵਿੱਚ ਦਿਖਾਓ
+msg-reveal = ਫ਼ੋਲਡਰ ਵਿੱਚ ਦਿਖਾਓ
 
 msg-share = ਸਾਂਝਾ ਕਰੋ
 
-msg-mark-unread = ਨਾ-ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+msg-mark-unread = ਨਾ-ਪੜ੍ਹਿਆ ਮਾਰਕ ਕਰੋ
 
 msg-copy-link = ਲਿੰਕ ਕਾਪੀ ਕਰੋ
 
-msg-link-copied = ਸੁਨੇਹਾ ਲਿੰਕ ਕਾਪੀ ਹੋਇਆ
+msg-link-copied = ਮੈਸੇਜ ਦਾ ਲਿੰਕ ਕਾਪੀ ਹੋ ਗਿਆ
 
-msg-file-copied = ਫ਼ਾਈਲ ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਹੋਈ
+msg-file-copied = ਫ਼ਾਈਲ ਕਾਪੀ ਹੋ ਗਈ
 
-msg-file-copied-private = ਫ਼ਾਈਲ ਕਾਪੀ ਹੋਈ: ਇਸਨੂੰ Vector ਵਿੱਚ ਕਿਤੇ ਵੀ ਪੇਸਟ ਕਰੋ
+msg-file-copied-private = ਫ਼ਾਈਲ ਕਾਪੀ ਹੋ ਗਈ: Vector ਵਿੱਚ ਕਿਤੇ ਵੀ ਪੇਸਟ ਕਰੋ
 
-msg-delete-title = ਇਹ ਸੁਨੇਹਾ ਮਿਟਾਉਣਾ ਹੈ?
+msg-delete-title = ਇਹ ਮੈਸੇਜ ਮਿਟਾਉਣਾ ਹੈ?
 
-msg-delete-text = ਕੀ ਤੁਸੀਂ ਯਕੀਨੀ ਤੌਰ ਉੱਤੇ ਇਹ ਸੁਨੇਹਾ ਮਿਟਾਉਣਾ ਚਾਹੁੰਦੇ ਹੋ?
+msg-delete-text = ਕੀ ਤੁਸੀਂ ਸੱਚਮੁੱਚ ਇਹ ਮੈਸੇਜ ਮਿਟਾਉਣਾ ਚਾਹੁੰਦੇ ਹੋ?
 
-msg-delete-limited-title = ਸੀਮਿਤ ਮਿਟਾਉਣਾ
+msg-delete-limited-title = ਪੂਰਾ ਨਹੀਂ ਮਿਟ ਸਕਦਾ
 
-msg-delete-limited-file = ਇਹ ਸੁਨੇਹਾ ਰੀਲੇ ਤੋਂ ਪੂਰੀ ਤਰ੍ਹਾਂ ਨਹੀਂ ਹਟਾਇਆ ਜਾ ਸਕਦਾ ਕਿਉਂਕਿ ਸਾਈਨਿੰਗ ਕੁੰਜੀ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ (ਹੋਰ ਡਿਵਾਈਸ ਤੋਂ ਭੇਜਿਆ ਗਿਆ, ਜਾਂ ਮਿਟਾਉਣ ਦੇ ਸਮਰਥਨ ਤੋਂ ਪਹਿਲਾਂ ਦਾ)।<br><br>ਅਸੀਂ ਫਿਰ ਵੀ ਇਹ ਕਰ ਸਕਦੇ ਹਾਂ:<br>ਸਟੋਰੇਜ ਸਰਵਰ ਤੋਂ <b>ਨੱਥੀ ਫ਼ਾਈਲ ਮਿਟਾਓ</b>।<br>ਹੋਰ Vector ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਸੁਨੇਹਾ ਹਟਾਉਣ ਲਈ <b>ਸੂਚਿਤ ਕਰੋ</b>।<br><br>ਜਾਰੀ ਰੱਖਣਾ ਹੈ?
+msg-delete-limited-file = ਇਹ ਮੈਸੇਜ ਰਿਲੇਅ ਤੋਂ ਪੂਰੀ ਤਰ੍ਹਾਂ ਨਹੀਂ ਹਟਾਇਆ ਜਾ ਸਕਦਾ, ਕਿਉਂਕਿ ਇਸਨੂੰ ਸਾਈਨ ਕਰਨ ਵਾਲੀ ਕੀ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ (ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਤੋਂ ਭੇਜਿਆ ਗਿਆ, ਜਾਂ ਮਿਟਾਉਣ ਦੀ ਸਹੂਲਤ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਹੈ)।<br><br>ਫਿਰ ਵੀ ਅਸੀਂ:<br>ਸਟੋਰੇਜ ਸਰਵਰ ਤੋਂ <b>ਨਾਲ ਲੱਗੀ ਫ਼ਾਈਲ ਮਿਟਾ</b> ਸਕਦੇ ਹਾਂ।<br><b>ਬਾਕੀ Vector ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਦੱਸ</b> ਸਕਦੇ ਹਾਂ ਕਿ ਮੈਸੇਜ ਹਟਾ ਦਿੱਤਾ ਜਾਵੇ।<br><br>ਅੱਗੇ ਵਧਣਾ ਹੈ?
 
-msg-delete-limited-text = ਇਹ ਸੁਨੇਹਾ ਰੀਲੇ ਤੋਂ ਪੂਰੀ ਤਰ੍ਹਾਂ ਨਹੀਂ ਹਟਾਇਆ ਜਾ ਸਕਦਾ ਕਿਉਂਕਿ ਸਾਈਨਿੰਗ ਕੁੰਜੀ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ (ਹੋਰ ਡਿਵਾਈਸ ਤੋਂ ਭੇਜਿਆ ਗਿਆ, ਜਾਂ ਮਿਟਾਉਣ ਦੇ ਸਮਰਥਨ ਤੋਂ ਪਹਿਲਾਂ ਦਾ)।<br><br>ਅਸੀਂ ਫਿਰ ਵੀ ਹੋਰ Vector ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਆਪਣੀ ਕਾਪੀ ਵਿੱਚੋਂ ਸੁਨੇਹਾ ਹਟਾਉਣ ਲਈ <b>ਸੂਚਿਤ</b> ਕਰ ਸਕਦੇ ਹਾਂ।<br><br>ਜਾਰੀ ਰੱਖਣਾ ਹੈ?
+msg-delete-limited-text = ਇਹ ਮੈਸੇਜ ਰਿਲੇਅ ਤੋਂ ਪੂਰੀ ਤਰ੍ਹਾਂ ਨਹੀਂ ਹਟਾਇਆ ਜਾ ਸਕਦਾ, ਕਿਉਂਕਿ ਇਸਨੂੰ ਸਾਈਨ ਕਰਨ ਵਾਲੀ ਕੀ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ (ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਤੋਂ ਭੇਜਿਆ ਗਿਆ, ਜਾਂ ਮਿਟਾਉਣ ਦੀ ਸਹੂਲਤ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਹੈ)।<br><br>ਫਿਰ ਵੀ ਅਸੀਂ <b>ਬਾਕੀ Vector ਵਰਤੋਂਕਾਰਾਂ ਨੂੰ ਦੱਸ</b> ਸਕਦੇ ਹਾਂ ਕਿ ਇਹ ਮੈਸੇਜ ਉਨ੍ਹਾਂ ਦੇ ਪਾਸਿਓਂ ਵੀ ਹਟਾ ਦਿੱਤਾ ਜਾਵੇ।<br><br>ਅੱਗੇ ਵਧਣਾ ਹੈ?
 
-msg-hide-title = ਇਹ ਸੁਨੇਹਾ ਲੁਕਾਉਣਾ ਹੈ?
+msg-hide-title = ਇਹ ਮੈਸੇਜ ਲੁਕਾਉਣਾ ਹੈ?
 
-msg-hide-text = ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਹਰ ਕਿਸੇ ਲਈ ਇਹ ਸੁਨੇਹਾ ਹਮੇਸ਼ਾ ਲਈ ਲੁਕਾਓ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
+msg-hide-text = ਇਹ ਮੈਸੇਜ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਸਭ ਲਈ ਹਮੇਸ਼ਾ ਵਾਸਤੇ ਲੁਕ ਜਾਵੇਗਾ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
 
-msg-hide-failed = ਲੁਕਾਉਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+msg-hide-failed = ਲੁਕਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
 
-msg-react-failed = ਪ੍ਰਤੀਕਿਰਿਆ ਫ਼ੇਲ੍ਹ ਹੋਈ
+msg-react-failed = ਰਿਐਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-msg-delete-failed = ਮਿਟਾਉਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+msg-delete-failed = ਮਿਟਾਇਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
 
-msg-edit-failed = ਸੋਧ ਫ਼ੇਲ੍ਹ ਹੋਈ
+msg-edit-failed = ਸੋਧਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
 
-msg-retry-impossible = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਨਹੀਂ ਹੋ ਸਕਦੀ
+msg-retry-impossible = ਦੁਬਾਰਾ ਨਹੀਂ ਭੇਜਿਆ ਜਾ ਸਕਦਾ
 
-msg-retry-file-missing = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ। ਭੇਜਣ ਲਈ ਇਸਨੂੰ ਦੁਬਾਰਾ ਨੱਥੀ ਕਰੋ।
+msg-retry-file-missing = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ। ਭੇਜਣ ਲਈ ਇਸਨੂੰ ਦੁਬਾਰਾ ਨੱਥੀ ਕਰੋ।
 
-msg-react-denied = ਤੁਸੀਂ ਇਸ ਚੈਨਲ ਵਿੱਚ ਪ੍ਰਤੀਕਿਰਿਆ ਨਹੀਂ ਦੇ ਸਕਦੇ
+msg-react-denied = ਤੁਸੀਂ ਇਸ ਚੈਨਲ ਵਿੱਚ ਰਿਐਕਟ ਨਹੀਂ ਕਰ ਸਕਦੇ
 
-msg-react-not-sent = ਪ੍ਰਤੀਕਿਰਿਆ ਨਹੀਂ ਭੇਜੀ ਗਈ: { $error }
+msg-react-not-sent = ਰਿਐਕਸ਼ਨ ਨਹੀਂ ਭੇਜਿਆ ਗਿਆ: { $error }
 
 msg-not-sent = ਭੇਜਿਆ ਨਹੀਂ ਗਿਆ: { $error }
 
 msg-accept-to-download = ਫ਼ਾਈਲਾਂ ਡਾਊਨਲੋਡ ਕਰਨ ਲਈ ਬੇਨਤੀ ਮਨਜ਼ੂਰ ਕਰੋ
 
-msg-save-failed = ਸੰਭਾਲਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+msg-save-failed = ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-msg-saved-to = { $folder } ਵਿੱਚ ਸੰਭਾਲਿਆ ਗਿਆ
+msg-saved-to = ਇੱਥੇ ਸੇਵ ਹੋਇਆ: { $folder }
 
-msg-file-gone = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ
+msg-file-gone = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ
 
-msg-apk-allow-source = Android ਨੂੰ ਪਹਿਲਾਂ ਤੁਹਾਡੀ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ: "Allow from this source" ਚਾਲੂ ਕਰੋ, ਫਿਰ ਫ਼ਾਈਲ ਨੂੰ ਦੁਬਾਰਾ ਟੈਪ ਕਰੋ
+msg-apk-allow-source = ਪਹਿਲਾਂ Android ਨੂੰ ਤੁਹਾਡੀ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ: "Allow from this source" ਚਾਲੂ ਕਰੋ, ਫਿਰ ਫ਼ਾਈਲ 'ਤੇ ਦੁਬਾਰਾ ਟੈਪ ਕਰੋ
 
-msg-jump-unshown = ਉਹ ਸੁਨੇਹਾ ਦਿਖਾਇਆ ਨਹੀਂ ਜਾ ਸਕਦਾ
+msg-jump-unshown = ਉਹ ਮੈਸੇਜ ਦਿਖਾਇਆ ਨਹੀਂ ਜਾ ਸਕਦਾ
 
-msg-jump-not-local = ਉਹ ਸੁਨੇਹਾ ਤੁਹਾਡੇ ਲੋਕਲ ਇਤਿਹਾਸ ਵਿੱਚ ਨਹੀਂ ਹੈ
+msg-jump-not-local = ਉਹ ਮੈਸੇਜ ਇਸ ਡਿਵਾਈਸ ਦੀ ਹਿਸਟਰੀ ਵਿੱਚ ਨਹੀਂ ਹੈ
 
-msg-bar-retry-why = ਭੇਜਣ ਦੀ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ। { $why }
+msg-bar-retry-why = ਦੁਬਾਰਾ ਭੇਜੋ। { $why }
 
-msg-bar-delete-failed = ਫ਼ੇਲ੍ਹ ਸੁਨੇਹਾ ਮਿਟਾਓ
+msg-bar-delete-failed = ਨਾ ਭੇਜਿਆ ਗਿਆ ਮੈਸੇਜ ਮਿਟਾਓ
 
-msg-bar-react = ਪ੍ਰਤੀਕਿਰਿਆ ਜੋੜੋ
+msg-bar-react = ਰਿਐਕਸ਼ਨ ਦਿਓ
 
-msg-bar-delete = ਸੁਨੇਹਾ ਮਿਟਾਓ
+msg-bar-delete = ਮੈਸੇਜ ਮਿਟਾਓ
 
-msg-bar-delete-limited = ਸੁਨੇਹਾ ਮਿਟਾਓ (ਸੀਮਿਤ)
+msg-bar-delete-limited = ਮੈਸੇਜ ਮਿਟਾਓ (ਸੀਮਿਤ)
 
-msg-bar-hide = ਸੁਨੇਹਾ ਲੁਕਾਓ
+msg-bar-hide = ਮੈਸੇਜ ਲੁਕਾਓ
 
-msg-dissolves-in = ਸੁਨੇਹਾ { $left } ਵਿੱਚ ਗਾਇਬ ਹੋ ਜਾਵੇਗਾ
+msg-dissolves-in = ਮੈਸੇਜ ਗਾਇਬ ਹੋਣ ਵਿੱਚ { $left } ਬਾਕੀ
 
 msg-dissolving = ਗਾਇਬ ਹੋ ਰਿਹਾ ਹੈ...
 
-invite-card-title = ਕਮਿਊਨਿਟੀ ਸੱਦਾ
+invite-card-title = ਕਮਿਊਨਿਟੀ ਦਾ ਸੱਦਾ
 
 invite-card-unavailable = ਸੱਦਾ ਉਪਲਬਧ ਨਹੀਂ
 
-invite-card-unavailable-text = ਇਹ ਸੱਦਾ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ — ਹੋ ਸਕਦਾ ਹੈ ਇਹ ਰੱਦ ਹੋ ਗਿਆ ਹੋਵੇ ਜਾਂ ਮਿਆਦ ਪੁੱਗ ਗਈ ਹੋਵੇ।
+invite-card-unavailable-text = ਇਹ ਸੱਦਾ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ। ਸ਼ਾਇਦ ਇਹ ਰੱਦ ਹੋ ਗਿਆ ਹੈ ਜਾਂ ਇਸਦੀ ਮਿਆਦ ਮੁੱਕ ਗਈ ਹੈ।
 
 invite-card-open = ਖੋਲ੍ਹੋ
 
 invite-card-join = ਸ਼ਾਮਲ ਹੋਵੋ
 
-preview-divider = ਵਿਭਾਜਕ
+preview-divider = ਵੰਡ ਲਾਈਨ
 
 preview-codeblock = ਕੋਡ ਬਲੌਕ
 
 preview-codeblock-named = { $name } ਕੋਡ ਬਲੌਕ
 
-msg-react-not-yours = ਜੋ ਪ੍ਰਤੀਕਿਰਿਆ ਤੁਹਾਡੀ ਨਹੀਂ ਹੈ ਉਹ ਵਾਪਸ ਨਹੀਂ ਲਈ ਜਾ ਸਕਦੀ
+msg-react-not-yours = ਤੁਸੀਂ ਸਿਰਫ਼ ਆਪਣਾ ਰਿਐਕਸ਼ਨ ਵਾਪਸ ਲੈ ਸਕਦੇ ਹੋ
 
-edit-history-title = ਸੋਧ ਇਤਿਹਾਸ
+edit-history-title = ਸੋਧਾਂ ਦੀ ਹਿਸਟਰੀ
 
 edit-history-original = ਅਸਲੀ
 
 edit-history-edited = ਸੋਧਿਆ ਗਿਆ
 
-clip-file-gone = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਨਹੀਂ ਹੈ
+clip-file-gone = ਇਹ ਫ਼ਾਈਲ ਹੁਣ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ
 
-clip-private-marker = Vector ਵਿੱਚ ਕਾਪੀ ਕੀਤੀ ਫ਼ਾਈਲ (ਨਿੱਜੀ ਕਲਿੱਪਬੋਰਡ ਚਾਲੂ ਹੈ)
+clip-private-marker = Vector ਵਿੱਚ ਕਾਪੀ ਕੀਤੀ ਫ਼ਾਈਲ (ਪ੍ਰਾਈਵੇਟ ਕਲਿੱਪਬੋਰਡ ਚਾਲੂ ਹੈ)
 
 clip-prepare-failed = ਫ਼ਾਈਲ ਤਿਆਰ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 
-clip-no-cache = ਕੋਈ ਕੈਸ਼ ਫੋਲਡਰ ਨਹੀਂ
+clip-no-cache = ਕੈਸ਼ ਫ਼ੋਲਡਰ ਨਹੀਂ ਮਿਲਿਆ
 
-clip-rejected = ਪੇਸਟਬੋਰਡ ਨੇ ਫ਼ਾਈਲ ਹਵਾਲੇ ਰੱਦ ਕੀਤੇ
+clip-rejected = ਕਲਿੱਪਬੋਰਡ ਨੇ ਫ਼ਾਈਲਾਂ ਨਹੀਂ ਲਈਆਂ
 
-clip-open-failed = ਕਲਿੱਪਬੋਰਡ ਖੋਲ੍ਹਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+clip-open-failed = ਕਲਿੱਪਬੋਰਡ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਿਆ: { $error }
 
-clip-write-failed = ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਲਿਖਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+clip-write-failed = ਕਲਿੱਪਬੋਰਡ 'ਤੇ ਕਾਪੀ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
-clip-unsupported = ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਫ਼ਾਈਲਾਂ ਕਾਪੀ ਕਰਨਾ ਹਾਲੇ ਇਸ ਪਲੇਟਫ਼ਾਰਮ ਉੱਤੇ ਸਮਰਥਿਤ ਨਹੀਂ ਹੈ
+clip-unsupported = ਇਸ ਸਿਸਟਮ 'ਤੇ ਹਾਲੇ ਫ਼ਾਈਲਾਂ ਕਾਪੀ ਨਹੀਂ ਕੀਤੀਆਂ ਜਾ ਸਕਦੀਆਂ
 
-msg-edited-tip = ਸੋਧ ਇਤਿਹਾਸ ਦੇਖਣ ਲਈ ਕਲਿੱਕ ਕਰੋ
+msg-edited-tip = ਸੋਧਾਂ ਦੀ ਹਿਸਟਰੀ ਦੇਖਣ ਲਈ ਕਲਿੱਕ ਕਰੋ
 
-msg-emoji-missing-tip = ਇਮੋਜੀ ਉਪਲਬਧ ਨਹੀਂ (ਵੇਰਵਿਆਂ ਲਈ ਛੂਹੋ)
+msg-emoji-missing-tip = ਇਮੋਜੀ ਉਪਲਬਧ ਨਹੀਂ (ਵੇਰਵੇ ਲਈ ਟੈਪ ਕਰੋ)

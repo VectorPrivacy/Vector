@@ -2,7 +2,7 @@
 
 file-not-sent = Non envoyé
 file-sending = Envoi…
-file-spoiler = Divulgâcheur
+file-spoiler = Spoiler
 file-accept-to-view = Accepter pour voir
 
 file-unavailable = Fichier indisponible
@@ -15,8 +15,8 @@ file-tap-retry = Toucher pour réessayer
 file-resume-note = Reprendre le téléchargement · { $progress }
 file-resume-done = { $progress } terminé
 file-unknown-size = Taille inconnue
-file-failed-retry = Échec : { $reason } · Toucher pour réessayer
-file-failed = Échec : { $reason }
+file-failed-retry = Erreur : { $reason } · Toucher pour réessayer
+file-failed = Erreur : { $reason }
 
 file-why-missing = Absent du serveur ({ $code })
 file-why-refused = Le serveur l’a refusé ({ $code })
@@ -38,13 +38,13 @@ file-app-online = { $count ->
    *[other] { $count } en ligne
 }
 
-file-too-large-to-hold = Trop volumineux pour être gardé en mémoire sans être conservé
+file-too-large-to-hold = Trop volumineux pour être ouvert sans être enregistré
 file-already-downloading = Ce fichier est déjà en cours de téléchargement
 file-memory-full = Trop de médias sont ouverts pour afficher celui-ci
 
 file-not-on-device = Ce fichier n’est plus sur cet appareil
 file-save-failed = Impossible d’enregistrer le fichier : { $error }
-file-save-mismatch = Impossible d’enregistrer le fichier : la relecture ne correspond pas à l’envoi
+file-save-mismatch = Impossible d’enregistrer le fichier : le résultat ne correspond pas à l’original
 
 file-empty = Le fichier est vide (0 octet)
 file-metadata-failed = Échec de la lecture des métadonnées du fichier : { $error }

@@ -9,76 +9,76 @@ community-invite = लोकांना आमंत्रित करा
 community-nickname = टोपणनाव बदला
 community-settings = कम्युनिटी सेटिंग्ज
 community-moderation = मॉडरेशन
-community-flagged = { $count } चिन्हांकित
+community-flagged = { $count } फ्लॅग केलेले
 community-delete = कम्युनिटी हटवा
-community-leave = कम्युनिटी सोडा
+community-leave = कम्युनिटीतून बाहेर पडा
 
 ## A channel's or category's menu
 
-channel-menu-delete = चॅनेल हटवा
-channel-menu-edit-category = श्रेणी संपादित करा
-channel-menu-delete-category = श्रेणी हटवा
+channel-menu-delete = चॅनल हटवा
+channel-menu-edit-category = कॅटेगरी एडिट करा
+channel-menu-delete-category = कॅटेगरी हटवा
 
 ## Leaving or deleting a community
 
 community-delete-title = ही कम्युनिटी हटवायची?
-community-delete-text = यामुळे "<b>{ $name }</b>" तुमच्यासह सर्वांसाठी कायमची संपते. नवीन संदेश पाठवता येणार नाहीत आणि कोणीही पुन्हा सामील होऊ शकणार नाही. लोक त्यांचे जुने संदेश तरीही हटवू शकतात. हे पूर्ववत करता येत नाही.<br><br>खात्री करण्यासाठी कम्युनिटीचे नाव टाइप करा:
-community-leave-text = "<b>{ $name }</b>" सोडायची? पुन्हा सामील होण्यासाठी तुम्हाला नवीन आमंत्रण लागेल.
+community-delete-text = "<b>{ $name }</b>" ही कम्युनिटी तुमच्यासह सर्वांसाठी कायमची बंद होईल. नवीन मेसेज पाठवता येणार नाहीत आणि कोणीही पुन्हा सामील होऊ शकणार नाही. लोक स्वतःचे जुने मेसेज मात्र हटवू शकतील. हे पूर्ववत करता येणार नाही.<br><br>नक्की करण्यासाठी कम्युनिटीचे नाव टाइप करा:
+community-leave-text = "<b>{ $name }</b>" मधून बाहेर पडायचे? पुन्हा सामील होण्यासाठी नवीन आमंत्रण लागेल.
 
 ## A member posting without a membership on record
 
-community-departed-title = निघून गेलेला सदस्य
-community-departed-text = ते निघून गेले किंवा काढले गेले, तरीही पोस्ट करत आहेत. हे संशयास्पद असू शकते, त्यांच्यावर लक्ष ठेवा.
-community-unannounced-title = न कळवलेला सदस्य
-community-unannounced-text = ते कधीही सामील होण्याचा इव्हेंट प्रकाशित न करता सामील झाले आणि पोस्ट करत आहेत. हे संशयास्पद असू शकते, त्यांच्यावर लक्ष ठेवा.
+community-departed-title = बाहेर पडलेले सदस्य
+community-departed-text = ते बाहेर पडले किंवा त्यांना काढून टाकले, तरीही ते पोस्ट करत आहेत. हे संशयास्पद असू शकते, त्यांच्यावर लक्ष ठेवा.
+community-unannounced-title = सामील झाल्याची नोंद नसलेले सदस्य
+community-unannounced-text = सामील झाल्याची नोंद न करताच ते येथे पोस्ट करत आहेत. हे संशयास्पद असू शकते, त्यांच्यावर लक्ष ठेवा.
 
-community-private-channel = खाजगी चॅनेल
+community-private-channel = खाजगी चॅनल
 community-name-placeholder = कम्युनिटीचे नाव
-community-description-placeholder = सर्वांना येथे काय एकत्र आणते ते सांगा
+community-description-placeholder = येथे सर्वजण कशासाठी एकत्र आले आहेत ते सांगा
 
 ## Setting a nickname in a community
 
 community-nickname-title = टोपणनाव बदला
 community-nickname-title-other = { $name } यांचे टोपणनाव बदला
 community-nickname-placeholder = टोपणनाव
-community-nickname-text-mine = या कम्युनिटीतील सर्वांना ते दिसते. तुमचे स्वतःचे नाव वापरण्यासाठी रिकामे ठेवा.
-community-nickname-text-theirs = या कम्युनिटीतील सर्वांना ते दिसते. त्यांचे स्वतःचे नाव वापरण्यासाठी रिकामे ठेवा.
-community-nickname-failed = टोपणनाव सेट करता आले नाही
+community-nickname-text-mine = हे या कम्युनिटीतील सर्वांना दिसते. स्वतःचे नेहमीचे नाव वापरायचे असल्यास रिकामे ठेवा.
+community-nickname-text-theirs = हे या कम्युनिटीतील सर्वांना दिसते. त्यांचे नेहमीचे नाव वापरायचे असल्यास रिकामे ठेवा.
+community-nickname-failed = टोपणनाव बदलता आले नाही
 
 ## Joining
 
-community-invalid-invite = अवैध आमंत्रण
-community-invalid-invite-text = ही आमंत्रण लिंक लोड करता आली नाही.
-community-invalid-invite-why = ही आमंत्रण लिंक लोड करता आली नाही.
+community-invalid-invite = आमंत्रण योग्य नाही
+community-invalid-invite-text = ही आमंत्रण लिंक उघडता आली नाही.
+community-invalid-invite-why = ही आमंत्रण लिंक उघडता आली नाही.
 
     { $error }
-community-invite-loading = कम्युनिटी आमंत्रण लोड करत आहे…
+community-invite-loading = कम्युनिटीचे आमंत्रण लोड होत आहे…
 community-join-title = { $name } मध्ये सामील व्हायचे?
-community-join-text = तुम्हाला { $name } मध्ये सामील होण्याचे आमंत्रण आले आहे.
+community-join-text = तुम्हाला { $name } मध्ये सामील होण्याचे आमंत्रण आहे.
 community-joining = { $name } मध्ये सामील होत आहे…
 community-join-failed = सामील होता आले नाही
 community-join-refused = सामील होता आले नाही
-community-removed-by-admin = तुम्हाला अ‍ॅडमिनने या कम्युनिटीतून काढले आहे
+community-removed-by-admin = अ‍ॅडमिनने तुम्हाला या कम्युनिटीतून काढून टाकले आहे
 community-move-failed = हलवता आले नाही
 
 ## Opening a go link
 
-go-broken = ती लिंक तुटलेली आहे
+go-broken = ही लिंक चालत नाही
 go-not-member = तुम्ही या कम्युनिटीत नाही
-go-channel-unavailable = ते चॅनेल तुमच्यासाठी उपलब्ध नाही
-go-message-deleted = तो संदेश हटवला गेला
-go-message-not-yet = तो संदेश अजून या डिव्हाइसवर नाही
-go-message-missing = तो संदेश या डिव्हाइसवर नाही
+go-channel-unavailable = ते चॅनल तुम्हाला उपलब्ध नाही
+go-message-deleted = तो मेसेज हटवला आहे
+go-message-not-yet = तो मेसेज अजून या डिव्हाइसवर नाही
+go-message-missing = तो मेसेज या डिव्हाइसवर नाही
 
 ## A channel row's buttons, and the header's
 
 community-channel-invite = लोकांना आमंत्रित करा
-community-channel-edit = चॅनेल संपादित करा
+community-channel-edit = चॅनल एडिट करा
 community-channel-chat = चॅट उघडा
-community-add-channel-to = { $category } मध्ये चॅनेल जोडा
-community-chat-options = चॅट पर्याय
-community-details-hide = तपशील लपवा
-community-details-show = तपशील दाखवा
+community-add-channel-to = { $category } कॅटेगरीत चॅनल जोडा
+community-chat-options = चॅटचे पर्याय
+community-details-hide = माहिती लपवा
+community-details-show = माहिती दाखवा
 community-member-count = { $count ->
     [one] { $count } सदस्य
    *[other] { $count } सदस्य
@@ -86,8 +86,8 @@ community-member-count = { $count ->
 
 ## A quiet hint at the top or bottom edge of the channel list
 
-community-unread-messages = न वाचलेले संदेश
-community-unread-mentions = न वाचलेले उल्लेख
+community-unread-messages = न वाचलेले मेसेज
+community-unread-mentions = न वाचलेले मेन्शन
 
 ## The member list
 
@@ -95,34 +95,34 @@ community-section-admin = अ‍ॅडमिन
 community-section-members = सदस्य
 community-owner = मालक
 community-bot = बॉट
-community-departed = सोडल्यानंतर पोस्ट करत आहे
-community-unannounced = सामील झाल्याचे कधी कळवले नाही
-community-members-loading = सदस्य लोड करत आहे…
-community-members-quiet = अजून कोणीही बोललेले नाही. सदस्य पोस्ट केल्यावर येथे दिसतील.
-community-members-no-matches = काहीही जुळले नाही.
+community-departed = बाहेर पडल्यानंतरही पोस्ट करत आहेत
+community-unannounced = सामील झाल्याची नोंद नाही
+community-members-loading = सदस्य लोड होत आहेत…
+community-members-quiet = अजून कोणीही काही लिहिलेले नाही. पोस्ट केल्यावर सदस्य येथे दिसतील.
+community-members-no-matches = काही सापडले नाही.
 
 ## An invite to a community
 
-community-invite-card = कम्युनिटी आमंत्रण
+community-invite-card = कम्युनिटीचे आमंत्रण
 community-invite-accept = आमंत्रण स्वीकारा
 community-invite-decline = आमंत्रण नाकारा
-community-invite-from = कडून
+community-invite-from = पाठवणारे
 community-invite-owner = मालक
 community-invite-sent = पाठवले
 community-invite-received = मिळाले
-community-invite-expires = कालबाह्य होते
+community-invite-expires = मुदत
 community-invite-accept-short = स्वीकारा
 community-invite-decline-short = नाकारा
 
 ## Why a community step failed
 
 community-not-found = कम्युनिटी सापडली नाही
-community-unknown-channel = अज्ञात कम्युनिटी चॅनेल
-community-channel-not-found = कम्युनिटीत चॅनेल सापडले नाही
-community-channel-needs-name = चॅनेलला नाव हवे
-community-no-relays = कम्युनिटी होस्ट करण्यासाठी कोणतेही रिले उपलब्ध नाहीत
-community-no-media-servers = कोणतेही Blossom सर्व्हर कॉन्फिगर केलेले नाहीत.
-community-first-channel = कम्युनिटीचे पहिले चॅनेल हटवता येत नाही
-community-empty-attachment = रिकामे संलग्नक
+community-unknown-channel = कम्युनिटीचे चॅनल ओळखता आले नाही
+community-channel-not-found = कम्युनिटीत हे चॅनल सापडले नाही
+community-channel-needs-name = चॅनलला नाव द्या
+community-no-relays = कम्युनिटी ठेवण्यासाठी एकही रिले उपलब्ध नाही
+community-no-media-servers = कोणताही Blossom सर्व्हर सेट केलेला नाही.
+community-first-channel = कम्युनिटीचे पहिले चॅनल हटवता येत नाही
+community-empty-attachment = जोडलेली फाइल रिकामी आहे
 community-signer-unavailable = साइनर उपलब्ध नाही: { $error }
-community-upload-failed = अपलोड अयशस्वी: { $error }
+community-upload-failed = अपलोड करता आले नाही: { $error }

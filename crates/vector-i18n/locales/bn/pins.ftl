@@ -1,10 +1,11 @@
 ### bn: machine-drafted, awaiting review by native speakers.
 
-pins-title = পিন করা বার্তা
+pins-title = পিন করা মেসেজ
 pins-reveal = ফোল্ডারে দেখান
 pins-unpin = পিন সরান
 pins-show-more = আরও দেখান
-pins-locked = এই চ্যানেলের পিনগুলো এমন একটি কী দিয়ে সুরক্ষিত যা এখনো আপনার কাছে নেই।
-pins-none = এখনো কোনো পিন করা বার্তা নেই।
+pins-locked = এই চ্যানেলের পিনগুলো যে এনক্রিপশন কি দিয়ে সুরক্ষিত, তা এখনও আপনার কাছে আসেনি।
+pins-none = এখনও কোনো মেসেজ পিন করা হয়নি।
+pins-absent = এই মেসেজটি এখনও এই ডিভাইসে নেই।
 pins-click-close = বন্ধ করতে ক্লিক করুন
-pins-pinned-toast = বার্তা পিন করা হয়েছে
+pins-pinned-toast = মেসেজ পিন করা হয়েছে

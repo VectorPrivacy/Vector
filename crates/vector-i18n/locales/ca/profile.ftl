@@ -4,7 +4,7 @@ profile-link-copied = Enllaç del perfil copiat
 profile-npub-copied = npub copiat
 profile-saved = Perfil desat
 profile-update-failed = Ha fallat l’actualització del perfil!
-profile-update-failed-text = No s’ha pogut difondre l’actualització del perfil a la xarxa.
+profile-update-failed-text = No s’ha pogut enviar l’actualització del perfil a la xarxa.
 profile-pick-banner = Tria la imatge del bàner
 profile-pick-avatar = Tria la foto de perfil
 profile-unsupported = Fitxer no compatible
@@ -30,7 +30,7 @@ profile-status-placeholder = Què passa?
 profile-status-none = Sense estat
 profile-status-clear = Esborra l’estat
 profile-status-failed = Ha fallat l’actualització de l’estat!
-profile-status-failed-text = No s’ha pogut difondre l’actualització de l’estat a la xarxa.
+profile-status-failed-text = No s’ha pogut enviar l’actualització de l’estat a la xarxa.
 
 ## Etiquetes dels camps del mode d’edició. Es mostren en majúscules.
 
@@ -70,4 +70,4 @@ profile-image-load-failed = No s’ha pogut carregar la imatge del disc
 profile-image-type = Aquest tipus de fitxer no es permet per als avatars (només s’admeten imatges)
 profile-not-connected = No connectat
 profile-signer-unavailable = Signador no disponible: { $error }
-profile-broadcast-failed = No s’ha pogut difondre l’actualització a la xarxa.
+profile-broadcast-failed = No s’ha pogut enviar l’actualització a la xarxa.

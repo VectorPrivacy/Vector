@@ -1,12 +1,13 @@
-server-notice-offline = Vector fikk nylig ikke kontakt med denne serveren. Opplastinger rutes andre steder til den svarer igjen.
-server-notice-maxed = En kvote på denne serveren er brukt opp. Opplastinger rutes andre steder til den frigjøres.
+### nb: machine-drafted, awaiting review by native speakers.
+server-notice-offline = Vector fikk nylig ikke kontakt med denne serveren. Opplastinger sendes andre steder til den svarer igjen.
+server-notice-maxed = En kvote på denne serveren er brukt opp. Opplastinger sendes andre steder til det blir plass igjen.
 server-notice-no-access = Denne serveren tar ikke imot opplastinger fra kontoen din.
-server-notice-disabled = Deaktivert – opplastinger rutes ikke hit.
+server-notice-disabled = Slått av, så ingen opplastinger sendes hit.
 server-remove = Fjern
 server-add-failed = Kunne ikke legge til serveren
-server-disable = Deaktiver
-server-enable = Aktiver
-server-latency = Ventetid
+server-disable = Slå av
+server-enable = Slå på
+server-latency = Forsinkelse
 server-upload = Opplasting
 server-best = Best
 server-unit-ms = ms
@@ -17,8 +18,8 @@ server-uploads = { $count ->
    *[other] { $count } opplastinger
 }
 server-speed-of-last = { $count ->
-    [one] Hastigheten på den siste opplastingen din
-   *[other] Hastigheten på dine siste { $count } opplastinger
+    [one] Hastigheten på den siste opplastingen
+   *[other] Hastigheten på de siste { $count } opplastingene
 }
 server-meter-of = av { $size }
 server-accepts-up-to = Tar imot filer på opptil { $size }.
@@ -32,14 +33,14 @@ server-files = { $count ->
    *[other] { $count } filer
 }
 server-today = I dag
-server-resets = nullstilles 00:00 UTC
+server-resets = nullstilles kl. 00.00 UTC
 server-caps-title = Det vi har lært
-server-caps-blurb = Denne serveren oppgir ikke hva den tar imot, så Vector lærer etter hvert som du sender: den største filen den har tatt imot av hver type, og typene den har avvist. Opplastinger rutes automatisk til den best egnede serveren.
+server-caps-blurb = Denne serveren oppgir ikke hva den tar imot, så Vector lærer etter hvert som du sender: den største filen den har tatt imot av hver type, og typene den har avvist. Opplastinger sendes automatisk til serveren som passer best.
 server-caps-loading = Laster …
-server-caps-error = Kunne ikke laste kapabilitetsdata.
-server-caps-none = Ingen kapabilitetsdata ennå. Vector lærer hver servers filtype- og størrelsesgrenser når du sender filer.
+server-caps-error = Kunne ikke laste det vi vet om serveren.
+server-caps-none = Ingenting å vise ennå. Vector lærer hvilke filtyper og størrelser hver server godtar etter hvert som du sender filer.
 server-caps-accepts = Tar imot
-server-caps-limited = Størrelsesbegrenset
+server-caps-limited = Begrenset størrelse
 server-caps-rejects = Avviser
 server-cap-encrypted = Kryptert
     .tip = Testet med krypterte chatdata
@@ -50,4 +51,4 @@ server-cap-rejects-from = avviser ≥ { $size }
 
 server-exists = Serveren finnes allerede
 server-not-found = Fant ikke serveren
-server-is-default = Kan ikke legge til en standardserver som egendefinert
+server-is-default = En standardserver kan ikke legges til som egen server

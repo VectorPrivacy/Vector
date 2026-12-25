@@ -132,9 +132,9 @@ file-type-compressed-tar = Komprimerat TAR
 
 file-type-cabinet-archive = Cabinet-arkiv
 
-file-type-disc-image = Skivavbild
+file-type-disc-image = Skivavbildning
 
-file-type-macos-disk-image = macOS-skivavbild
+file-type-macos-disk-image = macOS-skivavbildning
 
 file-type-package-file = Paketfil
 
@@ -356,7 +356,7 @@ file-type-vcard-contact = vCard-kontakt
 
 file-type-torrent-file = Torrentfil
 
-file-type-mini-app = Mini-app
+file-type-mini-app = Miniapp
 
 file-type-unknown-file = Okänd fil
 

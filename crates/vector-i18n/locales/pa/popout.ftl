@@ -4,17 +4,17 @@ popout-place = { $community } › { $channel }
 
 popout-track = { $number } / { $total }
 
-popout-voice-message = ਵੌਇਸ ਸੁਨੇਹਾ
+popout-voice-message = ਵੌਇਸ ਮੈਸੇਜ
 
 popout-video = ਵੀਡੀਓ
 
 popout-audio = ਆਡੀਓ
 
-popout-transcript-hide = ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ ਲੁਕਾਓ
+popout-transcript-hide = ਲਿਖਤ ਲੁਕਾਓ
 
-popout-transcript-show = ਟ੍ਰਾਂਸਕ੍ਰਿਪਟ ਦਿਖਾਓ
+popout-transcript-show = ਲਿਖਤ ਦਿਖਾਓ
 
-popout-transcribe = ਟ੍ਰਾਂਸਕ੍ਰਾਈਬ ਕਰੋ
+popout-transcribe = ਲਿਖਤ ਵਿੱਚ ਬਦਲੋ
 
 popout-songs = ਗਾਣੇ
 

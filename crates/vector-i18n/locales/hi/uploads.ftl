@@ -1,32 +1,32 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
-upload-cancelled = अपलोड रद्द हुआ
+upload-cancelled = अपलोड रद्द हो गया
 upload-open-routing = रूटिंग खोलें
-upload-compression-failed = कंप्रेशन विफल
-upload-no-server-title = कोई मीडिया सर्वर यह फ़ाइल नहीं लेगा
+upload-compression-failed = कंप्रेस नहीं हो सका
+upload-no-server-title = यह फ़ाइल कोई भी मीडिया सर्वर नहीं लेगा
 upload-no-server-text = यह फ़ाइल <b>{ $size }</b> की है।{ $reasons }<br><br>फ़ाइल छोटी करें, या सेटिंग्स → नेटवर्क में कोई सर्वर जोड़ें।
 
 ## Why an upload was refused: popup titles
 
-upload-no-server-accepted = किसी मीडिया सर्वर ने फ़ाइल नहीं ली
+upload-no-server-accepted = किसी भी मीडिया सर्वर ने फ़ाइल नहीं ली
 upload-servers-hint = आपके मीडिया सर्वर सेटिंग्स → नेटवर्क में हैं।
-upload-net-i2p-only = सिर्फ़-I2P चालू है
+upload-net-i2p-only = “सिर्फ़ I2P” चालू है
 upload-net-other = दूसरा नेटवर्क चाहिए
 upload-net-changed = नेटवर्क बदल गया
-upload-net-missing = नेटवर्क इस बिल्ड में नहीं है
+upload-net-missing = यह नेटवर्क इस बिल्ड में नहीं है
 upload-net-connecting = अभी कनेक्ट नहीं हुआ
-upload-allowance = अपलोड की सीमा पूरी हो गई
-upload-storage-full = स्टोरेज भर गया
+upload-allowance = अपलोड की लिमिट पूरी हो गई
+upload-storage-full = स्टोरेज भर गया है
 upload-too-large = फ़ाइल बहुत बड़ी है
-upload-bad-type = फ़ाइल टाइप समर्थित नहीं है
-upload-unknown-account = मीडिया सर्वर आपका अकाउंट नहीं पहचानता
+upload-bad-type = इस तरह की फ़ाइल नहीं ली जाती
+upload-unknown-account = मीडिया सर्वर आपके अकाउंट को नहीं पहचानता
 upload-clock = इस डिवाइस की घड़ी जाँचें
-upload-slow-down = थोड़ा रुकें
-upload-rejected = मीडिया सर्वर ने आपका अकाउंट अस्वीकार कर दिया
-upload-unreachable = मीडिया सर्वर तक पहुँच नहीं हो रही
-upload-no-server = कोई मीडिया सर्वर कॉन्फ़िगर नहीं है
-upload-failed = फ़ाइल भेजना विफल
-upload-failed-text = Vector यह फ़ाइल नहीं भेज सका। अपना कनेक्शन जाँचें और दोबारा कोशिश करें, या कोई दूसरी फ़ाइल चुनें।
+upload-slow-down = थोड़ी देर रुकें
+upload-rejected = मीडिया सर्वर ने आपके अकाउंट को मना कर दिया
+upload-unreachable = मीडिया सर्वर से कनेक्ट नहीं हो पा रहा
+upload-no-server = कोई मीडिया सर्वर सेट नहीं है
+upload-failed = फ़ाइल नहीं भेजी जा सकी
+upload-failed-text = Vector यह फ़ाइल नहीं भेज सका। अपना इंटरनेट कनेक्शन जाँचकर फिर कोशिश करें, या कोई दूसरी फ़ाइल चुनें।
 
 ## What a file transfer is doing, over its progress ring
 

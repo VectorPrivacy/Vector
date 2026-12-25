@@ -274,8 +274,8 @@ pub struct Media {
     pub started: HashSet<String>,
     /// Why a download failed, by attachment id.
     pub failed: HashMap<String, String>,
-    /// Attachments whose auto-download already fired.
-    pub auto_fired: HashSet<String>,
+    /// Attachments fetched on sight, until the file is here.
+    pub auto_tries: HashMap<String, AutoTry>,
     /// Downloads stopped part-way with their bytes kept on disk, by attachment id: (bytes, total).
     pub paused: HashMap<String, (u64, Option<u64>)>,
     wants: Vec<Want>,
@@ -296,6 +296,9 @@ pub struct Media {
     /// The views each picture still loading was drawn without, by `used` key; None where it was
     /// asked for in a window's root or outside a draw.
     askers: HashMap<(u8, String), Vec<Option<EntityId>>>,
+    /// Changes to the transfers of each message or attachment, by its id's hash: part of the key
+    /// its row is kept under.
+    touched: HashMap<u64, u64>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it
@@ -390,6 +393,16 @@ pub enum Custom {
     Missing(String),
 }
 
+/// Where an attachment's fetch on sight stands.
+#[derive(Clone, Copy, Default)]
+pub struct AutoTry {
+    /// Asked for by a row and not yet taken by the app.
+    queued: bool,
+    again: bool,
+    /// Cancelled or turned down: only a tap fetches it now.
+    stopped: bool,
+}
+
 #[derive(Clone, Copy)]
 pub struct AutoDownload {
     pub on: bool,
@@ -406,6 +419,44 @@ impl Default for AutoDownload {
 }
 
 impl Media {
+    /// Queues a fetch on sight: once, and once more if that try ended with no result.
+    pub fn want_auto(&mut self, chat: &str, msg: &str, att: &str) -> bool {
+        if self.started.contains(att) || self.transfers.contains_key(att) {
+            return false;
+        }
+        match self.auto_tries.get_mut(att) {
+            None => {
+                self.auto_tries.insert(att.to_string(), AutoTry { queued: true, ..Default::default() });
+            }
+            Some(t) if !t.queued && !t.again && !t.stopped => {
+                t.queued = true;
+                t.again = true;
+                vector_core::log_net_fail!("attachment {att} of {msg}: the automatic download gave no result, trying once more");
+            }
+            Some(_) => return false,
+        }
+        self.auto_queue.push((chat.to_string(), msg.to_string(), att.to_string()));
+        true
+    }
+
+    /// The app took a queued fetch.
+    pub fn auto_taken(&mut self, att: &str) {
+        if let Some(t) = self.auto_tries.get_mut(att) {
+            t.queued = false;
+        }
+    }
+
+    pub fn auto_stopped(&mut self, att: &str) {
+        if let Some(t) = self.auto_tries.get_mut(att) {
+            t.stopped = true;
+        }
+    }
+
+    /// The file is here: should it be let go of later, it fetches on sight again.
+    pub fn auto_arrived(&mut self, att: &str) {
+        self.auto_tries.remove(att);
+    }
+
     /// A stream ready to play; past [`OPEN_CLIPS`], the oldest not playing rest.
     pub fn clip_ready(&mut self, id: String, s: std::sync::Arc<crate::backend::stream::Stream<crate::backend::stream::Web>>) {
         self.clip_order.retain(|k| *k != id);
@@ -753,6 +804,24 @@ impl Media {
         landed && self.decoded_bytes() + self.videos.held() > crate::tradeoffs::decoded_budget()
     }
 
+    /// The transfer of this message or attachment changed: its row is another drawing.
+    pub fn touch(&mut self, id: &str) {
+        let n = self.touched.entry(id_hash(id)).or_default();
+        *n = n.wrapping_add(1);
+    }
+
+    /// [`Self::touch`]es of a message and what it carries, as one number: 0 for none.
+    pub fn touches(&self, m: &vector_core::Message) -> u64 {
+        if self.touched.is_empty() {
+            return 0;
+        }
+        std::iter::once(&m.id).chain(m.attachments.iter().map(|a| &a.id)).fold(0, |sum, id| {
+            let id = id_hash(id);
+            // Spread over the key's high bits, clear of its hover flags.
+            sum ^ self.touched.get(&id).map_or(0, |n| (n.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ id) << 2)
+        })
+    }
+
     /// What is being drawn shows without this picture: its row draws afresh until it lands, and
     /// its view is told then.
     fn awaited(&mut self, kind: u8, key: &str) {
@@ -968,6 +1037,13 @@ fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<
         let _ = tx.send(path.and_then(|p| crate::pic::read(p).ok()).and_then(|b| decode_or_stream(Arc::new(b), &ext, max, still, max)));
     });
     rx
+}
+
+fn id_hash(id: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    h.finish()
 }
 
 /// A picture landed or was let go: redraws the rows that showed without it, or all of `app`
@@ -3942,5 +4018,36 @@ mod glide_tests {
         g.aim(70., ms(t0, 500));
         g.aim(0., ms(t0, 600));
         assert_eq!(g.at(ms(t0, 600)), 0.);
+    }
+}
+
+#[cfg(test)]
+mod auto_tests {
+    use super::*;
+
+    #[test]
+    fn a_fetch_on_sight_that_gives_no_result_gets_one_more_try() {
+        let mut media = Media::default();
+        assert!(media.want_auto("c", "m", "a"));
+        assert!(!media.want_auto("c", "m", "a"), "still queued");
+        media.auto_taken("a");
+        media.started.insert("a".into());
+        assert!(!media.want_auto("c", "m", "a"), "running");
+        media.started.remove("a");
+        assert!(media.want_auto("c", "m", "a"));
+        media.auto_taken("a");
+        assert!(!media.want_auto("c", "m", "a"), "no third try");
+        assert_eq!(media.auto_queue.len(), 2);
+    }
+
+    #[test]
+    fn a_cancelled_fetch_waits_for_a_tap_and_a_lost_file_is_fetched_again() {
+        let mut media = Media::default();
+        assert!(media.want_auto("c", "m", "a"));
+        media.auto_taken("a");
+        media.auto_stopped("a");
+        assert!(!media.want_auto("c", "m", "a"));
+        media.auto_arrived("a");
+        assert!(media.want_auto("c", "m", "a"), "held once, then let go");
     }
 }

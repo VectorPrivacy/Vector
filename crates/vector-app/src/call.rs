@@ -856,13 +856,14 @@ pub(crate) fn toggle(id: &'static str, on_state: bool, act: Act, on: &OnAct) -> 
 /// `VoiceMeter`: the gradient spans the track, the level uncovers as much as it reaches.
 /// The track's own colour slides over the full gradient as an inset shadow, so the level moves
 /// every frame in the presented scene with no render.
-fn meter(level: Rc<Cell<f32>>, active: bool) -> impl IntoElement {
+/// `tag` tells apart two meters on screen at once.
+pub(crate) fn meter(level: Rc<Cell<f32>>, active: bool, height: f32, tag: u64) -> impl IntoElement {
     const TRACK: u32 = 0x1a1a1a;
     div()
         .relative()
         .flex_1()
-        .h(px(8.))
-        .rounded(px(4.))
+        .h(px(height))
+        .rounded(px(height / 2.))
         .bg(c(TRACK))
         .child(
             div()
@@ -878,14 +879,14 @@ fn meter(level: Rc<Cell<f32>>, active: bool) -> impl IntoElement {
                     div()
                         .h_full()
                         .w(gpui::relative(0.8))
-                        .rounded_l(px(4.))
+                        .rounded_l(px(height / 2.))
                         .bg(gpui::linear_gradient(
                             90.,
                             gpui::linear_color_stop(c(0x6ed99e), 0.),
                             gpui::linear_color_stop(c(0xf7e470), 1.),
                         )),
                 )
-                .child(div().h_full().flex_1().rounded_r(px(4.)).bg(gpui::linear_gradient(
+                .child(div().h_full().flex_1().rounded_r(px(height / 2.)).bg(gpui::linear_gradient(
                     90.,
                     gpui::linear_color_stop(c(0xf7e470), 0.),
                     gpui::linear_color_stop(c(0xea6662), 1.),
@@ -907,8 +908,7 @@ fn meter(level: Rc<Cell<f32>>, active: bool) -> impl IntoElement {
                         };
                         [cover(c(TRACK)), cover(gpui::transparent_black())]
                     });
-                    let key = 0x6d69_635f_6d65_7472;
-                    window.paint_live_inset_shadows(b, gpui::Corners::all(px(4.)), key, gpui::LiveShadow { level: level.clone(), make });
+                    window.paint_live_inset_shadows(b, gpui::Corners::all(px(height / 2.)), tag, gpui::LiveShadow { level: level.clone(), make });
                 },
             )
             .absolute()
@@ -1276,7 +1276,7 @@ fn panel(call: &Call, proc_: &Processing, seen: &Seen, on: &OnAct) -> impl IntoE
                     .flex()
                     .items_center()
                     .child(label(t::call_your_voice()))
-                    .child(meter(call.meter.clone(), live)),
+                    .child(meter(call.meter.clone(), live, 8., 0x6d69_635f_6d65_7472)),
             )
         })
         .children(crate::callpics::panel_blocks(call, on))

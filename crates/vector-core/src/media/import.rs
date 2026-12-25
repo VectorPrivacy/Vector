@@ -216,7 +216,7 @@ fn shown_by(db: &Path, shown: &mut Elsewhere) -> Result<(), String> {
     }
     if has("attachments") {
         let mut stmt = conn.prepare("SELECT DISTINCT hash, path FROM attachments WHERE path!=''").map_err(|e| e.to_string())?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, crate::db::pack::Packed>(0)?.0, r.get::<_, String>(1)?))).map_err(|e| e.to_string())?;
         for row in rows {
             let (hash, path) = row.map_err(|e| e.to_string())?;
             shown.note(crate::simd::hex::hex_to_bytes_32_checked(&hash), &path);
@@ -737,9 +737,9 @@ mod tests {
         let conn = crate::db::get_write_connection_guard_static().unwrap();
         conn.execute("INSERT OR IGNORE INTO chats (chat_identifier, chat_type, participants, created_at) VALUES ('npub1chat', 0, '[]', 1)", []).unwrap();
         let chat: i64 = conn.query_row("SELECT id FROM chats WHERE chat_identifier='npub1chat'", [], |r| r.get(0)).unwrap();
-        conn.execute("INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (?1, 14, ?2, '', 1, 1)", rusqlite::params![event, chat]).unwrap();
+        conn.execute("INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (pack(?1), 14, ?2, '', 1, 1)", rusqlite::params![event, chat]).unwrap();
         conn.execute(
-            "INSERT INTO attachments (event_id, att_index, hash, extension, path, downloaded) VALUES (?1, 0, ?2, 'png', ?3, 1)",
+            "INSERT INTO attachments (event_id, att_index, hash, extension, path, downloaded) VALUES (pack(?1), 0, pack(?2), 'png', ?3, 1)",
             rusqlite::params![event, hash, path.to_string_lossy()],
         )
         .unwrap();
@@ -774,7 +774,7 @@ mod tests {
 
     fn row(event: &str) -> (String, bool) {
         let conn = crate::db::get_db_connection_guard_static().unwrap();
-        conn.query_row("SELECT path, downloaded FROM attachments WHERE event_id=?1", [event], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 1))).unwrap()
+        conn.query_row("SELECT path, downloaded FROM attachments WHERE event_id=pack(?1)", [event], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? == 1))).unwrap()
     }
 
     fn item(bytes: &[u8], path: &Path) -> OnDisk {

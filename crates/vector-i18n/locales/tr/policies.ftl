@@ -3,16 +3,16 @@
 ## Sensitivity
 
 policies-relaxed = Esnek
-    .desc = Bir şey söylemeden önce tek mesajda iki eşleşme gerekir, daha düşük güvenle.
+    .desc = Uyarmak için tek mesajda iki eşleşme gerekir, güven puanı düşüktür.
 policies-balanced = Dengeli
-    .desc = Bir eşleşme yeter, şablonun kendi güven düzeyinde.
+    .desc = Tek eşleşme yeter, şablonun kendi güven puanı kullanılır.
 policies-strict = Sıkı
-    .desc = Bir eşleşme yeter, daha yüksek güvenle.
+    .desc = Tek eşleşme yeter, güven puanı yüksektir.
 policies-sensitivity = Hassasiyet
-policies-sensitivity-intro = Hassasiyet, bir kuralı tetiklemek için ne kadarının gerektiğini ve sonucun ne kadar güvenilir olduğunu belirler.
-policies-sensitivity-relaxed = Esnek: tek mesajda iki eşleşme, daha düşük güvenle.
-policies-sensitivity-balanced = Dengeli: bir eşleşme, şablonun kendi güven düzeyinde.
-policies-sensitivity-strict = Sıkı: bir eşleşme, daha yüksek güvenle.
+policies-sensitivity-intro = Hassasiyet, bir kuralın devreye girmesi için ne kadar gerektiğini ve sonucun ne kadar kesin sayılacağını belirler.
+policies-sensitivity-relaxed = Esnek: Tek mesajda iki eşleşme, düşük güven puanı.
+policies-sensitivity-balanced = Dengeli: Tek eşleşme, şablonun kendi güven puanı.
+policies-sensitivity-strict = Sıkı: Tek eşleşme, yüksek güven puanı.
 
 ## Why a policy can't be previewed yet
 
@@ -26,9 +26,9 @@ policies-save-failed = Politika kaydedilemedi
 ## The policy list
 
 policies-builtin = Vector varsayılanları
-policies-builtin-running = Baskın dalgaları izleniyor · çalışıyor
-policies-builtin-replaced = Aşağıdaki kendi sürümünle değiştirildi.
-policies-inspect = Kurallara bak
+policies-builtin-running = Baskınlara karşı izleniyor · çalışıyor
+policies-builtin-replaced = Aşağıdaki kendi sürümün bunun yerini aldı.
+policies-inspect = Kuralları gör
 policies-active = { $count ->
     [one] { $count } kural · etkin
    *[other] { $count } kural · etkin
@@ -42,40 +42,40 @@ policies-not-running-invalid = Çalışmıyor: geçersiz
 
 ## Templates and the editor
 
-policies-templates = Bir şablonla başla
-policies-catches = Yakalar: { $example }
-policies-after-another = yalnızca başka bir kural tetiklendikten sonra
+policies-templates = Hazır şablonla başla
+policies-catches = Yakaladığı örnek: { $example }
+policies-after-another = yalnızca başka bir kural devreye girdikten sonra
 policies-no-channels = Bu toplulukta kanal yok.
 policies-loading-channels = Kanallar yükleniyor…
-policies-words-placeholder = satır başına bir sözcük
+policies-words-placeholder = her satıra bir sözcük
 policies-spoiler-placeholder = Spoiler filtresi
 
 ## The preview
 
 policies-preview-failed = Hazır değil: { $reason }
-policies-preview-head = Son 7 günde bu politika { $count ->
+policies-preview-head = Bu politika son 7 günde { $count ->
     [one] <b>{ $count }</b> üyeyi
    *[other] <b>{ $count }</b> üyeyi
 } işaretler ve { $cited ->
     [one] <b>{ $cited }</b> mesajı
    *[other] <b>{ $cited }</b> mesajı
-} gösterirdi.
+} örnek gösterirdi.
 policies-preview-nothing = { $count ->
-    [one] { $count } mesaja karşı denetlendi ve hiçbir şey bu kuralı tetiklemedi. Genellikle iyi haber, ama önizleme kuralın işe yarayıp yaramadığını söyleyemez. Birinin kullandığını bildiğin bir sözcüğü dene.
-   *[other] { $count } mesaja karşı denetlendi ve hiçbir şey bu kuralı tetiklemedi. Genellikle iyi haber, ama önizleme kuralın işe yarayıp yaramadığını söyleyemez. Birinin kullandığını bildiğin bir sözcüğü dene.
+    [one] { $count } mesaj denetlendi, hiçbiri bu kurala takılmadı. Genelde iyi haberdir ama kuralın işe yarayıp yaramadığını da göstermez. Birinin yazdığını bildiğin bir sözcükle dene.
+   *[other] { $count } mesaj denetlendi, hiçbiri bu kurala takılmadı. Genelde iyi haberdir ama kuralın işe yarayıp yaramadığını da göstermez. Birinin yazdığını bildiğin bir sözcükle dene.
 }
 policies-shielded-name = { $count ->
     [one] { $name } ({ $count } mesaj)
    *[other] { $name } ({ $count } mesaj)
 }
 policies-shielded = { $count ->
-    [one] { $count } güvenilen üye de bu kuralla eşleşti ve yalnızca itibarı sayesinde bağışık tutuldu: { $names }. Bu kural baskıncılar içinse, sıradan sohbeti yakalıyor.
-   *[other] { $count } güvenilen üye de bu kuralla eşleşti ve yalnızca itibarları sayesinde bağışık tutuldu: { $names }. Bu kural baskıncılar içinse, sıradan sohbeti yakalıyor.
+    [one] { $count } güvenilir üye de bu kurala takıldı, yalnızca güvenilir olduğu için işaretlenmedi: { $names }. Bu kuralı baskıncılar için yazdıysan, sıradan konuşmaları da yakalıyor.
+   *[other] { $count } güvenilir üye de bu kurala takıldı, yalnızca güvenilir oldukları için işaretlenmediler: { $names }. Bu kuralı baskıncılar için yazdıysan, sıradan konuşmaları da yakalıyor.
 }
-policies-unchecked = Burada denetlenmedi: { $rules }
+policies-unchecked = Burada denetlenmeyenler: { $rules }
 policies-suspected = { $score } · şüpheli
-policies-provable = { $score } · kanıtlanabilir
-policies-checking = Gerçek geçmiş denetleniyor…
-policies-preview = Gerçek geçmişte önizle
+policies-provable = { $score } · kesin
+policies-checking = Gerçek mesajlar denetleniyor…
+policies-preview = Gerçek mesajlarda önizle
 policies-enable = Bu politikayı etkinleştir
-policies-preview-first = Etkinleştirmeden Önce Önizle
+policies-preview-first = Açmadan önce önizle

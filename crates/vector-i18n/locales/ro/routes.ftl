@@ -4,7 +4,7 @@ route-connecting = Se conectează
 
 route-blocked = Blocat
 
-route-off-i2p-only = Dezactivat în modul doar I2P
+route-off-i2p-only = Dezactivat în Doar I2P
 
 route-unreachable = Inaccesibil
 
@@ -34,9 +34,9 @@ route-no-443-saved = Acest server nu folosește portul 443, deci această adres�
 
 route-built-in = Inclusă în Vector.
 
-route-checked = Verificată. Servește { $host }.
+route-checked = Verificată. Duce la { $host }.
 
-route-check-failed = Această adresă nu servește { $host }. Vector nu o va folosi.
+route-check-failed = Această adresă nu duce la { $host }. Vector nu o va folosi.
 
 route-unchecked = Încă neverificată. Vector o verifică la conectarea { $network }.
 

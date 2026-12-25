@@ -31,16 +31,16 @@ start-unknown-community = Comunitat
 start-unknown-channel = Canal
 start-folder = Carpeta
 start-pinned = Fixats
-start-add-pin = Afegeix un element fixat
+start-add-pin = Fixa un element
 start-add-account = Afegeix un compte
 start-you = Tu
 
 ## Cerca. Els encapçalaments es mostren en majúscules.
 
 start-results = Resultats
-start-add-pins = Afegeix elements fixats
+start-add-pins = Fixa elements
 start-no-results = Cap resultat per a <b>«{ $query }»</b>
-    .hint = Prova amb un nom, una comunitat, una Mini App o un ajust.
+    .hint = Prova amb un nom, una comunitat, una Mini App o una opció de configuració.
     .action = Cerca a l’App Store
 start-nothing-to-pin = No hi ha res per fixar anomenat <b>«{ $query }»</b>
     .hint = Fixa una Mini App, un xat, una comunitat o un lloc de la Configuració.
@@ -54,8 +54,8 @@ start-view-list = Llista
 start-view-grid = Quadrícula
 start-mute = Silencia
 start-unmute = Activa el so
-start-deafen = Ensordeix
-start-undeafen = Torna l’oïda
+start-deafen = Treu el so
+start-undeafen = Torna el so
 start-input-device = Dispositiu d’entrada
 start-output-device = Dispositiu de sortida
 
@@ -66,7 +66,7 @@ start-ungroup = Desagrupa
 start-details = Mostra els detalls
 start-move-out = Treu de la carpeta
 start-copy-link = Copia l’enllaç
-start-unpin = Deixa de fixar
+start-unpin = Desfixa
 start-folder-rename = Canvia el nom de la carpeta
 start-pins-syncing = Encara s’estan sincronitzant els teus elements fixats; torna-ho a provar d’aquí a un moment
 start-not-member = No formes part d’aquesta comunitat

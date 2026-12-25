@@ -16,7 +16,7 @@ routing-building-tunnels = Creazione dei tunnel…
 routing-not-in-use = Non in uso.
 routing-held-call = Termina la chiamata per cambiare rete.
 routing-held-tor = Attendi che Tor finisca di connettersi.
-routing-retrying-in = Nuovo tentativo tra { $seconds }s.
+routing-retrying-in = Nuovo tentativo tra { $seconds } s.
 routing-retry-now = Riprova ora
 routing-retry = Riprova
 routing-choose-title = Scegli una rete
@@ -37,14 +37,14 @@ routing-found-tor-browser = Trovato Tor Browser sulla porta { $port }.
 routing-found-tor = Trovato Tor sulla porta { $port }.
 routing-no-tor = Nessun Tor trovato. Apri Tor Browser o avvia tor.
 routing-bridges = Usa bridge
-routing-multi-circuit = Multi-circuito
+routing-multi-circuit = Circuiti multipli
 routing-bridges-none = Nessun bridge configurato.
 routing-bridges-count = { $count ->
     [one] { $count } bridge configurato
     [many] { $count } di bridge configurati
    *[other] { $count } bridge configurati
 }
-routing-obfs4-missing = I bridge obfs4 richiedono obfs4proxy installato. Il salvataggio fallirà finché non sarà disponibile.
+routing-obfs4-missing = I bridge obfs4 richiedono obfs4proxy installato. Non potrai salvare finché non sarà disponibile.
 routing-bridges-hint = Un bridge per riga. Consigliato obfs4 (aggira la DPI). Funziona anche il formato semplice IP:porta fingerprint per i bridge privati.
 routing-bridges-get = Ottieni bridge su bridges.torproject.org.
 routing-apply-reconnect = Applica e riconnetti
@@ -52,25 +52,24 @@ routing-circuit-new-tip = Crea un nuovo circuito
 routing-circuit-new = Nuovo
 routing-circuits = Circuiti
 routing-circuit-active = Circuito attivo
-routing-circuits-external = Quel Tor crea i circuiti. Nuovo ne dà uno nuovo a ogni server.
+routing-circuits-external = Quel Tor crea i circuiti. “Nuovo” ne dà uno nuovo a ogni server.
 routing-circuits-active = { $count ->
     [one] circuito attivo
     [many] di circuiti attivi
    *[other] circuiti attivi
 }
 routing-circuits-across = { $hosts ->
-    [one] su { $hosts } host. Il circuito di ciascuno è nelle sue info.
-    [many] su { $hosts } di relay e server. Il circuito di ciascuno è nelle sue info.
+    [one] su { $hosts } server. Il circuito di ciascuno è nelle sue info.
    *[other] su { $hosts } relay e server. Il circuito di ciascuno è nelle sue info.
 }
 routing-circuit-building = Creazione del circuito…
 routing-circuit-failed = Non riuscito: { $error }
 routing-circuit-none = Nessun circuito attivo.
-routing-hop-guard = Guard
-routing-hop-middle = Middle
-routing-hop-exit = Exit
+routing-hop-guard = Guardia
+routing-hop-middle = Intermedio
+routing-hop-exit = Uscita
 routing-hop-onion = Onion
-routing-hop-rendezvous = Rendezvous
+routing-hop-rendezvous = Punto d'incontro
 routing-hop-bridge = { $position } · Bridge
 
 routing-connection = Connessione
@@ -103,7 +102,7 @@ routing-add-outproxy = Aggiungi outproxy
 routing-outproxies-max = Puoi aggiungere fino a { $count } outproxy.
 routing-foot = Funziona con i2pd o Java I2P con SAM attivato.
 routing-health-untried = Non provato
-routing-health-resting = In pausa { $minutes }min
+routing-health-resting = In pausa { $minutes } min
 routing-health-failing = In errore
 routing-health-ok = OK
 routing-health-ok-except = OK, tranne la porta { $ports }
@@ -143,8 +142,8 @@ routing-keep-realtime-text = Si connette direttamente, fuori da { $network }.
 routing-keep-realtime-end = Terminala per tenere tutto su { $network }.
 routing-keep = Mantieni
 routing-end = Termina
-routing-bridges-add-apply = Aggiungi righe di bridge, poi Applica.
-routing-bridges-add-save = Aggiungi righe di bridge, poi Salva.
+routing-bridges-add-apply = Aggiungi le righe dei bridge, poi premi Applica.
+routing-bridges-add-save = Aggiungi le righe dei bridge, poi premi Salva.
 routing-bridges-enabling = Attivazione dei bridge, riconnessione…
 routing-bridges-disabling = Disattivazione dei bridge, riconnessione…
 routing-bridges-applying = Applicazione e riconnessione…
@@ -159,10 +158,10 @@ routing-port-range = Inserisci una porta da 1 a 65535.
 
 routing-pref-not-loaded = La preferenza di rete non è caricata.
 routing-change-before-login = La rete può essere cambiata qui solo prima di accedere.
-routing-finish-signer = Completa o annulla prima la connessione del firmatario.
+routing-finish-signer = Completa o annulla prima la connessione dell'app di firma.
 routing-end-call = Termina la chiamata per cambiare rete.
 routing-save-failed = Impossibile salvare la scelta della rete. Vale fino al riavvio di Vector.
 routing-alias-needs-network = Usa Tor o I2P per verificare questo indirizzo.
 routing-alias-own-relays = Vector li cerca solo per i tuoi relay.
 routing-tor-before-login = Tor può essere attivato qui solo prima di accedere.
-routing-circuit-timeout = Timeout nella creazione/lettura del circuito (20s)
+routing-circuit-timeout = Tempo scaduto durante la creazione/lettura del circuito (20 s)

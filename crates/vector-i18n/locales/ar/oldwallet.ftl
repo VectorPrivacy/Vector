@@ -1,16 +1,16 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = أُوقفت المحفظة - اضغط للحصول على مفاتيحك
+oldwallet-bubble-hint = أُوقفت المحفظة، اضغط للحصول على مفاتيحك
 oldwallet-title = مفاتيح المحفظة
 oldwallet-warning = يستطيع أي شخص يملك هذه المفاتيح إنفاق ما عليها. لا تستوردها إلا في محفظة تثق بها، ولا تشاركها أبدًا.
 oldwallet-total = آخر رصيد معروف
 oldwallet-keys = المفاتيح
 oldwallet-copy-all = نسخ الكل
-oldwallet-key-sent = أُرسل في دردشة، وربما استُلم بالفعل
+oldwallet-key-sent = أُرسل في محادثة، وربما استُخدم بالفعل
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 oldwallet-qr = رمز QR
-oldwallet-codes = الرموز المستلمة في الدردشات
-oldwallet-codes-hint = ربما استُلمت هذه بالفعل. استبدل أحدها في MyPIVXWallet ضمن Promos.
+oldwallet-codes = الرموز المستلمة في المحادثات
+oldwallet-codes-hint = ربما استُخدمت هذه الرموز بالفعل. يمكنك صرف الرمز في MyPIVXWallet من قسم Promos.
 oldwallet-how = طريقة الاستيراد
 oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): اختر Import Wallet والصق المفتاح.
 oldwallet-how-core = <b>PIVX Core</b>: افتح Window › Console ونفّذ <b>importprivkey</b> متبوعًا بكل مفتاح.
@@ -20,5 +20,5 @@ oldwallet-failed = تعذّر تصدير مفاتيح محفظتك
 oldwallet-copied-all = تم نسخ المفاتيح
 oldwallet-tile = مفاتيح PIVX
 oldwallet-restored = أُعيدت مفاتيح PIVX
-oldwallet-restored-text = عادت مفاتيح PIVX إلى لوحة تطبيقاتك المصغّرة.
+oldwallet-restored-text = عادت مفاتيح PIVX إلى لوحة التطبيقات المصغّرة.
 pay-link = دفع

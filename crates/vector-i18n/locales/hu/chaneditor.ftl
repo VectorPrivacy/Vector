@@ -8,94 +8,100 @@ channel-editor-section-name = Név
     .keys = név átnevezés cím
 
 channel-editor-section-topic = Téma
-    .keys = téma leírás rólunk
+    .keys = téma leírás miről szól
 
-channel-editor-section-view = Megnyitás mint
-    .keys = nézet szöveg hang megnyitás
+channel-editor-section-view = Megnyitás módja
+    .keys = nézet megnyitás szöveg hang csevegés
 
-channel-editor-section-private = Adatvédelem
-    .keys = privát adatvédelem nyilvános rejtett kulcs
+channel-editor-section-private = Láthatóság
+    .keys = privát láthatóság nyilvános rejtett kulcs
 
 channel-editor-section-timer = Önmegsemmisítő időzítő
-    .keys = önmegsemmisítő időzítő eltűnő lejárat lejár átmeneti törlés
+    .keys = önmegsemmisítő időzítő eltűnő üzenetek lejárat automatikus törlés
+channel-editor-section-forum = Fórum
+    .keys = fórum címkék posztok rendezés sorrend zárolás inaktivitás szálak
 
-channel-editor-section-sync = Kategóriaszinkron
-    .keys = szinkron kategória öröklés
+channel-editor-section-sync = Szinkronizálás a kategóriával
+    .keys = szinkronizálás kategória öröklés
 
 channel-editor-section-lock = Zárolás
-    .keys = zár zárolás zárolt spam csak olvasható közlemények
+    .keys = zárolás lezárás lockdown spam csak olvasható közlemények
 
 channel-editor-section-targets = Rangok és tagok
-    .keys = rangok tagok mindenki felülírás ki
+    .keys = rangok tagok mindenki felülbírálás ki
 
 channel-editor-section-perm-channel = Csatorna
-    .keys = megtekintés küldés szálak fájlok csatolása reakciók előzmények üzenetek kezelése elrejtés
+    .keys = megtekintés küldés szálak fájlok csatolás reakciók előzmények üzenetek kezelése elrejtés
 
 channel-editor-section-perm-voice = Hang
-    .keys = csatlakozás beszéd videó prioritás némítás süketítés áthelyezés időkorlát
+    .keys = csatlakozás beszéd videó elsőbbség némítás süketítés áthelyezés felfüggesztés timeout
 
 channel-editor-perm-view = Csatorna megtekintése
-    .desc = A csatorna látása és olvasása. A privát csatorna kulcsa ezt követi.
+    .desc = Láthatja és olvashatja a csatornát. Privát csatorna esetén a kulcsot is megkapja.
 
 channel-editor-perm-send = Üzenetek küldése
-    .desc = Posztolás itt. Ha ez nincs engedélyezve az @everyone számára, csak az engedélyezettek posztolhatnak.
+    .desc = Írhat ide. Ha az @everyone nem kapja meg, csak az írhat, akinek engedélyezed.
 
-channel-editor-perm-threads = Küldés szálakban
-    .desc = Válasz egy szálon belül.
+channel-editor-perm-threads = Üzenetek küldése szálakban
+    .desc = Válaszolhat a szálakban.
 
 channel-editor-perm-attach = Fájlok csatolása
-    .desc = Képek, videók és fájlok megosztása.
+    .desc = Képeket, videókat és fájlokat oszthat meg.
 
 channel-editor-perm-react = Reakciók hozzáadása
-    .desc = Reagálás üzenetekre.
+    .desc = Reagálhat az üzenetekre.
 
 channel-editor-perm-history = Üzenetelőzmények olvasása
-    .desc = Annak elolvasása, ami azelőtt hangzott el, hogy látták a csatornát.
+    .desc = Olvashatja azokat az üzeneteket is, amelyek a hozzáférése előtt íródtak.
 
 channel-editor-perm-manage = Üzenetek kezelése
-    .desc = Az alattuk lévő tagok üzeneteinek elrejtése itt.
+    .desc = Elrejtheti itt a nála alacsonyabb rangú tagok üzeneteit.
+channel-editor-perm-manage-threads = Szálak kezelése
+    .desc = Posztokat zárolhat, és bármelyik poszt címét és címkéit szerkesztheti.
 
 channel-editor-perm-connect = Csatlakozás
-    .desc = Csatlakozás a csatorna hívásához.
+    .desc = Csatlakozhat a csatorna hívásához.
 
 channel-editor-perm-speak = Beszéd
-    .desc = Hallhatóvá válás a hívásban.
+    .desc = Beszélhet a hívásban.
 
 channel-editor-perm-video = Videó
-    .desc = Kamera vagy képernyő megosztása.
+    .desc = Megoszthatja a kameráját vagy a képernyőjét.
 
 channel-editor-perm-priority = Elsőbbségi beszélő
-    .desc = Mások halkítása beszéd közben.
+    .desc = Amíg beszél, a többiek lehalkulnak.
 
 channel-editor-perm-mute = Tagok némítása
-    .desc = Mások némítása a hívásban.
+    .desc = Elnémíthat másokat a hívásban.
 
 channel-editor-perm-deafen = Tagok süketítése
-    .desc = Mások megakadályozása a hívás hallgatásában.
+    .desc = Kikapcsolhatja, hogy mások hallják a hívást.
 
 channel-editor-perm-move = Tagok áthelyezése
-    .desc = Mások áthelyezése hívások között.
+    .desc = Áthelyezhet másokat egyik hívásból a másikba.
 
-channel-editor-perm-timeout = Tagok időkorlátozása
-    .desc = Az alattuk lévő tagok időkorlátozása itt.
+channel-editor-perm-timeout = Tagok felfüggesztése
+    .desc = Felfüggesztheti itt a nála alacsonyabb rangú tagokat.
 
-channel-editor-perm-closed = A privát csatorna csak az általad engedélyezett rangoknak és tagoknak nyílik meg.
+channel-editor-perm-closed = A privát csatornát csak azok a rangok és tagok látják, akiknek engedélyezed.
 
 channel-editor-view-chat = Szöveg
-    .desc = Először az üzenetek.
+    .desc = Először az üzenetek látszanak.
 
 channel-editor-view-voice = Hang
-    .desc = Megnyitja a hívását, mellette a csevegéssel.
+    .desc = A hívás nyílik meg, mellette a csevegéssel.
+channel-editor-view-forum = Fórum
+    .desc = Címmel ellátott posztok, mindegyik alatt saját hozzászólásokkal.
 
 channel-editor-category-name = Kategória neve
 
 channel-editor-channel-name = Csatorna neve
 
-channel-editor-topic-hint = Mire való ez a csatorna
+channel-editor-topic-hint = Mire való ez a csatorna?
 
-channel-editor-timer-lede = Az új üzenetek ennyi idő után mindenkinek törlődnek, minden eszközről és a relékről is. A tagok a saját üzeneteikhez rövidebb időzítőt választhatnak. A módosítás csak az új üzenetekre vonatkozik.
+channel-editor-timer-lede = Az itt küldött új üzenetek ennyi idő után mindenkinél törlődnek, minden eszközről és a relékről is. A tagok a saját üzeneteikhez rövidebb időt is választhatnak. A módosítás csak az új üzenetekre vonatkozik.
 
-channel-editor-timer-lede-category = A kategória csatornáiban az új üzenetek ennyi idő után mindenkinek törlődnek, hacsak egy csatorna nem állít be sajátot.
+channel-editor-timer-lede-category = A kategória csatornáiban az új üzenetek ennyi idő után mindenkinél törlődnek, hacsak egy csatornának nincs saját időzítője.
 
 channel-editor-timer-inherit = Kategória szerint ({ $duration })
 
@@ -103,35 +109,35 @@ channel-editor-timer-inherit-off = Kategória szerint (ki)
 
 channel-editor-timer-off = Ki
 
-channel-editor-opens-as-lede = Hogyan nyitja meg a tag kliense a csatornát. Nem változtat azon, ki mit tehet.
+channel-editor-opens-as-lede = Így nyílik meg a csatorna a tagoknál. A jogosultságokon nem változtat.
 
 channel-editor-private = Privát csatorna
 
-channel-editor-private-voice = Csak az általad beengedett tagok és rangok csatlakozhatnak.
+channel-editor-private-voice = Csak azok a tagok és rangok csatlakozhatnak, akiket beengedsz.
 
-channel-editor-private-text = Csak az általad beengedett tagok és rangok láthatják.
+channel-editor-private-text = Csak azok a tagok és rangok látják, akiket beengedsz.
 
 channel-editor-loading = Betöltés...
 
-channel-editor-needs-manage-roles = Annak módosításához, ki mit tehet itt, Rangok kezelése jogosultság kell.
+channel-editor-needs-manage-roles = Az itteni jogosultságok módosításához „Rangok kezelése” jogosultság kell.
 
-channel-editor-not-activated = A csatornajogosultságok az új rangokkal együtt jönnek. Válts rájuk a Közösség beállításaiban, a Rangok alatt.
+channel-editor-not-activated = Csatornánkénti jogosultságokat csak az új rangokkal lehet beállítani. Itt válthatsz rájuk: Közösség beállításai → Rangok.
 
-channel-editor-synced = Ez a csatorna a kategóriája jogosultságait követi. Szerkeszd őket a kategóriából, vagy hagyd abba a szinkronizálást a saját beállításához.
+channel-editor-synced = Ez a csatorna a kategóriája jogosultságait követi. Módosítsd őket a kategóriánál, vagy állítsd le a szinkronizálást, ha sajátokat szeretnél.
 
-channel-editor-synced-held = Ez a csatorna a kategóriája jogosultságait követi. Szerkeszd őket a kategóriából, vagy hagyd abba a szinkronizálást a saját beállításához. A leállítás a rangjaid fölött beállított szabályokat változtatna meg, ezért csak nálad magasabb rangú teheti.
+channel-editor-synced-held = Ez a csatorna a kategóriája jogosultságait követi. Módosítsd őket a kategóriánál, vagy állítsd le a szinkronizálást, ha sajátokat szeretnél. A leállítás a rangjaid felett beállított szabályokat is érintene, ezért csak nálad magasabb rangú tag teheti meg.
 
-channel-editor-own = Ez a csatorna a saját jogosultságait állítja be.
+channel-editor-own = Ennek a csatornának saját jogosultságai vannak.
 
-channel-editor-own-held = Ez a csatorna a saját jogosultságait állítja be. A szinkronizálás a rangjaid fölött beállított szabályokat írná felül, ezért csak nálad magasabb rangú teheti.
+channel-editor-own-held = Ennek a csatornának saját jogosultságai vannak. A szinkronizálás a rangjaid felett beállított szabályokat is felülírná, ezért csak nálad magasabb rangú tag teheti meg.
 
 channel-editor-stop-sync = Szinkronizálás leállítása
 
 channel-editor-sync = Szinkronizálás a kategóriával
 
-channel-editor-locked = Zárolva. Csak az általad engedélyezett rangok és tagok posztolhatnak, reagálhatnak vagy csatlakozhatnak hívásokhoz itt.
+channel-editor-locked = Zárolva. Itt csak azok a rangok és tagok írhatnak, reagálhatnak és csatlakozhatnak a hívásokhoz, akiknek engedélyezed.
 
-channel-editor-lock-note = Csak az általad engedélyezett rangok és tagok posztolhatnak, reagálhatnak vagy csatlakozhatnak hívásokhoz, és semmi, amit más küld, nem jut el az olvasókhoz.
+channel-editor-lock-note = Csak azok a rangok és tagok írhatnak, reagálhatnak és csatlakozhatnak a hívásokhoz, akiknek engedélyezed. Amit bárki más küld, az nem jut el az olvasókhoz.
 
 channel-editor-unlock = Feloldás
 
@@ -145,41 +151,41 @@ channel-editor-no-rules = még nincs szabály
 
 channel-editor-cant-change = Nem módosíthatod ezeket a szabályokat
 
-channel-editor-category-targets = A kategóriához szinkronizált csatornák ezeket a szabályokat követik.
+channel-editor-category-targets = Ezek a szabályok vonatkoznak a kategóriához szinkronizált csatornákra.
 
-channel-editor-targets = Válaszd ki, kinek állítasz szabályokat. Ami érintetlen marad, azt követi, amit a közösségben birtokolnak.
+channel-editor-targets = Válaszd ki, kinek állítasz be szabályokat. Amihez nem nyúlsz, ott a közösségben kapott jogosultságok érvényesek.
 
-channel-editor-for = ehhez: { $target }
+channel-editor-for = · { $target }
 
 channel-editor-roles = Rangok
 
 channel-editor-members = Tagok
 
-channel-editor-search-more = Keress, hogy megtaláld a többi találatot ({ $count }).
+channel-editor-search-more = Még { $count } van, a kereséssel megtalálod őket.
 
-channel-editor-no-match = Senki sem illik a(z) „{ $query }” keresésre.
+channel-editor-no-match = Nincs találat erre: „{ $query }”.
 
 channel-editor-deleted-role = Törölt rang
 
-channel-editor-why-support = A szabályai itt olyan jogosultságokat is tartalmaznak, amelyeket a rangjaid nem adnak meg neked, ezért csak nálad magasabb rangú módosíthatja őket.
+channel-editor-why-support = Az itteni szabályai között olyan jogosultságok is vannak, amelyeket a rangjaid nem adnak meg neked, ezért csak nálad magasabb rangú tag módosíthatja őket.
 
-channel-editor-why-everyone = Az @everyone módosításához itt Rangok kezelése jogosultság kell az egyik rangodtól.
+channel-editor-why-everyone = Az @everyone itteni módosításához az egyik rangodnak „Rangok kezelése” jogosultságot kell adnia.
 
-channel-editor-why-self = Ezek a saját szabályaid itt, ezért csak nálad magasabb rangú módosíthatja őket.
+channel-editor-why-self = Ezek a rád vonatkozó szabályok, ezért csak nálad magasabb rangú tag módosíthatja őket.
 
-channel-editor-why-member = Ez a tag a tiednél magasabb vagy azonos rangot birtokol, ezért látod a szabályait itt, de nem módosíthatod őket.
+channel-editor-why-member = Ennek a tagnak a rangja legalább olyan magas, mint a tiéd, ezért láthatod, de nem módosíthatod az itteni szabályait.
 
-channel-editor-why-role = Ez a rang a tiednél magasabban vagy azonos szinten van, ezért látod a szabályait itt, de nem módosíthatod őket.
+channel-editor-why-role = Ez a rang legalább olyan magasan van, mint a tiéd, ezért láthatod, de nem módosíthatod az itteni szabályait.
 
 channel-editor-saving = Mentés...
 
-channel-editor-save-first = Előbb mentsd vagy állítsd vissza a szabályokat ehhez: { $target }
+channel-editor-save-first = Előbb mentsd vagy vond vissza ezeket a módosításokat: { $target }
 
-channel-editor-save-first-unnamed = Előbb mentsd vagy állítsd vissza a szabályokat ehhez a célhoz
+channel-editor-save-first-unnamed = Előbb mentsd vagy vond vissza az itteni módosításokat
 
-channel-editor-save-before-closing = Bezárás előtt mentsd vagy állítsd vissza a módosításaidat
+channel-editor-save-before-closing = Bezárás előtt mentsd vagy vond vissza a módosításokat
 
-channel-editor-unsaved = Mentetlen módosításaid vannak
+channel-editor-unsaved = Nem mentett módosításaid vannak
 
 channel-editor-reset = Visszaállítás
 
@@ -201,12 +207,12 @@ channel-editor-delete-category-title = Kategória törlése
 
 channel-editor-delete-channel-title = Csatorna törlése
 
-channel-editor-delete-category-text = Törlöd ezt: <b>{ $name }</b>? A csatornái megmaradnak, kategória nélkül.
+channel-editor-delete-category-text = Törlöd ezt a kategóriát: <b>{ $name }</b>? A csatornái megmaradnak, kategória nélkül.
 
-channel-editor-delete-text-channel-text = Törlöd ezt: <b>#{ $name }</b>? Mindenki számára törlődik az összes üzenetével és fájljával együtt.
+channel-editor-delete-text-channel-text = Törlöd ezt a csatornát: <b>#{ $name }</b>? Mindenkinél törlődik, az összes üzenetével és fájljával együtt.
 
-channel-editor-delete-voice-channel-text = Törlöd ezt: <b>{ $name }</b>? Mindenki számára törlődik az összes üzenetével és fájljával együtt.
+channel-editor-delete-voice-channel-text = Törlöd ezt a csatornát: <b>{ $name }</b>? Mindenkinél törlődik, az összes üzenetével és fájljával együtt.
 
-channel-editor-delete-category-failed = A kategória törlése nem sikerült
+channel-editor-delete-category-failed = Nem sikerült törölni a kategóriát
 
-channel-editor-delete-channel-failed = A csatorna törlése nem sikerült
+channel-editor-delete-channel-failed = Nem sikerült törölni a csatornát

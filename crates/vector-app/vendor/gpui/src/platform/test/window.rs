@@ -41,6 +41,8 @@ pub(crate) struct TestWindowState {
     visual_viewport: Option<Bounds<Pixels>>,
     visual_viewport_callback: Option<Box<dyn FnMut()>>,
     insets: WindowInsets,
+    pointer: Point<Pixels>,
+    still_pointer: Option<Bounds<Pixels>>,
     insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
     virtual_keyboard_requests: usize,
     virtual_keyboard_dismissals: usize,
@@ -116,6 +118,8 @@ impl TestWindow {
             visual_viewport: None,
             visual_viewport_callback: None,
             insets: WindowInsets::default(),
+            pointer: Point::default(),
+            still_pointer: None,
             insets_callback: None,
             virtual_keyboard_requests: 0,
             virtual_keyboard_dismissals: 0,
@@ -296,6 +300,13 @@ impl TestWindow {
 
     pub fn simulate_input(&mut self, event: PlatformInput) -> bool {
         let mut lock = self.0.lock();
+        if let PlatformInput::MouseMove(moved) = &event {
+            lock.pointer = moved.position;
+            let still = lock.still_pointer.is_some_and(|area| area.contains(&moved.position));
+            if still && moved.pressed_button.is_none() {
+                return false;
+            }
+        }
         let Some(mut callback) = lock.input_callback.take() else {
             return false;
         };
@@ -376,7 +387,12 @@ impl PlatformWindow for TestWindow {
     }
 
     fn mouse_position(&self) -> Point<Pixels> {
-        Point::default()
+        self.0.lock().pointer
+    }
+
+    fn still_pointer(&self, area: Option<Bounds<Pixels>>) -> bool {
+        self.0.lock().still_pointer = area;
+        true
     }
 
     fn modifiers(&self) -> crate::Modifiers {

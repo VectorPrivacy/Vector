@@ -2332,7 +2332,7 @@ impl Render for TextInput {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
                 d.on_mouse_down_out(cx.listener(|this, _, window, cx| {
                     if this.focus_handle.is_focused(window) {
-                        window.blur(cx);
+                        window.move_focus(None, cx);
                     }
                 }))
             })

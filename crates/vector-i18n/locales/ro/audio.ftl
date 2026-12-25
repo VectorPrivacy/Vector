@@ -14,7 +14,7 @@ audio-previous = Anterior
 
 audio-next = Următor
 
-audio-seek = Caută în piesă
+audio-seek = Derulează piesa
 
 audio-lyrics = Versuri
 
@@ -77,3 +77,26 @@ transcript-none = Nicio transcriere disponibilă
 video-sound-stopped = Sunetul a încetat să se încarce
 
 viewer-scroll-zoom = Derulează pentru zoom
+captions-toggle = Subtitrări
+captions-settings = Setări pentru subtitrări
+captions-translate = Tradu
+captions-translate-off = Dezactivat
+captions-spoken = Limba vorbită
+captions-auto = Detectare automată
+captions-auto-heard = Detectare automată ({ $language })
+captions-size = Dimensiune
+captions-size-small = Mică
+captions-size-medium = Medie
+captions-size-large = Mare
+captions-size-huge = Foarte mare
+captions-background = Fundal
+captions-bg-clear = Fără
+captions-bg-shaded = Umbrit
+captions-bg-solid = Plin
+captions-back = Înapoi
+captions-model = Se descarcă modelul de voce... { $percent }%
+captions-fetching = Se pregătește traducerea...
+captions-unavailable = Nu există subtitrări pentru acest videoclip
+captions-slow = Subtitrările nu țin pasul pe acest dispozitiv
+captions-retry = Încearcă din nou subtitrările
+captions-sounds = Efecte sonore

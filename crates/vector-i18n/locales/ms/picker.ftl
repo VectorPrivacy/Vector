@@ -1,7 +1,6 @@
 ### ms: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Emoji
-picker-search-results = Keputusan Carian
 picker-recently-used = Baru Digunakan
 picker-emojis = Emoji
 picker-search-emojis = Cari Emoji...

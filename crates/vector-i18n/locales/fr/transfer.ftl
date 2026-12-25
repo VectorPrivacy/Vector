@@ -55,7 +55,7 @@ transfer-try-again = Réessayer
 transfer-stopped-early = Le transfert s’est arrêté avant de commencer
 transfer-ended = Le transfert est terminé
 transfer-stopped = Le transfert s’est arrêté.
-transfer-arrival-expired = Le compte arrivé a expiré. Recommencez.
+transfer-arrival-expired = Le transfert du compte a expiré. Recommencez.
 transfer-finish-failed = Impossible de terminer la connexion : { $error }
 
 transfer-not-waiting = Le transfert n’attend plus d’approbation

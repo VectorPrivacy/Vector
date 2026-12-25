@@ -27,7 +27,7 @@ policies-save-failed = Impossible d’enregistrer la politique
 
 ## The policy list
 
-policies-builtin = Paramètres par défaut de Vector
+policies-builtin = Règles de Vector
 policies-builtin-running = Surveillance des vagues de raid · active
 policies-builtin-replaced = Remplacée par votre propre version ci-dessous.
 policies-inspect = Voir les règles
@@ -54,8 +54,8 @@ policies-templates = Partir d’un modèle
 # $example is a message the template would catch.
 policies-catches = Détecte : { $example }
 policies-after-another = seulement après le déclenchement d’une autre règle
-policies-no-channels = Cette communauté n’a aucun canal.
-policies-loading-channels = Chargement des canaux…
+policies-no-channels = Cette communauté n’a aucun salon.
+policies-loading-channels = Chargement des salons…
 policies-words-placeholder = un mot par ligne
 policies-spoiler-placeholder = Filtre anti-spoiler
 
@@ -68,7 +68,7 @@ policies-preview-head = Au cours des 7 derniers jours, cela aurait signalé { $c
     [one] <b>{ $count }</b> membre
     [many] <b>{ $count }</b> membres
    *[other] <b>{ $count }</b> membres
-} et cité { $cited ->
+} et relevé { $cited ->
     [one] <b>{ $cited }</b> message
     [many] <b>{ $cited }</b> messages
    *[other] <b>{ $cited }</b> messages
@@ -100,4 +100,4 @@ policies-provable = { $score } · avéré
 policies-checking = Vérification de l’historique réel…
 policies-preview = Aperçu sur l’historique réel
 policies-enable = Activer cette politique
-policies-preview-first = Faire un aperçu avant d’activer
+policies-preview-first = Prévisualiser avant d’activer

@@ -1,65 +1,101 @@
-invite-label-title = Дај назив овој вези
-invite-label-text = Необавезно. Ознака ти показује преко које везе људи улазе (нпр. „Reddit“, „Twitter“). Остави празно да прескочиш.
-invite-label-create = Направи везу
-invite-label-placeholder = Ознака (необавезно)
+### sr: machine-drafted, awaiting review by native speakers.
 
-invite-creating = Прављење везе...
+invite-label-title = Дај назив овом линку
+
+invite-label-text = Није обавезно. По називу видиш преко ког линка се људи придружују (нпр. „Reddit”, „Twitter”). Остави празно ако ти не треба.
+
+invite-label-create = Направи линк
+
+invite-label-placeholder = Назив (није обавезно)
+
+invite-creating = Прављење линка...
+
 invite-revoking = Опозивање…
-invite-privatizing = Заједница постаје приватна
-invite-privatized = Заједница је сада приватна
-invite-privatize-failed = Није могло да се постане приватно
 
-invite-public-title = Учинити заједницу јавном?
-invite-public-text = Прављењем везе позивнице ова заједница постаје <b>јавна</b>: свако са везом може да јој се придружи. Касније је можеш поново учинити приватном опозивањем свих веза.
-invite-public-confirm = Учини јавном
-invite-private-title = Учинити заједницу приватном?
-invite-private-text = Опозивањем последње везе позивнице ова заједница поново постаје <b>приватна</b>. Ово може потрајати неколико секунди.
-invite-private-confirm = Учини приватном
+invite-privatizing = Заједница постаје приватна
+
+invite-privatized = Заједница је сада приватна
+
+invite-privatize-failed = Заједница није постала приватна
+
+invite-public-title = Желиш да заједница постане јавна?
+
+invite-public-text = Кад направиш линк позивнице, ова заједница постаје <b>јавна</b>: може да јој се придружи свако ко има линк. Касније може опет да буде приватна ако опозовеш све линкове.
+
+invite-public-confirm = Нека буде јавна
+
+invite-private-title = Желиш да заједница постане приватна?
+
+invite-private-text = Кад опозовеш последњи линк позивнице, ова заједница поново постаје <b>приватна</b>. То може да потраје неколико секунди.
+
+invite-private-confirm = Нека буде приватна
 
 invite-sending = { $count ->
-    [one] Позивам { $count } особу…
-    [few] Позивам { $count } особе…
-   *[other] Позивам { $count } особа…
+    [one] Шаље се { $count } позивница…
+    [few] Шаљу се { $count } позивнице…
+   *[other] Шаље се { $count } позивница…
 }
+
 invite-sent = { $count ->
-    [one] Позвана је { $count } особа!
-    [few] Позване су { $count } особе!
-   *[other] Позвано је { $count } особа!
+    [one] Послата је { $count } позивница!
+    [few] Послате су { $count } позивнице!
+   *[other] Послато је { $count } позивница!
 }
-invite-partial = Позвано: { $ok }, неуспешно: { $failed }.
+
+invite-partial = Послато: { $ok }, није успело: { $failed }.
 
 invite-public = Јавна
+
 invite-private = Приватна
 
-invite-public-tip = Свако са везом може да се придружи
-invite-private-tip = Само уз позивницу — нема јавних веза
+invite-public-tip = Може да се придружи свако ко има линк
+
+invite-private-tip = Само уз позивницу, без јавних линкова
+
 invite-view-others = { $count ->
-    [one] Прикажи { $count } другу позивницу
-    [few] Прикажи { $count } друге позивнице
-   *[other] Прикажи { $count } других позивница
+    [one] Прикажи још { $count } позивницу
+    [few] Прикажи још { $count } позивнице
+   *[other] Прикажи још { $count } позивница
 }
+
 invite-member-links = { $count ->
-    [one] { $name } има { $count } активну везу позивнице
-    [few] { $name } има { $count } активне везе позивнице
-   *[other] { $name } има { $count } активних веза позивнице
+    [one] { $name } има { $count } активан линк позивнице
+    [few] { $name } има { $count } активна линка позивнице
+   *[other] { $name } има { $count } активних линкова позивнице
 }
-invite-none-yet = Још нема активних веза. Направи једну да почнеш да позиваш.
-invite-none-own = Још немаш своје везе. Направи једну да почнеш да позиваш.
-invite-links-title = Везе позивнице
-invite-links-text = Свако са везом може да се придружи. Опозови све везе да поново постане приватна.
+
+invite-none-yet = Још нема активних линкова. Направи први и почни да позиваш људе.
+
+invite-none-own = Још немаш своје линкове. Направи први и почни да позиваш људе.
+
+invite-links-title = Линкови позивница
+
+invite-links-text = Може да се придружи свако ко има линк. Ако опозовеш све линкове, заједница опет постаје приватна.
+
 invite-link-unlabelled = Позивница · { $tail }
+
 invite-link-joins = { $count ->
-    [one] { $count } члан се придружио преко ове везе
-    [few] { $count } члана су се придружила преко ове везе
-   *[other] { $count } чланова се придружило преко ове везе
+    [one] { $count } члан преко овог линка
+    [few] { $count } члана преко овог линка
+   *[other] { $count } чланова преко овог линка
 }
-invite-copy-link = Копирај везу
-invite-revoke-link = Опозови везу
+
+invite-copy-link = Копирај линк
+
+invite-revoke-link = Опозови линк
+
 invite-creating-short = Прављење…
-invite-create-link = Направи везу позивнице
+
+invite-create-link = Направи линк позивнице
+
 invite-title = Позови у заједницу { $name }
+
 invite-lead = Доведи људе у своју заједницу.
+
 invite-direct-title = Директне позивнице
+
 invite-direct-text = Изабери контакте које позиваш или налепи npub да додаш неког новог.
-invite-send = Позови { $count }
+
+invite-send = Позови ({ $count })
+
 invite-done = Готово

@@ -24,8 +24,13 @@ keys-show-sheet = Arată fișa de scurtături
 keys-replace = Înlocuiește
 
 keys-conflict = { $chord } aparține deja acțiunii „{ $action }”. Dacă o înlocuiești, acea acțiune rămâne fără scurtătură.
+keys-taken = Sistemul tău folosește { $chord } pentru „{ $action }”. Alege altă scurtătură.
+keys-taken-app = Altă aplicație folosește deja { $chord }. Alege altă scurtătură.
+keys-unavailable = Sistemul tău nu îi dă lui Vector { $chord } peste jocurile Wayland. Alege alta.
+keys-taken-title = Scurtătura pentru overlay nu e disponibilă
 
 keys-refused-plain = O scurtătură are nevoie de o tastă modificatoare ținută apăsată, cum ar fi Ctrl, Alt sau Shift, ca să nu încurce tastarea. Esc și tastele funcționale merg singure.
+keys-refused-plain-game = Scurtătura pentru overlay trebuie să includă o tastă ca Ctrl, Alt sau Shift, ca să nu te încurce niciodată în joc. Tastele funcționale merg și singure.
 
 keys-refused-reserved = { $chord } este rezervată pentru editarea textului în caseta de mesaje.
 
@@ -35,11 +40,15 @@ keys-sheet-customise = Personalizează în Setări
 
 keys-group-navigation = Navigare
 
-keys-group-messages = Chat
+keys-group-messages = Conversații
 
 keys-group-voice = Voce și apeluri
 
 keys-group-app = Aplicație
+keys-group-game = Overlay în joc
+keys-game-summon = Deschide sau închide overlay-ul
+keys-game-clip = Salvează un clip cu ultimele momente
+keys-game-shot = Fă o captură de ecran a jocului
 
 keys-quick-switcher = Comutator rapid
 
@@ -69,7 +78,7 @@ keys-mark-community-read = Marchează comunitatea ca citită
 
 keys-oldest-unread = Sari la cel mai vechi mesaj necitit
 
-keys-focus-composer = Focalizează caseta de mesaje
+keys-focus-composer = Mergi la caseta de mesaje
 
 keys-upload-file = Atașează un fișier
 
@@ -85,7 +94,7 @@ keys-new-community = Creează o comunitate
 
 keys-toggle-mute = Pornește/oprește microfonul
 
-keys-toggle-deafen = Pornește/oprește auzul
+keys-toggle-deafen = Pornește/oprește sunetul
 
 keys-return-to-voice = Revino la canalul vocal activ
 

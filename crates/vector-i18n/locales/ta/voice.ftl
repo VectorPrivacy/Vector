@@ -1,19 +1,19 @@
 ### ta: machine-drafted, awaiting review by native speakers.
-voice-mute-for-me = எனக்கு ஒலியடக்கு
-voice-unmute-for-me = எனக்கு ஒலியடக்கத்தை நீக்கு
+voice-mute-for-me = எனக்கு மட்டும் மியூட் செய்
+voice-unmute-for-me = எனக்கு மியூட்டை நீக்கு
 voice-volume = ஒலியளவு
-voice-server-mute = சேவையக ஒலியடக்கம்
-voice-server-unmute = சேவையக ஒலியடக்கத்தை நீக்கு
-voice-server-deafen = சேவையகக் கேட்பு நிறுத்தம்
-voice-server-undeafen = சேவையகக் கேட்பு நிறுத்தத்தை நீக்கு
+voice-server-mute = எல்லோருக்கும் மியூட் செய்
+voice-server-unmute = எல்லோருக்கும் மியூட்டை நீக்கு
+voice-server-deafen = இவருக்கு சவுண்டை ஆஃப் செய்
+voice-server-undeafen = இவருக்கு சவுண்டை ஆன் செய்
 voice-move-to = { $channel }-க்கு நகர்த்து
-voice-disconnect = துண்டி
-voice-sharing-their-screen = தங்கள் திரையைப் பகிர்கிறார்
-voice-camera-on = கேமரா இயக்கத்தில்
-voice-muted = ஒலியடக்கப்பட்டது
-voice-muted-by-mod = மதிப்பீட்டாளரால் ஒலியடக்கப்பட்டது
-voice-deafened = கேட்பது நிறுத்தப்பட்டது
-voice-deafened-by-mod = மதிப்பீட்டாளரால் கேட்பது நிறுத்தப்பட்டது
+voice-disconnect = அழைப்பிலிருந்து நீக்கு
+voice-sharing-their-screen = திரையைப் பகிர்கிறார்
+voice-camera-on = கேமரா ஆனில் உள்ளது
+voice-muted = மியூட்டில் உள்ளார்
+voice-muted-by-mod = மாடரேட்டர் மியூட் செய்துள்ளார்
+voice-deafened = சவுண்ட் ஆஃபில் உள்ளது
+voice-deafened-by-mod = மாடரேட்டர் சவுண்டை ஆஃப் செய்துள்ளார்
 voice-live = நேரலை
 voice-you = நீங்கள்
 voice-stage-compact = முகங்களை மட்டும் காட்டு
@@ -21,49 +21,40 @@ voice-stage-minimise = ஒரே வரிசையாகச் சுருக�
 voice-stage-expand = முழு அழைப்பையும் காட்டு
 voice-note-elsewhere = வேறொரு ஆப்
 voice-note-connecting = இணைகிறது
-voice-elsewhere-tip = வேறொரு ஆப்பில் இந்த அழைப்பில் உள்ளார்: உங்களால் ஒருவரையொருவர் கேட்க முடியாது
+voice-elsewhere-tip = இவர் வேறொரு ஆப்பில் இந்த அழைப்பில் உள்ளார்: நீங்கள் பேசுவது ஒருவருக்கொருவர் கேட்காது
 voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% இழப்பு, நேரடி
 voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% இழப்பு, ரிலே வழியாக
 voice-path-usual-direct = { $ms } ms (வழக்கமாக { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% இழப்பு, நேரடி
 voice-path-usual-relay = { $ms } ms (வழக்கமாக { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% இழப்பு, ரிலே வழியாக
 voice-link-loss = { $percent }% இழப்பு
-voice-hide-their-screen = அவர்கள் திரையை மறை
-voice-show-their-screen = அவர்கள் திரையைக் காட்டு
-voice-mute-key = ஒலியடக்கு ({ $key })
-voice-unmute-key = ஒலியடக்கத்தை நீக்கு ({ $key })
-voice-deafen-key = கேட்பதை நிறுத்து ({ $key })
-voice-undeafen-key = கேட்பதைத் தொடங்கு ({ $key })
-voice-camera-turn-off = உங்கள் கேமராவை அணை
-voice-camera-turn-on = உங்கள் கேமராவை இயக்கு
+voice-hide-their-screen = இவரின் திரையை மறை
+voice-show-their-screen = இவரின் திரையைக் காட்டு
+voice-mute-key = மியூட் செய் ({ $key })
+voice-unmute-key = மியூட்டை நீக்கு ({ $key })
+voice-deafen-key = சவுண்டை ஆஃப் செய் ({ $key })
+voice-undeafen-key = சவுண்டை ஆன் செய் ({ $key })
+voice-camera-turn-off = கேமராவை ஆஃப் செய்
+voice-camera-turn-on = கேமராவை ஆன் செய்
 voice-screen-stop = திரைப் பகிர்வை நிறுத்து
 voice-screen-share = உங்கள் திரையைப் பகிர்
 voice-leave = அழைப்பிலிருந்து வெளியேறு
-voice-join = குரலில் சேர்
+voice-join = அழைப்பில் சேர்
 voice-joining = சேர்கிறது…
 voice-your-screen = உங்கள் திரை
-voice-their-screen = { $name }-இன் திரை
-voice-smaller = சிறியது
-voice-bigger = பெரியது
+voice-their-screen = { $name } பகிரும் திரை
+voice-smaller = சிறிதாக்கு
+voice-bigger = பெரிதாக்கு
 voice-hide = மறை
-voice-nobody = இன்னும் யாரும் இங்கே இல்லை
-voice-in-call = { $count ->
-    [one] அழைப்பில் { $count } பேர்
-   *[other] அழைப்பில் { $count } பேர்
-}
+voice-nobody = இன்னும் யாரும் வரவில்லை
+voice-in-call = அழைப்பில் { $count } பேர்
 voice-sharing = உங்கள் திரையைப் பகிர்கிறீர்கள்
-voice-sharing-watched = { $count ->
-    [one] உங்கள் திரையைப் பகிர்கிறீர்கள் · { $count } பேர் பார்க்கிறார்கள்
-   *[other] உங்கள் திரையைப் பகிர்கிறீர்கள் · { $count } பேர் பார்க்கிறார்கள்
-}
-voice-no-mic = மைக்ரோஃபோன் அணுகல் இல்லை: மற்றவர்களால் உங்களைக் கேட்க முடியாது
-voice-unstable = உங்கள் இணைப்பு நிலையற்றது
-voice-unstable-tip = உங்கள் இணைப்புகளில் பெரும்பாலானவை மெதுவாக உள்ளன அல்லது பாக்கெட்டுகளை இழக்கின்றன
+voice-sharing-watched = உங்கள் திரையைப் பகிர்கிறீர்கள் · { $count } பேர் பார்க்கிறார்கள்
+voice-no-mic = மைக் அனுமதி இல்லை: நீங்கள் பேசுவது மற்றவர்களுக்குக் கேட்காது
+voice-unstable = உங்கள் இணைப்பு சீராக இல்லை
+voice-unstable-tip = பெரும்பாலானவர்களுடனான இணைப்பு மெதுவாக உள்ளது அல்லது அடிக்கடி தடைபடுகிறது
 voice-no-audio = ஆடியோ இல்லாமல்
 voice-waiting = மற்றவர்களுக்காகக் காத்திருக்கிறது · { $time }
-voice-in-call-time = { $count ->
-    [one] அழைப்பில் { $count } பேர் · { $time }
-   *[other] அழைப்பில் { $count } பேர் · { $time }
-}
+voice-in-call-time = அழைப்பில் { $count } பேர் · { $time }
 voice-fallback-name = குரல்
 voice-here-you = நீங்கள் இங்கே குரல் அழைப்பில் உள்ளீர்கள்
 voice-here-someone = ஒருவர் குரல் அழைப்பில் உள்ளார்

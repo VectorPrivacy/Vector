@@ -56,10 +56,10 @@ community-settings-add = Aggiungi
 community-settings-no-relays = Nessun relay registrato per questa community.
 community-settings-iroh-relays = Si usano i relay pubblici di iroh, gestiti da n0.
 community-settings-learn-more = Scopri di più
-community-settings-relays-lede = Ogni messaggio, canale ed elenco di membri di questa community risiede su questi relay, con cifratura end-to-end.
+community-settings-relays-lede = Ogni messaggio, canale ed elenco di membri di questa community risiede su questi relay, con crittografia end-to-end.
 community-settings-relays-hint = Un nuovo relay viene verificato e riceve l'intera cronologia della community prima che qualcuno ci passi, e i vecchi relay dicono ai membri dove si sono spostati tutti.
 community-settings-relay-auth = Auth
-community-settings-voice-relays-lede = I canali vocali si collegano tramite questi relay, con cifratura end-to-end. Ogni relay vede da dove si collegano i partecipanti.
+community-settings-voice-relays-lede = I canali vocali si collegano tramite questi relay, con crittografia end-to-end. Ogni relay vede da dove si collegano i partecipanti.
 
 community-settings-no-matches = Nessuna corrispondenza.
 community-settings-no-bans = Nessuno è bannato da questa community.
@@ -70,8 +70,8 @@ community-settings-deselect-matches = Deseleziona corrispondenze ({ $count })
 community-settings-bans-lede = Un membro bannato è silenziato ovunque in questa community e non può rientrare finché non gli viene revocato il ban.
 community-settings-bans-count = { $count } su { $max }
 community-settings-unban-all = Revoca tutti i ban
-community-settings-unban = Revoca { $count }
-community-settings-unbanning = Revoca di { $count }...
+community-settings-unban = Revoca { $count } ban
+community-settings-unbanning = Revoca di { $count } ban...
 community-settings-selected = { $count ->
     [one] { $count } membro selezionato
    *[other] { $count } membri selezionati
@@ -81,16 +81,16 @@ community-settings-clear = Svuota
 community-settings-audit-reading = Lettura della cronologia della community…
 community-settings-audit-empty = Qui non è ancora successo nulla.
 community-settings-show-more = Mostra altro
-community-settings-audit-compacted = Parte della cronologia precedente a una rotazione delle chiavi che questo dispositivo non ha vissuto non può essere riletta.
+community-settings-audit-compacted = Parte della cronologia precedente a un rinnovo delle chiavi non si può leggere, perché questo dispositivo non era ancora nella community.
 community-settings-sync-report = Rapporto di sincronizzazione
 community-settings-refresh = Aggiorna
 community-settings-audit-lede = Ogni modifica a questa community, firmata da chi l'ha fatta.
 
 community-settings-saving-progress = Salvataggio { $percent }%
 community-settings-saving = Salvataggio...
-community-settings-save-before-closing = Salva o annulla le modifiche prima di chiudere
+community-settings-save-before-closing = Salva o ripristina le modifiche prima di chiudere
 community-settings-unsaved = Hai modifiche non salvate
-community-settings-reset = Annulla
+community-settings-reset = Ripristina
 community-settings-save = Salva modifiche
 
 community-settings-unnamed = Community
@@ -126,7 +126,7 @@ community-settings-report-copied = Rapporto di sincronizzazione copiato
 community-settings-report-unread = Impossibile leggere il rapporto.
 community-settings-audit-unread = Impossibile leggere il registro di controllo.
 
-community-settings-caution-throttled = { $relays } ha rallentato una breve raffica di eventi di prova. Una community su un relay con limite di frequenza può perdere messaggi e andare fuori sincronia quando è molto attiva.
+community-settings-caution-throttled = { $relays } ha rallentato una breve raffica di eventi di prova. Una community su un relay con limite di richieste può perdere messaggi e andare fuori sincronia quando è molto attiva.
 community-settings-caution-tor = { $count ->
     [one] { $relays } è raggiungibile solo tramite Tor. I membri che usano Vector con Standard o I2P non lo raggiungeranno.
    *[other] { $relays } sono raggiungibili solo tramite Tor. I membri che usano Vector con Standard o I2P non li raggiungeranno.

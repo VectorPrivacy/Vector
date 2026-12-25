@@ -11,14 +11,12 @@ slim-new = 新規
 slim-back = 戻る
 slim-hide-communities = コミュニティを隠す
 slim-show-communities = コミュニティを表示
-slim-communities-empty = 参加したコミュニティがここに表示されます。
+slim-communities-empty = 参加したコミュニティがここに並びます。
 slim-invite = 招待
-slim-moderate = モデレート
-slim-raid-flagged = { $count ->
-   *[other] レイドとして{ $count }件のアカウントを検出
-}
+slim-moderate = モデレーション
+slim-raid-flagged = レイドの疑いがあるアカウント{ $count }件
 slim-leave = 退出
 slim-muted = ミュート中
-slim-notify = 通知
+slim-notify = 通知する
 slim-settings-danger = 元に戻せない操作
-slim-settings-update-pending = アップデート待機中
+slim-settings-update-pending = アップデートあり

@@ -51,6 +51,10 @@ time-ago-days = { $count ->
     [one] för { $count } dag sedan
    *[other] för { $count } dagar sedan
 }
+time-ago-weeks = { $count ->
+    [one] för { $count } vecka sedan
+   *[other] för { $count } veckor sedan
+}
 
 time-ago-months = { $count ->
     [one] för { $count } månad sedan
@@ -68,7 +72,7 @@ time-date-at-zone = { $date } kl. { $time } { $zone }
 
 time-picker-title = Tid
 
-time-picker-hint = Prova “tomorrow 5pm”, “next monday”, “dec 25” eller “in 2 hours”
+time-picker-hint = Prova ”tomorrow 5pm”, ”next monday”, ”dec 25” eller ”in 2 hours”
 
 time-style-countdown = Nedräkning
 
@@ -80,6 +84,6 @@ time-style-date = Datum
 
 time-style-date-time = Datum och tid
 
-time-suggest-countdown = Gör det till en nedräkning: { $when }
+time-suggest-countdown = Gör till en nedräkning: { $when }
 
-time-suggest-local = Visa i allas lokala tid: { $when }
+time-suggest-local = Visa i allas egen tid: { $when }

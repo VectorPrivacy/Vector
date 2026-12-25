@@ -1,6 +1,6 @@
 //! What Hyprland says of a share over its own sockets, and its portal doesn't.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::{Duration, Instant};
 
@@ -16,6 +16,38 @@ fn ask(request: &str) -> Option<serde_json::Value> {
     let mut reply = Vec::new();
     s.read_to_end(&mut reply).ok()?;
     serde_json::from_slice(&reply).ok()
+}
+
+/// Hyprland blurs and dims behind any window that isn't opaque, which over a game is the whole
+/// game. Its window rules are written three ways by version and config; it refuses the ones it
+/// doesn't know.
+pub fn no_blur_behind(class: &str) {
+    let rules = [
+        format!("keyword windowrulev2 noblur,class:{class}"), // i18n-exempt: desktop protocol
+        format!("keyword windowrulev2 nodim,class:{class}"), // i18n-exempt: desktop protocol
+        format!("keyword windowrule match:class {class}, no_blur on, no_dim on"), // i18n-exempt: desktop protocol
+        format!(r#"eval hl.window_rule({{ match = {{ class = "{class}" }}, no_blur = true, no_dim = true }})"#), // i18n-exempt: desktop protocol
+    ];
+    for rule in rules {
+        if let Some(mut s) = socket(".socket.sock")
+            && s.set_read_timeout(Some(Duration::from_secs(1))).is_ok()
+            && s.write_all(rule.as_bytes()).is_ok()
+        {
+            let _ = s.read_to_end(&mut Vec::new());
+        }
+    }
+}
+
+/// Calls `then` after each config reload, which drops every rule and bind given over the socket.
+pub fn on_reload(then: impl Fn() + Send + 'static) {
+    let Some(events) = socket(".socket2.sock") else { return };
+    let _ = std::thread::Builder::new().name("hypr-reload".into()).spawn(move || {
+        for line in BufReader::new(events).lines().map_while(Result::ok) {
+            if line.starts_with("configreloaded>>") {
+                then();
+            }
+        }
+    });
 }
 
 /// The running Hyprland's major and minor version; none on another desktop.

@@ -49,7 +49,7 @@ ago-years = { $count } a
 ## The left column on a wide window
 
 rail-messages = Messages
-rail-new-messages = Nouveau message
+rail-new-messages = Nouveaux messages
 rail-communities = Communautés
 rail-create-community = Créer une communauté
 rail-expand = Développer la barre latérale

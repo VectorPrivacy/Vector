@@ -4,11 +4,11 @@ embed-youtube-owner-only = A tulajdonosa csak a YouTube-on engedélyezi
 
 embed-youtube-removed = Eltávolították vagy privátra állították a YouTube-on
 
-embed-youtube-refused = A YouTube nem játssza le más alkalmazásokban
+embed-youtube-refused = A YouTube más alkalmazásokban nem engedi lejátszani
 
-embed-copy = { $kind } másolása
+embed-copy = Másolás: { $kind }
 
-embed-copied = { $kind } másolva
+embed-copied = Másolva: { $kind }
 
 embed-note-id = bejegyzésazonosító
 
@@ -22,7 +22,7 @@ embed-nostr-article = Nostr-cikk
 
 embed-nostr-video = Nostr-videó
 
-embed-nostr-short = Nostr-short
+embed-nostr-short = Nostr-rövidvideó
 
 embed-nostr-repost = Nostr-megosztás
 
@@ -38,25 +38,25 @@ embed-quote-article = Idézett cikk
 
 embed-quote-video = Idézett videó
 
-embed-quote-short = Idézett short
+embed-quote-short = Idézett rövidvideó
 
 embed-quote-repost = Idézett megosztás
 
 embed-failed = Ezt a bejegyzést nem sikerült betölteni
 
-embed-open-externally = Megnyitás külsőleg
+embed-open-externally = Megnyitás máshol
 
 embed-read-article = Cikk elolvasása
 
-embed-show-more = Továbbiak
+embed-show-more = Több megjelenítése
 
-embed-content-warning = Tartalmi figyelmeztetés
+embed-content-warning = Érzékeny tartalom
 
-embed-content-warning-reason = Tartalmi figyelmeztetés: { $reason }
+embed-content-warning-reason = Érzékeny tartalom: { $reason }
 
-embed-show = Mutat
+embed-show = Megjelenítés
 
-embed-video-failed = A videót nem sikerült letölteni. Koppints az újrapróbáláshoz.
+embed-video-failed = Nem sikerült letölteni a videót. Koppints az újrapróbáláshoz.
 
 embed-replying-to = Válasz erre:
 
@@ -68,7 +68,7 @@ embed-reply-article = egy cikk
 
 embed-reply-video = egy videó
 
-embed-reply-short = egy short
+embed-reply-short = egy rövidvideó
 
 embed-reply-file = egy fájl
 
@@ -82,38 +82,38 @@ embed-video-not-web = Nem webes videó
 
 embed-video-not-video = Nem videó
 
-embed-video-memory-show = Túl sok média van megnyitva ennek megjelenítéséhez
+embed-video-memory-show = Túl sok média van nyitva, ez már nem jeleníthető meg
 
-embed-video-memory-play = Túl sok média van megnyitva ennek lejátszásához
+embed-video-memory-play = Túl sok média van nyitva, ez már nem játszható le
 
-embed-video-downloading = Ez a videó már letöltés alatt van
+embed-video-downloading = Ez a videó már töltődik
 
-embed-video-too-large = Ez a videó túl nagy a csevegésben való lejátszáshoz
+embed-video-too-large = Ez a videó túl nagy ahhoz, hogy a csevegésben lejátsszuk
 
-embed-video-download-failed = A letöltés nem sikerült
+embed-video-download-failed = Nem sikerült letölteni
 
-embed-video-server-error = A médiaszerver hibaállapotot küldött
+embed-video-server-error = A médiaszerver hibát jelzett
 
-embed-video-ended-early = A letöltés idő előtt véget ért
+embed-video-ended-early = A letöltés idő előtt megszakadt
 
-embed-video-fingerprint = A videó nem egyezik a bejegyzés ujjlenyomatával
+embed-video-fingerprint = A videó nem egyezik a bejegyzésben megadottal
 
-embed-video-host-silent = A videó kiszolgálója nem válaszol többé
+embed-video-host-silent = A videó szervere nem válaszol
 
-embed-video-host-stalled = A videó kiszolgálója megakadt
+embed-video-host-stalled = A videó szervere nem küld több adatot
 
-embed-video-stopped-loading = A videó betöltése leállt
+embed-video-stopped-loading = Megszakadt a videó betöltése
 
-embed-video-no-ranges = A videó kiszolgálója nem válaszol a tartománykérésekre
+embed-video-no-ranges = A videó szervere nem küldi a kért részleteket
 
-embed-video-host-status = A videó kiszolgálója ezt válaszolta: { $status }
+embed-video-host-status = A videó szerverének válasza: { $status }
 
-embed-video-short-range = A videó kiszolgálója rövid tartományt küldött
+embed-video-short-range = A videó szervere hiányos részletet küldött
 
-embed-link-preview = Hivatkozás előnézete
+embed-link-preview = Linkelőnézet
 
 embed-plays-from = Lejátszás innen: { $service }
 
-embed-opens-browser = Megnyílik a böngésződben
+embed-opens-browser = A böngésződben nyílik meg
 
 embed-soundcloud-preview = { $title } (előnézet)

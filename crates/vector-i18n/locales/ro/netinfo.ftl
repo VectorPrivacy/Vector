@@ -2,7 +2,7 @@
 
 netinfo-i2p-title = Rețeaua I2P
 
-netinfo-i2p-lead = Direcționează Vector prin propriul tău router I2P, astfel încât releele și serverele să nu-ți vadă niciodată adresa IP.
+netinfo-i2p-lead = Trece Vector prin propriul tău router I2P, ca releele și serverele să nu-ți vadă niciodată adresa IP.
 
 netinfo-i2p-point-ip = <b>Ascunderea IP-ului</b>: releele văd I2P, nu pe tine
 
@@ -20,17 +20,17 @@ netinfo-i2p-learn = Află mai multe despre I2P
 
 netinfo-tor-title = Rețeaua Tor
 
-netinfo-tor-lead = Direcționează conexiunea Vector prin Tor, astfel încât releele și serverele să nu-ți vadă niciodată adresa IP reală.
+netinfo-tor-lead = Trece conexiunea Vector prin Tor, ca releele și serverele să nu-ți vadă niciodată adresa IP reală.
 
 netinfo-tor-point-ip = <b>Ascunderea IP-ului</b>: releele văd Tor, nu pe tine
 
-netinfo-tor-point-location = <b>Confidențialitatea locației</b>: țara ta rămâne ascunsă
+netinfo-tor-point-location = <b>Locație privată</b>: țara ta rămâne ascunsă
 
 netinfo-tor-point-isp = <b>Protecție față de furnizor</b>: furnizorul tău nu vede ce relee folosești
 
 netinfo-tor-point-censorship = <b>Rezistență la cenzură</b>: ajungi la relee blocate în rețeaua ta
 
-netinfo-tor-note = <b>Așteaptă-te la conexiuni mai lente.</b> Traficul tău parcurge un drum mai lung prin relee de voluntari din întreaga lume, așa că mesajele și fișierele media durează mai mult să se trimită și să se încarce, vizibil mai lent decât cu un VPN.
+netinfo-tor-note = <b>Așteaptă-te la conexiuni mai lente.</b> Traficul tău parcurge un drum mai lung prin relee de voluntari din întreaga lume, așa că mesajele și fișierele media durează mai mult să se trimită și să se încarce, mult mai mult decât cu un VPN.
 
 netinfo-tor-disclaimer = Tor este un software independent, întreținut de Tor Project, nu de Vector.
 

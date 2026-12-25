@@ -5,13 +5,13 @@ routing-in-use = इस्तेमाल में
 routing-choose = चुनें कि Vector कैसे कनेक्ट हो।
 routing-missing = इस बिल्ड में { $network } शामिल नहीं है।
 routing-direct-note = रिले और सर्वर से सीधे कनेक्ट होता है।
-routing-connected = कनेक्टेड।
-routing-bootstrapping-at = बूटस्ट्रैप हो रहा है { $percent }%…
-routing-bootstrapping = बूटस्ट्रैप हो रहा है…
+routing-connected = कनेक्ट है।
+routing-bootstrapping-at = शुरू हो रहा है: { $percent }%…
+routing-bootstrapping = शुरू हो रहा है…
 routing-failed = शुरू नहीं हो सका।
 routing-starting = शुरू हो रहा है…
-routing-connected-inside = सिर्फ़ I2P के अंदर कनेक्टेड।
-routing-finding-router = आपका राउटर खोजा जा रहा है…
+routing-connected-inside = सिर्फ़ I2P के अंदर कनेक्ट है।
+routing-finding-router = आपका राउटर खोज रहे हैं…
 routing-building-tunnels = टनल बन रही हैं…
 routing-not-in-use = इस्तेमाल में नहीं।
 routing-held-call = नेटवर्क बदलने के लिए कॉल खत्म करें।
@@ -23,7 +23,7 @@ routing-choose-title = नेटवर्क चुनें
 routing-tor-title = ट्रैफ़िक Tor से भेजें
 routing-direct-title = डायरेक्ट कनेक्शन
 routing-route-through = ट्रैफ़िक { $network } से भेजें
-routing-spoken-connected = { $network } कनेक्टेड।
+routing-spoken-connected = { $network } कनेक्ट हो गया।
 routing-spoken-failed = { $network } शुरू नहीं हो सका।
 routing-spoken-connecting = { $network } कनेक्ट हो रहा है।
 routing-visit-tor = torproject.org पर जाएँ
@@ -31,40 +31,40 @@ routing-use = { $network } इस्तेमाल करें
 
 ## Tor
 
-routing-tor-external = चालू Tor इस्तेमाल करें
+routing-tor-external = पहले से चल रहा Tor इस्तेमाल करें
 routing-save = सेव करें
 routing-find = खोजें
 routing-port = पोर्ट
 routing-found-tor-browser = पोर्ट { $port } पर Tor Browser मिला।
 routing-found-tor = पोर्ट { $port } पर Tor मिला।
-routing-no-tor = कोई Tor नहीं मिला। Tor Browser खोलें या tor शुरू करें।
+routing-no-tor = Tor नहीं मिला। Tor Browser खोलें या tor शुरू करें।
 routing-bridges = ब्रिज इस्तेमाल करें
-routing-multi-circuit = मल्टी-सर्किट
-routing-bridges-none = कोई ब्रिज कॉन्फ़िगर नहीं है।
+routing-multi-circuit = अलग-अलग सर्किट
+routing-bridges-none = कोई ब्रिज सेट नहीं है।
 routing-bridges-count = { $count ->
-    [one] { $count } ब्रिज कॉन्फ़िगर है
-   *[other] { $count } ब्रिज कॉन्फ़िगर हैं
+    [one] { $count } ब्रिज सेट है
+   *[other] { $count } ब्रिज सेट हैं
 }
-routing-obfs4-missing = obfs4 ब्रिज के लिए obfs4proxy इंस्टॉल होना चाहिए। उपलब्ध होने तक सेव करना विफल रहेगा।
-routing-bridges-hint = हर लाइन में एक ब्रिज। obfs4 की सलाह दी जाती है (DPI को पार करता है)। निजी ब्रिज के लिए सादा IP:port फ़िंगरप्रिंट भी चलता है।
+routing-obfs4-missing = obfs4 ब्रिज के लिए obfs4proxy इंस्टॉल होना ज़रूरी है। उसके बिना सेव नहीं होगा।
+routing-bridges-hint = हर लाइन में एक ब्रिज लिखें। obfs4 सबसे अच्छा है (DPI से बच निकलता है)। प्राइवेट ब्रिज के लिए सादा IP:port fingerprint भी चलेगा।
 routing-bridges-get = ब्रिज bridges.torproject.org से लें।
-routing-apply-reconnect = लागू करें और फिर कनेक्ट करें
+routing-apply-reconnect = लागू करके फिर कनेक्ट करें
 routing-circuit-new-tip = नया सर्किट बनाएँ
 routing-circuit-new = नया
 routing-circuits = सर्किट
-routing-circuit-active = सक्रिय सर्किट
-routing-circuits-external = वह Tor सर्किट बनाता है। नया दबाने पर हर सर्वर को नया सर्किट मिलता है।
+routing-circuit-active = चालू सर्किट
+routing-circuits-external = सर्किट वही Tor बनाता है। “नया” दबाने पर हर सर्वर को नया सर्किट मिलता है।
 routing-circuits-active = { $count ->
-    [one] सक्रिय सर्किट
-   *[other] सक्रिय सर्किट
+    [one] चालू सर्किट
+   *[other] चालू सर्किट
 }
 routing-circuits-across = { $hosts ->
-    [one] { $hosts } होस्ट पर। हर एक का सर्किट उसकी जानकारी में है।
-   *[other] { $hosts } रिले और सर्वर पर। हर एक का सर्किट उसकी जानकारी में है।
+    [one] { $hosts } होस्ट पर। हर एक का सर्किट उसकी जानकारी में दिखता है।
+   *[other] { $hosts } रिले और सर्वर पर। हर एक का सर्किट उसकी जानकारी में दिखता है।
 }
 routing-circuit-building = सर्किट बन रहा है…
-routing-circuit-failed = विफल: { $error }
-routing-circuit-none = कोई सक्रिय सर्किट नहीं।
+routing-circuit-failed = नहीं हो सका: { $error }
+routing-circuit-none = कोई सर्किट चालू नहीं है।
 routing-hop-guard = गार्ड
 routing-hop-middle = मिडिल
 routing-hop-exit = एग्ज़िट
@@ -77,7 +77,7 @@ routing-hop-bridge = { $position } · ब्रिज
 routing-connection = कनेक्शन
 routing-test = टेस्ट
 routing-router = राउटर
-routing-signs-in-as = { $user } के रूप में साइन इन करता है।
+routing-signs-in-as = { $user } के तौर पर साइन इन होता है।
 routing-remove = हटाएँ
 routing-sam-password = SAM पासवर्ड
 routing-username = यूज़रनेम
@@ -87,89 +87,89 @@ routing-address = पता
 routing-address-account = आपके रिले
 routing-address-shared = दूसरे सर्वर
 routing-new-address = नया पता
-routing-renew = नया करें
+routing-renew = नया लें
 routing-i2p-only = सिर्फ़ I2P
 routing-stranded = आपका कोई भी रिले I2P पर नहीं है।
-routing-open-network = खुला नेटवर्क
+routing-open-network = पूरा इंटरनेट
 routing-only-note = सिर्फ़ I2P सर्वर और आपके जोड़े I2P पते।
 routing-outproxies = आउटप्रॉक्सी
-routing-reset = रीसेट
+routing-reset = रीसेट करें
 routing-move-up = ऊपर ले जाएँ
 routing-move-down = नीचे ले जाएँ
-routing-stale = आख़िरी ज्ञात स्थिति। I2P कनेक्टेड नहीं है।
+routing-stale = पिछली जानकारी। I2P अभी कनेक्ट नहीं है।
 routing-on = चालू
 routing-off = बंद
 routing-name = नाम
 routing-add-outproxy = आउटप्रॉक्सी जोड़ें
-routing-outproxies-max = आप { $count } तक आउटप्रॉक्सी जोड़ सकते हैं।
-routing-foot = SAM चालू करके i2pd या Java I2P के साथ काम करता है।
-routing-health-untried = आज़माया नहीं गया
-routing-health-resting = { $minutes } मिनट आराम
-routing-health-failing = विफल हो रहा है
-routing-health-ok = ठीक
-routing-health-ok-except = ठीक, पोर्ट { $ports } को छोड़कर
-routing-health-refuses = पोर्ट { $ports } मना करता है
-routing-health-unreached = अभी तक पहुँचा नहीं गया
+routing-outproxies-max = आप ज़्यादा से ज़्यादा { $count } आउटप्रॉक्सी जोड़ सकते हैं।
+routing-foot = i2pd या Java I2P के साथ चलता है, बस उसमें SAM चालू हो।
+routing-health-untried = अभी आज़माया नहीं
+routing-health-resting = { $minutes } मिनट के लिए रुका है
+routing-health-failing = काम नहीं कर रहा
+routing-health-ok = ठीक है
+routing-health-ok-except = ठीक है, पोर्ट { $ports } छोड़कर
+routing-health-refuses = पोर्ट { $ports } पर कनेक्ट नहीं होने देता
+routing-health-unreached = अभी तक कनेक्ट नहीं हुआ
 
 ## The line over the chat list while the network holds traffic back
 
-routing-notice-router-unreachable = I2P राउटर जवाब नहीं दे रहा।
-routing-notice-sam-refused = यह पोर्ट I2P राउटर नहीं है।
-routing-notice-sam-too-old = I2P राउटर Vector के लिए बहुत पुराना है।
-routing-notice-sam-auth-required = I2P राउटर पासवर्ड माँग रहा है।
+routing-notice-router-unreachable = I2P राउटर से जवाब नहीं आ रहा।
+routing-notice-sam-refused = इस पोर्ट पर I2P राउटर नहीं है।
+routing-notice-sam-too-old = यह I2P राउटर बहुत पुराना है, Vector के साथ नहीं चलेगा।
+routing-notice-sam-auth-required = I2P राउटर को पासवर्ड चाहिए।
 routing-notice-sam-auth-failed = I2P राउटर ने पासवर्ड नहीं माना।
-routing-notice-session-failed = I2P राउटर सेशन नहीं खोल सका।
+routing-notice-session-failed = I2P राउटर सेशन शुरू नहीं कर सका।
 routing-notice-session-lost = I2P से फिर कनेक्ट हो रहा है।
 routing-notice-tor-failed = Tor कनेक्ट नहीं हो सका।
 routing-notice-not-starting = { $network } शुरू नहीं हो रहा।
 routing-notice-unnamed-not-starting = नेटवर्क शुरू नहीं हो रहा।
-routing-notice-stranded = सिर्फ़-I2P चालू है और आपका कोई रिले I2P पर नहीं है।
-routing-notice-no-outproxy = अभी कोई आउटप्रॉक्सी पहुँच में नहीं है।
+routing-notice-stranded = “सिर्फ़ I2P” चालू है और आपका कोई भी रिले I2P पर नहीं है।
+routing-notice-no-outproxy = अभी किसी आउटप्रॉक्सी से कनेक्ट नहीं हो पा रहा।
 
 ## Routing's popups, toasts and notes
 
-routing-new-address-toast = नया I2P पता इस्तेमाल में है।
+routing-new-address-toast = अब नया I2P पता इस्तेमाल हो रहा है।
 routing-port-auto = ऑटो
-routing-i2p-only-ask = सिर्फ़-I2P चालू करें?
-routing-i2p-only-ask-text = आपका कोई भी रिले I2P पर नहीं है। फिर भी सिर्फ़-I2P चालू करें?
+routing-i2p-only-ask = “सिर्फ़ I2P” चालू करें?
+routing-i2p-only-ask-text = आपका कोई भी रिले I2P पर नहीं है। फिर भी “सिर्फ़ I2P” चालू करें?
 routing-i2p-only-ask-confirm = चालू करें
-routing-outproxy-remove-ask = { $name } हटाएँ?
-routing-outproxy-remove-text = Vector इस आउटप्रॉक्सी का इस्तेमाल बंद कर देगा।
-routing-outproxies-reset-ask = बिल्ट-इन आउटप्रॉक्सी इस्तेमाल करें?
-routing-outproxies-reset-own = आपके अपने आउटप्रॉक्सी हटा दिए जाते हैं।
-routing-outproxies-reset-order = बिल्ट-इन क्रम वापस आ जाता है।
+routing-outproxy-remove-ask = { $name } को हटाएँ?
+routing-outproxy-remove-text = Vector यह आउटप्रॉक्सी इस्तेमाल करना बंद कर देगा।
+routing-outproxies-reset-ask = Vector के अपने आउटप्रॉक्सी इस्तेमाल करें?
+routing-outproxies-reset-own = आपके जोड़े हुए आउटप्रॉक्सी हट जाएँगे।
+routing-outproxies-reset-order = पहले वाला क्रम वापस आ जाएगा।
 routing-address-copied = पता कॉपी हो गया
-routing-no-router = पोर्ट { $port } पर किसी I2P राउटर ने जवाब नहीं दिया।
+routing-no-router = पोर्ट { $port } पर कोई I2P राउटर नहीं मिला।
 routing-switch-i2p-ask = I2P पर स्विच करें?
 routing-switch-i2p-text = { $reason } फिर भी स्विच करें?
 routing-switch = स्विच करें
-routing-keep-realtime-ask = अपना मिनी ऐप सेशन रखें?
-routing-keep-realtime-text = यह { $network } के बाहर सीधे कनेक्ट होता है।
-routing-keep-realtime-end = सब कुछ { $network } पर रखने के लिए इसे खत्म करें।
-routing-keep = रखें
+routing-keep-realtime-ask = मिनी ऐप का सेशन चालू रखें?
+routing-keep-realtime-text = यह सीधे कनेक्ट होता है, { $network } से होकर नहीं।
+routing-keep-realtime-end = सब कुछ { $network } से ही भेजना हो, तो इसे खत्म करें।
+routing-keep = चालू रखें
 routing-end = खत्म करें
-routing-bridges-add-apply = ब्रिज लाइनें जोड़ें, फिर लागू करें।
-routing-bridges-add-save = ब्रिज लाइनें जोड़ें, फिर सेव करें।
-routing-bridges-enabling = ब्रिज चालू हो रहे हैं, फिर कनेक्ट हो रहा है…
-routing-bridges-disabling = ब्रिज बंद हो रहे हैं, फिर कनेक्ट हो रहा है…
-routing-bridges-applying = लागू हो रहा है और फिर कनेक्ट हो रहा है…
+routing-bridges-add-apply = ब्रिज की लाइनें जोड़ें, फिर “लागू करके फिर कनेक्ट करें” दबाएँ।
+routing-bridges-add-save = ब्रिज की लाइनें जोड़ें, फिर “सेव करें” दबाएँ।
+routing-bridges-enabling = ब्रिज चालू करके फिर कनेक्ट कर रहे हैं…
+routing-bridges-disabling = ब्रिज बंद करके फिर कनेक्ट कर रहे हैं…
+routing-bridges-applying = लागू करके फिर कनेक्ट कर रहे हैं…
 routing-bridges-saving = सेव हो रहा है…
-routing-bridges-enabled = ब्रिज चालू हुए। Tor फिर कनेक्ट हो गया।
-routing-bridges-disabled = ब्रिज बंद हुए। Tor सीधे फिर कनेक्ट हो गया।
-routing-bridges-on = ब्रिज चालू। Tor उनसे होकर कनेक्ट होगा।
-routing-bridges-off = ब्रिज बंद। Tor सीधे कनेक्ट होगा।
-routing-bridges-saved = ब्रिज सेव हुए। Tor उनका इस्तेमाल करेगा।
-routing-bridges-applied = ब्रिज लागू हुए। Tor फिर कनेक्ट हो गया।
-routing-port-range = 1 से 65535 के बीच का पोर्ट डालें।
+routing-bridges-enabled = ब्रिज चालू हो गए। Tor फिर कनेक्ट हो गया।
+routing-bridges-disabled = ब्रिज बंद हो गए। Tor अब सीधे कनेक्ट है।
+routing-bridges-on = ब्रिज चालू हैं। Tor इन्हीं से कनेक्ट होगा।
+routing-bridges-off = ब्रिज बंद हैं। Tor सीधे कनेक्ट होगा।
+routing-bridges-saved = ब्रिज सेव हो गए। Tor इन्हें इस्तेमाल करेगा।
+routing-bridges-applied = ब्रिज लागू हो गए। Tor फिर कनेक्ट हो गया।
+routing-port-range = 1 से 65535 के बीच कोई पोर्ट डालें।
 
 ## Why a network change was refused
 
-routing-pref-not-loaded = नेटवर्क की पसंद लोड नहीं हुई है।
-routing-change-before-login = नेटवर्क यहाँ सिर्फ़ साइन इन से पहले बदला जा सकता है।
-routing-finish-signer = पहले साइनर कनेक्शन पूरा करें या रद्द करें।
+routing-pref-not-loaded = नेटवर्क सेटिंग अभी लोड नहीं हुई है।
+routing-change-before-login = यहाँ नेटवर्क सिर्फ़ साइन इन से पहले बदला जा सकता है।
+routing-finish-signer = पहले साइनर से कनेक्ट होना पूरा करें या रद्द करें।
 routing-end-call = नेटवर्क बदलने के लिए कॉल खत्म करें।
-routing-save-failed = नेटवर्क का चुनाव सेव नहीं हो सका। यह Vector के रीस्टार्ट होने तक लागू रहेगा।
-routing-alias-needs-network = इस पते को जाँचने के लिए Tor या I2P इस्तेमाल करें।
-routing-alias-own-relays = Vector इन्हें सिर्फ़ आपके अपने रिले के लिए देखता है।
-routing-tor-before-login = Tor यहाँ सिर्फ़ साइन इन से पहले चालू किया जा सकता है।
-routing-circuit-timeout = सर्किट बनाने/पढ़ने में समय खत्म हो गया (20s)
+routing-save-failed = आपका चुना नेटवर्क सेव नहीं हो सका। Vector रीस्टार्ट होने तक यही चलेगा।
+routing-alias-needs-network = यह पता जाँचने के लिए Tor या I2P चालू करें।
+routing-alias-own-relays = Vector ये पते सिर्फ़ आपके अपने रिले के लिए खोजता है।
+routing-tor-before-login = यहाँ Tor सिर्फ़ साइन इन से पहले चालू या बंद किया जा सकता है।
+routing-circuit-timeout = सर्किट की जानकारी 20 सेकंड में नहीं मिली

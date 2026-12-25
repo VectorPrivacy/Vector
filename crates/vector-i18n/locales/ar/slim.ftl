@@ -15,15 +15,15 @@ slim-communities-empty = المجتمعات التي تنضم إليها تظه�
 slim-invite = دعوة
 slim-moderate = إشراف
 slim-raid-flagged = { $count ->
-    [zero] لا حسابات مُبلَّغ عنها كهجوم منسّق
-    [one] حساب واحد مُبلَّغ عنه كهجوم منسّق
-    [two] حسابان مُبلَّغ عنهما كهجوم منسّق
-    [few] { $count } حسابات مُبلَّغ عنها كهجوم منسّق
-    [many] { $count } حسابًا مُبلَّغًا عنها كهجوم منسّق
-   *[other] { $count } حساب مُبلَّغ عنها كهجوم منسّق
+    [zero] لا حسابات مرصودة كهجوم منسّق
+    [one] رُصد حساب واحد كهجوم منسّق
+    [two] رُصد حسابان كهجوم منسّق
+    [few] رُصدت { $count } حسابات كهجوم منسّق
+    [many] رُصد { $count } حسابًا كهجوم منسّق
+   *[other] رُصد { $count } حساب كهجوم منسّق
 }
 slim-leave = مغادرة
 slim-muted = مكتوم
-slim-notify = إشعار
-slim-settings-danger = إجراءات لا رجعة فيها
-slim-settings-update-pending = تحديث قيد الانتظار
+slim-notify = الإشعارات
+slim-settings-danger = إجراءات لا يمكن التراجع عنها
+slim-settings-update-pending = بانتظار التحديث

@@ -15,5 +15,6 @@ daterange-pick-end = Şimdi son günü seç
 daterange-month = { $month } { $year }
 daterange-span = { $from } – { $to }
 daterange-day-hover = { $date }: { $count ->
+    [one] { $count } mesaj
    *[other] { $count } mesaj
 }

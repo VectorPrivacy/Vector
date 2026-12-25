@@ -31,6 +31,7 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count }일 전
 }
+time-ago-weeks = { $count }주 전
 time-ago-months = { $count ->
    *[other] { $count }개월 전
 }
@@ -46,11 +47,11 @@ time-date-at-zone = { $date } { $time } { $zone }
 ## The time picker in the composer
 
 time-picker-title = 시간
-time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25”, “in 2 hours”처럼 입력해 보세요
+time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25”, “in 2 hours”처럼 영어로 입력해 보세요
 time-style-countdown = 카운트다운
 time-style-since = 경과 시간
 time-style-time = 시간
 time-style-date = 날짜
 time-style-date-time = 날짜 및 시간
-time-suggest-countdown = 카운트다운으로 만들기: { $when }
-time-suggest-local = 모두의 시간대로 보여주기: { $when }
+time-suggest-countdown = 카운트다운으로 보내기: { $when }
+time-suggest-local = 보는 사람의 시간대로 표시: { $when }

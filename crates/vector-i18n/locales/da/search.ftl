@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 search-placeholder = Søg i beskeder
 search-placeholder-in = Søg i { $chat }
 search-placeholder-everything = Søg i chats og beskeder
@@ -17,7 +18,7 @@ search-close = Luk søgning
 
 search-opt-from = Fra en person
 search-opt-mentions = Nævner en person
-search-opt-has = Har et link, billede, video, lyd eller fil
+search-opt-has = Har et link, et billede, en video, lyd eller en fil
 search-opt-in = I en chat eller kanal
 search-opt-before = Før en dato
 search-opt-after = Efter en dato

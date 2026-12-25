@@ -27,7 +27,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensagem bloqueada
 hidden-unauthorized = Autor não autorizado
-hidden-no-send = Publicada onde não pode enviar
+hidden-no-send = Publicada onde não tem permissão para escrever
 hidden-timed-out = Enviada durante uma suspensão
 hidden-blocked-run = { $count ->
     [0] { $count } mensagens bloqueadas
@@ -60,6 +60,14 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> modificou as mensagens fixadas
     [many] <b>{ $name }</b> modificou as mensagens fixadas { $count } de vezes
    *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
+}
+system-hide-title = { $count ->
+    [one] Ocultar esta mensagem do sistema?
+   *[other] Ocultar estas { $count } mensagens do sistema?
+}
+system-hide-text = { $count ->
+    [one] Oculta para sempre esta mensagem do sistema a toda a comunidade. Não é possível anular.
+   *[other] Oculta para sempre estas mensagens do sistema a toda a comunidade. Não é possível anular.
 }
 system-timer-set = <b>{ $name }</b> definiu o Temporizador de autodestruição para { $duration }
 system-timer-off = <b>{ $name }</b> desativou o Temporizador de autodestruição
@@ -105,7 +113,7 @@ unread-jump-unreachable = Não foi possível chegar à primeira mensagem não li
 ## A custom emoji that didn't load, on clicking it
 
 emoji-unavailable-title = Emoji indisponível
-emoji-unavailable-text = Não foi possível carregar este emoji (o anfitrião pode estar offline ou o ficheiro foi removido).
+emoji-unavailable-text = Não foi possível carregar este emoji (o servidor pode estar offline ou o ficheiro foi removido).
 emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
 
 ## Blocking and unblocking: the toast once it's done
@@ -116,12 +124,14 @@ unblock-user-title = Desbloquear utilizador
 unblock-user-text = Tem a certeza de que quer desbloquear { $name }?
 request-accept-failed = Falha ao aceitar
 wallpaper-remove-failed = Papel de parede não removido
+self-destruct-share-failed = O Temporizador de autodestruição não mudou
+self-destruct-unshared = A mensagem mais recente de { $name } não está definida para desaparecer. A aplicação dessa pessoa pode ainda não partilhar o temporizador.
 wallpaper-processing = A processar imagem...
 wallpaper-bad-image = Não foi possível usar essa imagem
 wallpaper-edit-mode = O modo de edição está ativado.
 wallpaper-static-title = Apenas papéis de parede estáticos
 wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usámos o primeiro fotograma da sua imagem.
-wallpaper-hidden-title = Papel de parede de fundo
+wallpaper-hidden-title = Papel de parede
 wallpaper-hidden-text = O seu papel de parede está definido. Para o poder ver, ative <b>Definições → Ecrã → Papel de parede de fundo</b>.
 wallpaper-not-sent = Papel de parede não enviado
 
@@ -184,9 +194,9 @@ chat-timeline = Mensagens
 day-divider = <b>{ $day }</b>, { $time }
 history-loading = A carregar mensagens mais antigas…
 history-failed = Não foi possível carregar mensagens mais antigas
-history-retry = Repetir
+history-retry = Tentar novamente
 chat-unread-divider = Nova
-chat-start-channel-title = Bem-vindo a #{ $name }
+chat-start-channel-title = Boas-vindas a #{ $name }
 chat-start-channel = Este é o início do canal.
 chat-start-channel-alone = Este é mesmo o início do canal, diga olá! 👋
 chat-start-limited = Este é o início do seu histórico.
@@ -227,7 +237,7 @@ react-details = Clique com o botão direito para ver detalhes
 
 ## The button back to the newest message
 
-jump-present = Ir para o fim
+jump-present = Ir para a última mensagem
 jump-new = { $count ->
     [0] { $count } novas mensagens
     [one] { $count } nova mensagem

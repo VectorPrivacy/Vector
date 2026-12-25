@@ -173,7 +173,7 @@ pub(super) fn absorb_wraps(cid_hex: &str, id: &[u8; 32], pk: PublicKey, wraps: &
     for (w, opened) in fit.iter().zip(opens(&fit)) {
         let at = w.created_at.as_secs();
         if opened {
-            let body = w.as_json().into_bytes();
+            let body = crate::db::compact::pack_wrap(w);
             if bodies >= max_bodies || bytes + body.len() > max_bytes {
                 out.full = true;
                 continue;
@@ -197,17 +197,14 @@ pub(super) fn absorb_wraps(cid_hex: &str, id: &[u8; 32], pk: PublicKey, wraps: &
 }
 
 /// The next `limit` wraps of view `id` below `below` (a wrap's timestamp and id), newest first.
-/// A body that reads as JSON and not as its event is forgotten, so a sync fetches it again. One
+/// A body that reads and is not its event is forgotten, so a sync fetches it again. One
 /// that did not decrypt is an error and stays: the key at hand is not the one it was sealed under.
 pub(super) fn held_page(cid_hex: &str, id: &[u8; 32], below: Option<(u64, EventId)>, limit: usize) -> Result<Vec<Event>, String> {
     swapped_out()?;
     let rows = crate::db::community::control_wrap_page(cid_hex, id, below.map(|(at, id)| (at, id.to_bytes())), limit)?;
     let mut out = Vec::with_capacity(rows.len());
     for (wrap_id, _, body) in rows {
-        if body.first() != Some(&b'{') {
-            return Err("a wrap held did not decrypt".into());
-        }
-        match std::str::from_utf8(&body).ok().and_then(|json| crate::event_json::event(json).ok()).filter(|e| e.id.as_bytes() == &wrap_id) {
+        match crate::db::compact::unpack_wrap(&body)?.filter(|e| e.id.as_bytes() == &wrap_id) {
             Some(event) => out.push(event),
             None => forget_wrap(cid_hex, id, &EventId::from_byte_array(wrap_id)),
         }

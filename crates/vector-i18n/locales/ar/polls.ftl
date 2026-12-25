@@ -19,7 +19,7 @@ poll-days = { $days ->
    *[other] { $days } يوم
 }
 poll-no-end = بلا نهاية
-poll-visible-note = يمكن للأعضاء رؤية من صوّت لماذا.
+poll-visible-note = يمكن للأعضاء رؤية تصويت كل شخص.
 poll-post = نشر الاستطلاع
 poll-posting = جارٍ النشر...
 poll-needs-two = يحتاج الاستطلاع إلى سؤال وإجابتين على الأقل.
@@ -41,7 +41,7 @@ poll-ended = انتهى
 poll-ends-in = ينتهي خلال { $span }
 poll-select-one = اختر إجابة واحدة
 poll-select-many = اختر إجابة واحدة أو أكثر
-poll-already-voted = لقد صوّتت بالفعل في هذا الاستطلاع
+poll-already-voted = صوّتّ بالفعل في هذا الاستطلاع
 poll-closed = انتهى هذا الاستطلاع
 poll-pick-first = اختر إجابة أولًا
 poll-vote-denied = لا يمكنك التصويت في هذه القناة

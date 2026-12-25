@@ -41,4 +41,4 @@ poll-already-voted = Já votou nesta sondagem
 poll-closed = Esta sondagem terminou
 poll-pick-first = Escolha primeiro uma resposta
 poll-vote-denied = Não pode votar neste canal
-poll-missing = Essa sondagem já não está aqui
+poll-missing = Essa sondagem já não existe

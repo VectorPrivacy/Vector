@@ -9,6 +9,7 @@ dialog-close = Tanca
 dialog-open = Obre
 dialog-rename = Canvia el nom
 dialog-save = Desa
+dialog-shift-skip = Consell: mantén premuda la tecla Maj en fer clic per saltar-te aquesta confirmació.
 
 ## Barra de títol
 
@@ -87,7 +88,7 @@ countdown-hours = { $hours }h { $minutes }min
 ## Menú principal
 
 main-menu-pin = Fixa al menú principal
-main-menu-unpin = Deixa de fixar
+main-menu-unpin = Desfixa
 
 ## Nombres
 
@@ -106,5 +107,8 @@ community-unnamed = Comunitat
 picker-filter-images = Imatges
 picker-filter-image = Imatge
 picker-filter-audio = Fitxers d’àudio
+picker-filter-program = Programes
 a11y-web-enable = Activa la compatibilitat amb lectors de pantalla
 picker-filter-files = Fitxers
+select-search = Cerca
+select-no-match = Cap resultat

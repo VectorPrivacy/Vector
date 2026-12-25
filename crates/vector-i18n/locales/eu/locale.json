@@ -1,0 +1,15 @@
+{
+  "decimal": ",",
+  "group": ".",
+  "list_last": " eta ",
+  "list_pair": " eta ",
+  "dates": {
+    "months": ["urtarrila", "otsaila", "martxoa", "apirila", "maiatza", "ekaina", "uztaila", "abuztua", "iraila", "urria", "azaroa", "abendua"],
+    "months_short": ["urt.", "ots.", "mar.", "api.", "mai.", "eka.", "uzt.", "abu.", "ira.", "urr.", "aza.", "abe."],
+    "weekdays": ["igandea", "astelehena", "asteartea", "asteazkena", "osteguna", "ostirala", "larunbata"],
+    "weekdays_short": ["ig.", "al.", "ar.", "az.", "og.", "or.", "lr."],
+    "am_pm": ["AM", "PM"],
+    "patterns": ["y/M/d", "y/MM/dd", "y MMM d('a')", "y('e')'ko' MMMM'ren' d('a')", "y('e')'ko' MMMM'ren' d('a'), EEEE", "MMM d('a')", "MMM d('a'), E", "y MMM d('a'), E", "ccc"],
+    "date_time": "{0} ({1})"
+  }
+}

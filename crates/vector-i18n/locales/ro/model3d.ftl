@@ -8,7 +8,7 @@ model3d-view = Vezi în 3D
 
 model3d-reset = Resetează vederea
 
-model3d-show-in-folder = Arată în dosar
+model3d-show-in-folder = Arată în folder
 
 model3d-viewer-failed = Vizualizatorul 3D nu a putut fi încărcat.
 
@@ -28,6 +28,6 @@ model3d-mode-roam = Zbor liber
 
 model3d-roam-hint-keys = WASD sau săgeți pentru mișcare · Q și E pentru jos și sus · Trage ca să privești · Derulează ca să schimbi viteza · Ține Shift ca să mergi mai repede
 
-model3d-roam-hint-touch = Folosește joystickul ca să te miști · Trage ca să privești · Ciupește ca să înaintezi sau să te retragi
+model3d-roam-hint-touch = Folosește joystickul ca să te miști · Trage ca să privești · Apropie sau depărtează degetele ca să înaintezi sau să dai înapoi
 
 model3d-roam-speed = Viteză { $speed }×

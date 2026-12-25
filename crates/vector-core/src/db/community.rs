@@ -32,6 +32,16 @@ fn enc_key(k: &[u8; 32]) -> Result<Vec<u8>, String> { crate::crypto::maybe_encry
 fn dec_key(stored: &[u8]) -> Result<[u8; 32], String> { to_32(&crate::crypto::maybe_decrypt_blob(stored)) }
 fn enc_txt(s: &str) -> Result<String, String> { crate::crypto::maybe_encrypt_text(s) }
 fn dec_txt(s: &str) -> String { crate::crypto::maybe_decrypt_text(s) }
+/// Whether `stored` already holds `plain`, sealed as a write now would leave it. Every follow
+/// folds the same Control Plane again, and rewriting what is held costs the whole row.
+fn already_holds(stored: &str, plain: &str) -> bool {
+    // Compared, not sniffed: a plain 64-character key looks like ciphertext.
+    if crate::state::is_encryption_enabled_fast() {
+        stored != plain && dec_txt(stored) == plain
+    } else {
+        stored == plain
+    }
+}
 /// Encrypt an optional text field, preserving NULL.
 fn enc_txt_opt(s: &Option<String>) -> Result<Option<String>, String> {
     s.as_deref().map(enc_txt).transpose()
@@ -491,7 +501,7 @@ pub fn store_message_key(
     conn.execute(
         "INSERT OR REPLACE INTO community_message_keys
             (outer_event_id, message_id, ephemeral_secret, relays, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (pack(?1), pack(?2), ?3, pack(?4), ?5)",
         params![
             outer_event_id,
             message_id,
@@ -513,8 +523,8 @@ pub fn get_message_key(message_id: &str) -> Result<Option<(Keys, String, Vec<Str
     let conn = super::get_db_connection_guard_static()?;
     let row = conn
         .query_row(
-            "SELECT ephemeral_secret, outer_event_id, relays
-               FROM community_message_keys WHERE message_id = ?1",
+            "SELECT ephemeral_secret, unpack(outer_event_id), unpack(relays)
+               FROM community_message_keys WHERE message_id = pack(?1)",
             params![message_id],
             |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
         )
@@ -532,7 +542,7 @@ pub fn get_message_key(message_id: &str) -> Result<Option<(Keys, String, Vec<Str
 /// Whether the plane key of a wrap of `message_id` is kept.
 pub fn has_message_key(message_id: &str) -> Result<bool, String> {
     let conn = super::get_db_connection_guard_static()?;
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_message_keys WHERE message_id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_message_keys WHERE message_id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(params![message_id], |r| r.get(0)))
         .map_err(|e| format!("has message key: {e}"))
 }
@@ -541,7 +551,7 @@ pub fn has_message_key(message_id: &str) -> Result<bool, String> {
 pub fn delete_message_key(message_id: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "DELETE FROM community_message_keys WHERE message_id = ?1",
+        "DELETE FROM community_message_keys WHERE message_id = pack(?1)",
         params![message_id],
     )
     .map_err(|e| format!("remove message key: {e}"))?;
@@ -568,7 +578,7 @@ pub fn store_wrap_owner(message_id: &str, outer_event_id: &str, owner: &Keys, re
     let enc_relays = enc_txt(&relays_json)?;
     conn.execute(
         "INSERT OR REPLACE INTO community_wrap_owners (outer_event_id, message_id, owner_secret, relays, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (pack(?1), pack(?2), ?3, pack(?4), ?5)",
         params![outer_event_id, message_id, &enc_secret[..], enc_relays, now_secs()],
     )
     .map_err(|e| format!("store wrap owner: {e}"))?;
@@ -580,7 +590,7 @@ pub fn store_wrap_owner(message_id: &str, outer_event_id: &str, owner: &Keys, re
 pub fn wrap_owners(message_id: &str) -> Result<Vec<(Keys, String, Vec<String>)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare_cached("SELECT owner_secret, outer_event_id, relays FROM community_wrap_owners WHERE message_id = ?1")
+        .prepare_cached("SELECT owner_secret, unpack(outer_event_id), unpack(relays) FROM community_wrap_owners WHERE message_id = pack(?1)")
         .map_err(|e| format!("wrap owners: {e}"))?;
     let rows = stmt
         .query_map(params![message_id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
@@ -598,7 +608,7 @@ pub fn wrap_owners(message_id: &str) -> Result<Vec<(Keys, String, Vec<String>)>,
 /// Whether a wrap of `message_id` can be deleted by its owner from here.
 pub fn has_wrap_owner(message_id: &str) -> Result<bool, String> {
     let conn = super::get_db_connection_guard_static()?;
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_wrap_owners WHERE message_id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_wrap_owners WHERE message_id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(params![message_id], |r| r.get(0)))
         .map_err(|e| format!("has wrap owner: {e}"))
 }
@@ -606,7 +616,7 @@ pub fn has_wrap_owner(message_id: &str) -> Result<bool, String> {
 /// Drop the kept `p` keys of `message_id`'s wraps, once their deletions went out.
 pub fn forget_wrap_owners(message_id: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("DELETE FROM community_wrap_owners WHERE message_id = ?1", params![message_id])
+    conn.execute("DELETE FROM community_wrap_owners WHERE message_id = pack(?1)", params![message_id])
         .map_err(|e| format!("forget wrap owners: {e}"))?;
     Ok(())
 }
@@ -680,7 +690,7 @@ pub fn channel_events(channel_id: &str) -> Result<Vec<(String, bool)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT e.id, EXISTS(SELECT 1 FROM attachments a WHERE a.event_id = e.id)
+            "SELECT unpack(e.id), EXISTS(SELECT 1 FROM attachments a WHERE a.event_id = e.id)
                FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = ?1",
         )
         .map_err(|e| format!("channel events: {e}"))?;
@@ -1854,7 +1864,7 @@ pub fn community_policy_messages(community_id: &str, limit: usize) -> Result<Vec
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT id, npub, chat_id, created_at, content FROM events \
+            "SELECT unpack(id), npub, chat_id, created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -1943,7 +1953,7 @@ pub fn community_recent_texts(community_id: &str, limit: usize) -> Result<Vec<(S
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT npub, created_at, content FROM events \
+            "SELECT npub, created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -2064,44 +2074,55 @@ pub fn set_community_banlist(community_id: &str, banned_hex: &[String], at: i64)
         );
         return Ok(false);
     }
-    // The banlist lives in `community_bans`, not as a blob: SQL has to compare it
-    // against `events.npub` to drop a banned author's rows BEFORE `LIMIT`, and a
-    // filter applied after `LIMIT` returns short pages. Whole-set replace in one
-    // transaction — the fold hands us the complete list every time, so there is no
-    // partial state to reconcile and no second copy to drift.
-    let tx = conn.unchecked_transaction().map_err(|e| format!("banlist tx: {e}"))?;
-    tx.execute("DELETE FROM community_bans WHERE community_id = ?1", params![community_id])
-        .map_err(|e| format!("clear banlist: {e}"))?;
-    {
-        let mut ins = tx
-            .prepare("INSERT INTO community_bans (community_id, npub) VALUES (?1, ?2)")
-            .map_err(|e| format!("prepare banlist insert: {e}"))?;
-        // Stored as bech32, what `events.npub` holds, and sealed at rest: SQL is handed the
-        // opened list (see `banned_npubs_json`). An unparseable entry is kept verbatim and
-        // matches nothing. Sealed values never collide, so duplicates are dropped here.
-        let joinable: std::collections::BTreeSet<String> = banned_hex
-            .iter()
-            .map(|hex| {
-                PublicKey::from_hex(hex)
-                    .ok()
-                    .and_then(|pk| pk.to_bech32().ok())
-                    .unwrap_or_else(|| hex.clone())
-            })
-            .collect();
-        crate::crypto::seal_batch(|seal| {
-            for npub in &joinable {
-                ins.execute(params![community_id, seal.seal(npub)?])
-                    .map_err(|e| format!("insert ban: {e}"))?;
-            }
-            Ok::<_, String>(())
-        })?;
+    // Stored as bech32, what `events.npub` holds, and sealed at rest: SQL is handed the
+    // opened list (see `banned_npubs_json`). An unparseable entry is kept verbatim and
+    // matches nothing. Sealed values never collide, so duplicates are dropped here.
+    let joinable: std::collections::BTreeSet<String> = banned_hex
+        .iter()
+        .map(|hex| {
+            PublicKey::from_hex(hex)
+                .ok()
+                .and_then(|pk| pk.to_bech32().ok())
+                .unwrap_or_else(|| hex.clone())
+        })
+        .collect();
+    // The same list under the same edition, held as a write now would seal it: no write.
+    let held: Vec<String> = conn
+        .prepare("SELECT npub FROM community_bans WHERE community_id = ?1")
+        .and_then(|mut q| q.query_map(params![community_id], |r| r.get(0)).and_then(Iterator::collect))
+        .map_err(|e| format!("read banlist: {e}"))?;
+    let unchanged = current_at == Some(at)
+        && held.len() == joinable.len()
+        && held.iter().map(|n| dec_txt(n)).collect::<std::collections::BTreeSet<_>>() == joinable
+        && held.iter().all(|n| already_holds(n, &dec_txt(n)));
+    if !unchanged {
+        // The banlist lives in `community_bans`, not as a blob: SQL has to compare it
+        // against `events.npub` to drop a banned author's rows BEFORE `LIMIT`, and a
+        // filter applied after `LIMIT` returns short pages. Whole-set replace in one
+        // transaction — the fold hands us the complete list every time, so there is no
+        // partial state to reconcile and no second copy to drift.
+        let tx = conn.unchecked_transaction().map_err(|e| format!("banlist tx: {e}"))?;
+        tx.execute("DELETE FROM community_bans WHERE community_id = ?1", params![community_id])
+            .map_err(|e| format!("clear banlist: {e}"))?;
+        {
+            let mut ins = tx
+                .prepare("INSERT INTO community_bans (community_id, npub) VALUES (?1, ?2)")
+                .map_err(|e| format!("prepare banlist insert: {e}"))?;
+            crate::crypto::seal_batch(|seal| {
+                for npub in &joinable {
+                    ins.execute(params![community_id, seal.seal(npub)?])
+                        .map_err(|e| format!("insert ban: {e}"))?;
+                }
+                Ok::<_, String>(())
+            })?;
+        }
+        tx.execute(
+            "UPDATE communities SET banlist_at = ?1 WHERE community_id = ?2",
+            params![at, community_id],
+        )
+        .map_err(|e| format!("set banlist_at: {e}"))?;
+        tx.commit().map_err(|e| format!("commit banlist: {e}"))?;
     }
-    tx.execute(
-        "UPDATE communities SET banlist_at = ?1 WHERE community_id = ?2",
-        params![at, community_id],
-    )
-    .map_err(|e| format!("set banlist_at: {e}"))?;
-    tx.commit().map_err(|e| format!("commit banlist: {e}"))?;
     forget_console_verdict(community_id);
     // Write-through: the hot-path cache must not lag a fold — a stale ban would wrongly
     // vanish a now-unbanned author's messages (fail-closed).
@@ -2185,13 +2206,20 @@ pub fn set_community_roles(
 ) -> Result<(), String> {
     let _seal = crate::crypto::gate::sealing();
     forget_console_verdict(community_id);
-    let json = enc_txt(&serde_json::to_string(roles).map_err(|e| e.to_string())?)?;
+    let plain = serde_json::to_string(roles).map_err(|e| e.to_string())?;
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
-        "UPDATE communities SET roles = ?1, roles_at = ?2 WHERE community_id = ?3",
-        params![json, at, community_id],
-    )
-    .map_err(|e| format!("set roles: {e}"))?;
+    let held: Option<(Option<String>, Option<i64>)> = conn
+        .query_row("SELECT roles, roles_at FROM communities WHERE community_id = ?1", params![community_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(|e| format!("read roles: {e}"))?;
+    let unchanged = matches!(&held, Some((Some(stored), Some(held_at))) if *held_at == at && already_holds(stored, &plain));
+    if !unchanged {
+        conn.execute(
+            "UPDATE communities SET roles = ?1, roles_at = ?2 WHERE community_id = ?3",
+            params![enc_txt(&plain)?, at, community_id],
+        )
+        .map_err(|e| format!("set roles: {e}"))?;
+    }
     roster_cache().lock().unwrap_or_else(|e| e.into_inner()).moved(community_id);
     drop(conn);
     bump_membership_generation();
@@ -2822,6 +2850,9 @@ pub fn invite_link_set_creators(community_id: &str) -> Result<Vec<String>, Strin
 pub fn replace_invite_link_sets(community_id: &str, sets: &[InviteLinkSetRow]) -> Result<(), String> {
     let _seal = crate::crypto::gate::sealing();
     let mut conn = super::get_write_connection_guard_static()?;
+    if holds_invite_link_sets(&conn, community_id, sets)? {
+        return Ok(());
+    }
     let tx = conn.transaction().map_err(|e| format!("invite-link-sets tx: {e}"))?;
     tx.execute("DELETE FROM community_invite_link_sets WHERE community_id = ?1", params![community_id])
         .map_err(|e| format!("clear invite-link-sets: {e}"))?;
@@ -2841,6 +2872,35 @@ pub fn replace_invite_link_sets(community_id: &str, sets: &[InviteLinkSetRow]) -
     }
     tx.commit().map_err(|e| format!("commit invite-link-sets: {e}"))?;
     Ok(())
+}
+
+/// Whether the rows held for a Community are exactly `sets`, sealed as a write now would.
+fn holds_invite_link_sets(conn: &rusqlite::Connection, community_id: &str, sets: &[InviteLinkSetRow]) -> Result<bool, String> {
+    let mut stmt = conn
+        .prepare("SELECT creator, locators FROM community_invite_link_sets WHERE community_id = ?1")
+        .map_err(|e| format!("prepare invite-link-sets: {e}"))?;
+    let held: Vec<(String, String)> = stmt
+        .query_map(params![community_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .and_then(Iterator::collect)
+        .map_err(|e| format!("query invite-link-sets: {e}"))?;
+    let mut wanted = Vec::new();
+    for s in sets.iter().filter(|s| !s.locators.is_empty()) {
+        wanted.push((s.creator_hex.clone(), serde_json::to_string(&s.locators).map_err(|e| e.to_string())?));
+    }
+    if held.len() != wanted.len() {
+        return Ok(false);
+    }
+    let mut held: Vec<((String, String), bool)> = held
+        .iter()
+        .map(|(c, l)| {
+            let open = (dec_txt(c), dec_txt(l));
+            let as_now = already_holds(c, &open.0) && already_holds(l, &open.1);
+            (open, as_now)
+        })
+        .collect();
+    held.sort();
+    wanted.sort();
+    Ok(held.iter().all(|(_, as_now)| *as_now) && held.iter().map(|(row, _)| row).eq(wanted.iter()))
 }
 
 /// Every creator's active invite-link set for a Community (creator hex + locators). Empty for a Private
@@ -3833,6 +3893,58 @@ mod tests {
     }
 
     #[test]
+    fn a_follow_that_folds_what_is_held_writes_nothing() {
+        use crate::community::roles::CommunityRoles;
+        struct Vault;
+        impl Drop for Vault {
+            fn drop(&mut self) {
+                crate::state::ENCRYPTION_KEY.clear(&[]);
+                crate::state::set_encryption_enabled(false);
+            }
+        }
+        let (_tmp, _guard) = init_test_db();
+        let community = v2_fixture("Same", &["wss://r"]);
+        save_community_v2(&community).unwrap();
+        let cid = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+        let channel = "ab".repeat(32);
+        let changes = || -> i64 { crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap() };
+        let follow = |at: i64, banned: &str, pins: &str, locator: &str| {
+            set_community_roles(&cid, &CommunityRoles::default(), at).unwrap();
+            set_community_banlist(&cid, &[banned.repeat(32)], at).unwrap();
+            let pinned = set_community_pins(&cid, &channel, pins, at).unwrap();
+            replace_invite_link_sets(&cid, &[InviteLinkSetRow { creator_hex: "cd".repeat(32), locators: vec![locator.into()] }]).unwrap();
+            pinned
+        };
+        let wrote = |f: &dyn Fn() -> bool| {
+            let before = changes();
+            let pinned = f();
+            (changes() - before, pinned)
+        };
+        assert!(follow(1, "0a", r#"{"v":1}"#, "one"));
+        assert_eq!(wrote(&|| follow(1, "0a", r#"{"v":1}"#, "one")), (0, false));
+        let (rows, pinned) = wrote(&|| follow(2, "0b", r#"{"v":2}"#, "two"));
+        assert!(rows > 0 && pinned);
+
+        // A restart: what is compared is the row, not this process's memory.
+        let account = crate::db::get_current_account().unwrap();
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        crate::db::set_current_account(account.clone()).unwrap();
+        crate::db::init_database(&account).unwrap();
+        assert_eq!(wrote(&|| follow(2, "0b", r#"{"v":2}"#, "two")), (0, false));
+        assert_eq!(get_community_roles_at(&cid).unwrap(), 2);
+        assert_eq!(get_community_banlist(&cid).unwrap(), vec!["0b".repeat(32)]);
+        assert_eq!(get_invite_link_sets(&cid).unwrap()[0].locators, vec!["two".to_string()]);
+
+        // Rows left unsealed under Local Encryption are rewritten sealed, once.
+        let _vault = Vault;
+        crate::state::ENCRYPTION_KEY.set([7; 32], &[]);
+        crate::state::set_encryption_enabled(true);
+        assert!(wrote(&|| follow(2, "0b", r#"{"v":2}"#, "two")).0 > 0);
+        assert_eq!(wrote(&|| follow(2, "0b", r#"{"v":2}"#, "two")), (0, false));
+    }
+
+    #[test]
     fn a_channel_holds_its_newest_dated_wraps_up_to_the_cap() {
         let (_tmp, _guard) = init_test_db();
         let (cid, ch) = ("c".repeat(64), "d".repeat(64));
@@ -4382,7 +4494,7 @@ mod tests {
         let cid = encrypted_community_with_messages(5);
         let stored: String = crate::db::get_db_connection_guard_static()
             .unwrap()
-            .query_row("SELECT content FROM events WHERE content != '' LIMIT 1", [], |r| r.get(0))
+            .query_row("SELECT unpack(content) FROM events WHERE content != '' LIMIT 1", [], |r| r.get(0))
             .unwrap();
         assert!(crate::crypto::looks_encrypted(&stored), "the rows read back are sealed on disk");
         let window = community_policy_messages(&cid, 100).unwrap();
@@ -5761,7 +5873,7 @@ mod tests {
             assert_eq!(crate::crypto::decrypt_with_key(&pkey, &key).unwrap(), "nsec1crashaccount", "{npub}: the stored key opens");
             assert_eq!(get_community_pins(&cid, &ch).unwrap().map(|p| p.0).as_deref(), Some(r#"{"pins":["kept"]}"#));
             let conn = crate::db::get_db_connection_guard_static().unwrap();
-            let mut stmt = conn.prepare("SELECT content FROM events WHERE chat_id = ?1").unwrap();
+            let mut stmt = conn.prepare("SELECT unpack(content) FROM events WHERE chat_id = ?1").unwrap();
             let unopened = stmt
                 .query_map([chat], |r| r.get::<_, String>(0)).unwrap()
                 .flatten()
@@ -6217,7 +6329,7 @@ mod tests {
         assert_eq!(before.6.as_deref(), Some("still sending"));
         assert_eq!(before.7, (vec![banned.to_hex()], vec!["d8".repeat(32)], 1, Some(1)), "the banned author stays hidden");
         let sealed: (String, String, String) = crate::db::get_db_connection_guard_static().unwrap().query_row(
-            "SELECT a.name || e.preview_metadata || e.content, w.rumor_json, a.key FROM attachments a, events e, nip17_wrap_keys w
+            "SELECT unpack(a.name) || unpack(e.preview_metadata) || unpack(e.content), w.rumor_json, unpack(a.key) FROM attachments a, events e, nip17_wrap_keys w
              WHERE e.id = a.event_id AND w.pending_id = 'pending-1'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         ).unwrap();
         for plain in ["passport", "A title", "the message itself"] {
@@ -6262,7 +6374,7 @@ mod tests {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             for (id, kind, content) in [("e5", 15, "old caption"), ("f6", 14, hexish.as_str())] {
                 conn.execute(
-                    "INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (?1, ?2, ?3, ?4, 1, 1)",
+                    "INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (pack(?1), ?2, ?3, pack(?4), 1, 1)",
                     rusqlite::params![id.repeat(32), kind, legacy_chat, content],
                 ).unwrap();
             }
@@ -6277,7 +6389,7 @@ mod tests {
         assert_eq!((read(), flag().as_deref()), (before.clone(), Some("8")));
         let stored = |id: &str| -> String {
             crate::db::get_db_connection_guard_static().unwrap()
-                .query_row("SELECT content FROM events WHERE id = ?1", [id.repeat(32)], |r| r.get(0)).unwrap()
+                .query_row("SELECT unpack(content) FROM events WHERE id = pack(?1)", [id.repeat(32)], |r| r.get(0)).unwrap()
         };
         assert!(stored("e5") != "old caption" && stored("f6") != hexish, "the backfill seals legacy plaintext messages");
         let legacy = rt.block_on(crate::db::events::get_message_views(legacy_chat, 10, 0)).unwrap();
@@ -6304,8 +6416,15 @@ mod tests {
 /// fork's converged winner must be adoptable. Returns whether a row changed.
 pub fn set_community_pins(community_id: &str, channel_id: &str, content: &str, version: i64) -> Result<bool, String> {
     let _seal = crate::crypto::gate::sealing();
-    let enc = enc_txt(content)?;
     let conn = super::get_write_connection_guard_static()?;
+    let held: Option<(String, i64)> = conn
+        .query_row("SELECT content, version FROM community_pins WHERE community_id = ?1 AND channel_id = ?2", params![community_id, channel_id], |r| Ok((r.get(0)?, r.get(1)?)))
+        .optional()
+        .map_err(|e| format!("read pins: {e}"))?;
+    if held.is_some_and(|(stored, v)| v == version && already_holds(&stored, content)) {
+        return Ok(false);
+    }
+    let enc = enc_txt(content)?;
     let changed = conn
         .execute(
             "INSERT INTO community_pins (community_id, channel_id, content, version) VALUES (?1, ?2, ?3, ?4)
@@ -6900,7 +7019,7 @@ pub fn hold_wrap(community_id: &str, channel_id: &str, wrap_id: &str, wrap: &str
     }
     for id in &evicted {
         conn.execute("DELETE FROM community_held_wraps WHERE wrap_id = ?1", params![id]).map_err(|e| format!("trim held wraps: {e}"))?;
-        conn.execute("DELETE FROM events WHERE wrapper_event_id = ?1 AND instr(tags, '[\"unauthorized\"]') > 0", params![id]).map_err(|e| format!("trim held copy: {e}"))?;
+        conn.execute("DELETE FROM events WHERE wrapper_event_id = pack(?1) AND instr(tags, '[\"unauthorized\"]') > 0", params![id]).map_err(|e| format!("trim held copy: {e}"))?;
     }
     Ok(!evicted.iter().any(|id| *id == wrap_id))
 }

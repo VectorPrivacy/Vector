@@ -26,6 +26,10 @@ command-coinflip = Jogue uma moeda: cara ou coroa
 command-coinflip-heads = 🪙 Cara ou coroa: **Cara**
 # Sent into the chat. ** makes the result bold.
 command-coinflip-tails = 🪙 Cara ou coroa: **Coroa**
+command-translate = Traduza sua mensagem e edite antes de enviar
+command-translate-language = Um idioma ou o código dele, como “ja” ou “alemão”
+command-translate-text = O que traduzir
+command-translate-unknown = /translate: o Vector não traduz para “{ $language }”
 
 ## When a command's arguments don't fit.
 
@@ -36,7 +40,7 @@ command-arg-whole-number = "{ $name }" deve ser um número inteiro
 # $name is the argument.
 command-arg-number = "{ $name }" deve ser um número
 # $name is the argument.
-command-arg-bool = "{ $name }" deve ser verdadeiro ou falso
+command-arg-bool = "{ $name }" deve ser true ou false
 # $name is the argument.
 command-arg-user = "{ $name }" deve ser um usuário (npub)
 # $name is the argument and $choices lists what it can be.
@@ -58,7 +62,7 @@ command-loading-bots = { $count ->
    *[other] Carregando { $count } bots…
 }
 command-finding-bots = Procurando bots…
-command-recent = Usados Recentemente
-command-checking-updates = Verificando Atualizações
+command-recent = Usados recentemente
+command-checking-updates = Verificando atualizações
 # The strip above the composer while a command's form is open.
 command-using = Usando <b>{ $command }</b> com <bot>{ $bot }</bot>

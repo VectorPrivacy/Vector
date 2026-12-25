@@ -2,4 +2,4 @@
 
 qrscan-camera-unavailable = कॅमेरा उपलब्ध नाही
 qrscan-not-vector = हा Vector QR कोड नाही
-qrscan-point = Vector QR कोडकडे कॅमेरा न्या
+qrscan-point = Vector QR कोडवर कॅमेरा धरा

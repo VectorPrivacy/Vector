@@ -1,3 +1,4 @@
+### da: machine-drafted, awaiting review by native speakers.
 composer-attach-poll = Afstemning
 
 poll-create = Opret afstemning
@@ -14,7 +15,7 @@ poll-days = { $days ->
     [one] { $days } dag
    *[other] { $days } dage
 }
-poll-no-end = Ingen slutning
+poll-no-end = Ingen slutdato
 poll-visible-note = Medlemmer kan se, hvem der stemte på hvad.
 poll-post = Send afstemning
 poll-posting = Sender...
@@ -39,4 +40,4 @@ poll-already-voted = Du har allerede stemt i denne afstemning
 poll-closed = Denne afstemning er afsluttet
 poll-pick-first = Vælg først et svar
 poll-vote-denied = Du kan ikke stemme i denne kanal
-poll-missing = Den afstemning er der ikke mere
+poll-missing = Afstemningen findes ikke længere her

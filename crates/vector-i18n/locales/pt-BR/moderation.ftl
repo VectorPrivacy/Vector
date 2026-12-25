@@ -7,11 +7,11 @@ moderation-title = Moderação
 # Stands in for a community with no name
 moderation-unnamed = Comunidade
 # $epoch is the community's key generation, a number.
-moderation-epoch = Época { $epoch }
+moderation-epoch = Versão das chaves { $epoch }
 moderation-close = Fechar
 moderation-tab-members = Membros
 moderation-tab-policies = Políticas
-moderation-search = Buscar membros...
+moderation-search = Pesquisar membros...
 
 ## Lengths of time, written short: 5s, 3m, 2h, 4d, 1.5y
 
@@ -38,8 +38,8 @@ moderation-raid = { $count ->
 # $count is how many accounts posted the same thing, $sample the start of what they posted.
 moderation-raid-cohort = { $count } postaram “{ $sample }”.
 # $count is how many joined, $span how close together, such as 3m.
-moderation-raid-burst = { $count } entraram com { $span } de diferença entre si.
-moderation-raid-unticked = Elas começam desmarcadas, então são as que serão removidas.
+moderation-raid-burst = { $count } entraram com menos de { $span } de diferença.
+moderation-raid-unticked = Aparecem desmarcadas: são as contas que serão removidas.
 moderation-publishing = Publicando. Deixe isto aberto até terminar.
 
 ## Counts across the top, shown in capitals
@@ -52,9 +52,9 @@ moderation-stat-flagged = Sinalizados
 ## The member list
 
 moderation-filter-all = Todos
-moderation-filter-removing = Removendo
-moderation-filter-staying = Ficando
-moderation-kept-note = Todos são mantidos por padrão. Desmarque alguém para cortá-lo na próxima rotação.
+moderation-filter-removing = Saem
+moderation-filter-staying = Ficam
+moderation-kept-note = Por padrão, todos ficam. Desmarque alguém para que perca o acesso na próxima troca de chaves.
 moderation-no-match = Nenhum membro corresponde.
 # A member's protection, when the reason isn't given
 moderation-protected = Protegido
@@ -63,7 +63,7 @@ moderation-badge-owner = Dono
 moderation-badge-you = Você
 moderation-badge-staff = Equipe
 moderation-badge-regular = Frequente
-moderation-badge-check = Verificar
+moderation-badge-check = A verificar
 # How long a member has been here. $age is short, such as 3d. The <b> part is emphasised.
 moderation-meta-here = aqui há <b>{ $age }</b>
 moderation-meta-age-unknown = tempo desconhecido
@@ -81,9 +81,9 @@ moderation-meta-via = via { $label }
 ## The footer
 
 # $count is how many members stay. The <b> part is emphasised.
-moderation-staying = <b>{ $count }</b> ficando
+moderation-staying = <b>{ $count }</b> ficam
 # $count is how many members are being removed. The <b> part is emphasised.
-moderation-removing = <b>{ $count }</b> removendo
+moderation-removing = <b>{ $count }</b> saem
 # How full the banlist is. $count is how many are banned, $max the most it holds.
 moderation-banlist = lista de banidos { $count }/{ $max }
 # $count is how many live invite links there are.
@@ -94,16 +94,15 @@ moderation-revoke = { $count ->
 }
 moderation-no-invites = Nenhum link de convite
 # $count is how many members are being removed.
-moderation-remove-rotate = Remover { $count } e rotacionar
-moderation-rotate = Rotacionar chaves
+moderation-remove-rotate = Remover { $count } e trocar chaves
+moderation-rotate = Trocar chaves
 # $count is how many members are being banned.
-moderation-ban-rotate-count = Banir { $count } e rotacionar
-moderation-ban-rotate = Banir e rotacionar
+moderation-ban-rotate-count = Banir { $count } e trocar chaves
+moderation-ban-rotate = Banir e trocar chaves
 # $max is the most the banlist holds, $room how many places are left.
 moderation-banlist-full = { $room ->
-    [one] A lista de banidos comporta { $max }; só { $room } vaga está livre. Rotacione em vez disso: não tem limite.
-    [many] A lista de banidos comporta { $max }; só { $room } de vagas estão livres. Rotacione em vez disso: não tem limite.
-   *[other] A lista de banidos comporta { $max }; só { $room } vagas estão livres. Rotacione em vez disso: não tem limite.
+    [one] Na lista de banidos cabem { $max } e só resta { $room } vaga. Melhor trocar as chaves: aí não tem limite.
+   *[other] Na lista de banidos cabem { $max } e só restam { $room } vagas. Melhor trocar as chaves: aí não tem limite.
 }
 
 ## Confirming an action
@@ -111,33 +110,29 @@ moderation-banlist-full = { $room ->
 moderation-revoke-title = Revogar todos os links de convite
 # $count is how many public invite links there are.
 moderation-revoke-text = { $count ->
-    [one] Desativar o link de convite público? Quem o tiver não poderá mais entrar. Os membros atuais não são afetados.
-    [many] Desativar todos os { $count } links de convite públicos? Quem tiver um deles não poderá mais entrar. Os membros atuais não são afetados.
-   *[other] Desativar todos os { $count } links de convite públicos? Quem tiver um deles não poderá mais entrar. Os membros atuais não são afetados.
+    [one] Revogar o link público de convite? Quem o tiver não poderá mais entrar. Nada muda para os membros atuais.
+   *[other] Revogar os { $count } links públicos de convite? Quem tiver um deles não poderá mais entrar. Nada muda para os membros atuais.
 }
-moderation-remove-title = Remover membros e rotacionar
+moderation-remove-title = Remover membros e trocar chaves
 # $count is how many members are removed, $kept how many remain.
 moderation-remove-text = { $count ->
-    [one] Remover { $count } membro da comunidade e depois criar uma nova época que só os { $kept } restantes conseguem acompanhar. Ele sai da lista de membros de todos e perde o acesso, sem ser banido.
-    [many] Remover { $count } de membros da comunidade e depois criar uma nova época que só os { $kept } restantes conseguem acompanhar. Eles saem da lista de membros de todos e perdem o acesso, sem serem banidos.
-   *[other] Remover { $count } membros da comunidade e depois criar uma nova época que só os { $kept } restantes conseguem acompanhar. Eles saem da lista de membros de todos e perdem o acesso, sem serem banidos.
+    [one] { $count } membro sai da comunidade e as chaves são trocadas, para que só as { $kept } pessoas restantes continuem lendo. Ele some da lista de membros e perde o acesso, mas não fica banido.
+   *[other] { $count } membros saem da comunidade e as chaves são trocadas, para que só as { $kept } pessoas restantes continuem lendo. Eles somem da lista de membros e perdem o acesso, mas não ficam banidos.
 }
 # $count is how many members are removed.
-moderation-remove-slow = Isso publica uma remoção por membro, então { $count } vai demorar um pouco.
-moderation-rotate-title = Rotacionar chaves
-moderation-rotate-text = Cria uma nova época para todos que estão na comunidade agora. Use quando um link de convite vazou mas os membros são todos legítimos.
+moderation-remove-slow = É preciso publicar uma remoção por membro, então com { $count } vai demorar um pouco.
+moderation-rotate-title = Trocar chaves
+moderation-rotate-text = Troca as chaves para todos os membros atuais. Use se um link de convite vazou, mas todos os membros são de confiança.
 # $count is how many invite links still work.
 moderation-links-live = { $count ->
-    [one] 1 link de convite ainda está ativo. Quem o tiver pode entrar de novo logo após isto. Revogue-o primeiro.
-    [many] { $count } de links de convite ainda estão ativos. Quem tiver um deles pode entrar de novo logo após isto. Revogue-os primeiro.
-   *[other] { $count } links de convite ainda estão ativos. Quem tiver um deles pode entrar de novo logo após isto. Revogue-os primeiro.
+    [one] Ainda há 1 link de convite ativo. Quem o tiver pode entrar de novo logo depois disso. Revogue-o antes.
+   *[other] Ainda há { $count } links de convite ativos. Quem tiver um deles pode entrar de novo logo depois disso. Revogue-os antes.
 }
-moderation-ban-title = Banir e rotacionar
+moderation-ban-title = Banir e trocar chaves
 # $count is how many members are banned.
 moderation-ban-text = { $count ->
-    [one] Banir { $count } membro e rotacionar as chaves ao redor dele. Ele é adicionado à lista de banidos, perde qualquer cargo e não pode entrar de novo até ser desbanido.
-    [many] Banir { $count } de membros e rotacionar as chaves ao redor deles. Eles são adicionados à lista de banidos, perdem qualquer cargo e não podem entrar de novo até serem desbanidos.
-   *[other] Banir { $count } membros e rotacionar as chaves ao redor deles. Eles são adicionados à lista de banidos, perdem qualquer cargo e não podem entrar de novo até serem desbanidos.
+    [one] { $count } membro é banido e as chaves são trocadas sem incluí-lo. Ele vai para a lista de banidos, perde todos os cargos e não pode entrar de novo até ser desbanido.
+   *[other] { $count } membros são banidos e as chaves são trocadas sem incluí-los. Eles vão para a lista de banidos, perdem todos os cargos e não podem entrar de novo até serem desbanidos.
 }
 
 ## Progress and results
@@ -158,21 +153,20 @@ moderation-banning = Banindo { $count }…
 moderation-removing-progress = Removendo { $done }/{ $total }
 # $percent is how far it has got.
 moderation-removing-percent = { $percent }% — deixe isto aberto até terminar.
-moderation-rotating = Rotacionando chaves…
+moderation-rotating = Trocando chaves…
 # $count is how many members were banned.
-moderation-banned = { $count } banidos. Chaves rotacionadas.
+moderation-banned = { $count } banidos. Chaves trocadas.
 # $count is how many members were removed.
-moderation-removed = { $count } removidos. Chaves rotacionadas.
+moderation-removed = { $count } removidos. Chaves trocadas.
 # $count is how many members were removed, $refused how many refused it.
-moderation-removed-refused = { $count } removidos. Chaves rotacionadas. { $refused } recusaram.
-moderation-rotated = Chaves rotacionadas.
+moderation-removed-refused = { $count } removidos. Chaves trocadas. Não foi possível remover { $refused }.
+moderation-rotated = Chaves trocadas.
 moderation-ban-failed = Não foi possível banir
-moderation-ban-unrotated = Banido, mas as chaves NÃO foram rotacionadas
+moderation-ban-unrotated = Banimento aplicado, mas as chaves NÃO foram trocadas
 # $count is how many were banned.
 moderation-ban-unrotated-text = { $count ->
-    [one] A { $count } conta está banida e não pode postar. Ela ainda tem a chave atual e pode LER até uma rotação ser concluída. Use Rotacionar chaves para terminar.
-    [many] As { $count } de contas estão banidas e não podem postar. Elas ainda têm a chave atual e podem LER até uma rotação ser concluída. Use Rotacionar chaves para terminar.
-   *[other] As { $count } contas estão banidas e não podem postar. Elas ainda têm a chave atual e podem LER até uma rotação ser concluída. Use Rotacionar chaves para terminar.
+    [one] A conta ({ $count }) está banida e não pode escrever, mas ainda tem a chave atual e pode LER até as chaves serem trocadas. Use "Trocar chaves" para terminar.
+   *[other] As { $count } contas estão banidas e não podem escrever, mas ainda têm a chave atual e podem LER até as chaves serem trocadas. Use "Trocar chaves" para terminar.
 }
 moderation-remove-failed = Não foi possível concluir a remoção
 moderation-no-data = Sem dados de moderação.

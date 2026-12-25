@@ -4,15 +4,15 @@ file-type-picture = ਤਸਵੀਰ
 
 file-type-gif-animation = GIF ਐਨੀਮੇਸ਼ਨ
 
-file-type-vector-image = Vector ਇਮੇਜ
+file-type-vector-image = ਵੈਕਟਰ ਤਸਵੀਰ
 
-file-type-bitmap-image = Bitmap ਇਮੇਜ
+file-type-bitmap-image = ਬਿਟਮੈਪ ਤਸਵੀਰ
 
 file-type-icon = ਆਈਕਨ
 
-file-type-tiff-image = TIFF ਇਮੇਜ
+file-type-tiff-image = TIFF ਤਸਵੀਰ
 
-file-type-raw-image = RAW ਇਮੇਜ
+file-type-raw-image = RAW ਤਸਵੀਰ
 
 file-type-canon-raw = Canon RAW
 
@@ -24,7 +24,7 @@ file-type-olympus-raw = Olympus RAW
 
 file-type-panasonic-raw = Panasonic RAW
 
-file-type-voice-message = ਵੌਇਸ ਸੁਨੇਹਾ
+file-type-voice-message = ਵੌਇਸ ਮੈਸੇਜ
 
 file-type-audio-clip = ਆਡੀਓ ਕਲਿੱਪ
 
@@ -72,15 +72,15 @@ file-type-word-document = Word ਦਸਤਾਵੇਜ਼
 
 file-type-excel-spreadsheet = Excel ਸਪ੍ਰੈੱਡਸ਼ੀਟ
 
-file-type-powerpoint-presentation = PowerPoint ਪੇਸ਼ਕਾਰੀ
+file-type-powerpoint-presentation = PowerPoint ਪ੍ਰੈਜ਼ੈਂਟੇਸ਼ਨ
 
 file-type-opendocument-text = OpenDocument ਟੈਕਸਟ
 
 file-type-opendocument-spreadsheet = OpenDocument ਸਪ੍ਰੈੱਡਸ਼ੀਟ
 
-file-type-opendocument-presentation = OpenDocument ਪੇਸ਼ਕਾਰੀ
+file-type-opendocument-presentation = OpenDocument ਪ੍ਰੈਜ਼ੈਂਟੇਸ਼ਨ
 
-file-type-rich-text-document = Rich ਟੈਕਸਟ ਦਸਤਾਵੇਜ਼
+file-type-rich-text-document = ਰਿੱਚ ਟੈਕਸਟ ਦਸਤਾਵੇਜ਼
 
 file-type-latex-document = LaTeX ਦਸਤਾਵੇਜ਼
 
@@ -88,7 +88,7 @@ file-type-pages-document = Pages ਦਸਤਾਵੇਜ਼
 
 file-type-numbers-spreadsheet = Numbers ਸਪ੍ਰੈੱਡਸ਼ੀਟ
 
-file-type-keynote-presentation = Keynote ਪੇਸ਼ਕਾਰੀ
+file-type-keynote-presentation = Keynote ਪ੍ਰੈਜ਼ੈਂਟੇਸ਼ਨ
 
 file-type-text-file = ਟੈਕਸਟ ਫ਼ਾਈਲ
 
@@ -128,7 +128,7 @@ file-type-bzip2-archive = BZip2 ਆਰਕਾਈਵ
 
 file-type-xz-archive = XZ ਆਰਕਾਈਵ
 
-file-type-compressed-tar = Compressed TAR
+file-type-compressed-tar = ਕੰਪ੍ਰੈੱਸਡ TAR
 
 file-type-cabinet-archive = Cabinet ਆਰਕਾਈਵ
 
@@ -148,7 +148,7 @@ file-type-ios-app = iOS ਐਪ
 
 file-type-java-archive = Java ਆਰਕਾਈਵ
 
-file-type-web-archive = Web ਆਰਕਾਈਵ
+file-type-web-archive = ਵੈੱਬ ਆਰਕਾਈਵ
 
 file-type-enterprise-archive = Enterprise ਆਰਕਾਈਵ
 
@@ -182,7 +182,7 @@ file-type-universal-scene = Universal Scene
 
 file-type-autocad-drawing = AutoCAD ਡਰਾਇੰਗ
 
-file-type-drawing-exchange = ਡਰਾਇੰਗ Exchange
+file-type-drawing-exchange = Drawing Exchange
 
 file-type-step-cad = STEP CAD
 
@@ -192,13 +192,13 @@ file-type-acis-sat = ACIS SAT
 
 file-type-inventor-part = Inventor ਪਾਰਟ
 
-file-type-inventor-assembly = Inventor Assembly
+file-type-inventor-assembly = Inventor ਅਸੈਂਬਲੀ
 
 file-type-part-file = ਪਾਰਟ ਫ਼ਾਈਲ
 
 file-type-solidworks-part = SolidWorks ਪਾਰਟ
 
-file-type-solidworks-assembly = SolidWorks Assembly
+file-type-solidworks-assembly = SolidWorks ਅਸੈਂਬਲੀ
 
 file-type-solidworks-drawing = SolidWorks ਡਰਾਇੰਗ
 
@@ -290,9 +290,9 @@ file-type-vbscript = VBScript
 
 file-type-assembly = Assembly
 
-file-type-ini-config = INI ਸੰਰਚਨਾ
+file-type-ini-config = INI ਕੌਨਫ਼ਿਗ
 
-file-type-config-file = ਸੰਰਚਨਾ ਫ਼ਾਈਲ
+file-type-config-file = ਕੌਨਫ਼ਿਗ ਫ਼ਾਈਲ
 
 file-type-environment-file = Environment ਫ਼ਾਈਲ
 
@@ -304,11 +304,11 @@ file-type-git-ignore = Git Ignore
 
 file-type-docker-ignore = Docker Ignore
 
-file-type-editor-config = Editor ਸੰਰਚਨਾ
+file-type-editor-config = Editor ਕੌਨਫ਼ਿਗ
 
-file-type-eslint-config = ESLint ਸੰਰਚਨਾ
+file-type-eslint-config = ESLint ਕੌਨਫ਼ਿਗ
 
-file-type-prettier-config = Prettier ਸੰਰਚਨਾ
+file-type-prettier-config = Prettier ਕੌਨਫ਼ਿਗ
 
 file-type-html-file = HTML ਫ਼ਾਈਲ
 
@@ -334,7 +334,7 @@ file-type-figma-file = Figma ਫ਼ਾਈਲ
 
 file-type-adobe-xd = Adobe XD
 
-file-type-executable = ਐਗਜ਼ੀਕਿਊਟੇਬਲ
+file-type-executable = ਪ੍ਰੋਗਰਾਮ ਫ਼ਾਈਲ
 
 file-type-windows-installer = Windows ਇੰਸਟਾਲਰ
 
@@ -344,9 +344,9 @@ file-type-truetype-font = TrueType ਫ਼ੌਂਟ
 
 file-type-opentype-font = OpenType ਫ਼ੌਂਟ
 
-file-type-web-font = Web ਫ਼ੌਂਟ
+file-type-web-font = ਵੈੱਬ ਫ਼ੌਂਟ
 
-file-type-web-font-2 = Web ਫ਼ੌਂਟ 2
+file-type-web-font-2 = ਵੈੱਬ ਫ਼ੌਂਟ 2
 
 file-type-embedded-opentype = Embedded OpenType
 
@@ -356,7 +356,7 @@ file-type-vcard-contact = vCard ਸੰਪਰਕ
 
 file-type-torrent-file = Torrent ਫ਼ਾਈਲ
 
-file-type-mini-app = Mini App
+file-type-mini-app = ਮਿੰਨੀ ਐਪ
 
 file-type-unknown-file = ਅਣਜਾਣ ਫ਼ਾਈਲ
 

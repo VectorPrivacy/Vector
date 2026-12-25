@@ -6,7 +6,7 @@ tray-open = Deschide Vector
 
 tray-hide = Ascunde Vector
 
-tray-quit = Închide Vector
+tray-quit = Ieși din Vector
 
 tray-unread = { $count ->
     [one] { $count } mesaj necitit

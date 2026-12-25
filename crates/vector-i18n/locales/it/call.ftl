@@ -22,13 +22,13 @@ call-ended-connect-failed = Connessione non riuscita
 call-ended-disconnected = Connessione persa
 call-ended-audio-failed = Microfono non disponibile
 call-ended-send-failed = Impossibile raggiungere i relay
-call-ended-elsewhere = Risposta da un altro dispositivo
+call-ended-elsewhere = Hai risposto da un altro dispositivo
 
 ## Controlli
 
 call-mic-off = L'accesso al microfono è disattivato
 call-mic-denied-muted = Il tuo microfono è silenziato: Vector non ha accesso al microfono.
-call-no-video = Non può ricevere video da questo dispositivo
+call-no-video = Questa persona non può ricevere video da questo dispositivo
 call-camera-failed = Impossibile aprire la fotocamera
 call-screen-failed = Impossibile condividere lo schermo
 call-not-in-call = Non sei in chiamata
@@ -59,6 +59,7 @@ call-quality-excellent = Eccellente
 call-quality-good = Buona
 call-quality-fair = Discreta
 call-quality-poor = Scarsa
+call-weak-connection = La connessione è lenta o perde pacchetti
 
 ## Pannello della connessione
 
@@ -75,7 +76,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = tramite relay
 call-direct = diretta
 call-lost = Audio perso
-    .tip = Momenti che chi ascolta ha dovuto colmare perché l'audio era in ritardo o mancava
+    .tip = Momenti che è stato necessario colmare perché l'audio era in ritardo o mancava
 call-lost-none = nessuno
 call-lost-under-one = meno dell'1%
 call-bitrate = Bitrate
@@ -128,6 +129,8 @@ call-window = Finestra
 call-window-change = Cambia…
 call-sound = Audio
 call-sound-sharing = In condivisione
+call-share-window-audio = Condividi l'audio della finestra
+call-share-system-audio = Condividi l'audio del sistema
 call-sound-not-shared = Non condiviso
 call-sound-permission = Serve il permesso di sistema
 call-sound-unavailable = Non offerto da questa finestra
@@ -137,6 +140,8 @@ call-their-screen = Il suo schermo
 ## Scegliere cosa condividere
 
 call-share-unavailable = La condivisione dello schermo non è disponibile su questo sistema
+call-share-needs-portal = Su questo desktop, per condividere lo schermo servono PipeWire e xdg-desktop-portal
+call-share-desktop-asks = Il sistema ti chiederà quale schermo o finestra condividere.
 call-share-entire-screen = Schermo intero
 call-share-screen = Schermo { $number }
 call-share-window = { $title } — { $app }

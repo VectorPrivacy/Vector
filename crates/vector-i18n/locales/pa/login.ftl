@@ -4,9 +4,9 @@ login-net = ਨੈੱਟਵਰਕ
 
 login-net-about = ਇਨ੍ਹਾਂ ਨੈੱਟਵਰਕਾਂ ਬਾਰੇ
 
-login-net-couldnt-connect = { $network } ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ।
+login-net-couldnt-connect = { $network } ਨਾਲ ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ।
 
-login-net-not-yet = { $network } ਹਾਲੇ ਕਨੈਕਟ ਨਹੀਂ ਹੈ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਕੋਈ ਹੋਰ ਨੈੱਟਵਰਕ ਚੁਣੋ।
+login-net-not-yet = { $network } ਹਾਲੇ ਕਨੈਕਟ ਨਹੀਂ ਹੋਇਆ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਕੋਈ ਹੋਰ ਨੈੱਟਵਰਕ ਚੁਣੋ।
 
 login-net-connecting = { $network } ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ…
 
@@ -16,17 +16,17 @@ login-net-change-port = ਪੋਰਟ ਬਦਲੋ
 
 login-net-sam-port = SAM ਪੋਰਟ
 
-login-net-sam-only-if = ਸਿਰਫ਼ ਜੇ ਤੁਹਾਡਾ ਰਾਊਟਰ ਮੰਗੇ।
+login-net-sam-only-if = ਸਿਰਫ਼ ਤਾਂ ਭਰੋ ਜੇ ਤੁਹਾਡਾ ਰਾਊਟਰ ਮੰਗੇ।
 
-login-net-sam-both = ਯੂਜ਼ਰਨੇਮ ਅਤੇ ਪਾਸਵਰਡ ਦੋਵੇਂ ਦਾਖਲ ਕਰੋ।
+login-net-sam-both = ਯੂਜ਼ਰਨੇਮ ਅਤੇ ਪਾਸਵਰਡ ਦੋਵੇਂ ਭਰੋ।
 
-login-net-sam-chars = ਅੱਖਰ, ਅੰਕ ਅਤੇ ਚਿੰਨ੍ਹ ਵਰਤੋ, ਬਿਨਾਂ ਖਾਲੀ ਥਾਂ ਜਾਂ ਕੋਟਾਂ ਦੇ।
+login-net-sam-chars = ਅੱਖਰ, ਅੰਕ ਅਤੇ ਚਿੰਨ੍ਹ ਵਰਤੋ। ਖ਼ਾਲੀ ਥਾਂ ਜਾਂ ਕੋਟ ਦੇ ਨਿਸ਼ਾਨ ਨਾ ਪਾਓ।
 
 login-net-use = ਵਰਤੋ
 
 login-method-qr = QR ਕੋਡ
 
-login-method-key = ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ
+login-method-key = ਪ੍ਰਾਈਵੇਟ ਕੀ
 
 login-method-signer = ਰਿਮੋਟ ਸਾਈਨਰ
 
@@ -34,11 +34,11 @@ login-sign-in-with = ਇਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
 
 login-sign-in-with-about = ਸਾਈਨ ਇਨ ਦੇ ਇਨ੍ਹਾਂ ਤਰੀਕਿਆਂ ਬਾਰੇ
 
-login-key-placeholder = nsec ਜਾਂ ਸੀਡ ਫ਼੍ਰੇਜ਼ ਦਾਖਲ ਕਰੋ...
+login-key-placeholder = nsec ਜਾਂ ਸੀਡ ਫ਼੍ਰੇਜ਼ ਲਿਖੋ...
 
-login-password-placeholder = ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ...
+login-password-placeholder = ਪਾਸਵਰਡ ਲਿਖੋ...
 
-login-bunker-placeholder = Amber ਆਦਿ ਤੋਂ bunker://
+login-bunker-placeholder = Amber ਵਰਗੀ ਐਪ ਦਾ bunker:// ਲਿੰਕ
 
 login-select-profile = ਪ੍ਰੋਫ਼ਾਈਲ ਚੁਣੋ
 
@@ -46,15 +46,15 @@ login-create-account = ਖਾਤਾ ਬਣਾਓ
 
 login-login = ਲੌਗ ਇਨ
 
-login-enter-key = ਆਪਣੀ ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ ਦਾਖਲ ਕਰੋ
+login-enter-key = ਆਪਣੀ ਪ੍ਰਾਈਵੇਟ ਕੀ ਭਰੋ
 
-login-with-qr = QR ਕੋਡ ਨਾਲ ਲੌਗ ਇਨ
+login-with-qr = QR ਕੋਡ ਨਾਲ ਲੌਗ ਇਨ ਕਰੋ
 
-login-another-device = ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
+login-another-device = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
 
-login-back-changed-mind = ਮਨ ਬਦਲ ਲਿਆ? <back>ਵਾਪਸ ਜਾਓ</back>
+login-back-changed-mind = ਮਨ ਬਦਲ ਗਿਆ? <back>ਵਾਪਸ ਜਾਓ</back>
 
-login-back-change-accounts = ਖਾਤੇ ਬਦਲਣੇ ਹਨ? <back>ਲੌਗ ਇਨ ਉੱਤੇ ਵਾਪਸ</back>
+login-back-change-accounts = ਖਾਤਾ ਬਦਲਣਾ ਹੈ? <back>ਲੌਗ ਇਨ 'ਤੇ ਵਾਪਸ ਜਾਓ</back>
 
 login-continue = ਜਾਰੀ ਰੱਖੋ
 
@@ -62,7 +62,7 @@ login-show-password = ਪਾਸਵਰਡ ਦਿਖਾਓ
 
 login-hide-password = ਪਾਸਵਰਡ ਲੁਕਾਓ
 
-login-skip-encryption = ਐਨਕ੍ਰਿਪਸ਼ਨ ਛੱਡੋ
+login-skip-encryption = ਬਿਨਾਂ ਐਨਕ੍ਰਿਪਸ਼ਨ ਅੱਗੇ ਵਧੋ
 
 login-create-password = ਪਾਸਵਰਡ ਬਣਾਓ
 
@@ -74,69 +74,78 @@ login-recommended-options = *ਸਿਫ਼ਾਰਸ਼ੀ ਵਿਕਲਪ
 
 login-setting-up = ਤੁਹਾਡਾ ਖਾਤਾ ਸੈੱਟ ਹੋ ਰਿਹਾ ਹੈ...
 
-login-decrypting = ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ ਡੀਕ੍ਰਿਪਟ ਹੋ ਰਹੀਆਂ ਹਨ...
+login-decrypting = ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਖੋਲ੍ਹੀਆਂ ਜਾ ਰਹੀਆਂ ਹਨ...
 
-login-encrypting = ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੀਆਂ ਹਨ...
+login-encrypting = ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੀਆਂ ਹਨ...
 
-login-strengthening = ਤੁਹਾਡੀ ਐਨਕ੍ਰਿਪਸ਼ਨ ਮਜ਼ਬੂਤ ਹੋ ਰਹੀ ਹੈ…
+login-strengthening = ਐਨਕ੍ਰਿਪਸ਼ਨ ਹੋਰ ਮਜ਼ਬੂਤ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ…
 
-login-strengthening-at = ਤੁਹਾਡੀ ਐਨਕ੍ਰਿਪਸ਼ਨ ਮਜ਼ਬੂਤ ਹੋ ਰਹੀ ਹੈ… { $percent }%
+login-strengthening-at = ਐਨਕ੍ਰਿਪਸ਼ਨ ਹੋਰ ਮਜ਼ਬੂਤ ਕੀਤੀ ਜਾ ਰਹੀ ਹੈ… { $percent }%
+login-protecting = ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ…
+login-protecting-at = ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ… { $percent }%
+login-protect-failed = ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੋ ਸਕਿਆ
+login-protect-failed-text = Vector ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਇਸ ਡਿਵਾਈਸ ਦੇ ਕੀਚੇਨ ਵਿੱਚ ਨਹੀਂ ਰੱਖ ਸਕਿਆ। ਕੁਝ ਨਹੀਂ ਬਦਲਿਆ ਅਤੇ Vector ਪਹਿਲਾਂ ਵਾਂਗ ਚੱਲਦਾ ਰਹੇਗਾ।<br><br>ਆਪਣੇ ਲੌਗ ਕਾਪੀ ਕਰਕੇ Vector ਦੇ ਡਿਵੈਲਪਰਾਂ ਨੂੰ ਭੇਜੋ, ਤਾਂ ਜੋ ਅਸੀਂ ਇਹ ਠੀਕ ਕਰ ਸਕੀਏ।
+login-device-key-lost = ਇਹ ਖਾਤਾ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਦਾ
+login-device-key-lost-text = ਇਸ ਖਾਤੇ ਦਾ ਡਾਟਾ ਤੁਹਾਡੇ ਸਿਸਟਮ ਦੇ ਕੀਚੇਨ ਵਿੱਚ ਰੱਖੀ ਇੱਕ ਕੀ ਨਾਲ ਬੰਦ ਹੈ, ਅਤੇ ਉਹ ਕੀ ਹੁਣ ਕੀਚੇਨ ਵਿੱਚ ਨਹੀਂ ਹੈ। ਕੀਚੇਨ ਰੀਸੈੱਟ ਹੋਣ 'ਤੇ, ਜਾਂ Vector ਦਾ ਫ਼ੋਲਡਰ ਕਿਸੇ ਹੋਰ ਕੰਪਿਊਟਰ ਤੋਂ ਲਿਆਉਣ 'ਤੇ ਇੰਝ ਹੁੰਦਾ ਹੈ।<br><br>ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਨਵੇਂ ਸਿਰੇ ਤੋਂ ਸ਼ੁਰੂ ਕਰੋ: ਇਸ ਨਾਲ ਖਾਤੇ ਦਾ ਡਾਟਾ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਹਟ ਜਾਵੇਗਾ ਅਤੇ ਤੁਸੀਂ ਆਪਣੀ ਪ੍ਰਾਈਵੇਟ ਕੀ ਨਾਲ ਫਿਰ ਸਾਈਨ ਇਨ ਕਰ ਸਕੋਗੇ। ਤੁਹਾਡੇ ਮੈਸੇਜ ਰਿਲੇਅ ਤੋਂ ਵਾਪਸ ਆ ਜਾਣਗੇ।
+login-device-keychain-unreachable-text = ਇਸ ਖਾਤੇ ਦਾ ਡਾਟਾ ਤੁਹਾਡੇ ਸਿਸਟਮ ਦੇ ਕੀਚੇਨ ਵਿੱਚ ਰੱਖੀ ਇੱਕ ਕੀ ਨਾਲ ਬੰਦ ਹੈ, ਪਰ Vector ਕੀਚੇਨ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚ ਸਕਿਆ। ਤੁਹਾਡਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਹੈ।<br><br>ਦੇਖੋ ਕਿ ਕੀਚੇਨ ਚਾਲੂ ਅਤੇ ਅਨਲੌਕ ਹੈ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ। ਜੇ ਗੱਲ ਨਾ ਬਣੇ, ਤਾਂ Vector ਬੰਦ ਕਰਕੇ ਮੁੜ ਖੋਲ੍ਹੋ।
+login-device-key-lost-afresh = ਨਵੇਂ ਸਿਰੇ ਤੋਂ ਸ਼ੁਰੂ ਕਰੋ
+login-device-key-lost-retry = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
-login-enter-pin = ਆਪਣਾ ਡੀਕ੍ਰਿਪਸ਼ਨ PIN ਦਾਖਲ ਕਰੋ
+login-enter-pin = ਖਾਤਾ ਖੋਲ੍ਹਣ ਲਈ PIN ਭਰੋ
 
 login-create-your-pin = ਆਪਣਾ PIN ਬਣਾਓ
 
-login-reenter-pin = ਆਪਣਾ PIN ਦੁਬਾਰਾ ਦਾਖਲ ਕਰੋ
+login-reenter-pin = PIN ਦੁਬਾਰਾ ਭਰੋ
 
-login-enter-password = ਆਪਣਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ
+login-enter-password = ਆਪਣਾ ਪਾਸਵਰਡ ਭਰੋ
 
 login-create-your-password = ਆਪਣਾ ਪਾਸਵਰਡ ਬਣਾਓ
 
-login-reenter-password = ਆਪਣਾ ਪਾਸਵਰਡ ਦੁਬਾਰਾ ਦਾਖਲ ਕਰੋ
+login-reenter-password = ਪਾਸਵਰਡ ਦੁਬਾਰਾ ਭਰੋ
 
 login-password-short = ਪਾਸਵਰਡ ਘੱਟੋ-ਘੱਟ 4 ਅੱਖਰਾਂ ਦਾ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ
 
-login-pin-mismatch = PIN ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+login-pin-mismatch = PIN ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ, ਦੁਬਾਰਾ ਭਰੋ
 
-login-password-mismatch = ਪਾਸਵਰਡ ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+login-password-mismatch = ਪਾਸਵਰਡ ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ, ਦੁਬਾਰਾ ਭਰੋ
 
 login-pin-incorrect = ਗਲਤ PIN, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
 login-password-incorrect = ਗਲਤ ਪਾਸਵਰਡ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
-login-wrong-pin = ਓਹ! ਤੁਸੀਂ ਗਲਤ PIN ਪਾਇਆ!
+login-wrong-pin = ਓਹੋ! PIN ਗਲਤ ਹੈ!
 
-login-wrong-password = ਓਹ! ਤੁਸੀਂ ਗਲਤ ਪਾਸਵਰਡ ਪਾਇਆ!
+login-wrong-password = ਓਹੋ! ਪਾਸਵਰਡ ਗਲਤ ਹੈ!
 
-login-correct-pin = ਸਹੀ PIN ਦਾਖਲ ਕਰੋ।
+login-correct-pin = ਸਹੀ PIN ਭਰੋ।
 
-login-correct-password = ਸਹੀ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+login-correct-password = ਸਹੀ ਪਾਸਵਰਡ ਭਰੋ।
 
-login-save-password-failed = ਤੁਹਾਡਾ ਪਾਸਵਰਡ ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+login-save-password-failed = ਤੁਹਾਡਾ ਪਾਸਵਰਡ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-login-save-pin-failed = ਤੁਹਾਡਾ PIN ਸੰਭਾਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+login-save-pin-failed = ਤੁਹਾਡਾ PIN ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
 login-biometric-unlock = ਬਾਇਓਮੈਟ੍ਰਿਕ ਨਾਲ ਅਨਲੌਕ ਕਰੋ
 
-login-biometric-title = Vector ਅਨਲੌਕ ਕਰਨ ਲਈ { $label }
+login-biometric-title = Vector ਅਨਲੌਕ ਕਰਨ ਲਈ: { $label }
 
-login-biometric-changed-pin = ਬਾਇਓਮੈਟ੍ਰਿਕ ਬਦਲ ਗਿਆ। ਆਪਣਾ PIN ਦਾਖਲ ਕਰੋ।
+login-biometric-changed-pin = ਬਾਇਓਮੈਟ੍ਰਿਕ ਬਦਲ ਗਿਆ ਹੈ। ਆਪਣਾ PIN ਭਰੋ।
 
-login-biometric-changed-password = ਬਾਇਓਮੈਟ੍ਰਿਕ ਬਦਲ ਗਿਆ। ਆਪਣਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+login-biometric-changed-password = ਬਾਇਓਮੈਟ੍ਰਿਕ ਬਦਲ ਗਿਆ ਹੈ। ਆਪਣਾ ਪਾਸਵਰਡ ਭਰੋ।
 
-login-biometric-unavailable = ਅਨਲੌਕ ਹੁਣੇ ਉਪਲਬਧ ਨਹੀਂ। Vector ਮੁੜ ਚਾਲੂ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+login-biometric-unavailable = ਇਸ ਵੇਲੇ ਅਨਲੌਕ ਨਹੀਂ ਹੋ ਸਕਦਾ। Vector ਮੁੜ ਚਾਲੂ ਕਰੋ ਅਤੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-login-biometric-recovery-state = ਡਿਵਾਈਸ ਸੁਰੱਖਿਆ ਬਦਲ ਗਈ
+login-biometric-recovery-state = ਡਿਵਾਈਸ ਦੀ ਸੁਰੱਖਿਆ ਬਦਲ ਗਈ ਹੈ
 
-login-biometric-recovery-title = ਡਿਵਾਈਸ ਸੁਰੱਖਿਆ ਬਦਲ ਗਈ
+login-biometric-recovery-title = ਡਿਵਾਈਸ ਦੀ ਸੁਰੱਖਿਆ ਬਦਲ ਗਈ ਹੈ
 
-login-biometric-recovery-text = ਇਸ ਡਿਵਾਈਸ ਦਾ ਐਨਕ੍ਰਿਪਟਡ ਡਾਟਾ ਹੁਣ ਅਨਲੌਕ ਨਹੀਂ ਹੋ ਸਕਦਾ: ਇਸਦੀ ਹਾਰਡਵੇਅਰ ਕੁੰਜੀ ਅਯੋਗ ਹੋ ਗਈ ਹੈ (ਸਕ੍ਰੀਨ ਲੌਕ ਹਟਾਇਆ ਗਿਆ, ਜਾਂ ਡਾਟਾ ਨਵੇਂ ਡਿਵਾਈਸ ਵਿੱਚ ਲਿਜਾਇਆ ਗਿਆ)।<br><br><b>ਇਸ ਡਿਵਾਈਸ ਨੂੰ ਰੀਸੈੱਟ ਕਰੋ ਅਤੇ ਨੈੱਟਵਰਕ ਤੋਂ ਬਹਾਲ ਕਰਨ ਲਈ ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ।</b>
+login-biometric-recovery-text = ਇਸ ਡਿਵਾਈਸ ਦਾ ਐਨਕ੍ਰਿਪਟ ਕੀਤਾ ਡਾਟਾ ਹੁਣ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕਦਾ: ਇਸਦੀ ਹਾਰਡਵੇਅਰ ਕੀ ਰੱਦ ਹੋ ਗਈ ਹੈ (ਸਕ੍ਰੀਨ ਲੌਕ ਹਟਾਇਆ ਗਿਆ, ਜਾਂ ਡਾਟਾ ਕਿਸੇ ਨਵੇਂ ਡਿਵਾਈਸ 'ਤੇ ਲਿਜਾਇਆ ਗਿਆ)।<br><br><b>ਇਹ ਡਿਵਾਈਸ ਰੀਸੈੱਟ ਕਰੋ ਅਤੇ ਆਪਣੀਆਂ ਕੀਜ਼ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ, ਤਾਂ ਡਾਟਾ ਨੈੱਟਵਰਕ ਤੋਂ ਵਾਪਸ ਆ ਜਾਵੇਗਾ।</b>
 
 login-link-website = ਵੈੱਬਸਾਈਟ
 
-login-link-docs = ਦਸਤਾਵੇਜ਼
+login-link-docs = ਗਾਈਡ
 
-login-link-privacy = ਪ੍ਰਾਈਵੇਸੀ ਨੀਤੀ
+login-link-privacy = ਪ੍ਰਾਈਵੇਸੀ ਪਾਲਿਸੀ
 
 login-link-donate = ਦਾਨ ਕਰੋ
 
@@ -144,31 +153,31 @@ login-show-background = ਬੈਕਗ੍ਰਾਊਂਡ ਦਿਖਾਓ
 
 login-hide-background = ਬੈਕਗ੍ਰਾਊਂਡ ਲੁਕਾਓ
 
-login-signer-waiting-time = ਸਾਈਨਰ ਦੀ ਉਡੀਕ… ({ $minutes }:{ $seconds })
+login-signer-waiting-time = ਸਾਈਨਰ ਦੀ ਉਡੀਕ ਹੈ… ({ $minutes }:{ $seconds })
 
-login-signer-waiting = ਸਾਈਨਰ ਦੀ ਉਡੀਕ…
+login-signer-waiting = ਸਾਈਨਰ ਦੀ ਉਡੀਕ ਹੈ…
 
 login-signer-bunker = bunker:// ਨਾਲ ਸ਼ੁਰੂ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ
 
 login-signer-connecting = ਸਾਈਨਰ ਨਾਲ ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ…
 
-login-signer-approve = ਮਨਜ਼ੂਰ ਕਰਨ ਲਈ ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਦੇਖੋ…
+login-signer-approve = ਮਨਜ਼ੂਰੀ ਦੇਣ ਲਈ ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਦੇਖੋ…
 
-login-signer-reconnected = ਸਾਈਨਰ ਦੁਬਾਰਾ ਕਨੈਕਟ ਹੋਇਆ।
+login-signer-reconnected = ਸਾਈਨਰ ਫਿਰ ਕਨੈਕਟ ਹੋ ਗਿਆ।
 
-login-signer-connected = ਕਨੈਕਟ ਹੋ ਗਿਆ। ਸੁਰੱਖਿਆ ਚੁਣੀ ਜਾ ਰਹੀ ਹੈ…
+login-signer-connected = ਕਨੈਕਟ ਹੋ ਗਿਆ। ਸੁਰੱਖਿਆ ਚੁਣੋ…
 
-login-signer-unreachable = ਸਾਈਨਰ ਤੱਕ ਪਹੁੰਚ ਨਹੀਂ ਹੋ ਸਕੀ
+login-signer-unreachable = ਸਾਈਨਰ ਨਾਲ ਕਨੈਕਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-login-signer-unreachable-text = ਤੁਹਾਡੇ ਰਿਮੋਟ ਸਾਈਨਰ ਨੇ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ। ਜੇ ਤੁਸੀਂ ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ Vector ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਰੀਸੈੱਟ ਜਾਂ ਰੱਦ ਕੀਤੀਆਂ ਹਨ, ਤਾਂ ਆਪਣਾ ਖਾਤਾ ਡਾਟਾ ਗੁਆਏ ਬਿਨਾਂ ਹੇਠਾਂ ਦੁਬਾਰਾ ਜੋੜੋ।
+login-signer-unreachable-text = ਤੁਹਾਡੇ ਰਿਮੋਟ ਸਾਈਨਰ ਨੇ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ। ਜੇ ਤੁਸੀਂ ਸਾਈਨਰ ਐਪ ਵਿੱਚ Vector ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਰੀਸੈੱਟ ਜਾਂ ਰੱਦ ਕੀਤੀਆਂ ਹਨ, ਤਾਂ ਹੇਠਾਂ ਦੁਬਾਰਾ ਜੋੜੋ। ਤੁਹਾਡੇ ਖਾਤੇ ਦਾ ਡਾਟਾ ਸੁਰੱਖਿਅਤ ਰਹੇਗਾ।
 
-login-signer-reauthorize = ਸਾਈਨਰ ਨੂੰ ਦੁਬਾਰਾ ਅਧਿਕਾਰਤ ਕਰੋ
+login-signer-reauthorize = ਸਾਈਨਰ ਨੂੰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ
 
 login-signer-qr-tip = QR ਕੋਡ ਨਾਲ ਜੋੜੋ
 
 login-signer-connect = ਕਨੈਕਟ ਕਰੋ
 
-login-signer-title = ਰਿਮੋਟ ਸਾਈਨਰ ਨਾਲ ਲੌਗ ਇਨ
+login-signer-title = ਰਿਮੋਟ ਸਾਈਨਰ ਨਾਲ ਲੌਗ ਇਨ ਕਰੋ
 
 login-signer-reconnect-title = ਆਪਣਾ ਰਿਮੋਟ ਸਾਈਨਰ ਦੁਬਾਰਾ ਕਨੈਕਟ ਕਰੋ
 
@@ -180,62 +189,63 @@ login-signer-copied = ਕਾਪੀ ਹੋ ਗਿਆ
 
 login-methods-title = ਸਾਈਨ ਇਨ ਦੇ ਤਰੀਕੇ
 
-login-methods-text = <b>QR ਕੋਡ</b><br>ਉਹ ਡਿਵਾਈਸ ਵਰਤੋ ਜਿਸ ਉੱਤੇ ਤੁਸੀਂ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹੋ। ਉੱਥੇ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ ਅਤੇ ਹੋਰ ਡਿਵਾਈਸ ਉੱਤੇ ਸਾਈਨ ਇਨ ਕਰੋ ਚੁਣੋ, ਫਿਰ ਇਸ ਡਿਵਾਈਸ ਦਾ ਦਿਖਾਇਆ ਕੋਡ ਸਕੈਨ ਕਰੋ ਜਾਂ ਟਾਈਪ ਕਰੋ। ਦੋਵੇਂ ਡਿਵਾਈਸ ਇੱਕ ਨੰਬਰ ਦੀ ਪੁਸ਼ਟੀ ਕਰਦੇ ਹਨ, ਇਸ ਲਈ ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ ਉਨ੍ਹਾਂ ਵਿਚਕਾਰ ਇਸ ਤਰ੍ਹਾਂ ਜਾਂਦੀਆਂ ਹਨ ਕਿ ਕੋਈ ਹੋਰ ਉਨ੍ਹਾਂ ਨੂੰ ਪੜ੍ਹ ਨਹੀਂ ਸਕਦਾ।<br><br><b>ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ</b><br>ਆਪਣੀ nsec ਪੇਸਟ ਕਰੋ ਜਾਂ ਸੀਡ ਫ਼੍ਰੇਜ਼ ਟਾਈਪ ਕਰੋ। ਠੀਕ ਹੈ ਜਦੋਂ ਤੁਹਾਡੀ ਕੁੰਜੀ ਦਾ ਬੈਕਅੱਪ ਹੈ ਅਤੇ ਹੱਥ ਵਿੱਚ ਕੋਈ ਹੋਰ ਡਿਵਾਈਸ ਨਹੀਂ।<br><br><b>ਰਿਮੋਟ ਸਾਈਨਰ</b><br>ਆਪਣੀ ਕੁੰਜੀ Amber ਜਾਂ nsec.app ਵਰਗੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ ਰੱਖੋ, ਜੋ Vector ਦੇ ਦਸਤਖ਼ਤ ਮਨਜ਼ੂਰ ਕਰਦੀ ਹੈ। ਇਸਦਾ bunker:// ਲਿੰਕ ਪੇਸਟ ਕਰੋ, ਜਾਂ Vector ਦਾ ਦਿਖਾਇਆ ਕੋਡ ਸਕੈਨ ਕਰਕੇ ਇਸਨੂੰ ਜੋੜੋ।
+login-methods-text = <b>QR ਕੋਡ</b><br>ਅਜਿਹਾ ਡਿਵਾਈਸ ਵਰਤੋ ਜਿਸ 'ਤੇ ਤੁਸੀਂ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹੋ। ਉੱਥੇ ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ ਅਤੇ "ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ" ਚੁਣੋ, ਫਿਰ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਦਿਸਦਾ ਕੋਡ ਸਕੈਨ ਕਰੋ ਜਾਂ ਟਾਈਪ ਕਰੋ। ਦੋਵਾਂ ਡਿਵਾਈਸਾਂ 'ਤੇ ਇੱਕ ਨੰਬਰ ਦੀ ਪੁਸ਼ਟੀ ਹੁੰਦੀ ਹੈ, ਇਸ ਲਈ ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਇੱਕ ਤੋਂ ਦੂਜੇ ਤੱਕ ਜਾਂਦੀਆਂ ਹਨ ਅਤੇ ਕੋਈ ਹੋਰ ਇਨ੍ਹਾਂ ਨੂੰ ਪੜ੍ਹ ਨਹੀਂ ਸਕਦਾ।<br><br><b>ਪ੍ਰਾਈਵੇਟ ਕੀ</b><br>ਆਪਣੀ nsec ਪੇਸਟ ਕਰੋ ਜਾਂ ਸੀਡ ਫ਼੍ਰੇਜ਼ ਟਾਈਪ ਕਰੋ। ਜੇ ਤੁਹਾਡੇ ਕੋਲ ਕੀ ਦਾ ਬੈਕਅੱਪ ਹੈ ਪਰ ਹੋਰ ਕੋਈ ਡਿਵਾਈਸ ਕੋਲ ਨਹੀਂ, ਤਾਂ ਇਹ ਤਰੀਕਾ ਠੀਕ ਹੈ।<br><br><b>ਰਿਮੋਟ ਸਾਈਨਰ</b><br>ਆਪਣੀ ਕੀ Amber ਜਾਂ nsec.app ਵਰਗੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ ਰੱਖੋ। Vector ਜੋ ਵੀ ਸਾਈਨ ਕਰਦਾ ਹੈ, ਉਸਦੀ ਮਨਜ਼ੂਰੀ ਉਹ ਐਪ ਦਿੰਦੀ ਹੈ। ਉਸਦਾ bunker:// ਲਿੰਕ ਪੇਸਟ ਕਰੋ, ਜਾਂ Vector ਦਾ ਦਿਖਾਇਆ ਕੋਡ ਸਕੈਨ ਕਰਕੇ ਉਸਨੂੰ ਜੋੜੋ।
 
-login-loading-error = ਲੋਡ ਕਰਨ ਵਿੱਚ ਗਲਤੀ
+login-loading-error = ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ
+login-load-retrying = ਤੁਹਾਡੀਆਂ ਚੈਟਾਂ ਹਾਲੇ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀਆਂ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਹੋ ਰਹੀ ਹੈ…
 
-login-signer-open-title = ਆਪਣੇ ਸਾਈਨਰ ਵਿੱਚ ਮਨਜ਼ੂਰ ਕਰੋ
+login-signer-open-title = ਆਪਣੇ ਸਾਈਨਰ ਵਿੱਚ ਮਨਜ਼ੂਰੀ ਦਿਓ
 
-login-signer-open-text = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੇ ਤੁਹਾਨੂੰ ਇਹ ਪੰਨਾ ਖੋਲ੍ਹਣ ਲਈ ਕਿਹਾ ਹੈ। ਇਹ ਤੁਹਾਡੇ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ, ਤੁਹਾਡੇ ਨਿੱਜੀ ਨੈੱਟਵਰਕ ਤੋਂ ਬਾਹਰ ਖੁੱਲ੍ਹਦਾ ਹੈ।<br><code>{ $link }</code>
+login-signer-open-text = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੇ ਇਹ ਪੰਨਾ ਖੋਲ੍ਹਣ ਲਈ ਕਿਹਾ ਹੈ। ਇਹ ਤੁਹਾਡੇ ਬ੍ਰਾਊਜ਼ਰ ਵਿੱਚ, ਤੁਹਾਡੇ ਪ੍ਰਾਈਵੇਟ ਨੈੱਟਵਰਕ ਤੋਂ ਬਾਹਰ ਖੁੱਲ੍ਹੇਗਾ।<br><code>{ $link }</code>
 
-login-signer-offline = ਰਿਮੋਟ ਸਾਈਨਰ ਆਫ਼ਲਾਈਨ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਜਾਂਚੋ।
+login-signer-offline = ਰਿਮੋਟ ਸਾਈਨਰ ਆਫ਼ਲਾਈਨ ਹੈ। ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਦੇਖੋ।
 
-login-signer-online = ਰਿਮੋਟ ਸਾਈਨਰ ਦੁਬਾਰਾ ਆਨਲਾਈਨ ਹੈ।
+login-signer-online = ਰਿਮੋਟ ਸਾਈਨਰ ਫਿਰ ਆਨਲਾਈਨ ਹੈ।
 
-login-invalid-nsec = ਅਵੈਧ nsec
+login-invalid-nsec = ਗਲਤ nsec
 
-login-invalid-seed = ਅਵੈਧ ਸੀਡ ਫ਼੍ਰੇਜ਼
+login-invalid-seed = ਗਲਤ ਸੀਡ ਫ਼੍ਰੇਜ਼
 
-login-already-signed-in = ਇੱਕ ਹੋਰ ਖਾਤਾ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹੈ।
+login-already-signed-in = ਕੋਈ ਹੋਰ ਖਾਤਾ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨ ਇਨ ਹੈ।
 
-login-password-empty = ਪਾਸਵਰਡ ਖਾਲੀ ਨਹੀਂ ਹੋਣਾ ਚਾਹੀਦਾ।
+login-password-empty = ਪਾਸਵਰਡ ਖ਼ਾਲੀ ਨਹੀਂ ਛੱਡਿਆ ਜਾ ਸਕਦਾ।
 
-login-external-signer = ਇਹ ਖਾਤਾ ਬਾਹਰੀ ਸਾਈਨਰ ਨਾਲ ਦਸਤਖ਼ਤ ਕਰਦਾ ਹੈ, ਜਿਸਨੂੰ ਇਹ ਕਲਾਇੰਟ ਹਾਲੇ ਨਹੀਂ ਵਰਤ ਸਕਦਾ।
+login-external-signer = ਇਹ ਖਾਤਾ ਬਾਹਰੀ ਸਾਈਨਰ ਵਰਤਦਾ ਹੈ, ਜੋ ਹਾਲੇ ਇਸ ਐਪ ਵਿੱਚ ਨਹੀਂ ਚੱਲਦਾ।
 
 login-nip55 = Amber ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ (ਆਫ਼ਲਾਈਨ)
 
 login-nip07 = ਬ੍ਰਾਊਜ਼ਰ ਐਕਸਟੈਂਸ਼ਨ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
 
-login-extension-missing = NIP-44 ਵਾਲੀ ਕੋਈ ਸਾਈਨਰ ਐਕਸਟੈਂਸ਼ਨ ਨਹੀਂ ਮਿਲੀ। ਕੋਈ ਇੱਕ ਚਾਲੂ ਕਰੋ (ਜਿਵੇਂ Alby ਜਾਂ nos2x), ਫਿਰ ਮੁੜ ਲੋਡ ਕਰੋ।
+login-extension-missing = NIP-44 ਵਾਲੀ ਕੋਈ ਸਾਈਨਰ ਐਕਸਟੈਂਸ਼ਨ ਨਹੀਂ ਮਿਲੀ। Alby ਜਾਂ nos2x ਵਰਗੀ ਕੋਈ ਐਕਸਟੈਂਸ਼ਨ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਪੰਨਾ ਮੁੜ ਲੋਡ ਕਰੋ।
 
 login-extension-timeout = ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਕਸਟੈਂਸ਼ਨ ਨੇ ਸਮੇਂ ਸਿਰ ਜਵਾਬ ਨਹੀਂ ਦਿੱਤਾ।
 
-login-extension-refused = ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਕਸਟੈਂਸ਼ਨ ਨੇ ਇਨਕਾਰ ਕੀਤਾ। ਇਸਨੂੰ ਖੋਲ੍ਹੋ, Vector ਨੂੰ ਇਜਾਜ਼ਤ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+login-extension-refused = ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਕਸਟੈਂਸ਼ਨ ਨੇ ਇਨਕਾਰ ਕਰ ਦਿੱਤਾ। ਉਸਨੂੰ ਖੋਲ੍ਹੋ, Vector ਨੂੰ ਇਜਾਜ਼ਤ ਦਿਓ, ਫਿਰ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-login-signer-app-missing = ਕੋਈ ਅਨੁਕੂਲ ਸਾਈਨਰ ਐਪ ਇੰਸਟਾਲ ਨਹੀਂ ਹੈ। ਆਫ਼ਲਾਈਨ ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ Amber ਇੰਸਟਾਲ ਕਰੋ।
+login-signer-app-missing = ਕੋਈ ਢੁਕਵੀਂ ਸਾਈਨਰ ਐਪ ਇੰਸਟਾਲ ਨਹੀਂ ਹੈ। ਆਫ਼ਲਾਈਨ ਸਾਈਨ ਇਨ ਕਰਨ ਲਈ Amber ਇੰਸਟਾਲ ਕਰੋ।
 
-login-signer-setup-lost = ਆਫ਼ਲਾਈਨ ਸਾਈਨਰ ਸੈੱਟਅੱਪ ਦੀ ਸਥਿਤੀ ਗੁੰਮ ਹੈ। ਕਿਰਪਾ ਕਰਕੇ Amber ਨਾਲ ਸਾਈਨ ਇਨ ਦੁਬਾਰਾ ਚਲਾਓ।
+login-signer-setup-lost = ਆਫ਼ਲਾਈਨ ਸਾਈਨਰ ਦਾ ਸੈੱਟਅੱਪ ਅਧੂਰਾ ਰਹਿ ਗਿਆ। Amber ਨਾਲ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰੋ।
 
-login-no-private-key = ਕੋਈ ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ ਨਹੀਂ ਮਿਲੀ
+login-no-private-key = ਕੋਈ ਪ੍ਰਾਈਵੇਟ ਕੀ ਨਹੀਂ ਮਿਲੀ
 
-login-invalid-stored-key = ਸਟੋਰ ਕੀਤੀ ਕੁੰਜੀ ਅਵੈਧ ਹੈ
+login-invalid-stored-key = ਸੇਵ ਕੀਤੀ ਕੀ ਸਹੀ ਨਹੀਂ ਹੈ
 
-login-remove-failed = ਖਾਤੇ ਦੀ ਡਾਇਰੈਕਟਰੀ ਹਟਾਉਣ ਵਿੱਚ ਫ਼ੇਲ੍ਹ: { $error }
+login-remove-failed = ਖਾਤੇ ਦਾ ਫ਼ੋਲਡਰ ਨਹੀਂ ਹਟਾਇਆ ਜਾ ਸਕਿਆ: { $error }
 
-login-signer-gone = ਸੈੱਟਅੱਪ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨਰ ਚਲਾ ਗਿਆ
+login-signer-gone = ਸੈੱਟਅੱਪ ਪੂਰਾ ਹੋਣ ਤੋਂ ਪਹਿਲਾਂ ਹੀ ਸਾਈਨਰ ਦਾ ਕਨੈਕਸ਼ਨ ਟੁੱਟ ਗਿਆ
 
-login-signer-setup-failed = Bunker ਸੈੱਟਅੱਪ ਫ਼ੇਲ੍ਹ ਹੋਇਆ: { $error }
+login-signer-setup-failed = ਬੰਕਰ ਸੈੱਟ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
-login-signer-no-pubkey-manual = ਸਾਈਨਰ ਨੇ ਤੁਹਾਡੀ pubkey ਨਹੀਂ ਮੋੜੀ। ਜੇ ਤੁਸੀਂ Manual ਮੋਡ ਵਿੱਚ ਹੋ, ਤਾਂ ਮਨਜ਼ੂਰੀ ਪ੍ਰੌਂਪਟ ਲਈ ਆਪਣੀ ਸਾਈਨਰ ਐਪ ਦੇਖੋ। ({ $error })
+login-signer-no-pubkey-manual = ਸਾਈਨਰ ਨੇ ਤੁਹਾਡੀ ਪਬਲਿਕ ਕੀ ਨਹੀਂ ਭੇਜੀ। ਜੇ ਤੁਸੀਂ Manual ਮੋਡ ਵਿੱਚ ਹੋ, ਤਾਂ ਦੇਖੋ ਕਿ ਸਾਈਨਰ ਐਪ ਮਨਜ਼ੂਰੀ ਤਾਂ ਨਹੀਂ ਮੰਗ ਰਹੀ। ({ $error })
 
-login-signer-no-pubkey = ਸਾਈਨਰ ਨੇ ਤੁਹਾਡੀ pubkey ਨਹੀਂ ਮੋੜੀ। ਮਨਜ਼ੂਰੀ ਪ੍ਰੌਂਪਟ ਲਈ ਸਾਈਨਰ ਐਪ ਦੇਖੋ। ({ $error })
+login-signer-no-pubkey = ਸਾਈਨਰ ਨੇ ਤੁਹਾਡੀ ਪਬਲਿਕ ਕੀ ਨਹੀਂ ਭੇਜੀ। ਦੇਖੋ ਕਿ ਸਾਈਨਰ ਐਪ ਮਨਜ਼ੂਰੀ ਤਾਂ ਨਹੀਂ ਮੰਗ ਰਹੀ। ({ $error })
 
-login-signer-not-remote = ਇਹ ਖਾਤਾ ਰਿਮੋਟ-ਸਾਈਨਰ ਖਾਤਾ ਨਹੀਂ ਹੈ।
+login-signer-not-remote = ਇਹ ਖਾਤਾ ਰਿਮੋਟ ਸਾਈਨਰ ਨਾਲ ਨਹੀਂ ਚੱਲਦਾ।
 
-login-signer-no-client-key = ਕੋਈ ਕਲਾਇੰਟ ਕੁੰਜੀ-ਜੋੜੀ ਲੋਡ ਨਹੀਂ ਹੈ — ਕਿਰਪਾ ਕਰਕੇ ਲੌਗ ਇਨ ਸਕ੍ਰੀਨ ਉੱਤੇ ਵਾਪਸ ਜਾ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+login-signer-no-client-key = ਸਾਈਨ ਇਨ ਲਈ ਲੋੜੀਂਦੀਆਂ ਕੀਜ਼ ਲੋਡ ਨਹੀਂ ਹੋਈਆਂ। ਲੌਗ ਇਨ ਸਕ੍ਰੀਨ 'ਤੇ ਵਾਪਸ ਜਾ ਕੇ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
-login-signer-other-identity = ਸਾਈਨਰ ਨੇ ਵੱਖਰੀ ਪਛਾਣ ਮੋੜੀ। ਦੁਬਾਰਾ ਅਧਿਕਾਰਤ ਕਰਨਾ ਸਿਰਫ਼ ਮੂਲ ਖਾਤੇ ਲਈ ਹੈ — ਖਾਤੇ ਬਦਲਣ ਲਈ ਲੌਗ ਆਊਟ ਕਰੋ।
+login-signer-other-identity = ਸਾਈਨਰ ਨੇ ਕਿਸੇ ਹੋਰ ਖਾਤੇ ਦੀ ਪਛਾਣ ਭੇਜੀ ਹੈ। ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਸਿਰਫ਼ ਅਸਲ ਖਾਤੇ ਲਈ ਦਿੱਤੀ ਜਾ ਸਕਦੀ ਹੈ। ਖਾਤਾ ਬਦਲਣ ਲਈ ਲੌਗ ਆਊਟ ਕਰੋ।
 
-login-signer-save-failed = bunker URL ਸੰਭਾਲਣ ਵਿੱਚ ਫ਼ੇਲ੍ਹ: { $error }
+login-signer-save-failed = ਬੰਕਰ ਲਿੰਕ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
-login-signer-wrong-identity = ਰਿਮੋਟ ਸਾਈਨਰ ਨੇ ਇਸ ਖਾਤੇ ਤੋਂ ਵੱਖਰੀ ਪਛਾਣ ਮੋੜੀ। ਜਾਂ ਸੈਟਿੰਗਾਂ ਤੋਂ ਦੁਬਾਰਾ ਅਧਿਕਾਰਤ ਕਰੋ, ਜਾਂ ਲੌਗ ਆਊਟ ਕਰਕੇ ਖਾਤਾ ਦੁਬਾਰਾ ਜੋੜੋ।
+login-signer-wrong-identity = ਰਿਮੋਟ ਸਾਈਨਰ ਨੇ ਕਿਸੇ ਹੋਰ ਖਾਤੇ ਦੀ ਪਛਾਣ ਭੇਜੀ ਹੈ। ਸੈਟਿੰਗਾਂ ਵਿੱਚ ਜਾ ਕੇ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ, ਜਾਂ ਲੌਗ ਆਊਟ ਕਰਕੇ ਖਾਤਾ ਫਿਰ ਜੋੜੋ।

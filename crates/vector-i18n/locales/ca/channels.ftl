@@ -22,8 +22,8 @@ channel-name = Nom del canal
 channel-category-name = Nom de la categoria
 channel-duplicate-note = Mateixa configuració i permisos, amb un historial nou.
 channel-private = Canal privat
-channel-private-text = Només el poden veure els membres i rols que hi deixis entrar.
-channel-private-voice = Només s’hi poden unir els membres i rols que hi deixis entrar.
+channel-private-text = Només el poden veure els membres i rols que deixis passar
+channel-private-voice = Només s’hi poden unir els membres i rols que deixis passar
 
 ## Noms suggerits, al camp de nom buit
 

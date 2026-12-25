@@ -4,7 +4,7 @@ language-name = ਪੰਜਾਬੀ
 
 language-name-english = Punjabi
 
-language-built-in = ਬਿਲਟ-ਇਨ
+language-built-in = ਐਪ ਵਿੱਚ ਸ਼ਾਮਲ
 
 language-detail = { $name } · { $coverage }% · { $size }
 
@@ -22,28 +22,32 @@ language-retry = ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
 language-downloading = ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ… { $percent }%
 
-language-download-failed = ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
+language-download-failed = ਡਾਊਨਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
-language-help-translate = Vector ਦਾ ਅਨੁਵਾਦ ਕਰਨ ਵਿੱਚ ਮਦਦ ਕਰੋ
+language-help-translate = Vector ਦੇ ਅਨੁਵਾਦ ਵਿੱਚ ਮਦਦ ਕਰੋ
 
-language-index-status = ਭਾਸ਼ਾ ਸੂਚੀ ਨੇ { $status } ਜਵਾਬ ਦਿੱਤਾ
+language-index-status = ਭਾਸ਼ਾ ਸੂਚੀ ਦੇ ਸਰਵਰ ਦਾ ਜਵਾਬ: { $status }
 
-language-index-invalid = ਭਾਸ਼ਾ ਸੂਚੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ
+language-index-invalid = ਭਾਸ਼ਾ ਸੂਚੀ ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ
 
-language-index-unsigned = ਭਾਸ਼ਾ ਸੂਚੀ ਉੱਤੇ Vector ਦੇ ਦਸਤਖ਼ਤ ਨਹੀਂ ਹਨ
+language-index-unsigned = ਇਹ ਭਾਸ਼ਾ ਸੂਚੀ Vector ਵੱਲੋਂ ਸਾਈਨ ਕੀਤੀ ਹੋਈ ਨਹੀਂ ਹੈ
 
-language-pack-mismatch = ਡਾਊਨਲੋਡ ਭਾਸ਼ਾ ਸੂਚੀ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ
+language-pack-mismatch = ਡਾਊਨਲੋਡ ਕੀਤੀ ਫ਼ਾਈਲ ਭਾਸ਼ਾ ਸੂਚੀ ਨਾਲ ਮੇਲ ਨਹੀਂ ਖਾਂਦੀ
 
-language-pack-unsaved = ਭਾਸ਼ਾ ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਸੁਰੱਖਿਅਤ ਨਹੀਂ ਹੋ ਸਕੀ
+language-pack-unsaved = ਭਾਸ਼ਾ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕੀ
 
 language-not-listed = ਇਹ ਹਾਲੇ ਡਾਊਨਲੋਡ ਲਈ ਤਿਆਰ ਨਹੀਂ ਹੈ
+language-change = ਬਦਲੋ
+language-search = ਭਾਸ਼ਾਵਾਂ ਖੋਜੋ
+language-search-none = ਕੋਈ ਭਾਸ਼ਾ ਨਹੀਂ ਮਿਲੀ
+language-fonts-missing = ਤੁਹਾਡੇ ਸਿਸਟਮ ਵਿੱਚ ਇਸ ਲਿਪੀ ਦਾ ਕੋਈ ਫ਼ੌਂਟ ਨਹੀਂ ਹੈ, ਇਸ ਲਈ ਅੱਖਰਾਂ ਦੀ ਥਾਂ ਡੱਬੇ ਦਿਸ ਸਕਦੇ ਹਨ। { $package } ਇੰਸਟਾਲ ਕਰੋ ਅਤੇ Vector ਮੁੜ ਚਾਲੂ ਕਰੋ।
 
-language-offer = Vector <b>{ $name }</b> ਵਿੱਚ ਉਪਲਬਧ ਹੈ। ਬਦਲਣਾ ਹੈ?
+language-offer = Vector <b>{ $name }</b> ਵਿੱਚ ਵੀ ਹੈ। ਭਾਸ਼ਾ ਬਦਲਣੀ ਹੈ?
 
 language-offer-switch = ਬਦਲੋ
 
-language-offer-dismiss = ਨਹੀਂ, ਧੰਨਵਾਦ
+language-offer-dismiss = ਨਹੀਂ, ਰਹਿਣ ਦਿਓ
 
-language-setup = Vector ਨੂੰ <b>{ $name }</b> ਵਿੱਚ ਸੈੱਟ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ
+language-setup = Vector ਨੂੰ <b>{ $name }</b> ਵਿੱਚ ਤਿਆਰ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ
 
-language-setup-done = Vector <b>{ $name }</b> ਵਿੱਚ ਤਿਆਰ ਹੈ
+language-setup-done = Vector ਹੁਣ <b>{ $name }</b> ਵਿੱਚ ਤਿਆਰ ਹੈ

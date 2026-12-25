@@ -15,34 +15,36 @@ android-call-return = Нажмите, чтобы вернуться в Vector
 android-call-leave = Выйти
 
 android-notify-someone = Кто-то
-android-notify-me = Я
+android-notify-me = Вы
 android-notify-reply = Ответить
 android-notify-mark-read = Прочитано
 
-android-service-listening = Ожидание сообщений
+android-service-listening = Ожидает сообщений
 android-service-tagline-watch = На страже
 android-service-tagline-miss = Вы ничего не пропустите
-android-service-tagline-standby = В режиме ожидания
+android-service-tagline-standby = На связи
 
 android-channel-ring = Входящие звонки
-android-channel-ring-about = Звонок, когда вам кто-то звонит
+android-channel-ring-about = Звонит, когда вам кто-то звонит
 android-channel-missed = Пропущенные звонки
 android-channel-missed-about = Звонки, на которые вы не ответили
 android-channel-calls = Звонки
-android-channel-calls-about = Отображается во время звонка
+android-channel-calls-about = Показывается во время звонка
 android-channel-messages = Сообщения
 android-channel-messages-about = Уведомления о новых сообщениях
 android-channel-service = Фоновая служба
-android-channel-service-about = Поддерживает соединение Vector для сообщений в реальном времени
+android-channel-service-about = Держит Vector на связи, чтобы сообщения приходили сразу
 
-android-open-with = Открыть с помощью
+android-open-with = Открыть в приложении
 android-share = Поделиться
-android-biometric-use = Использовать биометрию
-android-biometric-screen-lock = Использовать блокировку экрана
-android-biometric-enable = Включить биометрическую разблокировку
+android-biometric-use = Отпечаток или лицо
+android-biometric-screen-lock = Блокировка экрана
+android-biometric-enable = Включить вход по отпечатку или лицу
 android-biometric-unlock = Разблокировать Vector
 
 android-miniapp-exit = Закрыть мини-приложение
+android-miniapp-overlay = Открыть оверлей
+android-miniapp-reply = Нажмите, чтобы ответить
 android-miniapp-resume = Вернуться в мини-приложение
-android-miniapp-crashed = Мини-приложение неожиданно остановилось
-android-player-crashed = Проигрыватель неожиданно остановился
+android-miniapp-crashed = Мини-приложение неожиданно закрылось
+android-player-crashed = Плеер неожиданно закрылся

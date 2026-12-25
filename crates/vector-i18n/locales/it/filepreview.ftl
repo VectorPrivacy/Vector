@@ -26,7 +26,7 @@ preview-zip-files-folders = { $size } ({ $files ->
 })
 preview-zip-too-large = { $size } — Troppo grande
 preview-zip-more = ...e altri { $count }
-preview-zip-deep = Annidamento profondo...
+preview-zip-deep = Troppe sottocartelle...
 
 preview-spoiler = Spoiler
 preview-spoiler-remove = Rimuovi spoiler
@@ -43,12 +43,12 @@ preview-zip-name = Archivio
 preview-zip-folder = cartella
 preview-zip-empty = La cartella è vuota
 preview-zip-nothing = Niente da comprimere
-preview-zip-too-deep = Annidamento delle cartelle troppo profondo (>128 livelli)
+preview-zip-too-deep = Troppe sottocartelle (>128 livelli)
 preview-zip-read-dir-failed = Impossibile leggere la cartella { $path }: { $error }
 preview-zip-read-entry-failed = Impossibile leggere la voce: { $error }
 preview-zip-create-failed = Impossibile creare il file zip: { $error }
 preview-zip-add-dir-failed = Impossibile aggiungere la cartella: { $error }
-preview-zip-start-file-failed = Impossibile avviare il file nello zip: { $error }
+preview-zip-start-file-failed = Impossibile aggiungere il file allo zip: { $error }
 preview-zip-read-file-failed = Impossibile leggere il file { $path }: { $error }
 preview-zip-write-failed = Impossibile scrivere nello zip: { $error }
 preview-zip-finish-failed = Impossibile finalizzare lo zip: { $error }

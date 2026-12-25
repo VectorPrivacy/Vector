@@ -1,31 +1,41 @@
+### fi: machine-drafted, awaiting review by native speakers.
 settings-page-keybinds = Pikanäppäimet
 settings-section-keybinds = Pikanäppäimet
-    .keys = pikanäppäimet näppäinoikotiet näppäimet näppäin määritä muuta oikotie discord pikaopas
+    .keys = pikanäppäimet näppäinoikotiet näppäimet pikanäppäin määritä muuta oikotie discord muistilista
 
-keys-hint = Napsauta pikanäppäintä ja paina sitten haluamiasi näppäimiä. Esc peruu. Kirjaimen kirjoittaminen missä tahansa keskustelussa siirtää myös viestikenttään.
+keys-hint = Napsauta pikanäppäintä ja paina haluamiasi näppäimiä. Esc peruu. Kun alat kirjoittaa keskustelussa, kohdistin siirtyy viestikenttään.
 keys-press = Paina näppäimiä…
 keys-search = Etsi pikanäppäimiä
-keys-no-match = Yksikään pikanäppäin ei vastaa hakua.
+keys-no-match = Pikanäppäimiä ei löytynyt.
 keys-unbound = Ei asetettu
 keys-clear = Poista pikanäppäin
 keys-reset = Palauta oletus
 keys-reset-all = Palauta kaikki oletuksiin
-keys-show-sheet = Näytä pikaopas
+keys-show-sheet = Näytä muistilista
 keys-replace = Korvaa
 
-keys-conflict = { $chord } on jo käytössä toiminnolle: “{ $action }”. Korvaaminen jättää kyseisen toiminnon ilman pikanäppäintä.
+keys-conflict = { $chord } on jo käytössä toiminnossa ”{ $action }”. Jos korvaat sen, toiminto jää ilman pikanäppäintä.
+keys-taken = Työpöytäympäristö käyttää yhdistelmää { $chord } toimintoon ”{ $action }”. Valitse toinen pikanäppäin.
+keys-taken-app = Toinen sovellus käyttää jo yhdistelmää { $chord }. Valitse toinen pikanäppäin.
+keys-unavailable = Työpöytäympäristö ei anna Vectorin käyttää yhdistelmää { $chord } Wayland-pelien päällä. Valitse toinen.
+keys-taken-title = Overlayn pikanäppäin ei ole käytettävissä
 
-keys-refused-plain = Pikanäppäimeen tarvitaan muokkausnäppäin, kuten Ctrl, Alt tai Vaihto, jotta se ei häiritse kirjoittamista. Esc ja funktionäppäimet toimivat yksinään.
+keys-refused-plain = Pikanäppäimessä on oltava Ctrl, Alt, Shift tai muu muokkausnäppäin, jotta se ei häiritse kirjoittamista. Esc ja funktionäppäimet toimivat yksinään.
+keys-refused-plain-game = Overlayn pikanäppäimessä on oltava Ctrl, Alt, Shift tai muu muokkausnäppäin, jotta se ei häiritse pelaamista. Funktionäppäimet toimivat yksinään.
 
 keys-refused-reserved = { $chord } on varattu tekstin muokkaamiseen viestikentässä.
 
 keys-sheet-title = Pikanäppäimet
-keys-sheet-customise = Mukauta Asetuksissa
+keys-sheet-customise = Mukauta asetuksissa
 
 keys-group-navigation = Navigointi
 keys-group-messages = Keskustelu
 keys-group-voice = Ääni ja puhelut
 keys-group-app = Sovellus
+keys-group-game = Overlay pelissä
+keys-game-summon = Avaa tai sulje overlay
+keys-game-clip = Tallenna klippi viime hetkistä
+keys-game-shot = Ota kuvakaappaus pelistä
 
 keys-quick-switcher = Pikavaihto
 keys-search-chat = Hae tästä keskustelusta
@@ -49,7 +59,7 @@ keys-toggle-pins = Näytä tai piilota kiinnitetyt viestit
 keys-new-chat = Aloita uusi keskustelu
 keys-new-community = Luo yhteisö
 keys-toggle-mute = Mykistä tai poista mykistys
-keys-toggle-deafen = Mykistä kuuloke tai palauta se
+keys-toggle-deafen = Katkaise tai palauta äänet
 keys-return-to-voice = Palaa aktiiviselle äänikanavalle
 keys-start-call = Aloita puhelu
 keys-answer-call = Vastaa saapuvaan puheluun
@@ -59,11 +69,11 @@ keys-cheat-sheet = Näytä pikanäppäimet
 
 keys-key-ctrl = Ctrl
 keys-key-alt = Alt
-keys-key-shift = Vaihto
+keys-key-shift = Shift
 keys-key-win = Win
 keys-key-esc = Esc
-keys-key-page-up = Sivu ylös
-keys-key-page-down = Sivu alas
+keys-key-page-up = Page Up
+keys-key-page-down = Page Down
 keys-key-enter = Enter
 keys-key-backspace = Askelpalautin
 keys-key-delete = Delete

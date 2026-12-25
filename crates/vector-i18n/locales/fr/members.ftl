@@ -24,15 +24,15 @@ member-timeout-lifted = Exclusion temporaire levée pour { $name }
 
 member-kick-title = Expulser le membre
 # $name is the member's name.
-member-kick-text = Expulser <b>{ $name }</b> ? Il sera retiré de la communauté mais pourra revenir avec une nouvelle invitation.
+member-kick-text = Expulser <b>{ $name }</b> ? Cette personne sera retirée de la communauté, mais pourra revenir avec une nouvelle invitation.
 member-ban-title = Bannir le membre
 # $name is the member's name.
-member-ban-text = Bannir <b>{ $name }</b> ? Il sera retiré de la communauté et ne pourra pas revenir sauf si vous le débannissez.
+member-ban-text = Bannir <b>{ $name }</b> ? Cette personne sera retirée de la communauté et ne pourra pas revenir, sauf si vous levez le bannissement.
 member-ban-failed = Impossible de bannir
 
 # Hovering the clock by a timed-out member's name. $left is a countdown, like "2h 5m".
 member-timeout-ends = L’exclusion temporaire se termine dans { $left }
-member-timeout-ending = Fin de l’exclusion temporaire
+member-timeout-ending = L’exclusion temporaire se termine
 
 ## A member's small profile card
 
@@ -43,4 +43,4 @@ member-owner = Propriétaire
 # Screen readers name the button that takes a role away. $role is its name.
 member-role-remove = Retirer { $role }
 member-send-message = Envoyer un message
-member-private-channels = Canaux privés
+member-private-channels = Salons privés

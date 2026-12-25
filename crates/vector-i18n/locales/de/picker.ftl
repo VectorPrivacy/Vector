@@ -1,26 +1,35 @@
 ### de: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = Emoji
-picker-search-results = Suchergebnisse
 picker-recently-used = Zuletzt verwendet
 picker-emojis = Emojis
-picker-search-emojis = Emojis suchen …
-picker-search-gifs = GIFs suchen …
-picker-search-kaomoji = Kaomoji suchen …
+picker-search-emojis = Emojis suchen…
+picker-search-gifs = GIFs suchen…
+picker-search-kaomoji = Kaomoji suchen…
 picker-rail-recents = Zuletzt verwendet
 picker-rail-all = Alle Emojis
-picker-create-pack = Neues Pack erstellen
-picker-edit-pack = Pack bearbeiten
-picker-gifs-no-trending = Keine angesagten GIFs gefunden
+picker-create-pack = Neues Paket erstellen
+picker-edit-pack = Paket bearbeiten
+picker-gifs-no-trending = Gerade keine angesagten GIFs
 picker-gifs-none = Keine GIFs für „{ $query }“ gefunden
 picker-gifs-failed = GIFs konnten nicht geladen werden
+picker-gifs-favourites = Favoriten
+picker-gifs-favourites-count = { $count ->
+    [one] { $count } GIF
+   *[other] { $count } GIFs
+}
+picker-gifs-back = Zurück
+gif-favourite = GIF zu Favoriten hinzufügen
+gif-unfavourite = GIF aus Favoriten entfernen
+gif-favourites-full = Deine GIF-Favoriten sind voll
 picker-gifs-search-failed = Suche fehlgeschlagen
 picker-kaomoji-none = Keine Kaomoji für „{ $query }“
-picker-pack-revoked-1 = Der Ersteller hat dieses Pack zurückgezogen.
-picker-pack-revoked-2 = Dieses Pack wurde von seinem Ersteller entfernt.
-picker-pack-revoked-3 = Der Ersteller dieses Packs hat es eingestellt.
-picker-pack-missing-1 = Dieses Pack ist nicht mehr verfügbar.
-picker-pack-missing-2 = Dieses Pack scheint verschwunden zu sein.
-picker-pack-missing-3 = Dieses Pack wurde nicht mehr gefunden.
-picker-pack-dead-note = Alte Nachrichten zeigen seine Emojis weiterhin an.
-picker-pack-remove = Pack entfernen
+picker-pack-revoked-1 = Wer dieses Paket erstellt hat, hat es wieder zurückgezogen.
+picker-pack-revoked-2 = Dieses Paket wurde von seinem Konto entfernt.
+picker-pack-revoked-3 = Dieses Paket wird nicht mehr angeboten.
+picker-pack-missing-1 = Dieses Paket ist nicht mehr verfügbar.
+picker-pack-missing-2 = Dieses Paket scheint verschwunden zu sein.
+picker-pack-missing-3 = Dieses Paket ist nicht mehr auffindbar.
+picker-pack-dead-note = In alten Nachrichten siehst du seine Emojis weiterhin.
+picker-pack-remove = Paket entfernen
+picker-copy-url = URL kopieren

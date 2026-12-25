@@ -1,46 +1,46 @@
 ### mr: machine-drafted, awaiting review by native speakers.
 
-core-upload-stalled-accepted-nothing-bytes = अपलोड अडकले: { $server } ने { $seconds } सेकंद काहीही स्वीकारले नाही ({ $total } पैकी { $sent } बाइट पाठवले)
-core-upload-stalled-received-all-bytes = अपलोड अडकले: { $server } ला सर्व { $total } बाइट मिळाले पण { $seconds } सेकंदात उत्तर आले नाही
-core-upload-request-failed = अपलोड विनंती अयशस्वी: { $error }
-core-upload-no-upload-attempts-were = अपलोडचा कोणताही प्रयत्न झाला नाही
-core-upload-accepted-upload-but-blob = { $server } ने अपलोड स्वीकारले पण ब्लॉब परत मिळवता येत नाही
+core-upload-stalled-accepted-nothing-bytes = अपलोड अडकले: { $server } ने { $seconds } सेकंदांत काहीही स्वीकारले नाही ({ $total } पैकी { $sent } बाइट पाठवले)
+core-upload-stalled-received-all-bytes = अपलोड अडकले: { $server } ला सर्व { $total } बाइट मिळाले, पण { $seconds } सेकंदांत उत्तर आले नाही
+core-upload-request-failed = अपलोड सुरू करता आले नाही: { $error }
+core-upload-no-upload-attempts-were = अपलोडचा एकही प्रयत्न झाला नाही
+core-upload-accepted-upload-but-blob = { $server } ने अपलोड स्वीकारले, पण फाइल तेथून परत मिळत नाही
 core-upload-no-media-server-configured = कोणताही मीडिया सर्व्हर सेट केलेला नाही.
-core-upload-accept-files = { $host } { $kind } फाइल स्वीकारत नाही.
-core-upload-refused-files-before = { $host } ने यापूर्वी { $size } च्या फाइल नाकारल्या आहेत.
-core-upload-today-upload-allowance-used = { $host } वरील आजची { $limit } अपलोड मर्यादा संपली आहे (आतापर्यंत { $used } अपलोड). ती मध्यरात्री UTC ला पुन्हा सुरू होते.
-core-upload-today-s-upload-allowance-on-is = { $host } वरील आजची अपलोड मर्यादा संपली आहे. ती मध्यरात्री UTC ला पुन्हा सुरू होते.
-core-upload-storage-full-delete-some = { $host } वरील आपली स्टोरेज भरली आहे ({ $limit } पैकी { $used }). तेथील काही फाइल हटवा किंवा दुसरा सर्व्हर वापरा.
-core-upload-storage-full = { $host } वरील आपली स्टोरेज भरली आहे.
-core-upload-allows-files-up-account = { $host } आपल्या खात्यासाठी { $limit } पर्यंतच्या फाइलना परवानगी देतो.
-core-upload-accept-file-large = { $host } इतकी मोठी फाइल स्वीकारणार नाही.
-core-upload-accept-kind-file = { $host } या प्रकारची फाइल स्वीकारत नाही.
-core-upload-only-takes-uploads-from = { $host } फक्त ओळखीच्या Vector खात्यांकडून अपलोड घेतो. { $detail }
-core-upload-rate-limiting-try-again = { $host } आपल्यावर दर-मर्यादा लावत आहे; { $seconds } सेकंदांनी पुन्हा प्रयत्न करा.
-core-upload-is-rate-limiting-you-try-again = { $host } आपल्यावर दर-मर्यादा लावत आहे; थोड्या वेळाने पुन्हा प्रयत्न करा.
-core-upload-out-space = { $host } वर जागा संपली आहे.
+core-upload-accept-files = { $host } या सर्व्हरवर { $kind } फाइल चालत नाहीत.
+core-upload-refused-files-before = { $host } ने याआधी { $size } च्या फाइल नाकारल्या आहेत.
+core-upload-today-upload-allowance-used = { $host } वरील आजची { $limit } ची अपलोड मर्यादा संपली आहे (आतापर्यंत { $used } अपलोड केले). ती UTC वेळेनुसार मध्यरात्री पुन्हा सुरू होईल.
+core-upload-today-s-upload-allowance-on-is = { $host } वरील आजची अपलोड मर्यादा संपली आहे. ती UTC वेळेनुसार मध्यरात्री पुन्हा सुरू होईल.
+core-upload-storage-full-delete-some = { $host } वरील तुमची जागा भरली आहे ({ $limit } पैकी { $used }). तेथील काही फाइल हटवा किंवा दुसरा सर्व्हर वापरा.
+core-upload-storage-full = { $host } वरील तुमची जागा भरली आहे.
+core-upload-allows-files-up-account = { $host } वर तुमच्या खात्यासाठी { $limit } पर्यंतच्या फाइल चालतात.
+core-upload-accept-file-large = { $host } वर एवढी मोठी फाइल चालत नाही.
+core-upload-accept-kind-file = { $host } वर या प्रकारची फाइल चालत नाही.
+core-upload-only-takes-uploads-from = { $host } फक्त ओळखीच्या Vector खात्यांकडून अपलोड स्वीकारतो. { $detail }
+core-upload-rate-limiting-try-again = { $host } वर तुम्ही खूप वेगाने अपलोड करत आहात; { $seconds } सेकंदांनी पुन्हा प्रयत्न करा.
+core-upload-is-rate-limiting-you-try-again = { $host } वर तुम्ही खूप वेगाने अपलोड करत आहात; थोड्या वेळाने पुन्हा प्रयत्न करा.
+core-upload-out-space = { $host } वरील जागा संपली आहे.
 core-upload-blocked-file = { $host } ने ही फाइल ब्लॉक केली आहे.
-core-upload-vector-checking-time-relays = Vector आपल्या रिलेंसोबत वेळ तपासत आहे; थोड्या वेळाने पुन्हा प्रयत्न करा.
-core-upload-turn-decentralised-clock-settings = सेटिंग्जमध्ये विकेंद्रित घड्याळ सुरू करा, किंवा या डिव्हाइसचे घड्याळ आपोआप अपडेट होईल असे सेट करा.
-core-upload-rejected-upload-signature-timestamp = { $host } ने अपलोड स्वाक्षरीचा टाइमस्टॅम्प नाकारला — या डिव्हाइसचे घड्याळ चुकीचे असू शकते.
-core-upload-rejected-upload-authorization = { $host } ने अपलोड अधिकृतता नाकारली ({ $detail }).
-core-upload-hit-internal-error = { $host } वर अंतर्गत त्रुटी आली.
-core-upload-refused-vector-upload-signature = { $host } ने Vector ची अपलोड स्वाक्षरी नाकारली ({ $detail }).
-core-upload-having-trouble-http = { $host } मध्ये अडचण आहे (HTTP { $status }).
-core-upload-request-failed-short = अपलोड विनंती अयशस्वी
+core-upload-vector-checking-time-relays = Vector तुमच्या रिलेंवरून अचूक वेळ तपासत आहे; थोड्या वेळाने पुन्हा प्रयत्न करा.
+core-upload-turn-decentralised-clock-settings = सेटिंग्जमध्ये “विकेंद्रित घड्याळ” सुरू करा, किंवा या डिव्हाइसची वेळ आपोआप अपडेट होईल असे सेट करा.
+core-upload-rejected-upload-signature-timestamp = { $host } ने अपलोड नाकारले, कारण वेळ जुळत नाही. या डिव्हाइसचे घड्याळ चुकीचे असू शकते.
+core-upload-rejected-upload-authorization = { $host } ने अपलोडची परवानगी नाकारली ({ $detail }).
+core-upload-hit-internal-error = { $host } मध्ये अंतर्गत बिघाड झाला.
+core-upload-refused-vector-upload-signature = { $host } ने Vector ची अपलोडसाठीची सही नाकारली ({ $detail }).
+core-upload-having-trouble-http = { $host } वर सध्या अडचण आहे (HTTP { $status }).
+core-upload-request-failed-short = अपलोड सुरू करता आले नाही
 core-upload-cancelled = अपलोड रद्द केले
 core-upload-stalled = अपलोड अडकले
-core-upload-stopped-accepting-file-mid = { $host } ने फाइल मध्येच स्वीकारणे थांबवले.
-core-upload-could-not-reached = { $host } शी संपर्क होऊ शकला नाही.
-core-upload-altered-file-instead-storing = { $host } ने फाइल साठवण्याऐवजी बदलली.
+core-upload-stopped-accepting-file-mid = { $host } ने फाइल घेणे मध्येच थांबवले.
+core-upload-could-not-reached = { $host } शी संपर्क झाला नाही.
+core-upload-altered-file-instead-storing = { $host } ने फाइल जशीच्या तशी न साठवता बदलली.
 core-upload-no-media-server-is-configured-add = कोणताही मीडिया सर्व्हर सेट केलेला नाही. सेटिंग्ज → नेटवर्कमध्ये एक जोडा.
-core-upload-no-media-server-accepted = कोणत्याही मीडिया सर्व्हरने फाइल स्वीकारली नाही:
-core-upload-i2p-only-media-servers = केवळ-I2P सुरू आहे, म्हणून आपले मीडिया सर्व्हर बंद आहेत.
-core-upload-take-uploads-from-account = { $host } या खात्याकडून अपलोड घेणार नाही.
-core-upload-allows-files-up = { $host } { $bytes } पर्यंतच्या फाइलना परवानगी देतो.
-core-upload-invalid-server-url = सर्व्हर URL अवैध: { $error }
-core-upload-clock-slow = { $host } म्हणतो की या डिव्हाइसचे घड्याळ सुमारे { $span } मागे आहे. { $hint }
-core-upload-clock-fast = { $host } म्हणतो की या डिव्हाइसचे घड्याळ सुमारे { $span } पुढे आहे. { $hint }
+core-upload-no-media-server-accepted = एकाही मीडिया सर्व्हरने फाइल स्वीकारली नाही:
+core-upload-i2p-only-media-servers = “फक्त I2P” सुरू आहे, त्यामुळे तुमचे मीडिया सर्व्हर बंद आहेत.
+core-upload-take-uploads-from-account = { $host } या खात्याकडून अपलोड स्वीकारत नाही.
+core-upload-allows-files-up = { $host } वर { $bytes } पर्यंतच्या फाइल चालतात.
+core-upload-invalid-server-url = सर्व्हरची URL चुकीची आहे: { $error }
+core-upload-clock-slow = { $host } नुसार या डिव्हाइसचे घड्याळ सुमारे { $span } मागे आहे. { $hint }
+core-upload-clock-fast = { $host } नुसार या डिव्हाइसचे घड्याळ सुमारे { $span } पुढे आहे. { $hint }
 core-span-seconds = { $count ->
     [one] { $count } सेकंद
    *[other] { $count } सेकंद
@@ -58,672 +58,678 @@ core-span-days = { $count ->
    *[other] { $count } दिवस
 }
 
-core-media-server-url-cannot-empty = URL रिकामा असू शकत नाही
-core-media-server-url-must-use-https = URL ने https:// किंवा http:// वापरले पाहिजे
-core-media-server-url-must-include-host = URL मध्ये होस्ट असणे आवश्यक आहे
-core-media-server-invalid-url = अवैध URL: { $error }
+core-media-server-url-cannot-empty = URL रिकामी ठेवता येत नाही
+core-media-server-url-must-use-https = URL ची सुरुवात https:// किंवा http:// ने हवी
+core-media-server-url-must-include-host = URL मध्ये सर्व्हरचे नाव हवे
+core-media-server-invalid-url = URL चुकीची आहे: { $error }
 
-core-reaction-message-reached-reaction-limit = या संदेशाची प्रतिक्रिया मर्यादा संपली आहे
-core-reaction-used-all-new-reactions = आपण या संदेशावरील सर्व नवीन प्रतिक्रिया वापरल्या आहेत
+core-reaction-message-reached-reaction-limit = या मेसेजवरील रिॲक्शनची मर्यादा संपली आहे
+core-reaction-used-all-new-reactions = या मेसेजवर तुम्हाला आता आणखी नवीन रिॲक्शन देता येणार नाहीत
 
-core-call-calls-not-available = कॉल उपलब्ध नाहीत
-core-call-voice-available-platform-yet = या प्लॅटफॉर्मवर व्हॉइस अद्याप उपलब्ध नाही
-core-call-not-available-platform = या प्लॅटफॉर्मवर उपलब्ध नाही
-core-call-not-valid-npub = वैध npub नाही
-core-call-leave-voice-channel-first = आधी व्हॉइस चॅनेल सोडा
-core-call-already-call = आधीच कॉलमध्ये आहात
-core-call-no-incoming-call-accept = स्वीकारण्यासाठी कोणताही येणारा कॉल नाही
-core-call-no-call = कॉल नाही
+core-call-calls-not-available = कॉल सध्या उपलब्ध नाहीत
+core-call-voice-available-platform-yet = या डिव्हाइसवर व्हॉइस अजून उपलब्ध नाही
+core-call-not-available-platform = या डिव्हाइसवर उपलब्ध नाही
+core-call-not-valid-npub = हा npub योग्य नाही
+core-call-leave-voice-channel-first = आधी व्हॉइस चॅनल सोडा
+core-call-already-call = तुम्ही आधीच कॉलमध्ये आहात
+core-call-no-incoming-call-accept = स्वीकारण्यासाठी कोणताही कॉल आलेला नाही
+core-call-no-call = कॉल सुरू नाही
 core-call-they-cannot-receive-video = त्यांना व्हिडिओ मिळू शकत नाही
+core-call-their-vector-cannot-play = समोरच्या व्यक्तीच्या Vector मध्ये तुमचा व्हिडिओ दिसत नाही. नवीन आवृत्तीत दिसेल.
 core-call-screen-recording-off-vector = सिस्टम सेटिंग्जमध्ये Vector साठी स्क्रीन रेकॉर्डिंग बंद आहे
 
-core-voice-not-call = या कॉलमध्ये नाही
+core-voice-not-call = तुम्ही या कॉलमध्ये नाही
 core-voice-unavailable = व्हॉइस उपलब्ध नाही: { $error }
-core-voice-end-call-first = आधी आपला कॉल संपवा
-core-voice-channel = हे व्हॉइस चॅनेल नाही
-core-voice-channel-key-hasn-arrived = या चॅनेलची कुंजी अद्याप आलेली नाही
-core-voice-connect-channel = आपण या चॅनेलशी कनेक्ट होऊ शकत नाही
-core-voice-share-video-channel = आपण या चॅनेलमध्ये व्हिडिओ शेअर करू शकत नाही
-core-voice-not-in-that-call = त्या कॉलमध्ये नाही
-core-voice-moderator-muted-call = मॉडरेटरने आपल्याला या कॉलमध्ये म्यूट केले
-core-voice-moderator-deafened-call = मॉडरेटरने आपल्याला या कॉलमध्ये डीफन केले
-core-voice-video-ready-call-yet = या कॉलमध्ये व्हिडिओ अद्याप तयार नाही
-core-voice-they-share-video-here = ते येथे व्हिडिओ शेअर करू शकत नाहीत
-core-voice-no-such-channel = असे चॅनेल नाही
+core-voice-end-call-first = आधी सुरू असलेला कॉल संपवा
+core-voice-channel = हे व्हॉइस चॅनल नाही
+core-voice-channel-key-hasn-arrived = या चॅनलची की अजून मिळालेली नाही
+core-voice-connect-channel = तुम्हाला या चॅनलमध्ये कनेक्ट होता येणार नाही
+core-voice-share-video-channel = तुम्हाला या चॅनलमध्ये व्हिडिओ शेअर करता येणार नाही
+core-voice-not-in-that-call = तुम्ही त्या कॉलमध्ये नाही
+core-voice-moderator-muted-call = मॉडरेटरने तुम्हाला या कॉलमध्ये म्यूट केले आहे
+core-voice-moderator-deafened-call = मॉडरेटरने या कॉलमध्ये तुमच्यासाठी आवाज बंद केला आहे
+core-voice-video-ready-call-yet = या कॉलमध्ये व्हिडिओ अजून सुरू करता येत नाही
+core-voice-they-share-video-here = त्यांना येथे व्हिडिओ शेअर करता येत नाही
+core-voice-no-such-channel = असे चॅनल नाही
 
-core-preset-one-message = एका संदेशात { $count ->
-    [one] { $count } हिट
-   *[other] { $count } हिट
+core-preset-one-message = एका मेसेजमध्ये { $count ->
+    [one] { $count } वेळा
+   *[other] { $count } वेळा
 }
-core-preset-window = विंडोमध्ये { $count ->
-    [one] { $count } हिट
-   *[other] { $count } हिट
+core-preset-window = ठरलेल्या वेळेत { $count ->
+    [one] { $count } वेळा
+   *[other] { $count } वेळा
 }
-core-preset-trips = { $thresholds } वर सक्रिय होते.
-core-preset-list-matched-whole-words = यादीतील { $count ->
-    [one] { $count } शब्द
-   *[other] { $count } शब्द
-}, * मध्ये न गुंडाळल्यास पूर्ण शब्द म्हणून जुळवले जातात.
+core-preset-trips = { $thresholds } आढळल्यास लागू होते.
+core-preset-list-matched-whole-words = यादीत { $count ->
+    [one] { $count } शब्द आहे. तो
+   *[other] { $count } शब्द आहेत. ते
+} पूर्ण शब्द म्हणून जुळवले जातात; शब्दाचा भागही जुळवायचा असेल तर तो * च्या मध्ये लिहा.
 core-preset-link-domains = लिंक डोमेन
 core-preset-blocked-subdomains-included = { $count ->
-    [one] { $count } डोमेन
-   *[other] { $count } डोमेन
-} ब्लॉक केलेले, सबडोमेनसह.
-core-preset-same-message-repeated = तोच संदेश पुन्हा पुन्हा
+    [one] { $count } डोमेन ब्लॉक केले आहे
+   *[other] { $count } डोमेन ब्लॉक केली आहेत
+}, सबडोमेनसह.
+core-preset-same-message-repeated = तोच मेसेज पुन्हा पुन्हा
 core-preset-one-account-posting-same = एकच खाते { $minutes ->
     [one] { $minutes } मिनिटात
    *[other] { $minutes } मिनिटांत
-} तेच पुन्हा पुन्हा पोस्ट करत आहे. अक्षरप्रकार, विरामचिन्हे आणि अंक दुर्लक्षित केले जातात, त्यामुळे ते बदलून उपयोग होत नाही.
-core-preset-one-account-posting-the-same-thing = एकच खाते तेच पुन्हा पुन्हा पोस्ट करत आहे. अक्षरप्रकार, विरामचिन्हे आणि अंक दुर्लक्षित केले जातात, त्यामुळे ते बदलून उपयोग होत नाही.
+} तेच तेच पुन्हा पोस्ट करते. लहान-मोठी अक्षरे, विरामचिन्हे आणि अंक मोजले जात नाहीत, त्यामुळे ते बदलून फायदा होत नाही.
+core-preset-one-account-posting-the-same-thing = एकच खाते तेच तेच पुन्हा पोस्ट करते. लहान-मोठी अक्षरे, विरामचिन्हे आणि अंक मोजले जात नाहीत, त्यामुळे ते बदलून फायदा होत नाही.
 core-preset-posting-too-fast = खूप वेगाने पोस्ट करणे
-core-preset-one-account-messages-counted = एका खात्याचे संदेश, ते काहीही म्हणत असले तरी, कोणत्याही { $seconds ->
+core-preset-one-account-messages-counted = कोणत्याही { $seconds ->
     [one] { $seconds } सेकंदात
    *[other] { $seconds } सेकंदांत
-} मोजले जातात.
-core-preset-mass-tagging = सामूहिक टॅगिंग
-core-preset-how-many-distinct-people = एका संदेशात किती वेगवेगळ्या व्यक्तींची नावे आहेत. एकाच व्यक्तीला वारंवार टॅग केल्यास एकदाच मोजले जाते.
-core-preset-many-accounts-one-line = अनेक खाती, एकच ओळ
-core-preset-more-separate-accounts-posting = { $count } किंवा अधिक वेगवेगळी खाती एकाच वेळी तीच ओळ पोस्ट करत आहेत. रेडचे वैशिष्ट्य.
-core-preset-join-flood = सामील होण्याचा महापूर
+} एका खात्याने पाठवलेले मेसेज मोजले जातात, मजकूर काहीही असो.
+core-preset-mass-tagging = एकदम अनेकांना टॅग करणे
+core-preset-how-many-distinct-people = एका मेसेजमध्ये किती वेगवेगळ्या लोकांना टॅग केले आहे. एकाच व्यक्तीला अनेकदा टॅग केले तरी एकदाच मोजले जाते.
+core-preset-many-accounts-one-line = अनेक खाती, एकच मेसेज
+core-preset-more-separate-accounts-posting = { $count } किंवा अधिक वेगवेगळी खाती एकाच वेळी तोच मेसेज पोस्ट करतात. रेडची ही खूण असते.
+core-preset-join-flood = एकदम अनेक जण सामील होणे
 core-preset-more-joins-within-minutes = { $minutes ->
     [one] { $minutes } मिनिटात
    *[other] { $minutes } मिनिटांत
-} { $count } किंवा अधिक जणे सामील झाले.
+} { $count } किंवा अधिक जण सामील होतात.
 core-preset-new-account = नवीन खाते
-core-preset-joined-less-than-hours = { $hours ->
-    [one] { $hours } तासापेक्षा
-   *[other] { $hours } तासांपेक्षा
-} कमी वेळापूर्वी सामील झाले.
-core-preset-barely-posted = जवळजवळ पोस्ट नाही
-core-preset-posted-most = जास्तीत जास्त { $count ->
-    [one] { $count } संदेश
-   *[other] { $count } संदेश
-} पोस्ट केले आहेत.
-core-preset-someone-posts-word-from = कोणीतरी आपल्या यादीतील शब्द पोस्ट करते.
-core-preset-words-catch = पकडायचे शब्द
-core-preset-one-per-line-use = प्रत्येक ओळीत एक. मोठ्या शब्दांच्या आत जुळवण्यासाठी *शब्द* वापरा.
-core-preset-someone-posts-link-domain = कोणीतरी आपल्या यादीतील डोमेनची लिंक पोस्ट करते.
-core-preset-domains-block = ब्लॉक करायची डोमेन
-core-preset-one-per-line-matches = प्रत्येक ओळीत एक. डोमेन आणि त्याची सबडोमेन जुळतात.
-core-preset-one-account-posting-same-thing-over-over = एकच खाते अर्ध्या तासात तेच पुन्हा पुन्हा पोस्ट करत आहे. अक्षरप्रकार, विरामचिन्हे आणि अंक दुर्लक्षित केले जातात, त्यामुळे ते बदलून उपयोग होत नाही.
-core-preset-one-message-naming-crowd = एकाच संदेशात गर्दीची नावे. वेगळ्या व्यक्ती मोजल्या जातात, त्यामुळे एका व्यक्तीला वीस वेळा टॅग केले तरी ती एकच व्यक्ती — त्रासदायक, पण रेड नाही.
-core-preset-one-account-posting-faster = एकच खाते माणूस सामान्यपणे टाइप करू शकतो त्यापेक्षा वेगाने पोस्ट करत आहे, ते काहीही म्हणत असले तरी. प्रत्येक वेळी मजकूर थोडा बदलून वेगळा दिसवणाऱ्या स्पॅमरला पकडते.
+core-preset-joined-less-than-hours = सामील होऊन { $hours ->
+    [one] { $hours } तासही झालेला नाही
+   *[other] { $hours } तासही झालेले नाहीत
+}.
+core-preset-barely-posted = फारसे पोस्ट केलेले नाही
+core-preset-posted-most = आतापर्यंत जास्तीत जास्त { $count ->
+    [one] { $count } मेसेज पोस्ट केला आहे
+   *[other] { $count } मेसेज पोस्ट केले आहेत
+}.
+core-preset-someone-posts-word-from = कोणीतरी तुमच्या यादीतील शब्द पोस्ट करते.
+core-preset-words-catch = कोणते शब्द पकडायचे
+core-preset-one-per-line-use = एका ओळीत एक शब्द लिहा. मोठ्या शब्दाच्या आतही शोधण्यासाठी *शब्द* असे लिहा.
+core-preset-someone-posts-link-domain = कोणीतरी तुमच्या यादीतील डोमेनची लिंक पोस्ट करते.
+core-preset-domains-block = कोणती डोमेन ब्लॉक करायची
+core-preset-one-per-line-matches = एका ओळीत एक डोमेन लिहा. त्याची सबडोमेनही ब्लॉक होतात.
+core-preset-one-account-posting-same-thing-over-over = एकच खाते अर्ध्या तासात तेच तेच पुन्हा पोस्ट करते. लहान-मोठी अक्षरे, विरामचिन्हे आणि अंक मोजले जात नाहीत, त्यामुळे ते बदलून फायदा होत नाही.
+core-preset-one-message-naming-crowd = एकाच मेसेजमध्ये खूप लोकांना टॅग केले जाते. वेगवेगळे लोक मोजले जातात, त्यामुळे एकाच व्यक्तीला वीस वेळा टॅग केले तर ती एकच व्यक्ती. ते त्रासदायक आहे, पण रेड नाही.
+core-preset-one-account-posting-faster = माणूस टाइप करू शकेल त्यापेक्षा वेगाने एक खाते पोस्ट करते, मजकूर काहीही असो. दर वेळी मजकूर थोडासा बदलणारे स्पॅमरही यात सापडतात.
 core-preset-over-how-many-seconds = किती सेकंदांत
-core-preset-span-counts-within-10 = मोजणीचा कालावधी. 10 क्षणिक झपाटा पकडतो; 60 दीर्घकाळ चालणारा महापूर पकडतो.
-core-preset-separate-accounts-posting-same = वेगवेगळी खाती एकाच वेळी तीच ओळ पोस्ट करत आहेत. रेडचे वैशिष्ट्य.
-core-preset-vector-defaults = Vector चे डीफॉल्ट
-core-preset-raid-detection-running-here = रेड शोध येथे आधीच चालू आहे. सर्व नियम वाचण्यासाठी तो उघडा किंवा आपली स्वतःची आवृत्ती सेव्ह करा.
-core-preset-swarm-fresh-accounts-posting = नवीन खात्यांचा थवा एकच ओळ पोस्ट करत आहे
-core-preset-built-anti-raid-policy = अंगभूत अँटी-रेड धोरण: रेड आधीच ओळखते आणि जलद कारवाईसाठी संशयितांच्या यादीसह आपल्याला सावध करते.
-core-preset-what-these-rules-do = हे नियम काय करतात
-core-preset-every-rule-runs-here = येथे चालणारा प्रत्येक नियम, क्रमाने.
-core-preset-how-much-takes-trip = नियम सक्रिय होण्यासाठी किती लागते आणि निकाल किती खात्रीचा आहे.
+core-preset-span-counts-within-10 = मेसेज किती वेळात मोजायचे. 10 ठेवल्यास अचानक आलेली लाट सापडते; 60 ठेवल्यास सतत सुरू असलेला मारा सापडतो.
+core-preset-separate-accounts-posting-same = वेगवेगळी खाती एकाच वेळी तोच मेसेज पोस्ट करतात. रेडची ही खूण असते.
+core-preset-vector-defaults = Vector चे डीफॉल्ट नियम
+core-preset-raid-detection-running-here = रेड ओळखण्याची सोय येथे आधीच सुरू आहे. प्रत्येक अट वाचण्यासाठी ती उघडा, किंवा बदल करून स्वतःची आवृत्ती सेव्ह करा.
+core-preset-swarm-fresh-accounts-posting = अनेक नवी खाती एकाच वेळी तोच मेसेज पोस्ट करतात
+core-preset-built-anti-raid-policy = अंगभूत अँटी-रेड नियम: रेड वेळीच ओळखतो आणि लगेच कारवाई करता यावी म्हणून संशयितांच्या यादीसह तुम्हाला कळवतो.
+core-preset-what-these-rules-do = या अटी काय करतात
+core-preset-every-rule-runs-here = येथे लागू होणारी प्रत्येक अट, क्रमाने.
+core-preset-how-much-takes-trip = अट कधी लागू होते आणि निकालाची कितपत खात्री आहे.
 core-preset-scam-links = फसव्या लिंक
-core-preset-blocks-link-shorteners-redirectors = फसवणूक लपवणाऱ्या लिंक शॉर्टनर आणि रिडायरेक्टर ब्लॉक करते.
-core-preset-claim-airdrop-bit-ly = आपला एअरड्रॉप bit.ly/… वर मिळवा
-core-preset-only-catches-shorteners-bundled = फक्त अंगभूत यादीतील शॉर्टनर आणि आपण जोडलेली डोमेन पकडते.
+core-preset-blocks-link-shorteners-redirectors = फसवणूक करणारे ज्यांच्या आड लपतात अशा लिंक लहान करणाऱ्या आणि दुसरीकडे नेणाऱ्या सेवा ब्लॉक करतो.
+core-preset-claim-airdrop-bit-ly = तुमचा एअरड्रॉप येथे मिळवा: bit.ly/…
+core-preset-only-catches-shorteners-bundled = फक्त सोबत दिलेल्या यादीतील लिंक-शॉर्टनर आणि तुम्ही जोडलेली डोमेन पकडतो.
 core-preset-also-block-these-domains = ही डोमेनही ब्लॉक करा
-core-preset-one-per-line-bundled = प्रत्येक ओळीत एक. अंगभूत शॉर्टनर यादी नेहमी समाविष्ट असते.
+core-preset-one-per-line-bundled = एका ओळीत एक. सोबत दिलेली लिंक-शॉर्टनरची यादी नेहमी वापरली जाते.
 core-preset-never-flag-these-domains = ही डोमेन कधीही फ्लॅग करू नका
-core-preset-own-links-docs-anything = आपल्या स्वतःच्या लिंक, दस्तऐवज, आपण विश्वास ठेवता ते काहीही.
+core-preset-own-links-docs-anything = तुमच्या स्वतःच्या लिंक, डॉक्युमेंट, तुमचा विश्वास असलेले काहीही.
 core-preset-no-spam = स्पॅम नको
-core-preset-same-message-over-over = तोच संदेश पुन्हा पुन्हा, एका खात्याकडून किंवा अनेकांकडून.
-core-preset-same-pitch-twelve-times = तीच जाहिरात, बारा वेळा
-core-preset-counts-shapes-not-words = शब्द नाही, रचना मोजते: अक्षरप्रकार, विरामचिन्हे किंवा अंक बदलून स्पॅमरला उपयोग होत नाही.
+core-preset-same-message-over-over = तोच तोच मेसेज, एका खात्याकडून किंवा अनेकांकडून.
+core-preset-same-pitch-twelve-times = तीच जाहिरात बारा वेळा
+core-preset-counts-shapes-not-words = शब्द नाही, मेसेजची ठेवण पाहतो: लहान-मोठी अक्षरे, विरामचिन्हे किंवा अंक बदलून स्पॅमरला फायदा होत नाही.
 core-preset-word-filter = शब्द फिल्टर
-core-preset-any-list-words-choose = आपण निवडलेली कोणतीही शब्दांची यादी, प्रत्येक चॅनेलसाठी अपवादांसह.
-core-preset-spoilers-slurs-scam-phrase = स्पॉयलर, शिवीगाळ किंवा फसवे वाक्य
-core-preset-whole-words-default-filtering = डीफॉल्टनुसार पूर्ण शब्द, म्हणून "art" फिल्टर केल्यास "start" ला हात लावला जात नाही.
-core-preset-allowed-these-channels = या चॅनेलमध्ये परवानगी
-core-preset-filter-ignores-these-channels = फिल्टर या चॅनेलकडे पूर्णपणे दुर्लक्ष करतो.
-core-preset-mass-tagging-name = सामूहिक टॅगिंग
-core-preset-one-message-names-crowd = एका व्यक्तीऐवजी गर्दीचा उल्लेख करणारा एक संदेश.
+core-preset-any-list-words-choose = तुम्ही निवडलेली शब्दांची कोणतीही यादी, चॅनलनुसार अपवादांसह.
+core-preset-spoilers-slurs-scam-phrase = स्पॉइलर, शिव्या किंवा फसवणुकीचे ठरावीक वाक्य
+core-preset-whole-words-default-filtering = पूर्ण शब्दच जुळवले जातात, त्यामुळे "art" फिल्टर केला तरी "start" तसाच राहतो.
+core-preset-allowed-these-channels = या चॅनलमध्ये चालेल
+core-preset-filter-ignores-these-channels = हा फिल्टर या चॅनलना अजिबात लागू होत नाही.
+core-preset-mass-tagging-name = एकदम अनेकांना टॅग करणे
+core-preset-one-message-names-crowd = एका व्यक्तीला नाही, तर एकदम खूप लोकांना टॅग करणारा मेसेज.
 core-preset-post-tagging-twelve-people = एकाच वेळी बारा जणांना टॅग करणारी पोस्ट
-core-preset-counts-distinct-people-per = प्रत्येक संदेशात वेगळ्या व्यक्ती मोजते: एकाच व्यक्तीला वीस वेळा पिंग केले तरी ती एकच मोजली जाते, कारण ती एकच आहे.
-core-preset-announcement-channels-where-tagging = घोषणा चॅनेल जेथे सर्वांना टॅग करणे हाच उद्देश असतो.
-core-preset-rate-limit = दर मर्यादा
-core-preset-too-many-messages-too = एकाच खात्याकडून खूप जास्त संदेश खूप वेगाने, ते काहीही म्हणत असले तरी.
-core-preset-twelve-messages-ten-seconds = दहा सेकंदांत बारा संदेश
-core-preset-counts-messages-not-content = मजकूर नाही, संदेश मोजते: गप्पांनी भरलेल्या चॅनेलमधील वेगवान टायपिस्टही हे सक्रिय करू शकतो, म्हणून सुरू करण्यापूर्वी पूर्वावलोकन पहा.
-core-preset-start-from-scratch = शून्यापासून सुरू करा
-core-preset-empty-policy-name-add = रिकामे धोरण. त्याला नाव द्या, हवे ते नियम जोडा, काहीही चालण्यापूर्वी पूर्वावलोकन पहा.
-core-preset-whatever-community-actually-needs = या कम्युनिटीला जे खरोखर हवे ते
-core-preset-policy-no-rules-catches = नियम नसलेले धोरण काहीही पकडत नाही, आणि पूर्वावलोकन तसे सांगेल.
-core-preset-policy-name = धोरणाचे नाव
-core-preset-what-will-see-list = यादीत आपल्याला जे दिसेल.
-core-preset-add-many-like-any = हवे तितके जोडा. त्यांपैकी कोणताही एक स्वतःहून दोषी ठरवू शकतो.
-core-preset-these-channels-ignored-entirely = या चॅनेलकडे पूर्णपणे दुर्लक्ष केले जाते.
-core-preset-new-policy = नवीन धोरण
+core-preset-counts-distinct-people-per = प्रत्येक मेसेजमधील वेगवेगळे लोक मोजतो: एकाच व्यक्तीला वीस वेळा टॅग केले तरी ती एकच व्यक्ती धरली जाते.
+core-preset-announcement-channels-where-tagging = घोषणांचे चॅनल, जेथे सर्वांना टॅग करणे अपेक्षितच असते.
+core-preset-rate-limit = वेग मर्यादा
+core-preset-too-many-messages-too = एकाच खात्याकडून खूप कमी वेळात खूप मेसेज, मजकूर काहीही असो.
+core-preset-twelve-messages-ten-seconds = दहा सेकंदांत बारा मेसेज
+core-preset-counts-messages-not-content = मजकूर नाही, मेसेज मोजतो: गप्पा रंगलेल्या चॅनलमध्ये भराभर टाइप करणारेही यात सापडू शकतात, म्हणून सुरू करण्याआधी प्रीव्ह्यू पाहा.
+core-preset-start-from-scratch = नव्याने तयार करा
+core-preset-empty-policy-name-add = रिकामा नियम. त्याला नाव द्या, हव्या त्या अटी जोडा आणि सुरू करण्याआधी प्रीव्ह्यू पाहा.
+core-preset-whatever-community-actually-needs = तुमच्या कम्युनिटीला खरोखर जे हवे ते
+core-preset-policy-no-rules-catches = अटी नसलेला नियम काहीही पकडत नाही, हे प्रीव्ह्यूमध्येही दिसेल.
+core-preset-policy-name = नियमाचे नाव
+core-preset-what-will-see-list = यादीत हे नाव दिसेल.
+core-preset-add-many-like-any = हव्या तेवढ्या जोडा. यांपैकी एक अट लागू झाली तरी पुरेशी असते.
+core-preset-these-channels-ignored-entirely = या चॅनलना हा नियम अजिबात लागू होत नाही.
+core-preset-new-policy = नवीन नियम
 core-preset-words = शब्द
 core-preset-patterns = पॅटर्न
-core-preset-rules = नियम
-core-preset-expressions = प्रत्येक संदेशाशी जुळवले जाणारे { $count ->
-    [one] { $count } एक्स्प्रेशन
-   *[other] { $count } एक्स्प्रेशन
-}.
+core-preset-rules = अटी
+core-preset-expressions = प्रत्येक मेसेज { $count ->
+    [one] { $count } एक्स्प्रेशनशी
+   *[other] { $count } एक्स्प्रेशनशी
+} जुळवून पाहिला जातो.
 core-preset-hits = { $count ->
-    [one] { $count } हिट
-   *[other] { $count } हिट
+    [one] { $count } वेळा आढळले
+   *[other] { $count } वेळा आढळले
 }
-core-preset-then = { $first }, नंतर { $next }
+core-preset-then = { $first }, त्यानंतर { $next }
 
 core-policy-posted-same-message-other = इतर { $count ->
-    [one] { $count } सदस्याप्रमाणेच
-   *[other] { $count } सदस्यांप्रमाणेच
-} संदेश पोस्ट केला — “{ $quoted }”
-core-policy-joined-burst = { $count } जणांच्या झपाट्यात सामील झाले
-core-policy-barely-posted = जवळजवळ पोस्ट केलेले नाही
-core-policy-repeated-one-message-times = एकच संदेश { $count ->
-    [one] एकदा
-   *[other] { $count } वेळा
-} पुन्हा पाठवला
+    [one] { $count } सदस्याने
+   *[other] { $count } सदस्यांनी
+} पाठवलेलाच मेसेज पोस्ट केला: “{ $quoted }”
+core-policy-joined-burst = एकदम सामील झालेल्या { $count } जणांपैकी एक
+core-policy-barely-posted = फारसे पोस्ट केलेले नाही
+core-policy-repeated-one-message-times = एकच मेसेज { $count ->
+    [one] पुन्हा एकदा
+   *[other] पुन्हा { $count } वेळा
+} पाठवला
 core-policy-posted-flagged-link = { $count ->
-    [one] { $count } फ्लॅग केलेली लिंक
-   *[other] { $count } फ्लॅग केलेल्या लिंक
-} पोस्ट केल्या
+    [one] { $count } फ्लॅग केलेली लिंक पोस्ट केली
+   *[other] { $count } फ्लॅग केलेल्या लिंक पोस्ट केल्या
+}
 core-policy-posted-flagged-link-s = { $count ->
-    [one] { $count } फ्लॅग केलेली लिंक
-   *[other] { $count } फ्लॅग केलेल्या लिंक
-} पोस्ट केल्या: { $domains }
+    [one] { $count } फ्लॅग केलेली लिंक पोस्ट केली
+   *[other] { $count } फ्लॅग केलेल्या लिंक पोस्ट केल्या
+}: { $domains }
 core-policy-used-time = { $name } वापरले { $count ->
     [one] (एकदा)
    *[other] ({ $count } वेळा)
 }
-core-policy-matched-rule = नियम { $rule } जुळला
+core-policy-matched-rule = लागू झालेली अट: { $rule }
 core-policy-long-standing-member = जुने सदस्य
 core-policy-sent-messages = { $seconds } सेकंदांत { $count ->
-    [one] { $count } संदेश
-   *[other] { $count } संदेश
-} पाठवले
-
-core-raid-community-owner = कम्युनिटी मालक
-core-raid-holds-role = रोल आहे
-core-raid-posted-same-message-other = इतर { $count ->
-    [one] { $count } सदस्याप्रमाणेच
-   *[other] { $count } सदस्यांप्रमाणेच
-} संदेश पोस्ट केला
-core-raid-joined-last-24h = गेल्या 24 तासांत सामील झाले
-core-raid-never-posted = कधीही पोस्ट केलेले नाही
-core-raid-only-message = फक्त { $count ->
-    [one] { $count } संदेश
-   *[other] { $count } संदेश
+    [one] { $count } मेसेज पाठवला
+   *[other] { $count } मेसेज पाठवले
 }
-core-raid-repeats-one-message = एकच संदेश पुन्हा पाठवते
-core-raid-long-standing-active-member = जुने, सक्रिय सदस्य
-core-raid-varied-conversation-history = विविध संभाषणांचा इतिहास
 
-core-community-svg-supported-community-icons = कम्युनिटी आयकॉन किंवा बॅनरसाठी SVG समर्थित नाही
-core-community-relay-stopped-answering = रिलेने उत्तर देणे थांबवले
-core-community-still-connecting-wait-moment = { $network } अद्याप कनेक्ट होत आहे. थोडे थांबा आणि पुन्हा प्रयत्न करा.
-core-community-none-community-relays-reachable = या कम्युनिटीचे कोणतेही रिले { $network } वर पोहोचण्याजोगे नाहीत.
-core-community-no-relay-accepted-event = कोणत्याही रिलेने इव्हेंट स्वीकारला नाही
-core-community-no-relay-accepted-the-event-within = { $seconds } सेकंदांत कोणत्याही रिलेने इव्हेंट स्वीकारला नाही
-core-community-only-community-staff-hold = या कम्युनिटीची लेखन कुंजी फक्त कम्युनिटी स्टाफकडे असते; अ‍ॅडमिनला आपली बढती पुन्हा पाठवायला सांगा
-core-community-already-invite-link-labeled = आपल्याकडे “{ $label }” लेबलची आमंत्रण लिंक आधीच आहे. वेगळे लेबल निवडा.
-core-community-needs-permission = { $action } साठी { $permission } परवानगी आवश्यक आहे
-core-community-category-needs-name = श्रेणीला नाव हवे
-core-community-holds-most-categories = कम्युनिटीमध्ये जास्तीत जास्त { $max } श्रेणी असू शकतात
-core-community-no-room-another-category = आणखी एका श्रेणीसाठी जागा नाही
-core-community-no-room-between-those = त्या श्रेणींच्या दरम्यान जागा नाही
-core-community-no-room-between-those-channels = त्या चॅनेलच्या दरम्यान जागा नाही
-core-community-category-sets-own-permissions = ही श्रेणी स्वतःच्या परवानग्या ठरवते, म्हणून तिच्यातील चॅनेलवर त्या बदलण्यासाठी रोल व्यवस्थापित करा परवानगी लागते
-core-community-duplicate-private-channel-read = आपण वाचू शकत नसलेल्या खाजगी चॅनेलची प्रत करू शकत नाही
-core-community-channel-permissions-set-above = या चॅनेलच्या परवानग्या आपल्या रोलपेक्षा वरच्या स्तरावर ठरवल्या आहेत, म्हणून फक्त आपल्यापेक्षा वरचे कोणीतरीच त्याची प्रत करू शकते
-core-community-channel-made-but-not = चॅनेल तयार झाले, पण त्यावर सर्व काही कॉपी झाले नाही: { $error }
-core-community-no-room-order-these = हे क्रमाने लावण्यासाठी जागा नाही
-core-community-making-channel-private-needs = चॅनेल खाजगी करण्यासाठी कम्युनिटी नवीन रोलवर असणे आवश्यक आहे
-core-community-only-edit-private-channel = आपण फक्त वाचू शकता अशा खाजगी चॅनेलमध्येच बदल करू शकता
-core-community-channel-public-every-member = चॅनेल सार्वजनिक आहे: प्रत्येक सदस्य ते आधीच वाचतो
-core-community-channel-is-public-every-member-already = चॅनेल सार्वजनिक आहे — प्रत्येक सदस्य ते आधीच वाचतो
-core-community-not-authorized-manage-channel = या चॅनेलचा प्रवेश व्यवस्थापित करण्यास अधिकृत नाही
-core-community-channel-no-permission-less = या चॅनेलसाठी देण्याजोगा परवानगी-विरहित प्रवेश रोल नाही
-core-community-channel-public-there-no = चॅनेल सार्वजनिक आहे — काढून घेण्यासाठी कोणताही प्रवेश नाही
-core-community-owner-supreme-cannot-removed = मालक सर्वोच्च आहे आणि त्याला काढता येत नाही
-core-community-channel-access-role-not = या चॅनेलचा प्रवेश रोल अद्याप जुळलेला नाही — कंट्रोल प्लेन सेवा देऊ लागल्यावर पुन्हा प्रयत्न करा
-core-community-we-hold-no-key = या चॅनेलची कुंजी आपल्याकडे नाही, म्हणून ती बदलता येत नाही
-core-community-roster-read-whole-no = सदस्य यादी पूर्ण वाचता आली नाही, म्हणून अद्याप कोणतेही चॅनेल बदलले नाही
-core-community-the-roster-couldn-t-be-read = सदस्य यादी पूर्ण वाचता आली नाही, म्हणून अद्याप कोणतेही चॅनेल बदलले नाही; पुढच्या फॉलोवर पुन्हा प्रयत्न होईल
-core-community-too-many-invite-links = सिंक करण्यासाठी खूप आमंत्रण लिंक आहेत: आधी काही रद्द करा किंवा त्यांची मुदत संपू द्या
-core-community-private-channel-key-not = या खाजगी चॅनेलची कुंजी अद्याप आलेली नाही
-core-community-copy-invite-list-read = आपल्या आमंत्रण यादीची प्रत वाचता आली नाही, म्हणून ती अधिलिखित केलेली नाही: { $error }
-core-community-channel-pins-sealed-under = या चॅनेलचे पिन अशा कुंजीने सीलबंद आहेत जी आपल्याकडे नाही; पिन केल्यास ते पुसले जातील
-core-community-channel-already-holds-pins = या चॅनेलमध्ये आधीच { $max } पिन आहेत; आधी एक अनपिन करा
-core-community-message-not-found-device = संदेश या डिव्हाइसच्या इतिहासात सापडला नाही
-core-community-message-wrap-no-longer = संदेशाचे रॅप आता या कम्युनिटीच्या रिलेंकडून दिले जात नाही
-core-community-message-from-key-epoch = तो संदेश अशा कुंजी इपॉकचा आहे जो या डिव्हाइसकडे आता नाही
-core-community-message-seal-form-cannot = या संदेशाचा सील प्रकार पिन करता येत नाही
-core-community-message-proof-did-not = या संदेशाचा पुरावा पडताळला गेला नाही
-core-community-message-from-root-epoch = तो संदेश अशा रूट इपॉकचा आहे जो या डिव्हाइसकडे आता नाही
-core-community-no-invite-list-found = रद्द करण्यासाठी आमंत्रण यादी सापडली नाही
-core-community-control-plane-read-whole = कंट्रोल प्लेन पूर्ण वाचता आला नाही
+core-raid-community-owner = कम्युनिटीचे मालक
+core-raid-holds-role = रोल दिलेला आहे
+core-raid-posted-same-message-other = इतर { $count ->
+    [one] { $count } सदस्याने
+   *[other] { $count } सदस्यांनी
+} पाठवलेलाच मेसेज पोस्ट केला
+core-raid-joined-last-24h = गेल्या 24 तासांत सामील झाले
+core-raid-never-posted = एकदाही पोस्ट केलेले नाही
+core-raid-only-message = फक्त { $count ->
+    [one] { $count } मेसेज
+   *[other] { $count } मेसेज
+}
+core-raid-repeats-one-message = एकच मेसेज पुन्हा पुन्हा पाठवतात
+core-raid-long-standing-active-member = जुने आणि सक्रिय सदस्य
+core-raid-varied-conversation-history = आधी वेगवेगळ्या विषयांवर बोलले आहेत
+
+core-community-svg-supported-community-icons = कम्युनिटीच्या आयकॉन किंवा बॅनरसाठी SVG चालत नाही
+core-community-relay-stopped-answering = रिलेकडून उत्तर येणे बंद झाले
+core-community-still-connecting-wait-moment = { $network } अजून कनेक्ट होत आहे. थोडे थांबा आणि पुन्हा प्रयत्न करा.
+core-community-none-community-relays-reachable = या कम्युनिटीच्या एकाही रिलेशी { $network } वरून संपर्क होत नाही.
+core-community-no-relay-accepted-event = एकाही रिलेने ही माहिती स्वीकारली नाही
+core-community-no-relay-accepted-the-event-within = { $seconds } सेकंदांत एकाही रिलेने ही माहिती स्वीकारली नाही
+core-community-only-community-staff-hold = हे बदलण्याची की फक्त कम्युनिटी सांभाळणाऱ्यांकडे असते; अ‍ॅडमिनला तुमचा रोल पुन्हा द्यायला सांगा
+core-community-already-invite-link-labeled = “{ $label }” नावाची आमंत्रण लिंक तुमच्याकडे आधीच आहे. दुसरे नाव निवडा.
+core-community-needs-permission = यासाठी { $permission } ही परवानगी हवी: { $action }
+core-community-category-needs-name = कॅटेगरीला नाव द्या
+core-community-holds-most-categories = एका कम्युनिटीत जास्तीत जास्त { $max } कॅटेगरी असू शकतात
+core-community-no-room-another-category = आणखी एका कॅटेगरीसाठी जागा नाही
+core-community-no-room-between-those = त्या कॅटेगरींच्या मध्ये जागा नाही
+core-community-no-room-between-those-channels = त्या चॅनलच्या मध्ये जागा नाही
+core-community-category-sets-own-permissions = या कॅटेगरीच्या परवानग्या वेगळ्या ठरवलेल्या आहेत, त्यामुळे तिच्यात चॅनल तयार करण्यासाठी “रोल व्यवस्थापित करा” ही परवानगी हवी
+core-community-duplicate-private-channel-read = जे खाजगी चॅनल तुम्हाला वाचता येत नाही, ते डुप्लिकेट करता येत नाही
+core-community-channel-permissions-set-above = या चॅनलच्या परवानग्या तुमच्या रोलच्या वरून ठरवल्या आहेत, त्यामुळे ते फक्त तुमच्यापेक्षा वरच्या रोलची व्यक्तीच डुप्लिकेट करू शकते
+core-community-channel-made-but-not = चॅनल तयार झाले, पण त्यात सर्व काही कॉपी झाले नाही: { $error }
+core-community-no-room-order-these = यांचा क्रम लावण्यासाठी जागा नाही
+core-community-making-channel-private-needs = चॅनल खाजगी करण्यासाठी कम्युनिटीत नवीन रोल सुरू असायला हवेत
+core-community-only-edit-private-channel = तुम्हाला वाचता येणारे खाजगी चॅनलच तुम्ही एडिट करू शकता
+core-community-channel-public-every-member = हे चॅनल सार्वजनिक आहे: प्रत्येक सदस्य ते आधीपासूनच वाचू शकतो
+core-community-channel-is-public-every-member-already = हे चॅनल सार्वजनिक आहे. प्रत्येक सदस्य ते आधीपासूनच वाचू शकतो
+core-community-not-authorized-manage-channel = हे चॅनल कोण पाहू शकते ते बदलण्याची तुम्हाला परवानगी नाही
+core-community-channel-no-permission-less = या चॅनलसाठी इतर परवानग्या नसलेला, फक्त चॅनल पाहू देणारा रोल नाही
+core-community-channel-public-there-no = हे चॅनल सार्वजनिक आहे, त्यामुळे कोणालाही यातून वगळता येत नाही
+core-community-owner-supreme-cannot-removed = मालकाला कोणीही काढू शकत नाही
+core-community-channel-access-role-not = या चॅनलच्या रोलची माहिती अजून मिळालेली नाही. रिलेवरून ती मिळाल्यावर पुन्हा प्रयत्न करा
+core-community-we-hold-no-key = या चॅनलची की तुमच्याकडे नाही, त्यामुळे ती बदलता येत नाही
+core-community-roster-read-whole-no = सदस्य यादी पूर्ण वाचता आली नाही, त्यामुळे अजून कोणत्याही चॅनलची की बदललेली नाही
+core-community-the-roster-couldn-t-be-read = सदस्य यादी पूर्ण वाचता आली नाही, त्यामुळे अजून कोणत्याही चॅनलची की बदललेली नाही; पुढच्या सिंकच्या वेळी पुन्हा प्रयत्न होईल
+core-community-too-many-invite-links = आमंत्रण लिंक इतक्या जास्त आहेत की सिंक होत नाहीत: आधी काही रद्द करा किंवा त्यांची मुदत संपू द्या
+core-community-private-channel-key-not = या खाजगी चॅनलची की अजून मिळालेली नाही
+core-community-copy-invite-list-read = तुमच्या आमंत्रण यादीची एक प्रत वाचता आली नाही, म्हणून ती बदलली नाही: { $error }
+core-community-channel-pins-sealed-under = या चॅनलमधील पिन केलेले मेसेज उघडण्याची की तुमच्याकडे नाही; तुम्ही पिन केल्यास ते पुसले जातील
+core-community-channel-already-holds-pins = या चॅनलमध्ये आधीच { $max } मेसेज पिन केलेले आहेत; आधी एक अनपिन करा
+core-dm-already-holds-pins = या चॅटमध्ये आधीच { $max } मेसेज पिन केलेले आहेत. आधी एक अनपिन करा.
+core-community-message-not-found-device = हा मेसेज या डिव्हाइसवरील इतिहासात सापडला नाही
+core-community-message-wrap-no-longer = मूळ मेसेज आता या कम्युनिटीच्या रिलेंवर उपलब्ध नाही
+core-community-message-from-key-epoch = तो मेसेज उघडण्याची जुनी की आता या डिव्हाइसवर नाही
+core-community-message-seal-form-cannot = या प्रकारचा मेसेज पिन करता येत नाही
+core-community-message-proof-did-not = हा मेसेज खरा असल्याची खात्री करता आली नाही
+core-community-message-from-root-epoch = तो मेसेज उघडण्याची जुनी की आता या डिव्हाइसवर नाही
+core-community-no-invite-list-found = आमंत्रण यादी सापडली नाही, त्यामुळे काही रद्द करता आले नाही
+core-community-control-plane-read-whole = कम्युनिटीची माहिती पूर्ण वाचता आली नाही
 core-community-invite-expired = या आमंत्रणाची मुदत संपली आहे
 core-community-invite-link-been-revoked = ही आमंत्रण लिंक रद्द केली आहे
-core-community-invite-bundle-not-found = रिलेंवर आमंत्रण बंडल सापडले नाही
-core-community-timed-out-here-until = आपल्याला येथे { $time } पर्यंत टाइमआउट दिला आहे
-core-community-not-authorized-kick-member = या सदस्याला किक करण्यास अधिकृत नाही
-core-community-only-time-out-members = आपण फक्त आपल्या खालच्या सदस्यांना, सदस्यांना टाइमआउट द्या परवानगीसह, टाइमआउट देऊ शकता
-core-community-nickname-hold-line-breaks = टोपणनावात ओळ खंड किंवा नियंत्रण वर्ण असू शकत नाहीत
-core-community-nickname-most-characters = टोपणनाव जास्तीत जास्त { $max } वर्णांचे असू शकते
-core-community-change-nickname-here = आपण येथे आपले टोपणनाव बदलू शकत नाही
-core-community-only-change-nicknames-members = आपण फक्त आपल्या खालच्या सदस्यांची टोपणनावे, टोपणनावे व्यवस्थापित करा परवानगीसह, बदलू शकता
-core-community-do-not-outrank-member = आपण या सदस्यापेक्षा वरच्या स्तरावर नाही
-core-community-rescuing-stranded-members-requires = अडकलेल्या सदस्यांना वाचवण्यासाठी कुंजी बदलण्याचा अधिकार (मालक किंवा BAN) आवश्यक आहे
-core-community-rescue-requires-split-community = बचावासाठी विभाजित कम्युनिटी आवश्यक आहे (कंट्रोल pk नाही)
-core-community-dissolved-accepts-no-new = ही कम्युनिटी विसर्जित झाली आहे — ती नवीन मॉडरेशन कृती स्वीकारत नाही
-core-community-hide-message-channel = आपण या चॅनेलमध्ये तो संदेश लपवू शकत नाही
-core-community-only-owner-dissolve-community = फक्त मालकच कम्युनिटी विसर्जित करू शकतो
-core-community-been-dissolved-cannot-founded = ही कम्युनिटी विसर्जित झाली आहे; ती पुन्हा स्थापन करता येत नाही
-core-community-founding-requires-ban-permission = पुनर्स्थापनेसाठी सदस्यांना बॅन करा परवानगी आणि काढलेल्या प्रत्येक सदस्यापेक्षा वरचा स्तर आवश्यक आहे
-core-community-control-plane-too-deep = कम्युनिटीचा कंट्रोल प्लेन सध्या पूर्ण वाचण्यास खूपच खोल आहे; कोणताही सदस्य मागे राहू नये म्हणून पुनर्स्थापना थांबवली.
-core-community-do-member = आपण या सदस्यासोबत हे करू शकत नाही
-core-community-move-them-voice-channel = त्यांना व्हॉइस चॅनेलमध्ये हलवा
-core-community-banned-from-community = आपल्याला या कम्युनिटीतून बॅन केले आहे
-core-community-fragment-would-not-open = एक तुकडा उघडला नाही आणि तो सर्वात नवीन प्रत असू शकतो — लिहिण्यास नकार
-core-community-no-relay-we-write = आपण ज्यावर लिहितो अशा कोणत्याही रिलेने वाचनाला उत्तर दिले नाही
-core-community-hold-fragments-refusing-rewrite = { $total } पैकी { $count } तुकडे आहेत — पूर्ण न वाचलेला संच पुन्हा लिहिण्यास नकार
-core-community-tombstone-published-but-relays = टोम्बस्टोन प्रकाशित झाला पण रिलेंवर नाही
-core-community-admin-rights-synced-device = आपले अ‍ॅडमिन अधिकार या डिव्हाइसवर अद्याप सिंक झालेले नाहीत — कम्युनिटी पुन्हा उघडा आणि पुन्हा प्रयत्न करा
-core-community-founded-mid-action-epoch = कृती सुरू असताना कम्युनिटी पुन्हा स्थापन झाली (इपॉक { $old } -> { $new }); पुन्हा प्रयत्न करा
-core-community-hold-community-staff-write = आपल्याकडे या कम्युनिटीची स्टाफ लेखन कुंजी नाही, म्हणून आपण अद्याप स्टाफमध्ये बढती देऊ शकत नाही
-core-community-held-staff-write-key = या कम्युनिटीची स्टाफ लेखन कुंजी दूषित आहे; बढती देण्यापूर्वी पुन्हा सिंक करा
-core-community-only-community-owner-grant = फक्त कम्युनिटी मालकच @admin देऊ शकतो
-core-community-only-community-owner-revoke = फक्त कम्युनिटी मालकच @admin काढून घेऊ शकतो
-core-community-managing-roles-needs-manage = रोल व्यवस्थापित करण्यासाठी रोल व्यवस्थापित करा परवानगी आवश्यक आहे
-core-community-role-current-state-could = या रोलची सध्याची स्थिती मिळवता आली नाही; रिले कंट्रोल प्लेन देऊ लागल्यावर पुन्हा प्रयत्न करा
-core-community-holds-most-roles = कम्युनिटीमध्ये जास्तीत जास्त { $max } रोल असू शकतात
-core-community-there-no-room-beneath = आपल्या रोलखाली नवीन रोलसाठी जागा नाही; आधी रोलचा क्रम बदला
-core-community-give-role-permissions-hold = आपल्याकडे नसलेल्या परवानग्या आपण रोलला देऊ शकत नाही
-core-community-only-edit-roles-beneath = आपण फक्त आपल्या रोलखालील रोल संपादित करू शकता
-core-community-role-channel-changed-once = रोलचे चॅनेल तयार झाल्यानंतर बदलता येत नाही
-core-community-move-permissions-hold = आपण "{ $role }" हलवू शकत नाही: त्यात आपल्याकडे नसलेल्या परवानग्या आहेत
-core-community-still-uses-legacy-roster = ही कम्युनिटी अजूनही जुनी सदस्य यादी वापरते
+core-community-invite-bundle-not-found = आमंत्रणाची माहिती रिलेंवर सापडली नाही
+core-community-timed-out-here-until = तुम्हाला येथे { $time } पर्यंत टाइमआउट आहे
+core-community-not-authorized-kick-member = या सदस्याला काढून टाकण्याची तुम्हाला परवानगी नाही
+core-community-only-time-out-members = तुम्ही फक्त तुमच्या खालच्या सदस्यांना टाइमआउट देऊ शकता, आणि त्यासाठी “सदस्यांना टाइमआउट द्या” ही परवानगी हवी
+core-community-nickname-hold-line-breaks = टोपणनावात नवीन ओळ किंवा न दिसणारी विशेष अक्षरे चालत नाहीत
+core-community-nickname-most-characters = टोपणनाव जास्तीत जास्त { $max } अक्षरांचे असू शकते
+core-community-change-nickname-here = तुम्हाला येथे तुमचे टोपणनाव बदलता येणार नाही
+core-community-only-change-nicknames-members = तुम्ही फक्त तुमच्या खालच्या सदस्यांची टोपणनावे बदलू शकता, आणि त्यासाठी “टोपणनावे व्यवस्थापित करा” ही परवानगी हवी
+core-community-do-not-outrank-member = तुमचा रोल या सदस्यापेक्षा वरचा नाही
+core-community-rescuing-stranded-members-requires = अडकलेल्या सदस्यांना परत आणण्यासाठी तुम्ही मालक असायला हवे किंवा “सदस्यांना बॅन करा” ही परवानगी हवी
+core-community-rescue-requires-split-community = कम्युनिटीचे दोन भाग झाले असतील तरच सदस्यांना परत आणता येते
+core-community-dissolved-accepts-no-new = ही कम्युनिटी बरखास्त झाली आहे, त्यामुळे येथे आता मॉडरेशन करता येत नाही
+core-community-hide-message-channel = तुम्हाला या चॅनलमधील तो मेसेज लपवता येणार नाही
+core-community-hide-system-channel = तुम्हाला या चॅनलमधील सिस्टम मेसेज लपवता येणार नाहीत
+core-community-only-owner-dissolve-community = फक्त मालकच कम्युनिटी बरखास्त करू शकतो
+core-community-been-dissolved-cannot-founded = ही कम्युनिटी बरखास्त झाली आहे; ती पुन्हा उभी करता येणार नाही
+core-community-founding-requires-ban-permission = कम्युनिटी पुन्हा उभी करण्यासाठी “सदस्यांना बॅन करा” ही परवानगी हवी आणि तुमचा रोल काढून टाकलेल्या प्रत्येक सदस्यापेक्षा वरचा हवा
+core-community-control-plane-too-deep = कम्युनिटीची माहिती इतकी मोठी आहे की सध्या ती पूर्ण वाचता येत नाही; कोणताही सदस्य मागे राहू नये म्हणून कम्युनिटी पुन्हा उभी करणे थांबवले.
+core-community-do-member = तुम्हाला या सदस्याबाबत हे करता येणार नाही
+core-community-move-them-voice-channel = त्यांना व्हॉइस चॅनलमध्ये हलवा
+core-community-banned-from-community = तुम्हाला या कम्युनिटीत बॅन केले आहे
+core-community-fragment-would-not-open = यादीचा एक भाग उघडला नाही आणि तोच सर्वात नवीन असू शकतो, म्हणून काहीही बदलले नाही
+core-community-no-relay-we-write = तुमची माहिती जिथे सेव्ह होते त्यांपैकी एकाही रिलेने उत्तर दिले नाही
+core-community-hold-fragments-refusing-rewrite = यादीचे { $total } पैकी { $count } भागच वाचता आले, म्हणून काहीही बदलले नाही
+core-community-tombstone-published-but-relays = बरखास्त केल्याची नोंद पाठवली, पण ती रिलेंवर दिसत नाही
+core-community-admin-rights-synced-device = तुमचे अ‍ॅडमिन अधिकार या डिव्हाइसवर अजून सिंक झालेले नाहीत. कम्युनिटी पुन्हा उघडा आणि परत प्रयत्न करा
+core-community-founded-mid-action-epoch = हे सुरू असताना कम्युनिटी पुन्हा उभी केली गेली (आवृत्ती { $old } -> { $new }); पुन्हा प्रयत्न करा
+core-community-hold-community-staff-write = कम्युनिटी सांभाळणाऱ्यांची की तुमच्याकडे नाही, त्यामुळे तुम्हाला अजून कोणाला अ‍ॅडमिन करता येणार नाही
+core-community-held-staff-write-key = कम्युनिटी सांभाळणाऱ्यांची की खराब झाली आहे; कोणाला अ‍ॅडमिन करण्याआधी पुन्हा सिंक करा
+core-community-only-community-owner-grant = @admin फक्त कम्युनिटीचा मालकच देऊ शकतो
+core-community-only-community-owner-revoke = @admin फक्त कम्युनिटीचा मालकच काढून घेऊ शकतो
+core-community-managing-roles-needs-manage = रोल बदलण्यासाठी “रोल व्यवस्थापित करा” ही परवानगी हवी
+core-community-role-current-state-could = या रोलची सध्याची माहिती मिळाली नाही; थोड्या वेळाने पुन्हा प्रयत्न करा
+core-community-holds-most-roles = एका कम्युनिटीत जास्तीत जास्त { $max } रोल असू शकतात
+core-community-there-no-room-beneath = तुमच्या रोलखाली नवीन रोलसाठी जागा नाही; आधी रोलचा क्रम बदला
+core-community-give-role-permissions-hold = तुमच्याकडे नसलेल्या परवानग्या तुम्हाला रोलला देता येणार नाहीत
+core-community-only-edit-roles-beneath = तुम्ही फक्त तुमच्या रोलखालचे रोल एडिट करू शकता
+core-community-role-channel-changed-once = रोल तयार झाल्यावर त्याचे चॅनल बदलता येत नाही
+core-community-move-permissions-hold = "{ $role }" हलवता येणार नाही: त्यात तुमच्याकडे नसलेल्या परवानग्या आहेत
+core-community-still-uses-legacy-roster = ही कम्युनिटी अजून जुने रोल वापरते
 core-community-roles-read-try-again = कम्युनिटीचे रोल वाचता आले नाहीत; पुन्हा प्रयत्न करा
-core-community-no-room-left-bottom = तळाशी जागा उरली नाही; आधी रोलचा क्रम बदला
-core-community-only-move-roles-beneath = आपण फक्त आपल्या रोलखालील रोल, आपल्या रोलखालील जागी हलवू शकता
-core-community-no-room-between-those-roles-move = त्या रोलच्या दरम्यान जागा नाही; आधी शेजारचा रोल हलवा
-core-community-moving-there-would-take = "{ $role }" तेथे हलवल्यास तो ज्या सदस्यांना आपण देऊ शकत नाही त्यांच्याकडून काढला जाईल
-core-community-only-delete-roles-beneath = आपण फक्त आपल्या रोलखालील रोल हटवू शकता
-core-community-give-everyone-permissions-hold = आपल्याकडे नसलेल्या परवानग्या आपण सर्वांना देऊ शकत नाही
-core-community-only-channel-permissions-set = प्रत्येक चॅनेलसाठी फक्त चॅनेल परवानग्या ठरवता येतात
-core-community-no-such-channel-category = असे चॅनेल किंवा श्रेणी नाही
-core-community-owner-holds-every-permission = मालकाकडे सर्वत्र प्रत्येक परवानगी असते
-core-community-only-set-permissions-hold = आपण फक्त आपल्याकडे असलेल्या परवानग्या, आपल्या खालच्या रोल आणि सदस्यांसाठी ठरवू शकता
-core-community-syncing-swaps-permissions-set = सिंक केल्याने आपण ठरवू शकत नसलेल्या परवानग्या बदलतात; ठरवू शकणाऱ्या कोणाला तरी सांगा
-core-community-change-who-see-private = हे खाजगी चॅनेल कोण पाहू शकते ते आपण बदलू शकत नाही: आपल्याकडेच त्याचा प्रवेश नाही.
-core-community-device-hold-channel-key = या डिव्हाइसकडे त्या चॅनेलची कुंजी नाही
-core-community-active-signer-account = सक्रिय साइनर हे खाते नाही
-core-community-roster-read-whole-no-key-delivered = सदस्य यादी पूर्ण वाचता आली नाही; कोणतीही कुंजी पोहोचवली नाही
-core-community-only-owner-moves-community = फक्त मालकच कम्युनिटी नवीन रोलवर हलवू शकतो
-core-community-already-uses-new-roles = ही कम्युनिटी आधीच नवीन रोल वापरते
-core-community-moves-new-roles-most = कम्युनिटी नवीन रोलवर जास्तीत जास्त { $max } चॅनेलसह हलवता येते
-core-community-too-many-roles-carry = हस्तांतरित करण्यासाठी खूप रोल आहेत
-core-community-the-control-plane-couldn-t-be = कंट्रोल प्लेन पूर्ण वाचता आला नाही; काहीही बदलले नाही
-core-community-member-holds-permissions-their = या सदस्याकडे आपल्याकडे नसलेल्या परवानग्या आहेत, म्हणून त्यांचे निर्णय ठेवता येत नाहीत; त्या असलेल्या कोणाला तरी सांगा
-core-community-member-decided-more-than = या सदस्याचे निर्णय एका नोंदीत मावण्यापेक्षा जास्त आहेत; काहीही बदलले नाही
-core-community-member-earlier-record-being = या सदस्याची आधीची नोंद दिली जात नाही; काहीही बदलले नाही, थोड्या वेळाने पुन्हा प्रयत्न करा
-core-community-only-owner-sets-owner = फक्त मालकच मालकाचे रोल ठरवू शकतो
-core-community-owner-holds-roles-only = मालकाकडे रोल फक्त नवीन रोलवर असतात
-core-community-only-change-roles-members = आपण फक्त आपल्या खालच्या सदस्यांचे रोल बदलू शकता
-core-community-grant-beneath-own-role = आपण "{ $role }" देऊ शकत नाही: तो आपल्या रोलखाली नाही
-core-community-remove-beneath-own-role = आपण "{ $role }" काढू शकत नाही: तो आपल्या रोलखाली नाही
-core-community-member-holds-most-roles = सदस्याकडे जास्तीत जास्त { $max } रोल असू शकतात
-core-community-give-opens-access-someone = आपण { $what } देऊ शकत नाही: त्यामुळे आपल्याला प्रवेश नसलेले { $channels } खुले होतात. प्रवेश असलेल्या कोणाला तरी द्यावे लागेल, किंवा आधी प्रवेश मिळवा.
-core-community-member-current-grant-could = या सदस्याची सध्याची परवानगी मिळवता आली नाही; रिले कंट्रोल प्लेन देऊ लागल्यावर पुन्हा प्रयत्न करा
-core-community-editing-banlist-needs-ban = बॅन यादी संपादित करण्यासाठी सदस्यांना बॅन करा परवानगी आवश्यक आहे
-core-community-you-do-not-outrank-a-member = या बॅनने लक्ष्य केलेल्या सदस्यापेक्षा आपण वरच्या स्तरावर नाही
-core-community-private-channel-details-sealed = या खाजगी चॅनेलचा तपशील अशा कुंजीने सीलबंद आहे जी या डिव्हाइसकडे नाही
+core-community-no-room-left-bottom = यादीच्या तळाशी जागा उरली नाही; आधी रोलचा क्रम बदला
+core-community-only-move-roles-beneath = तुम्ही फक्त तुमच्या रोलखालचे रोल हलवू शकता, आणि तेही तुमच्या रोलच्या खालीच
+core-community-no-room-between-those-roles-move = त्या रोलच्या मध्ये जागा नाही; आधी शेजारचा रोल हलवा
+core-community-moving-there-would-take = "{ $role }" तेथे हलवल्यास काही सदस्यांकडून तो काढला जाईल, आणि त्यांना तो पुन्हा देण्याचा अधिकार तुम्हाला नाही
+core-community-only-delete-roles-beneath = तुम्ही फक्त तुमच्या रोलखालचे रोल हटवू शकता
+core-community-give-everyone-permissions-hold = तुमच्याकडे नसलेल्या परवानग्या तुम्हाला सर्वांना देता येणार नाहीत
+core-community-only-channel-permissions-set = चॅनलसाठी फक्त चॅनलशी संबंधित परवानग्याच ठरवता येतात
+core-community-no-such-channel-category = असे चॅनल किंवा कॅटेगरी नाही
+core-community-owner-holds-every-permission = मालकाकडे सगळीकडे सर्व परवानग्या असतात
+core-community-only-set-permissions-hold = तुम्ही फक्त तुमच्याकडे असलेल्या परवानग्या, आणि त्याही तुमच्या खालच्या रोल आणि सदस्यांसाठी ठरवू शकता
+core-community-syncing-swaps-permissions-set = सिंक केल्यास तुम्हाला बदलता न येणाऱ्या परवानग्याही बदलतात; तो अधिकार असलेल्या कोणालातरी सांगा
+core-community-change-who-see-private = हे खाजगी चॅनल कोण पाहू शकते ते तुम्हाला बदलता येणार नाही, कारण तुम्हालाच ते दिसत नाही.
+core-community-device-hold-channel-key = त्या चॅनलची की या डिव्हाइसवर नाही
+core-community-active-signer-account = सध्याचा साइनर या खात्याचा नाही
+core-community-roster-read-whole-no-key-delivered = सदस्य यादी पूर्ण वाचता आली नाही, म्हणून कोणालाही की पाठवली नाही
+core-community-only-owner-moves-community = फक्त मालकच कम्युनिटीत नवीन रोल सुरू करू शकतो
+core-community-already-uses-new-roles = या कम्युनिटीत नवीन रोल आधीच सुरू आहेत
+core-community-moves-new-roles-most = नवीन रोल सुरू करण्यासाठी कम्युनिटीत जास्तीत जास्त { $max } चॅनल असावीत
+core-community-too-many-roles-carry = रोल खूप जास्त आहेत, सर्व नवीन रोलमध्ये नेता येणार नाहीत
+core-community-the-control-plane-couldn-t-be = कम्युनिटीची माहिती पूर्ण वाचता आली नाही; काहीही बदलले नाही
+core-community-member-holds-permissions-their = या सदस्याकडे तुमच्याकडे नसलेल्या परवानग्या आहेत, त्यामुळे त्यांचे निर्णय तुम्हाला कायम ठेवता येणार नाहीत; त्या परवानग्या असलेल्या कोणालातरी सांगा
+core-community-member-decided-more-than = या सदस्याचे निर्णय इतके जास्त आहेत की ते एका नोंदीत मावत नाहीत; काहीही बदलले नाही
+core-community-member-earlier-record-being = या सदस्याची आधीची नोंद रिलेंवरून मिळत नाही; काहीही बदलले नाही, थोड्या वेळाने पुन्हा प्रयत्न करा
+core-community-only-owner-sets-owner = मालकाचे रोल फक्त मालकच ठरवू शकतो
+core-community-owner-holds-roles-only = नवीन रोल सुरू असतील तरच मालकाला रोल देता येतो
+core-community-only-change-roles-members = तुम्ही फक्त तुमच्या खालच्या सदस्यांचे रोल बदलू शकता
+core-community-grant-beneath-own-role = "{ $role }" तुम्हाला देता येणार नाही: तो तुमच्या रोलखालचा नाही
+core-community-remove-beneath-own-role = "{ $role }" तुम्हाला काढता येणार नाही: तो तुमच्या रोलखालचा नाही
+core-community-member-holds-most-roles = एका सदस्याकडे जास्तीत जास्त { $max } रोल असू शकतात
+core-community-give-opens-access-someone = तुम्हाला हे देता येणार नाही: { $what }. त्यामुळे तुम्हाला न दिसणारी चॅनल उघडतील ({ $channels }). ती दिसणाऱ्या कोणालातरी द्यायला सांगा, किंवा आधी स्वतःसाठी परवानगी मिळवा.
+core-community-member-current-grant-could = या सदस्याचे सध्याचे रोल मिळाले नाहीत; थोड्या वेळाने पुन्हा प्रयत्न करा
+core-community-editing-banlist-needs-ban = बॅन यादी बदलण्यासाठी “सदस्यांना बॅन करा” ही परवानगी हवी
+core-community-you-do-not-outrank-a-member = तुम्ही बॅन करत असलेल्यांपैकी एका सदस्यापेक्षा तुमचा रोल वरचा नाही
+core-community-private-channel-details-sealed = या खाजगी चॅनलची माहिती उघडण्याची की या डिव्हाइसवर नाही
 core-community-history-read-full-try = या कम्युनिटीचा इतिहास पूर्ण वाचता आला नाही; थोड्या वेळाने पुन्हा प्रयत्न करा
 
-core-move-relay-address = { $address } हा रिले पत्ता नाही
-core-move-community-needs-least-one = कम्युनिटीला किमान एक रिले हवे
-core-move-community-lists-most-relays = कम्युनिटी जास्तीत जास्त { $max } रिले सूचीबद्ध करू शकते
-core-move-answer = { $relay } ने उत्तर दिले नाही
-core-move-account-changed-during-move = हलवताना खाते बदलले
-core-move-accept-which-concord-community = { $relay } { $what } स्वीकारत नाही, जे Concord कम्युनिटीला आवश्यक आहे, म्हणून काहीही बदलले नाही. त्याने सांगितले: { $error }
-core-move-rate-limiting-check-relay = ते तपासणीवर दर-मर्यादा लावत होते, आणि भार असताना स्वीकारलेले सोडून देणारे रिले व्यस्त असताना या कम्युनिटीच्या पोस्ट गमावेल.
-core-move-said-saved-test-but = { $relay } ने चाचणी { $what } सेव्ह केल्याचे सांगितले पण ते परत देत नाही, म्हणून काहीही बदलले नाही.{ $load }
-core-move-only-reached-over-device = { $relay } फक्त { $kind } वरून पोहोचता येते, आणि हे डिव्हाइस सध्या { $kind } वापरत नाही, म्हणून तपासता आले नाही आणि काहीही बदलले नाही.
+core-move-relay-address = { $address } हा रिलेचा पत्ता नाही
+core-move-community-needs-least-one = कम्युनिटीसाठी किमान एक रिले हवा
+core-move-community-lists-most-relays = एका कम्युनिटीत जास्तीत जास्त { $max } रिले असू शकतात
+core-move-answer = { $relay } कडून उत्तर आले नाही
+core-move-account-changed-during-move = कम्युनिटी हलवत असताना खाते बदलले
+core-move-accept-which-concord-community = { $relay } वर { $what } चालत नाही. Concord कम्युनिटीसाठी ते गरजेचे आहे, म्हणून काहीही बदलले नाही. रिलेचे उत्तर: { $error }
+core-move-rate-limiting-check-relay = तपासणी सुरू असताना रिलेने वेग कमी केला. गर्दीच्या वेळी मेसेज सोडून देणाऱ्या रिलेवर या कम्युनिटीच्या पोस्ट हरवतील.
+core-move-said-saved-test-but = { $relay } ने चाचणीसाठी पाठवलेले { $what } सेव्ह केल्याचे सांगितले, पण ते परत देत नाही, म्हणून काहीही बदलले नाही.{ $load }
+core-move-only-reached-over-device = { $relay } फक्त { $kind } वरून गाठता येतो आणि हे डिव्हाइस सध्या { $kind } वापरत नाही, त्यामुळे तो तपासता आला नाही आणि काहीही बदलले नाही.
 core-move-checking = { $relay } तपासत आहे
 core-move-checking-relays = { $count ->
     [one] { $count } रिले
    *[other] { $count } रिले
 } तपासत आहे
-core-move-copying-message-history-far = संदेश इतिहास कॉपी होत आहे (आतापर्यंत { $count })
-core-move-refused-some-message-history = { $relay } ने काही संदेश इतिहास नाकारला ({ $error })
-core-move-catching-up-anything-posted = दरम्यान पोस्ट झालेले सर्व काही मिळवत आहे
+core-move-copying-message-history-far = मेसेजचा इतिहास कॉपी होत आहे (आतापर्यंत { $count })
+core-move-refused-some-message-history = { $relay } ने काही जुने मेसेज नाकारले ({ $error })
+core-move-catching-up-anything-posted = दरम्यानच्या काळात आलेल्या पोस्ट घेत आहे
 core-move-channel-histories-read-whole = जुन्या रिलेंवरून { $count ->
-    [one] { $count } चॅनेल इतिहास
-   *[other] { $count } चॅनेल इतिहास
-} पूर्ण वाचता आले नाहीत, म्हणून नवीन रिलेंवर काही जुन्या पोस्ट नसू शकतात
-core-move-reading-community-from-relays = कम्युनिटी तिच्या रिलेंवरून वाचत आहे
-core-move-none-relays-could-read = तिचे कोणतेही रिले वाचता आले नाहीत
-core-move-read-end = { $relay } शेवटपर्यंत वाचता आले नाही
-core-move-read-whole = ते पूर्ण वाचता आले नाही
+    [one] { $count } चॅनलचा
+   *[other] { $count } चॅनलचा
+} इतिहास पूर्ण वाचता आला नाही, त्यामुळे नवीन रिलेंवर काही जुन्या पोस्ट नसू शकतात
+core-move-reading-community-from-relays = कम्युनिटीची माहिती तिच्या रिलेंवरून वाचत आहे
+core-move-none-relays-could-read = कम्युनिटीचा एकही रिले वाचता आला नाही
+core-move-read-end = { $relay } वरील माहिती शेवटपर्यंत वाचता आली नाही
+core-move-read-whole = पूर्ण वाचता आले नाही
 core-move-community-rules-read-full = या कम्युनिटीचे नियम पूर्ण वाचता आले नाहीत ({ $error }), म्हणून काहीही बदलले नाही.
 core-move-parts-community-history-read = कम्युनिटीच्या इतिहासाचे { $count ->
     [one] { $count } भाग
    *[other] { $count } भाग
 } जुन्या रिलेंवरून पूर्ण वाचता आले नाहीत
 core-move-copying-community-structure = कम्युनिटीची रचना कॉपी होत आहे
-core-move-accept-all-community-events = { $relay } ने कम्युनिटीचे सर्व इव्हेंट स्वीकारले नाहीत, म्हणून काहीही बदलले नाही. त्याने सांगितले: { $error }
-core-move-confirming-holds = { $relay } कडे ते आहे याची खात्री करत आहे
-core-move-accepted-community-events-but = { $relay } ने कम्युनिटीचे इव्हेंट स्वीकारले पण ते सर्व परत देत नाही, म्हणून काहीही बदलले नाही.
-core-move-announcing-move = स्थलांतराची घोषणा होत आहे
-core-move-community-no-longer-held = ही कम्युनिटी आता आपल्याकडे नाही
-core-move-community-relays-changed-while = हे स्थलांतर चालू असताना कम्युनिटीचे रिले बदलले, म्हणून काहीही जाहीर केले नाही; पुन्हा प्रयत्न करा
-core-move-none-current-relays-took = सध्याच्या कोणत्याही रिलेने घोषणा स्वीकारली नाही, म्हणून सदस्यांना स्थलांतराची माहिती मिळू शकली नाही आणि काहीही बदलले नाही ({ $error })
+core-move-accept-all-community-events = { $relay } ने कम्युनिटीची सर्व माहिती स्वीकारली नाही, म्हणून काहीही बदलले नाही. रिलेचे उत्तर: { $error }
+core-move-confirming-holds = { $relay } वर सर्व पोहोचले का ते तपासत आहे
+core-move-accepted-community-events-but = { $relay } ने कम्युनिटीची माहिती स्वीकारली, पण ती पूर्ण परत देत नाही, म्हणून काहीही बदलले नाही.
+core-move-announcing-move = कम्युनिटी हलवल्याचे सर्वांना कळवत आहे
+core-move-community-no-longer-held = ही कम्युनिटी आता या डिव्हाइसवर नाही
+core-move-community-relays-changed-while = कम्युनिटी हलवत असताना तिचे रिले बदलले गेले, म्हणून कोणालाही कळवले नाही; पुन्हा प्रयत्न करा
+core-move-none-current-relays-took = सध्याच्या एकाही रिलेने ही घोषणा स्वीकारली नाही. सदस्यांना कळू शकणार नाही, म्हणून काहीही बदलले नाही ({ $error })
 core-move-take-announcement = { $relay } ने घोषणा स्वीकारली नाही ({ $error })
-core-move-updating-community-list = आपली कम्युनिटी यादी अपडेट होत आहे
+core-move-updating-community-list = तुमची कम्युनिटी यादी अपडेट होत आहे
 
-core-channel-join-calls-channel = आपण या चॅनेलमधील कॉलमध्ये सामील होऊ शकत नाही
-core-channel-only-channel-writers-post = येथे फक्त या चॅनेलचे लेखकच पोस्ट करू शकतात
+core-channel-join-calls-channel = तुम्हाला या चॅनलमधील कॉलमध्ये सामील होता येणार नाही
+core-channel-only-channel-writers-post = या चॅनलमध्ये लिहिण्याची परवानगी असलेलेच येथे पोस्ट करू शकतात
 
-core-crypto-account-changed-before-write = हे लिहिण्यापूर्वी खाते बदलले; त्याची कुंजी आता अनलॉक नाही
-core-crypto-decryption-failed-wrong-key = डिक्रिप्शन अयशस्वी (चुकीची कुंजी किंवा दूषित डेटा)
-core-crypto-account-key-derivation-from = या खात्याची कुंजी निर्मिती Vector च्या नवीन आवृत्तीची आहे; अनलॉक करण्यासाठी अपडेट करा
-core-crypto-account-key-derivation-record = या खात्याची कुंजी निर्मिती नोंद खराब झाली आहे
-core-crypto-account-encryption-changed-while = अनलॉक करताना या खात्याचे एन्क्रिप्शन बदलले; आपला PIN पुन्हा टाका
+core-crypto-account-changed-before-write = सेव्ह होण्याआधी खाते बदलले; आधीच्या खात्याची की आता लॉक आहे
+core-crypto-decryption-failed-wrong-key = उघडता आले नाही (की चुकीची आहे किंवा डेटा खराब झाला आहे)
+core-crypto-account-key-derivation-from = हे खाते Vector च्या नवीन आवृत्तीत सुरक्षित केले आहे; अनलॉक करण्यासाठी अपडेट करा
+core-crypto-account-key-derivation-record = या खात्याची सुरक्षेची नोंद खराब झाली आहे
+core-crypto-account-encryption-changed-while = अनलॉक करत असताना या खात्याचे एन्क्रिप्शन बदलले; तुमचा PIN पुन्हा टाका
 core-crypto-incorrect-password = चुकीचा पासवर्ड
-core-crypto-encryption-failed = एन्क्रिप्शन अयशस्वी: { $error }
-core-crypto-file-too-large-encrypt = एक अटॅचमेंट म्हणून एन्क्रिप्ट करण्यासाठी फाइल खूप मोठी आहे (64 GiB पेक्षा जास्त)
-core-crypto-refusing-download-name-outside = डाउनलोड फोल्डरबाहेरचे डाउनलोड नाव नाकारले
+core-crypto-encryption-failed = एन्क्रिप्ट करता आले नाही: { $error }
+core-crypto-file-too-large-encrypt = ही फाइल एकदम एन्क्रिप्ट करण्यासाठी खूप मोठी आहे (64 GiB पेक्षा जास्त)
+core-crypto-refusing-download-name-outside = या नावामुळे फाइल डाउनलोड फोल्डरच्या बाहेर गेली असती, म्हणून डाउनलोड केली नाही
 core-crypto-file-changed-while-being = फाइल पाठवली जात असताना बदलली. पाठवण्यासाठी ती पुन्हा जोडा.
 
-core-delete-account-changed-before-deletion = हटवण्यावर स्वाक्षरी होण्यापूर्वी खाते बदलले
+core-delete-account-changed-before-deletion = हटवणे पूर्ण होण्याआधी खाते बदलले
 
-core-emoji-pack-not-found-any = कोणत्याही रिलेवर पॅक सापडला नाही
-core-emoji-equip-most-packs-remove = आपण जास्तीत जास्त { $max } पॅक लावू शकता. दुसरा जोडण्यासाठी एक काढा.
+core-emoji-pack-not-found-any = हा पॅक कोणत्याही रिलेवर सापडला नाही
+core-emoji-equip-most-packs-remove = तुम्ही जास्तीत जास्त { $max } पॅक वापरू शकता. नवीन जोडण्यासाठी आधी एक काढा.
 core-emoji-pack-hold-most-emojis = एका पॅकमध्ये जास्तीत जास्त { $max } इमोजी असू शकतात.
-core-emoji-cannot-delete-pack-own = आपला नसलेला पॅक हटवता येत नाही
-core-emoji-account-swapped-during-reorder = क्रम बदलताना खाते बदलले — रद्द केले
+core-emoji-cannot-delete-pack-own = हा पॅक तुमचा नाही, त्यामुळे तो हटवता येणार नाही
+core-emoji-account-swapped-during-reorder = क्रम बदलत असताना खाते बदलले, म्हणून ते रद्द केले
 
-core-send-too-large-send-once = पाठवण्यासाठी खूप मोठे: एन्क्रिप्ट केल्यावर { $size }, रिले जास्तीत जास्त 64 KB घेतात
+core-send-too-large-send-once = पाठवण्यासाठी खूप मोठे: एन्क्रिप्ट केल्यावर { $size } होते, रिले जास्तीत जास्त 64 KB घेतात
 core-send-read-file = फाइल वाचता आली नाही: { $error }
-core-send-upload-failed = अपलोड अयशस्वी:
-core-send-upload-failed-error = अपलोड अयशस्वी: { $error }
-core-send-no-relay-accepted-message = कोणत्याही रिलेने संदेश स्वीकारला नाही.
-core-send-failed-send-dm-after = { $max } प्रयत्नांनंतर थेट संदेश पाठवणे अयशस्वी (कोणत्याही रिलेने गिफ्ट-रॅप स्वीकारला नाही)
-core-send-invalid-npub = अवैध npub: { $error }
+core-send-upload-failed = अपलोड करता आले नाही:
+core-send-upload-failed-error = अपलोड करता आले नाही: { $error }
+core-send-no-relay-accepted-message = एकाही रिलेने मेसेज स्वीकारला नाही.
+core-send-failed-send-dm-after = { $max } वेळा प्रयत्न करूनही डायरेक्ट मेसेज पाठवता आला नाही (एकाही रिलेने तो स्वीकारला नाही)
+core-send-invalid-npub = npub चुकीचा आहे: { $error }
 
-core-i2p-service-port-i2p-sam = पोर्ट { $port } वरील सेवा I2P SAM ब्रिज नाही.
+core-i2p-service-port-i2p-sam = पोर्ट { $port } वर I2P SAM ब्रिज नाही, दुसराच प्रोग्राम आहे.
 core-i2p-sam-port = पोर्ट { $port } वर SAM { $version }
 core-i2p-not-answering = उत्तर देत नाही
-core-i2p-building = तयार होत आहे… { $seconds }से
-core-i2p-off-i2p-only = बंद (केवळ-I2P)
-core-i2p-no-outproxy-answering = कोणताही आउटप्रॉक्सी उत्तर देत नाही
+core-i2p-building = तयार होत आहे… { $seconds } से.
+core-i2p-off-i2p-only = बंद (“फक्त I2P” सुरू)
+core-i2p-no-outproxy-answering = एकही आउटप्रॉक्सी उत्तर देत नाही
 core-i2p-through = { $name } मार्गे
-core-i2p-not-used-yet = अद्याप वापरलेले नाही
-core-i2p-reach-i2p-router-127 = आपल्या I2P राउटरशी 127.0.0.1:{ $port } वर संपर्क होऊ शकत नाही.
-core-i2p-router-open-session = आपल्या राउटरला सेशन उघडता आले नाही: { $error }
-core-i2p-lost-i2p-session-reconnecting = I2P सेशन गमावले. पुन्हा कनेक्ट होत आहे.
-core-i2p-refused-port = पोर्ट { $port } नाकारले ({ $code })
+core-i2p-not-used-yet = अजून वापरलेले नाही
+core-i2p-reach-i2p-router-127 = तुमच्या I2P राउटरशी 127.0.0.1:{ $port } वर संपर्क होत नाही.
+core-i2p-router-open-session = तुमच्या राउटरला सेशन सुरू करता आले नाही: { $error }
+core-i2p-lost-i2p-session-reconnecting = I2P सेशन तुटले. पुन्हा कनेक्ट होत आहे.
+core-i2p-refused-port = पोर्ट { $port } नाकारला ({ $code })
 core-i2p-busy = व्यस्त ({ $code })
 core-i2p-router-closed-session = राउटरने सेशन बंद केले
 core-i2p-router-closed-connection = राउटरने कनेक्शन बंद केले
-core-i2p-no-router-answered-port = पोर्ट { $port } वर कोणत्याही राउटरने उत्तर दिले नाही
+core-i2p-no-router-answered-port = पोर्ट { $port } वर एकही राउटर सापडला नाही
 core-i2p-found-router-sam = राउटर सापडला. SAM { $version }.
-core-i2p-no-router-answered-on-this-port = या पोर्टवर कोणत्याही राउटरने उत्तर दिले नाही.
+core-i2p-no-router-answered-on-this-port = या पोर्टवर एकही राउटर सापडला नाही.
 core-i2p-port-sam-bridge = हा पोर्ट SAM ब्रिज नाही.
-core-i2p-router-asks-sam-username = आपला राउटर SAM यूझरनेम आणि पासवर्ड मागतो.
-core-i2p-router-turned-down-sam = आपल्या राउटरने SAM यूझरनेम किंवा पासवर्ड नाकारला.
-core-i2p-router-sam-too-old = आपल्या राउटरचा SAM खूप जुना आहे. Vector ला 3.2 किंवा नवीन हवा.
-core-i2p-router-speaks-sam-vector = आपला राउटर SAM { $version } वापरतो. Vector ला 3.2 किंवा नवीन हवा.
+core-i2p-router-asks-sam-username = तुमचा राउटर SAM युजरनेम आणि पासवर्ड मागत आहे.
+core-i2p-router-turned-down-sam = तुमच्या राउटरने SAM युजरनेम किंवा पासवर्ड नाकारला.
+core-i2p-router-sam-too-old = तुमच्या राउटरचे SAM खूप जुने आहे. Vector ला 3.2 किंवा त्यापुढची आवृत्ती लागते.
+core-i2p-router-speaks-sam-vector = तुमचा राउटर SAM { $version } वापरतो. Vector ला 3.2 किंवा त्यापुढची आवृत्ती लागते.
 core-i2p-looking = शोधत आहे…
 core-i2p-tunnels = टनेल
 core-i2p-ready = तयार
-core-i2p-waiting = प्रतीक्षा…
+core-i2p-waiting = वाट पाहत आहे…
 
-core-image-svg-images-supported-use = SVG चित्रे समर्थित नाहीत; PNG, JPEG, GIF किंवा WebP वापरा
-core-image-not-image-vector-read = Vector वाचू शकेल असे चित्र नाही (PNG, JPEG, GIF किंवा WebP)
-core-image-read-strip-metadata = मेटाडेटा काढण्यासाठी हे { $format } वाचता आले नाही
-core-image-x-too-many-pixels = हे चित्र { $width }x{ $height } आहे: पुन्हा एन्कोड करण्यासाठी खूप पिक्सेल
-core-image-brought-under-kb = हे चित्र { $size } KB खाली आणता येत नाही
-core-image-gif-declares-x-canvas = या GIF चा कॅनव्हास { $width }x{ $height } आहे; जास्तीत जास्त 4096x4096
+core-image-svg-images-supported-use = SVG इमेज चालत नाहीत; PNG, JPEG, GIF किंवा WebP वापरा
+core-image-not-image-vector-read = Vector ला ही इमेज वाचता येत नाही (PNG, JPEG, GIF किंवा WebP वापरा)
+core-image-read-strip-metadata = मेटाडेटा काढण्यासाठी ही { $format } फाइल वाचता आली नाही
+core-image-x-too-many-pixels = ही इमेज { $width }x{ $height } आहे: प्रक्रिया करण्यासाठी खूप मोठी
+core-image-brought-under-kb = ही इमेज { $size } KB पेक्षा लहान करता येत नाही
+core-image-gif-declares-x-canvas = ही GIF { $width }x{ $height } आकाराची आहे; जास्तीत जास्त 4096x4096 चालते
 
-core-inbox-i2p-only-their-inbox = केवळ-I2P सुरू आहे, म्हणून त्यांचे इनबॉक्स रिले बंद आहेत.
-core-inbox-their-inbox-relays-only = त्यांचे इनबॉक्स रिले फक्त { $network } वरून पोहोचता येतात.
-core-inbox-none-their-inbox-relays = त्यांचे कोणतेही इनबॉक्स रिले या नेटवर्कवर पोहोचण्याजोगे नाहीत.
-core-inbox-i2p-only-vector-find = केवळ-I2P सुरू आहे, म्हणून Vector ला त्यांचे इनबॉक्स रिले सापडत नाहीत.
+core-inbox-i2p-only-their-inbox = “फक्त I2P” सुरू आहे, त्यामुळे त्यांचे इनबॉक्स रिले बंद आहेत.
+core-inbox-their-inbox-relays-only = त्यांचे इनबॉक्स रिले फक्त { $network } वरून गाठता येतात.
+core-inbox-none-their-inbox-relays = या नेटवर्कवरून त्यांच्या एकाही इनबॉक्स रिलेशी संपर्क होत नाही.
+core-inbox-i2p-only-vector-find = “फक्त I2P” सुरू आहे, त्यामुळे Vector ला त्यांचे इनबॉक्स रिले सापडत नाहीत.
 core-inbox-vector-find-their-inbox = Vector ला या नेटवर्कवर त्यांचे इनबॉक्स रिले सापडत नाहीत.
 
-core-app-dms-no-per-message = थेट संदेशांना प्रति-संदेश मुदत नसते
-core-app-only-own-author-withdraw = फक्त लेखकच आपली प्रतिक्रिया मागे घेऊ शकतो
-core-app-empty-image-file = रिकामी चित्र फाइल
+core-app-dms-no-per-message = डायरेक्ट मेसेजमध्ये एकेका मेसेजसाठी वेगळी मुदत ठरवता येत नाही
+core-app-only-own-author-withdraw = रिॲक्शन फक्त ती देणारी व्यक्तीच काढू शकते
+core-app-empty-image-file = इमेज फाइल रिकामी आहे
 core-app-no-blossom-servers-configured = कोणताही Blossom सर्व्हर सेट केलेला नाही
-core-app-not-vector-invite-link = Vector आमंत्रण लिंक नाही
-core-app-community-been-dissolved-invite = ही कम्युनिटी विसर्जित झाली आहे — आमंत्रण काढले गेले
-core-app-npub-hex-pubkey = { $bot } हा npub किंवा hex pubkey नाही
+core-app-not-vector-invite-link = ही Vector ची आमंत्रण लिंक नाही
+core-app-community-been-dissolved-invite = ही कम्युनिटी बरखास्त झाली आहे, म्हणून आमंत्रण काढून टाकले
+core-app-npub-hex-pubkey = { $bot } हा npub किंवा hex पब्लिक की नाही
 core-app-empty-file = रिकामी फाइल
-core-app-community-been-dissolved = ही कम्युनिटी विसर्जित झाली आहे
-core-app-reacted-message-not-found = प्रतिक्रिया दिलेला संदेश सापडला नाही
-core-app-message-not-found-already = संदेश सापडला नाही (आधीच हटवला?)
-core-app-no-such-channel-community = या कम्युनिटीमध्ये असे चॅनेल नाही
-core-app-private-channel-no-key = या खाजगी चॅनेलची कुंजी अद्याप नाही (नवीन कुंजी येण्याची प्रतीक्षा)
-core-app-moderation-tools-require-concord = मॉडरेशन साधनांसाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-policies-require-concord-v2 = धोरणांसाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-policy-exceeds-maximum-document = धोरण कमाल दस्तऐवज आकारापेक्षा मोठे आहे
-core-app-none-relays-answered = आपल्या कोणत्याही रिलेने उत्तर दिले नाही
-core-app-founding-requires-concord-v2 = पुनर्स्थापनेसाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-kicking-requires-concord-v2 = किक करण्यासाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-pins-only-available-concord = पिन फक्त Concord v2 कम्युनिटीमध्ये उपलब्ध आहेत
-core-app-message-not-pinned = तो संदेश पिन केलेला नाही
-core-app-pin-carries-no-attachment = या पिनमध्ये अटॅचमेंट नाही
-core-app-roles-need-concord-v2 = रोलसाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-new-roles-channel-access = नवीन रोलवर चॅनेलचा प्रवेश चॅनेलवरच ठरवला जातो
-core-app-needs-concord-v2-community = यासाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-rescuing-requires-concord-v2 = बचावासाठी Concord v2 कम्युनिटी आवश्यक आहे
-core-app-community-image-url-refused = कम्युनिटी चित्र URL नाकारला: { $error }
-core-app-community-image-too-large = कम्युनिटी चित्र खूप मोठे आहे
-core-app-community-image-failed-integrity = कम्युनिटी चित्र अखंडता तपासणीत अयशस्वी
-core-app-relay-address = { $relay } हा रिले पत्ता नाही
-core-app-voice-relay-https-address = { $relay }: व्हॉइस रिले हा https:// पत्ता असतो
+core-app-community-been-dissolved = ही कम्युनिटी बरखास्त झाली आहे
+core-app-reacted-message-not-found = ज्या मेसेजवर रिॲक्शन दिली तो सापडला नाही
+core-app-message-not-found-already = मेसेज सापडला नाही (कदाचित आधीच हटवला असेल)
+core-app-no-such-channel-community = या कम्युनिटीमध्ये असे चॅनल नाही
+core-app-private-channel-no-key = या खाजगी चॅनलची की अजून नाही (नवीन की येण्याची वाट पाहत आहे)
+core-app-moderation-tools-require-concord = मॉडरेशनसाठी Concord v2 कम्युनिटी हवी
+core-app-policies-require-concord-v2 = नियमांसाठी Concord v2 कम्युनिटी हवी
+core-app-policy-exceeds-maximum-document = हा नियम खूप मोठा आहे, सेव्ह करता येणार नाही
+core-app-none-relays-answered = तुमच्या एकाही रिलेने उत्तर दिले नाही
+core-app-founding-requires-concord-v2 = कम्युनिटी पुन्हा उभी करण्यासाठी ती Concord v2 असायला हवी
+core-app-kicking-requires-concord-v2 = सदस्यांना काढून टाकण्यासाठी Concord v2 कम्युनिटी हवी
+core-app-pins-only-available-concord = मेसेज पिन करणे फक्त Concord v2 कम्युनिटीत उपलब्ध आहे
+core-app-message-not-pinned = तो मेसेज पिन केलेला नाही
+core-app-pin-carries-no-attachment = पिन केलेल्या या मेसेजमध्ये फाइल नाही
+core-app-roles-need-concord-v2 = रोलसाठी Concord v2 कम्युनिटी हवी
+core-app-new-roles-channel-access = नवीन रोलमध्ये, चॅनल कोण पाहू शकते ते त्या चॅनलमध्येच ठरवले जाते
+core-app-needs-concord-v2-community = यासाठी Concord v2 कम्युनिटी हवी
+core-app-rescuing-requires-concord-v2 = सदस्यांना परत आणण्यासाठी Concord v2 कम्युनिटी हवी
+core-app-community-image-url-refused = कम्युनिटीच्या इमेजची URL नाकारली: { $error }
+core-app-community-image-too-large = कम्युनिटीची इमेज खूप मोठी आहे
+core-app-community-image-failed-integrity = कम्युनिटीची इमेज खराब झालेली किंवा बदललेली आहे
+core-app-relay-address = { $relay } हा रिलेचा पत्ता नाही
+core-app-voice-relay-https-address = { $relay }: व्हॉइस रिलेचा पत्ता https:// ने सुरू होतो
 core-app-most-voice-relays = जास्तीत जास्त { $max } व्हॉइस रिले
-core-app-join-leave-messages-go = सामील होणे आणि सोडण्याचे संदेश चॅट चॅनेलकडे जातात
-core-app-new-members-start-public = नवीन सदस्य सार्वजनिक मजकूर किंवा फोरम चॅनेलमध्ये सुरू करतात
-core-app-send-uncompressed-share = { $error }; जसे आहे तसे शेअर करण्यासाठी ते असंकुचित पाठवा
-core-app-invalid-nsec = अवैध nsec: { $error }
+core-app-join-leave-messages-go = सदस्य आल्या-गेल्याचे मेसेज चॅट चॅनलमध्येच जाऊ शकतात
+core-app-new-members-start-public = नवीन सदस्यांसाठी पहिले चॅनल सार्वजनिक मजकूर किंवा फोरम चॅनलच असू शकते
+core-app-send-uncompressed-share = { $error }; आहे तशीच शेअर करण्यासाठी कॉम्प्रेस न करता पाठवा
+core-app-invalid-nsec = nsec चुकीचा आहे: { $error }
 
-core-media-file-changed-while-being = फाइल आत हलवली जात असताना बदलली
-core-media-keep-file = फाइल ठेवता आली नाही: { $error }
+core-media-file-changed-while-being = फाइल Vector मध्ये आणली जात असताना बदलली
+core-media-keep-file = फाइल साठवता आली नाही: { $error }
 
-core-net-only-http-urls-allowed = फक्त HTTP(S) URL ना परवानगी आहे
-core-net-private-internal-ip-addresses = खाजगी/अंतर्गत IP पत्त्यांना परवानगी नाही
-core-net-local-hostnames-not-allowed = स्थानिक होस्टनावांना परवानगी नाही
-core-net-vector-open-local-proxy = Vector ला त्याचा स्थानिक प्रॉक्सी उघडता आला नाही.
+core-net-only-http-urls-allowed = फक्त HTTP(S) URL चालतात
+core-net-private-internal-ip-addresses = खाजगी/अंतर्गत IP पत्ते चालत नाहीत
+core-net-local-hostnames-not-allowed = लोकल सर्व्हरची नावे चालत नाहीत
+core-net-vector-open-local-proxy = Vector ला स्वतःची लोकल प्रॉक्सी सुरू करता आली नाही.
 core-net-network-changed = नेटवर्क बदलले.
 
-core-embed-not-post-article-video = पोस्ट, लेख किंवा व्हिडिओचा संदर्भ नाही
+core-embed-not-post-article-video = ही पोस्ट, लेख किंवा व्हिडिओची लिंक नाही
 core-embed-not-found-any-relay = कोणत्याही रिलेवर सापडले नाही
-core-embed-repost-say-what-reposted = हा रीपोस्ट काय रीपोस्ट केले ते सांगत नाही
-core-embed-reposted-post-wasn-found = रीपोस्ट केलेली पोस्ट सापडली नाही
-core-embed-unsupported-nostr-event-kind = असमर्थित Nostr इव्हेंट (प्रकार { $kind })
+core-embed-repost-say-what-reposted = मूळ पोस्ट कोणती ते या रीपोस्टमध्ये दिलेले नाही
+core-embed-reposted-post-wasn-found = मूळ पोस्ट सापडली नाही
+core-embed-unsupported-nostr-event-kind = Vector मध्ये हा Nostr प्रकार दाखवता येत नाही (प्रकार { $kind })
 
-core-notify-sent-message = संदेश पाठवला
-core-notify-sent-you-a-message = आपल्याला संदेश पाठवला
-core-notify-new-message = नवीन संदेश
-core-notify-received-message = आपल्याला संदेश मिळाला
+core-notify-sent-message = मेसेज पाठवला
+core-notify-sent-you-a-message = तुम्हाला मेसेज पाठवला
+core-notify-new-message = नवीन मेसेज
+core-notify-received-message = तुम्हाला मेसेज मिळाला
 
-core-pins-pin-up-chats-unpin = आपण जास्तीत जास्त { $max } चॅट पिन करू शकता — आधी एक अनपिन करा
+core-pins-pin-up-chats-unpin = तुम्ही जास्तीत जास्त { $max } चॅट पिन करू शकता. आधी एक अनपिन करा
 core-pins-chat-not-pinned = ते चॅट पिन केलेले नाही
 
-core-profile-relays-one-vector-read = रिलेंवरील आपले प्रोफाइल Vector वाचू शकेल असे नाही, म्हणून ते जसे होते तसेच ठेवले
-core-profile-find-profile-relays = आपल्या रिलेंवर आपले प्रोफाइल सापडले नाही
-core-profile-read-profile-from-relays = आपल्या रिलेंवरून आपले प्रोफाइल वाचता आले नाही
+core-profile-relays-one-vector-read = रिलेंवरील तुमचे प्रोफाइल Vector ला वाचता येत नाही, म्हणून ते आहे तसेच ठेवले
+core-profile-find-profile-relays = तुमच्या रिलेंवर तुमचे प्रोफाइल सापडले नाही
+core-profile-read-profile-from-relays = तुमच्या रिलेंवरून तुमचे प्रोफाइल वाचता आले नाही
 
-core-rail-arranged-newer-version-vector = ही रेल Vector च्या नवीन आवृत्तीने लावली आहे
-core-rail-holds-most-folders = रेलमध्ये जास्तीत जास्त { $max } फोल्डर असू शकतात
-core-rail-no-such-folder = असा फोल्डर नाही
-core-rail-no-such-row = अशी ओळ नाही
+core-rail-arranged-newer-version-vector = साइडबारचा क्रम Vector च्या नवीन आवृत्तीत लावला आहे
+core-rail-holds-most-folders = साइडबारमध्ये जास्तीत जास्त { $max } फोल्डर असू शकतात
+core-rail-no-such-folder = असे फोल्डर नाही
+core-rail-no-such-row = यादीत असे काही नाही
 core-rail-no-such-community = अशी कम्युनिटी नाही
 
-core-download-file-exceeds-maximum-download = फाइल कमाल डाउनलोड आकारापेक्षा मोठी आहे
+core-download-file-exceeds-maximum-download = डाउनलोडसाठी फाइल खूप मोठी आहे
 core-download-cancelled = डाउनलोड रद्द केले
-core-download-failed-prepare-download = डाउनलोड तयार करणे अयशस्वी
-core-download-failed-save-download = डाउनलोड सेव्ह करणे अयशस्वी
+core-download-failed-prepare-download = डाउनलोड सुरू करता आले नाही
+core-download-failed-save-download = डाउनलोड केलेली फाइल सेव्ह करता आली नाही
 
-core-expiry-message-already-expired = त्या संदेशाची मुदत आधीच संपली आहे
+core-expiry-message-already-expired = त्या मेसेजची मुदत आधीच संपली आहे
 
 core-signer-network-changed-try-again = नेटवर्क बदलले. पुन्हा प्रयत्न करा.
-core-signer-connected-yet = आपला साइनर अद्याप कनेक्ट झालेला नाही.
-core-signer-invalid-bunker-url = अवैध बंकर URL: { $error }
+core-signer-connected-yet = तुमचा साइनर अजून कनेक्ट झालेला नाही.
+core-signer-invalid-bunker-url = बंकर URL चुकीची आहे: { $error }
 
-core-start-pinned = ते पिन करता येत नाही
-core-start-pins-were-arranged-newer = आपले पिन Vector च्या नवीन आवृत्तीने लावले आहेत; बदलण्यासाठी अपडेट करा
-core-start-holds-up-pins = स्टार्टमध्ये जास्तीत जास्त { $max } पिन राहतात
+core-start-pinned = हे पिन करता येत नाही
+core-start-pins-were-arranged-newer = पिन केलेल्या गोष्टींचा क्रम Vector च्या नवीन आवृत्तीत लावला आहे; तो बदलण्यासाठी अपडेट करा
+core-start-holds-up-pins = मुख्य मेनूमध्ये जास्तीत जास्त { $max } गोष्टी पिन करता येतात
 
-core-sync-archive-full-chats = आर्काइव्ह भरले आहे ({ $max } चॅट)
-core-sync-still-syncing-settings-try = आपल्या सेटिंग्ज अद्याप सिंक होत आहेत, थोड्या वेळाने पुन्हा प्रयत्न करा
-core-sync-list-full-would-no = ही यादी भरली आहे: ती आता एका इव्हेंटमध्ये मावणार नाही
+core-sync-archive-full-chats = आर्काइव्ह भरला आहे ({ $max } चॅट)
+core-sync-still-syncing-settings-try = तुमच्या सेटिंग्ज अजून सिंक होत आहेत, थोड्या वेळाने पुन्हा प्रयत्न करा
+core-sync-list-full-would-no = यादी भरली आहे: आणखी काही जोडता येणार नाही
 
-core-tor-exit-timed-out-reaching = या सर्व्हरशी संपर्क साधताना Tor एक्झिटची वेळ संपली.
-core-tor-timed-out-building-path = मार्ग तयार करताना Tor ची वेळ संपली. पुन्हा प्रयत्न करा.
+core-tor-exit-timed-out-reaching = Tor एक्झिटला या सर्व्हरशी वेळेत संपर्क करता आला नाही.
+core-tor-timed-out-building-path = Tor ला वेळेत मार्ग तयार करता आला नाही. पुन्हा प्रयत्न करा.
 core-tor-server-refused-connection-from = या सर्व्हरने Tor कडून येणारे कनेक्शन नाकारले.
-core-tor-no-tor-exit-allows = कोणताही Tor एक्झिट या पोर्टला परवानगी देत नाही.
+core-tor-no-tor-exit-allows = एकही Tor एक्झिट हा पोर्ट वापरू देत नाही.
 core-tor-exit-find-server = Tor एक्झिटला हा सर्व्हर सापडला नाही.
-core-tor-exit-reach-server = Tor एक्झिट या सर्व्हरशी संपर्क साधू शकला नाही.
+core-tor-exit-reach-server = Tor एक्झिटला या सर्व्हरशी संपर्क करता आला नाही.
 core-tor-server-closed-connection = या सर्व्हरने कनेक्शन बंद केले.
-core-tor-relays-busy-try-again = Tor रिले व्यस्त आहेत. पुन्हा प्रयत्न करा.
+core-tor-relays-busy-try-again = Tor रिलेंवर सध्या गर्दी आहे. पुन्हा प्रयत्न करा.
 core-tor-onion-service-found = ही ओनियन सेवा सापडत नाही.
 core-tor-onion-service-online-right = ही ओनियन सेवा सध्या ऑनलाइन नाही.
-core-tor-reach-onion-service = या ओनियन सेवेशी संपर्क होऊ शकला नाही.
+core-tor-reach-onion-service = या ओनियन सेवेशी संपर्क झाला नाही.
 core-tor-onion-service-answered-incorrectly = या ओनियन सेवेने चुकीचे उत्तर दिले.
-core-tor-onion-service-needs-key = या ओनियन सेवेला Vector कडे नसलेली कुंजी हवी आहे.
-core-tor-onion-address-valid = तो ओनियन पत्ता वैध नाही.
-core-tor-reach-server = Tor या सर्व्हरशी संपर्क साधू शकले नाही.
-core-tor-needs-data-directories = Tor ला त्याच्या डेटा डिरेक्टरी हव्यात.
-core-tor-timed-out-after = { $seconds } सेकंदांनी Tor ची वेळ संपली.
+core-tor-onion-service-needs-key = या ओनियन सेवेसाठी लागणारी की Vector कडे नाही.
+core-tor-onion-address-valid = हा ओनियन पत्ता योग्य नाही.
+core-tor-reach-server = Tor ला या सर्व्हरशी संपर्क करता आला नाही.
+core-tor-needs-data-directories = Tor ला स्वतःचे डेटा फोल्डर लागतात.
+core-tor-timed-out-after = Tor ने { $seconds } सेकंदांत उत्तर दिले नाही.
 core-tor-closed-connection = Tor ने कनेक्शन बंद केले.
-core-tor-program-port-tor = या पोर्टवरील प्रोग्राम Tor नाही.
+core-tor-program-port-tor = या पोर्टवर Tor नाही, दुसराच प्रोग्राम आहे.
 core-tor-refused-vector-connection = Tor ने Vector चे कनेक्शन नाकारले.
 core-tor-answered-incorrectly = Tor ने चुकीचे उत्तर दिले.
-core-tor-exit-policy-refused-connection = Tor च्या एक्झिट धोरणाने हे कनेक्शन नाकारले.
-core-tor-exit-reach-server-network = Tor एक्झिट या सर्व्हरच्या नेटवर्कशी संपर्क साधू शकला नाही.
-core-tor-onion-service-descriptor-invalid = या ओनियन सेवेचा डिस्क्रिप्टर अवैध आहे.
-core-tor-waiting-tor-port-open = पोर्ट { $port } वर Tor ची प्रतीक्षा. Tor Browser उघडा किंवा tor सुरू करा.
-core-tor-waiting-tor-open-tor = Tor ची प्रतीक्षा. Tor Browser उघडा किंवा tor सुरू करा.
-core-tor-vector-built-without-tor = Vector `tor` फीचरशिवाय बनवले होते.
-core-tor-install-via-brew-install = `brew install obfs4proxy` ने इन्स्टॉल करा.
-core-tor-install-via-apt-install = `apt install obfs4proxy` ने (किंवा आपल्या डिस्ट्रोच्या पॅकेज मॅनेजरने) इन्स्टॉल करा.
+core-tor-exit-policy-refused-connection = Tor च्या एक्झिट नियमांनुसार हे कनेक्शन नाकारले गेले.
+core-tor-exit-reach-server-network = Tor एक्झिटला या सर्व्हरच्या नेटवर्कशी संपर्क करता आला नाही.
+core-tor-onion-service-descriptor-invalid = या ओनियन सेवेची माहिती चुकीची आहे.
+core-tor-waiting-tor-port-open = पोर्ट { $port } वर Tor ची वाट पाहत आहे. Tor Browser उघडा किंवा tor सुरू करा.
+core-tor-waiting-tor-open-tor = Tor ची वाट पाहत आहे. Tor Browser उघडा किंवा tor सुरू करा.
+core-tor-vector-built-without-tor = Vector च्या या आवृत्तीत `tor` नाही.
+core-tor-install-via-brew-install = `brew install obfs4proxy` वापरून इन्स्टॉल करा.
+core-tor-install-via-apt-install = `apt install obfs4proxy` वापरून (किंवा तुमच्या डिस्ट्रोच्या पॅकेज मॅनेजरने) इन्स्टॉल करा.
 core-tor-download-obfs4proxy-exe-from = torproject.org वरून `obfs4proxy.exe` डाउनलोड करा आणि PATH मध्ये जोडा.
-core-tor-obfs4-supported-android-yet = Android वर Obfs4 अद्याप समर्थित नाही.
-core-tor-install-obfs4proxy-platform-add = आपल्या प्लॅटफॉर्मसाठी `obfs4proxy` इन्स्टॉल करा आणि PATH मध्ये जोडा.
+core-tor-obfs4-supported-android-yet = Obfs4 अजून Android वर चालत नाही.
+core-tor-install-obfs4proxy-platform-add = तुमच्या सिस्टमसाठी `obfs4proxy` इन्स्टॉल करा आणि PATH मध्ये जोडा.
 core-tor-obfs4-bridges-configured-but = Obfs4 ब्रिज सेट केले आहेत पण `obfs4proxy` (किंवा `lyrebird`) सापडले नाही. { $hint }
-core-tor-not-running = Tor चालू नाही
+core-tor-not-running = Tor सुरू नाही
 
-core-transfer-code-look-right-number = तो कोड बरोबर दिसत नाही. तो एक अंक आणि तीन शब्द असतो, जसे 7-orbit-lemon-stage.
-core-transfer-one-code-words-check = "{ $word }" हा कोड शब्दांपैकी नाही. स्पेलिंग तपासा.
-core-transfer-account-no-key-device = हलवण्यासाठी या खात्याची या डिव्हाइसवर कुंजी नाही
-core-transfer-newer-transfer-replaced-one = नवीन हस्तांतरणाने हे बदलले
-core-transfer-no-transfer-running = कोणतेही हस्तांतरण चालू नाही
+core-transfer-code-look-right-number = हा कोड बरोबर वाटत नाही. कोडमध्ये एक अंक आणि तीन शब्द असतात, उदा. 7-orbit-lemon-stage.
+core-transfer-one-code-words-check = "{ $word }" हा कोडमधील शब्द नाही. स्पेलिंग तपासा.
+core-transfer-account-no-key-device = हलवण्यासाठी या खात्याची की या डिव्हाइसवर नाही
+core-transfer-newer-transfer-replaced-one = यानंतर दुसरे ट्रान्सफर सुरू झाले, म्हणून हे थांबले
+core-transfer-no-transfer-running = कोणतेही ट्रान्सफर सुरू नाही
 core-transfer-codes-match-check-code = कोड जुळले नाहीत. कोड तपासा आणि पुन्हा प्रयत्न करा.
-core-transfer-another-device-tried-use = दुसऱ्या डिव्हाइसने हा कोड वापरण्याचा प्रयत्न केला, म्हणून हस्तांतरण थांबले. नवीन कोडसह पुन्हा सुरू करा.
-core-transfer-both-devices-signed-new = दोन्ही डिव्हाइस साइन इन आहेत. नवीन डिव्हाइसवर साइन इन स्क्रीनवर दुसऱ्या डिव्हाइसने साइन इन करा निवडा.
-core-transfer-neither-device-signed-signed = कोणतेही डिव्हाइस साइन इन नाही. साइन इन असलेल्या डिव्हाइसवर सेटिंग्ज उघडा आणि दुसऱ्या डिव्हाइसवर साइन इन करा निवडा.
-core-transfer-other-device-running-different = दुसरे डिव्हाइस Vector ची वेगळी आवृत्ती चालवत आहे. दोन्ही अपडेट करा आणि पुन्हा प्रयत्न करा.
-core-transfer-declined-other-device = आपल्या दुसऱ्या डिव्हाइसवर हस्तांतरण नाकारले गेले.
-core-transfer-account-arrive-intact-nothing = खाते अखंड पोहोचले नाही, म्हणून काहीही सेव्ह झाले नाही. पुन्हा प्रयत्न करा.
-core-transfer-number-entered-wrong-too = अंक खूप वेळा चुकीचा टाकला गेला. पुन्हा सुरू करा.
-core-transfer-something-went-wrong-between = डिव्हाइसमध्ये काहीतरी चुकले. पुन्हा प्रयत्न करा.
-core-transfer-both-devices-same-side = दोन्ही डिव्हाइस हस्तांतरणाच्या एकाच बाजूला आहेत. एक साइन इन आणि दुसरे नवीन असले पाहिजे.
-core-transfer-the-number-was-entered-wrong-too = आपल्या दुसऱ्या डिव्हाइसवर अंक खूप वेळा चुकीचा टाकला गेला. पुन्हा सुरू करा.
-core-transfer-other-device-stopped-waiting = आपल्या दुसऱ्या डिव्हाइसने प्रतीक्षा थांबवली. पुन्हा सुरू करा.
-core-transfer-cancelled-other-device = आपल्या दुसऱ्या डिव्हाइसवर हस्तांतरण रद्द केले गेले.
-core-transfer-lost-connection-relays-check = रिलेंशी कनेक्शन तुटले. आपले कनेक्शन आणि डिव्हाइसचे घड्याळ बरोबर असल्याची खात्री करा.
-core-transfer-nothing-happened-while-transfer = काही वेळ काहीच घडले नाही, म्हणून हस्तांतरण थांबले. तयार असाल तेव्हा पुन्हा सुरू करा.
-core-transfer-code-expired-start-again = कोडची मुदत संपली. नवीन कोडसाठी पुन्हा सुरू करा.
-core-transfer-reach-relays-check-connection = रिलेंशी संपर्क होऊ शकला नाही. आपले कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.
+core-transfer-another-device-tried-use = दुसऱ्या एखाद्या डिव्हाइसने हा कोड वापरण्याचा प्रयत्न केला, म्हणून ट्रान्सफर थांबवले. नवीन कोडने पुन्हा सुरुवात करा.
+core-transfer-both-devices-signed-new = दोन्ही डिव्हाइसवर आधीच साइन इन केलेले आहे. नवीन डिव्हाइसच्या साइन इन स्क्रीनवर “दुसऱ्या डिव्हाइसवरून साइन इन करा” निवडा.
+core-transfer-neither-device-signed-signed = दोन्हीपैकी एकाही डिव्हाइसवर साइन इन केलेले नाही. साइन इन केलेल्या डिव्हाइसवर सेटिंग्ज उघडा आणि “दुसऱ्या डिव्हाइसवर साइन इन करा” निवडा.
+core-transfer-other-device-running-different = दुसऱ्या डिव्हाइसवर Vector ची वेगळी आवृत्ती आहे. दोन्हीकडे अपडेट करा आणि पुन्हा प्रयत्न करा.
+core-transfer-declined-other-device = तुमच्या दुसऱ्या डिव्हाइसवर ट्रान्सफर नाकारले.
+core-transfer-account-arrive-intact-nothing = खात्याची माहिती पूर्ण पोहोचली नाही, म्हणून काहीही सेव्ह केले नाही. पुन्हा प्रयत्न करा.
+core-transfer-number-entered-wrong-too = अंक खूप वेळा चुकला. पुन्हा सुरुवात करा.
+core-transfer-something-went-wrong-between = दोन डिव्हाइसमधील संपर्कात काहीतरी चुकले. पुन्हा प्रयत्न करा.
+core-transfer-both-devices-same-side = एका डिव्हाइसवर साइन इन केलेले हवे आणि दुसरे नवीन हवे. सध्या दोन्हीकडे एकच पर्याय निवडला आहे.
+core-transfer-the-number-was-entered-wrong-too = तुमच्या दुसऱ्या डिव्हाइसवर अंक खूप वेळा चुकला. पुन्हा सुरुवात करा.
+core-transfer-other-device-stopped-waiting = तुमच्या दुसऱ्या डिव्हाइसने वाट पाहणे थांबवले. पुन्हा सुरुवात करा.
+core-transfer-cancelled-other-device = तुमच्या दुसऱ्या डिव्हाइसवर ट्रान्सफर रद्द केले.
+core-transfer-lost-connection-relays-check = रिलेंशी असलेला संपर्क तुटला. इंटरनेट कनेक्शन आणि डिव्हाइसचे घड्याळ बरोबर आहे का ते तपासा.
+core-transfer-nothing-happened-while-transfer = बराच वेळ काहीही झाले नाही, म्हणून ट्रान्सफर थांबले. तयार असाल तेव्हा पुन्हा सुरुवात करा.
+core-transfer-code-expired-start-again = कोडची मुदत संपली. नवीन कोडसाठी पुन्हा सुरुवात करा.
+core-transfer-reach-relays-check-connection = रिलेंशी संपर्क झाला नाही. इंटरनेट कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.
 
-core-network-valid-server-address = तो वैध सर्व्हर पत्ता नाही.
+core-network-valid-server-address = हा सर्व्हरचा पत्ता योग्य नाही.
 core-network-enter-b32-i2p-address = .b32.i2p पत्ता टाका.
 core-network-enter-onion-address = .onion पत्ता टाका.
-core-network-addresses-supported-yet = { $kind } पत्ते अद्याप समर्थित नाहीत.
-core-network-already-running = नेटवर्क आधीच चालू आहे.
-core-network-add-up-8-outproxies = आपण जास्तीत जास्त 8 आउटप्रॉक्सी जोडू शकता.
-core-network-enter-name-up-32 = जास्तीत जास्त 32 वर्णांचे नाव टाका.
+core-network-addresses-supported-yet = { $kind } पत्ते अजून चालत नाहीत.
+core-network-already-running = एक नेटवर्क आधीच सुरू आहे.
+core-network-add-up-8-outproxies = तुम्ही जास्तीत जास्त 8 आउटप्रॉक्सी जोडू शकता.
+core-network-enter-name-up-32 = जास्तीत जास्त 32 अक्षरांचे नाव टाका.
 core-network-enter-b32-i2p-i2p = .b32.i2p किंवा .i2p पत्ता टाका.
 core-network-outproxy-already-list = हा आउटप्रॉक्सी आधीच यादीत आहे.
-core-network-keep-one-outproxy-turn = एक आउटप्रॉक्सी सुरू ठेवा, किंवा केवळ-I2P सुरू करा.
-core-network-save-applies-until-vector = हे सेव्ह करता आले नाही. ते Vector रीस्टार्ट होईपर्यंत लागू राहते.
-core-network-i2p-address = I2P पत्ता
-core-network-vector-still-connecting = Vector अद्याप कनेक्ट होत आहे.
-core-network-still-connecting = { $network } अद्याप कनेक्ट होत आहे.
-core-network-cant-reach-tor = 127.0.0.1:{ $port } वर Tor शी संपर्क होऊ शकत नाही.
-core-network-i2p-name-router-address = हे I2P नाव आपल्या राउटरच्या पत्ता पुस्तकात नाही. त्याचा .b32.i2p पत्ता वापरा.
+core-network-keep-one-outproxy-turn = किमान एक आउटप्रॉक्सी सुरू ठेवा किंवा “फक्त I2P” सुरू करा.
+core-network-save-applies-until-vector = हे सेव्ह करता आले नाही. Vector पुन्हा सुरू करेपर्यंतच ते लागू राहील.
+core-network-vector-still-connecting = Vector अजून कनेक्ट होत आहे.
+core-network-still-connecting = { $network } अजून कनेक्ट होत आहे.
+core-network-cant-reach-tor = 127.0.0.1:{ $port } वर Tor शी संपर्क होत नाही.
+core-network-i2p-name-router-address = हे I2P नाव तुमच्या राउटरच्या अ‍ॅड्रेस बुकमध्ये नाही. त्याचा .b32.i2p पत्ता वापरा.
 core-network-i2p-address-online-right = हा I2P पत्ता सध्या ऑनलाइन नाही.
-core-network-outproxy-reach-server = { $name } आउटप्रॉक्सी या सर्व्हरशी संपर्क साधू शकला नाही.
-core-network-no-outproxy-here-allows = येथील कोणताही आउटप्रॉक्सी पोर्ट { $port } ला परवानगी देत नाही.
-core-network-timed-out = वेळ संपली.
-core-network-use-wss-ws-i2p = wss:// वापरा, किंवा .i2p किंवा .onion पत्त्यासाठी ws:// वापरा.
-core-network-relay-url-must-include = रिले URL मध्ये होस्ट असणे आवश्यक आहे
-core-network-server-only-reachable-over = हा सर्व्हर फक्त { $network } वरून पोहोचता येतो.
-core-network-vector-reach-addresses-yet = Vector अद्याप { $network } पत्त्यांशी संपर्क साधू शकत नाही.
-core-network-i2p-only-server-off = केवळ-I2P सुरू आहे, म्हणून हा सर्व्हर बंद आहे.
-core-network-i2p-reach-bare-ip = I2P उघड्या IP पत्त्याशी संपर्क साधू शकत नाही.
-core-network-local-addresses-reachable-over = स्थानिक पत्ते I2P वरून पोहोचता येत नाहीत.
+core-network-outproxy-reach-server = { $name } या आउटप्रॉक्सीला या सर्व्हरशी संपर्क करता आला नाही.
+core-network-no-outproxy-here-allows = येथील एकही आउटप्रॉक्सी पोर्ट { $port } वापरू देत नाही.
+core-network-timed-out = वेळेत उत्तर आले नाही.
+core-network-use-wss-ws-i2p = wss:// वापरा. .i2p किंवा .onion पत्त्यासाठी ws:// वापरा.
+core-network-relay-url-must-include = रिलेच्या URL मध्ये सर्व्हरचे नाव हवे
+core-network-server-only-reachable-over = हा सर्व्हर फक्त { $network } वरून गाठता येतो.
+core-network-vector-reach-addresses-yet = Vector ला अजून { $network } पत्त्यांशी संपर्क करता येत नाही.
+core-network-i2p-only-server-off = “फक्त I2P” सुरू आहे, त्यामुळे हा सर्व्हर बंद आहे.
+core-network-i2p-reach-bare-ip = I2P वरून थेट IP पत्त्याशी संपर्क करता येत नाही.
+core-network-local-addresses-reachable-over = I2P वरून लोकल पत्त्यांशी संपर्क करता येत नाही.
 core-network-blocked = ब्लॉक केले: { $detail }
-core-network-inside = { $network } च्या आत
-core-network-through = त्याच्या { $address } मार्गे
+core-network-inside = { $network } च्या आतच
+core-network-through-onion-address = त्याच्या ओनियन पत्त्यामार्गे
+core-network-through-i2p-address = त्याच्या I2P पत्त्यामार्गे
 core-network-through-tor = Tor मार्गे
 core-network-through-outproxy = { $name } आउटप्रॉक्सी मार्गे
 core-network-through-an-outproxy = आउटप्रॉक्सी मार्गे
-core-network-build-include = या बिल्डमध्ये { $network } नाही.
-core-network-look-up-i2p-only = केवळ-I2P मोडमध्ये ते शोधता येत नाही.
-core-network-relay-list = हे रिले { $noun } सूचीबद्ध करत नाही.
-core-network-relay-lists = हे रिले { $noun } सूचीबद्ध करते.
-core-network-checked-serves = तपासले. ते { $host } देते.
-core-network-address-serve-vector-use = हा पत्ता { $host } देत नाही. Vector तो वापरणार नाही.
+core-network-build-include = Vector च्या या आवृत्तीत { $network } नाही.
+core-network-look-up-i2p-only = “फक्त I2P” सुरू असताना हे शोधता येत नाही.
+core-network-relay-no-onion-address = या रिलेने ओनियन पत्ता दिलेला नाही.
+core-network-relay-no-i2p-address = या रिलेने I2P पत्ता दिलेला नाही.
+core-network-relay-onion-address = या रिलेने ओनियन पत्ता दिला आहे.
+core-network-relay-i2p-address = या रिलेने I2P पत्ता दिला आहे.
+core-network-checked-serves = तपासले. हा पत्ता { $host } चाच आहे.
+core-network-address-serve-vector-use = हा पत्ता { $host } चा नाही. Vector तो वापरणार नाही.
 core-network-connect-check-address = हा पत्ता तपासण्यासाठी { $network } शी कनेक्ट करा.
-core-network-server-no-yet = या सर्व्हरकडे अद्याप { $address } नाही.
+core-network-server-no-onion-address = या सर्व्हरसाठी अजून ओनियन पत्ता नाही.
+core-network-server-no-i2p-address = या सर्व्हरसाठी अजून I2P पत्ता नाही.
 core-network-cancelled = रद्द केले.
 
-core-wallpaper-image-too-large-mb = चित्र खूप मोठे आहे ({ $size } MB). वॉलपेपर जास्तीत जास्त { $max } MB चे असू शकतात.
-core-wallpaper-wallpapers-must-image-files = वॉलपेपर चित्र फाइल असले पाहिजेत.
-core-wallpaper-svg-too-complex-use = तो SVG वॉलपेपर म्हणून वापरण्यासाठी खूप गुंतागुंतीचा आहे.
-core-wallpaper-no-wallpaper-preview-publish = प्रकाशित करण्यासाठी वॉलपेपर पूर्वावलोकन नाही. आधी चित्र निवडा.
-core-wallpaper-upload-failed = वॉलपेपर अपलोड अयशस्वी: { $error }
-core-wallpaper-send-wallpaper-check-relays = वॉलपेपर पाठवता आला नाही. आपण आणि आपला संपर्क शेअर करत असलेले रिले पोहोचण्याजोगे आहेत का ते तपासा, मग पुन्हा प्रयत्न करा. ({ $error })
-core-wallpaper-download-failed = वॉलपेपर डाउनलोड अयशस्वी: { $error }
-core-wallpaper-remove-wallpaper-check-relays = वॉलपेपर काढता आला नाही. आपण आणि आपला संपर्क शेअर करत असलेले रिले पोहोचण्याजोगे आहेत का ते तपासा, मग पुन्हा प्रयत्न करा. ({ $error })
+core-wallpaper-image-too-large-mb = इमेज खूप मोठी आहे ({ $size } MB). वॉलपेपर जास्तीत जास्त { $max } MB चा असू शकतो.
+core-wallpaper-wallpapers-must-image-files = वॉलपेपरसाठी इमेज फाइलच हवी.
+core-wallpaper-svg-too-complex-use = ही SVG वॉलपेपर म्हणून वापरण्यासाठी खूप गुंतागुंतीची आहे.
+core-wallpaper-no-wallpaper-preview-publish = पाठवण्यासाठी वॉलपेपरच निवडलेला नाही. आधी इमेज निवडा.
+core-wallpaper-upload-failed = वॉलपेपर अपलोड करता आला नाही: { $error }
+core-wallpaper-send-wallpaper-check-relays = वॉलपेपर पाठवता आला नाही. तुमचे आणि समोरच्या व्यक्तीचे सामाईक रिले सुरू आहेत का ते तपासा आणि पुन्हा प्रयत्न करा. ({ $error })
+core-wallpaper-download-failed = वॉलपेपर डाउनलोड करता आला नाही: { $error }
+core-wallpaper-remove-wallpaper-check-relays = वॉलपेपर काढता आला नाही. तुमचे आणि समोरच्या व्यक्तीचे सामाईक रिले सुरू आहेत का ते तपासा आणि पुन्हा प्रयत्न करा. ({ $error })
 
 core-permission-read-clipboard = क्लिपबोर्ड वाचा
 core-permission-write-clipboard = क्लिपबोर्डवर लिहा
-core-permission-autoplay-media = मीडिया ऑटोप्ले
+core-permission-autoplay-media = मीडिया आपोआप प्ले करणे
 core-permission-screen-capture = स्क्रीन कॅप्चर
 core-permission-midi-devices = MIDI डिव्हाइस
 core-permission-keep-screen = स्क्रीन सुरू ठेवा
-core-permission-speaker-selection = स्पीकर निवड
+core-permission-speaker-selection = स्पीकरची निवड
 core-permission-light-sensor = प्रकाश सेन्सर
-core-permission-access-microphone-voice-chat = व्हॉइस चॅट किंवा रेकॉर्डिंगसाठी आपला मायक्रोफोन वापरा
-core-permission-access-camera-video-calls = व्हिडिओ कॉल किंवा फोटोंसाठी आपला कॅमेरा वापरा
-core-permission-access-device-location = आपल्या डिव्हाइसचे स्थान वापरा
-core-permission-read-text-from-clipboard = आपल्या क्लिपबोर्डवरील मजकूर वाचा
-core-permission-copy-text-clipboard = आपल्या क्लिपबोर्डवर मजकूर कॉपी करा
-core-permission-enter-fullscreen-mode = फुलस्क्रीन मोडमध्ये जा
+core-permission-access-microphone-voice-chat = व्हॉइस चॅट किंवा रेकॉर्डिंगसाठी तुमचा मायक्रोफोन वापरा
+core-permission-access-camera-video-calls = व्हिडिओ कॉल किंवा फोटोंसाठी तुमचा कॅमेरा वापरा
+core-permission-access-device-location = तुमच्या डिव्हाइसचे लोकेशन वापरा
+core-permission-read-text-from-clipboard = तुमच्या क्लिपबोर्डवरील मजकूर वाचा
+core-permission-copy-text-clipboard = तुमच्या क्लिपबोर्डवर मजकूर कॉपी करा
+core-permission-enter-fullscreen-mode = फुल स्क्रीनमध्ये जा
 core-permission-automatically-play-audio-video = ऑडिओ आणि व्हिडिओ आपोआप प्ले करा
-core-permission-capture-screen-window = आपली स्क्रीन किंवा विंडो कॅप्चर करा
+core-permission-capture-screen-window = तुमची स्क्रीन किंवा विंडो रेकॉर्ड करा
 core-permission-connect-midi-instruments-controllers = MIDI वाद्ये आणि कंट्रोलरशी कनेक्ट करा
-core-permission-play-video-floating-window = तरंगत्या विंडोत व्हिडिओ प्ले करा
-core-permission-prevent-screen-from-sleeping = आपली स्क्रीन झोपण्यापासून रोखा
+core-permission-play-video-floating-window = तरंगत्या विंडोमध्ये व्हिडिओ प्ले करा
+core-permission-prevent-screen-from-sleeping = तुमची स्क्रीन बंद होऊ देऊ नका
 core-permission-choose-which-speaker-use = ऑडिओसाठी कोणता स्पीकर वापरायचा ते निवडा
 core-permission-detect-device-acceleration-movement = डिव्हाइसचा वेग आणि हालचाल ओळखा
 core-permission-detect-device-rotation-orientation = डिव्हाइसचे फिरणे आणि दिशा ओळखा
-core-permission-access-compass-magnetic-field = होकायंत्र आणि चुंबकीय क्षेत्र डेटा वापरा
+core-permission-access-compass-magnetic-field = होकायंत्र आणि चुंबकीय क्षेत्राची माहिती वापरा
 core-permission-detect-ambient-light-levels = सभोवतालच्या प्रकाशाची पातळी ओळखा
 core-permission-connect-bluetooth-devices = ब्लूटूथ डिव्हाइसशी कनेक्ट करा
 core-permission-camera = कॅमेरा
-core-permission-location = स्थान
+core-permission-location = लोकेशन
 core-permission-fullscreen = फुलस्क्रीन
-core-permission-accelerometer = एक्सेलेरोमीटर
+core-permission-accelerometer = अ‍ॅक्सेलेरोमीटर
 core-permission-gyroscope = जायरोस्कोप
 core-permission-magnetometer = मॅग्नेटोमीटर
 core-permission-bluetooth = ब्लूटूथ
 
-core-miniapp-listing-keeps-app-id = लिस्टिंग आपला App ID कायम ठेवते
-core-miniapp-only-publisher-edit-listing = ही लिस्टिंग फक्त तिचा प्रकाशकच संपादित करू शकतो
-core-miniapp-realtime-unavailable = रिअलटाइम उपलब्ध नाही: { $error }
-core-miniapp-not-community-channel = कम्युनिटी चॅनेल नाही
-core-miniapp-invalid-mini-app = अवैध मिनी अ‍ॅप: { $error }
-core-miniapp-invalid-manifest-too-large = अवैध मॅनिफेस्ट: खूप मोठा
-core-miniapp-invalid-manifest = अवैध मॅनिफेस्ट: { $error }
-core-search-prepare-failed = शोध क्वेरी तयार करणे अयशस्वी: { $error }
-core-search-query-failed = शोध क्वेरी चालवणे अयशस्वी: { $error }
+core-miniapp-listing-keeps-app-id = लिस्टिंगचा App ID बदलता येत नाही
+core-miniapp-only-publisher-edit-listing = ही लिस्टिंग फक्त तिच्या प्रकाशकालाच एडिट करता येते
+core-miniapp-realtime-unavailable = रिअल-टाइम उपलब्ध नाही: { $error }
+core-miniapp-not-community-channel = हे कम्युनिटी चॅनल नाही
+core-miniapp-invalid-mini-app = मिनी अ‍ॅप योग्य नाही: { $error }
+core-miniapp-invalid-manifest-too-large = मॅनिफेस्ट चुकीचे आहे: खूप मोठे
+core-miniapp-invalid-manifest = मॅनिफेस्ट चुकीचे आहे: { $error }
+core-search-prepare-failed = शोध सुरू करता आला नाही: { $error }
+core-search-query-failed = शोधता आले नाही: { $error }

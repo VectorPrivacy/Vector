@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 composer-attach-poll = Avstemning
 
 poll-create = Opprett avstemning
@@ -8,17 +9,17 @@ poll-answer-placeholder = Svar { $number }
 poll-add-answer = Legg til svar
 poll-remove-answer = Fjern svar { $number }
 poll-multiple = Tillat flere svar
-poll-multiple-desc = Medlemmer kan velge mer enn ett
+poll-multiple-desc = Medlemmer kan velge flere
 poll-duration = Varighet
 poll-days = { $days ->
     [one] { $days } dag
    *[other] { $days } dager
 }
-poll-no-end = Ingen slutt
+poll-no-end = Aldri
 poll-visible-note = Medlemmer kan se hvem som stemte på hva.
-poll-post = Publiser avstemning
-poll-posting = Publiserer …
-poll-needs-two = En avstemning trenger et spørsmål og minst to svar.
+poll-post = Legg ut avstemning
+poll-posting = Legger ut …
+poll-needs-two = En avstemning må ha et spørsmål og minst to svar.
 
 poll-label = Avstemning
 poll-label-multiple = Avstemning · Flervalg
@@ -39,4 +40,4 @@ poll-already-voted = Du har allerede stemt i denne avstemningen
 poll-closed = Denne avstemningen er avsluttet
 poll-pick-first = Velg et svar først
 poll-vote-denied = Du kan ikke stemme i denne kanalen
-poll-missing = Den avstemningen finnes ikke lenger
+poll-missing = Avstemningen finnes ikke lenger

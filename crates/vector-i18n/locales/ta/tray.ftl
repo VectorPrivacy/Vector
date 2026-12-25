@@ -2,8 +2,8 @@
 tray-title = Vector
 tray-open = Vector-ஐத் திற
 tray-hide = Vector-ஐ மறை
-tray-quit = Vector-ஐ மூடு
+tray-quit = Vector-ஐ விட்டு வெளியேறு
 tray-unread = { $count ->
-    [one] { $count } படிக்காத செய்தி
-   *[other] { $count } படிக்காத செய்திகள்
+    [one] { $count } படிக்காத மெசேஜ்
+   *[other] { $count } படிக்காத மெசேஜ்கள்
 }

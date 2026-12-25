@@ -2,18 +2,18 @@
 
 version-preview = v{ $version } ਪ੍ਰੀਵਿਊ { $number }
 
-downgrade-newer = ਨਵਾਂ ਵਰਜਨ
+downgrade-newer = ਕੋਈ ਨਵਾਂ ਵਰਜਨ
 
 downgrade-title = Vector ਇਹ ਖਾਤਾ ਨਹੀਂ ਖੋਲ੍ਹ ਸਕਦਾ
 
-downgrade-text = ਤੁਹਾਡਾ ਡਾਟਾ ਆਖਰੀ ਵਾਰ Vector ਦੇ ਨਵੇਂ ਵਰਜਨ ਨਾਲ ਵਰਤਿਆ ਗਿਆ ਸੀ। ਇਸ ਪੁਰਾਣੇ ਬਿਲਡ ਨਾਲ ਖੋਲ੍ਹਣ ਨਾਲ ਤੁਹਾਡਾ ਸੁਨੇਹਾ ਇਤਿਹਾਸ ਖਰਾਬ ਹੋ ਜਾਵੇਗਾ।
+downgrade-text = ਤੁਹਾਡਾ ਡਾਟਾ ਪਿਛਲੀ ਵਾਰ Vector ਦੇ ਕਿਸੇ ਨਵੇਂ ਵਰਜਨ ਨਾਲ ਵਰਤਿਆ ਗਿਆ ਸੀ। ਇਸ ਪੁਰਾਣੇ ਵਰਜਨ ਵਿੱਚ ਖੋਲ੍ਹਣ ਨਾਲ ਤੁਹਾਡੇ ਪੁਰਾਣੇ ਮੈਸੇਜ ਖ਼ਰਾਬ ਹੋ ਸਕਦੇ ਹਨ।
 
-downgrade-this-build = ਇਹ ਬਿਲਡ
+downgrade-this-build = ਤੁਹਾਡਾ ਵਰਜਨ
 
-downgrade-data-needs = ਤੁਹਾਡੇ ਡਾਟੇ ਨੂੰ ਲੋੜ ਹੈ
+downgrade-data-needs = ਡਾਟੇ ਲਈ ਲੋੜੀਂਦਾ
 
-downgrade-safe = ਕੁਝ ਵੀ ਗੁਆਚਿਆ ਨਹੀਂ। ਤੁਹਾਡੇ ਸੁਨੇਹੇ ਸੁਰੱਖਿਅਤ ਹਨ ਅਤੇ ਨਵੇਂ ਵਰਜਨ ਵਿੱਚ ਦੁਬਾਰਾ ਖੁੱਲ੍ਹ ਜਾਣਗੇ।
+downgrade-safe = ਕੁਝ ਵੀ ਗੁਆਚਿਆ ਨਹੀਂ। ਤੁਹਾਡੇ ਮੈਸੇਜ ਸਹੀ-ਸਲਾਮਤ ਹਨ ਅਤੇ ਨਵੇਂ ਵਰਜਨ ਵਿੱਚ ਫਿਰ ਖੁੱਲ੍ਹ ਜਾਣਗੇ।
 
-downgrade-get-latest = ਨਵੀਨਤਮ ਵਰਜਨ ਲਓ
+downgrade-get-latest = ਨਵਾਂ ਵਰਜਨ ਲਓ
 
 downgrade-quit = Vector ਬੰਦ ਕਰੋ

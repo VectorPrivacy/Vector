@@ -1,14 +1,14 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
 secret-key-title = Esto es una clave privada
-secret-seed-title = Esto es una frase semilla
+secret-seed-title = Esto es una frase de recuperación
 secret-wallet-title = Esto es una clave de cartera
 secret-key-text = Tu mensaje contiene una **nsec**: la clave privada de una cuenta de Nostr. Quien la tenga puede leer todos los mensajes privados, publicar como esa cuenta y quedarse con ella para siempre. Una vez enviada, no se puede retirar.
-secret-seed-text = Tu mensaje parece una **frase semilla**. Quien la tenga puede llevarse todo lo que haya en esa cartera, al instante y para siempre.
+secret-seed-text = Tu mensaje parece una **frase de recuperación**. Quien la tenga puede llevarse todo lo que haya en esa cartera, al instante y para siempre.
 secret-wallet-text = Tu mensaje parece una **clave privada de cartera**. Quien la tenga puede llevarse todo lo que haya en esa cartera, al instante y para siempre.
 secret-community = Esto es una comunidad. Todos en **{ $place }** lo verían, y también cualquiera que se una más adelante.
-secret-key-scam = Nadie necesita nunca tu clave privada: ni Vector, ni el soporte, ni un amigo. Si **{ $place }** te la pidió, casi seguro que es una estafa.
-secret-wallet-scam = Los estafadores se hacen pasar por personal de soporte, sorteos y amigos para pedir estas claves. Si **{ $place }** te la pidió, detente y comprueba quién es en realidad.
+secret-key-scam = Nadie necesita nunca tu clave privada: ni Vector, ni el soporte, ni un amigo. Si **{ $place }** te la ha pedido, casi seguro que es una estafa.
+secret-wallet-scam = Los estafadores se hacen pasar por el soporte, por sorteos o por amigos para pedir estas claves. Si **{ $place }** te la ha pedido, párate y comprueba quién es en realidad.
 secret-timer-offer = Si aun así quieres enviarlo, activa primero un **temporizador de autodestrucción**, para que no se quede para siempre en dispositivos y relés.
 secret-timer-on = El temporizador de autodestrucción de este chat está activado, así que no se quedará en dispositivos ni relés.
 secret-keep = No enviar

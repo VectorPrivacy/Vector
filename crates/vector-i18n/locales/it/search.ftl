@@ -10,8 +10,8 @@ search-results = { $count ->
     [many] { $count } di risultati
    *[other] { $count } risultati
 }
-search-results-capped = Mostro i { $shown } risultati più recenti su { $count }
-search-results-capped-oldest = Mostro i { $shown } risultati più vecchi su { $count }
+search-results-capped = I { $shown } risultati più recenti su { $count }
+search-results-capped-oldest = I { $shown } risultati più vecchi su { $count }
 search-newest = Più recenti
 search-oldest = Più vecchi
 search-sort = Ordinamento

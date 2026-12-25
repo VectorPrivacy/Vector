@@ -13,7 +13,7 @@ chats-mark-all-read = すべて既読にする
 
 chats-unarchived = チャットのアーカイブを解除しました
 chats-archived-toast = チャットをアーカイブしました
-chats-archived-hint = チャットをアーカイブしました。チャットリストの上までスクロールまたは引っ張ると見つかります。
+chats-archived-hint = チャットをアーカイブしました。チャット一覧を一番上からさらに引っ張るか、上にスクロールすると表示されます。
 
 chats-preview-start = 会話を始めましょう
 chats-preview-empty = メッセージはまだありません
@@ -25,7 +25,7 @@ chats-preview-sending = 送信中…
 chats-preview-payment = PIVXの支払いを送信しました
 chats-preview-sent = { $kind }を送信しました
 chats-preview-invite = コミュニティへの招待
-chats-preview-mine = あなた：{ $body }
+chats-preview-mine = 自分：{ $body }
 
 ago-now = 今
 ago-minutes = { $count }分
@@ -36,7 +36,7 @@ ago-months = { $count }か月
 ago-years = { $count }年
 
 rail-messages = メッセージ
-rail-new-messages = 新規メッセージ
+rail-new-messages = 新着メッセージ
 rail-communities = コミュニティ
 rail-create-community = コミュニティを作成
 rail-expand = サイドバーを開く
@@ -46,14 +46,14 @@ rail-set-status = ステータスを設定
 rail-switch-account = アカウントを切り替え
 
 chats-title = チャット
-chats-new-tip = 新規メッセージまたはコミュニティ
-chats-new-message = 新規メッセージ
-chats-new-community = 新規コミュニティ
+chats-new-tip = 新しいメッセージまたはコミュニティ
+chats-new-message = 新しいメッセージ
+chats-new-community = 新しいコミュニティ
 chats-tab-messages = メッセージ
 chats-tab-requests = リクエスト
-chats-requests-empty = 新しくメッセージを送ってきた人がここに表示されます。
-chats-get-started = はじめよう
-chats-get-started-text = 最初のプライベートチャットを作成しましょう。
+chats-requests-empty = 初めての人からのメッセージは、ここに表示されます。
+chats-get-started = はじめる
+chats-get-started-text = 最初のプライベートチャットを始めましょう。
 
 welcome-pick = 会話を選んで始めましょう
 welcome-title = Vectorへようこそ！

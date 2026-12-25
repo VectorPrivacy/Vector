@@ -1,65 +1,119 @@
-embed-youtube-owner-only = Власник дозвољава приказ само на YouTube-у
-embed-youtube-removed = Уклоњено или постављено као приватно на YouTube-у
-embed-youtube-refused = YouTube га не пушта у другим апликацијама
+### sr: machine-drafted, awaiting review by native speakers.
+
+embed-youtube-owner-only = Аутор дозвољава приказ само на YouTube-у
+
+embed-youtube-removed = Уклоњено или приватно на YouTube-у
+
+embed-youtube-refused = YouTube не дозвољава пуштање у другим апликацијама
 
 embed-copy = Копирај { $kind }
-embed-copied = { $kind } је копиран
-embed-note-id = ID бележке
+
+embed-copied = Копирано: { $kind }
+
+embed-note-id = ID белешке
 
 embed-nostr = Nostr
+
 embed-nostr-post = Nostr објава
+
 embed-nostr-comment = Nostr коментар
+
 embed-nostr-article = Nostr чланак
+
 embed-nostr-video = Nostr видео
-embed-nostr-short = Nostr кратки видео
+
+embed-nostr-short = Кратки Nostr видео
+
 embed-nostr-repost = Nostr репост
-embed-reposted-by = Репостовао(ла): { $name }
+
+embed-reposted-by = Репост: { $name }
 
 embed-quote = Цитат
-embed-quote-post = Цитирана објава
-embed-quote-comment = Цитиран коментар
-embed-quote-article = Цитиран чланак
-embed-quote-video = Цитиран видео
-embed-quote-short = Цитиран кратки видео
-embed-quote-repost = Цитиран репост
 
-embed-failed = Ова објава није могла да се учита
-embed-open-externally = Отвори споља
+embed-quote-post = Цитирана објава
+
+embed-quote-comment = Цитирани коментар
+
+embed-quote-article = Цитирани чланак
+
+embed-quote-video = Цитирани видео
+
+embed-quote-short = Цитирани кратки видео
+
+embed-quote-repost = Цитирани репост
+
+embed-failed = Ова објава није учитана
+
+embed-open-externally = Отвори ван апликације
+
 embed-read-article = Прочитај чланак
+
 embed-show-more = Прикажи више
-embed-content-warning = Упозорење о садржају
-embed-content-warning-reason = Упозорење о садржају: { $reason }
+
+embed-content-warning = Осетљив садржај
+
+embed-content-warning-reason = Осетљив садржај: { $reason }
+
 embed-show = Прикажи
-embed-video-failed = Видео није могао да се преузме. Додирни да покушаш поново.
+
+embed-video-failed = Видео није преузет. Додирни да покушаш поново.
+
 embed-replying-to = Одговор на
+
 embed-reply-post = објаву
+
 embed-reply-comment = коментар
+
 embed-reply-article = чланак
+
 embed-reply-video = видео
+
 embed-reply-short = кратки видео
-embed-reply-file = датотеку
+
+embed-reply-file = фајл
+
 embed-reply-live = пренос уживо
+
 embed-reply-community = заједницу
+
 embed-reply-event = Nostr догађај
 
-embed-video-not-web = Није веб видео
-embed-video-not-video = Није видео
-embed-video-memory-show = Превише медија је отворено да би се приказао и овај
-embed-video-memory-play = Превише медија је отворено да би се пустио и овај
-embed-video-downloading = Овај видео се већ преузима
-embed-video-too-large = Овај видео је превелик за пуштање у ћаскању
-embed-video-download-failed = Преузимање није успело
-embed-video-server-error = Медијски сервер је вратио статус грешке
-embed-video-ended-early = Преузимање је прерано завршено
-embed-video-fingerprint = Видео се не поклапа са отиском објаве
-embed-video-host-silent = Сервер видеа је престао да одговара
-embed-video-host-stalled = Сервер видеа је застао
-embed-video-stopped-loading = Видео је престао да се учитава
-embed-video-no-ranges = Сервер видеа је престао да одговара на range захтеве
-embed-video-host-status = Сервер видеа је одговорио: { $status }
-embed-video-short-range = Сервер видеа је послао скраћени range
+embed-video-not-web = Ово није веб-видео
 
-embed-link-preview = Преглед везе
-embed-plays-from = Пушта се са: { $service }
+embed-video-not-video = Ово није видео
+
+embed-video-memory-show = Отворено је превише медија да би се приказао и овај фајл
+
+embed-video-memory-play = Отворено је превише медија да би се пустио и овај фајл
+
+embed-video-downloading = Овај видео се већ преузима
+
+embed-video-too-large = Овај видео је превелик да се пусти у ћаскању
+
+embed-video-download-failed = Преузимање није успело
+
+embed-video-server-error = Медијски сервер је вратио грешку
+
+embed-video-ended-early = Преузимање се прекинуло пре краја
+
+embed-video-fingerprint = Видео се не поклапа са отиском из објаве
+
+embed-video-host-silent = Сервер са видеом је престао да одговара
+
+embed-video-host-stalled = Сервер са видеом је запео
+
+embed-video-stopped-loading = Видео је престао да се учитава
+
+embed-video-no-ranges = Сервер са видеом више не шаље делове фајла
+
+embed-video-host-status = Одговор сервера са видеом: { $status }
+
+embed-video-short-range = Сервер са видеом је послао непотпун део
+
+embed-link-preview = Преглед линка
+
+embed-plays-from = Пушта се преко сервиса { $service }
+
 embed-opens-browser = Отвара се у прегледачу
-embed-soundcloud-preview = { $title } (преглед)
+
+embed-soundcloud-preview = { $title } (исечак)

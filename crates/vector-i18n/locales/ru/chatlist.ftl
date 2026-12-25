@@ -2,18 +2,18 @@
 
 chats-archived = Архив чатов
 
-chats-mark-read = Отметить прочитанным
-chats-mark-unread = Отметить непрочитанным
+chats-mark-read = Отметить как прочитанный
+chats-mark-unread = Отметить как непрочитанный
 chats-pin = Закрепить
 chats-unpin = Открепить
 chats-archive = В архив
 chats-unarchive = Из архива
 chats-block = Заблокировать
-chats-mark-all-read = Отметить все прочитанными
+chats-mark-all-read = Прочитать всё
 
-chats-unarchived = Чат возвращён из архива
+chats-unarchived = Чат снова в списке
 chats-archived-toast = Чат в архиве
-chats-archived-hint = Чат в архиве. Потяните список чатов вниз или прокрутите его выше начала, чтобы найти архив.
+chats-archived-hint = Чат в архиве. Чтобы увидеть архив, потяните список чатов вниз или прокрутите его выше начала.
 
 chats-preview-start = Начните общение
 chats-preview-empty = Сообщений пока нет
@@ -23,10 +23,10 @@ chats-preview-members = { $count ->
     [many] { $count } участников
    *[other] { $count } участника
 }
-chats-preview-file = Отправлен файл
-chats-preview-sending = Отправка...
-chats-preview-payment = Отправлен платёж PIVX
-chats-preview-sent = Отправлено: { $kind }
+chats-preview-file = Файл
+chats-preview-sending = Отправка…
+chats-preview-payment = Перевод PIVX
+chats-preview-sent = { $kind }
 chats-preview-invite = Приглашение в сообщество
 chats-preview-mine = Вы: { $body }
 
@@ -45,19 +45,19 @@ rail-create-community = Создать сообщество
 rail-expand = Развернуть боковую панель
 rail-collapse-tip = Свернуть боковую панель
 rail-collapse = Свернуть
-rail-set-status = Задать статус
+rail-set-status = Установить статус
 rail-switch-account = Сменить аккаунт
 
 chats-title = Чаты
-chats-new-tip = Новое сообщение или сообщество
+chats-new-tip = Новый чат или сообщество
 chats-new-message = Новое сообщение
 chats-new-community = Новое сообщество
 chats-tab-messages = Сообщения
 chats-tab-requests = Запросы
-chats-requests-empty = Здесь появятся новые люди, которые вам напишут.
+chats-requests-empty = Здесь появятся те, кто напишет вам впервые.
 chats-get-started = Начало работы
-chats-get-started-text = Создайте свой первый приватный чат.
+chats-get-started-text = Начните свой первый приватный чат.
 
-welcome-pick = Выберите беседу, чтобы начать
+welcome-pick = Выберите чат, чтобы начать
 welcome-title = Добро пожаловать в Vector!
 badge-unread = Непрочитанные сообщения

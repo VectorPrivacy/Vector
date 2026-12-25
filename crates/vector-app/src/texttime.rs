@@ -52,6 +52,25 @@ pub fn relative(unix: i64, now: f64) -> String {
     if diff >= 0. { ahead(k) } else { behind(k) }.into()
 }
 
+/// How long [`relative`] keeps reading as it does at `now`.
+pub fn relative_holds(unix: i64, now: f64) -> std::time::Duration {
+    let diff = unix as f64 - now;
+    let unit = match diff.abs() {
+        a if a < 59.5 => 1.,
+        a if a < 2700. => 60.,
+        a if a < 79_200. => 3600.,
+        a if a < 2_246_400. => 86_400.,
+        a if a < 28_512_000. => 2_592_000.,
+        _ => 31_536_000.,
+    };
+    // Its count is rounded, so it turns at the halves; its unit turns at the limits above.
+    let count = (diff / unit - 0.5).rem_euclid(1.) * unit;
+    let limits = [59.5, 2700., 79_200., 2_246_400., 28_512_000.];
+    let holds = limits.iter().flat_map(|l| [diff - l, diff + l]).filter(|left| *left > 0.).fold(count, f64::min);
+    // A little past the turn, never at it.
+    std::time::Duration::from_secs_f64(holds + 0.02)
+}
+
 /// A time in the reader's zone, in one of Discord's styles.
 pub fn format(unix: i64, style: char, now: f64) -> String {
     if style == 'R' {
@@ -1354,6 +1373,21 @@ mod regex_reference;
 mod tests {
     use super::*;
     use chrono::Timelike;
+
+    #[test]
+    fn a_relative_time_holds_exactly_until_it_reads_differently() {
+        for diff in [0.2, 3.4, 42.9, 59.2, 61., 185., 2690., 2750., 5000., 79_100., 90_000., 2_246_000., 3_000_000.] {
+            for diff in [diff, -diff] {
+                let (unix, now) = (1_800_000_000, 1_800_000_000. - diff);
+                let holds = relative_holds(unix, now).as_secs_f64();
+                assert_ne!(relative(unix, now), relative(unix, now + holds), "{diff}: due {holds} s on, it reads the same");
+                for part in [0.1, 0.5, 0.9] {
+                    let early = (holds - 0.02) * part;
+                    assert_eq!(relative(unix, now), relative(unix, now + early), "{diff}: turned {early} s on");
+                }
+            }
+        }
+    }
 
     #[test]
     fn scanners_read_as_the_regexes_did() {

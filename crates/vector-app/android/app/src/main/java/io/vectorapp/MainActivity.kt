@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.WindowManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -118,6 +119,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Strings.init(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Below Android 11 the keyboard's height is only in the insets of a resizing window.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         view = VectorView(this)
         setContentView(view)
         Bridge.attach(this)

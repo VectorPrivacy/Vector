@@ -18,28 +18,28 @@ poll-remove-answer = Ta bort svar { $number }
 
 poll-multiple = Tillåt flera svar
 
-poll-multiple-desc = Medlemmar kan välja fler än ett
+poll-multiple-desc = Medlemmar kan välja mer än ett
 
-poll-duration = Längd
+poll-duration = Varaktighet
 
 poll-days = { $days ->
     [one] { $days } dag
    *[other] { $days } dagar
 }
 
-poll-no-end = Inget slut
+poll-no-end = Utan slut
 
 poll-visible-note = Medlemmar kan se vem som röstade på vad.
 
-poll-post = Publicera omröstning
+poll-post = Skicka omröstning
 
-poll-posting = Publicerar...
+poll-posting = Skickar...
 
 poll-needs-two = En omröstning behöver en fråga och minst två svar.
 
 poll-label = Omröstning
 
-poll-label-multiple = Omröstning · Flerval
+poll-label-multiple = Omröstning · Flera val
 
 poll-votes = { $count ->
     [one] { $count } röst
@@ -62,12 +62,12 @@ poll-select-one = Välj ett svar
 
 poll-select-many = Välj ett eller flera svar
 
-poll-already-voted = Du har redan röstat i den här omröstningen
+poll-already-voted = Du har redan röstat här
 
-poll-closed = Den här omröstningen har avslutats
+poll-closed = Omröstningen är avslutad
 
 poll-pick-first = Välj ett svar först
 
 poll-vote-denied = Du kan inte rösta i den här kanalen
 
-poll-missing = Den omröstningen finns inte längre
+poll-missing = Omröstningen finns inte kvar

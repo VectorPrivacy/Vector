@@ -1,6 +1,7 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### App Store: selaus, sovelluksen sivu ja sen käyttöoikeudet.
 
-store-title = App Store
+store-title = Sovelluskauppa
 
 ## Mitä sovellus tarvitsee pelattavaksi, lauseissa "Tehty …" ja "Laitteelle …"
 
@@ -13,7 +14,7 @@ store-needs-pad-touch = ohjain tai kosketusnäyttö
 store-needs-all = näppäimistö, ohjain tai kosketusnäyttö
 store-needs-none = näppäimistö ja hiiri
 store-for = Vaatii: { $needs }
-store-made-for = Vaatii: { $needs }. Tällä laitteella ei näytä olevan sellaista
+store-made-for = Vaatii: { $needs }. Tällä laitteella ei näytä olevan sopivaa ohjaustapaa
 
 ## Ohjaimet
 
@@ -25,19 +26,19 @@ store-control-pad = Ohjain
 
 store-play = Pelaa
 store-open = Avaa
-store-launching = Käynnistetään...
-store-opening = Avataan...
+store-launching = Käynnistetään…
+store-opening = Avataan…
 store-update = Päivitä
 store-install = Asenna
 store-update-ready = Päivitys valmis
 store-see-all = Näytä kaikki
 store-play-with-friends = Pelaa kavereiden kanssa
 store-details = Tiedot
-store-edit-listing = Muokkaa listausta
+store-edit-listing = Muokkaa tietoja
 store-copy-link = Kopioi linkki
 store-refresh = Päivitä
 store-try-again = Yritä uudelleen
-store-uninstall = Poista asennus: { $name }
+store-uninstall = Poista sovellus { $name }
 
 ## Milloin sovellusta viimeksi pelattiin
 
@@ -50,7 +51,7 @@ store-not-played = Ei vielä pelattu
 
 ## Sivupalkki ja puhelimen chipit
 
-store-discover = Löydä
+store-discover = Tutustu
 store-library = Kirjasto
 store-updates = Päivitykset
 store-all-apps = Kaikki sovellukset
@@ -74,11 +75,11 @@ store-app-count = { $count ->
 ## Löydä
 
 store-spotlight-together = Pelatkaa yhdessä
-store-spotlight-new = Uutta App Storessa
-store-shelf-controller = Tartu ohjaimeen
-store-shelf-touch = Pelaa liikkeellä
-store-shelf-keys = Tehty näppäimistölle ja hiirelle
-store-shelf-recent = Takaisin pelin pariin
+store-spotlight-new = Uutta Sovelluskaupassa
+store-shelf-controller = Ohjain käteen
+store-shelf-touch = Peliä tien päällä
+store-shelf-keys = Näppäimistölle ja hiirelle
+store-shelf-recent = Jatka siitä, mihin jäit
 store-shelf-together = Pelatkaa yhdessä
 store-new-arrivals = Uutuudet
 store-browse = Selaa kategorioittain
@@ -91,24 +92,24 @@ store-updates-ready = { $count ->
 }
 store-updating = Päivitetään
 store-update-all = Päivitä kaikki
-store-no-results = Ei tuloksia haulle “{ $query }”
-store-no-results-hint = Kokeile nimeä, tekijää tai pelilajia
+store-no-results = Ei tuloksia haulle ”{ $query }”
+store-no-results-hint = Kokeile nimeä, tekijää tai pelityyppiä
 store-library-empty = Mitään ei ole vielä asennettu
-store-library-empty-hint = App Storesta asentamasi sovellukset ovat täällä
-store-discover-apps = Löydä sovelluksia
+store-library-empty-hint = Täällä ovat Sovelluskaupasta asentamasi sovellukset
+store-discover-apps = Etsi sovelluksia
 store-up-to-date = Kaikki on ajan tasalla
 store-up-to-date-hint = Jokaisesta sovelluksestasi on uusin versio
 store-nothing-fits = Mikään täällä ei sovi tälle laitteelle
-store-nothing-fits-hint = Nämä on tehty muille ohjaimille
+store-nothing-fits-hint = Nämä on tehty muille ohjaustavoille
 store-unfit = { $count ->
-    [one] { $count } muu on tehty muille ohjaimille
-   *[other] { $count } muuta on tehty muille ohjaimille
+    [one] { $count } muu on tehty muille ohjaustavoille
+   *[other] { $count } muuta on tehty muille ohjaustavoille
 }
-store-showing-unfit = Näytetään myös ne, jotka eivät välttämättä sovi tälle laitteelle
+store-showing-unfit = Näytetään myös ne, jotka eivät ehkä sovi tälle laitteelle
 store-show = Näytä
 store-hide = Piilota
-store-loading = Avataan App Storea
-store-failed = App Storea ei voitu ladata
+store-loading = Avataan Sovelluskauppaa
+store-failed = Sovelluskauppaa ei voitu ladata
 
 ## Sovelluksen sivu
 
@@ -118,12 +119,12 @@ store-you-have = Sinulla on versio { $version }
 store-size = Koko
 store-released = Julkaistu
 store-players = Pelaajat
-store-kind = Laji
+store-kind = Tyyppi
 store-multiplayer = Moninpeli
 store-solo = Yksinpeli
 store-app = Sovellus
 store-game = Peli
-store-plays-with = Pelataan käyttäen
+store-plays-with = Ohjaustavat
 store-about = Tietoja
 store-whats-new = Uutta
 store-version-number = Versio { $version }
@@ -139,21 +140,21 @@ store-information = Tiedot
 
 store-permissions = Käyttöoikeudet
 store-permissions-loading = Ladataan käyttöoikeuksia…
-store-permissions-hint = Mitä sovellus { $name } saa käyttää. Voit kytkeä minkä tahansa pois milloin vain.
+store-permissions-hint = Mitä { $name } saa käyttää. Voit poistaa minkä tahansa luvan milloin vain.
 store-permissions-reset = Nollaa käyttöoikeudet
 
 ## Storen ympärillä
 
-store-search-placeholder = Hae App Storesta
-store-refresh-failed = App Storen päivitys epäonnistui
+store-search-placeholder = Hae Sovelluskaupasta
+store-refresh-failed = Sovelluskauppaa ei voitu päivittää
 store-link-copied = Sovelluksen linkki kopioitu
 store-installing = Asennetaan
-store-uninstalling = Poistetaan asennusta...
-store-failed-action = Epäonnistui
-store-uninstall-title = Poistetaanko asennus: { $name }?
-store-uninstall-text = Tämä poistaa sovelluksen laitteeltasi. Voit asentaa sen uudelleen milloin vain.
+store-uninstalling = Poistetaan sovellusta…
+store-failed-action = Ei onnistunut
+store-uninstall-title = Poistetaanko { $name }?
+store-uninstall-text = Sovellus poistetaan laitteelta. Voit asentaa sen uudelleen milloin vain.
 store-uninstall-confirm = Poista asennus
-store-uninstalled = Sovelluksen asennus poistettu
+store-uninstalled = Sovellus poistettu
 store-install-first = Asenna se ensin
 
 ## Pelaaminen kavereiden kanssa: keskustelun valinta, johon sovellus lähetetään
@@ -161,15 +162,30 @@ store-install-first = Asenna se ensin
 store-friends-search = Hae keskusteluja
 store-friends-community = Yhteisö
 store-friends-dm = Yksityisviesti
-store-friends-hint = Lähetä keskusteluun sovellus { $name }, niin se aukeaa myös sinulle
-store-friends-no-chats = Ei vielä keskusteluja: aloita yksi pelataksenne yhdessä
-store-friends-no-match = Mikään keskustelu ei täsmää
+store-friends-hint = Lähetä { $name } keskusteluun, niin se avautuu sinulle
+store-friends-no-chats = Ei vielä keskusteluja. Aloita keskustelu, niin voitte pelata yhdessä
+store-friends-no-match = Keskusteluja ei löytynyt
 store-friends-send = Lähetä
 
 ## Käyttöoikeuksien kysyminen ennen sovelluksen avaamista
 
-store-permissions-none = Ei käyttöoikeuksia saatavilla
-store-permissions-failed = Käyttöoikeuksien lataus epäonnistui
+store-permissions-none = Ei käyttöoikeuksia
+store-permissions-failed = Käyttöoikeuksia ei voitu ladata
 store-permissions-ask = { $name } pyytää käyttöoikeutta
-store-permissions-ask-text = Kytke päälle se, minkä olet valmis jakamaan. Se voi toimia vähemmälläkin, ja voit muuttaa näitä myöhemmin sen App Store -sivulla.
+store-permissions-ask-text = Salli ne, jotka haluat. Sovellus voi toimia vähemmälläkin, ja voit muuttaa näitä myöhemmin sen sivulla Sovelluskaupassa.
 store-permissions-continue = Jatka
+store-filter-all = Kaikki
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = Näkyy pelattavana pelinä. Piilota peli muilta napsauttamalla
+store-steam-activity-hidden = Piilotettu muilta. Näytä pelattavana pelinä napsauttamalla
+store-steam-playing = Pelaa
+store-filter-programs = Ohjelmat
+store-add-program = Lisää ohjelma
+store-programs-empty = Ei vielä ohjelmia
+store-add-program-hint = Valitse pelin .exe-tiedosto, niin voit käyttää sen päällä overlayta
+store-program-remove = Poista kirjastosta
+store-program-not-exe = Vectorin overlay ei toimi tämän ohjelman päällä
+store-program-failed = Ohjelmaa ei voitu käynnistää
+store-overlay-shown = Overlay on käytössä pelissä. Poista se tästä pelistä napsauttamalla
+store-overlay-hidden = Overlay ei ole käytössä pelissä. Ota se käyttöön napsauttamalla

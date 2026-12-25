@@ -36,9 +36,9 @@ call-ended-elsewhere = Răspuns pe alt dispozitiv
 
 call-mic-off = Accesul la microfon este dezactivat
 
-call-mic-denied-muted = Ești fără sunet: Vector nu are acces la microfon.
+call-mic-denied-muted = Microfonul tău e oprit: Vector nu are acces la el.
 
-call-no-video = Nu pot primi video de pe acest dispozitiv
+call-no-video = Persoana nu poate primi video de pe acest dispozitiv
 
 call-camera-failed = Camera nu a putut fi deschisă
 
@@ -78,7 +78,7 @@ call-decline = Respinge
 
 call-open-channel = Deschide canalul
 
-call-their-volume = Volumul lor
+call-their-volume = Volumul persoanei
 
 call-quality-excellent = Excelentă
 
@@ -87,6 +87,7 @@ call-quality-good = Bună
 call-quality-fair = Acceptabilă
 
 call-quality-poor = Slabă
+call-weak-connection = Conexiunea e lentă sau pierde pachete
 
 call-your-voice = Vocea ta
 
@@ -113,7 +114,7 @@ call-via-relay = prin releu
 call-direct = direct
 
 call-lost = Audio pierdut
-    .tip = Momente pe care difuzorul a trebuit să le completeze pentru că sunetul a întârziat sau a lipsit
+    .tip = Momente care au trebuit completate pentru că sunetul a întârziat sau a lipsit
 
 call-lost-none = deloc
 
@@ -152,17 +153,17 @@ call-screen-stop = Nu mai partaja ecranul
 
 call-screen-share = Partajează ecranul
 
-call-waiting-camera = Se așteaptă camera lor…
+call-waiting-camera = Se așteaptă camera persoanei…
 
-call-waiting-screen = Se așteaptă ecranul lor…
+call-waiting-screen = Se așteaptă ecranul persoanei…
 
 call-fill-window = Umple fereastra
 
-call-fill-with-camera = Umple fereastra cu camera lor
+call-fill-with-camera = Umple fereastra cu camera persoanei
 
 call-sharing-screen = { $name } partajează un ecran
 
-call-their-camera-off = Camera lor este oprită
+call-their-camera-off = Camera persoanei e oprită
 
 call-restore = Înapoi la fereastra apelului (Esc)
 
@@ -199,6 +200,8 @@ call-window-change = Schimbă…
 call-sound = Sunet
 
 call-sound-sharing = Se partajează
+call-share-window-audio = Partajează sunetul ferestrei
+call-share-system-audio = Partajează sunetul sistemului
 
 call-sound-not-shared = Nepartajat
 
@@ -206,11 +209,13 @@ call-sound-permission = Este necesară permisiunea sistemului
 
 call-sound-unavailable = Nu este oferit de această fereastră
 
-call-their-camera = Camera lor
+call-their-camera = Camera persoanei
 
-call-their-screen = Ecranul lor
+call-their-screen = Ecranul persoanei
 
 call-share-unavailable = Partajarea ecranului nu este disponibilă pe acest sistem
+call-share-needs-portal = Pe acest desktop, partajarea ecranului are nevoie de PipeWire și xdg-desktop-portal
+call-share-desktop-asks = Sistemul te va întreba ce ecran sau fereastră partajezi.
 
 call-share-entire-screen = Tot ecranul
 

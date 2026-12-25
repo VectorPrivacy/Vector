@@ -7,6 +7,7 @@ dialog-close = 닫기
 dialog-open = 열기
 dialog-rename = 이름 바꾸기
 dialog-save = 저장
+dialog-shift-skip = 팁: Shift를 누른 채 클릭하면 이 확인 창을 건너뛸 수 있어요.
 
 window-minimize = 최소화
 window-restore = 이전 크기로
@@ -16,7 +17,7 @@ help = 도움말
 
 a11y-web-enable = 화면 낭독기 지원 켜기
 
-backend-stopped = 백엔드가 중지되었어요
+backend-stopped = Vector 내부 엔진이 중지됐어요
 
 copied = 복사됨
 copied-link = 링크를 복사했어요
@@ -73,4 +74,7 @@ community-unnamed = 커뮤니티
 picker-filter-images = 이미지
 picker-filter-image = 이미지
 picker-filter-audio = 오디오 파일
+picker-filter-program = 프로그램
 picker-filter-files = 파일
+select-search = 검색
+select-no-match = 일치하는 항목이 없어요

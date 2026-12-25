@@ -17,10 +17,12 @@ outside-browser-text = Ele carrega fora do { $network }.<br><br>{ $url }
 # Before the app knows which network is chosen. $url is the link.
 outside-browser-text-unknown = Ele carrega fora da rede em uso.<br><br>{ $url }
 outside-browser-open = Abrir
-outside-browser-copy = Copiar Link
+outside-browser-copy = Copiar link
+link-request-title = Abrir este link?
+link-request-warning = Você ainda não aceitou esta pessoa. Só abra se confiar nela.
 # $count is how many relays you use.
 network-relays-unreachable = { $count ->
-    [one] Não foi possível alcançar seu relay, novas mensagens podem estar faltando
-    [many] Não foi possível alcançar nenhum dos seus { $count } de relays, novas mensagens podem estar faltando
-   *[other] Não foi possível alcançar nenhum dos seus { $count } relays, novas mensagens podem estar faltando
+    [one] Não foi possível acessar seu relay, novas mensagens podem estar faltando
+    [many] Não foi possível acessar nenhum dos seus { $count } de relays, novas mensagens podem estar faltando
+   *[other] Não foi possível acessar nenhum dos seus { $count } relays, novas mensagens podem estar faltando
 }

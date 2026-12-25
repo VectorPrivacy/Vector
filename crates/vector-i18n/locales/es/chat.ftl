@@ -21,7 +21,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensaje bloqueado
 hidden-unauthorized = Autor no autorizado
-hidden-no-send = Publicado donde no podía enviar
+hidden-no-send = Publicado donde no tiene permiso para escribir
 hidden-timed-out = Enviado durante un aislamiento temporal
 hidden-blocked-run = { $count ->
     [one] { $count } mensaje bloqueado
@@ -33,7 +33,7 @@ hidden-hide = { $what } · Ocultar
 system-left = <b>{ $name }</b> salió
 system-joined = <b>{ $name }</b> se unió
 system-joined-via = <b>{ $name }</b> se unió mediante { $link }
-system-removed = Se eliminó a <b>{ $name }</b>
+system-removed = Se expulsó a <b>{ $name }</b>
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> cambió el fondo de pantalla
     [many] <b>{ $name }</b> cambió el fondo de pantalla { $count } de veces
@@ -49,12 +49,20 @@ system-pins-modified = { $count ->
     [many] <b>{ $name }</b> modificó los mensajes fijados { $count } de veces
    *[other] <b>{ $name }</b> modificó los mensajes fijados { $count } veces
 }
+system-hide-title = { $count ->
+    [one] ¿Ocultar este mensaje del sistema?
+   *[other] ¿Ocultar estos { $count } mensajes del sistema?
+}
+system-hide-text = { $count ->
+    [one] Este mensaje del sistema se ocultará para siempre a toda la comunidad. No se puede deshacer.
+   *[other] Estos mensajes del sistema se ocultarán para siempre a toda la comunidad. No se puede deshacer.
+}
 system-timer-set = <b>{ $name }</b> estableció el temporizador de autodestrucción en { $duration }
 system-timer-off = <b>{ $name }</b> desactivó el temporizador de autodestrucción
 system-via-tip = Enlace de invitación de { $name }
 
 compose-lock-blocked = Desbloquea para enviar mensajes
-compose-lock-dissolved = Esta comunidad ha sido disuelta.
+compose-lock-dissolved = Esta comunidad se ha disuelto
 compose-lock-no-permission = No puedes enviar mensajes en este canal
 compose-lock-key-pending = Tu clave para publicar aquí está en camino
 compose-lock-timed-out = Tienes un aislamiento temporal hasta { $until }
@@ -88,9 +96,11 @@ unblock-user-title = Desbloquear usuario
 unblock-user-text = ¿Seguro que quieres desbloquear a { $name }?
 request-accept-failed = No se pudo aceptar
 wallpaper-remove-failed = No se quitó el fondo de pantalla
+self-destruct-share-failed = No se cambió el temporizador de autodestrucción
+self-destruct-unshared = El último mensaje de { $name } no está configurado para desaparecer. Puede que su app todavía no comparta el temporizador.
 wallpaper-processing = Procesando imagen...
 wallpaper-bad-image = No se pudo usar esa imagen
-wallpaper-edit-mode = El modo de edición está activado.
+wallpaper-edit-mode = Modo de edición activado
 wallpaper-static-title = Solo fondos estáticos
 wallpaper-static-text = Los fondos de pantalla de Vector no se animan. Usamos el primer fotograma de tu imagen en su lugar.
 wallpaper-hidden-title = Fondo de pantalla
@@ -180,7 +190,7 @@ react-by-more = { $count ->
 }
 react-details = Clic derecho para ver detalles
 
-jump-present = Ir al presente
+jump-present = Ir al último mensaje
 jump-new = { $count ->
     [one] { $count } mensaje nuevo
     [many] { $count } de mensajes nuevos

@@ -9,14 +9,15 @@ dialog-confirm = Konfirmasi
 dialog-cancel = Batal
 dialog-close = Tutup
 dialog-open = Buka
-dialog-rename = Ganti Nama
+dialog-rename = Ganti nama
 dialog-save = Simpan
+dialog-shift-skip = Tips: tahan Shift saat mengeklik untuk melewati konfirmasi ini.
 
 ## The window's title bar
 
-window-minimize = Kecilkan
+window-minimize = Minimalkan
 window-restore = Pulihkan
-window-maximize = Perbesar
+window-maximize = Maksimalkan
 window-close = Tutup
 # Opens the online docs.
 help = Bantuan
@@ -28,15 +29,15 @@ a11y-web-enable = Aktifkan dukungan pembaca layar
 
 ## Shown where an action's answer never came back, because the app's background half stopped
 
-backend-stopped = Backend berhenti
+backend-stopped = Mesin Vector berhenti
 
 ## Toasts once something is on the clipboard
 
 copied = Disalin
-copied-link = Tautan Disalin
-copied-clipboard = Disalin ke Papan Klip
-copied-app-link = Tautan Aplikasi Disalin
-copy-link = Salin Tautan
+copied-link = Tautan disalin
+copied-clipboard = Disalin ke papan klip
+copied-app-link = Tautan aplikasi disalin
+copy-link = Salin tautan
 # The answer when a save never came back.
 save-failed = Gagal menyimpan
 
@@ -55,39 +56,29 @@ search = Cari
 
 ## Copying an id, in Advanced mode: the menu row, and .done is the toast once it's copied
 
-copy-id-message = Salin ID Pesan
-    .done = ID Pesan Disalin
-copy-id-user = Salin ID Pengguna
-    .done = ID Pengguna Disalin
-copy-id-role = Salin ID Peran
-    .done = ID Peran Disalin
-copy-id-community = Salin ID Komunitas
-    .done = ID Komunitas Disalin
-copy-id-channel = Salin ID Kanal
-    .done = ID Kanal Disalin
+copy-id-message = Salin ID pesan
+    .done = ID pesan disalin
+copy-id-user = Salin ID pengguna
+    .done = ID pengguna disalin
+copy-id-role = Salin ID peran
+    .done = ID peran disalin
+copy-id-community = Salin ID komunitas
+    .done = ID komunitas disalin
+copy-id-channel = Salin ID kanal
+    .done = ID kanal disalin
 
 ## Lengths of time, for choices like a timeout's
 
 # $count is how many seconds.
-time-seconds = { $count ->
-   *[other] { $count } detik
-}
+time-seconds = { $count } detik
 # $count is how many minutes.
-time-minutes = { $count ->
-   *[other] { $count } menit
-}
+time-minutes = { $count } menit
 # $count is how many hours.
-time-hours = { $count ->
-   *[other] { $count } jam
-}
+time-hours = { $count } jam
 # $count is how many days.
-time-days = { $count ->
-   *[other] { $count } hari
-}
+time-days = { $count } hari
 # $count is how many weeks.
-time-weeks = { $count ->
-   *[other] { $count } minggu
-}
+time-weeks = { $count } minggu
 
 ## A countdown's short form, over a minute; under one it's a clock like 3:05
 
@@ -98,8 +89,8 @@ countdown-hours = { $hours }j { $minutes }m
 
 ## The Main Menu toggle on anything that can be pinned there
 
-main-menu-pin = Sematkan ke Menu Utama
-main-menu-unpin = Lepas Sematan
+main-menu-pin = Sematkan ke menu utama
+main-menu-unpin = Lepas sematan
 
 ## Numbers
 
@@ -120,5 +111,8 @@ community-unnamed = Komunitas
 
 picker-filter-images = Gambar
 picker-filter-image = Gambar
-picker-filter-audio = File Audio
+picker-filter-audio = File audio
+picker-filter-program = Program
 picker-filter-files = File
+select-search = Cari
+select-no-match = Tidak ditemukan

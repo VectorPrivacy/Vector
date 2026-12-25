@@ -4,13 +4,13 @@
 
 preview-compressing-percent = Сжатие… { $percent }%
 preview-compressing = Сжатие…
-preview-compress-saving = ~{ $size } (на { $percent }% меньше)
-preview-compress-no-savings = Существенной экономии нет
+preview-compress-saving = ~{ $size } (меньше на { $percent }%)
+preview-compress-no-savings = Сжатие почти ничего не даст
 preview-compress-failed = Не удалось сжать этот файл
 preview-compress-image = Сжать изображение
 preview-compress-video = Сжать видео
 preview-keep-metadata = Сохранить метаданные
-preview-keep-metadata-hint = Геолокация, камера и дата
+preview-keep-metadata-hint = Место съёмки, камера и дата
 
 ## A folder, zipped
 
@@ -31,35 +31,35 @@ preview-zip-files-folders = { $size } ({ $files ->
     [many] { $folders } папок
    *[other] { $folders } папки
 })
-preview-zip-too-large = { $size } — слишком большой
+preview-zip-too-large = { $size }, слишком большой
 preview-zip-more = …и ещё { $count }
-preview-zip-deep = Слишком глубокая вложенность…
+preview-zip-deep = Слишком много вложенных папок…
 
 ## Spoilers and buttons
 
 preview-spoiler = Спойлер
 preview-spoiler-remove = Убрать спойлер
-preview-spoiler-mark = Отметить как спойлер
+preview-spoiler-mark = Скрыть под спойлер
 preview-crop = Обрезать
 preview-publish = Опубликовать
 preview-send = Отправить
 preview-done = Готово
 preview-remove = Убрать
 preview-too-large = Слишком большой
-preview-sending-when-ready = Отправится, когда будет готов
+preview-sending-when-ready = Отправится, как только будет готово
 
 ## A folder that couldn't be zipped
 
 preview-zip-name = Архив
 preview-zip-folder = папка
 preview-zip-empty = Папка пуста
-preview-zip-nothing = Нечего архивировать
-preview-zip-too-deep = Слишком глубокая вложенность папок (>128 уровней)
+preview-zip-nothing = Архивировать нечего
+preview-zip-too-deep = Слишком много вложенных папок (больше 128 уровней)
 preview-zip-read-dir-failed = Не удалось прочитать папку { $path }: { $error }
-preview-zip-read-entry-failed = Не удалось прочитать запись: { $error }
+preview-zip-read-entry-failed = Не удалось прочитать содержимое папки: { $error }
 preview-zip-create-failed = Не удалось создать zip-файл: { $error }
 preview-zip-add-dir-failed = Не удалось добавить папку: { $error }
-preview-zip-start-file-failed = Не удалось начать файл в zip: { $error }
+preview-zip-start-file-failed = Не удалось добавить файл в zip: { $error }
 preview-zip-read-file-failed = Не удалось прочитать файл { $path }: { $error }
 preview-zip-write-failed = Не удалось записать в zip: { $error }
-preview-zip-finish-failed = Не удалось завершить zip: { $error }
+preview-zip-finish-failed = Не удалось закончить zip: { $error }

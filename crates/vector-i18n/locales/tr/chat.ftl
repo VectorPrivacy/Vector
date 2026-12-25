@@ -20,18 +20,18 @@ typing-strip = { $count ->
 }
 
 hidden-blocked = Engellenen mesaj
-hidden-unauthorized = Yetkisiz gönderen
-hidden-no-send = Gönderemeyeceği yerde paylaşıldı
-hidden-timed-out = Zaman aşımındayken gönderildi
+hidden-unauthorized = Bu kanala yazma izni yok
+hidden-no-send = Yazamadığı bir kanala gönderildi
+hidden-timed-out = Geçici olarak susturulmuşken gönderildi
 hidden-blocked-run = { $count ->
-    [one] { $count } engellenen mesaj
-   *[other] { $count } engellenen mesaj
+    [one] { $count } mesaj engellendi
+   *[other] { $count } mesaj engellendi
 }
 hidden-hide = { $what } · Gizle
 
 system-left = <b>{ $name }</b> ayrıldı
 system-joined = <b>{ $name }</b> katıldı
-system-joined-via = <b>{ $name }</b> şu bağlantıyla katıldı: { $link }
+system-joined-via = <b>{ $name }</b> bir davetle katıldı: { $link }
 system-removed = <b>{ $name }</b> çıkarıldı
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> duvar kâğıdını değiştirdi
@@ -45,30 +45,38 @@ system-pins-modified = { $count ->
     [one] <b>{ $name }</b> sabitlenenleri düzenledi
    *[other] <b>{ $name }</b> sabitlenenleri { $count } kez düzenledi
 }
-system-timer-set = <b>{ $name }</b> Kendini İmha Zamanlayıcısını şuna ayarladı: { $duration }
-system-timer-off = <b>{ $name }</b> Kendini İmha Zamanlayıcısını kapattı
+system-hide-title = { $count ->
+    [one] Bu sistem mesajı gizlensin mi?
+   *[other] Bu { $count } sistem mesajı gizlensin mi?
+}
+system-hide-text = { $count ->
+    [one] Bu sistem mesajı topluluktaki herkes için kalıcı olarak gizlenir. Bu geri alınamaz.
+   *[other] Bu sistem mesajları topluluktaki herkes için kalıcı olarak gizlenir. Bu geri alınamaz.
+}
+system-timer-set = <b>{ $name }</b> kendini imha zamanlayıcısını ayarladı: { $duration }
+system-timer-off = <b>{ $name }</b> kendini imha zamanlayıcısını kapattı
 system-via-tip = Davet bağlantısı: { $name }
 
-compose-lock-blocked = Mesaj göndermek için engeli kaldırın
-compose-lock-dissolved = Bu topluluk dağıtıldı.
+compose-lock-blocked = Mesaj göndermek için engeli kaldır
+compose-lock-dissolved = Bu topluluk kapatıldı.
 compose-lock-no-permission = Bu kanalda mesaj gönderemezsin
-compose-lock-key-pending = Buraya yazmak için anahtarın yolda
-compose-lock-timed-out = Şu zamana kadar zaman aşımındasın: { $until }
+compose-lock-key-pending = Buraya yazmanı sağlayacak anahtar yolda
+compose-lock-timed-out = Geçici olarak susturuldun (bitiş: { $until })
 
-chat-end-blocked = Engellendi: bu kişiden yeni mesaj almayacaksın
-chat-end-dissolved = Bu topluluk sahibi tarafından dağıtıldı.
-chat-end-dissolved-named = { $name } sahibi tarafından dağıtıldı.
+chat-end-blocked = Engellendi: Bu kişiden artık mesaj almayacaksın
+chat-end-dissolved = Kurucusu bu topluluğu kapattı.
+chat-end-dissolved-named = { $name } topluluğu kurucusu tarafından kapatıldı.
 
 wallpaper-remove-title = Duvar kâğıdı kaldırılsın mı?
-wallpaper-remove-text = Duvar kâğıdı kaldırılacak ve varsayılan temaya dönülecek. Bu değişiklik kişinizle ve diğer cihazlarınızla eşitlenir.
+wallpaper-remove-text = Duvar kâğıdı kaldırılacak ve varsayılan temaya dönülecek. Değişiklik sohbet ettiğin kişide ve diğer cihazlarında da görünecek.
 wallpaper-uploading = Yükleniyor…
 wallpaper-uploading-percent = Yükleniyor… %{ $percent }
 
-block-user-title = Kullanıcıyı Engelle
-block-user-text = Bu kullanıcıyı engellemek istediğinden emin misin? Ondan artık doğrudan mesaj almayacaksın.
+block-user-title = Kullanıcıyı engelle
+block-user-text = Bu kullanıcıyı engellemek istediğinden emin misin? Artık ondan doğrudan mesaj almayacaksın.
 
-chat-notify-failed = Bildirim Ayarları
-chat-mute-failed = Sessize Al
+chat-notify-failed = Bildirim ayarları
+chat-mute-failed = Sessize al
 
 unread-jump-syncing = Eşitleniyor…
 unread-jump-syncing-percent = Eşitleniyor… %{ $percent }
@@ -78,85 +86,87 @@ emoji-unavailable-title = Emoji kullanılamıyor
 emoji-unavailable-text = Bu emoji yüklenemedi (sunucu çevrimdışı olabilir veya dosya kaldırılmış olabilir).
 emoji-unavailable-why = Bu emoji yüklenemedi ({ $why }).
 
-block-user-done = Kullanıcı Engellendi
-unblock-user-done = Kullanıcının Engeli Kaldırıldı
-unblock-user-title = Engeli Kaldır
-unblock-user-text = Engelini kaldıracağın kişi: { $name }. Emin misin?
+block-user-done = Kullanıcı engellendi
+unblock-user-done = Engel kaldırıldı
+unblock-user-title = Engeli kaldır
+unblock-user-text = { $name } adlı kişinin engeli kaldırılsın mı?
 request-accept-failed = Kabul edilemedi
 wallpaper-remove-failed = Duvar kâğıdı kaldırılamadı
+self-destruct-share-failed = Kendini imha zamanlayıcısı değiştirilmedi
+self-destruct-unshared = Gelen en yeni mesajda kendini imha ayarı yok ({ $name }). Kullandığı uygulama zamanlayıcıyı henüz paylaşmıyor olabilir.
 wallpaper-processing = Görsel işleniyor...
 wallpaper-bad-image = Bu görsel kullanılamadı
-wallpaper-edit-mode = Düzenleme Modu etkin.
-wallpaper-static-title = Yalnızca sabit duvar kâğıtları
-wallpaper-static-text = Vector duvar kâğıtları hareket etmez. Bunun yerine görselinin ilk karesini kullandık.
-wallpaper-hidden-title = Arka Plan Duvar Kâğıdı
-wallpaper-hidden-text = Duvar kâğıdın ayarlandı. Görmek istiyorsan <b>Ayarlar → Ekran → Arka Plan Duvar Kâğıdı</b> seçeneğini etkinleştir.
+wallpaper-edit-mode = Düzenleme modu açık.
+wallpaper-static-title = Yalnızca hareketsiz duvar kâğıtları
+wallpaper-static-text = Vector'da duvar kâğıtları hareket etmez. Görselinin ilk karesini kullandık.
+wallpaper-hidden-title = Arka plan duvar kâğıdı
+wallpaper-hidden-text = Duvar kâğıdın ayarlandı. Görmek istiyorsan <b>Ayarlar → Ekran → Arka plan duvar kâğıdı</b> seçeneğini etkinleştir.
 wallpaper-not-sent = Duvar kâğıdı gönderilemedi
 
 chat-notes = Notlar
-chat-notes-subtitle = Kendine Şifreli Notlar
+chat-notes-subtitle = Kendine şifreli notlar
 chat-call = Ara
-chat-options = Sohbet Seçenekleri
-chat-menu-self-destruct = Kendini İmha Zamanlayıcısı
-chat-menu-auto-translate = Otomatik Çeviri
-chat-menu-edit-channel = Kanalı Düzenle
-chat-menu-wallpaper-change = Duvar Kâğıdını Değiştir
-chat-menu-wallpaper-remove = Duvar Kâğıdını Kaldır
+chat-options = Sohbet seçenekleri
+chat-menu-self-destruct = Kendini imha zamanlayıcısı
+chat-menu-auto-translate = Otomatik çeviri
+chat-menu-edit-channel = Kanalı düzenle
+chat-menu-wallpaper-change = Duvar kâğıdını değiştir
+chat-menu-wallpaper-remove = Duvar kâğıdını kaldır
 
 self-destruct-permanent = Kalıcı
-self-destruct-channel = Kanal Zamanlayıcısı ({ $duration })
+self-destruct-channel = Kanal zamanlayıcısı ({ $duration })
 self-destruct-years = { $count ->
-    [one] { $count } Yıl
-   *[other] { $count } Yıl
+    [one] { $count } yıl
+   *[other] { $count } yıl
 }
 self-destruct-weeks = { $count ->
-    [one] { $count } Hafta
-   *[other] { $count } Hafta
+    [one] { $count } hafta
+   *[other] { $count } hafta
 }
 self-destruct-days = { $count ->
-    [one] { $count } Gün
-   *[other] { $count } Gün
+    [one] { $count } gün
+   *[other] { $count } gün
 }
 self-destruct-hours = { $count ->
-    [one] { $count } Saat
-   *[other] { $count } Saat
+    [one] { $count } saat
+   *[other] { $count } saat
 }
 self-destruct-minutes = { $count ->
-    [one] { $count } Dakika
-   *[other] { $count } Dakika
+    [one] { $count } dakika
+   *[other] { $count } dakika
 }
 self-destruct-seconds = { $count ->
-    [one] { $count } Saniye
-   *[other] { $count } Saniye
+    [one] { $count } saniye
+   *[other] { $count } saniye
 }
 
 chat-timeline = Mesajlar
 day-divider = <b>{ $day }</b>, { $time }
 history-loading = Eski mesajlar yükleniyor…
 history-failed = Eski mesajlar yüklenemedi
-history-retry = Tekrar Dene
+history-retry = Tekrar dene
 chat-unread-divider = Yeni
 chat-start-channel-title = #{ $name } kanalına hoş geldin
-chat-start-channel = Kanalın başlangıcı burası.
-chat-start-channel-alone = Kanalın en başındasın, merhaba de! 👋
-chat-start-limited = Geçmişinin başlangıcı burası.
-chat-start-notes = Notlarının başlangıcı burası.
-chat-start-dm = Sohbetinin başlangıcı burası.
-unread-jump-lots = Çok sayıda okunmamış geçmiş var: yüklemeye devam edilsin mi?
-unread-jump-count = { NUMBER($count) }+ yeni mesaj
+chat-start-channel = Kanal burada başlıyor.
+chat-start-channel-alone = Kanal burada başlıyor. Hadi, bir merhaba de! 👋
+chat-start-limited = Geçmişin burada başlıyor.
+chat-start-notes = Notların burada başlıyor.
+chat-start-dm = Sohbetiniz burada başlıyor.
+unread-jump-lots = Çok fazla okunmamış mesaj var. Yüklemeye devam edilsin mi?
+unread-jump-count = {NUMBER($count)}+ yeni mesaj
 
 request-title = Mesaj isteği
 request-load-pictures = Medya ve profili yüklemek için kabul et
 request-load = Medyayı yüklemek için kabul et
 request-block = Engelle
-request-accept = Kabul Et
+request-accept = Kabul et
 emoji-why-cancelled = İptal edildi
 emoji-why-not-found = Bulunamadı
 emoji-why-invalid = Geçersiz görsel
 emoji-why-too-large = Görsel çok büyük
 emoji-why-no-cache = Önbellek klasörü yok
-emoji-why-bad-url = Geçersiz emoji URL'si
-emoji-why-integrity = Görsel bütünlük denetiminden geçemedi
+emoji-why-bad-url = Geçersiz emoji adresi
+emoji-why-integrity = Görsel bütünlük denetimini geçemedi
 wallpaper-blur = Bulanıklık
 wallpaper-brightness = Parlaklık
 
@@ -169,7 +179,7 @@ react-by-more = { $count ->
 }
 react-details = Ayrıntılar için sağ tıkla
 
-jump-present = Sona atla
+jump-present = En son mesaja git
 jump-new = { $count ->
     [one] { $count } yeni mesaj
    *[other] { $count } yeni mesaj

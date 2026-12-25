@@ -2,29 +2,29 @@
 
 create-community-step-name = ਨਾਮ
 
-create-community-step-access = ਪਹੁੰਚ
+create-community-step-access = ਐਕਸੈੱਸ
 
 create-community-step-invite = ਸੱਦਾ
 
 create-community-name-title = ਆਪਣੀ ਕਮਿਊਨਿਟੀ ਦਾ ਨਾਮ ਰੱਖੋ
-    .lead = ਇੱਕ ਨਾਮ ਚੁਣੋ ਅਤੇ, ਜੇ ਚਾਹੋ, ਇੱਕ ਆਈਕਨ। ਦੋਵੇਂ ਬਾਅਦ ਵਿੱਚ ਬਦਲ ਸਕਦੇ ਹੋ।
+    .lead = ਇੱਕ ਨਾਮ ਚੁਣੋ ਅਤੇ ਚਾਹੋ ਤਾਂ ਇੱਕ ਆਈਕਨ ਵੀ। ਦੋਵੇਂ ਬਾਅਦ ਵਿੱਚ ਬਦਲੇ ਜਾ ਸਕਦੇ ਹਨ।
 
 create-community-access-title = ਕੌਣ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ?
     .lead = ਤੁਸੀਂ ਇਹ ਬਾਅਦ ਵਿੱਚ "ਲੋਕਾਂ ਨੂੰ ਸੱਦੋ" ਤੋਂ ਬਦਲ ਸਕਦੇ ਹੋ।
 
 create-community-share-title = ਆਪਣਾ ਸੱਦਾ ਲਿੰਕ ਸਾਂਝਾ ਕਰੋ
-    .lead = ਤੁਹਾਡੀ ਕਮਿਊਨਿਟੀ ਲਾਈਵ ਹੈ। ਇਹ ਲਿੰਕ ਉੱਥੇ ਭੇਜੋ ਜਿੱਥੇ ਤੁਹਾਡੇ ਲੋਕ ਹਨ।
+    .lead = ਤੁਹਾਡੀ ਕਮਿਊਨਿਟੀ ਤਿਆਰ ਹੈ। ਇਹ ਲਿੰਕ ਉੱਥੇ ਭੇਜੋ ਜਿੱਥੇ ਤੁਹਾਡੇ ਲੋਕ ਹਨ।
 
 create-community-invite-title = ਆਪਣੇ ਦੋਸਤਾਂ ਨੂੰ ਸੱਦੋ
-    .lead = ਸਿਰਫ਼ ਉਹੀ ਲੋਕ ਸ਼ਾਮਲ ਹੋ ਸਕਦੇ ਹਨ ਜਿਨ੍ਹਾਂ ਨੂੰ ਤੁਸੀਂ ਸੱਦਦੇ ਹੋ। ਹੁਣੇ ਕੁਝ ਚੁਣੋ, ਜਾਂ ਬਾਅਦ ਵਿੱਚ ਸੱਦੋ।
+    .lead = ਸਿਰਫ਼ ਉਹੀ ਲੋਕ ਸ਼ਾਮਲ ਹੋ ਸਕਦੇ ਹਨ ਜਿਨ੍ਹਾਂ ਨੂੰ ਤੁਸੀਂ ਸੱਦੋਗੇ। ਕੁਝ ਲੋਕ ਹੁਣੇ ਚੁਣ ਲਓ, ਜਾਂ ਬਾਅਦ ਵਿੱਚ ਸੱਦੋ।
 
 create-community-icon = ਕਮਿਊਨਿਟੀ ਆਈਕਨ ਚੁਣੋ
 
-create-community-private = ਨਿੱਜੀ
+create-community-private = ਪ੍ਰਾਈਵੇਟ
     .desc = ਸਿਰਫ਼ ਮੈਂਬਰ ਹੀ ਹੋਰ ਲੋਕਾਂ ਨੂੰ ਸੱਦ ਸਕਦੇ ਹਨ।
 
 create-community-public = ਜਨਤਕ
-    .desc = ਸੱਦਾ ਲਿੰਕ ਵਾਲਾ ਕੋਈ ਵੀ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਤੁਹਾਨੂੰ ਸਾਂਝਾ ਕਰਨ ਲਈ ਤੁਰੰਤ ਇੱਕ ਮਿਲੇਗਾ।
+    .desc = ਜਿਸ ਕੋਲ ਸੱਦਾ ਲਿੰਕ ਹੋਵੇ, ਉਹ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ। ਸਾਂਝਾ ਕਰਨ ਲਈ ਲਿੰਕ ਤੁਹਾਨੂੰ ਹੁਣੇ ਮਿਲ ਜਾਵੇਗਾ।
 
 create-community-link = ਸੱਦਾ ਲਿੰਕ
 
@@ -42,7 +42,7 @@ create-community-link-copied = ਕਾਪੀ ਹੋ ਗਿਆ
 
 create-community-link-qr = QR ਦਿਖਾਓ
 
-create-community-link-note = ਤੁਸੀਂ ਹੋਰ ਲਿੰਕ ਬਣਾ ਸਕਦੇ ਹੋ, ਜਾਂ ਇਸਨੂੰ ਕਦੇ ਵੀ "ਲੋਕਾਂ ਨੂੰ ਸੱਦੋ" ਵਿੱਚ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ।
+create-community-link-note = ਤੁਸੀਂ "ਲੋਕਾਂ ਨੂੰ ਸੱਦੋ" ਵਿੱਚ ਜਾ ਕੇ ਕਦੇ ਵੀ ਹੋਰ ਲਿੰਕ ਬਣਾ ਸਕਦੇ ਹੋ ਜਾਂ ਇਹ ਲਿੰਕ ਬੰਦ ਕਰ ਸਕਦੇ ਹੋ।
 
 create-community-next = ਅੱਗੇ
 
@@ -56,7 +56,7 @@ create-community-invite = { $count } ਨੂੰ ਸੱਦੋ
 
 create-community-invite-none = ਸੱਦੋ
 
-create-community-skip = ਹੁਣ ਲਈ ਛੱਡੋ
+create-community-skip = ਹਾਲੇ ਰਹਿਣ ਦਿਓ
 
 create-community-name-placeholder = ਕਮਿਊਨਿਟੀ ਦਾ ਨਾਮ
 
@@ -68,23 +68,23 @@ create-community-link-ready = ਸੱਦਾ ਲਿੰਕ "ਲੋਕਾਂ ਨੂ�
 
 create-community-stage-creating = ਤੁਹਾਡੀ ਕਮਿਊਨਿਟੀ ਬਣ ਰਹੀ ਹੈ
 
-create-community-stage-online = ਇਸਨੂੰ ਆਨਲਾਈਨ ਕੀਤਾ ਜਾ ਰਿਹਾ ਹੈ
+create-community-stage-online = ਆਨਲਾਈਨ ਲਿਆਂਦੀ ਜਾ ਰਹੀ ਹੈ
 
 create-community-stage-owner = ਤੁਹਾਨੂੰ ਮਾਲਕ ਬਣਾਇਆ ਜਾ ਰਿਹਾ ਹੈ
 
-create-community-stage-done = ਲਗਭਗ ਹੋ ਗਿਆ
+create-community-stage-done = ਬੱਸ ਹੋਣ ਹੀ ਵਾਲਾ ਹੈ
 
-create-community-failed = ਕਮਿਊਨਿਟੀ ਬਣਾਉਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+create-community-failed = ਕਮਿਊਨਿਟੀ ਨਹੀਂ ਬਣ ਸਕੀ
 
-create-community-avatar-failed = ਕਮਿਊਨਿਟੀ ਬਣ ਗਈ, ਪਰ ਅਵਤਾਰ ਅੱਪਲੋਡ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+create-community-avatar-failed = ਕਮਿਊਨਿਟੀ ਬਣ ਗਈ, ਪਰ ਤਸਵੀਰ ਅੱਪਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ
 
 create-community-inviting = { $total } ਵਿੱਚੋਂ { $done } ਨੂੰ ਸੱਦਿਆ ਜਾ ਰਿਹਾ ਹੈ
 
-create-community-invites-failed = ਸੱਦੇ ਫ਼ੇਲ੍ਹ ਹੋਏ
+create-community-invites-failed = ਸੱਦੇ ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ
 
-create-community-invites-sent = ਸੱਦੇ ਭੇਜੇ ਗਏ
+create-community-invites-sent = ਸੱਦੇ ਭੇਜ ਦਿੱਤੇ
 
 create-community-invites-some-failed = { $count ->
-    [one] { $count } ਸੱਦਾ ਭੇਜਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
-   *[other] { $count } ਸੱਦੇ ਭੇਜੇ ਨਹੀਂ ਜਾ ਸਕੇ
+    [one] { $count } ਸੱਦਾ ਨਹੀਂ ਭੇਜਿਆ ਜਾ ਸਕਿਆ
+   *[other] { $count } ਸੱਦੇ ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ
 }

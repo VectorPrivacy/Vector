@@ -66,7 +66,7 @@ invite-member-links = { $count ->
 }
 invite-none-yet = Nenhum link ativo ainda. Crie um para começar a convidar.
 invite-none-own = Você ainda não tem links próprios. Crie um para começar a convidar.
-invite-links-title = Links de Convite
+invite-links-title = Links de convite
 invite-links-text = Qualquer pessoa com um link pode entrar. Revogue todos os links para voltar a ser privada.
 # A link with no label. $tail is the end of its code.
 invite-link-unlabelled = Convite · { $tail }
@@ -83,7 +83,7 @@ invite-create-link = Criar link de convite
 # $name is the community's name.
 invite-title = Convidar para { $name }
 invite-lead = Traga pessoas para a sua comunidade.
-invite-direct-title = Convites Diretos
+invite-direct-title = Convites diretos
 invite-direct-text = Escolha contatos para convidar ou cole um npub para adicionar alguém novo.
 # $count is how many contacts are picked.
 invite-send = Convidar { $count }

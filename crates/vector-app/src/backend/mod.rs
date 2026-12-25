@@ -18,13 +18,7 @@ pub mod chatlist;
 pub mod badges;
 pub mod botui;
 pub mod bunker;
-#[cfg(not(target_family = "wasm"))]
 pub mod embedvideo;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod embedvideo {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__embedvideo.rs"));
-}
 #[cfg(not(target_family = "wasm"))]
 pub mod stream;
 #[cfg(target_family = "wasm")]
@@ -32,13 +26,7 @@ pub mod stream;
 pub mod stream {
     include!(concat!(env!("OUT_DIR"), "/webstub/backend__stream.rs"));
 }
-#[cfg(not(target_family = "wasm"))]
 pub mod xdcurl;
-#[cfg(target_family = "wasm")]
-#[allow(unused, clippy::all)]
-pub mod xdcurl {
-    include!(concat!(env!("OUT_DIR"), "/webstub/backend__xdcurl.rs"));
-}
 pub mod calls;
 pub mod community;
 pub mod community_files;

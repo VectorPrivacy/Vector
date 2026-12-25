@@ -62,6 +62,10 @@ fn launch(programs: bool) -> Result<Host, String> {
     let mut cmd = Command::new(&helper);
     if programs {
         cmd.env("GDK_BACKEND", "x11"); // i18n-exempt: environment value
+        #[cfg(target_os = "linux")]
+        if !crate::programs::wayland_linux::gdk_scale_is_meant() {
+            cmd.env_remove("GDK_SCALE").env_remove("GDK_DPI_SCALE");
+        }
     }
     let mut child = cmd
         .stdin(Stdio::piped())

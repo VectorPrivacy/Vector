@@ -1,7 +1,7 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
-android-call-incoming = Chamada a receber
-android-call-incoming-video = Videochamada a receber
+android-call-incoming = Chamada recebida
+android-call-incoming-video = Videochamada recebida
 android-call-missed = Chamada não atendida
 android-call-decline = Recusar
 android-call-answer = Atender
@@ -20,11 +20,11 @@ android-notify-reply = Responder
 android-notify-mark-read = Marcar como lida
 
 android-service-listening = À escuta de mensagens
-android-service-tagline-watch = De vigia
+android-service-tagline-watch = Sempre atento
 android-service-tagline-miss = Não vai perder nada
-android-service-tagline-standby = Em prontidão
+android-service-tagline-standby = A postos
 
-android-channel-ring = Chamadas a receber
+android-channel-ring = Chamadas recebidas
 android-channel-ring-about = Toca quando alguém lhe liga
 android-channel-missed = Chamadas não atendidas
 android-channel-missed-about = Chamadas que não atendeu
@@ -43,6 +43,8 @@ android-biometric-enable = Ativar desbloqueio biométrico
 android-biometric-unlock = Desbloquear o Vector
 
 android-miniapp-exit = Fechar Mini App
+android-miniapp-overlay = Abrir a sobreposição
+android-miniapp-reply = Toque para responder
 android-miniapp-resume = Voltar à Mini App
 android-miniapp-crashed = A Mini App parou inesperadamente
 android-player-crashed = O leitor parou inesperadamente

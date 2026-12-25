@@ -855,6 +855,9 @@ async fn finish_unlock() -> Result<String, String> {
     if let Err(e) = db::at_rest::backfill_at_rest() {
         vector_core::log_warn!("[Login] community at-rest backfill deferred: {e}");
     }
+    if let Err(e) = db::compact::compact_storage() {
+        vector_core::log_warn!("[Login] storage left as it was: {e}");
+    }
     vector_core::blossom_servers::refresh_cache();
     Ok(npub)
 }

@@ -1,11 +1,11 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
-msg-retry = دوبارہ بھیجیں
+msg-retry = پھر بھیجیں
 msg-delete = حذف کریں
-msg-delete-limited = حذف کریں (محدود)
+msg-delete-limited = حذف کریں (پورا نہیں)
 msg-hide = چھپائیں
 msg-cancel-upload = اپ لوڈ منسوخ کریں
-msg-react = ردِعمل دیں
+msg-react = ری ایکشن دیں
 msg-reply = جواب دیں
 msg-pin = پن کریں
 msg-unpin = پن ہٹائیں
@@ -16,73 +16,73 @@ msg-copy-kind = { $kind } کاپی کریں
 msg-copy-file = فائل کاپی کریں
 msg-save-kind = { $kind } محفوظ کریں
 msg-save-file = فائل محفوظ کریں
-msg-copy-markdown = (مارک ڈاؤن)
+msg-copy-markdown = (Markdown)
 msg-reveal = فولڈر میں دکھائیں
 msg-share = شیئر کریں
-msg-mark-unread = نہ پڑھا ہوا نشان زد کریں
+msg-mark-unread = نہ پڑھا ہوا کر دیں
 msg-copy-link = لنک کاپی کریں
 
 msg-link-copied = پیغام کا لنک کاپی ہو گیا
-msg-file-copied = فائل کلپ بورڈ پر کاپی ہو گئی
+msg-file-copied = فائل کاپی ہو گئی
 msg-file-copied-private = فائل کاپی ہو گئی: اسے Vector میں کہیں بھی پیسٹ کریں
 
 msg-delete-title = یہ پیغام حذف کریں؟
 msg-delete-text = کیا آپ واقعی یہ پیغام حذف کرنا چاہتے ہیں؟
-msg-delete-limited-title = محدود حذف
-msg-delete-limited-file = یہ پیغام ریلے سے مکمل طور پر نہیں ہٹایا جا سکتا کیونکہ دستخط کی کلید اس ڈیوائس پر نہیں ہے (دوسری ڈیوائس سے بھیجا گیا، یا حذف کی سہولت سے پہلے کا ہے)۔<br><br>ہم پھر بھی یہ کر سکتے ہیں:<br>اسٹوریج سرور سے <b>منسلک فائل حذف کرنا</b>۔<br><b>دوسرے Vector صارفین کو مطلع کرنا</b> کہ پیغام ہٹا دیں۔<br><br>جاری رکھیں؟
-msg-delete-limited-text = یہ پیغام ریلے سے مکمل طور پر نہیں ہٹایا جا سکتا کیونکہ دستخط کی کلید اس ڈیوائس پر نہیں ہے (دوسری ڈیوائس سے بھیجا گیا، یا حذف کی سہولت سے پہلے کا ہے)۔<br><br>ہم پھر بھی <b>دوسرے Vector صارفین کو مطلع</b> کر سکتے ہیں کہ وہ اپنی کاپی سے یہ پیغام ہٹا دیں۔<br><br>جاری رکھیں؟
+msg-delete-limited-title = پورا حذف نہیں ہوگا
+msg-delete-limited-file = یہ پیغام ریلے سے پوری طرح نہیں ہٹ سکتا کیونکہ اسے حذف کرنے والی کلید اس ڈیوائس پر نہیں ہے (یہ دوسری ڈیوائس سے بھیجا گیا، یا بہت پرانا ہے)۔<br><br>پھر بھی یہ ہو سکتا ہے:<br>اسٹوریج سرور سے <b>ساتھ لگی فائل حذف کریں</b>۔<br><b>دوسرے Vector صارفین کو کہیں</b> کہ پیغام ہٹا دیں۔<br><br>آگے بڑھیں؟
+msg-delete-limited-text = یہ پیغام ریلے سے پوری طرح نہیں ہٹ سکتا کیونکہ اسے حذف کرنے والی کلید اس ڈیوائس پر نہیں ہے (یہ دوسری ڈیوائس سے بھیجا گیا، یا بہت پرانا ہے)۔<br><br>پھر بھی ہم <b>دوسرے Vector صارفین کو کہہ سکتے ہیں</b> کہ اپنے پاس سے پیغام ہٹا دیں۔<br><br>آگے بڑھیں؟
 msg-hide-title = یہ پیغام چھپائیں؟
-msg-hide-text = یہ پیغام کمیونٹی میں سب کے لیے ہمیشہ کے لیے چھپا دیں۔ یہ واپس نہیں ہو سکتا۔
-msg-hide-failed = چھپانا ناکام
-msg-react-failed = ردِعمل ناکام
-msg-delete-failed = حذف ناکام
-msg-edit-failed = ترمیم ناکام
-msg-retry-impossible = دوبارہ کوشش ممکن نہیں
-msg-retry-file-missing = یہ فائل اب اس ڈیوائس پر نہیں ہے۔ بھیجنے کے لیے اسے دوبارہ منسلک کریں۔
-msg-react-denied = آپ اس چینل میں ردِعمل نہیں دے سکتے
-msg-react-not-sent = ردِعمل نہیں بھیجا گیا: { $error }
-msg-not-sent = نہیں بھیجا گیا: { $error }
+msg-hide-text = یہ پیغام کمیونٹی میں سب کے لیے ہمیشہ کے لیے چھپ جائے گا۔ یہ واپس نہیں ہو سکتا۔
+msg-hide-failed = چھپ نہیں سکا
+msg-react-failed = ری ایکشن نہیں لگا
+msg-delete-failed = حذف نہیں ہو سکا
+msg-edit-failed = ترمیم نہیں ہو سکی
+msg-retry-impossible = دوبارہ نہیں بھیجا جا سکتا
+msg-retry-file-missing = یہ فائل اب اس ڈیوائس پر نہیں ہے۔ بھیجنے کے لیے اسے دوبارہ لگائیں۔
+msg-react-denied = آپ اس چینل میں ری ایکشن نہیں دے سکتے
+msg-react-not-sent = ری ایکشن نہیں گیا: { $error }
+msg-not-sent = نہیں گیا: { $error }
 msg-accept-to-download = فائلیں ڈاؤن لوڈ کرنے کے لیے درخواست قبول کریں
-msg-save-failed = محفوظ کرنا ناکام
+msg-save-failed = محفوظ نہیں ہو سکی
 msg-saved-to = { $folder } میں محفوظ ہو گئی
-msg-file-gone = یہ فائل اب اس ڈیوائس پر موجود نہیں
-msg-apk-allow-source = Android کو پہلے آپ کی اجازت چاہیے: "اس ماخذ سے اجازت دیں" آن کریں، پھر فائل پر دوبارہ ٹیپ کریں
-msg-jump-unshown = وہ پیغام دکھایا نہیں جا سکتا
-msg-jump-not-local = وہ پیغام آپ کی مقامی تاریخ میں نہیں ہے
+msg-file-gone = یہ فائل اب اس ڈیوائس پر نہیں ہے
+msg-apk-allow-source = Android کو پہلے آپ کی اجازت چاہیے: ”اس سورس سے اجازت دیں“ (Allow from this source) آن کریں، پھر فائل پر دوبارہ ٹیپ کریں
+msg-jump-unshown = وہ پیغام نہیں دکھایا جا سکتا
+msg-jump-not-local = وہ پیغام اس ڈیوائس پر نہیں ہے
 
-msg-bar-retry-why = دوبارہ بھیجیں۔ { $why }
-msg-bar-delete-failed = ناکام پیغام حذف کریں
-msg-bar-react = ردِعمل شامل کریں
+msg-bar-retry-why = پھر بھیجیں۔ { $why }
+msg-bar-delete-failed = نہ جانے والا پیغام حذف کریں
+msg-bar-react = ری ایکشن شامل کریں
 msg-bar-delete = پیغام حذف کریں
-msg-bar-delete-limited = پیغام حذف کریں (محدود)
+msg-bar-delete-limited = پیغام حذف کریں (پورا نہیں)
 msg-bar-hide = پیغام چھپائیں
 
-msg-dissolves-in = پیغام { $left } میں ختم ہو جائے گا
-msg-dissolving = ختم ہو رہا ہے...
+msg-dissolves-in = پیغام { $left } میں خود حذف ہو جائے گا
+msg-dissolving = حذف ہو رہا ہے...
 
-invite-card-title = کمیونٹی دعوت
-invite-card-unavailable = دعوت دستیاب نہیں
-invite-card-unavailable-text = یہ دعوت لوڈ نہیں ہو سکی — ہو سکتا ہے منسوخ ہو گئی ہو یا اس کی میعاد ختم ہو گئی ہو۔
+invite-card-title = کمیونٹی کی دعوت
+invite-card-unavailable = دعوت نہیں رہی
+invite-card-unavailable-text = یہ دعوت نہیں کھل سکی۔ شاید منسوخ ہو گئی ہے یا اس کی میعاد ختم ہو گئی ہے۔
 invite-card-open = کھولیں
 invite-card-join = شامل ہوں
 
 preview-divider = لکیر
 preview-codeblock = کوڈ بلاک
 preview-codeblock-named = { $name } کوڈ بلاک
-msg-react-not-yours = جو ردِعمل آپ کا نہیں اسے واپس نہیں لیا جا سکتا
+msg-react-not-yours = آپ صرف اپنا ری ایکشن ہٹا سکتے ہیں
 
-edit-history-title = ترمیم کی تاریخ
+edit-history-title = پہلے کیا لکھا تھا
 edit-history-original = اصل
 edit-history-edited = ترمیم شدہ
 
-clip-file-gone = یہ فائل اب اس ڈیوائس پر موجود نہیں
+clip-file-gone = یہ فائل اب اس ڈیوائس پر نہیں ہے
 clip-private-marker = Vector میں کاپی کی گئی فائل (نجی کلپ بورڈ آن ہے)
 clip-prepare-failed = فائل تیار نہیں ہو سکی: { $error }
 clip-no-cache = کیش فولڈر نہیں ہے
-clip-rejected = پیسٹ بورڈ نے فائل کے حوالے مسترد کر دیے
-clip-open-failed = کلپ بورڈ کھولنے میں ناکامی: { $error }
-clip-write-failed = کلپ بورڈ میں لکھنا ناکام: { $error }
-clip-unsupported = فائلوں کو کلپ بورڈ پر کاپی کرنا اس پلیٹ فارم پر ابھی تعاون یافتہ نہیں
+clip-rejected = کلپ بورڈ نے فائل نہیں لی
+clip-open-failed = کلپ بورڈ نہیں کھل سکا: { $error }
+clip-write-failed = کلپ بورڈ میں کاپی نہیں ہو سکا: { $error }
+clip-unsupported = اس سسٹم پر ابھی فائلیں کلپ بورڈ میں کاپی نہیں ہو سکتیں
 
-msg-edited-tip = ترمیم کی تاریخ دیکھنے کے لیے کلک کریں
+msg-edited-tip = پہلے کیا لکھا تھا، دیکھنے کے لیے کلک کریں
 msg-emoji-missing-tip = ایموجی دستیاب نہیں (تفصیل کے لیے ٹیپ کریں)

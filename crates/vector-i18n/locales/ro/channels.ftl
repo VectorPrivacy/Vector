@@ -8,7 +8,7 @@ channel-duplicate = Duplică canalul
 
 channel-duplicate-category = Duplică categoria
 
-channel-duplicate-of = a lui { $name }
+channel-duplicate-of = după { $name }
 
 channel-create-in = în { $name }
 
@@ -32,9 +32,9 @@ channel-duplicate-note = Aceleași setări și permisiuni, dar cu un istoric nou
 
 channel-private = Canal privat
 
-channel-private-text = Doar membrii și rolurile pe care le accepți îl pot vedea.
+channel-private-text = Îl pot vedea doar membrii și rolurile pe care le lași să intre.
 
-channel-private-voice = Doar membrii și rolurile pe care le accepți se pot alătura.
+channel-private-voice = Se pot alătura doar membrii și rolurile pe care le lași să intre.
 
 channel-placeholder-category = Categorie nouă
 

@@ -2,7 +2,7 @@
 
 slim-filter-all = Alla
 
-slim-filter-communities = Communityn
+slim-filter-communities = Communities
 
 slim-add-friend = Lägg till vän
 
@@ -12,7 +12,7 @@ slim-search = Sök...
 
 slim-switch-profile = Byt profil
 
-slim-clear-search = Rensa sökning
+slim-clear-search = Rensa sökningen
 
 slim-scan = Skanna en QR-kod
 
@@ -24,7 +24,7 @@ slim-hide-communities = Dölj communityn
 
 slim-show-communities = Visa communityn
 
-slim-communities-empty = Communityn du går med i visas här.
+slim-communities-empty = Communities som du går med i visas här.
 
 slim-invite = Bjud in
 
@@ -37,10 +37,10 @@ slim-raid-flagged = { $count ->
 
 slim-leave = Lämna
 
-slim-muted = Tystad
+slim-muted = Mikrofonen är av
 
 slim-notify = Avisera
 
-slim-settings-danger = Oåterkalleliga åtgärder
+slim-settings-danger = Går inte att ångra
 
 slim-settings-update-pending = Uppdatering väntar

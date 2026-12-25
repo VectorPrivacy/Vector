@@ -22,7 +22,7 @@ settings-section-privacy = Privadesa
 settings-section-blocked = Usuaris bloquejats
     .keys = bloquejats usuaris bloquejar desbloquejar
 settings-section-display = Pantalla
-    .keys = tema color vector satoshi chatstr cosmic lila neó xmr pantalla tipus d’imatge fons fons de pantalla compositor emoticones suggeriments hora compte enrere autocorrecció enviar amb intro tecla retorn reproductor flotant menú principal navegació fixats barra lateral pestanyes safata barra de menús minimitza tanca segon pla icona monocrom color
+    .keys = tema color vector satoshi chatstr cosmic lila neó xmr pantalla tipus d’imatge fons fons de pantalla compositor emoticones suggeriments hora compte enrere autocorrecció enviar amb intro tecla retorn reproductor flotant menú principal navegació fixats barra lateral pestanyes safata barra de menús minimitza inici arrencada engegar iniciar sessió autoarrencada startup boot tanca segon pla icona monocrom color
 settings-section-language = Idioma
     .keys = idioma idiomes traducció traduir llengua català anglès baixar descarregar
 settings-section-translation = Traducció de missatges
@@ -64,11 +64,12 @@ settings-section-routing = Encaminament
 
 settings-group-navigation = Navegació
 settings-group-chat = Xat
-settings-group-composer = Compositor
+settings-group-composer = Escriptura
 settings-group-media = Multimèdia
 settings-group-chat-list = Llista de xats
 settings-group-auto-lock = Bloqueig automàtic
 settings-group-tray = Safata del sistema
+settings-group-startup = Inici
 settings-group-appearance = Aspecte
 settings-theme = Tema
 
@@ -98,8 +99,11 @@ settings-toggle-keep-media = Conserva els fitxers en aquest dispositiu
 settings-toggle-keep-unencrypted = Conserva sense xifrar
 settings-toggle-gallery = Mostra a la galeria
 settings-toggle-clock-decentralised = Rellotge descentralitzat
-settings-toggle-auto-lock-hidden = Bloqueja en amagar
+settings-toggle-auto-lock-hidden = Bloqueja quan s’amagui
 settings-toggle-minimize-to-tray = Minimitza a la safata
+settings-toggle-open-at-startup = Obre Vector en engegar l’ordinador
+settings-open-at-startup-failed = No s’ha pogut canviar «Obre Vector en engegar l’ordinador»: { $error }
+settings-open-at-startup-no-folder = No hi ha cap carpeta on desar l’inici automàtic
 settings-tray-icon = Icona de la safata
 settings-tray-icon-mono = Monocroma
 settings-tray-icon-colour = En color
@@ -284,16 +288,17 @@ settings-private-keys = Claus privades
 settings-private-keys-show = Mostra
 settings-auto-lock = Bloqueja després de
 settings-auto-lock-off = Desactivat
-settings-auto-lock-needs-encryption = Activa el xifratge local per al bloqueig automàtic: Vector es bloqueja amb el teu PIN o contrasenya.
+settings-auto-lock-needs-encryption = Activa el xifratge local per al bloqueig automàtic: Vector es bloqueja i et demana el PIN o la contrasenya.
+settings-no-keystore = Aquest sistema no té clauer, així que les teves claus es desen sense protecció. Un PIN les protegeix.
 settings-lock-now = Bloqueja Vector
 settings-lock-now-btn = Bloqueja ara
 
 ## Actualitzacions
 
 settings-update-current = Versió actual
-settings-update-outdated = El teu client no està actualitzat. L’última versió és la { $version }.
-settings-update-latest = El teu client està actualitzat.
-    .more = Ara mateix té l’última versió publicada.
+settings-update-outdated = La teva aplicació no està actualitzada. L’última versió és la { $version }.
+settings-update-latest = La teva aplicació està actualitzada.
+    .more = Ja té l’última versió publicada.
 settings-update-preview = Aquesta és una versió preliminar.
     .more = Es publica abans que la versió oficial. Les versions preliminars són prototips públics que serveixen per provar funcions noves i detectar errors, així que els comentaris dels usuaris ajuden a millorar la versió final. Espera errors, funcions inacabades i alguna inestabilitat ocasional.
 settings-update-whats-new = Novetats:
@@ -375,7 +380,7 @@ settings-server-remove-title = Treure el servidor multimèdia?
 settings-server-remove-text = <b>{ $server }</b> es traurà de la teva llista. Les pujades que ja hi hagi en aquest servidor continuaran accessibles.
 settings-server-add-title = Afegeix un servidor multimèdia
 settings-server-add-text = Introdueix l’adreça d’un servidor compatible amb Blossom. Un domini sol com <b>blossom.primal.net</b> funciona. Vector afegeix <b>https://</b> automàticament.
-settings-server-add-text-i2p = Introdueix l’adreça d’un servidor compatible amb Blossom. Un domini sol com <b>blossom.primal.net</b> funciona. Vector afegeix <b>https://</b> automàticament.<br><br>Un servidor <b>.i2p</b> rep <b>http://</b>. Només qui usi I2P en podrà carregar fitxers.
+settings-server-add-text-i2p = Introdueix l’adreça d’un servidor compatible amb Blossom. Un domini sol com <b>blossom.primal.net</b> funciona. Vector afegeix <b>https://</b> automàticament.<br><br>Als servidors <b>.i2p</b> hi posa <b>http://</b>. Només qui usi I2P en podrà baixar fitxers.
 settings-error = Error
 
 ## Emmagatzematge
@@ -410,12 +415,25 @@ settings-sound-too-long-text = Els sons de notificació han de durar 10 segons o
 ## Altres avisos
 
 settings-link-copied = Enllaç de configuració copiat
-settings-logs-copied = S’han copiat { $count } entrades de registre al porta-retalls
+settings-logs-copied = { $count ->
+    [one] S’ha copiat { $count } entrada de registre al porta-retalls
+   *[other] S’han copiat { $count } entrades de registre al porta-retalls
+}
 settings-logs-none = No hi ha registres per copiar!
 settings-voice-download-failed = La baixada ha fallat: { $error }
 settings-voice-delete-title = Eliminar el model?
 settings-voice-delete-text = Segur que vols eliminar el model «{ $model }»? Alliberaràs espai al disc, però l’hauràs de tornar a baixar per usar-lo.
 settings-mic-test-stopped = La prova del micròfon s’ha aturat
+logout-unsecured-title = No has fet mai cap còpia de seguretat d’aquest compte
+logout-unsecured-text = No has fet còpia de les teves claus ni has passat aquest compte a un altre dispositiu. <b>Si tanques la sessió, hi perdràs l’accés per sempre.</b> Després no hi ha manera de recuperar-lo.
+logout-unsecured-backup = Fes la còpia ara
+logout-unsecured-continue = Tanca la sessió igualment
+logout-hold-title = Vols tancar la sessió de Vector?
+logout-hold-text-unsecured = No es pot desfer. Les teves claus surten d’aquest dispositiu i <b>no queda res desat enlloc més.</b>
+logout-hold-text = Per tornar a aquest compte necessitaràs la còpia de les claus o el teu altre dispositiu.
+logout-hold-idle = Mantén premut per tancar la sessió
+logout-hold-left = Continua prement… { $left }
+logout-hold-done = Tancant la sessió
 
 ## Instal·lar una actualització
 
@@ -453,6 +471,16 @@ settings-storage-clear-busy = Buida-ho quan s’acabin de moure els fitxers.
 settings-update-server-status = El servidor d’actualitzacions ha respost { $status }
 settings-update-manifest-large = El manifest d’actualització és massa gran
 settings-update-manifest-invalid = Manifest d’actualització no vàlid: { $error }
+settings-page-overlay = Superposició de joc
+settings-section-overlay = Superposició en el joc
+    .keys = superposició overlay en el joc joc jocs steam programa programes mini app desactivar activar apagar amagar drecera tecla repetició replay clip captura de pantalla
+settings-toggle-game-overlay = Mostra la superposició als jocs
+settings-overlay-about = Si la desactives, el joc no té la finestra de superposició, es queda les dreceres per a ell i no té clips ni captures de Vector.
+settings-overlay-games = Jocs i programes
+settings-overlay-search = Cerca jocs
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Programa
+settings-overlay-none = Aquí surten els jocs a què jugues i els programes que afegeixes a la Biblioteca.
 
 ## Memòria i velocitat: on Vector canvia memòria per velocitat. Cada fila és una elecció entre tres o dues opcions.
 
@@ -463,12 +491,12 @@ settings-perf-pictures-generous = Generosa
 settings-perf-animations = Imatges animades
 settings-perf-animations-hold = Mantén els fotogrames a punt
 settings-perf-animations-stream = Descodifica mentre es reprodueix
-settings-perf-rest = Les animacions descansen després de
+settings-perf-rest = Pausa les animacions després de
 settings-perf-rest-60 = 1 minut
 settings-perf-rest-300 = 5 minuts
 settings-perf-rest-900 = 15 minuts
 settings-perf-models = Models de veu i de traducció
-settings-perf-models-soon = Descarrega aviat
+settings-perf-models-soon = Allibera aviat
 settings-perf-models-default = Equilibrat
 settings-perf-models-later = Mantén carregats més temps
 
@@ -481,7 +509,7 @@ settings-perf-stage-fling = Desplaçant un xat
 settings-perf-stage-emoji = Obrint el selector d’emojis
 settings-perf-stage-tabs = Canviant de pestanya
 settings-perf-stage-community = Obrint una comunitat
-settings-perf-stage-drawer = Lliscant el calaix de canals
+settings-perf-stage-drawer = Obrint el tauler de canals
 settings-perf-stage-rail = Plegant la barra de comunitats
 settings-perf-stage-rest = Descansant
 settings-perf-stage-report = Escrivint l’informe

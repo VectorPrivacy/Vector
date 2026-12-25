@@ -1,13 +1,13 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 
-community-hide-banner = إخفاء اللافتة
-community-show-banner = إظهار اللافتة
+community-hide-banner = إخفاء الغلاف
+community-show-banner = إظهار الغلاف
 
 community-invite = دعوة أشخاص
 community-nickname = تغيير الاسم المستعار
 community-settings = إعدادات المجتمع
 community-moderation = الإشراف
-community-flagged = { $count } مُبلَّغ عنهم
+community-flagged = { $count } مرصودون
 community-delete = حذف المجتمع
 community-leave = مغادرة المجتمع
 
@@ -16,23 +16,23 @@ channel-menu-edit-category = تعديل الفئة
 channel-menu-delete-category = حذف الفئة
 
 community-delete-title = حذف هذا المجتمع؟
-community-delete-text = سيُنهى "<b>{ $name }</b>" نهائيًا للجميع، بمن فيهم أنت. لن يمكن إرسال رسائل جديدة ولن يستطيع أحد الانضمام من جديد. يظل بإمكان الأشخاص حذف رسائلهم السابقة. لا يمكن التراجع عن هذا.<br><br>اكتب اسم المجتمع للتأكيد:
-community-leave-text = مغادرة "<b>{ $name }</b>"؟ ستحتاج إلى دعوة جديدة للانضمام من جديد.
+community-delete-text = سيُغلق «<b>{ $name }</b>» نهائيًا للجميع، وأنت منهم. لن يستطيع أحد إرسال رسائل جديدة أو الانضمام من جديد، لكن يمكن لكل شخص حذف رسائله السابقة. لا يمكن التراجع عن هذا.<br><br>اكتب اسم المجتمع للتأكيد:
+community-leave-text = مغادرة «<b>{ $name }</b>»؟ ستحتاج إلى دعوة جديدة للانضمام من جديد.
 
 community-departed-title = عضو غادر
-community-departed-text = غادر أو أُزيل، لكنه ما زال ينشر. قد يكون هذا مريبًا، فراقبه.
-community-unannounced-title = عضو لم يُعلن انضمامه
-community-unannounced-text = انضم وينشر دون أن ينشر حدث انضمام قط. قد يكون هذا مريبًا، فراقبه.
+community-departed-text = غادر أو أُزيل، لكنه ما زال ينشر. قد يكون الأمر مريبًا، فأبقِ عينك عليه.
+community-unannounced-title = عضو لم يُعلَن انضمامه
+community-unannounced-text = ينشر هنا دون أن يُعلَن انضمامه قط. قد يكون الأمر مريبًا، فأبقِ عينك عليه.
 
 community-private-channel = قناة خاصة
 community-name-placeholder = اسم المجتمع
-community-description-placeholder = أخبر الناس بما يجمع الجميع هنا
+community-description-placeholder = أخبر الناس بما يجمعكم هنا
 
 community-nickname-title = تغيير الاسم المستعار
 community-nickname-title-other = تغيير الاسم المستعار لـ { $name }
 community-nickname-placeholder = الاسم المستعار
-community-nickname-text-mine = يراه كل من في هذا المجتمع. اتركه فارغًا لتُعرف باسمك الخاص.
-community-nickname-text-theirs = يراه كل من في هذا المجتمع. اتركه فارغًا ليُعرف باسمه الخاص.
+community-nickname-text-mine = يراه كل من في هذا المجتمع. اتركه فارغًا ليظهر اسمك الأصلي.
+community-nickname-text-theirs = يراه كل من في هذا المجتمع. اتركه فارغًا ليظهر اسمه الأصلي.
 community-nickname-failed = تعذّر تعيين الاسم المستعار
 
 community-invalid-invite = دعوة غير صالحة
@@ -101,8 +101,8 @@ community-unknown-channel = قناة مجتمع غير معروفة
 community-channel-not-found = لم يُعثر على القناة في المجتمع
 community-channel-needs-name = تحتاج القناة إلى اسم
 community-no-relays = لا توجد مرحّلات متاحة لاستضافة المجتمع
-community-no-media-servers = لم تُضبط خوادم Blossom.
+community-no-media-servers = لم تُضف أي خوادم Blossom.
 community-first-channel = لا يمكن حذف أول قناة في المجتمع
 community-empty-attachment = مرفق فارغ
-community-signer-unavailable = المُوقِّع غير متاح: { $error }
+community-signer-unavailable = تطبيق التوقيع غير متاح: { $error }
 community-upload-failed = فشل الرفع: { $error }

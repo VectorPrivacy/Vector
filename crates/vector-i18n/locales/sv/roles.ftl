@@ -4,49 +4,51 @@ roles-section-role-list = Rollista
     .keys = roller roll lista ordning rang skapa behörigheter
 
 roles-section-everyone-permissions = Behörigheter
-    .keys = alla roll behörigheter bannlys sparka hantera
+    .keys = alla everyone roll behörigheter bannlysa sparka hantera
 
 roles-section-role-display = Visning
-    .keys = roll namn färg åtkomst kanal omfång
+    .keys = roll namn färg åtkomst kanal
 
 roles-section-role-permissions = Behörigheter
-    .keys = roll behörigheter bannlys sparka hantera
+    .keys = roll behörigheter bannlysa sparka hantera
 
 roles-section-role-members = Medlemmar
-    .keys = roll medlemmar innehavare tilldela ge
+    .keys = roll medlemmar tilldela ge
 
-roles-perm-manage-community = Hantera community
+roles-perm-manage-community = Hantera communityn
     .desc = Ändra communityns namn, ikon och beskrivning.
 
 roles-perm-manage-channels = Hantera kanaler
-    .desc = Skapa, byta namn på och ta bort kanaler.
+    .desc = Skapa, byta namn på och radera kanaler.
 
 roles-perm-manage-roles = Hantera roller
-    .desc = Skapa och redigera roller under sin egen, och ge dem till medlemmar.
+    .desc = Skapa och redigera roller under sin egen och ge dem till medlemmar.
 
 roles-perm-create-invites = Skapa inbjudningar
-    .desc = Skapa inbjudningslänkar och bjuda in personer direkt.
+    .desc = Skapa inbjudningslänkar och bjuda in folk direkt.
 
 roles-perm-view-audit-log = Visa granskningslogg
-    .desc = Se loggen över modererings- och hanteringsåtgärder.
+    .desc = Se vem som har modererat och ändrat något i communityn.
 
 roles-perm-kick = Sparka ut medlemmar
-    .desc = Ta bort medlemmar under sig. En utsparkad medlem kan gå med igen.
+    .desc = Ta bort medlemmar under sig. Den som sparkas ut kan gå med igen.
 
 roles-perm-ban = Bannlysa medlemmar
-    .desc = Bannlysa medlemmar under sig, tysta dem och stänga ute dem för gott.
+    .desc = Bannlysa medlemmar under sig, så att de tystas och stängs ute för gott.
 
 roles-perm-manage-messages = Hantera meddelanden
     .desc = Dölja meddelanden från medlemmar under sig.
 
 roles-perm-pin = Fästa meddelanden
     .desc = Fästa meddelanden i en kanal så att alla ser dem.
+roles-perm-manage-threads = Hantera trådar
+    .desc = Låsa inlägg och redigera rubriker och taggar på alla inlägg.
 
 roles-perm-timeout = Ge medlemmar timeout
     .desc = Tysta medlemmar under sig en stund.
 
 roles-perm-manage-nicknames = Hantera smeknamn
-    .desc = Ändra smeknamn för medlemmar under sig.
+    .desc = Byta smeknamn på medlemmar under sig.
 
 roles-perm-view-channels = Visa kanaler
     .desc = Se kanaler och läsa det som skrivs i dem.
@@ -69,19 +71,19 @@ roles-perm-history = Läsa meddelandehistorik
 roles-perm-connect = Ansluta
     .desc = Gå med i samtal.
 
-roles-perm-speak = Tala
+roles-perm-speak = Prata
     .desc = Prata i samtal.
 
 roles-perm-video = Video
     .desc = Dela sin kamera eller skärm i samtal.
 
 roles-perm-priority = Prioriterad talare
-    .desc = Bli hörd över andra medan de pratar.
+    .desc = Höras över andra när de pratar.
 
-roles-perm-mute = Tysta medlemmar
-    .desc = Tysta medlemmar under sig i samtal.
+roles-perm-mute = Stänga av medlemmars mikrofon
+    .desc = Stänga av mikrofonen för medlemmar under sig i samtal.
 
-roles-perm-deafen = Stänga av ljud för medlemmar
+roles-perm-deafen = Stänga av ljudet för medlemmar
     .desc = Stänga av ljudet för medlemmar under sig i samtal.
 
 roles-perm-move = Flytta medlemmar
@@ -90,8 +92,8 @@ roles-perm-move = Flytta medlemmar
 roles-perm-mention-everyone = Nämna @everyone
     .desc = Avisera alla på en gång och nämna vilken roll som helst.
 
-roles-perm-change-nickname = Ändra smeknamn
-    .desc = Välja vad de kallas i den här communityn.
+roles-perm-change-nickname = Byta smeknamn
+    .desc = Välja vad de kallas i communityn.
 
 roles-group-community = Community
 
@@ -105,7 +107,7 @@ roles-group-chat = Chatt
 
 roles-title = Roller
 
-roles-loading = Läser in...
+roles-loading = Laddar...
 
 roles-private-channel = en privat kanal
 
@@ -122,15 +124,15 @@ roles-held = { $count ->
 
 roles-held-everyone = alla medlemmar
 
-roles-upgrade-title = Nya roller finns tillgängliga
+roles-upgrade-title = Det finns nya roller
 
-roles-upgrade-text = @everyone, kanal- och röstbehörigheter, och roller som du kan ta bort. Alla roller följer med, och privata kanaler behåller vem som kan läsa dem.
+roles-upgrade-text = @everyone, kanal- och röstbehörigheter och roller som går att radera. Alla roller följer med, och samma personer kan läsa de privata kanalerna.
 
 roles-upgrade = Byt
 
 roles-create = Skapa roll
 
-roles-lede = Medlemmar får behörigheterna från varje roll de har. En roll kan bara hantera rollerna under sig, så ordningen spelar roll: dra för att ordna.
+roles-lede = Medlemmar får behörigheterna från alla roller de har. En roll kan bara hantera roller under sig, så ordningen spelar roll: dra för att ändra den.
 
 roles-count = { $max ->
     [one] { $count } av { $max } roll
@@ -139,7 +141,7 @@ roles-count = { $max ->
 
 roles-back = Alla roller
 
-roles-everyone-lede = Vad varje medlem har innan någon roll. En roll kan lägga till, aldrig ta bort.
+roles-everyone-lede = Det alla medlemmar har utan någon roll. En roll kan lägga till, men aldrig ta bort.
 
 roles-custom-colour = Egen färg
 
@@ -147,27 +149,27 @@ roles-preview-unnamed = ny roll
 
 roles-new = Ny roll
 
-roles-read-only = Den här rollen står på din nivå eller högre, så du kan visa den men inte ändra den.
+roles-read-only = Rollen ligger på din nivå eller högre, så du kan se den men inte ändra den.
 
-roles-name = Rollnamn
+roles-name = Rollens namn
 
-roles-colour = Rollfärg
+roles-colour = Rollens färg
 
-roles-display-separately = Visa medlemmar separat
-    .desc = Lista rollens medlemmar under rollens namn i medlemslistan.
+roles-display-separately = Visa medlemmarna för sig
+    .desc = Visar medlemmarna under rollens namn i medlemslistan.
 
-roles-mentionable = Låt vem som helst nämna den här rollen
-    .desc = Annars aviserar den bara medlemmar som kan nämna @everyone.
+roles-mentionable = Låt alla nämna rollen
+    .desc = Annars kan bara medlemmar som får nämna @everyone avisera den.
 
 roles-access = Åtkomst
 
 roles-access-every-channel = Alla kanaler
 
-roles-access-only = Endast #{ $channel }
+roles-access-only = Bara #{ $channel }
 
-roles-access-hint = En roll som är begränsad till en privat kanal är den kanalens åtkomstlista: att ha den är det som låter någon läsa där. Detta kan inte ändras när rollen väl finns.
+roles-access-hint = En roll för en privat kanal styr vilka som kan läsa där: bara de som har rollen. Det går inte att ändra när rollen har skapats.
 
-roles-access-scoped = Endast #{ $channel }. Att ha den här rollen är det som låter någon läsa den kanalen.
+roles-access-scoped = Bara #{ $channel }. De som har rollen kan läsa kanalen.
 
 roles-access-everywhere = Alla kanaler.
 
@@ -193,23 +195,23 @@ roles-members = Medlemmar
 
 roles-add-members = Lägg till medlemmar
 
-roles-delete = Ta bort roll
+roles-delete = Radera rollen
 
 roles-new-name = ny roll
 
 roles-this-role = den här rollen
 
-roles-delete-title = Ta bort roll
+roles-delete-title = Radera rollen
 
 roles-delete-text = { $holders ->
-    [0] Ta bort { $name }? Det går inte att ångra.
-    [one] Ta bort { $name }? Medlemmen som har den förlorar dess behörigheter. Det går inte att ångra.
-   *[other] Ta bort { $name }? De { $holders } medlemmar som har den förlorar dess behörigheter. Det går inte att ångra.
+    [0] Radera { $name }? Det går inte att ångra.
+    [one] Radera { $name }? Medlemmen som har rollen förlorar behörigheterna. Det går inte att ångra.
+   *[other] Radera { $name }? De { $holders } medlemmar som har rollen förlorar behörigheterna. Det går inte att ångra.
 }
 
 roles-switch-title = Byt till de nya rollerna
 
-roles-switch-text = Lägger till @everyone, kanalbehörigheter och borttagning av roller. Alla roller följer med. Medlemmar med en äldre Vector behåller rollerna från före bytet och ser inte senare ändringar förrän de uppdaterar.
+roles-switch-text = Ger dig @everyone, kanalbehörigheter och roller som går att radera. Alla roller följer med. Medlemmar med en äldre Vector behåller rollerna från före bytet och ser inga ändringar förrän de uppdaterar.
 
 roles-switch = Byt
 

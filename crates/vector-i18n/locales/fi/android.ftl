@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Androidin omat pinnat: ilmoitukset, niiden kanavat järjestelmän asetuksissa, jako- ja avaa sovelluksella -valikot sekä sormenjälkikehote.
 
 ## Puhelun ilmoitus
@@ -14,7 +15,7 @@ android-call-mute = Mykistä
 android-call-unmute = Poista mykistys
 android-call-ongoing = Puhelussa
 android-call-return = Palaa Vectoriin napauttamalla
-android-call-leave = Poistu
+android-call-leave = Poistu puhelusta
 
 ## Viestin ilmoitus
 
@@ -26,8 +27,8 @@ android-notify-mark-read = Merkitse luetuksi
 ## Kun Vector toimii taustalla. Yksi kolmesta rivistä seuraa satunnaisesti.
 
 android-service-listening = Kuunnellaan viestejä
-android-service-tagline-watch = Päivystetään
-android-service-tagline-miss = Et jää paitsi mistään
+android-service-tagline-watch = Pidetään vahtia
+android-service-tagline-miss = Et jää mistään paitsi
 android-service-tagline-standby = Valmiina
 
 ## Ilmoituskanavat sellaisina kuin Androidin asetukset ne listaavat
@@ -45,13 +46,15 @@ android-channel-service-about = Pitää Vectorin yhteydessä reaaliaikaisia vies
 
 ## Valikot ja kehotteet
 
-android-open-with = Avaa sovelluksella
+android-open-with = Avaa sovelluksessa
 android-share = Jaa
 android-biometric-use = Käytä biometriaa
 android-biometric-screen-lock = Käytä näytön lukitusta
 android-biometric-enable = Ota biometrinen avaus käyttöön
 android-biometric-unlock = Avaa Vectorin lukitus
-android-miniapp-exit = Sulje Mini App
-android-miniapp-resume = Takaisin Mini Appiin
-android-miniapp-crashed = Mini App pysähtyi odottamatta
-android-player-crashed = Soitin pysähtyi odottamatta
+android-miniapp-exit = Sulje minisovellus
+android-miniapp-overlay = Avaa overlay
+android-miniapp-reply = Vastaa napauttamalla
+android-miniapp-resume = Takaisin minisovellukseen
+android-miniapp-crashed = Minisovellus sulkeutui yllättäen
+android-player-crashed = Soitin sulkeutui yllättäen

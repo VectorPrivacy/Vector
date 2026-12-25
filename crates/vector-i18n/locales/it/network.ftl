@@ -10,6 +10,8 @@ outside-browser-text = Si carica fuori da { $network }.<br><br>{ $url }
 outside-browser-text-unknown = Si carica fuori dalla rete in uso.<br><br>{ $url }
 outside-browser-open = Apri
 outside-browser-copy = Copia link
+link-request-title = Aprire questo link?
+link-request-warning = Non hai ancora accettato questa persona. Aprilo solo se ti fidi.
 network-relays-unreachable = { $count ->
     [one] Impossibile raggiungere il tuo relay, potrebbero mancare nuovi messaggi
     [many] Impossibile raggiungere nessuno dei tuoi { $count } di relay, potrebbero mancare nuovi messaggi

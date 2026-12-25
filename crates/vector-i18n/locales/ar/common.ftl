@@ -9,6 +9,7 @@ dialog-close = إغلاق
 dialog-open = فتح
 dialog-rename = إعادة تسمية
 dialog-save = حفظ
+dialog-shift-skip = تلميح: انقر مع الضغط على Shift لتخطي هذا التأكيد.
 
 ## The window's title bar
 
@@ -20,7 +21,7 @@ help = مساعدة
 
 a11y-web-enable = تفعيل دعم قارئ الشاشة
 
-backend-stopped = توقّف الخادم الخلفي
+backend-stopped = توقّف محرّك التطبيق
 
 copied = تم النسخ
 copied-link = تم نسخ الرابط
@@ -102,4 +103,7 @@ community-unnamed = مجتمع
 picker-filter-images = الصور
 picker-filter-image = صورة
 picker-filter-audio = ملفات صوتية
+picker-filter-program = البرامج
 picker-filter-files = الملفات
+select-search = بحث
+select-no-match = لا توجد نتائج

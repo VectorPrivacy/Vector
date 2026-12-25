@@ -13,8 +13,8 @@ hub-failed = Can’t reach the Hub
 hub-failed-text = Check your connection and try again. Your chats are not affected.
 hub-try-again = Try Again
 hub-open-web = Open vectorapp.io/hub in your browser
-# $ago: how long ago, like “3 minutes ago”
-hub-offline = Can’t reach the Hub. Showing the list saved { $ago }.
+# $ago is a length of time, such as "3m" or "2d"
+hub-offline = Can’t reach the Hub. Showing the list saved { $ago } ago.
 hub-retry = Retry
 hub-spot-official = Official
 hub-spot-picked = Picked for you

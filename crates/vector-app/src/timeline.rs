@@ -297,7 +297,9 @@ fn pings_me(ctx: &Ctx, m: &Message) -> bool {
     if !me.is_empty() && text.contains(&format!("@{me}")) {
         return true;
     }
-    if !m.replied_to.is_empty() {
+    // Answering a thread's first message is just being in the thread, so it doesn't highlight there.
+    let to_open_root = m.thread.is_some() && ctx.forum.root.as_deref() == Some(m.replied_to.as_str());
+    if !m.replied_to.is_empty() && !to_open_root {
         let to_me = match find(ctx, &m.replied_to) {
             Some(p) => p.mine,
             None => m.replied_to_npub.as_deref() == Some(me),
@@ -649,6 +651,9 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         let count = ctx.forum.counts.get(&m.id).copied().unwrap_or_else(|| ctx.chat.messages.iter().filter(|c| c.thread.as_deref() == Some(m.id.as_str())).count() as u32);
         body = body.child(crate::forum::comments_button(&m.id, count, Rc::new(move |w, cx| act(&id, Act::Thread, w, cx))));
+    } else if let Some(p) = ctx.forum.threads.get(&m.id).filter(|p| p.comments > 0 && ctx.forum.root.is_none() && tree.is_none()) {
+        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        body = body.child(crate::forum::thread_chip(ctx.store, p, Rc::new(move |w, cx| act(&id, Act::Thread, w, cx))));
     }
     row_shell(ctx, m, gap, gutter, body, pinged, replying, failed, hovered, first)
 }
@@ -670,6 +675,9 @@ fn thread_lines(ctx: &Ctx, key: &str, node: &crate::forum::Node, metrics: crate:
 /// The header's date, with the whole of it on hover.
 fn dated(ctx: &Ctx, m: &Message) -> impl IntoElement {
     let full = crate::data::local(m.at);
+    // "Today at …" until midnight.
+    let now = crate::data::local(ctx.store.now_ms());
+    gpui::keyed_for(std::time::Duration::from_secs(86_400 - u64::from(chrono::Timelike::num_seconds_from_midnight(&now).min(86_399))));
     let tip: SharedString = crate::dates::date_time(&full, crate::dates::DateStyle::Full, crate::dates::Clock::SHORT).into();
     div()
         .id(SharedString::from(format!("when-{}", m.id)))
@@ -1449,17 +1457,14 @@ pub fn video_link(token: &str) -> Option<&str> {
     let url = token
         .trim_start_matches(['(', '<', '[', '"', '\''])
         .trim_end_matches([')', '>', ']', '"', '\'', '.', ',', '!', '?', ';', ':']);
-    let lower = url.to_ascii_lowercase();
-    let path = lower.split(['?', '#']).next().unwrap_or("");
-    (lower.starts_with("https://") && ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| path.ends_with(&format!(".{e}")))).then_some(url)
+    let path = url.split(['?', '#']).next().unwrap_or("");
+    let named = path.rsplit_once('.').is_some_and(|(_, x)| ["mp4", "webm", "mov", "m4v", "3gp", "3g2"].iter().any(|e| x.eq_ignore_ascii_case(e)));
+    (named && url.get(..8).is_some_and(|s| s.eq_ignore_ascii_case("https://"))).then_some(url)
 }
 
 pub fn is_image_url(url: &str) -> bool {
     const EXTS: [&str; 11] = ["png", "jpg", "jpeg", "gif", "webp", "jxl", "avif", "heic", "bmp", "ico", "svg"];
-    let lower = url.to_ascii_lowercase();
-    let path = lower.split(['?', '#']).next().unwrap_or("");
-    EXTS.iter()
-        .any(|e| path.ends_with(&format!(".{e}")) || lower.contains(&format!(".{e}")))
+    url.split('.').skip(1).any(|rest| EXTS.iter().any(|e| rest.get(..e.len()).is_some_and(|x| x.eq_ignore_ascii_case(e))))
 }
 
 /// The picture a link names: a picture file itself, or the GIF behind a Giphy page.
@@ -1872,7 +1877,7 @@ fn code_scrollbar(scroll: CodeScroll) -> AnyElement {
             }
             {
                 let scroll = scroll.clone();
-                window.on_mouse_event(move |e: &MouseMoveEvent, _, _, cx| {
+                window.on_hover_change(move |e: &MouseMoveEvent, _, _, cx| {
                     if let Some((x0, off0)) = scroll.drag.get() {
                         set(off0 - (e.position.x - x0) * (max / room), cx);
                     }
@@ -2096,6 +2101,15 @@ pub fn countdown(secs: u64) -> String {
     }
 }
 
+/// Seconds until [`countdown`] next reads differently.
+fn countdown_holds(secs: u64) -> u64 {
+    match secs {
+        n if n >= 86_400 => n % 3600 + 1,
+        n if n >= 3600 => n % 60 + 1,
+        _ => 1,
+    }
+}
+
 fn dissolve_label(_at: u64) -> String {
     #[cfg(target_os = "android")]
     return dissolve::label(_at);
@@ -2121,9 +2135,7 @@ pub mod dissolve {
     pub fn wait(at: u64) -> Option<u64> {
         match left(at) {
             0 => None,
-            n if n < 3600 => Some(1),
-            n if n < 86_400 => Some(n % 60 + 1),
-            n => Some(n % 3600 + 1),
+            n => Some(super::countdown_holds(n)),
         }
     }
 
@@ -2330,7 +2342,23 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 }
 
 /// `.dmsg-reply`: the quoted parent above a reply, one line, with the elbow from the avatar.
+/// Whether a thread can be started under `m` from here.
+pub fn can_thread(forum: &crate::forum::RowCtx, store: &Store, chat: &str, m: &Message) -> bool {
+    forum.root.is_none()
+        && forum.tree.is_none()
+        && m.thread.is_none()
+        && m.title.is_none()
+        && !(m.mine && (m.pending || m.failed))
+        && store.community_of(chat).is_some_and(|c| {
+            !c.dissolved && c.channel(chat).is_some_and(|ch| ch.threads_apart() && (ch.can_comment || ch.manage_threads))
+        })
+}
+
 fn reply_quote(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
+    // Every reply in a thread answers its first message unless it says otherwise.
+    if ctx.forum.root.as_deref() == Some(m.replied_to.as_str()) && m.thread.is_some() {
+        return None;
+    }
     let parent = find(ctx, &m.replied_to);
     let content = m
         .replied_to_content
@@ -2488,6 +2516,9 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         }
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
+        }
+        if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
+            acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
         if !ctx.overlay && !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
@@ -2827,6 +2858,8 @@ mod tests {
         assert_eq!(video_link("http://x.io/a.mp4"), None);
         assert_eq!(video_link("https://x.io/a.mp4.html"), None);
         assert_eq!(video_link("https://x.io/mp4"), None);
+        assert!(is_image_url("https://x.io/A.PNG?x=1") && is_image_url("https://x.io/i?f=a.jpg&s=2") && is_image_url("https://é.io/é.webp"));
+        assert!(!is_image_url("https://x.io/png") && !is_image_url("https://x.io/a.pn") && !is_image_url("https://x.io/a.é"));
     }
 
     #[test]
@@ -2847,6 +2880,9 @@ mod tests {
 /// A game invite: the app's name and a Join that boots it straight into the game.
 fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::invite::Invite) -> AnyElement {
     let ended = invite.expires.is_some_and(|e| e.saturating_mul(1000) <= ctx.store.now_ms());
+    if let Some(at) = invite.expires.filter(|_| !ended) {
+        gpui::keyed_for(std::time::Duration::from_millis(at.saturating_mul(1000) - ctx.store.now_ms()));
+    }
     let joining = ctx.game_joining.contains(&m.id);
     let can_join = !m.mine && !m.pending && !m.failed && !ended;
     let (act, id) = (ctx.on_act.clone(), m.id.clone());
@@ -2922,6 +2958,9 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
 fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElement {
     let now = ctx.store.now_ms() / 1000;
     let ended = poll.ended(now);
+    if let Some(end) = poll.ends_at.filter(|_| !ended) {
+        gpui::keyed_for(std::time::Duration::from_secs(countdown_holds(end.saturating_sub(now))));
+    }
     let tally = poll.tally(Some(&ctx.store.my_npub));
     let voting = ctx.poll_voting.contains(&m.id);
     let can_vote = !m.pending && !m.failed && ctx.store.can_vote(&ctx.chat.id);

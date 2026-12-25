@@ -1,5 +1,5 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
-version-preview = v{ $version } Prévia { $number }
+version-preview = v{ $version } prévia { $number }
 downgrade-newer = Uma versão mais nova
 downgrade-title = O Vector não consegue abrir esta conta
 downgrade-text = Seus dados foram usados pela última vez com uma versão mais nova do Vector. Abri-los com esta versão mais antiga danificaria seu histórico de mensagens.

@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Kieli itse sellaisena kuin Kieli-asetus sen listaa.
 
 language-name = Suomi
@@ -12,17 +13,21 @@ language-detail-installed = { $name } · { $coverage } %
 language-detail-unnamed = { $coverage } % · { $size }
 language-detail-coverage = { $coverage } %
 language-checking = Etsitään kieliä…
-language-check-failed = Kielilistan lataaminen ei onnistunut: { $error }
+language-check-failed = Kieliluetteloa ei voitu ladata: { $error }
 language-retry = Yritä uudelleen
 language-downloading = Ladataan… { $percent } %
 language-download-failed = Lataus ei onnistunut: { $error }
-language-help-translate = Auta kääntämään Vector
-language-index-status = Kielilista vastasi: { $status }
-language-index-invalid = Kielilistaa ei voitu lukea
-language-index-unsigned = Vector ei ole allekirjoittanut kielilistaa
-language-pack-mismatch = Lataus ei vastannut kielilistaa
+language-help-translate = Auta Vectorin kääntämisessä
+language-index-status = Kieliluettelon palvelin vastasi: { $status }
+language-index-invalid = Kieliluetteloa ei voitu lukea
+language-index-unsigned = Kieliluettelossa ei ole Vectorin allekirjoitusta
+language-pack-mismatch = Ladattu tiedosto ei vastaa kieliluetteloa
 language-pack-unsaved = Kieltä ei voitu tallentaa tälle laitteelle
-language-not-listed = Se ei ole vielä ladattavissa
+language-not-listed = Ei vielä ladattavissa
+language-change = Vaihda
+language-search = Etsi kieliä
+language-search-none = Kieltä ei löytynyt
+language-fonts-missing = Mikään asennettu fontti ei tue tätä kirjoitusjärjestelmää, joten teksti voi näkyä laatikoina. Asenna { $package } ja käynnistä Vector uudelleen.
 
 ## Ensimmäinen käynnistys ennen tervetuloruutua, kun järjestelmän kieli latautuu
 
@@ -31,6 +36,6 @@ language-setup-done = Vector on valmis kielellä <b>{ $name }</b>
 
 ## Tervetuloruutu ensimmäisellä käynnistyskerralla, kun järjestelmän kieli on ladattavissa
 
-language-offer = Vector on saatavilla kielellä <b>{ $name }</b>. Vaihdetaanko?
+language-offer = Vectorin saa myös kielellä <b>{ $name }</b>. Vaihdetaanko?
 language-offer-switch = Vaihda
 language-offer-dismiss = Ei kiitos

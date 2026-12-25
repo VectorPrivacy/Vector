@@ -154,6 +154,8 @@ struct WindowInvalidatorInner {
     pub dirty_views: FxHashSet<EntityId>,
     /// The dirty views told their data changed, not only that they moved.
     pub data_views: FxHashSet<EntityId>,
+    /// The dirty views told of a change the cached views inside them have no part in.
+    pub alone_views: FxHashSet<EntityId>,
     /// The data views told so by something other than their own animation frame.
     pub changed_views: FxHashSet<EntityId>,
     pub update_count: usize,
@@ -189,6 +191,7 @@ impl WindowInvalidator {
                 draw_phase: DrawPhase::None,
                 dirty_views: FxHashSet::default(),
                 data_views: FxHashSet::default(),
+                alone_views: FxHashSet::default(),
                 changed_views: FxHashSet::default(),
                 update_count: 0,
                 #[cfg(feature = "profiler")]
@@ -202,7 +205,10 @@ impl WindowInvalidator {
         let mut inner = self.inner.borrow_mut();
         inner.update_count += 1;
         inner.dirty_views.insert(entity);
-        if !cx.motion_notify {
+        if cx.alone_notify {
+            inner.alone_views.insert(entity);
+            inner.changed_views.insert(entity);
+        } else if !cx.motion_notify {
             inner.data_views.insert(entity);
             if !cx.frame_notify {
                 inner.changed_views.insert(entity);
@@ -303,6 +309,10 @@ impl WindowInvalidator {
 
     pub fn take_data_views(&self) -> FxHashSet<EntityId> {
         mem::take(&mut self.inner.borrow_mut().data_views)
+    }
+
+    pub fn take_alone_views(&self) -> FxHashSet<EntityId> {
+        mem::take(&mut self.inner.borrow_mut().alone_views)
     }
 
     pub fn take_changed_views(&self) -> FxHashSet<EntityId> {
@@ -539,6 +549,27 @@ impl ArenaClearNeeded {
     }
 }
 
+/// What a drawing may read of the window itself: a change of one draws again only who read it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Facts(u8);
+
+impl Facts {
+    pub(crate) const FOCUS: Self = Self(1);
+    pub(crate) const INSETS: Self = Self(2);
+    /// Whether the last input was a key, the mouse or a finger.
+    pub(crate) const MODALITY: Self = Self(4);
+    /// Read by what shows a tooltip.
+    pub(crate) const TOOLTIP: Self = Self(8);
+
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub(crate) fn meets(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct FocusMap {
     pub(crate) handles: SlotMap<FocusId, FocusRef>,
@@ -554,6 +585,7 @@ pub(crate) struct FocusRef {
 impl FocusId {
     /// Obtains whether the element associated with this handle is currently focused.
     pub fn is_focused(&self, window: &Window) -> bool {
+        window.reads(Facts::FOCUS);
         window.focus == Some(*self)
     }
 
@@ -784,6 +816,42 @@ type FrameCallback = Box<dyn FnOnce(&mut Window, &mut App)>;
 pub(crate) type AnyMouseListener =
     Box<dyn FnMut(&dyn Any, DispatchPhase, &mut Window, &mut App) + 'static>;
 
+/// Which events a mouse listener hears, kept beside it so the others never call it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Hears(u8);
+
+impl Hears {
+    const NOTHING: Self = Self(0);
+    const MOVE: u8 = 1;
+    /// A move listener that acts only on a change of what lies under the pointer.
+    const HOVER: Self = Self(0x80 | Self::MOVE);
+    /// A move listener for moves over its own hitbox, one that [follows](Hitbox::follows).
+    const OVER: Self = Self(0x40 | Self::MOVE);
+
+    fn of(event: TypeId) -> Self {
+        let kinds = [
+            TypeId::of::<MouseMoveEvent>(),
+            TypeId::of::<crate::MouseDownEvent>(),
+            TypeId::of::<MouseUpEvent>(),
+            TypeId::of::<crate::ScrollEvent>(),
+            TypeId::of::<crate::MouseExitEvent>(),
+            TypeId::of::<crate::MousePressureEvent>(),
+            TypeId::of::<crate::PinchEvent>(),
+            TypeId::of::<FileDropEvent>(),
+            TypeId::of::<crate::TouchDragEvent>(),
+            TypeId::of::<crate::BackGestureEvent>(),
+            TypeId::of::<crate::LongPressEvent>(),
+        ];
+        let kind = kinds.iter().position(|k| *k == event);
+        debug_assert!(kind.is_some(), "a mouse event type no listener would hear");
+        Self(kind.map_or(0, |k| k as u8 + 1))
+    }
+
+    fn hears(self, event: Self, settled: bool) -> bool {
+        self.0 & 0x3f == event.0 && !(settled && self == Self::HOVER)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct CursorStyleRequest {
     pub(crate) hitbox_id: Option<HitboxId>,
@@ -836,10 +904,8 @@ impl HitboxId {
         if window.captured_hitbox == Some(self) {
             return true;
         }
-        if window.last_input_was_keyboard() {
-            return false;
-        }
-        self.hit_test(window)
+        // In this order, so only what the pointer is over depends on the kind of input.
+        self.hit_test(window) && !window.last_input_was_keyboard()
     }
 
     /// Checks if the hitbox with this ID is currently hovered, regardless of the last
@@ -890,8 +956,11 @@ pub struct Hitbox {
     pub content_mask: ContentMask<Pixels>,
     /// Flags that specify hitbox behavior.
     pub behavior: HitboxBehavior,
-    /// The clip of its own keyed subtree alone, which a shifted replay meets with the clips around it.
-    pub(crate) clip: Bounds<Pixels>,
+    /// Its clip within each keyed subtree it is in, innermost first: a replay of one of them moves
+    /// what is inside it and meets it with the clips now around it.
+    pub(crate) clips: SmallVec<[Bounds<Pixels>; 2]>,
+    /// What it belongs to reads every move of the pointer over it.
+    pub(crate) follows: bool,
 }
 
 impl Hitbox {
@@ -1138,6 +1207,9 @@ pub(crate) struct AnimatedSprite {
 /// A picture whose owner swaps it for the next one: [`Window::paint_live_image`].
 pub type LiveImage = Rc<RefCell<Arc<RenderImage>>>;
 
+/// Where something was drawn, and what to tell of it; see [`Window::place`].
+pub(crate) type Place = (Bounds<Pixels>, Rc<dyn Fn(Bounds<Pixels>)>);
+
 pub(crate) struct Frame {
     /// What overlay deferred draws paint, drawn in a layer of its own above the compositor's
     /// pictures: [`Window::defer_draw_in`].
@@ -1147,6 +1219,8 @@ pub(crate) struct Frame {
     pub(crate) element_states: FxHashMap<(GlobalElementId, TypeId), ElementStateBox>,
     accessed_element_states: Vec<(GlobalElementId, TypeId)>,
     pub(crate) mouse_listeners: Vec<Option<AnyMouseListener>>,
+    /// What each of `mouse_listeners` hears, at the same index.
+    pub(crate) mouse_hears: Vec<Hears>,
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
@@ -1156,8 +1230,7 @@ pub(crate) struct Frame {
     pub(crate) tooltip_requests: Vec<Option<TooltipRequest>>,
     pub(crate) cursor_styles: Vec<CursorStyleRequest>,
     pub(crate) animated: Vec<AnimatedSprite>,
-    /// Where things told of their place were drawn, and what to tell them; see [`Window::place`].
-    pub(crate) places: Vec<(Bounds<Pixels>, Rc<dyn Fn(Bounds<Pixels>)>)>,
+    pub(crate) places: Vec<Place>,
     /// The keyed subtrees drawn or carried, in prepaint and in paint order.
     pub(crate) keyed_prepaint: Vec<Rc<crate::elements::KeyedSpot>>,
     pub(crate) keyed_paint: Vec<Rc<crate::elements::KeyedSpot>>,
@@ -1252,6 +1325,13 @@ impl PaintIndex {
         self
     }
 
+    /// A sliding view's own record, from between the two operations that hold its outer clip.
+    pub(crate) fn within_outer(mut range: Range<Self>) -> Range<Self> {
+        range.start.scene_index += 1;
+        range.end.scene_index -= 1;
+        range
+    }
+
     /// Where this index, recorded at or after `from`, lands in a copy that starts at `to`.
     pub(crate) fn moved(&self, from: &Self, to: &Self) -> Self {
         let m = |v: usize, f: usize, t: usize| t + v - f;
@@ -1278,6 +1358,7 @@ impl PaintIndex {
 
 /// The stacks an element draws within: enough to draw a cached view again on its own, where
 /// its parent's drawing is reused around it.
+#[derive(Clone)]
 pub(crate) struct DrawCtx {
     element_id_stack: ElementIdStack,
     text_style_stack: Vec<TextStyleRefinement>,
@@ -1290,6 +1371,22 @@ pub(crate) struct DrawCtx {
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     keep_ltr: bool,
+    keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
+    keyed_depth: usize,
+}
+
+impl DrawCtx {
+    /// The same stacks for what a sliding view holds, once the view has moved by `by`.
+    pub(crate) fn moved(&self, by: Point<Pixels>) -> Self {
+        let mut ctx = self.clone();
+        if let Some(offset) = ctx.element_offset_stack.last_mut() {
+            *offset = *offset + by;
+        }
+        if let Some(mask) = ctx.content_mask_stack.last_mut() {
+            mask.bounds.origin = mask.bounds.origin + by;
+        }
+        ctx
+    }
 }
 
 impl Frame {
@@ -1312,6 +1409,7 @@ impl Frame {
             element_states: FxHashMap::default(),
             accessed_element_states: Vec::new(),
             mouse_listeners: Vec::new(),
+            mouse_hears: Vec::new(),
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
@@ -1354,6 +1452,7 @@ impl Frame {
         self.element_states = FxHashMap::default();
         self.accessed_element_states = Vec::new();
         self.mouse_listeners = Vec::new();
+        self.mouse_hears = Vec::new();
         self.hitboxes = Vec::new();
         self.window_control_hitboxes = Vec::new();
         self.deferred_draws = Vec::new();
@@ -1370,6 +1469,7 @@ impl Frame {
     fn reserve(&mut self, room: &FrameRoom) {
         self.element_states.reserve(room.element_states);
         self.mouse_listeners.reserve(room.mouse_listeners);
+        self.mouse_hears.reserve(room.mouse_listeners);
         self.hitboxes.reserve(room.hitboxes);
         self.dispatch_tree.reserve(room.nodes);
         self.scene.reserve(&room.scene);
@@ -1380,6 +1480,7 @@ impl Frame {
         self.element_states.clear();
         self.accessed_element_states.clear();
         self.mouse_listeners.clear();
+        self.mouse_hears.clear();
         self.dispatch_tree.clear();
         self.scene.clear();
         self.overlay.clear();
@@ -1577,6 +1678,16 @@ pub struct Window {
     default_prevented: bool,
     mouse_position: Point<Pixels>,
     mouse_hit_test: HitTest,
+    /// Every hover listener has heard a move over `mouse_hit_test` in the frame on screen.
+    hover_settled: bool,
+    /// Moves in a row that told nothing.
+    idle_moves: u8,
+    /// Where the platform was asked for no moves, and what ends it in time.
+    quiet: Option<(Bounds<Pixels>, Task<()>)>,
+    /// The platform reports every move, asked or not.
+    quiet_refused: bool,
+    /// A press went down whose release hasn't come.
+    press_held: bool,
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
@@ -1596,6 +1707,8 @@ pub struct Window {
     live_shadows: FxHashMap<u32, (LiveShadow, f32)>,
     /// The next frame draws the live paths again: see [`Window::paint_live_path`].
     live_paths_armed: bool,
+    /// Live paths wait, as every animation does, for someone to be at the window.
+    live_paths_held: bool,
     /// What each projection slot draws through: [`Window::set_projection`].
     projections: [crate::Projection; crate::PROJECTION_SLOTS],
     last_full_draw: Instant,
@@ -1626,11 +1739,13 @@ pub struct Window {
     /// The views notified for this frame, as opposed to dirty only for holding one that was.
     pub(crate) notified: FxHashSet<EntityId>,
     /// The clips around the keyed subtrees being drawn, which draw clipped by their own masks.
-    pub(crate) keyed_outer: Vec<ContentMask<Pixels>>,
+    pub(crate) keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     /// Counts draws, so a keyed record knows whether the last frame is the one it was made in.
     pub(crate) draw_count: u64,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
     shown_draw: Cell<u64>,
+    /// When each view's first keyed subtree goes out of date, and the wait for it.
+    keyed_due: FxHashMap<EntityId, (scheduler::Instant, Task<()>)>,
     /// How deep in keyed subtrees' own drawing this is, and the frames they asked for.
     pub(crate) keyed_depth: usize,
     pub(crate) keyed_asks: Cell<u64>,
@@ -1639,10 +1754,23 @@ pub struct Window {
     /// Where each cached view inside the one being painted afresh painted.
     pub(crate) view_paints: Vec<Vec<(EntityId, Range<PaintIndex>)>>,
     /// The last frame's ranges of a cached view drawn alone inside its parent's reuse.
-    pub(crate) punch_from: Option<Range<PrepaintStateIndex>>,
-    pub(crate) punch_paint_from: Option<Range<PaintIndex>>,
+    pub(crate) punch_from: Option<(Range<PrepaintStateIndex>, Range<PaintIndex>)>,
+    /// Per view being drawn afresh, where the last frame had the cached views inside it: a view
+    /// carried along in its parent's reuse does not know itself.
+    pub(crate) view_last: Vec<Vec<crate::view::ViewSlot>>,
+    /// The last draw that asked for a slide's next frame.
+    slid: Cell<u64>,
     /// Views that draw afresh this frame rather than reuse around the views inside them.
     pub(crate) unpunched: FxHashSet<EntityId>,
+    /// The views drawn for a change the cached views inside them have no part in.
+    alone: FxHashSet<EntityId>,
+    /// What each view read of the window when it was last drawn, and what was read since a keyed
+    /// subtree last asked.
+    fact_readers: RefCell<FxHashMap<EntityId, Facts>>,
+    pub(crate) facts_read: Cell<Facts>,
+    /// What changed of it since the last frame.
+    pub(crate) facts_changed: Facts,
+    asked_by_element: bool,
     each_draw: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     each_prepaint: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     cache_root: bool,
@@ -2548,7 +2676,7 @@ impl Window {
             let mut cx = cx.to_async();
             move |_| {
                 handle
-                    .update(&mut cx, |_, window, _| window.refresh())
+                    .update(&mut cx, |_, window, _| window.fact_changed(Facts::INSETS))
                     .with_context(|| {
                         format!("handling insets change for window {:?}", handle.window_id())
                     })
@@ -2663,9 +2791,11 @@ impl Window {
             let mut cx = cx.to_async();
             move |active| {
                 handle
-                    .update(&mut cx, |_, window, _| {
+                    .update(&mut cx, |_, window, cx| {
+                        // Only the cursor's shape depends on it: a pointer that leaves is
+                        // told of by its exit.
                         window.hovered.set(active);
-                        window.refresh();
+                        window.reset_cursor_style(cx);
                     })
                     .with_context(|| {
                         format!(
@@ -2861,6 +2991,11 @@ impl Window {
             default_prevented: true,
             mouse_position,
             mouse_hit_test: HitTest::default(),
+            hover_settled: false,
+            idle_moves: 0,
+            quiet: None,
+            quiet_refused: false,
+            press_held: false,
             modifiers,
             capslock,
             scale_factor,
@@ -2876,6 +3011,7 @@ impl Window {
             needs_present,
             live_shadows: FxHashMap::default(),
             live_paths_armed: false,
+            live_paths_held: false,
             projections: [crate::Projection::IDENTITY; crate::PROJECTION_SLOTS],
             last_full_draw: Instant::now(),
             input_rate_tracker,
@@ -2908,8 +3044,14 @@ impl Window {
             view_slots: Vec::new(),
             view_paints: Vec::new(),
             punch_from: None,
-            punch_paint_from: None,
+            view_last: Vec::new(),
+            slid: Cell::new(0),
             unpunched: FxHashSet::default(),
+            alone: FxHashSet::default(),
+            fact_readers: RefCell::default(),
+            facts_read: Cell::default(),
+            facts_changed: Facts::default(),
+            asked_by_element: false,
             each_draw: None,
             each_prepaint: None,
             cache_root: false,
@@ -2928,6 +3070,7 @@ impl Window {
             client_inset: None,
             image_cache_stack: Vec::new(),
             captured_hitbox: None,
+            keyed_due: FxHashMap::default(),
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -3268,6 +3411,50 @@ impl Window {
         }
     }
 
+    /// Notes that what is being drawn depends on `fact`.
+    pub(crate) fn reads(&self, fact: Facts) {
+        if let Some(view) = self.rendered_entity_stack.last() {
+            self.facts_read.set(self.facts_read.get().and(fact));
+            let mut readers = self.fact_readers.borrow_mut();
+            let read = readers.entry(*view).or_default();
+            *read = read.and(fact);
+        }
+    }
+
+    /// Has the next frame draw again the views that read `fact`, and in them only the keyed
+    /// subtrees that did.
+    #[track_caller]
+    pub(crate) fn fact_changed(&mut self, fact: Facts) {
+        if !self.cache_root || self.a11y.is_active() {
+            return self.refresh();
+        }
+        if self.invalidator.not_drawing() {
+            self.facts_changed = self.facts_changed.and(fact);
+            self.invalidator.set_dirty(true);
+        }
+    }
+
+    /// Marks who read what changed. Each reads it again as it draws.
+    fn rerender_fact_readers(&mut self) {
+        let changed = self.facts_changed;
+        if changed == Facts::default() || self.refreshing {
+            return;
+        }
+        let mut readers = Vec::new();
+        self.fact_readers.get_mut().retain(|view, read| {
+            let reads = read.meets(changed);
+            if reads {
+                readers.push(*view);
+            }
+            !reads
+        });
+        for view in readers {
+            if self.rendered_frame.dispatch_tree.has_view(view) {
+                self.rerender(view);
+            }
+        }
+    }
+
     /// Close this window.
     pub fn remove_window(&mut self) {
         self.removed = true;
@@ -3275,6 +3462,7 @@ impl Window {
 
     /// Obtain the currently focused [`FocusHandle`]. If no elements are focused, returns `None`.
     pub fn focused(&self, cx: &App) -> Option<FocusHandle> {
+        self.reads(Facts::FOCUS);
         self.focus
             .and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
     }
@@ -3292,31 +3480,41 @@ impl Window {
 
     /// Move focus to the element associated with the given [`FocusHandle`].
     pub fn focus(&mut self, handle: &FocusHandle, cx: &mut App) {
-        if !self.focus_enabled || self.focus == Some(handle.id) {
-            return;
+        if self.set_focus(Some(handle), cx) {
+            self.refresh();
         }
-
-        self.focus = Some(handle.id);
-        self.reveal_focus = None;
-        self.focus_generation = self.focus_generation.wrapping_add(1);
-        self.clear_pending_keystrokes(cx);
-
-        self.refresh();
     }
 
     /// Remove focus from all elements within this context's window.
     pub fn blur(&mut self, cx: &mut App) {
-        self.clear_pending_keystrokes(cx);
-
-        if !self.focus_enabled {
-            return;
-        }
-
-        if self.focus.is_some() {
-            self.focus_generation = self.focus_generation.wrapping_add(1);
-        }
-        self.focus = None;
+        self.set_focus(None, cx);
         self.refresh();
+    }
+
+    /// [`Self::focus`], or [`Self::blur`] for `None`, drawing again only what shows where the
+    /// focus is: for a caller that changed nothing else, or notified what it did.
+    #[track_caller]
+    pub fn move_focus(&mut self, to: Option<&FocusHandle>, cx: &mut App) {
+        if self.set_focus(to, cx) {
+            self.fact_changed(Facts::FOCUS);
+        }
+    }
+
+    fn set_focus(&mut self, to: Option<&FocusHandle>, cx: &mut App) -> bool {
+        let to = to.map(|handle| handle.id);
+        if to.is_none() {
+            self.clear_pending_keystrokes(cx);
+        }
+        if !self.focus_enabled || self.focus == to {
+            return false;
+        }
+        self.focus = to;
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        if to.is_some() {
+            self.reveal_focus = None;
+            self.clear_pending_keystrokes(cx);
+        }
+        true
     }
 
     /// Turns every clickable element with an id into a tab stop that only the keyboard focuses,
@@ -3663,7 +3861,24 @@ impl Window {
     #[track_caller]
     pub fn request_rerender_frame(&self, view: EntityId) {
         redraw_census::note("slide frame", std::panic::Location::caller());
+        self.slid.set(self.draw_count);
         self.on_next_frame(move |window, _| window.rerender_soon(view));
+    }
+
+    /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
+    /// slides: for work a moving frame has no time to spare for.
+    pub(crate) fn notify_when_still(&self, view: EntityId) {
+        const PATIENCE: Duration = Duration::from_millis(600);
+        fn wait(window: &Window, view: EntityId, since: Instant) {
+            window.on_next_frame(move |window, cx| {
+                if window.slid.get() == window.draw_count && since.elapsed() < PATIENCE {
+                    wait(window, view, since);
+                } else {
+                    cx.notify_motion(view);
+                }
+            });
+        }
+        wait(self, view, Instant::now());
     }
 
     /// [`Self::rerender`] for input handled between frames.
@@ -3821,6 +4036,7 @@ impl Window {
 
     /// Returns the regions of this window obscured by system UI and the keyboard.
     pub fn insets(&self) -> WindowInsets {
+        self.reads(Facts::INSETS);
         self.platform_window.insets()
     }
 
@@ -3855,6 +4071,12 @@ impl Window {
     #[cfg(any(test, feature = "test-support"))]
     pub fn painted_quads(&self) -> Vec<Quad> {
         self.rendered_frame.scene.quads.clone()
+    }
+
+    /// How many pictures the most recently rendered frame's scene holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_images(&self) -> usize {
+        self.rendered_frame.scene.polychrome_sprites.len()
     }
 
     /// Returns the underlines in the most recently rendered frame's scene.
@@ -3941,7 +4163,7 @@ impl Window {
     /// Intersects the visual viewport with the full layout area inset by system
     /// safe areas and keyboard occlusion. Unknown overlays cannot be excluded.
     pub fn fully_visible_bounds(&self) -> Bounds<Pixels> {
-        let insets = self.platform_window.insets().effective();
+        let insets = self.insets().effective();
         let viewport = self.viewport_size();
         let left = insets.left.max(Pixels::ZERO).min(viewport.width);
         let top = insets.top.max(Pixels::ZERO).min(viewport.height);
@@ -4375,7 +4597,101 @@ impl Window {
 
     /// The position of the mouse relative to the window.
     pub fn mouse_position(&self) -> Point<Pixels> {
+        if self.quiet.is_some() {
+            return unzoom_point(self.platform_window.mouse_position());
+        }
         self.mouse_position
+    }
+
+    /// The area round the pointer in which its moves tell nothing: every hitbox either holds all
+    /// of it or none, and nothing in it follows the pointer. `None` for one too small to be worth
+    /// it, or while a listener anywhere hears every move.
+    fn quiet_area(&self) -> Option<Bounds<Pixels>> {
+        const WORTHWHILE: Pixels = px(24.);
+        let frame = &self.rendered_frame;
+        if frame.mouse_hears.contains(&Hears(Hears::MOVE)) {
+            return None;
+        }
+        let at = self.mouse_position;
+        let mut area = Bounds::new(Point::default(), self.viewport_size);
+        if !area.contains(&at) {
+            return None;
+        }
+        for hitbox in &frame.hitboxes {
+            let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+            if bounds.is_empty() {
+                continue;
+            }
+            if bounds.contains(&at) {
+                if hitbox.follows {
+                    return None;
+                }
+                area = area.intersect(&bounds);
+            } else if area.intersects(&bounds) {
+                // Of the sides it lies wholly beyond, cut back the one that leaves the most.
+                let (l, t, r, b) = (area.left(), area.top(), area.right(), area.bottom());
+                let cut = |l, t, r, b| Bounds::from_corners(point(l, t), point(r, b));
+                let sides = [
+                    (bounds.right() <= at.x).then(|| cut(bounds.right(), t, r, b)),
+                    (bounds.left() > at.x).then(|| cut(l, t, bounds.left(), b)),
+                    (bounds.bottom() <= at.y).then(|| cut(l, bounds.bottom(), r, b)),
+                    (bounds.top() > at.y).then(|| cut(l, t, r, bounds.top())),
+                ];
+                let room = |b: &Bounds<Pixels>| b.size.width.0 * b.size.height.0;
+                area = sides.into_iter().flatten().max_by(|a, b| room(a).total_cmp(&room(b)))?;
+            }
+        }
+        (area.size.width >= WORTHWHILE && area.size.height >= WORTHWHILE).then_some(area)
+    }
+
+    /// Asks the platform for no moves where they tell nothing.
+    fn quiet_pointer(&mut self, cx: &mut App) {
+        /// Asked again this often, so a pointer that wanders there still counts as input.
+        const HOLDS: Duration = Duration::from_secs(30);
+        let Some(area) = self.quiet_area() else { return };
+        let zoom = ui_zoom();
+        if !self.platform_window.still_pointer(Some(area.map(|v| v * zoom))) {
+            self.quiet_refused = true;
+            return;
+        }
+        let handle = self.handle;
+        let timer = cx.background_executor().timer(HOLDS);
+        let ends = cx.spawn(async move |cx| {
+            timer.await;
+            handle.update(cx, |_, window, cx| window.hear_pointer(cx)).ok();
+        });
+        self.quiet = Some((area, ends));
+        if !area.contains(&self.mouse_position()) {
+            self.hear_pointer(cx);
+        }
+    }
+
+    /// Has every move of the pointer reported again.
+    fn hear_pointer(&mut self, cx: &mut App) {
+        self.idle_moves = 0;
+        if self.quiet.is_none() {
+            return;
+        }
+        // Read once moves are reported again, or one made in between would go unheard.
+        self.platform_window.still_pointer(None);
+        self.mouse_position = self.mouse_position();
+        let Some((area, _)) = self.quiet.take() else { return };
+        if !area.contains(&self.mouse_position) {
+            let (position, modifiers) = (self.mouse_position, self.modifiers);
+            self.defer(cx, move |window, cx| {
+                // Unless a move there was heard meanwhile.
+                if window.mouse_position == position && !window.hover_settled {
+                    let moved = MouseMoveEvent { position, pressed_button: None, modifiers };
+                    window.dispatch_input(PlatformInput::MouseMove(moved), cx);
+                }
+            });
+        }
+    }
+
+    /// Where the platform was last asked for no moves, if it still is.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn quiet_pointer_area(&self) -> Option<Bounds<Pixels>> {
+        self.quiet.as_ref().map(|(area, _)| *area)
     }
 
     /// Captures the pointer for the given hitbox. While captured, all mouse move and mouse up
@@ -4386,11 +4702,13 @@ impl Window {
     /// The capture is automatically released on mouse up.
     pub fn capture_pointer(&mut self, hitbox_id: HitboxId) {
         self.captured_hitbox = Some(hitbox_id);
+        self.hover_settled = false;
     }
 
     /// Releases any active pointer capture.
     pub fn release_pointer(&mut self) {
         self.captured_hitbox = None;
+        self.hover_settled = false;
     }
 
     /// Returns the hitbox that has captured the pointer, if any.
@@ -4444,6 +4762,7 @@ impl Window {
     /// Returns true if the last input event was keyboard-based (key press, tab navigation, etc.)
     /// This is used for focus-visible styling to show focus indicators only for keyboard navigation.
     pub fn last_input_was_keyboard(&self) -> bool {
+        self.reads(Facts::MODALITY);
         self.last_input_modality == InputModality::Keyboard
     }
 
@@ -4510,6 +4829,7 @@ impl Window {
 
     /// Returns whether the last input event came from a touch screen.
     pub fn last_input_was_touch(&self) -> bool {
+        self.reads(Facts::MODALITY);
         self.last_input_modality == InputModality::Touch
     }
 
@@ -4528,6 +4848,11 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
+        self.hear_pointer(cx);
+        if self.live_paths_held && self.animations_run() {
+            self.live_paths_held = false;
+            self.arm_live_paths();
+        }
         self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
         redraw_census::frame_begins();
@@ -4546,6 +4871,7 @@ impl Window {
             self.refresh();
         }
         self.invalidate_entities();
+        self.rerender_fact_readers();
         cx.entities.clear_accessed();
         debug_assert!(self.rendered_entity_stack.is_empty());
         self.invalidator.set_dirty(false);
@@ -4623,6 +4949,7 @@ impl Window {
         let previous_focus_path = self.rendered_frame.focus_path();
         let previous_window_active = self.rendered_frame.window_active;
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
+        self.hover_settled = false;
         self.next_frame.clear();
         let current_focus_path = self.rendered_frame.focus_path();
         let current_window_active = self.rendered_frame.window_active;
@@ -4667,10 +4994,12 @@ impl Window {
         self.refreshing = false;
         self.hard_refresh = false;
         self.forced_refresh = false;
+        self.facts_changed = Facts::default();
         self.data_dirty.clear();
         self.changed.clear();
         self.notified.clear();
         self.unpunched.clear();
+        self.alone.clear();
         self.invalidator.set_phase(DrawPhase::None);
         // Focus listeners may move focus (e.g. a dock forwarding focus to its active
         // panel). `Window::focus` suppresses `refresh` while a draw is in progress, so
@@ -4722,12 +5051,20 @@ impl Window {
         let mut views = self.invalidator.take_views();
         self.data_dirty.extend(self.invalidator.take_data_views());
         self.changed.extend(self.invalidator.take_changed_views());
+        self.alone = self.invalidator.take_alone_views();
+        self.alone.retain(|view| !self.data_dirty.contains(view));
         let root = self.root.as_ref().map(|r| r.entity_id());
         for entity in views.drain() {
             // A cached root that only moved or asked for a frame renders again around the
             // views inside it, which nothing told of a change.
             if self.cache_root && Some(entity) == root && !self.changed.contains(&entity) {
                 self.unpunched.insert(entity);
+            } else if Some(entity) != root
+                && self.alone.contains(&entity)
+                && self.rendered_frame.dispatch_tree.has_view(entity)
+            {
+                self.rerender(entity);
+                continue;
             } else if Some(entity) == root || !self.rendered_frame.dispatch_tree.has_view(entity) {
                 // Cached views learn of change only through their own notify, so a change to the
                 // root or to a model they may read redraws them all, as an uncached tree would.
@@ -5309,6 +5646,8 @@ impl Window {
             input_muted: self.input_muted,
             zoom: self.element_zoom,
             keep_ltr: self.keep_ltr,
+            keyed_outer: self.keyed_outer.clone(),
+            keyed_depth: self.keyed_depth,
         }
     }
 
@@ -5326,6 +5665,8 @@ impl Window {
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
         self.keep_ltr = ctx.keep_ltr;
+        self.keyed_outer.clone_from(&ctx.keyed_outer);
+        self.keyed_depth = ctx.keyed_depth;
         self.note_drawing_view();
         let result = f(self);
         let DrawCtx {
@@ -5340,6 +5681,8 @@ impl Window {
             input_muted,
             zoom,
             keep_ltr,
+            keyed_outer,
+            keyed_depth,
         } = saved;
         self.element_id_stack = element_id_stack;
         self.text_style_stack = text_style_stack;
@@ -5353,6 +5696,8 @@ impl Window {
         self.input_muted = input_muted;
         self.element_zoom = zoom;
         self.keep_ltr = keep_ltr;
+        self.keyed_outer = keyed_outer;
+        self.keyed_depth = keyed_depth;
         result
     }
 
@@ -5443,15 +5788,17 @@ impl Window {
     /// One piece of a cached view's reuse around views drawn afresh inside it.
     /// Copies the keyed records of a span of the last frame to `start`. Every one is copied, so
     /// that the ranges recorded around them keep their counts; only those drawn or carried in
-    /// that frame move with it.
-    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, moving: bool) {
+    /// that frame move with it, `by` further on and `deeper` in keyed subtrees than they were.
+    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>, deeper: isize) {
         for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
-            if !moving && spot.carried.get() && spot.drawn.get() + 1 == self.draw_count {
+            if spot.drawn.get() + 1 == self.draw_count {
                 let moved = {
                     let at = spot.prepaint.borrow();
                     at.start.moved(&range.start, start)..at.end.moved(&range.start, start)
                 };
                 *spot.prepaint.borrow_mut() = moved;
+                spot.moved.set(spot.moved.get() + by);
+                spot.depth.set(spot.depth.get().saturating_add_signed(deeper));
                 spot.drawn.set(self.draw_count);
             }
             self.next_frame.keyed_prepaint.push(spot.clone());
@@ -5517,7 +5864,7 @@ impl Window {
             overlay: d.overlay,
             in_overlay: d.in_overlay,
         }));
-        self.carry_keyed_prepaint(&range, &start, false);
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     /// Whether every deferred draw recorded in `deferred` (indices of the last frame) hangs
@@ -5537,7 +5884,7 @@ impl Window {
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, false);
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     fn replay_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
@@ -5618,9 +5965,18 @@ impl Window {
     pub(crate) fn keyed_clip(&self) -> ContentMask<Pixels> {
         let mask = self.content_mask();
         match self.keyed_outer.last() {
-            Some(outer) => mask.intersect(outer),
+            Some((outer, _)) => mask.intersect(outer),
             None => mask,
         }
+    }
+
+    /// Prepaints a keyed subtree inside `outer`, everything that clips it.
+    pub(crate) fn within_outer<R>(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self) -> R) -> R {
+        let own = self.content_mask().bounds;
+        self.keyed_outer.push((outer, own));
+        let result = f(self);
+        self.keyed_outer.pop();
+        result
     }
 
     /// Whether this frame may replay keyed subtrees: nothing redraws everything, and no view
@@ -5639,6 +5995,35 @@ impl Window {
                 .rendered_entity_stack
                 .iter()
                 .any(|view| self.data_dirty.contains(view) && !(pure && Some(*view) == root))
+            && !self.rendered_entity_stack.last().is_some_and(|view| self.alone.contains(view))
+    }
+
+    /// Draws the view being drawn again at `due`, when a keyed subtree in it goes out of date.
+    pub(crate) fn redraw_when_due(&mut self, due: scheduler::Instant, cx: &mut App) {
+        let view = self.current_view();
+        let now = cx.background_executor().now();
+        if self.keyed_due.get(&view).is_some_and(|(at, _)| *at <= due && *at > now) {
+            return;
+        }
+        let timer = cx.background_executor().timer(due.saturating_duration_since(now));
+        let task = cx.spawn(async move |cx| {
+            timer.await;
+            cx.update(|cx| cx.notify_motion(view));
+        });
+        self.keyed_due.insert(view, (due, task));
+    }
+
+    /// Why [`Self::keyed_may_replay_if`] said no.
+    pub(crate) fn keyed_refused(&self, pure: bool) -> &'static str {
+        if self.a11y.is_active() {
+            "screen reader"
+        } else if self.captured_hitbox.is_some() {
+            "captured pointer"
+        } else if if pure { self.forced_refresh } else { self.hard_refresh } {
+            "whole window redrawn"
+        } else {
+            "view's data changed"
+        }
     }
 
     /// [`Self::keyed_replays`] for [`crate::Keyed::pure`] subtrees.
@@ -5677,14 +6062,19 @@ impl Window {
         self.next_frame.places.len()
     }
 
-    /// Tells the places recorded in `range` of the last frame that they moved by `by`.
-    pub(crate) fn replay_places(&mut self, range: Range<usize>, by: Point<Pixels>) {
-        for i in range {
-            let Some((bounds, told)) = self.rendered_frame.places.get(i).cloned() else { break };
-            let bounds = Bounds { origin: bounds.origin + by, size: bounds.size };
-            told(bounds);
-            self.next_frame.places.push((bounds, told));
+    /// The places told in this frame from `index` on.
+    pub(crate) fn places_since(&self, index: usize) -> Vec<Place> {
+        self.next_frame.places[index..].to_vec()
+    }
+
+    /// Tells `places` that they moved by `by`.
+    pub(crate) fn replay_places(&mut self, places: &mut [Place], by: Point<Pixels>) {
+        for (bounds, told) in &mut *places {
+            bounds.origin = bounds.origin + by;
+            told(*bounds);
         }
+        // For a keyed subtree being built around this one.
+        self.next_frame.places.extend_from_slice(places);
     }
 
     /// Runs `f` clipped by nothing, so what it draws carries its own masks alone.
@@ -5716,7 +6106,7 @@ impl Window {
     pub(crate) fn prepaint_extent(&self, bounds: Bounds<Pixels>, start: &PrepaintStateIndex, end: &PrepaintStateIndex) -> Bounds<Pixels> {
         self.next_frame.hitboxes[start.hitboxes_index..end.hitboxes_index]
             .iter()
-            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clip)))
+            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clips[0])))
     }
 
     /// Whether a paint record holds what a moved replay cannot carry.
@@ -5731,19 +6121,25 @@ impl Window {
     }
 
     /// Replays a keyed subtree's last prepaint moved by `by`, its hit areas clipped by the
-    /// clip it now sits in.
-    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>) {
+    /// clip it now sits in. `depth` keyed subtrees, itself included, held it when it was recorded.
+    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>, depth: usize) {
         let first = self.next_frame.hitboxes.len();
-        // Keyed subtrees inside would be left recording where they were: they draw afresh.
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, true);
-        let outer = self.keyed_outer.last().map(|m| m.bounds);
+        let deeper = self.keyed_outer.len() as isize - depth as isize;
+        self.carry_keyed_prepaint(&range, &start, by, deeper);
+        let around = self.keyed_outer.get(1..).unwrap_or_default();
+        let outer = self.keyed_outer.last().map(|(outer, _)| outer.bounds);
         for hitbox in &mut self.next_frame.hitboxes[first..] {
             hitbox.bounds.origin = hitbox.bounds.origin + by;
-            hitbox.clip.origin = hitbox.clip.origin + by;
-            let clip = outer.map_or(hitbox.clip, |o| hitbox.clip.intersect(&o));
-            hitbox.content_mask = ContentMask::new(clip);
+            let inside = (hitbox.clips.len() + 1).saturating_sub(depth).max(1);
+            hitbox.clips.truncate(inside);
+            for clip in &mut hitbox.clips {
+                clip.origin = clip.origin + by;
+            }
+            let own = hitbox.clips.iter().copied().reduce(|a, b| a.intersect(&b)).unwrap_or_default();
+            hitbox.content_mask = ContentMask::new(outer.map_or(own, |outer| own.intersect(&outer)));
+            hitbox.clips.extend(around.iter().rev().map(|(_, own)| *own));
         }
     }
 
@@ -5783,6 +6179,10 @@ impl Window {
                 [range.start.mouse_listeners_index..range.end.mouse_listeners_index]
                 .iter_mut()
                 .map(|listener| listener.take()),
+        );
+        self.next_frame.mouse_hears.extend_from_slice(
+            &self.rendered_frame.mouse_hears
+                [range.start.mouse_listeners_index..range.end.mouse_listeners_index],
         );
         self.next_frame.accessed_element_states.extend(
             self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
@@ -6081,10 +6481,19 @@ impl Window {
         self.use_load(cx.asset_entry::<A>(source))
     }
 
+    /// Runs `f` for an element that draws the assets it asks for itself, so what the root hands
+    /// the views inside it doesn't turn on them.
+    pub(crate) fn for_element<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.asked_by_element, true);
+        let result = f(self);
+        self.asked_by_element = outer;
+        result
+    }
+
     /// The load's result, or this view told once it lands.
     pub(crate) fn use_load<T: Clone + Send + 'static>(&self, load: &crate::asset_cache::CachedLoad<T>) -> Option<T> {
         let view = self.current_view();
-        let root = self.root.as_ref().map(|r| r.entity_id()) == Some(view);
+        let root = !self.asked_by_element && self.root.as_ref().map(|r| r.entity_id()) == Some(view);
         let loaded = load.use_by(view, root);
         if loaded.is_none() {
             keyed_volatile();
@@ -7101,6 +7510,7 @@ impl Window {
 
     /// Paints what `make` draws in `bounds`, and again on every frame after with no render, layout
     /// or paint: only the frame is presented anew. Drawn within `bounds`, whatever `make` draws.
+    /// Holds still while [`Self::animations_run`] says pictures do.
     pub fn paint_live_path(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -7127,6 +7537,10 @@ impl Window {
 
     fn step_live_paths(&mut self) {
         self.live_paths_armed = false;
+        self.live_paths_held = !self.animations_run();
+        if self.live_paths_held {
+            return;
+        }
         let (shown, held) = self.rendered_frame.scene.step_live_paths();
         let (over_shown, over_held) = self.rendered_frame.overlay.step_live_paths();
         if held || over_held {
@@ -7205,17 +7619,18 @@ impl Window {
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
-        let quantized_origin = Point::new(
-            round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
-                / SUBPIXEL_VARIANTS_X as f32,
-            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32)
-                / SUBPIXEL_VARIANTS_Y as f32,
+        // Rounded down, so that a glyph past the left edge is the one it is once slid inside.
+        let steps = Point::new(
+            (glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32 - 0.5).ceil(),
+            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32),
         );
+        let variants = Point::new(SUBPIXEL_VARIANTS_X as f32, SUBPIXEL_VARIANTS_Y as f32);
+        let whole = Point::new((steps.x / variants.x).floor(), (steps.y / variants.y).floor());
         let subpixel_variant = Point::new(
-            (quantized_origin.x.fract() * SUBPIXEL_VARIANTS_X as f32) as u8,
-            (quantized_origin.y.fract() * SUBPIXEL_VARIANTS_Y as f32) as u8,
+            (steps.x - whole.x * variants.x) as u8,
+            (steps.y - whole.y * variants.y) as u8,
         );
-        let integer_origin = quantized_origin.map(|c| ScaledPixels(c.trunc()));
+        let integer_origin = whole.map(ScaledPixels);
         let subpixel_rendering = self.should_use_subpixel_rendering(font_id, font_size);
         let dilation = self.text_system().glyph_dilation_for_color(color);
         let params = RenderGlyphParams {
@@ -8166,9 +8581,11 @@ impl Window {
         self.invalidator.debug_assert_prepaint();
 
         let mut content_mask = self.content_mask();
-        let clip = content_mask.bounds;
-        if let Some(outer) = self.keyed_outer.last() {
+        let mut clips = SmallVec::new();
+        clips.push(content_mask.bounds);
+        if let Some((outer, _)) = self.keyed_outer.last() {
             content_mask = content_mask.intersect(outer);
+            clips.extend(self.keyed_outer[1..].iter().rev().map(|(_, own)| *own));
         }
         let id = self.next_hitbox_id;
         self.next_hitbox_id = self.next_hitbox_id.next();
@@ -8179,10 +8596,19 @@ impl Window {
             bounds,
             content_mask,
             behavior,
-            clip,
+            clips,
+            follows: false,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
+    }
+
+    /// Marks `hitbox`, just inserted, as one [followed](Self::on_move_over) by a listener.
+    pub(crate) fn follow_hitbox(&mut self, hitbox: &mut Hitbox) {
+        hitbox.follows = true;
+        if let Some(last) = self.next_frame.hitboxes.last_mut().filter(|last| last.id == hitbox.id) {
+            last.follows = true;
+        }
     }
 
     /// The platform window's control areas as the frame on screen holds them.
@@ -8343,17 +8769,46 @@ impl Window {
     /// This method should only be called as part of the paint phase of element drawing.
     pub fn on_mouse_event<Event: MouseEvent>(
         &mut self,
+        listener: impl FnMut(&Event, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::of(TypeId::of::<Event>()), listener);
+    }
+
+    /// [`Self::on_mouse_event`] for a move listener that acts only when what lies under the
+    /// pointer changed, or while something is pressed or dragged: any other move passes it by.
+    /// Never for one that reads the position of a free pointer.
+    pub fn on_hover_change(
+        &mut self,
+        listener: impl FnMut(&MouseMoveEvent, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::HOVER, listener);
+    }
+
+    /// [`Self::on_mouse_event`] for a listener that acts only on moves over a hitbox given to
+    /// [`Self::follow_hitbox`].
+    pub(crate) fn on_move_over(
+        &mut self,
+        listener: impl FnMut(&MouseMoveEvent, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::OVER, listener);
+    }
+
+    fn push_mouse_listener<Event: MouseEvent>(
+        &mut self,
+        hears: Hears,
         mut listener: impl FnMut(&Event, DispatchPhase, &mut Window, &mut App) + 'static,
     ) {
         self.invalidator.debug_assert_paint();
 
         if self.input_muted {
             // A listener that never runs keeps the indices cached paint ranges replay.
+            self.next_frame.mouse_hears.push(Hears::NOTHING);
             self.next_frame
                 .mouse_listeners
                 .push(Some(Box::new(|_: &dyn Any, _, _: &mut Window, _: &mut App| {})));
             return;
         }
+        self.next_frame.mouse_hears.push(hears);
         self.next_frame.mouse_listeners.push(Some(Box::new(
             move |event: &dyn Any, phase: DispatchPhase, window: &mut Window, cx: &mut App| {
                 if let Some(event) = event.downcast_ref() {
@@ -8543,6 +8998,9 @@ impl Window {
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
         let zoom = ui_zoom();
         let event = if zoom == 1. { event } else { event.unzoomed(zoom) };
+        if self.quiet.is_some() {
+            self.hear_pointer(cx);
+        }
         if self.input_locked {
             return DispatchEventResult { propagate: false, default_prevented: true };
         }
@@ -8571,6 +9029,7 @@ impl Window {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();
+        self.hover_settled &= matches!(event, PlatformInput::MouseMove(_));
         // Track input modality for focus-visible styling and hover suppression.
         // Hover is suppressed during keyboard modality so that keyboard navigation
         // doesn't show hover highlights on the item under the mouse cursor.
@@ -8582,7 +9041,7 @@ impl Window {
             _ => self.last_input_modality,
         };
         if self.last_input_modality != old_modality {
-            self.refresh();
+            self.fact_changed(Facts::MODALITY);
         }
 
         // Handlers may set this to false by calling `stop_propagation`.
@@ -8783,6 +9242,11 @@ impl Window {
         self.touch_scroll_moved = Some(bounds);
     }
 
+    /// Whether a finger is down that has not moved: it may still turn out to tap.
+    pub fn touch_may_tap(&self) -> bool {
+        self.touch_gestures.pending_long_press().is_some()
+    }
+
     /// Whether recognized touch pans may use the platform's predicted touch
     /// positions ([`TouchEvent::predicted_position`]) to compensate for input
     /// latency. Defaults to true.
@@ -8849,6 +9313,8 @@ impl Window {
                 let moves = !scroll_wheel.delta.pixel_delta(px(1.)).is_zero();
                 self.touch_scroll_moved = None;
                 self.dispatch_mouse_event(&scroll_wheel, cx);
+                // A finger that scrolls points at nothing: what glides under it is not hovered.
+                self.mouse_position = point(px(-1.), px(-1.));
                 if moves {
                     self.touch_gestures.scrolled(self.touch_scroll_moved.take());
                 }
@@ -9022,7 +9488,24 @@ impl Window {
     }
 
     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
-        self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+        let hit_test = self.rendered_frame.hit_test(self.mouse_position());
+        // Hover listeners heard a move over these very hitboxes since the frame was drawn.
+        let same = self.hover_settled && self.mouse_hit_test == hit_test;
+        self.mouse_hit_test = hit_test;
+        self.hover_settled = false;
+        if event.is::<crate::MouseDownEvent>() {
+            self.press_held = true;
+        } else if event.is::<MouseUpEvent>() {
+            self.press_held = false;
+        }
+        let free_move = event
+            .downcast_ref::<MouseMoveEvent>()
+            .is_some_and(|e| e.pressed_button.is_none())
+            && !self.press_held
+            && self.captured_hitbox.is_none()
+            && self.tooltip_bounds.is_none()
+            && !cx.has_active_drag();
+        let settled = same && free_move;
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         if self.is_inspector_picking(cx) {
@@ -9033,11 +9516,16 @@ impl Window {
         }
 
         let mut mouse_listeners = mem::take(&mut self.rendered_frame.mouse_listeners);
+        let mouse_hears = mem::take(&mut self.rendered_frame.mouse_hears);
+        let kind = Hears::of((*event).type_id());
 
         // Capture phase, events bubble from back to front. Handlers for this phase are used for
         // special purposes, such as detecting events outside of a given Bounds.
-        for listener in &mut mouse_listeners {
-            let listener = listener.as_mut().unwrap();
+        for (at, hears) in mouse_hears.iter().enumerate() {
+            if !hears.hears(kind, settled) {
+                continue;
+            }
+            let listener = mouse_listeners[at].as_mut().unwrap();
             listener(event, DispatchPhase::Capture, self, cx);
             if !cx.propagate_event {
                 break;
@@ -9046,8 +9534,11 @@ impl Window {
 
         // Bubble phase, where most normal handlers do their work.
         if cx.propagate_event {
-            for listener in mouse_listeners.iter_mut().rev() {
-                let listener = listener.as_mut().unwrap();
+            for (at, hears) in mouse_hears.iter().enumerate().rev() {
+                if !hears.hears(kind, settled) {
+                    continue;
+                }
+                let listener = mouse_listeners[at].as_mut().unwrap();
                 listener(event, DispatchPhase::Bubble, self, cx);
                 if !cx.propagate_event {
                     break;
@@ -9056,6 +9547,17 @@ impl Window {
         }
 
         self.rendered_frame.mouse_listeners = mouse_listeners;
+        self.rendered_frame.mouse_hears = mouse_hears;
+        // Stopped short, some of them never heard this one.
+        self.hover_settled = free_move && cx.propagate_event && !cx.has_active_drag();
+        self.idle_moves = if settled && self.hover_settled { self.idle_moves + 1 } else { 0 };
+        // A few in a row: one passing through on its way elsewhere is not worth asking for.
+        if self.idle_moves == 8 {
+            self.idle_moves = 0;
+            if !self.quiet_refused && !self.invalidator.is_dirty() {
+                self.quiet_pointer(cx);
+            }
+        }
 
         // A wheel turned over a one-axis scroller no scroller along that axis took moves it
         // along its own.
@@ -13751,6 +14253,28 @@ pub fn keyed_volatile() {
 }
 
 thread_local! {
+    static KEYED_FOR: Cell<Option<Duration>> = const { Cell::new(None) };
+}
+
+/// The keyed subtree being built shows something the clock changes (a "2m ago") that holds for
+/// `time`: it replays until then, and its view is drawn again when it is due.
+pub fn keyed_for(time: Duration) {
+    KEYED_FOR.with(|k| k.set(Some(k.get().map_or(time, |t| t.min(time)))));
+}
+
+/// Runs `f`, returning how long what it drew holds: [`keyed_for`]. What is drawn around it holds
+/// no longer.
+pub(crate) fn holding<R>(f: impl FnOnce() -> R) -> (R, Option<Duration>) {
+    let around = KEYED_FOR.with(|k| k.take());
+    let result = f();
+    let inside = KEYED_FOR.with(|k| k.replace(around));
+    if let Some(time) = inside {
+        keyed_for(time);
+    }
+    (result, inside)
+}
+
+thread_local! {
     static DRAWING_VIEW: Cell<Option<EntityId>> = const { Cell::new(None) };
 }
 
@@ -13997,6 +14521,37 @@ pub mod redraw_census {
         static ASKED: RefCell<[Vec<(&'static str, &'static Location<'static>)>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
     }
 
+    /// What kept the windows drawing since the last [`kept_take`], counted in every build.
+    #[derive(Default)]
+    struct Kept {
+        presents: u32,
+        /// Seconds that had a present: the GPU driver holds its pool through each.
+        seconds: u32,
+        last: Option<Instant>,
+        causes: FxHashMap<(&'static str, usize), (u32, &'static Location<'static>)>,
+    }
+
+    thread_local! {
+        static KEPT: RefCell<Kept> = RefCell::new(Kept::default());
+    }
+
+    /// Presents since the last call, the seconds they fell in, and the `most` that asked for
+    /// frames most often. Counts and source locations only.
+    pub fn kept_take(most: usize) -> String {
+        let kept = KEPT.take();
+        let mut causes: Vec<_> = kept.causes.into_iter().map(|((cause, _), (n, at))| (n, cause, at)).collect();
+        causes.sort_unstable_by_key(|c| std::cmp::Reverse(c.0));
+        let causes: Vec<String> = causes
+            .iter()
+            .take(most)
+            .map(|(n, cause, at)| {
+                let file = at.file().rsplit(['/', '\\']).next().unwrap_or_default();
+                format!("{cause} {file}:{} x{n}", at.line())
+            })
+            .collect();
+        format!("{} presents in {} s: {}", kept.presents, kept.seconds, if causes.is_empty() { "none".into() } else { causes.join(", ") })
+    }
+
     /// A draw begins: what was asked for so far caused it.
     pub(crate) fn frame_begins() {
         if super::draw_stats::frame_log() {
@@ -14020,6 +14575,8 @@ pub mod redraw_census {
         if super::draw_stats::frame_log() {
             ASKED.with_borrow_mut(|[next, _]| next.push((cause, at)));
         }
+        super::hitch::asked(cause, at);
+        KEPT.with_borrow_mut(|k| k.causes.entry((cause, at as *const _ as usize)).or_insert((0, at)).0 += 1);
         if !on() {
             return;
         }
@@ -14041,6 +14598,14 @@ pub mod redraw_census {
     }
 
     pub(crate) fn presented() {
+        KEPT.with_borrow_mut(|k| {
+            k.presents += 1;
+            let now = Instant::now();
+            if k.last.is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1)) {
+                k.last = Some(now);
+                k.seconds += 1;
+            }
+        });
         if on() {
             TALLY.with(|t| t.borrow_mut().presents += 1);
         }
@@ -14214,6 +14779,11 @@ pub mod hitch {
         /// Over-budget frames whose prepaint was mostly one view's own (children excluded):
         /// that view, how many frames, its summed and longest own time, and keyed rows built.
         views: FxHashMap<&'static str, (u32, Duration, Duration, u64, Duration, Duration)>,
+        /// Keyed rows built, by why their last drawing wouldn't do.
+        keyed: FxHashMap<&'static str, u32>,
+        /// What asked for frames.
+        asked: FxHashMap<(&'static str, &'static Location<'static>), u32>,
+        events: FxHashMap<String, u32>,
         since: Option<Instant>,
     }
 
@@ -14283,6 +14853,25 @@ pub mod hitch {
         VIEWS.with(|v| v.borrow_mut().keyed_built += 1);
     }
 
+    /// A keyed subtree was built rather than replayed, in any frame.
+    pub(crate) fn keyed_why(why: &'static str) {
+        TALLY.with(|t| *t.borrow_mut().keyed.entry(why).or_default() += 1);
+    }
+
+    /// The app's event `name` redraws the whole window.
+    pub fn redrew_all(name: &str) {
+        if on() {
+            TALLY.with(|t| *t.borrow_mut().events.entry(name.to_string()).or_default() += 1);
+        }
+    }
+
+    /// A draw or a present was asked for: what kind, and where.
+    pub(crate) fn asked(cause: &'static str, at: &'static Location<'static>) {
+        if on() {
+            TALLY.with(|t| *t.borrow_mut().asked.entry((cause, at)).or_default() += 1);
+        }
+    }
+
     thread_local! {
         static FRAME: RefCell<Option<(Instant, [Duration; PARTS])>> = const { RefCell::new(None) };
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
@@ -14305,6 +14894,15 @@ pub mod hitch {
                 self.worst_frame = o.worst_frame;
             }
             self.fresh.merge(&o.fresh);
+            for (why, n) in &o.keyed {
+                *self.keyed.entry(*why).or_default() += n;
+            }
+            for (what, n) in &o.asked {
+                *self.asked.entry(*what).or_default() += n;
+            }
+            for (name, n) in &o.events {
+                *self.events.entry(name.clone()).or_default() += n;
+            }
             for (at, (n, worst)) in &o.tasks {
                 let e = self.tasks.entry(*at).or_default();
                 e.0 += n;
@@ -14387,6 +14985,24 @@ pub mod hitch {
                     })
                     .collect();
                 out.push(format!("hitch census frames over {over} ms by own prepaint: {}", views.join("; ")));
+            }
+            if !t.keyed.is_empty() {
+                let mut why: Vec<_> = t.keyed.iter().collect();
+                why.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let why: Vec<String> = why.iter().map(|(why, n)| format!("{why} {n}")).collect();
+                out.push(format!("hitch census rows built, all frames: {}", why.join(", ")));
+            }
+            if !t.asked.is_empty() {
+                let mut asked: Vec<_> = t.asked.iter().collect();
+                asked.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let asked: Vec<String> = asked.iter().take(12).map(|((what, at), n)| format!("{what} {}:{} {n}", at.file(), at.line())).collect();
+                out.push(format!("hitch census frames asked for by: {}", asked.join("; ")));
+            }
+            if !t.events.is_empty() {
+                let mut events: Vec<_> = t.events.iter().collect();
+                events.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let events: Vec<String> = events.iter().take(12).map(|(name, n)| format!("{name} {n}")).collect();
+                out.push(format!("hitch census events that redrew the whole window: {}", events.join(", ")));
             }
             if !t.holds.is_empty() {
                 let mut holds: Vec<_> = t.holds.iter().collect();

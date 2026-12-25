@@ -10,6 +10,7 @@ dialog-close = Chiudi
 dialog-open = Apri
 dialog-rename = Rinomina
 dialog-save = Salva
+dialog-shift-skip = Suggerimento: tieni premuto Maiusc mentre clicchi per saltare questa conferma.
 
 ## La barra del titolo della finestra
 
@@ -21,7 +22,7 @@ help = Aiuto
 
 a11y-web-enable = Attiva il supporto per lo screen reader
 
-backend-stopped = Backend arrestato
+backend-stopped = Il servizio interno si è arrestato
 
 ## Toast dopo una copia negli appunti
 
@@ -108,4 +109,7 @@ community-unnamed = Community
 picker-filter-images = Immagini
 picker-filter-image = Immagine
 picker-filter-audio = File audio
+picker-filter-program = Programmi
 picker-filter-files = File
+select-search = Cerca
+select-no-match = Nessun risultato

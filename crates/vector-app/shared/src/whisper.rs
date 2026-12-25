@@ -48,6 +48,19 @@ impl Drop for ActiveCancel {
     }
 }
 
+/// Gives whisper.cpp's eight-bit matrices on the CPU to our kernels, where this processor has
+/// one. Takes hold on models loaded from then on.
+fn take_cpu_matrices() {
+    unsafe extern "C" {
+        /// Added by our whisper.cpp patches.
+        fn ggml_vector_set_kernels(kernels: *const vector_ai::ggml::Kernels);
+    }
+    if let Some(kernels) = vector_ai::ggml::kernels() {
+        // SAFETY: the table is static and laid out as the patch declares it.
+        unsafe { ggml_vector_set_kernels(kernels) };
+    }
+}
+
 /// whisper-rs hands a callback's state to the trampoline as the closure type itself, which only a
 /// closure with no state survives: this reads its flags from statics.
 fn aborted() -> bool {
@@ -193,15 +206,41 @@ pub const MODELS: [WhisperModel; 2] = [
     WhisperModel { name: "small", display_name: "Best Quality - Moderate", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 244, ram_required: 770, supports_translate: true },
 ];
 
-/// Desktop: stock Whisper Q8_0 models with GPU acceleration (Metal/Vulkan)
+/// Desktop: FUTO ACFT for base and small, which cost a short note only its own length. Their tiny
+/// one hears worse than stock, and none are published above small.
 #[cfg(not(target_os = "android"))]
 pub const MODELS: [WhisperModel; 5] = [
     WhisperModel { name: "tiny", display_name: "Lowest Quality - Fastest", filename: "ggml-tiny-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny-q8_0.bin", acft: false, size: 44, ram_required: 310, supports_translate: false },
-    WhisperModel { name: "base", display_name: "Base Quality - Fast", filename: "ggml-base-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base-q8_0.bin", acft: false, size: 82, ram_required: 360, supports_translate: false },
-    WhisperModel { name: "small", display_name: "Good Quality - Fast", filename: "ggml-small-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small-q8_0.bin", acft: false, size: 264, ram_required: 620, supports_translate: true },
+    WhisperModel { name: "base", display_name: "Base Quality - Fast", filename: "base_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/base_acft_q8_0.bin", acft: true, size: 82, ram_required: 360, supports_translate: false },
+    WhisperModel { name: "small", display_name: "Good Quality - Fast", filename: "small_acft_q8_0.bin", url: "https://voiceinput.futo.org/VoiceInput/small_acft_q8_0.bin", acft: true, size: 264, ram_required: 620, supports_translate: true },
     WhisperModel { name: "medium", display_name: "High Quality - Moderate", filename: "ggml-medium-q8_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-medium-q8_0.bin", acft: false, size: 823, ram_required: 1320, supports_translate: true },
     WhisperModel { name: "large-v3", display_name: "Highest Quality - Slowest", filename: "ggml-large-v3-q5_0.bin", url: "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin", acft: false, size: 1080, ram_required: 2400, supports_translate: true },
 ];
+
+/// The stock file desktop downloaded before its ACFT one, still used where it is all there is.
+fn stock_filename(model: &WhisperModel) -> Option<&'static str> {
+    match model.filename {
+        _ if cfg!(target_os = "android") => None,
+        "base_acft_q8_0.bin" => Some("ggml-base-q8_0.bin"),
+        "small_acft_q8_0.bin" => Some("ggml-small-q8_0.bin"),
+        _ => None,
+    }
+}
+
+/// Where the model is, or is to be downloaded to.
+fn model_file(dir: &std::path::Path, model: &WhisperModel) -> std::path::PathBuf {
+    let present = |path: &std::path::Path| path.exists() || aligned::usable(path).is_some();
+    let path = dir.join(model.filename);
+    match stock_filename(model).map(|name| dir.join(name)) {
+        Some(stock) if !present(&path) && present(&stock) => stock,
+        _ => path,
+    }
+}
+
+/// Whether the encoder's context may be cut to the audio's length: only ACFT weights take it.
+fn is_acft(path: &str) -> bool {
+    std::path::Path::new(path).file_name().and_then(|n| n.to_str()).is_some_and(|n| n.contains("_acft_"))
+}
 
 /// Threads for whisper.cpp. Phones skip their efficiency cluster: ggml splits most work evenly,
 /// so every op waits on the slowest core.
@@ -373,13 +412,14 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     let cache_hit = matches!(cache_guard.as_ref(), Some(cached) if cached.model_path == model_path);
 
     if !cache_hit {
+        take_cpu_matrices();
         // Free the old model first: two resident at once can fail a GPU's allocation.
         *cache_guard = None;
 
         // Different model or first run — create new context
         let mut ctx_params = WhisperContextParameters::default();
         let heads = alignment_heads(model_name);
-        ctx_params.flash_attn(heads.is_none());
+        ctx_params.flash_attn(true);
         if let Some(model_preset) = heads.clone() {
             ctx_params.dtw_parameters(whisper_rs::DtwParameters {
                 mode: whisper_rs::DtwMode::ModelPreset { model_preset },
@@ -407,7 +447,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
                 Err(gpu_err) => {
                     println!("[Whisper] GPU init failed ({}), falling back to CPU", gpu_err);
                     let mut cpu_params = WhisperContextParameters::default();
-                    cpu_params.flash_attn(heads.is_none());
+                    cpu_params.flash_attn(true);
                     if let Some(model_preset) = heads.clone() {
                         cpu_params.dtw_parameters(whisper_rs::DtwParameters {
                             mode: whisper_rs::DtwMode::ModelPreset { model_preset },
@@ -467,7 +507,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     // frames instead of the full 30s window, giving 3-5x speedup on short audio.
     // suppress_blank must be disabled for ACFT — truncated audio_ctx can produce
     // legitimate blanks, and suppressing them causes decoder hallucination loops.
-    if model_def.is_some_and(|m| m.acft) {
+    if is_acft(&model_path) {
         let audio_ctx = std::cmp::min(1500, (audio.len() as f64 / 320.0).ceil() as i32 + 32);
         params.set_audio_ctx(audio_ctx);
         params.set_suppress_blank(false);
@@ -618,7 +658,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
             if audio.len() < 16000 * 5 {
                 retry_params.set_single_segment(true);
             }
-            if model_def.is_some_and(|m| m.acft) {
+            if is_acft(&model_path) {
                 let audio_ctx = std::cmp::min(1500, (audio.len() as f64 / 320.0).ceil() as i32 + 32);
                 retry_params.set_audio_ctx(audio_ctx);
                 retry_params.set_suppress_blank(false);
@@ -720,7 +760,7 @@ pub fn is_model_downloaded<R: Runtime>(handle: &AppHandle<R>, model_name: &str) 
         Ok(dir) => dir,
         Err(_) => return false,
     };
-    let path = models_dir.join(model.filename);
+    let path = model_file(&models_dir, model);
     path.exists() || aligned::usable(&path).is_some()
 }
 
@@ -751,7 +791,7 @@ pub async fn delete_whisper_model<R: Runtime>(handle: AppHandle<R>, model_name: 
         Ok(dir) => dir,
         Err(_) => return false,
     };
-    let model_path = models_dir.join(model.filename);
+    let model_path = model_file(&models_dir, model);
     let aligned_path = aligned::path_for(&model_path);
     {
         let mut cache = WHISPER_CTX_CACHE.lock().unwrap_or_else(|e| e.into_inner());
@@ -826,8 +866,8 @@ pub async fn download_whisper_model<R: Runtime>(handle: &AppHandle<R>, model_nam
     let models_dir = models_dir(handle)?;
     std::fs::create_dir_all(&models_dir)?;
 
+    let model_path = model_file(&models_dir, model_def);
     let model_filename = model_def.filename;
-    let model_path = models_dir.join(model_filename);
 
     if !model_path.exists() {
         if let Some(p) = aligned::usable(&model_path) {

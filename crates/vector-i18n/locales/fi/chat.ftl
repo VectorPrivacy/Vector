@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Vectorin brittienglanti, ainoa sovellukseen sisäänrakennettu kieli. Kaikki muut kielet
 ### peilaavat näitä tiedostoja.
 
@@ -8,31 +9,31 @@ day-yesterday = Eilen
 
 ## Kirjoittaminen
 
-typing-dm = Kirjoittaa...
+typing-dm = Kirjoittaa…
 
 typing-group = { $count ->
-    [1] { $first } kirjoittaa...
-    [2] { $first } ja { $second } kirjoittavat...
-    [3] { $first }, { $second } ja { $third } kirjoittavat...
-   *[other] Useat ihmiset kirjoittavat...
+    [1] { $first } kirjoittaa…
+    [2] { $first } ja { $second } kirjoittavat…
+    [3] { $first }, { $second } ja { $third } kirjoittavat…
+   *[other] Useampi henkilö kirjoittaa…
 }
 
 typing-strip = { $count ->
     [1] <b>{ $first }</b> kirjoittaa
     [2] <b>{ $first }</b> ja <b>{ $second }</b> kirjoittavat
     [3] <b>{ $first }</b>, <b>{ $second }</b> ja <b>{ $third }</b> kirjoittavat
-   *[other] Useat ihmiset kirjoittavat
+   *[other] Useampi henkilö kirjoittaa
 }
 
 ## Tiivistetyt viestit, ne paljastavassa painikkeessa
 
-hidden-blocked = Estetty viesti
-hidden-unauthorized = Luvaton julkaisija
-hidden-no-send = Julkaistu paikassa, jossa ei voi lähettää
+hidden-blocked = Viesti estetyltä käyttäjältä
+hidden-unauthorized = Kirjoittajalla ei ole oikeuksia
+hidden-no-send = Lähetetty ilman kirjoitusoikeutta
 hidden-timed-out = Lähetetty jäähyn aikana
 hidden-blocked-run = { $count ->
-    [one] { $count } estetty viesti
-   *[other] { $count } estettyä viestiä
+    [one] { $count } viesti estetyltä käyttäjältä
+   *[other] { $count } viestiä estetyiltä käyttäjiltä
 }
 hidden-hide = { $what } · Piilota
 
@@ -44,38 +45,46 @@ system-joined-via = <b>{ $name }</b> liittyi linkillä { $link }
 system-removed = <b>{ $name }</b> poistettiin
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> vaihtoi taustakuvan
-   *[other] <b>{ $name }</b> vaihtoi taustakuvan { $count } kertaa
+   *[other] <b>{ $name }</b> vaihtoi taustakuvaa { $count } kertaa
 }
 system-wallpaper-removed = { $count ->
     [one] <b>{ $name }</b> poisti taustakuvan
    *[other] <b>{ $name }</b> poisti taustakuvan { $count } kertaa
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> muokkasi kiinnityksiä
-   *[other] <b>{ $name }</b> muokkasi kiinnityksiä { $count } kertaa
+    [one] <b>{ $name }</b> muutti kiinnityksiä
+   *[other] <b>{ $name }</b> muutti kiinnityksiä { $count } kertaa
+}
+system-hide-title = { $count ->
+    [one] Piilotetaanko järjestelmäviesti?
+   *[other] Piilotetaanko { $count } järjestelmäviestiä?
+}
+system-hide-text = { $count ->
+    [one] Järjestelmäviesti piilotetaan pysyvästi kaikilta yhteisön jäseniltä. Tätä ei voi perua.
+   *[other] Järjestelmäviestit piilotetaan pysyvästi kaikilta yhteisön jäseniltä. Tätä ei voi perua.
 }
 system-timer-set = <b>{ $name }</b> asetti itsetuhoajastimen: { $duration }
 system-timer-off = <b>{ $name }</b> poisti itsetuhoajastimen käytöstä
-system-via-tip = Kutsulinkin tekijä: { $name }
+system-via-tip = kutsulinkki käyttäjältä { $name }
 
 ## Miksi viestikenttä ei voi lähettää, näytetään sen täytetekstinä
 
-compose-lock-blocked = Poista esto lähettääksesi viestejä
-compose-lock-dissolved = Tämä yhteisö on purettu.
-compose-lock-no-permission = Et voi lähettää viestejä tällä kanavalla
-compose-lock-key-pending = Avaimesi julkaisemiseen täällä on tulossa
-compose-lock-timed-out = Olet jäähyllä { $until } asti
+compose-lock-blocked = Jos haluat lähettää viestejä, poista ensin esto
+compose-lock-dissolved = Yhteisö on lakkautettu.
+compose-lock-no-permission = Et voi lähettää viestejä tälle kanavalle
+compose-lock-key-pending = Kanavan kirjoitusavaimesi on vielä matkalla
+compose-lock-timed-out = Olet jäähyllä. Jäähy päättyy { $until }
 
 ## Mikä päättää aikajanan
 
-chat-end-blocked = Estetty: et saa uusia viestejä häneltä
-chat-end-dissolved = Omistaja on purkanut tämän yhteisön.
-chat-end-dissolved-named = Omistaja on purkanut yhteisön { $name }.
+chat-end-blocked = Estetty: et saa häneltä enää viestejä
+chat-end-dissolved = Omistaja on lakkauttanut tämän yhteisön.
+chat-end-dissolved-named = Omistaja on lakkauttanut yhteisön { $name }.
 
 ## Keskustelun taustakuva
 
 wallpaper-remove-title = Poistetaanko taustakuva?
-wallpaper-remove-text = Tämä poistaa taustakuvan ja palauttaa oletusteeman. Muutos synkronoituu yhteystietoosi ja muille laitteillesi.
+wallpaper-remove-text = Taustakuva poistetaan ja oletusteema palautetaan. Muutos näkyy myös keskustelukumppanillasi ja muilla laitteillasi.
 wallpaper-uploading = Lähetetään…
 wallpaper-uploading-percent = Lähetetään… { $percent } %
 
@@ -87,43 +96,45 @@ block-user-text = Haluatko varmasti estää tämän käyttäjän? Et enää saa 
 ## Ponnahdusikkunan otsikot, kun ilmoitusasetusta ei voitu tallentaa
 
 chat-notify-failed = Ilmoitusasetukset
-chat-mute-failed = Mykistys
+chat-mute-failed = Mykistä
 
 ## Hyppääminen ensimmäiseen lukemattomaan viestiin
 
 unread-jump-syncing = Synkronoidaan…
 unread-jump-syncing-percent = Synkronoidaan… { $percent } %
-unread-jump-unreachable = Ensimmäiseen lukemattomaan viestiin ei saatu yhteyttä.
+unread-jump-unreachable = Ensimmäistä lukematonta viestiä ei löytynyt.
 
 ## Mukautettu emoji, joka ei latautunut, sitä napsautettaessa
 
 emoji-unavailable-title = Emoji ei ole saatavilla
-emoji-unavailable-text = Tätä emojia ei voitu ladata (isäntä voi olla pois verkosta tai tiedosto on poistettu).
-emoji-unavailable-why = Tätä emojia ei voitu ladata ({ $why }).
+emoji-unavailable-text = Emojia ei voitu ladata (palvelin voi olla poissa verkosta tai tiedosto on poistettu).
+emoji-unavailable-why = Emojia ei voitu ladata ({ $why }).
 
 ## Estäminen ja eston poisto: ilmoitus valmistumisen jälkeen
 
 block-user-done = Käyttäjä estetty
 unblock-user-done = Käyttäjän esto poistettu
 unblock-user-title = Poista käyttäjän esto
-unblock-user-text = Haluatko varmasti poistaa eston: { $name }?
-request-accept-failed = Hyväksyminen epäonnistui
+unblock-user-text = Poistetaanko käyttäjän { $name } esto?
+request-accept-failed = Hyväksyminen ei onnistunut
 wallpaper-remove-failed = Taustakuvaa ei poistettu
-wallpaper-processing = Käsitellään kuvaa...
+self-destruct-share-failed = Itsetuhoajastinta ei muutettu
+self-destruct-unshared = Uusin viesti käyttäjältä { $name } ei ole katoava. Hänen sovelluksensa ei ehkä vielä tue ajastimen jakamista.
+wallpaper-processing = Käsitellään kuvaa…
 wallpaper-bad-image = Tuota kuvaa ei voitu käyttää
 wallpaper-edit-mode = Muokkaustila on käytössä.
-wallpaper-static-title = Vain staattiset taustakuvat
-wallpaper-static-text = Vectorin taustakuvat eivät animoidu. Otimme kuvasi ensimmäisen ruudun käyttöön sen sijaan.
+wallpaper-static-title = Taustakuva ei liiku
+wallpaper-static-text = Vectorin taustakuvissa ei näy animaatioita, joten otimme käyttöön kuvasi ensimmäisen ruudun.
 wallpaper-hidden-title = Taustakuva
-wallpaper-hidden-text = Taustakuvasi on asetettu. Jos haluat nähdä sen, ota käyttöön <b>Asetukset → Näyttö → Taustakuva</b>.
+wallpaper-hidden-text = Taustakuva on asetettu. Saat sen näkyviin ottamalla käyttöön asetuksen <b>Asetukset → Näyttö → Taustakuva</b>.
 wallpaper-not-sent = Taustakuvaa ei lähetetty
 
 ## Keskustelun otsikko
 
 chat-notes = Muistiinpanot
-chat-notes-subtitle = Salatut muistiinpanot itsellesi
+chat-notes-subtitle = Salatut muistiinpanot itselle
 chat-call = Soita
-chat-options = Keskusteluasetukset
+chat-options = Keskustelun asetukset
 chat-menu-self-destruct = Itsetuhoajastin
 chat-menu-auto-translate = Käännä automaattisesti
 chat-menu-edit-channel = Muokkaa kanavaa
@@ -164,31 +175,31 @@ self-destruct-seconds = { $count ->
 chat-timeline = Viestit
 day-divider = <b>{ $day }</b>, { $time }
 history-loading = Ladataan vanhempia viestejä…
-history-failed = Vanhempien viestien lataus ei onnistunut
+history-failed = Vanhempia viestejä ei voitu ladata
 history-retry = Yritä uudelleen
 chat-unread-divider = Uusi
 chat-start-channel-title = Tervetuloa kanavalle #{ $name }
-chat-start-channel = Tämä on kanavan alku.
-chat-start-channel-alone = Tämä on aivan kanavan alku, sano hei! 👋
-chat-start-limited = Tämä on historiasi alku.
-chat-start-notes = Tämä on muistiinpanojesi alku.
-chat-start-dm = Tämä on keskustelusi alku.
-unread-jump-lots = Paljon lukematonta historiaa: jatketaanko latausta?
+chat-start-channel = Kanava alkaa tästä.
+chat-start-channel-alone = Tästä kanava alkaa, sano moi! 👋
+chat-start-limited = Historiasi alkaa tästä.
+chat-start-notes = Muistiinpanosi alkavat tästä.
+chat-start-dm = Keskustelunne alkaa tästä.
+unread-jump-lots = Lukematonta on paljon. Jatketaanko lataamista?
 unread-jump-count = { NUMBER($count) }+ uutta viestiä
 
 ## Viestipyyntö viestikentän yläpuolella
 
 request-title = Viestipyyntö
-request-load-pictures = Hyväksy ladataksesi median ja profiilin
-request-load = Hyväksy ladataksesi median
+request-load-pictures = Hyväksy, niin näet median ja profiilin
+request-load = Hyväksy, niin näet median
 request-block = Estä
 request-accept = Hyväksy
 emoji-why-cancelled = Peruttu
 emoji-why-not-found = Ei löytynyt
 emoji-why-invalid = Virheellinen kuva
 emoji-why-too-large = Kuva on liian suuri
-emoji-why-no-cache = Ei välimuistihakemistoa
-emoji-why-bad-url = Virheellinen emojin URL
+emoji-why-no-cache = Välimuistikansiota ei ole
+emoji-why-bad-url = Virheellinen emojin URL-osoite
 emoji-why-integrity = Kuva ei läpäissyt eheystarkistusta
 wallpaper-blur = Sumennus
 wallpaper-brightness = Kirkkaus
@@ -202,14 +213,14 @@ react-by-more = { $count ->
     [one] reagoivat: { $a }, { $b }, { $c } ja { $count } muu
    *[other] reagoivat: { $a }, { $b }, { $c } ja { $count } muuta
 }
-react-details = Lisätietoja hiiren oikealla painikkeella
+react-details = Lisätietoja hiiren kakkospainikkeella
 
 ## Painike takaisin uusimpaan viestiin
 
-jump-present = Hyppää nykyhetkeen
+jump-present = Siirry uusimpiin
 jump-new = { $count ->
     [one] { $count } uusi viesti
    *[other] { $count } uutta viestiä
 }
 jump-new-many = 99+ uutta viestiä
-share-choose-chat = Valitse keskustelu, johon välitetään
+share-choose-chat = Valitse keskustelu, johon viesti välitetään

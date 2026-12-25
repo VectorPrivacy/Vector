@@ -4,7 +4,7 @@ account-unnamed = Névtelen
 
 account-add = Profil hozzáadása
 
-account-max = Elérted a fiókok maximumát
+account-max = Nem adhatsz hozzá több fiókot
 
 account-logout-failed = A kijelentkezés nem sikerült
 
@@ -12,18 +12,18 @@ account-delete-failed = A törlés nem sikerült
 
 account-switch-failed = A váltás nem sikerült
 
-account-delete-streamer = Másik fiók törléséhez kapcsold ki a Streamer módot.
+account-delete-streamer = Másik fiók törléséhez kapcsold ki a streamer módot.
 
 account-this = Ez a fiók
 
 account-remove-title = Eltávolítod a profilt?
 
-account-remove-text = { $name } véglegesen törlődik erről az eszközről a Vectorban tárolt fájljaival együtt. Ha később vissza szeretnéd állítani, győződj meg róla, hogy megvan a mentett seed phrase vagy nsec, és told biztonságba a megtartani kívánt fájlokat.
+account-remove-text = { $name } véglegesen törlődik erről az eszközről, a Vectorban tárolt fájljaival együtt. Ha később vissza szeretnéd állítani, ellenőrizd, hogy elmentetted-e a helyreállítási kifejezést vagy az nsecet, és mentsd ki a fontos fájljaidat.
 
-account-remove-last = Ez az egyetlen Vector-fiókod ezen az eszközön. Az összes letöltött melléklet is törlődik. A folytatás előtt másold ki a megtartani kívánt fájlokat.
+account-remove-last = Ezen az eszközön ez az egyetlen Vector-fiókod. Az összes letöltött melléklet is törlődik. Előbb mentsd ki azokat a fájlokat, amelyeket meg szeretnél tartani.
 
-account-syncing = A fiókod szinkronizálása folyamatban — próbáld újra egy pillanat múlva
+account-syncing = A fiókod még szinkronizálódik, próbáld újra egy kicsit később
 
 account-sign-out-first = Előbb jelentkezz ki ebből a fiókból
 
-account-changed = A fiók megváltozott. Próbáld újra.
+account-changed = Közben másik fiókra váltottál. Próbáld újra.

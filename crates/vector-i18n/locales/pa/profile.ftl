@@ -1,42 +1,42 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-profile-link-copied = ਪ੍ਰੋਫ਼ਾਈਲ ਲਿੰਕ ਕਾਪੀ ਹੋਇਆ
+profile-link-copied = ਪ੍ਰੋਫ਼ਾਈਲ ਦਾ ਲਿੰਕ ਕਾਪੀ ਹੋ ਗਿਆ
 
-profile-npub-copied = npub ਕਾਪੀ ਹੋਇਆ
+profile-npub-copied = npub ਕਾਪੀ ਹੋ ਗਿਆ
 
-profile-saved = ਪ੍ਰੋਫ਼ਾਈਲ ਸੰਭਾਲੀ ਗਈ
+profile-saved = ਪ੍ਰੋਫ਼ਾਈਲ ਸੇਵ ਹੋ ਗਈ
 
-profile-update-failed = ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਫ਼ੇਲ੍ਹ ਹੋਈ!
+profile-update-failed = ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋ ਸਕੀ!
 
-profile-update-failed-text = ਪ੍ਰੋਫ਼ਾਈਲ ਅੱਪਡੇਟ ਨੈੱਟਵਰਕ ਉੱਤੇ ਪ੍ਰਸਾਰਿਤ ਨਹੀਂ ਹੋ ਸਕੀ।
+profile-update-failed-text = ਪ੍ਰੋਫ਼ਾਈਲ ਦੇ ਬਦਲਾਅ ਨੈੱਟਵਰਕ 'ਤੇ ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ।
 
 profile-pick-banner = ਬੈਨਰ ਤਸਵੀਰ ਚੁਣੋ
 
 profile-pick-avatar = ਪ੍ਰੋਫ਼ਾਈਲ ਤਸਵੀਰ ਚੁਣੋ
 
-profile-unsupported = ਅਸਮਰਥਿਤ ਫ਼ਾਈਲ
+profile-unsupported = ਇਹ ਫ਼ਾਈਲ ਨਹੀਂ ਚੱਲਦੀ
 
 profile-unsupported-text = ਸਿਰਫ਼ PNG, JPEG, GIF ਅਤੇ WebP ਤਸਵੀਰਾਂ ਵਰਤੀਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ।
 
-profile-unreadable = ਤਸਵੀਰ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕਦੀ
+profile-unreadable = ਤਸਵੀਰ ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ
 
-profile-unreadable-text = ਉਹ ਤਸਵੀਰ ਖੋਲ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ।
+profile-unreadable-text = ਉਹ ਤਸਵੀਰ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ।
 
-profile-crop-failed = ਕੱਟਣਾ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+profile-crop-failed = ਕ੍ਰੌਪ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-profile-image-unreadable = ਤਸਵੀਰ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ
+profile-image-unreadable = ਤਸਵੀਰ ਨਹੀਂ ਖੁੱਲ੍ਹ ਸਕੀ
 
-profile-banner-upload-failed = ਬੈਨਰ ਅੱਪਲੋਡ ਫ਼ੇਲ੍ਹ ਹੋਇਆ!
+profile-banner-upload-failed = ਬੈਨਰ ਅੱਪਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ!
 
-profile-avatar-upload-failed = ਅਵਤਾਰ ਅੱਪਲੋਡ ਫ਼ੇਲ੍ਹ ਹੋਇਆ!
+profile-avatar-upload-failed = ਪ੍ਰੋਫ਼ਾਈਲ ਤਸਵੀਰ ਅੱਪਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ!
 
-profile-nickname = ਉਪਨਾਮ
+profile-nickname = ਨਿੱਕਨੇਮ
 
-profile-nickname-title = ਉਪਨਾਮ ਚੁਣੋ
+profile-nickname-title = ਨਿੱਕਨੇਮ ਚੁਣੋ
 
-profile-nickname-long-title = ਓਹੋ ਓਹੋ!
+profile-nickname-long-title = ਓਏ ਹੋਏ!
 
-profile-nickname-long-text = { $count } ਅੱਖਰਾਂ ਦਾ ਉਪਨਾਮ ਤਾਂ ਬਹੁਤ ਜ਼ਿਆਦਾ ਹੈ!
+profile-nickname-long-text = { $count } ਅੱਖਰਾਂ ਦਾ ਨਿੱਕਨੇਮ ਤਾਂ ਕੁਝ ਜ਼ਿਆਦਾ ਹੀ ਹੋ ਗਿਆ!
 
 profile-status-title = ਸਟੇਟਸ
 
@@ -44,19 +44,19 @@ profile-status-placeholder = ਕੀ ਚੱਲ ਰਿਹਾ ਹੈ?
 
 profile-status-none = ਕੋਈ ਸਟੇਟਸ ਨਹੀਂ
 
-profile-status-clear = ਸਟੇਟਸ ਸਾਫ਼ ਕਰੋ
+profile-status-clear = ਸਟੇਟਸ ਹਟਾਓ
 
-profile-status-failed = ਸਟੇਟਸ ਅੱਪਡੇਟ ਫ਼ੇਲ੍ਹ ਹੋਈ!
+profile-status-failed = ਸਟੇਟਸ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋ ਸਕਿਆ!
 
-profile-status-failed-text = ਸਟੇਟਸ ਅੱਪਡੇਟ ਨੈੱਟਵਰਕ ਉੱਤੇ ਪ੍ਰਸਾਰਿਤ ਨਹੀਂ ਹੋ ਸਕੀ।
+profile-status-failed-text = ਸਟੇਟਸ ਦਾ ਬਦਲਾਅ ਨੈੱਟਵਰਕ 'ਤੇ ਨਹੀਂ ਭੇਜਿਆ ਜਾ ਸਕਿਆ।
 
-profile-username = ਵਰਤੋਂਕਾਰ ਨਾਮ
+profile-username = ਯੂਜ਼ਰਨੇਮ
 
-profile-bio = ਜਾਣ-ਪਛਾਣ
+profile-bio = ਮੇਰੇ ਬਾਰੇ
 
 profile-set-status = ਸਟੇਟਸ ਲਗਾਓ
 
-profile-anonymous = ਅਗਿਆਤ
+profile-anonymous = ਬੇਨਾਮ
 
 profile-mine = ਮੇਰੀ ਪ੍ਰੋਫ਼ਾਈਲ
 
@@ -72,7 +72,7 @@ profile-block = ਬਲੌਕ ਕਰੋ
 
 profile-unblock = ਅਣਬਲੌਕ ਕਰੋ
 
-profile-message = ਸੁਨੇਹਾ
+profile-message = ਮੈਸੇਜ ਭੇਜੋ
 
 profile-mute = ਮਿਊਟ ਕਰੋ
 
@@ -80,28 +80,28 @@ profile-unmute = ਅਣਮਿਊਟ ਕਰੋ
 
 profile-no-description = ਹਾਲੇ ਕੋਈ ਵੇਰਵਾ ਨਹੀਂ
 
-profile-my-npub = ਮੇਰੀ nPub ਕੁੰਜੀ
+profile-my-npub = ਮੇਰੀ npub ਕੀ
 
-profile-npub = nPub ਕੁੰਜੀ
+profile-npub = npub ਕੀ
 
 profile-copy-npub = npub ਕਾਪੀ ਕਰੋ
 
-profile-edit-exit = ਬਾਹਰ ਜਾਓ
+profile-edit-exit = ਬੰਦ ਕਰੋ
 
-profile-edit-unsaved = ਅਣਸੰਭਾਲੇ ਬਦਲਾਅ ਕੀਤੇ ਗਏ ਹਨ
+profile-edit-unsaved = ਕੁਝ ਬਦਲਾਅ ਸੇਵ ਨਹੀਂ ਹੋਏ
 
 profile-edit-on = ਸੋਧ ਮੋਡ ਚਾਲੂ ਹੈ
 
-profile-edit-save = ਸੰਭਾਲੋ
+profile-edit-save = ਸੇਵ ਕਰੋ
 
 profile-remove-banner = ਬੈਨਰ ਹਟਾਓ
 
 profile-image-load-failed = ਤਸਵੀਰ ਡਿਸਕ ਤੋਂ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ
 
-profile-image-type = ਅਵਤਾਰ ਲਈ ਇਸ ਫ਼ਾਈਲ ਕਿਸਮ ਦੀ ਇਜਾਜ਼ਤ ਨਹੀਂ ਹੈ (ਸਿਰਫ਼ ਤਸਵੀਰਾਂ ਦੀ ਆਗਿਆ ਹੈ)
+profile-image-type = ਪ੍ਰੋਫ਼ਾਈਲ ਤਸਵੀਰ ਲਈ ਇਹ ਫ਼ਾਈਲ ਨਹੀਂ ਵਰਤੀ ਜਾ ਸਕਦੀ (ਸਿਰਫ਼ ਤਸਵੀਰਾਂ ਚੱਲਦੀਆਂ ਹਨ)
 
 profile-not-connected = ਕਨੈਕਟ ਨਹੀਂ ਹੈ
 
-profile-signer-unavailable = ਸਾਈਨਰ ਉਪਲਬਧ ਨਹੀਂ: { $error }
+profile-signer-unavailable = ਸਾਈਨਰ ਨਾਲ ਸੰਪਰਕ ਨਹੀਂ ਹੋ ਸਕਿਆ: { $error }
 
-profile-broadcast-failed = ਅੱਪਡੇਟ ਨੈੱਟਵਰਕ ਉੱਤੇ ਪ੍ਰਸਾਰਿਤ ਨਹੀਂ ਹੋ ਸਕੀ।
+profile-broadcast-failed = ਬਦਲਾਅ ਨੈੱਟਵਰਕ 'ਤੇ ਨਹੀਂ ਭੇਜੇ ਜਾ ਸਕੇ।

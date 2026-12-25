@@ -1,65 +1,65 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
 transfer-approve-title = تأیید انتقال
-transfer-approve-pin = برای ارسال این حساب به دستگاه جدید، PIN خود را وارد کنید.
-transfer-approve-password = برای ارسال این حساب به دستگاه جدید، گذرواژه خود را وارد کنید.
+transfer-approve-pin = برای فرستادن این حساب به دستگاه جدید، PIN را بزنید.
+transfer-approve-password = برای فرستادن این حساب به دستگاه جدید، رمز عبور را بنویسید.
 
-transfer-title-match = عدد را بررسی کنید
+transfer-title-match = عدد را مقایسه کنید
 transfer-title-approve = ورود در دستگاه جدید؟
 transfer-title-finishing = در حال ورود
-transfer-title-sent = ارسال شد
-transfer-title-done = همه‌چیز آماده است
-transfer-title-stopped = انتقال متوقف شد
-transfer-title-send = ورود با دستگاه دیگر
+transfer-title-sent = فرستاده شد
+transfer-title-done = همه چیز آماده است
+transfer-title-stopped = انتقال قطع شد
+transfer-title-send = ورود در دستگاه دیگر
 transfer-title-receive = ورود با دستگاه دیگر
 
-transfer-pick-lead = در دستگاهی که واردش شده‌اید، تنظیمات را باز کنید و «ورود با دستگاه دیگر» را بزنید. سپس کد QR نمایش‌داده‌شده را اسکن کنید.
+transfer-pick-lead = در دستگاهی که حسابتان در آن باز است، تنظیمات را باز کنید و «ورود در دستگاه دیگر» را بزنید. بعد کد QR را اسکن کنید.
 transfer-scan = اسکن کد QR
-transfer-text-instead = استفاده از کد متنی
-transfer-scan-other-instead = اسکن دستگاه دیگر
-transfer-scan-instead = اسکن
+transfer-text-instead = به‌جایش کد متنی
+transfer-scan-other-instead = به‌جایش اسکن دستگاه دیگر
+transfer-scan-instead = به‌جایش اسکن
 
-transfer-unnamed = حساب بدون نام
-transfer-code-lead-send = در دستگاه جدید، «ورود» و سپس «ورود با دستگاه دیگر» را بزنید و این را اسکن یا کد را تایپ کنید.
-transfer-code-lead-receive = در دستگاهی که واردش شده‌اید، تنظیمات را باز کنید و «ورود با دستگاه دیگر» را بزنید، سپس این را اسکن یا کد را تایپ کنید.
+transfer-unnamed = حساب بی‌نام
+transfer-code-lead-send = در دستگاه جدید «ورود» و بعد «ورود با دستگاه دیگر» را بزنید و این را اسکن کنید یا کد را بنویسید.
+transfer-code-lead-receive = در دستگاهی که حسابتان در آن باز است، تنظیمات را باز کنید و «ورود در دستگاه دیگر» را بزنید، بعد این را اسکن کنید یا کد را بنویسید.
 transfer-copy = کپی
 transfer-code-copied = کد کپی شد
-transfer-expires = { $clock } دیگر منقضی می‌شود
-transfer-expired = منقضی شد
-transfer-new-code = دریافت کد جدید
-transfer-type-instead = تایپ کد دستگاه دیگر
+transfer-expires = تا { $clock } دیگر اعتبار دارد
+transfer-expired = اعتبارش تمام شد
+transfer-new-code = کد جدید
+transfer-type-instead = به‌جایش نوشتن کد دستگاه دیگر
 
-transfer-enter-lead = کدی را که در دستگاه دیگرتان نمایش داده شده تایپ کنید. یک عدد و سه کلمه است.
-transfer-connect = اتصال
-transfer-connecting = در حال اتصال…
-transfer-show-instead = نمایش کد در این دستگاه
+transfer-enter-lead = کدی را که دستگاه دیگر نشان می‌دهد بنویسید: یک عدد و سه کلمه.
+transfer-connect = وصل شو
+transfer-connecting = در حال وصل شدن
+transfer-show-instead = به‌جایش نشان دادن کد در این دستگاه
 
-transfer-match-lead = در دستگاه دیگرتان، این عدد را برای تأیید تایپ کنید.
-transfer-signing-in-as = ورود به‌عنوان
-transfer-approve-warning = شما کنترل کامل و دائمی این حساب را به دستگاه دیگری می‌دهید. <b>فقط اگر همین حالا دستگاه خودتان را راه‌اندازی می‌کنید ادامه دهید.</b> Vector هرگز برای تأیید، باز کردن یا پیوستن به چیزی این را نمی‌خواهد.
-transfer-number-label = عدد نمایش‌داده‌شده در دستگاه جدید
+transfer-match-lead = این عدد را در دستگاه دیگرتان بنویسید تا تأیید شود.
+transfer-signing-in-as = ورود با حساب
+transfer-approve-warning = دارید کنترل کامل و همیشگی این حساب را به دستگاه دیگری می‌دهید. <b>فقط اگر خودتان همین الان دارید دستگاه خودتان را راه می‌اندازید ادامه بدهید.</b> Vector هیچ‌وقت برای تأیید، باز کردن قفل یا عضویت چنین چیزی نمی‌خواهد.
+transfer-number-label = عددی که دستگاه جدید نشان می‌دهد
 transfer-approve = تأیید
-transfer-deny = رد
+transfer-deny = رد کردن
 transfer-wrong-number = { $count ->
-    [one] این عدد دستگاه جدید نیست. { $count } تلاش باقی مانده.
-   *[other] این عدد دستگاه جدید نیست. { $count } تلاش باقی مانده.
+    [one] عدد دستگاه جدید این نیست. { $count } بار دیگر می‌توانید امتحان کنید.
+   *[other] عدد دستگاه جدید این نیست. { $count } بار دیگر می‌توانید امتحان کنید.
 }
 
-transfer-sending = در حال ارسال حساب شما…
-transfer-sent-unconfirmed = حساب شما در راه است. برای تکمیل ورود، دستگاه جدید را بررسی کنید.
-transfer-sent = دستگاه جدید شما در حال ورود است. گفتگوها و انجمن‌هایتان خودبه‌خود آنجا همگام می‌شوند.
+transfer-sending = در حال فرستادن حسابتان…
+transfer-sent-unconfirmed = حسابتان در راه است. برای تمام کردن ورود، سراغ دستگاه جدید بروید.
+transfer-sent = دستگاه جدید دارد وارد می‌شود. چت‌ها و انجمن‌هایتان خودشان آنجا همگام می‌شوند.
 transfer-done = تمام
 transfer-signing-in = در حال ورود…
-transfer-try-again = تلاش دوباره
+transfer-try-again = دوباره امتحان کنید
 
-transfer-stopped-early = انتقال پیش از شروع متوقف شد
-transfer-ended = انتقال پایان یافته است
-transfer-stopped = انتقال متوقف شد.
-transfer-arrival-expired = حسابی که رسیده بود منقضی شده است. دوباره شروع کنید.
-transfer-finish-failed = تکمیل ورود ممکن نشد: { $error }
+transfer-stopped-early = انتقال قبل از شروع قطع شد
+transfer-ended = انتقال تمام شده
+transfer-stopped = انتقال قطع شد.
+transfer-arrival-expired = اعتبار حسابی که رسید تمام شده. از اول شروع کنید.
+transfer-finish-failed = ورود تمام نشد: { $error }
 
 transfer-not-waiting = انتقال دیگر منتظر تأیید نیست
-transfer-signer-account = کلید این حساب در برنامه امضاکننده شماست، پس چیزی برای ارسال از اینجا نیست. در دستگاه دیگر با امضاکننده‌تان وارد شوید.
-transfer-sign-in-first = ابتدا وارد شوید
-transfer-account-changed = حساب تغییر کرد، پس چیزی ارسال نشد
-transfer-key-mismatch = کلید ذخیره‌شده این دستگاه با حساب مطابقت ندارد، پس چیزی ارسال نشد
+transfer-signer-account = کلید این حساب در برنامه امضاست، پس از اینجا چیزی برای فرستادن نیست. در دستگاه دیگر هم با برنامه امضا وارد شوید.
+transfer-sign-in-first = اول وارد حساب شوید
+transfer-account-changed = حساب عوض شد، برای همین چیزی فرستاده نشد
+transfer-key-mismatch = کلید این دستگاه مال این حساب نیست، برای همین چیزی فرستاده نشد

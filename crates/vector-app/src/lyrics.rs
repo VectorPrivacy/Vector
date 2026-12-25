@@ -93,6 +93,11 @@ impl Sheet {
         self.held_until = None;
     }
 
+    /// Whether it draws anew each frame: following its song, or sliding open or shut.
+    pub fn moving(&self) -> bool {
+        self.open || self.since.elapsed().as_secs_f32() < SLIDE
+    }
+
     /// One frame: the slide, the glide, and following the sung line. True while moving.
     pub fn tick(&mut self, lyrics: &Lyrics, pos: u64) -> bool {
         let sliding = self.since.elapsed().as_secs_f32() < SLIDE;

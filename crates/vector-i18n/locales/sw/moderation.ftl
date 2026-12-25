@@ -2,88 +2,91 @@
 
 moderation-title = Usimamizi
 moderation-unnamed = Jumuiya
-moderation-epoch = Enzi { $epoch }
+moderation-epoch = Funguo toleo { $epoch }
 moderation-close = Funga
 moderation-tab-members = Wanachama
 moderation-tab-policies = Sera
 moderation-search = Tafuta wanachama...
 
 moderation-ago-unknown = haijulikani
-moderation-ago-seconds = { $count }s
-moderation-ago-minutes = { $count }m
-moderation-ago-hours = { $count }h
-moderation-ago-days = { $count }d
-moderation-ago-years = { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) }y
+moderation-ago-seconds = sek { $count }
+moderation-ago-minutes = dk { $count }
+moderation-ago-hours = saa { $count }
+moderation-ago-days = siku { $count }
+moderation-ago-years = miaka { NUMBER($count, minimumFractionDigits: 1, maximumFractionDigits: 1) }
 
 moderation-raid = { $count ->
-    [one] Shambulio: akaunti { $count } imealamishwa.
-   *[other] Shambulio: akaunti { $count } zimealamishwa.
+    [one] Uvamizi: akaunti { $count } ina shaka.
+   *[other] Uvamizi: akaunti { $count } zina shaka.
 }
-moderation-raid-cohort = { $count } walichapisha “{ $sample }”.
-moderation-raid-burst = { $count } walijiunga ndani ya { $span } kati yao.
-moderation-raid-unticked = Wanaanza bila tiki, kwa hiyo ndio wanaoondolewa.
-moderation-publishing = Inachapisha. Acha hii wazi hadi imalize.
+moderation-raid-cohort = { $count } wameandika “{ $sample }”.
+moderation-raid-burst = { $count } wamejiunga ndani ya { $span }.
+moderation-raid-unticked = Hawa hawana tiki mwanzoni, kwa hiyo ndio wanaoondolewa.
+moderation-publishing = Inatuma. Usifunge hadi imalize.
 
 moderation-stat-members = Wanachama
 moderation-stat-trusted = Wanaoaminika
-moderation-stat-staff = Wafanyakazi
-moderation-stat-flagged = Walioalamishwa
+moderation-stat-staff = Usimamizi
+moderation-stat-flagged = Wenye Shaka
 
 moderation-filter-all = Kila mtu
 moderation-filter-removing = Wanaoondolewa
 moderation-filter-staying = Wanaobaki
-moderation-kept-note = Kila mtu anabaki kwa chaguomsingi. Ondoa tiki kwa mtu ili kumtenga wakati wa mzunguko ujao.
-moderation-no-match = Hakuna wanachama wanaolingana.
-moderation-protected = Analindwa
+moderation-kept-note = Kila mtu anabaki usipogusa kitu. Mtoe mtu tiki ili asiingie tena funguo zikibadilishwa.
+moderation-no-match = Hakuna mwanachama anayelingana.
+moderation-protected = Amelindwa
 moderation-badge-owner = Mmiliki
 moderation-badge-you = Wewe
-moderation-badge-staff = Mfanyakazi
+moderation-badge-staff = Usimamizi
 moderation-badge-regular = Wa kawaida
-moderation-badge-check = Kagua
-moderation-meta-here = yupo <b>{ $age }</b>
+moderation-badge-check = Wa kuangaliwa
+moderation-meta-here = hapa kwa <b>{ $age }</b>
 moderation-meta-age-unknown = muda haujulikani
-moderation-meta-messages = Jumbe: <b>{ $count }</b>
-moderation-meta-distinct = tofauti: <b>{ $count }</b>
+moderation-meta-messages = { $count ->
+    [one] Ujumbe <b>{ $count }</b>
+   *[other] Jumbe <b>{ $count }</b>
+}
+moderation-meta-distinct = tofauti <b>{ $count }</b>
 moderation-meta-via = kupitia { $label }
 
-moderation-staying = wanaobaki: <b>{ $count }</b>
-moderation-removing = wanaoondolewa: <b>{ $count }</b>
-moderation-banlist = orodha ya marufuku { $count }/{ $max }
+moderation-staying = <b>{ $count }</b> wanabaki
+moderation-removing = <b>{ $count }</b> wanaondolewa
+moderation-banlist = marufuku { $count }/{ $max }
 moderation-revoke = { $count ->
     [one] Batilisha mwaliko { $count }
    *[other] Batilisha mialiko { $count }
 }
 moderation-no-invites = Hakuna viungo vya mwaliko
-moderation-remove-rotate = Ondoa { $count } na zungusha
-moderation-rotate = Zungusha funguo
-moderation-ban-rotate-count = Piga marufuku { $count } na zungusha
-moderation-ban-rotate = Piga marufuku na zungusha
+moderation-remove-rotate = Waondoe { $count } na ubadilishe funguo
+moderation-rotate = Badilisha funguo
+moderation-ban-rotate-count = Wapige marufuku { $count } na ubadilishe funguo
+moderation-ban-rotate = Piga marufuku na ubadilishe funguo
 moderation-banlist-full = { $room ->
-    [one] Orodha ya marufuku inashikilia { $max }; nafasi { $room } pekee iko wazi. Zungusha badala yake: haina kikomo.
-   *[other] Orodha ya marufuku inashikilia { $max }; nafasi { $room } pekee ziko wazi. Zungusha badala yake: haina kikomo.
+    [one] Orodha ya marufuku ina nafasi { $max }; imebaki { $room } tu. Badilisha funguo badala yake: hakuna kikomo.
+   *[other] Orodha ya marufuku ina nafasi { $max }; zimebaki { $room } tu. Badilisha funguo badala yake: hakuna kikomo.
 }
 
-moderation-revoke-title = Batilisha kila kiungo cha mwaliko
+moderation-revoke-title = Batilisha viungo vyote vya mwaliko
 moderation-revoke-text = { $count ->
-    [one] Batilisha kiungo cha mwaliko cha umma? Yeyote anayekishikilia hawezi kujiunga tena. Wanachama waliopo hawaathiriki.
-   *[other] Batilisha viungo vyote { $count } vya mwaliko vya umma? Yeyote anayeshikilia kimoja hawezi kujiunga tena. Wanachama waliopo hawaathiriki.
+    [one] Ukibatilishe kiungo cha mwaliko cha umma? Aliye nacho hataweza kujiunga tena. Wanachama waliopo hawaguswi.
+   *[other] Uvibatilishe viungo vyote { $count } vya mwaliko vya umma? Aliye navyo hataweza kujiunga tena. Wanachama waliopo hawaguswi.
 }
-moderation-remove-title = Ondoa wanachama na zungusha
+moderation-remove-title = Ondoa wanachama na ubadilishe funguo
 moderation-remove-text = { $count ->
-    [one] Ondoa mwanachama { $count } kutoka kwenye jumuiya, kisha tengeneza enzi mpya ambayo wanachama { $kept } waliobaki pekee wanaweza kuifuata. Wanaondolewa kwenye orodha ya wanachama ya kila mtu na kupoteza ufikiaji, bila kupigwa marufuku.
-   *[other] Ondoa wanachama { $count } kutoka kwenye jumuiya, kisha tengeneza enzi mpya ambayo wanachama { $kept } waliobaki pekee wanaweza kuifuata. Wanaondolewa kwenye orodha ya wanachama ya kila mtu na kupoteza ufikiaji, bila kupigwa marufuku.
+    [one] Mwanachama { $count } anaondolewa kwenye jumuiya, kisha funguo zinabadilishwa kwa ajili ya { $kept } wanaobaki tu. Anatoweka kwenye orodha ya wanachama ya kila mtu na hawezi kuingia, lakini hapigwi marufuku.
+   *[other] Wanachama { $count } wanaondolewa kwenye jumuiya, kisha funguo zinabadilishwa kwa ajili ya { $kept } wanaobaki tu. Wanatoweka kwenye orodha ya wanachama ya kila mtu na hawawezi kuingia, lakini hawapigwi marufuku.
 }
-moderation-remove-slow = Hii huchapisha uondoaji mmoja kwa kila mwanachama, kwa hiyo kuondoa { $count } kutachukua muda.
-moderation-rotate-title = Zungusha funguo
-moderation-rotate-text = Tengeneza enzi mpya kwa kila aliye kwenye jumuiya sasa. Itumie wakati kiungo cha mwaliko kimevuja lakini wanachama wote ni halisi.
+moderation-remove-slow = Kila mwanachama huondolewa peke yake, kwa hiyo { $count } watachukua muda.
+moderation-rotate-title = Badilisha funguo
+moderation-rotate-text = Tengeneza funguo mpya kwa kila aliye kwenye jumuiya sasa. Tumia hii kiungo cha mwaliko kikivuja lakini wanachama wote ni watu halisi.
 moderation-links-live = { $count ->
-    [one] Kiungo 1 cha mwaliko bado kinatumika. Yeyote anayekishikilia anaweza kujiunga tena mara baada ya hili. Kibatilishe kwanza.
-   *[other] Viungo { $count } vya mwaliko bado vinatumika. Yeyote anayeshikilia kimoja anaweza kujiunga tena mara baada ya hili. Vibatilishe kwanza.
+    [one] Kiungo 1 cha mwaliko bado kinafanya kazi. Aliye nacho anaweza kujiunga tena mara tu baada ya hili. Kibatilishe kwanza.
+   *[other] Viungo { $count } vya mwaliko bado vinafanya kazi. Aliye navyo anaweza kujiunga tena mara tu baada ya hili. Vibatilishe kwanza.
 }
-moderation-ban-title = Piga marufuku na zungusha
+moderation-ban-title = Piga marufuku na ubadilishe funguo
 moderation-ban-text = { $count ->
-    [one] Piga marufuku mwanachama { $count } na zungusha funguo kumzunguka. Anaongezwa kwenye orodha ya marufuku, anavuliwa jukumu lolote, na hawezi kujiunga tena hadi marufuku iondolewe.
-   *[other] Piga marufuku wanachama { $count } na zungusha funguo kuwazunguka. Wanaongezwa kwenye orodha ya marufuku, wanavuliwa jukumu lolote, na hawawezi kujiunga tena hadi marufuku iondolewe.
+    [one] Mwanachama { $count } anapigwa marufuku na funguo zinabadilishwa bila yeye. Anaingia kwenye orodha ya marufuku, anapoteza majukumu yote, na hawezi kujiunga tena hadi marufuku iondolewe.
+   *[other] Wanachama { $count } wanapigwa marufuku na funguo zinabadilishwa bila wao. Wanaingia kwenye orodha ya marufuku, wanapoteza majukumu yote, na hawawezi kujiunga tena hadi marufuku iondolewe.
 }
 
 moderation-revoking = Inabatilisha viungo vya mwaliko…
@@ -91,21 +94,21 @@ moderation-revoked = { $count ->
     [one] Kiungo { $count } cha mwaliko kimebatilishwa
    *[other] Viungo { $count } vya mwaliko vimebatilishwa
 }
-moderation-revoked-some = Vilivyobatilishwa: { $count }, vilivyoshindwa: { $failed }
-moderation-revoke-failed = Haikuweza kubatilisha
-moderation-banning = Inapiga marufuku { $count }…
+moderation-revoked-some = { $count } vimebatilishwa, { $failed } havikubatilishwa
+moderation-revoke-failed = Havikubatilishwa
+moderation-banning = Inawapiga marufuku { $count }…
 moderation-removing-progress = Inaondoa { $done }/{ $total }
-moderation-removing-percent = { $percent }% — acha hii wazi hadi imalize.
-moderation-rotating = Inazungusha funguo…
-moderation-banned = Waliopigwa marufuku: { $count }, funguo zimezungushwa.
-moderation-removed = Walioondolewa: { $count }, funguo zimezungushwa.
-moderation-removed-refused = Walioondolewa: { $count }, funguo zimezungushwa. Waliokataa: { $refused }.
-moderation-rotated = Funguo zimezungushwa.
-moderation-ban-failed = Haikuweza kupiga marufuku
-moderation-ban-unrotated = Marufuku imewekwa, lakini funguo HAZIKUZUNGUSHWA
+moderation-removing-percent = { $percent }%. Usifunge hadi imalize.
+moderation-rotating = Inabadilisha funguo…
+moderation-banned = { $count } wamepigwa marufuku na funguo zimebadilishwa.
+moderation-removed = { $count } wameondolewa na funguo zimebadilishwa.
+moderation-removed-refused = { $count } wameondolewa na funguo zimebadilishwa. { $refused } hawakuweza kuondolewa.
+moderation-rotated = Funguo zimebadilishwa.
+moderation-ban-failed = Imeshindwa kupiga marufuku
+moderation-ban-unrotated = Marufuku imewekwa, lakini funguo HAZIJABADILISHWA
 moderation-ban-unrotated-text = { $count ->
-    [one] Akaunti { $count } imepigwa marufuku na haiwezi kuchapisha. Bado ina ufunguo wa sasa na inaweza KUSOMA hadi mzunguko ufanyike. Tumia Zungusha funguo kukamilisha.
-   *[other] Akaunti { $count } zimepigwa marufuku na haziwezi kuchapisha. Bado zina ufunguo wa sasa na zinaweza KUSOMA hadi mzunguko ufanyike. Tumia Zungusha funguo kukamilisha.
+    [one] Akaunti { $count } imepigwa marufuku na haiwezi kuandika. Bado ina ufunguo wa sasa na inaweza KUSOMA hadi funguo zibadilishwe. Tumia "Badilisha funguo" kumalizia.
+   *[other] Akaunti { $count } zimepigwa marufuku na haziwezi kuandika. Bado zina ufunguo wa sasa na zinaweza KUSOMA hadi funguo zibadilishwe. Tumia "Badilisha funguo" kumalizia.
 }
-moderation-remove-failed = Haikuweza kukamilisha uondoaji
+moderation-remove-failed = Hawakuondolewa wote
 moderation-no-data = Hakuna data ya usimamizi.

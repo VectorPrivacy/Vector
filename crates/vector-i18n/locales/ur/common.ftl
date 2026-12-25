@@ -7,20 +7,21 @@ dialog-close = بند کریں
 dialog-open = کھولیں
 dialog-rename = نام بدلیں
 dialog-save = محفوظ کریں
+dialog-shift-skip = مشورہ: Shift دبا کر کلک کریں تو یہ سوال نہیں آئے گا۔
 
 window-minimize = چھوٹا کریں
-window-restore = بحال کریں
+window-restore = پہلے والا سائز
 window-maximize = بڑا کریں
 window-close = بند کریں
 help = مدد
 
-a11y-web-enable = اسکرین ریڈر کی معاونت فعال کریں
+a11y-web-enable = اسکرین ریڈر کی سپورٹ آن کریں
 
-backend-stopped = بیک اینڈ رک گیا
+backend-stopped = Vector نے کام کرنا چھوڑ دیا
 
 copied = کاپی ہو گیا
 copied-link = لنک کاپی ہو گیا
-copied-clipboard = کلپ بورڈ پر کاپی ہو گیا
+copied-clipboard = کاپی ہو گیا
 copied-app-link = ایپ کا لنک کاپی ہو گیا
 copy-link = لنک کاپی کریں
 save-failed = محفوظ نہ ہو سکا
@@ -31,16 +32,16 @@ cancelled = منسوخ ہو گیا
 
 search = تلاش کریں
 
-copy-id-message = پیغام کی شناخت کاپی کریں
-    .done = پیغام کی شناخت کاپی ہو گئی
-copy-id-user = صارف کی شناخت کاپی کریں
-    .done = صارف کی شناخت کاپی ہو گئی
-copy-id-role = رول کی شناخت کاپی کریں
-    .done = رول کی شناخت کاپی ہو گئی
-copy-id-community = کمیونٹی کی شناخت کاپی کریں
-    .done = کمیونٹی کی شناخت کاپی ہو گئی
-copy-id-channel = چینل کی شناخت کاپی کریں
-    .done = چینل کی شناخت کاپی ہو گئی
+copy-id-message = پیغام کی ID کاپی کریں
+    .done = پیغام کی ID کاپی ہو گئی
+copy-id-user = صارف کی ID کاپی کریں
+    .done = صارف کی ID کاپی ہو گئی
+copy-id-role = رول کی ID کاپی کریں
+    .done = رول کی ID کاپی ہو گئی
+copy-id-community = کمیونٹی کی ID کاپی کریں
+    .done = کمیونٹی کی ID کاپی ہو گئی
+copy-id-channel = چینل کی ID کاپی کریں
+    .done = چینل کی ID کاپی ہو گئی
 
 time-seconds = { $count ->
     [one] { $count } سیکنڈ
@@ -63,8 +64,8 @@ time-weeks = { $count ->
    *[other] { $count } ہفتے
 }
 
-countdown-days = { $days }د { $hours }گھ
-countdown-hours = { $hours }گھ { $minutes }م
+countdown-days = { $days } دن { $hours } گھ
+countdown-hours = { $hours } گھ { $minutes } منٹ
 
 main-menu-pin = مین مینو میں پن کریں
 main-menu-unpin = پن ہٹائیں
@@ -78,4 +79,7 @@ community-unnamed = کمیونٹی
 picker-filter-images = تصاویر
 picker-filter-image = تصویر
 picker-filter-audio = آڈیو فائلیں
+picker-filter-program = پروگرام
 picker-filter-files = فائلیں
+select-search = تلاش کریں
+select-no-match = کچھ نہیں ملا

@@ -1,13 +1,13 @@
 ### ur: machine-drafted, awaiting review by native speakers.
 
 popout-place = { $community } › { $channel }
-popout-track = { $number } از { $total }
-popout-voice-message = صوتی پیغام
+popout-track = { $total } میں سے { $number }
+popout-voice-message = وائس میسج
 popout-video = ویڈیو
-popout-audio = آڈیو
-popout-transcript-hide = نقل چھپائیں
-popout-transcript-show = نقل دکھائیں
-popout-transcribe = متن میں تبدیل کریں
+popout-audio = آواز
+popout-transcript-hide = لکھائی چھپائیں
+popout-transcript-show = لکھائی دکھائیں
+popout-transcribe = لکھائی میں بدلیں
 popout-songs = گانے
 popout-songs-hide = گانے چھپائیں
 popout-show-video = ویڈیو دکھائیں

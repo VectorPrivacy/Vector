@@ -25,15 +25,15 @@ search-newest = Nyast
 
 search-oldest = Äldst
 
-search-sort = Sorteringsordning
+search-sort = Sortering
 
 search-close = Stäng sökning
 
-search-opt-from = Från en person
+search-opt-from = Från någon
 
-search-opt-mentions = Nämner en person
+search-opt-mentions = Nämner någon
 
-search-opt-has = Har en länk, bild, video, ljudfil eller fil
+search-opt-has = Har en länk, bild, video, ljudfil eller annan fil
 
 search-opt-in = I en chatt eller kanal
 

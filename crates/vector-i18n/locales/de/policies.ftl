@@ -3,21 +3,21 @@
 ## Sensitivity
 
 policies-relaxed = Locker
-    .desc = Zwei Treffer in einer Nachricht, bevor etwas passiert, mit geringerer Sicherheit.
+    .desc = Schlägt erst bei zwei Treffern in einer Nachricht an, mit geringerer Sicherheit.
 policies-balanced = Ausgewogen
-    .desc = Ein Treffer genügt, mit der eigenen Sicherheit der Vorlage.
+    .desc = Ein Treffer reicht, mit der Sicherheit, die in der Vorlage steht.
 policies-strict = Streng
-    .desc = Ein Treffer genügt, mit höherer Sicherheit.
+    .desc = Ein Treffer reicht, mit höherer Sicherheit.
 policies-sensitivity = Empfindlichkeit
-policies-sensitivity-intro = Die Empfindlichkeit legt fest, wie leicht eine Regel auslöst und wie sicher das Ergebnis ist.
+policies-sensitivity-intro = Die Empfindlichkeit bestimmt, wie leicht eine Regel anschlägt und wie sicher das Ergebnis ist.
 policies-sensitivity-relaxed = Locker: zwei Treffer in einer Nachricht, mit geringerer Sicherheit.
-policies-sensitivity-balanced = Ausgewogen: ein Treffer, mit der eigenen Sicherheit der Vorlage.
+policies-sensitivity-balanced = Ausgewogen: ein Treffer, mit der Sicherheit aus der Vorlage.
 policies-sensitivity-strict = Streng: ein Treffer, mit höherer Sicherheit.
 
 ## Why a policy can't be previewed yet
 
 policies-not-ready = Diese Richtlinie ist noch nicht bereit.
-policies-no-rules = Füge vor der Vorschau mindestens eine Regel hinzu.
+policies-no-rules = Füge erst mindestens eine Regel hinzu, dann gibt es eine Vorschau.
 policies-no-domains = Eine deiner Regeln enthält keine Domains.
 policies-no-words = Eine deiner Regeln enthält keine Wörter.
 policies-invalid = Diese Richtlinie ist ungültig.
@@ -25,9 +25,9 @@ policies-save-failed = Die Richtlinie konnte nicht gespeichert werden
 
 ## The policy list
 
-policies-builtin = Vectors Standardregeln
-policies-builtin-running = Überwacht Raid-Wellen · aktiv
-policies-builtin-replaced = Durch deine eigene Version unten ersetzt.
+policies-builtin = Standardregeln von Vector
+policies-builtin-running = Achtet auf Raid-Wellen · aktiv
+policies-builtin-replaced = Ersetzt durch deine eigene Version weiter unten.
 policies-inspect = Regeln ansehen
 policies-active = { $count ->
     [one] { $count } Regel · aktiv
@@ -44,38 +44,38 @@ policies-not-running-invalid = Läuft nicht: ungültig
 
 policies-templates = Mit einer Vorlage beginnen
 policies-catches = Erkennt: { $example }
-policies-after-another = erst, nachdem eine andere Regel auslöst
+policies-after-another = nur, wenn vorher eine andere Regel anschlägt
 policies-no-channels = Diese Community hat keine Kanäle.
-policies-loading-channels = Kanäle werden geladen …
+policies-loading-channels = Kanäle werden geladen…
 policies-words-placeholder = ein Wort pro Zeile
 policies-spoiler-placeholder = Spoiler-Filter
 
 ## The preview
 
 policies-preview-failed = Nicht bereit: { $reason }
-policies-preview-head = In den letzten 7 Tagen hätte das { $count ->
+policies-preview-head = In den letzten 7 Tagen wären { $count ->
     [one] <b>{ $count }</b> Mitglied
    *[other] <b>{ $count }</b> Mitglieder
-} markiert und { $cited ->
+} aufgefallen, mit { $cited ->
     [one] <b>{ $cited }</b> Nachricht
    *[other] <b>{ $cited }</b> Nachrichten
-} angeführt.
+} als Beleg.
 policies-preview-nothing = { $count ->
-    [one] Mit { $count } Nachricht abgeglichen, und nichts hat diese Regel ausgelöst. Meist eine gute Nachricht, aber die Vorschau kann dir so nicht sagen, ob die Regel funktioniert. Probiere ein Wort, von dem du weißt, dass es jemand benutzt hat.
-   *[other] Mit { $count } Nachrichten abgeglichen, und nichts hat diese Regel ausgelöst. Meist eine gute Nachricht, aber die Vorschau kann dir so nicht sagen, ob die Regel funktioniert. Probiere ein Wort, von dem du weißt, dass es jemand benutzt hat.
+    [one] { $count } Nachricht geprüft, und diese Regel hat nicht angeschlagen. Meistens ist das gut, aber die Vorschau kann dir dann auch nicht zeigen, ob die Regel funktioniert. Probiere ein Wort, das hier bestimmt schon mal gefallen ist.
+   *[other] { $count } Nachrichten geprüft, und diese Regel hat nie angeschlagen. Meistens ist das gut, aber die Vorschau kann dir dann auch nicht zeigen, ob die Regel funktioniert. Probiere ein Wort, das hier bestimmt schon mal gefallen ist.
 }
 policies-shielded-name = { $count ->
     [one] { $name } ({ $count } Nachr.)
    *[other] { $name } ({ $count } Nachr.)
 }
 policies-shielded = { $count ->
-    [one] { $count } vertrauenswürdiges Mitglied hat diese Regel ebenfalls ausgelöst und wurde nur wegen seines Ansehens verschont: { $names }. Wenn diese Regel für Raider gedacht ist, erfasst sie normale Unterhaltungen.
-   *[other] { $count } vertrauenswürdige Mitglieder haben diese Regel ebenfalls ausgelöst und wurden nur wegen ihres Ansehens verschont: { $names }. Wenn diese Regel für Raider gedacht ist, erfasst sie normale Unterhaltungen.
+    [one] Die Regel hat auch bei { $count } vertrauenswürdigen Mitglied angeschlagen, das nur wegen seines Status verschont blieb: { $names }. Wenn sie Raids stoppen soll, trifft sie gerade ganz normale Unterhaltungen.
+   *[other] Die Regel hat auch bei { $count } vertrauenswürdigen Mitgliedern angeschlagen, die nur wegen ihres Status verschont blieben: { $names }. Wenn sie Raids stoppen soll, trifft sie gerade ganz normale Unterhaltungen.
 }
 policies-unchecked = Hier nicht geprüft: { $rules }
-policies-suspected = { $score } · vermutet
-policies-provable = { $score } · nachweisbar
-policies-checking = Echter Verlauf wird geprüft …
+policies-suspected = { $score } · Verdacht
+policies-provable = { $score } · eindeutig
+policies-checking = Echter Verlauf wird geprüft…
 policies-preview = Vorschau mit echtem Verlauf
 policies-enable = Diese Richtlinie aktivieren
-policies-preview-first = Vor dem Aktivieren Vorschau ansehen
+policies-preview-first = Erst Vorschau, dann aktivieren

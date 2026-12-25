@@ -1,9 +1,9 @@
 ### es: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector no pudo conectar con este servidor recientemente. Las subidas se dirigen a otro hasta que responda de nuevo.
-server-notice-maxed = Se agotó una cuota de este servidor. Las subidas se dirigen a otro hasta que se libere.
+server-notice-offline = Vector no ha podido conectar con este servidor últimamente. Las subidas van a otro hasta que vuelva a responder.
+server-notice-maxed = Se ha agotado la cuota de este servidor. Las subidas van a otro hasta que se libere.
 server-notice-no-access = Este servidor no aceptará subidas de tu cuenta.
-server-notice-disabled = Desactivado — las subidas no se dirigen aquí.
+server-notice-disabled = Desactivado: las subidas no pasan por aquí.
 server-remove = Quitar
 server-add-failed = No se pudo añadir el servidor
 server-disable = Desactivar
@@ -41,8 +41,8 @@ server-resets = se reinicia a las 00:00 UTC
 server-caps-title = Lo que hemos aprendido
 server-caps-blurb = Este servidor no dice qué acepta, así que Vector aprende mientras envías: el archivo más grande que ha aceptado de cada tipo y los tipos que ha rechazado. Las subidas se dirigen automáticamente al servidor más adecuado.
 server-caps-loading = Cargando…
-server-caps-error = No se pudieron cargar los datos de capacidades.
-server-caps-none = Aún no hay datos de capacidades. Vector aprende los tipos de archivo y límites de tamaño de cada servidor a medida que envías archivos.
+server-caps-error = No se pudieron cargar los datos del servidor.
+server-caps-none = Aún no hay datos. Vector aprende qué tipos y tamaños de archivo acepta cada servidor a medida que envías archivos.
 server-caps-accepts = Acepta
 server-caps-limited = Con límite de tamaño
 server-caps-rejects = Rechaza

@@ -40,6 +40,10 @@ time-ago-days = { $count ->
     [one] { $count } દિવસ પહેલાં
    *[other] { $count } દિવસ પહેલાં
 }
+time-ago-weeks = { $count ->
+    [one] { $count } અઠવાડિયા પહેલાં
+   *[other] { $count } અઠવાડિયાં પહેલાં
+}
 time-ago-months = { $count ->
     [one] { $count } મહિના પહેલાં
    *[other] { $count } મહિના પહેલાં
@@ -53,9 +57,9 @@ time-date-at-zone = { $date }, { $time } { $zone } વાગ્યે
 time-picker-title = સમય
 time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” કે “in 2 hours” અજમાવો
 time-style-countdown = કાઉન્ટડાઉન
-time-style-since = વીતેલો સમય
+time-style-since = કેટલો સમય થયો
 time-style-time = સમય
 time-style-date = તારીખ
 time-style-date-time = તારીખ અને સમય
 time-suggest-countdown = કાઉન્ટડાઉન બનાવો: { $when }
-time-suggest-local = દરેકના પોતાના સમયમાં બતાવો: { $when }
+time-suggest-local = દરેકને પોતાના સમય પ્રમાણે બતાવો: { $when }

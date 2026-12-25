@@ -2,7 +2,7 @@
 
 popout-place = { $community } › { $channel }
 popout-track = { $number } dari { $total }
-popout-voice-message = Pesan Suara
+popout-voice-message = Pesan suara
 popout-video = Video
 popout-audio = Audio
 popout-transcript-hide = Sembunyikan transkrip

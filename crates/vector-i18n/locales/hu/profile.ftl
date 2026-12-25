@@ -1,34 +1,34 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-profile-link-copied = Profil linkje másolva
+profile-link-copied = Profillink másolva
 
 profile-npub-copied = npub másolva
 
 profile-saved = Profil mentve
 
-profile-update-failed = A profil frissítése nem sikerült!
+profile-update-failed = Nem sikerült frissíteni a profilt!
 
-profile-update-failed-text = A profilfrissítést nem sikerült közzétenni a hálózaton.
+profile-update-failed-text = Nem sikerült közzétenni a profilod módosításait a hálózaton.
 
-profile-pick-banner = Bannerkép kiválasztása
+profile-pick-banner = Szalagkép kiválasztása
 
 profile-pick-avatar = Profilkép kiválasztása
 
-profile-unsupported = Nem támogatott fájl
+profile-unsupported = Nem használható fájl
 
-profile-unsupported-text = Csak PNG, JPEG, GIF és WebP képek használhatók.
+profile-unsupported-text = Csak PNG, JPEG, GIF vagy WebP kép használható.
 
-profile-unreadable = A kép nem olvasható
+profile-unreadable = Nem olvasható kép
 
 profile-unreadable-text = Ezt a képet nem sikerült megnyitni.
 
-profile-crop-failed = A vágás nem sikerült
+profile-crop-failed = Nem sikerült kivágni
 
 profile-image-unreadable = Nem sikerült beolvasni a képet
 
-profile-banner-upload-failed = A banner feltöltése nem sikerült!
+profile-banner-upload-failed = Nem sikerült feltölteni a szalagképet!
 
-profile-avatar-upload-failed = Az avatar feltöltése nem sikerült!
+profile-avatar-upload-failed = Nem sikerült feltölteni a profilképet!
 
 profile-nickname = Becenév
 
@@ -36,7 +36,7 @@ profile-nickname-title = Válassz becenevet
 
 profile-nickname-long-title = Hohó!
 
-profile-nickname-long-text = Egy { $count } karakteres becenév azért túlzás!
+profile-nickname-long-text = { $count } karakteres becenév? Az azért túlzás!
 
 profile-status-title = Állapot
 
@@ -46,9 +46,9 @@ profile-status-none = Nincs állapot
 
 profile-status-clear = Állapot törlése
 
-profile-status-failed = Az állapot frissítése nem sikerült!
+profile-status-failed = Nem sikerült frissíteni az állapotot!
 
-profile-status-failed-text = Az állapotfrissítést nem sikerült közzétenni a hálózaton.
+profile-status-failed-text = Nem sikerült közzétenni az állapotodat a hálózaton.
 
 profile-username = Felhasználónév
 
@@ -80,28 +80,28 @@ profile-unmute = Némítás feloldása
 
 profile-no-description = Még nincs leírás
 
-profile-my-npub = Az nPub kulcsom
+profile-my-npub = Az npubom
 
-profile-npub = nPub kulcs
+profile-npub = npub
 
 profile-copy-npub = npub másolása
 
 profile-edit-exit = Kilépés
 
-profile-edit-unsaved = Mentetlen módosítások
+profile-edit-unsaved = Nem mentett módosítások
 
-profile-edit-on = Szerkesztő mód bekapcsolva
+profile-edit-on = A szerkesztési mód be van kapcsolva
 
 profile-edit-save = Mentés
 
-profile-remove-banner = Banner eltávolítása
+profile-remove-banner = Szalagkép eltávolítása
 
-profile-image-load-failed = A képet nem sikerült betölteni a lemezről
+profile-image-load-failed = Nem sikerült betölteni a képet
 
-profile-image-type = Ez a fájltípus nem engedélyezett avatarnak (csak képek használhatók)
+profile-image-type = Profilképnek csak kép tölthető fel
 
 profile-not-connected = Nincs kapcsolat
 
 profile-signer-unavailable = Az aláíró nem érhető el: { $error }
 
-profile-broadcast-failed = A frissítést nem sikerült közzétenni a hálózaton.
+profile-broadcast-failed = Nem sikerült közzétenni a módosítást a hálózaton.

@@ -8,7 +8,7 @@ profile-saved = Profil salvat
 
 profile-update-failed = Actualizarea profilului a eșuat!
 
-profile-update-failed-text = Actualizarea profilului nu a putut fi transmisă în rețea.
+profile-update-failed-text = Actualizarea profilului nu a putut fi trimisă în rețea.
 
 profile-pick-banner = Alege imaginea bannerului
 
@@ -48,7 +48,7 @@ profile-status-clear = Șterge starea
 
 profile-status-failed = Actualizarea stării a eșuat!
 
-profile-status-failed-text = Actualizarea stării nu a putut fi transmisă în rețea.
+profile-status-failed-text = Actualizarea stării nu a putut fi trimisă în rețea.
 
 profile-username = Nume de utilizator
 
@@ -74,9 +74,9 @@ profile-unblock = Deblochează
 
 profile-message = Mesaj
 
-profile-mute = Silențios
+profile-mute = Pune pe silențios
 
-profile-unmute = Activează sunetul
+profile-unmute = Scoate de pe silențios
 
 profile-no-description = Încă nu există descriere
 
@@ -102,6 +102,6 @@ profile-image-type = Tipul de fișier nu este permis pentru avatare (sunt permis
 
 profile-not-connected = Neconectat
 
-profile-signer-unavailable = Semnatarul nu este disponibil: { $error }
+profile-signer-unavailable = Semnatarul nu e disponibil: { $error }
 
-profile-broadcast-failed = Actualizarea nu a putut fi transmisă în rețea.
+profile-broadcast-failed = Actualizarea nu a putut fi trimisă în rețea.

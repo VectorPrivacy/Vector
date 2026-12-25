@@ -3,8 +3,8 @@
 community-hide-banner = ব্যানার লুকান
 community-show-banner = ব্যানার দেখান
 
-community-invite = মানুষকে আমন্ত্রণ জানান
-community-nickname = ডাকনাম পরিবর্তন করুন
+community-invite = আমন্ত্রণ জানান
+community-nickname = ডাকনাম বদলান
 community-settings = কমিউনিটি সেটিংস
 community-moderation = মডারেশন
 community-flagged = { $count } জন চিহ্নিত
@@ -12,55 +12,55 @@ community-delete = কমিউনিটি মুছুন
 community-leave = কমিউনিটি ছেড়ে যান
 
 channel-menu-delete = চ্যানেল মুছুন
-channel-menu-edit-category = বিভাগ সম্পাদনা করুন
-channel-menu-delete-category = বিভাগ মুছুন
+channel-menu-edit-category = ক্যাটাগরি এডিট করুন
+channel-menu-delete-category = ক্যাটাগরি মুছুন
 
 community-delete-title = এই কমিউনিটি মুছবেন?
-community-delete-text = এটি "<b>{ $name }</b>"-কে আপনিসহ সবার জন্য স্থায়ীভাবে শেষ করে দেয়। নতুন কোনো বার্তা পাঠানো যাবে না এবং কেউ আবার যোগ দিতে পারবে না। মানুষ এখনও তাদের নিজেদের আগের বার্তা মুছতে পারবে। এটি ফেরানো যাবে না।<br><br>নিশ্চিত করতে কমিউনিটির নাম লিখুন:
-community-leave-text = "<b>{ $name }</b>" ছেড়ে যাবেন? আবার যোগ দিতে আপনার নতুন আমন্ত্রণ লাগবে।
+community-delete-text = এতে “<b>{ $name }</b>” আপনিসহ সবার জন্য চিরতরে বন্ধ হয়ে যাবে। আর কেউ নতুন মেসেজ পাঠাতে বা আবার যোগ দিতে পারবেন না। তবে নিজের আগের মেসেজ মোছা যাবে। এটি আর ফেরানো যাবে না।<br><br>নিশ্চিত করতে কমিউনিটির নাম লিখুন:
+community-leave-text = “<b>{ $name }</b>” ছেড়ে যাবেন? আবার যোগ দিতে নতুন আমন্ত্রণ লাগবে।
 
 community-departed-title = চলে যাওয়া সদস্য
-community-departed-text = তারা চলে গেছে বা তাদের সরানো হয়েছে, তবুও পোস্ট করছে। এটি সন্দেহজনক হতে পারে, নজর রাখুন।
-community-unannounced-title = অঘোষিত সদস্য
-community-unannounced-text = তারা যোগ দিয়েছে এবং কোনো যোগদানের ইভেন্ট প্রকাশ না করেই পোস্ট করছে। এটি সন্দেহজনক হতে পারে, নজর রাখুন।
+community-departed-text = তিনি চলে গেছেন বা তাঁকে সরানো হয়েছে, তবুও পোস্ট করছেন। ব্যাপারটা সন্দেহজনক হতে পারে, নজর রাখুন।
+community-unannounced-title = না জানিয়ে আসা সদস্য
+community-unannounced-text = তিনি যোগ দেওয়ার কথা না জানিয়েই পোস্ট করছেন। ব্যাপারটা সন্দেহজনক হতে পারে, নজর রাখুন।
 
 community-private-channel = প্রাইভেট চ্যানেল
 community-name-placeholder = কমিউনিটির নাম
-community-description-placeholder = সবাইকে এখানে কী একত্র করেছে তা জানান
+community-description-placeholder = সবাই এখানে কীসের টানে আসেন, জানান
 
-community-nickname-title = ডাকনাম পরিবর্তন করুন
-community-nickname-title-other = { $name }-এর ডাকনাম পরিবর্তন করুন
+community-nickname-title = ডাকনাম বদলান
+community-nickname-title-other = { $name }-এর ডাকনাম বদলান
 community-nickname-placeholder = ডাকনাম
-community-nickname-text-mine = এই কমিউনিটির সবাই এটি দেখে। নিজের নামে পরিচিত হতে ফাঁকা রাখুন।
-community-nickname-text-theirs = এই কমিউনিটির সবাই এটি দেখে। তাদের নিজের নামে পরিচিত হতে ফাঁকা রাখুন।
-community-nickname-failed = ডাকনাম সেট করা যায়নি
+community-nickname-text-mine = এই কমিউনিটির সবাই এটি দেখবেন। নিজের আসল নাম রাখতে চাইলে ফাঁকা রাখুন।
+community-nickname-text-theirs = এই কমিউনিটির সবাই এটি দেখবেন। তাঁর নিজের নামই রাখতে চাইলে ফাঁকা রাখুন।
+community-nickname-failed = ডাকনাম দেওয়া যায়নি
 
-community-invalid-invite = অবৈধ আমন্ত্রণ
+community-invalid-invite = আমন্ত্রণটি ঠিক নেই
 community-invalid-invite-text = এই আমন্ত্রণ লিংক লোড করা যায়নি।
 community-invalid-invite-why = এই আমন্ত্রণ লিংক লোড করা যায়নি।
 
     { $error }
-community-invite-loading = কমিউনিটি আমন্ত্রণ লোড হচ্ছে…
-community-join-title = { $name }-এ যোগ দেবেন?
-community-join-text = আপনাকে { $name }-এ যোগ দিতে আমন্ত্রণ জানানো হয়েছে।
-community-joining = { $name }-এ যোগ দেওয়া হচ্ছে…
-community-join-failed = যোগ দিতে ব্যর্থ
+community-invite-loading = কমিউনিটির আমন্ত্রণ লোড হচ্ছে…
+community-join-title = { $name } কমিউনিটিতে যোগ দেবেন?
+community-join-text = আপনাকে { $name } কমিউনিটিতে আমন্ত্রণ জানানো হয়েছে।
+community-joining = { $name } কমিউনিটিতে যোগ দেওয়া হচ্ছে…
+community-join-failed = যোগ দেওয়া যায়নি
 community-join-refused = যোগ দেওয়া যায়নি
 community-removed-by-admin = একজন অ্যাডমিন আপনাকে এই কমিউনিটি থেকে সরিয়ে দিয়েছেন
 community-move-failed = সরানো যায়নি
 
-go-broken = লিংকটি ভাঙা
+go-broken = লিংকটি কাজ করছে না
 go-not-member = আপনি এই কমিউনিটিতে নেই
-go-channel-unavailable = ওই চ্যানেল আপনার জন্য উপলব্ধ নয়
-go-message-deleted = ওই বার্তা মুছে ফেলা হয়েছে
-go-message-not-yet = ওই বার্তা এখনও এই ডিভাইসে নেই
-go-message-missing = ওই বার্তা এই ডিভাইসে নেই
+go-channel-unavailable = ওই চ্যানেলে আপনার ঢোকার অনুমতি নেই
+go-message-deleted = ওই মেসেজটি মুছে ফেলা হয়েছে
+go-message-not-yet = ওই মেসেজটি এখনও এই ডিভাইসে আসেনি
+go-message-missing = ওই মেসেজটি এই ডিভাইসে নেই
 
-community-channel-invite = মানুষকে আমন্ত্রণ জানান
-community-channel-edit = চ্যানেল সম্পাদনা করুন
+community-channel-invite = আমন্ত্রণ জানান
+community-channel-edit = চ্যানেল এডিট করুন
 community-channel-chat = চ্যাট খুলুন
-community-add-channel-to = { $category }-এ চ্যানেল যোগ করুন
-community-chat-options = চ্যাটের বিকল্প
+community-add-channel-to = { $category } ক্যাটাগরিতে চ্যানেল যোগ করুন
+community-chat-options = চ্যাট অপশন
 community-details-hide = বিবরণ লুকান
 community-details-show = বিবরণ দেখান
 community-member-count = { $count ->
@@ -68,37 +68,37 @@ community-member-count = { $count ->
    *[other] { $count } জন সদস্য
 }
 
-community-unread-messages = অপঠিত বার্তা
-community-unread-mentions = অপঠিত উল্লেখ
+community-unread-messages = না পড়া মেসেজ
+community-unread-mentions = না দেখা মেনশন
 
 community-section-admin = অ্যাডমিন
 community-section-members = সদস্য
 community-owner = মালিক
 community-bot = বট
-community-departed = ছেড়ে যাওয়ার পরও পোস্ট করছে
-community-unannounced = যোগদান কখনও ঘোষণা করেনি
+community-departed = ছেড়ে যাওয়ার পরও পোস্ট করছেন
+community-unannounced = যোগ দেওয়ার কথা জানাননি
 community-members-loading = সদস্য লোড হচ্ছে…
-community-members-quiet = এখনও কেউ কিছু বলেনি। সদস্যরা পোস্ট করলে এখানে দেখা যাবে।
-community-members-no-matches = কিছু মেলেনি।
+community-members-quiet = এখনও কেউ কিছু লেখেননি। কেউ পোস্ট করলে তাঁকে এখানে দেখা যাবে।
+community-members-no-matches = কিছু পাওয়া যায়নি।
 
-community-invite-card = কমিউনিটি আমন্ত্রণ
+community-invite-card = কমিউনিটির আমন্ত্রণ
 community-invite-accept = আমন্ত্রণ গ্রহণ করুন
-community-invite-decline = আমন্ত্রণ প্রত্যাখ্যান করুন
+community-invite-decline = আমন্ত্রণ ফিরিয়ে দিন
 community-invite-from = প্রেরক
 community-invite-owner = মালিক
-community-invite-sent = পাঠানো হয়েছে
-community-invite-received = পাওয়া গেছে
-community-invite-expires = মেয়াদ শেষ হবে
-community-invite-accept-short = গ্রহণ
-community-invite-decline-short = প্রত্যাখ্যান
+community-invite-sent = পাঠানোর সময়
+community-invite-received = পাওয়ার সময়
+community-invite-expires = মেয়াদ শেষ
+community-invite-accept-short = গ্রহণ করুন
+community-invite-decline-short = ফিরিয়ে দিন
 
 community-not-found = কমিউনিটি পাওয়া যায়নি
-community-unknown-channel = অজানা কমিউনিটি চ্যানেল
-community-channel-not-found = কমিউনিটিতে চ্যানেল পাওয়া যায়নি
-community-channel-needs-name = চ্যানেলের একটি নাম লাগবে
-community-no-relays = কমিউনিটি হোস্ট করার জন্য কোনো রিলে উপলব্ধ নেই
-community-no-media-servers = কোনো Blossom সার্ভার কনফিগার করা নেই।
-community-first-channel = কমিউনিটির প্রথম চ্যানেল মুছে ফেলা যায় না
-community-empty-attachment = খালি সংযুক্তি
-community-signer-unavailable = সাইনার অনুপলব্ধ: { $error }
-community-upload-failed = আপলোড ব্যর্থ: { $error }
+community-unknown-channel = কমিউনিটি চ্যানেলটি চেনা যাচ্ছে না
+community-channel-not-found = চ্যানেলটি এই কমিউনিটিতে পাওয়া যায়নি
+community-channel-needs-name = চ্যানেলের একটি নাম দিন
+community-no-relays = কমিউনিটি রাখার মতো কোনো রিলে পাওয়া যাচ্ছে না
+community-no-media-servers = কোনো Blossom সার্ভার সেট করা নেই।
+community-first-channel = কমিউনিটির প্রথম চ্যানেলটি মোছা যায় না
+community-empty-attachment = ফাইলটি খালি
+community-signer-unavailable = সাইনার পাওয়া যাচ্ছে না: { $error }
+community-upload-failed = আপলোড করা যায়নি: { $error }

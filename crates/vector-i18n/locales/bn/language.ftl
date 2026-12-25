@@ -1,7 +1,7 @@
 ### bn: machine-drafted, awaiting review by native speakers.
 language-name = বাংলা
 language-name-english = Bengali
-language-built-in = অন্তর্নির্মিত
+language-built-in = অ্যাপেই আছে
 language-detail = { $name } · { $coverage }% · { $size }
 language-detail-installed = { $name } · { $coverage }%
 language-detail-unnamed = { $coverage }% · { $size }
@@ -12,15 +12,19 @@ language-retry = আবার চেষ্টা করুন
 language-downloading = ডাউনলোড হচ্ছে… { $percent }%
 language-download-failed = ডাউনলোড করা যায়নি: { $error }
 language-help-translate = Vector অনুবাদে সাহায্য করুন
-language-index-status = ভাষার তালিকা { $status } উত্তর দিয়েছে
+language-index-status = ভাষার তালিকা আনতে গিয়ে { $status } এসেছে
 language-index-invalid = ভাষার তালিকা পড়া যায়নি
-language-index-unsigned = ভাষার তালিকা Vector দ্বারা স্বাক্ষরিত নয়
-language-pack-mismatch = ডাউনলোডটি ভাষার তালিকার সাথে মেলেনি
-language-pack-unsaved = ভাষাটি এই ডিভাইসে সংরক্ষণ করা যায়নি
-language-not-listed = এটি এখনও ডাউনলোডের জন্য প্রস্তুত নয়
-language-offer = Vector <b>{ $name }</b> ভাষায় পাওয়া যাচ্ছে। বদলাবেন?
+language-index-unsigned = ভাষার তালিকায় Vector-এর স্বাক্ষর নেই
+language-pack-mismatch = ডাউনলোড করা ফাইলটি ভাষার তালিকার সাথে মেলেনি
+language-pack-unsaved = ভাষাটি এই ডিভাইসে সেভ করা যায়নি
+language-not-listed = এটি এখনও ডাউনলোড করা যায় না
+language-change = বদলান
+language-search = ভাষা খুঁজুন
+language-search-none = এই নামে কোনো ভাষা নেই
+language-fonts-missing = এই ভাষার লিপি দেখানোর মতো কোনো ফন্ট ইনস্টল করা নেই, তাই অক্ষরের জায়গায় বাক্স দেখাতে পারে। { $package } ইনস্টল করে Vector রিস্টার্ট করুন।
+language-offer = Vector <b>{ $name }</b> ভাষায়ও আছে। বদলাবেন?
 language-offer-switch = বদলান
-language-offer-dismiss = না, ধন্যবাদ
+language-offer-dismiss = না, থাক
 
-language-setup = <b>{ $name }</b>-এ Vector সেট আপ হচ্ছে
-language-setup-done = Vector এখন <b>{ $name }</b>-এ প্রস্তুত
+language-setup = <b>{ $name }</b> ভাষায় Vector সেট আপ হচ্ছে
+language-setup-done = <b>{ $name }</b> ভাষায় Vector তৈরি

@@ -1,17 +1,18 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-pins-title = ਪਿੰਨ ਕੀਤੇ ਸੁਨੇਹੇ
+pins-title = ਪਿੰਨ ਕੀਤੇ ਮੈਸੇਜ
 
-pins-reveal = ਫੋਲਡਰ ਵਿੱਚ ਦਿਖਾਓ
+pins-reveal = ਫ਼ੋਲਡਰ ਵਿੱਚ ਦਿਖਾਓ
 
 pins-unpin = ਅਣਪਿੰਨ ਕਰੋ
 
 pins-show-more = ਹੋਰ ਦਿਖਾਓ
 
-pins-locked = ਇਸ ਚੈਨਲ ਦੇ ਪਿੰਨ ਇੱਕ ਕੁੰਜੀ ਨਾਲ ਸੁਰੱਖਿਅਤ ਹਨ ਜੋ ਤੁਹਾਡੇ ਕੋਲ ਹਾਲੇ ਨਹੀਂ ਹੈ।
+pins-locked = ਇਸ ਚੈਨਲ ਦੇ ਪਿੰਨ ਜਿਸ ਕੀ ਨਾਲ ਸੁਰੱਖਿਅਤ ਹਨ, ਉਹ ਹਾਲੇ ਤੁਹਾਡੇ ਕੋਲ ਨਹੀਂ ਹੈ।
 
-pins-none = ਹਾਲੇ ਕੋਈ ਪਿੰਨ ਕੀਤਾ ਸੁਨੇਹਾ ਨਹੀਂ।
+pins-none = ਹਾਲੇ ਕੋਈ ਪਿੰਨ ਕੀਤਾ ਮੈਸੇਜ ਨਹੀਂ।
+pins-absent = ਇਹ ਮੈਸੇਜ ਹਾਲੇ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਨਹੀਂ ਹੈ।
 
 pins-click-close = ਬੰਦ ਕਰਨ ਲਈ ਕਲਿੱਕ ਕਰੋ
 
-pins-pinned-toast = ਸੁਨੇਹਾ ਪਿੰਨ ਕੀਤਾ ਗਿਆ
+pins-pinned-toast = ਮੈਸੇਜ ਪਿੰਨ ਹੋ ਗਿਆ

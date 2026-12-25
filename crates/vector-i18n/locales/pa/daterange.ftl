@@ -20,15 +20,15 @@ daterange-prev = ਪਿਛਲਾ ਮਹੀਨਾ
 
 daterange-next = ਅਗਲਾ ਮਹੀਨਾ
 
-daterange-pick-start = ਇੱਕ ਦਿਨ ਚੁਣੋ, ਜਾਂ ਮਿਆਦ ਦਾ ਪਹਿਲਾ ਦਿਨ
+daterange-pick-start = ਇੱਕ ਦਿਨ ਚੁਣੋ, ਜਾਂ ਕਈ ਦਿਨਾਂ ਲਈ ਪਹਿਲਾ ਦਿਨ
 
-daterange-pick-end = ਹੁਣ ਆਖਰੀ ਦਿਨ ਚੁਣੋ
+daterange-pick-end = ਹੁਣ ਆਖ਼ਰੀ ਦਿਨ ਚੁਣੋ
 
 daterange-month = { $month } { $year }
 
 daterange-span = { $from } – { $to }
 
 daterange-day-hover = { $date }: { $count ->
-    [one] { $count } ਸੁਨੇਹਾ
-   *[other] { $count } ਸੁਨੇਹੇ
+    [one] { $count } ਮੈਸੇਜ
+   *[other] { $count } ਮੈਸੇਜ
 }

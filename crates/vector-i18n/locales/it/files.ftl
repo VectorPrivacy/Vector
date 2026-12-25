@@ -15,8 +15,8 @@ file-tap-retry = Tocca per riprovare
 file-resume-note = Riprendi download · { $progress }
 file-resume-done = { $progress } completato
 file-unknown-size = Dimensione sconosciuta
-file-failed-retry = Non riuscito: { $reason } · Tocca per riprovare
-file-failed = Non riuscito: { $reason }
+file-failed-retry = Errore: { $reason } · Tocca per riprovare
+file-failed = Errore: { $reason }
 
 file-why-missing = Non presente sul server ({ $code })
 file-why-refused = Il server l'ha rifiutato ({ $code })
@@ -38,13 +38,13 @@ file-app-online = { $count ->
    *[other] { $count } online
 }
 
-file-too-large-to-hold = Troppo grande per essere tenuto senza salvarlo
+file-too-large-to-hold = Troppo grande per essere aperto senza salvarlo
 file-already-downloading = Questo file è già in download
 file-memory-full = Troppi contenuti multimediali aperti per mostrare questo
 
 file-not-on-device = Questo file non è più su questo dispositivo
 file-save-failed = Impossibile salvare il file: { $error }
-file-save-mismatch = Impossibile salvare il file: non corrisponde a quello inviato
+file-save-mismatch = Impossibile salvare il file: il risultato non corrisponde all'originale
 
 file-empty = Il file è vuoto (0 byte)
 file-metadata-failed = Impossibile leggere i metadati del file: { $error }

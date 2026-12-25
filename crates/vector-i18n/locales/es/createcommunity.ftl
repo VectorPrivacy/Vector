@@ -13,7 +13,7 @@ create-community-name-title = Ponle nombre a tu comunidad
 create-community-access-title = ¿Quién puede unirse?
     .lead = Puedes cambiarlo después desde Invitar personas.
 create-community-share-title = Comparte tu enlace de invitación
-    .lead = Tu comunidad ya está activa. Envía este enlace donde esté tu gente.
+    .lead = Tu comunidad ya está en marcha. Envía este enlace a tu gente.
 create-community-invite-title = Invita a tus amigos
     .lead = Solo las personas que invites pueden unirse. Elige algunas ahora o invítalas después.
 

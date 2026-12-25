@@ -83,7 +83,7 @@ impl Session {
 }
 
 /// A member in a voice Channel's call, as every client lists them.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Member {
     pub npub: String,
@@ -904,7 +904,7 @@ pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui
                 })
                 .when(s.can_video, |d| {
                     d.child(video_btn("voice-camera", "icons/video.svg", 18.7, s.camera, Act::Camera(!s.camera), on))
-                        .child(video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on))
+                        .children((s.sharing || crate::callvideo::can_share_screen()).then(|| video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on)))
                 })
                 .children(route_btn("voice-full-route", on))
                 .child(mic_btn(s, on))
@@ -1371,7 +1371,7 @@ pub fn stage_in(
             Some(s) => row
                 .when(s.can_video && !bar, |d| {
                     d.child(video_btn("voice-camera", "icons/video.svg", 18.7, s.camera, Act::Camera(!s.camera), on))
-                        .child(video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on))
+                        .children((s.sharing || crate::callvideo::can_share_screen()).then(|| video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on)))
                 })
                 .when(!bar, |d| d.children(route_btn("voice-stage-route", on)))
                 .child(mic_btn(s, on))
@@ -1827,7 +1827,7 @@ pub fn bar(voice: &Voice, store: &Store, pos: Option<Point<Pixels>>, chrome: f32
         )
         .when(s.can_video, |d| {
             d.child(video_btn("voice-camera", "icons/video.svg", 18.7, s.camera, Act::Camera(!s.camera), on))
-                .child(video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on))
+                .children((s.sharing || crate::callvideo::can_share_screen()).then(|| video_btn("voice-share", "ui/call-screen.svg", 20., s.sharing, Act::Share(!s.sharing), on)))
         })
         .children(route_btn("voice-bar-route", on))
         .child(mic_btn(s, on))

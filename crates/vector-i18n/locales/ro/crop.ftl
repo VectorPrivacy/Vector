@@ -26,4 +26,4 @@ crop-file-hint = Trage pentru a muta sau trage de un colț sau o margine pentru 
 
 crop-shape-free = Liberă
 
-crop-shape-original = Originală
+crop-shape-original = Original

@@ -1,33 +1,38 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-settings-page-keybinds = ਕੀਬਾਈਂਡ
+settings-page-keybinds = ਸ਼ਾਰਟਕੱਟ
 
 settings-section-keybinds = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
-    .keys = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਕੀਬਾਈਂਡ ਹੌਟਕੀ ਕੁੰਜੀਆਂ ਬਾਈਂਡ discord ਚੀਟ ਸ਼ੀਟ
+    .keys = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਕੀਬਾਈਂਡ ਹੌਟਕੀ ਬਟਨ ਕੀ ਬਾਈਂਡ ਬਦਲੋ discord ਚੀਟ ਸ਼ੀਟ keyboard shortcuts keybinds hotkeys
 
-keys-hint = ਕਿਸੇ ਸ਼ਾਰਟਕੱਟ ਉੱਤੇ ਕਲਿੱਕ ਕਰੋ, ਫਿਰ ਲੋੜੀਂਦੀਆਂ ਕੁੰਜੀਆਂ ਦਬਾਓ। Esc ਰੱਦ ਕਰਦਾ ਹੈ। ਚੈਟ ਵਿੱਚ ਕਿਤੇ ਵੀ ਅੱਖਰ ਟਾਈਪ ਕਰਨ ਨਾਲ ਵੀ ਤੁਸੀਂ ਸੁਨੇਹਾ ਬਾਕਸ ਵਿੱਚ ਚਲੇ ਜਾਂਦੇ ਹੋ।
+keys-hint = ਕਿਸੇ ਸ਼ਾਰਟਕੱਟ 'ਤੇ ਕਲਿੱਕ ਕਰੋ, ਫਿਰ ਮਨਚਾਹੇ ਬਟਨ ਦਬਾਓ। Esc ਨਾਲ ਰੱਦ ਹੋ ਜਾਂਦਾ ਹੈ। ਚੈਟ ਵਿੱਚ ਕਿਤੇ ਵੀ ਕੋਈ ਅੱਖਰ ਟਾਈਪ ਕਰੋ ਤਾਂ ਤੁਸੀਂ ਸਿੱਧੇ ਮੈਸੇਜ ਬਾਕਸ ਵਿੱਚ ਪਹੁੰਚ ਜਾਂਦੇ ਹੋ।
 
-keys-press = ਕੁੰਜੀਆਂ ਦਬਾਓ…
+keys-press = ਬਟਨ ਦਬਾਓ…
 keys-search = ਸ਼ਾਰਟਕੱਟ ਖੋਜੋ
-keys-no-match = ਕੋਈ ਸ਼ਾਰਟਕੱਟ ਮੇਲ ਨਹੀਂ ਖਾਂਦਾ।
+keys-no-match = ਕੋਈ ਸ਼ਾਰਟਕੱਟ ਨਹੀਂ ਮਿਲਿਆ।
 
-keys-unbound = ਸੈੱਟ ਨਹੀਂ
+keys-unbound = ਸੈੱਟ ਨਹੀਂ ਹੈ
 
 keys-clear = ਸ਼ਾਰਟਕੱਟ ਹਟਾਓ
 
-keys-reset = ਮੂਲ ਬਹਾਲ ਕਰੋ
+keys-reset = ਡਿਫ਼ਾਲਟ ਵਾਪਸ ਲਿਆਓ
 
-keys-reset-all = ਸਭ ਨੂੰ ਮੂਲ ਉੱਤੇ ਰੀਸੈੱਟ ਕਰੋ
+keys-reset-all = ਸਾਰੇ ਡਿਫ਼ਾਲਟ 'ਤੇ ਰੀਸੈੱਟ ਕਰੋ
 
-keys-show-sheet = ਚੀਟ ਸ਼ੀਟ ਵਿਖਾਓ
+keys-show-sheet = ਸਾਰੇ ਸ਼ਾਰਟਕੱਟ ਦਿਖਾਓ
 
 keys-replace = ਬਦਲੋ
 
-keys-conflict = { $chord } ਪਹਿਲਾਂ ਹੀ “{ $action }” ਲਈ ਹੈ। ਇਸਨੂੰ ਬਦਲਣ ਨਾਲ ਉਸ ਕਾਰਵਾਈ ਦਾ ਕੋਈ ਸ਼ਾਰਟਕੱਟ ਨਹੀਂ ਰਹੇਗਾ।
+keys-conflict = { $chord } ਪਹਿਲਾਂ ਹੀ “{ $action }” ਲਈ ਵਰਤਿਆ ਜਾ ਰਿਹਾ ਹੈ। ਬਦਲਣ 'ਤੇ ਉਸ ਕੰਮ ਦਾ ਕੋਈ ਸ਼ਾਰਟਕੱਟ ਨਹੀਂ ਰਹੇਗਾ।
+keys-taken = ਤੁਹਾਡਾ ਡੈਸਕਟਾਪ { $chord } ਨੂੰ “{ $action }” ਲਈ ਵਰਤਦਾ ਹੈ। ਕੋਈ ਹੋਰ ਸ਼ਾਰਟਕੱਟ ਚੁਣੋ।
+keys-taken-app = ਕੋਈ ਹੋਰ ਐਪ ਪਹਿਲਾਂ ਹੀ { $chord } ਵਰਤ ਰਹੀ ਹੈ। ਕੋਈ ਹੋਰ ਸ਼ਾਰਟਕੱਟ ਚੁਣੋ।
+keys-unavailable = Wayland ਗੇਮਾਂ ਵਿੱਚ ਤੁਹਾਡਾ ਡੈਸਕਟਾਪ Vector ਨੂੰ { $chord } ਨਹੀਂ ਵਰਤਣ ਦਿੰਦਾ। ਕੋਈ ਹੋਰ ਚੁਣੋ।
+keys-taken-title = ਓਵਰਲੇ ਦਾ ਸ਼ਾਰਟਕੱਟ ਉਪਲਬਧ ਨਹੀਂ
 
-keys-refused-plain = ਸ਼ਾਰਟਕੱਟ ਲਈ Ctrl, Alt ਜਾਂ Shift ਵਰਗੀ ਮੌਡੀਫ਼ਾਇਰ ਕੁੰਜੀ ਦਬਾ ਕੇ ਰੱਖਣੀ ਪੈਂਦੀ ਹੈ, ਤਾਂ ਜੋ ਟਾਈਪਿੰਗ ਵਿੱਚ ਰੁਕਾਵਟ ਨਾ ਆਵੇ। Esc ਅਤੇ ਫ਼ੰਕਸ਼ਨ ਕੁੰਜੀਆਂ ਇਕੱਲੀਆਂ ਕੰਮ ਕਰਦੀਆਂ ਹਨ।
+keys-refused-plain = ਸ਼ਾਰਟਕੱਟ ਵਿੱਚ Ctrl, Alt ਜਾਂ Shift ਵਰਗਾ ਕੋਈ ਬਟਨ ਨਾਲ ਦਬਾਉਣਾ ਜ਼ਰੂਰੀ ਹੈ, ਤਾਂ ਜੋ ਟਾਈਪ ਕਰਨ ਵਿੱਚ ਅੜਿੱਕਾ ਨਾ ਪਵੇ। Esc ਅਤੇ ਫ਼ੰਕਸ਼ਨ ਬਟਨ ਇਕੱਲੇ ਵੀ ਚੱਲਦੇ ਹਨ।
+keys-refused-plain-game = ਓਵਰਲੇ ਦੇ ਸ਼ਾਰਟਕੱਟ ਵਿੱਚ Ctrl, Alt ਜਾਂ Shift ਵਰਗਾ ਕੋਈ ਬਟਨ ਨਾਲ ਦਬਾਉਣਾ ਜ਼ਰੂਰੀ ਹੈ, ਤਾਂ ਜੋ ਗੇਮ ਵਿੱਚ ਅੜਿੱਕਾ ਨਾ ਪਵੇ। ਫ਼ੰਕਸ਼ਨ ਬਟਨ ਇਕੱਲੇ ਵੀ ਚੱਲਦੇ ਹਨ।
 
-keys-refused-reserved = { $chord } ਸੁਨੇਹਾ ਬਾਕਸ ਵਿੱਚ ਲਿਖਤ ਸੋਧਣ ਲਈ ਰਾਖਵਾਂ ਹੈ।
+keys-refused-reserved = { $chord } ਮੈਸੇਜ ਬਾਕਸ ਵਿੱਚ ਟੈਕਸਟ ਸੋਧਣ ਲਈ ਰਾਖਵਾਂ ਹੈ।
 
 keys-sheet-title = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ
 
@@ -37,11 +42,15 @@ keys-group-navigation = ਨੈਵੀਗੇਸ਼ਨ
 
 keys-group-messages = ਚੈਟ
 
-keys-group-voice = ਆਵਾਜ਼ ਅਤੇ ਕਾਲਾਂ
+keys-group-voice = ਵੌਇਸ ਅਤੇ ਕਾਲਾਂ
 
 keys-group-app = ਐਪ
+keys-group-game = ਇਨ-ਗੇਮ ਓਵਰਲੇ
+keys-game-summon = ਓਵਰਲੇ ਖੋਲ੍ਹੋ ਜਾਂ ਬੰਦ ਕਰੋ
+keys-game-clip = ਪਿਛਲੇ ਪਲਾਂ ਦੀ ਕਲਿੱਪ ਸੇਵ ਕਰੋ
+keys-game-shot = ਗੇਮ ਦਾ ਸਕ੍ਰੀਨਸ਼ਾਟ ਲਓ
 
-keys-quick-switcher = ਤੇਜ਼ ਸਵਿੱਚਰ
+keys-quick-switcher = ਕੁਇੱਕ ਸਵਿੱਚਰ
 
 keys-search-chat = ਇਸ ਚੈਟ ਵਿੱਚ ਖੋਜੋ
 
@@ -49,35 +58,35 @@ keys-prev-channel = ਪਿਛਲੀ ਚੈਟ ਜਾਂ ਚੈਨਲ
 
 keys-next-channel = ਅਗਲੀ ਚੈਟ ਜਾਂ ਚੈਨਲ
 
-keys-prev-unread = ਪਿਛਲਾ ਨਾ-ਪੜ੍ਹਿਆ
+keys-prev-unread = ਪਿਛਲੀ ਨਾ-ਪੜ੍ਹੀ ਚੈਟ
 
-keys-next-unread = ਅਗਲਾ ਨਾ-ਪੜ੍ਹਿਆ
+keys-next-unread = ਅਗਲੀ ਨਾ-ਪੜ੍ਹੀ ਚੈਟ
 
-keys-prev-mention = ਪਿਛਲਾ ਨਾ-ਪੜ੍ਹਿਆ ਜ਼ਿਕਰ
+keys-prev-mention = ਪਿਛਲਾ ਨਾ-ਪੜ੍ਹਿਆ ਮੈਂਸ਼ਨ
 
-keys-next-mention = ਅਗਲਾ ਨਾ-ਪੜ੍ਹਿਆ ਜ਼ਿਕਰ
+keys-next-mention = ਅਗਲਾ ਨਾ-ਪੜ੍ਹਿਆ ਮੈਂਸ਼ਨ
 
 keys-prev-community = ਪਿਛਲੀ ਕਮਿਊਨਿਟੀ
 
 keys-next-community = ਅਗਲੀ ਕਮਿਊਨਿਟੀ
 
-keys-back-chat = ਪਿਛਲੀ ਚੈਟ ਉੱਤੇ ਵਾਪਸ ਜਾਓ
+keys-back-chat = ਪਿਛਲੀ ਚੈਟ 'ਤੇ ਵਾਪਸ ਜਾਓ
 
-keys-mark-read = ਚੈਟ ਨੂੰ ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+keys-mark-read = ਚੈਟ ਨੂੰ ਪੜ੍ਹਿਆ ਹੋਇਆ ਮਾਰਕ ਕਰੋ
 
-keys-mark-community-read = ਕਮਿਊਨਿਟੀ ਨੂੰ ਪੜ੍ਹਿਆ ਵਜੋਂ ਨਿਸ਼ਾਨ ਲਗਾਓ
+keys-mark-community-read = ਕਮਿਊਨਿਟੀ ਨੂੰ ਪੜ੍ਹਿਆ ਹੋਇਆ ਮਾਰਕ ਕਰੋ
 
-keys-oldest-unread = ਸਭ ਤੋਂ ਪੁਰਾਣੇ ਨਾ-ਪੜ੍ਹੇ ਸੁਨੇਹੇ ਉੱਤੇ ਜਾਓ
+keys-oldest-unread = ਸਭ ਤੋਂ ਪੁਰਾਣੇ ਨਾ-ਪੜ੍ਹੇ ਮੈਸੇਜ 'ਤੇ ਜਾਓ
 
-keys-focus-composer = ਸੁਨੇਹਾ ਬਾਕਸ ਉੱਤੇ ਜਾਓ
+keys-focus-composer = ਮੈਸੇਜ ਬਾਕਸ 'ਤੇ ਜਾਓ
 
 keys-upload-file = ਫ਼ਾਈਲ ਨੱਥੀ ਕਰੋ
 
-keys-emoji-picker = ਇਮੋਜੀ ਚੋਣਕਾਰ ਖੋਲ੍ਹੋ/ਬੰਦ ਕਰੋ
+keys-emoji-picker = ਇਮੋਜੀ ਪੈਨਲ ਖੋਲ੍ਹੋ/ਬੰਦ ਕਰੋ
 
-keys-toggle-members = ਮੈਂਬਰ ਸੂਚੀ ਵਿਖਾਓ/ਲੁਕਾਓ
+keys-toggle-members = ਮੈਂਬਰ ਸੂਚੀ ਦਿਖਾਓ/ਲੁਕਾਓ
 
-keys-toggle-pins = ਪਿੰਨ ਕੀਤੇ ਸੁਨੇਹੇ ਵਿਖਾਓ/ਲੁਕਾਓ
+keys-toggle-pins = ਪਿੰਨ ਕੀਤੇ ਮੈਸੇਜ ਦਿਖਾਓ/ਲੁਕਾਓ
 
 keys-new-chat = ਨਵੀਂ ਚੈਟ ਸ਼ੁਰੂ ਕਰੋ
 
@@ -85,19 +94,19 @@ keys-new-community = ਕਮਿਊਨਿਟੀ ਬਣਾਓ
 
 keys-toggle-mute = ਮਿਊਟ ਚਾਲੂ/ਬੰਦ ਕਰੋ
 
-keys-toggle-deafen = ਡੈੱਫ਼ਨ ਚਾਲੂ/ਬੰਦ ਕਰੋ
+keys-toggle-deafen = ਆਵਾਜ਼ ਬੰਦ/ਚਾਲੂ ਕਰੋ
 
-keys-return-to-voice = ਸਰਗਰਮ ਵੌਇਸ ਚੈਨਲ ਉੱਤੇ ਵਾਪਸ ਜਾਓ
+keys-return-to-voice = ਚੱਲ ਰਹੇ ਵੌਇਸ ਚੈਨਲ 'ਤੇ ਵਾਪਸ ਜਾਓ
 
 keys-start-call = ਕਾਲ ਸ਼ੁਰੂ ਕਰੋ
 
-keys-answer-call = ਆ ਰਹੀ ਕਾਲ ਦਾ ਜਵਾਬ ਦਿਓ
+keys-answer-call = ਆ ਰਹੀ ਕਾਲ ਚੁੱਕੋ
 
-keys-end-call = ਕਾਲ ਅਸਵੀਕਾਰ ਜਾਂ ਖ਼ਤਮ ਕਰੋ
+keys-end-call = ਕਾਲ ਕੱਟੋ ਜਾਂ ਖ਼ਤਮ ਕਰੋ
 
 keys-open-settings = ਸੈਟਿੰਗਾਂ ਖੋਲ੍ਹੋ
 
-keys-cheat-sheet = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਵਿਖਾਓ
+keys-cheat-sheet = ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਦਿਖਾਓ
 
 keys-key-ctrl = Ctrl
 

@@ -168,7 +168,7 @@ impl Element for Svg {
                     self.external_path.as_ref().zip(style.text.color)
                 {
                     let Some(bytes) = window
-                        .use_asset::<SvgAsset>(path, cx)
+                        .for_element(|window| window.use_asset::<SvgAsset>(path, cx))
                         .and_then(|asset| asset.log_err())
                     else {
                         return;

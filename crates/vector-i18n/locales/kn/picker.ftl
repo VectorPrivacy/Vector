@@ -1,7 +1,6 @@
 ### kn: machine-drafted, awaiting review by native speakers.
 
 picker-emoji = ಎಮೋಜಿ
-picker-search-results = ಹುಡುಕಾಟ ಫಲಿತಾಂಶಗಳು
 picker-recently-used = ಇತ್ತೀಚೆಗೆ ಬಳಸಿದವು
 picker-emojis = ಎಮೋಜಿಗಳು
 picker-search-emojis = ಎಮೋಜಿಗಳನ್ನು ಹುಡುಕಿ...

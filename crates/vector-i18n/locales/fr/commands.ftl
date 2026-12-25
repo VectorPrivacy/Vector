@@ -13,8 +13,12 @@ command-time = Une heure que chacun voit dans son propre fuseau
 command-time-arg = Comme « friday 8pm » ou « in 2 hours »
 command-face = Ajouter { $face } à votre message
 command-coinflip = Lancer une pièce : pile ou face
-command-coinflip-heads = 🪙 Pile ou face : **Pile**
-command-coinflip-tails = 🪙 Pile ou face : **Face**
+command-coinflip-heads = 🪙 Pile ou face : **Face**
+command-coinflip-tails = 🪙 Pile ou face : **Pile**
+command-translate = Traduisez votre message, puis retouchez-le avant de l’envoyer
+command-translate-language = Une langue ou son code, comme « ja » ou « allemand »
+command-translate-text = Le texte à traduire
+command-translate-unknown = /translate : Vector ne sait pas traduire vers « { $language } »
 
 ## When a command's arguments don't fit
 

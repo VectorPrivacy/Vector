@@ -28,11 +28,11 @@ start-kind-miniapp = Mini App
 
 start-kind-community = Κοινότητα
 
-start-kind-you = Εσείς
+start-kind-you = Εσύ
 
 start-kind-person = Άτομο
 
-start-kind-not-member = Μια κοινότητα στην οποία δεν ανήκετε
+start-kind-not-member = Κοινότητα στην οποία δεν είσαι μέλος
 
 start-requests = Αιτήματα
 
@@ -50,18 +50,18 @@ start-add-pin = Προσθήκη καρφιτσώματος
 
 start-add-account = Προσθήκη λογαριασμού
 
-start-you = Εσείς
+start-you = Εσύ
 
 start-results = Αποτελέσματα
 
 start-add-pins = Προσθήκη καρφιτσωμάτων
 
-start-no-results = Κανένα αποτέλεσμα για <b>“{ $query }”</b>
-    .hint = Δοκιμάστε ένα όνομα, μια κοινότητα, ένα Mini App ή μια ρύθμιση.
+start-no-results = Δεν βρέθηκε τίποτα για <b>«{ $query }»</b>
+    .hint = Δοκίμασε ένα όνομα, μια κοινότητα, ένα Mini App ή μια ρύθμιση.
     .action = Αναζήτηση στο App Store
 
-start-nothing-to-pin = Δεν υπάρχει τίποτα με όνομα <b>“{ $query }”</b> για καρφίτσωμα
-    .hint = Καρφιτσώστε ένα Mini App, μια συνομιλία, μια κοινότητα ή μια ρύθμιση.
+start-nothing-to-pin = Δεν υπάρχει κάτι για καρφίτσωμα με όνομα <b>«{ $query }»</b>
+    .hint = Καρφίτσωσε ένα Mini App, μια συνομιλία, μια κοινότητα ή μια ρύθμιση.
 
 start-message = Μήνυμα
 
@@ -75,11 +75,11 @@ start-view-grid = Πλέγμα
 
 start-mute = Σίγαση
 
-start-unmute = Κατάργηση σίγασης
+start-unmute = Άρση σίγασης
 
-start-deafen = Σίγαση ήχου
+start-deafen = Κλείσιμο ήχου
 
-start-undeafen = Κατάργηση σίγασης ήχου
+start-undeafen = Άνοιγμα ήχου
 
 start-input-device = Συσκευή εισόδου
 
@@ -87,11 +87,11 @@ start-output-device = Συσκευή εξόδου
 
 start-open = Άνοιγμα
 
-start-ungroup = Αποσυγκρότηση
+start-ungroup = Διάλυση φακέλου
 
 start-details = Προβολή λεπτομερειών
 
-start-move-out = Μετακίνηση εκτός φακέλου
+start-move-out = Βγάλσιμο από τον φάκελο
 
 start-copy-link = Αντιγραφή συνδέσμου
 
@@ -99,13 +99,13 @@ start-unpin = Ξεκαρφίτσωμα
 
 start-folder-rename = Μετονομασία φακέλου
 
-start-pins-syncing = Τα καρφιτσώματά σας συγχρονίζονται ακόμη, δοκιμάστε ξανά σε λίγο
+start-pins-syncing = Τα καρφιτσώματά σου συγχρονίζονται ακόμη. Δοκίμασε ξανά σε λίγο
 
-start-not-member = Δεν ανήκετε σε αυτή την κοινότητα
+start-not-member = Δεν είσαι μέλος αυτής της κοινότητας
 
 start-unsupported = Αυτό το καρφίτσωμα ανοίγει κάτι που δεν υπάρχει ακόμη σε αυτή την έκδοση
 
-start-resize-tip = Σύρετε για αλλαγή μεγέθους (διπλό κλικ για επαναφορά)
+start-resize-tip = Σύρε για αλλαγή μεγέθους (διπλό κλικ για επαναφορά)
 
 start-folder-colour = Χρώμα
 
@@ -121,7 +121,7 @@ start-folder-yellow = Κίτρινο
 
 start-folder-green = Πράσινο
 
-start-folder-teal = Τιρκουάζ
+start-folder-teal = Πετρόλ
 
 start-folder-blue = Μπλε
 
@@ -129,4 +129,4 @@ start-folder-purple = Μοβ
 
 start-folder-pink = Ροζ
 
-start-communities-syncing = Οι κοινότητές σας συγχρονίζονται ακόμη, δοκιμάστε ξανά σε λίγο
+start-communities-syncing = Οι κοινότητές σου συγχρονίζονται ακόμη. Δοκίμασε ξανά σε λίγο

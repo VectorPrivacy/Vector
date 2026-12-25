@@ -409,6 +409,8 @@ core-community-copy-invite-list-read = A copy of your invite list couldn't be re
 core-community-channel-pins-sealed-under = This channel's pins are sealed under a key you don't hold; pinning would erase them
 # $max: a number, the most allowed
 core-community-channel-already-holds-pins = This channel already holds { $max } pins; unpin one first
+# $max: a number, the most allowed
+core-dm-already-holds-pins = This chat already holds { $max } pins. Unpin one first.
 core-community-message-not-found-device = Message not found in this device's history
 core-community-message-wrap-no-longer = The message's wrap is no longer served by this community's relays
 core-community-message-from-key-epoch = That message is from a key epoch this device no longer holds
@@ -905,7 +907,6 @@ core-network-enter-b32-i2p-i2p = Enter a .b32.i2p or .i2p address.
 core-network-outproxy-already-list = This outproxy is already in the list.
 core-network-keep-one-outproxy-turn = Keep one outproxy on, or turn on I2P-Only.
 core-network-save-applies-until-vector = Couldn't save this. It applies until Vector restarts.
-core-network-i2p-address = I2P address
 core-network-vector-still-connecting = Vector is still connecting.
 # $network: a network: Tor or I2P
 core-network-still-connecting = { $network } is still connecting.
@@ -931,8 +932,8 @@ core-network-local-addresses-reachable-over = Local addresses aren't reachable o
 core-network-blocked = Blocked: { $detail }
 # $network: a network: Tor or I2P
 core-network-inside = Inside { $network }
-# $address: an address as it was typed
-core-network-through = Through its { $address }
+core-network-through-onion-address = Through its onion address
+core-network-through-i2p-address = Through its I2P address
 core-network-through-tor = Through Tor
 # $name: a name
 core-network-through-outproxy = Through the { $name } outproxy
@@ -940,18 +941,18 @@ core-network-through-an-outproxy = Through an outproxy
 # $network: a network: Tor or I2P
 core-network-build-include = This build doesn't include { $network }.
 core-network-look-up-i2p-only = Can't look it up in I2P-Only mode.
-# $noun: a kind of address, such as onion address
-core-network-relay-list = This relay doesn't list an { $noun }.
-# $noun: a kind of address, such as onion address
-core-network-relay-lists = This relay lists an { $noun }.
+core-network-relay-no-onion-address = This relay doesn't list an onion address.
+core-network-relay-no-i2p-address = This relay doesn't list an I2P address.
+core-network-relay-onion-address = This relay lists an onion address.
+core-network-relay-i2p-address = This relay lists an I2P address.
 # $host: a server's address
 core-network-checked-serves = Checked. It serves { $host }.
 # $host: a server's address
 core-network-address-serve-vector-use = This address doesn't serve { $host }. Vector won't use it.
 # $network: a network: Tor or I2P
 core-network-connect-check-address = Connect to { $network } to check this address.
-# $address: an address as it was typed
-core-network-server-no-yet = This server has no { $address } yet.
+core-network-server-no-onion-address = This server has no onion address yet.
+core-network-server-no-i2p-address = This server has no I2P address yet.
 core-network-cancelled = Cancelled.
 
 ## Chat wallpapers.

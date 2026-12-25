@@ -1,22 +1,22 @@
 ### hu: machine-drafted, awaiting review by native speakers.
 
-voice-mute-for-me = Némítás nekem
+voice-mute-for-me = Némítás magamnak
 
-voice-unmute-for-me = Némítás feloldása nekem
+voice-unmute-for-me = Némítás feloldása magamnak
 
 voice-volume = Hangerő
 
-voice-server-mute = Szerveres némítás
+voice-server-mute = Némítás mindenkinek
 
-voice-server-unmute = Szerveres némítás feloldása
+voice-server-unmute = Némítás feloldása mindenkinek
 
-voice-server-deafen = Szerveres süketítés
+voice-server-deafen = Süketítés (moderátorként)
 
-voice-server-undeafen = Szerveres süketítés feloldása
+voice-server-undeafen = Süketítés feloldása (moderátorként)
 
 voice-move-to = Áthelyezés ide: { $channel }
 
-voice-disconnect = Leválasztás
+voice-disconnect = Kapcsolat bontása
 
 voice-sharing-their-screen = Megosztja a képernyőjét
 
@@ -24,11 +24,11 @@ voice-camera-on = Kamera bekapcsolva
 
 voice-muted = Némítva
 
-voice-muted-by-mod = Moderátor némította
+voice-muted-by-mod = Egy moderátor némította
 
 voice-deafened = Süketítve
 
-voice-deafened-by-mod = Moderátor süketítette
+voice-deafened-by-mod = Egy moderátor süketítette
 
 voice-live = Élő
 
@@ -42,17 +42,17 @@ voice-stage-expand = A teljes hívás megjelenítése
 
 voice-note-elsewhere = másik alkalmazás
 
-voice-note-connecting = kapcsolódás
+voice-note-connecting = csatlakozás
 
-voice-elsewhere-tip = Ebben a hívásban egy másik alkalmazásban van: nem halljátok egymást
+voice-elsewhere-tip = Egy másik alkalmazásból van ebben a hívásban: nem halljátok egymást
 
 voice-path-direct = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, közvetlen
 
-voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, relén keresztül
+voice-path-relay = { $ms } ms, { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, relén át
 
 voice-path-usual-direct = { $ms } ms (általában { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, közvetlen
 
-voice-path-usual-relay = { $ms } ms (általában { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, relén keresztül
+voice-path-usual-relay = { $ms } ms (általában { $usual } ms), { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% veszteség, relén át
 
 voice-link-loss = { $percent }% veszteség
 
@@ -78,7 +78,7 @@ voice-screen-share = Képernyő megosztása
 
 voice-leave = Kilépés a hívásból
 
-voice-join = Csatlakozás hanghoz
+voice-join = Csatlakozás a hanghoz
 
 voice-joining = Csatlakozás…
 
@@ -99,22 +99,22 @@ voice-in-call = { $count ->
    *[other] { $count } fő a hívásban
 }
 
-voice-sharing = A képernyőd megosztása
+voice-sharing = Megosztod a képernyődet
 
 voice-sharing-watched = { $count ->
-    [one] A képernyőd megosztása · { $count } néző
-   *[other] A képernyőd megosztása · { $count } néző
+    [one] Megosztod a képernyődet · { $count } néző
+   *[other] Megosztod a képernyődet · { $count } néző
 }
 
-voice-no-mic = Nincs mikrofonhozzáférés: mások nem hallanak
+voice-no-mic = Nincs mikrofon-hozzáférés: a többiek nem hallanak téged
 
-voice-unstable = A kapcsolatod instabil
+voice-unstable = Instabil a kapcsolatod
 
-voice-unstable-tip = A kapcsolataid többsége lassú vagy csomagokat veszít
+voice-unstable-tip = A legtöbb kapcsolatod lassú, vagy csomagokat veszít
 
 voice-no-audio = Hang nélkül
 
-voice-waiting = Várakozás másokra · { $time }
+voice-waiting = Várjuk a többieket · { $time }
 
 voice-in-call-time = { $count ->
     [one] { $count } fő a hívásban · { $time }

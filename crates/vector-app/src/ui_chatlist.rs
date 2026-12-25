@@ -583,12 +583,20 @@ impl VectorApp {
     pub(super) fn chatlist_event(&mut self, name: &str, payload: &serde_json::Value, cx: &mut Context<Self>) {
         match name {
             "pinned_chats_updated" => {
-                if let Ok(list) = serde_json::from_value(payload.clone()) {
+                if let Ok(list) = serde_json::from_value::<Vec<String>>(payload.clone()) {
+                    if self.store.borrow().pinned == list {
+                        self.scoped = true;
+                        return;
+                    }
                     self.store.borrow_mut().pinned = list;
                 }
             }
             "archived_chats_updated" => {
-                if let Ok(map) = serde_json::from_value(payload.clone()) {
+                if let Ok(map) = serde_json::from_value::<std::collections::HashMap<String, u64>>(payload.clone()) {
+                    if self.store.borrow().archived == map {
+                        self.scoped = true;
+                        return;
+                    }
                     self.store.borrow_mut().archived = map;
                 }
             }

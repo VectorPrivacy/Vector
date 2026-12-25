@@ -7,6 +7,7 @@ dialog-close = Schließen
 dialog-open = Öffnen
 dialog-rename = Umbenennen
 dialog-save = Speichern
+dialog-shift-skip = Tipp: Halte beim Klicken Umschalt gedrückt, um diese Nachfrage zu überspringen.
 
 window-minimize = Minimieren
 window-restore = Wiederherstellen
@@ -66,7 +67,7 @@ time-weeks = { $count ->
 countdown-days = { $days } T { $hours } Std.
 countdown-hours = { $hours } Std. { $minutes } Min.
 
-main-menu-pin = An Hauptmenü anheften
+main-menu-pin = Ans Hauptmenü anheften
 main-menu-unpin = Loslösen
 
 percent = { $value } %
@@ -78,4 +79,7 @@ community-unnamed = Community
 picker-filter-images = Bilder
 picker-filter-image = Bild
 picker-filter-audio = Audiodateien
+picker-filter-program = Programme
 picker-filter-files = Dateien
+select-search = Suchen
+select-no-match = Keine Treffer

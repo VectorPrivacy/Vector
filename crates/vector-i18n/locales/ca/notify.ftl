@@ -13,9 +13,9 @@ notify-unavailable = La configuració de notificacions no està disponible
 notify-level-all = Tots els missatges
 notify-level-mentions = Mencions
 notify-level-nothing = Res
-notify-use-default = Usa el valor de la comunitat ({ $level })
+notify-use-default = Igual que la comunitat ({ $level })
 notify-everyone-allow = Permet
-notify-everyone-suppress = Omet
+notify-everyone-suppress = Ignora
 notify-everyone-off = desactivat a la configuració de l’aplicació
 notify-mute = Silencia
 notify-muted = Silenciat
@@ -30,4 +30,4 @@ notify-mute-hours = { $count ->
     [one] Durant { $count } hora
    *[other] Durant { $count } hores
 }
-notify-mute-forever = Fins que ho torni a activar
+notify-mute-forever = Fins que el torni a activar

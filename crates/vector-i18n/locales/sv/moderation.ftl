@@ -20,7 +20,7 @@ moderation-ago-seconds = { $count } s
 
 moderation-ago-minutes = { $count } min
 
-moderation-ago-hours = { $count } h
+moderation-ago-hours = { $count } tim
 
 moderation-ago-days = { $count } d
 
@@ -31,19 +31,19 @@ moderation-raid = { $count ->
    *[other] Raid: { $count } konton flaggade.
 }
 
-moderation-raid-cohort = { $count } postade ”{ $sample }”.
+moderation-raid-cohort = { $count } skrev ”{ $sample }”.
 
-moderation-raid-burst = { $count } gick med inom { $span } från varandra.
+moderation-raid-burst = { $count } gick med inom { $span }.
 
-moderation-raid-unticked = De är avbockade från start, så det är de som tas bort.
+moderation-raid-unticked = De är avmarkerade från början, alltså är det de som tas bort.
 
-moderation-publishing = Publicerar. Låt det här vara öppet tills det är klart.
+moderation-publishing = Skickar. Låt det här vara öppet tills det är klart.
 
 moderation-stat-members = Medlemmar
 
 moderation-stat-trusted = Betrodda
 
-moderation-stat-staff = Personal
+moderation-stat-staff = Team
 
 moderation-stat-flagged = Flaggade
 
@@ -53,7 +53,7 @@ moderation-filter-removing = Tas bort
 
 moderation-filter-staying = Stannar
 
-moderation-kept-note = Alla behålls som standard. Avmarkera någon för att stänga ute personen vid nästa rotation.
+moderation-kept-note = Alla behålls från början. Avmarkera den som ska stängas ute vid nästa nyckelbyte.
 
 moderation-no-match = Inga medlemmar matchar.
 
@@ -63,7 +63,7 @@ moderation-badge-owner = Ägare
 
 moderation-badge-you = Du
 
-moderation-badge-staff = Personal
+moderation-badge-staff = Team
 
 moderation-badge-regular = Stammis
 
@@ -71,7 +71,7 @@ moderation-badge-check = Kolla
 
 moderation-meta-here = här <b>{ $age }</b>
 
-moderation-meta-age-unknown = okänd ålder
+moderation-meta-age-unknown = okänt hur länge
 
 moderation-meta-messages = { $count ->
     [one] <b>{ $count }</b> medd.
@@ -86,7 +86,7 @@ moderation-staying = <b>{ $count }</b> stannar
 
 moderation-removing = <b>{ $count }</b> tas bort
 
-moderation-banlist = bannlista { $count }/{ $max }
+moderation-banlist = bannlysta { $count }/{ $max }
 
 moderation-revoke = { $count ->
     [one] Återkalla { $count } inbjudan
@@ -95,49 +95,49 @@ moderation-revoke = { $count ->
 
 moderation-no-invites = Inga inbjudningslänkar
 
-moderation-remove-rotate = Ta bort { $count } och rotera
+moderation-remove-rotate = Ta bort { $count } och byt nycklar
 
-moderation-rotate = Rotera nycklar
+moderation-rotate = Byt nycklar
 
-moderation-ban-rotate-count = Bannlys { $count } och rotera
+moderation-ban-rotate-count = Bannlys { $count } och byt nycklar
 
-moderation-ban-rotate = Bannlys och rotera
+moderation-ban-rotate = Bannlys och byt nycklar
 
 moderation-banlist-full = { $room ->
-    [one] Bannlistan rymmer { $max }; bara { $room } plats är ledig. Rotera i stället: det har ingen gräns.
-   *[other] Bannlistan rymmer { $max }; bara { $room } platser är lediga. Rotera i stället: det har ingen gräns.
+    [one] Listan över bannlysta rymmer { $max }, och bara { $room } plats är ledig. Ta bort och byt nycklar i stället, det har ingen gräns.
+   *[other] Listan över bannlysta rymmer { $max }, och bara { $room } platser är lediga. Ta bort och byt nycklar i stället, det har ingen gräns.
 }
 
 moderation-revoke-title = Återkalla alla inbjudningslänkar
 
 moderation-revoke-text = { $count ->
-    [one] Dra tillbaka den publika inbjudningslänken? Den som har den kan inte längre gå med. Befintliga medlemmar påverkas inte.
-   *[other] Dra tillbaka alla { $count } publika inbjudningslänkar? Den som har en kan inte längre gå med. Befintliga medlemmar påverkas inte.
+    [one] Återkalla den offentliga inbjudningslänken? Den som har den kan inte längre gå med. Nuvarande medlemmar påverkas inte.
+   *[other] Återkalla alla { $count } offentliga inbjudningslänkar? Den som har en kan inte längre gå med. Nuvarande medlemmar påverkas inte.
 }
 
-moderation-remove-title = Ta bort medlemmar och rotera
+moderation-remove-title = Ta bort medlemmar och byt nycklar
 
 moderation-remove-text = { $count ->
-    [one] Ta bort { $count } medlem från communityn och skapa sedan en ny epok som bara de { $kept } återstående kan följa. Medlemmen tas bort från allas medlemslistor och förlorar åtkomst, utan att bli bannlyst.
-   *[other] Ta bort { $count } medlemmar från communityn och skapa sedan en ny epok som bara de { $kept } återstående kan följa. De tas bort från allas medlemslistor och förlorar åtkomst, utan att bli bannlysta.
+    [one] Ta bort { $count } medlem från communityn och byt nycklar, så att bara de { $kept } som är kvar kan följa med. Medlemmen försvinner från medlemslistan och förlorar åtkomsten, utan att bannlysas.
+   *[other] Ta bort { $count } medlemmar från communityn och byt nycklar, så att bara de { $kept } som är kvar kan följa med. De försvinner från medlemslistan och förlorar åtkomsten, utan att bannlysas.
 }
 
-moderation-remove-slow = Detta publicerar en borttagning per medlem, så { $count } tar ett tag.
+moderation-remove-slow = Medlemmarna tas bort en i taget, så { $count } tar en stund.
 
-moderation-rotate-title = Rotera nycklar
+moderation-rotate-title = Byt nycklar
 
-moderation-rotate-text = Skapa en ny epok för alla som just nu är med i communityn. Använd detta när en inbjudningslänk har läckt men medlemmarna alla är riktiga.
+moderation-rotate-text = Byt nycklar för alla som är med i communityn nu. Använd det när en inbjudningslänk har läckt men alla medlemmar är äkta.
 
 moderation-links-live = { $count ->
-    [one] 1 inbjudningslänk är fortfarande aktiv. Den som har den kan gå med igen direkt efter detta. Återkalla den först.
-   *[other] { $count } inbjudningslänkar är fortfarande aktiva. Den som har en kan gå med igen direkt efter detta. Återkalla dem först.
+    [one] { $count } inbjudningslänk är fortfarande aktiv. Den som har den kan gå med igen direkt efteråt. Återkalla den först.
+   *[other] { $count } inbjudningslänkar är fortfarande aktiva. Den som har en kan gå med igen direkt efteråt. Återkalla dem först.
 }
 
-moderation-ban-title = Bannlys och rotera
+moderation-ban-title = Bannlys och byt nycklar
 
 moderation-ban-text = { $count ->
-    [one] Bannlys { $count } medlem och rotera nycklarna runt hen. Hen läggs till på bannlistan, förlorar alla roller och kan inte gå med igen förrän bannlysningen hävs.
-   *[other] Bannlys { $count } medlemmar och rotera nycklarna runt dem. De läggs till på bannlistan, förlorar alla roller och kan inte gå med igen förrän bannlysningen hävs.
+    [one] Bannlys { $count } medlem och byt nycklar. Medlemmen förlorar alla roller och kan inte gå med igen förrän bannlysningen hävs.
+   *[other] Bannlys { $count } medlemmar och byt nycklar. De förlorar alla roller och kan inte gå med igen förrän bannlysningen hävs.
 }
 
 moderation-revoking = Återkallar inbjudningslänkar…
@@ -147,7 +147,7 @@ moderation-revoked = { $count ->
    *[other] Återkallade { $count } inbjudningslänkar
 }
 
-moderation-revoked-some = Återkallade { $count }, { $failed } misslyckades
+moderation-revoked-some = { $count } återkallades, { $failed } gick inte att återkalla
 
 moderation-revoke-failed = Det gick inte att återkalla
 
@@ -155,27 +155,27 @@ moderation-banning = Bannlyser { $count }…
 
 moderation-removing-progress = Tar bort { $done }/{ $total }
 
-moderation-removing-percent = { $percent } % — låt det här vara öppet tills det är klart.
+moderation-removing-percent = { $percent } % – låt det här vara öppet tills det är klart.
 
-moderation-rotating = Roterar nycklar…
+moderation-rotating = Byter nycklar…
 
-moderation-banned = Bannlyste { $count } och roterade.
+moderation-banned = { $count } bannlystes och nycklarna byttes.
 
-moderation-removed = Tog bort { $count } och roterade.
+moderation-removed = { $count } togs bort och nycklarna byttes.
 
-moderation-removed-refused = Tog bort { $count } och roterade. { $refused } vägrade.
+moderation-removed-refused = { $count } togs bort och nycklarna byttes. { $refused } gick inte att ta bort.
 
-moderation-rotated = Nycklarna roterade.
+moderation-rotated = Nycklarna har bytts.
 
 moderation-ban-failed = Det gick inte att bannlysa
 
-moderation-ban-unrotated = Bannlyst, men nycklarna roterades INTE
+moderation-ban-unrotated = Bannlysningen är klar, men nycklarna har INTE bytts
 
 moderation-ban-unrotated-text = { $count ->
-    [one] Kontot är bannlyst och kan inte posta. Det har fortfarande den nuvarande nyckeln och kan LÄSA tills en rotation görs. Använd Rotera nycklar för att slutföra.
-   *[other] De { $count } kontona är bannlysta och kan inte posta. De har fortfarande den nuvarande nyckeln och kan LÄSA tills en rotation görs. Använd Rotera nycklar för att slutföra.
+    [one] Kontot är bannlyst och kan inte skriva. Det har fortfarande den nuvarande nyckeln och kan LÄSA tills nycklarna byts. Välj Byt nycklar för att göra klart.
+   *[other] De { $count } kontona är bannlysta och kan inte skriva. De har fortfarande den nuvarande nyckeln och kan LÄSA tills nycklarna byts. Välj Byt nycklar för att göra klart.
 }
 
-moderation-remove-failed = Det gick inte att slutföra borttagningen
+moderation-remove-failed = Det gick inte att ta bort alla
 
-moderation-no-data = Inga moderingsdata.
+moderation-no-data = Det finns inga modereringsdata.

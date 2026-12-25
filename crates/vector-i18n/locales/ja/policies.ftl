@@ -1,64 +1,50 @@
 ### ja: machine-drafted, awaiting review by native speakers.
 
 policies-relaxed = ゆるめ
-    .desc = 1通のメッセージで2回ヒットしたときのみ反応します。信頼度は低めです。
+    .desc = 1件のメッセージに2回当てはまると反応します。確度は低めです。
 policies-balanced = 標準
-    .desc = 1回のヒットで反応します。信頼度はこのテンプレート本来の値です。
+    .desc = 1回当てはまれば反応します。確度はテンプレートの設定どおりです。
 policies-strict = 厳しめ
-    .desc = 1回のヒットで反応します。信頼度は高めです。
+    .desc = 1回当てはまれば反応します。確度は高めです。
 policies-sensitivity = 感度
-policies-sensitivity-intro = 感度は、ルールが反応する条件と、結果の信頼度を決めます。
-policies-sensitivity-relaxed = ゆるめ：1通のメッセージで2回ヒット、信頼度は低め。
-policies-sensitivity-balanced = 標準：1回のヒット、テンプレート本来の信頼度。
-policies-sensitivity-strict = 厳しめ：1回のヒット、信頼度は高め。
+policies-sensitivity-intro = 感度は、条件がどのくらいで反応するかと、結果の確度を決めます。
+policies-sensitivity-relaxed = ゆるめ：1件のメッセージに2回当てはまると反応し、確度は低めです。
+policies-sensitivity-balanced = 標準：1回当てはまれば反応し、確度はテンプレートの設定どおりです。
+policies-sensitivity-strict = 厳しめ：1回当てはまれば反応し、確度は高めです。
 
-policies-not-ready = このポリシーはまだ準備できていません。
-policies-no-rules = プレビューの前に、ルールを1つ以上追加してください。
-policies-no-domains = ドメインが空のルールがあります。
-policies-no-words = 単語が空のルールがあります。
-policies-invalid = このポリシーは無効です。
-policies-save-failed = ポリシーを保存できませんでした
+policies-not-ready = このモデレーションルールの設定は、まだ終わっていません。
+policies-no-rules = プレビューする前に、条件を1つ以上追加してください。
+policies-no-domains = ドメインが入っていない条件があります。
+policies-no-words = 単語が入っていない条件があります。
+policies-invalid = このモデレーションルールは、設定に誤りがあります。
+policies-save-failed = モデレーションルールを保存できませんでした
 
-policies-builtin = Vectorの初期設定
-policies-builtin-running = レイドの波を監視中・実行中
-policies-builtin-replaced = 下のあなた自身のバージョンに置き換えられています。
-policies-inspect = ルールを見る
-policies-active = { $count ->
-   *[other] ルール{ $count }件・有効
-}
-policies-paused = { $count ->
-   *[other] ルール{ $count }件・一時停止中
-}
-policies-not-running = 実行されていません：{ $reason }
-policies-not-running-invalid = 実行されていません：無効
+policies-builtin = Vectorの標準ルール
+policies-builtin-running = レイドを監視中 · 動作中
+policies-builtin-replaced = 下にある、自分で編集したものに置き換えられています。
+policies-inspect = 条件を見る
+policies-active = 条件{ $count }件 · 有効
+policies-paused = 条件{ $count }件 · 一時停止中
+policies-not-running = 動作していません：{ $reason }
+policies-not-running-invalid = 動作していません：設定に誤りがあります
 
-policies-templates = テンプレートから開始
+policies-templates = テンプレートから作成
 policies-catches = 検出例：{ $example }
-policies-after-another = 別のルールが発動した後にのみ
+policies-after-another = 別の条件が反応したあとだけ
 policies-no-channels = このコミュニティにはチャンネルがありません。
 policies-loading-channels = チャンネルを読み込み中…
-policies-words-placeholder = 1行に1単語
+policies-words-placeholder = 1行に1つずつ単語を入力
 policies-spoiler-placeholder = ネタバレフィルター
 
-policies-preview-failed = 準備できていません：{ $reason }
-policies-preview-head = 過去7日間では、{ $count ->
-   *[other] <b>{ $count }</b>人のメンバー
-}にフラグを付け、{ $cited ->
-   *[other] <b>{ $cited }</b>件のメッセージ
-}を引用していました。
-policies-preview-nothing = { $count ->
-   *[other] { $count }件のメッセージを確認しましたが、このルールに該当するものはありませんでした。通常は良いことですが、ルールが機能するかどうかはプレビューからは判断できません。誰かが使ったことがわかっている単語を試してみてください。
-}
-policies-shielded-name = { $count ->
-   *[other] { $name }（{ $count }件）
-}
-policies-shielded = { $count ->
-   *[other] 信頼済みメンバー{ $count }人もこのルールに該当しましたが、その実績のみにより対象外となりました：{ $names }。このルールがレイド対策用であれば、普通の会話を拾っています。
-}
-policies-unchecked = ここでは未確認：{ $rules }
-policies-suspected = { $score }・疑い
-policies-provable = { $score }・確証あり
+policies-preview-failed = 設定が終わっていません：{ $reason }
+policies-preview-head = 直近7日間に当てはめると、<b>{ $count }</b>人のメンバーが対象になり、<b>{ $cited }</b>件のメッセージが該当していました。
+policies-preview-nothing = { $count }件のメッセージを調べましたが、この条件に当てはまるものはありませんでした。普通はよい結果ですが、条件が正しく動くかどうかもこのプレビューではわかりません。誰かが使ったとわかっている単語で試してみてください。
+policies-shielded-name = { $name }（{ $count }件）
+policies-shielded = 信頼済みのメンバー{ $count }人もこの条件に当てはまりました。信頼済みなので対象から外れただけです：{ $names }。レイド対策用の条件なら、普通の会話まで拾ってしまっています。
+policies-unchecked = ここでは調べていない条件：{ $rules }
+policies-suspected = { $score } · 疑いあり
+policies-provable = { $score } · 証拠あり
 policies-checking = 実際の履歴を確認中…
 policies-preview = 実際の履歴でプレビュー
-policies-enable = このポリシーを有効にする
+policies-enable = このモデレーションルールを有効にする
 policies-preview-first = 有効にする前にプレビュー

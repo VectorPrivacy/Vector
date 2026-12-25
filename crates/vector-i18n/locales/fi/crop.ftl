@@ -1,3 +1,4 @@
+### fi: machine-drafted, awaiting review by native speakers.
 ### Kuvan rajaus ja kuvaeditori.
 
 ## Rajaimen otsikko ja vihje

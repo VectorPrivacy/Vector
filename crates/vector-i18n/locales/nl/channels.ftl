@@ -17,13 +17,13 @@ channel-type = Kanaaltype
 channel-type-text = Tekst
     .desc = Berichten, afbeeldingen en bestanden
 channel-type-voice = Spraak
-    .desc = Praat samen via spraak en video
+    .desc = Gezellig samen praten en beeldbellen
 channel-name = Kanaalnaam
 channel-category-name = Categorienaam
-channel-duplicate-note = Dezelfde instellingen en machtigingen, met een schone geschiedenis.
+channel-duplicate-note = Dezelfde instellingen en machtigingen, maar zonder oude berichten.
 channel-private = Privékanaal
-channel-private-text = Alleen leden en rollen die je toelaat kunnen het zien.
-channel-private-voice = Alleen leden en rollen die je toelaat kunnen meedoen.
+channel-private-text = Alleen leden en rollen die je toelaat, kunnen het zien.
+channel-private-voice = Alleen leden en rollen die je toelaat, kunnen meedoen.
 
 ## Suggested names, in the empty name field
 

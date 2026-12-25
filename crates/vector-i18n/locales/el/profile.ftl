@@ -8,55 +8,55 @@ profile-saved = Το προφίλ αποθηκεύτηκε
 
 profile-update-failed = Η ενημέρωση προφίλ απέτυχε!
 
-profile-update-failed-text = Η μετάδοση της ενημέρωσης προφίλ στο δίκτυο απέτυχε.
+profile-update-failed-text = Η ενημέρωση του προφίλ δεν στάλθηκε στο δίκτυο.
 
 profile-pick-banner = Επιλογή εικόνας banner
 
 profile-pick-avatar = Επιλογή εικόνας προφίλ
 
-profile-unsupported = Μη υποστηριζόμενο αρχείο
+profile-unsupported = Το αρχείο δεν υποστηρίζεται
 
-profile-unsupported-text = Μπορούν να χρησιμοποιηθούν μόνο εικόνες PNG, JPEG, GIF και WebP.
+profile-unsupported-text = Δέχεται μόνο εικόνες PNG, JPEG, GIF και WebP.
 
-profile-unreadable = Μη αναγνώσιμη εικόνα
+profile-unreadable = Η εικόνα δεν διαβάζεται
 
-profile-unreadable-text = Δεν ήταν δυνατό το άνοιγμα της εικόνας.
+profile-unreadable-text = Αυτή η εικόνα δεν άνοιξε.
 
 profile-crop-failed = Η περικοπή απέτυχε
 
-profile-image-unreadable = Δεν ήταν δυνατή η ανάγνωση της εικόνας
+profile-image-unreadable = Η εικόνα δεν διαβάστηκε
 
-profile-banner-upload-failed = Η μεταφόρτωση banner απέτυχε!
+profile-banner-upload-failed = Το ανέβασμα banner απέτυχε!
 
-profile-avatar-upload-failed = Η μεταφόρτωση εικόνας προφίλ απέτυχε!
+profile-avatar-upload-failed = Το ανέβασμα εικόνας προφίλ απέτυχε!
 
 profile-nickname = Ψευδώνυμο
 
-profile-nickname-title = Επιλέξτε ψευδώνυμο
+profile-nickname-title = Διάλεξε ψευδώνυμο
 
-profile-nickname-long-title = Ωωω, ηρεμήστε!
+profile-nickname-long-title = Ώπα, ώπα!
 
-profile-nickname-long-text = Ένα ψευδώνυμο { $count } χαρακτήρων φαίνεται υπερβολικό!
+profile-nickname-long-text = { $count } χαρακτήρες για ένα ψευδώνυμο; Κάπως πολλοί!
 
 profile-status-title = Κατάσταση
 
-profile-status-placeholder = Τι συμβαίνει;
+profile-status-placeholder = Τι λέει;
 
 profile-status-none = Χωρίς κατάσταση
 
-profile-status-clear = Εκκαθάριση κατάστασης
+profile-status-clear = Καθαρισμός κατάστασης
 
 profile-status-failed = Η ενημέρωση κατάστασης απέτυχε!
 
-profile-status-failed-text = Η μετάδοση της ενημέρωσης κατάστασης στο δίκτυο απέτυχε.
+profile-status-failed-text = Η νέα κατάσταση δεν στάλθηκε στο δίκτυο.
 
 profile-username = Όνομα χρήστη
 
-profile-bio = Βιογραφικό
+profile-bio = Λίγα λόγια για μένα
 
 profile-set-status = Ορισμός κατάστασης
 
-profile-anonymous = Ανώνυμος
+profile-anonymous = Χωρίς όνομα
 
 profile-mine = Το προφίλ μου
 
@@ -68,17 +68,17 @@ profile-show-qr = Εμφάνιση κωδικού QR προφίλ
 
 profile-more = Περισσότερα
 
-profile-block = Αποκλεισμός
+profile-block = Μπλοκάρισμα
 
-profile-unblock = Άρση αποκλεισμού
+profile-unblock = Ξεμπλοκάρισμα
 
 profile-message = Μήνυμα
 
 profile-mute = Σίγαση
 
-profile-unmute = Κατάργηση σίγασης
+profile-unmute = Άρση σίγασης
 
-profile-no-description = Δεν υπάρχει περιγραφή
+profile-no-description = Δεν υπάρχει ακόμη περιγραφή
 
 profile-my-npub = Το κλειδί nPub μου
 
@@ -88,7 +88,7 @@ profile-copy-npub = Αντιγραφή npub
 
 profile-edit-exit = Έξοδος
 
-profile-edit-unsaved = Μη αποθηκευμένες αλλαγές
+profile-edit-unsaved = Υπάρχουν αλλαγές που δεν αποθηκεύτηκαν
 
 profile-edit-on = Η λειτουργία επεξεργασίας είναι ενεργή
 
@@ -96,12 +96,12 @@ profile-edit-save = Αποθήκευση
 
 profile-remove-banner = Αφαίρεση banner
 
-profile-image-load-failed = Δεν ήταν δυνατή η φόρτωση της εικόνας από τον δίσκο
+profile-image-load-failed = Η εικόνα δεν φορτώθηκε από τον δίσκο
 
-profile-image-type = Ο τύπος αρχείου δεν επιτρέπεται για εικόνες προφίλ (επιτρέπονται μόνο εικόνες)
+profile-image-type = Η εικόνα προφίλ πρέπει να είναι αρχείο εικόνας
 
 profile-not-connected = Χωρίς σύνδεση
 
-profile-signer-unavailable = Ο υπογράφων δεν είναι διαθέσιμος: { $error }
+profile-signer-unavailable = Η εφαρμογή υπογραφής δεν είναι διαθέσιμη: { $error }
 
-profile-broadcast-failed = Η μετάδοση της ενημέρωσης στο δίκτυο απέτυχε.
+profile-broadcast-failed = Η ενημέρωση δεν στάλθηκε στο δίκτυο.

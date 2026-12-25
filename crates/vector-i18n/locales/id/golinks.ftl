@@ -4,9 +4,9 @@
 golink-broken = Tautan rusak
 golink-broken-tip = Tautan ini rusak atau tidak lengkap
 golink-unknown-community = Komunitas tidak dikenal
-golink-unknown-community-tip = Komunitas yang tidak diikuti
+golink-unknown-community-tip = Komunitas yang tidak kamu ikuti
 golink-unknown-channel = Kanal tidak dikenal
-golink-unknown-channel-tip = Kanal yang tidak tersedia
+golink-unknown-channel-tip = Kanal yang tidak bisa kamu akses
 golink-channel = kanal
 golink-private-channel-tip = Kanal privat di { $name }
 golink-deleted = dihapus

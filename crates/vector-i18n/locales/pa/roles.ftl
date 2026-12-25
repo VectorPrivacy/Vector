@@ -1,72 +1,74 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-roles-section-role-list = ਭੂਮਿਕਾ ਸੂਚੀ
-    .keys = ਭੂਮਿਕਾਵਾਂ ਭੂਮਿਕਾ ਸੂਚੀ ਕ੍ਰਮ ਦਰਜਾ ਬਣਾਓ ਇਜਾਜ਼ਤਾਂ roles role list order rank create permissions
+roles-section-role-list = ਰੋਲਾਂ ਦੀ ਸੂਚੀ
+    .keys = ਰੋਲ ਸੂਚੀ ਤਰਤੀਬ ਦਰਜਾ ਬਣਾਓ ਇਜਾਜ਼ਤਾਂ roles role list order rank create permissions
 
 roles-section-everyone-permissions = ਇਜਾਜ਼ਤਾਂ
-    .keys = ਹਰ ਕੋਈ ਭੂਮਿਕਾ ਇਜਾਜ਼ਤਾਂ ਪਾਬੰਦੀ ਬਾਹਰ ਪ੍ਰਬੰਧ everyone role permissions ban kick manage
+    .keys = ਹਰ ਕੋਈ ਸਾਰੇ ਰੋਲ ਇਜਾਜ਼ਤਾਂ ਬੈਨ ਬਾਹਰ ਕੱਢੋ everyone role permissions ban kick manage
 
 roles-section-role-display = ਡਿਸਪਲੇ
-    .keys = ਭੂਮਿਕਾ ਨਾਮ ਰੰਗ ਪਹੁੰਚ ਚੈਨਲ ਦਾਇਰਾ role name colour color access channel scope
+    .keys = ਰੋਲ ਨਾਮ ਰੰਗ ਪਹੁੰਚ ਚੈਨਲ role name colour color access channel scope
 
 roles-section-role-permissions = ਇਜਾਜ਼ਤਾਂ
-    .keys = ਭੂਮਿਕਾ ਇਜਾਜ਼ਤਾਂ ਪਾਬੰਦੀ ਬਾਹਰ ਪ੍ਰਬੰਧ role permissions ban kick manage
+    .keys = ਰੋਲ ਇਜਾਜ਼ਤਾਂ ਬੈਨ ਬਾਹਰ ਕੱਢੋ role permissions ban kick manage
 
 roles-section-role-members = ਮੈਂਬਰ
-    .keys = ਭੂਮਿਕਾ ਮੈਂਬਰ ਧਾਰਕ ਸੌਂਪੋ ਦਿਓ role members holders assign give
+    .keys = ਰੋਲ ਮੈਂਬਰ ਦਿਓ ਕਿਸ ਕੋਲ role members holders assign give
 
 roles-perm-manage-community = ਕਮਿਊਨਿਟੀ ਦਾ ਪ੍ਰਬੰਧ
     .desc = ਕਮਿਊਨਿਟੀ ਦਾ ਨਾਮ, ਆਈਕਨ ਅਤੇ ਵੇਰਵਾ ਬਦਲੋ।
 
 roles-perm-manage-channels = ਚੈਨਲਾਂ ਦਾ ਪ੍ਰਬੰਧ
-    .desc = ਚੈਨਲ ਬਣਾਓ, ਨਾਮ ਬਦਲੋ ਅਤੇ ਮਿਟਾਓ।
+    .desc = ਚੈਨਲ ਬਣਾਓ, ਮਿਟਾਓ ਅਤੇ ਉਨ੍ਹਾਂ ਦੇ ਨਾਮ ਬਦਲੋ।
 
-roles-perm-manage-roles = ਭੂਮਿਕਾਵਾਂ ਦਾ ਪ੍ਰਬੰਧ
-    .desc = ਆਪਣੀ ਤੋਂ ਹੇਠਲੀਆਂ ਭੂਮਿਕਾਵਾਂ ਬਣਾਓ ਅਤੇ ਸੋਧੋ, ਅਤੇ ਮੈਂਬਰਾਂ ਨੂੰ ਦਿਓ।
+roles-perm-manage-roles = ਰੋਲਾਂ ਦਾ ਪ੍ਰਬੰਧ
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਰੋਲ ਬਣਾਓ, ਬਦਲੋ ਅਤੇ ਮੈਂਬਰਾਂ ਨੂੰ ਦਿਓ।
 
 roles-perm-create-invites = ਸੱਦੇ ਬਣਾਓ
-    .desc = ਸੱਦਾ ਲਿੰਕ ਬਣਾਓ ਅਤੇ ਲੋਕਾਂ ਨੂੰ ਸਿੱਧਾ ਸੱਦੋ।
+    .desc = ਸੱਦਾ ਲਿੰਕ ਬਣਾਓ ਅਤੇ ਲੋਕਾਂ ਨੂੰ ਸਿੱਧਾ ਸੱਦਾ ਭੇਜੋ।
 
 roles-perm-view-audit-log = ਆਡਿਟ ਲੌਗ ਦੇਖੋ
-    .desc = ਮੌਡਰੇਸ਼ਨ ਅਤੇ ਪ੍ਰਬੰਧ ਕਾਰਵਾਈਆਂ ਦਾ ਰਿਕਾਰਡ ਦੇਖੋ।
+    .desc = ਦੇਖੋ ਕਿ ਮੌਡਰੇਟਰਾਂ ਅਤੇ ਐਡਮਿਨਾਂ ਨੇ ਕੀ-ਕੀ ਕੀਤਾ।
 
 roles-perm-kick = ਮੈਂਬਰਾਂ ਨੂੰ ਬਾਹਰ ਕੱਢੋ
-    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਹਟਾਓ। ਬਾਹਰ ਕੱਢਿਆ ਮੈਂਬਰ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ।
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਬਾਹਰ ਕੱਢੋ। ਬਾਹਰ ਕੱਢਿਆ ਮੈਂਬਰ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ।
 
-roles-perm-ban = ਮੈਂਬਰਾਂ ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਓ
-    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਓ, ਉਨ੍ਹਾਂ ਨੂੰ ਚੁੱਪ ਕਰਾ ਕੇ ਹਮੇਸ਼ਾ ਲਈ ਕੱਟ ਦਿਓ।
+roles-perm-ban = ਮੈਂਬਰਾਂ ਨੂੰ ਬੈਨ ਕਰੋ
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਬੈਨ ਕਰੋ। ਬੈਨ ਹੋਏ ਮੈਂਬਰ ਨਾ ਕੁਝ ਲਿਖ ਸਕਦੇ ਹਨ, ਨਾ ਵਾਪਸ ਆ ਸਕਦੇ ਹਨ।
 
-roles-perm-manage-messages = ਸੁਨੇਹਿਆਂ ਦਾ ਪ੍ਰਬੰਧ
-    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਦੇ ਸੁਨੇਹੇ ਲੁਕਾਓ।
+roles-perm-manage-messages = ਮੈਸੇਜਾਂ ਦਾ ਪ੍ਰਬੰਧ
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਦੇ ਮੈਸੇਜ ਲੁਕਾਓ।
 
-roles-perm-pin = ਸੁਨੇਹੇ ਪਿੰਨ ਕਰੋ
-    .desc = ਸੁਨੇਹੇ ਚੈਨਲ ਵਿੱਚ ਪਿੰਨ ਕਰੋ ਤਾਂ ਜੋ ਸਭ ਦੇਖ ਸਕਣ।
+roles-perm-pin = ਮੈਸੇਜ ਪਿੰਨ ਕਰੋ
+    .desc = ਚੈਨਲ ਵਿੱਚ ਮੈਸੇਜ ਪਿੰਨ ਕਰੋ ਤਾਂ ਜੋ ਸਭ ਨੂੰ ਦਿਸਣ।
+roles-perm-manage-threads = ਥ੍ਰੈੱਡਾਂ ਦਾ ਪ੍ਰਬੰਧ
+    .desc = ਪੋਸਟਾਂ ਲੌਕ ਕਰੋ, ਕਿਸੇ ਵੀ ਪੋਸਟ ਦਾ ਸਿਰਲੇਖ ਅਤੇ ਟੈਗ ਬਦਲੋ।
 
 roles-perm-timeout = ਮੈਂਬਰਾਂ ਨੂੰ ਟਾਈਮਆਊਟ ਕਰੋ
-    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਕੁਝ ਸਮੇਂ ਲਈ ਚੁੱਪ ਕਰਾਓ।
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਕੁਝ ਦੇਰ ਲਈ ਚੁੱਪ ਕਰਾਓ।
 
 roles-perm-manage-nicknames = ਉਪਨਾਮਾਂ ਦਾ ਪ੍ਰਬੰਧ
     .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਦੇ ਉਪਨਾਮ ਬਦਲੋ।
 
 roles-perm-view-channels = ਚੈਨਲ ਦੇਖੋ
-    .desc = ਚੈਨਲ ਦੇਖੋ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿੱਚ ਪੋਸਟ ਕੀਤਾ ਪੜ੍ਹੋ।
+    .desc = ਚੈਨਲ ਦੇਖੋ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿਚਲੀਆਂ ਪੋਸਟਾਂ ਪੜ੍ਹੋ।
 
-roles-perm-send = ਸੁਨੇਹੇ ਭੇਜੋ
+roles-perm-send = ਮੈਸੇਜ ਭੇਜੋ
     .desc = ਚੈਨਲਾਂ ਵਿੱਚ ਪੋਸਟ ਕਰੋ।
 
-roles-perm-threads = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਭੇਜੋ
+roles-perm-threads = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਮੈਸੇਜ ਭੇਜੋ
     .desc = ਥ੍ਰੈੱਡਾਂ ਵਿੱਚ ਜਵਾਬ ਦਿਓ।
 
 roles-perm-attach = ਫ਼ਾਈਲਾਂ ਜੋੜੋ
     .desc = ਤਸਵੀਰਾਂ, ਵੀਡੀਓ ਅਤੇ ਫ਼ਾਈਲਾਂ ਸਾਂਝੀਆਂ ਕਰੋ।
 
-roles-perm-react = ਪ੍ਰਤੀਕਿਰਿਆਵਾਂ ਜੋੜੋ
-    .desc = ਸੁਨੇਹਿਆਂ ਉੱਤੇ ਪ੍ਰਤੀਕਿਰਿਆ ਦਿਓ।
+roles-perm-react = ਰਿਐਕਸ਼ਨ ਦਿਓ
+    .desc = ਮੈਸੇਜਾਂ 'ਤੇ ਰਿਐਕਸ਼ਨ ਦਿਓ।
 
-roles-perm-history = ਸੁਨੇਹਾ ਇਤਿਹਾਸ ਪੜ੍ਹੋ
-    .desc = ਉਹ ਪੜ੍ਹੋ ਜੋ ਉਨ੍ਹਾਂ ਦੇ ਚੈਨਲ ਦੇਖ ਸਕਣ ਤੋਂ ਪਹਿਲਾਂ ਪੋਸਟ ਹੋਇਆ ਸੀ।
+roles-perm-history = ਪੁਰਾਣੇ ਮੈਸੇਜ ਪੜ੍ਹੋ
+    .desc = ਚੈਨਲ ਦੀ ਪਹੁੰਚ ਮਿਲਣ ਤੋਂ ਪਹਿਲਾਂ ਦੇ ਮੈਸੇਜ ਵੀ ਪੜ੍ਹੋ।
 
-roles-perm-connect = ਕਨੈਕਟ
+roles-perm-connect = ਕਨੈਕਟ ਕਰੋ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਸ਼ਾਮਲ ਹੋਵੋ।
 
 roles-perm-speak = ਬੋਲੋ
@@ -75,23 +77,23 @@ roles-perm-speak = ਬੋਲੋ
 roles-perm-video = ਵੀਡੀਓ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣਾ ਕੈਮਰਾ ਜਾਂ ਸਕ੍ਰੀਨ ਸਾਂਝੀ ਕਰੋ।
 
-roles-perm-priority = ਤਰਜੀਹੀ ਬੁਲਾਰਾ
-    .desc = ਦੂਜਿਆਂ ਦੇ ਬੋਲਦੇ ਸਮੇਂ ਵੀ ਸੁਣੇ ਜਾਓ।
+roles-perm-priority = ਪਹਿਲ ਵਾਲਾ ਬੁਲਾਰਾ
+    .desc = ਬੋਲਣ ਵੇਲੇ ਬਾਕੀਆਂ ਨਾਲੋਂ ਉੱਚੀ ਆਵਾਜ਼ ਵਿੱਚ ਸੁਣਾਈ ਦਿਓ।
 
-roles-perm-mute = ਮੈਂਬਰ ਮਿਊਟ ਕਰੋ
+roles-perm-mute = ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਊਟ ਕਰੋ
     .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਮਿਊਟ ਕਰੋ।
 
-roles-perm-deafen = ਮੈਂਬਰ ਡੈੱਫ਼ਨ ਕਰੋ
-    .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਡੈੱਫ਼ਨ ਕਰੋ।
+roles-perm-deafen = ਮੈਂਬਰਾਂ ਲਈ ਆਵਾਜ਼ ਬੰਦ ਕਰੋ
+    .desc = ਕਾਲਾਂ ਵਿੱਚ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਲਈ ਸਭ ਦੀ ਆਵਾਜ਼ ਬੰਦ ਕਰੋ।
 
-roles-perm-move = ਮੈਂਬਰ ਮੂਵ ਕਰੋ
-    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਕਾਲਾਂ ਵਿਚਕਾਰ ਮੂਵ ਕਰੋ।
+roles-perm-move = ਮੈਂਬਰਾਂ ਨੂੰ ਦੂਜੀ ਕਾਲ ਵਿੱਚ ਭੇਜੋ
+    .desc = ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਮੈਂਬਰਾਂ ਨੂੰ ਇੱਕ ਕਾਲ ਤੋਂ ਦੂਜੀ ਵਿੱਚ ਭੇਜੋ।
 
-roles-perm-mention-everyone = @everyone ਦਾ ਜ਼ਿਕਰ
-    .desc = ਸਭ ਨੂੰ ਇੱਕੋ ਵਾਰ ਸੂਚਿਤ ਕਰੋ, ਅਤੇ ਕਿਸੇ ਵੀ ਭੂਮਿਕਾ ਦਾ ਜ਼ਿਕਰ ਕਰੋ।
+roles-perm-mention-everyone = @everyone ਨੂੰ ਮੈਂਸ਼ਨ ਕਰੋ
+    .desc = ਸਭ ਨੂੰ ਇੱਕੋ ਵਾਰ ਸੂਚਨਾ ਭੇਜੋ ਅਤੇ ਕਿਸੇ ਵੀ ਰੋਲ ਨੂੰ ਮੈਂਸ਼ਨ ਕਰੋ।
 
-roles-perm-change-nickname = ਉਪਨਾਮ ਬਦਲੋ
-    .desc = ਚੁਣੋ ਕਿ ਇਸ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਉਹ ਕਿਸ ਨਾਮ ਨਾਲ ਜਾਣੇ ਜਾਣ।
+roles-perm-change-nickname = ਨਿੱਕਨੇਮ ਬਦਲੋ
+    .desc = ਇਸ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਆਪਣਾ ਨਾਮ ਆਪ ਚੁਣੋ।
 
 roles-group-community = ਕਮਿਊਨਿਟੀ
 
@@ -103,17 +105,17 @@ roles-group-voice = ਵੌਇਸ
 
 roles-group-chat = ਚੈਟ
 
-roles-title = ਭੂਮਿਕਾਵਾਂ
+roles-title = ਰੋਲ
 
 roles-loading = ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ...
 
-roles-private-channel = ਇੱਕ ਨਿੱਜੀ ਚੈਨਲ
+roles-private-channel = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ
 
 roles-owner = ਮਾਲਕ
 
-roles-none = ਹਾਲੇ ਕੋਈ ਭੂਮਿਕਾ ਨਹੀਂ। ਮੈਂਬਰਾਂ ਨੂੰ ਇਜਾਜ਼ਤਾਂ ਦੇਣੀਆਂ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇੱਕ ਬਣਾਓ।
+roles-none = ਹਾਲੇ ਕੋਈ ਰੋਲ ਨਹੀਂ। ਮੈਂਬਰਾਂ ਨੂੰ ਇਜਾਜ਼ਤਾਂ ਦੇਣ ਲਈ ਪਹਿਲਾ ਰੋਲ ਬਣਾਓ।
 
-roles-unnamed = ਬਿਨਾਂ ਨਾਮ ਦੀ ਭੂਮਿਕਾ
+roles-unnamed = ਬੇਨਾਮ ਰੋਲ
 
 roles-held = { $count ->
     [one] { $count } ਮੈਂਬਰ
@@ -122,99 +124,99 @@ roles-held = { $count ->
 
 roles-held-everyone = ਸਾਰੇ ਮੈਂਬਰ
 
-roles-upgrade-title = ਨਵੀਆਂ ਭੂਮਿਕਾਵਾਂ ਉਪਲਬਧ ਹਨ
+roles-upgrade-title = ਨਵੇਂ ਰੋਲ ਆ ਗਏ ਹਨ
 
-roles-upgrade-text = @everyone, ਚੈਨਲ ਅਤੇ ਵੌਇਸ ਇਜਾਜ਼ਤਾਂ, ਅਤੇ ਮਿਟਾਈਆਂ ਜਾ ਸਕਣ ਵਾਲੀਆਂ ਭੂਮਿਕਾਵਾਂ। ਹਰ ਭੂਮਿਕਾ ਨਾਲ ਆਉਂਦੀ ਹੈ, ਅਤੇ ਨਿੱਜੀ ਚੈਨਲਾਂ ਵਿੱਚ ਪੜ੍ਹਨ ਵਾਲੇ ਉਹੀ ਰਹਿੰਦੇ ਹਨ।
+roles-upgrade-text = @everyone, ਚੈਨਲ ਅਤੇ ਵੌਇਸ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ, ਅਤੇ ਅਜਿਹੇ ਰੋਲ ਜੋ ਮਿਟਾਏ ਜਾ ਸਕਦੇ ਹਨ। ਤੁਹਾਡੇ ਸਾਰੇ ਰੋਲ ਨਾਲ ਹੀ ਆ ਜਾਣਗੇ, ਅਤੇ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ ਉਹੀ ਲੋਕ ਪੜ੍ਹ ਸਕਣਗੇ ਜੋ ਹੁਣ ਪੜ੍ਹਦੇ ਹਨ।
 
-roles-upgrade = ਬਦਲੋ
+roles-upgrade = ਚਾਲੂ ਕਰੋ
 
-roles-create = ਭੂਮਿਕਾ ਬਣਾਓ
+roles-create = ਰੋਲ ਬਣਾਓ
 
-roles-lede = ਮੈਂਬਰਾਂ ਨੂੰ ਉਨ੍ਹਾਂ ਦੀ ਹਰ ਭੂਮਿਕਾ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਮਿਲਦੀਆਂ ਹਨ। ਇੱਕ ਭੂਮਿਕਾ ਸਿਰਫ਼ ਆਪਣੇ ਤੋਂ ਹੇਠਲੀਆਂ ਭੂਮਿਕਾਵਾਂ ਦਾ ਪ੍ਰਬੰਧ ਕਰ ਸਕਦੀ ਹੈ, ਇਸ ਲਈ ਕ੍ਰਮ ਮਾਇਨੇ ਰੱਖਦਾ ਹੈ: ਸਜਾਉਣ ਲਈ ਖਿੱਚੋ।
+roles-lede = ਮੈਂਬਰ ਨੂੰ ਉਸਦੇ ਸਾਰੇ ਰੋਲਾਂ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਮਿਲਦੀਆਂ ਹਨ। ਹਰ ਰੋਲ ਸਿਰਫ਼ ਆਪਣੇ ਤੋਂ ਹੇਠਲੇ ਰੋਲਾਂ ਨੂੰ ਸੰਭਾਲ ਸਕਦਾ ਹੈ, ਇਸ ਲਈ ਤਰਤੀਬ ਮਾਇਨੇ ਰੱਖਦੀ ਹੈ: ਖਿੱਚ ਕੇ ਅੱਗੇ-ਪਿੱਛੇ ਕਰੋ।
 
 roles-count = { $max ->
-    [one] { $max } ਵਿੱਚੋਂ { $count } ਭੂਮਿਕਾ
-   *[other] { $max } ਵਿੱਚੋਂ { $count } ਭੂਮਿਕਾਵਾਂ
+    [one] { $max } ਵਿੱਚੋਂ { $count } ਰੋਲ
+   *[other] { $max } ਵਿੱਚੋਂ { $count } ਰੋਲ
 }
 
-roles-back = ਸਾਰੀਆਂ ਭੂਮਿਕਾਵਾਂ
+roles-back = ਸਾਰੇ ਰੋਲ
 
-roles-everyone-lede = ਹਰ ਮੈਂਬਰ ਕੋਲ ਕਿਸੇ ਵੀ ਭੂਮਿਕਾ ਤੋਂ ਪਹਿਲਾਂ ਕੀ ਹੁੰਦਾ ਹੈ। ਭੂਮਿਕਾ ਇਸ ਵਿੱਚ ਜੋੜ ਸਕਦੀ ਹੈ, ਘਟਾ ਨਹੀਂ ਸਕਦੀ।
+roles-everyone-lede = ਬਿਨਾਂ ਕਿਸੇ ਰੋਲ ਤੋਂ ਹਰ ਮੈਂਬਰ ਕੋਲ ਕੀ-ਕੀ ਇਜਾਜ਼ਤ ਹੈ। ਰੋਲ ਇਸ ਵਿੱਚ ਵਾਧਾ ਕਰ ਸਕਦਾ ਹੈ, ਕਟੌਤੀ ਨਹੀਂ।
 
 roles-custom-colour = ਕਸਟਮ ਰੰਗ
 
-roles-preview-unnamed = ਨਵੀਂ ਭੂਮਿਕਾ
+roles-preview-unnamed = ਨਵਾਂ ਰੋਲ
 
-roles-new = ਨਵੀਂ ਭੂਮਿਕਾ
+roles-new = ਨਵਾਂ ਰੋਲ
 
-roles-read-only = ਇਹ ਭੂਮਿਕਾ ਤੁਹਾਡੀ ਆਪਣੀ ਦੇ ਬਰਾਬਰ ਜਾਂ ਉੱਪਰ ਹੈ, ਇਸ ਲਈ ਤੁਸੀਂ ਇਸਨੂੰ ਦੇਖ ਸਕਦੇ ਹੋ ਪਰ ਬਦਲ ਨਹੀਂ ਸਕਦੇ।
+roles-read-only = ਇਹ ਰੋਲ ਤੁਹਾਡੇ ਰੋਲ ਦੇ ਬਰਾਬਰ ਜਾਂ ਉਸ ਤੋਂ ਉੱਪਰ ਹੈ, ਇਸ ਲਈ ਤੁਸੀਂ ਇਸਨੂੰ ਦੇਖ ਸਕਦੇ ਹੋ ਪਰ ਬਦਲ ਨਹੀਂ ਸਕਦੇ।
 
-roles-name = ਭੂਮਿਕਾ ਦਾ ਨਾਮ
+roles-name = ਰੋਲ ਦਾ ਨਾਮ
 
-roles-colour = ਭੂਮਿਕਾ ਦਾ ਰੰਗ
+roles-colour = ਰੋਲ ਦਾ ਰੰਗ
 
-roles-display-separately = ਮੈਂਬਰਾਂ ਨੂੰ ਵੱਖਰਾ ਦਿਖਾਓ
-    .desc = ਇਸਦੇ ਮੈਂਬਰਾਂ ਨੂੰ ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਭੂਮਿਕਾ ਦੇ ਨਾਮ ਹੇਠ ਦਿਖਾਓ।
+roles-display-separately = ਮੈਂਬਰ ਵੱਖਰੇ ਦਿਖਾਓ
+    .desc = ਮੈਂਬਰ ਸੂਚੀ ਵਿੱਚ ਇਸਦੇ ਮੈਂਬਰ ਰੋਲ ਦੇ ਨਾਮ ਹੇਠ ਦਿਖਾਓ।
 
-roles-mentionable = ਕਿਸੇ ਨੂੰ ਵੀ ਇਸ ਭੂਮਿਕਾ ਦਾ ਜ਼ਿਕਰ ਕਰਨ ਦਿਓ
-    .desc = ਨਹੀਂ ਤਾਂ ਸਿਰਫ਼ ਉਹ ਮੈਂਬਰ ਇਸਨੂੰ ਸੂਚਿਤ ਕਰਦੇ ਹਨ ਜੋ @everyone ਦਾ ਜ਼ਿਕਰ ਕਰ ਸਕਦੇ ਹਨ।
+roles-mentionable = ਹਰ ਕੋਈ ਇਸ ਰੋਲ ਨੂੰ ਮੈਂਸ਼ਨ ਕਰ ਸਕੇ
+    .desc = ਨਹੀਂ ਤਾਂ ਸਿਰਫ਼ ਉਨ੍ਹਾਂ ਮੈਂਬਰਾਂ ਦੇ ਮੈਂਸ਼ਨ ਕਰਨ 'ਤੇ ਸੂਚਨਾ ਜਾਂਦੀ ਹੈ ਜੋ @everyone ਨੂੰ ਮੈਂਸ਼ਨ ਕਰ ਸਕਦੇ ਹਨ।
 
-roles-access = ਪਹੁੰਚ
+roles-access = ਐਕਸੈੱਸ
 
 roles-access-every-channel = ਹਰ ਚੈਨਲ
 
 roles-access-only = ਸਿਰਫ਼ #{ $channel }
 
-roles-access-hint = ਕਿਸੇ ਨਿੱਜੀ ਚੈਨਲ ਤੱਕ ਸੀਮਤ ਭੂਮਿਕਾ ਉਸ ਚੈਨਲ ਦੀ ਪਹੁੰਚ ਸੂਚੀ ਹੁੰਦੀ ਹੈ: ਇਹ ਹੋਣ ਨਾਲ ਹੀ ਕੋਈ ਉੱਥੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਭੂਮਿਕਾ ਬਣਨ ਤੋਂ ਬਾਅਦ ਇਹ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
+roles-access-hint = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ ਲਈ ਬਣਿਆ ਰੋਲ ਹੀ ਉਸ ਚੈਨਲ ਦੀ ਐਂਟਰੀ ਹੈ: ਜਿਸ ਕੋਲ ਇਹ ਰੋਲ ਹੈ, ਉਹੀ ਉੱਥੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ। ਰੋਲ ਬਣਨ ਤੋਂ ਬਾਅਦ ਇਹ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਦਾ।
 
-roles-access-scoped = ਸਿਰਫ਼ #{ $channel }। ਇਹ ਭੂਮਿਕਾ ਹੋਣ ਨਾਲ ਹੀ ਕੋਈ ਉਹ ਚੈਨਲ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।
+roles-access-scoped = ਸਿਰਫ਼ #{ $channel }। ਜਿਸ ਕੋਲ ਇਹ ਰੋਲ ਹੈ, ਉਹੀ ਇਹ ਚੈਨਲ ਪੜ੍ਹ ਸਕਦਾ ਹੈ।
 
 roles-access-everywhere = ਹਰ ਚੈਨਲ।
 
-roles-permissions-lede = ਤੁਸੀਂ ਸਿਰਫ਼ ਉਹ ਇਜਾਜ਼ਤਾਂ ਚਾਲੂ ਕਰ ਸਕਦੇ ਹੋ ਜੋ ਤੁਹਾਡੇ ਕੋਲ ਹਨ।
+roles-permissions-lede = ਤੁਸੀਂ ਸਿਰਫ਼ ਉਹੀ ਇਜਾਜ਼ਤਾਂ ਚਾਲੂ ਕਰ ਸਕਦੇ ਹੋ ਜੋ ਤੁਹਾਡੇ ਕੋਲ ਹਨ।
 
-roles-all-hold = ਇਹ ਭੂਮਿਕਾ ਪਹਿਲਾਂ ਹੀ ਸਭ ਕੋਲ ਹੈ।
+roles-all-hold = ਇਹ ਰੋਲ ਪਹਿਲਾਂ ਹੀ ਸਭ ਕੋਲ ਹੈ।
 
-roles-no-matches = ਕੋਈ ਮੇਲ ਨਹੀਂ।
+roles-no-matches = ਕੁਝ ਨਹੀਂ ਮਿਲਿਆ।
 
 roles-cancel = ਰੱਦ ਕਰੋ
 
-roles-adding = ਜੋੜਿਆ ਜਾ ਰਿਹਾ ਹੈ...
+roles-adding = ਜੋੜ ਰਹੇ ਹਾਂ...
 
 roles-add = ਜੋੜੋ
 
 roles-add-count = { $count } ਜੋੜੋ
 
-roles-nobody = ਹਾਲੇ ਇਹ ਭੂਮਿਕਾ ਕਿਸੇ ਕੋਲ ਨਹੀਂ।
+roles-nobody = ਹਾਲੇ ਇਹ ਰੋਲ ਕਿਸੇ ਕੋਲ ਨਹੀਂ।
 
-roles-remove = ਭੂਮਿਕਾ ਤੋਂ ਹਟਾਓ
+roles-remove = ਰੋਲ ਵਿੱਚੋਂ ਹਟਾਓ
 
 roles-members = ਮੈਂਬਰ
 
 roles-add-members = ਮੈਂਬਰ ਜੋੜੋ
 
-roles-delete = ਭੂਮਿਕਾ ਮਿਟਾਓ
+roles-delete = ਰੋਲ ਮਿਟਾਓ
 
-roles-new-name = ਨਵੀਂ ਭੂਮਿਕਾ
+roles-new-name = ਨਵਾਂ ਰੋਲ
 
-roles-this-role = ਇਹ ਭੂਮਿਕਾ
+roles-this-role = ਇਹ ਰੋਲ
 
-roles-delete-title = ਭੂਮਿਕਾ ਮਿਟਾਓ
+roles-delete-title = ਰੋਲ ਮਿਟਾਓ
 
 roles-delete-text = { $holders ->
-    [0] { $name } ਮਿਟਾਉਣੀ ਹੈ? ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
-    [one] { $name } ਮਿਟਾਉਣੀ ਹੈ? ਜਿਸ ਮੈਂਬਰ ਕੋਲ ਇਹ ਹੈ ਉਹ ਇਸਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਗੁਆ ਦੇਵੇਗਾ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
-   *[other] { $name } ਮਿਟਾਉਣੀ ਹੈ? ਜਿਨ੍ਹਾਂ { $holders } ਮੈਂਬਰਾਂ ਕੋਲ ਇਹ ਹੈ ਉਹ ਇਸਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਗੁਆ ਦੇਣਗੇ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
+    [0] { $name }: ਕੀ ਇਹ ਰੋਲ ਮਿਟਾਉਣਾ ਹੈ? ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
+    [one] { $name }: ਕੀ ਇਹ ਰੋਲ ਮਿਟਾਉਣਾ ਹੈ? ਜਿਸ ਮੈਂਬਰ ਕੋਲ ਇਹ ਹੈ, ਉਸ ਕੋਲੋਂ ਇਸਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਚਲੀਆਂ ਜਾਣਗੀਆਂ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
+   *[other] { $name }: ਕੀ ਇਹ ਰੋਲ ਮਿਟਾਉਣਾ ਹੈ? ਜਿਨ੍ਹਾਂ { $holders } ਮੈਂਬਰਾਂ ਕੋਲ ਇਹ ਹੈ, ਉਨ੍ਹਾਂ ਕੋਲੋਂ ਇਸਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਚਲੀਆਂ ਜਾਣਗੀਆਂ। ਇਹ ਵਾਪਸ ਨਹੀਂ ਹੋ ਸਕਦਾ।
 }
 
-roles-switch-title = ਨਵੀਆਂ ਭੂਮਿਕਾਵਾਂ ਉੱਤੇ ਜਾਓ
+roles-switch-title = ਨਵੇਂ ਰੋਲ ਚਾਲੂ ਕਰੋ
 
-roles-switch-text = @everyone, ਚੈਨਲ ਇਜਾਜ਼ਤਾਂ ਅਤੇ ਭੂਮਿਕਾ ਮਿਟਾਉਣਾ ਜੋੜਦਾ ਹੈ। ਹਰ ਭੂਮਿਕਾ ਨਾਲ ਆਉਂਦੀ ਹੈ। ਪੁਰਾਣੇ Vector ਵਾਲੇ ਮੈਂਬਰਾਂ ਕੋਲ ਬਦਲਣ ਤੋਂ ਪਹਿਲਾਂ ਦੀਆਂ ਭੂਮਿਕਾਵਾਂ ਰਹਿੰਦੀਆਂ ਹਨ ਅਤੇ ਅੱਪਡੇਟ ਕਰਨ ਤੱਕ ਉਹ ਬਾਅਦ ਦੇ ਬਦਲਾਅ ਨਹੀਂ ਦੇਖਣਗੇ।
+roles-switch-text = ਇਸ ਨਾਲ @everyone, ਚੈਨਲਾਂ ਦੀਆਂ ਇਜਾਜ਼ਤਾਂ ਅਤੇ ਰੋਲ ਮਿਟਾਉਣ ਦੀ ਸਹੂਲਤ ਮਿਲਦੀ ਹੈ। ਸਾਰੇ ਰੋਲ ਨਾਲ ਹੀ ਆ ਜਾਣਗੇ। ਪੁਰਾਣੇ Vector ਵਾਲੇ ਮੈਂਬਰਾਂ ਕੋਲ ਪਹਿਲਾਂ ਵਾਲੇ ਰੋਲ ਹੀ ਰਹਿਣਗੇ, ਅਤੇ ਅੱਪਡੇਟ ਕਰਨ ਤੱਕ ਉਨ੍ਹਾਂ ਨੂੰ ਬਾਅਦ ਦੀਆਂ ਤਬਦੀਲੀਆਂ ਨਹੀਂ ਦਿਸਣਗੀਆਂ।
 
-roles-switch = ਬਦਲੋ
+roles-switch = ਚਾਲੂ ਕਰੋ
 
-roles-name-required = ਭੂਮਿਕਾ ਨੂੰ ਨਾਮ ਚਾਹੀਦਾ ਹੈ
+roles-name-required = ਰੋਲ ਦਾ ਨਾਮ ਰੱਖਣਾ ਜ਼ਰੂਰੀ ਹੈ
 
-roles-change-failed = ਭੂਮਿਕਾਵਾਂ ਬਦਲੀਆਂ ਨਹੀਂ ਜਾ ਸਕੀਆਂ
+roles-change-failed = ਰੋਲ ਬਦਲੇ ਨਹੀਂ ਜਾ ਸਕੇ
 
-roles-holders-failed = ਇਹ ਭੂਮਿਕਾ ਕਿਸ ਕੋਲ ਹੈ ਇਹ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+roles-holders-failed = ਇਸ ਰੋਲ ਦੇ ਮੈਂਬਰ ਬਦਲੇ ਨਹੀਂ ਜਾ ਸਕੇ

@@ -1,16 +1,16 @@
 ### el: machine-drafted, awaiting review by native speakers.
 
-golink-broken = Κατεστραμμένος σύνδεσμος
+golink-broken = Χαλασμένος σύνδεσμος
 
-golink-broken-tip = Αυτός ο σύνδεσμος είναι κατεστραμμένος ή ελλιπής
+golink-broken-tip = Αυτός ο σύνδεσμος είναι χαλασμένος ή κομμένος
 
 golink-unknown-community = Άγνωστη κοινότητα
 
-golink-unknown-community-tip = Μια κοινότητα στην οποία δεν ανήκετε
+golink-unknown-community-tip = Κοινότητα στην οποία δεν είσαι μέλος
 
 golink-unknown-channel = Άγνωστο κανάλι
 
-golink-unknown-channel-tip = Ένα κανάλι που δεν είναι διαθέσιμο σε εσάς
+golink-unknown-channel-tip = Κανάλι στο οποίο δεν έχεις πρόσβαση
 
 golink-channel = κανάλι
 
@@ -20,12 +20,12 @@ golink-deleted = διαγράφηκε
 
 golink-deleted-message = Διαγραμμένο μήνυμα
 
-golink-not-here-yet = Δεν υπάρχει ακόμη σε αυτή τη συσκευή
+golink-not-here-yet = Δεν έφτασε ακόμη σε αυτή τη συσκευή
 
 golink-message = Μήνυμα
 
-golink-message-in-tip = Μήνυμα στο { $room }, { $name }
+golink-message-in-tip = Μήνυμα: { $room }, { $name }
 
-golink-room-in-tip = { $room } στην κοινότητα { $name }
+golink-room-in-tip = { $room } · { $name }
 
-golink-message-with-tip = Μήνυμα με { $name }
+golink-message-with-tip = Συνομιλία: { $name }

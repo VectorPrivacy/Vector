@@ -1,20 +1,20 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 newchat-title = رسالة جديدة
-newchat-start = بدء الدردشة
-newchat-search = بحث (الصق npub أو رابط دعوة وغيرها)
+newchat-start = بدء محادثة
+newchat-search = بحث (أو الصق npub أو رابط دعوة...)
 newchat-empty = لا توجد جهات اتصال بعد. الصق npub لدعوة شخص.
 newchat-no-matches = لا نتائج مطابقة.
-newchat-hub = <hub>استكشف Vector Hub</hub> لاكتشاف مجتمعات للانضمام إليها والتعرف على أشخاص جدد.
+newchat-hub = <hub>استكشف Vector Hub</hub> واعثر على مجتمعات وأشخاص جدد.
 newchat-invite = دعوة إلى مجتمع
 newchat-invite-loading = جارٍ تحميل الدعوة...
 newchat-invite-failed = الدعوة غير متاحة
-    .desc = تعذّر تحميل هذه الدعوة. ربما أُلغيت أو انتهت صلاحيتها، أو أن مرحّلاتها لا يمكن الوصول إليها.
+    .desc = تعذّر تحميل هذه الدعوة. ربما أُلغيت أو انتهت صلاحيتها، أو تعذّر الوصول إلى مرحّلاتها.
 newchat-invited = تمت دعوتك للانضمام إلى
 newchat-your-community = مجتمعك
 newchat-member = أنت عضو بالفعل
 newchat-link = رابط Vector
 newchat-link-open = فتح في Vector
-    .desc = يفتح هذا الرابط مكانًا داخل Vector.
+    .desc = ينقلك هذا الرابط إلى مكان داخل Vector.
 newchat-open-link = فتح الرابط
 newchat-joining = جارٍ الانضمام…
 newchat-open-community = فتح المجتمع

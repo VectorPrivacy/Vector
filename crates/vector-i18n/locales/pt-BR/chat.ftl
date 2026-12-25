@@ -31,7 +31,7 @@ typing-strip = { $count ->
 
 hidden-blocked = Mensagem bloqueada
 hidden-unauthorized = Autor não autorizado
-hidden-no-send = Publicada onde a pessoa não pode enviar
+hidden-no-send = Publicada onde a pessoa não tem permissão
 hidden-timed-out = Enviada durante um castigo
 # A run of collapsed messages in a row from one blocked person.
 hidden-blocked-run = { $count ->
@@ -50,7 +50,7 @@ system-joined = <b>{ $name }</b> entrou
 # $link is the label of the invite link they joined through.
 system-joined-via = <b>{ $name }</b> entrou por { $link }
 # <b> marks who was removed.
-system-removed = A pessoa <b>{ $name }</b> foi removida
+system-removed = <b>{ $name }</b> foi removido
 # The same event several times in a row shows as one line; $count is how many.
 system-wallpaper-changed = { $count ->
     [one] <b>{ $name }</b> mudou o papel de parede
@@ -63,13 +63,21 @@ system-wallpaper-removed = { $count ->
 }
 # $count is how many times in a row.
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> modificou as Fixadas
-   *[other] <b>{ $name }</b> modificou as Fixadas { $count } vezes
+    [one] <b>{ $name }</b> modificou as mensagens fixadas
+   *[other] <b>{ $name }</b> modificou as mensagens fixadas { $count } vezes
+}
+system-hide-title = { $count ->
+    [one] Ocultar esta mensagem do sistema?
+   *[other] Ocultar estas { $count } mensagens do sistema?
+}
+system-hide-text = { $count ->
+    [one] Oculta esta mensagem do sistema para todo mundo na comunidade, para sempre. Não dá para desfazer.
+   *[other] Oculta estas mensagens do sistema para todo mundo na comunidade, para sempre. Não dá para desfazer.
 }
 # <b> marks who changed a channel's Self-Destruct Timer.
-system-timer-set = <b>{ $name }</b> definiu o Temporizador de Autodestruição para { $duration }
+system-timer-set = <b>{ $name }</b> definiu o temporizador de autodestruição para { $duration }
 # <b> marks who turned a channel's Self-Destruct Timer off.
-system-timer-off = <b>{ $name }</b> desativou o Temporizador de Autodestruição
+system-timer-off = <b>{ $name }</b> desativou o temporizador de autodestruição
 # Tooltip on the invite link's label in a join line. $name made the link.
 system-via-tip = Link de convite de { $name }
 
@@ -99,12 +107,12 @@ wallpaper-uploading-percent = Enviando… { $percent }%
 
 ## Blocking someone from a chat
 
-block-user-title = Bloquear Usuário
+block-user-title = Bloquear usuário
 block-user-text = Tem certeza de que quer bloquear este usuário? Você não receberá mais mensagens diretas desta pessoa.
 
 ## Titles of the popup when a notification setting couldn't be saved
 
-chat-notify-failed = Configurações de Notificação
+chat-notify-failed = Configurações de notificação
 chat-mute-failed = Silenciar
 
 ## Jumping to the first unread message
@@ -117,75 +125,77 @@ unread-jump-unreachable = Não foi possível chegar à primeira mensagem não li
 ## A custom emoji that didn't load, on clicking it
 
 emoji-unavailable-title = Emoji indisponível
-emoji-unavailable-text = Não foi possível carregar este emoji (o host pode estar offline ou o arquivo foi removido).
+emoji-unavailable-text = Não foi possível carregar este emoji (o servidor pode estar offline ou o arquivo foi removido).
 # $why is the reason, as the loader gave it.
 emoji-unavailable-why = Não foi possível carregar este emoji ({ $why }).
 
 ## Blocking and unblocking: the toast once it's done
 
-block-user-done = Usuário Bloqueado
-unblock-user-done = Usuário Desbloqueado
-unblock-user-title = Desbloquear Usuário
+block-user-done = Usuário bloqueado
+unblock-user-done = Usuário desbloqueado
+unblock-user-title = Desbloquear usuário
 # $name is who would be unblocked.
 unblock-user-text = Tem certeza de que quer desbloquear { $name }?
 request-accept-failed = Falha ao aceitar
 wallpaper-remove-failed = Papel de parede não removido
+self-destruct-share-failed = O temporizador de autodestruição não mudou
+self-destruct-unshared = A mensagem mais recente de { $name } não está marcada para desaparecer. O app dessa pessoa talvez ainda não envie o temporizador.
 wallpaper-processing = Processando imagem...
 wallpaper-bad-image = Não foi possível usar essa imagem
-wallpaper-edit-mode = O Modo de Edição está ativado.
+wallpaper-edit-mode = O modo de edição está ativado.
 wallpaper-static-title = Apenas papéis de parede estáticos
 wallpaper-static-text = Os papéis de parede do Vector não têm animação. Usamos o primeiro quadro da sua imagem no lugar.
-wallpaper-hidden-title = Papel de Parede de Fundo
+wallpaper-hidden-title = Papel de parede
 # <b> is bold. The path names the switch in Settings.
-wallpaper-hidden-text = Seu papel de parede está definido. Para vê-lo, ative <b>Configurações → Exibição → Papel de Parede de Fundo</b>.
+wallpaper-hidden-text = Seu papel de parede está definido. Para vê-lo, ative <b>Configurações → Exibição → Papel de parede</b>.
 wallpaper-not-sent = Papel de parede não enviado
 
 ## A chat's header
 
 chat-notes = Notas
-chat-notes-subtitle = Notas Criptografadas para Você
+chat-notes-subtitle = Notas criptografadas para você
 chat-call = Ligar
-chat-options = Opções da Conversa
-chat-menu-self-destruct = Temporizador de Autodestruição
-chat-menu-auto-translate = Tradução Automática
-chat-menu-edit-channel = Editar Canal
-chat-menu-wallpaper-change = Mudar Papel de Parede
-chat-menu-wallpaper-remove = Remover Papel de Parede
+chat-options = Opções da conversa
+chat-menu-self-destruct = Temporizador de autodestruição
+chat-menu-auto-translate = Tradução automática
+chat-menu-edit-channel = Editar canal
+chat-menu-wallpaper-change = Mudar papel de parede
+chat-menu-wallpaper-remove = Remover papel de parede
 
 ## How long new messages last, in the Self-Destruct Timer menu
 
 self-destruct-permanent = Permanente
 # In a Community channel with its own timer: send with the channel's.
-self-destruct-channel = Temporizador do Canal ({ $duration })
+self-destruct-channel = Temporizador do canal ({ $duration })
 # $count is how many years.
 self-destruct-years = { $count ->
-    [one] { $count } Ano
-   *[other] { $count } Anos
+    [one] { $count } ano
+   *[other] { $count } anos
 }
 # $count is how many weeks.
 self-destruct-weeks = { $count ->
-    [one] { $count } Semana
-   *[other] { $count } Semanas
+    [one] { $count } semana
+   *[other] { $count } semanas
 }
 # $count is how many days.
 self-destruct-days = { $count ->
-    [one] { $count } Dia
-   *[other] { $count } Dias
+    [one] { $count } dia
+   *[other] { $count } dias
 }
 # $count is how many hours.
 self-destruct-hours = { $count ->
-    [one] { $count } Hora
-   *[other] { $count } Horas
+    [one] { $count } hora
+   *[other] { $count } horas
 }
 # $count is how many minutes.
 self-destruct-minutes = { $count ->
-    [one] { $count } Minuto
-   *[other] { $count } Minutos
+    [one] { $count } minuto
+   *[other] { $count } minutos
 }
 # $count is how many seconds.
 self-destruct-seconds = { $count ->
-    [one] { $count } Segundo
-   *[other] { $count } Segundos
+    [one] { $count } segundo
+   *[other] { $count } segundos
 }
 
 ## The timeline
@@ -200,7 +210,7 @@ history-retry = Tentar de novo
 # The divider above the first unread message. Shown in capitals.
 chat-unread-divider = Nova
 # The top of a channel's history. $name is the channel's name.
-chat-start-channel-title = Bem-vindo a #{ $name }
+chat-start-channel-title = Boas-vindas ao #{ $name }
 chat-start-channel = Este é o início do canal.
 chat-start-channel-alone = Este é o início do canal, diga olá! 👋
 chat-start-limited = Este é o início do seu histórico.
@@ -245,7 +255,7 @@ react-details = Clique com o botão direito para ver detalhes
 
 ## The button back to the newest message
 
-jump-present = Ir para o presente
+jump-present = Ir para a última mensagem
 # $count is how many new messages wait below, at most 99.
 jump-new = { $count ->
     [one] { $count } nova mensagem

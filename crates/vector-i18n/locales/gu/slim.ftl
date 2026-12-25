@@ -11,15 +11,15 @@ slim-new = નવું
 slim-back = પાછળ
 slim-hide-communities = કમ્યુનિટી છુપાવો
 slim-show-communities = કમ્યુનિટી બતાવો
-slim-communities-empty = તમે જોડાઓ તે કમ્યુનિટી અહીં રહે છે.
+slim-communities-empty = તમે જે કમ્યુનિટીમાં જોડાઓ તે અહીં દેખાશે.
 slim-invite = આમંત્રણ આપો
-slim-moderate = મૉડરેટ કરો
+slim-moderate = મૉડરેશન
 slim-raid-flagged = { $count ->
-    [one] { $count } એકાઉન્ટ રેઇડ તરીકે ફ્લૅગ થયું
-   *[other] { $count } એકાઉન્ટ રેઇડ તરીકે ફ્લૅગ થયાં
+    [one] { $count } એકાઉન્ટ રેઇડનું હોવાની શંકા
+   *[other] { $count } એકાઉન્ટ રેઇડનાં હોવાની શંકા
 }
-slim-leave = છોડો
+slim-leave = નીકળો
 slim-muted = મ્યૂટ
 slim-notify = જાણ કરો
-slim-settings-danger = પાછાં ન ફેરવાય તેવાં પગલાં
+slim-settings-danger = પાછું ન ફેરવી શકાય તેવું
 slim-settings-update-pending = અપડેટ બાકી

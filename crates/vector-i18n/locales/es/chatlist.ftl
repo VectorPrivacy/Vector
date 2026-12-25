@@ -48,9 +48,9 @@ rail-set-status = Establecer un estado
 rail-switch-account = Cambiar de cuenta
 
 chats-title = Chats
-chats-new-tip = Mensaje o comunidad nuevos
-chats-new-message = Mensaje nuevo
-chats-new-community = Comunidad nueva
+chats-new-tip = Nuevo mensaje o comunidad
+chats-new-message = Nuevo mensaje
+chats-new-community = Nueva comunidad
 chats-tab-messages = Mensajes
 chats-tab-requests = Solicitudes
 chats-requests-empty = Las personas nuevas que te escriban aparecerán aquí.
@@ -59,4 +59,4 @@ chats-get-started-text = Crea tu primer chat privado.
 
 welcome-pick = Elige una conversación para empezar
 welcome-title = ¡Te damos la bienvenida a Vector!
-badge-unread = Mensajes no leídos
+badge-unread = Mensajes sin leer

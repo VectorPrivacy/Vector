@@ -7,90 +7,98 @@ day-yesterday = Χθες
 typing-dm = Πληκτρολογεί...
 
 typing-group = { $count ->
-    [1] Ο/Η { $first } πληκτρολογεί...
-    [2] Οι { $first } και { $second } πληκτρολογούν...
-    [3] Οι { $first }, { $second } και { $third } πληκτρολογούν...
-   *[other] Αρκετά άτομα πληκτρολογούν...
+    [1] { $first } πληκτρολογεί...
+    [2] { $first } και { $second } πληκτρολογούν...
+    [3] { $first }, { $second } και { $third } πληκτρολογούν...
+   *[other] Πολλοί πληκτρολογούν...
 }
 
 typing-strip = { $count ->
-    [1] Ο/Η <b>{ $first }</b> πληκτρολογεί
-    [2] Οι <b>{ $first }</b> και <b>{ $second }</b> πληκτρολογούν
-    [3] Οι <b>{ $first }</b>, <b>{ $second }</b> και <b>{ $third }</b> πληκτρολογούν
-   *[other] Αρκετά άτομα πληκτρολογούν
+    [1] <b>{ $first }</b> πληκτρολογεί
+    [2] <b>{ $first }</b> και <b>{ $second }</b> πληκτρολογούν
+    [3] <b>{ $first }</b>, <b>{ $second }</b> και <b>{ $third }</b> πληκτρολογούν
+   *[other] Πολλοί πληκτρολογούν
 }
 
-hidden-blocked = Αποκλεισμένο μήνυμα
+hidden-blocked = Μήνυμα από χρήστη που μπλόκαρες
 
-hidden-unauthorized = Μη εξουσιοδοτημένος αποστολέας
+hidden-unauthorized = Αποστολέας χωρίς άδεια
 
-hidden-no-send = Δημοσιεύτηκε όπου δεν μπορεί να στείλει
+hidden-no-send = Στάλθηκε εκεί όπου δεν έχει άδεια αποστολής
 
-hidden-timed-out = Στάλθηκε κατά τον προσωρινό αποκλεισμό
+hidden-timed-out = Στάλθηκε κατά τη διάρκεια τάιμ άουτ
 
 hidden-blocked-run = { $count ->
-    [one] { $count } αποκλεισμένο μήνυμα
-   *[other] { $count } αποκλεισμένα μηνύματα
+    [one] { $count } μπλοκαρισμένο μήνυμα
+   *[other] { $count } μπλοκαρισμένα μηνύματα
 }
 
 hidden-hide = { $what } · Απόκρυψη
 
-system-left = Ο/Η <b>{ $name }</b> αποχώρησε
+system-left = <b>{ $name }</b> αποχώρησε
 
-system-joined = Ο/Η <b>{ $name }</b> μπήκε
+system-joined = <b>{ $name }</b> μπήκε
 
-system-joined-via = Ο/Η <b>{ $name }</b> μπήκε μέσω { $link }
+system-joined-via = <b>{ $name }</b> μπήκε μέσω: { $link }
 
-system-removed = Ο/Η <b>{ $name }</b> αφαιρέθηκε
+system-removed = Αφαιρέθηκε από την κοινότητα: <b>{ $name }</b>
 
 system-wallpaper-changed = { $count ->
-    [one] Ο/Η <b>{ $name }</b> άλλαξε την ταπετσαρία
-   *[other] Ο/Η <b>{ $name }</b> άλλαξε την ταπετσαρία { $count } φορές
+    [one] <b>{ $name }</b> άλλαξε την ταπετσαρία
+   *[other] <b>{ $name }</b> άλλαξε την ταπετσαρία { $count } φορές
 }
 
 system-wallpaper-removed = { $count ->
-    [one] Ο/Η <b>{ $name }</b> αφαίρεσε την ταπετσαρία
-   *[other] Ο/Η <b>{ $name }</b> αφαίρεσε την ταπετσαρία { $count } φορές
+    [one] <b>{ $name }</b> αφαίρεσε την ταπετσαρία
+   *[other] <b>{ $name }</b> αφαίρεσε την ταπετσαρία { $count } φορές
 }
 
 system-pins-modified = { $count ->
-    [one] Ο/Η <b>{ $name }</b> τροποποίησε τα καρφιτσωμένα
-   *[other] Ο/Η <b>{ $name }</b> τροποποίησε τα καρφιτσωμένα { $count } φορές
+    [one] <b>{ $name }</b> άλλαξε τα καρφιτσωμένα
+   *[other] <b>{ $name }</b> άλλαξε τα καρφιτσωμένα { $count } φορές
+}
+system-hide-title = { $count ->
+    [one] Απόκρυψη αυτού του μηνύματος συστήματος;
+   *[other] Απόκρυψη αυτών των { $count } μηνυμάτων συστήματος;
+}
+system-hide-text = { $count ->
+    [one] Το μήνυμα συστήματος θα κρυφτεί οριστικά για όλους στην κοινότητα. Αυτό δεν αναιρείται.
+   *[other] Τα μηνύματα συστήματος θα κρυφτούν οριστικά για όλους στην κοινότητα. Αυτό δεν αναιρείται.
 }
 
-system-timer-set = Ο χρήστης <b>{ $name }</b> όρισε τον χρονοδιακόπτη αυτοκαταστροφής σε { $duration }
+system-timer-set = <b>{ $name }</b> όρισε τον χρονοδιακόπτη αυτοκαταστροφής σε { $duration }
 
-system-timer-off = Ο χρήστης <b>{ $name }</b> απενεργοποίησε τον χρονοδιακόπτη αυτοκαταστροφής
+system-timer-off = <b>{ $name }</b> απενεργοποίησε τον χρονοδιακόπτη αυτοκαταστροφής
 
-system-via-tip = Σύνδεσμος πρόσκλησης του/της { $name }
+system-via-tip = Σύνδεσμος πρόσκλησης ({ $name })
 
-compose-lock-blocked = Άρση αποκλεισμού για αποστολή μηνυμάτων
+compose-lock-blocked = Ξεμπλόκαρε τον χρήστη για να στείλεις μηνύματα
 
-compose-lock-dissolved = Αυτή η κοινότητα έχει διαλυθεί.
+compose-lock-dissolved = Αυτή η κοινότητα έχει διαγραφεί.
 
-compose-lock-no-permission = Δεν μπορείτε να στείλετε μηνύματα σε αυτό το κανάλι
+compose-lock-no-permission = Δεν μπορείς να στείλεις μηνύματα σε αυτό το κανάλι
 
-compose-lock-key-pending = Το κλειδί σας για δημοσίευση εδώ είναι καθ' οδόν
+compose-lock-key-pending = Το κλειδί για να γράφεις εδώ είναι καθ' οδόν
 
-compose-lock-timed-out = Είστε προσωρινά αποκλεισμένοι έως { $until }
+compose-lock-timed-out = Έχεις τάιμ άουτ έως { $until }
 
-chat-end-blocked = Αποκλεισμένος: δεν θα λαμβάνετε νέα μηνύματα από αυτόν
+chat-end-blocked = Έχεις μπλοκάρει αυτόν τον χρήστη: δεν θα λαμβάνεις νέα μηνύματά του
 
-chat-end-dissolved = Αυτή η κοινότητα διαλύθηκε από τον ιδιοκτήτη.
+chat-end-dissolved = Αυτή η κοινότητα διαγράφηκε από τον ιδιοκτήτη.
 
-chat-end-dissolved-named = Η κοινότητα { $name } διαλύθηκε από τον ιδιοκτήτη.
+chat-end-dissolved-named = Η κοινότητα { $name } διαγράφηκε από τον ιδιοκτήτη.
 
 wallpaper-remove-title = Αφαίρεση ταπετσαρίας;
 
-wallpaper-remove-text = Αυτό θα αφαιρέσει την ταπετσαρία και θα επαναφέρει το προεπιλεγμένο θέμα. Η αλλαγή συγχρονίζεται με την επαφή σας και τις άλλες συσκευές σας.
+wallpaper-remove-text = Η ταπετσαρία θα αφαιρεθεί και θα επιστρέψει το προεπιλεγμένο θέμα. Η αλλαγή θα φανεί και στην επαφή σου και στις άλλες συσκευές σου.
 
-wallpaper-uploading = Μεταφόρτωση…
+wallpaper-uploading = Ανέβασμα…
 
-wallpaper-uploading-percent = Μεταφόρτωση… { $percent }%
+wallpaper-uploading-percent = Ανέβασμα… { $percent }%
 
-block-user-title = Αποκλεισμός χρήστη
+block-user-title = Μπλοκάρισμα χρήστη
 
-block-user-text = Θέλετε σίγουρα να αποκλείσετε αυτόν τον χρήστη; Δεν θα λαμβάνετε πλέον προσωπικά μηνύματα από αυτόν.
+block-user-text = Σίγουρα θέλεις να μπλοκάρεις αυτόν τον χρήστη; Δεν θα λαμβάνεις πλέον προσωπικά μηνύματα από αυτόν.
 
 chat-notify-failed = Ρυθμίσεις ειδοποιήσεων
 
@@ -100,45 +108,47 @@ unread-jump-syncing = Συγχρονισμός…
 
 unread-jump-syncing-percent = Συγχρονισμός… { $percent }%
 
-unread-jump-unreachable = Δεν ήταν δυνατή η πρόσβαση στο πρώτο μη αναγνωσμένο μήνυμα.
+unread-jump-unreachable = Το πρώτο αδιάβαστο μήνυμα δεν βρέθηκε.
 
 emoji-unavailable-title = Το emoji δεν είναι διαθέσιμο
 
-emoji-unavailable-text = Δεν ήταν δυνατή η φόρτωση αυτού του emoji (ο διακομιστής μπορεί να είναι εκτός σύνδεσης ή το αρχείο να αφαιρέθηκε).
+emoji-unavailable-text = Αυτό το emoji δεν φορτώθηκε (ίσως ο διακομιστής είναι εκτός σύνδεσης ή το αρχείο διαγράφηκε).
 
-emoji-unavailable-why = Δεν ήταν δυνατή η φόρτωση αυτού του emoji ({ $why }).
+emoji-unavailable-why = Αυτό το emoji δεν φορτώθηκε ({ $why }).
 
-block-user-done = Ο χρήστης αποκλείστηκε
+block-user-done = Ο χρήστης μπλοκαρίστηκε
 
-unblock-user-done = Ο αποκλεισμός του χρήστη άρθηκε
+unblock-user-done = Ο χρήστης ξεμπλοκαρίστηκε
 
-unblock-user-title = Άρση αποκλεισμού χρήστη
+unblock-user-title = Ξεμπλοκάρισμα χρήστη
 
-unblock-user-text = Θέλετε σίγουρα να άρετε τον αποκλεισμό του/της { $name };
+unblock-user-text = Σίγουρα θέλεις να ξεμπλοκάρεις τον χρήστη { $name };
 
 request-accept-failed = Η αποδοχή απέτυχε
 
 wallpaper-remove-failed = Η ταπετσαρία δεν αφαιρέθηκε
+self-destruct-share-failed = Ο χρονοδιακόπτης αυτοκαταστροφής δεν άλλαξε
+self-destruct-unshared = Το τελευταίο μήνυμα από { $name } δεν θα εξαφανιστεί. Ίσως η εφαρμογή του άλλου μέλους δεν υποστηρίζει ακόμη τον χρονοδιακόπτη.
 
 wallpaper-processing = Επεξεργασία εικόνας...
 
-wallpaper-bad-image = Δεν ήταν δυνατή η χρήση αυτής της εικόνας
+wallpaper-bad-image = Αυτή η εικόνα δεν μπορεί να χρησιμοποιηθεί
 
 wallpaper-edit-mode = Η λειτουργία επεξεργασίας είναι ενεργή.
 
 wallpaper-static-title = Μόνο στατικές ταπετσαρίες
 
-wallpaper-static-text = Οι ταπετσαρίες του Vector δεν κινούνται. Χρησιμοποιήσαμε το πρώτο καρέ της εικόνας σας.
+wallpaper-static-text = Οι ταπετσαρίες στο Vector δεν κινούνται, οπότε κρατήσαμε το πρώτο καρέ της εικόνας σου.
 
 wallpaper-hidden-title = Ταπετσαρία φόντου
 
-wallpaper-hidden-text = Η ταπετσαρία σας έχει οριστεί. Για να τη βλέπετε, ενεργοποιήστε την επιλογή <b>Ρυθμίσεις → Οθόνη → Ταπετσαρία φόντου</b>.
+wallpaper-hidden-text = Η ταπετσαρία σου ορίστηκε. Για να τη βλέπεις, ενεργοποίησε την επιλογή <b>Ρυθμίσεις → Εμφάνιση → Ταπετσαρία φόντου</b>.
 
 wallpaper-not-sent = Η ταπετσαρία δεν στάλθηκε
 
 chat-notes = Σημειώσεις
 
-chat-notes-subtitle = Κρυπτογραφημένες σημειώσεις προς εμένα
+chat-notes-subtitle = Κρυπτογραφημένες σημειώσεις για σένα
 
 chat-call = Κλήση
 
@@ -159,8 +169,8 @@ self-destruct-permanent = Μόνιμα
 self-destruct-channel = Χρονοδιακόπτης καναλιού ({ $duration })
 
 self-destruct-years = { $count ->
-    [one] { $count } έτος
-   *[other] { $count } έτη
+    [one] { $count } χρόνος
+   *[other] { $count } χρόνια
 }
 
 self-destruct-weeks = { $count ->
@@ -194,35 +204,35 @@ day-divider = <b>{ $day }</b>, { $time }
 
 history-loading = Φόρτωση παλαιότερων μηνυμάτων…
 
-history-failed = Δεν ήταν δυνατή η φόρτωση παλαιότερων μηνυμάτων
+history-failed = Τα παλαιότερα μηνύματα δεν φορτώθηκαν
 
-history-retry = Επανάληψη
+history-retry = Νέα προσπάθεια
 
 chat-unread-divider = Νέα
 
-chat-start-channel-title = Καλώς ήρθατε στο #{ $name }
+chat-start-channel-title = Καλώς ήρθες στο #{ $name }
 
-chat-start-channel = Αυτή είναι η αρχή του καναλιού.
+chat-start-channel = Εδώ ξεκινά το κανάλι.
 
-chat-start-channel-alone = Αυτή είναι η απόλυτη αρχή του καναλιού, πείτε γεια! 👋
+chat-start-channel-alone = Εδώ ξεκινά το κανάλι. Πες ένα γεια! 👋
 
-chat-start-limited = Αυτή είναι η αρχή του ιστορικού σας.
+chat-start-limited = Εδώ ξεκινά το ιστορικό σου.
 
-chat-start-notes = Αυτή είναι η αρχή των σημειώσεών σας.
+chat-start-notes = Εδώ ξεκινούν οι σημειώσεις σου.
 
-chat-start-dm = Αυτή είναι η αρχή της συνομιλίας σας.
+chat-start-dm = Εδώ ξεκινά η συνομιλία σας.
 
-unread-jump-lots = Πολύ μη αναγνωσμένο ιστορικό: να συνεχιστεί η φόρτωση;
+unread-jump-lots = Υπάρχουν πολλά αδιάβαστα. Να συνεχιστεί η φόρτωση;
 
 unread-jump-count = { NUMBER($count) }+ νέα μηνύματα
 
 request-title = Αίτημα μηνύματος
 
-request-load-pictures = Αποδεχτείτε για φόρτωση πολυμέσων και προφίλ
+request-load-pictures = Αποδέξου το αίτημα για να φορτωθούν τα πολυμέσα και το προφίλ
 
-request-load = Αποδεχτείτε για φόρτωση πολυμέσων
+request-load = Αποδέξου το αίτημα για να φορτωθούν τα πολυμέσα
 
-request-block = Αποκλεισμός
+request-block = Μπλοκάρισμα
 
 request-accept = Αποδοχή
 
@@ -234,30 +244,30 @@ emoji-why-invalid = Μη έγκυρη εικόνα
 
 emoji-why-too-large = Η εικόνα είναι πολύ μεγάλη
 
-emoji-why-no-cache = Δεν υπάρχει φάκελος προσωρινής μνήμης
+emoji-why-no-cache = Λείπει ο φάκελος προσωρινής αποθήκευσης
 
 emoji-why-bad-url = Μη έγκυρο URL emoji
 
-emoji-why-integrity = Η εικόνα απέτυχε στον έλεγχο ακεραιότητας
+emoji-why-integrity = Η εικόνα δεν πέρασε τον έλεγχο ακεραιότητας
 
 wallpaper-blur = Θόλωμα
 
 wallpaper-brightness = Φωτεινότητα
 
-react-by-1 = αντίδραση από { $a }
+react-by-1 = Αντίδραση: { $a }
 
-react-by-2 = αντίδραση από { $a } και { $b }
+react-by-2 = Αντίδραση: { $a } και { $b }
 
-react-by-3 = αντίδραση από { $a }, { $b } και { $c }
+react-by-3 = Αντίδραση: { $a }, { $b } και { $c }
 
 react-by-more = { $count ->
-    [one] αντίδραση από { $a }, { $b }, { $c } και { $count } ακόμη
-   *[other] αντίδραση από { $a }, { $b }, { $c } και { $count } ακόμη
+    [one] Αντίδραση: { $a }, { $b }, { $c } και { $count } ακόμη
+   *[other] Αντίδραση: { $a }, { $b }, { $c } και { $count } ακόμη
 }
 
 react-details = Δεξί κλικ για λεπτομέρειες
 
-jump-present = Μετάβαση στο τελευταίο
+jump-present = Μετάβαση στα πρόσφατα
 
 jump-new = { $count ->
     [one] { $count } νέο μήνυμα
@@ -266,4 +276,4 @@ jump-new = { $count ->
 
 jump-new-many = 99+ νέα μηνύματα
 
-share-choose-chat = Επιλέξτε συνομιλία για προώθηση
+share-choose-chat = Διάλεξε συνομιλία για προώθηση

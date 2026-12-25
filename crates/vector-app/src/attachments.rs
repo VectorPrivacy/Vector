@@ -115,6 +115,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             media.clips.insert(att.id.clone(), media::Streaming::Opening);
             media.clip_queue.push((m.id.clone(), att.id.clone(), false));
         }
+        if ready {
+            media.auto_arrived(&att.id);
+        }
         ready |= live.is_some();
         let auto = media.auto_download.on
             && !streams
@@ -122,13 +125,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             && !ctx.held
             && !unsent
             && failed.is_none()
-            && !media.auto_fired.contains(&att.id)
             && att.size > 0
-            && att.size <= media.auto_download.limit;
-        if auto {
-            media.auto_fired.insert(att.id.clone());
-            media.auto_queue.push((ctx.chat.id.clone(), m.id.clone(), att.id.clone()));
-        }
+            && att.size <= media.auto_download.limit
+            && media.want_auto(&ctx.chat.id, &m.id, &att.id);
         let downloading =
             media.transfers.contains_key(&att.id) || media.started.contains(&att.id) || auto;
         let phase = if ready {
@@ -313,7 +312,7 @@ pub fn sole_ready<'a>(ctx: &Ctx, m: &'a Message) -> Option<&'a Attachment> {
 }
 
 /// The toolbar buttons for a message's only file.
-pub fn toolbar_buttons(att: &Attachment) -> [(&'static str, SharedString, Act); 2] {
+pub fn toolbar_buttons(att: &Attachment) -> Vec<(&'static str, SharedString, Act)> {
     file_buttons(att)
 }
 
@@ -327,21 +326,26 @@ pub fn copy_label(att: &Attachment) -> SharedString {
     kind(att).map_or_else(t::msg_copy_file, t::msg_copy_kind)
 }
 
+/// A browser's clipboard takes pictures and text, never a file.
+pub fn can_copy(att: &Attachment) -> bool {
+    !cfg!(target_family = "wasm") || matches!(ext(att).to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp" | "jxl" | "avif" | "heic" | "heif" | "bmp")
+}
+
 pub fn save_label(att: &Attachment) -> SharedString {
     kind(att).map_or_else(t::msg_save_file, t::msg_save_kind)
 }
 
 /// An attachment's own Copy and Save (or Reveal, for a file already on disk), as the message
 /// toolbar draws its buttons.
-fn file_buttons(att: &Attachment) -> [(&'static str, SharedString, Act); 2] {
-    [
-        ("icons/copy.svg", copy_label(att), Act::CopyFile(att.id.clone())),
-        if att.resident {
+fn file_buttons(att: &Attachment) -> Vec<(&'static str, SharedString, Act)> {
+    let copy = can_copy(att).then(|| ("icons/copy.svg", copy_label(att), Act::CopyFile(att.id.clone())));
+    copy.into_iter()
+        .chain([if att.resident {
             ("icons/download.svg", save_label(att), Act::RevealFile(att.id.clone()))
         } else {
             ("icons/file-search.svg", t::msg_reveal(), Act::RevealFile(att.id.clone()))
-        },
-    ]
+        }])
+        .collect()
 }
 
 fn file_button(ctx: &Ctx, m: &Message, att: &Attachment, i: usize, (icon, label, a): (&'static str, SharedString, Act)) -> impl IntoElement {

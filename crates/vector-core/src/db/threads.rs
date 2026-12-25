@@ -32,7 +32,7 @@ pub(super) fn insert_thread_row(
 ) -> Result<(), String> {
     let Some((root, title, tags)) = thread_of(message) else { return Ok(()) };
     let title = title.map(|t| sealer.seal(t)).transpose()?;
-    conn.prepare_cached("INSERT OR IGNORE INTO threads (event_id, chat_id, root, title, tags) VALUES (?1, ?2, ?3, ?4, ?5)")
+    conn.prepare_cached("INSERT OR IGNORE INTO threads (event_id, chat_id, root, title, tags) VALUES (pack(?1), ?2, pack(?3), pack(?4), ?5)")
         .map_err(|e| format!("prepare thread row: {e}"))?
         .execute(rusqlite::params![message.id, chat_id, root, title, tags])
         .map_err(|e| format!("save thread row: {e}"))?;
@@ -43,7 +43,7 @@ pub(super) fn insert_thread_row(
 pub fn has_row(id: &str) -> bool {
     super::get_db_connection_guard_static()
         .ok()
-        .and_then(|c| c.prepare_cached("SELECT 1 FROM threads WHERE event_id = ?1").ok()?.query_row([id], |_| Ok(())).ok())
+        .and_then(|c| c.prepare_cached("SELECT 1 FROM threads WHERE event_id = pack(?1)").ok()?.query_row([id], |_| Ok(())).ok())
         .is_some()
 }
 
@@ -73,7 +73,7 @@ pub(super) fn threads_for(ids: &[String]) -> Result<HashMap<String, ThreadRow>, 
     }
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare_cached("SELECT event_id, root, title, tags FROM threads WHERE event_id IN (SELECT value FROM json_each(?1))")
+        .prepare_cached("SELECT unpack(event_id), unpack(root), unpack(title), tags FROM threads WHERE event_id IN (SELECT pack(value) FROM json_each(?1))")
         .map_err(|e| format!("prepare threads: {e}"))?;
     let rows: Vec<(String, String, Option<String>, Option<String>)> = stmt
         .query_map([super::events::id_list_param(ids)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
@@ -103,8 +103,8 @@ pub(super) fn apply(message: &mut Message, threads: &mut HashMap<String, ThreadR
 fn states_in(conn: &rusqlite::Connection, chat_id: i64, post: Option<&str>) -> Result<HashMap<String, Vec<StateRow>>, String> {
     let mut stmt = conn
         .prepare_cached(
-            "SELECT id, post, npub, at_ms, title, tags, locked FROM thread_states \
-             WHERE chat_id = ?1 AND (?2 IS NULL OR post = ?2)",
+            "SELECT unpack(id), unpack(post), npub, at_ms, unpack(title), tags, locked FROM thread_states \
+             WHERE chat_id = ?1 AND (?2 IS NULL OR post = pack(?2))",
         )
         .map_err(|e| format!("prepare post states: {e}"))?;
     type Raw = (String, String, String, i64, Option<String>, Option<String>, Option<bool>);
@@ -131,7 +131,7 @@ fn states_in(conn: &rusqlite::Connection, chat_id: i64, post: Option<&str>) -> R
 pub fn post_state_exists(id: &str) -> bool {
     super::get_db_connection_guard_static()
         .ok()
-        .and_then(|c| c.query_row("SELECT 1 FROM thread_states WHERE id = ?1", [id], |_| Ok(())).ok())
+        .and_then(|c| c.query_row("SELECT 1 FROM thread_states WHERE id = pack(?1)", [id], |_| Ok(())).ok())
         .is_some()
 }
 
@@ -145,7 +145,7 @@ pub fn save_post_state(chat_identifier: &str, post: &str, row: &StateRow, expira
     let added = conn
         .prepare_cached(
             "INSERT OR IGNORE INTO thread_states (id, chat_id, post, npub, at_ms, title, tags, locked, expiration) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+             VALUES (pack(?1), ?2, pack(?3), ?4, ?5, pack(?6), ?7, ?8, ?9)",
         )
         .map_err(|e| format!("prepare post state: {e}"))?
         .execute(rusqlite::params![row.id, chat_id, post, row.npub, row.at as i64, title, tags, row.change.locked, expiration.map(|e| e as i64)])
@@ -187,6 +187,8 @@ pub struct ForumPost {
     pub unread: bool,
     /// This account follows it (`Some(true)`), muted it (`Some(false)`), or neither.
     pub follow: Option<bool>,
+    /// This account wrote it, replied in it or follows it.
+    pub joined: bool,
 }
 
 pub const PARTICIPANTS: usize = 3;
@@ -203,22 +205,29 @@ struct PostRow {
 type PostsAndComments = (Vec<PostRow>, HashMap<String, Vec<CommentFact>>);
 
 /// Every post this device holds in `chat_id` (or the one `only`), with each one's comments.
-fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&str>) -> Result<PostsAndComments, String> {
+/// `messages` also takes each untitled message that has replies: a text Channel's thread.
+fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&str>, messages: bool) -> Result<PostsAndComments, String> {
     let now_secs = crate::clock::now_secs();
     let bans = super::events::ban_param(conn, chat_id);
     let filter = super::events::ban_filter_sql(3);
     let posts: Vec<PostRow> = {
         let mut stmt = conn
             .prepare_cached(&format!(
-                "SELECT t.event_id, t.title, t.tags, events.npub, events.mine, events.created_at, events.tags \
+                "SELECT unpack(t.event_id), unpack(t.title), t.tags, events.npub, events.mine, events.created_at, events.tags \
                  FROM threads t JOIN events ON events.id = t.event_id \
-                 WHERE t.chat_id = ?1 AND t.root = t.event_id AND (?2 IS NULL OR t.event_id = ?2) \
+                 WHERE t.chat_id = ?1 AND t.root = t.event_id AND (?2 IS NULL OR t.event_id = pack(?2)) \
+                 AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
+                 UNION ALL \
+                 SELECT unpack(events.id), NULL, NULL, events.npub, events.mine, events.created_at, events.tags \
+                 FROM (SELECT DISTINCT root FROM threads WHERE chat_id = ?1 AND root <> event_id AND (?2 IS NULL OR root = pack(?2))) c \
+                 JOIN events ON events.id = c.root \
+                 WHERE ?4 AND events.chat_id = ?1 AND NOT EXISTS (SELECT 1 FROM threads tp WHERE tp.event_id = c.root) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter}"
             ))
             .map_err(|e| format!("prepare forum posts: {e}"))?;
         type Raw = (String, Option<String>, Option<String>, Option<String>, bool, u64, String);
         let rows: Vec<Raw> = stmt
-            .query_map(rusqlite::params![chat_id, only, bans], |r| {
+            .query_map(rusqlite::params![chat_id, only, bans, messages], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get::<_, i32>(4)? != 0, r.get::<_, i64>(5)? as u64, r.get(6)?))
             })
             .map_err(|e| format!("forum posts: {e}"))?
@@ -228,7 +237,10 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
             rows.into_iter()
                 .filter(|r| !super::events::expired_json(&r.6, now_secs))
                 .filter_map(|(id, title, tags, npub, mine, secs, raw)| {
-                    let title = forum::read_title(&at_rest.open_or_keep(title?))?;
+                    let title = match title {
+                        Some(t) => forum::read_title(&at_rest.open_or_keep(t))?,
+                        None => String::new(),
+                    };
                     Some(PostRow { id, title, tags: tags_of(tags), npub, mine, at: super::events::stored_at_ms(secs, &raw) })
                 })
                 .collect()
@@ -236,9 +248,9 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     };
     let mut stmt = conn
         .prepare_cached(&format!(
-            "SELECT t.event_id, t.root, events.npub, events.created_at, events.tags \
+            "SELECT unpack(t.event_id), unpack(t.root), events.npub, events.created_at, events.tags \
              FROM threads t JOIN events ON events.id = t.event_id \
-             WHERE t.chat_id = ?1 AND t.root <> t.event_id AND (?2 IS NULL OR t.root = ?2) \
+             WHERE t.chat_id = ?1 AND t.root <> t.event_id AND (?2 IS NULL OR t.root = pack(?2)) \
              AND instr(events.tags, '[\"unauthorized\"]') = 0{filter}"
         ))
         .map_err(|e| format!("prepare forum comments: {e}"))?;
@@ -260,6 +272,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
 
 /// A post as its feed entry shows it, with the comments its readers don't see.
 fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[CommentFact], now_ms: u64) -> (ForumPost, PostView) {
+    let titled = !post.title.is_empty();
     let facts = PostFacts { npub: post.npub.clone(), at: post.at, title: post.title, tags: post.tags };
     let view = forum::fold_post(ctx, &facts, states, comments, now_ms);
     let mut seen: Vec<&CommentFact> = comments.iter().filter(|c| !view.hidden.contains(&c.id)).collect();
@@ -273,10 +286,15 @@ fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[Com
     let last_npub = seen.first().map_or_else(|| post.npub.clone(), |c| c.npub.clone());
     let me = crate::state::my_public_key().and_then(|p| nostr_sdk::prelude::ToBech32::to_bech32(&p).ok());
     let others = |npub: &Option<String>| me.is_none() || npub.as_deref() != me.as_deref();
-    let newest_by_others = seen.iter().filter(|c| others(&c.npub)).map(|c| c.at).max().into_iter().chain((others(&post.npub) && !post.mine).then_some(post.at)).max();
+    // A message a thread hangs from was read in its Channel; only replies are its news.
+    let post_is_news = titled && others(&post.npub) && !post.mine;
+    let newest_by_others = seen.iter().filter(|c| others(&c.npub)).map(|c| c.at).max().into_iter().chain(post_is_news.then_some(post.at)).max();
+    let follow = forum::post_follow(&post.id);
+    let joined = post.mine || follow == Some(true) || seen.iter().any(|c| !others(&c.npub) && c.npub.is_some());
     let entry = ForumPost {
         unread: newest_by_others.is_some_and(|at| !forum::post_read(&ctx.channel_hex, &post.id, at)),
-        follow: forum::post_follow(&post.id),
+        follow,
+        joined,
         id: post.id,
         title: view.title.clone(),
         npub: post.npub,
@@ -305,10 +323,24 @@ pub fn forum_posts(chat_identifier: &str) -> Result<Vec<ForumPost>, String> {
 
 /// [`forum_posts`] judged by `ctx` at `now_ms`.
 pub fn forum_posts_in(chat_identifier: &str, ctx: &ForumContext, now_ms: u64) -> Result<Vec<ForumPost>, String> {
+    listed(chat_identifier, ctx, now_ms, false)
+}
+
+/// The threads of a text Channel: every message with replies its readers see, the one replied to
+/// most recently first. A thread hanging from an untitled message has an empty title.
+pub fn channel_threads(chat_identifier: &str) -> Result<Vec<ForumPost>, String> {
+    let ctx = ForumContext::of_chat(chat_identifier);
+    let mut out = listed(chat_identifier, &ctx, crate::clock::now_ms(), true)?;
+    out.retain(|p| p.comments > 0);
+    out.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
+    Ok(out)
+}
+
+fn listed(chat_identifier: &str, ctx: &ForumContext, now_ms: u64, messages: bool) -> Result<Vec<ForumPost>, String> {
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(Vec::new()) };
     let (posts, mut comments, mut states) = {
         let conn = super::get_db_connection_guard_static()?;
-        let (posts, comments) = posts_with_comments(&conn, chat_id, None)?;
+        let (posts, comments) = posts_with_comments(&conn, chat_id, None, messages)?;
         (posts, comments, states_in(&conn, chat_id, None)?)
     };
     let mut out: Vec<ForumPost> = posts
@@ -329,7 +361,7 @@ pub fn forum_posts_in(chat_identifier: &str, ctx: &ForumContext, now_ms: u64) ->
 fn one_post(chat_identifier: &str, ctx: &ForumContext, root: &str, now_ms: u64) -> Result<Option<(ForumPost, PostView)>, String> {
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(None) };
     let conn = super::get_db_connection_guard_static()?;
-    let (mut posts, mut comments) = posts_with_comments(&conn, chat_id, Some(root))?;
+    let (mut posts, mut comments) = posts_with_comments(&conn, chat_id, Some(root), true)?;
     let mut states = states_in(&conn, chat_id, Some(root))?;
     drop(conn);
     let Some(post) = posts.pop() else { return Ok(None) };
@@ -362,7 +394,7 @@ pub async fn thread_messages_in(chat_identifier: &str, root: &str, ctx: &ForumCo
                  events.created_at, events.received_at, events.mine, events.pending, events.failed, events.wrapper_event_id, \
                  events.npub, events.preview_metadata \
                  FROM threads t JOIN events ON events.id = t.event_id \
-                 WHERE t.chat_id = ?1 AND t.root = ?2 AND t.event_id <> ?2 \
+                 WHERE t.chat_id = ?1 AND t.root = pack(?2) AND t.event_id <> pack(?2) \
                  AND instr(events.tags, '[\"unauthorized\"]') = 0{filter} \
                  ORDER BY events.created_at ASC, events.received_at ASC"
             ))
@@ -413,8 +445,8 @@ pub(super) fn apply_states(messages: &mut [Message]) -> Result<(), String> {
         let conn = super::get_db_connection_guard_static()?;
         let mut stmt = conn
             .prepare_cached(
-                "SELECT DISTINCT s.post, c.chat_identifier FROM thread_states s JOIN chats c ON c.id = s.chat_id \
-                 WHERE s.post IN (SELECT value FROM json_each(?1))",
+                "SELECT DISTINCT unpack(s.post), c.chat_identifier FROM thread_states s JOIN chats c ON c.id = s.chat_id \
+                 WHERE s.post IN (SELECT pack(value) FROM json_each(?1))",
             )
             .map_err(|e| format!("prepare post titles: {e}"))?;
         let rows = stmt
@@ -442,11 +474,27 @@ pub(super) fn apply_states(messages: &mut [Message]) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether this account has replied in the thread under `root`.
+pub fn replied_in(root: &str) -> bool {
+    super::get_db_connection_guard_static()
+        .ok()
+        .and_then(|c| {
+            c.prepare_cached(
+                "SELECT 1 FROM events WHERE mine = 1 AND id IN \
+                 (SELECT event_id FROM threads WHERE chat_id = (SELECT chat_id FROM events WHERE id = pack(?1)) AND root = pack(?1)) LIMIT 1",
+            )
+            .ok()?
+            .query_row([root], |_| Ok(()))
+            .ok()
+        })
+        .is_some()
+}
+
 /// The author and post of a stored post or comment `id`: `(author npub, root)`.
 pub fn thread_author(id: &str) -> Option<(Option<String>, String)> {
     let conn = super::get_db_connection_guard_static().ok()?;
     conn.query_row(
-        "SELECT events.npub, t.root FROM threads t JOIN events ON events.id = t.event_id WHERE t.event_id = ?1",
+        "SELECT events.npub, unpack(t.root) FROM threads t JOIN events ON events.id = t.event_id WHERE t.event_id = pack(?1)",
         [id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )
@@ -618,7 +666,7 @@ mod tests {
         save_message(CHAT, &post("p", 1_000, &npub(&author), "Plain")).await.unwrap();
         let row = StateRow { id: "s".into(), npub: npub(&author), at: 2_000, change: change(Some("Hidden plans"), None) };
         save_post_state(CHAT, "p", &row, None).unwrap();
-        let on_disk: String = crate::db::get_db_connection_guard_static().unwrap().query_row("SELECT title FROM thread_states WHERE id = 's'", [], |r| r.get(0)).unwrap();
+        let on_disk: String = crate::db::get_db_connection_guard_static().unwrap().query_row("SELECT unpack(title) FROM thread_states WHERE id = 's'", [], |r| r.get(0)).unwrap();
         assert!(!on_disk.contains("Hidden"), "{on_disk}");
         assert_eq!(forum_posts(CHAT).unwrap()[0].title, "Hidden plans");
     }

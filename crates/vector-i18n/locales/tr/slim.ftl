@@ -15,13 +15,13 @@ slim-show-communities = Toplulukları göster
 slim-communities-empty = Katıldığın topluluklar burada durur.
 
 slim-invite = Davet et
-slim-moderate = Yönet
+slim-moderate = Moderasyon
 slim-raid-flagged = { $count ->
-    [one] { $count } hesap baskın olarak işaretlendi
-   *[other] { $count } hesap baskın olarak işaretlendi
+    [one] { $count } hesap baskın şüphesiyle işaretlendi
+   *[other] { $count } hesap baskın şüphesiyle işaretlendi
 }
 slim-leave = Ayrıl
 slim-muted = Sessizde
-slim-notify = Bildir
+slim-notify = Bildirimler
 slim-settings-danger = Geri alınamaz işlemler
 slim-settings-update-pending = Güncelleme bekliyor

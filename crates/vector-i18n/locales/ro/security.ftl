@@ -48,7 +48,7 @@ security-mismatch-password = Parolele nu se potrivesc. Încearcă din nou.
 
 security-enable-title = Configurează criptarea
 
-security-enable-text = Alege cum îți protejezi datele locale. Nu există recuperare dacă uiți!
+security-enable-text = Alege cum îți protejezi datele locale. Dacă uiți, nu mai pot fi recuperate!
 
 security-enabling = Se activează criptarea
 
@@ -60,7 +60,7 @@ security-enable-failed-text = Criptarea nu a putut fi activată: { $error }
 
 security-disable-title = Dezactivezi criptarea?
 
-security-disable-text = Aceasta va decripta toate datele tale locale și va elimina protecția prin PIN.<br><br><b>Mesajele și cheile tale vor fi stocate ca text simplu.</b><br><br>Este util pentru o pornire mai rapidă a aplicației pe dispozitive personale, dar reduce securitatea dacă dispozitivul este pierdut sau furat.
+security-disable-text = Aceasta va decripta toate datele tale locale și va elimina protecția prin PIN.<br><br><b>Mesajele și cheile tale vor fi stocate necriptate.</b><br><br>Este util pentru o pornire mai rapidă a aplicației pe dispozitive personale, dar reduce securitatea dacă dispozitivul este pierdut sau furat.
 
 security-disable-enter-pin = Introdu PIN-ul
 
@@ -90,15 +90,15 @@ security-change-pin = Schimbă PIN-ul
 
 security-change-password = Schimbă parola
 
-security-change-text = Alege un tip de securitate și o credențială noi.
+security-change-text = Alege un tip nou de protecție și un PIN nou sau o parolă nouă.
 
-security-changing = Se schimbă credențiala
+security-changing = Se schimbă metoda de deblocare
 
 security-changed = Metoda de deblocare a fost actualizată
 
-security-change-failed = Recriptarea a eșuat
+security-change-failed = Datele nu au putut fi recriptate
 
-security-change-failed-text = Credențiala nu a putut fi schimbată: { $error }
+security-change-failed-text = Metoda de deblocare nu a putut fi schimbată: { $error }
 
 security-preparing = Se pregătește...
 
@@ -130,9 +130,9 @@ security-keys-warning = Arată-ți cheile doar pentru a le salva offline sau pen
 
 security-keys-proceed = Arată cheile oricum
 
-security-keys-lead = Cheile tale sunt contul tău. Oricine le are îți poate citi mesajele și vorbi în numele tău. <b>Notează-le offline și nu le distribui niciodată.</b>
+security-keys-lead = Cheile tale sunt contul tău. Oricine le are îți poate citi mesajele și vorbi în numele tău. <b>Notează-le pe hârtie și nu le da nimănui.</b>
 
-security-keys-seed = Frază seed
+security-keys-seed = Frază de recuperare
 
 security-keys-nsec = Cheie privată
 
@@ -146,7 +146,7 @@ security-keys-moving = Te muți pe alt dispozitiv? Conectează-te acolo cu un co
 
 security-export-failed = Exportul a eșuat
 
-security-migration-running = O migrare este deja în curs
+security-migration-running = O schimbare a criptării este deja în curs
 
 security-wait-for-change = Așteaptă finalizarea schimbării criptării
 
@@ -180,7 +180,7 @@ security-biometric-failed = Biometria nu a putut fi activată
 
 security-switch-credential-title = Treci la PIN sau parolă
 
-security-switch-credential-text = Alege credențiala care va debloca Vector de acum încolo. Nu există recuperare dacă o uiți!
+security-switch-credential-text = Alege PIN-ul sau parola care va debloca Vector de acum încolo. Dacă uiți, nu mai există cale de recuperare!
 
 security-switch-biometric-lead-pin = Introdu PIN-ul curent pentru a trece la deblocarea biometrică.
 

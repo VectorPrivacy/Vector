@@ -455,12 +455,15 @@ pub mod presence;
 pub mod notify;
 pub mod push;
 pub mod wallpaper;
+
+pub mod dm_shared;
 pub mod requests;
 
 // === Message Deletion (NIP-09 against retained gift-wraps) ===
 pub mod deletion;
 pub mod search;
 pub mod early;
+pub mod dm_pins;
 pub mod self_destruct;
 pub mod transfer;
 
@@ -2773,7 +2776,12 @@ impl VectorCore {
         let transport = LiveTransport::with_timeout(timeout);
         // The NIP-C7 q tag's author slot is a SHOULD — best-effort from the
         // held message, empty (= unknown) when the parent isn't in memory.
-        let reply = match opts.reply_to.as_deref().filter(|r| !r.is_empty()) {
+        // Answering a message inside a thread stays in that thread.
+        let in_thread = match opts.reply_to.as_deref().filter(|r| !r.is_empty()) {
+            Some(parent_id) => crate::db::threads::thread_author(parent_id).map(|(_, root)| root).filter(|root| root != parent_id),
+            None => None,
+        };
+        let reply = match opts.reply_to.as_deref().filter(|r| !r.is_empty() && in_thread.is_none()) {
             Some(parent_id) => {
                 let author_hex = {
                     let st = state::STATE.lock().await;
@@ -2805,6 +2813,12 @@ impl VectorCore {
         }
         if let Some(wire) = opts.wire()? {
             extra_tags.push(wire.nostr_tag());
+        }
+        if let Some(root) = in_thread {
+            let at_ms = crate::clock::now_ms();
+            return crate::community::v2::service::try_send_comment_at(&transport, &community, &ch, &root, opts.reply_to.as_deref(), content, &emoji_pairs, extra_tags, at_ms)
+                .await
+                .map_err(|e| VectorError::Other(e.error));
         }
         crate::community::v2::service::send_chat_message(&transport, &community, &ch, content, reply_ref, &emoji_pairs, extra_tags)
             .await

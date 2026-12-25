@@ -18,13 +18,13 @@ member-timeout-lifted = De time-out van { $name } is opgeheven
 ## Confirmations
 
 member-kick-title = Lid uit community zetten
-member-kick-text = <b>{ $name }</b> uit de community zetten? Ze worden uit de community verwijderd maar kunnen met een nieuwe uitnodiging terugkomen.
+member-kick-text = <b>{ $name }</b> uit de community zetten? Terugkomen kan alleen met een nieuwe uitnodiging.
 member-ban-title = Lid bannen
-member-ban-text = <b>{ $name }</b> bannen? Ze worden uit de community verwijderd en kunnen niet terugkomen tenzij je de ban opheft.
-member-ban-failed = Kon niet bannen
+member-ban-text = <b>{ $name }</b> bannen? Deze persoon wordt uit de community verwijderd en kan pas terugkomen als je de ban opheft.
+member-ban-failed = Bannen mislukt
 
 member-timeout-ends = Time-out eindigt over { $left }
-member-timeout-ending = Time-out eindigt
+member-timeout-ending = Time-out loopt af
 
 ## A member's small profile card
 

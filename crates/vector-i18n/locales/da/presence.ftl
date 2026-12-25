@@ -1,10 +1,11 @@
+### da: machine-drafted, awaiting review by native speakers.
 presence-online = Online
 presence-idle = Væk
 presence-dnd = Forstyr ikke
 presence-invisible = Usynlig
 presence-offline = Offline
-presence-dnd-hint = Gør notifikationer og opkald lydløse
-presence-invisible-hint = Du ser ud til at være offline
+presence-dnd-hint = Sætter notifikationer og opkald på lydløs
+presence-invisible-hint = Andre ser dig som offline
 presence-status = Din status
 presence-device-desktop = Computer
 presence-device-mobile = Mobil
@@ -14,15 +15,17 @@ presence-playing = Spiller { $name }
 presence-listening = Lytter til { $title }
 presence-listening-by = Lytter til { $title } af { $artist }
 presence-listening-on = Lytter på { $service }
-presence-in-voice = I { $channel } tale
+presence-in-voice = I talekanalen { $channel }
 presence-in-a-voice = I en talekanal
 presence-view-game = Se spil
+presence-view-on-steam = Vis
+presence-join-on-steam = Deltag på Steam
 presence-show-track = Vis nummer
 presence-play-on = Afspil på { $service }
 presence-in-a-call = I et opkald
 presence-party = { $count } af { $max }
 presence-join = Deltag
-presence-join-full = Fuld
+presence-join-full = Fuldt
 
 settings-section-presence = Status og aktivitet
     .keys = status online væk optaget forstyr ikke usynlig aktivitet spiller lytter musik spil statusprik
@@ -49,15 +52,15 @@ settings-presence-dmcall = DM-opkald
 settings-presence-listening = Lytter
 settings-presence-listening-hint = Kun musikapps
 settings-presence-playing-hint = Spil og Mini Apps
-settings-presence-voice-hint = Kanalen navngives kun for dens medlemmer
-settings-presence-dmcall-hint = Siger aldrig, hvem det er med
-settings-presence-dot-note = Din statusprik vises altid for dem.
+settings-presence-voice-hint = Kanalens navn vises kun for dens medlemmer
+settings-presence-dmcall-hint = Viser aldrig, hvem det er med
+settings-presence-dot-note = De kan altid se din statusprik.
 settings-help-presence = Hvem ser din status
 settings-help-presence-text = Krypteret, så kun de personer, du vælger, kan se den.
 settings-help-presence-music = Offentlig musik
 settings-help-presence-music-text = Andre Nostr-apps viser, hvad du lytter til, så alle kan se det.
 settings-help-presence-device = Din enhed
-settings-help-presence-device-text = Viser de personer, der kan se din status, om du er på computer, mobil eller web. Slå det fra for at holde det for dig selv.
+settings-help-presence-device-text = Viser dem, der kan se din status, om du er på computer, mobil eller web. Slå det fra for at holde det for dig selv.
 
 presence-hide-from = Skjul min status for dem
 presence-show-to = Vis min status for dem
@@ -67,7 +70,7 @@ presence-community-show-hint = Status og aktiviteter
 presence-community-dot = Kun status
 presence-community-dot-hint = Aktiviteter skjult
 presence-community-hide = Skjult
-presence-community-hide-hint = Fremstå som offline her
+presence-community-hide-hint = Vis mig som offline her
 
 presence-failed = Kunne ikke ændre din status. Prøv igen.
 

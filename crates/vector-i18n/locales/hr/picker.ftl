@@ -3,7 +3,6 @@
 ## Kartice, odjeljci i traženje
 
 picker-emoji = Emoji
-picker-search-results = Rezultati pretrage
 picker-recently-used = Nedavno korišteno
 picker-emojis = Emojiji
 picker-search-emojis = Traži emojije...

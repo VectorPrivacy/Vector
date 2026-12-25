@@ -31,6 +31,8 @@ pub mod community;
 pub mod v1_purge;
 pub mod bots;
 pub mod notify;
+pub(crate) mod pack;
+pub mod compact;
 pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
@@ -1276,18 +1278,21 @@ fn install_writer(session: &Session, conn: rusqlite::Connection) {
 const IDLE_CACHE_BYTES: i32 = 2 << 20;
 
 fn page_cache_bytes(conn: &rusqlite::Connection) -> i32 {
-    let (mut used, mut peak) = (0, 0);
-    // SAFETY: the handle lives as long as the borrow, and CACHE_USED only reads pager stats.
+    db_status(conn, rusqlite::ffi::SQLITE_DBSTATUS_CACHE_USED)
+}
+
+/// Pages this connection has written since it opened (to the WAL; a checkpoint writes them again).
+fn pages_written(conn: &rusqlite::Connection) -> i32 {
+    db_status(conn, rusqlite::ffi::SQLITE_DBSTATUS_CACHE_WRITE)
+}
+
+fn db_status(conn: &rusqlite::Connection, what: std::os::raw::c_int) -> i32 {
+    let (mut now, mut peak) = (0, 0);
+    // SAFETY: the handle lives as long as the borrow, and this only reads pager stats.
     unsafe {
-        rusqlite::ffi::sqlite3_db_status(
-            conn.handle(),
-            rusqlite::ffi::SQLITE_DBSTATUS_CACHE_USED,
-            &mut used,
-            &mut peak,
-            0,
-        );
+        rusqlite::ffi::sqlite3_db_status(conn.handle(), what, &mut now, &mut peak, 0);
     }
-    used
+    now
 }
 
 fn trim_for_idle(conn: &rusqlite::Connection) {
@@ -1336,6 +1341,8 @@ pub struct WriteConnectionGuard {
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that makes other writes wait.
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
+    /// [`pages_written`] as it was taken, to name the writers that cost the disk most.
+    pages: i32,
 }
 
 impl WriteConnectionGuard {
@@ -1343,6 +1350,7 @@ impl WriteConnectionGuard {
     fn new(conn: rusqlite::Connection, session: Arc<Session>) -> Self {
         WRITERS_HERE.with(|n| n.set(n.get() + 1));
         Self {
+            pages: pages_written(&conn),
             conn: Some(conn),
             session,
             _not_send: std::marker::PhantomData,
@@ -1370,6 +1378,7 @@ impl Drop for WriteConnectionGuard {
             crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
         }
         if let Some(conn) = self.conn.take() {
+            crate::boot_probe::note_pages(self.taken.1, pages_written(&conn).wrapping_sub(self.pages));
             if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                 trim_for_idle(&conn);
             }
@@ -1516,6 +1525,7 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
         durability_pragmas()
     ))
         .map_err(|e| format!("Failed to set pragmas: {}", e))?;
+    pack::install(&conn).map_err(|e| format!("Failed to add pack functions: {}", e))?;
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
@@ -1838,7 +1848,7 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     // so ingest keeps refusing deleted messages across restarts (the swap's
     // session bump cleared the set; a fresh boot starts empty).
     {
-        let mut stmt = conn.prepare("SELECT event_id FROM deleted_messages")
+        let mut stmt = conn.prepare("SELECT unpack(event_id) FROM deleted_messages")
             .map_err(|e| format!("tombstone seed prepare: {}", e))?;
         let ids = stmt.query_map([], |row| row.get::<_, String>(0))
             .map_err(|e| format!("tombstone seed query: {}", e))?
@@ -1892,7 +1902,10 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     }
 
     // Set write connection
-    install_writer(&session, create_connection(&db_path)?);
+    let writer = create_connection(&db_path)?;
+    #[cfg(test)]
+    pack::guard(&writer).map_err(|e| format!("pack guard: {e}"))?;
+    install_writer(&session, writer);
 
     // Straight from `db_path` into `session`: switch_account opens the database before it
     // marks the account current, and the task may be bound to the previous session.

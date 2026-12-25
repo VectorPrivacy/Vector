@@ -40,6 +40,10 @@ time-ago-days = { $count ->
     [one] siku { $count } iliyopita
    *[other] siku { $count } zilizopita
 }
+time-ago-weeks = { $count ->
+    [one] wiki { $count } iliyopita
+   *[other] wiki { $count } zilizopita
+}
 time-ago-months = { $count ->
     [one] mwezi { $count } uliopita
    *[other] miezi { $count } iliyopita
@@ -49,15 +53,15 @@ time-ago-years = { $count ->
    *[other] miaka { $count } iliyopita
 }
 
-time-date-at = { $date } saa { $time }
-time-date-at-zone = { $date } saa { $time } { $zone }
+time-date-at = { $date }, saa { $time }
+time-date-at-zone = { $date }, saa { $time } { $zone }
 
 time-picker-title = Wakati
-time-picker-hint = Jaribu “tomorrow 5pm”, “next monday”, “dec 25” au “in 2 hours”
+time-picker-hint = Andika kwa Kiingereza: “tomorrow 5pm”, “next monday”, “dec 25” au “in 2 hours”
 time-style-countdown = Hesabu ya kurudi nyuma
-time-style-since = Muda uliopita
+time-style-since = Muda uliopita tangu
 time-style-time = Wakati
 time-style-date = Tarehe
-time-style-date-time = Tarehe na wakati
+time-style-date-time = Tarehe na saa
 time-suggest-countdown = Ifanye hesabu ya kurudi nyuma: { $when }
-time-suggest-local = Onyesha kwa wakati wa kila mtu: { $when }
+time-suggest-local = Onyesha kwa saa za kila mtu: { $when }

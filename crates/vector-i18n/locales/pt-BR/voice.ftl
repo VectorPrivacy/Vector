@@ -1,11 +1,11 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
-voice-mute-for-me = Silenciar para Mim
-voice-unmute-for-me = Reativar o Som para Mim
+voice-mute-for-me = Silenciar para mim
+voice-unmute-for-me = Reativar o som para mim
 voice-volume = Volume
-voice-server-mute = Silenciar no Servidor
-voice-server-unmute = Reativar no Servidor
-voice-server-deafen = Ensurdecer no Servidor
-voice-server-undeafen = Desensurdecer no Servidor
+voice-server-mute = Silenciar no servidor
+voice-server-unmute = Reativar som no servidor
+voice-server-deafen = Ensurdecer no servidor
+voice-server-undeafen = Desensurdecer no servidor
 voice-move-to = Mover para { $channel }
 voice-disconnect = Desconectar
 voice-sharing-their-screen = Compartilhando a tela
@@ -38,7 +38,7 @@ voice-camera-turn-on = Ligar a câmera
 voice-screen-stop = Parar de compartilhar a tela
 voice-screen-share = Compartilhar a tela
 voice-leave = Sair da chamada
-voice-join = Entrar na Voz
+voice-join = Entrar no canal de voz
 voice-joining = Entrando…
 voice-your-screen = Sua tela
 voice-their-screen = Tela de { $name }

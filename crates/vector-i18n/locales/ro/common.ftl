@@ -13,6 +13,7 @@ dialog-open = Deschide
 dialog-rename = Redenumește
 
 dialog-save = Salvează
+dialog-shift-skip = Sfat: ține apăsat Shift când dai clic ca să sari peste această confirmare.
 
 window-minimize = Minimizează
 
@@ -26,7 +27,7 @@ help = Ajutor
 
 a11y-web-enable = Activează suportul pentru cititor de ecran
 
-backend-stopped = Backend oprit
+backend-stopped = Serviciul intern s-a oprit
 
 copied = Copiat
 
@@ -34,7 +35,7 @@ copied-link = Link copiat
 
 copied-clipboard = Copiat în clipboard
 
-copied-app-link = Link de aplicație copiat
+copied-app-link = Link aplicație copiat
 
 copy-link = Copiază linkul
 
@@ -110,5 +111,8 @@ picker-filter-images = Imagini
 picker-filter-image = Imagine
 
 picker-filter-audio = Fișiere audio
+picker-filter-program = Programe
 
 picker-filter-files = Fișiere
+select-search = Caută
+select-no-match = Niciun rezultat

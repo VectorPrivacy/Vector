@@ -2,9 +2,9 @@
 
 transfer-approve-title = Godkänn överföringen
 
-transfer-approve-pin = Ange din PIN-kod för att skicka det här kontot till den nya enheten.
+transfer-approve-pin = Ange PIN-koden för att skicka kontot till den nya enheten.
 
-transfer-approve-password = Ange ditt lösenord för att skicka det här kontot till den nya enheten.
+transfer-approve-password = Ange lösenordet för att skicka kontot till den nya enheten.
 
 transfer-title-match = Kontrollera numret
 
@@ -26,11 +26,11 @@ transfer-pick-lead = Öppna Inställningar på din inloggade enhet och välj Log
 
 transfer-scan = Skanna QR-kod
 
-transfer-text-instead = Använd en textkod istället
+transfer-text-instead = Använd en textkod i stället
 
-transfer-scan-other-instead = Skanna den andra enheten istället
+transfer-scan-other-instead = Skanna den andra enheten i stället
 
-transfer-scan-instead = Skanna istället
+transfer-scan-instead = Skanna i stället
 
 transfer-unnamed = Namnlöst konto
 
@@ -40,15 +40,15 @@ transfer-code-lead-receive = Öppna Inställningar på din inloggade enhet och v
 
 transfer-copy = Kopiera
 
-transfer-code-copied = Koden kopierad
+transfer-code-copied = Koden har kopierats
 
 transfer-expires = Går ut om { $clock }
 
-transfer-expired = Utgången
+transfer-expired = Har gått ut
 
 transfer-new-code = Hämta en ny kod
 
-transfer-type-instead = Skriv den andra enhetens kod istället
+transfer-type-instead = Skriv den andra enhetens kod i stället
 
 transfer-enter-lead = Skriv koden som visas på din andra enhet. Den består av ett nummer och tre ord.
 
@@ -56,13 +56,13 @@ transfer-connect = Anslut
 
 transfer-connecting = Ansluter…
 
-transfer-show-instead = Visa en kod på den här enheten istället
+transfer-show-instead = Visa en kod på den här enheten i stället
 
 transfer-match-lead = Skriv det här numret på din andra enhet för att godkänna.
 
 transfer-signing-in-as = Loggar in som
 
-transfer-approve-warning = Du ger full, permanent kontroll över det här kontot till en annan enhet. <b>Fortsätt bara om du ställer in din egen enhet just nu.</b> Vector ber aldrig om detta för att verifiera, låsa upp eller gå med i något.
+transfer-approve-warning = Du ger en annan enhet full kontroll över kontot för alltid. <b>Fortsätt bara om det är din egen enhet du håller på att ställa in.</b> Vector ber aldrig om det här för att verifiera, låsa upp eller gå med i något.
 
 transfer-number-label = Nummer som visas på den nya enheten
 
@@ -77,9 +77,9 @@ transfer-wrong-number = { $count ->
 
 transfer-sending = Skickar ditt konto…
 
-transfer-sent-unconfirmed = Ditt konto är på väg. Kontrollera den nya enheten för att slutföra inloggningen.
+transfer-sent-unconfirmed = Ditt konto är på väg. Gå till den nya enheten för att slutföra inloggningen.
 
-transfer-sent = Din nya enhet loggar in. Dina chattar och communityn synkas dit av sig själva.
+transfer-sent = Din nya enhet loggar in. Dina chattar och communities synkas dit automatiskt.
 
 transfer-done = Klar
 
@@ -89,20 +89,20 @@ transfer-try-again = Försök igen
 
 transfer-stopped-early = Överföringen stoppades innan den började
 
-transfer-ended = Överföringen har avslutats
+transfer-ended = Överföringen är avslutad
 
 transfer-stopped = Överföringen stoppades.
 
-transfer-arrival-expired = Kontot som kom fram har gått ut. Börja om.
+transfer-arrival-expired = Kontot kom fram för sent. Börja om.
 
 transfer-finish-failed = Det gick inte att slutföra inloggningen: { $error }
 
 transfer-not-waiting = Överföringen väntar inte längre på godkännande
 
-transfer-signer-account = Det här kontots nyckel finns i din signeringsapp, så det finns inget att skicka härifrån. Logga in med din signerare på den andra enheten.
+transfer-signer-account = Kontots nyckel finns i signeringsappen, så det finns inget att skicka härifrån. Logga in med signeraren på den andra enheten.
 
 transfer-sign-in-first = Logga in först
 
-transfer-account-changed = Kontot ändrades, så inget skickades
+transfer-account-changed = Kontot byttes, så inget har skickats
 
-transfer-key-mismatch = Nyckeln som är lagrad på den här enheten matchar inte kontot, så inget skickades
+transfer-key-mismatch = Nyckeln på den här enheten stämmer inte med kontot, så inget har skickats

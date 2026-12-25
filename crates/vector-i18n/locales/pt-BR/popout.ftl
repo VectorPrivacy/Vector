@@ -1,7 +1,7 @@
 ### pt-BR: machine-drafted, awaiting review by native speakers.
 popout-place = { $community } › { $channel }
 popout-track = { $number } de { $total }
-popout-voice-message = Mensagem de Voz
+popout-voice-message = Mensagem de voz
 popout-video = Vídeo
 popout-audio = Áudio
 popout-transcript-hide = Ocultar transcrição

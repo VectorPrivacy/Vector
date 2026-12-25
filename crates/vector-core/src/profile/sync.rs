@@ -1035,6 +1035,7 @@ pub(crate) async fn mark_accepted(npub: String, from_sibling: bool) -> Result<bo
         crate::presence::audience_changed();
         // Their pictures and wallpaper were held while the request waited.
         crate::wallpaper::release_held(&npub).await;
+        crate::dm_shared::release_held(&npub).await;
         if from_sibling {
             crate::traits::emit_event_json("chat_accepted", serde_json::json!({ "npub": npub }));
         }

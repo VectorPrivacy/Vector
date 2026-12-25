@@ -2,8 +2,8 @@
 
 slim-filter-all = Semua
 slim-filter-communities = Komunitas
-slim-add-friend = Tambah Teman
-slim-bookmark = Markah
+slim-add-friend = Tambah teman
+slim-bookmark = Bookmark
 slim-search = Cari...
 slim-switch-profile = Ganti profil
 slim-clear-search = Hapus pencarian
@@ -12,14 +12,12 @@ slim-new = Baru
 slim-back = Kembali
 slim-hide-communities = Sembunyikan komunitas
 slim-show-communities = Tampilkan komunitas
-slim-communities-empty = Komunitas yang diikuti ada di sini.
+slim-communities-empty = Komunitas yang kamu ikuti ada di sini.
 slim-invite = Undang
 slim-moderate = Moderasi
-slim-raid-flagged = { $count ->
-   *[other] { $count } akun ditandai sebagai raid
-}
+slim-raid-flagged = { $count } akun ditandai sebagai raid
 slim-leave = Keluar
 slim-muted = Dibisukan
 slim-notify = Notifikasi
-slim-settings-danger = Tindakan Tak Dapat Dibatalkan
-slim-settings-update-pending = Pembaruan Menunggu
+slim-settings-danger = Tindakan yang tidak bisa dibatalkan
+slim-settings-update-pending = Menunggu pembaruan

@@ -1,66 +1,66 @@
 ### gu: machine-drafted, awaiting review by native speakers.
-policies-relaxed = હળવું
-    .desc = કંઈ કહેતાં પહેલાં એક સંદેશમાં બે મેળ, ઓછા વિશ્વાસ સાથે.
-policies-balanced = સંતુલિત
-    .desc = એક મેળ પૂરતો, આ ટેમ્પલેટના પોતાના વિશ્વાસ સાથે.
+policies-relaxed = હળવી
+    .desc = એક મેસેજમાં બે વાર પકડાય પછી જ ધ્યાન દોરે, ઓછી ખાતરી સાથે.
+policies-balanced = મધ્યમ
+    .desc = એક વાર પકડાય એટલે પૂરતું, આ ટેમ્પલેટની મૂળ ખાતરી સાથે.
 policies-strict = કડક
-    .desc = એક મેળ પૂરતો, વધુ વિશ્વાસ સાથે.
-policies-sensitivity = સંવેદનશીલતા
-policies-sensitivity-intro = નિયમ લાગુ થવા કેટલું જોઈએ અને પરિણામ કેટલું ચોક્કસ છે તે સંવેદનશીલતા નક્કી કરે છે.
-policies-sensitivity-relaxed = હળવું: એક સંદેશમાં બે મેળ, ઓછા વિશ્વાસ સાથે.
-policies-sensitivity-balanced = સંતુલિત: એક મેળ, ટેમ્પલેટના પોતાના વિશ્વાસ સાથે.
-policies-sensitivity-strict = કડક: એક મેળ, વધુ વિશ્વાસ સાથે.
-policies-not-ready = આ નીતિ હજી તૈયાર નથી.
-policies-no-rules = પ્રિવ્યૂ પહેલાં ઓછામાં ઓછો એક નિયમ ઉમેરો.
-policies-no-domains = તમારા એક નિયમમાં કોઈ ડોમેન નથી.
-policies-no-words = તમારા એક નિયમમાં કોઈ શબ્દ નથી.
-policies-invalid = આ નીતિ માન્ય નથી.
-policies-save-failed = નીતિ સાચવી ન શકાઈ
-policies-builtin = Vector ના ડિફૉલ્ટ
-policies-builtin-running = રેઇડની લહેરો પર નજર · ચાલુ છે
-policies-builtin-replaced = નીચે તમારા પોતાના વર્ઝને તેનું સ્થાન લીધું છે.
-policies-inspect = નિયમો જુઓ
+    .desc = એક વાર પકડાય એટલે પૂરતું, વધુ ખાતરી સાથે.
+policies-sensitivity = સેન્સિટિવિટી
+policies-sensitivity-intro = શરત લાગુ થવા માટે કેટલું જોઈએ અને પરિણામ કેટલું ખાતરીવાળું ગણાય, તે સેન્સિટિવિટી નક્કી કરે છે.
+policies-sensitivity-relaxed = હળવી: એક મેસેજમાં બે વાર પકડાવું જોઈએ, ઓછી ખાતરી સાથે.
+policies-sensitivity-balanced = મધ્યમ: એક વાર પકડાય એટલે પૂરતું, ટેમ્પલેટની મૂળ ખાતરી સાથે.
+policies-sensitivity-strict = કડક: એક વાર પકડાય એટલે પૂરતું, વધુ ખાતરી સાથે.
+policies-not-ready = આ નિયમ હજી તૈયાર નથી.
+policies-no-rules = પ્રિવ્યૂ જોતા પહેલાં ઓછામાં ઓછી એક શરત ઉમેરો.
+policies-no-domains = તમારી એક શરતમાં કોઈ ડોમેન નથી.
+policies-no-words = તમારી એક શરતમાં કોઈ શબ્દ નથી.
+policies-invalid = આ નિયમ બરાબર નથી.
+policies-save-failed = નિયમ સેવ કરી ન શકાયો
+policies-builtin = Vector ના ડિફૉલ્ટ નિયમ
+policies-builtin-running = રેઇડ પર નજર · ચાલુ
+policies-builtin-replaced = આને બદલે નીચેનું તમારું પોતાનું વર્ઝન ચાલે છે.
+policies-inspect = શરતો જુઓ
 policies-active = { $count ->
-    [one] { $count } નિયમ · સક્રિય
-   *[other] { $count } નિયમો · સક્રિય
+    [one] { $count } શરત · ચાલુ
+   *[other] { $count } શરતો · ચાલુ
 }
 policies-paused = { $count ->
-    [one] { $count } નિયમ · થોભાવેલો
-   *[other] { $count } નિયમો · થોભાવેલા
+    [one] { $count } શરત · થોભાવેલો
+   *[other] { $count } શરતો · થોભાવેલો
 }
-policies-not-running = ચાલતી નથી: { $reason }
-policies-not-running-invalid = ચાલતી નથી: અમાન્ય
+policies-not-running = ચાલતો નથી: { $reason }
+policies-not-running-invalid = ચાલતો નથી: નિયમમાં ભૂલ છે
 policies-templates = ટેમ્પલેટથી શરૂ કરો
-policies-catches = પકડે છે: { $example }
-policies-after-another = બીજો નિયમ લાગુ થાય પછી જ
-policies-no-channels = આ કમ્યુનિટીમાં કોઈ ચેનલ નથી.
-policies-loading-channels = ચેનલો લોડ થાય છે…
+policies-catches = આવું પકડે છે: { $example }
+policies-after-another = બીજી કોઈ શરત લાગુ થાય પછી જ
+policies-no-channels = આ કમ્યુનિટીમાં કોઈ ચૅનલ નથી.
+policies-loading-channels = ચૅનલો લોડ થાય છે…
 policies-words-placeholder = દરેક લીટીમાં એક શબ્દ
 policies-spoiler-placeholder = સ્પૉઇલર ફિલ્ટર
 policies-preview-failed = તૈયાર નથી: { $reason }
-policies-preview-head = છેલ્લા 7 દિવસમાં આનાથી ફ્લૅગ થયા હોત: { $count ->
+policies-preview-head = છેલ્લા 7 દિવસમાં આ નિયમે { $count ->
     [one] <b>{ $count }</b> સભ્ય
    *[other] <b>{ $count }</b> સભ્યો
-}, અને પુરાવા તરીકે ટંકાયા હોત: { $cited ->
-    [one] <b>{ $cited }</b> સંદેશ
-   *[other] <b>{ $cited }</b> સંદેશા
-}.
+} અને { $cited ->
+    [one] <b>{ $cited }</b> મેસેજ
+   *[other] <b>{ $cited }</b> મેસેજ
+} પકડ્યા હોત.
 policies-preview-nothing = { $count ->
-    [one] { $count } સંદેશ ચકાસ્યો, અને કોઈએ આ નિયમ લાગુ ન કર્યો. સામાન્ય રીતે સારા સમાચાર, પણ તેનો અર્થ એ પણ છે કે પ્રિવ્યૂ કહી શકતો નથી કે નિયમ કામ કરે છે કે નહીં. કોઈએ વાપર્યો હોય તેવો શબ્દ અજમાવો.
-   *[other] { $count } સંદેશા ચકાસ્યા, અને કોઈએ આ નિયમ લાગુ ન કર્યો. સામાન્ય રીતે સારા સમાચાર, પણ તેનો અર્થ એ પણ છે કે પ્રિવ્યૂ કહી શકતો નથી કે નિયમ કામ કરે છે કે નહીં. કોઈએ વાપર્યો હોય તેવો શબ્દ અજમાવો.
+    [one] { $count } મેસેજ ચકાસ્યો, પણ આ શરતમાં કંઈ પકડાયું નહીં. સામાન્ય રીતે આ સારી વાત છે, પણ શરત બરાબર કામ કરે છે કે નહીં તે આનાથી ખબર પડતી નથી. કોઈએ વાપર્યો હોય તેવો શબ્દ નાખી જુઓ.
+   *[other] { $count } મેસેજ ચકાસ્યા, પણ આ શરતમાં કંઈ પકડાયું નહીં. સામાન્ય રીતે આ સારી વાત છે, પણ શરત બરાબર કામ કરે છે કે નહીં તે આનાથી ખબર પડતી નથી. કોઈએ વાપર્યો હોય તેવો શબ્દ નાખી જુઓ.
 }
 policies-shielded-name = { $count ->
-    [one] { $name } ({ $count } સંદેશ)
-   *[other] { $name } ({ $count } સંદેશા)
+    [one] { $name } ({ $count } મેસેજ)
+   *[other] { $name } ({ $count } મેસેજ)
 }
 policies-shielded = { $count ->
-    [one] { $count } ભરોસાપાત્ર સભ્ય પણ આ નિયમ સાથે મેળ ખાતા હતા અને ફક્ત તેમના દરજ્જાને કારણે બચ્યા: { $names }. જો આ નિયમ રેઇડ કરનારા માટે હોય, તો તે સામાન્ય વાતચીત પકડે છે.
-   *[other] { $count } ભરોસાપાત્ર સભ્યો પણ આ નિયમ સાથે મેળ ખાતા હતા અને ફક્ત તેમના દરજ્જાને કારણે બચ્યા: { $names }. જો આ નિયમ રેઇડ કરનારા માટે હોય, તો તે સામાન્ય વાતચીત પકડે છે.
+    [one] { $count } વિશ્વાસુ સભ્ય પણ આ શરતમાં પકડાયા, પણ જૂના અને ભરોસાપાત્ર હોવાથી બચી ગયા: { $names }. જો આ શરત રેઇડ કરનારા માટે હોય, તો તે સામાન્ય વાતચીત પણ પકડી રહી છે.
+   *[other] { $count } વિશ્વાસુ સભ્યો પણ આ શરતમાં પકડાયા, પણ જૂના અને ભરોસાપાત્ર હોવાથી બચી ગયા: { $names }. જો આ શરત રેઇડ કરનારા માટે હોય, તો તે સામાન્ય વાતચીત પણ પકડી રહી છે.
 }
-policies-unchecked = અહીં ચકાસ્યા નથી: { $rules }
+policies-unchecked = અહીં ચકાસ્યું નથી: { $rules }
 policies-suspected = { $score } · શંકાસ્પદ
-policies-provable = { $score } · સાબિત કરી શકાય
-policies-checking = સાચો ઇતિહાસ ચકાસી રહ્યા છીએ…
-policies-preview = સાચા ઇતિહાસ પર પ્રિવ્યૂ કરો
-policies-enable = આ નીતિ ચાલુ કરો
-policies-preview-first = ચાલુ કરતા પહેલાં પ્રિવ્યૂ કરો
+policies-provable = { $score } · સાબિત થઈ શકે
+policies-checking = જૂના મેસેજ ચકાસી રહ્યા છીએ…
+policies-preview = જૂના મેસેજ પર પ્રિવ્યૂ જુઓ
+policies-enable = આ નિયમ ચાલુ કરો
+policies-preview-first = ચાલુ કરતા પહેલાં પ્રિવ્યૂ જુઓ

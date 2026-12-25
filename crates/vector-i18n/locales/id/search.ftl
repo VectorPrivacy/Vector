@@ -3,14 +3,12 @@
 search-placeholder = Cari pesan
 search-placeholder-in = Cari di { $chat }
 search-placeholder-everything = Cari obrolan dan pesan
-search-indexing = Membaca pesan…
+search-indexing = Membaca pesanmu…
 search-none = Tidak ada hasil
-search-none-hint = Coba kata yang lebih sedikit, atau hapus filter.
-search-results = { $count ->
-   *[other] { $count } hasil
-}
-search-results-capped = Menampilkan { $shown } terbaru dari { $count } hasil
-search-results-capped-oldest = Menampilkan { $shown } terlama dari { $count } hasil
+search-none-hint = Coba kurangi kata kuncinya, atau hapus salah satu filter.
+search-results = { $count } hasil
+search-results-capped = Menampilkan { $shown } hasil terbaru dari { $count }
+search-results-capped-oldest = Menampilkan { $shown } hasil terlama dari { $count }
 search-newest = Terbaru
 search-oldest = Terlama
 search-sort = Urutan
@@ -27,13 +25,13 @@ search-has-image = Gambar
 search-has-video = Video
 search-has-audio = Audio
 search-has-file = File
-search-me = Saya
+search-me = Aku
 search-today = Hari ini
 search-yesterday = Kemarin
 search-date-hint = Tanggal, seperti 2026-11-18, 2026-11, atau 2026
 search-remove-filter = Hapus filter
-search-you = Saya
-search-in-chat = Cari di Obrolan
+search-you = Kamu
+search-in-chat = Cari di obrolan
 search-mini-messages = Pesan
 search-mini = Cari
 search-button-tip = Cari ({ $keys })

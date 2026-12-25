@@ -4,7 +4,7 @@ newchat-title = Missatge nou
 newchat-start = Inicia el xat
 newchat-search = Cerca (enganxa un npub, un enllaç d’invitació, etc.)
 newchat-empty = Encara no hi ha contactes. Enganxa un npub per convidar algú.
-newchat-no-matches = Cap coincidència.
+newchat-no-matches = Cap resultat
 newchat-hub = <hub>Explora el Vector Hub</hub> per descobrir comunitats a les quals unir-te i conèixer gent nova.
 
 ## La targeta d’un enllaç enganxat. La línia petita sobre el nom es mostra en majúscules.

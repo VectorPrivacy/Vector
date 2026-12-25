@@ -1,20 +1,20 @@
 ### gu: machine-drafted, awaiting review by native speakers.
-newchat-title = નવો સંદેશ
+newchat-title = નવો મેસેજ
 newchat-start = ચૅટ શરૂ કરો
 newchat-search = શોધો (npub, આમંત્રણ લિંક વગેરે પેસ્ટ કરો)
-newchat-empty = હજી કોઈ સંપર્ક નથી. કોઈને આમંત્રિત કરવા npub પેસ્ટ કરો.
+newchat-empty = હજી કોઈ સંપર્ક નથી. કોઈને આમંત્રણ આપવા npub પેસ્ટ કરો.
 newchat-no-matches = કંઈ મળ્યું નહીં.
-newchat-hub = જોડાવા માટેની કમ્યુનિટી શોધવા અને નવા લોકોને મળવા <hub>Vector Hub જુઓ</hub>.
+newchat-hub = નવી કમ્યુનિટીમાં જોડાવા અને નવા લોકોને મળવા <hub>Vector Hub ની મુલાકાત લો</hub>.
 newchat-invite = કમ્યુનિટી આમંત્રણ
 newchat-invite-loading = આમંત્રણ લોડ થાય છે...
 newchat-invite-failed = આમંત્રણ ઉપલબ્ધ નથી
-    .desc = આ આમંત્રણ લોડ ન થઈ શક્યું. તે રદ કે સમાપ્ત થયું હોઈ શકે, અથવા તેના રિલે પહોંચમાં નથી.
+    .desc = આ આમંત્રણ લોડ ન થઈ શક્યું. કદાચ તે રદ થયું છે, તેની મુદત પૂરી થઈ ગઈ છે, અથવા તેના રિલે સુધી પહોંચાતું નથી.
 newchat-invited = તમને જોડાવાનું આમંત્રણ મળ્યું છે
 newchat-your-community = તમારી કમ્યુનિટી
 newchat-member = તમે પહેલેથી સભ્ય છો
 newchat-link = Vector લિંક
 newchat-link-open = Vector માં ખોલો
-    .desc = આ લિંક Vector ની અંદરની જગ્યા ખોલે છે.
+    .desc = આ લિંક Vector ની અંદર ખૂલે છે.
 newchat-open-link = લિંક ખોલો
 newchat-joining = જોડાઈ રહ્યા છીએ…
 newchat-open-community = કમ્યુનિટી ખોલો

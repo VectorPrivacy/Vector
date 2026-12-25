@@ -4,188 +4,188 @@ security-pin = PIN
 
 security-password = ਪਾਸਵਰਡ
 
-security-pin-desc = 6 ਅੰਕਾਂ ਦਾ ਕੋਡ। ਤੇਜ਼ ਅਤੇ ਸੌਖਾ।
+security-pin-desc = 6 ਅੰਕਾਂ ਦਾ ਕੋਡ। ਸੌਖਾ ਅਤੇ ਛੇਤੀ ਲੱਗ ਜਾਂਦਾ ਹੈ।
 
-security-password-desc = ਟੈਕਸਟ ਪਾਸਵਰਡ। ਵੱਧ ਸੁਰੱਖਿਅਤ, ਪਰ ਪਾਉਣ ਵਿੱਚ ਹੌਲੀ।
+security-password-desc = ਅੱਖਰਾਂ ਵਾਲਾ ਪਾਸਵਰਡ। ਵੱਧ ਸੁਰੱਖਿਅਤ, ਪਰ ਪਾਉਣ ਨੂੰ ਵੱਧ ਸਮਾਂ ਲੱਗਦਾ ਹੈ।
 
 security-continue = ਜਾਰੀ ਰੱਖੋ
 
-security-checking-pin = ਤੁਹਾਡਾ PIN ਜਾਂਚਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+security-checking-pin = PIN ਚੈੱਕ ਹੋ ਰਿਹਾ ਹੈ…
 
-security-checking-password = ਤੁਹਾਡਾ ਪਾਸਵਰਡ ਜਾਂਚਿਆ ਜਾ ਰਿਹਾ ਹੈ…
+security-checking-password = ਪਾਸਵਰਡ ਚੈੱਕ ਹੋ ਰਿਹਾ ਹੈ…
 
 security-incorrect-pin = ਗਲਤ PIN, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
 security-incorrect-password = ਗਲਤ ਪਾਸਵਰਡ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-security-locked-minutes = ਬਹੁਤ ਸਾਰੀਆਂ ਗਲਤ ਕੋਸ਼ਿਸ਼ਾਂ। { $count } ਮਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+security-locked-minutes = ਕਈ ਵਾਰ ਗਲਤ ਪਾਇਆ ਗਿਆ। { $count } ਮਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-security-locked-seconds = ਬਹੁਤ ਸਾਰੀਆਂ ਗਲਤ ਕੋਸ਼ਿਸ਼ਾਂ। { $count } ਸਕਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+security-locked-seconds = ਕਈ ਵਾਰ ਗਲਤ ਪਾਇਆ ਗਿਆ। { $count } ਸਕਿੰਟ ਬਾਅਦ ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-security-verify-failed = ਪੁਸ਼ਟੀ ਨਹੀਂ ਹੋ ਸਕੀ
+security-verify-failed = ਜਾਂਚ ਨਹੀਂ ਹੋ ਸਕੀ
 
-security-pin-rules = 6 ਅੰਕਾਂ ਦਾ PIN ਦਾਖਲ ਕਰੋ।
+security-pin-rules = 6 ਅੰਕਾਂ ਦਾ PIN ਪਾਓ।
 
-security-password-rules = ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ (4+ ਅੱਖਰ)।
+security-password-rules = ਪਾਸਵਰਡ ਪਾਓ (ਘੱਟੋ-ਘੱਟ 4 ਅੱਖਰ)।
 
-security-password-short = ਬਹੁਤ ਛੋਟਾ। ਘੱਟੋ-ਘੱਟ 4 ਅੱਖਰ ਵਰਤੋ।
+security-password-short = ਬਹੁਤ ਛੋਟਾ ਹੈ। ਘੱਟੋ-ਘੱਟ 4 ਅੱਖਰ ਰੱਖੋ।
 
 security-create-pin = PIN ਬਣਾਓ
 
 security-create-password = ਪਾਸਵਰਡ ਬਣਾਓ
 
-security-confirm-pin = PIN ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ
+security-confirm-pin = PIN ਦੁਬਾਰਾ ਪਾਓ
 
-security-confirm-password = ਪਾਸਵਰਡ ਦੀ ਪੁਸ਼ਟੀ ਕਰੋ
+security-confirm-password = ਪਾਸਵਰਡ ਦੁਬਾਰਾ ਪਾਓ
 
-security-reenter-pin = ਆਪਣਾ PIN ਦੁਬਾਰਾ ਦਾਖਲ ਕਰੋ।
+security-reenter-pin = ਪੱਕਾ ਕਰਨ ਲਈ ਆਪਣਾ PIN ਇੱਕ ਵਾਰ ਫਿਰ ਪਾਓ।
 
-security-reenter-password = ਆਪਣਾ ਪਾਸਵਰਡ ਦੁਬਾਰਾ ਦਾਖਲ ਕਰੋ।
+security-reenter-password = ਪੱਕਾ ਕਰਨ ਲਈ ਆਪਣਾ ਪਾਸਵਰਡ ਇੱਕ ਵਾਰ ਫਿਰ ਪਾਓ।
 
-security-mismatch-pin = PIN ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+security-mismatch-pin = ਦੋਵੇਂ PIN ਇੱਕੋ ਜਿਹੇ ਨਹੀਂ ਹਨ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-security-mismatch-password = ਪਾਸਵਰਡ ਮੇਲ ਨਹੀਂ ਖਾਂਦੇ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
+security-mismatch-password = ਦੋਵੇਂ ਪਾਸਵਰਡ ਇੱਕੋ ਜਿਹੇ ਨਹੀਂ ਹਨ। ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ।
 
-security-enable-title = ਐਨਕ੍ਰਿਪਸ਼ਨ ਸੈੱਟ ਕਰੋ
+security-enable-title = ਐਨਕ੍ਰਿਪਸ਼ਨ ਲਗਾਓ
 
-security-enable-text = ਚੁਣੋ ਕਿ ਆਪਣੇ ਲੋਕਲ ਡਾਟੇ ਦੀ ਸੁਰੱਖਿਆ ਕਿਵੇਂ ਕਰਨੀ ਹੈ। ਭੁੱਲ ਜਾਣ ਉੱਤੇ ਕੋਈ ਰਿਕਵਰੀ ਨਹੀਂ!
+security-enable-text = ਚੁਣੋ ਕਿ ਇਸ ਡਿਵਾਈਸ ਦਾ ਡਾਟਾ ਕਿਵੇਂ ਸੁਰੱਖਿਅਤ ਰੱਖਣਾ ਹੈ। ਜੇ ਤੁਸੀਂ ਇਹ ਭੁੱਲ ਗਏ ਤਾਂ ਵਾਪਸ ਨਹੀਂ ਮਿਲੇਗਾ!
 
 security-enabling = ਐਨਕ੍ਰਿਪਸ਼ਨ ਚਾਲੂ ਹੋ ਰਹੀ ਹੈ
 
 security-enabled = ਐਨਕ੍ਰਿਪਸ਼ਨ ਚਾਲੂ ਹੋ ਗਈ
 
-security-enable-failed = ਐਨਕ੍ਰਿਪਸ਼ਨ ਫ਼ੇਲ੍ਹ ਹੋਈ
+security-enable-failed = ਐਨਕ੍ਰਿਪਸ਼ਨ ਨਹੀਂ ਹੋ ਸਕੀ
 
-security-enable-failed-text = ਐਨਕ੍ਰਿਪਸ਼ਨ ਚਾਲੂ ਕਰਨ ਵਿੱਚ ਫ਼ੇਲ੍ਹ: { $error }
+security-enable-failed-text = ਐਨਕ੍ਰਿਪਸ਼ਨ ਚਾਲੂ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 
 security-disable-title = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨੀ ਹੈ?
 
-security-disable-text = ਇਹ ਤੁਹਾਡਾ ਸਾਰਾ ਲੋਕਲ ਡਾਟਾ ਡੀਕ੍ਰਿਪਟ ਕਰੇਗਾ ਅਤੇ PIN ਸੁਰੱਖਿਆ ਹਟਾ ਦੇਵੇਗਾ।<br><br><b>ਤੁਹਾਡੇ ਸੁਨੇਹੇ ਅਤੇ ਕੁੰਜੀਆਂ ਸਾਦੇ ਟੈਕਸਟ ਵਿੱਚ ਸਟੋਰ ਹੋਣਗੇ।</b><br><br>ਨਿੱਜੀ ਡਿਵਾਈਸਾਂ ਉੱਤੇ ਐਪ ਤੇਜ਼ ਸ਼ੁਰੂ ਕਰਨ ਲਈ ਇਹ ਲਾਭਦਾਇਕ ਹੈ, ਪਰ ਡਿਵਾਈਸ ਗੁੰਮ ਜਾਂ ਚੋਰੀ ਹੋਣ ਉੱਤੇ ਸੁਰੱਖਿਆ ਘਟਾਉਂਦਾ ਹੈ।
+security-disable-text = ਇਸ ਨਾਲ ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਪਿਆ ਤੁਹਾਡਾ ਸਾਰਾ ਡਾਟਾ ਡੀਕ੍ਰਿਪਟ ਹੋ ਜਾਵੇਗਾ ਅਤੇ PIN ਦੀ ਸੁਰੱਖਿਆ ਹਟ ਜਾਵੇਗੀ।<br><br><b>ਤੁਹਾਡੇ ਮੈਸੇਜ ਅਤੇ ਕੀਜ਼ ਬਿਨਾਂ ਐਨਕ੍ਰਿਪਸ਼ਨ ਸਟੋਰ ਹੋਣਗੇ।</b><br><br>ਇਸ ਨਾਲ ਐਪ ਛੇਤੀ ਖੁੱਲ੍ਹਦੀ ਹੈ, ਪਰ ਡਿਵਾਈਸ ਗੁਆਚਣ ਜਾਂ ਚੋਰੀ ਹੋਣ 'ਤੇ ਤੁਹਾਡਾ ਡਾਟਾ ਘੱਟ ਸੁਰੱਖਿਅਤ ਰਹਿੰਦਾ ਹੈ।
 
-security-disable-enter-pin = PIN ਦਾਖਲ ਕਰੋ
+security-disable-enter-pin = PIN ਪਾਓ
 
-security-disable-enter-password = ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ
+security-disable-enter-password = ਪਾਸਵਰਡ ਪਾਓ
 
-security-disable-lead-pin = ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨ ਲਈ ਆਪਣਾ PIN ਦਾਖਲ ਕਰੋ।
+security-disable-lead-pin = ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨ ਲਈ ਆਪਣਾ PIN ਪਾਓ।
 
-security-disable-lead-password = ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨ ਲਈ ਆਪਣਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+security-disable-lead-password = ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨ ਲਈ ਆਪਣਾ ਪਾਸਵਰਡ ਪਾਓ।
 
 security-disabling = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਹੋ ਰਹੀ ਹੈ
 
 security-disabled = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਹੋ ਗਈ
 
-security-disable-failed = ਡੀਕ੍ਰਿਪਸ਼ਨ ਫ਼ੇਲ੍ਹ ਹੋਈ
+security-disable-failed = ਡੀਕ੍ਰਿਪਸ਼ਨ ਨਹੀਂ ਹੋ ਸਕੀ
 
-security-disable-failed-text = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕਰਨ ਵਿੱਚ ਫ਼ੇਲ੍ਹ: { $error }
+security-disable-failed-text = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਨਹੀਂ ਹੋ ਸਕੀ: { $error }
 
-security-current-pin = ਮੌਜੂਦਾ PIN ਦਾਖਲ ਕਰੋ
+security-current-pin = ਮੌਜੂਦਾ PIN ਪਾਓ
 
-security-current-password = ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ
+security-current-password = ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਪਾਓ
 
-security-current-lead-pin = ਜਾਰੀ ਰੱਖਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ PIN ਦਾਖਲ ਕਰੋ।
+security-current-lead-pin = ਅੱਗੇ ਵਧਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ PIN ਪਾਓ।
 
-security-current-lead-password = ਜਾਰੀ ਰੱਖਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+security-current-lead-password = ਅੱਗੇ ਵਧਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਪਾਓ।
 
 security-change-pin = PIN ਬਦਲੋ
 
 security-change-password = ਪਾਸਵਰਡ ਬਦਲੋ
 
-security-change-text = ਨਵੀਂ ਸੁਰੱਖਿਆ ਕਿਸਮ ਅਤੇ ਪ੍ਰਮਾਣ ਚੁਣੋ।
+security-change-text = ਚੁਣੋ ਕਿ PIN ਰੱਖਣਾ ਹੈ ਜਾਂ ਪਾਸਵਰਡ, ਫਿਰ ਨਵਾਂ ਸੈੱਟ ਕਰੋ।
 
-security-changing = ਪ੍ਰਮਾਣ ਬਦਲਿਆ ਜਾ ਰਿਹਾ ਹੈ
+security-changing = PIN ਜਾਂ ਪਾਸਵਰਡ ਬਦਲ ਰਿਹਾ ਹੈ
 
-security-changed = ਅਨਲੌਕ ਵਿਧੀ ਅੱਪਡੇਟ ਹੋ ਗਈ
+security-changed = ਅਨਲੌਕ ਕਰਨ ਦਾ ਤਰੀਕਾ ਬਦਲ ਗਿਆ
 
-security-change-failed = ਮੁੜ-ਕੁੰਜੀ ਫ਼ੇਲ੍ਹ ਹੋਈ
+security-change-failed = PIN ਜਾਂ ਪਾਸਵਰਡ ਨਹੀਂ ਬਦਲਿਆ
 
-security-change-failed-text = ਪ੍ਰਮਾਣ ਬਦਲਣ ਵਿੱਚ ਫ਼ੇਲ੍ਹ: { $error }
+security-change-failed-text = PIN ਜਾਂ ਪਾਸਵਰਡ ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ: { $error }
 
-security-preparing = ਤਿਆਰ ਹੋ ਰਿਹਾ ਹੈ...
+security-preparing = ਤਿਆਰੀ ਹੋ ਰਹੀ ਹੈ...
 
-security-phase-decrypting = ਸੁਨੇਹੇ ਡੀਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
+security-phase-decrypting = ਮੈਸੇਜ ਡੀਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
 
-security-phase-encrypting = ਸੁਨੇਹੇ ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
+security-phase-encrypting = ਮੈਸੇਜ ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
 
-security-phase-rekeying = ਸੁਨੇਹੇ ਮੁੜ-ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
+security-phase-rekeying = ਮੈਸੇਜ ਦੁਬਾਰਾ ਐਨਕ੍ਰਿਪਟ ਹੋ ਰਹੇ ਹਨ... { $done } / { $total }
 
-security-phase-finalizing = ਪੂਰਾ ਹੋ ਰਿਹਾ ਹੈ...
+security-phase-finalizing = ਬੱਸ ਪੂਰਾ ਹੋਣ ਵਾਲਾ ਹੈ...
 
-security-dont-close = ਇਸ ਦੌਰਾਨ ਐਪ ਬੰਦ ਨਾ ਕਰੋ
+security-dont-close = ਇਹ ਪੂਰਾ ਹੋਣ ਤੱਕ ਐਪ ਬੰਦ ਨਾ ਕਰੋ
 
-security-keys-ask = ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀਆਂ ਦਿਖਾਉਣੀਆਂ ਹਨ?
+security-keys-ask = ਪ੍ਰਾਈਵੇਟ ਕੀਜ਼ ਦਿਖਾਉਣੀਆਂ ਹਨ?
 
-security-keys-title = ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ
+security-keys-title = ਤੁਹਾਡੀਆਂ ਕੀਜ਼
 
-security-keys-enter = ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀਆਂ ਦਿਖਾਓ
+security-keys-enter = ਪ੍ਰਾਈਵੇਟ ਕੀਜ਼ ਦਿਖਾਓ
 
-security-keys-lead-pin = ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਦੇਖਣ ਲਈ ਆਪਣਾ PIN ਦਾਖਲ ਕਰੋ।
+security-keys-lead-pin = ਆਪਣੀਆਂ ਕੀਜ਼ ਦੇਖਣ ਲਈ PIN ਪਾਓ।
 
-security-keys-lead-password = ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਦੇਖਣ ਲਈ ਆਪਣਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+security-keys-lead-password = ਆਪਣੀਆਂ ਕੀਜ਼ ਦੇਖਣ ਲਈ ਪਾਸਵਰਡ ਪਾਓ।
 
-security-keys-transfer = ਹੋਰ ਡਿਵਾਈਸ ਉੱਤੇ ਸਾਈਨ ਇਨ ਕਰੋ
+security-keys-transfer = ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਸਾਈਨ ਇਨ ਕਰੋ
 
-security-keys-transfer-hint = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ ਉੱਤੇ Vector ਵਰਤਣ ਲਈ ਇਸਦੀ ਥਾਂ <b>{ $button }</b> ਵਰਤੋ। ਇਹ ਤੇਜ਼ ਹੈ, ਅਤੇ ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਅਜਿਹੇ ਰੂਪ ਵਿੱਚ ਬਾਹਰ ਨਹੀਂ ਜਾਂਦੀਆਂ ਜੋ ਕੋਈ ਹੋਰ ਪੜ੍ਹ ਸਕੇ।
+security-keys-transfer-hint = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ Vector ਵਰਤਣਾ ਹੈ ਤਾਂ <b>{ $button }</b> ਵਰਤੋ। ਇਹ ਛੇਤੀ ਹੋ ਜਾਂਦਾ ਹੈ, ਅਤੇ ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਇਸ ਡਿਵਾਈਸ ਤੋਂ ਕਦੇ ਅਜਿਹੇ ਰੂਪ ਵਿੱਚ ਬਾਹਰ ਨਹੀਂ ਜਾਂਦੀਆਂ ਕਿ ਕੋਈ ਹੋਰ ਪੜ੍ਹ ਸਕੇ।
 
-security-keys-warning = ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਸਿਰਫ਼ ਆਫ਼ਲਾਈਨ ਬੈਕਅੱਪ ਲਈ ਜਾਂ ਹੋਰ Nostr ਐਪ ਵਿੱਚ ਵਰਤਣ ਲਈ ਦਿਖਾਓ। ਜੋ ਵੀ ਇਨ੍ਹਾਂ ਨੂੰ ਦੇਖੇ ਉਹ ਤੁਹਾਡੇ ਸੁਨੇਹੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੇ ਵਜੋਂ ਕੰਮ ਕਰ ਸਕਦਾ ਹੈ।
+security-keys-warning = ਆਪਣੀਆਂ ਕੀਜ਼ ਸਿਰਫ਼ ਆਫ਼ਲਾਈਨ ਬੈਕਅੱਪ ਲੈਣ ਜਾਂ ਕਿਸੇ ਹੋਰ Nostr ਐਪ ਵਿੱਚ ਵਰਤਣ ਲਈ ਹੀ ਦਿਖਾਓ। ਜਿਸਨੇ ਵੀ ਇਹ ਦੇਖ ਲਈਆਂ, ਉਹ ਤੁਹਾਡੇ ਮੈਸੇਜ ਪੜ੍ਹ ਸਕਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੇ ਨਾਮ 'ਤੇ ਕੁਝ ਵੀ ਕਰ ਸਕਦਾ ਹੈ।
 
-security-keys-proceed = ਫਿਰ ਵੀ ਕੁੰਜੀਆਂ ਦਿਖਾਓ
+security-keys-proceed = ਫਿਰ ਵੀ ਕੀਜ਼ ਦਿਖਾਓ
 
-security-keys-lead = ਤੁਹਾਡੀਆਂ ਕੁੰਜੀਆਂ ਹੀ ਤੁਹਾਡਾ ਖਾਤਾ ਹਨ। ਜਿਸ ਕੋਲ ਵੀ ਇਹ ਹੋਣ ਉਹ ਤੁਹਾਡੇ ਸੁਨੇਹੇ ਪੜ੍ਹ ਸਕਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੇ ਵਜੋਂ ਬੋਲ ਸਕਦਾ ਹੈ। <b>ਇਨ੍ਹਾਂ ਨੂੰ ਆਫ਼ਲਾਈਨ ਲਿਖ ਲਓ ਅਤੇ ਕਦੇ ਸਾਂਝਾ ਨਾ ਕਰੋ।</b>
+security-keys-lead = ਤੁਹਾਡੀਆਂ ਕੀਜ਼ ਹੀ ਤੁਹਾਡਾ ਖਾਤਾ ਹਨ। ਜਿਸ ਕੋਲ ਵੀ ਇਹ ਹੋਣ, ਉਹ ਤੁਹਾਡੇ ਮੈਸੇਜ ਪੜ੍ਹ ਸਕਦਾ ਹੈ ਅਤੇ ਤੁਹਾਡੇ ਨਾਮ 'ਤੇ ਬੋਲ ਸਕਦਾ ਹੈ। <b>ਇਨ੍ਹਾਂ ਨੂੰ ਕਾਗਜ਼ 'ਤੇ ਲਿਖ ਕੇ ਰੱਖੋ ਅਤੇ ਕਦੇ ਕਿਸੇ ਨੂੰ ਨਾ ਦਿਓ।</b>
 
 security-keys-seed = ਸੀਡ ਫ਼੍ਰੇਜ਼
 
-security-keys-nsec = ਪ੍ਰਾਈਵੇਟ ਕੁੰਜੀ
+security-keys-nsec = ਪ੍ਰਾਈਵੇਟ ਕੀ
 
 security-keys-copy = ਕਾਪੀ ਕਰੋ
 
-security-keys-reveal = ਦੇਖਣ ਲਈ ਛੂਹੋ
+security-keys-reveal = ਦੇਖਣ ਲਈ ਟੈਪ ਕਰੋ
 
 security-keys-done = ਹੋ ਗਿਆ
 
-security-keys-moving = ਹੋਰ ਡਿਵਾਈਸ ਉੱਤੇ ਜਾ ਰਹੇ ਹੋ? ਉੱਥੇ ਕੋਡ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
+security-keys-moving = ਕਿਸੇ ਹੋਰ ਡਿਵਾਈਸ 'ਤੇ ਜਾ ਰਹੇ ਹੋ? ਉੱਥੇ ਕੋਡ ਨਾਲ ਸਾਈਨ ਇਨ ਕਰੋ
 
-security-export-failed = ਐਕਸਪੋਰਟ ਫ਼ੇਲ੍ਹ ਹੋਇਆ
+security-export-failed = ਐਕਸਪੋਰਟ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-security-migration-running = ਮਾਈਗ੍ਰੇਸ਼ਨ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਹੀ ਹੈ
+security-migration-running = ਡਾਟਾ ਬਦਲਣ ਦਾ ਕੰਮ ਪਹਿਲਾਂ ਹੀ ਚੱਲ ਰਿਹਾ ਹੈ
 
-security-wait-for-change = ਐਨਕ੍ਰਿਪਸ਼ਨ ਬਦਲਾਅ ਪੂਰਾ ਹੋਣ ਤੱਕ ਉਡੀਕ ਕਰੋ
+security-wait-for-change = ਐਨਕ੍ਰਿਪਸ਼ਨ ਦੀ ਤਬਦੀਲੀ ਪੂਰੀ ਹੋਣ ਤੱਕ ਉਡੀਕ ਕਰੋ
 
 security-not-enabled = ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਚਾਲੂ ਨਹੀਂ ਹੈ
 
 security-already-enabled = ਐਨਕ੍ਰਿਪਸ਼ਨ ਪਹਿਲਾਂ ਹੀ ਚਾਲੂ ਹੈ
 
-security-account-changed = ਖਾਤਾ ਬਦਲ ਗਿਆ, ਕੁਝ ਵੀ ਸੋਧਿਆ ਨਹੀਂ ਗਿਆ
+security-account-changed = ਖਾਤਾ ਬਦਲ ਗਿਆ, ਇਸ ਲਈ ਕੁਝ ਨਹੀਂ ਬਦਲਿਆ ਗਿਆ
 
-security-export-external = ਇਹ ਬਾਹਰੀ ਸਾਈਨਰ ਖਾਤਾ ਹੈ। ਤੁਹਾਡੀ ਪਛਾਣ ਕੁੰਜੀ ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ ਰਹਿੰਦੀ ਹੈ, ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਕਦੇ ਨਹੀਂ, ਇਸ ਲਈ ਇੱਥੇ ਐਕਸਪੋਰਟ ਕਰਨ ਲਈ ਕੁਝ ਨਹੀਂ ਹੈ।
+security-export-external = ਇਹ ਖਾਤਾ ਬਾਹਰੀ ਸਾਈਨਰ ਨਾਲ ਚੱਲਦਾ ਹੈ। ਤੁਹਾਡੀ ਪਛਾਣ ਵਾਲੀ ਕੀ ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ ਹੈ, ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਕਦੇ ਨਹੀਂ ਹੁੰਦੀ, ਇਸ ਲਈ ਇੱਥੋਂ ਐਕਸਪੋਰਟ ਕਰਨ ਲਈ ਕੁਝ ਨਹੀਂ ਹੈ।
 
 security-export-account-changed = ਖਾਤਾ ਬਦਲ ਗਿਆ, ਇਸ ਲਈ ਕੁਝ ਵੀ ਐਕਸਪੋਰਟ ਨਹੀਂ ਹੋਇਆ
 
 security-rekey-starting = ਸ਼ੁਰੂ ਹੋ ਰਿਹਾ ਹੈ...
 
-security-rekey-keep-open = ਇਸ ਦੌਰਾਨ ਐਪ ਬੰਦ ਨਾ ਕਰੋ
+security-rekey-keep-open = ਇਹ ਪੂਰਾ ਹੋਣ ਤੱਕ ਐਪ ਬੰਦ ਨਾ ਕਰੋ
 
 security-biometric-offer-title = ਬਾਇਓਮੈਟ੍ਰਿਕ ਨਾਲ ਸੁਰੱਖਿਅਤ ਕਰਨਾ ਹੈ?
 
-security-biometric-offer-text = ਆਪਣੀ ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ, ਚਿਹਰੇ ਜਾਂ ਡਿਵਾਈਸ PIN ਨਾਲ Vector ਅਨਲੌਕ ਕਰੋ। ਯਾਦ ਰੱਖਣ ਲਈ ਕੋਈ Vector PIN ਨਹੀਂ।<br><br>ਇਸਦੀ ਥਾਂ PIN ਜਾਂ ਪਾਸਵਰਡ ਸੈੱਟ ਕਰਨ ਲਈ ਰੱਦ ਕਰੋ ਚੁਣੋ।
+security-biometric-offer-text = Vector ਨੂੰ ਆਪਣੇ ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ, ਚਿਹਰੇ ਜਾਂ ਡਿਵਾਈਸ ਦੇ PIN ਨਾਲ ਅਨਲੌਕ ਕਰੋ। Vector ਲਈ ਵੱਖਰਾ PIN ਯਾਦ ਰੱਖਣ ਦੀ ਲੋੜ ਨਹੀਂ।<br><br>PIN ਜਾਂ ਪਾਸਵਰਡ ਰੱਖਣਾ ਹੈ ਤਾਂ "ਰੱਦ ਕਰੋ" ਚੁਣੋ।
 
 security-use-biometrics = ਬਾਇਓਮੈਟ੍ਰਿਕ ਵਰਤੋ
 
-security-biometric-warning-title = ਜਾਰੀ ਰੱਖਣ ਤੋਂ ਪਹਿਲਾਂ
+security-biometric-warning-title = ਅੱਗੇ ਵਧਣ ਤੋਂ ਪਹਿਲਾਂ
 
-security-biometric-warning-text = Vector ਤੁਹਾਡੇ ਡਿਵਾਈਸ ਦੇ ਸਕ੍ਰੀਨ ਲੌਕ ਨਾਲ ਸੁਰੱਖਿਅਤ ਹੋਵੇਗਾ: ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ, ਚਿਹਰਾ, ਜਾਂ ਡਿਵਾਈਸ PIN।<br><br><b>Vector ਵਿੱਚ ਪਹਿਲਾਂ ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕੀਤੇ ਬਿਨਾਂ ਆਪਣੇ ਫ਼ੋਨ ਦਾ ਸਕ੍ਰੀਨ ਲੌਕ ਨਾ ਹਟਾਓ</b>, ਨਹੀਂ ਤਾਂ ਇਹ ਡਿਵਾਈਸ ਆਪਣੇ ਐਨਕ੍ਰਿਪਟਡ ਡਾਟੇ ਤੱਕ ਪਹੁੰਚ ਗੁਆ ਦੇਵੇਗਾ ਅਤੇ ਤੁਹਾਨੂੰ ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਨਾਲ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨਾ ਪਵੇਗਾ।<br><br>PIN ਬਦਲਣਾ ਜਾਂ ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ ਜੋੜਨਾ ਹਮੇਸ਼ਾ ਸੁਰੱਖਿਅਤ ਹੈ।
+security-biometric-warning-text = Vector ਤੁਹਾਡੇ ਡਿਵਾਈਸ ਦੇ ਸਕ੍ਰੀਨ ਲੌਕ ਨਾਲ ਸੁਰੱਖਿਅਤ ਰਹੇਗਾ: ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ, ਚਿਹਰਾ ਜਾਂ ਡਿਵਾਈਸ ਦਾ PIN।<br><br><b>ਪਹਿਲਾਂ Vector ਵਿੱਚ ਲੋਕਲ ਐਨਕ੍ਰਿਪਸ਼ਨ ਬੰਦ ਕੀਤੇ ਬਿਨਾਂ ਫ਼ੋਨ ਦਾ ਸਕ੍ਰੀਨ ਲੌਕ ਨਾ ਹਟਾਓ</b>, ਨਹੀਂ ਤਾਂ ਇਸ ਡਿਵਾਈਸ ਦਾ ਐਨਕ੍ਰਿਪਟਡ ਡਾਟਾ ਨਹੀਂ ਖੁੱਲ੍ਹੇਗਾ ਅਤੇ ਤੁਹਾਨੂੰ ਆਪਣੀਆਂ ਕੀਜ਼ ਨਾਲ ਦੁਬਾਰਾ ਸਾਈਨ ਇਨ ਕਰਨਾ ਪਵੇਗਾ।<br><br>PIN ਬਦਲਣ ਜਾਂ ਨਵੇਂ ਫ਼ਿੰਗਰਪ੍ਰਿੰਟ ਜੋੜਨ ਨਾਲ ਕੋਈ ਫ਼ਰਕ ਨਹੀਂ ਪੈਂਦਾ।
 
-security-biometric-rejected = ਬਾਇਓਮੈਟ੍ਰਿਕ ਹਾਰਡਵੇਅਰ ਨੇ ਕੁੰਜੀ ਰੱਦ ਕੀਤੀ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
+security-biometric-rejected = ਬਾਇਓਮੈਟ੍ਰਿਕ ਹਾਰਡਵੇਅਰ ਨੇ ਕੀ ਨਹੀਂ ਮੰਨੀ, ਦੁਬਾਰਾ ਕੋਸ਼ਿਸ਼ ਕਰੋ
 
 security-biometric-failed = ਬਾਇਓਮੈਟ੍ਰਿਕ ਚਾਲੂ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-security-switch-credential-title = PIN ਜਾਂ ਪਾਸਵਰਡ ਉੱਤੇ ਜਾਓ
+security-switch-credential-title = PIN ਜਾਂ ਪਾਸਵਰਡ 'ਤੇ ਜਾਓ
 
-security-switch-credential-text = ਉਹ ਪ੍ਰਮਾਣ ਚੁਣੋ ਜੋ ਹੁਣ ਤੋਂ Vector ਨੂੰ ਅਨਲੌਕ ਕਰੇਗਾ। ਭੁੱਲ ਜਾਣ ਉੱਤੇ ਕੋਈ ਰਿਕਵਰੀ ਨਹੀਂ!
+security-switch-credential-text = ਹੁਣ ਤੋਂ Vector ਨੂੰ ਅਨਲੌਕ ਕਰਨ ਲਈ PIN ਜਾਂ ਪਾਸਵਰਡ ਚੁਣੋ। ਭੁੱਲ ਗਏ ਤਾਂ ਵਾਪਸ ਨਹੀਂ ਮਿਲੇਗਾ!
 
-security-switch-biometric-lead-pin = ਬਾਇਓਮੈਟ੍ਰਿਕ ਅਨਲੌਕ ਉੱਤੇ ਜਾਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ PIN ਦਾਖਲ ਕਰੋ।
+security-switch-biometric-lead-pin = ਬਾਇਓਮੈਟ੍ਰਿਕ ਅਨਲੌਕ 'ਤੇ ਜਾਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ PIN ਪਾਓ।
 
-security-switch-biometric-lead-password = ਬਾਇਓਮੈਟ੍ਰਿਕ ਅਨਲੌਕ ਉੱਤੇ ਜਾਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਦਾਖਲ ਕਰੋ।
+security-switch-biometric-lead-password = ਬਾਇਓਮੈਟ੍ਰਿਕ ਅਨਲੌਕ 'ਤੇ ਜਾਣ ਲਈ ਆਪਣਾ ਮੌਜੂਦਾ ਪਾਸਵਰਡ ਪਾਓ।
 
-security-now-biometric = ਹੁਣ ਬਾਇਓਮੈਟ੍ਰਿਕ ਨਾਲ ਅਨਲੌਕ ਹੁੰਦਾ ਹੈ
+security-now-biometric = ਹੁਣ ਬਾਇਓਮੈਟ੍ਰਿਕ ਨਾਲ ਅਨਲੌਕ ਹੋਵੇਗਾ
 
 security-switch-failed = ਬਦਲਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ

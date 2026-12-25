@@ -1,18 +1,18 @@
 ### gu: machine-drafted, awaiting review by native speakers.
-badge-inviter = Vector બીટા આમંત્રક
-badge-inviter-text = Vector બીટામાં તમારા આમંત્રણથી આવેલા લોકો: <b>{ $count ->
-    [one] { $count } વપરાશકર્તા
-   *[other] { $count } વપરાશકર્તાઓ
-}</b>. તે બદલ આ મળ્યો!
-badge-fawkes = V for Vector બેજ
-badge-fawkes-text = Guy Fawkes Day (November 5, 2025) ના દિવસે લૉગ ઇન કરવાથી મળ્યો.
-badge-fawkes-aside = યાદ રાખો, યાદ રાખો, 5 નવેમ્બર...
+badge-inviter = Vector બીટા ઇન્વાઇટર
+badge-inviter-text = Vector બીટામાં <b>{ $count ->
+    [one] { $count } વ્યક્તિને
+   *[other] { $count } લોકોને
+}</b> આમંત્રણ આપવા બદલ મળ્યો!
+badge-fawkes = V for Vector બૅજ
+badge-fawkes-text = ગાય ફૉક્સ ડે (5 નવેમ્બર, 2025) ના રોજ લૉગ ઇન કરવા બદલ મળ્યો.
+badge-fawkes-aside = યાદ રાખજો, યાદ રાખજો, પાંચમી નવેમ્બર...
 badge-bug-hunter = બગ હન્ટર
-badge-tier = સ્તર { $tier }
-badge-bug-hunter-text = બગ હન્ટર બેજ Vector ના સાચા યોગદાનકર્તાઓ માટેનાં સૌથી પ્રતિષ્ઠિત સન્માનોમાંનું એક છે, જેમણે બગ કે સમસ્યાઓ શોધીને જાણ કરી છે.
-badge-v2026-edition = 2026 આવૃત્તિ
-badge-v2026-text = યાદ રાખો, યાદ રાખો... નવેમ્બરની પાંચમી.
-badge-v2026-quote = “લોકોએ પોતાની સરકારોથી ડરવું ન જોઈએ. સરકારોએ પોતાના લોકોથી ડરવું જોઈએ.”
-badge-full-access = સંપૂર્ણ પ્રીમિયમ ઍક્સેસ
+badge-tier = લેવલ { $tier }
+badge-bug-hunter-text = Vector માં બગ કે ખામી શોધીને જાણ કરનારા સાચા સહયોગીઓને મળતું બગ હન્ટર બૅજ સૌથી પ્રતિષ્ઠિત સન્માનોમાંનું એક છે.
+badge-v2026-edition = 2026 એડિશન
+badge-v2026-text = યાદ રાખજો, યાદ રાખજો... પાંચમી નવેમ્બર.
+badge-v2026-quote = “લોકોએ પોતાની સરકારથી ડરવું ન જોઈએ. સરકારે પોતાના લોકોથી ડરવું જોઈએ.”
+badge-full-access = પૂરી પ્રીમિયમ ઍક્સેસ
 badge-partial-access = આંશિક પ્રીમિયમ ઍક્સેસ
-badge-no-invite-code = આ વપરાશકર્તા માટે કોઈ આમંત્રણ કોડ મળ્યો નહીં
+badge-no-invite-code = આ વપરાશકર્તાનો કોઈ આમંત્રણ કોડ મળ્યો નહીં

@@ -63,6 +63,12 @@ time-ago-days = { $count ->
     [many] { $count } дней назад
    *[other] { $count } дня назад
 }
+time-ago-weeks = { $count ->
+    [one] { $count } неделю назад
+    [few] { $count } недели назад
+    [many] { $count } недель назад
+   *[other] { $count } недели назад
+}
 time-ago-months = { $count ->
     [one] { $count } месяц назад
     [few] { $count } месяца назад
@@ -84,11 +90,11 @@ time-date-at-zone = { $date } в { $time } { $zone }
 ## The time picker in the composer
 
 time-picker-title = Время
-time-picker-hint = Попробуйте “tomorrow 5pm”, “next monday”, “dec 25” или “in 2 hours”
+time-picker-hint = Пишите по-английски: «tomorrow 5pm», «next monday», «dec 25» или «in 2 hours»
 time-style-countdown = Обратный отсчёт
-time-style-since = Прошедшее время
+time-style-since = Сколько прошло
 time-style-time = Время
 time-style-date = Дата
 time-style-date-time = Дата и время
-time-suggest-countdown = Сделать обратным отсчётом: { $when }
-time-suggest-local = Показывать в местном времени каждого: { $when }
+time-suggest-countdown = Показать обратный отсчёт: { $when }
+time-suggest-local = Показать каждому его местное время: { $when }

@@ -1,3 +1,4 @@
+### nb: machine-drafted, awaiting review by native speakers.
 dialog-okay = OK
 dialog-confirm = Bekreft
 dialog-cancel = Avbryt
@@ -5,6 +6,7 @@ dialog-close = Lukk
 dialog-open = Åpne
 dialog-rename = Gi nytt navn
 dialog-save = Lagre
+dialog-shift-skip = Tips: Hold inne Shift mens du klikker, så slipper du denne bekreftelsen.
 
 window-minimize = Minimer
 window-restore = Gjenopprett
@@ -12,7 +14,7 @@ window-maximize = Maksimer
 window-close = Lukk
 help = Hjelp
 
-backend-stopped = Bakgrunnsdelen stoppet
+backend-stopped = Bakgrunnsprosessen stoppet
 
 copied = Kopiert
 copied-link = Lenke kopiert
@@ -74,6 +76,9 @@ community-unnamed = Fellesskap
 picker-filter-images = Bilder
 picker-filter-image = Bilde
 picker-filter-audio = Lydfiler
+picker-filter-program = Programmer
 
 a11y-web-enable = Slå på støtte for skjermleser
 picker-filter-files = Filer
+select-search = Søk
+select-no-match = Ingen treff

@@ -1,11 +1,11 @@
 ### hi: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector हाल में इस सर्वर तक नहीं पहुँच सका। जब तक यह फिर जवाब नहीं देता, अपलोड कहीं और भेजे जाते हैं।
-server-notice-maxed = इस सर्वर की एक सीमा पूरी हो चुकी है। जब तक वह खाली नहीं होती, अपलोड कहीं और भेजे जाते हैं।
-server-notice-no-access = यह सर्वर आपके अकाउंट से अपलोड नहीं लेगा।
-server-notice-disabled = बंद — अपलोड यहाँ नहीं भेजे जाते।
+server-notice-offline = हाल में Vector इस सर्वर से कनेक्ट नहीं हो सका। जब तक यह वापस नहीं आता, अपलोड दूसरे सर्वर पर जाएँगे।
+server-notice-maxed = इस सर्वर पर आपकी एक लिमिट पूरी हो चुकी है। जगह बनने तक अपलोड दूसरे सर्वर पर जाएँगे।
+server-notice-no-access = यह सर्वर आपके अकाउंट से अपलोड नहीं लेता।
+server-notice-disabled = बंद है, इसलिए अपलोड यहाँ नहीं जाते।
 server-remove = हटाएँ
-server-add-failed = सर्वर जोड़ा नहीं जा सका
+server-add-failed = सर्वर नहीं जुड़ सका
 server-disable = बंद करें
 server-enable = चालू करें
 server-latency = लेटेंसी
@@ -19,15 +19,15 @@ server-uploads = { $count ->
    *[other] { $count } अपलोड
 }
 server-speed-of-last = { $count ->
-    [one] आपके आख़िरी अपलोड की स्पीड
-   *[other] आपके आख़िरी { $count } अपलोड की स्पीड
+    [one] आपके आखिरी अपलोड की स्पीड
+   *[other] आपके आखिरी { $count } अपलोड की स्पीड
 }
 server-meter-of = { $size } में से
 server-accepts-up-to = { $size } तक की फ़ाइलें लेता है।
 server-no-access = एक्सेस नहीं
 server-member = सदस्य
 server-your-plan = आपका प्लान
-server-per-file = प्रति फ़ाइल
+server-per-file = हर फ़ाइल
 server-storage = स्टोरेज
 server-files = { $count ->
     [one] { $count } फ़ाइल
@@ -35,23 +35,23 @@ server-files = { $count ->
 }
 server-today = आज
 server-resets = 00:00 UTC पर रीसेट होता है
-server-caps-title = हमने क्या सीखा
-server-caps-blurb = यह सर्वर नहीं बताता कि वह क्या लेता है, इसलिए Vector आपके भेजते समय सीखता है: हर प्रकार की सबसे बड़ी फ़ाइल जो उसने ली, और जिन प्रकारों को उसने मना किया। अपलोड अपने आप सबसे उपयुक्त सर्वर पर भेजे जाते हैं।
+server-caps-title = Vector को अब तक क्या पता चला
+server-caps-blurb = यह सर्वर नहीं बताता कि वह क्या-क्या लेता है, इसलिए Vector आपके भेजते-भेजते सीखता है: हर तरह की सबसे बड़ी फ़ाइल जो इसने ली, और किस तरह की फ़ाइलें इसने नहीं लीं। अपलोड अपने आप सबसे सही सर्वर पर जाते हैं।
 server-caps-loading = लोड हो रहा है…
-server-caps-error = क्षमता का डेटा लोड नहीं हो सका।
-server-caps-none = अभी क्षमता का कोई डेटा नहीं। फ़ाइलें भेजते समय Vector हर सर्वर की फ़ाइल-प्रकार और साइज़ की सीमाएँ सीखता है।
-server-caps-accepts = स्वीकार करता है
-server-caps-limited = साइज़ की सीमा
-server-caps-rejects = अस्वीकार करता है
+server-caps-error = सर्वर की जानकारी लोड नहीं हो सकी।
+server-caps-none = अभी कोई जानकारी नहीं है। जैसे-जैसे आप फ़ाइलें भेजेंगे, Vector सीखेगा कि कौन सा सर्वर किस तरह की और कितनी बड़ी फ़ाइलें लेता है।
+server-caps-accepts = लेता है
+server-caps-limited = साइज़ की लिमिट है
+server-caps-rejects = नहीं लेता
 server-cap-encrypted = एन्क्रिप्टेड
-    .tip = एन्क्रिप्टेड चैट डेटा के साथ जाँचा गया
+    .tip = चैट के एन्क्रिप्टेड डेटा से जाँचा गया
 server-cap-public = पब्लिक
-    .tip = पब्लिक अपलोड (अवतार, बैनर आदि) के साथ जाँचा गया
+    .tip = पब्लिक अपलोड से जाँचा गया (अवतार, बैनर वगैरह)
 server-cap-max = अधिकतम { $size }
-server-cap-rejects-from = ≥ { $size } अस्वीकार करता है
+server-cap-rejects-from = { $size } या उससे बड़ी नहीं लेता
 
 ## Why a media server couldn't be added or changed
 
-server-exists = सर्वर पहले से मौजूद है
+server-exists = यह सर्वर पहले से जुड़ा है
 server-not-found = सर्वर नहीं मिला
-server-is-default = डिफ़ॉल्ट सर्वर को कस्टम के रूप में नहीं जोड़ा जा सकता
+server-is-default = यह डिफ़ॉल्ट सर्वर है, इसे कस्टम सर्वर की तरह नहीं जोड़ा जा सकता

@@ -2,17 +2,17 @@
 
 bot-failed = Ez a művelet nem sikerült
 
-bot-rate-limited = Lassíts: ez sok gombnyomás volt
+bot-rate-limited = Lassabban! Túl sokszor nyomtad meg
 
-bot-gone = Ez a gomb már nincs itt
+bot-gone = Ez a gomb már nem létezik
 
 bot-only-you = Ezt csak te látod
 
-bot-dismiss = Üzenet elrejtése
+bot-dismiss = Elvetés
 
 bot-load-picture = Kép betöltése innen: { $host }
 
-bot-link = Megnyitja: { $url }
+bot-link = Megnyitja ezt: { $url }
 
 bot-form-submit = Küldés
 
@@ -32,8 +32,8 @@ bot-form-choose-file = Fájl kiválasztása
 
 bot-form-choose-files = Fájlok kiválasztása
 
-bot-form-file-too-big = { $name } nagyobb, mint { $max }
+bot-form-file-too-big = Túl nagy fájl: { $name } (legfeljebb { $max })
 
-bot-form-file-type = Az űrlap nem fogadja el ezt: { $name }
+bot-form-file-type = Ide nem tölthető fel ez a fájl: { $name }
 
 bot-form-uploading = Feltöltés...

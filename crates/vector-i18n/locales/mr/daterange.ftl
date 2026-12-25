@@ -2,8 +2,8 @@
 
 daterange-today = आज
 daterange-yesterday = काल
-daterange-last-7 = गेले ७ दिवस
-daterange-last-30 = गेले ३० दिवस
+daterange-last-7 = गेले 7 दिवस
+daterange-last-30 = गेले 30 दिवस
 daterange-this-month = या महिन्यात
 daterange-last-month = गेल्या महिन्यात
 daterange-this-year = या वर्षी
@@ -15,6 +15,6 @@ daterange-pick-end = आता शेवटचा दिवस निवडा
 daterange-month = { $month } { $year }
 daterange-span = { $from } – { $to }
 daterange-day-hover = { $date }: { $count ->
-    [one] { $count } संदेश
-   *[other] { $count } संदेश
+    [one] { $count } मेसेज
+   *[other] { $count } मेसेज
 }

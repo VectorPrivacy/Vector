@@ -15,7 +15,8 @@ use std::sync::{Arc, Condvar, Mutex};
 pub(crate) type Askers = FxHashMap<EntityId, bool>;
 
 /// Redraws what drew without an asset. Keyed rows waiting on it marked themselves volatile, so
-/// the rest replay; a root may have handed the gap on to views inside it, so it redraws whole.
+/// the rest replay. A root that asked while rendering, not through an element of its own, may
+/// have handed the gap on to views inside it, so it redraws whole.
 #[track_caller]
 pub(crate) fn tell(views: Askers, cx: &mut App) {
     for (view, root) in views {
@@ -105,7 +106,7 @@ impl<T: Clone + Send + 'static> CachedLoad<T> {
     pub(crate) fn use_by(&self, view: EntityId, root: bool) -> Option<T> {
         match &mut *self.state.borrow_mut() {
             CachedLoadState::Loading(views) => {
-                views.insert(view, root);
+                *views.entry(view).or_default() |= root;
                 None
             }
             CachedLoadState::Loaded(result) => Some(result.clone()),

@@ -2,19 +2,19 @@
 
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 
-oldwallet-bubble-hint = ਵਾਲਿਟ ਬੰਦ ਹੋ ਗਿਆ - ਆਪਣੀਆਂ ਕੁੰਜੀਆਂ ਲਈ ਟੈਪ ਕਰੋ
+oldwallet-bubble-hint = ਵਾਲਿਟ ਬੰਦ ਹੋ ਚੁੱਕਾ ਹੈ। ਆਪਣੀਆਂ ਕੀਜ਼ ਲਈ ਟੈਪ ਕਰੋ
 
-oldwallet-title = ਵਾਲਿਟ ਕੁੰਜੀਆਂ
+oldwallet-title = ਵਾਲਿਟ ਕੀਜ਼
 
-oldwallet-warning = ਇਹ ਕੁੰਜੀਆਂ ਜਿਸ ਕੋਲ ਹੋਣ ਉਹ ਇਨ੍ਹਾਂ ਉੱਤੇ ਪਈ ਰਕਮ ਖਰਚ ਸਕਦਾ ਹੈ। ਇਨ੍ਹਾਂ ਨੂੰ ਸਿਰਫ਼ ਭਰੋਸੇਯੋਗ ਵਾਲਿਟ ਵਿੱਚ ਇੰਪੋਰਟ ਕਰੋ, ਅਤੇ ਕਦੇ ਸਾਂਝੀਆਂ ਨਾ ਕਰੋ।
+oldwallet-warning = ਜਿਸ ਕੋਲ ਵੀ ਇਹ ਕੀਜ਼ ਹੋਣ, ਉਹ ਇਨ੍ਹਾਂ ਵਾਲੇ ਪੈਸੇ ਖ਼ਰਚ ਸਕਦਾ ਹੈ। ਇਨ੍ਹਾਂ ਨੂੰ ਸਿਰਫ਼ ਭਰੋਸੇ ਵਾਲੇ ਵਾਲਿਟ ਵਿੱਚ ਇੰਪੋਰਟ ਕਰੋ, ਅਤੇ ਕਦੇ ਕਿਸੇ ਨਾਲ ਸਾਂਝੀਆਂ ਨਾ ਕਰੋ।
 
-oldwallet-total = ਆਖਰੀ ਜਾਣਿਆ ਬਕਾਇਆ
+oldwallet-total = ਪਿਛਲਾ ਪਤਾ ਬੈਲੈਂਸ
 
-oldwallet-keys = ਕੁੰਜੀਆਂ
+oldwallet-keys = ਕੀਜ਼
 
 oldwallet-copy-all = ਸਭ ਕਾਪੀ ਕਰੋ
 
-oldwallet-key-sent = ਚੈਟ ਵਿੱਚ ਭੇਜੀ ਗਈ, ਸ਼ਾਇਦ ਪਹਿਲਾਂ ਹੀ ਲੈ ਲਈ ਗਈ ਹੋਵੇ
+oldwallet-key-sent = ਚੈਟ ਵਿੱਚ ਭੇਜੀ ਸੀ, ਸ਼ਾਇਦ ਵਰਤੀ ਜਾ ਚੁੱਕੀ ਹੋਵੇ
 
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 
@@ -22,26 +22,26 @@ oldwallet-qr = QR ਕੋਡ
 
 oldwallet-codes = ਚੈਟਾਂ ਵਿੱਚ ਮਿਲੇ ਕੋਡ
 
-oldwallet-codes-hint = ਇਹ ਸ਼ਾਇਦ ਪਹਿਲਾਂ ਹੀ ਲੈ ਲਏ ਗਏ ਹੋਣ। MyPIVXWallet ਵਿੱਚ Promos ਹੇਠਾਂ ਕੋਈ ਰੀਡੀਮ ਕਰੋ।
+oldwallet-codes-hint = ਸ਼ਾਇਦ ਇਹ ਪਹਿਲਾਂ ਹੀ ਵਰਤੇ ਜਾ ਚੁੱਕੇ ਹੋਣ। ਕੋਡ ਵਰਤਣ ਲਈ MyPIVXWallet ਵਿੱਚ Promos ਖੋਲ੍ਹੋ।
 
 oldwallet-how = ਇੰਪੋਰਟ ਕਿਵੇਂ ਕਰੀਏ
 
-oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): Import Wallet ਚੁਣੋ ਅਤੇ ਕੁੰਜੀ ਪੇਸਟ ਕਰੋ।
+oldwallet-how-mpw = <b>MyPIVXWallet</b> (app.mypivxwallet.org): "Import Wallet" ਚੁਣੋ ਅਤੇ ਕੀ ਪੇਸਟ ਕਰੋ।
 
-oldwallet-how-core = <b>PIVX Core</b>: Window › Console ਖੋਲ੍ਹੋ ਅਤੇ ਹਰ ਕੁੰਜੀ ਨਾਲ <b>importprivkey</b> ਚਲਾਓ।
+oldwallet-how-core = <b>PIVX Core</b>: Window › Console ਖੋਲ੍ਹੋ ਅਤੇ <b>importprivkey</b> ਲਿਖ ਕੇ ਅੱਗੇ ਕੀ ਪਾਓ, ਹਰ ਕੀ ਲਈ ਵੱਖਰਾ।
 
-oldwallet-none = ਇਸ ਖਾਤੇ ਵਿੱਚ ਕੋਈ ਵਾਲਿਟ ਕੁੰਜੀ ਬਾਕੀ ਨਹੀਂ।
+oldwallet-none = ਇਸ ਖਾਤੇ ਵਿੱਚ ਹੁਣ ਕੋਈ ਵਾਲਿਟ ਕੀ ਨਹੀਂ ਬਚੀ।
 
-oldwallet-unreadable = ਵਾਲਿਟ ਕੁੰਜੀ ਪੜ੍ਹੀ ਨਹੀਂ ਜਾ ਸਕੀ
+oldwallet-unreadable = ਇੱਕ ਵਾਲਿਟ ਕੀ ਨਹੀਂ ਪੜ੍ਹੀ ਜਾ ਸਕੀ
 
-oldwallet-failed = ਤੁਹਾਡੀਆਂ ਵਾਲਿਟ ਕੁੰਜੀਆਂ ਐਕਸਪੋਰਟ ਨਹੀਂ ਹੋ ਸਕੀਆਂ
+oldwallet-failed = ਤੁਹਾਡੀਆਂ ਵਾਲਿਟ ਕੀਜ਼ ਐਕਸਪੋਰਟ ਨਹੀਂ ਹੋ ਸਕੀਆਂ
 
-oldwallet-copied-all = ਕੁੰਜੀਆਂ ਕਾਪੀ ਹੋਈਆਂ
+oldwallet-copied-all = ਕੀਜ਼ ਕਾਪੀ ਹੋ ਗਈਆਂ
 
-oldwallet-tile = PIVX ਕੁੰਜੀਆਂ
+oldwallet-tile = PIVX ਕੀਜ਼
 
-oldwallet-restored = PIVX ਕੁੰਜੀਆਂ ਬਹਾਲ ਹੋਈਆਂ
+oldwallet-restored = PIVX ਕੀਜ਼ ਵਾਪਸ ਆ ਗਈਆਂ
 
-oldwallet-restored-text = ਤੁਹਾਡੀਆਂ PIVX ਕੁੰਜੀਆਂ ਮੁੜ Mini Apps ਪੈਨਲ ਵਿੱਚ ਹਨ।
+oldwallet-restored-text = ਤੁਹਾਡੀਆਂ PIVX ਕੀਜ਼ ਫਿਰ ਮਿੰਨੀ ਐਪਾਂ ਵਾਲੇ ਪੈਨਲ ਵਿੱਚ ਆ ਗਈਆਂ ਹਨ।
 
-pay-link = ਭੁਗਤਾਨ ਕਰੋ
+pay-link = ਪੈਸੇ ਭੇਜੋ

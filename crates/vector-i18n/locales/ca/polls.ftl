@@ -22,7 +22,7 @@ poll-no-end = Sense final
 poll-visible-note = Els membres poden veure qui ha votat què.
 poll-post = Publica l’enquesta
 poll-posting = Publicant...
-poll-needs-two = Una enquesta necessita una pregunta i almenys dues respostes.
+poll-needs-two = Una enquesta ha de tenir una pregunta i almenys dues respostes.
 
 ## Una enquesta a la cronologia
 

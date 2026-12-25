@@ -11,7 +11,7 @@ store-needs-pad-touch = oyun kumandası veya dokunmatik ekran
 store-needs-all = klavye, oyun kumandası veya dokunmatik ekran
 store-needs-none = klavye ve fare
 store-for = Gereken: { $needs }
-store-made-for = Gereken: { $needs }; bu cihazda bulunmuyor gibi görünüyor
+store-made-for = Bunun için { $needs } gerekiyor, bu cihazda yok gibi görünüyor
 
 store-control-touch = Dokunmatik
 store-control-keys = Klavye ve fare
@@ -27,7 +27,7 @@ store-update-ready = Güncelleme hazır
 store-see-all = Tümünü gör
 store-play-with-friends = Arkadaşlarla oyna
 store-details = Ayrıntılar
-store-edit-listing = Girdiyi düzenle
+store-edit-listing = Mağaza sayfasını düzenle
 store-copy-link = Bağlantıyı kopyala
 store-refresh = Yenile
 store-try-again = Tekrar dene
@@ -37,7 +37,7 @@ store-played-now = az önce
 store-played-minutes = { $count } dk önce
 store-played-hours = { $count } sa önce
 store-played-days = { $count } g önce
-store-played = Oynandı: { $when }
+store-played = Son oynama: { $when }
 store-not-played = Henüz oynanmadı
 
 store-discover = Keşfet
@@ -48,12 +48,12 @@ store-all = Tümü
 store-categories = Kategoriler
 store-apps-tools = Uygulamalar ve araçlar
 store-fewer = Daha az
-store-more = { $count } daha
+store-more = { $count } tane daha
 store-this-device = Bu cihaz
-store-no-controls = Denetim bulunamadı
-store-add-controller = Eklemek için kumandada bir düğmeye bas
-store-fit-only = Yalnızca uyanlar
-store-fits = Bu cihaza uyar
+store-no-controls = Kontrol aygıtı bulunamadı
+store-add-controller = Eklemek için oyun kumandasında bir düğmeye bas
+store-fit-only = Yalnızca uygun olanlar
+store-fits = Bu cihaza uygun
 store-search = Ara
 store-results = Sonuçlar
 store-app-count = { $count ->
@@ -82,15 +82,15 @@ store-no-results-hint = Bir ad, yapımcı veya oyun türü dene
 store-library-empty = Henüz yüklü bir şey yok
 store-library-empty-hint = Uygulama Mağazası'ndan yüklediğin uygulamalar burada durur
 store-discover-apps = Uygulamaları keşfet
-store-up-to-date = Güncelsin
+store-up-to-date = Her şey güncel
 store-up-to-date-hint = Tüm uygulamaların en yeni sürümde
-store-nothing-fits = Burada bu cihaza uyan bir şey yok
-store-nothing-fits-hint = Bunlar başka denetimler için yapılmış
+store-nothing-fits = Bu cihaza uygun bir şey yok
+store-nothing-fits-hint = Bunlar başka kontroller için yapılmış
 store-unfit = { $count ->
-    [one] { $count } uygulama daha başka denetimler için yapılmış
-   *[other] { $count } uygulama daha başka denetimler için yapılmış
+    [one] Başka kontroller için yapılmış { $count } uygulama daha var
+   *[other] Başka kontroller için yapılmış { $count } uygulama daha var
 }
-store-showing-unfit = Bu cihaza uymayabilecekler gösteriliyor
+store-showing-unfit = Bu cihaza uymayabilecekler de gösteriliyor
 store-show = Göster
 store-hide = Gizle
 store-loading = Uygulama Mağazası açılıyor
@@ -121,7 +121,7 @@ store-information = Bilgi
 
 store-permissions = İzinler
 store-permissions-loading = İzinler yükleniyor…
-store-permissions-hint = { $name } uygulamasının kullanabilecekleri. İstediğin zaman kapatabilirsin.
+store-permissions-hint = { $name } uygulamasının kullanabilecekleri. Hepsini istediğin zaman kapatabilirsin.
 store-permissions-reset = İzinleri sıfırla
 
 store-search-placeholder = Uygulama Mağazası'nda ara
@@ -136,16 +136,31 @@ store-uninstall-confirm = Kaldır
 store-uninstalled = Uygulama kaldırıldı
 store-install-first = Önce yükle
 
-store-friends-search = Sohbetlerde ara
+store-friends-search = Sohbet ara
 store-friends-community = Topluluk
 store-friends-dm = Doğrudan mesaj
-store-friends-hint = { $name } uygulamasını bir sohbete gönder, senin için açılsın
-store-friends-no-chats = Henüz sohbet yok: birlikte oynamak için bir tane başlat
+store-friends-hint = { $name } uygulamasını bir sohbete gönder, sende de açılsın
+store-friends-no-chats = Henüz sohbet yok. Birlikte oynamak için bir tane başlat
 store-friends-no-match = Eşleşen sohbet yok
 store-friends-send = Gönder
 
-store-permissions-none = Kullanılabilir izin yok
+store-permissions-none = Ayarlanacak izin yok
 store-permissions-failed = İzinler yüklenemedi
-store-permissions-ask = { $name } erişim istiyor
-store-permissions-ask-text = Paylaşmaktan memnun olduklarını aç. Daha azıyla da çalışabilir; bunları sonra Uygulama Mağazası sayfasından değiştirebilirsin.
+store-permissions-ask = { $name } izin istiyor
+store-permissions-ask-text = Paylaşmak istediklerini aç. Daha azıyla da çalışabilir. Sonradan Uygulama Mağazası sayfasından değiştirebilirsin.
 store-permissions-continue = Devam
+store-filter-all = Tümü
+store-filter-vector = Vector
+store-filter-steam = Steam
+store-steam-activity-shown = “Oynuyor” olarak görünüyor. Bu oyunu gizli tutmak için tıkla
+store-steam-activity-hidden = Gizli tutuluyor. “Oynuyor” olarak göstermek için tıkla
+store-steam-playing = Oynuyor
+store-filter-programs = Programlar
+store-add-program = Program ekle
+store-programs-empty = Henüz program yok
+store-add-program-hint = Arayüzü üstünde kullanmak istediğin oyunun .exe dosyasını seç
+store-program-remove = Kitaplık'tan kaldır
+store-program-not-exe = Vector bu programın üstünde açılamıyor
+store-program-failed = Bu program başlatılamadı
+store-overlay-shown = Oyun içi arayüz açık. Bu oyunda kapatmak için tıkla
+store-overlay-hidden = Oyun içi arayüz bu oyunda kapalı. Açmak için tıkla

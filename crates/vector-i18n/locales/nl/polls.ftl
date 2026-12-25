@@ -18,7 +18,7 @@ poll-days = { $days ->
     [one] { $days } dag
    *[other] { $days } dagen
 }
-poll-no-end = Geen einde
+poll-no-end = Geen einddatum
 poll-visible-note = Leden kunnen zien wie waarop heeft gestemd.
 poll-post = Peiling plaatsen
 poll-posting = Plaatsen...
@@ -33,7 +33,7 @@ poll-votes = { $count ->
    *[other] { $count } stemmen
 }
 poll-vote = Stemmen
-poll-see-voters = Bekijk wie er gestemd heeft
+poll-see-voters = Bekijken wie er heeft gestemd
 poll-no-voters = Nog geen stemmen
 poll-voting = Stemmen...
 poll-ended = Afgelopen

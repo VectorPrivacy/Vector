@@ -37,7 +37,7 @@ android-channel-ring-about = Gaat over als iemand je belt
 android-channel-missed = Gemiste gesprekken
 android-channel-missed-about = Gesprekken die je niet hebt opgenomen
 android-channel-calls = Gesprekken
-android-channel-calls-about = Getoond zolang je in gesprek bent
+android-channel-calls-about = Zichtbaar zolang je in gesprek bent
 android-channel-messages = Berichten
 android-channel-messages-about = Meldingen van nieuwe berichten
 android-channel-service = Achtergrondservice
@@ -55,6 +55,8 @@ android-biometric-unlock = Vector ontgrendelen
 ## Mini Apps
 
 android-miniapp-exit = Mini-app sluiten
+android-miniapp-overlay = Overlay openen
+android-miniapp-reply = Tik om te antwoorden
 android-miniapp-resume = Terug naar de mini-app
 android-miniapp-crashed = De mini-app is onverwacht gestopt
 android-player-crashed = De speler is onverwacht gestopt

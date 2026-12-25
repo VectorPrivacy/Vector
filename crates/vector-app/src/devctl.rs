@@ -756,6 +756,14 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 pan(window, cx, at, dy, count as u32);
             });
         }
+        // `finger:x,y,dy,n`: a finger lands at x,y, moves by dy a frame n times and lifts, flinging.
+        "finger" => {
+            let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
+            let [x, y, dy, count] = n[..] else {
+                return answer(json!({ "error": "expected x,y,dy,n" }));
+            };
+            later(window, cx, move |window, cx| finger(window, cx, point(px(x), px(y)), dy, 0, count as u32));
+        }
         "file" => app.dev_open_file(rest.into(), window, cx),
         "model" => app.dev_open_model(rest.into(), window, cx),
         "drop" => {
@@ -815,6 +823,27 @@ fn pan(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, d
     dispatch(window, PlatformInput::Scroll(step), cx);
     if left > 1 {
         window.on_next_frame(move |window, cx| pan(window, cx, at, dy, left - 1));
+    }
+}
+
+fn finger(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, dy: f32, step: u32, steps: u32) {
+    let phase = match step {
+        0 => gpui::TouchPhase::Started,
+        s if s > steps => gpui::TouchPhase::Ended,
+        _ => gpui::TouchPhase::Moved,
+    };
+    let position = at + point(px(0.), px(dy * step.min(steps) as f32));
+    let touch = gpui::TouchEvent {
+        id: gpui::TouchId(1),
+        phase,
+        position,
+        predicted_position: None,
+        force: None,
+        time: Some(std::time::Instant::now()),
+    };
+    dispatch(window, PlatformInput::Touch(touch), cx);
+    if step <= steps {
+        window.on_next_frame(move |window, cx| finger(window, cx, at, dy, step + 1, steps));
     }
 }
 

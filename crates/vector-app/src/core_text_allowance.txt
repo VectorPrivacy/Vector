@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3098 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3142 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 48
 blossom_capabilities.rs 17
@@ -6,7 +6,7 @@ blossom_error.rs 10
 blossom_info.rs 4
 blossom_servers.rs 7
 blossom_stats.rs 3
-boot_probe.rs 4
+boot_probe.rs 7
 bot_interface.rs 35
 calls/h264.rs 1
 calls/session.rs 9
@@ -38,7 +38,7 @@ community/v2/realtime.rs 16
 community/v2/rekey.rs 13
 community/v2/roles.rs 7
 community/v2/service.rs 191
-community/v2/service/control_store.rs 3
+community/v2/service/control_store.rs 2
 community/v2/service/control_sync.rs 6
 community/v2/service/guestbook_store.rs 1
 community/v2/service/inspect.rs 14
@@ -48,6 +48,7 @@ community/v2/service/tests/control_sync.rs 10
 community/v2/service/tests/forum.rs 20
 community/v2/service/tests/paged_walks.rs 6
 community/v2/service/tests/relay_reads.rs 3
+community/v2/service/tests/threads.rs 3
 community/v2/service/tests/xdc_invite.rs 4
 community/v2/service/tests/xdc_state.rs 17
 community/v2/service/writing.rs 31
@@ -75,17 +76,19 @@ db/at_rest.rs 110
 db/attachments.rs 60
 db/bots.rs 4
 db/chats.rs 15
-db/community.rs 260
+db/community.rs 265
+db/compact.rs 12
 db/events.rs 107
 db/id_cache.rs 7
 db/media_store.rs 22
 db/miniapps.rs 44
-db/mod.rs 33
+db/mod.rs 35
 db/nip17_keys.rs 26
 db/notify.rs 14
+db/pack.rs 12
 db/profiles.rs 5
 db/saved.rs 5
-db/schema.rs 219
+db/schema.rs 227
 db/settings.rs 49
 db/threads.rs 30
 db/v1_purge.rs 4
@@ -96,7 +99,7 @@ db/xdc_state.rs 32
 deletion.rs 19
 diskspace.rs 1
 dm_catchup.rs 5
-emoji_packs.rs 74
+emoji_packs.rs 75
 emoji_usage.rs 4
 error.rs 9
 event_handler.rs 8
@@ -160,7 +163,7 @@ transport/bridge.rs 21
 transport/guard.rs 3
 transport/host.rs 1
 transport/i2p_config.rs 1
-transport/mod.rs 3
+transport/mod.rs 2
 transport/prefs.rs 4
 transport/prelogin.rs 6
 transport/tests.rs 44

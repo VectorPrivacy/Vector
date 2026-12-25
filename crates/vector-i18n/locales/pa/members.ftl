@@ -2,39 +2,39 @@
 
 member-view-profile = ਪ੍ਰੋਫ਼ਾਈਲ ਦੇਖੋ
 
-member-nickname = ਉਪਨਾਮ ਬਦਲੋ
+member-nickname = ਨਿੱਕਨੇਮ ਬਦਲੋ
 
-member-roles = ਭੂਮਿਕਾਵਾਂ
+member-roles = ਰੋਲ
 
 member-timeout = ਟਾਈਮਆਊਟ
 
 member-timeout-lift = ਟਾਈਮਆਊਟ ਹਟਾਓ
 
 member-kick = ਬਾਹਰ ਕੱਢੋ
-    .hint = ਸੱਦੇ ਨਾਲ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦਾ ਹੈ
+    .hint = ਸੱਦੇ ਨਾਲ ਫਿਰ ਆ ਸਕਦੇ ਹਨ
 
-member-ban = ਪਾਬੰਦੀ ਲਗਾਓ
-    .hint = ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਦਾ
+member-ban = ਬੈਨ ਕਰੋ
+    .hint = ਫਿਰ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਦੇ
 
-member-timed-out = { $name } ਟਾਈਮਆਊਟ ਵਿੱਚ ਹੈ
+member-timed-out = { $name } ਟਾਈਮਆਊਟ 'ਤੇ ਹਨ
 
-member-timeout-lifted = { $name } ਦਾ ਟਾਈਮਆਊਟ ਹਟਾ ਦਿੱਤਾ ਗਿਆ
+member-timeout-lifted = { $name } ਦਾ ਟਾਈਮਆਊਟ ਹਟਾ ਦਿੱਤਾ
 
 member-kick-title = ਮੈਂਬਰ ਨੂੰ ਬਾਹਰ ਕੱਢੋ
 
-member-kick-text = <b>{ $name }</b> ਨੂੰ ਬਾਹਰ ਕੱਢਣਾ ਹੈ? ਉਹ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟਾ ਦਿੱਤੇ ਜਾਣਗੇ ਪਰ ਨਵੇਂ ਸੱਦੇ ਨਾਲ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਹੋ ਸਕਦੇ ਹਨ।
+member-kick-text = <b>{ $name }</b> ਨੂੰ ਬਾਹਰ ਕੱਢਣਾ ਹੈ? ਉਹ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟ ਜਾਣਗੇ, ਪਰ ਨਵੇਂ ਸੱਦੇ ਨਾਲ ਫਿਰ ਸ਼ਾਮਲ ਹੋ ਸਕਣਗੇ।
 
-member-ban-title = ਮੈਂਬਰ ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਓ
+member-ban-title = ਮੈਂਬਰ ਨੂੰ ਬੈਨ ਕਰੋ
 
-member-ban-text = <b>{ $name }</b> ਉੱਤੇ ਪਾਬੰਦੀ ਲਗਾਉਣੀ ਹੈ? ਉਹ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟਾ ਦਿੱਤੇ ਜਾਣਗੇ ਅਤੇ ਜਦੋਂ ਤੱਕ ਤੁਸੀਂ ਪਾਬੰਦੀ ਨਹੀਂ ਹਟਾਉਂਦੇ ਦੁਬਾਰਾ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਦੇ।
+member-ban-text = <b>{ $name }</b> ਨੂੰ ਬੈਨ ਕਰਨਾ ਹੈ? ਉਹ ਕਮਿਊਨਿਟੀ ਵਿੱਚੋਂ ਹਟ ਜਾਣਗੇ ਅਤੇ ਬੈਨ ਹਟਣ ਤੱਕ ਫਿਰ ਸ਼ਾਮਲ ਨਹੀਂ ਹੋ ਸਕਣਗੇ।
 
-member-ban-failed = ਪਾਬੰਦੀ ਨਹੀਂ ਲੱਗ ਸਕੀ
+member-ban-failed = ਬੈਨ ਨਹੀਂ ਹੋ ਸਕਿਆ
 
-member-timeout-ends = ਟਾਈਮਆਊਟ { $left } ਵਿੱਚ ਖਤਮ ਹੋਵੇਗਾ
+member-timeout-ends = ਟਾਈਮਆਊਟ ਖ਼ਤਮ ਹੋਣ ਵਿੱਚ { $left } ਬਾਕੀ
 
-member-timeout-ending = ਟਾਈਮਆਊਟ ਖਤਮ ਹੋ ਰਿਹਾ ਹੈ
+member-timeout-ending = ਟਾਈਮਆਊਟ ਖ਼ਤਮ ਹੋ ਰਿਹਾ ਹੈ
 
-member-anon = ਅਣਜਾਣ
+member-anon = ਬੇਨਾਮ
 
 member-loading = ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…
 
@@ -42,6 +42,6 @@ member-owner = ਮਾਲਕ
 
 member-role-remove = { $role } ਹਟਾਓ
 
-member-send-message = ਸੁਨੇਹਾ ਭੇਜੋ
+member-send-message = ਮੈਸੇਜ ਭੇਜੋ
 
-member-private-channels = ਨਿੱਜੀ ਚੈਨਲ
+member-private-channels = ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ

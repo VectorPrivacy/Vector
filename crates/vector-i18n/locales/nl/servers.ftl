@@ -1,11 +1,11 @@
 ### nl: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector kon deze server onlangs niet bereiken. Uploads worden elders heen gestuurd tot hij weer antwoordt.
-server-notice-maxed = Een limiet op deze server is opgebruikt. Uploads worden elders heen gestuurd tot er weer ruimte is.
+server-notice-offline = Vector kon deze server onlangs niet bereiken. Uploads gaan naar een andere server tot deze weer reageert.
+server-notice-maxed = Je limiet op deze server is bereikt. Uploads gaan naar een andere server tot er weer ruimte is.
 server-notice-no-access = Deze server accepteert geen uploads van je account.
-server-notice-disabled = Uitgeschakeld — uploads worden hier niet heen gestuurd.
+server-notice-disabled = Uitgeschakeld, hier gaan geen uploads naartoe.
 server-remove = Verwijderen
-server-add-failed = Kon server niet toevoegen
+server-add-failed = Server toevoegen mislukt
 server-disable = Uitschakelen
 server-enable = Inschakelen
 server-latency = Latentie
@@ -34,12 +34,12 @@ server-files = { $count ->
    *[other] { $count } bestanden
 }
 server-today = Vandaag
-server-resets = reset om 00:00 UTC
-server-caps-title = Wat we hebben geleerd
-server-caps-blurb = Deze server zegt niet wat hij accepteert, dus Vector leert terwijl je verstuurt: het grootste bestand dat hij van elk type heeft aangenomen en de typen die hij heeft geweigerd. Uploads worden automatisch naar de best passende server gestuurd.
+server-resets = opnieuw om 00:00 UTC
+server-caps-title = Wat we al weten
+server-caps-blurb = Deze server laat niet weten wat hij accepteert. Vector leert dat al doende: het grootste bestand dat van elk type is geaccepteerd en de typen die zijn geweigerd. Uploads gaan automatisch naar de server die het best past.
 server-caps-loading = Laden…
-server-caps-error = Kon de gegevens over mogelijkheden niet laden.
-server-caps-none = Nog geen gegevens over mogelijkheden. Vector leert de bestandstypen en groottelimieten van elke server terwijl je bestanden verstuurt.
+server-caps-error = Kan de gegevens van de server niet laden.
+server-caps-none = Nog geen gegevens. Terwijl je bestanden verstuurt, leert Vector welke typen en groottes elke server accepteert.
 server-caps-accepts = Accepteert
 server-caps-limited = Beperkte grootte
 server-caps-rejects = Weigert
@@ -54,4 +54,4 @@ server-cap-rejects-from = weigert ≥ { $size }
 
 server-exists = Server bestaat al
 server-not-found = Server niet gevonden
-server-is-default = Een standaardserver kan niet als eigen server worden toegevoegd
+server-is-default = Een standaardserver kun je niet als eigen server toevoegen

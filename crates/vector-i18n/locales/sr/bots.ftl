@@ -1,24 +1,39 @@
-bot-failed = Ова интеракција није успела
-bot-rate-limited = Полако: превише притисака
-bot-gone = Тог дугмета више нема
+### sr: machine-drafted, awaiting review by native speakers.
 
-bot-only-you = Ово видиш само ти
-bot-dismiss = Одбаци поруку
+bot-failed = Ова радња није успела
+
+bot-rate-limited = Полако, превише притисака одједном
+
+bot-gone = То дугме више не постоји
+
+bot-only-you = Само ти видиш ово
+
+bot-dismiss = Склони поруку
 
 bot-load-picture = Учитај слику са { $host }
+
 bot-link = Отвара { $url }
 
 bot-form-submit = Пошаљи
+
 bot-form-sending = Слање...
+
 bot-menu-done = Готово
 
-bot-you-used = Користио(ла) си <b>{ $command }</b>
+bot-you-used = Твоја команда: <b>{ $command }</b>
+
 bot-thinking = { $bot } размишља...
-bot-command-private = Ову команду и њен одговор видиш само ти
+
+bot-command-private = Само ти видиш ову команду и одговор на њу
+
 bot-menu-apps = Апликације
 
-bot-form-choose-file = Изабери датотеку
-bot-form-choose-files = Изабери датотеке
-bot-form-file-too-big = { $name } је већа од { $max }
-bot-form-file-type = Образац не прихвата { $name }
+bot-form-choose-file = Изабери фајл
+
+bot-form-choose-files = Изабери фајлове
+
+bot-form-file-too-big = { $name } је преко { $max }
+
+bot-form-file-type = Образац не прима { $name }
+
 bot-form-uploading = Отпремање...

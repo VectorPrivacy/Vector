@@ -1,22 +1,22 @@
 ### pa: machine-drafted, awaiting review by native speakers.
 
-server-notice-offline = Vector ਹਾਲ ਹੀ ਵਿੱਚ ਇਸ ਸਰਵਰ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚ ਸਕਿਆ। ਜਵਾਬ ਮਿਲਣ ਤੱਕ ਅੱਪਲੋਡ ਕਿਤੇ ਹੋਰ ਭੇਜੇ ਜਾਂਦੇ ਹਨ।
+server-notice-offline = ਪਿਛਲੇ ਕੁਝ ਸਮੇਂ ਤੋਂ Vector ਇਸ ਸਰਵਰ ਤੱਕ ਨਹੀਂ ਪਹੁੰਚ ਸਕਿਆ। ਜਵਾਬ ਮਿਲਣ ਤੱਕ ਅੱਪਲੋਡ ਕਿਸੇ ਹੋਰ ਸਰਵਰ 'ਤੇ ਜਾਣਗੇ।
 
-server-notice-maxed = ਇਸ ਸਰਵਰ ਦੀ ਇੱਕ ਹੱਦ ਪੂਰੀ ਹੋ ਗਈ ਹੈ। ਖਾਲੀ ਹੋਣ ਤੱਕ ਅੱਪਲੋਡ ਕਿਤੇ ਹੋਰ ਭੇਜੇ ਜਾਂਦੇ ਹਨ।
+server-notice-maxed = ਇਸ ਸਰਵਰ 'ਤੇ ਤੁਹਾਡੀ ਹੱਦ ਪੂਰੀ ਹੋ ਗਈ ਹੈ। ਦੁਬਾਰਾ ਥਾਂ ਬਣਨ ਤੱਕ ਅੱਪਲੋਡ ਕਿਸੇ ਹੋਰ ਸਰਵਰ 'ਤੇ ਜਾਣਗੇ।
 
-server-notice-no-access = ਇਹ ਸਰਵਰ ਤੁਹਾਡੇ ਖਾਤੇ ਤੋਂ ਅੱਪਲੋਡ ਨਹੀਂ ਲਵੇਗਾ।
+server-notice-no-access = ਇਹ ਸਰਵਰ ਤੁਹਾਡੇ ਖਾਤੇ ਤੋਂ ਅੱਪਲੋਡ ਨਹੀਂ ਲੈਂਦਾ।
 
-server-notice-disabled = ਬੰਦ — ਅੱਪਲੋਡ ਇੱਥੇ ਨਹੀਂ ਭੇਜੇ ਜਾਂਦੇ।
+server-notice-disabled = ਬੰਦ ਹੈ, ਇਸ ਲਈ ਅੱਪਲੋਡ ਇੱਥੇ ਨਹੀਂ ਆਉਂਦੇ।
 
 server-remove = ਹਟਾਓ
 
-server-add-failed = ਸਰਵਰ ਜੋੜਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
+server-add-failed = ਸਰਵਰ ਨਹੀਂ ਜੁੜ ਸਕਿਆ
 
 server-disable = ਬੰਦ ਕਰੋ
 
 server-enable = ਚਾਲੂ ਕਰੋ
 
-server-latency = ਲੇਟੈਂਸੀ
+server-latency = ਜਵਾਬ ਦਾ ਸਮਾਂ
 
 server-upload = ਅੱਪਲੋਡ
 
@@ -34,21 +34,21 @@ server-uploads = { $count ->
 }
 
 server-speed-of-last = { $count ->
-    [one] ਤੁਹਾਡੇ ਆਖਰੀ ਅੱਪਲੋਡ ਦੀ ਗਤੀ
-   *[other] ਤੁਹਾਡੇ ਆਖਰੀ { $count } ਅੱਪਲੋਡ ਦੀ ਗਤੀ
+    [one] ਤੁਹਾਡੇ ਆਖਰੀ ਅੱਪਲੋਡ ਦੀ ਸਪੀਡ
+   *[other] ਤੁਹਾਡੇ ਆਖਰੀ { $count } ਅੱਪਲੋਡਾਂ ਦੀ ਸਪੀਡ
 }
 
-server-meter-of = { $size } ਵਿੱਚੋਂ
+server-meter-of = / { $size }
 
-server-accepts-up-to = { $size } ਤੱਕ ਦੀਆਂ ਫ਼ਾਈਲਾਂ ਸਵੀਕਾਰ ਕਰਦਾ ਹੈ।
+server-accepts-up-to = { $size } ਤੱਕ ਦੀਆਂ ਫ਼ਾਈਲਾਂ ਲੈਂਦਾ ਹੈ।
 
-server-no-access = ਪਹੁੰਚ ਨਹੀਂ
+server-no-access = ਇਜਾਜ਼ਤ ਨਹੀਂ
 
 server-member = ਮੈਂਬਰ
 
 server-your-plan = ਤੁਹਾਡਾ ਪਲਾਨ
 
-server-per-file = ਪ੍ਰਤੀ ਫ਼ਾਈਲ
+server-per-file = ਹਰ ਫ਼ਾਈਲ
 
 server-storage = ਸਟੋਰੇਜ
 
@@ -59,36 +59,36 @@ server-files = { $count ->
 
 server-today = ਅੱਜ
 
-server-resets = 00:00 UTC ਉੱਤੇ ਰੀਸੈੱਟ ਹੁੰਦਾ ਹੈ
+server-resets = 00:00 UTC 'ਤੇ ਰੀਸੈੱਟ
 
-server-caps-title = ਸਾਨੂੰ ਕੀ ਪਤਾ ਲੱਗਿਆ
+server-caps-title = ਹੁਣ ਤੱਕ ਕੀ ਪਤਾ ਲੱਗਿਆ
 
-server-caps-blurb = ਇਹ ਸਰਵਰ ਨਹੀਂ ਦੱਸਦਾ ਕਿ ਇਹ ਕੀ ਸਵੀਕਾਰ ਕਰਦਾ ਹੈ, ਇਸ ਲਈ Vector ਤੁਹਾਡੇ ਭੇਜਣ ਨਾਲ ਸਿੱਖਦਾ ਹੈ: ਹਰ ਕਿਸਮ ਦੀ ਸਭ ਤੋਂ ਵੱਡੀ ਫ਼ਾਈਲ ਜੋ ਇਸਨੇ ਲਈ, ਅਤੇ ਉਹ ਕਿਸਮਾਂ ਜੋ ਇਸਨੇ ਮਨ੍ਹਾ ਕੀਤੀਆਂ। ਅੱਪਲੋਡ ਆਪਣੇ-ਆਪ ਸਭ ਤੋਂ ਢੁਕਵੇਂ ਸਰਵਰ ਨੂੰ ਭੇਜੇ ਜਾਂਦੇ ਹਨ।
+server-caps-blurb = ਇਹ ਸਰਵਰ ਨਹੀਂ ਦੱਸਦਾ ਕਿ ਕਿਹੜੀਆਂ ਫ਼ਾਈਲਾਂ ਲੈਂਦਾ ਹੈ, ਇਸ ਲਈ Vector ਤੁਹਾਡੇ ਭੇਜਣ ਨਾਲ ਹੀ ਸਿੱਖਦਾ ਹੈ: ਹਰ ਕਿਸਮ ਦੀ ਸਭ ਤੋਂ ਵੱਡੀ ਫ਼ਾਈਲ ਜੋ ਇਸਨੇ ਲਈ, ਅਤੇ ਉਹ ਕਿਸਮਾਂ ਜੋ ਇਸਨੇ ਮੋੜ ਦਿੱਤੀਆਂ। ਅੱਪਲੋਡ ਆਪਣੇ-ਆਪ ਸਭ ਤੋਂ ਢੁਕਵੇਂ ਸਰਵਰ 'ਤੇ ਜਾਂਦੇ ਹਨ।
 
 server-caps-loading = ਲੋਡ ਹੋ ਰਿਹਾ ਹੈ…
 
-server-caps-error = ਸਮਰੱਥਾ ਡਾਟਾ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕਿਆ।
+server-caps-error = ਸਰਵਰ ਦੀ ਜਾਣਕਾਰੀ ਲੋਡ ਨਹੀਂ ਹੋ ਸਕੀ।
 
-server-caps-none = ਹਾਲੇ ਕੋਈ ਸਮਰੱਥਾ ਡਾਟਾ ਨਹੀਂ। ਫ਼ਾਈਲਾਂ ਭੇਜਣ ਨਾਲ Vector ਹਰ ਸਰਵਰ ਦੀਆਂ ਫ਼ਾਈਲ-ਕਿਸਮ ਅਤੇ ਆਕਾਰ ਦੀਆਂ ਹੱਦਾਂ ਸਿੱਖਦਾ ਹੈ।
+server-caps-none = ਹਾਲੇ ਕੋਈ ਜਾਣਕਾਰੀ ਨਹੀਂ। ਜਿਵੇਂ-ਜਿਵੇਂ ਤੁਸੀਂ ਫ਼ਾਈਲਾਂ ਭੇਜਦੇ ਹੋ, Vector ਨੂੰ ਪਤਾ ਲੱਗਦਾ ਜਾਂਦਾ ਹੈ ਕਿ ਹਰ ਸਰਵਰ ਕਿਹੜੀਆਂ ਅਤੇ ਕਿੰਨੀਆਂ ਵੱਡੀਆਂ ਫ਼ਾਈਲਾਂ ਲੈਂਦਾ ਹੈ।
 
-server-caps-accepts = ਸਵੀਕਾਰ ਕਰਦਾ ਹੈ
+server-caps-accepts = ਲੈਂਦਾ ਹੈ
 
-server-caps-limited = ਆਕਾਰ-ਸੀਮਿਤ
+server-caps-limited = ਆਕਾਰ ਦੀ ਹੱਦ ਹੈ
 
-server-caps-rejects = ਰੱਦ ਕਰਦਾ ਹੈ
+server-caps-rejects = ਨਹੀਂ ਲੈਂਦਾ
 
 server-cap-encrypted = ਐਨਕ੍ਰਿਪਟਡ
-    .tip = ਐਨਕ੍ਰਿਪਟਡ ਚੈਟ ਡਾਟੇ ਨਾਲ ਪਰਖਿਆ ਗਿਆ
+    .tip = ਐਨਕ੍ਰਿਪਟਡ ਚੈਟ ਫ਼ਾਈਲਾਂ ਨਾਲ ਪਰਖਿਆ ਗਿਆ
 
 server-cap-public = ਜਨਤਕ
     .tip = ਜਨਤਕ ਅੱਪਲੋਡ (ਅਵਤਾਰ, ਬੈਨਰ ਆਦਿ) ਨਾਲ ਪਰਖਿਆ ਗਿਆ
 
 server-cap-max = ਵੱਧ ਤੋਂ ਵੱਧ { $size }
 
-server-cap-rejects-from = ≥ { $size } ਰੱਦ ਕਰਦਾ ਹੈ
+server-cap-rejects-from = { $size } ਜਾਂ ਵੱਡੀ ਨਹੀਂ ਲੈਂਦਾ
 
-server-exists = ਸਰਵਰ ਪਹਿਲਾਂ ਹੀ ਮੌਜੂਦ ਹੈ
+server-exists = ਇਹ ਸਰਵਰ ਪਹਿਲਾਂ ਹੀ ਜੁੜਿਆ ਹੋਇਆ ਹੈ
 
 server-not-found = ਸਰਵਰ ਨਹੀਂ ਮਿਲਿਆ
 
-server-is-default = ਡਿਫ਼ਾਲਟ ਸਰਵਰ ਨੂੰ ਕਸਟਮ ਵਜੋਂ ਨਹੀਂ ਜੋੜਿਆ ਜਾ ਸਕਦਾ
+server-is-default = ਇਹ ਸਰਵਰ Vector ਵਿੱਚ ਪਹਿਲਾਂ ਤੋਂ ਹੈ, ਇਸਨੂੰ ਕਸਟਮ ਵਜੋਂ ਨਹੀਂ ਜੋੜਿਆ ਜਾ ਸਕਦਾ

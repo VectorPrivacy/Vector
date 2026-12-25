@@ -15,7 +15,9 @@ from pathlib import Path
 
 VERSION = "45.0.0"
 # Vector's tag, then CLDR's locale where they differ.
-CLDR = {"pt": "pt-PT", "pt-BR": "pt", "zh-Hans": "zh"}
+CLDR = {"pt": "pt-PT", "pt-BR": "pt", "zh-Hans": "zh", "tl": "fil", "nb": "no"}
+# Nynorsk lists only where it differs from CLDR's shared Norwegian.
+BASE = {"nn": "no"}
 TONES = {chr(c) for c in range(0x1F3FB, 0x1F400)}
 
 
@@ -39,8 +41,9 @@ def main():
         locale = CLDR.get(tag, tag)
         merged = {}
         parts = locale.split("-")
-        for i in range(1, len(parts) + 1):
-            for emoji, a in annotations(root, "-".join(parts[:i])).items():
+        chain = ["-".join(parts[:i]) for i in range(1, len(parts) + 1)]
+        for source in ([BASE[tag]] if tag in BASE else []) + chain:
+            for emoji, a in annotations(root, source).items():
                 merged.setdefault(emoji, {}).update(a)
         if not merged:
             sys.exit(f"{tag}: CLDR has no annotations for {locale}")

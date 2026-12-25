@@ -31,12 +31,12 @@ call-mic-denied-muted = Votre micro est coupé : Vector n’a pas accès à vot
 call-no-video = Cette personne ne peut pas recevoir de vidéo depuis cet appareil
 call-camera-failed = Impossible d’ouvrir la caméra
 call-screen-failed = Impossible de partager l’écran
-call-not-in-call = Pas en appel
+call-not-in-call = Aucun appel en cours
 
 ## Asking for the microphone
 
 call-mic-access-title = Accès au microphone
-call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres système → Confidentialité et sécurité → Microphone, puis réessayez.
+call-mic-access-text-macos = Vector n’a pas accès à votre microphone. Autorisez-le dans Réglages Système → Confidentialité et sécurité → Microphone, puis réessayez.
 call-mic-access-text-windows = Vector n’a pas accès à votre microphone. Autorisez-le dans Paramètres → Confidentialité → Microphone, puis réessayez.
 call-mic-access-text-other = Vector n’a pas accès à votre microphone. Autorisez-le dans les paramètres des applications de votre appareil, puis réessayez.
 call-mic-open-settings = Ouvrir les paramètres
@@ -50,7 +50,7 @@ call-sound-bluetooth = Son : Bluetooth
 call-route-unavailable = Indisponible pour le moment
 call-accept = Accepter
 call-decline = Refuser
-call-open-channel = Ouvrir le canal
+call-open-channel = Ouvrir le salon
 call-their-volume = Son de l’interlocuteur
 
 ## How good the connection is
@@ -59,6 +59,7 @@ call-quality-excellent = Excellente
 call-quality-good = Bonne
 call-quality-fair = Moyenne
 call-quality-poor = Mauvaise
+call-weak-connection = La connexion est lente ou perd des données
 
 ## The connection panel
 
@@ -75,7 +76,7 @@ call-delay-ms = { $ms } ms
 call-via-relay = via un relais
 call-direct = directe
 call-lost = Audio perdu
-    .tip = Moments que le haut-parleur a dû combler parce que l’audio était en retard ou manquant
+    .tip = Moments qu’il a fallu combler parce que l’audio était en retard ou manquant
 call-lost-none = aucun
 call-lost-under-one = moins de 1 %
 call-bitrate = Débit
@@ -121,13 +122,15 @@ call-adaptive = Adaptative
 call-fps = { $fps } i/s
 call-rung-low = Basse
 call-rung-medium = Moyenne
-call-rung-high = Haute
+call-rung-high = Élevée
 call-rung-best = Maximale
 call-rung-ultra = Ultra
 call-window = Fenêtre
 call-window-change = Changer…
 call-sound = Son
-call-sound-sharing = Partagé
+call-sound-sharing = Partage
+call-share-window-audio = Partager le son de la fenêtre
+call-share-system-audio = Partager le son du système
 call-sound-not-shared = Non partagé
 call-sound-permission = Permission système requise
 call-sound-unavailable = Non proposé par cette fenêtre
@@ -137,6 +140,8 @@ call-their-screen = Son écran
 ## Choosing what to share
 
 call-share-unavailable = Le partage d’écran n’est pas disponible sur ce système
+call-share-needs-portal = Sur ce bureau, le partage d’écran nécessite PipeWire et xdg-desktop-portal
+call-share-desktop-asks = Votre bureau vous demandera quel écran ou quelle fenêtre partager.
 call-share-entire-screen = Écran entier
 call-share-screen = Écran { $number }
 call-share-window = { $title } — { $app }

@@ -2,17 +2,17 @@
 
 ## Menu rows
 
-msg-retry = Повторить отправку
+msg-retry = Отправить ещё раз
 msg-delete = Удалить
 msg-delete-limited = Удалить (частично)
 msg-hide = Скрыть
-msg-cancel-upload = Отменить загрузку
+msg-cancel-upload = Отменить отправку файла
 msg-react = Реакция
 msg-reply = Ответить
 msg-pin = Закрепить
 msg-unpin = Открепить
 msg-edit = Изменить
-msg-copy = Копировать
+msg-copy = Скопировать
 msg-copy-text = Копировать текст
 msg-copy-kind = Копировать { $kind }
 msg-copy-file = Копировать файл
@@ -21,44 +21,44 @@ msg-save-file = Сохранить файл
 msg-copy-markdown = (markdown)
 msg-reveal = Показать в папке
 msg-share = Поделиться
-msg-mark-unread = Отметить непрочитанным
-msg-copy-link = Копировать ссылку
+msg-mark-unread = Отметить как непрочитанное
+msg-copy-link = Скопировать ссылку
 
 ## Toasts
 
 msg-link-copied = Ссылка на сообщение скопирована
-msg-file-copied = Файл скопирован в буфер обмена
-msg-file-copied-private = Файл скопирован: вставьте его в любом месте Vector
+msg-file-copied = Файл скопирован
+msg-file-copied-private = Файл скопирован: его можно вставить где угодно в Vector
 
 ## Confirmations
 
-msg-delete-title = Удалить это сообщение?
-msg-delete-text = Вы уверены, что хотите удалить это сообщение?
+msg-delete-title = Удалить сообщение?
+msg-delete-text = Точно удалить это сообщение?
 msg-delete-limited-title = Частичное удаление
-msg-delete-limited-file = Это сообщение нельзя полностью удалить с релеев, потому что ключа подписи нет на этом устройстве (оно отправлено с другого устройства или появилось до поддержки удаления).<br><br>Мы всё же можем:<br><b>удалить прикреплённый файл</b> с сервера хранения;<br><b>попросить других пользователей Vector</b> удалить сообщение.<br><br>Продолжить?
-msg-delete-limited-text = Это сообщение нельзя полностью удалить с релеев, потому что ключа подписи нет на этом устройстве (оно отправлено с другого устройства или появилось до поддержки удаления).<br><br>Мы всё же можем <b>попросить других пользователей Vector</b> удалить сообщение из своей копии.<br><br>Продолжить?
-msg-hide-title = Скрыть это сообщение?
-msg-hide-text = Сообщение будет навсегда скрыто для всех в сообществе. Это нельзя отменить.
+msg-delete-limited-file = С релеев это сообщение полностью не удалить: на этом устройстве нет ключа, которым оно подписано (его отправили с другого устройства или ещё до того, как появилось удаление).<br><br>Но можно:<br><b>удалить прикреплённый файл</b> с сервера;<br><b>попросить Vector у остальных</b> убрать это сообщение.<br><br>Продолжить?
+msg-delete-limited-text = С релеев это сообщение полностью не удалить: на этом устройстве нет ключа, которым оно подписано (его отправили с другого устройства или ещё до того, как появилось удаление).<br><br>Но можно <b>попросить Vector у остальных</b> убрать его у себя.<br><br>Продолжить?
+msg-hide-title = Скрыть сообщение?
+msg-hide-text = Сообщение навсегда скроется у всех в сообществе. Отменить это нельзя.
 msg-hide-failed = Не удалось скрыть
 msg-react-failed = Не удалось отправить реакцию
 msg-delete-failed = Не удалось удалить
 msg-edit-failed = Не удалось изменить
-msg-retry-impossible = Повтор невозможен
+msg-retry-impossible = Повторить не получится
 msg-retry-file-missing = Этого файла больше нет на устройстве. Прикрепите его снова, чтобы отправить.
-msg-react-denied = Вы не можете ставить реакции в этом канале
+msg-react-denied = Вам нельзя ставить реакции в этом канале
 msg-react-not-sent = Реакция не отправлена: { $error }
 msg-not-sent = Не отправлено: { $error }
 msg-accept-to-download = Примите запрос, чтобы скачивать файлы
 msg-save-failed = Не удалось сохранить
 msg-saved-to = Сохранено в { $folder }
 msg-file-gone = Этого файла больше нет на устройстве
-msg-apk-allow-source = Android сначала нужно ваше разрешение: включите «Разрешить из этого источника» и снова нажмите на файл
+msg-apk-allow-source = Сначала дайте Android разрешение: включите «Разрешить установку из этого источника» и нажмите на файл ещё раз
 msg-jump-unshown = Это сообщение нельзя показать
-msg-jump-not-local = Этого сообщения нет в вашей локальной истории
+msg-jump-not-local = Этого сообщения нет в истории на этом устройстве
 
 ## The toolbar over a hovered message
 
-msg-bar-retry-why = Повторить отправку. { $why }
+msg-bar-retry-why = Отправить ещё раз. { $why }
 msg-bar-delete-failed = Удалить неотправленное сообщение
 msg-bar-react = Добавить реакцию
 msg-bar-delete = Удалить сообщение
@@ -74,7 +74,7 @@ msg-dissolving = Исчезает…
 
 invite-card-title = Приглашение в сообщество
 invite-card-unavailable = Приглашение недоступно
-invite-card-unavailable-text = Не удалось загрузить это приглашение — возможно, оно отозвано или истекло.
+invite-card-unavailable-text = Приглашение не загрузилось. Возможно, его отозвали или у него истёк срок.
 invite-card-open = Открыть
 invite-card-join = Вступить
 
@@ -82,27 +82,27 @@ invite-card-join = Вступить
 
 preview-divider = Разделитель
 preview-codeblock = Блок кода
-preview-codeblock-named = Блок кода { $name }
-msg-react-not-yours = Нельзя отозвать чужую реакцию
+preview-codeblock-named = Блок кода: { $name }
+msg-react-not-yours = Чужую реакцию убрать нельзя
 
 ## A message's edit history
 
-edit-history-title = История изменений
+edit-history-title = История правок
 edit-history-original = Оригинал
 edit-history-edited = Изменено
 
 ## Copying a file to the clipboard
 
 clip-file-gone = Этого файла больше нет на устройстве
-clip-private-marker = Файл, скопированный в Vector (включён личный буфер обмена)
+clip-private-marker = Файл, скопированный в Vector (включён приватный буфер обмена)
 clip-prepare-failed = Не удалось подготовить файл: { $error }
 clip-no-cache = Нет папки кэша
-clip-rejected = Буфер обмена отклонил ссылки на файлы
+clip-rejected = Буфер обмена не принял файлы
 clip-open-failed = Не удалось открыть буфер обмена: { $error }
 clip-write-failed = Не удалось записать в буфер обмена: { $error }
-clip-unsupported = Копирование файлов в буфер обмена на этой платформе пока не поддерживается
+clip-unsupported = Здесь пока нельзя копировать файлы в буфер обмена
 
 ## Tooltips on a message's small markers
 
-msg-edited-tip = Нажмите, чтобы посмотреть историю изменений
-msg-emoji-missing-tip = Эмодзи недоступно (нажмите для подробностей)
+msg-edited-tip = Нажмите, чтобы посмотреть историю правок
+msg-emoji-missing-tip = Эмодзи недоступно (нажмите, чтобы узнать почему)

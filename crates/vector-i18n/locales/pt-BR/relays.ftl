@@ -2,26 +2,26 @@
 
 ## A relay's dialogs: adding one, and its details. Tor and I2P are names.
 
-relay-mode-both = Leitura e Escrita
+relay-mode-both = Leitura e escrita
 relay-mode-read = Leitura
 relay-mode-write = Escrita
-relay-mode-read-only = Somente Leitura
-relay-mode-write-only = Somente Escrita
-relay-add-title = Adicionar Relay
+relay-mode-read-only = Somente leitura
+relay-mode-write-only = Somente escrita
+relay-add-title = Adicionar relay
 # $network is the network's name, like Tor or I2P.
 relay-add-inside = Só quem usa { $network } pode enviar mensagens para você neste relay.
 relay-add = Adicionar
 # $seconds is a whole number of seconds.
-relay-seconds-ago = há { $seconds }s
+relay-seconds-ago = há { $seconds } s
 # $minutes is a whole number of minutes.
-relay-minutes-ago = há { $minutes }min
+relay-minutes-ago = há { $minutes } min
 relay-no-activity = Nenhuma atividade registrada ainda
 relay-enable = Ativar
 relay-disable = Desativar
 relay-ping = Ping
-relay-last-check = Última Verificação
+relay-last-check = Última verificação
 relay-mode = Modo
-relay-activity = Atividade Recente
+relay-activity = Atividade recente
 relay-copy-logs = Copiar logs para a área de transferência
 relay-disconnected = Desconectado
 

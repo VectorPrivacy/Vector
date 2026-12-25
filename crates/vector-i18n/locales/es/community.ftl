@@ -22,8 +22,8 @@ channel-menu-delete-category = Eliminar categoría
 ## Leaving or deleting a community
 
 community-delete-title = ¿Eliminar esta comunidad?
-community-delete-text = Esto termina "<b>{ $name }</b>" de forma permanente para todos, incluido tú. No se podrán enviar mensajes nuevos ni nadie podrá volver a unirse. Las personas aún pueden eliminar sus mensajes anteriores. Esta acción no se puede deshacer.<br><br>Escribe el nombre de la comunidad para confirmar:
-community-leave-text = ¿Salir de "<b>{ $name }</b>"? Necesitarás una invitación nueva para volver a unirte.
+community-delete-text = Esto termina «<b>{ $name }</b>» de forma permanente para todos, incluido tú. No se podrán enviar mensajes nuevos ni nadie podrá volver a unirse. Las personas aún pueden eliminar sus mensajes anteriores. Esta acción no se puede deshacer.<br><br>Escribe el nombre de la comunidad para confirmar:
+community-leave-text = ¿Salir de «<b>{ $name }</b>»? Necesitarás una invitación nueva para volver a unirte.
 
 ## A member posting without a membership on record
 
@@ -56,15 +56,15 @@ community-invite-loading = Cargando invitación a la comunidad…
 community-join-title = ¿Unirte a { $name }?
 community-join-text = Te invitaron a unirte a { $name }.
 community-joining = Uniéndote a { $name }…
-community-join-failed = No se pudo unir
-community-join-refused = No se pudo unir
-community-removed-by-admin = Un administrador te eliminó de esta comunidad
+community-join-failed = No se pudo entrar
+community-join-refused = No se pudo entrar
+community-removed-by-admin = Un administrador te expulsó de esta comunidad
 community-move-failed = No se pudo mover
 
 ## Opening a go link
 
 go-broken = Ese enlace está roto
-go-not-member = No estás en esta comunidad
+go-not-member = No perteneces a esta comunidad
 go-channel-unavailable = Ese canal no está disponible para ti
 go-message-deleted = Ese mensaje fue eliminado
 go-message-not-yet = Ese mensaje aún no está en este dispositivo

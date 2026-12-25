@@ -10,10 +10,8 @@ daterange-this-year = Tahun ini
 daterange-any = Kapan saja
 daterange-prev = Bulan sebelumnya
 daterange-next = Bulan berikutnya
-daterange-pick-start = Pilih satu hari, atau hari pertama dari rentang
+daterange-pick-start = Pilih satu hari, atau hari pertama dari rentang tanggal
 daterange-pick-end = Sekarang pilih hari terakhir
 daterange-month = { $month } { $year }
 daterange-span = { $from } – { $to }
-daterange-day-hover = { $date }: { $count ->
-   *[other] { $count } pesan
-}
+daterange-day-hover = { $date }: { $count } pesan

@@ -1,48 +1,48 @@
 ### fa: machine-drafted, awaiting review by native speakers.
 
-voice-mute-for-me = بی‌صدا برای من
-voice-unmute-for-me = برداشتن بی‌صدا برای من
+voice-mute-for-me = بی‌صدا فقط برای من
+voice-unmute-for-me = صدادار برای من
 voice-volume = بلندی صدا
 
-voice-server-mute = بی‌صدا در سرور
-voice-server-unmute = برداشتن بی‌صدا در سرور
-voice-server-deafen = قطع شنیدن در سرور
-voice-server-undeafen = وصل شنیدن در سرور
-voice-move-to = انتقال به { $channel }
-voice-disconnect = قطع اتصال
+voice-server-mute = بستن میکروفون برای همه
+voice-server-unmute = باز کردن میکروفون برای همه
+voice-server-deafen = قطع صدای تماس برایش
+voice-server-undeafen = وصل صدای تماس برایش
+voice-move-to = بردن به { $channel }
+voice-disconnect = بیرون کردن از تماس
 
-voice-sharing-their-screen = در حال اشتراک صفحه
-voice-camera-on = دوربین روشن
-voice-muted = بی‌صدا
-voice-muted-by-mod = بی‌صدا شده توسط ناظر
-voice-deafened = شنیدن قطع است
-voice-deafened-by-mod = شنیدن توسط ناظر قطع شده
+voice-sharing-their-screen = صفحه‌اش را نشان می‌دهد
+voice-camera-on = دوربینش روشن است
+voice-muted = میکروفون بسته
+voice-muted-by-mod = ناظر میکروفونش را بسته
+voice-deafened = صدا را قطع کرده
+voice-deafened-by-mod = ناظر صدا را برایش قطع کرده
 voice-live = زنده
 voice-you = شما
 voice-stage-compact = فقط چهره‌ها
-voice-stage-minimise = جمع کردن در یک ردیف
-voice-stage-expand = نمایش کل تماس
-voice-note-elsewhere = برنامه دیگر
-voice-note-connecting = در حال اتصال
-voice-elsewhere-tip = در این تماس با برنامه دیگری هستید: صدای یکدیگر را نمی‌شنوید
-voice-path-direct = { $ms } میلی‌ثانیه، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% افت، مستقیم
-voice-path-relay = { $ms } میلی‌ثانیه، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% افت، از طریق رله
-voice-path-usual-direct = { $ms } میلی‌ثانیه (معمولاً { $usual } میلی‌ثانیه)، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% افت، مستقیم
-voice-path-usual-relay = { $ms } میلی‌ثانیه (معمولاً { $usual } میلی‌ثانیه)، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }% افت، از طریق رله
-voice-link-loss = { $percent }% افت
-voice-hide-their-screen = پنهان کردن صفحه او
-voice-show-their-screen = نمایش صفحه او
+voice-stage-minimise = جمع شدن در یک ردیف
+voice-stage-expand = دیدن کل تماس
+voice-note-elsewhere = یک برنامه دیگر
+voice-note-connecting = در حال وصل شدن
+voice-elsewhere-tip = با برنامه دیگری در این تماس است: صدای هم را نمی‌شنوید
+voice-path-direct = { $ms } میلی‌ثانیه، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }٪ افت، مستقیم
+voice-path-relay = { $ms } میلی‌ثانیه، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }٪ افت، از رله
+voice-path-usual-direct = { $ms } میلی‌ثانیه (معمولاً { $usual })، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }٪ افت، مستقیم
+voice-path-usual-relay = { $ms } میلی‌ثانیه (معمولاً { $usual })، { NUMBER($loss, minimumFractionDigits: 1, maximumFractionDigits: 1) }٪ افت، از رله
+voice-link-loss = { $percent }٪ افت
+voice-hide-their-screen = پنهان کردن صفحه‌اش
+voice-show-their-screen = دیدن صفحه‌اش
 
-voice-mute-key = بی‌صدا ({ $key })
-voice-unmute-key = برداشتن بی‌صدا ({ $key })
-voice-deafen-key = قطع شنیدن ({ $key })
-voice-undeafen-key = وصل شنیدن ({ $key })
+voice-mute-key = بستن میکروفون ({ $key })
+voice-unmute-key = باز کردن میکروفون ({ $key })
+voice-deafen-key = قطع صدا ({ $key })
+voice-undeafen-key = وصل صدا ({ $key })
 voice-camera-turn-off = خاموش کردن دوربین
 voice-camera-turn-on = روشن کردن دوربین
-voice-screen-stop = توقف اشتراک صفحه
+voice-screen-stop = پایان اشتراک صفحه
 voice-screen-share = اشتراک صفحه
-voice-leave = ترک تماس
-voice-join = پیوستن به صدا
+voice-leave = خروج از تماس
+voice-join = ورود به تماس
 voice-joining = در حال پیوستن…
 
 voice-your-screen = صفحه شما
@@ -56,21 +56,21 @@ voice-in-call = { $count ->
     [one] { $count } نفر در تماس
    *[other] { $count } نفر در تماس
 }
-voice-sharing = در حال اشتراک صفحه شما
+voice-sharing = دارید صفحه‌تان را نشان می‌دهید
 voice-sharing-watched = { $count ->
-    [one] در حال اشتراک صفحه شما · { $count } نفر تماشا می‌کند
-   *[other] در حال اشتراک صفحه شما · { $count } نفر تماشا می‌کنند
+    [one] دارید صفحه‌تان را نشان می‌دهید · { $count } نفر می‌بیند
+   *[other] دارید صفحه‌تان را نشان می‌دهید · { $count } نفر می‌بینند
 }
-voice-no-mic = دسترسی به میکروفون نیست: دیگران صدای شما را نمی‌شنوند
-voice-unstable = اتصال شما ناپایدار است
-voice-unstable-tip = بیشتر اتصال‌های شما کند هستند یا بسته از دست می‌دهند
+voice-no-mic = میکروفون اجازه ندارد: بقیه صدایتان را نمی‌شنوند
+voice-unstable = اتصالتان ضعیف است
+voice-unstable-tip = بیشتر اتصال‌هایتان کند است یا داده گم می‌کند
 voice-no-audio = بدون صدا
-voice-waiting = در انتظار دیگران · { $time }
+voice-waiting = منتظر بقیه · { $time }
 voice-in-call-time = { $count ->
     [one] { $count } نفر در تماس · { $time }
    *[other] { $count } نفر در تماس · { $time }
 }
-voice-fallback-name = صدا
+voice-fallback-name = تماس صوتی
 voice-here-you = شما اینجا در تماس صوتی هستید
-voice-here-someone = کسی در تماس صوتی است
-voice-restore = بازگشت به کانال (Esc)
+voice-here-someone = یک نفر در تماس صوتی است
+voice-restore = برگشتن به کانال (Esc)

@@ -33,6 +33,9 @@ pub struct MiniAppManifest {
     /// Desktop then serves the app over loopback HTTP in its own data store.
     #[serde(default)]
     pub cross_origin_isolated: bool,
+    /// Opt-in to a secure context (WebGPU, `crypto.subtle`) without needing isolation.
+    #[serde(default)]
+    pub secure_context: bool,
 }
 
 /// A Mini App package (a .xdc ZIP archive) as the app keeps it: what a listing or an open needs.
@@ -47,6 +50,8 @@ pub struct MiniAppPackage {
     pub file_hash: [u8; 32],
     /// Opted in to cross-origin isolation (see `MiniAppManifest`).
     pub cross_origin_isolated: bool,
+    /// Opted in to a secure context (see `MiniAppManifest`).
+    pub secure_context: bool,
     /// Whether the app calls the realtime (Iroh) API.
     pub uses_realtime: bool,
     /// Whether the app shares state through `sendUpdate`.
@@ -71,7 +76,7 @@ struct PackageMeta {
 }
 
 /// Bumped when a read would find more than the stored metadata holds, so it's read again.
-const PACKAGE_META_VERSION: u32 = 3;
+const PACKAGE_META_VERSION: u32 = 4;
 const ICON_CAP: u64 = 8 * 1024 * 1024;
 /// Longest side of a cached listing icon: the largest tile, at up to 3x density.
 const LISTING_ICON_PX: u32 = 256;
@@ -248,6 +253,12 @@ impl MiniAppPackage {
         Self::stamp_of(&self.path).ok() == Some(self.stamp)
     }
 
+    /// Whether desktop serves it from the loopback host. WebView2 maps `webxdc://` to plain
+    /// `http://`, so on Windows a secure context needs that host too.
+    pub fn uses_loopback(&self) -> bool {
+        self.cross_origin_isolated || (cfg!(windows) && self.secure_context)
+    }
+
     pub fn hash_hex(&self) -> String {
         bytes_to_hex_string(&self.file_hash)
     }
@@ -270,6 +281,7 @@ impl MiniAppPackage {
             source_code_url: manifest.source_code_url.map(String::into_boxed_str),
             file_hash,
             cross_origin_isolated: manifest.cross_origin_isolated,
+            secure_context: manifest.secure_context,
             uses_realtime: meta.uses_realtime,
             uses_state: meta.uses_state,
             has_icon: meta.has_icon,
@@ -931,6 +943,17 @@ mod package_meta_tests {
         set_modified(&path, modified + std::time::Duration::from_secs(1));
         assert!(!first.is_current());
         assert!(MiniAppPackage::load(path, Some(icons.path())).is_err());
+    }
+
+    #[test]
+    fn a_secure_context_takes_the_loopback_host_only_on_windows() {
+        let _db = open_test_db();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sun.xdc");
+        std::fs::write(&path, xdc(&[("index.html", b"<p>hi</p>"), ("manifest.toml", b"name = \"Sun\"\nsecure_context = true\n")])).unwrap();
+        let pkg = MiniAppPackage::load(path, None).unwrap();
+        assert!(pkg.secure_context && !pkg.cross_origin_isolated);
+        assert_eq!(pkg.uses_loopback(), cfg!(windows));
     }
 
     #[test]

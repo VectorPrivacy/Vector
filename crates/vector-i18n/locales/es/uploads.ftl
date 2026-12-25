@@ -2,7 +2,7 @@
 
 upload-cancelled = Subida cancelada
 upload-open-routing = Abrir enrutamiento
-upload-compression-failed = Falló la compresión
+upload-compression-failed = No se pudo comprimir
 upload-no-server-title = Ningún servidor multimedia aceptará este archivo
 upload-no-server-text = Este archivo pesa <b>{ $size }</b>.{ $reasons }<br><br>Reduce el archivo o añade un servidor en Ajustes → Red.
 
@@ -32,4 +32,4 @@ file-stage-decrypting = Descifrando
 file-stage-verifying = Verificando
 file-stage-saving = Guardando
 file-stage-sending = Enviando
-file-stage-stage-percent = { $stage } { $percent }%
+file-stage-stage-percent = { $stage } { $percent } %

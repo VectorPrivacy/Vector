@@ -1,20 +1,20 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
-newchat-title = 新消息
+newchat-title = 发起聊天
 newchat-start = 开始聊天
 newchat-search = 搜索（粘贴 npub、邀请链接等）
-newchat-empty = 还没有联系人。粘贴 npub 来邀请别人。
-newchat-no-matches = 没有匹配项。
+newchat-empty = 还没有联系人。粘贴 npub，邀请别人来聊天吧。
+newchat-no-matches = 没有找到结果。
 newchat-hub = <hub>探索 Vector Hub</hub>，发现可加入的社区，结识新朋友。
 newchat-invite = 社区邀请
 newchat-invite-loading = 正在加载邀请…
 newchat-invite-failed = 邀请不可用
-    .desc = 无法加载此邀请。它可能已被撤销或已过期，或其中继无法连接。
-newchat-invited = 你受邀加入
+    .desc = 无法加载此邀请。它可能已被撤销或已过期，也可能是它的中继连不上。
+newchat-invited = 邀请你加入
 newchat-your-community = 你的社区
-newchat-member = 你已是成员
+newchat-member = 你已经是成员了
 newchat-link = Vector 链接
 newchat-link-open = 在 Vector 中打开
-    .desc = 此链接会在 Vector 内打开一个位置。
+    .desc = 此链接会在 Vector 中打开。
 newchat-open-link = 打开链接
 newchat-joining = 正在加入…
 newchat-open-community = 打开社区

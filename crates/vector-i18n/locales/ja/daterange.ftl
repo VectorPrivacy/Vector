@@ -6,13 +6,11 @@ daterange-last-30 = 過去30日間
 daterange-this-month = 今月
 daterange-last-month = 先月
 daterange-this-year = 今年
-daterange-any = いつでも
+daterange-any = 期間を指定しない
 daterange-prev = 前の月
 daterange-next = 次の月
-daterange-pick-start = 日付、または期間の開始日を選択
-daterange-pick-end = 最終日を選択
+daterange-pick-start = 日付、または期間の開始日を選んでください
+daterange-pick-end = 終了日を選んでください
 daterange-month = { $year }年{ $month }
-daterange-span = { $from } – { $to }
-daterange-day-hover = { $date }：{ $count ->
-   *[other] { $count }件のメッセージ
-}
+daterange-span = { $from }〜{ $to }
+daterange-day-hover = { $date }：メッセージ{ $count }件

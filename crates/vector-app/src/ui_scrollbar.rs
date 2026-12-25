@@ -89,12 +89,16 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// `updateChatScrollbar`: the view's place and size in the chat, measured off the last layout.
-    pub(super) fn bar_update(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        // The overlay follows the timeline: whatever redraws it moves the bar.
+    /// The overlay follows the timeline: whatever redraws it moves the bar.
+    pub(super) fn bar_follow(&self, window: &mut Window) {
         if window.view_redraws(self.panes.timeline.entity_id()) {
             window.redraw_now(self.panes.overlay.entity_id());
         }
+    }
+
+    /// `updateChatScrollbar`: the view's place and size in the chat. Measured as the overlay
+    /// builds, by when the timeline under it has laid its rows out.
+    pub(super) fn bar_update(&mut self, cx: &mut Context<Self>) {
         let Some(chat_id) = self.open.clone() else { return };
         let list = self.timeline.clone();
         let view = list.viewport_bounds();
@@ -161,17 +165,21 @@ impl VectorApp {
             drop(store);
             Some((self.bar.counted_in(j + 1..len), self.bar.counted_in(0..len)))
         };
-        if near_end {
-            self.load_newer(cx);
-        }
         // A seek lands without a scroll event: the history above it pages in from here.
-        if fresh && list.logical_scroll_top().item_ix < 4 {
-            self.load_older(cx);
-        }
-        if fresh {
-            // Bounds lag the layout by a frame: measure again once it settles.
-            let pane = self.panes.overlay.clone();
-            window.on_next_frame(move |_, cx| crate::pane::notify_keyed(&pane, cx));
+        let near_start = fresh && list.logical_scroll_top().item_ix < 4;
+        if near_end || near_start {
+            // Pages change the rows, which are being drawn.
+            let me = cx.entity();
+            cx.defer(move |cx| {
+                me.update(cx, |app, cx| {
+                    if near_end {
+                        app.load_newer(cx);
+                    }
+                    if near_start {
+                        app.load_older(cx);
+                    }
+                })
+            });
         }
         self.bar.sig = Some(sig.clone());
         let Some((newer_j, total)) = rank else { return };
@@ -187,14 +195,13 @@ impl VectorApp {
         if self.bar.dragging {
             return;
         }
-        if fresh || self.bar.samples == 0 {
+        if self.bar.samples <= 1 && (following || !fresh) {
+            // The chat is still settling where it opened: its one measure follows the rows.
+            self.bar.samples = 1;
+            self.bar.span = visible;
+        } else if fresh {
             self.bar.samples = (self.bar.samples + 1).min(SPAN_SAMPLES);
             self.bar.span += (visible - self.bar.span) / self.bar.samples as f32;
-        } else if self.bar.samples == 1 && (visible - self.bar.span).abs() > 0.01 {
-            // The chat is still settling where it opened: its one measure follows the rows.
-            self.bar.span = visible;
-            let pane = self.panes.overlay.clone();
-            window.on_next_frame(move |_, cx| crate::pane::notify_keyed(&pane, cx));
         }
         self.bar.visible = visible;
         self.bar.size = (self.bar.span / total as f32).min(1.);
@@ -222,7 +229,7 @@ impl VectorApp {
                     }
                     this.bar.sig = None;
                     if this.open.as_deref() == Some(chat.as_str()) {
-                        crate::pane::notify(&this.panes.chat, cx);
+                        crate::pane::notify_keyed(&this.panes.overlay, cx);
                     }
                 })
                 .ok();

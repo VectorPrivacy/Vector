@@ -10,9 +10,7 @@ daterange-any = 不限時間
 daterange-prev = 上個月
 daterange-next = 下個月
 daterange-pick-start = 選擇一天，或一段期間的第一天
-daterange-pick-end = 現在選擇最後一天
+daterange-pick-end = 接著選擇最後一天
 daterange-month = { $year } 年 { $month }
 daterange-span = { $from } – { $to }
-daterange-day-hover = { $date }：{ $count ->
-   *[other] { $count } 則訊息
-}
+daterange-day-hover = { $date }：{ $count } 則訊息

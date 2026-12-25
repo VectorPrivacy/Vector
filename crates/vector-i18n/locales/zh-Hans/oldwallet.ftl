@@ -1,20 +1,20 @@
 ### zh-Hans: machine-drafted, awaiting review by native speakers.
 oldwallet-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
-oldwallet-bubble-hint = 钱包已停用，点按查看你的密钥
+oldwallet-bubble-hint = 钱包已停用，点击查看你的密钥
 oldwallet-title = 钱包密钥
-oldwallet-warning = 任何持有这些密钥的人都可以动用其中的资金。请只导入到你信任的钱包，切勿分享。
-oldwallet-total = 上次已知余额
+oldwallet-warning = 拿到这些密钥的人都可以动用其中的资金。请只导入到你信任的钱包，切勿分享给他人。
+oldwallet-total = 最近一次的余额
 oldwallet-keys = 密钥
 oldwallet-copy-all = 全部复制
 oldwallet-key-sent = 已在聊天中发出，可能已被领取
 oldwallet-key-amount = { NUMBER($amount, minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: "false") } PIV
 oldwallet-qr = 二维码
-oldwallet-codes = 在聊天中收到的口令
+oldwallet-codes = 聊天中收到的兑换码
 oldwallet-codes-hint = 这些可能已被领取。可在 MyPIVXWallet 的“Promos”中兑换。
 oldwallet-how = 如何导入
 oldwallet-how-mpw = <b>MyPIVXWallet</b>（app.mypivxwallet.org）：选择“Import Wallet”并粘贴密钥。
 oldwallet-how-core = <b>PIVX Core</b>：打开 Window › Console，依次对每个密钥运行 <b>importprivkey</b>。
-oldwallet-none = 此账户已没有钱包密钥。
+oldwallet-none = 此账号已没有钱包密钥。
 oldwallet-unreadable = 无法读取钱包密钥
 oldwallet-failed = 无法导出你的钱包密钥
 oldwallet-copied-all = 密钥已复制

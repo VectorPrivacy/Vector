@@ -1,23 +1,23 @@
 ### ro: machine-drafted, awaiting review by native speakers.
 
-policies-relaxed = Relaxat
+policies-relaxed = Relaxată
     .desc = Două potriviri într-un mesaj înainte de a reacționa, cu încredere mai mică.
 
-policies-balanced = Echilibrat
+policies-balanced = Echilibrată
     .desc = O potrivire este suficientă, la încrederea proprie a șablonului.
 
-policies-strict = Strict
+policies-strict = Strictă
     .desc = O potrivire este suficientă, cu încredere mai mare.
 
 policies-sensitivity = Sensibilitate
 
 policies-sensitivity-intro = Sensibilitatea stabilește cât este necesar pentru a declanșa o regulă și cât de sigur este rezultatul.
 
-policies-sensitivity-relaxed = Relaxat: două potriviri într-un mesaj, cu încredere mai mică.
+policies-sensitivity-relaxed = Relaxată: două potriviri într-un mesaj, cu încredere mai mică.
 
-policies-sensitivity-balanced = Echilibrat: o potrivire, la încrederea proprie a șablonului.
+policies-sensitivity-balanced = Echilibrată: o potrivire, la încrederea proprie a șablonului.
 
-policies-sensitivity-strict = Strict: o potrivire, cu încredere mai mare.
+policies-sensitivity-strict = Strictă: o potrivire, cu încredere mai mare.
 
 policies-not-ready = Această politică nu este încă gata.
 
@@ -31,9 +31,9 @@ policies-invalid = Această politică nu este validă.
 
 policies-save-failed = Politica nu a putut fi salvată
 
-policies-builtin = Setările implicite Vector
+policies-builtin = Regulile Vector
 
-policies-builtin-running = Urmărește valurile de raiduri · activ
+policies-builtin-running = Urmărește valurile de raiduri · activă
 
 policies-builtin-replaced = Înlocuită de propria ta versiune de mai jos.
 

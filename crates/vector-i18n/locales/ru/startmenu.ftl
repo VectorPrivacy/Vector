@@ -21,7 +21,7 @@ start-kind-miniapp = Мини-приложение
 start-kind-community = Сообщество
 start-kind-you = Вы
 start-kind-person = Человек
-start-kind-not-member = Сообщество, в котором вас нет
+start-kind-not-member = Сообщество, в котором вы не состоите
 
 ## Names for pins
 
@@ -39,10 +39,10 @@ start-you = Вы
 
 start-results = Результаты
 start-add-pins = Закрепить
-start-no-results = Ничего не найдено по запросу <b>«{ $query }»</b>
-    .hint = Попробуйте имя, сообщество, мини-приложение или настройку.
+start-no-results = По запросу <b>«{ $query }»</b> ничего не нашлось
+    .hint = Попробуйте имя, сообщество, мини-приложение или раздел настроек.
     .action = Искать в App Store
-start-nothing-to-pin = Нечего закрепить по запросу <b>«{ $query }»</b>
+start-nothing-to-pin = По запросу <b>«{ $query }»</b> нечего закрепить
     .hint = Закрепите мини-приложение, чат, сообщество или раздел настроек.
 start-message = Написать
 
@@ -52,26 +52,26 @@ start-back = Назад
 start-close = Закрыть
 start-view-list = Список
 start-view-grid = Сетка
-start-mute = Отключить микрофон
+start-mute = Выключить микрофон
 start-unmute = Включить микрофон
-start-deafen = Отключить прослушивание
-start-undeafen = Включить прослушивание
-start-input-device = Устройство ввода
-start-output-device = Устройство вывода
+start-deafen = Отключить звук
+start-undeafen = Включить звук
+start-input-device = Микрофон
+start-output-device = Динамики
 
 ## A pin's menu, and folders of pins
 
 start-open = Открыть
-start-ungroup = Разгруппировать
+start-ungroup = Расформировать папку
 start-details = Подробнее
 start-move-out = Вынести из папки
-start-copy-link = Копировать ссылку
+start-copy-link = Скопировать ссылку
 start-unpin = Открепить
 start-folder-rename = Переименовать папку
-start-pins-syncing = Закрепления ещё синхронизируются, повторите чуть позже
+start-pins-syncing = Закреплённое ещё синхронизируется, попробуйте чуть позже
 start-not-member = Вы не состоите в этом сообществе
-start-unsupported = Это закрепление открывает то, чего ещё нет в этой сборке
-start-resize-tip = Перетащите, чтобы изменить размер (двойной щелчок — сброс)
+start-unsupported = Этого в вашей версии Vector ещё нет
+start-resize-tip = Перетащите, чтобы изменить размер (двойной щелчок вернёт обычный)
 start-folder-colour = Цвет
 start-folder-grey = Серый
 start-folder-name = Название папки
@@ -83,4 +83,4 @@ start-folder-teal = Бирюзовый
 start-folder-blue = Синий
 start-folder-purple = Фиолетовый
 start-folder-pink = Розовый
-start-communities-syncing = Сообщества ещё синхронизируются, повторите чуть позже
+start-communities-syncing = Сообщества ещё синхронизируются, попробуйте чуть позже

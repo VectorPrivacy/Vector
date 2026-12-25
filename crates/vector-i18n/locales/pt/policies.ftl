@@ -1,16 +1,16 @@
 ### pt: machine-drafted, awaiting review by native speakers.
 
 policies-relaxed = Descontraída
-    .desc = Dois acertos numa mensagem antes de dizer alguma coisa, com menor confiança.
+    .desc = Duas correspondências na mesma mensagem antes de dizer alguma coisa, com menor confiança.
 policies-balanced = Equilibrada
-    .desc = Um acerto basta, com a confiança própria deste modelo.
+    .desc = Basta uma correspondência, com a confiança própria deste modelo.
 policies-strict = Rigorosa
-    .desc = Um acerto basta, com maior confiança.
+    .desc = Basta uma correspondência, com maior confiança.
 policies-sensitivity = Sensibilidade
-policies-sensitivity-intro = A sensibilidade define o que é preciso para acionar uma regra e quão confiável é o resultado.
-policies-sensitivity-relaxed = Descontraída: dois acertos numa mensagem, com menor confiança.
-policies-sensitivity-balanced = Equilibrada: um acerto, com a confiança própria do modelo.
-policies-sensitivity-strict = Rigorosa: um acerto, com maior confiança.
+policies-sensitivity-intro = A sensibilidade define o que é preciso para acionar uma regra e quão fiável é o resultado.
+policies-sensitivity-relaxed = Descontraída: duas correspondências numa mensagem, com menor confiança.
+policies-sensitivity-balanced = Equilibrada: uma correspondência, com a confiança própria do modelo.
+policies-sensitivity-strict = Rigorosa: uma correspondência, com maior confiança.
 
 ## Why a policy can't be previewed yet
 
@@ -23,7 +23,7 @@ policies-save-failed = Não foi possível guardar a política
 
 ## The policy list
 
-policies-builtin = Predefinições do Vector
+policies-builtin = Regras do Vector
 policies-builtin-running = A vigiar vagas de raids · em execução
 policies-builtin-replaced = Substituída pela sua própria versão abaixo.
 policies-inspect = Ver as regras

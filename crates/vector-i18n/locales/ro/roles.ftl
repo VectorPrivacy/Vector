@@ -4,13 +4,13 @@ roles-section-role-list = Lista de roluri
     .keys = roluri rol listă ordine rang creează permisiuni
 
 roles-section-everyone-permissions = Permisiuni
-    .keys = toți rol permisiuni interzice elimină gestionează
+    .keys = toți rol permisiuni ban interzice dă afară elimină gestionează
 
 roles-section-role-display = Afișare
     .keys = rol nume culoare acces canal domeniu
 
 roles-section-role-permissions = Permisiuni
-    .keys = rol permisiuni interzice elimină gestionează
+    .keys = rol permisiuni ban interzice dă afară elimină gestionează
 
 roles-section-role-members = Membri
     .keys = rol membri deținători atribuie oferă
@@ -30,23 +30,25 @@ roles-perm-create-invites = Creează invitații
 roles-perm-view-audit-log = Vezi jurnalul de audit
     .desc = Vede evidența acțiunilor de moderare și gestionare.
 
-roles-perm-kick = Elimină membri
-    .desc = Elimină membrii aflați sub ei. Un membru eliminat se poate realătura.
+roles-perm-kick = Dă afară membri
+    .desc = Dă afară membrii cu rang inferior. Cine este dat afară poate intra din nou.
 
-roles-perm-ban = Interzice membri
-    .desc = Interzice membrii aflați sub ei, reducându-i la tăcere și izolându-i definitiv.
+roles-perm-ban = Dă ban membrilor
+    .desc = Dă ban membrilor cu rang inferior: nu mai pot scrie și pierd accesul definitiv.
 
 roles-perm-manage-messages = Gestionează mesajele
-    .desc = Ascunde mesajele membrilor aflați sub ei.
+    .desc = Ascunde mesajele membrilor cu rang inferior.
 
 roles-perm-pin = Fixează mesaje
     .desc = Fixează mesaje într-un canal pentru ca toți să le vadă.
+roles-perm-manage-threads = Gestionează firele
+    .desc = Blochează postări și editează titlul și etichetele oricăreia.
 
 roles-perm-timeout = Suspendă temporar membri
-    .desc = Reduce la tăcere pentru o vreme membrii aflați sub ei.
+    .desc = Suspendă pentru o vreme membrii cu rang inferior.
 
 roles-perm-manage-nicknames = Gestionează poreclele
-    .desc = Schimbă poreclele membrilor aflați sub ei.
+    .desc = Schimbă poreclele membrilor cu rang inferior.
 
 roles-perm-view-channels = Vezi canalele
     .desc = Vede canalele și citește ce se postează în ele.
@@ -78,20 +80,20 @@ roles-perm-video = Video
 roles-perm-priority = Vorbitor prioritar
     .desc = Este auzit peste ceilalți cât timp vorbesc.
 
-roles-perm-mute = Dezactivează sunetul membrilor
-    .desc = Dezactivează sunetul membrilor aflați sub ei în apeluri.
+roles-perm-mute = Oprește microfonul membrilor
+    .desc = Oprește microfonul membrilor cu rang inferior în apeluri.
 
-roles-perm-deafen = Oprește auzul membrilor
-    .desc = Oprește auzul membrilor aflați sub ei în apeluri.
+roles-perm-deafen = Oprește sunetul membrilor
+    .desc = Oprește sunetul membrilor cu rang inferior în apeluri.
 
 roles-perm-move = Mută membri
-    .desc = Mută membrii aflați sub ei între apeluri.
+    .desc = Mută membrii cu rang inferior între apeluri.
 
 roles-perm-mention-everyone = Menționează @everyone
     .desc = Notifică pe toți odată și menționează orice rol.
 
 roles-perm-change-nickname = Schimbă porecla
-    .desc = Alege cum sunt numiți în această comunitate.
+    .desc = Alege numele folosit în această comunitate.
 
 roles-group-community = Comunitate
 
@@ -101,7 +103,7 @@ roles-group-channels = Canale
 
 roles-group-voice = Voce
 
-roles-group-chat = Conversație
+roles-group-chat = Conversații
 
 roles-title = Roluri
 
@@ -131,7 +133,7 @@ roles-upgrade = Treci
 
 roles-create = Creează rol
 
-roles-lede = Membrii primesc permisiunile tuturor rolurilor pe care le dețin. Un rol poate gestiona doar rolurile aflate sub el, deci ordinea contează: trage pentru a aranja.
+roles-lede = Membrii primesc permisiunile tuturor rolurilor pe care le au. Un rol poate gestiona doar rolurile aflate sub el, deci ordinea contează: trage pentru a aranja.
 
 roles-count = { $max ->
     [one] { $count } din { $max } rol
@@ -141,7 +143,7 @@ roles-count = { $max ->
 
 roles-back = Toate rolurile
 
-roles-everyone-lede = Ce dețin toți membrii înainte de orice rol. Un rol poate adăuga la ele, niciodată să scoată.
+roles-everyone-lede = Ce au toți membrii înainte de orice rol. Un rol poate doar să adauge, niciodată să ia.
 
 roles-custom-colour = Culoare personalizată
 
@@ -167,15 +169,15 @@ roles-access-every-channel = Toate canalele
 
 roles-access-only = Doar #{ $channel }
 
-roles-access-hint = Un rol limitat la un canal privat este lista de acces a canalului: deținerea lui este ceea ce permite cuiva să citească acolo. Nu se poate schimba după ce rolul există.
+roles-access-hint = Un rol al unui canal privat îi controlează accesul: doar cine are rolul îl poate citi. Nu se mai poate schimba după crearea rolului.
 
-roles-access-scoped = Doar #{ $channel }. Deținerea acestui rol este ceea ce permite cuiva să citească acel canal.
+roles-access-scoped = Doar #{ $channel }: cine are acest rol poate citi canalul.
 
 roles-access-everywhere = Toate canalele.
 
-roles-permissions-lede = Poți activa doar permisiunile pe care le deții tu însuți.
+roles-permissions-lede = Poți activa doar permisiunile pe care le ai și tu.
 
-roles-all-hold = Toți dețin deja acest rol.
+roles-all-hold = Toată lumea are deja acest rol.
 
 roles-no-matches = Niciun rezultat.
 
@@ -187,7 +189,7 @@ roles-add = Adaugă
 
 roles-add-count = Adaugă { $count }
 
-roles-nobody = Nimeni nu deține încă acest rol.
+roles-nobody = Încă nimeni nu are acest rol.
 
 roles-remove = Elimină din rol
 
@@ -205,9 +207,9 @@ roles-delete-title = Șterge rolul
 
 roles-delete-text = { $holders ->
     [0] Ștergi { $name }? Acțiunea nu poate fi anulată.
-    [one] Ștergi { $name }? Membrul care îl deține pierde permisiunile lui. Acțiunea nu poate fi anulată.
-    [few] Ștergi { $name }? Cei { $holders } membri care îl dețin pierd permisiunile lui. Acțiunea nu poate fi anulată.
-   *[other] Ștergi { $name }? Cei { $holders } de membri care îl dețin pierd permisiunile lui. Acțiunea nu poate fi anulată.
+    [one] Ștergi { $name }? Membrul care îl are pierde permisiunile lui. Acțiunea nu poate fi anulată.
+    [few] Ștergi { $name }? Cei { $holders } membri care îl au pierd permisiunile lui. Acțiunea nu poate fi anulată.
+   *[other] Ștergi { $name }? Cei { $holders } de membri care îl au pierd permisiunile lui. Acțiunea nu poate fi anulată.
 }
 
 roles-switch-title = Treci la rolurile noi
@@ -220,4 +222,4 @@ roles-name-required = Un rol are nevoie de un nume
 
 roles-change-failed = Rolurile nu au putut fi schimbate
 
-roles-holders-failed = Nu s-a putut schimba cine deține acest rol
+roles-holders-failed = Nu s-a putut schimba cine are acest rol

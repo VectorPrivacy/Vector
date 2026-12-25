@@ -24,23 +24,23 @@ slim-hide-communities = ਕਮਿਊਨਿਟੀਆਂ ਲੁਕਾਓ
 
 slim-show-communities = ਕਮਿਊਨਿਟੀਆਂ ਦਿਖਾਓ
 
-slim-communities-empty = ਜਿਨ੍ਹਾਂ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਤੁਸੀਂ ਸ਼ਾਮਲ ਹੋਵੋਗੇ ਉਹ ਇੱਥੇ ਦਿਖਣਗੀਆਂ।
+slim-communities-empty = ਜਿਨ੍ਹਾਂ ਕਮਿਊਨਿਟੀਆਂ ਵਿੱਚ ਤੁਸੀਂ ਸ਼ਾਮਲ ਹੋਵੋਗੇ, ਉਹ ਇੱਥੇ ਦਿਸਣਗੀਆਂ।
 
 slim-invite = ਸੱਦਾ ਦਿਓ
 
-slim-moderate = ਮੌਡਰੇਟ ਕਰੋ
+slim-moderate = ਮੌਡਰੇਸ਼ਨ
 
 slim-raid-flagged = { $count ->
-    [one] { $count } ਖਾਤੇ ਨੂੰ ਰੇਡ ਵਜੋਂ ਫ਼ਲੈਗ ਕੀਤਾ ਗਿਆ
-   *[other] { $count } ਖਾਤਿਆਂ ਨੂੰ ਰੇਡ ਵਜੋਂ ਫ਼ਲੈਗ ਕੀਤਾ ਗਿਆ
+    [one] { $count } ਖਾਤਾ ਰੇਡ ਦਾ ਹਿੱਸਾ ਲੱਗਦਾ ਹੈ
+   *[other] { $count } ਖਾਤੇ ਰੇਡ ਦਾ ਹਿੱਸਾ ਲੱਗਦੇ ਹਨ
 }
 
-slim-leave = ਛੱਡੋ
+slim-leave = ਬਾਹਰ ਜਾਓ
 
 slim-muted = ਮਿਊਟ
 
-slim-notify = ਸੂਚਨਾ
+slim-notify = ਸੂਚਨਾ ਦਿਓ
 
-slim-settings-danger = ਨਾ-ਪਲਟਣਯੋਗ ਕਾਰਵਾਈਆਂ
+slim-settings-danger = ਵਾਪਸ ਨਾ ਹੋ ਸਕਣ ਵਾਲੇ ਕੰਮ
 
-slim-settings-update-pending = ਅੱਪਡੇਟ ਬਕਾਇਆ
+slim-settings-update-pending = ਅੱਪਡੇਟ ਬਾਕੀ ਹੈ

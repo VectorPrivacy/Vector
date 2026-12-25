@@ -11,6 +11,7 @@ dialog-close = Sluiten
 dialog-open = Openen
 dialog-rename = Hernoemen
 dialog-save = Opslaan
+dialog-shift-skip = Tip: houd Shift ingedrukt terwijl je klikt om deze vraag over te slaan.
 
 ## The window's title bar
 
@@ -22,18 +23,18 @@ help = Help
 
 ## Vector Web: a hidden button, first on the page, that a screen reader finds.
 
-a11y-web-enable = Ondersteuning voor schermlezers inschakelen
+a11y-web-enable = Ondersteuning voor schermlezers aanzetten
 
 ## Shown where an action's answer never came back, because the app's background half stopped
 
-backend-stopped = Backend gestopt
+backend-stopped = De app is op de achtergrond gestopt
 
 ## Toasts once something is on the clipboard
 
 copied = Gekopieerd
 copied-link = Link gekopieerd
 copied-clipboard = Gekopieerd naar klembord
-copied-app-link = App-link gekopieerd
+copied-app-link = Applink gekopieerd
 copy-link = Link kopiëren
 save-failed = Opslaan mislukt
 
@@ -112,4 +113,7 @@ community-unnamed = Community
 picker-filter-images = Afbeeldingen
 picker-filter-image = Afbeelding
 picker-filter-audio = Audiobestanden
+picker-filter-program = Programma's
 picker-filter-files = Bestanden
+select-search = Zoeken
+select-no-match = Geen resultaten

@@ -6,104 +6,114 @@ day-yesterday = دیروز
 typing-dm = در حال نوشتن...
 
 typing-group = { $count ->
-    [1] { $first } در حال نوشتن است...
-    [2] { $first } و { $second } در حال نوشتن هستند...
-    [3] { $first }، { $second } و { $third } در حال نوشتن هستند...
-   *[other] چند نفر در حال نوشتن هستند...
+    [1] { $first } دارد می‌نویسد...
+    [2] { $first } و { $second } دارند می‌نویسند...
+    [3] { $first }، { $second } و { $third } دارند می‌نویسند...
+   *[other] چند نفر دارند می‌نویسند...
 }
 
 typing-strip = { $count ->
-    [1] <b>{ $first }</b> در حال نوشتن است
-    [2] <b>{ $first }</b> و <b>{ $second }</b> در حال نوشتن هستند
-    [3] <b>{ $first }</b>، <b>{ $second }</b> و <b>{ $third }</b> در حال نوشتن هستند
-   *[other] چند نفر در حال نوشتن هستند
+    [1] <b>{ $first }</b> دارد می‌نویسد
+    [2] <b>{ $first }</b> و <b>{ $second }</b> دارند می‌نویسند
+    [3] <b>{ $first }</b>، <b>{ $second }</b> و <b>{ $third }</b> دارند می‌نویسند
+   *[other] چند نفر دارند می‌نویسند
 }
 
-hidden-blocked = پیام فرد بلاک‌شده
-hidden-unauthorized = فرستنده فاقد مجوز
-hidden-no-send = ارسال‌شده از جایی که اجازه ارسال نداشته
-hidden-timed-out = ارسال‌شده در زمان محدودیت موقت
+hidden-blocked = پیام کاربر بلاک‌شده
+hidden-unauthorized = بدون اجازه نوشته
+hidden-no-send = جایی نوشته که اجازه نداشته
+hidden-timed-out = در زمان تایم‌اوت فرستاده
 hidden-blocked-run = { $count ->
     [one] { $count } پیام بلاک‌شده
    *[other] { $count } پیام بلاک‌شده
 }
 hidden-hide = { $what } · پنهان کردن
 
-system-left = <b>{ $name }</b> خارج شد
-system-joined = <b>{ $name }</b> پیوست
-system-joined-via = <b>{ $name }</b> از طریق { $link } پیوست
-system-removed = <b>{ $name }</b> حذف شد
+system-left = <b>{ $name }</b> رفت
+system-joined = <b>{ $name }</b> آمد
+system-joined-via = <b>{ $name }</b> با { $link } آمد
+system-removed = <b>{ $name }</b> اخراج شد
 system-wallpaper-changed = { $count ->
-    [one] <b>{ $name }</b> تصویر زمینه را تغییر داد
-   *[other] <b>{ $name }</b> تصویر زمینه را { $count } بار تغییر داد
+    [one] <b>{ $name }</b> تصویر زمینه را عوض کرد
+   *[other] <b>{ $name }</b> { $count } بار تصویر زمینه را عوض کرد
 }
 system-wallpaper-removed = { $count ->
-    [one] <b>{ $name }</b> تصویر زمینه را حذف کرد
-   *[other] <b>{ $name }</b> تصویر زمینه را { $count } بار حذف کرد
+    [one] <b>{ $name }</b> تصویر زمینه را برداشت
+   *[other] <b>{ $name }</b> { $count } بار تصویر زمینه را برداشت
 }
 system-pins-modified = { $count ->
-    [one] <b>{ $name }</b> سنجاق‌ها را ویرایش کرد
-   *[other] <b>{ $name }</b> سنجاق‌ها را { $count } بار ویرایش کرد
+    [one] <b>{ $name }</b> سنجاق‌ها را تغییر داد
+   *[other] <b>{ $name }</b> { $count } بار سنجاق‌ها را تغییر داد
 }
-system-timer-set = <b>{ $name }</b> تایمر خودتخریبی را روی { $duration } تنظیم کرد
-system-timer-off = <b>{ $name }</b> تایمر خودتخریبی را خاموش کرد
-system-via-tip = پیوند دعوت { $name }
+system-hide-title = { $count ->
+    [one] این پیام سیستم پنهان شود؟
+   *[other] این { $count } پیام سیستم پنهان شوند؟
+}
+system-hide-text = { $count ->
+    [one] این پیام سیستم برای همه اعضای انجمن و برای همیشه پنهان می‌شود. این کار برگشت ندارد.
+   *[other] این پیام‌های سیستم برای همه اعضای انجمن و برای همیشه پنهان می‌شوند. این کار برگشت ندارد.
+}
+system-timer-set = <b>{ $name }</b> تایمر حذف خودکار را روی { $duration } گذاشت
+system-timer-off = <b>{ $name }</b> تایمر حذف خودکار را خاموش کرد
+system-via-tip = لینک دعوت { $name }
 
-compose-lock-blocked = برای ارسال پیام، بلاک را بردارید
+compose-lock-blocked = برای فرستادن پیام، از بلاک درش بیاورید
 compose-lock-dissolved = این انجمن منحل شده است.
-compose-lock-no-permission = شما اجازه ارسال پیام در این کانال را ندارید
-compose-lock-key-pending = کلید ارسال شما در اینجا در راه است
-compose-lock-timed-out = تا { $until } در محدودیت موقت هستید
+compose-lock-no-permission = نمی‌توانید در این کانال پیام بفرستید
+compose-lock-key-pending = کلید نوشتن شما در اینجا در راه است
+compose-lock-timed-out = تا { $until } تایم‌اوت دارید
 
-chat-end-blocked = بلاک‌شده: پیام جدیدی از او دریافت نخواهید کرد
-chat-end-dissolved = این انجمن توسط مالک منحل شد.
-chat-end-dissolved-named = { $name } توسط مالک منحل شد.
+chat-end-blocked = بلاک است: پیام جدیدی از این شخص نمی‌گیرید
+chat-end-dissolved = مالک، این انجمن را منحل کرد.
+chat-end-dissolved-named = مالک، { $name } را منحل کرد.
 
 wallpaper-remove-title = تصویر زمینه حذف شود؟
-wallpaper-remove-text = تصویر زمینه حذف می‌شود و به زمینه پیش‌فرض بازمی‌گردد. این تغییر با مخاطب شما و دستگاه‌های دیگرتان همگام می‌شود.
-wallpaper-uploading = در حال بارگذاری…
-wallpaper-uploading-percent = در حال بارگذاری… { $percent }٪
+wallpaper-remove-text = تصویر زمینه حذف می‌شود و پوسته پیش‌فرض برمی‌گردد. این تغییر برای مخاطبتان و بقیه دستگاه‌های خودتان هم اعمال می‌شود.
+wallpaper-uploading = در حال آپلود…
+wallpaper-uploading-percent = در حال آپلود… { $percent }٪
 
 block-user-title = بلاک کردن کاربر
-block-user-text = آیا مطمئن هستید که می‌خواهید این کاربر را بلاک کنید؟ دیگر پیام مستقیمی از او دریافت نخواهید کرد.
+block-user-text = این کاربر بلاک شود؟ دیگر پیام خصوصی از او نمی‌گیرید.
 
 chat-notify-failed = تنظیمات اعلان
 chat-mute-failed = بی‌صدا
 
 unread-jump-syncing = در حال همگام‌سازی…
 unread-jump-syncing-percent = در حال همگام‌سازی… { $percent }٪
-unread-jump-unreachable = دسترسی به اولین پیام نخوانده ممکن نشد.
+unread-jump-unreachable = اولین پیام نخوانده پیدا نشد.
 
 emoji-unavailable-title = ایموجی در دسترس نیست
-emoji-unavailable-text = بارگذاری این ایموجی ممکن نشد (ممکن است میزبان آفلاین باشد یا فایل حذف شده باشد).
-emoji-unavailable-why = بارگذاری این ایموجی ممکن نشد ({ $why }).
+emoji-unavailable-text = این ایموجی بار نشد (شاید سرورش آفلاین باشد یا فایلش حذف شده باشد).
+emoji-unavailable-why = این ایموجی بار نشد ({ $why }).
 
 block-user-done = کاربر بلاک شد
-unblock-user-done = بلاک کاربر برداشته شد
-unblock-user-title = برداشتن بلاک کاربر
-unblock-user-text = آیا مطمئن هستید که می‌خواهید بلاک { $name } را بردارید؟
-request-accept-failed = پذیرفتن ناموفق بود
+unblock-user-done = کاربر از بلاک درآمد
+unblock-user-title = لغو بلاک کاربر
+unblock-user-text = { $name } از بلاک دربیاید؟
+request-accept-failed = قبول نشد
 wallpaper-remove-failed = تصویر زمینه حذف نشد
+self-destruct-share-failed = تایمر حذف خودکار عوض نشد
+self-destruct-unshared = آخرین پیام { $name } قرار نیست پاک شود. شاید برنامه‌اش هنوز این تایمر را ندارد.
 wallpaper-processing = در حال پردازش تصویر...
-wallpaper-bad-image = استفاده از این تصویر ممکن نشد
-wallpaper-edit-mode = حالت ویرایش فعال است.
-wallpaper-static-title = فقط تصویر زمینه ثابت
-wallpaper-static-text = تصویر زمینه Vector متحرک نمی‌شود. اولین فریم تصویر شما به‌جای آن استفاده شد.
-wallpaper-hidden-title = تصویر زمینه پس‌زمینه
-wallpaper-hidden-text = تصویر زمینه شما تنظیم شده است. برای دیدن آن، <b>تنظیمات ← نمایش ← تصویر زمینه پس‌زمینه</b> را فعال کنید.
-wallpaper-not-sent = تصویر زمینه ارسال نشد
+wallpaper-bad-image = این تصویر قابل استفاده نیست
+wallpaper-edit-mode = حالت ویرایش روشن است.
+wallpaper-static-title = فقط تصویر ثابت
+wallpaper-static-text = تصویر زمینه در Vector حرکت نمی‌کند. فریم اول تصویرتان را به‌جایش گذاشتیم.
+wallpaper-hidden-title = تصویر زمینه چت
+wallpaper-hidden-text = تصویر زمینه گذاشته شد. برای دیدنش، <b>تنظیمات ← نمایش ← تصویر زمینه چت</b> را روشن کنید.
+wallpaper-not-sent = تصویر زمینه فرستاده نشد
 
 chat-notes = یادداشت‌ها
-chat-notes-subtitle = یادداشت‌های رمزگذاری‌شده برای خود
+chat-notes-subtitle = یادداشت‌های رمزگذاری‌شده برای خودتان
 chat-call = تماس
-chat-options = گزینه‌های گفتگو
-chat-menu-self-destruct = تایمر خودتخریبی
+chat-options = گزینه‌های چت
+chat-menu-self-destruct = تایمر حذف خودکار
 chat-menu-auto-translate = ترجمه خودکار
 chat-menu-edit-channel = ویرایش کانال
 chat-menu-wallpaper-change = تغییر تصویر زمینه
 chat-menu-wallpaper-remove = حذف تصویر زمینه
 
-self-destruct-permanent = دائمی
+self-destruct-permanent = همیشگی
 self-destruct-channel = تایمر کانال ({ $duration })
 self-destruct-years = { $count ->
     [one] { $count } سال
@@ -133,39 +143,39 @@ self-destruct-seconds = { $count ->
 chat-timeline = پیام‌ها
 day-divider = <b>{ $day }</b>، { $time }
 history-loading = در حال بارگذاری پیام‌های قدیمی‌تر…
-history-failed = بارگذاری پیام‌های قدیمی‌تر ممکن نشد
-history-retry = تلاش مجدد
+history-failed = پیام‌های قدیمی‌تر بار نشدند
+history-retry = دوباره
 chat-unread-divider = جدید
 chat-start-channel-title = به #{ $name } خوش آمدید
-chat-start-channel = اینجا آغاز کانال است.
-chat-start-channel-alone = اینجا آغاز کانال است، سلام کنید! 👋
-chat-start-limited = اینجا آغاز تاریخچه شماست.
-chat-start-notes = اینجا آغاز یادداشت‌های شماست.
-chat-start-dm = اینجا آغاز گفتگوی شماست.
-unread-jump-lots = تاریخچه نخوانده زیادی هست: بارگذاری ادامه یابد؟
+chat-start-channel = این کانال از اینجا شروع می‌شود.
+chat-start-channel-alone = این کانال از همین‌جا شروع می‌شود، سلام کنید! 👋
+chat-start-limited = پیام‌هایتان از اینجا شروع می‌شود.
+chat-start-notes = یادداشت‌هایتان از اینجا شروع می‌شود.
+chat-start-dm = گفتگوی شما از اینجا شروع می‌شود.
+unread-jump-lots = کلی پیام نخوانده هست: باز هم بار شود؟
 unread-jump-count = +{ NUMBER($count) } پیام جدید
 
 request-title = درخواست پیام
-request-load-pictures = برای بارگذاری رسانه و نمایه بپذیرید
-request-load = برای بارگذاری رسانه بپذیرید
-request-block = بلاک کردن
-request-accept = پذیرفتن
+request-load-pictures = برای دیدن عکس‌ها و پروفایل قبول کنید
+request-load = برای دیدن عکس‌ها قبول کنید
+request-block = بلاک
+request-accept = قبول
 emoji-why-cancelled = لغو شد
 emoji-why-not-found = پیدا نشد
 emoji-why-invalid = تصویر نامعتبر
 emoji-why-too-large = تصویر بیش از حد بزرگ است
-emoji-why-no-cache = پوشه حافظه نهان وجود ندارد
-emoji-why-bad-url = نشانی ایموجی نامعتبر است
-emoji-why-integrity = تصویر در بررسی یکپارچگی ناموفق بود
+emoji-why-no-cache = پوشه کش وجود ندارد
+emoji-why-bad-url = آدرس ایموجی نامعتبر است
+emoji-why-integrity = تصویر سالم نرسیده است
 wallpaper-blur = محو
 wallpaper-brightness = روشنایی
 
-react-by-1 = واکنش از { $a }
-react-by-2 = واکنش از { $a } و { $b }
-react-by-3 = واکنش از { $a }، { $b } و { $c }
+react-by-1 = واکنش { $a }
+react-by-2 = واکنش { $a } و { $b }
+react-by-3 = واکنش { $a }، { $b } و { $c }
 react-by-more = { $count ->
-    [one] واکنش از { $a }، { $b }، { $c } و { $count } نفر دیگر
-   *[other] واکنش از { $a }، { $b }، { $c } و { $count } نفر دیگر
+    [one] واکنش { $a }، { $b }، { $c } و { $count } نفر دیگر
+   *[other] واکنش { $a }، { $b }، { $c } و { $count } نفر دیگر
 }
 react-details = برای جزئیات راست‌کلیک کنید
 
@@ -175,4 +185,4 @@ jump-new = { $count ->
    *[other] { $count } پیام جدید
 }
 jump-new-many = +۹۹ پیام جدید
-share-choose-chat = گفتگویی را برای ارسال انتخاب کنید
+share-choose-chat = به کدام چت فرستاده شود؟

@@ -2,8 +2,8 @@
 tray-title = Vector
 tray-open = Fungua Vector
 tray-hide = Ficha Vector
-tray-quit = Funga Vector
+tray-quit = Zima Vector
 tray-unread = { $count ->
-    [one] Ujumbe { $count } ambao haujasomwa
-   *[other] Jumbe { $count } ambazo hazijasomwa
+    [one] Ujumbe { $count } haujasomwa
+   *[other] Jumbe { $count } hazijasomwa
 }

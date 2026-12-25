@@ -2,7 +2,7 @@
 
 route-connecting = Conectando
 route-blocked = Bloqueado
-route-off-i2p-only = Desactivado en Solo I2P
+route-off-i2p-only = Desactivado en modo Solo I2P
 route-unreachable = Inaccesible
 route-needs = Necesita { $network }
 route-badge-onion = Onion
@@ -17,8 +17,8 @@ route-no-443-onion = Este servidor no usa el puerto 443, así que no puede usar 
 route-no-443-i2p = Este servidor no usa el puerto 443, así que no puede usar una dirección I2P.
 route-no-443-saved = Este servidor no usa el puerto 443, así que esta dirección no se usa.
 route-built-in = Integrado en Vector.
-route-checked = Comprobada. Sirve { $host }.
-route-check-failed = Esta dirección no sirve { $host }. Vector no la usará.
+route-checked = Comprobada. Lleva a { $host }.
+route-check-failed = Esta dirección no lleva a { $host }. Vector no la usará.
 route-unchecked = Aún sin comprobar. Vector la comprueba cuando { $network } se conecta.
 route-save = Guardar
 route-remove = Quitar

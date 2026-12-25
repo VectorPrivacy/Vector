@@ -1,7 +1,7 @@
 ### ar: machine-drafted, awaiting review by native speakers.
 
-bot-failed = فشل هذا التفاعل
-bot-rate-limited = على مهلك: ضغطات كثيرة جدًا
+bot-failed = لم تنجح هذه العملية
+bot-rate-limited = على مهلك: ضغطت مرات كثيرة
 bot-gone = هذا الزر لم يعد موجودًا
 bot-only-you = أنت وحدك ترى هذا
 bot-dismiss = إخفاء الرسالة

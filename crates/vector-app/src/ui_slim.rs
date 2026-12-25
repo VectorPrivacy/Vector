@@ -146,6 +146,11 @@ impl Slim {
         }
     }
 
+    /// Nothing of the list shows beside an open chat, nor is on its way back in.
+    pub(super) fn chat_alone(&self) -> bool {
+        !self.drawer && !self.on_list && self.details.is_none() && !self.drawer_pull.pulling() && self.drawer_p.target() <= 0. && self.drawer_p.value() <= 0.
+    }
+
     /// The tabs on offer: communities live on the rail while it shows.
     fn rail_out(&self) -> bool {
         self.rail && !self.hidden
@@ -241,7 +246,6 @@ impl VectorApp {
         let Slim { rail_pull, rail_p, .. } = &mut self.slim;
         let p = rail_p.value();
         let grabs = x < RAIL_W * p || (p < 1. && x < 20.) || tab;
-        let was = rail_pull.pulling();
         match rail_pull.feed(e, |_| grabs.then(|| (rail_p.stop(), RAIL_W))) {
             Some(Step::Move(v)) => self.slim.rail_p.set(v),
             Some(Step::End(open)) if open != self.slim.rail => self.slim_set_rail(open, cx),
@@ -249,7 +253,12 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.rail_pull.pulling(), window, cx);
+        // The panes only shift, and reuse their drawing: a pull that starts or lets go changes
+        // no more of them than one under way.
+        if self.slim_on_list() {
+            window.rerender_soon(self.panes.drawer.entity_id());
+        }
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The drawer's pull: out from the channel, back from the drawer or its shade, either way
@@ -270,21 +279,26 @@ impl VectorApp {
         if !was && self.slim.drawer_pull.pulling() {
             // What floats over the conversation goes as the drawer starts over it, and the
             // keyboard belongs to the conversation going under.
-            window.blur(cx);
-            self.menu = None;
-            self.picker = None;
-            self.attach = None;
+            window.move_focus(None, cx);
+            let floated = self.menu.take().is_some() | self.picker.take().is_some() | self.attach.take().is_some();
+            if floated {
+                cx.notify();
+            }
         }
         match step {
             Some(Step::Move(v)) => self.slim.drawer_p.set(v),
             Some(Step::End(open)) => {
                 self.slim.drawer = open;
                 self.slim.drawer_p.go(if open { 1. } else { 0. });
+                // Its toolbar goes before the list covers it.
+                if open && self.hovered.is_some() {
+                    cx.notify();
+                }
             }
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.drawer_pull.pulling(), window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The details slide away to the right, then close.
@@ -300,7 +314,6 @@ impl VectorApp {
         let width = f32::from(window.viewport_size().width);
         let e = &*pull::logical(e, window);
         let Slim { sheet_pull, sheet_p, .. } = &mut self.slim;
-        let was = sheet_pull.pulling();
         match sheet_pull.feed(e, |dx| pull::takes(sheet_p, dx).then(|| (sheet_p.stop(), width))) {
             Some(Step::Move(v)) => self.slim.sheet_p.set(v),
             Some(Step::End(gone)) => {
@@ -310,13 +323,12 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.sheet_pull.pulling(), window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
-    /// A pull under way (`moves`) only shifts the panes, which reuse their drawing; one that
-    /// starts or lets go changes what they show.
-    fn pulled(moves: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if moves { window.rerender_soon(cx.entity_id()) } else { cx.notify() }
+    /// Whether the resting list is on screen, drawn by the drawer's pane.
+    pub(super) fn slim_on_list(&self) -> bool {
+        self.is_slim && self.slim.on_list
     }
 
     fn drawer_listener(cx: &mut Context<Self>) -> impl Fn(&gpui::ScrollEvent, &mut Window, &mut gpui::App) + 'static {
@@ -474,9 +486,19 @@ impl VectorApp {
             let p = self.slim.drawer_p.get(window);
             // A flat chat's drawer all the way out is the list it left for.
             if flat && drawer && p >= 1. && !pulling {
+                if self.community.is_some() {
+                    // What slid out was the community's own.
+                    window.rerender(self.panes.drawer.entity_id());
+                    window.rerender(self.panes.side.entity_id());
+                }
                 self.slim_leave_chat();
+                // The list that slid out stays as it is.
+                self.drawn_shape = self.shape();
                 return self.slim_main(store, on_community, window, cx);
             }
+            // A message's toolbar floats over whatever slides across it: it goes first.
+            let leaving = flat && drawer;
+            let toolbar = leaving && self.hovered.take().is_some() && !cfg!(target_os = "android");
             let entrance = self.chat_in.shown(0.28, window);
             // Under a drawer, the drawer's slide is the chat's entrance.
             let t = if p > 0. || drawer { 1. } else { kit::bezier(0.22, 1., 0.36, 1.)(entrance) };
@@ -499,7 +521,7 @@ impl VectorApp {
                         app.drawer_scroll(e, true, window, cx)
                     }
                 }))
-                .child(self.chat_cached_as(id, t < 1., cx))
+                .child(self.chat_cached_as(id, t < 1., leaving && !toolbar, cx))
                 .child(
                     // .nav-back-btn
                     div()
@@ -563,27 +585,9 @@ impl VectorApp {
             // only the drawer moves. A flat chat's is the whole list, the tab bar rising with
             // it on the way to leave.
             let span = width - if flat { 0. } else { DRAWER_PEEK };
-            let on = on_community.clone();
-            let col = crate::pane::sliding(
-                &self.panes.drawer,
-                gpui::StyleRefinement::default().size_full(),
-                move |app, window, cx| {
-                    let store = app.store.clone();
-                    let store = store.borrow();
-                    let header = app.slim_header(&store, window, cx);
-                    let body = app.slim_body(&store, span, &on, window, cx);
-                    div()
-                        .size_full()
-                        .flex()
-                        .flex_col()
-                        .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
-                        .child(header)
-                        .child(body)
-                        .into_any_element()
-                },
-                cx,
-            );
-            // A flat chat's drawer is the list, the tab bar rising with it on the way to leave.
+            // The list a chat was opened from slides away as it was left.
+            let col = self.drawer_cached(flat && !drawer && !pulling, span, flat, on_community, cx);
+            // A flat chat's drawer is the list, the tab bar rising and sinking with it.
             let col = div()
                 .flex_1()
                 .min_h_0()
@@ -592,7 +596,7 @@ impl VectorApp {
                 .flex_col()
                 .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
                 .child(div().flex_1().min_h_0().w_full().flex().child(col))
-                .when(flat && drawer, |d| {
+                .when(flat, |d| {
                     d.child(div().flex_shrink_0().relative().top(px(snap(NAV_H * (1. - p)))).child(self.slim_navbar(store, cx)))
                 });
             let left = snap((p - 1.) * (span + DRAWER_SHADOW));
@@ -649,18 +653,11 @@ impl VectorApp {
                 .into_any_element();
         }
         self.slim.on_list = true;
-        let header = self.slim_header(store, window, cx);
-        let body = self.slim_body(store, width, on_community, window, cx);
-        let col = div()
-            .flex_1()
-            .min_h_0()
-            .w_full()
-            .flex()
-            .flex_col()
-            .bg(c(if drawer { 0x0b0b0b } else { 0x050505 }))
-            .child(header)
-            .child(body);
+        let col = div().flex_1().min_h_0().w_full().flex();
         if drawer {
+            let header = self.slim_header(store, window, cx);
+            let body = self.slim_body(store, width, on_community, window, cx);
+            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).child(body);
             let key = self.community.as_ref().map(|v| v.id.clone()).unwrap_or_default();
             col.with_animation(
                 SharedString::from(format!("slim-drawer-in-{key}")),
@@ -674,6 +671,9 @@ impl VectorApp {
             .into_any_element()
         } else {
             let (fade, rise) = self.intro_ease();
+            // Through the drawer's pane, so a chat opened over the list or left for it repeats
+            // the list's drawing.
+            let col = col.child(self.drawer_cached(false, width, true, on_community, cx));
             div()
                 .flex_1()
                 .min_h_0()
@@ -685,6 +685,38 @@ impl VectorApp {
                 .child(div().flex_shrink_0().opacity(fade).child(self.slim_navbar(store, cx)))
                 .into_any_element()
         }
+    }
+
+    /// The list beneath its header, in the pane that slides it.
+    fn drawer_cached(
+        &mut self,
+        still: bool,
+        width: f32,
+        flat: bool,
+        on_community: &crate::community::OnAct,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let on = on_community.clone();
+        crate::pane::sliding(
+            &self.panes.drawer,
+            still,
+            gpui::StyleRefinement::default().size_full(),
+            move |app, window, cx| {
+                let store = app.store.clone();
+                let store = store.borrow();
+                let header = app.slim_header(&store, window, cx);
+                let body = app.slim_body(&store, width, &on, window, cx);
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
+                    .child(header)
+                    .child(body)
+                    .into_any_element()
+            },
+            cx,
+        )
     }
 
     /// `.cc-header`: your account, search, the scanner and the New menu. Searching, the field
@@ -1868,6 +1900,7 @@ fn slim_list_row(item: &Item, store: &Store, view: &gpui::WeakEntity<VectorApp>)
             let id: SharedString = chat.id.clone().into();
             let (open_view, menu_view, menu_id) = (view.clone(), view.clone(), id.to_string());
             slim_row(store, chat)
+                .on_press(super::pressed(view, &id))
                 .on_click(move |_, window, cx| {
                     let id = id.clone();
                     open_view

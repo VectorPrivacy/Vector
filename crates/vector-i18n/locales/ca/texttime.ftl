@@ -43,6 +43,10 @@ time-ago-days = { $count ->
     [one] fa { $count } dia
    *[other] fa { $count } dies
 }
+time-ago-weeks = { $count ->
+    [one] fa { $count } setmana
+   *[other] fa { $count } setmanes
+}
 time-ago-months = { $count ->
     [one] fa { $count } mes
    *[other] fa { $count } mesos

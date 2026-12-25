@@ -226,22 +226,22 @@ pub const DE: Strings = Strings {
     name: "Deutsch",
     setup: "Vector Setup",
     welcome: "Willkommen bei Vector",
-    sub: "Eine neue Ära des Messagings, mit ",
+    sub: "Eine neue Ära für Messenger: ",
     motto: "Privatsphäre aus Prinzip",
     sub_end: ".",
-    f1: "Privat ab Werk",
-    f1s: "Ende-zu-Ende-verschlüsselt, jede Nachricht, jeder Anruf.",
-    f2: "Keine Telefonnummer nötig",
-    f2s: "In Sekunden starten. Ohne Nummer, ohne E-Mail.",
+    f1: "Von Haus aus privat",
+    f1s: "Jede Nachricht und jeder Anruf ist Ende-zu-Ende-verschlüsselt.",
+    f2: "Ohne Telefonnummer",
+    f2s: "In Sekunden startklar. Keine Nummer, keine E-Mail.",
     f3: "Gemeinsam spielen",
     f3s: "Spiele, Anrufe und Communitys an einem Ort.",
-    per_user: "Nur für dich installiert. Kein Admin-Passwort nötig.",
+    per_user: "Wird nur für dich installiert. Kein Admin-Passwort nötig.",
     folder: "Installieren nach",
     choose_folder: "Wähle, wo Vector installiert wird",
     space: "Braucht etwa {} MB",
     customise: "Anpassen",
     hide: "Optionen ausblenden",
-    desktop: "Verknüpfung auf dem Desktop",
+    desktop: "Desktop-Verknüpfung",
     startup: "Vector beim Start des PCs öffnen",
     install: "Installieren",
 
@@ -254,7 +254,7 @@ pub const DE: Strings = Strings {
     step_close: "Vector wird geschlossen",
     step_copy: "Vector wird kopiert",
     step_shortcuts: "Verknüpfungen werden angelegt",
-    step_links: "Vector-Links öffnen sich hier",
+    step_links: "Vector-Links werden eingerichtet",
     step_notify: "Benachrichtigungen werden eingerichtet",
     step_images: "Gespeicherte Bilder werden gelöscht",
     step_unlink: "Verknüpfungen und Links werden entfernt",
@@ -263,52 +263,52 @@ pub const DE: Strings = Strings {
     verified: "Geprüft: Dieser Installer ist echt und unverändert",
     tip_kicker: "GUT ZU WISSEN",
     tips: [
-        ("Spielen, wo du willst", "Mehrspieler-Spiele leben direkt in deinen Chats. Starte eins und deine Freunde steigen sofort ein."),
-        ("Hol deine Leute dazu", "Teile deinen Vector-Link und Freunde können dir sofort schreiben."),
+        ("Spielen, wo du gerade bist", "Mehrspieler-Spiele laufen direkt in deinen Chats. Starte eins, und deine Freunde sind sofort dabei."),
+        ("Hol deine Leute dazu", "Teile deinen Vector-Link, und deine Freunde können dir sofort schreiben."),
         ("Auch Anrufe sind privat", "Sprach- und Videoanrufe sind genauso geschützt wie deine Nachrichten."),
-        ("Mach es zu deinem", "Designs, Hintergründe und Benachrichtigungstöne findest du in den Einstellungen."),
-        ("Sichere dein Konto", "Speichere deinen Wiederherstellungsschlüssel in den Einstellungen, damit du immer wieder reinkommst."),
+        ("Ganz nach deinem Geschmack", "Designs, Hintergrundbilder und Benachrichtigungstöne findest du in den Einstellungen."),
+        ("Sichere dein Konto", "Sichere deine Wiederherstellungsphrase in den Einstellungen, dann kommst du immer wieder rein."),
     ],
     tip_prev: "Vorheriger Tipp",
     tip_next: "Nächster Tipp",
 
     done: "Vector ist bereit",
-    updated: "Vector ist aktuell",
-    repaired: "Vector ist repariert",
+    updated: "Vector ist auf dem neuesten Stand",
+    repaired: "Vector läuft wieder",
     removed: "Vector wurde entfernt",
     done_sub: "Alles erledigt.",
     removed_keep: "Deine Chats bleiben auf diesem PC, falls du zurückkommst.",
     removed_wipe: "Von Vector ist nichts mehr auf diesem PC.",
     first_steps: "DEINE ERSTE MINUTE",
-    s1: "Erstelle dein Konto mit Benutzernamen und Avatar.",
+    s1: "Erstelle dein Konto mit Benutzername und Profilbild.",
     s2: "Für mehr Privatsphäre: Lege eine PIN oder ein Passwort fest, damit nur du Vector öffnen kannst.",
-    s3: "Füge einen Freund hinzu oder tritt einer Community bei und leg los.",
+    s3: "Füge Freunde hinzu oder tritt einer Community bei, und schon kann’s losgehen.",
     launch: "Vector jetzt öffnen",
     finish: "Fertig",
     open: "Vector öffnen",
     close: "Schließen",
 
-    found: "Vector ist bereits installiert",
-    found_newer: "Eine neuere Version von Vector ist installiert",
+    found: "Vector ist schon installiert",
+    found_newer: "Eine neuere Version von Vector ist schon installiert",
     found_sub: "Du hast Version {}",
     update: "Aktualisieren",
     update_sub: "Auf die neueste Version aktualisieren.",
     repair: "Reparieren",
-    repair_sub: "Repariert Vector, wenn es nicht startet oder etwas fehlt.",
+    repair_sub: "Falls Vector nicht startet oder etwas fehlt.",
     uninstall: "Deinstallieren",
     uninstall_sub: "Vector von diesem PC entfernen.",
 
     repair_title: "Vector reparieren",
-    repair_intro: "Repariert alles, was kaputt ist oder fehlt.",
+    repair_intro: "Bringt alles in Ordnung, was kaputt ist oder fehlt.",
     repair_go: "Reparieren",
     fixes: [
         ("Die Vector-App", "Wird ersetzt, wenn sie fehlt oder beschädigt ist."),
-        ("Verknüpfungen", "Startmenü- und Desktop-Verknüpfungen kommen zurück."),
-        ("Vector-Links", "Einladungs- und Profillinks öffnen wieder Vector."),
-        ("Benachrichtigungen", "Neue Nachrichten erscheinen wieder, und du kannst direkt antworten."),
+        ("Verknüpfungen", "Vector ist wieder im Startmenü und auf dem Desktop."),
+        ("Vector-Links", "Einladungs- und Profillinks öffnen sich wieder in Vector."),
+        ("Benachrichtigungen", "Neue Nachrichten werden wieder angezeigt, und du kannst direkt darauf antworten."),
     ],
     reset_caches: "Auch gespeicherte Bilder löschen",
-    reset_sub: "Schafft Platz. Bilder laden neu, wenn du sie brauchst.",
+    reset_sub: "Schafft Platz. Bei Bedarf werden die Bilder neu heruntergeladen.",
     back: "Zurück",
 
     uninstall_title: "Vector deinstallieren",
@@ -318,18 +318,18 @@ pub const DE: Strings = Strings {
     keep_sub_sized: "Dein Chatverlauf bleibt auf diesem PC ({}), falls du Vector wieder installierst.",
     wipe_data: "Alles löschen",
     wipe_sub: "Chats, Fotos und Konten werden von diesem PC entfernt.",
-    wipe_warn: "Stell sicher, dass du deinen Wiederherstellungsschlüssel gespeichert hast. Ohne ihn kann niemand hier gelöschte Konten zurückholen.",
+    wipe_warn: "Sichere vorher unbedingt deine Wiederherstellungsphrase. Ohne sie kann niemand ein hier gelöschtes Konto zurückholen.",
 
     running_title: "Vector ist geöffnet",
-    running_sub: "Vector muss zuerst geschlossen werden. Deine Chats sind gespeichert.",
+    running_sub: "Vector muss dafür erst geschlossen werden. Deine Chats sind gespeichert.",
     running_go: "Vector schließen und fortfahren",
     cancel: "Abbrechen",
 
-    failed: "Etwas ist schiefgelaufen",
-    failed_sub: "Versuch es noch einmal, und sag uns Bescheid, wenn es wieder passiert.",
+    failed: "Da ist etwas schiefgelaufen",
+    failed_sub: "Versuche es noch einmal. Klappt es immer wieder nicht, sag uns Bescheid.",
     retry: "Erneut versuchen",
     tampered: "Dieser Installer wurde verändert",
-    tampered_sub: "Er stimmt nicht mit unserem überein und wird deshalb nicht installiert. Lade Vector neu von vectorapp.io.",
+    tampered_sub: "Er ist nicht mehr das Original von uns, deshalb wird nichts installiert. Lade Vector noch einmal von vectorapp.io herunter.",
     download: "Zu vectorapp.io",
     unpacking: "Vector wird entpackt…",
     opening: "Setup wird geöffnet…",
@@ -342,13 +342,13 @@ pub const ES: Strings = Strings {
     setup: "Instalador de Vector",
     welcome: "Te damos la bienvenida a Vector",
     sub: "Una nueva era de la mensajería, con ",
-    motto: "Privacidad por principio",
+    motto: "la privacidad por principio",
     sub_end: ".",
     f1: "Privado por defecto",
-    f1s: "Cifrado de extremo a extremo, cada mensaje, cada llamada.",
+    f1s: "Cada mensaje y cada llamada, cifrados de extremo a extremo.",
     f2: "Sin número de teléfono",
-    f2s: "Empieza en segundos. Sin número ni correo.",
-    f3: "Jugad juntos",
+    f2s: "Empieza en segundos, sin dar tu número ni tu correo.",
+    f3: "Juega con los tuyos",
     f3s: "Juegos, llamadas y comunidades en un solo sitio.",
     per_user: "Se instala solo para ti. Sin contraseña de administrador.",
     folder: "Instalar en",
@@ -363,7 +363,7 @@ pub const ES: Strings = Strings {
     installing: "Instalando Vector",
     updating: "Actualizando Vector",
     repairing: "Reparando Vector",
-    removing: "Quitando Vector",
+    removing: "Desinstalando Vector",
     of_size: "{} MB de {} MB",
     step_verify: "Comprobando que el instalador es auténtico",
     step_close: "Cerrando Vector",
@@ -376,9 +376,9 @@ pub const ES: Strings = Strings {
     step_remove_app: "Quitando la app",
     step_remove_data: "Borrando tus chats de este PC",
     verified: "Comprobado: este instalador es auténtico y está intacto",
-    tip_kicker: "BUENO SABERLO",
+    tip_kicker: "BUENO ES SABERLO",
     tips: [
-        ("Juega donde quieras", "Los juegos multijugador viven en tus chats. Empieza uno y tus amigos se unen al momento."),
+        ("Juega donde quieras", "Los juegos multijugador están en tus propios chats. Empieza uno y tus amigos se unen al momento."),
         ("Trae a tu gente", "Comparte tu enlace de Vector y tus amigos podrán escribirte al instante."),
         ("Las llamadas también son privadas", "Las llamadas de voz y vídeo están tan protegidas como tus mensajes."),
         ("Hazlo tuyo", "Temas, fondos y sonidos de notificación están en Ajustes."),
@@ -389,8 +389,8 @@ pub const ES: Strings = Strings {
 
     done: "Vector está listo",
     updated: "Vector está al día",
-    repaired: "Vector está arreglado",
-    removed: "Vector se ha quitado",
+    repaired: "Vector está reparado",
+    removed: "Vector se ha desinstalado",
     done_sub: "Todo listo.",
     removed_keep: "Tus chats siguen en este PC por si vuelves.",
     removed_wipe: "No queda nada de Vector en este PC.",
@@ -411,10 +411,10 @@ pub const ES: Strings = Strings {
     repair: "Reparar",
     repair_sub: "Arregla Vector si no se abre o falta algo.",
     uninstall: "Desinstalar",
-    uninstall_sub: "Quita Vector de este PC.",
+    uninstall_sub: "Elimina Vector de este PC.",
 
     repair_title: "Reparar Vector",
-    repair_intro: "Arregla todo lo que esté roto o falte.",
+    repair_intro: "Arregla lo que esté dañado o falte.",
     repair_go: "Reparar",
     fixes: [
         ("La app de Vector", "Se reemplaza si falta o está dañada."),
@@ -457,16 +457,27 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("en", &EN),
     ("de", &DE),
     ("es", &ES),
+    ("af", &crate::langs::af::S),
     ("ar", &crate::langs::ar::S),
+    ("az", &crate::langs::az::S),
+    ("be", &crate::langs::be::S),
     ("bg", &crate::langs::bg::S),
     ("bn", &crate::langs::bn::S),
+    ("bs", &crate::langs::bs::S),
     ("ca", &crate::langs::ca::S),
     ("cs", &crate::langs::cs::S),
+    ("cy", &crate::langs::cy::S),
     ("da", &crate::langs::da::S),
     ("el", &crate::langs::el::S),
+    ("eo", &crate::langs::eo::S),
+    ("es-419", &crate::langs::es_419::S),
+    ("et", &crate::langs::et::S),
+    ("eu", &crate::langs::eu::S),
     ("fa", &crate::langs::fa::S),
     ("fi", &crate::langs::fi::S),
     ("fr", &crate::langs::fr::S),
+    ("fr-CA", &crate::langs::fr_ca::S),
+    ("gl", &crate::langs::gl::S),
     ("gu", &crate::langs::gu::S),
     ("ha", &crate::langs::ha::S),
     ("he", &crate::langs::he::S),
@@ -474,25 +485,34 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("hr", &crate::langs::hr::S),
     ("hu", &crate::langs::hu::S),
     ("id", &crate::langs::id::S),
+    ("is", &crate::langs::is::S),
     ("it", &crate::langs::it::S),
     ("ja", &crate::langs::ja::S),
     ("jv", &crate::langs::jv::S),
     ("kn", &crate::langs::kn::S),
     ("ko", &crate::langs::ko::S),
+    ("lt", &crate::langs::lt::S),
+    ("lv", &crate::langs::lv::S),
+    ("mk", &crate::langs::mk::S),
     ("ml", &crate::langs::ml::S),
     ("mr", &crate::langs::mr::S),
     ("ms", &crate::langs::ms::S),
     ("my", &crate::langs::my::S),
     ("nb", &crate::langs::nb::S),
+    ("ne", &crate::langs::ne::S),
     ("nl", &crate::langs::nl::S),
+    ("nn", &crate::langs::nn::S),
     ("pa", &crate::langs::pa::S),
     ("pl", &crate::langs::pl::S),
-    ("pt-BR", &crate::langs::pt_br::S),
     ("pt", &crate::langs::pt::S),
+    ("pt-BR", &crate::langs::pt_br::S),
     ("ro", &crate::langs::ro::S),
     ("ru", &crate::langs::ru::S),
     ("sk", &crate::langs::sk::S),
+    ("sl", &crate::langs::sl::S),
+    ("sq", &crate::langs::sq::S),
     ("sr", &crate::langs::sr::S),
+    ("sr-Latn", &crate::langs::sr_latn::S),
     ("sv", &crate::langs::sv::S),
     ("sw", &crate::langs::sw::S),
     ("ta", &crate::langs::ta::S),
@@ -512,7 +532,7 @@ pub fn for_locale(tag: &str) -> usize {
     let tag = tag.replace('_', "-").to_ascii_lowercase();
     let mut parts = tag.split('-');
     let primary = match parts.next().unwrap_or("") {
-        "no" | "nn" => "nb",
+        "no" => "nb",
         "iw" => "he",
         "fil" => "tl",
         p => p,
@@ -522,6 +542,9 @@ pub fn for_locale(tag: &str) -> usize {
         "zh" if rest.iter().any(|p| matches!(*p, "hant" | "tw" | "hk" | "mo")) => "zh-Hant",
         "zh" => "zh-Hans",
         "pt" if rest.first() == Some(&"br") => "pt-BR",
+        "es" if rest.iter().any(|p| !matches!(*p, "es" | "ea" | "ic" | "gq" | "ph" | "latn")) => "es-419",
+        "fr" if rest.contains(&"ca") => "fr-CA",
+        "sr" if rest.contains(&"latn") => "sr-Latn",
         p => p,
     };
     ALL.iter().position(|(code, _)| code.eq_ignore_ascii_case(want)).unwrap_or(0)
@@ -532,11 +555,13 @@ pub fn is_rtl(code: &str) -> bool {
     matches!(code, "ar" | "fa" | "he" | "ur")
 }
 
-/// Digits in the language's own script: Arabic-Indic for Arabic, Persian ones for Persian and Urdu.
+/// Digits in the language's own script: Arabic-Indic for Arabic, Persian ones for Persian and Urdu,
+/// Devanagari for Nepali.
 pub fn native_digits(code: &str, text: String) -> String {
     let zero = match code {
         "ar" => '\u{660}',
         "fa" | "ur" => '\u{6f0}',
+        "ne" => '\u{966}',
         _ => return text,
     };
     text.chars().map(|ch| ch.to_digit(10).and_then(|d| char::from_u32(zero as u32 + d)).unwrap_or(ch)).collect()
@@ -563,7 +588,12 @@ mod tests {
     #[test]
     fn locales_pick_their_language() {
         assert_eq!(ALL[for_locale("de-AT")].0, "de");
-        assert_eq!(ALL[for_locale("es_419")].0, "es");
+        assert_eq!(ALL[for_locale("es_419")].0, "es-419");
+        assert_eq!(ALL[for_locale("es-MX")].0, "es-419");
+        assert_eq!(ALL[for_locale("es-ES")].0, "es");
+        assert_eq!(ALL[for_locale("es")].0, "es");
+        assert_eq!(ALL[for_locale("fr_CA")].0, "fr-CA");
+        assert_eq!(ALL[for_locale("fr-BE")].0, "fr");
         assert_eq!(ALL[for_locale("en-US")].0, "en");
         assert_eq!(ALL[for_locale("xx")].0, "en");
         assert_eq!(ALL[for_locale("pt-BR")].0, "pt-BR");
@@ -571,6 +601,9 @@ mod tests {
         assert_eq!(ALL[for_locale("zh-TW")].0, "zh-Hant");
         assert_eq!(ALL[for_locale("zh-CN")].0, "zh-Hans");
         assert_eq!(ALL[for_locale("no")].0, "nb");
+        assert_eq!(ALL[for_locale("nn-NO")].0, "nn");
+        assert_eq!(ALL[for_locale("sr-Latn-RS")].0, "sr-Latn");
+        assert_eq!(ALL[for_locale("sr-RS")].0, "sr");
     }
 
     #[test]

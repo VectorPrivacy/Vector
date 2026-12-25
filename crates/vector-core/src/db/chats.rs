@@ -213,7 +213,7 @@ pub fn read_markers() -> Result<Vec<(String, u64)>, String> {
     let mut stmt = conn
         .prepare(
             "SELECT c.chat_identifier, e.created_at FROM chats c \
-             JOIN events e ON e.id = c.last_read AND e.chat_id = c.id WHERE c.last_read != ''",
+             JOIN events e ON e.id = pack(c.last_read) AND e.chat_id = c.id WHERE c.last_read != ''",
         )
         .map_err(|e| format!("read_markers: {e}"))?;
     let rows = stmt

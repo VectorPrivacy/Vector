@@ -21,7 +21,7 @@ search-close = Fermer la recherche
 search-opt-from = D’une personne
 search-opt-mentions = Mentionne une personne
 search-opt-has = Contient un lien, une image, une vidéo, un audio ou un fichier
-search-opt-in = Dans une discussion ou un canal
+search-opt-in = Dans une discussion ou un salon
 search-opt-before = Avant une date
 search-opt-after = Après une date
 search-opt-during = À une date
@@ -49,7 +49,7 @@ search-filter-date = Date
 
 search-recent-chats = Discussions récentes
 search-recent-people = Personnes
-search-all-channels = Tous les canaux
+search-all-channels = Tous les salons
 search-pick-dates = Choisir des dates sur un calendrier
 
 search-places = Discussions

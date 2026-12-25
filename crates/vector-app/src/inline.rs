@@ -1877,7 +1877,7 @@ fn take_selection(key: crate::select::Key, body: Hitbox, window: &mut Window) {
             cx.notify(view);
         }
     });
-    window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+    window.on_hover_change(move |e, phase, window, cx| {
         if phase.bubble() && crate::select::dragging() {
             if e.pressed_button != Some(MouseButton::Left) {
                 crate::select::release();

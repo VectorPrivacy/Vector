@@ -7,57 +7,57 @@ community-show-banner = بینر دکھائیں
 ## The community's menu
 
 community-invite = لوگوں کو مدعو کریں
-community-nickname = عرف بدلیں
+community-nickname = نک نیم بدلیں
 community-settings = کمیونٹی کی ترتیبات
 community-moderation = ماڈریشن
 # Beside Moderation during a raid. $count is how many members are flagged.
-community-flagged = { $count } نشان زد
+community-flagged = { $count } مشکوک
 community-delete = کمیونٹی حذف کریں
 community-leave = کمیونٹی چھوڑیں
 
 ## A channel's or category's menu
 
 channel-menu-delete = چینل حذف کریں
-channel-menu-edit-category = زمرہ ترمیم کریں
+channel-menu-edit-category = زمرے میں ترمیم کریں
 channel-menu-delete-category = زمرہ حذف کریں
 
 ## Leaving or deleting a community
 
 community-delete-title = یہ کمیونٹی حذف کریں؟
 # <b> is bold, <br> a line break. $name is the community's name.
-community-delete-text = یہ "<b>{ $name }</b>" کو آپ سمیت سب کے لیے ہمیشہ کے لیے ختم کر دے گا۔ کوئی نیا پیغام نہیں بھیجا جا سکے گا اور کوئی دوبارہ شامل نہیں ہو سکے گا۔ لوگ اب بھی اپنے پرانے پیغامات حذف کر سکتے ہیں۔ یہ واپس نہیں ہو سکتا۔<br><br>تصدیق کے لیے کمیونٹی کا نام لکھیں:
+community-delete-text = اس سے ”<b>{ $name }</b>“ آپ سمیت سب کے لیے ہمیشہ کے لیے ختم ہو جائے گی۔ کوئی نیا پیغام نہیں بھیج سکے گا اور نہ کوئی واپس آ سکے گا۔ لوگ اپنے پرانے پیغامات پھر بھی حذف کر سکیں گے۔ یہ واپس نہیں ہو سکتا۔<br><br>تصدیق کے لیے کمیونٹی کا نام لکھیں:
 # <b> is bold. $name is the community's name.
-community-leave-text = "<b>{ $name }</b>" چھوڑیں؟ دوبارہ شامل ہونے کے لیے آپ کو نئی دعوت چاہیے ہوگی۔
+community-leave-text = ”<b>{ $name }</b>“ چھوڑیں؟ واپس آنے کے لیے نئی دعوت چاہیے ہوگی۔
 
 ## A member posting without a membership on record, on clicking their mark
 
-community-departed-title = رخصت شدہ رکن
-community-departed-text = وہ چھوڑ گئے یا نکالے گئے تھے، پھر بھی پوسٹ کر رہے ہیں۔ یہ مشکوک ہو سکتا ہے، ان پر نظر رکھیں۔
-community-unannounced-title = غیر اعلان شدہ رکن
-community-unannounced-text = وہ شمولیت کا کوئی ایونٹ شائع کیے بغیر شامل ہوئے اور پوسٹ کر رہے ہیں۔ یہ مشکوک ہو سکتا ہے، ان پر نظر رکھیں۔
+community-departed-title = جا چکا رکن
+community-departed-text = یہ جا چکے ہیں یا نکالے گئے تھے، مگر اب بھی لکھ رہے ہیں۔ یہ مشکوک ہو سکتا ہے، نظر رکھیں۔
+community-unannounced-title = چپکے سے آیا رکن
+community-unannounced-text = یہ لکھ رہے ہیں مگر ان کے شامل ہونے کی کوئی اطلاع نہیں آئی۔ یہ مشکوک ہو سکتا ہے، نظر رکھیں۔
 
 # A private channel whose name this device can't read.
 community-private-channel = نجی چینل
 # The community name field's and description field's placeholders.
 community-name-placeholder = کمیونٹی کا نام
-community-description-placeholder = لوگوں کو بتائیں کہ سب کو یہاں کیا لایا ہے
+community-description-placeholder = لوگوں کو بتائیں کہ یہاں کس لیے جمع ہیں
 
 ## Setting a nickname in a community
 
-community-nickname-title = عرف بدلیں
+community-nickname-title = نک نیم بدلیں
 # $name is the member's name.
-community-nickname-title-other = { $name } کا عرف بدلیں
-community-nickname-placeholder = عرف
-community-nickname-text-mine = اس کمیونٹی میں سب اسے دیکھتے ہیں۔ اپنے نام سے پہچانے جانے کے لیے خالی چھوڑیں۔
-community-nickname-text-theirs = اس کمیونٹی میں سب اسے دیکھتے ہیں۔ ان کے اپنے نام سے پہچانے جانے کے لیے خالی چھوڑیں۔
-community-nickname-failed = عرف سیٹ نہیں ہو سکا
+community-nickname-title-other = { $name } کا نک نیم بدلیں
+community-nickname-placeholder = نک نیم
+community-nickname-text-mine = یہ کمیونٹی میں سب کو نظر آتا ہے۔ اپنا اصل نام رکھنا ہو تو خالی چھوڑ دیں۔
+community-nickname-text-theirs = یہ کمیونٹی میں سب کو نظر آتا ہے۔ ان کا اصل نام رکھنا ہو تو خالی چھوڑ دیں۔
+community-nickname-failed = نک نیم نہیں لگ سکا
 
 ## Joining
 
-community-invalid-invite = غلط دعوت
-community-invalid-invite-text = یہ دعوتی لنک لوڈ نہیں ہو سکا۔
+community-invalid-invite = دعوت کام نہیں کر رہی
+community-invalid-invite-text = یہ دعوتی لنک نہیں کھل سکا۔
 # $error is why, as the relays gave it.
-community-invalid-invite-why = یہ دعوتی لنک لوڈ نہیں ہو سکا۔
+community-invalid-invite-why = یہ دعوتی لنک نہیں کھل سکا۔
 
     { $error }
 community-invite-loading = کمیونٹی کی دعوت لوڈ ہو رہی ہے…
@@ -67,18 +67,18 @@ community-join-title = { $name } میں شامل ہوں؟
 community-join-text = آپ کو { $name } میں شامل ہونے کی دعوت دی گئی ہے۔
 # $name is the community's name.
 community-joining = { $name } میں شامل ہو رہے ہیں…
-community-join-failed = شامل ہونے میں ناکامی
+community-join-failed = شامل نہیں ہو سکے
 community-join-refused = شامل نہیں ہو سکے
-community-removed-by-admin = آپ کو ایک ایڈمن نے اس کمیونٹی سے نکال دیا
-community-move-failed = منتقل نہیں ہو سکا
+community-removed-by-admin = ایک ایڈمن نے آپ کو اس کمیونٹی سے نکال دیا
+community-move-failed = جگہ نہیں بدلی جا سکی
 
 ## Opening a go link
 
-go-broken = وہ لنک ٹوٹا ہوا ہے
+go-broken = لنک کام نہیں کر رہا
 go-not-member = آپ اس کمیونٹی میں نہیں ہیں
-go-channel-unavailable = وہ چینل آپ کے لیے دستیاب نہیں
+go-channel-unavailable = وہ چینل آپ کے لیے نہیں ہے
 go-message-deleted = وہ پیغام حذف کر دیا گیا
-go-message-not-yet = وہ پیغام ابھی اس ڈیوائس پر نہیں ہے
+go-message-not-yet = وہ پیغام ابھی اس ڈیوائس پر نہیں آیا
 go-message-missing = وہ پیغام اس ڈیوائس پر نہیں ہے
 
 ## A channel row's buttons, and the header's
@@ -99,9 +99,9 @@ community-member-count = { $count ->
 
 ## A quiet hint at the top or bottom edge of the channel list.
 
-community-unread-messages = ان پڑھے پیغامات
+community-unread-messages = نہ پڑھے پیغامات
 # Shown instead when one of those channels mentions you.
-community-unread-mentions = ان پڑھے ذکر
+community-unread-mentions = نہ پڑھے مینشنز
 
 ## The member list. Section headings are shown in capitals.
 
@@ -109,22 +109,22 @@ community-section-admin = ایڈمن
 community-section-members = اراکین
 community-owner = مالک
 community-bot = بوٹ
-community-departed = چھوڑنے کے بعد پوسٹ کر رہا ہے
-community-unannounced = شمولیت کا کبھی اعلان نہیں کیا
+community-departed = جانے کے بعد لکھ رہے ہیں
+community-unannounced = شامل ہونے کی اطلاع نہیں آئی
 community-members-loading = اراکین لوڈ ہو رہے ہیں…
-community-members-quiet = ابھی کسی نے کچھ نہیں کہا۔ اراکین پوسٹ کرتے ہی یہاں نظر آئیں گے۔
-community-members-no-matches = کوئی نتیجہ نہیں۔
+community-members-quiet = ابھی کسی نے کچھ نہیں لکھا۔ جو لکھے گا وہ یہاں نظر آئے گا۔
+community-members-no-matches = کچھ نہیں ملا۔
 
 ## An invite to a community
 
 community-invite-card = کمیونٹی کی دعوت
 community-invite-accept = دعوت قبول کریں
 community-invite-decline = دعوت مسترد کریں
-community-invite-from = از
+community-invite-from = بھیجنے والا
 community-invite-owner = مالک
 community-invite-sent = بھیجی گئی
-community-invite-received = موصول
-community-invite-expires = میعاد ختم
+community-invite-received = موصول ہوئی
+community-invite-expires = میعاد
 community-invite-accept-short = قبول کریں
 community-invite-decline-short = مسترد کریں
 
@@ -134,11 +134,11 @@ community-not-found = کمیونٹی نہیں ملی
 community-unknown-channel = نامعلوم کمیونٹی چینل
 community-channel-not-found = کمیونٹی میں چینل نہیں ملا
 community-channel-needs-name = چینل کا نام ہونا ضروری ہے
-community-no-relays = کمیونٹی کی میزبانی کے لیے کوئی ریلے دستیاب نہیں
-community-no-media-servers = کوئی Blossom سرور ترتیب نہیں دیا گیا۔
+community-no-relays = کمیونٹی رکھنے کے لیے کوئی ریلے نہیں ملا
+community-no-media-servers = آپ نے کوئی Blossom سرور شامل نہیں کیا۔
 community-first-channel = کمیونٹی کا پہلا چینل حذف نہیں ہو سکتا
 community-empty-attachment = خالی اٹیچمنٹ
 # $error is why.
-community-signer-unavailable = دستخط کنندہ دستیاب نہیں: { $error }
+community-signer-unavailable = سائنر ایپ سے رابطہ نہیں ہو سکا: { $error }
 # $error is why.
-community-upload-failed = اپ لوڈ ناکام: { $error }
+community-upload-failed = اپ لوڈ نہیں ہو سکا: { $error }

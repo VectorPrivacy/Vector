@@ -20,7 +20,7 @@ daterange-prev = Föregående månad
 
 daterange-next = Nästa månad
 
-daterange-pick-start = Välj en dag, eller den första i ett intervall
+daterange-pick-start = Välj en dag, eller den första dagen i en period
 
 daterange-pick-end = Välj nu den sista dagen
 

@@ -30,7 +30,7 @@ settings-section-blocked = Utilizatori blocați
     .keys = utilizatori blocați blochează deblochează
 
 settings-section-display = Afișare
-    .keys = temă culoare vector satoshi chatstr cosmic violet neon xmr afișare tipuri imagine fundal imagine de fundal bogat compunere emoticoane sugestii timp sugestii numărătoare autocorectare trimite cu enter tasta enter player flotant meniu principal bară navigare fixate bară laterală file bară de sistem meniu minimizare închidere fundal pictogramă monocrom colorat
+    .keys = temă culoare vector satoshi chatstr cosmic violet neon xmr afișare tipuri imagine fundal imagine de fundal bogat compunere emoticoane sugestii timp sugestii numărătoare autocorectare trimite cu enter tasta enter player flotant meniu principal bară navigare fixate bară laterală file bară de sistem meniu minimizare pornire automată la pornirea sistemului startup boot autostart închidere fundal pictogramă monocrom colorat
 
 settings-section-language = Limbă
     .keys = limbă limbi traducere traduce localizare română engleză descarcă
@@ -80,7 +80,7 @@ settings-section-logout = Deconectare
 settings-section-calls = Apeluri
     .keys = apeluri microfon difuzor automat amplificare anulare ecou reducere zgomot test dispozitiv
 
-settings-section-streamer = Mod Streamer
+settings-section-streamer = Mod streamer
     .keys = streamer stream streaming live obs twitch partajare ecran ascunde nume poze notificări
 
 settings-section-routing = Rutare
@@ -88,9 +88,9 @@ settings-section-routing = Rutare
 
 settings-group-navigation = Navigare
 
-settings-group-chat = Conversație
+settings-group-chat = Conversații
 
-settings-group-composer = Compunere
+settings-group-composer = Scriere
 
 settings-group-media = Media
 
@@ -101,6 +101,7 @@ settings-group-auto-lock = Blocare automată
 settings-group-appearance = Aspect
 
 settings-group-tray = Bara de sistem
+settings-group-startup = Pornire
 
 settings-theme = Temă
 
@@ -108,7 +109,7 @@ settings-toggle-ws-nav = Meniul principal
 
 settings-toggle-display-image-types = Afișează tipurile de imagine
 
-settings-toggle-chat-bg-enabled = Imagine de fundal
+settings-toggle-chat-bg-enabled = Fundal
 
 settings-toggle-emoticon-suggestions = Sugestii de emoticoane
 
@@ -118,7 +119,7 @@ settings-toggle-autocorrect = Autocorectare
 
 settings-toggle-send-on-enter = Trimite cu Enter
 
-settings-toggle-floating-player = Player flotant
+settings-toggle-floating-player = Player plutitor
 
 settings-toggle-cc-rail-hidden = Ascunde bara comunităților
 
@@ -134,9 +135,9 @@ settings-toggle-privacy-proxy-media = Previzualizări și media prin proxy
 
 settings-toggle-players = Playere video
 
-settings-toggle-streamer-on = Mod Streamer
+settings-toggle-streamer-on = Mod streamer
 
-settings-toggle-stream-consent = Arată-mă în stream-uri
+settings-toggle-stream-consent = Arată-mă în transmisiuni
 
 settings-toggle-streamer-wallpapers = Ascunde fundalurile conversațiilor
 
@@ -144,7 +145,7 @@ settings-toggle-advanced = Mod avansat
 
 settings-toggle-notif-global-mute = Dezactivează toate sunetele de notificare
 
-settings-toggle-notif-mute-everyone = Dezactivează pingurile @Everyone
+settings-toggle-notif-mute-everyone = Dezactivează mențiunile @everyone
 
 settings-toggle-auto-download-enabled = Descărcare automată media
 
@@ -159,6 +160,9 @@ settings-toggle-clock-decentralised = Ceas descentralizat
 settings-toggle-auto-lock-hidden = Blochează când este ascuns
 
 settings-toggle-minimize-to-tray = Minimizează în bara de sistem
+settings-toggle-open-at-startup = Deschide Vector la pornirea computerului
+settings-open-at-startup-failed = Nu s-a putut schimba „Deschide Vector la pornirea computerului”: { $error }
+settings-open-at-startup-no-folder = Lipsește folderul în care se salvează pornirea automată
 
 settings-tray-icon = Pictogramă în bară
 
@@ -170,9 +174,9 @@ settings-more-info = Mai multe informații
 
 settings-about = Despre { $name }
 
-settings-streamer = Mod Streamer
+settings-streamer = Mod streamer
 
-settings-streamer-also-hide = În timpul streamingului, ascunde și
+settings-streamer-also-hide = Cât timp transmiți, ascunde și
 
 settings-streamer-hide-none = Nimic în plus
 
@@ -182,11 +186,11 @@ settings-streamer-hide-sender = Numele
 
 settings-streamer-hide-all = Numele și mesajele
 
-settings-streamer-caption = Notificări în timpul streamingului: { $name }, { $message }
+settings-streamer-caption = Notificări în timpul transmisiunii: { $name }, { $message }
 
 settings-streamer-name-hidden = nume ascuns
 
-settings-streamer-name-shown = nume afișat dacă permit stream-urile
+settings-streamer-name-shown = nume afișat dacă permite transmisiunile
 
 settings-streamer-message-hidden = mesaj ascuns
 
@@ -234,7 +238,7 @@ settings-perf-pictures = Memorie pentru imagini
 
 settings-perf-pictures-lean = Economic
 
-settings-perf-pictures-balanced = Echilibrat
+settings-perf-pictures-balanced = Echilibrată
 
 settings-perf-pictures-generous = Generos
 
@@ -244,7 +248,7 @@ settings-perf-animations-hold = Păstrează cadrele pregătite
 
 settings-perf-animations-stream = Decodează în timpul redării
 
-settings-perf-rest = Animațiile se odihnesc după
+settings-perf-rest = Pauză la animații după
 
 settings-perf-rest-60 = 1 minut
 
@@ -254,7 +258,7 @@ settings-perf-rest-900 = 15 minute
 
 settings-perf-models = Modele de voce și traducere
 
-settings-perf-models-soon = Descarcă rapid
+settings-perf-models-soon = Eliberează repede
 
 settings-perf-models-default = Echilibrat
 
@@ -272,9 +276,9 @@ settings-perf-keep-open = Ține Vector deschis. Atingerea și tastele sunt suspe
 
 settings-perf-stage = { $step }/{ $total } · { $stage }
 
-settings-perf-stage-chats = Se deschid chaturile
+settings-perf-stage-chats = Se deschid conversațiile
 
-settings-perf-stage-fling = Se derulează un chat
+settings-perf-stage-fling = Se derulează o conversație
 
 settings-perf-stage-emoji = Se deschide selectorul de emoji
 
@@ -282,7 +286,7 @@ settings-perf-stage-tabs = Se schimbă filele
 
 settings-perf-stage-community = Se deschide o comunitate
 
-settings-perf-stage-drawer = Se glisează sertarul de canale
+settings-perf-stage-drawer = Se glisează panoul de canale
 
 settings-perf-stage-rail = Se pliază bara comunităților
 
@@ -318,7 +322,7 @@ settings-perf-copied = Raport copiat
 
 settings-title = Setări
 
-settings-search-none = Nicio potrivire
+settings-search-none = Niciun rezultat
 
 settings-copy-link = Copiază linkul
 
@@ -375,7 +379,7 @@ settings-storage-megabytes = { $count } MB
 
 settings-auto-download-limit = Limită de descărcare automată
 
-settings-video-quality = Calitate video
+settings-video-quality = Calitatea video
 
 settings-video-quality-small = Mică
 
@@ -389,7 +393,7 @@ settings-storage-decrypting = Se decriptează fișierele păstrate
 
 settings-storage-moving = Se mută fișierele tale în Vector
 
-settings-clear-storage = Golește stocarea
+settings-clear-storage = Golește spațiul de stocare
 
 settings-storage-clear = Golește
 
@@ -423,7 +427,7 @@ settings-relay-terminated = Terminat
 
 settings-relay-shutdown = Oprit
 
-settings-relay-banned = Interzis
+settings-relay-banned = Cu ban
 
 settings-relay-sleeping = Inactiv
 
@@ -449,7 +453,7 @@ settings-clock-matches = Ceasul acestui dispozitiv corespunde releelor tale.
 
 settings-clock-slow-fixed = Ceasul acestui dispozitiv rămâne în urmă cu { $span }. Vector folosește ora releelor tale.
 
-settings-clock-fast-fixed = Ceasul acestui dispozitiv este înaintea orei cu { $span }. Vector folosește ora releelor tale.
+settings-clock-fast-fixed = Ceasul acestui dispozitiv este înainte cu { $span }. Vector folosește ora releelor tale.
 
 settings-clock-slow = Releele tale spun că ceasul acestui dispozitiv rămâne în urmă cu { $span }.
 
@@ -461,17 +465,17 @@ settings-signer-reauthorize = Reautorizează
 
 settings-signer-key = Cheia semnatarului
 
-settings-signer-note = Cheia ta de identitate se află în aplicația semnatar. Vector păstrează doar o cheie de asociere a dispozitivului.
+settings-signer-note = Cheia ta de identitate se află în aplicația de semnare. Vector păstrează doar o cheie de asociere a dispozitivului.
 
 settings-signer-offline = Semnatar offline
 
-settings-signer-offline-note = Cheia ta de identitate rămâne în aplicația semnatar. Vector nu păstrează nimic pe acest dispozitiv.
+settings-signer-offline-note = Cheia ta de identitate rămâne în aplicația de semnare. Vector nu păstrează nimic pe acest dispozitiv.
 
 settings-signer-reauthorized = Semnatar reautorizat.
 
 settings-signer-not-offline = Acesta nu este un cont cu semnatar offline.
 
-settings-signer-app-missing = Nu este instalată nicio aplicație semnatar compatibilă. Instalează Amber și încearcă din nou.
+settings-signer-app-missing = Nu este instalată nicio aplicație de semnare compatibilă. Instalează Amber și încearcă din nou.
 
 settings-signer-other-identity = Semnatarul a returnat o altă identitate decât cea a acestui cont. Deconectează-te și adaugă din nou contul pentru a folosi o altă identitate.
 
@@ -507,7 +511,8 @@ settings-auto-lock = Blochează după
 
 settings-auto-lock-off = Dezactivat
 
-settings-auto-lock-needs-encryption = Activează criptarea locală pentru blocare automată: Vector se blochează în spatele PIN-ului sau parolei tale.
+settings-auto-lock-needs-encryption = Activează criptarea locală pentru blocare automată: Vector se blochează și îți cere PIN-ul sau parola.
+settings-no-keystore = Acest sistem nu are portchei, așa că cheile tale sunt stocate fără protecție. Un PIN le protejează.
 
 settings-lock-now = Blochează Vector
 
@@ -515,10 +520,10 @@ settings-lock-now-btn = Blochează acum
 
 settings-update-current = Versiunea curentă
 
-settings-update-outdated = Clientul tău este învechit. Cea mai nouă versiune este { $version }.
+settings-update-outdated = Aplicația ta nu este actualizată. Cea mai nouă versiune este { $version }.
 
-settings-update-latest = Clientul tău este la zi.
-    .more = Este pe cea mai recentă lansare.
+settings-update-latest = Aplicația ta este la zi.
+    .more = Ai deja cea mai recentă versiune.
 
 settings-update-preview = Aceasta este o versiune Preview.
     .more = Este lansată înaintea versiunii oficiale. Versiunile Preview sunt prototipuri publice folosite pentru a testa funcții noi și a găsi erori, deci feedbackul utilizatorilor ajută la îmbunătățirea lansării finale. Așteaptă-te la erori, funcții neterminate și instabilitate ocazională.
@@ -663,7 +668,7 @@ settings-server-add-title = Adaugă server media
 
 settings-server-add-text = Introdu adresa unui server compatibil Blossom. Un domeniu simplu precum <b>blossom.primal.net</b> funcționează. Vector adaugă automat <b>https://</b>.
 
-settings-server-add-text-i2p = Introdu adresa unui server compatibil Blossom. Un domeniu simplu precum <b>blossom.primal.net</b> funcționează. Vector adaugă automat <b>https://</b>.<br><br>Un server <b>.i2p</b> primește <b>http://</b>. Doar persoanele care folosesc I2P pot încărca fișiere de pe el.
+settings-server-add-text-i2p = Introdu adresa unui server compatibil Blossom. Un domeniu simplu precum <b>blossom.primal.net</b> funcționează. Vector adaugă automat <b>https://</b>.<br><br>La serverele <b>.i2p</b> adaugă <b>http://</b>. Doar cei care folosesc I2P pot descărca fișiere de pe ele.
 
 settings-error = Eroare
 
@@ -675,11 +680,11 @@ settings-storage-clear-failed = Golirea a eșuat
 
 settings-storage-delete-failed-text = Nu s-a putut șterge: { $error }
 
-settings-storage-clear-failed-text = Stocarea nu a putut fi golită: { $error }
+settings-storage-clear-failed-text = Spațiul de stocare nu a putut fi golit: { $error }
 
 settings-storage-progress = { $done } din { $total }
 
-settings-storage-clear-title = Golești stocarea?
+settings-storage-clear-title = Golești spațiul de stocare?
 
 settings-storage-clear-text = Șterge fișierele acestui cont, plus cache-ul. Această acțiune nu poate fi anulată.
 
@@ -713,7 +718,11 @@ settings-sound-too-long-text = Sunetele de notificare trebuie să dureze cel mul
 
 settings-link-copied = Link de setări copiat
 
-settings-logs-copied = { $count } intrări de jurnal copiate în clipboard
+settings-logs-copied = { $count ->
+    [one] { $count } intrare de jurnal copiată în clipboard
+    [few] { $count } intrări de jurnal copiate în clipboard
+   *[other] { $count } de intrări de jurnal copiate în clipboard
+}
 
 settings-logs-none = Nu există jurnale de copiat!
 
@@ -724,12 +733,22 @@ settings-voice-delete-title = Ștergi modelul?
 settings-voice-delete-text = Sigur vrei să ștergi modelul „{ $model }”? Aceasta eliberează spațiu pe disc, dar va trebui să-l descarci din nou pentru a-l folosi.
 
 settings-mic-test-stopped = Testul microfonului s-a oprit
+logout-unsecured-title = Nu ai făcut niciodată o copie de rezervă a acestui cont
+logout-unsecured-text = Nu ți-ai salvat cheile și nici nu ai mutat contul pe alt dispozitiv. <b>Dacă te deconectezi, pierzi definitiv accesul la el.</b> După aceea nu mai poate fi recuperat.
+logout-unsecured-backup = Fă copia acum
+logout-unsecured-continue = Deconectează-mă oricum
+logout-hold-title = Te deconectezi de la Vector?
+logout-hold-text-unsecured = Nu se poate anula. Cheile tale părăsesc acest dispozitiv și <b>nu rămâne nimic salvat în altă parte.</b>
+logout-hold-text = Ca să revii în acest cont, vei avea nevoie de copia cheilor sau de celălalt dispozitiv.
+logout-hold-idle = Ține apăsat ca să te deconectezi
+logout-hold-left = Ține apăsat în continuare… { $left }
+logout-hold-done = Se deconectează
 
 
 
-settings-update-bad-signature = Semnătura actualizării este malformată
+settings-update-bad-signature = Semnătura actualizării nu este validă
 
-settings-update-bad-key = Cheia de lansare este malformată
+settings-update-bad-key = Cheia de lansare nu este validă
 
 settings-update-signature-mismatch = Semnătura actualizării nu se potrivește, deci nu a fost instalată
 
@@ -739,9 +758,9 @@ settings-update-download-http = Descărcarea actualizării a eșuat: HTTP { $sta
 
 settings-update-download-interrupted = Descărcarea actualizării a fost întreruptă: { $error }
 
-settings-update-folder-failed = Dosar de actualizare: { $error }
+settings-update-folder-failed = Folderul actualizării: { $error }
 
-settings-update-file-failed = Fișier de actualizare: { $error }
+settings-update-file-failed = Fișierul actualizării: { $error }
 
 settings-update-manual = Această copie a Vector nu se poate actualiza singură; instalează manual noua versiune
 
@@ -749,7 +768,7 @@ settings-update-stage-failed = Actualizarea nu a putut fi pregătită: { $error 
 
 settings-update-replace-failed = Aplicația nu a putut fi înlocuită: { $error }
 
-settings-update-no-folder = Aplicația nu are un dosar
+settings-update-no-folder = Aplicația nu are un folder
 
 settings-update-unpack-failed = Actualizarea nu a putut fi dezarhivată: { $error }
 
@@ -782,3 +801,13 @@ settings-update-server-status = Serverul de actualizări a răspuns { $status }
 settings-update-manifest-large = Manifestul actualizării este prea mare
 
 settings-update-manifest-invalid = Manifest de actualizare nevalid: { $error }
+settings-page-overlay = Overlay de joc
+settings-section-overlay = Overlay în joc
+    .keys = overlay în joc joc jocuri steam program programe mini app dezactivează activează oprește ascunde scurtătură tastă reluare replay clip captură de ecran
+settings-toggle-game-overlay = Arată overlay-ul în jocuri
+settings-overlay-about = Dacă e dezactivat, jocul nu primește fereastra overlay-ului, își păstrează scurtăturile pentru el și nu are clipuri sau capturi din Vector.
+settings-overlay-games = Jocuri și programe
+settings-overlay-search = Caută jocuri
+settings-overlay-miniapp = Mini App
+settings-overlay-program = Program
+settings-overlay-none = Aici apar jocurile pe care le joci și programele pe care le adaugi în Bibliotecă.

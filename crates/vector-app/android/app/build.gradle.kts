@@ -127,6 +127,7 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
         val bin = File(ndk, "toolchains/llvm/prebuilt/$host/bin")
         val sysroot = File(ndk, "toolchains/llvm/prebuilt/$host/sysroot/usr/lib")
         val crate = crateDir.get().asFile
+        val root = crate.parentFile.parentFile
         val outDir = if (profile.get() == "dev") "debug" else profile.get()
         for (abi in abis.get()) {
             val (triple, clang, libDir) = when (abi) {
@@ -136,13 +137,21 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
                 else -> throw GradleException("No Rust target for ABI $abi")
             }
             val key = triple.replace('-', '_')
+            val ffmpeg = File(root, "native-deps/ffmpeg/$triple")
+            if (!File(ffmpeg, "lib/libavcodec.a").exists()) {
+                exec.exec {
+                    commandLine("bash", File(root, "scripts/build-ffmpeg.sh").path, triple)
+                    environment("ANDROID_NDK_HOME", ndk.path)
+                }
+            }
             exec.exec {
                 workingDir = crate
                 commandLine(
                     "cargo", "rustc", "--lib", "--crate-type", "cdylib", "--locked",
                     "--target", triple, "--profile", profile.get(),
-                    "--no-default-features", "--features", features.get(),
+                    "--no-default-features", "--features", features.get() + ",video-static",
                 )
+                environment("FFMPEG_DIR", ffmpeg.path)
                 environment("ANDROID_NDK_HOME", ndk.path)
                 environment("ANDROID_NDK_ROOT", ndk.path)
                 environment("ANDROID_NDK", ndk.path)
@@ -150,8 +159,9 @@ abstract class CargoBuild @Inject constructor(private val exec: ExecOperations) 
                 environment("CXX_$key", File(bin, "${clang}26-clang++$ext").path)
                 environment("AR_$key", File(bin, "llvm-ar").path)
                 environment("CARGO_TARGET_${key.uppercase()}_LINKER", File(bin, "${clang}26-clang$ext").path)
-                // Bindgen needs the NDK headers, or whisper falls back to bindings generated for 64-bit.
-                environment("BINDGEN_EXTRA_CLANG_ARGS_$key", "--sysroot=${sysroot.parentFile.path}")
+                // Bindgen needs the NDK headers, or whisper falls back to bindings generated for 64-bit;
+                // the headers refuse a target without an API level.
+                environment("BINDGEN_EXTRA_CLANG_ARGS_$key", "--sysroot=${sysroot.parentFile.parentFile.path} --target=${clang}26")
             }
             val dest = jniLibs.get().dir(abi).asFile.apply { mkdirs() }
             val lib = File(crate, "target/$triple/$outDir/libvector_app.so")

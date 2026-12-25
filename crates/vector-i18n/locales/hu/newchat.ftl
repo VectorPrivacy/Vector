@@ -4,36 +4,36 @@ newchat-title = Új üzenet
 
 newchat-start = Csevegés indítása
 
-newchat-search = Keresés (npub, meghívó link stb. beillesztése)
+newchat-search = Keresés (vagy illessz be npubot, meghívólinket stb.)
 
-newchat-empty = Még nincs ismerősöd. Illessz be egy npub-ot valaki meghívásához.
+newchat-empty = Még nincs ismerősöd. Illessz be egy npubot, és hívj meg valakit.
 
 newchat-no-matches = Nincs találat.
 
-newchat-hub = <hub>Fedezd fel a Vector Hubot</hub>, hogy közösségeket találj és új embereket ismerj meg.
+newchat-hub = <hub>Nézz körül a Vector Hubon</hub>, találj közösségeket, és ismerj meg új embereket.
 
 newchat-invite = Közösségi meghívó
 
 newchat-invite-loading = Meghívó betöltése...
 
 newchat-invite-failed = A meghívó nem érhető el
-    .desc = A meghívót nem sikerült betölteni. Lehet, hogy visszavonták vagy lejárt, vagy a relék nem érhetők el.
+    .desc = Nem sikerült betölteni a meghívót. Lehet, hogy visszavonták, lejárt, vagy a reléi nem érhetők el.
 
-newchat-invited = Meghívtak, hogy csatlakozz ide:
+newchat-invited = Meghívást kaptál ide:
 
 newchat-your-community = A közösséged
 
 newchat-member = Már tag vagy
 
-newchat-link = Vector-hivatkozás
+newchat-link = Vector-link
 
 newchat-link-open = Megnyitás a Vectorban
-    .desc = Ez a hivatkozás a Vector egy pontját nyitja meg.
+    .desc = Ez a link a Vectoron belül nyílik meg.
 
-newchat-open-link = Hivatkozás megnyitása
+newchat-open-link = Link megnyitása
 
 newchat-joining = Csatlakozás…
 
 newchat-open-community = Közösség megnyitása
 
-newchat-join-community = Csatlakozás a közösséghez
+newchat-join-community = Belépés a közösségbe

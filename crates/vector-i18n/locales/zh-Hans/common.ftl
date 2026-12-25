@@ -7,6 +7,7 @@ dialog-close = 关闭
 dialog-open = 打开
 dialog-rename = 重命名
 dialog-save = 保存
+dialog-shift-skip = 提示：点击时按住 Shift 键可跳过此确认。
 
 window-minimize = 最小化
 window-restore = 还原
@@ -16,7 +17,7 @@ help = 帮助
 
 a11y-web-enable = 启用屏幕阅读器支持
 
-backend-stopped = 后台已停止
+backend-stopped = 后台程序已停止运行
 
 copied = 已复制
 copied-link = 已复制链接
@@ -42,35 +43,28 @@ copy-id-community = 复制社区 ID
 copy-id-channel = 复制频道 ID
     .done = 已复制频道 ID
 
-time-seconds = { $count ->
-   *[other] { $count }秒
-}
-time-minutes = { $count ->
-   *[other] { $count }分钟
-}
-time-hours = { $count ->
-   *[other] { $count }小时
-}
-time-days = { $count ->
-   *[other] { $count }天
-}
-time-weeks = { $count ->
-   *[other] { $count }周
-}
+time-seconds = { $count } 秒
+time-minutes = { $count } 分钟
+time-hours = { $count } 小时
+time-days = { $count } 天
+time-weeks = { $count } 周
 
-countdown-days = { $days }天{ $hours }小时
-countdown-hours = { $hours }小时{ $minutes }分
+countdown-days = { $days } 天 { $hours } 小时
+countdown-hours = { $hours } 小时 { $minutes } 分钟
 
 main-menu-pin = 固定到主菜单
 main-menu-unpin = 取消固定
 
 percent = { $value }%
 
-either = { $first }或{ $second }
+either = { $first } 或 { $second }
 
 community-unnamed = 社区
 
 picker-filter-images = 图片
 picker-filter-image = 图片
 picker-filter-audio = 音频文件
+picker-filter-program = 程序
 picker-filter-files = 文件
+select-search = 搜索
+select-no-match = 没有找到结果
