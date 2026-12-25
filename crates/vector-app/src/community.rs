@@ -761,11 +761,11 @@ pub fn sidebar(
                 let targets = targets.borrow();
                 if let Some(channel) = jump.take() {
                     scroll_to(&handle, &targets, &channel);
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
                 let now = Edges::measure(&handle, &targets);
                 if edges.replace(now) != now {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
             },
             |_, _, _, _| {},

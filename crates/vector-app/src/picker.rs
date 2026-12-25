@@ -981,7 +981,7 @@ impl EmojiPicker {
             if t >= 1. {
                 return None;
             }
-            window.request_animation_frame();
+            window.request_slide_frame();
             Some(div().absolute().inset_0().bg(c(0x0a0a0a).opacity(1. - t * t * (3. - 2. * t))))
         });
         let bar = folder.then(|| {
@@ -1826,7 +1826,7 @@ impl EmojiPicker {
             t.1 += moved;
         }
         d.resolve();
-        window.request_animation_frame();
+        window.request_slide_frame();
     }
 
     /// The rail eases after the section scrolled to once its tab leaves view; a rail scrolled

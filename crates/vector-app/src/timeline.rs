@@ -211,7 +211,7 @@ impl ReplySwipe {
         if row >= 1. && fade >= 1. {
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         Some(Swiped { off: off * (1. - ease(row)), chip: chip * (1. - fade), past: false, crossings: self.crossings })
     }
 }
@@ -866,6 +866,9 @@ fn row_shell(
 ) -> AnyElement {
     let group: SharedString = format!("dmsg-{}", m.id).into();
     let swiped = ctx.swiped.filter(|(id, _)| *id == m.id).map(|(_, s)| s);
+    if swiped.is_some() {
+        gpui::keyed_volatile();
+    }
     let tree = ctx.forum.tree.as_ref();
     let comment = tree.and_then(|t| Some((t.nodes.get(&m.id)?, t.metrics)));
     let left = comment.map_or(12., |(n, metrics)| metrics.left(n.level));
@@ -920,6 +923,7 @@ fn row_shell(
                 .when(pinged, |d| d.bg(c(PRIMARY).opacity(0.13)).border_color(c(PRIMARY)))
                 .when(replying, |d| d.bg(white_a(0.05)).border_color(white_a(0.5)))
                 .when_some(ctx.jumped.filter(|(id, _)| *id == m.id), |d, (_, t)| {
+                    gpui::keyed_volatile();
                     d.bg(crate::theme::ta(crate::theme::ACCENT, jump_flash(t)))
                 })
                 .when(failed, |d| {

@@ -76,6 +76,14 @@ impl VectorApp {
                     self.scoped = true;
                     return;
                 }
+                // Who is in a channel shows in the channel list and on its stage; in a call,
+                // round everything.
+                if self.voice.session.is_none() {
+                    self.notify_side(cx);
+                    crate::pane::notify(&self.panes.chat, cx);
+                    self.scoped = true;
+                    return;
+                }
             }
             _ => return,
         }
