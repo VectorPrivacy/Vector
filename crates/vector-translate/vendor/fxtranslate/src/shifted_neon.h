@@ -1,6 +1,6 @@
 // gemmology's shifted multiply for Arm without i8mm, over the same prepared weights and with the
 // same integers, so the same floats. It takes the 127 back off the activations to multiply signed
-// bytes directly (or with `sdot` where the build has it), and adds 127 times each column's sum.
+// bytes directly, and adds 127 times each column's sum back.
 
 #include <arm_neon.h>
 
@@ -21,24 +21,12 @@ inline void column_shifts(const int8_t *b, size_t n, size_t k, size_t n_pad, int
 // weights of each of the 8 columns in turn.
 inline void dot_pairs(const uint8_t *a, const int8_t *b, size_t pairs, int32_t *acc) {
   const int8_t *next = b + 128;
-  // Four columns: their weights of one block in v2-v5, of the next in v6-v9.
+  // Four columns: their weights of one block in v2-v5, of the next in v6-v9. Two signed products
+  // fit an i16, so the pair is widened once. Each result is read well after it is made, which an
+  // in-order core needs.
 #define SHIFTED_LOAD                                                   \
   "ld1 {v2.16b, v3.16b, v4.16b, v5.16b}, [%[b]], #64\n"                \
   "ld1 {v6.16b, v7.16b, v8.16b, v9.16b}, [%[next]], #64\n"
-#ifdef __ARM_FEATURE_DOTPROD
-#define SHIFTED_COLUMNS(s0, s1, s2, s3)                                \
-  SHIFTED_LOAD                                                         \
-  "sdot " s0 ".4s, v2.16b, v0.16b\n"                                   \
-  "sdot " s1 ".4s, v3.16b, v0.16b\n"                                   \
-  "sdot " s2 ".4s, v4.16b, v0.16b\n"                                   \
-  "sdot " s3 ".4s, v5.16b, v0.16b\n"                                   \
-  "sdot " s0 ".4s, v6.16b, v1.16b\n"                                   \
-  "sdot " s1 ".4s, v7.16b, v1.16b\n"                                   \
-  "sdot " s2 ".4s, v8.16b, v1.16b\n"                                   \
-  "sdot " s3 ".4s, v9.16b, v1.16b\n"
-#else
-  // Two signed products fit an i16, so each pair of blocks is widened once. Each result is read
-  // well after it is made, which an in-order core needs.
 #define SHIFTED_COLUMNS(s0, s1, s2, s3)                                \
   SHIFTED_LOAD                                                         \
   "smull v10.8h, v0.8b, v2.8b\n"    "smull2 v11.8h, v0.16b, v2.16b\n"  \
@@ -53,7 +41,6 @@ inline void dot_pairs(const uint8_t *a, const int8_t *b, size_t pairs, int32_t *
   "sadalp " s2 ".4s, v24.8h\n"      "sadalp " s3 ".4s, v26.8h\n"       \
   "sadalp " s0 ".4s, v11.8h\n"      "sadalp " s1 ".4s, v13.8h\n"       \
   "sadalp " s2 ".4s, v25.8h\n"      "sadalp " s3 ".4s, v27.8h\n"
-#endif
   asm volatile(
       "movi v31.16b, #127\n"
       "movi v16.4s, #0\n" "movi v17.4s, #0\n" "movi v18.4s, #0\n" "movi v19.4s, #0\n"

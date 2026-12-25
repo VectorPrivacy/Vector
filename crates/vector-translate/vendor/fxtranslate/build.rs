@@ -2,7 +2,7 @@
 // feature is on and a kernel is wired for the target. On success it emits
 // `--cfg gemmology_simd`; otherwise it falls back to the portable scalar kernel
 // *without failing the build*, so the fast default still builds and runs on any
-// target. aarch64 builds NEON, dotprod and i8mm kernels picked at run time, x86_64 the AVX2 kernel.
+// target. aarch64 builds NEON and i8mm kernels picked at run time, x86_64 the AVX2 kernel.
 //
 // Setting FXTRANSLATE_REQUIRE_SIMD flips that fallback into a hard error: any
 // reason we'd otherwise drop to the scalar kernel (unsupported arch, missing
@@ -56,15 +56,11 @@ fn main() {
         return;
     }
 
-    // Each kernel is (define, -m flag, symbol suffix). aarch64 builds plain NEON, dotprod and i8mm, and
+    // Each kernel is (define, -m flag, symbol suffix). aarch64 builds plain NEON and i8mm, and
     // gemm.rs picks one at run time; the suffix keeps their symbols (and gemmology's and xsimd's
     // namespaces, so no inline copy from the i8mm object is ever shared) apart.
     let kernels: &[(&str, &str, &str)] = match arch.as_str() {
-        "aarch64" => &[
-            ("FXT_GEMM_NEON", "", "neon"),
-            ("FXT_GEMM_NEON", "-march=armv8.2-a+dotprod", "dotprod"),
-            ("FXT_GEMM_I8MM", "-march=armv8.2-a+i8mm", "i8mm"),
-        ],
+        "aarch64" => &[("FXT_GEMM_NEON", "", "neon"), ("FXT_GEMM_I8MM", "-march=armv8.2-a+i8mm", "i8mm")],
         "x86_64" => &[("FXT_GEMM_AVX2", "-mavx2", "")],
         _ => {
             bail(format!("no SIMD kernel wired for `{arch}` yet"));

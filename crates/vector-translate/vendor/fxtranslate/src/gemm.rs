@@ -52,7 +52,7 @@ mod imp {
         }};
     }
 
-    /// The kernel this CPU runs, chosen once. `FXT_GEMM_KERNEL=scalar` (or `neon`, `dotprod` on aarch64)
+    /// The kernel this CPU runs, chosen once. `FXT_GEMM_KERNEL=scalar` (or `neon` on aarch64)
     /// forces a lesser one, for parity tests.
     fn kernel() -> Option<&'static Kernel> {
         static K: std::sync::OnceLock<Option<Kernel>> = std::sync::OnceLock::new();
@@ -63,11 +63,8 @@ mod imp {
             }
             #[cfg(target_arch = "aarch64")]
             {
-                let forced = forced.as_deref();
-                if !matches!(forced, Some("neon" | "dotprod")) && std::arch::is_aarch64_feature_detected!("i8mm") {
+                if forced.as_deref() != Some("neon") && std::arch::is_aarch64_feature_detected!("i8mm") {
                     Some(kernel!("_i8mm"))
-                } else if forced != Some("neon") && std::arch::is_aarch64_feature_detected!("dotprod") {
-                    Some(kernel!("_dotprod"))
                 } else {
                     Some(kernel!("_neon"))
                 }

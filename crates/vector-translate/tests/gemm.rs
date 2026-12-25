@@ -1,5 +1,5 @@
-//! The int8 kernel this CPU runs against the plain formula. `FXT_GEMM_KERNEL` picks a lesser one
-//! (`neon`, `dotprod` on Arm).
+//! The int8 kernel this CPU runs against the plain formula. `FXT_GEMM_KERNEL=neon` picks the
+//! lesser one on an Arm CPU with i8mm.
 
 use fxtranslate::gemm::PreparedB;
 
