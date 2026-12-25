@@ -192,6 +192,26 @@ fn battery_helper(method: &str, sig: &str, flag: Option<bool>) -> bool {
 /// The system back gesture gives way on the screen's left edge across `span` (top, bottom),
 /// else where a thumb swipes.
 pub fn claim_left_edge(span: Option<(f32, f32)>) {
+    use jni::objects::JValue;
+    // i18n-exempt: log label and JNI signatures
+    bridge("edge claim", |env, class| match span {
+        // i18n-exempt: JNI signature
+        Some((top, bottom)) => env.call_static_method(class, "claimLeft", "(FF)V", &[JValue::Float(top), JValue::Float(bottom)]).map(drop),
+        None => env.call_static_method(class, "releaseLeft", "()V", &[]).map(drop),
+    });
+}
+
+/// Hides the status and navigation bars while something fills the screen; a swipe peeks at them.
+pub fn immersive(on: bool) {
+    static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ON.swap(on, std::sync::atomic::Ordering::Relaxed) != on {
+        // i18n-exempt: log label and JNI signatures
+        bridge("immersive", |env, class| env.call_static_method(class, "immersive", "(Z)V", &[jni::objects::JValue::Bool(on.into())]).map(drop));
+    }
+}
+
+/// Calls into the Kotlin bridge from outside GPUI's JNI edge.
+fn bridge(what: &str, call: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JClass) -> jni::errors::Result<()>) {
     use jni::objects::{JClass, JValue};
     let done = utils::with_android_context(|env, ctx| {
         let err = |e: jni::errors::Error| format!("{e:?}");
@@ -201,19 +221,14 @@ pub fn claim_left_edge(span: Option<(f32, f32)>) {
             .call_method(&loader, "loadClass", "(Ljava/lang/String;)Ljava/lang/Class;", &[JValue::Object(&name)])
             .and_then(|v| v.l())
             .map_err(err)?;
-        let class = JClass::from(class);
-        let out = match span {
-            // i18n-exempt: JNI signature
-            Some((top, bottom)) => env.call_static_method(&class, "claimLeft", "(FF)V", &[JValue::Float(top), JValue::Float(bottom)]),
-            None => env.call_static_method(&class, "releaseLeft", "()V", &[]),
-        };
+        let out = call(env, &JClass::from(class));
         if out.is_err() {
             let _ = env.exception_clear();
         }
-        out.map(|_| ()).map_err(err)
+        out.map_err(err)
     });
     if let Err(e) = done {
-        log::warn!("android edge claim: {e}");
+        log::warn!("android {what}: {e}");
     }
 }
 
