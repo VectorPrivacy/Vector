@@ -1147,7 +1147,6 @@ core-network-keep-one-outproxy-turn = Låt minst en utproxy vara på, eller slå
 
 core-network-save-applies-until-vector = Det gick inte att spara. Ändringen gäller tills Vector startas om.
 
-core-network-i2p-address = I2P-adress
 
 core-network-vector-still-connecting = Vector ansluter fortfarande.
 
@@ -1183,7 +1182,8 @@ core-network-blocked = Blockerad: { $detail }
 
 core-network-inside = Inom { $network }
 
-core-network-through = Via serverns { $address }
+core-network-through-onion-address = Via serverns onion-adress
+core-network-through-i2p-address = Via serverns I2P-adress
 
 core-network-through-tor = Via Tor
 
@@ -1195,9 +1195,11 @@ core-network-build-include = Den här versionen har inte stöd för { $network }
 
 core-network-look-up-i2p-only = Det går inte att slå upp när Endast I2P är på.
 
-core-network-relay-list = Reläet anger ingen { $noun }.
+core-network-relay-no-onion-address = Reläet anger ingen onion-adress.
+core-network-relay-no-i2p-address = Reläet anger ingen I2P-adress.
 
-core-network-relay-lists = Reläet anger en { $noun }.
+core-network-relay-onion-address = Reläet anger en onion-adress.
+core-network-relay-i2p-address = Reläet anger en I2P-adress.
 
 core-network-checked-serves = Kontrollerad. Den leder till { $host }.
 
@@ -1205,7 +1207,8 @@ core-network-address-serve-vector-use = Adressen leder inte till { $host }. Vect
 
 core-network-connect-check-address = Anslut till { $network } för att kontrollera adressen.
 
-core-network-server-no-yet = Servern har ingen { $address } än.
+core-network-server-no-onion-address = Servern har ingen onion-adress än.
+core-network-server-no-i2p-address = Servern har ingen I2P-adress än.
 
 core-network-cancelled = Avbrutet.
 

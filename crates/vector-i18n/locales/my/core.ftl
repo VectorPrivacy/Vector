@@ -1118,7 +1118,6 @@ core-network-keep-one-outproxy-turn = အောက်ပရောက်စီတ
 
 core-network-save-applies-until-vector = ဤအရာကို မသိမ်းနိုင်ပါ။ Vector ပြန်စတင်သည်အထိ သက်ရောက်သည်။
 
-core-network-i2p-address = I2P လိပ်စာ
 
 core-network-vector-still-connecting = Vector ချိတ်ဆက်နေဆဲ ဖြစ်သည်။
 
@@ -1154,7 +1153,8 @@ core-network-blocked = ပိတ်ပင်ထားသည်- { $detail }
 
 core-network-inside = { $network } အတွင်း
 
-core-network-through = ၎င်း၏ { $address } မှတစ်ဆင့်
+core-network-through-onion-address = ၎င်း၏ Onion လိပ်စာမှတစ်ဆင့်
+core-network-through-i2p-address = ၎င်း၏ I2P လိပ်စာမှတစ်ဆင့်
 
 core-network-through-tor = Tor မှတစ်ဆင့်
 
@@ -1166,9 +1166,11 @@ core-network-build-include = ဤဗားရှင်းတွင် { $network 
 
 core-network-look-up-i2p-only = I2P သီးသန့်မုဒ်တွင် ရှာ၍ မရပါ။
 
-core-network-relay-list = ဤရီလေးသည် { $noun } ကို စာရင်းမသွင်းထားပါ။
+core-network-relay-no-onion-address = ဤရီလေးသည် Onion လိပ်စာကို စာရင်းမသွင်းထားပါ။
+core-network-relay-no-i2p-address = ဤရီလေးသည် I2P လိပ်စာကို စာရင်းမသွင်းထားပါ။
 
-core-network-relay-lists = ဤရီလေးသည် { $noun } ကို စာရင်းသွင်းထားသည်။
+core-network-relay-onion-address = ဤရီလေးသည် Onion လိပ်စာကို စာရင်းသွင်းထားသည်။
+core-network-relay-i2p-address = ဤရီလေးသည် I2P လိပ်စာကို စာရင်းသွင်းထားသည်။
 
 core-network-checked-serves = စစ်ဆေးပြီး။ ၎င်းသည် { $host } ကို ဝန်ဆောင်မှုပေးသည်။
 
@@ -1176,7 +1178,8 @@ core-network-address-serve-vector-use = ဤလိပ်စာသည် { $host }
 
 core-network-connect-check-address = ဤလိပ်စာကို စစ်ရန် { $network } သို့ ချိတ်ဆက်ပါ။
 
-core-network-server-no-yet = ဤဆာဗာတွင် { $address } မရှိသေးပါ။
+core-network-server-no-onion-address = ဤဆာဗာတွင် Onion လိပ်စာ မရှိသေးပါ။
+core-network-server-no-i2p-address = ဤဆာဗာတွင် I2P လိပ်စာ မရှိသေးပါ။
 
 core-network-cancelled = ပယ်ဖျက်ပြီး။
 

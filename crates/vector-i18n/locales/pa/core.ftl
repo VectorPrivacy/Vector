@@ -1147,7 +1147,6 @@ core-network-keep-one-outproxy-turn = ਇੱਕ ਆਊਟਪ੍ਰੌਕਸੀ �
 
 core-network-save-applies-until-vector = ਇਹ ਸੇਵ ਨਹੀਂ ਹੋ ਸਕਿਆ। Vector ਦੁਬਾਰਾ ਚੱਲਣ ਤੱਕ ਲਾਗੂ ਰਹੇਗਾ।
 
-core-network-i2p-address = I2P ਪਤਾ
 
 core-network-vector-still-connecting = Vector ਹਾਲੇ ਕਨੈਕਟ ਹੋ ਰਿਹਾ ਹੈ।
 
@@ -1183,7 +1182,8 @@ core-network-blocked = ਬਲੌਕ ਹੈ: { $detail }
 
 core-network-inside = { $network } ਦੇ ਅੰਦਰ
 
-core-network-through = ਇਸਦੇ { $address } ਰਾਹੀਂ
+core-network-through-onion-address = ਇਸਦੇ onion ਪਤੇ ਰਾਹੀਂ
+core-network-through-i2p-address = ਇਸਦੇ I2P ਪਤੇ ਰਾਹੀਂ
 
 core-network-through-tor = Tor ਰਾਹੀਂ
 
@@ -1195,9 +1195,11 @@ core-network-build-include = Vector ਦੇ ਇਸ ਬਿਲਡ ਵਿੱਚ { $n
 
 core-network-look-up-i2p-only = ਸਿਰਫ਼-I2P ਮੋਡ ਵਿੱਚ ਇਹ ਪਤਾ ਨਹੀਂ ਕੀਤਾ ਜਾ ਸਕਦਾ।
 
-core-network-relay-list = ਇਸ ਰਿਲੇਅ ਨੇ ਕੋਈ { $noun } ਨਹੀਂ ਦਿੱਤਾ।
+core-network-relay-no-onion-address = ਇਸ ਰਿਲੇਅ ਨੇ ਕੋਈ onion ਪਤਾ ਨਹੀਂ ਦਿੱਤਾ।
+core-network-relay-no-i2p-address = ਇਸ ਰਿਲੇਅ ਨੇ ਕੋਈ I2P ਪਤਾ ਨਹੀਂ ਦਿੱਤਾ।
 
-core-network-relay-lists = ਇਸ ਰਿਲੇਅ ਨੇ { $noun } ਦਿੱਤਾ ਹੋਇਆ ਹੈ।
+core-network-relay-onion-address = ਇਸ ਰਿਲੇਅ ਨੇ onion ਪਤਾ ਦਿੱਤਾ ਹੋਇਆ ਹੈ।
+core-network-relay-i2p-address = ਇਸ ਰਿਲੇਅ ਨੇ I2P ਪਤਾ ਦਿੱਤਾ ਹੋਇਆ ਹੈ।
 
 core-network-checked-serves = ਜਾਂਚ ਹੋ ਗਈ। ਇਹ { $host } ਦਾ ਹੀ ਪਤਾ ਹੈ।
 
@@ -1205,7 +1207,8 @@ core-network-address-serve-vector-use = ਇਹ { $host } ਦਾ ਪਤਾ ਨਹ
 
 core-network-connect-check-address = ਇਸ ਪਤੇ ਦੀ ਜਾਂਚ ਲਈ { $network } ਨਾਲ ਕਨੈਕਟ ਕਰੋ।
 
-core-network-server-no-yet = ਇਸ ਸਰਵਰ ਕੋਲ ਹਾਲੇ { $address } ਨਹੀਂ ਹੈ।
+core-network-server-no-onion-address = ਇਸ ਸਰਵਰ ਕੋਲ ਹਾਲੇ onion ਪਤਾ ਨਹੀਂ ਹੈ।
+core-network-server-no-i2p-address = ਇਸ ਸਰਵਰ ਕੋਲ ਹਾਲੇ I2P ਪਤਾ ਨਹੀਂ ਹੈ।
 
 core-network-cancelled = ਰੱਦ ਕੀਤਾ ਗਿਆ।
 

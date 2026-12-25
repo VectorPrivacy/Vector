@@ -1137,7 +1137,6 @@ core-network-keep-one-outproxy-turn = Jäta vähemalt üks väljundproksi sisse 
 
 core-network-save-applies-until-vector = Seda ei õnnestunud salvestada. See kehtib, kuni Vector taaskäivitub.
 
-core-network-i2p-address = I2P-aadress
 
 core-network-vector-still-connecting = Vector alles ühendub.
 
@@ -1173,7 +1172,8 @@ core-network-blocked = Blokeeritud: { $detail }
 
 core-network-inside = Võrgu { $network } sees
 
-core-network-through = Kasutusel: { $address }
+core-network-through-onion-address = Selle onion-aadressi kaudu
+core-network-through-i2p-address = Selle I2P-aadressi kaudu
 
 core-network-through-tor = Tori kaudu
 
@@ -1185,9 +1185,11 @@ core-network-build-include = Selles versioonis pole võrgu { $network } tuge.
 
 core-network-look-up-i2p-only = Režiimis „Ainult I2P“ ei saa seda otsida.
 
-core-network-relay-list = Relee andmetes pole seda aadressi: { $noun }.
+core-network-relay-no-onion-address = Relee andmetes pole onion-aadressi.
+core-network-relay-no-i2p-address = Relee andmetes pole I2P-aadressi.
 
-core-network-relay-lists = Relee andmetes on olemas { $noun }.
+core-network-relay-onion-address = Relee andmetes on onion-aadress.
+core-network-relay-i2p-address = Relee andmetes on I2P-aadress.
 
 core-network-checked-serves = Kontrollitud. Sellel aadressil töötab { $host }.
 
@@ -1195,7 +1197,8 @@ core-network-address-serve-vector-use = Sellel aadressil ei tööta { $host }. V
 
 core-network-connect-check-address = Aadressi kontrollimiseks ühendu võrguga { $network }.
 
-core-network-server-no-yet = Sellel serveril pole seda veel: { $address }.
+core-network-server-no-onion-address = Sellel serveril pole veel onion-aadressi.
+core-network-server-no-i2p-address = Sellel serveril pole veel I2P-aadressi.
 
 core-network-cancelled = Tühistatud.
 

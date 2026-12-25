@@ -1201,7 +1201,6 @@ core-network-keep-one-outproxy-turn = Пакіньце ўключаным хац
 
 core-network-save-applies-until-vector = Не ўдалося захаваць. Змена будзе дзейнічаць да перазапуску Vector.
 
-core-network-i2p-address = Адрас I2P
 
 core-network-vector-still-connecting = Vector яшчэ падключаецца.
 
@@ -1237,7 +1236,8 @@ core-network-blocked = Заблакіравана: { $detail }
 
 core-network-inside = Унутры { $network }
 
-core-network-through = Праз уласны адрас: { $address }
+core-network-through-onion-address = Праз яго onion-адрас
+core-network-through-i2p-address = Праз яго адрас I2P
 
 core-network-through-tor = Праз Tor
 
@@ -1249,9 +1249,11 @@ core-network-build-include = У гэтай зборцы няма { $network }.
 
 core-network-look-up-i2p-only = У рэжыме «Толькі I2P» гэта праверыць нельга.
 
-core-network-relay-list = Гэты рэлей не паведамляе пра такі адрас: { $noun }.
+core-network-relay-no-onion-address = Гэты рэлей не паведамляе пра onion-адрас.
+core-network-relay-no-i2p-address = Гэты рэлей не паведамляе пра адрас I2P.
 
-core-network-relay-lists = Гэты рэлей паведамляе, што мае { $noun }.
+core-network-relay-onion-address = Гэты рэлей паведамляе, што мае onion-адрас.
+core-network-relay-i2p-address = Гэты рэлей паведамляе, што мае адрас I2P.
 
 core-network-checked-serves = Праверана. Гэта адрас { $host }.
 
@@ -1259,7 +1261,8 @@ core-network-address-serve-vector-use = Гэты адрас не вядзе на
 
 core-network-connect-check-address = Падключыцеся да { $network }, каб праверыць гэты адрас.
 
-core-network-server-no-yet = У гэтага сервера яшчэ няма: { $address }.
+core-network-server-no-onion-address = У гэтага сервера яшчэ няма onion-адраса.
+core-network-server-no-i2p-address = У гэтага сервера яшчэ няма адраса I2P.
 
 core-network-cancelled = Скасавана.
 

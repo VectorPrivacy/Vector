@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Hou een uitgaande instaanbediener aan, of 
 
 core-network-save-applies-until-vector = Kon dit nie stoor nie. Dit geld totdat Vector herbegin.
 
-core-network-i2p-address = I2P-adres
 
 core-network-vector-still-connecting = Vector is nog besig om te koppel.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Geblokkeer: { $detail }
 
 core-network-inside = Binne { $network }
 
-core-network-through = Deur sy { $address }
+core-network-through-onion-address = Deur sy onion-adres
+core-network-through-i2p-address = Deur sy I2P-adres
 
 core-network-through-tor = Deur Tor
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Hierdie weergawe sluit nie { $network } in nie.
 
 core-network-look-up-i2p-only = Kan dit nie opsoek terwyl net I2P aan is nie.
 
-core-network-relay-list = Hierdie relê lys nie ’n { $noun } nie.
+core-network-relay-no-onion-address = Hierdie relê lys nie ’n onion-adres nie.
+core-network-relay-no-i2p-address = Hierdie relê lys nie ’n I2P-adres nie.
 
-core-network-relay-lists = Hierdie relê lys ’n { $noun }.
+core-network-relay-onion-address = Hierdie relê lys ’n onion-adres.
+core-network-relay-i2p-address = Hierdie relê lys ’n I2P-adres.
 
 core-network-checked-serves = Nagegaan. Dit bedien { $host }.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Hierdie adres bedien nie { $host } nie. 
 
 core-network-connect-check-address = Koppel aan { $network } om hierdie adres na te gaan.
 
-core-network-server-no-yet = Hierdie bediener het nog geen { $address } nie.
+core-network-server-no-onion-address = Hierdie bediener het nog geen onion-adres nie.
+core-network-server-no-i2p-address = Hierdie bediener het nog geen I2P-adres nie.
 
 core-network-cancelled = Gekanselleer.
 

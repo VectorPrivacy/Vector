@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Lasu almenaŭ unu eliran prokurilon ŝalti
 
 core-network-save-applies-until-vector = Ne eblis konservi ĉi tion. Ĝi validos nur ĝis la relanĉo de Vector.
 
-core-network-i2p-address = I2P-adreso
 
 core-network-vector-still-connecting = Vector ankoraŭ konektiĝas.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Blokita: { $detail }
 
 core-network-inside = Ene de { $network }
 
-core-network-through = Per ĝia { $address }
+core-network-through-onion-address = Per ĝia onion-adreso
+core-network-through-i2p-address = Per ĝia I2P-adreso
 
 core-network-through-tor = Per Tor
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Ĉi tiu versio ne enhavas subtenon por { $network }
 
 core-network-look-up-i2p-only = Ne eblas serĉi ĝin, dum “Nur I2P” estas ŝaltita.
 
-core-network-relay-list = En la informoj de ĉi tiu relajso mankas { $noun }.
+core-network-relay-no-onion-address = En la informoj de ĉi tiu relajso mankas onion-adreso.
+core-network-relay-no-i2p-address = En la informoj de ĉi tiu relajso mankas I2P-adreso.
 
-core-network-relay-lists = En la informoj de ĉi tiu relajso troviĝas { $noun }.
+core-network-relay-onion-address = En la informoj de ĉi tiu relajso troviĝas onion-adreso.
+core-network-relay-i2p-address = En la informoj de ĉi tiu relajso troviĝas I2P-adreso.
 
 core-network-checked-serves = Kontrolita. Ĝi kondukas al { $host }.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Ĉi tiu adreso ne kondukas al { $host }.
 
 core-network-connect-check-address = Konektiĝu al { $network } por kontroli ĉi tiun adreson.
 
-core-network-server-no-yet = Al ĉi tiu servilo ankoraŭ mankas { $address }.
+core-network-server-no-onion-address = Al ĉi tiu servilo ankoraŭ mankas onion-adreso.
+core-network-server-no-i2p-address = Al ĉi tiu servilo ankoraŭ mankas I2P-adreso.
 
 core-network-cancelled = Nuligita.
 

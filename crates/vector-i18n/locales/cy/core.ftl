@@ -1155,7 +1155,6 @@ core-network-keep-one-outproxy-turn = Cadwch o leiaf un dirprwy allanol ymlaen, 
 
 core-network-save-applies-until-vector = Methu cadw hyn. Bydd yn para nes i Vector ailgychwyn.
 
-core-network-i2p-address = Cyfeiriad I2P
 
 core-network-vector-still-connecting = Mae Vector yn dal i gysylltu.
 
@@ -1191,7 +1190,8 @@ core-network-blocked = Wedi’i flocio: { $detail }
 
 core-network-inside = O fewn { $network }
 
-core-network-through = Drwy ei { $address }
+core-network-through-onion-address = Drwy ei gyfeiriad onion
+core-network-through-i2p-address = Drwy ei gyfeiriad I2P
 
 core-network-through-tor = Drwy Tor
 
@@ -1203,9 +1203,11 @@ core-network-build-include = Dydy’r fersiwn hwn ddim yn cynnwys { $network }.
 
 core-network-look-up-i2p-only = Does dim modd chwilio amdano yn y modd “I2P yn unig”.
 
-core-network-relay-list = Dydy’r relái hwn ddim yn rhestru { $noun }.
+core-network-relay-no-onion-address = Dydy’r relái hwn ddim yn rhestru cyfeiriad onion.
+core-network-relay-no-i2p-address = Dydy’r relái hwn ddim yn rhestru cyfeiriad I2P.
 
-core-network-relay-lists = Mae’r relái hwn yn rhestru { $noun }.
+core-network-relay-onion-address = Mae’r relái hwn yn rhestru cyfeiriad onion.
+core-network-relay-i2p-address = Mae’r relái hwn yn rhestru cyfeiriad I2P.
 
 core-network-checked-serves = Wedi’i wirio. Mae’n gwasanaethu { $host }.
 
@@ -1213,7 +1215,8 @@ core-network-address-serve-vector-use = Dydy’r cyfeiriad hwn ddim yn gwasanaet
 
 core-network-connect-check-address = Cysylltwch â { $network } i wirio’r cyfeiriad hwn.
 
-core-network-server-no-yet = Does gan y gweinydd hwn ddim { $address } eto.
+core-network-server-no-onion-address = Does gan y gweinydd hwn ddim cyfeiriad onion eto.
+core-network-server-no-i2p-address = Does gan y gweinydd hwn ddim cyfeiriad I2P eto.
 
 core-network-cancelled = Wedi’i ganslo.
 

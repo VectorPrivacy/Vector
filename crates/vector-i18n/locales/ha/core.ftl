@@ -1144,7 +1144,6 @@ core-network-keep-one-outproxy-turn = Bar outproxy ɗaya a kunne, ko ka kunna I2
 
 core-network-save-applies-until-vector = Ba a iya adana wannan ba. Yana aiki har Vector ya sake farawa.
 
-core-network-i2p-address = Adireshin I2P
 
 core-network-vector-still-connecting = Vector yana haɗawa har yanzu.
 
@@ -1180,7 +1179,8 @@ core-network-blocked = An toshe: { $detail }
 
 core-network-inside = A cikin { $network }
 
-core-network-through = Ta { $address } ɗinsa
+core-network-through-onion-address = Ta adireshin onion ɗinsa
+core-network-through-i2p-address = Ta adireshin I2P ɗinsa
 
 core-network-through-tor = Ta Tor
 
@@ -1192,9 +1192,11 @@ core-network-build-include = Wannan ginin ba ya ƙunshe da { $network }.
 
 core-network-look-up-i2p-only = Ba za a iya nemo shi a yanayin I2P Kawai ba.
 
-core-network-relay-list = Wannan relay ba ya jera { $noun }.
+core-network-relay-no-onion-address = Wannan relay ba ya jera adireshin onion.
+core-network-relay-no-i2p-address = Wannan relay ba ya jera adireshin I2P.
 
-core-network-relay-lists = Wannan relay yana jera { $noun }.
+core-network-relay-onion-address = Wannan relay yana jera adireshin onion.
+core-network-relay-i2p-address = Wannan relay yana jera adireshin I2P.
 
 core-network-checked-serves = An duba. Yana ba da { $host }.
 
@@ -1202,7 +1204,8 @@ core-network-address-serve-vector-use = Wannan adireshi ba ya ba da { $host }. V
 
 core-network-connect-check-address = Haɗa da { $network } don duba wannan adireshi.
 
-core-network-server-no-yet = Wannan sabar ba ta da { $address } tukuna.
+core-network-server-no-onion-address = Wannan sabar ba ta da adireshin onion tukuna.
+core-network-server-no-i2p-address = Wannan sabar ba ta da adireshin I2P tukuna.
 
 core-network-cancelled = An soke.
 

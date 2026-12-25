@@ -1149,7 +1149,6 @@ core-network-keep-one-outproxy-turn = Lër aktiv të paktën një outproxy ose a
 
 core-network-save-applies-until-vector = Kjo nuk u ruajt dot. Vlen derisa të riniset Vector.
 
-core-network-i2p-address = Adresë I2P
 
 core-network-vector-still-connecting = Vector po lidhet ende.
 
@@ -1185,7 +1184,8 @@ core-network-blocked = Bllokuar: { $detail }
 
 core-network-inside = Brenda { $network }
 
-core-network-through = Përmes adresës së vet ({ $address })
+core-network-through-onion-address = Përmes adresës së vet onion
+core-network-through-i2p-address = Përmes adresës së vet I2P
 
 core-network-through-tor = Përmes Tor
 
@@ -1197,9 +1197,11 @@ core-network-build-include = Ky version i aplikacionit nuk e përfshin { $networ
 
 core-network-look-up-i2p-only = Nuk mund të kërkohet në modalitetin “Vetëm I2P”.
 
-core-network-relay-list = Kjo rele nuk shënon një adresë të tillë ({ $noun }).
+core-network-relay-no-onion-address = Kjo rele nuk shënon një adresë onion.
+core-network-relay-no-i2p-address = Kjo rele nuk shënon një adresë I2P.
 
-core-network-relay-lists = Kjo rele shënon një adresë të tillë ({ $noun }).
+core-network-relay-onion-address = Kjo rele shënon një adresë onion.
+core-network-relay-i2p-address = Kjo rele shënon një adresë I2P.
 
 core-network-checked-serves = U kontrollua. I përket { $host }.
 
@@ -1207,7 +1209,8 @@ core-network-address-serve-vector-use = Kjo adresë nuk i përket { $host }. Vec
 
 core-network-connect-check-address = Lidhu me { $network } për ta kontrolluar këtë adresë.
 
-core-network-server-no-yet = Ky server nuk e ka ende këtë lloj adrese ({ $address }).
+core-network-server-no-onion-address = Ky server nuk ka ende një adresë onion.
+core-network-server-no-i2p-address = Ky server nuk ka ende një adresë I2P.
 
 core-network-cancelled = U anulua.
 
