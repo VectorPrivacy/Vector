@@ -181,7 +181,7 @@ jobs:
 
   screen:
     needs: apks
-    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-emu]')) }}
+    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-screen]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -189,7 +189,7 @@ jobs:
       - name: Fetch the APKs
         run: |
           mkdir -p work
-          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apks -D work
+          gh run download 51783956513 -R "$GITHUB_REPOSITORY" -n apks -D work
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -207,7 +207,9 @@ jobs:
         if: always()
         with:
           name: upgrade-screen
-          path: work/out/
+          path: |
+            work/out/
+            work/pulled-*/**/vector.db*
           retention-days: 7
 
   video:
