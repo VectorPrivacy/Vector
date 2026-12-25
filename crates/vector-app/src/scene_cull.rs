@@ -430,3 +430,26 @@ fn a_fill_in_a_rounded_clip_keeps_the_clips_corners() {
     assert_eq!(scene.quads.iter().map(|q| shown(&q.bounds, &q.content_mask)).sum::<f32>(), 648. * 580.);
     assert!(scene.quads[1..].iter().all(|q| q.content_mask == clip));
 }
+
+#[test]
+fn a_rounded_gradient_keeps_its_colours_where_they_were() {
+    let panel = rect(100., 100., 500., 400.);
+    let background = gpui::linear_gradient(180., gpui::linear_color_stop(TIMELINE, 0.), gpui::linear_color_stop(OPAQUE, 1.));
+    let scene = finished(|s| s.insert_primitive(Quad { background, ..quad(panel, OPAQUE, 16.) }));
+    let runs: Vec<_> = scene.quad_runs(0..scene.quads.len()).iter().map(|r| r.0).collect();
+    assert_eq!(runs, [gpui::Shading::OpaqueGradient, gpui::Shading::Full]);
+    assert!(scene.quads.iter().all(|q| q.bounds == panel), "the bounds place the colours");
+    assert_eq!(scene.quads.iter().map(|q| shown(&q.bounds, &q.content_mask)).sum::<f32>(), 500. * 400.);
+}
+
+#[test]
+fn a_divider_is_a_line_not_a_box() {
+    let clip = ContentMask { corner_radii: Corners::all(ScaledPixels(22.)), ..ContentMask::new(rect(0., 0., 600., 600.)) };
+    let mut list = quad(rect(0., 0., 600., 600.), hsla(0., 0., 1., 0.), 0.);
+    list.content_mask = clip.clone();
+    list.border_widths.top = ScaledPixels(2.);
+    let scene = finished(|s| s.insert_primitive(list));
+    assert_eq!(scene.quads.len(), 1);
+    assert_eq!((scene.quads[0].bounds, scene.quads[0].content_mask.clone()), (rect(0., 0., 600., 2.), clip));
+    assert_eq!(scene.quads[0].background.as_solid(), Some(hsla(0., 0., 0.5, 1.)));
+}

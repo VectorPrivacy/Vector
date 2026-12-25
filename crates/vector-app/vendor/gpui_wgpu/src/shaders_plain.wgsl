@@ -2,7 +2,7 @@
 
 // --- plain quads, glyphs and pictures --- //
 
-// One colour, or a glyph's coverage, under a square clip: what `Scene::quad_runs` and
+// One colour, a gradient, or a glyph's coverage, under a square clip: what `Scene::quad_runs` and
 // `glyph_runs` sort out. The clip cuts the geometry, so the fragment stage tests nothing.
 
 struct PlainVarying {
@@ -21,6 +21,35 @@ fn plain_quad(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, solid: Hsla)
 @fragment
 fn fs_plain(input: PlainVarying) -> @location(0) vec4<f32> {
     return input.color;
+}
+
+struct PlainGradientVarying {
+    @builtin(position) position: vec4<f32>,
+    @location(0) t: f32,
+    @location(1) @interpolate(flat) color0: vec4<f32>,
+    @location(2) @interpolate(flat) color1: vec4<f32>,
+}
+
+// A linear gradient mixed in sRGB; `bounds` places its colours whatever the mask leaves of it.
+fn plain_gradient(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, angle: f32, stop0: LinearColorStop, stop1: LinearColorStop) -> PlainGradientVarying {
+    let corner = bounds.origin + unit_vertex * bounds.size;
+    let clipped = clamp(corner, mask.origin, mask.origin + mask.size);
+    var out: PlainGradientVarying;
+    out.position = to_device_position_impl(clipped);
+    out.t = linear_gradient_t(angle, stop0.percentage, stop1.percentage, clipped, bounds);
+    out.color0 = linear_to_srgba(hsla_to_rgba(stop0.color));
+    out.color1 = linear_to_srgba(hsla_to_rgba(stop1.color));
+    return out;
+}
+
+@fragment
+fn fs_plain_gradient(input: PlainGradientVarying) -> @location(0) vec4<f32> {
+    let mixed = mix(input.color0, input.color1, clamp(input.t, 0.0, 1.0));
+    // `srgb_to_linear` without its power, the dearest thing a gradient does on a phone: this
+    // quartic stays within a sixteenth of an 8-bit step of it.
+    let c = mixed.rgb;
+    let curve = (((-0.08400726 * c + 0.4615051) * c + 0.60143437) * c + 0.01935691) * c + 0.00156765;
+    return blend_color(vec4<f32>(select(curve, c / 12.92, c < vec3<f32>(0.04045)), mixed.a), 1.0);
 }
 
 struct PlainGlyphVarying {

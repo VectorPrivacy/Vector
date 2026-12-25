@@ -191,6 +191,8 @@ struct WgpuPipelines {
     plain: Option<PlainPipelines>,
     /// Draws the opaque runs of `Scene::picture_runs`; `None` as for `plain`.
     solid_pictures: Option<wgpu::RenderPipeline>,
+    /// Draws gradients without corners or borders, blended and opaque; `None` as for `plain`.
+    gradients: Option<[wgpu::RenderPipeline; 2]>,
     shadows: wgpu::RenderPipeline,
     path_rasterization: wgpu::RenderPipeline,
     paths: wgpu::RenderPipeline,
@@ -1142,23 +1144,45 @@ impl WgpuRendererCore {
                 module,
             )
         };
+        let gradients = |module: &wgpu::ShaderModule| {
+            [color_target.clone(), wgpu::ColorTargetState { blend: None, ..color_target.clone() }].map(|target| {
+                create_pipeline(
+                    "plain_gradients",
+                    "vs_plain_gradient",
+                    "fs_plain_gradient",
+                    &layouts.globals,
+                    &layouts.instances,
+                    None,
+                    wgpu::PrimitiveTopology::TriangleStrip,
+                    &[Some(target)],
+                    1,
+                    module,
+                )
+            })
+        };
         #[cfg(not(target_family = "wasm"))]
-        let (plain, solid_pictures) = if gl {
+        let (plain, solid_pictures, gradients) = if gl {
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some("gpui_plain_shaders"),
                 source: wgpu::ShaderSource::Wgsl(PLAIN_SHADERS.into()),
             });
-            (crate::gl_quads::accepted(device, || plain(&module)), crate::gl_quads::accepted(device, || solid_pictures(&module)))
+            (
+                crate::gl_quads::accepted(device, || plain(&module)),
+                crate::gl_quads::accepted(device, || solid_pictures(&module)),
+                crate::gl_quads::accepted(device, || gradients(&module)),
+            )
         } else {
-            (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)))
+            (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)), Some(gradients(&shader_module)))
         };
         #[cfg(target_family = "wasm")]
-        let (plain, solid_pictures) = (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)));
+        let (plain, solid_pictures, gradients) =
+            (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)), Some(gradients(&shader_module)));
 
         WgpuPipelines {
             quads,
             plain,
             solid_pictures,
+            gradients,
             shadows,
             path_rasterization,
             paths,
@@ -2066,9 +2090,11 @@ impl WgpuRendererCore {
                         PrimitiveBatch::Quads(range) => {
                             let pipelines = &self.resources().pipelines;
                             for (shading, run) in scene.quad_runs(range) {
-                                let pipeline = match (shading, &pipelines.plain) {
-                                    (Shading::Opaque, Some(plain)) => &plain.opaque_quads,
-                                    (Shading::Plain, Some(plain)) => &plain.quads,
+                                let pipeline = match (shading, &pipelines.plain, &pipelines.gradients) {
+                                    (Shading::Opaque, Some(plain), _) => &plain.opaque_quads,
+                                    (Shading::Plain, Some(plain), _) => &plain.quads,
+                                    (Shading::Gradient, _, Some([blended, _])) => blended,
+                                    (Shading::OpaqueGradient, _, Some([_, opaque])) => opaque,
                                     _ => &pipelines.quads,
                                 };
                                 self.draw_instances(&instance_bindings.quads, pipeline, instance_range(run), &mut pass);

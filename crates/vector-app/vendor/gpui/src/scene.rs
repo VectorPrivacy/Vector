@@ -139,6 +139,10 @@ pub enum Shading {
     Plain,
     /// [`Self::Plain`], and opaque: nothing under it shows, so it need not blend.
     Opaque,
+    /// A linear gradient clipped to a square, with no corners or borders.
+    Gradient,
+    /// [`Self::Gradient`], and opaque.
+    OpaqueGradient,
 }
 
 /// How many perspective layers a frame can draw through at once.
@@ -667,7 +671,7 @@ impl Scene {
         let poly: f64 = self.polychrome_sprites.iter().map(|g| area(&g.bounds.intersect(&g.content_mask.bounds))).sum();
         let paths: f64 = self.paths.iter().map(|p| area(&p.clipped_bounds())).sum();
         let total_q: f64 = quads.iter().map(|q| q.0).sum();
-        let blended_q: f64 = quads.iter().filter(|q| q.1.shading() != Shading::Opaque).map(|q| q.0).sum();
+        let blended_q: f64 = quads.iter().filter(|q| !matches!(q.1.shading(), Shading::Opaque | Shading::OpaqueGradient)).map(|q| q.0).sum();
         let blended_i: f64 = self
             .polychrome_sprites
             .iter()
@@ -1385,9 +1389,13 @@ impl Quad {
 impl Quad {
     /// One colour, square, borderless and drawn flat.
     pub(crate) fn is_plain_fill(&self) -> bool {
+        self.background.as_solid().is_some() && self.is_plain_box()
+    }
+
+    /// Square, borderless and drawn flat.
+    fn is_plain_box(&self) -> bool {
         let (r, b) = (&self.corner_radii, &self.border_widths);
         self.background.pad == 0
-            && self.background.as_solid().is_some()
             && [r.top_left, r.top_right, r.bottom_right, r.bottom_left, b.top, b.right, b.bottom, b.left].iter().all(|v| v.0 == 0.0)
     }
 
@@ -1395,6 +1403,13 @@ impl Quad {
         match self.background.as_solid() {
             Some(color) if self.is_plain_fill() && self.content_mask.is_square_over(&self.bounds) => {
                 if color.a >= 1. { Shading::Opaque } else { Shading::Plain }
+            }
+            None if self.background.is_srgb_gradient()
+                && self.is_plain_box()
+                && self.content_mask.is_square_over(&self.bounds)
+                && crate::scene_fill::fill_saves(crate::FILL_GRADIENTS) =>
+            {
+                if self.background.is_opaque() { Shading::OpaqueGradient } else { Shading::Gradient }
             }
             _ => Shading::Full,
         }

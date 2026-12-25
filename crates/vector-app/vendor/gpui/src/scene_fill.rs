@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use smallvec::SmallVec;
 
 use crate::{
-    Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, PolychromeSprite, Quad, Rgba, ScaledPixels, Scene, Shading, Shadow,
+    BorderStyle, Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, PolychromeSprite, Quad, Rgba, ScaledPixels, Scene, Shading, Shadow,
     TransformationMatrix, point,
     scene::{area_of, encloses},
     size,
@@ -25,8 +25,11 @@ pub const FILL_TRIM: u32 = 8;
 pub const FILL_SLICE_CLEAR: u32 = 16;
 /// A shadow is shaded only where it can show: round its element, and clear of what covers it.
 pub const FILL_SHADOWS: u32 = 32;
+/// The middle of a gradient is drawn by a shader of its own.
+pub const FILL_GRADIENTS: u32 = 64;
 
-static FILL: AtomicU32 = AtomicU32::new(FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS);
+static FILL: AtomicU32 =
+    AtomicU32::new(FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS | FILL_GRADIENTS);
 
 /// Chooses which of the `FILL_*` savings scenes make, for comparing them on a device.
 pub fn set_fill_savings(bits: u32) {
@@ -142,6 +145,23 @@ impl Quad {
         }
     }
 
+    /// A square outline on whole pixels, as the flat strips its border is.
+    fn border_lines(&self) -> Option<SmallVec<[Quad; 4]>> {
+        let w = &self.border_widths;
+        let widths = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+        let [x0, y0, x1, y1] = edges(&self.bounds);
+        let whole = [x0, y0, x1, y1].iter().chain(&widths).all(|v| v.fract() == 0.);
+        if !whole || self.border_style != BorderStyle::Solid || self.background.pad != 0 || radii(&self.corner_radii) != [0.; 4] {
+            return None;
+        }
+        let inner = [x0 + widths[0], y0 + widths[1], x1 - widths[2], y1 - widths[3]];
+        if inner[0] > inner[2] || inner[1] > inner[3] {
+            return None;
+        }
+        let line = Quad { background: self.border_color.into(), border_widths: Edges::default(), ..*self };
+        Some(bands(&self.bounds, &area(inner)).map(|bounds| Quad { bounds, ..line }).collect())
+    }
+
     /// The parts of this quad `cover` leaves showing, this one keeping the first: for one that
     /// isn't a flat fill, whose bounds shape it, so the mask is what is cut.
     pub(crate) fn trim_masked(&mut self, covers: &[(DrawOrder, Area)]) -> SmallVec<[Quad; 3]> {
@@ -214,8 +234,16 @@ impl Scene {
         while at < self.quads.len() && sliced < MOST {
             let quad = self.quads[at];
             at += 1;
-            let Some(color) = quad.background.as_solid() else { continue };
             let shown = quad.bounds.intersect(&quad.content_mask.bounds);
+            let Some(color) = quad.background.as_solid() else {
+                if quad.background.pad == 0 && quad.shading() == Shading::Full && area_of(&shown) >= WORTH {
+                    if let Some(added) = self.slice_gradient(at - 1) {
+                        at += added;
+                        sliced += 1;
+                    }
+                }
+                continue;
+            };
             let w = &quad.border_widths;
             let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
             // An outline is a clear fill in a border: only the border draws anything.
@@ -223,6 +251,12 @@ impl Scene {
             if clear && borders == [0.; 4] {
                 at -= 1;
                 self.quads.remove(at);
+                continue;
+            }
+            if clear && fill_saves(FILL_SLICE) && area_of(&shown) >= WORTH && let Some(lines) = quad.border_lines() {
+                let left = lines.len();
+                self.quads.splice(at - 1..at, lines);
+                at = at - 1 + left;
                 continue;
             }
             if quad.background.pad != 0 || quad.shading() == Shading::Opaque || area_of(&shown) < WORTH {
@@ -266,6 +300,27 @@ impl Scene {
             at += added;
             sliced += 1;
         }
+    }
+
+    /// Splits gradient `ix` into its middle and a rim, returning how many pieces the rim has. The
+    /// middle keeps its bounds, which place the colours, and is cut by its mask.
+    fn slice_gradient(&mut self, ix: usize) -> Option<usize> {
+        let quad = self.quads[ix];
+        if !fill_saves(FILL_GRADIENTS) || !quad.background.is_srgb_gradient() {
+            return None;
+        }
+        let w = &quad.border_widths;
+        let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+        let inner = middle(&quad.bounds, &quad.corner_radii, borders, &quad.content_mask, [0.; 2])?;
+        if area_of(&inner) < WORTH {
+            return None;
+        }
+        let rim = quad.rim(&inner)?;
+        self.quads[ix] =
+            Quad { content_mask: ContentMask::new(inner), corner_radii: Corners::default(), border_widths: Edges::default(), ..quad };
+        let added = rim.len();
+        self.quads.splice(ix + 1..ix + 1, rim);
+        Some(added)
     }
 
     /// The opaque colour quad `ix`'s `color` makes over `area`, if all it lies on there is one

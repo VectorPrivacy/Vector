@@ -1668,7 +1668,7 @@ mod tests {
             let stop = gpui::linear_color_stop;
             div().bg(gpui::linear_gradient(0., stop(gpui::red(), 0.), stop(gpui::green(), 1.)))
         }
-        assert_eq!(kinds(cx, || glow().child(fill(gpui::red().opacity(0.5)))), [Full, Plain]);
+        assert_eq!(kinds(cx, || glow().child(fill(gpui::red().opacity(0.5)))), [OpaqueGradient, Plain]);
         assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Opaque, Full], "a flat middle in a rounded rim");
         assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
         assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
