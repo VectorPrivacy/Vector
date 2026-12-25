@@ -1138,6 +1138,9 @@ pub(crate) struct AnimatedSprite {
 /// A picture whose owner swaps it for the next one: [`Window::paint_live_image`].
 pub type LiveImage = Rc<RefCell<Arc<RenderImage>>>;
 
+/// Where something was drawn, and what to tell of it; see [`Window::place`].
+pub(crate) type Place = (Bounds<Pixels>, Rc<dyn Fn(Bounds<Pixels>)>);
+
 pub(crate) struct Frame {
     /// What overlay deferred draws paint, drawn in a layer of its own above the compositor's
     /// pictures: [`Window::defer_draw_in`].
@@ -1156,8 +1159,7 @@ pub(crate) struct Frame {
     pub(crate) tooltip_requests: Vec<Option<TooltipRequest>>,
     pub(crate) cursor_styles: Vec<CursorStyleRequest>,
     pub(crate) animated: Vec<AnimatedSprite>,
-    /// Where things told of their place were drawn, and what to tell them; see [`Window::place`].
-    pub(crate) places: Vec<(Bounds<Pixels>, Rc<dyn Fn(Bounds<Pixels>)>)>,
+    pub(crate) places: Vec<Place>,
     /// The keyed subtrees drawn or carried, in prepaint and in paint order.
     pub(crate) keyed_prepaint: Vec<Rc<crate::elements::KeyedSpot>>,
     pub(crate) keyed_paint: Vec<Rc<crate::elements::KeyedSpot>>,
@@ -1631,6 +1633,8 @@ pub struct Window {
     pub(crate) draw_count: u64,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
     shown_draw: Cell<u64>,
+    /// When each view's first keyed subtree goes out of date, and the wait for it.
+    keyed_due: FxHashMap<EntityId, (scheduler::Instant, Task<()>)>,
     /// How deep in keyed subtrees' own drawing this is, and the frames they asked for.
     pub(crate) keyed_depth: usize,
     pub(crate) keyed_asks: Cell<u64>,
@@ -2928,6 +2932,7 @@ impl Window {
             client_inset: None,
             image_cache_stack: Vec::new(),
             captured_hitbox: None,
+            keyed_due: FxHashMap::default(),
             #[cfg(any(feature = "inspector", debug_assertions))]
             inspector: None,
             #[cfg(feature = "profiler")]
@@ -5443,15 +5448,16 @@ impl Window {
     /// One piece of a cached view's reuse around views drawn afresh inside it.
     /// Copies the keyed records of a span of the last frame to `start`. Every one is copied, so
     /// that the ranges recorded around them keep their counts; only those drawn or carried in
-    /// that frame move with it.
-    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, moving: bool) {
+    /// that frame move with it, `by` further on.
+    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>) {
         for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
-            if !moving && spot.carried.get() && spot.drawn.get() + 1 == self.draw_count {
+            if spot.drawn.get() + 1 == self.draw_count {
                 let moved = {
                     let at = spot.prepaint.borrow();
                     at.start.moved(&range.start, start)..at.end.moved(&range.start, start)
                 };
                 *spot.prepaint.borrow_mut() = moved;
+                spot.moved.set(spot.moved.get() + by);
                 spot.drawn.set(self.draw_count);
             }
             self.next_frame.keyed_prepaint.push(spot.clone());
@@ -5517,7 +5523,7 @@ impl Window {
             overlay: d.overlay,
             in_overlay: d.in_overlay,
         }));
-        self.carry_keyed_prepaint(&range, &start, false);
+        self.carry_keyed_prepaint(&range, &start, Point::default());
     }
 
     /// Whether every deferred draw recorded in `deferred` (indices of the last frame) hangs
@@ -5537,7 +5543,7 @@ impl Window {
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, false);
+        self.carry_keyed_prepaint(&range, &start, Point::default());
     }
 
     fn replay_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
@@ -5641,6 +5647,34 @@ impl Window {
                 .any(|view| self.data_dirty.contains(view) && !(pure && Some(*view) == root))
     }
 
+    /// Draws the view being drawn again at `due`, when a keyed subtree in it goes out of date.
+    pub(crate) fn redraw_when_due(&mut self, due: scheduler::Instant, cx: &mut App) {
+        let view = self.current_view();
+        let now = cx.background_executor().now();
+        if self.keyed_due.get(&view).is_some_and(|(at, _)| *at <= due && *at > now) {
+            return;
+        }
+        let timer = cx.background_executor().timer(due.saturating_duration_since(now));
+        let task = cx.spawn(async move |cx| {
+            timer.await;
+            cx.update(|cx| cx.notify_motion(view));
+        });
+        self.keyed_due.insert(view, (due, task));
+    }
+
+    /// Why [`Self::keyed_may_replay_if`] said no.
+    pub(crate) fn keyed_refused(&self, pure: bool) -> &'static str {
+        if self.a11y.is_active() {
+            "screen reader"
+        } else if self.captured_hitbox.is_some() {
+            "captured pointer"
+        } else if if pure { self.forced_refresh } else { self.hard_refresh } {
+            "whole window redrawn"
+        } else {
+            "view's data changed"
+        }
+    }
+
     /// [`Self::keyed_replays`] for [`crate::Keyed::pure`] subtrees.
     pub fn keyed_replays_pure(&self) -> bool {
         self.keyed_may_replay_if(true)
@@ -5677,14 +5711,19 @@ impl Window {
         self.next_frame.places.len()
     }
 
-    /// Tells the places recorded in `range` of the last frame that they moved by `by`.
-    pub(crate) fn replay_places(&mut self, range: Range<usize>, by: Point<Pixels>) {
-        for i in range {
-            let Some((bounds, told)) = self.rendered_frame.places.get(i).cloned() else { break };
-            let bounds = Bounds { origin: bounds.origin + by, size: bounds.size };
-            told(bounds);
-            self.next_frame.places.push((bounds, told));
+    /// The places told in this frame from `index` on.
+    pub(crate) fn places_since(&self, index: usize) -> Vec<Place> {
+        self.next_frame.places[index..].to_vec()
+    }
+
+    /// Tells `places` that they moved by `by`.
+    pub(crate) fn replay_places(&mut self, places: &mut [Place], by: Point<Pixels>) {
+        for (bounds, told) in &mut *places {
+            bounds.origin = bounds.origin + by;
+            told(*bounds);
         }
+        // For a keyed subtree being built around this one.
+        self.next_frame.places.extend_from_slice(places);
     }
 
     /// Runs `f` clipped by nothing, so what it draws carries its own masks alone.
@@ -5734,10 +5773,9 @@ impl Window {
     /// clip it now sits in.
     pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>) {
         let first = self.next_frame.hitboxes.len();
-        // Keyed subtrees inside would be left recording where they were: they draw afresh.
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, true);
+        self.carry_keyed_prepaint(&range, &start, by);
         let outer = self.keyed_outer.last().map(|m| m.bounds);
         for hitbox in &mut self.next_frame.hitboxes[first..] {
             hitbox.bounds.origin = hitbox.bounds.origin + by;
@@ -13751,6 +13789,28 @@ pub fn keyed_volatile() {
 }
 
 thread_local! {
+    static KEYED_FOR: Cell<Option<Duration>> = const { Cell::new(None) };
+}
+
+/// The keyed subtree being built shows something the clock changes (a "2m ago") that holds for
+/// `time`: it replays until then, and its view is drawn again when it is due.
+pub fn keyed_for(time: Duration) {
+    KEYED_FOR.with(|k| k.set(Some(k.get().map_or(time, |t| t.min(time)))));
+}
+
+/// Runs `f`, returning how long what it drew holds: [`keyed_for`]. What is drawn around it holds
+/// no longer.
+pub(crate) fn holding<R>(f: impl FnOnce() -> R) -> (R, Option<Duration>) {
+    let around = KEYED_FOR.with(|k| k.take());
+    let result = f();
+    let inside = KEYED_FOR.with(|k| k.replace(around));
+    if let Some(time) = inside {
+        keyed_for(time);
+    }
+    (result, inside)
+}
+
+thread_local! {
     static DRAWING_VIEW: Cell<Option<EntityId>> = const { Cell::new(None) };
 }
 
@@ -14020,6 +14080,7 @@ pub mod redraw_census {
         if super::draw_stats::frame_log() {
             ASKED.with_borrow_mut(|[next, _]| next.push((cause, at)));
         }
+        super::hitch::asked(cause, at);
         if !on() {
             return;
         }
@@ -14214,6 +14275,10 @@ pub mod hitch {
         /// Over-budget frames whose prepaint was mostly one view's own (children excluded):
         /// that view, how many frames, its summed and longest own time, and keyed rows built.
         views: FxHashMap<&'static str, (u32, Duration, Duration, u64, Duration, Duration)>,
+        /// Keyed rows built, by why their last drawing wouldn't do.
+        keyed: FxHashMap<&'static str, u32>,
+        /// What asked for frames.
+        asked: FxHashMap<(&'static str, &'static Location<'static>), u32>,
         since: Option<Instant>,
     }
 
@@ -14283,6 +14348,18 @@ pub mod hitch {
         VIEWS.with(|v| v.borrow_mut().keyed_built += 1);
     }
 
+    /// A keyed subtree was built rather than replayed, in any frame.
+    pub(crate) fn keyed_why(why: &'static str) {
+        TALLY.with(|t| *t.borrow_mut().keyed.entry(why).or_default() += 1);
+    }
+
+    /// A draw or a present was asked for: what kind, and where.
+    pub(crate) fn asked(cause: &'static str, at: &'static Location<'static>) {
+        if on() {
+            TALLY.with(|t| *t.borrow_mut().asked.entry((cause, at)).or_default() += 1);
+        }
+    }
+
     thread_local! {
         static FRAME: RefCell<Option<(Instant, [Duration; PARTS])>> = const { RefCell::new(None) };
         static TALLY: RefCell<Tally> = RefCell::new(Tally::default());
@@ -14305,6 +14382,12 @@ pub mod hitch {
                 self.worst_frame = o.worst_frame;
             }
             self.fresh.merge(&o.fresh);
+            for (why, n) in &o.keyed {
+                *self.keyed.entry(*why).or_default() += n;
+            }
+            for (what, n) in &o.asked {
+                *self.asked.entry(*what).or_default() += n;
+            }
             for (at, (n, worst)) in &o.tasks {
                 let e = self.tasks.entry(*at).or_default();
                 e.0 += n;
@@ -14387,6 +14470,18 @@ pub mod hitch {
                     })
                     .collect();
                 out.push(format!("hitch census frames over {over} ms by own prepaint: {}", views.join("; ")));
+            }
+            if !t.keyed.is_empty() {
+                let mut why: Vec<_> = t.keyed.iter().collect();
+                why.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let why: Vec<String> = why.iter().map(|(why, n)| format!("{why} {n}")).collect();
+                out.push(format!("hitch census rows built, all frames: {}", why.join(", ")));
+            }
+            if !t.asked.is_empty() {
+                let mut asked: Vec<_> = t.asked.iter().collect();
+                asked.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let asked: Vec<String> = asked.iter().take(12).map(|((what, at), n)| format!("{what} {}:{} {n}", at.file(), at.line())).collect();
+                out.push(format!("hitch census frames asked for by: {}", asked.join("; ")));
             }
             if !t.holds.is_empty() {
                 let mut holds: Vec<_> = t.holds.iter().collect();

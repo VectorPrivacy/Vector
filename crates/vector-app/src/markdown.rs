@@ -484,6 +484,9 @@ impl Builder<'_> {
             match &self.swaps[(ch as u32 - MARK) as usize] {
                 Swap::Shrug => self.styled("¯\\_(ツ)_/¯", Kind::Plain),
                 &Swap::Time(unix, style) => {
+                    if style == 'R' {
+                        gpui::keyed_for(crate::texttime::relative_holds(unix, self.ctx.now));
+                    }
                     let text = crate::texttime::format(unix, style, self.ctx.now);
                     let hint = crate::texttime::hint(unix, style, self.ctx.now);
                     self.styled(&text, Kind::Time(hint.into()));

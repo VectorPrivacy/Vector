@@ -1002,15 +1002,13 @@ fn author(env: &Env, e: &Embed, key: &str, send: &Send) -> AnyElement {
                 ),
         )
         .when(at > 0, |d| {
-            // Its "2m"-style time ages with the clock, which notifies nothing.
-            gpui::keyed_volatile();
             d.child(
                 div()
                     .flex_shrink_0()
                     .text_size(crate::scale::chat_px(11.))
                     .line_height(px(if env.modal { 24. } else { 15.4 }))
                     .text_color(white_a(0.45))
-                    .child(crate::data::time_ago(env.store.now_ms(), at * 1000)),
+                    .child(crate::data::time_ago_live(env.store.now_ms(), at * 1000)),
             )
         })
         .into_any_element()

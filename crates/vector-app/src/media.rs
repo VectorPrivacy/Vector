@@ -296,6 +296,9 @@ pub struct Media {
     /// The views each picture still loading was drawn without, by `used` key; None where it was
     /// asked for in a window's root or outside a draw.
     askers: HashMap<(u8, String), Vec<Option<EntityId>>>,
+    /// Changes to the transfers of each message or attachment, by its id's hash: part of the key
+    /// its row is kept under.
+    touched: HashMap<u64, u64>,
     linked: HashMap<String, Linked>,
     linked_wants: Vec<String>,
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it
@@ -801,6 +804,24 @@ impl Media {
         landed && self.decoded_bytes() + self.videos.held() > crate::tradeoffs::decoded_budget()
     }
 
+    /// The transfer of this message or attachment changed: its row is another drawing.
+    pub fn touch(&mut self, id: &str) {
+        let n = self.touched.entry(id_hash(id)).or_default();
+        *n = n.wrapping_add(1);
+    }
+
+    /// [`Self::touch`]es of a message and what it carries, as one number: 0 for none.
+    pub fn touches(&self, m: &vector_core::Message) -> u64 {
+        if self.touched.is_empty() {
+            return 0;
+        }
+        std::iter::once(&m.id).chain(m.attachments.iter().map(|a| &a.id)).fold(0, |sum, id| {
+            let id = id_hash(id);
+            // Spread over the key's high bits, clear of its hover flags.
+            sum ^ self.touched.get(&id).map_or(0, |n| (n.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ id) << 2)
+        })
+    }
+
     /// What is being drawn shows without this picture: its row draws afresh until it lands, and
     /// its view is told then.
     fn awaited(&mut self, kind: u8, key: &str) {
@@ -1016,6 +1037,13 @@ fn read_now(w: &Want, live: bool) -> futures::channel::oneshot::Receiver<Option<
         let _ = tx.send(path.and_then(|p| crate::pic::read(p).ok()).and_then(|b| decode_or_stream(Arc::new(b), &ext, max, still, max)));
     });
     rx
+}
+
+fn id_hash(id: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    id.hash(&mut h);
+    h.finish()
 }
 
 /// A picture landed or was let go: redraws the rows that showed without it, or all of `app`

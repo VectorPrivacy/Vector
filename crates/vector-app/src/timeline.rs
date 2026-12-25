@@ -675,6 +675,9 @@ fn thread_lines(ctx: &Ctx, key: &str, node: &crate::forum::Node, metrics: crate:
 /// The header's date, with the whole of it on hover.
 fn dated(ctx: &Ctx, m: &Message) -> impl IntoElement {
     let full = crate::data::local(m.at);
+    // "Today at …" until midnight.
+    let now = crate::data::local(ctx.store.now_ms());
+    gpui::keyed_for(std::time::Duration::from_secs(86_400 - u64::from(chrono::Timelike::num_seconds_from_midnight(&now).min(86_399))));
     let tip: SharedString = crate::dates::date_time(&full, crate::dates::DateStyle::Full, crate::dates::Clock::SHORT).into();
     div()
         .id(SharedString::from(format!("when-{}", m.id)))
@@ -2101,6 +2104,15 @@ pub fn countdown(secs: u64) -> String {
     }
 }
 
+/// Seconds until [`countdown`] next reads differently.
+fn countdown_holds(secs: u64) -> u64 {
+    match secs {
+        n if n >= 86_400 => n % 3600 + 1,
+        n if n >= 3600 => n % 60 + 1,
+        _ => 1,
+    }
+}
+
 fn dissolve_label(_at: u64) -> String {
     #[cfg(target_os = "android")]
     return dissolve::label(_at);
@@ -2126,9 +2138,7 @@ pub mod dissolve {
     pub fn wait(at: u64) -> Option<u64> {
         match left(at) {
             0 => None,
-            n if n < 3600 => Some(1),
-            n if n < 86_400 => Some(n % 60 + 1),
-            n => Some(n % 3600 + 1),
+            n => Some(super::countdown_holds(n)),
         }
     }
 
@@ -2871,6 +2881,9 @@ mod tests {
 /// A game invite: the app's name and a Join that boots it straight into the game.
 fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::invite::Invite) -> AnyElement {
     let ended = invite.expires.is_some_and(|e| e.saturating_mul(1000) <= ctx.store.now_ms());
+    if let Some(at) = invite.expires.filter(|_| !ended) {
+        gpui::keyed_for(std::time::Duration::from_millis(at.saturating_mul(1000) - ctx.store.now_ms()));
+    }
     let joining = ctx.game_joining.contains(&m.id);
     let can_join = !m.mine && !m.pending && !m.failed && !ended;
     let (act, id) = (ctx.on_act.clone(), m.id.clone());
@@ -2946,6 +2959,9 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
 fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElement {
     let now = ctx.store.now_ms() / 1000;
     let ended = poll.ended(now);
+    if let Some(end) = poll.ends_at.filter(|_| !ended) {
+        gpui::keyed_for(std::time::Duration::from_secs(countdown_holds(end.saturating_sub(now))));
+    }
     let tally = poll.tally(Some(&ctx.store.my_npub));
     let voting = ctx.poll_voting.contains(&m.id);
     let can_vote = !m.pending && !m.failed && ctx.store.can_vote(&ctx.chat.id);

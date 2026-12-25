@@ -1937,6 +1937,12 @@ pub fn view(
     overlay: bool,
     on: Rc<dyn Fn(Act, &mut Window, &mut App)>,
 ) -> AnyElement {
+    if p.is_some_and(|p| p.playing || p.loading || matches!(p.look, Look::Live | Look::Settling))
+        || sheet.is_some_and(crate::lyrics::Sheet::moving)
+        || transcripts.is_some_and(|t| t.moving(&att.id))
+    {
+        gpui::keyed_volatile();
+    }
     // Per place: the overlay draws the same player narrower than the timeline.
     let id: String = if overlay { format!("over:{}", att.id) } else { att.id.clone() };
     let narrow = narrow_set.borrow().contains(&id);
