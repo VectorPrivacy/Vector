@@ -19,11 +19,11 @@ time-in-days = { $count ->
 }
 time-in-months = { $count ->
     [one] { $count } నెలలో
-   *[other] { $count } నెలలలో
+   *[other] { $count } నెలల్లో
 }
 time-in-years = { $count ->
-    [one] { $count } సంవత్సరంలో
-   *[other] { $count } సంవత్సరాలలో
+    [one] { $count } ఏడాదిలో
+   *[other] { $count } ఏళ్లలో
 }
 time-ago-seconds = { $count ->
     [one] { $count } సెకను క్రితం
@@ -41,24 +41,28 @@ time-ago-days = { $count ->
     [one] { $count } రోజు క్రితం
    *[other] { $count } రోజుల క్రితం
 }
+time-ago-weeks = { $count ->
+    [one] { $count } వారం క్రితం
+   *[other] { $count } వారాల క్రితం
+}
 time-ago-months = { $count ->
     [one] { $count } నెల క్రితం
    *[other] { $count } నెలల క్రితం
 }
 time-ago-years = { $count ->
-    [one] { $count } సంవత్సరం క్రితం
-   *[other] { $count } సంవత్సరాల క్రితం
+    [one] { $count } ఏడాది క్రితం
+   *[other] { $count } ఏళ్ల క్రితం
 }
 
 time-date-at = { $date }, { $time }
 time-date-at-zone = { $date }, { $time } { $zone }
 
 time-picker-title = సమయం
-time-picker-hint = “tomorrow 5pm”, “next monday”, “dec 25” లేదా “in 2 hours” ప్రయత్నించండి
+time-picker-hint = ఇంగ్లీష్‌లో టైప్ చేయండి: “tomorrow 5pm”, “next monday”, “dec 25” లేదా “in 2 hours”
 time-style-countdown = కౌంట్‌డౌన్
-time-style-since = గడిచిన సమయం
+time-style-since = ఎంతసేపైంది
 time-style-time = సమయం
 time-style-date = తేదీ
 time-style-date-time = తేదీ, సమయం
-time-suggest-countdown = కౌంట్‌డౌన్‌గా చేయండి: { $when }
-time-suggest-local = అందరి సమయంలో చూపండి: { $when }
+time-suggest-countdown = కౌంట్‌డౌన్‌గా పంపండి: { $when }
+time-suggest-local = అందరికీ వారి టైమ్‌లో చూపండి: { $when }

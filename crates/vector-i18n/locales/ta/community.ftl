@@ -6,7 +6,7 @@ community-show-banner = பேனரைக் காட்டு
 ## The community's menu
 
 community-invite = நண்பர்களை அழை
-community-nickname = நிக்நேமை மாற்று
+community-nickname = நிக்நேமை மாற்றுவது
 community-settings = சமூக அமைப்புகள்
 community-moderation = மாடரேஷன்
 community-flagged = { $count } கவனிக்க வேண்டியவை
