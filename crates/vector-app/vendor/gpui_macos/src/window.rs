@@ -3737,7 +3737,7 @@ extern "C" fn step(view: *mut c_void) {
 }
 
 /// A window still for [`DRAWABLES_IDLE`](gpui_apple::metal_renderer::DRAWABLES_IDLE) after its
-/// link was let go gives back its spare drawables.
+/// link was let go stops the link and gives back its spare drawables.
 fn shed_when_still(
     window_state: &Rc<Mutex<MacWindowState>>,
     lock: &MacWindowState,
@@ -3754,6 +3754,11 @@ fn shed_when_still(
                 return;
             }
             let Some(mut lock) = state.try_lock() else { return };
+            if *LINK_RESTS
+                && let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source
+            {
+                frame_source.rest();
+            }
             let probe = gpui::draw_stats::probe_start();
             if lock.renderer.shed_drawables() {
                 gpui::draw_stats::probe_since("shed_drawables", probe);
@@ -3788,6 +3793,10 @@ fn shed_out_of_sight(lock: &mut MacWindowState, state: std::rc::Weak<Mutex<MacWi
         })
         .detach();
 }
+
+/// `VECTOR_LINK_RESTS=0`: a resting window's display link ticks on, unheard.
+static LINK_RESTS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_LINK_RESTS").is_none_or(|v| v != "0"));
 
 /// `VECTOR_WAKE_ON_INPUT=0`: a resting window waits for a frame demand.
 static WAKE_ON_INPUT: std::sync::LazyLock<bool> =
