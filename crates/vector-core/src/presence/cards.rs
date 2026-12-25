@@ -26,8 +26,6 @@ const REFRESH_SECS: u64 = 7 * 86_400;
 const CARD_TTL_SECS: u64 = 30 * 86_400;
 /// After an epoch change, members spread their re-posts over this long.
 const EPOCH_JITTER_SECS: u64 = 3_600;
-/// A card looked for and not found is looked for again after this long.
-const MISS_RETRY_SECS: u64 = 30 * 60;
 /// Member lists are re-read this often.
 const ROSTER_TTL_MS: u64 = 5 * 60 * 1000;
 const RECONCILE_EVERY: Duration = Duration::from_secs(10 * 60);
@@ -157,7 +155,7 @@ pub(super) async fn fetch(npubs: &[String]) {
             let key = store::card_key(&c.id().to_hex(), npub);
             let skip = store::with(|s| {
                 s.cards.get(&key).is_some_and(|card| card.epoch == c.root_epoch.0 && now_s < card.fetched + store::CARD_TTL_SECS)
-                    || s.no_card.get(&key).is_some_and(|at| now_s < at + MISS_RETRY_SECS)
+                    || s.no_card.get(&key).is_some_and(|at| now_s < at + store::MISS_RETRY_SECS)
             });
             if skip {
                 continue;
@@ -214,7 +212,7 @@ pub(super) async fn fetch(npubs: &[String]) {
                     best.insert(npub.clone(), (at, grant));
                 }
             }
-            store::update(|s| {
+            store::update_cards(|s| {
                 for (npub, (_, grant)) in best {
                     let key = store::card_key(&cid, &npub);
                     s.no_card.remove(&key);
@@ -223,7 +221,7 @@ pub(super) async fn fetch(npubs: &[String]) {
                 }
             });
         }
-        store::update(|s| {
+        store::update_cards(|s| {
             for (npub, _) in tags.values().filter(|(n, _)| !found.contains(n)) {
                 s.no_card.insert(store::card_key(&cid, npub), now_s);
             }
@@ -257,7 +255,7 @@ pub(super) fn rekeyed(npub: &str) {
     super::spawn(async move {
         crate::rt::time::sleep(super::reseed::COALESCE).await;
         let suffix = format!("/{npub}");
-        store::update(|s| {
+        store::update_cards(|s| {
             s.cards.retain(|k, _| !k.ends_with(&suffix));
             s.no_card.retain(|k, _| !k.ends_with(&suffix));
         });

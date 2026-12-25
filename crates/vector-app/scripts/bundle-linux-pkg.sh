@@ -135,7 +135,7 @@ cp -a "$root/." %{buildroot}/
 /usr/share/icons/hicolor/256x256/apps/Vector.png
 SPEC
 rpmbuild --quiet -bb --define "_topdir $stage/rpm" --define "_build_id_links none" \
-  --define "__strip /bin/true" "$stage/rpm/SPECS/vector.spec"
+  --define "_binary_payload w9T0.xzdio" --define "__strip /bin/true" "$stage/rpm/SPECS/vector.spec"
 rpm="$out/${prefix}-${version}-1.$rpmarch.rpm"
 mv "$stage/rpm/RPMS/$rpmarch/"vector-*.rpm "$rpm"
 ls -l "$rpm"
