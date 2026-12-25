@@ -83,7 +83,7 @@ impl Session {
 }
 
 /// A member in a voice Channel's call, as every client lists them.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
 pub struct Member {
     pub npub: String,
