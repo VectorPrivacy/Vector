@@ -25,6 +25,8 @@ media=$(adb shell content query --uri content://media/external/video/media --pro
 
 adb logcat -c
 launch; sleep 30
+# The first-run notifications sheet covers the chat list.
+tap 1-notifications 'not now' && sleep 3
 adb shell am start -a android.intent.action.SEND -t video/mp4 -n $pkg/.MainActivity \
   --eu android.intent.extra.STREAM content://media/external/video/media/$media --grant-read-uri-permission
 sleep 6
