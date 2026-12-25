@@ -9015,7 +9015,7 @@ impl VectorApp {
             }
         }
         self.revoke_outlived_archives();
-        if self.mini_animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
+        if self.nexus.as_ref().is_some_and(|n| n.animating()) {
             window.request_slide_frame();
         }
         if self.archive.animating() {
@@ -13567,7 +13567,7 @@ impl VectorApp {
                     let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
                     match self.attach {
                         Some(o) => {
-                            let mini = self.miniapps_view(cx);
+                            let mini = self.miniapps_view(window, cx);
                             self.attach_mini.set(mini.is_some());
                             Some(AttachPanel { opened: o, mini, polls, closing: None })
                         }
