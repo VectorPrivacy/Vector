@@ -1084,6 +1084,15 @@ impl TextInput {
         self.menu.is_some() || !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
     }
 
+    /// Folds a selection to a caret at its end. False without one.
+    pub(crate) fn collapse_selection(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if self.selected_range.is_empty() {
+            return false;
+        }
+        self.move_to(self.selected_range.end, window, cx);
+        true
+    }
+
     /// The handles and the bar over a selection made by finger.
     fn touch_selection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         use crate::touchsel::{Act, Drag, Grip};
