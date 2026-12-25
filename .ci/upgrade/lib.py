@@ -106,8 +106,24 @@ def from_preview7(appdata, install_old, install_new, launch, kill, alive, shot):
         state(appdata, label)
     boot_log(appdata)
 
+def grow(root, account, factor):
+    """Copies of every message under new ids, so the upgrade takes long enough to be watched."""
+    db, = glob.glob(os.path.join(root, account + '*', 'vector.db'))
+    c = sqlite3.connect(db)
+    cols = [r[1] for r in c.execute('pragma table_info(events)')]
+    new = {'id': 'lower(hex(randomblob(32)))', 'wrapper_event_id': 'NULL'}
+    c.execute('create temp table seed as select * from events')
+    for _ in range(factor):
+        c.execute(f"insert into events ({','.join(cols)}) select {','.join(new.get(n, n) for n in cols)} from seed")
+    c.commit()
+    c.execute('pragma wal_checkpoint(truncate)')
+    print('grown to', c.execute('select count(*) from events').fetchone()[0], 'events', os.path.getsize(db) >> 20, 'MB')
+    c.close()
+
 if __name__ == '__main__':
     if sys.argv[1] == 'serve':
         serve()
     elif sys.argv[1] == 'state':
         state(sys.argv[2], sys.argv[3])
+    elif sys.argv[1] == 'grow':
+        grow(sys.argv[2], sys.argv[3], int(sys.argv[4]))

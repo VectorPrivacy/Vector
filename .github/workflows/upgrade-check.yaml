@@ -147,7 +147,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      APK_RUN: '51752584624'
+      APK_RUN: ''
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -179,13 +179,44 @@ jobs:
           path: work/out/
           retention-days: 7
 
+  screen:
+    needs: apks
+    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-emu]')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Fetch the APKs
+        run: |
+          mkdir -p work
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apks -D work
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -writable-system -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash .ci/upgrade/android_screen.sh work
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-screen
+          path: work/out/
+          retention-days: 7
+
   video:
     needs: apks
     if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-video]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
-      APK_RUN: '51752584624'
+      APK_RUN: ''
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
