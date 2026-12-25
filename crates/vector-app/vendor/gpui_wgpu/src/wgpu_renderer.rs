@@ -319,6 +319,8 @@ struct WgpuRendererCore {
     damage: crate::damage::Damage,
     /// The frame a swap chain is copied from, as its images come back holding anything.
     canvas: Option<wgpu::Texture>,
+    /// Where the canvas goes once the frame being recorded is drawn into it.
+    canvas_to: Option<wgpu::Texture>,
     clear_pipeline: Option<wgpu::RenderPipeline>,
 }
 
@@ -1706,6 +1708,7 @@ impl WgpuRendererCore {
             limit_redraws: crate::damage::wanted(&context.adapter),
             damage: Default::default(),
             canvas: None,
+            canvas_to: None,
             clear_pipeline: None,
         }
     }
@@ -1887,8 +1890,13 @@ impl WgpuRendererCore {
         self.damage.frame(scene, (width, height), key, &*self.atlas);
         let region = self.damage.latest();
         let view = canvas.create_view(&wgpu::TextureViewDescriptor::default());
+        self.canvas_to = Some(frame.clone());
         match region {
-            crate::damage::Region::Nothing => {}
+            crate::damage::Region::Nothing => {
+                let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("canvas_copy") });
+                self.copy_canvas(&mut encoder);
+                self.resources.queue.submit(std::iter::once(encoder.finish()));
+            }
             crate::damage::Region::Rects(r) => {
                 self.set_scissor(r);
                 let drawn = self.render_frame(scene, &view, Some(&canvas), size, premultiplied_alpha, wgpu::Color::TRANSPARENT);
@@ -1900,14 +1908,13 @@ impl WgpuRendererCore {
                     .inspect_err(|_| self.damage.reset())?;
             }
         }
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("canvas_copy") });
-        encoder.copy_texture_to_texture(
-            canvas.as_image_copy(),
-            frame.as_image_copy(),
-            wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
-        );
-        self.resources.queue.submit(std::iter::once(encoder.finish()));
         Ok(())
+    }
+
+    fn copy_canvas(&mut self, encoder: &mut wgpu::CommandEncoder) {
+        if let (Some(canvas), Some(to)) = (&self.canvas, self.canvas_to.take()) {
+            encoder.copy_texture_to_texture(canvas.as_image_copy(), to.as_image_copy(), canvas.size());
+        }
     }
 
     fn record_frame(
@@ -2208,6 +2215,7 @@ impl WgpuRendererCore {
             backdrops.copy_over(device, queue, &mut encoder, view, surface_view, self.frame_size, scene.backdrops.len());
         }
 
+        self.copy_canvas(&mut encoder);
         let frame = self.atlas.take_uploads().into_iter().chain(std::iter::once(encoder.finish()));
         let submission = self.resources().queue.submit(frame);
         Ok(submission)
