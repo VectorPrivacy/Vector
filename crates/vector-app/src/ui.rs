@@ -13207,7 +13207,20 @@ impl VectorApp {
                 .absolute()
                 .inset_0(),
             )
+            .when(crate::touchsel::touch(), |d| d.child(self.message_selection(cx)))
             .into_any_element()
+    }
+
+    /// The handles and the bar over message text selected by finger.
+    fn message_selection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let app = cx.entity().downgrade();
+        let scroller = self.timeline.clone();
+        crate::select::fingers(
+            move |cx| {
+                app.update(cx, |this, cx| crate::pane::notify(&this.panes.timeline, cx)).ok();
+            },
+            move |by| scroller.scroll_by(by),
+        )
     }
 
     /// `onWindowResumed` and the scroll's own catch-up: the open chat, in front and at its newest,

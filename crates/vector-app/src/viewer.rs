@@ -630,6 +630,45 @@ impl Viewer {
         }
     }
 
+    /// Copy and Select All over text selected by finger.
+    fn selection_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::touchsel::Act;
+        let (copy, all, read) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+        let copy: Act = std::rc::Rc::new(move |_, cx| {
+            copy.update(cx, |v, cx| {
+                v.copy_text(cx);
+                v.text.clear();
+                cx.notify();
+            })
+            .ok();
+        });
+        let all: Act = std::rc::Rc::new(move |_, cx| {
+            all.update(cx, |v, cx| {
+                v.text.select_all();
+                cx.notify();
+            })
+            .ok();
+        });
+        crate::touchsel::overlay(
+            "picture-sel",
+            move |bounds, window, cx| {
+                let v = read.upgrade()?;
+                let [x0, y0, x1, y1] = v.read(cx).text.area(&v.read(cx).frame())?;
+                let insets = window.insets().effective();
+                Some(crate::touchsel::Ends {
+                    start: None,
+                    end: None,
+                    line: px(0.),
+                    area: Bounds::from_corners(bounds.origin + point(px(x0), px(y0)), bounds.origin + point(px(x1), px(y1))),
+                    within: bounds,
+                    space: Bounds::new(point(insets.left, insets.top), crate::kit::safe_size(window)),
+                })
+            },
+            vec![(crate::t::menus_copy(), copy), (crate::t::composer_select_all(), all)],
+            None,
+        )
+    }
+
     fn copy_and_tick(&mut self, cx: &mut Context<Self>) {
         self.copy_text(cx);
         self.copied = true;
@@ -1041,10 +1080,14 @@ impl Render for Viewer {
 
         let hint = self.found.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / 1.4).min(1.));
         let quads = if self.text.has_text() { self.text.quads(&self.frame(), hint > 0.) } else { Vec::new() };
+        let fingers = cx.entity().downgrade();
         let marks = canvas(
-            |_, _, _| {},
-            move |b, _, window, _| {
+            |b, window, _| crate::touchsel::touch().then(|| window.insert_hitbox(b, gpui::HitboxBehavior::Normal)),
+            move |b, hitbox, window, _| {
                 use crate::livetext::Kind;
+                if let Some(hitbox) = hitbox {
+                    finger_text(fingers, hitbox, window);
+                }
                 for q in &quads {
                     // Whole device pixels, so boxes that share an edge leave no seam.
                     let device = window.scale_factor();
@@ -1125,7 +1168,8 @@ impl Render for Viewer {
             .children(pop);
 
         let view = window.viewport_size();
-        let copy_button = self.text.button_at(&self.frame(), 40., (f32::from(view.width), f32::from(view.height))).map(|(x, y)| {
+        let selection_bar = (crate::touchsel::touch() && self.text.selected() && self.menu.is_none()).then(|| self.selection_bar(cx));
+        let copy_button = self.text.button_at(&self.frame(), 40., (f32::from(view.width), f32::from(view.height))).filter(|_| !crate::touchsel::touch()).map(|(x, y)| {
             round_button("viewer-copy")
                 .absolute()
                 .left(px(x))
@@ -1197,9 +1241,13 @@ impl Render for Viewer {
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     let p = v.local(e.position);
-                    if v.text.selected() && v.text.press(&v.frame(), p.x, p.y, 1) {
-                        cx.notify();
-                        return;
+                    if v.text.selected() {
+                        let took = v.text.press(&v.frame(), p.x, p.y, 1);
+                        // A tap that only drops a selection keeps the viewer open.
+                        if took || crate::touchsel::touch() {
+                            cx.notify();
+                            return;
+                        }
                     }
                     v.press = Some((p, false));
                 }),
@@ -1263,6 +1311,7 @@ impl Render for Viewer {
                     .child(marks),
             )
             .children(copy_button)
+            .children(selection_bar)
             .children(self.menu.map(|at| {
                 let (pick, shut) = (cx.entity().downgrade(), cx.entity().downgrade());
                 let items = [
@@ -1309,6 +1358,71 @@ impl Render for Viewer {
                 |d, t| d.opacity(t),
             )
     }
+}
+
+/// A finger on a picture's text: its handles drag from the first touch, so the picture doesn't
+/// pan under them, and a press held on a word selects it and sweeps.
+fn finger_text(view: gpui::WeakEntity<Viewer>, hitbox: gpui::Hitbox, window: &mut Window) {
+    let (drag, held, spot) = (view.clone(), view, hitbox.clone());
+    window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+        if !phase.bubble() {
+            return;
+        }
+        let taken = window.default_prevented();
+        drag.update(cx, |v, cx| {
+            let p = v.local(e.position);
+            let frame = v.frame();
+            match e.phase {
+                gpui::TouchPhase::Started if !taken && spot.is_hovered(window) && v.text.grip(&frame, p.x, p.y) => {
+                    v.press = None;
+                    window.prevent_default();
+                    cx.notify();
+                }
+                gpui::TouchPhase::Started => {}
+                gpui::TouchPhase::Moved => {
+                    if v.text.drag_to(&frame, p.x, p.y) {
+                        cx.notify();
+                    }
+                }
+                _ => {
+                    if v.text.release() {
+                        cx.notify();
+                    }
+                }
+            }
+        })
+        .ok();
+    });
+    window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
+        if !phase.bubble() {
+            return;
+        }
+        held.update(cx, |v, cx| {
+            let p = v.local(e.position);
+            let frame = v.frame();
+            match e.phase {
+                gpui::TouchPhase::Started if hitbox.is_hovered(window) && v.text.hold(&frame, p.x, p.y) => {
+                    v.press = None;
+                    v.drag = None;
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+                gpui::TouchPhase::Started => {}
+                gpui::TouchPhase::Moved => {
+                    if v.text.drag_to(&frame, p.x, p.y) {
+                        cx.notify();
+                    }
+                }
+                _ => {
+                    if v.text.release() {
+                        cx.notify();
+                    }
+                }
+            }
+        })
+        .ok();
+    });
 }
 
 #[cfg(test)]
