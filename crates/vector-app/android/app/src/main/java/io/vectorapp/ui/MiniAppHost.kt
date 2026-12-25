@@ -3,15 +3,14 @@ package io.vectorapp.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Outline
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.net.http.SslError
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.Gravity
 import android.view.MotionEvent
@@ -35,7 +34,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import android.widget.TextView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -82,13 +80,29 @@ object MiniAppHost {
     ) {
         var leaving = false
         var custom: View? = null
-        /** The message notice showing over it. */
-        var toast: View? = null
+        /** Vector's way in over it; the player has none. */
+        var tab: EdgeTab? = null
         /** The overlay is open over it: the page sleeps with its frame hidden. */
         var overlay = false
-        /** Minimised: the page sleeps behind a pill that brings it back. */
-        var pill: View? = null
+        /** Minimised: the page sleeps behind Vector, whose Now Playing Bar brings it back. */
+        var parked = false
         var pendingPermission: PermissionRequest? = null
+        private var playedMs = 0L
+        private var since = SystemClock.elapsedRealtime()
+
+        /** Time in front of the player, asleep or away not counted. */
+        fun played() = playedMs + if (since > 0) SystemClock.elapsedRealtime() - since else 0
+
+        fun sleep() {
+            web.onPause()
+            playedMs = played()
+            since = 0
+        }
+
+        fun wake() {
+            web.onResume()
+            if (since == 0L) since = SystemClock.elapsedRealtime()
+        }
     }
 
     private var page: Page? = null
@@ -125,7 +139,7 @@ object MiniAppHost {
                 p.web.webChromeClient?.onHideCustomView()
                 return
             }
-            // Back steps out of an app without ending it; the chip's ✕ closes it.
+            // Back steps out of an app without ending it; the bar's ✕ or the overlay's Quit does.
             if (p.host != null) minimise(p) else leave(p)
         }
     }
@@ -156,8 +170,8 @@ object MiniAppHost {
                 it.onResume()
             }
         }
-        val web = page?.web ?: return@post
-        if (paused) web.onPause() else if (page?.pill == null) web.onResume()
+        val p = page ?: return@post
+        if (paused) p.sleep() else if (!p.parked && !p.overlay) p.wake()
     } }
 
     fun onPermissionResult(code: Int, results: IntArray): Boolean {
@@ -184,7 +198,10 @@ object MiniAppHost {
                 addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             }
             val p = Page(label, host, "http://$host", frame, web, farewell)
-            frame.addView(chip(act) { openOverlay(p) })
+            p.tab = EdgeTab(act) { openOverlay(p) }.also {
+                it.unread(unread)
+                frame.addView(it)
+            }
             mount(act, p, slide = true)
             immersive(act, true)
             web.loadUrl(url)
@@ -479,16 +496,16 @@ object MiniAppHost {
         p.web.requestFocus()
     }
 
-    /** The chip opens Vector's overlay in GPUI's window; the page sleeps behind it until it closes. */
+    /** The tab opens Vector's overlay in GPUI's window; the page sleeps behind it until it closes. */
     private fun openOverlay(p: Page) {
         val act = activity.get() ?: return
-        if (p.pill != null || p.overlay) return
+        if (p.parked || p.overlay) return
         p.overlay = true
-        dismissToast(p)
+        p.tab?.seen()
         snapshot(act, p)
         back.isEnabled = false
         immersive(act, false)
-        p.web.onPause()
+        p.sleep()
         p.frame.visibility = View.GONE
         act.view?.requestFocus()
         nativeOverlay(p.label, true)
@@ -511,67 +528,30 @@ object MiniAppHost {
         }
     }
 
-    /** A message notice in Vector's style over the page; a tap opens the overlay on its chat. */
-    @JvmStatic fun toast(label: String, title: String, body: String) { post {
-        val act = activity.get() ?: return@post
-        val p = page?.takeIf { it.label == label && !it.overlay && it.pill == null && it.host != null } ?: return@post
-        p.toast?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        val view = toastCard(act, title, body) { dismissToast(p); openOverlay(p) }
-        p.toast = view
-        p.frame.addView(view)
-        view.translationY = -view.height.toFloat() - 40f
-        view.alpha = 0f
-        view.animate().translationY(0f).alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()).start()
-        view.postDelayed({ if (p.toast === view) dismissToast(p) }, 6000)
-    } }
-
-    private fun dismissToast(p: Page) {
-        val view = p.toast ?: return
-        p.toast = null
-        view.animate().alpha(0f).translationY(-24f).setDuration(160).withEndAction { (view.parent as? ViewGroup)?.removeView(view) }.start()
+    /** A message slides out of the page's edge tab; a tap opens the overlay on its chat. */
+    @JvmStatic fun toast(label: String, title: String, body: String, avatar: String) {
+        val face = face(avatar)
+        post {
+            page?.takeIf { it.label == label && !it.overlay && !it.parked }?.tab?.message(title, body, face)
+        }
     }
 
-    @SuppressLint("SetTextI18n")
-    private fun toastCard(act: MainActivity, title: String, body: String, onTap: () -> Unit): View {
-        val d = act.resources.displayMetrics.density
-        fun pad(v: Float) = (v * d).roundToInt()
-        val column = android.widget.LinearLayout(act).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(pad(14f), pad(10f), pad(14f), pad(10f))
-            background = GradientDrawable().apply {
-                cornerRadius = 16 * d
-                setColor(0xF2101214.toInt())
-                setStroke((1.5f * d).roundToInt(), 0x26FFFFFF)
-            }
-            elevation = 10 * d
-            addView(TextView(act).apply {
-                text = title
-                textSize = 14f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                maxLines = 1
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            addView(TextView(act).apply {
-                text = body
-                textSize = 13f
-                setTextColor(0xFFCFCFCF.toInt())
-                maxLines = 2
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            })
-            addView(TextView(act).apply {
-                text = io.vectorapp.Strings.t("android-miniapp-reply", "Tap to reply")
-                textSize = 11f
-                setTextColor(0xFF59D68C.toInt())
-                setPadding(0, pad(4f), 0, 0)
-            })
-            setOnClickListener { onTap() }
-        }
-        // Clear of the status bar and the chip's corner.
-        column.layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP).apply {
-            setMargins(pad(12f), pad(12f), pad(68f), 0)
-        }
-        return column
+    private var unread = false
+
+    /** Whether anything is unread in Vector: the edge tab's colour. */
+    @JvmStatic fun unread(any: Boolean) { main.post {
+        unread = any
+        page?.tab?.unread(any)
+    } }
+
+    /** The picture at `path`, no larger than the tab draws it. */
+    private fun face(path: String): android.graphics.Bitmap? {
+        if (path.isEmpty()) return null
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, o)
+        o.inJustDecodeBounds = false
+        o.inSampleSize = (min(o.outWidth, o.outHeight) / 96).coerceAtLeast(1)
+        return BitmapFactory.decodeFile(path, o)
     }
 
     @JvmStatic fun overlayClosed(label: String) { post {
@@ -581,64 +561,40 @@ object MiniAppHost {
     } }
 
     private fun show(p: Page) {
-        if (p.pill != null) return restore(p)
+        if (p.parked) return restore(p)
         p.frame.bringToFront()
         p.web.requestFocus()
     }
 
-    /** The app steps aside, paused, so its chat can be used: a pill brings it back. */
+    /** The app steps aside, paused, so its chat can be used: Vector's Now Playing Bar brings it back. */
     private fun minimise(p: Page) {
         val act = activity.get() ?: return
-        if (p.pill != null) return
+        if (p.parked) return
         val root = p.frame.parent as? ViewGroup ?: return
         back.isEnabled = false
         immersive(act, false)
-        p.web.onPause()
+        p.sleep()
+        p.parked = true
         p.frame.animate().translationY(root.height.toFloat()).setDuration(220)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction { p.frame.visibility = View.GONE }.start()
-        val resume = pill(act, p.frame.contentDescription?.toString() ?: "") { restore(p) }
-        root.addView(resume)
-        p.pill = resume
         act.view?.requestFocus()
+        nativeParked(p.label, p.played())
     }
 
     private fun restore(p: Page) {
         val act = activity.get() ?: return
-        p.pill?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        p.pill = null
+        // The bar goes once the app covers it, not while the page beneath is still in view.
+        if (p.parked) main.postDelayed({ if (!p.parked) nativeParked(p.label, -1) }, 280)
+        p.parked = false
+        p.frame.animate().cancel()
         p.frame.visibility = View.VISIBLE
         p.frame.bringToFront()
         p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
-        p.web.onResume()
+        p.wake()
         immersive(act, true)
         back.isEnabled = true
         p.web.requestFocus()
-    }
-
-    /** A minimised app: its name on a pill above the composer; a tap reopens it. */
-    @SuppressLint("SetTextI18n")
-    private fun pill(act: MainActivity, title: String, onTap: () -> Unit): View {
-        val d = act.resources.displayMetrics.density
-        return TextView(act).apply {
-            text = "🎮  $title"
-            textSize = 14f
-            maxLines = 1
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            setPadding((16 * d).roundToInt(), (10 * d).roundToInt(), (16 * d).roundToInt(), (10 * d).roundToInt())
-            contentDescription = io.vectorapp.Strings.t("android-miniapp-resume", "Back to the Mini App")
-            background = GradientDrawable().apply {
-                cornerRadius = 22 * d
-                setColor(0xEE0E0E10.toInt())
-                setStroke((1.5f * d).roundToInt(), 0x6659D68C)
-            }
-            elevation = 8 * d
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
-                topMargin = (56 * d).roundToInt()
-            }
-            setOnClickListener { onTap() }
-        }
     }
 
     /** A first close sends the page to its farewell, so unload handlers can send a last update. */
@@ -657,8 +613,8 @@ object MiniAppHost {
         }
         val act = activity.get()
         if (p.host != null && act != null) immersive(act, false)
-        p.pill?.let { (it.parent as? ViewGroup)?.removeView(it) }
-        p.pill = null
+        if (p.parked) nativeParked(p.label, -1)
+        p.parked = false
         p.pendingPermission?.deny()
         p.pendingPermission = null
         val root = p.frame.parent as? ViewGroup
@@ -893,102 +849,10 @@ object MiniAppHost {
         }
     }
 
-    /** Vector's way in: a small round chip that dims at rest, drags to any edge, and opens the overlay on tap. */
-    @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
-    private fun chip(act: MainActivity, onTap: () -> Unit): View {
-        val d = act.resources.displayMetrics.density
-        val size = (44 * d).roundToInt()
-        val margin = 12 * d
-        val chip = TextView(act).apply {
-            text = "V"
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
-            contentDescription = io.vectorapp.Strings.t("android-miniapp-overlay", "Open the overlay")
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(0xCC0E0E10.toInt())
-                setStroke((1.5f * d).roundToInt(), 0x40FFFFFF)
-            }
-            elevation = 6 * d
-            alpha = 0.55f
-        }
-        val lp = FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.START)
-        chip.layoutParams = lp
-        val dim = Runnable { chip.animate().alpha(0.55f).setDuration(250).start() }
-        fun wake() {
-            chip.animate().cancel()
-            chip.alpha = 1f
-            chip.removeCallbacks(dim)
-            chip.postDelayed(dim, 2500)
-        }
-        chip.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
-            override fun onLayoutChange(v: View, l: Int, t: Int, r: Int, b: Int, ol: Int, ot: Int, or: Int, ob: Int) {
-                val parent = v.parent as? View ?: return
-                if (parent.width == 0) return
-                v.removeOnLayoutChangeListener(this)
-                val cut = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) v.rootWindowInsets?.displayCutout?.safeInsetTop ?: 0 else 0
-                v.x = parent.width - size - margin
-                v.y = cut + margin + 2 * d
-            }
-        })
-        var downX = 0f
-        var downY = 0f
-        var startX = 0f
-        var startY = 0f
-        var dragging = false
-        val slop = 6 * d
-        chip.setOnTouchListener { v, e ->
-            val parent = v.parent as View
-            when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = e.rawX; downY = e.rawY; startX = v.x; startY = v.y; dragging = false
-                    v.animate().cancel()
-                    wake()
-                    v.scaleX = 0.92f; v.scaleY = 0.92f
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = e.rawX - downX
-                    val dy = e.rawY - downY
-                    if (!dragging && dx * dx + dy * dy > slop * slop) dragging = true
-                    if (dragging) {
-                        v.x = (startX + dx).coerceIn(margin, parent.width - size - margin)
-                        v.y = (startY + dy).coerceIn(margin, parent.height - size - margin)
-                        wake()
-                    }
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    v.scaleX = 1f; v.scaleY = 1f
-                    if (dragging) {
-                        val left = v.x
-                        val right = parent.width - v.x - size
-                        val top = v.y
-                        val bottom = parent.height - v.y - size
-                        val m = minOf(left, right, top, bottom)
-                        var tx = v.x
-                        var ty = v.y
-                        when {
-                            abs(m - left) < 0.5f -> tx = margin
-                            abs(m - right) < 0.5f -> tx = parent.width - size - margin
-                            abs(m - top) < 0.5f -> ty = margin
-                            else -> ty = parent.height - size - margin
-                        }
-                        v.animate().x(tx).y(ty).setDuration(240).setInterpolator(DecelerateInterpolator()).start()
-                    } else if (e.actionMasked == MotionEvent.ACTION_UP) {
-                        onTap()
-                    }
-                    dragging = false
-                }
-            }
-            true
-        }
-        return chip
-    }
-
     @JvmStatic external fun nativeIpc(label: String, body: String)
     @JvmStatic external fun nativeClosed(label: String)
     @JvmStatic external fun nativeOverlay(label: String, open: Boolean)
+    @JvmStatic external fun nativeParked(label: String, played: Long)
     @JvmStatic external fun nativeFailed(label: String, error: String)
     @JvmStatic external fun nativeBrowse(url: String)
     @JvmStatic external fun nativeGranted(label: String): String?

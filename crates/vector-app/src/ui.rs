@@ -229,6 +229,8 @@ pub struct VectorApp {
     /// A phone's overlay over the Mini App it is open for.
     #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
     mobile_overlay: Option<(String, Entity<crate::overlay::Overlay>)>,
+    /// The Mini App sleeping behind Vector on a phone, on the Now Playing Bar.
+    parked: Option<overlay_ops::Parked>,
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
@@ -1454,6 +1456,7 @@ impl VectorApp {
             attach_turn: Default::default(),
             attach_mini: Default::default(),
             mobile_overlay: None,
+            parked: None,
             mini: None,
             nexus: None,
             hub: None,
@@ -4863,6 +4866,11 @@ impl VectorApp {
                     self.mobile_overlay_set(label, payload.get("open").and_then(Value::as_bool).unwrap_or(false), window, cx);
                 }
             }
+            "miniapp_parked" => {
+                if let Some(label) = payload.get("label").and_then(Value::as_str) {
+                    self.set_parked(label, payload.get("played").and_then(Value::as_u64), cx);
+                }
+            }
             "miniapp_games" => {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
@@ -4883,7 +4891,7 @@ impl VectorApp {
                     file: None,
                 };
                 #[cfg(any(target_os = "android", target_family = "wasm"))]
-                self.phone_toast(&toast);
+                self.phone_toast(&toast, payload.get("avatar").and_then(Value::as_str).unwrap_or_default());
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();
             }
@@ -5150,6 +5158,7 @@ impl VectorApp {
                     self.badge = total;
                     crate::badge::set(window, total);
                     crate::tray::set_unread(total);
+                    crate::miniapp::unread(total > 0);
                 }
                 self.scoped = true;
             }
@@ -9404,6 +9413,7 @@ impl VectorApp {
             }))
             .child(self.security.clone())
             .child(chrome(window, false, rail_mode.collapsed && !slim).children(self.update_banner(cx)))
+            .children((!slim).then(|| self.now_playing(cx)).flatten())
             .child(if slim {
                 let main = self.slim_main(&store, &on_community, window, cx);
                 let w = f32::from(window.viewport_size().width);
@@ -13448,6 +13458,7 @@ impl VectorApp {
                 crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), clock, max_h, shown, &self.pins_on(cx))
             });
         let overlay = self.overlay_cached(id.clone(), alone.is_none(), drawer.is_none(), cx);
+        let playing = if self.is_slim { self.now_playing(cx) } else { None };
         let request = store
             .chat(&id)
             .is_some_and(|chat| store.is_request(chat))
@@ -13490,6 +13501,7 @@ impl VectorApp {
                     .when(shade > 0., |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
             }))
             .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
+            .children(playing)
             .children(post_bar)
             // The chat's own ground under the stage, and the header's hairline below it.
             .children(stage.map(|s| {

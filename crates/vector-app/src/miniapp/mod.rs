@@ -103,6 +103,10 @@ pub enum Event {
     /// The floating button over a Mini App on a phone: the overlay opens (or closed) over it.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Overlay(String, bool),
+    /// Back stepped out of the Mini App, which sleeps behind Vector: how long it has been played,
+    /// in milliseconds. None once it is back in front, or gone.
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Parked(String, Option<u64>),
 }
 
 /// What the main window hears: a Mini App window came or went, or the player's news.
@@ -110,6 +114,9 @@ pub enum Notice {
     /// A phone's overlay button was pressed over game `.0`, or the overlay over it closed.
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     Overlay(String, bool),
+    /// Game `.0` sleeps behind Vector, or no longer does: [`Event::Parked`].
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    Parked(String, Option<u64>),
     Opened,
     Closed,
     Failed(String),
@@ -356,6 +363,7 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         Event::Inline(body) => on_inline(&body),
         Event::Browse(url) => notify(Notice::Browse(url)),
         Event::Overlay(label, open) => notify(Notice::Overlay(label, open)),
+        Event::Parked(label, played) => notify(Notice::Parked(label, played)),
     });
 }
 
@@ -955,6 +963,19 @@ pub fn close(label: &str) {
     host::close(label);
 }
 
+/// Whether anything is unread, which lights the edge tab over a phone's Mini App.
+pub fn unread(any: bool) {
+    #[cfg(target_os = "android")]
+    host::unread(any);
+    #[cfg(not(target_os = "android"))]
+    let _ = any;
+}
+
+/// Brings window `label` back in front.
+pub fn resume(label: &str) {
+    host::focus(label, None);
+}
+
 /// The overlay over `label` closed: its page resumes.
 #[cfg(target_os = "android")]
 pub fn overlay_closed(label: &str) {
@@ -979,8 +1000,8 @@ pub fn phone_up() -> bool {
 
 /// A message notice over game `label`'s page, which a tap turns into the overlay on its chat.
 #[cfg(target_os = "android")]
-pub fn phone_toast(label: &str, title: &str, body: &str) {
-    host::toast(label, title, body);
+pub fn phone_toast(label: &str, title: &str, body: &str, avatar: &str) {
+    host::toast(label, title, body, avatar);
 }
 
 /// The instance's app message expired or was deleted: its windows close.

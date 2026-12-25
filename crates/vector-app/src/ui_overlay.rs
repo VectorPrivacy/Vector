@@ -1369,12 +1369,8 @@ impl crate::overlay::Host for PhoneHost {
 
 #[cfg(any(target_os = "android", target_family = "wasm"))]
 impl VectorApp {
-    pub(crate) fn has_phone_overlay(&self) -> bool {
-        self.mobile_overlay.is_some()
-    }
-
     /// A message notice over the game on a phone's screen, on the desktop's terms.
-    pub(super) fn phone_toast(&self, toast: &crate::overlay::Toast) {
+    pub(super) fn phone_toast(&self, toast: &crate::overlay::Toast, avatar: &str) {
         use crate::overlay::ToastKind;
         if self.mobile_overlay.is_some() || !crate::miniapp::phone_up() {
             return;
@@ -1385,7 +1381,7 @@ impl VectorApp {
         }
         let Some(game) = crate::miniapp::presence::overlays().into_iter().next() else { return };
         NOTICE.with(|n| *n.borrow_mut() = Some((game.label.clone(), toast.clone())));
-        crate::miniapp::phone_toast(&game.label, &toast.title, &toast.body);
+        crate::miniapp::phone_toast(&game.label, &toast.title, &toast.body, avatar);
     }
 
     /// The floating button was pressed over game `label` (open), or its overlay closed.
@@ -1457,7 +1453,138 @@ impl VectorApp {
     }
 }
 
+/// A Mini App stepped out of with Back, asleep until the Now Playing Bar brings it back.
+pub(super) struct Parked {
+    label: String,
+    name: SharedString,
+    icon: Option<std::path::PathBuf>,
+    line: SharedString,
+}
+
+/// Under this height (a phone on its side) the bar is one short line.
+const TALL_MIN: f32 = 500.;
+
 impl VectorApp {
+    /// Vector is what shows, not the game: its overlay is open, or the game is parked.
+    #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+    pub(crate) fn covers_game(&self) -> bool {
+        self.mobile_overlay.is_some() || self.parked.is_some()
+    }
+
+    pub(super) fn set_parked(&mut self, label: &str, played: Option<u64>, cx: &mut Context<Self>) {
+        match played {
+            Some(ms) => {
+                let Some(game) = crate::miniapp::presence::overlays().into_iter().find(|g| g.label == label) else { return };
+                self.park(game, ms / 60_000);
+            }
+            None if self.parked.as_ref().is_some_and(|p| p.label == label) => self.parked = None,
+            None => return,
+        }
+        crate::overlay::host::changed();
+        cx.notify();
+    }
+
+    fn park(&mut self, game: crate::overlay::Game, minutes: u64) {
+        self.parked = Some(Parked {
+            icon: crate::miniapp::cached_icon(&game.app_id),
+            label: game.label,
+            name: game.name.into(),
+            line: match minutes {
+                0 => t::game_bar_paused().into(),
+                1..60 => t::game_bar_played(minutes).into(),
+                _ => t::game_bar_played_hours(minutes / 60, minutes % 60).into(),
+            },
+        });
+    }
+
+    /// The Now Playing Bar: the parked Mini App docked under the header, a tap from its game.
+    pub(super) fn now_playing(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let p = self.parked.as_ref()?;
+        let tall = self.vh >= TALL_MIN;
+        let (h, art) = if tall { (52., 36.) } else { (38., 26.) };
+        let picture = match &p.icon {
+            Some(path) => crate::pic::img_fit(path.clone(), art).size(px(art)).flex_shrink_0().rounded(px(art * 0.25)).object_fit(ObjectFit::Cover).into_any_element(),
+            None => div()
+                .size(px(art))
+                .flex_shrink_0()
+                .rounded(px(art * 0.25))
+                .bg(white_a(0.07))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(icon("icons/gamepad.svg", art * 0.55, white_a(0.7)))
+                .into_any_element(),
+        };
+        let name = div().truncate().text_size(px(14.)).line_height(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(p.name.clone());
+        let line = div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(c(0x8a8a90)).child(p.line.clone());
+        let words = div().flex_1().min_w_0().flex();
+        let words = if tall { words.flex_col().child(name).child(line) } else { words.items_center().gap(px(8.)).child(name).child(line.flex_shrink_0()) };
+        let (resume, close) = (p.label.clone(), p.label.clone());
+        Some(
+            div()
+                .w_full()
+                .flex_shrink_0()
+                .px(px(8.))
+                .py(px(if tall { 6. } else { 4. }))
+                .bg(c(0x050505))
+                .child(
+                    div()
+                        .id("now-playing")
+                        .debug_selector(|| "now-playing".into())
+                        .aria_label(t::android_miniapp_resume())
+                        .h(px(h))
+                        .pl(px(if tall { 8. } else { 6. }))
+                        .pr(px(4.))
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .rounded(px(if tall { 14. } else { 11. }))
+                        .bg(c(0x141416))
+                        .border_1()
+                        .border_color(c(0x2a2a2e))
+                        .cursor_pointer()
+                        .active(|s| s.bg(c(0x1c1c1f)))
+                        .on_click(move |_, _, _| crate::miniapp::resume(&resume))
+                        .child(picture)
+                        .child(words)
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .h(px(if tall { 32. } else { 26. }))
+                                .px(px(12.))
+                                .flex()
+                                .items_center()
+                                .rounded(px(9.))
+                                .bg(c(0x26262a))
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(c(TEXT))
+                                .child(t::game_bar_resume()),
+                        )
+                        .child(
+                            div()
+                                .id("now-playing-close")
+                                .debug_selector(|| "now-playing-close".into())
+                                .aria_label(t::android_miniapp_exit())
+                                .w(px(40.))
+                                .h_full()
+                                .flex_shrink_0()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |app, _, _, cx| {
+                                    cx.stop_propagation();
+                                    crate::miniapp::close(&close);
+                                    app.set_parked(&close, None, cx);
+                                }))
+                                .child(icon("icons/x.svg", 16., c(0x9a9aa0))),
+                        ),
+                )
+                .into_any_element(),
+        )
+    }
+
     /// Back belongs to a phone's overlay while it covers the game: true if it took the press.
     #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
     pub(super) fn overlay_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -1528,6 +1655,39 @@ mod tests {
         overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
         assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
         crate::overlay::FORCE_PHONE.set(false);
+    }
+
+    #[gpui::test]
+    fn a_parked_game_takes_its_own_row_and_a_shorter_one_on_a_phones_side(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let window = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = window.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(window.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("now-playing").is_none());
+
+        let game = crate::overlay::Game { label: "game".into(), name: "Cold War".into(), ..Default::default() };
+        app.update(&mut cx, |a, cx| {
+            a.park(game, 72);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let tall = cx.debug_bounds("now-playing").unwrap();
+        assert_eq!(tall.size, gpui::size(px(344.), px(52.)));
+        assert!(app.read_with(&cx, |a, _| a.covers_game()));
+
+        cx.simulate_resize(gpui::size(px(752.), px(336.)));
+        cx.run_until_parked();
+        let short = cx.debug_bounds("now-playing").unwrap();
+        assert_eq!(short.size, gpui::size(px(736.), px(38.)));
+
+        let close = cx.debug_bounds("now-playing-close").unwrap();
+        cx.simulate_click(close.center(), gpui::Modifiers::default());
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("now-playing").is_none());
+        assert!(!app.read_with(&cx, |a, _| a.covers_game()));
     }
 
     #[test]

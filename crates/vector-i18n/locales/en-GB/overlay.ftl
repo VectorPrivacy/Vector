@@ -59,6 +59,19 @@ overlay-got-it = Got it
 overlay-close = Close
 # Ends the running Mini App from the overlay on a phone, where there is no window to close.
 overlay-quit = Quit
+
+## The bar under the header on a phone while a game waits behind Vector
+
+game-bar-paused = Paused
+# $minutes is how long it has been played, under an hour.
+game-bar-played = Paused · { $minutes } min played
+# $hours and $minutes are how long it has been played, like "1h 20m".
+game-bar-played-hours = Paused · { $hours }h { $minutes }m played
+# The button that goes back to the game.
+game-bar-resume = Resume
+
+## The overlay’s own buttons
+
 overlay-edit-layout = Edit layout
 overlay-done = Done
 # Shown once, after the shortcut’s keys.

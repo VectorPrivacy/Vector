@@ -47,7 +47,7 @@ pub fn sync(cx: &mut App) {
     };
     #[cfg(any(target_os = "android", target_family = "wasm"))]
     {
-        let open = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).has_phone_overlay());
+        let open = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).covers_game());
         crate::miniapp::set_phone_up(!crate::miniapp::presence::overlays().is_empty() && !open);
     }
     crate::backend::notify::set_game_overlay(live || programs);

@@ -419,7 +419,9 @@ impl VectorApp {
         self.claim_edge();
         let from_list = std::mem::take(&mut self.slim.on_list);
         let width = f32::from(window.viewport_size().width);
-        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().child(body);
+        // A screen without the list's header carries the bar at its top.
+        let playing = self.now_playing(cx);
+        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().children(playing).child(body);
         if self.settings.is_some() {
             let view = div().flex_1().min_h_0().child(self.settings_cached(None, cx));
             return screen(view.into_any_element()).child(self.slim_navbar(store, cx)).into_any_element();
@@ -657,7 +659,7 @@ impl VectorApp {
         if drawer {
             let header = self.slim_header(store, window, cx);
             let body = self.slim_body(store, width, on_community, window, cx);
-            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).child(body);
+            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).children(self.now_playing(cx)).child(body);
             let key = self.community.as_ref().map(|v| v.id.clone()).unwrap_or_default();
             col.with_animation(
                 SharedString::from(format!("slim-drawer-in-{key}")),
@@ -712,6 +714,7 @@ impl VectorApp {
                     .flex_col()
                     .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
                     .child(header)
+                    .children(app.now_playing(cx))
                     .child(body)
                     .into_any_element()
             },

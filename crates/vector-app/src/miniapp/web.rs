@@ -335,6 +335,15 @@ pub fn close(label: &str) {
     }
 }
 
+pub fn unread(_: bool) {}
+
+/// Brings window `label` back in front.
+pub fn resume(label: &str) {
+    if page() {
+        js_focus(label, None);
+    }
+}
+
 static PHONE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// A Mini App fills the screen with its overlay closed: notices show over it.
@@ -347,7 +356,7 @@ pub fn phone_up() -> bool {
 }
 
 /// A message notice over game `label`'s window, which a tap turns into the overlay on its chat.
-pub fn phone_toast(label: &str, title: &str, body: &str) {
+pub fn phone_toast(label: &str, title: &str, body: &str, _avatar: &str) {
     if page() {
         js_toast(label, title, body);
     }
