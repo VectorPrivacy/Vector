@@ -1,5 +1,5 @@
-//! Four-bit (ggml's Q4_0) matrices times float vectors, using AVX-512 VNNI where the CPU has it.
-//! The weights are regrouped into tiles of 16 rows, so one register holds a row in each lane.
+//! Four-bit (ggml's Q4_0) matrices times float vectors. The weights are regrouped into tiles of 16
+//! rows, so a register holds a row in each lane: a whole tile with AVX-512, half of one with AVX2.
 
 /// Columns in a ggml block, which shares one scale.
 const BLOCK: usize = 32;
@@ -10,18 +10,44 @@ const PACKED: usize = TILE * 2 + TILE * BLOCK / 2;
 /// ggml's Q4_0 block: a half-float scale and 32 nibbles.
 const Q4_BLOCK: usize = 2 + BLOCK / 2;
 
+/// The instructions [`Matrix::mul`] runs on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kernel {
+    /// AVX-512 VNNI: server Intel, Ryzen 7000 and newer.
+    Avx512,
+    /// 256-bit AVX-VNNI: Intel's desktop and laptop chips since the 12th generation.
+    AvxVnni,
+}
+
+impl Kernel {
+    /// Fastest first.
+    pub const ALL: [Kernel; 2] = [Kernel::Avx512, Kernel::AvxVnni];
+
+    pub fn available(self) -> bool {
+        #[cfg(target_arch = "x86_64")]
+        {
+            use std::arch::is_x86_feature_detected as has;
+            match self {
+                Kernel::Avx512 => has!("avx512f") && has!("avx512bw") && has!("avx512vnni") && has!("f16c"),
+                Kernel::AvxVnni => has!("avx2") && has!("avxvnni") && has!("fma") && has!("f16c"),
+            }
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        false
+    }
+
+    pub fn best() -> Option<Kernel> {
+        Kernel::ALL.into_iter().find(|k| k.available())
+    }
+}
+
 /// Whether [`Matrix::mul`] can run here.
 pub fn supported() -> bool {
-    #[cfg(target_arch = "x86_64")]
-    return std::arch::is_x86_feature_detected!("avx512f")
-        && std::arch::is_x86_feature_detected!("avx512bw")
-        && std::arch::is_x86_feature_detected!("avx512vnni")
-        && std::arch::is_x86_feature_detected!("f16c");
-    #[cfg(not(target_arch = "x86_64"))]
-    false
+    Kernel::best().is_some()
 }
 
 pub struct Matrix {
+    kernel: Option<Kernel>,
     rows: usize,
     blocks: usize,
     data: Vec<u8>,
@@ -57,7 +83,14 @@ impl Matrix {
                 }
             }
         }
-        Some(Matrix { rows, blocks, data })
+        Some(Matrix { kernel: Kernel::best(), rows, blocks, data })
+    }
+
+    /// Runs on `kernel` rather than the best one here, for tests and benches. `None` where this
+    /// CPU lacks it.
+    pub fn using(mut self, kernel: Kernel) -> Option<Matrix> {
+        self.kernel = Some(kernel).filter(|k| k.available());
+        self.kernel.map(|_| self)
     }
 
     pub fn rows(&self) -> usize {
@@ -102,17 +135,32 @@ impl Matrix {
         #[cfg(target_arch = "x86_64")]
         unsafe {
             let n = x.len();
+            let kernel = self.kernel.expect("unsupported processor");
             for tile in tiles {
                 let mut v = 0;
-                while v + 4 <= n {
-                    self.tile::<4>(x, v, tile, out);
-                    v += 4;
-                }
-                match n - v {
-                    3 => self.tile::<3>(x, v, tile, out),
-                    2 => self.tile::<2>(x, v, tile, out),
-                    1 => self.tile::<1>(x, v, tile, out),
-                    _ => {}
+                match kernel {
+                    Kernel::Avx512 => {
+                        while v + 4 <= n {
+                            self.tile::<4>(x, v, tile, out);
+                            v += 4;
+                        }
+                        match n - v {
+                            3 => self.tile::<3>(x, v, tile, out),
+                            2 => self.tile::<2>(x, v, tile, out),
+                            1 => self.tile::<1>(x, v, tile, out),
+                            _ => {}
+                        }
+                    }
+                    // Two vectors are all that sixteen registers hold at once.
+                    Kernel::AvxVnni => {
+                        while v + 2 <= n {
+                            self.tile_vnni::<2>(x, v, tile, out);
+                            v += 2;
+                        }
+                        if v < n {
+                            self.tile_vnni::<1>(x, v, tile, out);
+                        }
+                    }
                 }
             }
         }
@@ -126,6 +174,8 @@ impl Matrix {
     /// One tile against `N` vectors, which share the unpacking of the weights.
     #[cfg(target_arch = "x86_64")]
     #[target_feature(enable = "avx512f,avx512bw,avx512vnni,f16c")]
+    // Parallel arrays indexed by vector.
+    #[allow(clippy::needless_range_loop)]
     unsafe fn tile<const N: usize>(&self, x: &Vectors, first: usize, tile: usize, out: *mut f32) {
         use std::arch::x86_64::*;
         unsafe {
@@ -159,6 +209,53 @@ impl Matrix {
             let mask = (u32::MAX >> (32 - (self.rows - row).min(TILE))) as __mmask16;
             for k in 0..N {
                 _mm512_mask_storeu_ps(out.add((first + k) * self.rows + row), mask, total[k]);
+            }
+        }
+    }
+
+    /// [`Matrix::tile`] eight lanes at a time.
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2,avxvnni,fma,f16c")]
+    // Parallel arrays indexed by vector.
+    #[allow(clippy::needless_range_loop)]
+    unsafe fn tile_vnni<const N: usize>(&self, x: &Vectors, first: usize, tile: usize, out: *mut f32) {
+        use std::arch::x86_64::*;
+        unsafe {
+            let nibble = _mm256_set1_epi8(0x0F);
+            let mut total = [[_mm256_setzero_ps(); N]; 2];
+            let mut block = self.data.as_ptr().add(tile * self.blocks * PACKED);
+            for b in 0..self.blocks {
+                let mut sum = [[_mm256_setzero_si256(); N]; 2];
+                for j in 0..4 {
+                    for (half, sum) in sum.iter_mut().enumerate() {
+                        let packed = _mm256_loadu_si256(block.add(TILE * 2 + j * 64 + half * 32).cast());
+                        let lo = _mm256_and_si256(packed, nibble);
+                        let hi = _mm256_and_si256(_mm256_srli_epi16(packed, 4), nibble);
+                        for (k, sum) in sum.iter_mut().enumerate() {
+                            let at = x.values.as_ptr().add(((first + k) * self.blocks + b) * BLOCK + 8 * j).cast::<i32>();
+                            *sum = _mm256_dpbusd_avx_epi32(*sum, lo, _mm256_set1_epi32(at.read_unaligned()));
+                            *sum = _mm256_dpbusd_avx_epi32(*sum, hi, _mm256_set1_epi32(at.add(1).read_unaligned()));
+                        }
+                    }
+                }
+                for (half, (total, sum)) in total.iter_mut().zip(&sum).enumerate() {
+                    let scale = _mm256_cvtph_ps(_mm_loadu_si128(block.add(half * 16).cast()));
+                    for (k, (total, sum)) in total.iter_mut().zip(sum).enumerate() {
+                        let i = (first + k) * self.blocks + b;
+                        let value = _mm256_sub_epi32(*sum, _mm256_set1_epi32(x.bias[i]));
+                        let s = _mm256_mul_ps(scale, _mm256_set1_ps(x.scale[i]));
+                        *total = _mm256_fmadd_ps(_mm256_cvtepi32_ps(value), s, *total);
+                    }
+                }
+                block = block.add(PACKED);
+            }
+            let row = tile * TILE;
+            let left = (self.rows - row).min(TILE);
+            for k in 0..N {
+                let mut lanes = [0f32; TILE];
+                _mm256_storeu_ps(lanes.as_mut_ptr(), total[0][k]);
+                _mm256_storeu_ps(lanes.as_mut_ptr().add(TILE / 2), total[1][k]);
+                std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add((first + k) * self.rows + row), left);
             }
         }
     }
@@ -227,9 +324,12 @@ mod tests {
 
     #[test]
     fn matches_the_plain_product() {
-        if !supported() {
-            return;
+        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
+            against_plain(kernel);
         }
+    }
+
+    fn against_plain(kernel: Kernel) {
         let mut seed = 7;
         for (cols, rows, vectors) in [(32, 1, 1), (64, 16, 2), (96, 17, 3), (128, 33, 4), (256, 50, 9)] {
             let q4: Vec<u8> = (0..rows * cols / BLOCK)
@@ -241,7 +341,7 @@ mod tests {
                 })
                 .collect();
             let x: Vec<f32> = (0..cols * vectors).map(|_| (noise(&mut seed) % 2000) as f32 / 500.0 - 2.0).collect();
-            let m = Matrix::pack(&q4, cols, rows).unwrap();
+            let m = Matrix::pack(&q4, cols, rows).unwrap().using(kernel).unwrap();
             let mut q = Vectors::default();
             q.set(&x, cols);
             let mut out = vec![f32::NAN; rows * vectors];
@@ -267,7 +367,7 @@ mod tests {
                         want += dot as f32 * (half(u16::from_le_bytes([block[0], block[1]])) * q.scale[i]);
                     }
                     let got = out[v * rows + r];
-                    assert!((got - want).abs() <= want.abs() * 1e-5 + 1e-4, "{cols}x{rows} v{v} r{r}: {got} vs {want}");
+                    assert!((got - want).abs() <= want.abs() * 1e-5 + 1e-4, "{kernel:?} {cols}x{rows} v{v} r{r}: {got} vs {want}");
                 }
             }
         }
