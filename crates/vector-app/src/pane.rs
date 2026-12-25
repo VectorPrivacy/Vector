@@ -1663,8 +1663,13 @@ mod tests {
             div().size(px(300.)).flex_shrink_0().rounded(px(8.)).overflow_hidden().p(px(inset)).child(fill(gpui::red()))
         }
         assert_eq!(kinds(cx, || fill(gpui::red())), [Opaque]);
-        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Plain]);
-        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Full]);
+        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Opaque], "one colour on another");
+        fn glow() -> gpui::Div {
+            let stop = gpui::linear_color_stop;
+            div().bg(gpui::linear_gradient(0., stop(gpui::red(), 0.), stop(gpui::green(), 1.)))
+        }
+        assert_eq!(kinds(cx, || glow().child(fill(gpui::red().opacity(0.5)))), [Full, Plain]);
+        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Opaque, Full], "a flat middle in a rounded rim");
         assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
         assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
         assert_eq!(kinds(cx, || clip(0.)), [Full], "the clip's corner cuts it");

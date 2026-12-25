@@ -169,6 +169,15 @@ pub struct WgpuSurfaceConfig {
     pub preferred_present_mode: Option<wgpu::PresentMode>,
 }
 
+/// `gpui::set_fill_savings` as asked for a comparison: `debug.vector.fill` on Android,
+/// `GPUI_FILL` elsewhere.
+fn fill_savings() -> Option<u32> {
+    #[cfg(target_os = "android")]
+    return crate::wgpu_context::android_property(c"debug.vector.fill").trim().parse().ok();
+    #[cfg(not(target_os = "android"))]
+    std::env::var("GPUI_FILL").ok()?.trim().parse().ok()
+}
+
 /// What draws the runs `Scene::quad_runs` and `glyph_runs` find need little.
 struct PlainPipelines {
     opaque_quads: wgpu::RenderPipeline,
@@ -180,6 +189,8 @@ struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     /// `None` where the driver refused them: the full shaders draw everything.
     plain: Option<PlainPipelines>,
+    /// Draws the opaque runs of `Scene::picture_runs`; `None` as for `plain`.
+    solid_pictures: Option<wgpu::RenderPipeline>,
     shadows: wgpu::RenderPipeline,
     path_rasterization: wgpu::RenderPipeline,
     paths: wgpu::RenderPipeline,
@@ -1117,23 +1128,37 @@ impl WgpuRendererCore {
                 ),
             }
         };
+        let solid_pictures = |module: &wgpu::ShaderModule| {
+            create_pipeline(
+                "solid_pictures",
+                "vs_plain_picture",
+                "fs_plain_picture",
+                &layouts.globals,
+                &layouts.instances,
+                Some(&layouts.texture),
+                wgpu::PrimitiveTopology::TriangleStrip,
+                &[Some(wgpu::ColorTargetState { blend: None, ..color_target.clone() })],
+                1,
+                module,
+            )
+        };
         #[cfg(not(target_family = "wasm"))]
-        let plain = if gl {
-            crate::gl_quads::accepted(device, || {
-                plain(&device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: Some("gpui_plain_shaders"),
-                    source: wgpu::ShaderSource::Wgsl(PLAIN_SHADERS.into()),
-                }))
-            })
+        let (plain, solid_pictures) = if gl {
+            let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some("gpui_plain_shaders"),
+                source: wgpu::ShaderSource::Wgsl(PLAIN_SHADERS.into()),
+            });
+            (crate::gl_quads::accepted(device, || plain(&module)), crate::gl_quads::accepted(device, || solid_pictures(&module)))
         } else {
-            Some(plain(&shader_module))
+            (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)))
         };
         #[cfg(target_family = "wasm")]
-        let plain = Some(plain(&shader_module));
+        let (plain, solid_pictures) = (Some(plain(&shader_module)), Some(solid_pictures(&shader_module)));
 
         WgpuPipelines {
             quads,
             plain,
+            solid_pictures,
             shadows,
             path_rasterization,
             paths,
@@ -1549,6 +1574,10 @@ impl WgpuRendererCore {
         let rendering_params = RenderingParameters::new(&context.adapter, target_format);
         let uses_webgl_instance_data = context.uses_webgl_instance_data();
         gpui::draw_stats::set_instance_transport(uses_webgl_instance_data);
+        if let Some(bits) = fill_savings() {
+            log::info!("fill savings: {bits}");
+            gpui::set_fill_savings(bits);
+        }
         let dual_source_blending =
             context.supports_dual_source_blending() && !uses_webgl_instance_data;
         let bind_group_layouts = Self::create_bind_group_layouts(&device, uses_webgl_instance_data);
@@ -2149,14 +2178,20 @@ impl WgpuRendererCore {
                                     }
                                 };
                                 let at = range.start + start;
-                                self.draw_sprites(
-                                    &instance_bindings.polychrome_sprites,
-                                    texture_id,
-                                    pipeline,
-                                    instance_range(at..at + len),
-                                    &mut pass,
-                                )?;
                                 start += len;
+                                for (shading, run) in scene.picture_runs(at..at + len) {
+                                    let pipeline = match (shading, &pipelines.solid_pictures) {
+                                        (Shading::Opaque, Some(solid)) if !hole => solid,
+                                        _ => pipeline,
+                                    };
+                                    self.draw_sprites(
+                                        &instance_bindings.polychrome_sprites,
+                                        texture_id,
+                                        pipeline,
+                                        instance_range(run),
+                                        &mut pass,
+                                    )?;
+                                }
                             }
                         }
                         // Surfaces are macOS-only for video playback and are not
