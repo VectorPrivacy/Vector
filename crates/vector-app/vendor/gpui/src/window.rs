@@ -1647,6 +1647,7 @@ pub struct Window {
     pub(crate) punch_paint_from: Option<Range<PaintIndex>>,
     /// Views that draw afresh this frame rather than reuse around the views inside them.
     pub(crate) unpunched: FxHashSet<EntityId>,
+    asked_by_element: bool,
     each_draw: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     each_prepaint: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     cache_root: bool,
@@ -2914,6 +2915,7 @@ impl Window {
             punch_from: None,
             punch_paint_from: None,
             unpunched: FxHashSet::default(),
+            asked_by_element: false,
             each_draw: None,
             each_prepaint: None,
             cache_root: false,
@@ -3860,6 +3862,12 @@ impl Window {
     #[cfg(any(test, feature = "test-support"))]
     pub fn painted_quads(&self) -> Vec<Quad> {
         self.rendered_frame.scene.quads.clone()
+    }
+
+    /// How many pictures the most recently rendered frame's scene holds.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn painted_images(&self) -> usize {
+        self.rendered_frame.scene.polychrome_sprites.len()
     }
 
     /// Returns the underlines in the most recently rendered frame's scene.
@@ -6119,10 +6127,19 @@ impl Window {
         self.use_load(cx.asset_entry::<A>(source))
     }
 
+    /// Runs `f` for an element that draws the assets it asks for itself, so what the root hands
+    /// the views inside it doesn't turn on them.
+    pub(crate) fn for_element<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.asked_by_element, true);
+        let result = f(self);
+        self.asked_by_element = outer;
+        result
+    }
+
     /// The load's result, or this view told once it lands.
     pub(crate) fn use_load<T: Clone + Send + 'static>(&self, load: &crate::asset_cache::CachedLoad<T>) -> Option<T> {
         let view = self.current_view();
-        let root = self.root.as_ref().map(|r| r.entity_id()) == Some(view);
+        let root = !self.asked_by_element && self.root.as_ref().map(|r| r.entity_id()) == Some(view);
         let loaded = load.use_by(view, root);
         if loaded.is_none() {
             keyed_volatile();
@@ -14279,6 +14296,7 @@ pub mod hitch {
         keyed: FxHashMap<&'static str, u32>,
         /// What asked for frames.
         asked: FxHashMap<(&'static str, &'static Location<'static>), u32>,
+        events: FxHashMap<String, u32>,
         since: Option<Instant>,
     }
 
@@ -14353,6 +14371,13 @@ pub mod hitch {
         TALLY.with(|t| *t.borrow_mut().keyed.entry(why).or_default() += 1);
     }
 
+    /// The app's event `name` redraws the whole window.
+    pub fn redrew_all(name: &str) {
+        if on() {
+            TALLY.with(|t| *t.borrow_mut().events.entry(name.to_string()).or_default() += 1);
+        }
+    }
+
     /// A draw or a present was asked for: what kind, and where.
     pub(crate) fn asked(cause: &'static str, at: &'static Location<'static>) {
         if on() {
@@ -14387,6 +14412,9 @@ pub mod hitch {
             }
             for (what, n) in &o.asked {
                 *self.asked.entry(*what).or_default() += n;
+            }
+            for (name, n) in &o.events {
+                *self.events.entry(name.clone()).or_default() += n;
             }
             for (at, (n, worst)) in &o.tasks {
                 let e = self.tasks.entry(*at).or_default();
@@ -14482,6 +14510,12 @@ pub mod hitch {
                 asked.sort_unstable_by(|a, b| b.1.cmp(a.1));
                 let asked: Vec<String> = asked.iter().take(12).map(|((what, at), n)| format!("{what} {}:{} {n}", at.file(), at.line())).collect();
                 out.push(format!("hitch census frames asked for by: {}", asked.join("; ")));
+            }
+            if !t.events.is_empty() {
+                let mut events: Vec<_> = t.events.iter().collect();
+                events.sort_unstable_by(|a, b| b.1.cmp(a.1));
+                let events: Vec<String> = events.iter().take(12).map(|(name, n)| format!("{name} {n}")).collect();
+                out.push(format!("hitch census events that redrew the whole window: {}", events.join(", ")));
             }
             if !t.holds.is_empty() {
                 let mut holds: Vec<_> = t.holds.iter().collect();

@@ -355,6 +355,52 @@ mod tests {
         assert_eq!(built.get(), [before[0] + 1, before[1]]);
     }
 
+    /// A root with a picture of its own beside a pane.
+    struct Framed {
+        rows: Entity<Rows>,
+        rendering: bool,
+    }
+
+    impl Render for Framed {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            fn late(which: u8, window: &mut Window, cx: &mut gpui::App) -> bool {
+                window.use_asset::<Late>(&which, cx).is_some()
+            }
+            // A load of this case's own.
+            let which = 1 + self.rendering as u8;
+            if self.rendering {
+                late(which, window, cx);
+            }
+            let picture = gpui::img(move |window: &mut Window, cx: &mut gpui::App| {
+                late(which, window, cx).then(|| {
+                    let pixel = image::Frame::new(image::RgbaImage::from_pixel(1, 1, image::Rgba([255; 4])));
+                    Ok(std::sync::Arc::new(gpui::RenderImage::new(vec![pixel])))
+                })
+            });
+            div()
+                .size_full()
+                .child(picture.absolute().right_0().size(px(10.)))
+                .child(AnyView::from(self.rows.clone()).cached(StyleRefinement::default().size_full()))
+        }
+    }
+
+    #[gpui::test]
+    fn a_picture_of_the_roots_own_leaves_the_panes_drawing_when_it_lands(cx: &mut gpui::TestAppContext) {
+        for rendering in [false, true] {
+            let built = std::rc::Rc::new(std::cell::Cell::new([0; 2]));
+            let rows = built.clone();
+            let (_, cx) = cx.add_window_view(|_, cx| Framed { rows: cx.new(|_| Rows(rows)), rendering });
+            cx.update(|window, _| window.cache_root(true));
+            cx.run_until_parked();
+            let pictures = |cx: &mut gpui::VisualTestContext| cx.update(|window, _| window.painted_images());
+            let (before, shown) = (built.get(), pictures(cx));
+            cx.executor().advance_clock(std::time::Duration::from_secs(2));
+            cx.run_until_parked();
+            assert_eq!(pictures(cx), shown + 1);
+            assert_eq!(built.get()[1] > before[1], rendering, "only a root that asked while rendering may have passed it on");
+        }
+    }
+
     #[gpui::test]
     fn a_root_that_slides_its_panes_leaves_their_drawing(cx: &mut gpui::TestAppContext) {
         let (built, holder, cx) = held(cx, true);

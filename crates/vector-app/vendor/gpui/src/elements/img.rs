@@ -339,7 +339,7 @@ impl Element for Img {
                     // strip loads behind that frame.
                     let shown = match self.face.then(|| still_of(&self.source)).flatten() {
                         Some(still) if state.as_ref().is_some_and(|s| s.hovered.get()) => {
-                            match self.source.use_data(cache.clone(), window, cx) {
+                            match window.for_element(|window| self.source.use_data(cache.clone(), window, cx)) {
                                 Some(Ok(_)) => self.source.clone(),
                                 _ => still,
                             }
@@ -349,7 +349,7 @@ impl Element for Img {
                     };
                     self.shown = Some(shown.clone());
 
-                    match shown.use_data(cache, window, cx) {
+                    match window.for_element(|window| shown.use_data(cache, window, cx)) {
                         Some(Ok(data)) => {
                             let frame_count = data.frame_count();
                             let max_frame_index = frame_count.saturating_sub(1);
@@ -577,13 +577,8 @@ impl Element for Img {
             window,
             cx,
             |style, window, cx| {
-                if let Some(Ok(data)) = source.use_data(
-                    self.image_cache
-                        .clone()
-                        .or_else(|| window.image_cache_stack.last().cloned()),
-                    window,
-                    cx,
-                ) {
+                let cache = self.image_cache.clone().or_else(|| window.image_cache_stack.last().cloned());
+                if let Some(Ok(data)) = window.for_element(|window| source.use_data(cache, window, cx)) {
                     if data.frame_count() == 0 {
                         return;
                     }
