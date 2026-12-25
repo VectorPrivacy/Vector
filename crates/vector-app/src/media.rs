@@ -207,6 +207,12 @@ const PX: &str = "\u{0}px";
 /// The box a linked picture is decoded to fit, in device pixels: its row draws it no larger than
 /// a wide bubble by 400 points at 2x. The viewer reads its own full-size copy.
 pub(crate) const LINKED_MAX: (u32, u32) = (1600, 800);
+/// How wide of it a screen can show: see [`Media::fit_linked`].
+static LINKED_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(LINKED_MAX.0);
+
+fn linked_max() -> (u32, u32) {
+    (LINKED_W.load(std::sync::atomic::Ordering::Relaxed), LINKED_MAX.1)
+}
 
 struct Want {
     key: String,
@@ -611,6 +617,23 @@ impl Media {
             self.linked_by.entry(url.to_string()).or_default().insert(msg.to_string());
         }
         l
+    }
+
+    /// Decodes linked pictures no wider than a screen `width` device pixels wide. One that a
+    /// narrower screen cut short is decoded again on its next sight, shown as it is until then.
+    pub fn fit_linked(&mut self, width: u32) {
+        let width = width.clamp(1, LINKED_MAX.0);
+        if LINKED_W.swap(width, std::sync::atomic::Ordering::Relaxed) >= width {
+            return;
+        }
+        for (url, l) in &self.linked {
+            if let Linked::Ready { image, w, h } = l
+                && (image.size(0).width.0 as u32) < fitted(*w, *h, linked_max()).0
+                && !self.streams.contains_key(url)
+            {
+                self.linked_restart.insert(url.clone());
+            }
+        }
     }
 
     /// The link pictures ready to draw, by URL.
@@ -1246,7 +1269,11 @@ pub fn pump<V: 'static>(
                 // Decoded ahead meanwhile: that copy may already be on the GPU. A stream let go
                 // off screen kept its last frame there for its new stream to replace.
                 let ready = matches!(m.linked.get(&url), Some(Linked::Ready { .. }));
-                let restarts = matches!(decoded, Some(Picture::Stream(_))) && !m.streams.contains_key(&url);
+                let restarts = match (&decoded, m.linked.get(&url)) {
+                    (Some(Picture::Stream(_)), _) => !m.streams.contains_key(&url),
+                    (Some(Picture::Held(new, ..)), Some(Linked::Ready { image, .. })) => new.size(0).width > image.size(0).width,
+                    _ => false,
+                };
                 if plays != m.plays {
                     if matches!(m.linked.get(&url), Some(Linked::Loading(_))) {
                         m.linked.remove(&url);
@@ -1289,10 +1316,10 @@ pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashS
     futures::future::join_all(jobs).await.into_iter().flatten().collect()
 }
 
-/// A linked picture at [`LINKED_MAX`]: an animation too long to hold whole streams, every
+/// A linked picture at [`linked_max`]: an animation too long to hold whole streams, every
 /// frame at its own delay, rather than held with frames dropped to fit.
 fn decode_linked(bytes: Vec<u8>, ext: &str) -> Option<Picture> {
-    decode_or_stream(Arc::new(bytes), ext, LINKED_MAX, !crate::motion::gifs(), LINKED_MAX)
+    decode_or_stream(Arc::new(bytes), ext, linked_max(), !crate::motion::gifs(), LINKED_MAX)
 }
 
 /// A streamed picture's live frame, placed in its box as `fit` places a still one.
@@ -3350,6 +3377,34 @@ mod budget_tests {
         }
         assert_eq!(retired.len(), 20, "one frame per 40 ms, none skipped");
         assert_eq!(s.tick(now, false, &mut retired), None, "a still window steps nothing");
+    }
+
+    #[test]
+    fn a_linked_picture_fits_the_screen_and_decodes_again_for_a_wider_one() {
+        let mut bytes = Vec::new();
+        image::RgbImage::from_fn(2000, 1000, |x, y| image::Rgb([x as u8, y as u8, 9]))
+            .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
+            .unwrap();
+        let (url, small) = ("https://example.com/a.png".to_string(), "https://example.com/b.png".to_string());
+        let wide = |m: &mut super::Media, url: &str| match m.linked(url) {
+            Linked::Ready { image, w, .. } => (image.size(0).width.0, w),
+            _ => panic!("ready"),
+        };
+        let mut m = super::Media::default();
+        m.fit_linked(720);
+        m.land_linked(url.clone(), decode_linked(bytes.clone(), "png"));
+        m.land_linked(small.clone(), decode_linked(b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;".to_vec(), "gif"));
+        assert_eq!(wide(&mut m, &url), (720, 2000), "its own size is still told");
+        assert!(m.linked_wants.is_empty());
+        m.fit_linked(5000);
+        assert_eq!((wide(&mut m, &url), wide(&mut m, &small)), ((720, 2000), (1, 1)), "shown as it was");
+        assert_eq!(m.linked_wants, vec![url.clone()], "only what the narrow screen cut");
+        m.land_linked(url.clone(), decode_linked(bytes, "png"));
+        assert_eq!(wide(&mut m, &url), (1600, 2000));
+        m.fit_linked(720);
+        wide(&mut m, &url);
+        assert_eq!(m.linked_wants.len(), 1, "a narrower screen keeps what is held");
+        m.fit_linked(LINKED_MAX.0);
     }
 
     #[test]

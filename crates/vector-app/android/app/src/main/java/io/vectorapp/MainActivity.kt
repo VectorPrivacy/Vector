@@ -127,6 +127,8 @@ class MainActivity : ComponentActivity() {
         view = VectorView(this)
         setContentView(view)
         Bridge.attach(this)
+        // The newest callback wins Back: a Mini App covers the chat, so it registers after.
+        onBackPressedDispatcher.addCallback(this, Bridge.back)
         io.vectorapp.ui.MiniAppHost.attach(this)
         nativeCreated()
         configuration(resources.configuration)
@@ -136,7 +138,6 @@ class MainActivity : ComponentActivity() {
             Bridge.nativeInsets(bars.top.toFloat(), bars.right.toFloat(), bars.bottom.toFloat(), bars.left.toFloat(), ime.toFloat())
             WindowInsetsCompat.CONSUMED
         }
-        onBackPressedDispatcher.addCallback(this, Bridge.back)
         VectorNotificationService.createChannels(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
