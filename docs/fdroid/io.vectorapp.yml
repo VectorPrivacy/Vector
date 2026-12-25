@@ -69,7 +69,7 @@ Builds:
     sudo:
       - apt-get update
       - apt-get install -y --no-install-recommends rustup cmake make clang libclang-dev
-        pkg-config nasm
+        pkg-config nasm xz-utils
     output: build/outputs/apk/release/app-release-unsigned.apk
     scandelete:
       - web/whisper
