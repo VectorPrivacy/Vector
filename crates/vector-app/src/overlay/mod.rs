@@ -623,8 +623,6 @@ pub struct Overlay {
     pub(crate) emoji_open: bool,
     pub(crate) compose: compose::Compose,
     pub(crate) toasts: Vec<Toast>,
-    /// The message notice the overlay was opened from, still to tap: its chat isn't the one shown.
-    held: Option<u64>,
     /// A clip is being written: its button waits, and more presses do nothing.
     pub(crate) saving_clip: bool,
     pub(crate) hint: Option<Instant>,
@@ -744,7 +742,6 @@ impl Overlay {
             emoji_open: false,
             compose: compose::Compose::default(),
             toasts: Vec::new(),
-            held: None,
             saving_clip: false,
             hint: Some(Instant::now()),
             invited: HashSet::new(),
@@ -849,11 +846,9 @@ impl Overlay {
         if open {
             // The shortcut a message notice offers opens straight onto its chat.
             let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
-            // Files waiting in another chat stay with it: the notice stays too, to tap.
-            let elsewhere = fresh.clone().filter(|c| self.has_files() && self.chat.as_ref() != Some(c));
-            if let Some(chat) = fresh.filter(|_| elsewhere.is_none()) {
+            if let Some(chat) = fresh {
                 self.tab = Tab::Chats;
-                self.chat = Some(chat);
+                self.show_chat(Some(chat), window, cx);
                 self.replying = None;
                 self.chat_built = false;
             }
@@ -863,12 +858,7 @@ impl Overlay {
                 self.space = space;
                 self.chat = Some(chat);
             }
-            self.toasts.retain(|t| elsewhere.is_some() && t.chat == elsewhere);
-            self.toasts.truncate(1);
-            self.held = self.toasts.first_mut().map(|t| {
-                t.at = Instant::now();
-                t.key
-            });
+            self.toasts.clear();
             window.focus(&self.focus, cx);
         }
         // A host may hide the window as it shuts, and a hidden window renders nothing.

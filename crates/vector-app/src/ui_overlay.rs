@@ -1784,7 +1784,7 @@ mod tests {
             assert!(a.woken_overlay("another").is_none());
         });
 
-        // Opened from another chat's notice: the file keeps its chat, and the notice stays to tap.
+        // Opened from another chat's notice: the draft stays with its own chat.
         let notice = crate::overlay::Toast {
             key: crate::overlay::toast_key(),
             npub: None,
@@ -1798,19 +1798,16 @@ mod tests {
             file: None,
         };
         overlay.update_in(&mut cx, |o, window, cx| {
+            o.composer.update(cx, |i, cx| i.set_text("for A", cx));
             o.push_toast(notice, cx);
             o.set_open(true, window, cx);
-            assert_eq!((o.chat.as_ref(), o.toasts.len()), (Some(&chat), 1));
         });
-        cx.run_until_parked();
-        let tap = cx.debug_bounds("overlay-notice").unwrap().center();
-        cx.simulate_click(tap, gpui::Modifiers::default());
         cx.run_until_parked();
         overlay.update_in(&mut cx, |o, window, cx| {
             assert_eq!(o.chat.as_ref(), Some(&other));
-            assert!(o.compose.staged.is_empty() && o.has_draft(cx));
+            assert!(o.compose.staged.is_empty() && o.composer.read(cx).text().is_empty() && o.has_draft(cx));
             o.act(Act::Chat(chat.clone()), window, cx);
-            assert_eq!(o.compose.staged.len(), 1);
+            assert_eq!((o.compose.staged.len(), o.composer.read(cx).text().as_ref()), (1, "for A"));
             o.act(Act::Quit, window, cx);
             assert!(!o.has_draft(cx) && !o.is_open());
         });

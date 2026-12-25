@@ -21,8 +21,8 @@ pub(crate) struct Compose {
     /// The list drew while the chat's commands were still loading: it reads them again once in.
     awaiting: bool,
     pub staged: Vec<crate::staged::Staged>,
-    /// Files staged in chats since left, back in the composer with their chat.
-    waiting: std::collections::HashMap<String, Vec<crate::staged::Staged>>,
+    /// Drafts of chats since left: their files and words, back in the composer with their chat.
+    waiting: std::collections::HashMap<String, (Vec<crate::staged::Staged>, String)>,
     seq: u64,
     pub models: Rc<RefCell<crate::model3d::stage::Models>>,
     /// The staged file open in its editor.
@@ -261,14 +261,14 @@ impl Overlay {
         self.has_files() || !self.compose.waiting.is_empty() || !self.composer.read(cx).text().trim().is_empty()
     }
 
-    pub(super) fn has_files(&self) -> bool {
+    fn has_files(&self) -> bool {
         self.compose.staged.iter().any(|s| s.live())
     }
 
     /// Every file no longer waits, in this chat or another: what was held of them goes.
     pub(super) fn discard_files(&mut self, cx: &mut gpui::App) {
         self.compose.preview = None;
-        let waiting = std::mem::take(&mut self.compose.waiting).into_values().flatten();
+        let waiting = std::mem::take(&mut self.compose.waiting).into_values().flat_map(|(files, _)| files);
         // One on its way out may be sending still.
         for s in std::mem::take(&mut self.compose.staged).into_iter().chain(waiting).filter(|s| s.live()) {
             let path = s.preview.update(cx, |p, _| {
@@ -287,9 +287,11 @@ impl Overlay {
         self.staged_changed(cx);
     }
 
-    /// The open chat's waiting files are in the composer again.
+    /// The open chat's draft is in the composer again.
     pub(super) fn restage(&mut self, cx: &mut Context<Self>) {
-        self.compose.staged = self.chat.as_ref().and_then(|c| self.compose.waiting.remove(c)).unwrap_or_default();
+        let (files, words) = self.chat.as_ref().and_then(|c| self.compose.waiting.remove(c)).unwrap_or_default();
+        self.compose.staged = files;
+        self.composer.update(cx, |i, cx| i.set_text(&words, cx));
         self.staged_changed(cx);
     }
 
@@ -657,7 +659,7 @@ impl Overlay {
                 .await;
             this.update(cx, |o, cx| {
                 let compose = &mut o.compose;
-                if let Some(s) = compose.staged.iter_mut().chain(compose.waiting.values_mut().flatten()).find(|s| s.id == id) {
+                if let Some(s) = compose.staged.iter_mut().chain(compose.waiting.values_mut().flat_map(|(files, _)| files)).find(|s| s.id == id) {
                     s.thumb = thumb.map(std::sync::Arc::new);
                     s.blur = blur.map(std::sync::Arc::new);
                     s.video = video;
@@ -756,11 +758,12 @@ impl Overlay {
         Some(gpui::deferred(div().absolute().inset_0().child(fp)).with_priority(9).into_any_element())
     }
 
-    /// Leaving the chat: its files wait for it, and its picks don't follow to the next.
+    /// Leaving the chat: its draft waits for it, and its picks don't follow to the next.
     pub(super) fn clear_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let files: Vec<_> = std::mem::take(&mut self.compose.staged).into_iter().filter(|s| s.live()).collect();
-        if let Some(chat) = self.chat.clone().filter(|_| !files.is_empty()) {
-            self.compose.waiting.insert(chat, files);
+        let words = self.composer.read(cx).text().to_string();
+        if let Some(chat) = self.chat.clone().filter(|_| !files.is_empty() || !words.trim().is_empty()) {
+            self.compose.waiting.insert(chat, (files, words));
         }
         self.compose.preview = None;
         self.compose.shortcode = None;

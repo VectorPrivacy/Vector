@@ -343,9 +343,9 @@ impl Overlay {
         Some(div().absolute().inset_0().bg(ca(255, 255, 255, a)).into_any_element())
     }
 
-    /// The newest capture result, or the message notice held on opening, over the hub's foot: the closed HUD's toasts are hidden while it is open.
+    /// The newest capture result, over the hub's foot: the closed HUD's toasts are hidden while it is open.
     fn notice(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info | super::ToastKind::Saving) || self.held == Some(t.key))?.clone();
+        let toast = self.toasts.iter().find(|t| matches!(t.kind, super::ToastKind::Shot | super::ToastKind::Clip | super::ToastKind::Info | super::ToastKind::Saving))?.clone();
         let age = toast.at.elapsed().as_secs_f32();
         let left = toast.kind.lasts().as_secs_f32() - age;
         if left <= 0. {
@@ -358,9 +358,8 @@ impl Overlay {
         }
         let v_in = ease((age / 0.5).min(1.), 0.2, 1., 0.3, 1.);
         let v_out = (left / 0.2).clamp(0., 1.);
-        let avatar = toast.npub.as_ref().and_then(|n| Some(super::app()?.upgrade()?.read(cx).overlay_avatar(n, 32.)));
-        let card = self.toast_card(avatar, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
-        let (key, file, chat) = (toast.key, toast.file.clone(), toast.chat.clone());
+        let card = self.toast_card(None, toast.title.clone(), toast.body.clone(), None, toast.kind, v_out, 0., on, cx);
+        let (key, file) = (toast.key, toast.file.clone());
         let on = on.clone();
         let trim = toast.file.clone().filter(|_| toast.kind == super::ToastKind::Clip && crate::clipedit::AVAILABLE).map(|clip| {
             let on = on.clone();
@@ -397,17 +396,12 @@ impl Overlay {
                     gpui::zoom(
                         div()
                             .id(("overlay-notice", key as usize))
-                            .debug_selector(|| "overlay-notice".into())
                             .occlude()
                             .cursor_pointer()
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                             .on_click(move |_, w, cx| {
                                 if let Some(file) = file.clone() {
                                     on(Act::Reveal(file), w, cx);
-                                }
-                                if let Some(chat) = chat.clone() {
-                                    on(Act::Tab(Tab::Chats), w, cx);
-                                    on(Act::Chat(chat), w, cx);
                                 }
                                 on(Act::Dismiss(key), w, cx)
                             })
