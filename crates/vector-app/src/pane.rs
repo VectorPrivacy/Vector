@@ -891,7 +891,10 @@ mod tests {
         let built = std::rc::Rc::new(std::cell::Cell::new(0));
         let builds = built.clone();
         let (view, cx) = cx.add_window_view(|_, _| Turning { top: 0., built });
-        cx.update(|window, _| window.cache_root(true));
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.activate_window();
+        });
         let ring = |cx: &mut gpui::VisualTestContext| {
             cx.update(|window, _| {
                 let path = &window.rendered_scene().paths[0];
@@ -919,12 +922,43 @@ mod tests {
             assert_ne!(ring(cx).1, still.1, "the spinner stopped");
         }
         assert_eq!(builds.get(), before);
+        let kept = gpui::redraw_census::kept_take(8);
+        assert!(kept.contains("present: live path window.rs:"), "the log can't say a spinner kept the window drawing: {kept}");
         motion(cx, 50.);
         turn(cx);
         let (y, points) = ring(cx);
         assert_eq!(builds.get(), before, "the row was rebuilt, not replayed");
         assert!(y > first.0, "the spinner stayed behind its row");
         assert!(points.iter().all(|p| p.1 >= y - 1.), "the turned ring was drawn where its row used to be");
+    }
+
+    // A window nobody is at presents nothing for a spinner, which picks its turn up on the way back.
+    #[gpui::test]
+    fn a_spinner_rests_while_the_window_is_in_the_background(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = cx.add_window_view(|_, _| Turning { top: 0., built: Default::default() });
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.activate_window();
+        });
+        cx.run_until_parked();
+        let turns = |cx: &mut gpui::VisualTestContext| {
+            let ring = |cx: &mut gpui::VisualTestContext| {
+                cx.update(|window, _| window.rendered_scene().paths[0].vertices.iter().map(|v| (v.xy_position.x.0, v.xy_position.y.0)).collect::<Vec<_>>())
+            };
+            let step = |cx: &mut gpui::VisualTestContext| cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+            step(cx);
+            let still = ring(cx);
+            std::thread::sleep(std::time::Duration::from_millis(40));
+            step(cx);
+            ring(cx) != still
+        };
+        assert!(turns(cx));
+        cx.deactivate_window();
+        cx.run_until_parked();
+        assert!(!turns(cx), "the spinner kept a background window presenting");
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        assert!(turns(cx), "the spinner stayed stopped");
     }
 
     struct Fills(fn() -> gpui::Div);

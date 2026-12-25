@@ -1643,6 +1643,8 @@ pub struct Window {
     live_shadows: FxHashMap<u32, (LiveShadow, f32)>,
     /// The next frame draws the live paths again: see [`Window::paint_live_path`].
     live_paths_armed: bool,
+    /// Live paths wait, as every animation does, for someone to be at the window.
+    live_paths_held: bool,
     /// What each projection slot draws through: [`Window::set_projection`].
     projections: [crate::Projection; crate::PROJECTION_SLOTS],
     last_full_draw: Instant,
@@ -2928,6 +2930,7 @@ impl Window {
             needs_present,
             live_shadows: FxHashMap::default(),
             live_paths_armed: false,
+            live_paths_held: false,
             projections: [crate::Projection::IDENTITY; crate::PROJECTION_SLOTS],
             last_full_draw: Instant::now(),
             input_rate_tracker,
@@ -4590,6 +4593,10 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
+        if self.live_paths_held && self.animations_run() {
+            self.live_paths_held = false;
+            self.arm_live_paths();
+        }
         self.sweep_animation_tiles(self.last_full_draw);
         let _timed = draw_stats::Timed::start();
         redraw_census::frame_begins();
@@ -7227,6 +7234,7 @@ impl Window {
 
     /// Paints what `make` draws in `bounds`, and again on every frame after with no render, layout
     /// or paint: only the frame is presented anew. Drawn within `bounds`, whatever `make` draws.
+    /// Holds still while [`Self::animations_run`] says pictures do.
     pub fn paint_live_path(
         &mut self,
         bounds: Bounds<Pixels>,
@@ -7253,6 +7261,10 @@ impl Window {
 
     fn step_live_paths(&mut self) {
         self.live_paths_armed = false;
+        self.live_paths_held = !self.animations_run();
+        if self.live_paths_held {
+            return;
+        }
         let (shown, held) = self.rendered_frame.scene.step_live_paths();
         let (over_shown, over_held) = self.rendered_frame.overlay.step_live_paths();
         if held || over_held {
@@ -14198,6 +14210,37 @@ pub mod redraw_census {
         static ASKED: RefCell<[Vec<(&'static str, &'static Location<'static>)>; 2]> = const { RefCell::new([Vec::new(), Vec::new()]) };
     }
 
+    /// What kept the windows drawing since the last [`kept_take`], counted in every build.
+    #[derive(Default)]
+    struct Kept {
+        presents: u32,
+        /// Seconds that had a present: the GPU driver holds its pool through each.
+        seconds: u32,
+        last: Option<Instant>,
+        causes: FxHashMap<(&'static str, usize), (u32, &'static Location<'static>)>,
+    }
+
+    thread_local! {
+        static KEPT: RefCell<Kept> = RefCell::new(Kept::default());
+    }
+
+    /// Presents since the last call, the seconds they fell in, and the `most` that asked for
+    /// frames most often. Counts and source locations only.
+    pub fn kept_take(most: usize) -> String {
+        let kept = KEPT.take();
+        let mut causes: Vec<_> = kept.causes.into_iter().map(|((cause, _), (n, at))| (n, cause, at)).collect();
+        causes.sort_unstable_by_key(|c| std::cmp::Reverse(c.0));
+        let causes: Vec<String> = causes
+            .iter()
+            .take(most)
+            .map(|(n, cause, at)| {
+                let file = at.file().rsplit(['/', '\\']).next().unwrap_or_default();
+                format!("{cause} {file}:{} x{n}", at.line())
+            })
+            .collect();
+        format!("{} presents in {} s: {}", kept.presents, kept.seconds, if causes.is_empty() { "none".into() } else { causes.join(", ") })
+    }
+
     /// A draw begins: what was asked for so far caused it.
     pub(crate) fn frame_begins() {
         if super::draw_stats::frame_log() {
@@ -14222,6 +14265,7 @@ pub mod redraw_census {
             ASKED.with_borrow_mut(|[next, _]| next.push((cause, at)));
         }
         super::hitch::asked(cause, at);
+        KEPT.with_borrow_mut(|k| k.causes.entry((cause, at as *const _ as usize)).or_insert((0, at)).0 += 1);
         if !on() {
             return;
         }
@@ -14243,6 +14287,14 @@ pub mod redraw_census {
     }
 
     pub(crate) fn presented() {
+        KEPT.with_borrow_mut(|k| {
+            k.presents += 1;
+            let now = Instant::now();
+            if k.last.is_none_or(|at| now.duration_since(at) >= Duration::from_secs(1)) {
+                k.last = Some(now);
+                k.seconds += 1;
+            }
+        });
         if on() {
             TALLY.with(|t| t.borrow_mut().presents += 1);
         }
