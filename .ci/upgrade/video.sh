@@ -16,20 +16,18 @@ launch; sleep 20; adb shell am force-stop $pkg
 uid=$(adb shell stat -c %u $data | tr -d '\r')
 tar -xzf "$here/fixture.tar.gz" -C fx
 adb push fx/. "$data/" >/dev/null
+# Shared from the app's own provider: a shell cannot grant another app a MediaStore file.
+adb shell mkdir -p $data/cache
+adb push clip.mp4 $data/cache/clip.mp4
 label=$(adb shell ls -Zd $data | cut -d" " -f1 | tr -d '\r')
 adb shell "chown -R $uid:$uid $data && chcon -R $label $data"
-adb push clip.mp4 /sdcard/Movies/clip.mp4
-adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/clip.mp4
-sleep 5
-media=$(adb shell content query --uri content://media/external/video/media --projection _id | grep -o '_id=[0-9]*' | head -1 | cut -d= -f2)
-
 adb logcat -c
 launch; sleep 30
 # The first-run notifications sheet covers the chat list.
-tap 1-notifications 'not now' && sleep 3
-# The read grant covers the data URI, not the extra, so name it twice.
-adb shell am start -a android.intent.action.SEND -d content://media/external/video/media/$media -t video/mp4 -n $pkg/.MainActivity \
-  --eu android.intent.extra.STREAM content://media/external/video/media/$media --grant-read-uri-permission
+tap 1-notifications 'not now' || adb shell input tap 206 480
+sleep 3
+adb shell am start -a android.intent.action.SEND -t video/mp4 -n $pkg/.MainActivity \
+  --eu android.intent.extra.STREAM content://$pkg.fileprovider/my_cache_images/clip.mp4
 sleep 6
 tap 2-pick 'friend7'; sleep 6
 tap 3-send '^send|send \|| send$|^\s*\|\s*send'; sleep 1
