@@ -42,8 +42,8 @@ jobs:
           workspaces: crates/vector-app -> target
           key: android-armv7-run
           save-if: true
-      - name: Dev command answers reach logcat
-        run: sed -i 's/eprintln!("\[devctl\]/log::info!("[devctl]/' crates/vector-app/src/devctl.rs
+      - name: Test-only dev commands
+        run: python3 .github/arm32/instrument.py
       - name: Build
         working-directory: crates/vector-app/android
         run: ./gradlew --no-daemon :app:assembleDebug -PvectorAbis=armeabi-v7a -PvectorIdSuffix= -PvectorFeatures=tor,i2p,devctl -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"

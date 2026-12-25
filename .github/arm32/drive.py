@@ -156,14 +156,14 @@ crashes("bench")
 
 say("\n##### transcription (downloads the smallest model) and Mini App")
 sh("shell", "am", "force-stop", APP)
-sh("shell", "setprop", "debug.vector.fixtures", "0")
+sh("shell", "setprop", "debug.vector.fixtures", "1")
 subprocess.run("espeak-ng --version >/dev/null 2>&1 || sudo apt-get install -y -q espeak-ng >/dev/null", shell=True)
 subprocess.run(["espeak-ng", "-w", "out/speech.wav", "Vector runs on thirty two bit phones."])
 sh("push", "out/speech.wav", "/data/local/tmp/speech.wav")
 sh("shell", f"cat /data/local/tmp/speech.wav | run-as {APP} sh -c 'cat > cache/speech.wav'")
 sh("logcat", "-c")
 start()
-time.sleep(15)
+time.sleep(20)
 start("--es", "io.vectorapp.DEV", f"'dev:whisper:/data/user/0/{APP}/cache/speech.wav'")
 for _ in range(60):
     time.sleep(5)
@@ -173,6 +173,10 @@ state("whisper")
 mem("whisper")
 crashes("whisper")
 
+sh("shell", "am", "force-stop", APP)
+sh("shell", "setprop", "debug.vector.fixtures", "0")
+start()
+time.sleep(10)
 import zipfile
 with zipfile.ZipFile("out/smoke.xdc", "w") as z:
     z.writestr("manifest.toml", 'name = "Smoke"\n')
