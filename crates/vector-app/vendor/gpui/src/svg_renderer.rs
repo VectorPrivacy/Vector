@@ -279,7 +279,11 @@ fn rasterize_tree(tree: &usvg::Tree, size: SvgSize) -> Result<Pixmap, usvg::Erro
             (svg_size.width() * scale, svg_size.height() * scale)
         }
         SvgSize::ExactSize(size) => (i32::from(size.width) as f32, i32::from(size.height) as f32),
-        SvgSize::ScaleFactor(scale) => (svg_size.width() * scale, svg_size.height() * scale),
+        // Whole pixels: a part pixel at the far edge would be cut off, not blended.
+        SvgSize::ScaleFactor(scale) => (
+            (svg_size.width() * scale).round().max(1.),
+            (svg_size.height() * scale).round().max(1.),
+        ),
     };
 
     if width > MAX_SIZE {

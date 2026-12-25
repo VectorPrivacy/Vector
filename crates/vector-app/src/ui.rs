@@ -2685,11 +2685,21 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// The menu came, went or changed: the window draws it over what it already has.
+    fn notify_menu(&self, cx: &mut Context<Self>) {
+        let me = cx.entity_id();
+        cx.notify_motion(me);
+    }
+
     fn on_menu(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some((at, items, mut acts)) = self.menu.take() else {
             return;
         };
-        cx.notify();
+        // A step into or out of a submenu changes nothing under it.
+        match acts.get(ix) {
+            Some(MenuAct::Nothing | MenuAct::Sub(..) | MenuAct::Back) | None => self.notify_menu(cx),
+            Some(_) => cx.notify(),
+        }
         if ix >= acts.len() {
             return;
         }
@@ -4423,6 +4433,15 @@ impl VectorApp {
         self.scoped = true;
     }
 
+    /// A link's transfer moved on: it shows in the messages that hold the link, and in a post
+    /// that does.
+    fn notify_progress(&mut self, cx: &mut Context<Self>) {
+        if self.just_a_chat() {
+            crate::pane::notify(&self.panes.forum, cx);
+            self.notify_timeline(cx);
+        }
+    }
+
     /// One message of the open chat, which came last or changed where it is: its own row and
     /// those that quote it, what the chat draws round its messages, and its row in the list.
     fn notify_message(&mut self, chat: &str, id: &str, cx: &mut Context<Self>) {
@@ -4567,7 +4586,7 @@ impl VectorApp {
                 if let Some(t) = self.media.borrow_mut().transfers.get_mut(url) {
                     t.pct = Some(pct as f32);
                 }
-                self.refresh_rows(false);
+                self.notify_progress(cx);
             }
             "system_event" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
@@ -4682,7 +4701,9 @@ impl VectorApp {
                 {
                     *p = pct;
                     drop(media);
-                    self.refresh_rows(false);
+                    self.notify_progress(cx);
+                } else {
+                    self.scoped = true;
                 }
             }
             "media_import_progress" => {
@@ -4726,7 +4747,12 @@ impl VectorApp {
                     }
                     self.open.as_deref().is_some_and(|o| channels.iter().any(|ch| ch == o))
                 };
-                if let Some(open) = self.open.clone().filter(|_| open_here && self.live) {
+                // Lines show in the chat alone, which reads its own anew.
+                if !open_here {
+                    self.scoped = true;
+                    return;
+                }
+                if let Some(open) = self.open.clone().filter(|_| self.live) {
                     self.load_system(open.to_string(), cx);
                 }
                 self.refresh_rows(true);
@@ -5097,6 +5123,7 @@ impl VectorApp {
                 if self.hovered.as_deref() == Some(id) {
                     self.want_delete_meta(id, cx);
                 }
+                self.scoped = true;
             }
             "message_removed" => {
                 let id = payload
@@ -5898,7 +5925,7 @@ impl VectorApp {
         let ahead = self.page_ahead.take().filter(|a| a.id == id && a.heard == self.heard);
         let (mut rx, early) = match ahead {
             Some(a) => (a.rx, true),
-            None => (self.read_page(&id), false),
+            None => (self.read_page(&id, None), false),
         };
         let asked = web_time::Instant::now();
         if let Some(res) = kit::recv_until(&mut rx, asked + OPEN_HOLD) {
@@ -5915,13 +5942,20 @@ impl VectorApp {
         .detach();
     }
 
-    /// Chat `id`'s newest page, with the pictures its link cards show.
-    fn read_page(&self, id: &SharedString) -> futures::channel::oneshot::Receiver<Page> {
-        let (id, ready) = (id.to_string(), self.media.borrow().linked_ready());
+    /// Chat `id`'s newest page, with the pictures its link cards show; `art` hears which emoji
+    /// it opens on as soon as it is read.
+    fn read_page(&self, id: &SharedString, art: Option<futures::channel::oneshot::Sender<Vec<(SharedString, f32)>>>) -> futures::channel::oneshot::Receiver<Page> {
+        let (id, ready, boxes) = {
+            let media = self.media.borrow();
+            (id.to_string(), media.linked_ready(), media.card_boxes())
+        };
         backend::run(async move {
             let views = messaging::message_views(id, 200, 0).await;
+            if let (Some(art), Ok(v)) = (art, &views) {
+                let _ = art.send(crate::emoji::art_of(v));
+            }
             let pics = match &views {
-                Ok(v) => crate::media::held_linked(v, &ready).await,
+                Ok(v) => crate::media::held_linked(v, &ready, boxes).await,
                 Err(_) => Vec::new(),
             };
             (views, pics)
@@ -5984,13 +6018,19 @@ impl VectorApp {
             }
             let read = this.update_in(cx, |this, window, _| {
                 if finger && !window.touch_may_tap() {
-                    return false;
+                    return None;
                 }
-                let rx = this.read_page(&id);
+                let (tx, art) = futures::channel::oneshot::channel();
+                let rx = this.read_page(&id, Some(tx));
                 this.page_ahead = Some(PageAhead { id, rx, heard: this.heard });
-                true
+                Some(art)
             });
-            if matches!(read, Ok(true)) {
+            if let Ok(Some(art)) = read {
+                // Drawn already when the chat is, which else draws a second time with them.
+                for (name, size) in art.await.unwrap_or_default() {
+                    let name = crate::pic::name_at(&name, crate::scale::chat_f(size));
+                    cx.update(|_, cx| cx.fetch_asset::<gpui::ImgResourceLoader>(&gpui::Resource::Embedded(name))).ok();
+                }
                 cx.background_executor().timer(KEPT).await;
                 this.update(cx, |this, _| this.page_ahead = None).ok();
             }
@@ -7494,8 +7534,9 @@ impl VectorApp {
 
     /// The clip filling the window, fitted to it on black, its controls as in the row.
     fn video_full_overlay(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (att, input) = self.media.borrow().videos.full.clone()?;
+        self.media.borrow_mut().videos.follow(&att, input.as_ref());
         let media = self.media.borrow();
-        let (att, input) = media.videos.full.clone()?;
         let clip = media.videos.clip(&att)?;
         // The root is padded clear of the phone's bars, so this is the room there is.
         let view = kit::safe_size(window);
@@ -8870,7 +8911,7 @@ impl VectorApp {
                 let focus = cx.focus_handle();
                 let back_to = kit::take_press_focus().unwrap_or_else(|| window.focused(cx));
                 let take = focus.clone();
-                window.defer(cx, move |w, cx| w.focus(&take, cx));
+                window.defer(cx, move |w, cx| w.move_focus(Some(&take), cx));
                 self.menu_keys = Some(MenuKeys { key, focus, hi: Rc::new(std::cell::Cell::new(usize::MAX)), scroll: gpui::ScrollHandle::new(), back_to });
             }
             (None, Some(_)) => {
@@ -8878,7 +8919,7 @@ impl VectorApp {
                 if k.focus.is_focused(window)
                     && let Some(back) = k.back_to
                 {
-                    window.defer(cx, move |w, cx| w.focus(&back, cx));
+                    window.defer(cx, move |w, cx| w.move_focus(Some(&back), cx));
                 }
             }
             (None, None) => {}
@@ -8997,7 +9038,9 @@ impl VectorApp {
             self.timeline_focused = focused;
             let ring = focused && window.last_input_was_keyboard();
             if std::mem::replace(&mut self.timeline_ring, ring) || ring {
-                crate::pane::notify(&self.panes.timeline, cx);
+                // A pane told of a change while the window draws waits for the next frame.
+                let timeline = self.panes.timeline.clone();
+                cx.defer(move |cx| crate::pane::notify(&timeline, cx));
             }
         }
         // The chat on screen: Settings, the app hub, a profile or a new chat or Community drawn in
@@ -9070,10 +9113,7 @@ impl VectorApp {
             let mut media = self.media.borrow_mut();
             media.videos.scale = window.scale_factor();
             crate::media::set_scale(window.scale_factor());
-            // A desktop window is resized too freely to decode again for.
-            if cfg!(target_os = "android") {
-                media.fit_linked((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32);
-            }
+            media.set_view((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32, window.scale_factor());
             // `profilewatch.js`: who was drawn goes to the profile queue in batches, top first.
             if self.live && !self.profile_flush && crate::profilewatch::has_pending() {
                 self.profile_flush = true;
@@ -10139,13 +10179,13 @@ impl VectorApp {
                         slide.update(cx, |app, cx| app.on_menu_slide(ix, v, cx)).ok();
                     },
                     self.menu_sliding.clone(),
-                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone())),
+                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone(), cx.entity_id())),
                     kit::safe_size(window).height,
                     move |_, cx| {
                         close
                             .update(cx, |app, cx| {
                                 app.menu = None;
-                                cx.notify();
+                                app.notify_menu(cx);
                             })
                             .ok();
                     },
@@ -12440,7 +12480,7 @@ impl VectorApp {
         }
         self.menu_trail.clear();
         self.menu = Some((self.chat_menu_at(), items, acts));
-        cx.notify();
+        self.notify_menu(cx);
     }
 
     /// The timer's durations, the current one ticked; a pick applies to the next send.
@@ -15904,7 +15944,7 @@ impl VectorApp {
         self.menu_trail.clear();
         let (items, acts) = rows.into_iter().unzip();
         self.menu = Some((at, items, acts));
-        cx.notify();
+        self.notify_menu(cx);
     }
 
     /// `notifyMenuItems`: the level and mute submenus for a Community, a channel or a DM.

@@ -224,8 +224,12 @@ impl VectorApp {
         let (meta, id) = (self.delete_meta.clone(), id.to_string());
         cx.spawn(async move |this, cx| {
             let Ok(opts) = rx.await else { return };
-            meta.borrow_mut().insert(id, opts);
-            this.update(cx, |this, cx| crate::pane::notify(&this.panes.timeline, cx)).ok();
+            meta.borrow_mut().insert(id.clone(), opts);
+            this.update(cx, |this, cx| {
+                this.media.borrow_mut().touch(&id);
+                crate::pane::notify_keyed(&this.panes.timeline, cx);
+            })
+            .ok();
         })
         .detach();
     }

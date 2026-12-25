@@ -3,8 +3,8 @@ use crate::{
     Element, ElementId, MotionScopes,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Length, ObjectFit, Pixels, Position, RenderImage, Resource, SharedString,
-    SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image_with, decode_static_image,
-    decode_webp_image_with, px,
+    SharedUri, Size, Style, StyleRefinement, Styled, Task, Window, decode_gif_image_with, decode_static_image,
+    decode_webp_image_with, px, size,
 };
 use anyhow::Result;
 
@@ -274,6 +274,11 @@ struct ImgState {
     started_loading: Option<(Instant, Task<()>)>,
     hovered: Rc<Cell<bool>>,
     clock: Rc<Cell<(usize, Option<Instant>)>>,
+    /// The box asked for last, since when, and the one drawn.
+    asked: Option<(SharedString, Instant)>,
+    boxed: Option<SharedString>,
+    /// The size it was last drawn at, for one its parent sizes.
+    drawn: Rc<Cell<Option<Size<Pixels>>>>,
 }
 
 /// The image layout state between frames
@@ -282,6 +287,73 @@ pub struct ImgLayoutState {
     replacement: Option<AnyElement>,
     hover_gate: Option<Rc<Cell<bool>>>,
     clock: Option<Rc<Cell<(usize, Option<Instant>)>>>,
+    drawn: Option<Rc<Cell<Option<Size<Pixels>>>>>,
+}
+
+/// The source at the device pixels this element shows of it, so it is decoded, held and
+/// uploaded at no more. A box that changes while a picture is up keeps that picture until the
+/// new size has settled and loaded.
+fn boxed(
+    asks: &ImageSource,
+    object_fit: ObjectFit,
+    style: &Style,
+    state: Option<&mut ImgState>,
+    cache: Option<AnyImageCache>,
+    window: &mut Window,
+    cx: &mut App,
+) -> ImageSource {
+    const SETTLES: Duration = Duration::from_millis(120);
+    let ImageSource::Resource(Resource::Embedded(name)) = asks else {
+        return asks.clone();
+    };
+    let cut = match object_fit {
+        ObjectFit::Cover => true,
+        ObjectFit::Contain | ObjectFit::ScaleDown => false,
+        _ => return asks.clone(),
+    };
+    let side = |l: &Length| match l {
+        Length::Definite(DefiniteLength::Absolute(l)) => Some(l.to_pixels(window.rem_size())),
+        _ => None,
+    };
+    let drawn = match (side(&style.size.width), side(&style.size.height)) {
+        (Some(w), Some(h)) => Some(size(w, h)),
+        _ => state.as_ref().and_then(|s| s.drawn.get()),
+    };
+    let pixels = |l: Pixels| (l.0 * window.scale_factor()).round() as u32;
+    let Some((w, h)) = drawn.map(|d| (pixels(d.width), pixels(d.height))).filter(|(w, h)| *w > 0 && *h > 0) else {
+        if let Some(state) = state {
+            state.boxed = Some(name.clone());
+        }
+        return asks.clone();
+    };
+    let want = Fit { w, h, cut }.name(name);
+    let source = |name: &SharedString| ImageSource::Resource(Resource::Embedded(name.clone()));
+    let Some(state) = state else { return source(&want) };
+    let now = Instant::now();
+    let up = state.boxed.clone().filter(|up| *up != want && Fit::base(up) == Fit::base(&want));
+    let Some(up) = up else {
+        state.asked = None;
+        state.boxed = Some(want.clone());
+        return source(&want);
+    };
+    let since = match &state.asked {
+        Some((asked, since)) if *asked == want => *since,
+        _ => {
+            state.asked = Some((want.clone(), now));
+            now
+        }
+    };
+    if let Some(left) = SETTLES.checked_sub(now.saturating_duration_since(since)).filter(|left| !left.is_zero()) {
+        crate::keyed_for(left);
+        wake_window_in(window, cx, left);
+        return source(&up);
+    }
+    if window.for_element(|window| source(&want).use_data(cache, window, cx)).is_none() {
+        return source(&up);
+    }
+    state.asked = None;
+    state.boxed = Some(want.clone());
+    source(&want)
 }
 
 impl Element for Img {
@@ -308,6 +380,7 @@ impl Element for Img {
             replacement: None,
             hover_gate: None,
             clock: None,
+            drawn: None,
         };
 
         window.with_optional_element_state(global_id, |state, window| {
@@ -318,6 +391,9 @@ impl Element for Img {
                     started_loading: None,
                     hovered: Rc::default(),
                     clock: Rc::default(),
+                    asked: None,
+                    boxed: None,
+                    drawn: Rc::default(),
                 })
             });
 
@@ -335,6 +411,8 @@ impl Element for Img {
                         .image_cache
                         .clone()
                         .or_else(|| window.image_cache_stack.last().cloned());
+                    self.source = boxed(&self.source, self.style.object_fit, &style, state.as_mut(), cache.clone(), window, cx);
+                    layout_state.drawn = state.as_ref().map(|s| s.drawn.clone());
                     // A held face decodes its first frame alone; once it may move, the whole
                     // strip loads behind that frame.
                     let shown = match self.face.then(|| still_of(&self.source)).flatten() {
@@ -517,6 +595,9 @@ impl Element for Img {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        if let Some(drawn) = &request_layout.drawn {
+            drawn.set(Some(bounds.size));
+        }
         self.interactivity.prepaint(
             global_id,
             inspector_id,
@@ -780,23 +861,17 @@ impl Asset for ImageAssetLoader {
                         }
                         None => path,
                     };
-                    let path = match path.rsplit_once(FIT) {
-                        Some((name, n)) if n.parse::<u32>().is_ok() => {
-                            fit = n.parse().ok().map(|n| (n, false));
+                    let path = match Fit::of(&path) {
+                        Some((name, asked)) => {
+                            fit = Some(asked);
                             SharedString::from(name.to_string())
                         }
-                        _ => match path.rsplit_once(SQUARE) {
-                            Some((name, n)) if n.parse::<u32>().is_ok() => {
-                                fit = n.parse().ok().map(|n| (n, true));
-                                SharedString::from(name.to_string())
-                            }
-                            _ => path,
-                        },
+                        None => path,
                     };
                     // A still (an animation's first frame) is baked apart from the whole picture.
                     let key: SharedString = if still { format!("{path}{STILL}").into() } else { path.clone() };
-                    if let (Some((max, square)), Some(cache)) = (fit, FIT_CACHE.get())
-                        && let Some(baked) = cache.get(&key, max, square)
+                    if let (Some(fit), Some(cache)) = (fit, FIT_CACHE.get())
+                        && let Some(baked) = cache.get(&key, fit)
                     {
                         *kind_in.lock().unwrap_or_else(|e| e.into_inner()) = ("baked", 0);
                         let frame = image::Frame::new(baked);
@@ -823,22 +898,22 @@ impl Asset for ImageAssetLoader {
             );
             if let Ok(format) = image::guess_format(&bytes) {
                 let each = |frame: image::Frame| match fit {
-                    Some((max, square)) => fit_frame(frame, max, square),
+                    Some(fit) => fit_frame(frame, fit),
                     None => frame,
                 };
                 let limit = still.then_some(1);
                 let (data, partial) = match format {
                     ImageFormat::Gif => decode_gif_image_with(&bytes, each, limit)?,
                     ImageFormat::WebP => decode_webp_image_with(&bytes, each, limit)?,
-                    ImageFormat::Jpeg if let Some(frame) = fit.and_then(|(max, square)| jpeg_fitted(&bytes, max, square)) => {
+                    ImageFormat::Jpeg if let Some(frame) = fit.and_then(|fit| jpeg_fitted(&bytes, fit)) => {
                         (std::iter::once(frame).collect(), false)
                     }
                     _ => (decode_static_image(&bytes, format)?.into_iter().map(each).collect(), false),
                 };
-                if let (Some(name), Some((max, square)), false, Some(cache), [frame]) =
+                if let (Some(name), Some(fit), false, Some(cache), [frame]) =
                     (&baked_name, fit, partial, FIT_CACHE.get(), data.as_slice())
                 {
-                    cache.put(name, max, square, bytes.len(), decode_from.elapsed(), frame.buffer());
+                    cache.put(name, fit, bytes.len(), decode_from.elapsed(), frame.buffer());
                 }
                 let mut image = if data.len() > 1 {
                     RenderImage::animation(data.into_iter().map(crate::ImageFrame::compact).collect())
@@ -855,7 +930,7 @@ impl Asset for ImageAssetLoader {
             {
                 // A format the app registered with `image::hooks` (JPEG XL).
                 let data = crate::decode_static_image_from_decoder(decoder)?.into_iter().map(|f| match fit {
-                    Some((max, square)) => fit_frame(f, max, square),
+                    Some(fit) => fit_frame(f, fit),
                     None => f,
                 });
                 Ok(Arc::new(RenderImage::new(data.collect::<smallvec::SmallVec<[_; 1]>>())))
@@ -863,9 +938,10 @@ impl Asset for ImageAssetLoader {
                 let svg = svg_renderer.parse_svg(&bytes)?;
                 // A fit hint is the drawn size in device pixels: rasterised there, it stays sharp.
                 let scale = match fit {
-                    Some((max, _)) => {
+                    Some(fit) => {
                         let size = svg.0.size();
-                        max as f32 / size.width().max(size.height()).max(1.) / crate::SMOOTH_SVG_SCALE_FACTOR
+                        let (w, h) = (fit.w as f32 / size.width().max(1.), fit.h as f32 / size.height().max(1.));
+                        (if fit.cut { w.max(h) } else { w.min(h) }) / crate::SMOOTH_SVG_SCALE_FACTOR
                     }
                     None => 1.0,
                 };
@@ -897,16 +973,84 @@ impl Asset for ImageAssetLoader {
     }
 }
 
-/// Suffix on an embedded asset's name, `#fit=N`: decoded pictures are shrunk to fit N pixels.
-pub const FIT: &str = "#fit=";
+/// Suffix on an embedded asset's name, `#box=WxH`: decoded pictures are shrunk to fit that box of
+/// device pixels.
+const BOX: &str = "#box=";
+/// Like [`BOX`], but first cut to the box's shape round the centre, as `ObjectFit::Cover` shows it.
+const CUT: &str = "#cut=";
+
+/// The device pixels a picture is decoded to fill, never enlarged.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Fit {
+    /// The box's width.
+    pub w: u32,
+    /// The box's height.
+    pub h: u32,
+    /// Cut to the box's shape round the centre, else whole inside it.
+    pub cut: bool,
+}
+
+impl Fit {
+    /// A picture whole within `n` by `n`, or its centred square.
+    pub fn side(n: u32, cut: bool) -> Fit {
+        Fit { w: n, h: n, cut }
+    }
+
+    /// The box a name asks for, and the name without it.
+    fn of(name: &str) -> Option<(&str, Fit)> {
+        let (base, ask) = name.split_at(name.rfind('#')?);
+        let both = |n: &str, cut| {
+            let (w, h) = n.split_once('x')?;
+            Some(Fit { w: w.parse().ok()?, h: h.parse().ok()?, cut })
+        };
+        let fit = if let Some(n) = ask.strip_prefix(BOX) {
+            both(n, false)
+        } else {
+            both(ask.strip_prefix(CUT)?, true)
+        }?;
+        Some((base, fit))
+    }
+
+    /// `name`, less any box it asks for.
+    pub fn base(name: &str) -> &str {
+        Fit::of(name).map_or(name, |(base, _)| base)
+    }
+
+    /// `name`, less any box it asks for, asking for this one.
+    pub fn name(self, name: &str) -> SharedString {
+        let base = Fit::base(name);
+        format!("{base}{}{}x{}", if self.cut { CUT } else { BOX }, self.w, self.h).into()
+    }
+
+    /// The part of a `w` by `h` picture kept, and the size it ends at.
+    fn sizes(self, w: u32, h: u32) -> ((u32, u32), (u32, u32)) {
+        let (bw, bh) = (self.w as f64, self.h as f64);
+        let (cw, ch) = if self.cut {
+            // The largest part of the box's shape the picture holds.
+            let s = (w as f64 / bw).min(h as f64 / bh);
+            (((bw * s).round() as u32).clamp(1, w), ((bh * s).round() as u32).clamp(1, h))
+        } else {
+            (w, h)
+        };
+        let s = (bw / cw as f64).min(bh / ch as f64);
+        if s >= 1. {
+            return ((cw, ch), (cw, ch));
+        }
+        if self.cut {
+            return ((cw, ch), (self.w, self.h));
+        }
+        let to = |n: u32| ((n as f64 * s).round() as u32).max(1);
+        ((cw, ch), (to(cw), to(ch)))
+    }
+}
 
 /// Still pictures kept at the size they're fitted to, so a later load reads a small bake rather
 /// than decoding the source whole. The app owns where and how they're kept.
 pub trait FitCache: Send + Sync {
-    /// `name`'s bake at `max` (cut square or not), if it has a current one.
-    fn get(&self, name: &str, max: u32, square: bool) -> Option<image::RgbaImage>;
+    /// `name`'s bake at `fit`, if it has a current one.
+    fn get(&self, name: &str, fit: Fit) -> Option<image::RgbaImage>;
     /// A fitted still of `name` just decoded from `source_bytes` of source.
-    fn put(&self, name: &str, max: u32, square: bool, source_bytes: usize, decode: Duration, image: &image::RgbaImage);
+    fn put(&self, name: &str, fit: Fit, source_bytes: usize, decode: Duration, image: &image::RgbaImage);
 }
 
 static FIT_CACHE: std::sync::OnceLock<Box<dyn FitCache>> = std::sync::OnceLock::new();
@@ -915,9 +1059,6 @@ static FIT_CACHE: std::sync::OnceLock<Box<dyn FitCache>> = std::sync::OnceLock::
 pub fn set_fit_cache(cache: Box<dyn FitCache>) {
     let _ = FIT_CACHE.set(cache);
 }
-
-/// Like [`FIT`], but first cut to the centred square: for a picture always drawn square or round.
-pub const SQUARE: &str = "#square=";
 
 /// How long a picture that failed to load waits before asking for its file again.
 const RETRY_AFTER: Duration = Duration::from_secs(1);
@@ -1179,19 +1320,17 @@ fn unpremultiply(out: &mut [u8]) {
 }
 
 /// [`fit_frame`] for a JPEG, decoded no larger than the fit needs: the same size comes out.
-pub fn jpeg_fitted(bytes: &[u8], max: u32, square: bool) -> Option<image::Frame> {
+pub fn jpeg_fitted(bytes: &[u8], fit: Fit) -> Option<image::Frame> {
+    if fit.w == 0 || fit.h == 0 {
+        return None;
+    }
     let (buffer, _, _) = jpeg_into(
         bytes,
         |w, h| {
-            let (cw, ch) = if square { (w.min(h), w.min(h)) } else { (w, h) };
-            if (cw == w && ch == h && w.max(h) <= max) || max == 0 || cw == 0 {
+            let ((cw, ch), (nw, nh)) = fit.sizes(w, h);
+            if (cw, ch) == (w, h) && (nw, nh) == (w, h) {
                 return Some(((w, h), None));
             }
-            let scale = (max as f64 / cw.max(ch) as f64).min(1.);
-            let (nw, nh) = (
-                ((cw as f64 * scale).round() as u32).max(1),
-                ((ch as f64 * scale).round() as u32).max(1),
-            );
             let least = (
                 (w as f64 * nw as f64 / cw as f64).ceil() as u32,
                 (h as f64 * nh as f64 / ch as f64).ceil() as u32,
@@ -1200,7 +1339,7 @@ pub fn jpeg_fitted(bytes: &[u8], max: u32, square: bool) -> Option<image::Frame>
         },
         |w, h, sw, sh| {
             let k = sw as f64 / w as f64;
-            let (cw, ch) = if square { (w.min(h), w.min(h)) } else { (w, h) };
+            let ((cw, ch), _) = fit.sizes(w, h);
             let (cw, ch) = (((cw as f64 * k).round() as u32).clamp(1, sw), ((ch as f64 * k).round() as u32).clamp(1, sh));
             ((sw - cw) / 2, (sh - ch) / 2, cw, ch)
         },
@@ -1210,19 +1349,18 @@ pub fn jpeg_fitted(bytes: &[u8], max: u32, square: bool) -> Option<image::Frame>
     Some(image::Frame::new(buffer))
 }
 
-/// Shrinks a frame whose longer side passes `max`; a picture shown small never holds its full size.
-fn fit_frame(frame: image::Frame, max: u32, square: bool) -> image::Frame {
+/// Shrinks a frame past `fit`; a picture shown small never holds its full size.
+fn fit_frame(frame: image::Frame, fit: Fit) -> image::Frame {
     let (w, h) = frame.buffer().dimensions();
-    let (cw, ch) = if square { (w.min(h), w.min(h)) } else { (w, h) };
-    if (cw == w && ch == h && w.max(h) <= max) || max == 0 || cw == 0 {
+    if fit.w == 0 || fit.h == 0 || w == 0 || h == 0 {
         return frame;
     }
-    let scale = (max as f64 / cw.max(ch) as f64).min(1.);
-    let (nw, nh) = (
-        ((cw as f64 * scale).round() as u32).max(1),
-        ((ch as f64 * scale).round() as u32).max(1),
-    );
+    let ((cw, ch), (nw, nh)) = fit.sizes(w, h);
+    if (cw, ch) == (w, h) && (nw, nh) == (w, h) {
+        return frame;
+    }
     let (cx, cy) = ((w - cw) / 2, (h - ch) / 2);
+    let scale = nw as f64 / cw as f64;
     let delay = frame.delay();
     let (left, top) = (frame.left(), frame.top());
     let cut = if (cw, ch) == (w, h) {

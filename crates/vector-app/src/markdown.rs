@@ -692,7 +692,7 @@ impl Builder<'_> {
                 let size = self.look().size;
                 self.atoms.push(Atom::Image {
                     src: src.into(),
-                    size: size * 1.15,
+                    size: size * crate::timeline::EMOJI_EM,
                     drop: size * 0.2, tip: None,
                     alt: g.to_string().into(),
                     emoji: true, veil: veil_of(&kind),

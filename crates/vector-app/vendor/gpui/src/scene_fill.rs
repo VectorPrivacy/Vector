@@ -1,0 +1,442 @@
+//! Takes apart what shades far more pixels than it needs to. A rounded card is one flat colour
+//! inside a thin rim, and a picture hides whatever it is drawn on: drawn in pieces, each middle
+//! needs neither the full shader nor blending, and what lies under it isn't drawn at all.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use smallvec::SmallVec;
+
+use crate::{
+    BorderStyle, Bounds, ContentMask, Corners, DrawOrder, Edges, Hsla, PolychromeSprite, Quad, Rgba, ScaledPixels, Scene, Shading, Shadow,
+    TransformationMatrix, point,
+    scene::{area_of, encloses},
+    size,
+};
+
+/// Rounded and bordered cards are drawn as a rim and a flat middle.
+pub const FILL_SLICE: u32 = 1;
+/// A see-through fill on one opaque colour takes the colour the two make.
+pub const FILL_FLATTEN: u32 = 2;
+/// The middle of an opaque picture is drawn unblended, and hides what is under it.
+pub const FILL_PICTURES: u32 = 4;
+/// What a cover hides is cut out of any quad, not only a flat one.
+pub const FILL_TRIM: u32 = 8;
+/// Cards whose middle stays see-through are sliced too: only for telling costs apart.
+pub const FILL_SLICE_CLEAR: u32 = 16;
+/// A shadow is shaded only where it can show: round its element, and clear of what covers it.
+pub const FILL_SHADOWS: u32 = 32;
+/// The middle of a gradient is drawn by a shader of its own.
+pub const FILL_GRADIENTS: u32 = 64;
+
+static FILL: AtomicU32 =
+    AtomicU32::new(FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS | FILL_GRADIENTS);
+
+/// Chooses which of the `FILL_*` savings scenes make, for comparing them on a device.
+pub fn set_fill_savings(bits: u32) {
+    FILL.store(bits, Ordering::Relaxed);
+}
+
+pub(crate) fn fill_saves(bit: u32) -> bool {
+    FILL.load(Ordering::Relaxed) & bit != 0
+}
+
+/// Below this many device pixels, pieces cost more than their shader saves.
+const WORTH: f32 = 96. * 96.;
+/// [`Shadow::inset`] of one drawn inside its element, and of one drawn only outside it.
+const INSET: u32 = 1;
+const OUTSIDE: u32 = 2;
+/// The most cards or pictures one frame takes apart.
+const MOST: usize = 16;
+
+type Area = Bounds<ScaledPixels>;
+
+fn edges(b: &Area) -> [f32; 4] {
+    [b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0]
+}
+
+fn area([x0, y0, x1, y1]: [f32; 4]) -> Area {
+    Bounds { origin: point(ScaledPixels(x0), ScaledPixels(y0)), size: size(ScaledPixels(x1 - x0), ScaledPixels(y1 - y0)) }
+}
+
+fn radii(c: &Corners<ScaledPixels>) -> [f32; 4] {
+    [c.top_left.0, c.top_right.0, c.bottom_right.0, c.bottom_left.0]
+}
+
+/// How far in from an edge between corners of these radii the fill is whole: the shaders'
+/// `round_inset`, and nothing for a square edge on a pixel boundary.
+fn inset(edge: f32, r0: f32, r1: f32, border: f32) -> f32 {
+    let r = r0.max(r1);
+    let round = if r > 0. {
+        0.2929 * r + 1.
+    } else if edge.fract() == 0. {
+        0.
+    } else {
+        0.5
+    };
+    round + if border > 0. { border + 0.5 } else { 0. }
+}
+
+/// The device pixels of a box that are all fill: clear of its corners and borders, and of the
+/// mask's own corners and fades. `texel` is how far a picture's edge texels reach in.
+fn middle(bounds: &Area, corners: &Corners<ScaledPixels>, borders: [f32; 4], mask: &ContentMask<ScaledPixels>, texel: [f32; 2]) -> Option<Area> {
+    let (b, m, c, f) = (edges(bounds), edges(&mask.bounds), radii(corners), &mask.fade);
+    let mask_radius = radii(&mask.corner_radii).into_iter().fold(0f32, f32::max);
+    let mask_inset = if mask_radius > 0. { 0.2929 * mask_radius + 1.5 } else { 0. };
+    let mut lo = [b[0] + inset(b[0], c[0], c[3], borders[0]).max(texel[0]), b[1] + inset(b[1], c[0], c[1], borders[1]).max(texel[1])];
+    let mut hi = [b[2] - inset(b[2], c[1], c[2], borders[2]).max(texel[0]), b[3] - inset(b[3], c[2], c[3], borders[3]).max(texel[1])];
+    for i in 0..2 {
+        lo[i] = lo[i].max(m[i] + mask_inset);
+        hi[i] = hi[i].min(m[i + 2] - mask_inset);
+    }
+    if f.top_len.0 > 0. {
+        lo[1] = lo[1].max(f.top.0 + f.top_len.0);
+    }
+    if f.bottom_len.0 > 0. {
+        hi[1] = hi[1].min(f.bottom.0 - f.bottom_len.0);
+    }
+    if f.left_len.0 > 0. {
+        lo[0] = lo[0].max(f.left.0 + f.left_len.0);
+    }
+    if f.right_len.0 > 0. {
+        hi[0] = hi[0].min(f.right.0 - f.right_len.0);
+    }
+    let (lo, hi) = (lo.map(f32::ceil), hi.map(f32::floor));
+    (hi[0] > lo[0] && hi[1] > lo[1]).then(|| area([lo[0], lo[1], hi[0], hi[1]]))
+}
+
+/// The masks of what `mask` shows of `bounds` around `cut`, whole device pixels inside it: at most
+/// the bands above and below, and the sides between them. `None` where the mask's own corners
+/// reach the box, as a narrower mask would move them.
+fn around(bounds: &Area, mask: &ContentMask<ScaledPixels>, cut: &Area) -> Option<SmallVec<[ContentMask<ScaledPixels>; 4]>> {
+    let square = ContentMask { fade: Default::default(), ..mask.clone() };
+    if !square.is_square_over(bounds) {
+        return None;
+    }
+    let bands = bands(&bounds.intersect(&mask.bounds), cut);
+    Some(bands.map(|bounds| ContentMask { bounds, corner_radii: Corners::default(), ..mask.clone() }).collect())
+}
+
+fn bands(whole: &Area, cut: &Area) -> impl Iterator<Item = Area> + use<> {
+    let ([x0, y0, x1, y1], [cx0, cy0, cx1, cy1]) = (edges(whole), edges(cut));
+    [[x0, y0, x1, cy0], [x0, cy1, x1, y1], [x0, cy0, cx0, cy1], [cx1, cy0, x1, cy1]]
+        .into_iter()
+        .filter(|b| b[2] > b[0] && b[3] > b[1])
+        .map(area)
+}
+
+/// `over` blended on `under` in 8 bits a channel, as the target holds it.
+fn blended(over: Hsla, under: Hsla) -> Hsla {
+    let ([r, g, b, a], [ur, ug, ub, _]) = (over.shader_rgba(), under.shader_rgba());
+    let mix = |o: f32, u: f32| {
+        let u = (u * 255.).round() / 255.;
+        ((o * a + u * (1. - a)) * 255.).round() / 255.
+    };
+    Rgba { r: mix(r, ur), g: mix(g, ug), b: mix(b, ub), a: 1. }.into()
+}
+
+impl Quad {
+    /// This quad in pieces round `cut`, each drawing just what it drew there.
+    fn rim(&self, cut: &Area) -> Option<SmallVec<[Quad; 4]>> {
+        match around(&self.bounds, &self.content_mask, cut) {
+            Some(masks) => Some(masks.into_iter().map(|content_mask| Quad { content_mask, ..*self }).collect()),
+            // Without corners or borders of its own, its bounds can be cut and its mask kept.
+            None if self.is_plain_fill() => Some(bands(&self.bounds, cut).map(|bounds| Quad { bounds, ..*self }).collect()),
+            None => None,
+        }
+    }
+
+    /// A square outline on whole pixels, as the flat strips its border is.
+    fn border_lines(&self) -> Option<SmallVec<[Quad; 4]>> {
+        let w = &self.border_widths;
+        let widths = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+        let [x0, y0, x1, y1] = edges(&self.bounds);
+        let whole = [x0, y0, x1, y1].iter().chain(&widths).all(|v| v.fract() == 0.);
+        if !whole || self.border_style != BorderStyle::Solid || self.background.pad != 0 || radii(&self.corner_radii) != [0.; 4] {
+            return None;
+        }
+        let inner = [x0 + widths[0], y0 + widths[1], x1 - widths[2], y1 - widths[3]];
+        if inner[0] > inner[2] || inner[1] > inner[3] {
+            return None;
+        }
+        let line = Quad { background: self.border_color.into(), border_widths: Edges::default(), ..*self };
+        Some(bands(&self.bounds, &area(inner)).map(|bounds| Quad { bounds, ..line }).collect())
+    }
+
+    /// The parts of this quad `cover` leaves showing, this one keeping the first: for one that
+    /// isn't a flat fill, whose bounds shape it, so the mask is what is cut.
+    pub(crate) fn trim_masked(&mut self, covers: &[(DrawOrder, Area)]) -> SmallVec<[Quad; 3]> {
+        let mut rest = SmallVec::new();
+        if self.background.pad != 0 || !fill_saves(FILL_TRIM) {
+            return rest;
+        }
+        let shown = self.bounds.intersect(&self.content_mask.bounds);
+        let most = covers
+            .iter()
+            .filter(|(above, _)| *above > self.order)
+            .map(|(_, cover)| cover.intersect(&shown))
+            .filter(|cut| cut.size.width.0 > 0. && cut.size.height.0 > 0. && area_of(cut) >= WORTH)
+            .max_by(|a, b| area_of(a).total_cmp(&area_of(b)));
+        let Some(masks) = most.and_then(|cut| around(&self.bounds, &self.content_mask, &cut)) else { return rest };
+        let mut pieces = masks.into_iter().map(|content_mask| Quad { content_mask, ..*self }).collect::<SmallVec<[Quad; 4]>>().into_iter();
+        if let Some(first) = pieces.next() {
+            *self = first;
+            rest.extend(pieces);
+        }
+        rest
+    }
+}
+
+impl PolychromeSprite {
+    /// A still picture of `texels`, for scenes built by hand.
+    #[doc(hidden)]
+    pub fn picture(
+        bounds: Area,
+        content_mask: ContentMask<ScaledPixels>,
+        corner_radii: Corners<ScaledPixels>,
+        texels: crate::Size<crate::DevicePixels>,
+        opacity: f32,
+        opaque: bool,
+    ) -> Self {
+        let texture_id = crate::AtlasTextureId { index: 0, kind: crate::AtlasTextureKind::Polychrome };
+        let tile = crate::AtlasTile { texture_id, tile_id: crate::TileId(0), padding: 0, bounds: Bounds { origin: Default::default(), size: texels } };
+        Self { order: 0, hole: 0, tile, grayscale: crate::PaddedBool32::picture(false, opaque), opacity, bounds, content_mask, corner_radii }
+    }
+
+    /// The device pixels this is known to paint whole and unblended, if it is a picture's middle.
+    pub(crate) fn solid_rect(&self) -> Option<Area> {
+        self.grayscale.is_solid().then_some(self.content_mask.bounds)
+    }
+
+    /// How little it needs from its shader.
+    pub(crate) fn shading(&self) -> Shading {
+        if self.grayscale.is_solid() && self.hole == 0 && self.opacity >= 1. { Shading::Opaque } else { Shading::Full }
+    }
+}
+
+impl Scene {
+    /// Splits a batch of pictures into runs one pipeline draws; holes are left to the caller.
+    pub fn picture_runs(&self, range: std::ops::Range<usize>) -> SmallVec<[(Shading, std::ops::Range<usize>); 8]> {
+        crate::scene::runs(&self.polychrome_sprites[range.clone()], range.start, |s| s.shading(), |_| true)
+    }
+
+    /// Splits cards and pictures into middles and rims, once everything is in drawing order.
+    pub(crate) fn slice_fills(&mut self) {
+        if fill_saves(FILL_PICTURES) {
+            self.slice_pictures();
+        }
+        if fill_saves(FILL_SLICE | FILL_FLATTEN) {
+            self.slice_quads();
+        }
+    }
+
+    fn slice_quads(&mut self) {
+        let (mut at, mut sliced) = (0, 0);
+        while at < self.quads.len() && sliced < MOST {
+            let quad = self.quads[at];
+            at += 1;
+            let shown = quad.bounds.intersect(&quad.content_mask.bounds);
+            let Some(color) = quad.background.as_solid() else {
+                if quad.background.pad == 0 && quad.shading() == Shading::Full && area_of(&shown) >= WORTH {
+                    if let Some(added) = self.slice_gradient(at - 1) {
+                        at += added;
+                        sliced += 1;
+                    }
+                }
+                continue;
+            };
+            let w = &quad.border_widths;
+            let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+            // An outline is a clear fill in a border: only the border draws anything.
+            let clear = color.a <= 0.;
+            if clear && borders == [0.; 4] {
+                at -= 1;
+                self.quads.remove(at);
+                continue;
+            }
+            if clear && fill_saves(FILL_SLICE) && area_of(&shown) >= WORTH && let Some(lines) = quad.border_lines() {
+                let left = lines.len();
+                self.quads.splice(at - 1..at, lines);
+                at = at - 1 + left;
+                continue;
+            }
+            if quad.background.pad != 0 || quad.shading() == Shading::Opaque || area_of(&shown) < WORTH {
+                continue;
+            }
+            if quad.shading() == Shading::Plain {
+                if let Some(flat) = self.flattened(at - 1, &shown, color) {
+                    self.quads[at - 1].background = flat.into();
+                }
+                continue;
+            }
+            if !fill_saves(FILL_SLICE) {
+                continue;
+            }
+            let Some(inner) = middle(&quad.bounds, &quad.corner_radii, borders, &quad.content_mask, [0.; 2]) else { continue };
+            if area_of(&inner) < WORTH {
+                continue;
+            }
+            if clear {
+                let Some(rim) = quad.rim(&inner) else { continue };
+                let left = rim.len();
+                self.quads.splice(at - 1..at, rim);
+                at = at - 1 + left;
+                sliced += 1;
+                continue;
+            }
+            let flat = if color.a >= 1. { Some(color) } else { self.flattened(at - 1, &inner, color) };
+            let Some(flat) = flat.or_else(|| fill_saves(FILL_SLICE_CLEAR).then_some(color)) else { continue };
+            let Some(rim) = quad.rim(&inner) else { continue };
+            let flat = Quad {
+                bounds: inner,
+                content_mask: ContentMask::new(inner),
+                background: flat.into(),
+                corner_radii: Corners::default(),
+                border_widths: Edges::default(),
+                ..quad
+            };
+            let added = rim.len();
+            self.quads[at - 1] = flat;
+            self.quads.splice(at..at, rim);
+            at += added;
+            sliced += 1;
+        }
+    }
+
+    /// Splits gradient `ix` into its middle and a rim, returning how many pieces the rim has. The
+    /// middle keeps its bounds, which place the colours, and is cut by its mask.
+    fn slice_gradient(&mut self, ix: usize) -> Option<usize> {
+        let quad = self.quads[ix];
+        if !fill_saves(FILL_GRADIENTS) || !quad.background.is_srgb_gradient() {
+            return None;
+        }
+        let w = &quad.border_widths;
+        let borders = [w.left.0, w.top.0, w.right.0, w.bottom.0];
+        let inner = middle(&quad.bounds, &quad.corner_radii, borders, &quad.content_mask, [0.; 2])?;
+        if area_of(&inner) < WORTH {
+            return None;
+        }
+        let rim = quad.rim(&inner)?;
+        self.quads[ix] =
+            Quad { content_mask: ContentMask::new(inner), corner_radii: Corners::default(), border_widths: Edges::default(), ..quad };
+        let added = rim.len();
+        self.quads.splice(ix + 1..ix + 1, rim);
+        Some(added)
+    }
+
+    /// The opaque colour quad `ix`'s `color` makes over `area`, if all it lies on there is one
+    /// opaque flat fill.
+    fn flattened(&self, ix: usize, area: &Area, color: Hsla) -> Option<Hsla> {
+        if !fill_saves(FILL_FLATTEN) {
+            return None;
+        }
+        let touches = |b: &Area| b.intersects(area);
+        let under = self.quads[..ix]
+            .iter()
+            .rfind(|q| q.background.pad != 0 || touches(&q.bounds.intersect(&q.content_mask.bounds)))?;
+        if under.shading() != Shading::Opaque || !under.opaque_rect().is_some_and(|r| encloses(&r, area)) {
+            return None;
+        }
+        let (low, high) = (under.order, self.quads[ix].order);
+        // Shadows draw before the quads of their order, everything else after them.
+        fn between<T>(items: &[T], low: DrawOrder, high: DrawOrder, order: impl Fn(&T) -> DrawOrder) -> &[T] {
+            let start = items.partition_point(|i| order(i) < low);
+            let end = items.partition_point(|i| order(i) < high);
+            &items[start.min(end)..end]
+        }
+        let glyph = |pad: u32, bounds: &Area, mask: &Area, by: &TransformationMatrix| {
+            pad != 0 || touches(&if *by == TransformationMatrix::unit() { bounds.intersect(mask) } else { *mask })
+        };
+        let covered = between(&self.shadows, low + 1, high + 1, |s| s.order).iter().any(|s| {
+            let reach = s.bounds.dilate(ScaledPixels(3. * s.blur_radius.0)).union(&s.element_bounds);
+            touches(&reach.intersect(&s.content_mask.bounds))
+        }) || between(&self.paths, low, high, |p| p.order).iter().any(|p| touches(&p.bounds))
+            || between(&self.underlines, low, high, |u| u.order).iter().any(|u| touches(&u.bounds))
+            || between(&self.monochrome_sprites, low, high, |g| g.order)
+                .iter()
+                .any(|g| glyph(g.pad, &g.bounds, &g.content_mask.bounds, &g.transformation))
+            || between(&self.subpixel_sprites, low, high, |g| g.order)
+                .iter()
+                .any(|g| glyph(g.pad, &g.bounds, &g.content_mask.bounds, &g.transformation))
+            || between(&self.polychrome_sprites, low, high, |s| s.order)
+                .iter()
+                .any(|s| s.grayscale.projection() != 0 || touches(&s.bounds.intersect(&s.content_mask.bounds)))
+            || between(&self.surfaces, low, high, |s| s.order).iter().any(|s| touches(&s.bounds))
+            || between(&self.backdrops, low, high, |b| b.order).iter().any(|b| touches(&b.bounds));
+        (!covered).then(|| blended(color, under.background.as_solid().unwrap_or_default()))
+    }
+
+    fn slice_pictures(&mut self) {
+        let (mut at, mut sliced) = (0, 0);
+        while at < self.polychrome_sprites.len() && sliced < MOST {
+            let sprite = self.polychrome_sprites[at];
+            at += 1;
+            if !sprite.grayscale.is_still_opaque() || sprite.hole != 0 || sprite.opacity < 1. {
+                continue;
+            }
+            // Within half a texel of its edge, a stretched picture mixes in what the atlas has
+            // round it.
+            let reach = |shown: f32, texels: i32| 0.5 * shown / texels.max(1) as f32 - 0.5;
+            let (b, t) = (sprite.bounds.size, sprite.tile.bounds.size);
+            let texel = [reach(b.width.0, t.width.0), reach(b.height.0, t.height.0)];
+            let Some(inner) = middle(&sprite.bounds, &sprite.corner_radii, [0.; 4], &sprite.content_mask, texel) else { continue };
+            if area_of(&inner) < WORTH {
+                continue;
+            }
+            let Some(rim) = around(&sprite.bounds, &sprite.content_mask, &inner) else { continue };
+            let mut solid = PolychromeSprite { content_mask: ContentMask::new(inner), corner_radii: Corners::default(), ..sprite };
+            solid.grayscale.set_solid();
+            let added = rim.len();
+            self.polychrome_sprites[at - 1] = solid;
+            self.polychrome_sprites.splice(at..at, rim.into_iter().map(|content_mask| PolychromeSprite { content_mask, ..sprite }));
+            at += added;
+            sliced += 1;
+        }
+    }
+
+    /// Cuts each shadow round the element that casts it, where it draws nothing, or round the
+    /// largest cover over it. Shadows cost the most of anything per pixel. A live one (`pad`)
+    /// stays whole, as its glow is restyled in place.
+    pub(crate) fn slice_shadows(&mut self, covers: &[(DrawOrder, Area)]) {
+        if !fill_saves(FILL_SHADOWS) {
+            return;
+        }
+        let mut at = 0;
+        while at < self.shadows.len() {
+            let shadow = self.shadows[at];
+            at += 1;
+            if shadow.inset == INSET || shadow.pad != 0 {
+                continue;
+            }
+            let reach = shadow.bounds.dilate(ScaledPixels(3. * shadow.blur_radius.0));
+            let shown = reach.intersect(&shadow.content_mask.bounds);
+            if area_of(&shown) < WORTH {
+                continue;
+            }
+            let element = (shadow.inset == OUTSIDE)
+                .then(|| middle(&shadow.element_bounds, &shadow.element_corner_radii, [0.; 4], &ContentMask::new(shadow.element_bounds), [0.; 2]))
+                .flatten();
+            // A shadow draws before anything else of its order.
+            let over = covers.iter().filter(|(order, _)| *order >= shadow.order).map(|(_, cover)| *cover);
+            let Some(cut) = over
+                .chain(element)
+                .map(|cut| cut.intersect(&shown))
+                .filter(|cut| cut.size.width.0 > 0. && cut.size.height.0 > 0. && area_of(cut) >= WORTH)
+                .max_by(|a, b| area_of(a).total_cmp(&area_of(b)))
+            else {
+                continue;
+            };
+            let Some(masks) = around(&reach, &shadow.content_mask, &cut) else { continue };
+            let left = masks.len();
+            self.shadows.splice(at - 1..at, masks.into_iter().map(|content_mask| Shadow { content_mask, ..shadow }));
+            at = at - 1 + left;
+        }
+    }
+
+    /// Whether a blurred backdrop drawn before `order` may read what `area` would hide.
+    pub(crate) fn blurred_under(&self, order: DrawOrder, area: &Area) -> bool {
+        self.backdrops
+            .iter()
+            .take_while(|b| b.order < order)
+            .any(|b| b.bounds.dilate(ScaledPixels(3. * b.blur_radius.0)).intersects(area))
+    }
+}

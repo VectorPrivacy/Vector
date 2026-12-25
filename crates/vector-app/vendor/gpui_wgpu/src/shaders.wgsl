@@ -334,7 +334,9 @@ fn distance_from_clip_rect_transformed(unit_vertex: vec2<f32>, bounds: Bounds, c
 // https://gamedev.stackexchange.com/questions/92015/optimized-linear-to-srgb-glsl
 fn srgb_to_linear(srgb: vec3<f32>) -> vec3<f32> {
     let cutoff = srgb < vec3<f32>(0.04045);
-    let higher = pow((srgb + vec3<f32>(0.055)) / vec3<f32>(1.055), vec3<f32>(2.4));
+    // The curve without its power, the dearest thing a gradient does on a phone: this quartic
+    // stays within a sixteenth of an 8-bit step of it.
+    let higher = (((-0.08400726 * srgb + 0.4615051) * srgb + 0.60143437) * srgb + 0.01935691) * srgb + 0.00156765;
     let lower = srgb / vec3<f32>(12.92);
     return select(higher, lower, cutoff);
 }
@@ -755,11 +757,17 @@ fn unpack_corners(packed: vec2<u32>) -> Corners {
 
 // The varyings of a quad at `unit_vertex`, all but the solid area. Fields, not a `Quad`: that
 // holds an array, which PowerVR's GLSL refuses to pass.
+// A corner drawn flat never leaves its mask: what a mask hides then costs no fragments.
+fn cut_to_mask(position: vec2<f32>, mask: Bounds, slot: u32) -> vec2<f32> {
+    return select(position, max(mask.origin, min(position, mask.origin + mask.size)), slot == 0u);
+}
+
 fn quad_vertex(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, radii: Corners, borders: Edges,
     mask_radii: Corners, fade: Fade, border_color: Hsla, border_style: u32, tag: u32, color_space: u32,
     angle: f32, solid: Hsla, stop0: LinearColorStop, stop1: LinearColorStop, slot: u32) -> QuadVarying {
     var out = QuadVarying();
-    out.position = project_clip(unit_vertex * bounds.size + bounds.origin, slot);
+    let position = cut_to_mask(unit_vertex * bounds.size + bounds.origin, mask, slot);
+    out.position = project_clip(position, slot);
     let gradient = prepare_gradient_color(tag, color_space, solid, stop0.color, stop1.color);
     out.color_a = select(gradient.solid, gradient.color0, tag == 1u);
     out.color_b = gradient.color1;
@@ -774,7 +782,6 @@ fn quad_vertex(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, radii: Corn
     out.content_fade0 = vec4<f32>(fade.top, fade.top_len, fade.bottom, fade.bottom_len);
     out.content_fade1 = vec4<f32>(fade.left, fade.left_len, fade.right, fade.right_len);
     if (tag == 1u) {
-        let position = unit_vertex * bounds.size + bounds.origin;
         out.gradient_t = linear_gradient_t(angle, stop0.percentage, stop1.percentage, position, bounds);
     }
     return out;
@@ -1348,7 +1355,8 @@ fn vs_shadow(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) ins
     }
 
     var out = ShadowVarying();
-    out.position = to_device_position(unit_vertex, geometry);
+    let corner = unit_vertex * geometry.size + geometry.origin;
+    out.position = to_device_position_impl(cut_to_mask(corner, shadow.content_mask, 0u));
     out.color = hsla_to_rgba(shadow.color);
     out.bounds = bounds_vec(shadow.bounds);
     out.corner_radii = corners_vec(shadow.corner_radii);
@@ -1743,8 +1751,11 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
     let sprite = load_poly_sprite(instance_id);
 
     var out = PolySpriteVarying();
-    out.position = project_clip(unit_vertex * sprite.bounds.size + sprite.bounds.origin, sprite.grayscale >> 8u);
-    out.tile_position = to_tile_position(unit_vertex, sprite.tile);
+    let slot = sprite.grayscale >> 8u;
+    let corner = unit_vertex * sprite.bounds.size + sprite.bounds.origin;
+    let position = cut_to_mask(corner, sprite.content_mask, slot);
+    out.position = project_clip(position, slot);
+    out.tile_position = to_tile_position(unit_vertex + (position - corner) / sprite.bounds.size, sprite.tile);
     out.solid_rect = quad_solid_rect(0u, sprite.bounds, sprite.corner_radii, Edges(0.0, 0.0, 0.0, 0.0),
         sprite.content_mask, sprite.content_radii, sprite.content_fade);
     out.bounds = bounds_vec(sprite.bounds);

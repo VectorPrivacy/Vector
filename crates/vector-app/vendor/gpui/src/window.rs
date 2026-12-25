@@ -7933,7 +7933,7 @@ impl Window {
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale)?;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, false)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8000,7 +8000,7 @@ impl Window {
     ) -> Result<()> {
         let data = live.borrow().clone();
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), 0, false)?;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), 0, false, false)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8344,6 +8344,22 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
+        let still = data.frame_count() == 1 && !data.partial;
+        self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still)
+    }
+
+    /// [`Self::paint_image`], where only a `still` picture keeps its tile until the next frame.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_picture(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        image_bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        data: Arc<RenderImage>,
+        frame_index: usize,
+        grayscale: bool,
+        still: bool,
+    ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
         let visible_bounds = bounds.intersect(&image_bounds);
@@ -8358,7 +8374,16 @@ impl Window {
             .expect("It's the caller's job to pass a valid frame index");
         self.anim_painted.insert(data.id, (self.last_full_draw, data.frame_count()));
 
-        let visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        let mut visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        // Made at the pixels it shows, it is drawn on exactly as many, whichever way a box of
+        // part pixels rounds where it stands.
+        if visible_bounds == image_bounds {
+            let own = tile.bounds.size.map(|n| ScaledPixels(n.0 as f32));
+            let off = visible_bounds_snapped.size;
+            if (own.width.0 - off.width.0).abs() <= 1. && (own.height.0 - off.height.0).abs() <= 1. {
+                visible_bounds_snapped.size = own;
+            }
+        }
         let sub_tile = sub_tile(tile, visible_bounds, image_bounds);
 
         let content_mask = self.snapped_content_mask();
@@ -8370,7 +8395,7 @@ impl Window {
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             hole: 0,
-            grayscale: grayscale.into(),
+            grayscale: crate::PaddedBool32::picture(grayscale, still && data.is_opaque()),
             bounds: visible_bounds_snapped,
             content_mask,
             corner_radii,
@@ -8421,7 +8446,7 @@ impl Window {
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             hole: 0,
-            grayscale: false.into(),
+            grayscale: crate::PaddedBool32::picture(false, data.is_opaque()),
             bounds: part,
             content_mask,
             corner_radii: Corners::default(),

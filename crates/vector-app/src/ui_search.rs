@@ -597,7 +597,7 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
                 Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
                 Source::File(p) => crate::audio::AudioInputSpec::File(p),
             };
-            media.videos.want_probe(&att.id, &input);
+            media.videos.want_probe(&att.id, &input, (crate::video::MAX_W, crate::video::MAX_H));
             let info = media.videos.clip(&att.id).and_then(|c| c.info.clone());
             if let Some(i) = info
                 && let Some(image) = i.poster

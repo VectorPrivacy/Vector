@@ -204,15 +204,58 @@ const SMALL: &str = "\u{0}small";
 /// What marks the cache key of one decoded to its box's exact size in device pixels.
 const PX: &str = "\u{0}px";
 
-/// The box a linked picture is decoded to fit, in device pixels: its row draws it no larger than
-/// a wide bubble by 400 points at 2x. The viewer reads its own full-size copy.
+/// The device pixels a linked picture whose own size can't be read first is decoded to fit.
 pub(crate) const LINKED_MAX: (u32, u32) = (1600, 800);
-/// How wide of it a screen can show: see [`Media::fit_linked`].
-static LINKED_W: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(LINKED_MAX.0);
 
-fn linked_max() -> (u32, u32) {
-    (LINKED_W.load(std::sync::atomic::Ordering::Relaxed), LINKED_MAX.1)
+/// The box a picture is shown in, in points: a linked one is decoded to exactly the pixels its
+/// boxes show of it, never enlarged. The viewer reads its own full-size copy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    w: f32,
+    h: f32,
+    /// It covers the box, what passes it cut off.
+    fill: bool,
 }
+
+impl Shown {
+    /// Whole inside `w` by `h`.
+    pub fn whole(w: f32, h: f32) -> Self {
+        Shown { w, h, fill: false }
+    }
+
+    /// Covering `w` by `h`.
+    pub fn filling(w: f32, h: f32) -> Self {
+        Shown { w, h, fill: true }
+    }
+
+    /// `w` wide, showing at most `h` of its height: a very tall one is held to a few times that.
+    pub fn across(w: f32, h: f32) -> Self {
+        Shown::whole(w, h * 3.)
+    }
+
+    /// The same box in device pixels.
+    fn in_pixels(self) -> Self {
+        Shown { w: self.w * scale(), h: self.h * scale(), ..self }
+    }
+
+    /// The size a box in device pixels shows a `w` by `h` picture at.
+    fn size(self, (w, h): (u32, u32)) -> (u32, u32) {
+        let (w, h) = (w.max(1) as f32, h.max(1) as f32);
+        let (sw, sh) = (self.w / w, self.h / h);
+        let s = if self.fill { sw.max(sh) } else { sw.min(sh) }.min(4096. / w.max(h)).min(1.);
+        (((w * s).round() as u32).max(1), ((h * s).round() as u32).max(1))
+    }
+}
+
+/// The most of a `natural` sized picture any of `boxes` (in device pixels) shows.
+fn most_shown(boxes: &[Shown], natural: (u32, u32)) -> Option<(u32, u32)> {
+    boxes.iter().map(|b| b.size(natural)).max()
+}
+
+/// How long the window keeps its size before what it holds larger than it shows is decoded again
+/// at the size shown, and before what it holds smaller is.
+const SHRINKS_AFTER: std::time::Duration = std::time::Duration::from_secs(1);
+const GROWS_AFTER: std::time::Duration = std::time::Duration::from_millis(150);
 
 struct Want {
     key: String,
@@ -310,6 +353,14 @@ pub struct Media {
     /// Linked pictures whose stream was let go off screen: still showing its last frame, it
     /// starts again from its bytes on the next sight.
     linked_restart: HashSet<String>,
+    /// The boxes in device pixels each linked picture was shown in since the window last changed size.
+    boxes: HashMap<String, Vec<Shown>>,
+    /// The window's width and scale in use, and since when.
+    view: ((u32, u32), Option<web_time::Instant>),
+    /// The size each picture under a `used` key is being decoded again at, or was.
+    resized: HashMap<(u8, String), ((u32, u32), bool)>,
+    /// The link card's own box, for pictures decoded ahead of it.
+    card_box: Option<Shown>,
     /// The messages each linked picture shows in, and the pictures done loading (or failed)
     /// since the app last looked: their rows change height, so the timeline measures them again.
     linked_by: HashMap<String, HashSet<String>>,
@@ -579,19 +630,28 @@ impl Media {
         let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((1, key.to_string()), now);
-        if !still && let Some(s) = self.streams.get_mut(key) {
+        let ready = if !still && let Some(s) = self.streams.get_mut(key) {
             s.seen = now;
-            return Slot::Ready { image: s.current.clone(), w: s.w, h: s.h };
-        }
-        if let Some(s) = self.images.get(key) {
-            let s = s.clone();
-            if matches!(s, Slot::Loading) {
-                self.awaited(1, key);
+            Some(Slot::Ready { image: s.current.clone(), w: s.w, h: s.h })
+        } else {
+            self.images.get(key).cloned()
+        };
+        if let Some(s) = &ready {
+            let again = match s {
+                Slot::Ready { image, w, h } => self.resizes((1, key.to_string()), held_size(image), within_max((*w, *h), max)),
+                _ => false,
+            };
+            if !again {
+                if matches!(s, Slot::Loading) || self.resized.get(&(1, key.to_string())).is_some_and(|r| r.1) {
+                    self.awaited(1, key);
+                }
+                return s.clone();
             }
-            return s;
         }
         self.awaited(1, key);
-        self.images.insert(key.to_string(), Slot::Loading);
+        if ready.is_none() {
+            self.images.insert(key.to_string(), Slot::Loading);
+        }
         let (hash, path) = match source {
             Source::Held(h) => (Some(h), None),
             Source::File(p) => (None, Some(p)),
@@ -605,35 +665,63 @@ impl Media {
             still: still || !crate::motion::gifs(),
             plays: self.plays,
         });
-        Slot::Loading
+        ready.unwrap_or(Slot::Loading)
     }
 }
 
 impl Media {
     /// A linked picture shown in message `msg`; its row is measured again once it loads.
-    pub fn linked_in(&mut self, url: &str, msg: &str) -> Linked {
-        let l = self.linked(url);
+    pub fn linked_in(&mut self, url: &str, msg: &str, shown: Shown) -> Linked {
+        let l = self.linked(url, shown);
         if matches!(l, Linked::Loading(_)) {
             self.linked_by.entry(url.to_string()).or_default().insert(msg.to_string());
         }
         l
     }
 
-    /// Decodes linked pictures no wider than a screen `width` device pixels wide. One that a
-    /// narrower screen cut short is decoded again on its next sight, shown as it is until then.
-    pub fn fit_linked(&mut self, width: u32) {
-        let width = width.clamp(1, LINKED_MAX.0);
-        if LINKED_W.swap(width, std::sync::atomic::Ordering::Relaxed) >= width {
-            return;
+    /// The window's width in device pixels and its scale, on every render: a change has pictures
+    /// asked for at their new size.
+    pub fn set_view(&mut self, width: u32, scale: f32) {
+        let view = (width, scale.to_bits());
+        if self.view.0 != view {
+            self.view = (view, Some(web_time::Instant::now()));
+            self.boxes.clear();
         }
-        for (url, l) in &self.linked {
-            if let Linked::Ready { image, w, h } = l
-                && (image.size(0).width.0 as u32) < fitted(*w, *h, linked_max()).0
-                && !self.streams.contains_key(url)
-            {
-                self.linked_restart.insert(url.clone());
-            }
+    }
+
+    /// Whether the picture under `key`, held at `held`, is to be decoded again at `target`: once
+    /// the window has kept its size a moment, and once for each size.
+    fn resizes(&mut self, key: (u8, String), held: (u32, u32), target: (u32, u32)) -> bool {
+        let near = |a: u32, b: u32| a.abs_diff(b) <= 1;
+        if near(held.0, target.0) && near(held.1, target.1) {
+            return false;
         }
+        if self.resized.get(&key).is_some_and(|(to, busy)| *busy || *to == target) {
+            return false;
+        }
+        let after = if target > held { GROWS_AFTER } else { SHRINKS_AFTER };
+        if let Some(left) = self.view.1.and_then(|at| after.checked_sub(at.elapsed())).filter(|l| !l.is_zero()) {
+            gpui::keyed_for(left);
+            return false;
+        }
+        self.resized.insert(key, (target, true));
+        true
+    }
+
+    /// A decode for `key` ended: whether it was one at another size.
+    fn resize_ended(&mut self, key: &(u8, String)) -> bool {
+        self.resized.get_mut(key).is_some_and(|(_, busy)| std::mem::replace(busy, false))
+    }
+
+    /// A decode for `key` was let go unread: whether it was one at another size, asked for again
+    /// on the next sight.
+    fn resize_dropped(&mut self, key: &(u8, String)) -> bool {
+        self.resized.remove(key).is_some_and(|(_, busy)| busy)
+    }
+
+    /// Where the newest link card drew its picture, and its icon's box, in device pixels.
+    pub fn card_boxes(&self) -> Vec<Shown> {
+        vec![self.card_box.unwrap_or(Shown::across(crate::linkcard::MAX_W, crate::linkcard::PICTURE_H)).in_pixels(), FAVICON.in_pixels()]
     }
 
     /// The link pictures ready to draw, by URL.
@@ -677,17 +765,33 @@ impl Media {
         out
     }
 
-    /// A linked picture; the first ask fetches it.
-    pub fn linked(&mut self, url: &str) -> Linked {
+    /// A link card's picture, whose box the ones decoded ahead go by.
+    pub fn linked_card(&mut self, url: &str, msg: &str, shown: Shown) -> Linked {
+        self.card_box = Some(shown);
+        self.linked_in(url, msg, shown)
+    }
+
+    /// A linked picture shown in `shown`; the first ask fetches it.
+    pub fn linked(&mut self, url: &str, shown: Shown) -> Linked {
         let now = web_time::Instant::now();
         self.asked = Some(now);
         self.used.insert((2, url.to_string()), now);
         if let Some(s) = self.streams.get_mut(url) {
             s.seen = now;
         }
+        let shown = shown.in_pixels();
+        let boxes = self.boxes.entry(url.to_string()).or_default();
+        if !boxes.contains(&shown) {
+            boxes.push(shown);
+        }
         if let Some(l) = self.linked.get(url) {
             let l = l.clone();
-            let restarts = self.linked_restart.remove(url);
+            let mut restarts = self.linked_restart.remove(url);
+            if let Linked::Ready { image, w, h } = &l
+                && let Some(target) = self.boxes.get(url).and_then(|b| most_shown(b, (*w, *h)))
+            {
+                restarts |= self.resizes((2, url.to_string()), held_size(image), target);
+            }
             if restarts {
                 self.linked_wants.push(url.to_string());
             }
@@ -817,6 +921,7 @@ impl Media {
         out.append(&mut self.stream_retired);
         self.stream_live.clear();
         self.linked_restart.clear();
+        self.resized.clear();
         self.used.retain(|k, _| k.0 == 0);
         out
     }
@@ -900,6 +1005,7 @@ impl Media {
 
     /// The cached picture under a `used` key, removed; `None` while it is still loading.
     fn take(&mut self, key: &(u8, String)) -> Option<Option<Arc<RenderImage>>> {
+        self.resized.remove(key);
         Some(match key.0 {
             0 => self.thumbs.remove(&key.1).flatten(),
             1 => match self.images.get(&key.1)? {
@@ -964,6 +1070,14 @@ impl Media {
         }
     }
 
+    /// A pack's logo covering a square of `pt` points.
+    pub fn custom_icon(&mut self, url: &str, pt: f32) -> Custom {
+        match device_box(pt, SCALE.get()) {
+            Some(n) => self.custom(&format!("{url}{PX}{n}"), true), // i18n-exempt: cache key
+            None => self.custom(url, true),
+        }
+    }
+
     /// A custom emoji drawn large, in a box of `pt` points: the full-size decode when held, else
     /// one at the box's own pixels.
     pub fn custom_big(&mut self, url: &str, pt: f32) -> Custom {
@@ -1012,6 +1126,10 @@ fn decode_slots() -> Arc<tokio::sync::Semaphore> {
 
 /// Start the decodes the last render asked for; the app repaints as each lands.
 fn land(m: &mut Media, key: String, plays: u32, decoded: Option<Picture>) {
+    // A picture that couldn't be decoded at its new size stays as it is.
+    if m.resize_ended(&(1, key.clone())) && decoded.is_none() {
+        return;
+    }
     // Decoded as the autoplay settings were: the next sight asks again.
     if plays != m.plays {
         if matches!(m.images.get(&key), Some(Slot::Loading)) {
@@ -1116,7 +1234,9 @@ pub fn pump<V: 'static>(
             let _slot = decode_slots().acquire_owned().await;
             // Scrolled past while it queued: nothing read, the next sight asks again.
             if media.borrow().stale(&(1, w.key.clone())) {
-                media.borrow_mut().images.remove(&w.key);
+                if !media.borrow_mut().resize_dropped(&(1, w.key.clone())) {
+                    media.borrow_mut().images.remove(&w.key);
+                }
                 cx.update(|cx| told(&media, &(1, w.key), &app, cx));
                 return;
             }
@@ -1138,7 +1258,9 @@ pub fn pump<V: 'static>(
             };
             // Scrolled past while its bytes were read: the next sight asks again.
             if media.borrow().stale(&(1, w.key.clone())) {
-                media.borrow_mut().images.remove(&w.key);
+                if !media.borrow_mut().resize_dropped(&(1, w.key.clone())) {
+                    media.borrow_mut().images.remove(&w.key);
+                }
                 cx.update(|cx| told(&media, &(1, w.key), &app, cx));
                 return;
             }
@@ -1190,6 +1312,8 @@ pub fn pump<V: 'static>(
                             cx.background_executor()
                                 .spawn(async move {
                                     let still = !crate::motion::emoji();
+                                    let b = Arc::new(b);
+                                    let max = if exact && icon { covering(&b, max) } else { max };
                                     if exact { decode_exact_as(&b, &ext, max, still) } else { decode_as(&b, &ext, (max, max), still) }
                                 })
                                 .await
@@ -1238,8 +1362,11 @@ pub fn pump<V: 'static>(
                 _ => None,
             };
             let _slot = decode_slots().acquire_owned().await;
+            let boxes = media.borrow().boxes.get(&url).cloned().unwrap_or_default();
             if bytes.is_some() && media.borrow().stale(&(2, url.clone())) {
-                media.borrow_mut().linked.remove(&url);
+                if !media.borrow_mut().resize_dropped(&(2, url.clone())) {
+                    media.borrow_mut().linked.remove(&url);
+                }
                 cx.update(|cx| told(&media, &(2, url), &app, cx));
                 return;
             }
@@ -1247,15 +1374,16 @@ pub fn pump<V: 'static>(
                 Some(b) => {
                     let ext = crate::backend::inline::sniff(&b).unwrap_or("png");
                     let clip = ext == "mp4";
+                    let shown = boxes.clone();
                     let pic = cx
                         .background_executor()
-                        .spawn(async move { decode_linked(b, ext) })
+                        .spawn(async move { decode_linked(b, ext, &shown) })
                         .await;
                     // A clip that won't play gives way to the GIF it came from.
                     if pic.is_none() && clip {
                         let gif = crate::backend::run(crate::backend::inline::original(url.clone())).await.ok().flatten();
                         match gif {
-                            Some(g) => cx.background_executor().spawn(async move { decode_linked(g, "gif") }).await,
+                            Some(g) => cx.background_executor().spawn(async move { decode_linked(g, "gif", &boxes) }).await,
                             None => None,
                         }
                     } else {
@@ -1269,10 +1397,11 @@ pub fn pump<V: 'static>(
                 // Decoded ahead meanwhile: that copy may already be on the GPU. A stream let go
                 // off screen kept its last frame there for its new stream to replace.
                 let ready = matches!(m.linked.get(&url), Some(Linked::Ready { .. }));
-                let restarts = match (&decoded, m.linked.get(&url)) {
-                    (Some(Picture::Stream(_)), _) => !m.streams.contains_key(&url),
-                    (Some(Picture::Held(new, ..)), Some(Linked::Ready { image, .. })) => new.size(0).width > image.size(0).width,
-                    _ => false,
+                let resized = m.resize_ended(&(2, url.clone()));
+                let restarts = match &decoded {
+                    Some(Picture::Stream(_)) => resized || !m.streams.contains_key(&url),
+                    Some(Picture::Held(..)) => resized,
+                    None => false,
                 };
                 if plays != m.plays {
                     if matches!(m.linked.get(&url), Some(Linked::Loading(_))) {
@@ -1292,34 +1421,60 @@ pub fn pump<V: 'static>(
 
 /// The link card pictures and icons of the newest `messages` (newest first) that this device already
 /// holds and `ready` lacks, decoded: a page lands with them drawn instead of reflowing a frame on.
-pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashSet<String>) -> Vec<(String, Option<Picture>)> {
+pub async fn held_linked(messages: &[vector_core::types::Message], ready: &HashSet<String>, boxes: Vec<Shown>) -> Vec<(String, Option<Picture>)> {
     const NEWEST: usize = 30;
     const MOST: usize = 8;
-    let mut urls: Vec<String> = Vec::new();
+    let mut urls: Vec<(String, Shown)> = Vec::new();
     'scan: for m in messages.iter().take(NEWEST) {
         let Some(meta) = m.preview_metadata.as_ref() else { continue };
-        for url in [&meta.og_image, &meta.favicon].into_iter().flatten() {
-            if !ready.contains(url) && !urls.contains(url) {
-                urls.push(url.clone());
+        for (url, shown) in [&meta.og_image, &meta.favicon].into_iter().zip(&boxes) {
+            let Some(url) = url else { continue };
+            if !ready.contains(url) && !urls.iter().any(|(u, _)| u == url) {
+                urls.push((url.clone(), *shown));
             }
             if urls.len() == MOST {
                 break 'scan;
             }
         }
     }
-    let jobs = urls.into_iter().map(|url| async move {
+    let jobs = urls.into_iter().map(|(url, shown)| async move {
         let bytes = crate::backend::inline::held_image(&url).await?;
         let ext = crate::backend::inline::sniff(&bytes).unwrap_or("png");
-        let pic = vector_core::rt::spawn_blocking(move || decode_linked(bytes, ext)).await.ok()??;
+        let pic = vector_core::rt::spawn_blocking(move || decode_linked(bytes, ext, &[shown])).await.ok()??;
         Some((url, Some(pic)))
     });
     futures::future::join_all(jobs).await.into_iter().flatten().collect()
 }
 
-/// A linked picture at [`linked_max`]: an animation too long to hold whole streams, every
-/// frame at its own delay, rather than held with frames dropped to fit.
-fn decode_linked(bytes: Vec<u8>, ext: &str) -> Option<Picture> {
-    decode_or_stream(Arc::new(bytes), ext, linked_max(), !crate::motion::gifs(), LINKED_MAX)
+/// A link card's icon: 15 points tall.
+pub const FAVICON: Shown = Shown { w: 120., h: 15., fill: false };
+
+/// A linked picture at the most any of `boxes` (in device pixels) shows of it: an animation too long to hold whole
+/// streams, every frame at its own delay, rather than held with frames dropped to fit.
+fn decode_linked(bytes: Vec<u8>, ext: &str, boxes: &[Shown]) -> Option<Picture> {
+    let bytes = Arc::new(bytes);
+    let max = own_size(&bytes).and_then(|size| most_shown(boxes, size)).unwrap_or(LINKED_MAX);
+    decode_or_stream(bytes, ext, max, !crate::motion::gifs(), max)
+}
+
+/// A picture's upright size, from its header.
+fn own_size(bytes: &Arc<Vec<u8>>) -> Option<(u32, u32)> {
+    if let Some((w, h, _)) = streamable(bytes) {
+        return Some((w, h));
+    }
+    if crate::heif::sniff(bytes) {
+        return crate::heif::Heif::parse(bytes).and_then(|h| h.shown(h.primary));
+    }
+    let mut dec = ImageReader::new(Cursor::new(bytes.as_slice())).with_guessed_format().ok()?.into_decoder().ok()?;
+    let (w, h) = dec.dimensions();
+    use image::metadata::Orientation::*;
+    let turned = matches!(dec.orientation(), Ok(Rotate90 | Rotate270 | Rotate90FlipH | Rotate270FlipH));
+    Some(if turned { (h, w) } else { (w, h) })
+}
+
+fn held_size(image: &RenderImage) -> (u32, u32) {
+    let size = image.size(0);
+    (size.width.0 as u32, size.height.0 as u32)
 }
 
 /// A streamed picture's live frame, placed in its box as `fit` places a still one.
@@ -2184,6 +2339,12 @@ pub fn decode_exact(bytes: &[u8], ext: &str, side: u32) -> Option<(RenderImage, 
     decode_exact_as(bytes, ext, side, false)
 }
 
+/// The longer side at which a picture covers a square of `side`.
+fn covering(bytes: &Arc<Vec<u8>>, side: u32) -> u32 {
+    let Some((w, h)) = own_size(bytes).filter(|(w, h)| *w > 0 && *h > 0) else { return side };
+    (side as f32 * w.max(h) as f32 / w.min(h) as f32).round().min((side * 4) as f32) as u32
+}
+
 /// `decode_exact`, or with `still` an animation's first frame alone.
 pub fn decode_exact_as(bytes: &[u8], ext: &str, side: u32, still: bool) -> Option<(RenderImage, u32, u32)> {
     let cap = side.saturating_mul(4).max(side);
@@ -2472,7 +2633,7 @@ mod tests {
         let bytes = include_bytes!("testdata/gifverse_clip.mp4").to_vec();
         assert_eq!(crate::backend::inline::sniff(&bytes), Some("mp4"));
         assert!(crate::formats::sniff(&bytes).is_none(), "an mp4 link is still no picture");
-        let Some(crate::media::Picture::Held(image, w, h)) = crate::media::decode_linked(bytes, "mp4") else { panic!("held whole") };
+        let Some(crate::media::Picture::Held(image, w, h)) = crate::media::decode_linked(bytes, "mp4", &[]) else { panic!("held whole") };
         assert_eq!((w, h), (480, 480));
         assert!(image.frame_count() > 20, "{} frames", image.frame_count());
     }
@@ -2584,7 +2745,7 @@ mod tests {
                 let n = bytes.len();
                 let before = usage();
                 let t = std::time::Instant::now();
-                let pic = crate::media::decode_linked(bytes, ext);
+                let pic = crate::media::decode_linked(bytes, ext, &[]);
                 let ms = t.elapsed().as_secs_f64() * 1000.;
                 let after = usage();
                 let (kind, frames, held) = match &pic {
@@ -3380,31 +3541,52 @@ mod budget_tests {
     }
 
     #[test]
-    fn a_linked_picture_fits_the_screen_and_decodes_again_for_a_wider_one() {
+    fn a_linked_picture_holds_the_pixels_it_shows_and_follows_the_window() {
         let mut bytes = Vec::new();
         image::RgbImage::from_fn(2000, 1000, |x, y| image::Rgb([x as u8, y as u8, 9]))
             .write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png)
             .unwrap();
-        let (url, small) = ("https://example.com/a.png".to_string(), "https://example.com/b.png".to_string());
-        let wide = |m: &mut super::Media, url: &str| match m.linked(url) {
-            Linked::Ready { image, w, .. } => (image.size(0).width.0, w),
+        let url = "https://example.com/a.png".to_string();
+        let settle = |m: &mut super::Media| m.view.1 = m.view.1.and_then(|at| at.checked_sub(std::time::Duration::from_secs(5)));
+        let decode_again = |m: &mut super::Media| {
+            let asked = std::mem::take(&mut m.linked_wants);
+            if !asked.is_empty() {
+                let boxes = m.boxes[&url].clone();
+                m.resize_ended(&(2, url.clone()));
+                m.land_linked(url.clone(), decode_linked(bytes.clone(), "png", &boxes));
+            }
+            asked.len()
+        };
+        let held = |m: &mut super::Media, shown| match m.linked(&url, shown) {
+            Linked::Ready { image, w, h } => (super::held_size(&image), (w, h)),
             _ => panic!("ready"),
         };
+        super::set_scale(2.);
         let mut m = super::Media::default();
-        m.fit_linked(720);
-        m.land_linked(url.clone(), decode_linked(bytes.clone(), "png"));
-        m.land_linked(small.clone(), decode_linked(b"GIF89a\x01\0\x01\0\x80\0\0\0\0\0\xff\xff\xff,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;".to_vec(), "gif"));
-        assert_eq!(wide(&mut m, &url), (720, 2000), "its own size is still told");
-        assert!(m.linked_wants.is_empty());
-        m.fit_linked(5000);
-        assert_eq!((wide(&mut m, &url), wide(&mut m, &small)), ((720, 2000), (1, 1)), "shown as it was");
-        assert_eq!(m.linked_wants, vec![url.clone()], "only what the narrow screen cut");
-        m.land_linked(url.clone(), decode_linked(bytes, "png"));
-        assert_eq!(wide(&mut m, &url), (1600, 2000));
-        m.fit_linked(720);
-        wide(&mut m, &url);
-        assert_eq!(m.linked_wants.len(), 1, "a narrower screen keeps what is held");
-        m.fit_linked(LINKED_MAX.0);
+        m.set_view(2000, 2.);
+        assert!(matches!(m.linked(&url, Shown::whole(300., 300.)), Linked::Loading(_)));
+        assert_eq!(decode_again(&mut m), 1);
+        assert_eq!(held(&mut m, Shown::whole(300., 300.)), ((600, 300), (2000, 1000)), "its own size is still told");
+        // Shown larger beside it, both draw one decode, and the smaller asks for nothing.
+        settle(&mut m);
+        assert_eq!(held(&mut m, Shown::filling(200., 200.)).0, (600, 300), "shown as it was meanwhile");
+        assert_eq!(decode_again(&mut m), 1);
+        assert_eq!(held(&mut m, Shown::whole(300., 300.)).0, (800, 400));
+        assert_eq!(decode_again(&mut m), 0);
+        // A narrower window decodes it smaller, once the window has kept its size.
+        m.set_view(1000, 2.);
+        held(&mut m, Shown::whole(100., 300.));
+        assert_eq!(decode_again(&mut m), 0);
+        settle(&mut m);
+        held(&mut m, Shown::whole(100., 300.));
+        assert_eq!(decode_again(&mut m), 1);
+        assert_eq!(held(&mut m, Shown::whole(100., 300.)).0, (200, 100));
+        // Never enlarged.
+        held(&mut m, Shown::whole(5000., 5000.));
+        decode_again(&mut m);
+        assert_eq!(held(&mut m, Shown::whole(5000., 5000.)).0, (2000, 1000));
+        assert_eq!(decode_again(&mut m), 0);
+        super::set_scale(0.);
     }
 
     #[test]
@@ -3414,8 +3596,8 @@ mod budget_tests {
         assert!(held.held_bytes() <= crate::tradeoffs::animation_budget());
         let mut m = super::Media::default();
         let url = "https://example.com/a.gif".to_string();
-        m.land_linked(url.clone(), decode_linked(bytes, "gif"));
-        assert!(matches!(m.linked(&url), Linked::Ready { w: 400, h: 300, .. }));
+        m.land_linked(url.clone(), decode_linked(bytes, "gif", &[]));
+        assert!(matches!(m.linked(&url, Shown::whole(2000., 2000.)), Linked::Ready { w: 400, h: 300, .. }));
         let live = m.live_of(&url).expect("plays from its bytes");
         let first = live.borrow().clone();
         let until = web_time::Instant::now() + std::time::Duration::from_secs(2);
@@ -3429,9 +3611,9 @@ mod budget_tests {
         m.streams.get_mut(&url).unwrap().seen -= STREAM_UNSEEN * 2;
         m.tick_streams(true);
         assert!(m.live_of(&url).is_none(), "let go off screen");
-        assert!(matches!(m.linked(&url), Linked::Ready { .. }), "its last frame stays in place");
+        assert!(matches!(m.linked(&url, Shown::whole(2000., 2000.)), Linked::Ready { .. }), "its last frame stays in place");
         assert_eq!(m.linked_wants, vec![url.clone()], "and it starts again from its bytes");
-        m.linked(&url);
+        m.linked(&url, Shown::whole(2000., 2000.));
         assert_eq!(m.linked_wants.len(), 1, "once");
     }
 
@@ -3667,7 +3849,7 @@ mod jpeg_tests {
                 let bytes = encoded(w, h, Some(o), grey);
                 for square in [false, true] {
                     for max in [(w.min(h) / 5).max(2), w.max(h) / 3] {
-                        let f = gpui::jpeg_fitted(&bytes, max, square).map(|f| f.into_buffer());
+                        let f = gpui::jpeg_fitted(&bytes, gpui::Fit::side(max, square)).map(|f| f.into_buffer());
                         let want = old_jpeg_fitted(&bytes, max, square).map(|f| f.into_buffer());
                         assert!(alike(f, want, o), "{w}x{h} orientation {o} square {square} max {max}");
                     }
@@ -3839,12 +4021,12 @@ mod jpeg_tests {
         let (img, w, h) = gpui::decode_jpeg_scaled(&bytes, |_, _| (300, 400)).unwrap();
         assert_eq!((img.dimensions(), w, h), ((300, 400), 1200, 1600));
         // Upright it's 1200 by 1600.
-        let f = gpui::jpeg_fitted(&bytes, 100, false).unwrap();
+        let f = gpui::jpeg_fitted(&bytes, gpui::Fit::side(100, false)).unwrap();
         assert_eq!(f.buffer().dimensions(), (75, 100));
-        let f = gpui::jpeg_fitted(&bytes, 64, true).unwrap();
+        let f = gpui::jpeg_fitted(&bytes, gpui::Fit::side(64, true)).unwrap();
         assert_eq!(f.buffer().dimensions(), (64, 64));
         // Small enough already: decoded whole, as it is.
-        let f = gpui::jpeg_fitted(&jpeg(80, 60, None), 100, false).unwrap();
+        let f = gpui::jpeg_fitted(&jpeg(80, 60, None), gpui::Fit::side(100, false)).unwrap();
         assert_eq!(f.buffer().dimensions(), (80, 60));
     }
 }

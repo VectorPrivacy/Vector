@@ -644,7 +644,7 @@ fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
         .overflow_hidden()
         .bg(c(0x161616));
     let face = match n.icon_path(app) {
-        Some(p) => img(p).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
+        Some(p) => crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
         None => {
             let initial = app
                 .name
@@ -1301,7 +1301,7 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
     let app = s.app;
     let shared = !n.steam_private.contains(&app);
     let art: AnyElement = match s.art.clone() {
-        Some(p) => gpui::StyledImage::object_fit(img(p).size_full(), ObjectFit::Cover).into_any_element(),
+        Some(p) => gpui::StyledImage::object_fit(crate::pic::img_face(p, 56.).size_full(), ObjectFit::Cover).into_any_element(),
         None => glyph("gamepad", 26., c(MUTE)).into_any_element(),
     };
     let note: SharedString = if s.last_played > 0 {
@@ -2308,7 +2308,7 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
     }
     let pub_npub = app.publisher.clone();
     let avatar = match publisher.and_then(|p| p.1.clone()) {
-        Some(p) => img(p).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+        Some(p) => crate::pic::img_face(p, 40.).size_full().object_fit(ObjectFit::Cover).into_any_element(),
         None => glyph("user-circle", 22., c(0x6f6f6f)).into_any_element(),
     };
     page = page.child(
