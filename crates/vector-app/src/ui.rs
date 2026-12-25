@@ -4408,6 +4408,15 @@ impl VectorApp {
         self.scoped = true;
     }
 
+    /// A link's transfer moved on: it shows in the messages that hold the link, and in a post
+    /// that does.
+    fn notify_progress(&mut self, cx: &mut Context<Self>) {
+        if self.just_a_chat() {
+            crate::pane::notify(&self.panes.forum, cx);
+            self.notify_timeline(cx);
+        }
+    }
+
     /// One message of the open chat, which came last or changed where it is: its own row and
     /// those that quote it, what the chat draws round its messages, and its row in the list.
     fn notify_message(&mut self, chat: &str, id: &str, cx: &mut Context<Self>) {
@@ -4552,7 +4561,7 @@ impl VectorApp {
                 if let Some(t) = self.media.borrow_mut().transfers.get_mut(url) {
                     t.pct = Some(pct as f32);
                 }
-                self.refresh_rows(false);
+                self.notify_progress(cx);
             }
             "system_event" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
@@ -4667,7 +4676,9 @@ impl VectorApp {
                 {
                     *p = pct;
                     drop(media);
-                    self.refresh_rows(false);
+                    self.notify_progress(cx);
+                } else {
+                    self.scoped = true;
                 }
             }
             "media_import_progress" => {
@@ -4711,7 +4722,12 @@ impl VectorApp {
                     }
                     self.open.as_deref().is_some_and(|o| channels.iter().any(|ch| ch == o))
                 };
-                if let Some(open) = self.open.clone().filter(|_| open_here && self.live) {
+                // Lines show in the chat alone, which reads its own anew.
+                if !open_here {
+                    self.scoped = true;
+                    return;
+                }
+                if let Some(open) = self.open.clone().filter(|_| self.live) {
                     self.load_system(open.to_string(), cx);
                 }
                 self.refresh_rows(true);
@@ -5073,6 +5089,7 @@ impl VectorApp {
                 if self.hovered.as_deref() == Some(id) {
                     self.want_delete_meta(id, cx);
                 }
+                self.scoped = true;
             }
             "message_removed" => {
                 let id = payload
