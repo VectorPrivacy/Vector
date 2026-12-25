@@ -8,6 +8,7 @@ description = "The desktop client's audio engine, devices and call media, compil
 publish = false
 
 [dependencies]
+vector-ai = { path = "../../vector-ai", optional = true }
 sha2 = "0.10.9"
 tauri = { package = "vector-tauri-shim", path = "../tauri-shim" }
 vector-core = { path = "../../vector-core", features = ["calls", "xdc"] }
@@ -54,7 +55,7 @@ web-time = "1"
 
 [features]
 default = ["whisper"]
-whisper = ["dep:whisper-rs"]
+whisper = ["dep:whisper-rs", "dep:vector-ai"]
 # The F-Droid flavour: its store installs every update, so no in-app installer.
 fdroid = []
 

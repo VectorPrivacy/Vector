@@ -48,6 +48,19 @@ impl Drop for ActiveCancel {
     }
 }
 
+/// Gives whisper.cpp's eight-bit matrices on the CPU to our kernels, where this processor has
+/// one. Takes hold on models loaded from then on.
+fn take_cpu_matrices() {
+    unsafe extern "C" {
+        /// Added by our whisper.cpp patches.
+        fn ggml_vector_set_kernels(kernels: *const vector_ai::ggml::Kernels);
+    }
+    if let Some(kernels) = vector_ai::ggml::kernels() {
+        // SAFETY: the table is static and laid out as the patch declares it.
+        unsafe { ggml_vector_set_kernels(kernels) };
+    }
+}
+
 /// whisper-rs hands a callback's state to the trampoline as the closure type itself, which only a
 /// closure with no state survives: this reads its flags from statics.
 fn aborted() -> bool {
@@ -373,6 +386,7 @@ async fn transcribe_on<R: Runtime>(handle: &AppHandle<R>, model_name: &str, tran
     let cache_hit = matches!(cache_guard.as_ref(), Some(cached) if cached.model_path == model_path);
 
     if !cache_hit {
+        take_cpu_matrices();
         // Free the old model first: two resident at once can fail a GPU's allocation.
         *cache_guard = None;
 

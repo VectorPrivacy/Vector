@@ -316,7 +316,7 @@ impl Matrix {
 }
 
 /// A half-precision float.
-fn half(v: u16) -> f32 {
+pub(crate) fn half(v: u16) -> f32 {
     let sign = u32::from(v & 0x8000) << 16;
     let (exp, frac) = (u32::from(v >> 10) & 31, u32::from(v & 0x3FF));
     match exp {
@@ -353,18 +353,25 @@ impl Vectors {
         self.scale.clear();
         self.bias.clear();
         for block in x.chunks_exact(BLOCK) {
-            let max = block.iter().fold(0f32, |m, &v| m.max(v.abs()));
-            let to = if max != 0.0 { 127.0 / max } else { 0.0 };
-            let mut sum = 0i32;
-            self.values.extend(block.iter().map(|&v| {
-                let q = (v * to).round_ties_even() as i8;
-                sum += i32::from(q);
-                q
-            }));
-            self.scale.push(if to != 0.0 { 1.0 / to } else { 0.0 });
+            let mut q = [0i8; BLOCK];
+            let (scale, sum) = quantise(block, &mut q);
+            self.values.extend_from_slice(&q);
+            self.scale.push(scale);
             self.bias.push(8 * sum);
         }
     }
+}
+
+/// A block of floats as ggml's Q8_0 has them: the scale that brings `out` back, and `out`'s sum.
+pub(crate) fn quantise(block: &[f32], out: &mut [i8; BLOCK]) -> (f32, i32) {
+    let max = block.iter().fold(0f32, |m, &v| m.max(v.abs()));
+    let to = if max != 0.0 { 127.0 / max } else { 0.0 };
+    let mut sum = 0i32;
+    for (out, &v) in out.iter_mut().zip(block) {
+        *out = (v * to).round_ties_even() as i8;
+        sum += i32::from(*out);
+    }
+    (if to != 0.0 { 1.0 / to } else { 0.0 }, sum)
 }
 
 #[cfg(test)]
