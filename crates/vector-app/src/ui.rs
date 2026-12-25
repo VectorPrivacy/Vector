@@ -3350,6 +3350,7 @@ impl VectorApp {
                 canvas(
                     |b, window, _| window.insert_hitbox(b, gpui::HitboxBehavior::BlockMouse),
                     move |b: Bounds<Pixels>, hitbox, window, _| {
+                        let view = window.current_view();
                         let lit = drag.get().is_some() || hitbox.is_hovered(window);
                         hot.set(hitbox.is_hovered(window));
                         if lit {
@@ -3389,7 +3390,7 @@ impl VectorApp {
                                 }
                                 let Some((x0, w0)) = drag.get() else {
                                     if hot.get() != hitbox.is_hovered(window) {
-                                        window.refresh();
+                                        window.rerender_soon(view);
                                     }
                                     return;
                                 };
@@ -4355,7 +4356,7 @@ impl VectorApp {
     /// when they wrote or are named in what it holds.
     fn notify_profile(&mut self, in_timeline: bool, cx: &mut Context<Self>) {
         crate::pane::notify(&self.panes.chrome, cx);
-        crate::pane::notify(&self.panes.chat, cx);
+        crate::pane::notify_alone(&self.panes.chat, cx);
         crate::pane::notify(&self.panes.members, cx);
         if in_timeline {
             crate::pane::notify(&self.panes.timeline, cx);
@@ -4529,7 +4530,7 @@ impl VectorApp {
                     crate::pane::notify(&self.panes.members, cx);
                     // An open chat shows one presence: a DM's header, theirs.
                     if self.open.as_deref() == Some(npub) {
-                        crate::pane::notify(&self.panes.chat, cx);
+                        crate::pane::notify_alone(&self.panes.chat, cx);
                     }
                     self.notify_side(cx);
                     self.scoped = self.just_a_chat() && self.store.borrow().my_npub != npub;
@@ -5756,7 +5757,8 @@ impl VectorApp {
         self.close_popups(cx);
         self.pins_opened(cx);
         self.forum_opened(switching, cx);
-        window.focus(&self.input.read(cx).focus_handle(cx), cx);
+        window.move_focus(Some(&self.input.read(cx).focus_handle(cx)), cx);
+        cx.notify();
         if let Some(shared) = self.shared.take() {
             self.attach_shared(shared, window, cx);
         }
@@ -6798,7 +6800,11 @@ impl VectorApp {
             })
             .detach();
         }
-        cx.notify();
+        if reaction {
+            cx.notify();
+        } else {
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        }
     }
 
     /// The status dialog's emoji button: the picker without GIFs, the dialog yielding the bottom.
@@ -6813,6 +6819,7 @@ impl VectorApp {
             p.no_gifs = true;
             cx.notify();
         });
+        cx.notify();
     }
 
     /// `.emoji-picker` over the composer, sliding up from its own height as it fades in, and
@@ -6868,7 +6875,7 @@ impl VectorApp {
         if !self.picker_status {
             self.picker_out = Some(web_time::Instant::now());
         }
-        self.picker = None;
+        let composer = self.picker.take().is_none() && !self.picker_status;
         self.picker_closed = web_time::Instant::now();
         // An import in progress still has a pack to hand its emojis to.
         if self.pack_import.is_none() {
@@ -6879,14 +6886,13 @@ impl VectorApp {
         } else {
             None
         };
-        window.focus(
-            &field
-                .unwrap_or_else(|| self.input.clone())
-                .read(cx)
-                .focus_handle(cx),
-            cx,
-        );
-        cx.notify();
+        let field = field.unwrap_or_else(|| self.input.clone()).read(cx).focus_handle(cx);
+        window.move_focus(Some(&field), cx);
+        if composer {
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        } else {
+            cx.notify();
+        }
     }
 
     fn react(&mut self, id: String, emoji: String, url: Option<String>, cx: &mut Context<Self>) {
@@ -8783,8 +8789,10 @@ impl VectorApp {
         let focused = self.timeline_focus.is_focused(window);
         if focused != self.timeline_focused {
             self.timeline_focused = focused;
-            self.timeline_ring = focused && window.last_input_was_keyboard();
-            crate::pane::notify(&self.panes.timeline, cx);
+            let ring = focused && window.last_input_was_keyboard();
+            if std::mem::replace(&mut self.timeline_ring, ring) || ring {
+                crate::pane::notify(&self.panes.timeline, cx);
+            }
         }
         // The chat on screen: Settings, the app hub, a profile or a new chat or Community drawn in
         // its place leave it as surely as opening another.
@@ -14082,7 +14090,7 @@ fn composer(
         .when(blur_out, |d| {
             d.on_mouse_down_out(move |_, window, cx| {
                 if typing.read(cx).focus_handle(cx).is_focused(window) {
-                    window.blur(cx);
+                    window.move_focus(None, cx);
                 }
             })
         })
@@ -14376,7 +14384,6 @@ fn send_or_mic(
     let icon: AnyElement = if at >= 0.35 {
         face(send).into_any_element()
     } else {
-        keep_turning(cx);
         let ease = |p: f32| 1. - (1. - p).powi(2);
         let (p, out) = if at < 0.15 {
             (ease(at / 0.15), true)
@@ -14467,22 +14474,17 @@ fn send_or_mic(
             }))
         })
         .child(div().when(pending, |d| d.opacity(0.)).child(icon))
+        .when(at < 0.35, |d| d.child(turning()))
 }
 
-/// Another frame of the chat pane while a composer button turns.
-fn keep_turning(cx: &mut Context<VectorApp>) {
-    let me = cx.entity().downgrade();
-    cx.defer(move |cx| {
-        me.update(cx, |app, cx| crate::pane::notify(&app.panes.chat, cx)).ok();
-    });
+/// Asks for another frame of what draws it, while a composer button turns.
+fn turning() -> impl IntoElement {
+    gpui::canvas(|_, window, _| window.request_slide_frame(), |_, _, _, _| {}).absolute().size_0()
 }
 
 /// `#chat-input-file`: the plus, turned to a cross while the panel is open.
 fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context<VectorApp>) -> impl IntoElement {
     let t = turned.map_or(1., |at| (at.elapsed().as_secs_f32() / 0.4).min(1.));
-    if t < 1. {
-        keep_turning(cx);
-    }
     // cubic-bezier(0.34, 1.56, 0.64, 1): an overshoot, eased back.
     let k = 1. - (1. - t).powi(3) + 0.35 * (std::f32::consts::PI * t).sin() * (1. - t);
     let turn = if open { k } else { 1. - k };
@@ -14504,6 +14506,7 @@ fn attach_button(open: bool, turned: Option<web_time::Instant>, cx: &mut Context
                 .text_color(c(ICON_MUTED))
                 .with_transformation(gpui::Transformation::rotate(gpui::radians(turn * std::f32::consts::FRAC_PI_4))),
         )
+        .when(t < 1., |d| d.child(turning()))
 }
 
 /// How long the attachment panel takes to sink away.
@@ -14660,7 +14663,7 @@ impl VectorApp {
         self.attach = None;
         self.mini = None;
         self.attach_dismissed = Some(web_time::Instant::now());
-        cx.notify();
+        crate::pane::notify_alone(&self.panes.chat, cx);
     }
 
     fn toggle_attach(&mut self, cx: &mut Context<Self>) {
@@ -14677,7 +14680,7 @@ impl VectorApp {
                 Some(web_time::Instant::now())
             }
         };
-        cx.notify();
+        crate::pane::notify_alone(&self.panes.chat, cx);
     }
 
     /// Pick a file for the open chat and preview it before it sends.
@@ -18906,7 +18909,7 @@ impl VectorApp {
         if before.0 || after != before {
             cx.notify();
         } else if send_before != self.send_shown {
-            crate::pane::notify(&self.panes.chat, cx);
+            crate::pane::notify_alone(&self.panes.chat, cx);
         }
     }
 

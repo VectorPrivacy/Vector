@@ -969,6 +969,8 @@ pub struct App {
     pub(crate) motion_notify: bool,
     /// The notify in flight asks for an animation frame: its view redraws, nothing it shows changed.
     pub(crate) frame_notify: bool,
+    /// It tells of what its view draws itself, not of the cached views inside it.
+    pub(crate) alone_notify: bool,
     pub(crate) pending_global_notifications: TypeIdHashSet,
     pub(crate) restart_path: Option<PathBuf>,
     pub(crate) restart_arguments: Vec<OsString>,
@@ -1079,6 +1081,7 @@ impl App {
                 pending_notifications: FxHashSet::default(),
                 motion_notify: false,
                 frame_notify: false,
+                alone_notify: false,
                 pending_global_notifications: Default::default(),
                 observers: SubscriberSet::new(),
                 tracked_entities: FxHashMap::default(),
@@ -3351,6 +3354,15 @@ impl App {
         let was = std::mem::replace(&mut self.motion_notify, true);
         self.notify(entity_id);
         self.motion_notify = was;
+    }
+
+    /// [`Self::notify`] for a change of what the view draws itself: the cached views inside it
+    /// reuse their drawing.
+    #[track_caller]
+    pub fn notify_alone(&mut self, entity_id: EntityId) {
+        let was = std::mem::replace(&mut self.alone_notify, true);
+        self.notify(entity_id);
+        self.alone_notify = was;
     }
 
     /// [`Self::notify`] for an animation frame a view asked for.

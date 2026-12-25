@@ -154,6 +154,8 @@ struct WindowInvalidatorInner {
     pub dirty_views: FxHashSet<EntityId>,
     /// The dirty views told their data changed, not only that they moved.
     pub data_views: FxHashSet<EntityId>,
+    /// The dirty views told of a change the cached views inside them have no part in.
+    pub alone_views: FxHashSet<EntityId>,
     /// The data views told so by something other than their own animation frame.
     pub changed_views: FxHashSet<EntityId>,
     pub update_count: usize,
@@ -189,6 +191,7 @@ impl WindowInvalidator {
                 draw_phase: DrawPhase::None,
                 dirty_views: FxHashSet::default(),
                 data_views: FxHashSet::default(),
+                alone_views: FxHashSet::default(),
                 changed_views: FxHashSet::default(),
                 update_count: 0,
                 #[cfg(feature = "profiler")]
@@ -202,7 +205,10 @@ impl WindowInvalidator {
         let mut inner = self.inner.borrow_mut();
         inner.update_count += 1;
         inner.dirty_views.insert(entity);
-        if !cx.motion_notify {
+        if cx.alone_notify {
+            inner.alone_views.insert(entity);
+            inner.changed_views.insert(entity);
+        } else if !cx.motion_notify {
             inner.data_views.insert(entity);
             if !cx.frame_notify {
                 inner.changed_views.insert(entity);
@@ -303,6 +309,10 @@ impl WindowInvalidator {
 
     pub fn take_data_views(&self) -> FxHashSet<EntityId> {
         mem::take(&mut self.inner.borrow_mut().data_views)
+    }
+
+    pub fn take_alone_views(&self) -> FxHashSet<EntityId> {
+        mem::take(&mut self.inner.borrow_mut().alone_views)
     }
 
     pub fn take_changed_views(&self) -> FxHashSet<EntityId> {
@@ -539,6 +549,27 @@ impl ArenaClearNeeded {
     }
 }
 
+/// What a drawing may read of the window itself: a change of one draws again only who read it.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Facts(u8);
+
+impl Facts {
+    pub(crate) const FOCUS: Self = Self(1);
+    pub(crate) const INSETS: Self = Self(2);
+    /// Whether the last input was a key, the mouse or a finger.
+    pub(crate) const MODALITY: Self = Self(4);
+    /// Read by what shows a tooltip.
+    pub(crate) const TOOLTIP: Self = Self(8);
+
+    pub(crate) fn and(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub(crate) fn meets(self, other: Self) -> bool {
+        self.0 & other.0 != 0
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct FocusMap {
     pub(crate) handles: SlotMap<FocusId, FocusRef>,
@@ -554,6 +585,7 @@ pub(crate) struct FocusRef {
 impl FocusId {
     /// Obtains whether the element associated with this handle is currently focused.
     pub fn is_focused(&self, window: &Window) -> bool {
+        window.reads(Facts::FOCUS);
         window.focus == Some(*self)
     }
 
@@ -872,10 +904,8 @@ impl HitboxId {
         if window.captured_hitbox == Some(self) {
             return true;
         }
-        if window.last_input_was_keyboard() {
-            return false;
-        }
-        self.hit_test(window)
+        // In this order, so only what the pointer is over depends on the kind of input.
+        self.hit_test(window) && !window.last_input_was_keyboard()
     }
 
     /// Checks if the hitbox with this ID is currently hovered, regardless of the last
@@ -1732,6 +1762,14 @@ pub struct Window {
     slid: Cell<u64>,
     /// Views that draw afresh this frame rather than reuse around the views inside them.
     pub(crate) unpunched: FxHashSet<EntityId>,
+    /// The views drawn for a change the cached views inside them have no part in.
+    alone: FxHashSet<EntityId>,
+    /// What each view read of the window when it was last drawn, and what was read since a keyed
+    /// subtree last asked.
+    fact_readers: RefCell<FxHashMap<EntityId, Facts>>,
+    pub(crate) facts_read: Cell<Facts>,
+    /// What changed of it since the last frame.
+    pub(crate) facts_changed: Facts,
     asked_by_element: bool,
     each_draw: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
     each_prepaint: Option<Box<dyn FnMut(&mut Window, &mut App)>>,
@@ -2638,7 +2676,7 @@ impl Window {
             let mut cx = cx.to_async();
             move |_| {
                 handle
-                    .update(&mut cx, |_, window, _| window.refresh())
+                    .update(&mut cx, |_, window, _| window.fact_changed(Facts::INSETS))
                     .with_context(|| {
                         format!("handling insets change for window {:?}", handle.window_id())
                     })
@@ -2753,9 +2791,11 @@ impl Window {
             let mut cx = cx.to_async();
             move |active| {
                 handle
-                    .update(&mut cx, |_, window, _| {
+                    .update(&mut cx, |_, window, cx| {
+                        // Only the cursor's shape depends on it: a pointer that leaves is
+                        // told of by its exit.
                         window.hovered.set(active);
-                        window.refresh();
+                        window.reset_cursor_style(cx);
                     })
                     .with_context(|| {
                         format!(
@@ -3007,6 +3047,10 @@ impl Window {
             view_last: Vec::new(),
             slid: Cell::new(0),
             unpunched: FxHashSet::default(),
+            alone: FxHashSet::default(),
+            fact_readers: RefCell::default(),
+            facts_read: Cell::default(),
+            facts_changed: Facts::default(),
             asked_by_element: false,
             each_draw: None,
             each_prepaint: None,
@@ -3367,6 +3411,50 @@ impl Window {
         }
     }
 
+    /// Notes that what is being drawn depends on `fact`.
+    pub(crate) fn reads(&self, fact: Facts) {
+        if let Some(view) = self.rendered_entity_stack.last() {
+            self.facts_read.set(self.facts_read.get().and(fact));
+            let mut readers = self.fact_readers.borrow_mut();
+            let read = readers.entry(*view).or_default();
+            *read = read.and(fact);
+        }
+    }
+
+    /// Has the next frame draw again the views that read `fact`, and in them only the keyed
+    /// subtrees that did.
+    #[track_caller]
+    pub(crate) fn fact_changed(&mut self, fact: Facts) {
+        if !self.cache_root || self.a11y.is_active() {
+            return self.refresh();
+        }
+        if self.invalidator.not_drawing() {
+            self.facts_changed = self.facts_changed.and(fact);
+            self.invalidator.set_dirty(true);
+        }
+    }
+
+    /// Marks who read what changed. Each reads it again as it draws.
+    fn rerender_fact_readers(&mut self) {
+        let changed = self.facts_changed;
+        if changed == Facts::default() || self.refreshing {
+            return;
+        }
+        let mut readers = Vec::new();
+        self.fact_readers.get_mut().retain(|view, read| {
+            let reads = read.meets(changed);
+            if reads {
+                readers.push(*view);
+            }
+            !reads
+        });
+        for view in readers {
+            if self.rendered_frame.dispatch_tree.has_view(view) {
+                self.rerender(view);
+            }
+        }
+    }
+
     /// Close this window.
     pub fn remove_window(&mut self) {
         self.removed = true;
@@ -3374,6 +3462,7 @@ impl Window {
 
     /// Obtain the currently focused [`FocusHandle`]. If no elements are focused, returns `None`.
     pub fn focused(&self, cx: &App) -> Option<FocusHandle> {
+        self.reads(Facts::FOCUS);
         self.focus
             .and_then(|id| FocusHandle::for_id(id, &cx.focus_handles))
     }
@@ -3391,31 +3480,41 @@ impl Window {
 
     /// Move focus to the element associated with the given [`FocusHandle`].
     pub fn focus(&mut self, handle: &FocusHandle, cx: &mut App) {
-        if !self.focus_enabled || self.focus == Some(handle.id) {
-            return;
+        if self.set_focus(Some(handle), cx) {
+            self.refresh();
         }
-
-        self.focus = Some(handle.id);
-        self.reveal_focus = None;
-        self.focus_generation = self.focus_generation.wrapping_add(1);
-        self.clear_pending_keystrokes(cx);
-
-        self.refresh();
     }
 
     /// Remove focus from all elements within this context's window.
     pub fn blur(&mut self, cx: &mut App) {
-        self.clear_pending_keystrokes(cx);
-
-        if !self.focus_enabled {
-            return;
-        }
-
-        if self.focus.is_some() {
-            self.focus_generation = self.focus_generation.wrapping_add(1);
-        }
-        self.focus = None;
+        self.set_focus(None, cx);
         self.refresh();
+    }
+
+    /// [`Self::focus`], or [`Self::blur`] for `None`, drawing again only what shows where the
+    /// focus is: for a caller that changed nothing else, or notified what it did.
+    #[track_caller]
+    pub fn move_focus(&mut self, to: Option<&FocusHandle>, cx: &mut App) {
+        if self.set_focus(to, cx) {
+            self.fact_changed(Facts::FOCUS);
+        }
+    }
+
+    fn set_focus(&mut self, to: Option<&FocusHandle>, cx: &mut App) -> bool {
+        let to = to.map(|handle| handle.id);
+        if to.is_none() {
+            self.clear_pending_keystrokes(cx);
+        }
+        if !self.focus_enabled || self.focus == to {
+            return false;
+        }
+        self.focus = to;
+        self.focus_generation = self.focus_generation.wrapping_add(1);
+        if to.is_some() {
+            self.reveal_focus = None;
+            self.clear_pending_keystrokes(cx);
+        }
+        true
     }
 
     /// Turns every clickable element with an id into a tab stop that only the keyboard focuses,
@@ -3937,6 +4036,7 @@ impl Window {
 
     /// Returns the regions of this window obscured by system UI and the keyboard.
     pub fn insets(&self) -> WindowInsets {
+        self.reads(Facts::INSETS);
         self.platform_window.insets()
     }
 
@@ -4063,7 +4163,7 @@ impl Window {
     /// Intersects the visual viewport with the full layout area inset by system
     /// safe areas and keyboard occlusion. Unknown overlays cannot be excluded.
     pub fn fully_visible_bounds(&self) -> Bounds<Pixels> {
-        let insets = self.platform_window.insets().effective();
+        let insets = self.insets().effective();
         let viewport = self.viewport_size();
         let left = insets.left.max(Pixels::ZERO).min(viewport.width);
         let top = insets.top.max(Pixels::ZERO).min(viewport.height);
@@ -4662,6 +4762,7 @@ impl Window {
     /// Returns true if the last input event was keyboard-based (key press, tab navigation, etc.)
     /// This is used for focus-visible styling to show focus indicators only for keyboard navigation.
     pub fn last_input_was_keyboard(&self) -> bool {
+        self.reads(Facts::MODALITY);
         self.last_input_modality == InputModality::Keyboard
     }
 
@@ -4728,6 +4829,7 @@ impl Window {
 
     /// Returns whether the last input event came from a touch screen.
     pub fn last_input_was_touch(&self) -> bool {
+        self.reads(Facts::MODALITY);
         self.last_input_modality == InputModality::Touch
     }
 
@@ -4769,6 +4871,7 @@ impl Window {
             self.refresh();
         }
         self.invalidate_entities();
+        self.rerender_fact_readers();
         cx.entities.clear_accessed();
         debug_assert!(self.rendered_entity_stack.is_empty());
         self.invalidator.set_dirty(false);
@@ -4891,10 +4994,12 @@ impl Window {
         self.refreshing = false;
         self.hard_refresh = false;
         self.forced_refresh = false;
+        self.facts_changed = Facts::default();
         self.data_dirty.clear();
         self.changed.clear();
         self.notified.clear();
         self.unpunched.clear();
+        self.alone.clear();
         self.invalidator.set_phase(DrawPhase::None);
         // Focus listeners may move focus (e.g. a dock forwarding focus to its active
         // panel). `Window::focus` suppresses `refresh` while a draw is in progress, so
@@ -4946,12 +5051,20 @@ impl Window {
         let mut views = self.invalidator.take_views();
         self.data_dirty.extend(self.invalidator.take_data_views());
         self.changed.extend(self.invalidator.take_changed_views());
+        self.alone = self.invalidator.take_alone_views();
+        self.alone.retain(|view| !self.data_dirty.contains(view));
         let root = self.root.as_ref().map(|r| r.entity_id());
         for entity in views.drain() {
             // A cached root that only moved or asked for a frame renders again around the
             // views inside it, which nothing told of a change.
             if self.cache_root && Some(entity) == root && !self.changed.contains(&entity) {
                 self.unpunched.insert(entity);
+            } else if Some(entity) != root
+                && self.alone.contains(&entity)
+                && self.rendered_frame.dispatch_tree.has_view(entity)
+            {
+                self.rerender(entity);
+                continue;
             } else if Some(entity) == root || !self.rendered_frame.dispatch_tree.has_view(entity) {
                 // Cached views learn of change only through their own notify, so a change to the
                 // root or to a model they may read redraws them all, as an uncached tree would.
@@ -5882,6 +5995,7 @@ impl Window {
                 .rendered_entity_stack
                 .iter()
                 .any(|view| self.data_dirty.contains(view) && !(pure && Some(*view) == root))
+            && !self.rendered_entity_stack.last().is_some_and(|view| self.alone.contains(view))
     }
 
     /// Draws the view being drawn again at `due`, when a keyed subtree in it goes out of date.
@@ -8927,7 +9041,7 @@ impl Window {
             _ => self.last_input_modality,
         };
         if self.last_input_modality != old_modality {
-            self.refresh();
+            self.fact_changed(Facts::MODALITY);
         }
 
         // Handlers may set this to false by calling `stop_propagation`.

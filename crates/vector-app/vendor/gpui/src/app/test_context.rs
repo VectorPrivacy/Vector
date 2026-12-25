@@ -1071,6 +1071,12 @@ impl VisualTestContext {
         self.background_executor.run_until_parked();
     }
 
+    /// Simulates system UI or the keyboard covering other parts of the window.
+    pub fn simulate_insets(&mut self, insets: crate::WindowInsets) {
+        self.test_window(self.window).simulate_insets_change(insets);
+        self.background_executor.run_until_parked();
+    }
+
     /// Simulates the user blurring the window.
     pub fn deactivate_window(&mut self) {
         if Some(self.window) == self.test_platform.active_window() {

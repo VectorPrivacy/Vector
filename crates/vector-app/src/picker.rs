@@ -525,7 +525,7 @@ impl EmojiPicker {
         self.search.update(cx, |s, cx| s.clear(window, cx));
         self.query.clear();
         self.rebuild_top();
-        window.focus(&self.search.read(cx).focus_handle(cx), cx);
+        window.move_focus(Some(&self.search.read(cx).focus_handle(cx)), cx);
         cx.notify();
     }
 

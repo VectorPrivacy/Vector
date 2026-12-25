@@ -246,7 +246,6 @@ impl VectorApp {
         let Slim { rail_pull, rail_p, .. } = &mut self.slim;
         let p = rail_p.value();
         let grabs = x < RAIL_W * p || (p < 1. && x < 20.) || tab;
-        let was = rail_pull.pulling();
         match rail_pull.feed(e, |_| grabs.then(|| (rail_p.stop(), RAIL_W))) {
             Some(Step::Move(v)) => self.slim.rail_p.set(v),
             Some(Step::End(open)) if open != self.slim.rail => self.slim_set_rail(open, cx),
@@ -254,11 +253,12 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        let moves = was && self.slim.rail_pull.pulling();
-        if moves && self.slim_on_list() {
+        // The panes only shift, and reuse their drawing: a pull that starts or lets go changes
+        // no more of them than one under way.
+        if self.slim_on_list() {
             window.rerender_soon(self.panes.drawer.entity_id());
         }
-        Self::pulled(moves, window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The drawer's pull: out from the channel, back from the drawer or its shade, either way
@@ -279,21 +279,26 @@ impl VectorApp {
         if !was && self.slim.drawer_pull.pulling() {
             // What floats over the conversation goes as the drawer starts over it, and the
             // keyboard belongs to the conversation going under.
-            window.blur(cx);
-            self.menu = None;
-            self.picker = None;
-            self.attach = None;
+            window.move_focus(None, cx);
+            let floated = self.menu.take().is_some() | self.picker.take().is_some() | self.attach.take().is_some();
+            if floated {
+                cx.notify();
+            }
         }
         match step {
             Some(Step::Move(v)) => self.slim.drawer_p.set(v),
             Some(Step::End(open)) => {
                 self.slim.drawer = open;
                 self.slim.drawer_p.go(if open { 1. } else { 0. });
+                // Its toolbar goes before the list covers it.
+                if open && self.hovered.is_some() {
+                    cx.notify();
+                }
             }
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.drawer_pull.pulling(), window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The details slide away to the right, then close.
@@ -309,7 +314,6 @@ impl VectorApp {
         let width = f32::from(window.viewport_size().width);
         let e = &*pull::logical(e, window);
         let Slim { sheet_pull, sheet_p, .. } = &mut self.slim;
-        let was = sheet_pull.pulling();
         match sheet_pull.feed(e, |dx| pull::takes(sheet_p, dx).then(|| (sheet_p.stop(), width))) {
             Some(Step::Move(v)) => self.slim.sheet_p.set(v),
             Some(Step::End(gone)) => {
@@ -319,13 +323,7 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.sheet_pull.pulling(), window, cx);
-    }
-
-    /// A pull under way (`moves`) only shifts the panes, which reuse their drawing; one that
-    /// starts or lets go changes what they show.
-    fn pulled(moves: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if moves { window.rerender_soon(cx.entity_id()) } else { cx.notify() }
+        window.rerender_soon(cx.entity_id());
     }
 
     /// Whether the resting list is on screen, drawn by the drawer's pane.
