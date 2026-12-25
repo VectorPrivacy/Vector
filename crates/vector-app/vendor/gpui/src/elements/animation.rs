@@ -336,7 +336,7 @@ impl<E: IntoElement + 'static> Element for SpringAnimationElement<E> {
             let mut element = animator(element, state.spring.position).into_any_element();
 
             if !done {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
 
             ((element.request_layout(window, cx), element), state)

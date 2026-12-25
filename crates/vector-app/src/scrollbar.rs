@@ -152,7 +152,7 @@ pub fn render(bar: &Bar, window: &mut Window, on: OnEv) -> AnyElement {
     } else if (y - shown).abs() >= 0.25 {
         let dt = bar.last_frame.get().map_or(16., |t| (now - t).as_secs_f32() * 1000.).min(64.);
         shown += (y - shown) * (1. - (-dt / FOLLOW_MS).exp());
-        window.request_animation_frame();
+        window.request_slide_frame();
     } else {
         shown = y;
     }

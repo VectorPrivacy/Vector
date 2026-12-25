@@ -4660,6 +4660,7 @@ impl Window {
     fn quiet_pointer(&mut self, cx: &mut App) {
         /// Asked again this often, so a pointer that wanders there still counts as input.
         const HOLDS: Duration = Duration::from_secs(30);
+        const LOOKS: Duration = Duration::from_secs(1);
         let Some(area) = self.quiet_area() else { return };
         let zoom = ui_zoom();
         if !self.platform_window.still_pointer(Some(area.map(|v| v * zoom))) {
@@ -4667,9 +4668,20 @@ impl Window {
             return;
         }
         let handle = self.handle;
-        let timer = cx.background_executor().timer(HOLDS);
+        let mut was = self.mouse_position();
         let ends = cx.spawn(async move |cx| {
-            timer.await;
+            // Looked at now and then: a platform that fails to say the pointer left is found out,
+            // and one that rests is heard again, so nothing runs for it.
+            for _ in 0..HOLDS.as_secs() {
+                cx.background_executor().timer(LOOKS).await;
+                let stays = handle.update(cx, |_, window, _| {
+                    let now = window.mouse_position();
+                    now != std::mem::replace(&mut was, now) && area.contains(&now)
+                });
+                if !matches!(stays, Ok(true)) {
+                    break;
+                }
+            }
             handle.update(cx, |_, window, cx| window.hear_pointer(cx)).ok();
         });
         self.quiet = Some((area, ends));
@@ -4690,6 +4702,7 @@ impl Window {
         let Some((area, _)) = self.quiet.take() else { return };
         if !area.contains(&self.mouse_position) {
             let (position, modifiers) = (self.mouse_position, self.modifiers);
+            self.hover_settled = false;
             self.defer(cx, move |window, cx| {
                 // Unless a move there was heard meanwhile.
                 if window.mouse_position == position && !window.hover_settled {
@@ -7699,6 +7712,53 @@ impl Window {
                 });
             }
         }
+        Ok(())
+    }
+
+    /// Puts the glyphs of a line of text in the atlas, at every subpixel offset, ahead of the
+    /// frame that first shows them.
+    pub fn warm_glyphs(&mut self, text: SharedString, font_size: Pixels, run: &crate::TextRun) -> Result<()> {
+        let line = self.text_system().shape_line(text, font_size, std::slice::from_ref(run), None);
+        let dilation = self.text_system().glyph_dilation_for_color(run.color);
+        for shaped in &line.runs {
+            let subpixel_rendering = self.should_use_subpixel_rendering(shaped.font_id, font_size);
+            for glyph in shaped.glyphs.iter().filter(|glyph| !glyph.is_emoji) {
+                for x in 0..SUBPIXEL_VARIANTS_X {
+                    let params = RenderGlyphParams {
+                        font_id: shaped.font_id,
+                        glyph_id: glyph.id,
+                        font_size,
+                        subpixel_variant: Point::new(x, 0),
+                        scale_factor: self.scale_factor(),
+                        is_emoji: false,
+                        subpixel_rendering,
+                        dilation,
+                    };
+                    if self.text_system().raster_bounds(&params)?.is_zero() {
+                        continue;
+                    }
+                    self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+                        let (size, bytes) = self.text_system().rasterize_glyph(&params)?;
+                        Ok(Some((size, Cow::Owned(bytes))))
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts an icon in the atlas at `size`, ahead of the frame that first shows it.
+    pub fn warm_svg(&mut self, path: SharedString, size: Size<Pixels>, cx: &App) -> Result<()> {
+        let scale_factor = self.scale_factor();
+        let params = RenderSvgParams {
+            path,
+            size: size.map(|side| {
+                DevicePixels::from((round_to_device_pixel(side.0, scale_factor) * SMOOTH_SVG_SCALE_FACTOR).ceil() as i32)
+            }),
+        };
+        self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+            Ok(cx.svg_renderer.render_alpha_mask(&params, None)?.map(|(size, bytes)| (size, Cow::Owned(bytes))))
+        })?;
         Ok(())
     }
 

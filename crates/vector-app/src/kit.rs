@@ -1612,7 +1612,7 @@ pub fn pump() -> impl IntoElement {
     gpui::canvas(
         |_, window, _| {
             if easing() {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
         },
         |_, _, _, _| {},
@@ -1636,8 +1636,10 @@ pub fn pump_all() -> impl IntoElement {
     .size_0()
 }
 
-/// Something built now is still moving: the view drawing it asks for another frame.
+/// Something built now is still moving: the view drawing it asks for another frame, and a keyed
+/// row holding it draws afresh in that one.
 pub fn keep_moving() {
+    gpui::keyed_volatile();
     let view = gpui::drawing_view();
     EASING.with_borrow_mut(|all| {
         if !all.contains(&view) {
@@ -1664,7 +1666,7 @@ pub fn easing() -> bool {
 pub fn easing_elsewhere(window: &mut gpui::Window) {
     for view in EASING.take() {
         match view {
-            Some(view) => window.request_animation_frame_for(view),
+            Some(view) => window.request_rerender_frame(view),
             None => window.request_refresh_frame(),
         }
     }

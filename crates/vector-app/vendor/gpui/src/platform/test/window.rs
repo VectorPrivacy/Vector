@@ -41,7 +41,7 @@ pub(crate) struct TestWindowState {
     visual_viewport: Option<Bounds<Pixels>>,
     visual_viewport_callback: Option<Box<dyn FnMut()>>,
     insets: WindowInsets,
-    pointer: Point<Pixels>,
+    pub(crate) pointer: Point<Pixels>,
     still_pointer: Option<Bounds<Pixels>>,
     insets_callback: Option<Box<dyn FnMut(WindowInsets)>>,
     virtual_keyboard_requests: usize,

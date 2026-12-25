@@ -4009,7 +4009,7 @@ impl Interactivity {
         match fades {
             // The frame a hover flips, its fade still stands at the old end: blended too.
             Some((g, h)) if g != f32::from(u8::from(group_on)) || h != f32::from(u8::from(hover_on)) => {
-                window.request_animation_frame();
+                window.request_slide_frame();
                 let row = |hover: bool| blend_style(&refine(&style, false, hover), &refine(&style, true, hover), g, group_on);
                 style = blend_style(&row(false), &row(true), h, hover_on);
             }

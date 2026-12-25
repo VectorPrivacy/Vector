@@ -4158,11 +4158,18 @@ impl VectorApp {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
                 this.unread_running = false;
-                if let Some(counts) = counts
-                    && this.store.borrow().unread.as_ref() != Some(&counts)
-                {
-                    this.store.borrow_mut().unread = Some(counts);
-                    cx.notify();
+                if let Some(counts) = counts {
+                    let was = this.store.borrow_mut().unread.replace(counts.clone());
+                    match was {
+                        Some(was) => {
+                            let moved = was.keys().chain(counts.keys()).filter(|id| was.get(*id) != counts.get(*id));
+                            let moved: std::collections::HashSet<&str> = moved.map(String::as_str).collect();
+                            if !moved.is_empty() {
+                                this.notify_list_rows(moved, cx);
+                            }
+                        }
+                        None => cx.notify(),
+                    }
                 }
                 if std::mem::take(&mut this.unread_again) {
                     this.refresh_unread(cx);
@@ -4187,7 +4194,7 @@ impl VectorApp {
         if self.open.as_deref() == Some(chat) {
             crate::pane::notify(&self.panes.overlay, cx);
         }
-        self.notify_side(cx);
+        self.notify_list_rows([chat], cx);
     }
 
     fn on_event(&mut self, ev: UiEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -4259,6 +4266,7 @@ impl VectorApp {
                 self.prefetch_rosters(cx);
                 self.prefetch_mini_grid(cx);
                 self.reload_invites(cx);
+                self.warm_chat(window, cx);
             }
             UiEvent::Core(name, payload) => self.on_core_event(&name, payload, window, cx),
         }
@@ -4336,8 +4344,17 @@ impl VectorApp {
 
     /// A chat is open with nothing over it or in its place.
     fn just_a_chat(&self) -> bool {
-        self.open.is_some()
-            && self.settings.is_none()
+        self.open.is_some() && self.bare()
+    }
+
+    /// The phone's list is on screen in its own pane, with nothing over it or in its place.
+    fn just_the_list(&self) -> bool {
+        self.slim_on_list() && self.open.is_none() && !(self.slim.drawer && self.community.is_some()) && self.search.is_none() && self.bare()
+    }
+
+    /// No page, picture or menu over the chat and the list, or in their place.
+    fn bare(&self) -> bool {
+        self.settings.is_none()
             && self.nexus.is_none()
             && self.hub.is_none()
             && self.profile.is_none()
@@ -4356,10 +4373,35 @@ impl VectorApp {
         if self.list_covered() {
             return;
         }
-        if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
+        if self.just_the_list() {
+            crate::pane::notify(&self.panes.drawer, cx);
+            crate::pane::notify(&self.panes.side, cx);
+        } else if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             cx.notify();
         } else {
             crate::pane::notify(&self.panes.side, cx);
+            crate::pane::notify_keyed(&self.panes.rail, cx);
+        }
+    }
+
+    /// [`Self::notify_side`] for a change to these chats' rows alone: the others replay.
+    fn notify_list_rows<'a>(&mut self, chats: impl IntoIterator<Item = &'a str>, cx: &mut Context<Self>) {
+        {
+            let mut store = self.store.borrow_mut();
+            for chat in chats {
+                store.row_changed(chat);
+            }
+        }
+        if self.list_covered() {
+            return;
+        }
+        if self.just_the_list() {
+            crate::pane::notify_keyed(&self.panes.drawer, cx);
+            crate::pane::notify_keyed(&self.panes.side, cx);
+        } else if self.is_slim || self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
+            cx.notify();
+        } else {
+            crate::pane::notify_keyed(&self.panes.side, cx);
             crate::pane::notify_keyed(&self.panes.rail, cx);
         }
     }
@@ -4377,13 +4419,30 @@ impl VectorApp {
         self.scoped = true;
     }
 
+    /// One message of the open chat, which came last or changed where it is: its own row and
+    /// those that quote it, what the chat draws round its messages, and its row in the list.
+    fn notify_message(&mut self, chat: &str, id: &str, cx: &mut Context<Self>) {
+        {
+            let (store, mut media) = (self.store.borrow(), self.media.borrow_mut());
+            media.touch(id);
+            for quoting in store.chat(chat).into_iter().flat_map(|c| &c.messages).filter(|m| m.replied_to == id) {
+                media.touch(&quoting.id);
+            }
+        }
+        crate::pane::notify_alone(&self.panes.chat, cx);
+        crate::pane::notify_keyed(&self.panes.timeline, cx);
+        crate::pane::notify(&self.panes.overlay, cx);
+        self.notify_list_rows([chat], cx);
+        self.scoped = true;
+    }
+
     /// Redraw the side pane, plus the open chat's when `chat` is it.
     fn notify_chat(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.open.as_deref() == Some(chat) {
             crate::pane::notify(&self.panes.chat, cx);
             crate::pane::notify(&self.panes.timeline, cx);
         }
-        self.notify_side(cx);
+        self.notify_list_rows([chat], cx);
         self.scoped = true;
     }
 
@@ -4538,7 +4597,7 @@ impl VectorApp {
                     }
                     self.reload_communities(cx);
                 }
-                cx.notify();
+                self.notify_chat(chat, cx);
             }
             "presence_update" => {
                 let Some(npub) = payload.get("npub").and_then(Value::as_str) else { return };
@@ -4567,8 +4626,8 @@ impl VectorApp {
                     if self.open.as_deref() == Some(npub) {
                         crate::pane::notify_alone(&self.panes.chat, cx);
                     }
-                    self.notify_side(cx);
-                    self.scoped = self.just_a_chat() && self.store.borrow().my_npub != npub;
+                    self.notify_list_rows([npub], cx);
+                    self.scoped = (self.just_a_chat() || self.just_the_list()) && self.store.borrow().my_npub != npub;
                 } else {
                     self.scoped = true;
                 }
@@ -5106,6 +5165,12 @@ impl VectorApp {
                     && self.just_a_chat()
                     && self.store.borrow().chat(&chat_id).and_then(|c| c.messages.iter().rfind(|m| m.id == changed)).is_some_and(|m| only_files_differ(m, &msg));
                 let threaded = msg.title.is_some() || msg.thread.is_some();
+                let place = |app: &Self, id: &str| {
+                    let store = app.store.borrow();
+                    let messages = &store.chat(&chat_id)?.messages;
+                    Some((messages.iter().rposition(|m| m.id == id)?, messages.len()))
+                };
+                let was = place(self, payload.get("old_id").and_then(Value::as_str).unwrap_or(&changed));
                 let arrives = name == "message_new"
                     && !msg.mine
                     && self.open.as_deref() == Some(chat_id.as_str())
@@ -5146,8 +5211,15 @@ impl VectorApp {
                     self.refresh_rows_at(&changed, true);
                     self.check_reactors(cx);
                 }
+                // The other messages keep their places, and with them their drawings.
+                let alone = !threaded
+                    && self.open.as_deref() == Some(chat_id.as_str())
+                    && self.just_a_chat()
+                    && place(self, &changed).is_some_and(|(ix, len)| was.map_or(ix + 1 == len, |was| was == (ix, len)));
                 if files_only {
                     self.notify_transfer(&changed, cx);
+                } else if alone {
+                    self.notify_message(&chat_id, &changed, cx);
                 } else if known {
                     self.notify_chat(&chat_id, cx);
                 }
@@ -5254,7 +5326,9 @@ impl VectorApp {
                     // Reading ends a Mark as Unread, as the backend's marker does.
                     chat.unread_from.clear();
                 }
-                self.notify_chat(&chat_id, cx);
+                // The run drawn in the chat is where it stood when it was opened.
+                self.notify_list_rows([chat_id.as_str()], cx);
+                self.scoped = true;
             }
             "attachment_download_progress" => {
                 let Some(id) = payload.get("id").and_then(Value::as_str) else {
@@ -5850,6 +5924,47 @@ impl VectorApp {
         })
     }
 
+    /// Draws the letters and icons any chat shows into the atlas while the app rests after a
+    /// boot, a few at a time, so the first chat opened has only its own left to draw.
+    fn warm_chat(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        const SETTLE: std::time::Duration = std::time::Duration::from_millis(1200);
+        const BETWEEN: std::time::Duration = std::time::Duration::from_millis(40);
+        /// Most used first: a chat opened early finds those.
+        const LETTERS: [&str; 7] = ["etaoins", "hrdlumw", "cgfypbv", "kIxjqz.", ",'?!TSA", "WHMYBCD", "0123456"]; // i18n-exempt: glyphs
+        const ICONS: [(&str, f32); 6] = [
+            ("icons/chevron-double-left.svg", 30.),
+            ("ui/call.svg", 22.),
+            ("ui/menu-dots.svg", 28.),
+            ("icons/plus.svg", 23.),
+            ("icons/smile-face.svg", 23.),
+            ("icons/mic-on.svg", 23.),
+        ];
+        cx.spawn_in(window, async move |_, cx| {
+            cx.background_executor().timer(SETTLE).await;
+            for (icon, side) in ICONS {
+                cx.update(|window, cx| window.warm_svg(icon.into(), gpui::size(px(side), px(side)), cx)).ok()?.ok();
+                cx.background_executor().timer(BETWEEN).await;
+            }
+            let body = crate::scale::chat_px(crate::timeline::TEXT_SIZE);
+            for (weight, size) in [(FontWeight::NORMAL, body), (FontWeight::BOLD, body), (FontWeight::BOLD, px(18.72))] {
+                for letters in LETTERS {
+                    let run = gpui::TextRun {
+                        len: letters.len(),
+                        font: gpui::Font { weight, ..gpui::font(RUBIK) },
+                        color: c(TEXT),
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    cx.update(|window, _| window.warm_glyphs(letters.into(), size, &run)).ok()?.ok();
+                    cx.background_executor().timer(BETWEEN).await;
+                }
+            }
+            Some(())
+        })
+        .detach();
+    }
+
     /// Reads chat `id`'s page while the press that may open it is still down.
     pub(crate) fn chat_pressed(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         /// A finger that is about to scroll has mostly moved by now.
@@ -6401,13 +6516,14 @@ impl VectorApp {
                 let can = self.message(&id).is_some_and(|m| !(m.mine && (m.pending || m.failed)));
                 let Some(swipe) = self.reply_swipe.as_mut() else { return };
                 if swipe.release(let_go, can) {
-                    self.on_act(id, timeline::Act::Reply, window, cx);
+                    self.on_act(id.clone(), timeline::Act::Reply, window, cx);
                 }
             }
             None => return,
         }
         cx.stop_propagation();
-        crate::pane::notify(&self.panes.timeline, cx);
+        self.media.borrow_mut().touch(&id);
+        crate::pane::notify_keyed(&self.panes.timeline, cx);
     }
 
     /// Touch has no hover, so a dissolving message's countdown is on show: redraw it when it next reads differently.
@@ -7436,7 +7552,8 @@ impl VectorApp {
     fn clip_wake(&self, due: std::time::Duration, window: &mut Window, cx: &mut Context<Self>) {
         if due <= std::time::Duration::from_millis(6) {
             window.request_slide_frame();
-            window.request_animation_frame_for(self.panes.timeline.entity_id());
+            // Rows with a clip under way draw afresh each time.
+            window.request_rerender_frame(self.panes.timeline.entity_id());
             window.request_animation_frame_for(self.panes.forum.entity_id());
             return;
         }
@@ -9028,15 +9145,9 @@ impl VectorApp {
         for old in self.retired_frames.drain(..) {
             let _ = window.drop_image(old);
         }
-        {
-            let store = self.store.borrow();
-            if let Some(due) = store.typing_due() {
-                gpui::wake_window_in(window, cx, due);
-            }
-            // Wide rows ask for this themselves, only while one is on screen.
-            if self.is_slim && (self.open.is_none() || self.slim.drawer) && store.anyone_typing() {
-                gpui::wake_window_in(window, cx, BREATH);
-            }
+        // The list's rows and the open chat's strip each redraw themselves; a search's rows don't.
+        if self.search.is_some() && self.store.borrow().anyone_typing() {
+            gpui::wake_window_in(window, cx, BREATH);
         }
         self.revoke_outlived_archives();
         if self.nexus.as_ref().is_some_and(|n| n.animating()) {
@@ -11240,7 +11351,7 @@ fn chat_list(
                         // Its "2m"-style time ages with the clock, which notifies nothing.
                         let minute = data::ago_key(st.now_ms(), chat.messages.last().map_or(0, |m| m.at));
                         // Opening a chat moves the open-row bar, which a replay would leave behind.
-                        let key = minute ^ u64::from(open.as_deref() == Some(chat.id.as_str())) << 63;
+                        let key = minute ^ u64::from(open.as_deref() == Some(chat.id.as_str())) << 63 ^ st.row_changes(&chat.id) << 40;
                         drop(st);
                         let (store, open, view, pin_keys) = (store.clone(), open.clone(), view.clone(), pin_keys.clone());
                         // A row redraws when the list's data changes; a scroll only moves its last drawing.
@@ -12622,6 +12733,10 @@ impl VectorApp {
                     .as_ref()
                     .filter(|j| j.chat == id && listed && app.row_of(&j.anchor).is_none())
                     .map(|j| unread_jump_pill(j, cx));
+                // Typing that is not renewed ends without an event.
+                if let Some(left) = store.typing_left(&id) {
+                    gpui::wake_window_in(window, cx, left);
+                }
                 div()
                     .size_full()
                     .relative()
@@ -13103,8 +13218,9 @@ impl VectorApp {
             if !found {
                 return div().into_any_element();
             }
+            // Each moves one row, which draws itself afresh: a slide frame lets the rest replay.
             if jumped_here {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
             let unfolded_at = unfolded.as_ref().filter(|(_, ids)| match rows.get(i) {
                 Some(Row::Message { .. }) => row_ids.get(i).is_some_and(|id| ids.contains(id)),
@@ -13139,7 +13255,7 @@ impl VectorApp {
             // `SlideIn`: over 0.75 s from 100px left, growing from its bottom-left corner.
             let el = match (&arrived, arrived_row) {
                 (Some((_, at)), Some(true)) => {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                     let t = kit::bezier(0.46, 0.03, 0.52, 0.96)((at.elapsed().as_secs_f32() / 0.75).min(1.));
                     let grown = gpui::zoom(el).origin(0., 1.).scale(t).opacity(t);
                     div().w_full().relative().left(px(-100. * (1. - t))).child(grown).into_any_element()
@@ -13149,7 +13265,7 @@ impl VectorApp {
             // Unfolded rows settle in from just above; the fold itself lays out at once.
             let el = match unfolded_at {
                 Some(at) => {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                     let t = kit::bezier(0.2, 0.8, 0.2, 1.)((at.elapsed().as_secs_f32() / UNFOLD_SECS).min(1.));
                     div().w_full().relative().top(px(-8. * (1. - t))).opacity(t).child(el).into_any_element()
                 }
@@ -26409,6 +26525,11 @@ impl VectorApp {
         if opened {
             self.settings = None;
         }
+    }
+
+    #[cfg(feature = "devctl")]
+    pub(crate) fn dev_event(&mut self, name: &str, payload: Value, window: &mut Window, cx: &mut Context<Self>) {
+        self.on_event(UiEvent::Core(name.into(), payload), window, cx);
     }
 
     pub(crate) fn dev_open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
