@@ -74,3 +74,19 @@ adb shell am force-stop $pkg
 pull c 'v0.6 second launch'
 cp "$(find pulled-c -name vector.log | head -1)" out/vector.log
 cat serve.log | tail -20
+
+# Second start: a profile 0.6.0-7 upgraded and sealed, then the new APK over it.
+echo "== from 0.6.0-7"
+adb uninstall $pkg
+adb install -g p7.apk
+launch; sleep 20; adb shell am force-stop $pkg
+uid=$(adb shell stat -c %u /data/data/$pkg | tr -d '\r')
+adb push fx/. "$data/" >/dev/null
+adb shell "chown -R $uid:$uid /data/data/$pkg && restorecon -R /data/data/$pkg"
+run() { adb logcat -c; launch; sleep 45; shot "$1"; echo "RUNNING[$2] pid=$(adb shell pidof $pkg | tr -d '\r')"; adb logcat -d > "out/$1.logcat"; adb shell am force-stop $pkg; pull "$1" "$2"; }
+run p7-1 '0.6.0-7 data'
+adb install -r -g new.apk
+run p7-2 '0.6.0-7 to new'
+run p7-3 'new second launch'
+grep -hE 'FATAL EXCEPTION|Fatal signal|panicked' out/*.logcat out/logcat.txt | head
+python3 -c "import sys; sys.path.insert(0, '$here'); import lib; lib.boot_log('pulled-p7-3')"

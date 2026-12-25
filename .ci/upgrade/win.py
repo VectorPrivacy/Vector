@@ -108,4 +108,44 @@ print(open('serve.log').read()[-3000:])
 logs = glob.glob(os.path.join(appdata, '**', 'vector.log'), recursive=True)
 if logs:
     shutil.copy(logs[0], 'out/vector.log')
+
+def digest_exe():
+    import hashlib
+    return hashlib.sha256(open(exe(), 'rb').read()).hexdigest()[:12]
+
+def silent(pattern):
+    f = os.path.abspath(glob.glob(pattern)[0])
+    if kind == 'msi':
+        RUN('msiexec', '/i', f, '/qn', '/norestart')
+    else:
+        RUN(f, '/S')
+    time.sleep(10)
+
+def remove():
+    kill()
+    subprocess.run(['powershell', '-c', "Get-Package Vector -ErrorAction SilentlyContinue | Uninstall-Package -Force"])
+    path = os.path.join(os.environ['LOCALAPPDATA'], 'Vector')
+    if os.path.exists(os.path.join(path, 'uninstall.exe')):
+        RUN(os.path.join(path, 'uninstall.exe'), '/S')
+        time.sleep(15)
+    shutil.rmtree(path, ignore_errors=True)
+
+suffix = '*.msi' if kind == 'msi' else '*setup.exe'
+def install_p7():
+    remove()
+    silent('p7/' + suffix)
+    print('0.6.0-7 binary', digest_exe())
+
+def install_new():
+    was = digest_exe()
+    silent('v06/' + suffix)
+    # Both builds carry one version number, which an installer may take for already installed.
+    if digest_exe() == was:
+        print('same version not replaced in place; removing first')
+        remove()
+        silent('v06/' + suffix)
+    print('new binary', digest_exe(), 'was', was)
+
+alive = lambda: 'Vector.exe' in subprocess.run(['tasklist', '/FI', 'IMAGENAME eq Vector.exe'], capture_output=True, text=True).stdout
+lib.from_preview7(appdata, install_p7, install_new, lambda: launch(exe(), cdp=False), kill, alive, shot)
 server.kill()

@@ -1,5 +1,5 @@
 # Shared by the upgrade checks: a test-signed preview channel, a stand-in github.com, data digests.
-import datetime, glob, hashlib, http.server, json, os, shutil, sqlite3, ssl, subprocess, sys, functools
+import datetime, glob, hashlib, http.server, json, os, shutil, sqlite3, ssl, subprocess, sys, tarfile, time, functools
 
 RUN = lambda *a, **k: subprocess.run(a, check=True, **k)
 
@@ -73,7 +73,8 @@ def state(root, label):
         h = hashlib.sha256()
         for r in c.execute("select id,content,created_at,chat_id from events where id not like 'timer-%' "
                            "and id not like 'pins-mod-%' and not(kind=30078 and length(id)=64) order by id"):
-            h.update(repr(r).encode())
+            # Schema 138 keeps ids and sealed text as bytes: compare the text they stand for.
+            h.update(repr(tuple(v.hex() if isinstance(v, bytes) else v for v in r)).encode())
         st = dict(c.execute("select key,substr(value,1,60) from settings where key in "
                             "('security_type','encryption_enabled','device_protect_failed','last_app_version')"))
         print(f'STATE[{label}]', os.path.basename(os.path.dirname(db))[:12], 'schema',
@@ -81,6 +82,29 @@ def state(root, label):
               'chats', q('select count(*) from chats')[0], 'digest', h.hexdigest()[:10], st,
               q('pragma quick_check')[0], flush=True)
         c.close()
+
+def boot_log(root):
+    """What the launches so far logged: how each started, what loaded, and anything that panicked."""
+    for log in glob.glob(os.path.join(root, '**', 'vector.log'), recursive=True):
+        for line in open(log, errors='replace'):
+            if any(w in line for w in ('[Boot] Vector', 'loaded ', 'could not read', 'panicked', 'Device protection', '[db]')):
+                print('LOG', line.strip()[:200], flush=True)
+
+def from_preview7(appdata, install_old, install_new, launch, kill, alive, shot):
+    """A profile 0.6.0-7 has already upgraded and sealed, then the new build over it."""
+    shutil.rmtree(appdata, ignore_errors=True)
+    os.makedirs(appdata, exist_ok=True)
+    tarfile.open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fixture.tar.gz')).extractall(appdata)
+    for step, install, label in ((1, install_old, '0.6.0-7 data'), (2, install_new, '0.6.0-7 to new'), (3, None, 'new second launch')):
+        if install:
+            install()
+        launch()
+        time.sleep(45)
+        shot(f'p7-{step}')
+        print(f'RUNNING[{label}]', alive(), flush=True)
+        kill()
+        state(appdata, label)
+    boot_log(appdata)
 
 if __name__ == '__main__':
     if sys.argv[1] == 'serve':

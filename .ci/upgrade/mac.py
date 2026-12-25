@@ -24,7 +24,7 @@ def version():
 
 def install():
     subprocess.run(['rm', '-rf', app])
-    RUN('tar', '-xzf', 'v052/Vector_aarch64.app.tar.gz', '-C', '/Applications')
+    RUN('tar', '-xzf', glob.glob('v052/*.app.tar.gz')[0], '-C', '/Applications')
 
 def binary():
     return glob.glob(f'{app}/Contents/MacOS/*')[0]
@@ -103,8 +103,16 @@ time.sleep(30)
 shot('6-went-back')
 kill()
 lib.state(appdata, 'after going back')
+lib.boot_log(appdata)
 print(open('serve.log').read()[-3000:])
 for log in glob.glob(f'{appdata}/**/vector.log', recursive=True)[:1]:
     shutil.copy(log, 'out/vector.log')
+def unpack(pattern):
+    subprocess.run(['rm', '-rf', app])
+    RUN('tar', '-xzf', glob.glob(pattern)[0], '-C', '/Applications')
+    print(pattern.split('/')[0], 'version', version(), flush=True)
+
+alive = lambda: subprocess.run(['pgrep', '-f', f'{app}/Contents/MacOS'], capture_output=True).returncode == 0
+lib.from_preview7(appdata, lambda: unpack('p7/*.app.tar.gz'), lambda: unpack('v06/*.app.tar.gz'), launch, kill, alive, shot)
 os.remove('out/ocr.png')
 subprocess.run(['sudo', 'pkill', '-f', 'lib.py serve'])
