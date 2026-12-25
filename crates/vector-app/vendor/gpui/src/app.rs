@@ -2318,7 +2318,7 @@ impl App {
 
         for window_handle in windows {
             window_handle
-                .update(self, |_, window, cx| window.blur(cx))
+                .update(self, |_, window, cx| window.move_focus(None, cx))
                 .ok();
         }
     }

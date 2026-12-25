@@ -2674,11 +2674,21 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// The menu came, went or changed: the window draws it over what it already has.
+    fn notify_menu(&self, cx: &mut Context<Self>) {
+        let me = cx.entity_id();
+        cx.notify_motion(me);
+    }
+
     fn on_menu(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some((at, items, mut acts)) = self.menu.take() else {
             return;
         };
-        cx.notify();
+        // A step into or out of a submenu changes nothing under it.
+        match acts.get(ix) {
+            Some(MenuAct::Nothing | MenuAct::Sub(..) | MenuAct::Back) | None => self.notify_menu(cx),
+            Some(_) => cx.notify(),
+        }
         if ix >= acts.len() {
             return;
         }
@@ -8870,7 +8880,7 @@ impl VectorApp {
                 let focus = cx.focus_handle();
                 let back_to = kit::take_press_focus().unwrap_or_else(|| window.focused(cx));
                 let take = focus.clone();
-                window.defer(cx, move |w, cx| w.focus(&take, cx));
+                window.defer(cx, move |w, cx| w.move_focus(Some(&take), cx));
                 self.menu_keys = Some(MenuKeys { key, focus, hi: Rc::new(std::cell::Cell::new(usize::MAX)), scroll: gpui::ScrollHandle::new(), back_to });
             }
             (None, Some(_)) => {
@@ -8878,7 +8888,7 @@ impl VectorApp {
                 if k.focus.is_focused(window)
                     && let Some(back) = k.back_to
                 {
-                    window.defer(cx, move |w, cx| w.focus(&back, cx));
+                    window.defer(cx, move |w, cx| w.move_focus(Some(&back), cx));
                 }
             }
             (None, None) => {}
@@ -8995,7 +9005,9 @@ impl VectorApp {
             self.timeline_focused = focused;
             let ring = focused && window.last_input_was_keyboard();
             if std::mem::replace(&mut self.timeline_ring, ring) || ring {
-                crate::pane::notify(&self.panes.timeline, cx);
+                // A pane told of a change while the window draws waits for the next frame.
+                let timeline = self.panes.timeline.clone();
+                cx.defer(move |cx| crate::pane::notify(&timeline, cx));
             }
         }
         // The chat on screen: Settings, the app hub, a profile or a new chat or Community drawn in
@@ -10133,13 +10145,13 @@ impl VectorApp {
                         slide.update(cx, |app, cx| app.on_menu_slide(ix, v, cx)).ok();
                     },
                     self.menu_sliding.clone(),
-                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone())),
+                    self.menu_keys.as_ref().map(|k| (k.focus.clone(), k.hi.clone(), k.scroll.clone(), cx.entity_id())),
                     kit::safe_size(window).height,
                     move |_, cx| {
                         close
                             .update(cx, |app, cx| {
                                 app.menu = None;
-                                cx.notify();
+                                app.notify_menu(cx);
                             })
                             .ok();
                     },
@@ -12434,7 +12446,7 @@ impl VectorApp {
         }
         self.menu_trail.clear();
         self.menu = Some((self.chat_menu_at(), items, acts));
-        cx.notify();
+        self.notify_menu(cx);
     }
 
     /// The timer's durations, the current one ticked; a pick applies to the next send.
@@ -15886,7 +15898,7 @@ impl VectorApp {
         self.menu_trail.clear();
         let (items, acts) = rows.into_iter().unzip();
         self.menu = Some((at, items, acts));
-        cx.notify();
+        self.notify_menu(cx);
     }
 
     /// `notifyMenuItems`: the level and mute submenus for a Community, a channel or a DM.

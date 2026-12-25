@@ -425,7 +425,7 @@ impl VectorApp {
             item.slider = Some((pct / 200., format!("{pct}%").into()));
         }
         self.voice_volume(&npub, pct / 100., cx);
-        cx.notify();
+        self.notify_menu(cx);
     }
 
     pub(super) fn voice_deafen(&mut self, cx: &mut Context<Self>) {
