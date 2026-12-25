@@ -1745,6 +1745,9 @@ impl LoginView {
             ));
         } else if self.busy {
             window.request_animation_frame();
+            if let Some(note) = upgrading() {
+                return block.child(note).into_any_element();
+            }
             let phase = (self.born.elapsed().as_secs_f32() / 6.).fract();
             block = block.child(
                 div()
@@ -2070,6 +2073,41 @@ fn bg_toggle(hidden: bool, stacked: bool, vw: f32) -> gpui::Stateful<gpui::Div> 
         .child(kit::spaced(if hidden { t::login_show_background() } else { t::login_hide_background() }, 0.8))
 }
 
+/// The database being brought up to date, said once it has taken long enough to wonder at. The
+/// caller draws every frame while it may be up.
+fn upgrading() -> Option<AnyElement> {
+    let p = vector_core::db::upgrade::progress()?;
+    let shown = ((p.running.as_secs_f32() - 0.5) / 0.3).clamp(0., 1.);
+    if shown <= 0. {
+        return None;
+    }
+    let percent = p.done.map(|d| (d * 100.) as u64);
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(px(14.))
+            .max_w(px(500.))
+            .px(px(24.))
+            .opacity(shown)
+            .child(div().text_center().text_size(px(18.)).font_weight(FontWeight::BOLD).child(match percent {
+                Some(n) => t::login_upgrading_at(n),
+                None => t::login_upgrading(),
+            }))
+            .child(div().relative().w(px(220.)).h(px(4.)).rounded_full().overflow_hidden().bg(c(0x333333)).child(match p.done {
+                Some(done) => div().h_full().w(px(220. * done)).rounded_full().bg(c(PRIMARY)),
+                // Work that can't tell how far it is: a short run of it crosses, over and over.
+                None => {
+                    let along = kit::bezier(0.42, 0., 0.58, 1.)((p.running.as_secs_f32() / 1.6).fract());
+                    div().absolute().h_full().left(px(280. * along - 60.)).w(px(60.)).rounded_full().bg(c(PRIMARY))
+                }
+            }))
+            .child(div().text_center().text_size(px(14.)).line_height(px(21.)).text_color(c(0xbbbbbb)).child(t::login_upgrading_note()))
+            .into_any_element(),
+    )
+}
+
 /// The login frame while the account is found on disk (`.lg-booting`): three dots that fade in
 /// after 0.35 s and pulse in turn. A first launch's language setup takes their place.
 pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, protecting: Option<(u64, u64)>, window: &mut Window) -> AnyElement {
@@ -2082,8 +2120,9 @@ pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, prot
     let ease = kit::bezier(0.25, 0.1, 0.25, 1.);
     let swing = kit::bezier(0.42, 0., 0.58, 1.);
     let shown = ease(((t - 0.35) / 0.4).clamp(0., 1.)) * (1. - setup.map_or(0., |s| (s.entered() * 2.).min(1.)));
+    // From the first frame: nothing else asks for the one that shows the dots.
+    window.request_animation_frame();
     let dots = (shown > 0.).then(|| {
-        window.request_animation_frame();
         div().flex().gap(px(8.)).opacity(shown).children([0., 0.15, 0.3].map(|delay: f32| {
             // `lg-booting-pulse`: 0.2 → 0.9 at 40 %, back by 80 %, then rest.
             let p = ((t - delay).max(0.) % 1.2) / 1.2;
@@ -2103,7 +2142,7 @@ pub fn booting(since: Instant, setup: Option<&crate::langsetup::LangSetup>, prot
         .child(art(1.))
         .child(head(lock_w, lock_h))
         .child(
-            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().gap(px(14.)).items_center().justify_center().children(dots).children(protecting.map(|(total, done)| {
+            div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().gap(px(14.)).items_center().justify_center().children(dots).children(upgrading()).children(protecting.map(|(total, done)| {
                 let frac = if total > 0 { (done as f32 / total as f32).clamp(0., 1.) } else { 0. };
                 div()
                     .flex()

@@ -1239,6 +1239,7 @@ pub fn backfill_at_rest() -> Result<(), String> {
     {
         return Ok(());
     }
+    let _upgrading = super::upgrade::begin();
     let _change = crate::crypto::gate::key_change()?;
     let sealed = crate::state::ENCRYPTION_KEY.with_key(|key| -> Result<(), String> {
         let conn = crate::db::get_write_connection_guard_static()?;
@@ -1769,6 +1770,7 @@ pub fn open_identity_secrets(
 /// with no maintenance pass of their own; slow on a large store.
 pub fn vacuum_now() -> Result<(), String> {
     let conn = crate::db::get_write_connection_guard_static()?;
+    let _upgrading = super::upgrade::begin();
     super::compact::vacuum(&conn)
 }
 
