@@ -78,8 +78,6 @@ android-miniapp-exit = Zapri mini aplikacijo
 
 android-miniapp-overlay = Odpri prekrivni prikaz
 
-android-miniapp-reply = Tapni za odgovor
-
 android-miniapp-resume = Nazaj v mini aplikacijo
 
 android-miniapp-crashed = Mini aplikacija se je nepričakovano ustavila

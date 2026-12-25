@@ -42,6 +42,7 @@ transcript-language = 감지된 언어:
 transcript-none = 텍스트로 변환된 내용이 없어요
 video-sound-stopped = 소리를 불러오다가 중단됐어요
 viewer-scroll-zoom = 스크롤해서 확대/축소
+viewer-pinch-zoom = 두 손가락으로 확대/축소
 captions-toggle = 자막
 captions-settings = 자막 설정
 captions-translate = 번역

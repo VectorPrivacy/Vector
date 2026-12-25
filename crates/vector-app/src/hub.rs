@@ -140,6 +140,7 @@ pub enum Act {
     Spot(usize),
     SpotStep(bool),
     SpotHold(bool),
+    SpotSwipe(gpui::ScrollEvent),
     ByCategory,
     AllListed,
     Menu(Menu),
@@ -193,6 +194,9 @@ pub struct Hub {
     pub spot: usize,
     pub spot_hold: bool,
     pub spot_turned: Instant,
+    pub swipe: crate::carousel::Swipe,
+    /// The turn a wake is already set for.
+    pub spot_armed: Option<Instant>,
     pub details: Option<u64>,
     /// A page fading out after its close, and when it closed.
     pub closing: Option<(u64, Instant)>,
@@ -246,6 +250,8 @@ impl Hub {
             spot: 0,
             spot_hold: false,
             spot_turned: Instant::now(),
+            swipe: Default::default(),
+            spot_armed: None,
             details: None,
             closing: None,
             copied: None,
@@ -731,10 +737,7 @@ fn kicker(text: SharedString, color: Hsla) -> gpui::Div {
         .child(crate::kit::spaced(text.to_uppercase(), 11.5 * 0.08))
 }
 
-fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
-    let slides = h.slides();
-    let at = h.spot.min(slides.len().checked_sub(1)?);
-    let (l, why) = &slides[at];
+fn spot_card(h: &Hub, (l, why): &(&Listing, SharedString), enter: bool, on: &OnAct) -> AnyElement {
     let wash = h.wash.get(&l.id).copied().unwrap_or(c(PRIMARY));
     let id = l.id;
     let narrow = h.slim;
@@ -801,7 +804,41 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
                 inset: false,
             }]).child(icon(h, l, art)))
         });
-    let body = crate::kit::rise(SharedString::from(format!("hub-spot-{id}")), body, 450, (24., 0., 1.), crate::kit::bezier(0.22, 1., 0.36, 1.));
+    let body = if enter {
+        crate::kit::rise(SharedString::from(format!("hub-spot-{id}")), body, 450, (24., 0., 1.), crate::kit::bezier(0.22, 1., 0.36, 1.))
+    } else {
+        body.into_any_element()
+    };
+    div()
+        .id("hub-spot")
+        .flex_1()
+        .relative()
+        .overflow_hidden()
+        .rounded(px(20.))
+        .border_1()
+        .border_color(white_a(0.09))
+        .bg(c(0x060606))
+        .cursor_pointer()
+        .on_click(click(on, move || Act::Details(id)))
+        .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+            90.,
+            gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.2),
+            gpui::linear_color_stop(wash.opacity(0.55), 1.),
+        )))
+        .child(div().absolute().inset_0().bg(gpui::linear_gradient(
+            90.,
+            gpui::linear_color_stop(ca(0, 0, 0, 0.93), 0.),
+            gpui::linear_color_stop(ca(0, 0, 0, 0.15), 1.),
+        )))
+        .child(body)
+        .into_any_element()
+}
+
+fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
+    let slides = h.slides();
+    let count = slides.len();
+    let at = h.spot.min(count.checked_sub(1)?);
+    let narrow = h.slim;
     let mut dots = div().absolute().left(px(if narrow { 18. } else { 40. })).bottom(px(18.)).flex().items_center().gap(px(6.));
     for i in 0..slides.len() {
         dots = dots.child(
@@ -825,31 +862,21 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
             .child(square("hub-spot-prev", "chevron-left", 30.).bg(ca(0, 0, 0, 0.4)).tip(t::hub_previous()).on_click(click(on, || Act::SpotStep(false))))
             .child(square("hub-spot-next", "chevron-right", 30.).bg(ca(0, 0, 0, 0.4)).tip(t::hub_next()).on_click(click(on, || Act::SpotStep(true))))
     });
-    let (on_in, on_out) = (on.clone(), on.clone());
+    // A touch leaves the pointer behind, which is no hover to hold the turn for.
+    let (on_in, on_out, on_swipe) = (on.clone(), on.clone(), on.clone());
     Some(
-        div()
-            .id("hub-spot")
-            .relative()
-            .overflow_hidden()
-            .rounded(px(20.))
-            .border_1()
-            .border_color(white_a(0.09))
-            .bg(c(0x060606))
+        h.swipe
+            .frame("hub-spot-pane", |beside| {
+                let i = match beside {
+                    None => at,
+                    Some(true) => (at + 1) % count,
+                    Some(false) => (at + count - 1) % count,
+                };
+                spot_card(h, &slides[i], beside.is_none() && !h.swipe.arrived, on)
+            })
             .mb(px(26.))
-            .cursor_pointer()
-            .on_hover(move |hovered, w, cx| if *hovered { on_in(Act::SpotHold(true), w, cx) } else { on_out(Act::SpotHold(false), w, cx) })
-            .on_click(click(on, move || Act::Details(id)))
-            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
-                90.,
-                gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.2),
-                gpui::linear_color_stop(wash.opacity(0.55), 1.),
-            )))
-            .child(div().absolute().inset_0().bg(gpui::linear_gradient(
-                90.,
-                gpui::linear_color_stop(ca(0, 0, 0, 0.93), 0.),
-                gpui::linear_color_stop(ca(0, 0, 0, 0.15), 1.),
-            )))
-            .child(body)
+            .on_hover(move |hovered, w, cx| if *hovered { on_in(Act::SpotHold(!w.last_input_was_touch()), w, cx) } else { on_out(Act::SpotHold(false), w, cx) })
+            .on_scroll(move |e, w, cx| on_swipe(Act::SpotSwipe(e.clone()), w, cx))
             .child(dots)
             .children(arrows)
             .into_any_element(),

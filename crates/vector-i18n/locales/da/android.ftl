@@ -42,7 +42,6 @@ android-biometric-enable = Aktivér biometrisk oplåsning
 android-biometric-unlock = Lås Vector op
 android-miniapp-exit = Luk Mini App
 android-miniapp-overlay = Åbn overlayet
-android-miniapp-reply = Tryk for at svare
 android-miniapp-resume = Tilbage til Mini App'en
 android-miniapp-crashed = Mini App'en stoppede uventet
 android-player-crashed = Afspilleren stoppede uventet

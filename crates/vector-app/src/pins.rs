@@ -232,7 +232,7 @@ fn control(id: SharedString, path: &'static str, hover: u32, on: &OnAct, act: Ac
         .on_click(click(on, act))
 }
 
-fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet<u32>>, clock: f32, on: &OnAct) -> AnyElement {
+fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet<u32>>, on: &OnAct) -> AnyElement {
     let none = HashSet::new();
     let revealed = revealed.get(&pin.id).unwrap_or(&none);
     let expanded = pins.expanded.contains(&pin.id);
@@ -319,7 +319,7 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
         for (i, b) in blocks.iter().enumerate() {
             let (top, bottom) = crate::timeline::margins(b, i == 0, i + 1 == blocks.len());
             let gap = prev.map_or(top, |p: f32| p.max(top));
-            col = col.child(div().mt(px(gap)).child(crate::timeline::block(b, &format!("pin-{}-{i}", pin.id), &on_text, clock)));
+            col = col.child(div().mt(px(gap)).child(crate::timeline::block(b, &format!("pin-{}-{i}", pin.id), &on_text)));
             prev = Some(bottom);
         }
         col = col.children(prev.filter(|&p| p > 0.).map(|p| div().h(px(p))));
@@ -386,7 +386,7 @@ fn demote(source: &str) -> String {
 
 /// The drawer and the dimmed conversation behind it, laid over the message list.
 /// `shown` falls from 1 as the drawer shuts (`pins-drawer-shut`).
-pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32>>, clock: f32, max_h: f32, shown: f32, on: &OnAct) -> AnyElement {
+pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32>>, max_h: f32, shown: f32, on: &OnAct) -> AnyElement {
     let notice = |text: SharedString| {
         div().p(px(16.)).text_size(px(13.)).opacity(0.6).text_center().child(text).into_any_element()
     };
@@ -395,7 +395,7 @@ pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32
     } else if pins.list.is_empty() {
         vec![notice(crate::t::pins_none())]
     } else {
-        pins.list.iter().map(|p| row(pins, p, store, revealed, clock, on)).collect()
+        pins.list.iter().map(|p| row(pins, p, store, revealed, on)).collect()
     };
     let el = div()
         .absolute()

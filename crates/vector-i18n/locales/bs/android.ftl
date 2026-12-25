@@ -78,8 +78,6 @@ android-miniapp-exit = Zatvori mini aplikaciju
 
 android-miniapp-overlay = Otvori overlay
 
-android-miniapp-reply = Dodirni za odgovor
-
 android-miniapp-resume = Nazad na mini aplikaciju
 
 android-miniapp-crashed = Mini aplikacija je neočekivano prestala raditi

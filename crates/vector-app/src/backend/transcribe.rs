@@ -78,7 +78,8 @@ pub fn memory_mb() -> u64 {
     if fixture().is_some() {
         return 2048;
     }
-    device_mb()
+    // A 32-bit process runs out of address space long before a big phone runs out of memory.
+    if cfg!(target_pointer_width = "32") && !cfg!(target_family = "wasm") { device_mb().min(2048) } else { device_mb() }
 }
 
 #[cfg(not(target_family = "wasm"))]

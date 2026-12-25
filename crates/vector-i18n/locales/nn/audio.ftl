@@ -75,6 +75,7 @@ transcript-none = Inga transkripsjon er tilgjengeleg
 video-sound-stopped = Lyden slutta å laste
 
 viewer-scroll-zoom = Rull for å zoome
+viewer-pinch-zoom = Knip for å zoome
 
 captions-toggle = Undertekstar
 

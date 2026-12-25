@@ -38,6 +38,7 @@ transcript-language = 检测到的语言：
 transcript-none = 暂无转写文字
 video-sound-stopped = 音频加载中断
 viewer-scroll-zoom = 滚动可缩放
+viewer-pinch-zoom = 双指缩放
 captions-toggle = 字幕
 captions-settings = 字幕设置
 captions-translate = 翻译

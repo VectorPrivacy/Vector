@@ -40,6 +40,7 @@ transcript-language = ઓળખાયેલી ભાષા:
 transcript-none = લખાણ ઉપલબ્ધ નથી
 video-sound-stopped = ઑડિયો લોડ થતો અટકી ગયો
 viewer-scroll-zoom = ઝૂમ કરવા સ્ક્રોલ કરો
+viewer-pinch-zoom = ઝૂમ કરવા પિંચ કરો
 captions-toggle = કૅપ્શન
 captions-settings = કૅપ્શન સેટિંગ્સ
 captions-translate = અનુવાદ

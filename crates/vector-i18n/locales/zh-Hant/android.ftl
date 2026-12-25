@@ -38,7 +38,6 @@ android-biometric-enable = 啟用生物辨識解鎖
 android-biometric-unlock = 解鎖 Vector
 android-miniapp-exit = 關閉迷你應用
 android-miniapp-overlay = 開啟覆疊
-android-miniapp-reply = 點一下即可回覆
 android-miniapp-resume = 返回迷你應用
 android-miniapp-crashed = 迷你應用意外停止
 android-player-crashed = 播放器意外停止

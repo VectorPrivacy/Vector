@@ -762,13 +762,13 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 pan(window, cx, at, dy, count as u32);
             });
         }
-        // `finger:x,y,dy,n`: a finger lands at x,y, moves by dy a frame n times and lifts, flinging.
+        // `finger:x,y,dy,n[,dx]`: a finger lands at x,y, moves by dx,dy a frame n times and lifts, flinging.
         "finger" => {
             let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
-            let [x, y, dy, count] = n[..] else {
-                return answer(json!({ "error": "expected x,y,dy,n" }));
+            let (Some(&[x, y, dy, count]), dx) = (n.get(..4), n.get(4).copied().unwrap_or(0.)) else {
+                return answer(json!({ "error": "expected x,y,dy,n[,dx]" }));
             };
-            later(window, cx, move |window, cx| finger(window, cx, point(px(x), px(y)), dy, 0, count as u32));
+            later(window, cx, move |window, cx| finger(window, cx, point(px(x), px(y)), point(px(dx), px(dy)), 0, count as u32));
         }
         "file" => app.dev_open_file(rest.into(), window, cx),
         "model" => app.dev_open_model(rest.into(), window, cx),
@@ -832,13 +832,14 @@ fn pan(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, d
     }
 }
 
-fn finger(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, dy: f32, step: u32, steps: u32) {
+fn finger(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>, by: gpui::Point<gpui::Pixels>, step: u32, steps: u32) {
     let phase = match step {
         0 => gpui::TouchPhase::Started,
         s if s > steps => gpui::TouchPhase::Ended,
         _ => gpui::TouchPhase::Moved,
     };
-    let position = at + point(px(0.), px(dy * step.min(steps) as f32));
+    let k = step.min(steps) as f32;
+    let position = at + point(by.x * k, by.y * k);
     let touch = gpui::TouchEvent {
         id: gpui::TouchId(1),
         phase,
@@ -849,7 +850,7 @@ fn finger(window: &mut Window, cx: &mut gpui::App, at: gpui::Point<gpui::Pixels>
     };
     dispatch(window, PlatformInput::Touch(touch), cx);
     if step <= steps {
-        window.on_next_frame(move |window, cx| finger(window, cx, at, dy, step + 1, steps));
+        window.on_next_frame(move |window, cx| finger(window, cx, at, by, step + 1, steps));
     }
 }
 

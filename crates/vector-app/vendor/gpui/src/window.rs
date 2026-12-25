@@ -1148,7 +1148,9 @@ pub(crate) enum ScrollParent {
 
 pub(crate) struct DeferredDraw {
     current_view: EntityId,
-    priority: usize,
+    /// Its priority, then its place above the deferred draw it was made within, if that one's
+    /// priority is no lower: a popup never paints beneath the layer that opened it.
+    priority: (usize, usize),
     parent_node: DispatchNodeId,
     element_id_stack: ElementIdStack,
     text_style_stack: Vec<TextStyleRefinement>,
@@ -1658,6 +1660,8 @@ pub struct Window {
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
     pub(crate) input_muted: bool,
+    /// The deferred draw being laid out, by its priority: what it defers goes above it.
+    deferred_within: Option<(usize, usize)>,
     /// A scaled subtree's map, `p -> a + p * k` in window points, composed with any outer one.
     pub(crate) element_zoom: Option<(Point<Pixels>, f32)>,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
@@ -2979,6 +2983,7 @@ impl Window {
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
             input_muted: false,
+            deferred_within: None,
             element_zoom: None,
             requested_autoscroll: None,
             reveal_focus: None,
@@ -5508,6 +5513,7 @@ impl Window {
 
                 let prepaint_start = self.prepaint_index();
                 if let Some(mut element) = element {
+                    self.deferred_within = Some(self.next_frame.deferred_draws[deferred_draw_ix].priority);
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             // Hit areas take the clip its painting does.
@@ -5525,6 +5531,7 @@ impl Window {
                             });
                         });
                     });
+                    self.deferred_within = None;
                     self.next_frame.deferred_draws[deferred_draw_ix].accessed_entities =
                         accessed_entities;
                     self.next_frame.deferred_draws[deferred_draw_ix].element = Some(element);
@@ -6763,6 +6770,10 @@ impl Window {
     ) {
         self.invalidator.debug_assert_prepaint();
         let parent_node = self.next_frame.dispatch_tree.active_node_id().unwrap();
+        let priority = match self.deferred_within {
+            Some((layer, above)) if priority <= layer => (layer, above.max(priority + 1)),
+            _ => (priority, 0),
+        };
         self.next_frame.deferred_draws.push(DeferredDraw {
             current_view: self.current_view(),
             parent_node,
@@ -7941,6 +7952,35 @@ impl Window {
             });
         }
         Ok(())
+    }
+
+    /// A glyph's coverage at one pixel per point, for effects composited on the CPU: where its
+    /// top left lands for a baseline at `origin`, its size, and a byte per pixel.
+    pub fn glyph_mask(&self, origin: Point<f32>, font_id: FontId, glyph_id: GlyphId, font_size: Pixels) -> Option<(Point<i32>, Size<i32>, Vec<u8>)> {
+        let step = (origin.x * SUBPIXEL_VARIANTS_X as f32).round();
+        let whole = (step / SUBPIXEL_VARIANTS_X as f32).floor();
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Point::new((step - whole * SUBPIXEL_VARIANTS_X as f32) as u8, 0),
+            scale_factor: 1.,
+            is_emoji: false,
+            subpixel_rendering: false,
+            dilation: 0,
+        };
+        let bounds = self.text_system().raster_bounds(&params).ok()?;
+        if bounds.is_zero() {
+            return None;
+        }
+        let (size, bytes) = self.text_system().rasterize_glyph(&params).ok()?;
+        let at = point(whole as i32 + bounds.origin.x.0, origin.y.round() as i32 + bounds.origin.y.0);
+        Some((at, crate::size(size.width.0, size.height.0), bytes))
+    }
+
+    /// The decoded pixels of `source`, or nothing while it loads (the view redraws when it lands).
+    pub fn image_pixels(&mut self, source: &crate::ImageSource, cx: &mut App) -> Option<Arc<RenderImage>> {
+        source.use_data(None, self, cx)?.ok()
     }
 
     /// Paints what `live` holds, and lets [`Self::present_live`] show whatever it holds later

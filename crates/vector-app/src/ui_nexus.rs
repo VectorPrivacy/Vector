@@ -191,6 +191,12 @@ impl VectorApp {
 
     /// The catalogue changed: an awaited link's page opens once its app arrives.
     fn nexus_apps_changed(&mut self, cx: &mut Context<Self>) {
+        // A list copied out before an icon landed takes it from the catalogue.
+        if let Some(n) = self.nexus.as_mut() {
+            for a in n.apps.iter_mut().filter(|a| a.icon_cached.is_none()) {
+                a.icon_cached = backend::market::find(&a.id).and_then(|held| held.icon_cached);
+            }
+        }
         if let Some(n) = self.nexus.as_mut()
             && let Some(id) = n.awaited.take_if(|id| n.apps.iter().any(|a| a.id == *id))
         {
@@ -300,6 +306,13 @@ impl VectorApp {
                 if let Some(a) = n.actions.get_mut(id) {
                     a.pct = pct;
                 }
+            }
+            "marketplace_icon_cached" => {
+                let field = |k| payload.get(k).and_then(Value::as_str);
+                let (Some(id), Some(path)) = (field("id"), field("path")) else { return };
+                let Some(a) = n.apps.iter_mut().find(|a| a.id == id) else { return };
+                a.icon_cached = Some(path.to_string());
+                self.nexus_apps_changed(cx);
             }
             "marketplace_apps_updated" => {
                 if let Ok(apps) = serde_json::from_value::<Vec<crate::backend::market::MarketplaceApp>>(payload.clone()) {
@@ -422,12 +435,26 @@ impl VectorApp {
             }
             Act::More => n.more = !n.more,
             Act::Spot(i) => {
+                n.swipe.rest();
                 n.spot = i;
                 n.spot_since = web_time::Instant::now();
             }
             Act::SpotHold(on) => {
                 n.spot_held = on;
                 n.spot_since = web_time::Instant::now();
+            }
+            Act::SpotSwipe(e) => {
+                let count = n.spotlight().len();
+                let Some(swiped) = n.swipe.feed(&e, count, crate::motion::reduced(), window) else { return };
+                if let crate::carousel::Swiped::Released(Some(next)) = swiped {
+                    let at = n.spot.min(count - 1);
+                    n.spot = if next { (at + 1) % count } else { (at + count - 1) % count };
+                }
+                // Once a swipe: each new time arms a wake.
+                if swiped != crate::carousel::Swiped::Held {
+                    n.spot_since = web_time::Instant::now();
+                }
+                cx.stop_propagation();
             }
             Act::Shelf(key, dir) => {
                 let h = n.shelf(key);
@@ -703,12 +730,17 @@ impl VectorApp {
         );
     }
 
-    pub(super) fn nexus_view(&mut self, width: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(super) fn nexus_view(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         let n = self.nexus.as_mut()?;
         // The spotlight moves on by itself unless a pointer rests on it.
         let count = n.spotlight().len();
+        n.swipe.animate(window);
         if count > 1 && !n.spot_held && n.spot_since.elapsed().as_secs_f32() >= 7. {
-            n.spot = (n.spot + 1) % count;
+            // A finger on the card waits the turn out, and the clock starts over.
+            if !n.swipe.held(window) {
+                n.swipe.rest();
+                n.spot = (n.spot + 1) % count;
+            }
             n.spot_since = web_time::Instant::now();
         }
         if let Some(wait) = self.nexus_wake()

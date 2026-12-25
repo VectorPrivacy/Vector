@@ -255,6 +255,14 @@ impl Drag {
         if e.source != ScrollSource::Touch {
             return None;
         }
+        self.feed_precise(e, begin)
+    }
+
+    /// As `feed`, also taking a trackpad's two-finger swipe.
+    pub fn feed_precise(&mut self, e: &ScrollEvent, begin: impl FnOnce(f32) -> bool) -> Option<Step> {
+        if e.source != ScrollSource::Touch && !e.delta.precise() {
+            return None;
+        }
         let d = e.delta.pixel_delta(px(16.));
         self.feed_at(e.touch_phase, f32::from(d.x), f32::from(d.y), begin)
     }

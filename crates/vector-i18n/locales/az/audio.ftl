@@ -75,6 +75,7 @@ transcript-none = Mətn variantı yoxdur
 video-sound-stopped = Səsin yüklənməsi dayandı
 
 viewer-scroll-zoom = Böyütmək üçün çarxı fırladın
+viewer-pinch-zoom = Böyütmək üçün barmaqlarınızı aralayın
 
 captions-toggle = Subtitrlər
 

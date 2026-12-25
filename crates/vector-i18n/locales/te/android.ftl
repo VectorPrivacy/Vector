@@ -56,7 +56,6 @@ android-biometric-unlock = Vectorను అన్‌లాక్ చేయండ
 
 android-miniapp-exit = మినీ యాప్‌ను మూసేయండి
 android-miniapp-overlay = ఓవర్‌లే తెరవండి
-android-miniapp-reply = రిప్లై ఇవ్వడానికి నొక్కండి
 android-miniapp-resume = మినీ యాప్‌కు తిరిగి వెళ్లండి
 android-miniapp-crashed = మినీ యాప్ అనుకోకుండా ఆగిపోయింది
 android-player-crashed = ప్లేయర్ అనుకోకుండా ఆగిపోయింది

@@ -212,7 +212,7 @@ fn rendered(source: &str, tags: &[(String, String)], store: &Store, media: &std:
     );
     mark_blocks(&mut blocks, &mut Mode::Eq);
     let click: crate::inline::OnClick = Rc::new(|_, _, _| {});
-    crate::timeline::stack(&blocks, key, &click, 0., 18.85)
+    crate::timeline::stack(&blocks, key, &click, 18.85)
 }
 
 pub fn render(

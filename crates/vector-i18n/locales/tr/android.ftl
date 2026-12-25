@@ -38,7 +38,6 @@ android-biometric-enable = Biyometrik kilidi aç
 android-biometric-unlock = Vector'ın kilidini aç
 android-miniapp-exit = Mini uygulamayı kapat
 android-miniapp-overlay = Arayüzü aç
-android-miniapp-reply = Yanıtlamak için dokun
 android-miniapp-resume = Mini uygulamaya dön
 android-miniapp-crashed = Mini uygulama beklenmedik şekilde kapandı
 android-player-crashed = Oynatıcı beklenmedik şekilde kapandı
