@@ -308,7 +308,7 @@ pub async fn open(
     info["send_update_max_size"] = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE.into();
     info["vector_api"] = true.into();
     if let Ok(mut c) = CHATS.lock() {
-        c.insert(p.label.clone(), if solo { String::new() } else { chat_id.clone() });
+        c.insert(p.label.clone(), presence::chat_of(&chat_id).unwrap_or_default().to_string());
     }
     let to = p.label.clone();
     xdc::register(

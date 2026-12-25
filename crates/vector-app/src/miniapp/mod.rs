@@ -691,7 +691,7 @@ async fn dispatch(
                 }
                 None => None,
             };
-            let chat = if instance.chat_id == "solo" { String::new() } else { instance.chat_id.clone() };
+            let chat = presence::chat_of(&instance.chat_id).unwrap_or_default().to_string();
             notify(Notice::SendToChat { chat, text: text.filter(|t| !t.is_empty()), file });
             Ok(serde_json::Value::Null)
         }
