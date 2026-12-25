@@ -3796,10 +3796,11 @@ static WAKE_ON_INPUT: std::sync::LazyLock<bool> =
 /// Input or activation: the window is in use, so it draws (see `last_touch`), and a frame held
 /// back while it seemed out of sight is presented now.
 fn touched(lock: &mut MacWindowState, state: &Rc<Mutex<MacWindowState>>) {
-    lock.last_touch = Some(std::time::Instant::now());
+    let now = std::time::Instant::now();
+    let rested = lock.last_touch.replace(now).is_none_or(|t| now - t > std::time::Duration::from_secs(1));
     // A pointer moves, and fingers rest, before they scroll or click: the link and the drawables
-    // come back in that time. With no frame to draw, the link's next pause lets both go again.
-    if *WAKE_ON_INPUT && lock.link_idle.wake() {
+    // come back in that time, once per rest, as a pointer that only wanders needs neither.
+    if *WAKE_ON_INPUT && rested && lock.link_idle.wake() {
         resume(lock);
     }
     if std::mem::take(&mut lock.unpresented) {
