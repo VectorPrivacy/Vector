@@ -141,6 +141,10 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// `highest_migration_id_matches_the_runner` both catch that before release.
 pub const HIGHEST_MIGRATION_ID: u32 = 141;
 
+/// The migration that rewrites every message, and the stretch of an upgrade it takes.
+const PACK_MIGRATION: u32 = 138;
+pub(super) const PACK_SHARE: std::ops::Range<f32> = 0.02..0.85;
+
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
 /// Nothing else reads the high-water mark: `schema_migrations` is a *set* of
@@ -225,6 +229,9 @@ where
                 .map_err(|e| format!("[DB] Migration {}: Failed to commit: {}", id, e))?;
 
             crate::log_info!("[DB] Migration {} complete", id);
+            if id < PACK_MIGRATION {
+                super::upgrade::at(PACK_SHARE.start * id as f32 / PACK_MIGRATION as f32);
+            }
             Ok(())
         }
         Err(e) => {

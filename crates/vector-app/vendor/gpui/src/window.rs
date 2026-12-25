@@ -1395,6 +1395,13 @@ impl Frame {
         self.scene.polychrome_sprites.iter().chain(&self.overlay.polychrome_sprites).map(|s| sprite_key(&s.tile, &s.bounds)).collect()
     }
 
+    /// The tile of every picture this frame drew or kept for a replay: a row held past an outer
+    /// clip draws nothing now, yet a scroll replays it into view with the tile it recorded.
+    fn held_tiles(&self) -> impl Iterator<Item = (AtlasTextureId, u32)> + '_ {
+        let (scene, overlay) = (&self.scene.recorded.polychrome_sprites, &self.overlay.recorded.polychrome_sprites);
+        scene.iter().chain(overlay).map(|s| (s.tile.texture_id, s.tile.tile_id.0))
+    }
+
     #[cfg(any(test, feature = "test-support"))]
     pub(crate) fn record_debug_bounds(&mut self, selector: String, bounds: Bounds<Pixels>) {
         self.debug_bounds.insert(selector.clone(), bounds);
@@ -8140,21 +8147,14 @@ impl Window {
         if self.anim_left.is_empty() {
             return;
         }
-        let shown: FxHashSet<(AtlasTextureId, u32)> = self
-            .rendered_frame
-            .scene
-            .polychrome_sprites
-            .iter()
-            .chain(&self.rendered_frame.overlay.polychrome_sprites)
-            .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
-            .collect();
+        let kept: FxHashSet<(AtlasTextureId, u32)> = self.rendered_frame.held_tiles().collect();
         for (id, frame_index) in std::mem::take(&mut self.anim_left) {
             if records.iter().any(|r| r.data.id == id && r.shown == frame_index) {
                 continue;
             }
             let key: AtlasKey = RenderImageParams { image_id: id, frame_index }.into();
             let held = matches!(self.sprite_atlas.get_or_insert_with(key.clone(), &mut || Ok(None)),
-                Ok(Some(t)) if shown.contains(&(t.texture_id, t.tile_id.0)));
+                Ok(Some(t)) if kept.contains(&(t.texture_id, t.tile_id.0)));
             if !held {
                 self.sprite_atlas.remove(&key);
             }
@@ -8460,15 +8460,8 @@ impl Window {
         if stale.is_empty() {
             return;
         }
-        // A cached view reuses its last primitives without painting again: on screen, it stays.
-        let shown: FxHashSet<(AtlasTextureId, u32)> = self
-            .rendered_frame
-            .scene
-            .polychrome_sprites
-            .iter()
-            .chain(&self.rendered_frame.overlay.polychrome_sprites)
-            .map(|s| (s.tile.texture_id, s.tile.tile_id.0))
-            .collect();
+        // A cached view reuses its last primitives without painting again: what it holds stays.
+        let kept: FxHashSet<(AtlasTextureId, u32)> = self.rendered_frame.held_tiles().collect();
         for (id, frames) in stale {
             // A compositor layer may be showing it in place of its sprite.
             if self.rendered_frame.animated.iter().any(|a| a.data.id == id) {
@@ -8480,7 +8473,7 @@ impl Window {
                 .collect();
             let on_screen = keys.iter().any(|k| {
                 matches!(self.sprite_atlas.get_or_insert_with(k.clone(), &mut || Ok(None)),
-                    Ok(Some(t)) if shown.contains(&(t.texture_id, t.tile_id.0)))
+                    Ok(Some(t)) if kept.contains(&(t.texture_id, t.tile_id.0)))
             });
             if on_screen {
                 self.anim_painted.insert(id, (now, frames));
@@ -8493,23 +8486,22 @@ impl Window {
         }
     }
 
-    /// Whether any frame of `data` is in the scene on screen.
+    /// Whether any frame of `data` is in the scene on screen, or in what the next may replay.
     pub fn image_on_screen(&self, data: &RenderImage) -> bool {
         // A picture stepping on screen (its tile swapped in, or a compositor layer showing it)
         // is drawn still, with no render to stamp its caches' use.
         if self.rendered_frame.animated.iter().any(|a| a.data.id == data.id) {
             return true;
         }
-        let tiles: Vec<AtlasTile> = (0..data.frame_count())
+        let tiles: Vec<(AtlasTextureId, u32)> = (0..data.frame_count())
             .filter_map(|frame_index| {
                 let key = RenderImageParams { image_id: data.id, frame_index }.into();
-                self.sprite_atlas.get_or_insert_with(key, &mut || Ok(None)).ok().flatten()
+                let tile = self.sprite_atlas.get_or_insert_with(key, &mut || Ok(None)).ok().flatten()?;
+                Some((tile.texture_id, tile.tile_id.0))
             })
             .collect();
-        !tiles.is_empty()
-            && self.rendered_frame.scene.polychrome_sprites.iter().chain(&self.rendered_frame.overlay.polychrome_sprites).any(|s| {
-                tiles.iter().any(|t| t.texture_id == s.tile.texture_id && t.tile_id == s.tile.tile_id)
-            })
+        // Mid-draw, the frame being built counts too; at rest it is empty.
+        !tiles.is_empty() && self.rendered_frame.held_tiles().chain(self.next_frame.held_tiles()).any(|t| tiles.contains(&t))
     }
 
     fn release_image(&mut self, data: &RenderImage) {

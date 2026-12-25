@@ -154,11 +154,13 @@ pub struct Live {
     sel: Option<(usize, usize)>,
     pub drag: Option<Drag>,
     handles: bool,
+    /// From a finger on a handle to the text that handle marks.
+    lift: (f32, f32),
 }
 
 impl Default for Live {
     fn default() -> Self {
-        Live { page: None, src: (0, 0), read: 0, busy: false, sel: None, drag: None, handles: HANDLES }
+        Live { page: None, src: (0, 0), read: 0, busy: false, sel: None, drag: None, handles: HANDLES, lift: (0., 0.) }
     }
 }
 
@@ -260,11 +262,49 @@ impl Live {
             .map(|(i, _)| i)
     }
 
+    /// A finger on a handle takes it. False anywhere else.
+    pub fn grip(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let Some(sel) = self.sel else { return false };
+        let Some(start) = self.handle_at(f, sel, lx, ly) else { return false };
+        let rects = self.rects(sel);
+        let Some(r) = (if start { rects.first() } else { rects.last() }) else { return false };
+        let (x, y) = f.to_local(if start { r.x0 } else { r.x1 }, (r.y0 + r.y1) / 2.);
+        self.lift = (x - lx, y - ly);
+        self.drag = Some(if start { Drag::Start } else { Drag::End });
+        true
+    }
+
+    /// A finger held on a word selects it, and sweeps from it until lifted. False off any word.
+    pub fn hold(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let Some(i) = self.word_at(f, lx, ly, GRAB) else { return false };
+        self.sel = Some((i, i));
+        self.lift = (0., 0.);
+        self.drag = Some(Drag::Sweep(i));
+        true
+    }
+
+    /// The box around the selection and its handles, in container pixels; None mid-drag.
+    pub fn area(&self, f: &Frame) -> Option<[f32; 4]> {
+        let sel = self.sel.filter(|_| self.drag.is_none())?;
+        let mut out = [f32::MAX, f32::MAX, f32::MIN, f32::MIN];
+        for r in self.rects(sel) {
+            let q = f.rect(r);
+            out = [out[0].min(q[0]), out[1].min(q[1]), out[2].max(q[2]), out[3].max(q[3])];
+        }
+        if let Some(tips) = self.tips(f, sel).filter(|_| self.handles) {
+            let reach = self.handle_size(f).0;
+            out[1] = out[1].min(tips[0].1.min(tips[1].1) - reach);
+            out[3] = out[3].max(tips[0].1.max(tips[1].1) + reach);
+        }
+        (out[0] <= out[2]).then_some(out)
+    }
+
     /// A press: a handle, a word, or nothing (which drops the selection). True when it took the press.
     pub fn press(&mut self, f: &Frame, lx: f32, ly: f32, clicks: usize) -> bool {
         if let Some(sel) = self.sel
             && let Some(start) = self.handle_at(f, sel, lx, ly)
         {
+            self.lift = (0., 0.);
             self.drag = Some(if start { Drag::Start } else { Drag::End });
             return true;
         }
@@ -300,6 +340,7 @@ impl Live {
 
     /// A move while dragging; true when the selection changed.
     pub fn drag_to(&mut self, f: &Frame, lx: f32, ly: f32) -> bool {
+        let (lx, ly) = if matches!(self.drag, Some(Drag::Start | Drag::End)) { (lx + self.lift.0, ly + self.lift.1) } else { (lx, ly) };
         let (Some(drag), Some(i)) = (self.drag, self.nearest(f, lx, ly)) else { return false };
         let before = self.sel;
         match drag {
@@ -309,7 +350,7 @@ impl Live {
                 let fixed = if drag == Drag::Start { b } else { a };
                 self.sel = Some((fixed.min(i), fixed.max(i)));
                 // Past the other handle the two swap roles.
-                self.drag = Some(if (drag == Drag::Start) == (i <= fixed) { Drag::Start } else { Drag::End });
+                self.drag = Some(if i <= fixed { Drag::Start } else { Drag::End });
                 if i == fixed {
                     self.drag = Some(drag);
                 }
@@ -959,6 +1000,52 @@ mod tests {
         assert!(y > fill[3], "below");
         l.drag = Some(Drag::End);
         assert!(l.button_at(&f, 36., (260., 400.)).is_none());
+    }
+
+    #[test]
+    fn a_held_word_sweeps_and_a_gripped_handle_aims_at_its_text() {
+        let f = frame(0);
+        let mut l = live();
+        let at = |l: &Live, i: usize| {
+            let r = l.words()[i].rect;
+            f.to_local((r.x0 + r.x1) / 2., (r.y0 + r.y1) / 2.)
+        };
+        let (x, y) = at(&l, 0);
+        assert!(l.hold(&f, x, y));
+        let (x2, y2) = at(&l, 1);
+        assert!(l.drag_to(&f, x2, y2));
+        assert_eq!(l.sel, Some((0, 1)));
+        assert!(l.area(&f).is_none(), "no bar mid-drag");
+        l.release();
+        assert!(l.area(&f).is_some());
+
+        l.sel = Some((0, 0));
+        // The finger sits on the end handle, under the line, and moves level to the next word.
+        let tip = l.tips(&f, (0, 0)).unwrap()[1];
+        assert!(l.grip(&f, tip.0, tip.1));
+        let next = at(&l, 1);
+        assert!(l.drag_to(&f, next.0, tip.1));
+        assert_eq!(l.sel, Some((0, 1)));
+    }
+
+    #[test]
+    fn a_dragged_end_handle_keeps_its_anchor_both_ways_across_it() {
+        let f = frame(0);
+        let mut l = live();
+        let at = |l: &Live, i: usize| {
+            let r = l.words()[i].rect;
+            f.to_local((r.x0 + r.x1) / 2., (r.y0 + r.y1) / 2.)
+        };
+        l.sel = Some((1, 1));
+        let tip = l.tips(&f, (1, 1)).unwrap()[1];
+        assert!(l.grip(&f, tip.0, tip.1));
+        // Levels are the finger's: the grip carries it up to the word.
+        let lift = l.lift.1;
+        for (to, want) in [(2, (1, 2)), (1, (1, 1)), (0, (0, 1)), (1, (1, 1)), (2, (1, 2))] {
+            let p = at(&l, to);
+            l.drag_to(&f, p.0, p.1 - lift);
+            assert_eq!(l.sel, Some(want), "over word {to}");
+        }
     }
 
     #[test]

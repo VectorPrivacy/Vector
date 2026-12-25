@@ -305,6 +305,57 @@ mod tests {
         assert!(cx.update(|window, _| window.live_shown(&shown)));
     }
 
+    struct HeldRow {
+        picture: std::sync::Arc<gpui::RenderImage>,
+        top: f32,
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for HeldRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (picture, built) = (self.picture.clone(), self.built.clone());
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(100.)).h(px(100.)), move |_, _| {
+                built.set(built.get() + 1);
+                let picture = gpui::img(gpui::ImageSource::Render(picture)).size(px(20.));
+                div().size_full().pt(px(60.)).child(picture).into_any_element()
+            });
+            div().ml(px(20.)).size(px(100.)).overflow_hidden().child(div().relative().top(px(self.top)).child(row))
+        }
+    }
+
+    // The row's drawing outlives the wait, so the tile it names must too.
+    #[gpui::test]
+    fn a_picture_a_kept_row_holds_past_the_edge_keeps_its_tiles(cx: &mut gpui::TestAppContext) {
+        let picture = std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(4, 4))]));
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let row = HeldRow { picture: picture.clone(), top: 60., built: built.clone() };
+        let (view, cx) = cx.add_window_view(|_, _| row);
+        cx.update(|window, _| window.cache_root(true));
+        for _ in 0..2 {
+            view.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture), "painted, though clipped"));
+        std::thread::sleep(std::time::Duration::from_millis(5100));
+        cx.update(|window, _| {
+            window.drop_image(picture.clone()).unwrap();
+            window.release_unseen_tiles();
+            assert!(window.has_image_atlas_entry(&picture), "the row may yet replay it");
+        });
+        let before = built.get();
+        view.update(cx, |view, cx| {
+            view.top = 0.;
+            let id = cx.entity_id();
+            cx.notify_motion(id);
+        });
+        cx.run_until_parked();
+        assert_eq!(built.get(), before, "the row was rebuilt, not replayed");
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture)));
+    }
+
     /// A view that counts its renders and holds a row that counts its builds.
     struct Counted {
         color: gpui::Hsla,
