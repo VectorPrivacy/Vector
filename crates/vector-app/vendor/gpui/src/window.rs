@@ -890,8 +890,9 @@ pub struct Hitbox {
     pub content_mask: ContentMask<Pixels>,
     /// Flags that specify hitbox behavior.
     pub behavior: HitboxBehavior,
-    /// The clip of its own keyed subtree alone, which a shifted replay meets with the clips around it.
-    pub(crate) clip: Bounds<Pixels>,
+    /// Its clip within each keyed subtree it is in, innermost first: a replay of one of them moves
+    /// what is inside it and meets it with the clips now around it.
+    pub(crate) clips: SmallVec<[Bounds<Pixels>; 2]>,
 }
 
 impl Hitbox {
@@ -1628,7 +1629,7 @@ pub struct Window {
     /// The views notified for this frame, as opposed to dirty only for holding one that was.
     pub(crate) notified: FxHashSet<EntityId>,
     /// The clips around the keyed subtrees being drawn, which draw clipped by their own masks.
-    pub(crate) keyed_outer: Vec<ContentMask<Pixels>>,
+    pub(crate) keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     /// Counts draws, so a keyed record knows whether the last frame is the one it was made in.
     pub(crate) draw_count: u64,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
@@ -5456,8 +5457,8 @@ impl Window {
     /// One piece of a cached view's reuse around views drawn afresh inside it.
     /// Copies the keyed records of a span of the last frame to `start`. Every one is copied, so
     /// that the ranges recorded around them keep their counts; only those drawn or carried in
-    /// that frame move with it, `by` further on.
-    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>) {
+    /// that frame move with it, `by` further on and `deeper` in keyed subtrees than they were.
+    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>, deeper: isize) {
         for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
             if spot.drawn.get() + 1 == self.draw_count {
                 let moved = {
@@ -5466,6 +5467,7 @@ impl Window {
                 };
                 *spot.prepaint.borrow_mut() = moved;
                 spot.moved.set(spot.moved.get() + by);
+                spot.depth.set(spot.depth.get().saturating_add_signed(deeper));
                 spot.drawn.set(self.draw_count);
             }
             self.next_frame.keyed_prepaint.push(spot.clone());
@@ -5531,7 +5533,7 @@ impl Window {
             overlay: d.overlay,
             in_overlay: d.in_overlay,
         }));
-        self.carry_keyed_prepaint(&range, &start, Point::default());
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     /// Whether every deferred draw recorded in `deferred` (indices of the last frame) hangs
@@ -5551,7 +5553,7 @@ impl Window {
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, Point::default());
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     fn replay_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
@@ -5632,9 +5634,18 @@ impl Window {
     pub(crate) fn keyed_clip(&self) -> ContentMask<Pixels> {
         let mask = self.content_mask();
         match self.keyed_outer.last() {
-            Some(outer) => mask.intersect(outer),
+            Some((outer, _)) => mask.intersect(outer),
             None => mask,
         }
+    }
+
+    /// Prepaints a keyed subtree inside `outer`, everything that clips it.
+    pub(crate) fn within_outer<R>(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self) -> R) -> R {
+        let own = self.content_mask().bounds;
+        self.keyed_outer.push((outer, own));
+        let result = f(self);
+        self.keyed_outer.pop();
+        result
     }
 
     /// Whether this frame may replay keyed subtrees: nothing redraws everything, and no view
@@ -5763,7 +5774,7 @@ impl Window {
     pub(crate) fn prepaint_extent(&self, bounds: Bounds<Pixels>, start: &PrepaintStateIndex, end: &PrepaintStateIndex) -> Bounds<Pixels> {
         self.next_frame.hitboxes[start.hitboxes_index..end.hitboxes_index]
             .iter()
-            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clip)))
+            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clips[0])))
     }
 
     /// Whether a paint record holds what a moved replay cannot carry.
@@ -5778,18 +5789,25 @@ impl Window {
     }
 
     /// Replays a keyed subtree's last prepaint moved by `by`, its hit areas clipped by the
-    /// clip it now sits in.
-    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>) {
+    /// clip it now sits in. `depth` keyed subtrees, itself included, held it when it was recorded.
+    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>, depth: usize) {
         let first = self.next_frame.hitboxes.len();
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, by);
-        let outer = self.keyed_outer.last().map(|m| m.bounds);
+        let deeper = self.keyed_outer.len() as isize - depth as isize;
+        self.carry_keyed_prepaint(&range, &start, by, deeper);
+        let around = self.keyed_outer.get(1..).unwrap_or_default();
+        let outer = self.keyed_outer.last().map(|(outer, _)| outer.bounds);
         for hitbox in &mut self.next_frame.hitboxes[first..] {
             hitbox.bounds.origin = hitbox.bounds.origin + by;
-            hitbox.clip.origin = hitbox.clip.origin + by;
-            let clip = outer.map_or(hitbox.clip, |o| hitbox.clip.intersect(&o));
-            hitbox.content_mask = ContentMask::new(clip);
+            let inside = (hitbox.clips.len() + 1).saturating_sub(depth).max(1);
+            hitbox.clips.truncate(inside);
+            for clip in &mut hitbox.clips {
+                clip.origin = clip.origin + by;
+            }
+            let own = hitbox.clips.iter().copied().reduce(|a, b| a.intersect(&b)).unwrap_or_default();
+            hitbox.content_mask = ContentMask::new(outer.map_or(own, |outer| own.intersect(&outer)));
+            hitbox.clips.extend(around.iter().rev().map(|(_, own)| *own));
         }
     }
 
@@ -8221,9 +8239,11 @@ impl Window {
         self.invalidator.debug_assert_prepaint();
 
         let mut content_mask = self.content_mask();
-        let clip = content_mask.bounds;
-        if let Some(outer) = self.keyed_outer.last() {
+        let mut clips = SmallVec::new();
+        clips.push(content_mask.bounds);
+        if let Some((outer, _)) = self.keyed_outer.last() {
             content_mask = content_mask.intersect(outer);
+            clips.extend(self.keyed_outer[1..].iter().rev().map(|(_, own)| *own));
         }
         let id = self.next_hitbox_id;
         self.next_hitbox_id = self.next_hitbox_id.next();
@@ -8234,7 +8254,7 @@ impl Window {
             bounds,
             content_mask,
             behavior,
-            clip,
+            clips,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox

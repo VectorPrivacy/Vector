@@ -373,6 +373,8 @@ struct ViewElementState {
 
 struct Slid {
     outer: ContentMask<Pixels>,
+    /// How many keyed subtrees held it, itself included.
+    depth: usize,
     pinned: bool,
     by: Point<Pixels>,
     /// The draw that last moved it under the pointer.
@@ -668,6 +670,7 @@ fn prepaint_view(
                         let by = bounds.origin - state.cache_key.bounds.origin;
                         state.cache_key.bounds.size == bounds.size
                             && slid.outer == *outer
+                            && slid.depth == window.keyed_outer.len() + 1
                             && (by == Point::default() || (!slid.pinned && given.is_none() && whole(by.x) && whole(by.y)))
                     }
                     _ => false,
@@ -690,11 +693,14 @@ fn prepaint_view(
                         let by = bounds.origin - element_state.cache_key.bounds.origin;
                         match (&outer, element_state.slid.as_mut()) {
                             (Some(outer), Some(slid)) => {
-                                window.keyed_outer.push(outer.clone());
-                                if by == Point::default() {
-                                    window.reuse_prepaint(old);
-                                } else {
-                                    window.reuse_prepaint_shifted(old, by);
+                                window.within_outer(outer.clone(), |window| {
+                                    if by == Point::default() {
+                                        window.reuse_prepaint(old);
+                                    } else {
+                                        window.reuse_prepaint_shifted(old, by, slid.depth);
+                                    }
+                                });
+                                if by != Point::default() {
                                     // What it holds was drawn where it was: none can be drawn alone now.
                                     element_state.slots.clear();
                                     element_state.slots_painted = false;
@@ -704,7 +710,6 @@ fn prepaint_view(
                                         hover_where_it_stops(entity_id, &slid.passed, window);
                                     }
                                 }
-                                window.keyed_outer.pop();
                                 slid.by = by;
                                 element_state.cache_key.bounds = bounds;
                             }
@@ -749,10 +754,7 @@ fn prepaint_view(
                 };
                 let (element, accessed_entities) = match &outer {
                     Some(outer) => {
-                        window.keyed_outer.push(outer.clone());
-                        let drawn = window.keyed_root(|window| draw(window, cx));
-                        window.keyed_outer.pop();
-                        drawn
+                        window.within_outer(outer.clone(), |window| window.keyed_root(|window| draw(window, cx)))
                     }
                     None => draw(window, cx),
                 };
@@ -761,6 +763,7 @@ fn prepaint_view(
                 let prepaint_end = window.prepaint_index();
                 let slid = outer.map(|outer| Slid {
                     pinned: window.prepaint_pins(&prepaint_start, &prepaint_end),
+                    depth: window.keyed_outer.len() + 1,
                     outer,
                     by: Point::default(),
                     passed: Rc::default(),
