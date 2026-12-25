@@ -14192,7 +14192,7 @@ fn composer(
         .when(blur_out, |d| {
             d.on_mouse_down_out(move |e, window, cx| {
                 let field = typing.read(cx);
-                if field.focus_handle(cx).is_focused(window) && !field.on_selection_bar(e.position) {
+                if field.focus_handle(cx).is_focused(window) && !field.keeps_keyboard(e.position) {
                     window.move_focus(None, cx);
                 }
             })
@@ -20181,6 +20181,10 @@ impl VectorApp {
             self.on_hub(crate::hub::Act::CloseDetails, window, cx);
         } else if self.settings.is_some() || self.nexus.is_some() || self.hub.is_some() {
             self.nav_to("chat", window, cx);
+        } else if crate::touchsel::touch() && self.open.is_some() && crate::select::selected() {
+            // Back drops selected message text before it leaves the chat.
+            crate::select::clear();
+            crate::pane::notify(&self.panes.timeline, cx);
         } else if crate::theme::is_slim() && (self.open.is_some() || self.community.is_some() || self.slim.drawer) {
             self.slim_back(cx);
         } else {
