@@ -8,7 +8,7 @@ use std::time::Duration;
 use gpui::App;
 use jni::JNIEnv;
 use jni::objects::{GlobalRef, JByteArray, JClass, JObject, JObjectArray, JString, JValue};
-use jni::sys::jboolean;
+use jni::sys::{jboolean, jlong};
 
 use super::{Event, INLINE, INLINE_VIEW, PLAYER, PlayerSpec, SC, Spec};
 use crate::android::utils::{jni_fence, with_android_context};
@@ -136,9 +136,53 @@ pub fn close(label: &str) {
     let _ = call("close", "(Ljava/lang/String;)V", &[Some(label)]);
 }
 
-/// A message notice over game `label`'s page.
-pub fn toast(label: &str, title: &str, body: &str) {
-    let _ = call("toast", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V", &[Some(label), Some(title), Some(body)]);
+/// A message notice over game `label`'s page, with the sender's picture as ARGB rows.
+pub fn toast(label: &str, title: &str, body: &str, face: Option<&super::Face>) {
+    let _ = with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let class = host_class(env, ctx)?;
+        let class: &JClass = class.as_obj().into();
+        let [label, title, body] = [label, title, body].map(|s| env.new_string(s));
+        let (label, title, body) = (label.map_err(err)?, title.map_err(err)?, body.map_err(err)?);
+        let (argb, width) = face.map_or((&[][..], 0), |f| (&f.argb[..], f.width));
+        let pixels = env.new_int_array(argb.len() as i32).map_err(err)?;
+        env.set_int_array_region(&pixels, 0, argb).map_err(err)?;
+        let args = [JValue::Object(&label), JValue::Object(&title), JValue::Object(&body), JValue::Object(&pixels), JValue::Int(width)];
+        let out = env.call_static_method(class, "toast", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;[II)V", &args);
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map(drop).map_err(err)
+    });
+}
+
+/// Writes game `label`'s page, as it stood when its overlay opened, to `path` as a PNG. Blocking.
+pub fn save_shot(label: &str, path: &str) -> bool {
+    with_android_context(|env, ctx| {
+        let err = |e: jni::errors::Error| format!("{e:?}");
+        let class = host_class(env, ctx)?;
+        let class: &JClass = class.as_obj().into();
+        let (label, path) = (env.new_string(label).map_err(err)?, env.new_string(path).map_err(err)?);
+        let args = [JValue::Object(&label), JValue::Object(&path)];
+        let out = env.call_static_method(class, "saveShot", "(Ljava/lang/String;Ljava/lang/String;)Z", &args).and_then(|v| v.z());
+        if out.is_err() {
+            let _ = env.exception_clear();
+        }
+        out.map_err(err)
+    })
+    .unwrap_or(false)
+}
+
+/// Whether anything is unread in Vector: the edge tab's colour.
+pub fn unread(any: bool) {
+    let _ = with_android_context(|env, ctx| {
+        let class = host_class(env, ctx)?;
+        let class: &JClass = class.as_obj().into();
+        if env.call_static_method(class, "unread", "(Z)V", &[JValue::Bool(u8::from(any))]).is_err() {
+            let _ = env.exception_clear();
+        }
+        Ok::<(), String>(())
+    });
 }
 
 /// The overlay over `label` closed: its page resumes.
@@ -190,6 +234,13 @@ pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeClosed(mut env: JN
 pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeOverlay(mut env: JNIEnv, _class: JClass, label: JString, open: jboolean) {
     let label = string(&mut env, &label);
     jni_fence("MiniAppHost.nativeOverlay", || (), move || emit(Event::Overlay(label, open != 0)))
+}
+
+/// `played` in milliseconds; negative once the page is no longer parked.
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_MiniAppHost_nativeParked(mut env: JNIEnv, _class: JClass, label: JString, played: jlong) {
+    let label = string(&mut env, &label);
+    jni_fence("MiniAppHost.nativeParked", || (), move || emit(Event::Parked(label, u64::try_from(played).ok())))
 }
 
 #[unsafe(no_mangle)]

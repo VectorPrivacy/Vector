@@ -38,7 +38,6 @@ android-biometric-enable = 生体認証でのロック解除を有効にする
 android-biometric-unlock = Vectorのロックを解除
 android-miniapp-exit = ミニアプリを閉じる
 android-miniapp-overlay = オーバーレイを開く
-android-miniapp-reply = タップして返信
 android-miniapp-resume = ミニアプリに戻る
 android-miniapp-crashed = ミニアプリが予期せず終了しました
 android-player-crashed = プレーヤーが予期せず終了しました

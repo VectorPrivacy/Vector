@@ -76,8 +76,6 @@ android-biometric-unlock = Vector ਅਨਲੌਕ ਕਰੋ
 
 android-miniapp-exit = ਮਿੰਨੀ ਐਪ ਬੰਦ ਕਰੋ
 android-miniapp-overlay = ਓਵਰਲੇ ਖੋਲ੍ਹੋ
-android-miniapp-reply = ਜਵਾਬ ਦੇਣ ਲਈ ਟੈਪ ਕਰੋ
-
 android-miniapp-resume = ਮਿੰਨੀ ਐਪ 'ਤੇ ਵਾਪਸ ਜਾਓ
 
 android-miniapp-crashed = ਮਿੰਨੀ ਐਪ ਅਚਾਨਕ ਰੁਕ ਗਈ

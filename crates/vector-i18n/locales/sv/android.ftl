@@ -76,8 +76,6 @@ android-biometric-unlock = Lås upp Vector
 
 android-miniapp-exit = Stäng miniappen
 android-miniapp-overlay = Öppna overlayen
-android-miniapp-reply = Tryck för att svara
-
 android-miniapp-resume = Tillbaka till miniappen
 
 android-miniapp-crashed = Miniappen stoppades oväntat

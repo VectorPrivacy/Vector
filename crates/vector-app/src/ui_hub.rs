@@ -279,11 +279,13 @@ impl VectorApp {
             Act::ListYours => self.open_web(&format!("{}/hub#submit", backend::hub::SITE), cx),
             Act::ClearSearch => h.search.update(cx, |s, cx| s.set_text("", cx)),
             Act::Spot(i) => {
+                h.swipe.rest();
                 h.spot = i;
                 h.spot_turned = web_time::Instant::now();
             }
             Act::SpotStep(fwd) => {
                 let n = h.slides().len().max(1);
+                h.swipe.rest();
                 h.spot = if fwd { (h.spot + 1) % n } else { (h.spot + n - 1) % n };
                 h.spot_turned = web_time::Instant::now();
             }
@@ -292,6 +294,18 @@ impl VectorApp {
                 if !on {
                     h.spot_turned = web_time::Instant::now();
                 }
+            }
+            Act::SpotSwipe(e) => {
+                let n = h.slides().len();
+                let Some(swiped) = h.swipe.feed(&e, n, crate::motion::reduced(), window) else { return };
+                if let crate::carousel::Swiped::Released(Some(next)) = swiped {
+                    let at = h.spot.min(n - 1);
+                    h.spot = if next { (at + 1) % n } else { (at + n - 1) % n };
+                }
+                if swiped != crate::carousel::Swiped::Held {
+                    h.spot_turned = web_time::Instant::now();
+                }
+                cx.stop_propagation();
             }
             Act::ByCategory => h.all = false,
             Act::AllListed => {
@@ -527,11 +541,17 @@ impl VectorApp {
             h.similar.insert(id, ids);
         }
         let slides = h.slides().len();
+        h.swipe.animate(window);
         if slides > 1 && h.spot_due() && !h.welcome && !crate::motion::reduced() {
-            h.spot = (h.spot + 1) % slides;
+            // A finger on the card waits the turn out, and the clock starts over.
+            if !h.swipe.held(window) {
+                h.swipe.rest();
+                h.spot = (h.spot + 1) % slides;
+            }
             h.spot_turned = web_time::Instant::now();
         }
-        if slides > 1 && !h.spot_hold && !crate::motion::reduced() {
+        if slides > 1 && !h.spot_hold && !crate::motion::reduced() && h.spot_armed != Some(h.spot_turned) {
+            h.spot_armed = Some(h.spot_turned);
             let left = std::time::Duration::from_secs(crate::hub::SPOT_SECS).saturating_sub(h.spot_turned.elapsed());
             let at = h.spot_turned;
             cx.spawn(async move |this, cx| {
@@ -545,7 +565,6 @@ impl VectorApp {
             })
             .detach();
         }
-        let _ = window;
         let tr_ref = self.translations.borrow();
         let tr = Some(&*tr_ref);
         let h = self.hub.as_ref()?;

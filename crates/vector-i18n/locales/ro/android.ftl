@@ -76,8 +76,6 @@ android-biometric-unlock = Deblochează Vector
 
 android-miniapp-exit = Închide Mini App
 android-miniapp-overlay = Deschide overlay-ul
-android-miniapp-reply = Atinge pentru a răspunde
-
 android-miniapp-resume = Înapoi la Mini App
 
 android-miniapp-crashed = Mini App s-a oprit neașteptat

@@ -229,6 +229,8 @@ pub struct VectorApp {
     /// A phone's overlay over the Mini App it is open for.
     #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
     mobile_overlay: Option<(String, Entity<crate::overlay::Overlay>)>,
+    /// The Mini App sleeping behind Vector on a phone, on the Now Playing Bar.
+    parked: Option<overlay_ops::Parked>,
     /// The attachment panel's Mini Apps view, while it shows.
     mini: Option<miniapps_ops::MiniPanel>,
     nexus: Option<crate::nexus::Nexus>,
@@ -1277,6 +1279,9 @@ impl VectorApp {
         {
             let app = cx.entity().downgrade();
             window.on_system_back(cx, move |window, cx| {
+                if app.update(cx, |app, cx| app.overlay_back(window, cx)).unwrap_or(false) {
+                    return;
+                }
                 let security = app.upgrade().map(|a| a.read(cx).security.clone());
                 if security.is_some_and(|s| s.update(cx, |f, cx| f.back(cx))) {
                     return;
@@ -1451,6 +1456,7 @@ impl VectorApp {
             attach_turn: Default::default(),
             attach_mini: Default::default(),
             mobile_overlay: None,
+            parked: None,
             mini: None,
             nexus: None,
             hub: None,
@@ -4860,6 +4866,11 @@ impl VectorApp {
                     self.mobile_overlay_set(label, payload.get("open").and_then(Value::as_bool).unwrap_or(false), window, cx);
                 }
             }
+            "miniapp_parked" => {
+                if let Some(label) = payload.get("label").and_then(Value::as_str) {
+                    self.set_parked(label, payload.get("played").and_then(Value::as_u64), cx);
+                }
+            }
             "miniapp_games" => {
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
@@ -4880,7 +4891,7 @@ impl VectorApp {
                     file: None,
                 };
                 #[cfg(any(target_os = "android", target_family = "wasm"))]
-                self.phone_toast(&toast);
+                self.phone_toast(&toast, payload.get("avatar").and_then(Value::as_str).unwrap_or_default(), cx);
                 crate::overlay::toast_all(toast, cx);
                 cx.notify();
             }
@@ -5147,6 +5158,7 @@ impl VectorApp {
                     self.badge = total;
                     crate::badge::set(window, total);
                     crate::tray::set_unread(total);
+                    crate::miniapp::unread(total > 0);
                 }
                 self.scoped = true;
             }
@@ -7356,7 +7368,8 @@ impl VectorApp {
         let media = self.media.borrow();
         let (att, input) = media.videos.full.clone()?;
         let clip = media.videos.clip(&att)?;
-        let view = window.viewport_size();
+        // The root is padded clear of the phone's bars, so this is the room there is.
+        let view = kit::safe_size(window);
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         let aspect = clip.aspect();
         let w = vw.min(vh * aspect);
@@ -8828,6 +8841,8 @@ impl VectorApp {
     /// Every frame's upkeep, run before the root draws whether it renders or reuses its last
     /// drawing around the panes that changed.
     fn each_draw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "android")]
+        crate::android::immersive(self.fills_screen());
         let shell = |app: &Self| {
             (
                 app.popout.item.is_some(),
@@ -9015,7 +9030,7 @@ impl VectorApp {
             }
         }
         self.revoke_outlived_archives();
-        if self.mini_animating() || self.nexus.as_ref().is_some_and(|n| n.animating()) {
+        if self.nexus.as_ref().is_some_and(|n| n.animating()) {
             window.request_slide_frame();
         }
         if self.archive.animating() {
@@ -9401,6 +9416,7 @@ impl VectorApp {
             }))
             .child(self.security.clone())
             .child(chrome(window, false, rail_mode.collapsed && !slim).children(self.update_banner(cx)))
+            .children((!slim).then(|| self.now_playing(cx)).flatten())
             .child(if slim {
                 let main = self.slim_main(&store, &on_community, window, cx);
                 let w = f32::from(window.viewport_size().width);
@@ -9444,7 +9460,7 @@ impl VectorApp {
                     })
                     .when(self.settings.is_none() && self.nexus.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
-                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, cx)))
+                        row.child(div().flex_1().min_w_0().h_full().children(self.nexus_view(width, window, cx)))
                     })
                     .when(self.settings.is_none() && self.nexus.is_none() && self.hub.is_some(), |row| {
                         let width = f32::from(window.viewport_size().width) - rail_mode.width();
@@ -9832,7 +9848,7 @@ impl VectorApp {
             }))
             .children({
                 let me = store.my_npub.clone();
-                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, window.viewport_size(), CHROME_H, &self.on_voice_handler(cx))
+                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, kit::safe_size(window), CHROME_H, &self.on_voice_handler(cx))
                     .map(|e| gpui::deferred(div().absolute().inset_0().child(e)).with_priority(7))
             })
             .children({
@@ -13445,6 +13461,7 @@ impl VectorApp {
                 crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), clock, max_h, shown, &self.pins_on(cx))
             });
         let overlay = self.overlay_cached(id.clone(), alone.is_none(), drawer.is_none(), cx);
+        let playing = if self.is_slim { self.now_playing(cx) } else { None };
         let request = store
             .chat(&id)
             .is_some_and(|chat| store.is_request(chat))
@@ -13487,6 +13504,7 @@ impl VectorApp {
                     .when(shade > 0., |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
             }))
             .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
+            .children(playing)
             .children(post_bar)
             // The chat's own ground under the stage, and the header's hairline below it.
             .children(stage.map(|s| {
@@ -13567,7 +13585,7 @@ impl VectorApp {
                     let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
                     match self.attach {
                         Some(o) => {
-                            let mini = self.miniapps_view(cx);
+                            let mini = self.miniapps_view(window, cx);
                             self.attach_mini.set(mini.is_some());
                             Some(AttachPanel { opened: o, mini, polls, closing: None })
                         }
@@ -20214,6 +20232,16 @@ impl VectorApp {
             return true;
         }
         self.forum_back(cx)
+    }
+
+    /// Whether a video has the whole window: a clip, or a call's picture.
+    #[cfg(target_os = "android")]
+    fn fills_screen(&self) -> bool {
+        let media = self.media.borrow();
+        matches!(self.screen, Screen::Main)
+            && (media.videos.full.as_ref().is_some_and(|(att, _)| media.videos.clip(att).is_some())
+                || self.voice.full
+                || crate::callpics::max_open(&self.call).is_some())
     }
 
     /// Leaves whatever fills the window, a clip or the call's picture, unless a layer above it

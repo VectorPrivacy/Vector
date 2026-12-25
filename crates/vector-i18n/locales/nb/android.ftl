@@ -43,7 +43,6 @@ android-biometric-unlock = Lås opp Vector
 
 android-miniapp-exit = Lukk miniappen
 android-miniapp-overlay = Åpne overlegget
-android-miniapp-reply = Trykk for å svare
 android-miniapp-resume = Tilbake til miniappen
 android-miniapp-crashed = Miniappen stoppet uventet
 android-player-crashed = Spilleren stoppet uventet

@@ -78,8 +78,6 @@ android-miniapp-exit = Lukk miniappen
 
 android-miniapp-overlay = Opne overlegget
 
-android-miniapp-reply = Trykk for å svare
-
 android-miniapp-resume = Tilbake til miniappen
 
 android-miniapp-crashed = Miniappen stoppa uventa
