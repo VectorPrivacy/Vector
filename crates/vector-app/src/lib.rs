@@ -227,6 +227,8 @@ mod winstate {
 }
 mod transfer;
 mod ui;
+#[cfg(unix)]
+mod uialloc;
 mod uploaderr;
 #[allow(dead_code)]
 mod util;
@@ -314,6 +316,10 @@ fn args() -> Args {
 #[global_allocator]
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
+#[cfg(all(unix, not(feature = "dhat-heap")))]
+#[global_allocator]
+static ALLOC: uialloc::UiAlloc = uialloc::UiAlloc;
+
 #[cfg(feature = "dhat-heap")]
 pub static DHAT: std::sync::Mutex<Option<dhat::Profiler>> = std::sync::Mutex::new(None);
 
@@ -344,6 +350,8 @@ pub fn run() {
     #[cfg(feature = "alloc-owners")]
     bigalloc::start();
     trim::cap_arenas();
+    #[cfg(unix)]
+    let _shelf = uialloc::claim();
     // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
     // CAMetalDisplayLink's five and 30 MB less at 1200×800; `VECTOR_FRAME_PACING=link` keeps the latter.
     #[cfg(target_os = "macos")]
