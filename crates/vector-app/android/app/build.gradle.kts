@@ -71,7 +71,8 @@ android {
     buildTypes {
         getByName("debug") {
             // Beside an installed Vector rather than over it, with data of its own.
-            applicationIdSuffix = ".dev"
+            // `-PvectorIdSuffix=.v7` installs a second test build beside the first.
+            applicationIdSuffix = findProperty("vectorIdSuffix") as String? ?: ".dev"
             isDebuggable = true
             isJniDebuggable = true
         }
