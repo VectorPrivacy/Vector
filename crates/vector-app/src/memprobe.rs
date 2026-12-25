@@ -1,68 +1,89 @@
 //! What the process holds, by ledger and by owner: the kernel's footprint buckets, malloc, SQLite
 //! and the renderer's GPU bytes. Read by `dev:mem` and logged as `[mem-probe]` after a login.
 
+#[cfg(target_os = "macos")]
+use vm::vm_info;
+
+#[cfg(target_os = "macos")]
+mod vm {
+    // osfmk/mach/task_info.h, task_vm_info rev 7.
+    #[repr(C)]
+    #[derive(Default)]
+    pub struct TaskVmInfo {
+        pub virtual_size: u64,
+        pub region_count: i32,
+        pub page_size: i32,
+        pub resident_size: u64,
+        pub resident_size_peak: u64,
+        pub device: u64,
+        pub device_peak: u64,
+        pub internal: u64,
+        pub internal_peak: u64,
+        pub external: u64,
+        pub external_peak: u64,
+        pub reusable: u64,
+        pub reusable_peak: u64,
+        pub purgeable_volatile_pmap: u64,
+        pub purgeable_volatile_resident: u64,
+        pub purgeable_volatile_virtual: u64,
+        pub compressed: u64,
+        pub compressed_peak: u64,
+        pub compressed_lifetime: u64,
+        pub phys_footprint: u64,
+        pub min_address: u64,
+        pub max_address: u64,
+        pub ledger_phys_footprint_peak: i64,
+        pub ledger_purgeable_nonvolatile: i64,
+        pub ledger_purgeable_novolatile_compressed: i64,
+        pub ledger_purgeable_volatile: i64,
+        pub ledger_purgeable_volatile_compressed: i64,
+        pub ledger_tag_network_nonvolatile: i64,
+        pub ledger_tag_network_nonvolatile_compressed: i64,
+        pub ledger_tag_network_volatile: i64,
+        pub ledger_tag_network_volatile_compressed: i64,
+        pub ledger_tag_media_footprint: i64,
+        pub ledger_tag_media_footprint_compressed: i64,
+        pub ledger_tag_media_nofootprint: i64,
+        pub ledger_tag_media_nofootprint_compressed: i64,
+        pub ledger_tag_graphics_footprint: i64,
+        pub ledger_tag_graphics_footprint_compressed: i64,
+        pub ledger_tag_graphics_nofootprint: i64,
+        pub ledger_tag_graphics_nofootprint_compressed: i64,
+        pub ledger_tag_neural_footprint: i64,
+        pub ledger_tag_neural_footprint_compressed: i64,
+        pub ledger_tag_neural_nofootprint: i64,
+        pub ledger_tag_neural_nofootprint_compressed: i64,
+        pub limit_bytes_remaining: u64,
+        pub decompressions: i32,
+        pub ledger_swapins: i64,
+        pub ledger_tag_neural_nofootprint_total: i64,
+        pub ledger_tag_neural_nofootprint_peak: i64,
+    }
+    const TASK_VM_INFO: u32 = 22;
+
+    /// The kernel's ledger of this process, if it answered. Microseconds to read.
+    pub fn vm_info() -> (TaskVmInfo, bool) {
+        let mut info = TaskVmInfo::default();
+        let mut count = (std::mem::size_of::<TaskVmInfo>() / std::mem::size_of::<libc::natural_t>()) as libc::mach_msg_type_number_t;
+        // SAFETY: `info` is task_vm_info's layout and `count` its size in natural_t.
+        let kr = unsafe { libc::task_info(libc::mach_task_self(), TASK_VM_INFO, &mut info as *mut _ as libc::task_info_t, &mut count) };
+        (info, kr == 0)
+    }
+}
+
+/// The most the process has ever held, in MB, where the kernel keeps count.
+pub fn footprint_peak() -> Option<f64> {
+    #[cfg(target_os = "macos")]
+    return Some(vm_info()).filter(|i| i.1).map(|i| i.0.ledger_phys_footprint_peak as f64 / 1048576.);
+    #[cfg(not(target_os = "macos"))]
+    None
+}
+
 /// The process's footprint split as the kernel ledgers it, in MB: the same buckets `footprint`
 /// prints, without its developer-tools prompt.
 #[cfg(target_os = "macos")]
 pub fn mem() -> serde_json::Value {
-    // osfmk/mach/task_info.h, task_vm_info rev 7.
-    #[repr(C)]
-    #[derive(Default)]
-    struct TaskVmInfo {
-        virtual_size: u64,
-        region_count: i32,
-        page_size: i32,
-        resident_size: u64,
-        resident_size_peak: u64,
-        device: u64,
-        device_peak: u64,
-        internal: u64,
-        internal_peak: u64,
-        external: u64,
-        external_peak: u64,
-        reusable: u64,
-        reusable_peak: u64,
-        purgeable_volatile_pmap: u64,
-        purgeable_volatile_resident: u64,
-        purgeable_volatile_virtual: u64,
-        compressed: u64,
-        compressed_peak: u64,
-        compressed_lifetime: u64,
-        phys_footprint: u64,
-        min_address: u64,
-        max_address: u64,
-        ledger_phys_footprint_peak: i64,
-        ledger_purgeable_nonvolatile: i64,
-        ledger_purgeable_novolatile_compressed: i64,
-        ledger_purgeable_volatile: i64,
-        ledger_purgeable_volatile_compressed: i64,
-        ledger_tag_network_nonvolatile: i64,
-        ledger_tag_network_nonvolatile_compressed: i64,
-        ledger_tag_network_volatile: i64,
-        ledger_tag_network_volatile_compressed: i64,
-        ledger_tag_media_footprint: i64,
-        ledger_tag_media_footprint_compressed: i64,
-        ledger_tag_media_nofootprint: i64,
-        ledger_tag_media_nofootprint_compressed: i64,
-        ledger_tag_graphics_footprint: i64,
-        ledger_tag_graphics_footprint_compressed: i64,
-        ledger_tag_graphics_nofootprint: i64,
-        ledger_tag_graphics_nofootprint_compressed: i64,
-        ledger_tag_neural_footprint: i64,
-        ledger_tag_neural_footprint_compressed: i64,
-        ledger_tag_neural_nofootprint: i64,
-        ledger_tag_neural_nofootprint_compressed: i64,
-        limit_bytes_remaining: u64,
-        decompressions: i32,
-        ledger_swapins: i64,
-        ledger_tag_neural_nofootprint_total: i64,
-        ledger_tag_neural_nofootprint_peak: i64,
-    }
-    const TASK_VM_INFO: u32 = 22;
-    let mut info = TaskVmInfo::default();
-    let mut count = (std::mem::size_of::<TaskVmInfo>() / std::mem::size_of::<libc::natural_t>()) as libc::mach_msg_type_number_t;
-    // SAFETY: `info` is task_vm_info's layout and `count` its size in natural_t.
-    let kr = unsafe { libc::task_info(libc::mach_task_self(), TASK_VM_INFO, &mut info as *mut _ as libc::task_info_t, &mut count) };
+    let (info, ok) = vm_info();
     let mb = |b: i128| (b as f64 / 1048576. * 10.).round() / 10.;
     // One walk of malloc's zones for both figures.
     let malloc = malloc_stats();
@@ -71,7 +92,7 @@ pub fn mem() -> serde_json::Value {
         objc2_metal::MTLCreateSystemDefaultDevice().map(|d| mb(d.currentAllocatedSize() as i128))
     };
     serde_json::json!({
-        "ok": kr == 0,
+        "ok": ok,
         "footprint": mb(info.phys_footprint as i128),
         "resident": mb(info.resident_size as i128),
         "footprint_peak": mb(info.ledger_phys_footprint_peak as i128),

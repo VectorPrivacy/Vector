@@ -2451,13 +2451,20 @@ impl VectorApp {
         })
         .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
-        // launch, then every 15.
+        // launch, then every 15, or once a new peak stands well over the last line's.
         #[cfg(feature = "alloc-owners")]
         crate::bigalloc::watch();
         cx.spawn_in(window, async move |this, cx| {
+            const NEW_PEAK_MB: f64 = 64.;
+            let mut peak = 0.;
             for tick in 1u32.. {
-                let wait = if tick <= 20 { 30 } else { 15 * 60 };
-                cx.background_executor().timer(std::time::Duration::from_secs(wait)).await;
+                for _ in 0..if tick <= 20 { 1 } else { 30 } {
+                    cx.background_executor().timer(std::time::Duration::from_secs(30)).await;
+                    if crate::memprobe::footprint_peak().is_some_and(|now| now > peak + NEW_PEAK_MB) {
+                        break;
+                    }
+                }
+                peak = crate::memprobe::footprint_peak().unwrap_or(0.);
                 let owners = tick == 4 || tick >= 20 || (cfg!(feature = "alloc-owners") && tick % 2 == 0);
                 if kit::update_ended(&cx.update(|window, cx| this.update(cx, |this, cx| this.log_memory(owners, &window.atlas_pages(), cx))).and_then(|r| r), &this) {
                     break;
