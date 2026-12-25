@@ -676,7 +676,7 @@ pub fn preview(r: &Recorder, on: On) -> AnyElement {
                     }
                     {
                         let (dragging, seek) = (dragging.clone(), seek.clone());
-                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                        window.on_hover_change(move |e: &MouseMoveEvent, phase, window, cx| {
                             if phase.bubble() && dragging.get() && e.dragging() {
                                 seek(Ui::Seek(frac_at(e.position.x)), window, cx);
                             }

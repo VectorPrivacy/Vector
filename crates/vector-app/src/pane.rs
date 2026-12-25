@@ -827,6 +827,10 @@ mod tests {
         calls: std::rc::Rc<std::cell::Cell<[u32; 3]>>,
         /// Whether each box says the pointer is on it.
         on: std::rc::Rc<std::cell::Cell<[bool; 2]>>,
+        /// Nothing in the window hears every move, wherever it is.
+        no_reader: bool,
+        /// The first box follows the pointer over it.
+        followed: bool,
     }
 
     impl Heard {
@@ -840,9 +844,11 @@ mod tests {
     impl Render for Heard {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let (a, b, c) = (self.clone(), self.clone(), self.clone());
+            let (no_reader, d) = (self.no_reader, self.clone());
             let boxed = |i: usize| {
                 let on = self.on.clone();
-                div().id(i).absolute().left(px(20. + 40. * i as f32)).top(px(20.)).size(px(20.)).hover(|s| s.bg(gpui::red())).on_hover(move |over, _, _| {
+                let d = d.clone();
+                div().when(i == 0 && self.followed, |b| b.on_mouse_move(move |_, _, _| d.bump(1))).id(i).absolute().left(px(20. + 40. * i as f32)).top(px(20.)).size(px(20.)).hover(|s| s.bg(gpui::red())).on_hover(move |over, _, _| {
                     let mut now = on.get();
                     now[i] = *over;
                     on.set(now);
@@ -852,7 +858,9 @@ mod tests {
                 |_, _, _| {},
                 move |_, _, window, _| {
                     window.on_hover_change(move |_, phase, _, _| if phase.bubble() { a.bump(0) });
-                    window.on_mouse_event(move |_: &gpui::MouseMoveEvent, phase, _, _| if phase.bubble() { b.bump(1) });
+                    if !no_reader {
+                        window.on_mouse_event(move |_: &gpui::MouseMoveEvent, phase, _, _| if phase.bubble() { b.bump(1) });
+                    }
                     window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, _| if phase.bubble() { c.bump(2) });
                 },
             );
@@ -889,7 +897,18 @@ mod tests {
 
     #[gpui::test]
     fn hover_follows_the_pointer_through_presses_exits_and_redraws(cx: &mut gpui::TestAppContext) {
-        let heard = Heard::default();
+        hover_follows(Heard::default(), cx);
+    }
+
+    #[gpui::test]
+    fn hover_follows_a_pointer_that_is_quiet_where_it_dwells(cx: &mut gpui::TestAppContext) {
+        let quiet = hover_follows(Heard { no_reader: true, ..Default::default() }, cx);
+        assert!(quiet > 100, "it was quiet at the end of {quiet} dwells of 600");
+    }
+
+    /// Whether each box says what is so of a pointer that jumps about, and how often it went quiet.
+    fn hover_follows(heard: Heard, cx: &mut gpui::TestAppContext) -> u32 {
+        let mut quiet = 0;
         let held = heard.clone();
         let (view, cx) = cx.add_window_view(|_, _| held);
         cx.run_until_parked();
@@ -914,7 +933,56 @@ mod tests {
             cx.simulate_mouse_move(at, None, none);
             let over = |i: f32| (20. + 40. * i..40. + 40. * i).contains(&f32::from(at.x)) && (20. ..40.).contains(&f32::from(at.y));
             assert_eq!(heard.on.get(), [over(0.), over(1.)], "step {step} at {at:?}");
+            for i in 0..roll(20) {
+                cx.simulate_mouse_move(at + gpui::point(px(0.1 * (i % 5) as f32), px(0.)), None, none);
+            }
+            assert_eq!(heard.on.get(), [over(0.), over(1.)], "dwelling after step {step} at {at:?}");
+            quiet += cx.update(|window, _| window.quiet_pointer_area().is_some()) as u32;
         }
+        quiet
+    }
+
+    #[gpui::test]
+    fn a_pointer_over_a_dead_area_goes_quiet_until_it_leaves_or_something_changes(cx: &mut gpui::TestAppContext) {
+        let none = gpui::Modifiers::default();
+        let heard = Heard { no_reader: true, followed: true, ..Default::default() };
+        let held = heard.clone();
+        let (view, cx) = cx.add_window_view(|_, _| held);
+        cx.run_until_parked();
+        let circle = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+            for i in 0..12 {
+                cx.simulate_mouse_move(gpui::point(px(x + (i % 3) as f32), px(y)), None, none);
+            }
+            cx.update(|window, _| window.quiet_pointer_area())
+        };
+        let area = circle(cx, 100., 30.).expect("nothing here hears a move");
+        assert_eq!(area.left(), px(80.), "it ends where the second box does");
+        assert_eq!(area.top(), px(0.), "and else at the window's edge");
+
+        cx.simulate_mouse_move(gpui::point(px(90.), px(30.)), None, none);
+        cx.update(|window, _| assert_eq!(window.mouse_position().x, px(90.), "asked, it still knows where the pointer is"));
+        cx.simulate_mouse_move(gpui::point(px(70.), px(30.)), None, none);
+        assert!(heard.on.get()[1], "the first move onto a box is heard");
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none()));
+
+        assert!(circle(cx, 100., 30.).is_some());
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a frame may move what lies there"));
+
+        assert!(circle(cx, 100., 30.).is_some());
+        cx.simulate_mouse_down(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a drag may follow a press"));
+        cx.simulate_mouse_up(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
+
+        assert!(circle(cx, 100., 30.).is_some());
+        cx.executor().advance_clock(std::time::Duration::from_secs(31));
+        cx.run_until_parked();
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "it counts as input again in time"));
+
+        heard.calls.take();
+        assert!(circle(cx, 25., 30.).is_none(), "a box that follows the pointer hears all of it");
+        assert_eq!(heard.calls.take()[1], 12);
     }
 
     /// A tall row, half of it cut off by a header's worth of clip, in a pane that slides in.

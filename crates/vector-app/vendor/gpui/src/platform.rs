@@ -1540,6 +1540,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn appearance(&self) -> WindowAppearance;
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
     fn mouse_position(&self) -> Point<Pixels>;
+    /// Says the pointer's moves inside `area` tell nothing: the platform may report none until it
+    /// leaves, then a move or an exit where it now is. `None` reports all of them again. Whether
+    /// it does either.
+    fn still_pointer(&self, _area: Option<Bounds<Pixels>>) -> bool {
+        false
+    }
     fn modifiers(&self) -> Modifiers;
     fn capslock(&self) -> Capslock;
     fn set_input_handler(&mut self, input_handler: PlatformInputHandler);

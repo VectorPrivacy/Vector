@@ -3383,7 +3383,7 @@ impl VectorApp {
                         }
                         {
                             let (app, drag, hot, hitbox) = (app.clone(), drag.clone(), hot.clone(), hitbox.clone());
-                            window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                            window.on_hover_change(move |e: &MouseMoveEvent, phase, window, cx| {
                                 if !phase.bubble() {
                                     return;
                                 }
@@ -13097,7 +13097,7 @@ impl VectorApp {
                         let (app, scroller) = (app.clone(), scroller.clone());
                         // While a selection is dragged the pointer may leave the list: it still
                         // follows, and scrolls the list when held past an edge.
-                        window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                        window.on_hover_change(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
                             if !phase.bubble() || !crate::select::dragging_messages() {
                                 return;
                             }

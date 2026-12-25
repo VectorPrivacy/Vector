@@ -2640,7 +2640,11 @@ impl Interactivity {
                     // Outside its own clip: a border is part of the element, and the clip
                     // narrows with the border's colour, so hover would flicker at the edge.
                     let hitbox = if self.should_insert_hitbox(&style, window, cx) {
-                        Some(window.insert_hitbox(bounds, self.hitbox_behavior))
+                        let mut hitbox = window.insert_hitbox(bounds, self.hitbox_behavior);
+                        if self.mouse_move_listeners.iter().any(|(drags, _)| !drags) {
+                            window.follow_hitbox(&mut hitbox);
+                        }
+                        Some(hitbox)
                     } else {
                         None
                     };
@@ -3152,7 +3156,7 @@ impl Interactivity {
             if drags {
                 window.on_hover_change(hear);
             } else {
-                window.on_mouse_event(hear);
+                window.on_move_over(hear);
             }
         }
 

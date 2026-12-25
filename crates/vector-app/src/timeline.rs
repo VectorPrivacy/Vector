@@ -1877,7 +1877,7 @@ fn code_scrollbar(scroll: CodeScroll) -> AnyElement {
             }
             {
                 let scroll = scroll.clone();
-                window.on_mouse_event(move |e: &MouseMoveEvent, _, _, cx| {
+                window.on_hover_change(move |e: &MouseMoveEvent, _, _, cx| {
                     if let Some((x0, off0)) = scroll.drag.get() {
                         set(off0 - (e.position.x - x0) * (max / room), cx);
                     }
