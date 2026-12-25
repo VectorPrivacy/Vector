@@ -15713,7 +15713,6 @@ impl VectorApp {
             Act::DropCategory(moved, target, before) => self.drop_category(moved, target, before, cx),
             Act::Search => self.open_search(true, window, cx),
             Act::Find(act) => self.on_pane_find(act, window, cx),
-            Act::Threads => self.open_threads(cx),
             Act::ChatMenu => {
                 if let Some(chat) = self.open.clone() {
                     self.open_chat_menu(chat.to_string(), cx);
