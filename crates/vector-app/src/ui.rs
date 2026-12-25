@@ -9012,6 +9012,10 @@ impl VectorApp {
             window.rerender(cx.entity_id());
         } else if shell(self) != before || window.data_changed() || window.view_redraws(self.panes.chrome.entity_id()) {
             window.rerender(cx.entity_id());
+            // The phone's list screen is the root's own but for the pane it is drawn in.
+            if self.slim_on_list() {
+                window.rerender(self.panes.drawer.entity_id());
+            }
         }
     }
 
@@ -12519,11 +12523,11 @@ impl VectorApp {
     }
 
     pub(super) fn chat_cached(&mut self, id: SharedString, cx: &mut Context<Self>) -> AnyElement {
-        self.chat_cached_as(id, false, cx)
+        self.chat_cached_as(id, false, false, cx)
     }
 
-    /// The chat pane, `sliding` while it moves in.
-    pub(super) fn chat_cached_as(&mut self, id: SharedString, sliding: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// The chat pane, `sliding` while it moves in and `still` while something slides over it to stay.
+    pub(super) fn chat_cached_as(&mut self, id: SharedString, sliding: bool, still: bool, cx: &mut Context<Self>) -> AnyElement {
         let style = gpui::StyleRefinement::default().flex_1().min_w_0().h_full();
         let build = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
             app.locate_go_pills(cx);
@@ -12537,9 +12541,9 @@ impl VectorApp {
                 .into_any_element()
         };
         if sliding {
-            crate::pane::sliding(&self.panes.chat, style, build, cx)
+            crate::pane::sliding(&self.panes.chat, still, style, build, cx)
         } else {
-            crate::pane::cached(&self.panes.chat, style, build, cx)
+            crate::pane::leaving(&self.panes.chat, still, style, build, cx)
         }
     }
 
