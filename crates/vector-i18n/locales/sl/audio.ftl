@@ -79,6 +79,7 @@ transcript-none = Prepis ni na voljo
 video-sound-stopped = Zvok se je nehal nalagati
 
 viewer-scroll-zoom = Podrsaj za povečavo
+viewer-pinch-zoom = Povečaj s prstoma
 
 captions-toggle = Podnapisi
 

@@ -75,6 +75,7 @@ transcript-none = Geen transkripsie beskikbaar nie
 video-sound-stopped = Die klank het opgehou laai
 
 viewer-scroll-zoom = Rol om te zoem
+viewer-pinch-zoom = Knyp om te zoem
 
 captions-toggle = Onderskrifte
 

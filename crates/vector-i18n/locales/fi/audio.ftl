@@ -51,6 +51,7 @@ transcript-language = Tunnistettu kieli:
 transcript-none = Tekstiversiota ei ole saatavilla
 video-sound-stopped = Ääntä ei enää ladata
 viewer-scroll-zoom = Zoomaa vierittämällä
+viewer-pinch-zoom = Zoomaa nipistämällä
 captions-toggle = Tekstitys
 captions-settings = Tekstityksen asetukset
 captions-translate = Käännä

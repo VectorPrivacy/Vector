@@ -248,6 +248,8 @@ pub struct Viewer {
     drag: Option<Point<f32>>,
     /// Where a pinch's fingers last met.
     pinch_at: Option<Point<f32>>,
+    /// A picture pinched below its fitted size, on its way back.
+    spring: Option<crate::pull::Eased>,
     /// Where a panning finger last was.
     pan_at: Option<Point<f32>>,
     /// Backdrop press: where it began, and whether it has become a drag.
@@ -400,6 +402,7 @@ impl Viewer {
             drag: None,
             pinch_at: None,
             pan_at: None,
+            spring: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: Some(Instant::now()),
@@ -449,6 +452,7 @@ impl Viewer {
             drag: None,
             pinch_at: None,
             pan_at: None,
+            spring: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: None,
@@ -831,14 +835,25 @@ impl Viewer {
     fn pinch(&mut self, e: &PinchEvent, cx: &mut Context<Self>) {
         let cur = self.local(e.position);
         match e.phase {
-            TouchPhase::Started => self.pinch_at = Some(cur),
+            TouchPhase::Started => {
+                self.spring = None;
+                self.pinch_at = Some(cur);
+            }
             TouchPhase::Moved => {
                 // The picture follows the fingers' midpoint as they move.
                 if let Some(last) = self.pinch_at.replace(cur) {
                     self.t = point(self.t.x + cur.x - last.x, self.t.y + cur.y - last.y);
                 }
             }
-            TouchPhase::Ended | TouchPhase::Cancelled => self.pinch_at = None,
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.pinch_at = None;
+                if self.scale < 1. {
+                    let mut back = crate::pull::Eased::at(self.scale);
+                    back.go(1.);
+                    self.spring = Some(back);
+                    cx.notify();
+                }
+            }
         }
         if e.delta != 0. {
             self.zoom((1. + e.delta).clamp(0.5, 2.), cur, cx);
@@ -847,6 +862,7 @@ impl Viewer {
 
     /// Scales by `factor`, the picture point under `cur` staying under it.
     fn zoom(&mut self, factor: f32, cur: Point<f32>, cx: &mut Context<Self>) {
+        self.spring = None;
         let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
         let at = point(
             (cur.x - self.t.x) / self.scale,
@@ -990,6 +1006,11 @@ impl Render for Viewer {
             }
         }
         self.density = window.scale_factor();
+        if let Some(mut back) = self.spring {
+            self.scale = back.get(window);
+            self.spring = back.moving().then_some(back);
+            self.clamp();
+        }
         let me = cx.entity().downgrade();
         let (sw, sh) = self.visual();
         let settled = self.settled;
@@ -1351,7 +1372,7 @@ impl Render for Viewer {
             .child(controls)
             .child(pill(pct, zoom).bottom(px(20.)))
             .children(crate::livetext::setting_up().map(|p| pill(crate::t::vision_setting_up(p / 10).to_string(), 1.).bottom(px(64.))))
-            .child(pill(crate::t::viewer_scroll_zoom(), tip).top(px(20.)))
+            .child(pill(if cfg!(target_os = "android") { crate::t::viewer_pinch_zoom() } else { crate::t::viewer_scroll_zoom() }, tip).top(px(20.)))
             .with_animation(
                 "viewer-fade",
                 gpui::Animation::new(Duration::from_millis(200)),

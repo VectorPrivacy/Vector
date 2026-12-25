@@ -42,3 +42,4 @@ transcript-language = Разпознат език:
 transcript-none = Няма налична транскрипция
 video-sound-stopped = Звукът спря да се зарежда
 viewer-scroll-zoom = Превърти за мащабиране
+viewer-pinch-zoom = Мащабирай с два пръста

@@ -79,6 +79,7 @@ transcript-none = Transkripcijos nėra
 video-sound-stopped = Garsas nustojo krautis
 
 viewer-scroll-zoom = Slink, kad pakeistum mastelį
+viewer-pinch-zoom = Suimk pirštais, kad pakeistum mastelį
 
 captions-toggle = Subtitrai
 

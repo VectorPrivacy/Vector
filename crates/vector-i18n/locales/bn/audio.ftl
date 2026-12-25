@@ -50,6 +50,7 @@ transcript-language = শনাক্ত হওয়া ভাষা:
 transcript-none = কথার লিখিত রূপ নেই
 video-sound-stopped = অডিও লোড হওয়া থেমে গেছে
 viewer-scroll-zoom = জুম করতে স্ক্রল করুন
+viewer-pinch-zoom = জুম করতে পিঞ্চ করুন
 captions-toggle = ক্যাপশন
 captions-settings = ক্যাপশন সেটিংস
 captions-translate = অনুবাদ

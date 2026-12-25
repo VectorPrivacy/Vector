@@ -75,6 +75,7 @@ transcript-none = Nuk ka transkriptim
 video-sound-stopped = Ngarkimi i zërit u ndërpre
 
 viewer-scroll-zoom = Rrotullo për të zmadhuar
+viewer-pinch-zoom = Pickoni për të zmadhuar
 
 captions-toggle = Titrat
 
