@@ -352,6 +352,8 @@ pub struct WindowFrameSource {
     /// Ticks still arrive but wait, coalesced, until resumed: an idle window's main thread
     /// sleeps through them, and a resume delivers the next frame at once.
     suspended: bool,
+    /// The display of a window at rest, whose link's own thread sleeps too.
+    resting: Option<CGDirectDisplayID>,
 }
 
 impl WindowFrameSource {
@@ -375,10 +377,28 @@ impl WindowFrameSource {
             registration: None,
             signal: Arc::new(PlatformFrameSignal::new()),
             suspended: false,
+            resting: None,
+        }
+    }
+
+    /// Lets the display's link stop while suspended, until resumed.
+    pub fn rest(&mut self) {
+        if self.suspended
+            && let Some((display_id, subscriber_id)) = self.registration.take()
+        {
+            unsubscribe(display_id, subscriber_id);
+            self.resting = Some(display_id);
         }
     }
 
     pub fn set_suspended(&mut self, suspended: bool) {
+        if !suspended && let Some(display_id) = self.resting.take() {
+            self.registration = subscribe(display_id, self.frame_requests.clone(), self.signal.clone())
+                .log_err()
+                .map(|subscriber_id| (display_id, subscriber_id));
+            // The link takes a moment to tick again: the frame asked for does not wait for it.
+            self.frame_requests.merge_data(1);
+        }
         if suspended != std::mem::replace(&mut self.suspended, suspended) {
             if suspended {
                 self.frame_requests.suspend();
@@ -402,6 +422,7 @@ impl WindowFrameSource {
     }
 
     pub fn stop(&mut self) {
+        self.resting = None;
         if let Some((display_id, subscriber_id)) = self.registration.take() {
             unsubscribe(display_id, subscriber_id);
         }
