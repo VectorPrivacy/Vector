@@ -56,7 +56,6 @@ android-biometric-unlock = Vector ontgrendelen
 
 android-miniapp-exit = Mini-app sluiten
 android-miniapp-overlay = Overlay openen
-android-miniapp-reply = Tik om te antwoorden
 android-miniapp-resume = Terug naar de mini-app
 android-miniapp-crashed = De mini-app is onverwacht gestopt
 android-player-crashed = De speler is onverwacht gestopt

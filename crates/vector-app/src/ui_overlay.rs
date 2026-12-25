@@ -1480,19 +1480,22 @@ impl VectorApp {
             None if self.parked.as_ref().is_some_and(|p| p.label == label) => self.parked = None,
             None => return,
         }
+        // Messages go to the page's own notices only while it shows.
+        #[cfg(any(target_os = "android", target_family = "wasm"))]
         crate::overlay::host::changed();
         cx.notify();
     }
 
-    fn park(&mut self, game: crate::overlay::Game, minutes: u64) {
+    /// `played` in minutes.
+    fn park(&mut self, game: crate::overlay::Game, played: u64) {
         self.parked = Some(Parked {
             icon: crate::miniapp::cached_icon(&game.app_id),
             label: game.label,
             name: game.name.into(),
-            line: match minutes {
-                0 => t::game_bar_paused().into(),
-                1..60 => t::game_bar_played(minutes).into(),
-                _ => t::game_bar_played_hours(minutes / 60, minutes % 60).into(),
+            line: match (played / 60, played % 60) {
+                (0, 0) => t::game_bar_paused().into(),
+                (0, m) => t::game_bar_played(m).into(),
+                (h, m) => t::game_bar_played_hours(h, m).into(),
             },
         });
     }
@@ -1615,6 +1618,21 @@ impl VectorApp {
 mod tests {
     use super::*;
 
+    /// The app's overlay hooks are the process's: one test holds them at a time.
+    static APP: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    struct Hooked(#[allow(dead_code)] std::sync::MutexGuard<'static, ()>);
+
+    impl Drop for Hooked {
+        fn drop(&mut self) {
+            crate::overlay::host::stop();
+        }
+    }
+
+    fn hooks() -> Hooked {
+        Hooked(APP.lock().unwrap_or_else(|e| e.into_inner()))
+    }
+
     struct Quits;
 
     impl crate::overlay::Host for Quits {
@@ -1626,6 +1644,7 @@ mod tests {
 
     #[gpui::test]
     fn a_landscape_phone_keeps_its_ring_round_and_takes_back_a_layer_at_a_time(cx: &mut gpui::TestAppContext) {
+        let _app = hooks();
         crate::overlay::FORCE_PHONE.set(true);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
@@ -1659,6 +1678,7 @@ mod tests {
 
     #[gpui::test]
     fn a_parked_game_takes_its_own_row_and_a_shorter_one_on_a_phones_side(cx: &mut gpui::TestAppContext) {
+        let _app = hooks();
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let window = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));

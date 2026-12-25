@@ -23,6 +23,12 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
+/// Lets go of the app `start` was given, on its own thread.
+#[cfg(test)]
+pub fn stop() {
+    CHANGED.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
 /// A game opened, closed or moved seats: from any thread.
 pub fn changed() {
     if let Some(tx) = CHANGED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {

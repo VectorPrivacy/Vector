@@ -78,8 +78,6 @@ android-miniapp-exit = Pechar a Mini App
 
 android-miniapp-overlay = Abrir a superposición
 
-android-miniapp-reply = Toca para responder
-
 android-miniapp-resume = Volver á Mini App
 
 android-miniapp-crashed = A Mini App pechouse de súpeto

@@ -78,8 +78,6 @@ android-miniapp-exit = Aizvērt minilietotni
 
 android-miniapp-overlay = Atvērt pārklāju
 
-android-miniapp-reply = Pieskaries, lai atbildētu
-
 android-miniapp-resume = Atpakaļ uz minilietotni
 
 android-miniapp-crashed = Minilietotne negaidīti pārstāja darboties

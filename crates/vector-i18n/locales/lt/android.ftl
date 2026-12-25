@@ -78,8 +78,6 @@ android-miniapp-exit = Uždaryti miniprogramėlę
 
 android-miniapp-overlay = Atidaryti perdangą
 
-android-miniapp-reply = Bakstelėk, kad atsakytum
-
 android-miniapp-resume = Grįžti į miniprogramėlę
 
 android-miniapp-crashed = Miniprogramėlė netikėtai sustojo

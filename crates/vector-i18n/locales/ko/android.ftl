@@ -44,7 +44,6 @@ android-biometric-unlock = Vector 잠금 해제
 
 android-miniapp-exit = 미니 앱 닫기
 android-miniapp-overlay = 오버레이 열기
-android-miniapp-reply = 탭해서 답장
 android-miniapp-resume = 미니 앱으로 돌아가기
 android-miniapp-crashed = 미니 앱이 예기치 않게 종료됐어요
 android-player-crashed = 플레이어가 예기치 않게 종료됐어요

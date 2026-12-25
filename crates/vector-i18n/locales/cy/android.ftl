@@ -78,8 +78,6 @@ android-miniapp-exit = Cau’r Ap Mini
 
 android-miniapp-overlay = Agor y droshaen
 
-android-miniapp-reply = Tapiwch i ateb
-
 android-miniapp-resume = Yn ôl i’r Ap Mini
 
 android-miniapp-crashed = Stopiodd yr Ap Mini yn annisgwyl
