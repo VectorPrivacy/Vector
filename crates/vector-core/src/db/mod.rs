@@ -1276,18 +1276,21 @@ fn install_writer(session: &Session, conn: rusqlite::Connection) {
 const IDLE_CACHE_BYTES: i32 = 2 << 20;
 
 fn page_cache_bytes(conn: &rusqlite::Connection) -> i32 {
-    let (mut used, mut peak) = (0, 0);
-    // SAFETY: the handle lives as long as the borrow, and CACHE_USED only reads pager stats.
+    db_status(conn, rusqlite::ffi::SQLITE_DBSTATUS_CACHE_USED)
+}
+
+/// Pages this connection has written since it opened (to the WAL; a checkpoint writes them again).
+fn pages_written(conn: &rusqlite::Connection) -> i32 {
+    db_status(conn, rusqlite::ffi::SQLITE_DBSTATUS_CACHE_WRITE)
+}
+
+fn db_status(conn: &rusqlite::Connection, what: std::os::raw::c_int) -> i32 {
+    let (mut now, mut peak) = (0, 0);
+    // SAFETY: the handle lives as long as the borrow, and this only reads pager stats.
     unsafe {
-        rusqlite::ffi::sqlite3_db_status(
-            conn.handle(),
-            rusqlite::ffi::SQLITE_DBSTATUS_CACHE_USED,
-            &mut used,
-            &mut peak,
-            0,
-        );
+        rusqlite::ffi::sqlite3_db_status(conn.handle(), what, &mut now, &mut peak, 0);
     }
-    used
+    now
 }
 
 fn trim_for_idle(conn: &rusqlite::Connection) {
@@ -1336,6 +1339,8 @@ pub struct WriteConnectionGuard {
     _not_send: std::marker::PhantomData<*const ()>,
     /// When and where it was taken, to name a holder that makes other writes wait.
     taken: (web_time::Instant, &'static std::panic::Location<'static>),
+    /// [`pages_written`] as it was taken, to name the writers that cost the disk most.
+    pages: i32,
 }
 
 impl WriteConnectionGuard {
@@ -1343,6 +1348,7 @@ impl WriteConnectionGuard {
     fn new(conn: rusqlite::Connection, session: Arc<Session>) -> Self {
         WRITERS_HERE.with(|n| n.set(n.get() + 1));
         Self {
+            pages: pages_written(&conn),
             conn: Some(conn),
             session,
             _not_send: std::marker::PhantomData,
@@ -1370,6 +1376,7 @@ impl Drop for WriteConnectionGuard {
             crate::log_warn!("[DB] writer held {} ms from {}", held.as_millis(), self.taken.1);
         }
         if let Some(conn) = self.conn.take() {
+            crate::boot_probe::note_pages(self.taken.1, pages_written(&conn).wrapping_sub(self.pages));
             if self.session.readers_out.load(std::sync::atomic::Ordering::Relaxed) == 0 {
                 trim_for_idle(&conn);
             }
