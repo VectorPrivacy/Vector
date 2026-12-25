@@ -4202,9 +4202,12 @@ impl VectorApp {
             UiEvent::Core(name, _) => name.clone(),
             UiEvent::Booted(_) => "booted".to_string(),
         });
-        if matches!(&ev, UiEvent::Core(name, _) if name.starts_with("message_") || name.starts_with("attachment_") || name == "channel_purged") {
-            self.heard += 1;
-        }
+        // A boot may be another account's.
+        let messages = match &ev {
+            UiEvent::Booted(_) => true,
+            UiEvent::Core(name, _) => name.starts_with("message_") || name.starts_with("attachment_") || name == "channel_purged",
+        };
+        self.heard += messages as u64;
         match ev {
             UiEvent::Booted(boot) => {
                 if let Some(state) = backend::calls::status() {
