@@ -497,7 +497,6 @@ fn host(url: &str) -> String {
 pub struct Env<'a> {
     pub store: &'a crate::data::Store,
     pub media: &'a RefCell<crate::media::Media>,
-    pub clock: f32,
     pub send: Send,
     /// The expanded view: Inter on the 24px rhythm it inherits.
     pub modal: bool,
@@ -627,7 +626,7 @@ pub fn card_video(ctx: &Ctx, m: &Message, url: &str, v: Media, inner: f32) -> An
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         Rc::new(move |a: Act, w: &mut gpui::Window, cx: &mut gpui::App| act(&id, RowAct::Embed(a), w, cx))
     };
-    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false, room: CARD_W.min(inner) };
+    let env = Env { store: ctx.store, media: ctx.media, send: send.clone(), modal: false, room: CARD_W.min(inner) };
     let key = format!("nv-{}-{url}", m.id);
     poster_in(&env, false, None, Some(v), &key, None, None, &send)
 }
@@ -654,7 +653,7 @@ fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         Rc::new(move |a: Act, w: &mut gpui::Window, cx: &mut gpui::App| act(&id, RowAct::Embed(a), w, cx))
     };
-    let env = Env { store: ctx.store, media: ctx.media, clock: ctx.clock, send: send.clone(), modal: false, room: room(ctx, 0.) };
+    let env = Env { store: ctx.store, media: ctx.media, send: send.clone(), modal: false, room: room(ctx, 0.) };
     links
         .into_iter()
         .filter_map(|url| {
@@ -681,7 +680,6 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
     let env = Env {
         store: ctx.store,
         media: ctx.media,
-        clock: ctx.clock,
         send: send.clone(),
         modal: false,
         // Inside the card's padding and border.
@@ -1179,7 +1177,7 @@ fn rich(
         crate::inline::Target::Mention(npub) => s(Act::Profile(npub.to_string()), w, cx),
         _ => {}
     });
-    crate::timeline::stack(&blocks, key, &click, env.clock, lh)
+    crate::timeline::stack(&blocks, key, &click, lh)
 }
 
 /// The state of `v`'s local copy, starting the fetch on sight when it falls under the

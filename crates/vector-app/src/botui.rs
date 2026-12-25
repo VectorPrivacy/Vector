@@ -307,7 +307,7 @@ fn rich(spot: &Spot, what: &str, text: &str, size: f32, lh: f32, color: gpui::Hs
         custom: None,
     };
     let blocks = crate::markdown::cache::parse(&ctx.chat.id, &key, text.trim(), &md);
-    crate::timeline::stack(&blocks, &key, &click, ctx.clock, lh)
+    crate::timeline::stack(&blocks, &key, &click, lh)
 }
 
 fn host(url: &str) -> String {

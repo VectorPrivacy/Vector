@@ -7883,6 +7883,35 @@ impl Window {
         Ok(())
     }
 
+    /// A glyph's coverage at one pixel per point, for effects composited on the CPU: where its
+    /// top left lands for a baseline at `origin`, its size, and a byte per pixel.
+    pub fn glyph_mask(&self, origin: Point<f32>, font_id: FontId, glyph_id: GlyphId, font_size: Pixels) -> Option<(Point<i32>, Size<i32>, Vec<u8>)> {
+        let step = (origin.x * SUBPIXEL_VARIANTS_X as f32).round();
+        let whole = (step / SUBPIXEL_VARIANTS_X as f32).floor();
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Point::new((step - whole * SUBPIXEL_VARIANTS_X as f32) as u8, 0),
+            scale_factor: 1.,
+            is_emoji: false,
+            subpixel_rendering: false,
+            dilation: 0,
+        };
+        let bounds = self.text_system().raster_bounds(&params).ok()?;
+        if bounds.is_zero() {
+            return None;
+        }
+        let (size, bytes) = self.text_system().rasterize_glyph(&params).ok()?;
+        let at = point(whole as i32 + bounds.origin.x.0, origin.y.round() as i32 + bounds.origin.y.0);
+        Some((at, crate::size(size.width.0, size.height.0), bytes))
+    }
+
+    /// The decoded pixels of `source`, or nothing while it loads (the view redraws when it lands).
+    pub fn image_pixels(&mut self, source: &crate::ImageSource, cx: &mut App) -> Option<Arc<RenderImage>> {
+        source.use_data(None, self, cx)?.ok()
+    }
+
     /// Paints what `live` holds, and lets [`Self::present_live`] show whatever it holds later
     /// by swapping its tile in the presented frame: no render, layout or paint.
     pub fn paint_live_image(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, live: LiveImage) -> Result<()> {

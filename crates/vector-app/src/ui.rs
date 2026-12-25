@@ -2384,6 +2384,7 @@ impl VectorApp {
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
             this.window_active = active;
+            crate::veil::wake(window);
             this.last_input = web_time::Instant::now();
             #[cfg(target_os = "android")]
             if this.live {
@@ -6232,7 +6233,7 @@ impl VectorApp {
     ) {
         match target {
             Target::Spoiler(id) => {
-                crate::inline::reveal(&msg_id, id);
+                crate::inline::reveal(&msg_id, id, window.mouse_position());
                 self.revealed
                     .borrow_mut()
                     .entry(msg_id)
@@ -9876,7 +9877,6 @@ impl VectorApp {
                 let env = crate::embeds::Env {
                     store: &store,
                     media: &self.media,
-                    clock: self.started.elapsed().as_secs_f32(),
                     send,
                     modal: true,
                     // Inside the overlay's padding and the card's own.
@@ -12729,7 +12729,6 @@ impl VectorApp {
         let msg_index = self.msg_index.clone();
         let revealed = self.revealed.clone();
         let translations = self.translations.clone();
-        let clock = self.started.elapsed().as_secs_f32();
         let app = cx.entity().downgrade();
         let app_media = app.clone();
         #[cfg(target_os = "android")]
@@ -12837,7 +12836,6 @@ impl VectorApp {
                     store: &rows_store,
                     chat,
                     revealed: &revealed,
-                    clock,
                     on_act: on_act.clone(),
                     hovered: hovered.as_deref(),
                     hover_head,
@@ -13396,7 +13394,6 @@ impl VectorApp {
         let chat_box = self.chat_box.clone();
         let app_box = cx.entity().downgrade();
         let (margins, layout) = (self.chat_margins.clone(), self.chat_layout());
-        let clock = self.started.elapsed().as_secs_f32();
         let app = cx.entity().downgrade();
         let on_act: timeline::OnAct = Rc::new(move |msg_id, act, window, cx| {
             let msg_id = msg_id.to_string();
@@ -13442,7 +13439,7 @@ impl VectorApp {
                 let pane_h = self.chat_box.get().map_or(800., |b| f32::from(b.size.height));
                 // `max(200px, 40vh)`, the window being the pane plus its chrome.
                 let max_h = ((pane_h + 32.) * 0.4).max(200.);
-                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), clock, max_h, shown, &self.pins_on(cx))
+                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, &self.pins_on(cx))
             });
         let overlay = self.overlay_cached(id.clone(), alone.is_none(), drawer.is_none(), cx);
         let request = store

@@ -960,7 +960,6 @@ impl VectorApp {
             store: &store,
             chat,
             revealed: &empty_s,
-            clock: self.started.elapsed().as_secs_f32(),
             on_act: on_row,
             hovered,
             hover_head: None,
