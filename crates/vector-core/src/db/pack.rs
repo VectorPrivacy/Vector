@@ -114,10 +114,42 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
 /// Rows rewritten by one statement of [`pack_tables`].
 const STEP_ROWS: usize = 4096;
 
+/// Building an index over a row, against rewriting the row.
+const INDEX_COST: f32 = 0.1;
+
+/// How much of [`pack_tables`] is done, in rows rewritten.
+struct Progress {
+    held: std::collections::HashMap<&'static str, f32>,
+    total: f32,
+    done: f32,
+}
+
+impl Progress {
+    fn over(tx: &rusqlite::Transaction) -> Result<Self, String> {
+        let number = |sql: String| tx.query_row(&sql, [], |r| r.get::<_, i64>(0)).map(|n| n as f32).map_err(|e| format!("pack: {e}"));
+        let mut held = std::collections::HashMap::new();
+        let mut total = 0.;
+        for (table, _) in PACKED {
+            let rows = number(format!("SELECT COUNT(*) FROM {table}"))?;
+            let indexes = number(format!("SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND tbl_name = '{table}' AND sql IS NOT NULL"))?;
+            total += rows * (1. + INDEX_COST * indexes);
+            held.insert(*table, rows);
+        }
+        Ok(Self { held, total: total.max(1.), done: 0. })
+    }
+
+    fn rows(&mut self, n: f32) {
+        self.done += n;
+        let share = super::schema::PACK_SHARE;
+        super::upgrade::at(share.start + (share.end - share.start) * self.done / self.total);
+    }
+}
+
 /// Pack every column of [`PACKED`] in place, leaving rows of nothing but plain text untouched.
 pub(crate) fn pack_tables(tx: &rusqlite::Transaction) -> Result<(), String> {
     // Children name their parent's id, so both sides move before either is checked.
     tx.execute_batch("PRAGMA defer_foreign_keys = ON").map_err(|e| format!("pack: {e}"))?;
+    let mut progress = Progress::over(tx)?;
     for (table, cols) in PACKED {
         // An index over a column being rewritten is quicker built once at the end.
         let indexes: Vec<(String, String)> = tx
@@ -135,11 +167,13 @@ pub(crate) fn pack_tables(tx: &rusqlite::Transaction) -> Result<(), String> {
         let mut update = tx.prepare(&format!("UPDATE {table} SET {set} WHERE rowid > ?1 AND rowid <= ?2")).map_err(|e| format!("pack {table}: {e}"))?;
         let mut done = i64::MIN;
         while let Some(end) = step.query_row([done], |r| r.get::<_, Option<i64>>(0)).map_err(|e| format!("pack {table}: {e}"))? {
-            update.execute([done, end]).map_err(|e| format!("pack {table}: {e}"))?;
+            progress.rows(update.execute([done, end]).map_err(|e| format!("pack {table}: {e}"))? as f32);
             done = end;
         }
+        let rows = progress.held[table];
         for (name, sql) in &indexes {
             tx.execute_batch(sql).map_err(|e| format!("pack {table}: {name}: {e}"))?;
+            progress.rows(rows * INDEX_COST);
         }
     }
     Ok(())

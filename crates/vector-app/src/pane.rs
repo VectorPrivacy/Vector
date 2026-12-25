@@ -305,6 +305,71 @@ mod tests {
         assert!(cx.update(|window, _| window.live_shown(&shown)));
     }
 
+    struct HeldRow {
+        picture: std::sync::Arc<gpui::RenderImage>,
+        top: f32,
+        covered: bool,
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for HeldRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (picture, built) = (self.picture.clone(), self.built.clone());
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(100.)).h(px(100.)), move |_, _| {
+                built.set(built.get() + 1);
+                let picture = gpui::img(gpui::ImageSource::Render(picture)).size(px(20.));
+                div().size_full().pt(px(60.)).child(picture).into_any_element()
+            });
+            let list = div().ml(px(20.)).size(px(100.)).overflow_hidden().child(div().relative().top(px(self.top)).child(row));
+            let cover = self.covered.then(|| div().absolute().top_0().left_0().size(px(300.)).bg(gpui::black()));
+            div().size_full().child(list).children(cover)
+        }
+    }
+
+    /// Hides a row's picture for longer than an unseen one keeps its tiles, then brings it back.
+    fn hide_then_replay(cx: &mut gpui::TestAppContext, top: f32, covered: bool) {
+        let picture = std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(4, 4))]));
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let row = HeldRow { picture: picture.clone(), top, covered, built: built.clone() };
+        let (view, cx) = cx.add_window_view(|_, _| row);
+        // As the app draws its root.
+        cx.update(|window, _| window.cache_root(true));
+        for _ in 0..2 {
+            view.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture), "painted, though hidden"));
+        std::thread::sleep(std::time::Duration::from_millis(5100));
+        cx.update(|window, _| {
+            window.release_unseen_tiles();
+            assert!(window.has_image_atlas_entry(&picture), "swept, though the row may replay it");
+            window.drop_image(picture.clone()).unwrap();
+            assert!(window.has_image_atlas_entry(&picture), "dropped, though the row may replay it");
+        });
+        let before = built.get();
+        view.update(cx, |view, cx| {
+            (view.top, view.covered) = (0., false);
+            let id = cx.entity_id();
+            cx.notify_motion(id);
+        });
+        cx.run_until_parked();
+        assert_eq!(built.get(), before, "the row was rebuilt, not replayed");
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture)));
+    }
+
+    #[gpui::test]
+    fn a_picture_past_the_edge_of_a_kept_row_keeps_its_tiles(cx: &mut gpui::TestAppContext) {
+        hide_then_replay(cx, 60., false);
+    }
+
+    #[gpui::test]
+    fn a_picture_under_an_opaque_cover_keeps_its_tiles(cx: &mut gpui::TestAppContext) {
+        hide_then_replay(cx, 0., true);
+    }
+
     /// A view that counts its renders and holds a row that counts its builds.
     struct Counted {
         color: gpui::Hsla,

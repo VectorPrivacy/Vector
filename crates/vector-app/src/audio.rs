@@ -2101,9 +2101,14 @@ pub fn view(
             },
         )
     });
-    let middle = if let Some(d) = downloading {
+    let download = downloading.map(|d| {
         let on = on.clone();
         crate::transcript::download_view(d, Rc::new(move |w, cx| on(Act::CancelDownload, w, cx)))
+    });
+    // A narrow card has no room between its buttons: the download takes a row of its own.
+    let (download, below) = if narrow { (None, download) } else { (download, None) };
+    let middle = if let Some(d) = download {
+        div().flex_1().min_w_0().ml(px(10.)).child(d).into_any_element()
     } else if (att.name.is_empty() || art.is_some()) && chapters.is_none() {
         bars.into_any_element()
     } else {
@@ -2294,6 +2299,7 @@ pub fn view(
         .child(probe)
         .children(glows(tags, sheet.map_or(0., |s| s.reveal())))
         .child(body)
+        .children(below.map(|d| div().mt(px(8.)).child(d)))
         .children(sheet_el)
         .children(transcript_el)
         .into_any_element()

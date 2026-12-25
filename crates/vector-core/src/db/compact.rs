@@ -87,8 +87,9 @@ const BATCH: i64 = 256;
 /// Shrink this account's file, once it is unlocked: pack the wraps an older build stored, then
 /// hand back the pages left empty. Costs two small reads when there is nothing to do.
 pub fn compact_storage() -> Result<(), String> {
+    let upgrading = super::upgrade::begin();
     pack_stored_wraps()?;
-    reclaim()
+    reclaim(upgrading)
 }
 
 fn pack_stored_wraps() -> Result<(), String> {
@@ -99,6 +100,9 @@ fn pack_stored_wraps() -> Result<(), String> {
         return Err("locked".into());
     }
     let (mut after, mut packed) = (0i64, 0usize);
+    let last_row: i64 = super::get_db_connection_guard_static()?
+        .query_row("SELECT IFNULL(MAX(rowid), 0) FROM community_control_wraps", [], |r| r.get(0))
+        .map_err(|e| format!("pack wraps: {e}"))?;
     loop {
         // Held over the batch, so no key change lands between the read and the write.
         let _seal = crate::crypto::gate::sealing();
@@ -114,6 +118,7 @@ fn pack_stored_wraps() -> Result<(), String> {
             break;
         };
         after = *last;
+        super::upgrade::at(after as f32 / last_row.max(1) as f32);
         let bodies: Vec<(i64, Vec<u8>)> = crate::crypto::open_batch(|o| rows.into_iter().map(|(row, body)| (row, o.open_blob_owned(body))).collect());
         crate::crypto::seal_batch(|sealer| -> Result<(), String> {
             let mut write = tx.prepare_cached("UPDATE community_control_wraps SET wrap = ?2 WHERE rowid = ?1").map_err(|e| format!("pack wraps: {e}"))?;
@@ -159,11 +164,13 @@ pub(super) fn owe_rebuild(conn: &rusqlite::Connection) -> Result<(), String> {
 
 /// Rebuild the file without its empty space, once owed or once empty pages are a quarter of it.
 /// Never needed to go on: SQLite reuses them, so any failure waits for a later login.
-fn reclaim() -> Result<(), String> {
+fn reclaim(upgrading: super::upgrade::Working) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     let number = |pragma: &str| conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get::<_, i64>(0)).map_err(|e| format!("reclaim: {e}"));
     let (pages, empty, size) = (number("page_count")?, number("freelist_count")?, number("page_size")?);
     let owed = conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)", [REBUILD_OWED_KEY], |r| r.get::<_, bool>(0)).unwrap_or(false);
+    // Tidying up after deletions is no upgrade.
+    let _upgrading = owed.then_some(upgrading);
     let settled = || conn.execute("DELETE FROM settings WHERE key = ?1", [REBUILD_OWED_KEY]).map(|_| ()).map_err(|e| format!("reclaim: {e}"));
     if !owed && (empty * 4 < pages || empty * size < RECLAIM_BYTES) {
         return Ok(());
@@ -211,6 +218,7 @@ fn can_vacuum(conn: &rusqlite::Connection, bytes: i64) -> bool {
 
 /// `VACUUM`, its copy of the database built in a file beside it, not in RAM.
 pub(crate) fn vacuum(conn: &rusqlite::Connection) -> Result<(), String> {
+    super::upgrade::unmeasured();
     let beside = conn.path().and_then(|p| std::path::Path::new(p).parent()).map(|p| p.to_string_lossy().replace('\'', "''")).unwrap_or_default();
     // Process-wide, and only this connection keeps temporary files.
     let done = conn.execute_batch(&format!("PRAGMA temp_store_directory = '{beside}'; PRAGMA temp_store = FILE; VACUUM; PRAGMA wal_checkpoint(TRUNCATE);"));
@@ -315,11 +323,11 @@ mod tests {
             .unwrap();
         }
         let full = pages();
-        reclaim().unwrap();
+        reclaim(crate::db::upgrade::begin()).unwrap();
         assert_eq!(pages(), full, "nothing empty, nothing rebuilt");
         crate::db::get_write_connection_guard_static().unwrap().execute_batch("DROP TABLE filler").unwrap();
         assert_eq!(pages(), full);
-        reclaim().unwrap();
+        reclaim(crate::db::upgrade::begin()).unwrap();
         assert!(pages() * 4 < full);
         let owed = || crate::db::get_sql_setting(REBUILD_OWED_KEY.into()).unwrap().is_some();
         owe_rebuild(&crate::db::get_write_connection_guard_static().unwrap()).unwrap();
@@ -329,10 +337,10 @@ mod tests {
              INSERT INTO filler SELECT randomblob(900) FROM n; UPDATE filler SET b = substr(b, 1, 500);",
         ).unwrap();
         let loose = pages();
-        reclaim().unwrap();
+        reclaim(crate::db::upgrade::begin()).unwrap();
         assert_eq!(pages(), loose, "part-empty pages alone are not noticed");
         owe_rebuild(&crate::db::get_write_connection_guard_static().unwrap()).unwrap();
-        reclaim().unwrap();
+        reclaim(crate::db::upgrade::begin()).unwrap();
         assert!(pages() * 4 < loose * 3 && !owed());
         let conn = crate::db::get_write_connection_guard_static().unwrap();
         assert_eq!(conn.query_row("PRAGMA temp_store", [], |r| r.get::<_, i64>(0)).unwrap(), 2, "small sorts stay in memory");

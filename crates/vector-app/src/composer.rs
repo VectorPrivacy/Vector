@@ -93,6 +93,9 @@ pub struct TextInput {
     /// The content `last_layout` was drawn for.
     last_content: SharedString,
     last_bounds: Option<Bounds<Pixels>>,
+    /// Where this frame drew the selection's edges, for a finger's handles: their bottoms, the
+    /// line height and the field's visible box.
+    sel_ends: Option<(Point<Pixels>, Point<Pixels>, Pixels, Bounds<Pixels>)>,
     /// Wraps and takes newlines, scrolling past this height.
     multiline: Option<Pixels>,
     center: bool,
@@ -1026,6 +1029,10 @@ impl TextInput {
     ) {
         self.is_selecting = true;
         self.menu = None;
+        if crate::touchsel::touch() {
+            // One selection at a time under the finger.
+            crate::select::clear();
+        }
         window.request_virtual_keyboard();
         let at = self.index_for_mouse_position(event.position);
         if event.modifiers.shift {
@@ -1040,10 +1047,99 @@ impl TextInput {
         };
         // A word or line stays picked: a drag after the press doesn't fold it back to a caret.
         self.is_selecting = false;
+        self.marked_range = None;
         self.selected_range = span;
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn selection_for_test(&self) -> String {
+        self.content[self.selected_range.clone()].to_string()
+    }
+
+    /// The middle of the character at `offset`, on screen.
+    #[cfg(test)]
+    pub(crate) fn point_for_test(&self, offset: usize) -> Point<Pixels> {
+        let (bounds, layout) = (self.last_bounds.unwrap(), self.last_layout.as_ref().unwrap());
+        bounds.origin + layout.position(offset) + point(px(1.), layout.line_height / 2.)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn start_for_test(&self) -> (Point<Pixels>, Pixels) {
+        self.sel_ends.map(|e| (e.0, e.2)).unwrap()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn end_for_test(&self) -> (Point<Pixels>, Pixels) {
+        self.sel_ends.map(|e| (e.1, e.2)).unwrap()
+    }
+
+    /// Whether `at` is on the bar over this field's selection: a tap there keeps the keyboard.
+    pub(crate) fn on_selection_bar(&self, at: Point<Pixels>) -> bool {
+        !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+    }
+
+    /// The handles and the bar over a selection made by finger.
+    fn touch_selection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::touchsel::{Act, Drag, Grip};
+        let entity = cx.entity();
+        let act = |label: SharedString, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
+            let entity = entity.clone();
+            let act: Act = std::rc::Rc::new(move |window, cx| entity.update(cx, |this, cx| run(this, window, cx)));
+            (label, act)
+        };
+        let mut actions = Vec::new();
+        if !self.look.masked {
+            actions.push(act(crate::t::composer_cut(), |this, w, cx| this.cut(&Cut, w, cx)));
+            actions.push(act(crate::t::composer_copy(), |this, w, cx| {
+                this.copy(&Copy, w, cx);
+                this.move_to(this.selected_range.end, w, cx);
+            }));
+        }
+        actions.push(act(crate::t::composer_paste(), |this, w, cx| this.paste(&Paste, w, cx)));
+        if self.selected_range != (0..self.content.len()) {
+            actions.push(act(crate::t::composer_select_all(), |this, w, cx| this.select_all(&SelectAll, w, cx)));
+        }
+        let drag: Drag = {
+            let entity = entity.clone();
+            std::rc::Rc::new(move |grip, phase, at, window, cx| {
+                entity.update(cx, |this, cx| match phase {
+                    gpui::TouchPhase::Started => this.selection_reversed = grip == Grip::Start,
+                    gpui::TouchPhase::Moved => {
+                        let to = this.index_for_mouse_position(at);
+                        let held = if this.selection_reversed { this.selected_range.end } else { this.selected_range.start };
+                        // A handle never closes the selection to a caret.
+                        if to != held {
+                            this.select_to(to, window, cx);
+                        }
+                    }
+                    _ => cx.notify(),
+                })
+            })
+        };
+        let read = cx.entity();
+        crate::touchsel::overlay(
+            "field-sel",
+            move |_, window, cx| {
+                let (a, b, line, within) = read.read(cx).sel_ends?;
+                let top = a.y.min(b.y) - line;
+                let (left, right) = if a.y == b.y { (a.x.min(b.x), a.x.max(b.x)) } else { (within.left(), within.right()) };
+                let safe = crate::kit::safe_size(window);
+                let insets = window.insets().effective();
+                Some(crate::touchsel::Ends {
+                    start: Some(a),
+                    end: Some(b),
+                    line,
+                    area: Bounds::from_corners(point(left, top), point(right, a.y.max(b.y))),
+                    within,
+                    space: Bounds::new(point(insets.left, insets.top), safe),
+                })
+            },
+            actions,
+            Some(drag),
+        )
     }
 
     /// The run under `offset`: word characters, punctuation or spaces, as a double-click picks.
@@ -1091,6 +1187,7 @@ impl TextInput {
             let guesses = crate::spell::backend().guesses(&self.content, word.clone()).into_iter().take(SPELL_GUESSES).collect();
             self.selected_range = word.clone();
             self.selection_reversed = false;
+            self.marked_range = None;
             window.notify_text_selection_changed(&self.focus_handle);
             if let Some(sp) = self.spell.as_mut() {
                 sp.menu = Some((word, guesses));
@@ -1203,6 +1300,8 @@ impl TextInput {
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        // The selection is what's replaced, not a word the keyboard is still composing.
+        self.marked_range = None;
         if let Some((bytes, name)) = crate::fileclip::read_private(cx) {
             cx.emit(Pasted::Held { bytes, name });
             return;
@@ -1271,6 +1370,8 @@ impl TextInput {
         ));
     }
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        // The selection is what's replaced, not a word the keyboard is still composing.
+        self.marked_range = None;
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
                 self.content[self.selected_range.clone()].to_string(),
@@ -1280,6 +1381,7 @@ impl TextInput {
     }
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.marked_range = None;
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.reveal = true;
@@ -1314,6 +1416,8 @@ impl TextInput {
     }
 
     fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        // An edit goes to the composing word while there is one, not to the selection.
+        self.marked_range = None;
         self.reveal = true;
         if self.selection_reversed {
             self.selected_range.start = offset
@@ -2096,6 +2200,10 @@ impl Element for TextElement {
             }
             (None, rects.into_iter().map(|r| fill(r, tint)).collect())
         };
+        let ends = (crate::touchsel::touch() && start != end).then(|| {
+            let under = |at| o + layout.position(at) + point(px(0.), line_height);
+            (under(start), under(end), line_height, field)
+        });
         let spelling = match input.spell.as_ref().filter(|s| s.text == input.content && !input.look.masked) {
             Some(sp) => sp
                 .words
@@ -2136,6 +2244,8 @@ impl Element for TextElement {
                 art
             })
             .collect();
+        let ends = ends.map(|(a, b, line, field)| (a, b, line, window.content_mask().bounds.intersect(&field)));
+        self.input.update(cx, |input, _| input.sel_ends = ends);
         PrepaintState {
             text: bounds,
             layout: Some(layout),
@@ -2317,6 +2427,8 @@ impl Render for TextInput {
             if self.lift_menu { gpui::deferred(menu).with_priority(4).into_any_element() } else { menu.into_any_element() }
         });
         let bar = self.fmt_bar(window, cx);
+        let fingers = (crate::touchsel::touch() && !self.selected_range.is_empty() && self.menu.is_none() && self.focus_handle.is_focused(window))
+            .then(|| gpui::deferred(self.touch_selection(cx)).with_priority(5));
         let role = if self.look.masked {
             gpui::accesskit::Role::PasswordInput
         } else if self.multiline.is_some() {
@@ -2328,10 +2440,10 @@ impl Render for TextInput {
             .id("text-input")
             .role(role)
             .aria_placeholder(self.placeholder_text())
-            .when(cfg!(target_os = "android") && !self.held, |d| {
+            .when(crate::touchsel::touch() && !self.held, |d| {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
-                d.on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                    if this.focus_handle.is_focused(window) {
+                d.on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
+                    if this.focus_handle.is_focused(window) && !this.on_selection_bar(e.position) {
                         window.move_focus(None, cx);
                     }
                 }))
@@ -2418,6 +2530,7 @@ impl Render for TextInput {
             .child(TextElement { input: cx.entity() })
             .children(menu)
             .children(bar)
+            .children(fingers)
     }
 }
 
@@ -2510,6 +2623,7 @@ impl TextInput {
             last_layout: None,
             last_content: SharedString::default(),
             last_bounds: None,
+            sel_ends: None,
             hscroll: Default::default(),
             multiline: None,
             center: false,

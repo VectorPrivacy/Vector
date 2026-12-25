@@ -66,13 +66,23 @@ pub(crate) fn changed(old: &[u16], new: &[u16]) -> (std::ops::Range<usize>, std:
     (prefix..old.len() - suffix, prefix..new.len() - suffix)
 }
 
+/// What to replace so that `new`'s composing region ends up marked: the change widened to it,
+/// or the region alone when the keyboard only picked up a word already there.
+fn marked_span(old: &[u16], new: &[u16], (cs, ce): (usize, usize)) -> (usize, usize) {
+    let (old_range, new_range) = changed(old, new);
+    if old_range.is_empty() && new_range.is_empty() {
+        (cs, ce)
+    } else {
+        (new_range.start.min(cs), new_range.end.max(ce))
+    }
+}
+
 /// Applies the keyboard's edit from `old` to `new` to GPUI's field.
 pub(crate) fn apply(handler: &mut PlatformInputHandler, old: &Field, new: &Field) {
     let (old_range, new_range) = changed(&old.text, &new.text);
     if let Some((cs, ce)) = new.composing {
         // The marked text is the replacement, so the change widens to the composing region.
-        let start = new_range.start.min(cs);
-        let end = new_range.end.max(ce);
+        let (start, end) = marked_span(&old.text, &new.text, (cs, ce));
         // Past `end` both texts agree, so `end` sits at `end - growth` in the old one.
         let growth = new.text.len() as isize - old.text.len() as isize;
         let old_end = (end as isize - growth).clamp(start as isize, old.text.len() as isize) as usize;
@@ -135,6 +145,14 @@ mod tests {
     fn repeated_letters_do_not_overlap_prefix_and_suffix() {
         assert_eq!(changed(&u("aa"), &u("aaa")), (2..2, 2..3));
         assert_eq!(changed(&u("aaa"), &u("aa")), (2..3, 2..2));
+    }
+
+    #[test]
+    fn composing_a_word_already_there_marks_only_it() {
+        let text = u("bravo bravo charlie");
+        assert_eq!(marked_span(&text, &text, (0, 5)), (0, 5));
+        // A letter typed onto it widens to the change.
+        assert_eq!(marked_span(&u("bravo x"), &u("bravoz x"), (0, 6)), (0, 6));
     }
 
     #[test]

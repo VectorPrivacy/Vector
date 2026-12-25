@@ -236,6 +236,7 @@ mod viktor;
 mod devctl;
 mod pane;
 mod select;
+mod touchsel;
 mod sprite;
 mod stretch;
 mod video;

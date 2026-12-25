@@ -33241,7 +33241,7 @@ mod tests {
         let cite = cite_on_relay(&bed.relay, &held(), &x).await;
         // x restricted it at the same moment: a first edition of its own, ground until it sorts ahead.
         let secs = now_ms() / 1000;
-        let rumor = (0..1000u64)
+        let rumor = (0..1_000_000u64)
             .map(|i| {
                 let (secret, certifying) = (crate::community::random_32(), crate::community::random_32());
                 let spell = Spell::Writer { epoch: Epoch(1), pk: crate::community::v2::writers::writer_address(&secret, &general, Epoch(1)), root: community.root_epoch, by: x.public_key().to_bytes(), certifier: crate::community::v2::writers::certifier_of(&certifying) };
