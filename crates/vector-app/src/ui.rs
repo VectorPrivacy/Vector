@@ -5149,7 +5149,7 @@ impl VectorApp {
                     self.pins_refresh(cx);
                 }
             }
-            "marketplace_install_progress" | "marketplace_apps_updated" => self.nexus_event(name, &payload, cx),
+            "marketplace_install_progress" | "marketplace_apps_updated" | "marketplace_icon_cached" => self.nexus_event(name, &payload, cx),
             "pivx_payment_received" => self.payment_received(&payload, cx),
             "notify_reveal" => crate::tray::show(window, cx),
             "unread_total" => {

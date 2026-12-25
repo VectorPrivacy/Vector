@@ -114,7 +114,9 @@ pub async fn refresh() -> Result<Vec<MarketplaceApp>, String> {
                     }
                     app.installed = old.installed;
                     app.local_path = old.local_path.clone();
-                    app.icon_cached = app.icon_cached.or_else(|| old.icon_cached.clone());
+                    if old.icon_url == app.icon_url {
+                        app.icon_cached = app.icon_cached.or_else(|| old.icon_cached.clone());
+                    }
                     app.installed_version = old.installed_version.clone();
                     app.update_available = old.update_available;
                 }

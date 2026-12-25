@@ -88,7 +88,13 @@ pub async fn cache_image<R: Runtime>(handle: &AppHandle<R>, url: &str, kind: Ima
         Ok(d) => d.join(format!("{}.{ext}", key(url))),
         Err(e) => return CacheResult::Failed(e),
     };
-    match tokio::fs::write(&path, &bytes).await {
+    // Renamed into place: a lookup never finds half a file.
+    let part = path.with_extension("part");
+    let written = match tokio::fs::write(&part, &bytes).await {
+        Ok(()) => tokio::fs::rename(&part, &path).await,
+        Err(e) => Err(e),
+    };
+    match written {
         Ok(()) => CacheResult::Cached(path.to_string_lossy().into_owned()),
         Err(e) => CacheResult::Failed(e.to_string()),
     }

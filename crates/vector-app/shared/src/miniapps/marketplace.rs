@@ -265,17 +265,22 @@ pub async fn fetch_marketplace_apps(trusted_only: bool) -> Result<Vec<Marketplac
         .await
         .map_err(|e| format!("Failed to fetch marketplace events: {}", e))?;
 
+    // Relays can hold several copies of one app: only the newest signed is the app (an edit
+    // keeps its release date, so that can't tell them apart).
+    let mut releases: Vec<MarketplaceApp> = events.iter().filter_map(parse_marketplace_event).collect();
+    releases.sort_unstable_by(|a, b| a.id.cmp(&b.id).then(b.signed_at.cmp(&a.signed_at)));
+    releases.dedup_by(|older, newest| older.id == newest.id);
+    // Looked up by URL, so a changed icon never keeps the old picture.
+    for app in &mut releases {
+        app.icon_cached = icon_on_disk(app.icon_url.as_deref());
+    }
+
     let mut apps = Vec::new();
 
     // Scope the write lock to just the state updates
     {
         let mut state = MARKETPLACE_STATE.write().await;
 
-        // Relays can hold several copies of one app: only the newest signed is the app (an
-        // edit keeps its release date, so that can't tell them apart).
-        let mut releases: Vec<MarketplaceApp> = events.iter().filter_map(parse_marketplace_event).collect();
-        releases.sort_unstable_by(|a, b| a.id.cmp(&b.id).then(b.signed_at.cmp(&a.signed_at)));
-        releases.dedup_by(|older, newest| older.id == newest.id);
         for mut app in releases {
             if let Some(existing) = state.get_app(&app.id) {
                 // A relay behind on an edit made here doesn't undo it.
@@ -285,10 +290,6 @@ pub async fn fetch_marketplace_apps(trusted_only: bool) -> Result<Vec<Marketplac
                 }
                 app.installed = existing.installed;
                 app.local_path = existing.local_path.clone();
-                if app.icon_cached.is_none() {
-                    // Carry over the cached icon only if the file still exists (users can wipe the cache).
-                    app.icon_cached = icon_cached_if_present(existing.icon_cached.clone());
-                }
             }
 
             state.upsert_app(app.clone());
@@ -326,10 +327,9 @@ pub async fn fetch_marketplace_apps(trusted_only: bool) -> Result<Vec<Marketplac
     Ok(apps)
 }
 
-/// icon_cached is only valid while the file exists — a manual cache wipe must not leave a dead path
-/// that blocks re-caching (the background re-cache gate is `icon_cached.is_none()`).
-fn icon_cached_if_present(p: Option<String>) -> Option<String> {
-    p.filter(|path| std::path::Path::new(path).exists())
+/// The icon's file, if this URL has been fetched before.
+fn icon_on_disk(icon_url: Option<&str>) -> Option<String> {
+    image_cache::get_cached_path(crate::TAURI_APP.get()?, icon_url?, ImageType::MiniAppIcon)
 }
 
 /// Cache a Mini App icon in the background and update the marketplace state
@@ -339,13 +339,22 @@ async fn cache_miniapp_icon<R: Runtime>(
     app_id: &str,
     icon_url: &str,
 ) {
-    match image_cache::cache_image(handle, icon_url, ImageType::MiniAppIcon).await {
+    // A second fetch can start before the first one's icons have landed.
+    static IN_FLIGHT: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+    if !IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).insert(icon_url.to_string()) {
+        return;
+    }
+    let result = image_cache::cache_image(handle, icon_url, ImageType::MiniAppIcon).await;
+    IN_FLIGHT.lock().unwrap_or_else(|e| e.into_inner()).remove(icon_url);
+    match result {
         CacheResult::Cached(path) | CacheResult::AlreadyCached(path) => {
             // Update the marketplace state with the cached path
             let mut state = MARKETPLACE_STATE.write().await;
             if let Some(app) = state.apps.get_mut(app_id) {
                 app.icon_cached = Some(path.clone());
                 log_info!("[Marketplace] Cached icon for app {}: {}", app_id, path);
+                // The list was handed out before this download finished.
+                vector_core::traits::emit_event("marketplace_icon_cached", &serde_json::json!({ "id": app_id, "path": path }));
             }
         }
         CacheResult::Failed(e) => {
@@ -906,9 +915,7 @@ pub async fn preload_marketplace_cache() {
             let count = apps.len();
             let mut state = MARKETPLACE_STATE.write().await;
             for mut app in apps {
-                // A manual cache wipe can leave icon_cached pointing at a deleted file; drop it so the
-                // icon re-fetches (frontend falls back to icon_url; the network refresh re-caches it).
-                app.icon_cached = icon_cached_if_present(app.icon_cached);
+                app.icon_cached = icon_on_disk(app.icon_url.as_deref());
                 state.upsert_app(app);
             }
             println!("[Marketplace] Preloaded {} apps from SQLite cache ({:?})", count, t.elapsed());
