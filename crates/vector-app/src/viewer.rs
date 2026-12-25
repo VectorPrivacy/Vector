@@ -482,7 +482,10 @@ impl Viewer {
                 return;
             }
             crate::livetext::setup();
-            self.watch_setup(cx);
+            // Where setup can't start, a watch would redraw the viewer for as long as it is open.
+            if crate::livetext::setting_up().is_some() {
+                self.watch_setup(cx);
+            }
             return;
         }
         self.text.begin(u64::from(w) * u64::from(h));
@@ -578,19 +581,24 @@ impl Viewer {
         ocr::Rect::new(ax.min(bx).clamp(0., w), ay.min(by).clamp(0., h), ax.max(bx).clamp(0., w), ay.max(by).clamp(0., h))
     }
 
-    /// Redraws while Vector Vision is being set up, and once more when it is done, which reads the words.
+    /// Redraws as Vector Vision's setup gets further, and once more when it is done, which reads the words.
     fn watch_setup(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.watching, true) {
             return;
         }
         let me = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
+            let mut shown = None;
             loop {
                 cx.background_executor().timer(Duration::from_millis(250)).await;
                 let more = me
                     .update(cx, |v, cx| {
-                        cx.notify();
-                        let running = crate::livetext::setting_up().is_some();
+                        let percent = crate::livetext::setting_up().map(|p| p / 10);
+                        let running = percent.is_some();
+                        if !running || percent != shown {
+                            shown = percent;
+                            cx.notify();
+                        }
                         v.watching = running;
                         running
                     })
