@@ -27,7 +27,8 @@ adb logcat -c
 launch; sleep 30
 # The first-run notifications sheet covers the chat list.
 tap 1-notifications 'not now' && sleep 3
-adb shell am start -a android.intent.action.SEND -t video/mp4 -n $pkg/.MainActivity \
+# The read grant covers the data URI, not the extra, so name it twice.
+adb shell am start -a android.intent.action.SEND -d content://media/external/video/media/$media -t video/mp4 -n $pkg/.MainActivity \
   --eu android.intent.extra.STREAM content://media/external/video/media/$media --grant-read-uri-permission
 sleep 6
 tap 2-pick 'friend7'; sleep 6
