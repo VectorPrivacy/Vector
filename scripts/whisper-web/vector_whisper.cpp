@@ -24,14 +24,14 @@ static void on_log(ggml_log_level level, const char * text, void *) { vw_js_log(
 extern "C" {
 
 /// `heads` above 0 is the model's alignment-heads preset (`whisper_alignment_heads_preset`):
-/// each token is timed by DTW, which flash attention leaves to the plain cross-attention.
+/// each token is timed by DTW, which flash attention can't give.
 EMSCRIPTEN_KEEPALIVE int vw_init(int use_gpu, int flash_attn, int heads) {
     whisper_log_set(on_log, nullptr);
     if (g_ctx) { whisper_free(g_ctx); g_ctx = nullptr; }
     whisper_model_loader loader = { nullptr, loader_read, loader_eof, loader_close };
     whisper_context_params cparams = whisper_context_default_params();
     cparams.use_gpu = use_gpu != 0;
-    cparams.flash_attn = flash_attn != 0;
+    cparams.flash_attn = flash_attn != 0 && heads <= 0;
     if (heads > 0) {
         cparams.dtw_token_timestamps = true;
         cparams.dtw_aheads_preset = (whisper_alignment_heads_preset) heads;
