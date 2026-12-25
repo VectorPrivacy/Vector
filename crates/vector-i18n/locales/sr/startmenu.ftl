@@ -1,72 +1,132 @@
+### sr: machine-drafted, awaiting review by native speakers.
+
 start-accounts = Налози
+
 start-profile = Профил
+
 start-chat = Ћаскање
-start-bookmarks = Обележивачи
-start-miniapps = Mini Apps
+
+start-bookmarks = Белешке
+
+start-miniapps = Мини-апликације
+
 start-settings = Подешавања
 
-start-kind-dm = Директна порука
+start-kind-dm = Приватна порука
+
 start-kind-app = Vector
+
 start-kind-settings = Подешавања
+
 start-kind-settings-page = Подешавања › { $page }
+
 start-kind-messages = Поруке
-start-kind-miniapps = Mini Apps
-start-kind-miniapp = Mini App
+
+start-kind-miniapps = Мини-апликације
+
+start-kind-miniapp = Мини-апликација
+
 start-kind-community = Заједница
+
 start-kind-you = Ти
+
 start-kind-person = Особа
+
 start-kind-not-member = Заједница у којој ниси
 
 start-requests = Захтеви
-start-app-store = App Store
+
+start-app-store = Продавница апликација
+
 start-unknown-community = Заједница
+
 start-unknown-channel = Канал
-start-folder = Фасцикла
+
+start-folder = Фолдер
+
 start-pinned = Закачено
-start-add-pin = Додај закачено
+
+start-add-pin = Закачи нешто
+
 start-add-account = Додај налог
+
 start-you = Ти
 
 start-results = Резултати
-start-add-pins = Додај закачено
-start-no-results = Нема резултата за <b>„{ $query }“</b>
-    .hint = Пробај са именом, заједницом, Mini App или подешавањем.
-    .action = Претражи App Store
-start-nothing-to-pin = Нема шта да се закачи под називом <b>„{ $query }“</b>
-    .hint = Закачи Mini App, ћаскање, заједницу или место у Подешавањима.
-start-message = Порука
+
+start-add-pins = Закачи нешто
+
+start-no-results = Нема резултата за <b>„{ $query }”</b>
+    .hint = Пробај са именом, заједницом, мини-апликацијом или подешавањем.
+    .action = Претражи Продавницу апликација
+
+start-nothing-to-pin = Нема ништа за качење под називом <b>„{ $query }”</b>
+    .hint = Закачи мини-апликацију, ћаскање, заједницу или неки део Подешавања.
+
+start-message = Пошаљи поруку
 
 start-back = Назад
+
 start-close = Затвори
+
 start-view-list = Листа
+
 start-view-grid = Мрежа
-start-mute = Утишај
-start-unmute = Укључи звук
-start-deafen = Заглуши
-start-undeafen = Одглуши
+
+start-mute = Искључи микрофон
+
+start-unmute = Укључи микрофон
+
+start-deafen = Искључи звук
+
+start-undeafen = Укључи звук
+
 start-input-device = Улазни уређај
+
 start-output-device = Излазни уређај
 
 start-open = Отвори
-start-ungroup = Раздвоји
+
+start-ungroup = Разгрупиши
+
 start-details = Прикажи детаље
-start-move-out = Помери из фасцикле
-start-copy-link = Копирај везу
+
+start-move-out = Извади из фолдера
+
+start-copy-link = Копирај линк
+
 start-unpin = Откачи
-start-folder-rename = Преименуј фасциклу
-start-pins-syncing = Још синхронизујем твоје закачене ставке, покушај поново за тренутак
+
+start-folder-rename = Преименуј фолдер
+
+start-pins-syncing = Закачене ставке се још синхронизују, покушај поново за који тренутак
+
 start-not-member = Ниси у овој заједници
-start-unsupported = Ова закачена ставка отвара нешто што још није у овој верзији
-start-resize-tip = Превуци да промениш величину (двоструки клик за ресет)
+
+start-unsupported = Ово отвара нешто чега у овој верзији још нема
+
+start-resize-tip = Превуци да промениш величину (дупли клик враћа почетну)
+
 start-folder-colour = Боја
+
 start-folder-grey = Сива
-start-folder-name = Назив фасцикле
+
+start-folder-name = Назив фолдера
+
 start-folder-red = Црвена
+
 start-folder-orange = Наранџаста
+
 start-folder-yellow = Жута
+
 start-folder-green = Зелена
+
 start-folder-teal = Тиркизна
+
 start-folder-blue = Плава
+
 start-folder-purple = Љубичаста
+
 start-folder-pink = Розе
-start-communities-syncing = Још синхронизујем твоје заједнице, покушај поново за тренутак
+
+start-communities-syncing = Твоје заједнице се још синхронизују, покушај поново за који тренутак

@@ -1,0 +1,2291 @@
+!	znak uzvika	uzvičnik
+#	taraba	broj|heš|heštag|lb
+#⃣	taster: #	taster
+$	dolar	novac|pezo|USD
+%	procenat	posto
+&	ampersand	i
+'	apostrof na pisaćoj mašini	apostrof|navodnik|polunavodnik
+)	desna zagrada	okrugla zagrada|zagrada
+*	zvezdica	džoker|zvezda
+*⃣	taster: *	taster
++	znak plus	plus|sabiranje
+,	zarez	
+-	crtica-minus	crta|crtica|minus
+.	tačka	tačka na kraju rečenice
+/	kosa crta	
+0⃣	taster: 0	taster
+1⃣	taster: 1	taster
+2⃣	taster: 2	taster
+3⃣	taster: 3	taster
+4⃣	taster: 4	taster
+5⃣	taster: 5	taster
+6⃣	taster: 6	taster
+7⃣	taster: 7	taster
+8⃣	taster: 8	taster
+9⃣	taster: 9	taster
+:	dve tačke	
+;	tačka i zarez	
+<	manje	manje od|oznaka|početna oznaka
+=	jednako	jednako je
+>	veće	oznaka|veće od|završna oznaka
+?	znak pitanja	upitnik
+@	znak „et”	
+[	leva uglasta zagrada	uglasta zagrada|zagrada
+\	obrnuta kosa crta	
+]	desna uglasta zagrada	uglasta zagrada|zagrada
+^	cirkumfleks	kontrola|naglasak|pokazivač|znak za umetanje
+_	donja crta	crta|linija
+`	kratkouzlazni naglasak	kratkouzlazni|naglasak|ton
+{	leva vitičasta zagrada	vitičasta zagrada|zagrada
+|	uspravna crta	crta|linija|potez|šeferova crta|vertikalna crta|vrh
+}	desna vitičasta zagrada	vitičasta zagrada|zagrada
+~	tilda	
+¡	obrnut znak uzvika	obrnut|uzvičnik|znak uzvika
+¢	cent	
+£	funta	[EGP]|[GBP]|valuta
+¤	Nepoznata valuta	
+¥	jen	[CNY]|[JPY]|juan|valuta
+§	odeljak	deo|paragraf|znak za odeljak
+¨	dijereza	preglas|trema
+©	autorska prava	
+«	levi francuski navodnik	kareti|levo|navodnik|ševron|uglasti|zagrade
+¬	negacija	ne
+®	registrovano	
+°	stepen	čas|udeo
+±	plus-minus	
+²	eksponent 2	2|eksponent|kvadratni
+³	eksponent 3	3|eksponent|kubni
+´	dugouzlazni naglasak	dugouzlazni|naglasak|ton
+µ	znak za mikro	mera
+¶	znak za paragraf	alineja|paragraf|pasus
+·	srednja tačka	sredina|tačka
+¹	eksponent 1	1|eksponent
+»	desni francuski navodnik	desno|kareti|navodnik|ševron|uglasti|zagrade
+¿	obrnuti znak pitanja	obrnut|upitnik|znak pitanja
+×	znak množenja	množenje|pomnožiti|puta
+÷	znak deljenja	deljenje|podeliti
+֏	jermenski dram	
+؋	avganistanski avgani	
+،	arapski zarez	arapski|zarez
+؛	arapska tačka i zarez	arapska|tačka i zarez
+؟	arapski znak pitanja	arapski|upitnik|znak pitanja
+৳	bangladeška taka	
+฿	tajlandski bat	
+៛	kambodžanski rijel	
+‐	crtica	crta
+–	crta	pravopisni znak
+—	duga crta	pravopisni znak
+―	horizontalna traka	crta|linija|traka
+‘	levi apostrof	apostrof|navodnik|polunavodnik|tipogrfski navodnik
+’	desni apostrof	apostrof|navodnik|polunavodnik|tipografski navodnik
+‚	donji desni apostrof	apostrof|donji polunavodnik|polunavodnik
+“	levi navodnik	dvostruki navodnici|navodnici|navodnik|tipografski navodnik
+”	desni navodnik	dvostruki navodnici|navodnici|navodnik|tipografski navodnik
+„	donji desni navodnik	donji navodnik|dvostruki navodnici|navodnici|navodnik|tipografski navodni
+†	znak bodeža	bodež|obelisk
+‡	znak dvostrukog bodeža	bodež|dvostruko|obelisk
+•	znak za nabrajanje	tačka
+…	tri tačke	izostavljanje|tačke
+‧	tačka u funkciji crtice	crta|crtica|tačka
+‰	promil	na hiljadu
+′	polunavodnik	
+″	navodnik	
+‴	trostruki navodnik	
+‸	karet	
+※	referentni znak	
+‼	dvostruki uzvičnik	interpunkcija|uzvičnik|znak
+‽	uzvičnik‐upitnik	
+‾	nadcrta	
+⁂	asterizam	
+⁄	razlomačka kosa crta	
+⁉	uzvičnik i upitnik	interpunkcija|pitanje|upitnik|uzvičnik|znak
+⁻	minus u eksponentu	eksponent|minus
+₡	kostarikanski kolon	
+₢	kruzeiro	
+₣	francuski franak	franak|valuta
+₤	lira	valuta
+₥	mil	
+₦	nigerijska naira	
+₧	Španska pezeta	
+₨	rupija	
+₩	von	KPW|severnokorejski von
+₪	izraelski novi šekel	
+₫	vijetnamski dong	
+€	evro	[EUR]|valuta
+₭	laoski kip	
+₮	mongolski tugrik	
+₰	nemački peni	
+₱	pezo	
+₲	paragvajski gvarani	
+₳	austral	
+₴	ukrajinska grivna	
+₵	ganski sedi	
+₶	francuska livra	
+₷	spesmilo	
+₸	kazahstanski tenge	
+₹	indijska rupija	rupija|valuta
+₺	turska lira	
+₼	azerbejdžanski manat	
+₽	rublja	valuta
+₾	gruzijski lari	
+₿	bitkoin	BTC
+℗	autorsko pravo o snimanju zvuka	autorsko pravo|snimanje|zvuk
+™	žig	zaštitni znak|znak
+ℹ	izvor informacija	i|informacije
+←	strelica koja pokazuje nalevo	levo|strelica
+↑	strelica koja pokazuje nagore	gore|strelica
+→	strelica koja pokazuje nadesno	desno|strelica
+↓	strelica koja pokazuje nadole	dole|strelica
+↔	strelica nalevo i nadesno	strelica
+↕	strelica nagore i nadole	strelica
+↖	strelica nagore i nalevo	severozapad|smer|strelica
+↗	strelica nagore i nadesno	severoistok|smer|strelica
+↘	strelica nadole i nadesno	jugoistok|smer|strelica
+↙	strelica nadole i nalevo	jugozapad|smer|strelica
+↚	kosa crta sa strelicom nalevo	
+↛	kosa crta sa strelicom nadesno	
+↜	talasasta strelica nalevo	
+↝	talasasta strelica nadesno	
+↞	strelica nalevo sa dva vrha	
+↟	strelica nagore sa dva vrha	
+↠	strelica nadesno sa dva vrha	
+↡	strelica nadole sa dva vrha	
+↢	strelica sa repom nalevo	
+↣	strelica sa repom nadesno	
+↤	strelica sa crtom nalevo	
+↥	strelica sa crtom nagore	
+↦	strelica sa crtom nadesno	
+↧	strelica sa crtom nadole	
+↨	strelica nagore i nadole sa bazom	
+↩	strelica za polukružni okret udesno	strelica
+↪	strelica za polukružni okret ulevo	strelica
+↫	strelca nalevo sa petljom	
+↬	strelca nadesno sa petljom	
+↭	talasasta strelica sa vrhom nalevo i nadesno	
+↮	strelica sa vrhom nadesno i nalevo i sa kosom crtom	
+↯	cik-cak strelica nadole	
+↰	strelica nagore sa vrhom nalevo	
+↱	strelica nagore sa vrhom nadesno	
+↲	strelica nadole sa vrhom nalevo	
+↳	strelica nadole sa vrhom nadesno	
+↴	strelica nadesno sa uglom nadole	
+↵	strelica nadole sa uglom nalevo	
+↶	polukružna strelica u smeru suprotnom od kazaljke na satu	
+↷	polukružna strelica u smeru kazaljke na satu	
+↸	strelica sa dugom crtom u smeru severozapada	
+↹	strelica sa crtom nalevo iznad strelice sa crtom nadesno	
+↺	otvorena kružna strelica u smeru suprotnom od kazaljke na satu	
+↻	otvorena kružna strelica u smeru kazaljke na satu	
+↼	harpun nalevo sa kukicom nagore	
+↽	harpun nalevo sa kukicom nadole	
+↾	harpun nagore sa kukicom nadesno	
+↿	harpun nagore sa kukicom nalevo	
+⇀	harpun nadesno sa kukicom nagore	
+⇁	harpun nadesno sa kukicom nadole	
+⇂	harpun nadole sa kukicom nadesno	
+⇃	harpun nadole sa kukicom nalevo	
+⇄	strelica udesno iznad strelice nalevo	
+⇅	strelica nagore i strelica nadole	dole|gore|strelica
+⇆	strelica nalevo iznad strelice nadesno	desno|levo|strelica
+⇇	uparene strelice nalevo	
+⇈	uparene strelice nagore	
+⇉	uparene strelice udesno	
+⇊	uparene strelice nadole	
+⇋	harpun nalevo iznad harpuna nadesno	
+⇌	harpun nadesno iznad harpuna nalevo	
+⇍	precrtana dvostruka strelica nalevo	
+⇎	precrtana dvostruka strelica nalevo i nadesno	
+⇏	precrtana dvostruka strelica nadesno	
+⇐	dvostruka strelica nalevo	
+⇑	dvostruka strelica nagore	
+⇒	dvostruka strelica nadesno	
+⇓	dvostruka strelica nadole	
+⇔	dvostruka strelica nalevo i nadesno	
+⇖	dvostruka strelica nagore i nalevo	
+⇗	dvostruka strelica nagore i nadesno	
+⇘	dvostruka strelica nadole i nadesno	
+⇙	dvostruka strelica nadole i nalevo	
+⇚	trostruka strelica nalevo	
+⇛	trostruka strelica nadesno	
+⇜	krivudava strelica nalevo	
+⇝	krivudava strelica nadesno	
+⇞	dvostruko precrtana strelica nagore	
+⇟	dvostruko precrtana strelica nadole	
+⇠	isprekidana crtica calevo	
+⇡	isprekidana crtica nagore	
+⇢	isprekidana crtica nadesno	
+⇣	isprekidana crtica nadole	
+⇤	strelica nalevo sa crtom	
+⇥	strelica nadesno sa crtom	
+⇦	prazna strelica nalevo	
+⇧	prazna strelica nagore	
+⇨	prazna strelica nadesno	
+⇩	prazna strelica nadole	
+⇪	prazna strelica sa crtom nagore	
+⇵	strelica nadole i strelica nagore	
+∀	za sve	
+∂	parcijalni izvod	
+∃	postoji	
+∅	prazan skup	
+∆	inkrement	trougao
+∇	nabla	trougao
+∈	element skupa	član|element|sadrži|skup
+∉	nije element	
+∋	sadrži kao član	
+∎	kraj dokaza	
+∏	N-ti proizvod	
+∑	N-arno sumiranje	
+−	znak minus	minus|oduzimanje
+∓	minus ili plus	
+∕	kosa crta za deljenje	
+∗	operator u obliku zvezdice	
+∘	operator u obliku prstena	
+∙	operator u obliku znaka za nabrajanje	
+√	kvadratni koren	koren|kvadratni|radikal
+∝	proporcionalno	
+∞	beskonačno	
+∟	prav ugao	
+∠	ugao	
+∣	deljenje	
+∥	paralelno	
+∧	logičko „i“	
+∩	presek	skup
+∪	unija	skup
+∫	integral	infinitezimalni račun
+∬	dvostruki integral	
+∮	konturni integral	
+∴	zato	
+∵	jer	
+∶	odnos	
+∷	proporcija	
+∼	operator u obliku znaka tilda	
+∽	obrnuti znak tilda	
+∾	obrnuti lenji s	
+≃	asimptotski jednako	
+≅	otprilike jednako	
+≈	približno jednako	aproksimativno|približno
+≌	sve jednako	
+≒	otprilike jednako slici	
+≖	prsten u jednakosti	
+≠	različito	nije jednako|različito od
+≡	identično	jednako|trostruko
+≣	strogo jednako	
+≤	manje ili jednako	jednako|jednakost|manje od|nejednakost
+≥	veće ili jednako	jednako|jednakost|nejednakost|veće od
+≦	manje od iznad jednako	
+≧	veće od iznad jednako	
+≪	mnogo manje od	
+≫	mnogo veće od	
+≬	između	
+≮	nije manje od	
+≯	nije veće od	
+≳	veće od ekvivalenta	
+≺	prethodi	
+≻	sledi	
+⊁	ne sledi	
+⊂	podskup	skup
+⊃	nadskup	
+⊆	podskup jednak	
+⊇	nadskup jednak	
+⊕	plus u krugu	
+⊖	minus u krugu	
+⊗	znak množenja u krugu	
+⊘	znak deljenja u krugu	
+⊙	operator u obliku tačke u krugu	
+⊚	operator u obliku zaokruženog prstena	
+⊛	operator u obliku zaokružene zvezdice	
+⊞	plus u kvadratu	
+⊟	minus u kvadratu	
+⊥	netačno	
+⊮	ne nameće	
+⊰	prethodi ispod relacije	
+⊱	sledi ispod relacije	
+⊶	original	
+⊹	ermitska matrica	
+⊿	pravokutni trougao	
+⋁	N-arni logički simbol „ili“	
+⋂	N-arni presjek	
+⋃	N-arna unija	
+⋅	operator u obliku tačke	
+⋆	operator u obliku zvezde	
+⋈	prirodni spoj	
+⋒	dvostruki presek	
+⋘	mnogo manje	
+⋙	mnogo više	
+⋭	ne sadrži kao normalnu podgrupu jednaku	
+⋮	vertikalna trotačka	
+⋯	horizontalna trotačka na sredini	
+⋰	dijagonalna trotačka nagore desno	
+⋱	dijagonalna trotačka nadole desno	
+⌚	sat	
+⌛	peščani sat	pesak|vreme
+⌨	tastatura	računar
+⏏	dugme za izbacivanje	izbacivanje
+⏩	dugme za premotavanje unapred	dvostruko|premotavanje|strelica|unapred
+⏪	dugme za premotavanje unazad	dvostruko|premotavanje|strelica|unatrag
+⏫	dugme za brzo kretanje nagore	dvostruko|strelica
+⏬	dugme za brzo kretanje nadole	dole|dvostruko brzo|strelica
+⏭	dugme za sledeću pesmu	sledeća pesma|sledeći prizor|strelica|trougao
+⏮	dugme za poslednju pesmu	prethodna pesma|prethodni prizor|strelica|trougao
+⏯	dugme za reprodukciju ili pauzu	desno|pauza|reprodukcija|strelica|trougao
+⏰	budilnik	sat
+⏱	štoperica	sat
+⏲	tajmer	sat
+⏳	peščani sat sa peskom koji teče	pesak|vreme
+⏸	dugme za pauzu	dvostruko|pauziranje|trake|uspravno
+⏹	dugme za zaustavljanje	kvadrat|zaustavljanje
+⏺	dugme za snimanje	krug|snimanje
+Ⓜ	slovo m u krugu	krug|m
+■	popunjeni kvadrat	
+□	prazan kvadrat	
+▢	prazan kvadrat sa zaobljenim uglovima	
+▣	prazan kvadrat sa popunjenim kvadratom	
+▤	kvadrat sa horizontalnom popunom	
+▥	kvadrat sa vertikalnom popunom	
+▦	kvadrat sa ortogonalno iscrtanom popunom	
+▧	kvadrat sa popunom od gore levo prema dole desno	
+▨	kvadrat sa popunom od gore desno prema dole levo	
+▩	kvadrat sa dijagonalno iscrtanom popunom	
+▪	mali crni kvadrat	geometrija|kvadrat
+▫	mali beli kvadrat	geometrija|kvadrat
+▬	popunjeni pravougaonik	
+▭	prazan pravougaonik	
+▮	popunjeni vertikalni pravougaonik	
+▰	popunjeni paralelogram	
+▲	ispunjen trougao okrenut nagore	gore|ispunjeno|strelica|trougao
+△	prazan trougao okrenut nagore	
+▴	popunjeni mali trougao okrenut nagore	
+▵	prazan mali trougao okrenut nagore	
+▶	dugme za reprodukciju	desno|reprodukcija|strelica|trougao
+▷	prazan trougao okrenut nadesno	
+▸	popunjeni mali trougao okrenut nadesno	
+▹	prazan mali trougao okrenut nadesno	
+►	popunjeni pokazivač okrenut nadesno	
+▻	prazan pokazivač okrenut nadesno	
+▼	ispunjen trougao okrenut nadole	dole|ispunjeno|strelica|trougao
+▽	prazan trougao okrenut nadole	
+▾	popunjeni mali trougao okrenut nadole	
+▿	prazan mali trougao okrenut nadole	
+◀	dugme za reprodukciju unazad	levo|strelica|trougao|vraćanje
+◁	prazan trougao okrenut nalevo	
+◂	popunjeni trougao okrenut nalevo	
+◃	prazan mali trougao okrenut nalevo	
+◄	popunjeni pokazivač okrenut nalevo	
+◅	prazan pokazivač okrenut nalevo	
+◆	popunjeni romb	
+◇	prazan romb	
+◈	prazan romb sa popunjenim rombom	
+◉	prazan krug sa popunjenim krugom	
+◊	romb	dijamant
+○	prazan krug	krug|prsten
+◌	tačkasti krug	
+◍	krug sa vertikalnom popunom	
+◎	koncentrični krugovi	
+●	ispunjen krug	krug
+◐	krug sa popunjenom levom polovinom	
+◑	krug sa popunjenom desnom polovinom	
+◒	krug sa popunjenom donjom polovinom	
+◓	krug sa popunjenom gornjom polovinom	
+◔	krug sa popunjenim gornjim desnim kvadrantom	
+◕	krug sa praznim gornjim levim kvadrantom	
+◖	leva popunjena polovina kruga	
+◗	desna popunjena polovina kruga	
+◘	inverzni znak za nabrajanje	
+◙	prazan krug u popunjenom krugu	
+◜	kružni luk gornjeg levog kvadranta	
+◝	kružni luk gornjeg desnog kvadranta	
+◞	kružni luk donjeg desnog kvadranta	
+◟	kružni luk donjeg levog kvadranta	
+◠	gornji polukrug	
+◡	donji polukrug	
+◢	popunjeni trougao dole desno	
+◣	popunjeni trougao dole levo	
+◤	popunjeni trougao gore levo	
+◥	popunjeni trougao gore desno	
+◦	prazan znak za nabrajanje	
+◯	veliki prazni krug	krug|prsten
+◳	prazan kvadrat s gornjim desnim kvadrantom	
+◷	prazan krug s gornjim desnim kvadrantom	
+◻	beli kvadrat srednje veličine	geometrija|kvadrat
+◼	crni kvadrat srednje veličine	geometrija|kvadrat
+◽	srednjemali beli kvadrat	geometrija|kvadrat
+◾	srednjemali crni kvadrat	geometrija|kvadrat
+◿	donji desni trougao	
+☀	sunce	sunčano|vedro|zraci
+☁	oblak	vreme
+☂	kišobran	kiša|odeća
+☃	sneško belić	hladno|sneg
+☄	kometa	svemir
+☎	telefon	
+☑	opcija sa znakom potvrde	okvir|opcija|znak
+☔	kišobran sa kapima kiše	kap|kiša|kišobran|odeća
+☕	topli napitak	čaj|kafa|napitak|vruće
+☘	detelina	biljka
+☝	kažiprst koji pokazuje nagore	gore|kažiprst|pokazivanje|prst|ruka
+☠	lobanja sa ukrštenim kostima	čudovište|kosti|lice|lobanja|smrt|telo
+☢	radioaktivno	znak
+☣	opasno po život	znak
+☦	pravoslavni krst	hrišćanstvo|krst|religija
+☪	zvezda i polumesec	islam|muslimani|religija
+☮	simbol mira	mir
+☯	jin i jang	jang|jin|religija|taoizam
+☸	darmin točak	budizam|darma|religija|točak
+☹	namršteno lice	lice|mrštenje
+☺	nasmejano lice	istaknuto|lice|opušteno|osmeh
+♀	ženski znak	žena
+♂	muški znak	muškarac
+♈	ovan u horoskopu	ovan|zodijak
+♉	bik u horoskopu	bik|zodijak
+♊	blizanci u horoskopu	blizanci|zodijak
+♋	rak u horoskopu	rak|zodijak
+♌	lav u horoskopu	lav|zodijak
+♍	devica u horoskopu	devica|zodijak
+♎	vaga u horoskopu	vaga|zodijak
+♏	škorpija u horoskopu	škorpija|zodijak
+♐	strelac u horoskopu	strelac|zodijak
+♑	jarac u horoskopu	jarac|zodijak
+♒	vodolija u horoskopu	vodolija|zodijak
+♓	ribe u horoskopu	ribe|zodijak
+♟	šahovski pešak	pion|potrošan|šah
+♠	pik	igra|karta
+♣	tref	igra|karta
+♥	herc	igra|karta
+♦	karo	igra|karta
+♨	termalni izvori	izvor|para|vruće
+♪	osmina note	muzika|nota|osmina
+♭	snizilica	muzika|nota
+♯	povisilica	muzika|nota
+♻	simbol za recikliranje	recikliranje
+♾	beskonačnost	bezgranično|univerzalno|večno
+♿	invalidska kolica	pristup|simbol za invalidska kolica
+⚒	čekić i pijuk	alat|čekić|pijuk
+⚓	sidro	alat|brod
+⚔	ukršteni mačevi	mačevi|oružje|ukršteno
+⚕	medicinski znak	eskulapijus|medicina|osoblje|znak
+⚖	terazije	pravda|ravnoteža|teg|vaga|zodijak
+⚗	alembik	alat|hemija
+⚙	zupčanik	alat
+⚛	simbol za atom	ateizam|atom
+⚜	ljiljan	
+⚠	upozorenje	
+⚡	visok napon	munja|napon|opasnost|smrt|struja
+⚧	transrodni simbol	transrodno
+⚪	beli krug	geometrija|krug
+⚫	crni krug	geometrija|krug
+⚰	kovčeg	smrt
+⚱	posmrtna urna	sahrana|smrt|urna
+⚽	fudbalska lopta	fudbal|lopta
+⚾	loptica za bejzbol	lopta
+⛄	sneško belić bez snega	hladno|sneg|sneško belić
+⛅	sunce iza oblaka	oblak|sunce
+⛈	oblak sa munjom i kišom	grmljavina|kiša|oblak
+⛎	zmijonoša	zmija|zodijak
+⛏	pijuk	alat|rudarstvo
+⛑	kaciga sa belim krstom	kaciga|krst|lice|pomoć|šlem
+⛓	lanci	lanac
+⛓‍💥	prekinut lanac	lanac|lisice|lomljenje|prekid|sloboda
+⛔	zabranjen ulaz	ne|nema|saobraćaj|ulaz|zabranjeno
+⛩	šintoistički hram	hram|religija|šintoizam
+⛪	crkva	hrišćanstvo|krst|religija
+⛰	planina	
+⛱	suncobran na zemlji	kiša|sunce|suncobran
+⛲	fontana	vodoskok
+⛳	zastavica u rupi	golf|rupa
+⛴	trajekt	čamac
+⛵	jedrenjak	čamac|jahta|more|odmor
+⛷	skijaš	skijanje|sneg
+⛸	klizaljka	led
+⛹	osoba sa loptom	lopta
+⛹‍♀	žena sa loptom	lopta|žena
+⛹‍♂	muškarac sa loptom	lopta|muškarac
+⛺	šator	kampovanje
+⛽	pumpa za gorivo	benzin|gorivo|pumpa|stanica
+✂	makaze	alat|sečenje
+✅	dugme sa znakom potvrde	potvrda|znak
+✈	avion	vozilo
+✉	koverta	imejl|pismo
+✊	pesnica	ruka|šaka|stisnuto|udarac
+✋	podignuta ruka	ruka
+✌	znak pobede	pobeda|ruka|v
+✍	ruka koja piše	pisanje|ruka
+✏	olovka	
+✒	crno pero	mastilo|pero
+✔	crni znak potvrde	potvrda|znak
+✖	crni znak za množenje	množenje|otkazivanje|puta|x
+✝	latinski krst	hrišćanstvo|krst|religija
+✡	davidova zvezda	david|jevreji|judaizam|religija|zvezda
+✨	iskre	iskra|zvezda
+✳	osmokraka zvezda	zvezdica
+✴	osmokraka zvezdica	zvezda
+❄	pahulja	hladno|sneg
+❇	iskra	
+❌	iks	množenje|otkazivanje|puta|x|znak
+❎	dugme sa znakom iks	kvadrat|znak
+❓	upitnik	interpunkcija|pitanje|znak
+❔	beli upitnik	interpunkcija|obris|pitanje|znak
+❕	beli uzvičnik	interpunkcija|obris|uzvičnik|znak
+❗	uzvičnik	interpunkcija|znak
+❣	ukrasni uzvičnik u obliku velikog srca	interpunkcija|srce|uzvičnik
+❤	crveno srce	srce
+❤‍🔥	zapaljeno srce	gori|ljubav|požuda|srce|srce u plamenu|sveto srce
+❤‍🩹	ranjeno srce	dobro|lečenje|lečenje srca|oporavak|oporavljanje|poboljšanje|zdravije
+➕	crni znak plus	matematika|plus
+➖	crni znak minus	-|−|matematika|minus|znak
+➗	crni znak za deljenje	÷|deli|deljenje|matematika|znak
+➡	strelica nadesno	istok|smer|strelica
+➰	petlja	zaobljeno
+➿	dvostruka petlja	dvostruko|petlja|zaobljeno
+⤴	strelica koja skreće nagore	strelica
+⤵	strelica koja skreće nadole	strelica
+⨧	plus i broj 2 u indeksu	
+⨯	vektorski proizvod	
+⨼	interni proizvod	
+⩣	logičko „ili“ s dvostrukom podcrtom	
+⩽	nagnuto manje od jednako	
+⪍	manje od iznad slično jednakom	
+⪚	dvostruka crta jednako veće od	
+⪺	sledi iznad nije skoro jednako	
+⬅	strelica nalevo	smer|strelica|zapad
+⬆	strelica nagore	sever|smer|strelica
+⬇	strelica nadole	jug|smer|strelica
+⬛	veliki crni kvadrat	geometrija|kvadrat
+⬜	veliki beli kvadrat	geometrija|kvadrat
+⭐	zvezda	
+⭕	oks	krug|o
+、	ideografski zarez	ideografski|zarez
+。	ideografska tačka	ideografski|tačka|tačka na kraju rečenice
+〈	leva tupougla zagrada	dijamantske zagrade|n-torka|šiljasta zagrada|zagrada
+〉	desna tupougla zagrada	dijamantske zagrade|n-torka|šiljasta zagrada|zagrada
+《	leva dvostruka tupougla zagrada	dvostruke tupougle zagrade|zagrada
+》	desna dvostruka tupougla zagrada	dvostruka tupougla zagrada|zagrada
+「	leva jednouglasta zagrada	jednouglasta zagrada|zagrada
+」	desna jednouglasta zagrada	jednouglasta zagrada|zagrada
+『	leva šuplja jednouglasta zagrada	šuplja jednouglasta zagrada|zagrada
+』	desna šuplja jednouglasta zagrada	šuplja jednouglasta zagrada|zagrada
+【	crna leva konkavna zagrada	crna konkavna zagrada|zagrada
+】	crna desna konkavna zagrada	crna konkavna zagrada|zagrada
+〔	leva saćasta zagrada	saćasta zagrada|zagrada
+〕	desna saćasta zagrada	saćasta zagrada|zagrada
+〖	leva konkavna šuplja zagrada	konkavna šuplja zagrada|zagrada
+〗	desna konkavna šuplja zagrada	konkavna šuplja zagrada|zagrada
+〰	talasasta crta	crta|interpunkcija|talasasto
+〽	znak za razdvajanje delova	deo|znak
+・	srednja tačka u pismu katakana	katakana|srednja tačka|tačke
+㊗	ideograf „čestitati“ u krugu	„čestitke“|ideograf|japanski|japansko dugme „čestitke“|祝
+㊙	ideograf „tajna“ u krugu	„tajna“|ideograf|japanski|japansko dugme „tajna“|秘
+﷼	rijal	
+🀄	crveni zmaj iz madžonga	crveno|igra|madžong
+🃏	džoker	igra|kartanje|karte
+🅰	dugme sa slovom a	A|dugme sa slovom A (krvna grupa)|krvna grupa
+🅱	dugme sa slovom b	B|dugme sa slovom B (krvna grupa)|krvna grupa
+🅾	dugme o	0|dugme 0 (krvna grupa)|krvna grupa
+🅿	znak za parking	dugme P|parkiranje
+🆎	dugme sa slovima a i b	AB|dugme sa slovima A i B (krvna grupa)|krvna grupa
+🆑	dugme CL	cl
+🆒	dugme COOL	cool
+🆓	dugme FREE	free
+🆔	dugme ID	id|identifikacija|identitet
+🆕	dugme NEW	new
+🆖	dugme NG	ng
+🆗	dugme OK	ok|u redu
+🆘	S.O.S.	pomoć|sos
+🆙	dugme UP!	gore|up|znak
+🆚	dugme VS	protiv|u poređenju sa|vs
+🇦🇨	zastava: Ostrvo Asension	zastava
+🇦🇩	zastava: Andora	zastava
+🇦🇪	zastava: Ujedinjeni Arapski Emirati	zastava
+🇦🇫	zastava: Avganistan	zastava
+🇦🇬	zastava: Antigva i Barbuda	zastava
+🇦🇮	zastava: Angvila	zastava
+🇦🇱	zastava: Albanija	zastava
+🇦🇲	zastava: Jermenija	zastava
+🇦🇴	zastava: Angola	zastava
+🇦🇶	zastava: Antarktik	zastava
+🇦🇷	zastava: Argentina	zastava
+🇦🇸	zastava: Američka Samoa	zastava
+🇦🇹	zastava: Austrija	zastava
+🇦🇺	zastava: Australija	zastava
+🇦🇼	zastava: Aruba	zastava
+🇦🇽	zastava: Olandska Ostrva	zastava
+🇦🇿	zastava: Azerbejdžan	zastava
+🇧🇦	zastava: Bosna i Hercegovina	zastava
+🇧🇧	zastava: Barbados	zastava
+🇧🇩	zastava: Bangladeš	zastava
+🇧🇪	zastava: Belgija	zastava
+🇧🇫	zastava: Burkina Faso	zastava
+🇧🇬	zastava: Bugarska	zastava
+🇧🇭	zastava: Bahrein	zastava
+🇧🇮	zastava: Burundi	zastava
+🇧🇯	zastava: Benin	zastava
+🇧🇱	zastava: Sveti Bartolomej	zastava
+🇧🇲	zastava: Bermuda	zastava
+🇧🇳	zastava: Brunej	zastava
+🇧🇴	zastava: Bolivija	zastava
+🇧🇶	zastava: Karipska Holandija	zastava
+🇧🇷	zastava: Brazil	zastava
+🇧🇸	zastava: Bahami	zastava
+🇧🇹	zastava: Butan	zastava
+🇧🇻	zastava: Ostrvo Buve	zastava
+🇧🇼	zastava: Bocvana	zastava
+🇧🇾	zastava: Belorusija	zastava
+🇧🇿	zastava: Belize	zastava
+🇨🇦	zastava: Kanada	zastava
+🇨🇨	zastava: Kokosova (Kilingova) Ostrva	zastava
+🇨🇩	zastava: Kongo - Kinšasa	zastava
+🇨🇫	zastava: Centralnoafrička Republika	zastava
+🇨🇬	zastava: Kongo - Brazavil	zastava
+🇨🇭	zastava: Švajcarska	zastava
+🇨🇮	zastava: Obala Slonovače (Kot d’Ivoar)	zastava
+🇨🇰	zastava: Kukova Ostrva	zastava
+🇨🇱	zastava: Čile	zastava
+🇨🇲	zastava: Kamerun	zastava
+🇨🇳	zastava: Kina	zastava
+🇨🇴	zastava: Kolumbija	zastava
+🇨🇵	zastava: Ostrvo Kliperton	zastava
+🇨🇷	zastava: Kostarika	zastava
+🇨🇺	zastava: Kuba	zastava
+🇨🇻	zastava: Zelenortska Ostrva	zastava
+🇨🇼	zastava: Kurasao	zastava
+🇨🇽	zastava: Božićno Ostrvo	zastava
+🇨🇾	zastava: Kipar	zastava
+🇨🇿	zastava: Češka	zastava
+🇩🇪	zastava: Nemačka	zastava
+🇩🇬	zastava: Dijego Garsija	zastava
+🇩🇯	zastava: Džibuti	zastava
+🇩🇰	zastava: Danska	zastava
+🇩🇲	zastava: Dominika	zastava
+🇩🇴	zastava: Dominikanska Republika	zastava
+🇩🇿	zastava: Alžir	zastava
+🇪🇦	zastava: Seuta i Melilja	zastava
+🇪🇨	zastava: Ekvador	zastava
+🇪🇪	zastava: Estonija	zastava
+🇪🇬	zastava: Egipat	zastava
+🇪🇭	zastava: Zapadna Sahara	zastava
+🇪🇷	zastava: Eritreja	zastava
+🇪🇸	zastava: Španija	zastava
+🇪🇹	zastava: Etiopija	zastava
+🇪🇺	zastava: Evropska unija	zastava
+🇫🇮	zastava: Finska	zastava
+🇫🇯	zastava: Fidži	zastava
+🇫🇰	zastava: Foklandska Ostrva	zastava
+🇫🇲	zastava: Mikronezija	zastava
+🇫🇴	zastava: Farska Ostrva	zastava
+🇫🇷	zastava: Francuska	zastava
+🇬🇦	zastava: Gabon	zastava
+🇬🇧	zastava: Ujedinjeno Kraljevstvo	zastava
+🇬🇩	zastava: Grenada	zastava
+🇬🇪	zastava: Gruzija	zastava
+🇬🇫	zastava: Francuska Gvajana	zastava
+🇬🇬	zastava: Gernzi	zastava
+🇬🇭	zastava: Gana	zastava
+🇬🇮	zastava: Gibraltar	zastava
+🇬🇱	zastava: Grenland	zastava
+🇬🇲	zastava: Gambija	zastava
+🇬🇳	zastava: Gvineja	zastava
+🇬🇵	zastava: Gvadelup	zastava
+🇬🇶	zastava: Ekvatorijalna Gvineja	zastava
+🇬🇷	zastava: Grčka	zastava
+🇬🇸	zastava: Južna Džordžija i Južna Sendvička Ostrva	zastava
+🇬🇹	zastava: Gvatemala	zastava
+🇬🇺	zastava: Guam	zastava
+🇬🇼	zastava: Gvineja-Bisao	zastava
+🇬🇾	zastava: Gvajana	zastava
+🇭🇰	zastava: SAR Hongkong (Kina)	zastava
+🇭🇲	zastava: Ostrvo Herd i Mekdonaldova ostrva	zastava
+🇭🇳	zastava: Honduras	zastava
+🇭🇷	zastava: Hrvatska	zastava
+🇭🇹	zastava: Haiti	zastava
+🇭🇺	zastava: Mađarska	zastava
+🇮🇨	zastava: Kanarska Ostrva	zastava
+🇮🇩	zastava: Indonezija	zastava
+🇮🇪	zastava: Irska	zastava
+🇮🇱	zastava: Izrael	zastava
+🇮🇲	zastava: Ostrvo Man	zastava
+🇮🇳	zastava: Indija	zastava
+🇮🇴	zastava: Britanska teritorija Indijskog okeana	zastava
+🇮🇶	zastava: Irak	zastava
+🇮🇷	zastava: Iran	zastava
+🇮🇸	zastava: Island	zastava
+🇮🇹	zastava: Italija	zastava
+🇯🇪	zastava: Džerzi	zastava
+🇯🇲	zastava: Jamajka	zastava
+🇯🇴	zastava: Jordan	zastava
+🇯🇵	zastava: Japan	zastava
+🇰🇪	zastava: Kenija	zastava
+🇰🇬	zastava: Kirgistan	zastava
+🇰🇭	zastava: Kambodža	zastava
+🇰🇮	zastava: Kiribati	zastava
+🇰🇲	zastava: Komorska Ostrva	zastava
+🇰🇳	zastava: Sent Kits i Nevis	zastava
+🇰🇵	zastava: Severna Koreja	zastava
+🇰🇷	zastava: Južna Koreja	zastava
+🇰🇼	zastava: Kuvajt	zastava
+🇰🇾	zastava: Kajmanska Ostrva	zastava
+🇰🇿	zastava: Kazahstan	zastava
+🇱🇦	zastava: Laos	zastava
+🇱🇧	zastava: Liban	zastava
+🇱🇨	zastava: Sveta Lucija	zastava
+🇱🇮	zastava: Lihtenštajn	zastava
+🇱🇰	zastava: Šri Lanka	zastava
+🇱🇷	zastava: Liberija	zastava
+🇱🇸	zastava: Lesoto	zastava
+🇱🇹	zastava: Litvanija	zastava
+🇱🇺	zastava: Luksemburg	zastava
+🇱🇻	zastava: Letonija	zastava
+🇱🇾	zastava: Libija	zastava
+🇲🇦	zastava: Maroko	zastava
+🇲🇨	zastava: Monako	zastava
+🇲🇩	zastava: Moldavija	zastava
+🇲🇪	zastava: Crna Gora	zastava
+🇲🇫	zastava: Sveti Martin (Francuska)	zastava
+🇲🇬	zastava: Madagaskar	zastava
+🇲🇭	zastava: Maršalska Ostrva	zastava
+🇲🇰	zastava: Severna Makedonija	zastava
+🇲🇱	zastava: Mali	zastava
+🇲🇲	zastava: Mijanmar (Burma)	zastava
+🇲🇳	zastava: Mongolija	zastava
+🇲🇴	zastava: SAR Makao (Kina)	zastava
+🇲🇵	zastava: Severna Marijanska Ostrva	zastava
+🇲🇶	zastava: Martinik	zastava
+🇲🇷	zastava: Mauritanija	zastava
+🇲🇸	zastava: Monserat	zastava
+🇲🇹	zastava: Malta	zastava
+🇲🇺	zastava: Mauricijus	zastava
+🇲🇻	zastava: Maldivi	zastava
+🇲🇼	zastava: Malavi	zastava
+🇲🇽	zastava: Meksiko	zastava
+🇲🇾	zastava: Malezija	zastava
+🇲🇿	zastava: Mozambik	zastava
+🇳🇦	zastava: Namibija	zastava
+🇳🇨	zastava: Nova Kaledonija	zastava
+🇳🇪	zastava: Niger	zastava
+🇳🇫	zastava: Ostrvo Norfok	zastava
+🇳🇬	zastava: Nigerija	zastava
+🇳🇮	zastava: Nikaragva	zastava
+🇳🇱	zastava: Holandija	zastava
+🇳🇴	zastava: Norveška	zastava
+🇳🇵	zastava: Nepal	zastava
+🇳🇷	zastava: Nauru	zastava
+🇳🇺	zastava: Niue	zastava
+🇳🇿	zastava: Novi Zeland	zastava
+🇴🇲	zastava: Oman	zastava
+🇵🇦	zastava: Panama	zastava
+🇵🇪	zastava: Peru	zastava
+🇵🇫	zastava: Francuska Polinezija	zastava
+🇵🇬	zastava: Papua Nova Gvineja	zastava
+🇵🇭	zastava: Filipini	zastava
+🇵🇰	zastava: Pakistan	zastava
+🇵🇱	zastava: Poljska	zastava
+🇵🇲	zastava: Sen Pjer i Mikelon	zastava
+🇵🇳	zastava: Pitkern	zastava
+🇵🇷	zastava: Portoriko	zastava
+🇵🇸	zastava: Palestinske teritorije	zastava
+🇵🇹	zastava: Portugalija	zastava
+🇵🇼	zastava: Palau	zastava
+🇵🇾	zastava: Paragvaj	zastava
+🇶🇦	zastava: Katar	zastava
+🇷🇪	zastava: Reinion	zastava
+🇷🇴	zastava: Rumunija	zastava
+🇷🇸	zastava: Srbija	zastava
+🇷🇺	zastava: Rusija	zastava
+🇷🇼	zastava: Ruanda	zastava
+🇸🇦	zastava: Saudijska Arabija	zastava
+🇸🇧	zastava: Solomonska Ostrva	zastava
+🇸🇨	zastava: Sejšeli	zastava
+🇸🇩	zastava: Sudan	zastava
+🇸🇪	zastava: Švedska	zastava
+🇸🇬	zastava: Singapur	zastava
+🇸🇭	zastava: Sveta Jelena	zastava
+🇸🇮	zastava: Slovenija	zastava
+🇸🇯	zastava: Svalbard i Jan Majen	zastava
+🇸🇰	zastava: Slovačka	zastava
+🇸🇱	zastava: Sijera Leone	zastava
+🇸🇲	zastava: San Marino	zastava
+🇸🇳	zastava: Senegal	zastava
+🇸🇴	zastava: Somalija	zastava
+🇸🇷	zastava: Surinam	zastava
+🇸🇸	zastava: Južni Sudan	zastava
+🇸🇹	zastava: Sao Tome i Principe	zastava
+🇸🇻	zastava: Salvador	zastava
+🇸🇽	zastava: Sveti Martin (Holandija)	zastava
+🇸🇾	zastava: Sirija	zastava
+🇸🇿	zastava: Svazilend	zastava
+🇹🇦	zastava: Tristan da Kunja	zastava
+🇹🇨	zastava: Ostrva Turks i Kaikos	zastava
+🇹🇩	zastava: Čad	zastava
+🇹🇫	zastava: Francuske Južne Teritorije	zastava
+🇹🇬	zastava: Togo	zastava
+🇹🇭	zastava: Tajland	zastava
+🇹🇯	zastava: Tadžikistan	zastava
+🇹🇰	zastava: Tokelau	zastava
+🇹🇱	zastava: Timor-Leste (Istočni Timor)	zastava
+🇹🇲	zastava: Turkmenistan	zastava
+🇹🇳	zastava: Tunis	zastava
+🇹🇴	zastava: Tonga	zastava
+🇹🇷	zastava: Turska	zastava
+🇹🇹	zastava: Trinidad i Tobago	zastava
+🇹🇻	zastava: Tuvalu	zastava
+🇹🇼	zastava: Tajvan	zastava
+🇹🇿	zastava: Tanzanija	zastava
+🇺🇦	zastava: Ukrajina	zastava
+🇺🇬	zastava: Uganda	zastava
+🇺🇲	zastava: Udaljena ostrva SAD	zastava
+🇺🇳	zastava: Ujedinjene nacije	zastava
+🇺🇸	zastava: Sjedinjene Države	zastava
+🇺🇾	zastava: Urugvaj	zastava
+🇺🇿	zastava: Uzbekistan	zastava
+🇻🇦	zastava: Vatikan	zastava
+🇻🇨	zastava: Sent Vinsent i Grenadini	zastava
+🇻🇪	zastava: Venecuela	zastava
+🇻🇬	zastava: Britanska Devičanska Ostrva	zastava
+🇻🇮	zastava: Američka Devičanska Ostrva	zastava
+🇻🇳	zastava: Vijetnam	zastava
+🇻🇺	zastava: Vanuatu	zastava
+🇼🇫	zastava: Valis i Futuna	zastava
+🇼🇸	zastava: Samoa	zastava
+🇽🇰	zastava: Kosovo	zastava
+🇾🇪	zastava: Jemen	zastava
+🇾🇹	zastava: Majot	zastava
+🇿🇦	zastava: Južnoafrička Republika	zastava
+🇿🇲	zastava: Zambija	zastava
+🇿🇼	zastava: Zimbabve	zastava
+🈁	katakana koko u kvadratu	japanski|japansko dugme “ovde”|katakana|ovde”|ココ
+🈂	katakana sa u kvadratu	„naplata usluge“|japanski|japansko dugme “naplata usluge”|katakana|サ
+🈚	ideograf za negaciju u kvadratu	„besplatno“|ideograf|japanski|japansko dugme „besplatno“|無
+🈯	ideograf „prst“ u kvadratu	„rezervisano“|ideograf|japanski|japansko dugme “rezervisano”|指
+🈲	ideograf „zabranjeno“ u kvadratu	„zabranjeno“|ideograf|japanski|japansko dugme „zabranjeno“|禁
+🈳	ideograf „prazno“ kvadratu	„prazno“|ideograf|japanski|japansko dugme „prazno“|空
+🈴	ideograf „zajedno“ u kvadratu	„prelazna ocena“|ideograf|japanski|japansko dugme „prelazna ocena“|合
+🈵	ideograf „popunjenost“ u kvadratu	„nema mesta“|ideograf|japanski|japansko dugme „nema mesta“|満
+🈶	ideograf „postoji“ u kvadratu	„nije besplatno“|ideograf|japanski|japansko dugme „nije besplatno“|有
+🈷	ideograf „mesec“ u kvadratu	„mesečna količina“|ideograf|japansko dugme „mesečna količina“|月
+🈸	ideograf „primeniti“ u kvadratu	„primena“|ideograf|japanski|japansko dugme „primena“|申
+🈹	ideograf „razdvajanje“ u kvadratu	„sniženje“|ideograf|japanski|japansko dugme „sniženje“|割
+🈺	ideograf za operaciju u kvadratu	„otvoreno“|ideograf|japanski|japansko dugme „otvoreno“|営
+🉐	ideograf „prednost“ u krugu	„bagatela“|ideograf|japanski|japansko dugme „bagatela“|得
+🉑	ideograf „prihvatiti“ u krugu	„prihvatljivo“|ideograf|japanski|japansko dugme „prihvatljivo“|可
+🌀	ciklon	tajfun|vrtlog|vrtoglavica
+🌁	maglovito	magla
+🌂	zatvoreni kišobran	kiša|kišobran|odeća
+🌃	zvezdana noć	noć|zvezde
+🌄	izlazak sunca iznad planina	izlazak sunca|jutro|planina|sunce
+🌅	izlazak sunca	jutro|sunce
+🌆	grad u sumrak	grad|pejzaž|sumrak|veče|zalazak
+🌇	zalazak sunca	sumrak|sunce
+🌈	duga	kiša
+🌉	most noću	most|noć
+🌊	talas	okean|voda
+🌋	vulkan	erupcija|planina
+🌌	mlečni put	svemir
+🌍	globus sa Evropom i Afrikom	Afrika|Evropa|globus|svet|Zemlja
+🌎	globus sa Amerikom	Amerike|globus|globus sa Amerikama|svet|Zemlja
+🌏	globus sa Azijom i Australijom	Australija|Azija|globus|svet|Zemlja
+🌐	globus sa meridijanima	globus|meridijani|svet|zemlja
+🌑	mlad mesec	mesec|mrak
+🌒	mesečev srp u porastu	mesec|polumesec
+🌓	mesec u prvoj četvrti	četvrt|mesec
+🌔	skoro pa pun mesec	mesec|rast
+🌕	pun mesec	mesec|pun
+🌖	mesec posle punog meseca	mesec|opadanje
+🌗	mesec u poslednjoj četvrti	četvrt|mesec
+🌘	mesečev srp u opadanju	mesec|opadanje|polumesec
+🌙	mesečev srp	mesec|polumesec
+🌚	mlad mesec sa licem	lice|mesec
+🌛	mesec u prvoj četvrti sa licem	četvrt|lice|mesec
+🌜	mesec u poslednjoj četvrti sa licem	četvrt|lice|mesec
+🌝	pun mesec sa licem	lice|mesec|pun|vedro
+🌞	sunce sa licem	lice|sunce|vedro
+🌟	zvezda koja svetli	iskre|sjaj|zvezda
+🌠	zvezda padalica	padanje|svemir|zvezda
+🌡	termometar	vreme
+🌤	sunce iza malog oblaka	oblak|sunce
+🌥	sunce iza velikog oblaka	oblak|sunce
+🌦	sunce iza kišnog oblaka	kiša|oblak|sunce
+🌧	oblak sa kišom	kiša|oblak
+🌨	oblak sa snegom	hladno|oblak|sneg
+🌩	oblak sa munjom	munja|oblak
+🌪	tornado	oblak|vrtlog
+🌫	magla	oblak
+🌬	lice vetra	duvanje|lice|oblak|vetar
+🌭	hot-dog	kobasica|viršla
+🌮	tako	meksička
+🌯	burito	meksička|zavitak
+🌰	kesten	biljka
+🌱	mladica	mlado
+🌲	četinar	drvo
+🌳	listopadno drvo	drvo|listopadno|opadanje
+🌴	palma	drvo
+🌵	kaktus	biljka
+🌶	ljuta papričica	ljuto|papričica
+🌷	lala	cvet
+🌸	cvet trešnje	cvet|trešnja
+🌹	ruža	cvet
+🌺	hibiskus	cvet
+🌻	suncokret	cvet|sunce
+🌼	cvet	
+🌽	klip kukuruza	klip|kukuruz
+🌾	snop pirinča	klas|pirinač|žitarica
+🌿	biljka	list
+🍀	detelina sa četiri lista	4|četiri|detelina|list
+🍁	javorov list	javor|list|padanje
+🍂	opali list	list|padanje
+🍃	list koji leprša na vetru	duvanje|lepršanje|list|vetar
+🍄	pečurka	gljiva
+🍄‍🟫	smeđa pečurka	gljive|hrana|povrće|priroda
+🍅	paradajz	biljka|povrće
+🍆	patlidžan	povrće
+🍇	grožđe	voće
+🍈	dinja	voće
+🍉	lubenica	voće
+🍊	mandarina	pomorandža|voće
+🍋	limun	biljka|voće
+🍋‍🟩	limeta	citrusi|tropsko|voće
+🍌	banana	voće
+🍍	ananas	voće
+🍎	crvena jabuka	crvena|jabuka|voće
+🍏	zelena jabuka	jabuka|voće|zelena
+🍐	kruška	biljka|voće
+🍑	breskva	voće
+🍒	trešnje	biljka|trešnja|voće
+🍓	jagoda	biljka|voće
+🍔	hamburger	pljeskavica
+🍕	pica	parče|sir
+🍖	meso sa koskom	kost|meso
+🍗	batak	kost|piletina|živina
+🍘	kreker od pirinča	kreker|pirinač
+🍙	kuglica od pirinča	japanska|kuglica|pirinač
+🍚	kuvani pirinač	kuvani|pirinač
+🍛	pirinač sa karijem	kari|pirinač
+🍜	vruća činija	činija|para|ramen|rezanci
+🍝	špagete	testenine
+🍞	hleb	vekna
+🍟	pomfrit	krompir
+🍠	pečeni slatki krompir	krompir|pečeno|slatki
+🍡	dango	desert|japan|ražnjić|slatko|štapić
+🍢	oden	morski plodovi|ražnjić|štapić
+🍣	suši	
+🍤	prženi škampi	prženo|račić|škampi|tempura
+🍥	riblja pljeskavica sa spiralom	kolač|riba|spirala|testo
+🍦	sladoled u kornetu	desert|krem|led|mekano|sladoled|slatko
+🍧	sorbe	desert|led|slatko
+🍨	sladoled	desert|krem|led|slatko
+🍩	krofna	desert|doručak|slatko
+🍪	kolačić	desert|slatko
+🍫	čokoladica	čokolada|desert|slatko
+🍬	bombona	desert|slatko
+🍭	lizalica	bombona|desert|slatko
+🍮	krempita	desert|puding|slatko
+🍯	ćup sa medom	ćup|med|slatko
+🍰	parče torte	desert|kolač|parče|slatko|testo|torta
+🍱	kutija sa ručkom	kutija
+🍲	činija hrane	činija|gulaš
+🍳	jaje u tiganju	doručak|jaje|kuvanje|pečenje|tiganj
+🍴	viljuška i nož	kuvanje|nož|pribor za jelo|viljuška
+🍵	šoljica bez drške	čaj|napitak|piti|šolja|šolja za čaj
+🍶	sake	bar|boca|napitak|piće|šolja
+🍷	čaša vina	bar|čaša|piće|vino
+🍸	koktel	bar|čaša|piće
+🍹	tropsko piće	bar|piće|tropsko
+🍺	krigla piva	bar|piće|pivo
+🍻	krigle piva koje se kucaju	bar|krigla|kucanje|piće|pivo
+🍼	flašica za bebe	beba|bočica|mleko|piti
+🍽	viljuška i nož sa tanjirom	kuvanje|nož|tanjir|viljuška
+🍾	boca iz koje izleće čep	bar|boca|čep|piće|šampanjac
+🍿	kokice	
+🎀	mašnica	proslava
+🎁	upakovan poklon	dar|kutija|poklon|proslava|umotano
+🎂	rođendanska torta	desert|proslava|rođendan|slatko|testo|torta
+🎃	svetiljka od bundeve	noć veštica|proslava|svetiljka|tikva
+🎄	božićna jelka	božić|proslava
+🎅	Deda Mraz	bajka|božić|božić bata|proslava
+🎆	vatromet	proslava
+🎇	prskalica	iskra|proslava|vatromet
+🎈	balon	proslava
+🎉	konfete u tubi	konfete|proslava|zabava
+🎊	konfete u lopti	konfete|kugla|proslava
+🎋	drvo tanabata	drvo|japan|proslava|zastava
+🎌	ukrštene zastave	japanski|krst|proslava|ukršten
+🎍	dekoracija borovima	bambus|bor|japan|proslava
+🎎	japanske lutke	festival|japan|lutka|proslava
+🎏	vetrokaz u obliku šarana	proslava|riba
+🎐	eolska zvona	proslava|vetar|zvonjenje|zvono
+🎑	ceremonija u čast meseca	mesec|proslava|svečanost
+🎒	školski ranac	škola|torba
+🎓	kapa za diplomce	kapa|matura|odeća|proslava|šešir
+🎖	orden	proslava|vojska
+🎗	spomen-traka	podsetnik|proslava|traka
+🎙	studijski mikrofon	mikrofon|muzika|studio
+🎚	klizač za podešavanje	klizač|muzika|nivo
+🎛	kontrolna dugmad	dugmad|kontrola|muzika
+🎞	kadrovi filma	bioskop|film|kadrovi
+🎟	ulaznice	ulaz|ulaznica
+🎠	konj sa vrteške	konj|vrteška
+🎡	panoramska vrteška	vrteška|zabavni park
+🎢	rolerkoster	voz|zabavni park
+🎣	štap za pecanje	riba|štap
+🎤	mikrofon	karaoke
+🎥	filmska kamera	bioskop|film|kamera
+🎦	bioskop	film|kamera
+🎧	slušalica	
+🎨	slikarska paleta	muzej|paleta|slikarstvo|umetnost
+🎩	cilindar	odeća|šešir
+🎪	cirkuski šator	cirkus|šator
+🎫	karta	ulaz
+🎬	režiserska klapa	film|klapa
+🎭	scenska umetnost	maska|pozorište|scena|umetnost
+🎮	video igra	igra|kontroler
+🎯	pogodak u centar	centar|igra|meta|pogodak|strelica
+🎰	slot-mašina	automat|igra
+🎱	bilijar	8|igra|kugla|osam|osmica
+🎲	kockica za igru	igra|kockica|kockice
+🎳	kuglanje	igra|kugla
+🎴	karte za igranje sa cvetom	cveće|igra|japan|kartanje|karte
+🎵	nota	muzička nota|muzika
+🎶	note	muzičke note|muzika|nota
+🎷	saksofon	instrument|muzika
+🎸	gitara	instrument|muzika
+🎹	klavijatura	instrument|klavir|muzika
+🎺	truba	instrument|muzika
+🎻	violina	instrument|muzika
+🎼	notni zapis	muzika|note
+🎽	majica za trčanje	atletika|lenta|majica|trčanje
+🎾	tenis	loptica|reket
+🎿	skije	skijanje|sneg
+🏀	košarkaška lopta	koš|lopta
+🏁	zastava za kraj trke	kariran|karirana zastava|trka
+🏂	vozač snouborda	skijanje|sneg|snoubord
+🏃	trkač	maraton|trčanje
+🏃‍♀	žena trči	maraton|trčanje|trka|žena
+🏃‍♀‍➡	žena trči gleda udesno	maraton|trčanje|trka|žena|žena trči
+🏃‍♂	muškarac trči	maraton|muškarac|trčanje|trka
+🏃‍♂‍➡	muškarac trči gleda udesno	maraton|muškarac|muškarac trči|trčanje|trka
+🏃‍➡	trkač gleda udesno	maraton|trčanje|trkač
+🏄	osoba surfuje	surfovanje
+🏄‍♀	surferka	surfovanje|žena
+🏄‍♂	surfer	muškarac|surfovanje
+🏅	sportska medalja	medalja
+🏆	pehar	nagrada|trofej
+🏇	trke konja	džokej|konj|trkaći konj
+🏈	lopta za američki fudbal	amerika|fudbal|lopta
+🏉	lopta za ragbi	lopta|ragbi
+🏊	osoba pliva	plivanje
+🏊‍♀	plivačica	plivanje|žena
+🏊‍♂	plivač	muškarac|plivanje
+🏋	osoba diže tegove	dizač|tegovi
+🏋‍♀	dizačica tegova	dizanje|tegovi|žena
+🏋‍♂	dizač tegova	dizanje|muškarac|tegovi
+🏌	osoba igra golf	golf|loptica
+🏌‍♀	golferka	golf|loptica|žena
+🏌‍♂	golfer	golf|loptica|muškarac
+🏍	motocikl	trka
+🏎	trkački automobil	automobil
+🏏	kriket	igra|kugla|palica
+🏐	lopta za odbojku	igra|lopta
+🏑	hokej na travi	hokej|igra|lopta|palica|teren
+🏒	štap i pak za hokej	hokej|igra|led|pak|palica
+🏓	stoni tenis	igra|loptica|reket|sto|tenis
+🏔	snežni vrh planine	hladno|planina|sneg
+🏕	kampovanje	
+🏖	plaža sa suncobranom	plaža|suncobran
+🏗	gradilište	gradnja
+🏘	kuće	
+🏙	gradski pejzaž	grad
+🏚	zapuštena kuća	kuća|zapušteno
+🏛	antička građevina	antika
+🏜	pustinja	
+🏝	pusto ostrvo	ostrvo
+🏞	nacionalni park	park
+🏟	stadion	
+🏠	kuća	dom
+🏡	kuća sa baštom	bašta|dom|kuća
+🏢	poslovna zgrada	zgrada
+🏣	japanska pošta	Japan|pošta
+🏤	pošta	Evropa|zgrada pošte
+🏥	bolnica	lekar|medicina
+🏦	banka	zgrada
+🏧	znak za bankomat	bankomat
+🏨	hotel	zgrada
+🏩	ljubavni hotel	hotel|ljubav
+🏪	prodavnica mešovite robe	prodavnica
+🏫	škola	zgrada
+🏬	robna kuća	zgrada
+🏭	fabrika	zgrada
+🏮	lampion od crvenog papira	bar|crvena|lampion|svetlo
+🏯	japanski dvorac	dvorac|Japan
+🏰	dvorac	Evropa
+🏳	bela zastava	vijorenje
+🏳‍⚧	transrodna zazstava	bela|pink|svetloplava|transrodno|zastava
+🏳‍🌈	dugina zastava	duga|vijori|zastava
+🏴	crna zastava	vijorenje
+🏴‍☠	piratska zastava	blago|pirat|pljačka|Veseli Rodžer
+🏴󠁧󠁢󠁥󠁮󠁧󠁿	zastava: Engleska	zastava
+🏴󠁧󠁢󠁳󠁣󠁴󠁿	zastava: Škotska	zastava
+🏴󠁧󠁢󠁷󠁬󠁳󠁿	zastava: Vels	zastava
+🏵	rozeta	biljka
+🏷	oznaka	
+🏸	badminton	igra|loptica|reket
+🏹	luk i strela	luk|strela|strelac|zodijak
+🏺	amfora	krčag|kuvanje|piće|vodolija|zodijak
+🐀	pacov	
+🐁	miš	
+🐂	vo	bik|govedo|zodijak
+🐃	vodeni bivo	bivo|voda
+🐄	krava	
+🐅	tigar	
+🐆	leopard	
+🐇	zec	kunić|ljubimac
+🐈	mačka	ljubimac
+🐈‍⬛	crna mačka	crno|mačka|nesreća
+🐉	zmaj	bajka
+🐊	krokodil	
+🐋	kit	
+🐌	puž	
+🐍	zmija	guja|zmijonoša|zodijak
+🐎	konj	konjički sport|trka|trkački konj
+🐏	ovan	mužjak|zodijak
+🐐	koza	jarac|zodijak
+🐑	ovca	ženka
+🐒	majmun	
+🐓	pevac	ptica
+🐔	kokoška	ptica
+🐕	pas	ljubimac
+🐕‍🦺	službeni pas	pas|pomoć|pristup
+🐖	svinja	krmača
+🐗	vepar	svinja
+🐘	slon	
+🐙	oktopod	hobotnica
+🐚	spiralna školjka	školjka|spirala
+🐛	gusenica	insekt
+🐜	mrav	insekt
+🐝	pčela	insekt|medonosna pčela
+🐞	bubamara	buba|insekt
+🐟	riba	ribe|zodijak
+🐠	tropska riba	riba|tropska
+🐡	naduvana riba	riba
+🐢	kornjača	
+🐣	pile u jajetu	beba|izleganje|pile|ptica
+🐤	pile	beba|ptica
+🐥	pile spreda	beba|pile|ptica
+🐦	ptica	
+🐦‍⬛	crna ptica	crna|gavran|ptica|vrana
+🐦‍🔥	feniks	fantazija|ponovno rođenje|reinkarnacija|vatrena ptica
+🐧	pingvin	ptica
+🐨	koala	medved
+🐩	pudla	pas
+🐪	kamila	grba|jednogrba
+🐫	dvogrba kamila	dvogrba|grba|kamila
+🐬	delfin	peraje
+🐭	lice miša	lice|miš
+🐮	lice krave	krava|lice
+🐯	lice tigra	lice|tigar
+🐰	lice zeca	kunić|lice|ljubimac|zec
+🐱	lice mačke	lice|ljubimac|mačka
+🐲	lice zmaja	bajka|lice|zmaj
+🐳	kit koji prska	kit|mlaz
+🐴	lice konja	konj|lice
+🐵	lice majmuna	lice|majmun
+🐶	lice psa	lice|ljubimac|pas
+🐷	lice svinje	lice|svinja
+🐸	žaba	lice
+🐹	lice hrčka	hrčak|lice|ljubimac
+🐺	vuk	lice
+🐻	medved	lice
+🐻‍❄	polarni medved	arktički|belo|medved
+🐼	panda	lice
+🐽	svinjska njuška	lice|njuška|svinja
+🐾	otisci šapa	otisak|šape|stopala
+🐿	veverica	
+👀	oči	lice|oko
+👁	oko	telo
+👁‍🗨	oko u oblačiću dijaloga	dijalog|oblačić|oko|svedok
+👂	uvo	telo
+👃	nos	telo
+👄	usta	usne
+👅	jezik	telo
+👆	kažiprst koji pokazuje nagore otpozadi	kažiprst|nagore|pokazivanje|prednja strana|prst|ruka|šaka|telo
+👇	kažiprst koji pokazuje nadole otpozadi	kažiprst|nadole|pokazivanje|prst|ruka|šaka|telo
+👈	kažiprst koji pokazuje ulevo	kažiprst|pokazivanje|prst|ruka|ulevo
+👉	kažiprst koji pokazuje udesno	kažiprst|pokazivanje|prst|ruka|udesno
+👊	usmerena pesnica	ruka|šaka|stisnuto|udarac
+👋	ruka koja maše	mahanje|ruka
+👌	znak rukom „u redu“	ruka|u redu
+👍	palac nagore	+1|dobro|nagore|ocena|palac|ruka|telo
+👎	palac nadole	-1|nadole|palac|ruka
+👏	ruke koje tapšu	ruka|tapšanje
+👐	rasklopljene šake	otvoreno|ruka
+👑	kruna	kralj|kraljica|odeća
+👒	ženski šešir	odeća|šešir|žene
+👓	naočari	odeća|oko
+👔	kravata	odeća
+👕	majica	odeća
+👖	farmerke	odeća|pantalone
+👗	haljina	odeća
+👘	kimono	odeća
+👙	bikini	odeća|plivanje
+👚	ženska odeća	odeća|žena
+👛	tašnica	odeća|sitnina
+👜	tašna	odeća|torba
+👝	neseser	odeća|torba
+👞	muška cipela	cipela|muškarac|odeća
+👟	patika	atletski|cipela|odeća|patike za trčanje
+👠	cipela sa štiklom	cipela|odeća|štikla|žena
+👡	ženska sandala	cipela|odeća|sandala|žena
+👢	ženska čizma	cipela|čizma|obuća|žene
+👣	otisci stopala	noge|otisak|stopala|telo
+👤	silueta čoveka	gornji deo tela|silueta
+👥	siluete ljudi	gornji deo tela|silueta
+👦	dečak	mladost
+👧	devojčica	devica|mladost|zodijak
+👨	muškarac	
+👨‍⚕	muškarac zdravstveni radnik	doktor|lekar|medicinski brat|terapeut|zdravstveni radnik
+👨‍⚖	muškarac sudija	muškarac|pravda|sudija
+👨‍✈	pilot	avion|muškarac
+👨‍❤‍👨	par sa srcem: muškarac i muškarac	ljubav|muškarac|par|par sa srcem
+👨‍❤‍💋‍👨	poljubac: muškarac i muškarac	muškarac|par|poljubac
+👨‍🌾	muškarac poljoprivrednik	bašta|farma|muškarac|poljoprivrednik|selo
+👨‍🍳	muškarac kuvar	kuhinja|kuvar|muškarac|šef
+👨‍🍼	muškarac hrani bebu	beba|dojenje|hranjenje|muškarac
+👨‍🎓	student	diploma|matura|muškarac
+👨‍🎤	muškarac pevač	glumac|muškarac|pevač|rok
+👨‍🎨	muškarac umetnik	muškarac|slikar|slikarstvo|umetnik
+👨‍🏫	profesor	muškarac|učitelj
+👨‍🏭	radnik	fabrika|industrija|muškarac
+👨‍👦	porodica: muškarac i dečak	dečak|muškarac|porodica
+👨‍👦‍👦	porodica: muškarac, dečak i dečak	dečak|muškarac|porodica
+👨‍👧	porodica: muškarac i devojčica	devojčica|muškarac|porodica
+👨‍👧‍👦	porodica: muškarac, devojčica i dečak	dečak|devojčica|muškarac|porodica
+👨‍👧‍👧	porodica: muškarac, devojčica i devojčica	devojčica|muškarac|porodica
+👨‍👨‍👦	porodica: muškarac, muškarac i dečak	dečak|muškarac|porodica
+👨‍👨‍👦‍👦	porodica: muškarac, muškarac, dečak i dečak	dečak|muškarac|porodica
+👨‍👨‍👧	porodica: muškarac, muškarac i devojčica	devojčica|muškarac|porodica
+👨‍👨‍👧‍👦	porodica: muškarac, muškarac, devojčica i dečak	dečak|devojčica|muškarac|porodica
+👨‍👨‍👧‍👧	porodica: muškarac, muškarac, devojčica i devojčica	devojčica|muškarac|porodica
+👨‍👩‍👦	porodica: muškarac, žena i dečak	dečak|muškarac|porodica|žena
+👨‍👩‍👦‍👦	porodica: muškarac, žena, dečak i dečak	dečak|muškarac|porodica|žena
+👨‍👩‍👧	porodica: muškarac, žena i devojčica	devojčica|muškarac|porodica|žena
+👨‍👩‍👧‍👦	porodica: muškarac, žena, devojčica i dečak	dečak|devojčica|muškarac|porodica|žena
+👨‍👩‍👧‍👧	porodica: muškarac, žena, devojčica i devojčica	devojčica|muškarac|porodica|žena
+👨‍💻	muškarac tehnolog	muškarac|programer|pronalazač|softver|tehnolog
+👨‍💼	muškarac u kancelariji	asistent|kancelarija|muškarac|sekretarica
+👨‍🔧	muškarac mehaničar	alat|majstor|mehaničar|muškarac
+👨‍🔬	naučnik	biolog|hemičar|muškarac
+👨‍🚀	kosmonaut	astronaut|muškarac|raketa|svemir
+👨‍🚒	vatrogasac	kamion|muškarac|vatra
+👨‍🦯	čovek sa pomoćnim štapom	čovek|pristupačnost|slep
+👨‍🦯‍➡	čovek sa pomoćnim štapom gleda udesno	čovek|čovek sa pomoćnim štapom|pristupačnost|slep
+👨‍🦰	muškarac: crvena kosa	crvena kosa|muškarac
+👨‍🦱	muškarac: kovrdžava kosa	kovrdžava kosa|muškarac
+👨‍🦲	muškarac: ćelav	ćelav|muškarac
+👨‍🦳	muškarac: seda kosa	muškarac|seda kosa
+👨‍🦼	čovek u motornim kolicima	čovek|dostupnost|kolica
+👨‍🦼‍➡	čovek u motornim kolicima gleda udesno	čovek|čovek u motornim kolicima|dostupnost|kolica
+👨‍🦽	čovek u mehaničkim kolicima	čovek|dostupnost|kolica
+👨‍🦽‍➡	čovek u mehaničkim kolicima gleda udesno	čovek|čovek u mehaničkim kolicima|dostupnost|kolica
+👩	žena	
+👩‍⚕	zdravstvena radnica	doktor|lekar|zdravstvo|žena
+👩‍⚖	žena sudija	pravda|sudija|žena
+👩‍✈	žena pilot	avion|pilot|žena
+👩‍❤‍👨	par sa srcem: žena i muškarac	ljubav|muškarac|par|par sa srcem|žena
+👩‍❤‍👩	par sa srcem: žena i žena	ljubav|par|par sa srcem|žena
+👩‍❤‍💋‍👨	poljubac: žena i muškarac	muškarac|par|poljubac|žena
+👩‍❤‍💋‍👩	poljubac: žena i žena	par|poljubac|žena
+👩‍🌾	poljoprivrednica	bašta|farma|selo|žena
+👩‍🍳	kuvarica	kuhinja|kuvar|šef|žena
+👩‍🍼	žena hrani bebu	beba|dojenje|hranjenje|žena
+👩‍🎓	studentkinja	diploma|matura|student|žena
+👩‍🎤	pevačica	glumica|rok|žena
+👩‍🎨	umetnica	slikar|slikarstvo|umetnik|žena
+👩‍🏫	profesorka	profesor|učitelj|žena
+👩‍🏭	radnica	fabrika|industrija|žena
+👩‍👦	porodica: žena i dečak	dečak|porodica|žena
+👩‍👦‍👦	porodica: žena, dečak i dečak	dečak|porodica|žena
+👩‍👧	porodica: žena i devojčica	devojčica|porodica|žena
+👩‍👧‍👦	porodica: žena, devojčica i dečak	dečak|devojčica|porodica|žena
+👩‍👧‍👧	porodica: žena, devojčica i devojčica	devojčica|porodica|žena
+👩‍👩‍👦	porodica: žena, žena i dečak	dečak|porodica|žena
+👩‍👩‍👦‍👦	porodica: žena, žena, dečak i dečak	dečak|porodica|žena
+👩‍👩‍👧	porodica: žena, žena i devojčica	devojčica|porodica|žena
+👩‍👩‍👧‍👦	porodica: žena, žena, devojčica i dečak	dečak|devojčica|porodica|žena
+👩‍👩‍👧‍👧	porodica: žena, žena, devojčica i devojčica	devojčica|porodica|žena
+👩‍💻	žena tehnolog	programer|pronalazač|softver|žena
+👩‍💼	žena u kancelariji	asistent|kancelarija|sekretarica|žena
+👩‍🔧	mehaničarka	alat|majstor|žena
+👩‍🔬	naučnica	biolog|hemičar|naučnik|žena
+👩‍🚀	kosmonautkinja	astronaut|raketa|svemir|žena
+👩‍🚒	žena vatrogasac	kamion|vatra|vatrogasac|žena
+👩‍🦯	žena sa pomoćnim štapom	pristupačnost|slepa|žena
+👩‍🦯‍➡	žena sa pomoćnim štapom gleda udesno	pristupačnost|slepa|žena|žena sa pomoćnim štapom
+👩‍🦰	žena: crvena kosa	crvena kosa|žena
+👩‍🦱	žena: kovrdžava kosa	kovrdžava kosa|žena
+👩‍🦲	žena: ćelav	ćelav|žena
+👩‍🦳	žena: seda kosa	seda kosa|žena
+👩‍🦼	žena u motornim kolicima	dostupnost|kolica|žena
+👩‍🦼‍➡	žena u motornim kolicima gleda udesno	dostupnost|kolica|žena|žena u motornim kolicima
+👩‍🦽	žena u mehaničkim kolicima	dostupnost|kolica|žena
+👩‍🦽‍➡	žena u mehaničkim kolicima gleda udesno	dostupnost|kolica|žena|žena u mehaničkim kolicima
+👪	porodica	
+👫	žena i muškarac se drže za ruke	držanje|muškarac|muškarac i žena se drže za ruke|par|ruke|žena
+👬	muškarci se drže za ruke	blizanci|držanje|muškarac|par|ruke|zodijak
+👭	žene se drže za ruke	držanje za ruke|par|ruka|žene
+👮	predstavnik policije	policajac|policija|pozornik
+👮‍♀	policajka	pandurka|policija|žena
+👮‍♂	policajac	muškarac|pandur|policija
+👯	osobe u provodu	devojka|ples|uši|zečica|žena
+👯‍♀	žene u provodu	provod|zečice|žene|žurka
+👯‍♂	muškarci u provodu	muškarci|ples|provod|žurka
+👰	nevesta sa velom	nevesta|venčanje|veo
+👰‍♀	žena sa velom	veo|žena
+👰‍♂	muškarac sa velom	muškarac|veo
+👱	osoba sa plavom kosom	plava kosa
+👱‍♀	plavuša	plava kosa|žena
+👱‍♂	plav muškarac	muškarac|plava kosa
+👲	čovek sa kineskom kapom	gua pi mao|kapa|kineska kapa|osoba|osoba sa kineskom kapom|šešir
+👳	osoba sa turbanom	turban
+👳‍♀	žena sa turbanom	turban|žena
+👳‍♂	čovek sa turbanom	muškarac|turban
+👴	starac	muškarac|odrasla osoba
+👵	starica	odrasla osoba|žena
+👶	beba	mladost
+👷	građevinski radnik	radnik|šlem
+👷‍♀	građevinarka	građevinar|radnica|šlem|žena
+👷‍♂	građevinar	muškarac|radnik|šlem
+👸	princeza	bajka|mašta
+👹	čudovište	bajka|fantazija|lice|ogar|stvorenje
+👺	goblin	bajka|čudovište|fantazija|lice|stvorenje
+👻	duh	bajka|čudovište|mašta|stvorenje
+👼	beba anđeo	anđeo|bajka|beba|lice|mašta
+👽	vanzemaljac	bajka|lice|mašta|nlo|stvorenje
+👾	vanzemaljsko čudovište	čudovište|lice|nlo|stvorenje|vanzemaljac
+👿	đavolčić	bajka|đavo|demon|lice|ljuto lice sa rogovima
+💀	lobanja	bajka|čudovište|lice|smrt
+💁	osoba koja daje informacije	informacije|pomoć|ruka
+💁‍♀	žena otkriva namere	gestikulacija|informacije|ruke|žena
+💁‍♂	muškarac otkriva namere	gestikulacija|informacije|muškarac|ruke
+💂	čuvar	stražar
+💂‍♀	gardistkinja	čuvar|stražar|žena
+💂‍♂	gardista	čuvar|muškarac|stražar
+💃	plesačica	ples|plesanje|žena
+💄	karmin	kozmetika|šminka
+💅	lak za nokte	kozmetika|manikir|nega|nokat
+💆	masaža lica	lice|masaža|salon
+💆‍♀	ženska masaža lica	lice|masaža|salon|žena
+💆‍♂	muška masaža lica	lice|masaža|muškarac|salon
+💇	šišanje	frizer|salon|ulepšavanje
+💇‍♀	žensko šišanje	frizer|salon|ulepšavanje|žena
+💇‍♂	muško šišanje	frizer|muškarac|salon|ulepšavanje
+💈	znak za berbernicu	berberin|frizer|stub
+💉	špric	bolest|igla|injekcija|lek
+💊	pilula	bolest|lekar|medicina
+💋	otisak poljupca	poljubac|usne
+💌	ljubavno pismo	ljubav|pismo|pošta|srce
+💍	prsten	dijamant
+💎	dragulj	dijamant|dragi kamen
+💏	poljubac	par
+💐	buket	cvet
+💑	par sa srcem	ljubav|par
+💒	venčanje	kapela|romantika
+💓	srce koje kuca	kucanje|otkucaj|puls
+💔	slomljeno srce	lomiti|slomljeno
+💕	dva srca	ljubav
+💖	blistavo srce	iskre|uzbuđenost
+💗	srce koje raste	nervoza|pulsiranje|rastuće|uzbuđenost
+💘	srce probodeno strelom	kupidon|strelica
+💙	plavo srce	plavo
+💚	zeleno srce	zeleno
+💛	žuto srce	žuto
+💜	ljubičasto srce	ljubičasto
+💝	srce sa mašnicom	dan zaljubljenih|traka
+💞	srca koja se okreću	okretanje
+💟	ukras sa srcem	srce
+💠	romb sa tačkom	geometrija|romb|unutra
+💡	sijalica	ideja|struja|svetlo
+💢	simbol ljutnje	bes|ljuto|strip
+💣	bomba	strip
+💤	spavanje	strip
+💥	sudar	bum|eksplozija|strip
+💦	kapljice znoja	kapljice|prskanje|strip|znoj
+💧	kapljica	hladno|kap|strip|znoj
+💨	bežanje	strip|trčanje
+💩	gomila kake	čudovište|izmet|kaka|karikatura|lice
+💪	stegnuti biceps	biceps|mišić|stegnut|telo
+💫	vrtoglavica	strip|zvezdice
+💬	oblačić za govor	dijalog|govor|oblačić|strip
+💭	oblačić za misli	misao|oblačić|strip
+💮	beli cvet	cvet
+💯	sto poena	100|potpuno|rezultat|sto
+💰	vreća novca	dolar|novac|vreća
+💱	konverzija valuta	banka|menjačnica|novac|valuta
+💲	crni znak za dolar	dolar|novac|valuta
+💳	kreditna kartica	kartica|kredit|novac
+💴	novčanica sa znakom jena	jen|novac|novčanica|valuta
+💵	novčanica sa znakom dolara	dolar|novac|novčanica|valuta
+💶	novčanica sa znakom evra	evro|novac|novčanica|valuta
+💷	novčanica sa znakom funte	funta|novac|novčanica|valuta
+💸	novac sa krilima	krila|letenje|novac|novčanica
+💹	grafikon porasta sa znakom jena	grafikon|jen|novac|rast
+💺	sedište	fotelja
+💻	laptop računar	lični|računar
+💼	torba	
+💽	mini-disk	disk|optički|računar
+💾	disketa	disk|računar
+💿	optički disk	cd|disk|optički|računar
+📀	dvd	blu-ray|disk|optički|računar
+📁	fascikla	
+📂	otvorena fascikla	fascikla|folder|otvoreno
+📃	stranica sa uvijenom ivicom	dokument|stranica|uvijeno
+📄	stranica okrenuta nagore	dokument|stranica
+📅	kalendar	datum
+📆	kalendar sa odvojivim listovima	kalendar
+📇	katalog kartica	kartica|katalog|rolodeks
+📈	grafikon sa uzlaznim trendom	grafikon|nagore|rast|trend
+📉	grafikon sa opadajućim trendom	grafikon|pad|trend
+📊	trakasti grafikon	grafikon|traka
+📋	klipbord	
+📌	pribadača	čioda
+📍	čioda	pribadača
+📎	spajalica	
+📏	lenjir	ravno
+📐	trougaoni lenjir	lenjir|trougao
+📑	stranice sa beleškama	kartice|obeleživač|obeleživač stranica u knjizi|oznaka
+📒	beležnica	sveska
+📓	sveska	
+📔	sveska sa ukrasnim koricama	knjiga|korice|sveska|ukras
+📕	zatvorena knjiga	knjiga|zatvoreno
+📖	otvorena knjiga	knjiga|otvoreno
+📗	zelena knjiga	knjiga|zeleno
+📘	plava knjiga	knjiga|plavo
+📙	narandžasta knjiga	knjiga|narandžasto
+📚	knjige	knjiga
+📛	značka sa imenom	ime|značka
+📜	svitak	papir
+📝	beleška	olovka
+📞	telefonska slušalica	slušalica|telefon
+📟	pejdžer	
+📠	faks	
+📡	satelitska antena	antena|satelit|tanjir
+📢	razglas	glasno|obraćanje javnosti
+📣	megafon	navijanje
+📤	pregrada sa odlaznom poštom	odlazna pošta|pismo|pošta|pregrada|slanje
+📥	pregrada sa dolaznom poštom	dolazna pošta|pismo|pošta|pregrada|primanje
+📦	paket	kutija|pošiljka
+📧	imejl	pismo|pošta
+📨	koverta koja stiže	dolazno|imejl|koverta|pismo|primanje
+📩	koverta sa strelicom	imejl|koverta|odlazno|strelica
+📪	zatvoreno poštansko sanduče sa spuštenom zastavom	pošta|sanduče|spušteno|zatvoreno
+📫	zatvoreno poštansko sanduče sa podignutom zastavom	pošta|sanduče|zatvoreno
+📬	otvoreno poštansko sanduče sa podignutom zastavom	otvoreno|pošta|sanduče
+📭	otvoreno poštansko sanduče sa spuštenom zastavom	otvoreno|pošta|sanduče|spušteno
+📮	poštansko sanduče	pošta|sanduče
+📯	poštanska truba	pošta|poštanski|rog
+📰	novine	papir|vesti
+📱	mobilni telefon	mobilni|telefon
+📲	mobilni telefon sa strelicom	dolazni poziv|mobilni|strelica|telefon
+📳	režim vibracije	mobilni|režim|telefon|vibracija
+📴	isključen mobilni telefon	isključen|mobilni telefon|telefon
+📵	zabranjeni mobilni telefoni	mobilni|ne|telefon|zabranjeno
+📶	trake jačine signala	mobilni|prijem|signal|telefon|traka
+📷	fotoaparat	video
+📸	fotoaparat sa blicem	blic|fotoaparat|video
+📹	video kamera	kamera|video
+📺	televizija	tv|video
+📻	radio	video
+📼	video kaseta	traka|vhs|video
+📽	filmski projektor	bioskop|film|projektor|video
+📿	brojanica	molitva|odeća|ogrlica|religija
+🔀	dugme za nasumično puštanje	strelica|ukršteno
+🔁	dugme za ponavljanje	ponavljanje|strelice|udesno
+🔂	dugme za ponavljanje jedne pesme	jednom|strelice|udesno
+🔃	strelice koje se vrte udesno	ponovno učitavanje|smer kazaljke na satu|strelica
+🔄	strelice koje se vrte ulevo	strelica|suprotno od kazaljke na satu
+🔅	dugme za zatamnjivanje	osvetljenost|slabo|tamno
+🔆	dugme za povećavanje osvetljenosti	osvetljenost|svetlo
+🔇	isključen zvučnik	isključeno|utišano|zvučnik
+🔈	zvučnik	tiho
+🔉	uključen zvučnik	srednje
+🔊	pojačan zvučnik	glasno
+🔋	baterija	
+🔌	strujni utikač	struja|strujni|utikač
+🔍	lupa usmerena nalevo	alat|lupa|staklo|traženje
+🔎	lupa usmerena nadesno	alat|lupa|staklo|traženje
+🔏	katanac sa nalivperom	katanac|mastilo|nalivpero|privatnost
+🔐	zatvoren katanac sa ključem	bezbedno|katanac|ključ|zatvoreno
+🔑	ključ	katanac|lozinka
+🔒	katanac	zatvoreno
+🔓	otvoren katanac	katanac|otključano|otvoreno
+🔔	zvono	
+🔕	precrtano zvono	isključen zvuk|tišina|zabranjeno|zvono
+🔖	obeleživač stranica u knjizi	oznaka
+🔗	karike	
+🔘	dugme za izbor	dugme|geometrija
+🔙	strelica za povratak	nazad|strelica
+🔚	strelica za kraj	kraj|strelica
+🔛	strelica za uključeno	oznaka|strelica|uključeno
+🔜	strelica za uskoro	strelica|uskoro
+🔝	strelica za vrh	gore|strelica|vrh
+🔞	zabranjeno za maloletne	18|maloletnici|ograničenje prema uzrastu|osamnaest|zabranjeno
+🔟	taster: 10	taster
+🔠	unos velikih slova	ABCD|latinica|slova|unos|velika
+🔡	unos malih slova	abcd|latinica|mala|slova|unos
+🔢	unos brojeva	1234|brojevi|unos
+🔣	unos simbola	〒♪&%|unos
+🔤	unos latiničnih slova	abc|abeceda|latinica|slova|unos
+🔥	vatra	alat|plamen
+🔦	baterijska lampa	alat|lampa|struja|svetlo
+🔧	francuski ključ	alat
+🔨	čekić	alat
+🔩	navrtka i zavrtanj	alat|navrtka|zavrtanj
+🔪	kuhinjski nož	alat|hočo|kuvanje|nož|oružje
+🔫	vodeni pištolj	alat|oružje|pištolj|revolver
+🔬	mikroskop	alat|nauka
+🔭	teleskop	alat|nauka
+🔮	kristalna kugla	alat|bajka|kristal|kugla|sudbina
+🔯	šestokraka zvezda sa tačkom	sreća|zvezda
+🔰	japanski simbol za početnika	japanski|list|početnik
+🔱	amblem trozupca	alat|amblem|brod|sidro|trozubac
+🔲	crno kvadratno dugme	dugme|geometrija|kvadratno
+🔳	belo kvadratno dugme	dugme|geometrija|kvadratno|obris
+🔴	crveni krug	crveno|geometrijski|krug
+🔵	plavi krug	geometrijski|krug|plavo
+🔶	veliki narandžasti romb	geometrija|narandžasto|romb
+🔷	veliki plavi romb	geometrija|plavo|romb
+🔸	mali narandžasti romb	geometrija|narandžasto|romb
+🔹	mali plavi romb	geometrija|plavo|romb
+🔺	crveni trougao okrenut nagore	crveno|geometrija
+🔻	crveni trougao okrenut nadole	crveno|geometrija|nadole
+🔼	dugme za kretanje nagore	crveno|dugme|strelica
+🔽	dugme za kretanje nadole	crveno|dole|dugme|strelica
+🕉	om	hinduizam|religija
+🕊	golubica	letenje|mir|ptica
+🕋	kaba	islam|muslimani|religija
+🕌	džamija	islam|muslimani|religija
+🕍	sinagoga	hram|jevreji|judaizam|religija
+🕎	menora	religija|sveća|svećnjak
+🕐	jedan sat	00|1|1:00|jedan|sat
+🕑	dva sata	00|2|dva|sat
+🕒	tri sata	00|3|3:00|sat|tri
+🕓	četiri sata	00|4|4:00|četiri|sat
+🕔	pet sati	00|5|5:00|pet|sat
+🕕	šest sati	00|6|6:00|sat|šest
+🕖	sedam sati	6|6:30|pola sedam|sat|šest|trideset
+🕗	osam sati	00|8|8:00|osam|sat
+🕘	devet sati	00|9|9:00|devet|sat
+🕙	deset sati	00|10|10:00|deset|sat
+🕚	jedanaest sati	00|11|11:00|jedanaest|sat
+🕛	dvanaest sati	00|12|12:00|dvanaest|sat
+🕜	pola dva	1|1:30|jedan|sat|trideset
+🕝	pola tri	2|2:30|dva|sat|trideset
+🕞	pola četiri	3|3:30|sat|tri|trideset
+🕟	pola pet	4|4:30|četiri|sat|trideset
+🕠	pola šest	5|5:30|pet|sat|trideset
+🕡	pola sedam	6|6:30|sat|šest|trideset
+🕢	pola osam	6|6:30|pola sedam|sat|šest|trideset
+🕣	pola devet	8|8:30|osam|sat|trideset
+🕤	pola deset	9|9:30|devet|sat|trideset
+🕥	pola jedanaest	10|10:30|deset|sat|trideset
+🕦	pola dvanaest	11|11:30|jedanaest|sat|trideset
+🕧	pola jedan	12|12:30|30|dvanaest|sat|trideset
+🕯	sveća	svetlo
+🕰	stoni sat	sat
+🕳	rupa	
+🕴	muškarac u poslovnom odelu koji lebdi	odelo|osoba|osoba u poslovnom odelu koja lebdi|posao
+🕵	inspektor	detektiv|špijun
+🕵‍♀	detektivka	detektiv|špijun|žena
+🕵‍♂	detektiv	muškarac|špijun
+🕶	naočari za sunce	naočari|oko|tamno
+🕷	pauk	insekt
+🕸	paukova mreža	mreža|pauk
+🕹	džojstik	igra|video igra
+🕺	plesač	muškarac|ples|plesanje
+🖇	povezane spajalice	spajalica|veza
+🖊	hemijska olovka	
+🖋	nalivpero	pero
+🖌	slikarska četkica	slikanje
+🖍	voštana bojica	
+🖐	šaka sa raširenim prstima	prst|rašireno|ruka
+🖕	srednji prst	prst|ruka
+🖖	vulkanski pozdrav	prst|ruka|spok|vulkan
+🖤	crno srce	crno|zlo|zloba
+🖥	stoni računar	računar
+🖨	štampač	računar
+🖱	računarski miš	računar
+🖲	kuglica za kretanje	računar
+🖼	ram sa slikom	muzej|ram|slika|slikarstvo|umetnost
+🗂	razdelnici za katalog kartica	indeks|kartica|razdelnici
+🗃	kutija sa karticama	dokument|kartica|kutija
+🗄	ormar za kartoteku	kartoteka|ormar
+🗑	korpa za đubre	
+🗒	beležnica sa spiralom	beleška|blok|spirala
+🗓	kalendar sa spiralom	blok|kalendar|spirala
+🗜	stega	alat
+🗝	stari ključ	brava|katanac|ključ|staro
+🗞	umotane novine	novine|papir|umotano|vesti
+🗡	bodež	nož|oružje
+🗣	glava koja govori	glava|govor|lice|silueta
+🗨	oblačić za govor usmeren nalevo	dijalog|govor
+🗯	oblačić za ljutiti govor usmeren desno	bes|ljutnja|oblačić|oblačić za ljutiti govor
+🗳	glasačka kutija sa listićem	glasanje|kutija
+🗺	mapa sveta	mapa|svet
+🗻	planina fudži	fudži|planina
+🗼	tokijski toranj	Tokio|toranj
+🗽	kip slobode	kip|Kip slobode|sloboda
+🗾	mapa Japana	Japan|mapa
+🗿	moai	kipovi|lice
+😀	lice sa širokim osmehom	lice|široki osmeh
+😁	lice sa kezom	lice|oko|osmeh|široki osmeh
+😂	lice sa suzama radosnicama	lice|radost|smeh|suza
+😃	lice sa oduševljenim osmehom	lice|osmeh|otvoreno|usta
+😄	lice koje se slatko smeje	lice|oko|osmeh|otvoreno|usta
+😅	lice sa nervoznim osmehom	hladno|lice|osmeh|otvoreno|znoj
+😆	lice sa zločestim osmehom	lice|osmeh|smeh|usta|zadovoljno
+😇	nasmejano lice sa oreolom	anđeo|bajka|lice|nevino|oreol
+😈	nasmejano lice sa rogovima	bajka|lice|osmeh|rogovi
+😉	lice koje namiguje	lice|namigivanje
+😊	nasmejano lice sa nasmejanim očima	lice|oko|osmeh|rumeno
+😋	lice koje uživa u ukusnoj hrani	fino|lice|njam|osmeh|ukusno
+😌	spokojno lice	lice|olakšanje
+😍	nasmejano lice sa očima u obliku srca	lice|ljubav|oko|osmeh
+😎	nasmejano lice sa naočarima za sunce	kul|lice|naočare za sunce|sunce
+😏	lice koje se zlobno smeška	lice|zlobno smeškanje
+😐	lice sa neutralnim izrazom	bezlično|lice|neutralno
+😑	bezizražajno lice	bezizražajno|bezlično|lice
+😒	smoreno lice	lice|smor
+😓	lice obliveno hladnim znojem	hladan znoj|lice
+😔	zamišljeno lice	bezvoljnost|lice|zamišljenost
+😕	zbunjeno lice	lice|zbunjenost
+😖	lice u nedoumici	lice|smetenost|zbunjenost
+😗	lice koje ljubi	lice|poljubac
+😘	lice koje šalje poljubac	lice|poljubac
+😙	lice koje ljubi sa nasmejanim očima	lice|oči|osmeh|poljubac
+😚	lice koje ljubi sa zatvorenim očima	lice|oči|poljubac|zatvoreno
+😛	lice koje se plazi	jezik|lice
+😜	lice koje se plazi i namiguje	jezik|lice|namigivanje|oči|šala
+😝	lice koje se plazi sa zatvorenim očima	gadno|jezik|lice|oči|ukus
+😞	razočarano lice	lice|razočaranje
+😟	zabrinuto lice	briga
+😠	ljutito lice	bes|gnev|lice|ljutnja
+😡	nadureno lice	bes|crvenilo|durenje|lice|ljutnja
+😢	lice koje plače	lice|plakanje|suze|tuga
+😣	izmučeno lice	lice|muka
+😤	lice kome iz nosa izlazi para	lice|pobeda|trijumf
+😥	razočarano lice kome je laknulo	lice|olakšanje|razočaranje
+😦	začuđeno lice	lice|otvoreno|usta|začuđenost
+😧	izbezumljeno lice	izbezumljenost|lice
+😨	uplašeno lice	lice|preplašenost|strah
+😩	premoreno lice	brige|lice|umor
+😪	pospano lice	lice|spavanje
+😫	umorno lice	lice|umor
+😬	lice sa grimasom	grimasa|lice
+😭	lice koje rida	jecanje|lice|plakanje|suze|tuga
+😮	lice sa otvorenim ustima	iznenađenje|otvoreno|saosećanje|usta
+😮‍💨	lice izdiše	izdahnuti|olakšanje|šapat|stenjati|uzdah|zvižduk
+😯	iznenađeno lice	iznenađenje|lice|ućutkano|zapanjeno
+😰	lice sa otvorenim ustima, obliveno hladnim znojem	hladno|lice|lice sa otvorenim ustima|obliveno hladnim znojem|plavo|užurbano|znoj
+😱	lice koje vrišti od straha	krik|lice|munk|strah
+😲	zapanjeno lice	lice|šok|zapanjenost
+😳	zajapureno lice	lice|nesigurnost|rumenilo
+😴	lice koje spava	lice|spavanje|zzz
+😵	lice sa vrtoglavicom	lice|vrtoglavica
+😵‍💫	lice sa spiralnim očima	hipnotiziran|nevolja|opa|spirala|vrtoglavica
+😶	lice bez usta	lice|nečujno|tiho|usta
+😶‍🌫	lice u oblacima	glava u oblacima|lice u magli|rasejan
+😷	lice sa medicinskom maskom	bolest|lekar|lice|maska|medicina|zaraza
+😸	mačka sa širokim osmehom i nasmejanim očima	cerenje|lice|mačka|oči|široki osmeh
+😹	lice mačke sa suzama radosnicama	lice|mačka|suze|veselje
+😺	nasmejana mačka sa otvorenim ustima	lice|mačka|otvorena usta|široki osmeh
+😻	nasmejana mačka sa očima u obliku srca	lice|ljubav|mačka|oči|široki osmeh|srce
+😼	mačka sa kiselim osmehom	ironija|iskrivljeno|lice|mačka|široki osmeh
+😽	mačka koja ljubi sa zatvorenim očima	lice|mačka|poljubac
+😾	nadurena mačka	durenje|lice|mačka
+😿	uplakana mačka	lice|mačka|suze|tuga
+🙀	uplašena mačka	briga|iznenađenje|lice|mačka
+🙁	lice koje se blago mršti	lice|mrštenje
+🙂	blago nasmejano lice	lice|osmeh
+🙂‍↔	glava trese horizontalno	ne|trese
+🙂‍↕	glava trese vertikalno	da|klima
+🙃	lice okrenuto naopako	lice|okrenuto naopako
+🙄	lice koje koluta očima	kolutanje|lice|oči
+🙅	osoba koja pokazuje „ne“	ne|nema|pokret|ruka|zabranjeno
+🙅‍♀	žena pokazuje „ne“	gestikulacija|ne|ruke|žena
+🙅‍♂	muškarac pokazuje „ne“	gestikulacija|muškarac|ne|ruke
+🙆	osoba koja pokazuje „u redu“	dobro|ok|pokret|ruka|u redu
+🙆‍♀	žena pokazuje „ok“	gestikulacija|ok|ruke|žena
+🙆‍♂	muškarac pokazuje „ok“	gestikulacija|muškarac|ok|ruke
+🙇	osoba koja se klanja	izvinjenje|klanjanje|kretanje|naklon
+🙇‍♀	ženski duboki naklon	gestikulacija|izvinjenje|naklon|žena
+🙇‍♂	muški duboki naklon	gestikulacija|izvinjenje|muškarac|naklon
+🙈	ne vidi zlo	kretanje|lice|majmun|ništa|videti|zabranjeno|zlo
+🙉	ne čuje zlo	čuti|kretanje|lice|majmun|ništa|zabranjeno|zlo
+🙊	ne govori zlo	govoriti|kretanje|lice|majmun|ništa|zabranjeno|zlo
+🙋	srećna osoba sa podignutom rukom	kretanje|podići|ruka|sreća
+🙋‍♀	žena podiže ruku	gestikulacija|informacije|ruke|žena
+🙋‍♂	muškarac podiže ruku	gestikulacija|informacije|muškarac|ruke
+🙌	podignute ruke	bravo|podići|pokret|ruke|slava|ura
+🙍	namrštena osoba	kretanje|mrštenje
+🙍‍♀	namrštena žena	mrštenje|žena
+🙍‍♂	namršten muškarac	mrštenje|muškarac
+🙎	nadurena osoba	durenje|kretanje
+🙎‍♀	nadurena žena	durenje|žena
+🙎‍♂	naduren muškarac	durenje|muškarac
+🙏	spojeni dlanovi	daj 5|daj pet|molitva|moljenje|pitati|ruka|zahvalnost
+🚀	raketa	svemir
+🚁	helikopter	vozilo
+🚂	lokomotiva	mašina|para|voz|železnica
+🚃	vagon	električni|tramvaj|trolejbus|voz|vozilo|železnica
+🚄	brzi voz	brzina|šinkansen|voz|železnica
+🚅	brzi voz sa zaobljenim vrhom	brzina|šinkansen|voz|železnica
+🚆	voz	železnica
+🚇	metro	podzemna železnica
+🚈	gradska železnica	železnica
+🚉	stanica	voz|železnica
+🚊	tramvaj	trolejbus
+🚋	vagon tramvaja	tramvaj|trolejbus|vozilo
+🚌	autobus	vozilo
+🚍	autobus spreda	autobus|dolazak
+🚎	trolejbus	autobus|tramvaj|vozilo
+🚏	autobuska stanica	autobus|stanica
+🚐	minibus	autobus
+🚑	hitna pomoć	vozilo
+🚒	vatrogasni kamion	vatra|vozilo
+🚓	policijski automobil	automobil|patrola|policija
+🚔	policijski automobil spreda	automobil|dolazak|policija
+🚕	taksi	vozilo
+🚖	taksi spreda	dolazak|taksi
+🚗	automobil	vozilo
+🚘	automobil spreda	automobil|dolazak|vozilo
+🚙	kamp-vozilo	rekreacija|vozilo
+🚚	teretni kamion	dostava|kamion
+🚛	kamion sa prikolicom	kamion|prikolica|vozilo
+🚜	traktor	vozilo
+🚝	monorejl	vozilo
+🚞	planinska železnica	planina|vozilo|železnica
+🚟	viseća železnica	viseća|železnica
+🚠	planinska žičara	gondola|vozilo|žičara
+🚡	viseći tramvaj	gondola|tramvaj|vozilo|žičara
+🚢	brod	vozilo
+🚣	čamac na vesla	čamac|vozilo
+🚣‍♀	veslačica	čamac|veslanje|žena
+🚣‍♂	veslač	čamac|muškarac|veslanje
+🚤	gliser	čamac
+🚥	horizontalni semafor	saobraćaj|signalizacija|svetlo
+🚦	vertikalni semafor	saobraćaj|signalizacija|svetlo
+🚧	radovi u toku	prepreka
+🚨	policijska rotacija	policija|rotaciono|svetlo|vozilo
+🚩	trouglasta zastava	pošta
+🚪	vrata	
+🚫	zabranjeno	ne|nema|ulaz
+🚬	cigareta	pušenje
+🚭	zabranjeno pušenje	ne|nema|pušenje|zabranjeno
+🚮	bacanje otpada u korpu	korpa za otpatke|otpad
+🚯	zabranjeno bacanje otpada	ne|nema|otpaci|zabranjeno
+🚰	voda za piće	pitka|voda
+🚱	voda nije za piće	nije pitka|voda
+🚲	bicikl	vozilo
+🚳	zabranjeno za bicikle	bicikl|ne|nema|saobraćaj|vozilo|zabranjeno
+🚴	osoba na biciklu	bicikl
+🚴‍♀	biciklistkinja	bicikl|biciklista|žena
+🚴‍♂	biciklista	bicikl|muškarac
+🚵	osoba na brdskom biciklu	bicikl|biciklista|brdo|planina
+🚵‍♀	brdska biciklistkinja	bicikl|biciklista|planina|žena
+🚵‍♂	brdski biciklista	bicikl|biciklista|muškarac|planina
+🚶	pešak	hodanje|šetanje
+🚶‍♀	žena hoda	hodanje|šetanje|žena
+🚶‍♀‍➡	žena hoda gleda udesno	hodanje|šetanje|žena|žena hoda
+🚶‍♂	muškarac hoda	hodanje|muškarac|šetanje
+🚶‍♂‍➡	muškarac hoda gleda udesno	hodanje|muškarac|muškarac hoda|šetanje
+🚶‍➡	pešak gleda udesno	hodanje|pešak|šetanje
+🚷	zabranjeno za pešake	ne|nema|pešak|zabranjeno
+🚸	prelaz za decu	dete|pešak|prelaz|saobraćaj
+🚹	muški toalet	muški|toalet|ve-ce
+🚺	ženski toalet	toalet|ve-ce|ženski
+🚻	toalet	ve-ce
+🚼	simbol za bebu	beba|presvlačenje
+🚽	ve-ce šolja	
+🚾	ve-ce	nužnik|toalet
+🚿	tuš	voda
+🛀	osoba koja se kupa	kada|kupanje
+🛁	kada	kupanje
+🛂	kontrola pasoša	kontrola|pasoš
+🛃	carina	
+🛄	preuzimanje prtljaga	preuzimanje|prtljag
+🛅	ostavljeni prtljag	ormarić|prtljag
+🛋	kauč i lampa	hotel|kauč|lampa
+🛌	osoba u krevetu	hotel|spavanje
+🛍	torbe za kupovinu	hotel|kupovanje|torba
+🛎	zvono na recepciji	hotel|zvono
+🛏	krevet	hotel|spavanje
+🛐	verski objekat	religija|svetilište
+🛑	znak stop	osmougao|stop|znak
+🛒	kolica za kupovinu	kolica|kupovina
+🛕	hindu hram	hindu|hram
+🛖	koliba	kuća|okrugla koliba
+🛗	lift	dostupnost
+🛜	mobilna mreža	internet|kompjuter|mreža|računar
+🛝	tobogan	igra|zabavni park
+🛞	točak	guma|krug|skrenuti
+🛟	pojas za spasavanje	bezbednost|plutanje|spas|spasilac
+🛠	čekić i francuski ključ	alat|čekić|francuski ključ
+🛡	štit	oružje
+🛢	bure nafte	bure|nafta
+🛣	autoput	put
+🛤	železnička pruga	voz|železnica
+🛥	jahta	čamac|vozilo
+🛩	mali avion	avion|vozilo
+🛫	poletanje aviona	avion|odlazak|poletanje|prijava
+🛬	sletanje aviona	avion|dolazak|sletanje
+🛰	satelit	svemir
+🛳	putnički brod	brod
+🛴	trotinet	
+🛵	skuter	motor
+🛶	kanu	čamac
+🛷	sanke	saonice
+🛸	leteći tanjir	NLO
+🛹	skejtbord	skejt
+🛺	auto rikša	tuk tuk
+🛻	pikap vozilo	pikap|teretno vozilo
+🛼	rolšua	koturaljka
+🟠	narandžast krug	krug|narandžasto
+🟡	žut krug	krug|žuto
+🟢	zelen krug	krug|zeleno
+🟣	ljubičast krug	krug|ljubičasto
+🟤	braon krug	braon|krug
+🟥	crveni kvadrat	crveno|kvadrat
+🟦	plavi kvadrat	kvadrat|plavo
+🟧	narandžasti kvadrat	kvadrat|narandžasto
+🟨	žuti kvadrat	kvadrat|žuto
+🟩	zeleni kvadrat	kvadrat|zeleno
+🟪	ljubičasti kvadrat	kvadrat|ljubičasto
+🟫	braon kvadrat	braon|kvadrat
+🟰	podebljani znak jednakosti	jednako|matematika
+🤌	skupljeni prsti	prsti|sarkastično|upitno|znak rukom
+🤍	belo srce	bela|srce
+🤎	braon srce	braon|srce
+🤏	ruka štipa	malo
+🤐	lice sa zapečaćenim ustima	lice|rajsferšlus|usta
+🤑	pohlepno lice	lice|novac|pohlepa|usta
+🤒	lice sa toplomerom	lice|prehlada|toplomer
+🤓	štrebersko lice	lice|pametnjaković|štreber
+🤔	lice koje razmišlja	lice|razmišljanje
+🤕	lice sa zavojem na glavi	bol|lice|povreda|zavoj
+🤖	robotsko lice	čudovište|lice|robot
+🤗	lice koje grli	grljenje|lice|zagrljaj
+🤘	znak rogova	metal|prst|rogovi|ruka|šaka|telo
+🤙	znak rukom za telefon	ruka|zovi
+🤚	podignut dlan	dlan|podignuto
+🤛	pesnica ulevo	pesnica|ulevo
+🤜	pesnica udesno	pesnica|udesno
+🤝	rukovanje	dogovor|dogovoreno|rešeno|sastanak
+🤞	prekršteni prsti	katanac|obećanje|prsti|sreća|želja
+🤟	pokret volim te	ruka|volim te
+🤠	lice kauboja	kauboj|lice|šešir
+🤡	lice klovna	klovn|lice
+🤢	lice kojem je muka	lice|mučnina|muka|povraćanje
+🤣	valjanje od smeha	lice|pod|smeh|valjanje
+🤤	lice kojem ide voda na usta	lice
+🤥	lažljivac	laž|lica|nos|pinokio
+🤦	šaka o čelo	čelo|glupost|kajanje
+🤦‍♀	žena s rukom na čelu	gestikulacija|glupost|kajanje|žena
+🤦‍♂	muškarac s rukom na čelu	gestikulacija|glupost|kajanje|muškarac
+🤧	lice koje kija	kijanje|lice|nazdravlje
+🤨	lice sa uzdignutom obrvom	nepoverenje|skeptično
+🤩	pod srećnom zvezdom	kez|lice|oči|zvezda
+🤪	ludačko lice	malo|oko|veliko
+🤫	ućutkujuće lice	ćuti|tiho
+🤬	lice sa simbolima na usnama	psovanje
+🤭	lice sa rukom preko usta	ups
+🤮	lice povraća	mučnina|povraćanje
+🤯	glava eksplodira	šokirano
+🤰	trudnica	žena
+🤱	dojenje	beba|grudi|hranjenje
+🤲	dlanovi nagore zajedno	molitva
+🤳	selfi	kamera|telefon
+🤴	princ	
+🤵	čovek u smokingu	čovek|mladoženja|smoking
+🤵‍♀	žena u smokingu	smoking|žena
+🤵‍♂	muškarac u smokingu	muškarac|smoking
+🤶	baka Mraz	baka|božić|mraz
+🤷	sleganje ramenima	neznanje|nznm|ravnodušnost|sumnja
+🤷‍♀	žena sleže ramenima	gestikulacija|neznanje|ravnodušnost|žena
+🤷‍♂	muškarac sleže ramenima	gestikulacija|muškarac|neznanje|ravnodušnost
+🤸	gimnastičarska zvezda	gimnastika|zvezda
+🤸‍♀	gimnastičarka	akrobata|gimnastika|žena|zvezda
+🤸‍♂	gimnastičar	akrobata|gimnastika|muškarac|zvezda
+🤹	osoba žonglira	cirkus|veština|žongliranje
+🤹‍♀	žonglerka	cirkus|veština|žena|žongliranje
+🤹‍♂	žongler	cirkus|muškarac|veština|žongliranje
+🤺	mačevalac	dvoboj|mač|mačevanje
+🤼	rvanje	rvači|sport
+🤼‍♀	rvačice	rvači|rvanje|sport|žene
+🤼‍♂	rvači	muškarci|rvanje|sport
+🤽	vaterpolo	bazen|sport|voda
+🤽‍♀	vaterpolistkinja	bazen|vaterpolo|voda|žena
+🤽‍♂	vaterpolista	bazen|muškarac|vaterpolo|voda
+🤾	rukomet	bacanje|lopta|osoba|sport
+🤾‍♀	rukometašica	bacanje|lopta|rukomet|žena
+🤾‍♂	rukometaš	bacanje|lopta|muškarac|rukomet
+🤿	maska za ronjenje	maska|ronilac|ronjenje
+🥀	uveli cvet	cvet|uvelo
+🥁	doboš	bubanj|muzika|palice
+🥂	čaše nazdravljaju	čaše|piće|slavlje|živeli
+🥃	čaša za žestinu	čaša|piće|viski|žestina
+🥄	kašika	escajg
+🥅	gol	mreža
+🥇	zlatna medalja	medalja|prvi|zlato
+🥈	srebrna medalja	drugi|medalja|srebro
+🥉	bronzana medalja	bronza|medalja|treći
+🥊	bokserska rukavica	boks|rukavica
+🥋	borilački kimono	borilačke veštine|džudo|karate|tekvondo|uniforma
+🥌	kamen za karling	igra|kamen
+🥍	lakros	gol|lopta|štap
+🥎	lopta za softbol	lopta|rukavica
+🥏	frizbi	bacanje frizbija
+🥐	kroasan	doručak|francuski|hleb|hrana|pecivo
+🥑	avokado	hrana|voće
+🥒	krastavac	hrana|povrće
+🥓	slanina	hrana|meso
+🥔	krompir	hrana|povrće
+🥕	šargarepa	hrana|povrće
+🥖	baget	francuski|hleb|hrana
+🥗	zelena salata	hrana|salata|zeleno
+🥘	tiganj hrane	hrana|paelja|plitko|tava
+🥙	giros	falafel|hrana|kebab|punjeno|tortilja
+🥚	jaje	hrana
+🥛	čaša mleka	čaša|mleko|piće
+🥜	kikiriki	hrana|orašasto|povrće
+🥝	kivi	hrana|voće
+🥞	palačinke	doručak|hrana|palačinka
+🥟	knedla	đao zi|empanada|piroge
+🥠	kolačić sudbine	predskazanje
+🥡	kutija za hranu	kutija za kinesku hranu
+🥢	štapići	haši štapići
+🥣	činija sa kašikom	doručak|pahuljice
+🥤	čaša sa slamčicom	gazirano|sok
+🥥	kokos	palma|pinakolada
+🥦	brokoli	divlji kupus
+🥧	pita	fil|pecivo
+🥨	pereca	uvrnuto
+🥩	parče mesa	jagnjetina|odrezak|šnicla|svinjetina
+🥪	sendvič	hleb
+🥫	konzervirana hrana	konzerva
+🥬	lisnato zeleno povrće	blitva|kelj|kupus|zelena salata
+🥭	mango	tropsko|voće
+🥮	mesečev kolač	festival|jesen
+🥯	bejgl	doručak|namaz|pekara
+🥰	smajli sa srcima	obožavanje|zaljubljen
+🥱	lice zeva	dosadno|umoran|zev
+🥲	nasmejano lice sa suzom	dirnut|olakšanje|osmeh|ponosan|suza|zahvalan
+🥳	lice na žurci	proslava|šešir|žurka
+🥴	pogubljeno lice	krivudave usne|pripit|različite oči
+🥵	vruće lice	crveno lice|temperatura|vruće|znojenje
+🥶	hladno lice	hladno|ledenice|modro lice|zaleđen
+🥷	nindža	borac|nevidljiv|skriven
+🥸	prerušeno lice	maska|naočari|nos
+🥹	lice zadržava suze	ljut|plač|ponos|tužan|žalostan
+🥺	molećivo lice	milost|moliti|pseće oči
+🥻	sari	haljina|odeća
+🥼	beli mantil	doktor|eksperiment|naučnik
+🥽	zaštitne naočari	plivanje|varenje|zaštita očiju
+🥾	cipela za planinarenje	kampovanje|planinarenje|ranac
+🥿	ravna cipela	baletanka|mokasina|papuča
+🦀	kraba	rak|zodijak
+🦁	lav	lice|zodijak
+🦂	škorpion	škorpija|zodijak
+🦃	ćurka	ptica
+🦄	lice jednoroga	jednorog|lice
+🦅	orao	ptica
+🦆	patka	ptica
+🦇	šišmiš	vampir
+🦈	ajkula	riba
+🦉	sova	mudrost|ptica
+🦊	lisica	lice
+🦋	leptir	insekt|lepo
+🦌	jelen	
+🦍	gorila	
+🦎	gušter	reptil
+🦏	nosorog	
+🦐	račić	hrana|rak
+🦑	hobotnica	hrana|lignje
+🦒	žirafa	pege
+🦓	zebra	pruge
+🦔	jež	bodljikavo
+🦕	sauropod	brahiosaur|brontosaur|diplodokus
+🦖	tiranosaurus reks	
+🦗	zrikavac	skakavac
+🦘	kengur	Australija|skače|torbar
+🦙	lama	alpaka|vuna
+🦚	paun	ponosan|ptica|razmetljiv
+🦛	nilski konj	nil. konj
+🦜	papagaj	govori|pirat|ptica
+🦝	rakun	lukav|radoznao
+🦞	jastog	bisk|klešta|morski plodovi
+🦟	komarac	bolest|groznica|insekt|malarija|virus
+🦠	mikrob	ameba|bakterija|virus
+🦡	jazavac	napast|pred sudom
+🦢	labud	ptica|ružno pače
+🦣	mamut	istrebljen|kljova|veliko
+🦤	dodo	istrebljeno|Mauricijus|veliko
+🦥	lenjivac	lenj|spor
+🦦	vidra	igranje|pecanje
+🦧	orangutan	majmun
+🦨	tvor	smrad
+🦩	flamingo	tropski|upadljiv
+🦪	ostriga	biser|ronjenje
+🦫	dabar	brana
+🦬	bizon	bufalo|evropski bizon|krdo
+🦭	foka	morski lav
+🦮	pas vodič	pristup|slep|vodič
+🦯	beli štap	dostupnost|slep
+🦰	crvena kosa	crvena|crvenokos
+🦱	kovrdžava kosa	afro|kovrdže
+🦲	ćelav	bez kose|hemoterapija|obrijan
+🦳	seda kosa	bela|kosa|seda|staro
+🦴	kost	kostur
+🦵	noga	šut|ud
+🦶	stopalo	zgaziti
+🦷	zub	zubar
+🦸	super heroj	dobro|heroj|super moć
+🦸‍♀	žena super heroj	dobro|heroina|super moć|žena
+🦸‍♂	muškarac super heroj	dobro|heroj|muškarac|super moć
+🦹	negativac	kriminal|super moć|zlo|zločinac
+🦹‍♀	žena negativac	kriminal|super moć|žena|zlo|zločinac
+🦹‍♂	muškarac negativac	kriminal|muškarac|negativac|super moć|zlo
+🦺	prsluk za spasavanje	bezbednost|hitan slučaj
+🦻	uvo sa slušnim aparatom	pristupačnost|tvrd na uši
+🦼	motorna kolica	pristupačnost
+🦽	kolica na ručni pogon	pristupačnost
+🦾	mehanička ruka	pristupačnost|proteza
+🦿	mehanična noga	pristupačnost|proteza
+🧀	kriška sira	sir
+🧁	kapkejk	pekara|slatkiš
+🧂	so	slanik|začin
+🧃	piće u tetrapaku	sok u tetrapaku
+🧄	beli luk	začin
+🧅	crni luk	začin
+🧆	falafel	ćufte|leblebije
+🧇	vafl	doručak|gvožđe|neodlučan
+🧈	puter	mlečni proizvodi
+🧉	mate	piće
+🧊	kocka leda	hladno|led|ledeni breg
+🧋	čaj sa bobicama	bobice|čaj|mleko
+🧌	trol	bajka|čudovište|fantazija
+🧍	osoba stoji	stajanje|stajati
+🧍‍♀	žena stoji	stoji|žena
+🧍‍♂	čovek stoji	čovek|stoji
+🧎	osoba kleči	klečanje|klečati
+🧎‍♀	žena kleči	kleči|žena
+🧎‍♀‍➡	žena kleči gleda udesno	kleči|žena
+🧎‍♂	čovek kleči	čovek|kleči
+🧎‍♂‍➡	čovek kleči gleda udesno	čovek|kleči
+🧎‍➡	osoba kleči gleda udesno	klečanje|klečati|osoba kleči
+🧏	gluva osoba	gluv|pristupačnost|sluh|uho
+🧏‍♀	gluva žena	gluva|žena
+🧏‍♂	gluv čovek	čovek|gluv
+🧐	lice sa monoklom	začepljen
+🧑	odrasla osoba	neutralan pol
+🧑‍⚕	zdravstveni radnik	doktor|lekar|medicinska sestra|terapeut
+🧑‍⚖	sudija/nica	pravda|sudija
+🧑‍✈	pilot/kinja	avion|pilot
+🧑‍🌾	poljoprivrednik	baštovan
+🧑‍🍳	kuvar	šef
+🧑‍🍼	osoba hrani bebu	beba|dojenje|hranjenje|muškarac
+🧑‍🎄	osoba Mraz	Božić|Mraz
+🧑‍🎓	student/kinja	diplomac
+🧑‍🎤	pevač	glumac|rok|zabavljač|zvezda
+🧑‍🎨	umetnik	slikar
+🧑‍🏫	učitelj	instruktor|profesor
+🧑‍🏭	radnik u fabrici	fabrika|industrija|proizvodna traka|radnik
+🧑‍💻	tehnolog	programer|pronalazač|softver|softveraš
+🧑‍💼	kancelarijski radnik	arhitekta|biznis|menadžer
+🧑‍🔧	mehaničar	električar|majstor|vodoinstalater
+🧑‍🔬	naučnik/ca	biologičar|fizičar|hemičar|inženjer|naučnik
+🧑‍🚀	astronaut	raketa
+🧑‍🚒	vatrogasac / žena vatrogasac	vatrogasac|vatrogasno vozilo
+🧑‍🤝‍🧑	osobe se drže za ruke	
+🧑‍🦯	osoba sa pomoćnim štapom	pristupačnost|slep
+🧑‍🦯‍➡	osoba sa pomoćnim štapom gleda udesno	osoba sa pomoćnim štapom|pristupačnost|slep
+🧑‍🦰	odrasla osoba: crvena kosa	crvena kosa|neutralan pol|odrasla osoba
+🧑‍🦱	odrasla osoba: kovrdžava kosa	kovrdžava kosa|neutralan pol|odrasla osoba
+🧑‍🦲	odrasla osoba: ćelav	ćelav|neutralan pol|odrasla osoba
+🧑‍🦳	odrasla osoba: seda kosa	neutralan pol|odrasla osoba|seda kosa
+🧑‍🦼	osoba u motornim kolicima	kolica|pristupačnost
+🧑‍🦼‍➡	osoba u motornim kolicima gleda udesno	kolica|osoba u motornim kolicima|pristupačnost
+🧑‍🦽	osoba u mehaničkim kolicima	kolica|pristupačnost
+🧑‍🦽‍➡	osoba u mehaničkim kolicima gleda udesno	kolica|osoba u mehaničkim kolicima|pristupačnost
+🧑‍🧑‍🧒	porodica: odrasla osoba, odrasla osoba, dete	dete|odrasla osoba|porodica: odrasla osoba
+🧑‍🧑‍🧒‍🧒	porodica: odrasla osoba, odrasla osoba, dete, dete	dete|odrasla osoba|porodica: odrasla osoba
+🧑‍🧒	porodica: odrasla osoba, dete	dete|porodica: odrasla osoba
+🧑‍🧒‍🧒	porodica: odrasla osoba, dete, dete	dete|porodica: odrasla osoba
+🧒	dete	mladost|neodređen rod|rodno neutralno
+🧓	starija odrasla osoba	neutralan pol|starost
+🧔	osoba sa bradom	brada
+🧔‍♀	žena: brada	brada|žena
+🧔‍♂	muškarac: brada	brada|muškarac
+🧕	žena sa maramom na glavi	hidžab|marama za na glavu
+🧖	osoba u parnom kupatilu	parno kupatilo|sauna
+🧖‍♀	žena u parnom kupatilu	parno kupatilo|sauna
+🧖‍♂	muškarac u parnom kupatilu	parno kupatilo|sauna
+🧗	penjanje	penjač
+🧗‍♀	žena se penje	penjačica
+🧗‍♂	muškarac se penje	penjač
+🧘	lotos poza	joga|meditacija
+🧘‍♀	žena u lotos pozi	joga|meditacija|žena u lotus pozi
+🧘‍♂	muškarac u lotos pozi	joga|meditacija|muškarac u lotus pozi
+🧙	mag	čarobnjak|veštica
+🧙‍♀	čarobnica	veštica
+🧙‍♂	čarobnjak	veštac
+🧚	vila	Oberon|Pak|Titanija
+🧚‍♀	žena vila	Titanija
+🧚‍♂	vilenjak	Oberon|Pak
+🧛	vampir	Drakula|povampiren
+🧛‍♀	ženski vampir	povampiren
+🧛‍♂	muški vampir	Drakula|povampiren
+🧜	osoba iz mora	sirena
+🧜‍♀	sirena	žena iz mora
+🧜‍♂	muškarac iz mora	Triton
+🧝	vilovnjak	magično
+🧝‍♀	žena vilovnjak	magična žena
+🧝‍♂	muškarac vilovnjak	magičan muškarac
+🧞	dobri duh	džin
+🧞‍♀	ženski dobri duh	ženski džin
+🧞‍♂	muški dobri duh	muški džin
+🧟	zombi	hodajući mrtvac|povampiren
+🧟‍♀	žena zombi	hodajući mrtvac|povampiren
+🧟‍♂	muškarac zombi	hodajuća mrtvakinja|povampirena
+🧠	mozak	inteligentno
+🧡	narandžasto srce	narandžasto
+🧢	kačket	kapa za bejzbol
+🧣	šal	vrat
+🧤	rukavice	šaka
+🧥	kaput	jakna
+🧦	čarape	čarapa
+🧧	crvena koverta	novac|poklon|sreća
+🧨	petarda	dinamit|eksploziv|vatromet
+🧩	deo slagalice	deo|slagalica|uklapanje
+🧪	epruveta	eksperiment|hemičar|hemija|laboratorija|nauka
+🧫	petrijeva šolja	bakterija|biolog|biologija|kultura|laboratorija
+🧬	dnk	biolog|evolucija|gen|genetika|život
+🧭	kompas	magnetni|navigacija|orijentacija
+🧮	računaljka	računanje
+🧯	protivpožarni aparat	gasiti|požar|suzbijati
+🧰	kutija za alat	alat|mehaničar|sanduk
+🧱	cigla	cigle|glina|malter|zid
+🧲	magnet	magnetni|potkovica|privlačenje
+🧳	prtljag	pakovanje|putovanje
+🧴	boca za losion	hidratantna krema|losion|preparat za sunčanje|šampon
+🧵	konac	igla|kalem|nit|šivenje
+🧶	predivo	klupko|pletenje|štrikanje
+🧷	zihernadla	pank-rok|pelena
+🧸	medvedić	igračka|plišana|punjena
+🧹	metla	brisanje|čišćenje|veštica
+🧺	korpa	piknik|poljoprivreda|pranje veša
+🧻	rolna papira	papirni ubrusi|toalet-papir
+🧼	sapun	bar|čišćenje|kupanje|posuda za sapun|sapunica
+🧽	sunđer	čišćenje|porozan|upijanje
+🧾	priznanica	dokaz|knjigovodstvo|potvrda|računovodstvo
+🧿	nazar	amajlija|amulet nazar|perla|talisman|urok
+🩰	baletske patike	balet|ples
+🩱	jednodelni kupaći	kupaći kostim
+🩲	gaće	donji veš|kupaće gaće
+🩳	šorc	donji veš|kupaći kostim|pantalone
+🩴	japanka	japanke|sandale za plažu
+🩵	svetloplavo srce	plava|srce|svetloplavo|tirkiz
+🩶	sivo srce	siva|škriljac|srce|srebrna
+🩷	roze srce	ljubav|roze|slatko|srce|sviđa
+🩸	kap krvi	davanje krvi|krvarenje|lek|menstruacija|povreda
+🩹	flaster	zavoj
+🩺	stetoskop	lekar|medicina|srce
+🩻	rendgenski zraci	doktor|kosti|medicina|skelet
+🩼	štaka	invalidnost|pomoć za kretanje|povreda|štap
+🪀	jojo	igračka|njihanje
+🪁	zmaj na vetar	jedrenje|letenje
+🪂	padobran	jedro|paraglajding
+🪃	bumerang	australija|posledice|vraćanje
+🪄	čarobni štapić	čarobnjak|magija|veštica
+🪅	pinjata	proslava|žurka
+🪆	lutka u lutki	babuška|lutka|rusija
+🪇	maraka	instrument|muzika|perkusije|zvečke
+🪈	flauta	duvač|frula|muzika
+🪐	planeta sa prstenom	saturn
+🪑	stolica	mesto|sedište
+🪒	brijač	brijanje|izbrijan
+🪓	sekira	drvo|seći
+🪔	uljana lampa	lampa|uljana|ulje
+🪕	bendžo	muzika|žice
+🪖	šlem	ratnik|vojnik|vojska
+🪗	harmonika	
+🪘	timpan	bubanj|konga|ritam
+🪙	novčić	blago|metal|novac|srebro|zlato
+🪚	testera	alat|drvo|stolar
+🪛	šrafciger	alat|šrafiti
+🪜	merdevine	peti se|prečka|stepenik
+🪝	kuka	prodajno mesto|udica|uhvatiti|uloviti|zakrivljeno
+🪞	ogledalo	odraz|refleksija|reflektor
+🪟	prozor	okvir|otvor|pogled|providno|svež vazduh
+🪠	otpušivač	otpušiti|snaga|toalet|vodoinstalater
+🪡	igla za šivenje	igla|šivenje|štep|vez
+🪢	čvor	kanap|konopac|uvrnuti|vezati|zapetljano
+🪣	kofa	
+🪤	mišolovka	mamac|nameštaljka|zamka
+🪥	četkica za zube	četkica|higijena|kupatilo|oprati|zubi|zubna
+🪦	nadgrobni spomenik	grob|groblje|nadgrobna ploča|nadgrobni kamen
+🪧	plakat	demonstracije|protest|transparent|znak
+🪨	kamen	čvrsto|gromada|stena|teško
+🪩	disko kugla	disko|ples|sjaj|zabava
+🪪	identifikacijska karta	akreditivi|licensa|zaštita
+🪫	niski nivo baterije	elektronika|niska energija
+🪬	hamsa	amulet|Fatima|Marija|Mirjam|ruka|zaštita
+🪭	lepeza	hlađenje|ples|stidljiv|vruće
+🪮	češljić	afro|češalj|kosa|raščešljati
+🪯	kanda	religija|sik
+🪰	muva	bolest|larva|napast|trulo
+🪱	crv	glista|parazit
+🪲	buba	insekt
+🪳	bubašvaba	buba|insekt|napast
+🪴	biljka u saksiji	beskorisno|biljka|dosadno|kuća|nega|raste
+🪵	drvo	cepanica|deblo|panj
+🪶	pero	lako|let|ptica
+🪷	lotus	budizam|cvet|hinduizam|Indija|Vijetnam
+🪸	koral	greben|okean
+🪹	prazno gnezdo	gnežđenje
+🪺	gnezdo s jajima	gnezdo
+🪻	zumbul	cvet|cvetići|lavanda
+🪼	meduza	beskičmenjak|joj|morska|opekotina|peče
+🪽	krilo	anđeoski|avijacija|letenje|mitologija|ptica
+🪿	guska	blesav|graktanje|ptica
+🫀	anatomsko srce	anatomski|kardiologija|organ|puls|srce
+🫁	pluća	dah|disanje|izdisaj|organ|udisaj
+🫂	ljudi se grle	doviđenja|hvala|zagrljaj|zdravo
+🫃	trudni muškarac	nadut|pun|stomak|trudan
+🫄	trudna osoba	nadut|pun|stomak|trudan
+🫅	osoba sa krunom	kraljevski|monarh|plemenit|plemić
+🫎	los	rogovi|sisar|vapiti|životinja
+🫏	magarac	mazga|sisar|tvrdoglav|životinja
+🫐	borovnice	borovnica|plavo
+🫑	babura	paprika|povrće
+🫒	maslina	hrana
+🫓	pljosnat hleb	arepa|lavaš|nan|pita hleb
+🫔	tamale	meksički|zavitak
+🫕	fondu	čokolada|šerpa|sir|švajacarski|topljeno
+🫖	čajnik	čaj|piće
+🫗	sipanje tečnosti	čaša|piće|prazno|prosuti
+🫘	pasulj	graške|hrana|mahunarke
+🫙	tegla	čuvati|ostava|prazno|sos|zimnica
+🫚	koren đumbira	koren|pivo|začin
+🫛	mahuna graška	edamame|grašak|mahuna|mahunarka|povrće
+🫠	lice se topi	nestajanje|tečno|topljenje
+🫡	lice salutira	ok|salutiranje|trupe|važi
+🫢	lice otvorenih očiju sa rukom preko usta	iznenađenje|nevera|stid|uplašeno|začuđenost
+🫣	gledanje kroz prste	buljenje|virenje
+🫤	lice sa dijagonalnim ustima	neubedljivo|razočarano|skeptično
+🫥	lice isprekidanom linijom	depresivno|introvert|nestajanje|nevidljiv|skrivanje
+🫦	ugriz usne	anksiozno|flert|neprijatno|nervozno|strah|zabrinuto
+🫧	mehurići	čisto|podrigivanje|podvodno|sapun
+🫨	drhteće lice	drhtenje|lice|šok|vibrira|zemljotres
+🫰	ruka sa prekrštenim palcem i kažiprstom	ljubav|novac|pucketanje|skupo|srce
+🫱	ruka okrenuta nadesno	desno|nadesno|ruka
+🫲	ruka okrenuta nalevo	levo|nalevo|ruka
+🫳	dlan okrenut nadole	ispustiti|otpustiti|poterati
+🫴	dlan okrenut nagore	dozivati|ponuda|poziv|uhvatiti
+🫵	kažiprst koji pokazuje prema gledaocu	pokazivanje|ti|vi
+🫶	ruke koje prave srce	ljubav
+🫷	ruka gura ulevo	baci pet|čekaj|nalevo|odbij|odgurni|stop
+🫸	ruka gura udesno	baci pet|čekaj|nadesno|odbij|odgurni|stop

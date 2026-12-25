@@ -1,49 +1,83 @@
+### sr: machine-drafted, awaiting review by native speakers.
+
 file-not-sent = Није послато
+
 file-sending = Слање…
+
 file-spoiler = Спојлер
-file-accept-to-view = Прихвати да видиш
 
-file-unavailable = Датотека није доступна
+file-accept-to-view = Прихвати за приказ
+
+file-unavailable = Фајл није доступан
+
 file-download-failed = Преузимање није успело
-file-resume-download = Настави преузимање
-file-download = Преузми
-file-download-type = Преузми { $type }
-file-gone = Обрисана или изгубљена на серверу
-file-tap-retry = Додирни да покушаш поново
-file-resume-note = Настави преузимање · { $progress }
-file-resume-done = { $progress } готово
-file-unknown-size = Непозната величина
-file-failed-retry = Неуспех: { $reason } · Додирни да покушаш поново
-file-failed = Неуспех: { $reason }
 
-file-why-missing = Није на серверу ({ $code })
-file-why-refused = Сервер је одбио ({ $code })
+file-resume-download = Настави преузимање
+
+file-download = Преузми
+
+file-download-type = Преузми { $type }
+
+file-gone = Обрисано или изгубљено на серверу
+
+file-tap-retry = Додирни за нови покушај
+
+file-resume-note = Настави преузимање · { $progress }
+
+file-resume-done = Преузето { $progress }
+
+file-unknown-size = Непозната величина
+
+file-failed-retry = Није успело: { $reason } · Додирни за нови покушај
+
+file-failed = Није успело: { $reason }
+
+file-why-missing = Нема га на серверу ({ $code })
+
+file-why-refused = Сервер је одбио захтев ({ $code })
+
 file-why-busy = Сервер је заузет, покушај касније
+
 file-why-down = Сервер не ради ({ $code })
-file-why-timeout = Серверу је требало предуго
-file-why-unreachable = Није могуће допрети до сервера
+
+file-why-timeout = Сервер предуго не одговара
+
+file-why-unreachable = Сервер није доступан
+
 file-tap-to-load = Додирни да учиташ · { $host }
-file-unavailable-gone = Недоступно · Обрисана или изгубљена на серверу
-file-download-failed-retry = Преузимање није успело · Додирни да покушаш поново
+
+file-unavailable-gone = Није доступно · Обрисано или изгубљено на серверу
+
+file-download-failed-retry = Преузимање није успело · Додирни за нови покушај
+
 file-kind-size = { $kind } — { $size }
 
-file-app-playing = Игра се
+file-app-playing = У току
+
 file-app-join = Кликни да се придружиш
-file-app-play = Кликни да играш
+
+file-app-play = Кликни да покренеш
+
 file-app-online = { $count ->
-    [one] { $count } на вези
-    [few] { $count } на вези
-   *[other] { $count } на вези
+    [one] { $count } на мрежи
+    [few] { $count } на мрежи
+   *[other] { $count } на мрежи
 }
 
-file-too-large-to-hold = Превелика да би се држала а да се не сачува
-file-already-downloading = Ова датотека се већ преузима
-file-memory-full = Превише медија је отворено да би се приказао и овај
+file-too-large-to-hold = Превелико да се отвори без чувања на уређају
 
-file-not-on-device = Ова датотека више није на овом уређају
-file-save-failed = Датотека није могла да се сачува: { $error }
-file-save-mismatch = Датотека није могла да се сачува: није се прочитала онако како је послата
+file-already-downloading = Овај фајл се већ преузима
 
-file-empty = Датотека је празна (0 бајтова)
-file-metadata-failed = Читање метаподатака датотеке није успело: { $error }
-file-read-failed = Датотека није могла да се прочита: { $error }
+file-memory-full = Отворено је превише медија да би се приказао и овај фајл
+
+file-not-on-device = Овај фајл више није на овом уређају
+
+file-save-failed = Фајл није сачуван: { $error }
+
+file-save-mismatch = Фајл није сачуван: садржај се разликује од послатог
+
+file-empty = Фајл је празан (0 бајтова)
+
+file-metadata-failed = Метаподаци фајла не могу да се прочитају: { $error }
+
+file-read-failed = Фајл не може да се прочита: { $error }

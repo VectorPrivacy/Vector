@@ -463,6 +463,7 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("be", &crate::langs::be::S),
     ("bg", &crate::langs::bg::S),
     ("bn", &crate::langs::bn::S),
+    ("bs", &crate::langs::bs::S),
     ("ca", &crate::langs::ca::S),
     ("cs", &crate::langs::cs::S),
     ("cy", &crate::langs::cy::S),
@@ -484,6 +485,7 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("hr", &crate::langs::hr::S),
     ("hu", &crate::langs::hu::S),
     ("id", &crate::langs::id::S),
+    ("is", &crate::langs::is::S),
     ("it", &crate::langs::it::S),
     ("ja", &crate::langs::ja::S),
     ("jv", &crate::langs::jv::S),
@@ -491,6 +493,7 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("ko", &crate::langs::ko::S),
     ("lt", &crate::langs::lt::S),
     ("lv", &crate::langs::lv::S),
+    ("mk", &crate::langs::mk::S),
     ("ml", &crate::langs::ml::S),
     ("mr", &crate::langs::mr::S),
     ("ms", &crate::langs::ms::S),
@@ -506,8 +509,10 @@ pub const ALL: &[(&str, &Strings)] = &[
     ("ro", &crate::langs::ro::S),
     ("ru", &crate::langs::ru::S),
     ("sk", &crate::langs::sk::S),
+    ("sl", &crate::langs::sl::S),
     ("sq", &crate::langs::sq::S),
     ("sr", &crate::langs::sr::S),
+    ("sr-Latn", &crate::langs::sr_latn::S),
     ("sv", &crate::langs::sv::S),
     ("sw", &crate::langs::sw::S),
     ("ta", &crate::langs::ta::S),
@@ -539,6 +544,7 @@ pub fn for_locale(tag: &str) -> usize {
         "pt" if rest.first() == Some(&"br") => "pt-BR",
         "es" if rest.iter().any(|p| !matches!(*p, "es" | "ea" | "ic" | "gq" | "ph" | "latn")) => "es-419",
         "fr" if rest.contains(&"ca") => "fr-CA",
+        "sr" if rest.contains(&"latn") => "sr-Latn",
         p => p,
     };
     ALL.iter().position(|(code, _)| code.eq_ignore_ascii_case(want)).unwrap_or(0)
@@ -596,6 +602,8 @@ mod tests {
         assert_eq!(ALL[for_locale("zh-CN")].0, "zh-Hans");
         assert_eq!(ALL[for_locale("no")].0, "nb");
         assert_eq!(ALL[for_locale("nn-NO")].0, "nn");
+        assert_eq!(ALL[for_locale("sr-Latn-RS")].0, "sr-Latn");
+        assert_eq!(ALL[for_locale("sr-RS")].0, "sr");
     }
 
     #[test]

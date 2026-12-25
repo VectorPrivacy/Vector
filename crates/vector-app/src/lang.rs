@@ -445,10 +445,11 @@ fn nearest(want: &str, have: &[&str]) -> Option<usize> {
             } else {
                 1
             };
-            Some((score, std::cmp::Reverse(i), i))
+            // Serbian has a pack in each script, and only the Latin one names its own.
+            Some((score, s == script, std::cmp::Reverse(i), i))
         })
         .max()
-        .map(|(_, _, i)| i)
+        .map(|(.., i)| i)
 }
 
 /// The offer was taken or turned down: it isn't made again.
@@ -536,6 +537,11 @@ mod tests {
         assert_eq!(pick(""), None);
         assert_eq!(nearest("zh-TW", &["zh-Hans", "en-GB"]), None, "never the other Chinese script");
         assert_eq!(nearest("es-AR", &["es-ES"]), Some(0), "any region over none");
+        let sr = ["sr", "sr-Latn"];
+        assert_eq!(nearest("sr-Latn-RS", &sr), Some(1));
+        assert_eq!(nearest("sr-Cyrl-RS", &sr), Some(0));
+        assert_eq!(nearest("sr-RS", &sr), Some(0));
+        assert_eq!(nearest("sr-RS", &["sr-Latn", "sr"]), Some(1));
     }
 
     #[test]

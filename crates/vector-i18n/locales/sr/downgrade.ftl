@@ -1,9 +1,19 @@
-version-preview = v{ $version } Преглед { $number }
+### sr: machine-drafted, awaiting review by native speakers.
+
+version-preview = v{ $version } Preview { $number }
+
 downgrade-newer = Новија верзија
+
 downgrade-title = Vector не може да отвори овај налог
-downgrade-text = Твоји подаци су последњи пут коришћени у новијој верзији Vector-а. Отварање у овој старијој верзији оштетило би историју твојих порука.
+
+downgrade-text = Твоји подаци су последњи пут коришћени у новијој верзији апликације Vector. Ако их отвориш у овој, старијој, оштетиће се историја порука.
+
 downgrade-this-build = Ова верзија
-downgrade-data-needs = Твојим подацима треба
-downgrade-safe = Ништа није изгубљено. Твоје поруке су неоштећене и поново ће се отворити у новијој верзији.
+
+downgrade-data-needs = Потребна верзија
+
+downgrade-safe = Ништа није изгубљено. Твоје поруке су читаве и поново ће се отворити у новијој верзији.
+
 downgrade-get-latest = Преузми најновију верзију
+
 downgrade-quit = Затвори Vector

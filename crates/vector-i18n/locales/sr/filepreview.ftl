@@ -1,52 +1,87 @@
+### sr: machine-drafted, awaiting review by native speakers.
+
 preview-compressing-percent = Компресија... { $percent }%
+
 preview-compressing = Компресија...
+
 preview-compress-saving = ~{ $size } ({ $percent }% мање)
+
 preview-compress-no-savings = Нема значајне уштеде
-preview-compress-failed = Ова датотека није могла да се компресује
+
+preview-compress-failed = Овај фајл не може да се компресује
+
 preview-compress-image = Компресуј слику
+
 preview-compress-video = Компресуј видео
+
 preview-keep-metadata = Задржи метаподатке
+
 preview-keep-metadata-hint = Укључује локацију, камеру и датум
 
 preview-zip-files = { $size } ({ $files ->
-    [one] { $files } датотека
-    [few] { $files } датотеке
-   *[other] { $files } датотека
+    [one] { $files } фајл
+    [few] { $files } фајла
+   *[other] { $files } фајлова
 })
+
 preview-zip-files-folders = { $size } ({ $files ->
-    [one] { $files } датотека
-    [few] { $files } датотеке
-   *[other] { $files } датотека
+    [one] { $files } фајл
+    [few] { $files } фајла
+   *[other] { $files } фајлова
 }, { $folders ->
-    [one] { $folders } фасцикла
-    [few] { $folders } фасцикле
-   *[other] { $folders } фасцикли
+    [one] { $folders } фолдер
+    [few] { $folders } фолдера
+   *[other] { $folders } фолдера
 })
-preview-zip-too-large = { $size } — Превелика
-preview-zip-more = ...и још { $count }
-preview-zip-deep = Дубоко угнеждено...
+
+preview-zip-too-large = { $size } — превелико
+
+preview-zip-more = { "." }..и још { $count }
+
+preview-zip-deep = Још угнежђених фолдера...
 
 preview-spoiler = Спојлер
-preview-spoiler-remove = Уклони спојлер
+
+preview-spoiler-remove = Уклони ознаку спојлера
+
 preview-spoiler-mark = Означи као спојлер
-preview-crop = Исеци
+
+preview-crop = Опсеци
+
 preview-publish = Објави
+
 preview-send = Пошаљи
+
 preview-done = Готово
+
 preview-remove = Уклони
-preview-too-large = Превелика
-preview-sending-when-ready = Слање када буде спремно
+
+preview-too-large = Превелико
+
+preview-sending-when-ready = Шаље се чим буде спремно
 
 preview-zip-name = Архива
-preview-zip-folder = фасцикла
-preview-zip-empty = Директоријум је празан
-preview-zip-nothing = Нема шта да се запакује
-preview-zip-too-deep = Угнеждење директоријума је предубоко (>128 нивоа)
-preview-zip-read-dir-failed = Читање директоријума { $path } није успело: { $error }
-preview-zip-read-entry-failed = Читање ставке није успело: { $error }
-preview-zip-create-failed = Прављење zip датотеке није успело: { $error }
-preview-zip-add-dir-failed = Додавање директоријума није успело: { $error }
-preview-zip-start-file-failed = Почетак датотеке у zip-у није успео: { $error }
-preview-zip-read-file-failed = Читање датотеке { $path } није успело: { $error }
-preview-zip-write-failed = Писање у zip није успело: { $error }
-preview-zip-finish-failed = Довршавање zip-а није успело: { $error }
+
+preview-zip-folder = фолдер
+
+preview-zip-empty = Фолдер је празан
+
+preview-zip-nothing = Нема ничега за паковање
+
+preview-zip-too-deep = Превише угнежђених фолдера (>128 нивоа)
+
+preview-zip-read-dir-failed = Фолдер { $path } не може да се прочита: { $error }
+
+preview-zip-read-entry-failed = Ставка не може да се прочита: { $error }
+
+preview-zip-create-failed = Zip фајл није направљен: { $error }
+
+preview-zip-add-dir-failed = Фолдер није додат: { $error }
+
+preview-zip-start-file-failed = Фајл није додат у zip: { $error }
+
+preview-zip-read-file-failed = Фајл { $path } не може да се прочита: { $error }
+
+preview-zip-write-failed = Упис у zip није успео: { $error }
+
+preview-zip-finish-failed = Zip није довршен: { $error }
