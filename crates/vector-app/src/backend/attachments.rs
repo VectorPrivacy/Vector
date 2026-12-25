@@ -182,34 +182,10 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
             "attachment_download_result",
             json!({ "profile_id": chat, "msg_id": msg_id, "id": attachment_id, "success": true, "resident": true, "result": vector_core::media::MediaRef::held(&held) }),
         );
-        // Held already (fetched on receipt, or by another message): the row may not know yet.
-        if !attachment.resident {
-            let message = commit(
-                &chat_id,
-                &msg_id,
-                &attachment_id,
-                |att| {
-                    att.set_downloading(false);
-                    att.set_verified(true);
-                },
-                |att| {
-                    att.resident = true;
-                    att.verified = true;
-                    att.downloading = false;
-                },
-                false,
-            )
-            .await;
-            if let Some(mut message) = message {
-                if let Some(att) = message.attachments.iter_mut().find(|a| a.id.eq_ignore_ascii_case(&attachment_id)) {
-                    att.resident = true;
-                }
-                emit(
-                    "message_update",
-                    json!({ "old_id": message.id, "message": message, "chat_id": chat_id }),
-                );
-            }
-        }
+        // Another message's copy, or one fetched on receipt. Always told: `resident` is read live
+        // here, so the ask means the row's own is out of date. Not `verified`: this blob never opened.
+        let mut message = message;
+        vector_core::traits::emit_message_update(&chat_id, &msg_id, &mut message).await;
         return true;
     }
     let author = if message.mine {
@@ -492,6 +468,42 @@ mod tests {
 
     fn hex(seed: u8) -> String {
         format!("{seed:02x}").repeat(32)
+    }
+
+    /// Each `message_update` heard: (message id, its first attachment held, and verified).
+    static UPDATES: Mutex<Vec<(String, bool, bool)>> = Mutex::new(Vec::new());
+
+    struct Heard;
+    impl vector_core::EventEmitter for Heard {
+        fn emit(&self, event: &str, payload: serde_json::Value) {
+            if event == "message_update"
+                && let Ok(m) = serde_json::from_value::<Message>(payload["message"].clone())
+            {
+                let a = &m.attachments[0];
+                UPDATES.lock().unwrap().push((m.id.clone(), a.resident, a.verified));
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_row_hears_that_another_message_already_fetched_its_file() {
+        vector_core::set_event_emitter(Box::new(Heard));
+        let peer = "npub1sharedfiletest";
+        let bytes = b"one file, sent twice".to_vec();
+        let file = vector_core::crypto::sha256_hex(&bytes);
+        let older = hex(0xc1);
+        {
+            let mut state = STATE.lock().await;
+            state.create_dm_chat(peer);
+            for (at, id) in [(1_700_000_000_000, older.clone()), (1_700_000_001_000, hex(0xc2))] {
+                let att = Attachment { id: file.clone(), downloaded: false, ..Default::default() };
+                assert!(state.add_message_to_chat(peer, &Message { id, at, attachments: vec![att], ..Default::default() }));
+            }
+        }
+        vector_core::media::ram::insert(vector_core::simd::hex::hex_to_bytes_32(&file), bytes, "image/png").expect("held");
+        assert!(download(peer.into(), older.clone(), file, true).await);
+        let heard: Vec<_> = UPDATES.lock().unwrap().iter().filter(|u| u.0 == older).cloned().collect();
+        assert_eq!(heard, [(older, true, false)], "held, and its own blob not vouched for");
     }
 
     #[tokio::test]

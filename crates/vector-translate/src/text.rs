@@ -3,41 +3,56 @@
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
 pub enum Piece<'a> {
+    /// Spacing, punctuation and decoration: emoji, emoticons, custom emoji, block markers.
     Keep(&'a str),
     Prose(&'a str),
+    /// Passes through untouched but stands for a word: a link, mention, code or time.
+    Atom(&'a str),
+    /// The two ends of a span of formatting, paired by number within their line.
+    Open(&'a str, u16),
+    Close(&'a str, u16),
+}
+
+impl<'a> Piece<'a> {
+    pub fn text(self) -> &'a str {
+        match self {
+            Piece::Keep(s) | Piece::Prose(s) | Piece::Atom(s) | Piece::Open(s, _) | Piece::Close(s, _) => s,
+        }
+    }
 }
 
 /// `text` cut into pieces that join back to it exactly.
 pub fn split(text: &str) -> Vec<Piece<'_>> {
-    let mut out = Vec::new();
+    lines(text).into_iter().flatten().collect()
+}
+
+/// [`split`], line by line; each line keeps its own break.
+pub fn lines(text: &str) -> Vec<Vec<Piece<'_>>> {
     let mut fenced = false;
-    let mut line_start = 0;
-    for line in text.split_inclusive('\n') {
-        let body = line.trim_end_matches(['\n', '\r']);
-        let fence = body.trim_start().starts_with("```");
-        if fenced || fence {
-            push(&mut out, Piece::Keep(line));
-            if fence {
-                fenced = !fenced;
+    text.split_inclusive('\n')
+        .map(|line| {
+            let mut out = Vec::new();
+            let body = line.trim_end_matches(['\n', '\r']);
+            let fence = body.trim_start().starts_with("```");
+            if fenced || fence {
+                push(&mut out, Piece::Keep(line));
+                if fence {
+                    fenced = !fenced;
+                }
+            } else {
+                let (prefix, rest) = block_prefix(body);
+                push(&mut out, Piece::Keep(prefix));
+                inline(rest, &mut out);
+                push(&mut out, Piece::Keep(&line[body.len()..]));
             }
-        } else {
-            let (prefix, rest) = block_prefix(body);
-            push(&mut out, Piece::Keep(prefix));
-            inline(rest, &mut out);
-            push(&mut out, Piece::Keep(&line[body.len()..]));
-        }
-        line_start += line.len();
-    }
-    debug_assert_eq!(line_start, text.len());
-    out
+            out
+        })
+        .collect()
 }
 
 /// Pushes, merging neighbours of a kind and dropping empties.
 fn push<'a>(out: &mut Vec<Piece<'a>>, p: Piece<'a>) {
-    let s = match p {
-        Piece::Keep(s) | Piece::Prose(s) => s,
-    };
-    if s.is_empty() {
+    if p.text().is_empty() {
         return;
     }
     if let Some(last) = out.last_mut() {
@@ -68,7 +83,9 @@ fn block_prefix(line: &str) -> (&str, &str) {
     let mut at = line.len() - line.trim_start().len();
     loop {
         let rest = &line[at..];
-        let marker = if rest.starts_with("> ") || rest.starts_with("- ") || rest.starts_with("* ") || rest.starts_with("+ ") {
+        let marker = if rest.starts_with("-# ") {
+            3
+        } else if rest.starts_with("> ") || rest.starts_with("- ") || rest.starts_with("* ") || rest.starts_with("+ ") {
             2
         } else if rest.starts_with('#') {
             let hashes = rest.bytes().take_while(|&b| b == b'#').count();
@@ -86,21 +103,181 @@ fn block_prefix(line: &str) -> (&str, &str) {
     line.split_at(at)
 }
 
+#[derive(Clone, Copy)]
+enum Mark {
+    Decoration,
+    Atom,
+    Open(u16),
+    Close(u16),
+}
+
+/// Formatting left open at once, past which the oldest is let go.
+const DEPTH: usize = 32;
+
+/// Markup and references first, so that an emoticon can't eat into one (`>:wave:`).
 fn inline<'a>(s: &'a str, out: &mut Vec<Piece<'a>>) {
+    let mut spans = Vec::new();
+    let mut pairs = 0;
+    references(s, &mut spans, &mut pairs);
+    emphasis(s, &mut spans, &mut pairs);
+    spans.sort_unstable_by_key(|x| x.0);
+    let mut at = 0;
+    for (start, end, mark) in spans {
+        gap(&s[at..start], out);
+        let part = &s[start..end];
+        push(out, match mark {
+            Mark::Decoration => Piece::Keep(part),
+            Mark::Atom => Piece::Atom(part),
+            Mark::Open(n) => Piece::Open(part, n),
+            Mark::Close(n) => Piece::Close(part, n),
+        });
+        at = end;
+    }
+    gap(&s[at..], out);
+}
+
+/// Code, times, tags, links, custom emoji and addresses.
+fn references(s: &str, spans: &mut Vec<(usize, usize, Mark)>, pairs: &mut u16) {
+    // Opening tags still waiting for their close: name and place in `spans`.
+    let mut tags: Vec<(&str, usize)> = Vec::new();
+    // A link whose `](url)` is still ahead: where that starts, where it ends, its number.
+    let mut link: Option<(usize, usize, u16)> = None;
+    let mut i = 0;
+    while i < s.len() {
+        let rest = &s[i..];
+        if let Some((at, end, n)) = link
+            && i == at
+        {
+            spans.push((at, end, Mark::Close(n)));
+            link = None;
+            i = end;
+            continue;
+        }
+        let b = rest.as_bytes()[0];
+        let found = if b == b'`' {
+            let ticks = rest.bytes().take_while(|&c| c == b'`').count();
+            match rest[ticks..].find(&rest[..ticks]) {
+                Some(at) => Some((at + 2 * ticks, Mark::Atom)),
+                None => {
+                    i += ticks;
+                    continue;
+                }
+            }
+        } else if b == b'<' {
+            if let Some(len) = timestamp(rest).or_else(|| autolink(rest)) {
+                Some((len, Mark::Atom))
+            } else if let Some((len, name, closing)) = tag(rest) {
+                let mut mark = Mark::Decoration;
+                if !closing {
+                    if tags.len() == DEPTH {
+                        tags.remove(0);
+                    }
+                    tags.push((name, spans.len()));
+                } else if let Some(at) = tags.iter().rposition(|t| t.0.eq_ignore_ascii_case(name)) {
+                    spans[tags[at].1].2 = Mark::Open(*pairs);
+                    mark = Mark::Close(*pairs);
+                    *pairs += 1;
+                    tags.truncate(at);
+                }
+                Some((len, mark))
+            } else {
+                None
+            }
+        } else if link.is_none()
+            && let Some((open, at, end)) = masked_link(rest)
+        {
+            spans.push((i, i + open, Mark::Open(*pairs)));
+            link = Some((i + at, i + end, *pairs));
+            *pairs += 1;
+            i += open;
+            continue;
+        } else if b == b':' {
+            shortcode(s, i).map(|len| (len, Mark::Decoration))
+        } else {
+            address(s, i).map(|len| (len, Mark::Atom))
+        };
+        match found {
+            Some((len, mark)) => {
+                spans.push((i, i + len, mark));
+                i += len;
+            }
+            None => i += rest.chars().next().map_or(1, char::len_utf8),
+        }
+    }
+}
+
+/// `**bold**`, `*italic*`, `__underline__`, `_italic_`, `~~struck~~` and `||spoiler||`.
+fn emphasis(s: &str, spans: &mut Vec<(usize, usize, Mark)>, pairs: &mut u16) {
+    let b = s.as_bytes();
+    let mut claimed: Vec<(usize, usize)> = spans.iter().map(|x| (x.0, x.1)).collect();
+    claimed.sort_unstable();
+    let inside = |i: usize| {
+        let at = claimed.partition_point(|x| x.0 <= i);
+        at > 0 && i < claimed[at - 1].1
+    };
+    let mut open: Vec<(&str, usize)> = Vec::new();
+    let mut i = 0;
+    while i < b.len() {
+        let d = b[i];
+        if !matches!(d, b'*' | b'_' | b'~' | b'|') || inside(i) {
+            i += 1;
+            continue;
+        }
+        let n = b[i..].iter().take_while(|&&c| c == d).count();
+        let (run, end) = (&s[i..i + n], i + n);
+        let single = n == 1;
+        i = end;
+        if n > 3 || (single && matches!(d, b'~' | b'|')) {
+            continue;
+        }
+        let start = end - n;
+        let before = s[..start].chars().next_back();
+        let after = s[end..].chars().next();
+        // What touches the run on its inner side: words and other markup, not a face's strokes.
+        let content = |c: Option<char>, at: usize| {
+            c.is_some_and(|c| c.is_alphanumeric() || emoji(c) || matches!(c, '*' | '_' | '~' | '|' | '"' | '\'') || (!single && !c.is_whitespace()) || inside(at))
+        };
+        let word = |c: Option<char>| d == b'_' && c.is_some_and(char::is_alphanumeric);
+        if content(before, start.wrapping_sub(1))
+            && !word(after)
+            && let Some(at) = open.iter().rposition(|o| o.0 == run)
+        {
+            let from = open[at].1;
+            spans.push((from, from + n, Mark::Open(*pairs)));
+            spans.push((start, end, Mark::Close(*pairs)));
+            *pairs += 1;
+            open.truncate(at);
+        } else if content(after, end) && !word(before) {
+            if open.len() == DEPTH {
+                open.remove(0);
+            }
+            open.push((run, start));
+        }
+    }
+}
+
+/// Text between markup: prose, with emoji and emoticons kept aside.
+fn gap<'a>(s: &'a str, out: &mut Vec<Piece<'a>>) {
     let mut prose = 0;
     let mut i = 0;
-    let b = s.as_bytes();
-    while i < b.len() {
-        if let Some(len) = kept_at(s, i) {
-            prose_run(&s[prose..i], out);
-            push(out, Piece::Keep(&s[i..i + len]));
-            i += len;
-            prose = i;
+    while i < s.len() {
+        let rest = &s[i..];
+        let first = rest.chars().next().unwrap_or(' ');
+        let kept = if emoji(first) {
+            Some(rest.find(|c: char| !emoji(c)).unwrap_or(rest.len()))
+        } else if i == 0 || !s[..i].chars().next_back().is_some_and(markless) {
+            emoticon(rest)
         } else {
-            i += 1;
-            while i < b.len() && !s.is_char_boundary(i) {
-                i += 1;
+            None
+        };
+        match kept {
+            Some(len) => {
+                prose_run(&s[prose..i], out);
+                push(out, Piece::Keep(&s[i..i + len]));
+                i += len;
+                prose = i;
             }
+            None => i += first.len_utf8(),
         }
     }
     prose_run(&s[prose..], out);
@@ -174,49 +351,73 @@ fn timestamp(s: &str) -> Option<usize> {
     (digits > 0).then_some(3 + digits + end)
 }
 
-/// The length of a piece to keep that starts at byte `i`.
-fn kept_at(s: &str, i: usize) -> Option<usize> {
-    let rest = &s[i..];
-    let b = rest.as_bytes()[0];
-    if rest.chars().next().is_some_and(emoji) {
-        return Some(rest.find(|c: char| !emoji(c)).unwrap_or(rest.len()));
-    }
-    if b == b'`' {
-        let ticks = rest.bytes().take_while(|&c| c == b'`').count();
-        let close = &rest[..ticks];
-        return rest[ticks..].find(close).map(|at| at + 2 * ticks);
-    }
-    if b == b'<'
-        && let Some(len) = timestamp(rest)
-    {
-        return Some(len);
-    }
-    if (i == 0 || !s[..i].chars().next_back().is_some_and(markless))
-        && let Some(len) = emoticon(rest)
-    {
-        return Some(len);
-    }
-    if b == b':' {
-        let name = rest[1..].bytes().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'+')).count();
-        if name > 0 && rest.as_bytes().get(name + 1) == Some(&b':') {
-            return Some(name + 2);
-        }
+/// A `<https://…>` or `<mailto:…>` link.
+fn autolink(s: &str) -> Option<usize> {
+    let body = s.strip_prefix('<')?;
+    let end = body.find(['>', '<', ' '])?;
+    let inner = &body[..end];
+    (body.as_bytes()[end] == b'>' && (inner.contains("://") || inner.starts_with("mailto:"))).then_some(end + 2)
+}
+
+/// An HTML or formatting tag (`<gradient #f00 #00f>`, `</details>`): its length, name and
+/// whether it closes.
+fn tag(s: &str) -> Option<(usize, &str, bool)> {
+    let body = s.strip_prefix('<')?;
+    let closing = body.starts_with('/');
+    let body = &body[closing as usize..];
+    if !body.starts_with(|c: char| c.is_ascii_alphabetic()) {
         return None;
     }
+    let name = body.find(|c: char| !c.is_ascii_alphanumeric() && c != '-').unwrap_or(body.len());
+    if !body[name..].starts_with([' ', '/', '>']) {
+        return None;
+    }
+    let end = name + body[name..].find(['>', '<'])?;
+    (body.as_bytes()[end] == b'>').then(|| (end + 2 + closing as usize, &body[..name], closing))
+}
+
+/// `[text](url)`: the length of its opening, where `](` starts, and where it ends.
+fn masked_link(s: &str) -> Option<(usize, usize, usize)> {
+    let open = if s.starts_with("![") { 2 } else if s.starts_with('[') { 1 } else { return None };
+    let at = open + s[open..].find(['[', ']'])?;
+    if at == open || !s[at..].starts_with("](") {
+        return None;
+    }
+    let target = &s.as_bytes()[at + 2..];
+    let end = at + 2 + target.iter().take(2048).position(|&c| c == b')')?;
+    (!s[at + 2..end].contains(char::is_whitespace)).then_some((open, at, end + 1))
+}
+
+/// `:name:` or a pack's `:name~2:`. Not the middle of a clock time.
+fn shortcode(s: &str, i: usize) -> Option<usize> {
+    let rest = &s.as_bytes()[i + 1..];
+    let name = rest.iter().take_while(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'+' | b'~')).count();
+    if name == 0 || rest.get(name) != Some(&b':') {
+        return None;
+    }
+    let clock = rest[..name].iter().all(u8::is_ascii_digit) && s[..i].ends_with(|c: char| c.is_ascii_digit());
+    (!clock).then_some(name + 2)
+}
+
+/// A link, mention, hashtag or Nostr reference starting at byte `i`.
+fn address(s: &str, i: usize) -> Option<usize> {
     if !word_start(s, i) {
         return None;
     }
+    let rest = &s[i..];
     let lower = |p: &str| rest.as_bytes().get(..p.len()).is_some_and(|h| h.eq_ignore_ascii_case(p.as_bytes()));
+    let named = |sigil: char| rest.strip_prefix(sigil).is_some_and(|r| r.starts_with(char::is_alphanumeric));
     let token = ["https://", "http://", "www.", "nostr:", "npub1", "nprofile1", "note1", "nevent1", "naddr1", "lnbc", "bitcoin:"]
         .iter()
         .any(|p| lower(p))
-        || (b == b'@' && rest.len() > 1);
+        || named('@')
+        || named('#');
     if !token {
         return None;
     }
-    let mut end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+    let mut end = rest.find(|c: char| c.is_whitespace() || matches!(c, '<' | '>' | '*' | '|')).unwrap_or(rest.len());
     // Trailing punctuation belongs to the sentence, not the link.
-    while end > 0 && rest[..end].ends_with(['.', ',', '!', '?', ':', ';', ')', ']', '"', '\'']) {
+    while end > 0 && rest[..end].ends_with(['.', ',', '!', '?', ':', ';', ')', ']', '"', '\'', '_', '~']) {
         end -= 1;
     }
     (end > 0).then_some(end)
@@ -228,9 +429,7 @@ mod tests {
     use Piece::*;
 
     fn joined(p: &[Piece]) -> String {
-        p.iter().map(|p| match p {
-            Keep(s) | Prose(s) => *s,
-        }).collect()
+        p.iter().map(|p| p.text()).collect()
     }
 
     #[test]
@@ -270,5 +469,40 @@ mod tests {
         let p = split("Wir gehen 🎄 auf den Markt 👍🏽!");
         let prose: Vec<_> = p.iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect();
         assert_eq!(prose, ["Wir gehen", "auf den Markt"]);
+    }
+
+    #[test]
+    fn markup_and_custom_emoji_are_never_prose() {
+        fn prose(t: &str) -> Vec<&str> {
+            split(t).iter().filter_map(|p| if let Prose(s) = p { Some(*s) } else { None }).collect()
+        }
+        for (t, want) in [
+            ("<gradient #7cff86 #c2ff00>Merry Christmas!</gradient>", vec!["Merry Christmas!"]),
+            ("<color red>a <rainbow>b</rainbow></color>", vec!["a", "b"]),
+            ("<gradient #fff #000>:love:</gradient>", vec![]),
+            ("**:love:** and :love~2: ||:love:||", vec!["and"]),
+            ("=:love: *:wave:* ^:a:", vec![]),
+            ("**bold** and *it* _so_ __u__ ~~no~~ ||hidden||", vec!["bold", "and", "it", "so", "u", "no", "hidden"]),
+            ("see [the docs](https://example.com/aaaa) now", vec!["see", "the docs", "now"]),
+            ("<details><summary>More</summary>Text</details>", vec!["More", "Text"]),
+            ("-# small print", vec!["small print"]),
+            ("hi @everyone in #general <https://a.example>", vec!["hi", "in"]),
+        ] {
+            assert_eq!(joined(&split(t)), t);
+            assert_eq!(prose(t), want, "{t}");
+        }
+        assert_eq!(prose("2 * 3 * 4 snake_case_name"), ["2 * 3 * 4 snake_case_name"]);
+        assert_eq!(prose("jajaja ¯\\_(ツ)_/¯ ¯\\_(ツ)_/¯"), ["jajaja"]);
+    }
+
+    #[test]
+    fn formatting_is_paired() {
+        let p = split("**a <color red>b</color>** </i> <br>");
+        let ends: Vec<_> = p.iter().filter_map(|p| match p {
+            Open(s, _) => Some(("open", *s)),
+            Close(s, _) => Some(("close", *s)),
+            _ => None,
+        }).collect();
+        assert_eq!(ends, [("open", "**"), ("open", "<color red>"), ("close", "</color>"), ("close", "**")]);
     }
 }
