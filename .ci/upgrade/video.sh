@@ -16,7 +16,8 @@ launch; sleep 20; adb shell am force-stop $pkg
 uid=$(adb shell stat -c %u $data | tr -d '\r')
 tar -xzf "$here/fixture.tar.gz" -C fx
 adb push fx/. "$data/" >/dev/null
-adb shell "chown -R $uid:$uid $data && restorecon -R $data"
+label=$(adb shell ls -Zd $data | cut -d" " -f1 | tr -d '\r')
+adb shell "chown -R $uid:$uid $data && chcon -R $label $data"
 adb push clip.mp4 /sdcard/Movies/clip.mp4
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/clip.mp4
 sleep 5

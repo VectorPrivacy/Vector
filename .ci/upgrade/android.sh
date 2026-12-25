@@ -36,7 +36,8 @@ adb shell ls -R /data/data/$pkg | head -40
 uid=$(adb shell stat -c %u /data/data/$pkg | tr -d '\r')
 mkdir -p fx && tar -xzf "$here/fixture.tar.gz" -C fx
 adb push fx/. "$data/"
-adb shell "chown -R $uid:$uid /data/data/$pkg && restorecon -R /data/data/$pkg"
+label=$(adb shell ls -Zd /data/data/$pkg | cut -d" " -f1 | tr -d '\r')
+adb shell "chown -R $uid:$uid /data/data/$pkg && chcon -R $label /data/data/$pkg"
 pull() { rm -rf "pulled-$1" && adb pull "$data" "pulled-$1" >/dev/null && python3 "$here/lib.py" state "pulled-$1" "$2"; }
 pull a 'v0.5.2 data'
 
@@ -82,7 +83,8 @@ adb install -g p7.apk
 launch; sleep 20; adb shell am force-stop $pkg
 uid=$(adb shell stat -c %u /data/data/$pkg | tr -d '\r')
 adb push fx/. "$data/" >/dev/null
-adb shell "chown -R $uid:$uid /data/data/$pkg && restorecon -R /data/data/$pkg"
+label=$(adb shell ls -Zd /data/data/$pkg | cut -d" " -f1 | tr -d '\r')
+adb shell "chown -R $uid:$uid /data/data/$pkg && chcon -R $label /data/data/$pkg"
 run() { adb logcat -c; launch; sleep 45; shot "$1"; echo "RUNNING[$2] pid=$(adb shell pidof $pkg | tr -d '\r')"; adb logcat -d > "out/$1.logcat"; adb shell am force-stop $pkg; pull "$1" "$2"; }
 run p7-1 '0.6.0-7 data'
 adb install -r -g new.apk
