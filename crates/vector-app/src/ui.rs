@@ -229,6 +229,9 @@ pub struct VectorApp {
     /// A phone's overlay over the Mini App it is open for.
     #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
     mobile_overlay: Option<(String, Entity<crate::overlay::Overlay>)>,
+    /// A phone's overlay closed with a draft in it, kept for its game's next opening.
+    #[cfg_attr(not(any(target_os = "android", target_family = "wasm", test)), allow(dead_code))]
+    resting_overlay: Option<overlay_ops::Resting>,
     /// The Mini App sleeping behind Vector on a phone, on the Now Playing Bar.
     parked: Option<overlay_ops::Parked>,
     /// The attachment panel's Mini Apps view, while it shows.
@@ -1456,6 +1459,7 @@ impl VectorApp {
             attach_turn: Default::default(),
             attach_mini: Default::default(),
             mobile_overlay: None,
+            resting_overlay: None,
             parked: None,
             mini: None,
             nexus: None,
@@ -4873,6 +4877,10 @@ impl VectorApp {
                 }
             }
             "miniapp_games" => {
+                #[cfg(any(target_os = "android", target_family = "wasm"))]
+                if self.resting_overlay.as_ref().is_some_and(|r| !r.game_runs()) {
+                    self.resting_overlay = None;
+                }
                 if self.game_prompt.is_some() && self.invitable_games().is_empty() && self.steam_invitable().is_none() {
                     self.game_prompt = None;
                 }

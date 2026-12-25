@@ -700,6 +700,14 @@ impl Overlay {
                     lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
                 }
                 o.stop_inline(cx);
+                // One on its way out may be sending still.
+                for s in o.compose.staged.drain(..).filter(|s| s.live()) {
+                    let path = s.preview.update(cx, |p, _| {
+                        p.discard();
+                        p.path().to_path_buf()
+                    });
+                    crate::backend::archive::forget(&path);
+                }
             }));
         }
         let me = cx.entity().downgrade();
@@ -844,7 +852,9 @@ impl Overlay {
         if open {
             // The shortcut a message notice offers opens straight onto its chat.
             let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
-            if let Some(chat) = fresh {
+            // Files waiting in another chat stay with it: the notice stays too, to tap.
+            let elsewhere = fresh.clone().filter(|c| self.has_files() && self.chat.as_ref() != Some(c));
+            if let Some(chat) = fresh.filter(|_| elsewhere.is_none()) {
                 self.tab = Tab::Chats;
                 self.chat = Some(chat);
                 self.replying = None;
@@ -856,7 +866,7 @@ impl Overlay {
                 self.space = space;
                 self.chat = Some(chat);
             }
-            self.toasts.clear();
+            self.toasts.retain(|t| elsewhere.is_some() && t.chat == elsewhere);
             window.focus(&self.focus, cx);
         }
         // A host may hide the window as it shuts, and a hidden window renders nothing.
@@ -903,6 +913,9 @@ impl Overlay {
         // Still closing: nothing left to do, and the press must not reach what's behind.
         if !self.open {
             return;
+        }
+        if let Some(card) = self.compose.preview.clone() {
+            return card.update(cx, |p, cx| p.back(window, cx));
         }
         let topmost = self.trimming.is_some()
             || self.viewing.is_some()

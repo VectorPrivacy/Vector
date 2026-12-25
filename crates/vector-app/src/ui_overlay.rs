@@ -1405,15 +1405,23 @@ impl VectorApp {
                 crate::miniapp::overlay_closed(&label);
                 return;
             };
-            let overlay = cx.new(|cx| Overlay::new(game, cx));
-            overlay.update(cx, |o, _| o.set_host(Rc::new(PhoneHost { label: label.clone() })));
+            let overlay = me.update(cx, |a, _| a.woken_overlay(&label)).unwrap_or_else(|| cx.new(|cx| Overlay::new(game.clone(), cx)));
+            overlay.update(cx, |o, _| {
+                o.game = game;
+                o.set_host(Rc::new(PhoneHost { label: label.clone() }));
+            });
             me.update(cx, |a, cx| {
                 a.mobile_overlay = Some((label.clone(), overlay.clone()));
                 cx.notify();
             });
             let notice = NOTICE.with(|n| n.borrow_mut().take()).filter(|(l, t)| *l == label && t.at.elapsed() < crate::overlay::TOAST_FOR * 2);
             if let Some((_, toast)) = notice {
-                overlay.update(cx, |o, cx| o.push_toast(toast, cx));
+                overlay.update(cx, |o, cx| {
+                    // An overlay kept with its draft heard the notice itself.
+                    if !o.toasts.iter().any(|t| t.key == toast.key) {
+                        o.push_toast(toast, cx);
+                    }
+                });
             }
             overlay.update(cx, |o, cx| o.set_open(true, window, cx));
             crate::overlay::host::changed();
@@ -1425,7 +1433,7 @@ impl VectorApp {
     /// The overlay finished closing: its view goes.
     fn mobile_overlay_shut(&mut self, label: &str, cx: &mut Context<Self>) {
         if self.mobile_overlay.as_ref().is_some_and(|(l, o)| l == label && !o.read(cx).is_open()) {
-            self.mobile_overlay = None;
+            self.rest_overlay(cx);
             cx.notify();
             crate::overlay::host::changed();
         }
@@ -1453,6 +1461,35 @@ impl VectorApp {
             .with_priority(13)
             .into_any_element(),
         )
+    }
+}
+
+/// A closed overlay and the account it drew: only that one gets its draft back.
+pub(super) struct Resting {
+    label: String,
+    overlay: gpui::Entity<Overlay>,
+    session: u64,
+}
+
+impl Resting {
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
+    pub fn game_runs(&self) -> bool {
+        crate::miniapp::presence::overlays().iter().any(|g| g.label == self.label)
+    }
+}
+
+#[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+impl VectorApp {
+    /// The closed overlay goes, unless a draft waits in it.
+    fn rest_overlay(&mut self, cx: &App) {
+        let session = vector_core::db::current_session_id();
+        self.resting_overlay = self.mobile_overlay.take().filter(|(_, o)| o.read(cx).has_draft(cx)).map(|(label, overlay)| Resting { label, overlay, session });
+    }
+
+    /// The overlay last closed over game `label` with a draft in it.
+    fn woken_overlay(&mut self, label: &str) -> Option<gpui::Entity<Overlay>> {
+        let r = self.resting_overlay.take()?;
+        (r.label == label && r.session == vector_core::db::current_session_id()).then_some(r.overlay)
     }
 }
 
@@ -1705,8 +1742,52 @@ mod tests {
         let _ = std::fs::remove_file(shot);
     }
 
+    #[gpui::test]
+    fn a_phones_attachment_takes_back_first_and_outlives_the_overlay_closing(cx: &mut gpui::TestAppContext) {
+        let _app = hooks();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats[0].id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        crate::overlay::set_app(app.downgrade());
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        let file = std::env::temp_dir().join(format!("vector-attach-{}.png", std::process::id()));
+        image::RgbaImage::from_pixel(40, 40, image::Rgba([1, 2, 3, 255])).save(&file).unwrap();
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.chat = Some(chat);
+            o.set_open(true, window, cx);
+            assert!(!o.has_draft(cx));
+            o.stage_file(file.clone(), window, cx);
+            let id = o.compose.staged[0].id;
+            o.open_staged(id, window, cx);
+        });
+        cx.run_until_parked();
+        overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
+        cx.run_until_parked();
+        assert!(overlay.read_with(&cx, |o, _| o.is_open() && o.compose.preview.is_none() && o.compose.staged.len() == 1));
+        overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
+        cx.run_until_parked();
+        assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
+
+        app.update(&mut cx, |a, cx| {
+            a.mobile_overlay = Some(("game".into(), overlay.clone()));
+            a.rest_overlay(cx);
+            assert!(a.mobile_overlay.is_none());
+            assert_eq!(a.woken_overlay("game"), Some(overlay.clone()));
+            a.mobile_overlay = Some(("game".into(), overlay.clone()));
+            a.rest_overlay(cx);
+            assert!(a.woken_overlay("another").is_none());
+        });
+        let _ = std::fs::remove_file(file);
+    }
+
     #[test]
     fn a_senders_picture_reaches_the_edge_tab_in_any_format() {
+        jxl_oxide::integration::register_image_decoding_hook();
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(400, 400, image::Rgba([255, 128, 0, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
         let face = crate::miniapp::Face::of(png.get_ref()).unwrap();

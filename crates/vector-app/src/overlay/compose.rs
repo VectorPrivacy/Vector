@@ -254,6 +254,15 @@ impl Overlay {
     }
 
     /// Back's steps inside the composer: its form, its lists, then a selection.
+    /// Files wait in the composer, or words do: closing a phone's overlay keeps them.
+    pub(crate) fn has_draft(&self, cx: &gpui::App) -> bool {
+        self.has_files() || !self.composer.read(cx).text().trim().is_empty()
+    }
+
+    pub(super) fn has_files(&self) -> bool {
+        self.compose.staged.iter().any(|s| s.live())
+    }
+
     pub(super) fn back_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.compose.form.is_some() {
             self.exit_command_form(false, window, cx);
@@ -551,7 +560,7 @@ impl Overlay {
         self.stage_file(path, window, cx);
     }
 
-    pub(super) fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(chat), Some(a)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) else { return };
         let (media, live) = a.read(cx).overlay_media();
         let preview = cx.new(|cx| {
@@ -640,7 +649,7 @@ impl Overlay {
         });
     }
 
-    pub(super) fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_staged_face(id, cx);
         let Some(s) = self.compose.staged.iter().find(|s| s.id == id && s.live()) else { return };
         let preview = s.preview.clone();

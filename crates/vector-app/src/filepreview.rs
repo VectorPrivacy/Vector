@@ -893,6 +893,20 @@ impl FilePreview {
         cx.notify();
     }
 
+    /// Back on a phone: the innermost layer closes, this card last.
+    pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        } else if let Some(editor) = self.trim.clone() {
+            editor.update(cx, |e, cx| e.close(cx));
+        } else if self.rename.is_some() {
+            self.end_rename(false, window, cx);
+        } else {
+            self.close(cx);
+        }
+    }
+
     fn close(&mut self, cx: &mut Context<Self>) {
         if self.staged {
             return self.done(cx);
