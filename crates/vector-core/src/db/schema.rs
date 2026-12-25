@@ -2051,7 +2051,10 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
     })?;
 
     // Ids and sealed text as bytes rather than hex: half the room in rows and indexes.
-    run_atomic_migration(conn, 138, "Pack ids and sealed text", |tx| super::pack::pack_tables(tx))?;
+    run_atomic_migration(conn, 138, "Pack ids and sealed text", |tx| {
+        super::pack::pack_tables(tx)?;
+        super::compact::owe_rebuild(tx)
+    })?;
 
     // Each of these repeats a UNIQUE or primary key's own index, or serves no query.
     run_atomic_migration(conn, 139, "Drop duplicate indexes", |tx| {

@@ -143,9 +143,21 @@ const RECLAIM_BYTES: i64 = 8 << 20;
 /// When a rebuild last failed (a full disk, most likely), and how long the next one waits.
 const VACUUM_FAILED_KEY: &str = "vacuum_failed_at";
 const RETRY_SECS: i64 = 3 * 24 * 60 * 60;
+/// Set while pages are known to stand part empty, which no count of empty ones shows.
+const REBUILD_OWED_KEY: &str = "rebuild_owed";
 
-/// Rebuild the file without its empty pages once they are a quarter of it. Never needed to go on:
-/// SQLite reuses them, so any failure waits for a later login.
+/// Have the next unlock rebuild the file: the rows in it have shrunk where they stand.
+pub(super) fn owe_rebuild(conn: &rusqlite::Connection) -> Result<(), String> {
+    conn.execute(
+        "INSERT OR REPLACE INTO settings (key, value) SELECT ?1, '1' FROM pragma_page_count, pragma_page_size WHERE page_count * page_size >= ?2",
+        rusqlite::params![REBUILD_OWED_KEY, RECLAIM_BYTES],
+    )
+    .map(|_| ())
+    .map_err(|e| format!("reclaim: {e}"))
+}
+
+/// Rebuild the file without its empty space, once owed or once empty pages are a quarter of it.
+/// Never needed to go on: SQLite reuses them, so any failure waits for a later login.
 fn reclaim() -> Result<(), String> {
     // The web's file is mirrored elsewhere, whole or by page: it reuses its pages instead.
     if cfg!(target_arch = "wasm32") {
@@ -154,7 +166,9 @@ fn reclaim() -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     let number = |pragma: &str| conn.query_row(&format!("PRAGMA {pragma}"), [], |r| r.get::<_, i64>(0)).map_err(|e| format!("reclaim: {e}"));
     let (pages, empty, size) = (number("page_count")?, number("freelist_count")?, number("page_size")?);
-    if empty * 4 < pages || empty * size < RECLAIM_BYTES {
+    let owed = conn.query_row("SELECT EXISTS(SELECT 1 FROM settings WHERE key = ?1)", [REBUILD_OWED_KEY], |r| r.get::<_, bool>(0)).unwrap_or(false);
+    let settled = || conn.execute("DELETE FROM settings WHERE key = ?1", [REBUILD_OWED_KEY]).map(|_| ()).map_err(|e| format!("reclaim: {e}"));
+    if !owed && (empty * 4 < pages || empty * size < RECLAIM_BYTES) {
         return Ok(());
     }
     let now = crate::clock::now_secs() as i64;
@@ -166,22 +180,32 @@ fn reclaim() -> Result<(), String> {
     if now - failed_at < RETRY_SECS {
         return Ok(());
     }
-    // The rebuilt copy, then the same pages again through the write-ahead log.
-    let need = ((pages - empty) * size) as u64 * 2;
-    let room = conn.path().is_none_or(|p| crate::diskspace::ensure_room(std::path::Path::new(p), need + (64 << 20)).is_ok());
-    if !room {
+    if !can_vacuum(&conn, (pages - empty) * size) {
         return Ok(());
     }
     if let Err(e) = vacuum(&conn) {
         let _ = conn.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)", rusqlite::params![VACUUM_FAILED_KEY, now.to_string()]);
         return Err(e);
     }
-    crate::log_info!("[db] handed back {} MB", empty * size >> 20);
-    Ok(())
+    crate::log_info!("[db] rebuilt: {} MB to {} MB", pages * size >> 20, number("page_count")? * size >> 20);
+    settled()
 }
 
-/// `VACUUM`, its copy of the database built in a file beside it: in memory it would hold the
-/// whole of it in RAM, and Android has no temporary folder SQLite can find.
+/// The most of a database rebuilt on Android, where SQLite is built to keep temporary files,
+/// `VACUUM`'s copy of the whole among them, in memory.
+const ANDROID_REBUILD_BYTES: i64 = 96 << 20;
+
+/// Whether this device has the room to rebuild `bytes` of database.
+fn can_vacuum(conn: &rusqlite::Connection, bytes: i64) -> bool {
+    if cfg!(target_os = "android") && bytes > ANDROID_REBUILD_BYTES {
+        return false;
+    }
+    // The rebuilt copy, then the same pages again through the write-ahead log.
+    let need = bytes as u64 * 2 + (64 << 20);
+    conn.path().is_none_or(|p| crate::diskspace::ensure_room(std::path::Path::new(p), need).is_ok())
+}
+
+/// `VACUUM`, its copy of the database built in a file beside it, not in RAM.
 pub(crate) fn vacuum(conn: &rusqlite::Connection) -> Result<(), String> {
     let beside = conn.path().and_then(|p| std::path::Path::new(p).parent()).map(|p| p.to_string_lossy().replace('\'', "''")).unwrap_or_default();
     // Process-wide, and only this connection keeps temporary files.
@@ -292,6 +316,19 @@ mod tests {
         assert_eq!(pages(), full);
         reclaim().unwrap();
         assert!(pages() * 4 < full);
+        let owed = || crate::db::get_sql_setting(REBUILD_OWED_KEY.into()).unwrap().is_some();
+        owe_rebuild(&crate::db::get_write_connection_guard_static().unwrap()).unwrap();
+        assert!(!owed(), "too small to be worth rebuilding");
+        crate::db::get_write_connection_guard_static().unwrap().execute_batch(
+            "CREATE TABLE filler (b BLOB); WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 30000) \
+             INSERT INTO filler SELECT randomblob(900) FROM n; UPDATE filler SET b = substr(b, 1, 500);",
+        ).unwrap();
+        let loose = pages();
+        reclaim().unwrap();
+        assert_eq!(pages(), loose, "part-empty pages alone are not noticed");
+        owe_rebuild(&crate::db::get_write_connection_guard_static().unwrap()).unwrap();
+        reclaim().unwrap();
+        assert!(pages() * 4 < loose * 3 && !owed());
         let conn = crate::db::get_write_connection_guard_static().unwrap();
         assert_eq!(conn.query_row("PRAGMA temp_store", [], |r| r.get::<_, i64>(0)).unwrap(), 2, "small sorts stay in memory");
     }

@@ -5,7 +5,7 @@
 //! Packing is one to one: any text that is whole lowercase hex of [`MIN_HEX`] digits or more is
 //! packed, whatever it means, and a BLOB in a `TEXT` column is always such text.
 
-use crate::simd::hex::{bytes_to_hex_string, hex_string_to_bytes_checked};
+use crate::simd::hex::{bytes_to_hex_string, hex_string_to_bytes_checked, hex_to_bytes_32_checked};
 use rusqlite::functions::FunctionFlags;
 use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSqlOutput, Value, ValueRef};
 
@@ -31,10 +31,30 @@ pub(crate) fn is_packed(table: &str, col: &str) -> bool {
 
 /// The bytes `text` packs to, or `None` for text kept as it is.
 pub(crate) fn pack_text(text: &[u8]) -> Option<Vec<u8>> {
-    if text.len() < MIN_HEX || !text.len().is_multiple_of(2) || !text.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+    if text.len() < MIN_HEX || !text.len().is_multiple_of(2) || !no_capitals(text) {
         return None;
     }
     hex_string_to_bytes_checked(std::str::from_utf8(text).ok()?)
+}
+
+/// Whether hex digits are all lowercase: a capital letter alone lacks this bit.
+fn no_capitals(text: &[u8]) -> bool {
+    text.iter().fold(0xff, |all, b| all & b) & 0x20 != 0
+}
+
+/// What `pack` gives SQLite. An id, which is most of them, never touches the heap.
+enum Out {
+    Id([u8; 32]),
+    Any(Value),
+}
+
+impl rusqlite::ToSql for Out {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(match self {
+            Out::Id(id) => ToSqlOutput::Borrowed(ValueRef::Blob(id)),
+            Out::Any(value) => ToSqlOutput::Borrowed(value.into()),
+        })
+    }
 }
 
 /// `value` as a packed column stores it.
@@ -72,11 +92,15 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     conn.create_scalar_function("pack", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
         if let ValueRef::Text(t) = raw {
-            if let Some(bytes) = pack_text(t) {
-                return Ok(ToSqlOutput::Owned(Value::Blob(bytes)));
+            if t.len() == 64 && no_capitals(t) {
+                if let Some(id) = std::str::from_utf8(t).ok().and_then(hex_to_bytes_32_checked) {
+                    return Ok(Out::Id(id));
+                }
+            } else if let Some(bytes) = pack_text(t) {
+                return Ok(Out::Any(Value::Blob(bytes)));
             }
         }
-        Ok(ToSqlOutput::Owned(raw.into()))
+        Ok(Out::Any(raw.into()))
     })?;
     conn.create_scalar_function("unpack", 1, flags, |ctx| {
         let raw = ctx.get_raw(0);
