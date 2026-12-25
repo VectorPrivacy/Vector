@@ -27,6 +27,8 @@ pub enum Act {
     /// An unread DM from the rail.
     Dm(String),
     Channel(String),
+    /// A press landed on a channel, which it may be about to open.
+    Pressed(String),
     /// A voice channel's chat, without joining its call.
     ChannelChat(String),
     /// A Category or member section folded or unfolded.
@@ -391,6 +393,10 @@ pub(crate) fn channel_row(
         .when(open, |d| d.bg(white_a(0.09)))
         .when(!open, |d| {
             d.hover(|d| d.bg(white_a(0.045)).text_color(c(0xffffff)))
+        })
+        .on_press({
+            let (on, id) = (on.clone(), id.clone());
+            move |w, cx| on(Act::Pressed(id.clone()), w, cx)
         })
         .on_click(click(on, move || Act::Channel(id.clone())))
         .on_mouse_down(gpui::MouseButton::Right, {

@@ -43,6 +43,17 @@ pub(crate) const RAIL_SLIM_W: f32 = 73.;
 const RAIL_AUTO_COLLAPSE_W: f32 = 1080.;
 /// How long opening a page may wait for what it shows from disk: its first frame shows whole.
 const OPEN_HOLD: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// A chat's page as read: its messages, newest first, and the pictures its link cards show.
+type Page = (Result<Vec<Message>, String>, Vec<(String, Option<crate::media::Picture>)>);
+
+/// A page read while the press that may open its chat was still down.
+struct PageAhead {
+    id: SharedString,
+    rx: futures::channel::oneshot::Receiver<Page>,
+    /// [`VectorApp::heard`] when it was asked for: anything heard since may have changed it.
+    heard: u64,
+}
 /// Backend events redraw only what they changed; `VECTOR_QUIET_EVENTS=0` redraws the window for each.
 static QUIET_REFRESH: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("VECTOR_QUIET_EVENTS").as_deref() != Ok("0"));
 /// The longest the login screen waits for the account's first read before fading out.
@@ -189,6 +200,10 @@ pub struct VectorApp {
     emoji_picker: Entity<crate::picker::EmojiPicker>,
     /// The emoji picker is showing (for `picker`'s message, else the composer).
     picker_open: bool,
+    page_ahead: Option<PageAhead>,
+    page_ahead_task: Option<gpui::Task<()>>,
+    /// Counts events that change messages.
+    heard: u64,
     /// The picker serves the status dialog's field.
     picker_status: bool,
     picker_closed: web_time::Instant,
@@ -1418,6 +1433,9 @@ impl VectorApp {
             pack_import: None,
             emoji_picker,
             picker_open: false,
+            page_ahead: None,
+            page_ahead_task: None,
+            heard: 0,
             picker_status: false,
             picker_closed: web_time::Instant::now(),
             picker_in: web_time::Instant::now(),
@@ -4184,6 +4202,9 @@ impl VectorApp {
             UiEvent::Core(name, _) => name.clone(),
             UiEvent::Booted(_) => "booted".to_string(),
         });
+        if matches!(&ev, UiEvent::Core(name, _) if name.starts_with("message_") || name.starts_with("attachment_") || name == "channel_purged") {
+            self.heard += 1;
+        }
         match ev {
             UiEvent::Booted(boot) => {
                 if let Some(state) = backend::calls::status() {
@@ -5769,46 +5790,83 @@ impl VectorApp {
         // History beyond the boot's last message comes from the database.
         let chat_id = id.to_string();
         messaging::set_active_chat(Some(chat_id.clone()));
-        let ready = self.media.borrow().linked_ready();
         // A Forum is read post by post, never by opening it.
         let posts = self.forum_mode().is_some();
-        let rx = backend::run(async move {
-            let views = messaging::message_views(chat_id.clone(), 200, 0).await;
-            // Newest first: the page's newest message from someone else.
-            let theirs = views.as_ref().ok().and_then(|v| v.iter().find(|m| !m.mine)).map(|m| m.id.clone());
-            let (_, pics) = futures::join!(
-                async {
-                    if !posts {
-                        messaging::mark_as_read(chat_id, theirs).await;
-                    }
-                },
-                async {
-                    match &views {
-                        Ok(v) => crate::media::held_linked(v, &ready).await,
-                        Err(_) => Vec::new(),
-                    }
-                }
-            );
-            (views, pics)
-        });
-        let mut rx = rx;
-        if let Some(res) = kit::recv_until(&mut rx, web_time::Instant::now() + OPEN_HOLD) {
-            return self.history_landed(id, Ok(res), cx);
+        self.page_ahead_task = None;
+        let ahead = self.page_ahead.take().filter(|a| a.id == id && a.heard == self.heard);
+        let (mut rx, early) = match ahead {
+            Some(a) => (a.rx, true),
+            None => (self.read_page(&id), false),
+        };
+        let asked = web_time::Instant::now();
+        if let Some(res) = kit::recv_until(&mut rx, asked + OPEN_HOLD) {
+            // i18n-exempt: log format
+            #[cfg(not(target_family = "wasm"))]
+            crate::applog::crumb(format_args!("chat page: waited {} ms{}", asked.elapsed().as_millis(), if early { ", read ahead" } else { "" }));
+            return self.history_landed(id, posts, Ok(res), cx);
         }
+        let _ = early;
         cx.spawn(async move |this, cx| {
             let res = rx.await;
-            this.update(cx, |this, cx| this.history_landed(id, res, cx)).ok();
+            this.update(cx, |this, cx| this.history_landed(id, posts, res, cx)).ok();
         })
         .detach();
+    }
+
+    /// Chat `id`'s newest page, with the pictures its link cards show.
+    fn read_page(&self, id: &SharedString) -> futures::channel::oneshot::Receiver<Page> {
+        let (id, ready) = (id.to_string(), self.media.borrow().linked_ready());
+        backend::run(async move {
+            let views = messaging::message_views(id, 200, 0).await;
+            let pics = match &views {
+                Ok(v) => crate::media::held_linked(v, &ready).await,
+                Err(_) => Vec::new(),
+            };
+            (views, pics)
+        })
+    }
+
+    /// Reads chat `id`'s page while the press that may open it is still down.
+    pub(crate) fn chat_pressed(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        /// A finger that is about to scroll has mostly moved by now.
+        const SETTLE: std::time::Duration = std::time::Duration::from_millis(30);
+        const KEPT: std::time::Duration = std::time::Duration::from_secs(1);
+        if !self.live || self.open.as_ref() == Some(&id) || self.page_ahead.as_ref().is_some_and(|a| a.id == id && a.heard == self.heard) {
+            return;
+        }
+        let finger = window.touch_may_tap();
+        self.page_ahead_task = Some(cx.spawn_in(window, async move |this, cx| {
+            if finger {
+                cx.background_executor().timer(SETTLE).await;
+            }
+            let read = this.update_in(cx, |this, window, _| {
+                if finger && !window.touch_may_tap() {
+                    return false;
+                }
+                let rx = this.read_page(&id);
+                this.page_ahead = Some(PageAhead { id, rx, heard: this.heard });
+                true
+            });
+            if matches!(read, Ok(true)) {
+                cx.background_executor().timer(KEPT).await;
+                this.update(cx, |this, _| this.page_ahead = None).ok();
+            }
+        }));
     }
 
     fn history_landed(
         &mut self,
         id: SharedString,
-        res: Result<(Result<Vec<Message>, String>, Vec<(String, Option<crate::media::Picture>)>), futures::channel::oneshot::Canceled>,
+        posts: bool,
+        res: Result<Page, futures::channel::oneshot::Canceled>,
         cx: &mut Context<Self>,
     ) {
         let this = self;
+        if !posts {
+            // Newest first: the page's newest message from someone else.
+            let theirs = res.as_ref().ok().and_then(|(v, _)| v.as_ref().ok()).and_then(|v| v.iter().find(|m| !m.mine)).map(|m| m.id.clone());
+            drop(backend::run(messaging::mark_as_read(id.to_string(), theirs)));
+        }
         if this.open.as_ref() != Some(&id) {
             return;
         }
@@ -11482,6 +11540,14 @@ fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, s
         .into_any_element()
 }
 
+/// What a chat's row does as a press lands on it.
+fn pressed(view: &gpui::WeakEntity<VectorApp>, id: &SharedString) -> impl Fn(&mut Window, &mut gpui::App) + 'static {
+    let (view, id) = (view.clone(), id.clone());
+    move |window, cx| {
+        view.update(cx, |app, cx| app.chat_pressed(id.clone(), window, cx)).ok();
+    }
+}
+
 /// One row of the wide chat list, with its taps and, pinned, its drag.
 fn wide_chat_row(store: &Store, chat: &SerializableChat, open: Option<&str>, archived: bool, view: &gpui::WeakEntity<VectorApp>, pin_keys: &Rc<Vec<String>>) -> AnyElement {
     let active = open == Some(chat.id.as_str());
@@ -11489,6 +11555,7 @@ fn wide_chat_row(store: &Store, chat: &SerializableChat, open: Option<&str>, arc
     let (open_view, menu_view, menu_id) = (view.clone(), view.clone(), chat.id.clone());
     let pinned = store.pin_rank(&chat.id).is_some();
     let mut row = chat_row(store, chat, active, pinned)
+        .on_press(pressed(view, &id))
         .on_click(move |_, window, cx| {
             let id = id.clone();
             open_view
@@ -15505,6 +15572,10 @@ impl VectorApp {
                 self.open_channel(id, window, cx)
             }
             Act::ChannelChat(id) => self.open_channel(id, window, cx),
+            Act::Pressed(id) => {
+                self.chat_pressed(id.into(), window, cx);
+                return;
+            }
             Act::Fold(key) => {
                 if let Some(v) = self.community.as_mut() {
                     let closing = !v.folded.remove(&key);

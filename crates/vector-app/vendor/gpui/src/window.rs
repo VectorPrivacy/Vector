@@ -9242,6 +9242,11 @@ impl Window {
         self.touch_scroll_moved = Some(bounds);
     }
 
+    /// Whether a finger is down that has not moved: it may still turn out to tap.
+    pub fn touch_may_tap(&self) -> bool {
+        self.touch_gestures.pending_long_press().is_some()
+    }
+
     /// Whether recognized touch pans may use the platform's predicted touch
     /// positions ([`TouchEvent::predicted_position`]) to compensate for input
     /// latency. Defaults to true.

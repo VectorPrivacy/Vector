@@ -1900,6 +1900,7 @@ fn slim_list_row(item: &Item, store: &Store, view: &gpui::WeakEntity<VectorApp>)
             let id: SharedString = chat.id.clone().into();
             let (open_view, menu_view, menu_id) = (view.clone(), view.clone(), id.to_string());
             slim_row(store, chat)
+                .on_press(super::pressed(view, &id))
                 .on_click(move |_, window, cx| {
                     let id = id.clone();
                     open_view

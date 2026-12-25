@@ -1015,6 +1015,50 @@ mod tests {
         assert!(built <= 3, "only the rows scrolled into view are built, not {built}");
     }
 
+    struct Pressable(std::rc::Rc<std::cell::RefCell<Vec<(u8, bool)>>>);
+
+    impl Render for Pressable {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (pressed, clicked) = (self.0.clone(), self.0.clone());
+            div().size_full().child(
+                div()
+                    .id("row")
+                    .size(px(40.))
+                    .on_press(move |window, _| pressed.borrow_mut().push((b'p', window.touch_may_tap())))
+                    .on_click(move |_, _, _| clicked.borrow_mut().push((b'c', false))),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_is_heard_before_the_tap_or_click_it_may_become(cx: &mut gpui::TestAppContext) {
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view(|_, _| Pressable(heard.clone()));
+        cx.run_until_parked();
+        let finger = |cx: &mut gpui::VisualTestContext, phase, y: f32| {
+            let position = gpui::point(px(20.), px(y));
+            cx.simulate_event(gpui::TouchEvent { id: gpui::TouchId(1), phase, position, ..Default::default() });
+        };
+        finger(cx, gpui::TouchPhase::Started, 20.);
+        assert_eq!(*heard.borrow(), [(b'p', true)], "heard as the finger lands");
+        finger(cx, gpui::TouchPhase::Ended, 20.);
+        assert_eq!(heard.borrow().last(), Some(&(b'c', false)));
+
+        heard.borrow_mut().clear();
+        finger(cx, gpui::TouchPhase::Started, 20.);
+        finger(cx, gpui::TouchPhase::Moved, 90.);
+        assert!(!cx.update(|window, _| window.touch_may_tap()), "it scrolls");
+        finger(cx, gpui::TouchPhase::Ended, 90.);
+        assert_eq!(*heard.borrow(), [(b'p', true)]);
+
+        heard.borrow_mut().clear();
+        cx.simulate_mouse_down(gpui::point(px(90.), px(90.)), gpui::MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(gpui::point(px(90.), px(90.)), gpui::MouseButton::Left, Default::default());
+        assert!(heard.borrow().is_empty(), "a press elsewhere");
+        cx.simulate_mouse_down(gpui::point(px(20.), px(20.)), gpui::MouseButton::Left, Default::default());
+        assert_eq!(*heard.borrow(), [(b'p', false)]);
+    }
+
     /// Two boxes side by side with bare window around them, and who heard which event.
     #[derive(Clone, Default)]
     struct Heard {

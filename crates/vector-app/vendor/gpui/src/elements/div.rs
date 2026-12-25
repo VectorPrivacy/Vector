@@ -951,6 +951,13 @@ pub trait InteractiveElement: Sized {
         self
     }
 
+    /// Hears a mouse button or a finger go down here, before it is known to be a click, a tap or
+    /// the start of a scroll: for getting ready, never for acting.
+    fn on_press(mut self, listener: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.interactivity().press_listeners.push(Rc::new(listener));
+        self
+    }
+
     /// Set a key that can be used to look up this element's bounds
     /// in the [`crate::VisualTestContext::debug_bounds`] map.
     ///
@@ -2416,6 +2423,7 @@ pub struct Interactivity {
     pub(crate) pinch_listeners: Vec<PinchListener>,
     pub(crate) back_gesture_listeners: Vec<BackGestureListener>,
     pub(crate) long_press_listeners: Vec<LongPressListener>,
+    pub(crate) press_listeners: Vec<Rc<dyn Fn(&mut Window, &mut App)>>,
     pub(crate) key_down_listeners: Vec<KeyDownListener>,
     pub(crate) key_up_listeners: Vec<KeyUpListener>,
     pub(crate) modifiers_changed_listeners: Vec<ModifiersChangedListener>,
@@ -2700,6 +2708,7 @@ impl Interactivity {
             || self.has_pinch_listeners()
             || !self.back_gesture_listeners.is_empty()
             || !self.long_press_listeners.is_empty()
+            || !self.press_listeners.is_empty()
             || self.drag_listener.is_some()
             || !self.drop_listeners.is_empty()
             || !self.drag_over_styles.is_empty()
@@ -3193,6 +3202,20 @@ impl Interactivity {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
+            })
+        }
+
+        for listener in self.press_listeners.drain(..) {
+            let (over, touched, hear) = (hitbox.clone(), hitbox.clone(), listener.clone());
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left && over.is_hovered(window) {
+                    hear(window, cx);
+                }
+            });
+            window.on_mouse_event(move |event: &crate::TouchDragEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.phase == TouchPhase::Started && touched.is_hovered(window) {
+                    listener(window, cx);
+                }
             })
         }
 
