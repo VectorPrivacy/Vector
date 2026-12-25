@@ -111,6 +111,9 @@ pub(crate) fn install(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
     })
 }
 
+/// Rows rewritten by one statement of [`pack_tables`].
+const STEP_ROWS: usize = 4096;
+
 /// Pack every column of [`PACKED`] in place, leaving rows of nothing but plain text untouched.
 pub(crate) fn pack_tables(tx: &rusqlite::Transaction) -> Result<(), String> {
     // Children name their parent's id, so both sides move before either is checked.
@@ -125,7 +128,16 @@ pub(crate) fn pack_tables(tx: &rusqlite::Transaction) -> Result<(), String> {
             tx.execute_batch(&format!("DROP INDEX {name}")).map_err(|e| format!("pack {table}: {name}: {e}"))?;
         }
         let set = cols.iter().map(|c| format!("{c} = pack({c})")).collect::<Vec<_>>().join(", ");
-        tx.execute(&format!("UPDATE {table} SET {set}"), []).map_err(|e| format!("pack {table}: {e}"))?;
+        // In steps: SQLite keeps what one statement changed in memory until it ends.
+        let mut step = tx
+            .prepare(&format!("SELECT MAX(rowid) FROM (SELECT rowid FROM {table} WHERE rowid > ?1 ORDER BY rowid LIMIT {STEP_ROWS})"))
+            .map_err(|e| format!("pack {table}: {e}"))?;
+        let mut update = tx.prepare(&format!("UPDATE {table} SET {set} WHERE rowid > ?1 AND rowid <= ?2")).map_err(|e| format!("pack {table}: {e}"))?;
+        let mut done = i64::MIN;
+        while let Some(end) = step.query_row([done], |r| r.get::<_, Option<i64>>(0)).map_err(|e| format!("pack {table}: {e}"))? {
+            update.execute([done, end]).map_err(|e| format!("pack {table}: {e}"))?;
+            done = end;
+        }
         for (name, sql) in &indexes {
             tx.execute_batch(sql).map_err(|e| format!("pack {table}: {name}: {e}"))?;
         }
