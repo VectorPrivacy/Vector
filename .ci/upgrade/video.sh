@@ -1,5 +1,6 @@
 #!/bin/bash
 # Android 10: send a video from the share sheet, then play it straight away.
+# Test builds only: the profile is made up, and the upload goes wherever the app defaults.
 set -x
 here=$(cd "$(dirname "$0")" && pwd)
 work=${1:?}
