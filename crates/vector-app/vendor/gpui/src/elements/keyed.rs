@@ -77,6 +77,9 @@ pub(crate) struct KeyedSpot {
     pub(crate) paint: RefCell<Range<PaintIndex>>,
     /// How far a reuse around it has moved the drawing since its [`KeyedState`] was written.
     pub(crate) moved: Cell<Point<Pixels>>,
+    /// How many keyed subtrees hold the drawing, this one included: a view drawn alone sits
+    /// outside those it was first drawn in.
+    pub(crate) depth: Cell<usize>,
 }
 
 /// A measured build, made while laying out: drawn this frame, not replayed.
@@ -91,7 +94,6 @@ struct KeyedState {
     key: u64,
     spot: Rc<KeyedSpot>,
     bounds: Bounds<Pixels>,
-    outer: ContentMask<Pixels>,
     text_style: TextStyle,
     opacity: f32,
     accessed_entities: FxHashSet<EntityId>,
@@ -110,17 +112,6 @@ struct KeyedState {
 }
 
 impl KeyedState {
-    /// Whether `outer` clips the drawing as the clip it was drawn in does: that very one, or
-    /// that one moved along with it.
-    fn clipped_as(&self, outer: &ContentMask<Pixels>) -> bool {
-        let by = self.spot.moved.get();
-        self.outer == *outer || (by != Point::default() && {
-            let mut moved = self.outer.clone();
-            moved.bounds.origin = moved.bounds.origin + by;
-            moved == *outer
-        })
-    }
-
     /// Whether the hover it was drawn with is right `by` further on.
     fn pointer_allows(&self, mouse: Point<Pixels>, by: Point<Pixels>) -> bool {
         !self.hovered && !self.extent.contains(&(mouse - by))
@@ -257,8 +248,8 @@ impl Element for Keyed {
                         "changed"
                     } else if s.bounds.size.width != bounds.size.width || (prebuilt.is_none() && s.bounds.size != bounds.size) {
                         "resized"
-                    } else if !s.clipped_as(&outer) || s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() {
-                        "clip or style"
+                    } else if s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() {
+                        "style"
                     } else if s.until.is_some_and(|t| now >= t) {
                         "out of date"
                     } else if s.moving {
@@ -281,7 +272,6 @@ impl Element for Keyed {
                     && state.spot.drawn.get() + 1 == window.draw_count
                     && state.key == key
                     && state.bounds.size == bounds.size
-                    && state.clipped_as(&outer)
                     && state.text_style == text_style
                     && state.opacity.to_bits() == opacity.to_bits()
                     && !state.moving
@@ -290,20 +280,15 @@ impl Element for Keyed {
                     && (!moved || (!state.pinned && whole(slid.x) && whole(slid.y)))
                 {
                     let start = window.prepaint_index();
-                    window.keyed_outer.push(outer.clone());
-                    let old = state.spot.prepaint.borrow().clone();
-                    if moved {
-                        window.reuse_prepaint_shifted(old, slid);
-                    } else {
-                        window.reuse_prepaint(old);
-                    }
-                    window.replay_places(&mut state.places, by);
-                    if let Some(until) = state.until {
-                        crate::keyed_for(until.saturating_duration_since(now));
-                        window.redraw_when_due(until, cx);
-                    }
-                    window.keyed_outer.pop();
-                    state.outer = outer;
+                    window.within_outer(outer, |window| {
+                        let old = state.spot.prepaint.borrow().clone();
+                        window.reuse_prepaint_shifted(old, slid, state.spot.depth.replace(window.keyed_outer.len()));
+                        window.replay_places(&mut state.places, by);
+                        if let Some(until) = state.until {
+                            crate::keyed_for(until.saturating_duration_since(now));
+                            window.redraw_when_due(until, cx);
+                        }
+                    });
                     state.spot.moved.take();
                     cx.entities.extend_accessed(state.accessed_entities.iter().copied());
                     *state.spot.prepaint.borrow_mut() = start..window.prepaint_index();
@@ -329,8 +314,7 @@ impl Element for Keyed {
                 accessed_entities = p.accessed;
                 p.element
             }), build);
-            window.keyed_outer.push(outer.clone());
-            let ((element, accessed), holds) = crate::holding(|| window.keyed_root(|window| {
+            let ((element, accessed), holds) = crate::holding(|| window.within_outer(outer, |window| window.keyed_root(|window| {
                 cx.detect_accessed_entities(|cx| {
                     let mut element = match (prebuilt, build) {
                         (Some(element), _) => element,
@@ -344,9 +328,8 @@ impl Element for Keyed {
                     element.prepaint_at(bounds.origin, window, cx);
                     element
                 })
-            }));
+            })));
             accessed_entities.extend(accessed);
-            window.keyed_outer.pop();
             moving |= window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
             let end = window.prepaint_index();
             let pinned = window.prepaint_pins(&start, &end);
@@ -356,6 +339,7 @@ impl Element for Keyed {
                 prepaint: RefCell::new(start..end),
                 paint: RefCell::default(),
                 moved: Cell::default(),
+                depth: Cell::new(window.keyed_outer.len() + 1),
             });
             window.next_frame.keyed_prepaint.push(spot.clone());
             let until = held.into_iter().chain(holds).min().map(|time| now + time);
@@ -366,7 +350,6 @@ impl Element for Keyed {
                 key,
                 spot,
                 bounds,
-                outer,
                 text_style,
                 opacity,
                 accessed_entities,
