@@ -350,7 +350,7 @@ impl Live {
                 let fixed = if drag == Drag::Start { b } else { a };
                 self.sel = Some((fixed.min(i), fixed.max(i)));
                 // Past the other handle the two swap roles.
-                self.drag = Some(if (drag == Drag::Start) == (i <= fixed) { Drag::Start } else { Drag::End });
+                self.drag = Some(if i <= fixed { Drag::Start } else { Drag::End });
                 if i == fixed {
                     self.drag = Some(drag);
                 }
@@ -1026,6 +1026,26 @@ mod tests {
         let next = at(&l, 1);
         assert!(l.drag_to(&f, next.0, tip.1));
         assert_eq!(l.sel, Some((0, 1)));
+    }
+
+    #[test]
+    fn a_dragged_end_handle_keeps_its_anchor_both_ways_across_it() {
+        let f = frame(0);
+        let mut l = live();
+        let at = |l: &Live, i: usize| {
+            let r = l.words()[i].rect;
+            f.to_local((r.x0 + r.x1) / 2., (r.y0 + r.y1) / 2.)
+        };
+        l.sel = Some((1, 1));
+        let tip = l.tips(&f, (1, 1)).unwrap()[1];
+        assert!(l.grip(&f, tip.0, tip.1));
+        // Levels are the finger's: the grip carries it up to the word.
+        let lift = l.lift.1;
+        for (to, want) in [(2, (1, 2)), (1, (1, 1)), (0, (0, 1)), (1, (1, 1)), (2, (1, 2))] {
+            let p = at(&l, to);
+            l.drag_to(&f, p.0, p.1 - lift);
+            assert_eq!(l.sel, Some(want), "over word {to}");
+        }
     }
 
     #[test]
