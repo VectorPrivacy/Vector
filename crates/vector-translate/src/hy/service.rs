@@ -7,7 +7,6 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use super::{Device, Hy, NO_ROOM, TOO_LONG, UNSUPPORTED, memory};
-use crate::text;
 
 /// Jobs past this, oldest first, are turned away rather than left to finish minutes later.
 // Above what one scan of a chat submits, or its newest lines are the ones turned away.
@@ -208,43 +207,20 @@ fn answer(loaded: &mut Option<Loaded>, config: &Config, job: &Job) -> Result<Str
     Err(failed)
 }
 
-/// A one-line message in one pass, so a sentence around a link or mention keeps its sense; if the
-/// model altered anything that must pass through, each prose piece alone instead. Lines always go
-/// one by one: the model joins them, and a transcript's lines are its sentences' timings.
+/// Line by line, since the model joins lines and a transcript's lines are its sentences' timings;
+/// see [`crate::mask`] for what stays out of its way.
 pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
-    let squeezed = crate::squeeze(text);
     let model = |body: &str| {
-        let first = hy.translate(from, to, body)?.0;
-        second_try(body, to, first, || hy.translate_again(from, to, body).map(|r| r.map(|r| r.0)))
+        let body = crate::squeeze(body);
+        let first = hy.translate(from, to, &body)?.0;
+        let out = second_try(&body, to, first, || hy.translate_again(from, to, &body).map(|r| r.map(|r| r.0)))?;
+        Ok(crate::drop_new_emoji(&body, &out))
     };
-    let out = whole_or_pieces(model, &squeezed)?;
-    Ok(crate::drop_new_emoji(text, &out))
+    by_line(to, model, text)
 }
 
-fn whole_or_pieces(mut model: impl FnMut(&str) -> Result<String, String>, text: &str) -> Result<String, String> {
-    let pieces = text::split(text);
-    if !pieces.iter().any(|p| matches!(p, text::Piece::Prose(s) if s.chars().any(char::is_alphanumeric))) {
-        return Ok(text.to_string());
-    }
-    if !text.trim().contains('\n') {
-        let keeps: Vec<&str> = pieces.iter().filter_map(|p| match p {
-            text::Piece::Keep(s) if !s.trim().is_empty() => Some(s.trim()),
-            _ => None,
-        }).collect();
-        let whole = around(text, &mut model)?;
-        if keeps.iter().all(|k| whole.contains(k)) {
-            return Ok(whole);
-        }
-    }
-    let mut out = String::with_capacity(text.len() + text.len() / 4);
-    for p in pieces {
-        match p {
-            text::Piece::Keep(s) => out.push_str(s),
-            text::Piece::Prose(s) if !s.chars().any(char::is_alphanumeric) => out.push_str(s),
-            text::Piece::Prose(s) => out.push_str(&around(s, &mut model)?),
-        }
-    }
-    Ok(out)
+fn by_line(to: &str, mut model: impl FnMut(&str) -> Result<String, String>, text: &str) -> Result<String, String> {
+    crate::mask::translate(text, to, |s| around(s, &mut model))
 }
 
 /// `first`, unless it is no translation and another wording of the request gives one. Checked line
@@ -269,7 +245,7 @@ fn around(s: &str, f: impl FnOnce(&str) -> Result<String, String>) -> Result<Str
 
 #[cfg(test)]
 mod tests {
-    use super::{Config, Device, Tier, second_try, whole_or_pieces};
+    use super::{Config, Device, Tier, by_line, second_try};
 
     #[test]
     fn the_7b_needs_room_and_the_processor_backs_up_the_gpu() {
@@ -301,22 +277,22 @@ mod tests {
     #[test]
     fn a_line_per_line_comes_back() {
         let src = "Então, vou falar aqui.\nDeixa eu só ler o que você mandou.\nSeu sonho foi muito fofo.";
-        let out = whole_or_pieces(joins_lines, src).unwrap();
+        let out = by_line("en", joins_lines, src).unwrap();
         assert_eq!(out.lines().count(), 3, "{out}");
         assert_eq!(out.lines().next(), Some("[Então, vou falar aqui.]"));
     }
 
     #[test]
     fn a_line_split_by_the_model_stays_one() {
-        let out = whole_or_pieces(|b| Ok(b.replace(". ", ".\n")), "Primeiro. Depois.\nE então.").unwrap();
+        let out = by_line("en", |b| Ok(b.replace(". ", ".\n")), "Primeiro. Depois.\nE então.").unwrap();
         assert_eq!(out, "Primeiro. Depois.\nE então.");
     }
 
     #[test]
-    fn one_line_goes_whole() {
+    fn a_link_keeps_its_sentence_whole() {
         let mut calls = 0;
-        let out = whole_or_pieces(|b| { calls += 1; joins_lines(b) }, "olha isso https://example.com agora").unwrap();
+        let out = by_line("en", |b| { calls += 1; joins_lines(b) }, "olha isso https://example.com agora").unwrap();
         assert_eq!(calls, 1);
-        assert!(out.contains("https://example.com"), "{out}");
+        assert_eq!(out, "[olha isso https://example.com agora]");
     }
 }
