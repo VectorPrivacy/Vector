@@ -4,8 +4,7 @@
 //! `CTX=acft` cuts the encoder's context to the audio's length, as the app does for ACFT models;
 //! `CTX=<n>` fixes it. `THREADS`, `REPS`, `TRANSLATE=1` (into English),
 //! `CPU=1` (no GPU), `LANG2` (else detected), `GGML=1`
-//! (leave our kernels out), `FLASH=1`
-//! (flash attention, which the app uses only for models without alignment heads).
+//! (leave our kernels out), `FLASH=0` (no flash attention), `TIMES=1` (each token's alignment time).
 
 use std::time::Instant;
 
@@ -28,15 +27,13 @@ fn main() {
         unsafe { ggml_vector_set_kernels(kernels) };
     }
     let mut context = WhisperContextParameters::default();
-    // As the app loads it: token times come from the alignment heads, which flash attention
-    // can't give.
+    // As the app loads it: flash attention, with token times from the alignment heads.
     let name = args[0].rsplit('/').next().unwrap_or(&args[0]).to_owned();
     let heads = [("tiny", DtwModelPreset::Tiny), ("base", DtwModelPreset::Base), ("small", DtwModelPreset::Small), ("medium", DtwModelPreset::Medium)]
         .into_iter()
         .find(|(size, _)| name.contains(size))
         .map(|(_, preset)| preset);
-    let heads = heads.filter(|_| std::env::var_os("FLASH").is_none());
-    context.flash_attn(heads.is_none());
+    context.flash_attn(env::<u8>("FLASH") != Some(0));
     let timed = heads.is_some();
     if let Some(model_preset) = heads {
         context.dtw_parameters(DtwParameters { mode: DtwMode::ModelPreset { model_preset }, ..Default::default() });
@@ -87,6 +84,15 @@ fn main() {
             state.full(p, &pcm).unwrap();
             best = best.min(t.elapsed().as_secs_f64() * 1e3);
             text = state.as_iter().map(|s| s.to_string()).collect();
+            if std::env::var_os("TIMES").is_some() {
+                for segment in state.as_iter() {
+                    for i in 0..segment.n_tokens() {
+                        if let Some(token) = segment.get_token(i) {
+                            text.push_str(&format!(" {}", token.token_data().t_dtw));
+                        }
+                    }
+                }
+            }
         }
         let name = path.rsplit('/').next().unwrap_or(path);
         println!("{name}\t{:.2}\t{best:.0}\t{}", pcm.len() as f64 / 16000.0, text.replace(['\t', '\n'], " ").trim());
