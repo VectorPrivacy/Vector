@@ -337,11 +337,11 @@ impl Interactivity {
         listener: impl Fn(&MouseMoveEvent, &mut Window, &mut App) + 'static,
     ) {
         self.mouse_move_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+            .push((false, Box::new(move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Bubble && hitbox.is_hovered(window) {
                     (listener)(event, window, cx);
                 }
-            }));
+            })));
     }
 
     /// Bind the given callback to the mouse exit event, during the bubble phase.
@@ -396,7 +396,7 @@ impl Interactivity {
         T: 'static,
     {
         self.mouse_move_listeners
-            .push(Box::new(move |event, phase, hitbox, window, cx| {
+            .push((true, Box::new(move |event, phase, hitbox, window, cx| {
                 if phase == DispatchPhase::Capture
                     && let Some(drag) = &cx.active_drag
                     && drag.value.as_ref().type_id() == TypeId::of::<T>()
@@ -412,7 +412,7 @@ impl Interactivity {
                         cx,
                     );
                 }
-            }));
+            })));
     }
 
     /// Bind the given callback to scroll events during the bubble phase.
@@ -2407,7 +2407,8 @@ pub struct Interactivity {
     pub(crate) mouse_down_listeners: Vec<MouseDownListener>,
     pub(crate) mouse_up_listeners: Vec<MouseUpListener>,
     pub(crate) mouse_pressure_listeners: Vec<MousePressureListener>,
-    pub(crate) mouse_move_listeners: Vec<MouseMoveListener>,
+    /// Each with whether it hears only drags.
+    pub(crate) mouse_move_listeners: Vec<(bool, MouseMoveListener)>,
     pub(crate) mouse_exit_listeners: Vec<MouseExitListener>,
     pub(crate) file_drop_exit_listeners: Vec<FileDropExitListener>,
     pub(crate) scroll_listeners: Vec<ScrollListener>,
@@ -3143,11 +3144,16 @@ impl Interactivity {
             })
         }
 
-        for listener in self.mouse_move_listeners.drain(..) {
+        for (drags, listener) in self.mouse_move_listeners.drain(..) {
             let hitbox = hitbox.clone();
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+            let hear = move |event: &MouseMoveEvent, phase, window: &mut Window, cx: &mut App| {
                 listener(event, phase, &hitbox, window, cx);
-            })
+            };
+            if drags {
+                window.on_hover_change(hear);
+            } else {
+                window.on_mouse_event(hear);
+            }
         }
 
         for listener in self.mouse_exit_listeners.drain(..) {
@@ -3206,7 +3212,7 @@ impl Interactivity {
             });
             let current_view = window.current_view();
 
-            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+            window.on_hover_change(move |_, phase, window, cx| {
                 let hovered = hitbox.is_hovered(window);
                 let was_hovered = hover_state
                     .as_ref()
@@ -3228,7 +3234,7 @@ impl Interactivity {
                     .cloned();
                 let current_view = window.current_view();
 
-                window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                window.on_hover_change(move |_, phase, window, cx| {
                     let group_hovered = group_hitbox_id.is_hovered(window);
                     let was_group_hovered = hover_state
                         .as_ref()
@@ -3320,7 +3326,7 @@ impl Interactivity {
                     }
                 });
 
-                window.on_mouse_event({
+                window.on_hover_change({
                     let pending_mouse_down = pending_mouse_down.clone();
                     let hitbox = hitbox.clone();
                     let drag_listener = drag_listener.clone();
@@ -3581,7 +3587,7 @@ impl Interactivity {
                     }
                 }
 
-                window.on_mouse_event({
+                window.on_hover_change({
                     let update_hover = update_hover.clone();
                     let hitbox = hitbox.clone();
                     move |_: &MouseMoveEvent, phase, window, cx| {
@@ -3645,6 +3651,7 @@ impl Interactivity {
                     check_is_hovered_during_prepaint,
                     long_press_tooltip_active,
                     self.tooltip_show_delay,
+                    true,
                     window,
                 );
             }
@@ -3742,7 +3749,7 @@ impl Interactivity {
         if let Some(group_hitbox) = group_hitbox {
             let was_hovered = group_hitbox.is_hovered(window);
             let current_view = window.current_view();
-            window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+            window.on_hover_change(move |_, phase, window, cx| {
                 let hovered = group_hitbox.is_hovered(window);
                 if phase == DispatchPhase::Capture && hovered != was_hovered {
                     cx.notify_motion(current_view);
@@ -4344,6 +4351,7 @@ pub(crate) fn set_tooltip_on_window(
     Some(window.set_tooltip(tooltip))
 }
 
+/// `whole`: the tooltip belongs to its whole element, not to a place within it.
 pub(crate) fn register_tooltip_mouse_handlers(
     active_tooltip: &Rc<RefCell<Option<ActiveTooltip>>>,
     tooltip_id: Option<TooltipId>,
@@ -4352,17 +4360,18 @@ pub(crate) fn register_tooltip_mouse_handlers(
     check_is_hovered_during_prepaint: Rc<dyn Fn(&Window) -> bool>,
     long_press_tooltip_active: Rc<Cell<bool>>,
     show_delay: Option<Duration>,
+    whole: bool,
     window: &mut Window,
 ) {
     let current_view = window.current_view();
     let show_delay = show_delay.unwrap_or(DEFAULT_TOOLTIP_SHOW_DELAY);
 
-    window.on_mouse_event({
+    let on_move = {
         let active_tooltip = active_tooltip.clone();
         let build_tooltip = build_tooltip.clone();
         let check_is_hovered = check_is_hovered.clone();
         let check_is_hovered_during_prepaint = check_is_hovered_during_prepaint.clone();
-        move |_: &MouseMoveEvent, phase, window, cx| {
+        move |_: &MouseMoveEvent, phase, window: &mut Window, cx: &mut App| {
             handle_tooltip_mouse_move(
                 &active_tooltip,
                 &build_tooltip,
@@ -4376,7 +4385,12 @@ pub(crate) fn register_tooltip_mouse_handlers(
                 cx,
             )
         }
-    });
+    };
+    if whole {
+        window.on_hover_change(on_move);
+    } else {
+        window.on_mouse_event(on_move);
+    }
 
     window.on_mouse_event({
         let active_tooltip = active_tooltip.clone();

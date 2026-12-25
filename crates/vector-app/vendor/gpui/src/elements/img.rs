@@ -1,6 +1,6 @@
 use crate::{
     AnyElement, AnyImageCache, App, Asset, AssetLogger, Bounds, DefiniteLength, DispatchPhase,
-    Element, ElementId, MotionScopes, MouseMoveEvent,
+    Element, ElementId, MotionScopes,
     Entity, GlobalElementId, Hitbox, Image, ImageCache, InspectorElementId, InteractiveElement,
     Interactivity, LayoutId, Length, ObjectFit, Pixels, Position, RenderImage, Resource, SharedString,
     SharedUri, StyleRefinement, Styled, Task, Window, decode_gif_image_with, decode_static_image,
@@ -560,7 +560,7 @@ impl Element for Img {
                 cx.notify_motion(view);
             }
             if let Some(Some(hitbox)) = host {
-                window.on_mouse_event(move |_: &MouseMoveEvent, phase, window, cx| {
+                window.on_hover_change(move |_, phase, window, cx| {
                     if phase == DispatchPhase::Capture && hitbox.is_hovered(window) != hovered.get()
                     {
                         hovered.set(!hovered.get());
