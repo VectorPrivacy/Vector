@@ -8904,6 +8904,8 @@ impl Window {
                 let moves = !scroll_wheel.delta.pixel_delta(px(1.)).is_zero();
                 self.touch_scroll_moved = None;
                 self.dispatch_mouse_event(&scroll_wheel, cx);
+                // A finger that scrolls points at nothing: what glides under it is not hovered.
+                self.mouse_position = point(px(-1.), px(-1.));
                 if moves {
                     self.touch_gestures.scrolled(self.touch_scroll_moved.take());
                 }

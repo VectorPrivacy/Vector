@@ -97,8 +97,6 @@ struct KeyedState {
     accessed_entities: FxHashSet<EntityId>,
     /// Drawn with the pointer over it, so its hover styles may be stale anywhere else.
     hovered: bool,
-    /// Drawn as a finger moved it: whatever its press lit has gone out.
-    dragged: bool,
     /// `bounds` and every hit area drawn in it, where the pointer can hover it.
     extent: Bounds<Pixels>,
     /// Holds what cannot move: tooltips, deferred draws, text input.
@@ -123,11 +121,9 @@ impl KeyedState {
         })
     }
 
-    /// Whether the hover it was drawn with is right `by` further on. A finger that drags the
-    /// rows takes the one under it along, as it was drawn.
-    fn pointer_allows(&self, mouse: Point<Pixels>, by: Point<Pixels>, touch: bool) -> bool {
-        let over = self.extent.contains(&(mouse - by));
-        (!self.hovered && !over) || (touch && self.dragged && self.hovered && over && by != Point::default())
+    /// Whether the hover it was drawn with is right `by` further on.
+    fn pointer_allows(&self, mouse: Point<Pixels>, by: Point<Pixels>) -> bool {
+        !self.hovered && !self.extent.contains(&(mouse - by))
     }
 }
 
@@ -248,10 +244,8 @@ impl Element for Keyed {
         let mouse = window.mouse_position();
         let may_replay = window.keyed_may_replay_if(self.pure);
         let scale = window.scale_factor();
-        let touch = window.last_input_was_touch();
         let now = cx.background_executor().now();
         window.with_element_state::<KeyedState, _>(id.unwrap(), |state, window| {
-            let dragged = touch && state.as_ref().is_some_and(|s| s.bounds.origin != bounds.origin);
             let why = crate::hitch::counting().then(|| {
                 state.as_ref().map_or("new", |s| {
                     let by = bounds.origin - s.bounds.origin;
@@ -269,7 +263,7 @@ impl Element for Keyed {
                         "out of date"
                     } else if s.moving {
                         "moving"
-                    } else if !s.pointer_allows(mouse, by, touch) {
+                    } else if !s.pointer_allows(mouse, by) {
                         "pointer"
                     } else {
                         "part-pixel or pinned"
@@ -292,7 +286,7 @@ impl Element for Keyed {
                     && state.opacity.to_bits() == opacity.to_bits()
                     && !state.moving
                     && state.until.is_none_or(|t| now < t)
-                    && state.pointer_allows(mouse, by, touch)
+                    && state.pointer_allows(mouse, by)
                     && (!moved || (!state.pinned && whole(slid.x) && whole(slid.y)))
                 {
                     let start = window.prepaint_index();
@@ -377,7 +371,6 @@ impl Element for Keyed {
                 opacity,
                 accessed_entities,
                 hovered: extent.contains(&mouse),
-                dragged,
                 extent,
                 pinned,
                 moving,

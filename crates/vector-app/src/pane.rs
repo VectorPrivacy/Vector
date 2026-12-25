@@ -562,6 +562,65 @@ mod tests {
         assert_eq!(red, [(20. * scale, 30. * scale)]);
     }
 
+    /// Twenty rows in a scroller: how often one was built, and how often one was hovered.
+    struct Fingered(std::rc::Rc<std::cell::Cell<[u32; 2]>>);
+
+    impl Render for Fingered {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().id("list").size(px(100.)).overflow_y_scroll().children((0..20usize).map(|i| {
+                let seen = self.0.clone();
+                let size = StyleRefinement::default().w(px(100.)).h(px(20.)).flex_shrink_0();
+                gpui::keyed(("row", i), 0, size, move |_, _| {
+                    let add = |k: usize| {
+                        let mut n = seen.get();
+                        n[k] += 1;
+                        seen.set(n);
+                    };
+                    add(0);
+                    let seen = seen.clone();
+                    let row = div().id("in").size_full().on_hover(move |on, _, _| {
+                        if *on {
+                            let mut n = seen.get();
+                            n[1] += 1;
+                            seen.set(n);
+                        }
+                    });
+                    row.into_any_element()
+                })
+            }))
+        }
+    }
+
+    #[gpui::test]
+    fn rows_that_glide_under_a_scrolling_finger_are_neither_hovered_nor_built(cx: &mut gpui::TestAppContext) {
+        let seen = std::rc::Rc::new(std::cell::Cell::new([0u32; 2]));
+        let (_, cx) = cx.add_window_view(|window, _| {
+            window.cache_root(true);
+            Fingered(seen.clone())
+        });
+        cx.run_until_parked();
+        let mut finger = |phase, y: f32| {
+            cx.simulate_event(gpui::TouchEvent {
+                id: gpui::TouchId(1),
+                phase,
+                position: gpui::point(px(50.), px(y)),
+                predicted_position: None,
+                force: None,
+                time: None,
+            });
+            cx.run_until_parked();
+        };
+        finger(gpui::TouchPhase::Started, 90.);
+        finger(gpui::TouchPhase::Moved, 70.);
+        seen.take();
+        for y in 1..=10 {
+            finger(gpui::TouchPhase::Moved, 70. - 4. * y as f32);
+        }
+        let [built, hovered] = seen.take();
+        assert_eq!(hovered, 0, "rows were told a finger hovers them");
+        assert!(built <= 3, "only the rows scrolled into view are built, not {built}");
+    }
+
     /// A pane that notes the pointer over it.
     struct Lit(std::rc::Rc<std::cell::Cell<bool>>);
 
