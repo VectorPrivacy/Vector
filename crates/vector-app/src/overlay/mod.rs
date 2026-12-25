@@ -623,6 +623,8 @@ pub struct Overlay {
     pub(crate) emoji_open: bool,
     pub(crate) compose: compose::Compose,
     pub(crate) toasts: Vec<Toast>,
+    /// The message notice the overlay was opened from, still to tap: its chat isn't the one shown.
+    held: Option<u64>,
     /// A clip is being written: its button waits, and more presses do nothing.
     pub(crate) saving_clip: bool,
     pub(crate) hint: Option<Instant>,
@@ -701,14 +703,7 @@ impl Overlay {
                     lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
                 }
                 o.stop_inline(cx);
-                // One on its way out may be sending still.
-                for s in o.compose.staged.drain(..).filter(|s| s.live()) {
-                    let path = s.preview.update(cx, |p, _| {
-                        p.discard();
-                        p.path().to_path_buf()
-                    });
-                    crate::backend::archive::forget(&path);
-                }
+                o.discard_files(cx);
             }));
         }
         let me = cx.entity().downgrade();
@@ -749,6 +744,7 @@ impl Overlay {
             emoji_open: false,
             compose: compose::Compose::default(),
             toasts: Vec::new(),
+            held: None,
             saving_clip: false,
             hint: Some(Instant::now()),
             invited: HashSet::new(),
@@ -868,6 +864,11 @@ impl Overlay {
                 self.chat = Some(chat);
             }
             self.toasts.retain(|t| elsewhere.is_some() && t.chat == elsewhere);
+            self.toasts.truncate(1);
+            self.held = self.toasts.first_mut().map(|t| {
+                t.at = Instant::now();
+                t.key
+            });
             window.focus(&self.focus, cx);
         }
         // A host may hide the window as it shuts, and a hidden window renders nothing.
@@ -966,6 +967,7 @@ impl Overlay {
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Quit => {
+                self.discard_draft(cx);
                 if let Some(h) = self.host.clone() {
                     h.quit(cx);
                 }
@@ -1307,6 +1309,7 @@ impl Overlay {
         self.hide_media(cx);
         self.clear_compose(window, cx);
         self.chat = chat;
+        self.restage(cx);
         self.replying = None;
         self.chat_built = false;
         self.jump = None;
