@@ -50,6 +50,7 @@ transcript-language = Idioma detectat:
 transcript-none = No hi ha cap transcripció disponible
 video-sound-stopped = El so ha deixat de carregar-se
 viewer-scroll-zoom = Desplaça’t per fer zoom
+viewer-pinch-zoom = Pessiga per fer zoom
 captions-toggle = Subtítols
 captions-settings = Configuració dels subtítols
 captions-translate = Tradueix

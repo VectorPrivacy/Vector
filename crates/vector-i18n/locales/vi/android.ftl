@@ -38,7 +38,6 @@ android-biometric-enable = Bật mở khóa sinh trắc học
 android-biometric-unlock = Mở khóa Vector
 android-miniapp-exit = Đóng Mini App
 android-miniapp-overlay = Mở lớp phủ
-android-miniapp-reply = Chạm để trả lời
 android-miniapp-resume = Quay lại Mini App
 android-miniapp-crashed = Mini App đã dừng đột ngột
 android-player-crashed = Trình phát đã dừng đột ngột

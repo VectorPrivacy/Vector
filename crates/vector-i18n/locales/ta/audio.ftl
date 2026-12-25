@@ -50,6 +50,7 @@ transcript-language = கண்டறிந்த மொழி:
 transcript-none = எழுத்து வடிவம் இல்லை
 video-sound-stopped = ஒலி ஏறுவது நின்றுவிட்டது
 viewer-scroll-zoom = பெரிதாக்க ஸ்க்ரோல் செய்யவும்
+viewer-pinch-zoom = பெரிதாக்க பிஞ்ச் செய்யவும்
 captions-toggle = சப்டைட்டில்
 captions-settings = சப்டைட்டில் அமைப்புகள்
 captions-translate = மொழிபெயர்

@@ -54,7 +54,6 @@ android-biometric-enable = Ota biometrinen avaus käyttöön
 android-biometric-unlock = Avaa Vectorin lukitus
 android-miniapp-exit = Sulje minisovellus
 android-miniapp-overlay = Avaa overlay
-android-miniapp-reply = Vastaa napauttamalla
 android-miniapp-resume = Takaisin minisovellukseen
 android-miniapp-crashed = Minisovellus sulkeutui yllättäen
 android-player-crashed = Soitin sulkeutui yllättäen

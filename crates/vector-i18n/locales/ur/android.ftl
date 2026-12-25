@@ -38,7 +38,6 @@ android-biometric-enable = فنگر پرنٹ یا چہرے سے ان لاک آن
 android-biometric-unlock = Vector ان لاک کریں
 android-miniapp-exit = منی ایپ بند کریں
 android-miniapp-overlay = اوورلے کھولیں
-android-miniapp-reply = جواب دینے کے لیے ٹیپ کریں
 android-miniapp-resume = منی ایپ پر واپس
 android-miniapp-crashed = منی ایپ اچانک بند ہو گئی
 android-player-crashed = پلیئر اچانک بند ہو گیا

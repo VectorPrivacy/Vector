@@ -50,6 +50,7 @@ transcript-language = Gedetecteerde taal:
 transcript-none = Geen transcriptie beschikbaar
 video-sound-stopped = Het geluid wordt niet verder geladen
 viewer-scroll-zoom = Scroll om te zoomen
+viewer-pinch-zoom = Knijp om te zoomen
 captions-toggle = Ondertiteling
 captions-settings = Instellingen voor ondertiteling
 captions-translate = Vertalen

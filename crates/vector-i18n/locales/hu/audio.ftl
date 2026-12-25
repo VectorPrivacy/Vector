@@ -75,6 +75,7 @@ transcript-none = Nincs átirat
 video-sound-stopped = Megszakadt a hang betöltése
 
 viewer-scroll-zoom = Görgetéssel nagyíthatsz
+viewer-pinch-zoom = Csippentéssel nagyíthatsz
 captions-toggle = Feliratok
 captions-settings = Feliratok beállításai
 captions-translate = Fordítás

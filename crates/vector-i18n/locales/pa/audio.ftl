@@ -75,6 +75,7 @@ transcript-none = ਕੋਈ ਲਿਖਤ ਉਪਲਬਧ ਨਹੀਂ
 video-sound-stopped = ਆਵਾਜ਼ ਲੋਡ ਹੁੰਦੀ-ਹੁੰਦੀ ਰੁਕ ਗਈ
 
 viewer-scroll-zoom = ਜ਼ੂਮ ਕਰਨ ਲਈ ਸਕ੍ਰੋਲ ਕਰੋ
+viewer-pinch-zoom = ਜ਼ੂਮ ਕਰਨ ਲਈ ਚੂੰਢੀ ਭਰੋ
 captions-toggle = ਕੈਪਸ਼ਨ
 captions-settings = ਕੈਪਸ਼ਨ ਸੈਟਿੰਗਾਂ
 captions-translate = ਅਨੁਵਾਦ

@@ -44,6 +44,7 @@ transcript-language = ओळखलेली भाषा:
 transcript-none = बोललेल्याचा मजकूर उपलब्ध नाही
 video-sound-stopped = ऑडिओ लोड होणे मध्येच थांबले
 viewer-scroll-zoom = झूम करण्यासाठी स्क्रोल करा
+viewer-pinch-zoom = झूम करण्यासाठी पिंच करा
 captions-toggle = कॅप्शन
 captions-settings = कॅप्शन सेटिंग्ज
 captions-translate = भाषांतर

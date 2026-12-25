@@ -78,8 +78,6 @@ android-miniapp-exit = Mini tətbiqi bağla
 
 android-miniapp-overlay = Oyun panelini aç
 
-android-miniapp-reply = Cavab yazmaq üçün toxunun
-
 android-miniapp-resume = Mini tətbiqə qayıt
 
 android-miniapp-crashed = Mini tətbiq gözlənilmədən dayandı

@@ -78,8 +78,6 @@ android-miniapp-exit = Fermi la miniaplikaĵon
 
 android-miniapp-overlay = Malfermi la ludotavolon
 
-android-miniapp-reply = Tuŝetu por respondi
-
 android-miniapp-resume = Reen al la miniaplikaĵo
 
 android-miniapp-crashed = La miniaplikaĵo neatendite ĉesis funkcii

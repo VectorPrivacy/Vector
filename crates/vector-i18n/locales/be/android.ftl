@@ -78,8 +78,6 @@ android-miniapp-exit = Закрыць міні-праграму
 
 android-miniapp-overlay = Адкрыць аверлэй
 
-android-miniapp-reply = Націсніце, каб адказаць
-
 android-miniapp-resume = Вярнуцца ў міні-праграму
 
 android-miniapp-crashed = Міні-праграма нечакана спынілася

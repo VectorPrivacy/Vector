@@ -53,6 +53,7 @@ transcript-language = Idioma detetado:
 transcript-none = Sem transcrição disponível
 video-sound-stopped = O som deixou de carregar
 viewer-scroll-zoom = Deslize para ampliar
+viewer-pinch-zoom = Junte ou afaste os dedos para ampliar
 captions-toggle = Legendas
 captions-settings = Definições das legendas
 captions-translate = Traduzir

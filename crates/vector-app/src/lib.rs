@@ -35,6 +35,7 @@ mod botui;
 mod badgecard;
 mod tray;
 mod call;
+mod carousel;
 mod chaneditor;
 #[cfg(all(feature = "video", not(target_family = "wasm")))]
 mod clipcut;

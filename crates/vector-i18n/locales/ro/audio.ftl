@@ -77,6 +77,7 @@ transcript-none = Nicio transcriere disponibilă
 video-sound-stopped = Sunetul a încetat să se încarce
 
 viewer-scroll-zoom = Derulează pentru zoom
+viewer-pinch-zoom = Ciupește pentru zoom
 captions-toggle = Subtitrări
 captions-settings = Setări pentru subtitrări
 captions-translate = Tradu

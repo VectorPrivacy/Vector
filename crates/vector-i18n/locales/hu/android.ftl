@@ -76,8 +76,6 @@ android-biometric-unlock = Vector feloldása
 
 android-miniapp-exit = Miniapp bezárása
 android-miniapp-overlay = Átfedés megnyitása
-android-miniapp-reply = Koppints a válaszhoz
-
 android-miniapp-resume = Vissza a miniapphoz
 
 android-miniapp-crashed = A miniapp váratlanul leállt

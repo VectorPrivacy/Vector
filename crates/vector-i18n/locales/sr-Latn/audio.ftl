@@ -77,6 +77,7 @@ transcript-none = Transkript nije dostupan
 video-sound-stopped = Zvuk je prestao da se učitava
 
 viewer-scroll-zoom = Zumiraj točkićem
+viewer-pinch-zoom = Uštini za zumiranje
 
 captions-toggle = Titlovi
 

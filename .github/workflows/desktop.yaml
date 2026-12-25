@@ -649,6 +649,8 @@ jobs:
           & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us `
             -out "$pkg\Vector_${version}_${arch}_en-US.msi" $obj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # WiX leaves its debug database beside the installer, which would ship with the release.
+          Remove-Item "$pkg\*.wixpdb" -ErrorAction SilentlyContinue
           Get-ChildItem $pkg
 
       - name: Bundle (Linux)

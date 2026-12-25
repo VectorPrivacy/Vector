@@ -44,3 +44,4 @@ transcript-language = കണ്ടെത്തിയ ഭാഷ:
 transcript-none = ട്രാൻസ്‌ക്രിപ്ഷൻ ലഭ്യമല്ല
 video-sound-stopped = ശബ്ദം ലോഡ് ചെയ്യുന്നത് നിന്നു
 viewer-scroll-zoom = സൂം ചെയ്യാൻ സ്ക്രോൾ ചെയ്യുക
+viewer-pinch-zoom = സൂം ചെയ്യാൻ പിഞ്ച് ചെയ്യുക
