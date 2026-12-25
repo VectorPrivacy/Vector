@@ -4540,7 +4540,10 @@ impl VectorApp {
                 }
                 cx.notify();
             }
-            "presence_self" => self.refresh_my_presence(cx),
+            "presence_self" => {
+                self.refresh_my_presence(cx);
+                self.scoped = true;
+            }
             "steam_running" => cx.notify(),
             "steam_info" => {
                 for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
@@ -4634,7 +4637,10 @@ impl VectorApp {
                 }
             }
             "community_invite_received" | "community_invites_purged" => self.reload_invites(cx),
-            "emoji_packs_updated" => self.reload_subscribed_packs(cx),
+            "emoji_packs_updated" => {
+                self.reload_subscribed_packs(cx);
+                self.scoped = true;
+            }
             "gif_favourites_updated" => {
                 crate::gifstar::reload();
                 self.notify_timeline(cx);
@@ -4696,11 +4702,13 @@ impl VectorApp {
                 if payload.get("channel_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
                     self.pins_refresh(cx);
                 }
+                self.scoped = true;
             }
             "dm_pins_updated" => {
                 if payload.get("chat_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
                     self.pins_refresh(cx);
                 }
+                self.scoped = true;
             }
             "start_layout_updated" => {
                 if let Ok(layout) = serde_json::from_value::<vector_core::rail_layout::RailLayout>(payload.clone()) {
@@ -4913,6 +4921,10 @@ impl VectorApp {
                 .detach();
             }
             "synced_settings_updated" => {
+                let was = {
+                    let store = self.store.borrow();
+                    (store.players_off, store.streamer.clone())
+                };
                 if let Some(on) = payload.get("players").and_then(Value::as_bool) {
                     self.store.borrow_mut().players_off = !on;
                 }
@@ -4933,6 +4945,8 @@ impl VectorApp {
                     #[cfg(not(target_family = "wasm"))]
                     let _ = went_live;
                 }
+                let store = self.store.borrow();
+                self.scoped = was == (store.players_off, store.streamer.clone());
             }
             "wallpaper_updated" => {
                 if let Some(chat) = self.store.borrow_mut().chat_mut(&chat_id) {
@@ -19799,8 +19813,10 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             let Ok(ids) = rx.await else { return };
             this.update(cx, |this, cx| {
-                this.media.borrow_mut().packs.subscribed = ids;
-                cx.notify();
+                let was = std::mem::replace(&mut this.media.borrow_mut().packs.subscribed, ids);
+                if was != this.media.borrow().packs.subscribed {
+                    cx.notify();
+                }
             })
             .ok();
         })

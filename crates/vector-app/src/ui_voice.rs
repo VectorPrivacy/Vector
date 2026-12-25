@@ -48,12 +48,14 @@ impl VectorApp {
         self.voice_tick(cx);
     }
 
-    pub(super) fn voice_present(&mut self, channel: &str) {
+    /// Reads who is in a Channel's call; whether that changed.
+    pub(super) fn voice_present(&mut self, channel: &str) -> bool {
         if !self.live {
-            return;
+            return false;
         }
         let list: Vec<Member> = serde_json::from_value(backend::voice::present(channel)).unwrap_or_default();
-        self.voice.present.insert(channel.to_string(), list);
+        let empty = list.is_empty();
+        self.voice.present.insert(channel.to_string(), list.clone()).map_or(!empty, |was| was != list)
     }
 
     pub(super) fn voice_event(&mut self, name: &str, payload: &Value, cx: &mut Context<Self>) {
@@ -70,8 +72,9 @@ impl VectorApp {
                 return;
             }
             "voice_presence" => {
-                if let Some(ch) = payload.get("channel_id").and_then(Value::as_str) {
-                    self.voice_present(ch);
+                if payload.get("channel_id").and_then(Value::as_str).is_none_or(|ch| !self.voice_present(ch)) {
+                    self.scoped = true;
+                    return;
                 }
             }
             _ => return,

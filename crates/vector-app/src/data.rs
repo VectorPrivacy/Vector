@@ -552,6 +552,7 @@ pub struct Store {
 pub const STREAM_DOTS: &str = "\u{2022}\u{2022}\u{2022}\u{2022}\u{2022}";
 
 /// Streamer Mode, from the account's synced settings.
+#[derive(Clone, PartialEq)]
 pub struct Streamer {
     pub on: bool,
     pub hide_wallpapers: bool,

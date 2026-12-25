@@ -289,7 +289,10 @@ impl VectorApp {
     }
 
     pub(super) fn nexus_event(&mut self, name: &str, payload: &Value, cx: &mut Context<Self>) {
-        let Some(n) = self.nexus.as_mut() else { return };
+        let Some(n) = self.nexus.as_mut() else {
+            self.scoped = true;
+            return;
+        };
         match name {
             "marketplace_install_progress" => {
                 let id = payload.get("app_id").and_then(Value::as_str).unwrap_or_default();

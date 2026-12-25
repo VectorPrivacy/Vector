@@ -621,6 +621,204 @@ mod tests {
         assert!(built <= 3, "only the rows scrolled into view are built, not {built}");
     }
 
+    /// Two boxes side by side with bare window around them, and who heard which event.
+    #[derive(Clone, Default)]
+    struct Heard {
+        /// Hover listeners called, move listeners called, presses heard.
+        calls: std::rc::Rc<std::cell::Cell<[u32; 3]>>,
+        /// Whether each box says the pointer is on it.
+        on: std::rc::Rc<std::cell::Cell<[bool; 2]>>,
+    }
+
+    impl Heard {
+        fn bump(&self, at: usize) {
+            let mut calls = self.calls.get();
+            calls[at] += 1;
+            self.calls.set(calls);
+        }
+    }
+
+    impl Render for Heard {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (a, b, c) = (self.clone(), self.clone(), self.clone());
+            let boxed = |i: usize| {
+                let on = self.on.clone();
+                div().id(i).absolute().left(px(20. + 40. * i as f32)).top(px(20.)).size(px(20.)).hover(|s| s.bg(gpui::red())).on_hover(move |over, _, _| {
+                    let mut now = on.get();
+                    now[i] = *over;
+                    on.set(now);
+                })
+            };
+            let ears = gpui::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    window.on_hover_change(move |_, phase, _, _| if phase.bubble() { a.bump(0) });
+                    window.on_mouse_event(move |_: &gpui::MouseMoveEvent, phase, _, _| if phase.bubble() { b.bump(1) });
+                    window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, _| if phase.bubble() { c.bump(2) });
+                },
+            );
+            div().size_full().child(ears).child(boxed(0)).child(boxed(1))
+        }
+    }
+
+    #[gpui::test]
+    fn a_move_over_nothing_new_passes_hover_listeners_by(cx: &mut gpui::TestAppContext) {
+        let heard = Heard::default();
+        let held = heard.clone();
+        let (_, cx) = cx.add_window_view(|_, _| held);
+        cx.run_until_parked();
+        let mut to = |x: f32, y: f32| {
+            cx.simulate_mouse_move(gpui::point(px(x), px(y)), None, gpui::Modifiers::default());
+            heard.calls.take()
+        };
+        to(5., 5.);
+        assert_eq!(to(6., 5.), [0, 1, 0], "the same bare window: only who reads the position");
+        assert_eq!(to(7., 6.), [0, 1, 0]);
+        assert_eq!(to(25., 25.), [1, 1, 0], "onto a box");
+        assert!(heard.on.get()[0]);
+        to(26., 25.);
+        assert_eq!(to(27., 25.), [0, 1, 0], "within it");
+        assert_eq!(to(5., 5.)[0], 1, "off it again");
+        assert!(!heard.on.get()[0]);
+        to(6., 5.);
+        cx.simulate_mouse_down(gpui::point(px(6.), px(5.)), gpui::MouseButton::Left, gpui::Modifiers::default());
+        cx.simulate_mouse_up(gpui::point(px(6.), px(5.)), gpui::MouseButton::Left, gpui::Modifiers::default());
+        assert_eq!(heard.calls.take()[2], 1);
+        cx.simulate_mouse_move(gpui::point(px(7.), px(5.)), None, gpui::Modifiers::default());
+        assert_eq!(heard.calls.take()[0], 1, "a press may have changed what hover means");
+    }
+
+    #[gpui::test]
+    fn hover_follows_the_pointer_through_presses_exits_and_redraws(cx: &mut gpui::TestAppContext) {
+        let heard = Heard::default();
+        let held = heard.clone();
+        let (view, cx) = cx.add_window_view(|_, _| held);
+        cx.run_until_parked();
+        let none = gpui::Modifiers::default();
+        let mut seed = 7u32;
+        let mut roll = |n: u32| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 16) % n
+        };
+        for step in 0..600 {
+            let at = gpui::point(px(roll(100) as f32), px(10. + roll(40) as f32));
+            match roll(8) {
+                0 => {
+                    cx.simulate_mouse_down(at, gpui::MouseButton::Left, none);
+                    cx.simulate_mouse_up(at, gpui::MouseButton::Left, none);
+                }
+                1 => cx.simulate_event(gpui::MouseExitEvent { position: gpui::point(px(-3.), px(9.)), pressed_button: None, modifiers: none }),
+                2 => view.update(cx, |_, cx| cx.notify()),
+                3 => cx.simulate_keystrokes("a"),
+                _ => {}
+            }
+            cx.simulate_mouse_move(at, None, none);
+            let over = |i: f32| (20. + 40. * i..40. + 40. * i).contains(&f32::from(at.x)) && (20. ..40.).contains(&f32::from(at.y));
+            assert_eq!(heard.on.get(), [over(0.), over(1.)], "step {step} at {at:?}");
+        }
+    }
+
+    /// A tall row, half of it cut off by a header's worth of clip, in a pane that slides in.
+    struct Cut {
+        row: Row,
+        /// How much of the pane, from its foot, shows the row.
+        open: f32,
+    }
+
+    #[derive(Clone, Default)]
+    struct Row {
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+        presses: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for Cut {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let Row { built, presses } = self.row.clone();
+            let row = gpui::keyed("row", 0, StyleRefinement::default().size(px(100.)), move |_, _| {
+                built.set(built.get() + 1);
+                let presses = presses.clone();
+                div().id("in").size_full().bg(gpui::red()).on_mouse_down(gpui::MouseButton::Left, move |_, _, _| presses.set(presses.get() + 1)).into_any_element()
+            });
+            let list = div().absolute().bottom_0().w(px(100.)).h(px(self.open)).overflow_hidden();
+            div().size_full().relative().child(list.child(div().absolute().bottom_0().child(row)))
+        }
+    }
+
+    struct CutSlide {
+        cut: Entity<Cut>,
+        left: f32,
+    }
+
+    impl Render for CutSlide {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            if self.left > 0. {
+                self.left -= 100.;
+                window.request_slide_frame();
+            }
+            let pane = AnyView::from(self.cut.clone()).cached(StyleRefinement::default().w(px(100.)).h(px(100.))).slides();
+            div().size_full().child(div().absolute().left(px(self.left)).child(pane))
+        }
+    }
+
+    fn cut(cx: &mut gpui::TestAppContext) -> (Row, Entity<CutSlide>, &mut gpui::VisualTestContext) {
+        let row = Row::default();
+        let held = row.clone();
+        let (view, cx) = cx.add_window_view(|_, cx| CutSlide { cut: cx.new(|_| Cut { row: held, open: 50. }), left: 0. });
+        cx.update(|window, _| window.cache_root(true));
+        cx.simulate_mouse_move(gpui::point(px(300.), px(300.)), None, gpui::Modifiers::default());
+        cx.run_until_parked();
+        (row, view, cx)
+    }
+
+    #[gpui::test]
+    fn what_a_clip_hides_of_a_row_takes_no_press_once_its_pane_has_slid(cx: &mut gpui::TestAppContext) {
+        let (row, view, cx) = cut(cx);
+        view.update(cx, |v, cx| {
+            v.left = 300.;
+            cx.notify();
+        });
+        for _ in 0..5 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.run_next_frame_callbacks(cx));
+        }
+        cx.run_until_parked();
+        assert_eq!(view.read_with(cx, |v, _| v.left), 0.);
+        cx.simulate_click(gpui::point(px(50.), px(20.)), gpui::Modifiers::default());
+        assert_eq!(row.presses.get(), 0, "the hidden half was pressed");
+        cx.simulate_click(gpui::point(px(50.), px(70.)), gpui::Modifiers::default());
+        assert_eq!(row.presses.get(), 1);
+    }
+
+    #[gpui::test]
+    fn a_row_replays_under_a_clip_that_opens(cx: &mut gpui::TestAppContext) {
+        let (row, view, cx) = cut(cx);
+        // Built once more for the pointer that left it.
+        view.update(cx, |v, cx| cx.notify_motion(v.cut.entity_id()));
+        cx.run_until_parked();
+        let before = row.built.get();
+        for open in [60., 75., 90.] {
+            view.update(cx, |v, cx| {
+                v.cut.update(cx, |cut, cx| {
+                    cut.open = open;
+                    let id = cx.entity_id();
+                    cx.notify_motion(id);
+                })
+            });
+            cx.run_until_parked();
+            let (scale, shown) = cx.update(|window, _| {
+                let quads = window.painted_quads();
+                let red = quads.iter().map(|q| q.bounds.intersect(&q.content_mask.bounds).size.height.0).collect::<Vec<_>>();
+                (window.scale_factor(), red)
+            });
+            assert_eq!(shown, [open * scale]);
+        }
+        assert_eq!(row.built.get(), before, "the row was rebuilt, not replayed");
+        cx.simulate_click(gpui::point(px(50.), px(20.)), gpui::Modifiers::default());
+        assert_eq!(row.presses.get(), 1, "what the clip opened takes presses");
+        cx.simulate_click(gpui::point(px(50.), px(5.)), gpui::Modifiers::default());
+        assert_eq!(row.presses.get(), 1);
+    }
+
     /// A pane that notes the pointer over it.
     struct Lit(std::rc::Rc<std::cell::Cell<bool>>);
 

@@ -784,6 +784,40 @@ type FrameCallback = Box<dyn FnOnce(&mut Window, &mut App)>;
 pub(crate) type AnyMouseListener =
     Box<dyn FnMut(&dyn Any, DispatchPhase, &mut Window, &mut App) + 'static>;
 
+/// Which events a mouse listener hears, kept beside it so the others never call it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Hears(u8);
+
+impl Hears {
+    const NOTHING: Self = Self(0);
+    const MOVE: u8 = 1;
+    /// A move listener that acts only on a change of what lies under the pointer.
+    const HOVER: Self = Self(0x80 | Self::MOVE);
+
+    fn of(event: TypeId) -> Self {
+        let kinds = [
+            TypeId::of::<MouseMoveEvent>(),
+            TypeId::of::<crate::MouseDownEvent>(),
+            TypeId::of::<MouseUpEvent>(),
+            TypeId::of::<crate::ScrollEvent>(),
+            TypeId::of::<crate::MouseExitEvent>(),
+            TypeId::of::<crate::MousePressureEvent>(),
+            TypeId::of::<crate::PinchEvent>(),
+            TypeId::of::<FileDropEvent>(),
+            TypeId::of::<crate::TouchDragEvent>(),
+            TypeId::of::<crate::BackGestureEvent>(),
+            TypeId::of::<crate::LongPressEvent>(),
+        ];
+        let kind = kinds.iter().position(|k| *k == event);
+        debug_assert!(kind.is_some(), "a mouse event type no listener would hear");
+        Self(kind.map_or(0, |k| k as u8 + 1))
+    }
+
+    fn hears(self, event: Self, settled: bool) -> bool {
+        self.0 & 0x7f == event.0 && !(settled && self == Self::HOVER)
+    }
+}
+
 #[derive(Clone)]
 pub(crate) struct CursorStyleRequest {
     pub(crate) hitbox_id: Option<HitboxId>,
@@ -890,8 +924,9 @@ pub struct Hitbox {
     pub content_mask: ContentMask<Pixels>,
     /// Flags that specify hitbox behavior.
     pub behavior: HitboxBehavior,
-    /// The clip of its own keyed subtree alone, which a shifted replay meets with the clips around it.
-    pub(crate) clip: Bounds<Pixels>,
+    /// Its clip within each keyed subtree it is in, innermost first: a replay of one of them moves
+    /// what is inside it and meets it with the clips now around it.
+    pub(crate) clips: SmallVec<[Bounds<Pixels>; 2]>,
 }
 
 impl Hitbox {
@@ -1150,6 +1185,8 @@ pub(crate) struct Frame {
     pub(crate) element_states: FxHashMap<(GlobalElementId, TypeId), ElementStateBox>,
     accessed_element_states: Vec<(GlobalElementId, TypeId)>,
     pub(crate) mouse_listeners: Vec<Option<AnyMouseListener>>,
+    /// What each of `mouse_listeners` hears, at the same index.
+    pub(crate) mouse_hears: Vec<Hears>,
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     pub(crate) hitboxes: Vec<Hitbox>,
@@ -1314,6 +1351,7 @@ impl Frame {
             element_states: FxHashMap::default(),
             accessed_element_states: Vec::new(),
             mouse_listeners: Vec::new(),
+            mouse_hears: Vec::new(),
             dispatch_tree,
             scene: Scene::default(),
             hitboxes: Vec::new(),
@@ -1356,6 +1394,7 @@ impl Frame {
         self.element_states = FxHashMap::default();
         self.accessed_element_states = Vec::new();
         self.mouse_listeners = Vec::new();
+        self.mouse_hears = Vec::new();
         self.hitboxes = Vec::new();
         self.window_control_hitboxes = Vec::new();
         self.deferred_draws = Vec::new();
@@ -1372,6 +1411,7 @@ impl Frame {
     fn reserve(&mut self, room: &FrameRoom) {
         self.element_states.reserve(room.element_states);
         self.mouse_listeners.reserve(room.mouse_listeners);
+        self.mouse_hears.reserve(room.mouse_listeners);
         self.hitboxes.reserve(room.hitboxes);
         self.dispatch_tree.reserve(room.nodes);
         self.scene.reserve(&room.scene);
@@ -1382,6 +1422,7 @@ impl Frame {
         self.element_states.clear();
         self.accessed_element_states.clear();
         self.mouse_listeners.clear();
+        self.mouse_hears.clear();
         self.dispatch_tree.clear();
         self.scene.clear();
         self.overlay.clear();
@@ -1579,6 +1620,10 @@ pub struct Window {
     default_prevented: bool,
     mouse_position: Point<Pixels>,
     mouse_hit_test: HitTest,
+    /// Every hover listener has heard a move over `mouse_hit_test` in the frame on screen.
+    hover_settled: bool,
+    /// A press went down whose release hasn't come.
+    press_held: bool,
     modifiers: Modifiers,
     capslock: Capslock,
     scale_factor: f32,
@@ -1628,7 +1673,7 @@ pub struct Window {
     /// The views notified for this frame, as opposed to dirty only for holding one that was.
     pub(crate) notified: FxHashSet<EntityId>,
     /// The clips around the keyed subtrees being drawn, which draw clipped by their own masks.
-    pub(crate) keyed_outer: Vec<ContentMask<Pixels>>,
+    pub(crate) keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     /// Counts draws, so a keyed record knows whether the last frame is the one it was made in.
     pub(crate) draw_count: u64,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
@@ -2866,6 +2911,8 @@ impl Window {
             default_prevented: true,
             mouse_position,
             mouse_hit_test: HitTest::default(),
+            hover_settled: false,
+            press_held: false,
             modifiers,
             capslock,
             scale_factor,
@@ -4399,11 +4446,13 @@ impl Window {
     /// The capture is automatically released on mouse up.
     pub fn capture_pointer(&mut self, hitbox_id: HitboxId) {
         self.captured_hitbox = Some(hitbox_id);
+        self.hover_settled = false;
     }
 
     /// Releases any active pointer capture.
     pub fn release_pointer(&mut self) {
         self.captured_hitbox = None;
+        self.hover_settled = false;
     }
 
     /// Returns the hitbox that has captured the pointer, if any.
@@ -4636,6 +4685,7 @@ impl Window {
         let previous_focus_path = self.rendered_frame.focus_path();
         let previous_window_active = self.rendered_frame.window_active;
         mem::swap(&mut self.rendered_frame, &mut self.next_frame);
+        self.hover_settled = false;
         self.next_frame.clear();
         let current_focus_path = self.rendered_frame.focus_path();
         let current_window_active = self.rendered_frame.window_active;
@@ -5456,8 +5506,8 @@ impl Window {
     /// One piece of a cached view's reuse around views drawn afresh inside it.
     /// Copies the keyed records of a span of the last frame to `start`. Every one is copied, so
     /// that the ranges recorded around them keep their counts; only those drawn or carried in
-    /// that frame move with it, `by` further on.
-    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>) {
+    /// that frame move with it, `by` further on and `deeper` in keyed subtrees than they were.
+    fn carry_keyed_prepaint(&mut self, range: &Range<PrepaintStateIndex>, start: &PrepaintStateIndex, by: Point<Pixels>, deeper: isize) {
         for spot in &self.rendered_frame.keyed_prepaint[range.start.keyed_index..range.end.keyed_index] {
             if spot.drawn.get() + 1 == self.draw_count {
                 let moved = {
@@ -5466,6 +5516,7 @@ impl Window {
                 };
                 *spot.prepaint.borrow_mut() = moved;
                 spot.moved.set(spot.moved.get() + by);
+                spot.depth.set(spot.depth.get().saturating_add_signed(deeper));
                 spot.drawn.set(self.draw_count);
             }
             self.next_frame.keyed_prepaint.push(spot.clone());
@@ -5531,7 +5582,7 @@ impl Window {
             overlay: d.overlay,
             in_overlay: d.in_overlay,
         }));
-        self.carry_keyed_prepaint(&range, &start, Point::default());
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     /// Whether every deferred draw recorded in `deferred` (indices of the last frame) hangs
@@ -5551,7 +5602,7 @@ impl Window {
     pub(crate) fn reuse_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, Point::default());
+        self.carry_keyed_prepaint(&range, &start, Point::default(), 0);
     }
 
     fn replay_prepaint(&mut self, range: Range<PrepaintStateIndex>) {
@@ -5632,9 +5683,18 @@ impl Window {
     pub(crate) fn keyed_clip(&self) -> ContentMask<Pixels> {
         let mask = self.content_mask();
         match self.keyed_outer.last() {
-            Some(outer) => mask.intersect(outer),
+            Some((outer, _)) => mask.intersect(outer),
             None => mask,
         }
+    }
+
+    /// Prepaints a keyed subtree inside `outer`, everything that clips it.
+    pub(crate) fn within_outer<R>(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self) -> R) -> R {
+        let own = self.content_mask().bounds;
+        self.keyed_outer.push((outer, own));
+        let result = f(self);
+        self.keyed_outer.pop();
+        result
     }
 
     /// Whether this frame may replay keyed subtrees: nothing redraws everything, and no view
@@ -5763,7 +5823,7 @@ impl Window {
     pub(crate) fn prepaint_extent(&self, bounds: Bounds<Pixels>, start: &PrepaintStateIndex, end: &PrepaintStateIndex) -> Bounds<Pixels> {
         self.next_frame.hitboxes[start.hitboxes_index..end.hitboxes_index]
             .iter()
-            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clip)))
+            .fold(bounds, |extent, hitbox| extent.union(&hitbox.bounds.intersect(&hitbox.clips[0])))
     }
 
     /// Whether a paint record holds what a moved replay cannot carry.
@@ -5778,18 +5838,25 @@ impl Window {
     }
 
     /// Replays a keyed subtree's last prepaint moved by `by`, its hit areas clipped by the
-    /// clip it now sits in.
-    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>) {
+    /// clip it now sits in. `depth` keyed subtrees, itself included, held it when it was recorded.
+    pub(crate) fn reuse_prepaint_shifted(&mut self, range: Range<PrepaintStateIndex>, by: Point<Pixels>, depth: usize) {
         let first = self.next_frame.hitboxes.len();
         let start = self.prepaint_index();
         self.replay_prepaint(range.clone());
-        self.carry_keyed_prepaint(&range, &start, by);
-        let outer = self.keyed_outer.last().map(|m| m.bounds);
+        let deeper = self.keyed_outer.len() as isize - depth as isize;
+        self.carry_keyed_prepaint(&range, &start, by, deeper);
+        let around = self.keyed_outer.get(1..).unwrap_or_default();
+        let outer = self.keyed_outer.last().map(|(outer, _)| outer.bounds);
         for hitbox in &mut self.next_frame.hitboxes[first..] {
             hitbox.bounds.origin = hitbox.bounds.origin + by;
-            hitbox.clip.origin = hitbox.clip.origin + by;
-            let clip = outer.map_or(hitbox.clip, |o| hitbox.clip.intersect(&o));
-            hitbox.content_mask = ContentMask::new(clip);
+            let inside = (hitbox.clips.len() + 1).saturating_sub(depth).max(1);
+            hitbox.clips.truncate(inside);
+            for clip in &mut hitbox.clips {
+                clip.origin = clip.origin + by;
+            }
+            let own = hitbox.clips.iter().copied().reduce(|a, b| a.intersect(&b)).unwrap_or_default();
+            hitbox.content_mask = ContentMask::new(outer.map_or(own, |outer| own.intersect(&outer)));
+            hitbox.clips.extend(around.iter().rev().map(|(_, own)| *own));
         }
     }
 
@@ -5829,6 +5896,10 @@ impl Window {
                 [range.start.mouse_listeners_index..range.end.mouse_listeners_index]
                 .iter_mut()
                 .map(|listener| listener.take()),
+        );
+        self.next_frame.mouse_hears.extend_from_slice(
+            &self.rendered_frame.mouse_hears
+                [range.start.mouse_listeners_index..range.end.mouse_listeners_index],
         );
         self.next_frame.accessed_element_states.extend(
             self.rendered_frame.accessed_element_states[range.start.accessed_element_states_index
@@ -8221,9 +8292,11 @@ impl Window {
         self.invalidator.debug_assert_prepaint();
 
         let mut content_mask = self.content_mask();
-        let clip = content_mask.bounds;
-        if let Some(outer) = self.keyed_outer.last() {
+        let mut clips = SmallVec::new();
+        clips.push(content_mask.bounds);
+        if let Some((outer, _)) = self.keyed_outer.last() {
             content_mask = content_mask.intersect(outer);
+            clips.extend(self.keyed_outer[1..].iter().rev().map(|(_, own)| *own));
         }
         let id = self.next_hitbox_id;
         self.next_hitbox_id = self.next_hitbox_id.next();
@@ -8234,7 +8307,7 @@ impl Window {
             bounds,
             content_mask,
             behavior,
-            clip,
+            clips,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
@@ -8398,17 +8471,37 @@ impl Window {
     /// This method should only be called as part of the paint phase of element drawing.
     pub fn on_mouse_event<Event: MouseEvent>(
         &mut self,
+        listener: impl FnMut(&Event, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::of(TypeId::of::<Event>()), listener);
+    }
+
+    /// [`Self::on_mouse_event`] for a move listener that acts only when what lies under the
+    /// pointer changed, or while something is pressed or dragged: any other move passes it by.
+    /// Never for one that reads the position of a free pointer.
+    pub fn on_hover_change(
+        &mut self,
+        listener: impl FnMut(&MouseMoveEvent, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::HOVER, listener);
+    }
+
+    fn push_mouse_listener<Event: MouseEvent>(
+        &mut self,
+        hears: Hears,
         mut listener: impl FnMut(&Event, DispatchPhase, &mut Window, &mut App) + 'static,
     ) {
         self.invalidator.debug_assert_paint();
 
         if self.input_muted {
             // A listener that never runs keeps the indices cached paint ranges replay.
+            self.next_frame.mouse_hears.push(Hears::NOTHING);
             self.next_frame
                 .mouse_listeners
                 .push(Some(Box::new(|_: &dyn Any, _, _: &mut Window, _: &mut App| {})));
             return;
         }
+        self.next_frame.mouse_hears.push(hears);
         self.next_frame.mouse_listeners.push(Some(Box::new(
             move |event: &dyn Any, phase: DispatchPhase, window: &mut Window, cx: &mut App| {
                 if let Some(event) = event.downcast_ref() {
@@ -8626,6 +8719,7 @@ impl Window {
         #[cfg(feature = "profiler")]
         self.window_profiler.begin_input(event.kind_name());
         let update_count_before = self.invalidator.update_count();
+        self.hover_settled &= matches!(event, PlatformInput::MouseMove(_));
         // Track input modality for focus-visible styling and hover suppression.
         // Hover is suppressed during keyboard modality so that keyboard navigation
         // doesn't show hover highlights on the item under the mouse cursor.
@@ -9079,7 +9173,24 @@ impl Window {
     }
 
     fn dispatch_mouse_event(&mut self, event: &dyn Any, cx: &mut App) {
-        self.mouse_hit_test = self.rendered_frame.hit_test(self.mouse_position());
+        let hit_test = self.rendered_frame.hit_test(self.mouse_position());
+        // Hover listeners heard a move over these very hitboxes since the frame was drawn.
+        let same = self.hover_settled && self.mouse_hit_test == hit_test;
+        self.mouse_hit_test = hit_test;
+        self.hover_settled = false;
+        if event.is::<crate::MouseDownEvent>() {
+            self.press_held = true;
+        } else if event.is::<MouseUpEvent>() {
+            self.press_held = false;
+        }
+        let free_move = event
+            .downcast_ref::<MouseMoveEvent>()
+            .is_some_and(|e| e.pressed_button.is_none())
+            && !self.press_held
+            && self.captured_hitbox.is_none()
+            && self.tooltip_bounds.is_none()
+            && !cx.has_active_drag();
+        let settled = same && free_move;
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         if self.is_inspector_picking(cx) {
@@ -9090,11 +9201,16 @@ impl Window {
         }
 
         let mut mouse_listeners = mem::take(&mut self.rendered_frame.mouse_listeners);
+        let mouse_hears = mem::take(&mut self.rendered_frame.mouse_hears);
+        let kind = Hears::of((*event).type_id());
 
         // Capture phase, events bubble from back to front. Handlers for this phase are used for
         // special purposes, such as detecting events outside of a given Bounds.
-        for listener in &mut mouse_listeners {
-            let listener = listener.as_mut().unwrap();
+        for (at, hears) in mouse_hears.iter().enumerate() {
+            if !hears.hears(kind, settled) {
+                continue;
+            }
+            let listener = mouse_listeners[at].as_mut().unwrap();
             listener(event, DispatchPhase::Capture, self, cx);
             if !cx.propagate_event {
                 break;
@@ -9103,8 +9219,11 @@ impl Window {
 
         // Bubble phase, where most normal handlers do their work.
         if cx.propagate_event {
-            for listener in mouse_listeners.iter_mut().rev() {
-                let listener = listener.as_mut().unwrap();
+            for (at, hears) in mouse_hears.iter().enumerate().rev() {
+                if !hears.hears(kind, settled) {
+                    continue;
+                }
+                let listener = mouse_listeners[at].as_mut().unwrap();
                 listener(event, DispatchPhase::Bubble, self, cx);
                 if !cx.propagate_event {
                     break;
@@ -9113,6 +9232,9 @@ impl Window {
         }
 
         self.rendered_frame.mouse_listeners = mouse_listeners;
+        self.rendered_frame.mouse_hears = mouse_hears;
+        // Stopped short, some of them never heard this one.
+        self.hover_settled = free_move && cx.propagate_event && !cx.has_active_drag();
 
         // A wheel turned over a one-axis scroller no scroller along that axis took moves it
         // along its own.
