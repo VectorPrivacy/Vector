@@ -1168,7 +1168,7 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
                         .text_size(px(13.))
                         .line_height(px(17.))
                         .text_color(c(DIM))
-                        .child(note.unwrap_or_else(|| app.description.clone())),
+                        .child(note.unwrap_or_else(|| crate::kit::one_line(&app.description).into_owned())),
                 ),
         )
         .children((matches!(n.view, View::Library) && is_installed(app) && overlay_switchable()).then(|| {
