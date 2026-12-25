@@ -1370,8 +1370,7 @@ impl StateInner {
                 if cursor.start().0 + 1 < scroll_top.item_ix && cursor.item().is_some_and(|item| item.size().is_none()) {
                     if slice == 0 {
                         cursor.next();
-                        let view = window.current_view();
-                        window.on_next_frame(move |_, cx| cx.notify_motion(view));
+                        window.notify_when_still(window.current_view());
                         break;
                     }
                     slice -= 1;

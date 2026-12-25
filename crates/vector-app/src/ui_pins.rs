@@ -76,15 +76,18 @@ impl VectorApp {
             let store = self.store.borrow();
             let held = store.chat(&channel).map(|c| &c.messages);
             for p in &mut list {
-                p.jumpable = held.is_some_and(|m| m.iter().any(|m| m.id == p.id));
+                // Found once, a pinned message stays found.
+                p.jumpable = held.is_some_and(|m| m.iter().any(|m| m.id == p.id)) || self.pins.list.iter().any(|q| q.id == p.id && q.jumpable);
             }
         }
         let probe: Vec<String> = list.iter().filter(|p| !p.jumpable).map(|p| p.id.clone()).collect();
-        self.pins.sealed = fetched["sealed"].as_bool().unwrap_or(false);
-        self.pins.list = list;
-        let show = !self.pins.list.is_empty() || self.pins.sealed;
-        self.pins.shown.insert(channel.clone(), show);
-        cx.notify();
+        let sealed = fetched["sealed"].as_bool().unwrap_or(false);
+        let show = !list.is_empty() || sealed;
+        if self.pins.shown.insert(channel.clone(), show) != Some(show) || self.pins.sealed != sealed || self.pins.list != list {
+            self.pins.sealed = sealed;
+            self.pins.list = list;
+            cx.notify();
+        }
         if !self.live || probe.is_empty() {
             return;
         }
@@ -104,6 +107,9 @@ impl VectorApp {
             let Ok(found) = rx.await else { return };
             this.update(cx, |this, cx| {
                 if this.pins.channel != channel {
+                    return;
+                }
+                if found.is_empty() {
                     return;
                 }
                 for p in this.pins.list.iter_mut().filter(|p| found.contains(&p.id)) {

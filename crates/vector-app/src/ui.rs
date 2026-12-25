@@ -4237,12 +4237,14 @@ impl VectorApp {
         let messages: usize = store.chats.iter().map(|c| c.messages.len()).sum();
         let media = self.media.borrow();
         vector_core::log_net_fail!(
-            "[mem-probe] footprint {:.0} MB (peak {:.0}) private {:.0} rss {:.0} internal {:.0} graphics {:.0} purgeable {:.0} malloc {:.0} sqlite {:.1} gpu atlas {:.1} instances {:.1} paths {:.1} media {:.1} videos {:.1} | chats {} messages {} profiles {} communities {}", // i18n-exempt: log line
+            "[mem-probe] footprint {:.0} MB (peak {:.0}) private {:.0} rss {:.0} internal {:.0} graphics {:.0} purgeable {:.0} malloc {:.0} sqlite {:.1} gpu atlas {:.1} instances {:.1} paths {:.1} media {:.1} videos {:.1} | chats {} messages {} profiles {} communities {} | db wrote {} | {}", // i18n-exempt: log line
             // Only macOS has a footprint; elsewhere the private pages not shared are the nearest.
             if m.get("footprint").is_some() { f("footprint") } else { f("dirty") }, f("footprint_peak"), f("private"), f("rss"), f("internal"), f("graphics"), f("purgeable_nonvolatile"), f("malloc_in_use"), f("sqlite_used"),
             f("gpu_atlas"), f("gpu_instances"), f("gpu_paths"),
             media.decoded_bytes() as f64 / 1048576., media.videos.held() as f64 / 1048576.,
             store.chats.len(), messages, store.profiles.len(), store.communities.len(),
+            vector_core::boot_probe::heaviest_writers(),
+            gpui::redraw_census::kept_take(8),
         );
         // Walking the stores takes longer, so not every time.
         if !owners {
@@ -4539,7 +4541,10 @@ impl VectorApp {
                 }
                 cx.notify();
             }
-            "presence_self" => self.refresh_my_presence(cx),
+            "presence_self" => {
+                self.refresh_my_presence(cx);
+                self.scoped = true;
+            }
             "steam_running" => cx.notify(),
             "steam_info" => {
                 for pane in [&self.panes.side, &self.panes.chat, &self.panes.members] {
@@ -4633,7 +4638,10 @@ impl VectorApp {
                 }
             }
             "community_invite_received" | "community_invites_purged" => self.reload_invites(cx),
-            "emoji_packs_updated" => self.reload_subscribed_packs(cx),
+            "emoji_packs_updated" => {
+                self.reload_subscribed_packs(cx);
+                self.scoped = true;
+            }
             "gif_favourites_updated" => {
                 crate::gifstar::reload();
                 self.notify_timeline(cx);
@@ -4695,11 +4703,13 @@ impl VectorApp {
                 if payload.get("channel_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
                     self.pins_refresh(cx);
                 }
+                self.scoped = true;
             }
             "dm_pins_updated" => {
                 if payload.get("chat_id").and_then(Value::as_str) == Some(self.pins.channel.as_str()) {
                     self.pins_refresh(cx);
                 }
+                self.scoped = true;
             }
             "start_layout_updated" => {
                 if let Ok(layout) = serde_json::from_value::<vector_core::rail_layout::RailLayout>(payload.clone()) {
@@ -4912,6 +4922,10 @@ impl VectorApp {
                 .detach();
             }
             "synced_settings_updated" => {
+                let was = {
+                    let store = self.store.borrow();
+                    (store.players_off, store.streamer.clone())
+                };
                 if let Some(on) = payload.get("players").and_then(Value::as_bool) {
                     self.store.borrow_mut().players_off = !on;
                 }
@@ -4932,6 +4946,8 @@ impl VectorApp {
                     #[cfg(not(target_family = "wasm"))]
                     let _ = went_live;
                 }
+                let store = self.store.borrow();
+                self.scoped = was == (store.players_off, store.streamer.clone());
             }
             "wallpaper_updated" => {
                 if let Some(chat) = self.store.borrow_mut().chat_mut(&chat_id) {
@@ -8996,6 +9012,10 @@ impl VectorApp {
             window.rerender(cx.entity_id());
         } else if shell(self) != before || window.data_changed() || window.view_redraws(self.panes.chrome.entity_id()) {
             window.rerender(cx.entity_id());
+            // The phone's list screen is the root's own but for the pane it is drawn in.
+            if self.slim_on_list() {
+                window.rerender(self.panes.drawer.entity_id());
+            }
         }
     }
 
@@ -12503,11 +12523,11 @@ impl VectorApp {
     }
 
     pub(super) fn chat_cached(&mut self, id: SharedString, cx: &mut Context<Self>) -> AnyElement {
-        self.chat_cached_as(id, false, cx)
+        self.chat_cached_as(id, false, false, cx)
     }
 
-    /// The chat pane, `sliding` while it moves in.
-    pub(super) fn chat_cached_as(&mut self, id: SharedString, sliding: bool, cx: &mut Context<Self>) -> AnyElement {
+    /// The chat pane, `sliding` while it moves in and `still` while something slides over it to stay.
+    pub(super) fn chat_cached_as(&mut self, id: SharedString, sliding: bool, still: bool, cx: &mut Context<Self>) -> AnyElement {
         let style = gpui::StyleRefinement::default().flex_1().min_w_0().h_full();
         let build = move |app: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
             app.locate_go_pills(cx);
@@ -12521,9 +12541,9 @@ impl VectorApp {
                 .into_any_element()
         };
         if sliding {
-            crate::pane::sliding(&self.panes.chat, style, build, cx)
+            crate::pane::sliding(&self.panes.chat, still, style, build, cx)
         } else {
-            crate::pane::cached(&self.panes.chat, style, build, cx)
+            crate::pane::leaving(&self.panes.chat, still, style, build, cx)
         }
     }
 
@@ -19798,8 +19818,10 @@ impl VectorApp {
         cx.spawn(async move |this, cx| {
             let Ok(ids) = rx.await else { return };
             this.update(cx, |this, cx| {
-                this.media.borrow_mut().packs.subscribed = ids;
-                cx.notify();
+                let was = std::mem::replace(&mut this.media.borrow_mut().packs.subscribed, ids);
+                if was != this.media.borrow().packs.subscribed {
+                    cx.notify();
+                }
             })
             .ok();
         })

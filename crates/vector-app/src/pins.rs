@@ -19,7 +19,7 @@ use crate::inline::{Atom, Kind, Look, inline};
 use crate::markdown::{self, Block, ParaKind};
 use crate::theme::*;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Pin {
     pub id: String,
     /// The proven edit's words, else the original's.

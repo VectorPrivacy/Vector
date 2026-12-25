@@ -71,23 +71,26 @@ pub(crate) fn counting_statements(f: impl FnOnce()) -> (std::time::Duration, u64
 }
 
 /// Settings rows written while the census runs, by family: the key with its ids dropped.
-static SETTING_WRITES: std::sync::Mutex<Option<std::collections::HashMap<String, u64>>> = std::sync::Mutex::new(None);
+static SETTING_WRITES: std::sync::Mutex<Option<std::collections::HashMap<String, (u64, u64)>>> = std::sync::Mutex::new(None);
 
-pub fn note_setting_write(key: &str) {
+pub fn note_setting_write(key: &str, bytes: usize) {
     if !OPEN.load(Relaxed) {
         return;
     }
     let family: String = key.split([':', '_']).filter(|p| !p.is_empty() && !p.bytes().all(|b| b.is_ascii_hexdigit() || b.is_ascii_digit())).collect::<Vec<_>>().join("_");
-    *SETTING_WRITES.lock().unwrap_or_else(|e| e.into_inner()).get_or_insert_with(Default::default).entry(family).or_default() += 1;
+    let mut all = SETTING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
+    let e = all.get_or_insert_with(Default::default).entry(family).or_default();
+    e.0 += 1;
+    e.1 += bytes as u64;
 }
 
-/// The five most written settings families.
+/// The five settings families most written, by bytes.
 fn setting_writes() -> String {
     let all = SETTING_WRITES.lock().unwrap_or_else(|e| e.into_inner());
     let Some(m) = all.as_ref() else { return String::new() };
     let mut v: Vec<_> = m.iter().collect();
-    v.sort_by(|a, b| b.1.cmp(a.1));
-    v.iter().take(5).map(|(k, n)| format!(" {k} x{n}")).collect()
+    v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+    v.iter().take(5).map(|(k, (n, bytes))| format!(" {k} x{n} {}KB", bytes / 1000)).collect()
 }
 
 /// The five statements that ran longest in all.
@@ -121,6 +124,32 @@ fn slowest() -> String {
         .take(3)
         .map(|((w, f, l), (n, ms))| format!(" {}{}:{} x{} {}ms", if *w { "w " } else { "" }, f.rsplit('/').next().unwrap_or(f), l, n, ms))
         .collect()
+}
+
+/// Database pages written and the call site that wrote them, since launch.
+type Pages = std::collections::HashMap<(&'static str, u32), (u64, u64)>;
+static PAGES: std::sync::Mutex<Option<Pages>> = std::sync::Mutex::new(None);
+/// SQLite's default page, which every Vector database uses.
+const PAGE_BYTES: u64 = 4096;
+
+pub fn note_pages(at: &'static std::panic::Location<'static>, pages: i32) {
+    let Ok(pages @ 1..) = u64::try_from(pages) else { return };
+    let mut all = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let e = all.get_or_insert_with(Default::default).entry((at.file(), at.line())).or_default();
+    e.0 += 1;
+    e.1 += pages;
+}
+
+/// Megabytes written to the database's log since launch, and the five sites that wrote most.
+pub fn heaviest_writers() -> String {
+    let all = PAGES.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(m) = all.as_ref() else { return "0.0 MB".into() };
+    let mb = |pages: u64| (pages * PAGE_BYTES) as f64 / 1e6;
+    let mut v: Vec<_> = m.iter().collect();
+    v.sort_by(|a, b| b.1 .1.cmp(&a.1 .1));
+    let total = mb(v.iter().map(|(_, (_, p))| p).sum());
+    let top: String = v.iter().take(5).map(|((f, l), (n, p))| format!(" {}:{l} x{n} {:.1}", f.rsplit('/').next().unwrap_or(f), mb(*p))).collect();
+    format!("{total:.1} MB:{top}")
 }
 
 pub fn note_db(c: &AtomicU64, asked: web_time::Instant) {
@@ -234,7 +263,7 @@ pub async fn run() {
         let now = rusage();
         let tasks = tokio::runtime::Handle::try_current().map_or(0, |h| h.metrics().num_alive_tasks());
         crate::log_net_fail!(
-            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms (writers {}ms) passing {} own-writes {} trims {} slow[{}] sql[{}] settings[{}] tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
+            "[boot-probe] t={}s clients={} (pooled {} open {}) relays={} connected={} dials plane={} ({} distinct) open={} fetches={} frames {} kept {} readers peak {} db r {} w {} wait {}ms (writers {}ms) passing {} own-writes {} wrote {} trims {} slow[{}] sql[{}] settings[{}] tasks={} cpu+10s user={:.1}s sys={:.1}s csw={}",
             start.elapsed().as_secs(),
             clients.len(),
             pooled,
@@ -254,6 +283,7 @@ pub async fn run() {
             DB_WRITE_WAIT_US.load(Relaxed) / 1000,
             DB_PASSING_READS.load(Relaxed),
             DB_OWN_WRITES.load(Relaxed),
+            heaviest_writers(),
             DB_TRIMS.load(Relaxed),
             slowest(),
             costliest(),

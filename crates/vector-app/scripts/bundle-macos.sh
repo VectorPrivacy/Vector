@@ -129,5 +129,6 @@ for _ in 1 2 3 4 5; do
   sleep 2
 done
 hdiutil detach -quiet -force "$dev" 2>/dev/null || true
-hdiutil convert -quiet "$rw" -format UDZO -imagekey zlib-level=9 -ov -o "$out/${prefix}_${version}_$arch.dmg"
+# LZMA: about a third smaller than zlib; opens on macOS 10.15 and later.
+hdiutil convert -quiet "$rw" -format ULMO -ov -o "$out/${prefix}_${version}_$arch.dmg"
 rm -f "$rw"
