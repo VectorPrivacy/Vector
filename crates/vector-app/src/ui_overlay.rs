@@ -8,7 +8,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Context, FontWeight, ObjectFit, SharedString, StyledImage, Window, div, px, svg};
 use vector_core::chat::SerializableChat;
 
-use super::{VectorApp, backend};
+use super::{Screen, VectorApp, backend};
 use crate::data::Store;
 use crate::overlay::{Act, OnAct, Overlay, Tier};
 use crate::t;
@@ -1457,6 +1457,20 @@ impl VectorApp {
     }
 }
 
+impl VectorApp {
+    /// Back belongs to a phone's overlay while it covers the game: true if it took the press.
+    #[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+    pub(super) fn overlay_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !matches!(self.screen, Screen::Main) {
+            return false;
+        }
+        let Some(overlay) = self.mobile_overlay.as_ref().map(|(_, o)| o.clone()) else { return false };
+        // The overlay reads this app as it works: not while the app is being updated.
+        window.defer(cx, move |window, cx| overlay.update(cx, |o, cx| o.back(window, cx)));
+        true
+    }
+}
+
 #[cfg(any(target_os = "android", target_family = "wasm"))]
 fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
     let app = crate::overlay::app()?.upgrade()?;
@@ -1473,6 +1487,48 @@ impl VectorApp {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Quits;
+
+    impl crate::overlay::Host for Quits {
+        fn opened(&self, _: bool, _: &mut Window, _: &mut App) {}
+        fn quits(&self) -> bool {
+            true
+        }
+    }
+
+    #[gpui::test]
+    fn a_landscape_phone_keeps_its_ring_round_and_takes_back_a_layer_at_a_time(cx: &mut gpui::TestAppContext) {
+        crate::overlay::FORCE_PHONE.set(true);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let game = crate::overlay::Game { label: "game".into(), multiplayer: true, ..Default::default() };
+        let over = cx.add_window(|_, cx| Overlay::new(game, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(750.), px(334.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+        });
+        cx.run_until_parked();
+
+        let ring = cx.debug_bounds("overlay-me").unwrap();
+        assert_eq!(ring.size.width, ring.size.height);
+        assert!(cx.debug_bounds("overlay-quit").unwrap().bottom() <= px(324.));
+
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.act(Act::StatusMenu, window, cx);
+            o.back(window, cx);
+        });
+        assert!(overlay.read_with(&cx, |o, _| o.is_open()));
+        overlay.update_in(&mut cx, |o, window, cx| o.back(window, cx));
+        assert!(!overlay.read_with(&cx, |o, _| o.is_open()));
+        crate::overlay::FORCE_PHONE.set(false);
+    }
 
     #[test]
     fn a_dissolved_community_never_lights_the_chats_tab() {

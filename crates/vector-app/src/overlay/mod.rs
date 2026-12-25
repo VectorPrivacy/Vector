@@ -109,6 +109,9 @@ impl Tab {
     }
 }
 
+#[cfg(test)]
+thread_local!(pub(crate) static FORCE_PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
 /// How much room the game leaves: the overlay keeps its parts and shrinks around them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -125,7 +128,10 @@ pub enum Tier {
 impl Tier {
     pub fn of(size: Size<Pixels>) -> Tier {
         let (w, h) = (f32::from(size.width), f32::from(size.height));
-        if cfg!(any(target_os = "android", target_family = "wasm")) && h < 500. && w > h {
+        let phone = cfg!(any(target_os = "android", target_family = "wasm"));
+        #[cfg(test)]
+        let phone = phone || FORCE_PHONE.get();
+        if phone && h < 500. && w > h {
             Tier::Phone
         } else if w >= 1000. && h >= 600. {
             Tier::Full
@@ -886,6 +892,30 @@ impl Overlay {
         Rc::new(move |act, window, cx| {
             me.update(cx, |o, cx| o.act(act, window, cx)).ok();
         })
+    }
+
+    /// A phone's Back: the innermost thing open goes first, then the overlay.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Still closing: nothing left to do, and the press must not reach what's behind.
+        if !self.open {
+            return;
+        }
+        let topmost = self.trimming.is_some()
+            || self.removing.is_some()
+            || self.status_open
+            || self.lock_open
+            || self.picker
+            || self.emoji_open
+            || self.react_for.is_some()
+            || self.editing;
+        if !topmost
+            && (self.tab == Tab::Chats && self.back_composer(window, cx) || self.cap_confirm.take().is_some() || self.sharing.take().is_some())
+        {
+            cx.notify();
+            return;
+        }
+        self.act(Act::Close, window, cx);
+        cx.notify();
     }
 
     pub(crate) fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {

@@ -108,6 +108,31 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
 /// The hub panel's width, in the tiers wide enough for it.
 const PANEL_W: f32 = 880.;
 
+/// The phone rail's sizes, tightened on a short screen so nothing on it is squeezed.
+struct PhoneRail {
+    me: f32,
+    item: f32,
+    quit: f32,
+    gap: f32,
+}
+
+impl PhoneRail {
+    fn fit(h: f32, tabs: usize, quits: bool) -> Self {
+        let roomy = Self { me: 48., item: 48., quit: 52., gap: 8. };
+        if roomy.height(tabs, quits) <= h - 20. {
+            return roomy;
+        }
+        Self { me: 40., item: 40., quit: 40., gap: 4. }
+    }
+
+    /// Ring, tabs and Quit with the gaps around them, inside the rail's border.
+    fn height(&self, tabs: usize, quits: bool) -> f32 {
+        // Quit sits after a spacer, which takes a gap of its own.
+        let quit = if quits { self.quit + 2. * self.gap } else { 0. };
+        self.me + 12. + tabs as f32 * (self.item + self.gap) + quit + 2. * self.gap + 2.
+    }
+}
+
 impl Overlay {
     pub(super) fn hub(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
@@ -132,14 +157,17 @@ impl Overlay {
             });
 
         let quits = self.host.as_ref().is_some_and(|h| h.quits());
-        let (me_el, ring, manual, my_name) = app.read(cx).overlay_me(match tier {
+        let rail = PhoneRail::fit(h, self.tabs_shown(), quits);
+        let me_size = match tier {
             Tier::Full => 92.,
             Tier::Compact => 64.,
-            Tier::Mini | Tier::Phone => 48.,
-        });
+            Tier::Mini => 48.,
+            Tier::Phone => rail.me,
+        };
+        let (me_el, ring, manual, my_name) = app.read(cx).overlay_me(me_size);
         let avatar_v = ease(phase(e, 0., 0.5), 0.2, 1.5, 0.3, 1.);
-        let me = self.me(me_el, ring, tier, avatar_v, on);
-        let tabs = self.tabs(tier, e, on, window, cx);
+        let me = self.me(me_el, ring, tier, me_size, avatar_v, on);
+        let tabs = self.tabs(tier, rail.item, e, on, window, cx);
 
         let panel_v = ease(phase(e, 0.09, 0.42), 0.2, 1., 0.3, 1.);
         let body = self.body(tier, on, window, cx);
@@ -184,16 +212,18 @@ impl Overlay {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(8.))
-                .py(px(10.))
+                .gap(px(rail.gap))
+                .py(px(rail.gap))
                 .child(me)
                 .children(tabs.into_iter().map(|(el, _)| el))
                 .when(quits, |d| {
                     d.child(div().flex_1()).child(
                         div()
                             .id("overlay-quit")
+                            .debug_selector(|| "overlay-quit".into())
                             .w(px(52.))
-                            .h(px(52.))
+                            .h(px(rail.quit))
+                            .flex_shrink_0()
                             .flex()
                             .flex_col()
                             .items_center()
@@ -386,12 +416,7 @@ impl Overlay {
     }
 
     /// Your avatar, ringed in your status: the quick status editor's door.
-    fn me(&self, avatar: AnyElement, ring: Hsla, tier: Tier, v: f32, on: &OnAct) -> AnyElement {
-        let size = match tier {
-            Tier::Full => 92.,
-            Tier::Compact => 64.,
-            Tier::Mini | Tier::Phone => 48.,
-        };
+    fn me(&self, avatar: AnyElement, ring: Hsla, tier: Tier, size: f32, v: f32, on: &OnAct) -> AnyElement {
         let band = if tier == Tier::Full { 6. } else { 4. };
         let gap = if tier == Tier::Full { 3. } else { 2. };
         let outer = size + 2. * (band + gap);
@@ -399,6 +424,8 @@ impl Overlay {
         let ring_el = div()
             .id("overlay-me")
             .size(px(outer))
+            .flex_shrink_0()
+            .debug_selector(|| "overlay-me".into())
             .rounded_full()
             .bg(ring)
             .flex()
@@ -420,15 +447,19 @@ impl Overlay {
         gpui::zoom(ring_el).scale(0.3 + 0.7 * v).opacity(v.min(1.)).into_any_element()
     }
 
+    fn tabs_shown(&self) -> usize {
+        if self.game.multiplayer || (self.game.steam.is_some() && crate::steam::sid().is_some()) { 4 } else { 3 }
+    }
+
     /// The tabs: tiles in Full, icon tiles in Compact, a strip in Mini, a rail on a phone.
-    fn tabs(&mut self, tier: Tier, e: f32, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
+    fn tabs(&mut self, tier: Tier, rail_item: f32, e: f32, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
         let app = super::app().and_then(|a| a.upgrade());
         let (unread, in_call) = app.map_or((false, false), |a| {
             let a = a.read(cx);
             (a.overlay_unread(), a.overlay_roster().is_some())
         });
         let mut tabs = vec![Tab::Voice, Tab::Chats];
-        if self.game.multiplayer || (self.game.steam.is_some() && crate::steam::sid().is_some()) {
+        if self.tabs_shown() == 4 {
             tabs.push(Tab::Invite);
         }
         tabs.push(Tab::Capture);
@@ -524,12 +555,13 @@ impl Overlay {
                         .when(lit && !sel, |d| d.child(div().absolute().top(px(8.)).right(px(8.)).size(px(7.)).rounded_full().bg(c(ACCENT))))
                         .into_any_element(),
                     Tier::Mini | Tier::Phone => {
-                        let (bw, bh) = if tier == Tier::Phone { (48., 48.) } else { (46., 36.) };
+                        let (bw, bh) = if tier == Tier::Phone { (48., rail_item) } else { (46., 36.) };
                         div()
                             .id(SharedString::from(format!("overlay-tab-{i}")))
                             .relative()
                             .w(px(bw))
                             .h(px(bh))
+                            .flex_shrink_0()
                             .rounded(px(11.))
                             .flex()
                             .items_center()

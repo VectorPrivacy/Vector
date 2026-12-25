@@ -1277,6 +1277,9 @@ impl VectorApp {
         {
             let app = cx.entity().downgrade();
             window.on_system_back(cx, move |window, cx| {
+                if app.update(cx, |app, cx| app.overlay_back(window, cx)).unwrap_or(false) {
+                    return;
+                }
                 let security = app.upgrade().map(|a| a.read(cx).security.clone());
                 if security.is_some_and(|s| s.update(cx, |f, cx| f.back(cx))) {
                     return;

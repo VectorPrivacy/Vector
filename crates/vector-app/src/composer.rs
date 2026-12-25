@@ -3094,6 +3094,19 @@ impl TextInput {
         !self.selected_range.is_empty()
     }
 
+    /// Closes the field's menu or lets go of its selection; false if it had neither.
+    pub(crate) fn drop_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.menu.take().is_none() {
+            if self.selected_range.is_empty() {
+                return false;
+            }
+            let at = self.cursor_offset();
+            self.selected_range = at..at;
+        }
+        cx.notify();
+        true
+    }
+
     /// Where a content offset is drawn, in window coordinates, as of the last paint.
     pub fn x_at(&self, offset: usize) -> Option<Pixels> {
         let (bounds, layout) = (self.last_bounds?, self.last_layout.as_ref()?);

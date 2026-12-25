@@ -253,6 +253,18 @@ impl Overlay {
         ))
     }
 
+    /// Back's steps inside the composer: its form, its lists, then a selection.
+    pub(super) fn back_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.compose.form.is_some() {
+            self.exit_command_form(false, window, cx);
+        } else if self.compose.shortcode.is_some() || self.compose.commands.is_list() || self.compose.commands.is_hint() {
+            self.composer_nav(Nav::Close, window, cx);
+        } else {
+            return self.composer.focus_handle(cx).is_focused(window) && self.composer.update(cx, |i, cx| i.drop_selection(cx));
+        }
+        true
+    }
+
     fn composer_nav(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(p) = self.compose.shortcode.as_mut() {
             let n = p.items.len().max(1);
