@@ -33,6 +33,7 @@ pub mod bots;
 pub mod notify;
 pub(crate) mod pack;
 pub mod compact;
+pub mod upgrade;
 pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
@@ -1817,6 +1818,9 @@ pub fn init_database(npub: &str) -> Result<(), String> {
         .query_row("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'", [], |_| Ok(()))
         .is_err();
 
+    // Until the statistics below are in too.
+    let upgrading = (!fresh && schema::applied_migration_high_water(&conn) < schema::HIGHEST_MIGRATION_ID).then(upgrade::begin);
+
     conn.execute_batch(schema::SQL_SCHEMA)
         .map_err(|e| format!("Failed to create schema: {}", e))?;
 
@@ -1843,6 +1847,7 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     // fast. The 0x10000 bit forces checking all tables since a fresh connection has no query history;
     // this also satisfies the "run optimize after CREATE INDEX" guidance for the migrations above.
     let _ = conn.execute_batch("PRAGMA optimize=0x10002;");
+    drop(upgrading);
 
     // Seed the in-session delete-tombstone set from this account's durable rows,
     // so ingest keeps refusing deleted messages across restarts (the swap's

@@ -8925,6 +8925,10 @@ impl VectorApp {
             let mut media = self.media.borrow_mut();
             media.videos.scale = window.scale_factor();
             crate::media::set_scale(window.scale_factor());
+            // A desktop window is resized too freely to decode again for.
+            if cfg!(target_os = "android") {
+                media.fit_linked((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32);
+            }
             // `profilewatch.js`: who was drawn goes to the profile queue in batches, top first.
             if self.live && !self.profile_flush && crate::profilewatch::has_pending() {
                 self.profile_flush = true;
@@ -20129,7 +20133,14 @@ impl VectorApp {
             self.search_escape(window, cx);
             return true;
         }
-        if self.slim.details.is_some() {
+        // The composer's panels: Back blurs the field first, so their own Escape never hears it.
+        if self.picker_open {
+            self.close_picker(window, cx);
+        } else if self.attach.is_some() {
+            self.attach = None;
+            self.mini = None;
+            crate::pane::notify_alone(&self.panes.chat, cx);
+        } else if self.slim.details.is_some() {
             self.slim_close_details(cx);
         } else if self.profile.is_some() {
             self.on_profile(crate::profile::Act::Back, window, cx);

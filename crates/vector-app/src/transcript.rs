@@ -456,12 +456,9 @@ pub fn button(id: &str, t: Option<&Transcript>, accent: gpui::Hsla, on: Rc<dyn F
         .into_any_element()
 }
 
-/// `.transcribe-download`: the model's progress where the bars were, with its Cancel.
+/// `.transcribe-download`: the model's progress with its Cancel.
 pub fn download_view(d: &Download, on_cancel: Rc<dyn Fn(&mut Window, &mut App)>) -> AnyElement {
     div()
-        .flex_1()
-        .min_w_0()
-        .ml(px(10.))
         .px(px(10.))
         .py(px(6.))
         .rounded(px(8.))
@@ -472,11 +469,8 @@ pub fn download_view(d: &Download, on_cancel: Rc<dyn Fn(&mut Window, &mut App)>)
                 .min_w(px(120.))
                 .child(
                     div()
-                        .flex()
-                        .justify_center()
+                        .text_center()
                         .text_size(px(12.))
-                        .whitespace_nowrap()
-                        .overflow_hidden()
                         .text_color(c(PRIMARY))
                         .child(d.text.clone()),
                 )
