@@ -793,6 +793,8 @@ impl Hears {
     const MOVE: u8 = 1;
     /// A move listener that acts only on a change of what lies under the pointer.
     const HOVER: Self = Self(0x80 | Self::MOVE);
+    /// A move listener for moves over its own hitbox, one that [follows](Hitbox::follows).
+    const OVER: Self = Self(0x40 | Self::MOVE);
 
     fn of(event: TypeId) -> Self {
         let kinds = [
@@ -814,7 +816,7 @@ impl Hears {
     }
 
     fn hears(self, event: Self, settled: bool) -> bool {
-        self.0 & 0x7f == event.0 && !(settled && self == Self::HOVER)
+        self.0 & 0x3f == event.0 && !(settled && self == Self::HOVER)
     }
 }
 
@@ -927,6 +929,8 @@ pub struct Hitbox {
     /// Its clip within each keyed subtree it is in, innermost first: a replay of one of them moves
     /// what is inside it and meets it with the clips now around it.
     pub(crate) clips: SmallVec<[Bounds<Pixels>; 2]>,
+    /// What it belongs to reads every move of the pointer over it.
+    pub(crate) follows: bool,
 }
 
 impl Hitbox {
@@ -1646,6 +1650,12 @@ pub struct Window {
     mouse_hit_test: HitTest,
     /// Every hover listener has heard a move over `mouse_hit_test` in the frame on screen.
     hover_settled: bool,
+    /// Moves in a row that told nothing.
+    idle_moves: u8,
+    /// Where the platform was asked for no moves, and what ends it in time.
+    quiet: Option<(Bounds<Pixels>, Task<()>)>,
+    /// The platform reports every move, asked or not.
+    quiet_refused: bool,
     /// A press went down whose release hasn't come.
     press_held: bool,
     modifiers: Modifiers,
@@ -2942,6 +2952,9 @@ impl Window {
             mouse_position,
             mouse_hit_test: HitTest::default(),
             hover_settled: false,
+            idle_moves: 0,
+            quiet: None,
+            quiet_refused: false,
             press_held: false,
             modifiers,
             capslock,
@@ -4484,7 +4497,101 @@ impl Window {
 
     /// The position of the mouse relative to the window.
     pub fn mouse_position(&self) -> Point<Pixels> {
+        if self.quiet.is_some() {
+            return unzoom_point(self.platform_window.mouse_position());
+        }
         self.mouse_position
+    }
+
+    /// The area round the pointer in which its moves tell nothing: every hitbox either holds all
+    /// of it or none, and nothing in it follows the pointer. `None` for one too small to be worth
+    /// it, or while a listener anywhere hears every move.
+    fn quiet_area(&self) -> Option<Bounds<Pixels>> {
+        const WORTHWHILE: Pixels = px(24.);
+        let frame = &self.rendered_frame;
+        if frame.mouse_hears.contains(&Hears(Hears::MOVE)) {
+            return None;
+        }
+        let at = self.mouse_position;
+        let mut area = Bounds::new(Point::default(), self.viewport_size);
+        if !area.contains(&at) {
+            return None;
+        }
+        for hitbox in &frame.hitboxes {
+            let bounds = hitbox.bounds.intersect(&hitbox.content_mask.bounds);
+            if bounds.is_empty() {
+                continue;
+            }
+            if bounds.contains(&at) {
+                if hitbox.follows {
+                    return None;
+                }
+                area = area.intersect(&bounds);
+            } else if area.intersects(&bounds) {
+                // Of the sides it lies wholly beyond, cut back the one that leaves the most.
+                let (l, t, r, b) = (area.left(), area.top(), area.right(), area.bottom());
+                let cut = |l, t, r, b| Bounds::from_corners(point(l, t), point(r, b));
+                let sides = [
+                    (bounds.right() <= at.x).then(|| cut(bounds.right(), t, r, b)),
+                    (bounds.left() > at.x).then(|| cut(l, t, bounds.left(), b)),
+                    (bounds.bottom() <= at.y).then(|| cut(l, bounds.bottom(), r, b)),
+                    (bounds.top() > at.y).then(|| cut(l, t, r, bounds.top())),
+                ];
+                let room = |b: &Bounds<Pixels>| b.size.width.0 * b.size.height.0;
+                area = sides.into_iter().flatten().max_by(|a, b| room(a).total_cmp(&room(b)))?;
+            }
+        }
+        (area.size.width >= WORTHWHILE && area.size.height >= WORTHWHILE).then_some(area)
+    }
+
+    /// Asks the platform for no moves where they tell nothing.
+    fn quiet_pointer(&mut self, cx: &mut App) {
+        /// Asked again this often, so a pointer that wanders there still counts as input.
+        const HOLDS: Duration = Duration::from_secs(30);
+        let Some(area) = self.quiet_area() else { return };
+        let zoom = ui_zoom();
+        if !self.platform_window.still_pointer(Some(area.map(|v| v * zoom))) {
+            self.quiet_refused = true;
+            return;
+        }
+        let handle = self.handle;
+        let timer = cx.background_executor().timer(HOLDS);
+        let ends = cx.spawn(async move |cx| {
+            timer.await;
+            handle.update(cx, |_, window, cx| window.hear_pointer(cx)).ok();
+        });
+        self.quiet = Some((area, ends));
+        if !area.contains(&self.mouse_position()) {
+            self.hear_pointer(cx);
+        }
+    }
+
+    /// Has every move of the pointer reported again.
+    fn hear_pointer(&mut self, cx: &mut App) {
+        self.idle_moves = 0;
+        if self.quiet.is_none() {
+            return;
+        }
+        // Read once moves are reported again, or one made in between would go unheard.
+        self.platform_window.still_pointer(None);
+        self.mouse_position = self.mouse_position();
+        let Some((area, _)) = self.quiet.take() else { return };
+        if !area.contains(&self.mouse_position) {
+            let (position, modifiers) = (self.mouse_position, self.modifiers);
+            self.defer(cx, move |window, cx| {
+                // Unless a move there was heard meanwhile.
+                if window.mouse_position == position && !window.hover_settled {
+                    let moved = MouseMoveEvent { position, pressed_button: None, modifiers };
+                    window.dispatch_input(PlatformInput::MouseMove(moved), cx);
+                }
+            });
+        }
+    }
+
+    /// Where the platform was last asked for no moves, if it still is.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn quiet_pointer_area(&self) -> Option<Bounds<Pixels>> {
+        self.quiet.as_ref().map(|(area, _)| *area)
     }
 
     /// Captures the pointer for the given hitbox. While captured, all mouse move and mouse up
@@ -4639,6 +4746,7 @@ impl Window {
         }
         self.last_full_draw = Instant::now();
         self.draw_count += 1;
+        self.hear_pointer(cx);
         if self.live_paths_held && self.animations_run() {
             self.live_paths_held = false;
             self.arm_live_paths();
@@ -8375,9 +8483,18 @@ impl Window {
             content_mask,
             behavior,
             clips,
+            follows: false,
         };
         self.next_frame.hitboxes.push(hitbox.clone());
         hitbox
+    }
+
+    /// Marks `hitbox`, just inserted, as one [followed](Self::on_move_over) by a listener.
+    pub(crate) fn follow_hitbox(&mut self, hitbox: &mut Hitbox) {
+        hitbox.follows = true;
+        if let Some(last) = self.next_frame.hitboxes.last_mut().filter(|last| last.id == hitbox.id) {
+            last.follows = true;
+        }
     }
 
     /// The platform window's control areas as the frame on screen holds them.
@@ -8551,6 +8668,15 @@ impl Window {
         listener: impl FnMut(&MouseMoveEvent, DispatchPhase, &mut Window, &mut App) + 'static,
     ) {
         self.push_mouse_listener(Hears::HOVER, listener);
+    }
+
+    /// [`Self::on_mouse_event`] for a listener that acts only on moves over a hitbox given to
+    /// [`Self::follow_hitbox`].
+    pub(crate) fn on_move_over(
+        &mut self,
+        listener: impl FnMut(&MouseMoveEvent, DispatchPhase, &mut Window, &mut App) + 'static,
+    ) {
+        self.push_mouse_listener(Hears::OVER, listener);
     }
 
     fn push_mouse_listener<Event: MouseEvent>(
@@ -8758,6 +8884,9 @@ impl Window {
     pub fn dispatch_event(&mut self, event: PlatformInput, cx: &mut App) -> DispatchEventResult {
         let zoom = ui_zoom();
         let event = if zoom == 1. { event } else { event.unzoomed(zoom) };
+        if self.quiet.is_some() {
+            self.hear_pointer(cx);
+        }
         if self.input_locked {
             return DispatchEventResult { propagate: false, default_prevented: true };
         }
@@ -9302,6 +9431,14 @@ impl Window {
         self.rendered_frame.mouse_hears = mouse_hears;
         // Stopped short, some of them never heard this one.
         self.hover_settled = free_move && cx.propagate_event && !cx.has_active_drag();
+        self.idle_moves = if settled && self.hover_settled { self.idle_moves + 1 } else { 0 };
+        // A few in a row: one passing through on its way elsewhere is not worth asking for.
+        if self.idle_moves == 8 {
+            self.idle_moves = 0;
+            if !self.quiet_refused && !self.invalidator.is_dirty() {
+                self.quiet_pointer(cx);
+            }
+        }
 
         // A wheel turned over a one-axis scroller no scroller along that axis took moves it
         // along its own.

@@ -1881,7 +1881,7 @@ fn waveform(
                     }
                     {
                         let (dragging, on_seek) = (dragging.clone(), on_seek.clone());
-                        window.on_mouse_event(move |e: &MouseMoveEvent, phase, window, cx| {
+                        window.on_hover_change(move |e: &MouseMoveEvent, phase, window, cx| {
                             if phase.bubble() && dragging.get() && e.dragging() {
                                 on_seek(frac(e.position.x), false, window, cx);
                             }

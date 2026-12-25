@@ -897,7 +897,7 @@ impl TextInput {
             |_, _, _| {},
             move |_, _, window, _| {
                 let (w, u) = (weak.clone(), weak.clone());
-                window.on_mouse_event(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
+                window.on_hover_change(move |e: &gpui::MouseMoveEvent, phase, window, cx| {
                     if phase != gpui::DispatchPhase::Bubble || !e.dragging() {
                         return;
                     }

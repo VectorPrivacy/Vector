@@ -96,7 +96,7 @@ impl Float {
             }
         });
         let (float, act) = (self.clone(), on.clone());
-        window.on_mouse_event(move |e: &MouseMoveEvent, phase, w, cx| {
+        window.on_hover_change(move |e: &MouseMoveEvent, phase, w, cx| {
             if phase == DispatchPhase::Bubble
                 && let Some(grab) = float.moved(e)
             {
