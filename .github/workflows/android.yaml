@@ -38,3 +38,8 @@ jobs:
       - name: Build
         run: ./gradlew --no-daemon :app:assembleRelease -PvectorAbis=armeabi-v7a -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
       - run: free -g; df -h /
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vector-android-armv7-release-unsigned
+          path: crates/vector-app/android/app/build/outputs/apk/release/*.apk
+          retention-days: 7
