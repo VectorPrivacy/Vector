@@ -17,7 +17,7 @@ use serde::Deserialize;
 use vector_core::types::Message;
 
 use crate::inline::{Look, OnClick};
-use crate::media::Linked;
+use crate::media::{Linked, Shown};
 use crate::theme::*;
 use crate::timeline::{Act as RowAct, Ctx};
 
@@ -61,7 +61,7 @@ pub fn preview_id(url: &str) -> String {
 }
 
 /// The opening frame of a video with no poster that won't download on its own.
-fn preview_frame(env: &Env, v: &Media) -> Option<Arc<RenderImage>> {
+fn preview_frame(env: &Env, v: &Media, within: (f32, f32)) -> Option<Arc<RenderImage>> {
     let mut media = env.media.borrow_mut();
     let auto = media.auto_download.on && v.size.is_some_and(|n| n > 0 && n <= media.auto_download.limit);
     if v.poster.is_some() || auto {
@@ -76,7 +76,7 @@ fn preview_frame(env: &Env, v: &Media) -> Option<Arc<RenderImage>> {
         }
     };
     let id = preview_id(&v.url);
-    media.videos.want_probe(&id, &spec);
+    media.videos.want_probe(&id, &spec, within);
     media.videos.clip(&id)?.picture()
 }
 
@@ -527,8 +527,8 @@ fn pic_key(env: &Env, url: &str) -> String {
 }
 
 /// A picture the card shows: a web one through the linked cache, a fixture one from disk.
-fn pic(env: &Env, url: &str) -> Pic {
-    match env.media.borrow_mut().linked(&pic_key(env, url)) {
+fn pic(env: &Env, url: &str, shown: Shown) -> Pic {
+    match env.media.borrow_mut().linked(&pic_key(env, url), shown) {
         Linked::Ready { image, w, h } => Pic::Ready(image, w, h),
         Linked::Loading(_) => Pic::Loading,
         Linked::Failed => Pic::Gone,
@@ -846,7 +846,7 @@ fn card(ctx: &Ctx, m: &Message, r: &Ref) -> AnyElement {
     let mut clamped = false;
     if e.class == "article" {
         let ex = expand.clone();
-        let cover = e.image.as_deref().map(|u| match pic(&env, u) {
+        let cover = e.image.as_deref().map(|u| match pic(&env, u, Shown::across(env.room, 200.)) {
             Pic::Ready(image, w, h) => {
                 let natural = env.room * h as f32 / w.max(1) as f32;
                 let h = natural.min(200.);
@@ -1227,7 +1227,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
     if let (Some(v), Some(spec)) = (video.as_ref(), ready) {
         let id = clip_id(&v.url);
         let mut media = env.media.borrow_mut();
-        media.videos.want_probe(&id, &spec);
+        media.videos.want_probe(&id, &spec, if tile.is_some() { (w, h) } else { (card_w, card_w * 1.25) });
         if let Some(clip) = media.videos.clip(&id) {
             // The box takes the clip's own shape: a post's stated size can be wrong or missing.
             let size = if tile.is_some() {
@@ -1252,10 +1252,10 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
             loading = Some(-1);
         }
     }
-    let first = video.as_ref().filter(|_| image.is_none()).and_then(|v| preview_frame(env, v));
+    let first = video.as_ref().filter(|_| image.is_none()).and_then(|v| preview_frame(env, v, (w, h)));
     let art = image
         .or(video.as_ref().and_then(|v| v.poster.as_deref()))
-        .map(|u| match pic(env, u) {
+        .map(|u| match pic(env, u, Shown::filling(w, h)) {
             Pic::Ready(image, ..) => cover(env, u, image, px(0.))
                 .absolute()
                 .inset_0()
@@ -1383,7 +1383,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
                 d.w_full().h(px((env.room / r).min(320.)))
             }
         };
-        match url.map(|u| pic(env, u)) {
+        match url.map(|u| pic(env, u, if grid { Shown::filling(side, side) } else { Shown::across(env.room, 320.) })) {
             Some(Pic::Ready(image, w, h)) => {
                 let open = crate::viewer::Open {
                     image: image.clone(),
@@ -1558,7 +1558,7 @@ pub fn modal(m: &Modal, env: &Env, viewport_h: f32) -> AnyElement {
     } else {
         let width = if article { 720. } else { 560. };
         if article && let Some(u) = e.image.as_deref() {
-            let cover = match pic(env, u) {
+            let cover = match pic(env, u, Shown::across(width, 280.)) {
                 Pic::Ready(image, w, h) => {
                     let h = (width * h as f32 / w.max(1) as f32).min(280.);
                     Some(
@@ -1789,7 +1789,7 @@ fn quote(env: &Env, r: &Ref, key: &str) -> AnyElement {
                         .or_else(|| e.media.iter().find_map(|m| m.poster.clone()))
                 })
                 .flatten()
-                .and_then(|u| match pic(env, &u) {
+                .and_then(|u| match pic(env, &u, Shown::filling(56., 56.)) {
                     Pic::Ready(image, ..) => Some(
                         cover(env, &u, image, px(6.))
                             .size(px(56.))

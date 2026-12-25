@@ -8318,7 +8318,16 @@ impl Window {
             .expect("It's the caller's job to pass a valid frame index");
         self.anim_painted.insert(data.id, (self.last_full_draw, data.frame_count()));
 
-        let visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        let mut visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        // Made at the pixels it shows, it is drawn on exactly as many, whichever way a box of
+        // part pixels rounds where it stands.
+        if visible_bounds == image_bounds {
+            let own = tile.bounds.size.map(|n| ScaledPixels(n.0 as f32));
+            let off = visible_bounds_snapped.size;
+            if (own.width.0 - off.width.0).abs() <= 1. && (own.height.0 - off.height.0).abs() <= 1. {
+                visible_bounds_snapped.size = own;
+            }
+        }
         let sub_tile = sub_tile(tile, visible_bounds, image_bounds);
 
         let content_mask = self.snapped_content_mask();

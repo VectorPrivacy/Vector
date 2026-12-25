@@ -6,12 +6,14 @@ use crate::pic::img;
 use vector_core::types::{Message, SiteMetadata};
 
 use crate::inline::Target;
-use crate::media::Linked;
+use crate::media::{FAVICON, Linked, Shown};
 use crate::theme::*;
 use crate::timeline::{Act, Ctx, TEXT_LH, TEXT_SIZE};
 use crate::translation::Pv;
 
-const MAX_W: f32 = 480.;
+pub(crate) const MAX_W: f32 = 480.;
+/// The most of a card picture\'s height that shows.
+pub(crate) const PICTURE_H: f32 = 350.;
 /// A description longer than this ends in "…" so a card never outgrows its message.
 const DESC_MAX: usize = 200;
 
@@ -428,7 +430,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 
     // The favicon sits in the title's first line, which wraps under it like Tauri's float.
     let favicon_url = meta.favicon.as_deref();
-    let (favicon, indent): (Option<AnyElement>, f32) = match favicon_url.map(|f| ctx.media.borrow_mut().linked(f)) {
+    let (favicon, indent): (Option<AnyElement>, f32) = match favicon_url.map(|f| ctx.media.borrow_mut().linked(f, FAVICON)) {
         Some(Linked::Ready { image, w, h }) => {
             let wide = 15. * w as f32 / h.max(1) as f32;
             let el = match favicon_url.and_then(|f| ctx.media.borrow().live_of(f)) {
@@ -449,9 +451,11 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     };
     let lines: Vec<&str> = description.split('\n').collect();
     let image_url = image.as_deref();
-    let picture = image_url.map(|u| ctx.media.borrow_mut().linked_in(u, &m.id));
     let outer = if ctx.content_w > 0. { (MAX_W + 22.).min(ctx.content_w) } else { MAX_W + 22. };
     let inner = outer - 22.;
+    let frame_h = if audio { 166. } else { (inner * 9. / 16.).max(200.) };
+    let shown = if video.is_some() { Shown::filling(inner, frame_h) } else { Shown::across(inner, PICTURE_H) };
+    let picture = image_url.map(|u| ctx.media.borrow_mut().linked_card(u, &m.id, shown));
 
     // The pill sits after the description, or after the title when there is none.
     let pill = |t: Option<&crate::translation::Translation>| t.and_then(|t| crate::translation::tag_as(t, crate::translation::PREVIEW_ACTION));
@@ -610,7 +614,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             .overflow_hidden()
             .bg(c(0x000000));
         // Sized in pixels: a ratio left to layout grows past a card narrower than the picture.
-        frame = frame.h(px(if audio { 166. } else { (inner * 9. / 16.).max(200.) }));
+        frame = frame.h(px(frame_h));
         if let Some(Linked::Ready { image, .. }) = &picture {
             let live = image_url.and_then(|u| ctx.media.borrow().live_of(u));
             frame = frame.child(match live {
@@ -695,7 +699,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         // A height in pixels: left to the ratio, a picture smaller than the card is measured
         // at its own height and painted taller, over the rows below.
         let view = crate::viewer::Open { image: image.clone(), w, h, full: image_url.map(crate::viewer::Full::linked) };
-        let h = (inner * h.max(1) as f32 / w.max(1) as f32).min(350.);
+        let h = (inner * h.max(1) as f32 / w.max(1) as f32).min(PICTURE_H);
         let live = image_url.and_then(|u| ctx.media.borrow().live_of(u));
         let (act, id) = (ctx.on_act.clone(), m.id.clone());
         card = card.child(

@@ -229,7 +229,7 @@ impl FilePreview {
         if m.videos.failed(&key) {
             return None;
         }
-        m.videos.want_probe(&key, &spec);
+        m.videos.want_probe(&key, &spec, (room, max_h));
         let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut m.videos.queue)
             .into_iter()
             .partition(|crate::video::Work::Probe(k, ..)| *k == key);

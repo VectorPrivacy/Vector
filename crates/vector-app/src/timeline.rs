@@ -1015,7 +1015,13 @@ fn author_of(ctx: &Ctx, m: &Message) -> String {
 }
 
 /// The side of an emoji sent alone, in points.
-const JUMBO: f32 = 50.;
+pub(crate) const JUMBO: f32 = 50.;
+/// The most emoji a message of nothing else shows that large.
+pub(crate) const JUMBO_MOST: usize = 6;
+/// An emoji in text, against the text's size.
+pub(crate) const EMOJI_EM: f32 = 1.15;
+/// A reaction's emoji.
+pub(crate) const REACTION: f32 = 16.;
 
 enum Jumbo {
     /// The twemoji asset and the character.
@@ -1064,7 +1070,7 @@ fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
                 crate::media::Custom::Missing(_) => return None,
             }
         }
-        if out.iter().filter(|j| !matches!(j, Jumbo::Break)).count() > 6 {
+        if out.iter().filter(|j| !matches!(j, Jumbo::Break)).count() > JUMBO_MOST {
             return None;
         }
         rest = after;
@@ -1526,7 +1532,7 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
             }
             let picture = picture_link(&url).map(|p| p.into_owned()).unwrap_or_default();
             let src = emoji_source(ctx.store, &picture);
-            match ctx.media.borrow_mut().linked_in(&src, msg) {
+            match ctx.media.borrow_mut().linked_in(&src, msg, crate::media::Shown::whole(if ctx.content_w > 0. { ctx.content_w } else { 800. }, 400.)) {
                 Linked::Ready { image, w, h } => {
                     if !run.is_empty() {
                         out.push(Piece::Block(para(std::mem::take(&mut run)), cont));
@@ -2244,16 +2250,16 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         let custom = url.map(|u| {
             ctx.media
                 .borrow_mut()
-                .custom_text(&emoji_source(ctx.store, u), crate::scale::chat_f(16.))
+                .custom_text(&emoji_source(ctx.store, u), crate::scale::chat_f(REACTION))
         });
         let glyph: AnyElement = match (custom, emoji::twemoji(emoji_str)) {
             (Some(crate::media::Custom::Ready(image)), _) => img(image)
-                .size(crate::scale::chat_px(16.))
+                .size(crate::scale::chat_px(REACTION))
                 .aspect_ratio(1.)
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(crate::scale::chat_f(16.)).into_any_element(),
-            (_, Some(src)) => img(src).size(crate::scale::chat_px(16.)).into_any_element(),
+            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(crate::scale::chat_f(REACTION)).into_any_element(),
+            (_, Some(src)) => img(src).size(crate::scale::chat_px(REACTION)).into_any_element(),
             _ => div()
                 .text_size(crate::scale::chat_px(12.))
                 .child(emoji_str.to_string())

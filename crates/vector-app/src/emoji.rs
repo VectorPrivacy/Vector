@@ -38,18 +38,26 @@ pub fn twemoji(g: &str) -> Option<SharedString> {
     NAMES.contains(&name).then(|| format!("twemoji/{name}.svg").into())
 }
 
-/// The art a screenful of `messages` draws, newest first: in their text and their reactions.
-pub fn art_of(messages: &[vector_core::Message]) -> Vec<SharedString> {
+/// The art a screenful of `messages` draws, newest first, and at what size before the chat's
+/// zoom: in their text and their reactions.
+pub fn art_of(messages: &[vector_core::Message]) -> Vec<(SharedString, f32)> {
+    use crate::timeline::{EMOJI_EM, JUMBO, JUMBO_MOST, REACTION, TEXT_SIZE};
     const SCREENFUL: usize = 16;
-    let mut art = Vec::new();
+    let mut art: Vec<(SharedString, f32)> = Vec::new();
+    let mut add = |g: &str, size: f32| {
+        if let Some(name) = twemoji(g).filter(|n| !art.iter().any(|(a, s)| a == n && *s == size)) {
+            art.push((name, size));
+        }
+    };
     for m in messages.iter().take(SCREENFUL) {
         // Emoji are never ASCII, bar the keycaps, and most text is.
         let said = Some(m.content.as_str()).filter(|t| !t.is_ascii());
-        for g in said.into_iter().flat_map(|t| t.graphemes(true)).chain(m.reactions.iter().map(|r| r.emoji.as_str())) {
-            if let Some(name) = twemoji(g).filter(|n| !art.contains(n)) {
-                art.push(name);
-            }
+        if let Some(t) = said {
+            let alone = only_emoji_count(t).is_some_and(|n| n <= JUMBO_MOST);
+            let size = if alone { JUMBO } else { TEXT_SIZE * EMOJI_EM };
+            t.graphemes(true).for_each(|g| add(g, size));
         }
+        m.reactions.iter().for_each(|r| add(&r.emoji, REACTION));
     }
     art
 }
@@ -425,7 +433,8 @@ mod tests {
         page[0].reactions.push(vector_core::types::Reaction { id: String::new(), reference_id: String::new(), author_id: String::new(), emoji: "\u{1f680}".into(), emoji_url: None });
         page.extend((0..40).map(|_| said("plain")));
         page.push(said("\u{1f389}"));
-        assert_eq!(art_of(&page), ["twemoji/1f680.svg", "twemoji/1f525.svg", "twemoji/2764.svg"]);
+        let names: Vec<_> = art_of(&page).into_iter().map(|(n, _)| n).collect();
+        assert_eq!(names, ["twemoji/1f680.svg", "twemoji/1f525.svg", "twemoji/2764.svg"]);
     }
 
     #[test]

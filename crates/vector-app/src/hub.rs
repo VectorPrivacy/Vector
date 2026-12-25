@@ -445,7 +445,7 @@ fn icon_of(path: Option<PathBuf>, name: &str, size: f32, wash: Option<Hsla>) -> 
     let radius = size * 0.26;
     let base = div().relative().size(px(size)).flex_shrink_0().rounded(px(radius)).overflow_hidden().bg(c(0x151515));
     let face = match path {
-        Some(p) => img(p).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
+        Some(p) => crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
         None => {
             let initial = name.chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect::<String>()).unwrap_or_else(|| "?".into());
             let tint = wash.unwrap_or_else(|| {

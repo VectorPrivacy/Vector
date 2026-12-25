@@ -5919,15 +5919,18 @@ impl VectorApp {
 
     /// Chat `id`'s newest page, with the pictures its link cards show; `art` hears which emoji
     /// it opens on as soon as it is read.
-    fn read_page(&self, id: &SharedString, art: Option<futures::channel::oneshot::Sender<Vec<SharedString>>>) -> futures::channel::oneshot::Receiver<Page> {
-        let (id, ready) = (id.to_string(), self.media.borrow().linked_ready());
+    fn read_page(&self, id: &SharedString, art: Option<futures::channel::oneshot::Sender<Vec<(SharedString, f32)>>>) -> futures::channel::oneshot::Receiver<Page> {
+        let (id, ready, boxes) = {
+            let media = self.media.borrow();
+            (id.to_string(), media.linked_ready(), media.card_boxes())
+        };
         backend::run(async move {
             let views = messaging::message_views(id, 200, 0).await;
             if let (Some(art), Ok(v)) = (art, &views) {
                 let _ = art.send(crate::emoji::art_of(v));
             }
             let pics = match &views {
-                Ok(v) => crate::media::held_linked(v, &ready).await,
+                Ok(v) => crate::media::held_linked(v, &ready, boxes).await,
                 Err(_) => Vec::new(),
             };
             (views, pics)
@@ -5999,7 +6002,8 @@ impl VectorApp {
             });
             if let Ok(Some(art)) = read {
                 // Drawn already when the chat is, which else draws a second time with them.
-                for name in art.await.unwrap_or_default() {
+                for (name, size) in art.await.unwrap_or_default() {
+                    let name = crate::pic::name_at(&name, crate::scale::chat_f(size));
                     cx.update(|_, cx| cx.fetch_asset::<gpui::ImgResourceLoader>(&gpui::Resource::Embedded(name))).ok();
                 }
                 cx.background_executor().timer(KEPT).await;
@@ -7505,8 +7509,9 @@ impl VectorApp {
 
     /// The clip filling the window, fitted to it on black, its controls as in the row.
     fn video_full_overlay(&self, window: &Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (att, input) = self.media.borrow().videos.full.clone()?;
+        self.media.borrow_mut().videos.follow(&att, input.as_ref());
         let media = self.media.borrow();
-        let (att, input) = media.videos.full.clone()?;
         let clip = media.videos.clip(&att)?;
         let view = window.viewport_size();
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
@@ -9080,10 +9085,7 @@ impl VectorApp {
             let mut media = self.media.borrow_mut();
             media.videos.scale = window.scale_factor();
             crate::media::set_scale(window.scale_factor());
-            // A desktop window is resized too freely to decode again for.
-            if cfg!(target_os = "android") {
-                media.fit_linked((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32);
-            }
+            media.set_view((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32, window.scale_factor());
             // `profilewatch.js`: who was drawn goes to the profile queue in batches, top first.
             if self.live && !self.profile_flush && crate::profilewatch::has_pending() {
                 self.profile_flush = true;
