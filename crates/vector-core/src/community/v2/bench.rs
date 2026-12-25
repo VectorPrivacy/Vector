@@ -681,7 +681,7 @@ pub fn guestbook_ingest() {
             for i in 0..posts {
                 let (kind, tags) = if i % 20 == 0 { (crate::stored_event::event_kind::APPLICATION_SPECIFIC, r#"[["event-type","1"],["d","presence"]]"#) } else { (14, "[]") };
                 tx.execute(
-                    "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, npub) VALUES (?1, ?2, ?3, '', ?4, ?5, ?5, ?6)",
+                    "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, npub) VALUES (pack(?1), ?2, ?3, '', ?4, ?5, ?5, ?6)",
                     rusqlite::params![format!("{i:064x}"), kind, chat, tags, (base / 1000) as i64 + i as i64, &authors[i % authors.len()]],
                 )
                 .unwrap();

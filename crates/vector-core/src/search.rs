@@ -3,6 +3,7 @@
 //!
 //! A [`Corpus`] holds plaintext, so it lives only as long as the search surface that built it.
 
+use crate::db::pack::Packed;
 use std::ops::Range;
 
 use memchr::memmem;
@@ -821,11 +822,11 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
                         .collect();
                     let chat_id: i64 = r.get(3)?;
                     Ok(Row {
-                        id: r.get(1)?,
+                        id: r.get::<_, Packed>(1)?.0,
                         kind: r.get::<_, i32>(2)? as u16,
                         chat: chats.get(&chat_id).copied().unwrap_or(u32::MAX),
-                        content: r.get(4)?,
-                        reference: r.get(5)?,
+                        content: r.get::<_, Packed>(4)?.0,
+                        reference: r.get::<_, Option<Packed>>(5)?.map(|p| p.0),
                         at: secs * 1000 + ms_of(&tags),
                         received: r.get::<_, Option<i64>>(7)?.unwrap_or(0) as u64,
                         mine: r.get::<_, i32>(9)? != 0,
@@ -848,7 +849,7 @@ pub fn load_into(progress: &dyn Fn(f32), mut sink: impl FnMut(Record)) -> Result
             })
             .unwrap_or_default();
         let files: Vec<(String, String, String)> = conn
-            .prepare("SELECT event_id, extension, name FROM attachments ORDER BY event_id, att_index")
+            .prepare("SELECT unpack(event_id), extension, unpack(name) FROM attachments ORDER BY event_id, att_index")
             .and_then(|mut s| {
                 s.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
                     .map(|it| it.filter_map(Result::ok).collect())

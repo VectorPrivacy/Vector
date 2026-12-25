@@ -1,5 +1,6 @@
 //! Event storage — save_event for the flat event architecture.
 
+use super::pack::Packed;
 use crate::stored_event::{StoredEvent, event_kind};
 use rusqlite::OptionalExtension;
 use crate::types::{Message, Attachment, Reaction};
@@ -57,7 +58,7 @@ fn insert_event_row(
         INSERT INTO events (
             id, kind, chat_id, user_id, content, tags, reference_id,
             created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, pack(?7), ?8, ?9, ?10, ?11, ?12, pack(?13), ?14, pack(?15))
         ON CONFLICT(id) DO UPDATE SET
             kind = excluded.kind, chat_id = excluded.chat_id, user_id = excluded.user_id,
             content = CASE WHEN events.kind IN (9, 14, 15) THEN events.content ELSE excluded.content END,
@@ -139,7 +140,7 @@ pub fn existing_event_ids(event_ids: &[String]) -> Result<std::collections::Hash
     }
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare_cached("SELECT id FROM events WHERE id IN (SELECT value FROM json_each(?1))")
+        .prepare_cached("SELECT unpack(id) FROM events WHERE id IN (SELECT pack(value) FROM json_each(?1))")
         .map_err(|e| format!("prepare event existence: {e}"))?;
     let rows = stmt
         .query_map([id_list_param(event_ids)], |row| row.get::<_, String>(0))
@@ -150,7 +151,7 @@ pub fn existing_event_ids(event_ids: &[String]) -> Result<std::collections::Hash
 /// `event_exists` against a caller-held connection or transaction — an in-transaction check
 /// sees the batch's own uncommitted rows, which the pooled read connection cannot.
 fn event_exists_on(conn: &rusqlite::Connection, event_id: &str) -> Result<bool, String> {
-    let mut stmt = conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE id = ?1)")
+    let mut stmt = conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE id = pack(?1))")
         .map_err(|e| format!("prepare event existence: {}", e))?;
     stmt.query_row(rusqlite::params![event_id], |row| row.get(0))
         .map_err(|e| format!("Failed to check event existence: {}", e))
@@ -633,7 +634,7 @@ async fn save_system_event_inner(
         r#"INSERT OR IGNORE INTO events (
             id, kind, chat_id, user_id, content, tags, reference_id,
             created_at, received_at, mine, pending, failed, wrapper_event_id, npub
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"#,
+        ) VALUES (pack(?1), ?2, ?3, ?4, pack(?5), ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"#,
         rusqlite::params![
             event_id,
             event_kind::APPLICATION_SPECIFIC as i32,
@@ -698,7 +699,7 @@ pub async fn save_component_update(event: &StoredEvent) -> Result<bool, String> 
     let conn = super::get_write_connection_guard_static()?;
     let newer_held = {
         let mut stmt = conn
-            .prepare_cached("SELECT id, created_at, tags FROM events WHERE kind = ?1 AND reference_id = ?2")
+            .prepare_cached("SELECT unpack(id), created_at, tags FROM events WHERE kind = ?1 AND reference_id = pack(?2)")
             .map_err(|e| format!("prepare update lookup: {e}"))?;
         let rows = stmt
             .query_map(rusqlite::params![kind, target], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?)))
@@ -710,7 +711,7 @@ pub async fn save_component_update(event: &StoredEvent) -> Result<bool, String> 
         return Ok(false);
     }
     let tx = conn.unchecked_transaction().map_err(|e| format!("save update tx: {e}"))?;
-    tx.execute("DELETE FROM events WHERE kind = ?1 AND reference_id = ?2", rusqlite::params![kind, target])
+    tx.execute("DELETE FROM events WHERE kind = ?1 AND reference_id = pack(?2)", rusqlite::params![kind, target])
         .map_err(|e| format!("drop older update: {e}"))?;
     crate::crypto::seal_batch(|sealer| insert_event_row(&tx, event, &tags_json, sealer))?;
     tx.commit().map_err(|e| format!("save update commit: {e}"))?;
@@ -774,13 +775,13 @@ pub async fn delete_event(event_id: &str) -> Result<(), String> {
         return Ok(());
     }
     if let Ok(Some((chat_row, at))) = conn.query_row(
-        "SELECT chat_id, created_at FROM events WHERE id = ?1",
+        "SELECT chat_id, created_at FROM events WHERE id = pack(?1)",
         rusqlite::params![event_id],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)),
     ).optional() {
         conn.execute(
             "UPDATE chats SET last_read = COALESCE(( \
-                 SELECT id FROM events WHERE chat_id = ?1 AND id != ?2 AND created_at <= ?3 \
+                 SELECT unpack(id) FROM events WHERE chat_id = ?1 AND id != pack(?2) AND created_at <= ?3 \
                  ORDER BY created_at DESC, id DESC LIMIT 1), '') \
              WHERE id = ?1 AND last_read = ?2",
             rusqlite::params![chat_row, event_id, at],
@@ -788,7 +789,7 @@ pub async fn delete_event(event_id: &str) -> Result<(), String> {
         // A "Mark as Unread" from this row moves on to the next message, or ends with none left.
         conn.execute(
             "UPDATE chats SET unread_from = COALESCE(( \
-                 SELECT id FROM events WHERE chat_id = ?1 AND id != ?2 AND created_at >= ?3 \
+                 SELECT unpack(id) FROM events WHERE chat_id = ?1 AND id != pack(?2) AND created_at >= ?3 \
                    AND kind IN (?4, ?5, ?6) \
                  ORDER BY created_at ASC, id ASC LIMIT 1), '') \
              WHERE id = ?1 AND unread_from = ?2",
@@ -797,12 +798,12 @@ pub async fn delete_event(event_id: &str) -> Result<(), String> {
         ).map_err(|e| format!("unread-from advance: {e}"))?;
     }
     conn.execute(
-        "DELETE FROM events WHERE id = ?1",
+        "DELETE FROM events WHERE id = pack(?1)",
         rusqlite::params![event_id],
     ).map_err(|e| format!("Failed to delete event: {}", e))?;
     // An edit row holds the message's text, so it must not outlive the message.
     conn.execute(
-        "DELETE FROM events WHERE reference_id = ?1 AND kind IN (?2, ?3, ?4)",
+        "DELETE FROM events WHERE reference_id = pack(?1) AND kind IN (?2, ?3, ?4)",
         rusqlite::params![event_id, event_kind::MESSAGE_EDIT, event_kind::REACTION, crate::polls::KIND_POLL_VOTE],
     ).map_err(|e| format!("Failed to delete dependent events: {}", e))?;
     Ok(())
@@ -815,7 +816,7 @@ pub fn add_message_tombstone(event_id: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     let now = crate::clock::now_secs() as i64;
     conn.execute(
-        "INSERT OR IGNORE INTO deleted_messages (event_id, deleted_at) VALUES (?1, ?2)",
+        "INSERT OR IGNORE INTO deleted_messages (event_id, deleted_at) VALUES (pack(?1), ?2)",
         rusqlite::params![event_id, now],
     ).map_err(|e| format!("Failed to save delete tombstone: {}", e))?;
     Ok(())
@@ -864,7 +865,7 @@ pub fn take_pending_deletion(target: &str) -> Option<String> {
 /// Every recorded delete tombstone, for seeding the in-session set at account init.
 pub fn load_message_tombstones() -> Result<Vec<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
-    let mut stmt = conn.prepare("SELECT event_id FROM deleted_messages")
+    let mut stmt = conn.prepare("SELECT unpack(event_id) FROM deleted_messages")
         .map_err(|e| format!("Failed to prepare tombstone query: {}", e))?;
     let ids = stmt.query_map([], |row| row.get::<_, String>(0))
         .map_err(|e| format!("Failed to query tombstones: {}", e))?
@@ -880,7 +881,7 @@ pub fn event_author(event_id: &str) -> Result<Option<String>, String> {
         Ok(c) => c,
         Err(_) => return Ok(None),
     };
-    conn.prepare_cached("SELECT npub FROM events WHERE id = ?1")
+    conn.prepare_cached("SELECT npub FROM events WHERE id = pack(?1)")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id], |row| row.get::<_, Option<String>>(0)))
         .optional()
         .map(|o| o.flatten())
@@ -895,7 +896,7 @@ pub fn system_line_chat(event_id: &str) -> Result<Option<String>, String> {
     };
     conn.prepare_cached(
         "SELECT c.chat_identifier FROM events e JOIN chats c ON c.id = e.chat_id \
-         WHERE e.id = ?1 AND e.kind = ?2 AND e.tags LIKE '[[\"d\",\"system-event\"]%'",
+         WHERE e.id = pack(?1) AND e.kind = ?2 AND e.tags LIKE '[[\"d\",\"system-event\"]%'",
     )
     .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id, event_kind::APPLICATION_SPECIFIC as i32], |row| row.get::<_, String>(0)))
     .optional()
@@ -908,7 +909,7 @@ pub fn reaction_target(reaction_id: &str) -> Result<Option<String>, String> {
         Ok(c) => c,
         Err(_) => return Ok(None),
     };
-    conn.prepare_cached("SELECT reference_id FROM events WHERE id = ?1 AND kind = ?2")
+    conn.prepare_cached("SELECT unpack(reference_id) FROM events WHERE id = pack(?1) AND kind = ?2")
         .and_then(|mut stmt| {
             stmt.query_row(rusqlite::params![reaction_id, event_kind::REACTION], |row| row.get::<_, Option<String>>(0))
         })
@@ -925,7 +926,7 @@ pub fn event_expiration(event_id: &str) -> Result<Option<u64>, String> {
         Err(_) => return Ok(None),
     };
     let tags: Option<String> = conn
-        .prepare_cached("SELECT tags FROM events WHERE id = ?1")
+        .prepare_cached("SELECT tags FROM events WHERE id = pack(?1)")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id], |row| row.get(0)))
         .optional()
         .map_err(|e| format!("Failed to read event expiry: {}", e))?;
@@ -945,7 +946,7 @@ pub fn event_delete_context(event_id: &str) -> Result<Option<(String, bool, Opti
     conn.query_row(
         "SELECT c.chat_identifier, e.mine, e.npub \
          FROM events e JOIN chats c ON c.id = e.chat_id \
-         WHERE e.id = ?1",
+         WHERE e.id = pack(?1)",
         rusqlite::params![event_id],
         |row| {
             Ok((
@@ -965,7 +966,7 @@ pub fn message_exists_in_db(message_id: &str) -> Result<bool, String> {
         Ok(c) => c,
         Err(_) => return Ok(false),
     };
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![message_id], |row| row.get(0)))
         .map_err(|e| format!("Failed to check event existence: {}", e))
 }
@@ -976,7 +977,7 @@ pub fn wrapper_event_exists(wrapper_event_id: &str) -> Result<bool, String> {
         Ok(c) => c,
         Err(_) => return Ok(false),
     };
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE wrapper_event_id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM events WHERE wrapper_event_id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![wrapper_event_id], |row| row.get(0)))
         .map_err(|e| format!("Failed to check wrapper event existence: {}", e))
 }
@@ -985,7 +986,7 @@ pub fn wrapper_event_exists(wrapper_event_id: &str) -> Result<bool, String> {
 pub fn wrapper_event_id_of(event_id: &str) -> Option<nostr_sdk::prelude::EventId> {
     let conn = super::get_db_connection_guard_static().ok()?;
     let hex: Option<String> = conn
-        .prepare_cached("SELECT wrapper_event_id FROM events WHERE id = ?1")
+        .prepare_cached("SELECT unpack(wrapper_event_id) FROM events WHERE id = pack(?1)")
         .and_then(|mut stmt| stmt.query_row(rusqlite::params![event_id], |row| row.get(0)))
         .ok()?;
     nostr_sdk::prelude::EventId::from_hex(&hex?).ok()
@@ -995,7 +996,7 @@ pub fn wrapper_event_id_of(event_id: &str) -> Option<nostr_sdk::prelude::EventId
 pub fn edits_of(message_id: &str) -> Result<Vec<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare_cached("SELECT id FROM events WHERE reference_id = ?1 AND kind = ?2")
+        .prepare_cached("SELECT unpack(id) FROM events WHERE reference_id = pack(?1) AND kind = ?2")
         .map_err(|e| format!("edits of: {e}"))?;
     let rows = stmt
         .query_map(rusqlite::params![message_id, event_kind::MESSAGE_EDIT], |row| row.get::<_, String>(0))
@@ -1009,7 +1010,7 @@ pub fn community_wraps_settled(wrapper_event_ids: &[String]) -> std::collections
     let Ok(conn) = super::get_db_connection_guard_static() else { return Default::default() };
     let Ok(ids) = serde_json::to_string(wrapper_event_ids) else { return Default::default() };
     let Ok(mut stmt) = conn.prepare_cached(
-        "SELECT DISTINCT e.wrapper_event_id FROM json_each(?1) j JOIN events e ON e.wrapper_event_id = j.value \
+        "SELECT DISTINCT unpack(e.wrapper_event_id) FROM json_each(?1) j JOIN events e ON e.wrapper_event_id = pack(j.value) \
          WHERE e.mine = 0 OR EXISTS(SELECT 1 FROM community_message_keys k WHERE k.message_id = e.id) \
          OR EXISTS(SELECT 1 FROM community_wrap_owners o WHERE o.message_id = e.id)",
     ) else {
@@ -1064,7 +1065,7 @@ pub fn posts_since_by(chat_identifier: &str, since_ms: u64, author: Option<&str>
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(Vec::new()) };
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT id, npub, created_at, tags, wrapper_event_id, kind, reference_id FROM events WHERE chat_id = ?1 AND kind IN (?2, ?3, ?5, ?6) AND created_at >= ?4 AND (?7 IS NULL OR npub = ?7)")
+        .prepare("SELECT unpack(id), npub, created_at, tags, unpack(wrapper_event_id), kind, unpack(reference_id) FROM events WHERE chat_id = ?1 AND kind IN (?2, ?3, ?5, ?6) AND created_at >= ?4 AND (?7 IS NULL OR npub = ?7)")
         .map_err(|e| format!("posts since: {e}"))?;
     let rows = stmt
         .query_map(
@@ -1088,7 +1089,7 @@ pub fn posts_since_by(chat_identifier: &str, since_ms: u64, author: Option<&str>
 pub fn set_event_unauthorized(event_id: &str, held: bool) -> Result<bool, String> {
     let conn = super::get_write_connection_guard_static()?;
     let tags: Option<String> = conn
-        .query_row("SELECT tags FROM events WHERE id = ?1", rusqlite::params![event_id], |r| r.get(0))
+        .query_row("SELECT tags FROM events WHERE id = pack(?1)", rusqlite::params![event_id], |r| r.get(0))
         .optional()
         .map_err(|e| format!("read tags: {e}"))?;
     let Some(tags) = tags else { return Ok(false) };
@@ -1098,7 +1099,7 @@ pub fn set_event_unauthorized(event_id: &str, held: bool) -> Result<bool, String
         parsed.push(vec![UNAUTHORIZED_TAG.to_string()]);
     }
     let json = serde_json::to_string(&parsed).map_err(|e| format!("tags: {e}"))?;
-    conn.execute("UPDATE events SET tags = ?1 WHERE id = ?2", rusqlite::params![json, event_id]).map_err(|e| format!("write tags: {e}"))?;
+    conn.execute("UPDATE events SET tags = ?1 WHERE id = pack(?2)", rusqlite::params![json, event_id]).map_err(|e| format!("write tags: {e}"))?;
     Ok(true)
 }
 
@@ -1110,7 +1111,7 @@ pub fn update_wrapper_event_id(event_id: &str, wrapper_event_id: &str) -> Result
         Err(_) => return Ok(false),
     };
     let rows = conn.execute(
-        "UPDATE events SET wrapper_event_id = ?1 WHERE id = ?2 AND (wrapper_event_id IS NULL OR wrapper_event_id = '')",
+        "UPDATE events SET wrapper_event_id = pack(?1) WHERE id = pack(?2) AND (wrapper_event_id IS NULL OR wrapper_event_id = '')",
         rusqlite::params![wrapper_event_id, event_id],
     ).map_err(|e| format!("Failed to update wrapper event ID: {}", e))?;
     Ok(rows > 0)
@@ -1159,25 +1160,13 @@ pub fn get_pivx_payments_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
 
     let mut stmt = conn.prepare(
         "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-         created_at, received_at, mine, pending, failed, wrapper_event_id, npub \
+         created_at, received_at, mine, pending, failed, wrapper_event_id, npub, NULL \
          FROM events WHERE chat_id = ?1 AND kind = ?2 ORDER BY created_at ASC, received_at ASC"
     ).map_err(|e| format!("Failed to prepare: {}", e))?;
 
     let rows = stmt.query_map(
         rusqlite::params![chat_id, event_kind::APPLICATION_SPECIFIC as i32],
-        |row| {
-            let tags_json: String = row.get(5)?;
-            let tags: Vec<Vec<String>> = serde_json::from_str(&tags_json).unwrap_or_default();
-            Ok(StoredEvent {
-                id: row.get(0)?, kind: row.get::<_, i32>(1)? as u16,
-                chat_id: row.get(2)?, user_id: row.get(3)?, content: row.get(4)?,
-                tags, reference_id: row.get(6)?,
-                created_at: row.get::<_, i64>(7)? as u64, received_at: row.get::<_, i64>(8)? as u64,
-                mine: row.get::<_, i32>(9)? != 0, pending: row.get::<_, i32>(10)? != 0,
-                failed: row.get::<_, i32>(11)? != 0, wrapper_event_id: row.get(12)?,
-                npub: row.get(13)?, preview_metadata: None,
-            })
-        }
+        parse_event_row,
     ).map_err(|e| format!("Failed to query: {}", e))?;
 
     let mut payments = Vec::new();
@@ -1205,26 +1194,14 @@ pub fn get_system_events_for_chat(conversation_id: &str) -> Result<Vec<StoredEve
 
     let mut stmt = conn.prepare(
         &format!("SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
-         created_at, received_at, mine, pending, failed, wrapper_event_id, npub \
+         created_at, received_at, mine, pending, failed, wrapper_event_id, npub, NULL \
          FROM events WHERE chat_id = ?1 AND kind = ?2{} ORDER BY created_at ASC, received_at ASC",
          ban_filter_sql(3))
     ).map_err(|e| format!("Failed to prepare: {}", e))?;
 
     let rows = stmt.query_map(
         rusqlite::params![chat_id, event_kind::APPLICATION_SPECIFIC as i32, ban_param(&conn, chat_id)],
-        |row| {
-            let tags_json: String = row.get(5)?;
-            let tags: Vec<Vec<String>> = serde_json::from_str(&tags_json).unwrap_or_default();
-            Ok(StoredEvent {
-                id: row.get(0)?, kind: row.get::<_, i32>(1)? as u16,
-                chat_id: row.get(2)?, user_id: row.get(3)?, content: row.get(4)?,
-                tags, reference_id: row.get(6)?,
-                created_at: row.get::<_, i64>(7)? as u64, received_at: row.get::<_, i64>(8)? as u64,
-                mine: row.get::<_, i32>(9)? != 0, pending: row.get::<_, i32>(10)? != 0,
-                failed: row.get::<_, i32>(11)? != 0, wrapper_event_id: row.get(12)?,
-                npub: row.get(13)?, preview_metadata: None,
-            })
-        }
+        parse_event_row,
     ).map_err(|e| format!("Failed to query: {}", e))?;
 
     let mut events = Vec::new();
@@ -1269,21 +1246,21 @@ pub(super) fn parse_event_row(row: &rusqlite::Row) -> rusqlite::Result<StoredEve
     let tags: Vec<Vec<String>> = serde_json::from_str(&tags_json).unwrap_or_default();
 
     Ok(StoredEvent {
-        id: row.get(0)?,
+        id: row.get::<_, Packed>(0)?.0,
         kind: row.get::<_, i32>(1)? as u16,
         chat_id: row.get(2)?,
         user_id: row.get(3)?,
-        content: row.get(4)?,
+        content: row.get::<_, Packed>(4)?.0,
         tags,
-        reference_id: row.get(6)?,
+        reference_id: row.get::<_, Option<Packed>>(6)?.map(|p| p.0),
         created_at: row.get::<_, i64>(7)? as u64,
         received_at: row.get::<_, i64>(8)? as u64,
         mine: row.get::<_, i32>(9)? != 0,
         pending: row.get::<_, i32>(10)? != 0,
         failed: row.get::<_, i32>(11)? != 0,
-        wrapper_event_id: row.get(12)?,
+        wrapper_event_id: row.get::<_, Option<Packed>>(12)?.map(|p| p.0),
         npub: row.get(13)?,
-        preview_metadata: row.get(14)?,
+        preview_metadata: row.get::<_, Option<Packed>>(14)?.map(|p| p.0),
     })
 }
 
@@ -1450,7 +1427,7 @@ pub async fn get_related_events(
     let mut stmt = conn.prepare_cached(
         "SELECT id, kind, chat_id, user_id, content, tags, reference_id, \
          created_at, received_at, mine, pending, failed, wrapper_event_id, npub, preview_metadata \
-         FROM events WHERE reference_id IN (SELECT value FROM json_each(?1)) \
+         FROM events WHERE reference_id IN (SELECT pack(value) FROM json_each(?1)) \
          ORDER BY created_at ASC, received_at ASC",
     )
     .map_err(|e| format!("Failed to prepare related events query: {}", e))?;
@@ -1492,12 +1469,12 @@ pub async fn get_reply_contexts(
 
         // Query original messages (tags carry the file-type/name for attachment quotes)
         let mut stmt = conn
-            .prepare_cached("SELECT id, kind, content, npub, tags FROM events WHERE id IN (SELECT value FROM json_each(?1))")
+            .prepare_cached("SELECT id, kind, content, npub, tags FROM events WHERE id IN (SELECT pack(value) FROM json_each(?1))")
             .map_err(|e| format!("Failed to prepare reply context query: {}", e))?;
 
         let rows = stmt.query_map([&ids], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, i32>(1)?,
-                row.get::<_, String>(2)?, row.get::<_, Option<String>>(3)?,
+            Ok((row.get::<_, Packed>(0)?.0, row.get::<_, i32>(1)?,
+                row.get::<_, Packed>(2)?.0, row.get::<_, Option<String>>(3)?,
                 row.get::<_, Option<String>>(4)?))
         }).map_err(|e| format!("Failed to query reply contexts: {}", e))?;
         let events_result: Vec<_> = rows.filter_map(|r| r.ok()).collect();
@@ -1507,12 +1484,12 @@ pub async fn get_reply_contexts(
         let mut edit_stmt = conn
             .prepare_cached(
                 "SELECT reference_id, content, tags FROM events \
-                 WHERE kind = ?2 AND reference_id IN (SELECT value FROM json_each(?1)) \
+                 WHERE kind = ?2 AND reference_id IN (SELECT pack(value) FROM json_each(?1)) \
                  ORDER BY created_at DESC, received_at DESC",
             )
             .map_err(|e| format!("Failed to prepare edit query: {}", e))?;
         let edit_rows = edit_stmt.query_map(rusqlite::params![&ids, event_kind::MESSAGE_EDIT as i32], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?,
+            Ok((row.get::<_, Packed>(0)?.0, row.get::<_, Packed>(1)?.0,
                 row.get::<_, Option<String>>(2)?))
         }).map_err(|e| format!("Failed to query edits: {}", e))?;
         let edits_result: Vec<_> = edit_rows.filter_map(|r| r.ok()).collect();
@@ -1648,7 +1625,7 @@ pub fn is_own_event(event_id: &str) -> bool {
         return false;
     };
     conn.query_row(
-        "SELECT mine FROM events WHERE id = ?1",
+        "SELECT mine FROM events WHERE id = pack(?1)",
         [event_id],
         |row| row.get::<_, i64>(0),
     )
@@ -1960,7 +1937,7 @@ pub async fn get_message_by_id(message_id: &str) -> Result<Option<(String, Messa
              e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, e.npub, \
              e.preview_metadata, c.chat_identifier \
              FROM events e JOIN chats c ON c.id = e.chat_id \
-             WHERE e.id = ?1 AND e.kind IN ({kinds})"
+             WHERE e.id = pack(?1) AND e.kind IN ({kinds})"
         );
         let mut stmt = conn.prepare(&sql).map_err(|e| format!("prepare get_message_by_id: {e}"))?;
         stmt.query_row(rusqlite::params![message_id], |r| Ok((parse_event_row(r)?, r.get::<_, String>(15)?)))
@@ -1990,7 +1967,7 @@ pub fn locate_message(message_id: &str) -> Result<MessageLocation, String> {
     let found = conn
         .query_row(
             "SELECT c.chat_identifier, e.chat_id, e.npub FROM events e JOIN chats c ON c.id = e.chat_id \
-             WHERE e.id = ?1 AND e.kind IN (9, 14, 15)",
+             WHERE e.id = pack(?1) AND e.kind IN (9, 14, 15)",
             rusqlite::params![message_id],
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, Option<String>>(2)?)),
         )
@@ -2004,7 +1981,7 @@ pub fn locate_message(message_id: &str) -> Result<MessageLocation, String> {
     });
     let deleted = chat.is_none()
         && conn
-            .query_row("SELECT 1 FROM deleted_messages WHERE event_id = ?1", rusqlite::params![message_id], |_| Ok(()))
+            .query_row("SELECT 1 FROM deleted_messages WHERE event_id = pack(?1)", rusqlite::params![message_id], |_| Ok(()))
             .optional()
             .map_err(|e| format!("query locate_message tombstone: {e}"))?
             .is_some();
@@ -2029,7 +2006,7 @@ pub async fn get_messages_around(
         // (received_at, rowid) tiebreak — rowid being the unique final key — gives a strict total
         // order, so every page steps strictly past the previous, through any same-timestamp cluster.
         let (anchor_at, anchor_rt, anchor_rowid): (i64, i64, i64) = conn.query_row(
-            "SELECT created_at, received_at, rowid FROM events WHERE id = ?1",
+            "SELECT created_at, received_at, rowid FROM events WHERE id = pack(?1)",
             rusqlite::params![anchor_id],
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         ).map_err(|e| format!("Anchor message not found: {}", e))?;
@@ -2114,7 +2091,7 @@ pub fn get_message_position(chat_id: i64, anchor_id: &str) -> Result<Option<Mess
     let conn = super::get_db_connection_guard_static()?;
     let community = ban_param(&conn, chat_id);
     let Some((at, rt, rowid)) = conn.query_row(
-        "SELECT created_at, received_at, rowid FROM events WHERE id = ?1 AND chat_id = ?2",
+        "SELECT created_at, received_at, rowid FROM events WHERE id = pack(?1) AND chat_id = ?2",
         rusqlite::params![anchor_id, chat_id],
         |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?)),
     ).optional().map_err(|e| format!("Failed to find message: {}", e))? else {
@@ -2166,17 +2143,21 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
     // Step 1: each chat's newest message. The query returns every message of the chat's newest
     // second and the ms tag picks among them, as the chat view orders them: a preview that differs
     // from the view's newest leaves a read marker it can't find, and the chat badges unread.
+    // CROSS JOIN pins the chats outermost: without statistics the planner starts from every message.
     let message_events: Vec<(String, StoredEvent, String)> = {
         let conn = super::get_db_connection_guard_static()?;
         let mut stmt = conn.prepare(
-            "SELECT c.chat_identifier, \
+            "WITH newest AS MATERIALIZED ( \
+                 SELECT c.id, c.chat_identifier, ( \
+                     SELECT e2.created_at FROM events e2 WHERE e2.chat_id = c.id \
+                     AND e2.kind IN (?1, ?2, ?3) AND instr(e2.tags, '[\"unauthorized\"]') = 0 \
+                     ORDER BY e2.created_at DESC LIMIT 1) AS at \
+                 FROM chats c WHERE c.chat_type != 1) \
+             SELECT n.chat_identifier, \
              e.id, e.kind, e.chat_id, e.user_id, e.content, e.tags, e.reference_id, \
              e.created_at, e.received_at, e.mine, e.pending, e.failed, e.wrapper_event_id, e.npub, e.preview_metadata, e.rowid \
-             FROM chats c JOIN events e ON e.chat_id = c.id AND e.created_at = ( \
-                 SELECT e2.created_at FROM events e2 WHERE e2.chat_id = c.id \
-                 AND e2.kind IN (?1, ?2, ?3) AND instr(e2.tags, '[\"unauthorized\"]') = 0 \
-                 ORDER BY e2.created_at DESC LIMIT 1) \
-             WHERE c.chat_type != 1 AND e.kind IN (?1, ?2, ?3) AND instr(e.tags, '[\"unauthorized\"]') = 0"
+             FROM newest n CROSS JOIN events e ON e.chat_id = n.id AND e.created_at = n.at \
+             WHERE e.kind IN (?1, ?2, ?3) AND instr(e.tags, '[\"unauthorized\"]') = 0"
         ).map_err(|e| format!("Failed to prepare: {}", e))?;
 
         let rows = stmt.query_map(
@@ -2189,14 +2170,14 @@ pub async fn get_all_chats_last_messages() -> Result<std::collections::HashMap<S
                 let chat_id: String = row.get(0)?;
                 let tags_json: String = row.get(6)?;
                 let event = StoredEvent {
-                    id: row.get(1)?, kind: row.get::<_, i32>(2)? as u16,
-                    chat_id: row.get(3)?, user_id: row.get(4)?, content: row.get(5)?,
+                    id: row.get::<_, Packed>(1)?.0, kind: row.get::<_, i32>(2)? as u16,
+                    chat_id: row.get(3)?, user_id: row.get(4)?, content: row.get::<_, Packed>(5)?.0,
                     tags: Vec::new(), // Deferred — parsed on-demand
-                    reference_id: row.get(7)?,
+                    reference_id: row.get::<_, Option<Packed>>(7)?.map(|p| p.0),
                     created_at: row.get::<_, i64>(8)? as u64, received_at: row.get::<_, i64>(9)? as u64,
                     mine: row.get::<_, i32>(10)? != 0, pending: row.get::<_, i32>(11)? != 0,
-                    failed: row.get::<_, i32>(12)? != 0, wrapper_event_id: row.get(13)?,
-                    npub: row.get(14)?, preview_metadata: row.get(15)?,
+                    failed: row.get::<_, i32>(12)? != 0, wrapper_event_id: row.get::<_, Option<Packed>>(13)?.map(|p| p.0),
+                    npub: row.get(14)?, preview_metadata: row.get::<_, Option<Packed>>(15)?.map(|p| p.0),
                 };
                 Ok((chat_id, event, tags_json, row.get::<_, i64>(16)?))
             }
@@ -2445,9 +2426,9 @@ pub async fn unread_counts() -> Result<std::collections::HashMap<String, u32>, S
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1 AND {mine}), 0), \
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2 AND {mine}), 0), \
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3 AND {mine}), 0), \
-                    COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = c.last_read AND chat_id = c.id), 0) \
+                    COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = pack(c.last_read) AND chat_id = c.id), 0) \
                 ) AS anchor_ts, \
-                (SELECT created_at FROM events WHERE c.unread_from != '' AND id = c.unread_from AND chat_id = c.id) AS from_ts \
+                (SELECT created_at FROM events WHERE c.unread_from != '' AND id = pack(c.unread_from) AND chat_id = c.id) AS from_ts \
                 FROM chats c \
              ), \
              counts AS MATERIALIZED ( \
@@ -2509,9 +2490,9 @@ pub async fn unread_count_for_chat(chat_identifier: &str) -> Result<u32, String>
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?1 AND {mine}), 0), \
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?2 AND {mine}), 0), \
                     COALESCE((SELECT MAX(created_at) FROM events WHERE chat_id = c.id AND mine = 1 AND kind = ?3 AND {mine}), 0), \
-                    COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = c.last_read AND chat_id = c.id), 0) \
+                    COALESCE((SELECT created_at FROM events WHERE c.last_read != '' AND id = pack(c.last_read) AND chat_id = c.id), 0) \
                 ) AS anchor_ts, \
-                (SELECT created_at FROM events WHERE c.unread_from != '' AND id = c.unread_from AND chat_id = c.id) AS from_ts \
+                (SELECT created_at FROM events WHERE c.unread_from != '' AND id = pack(c.unread_from) AND chat_id = c.id) AS from_ts \
                 FROM chats c WHERE c.chat_identifier = ?4 \
              ) \
              SELECT COUNT(*) FROM (SELECT 1 FROM a JOIN events e ON e.chat_id = a.chat_id AND e.mine = 0 AND e.kind IN (?1, ?2, ?3) AND {theirs} \
@@ -2587,7 +2568,7 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
 
     let anchor_id: Option<String> = conn
         .query_row(
-            &format!("SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+            &format!("SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
              WHERE c.chat_identifier = ?1 AND e.kind IN (?2, ?3, ?4) AND e.created_at < ?5 AND {} \
              ORDER BY e.created_at DESC LIMIT 1", in_channel("e")),
             rusqlite::params![chat_identifier, k0, k1, k2, target_ts],
@@ -2609,7 +2590,7 @@ pub async fn compute_unread_anchor(chat_identifier: &str) -> Result<UnreadMark, 
 pub async fn newest_contact_message_id(chat_identifier: &str) -> Result<Option<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+        "SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
          WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) \
          ORDER BY e.created_at DESC LIMIT 1",
         rusqlite::params![
@@ -2627,7 +2608,7 @@ pub async fn newest_contact_message_id(chat_identifier: &str) -> Result<Option<S
 /// A stored event's second, `None` when this device doesn't hold it.
 pub async fn event_created_at(id: &str) -> Result<Option<u64>, String> {
     let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT created_at FROM events WHERE id = ?1", rusqlite::params![id], |row| row.get::<_, i64>(0))
+    conn.query_row("SELECT created_at FROM events WHERE id = pack(?1)", rusqlite::params![id], |row| row.get::<_, i64>(0))
         .optional()
         .map(|t| t.map(|t| t.max(0) as u64))
         .map_err(|e| format!("event second: {e}"))
@@ -2637,7 +2618,7 @@ pub async fn event_created_at(id: &str) -> Result<Option<u64>, String> {
 pub async fn contact_message_at_or_before(chat_identifier: &str, secs: u64) -> Result<Option<(String, u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT e.id, e.created_at FROM events e JOIN chats c ON e.chat_id = c.id \
+        "SELECT unpack(e.id), e.created_at FROM events e JOIN chats c ON e.chat_id = c.id \
          WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at <= ?5 \
          ORDER BY e.created_at DESC LIMIT 1",
         rusqlite::params![
@@ -2657,7 +2638,7 @@ pub async fn contact_message_at_or_before(chat_identifier: &str, secs: u64) -> R
 pub async fn contact_message_at_or_after(chat_identifier: &str, secs: u64) -> Result<Option<String>, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT e.id FROM events e JOIN chats c ON e.chat_id = c.id \
+        "SELECT unpack(e.id) FROM events e JOIN chats c ON e.chat_id = c.id \
          WHERE c.chat_identifier = ?1 AND e.mine = 0 AND e.kind IN (?2, ?3, ?4) AND e.created_at >= ?5 \
          ORDER BY e.created_at ASC LIMIT 1",
         rusqlite::params![
@@ -3398,7 +3379,7 @@ mod tests {
             for (id, tj) in events {
                 let mut tags: Vec<Vec<String>> = serde_json::from_str(&tj).unwrap();
                 tags.retain(|t| t.first().map(|s| s.as_str()) != Some("attachments"));
-                conn.execute("UPDATE events SET tags=?1 WHERE id=?2",
+                conn.execute("UPDATE events SET tags=?1 WHERE id=pack(?2)",
                     rusqlite::params![serde_json::to_string(&tags).unwrap(), id]).unwrap();
             }
 
@@ -3693,7 +3674,7 @@ mod tests {
 
     fn raw_row(id: &str) -> (String, String) {
         let conn = crate::db::get_db_connection_guard_static().unwrap();
-        conn.query_row("SELECT content, tags FROM events WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
+        conn.query_row("SELECT unpack(content), tags FROM events WHERE id = pack(?1)", [id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap()
     }
 
     /// Every later touch of a stored message re-saves the copy held in memory, which carries
@@ -4426,7 +4407,7 @@ pub fn get_event_wrap_context(event_id: &str) -> Result<Option<WrapContext>, Str
     let conn = super::get_db_connection_guard_static()?;
     let row: Option<(Option<String>, String)> = conn
         .query_row(
-            "SELECT wrapper_event_id, tags FROM events WHERE id = ?1",
+            "SELECT unpack(wrapper_event_id), tags FROM events WHERE id = pack(?1)",
             rusqlite::params![event_id],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )

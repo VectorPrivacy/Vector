@@ -1632,7 +1632,7 @@ mod tests {
         };
         let stored_content = |id: &str| {
             let conn = crate::db::get_db_connection_guard_static().unwrap();
-            conn.query_row("SELECT content FROM events WHERE id = ?1", [id], |r| r.get::<_, String>(0)).unwrap()
+            conn.query_row("SELECT unpack(content) FROM events WHERE id = pack(?1)", [id], |r| r.get::<_, String>(0)).unwrap()
         };
         let msg = chat::build_message_rumor(member.public_key(), &general, epoch, "hello", None, &[], vec![], 5_000);
         let msg_id = msg.id.unwrap().to_hex();

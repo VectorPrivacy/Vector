@@ -251,6 +251,13 @@ Ids are a high-water mark, never a count. **33-39 and 45-61 are burned** and mus
 are 19-32, 40-44, 62-87. Read `HIGHEST_MIGRATION_ID` rather than this line when adding one: the
 constant is enforced by a test, this sentence is not.
 
+### Packed hex columns
+
+The columns listed in `db/pack.rs` (event ids, hashes, keys, text sealed at rest) store hex as its
+bytes. Bind them as `pack(?1)`, select them as `unpack(col)` or read the cell as `Packed`; a bare
+`id = ?1` finds nothing. Sort and join them as they are. Under `cfg(test)` the writer refuses an
+unpacked write. A new hex column belongs in that list, or in a `BLOB`.
+
 ### Sending
 
 All DM sends (text + file) flow through vector-core's `send_dm`/`send_file_dm`/`send_rumor_dm`

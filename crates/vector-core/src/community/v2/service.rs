@@ -13055,7 +13055,7 @@ async fn heal_control<T: Transport + ?Sized>(transport: &T, community: &Communit
         .filter_map(|(relay, ids)| {
             let ids: Vec<[u8; 32]> = ids.iter().map(|id| id.to_bytes()).collect();
             let bodies = crate::db::community::control_wrap_bodies(&cid_hex, &id, &ids).ok()?;
-            let wraps: Vec<Event> = bodies.iter().filter_map(|body| std::str::from_utf8(body).ok().and_then(|json| crate::event_json::event(json).ok())).collect();
+            let wraps: Vec<Event> = bodies.iter().filter_map(|body| crate::db::compact::unpack_wrap(body).ok().flatten()).collect();
             (!wraps.is_empty()).then_some((relay, wraps))
         })
         .collect();
@@ -20322,7 +20322,7 @@ mod tests {
         crate::db::get_write_connection_guard_static()
             .unwrap()
             .execute(
-                "INSERT INTO events (id, kind, chat_id, content, created_at, received_at, npub) VALUES (?1, 7, ?2, '', 2000000, 2000000, ?3)",
+                "INSERT INTO events (id, kind, chat_id, content, created_at, received_at, npub) VALUES (pack(?1), 7, ?2, '', 2000000, 2000000, ?3)",
                 rusqlite::params!["ee".repeat(32), chat, talker.to_bech32().unwrap()],
             )
             .unwrap();

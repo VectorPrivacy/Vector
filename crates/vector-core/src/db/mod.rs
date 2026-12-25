@@ -31,6 +31,8 @@ pub mod community;
 pub mod v1_purge;
 pub mod bots;
 pub mod notify;
+pub(crate) mod pack;
+pub mod compact;
 pub mod saved;
 #[cfg(target_arch = "wasm32")]
 pub mod webfs;
@@ -1516,6 +1518,7 @@ fn open_connection(path: &PathBuf) -> Result<rusqlite::Connection, String> {
         durability_pragmas()
     ))
         .map_err(|e| format!("Failed to set pragmas: {}", e))?;
+    pack::install(&conn).map_err(|e| format!("Failed to add pack functions: {}", e))?;
     // Room for every hot statement: page loads, unread counts and the persist path together
     // outgrow rusqlite's default of 16, and an evicted statement re-prepares on its next use.
     conn.set_prepared_statement_cache_capacity(64);
@@ -1838,7 +1841,7 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     // so ingest keeps refusing deleted messages across restarts (the swap's
     // session bump cleared the set; a fresh boot starts empty).
     {
-        let mut stmt = conn.prepare("SELECT event_id FROM deleted_messages")
+        let mut stmt = conn.prepare("SELECT unpack(event_id) FROM deleted_messages")
             .map_err(|e| format!("tombstone seed prepare: {}", e))?;
         let ids = stmt.query_map([], |row| row.get::<_, String>(0))
             .map_err(|e| format!("tombstone seed query: {}", e))?
@@ -1892,7 +1895,10 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     }
 
     // Set write connection
-    install_writer(&session, create_connection(&db_path)?);
+    let writer = create_connection(&db_path)?;
+    #[cfg(test)]
+    pack::guard(&writer).map_err(|e| format!("pack guard: {e}"))?;
+    install_writer(&session, writer);
 
     // Straight from `db_path` into `session`: switch_account opens the database before it
     // marks the account current, and the task may be bound to the previous session.

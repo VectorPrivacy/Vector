@@ -316,7 +316,7 @@ mod tests {
 
     fn raw_events() -> Vec<String> {
         let conn = crate::db::get_db_connection_guard_static().unwrap();
-        let mut stmt = conn.prepare("SELECT content FROM events").unwrap();
+        let mut stmt = conn.prepare("SELECT unpack(content) FROM events").unwrap();
         stmt.query_map([], |r| r.get::<_, String>(0)).unwrap().map(Result::unwrap).collect()
     }
 

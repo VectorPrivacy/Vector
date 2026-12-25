@@ -660,7 +660,7 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
     let conn = crate::db::get_db_connection_guard_static().ok()?;
     let mut stmt = conn
         .prepare(
-            "SELECT a.event_id, a.webxdc_topic, a.path, a.downloaded, c.chat_identifier, a.hash
+            "SELECT unpack(a.event_id), a.webxdc_topic, a.path, a.downloaded, c.chat_identifier, unpack(a.hash)
              FROM attachments a JOIN events e ON e.id = a.event_id JOIN chats c ON c.id = e.chat_id
              WHERE a.webxdc_topic IS NOT NULL AND a.webxdc_topic != ''",
         )
@@ -694,9 +694,9 @@ pub fn join_target(npub: &str) -> Option<JoinTarget> {
         if scoped_for(npub, &topic).iter().any(|h| *h == loc) {
             let (path, hash, shown_in) = conn
                 .query_row(
-                    "SELECT a.path, a.downloaded, a.hash, c.chat_identifier
+                    "SELECT a.path, a.downloaded, unpack(a.hash), c.chat_identifier
                      FROM attachments a JOIN events e ON e.id = a.event_id JOIN chats c ON c.id = e.chat_id
-                     WHERE a.event_id = ?1 ORDER BY a.att_index LIMIT 1",
+                     WHERE a.event_id = pack(?1) ORDER BY a.att_index LIMIT 1",
                     [&message_id],
                     |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?, r.get::<_, String>(2)?, r.get::<_, String>(3)?)),
                 )
