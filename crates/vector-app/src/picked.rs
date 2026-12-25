@@ -23,6 +23,8 @@ pub fn release(path: &Path) {
     #[cfg(target_os = "android")]
     if let Some(root) = crate::android::cache_dir().map(|c| c.join("picked")) {
         if let Some(dir) = path.parent().filter(|d| d.starts_with(&root) && *d != root) {
+            // A message just sent from the copy still reads it.
+            vector_core::media::pending::release_path(path);
             let _ = std::fs::remove_dir_all(dir);
         }
     }
