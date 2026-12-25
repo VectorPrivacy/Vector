@@ -8925,6 +8925,10 @@ impl VectorApp {
             let mut media = self.media.borrow_mut();
             media.videos.scale = window.scale_factor();
             crate::media::set_scale(window.scale_factor());
+            // A desktop window is resized too freely to decode again for.
+            if cfg!(target_os = "android") {
+                media.fit_linked((f32::from(window.viewport_size().width) * window.scale_factor()).ceil() as u32);
+            }
             // `profilewatch.js`: who was drawn goes to the profile queue in batches, top first.
             if self.live && !self.profile_flush && crate::profilewatch::has_pending() {
                 self.profile_flush = true;
