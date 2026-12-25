@@ -7356,7 +7356,8 @@ impl VectorApp {
         let media = self.media.borrow();
         let (att, input) = media.videos.full.clone()?;
         let clip = media.videos.clip(&att)?;
-        let view = window.viewport_size();
+        // The root is padded clear of the phone's bars, so this is the room there is.
+        let view = kit::safe_size(window);
         let (vw, vh) = (f32::from(view.width), f32::from(view.height));
         let aspect = clip.aspect();
         let w = vw.min(vh * aspect);
@@ -8828,6 +8829,8 @@ impl VectorApp {
     /// Every frame's upkeep, run before the root draws whether it renders or reuses its last
     /// drawing around the panes that changed.
     fn each_draw(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        #[cfg(target_os = "android")]
+        crate::android::immersive(self.fills_screen());
         let shell = |app: &Self| {
             (
                 app.popout.item.is_some(),
@@ -9832,7 +9835,7 @@ impl VectorApp {
             }))
             .children({
                 let me = store.my_npub.clone();
-                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, window.viewport_size(), CHROME_H, &self.on_voice_handler(cx))
+                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, kit::safe_size(window), CHROME_H, &self.on_voice_handler(cx))
                     .map(|e| gpui::deferred(div().absolute().inset_0().child(e)).with_priority(7))
             })
             .children({
@@ -20214,6 +20217,16 @@ impl VectorApp {
             return true;
         }
         self.forum_back(cx)
+    }
+
+    /// Whether a video has the whole window: a clip, or a call's picture.
+    #[cfg(target_os = "android")]
+    fn fills_screen(&self) -> bool {
+        let media = self.media.borrow();
+        matches!(self.screen, Screen::Main)
+            && (media.videos.full.as_ref().is_some_and(|(att, _)| media.videos.clip(att).is_some())
+                || self.voice.full
+                || crate::callpics::max_open(&self.call).is_some())
     }
 
     /// Leaves whatever fills the window, a clip or the call's picture, unless a layer above it

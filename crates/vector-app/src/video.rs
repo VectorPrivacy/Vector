@@ -54,6 +54,10 @@ pub struct Info {
 #[derive(Clone, Debug)]
 pub enum Act {
     Toggle,
+    /// A finger on a started clip's picture: its controls show, or hide.
+    Tap,
+    /// The controls come up for their usual while.
+    Reveal,
     /// A scrub to this fraction; `done` on release.
     Seek(f32, bool),
     Mute,
@@ -168,7 +172,15 @@ impl Drop for Play {
     }
 }
 
+/// What a finger last asked of the controls; a pointer's move clears it.
+#[derive(Clone, Copy)]
+enum Touched {
+    Hidden,
+    Shown(Instant),
+}
+
 pub struct Clip {
+    touched: Option<Touched>,
     pub info: Option<Info>,
     play: Option<Play>,
     pub playing: bool,
@@ -205,6 +217,7 @@ pub struct Clip {
 impl Default for Clip {
     fn default() -> Self {
         Self {
+            touched: None,
             info: None,
             play: None,
             playing: false,
@@ -271,11 +284,21 @@ impl Clip {
     }
 
     fn controls(&self) -> bool {
-        !self.playing
-            || self.scrub.is_some()
-            || self.cc.page.is_some()
-            || self.level_open()
-            || (self.hovered && self.moved.is_some_and(|t| t.elapsed() < IDLE))
+        if self.scrub.is_some() || self.cc.page.is_some() || self.level_open() {
+            return true;
+        }
+        match self.touched {
+            Some(Touched::Hidden) => false,
+            Some(Touched::Shown(at)) => !self.playing || at.elapsed() < IDLE,
+            None => !self.playing || (self.hovered && self.moved.is_some_and(|t| t.elapsed() < IDLE)),
+        }
+    }
+
+    /// A finger's controls stay up a while longer.
+    fn linger(&mut self) {
+        if matches!(self.touched, Some(Touched::Shown(_))) {
+            self.touched = Some(Touched::Shown(Instant::now()));
+        }
     }
 
     /// Where the bar has no room for the level, it pops up over the volume button.
@@ -375,6 +398,11 @@ impl Videos {
     pub fn act(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
         let sync = matches!(act, Act::Toggle | Act::Seek(_, true) | Act::Speed | Act::Captions(_));
         let held = if sync { input.clone() } else { None };
+        if matches!(act, Act::Toggle | Act::Seek(..) | Act::Mute | Act::Volume(..) | Act::Speed)
+            && let Some(c) = self.clips.get_mut(att)
+        {
+            c.linger();
+        }
         let started = self.act_inner(att, input, act);
         if sync {
             self.cc_sync(att, held);
@@ -402,6 +430,26 @@ impl Videos {
                 } else {
                     false
                 }
+            }
+            Act::Tap => {
+                if let Some(c) = self.clips.get_mut(att)
+                    && c.cc.page.take().is_none()
+                {
+                    c.touched = Some(if c.controls() {
+                        c.leveling = false;
+                        c.level_hover = [false; 2];
+                        Touched::Hidden
+                    } else {
+                        Touched::Shown(Instant::now())
+                    });
+                }
+                false
+            }
+            Act::Reveal => {
+                if let Some(c) = self.clips.get_mut(att) {
+                    c.touched = Some(Touched::Shown(Instant::now()));
+                }
+                false
             }
             Act::Seek(f, done) => {
                 let Some(ms) = self.clips.get(att).map(|c| (f.clamp(0., 1.) * c.duration() as f32) as u64) else { return false };
@@ -479,6 +527,7 @@ impl Videos {
                 if let Some(c) = self.clips.get_mut(att) {
                     c.hovered = true;
                     c.moved = Some(Instant::now());
+                    c.touched = None;
                 }
                 false
             }
@@ -760,6 +809,10 @@ impl Videos {
         c.position = c.position();
         c.playing = false;
         c.loading = false;
+        // Stopped from elsewhere while bare: the controls come back.
+        if matches!(c.touched, Some(Touched::Hidden)) {
+            c.touched = None;
+        }
         if let Some(p) = &mut c.play {
             p.rebuffering = false;
             p.clock = Clock { anchor: c.position, at: None, rate: p.speed };
@@ -886,7 +939,13 @@ impl Videos {
             } {
                 continue;
             }
-            if c.hovered && c.playing && c.moved.is_some_and(|t| t.elapsed() < IDLE + Duration::from_millis(200)) {
+            let fading = |t: Instant| t.elapsed() < IDLE + Duration::from_millis(200);
+            let up = match c.touched {
+                Some(Touched::Shown(at)) => fading(at),
+                Some(Touched::Hidden) => false,
+                None => c.hovered && c.moved.is_some_and(fading),
+            };
+            if c.playing && up {
                 want(Duration::ZERO);
             }
             c.waiting = if c.loading { c.waiting.or_else(|| Some(Instant::now())) } else { None };
@@ -1010,6 +1069,7 @@ impl Videos {
                 || (p.ended && p.next.is_none() && (duration == 0 || now + 40 >= duration));
             if !scrubbing && c.playing && p.started && over {
                 c.playing = false;
+                c.touched = None;
                 c.position = duration;
                 p.clock = Clock { anchor: duration, at: None, rate: p.speed };
                 p.ended = true;
@@ -1585,6 +1645,7 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let shown = clip.controls() && !dim;
     let frac = if duration > 0 { pos as f32 / duration as f32 } else { 0. };
     let playing = clip.playing || clip.loading;
+    let started = playing || pos > 0;
     let (o1, o2, o3, o4, o5) = (on.clone(), on.clone(), on.clone(), on.clone(), on.clone());
     let (o6, o7, o8) = (on.clone(), on.clone(), on.clone());
     let speed_label = if (clip.speed - clip.speed.round()).abs() < 1e-3 {
@@ -1623,7 +1684,16 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
             })
             .child(svg().path(icon).size(px(16.)).text_color(gpui::white()))
     };
+    let held_up = on.clone();
     let bar = div()
+        .id(SharedString::from(format!("vbar-{id}")))
+        // A finger that misses a button must not clear the bar away.
+        .on_click(move |_, w, cx| {
+            if w.last_input_was_touch() {
+                cx.stop_propagation();
+                held_up(Act::Reveal, w, cx)
+            }
+        })
         .absolute()
         .left_0()
         .right_0()
@@ -1825,7 +1895,15 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
         .on_mouse_move(move |_: &MouseMoveEvent, w, cx| o1(Act::Moved, w, cx))
         .on_click(move |_, w, cx| {
             cx.stop_propagation();
-            on(Act::Toggle, w, cx)
+            // By finger, a started clip pauses only from its button.
+            match (w.last_input_was_touch(), started) {
+                (false, _) => on(Act::Toggle, w, cx),
+                (true, true) => on(Act::Tap, w, cx),
+                (true, false) => {
+                    on(Act::Toggle, w, cx);
+                    on(Act::Reveal, w, cx)
+                }
+            }
         })
         .children(picture.map(|p| img(p).size_full().object_fit(ObjectFit::Contain).rounded_t(top).rounded_b(bottom)))
         .children(veil)
@@ -2119,6 +2197,27 @@ mod tests {
         v.full = Some((key, None));
         assert!(v.tick().is_some());
     }
+    #[test]
+    fn a_tap_shows_and_hides_the_controls_without_pausing() {
+        let mut v = Videos::default();
+        v.clips.insert("a".into(), Clip { playing: true, ..Clip::default() });
+        let up = |v: &Videos| v.clips["a"].controls();
+        v.act("a", None, Act::Reveal);
+        assert!(up(&v));
+        v.act("a", None, Act::Tap);
+        assert!(!up(&v) && v.clips["a"].playing);
+        v.act("a", None, Act::Tap);
+        assert!(up(&v) && v.clips["a"].playing);
+        // The button pauses, and a paused clip's controls can still be tapped away.
+        v.act("a", None, Act::Toggle);
+        assert!(up(&v) && !v.clips["a"].playing);
+        v.act("a", None, Act::Tap);
+        assert!(!up(&v) && !v.clips["a"].playing);
+        // A pointer takes over again.
+        v.act("a", None, Act::Moved);
+        assert!(up(&v));
+    }
+
     #[test]
     fn frames_retired_with_nothing_playing_go_back_to_the_allocator() {
         let mut v = Videos::default();

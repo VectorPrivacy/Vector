@@ -334,6 +334,7 @@ object MiniAppHost {
             lp.height = ch
             clip.layoutParams = lp
         }
+        val moved = clip.translationX != cx.toFloat() || clip.translationY != cy.toFloat()
         clip.translationX = cx.toFloat()
         clip.translationY = cy.toFloat()
         val round = if (cx == x && cy == y && cw == w && ch == h) 4f * clip.resources.displayMetrics.density else 0f
@@ -352,6 +353,7 @@ object MiniAppHost {
         web.translationY = (y - cy).toFloat()
         main.removeCallbacks(pauseHidden)
         clip.shown = true
+        if (moved) uncover(clip)
     }
 
     /** YouTube may not play unseen: a player nothing has shown for a moment pauses. */
@@ -464,6 +466,14 @@ object MiniAppHost {
         if (label == INLINE) dropInline() else if (headless?.first == label) dropHeadless() else page?.takeIf { it.label == label }?.let { drop(it, farewell = false) }
     } }
 
+    /**
+     * The window isn't composited where the last layout found only GPUI's SurfaceView, and moving a
+     * view by transform lays nothing out: it says so itself, or stays cut off there.
+     */
+    private fun uncover(view: View) {
+        view.parent?.requestTransparentRegion(view)
+    }
+
     private fun mount(act: MainActivity, p: Page, slide: Boolean) {
         val root = act.findViewById<ViewGroup>(android.R.id.content)
         root.addView(p.frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -471,7 +481,8 @@ object MiniAppHost {
         back.isEnabled = true
         if (slide) {
             p.frame.translationY = root.height.toFloat()
-            p.frame.animate().translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator()).start()
+            p.frame.animate().translationY(0f).setDuration(280).setInterpolator(DecelerateInterpolator())
+                .setUpdateListener { uncover(p.frame) }.start()
         } else {
             p.frame.alpha = 0f
             p.frame.animate().alpha(1f).setDuration(160).start()
@@ -609,7 +620,8 @@ object MiniAppHost {
         p.pill = null
         p.frame.visibility = View.VISIBLE
         p.frame.bringToFront()
-        p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator()).start()
+        p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
+            .setUpdateListener { uncover(p.frame) }.start()
         p.web.onResume()
         immersive(act, true)
         back.isEnabled = true
