@@ -1,4 +1,4 @@
-//! `ImageViewer`: a picture full screen, wheel-zoomed about the cursor, dragged to pan and
+//! `ImageViewer`: a picture full screen, wheel- or pinch-zoomed, dragged to pan and
 //! turned in quarter steps. It opens on the render already on screen and swaps in a full
 //! decode when there is a better one.
 
@@ -10,7 +10,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, Window, canvas, div, point, px, svg};
+use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window, canvas, div, point, px, svg};
 use crate::kit::Tipped as _;
 use crate::pic::img;
 
@@ -246,6 +246,8 @@ pub struct Viewer {
     area: Bounds<Pixels>,
     /// Image drag: the grab point less the translation.
     drag: Option<Point<f32>>,
+    /// Where a pinch's fingers last met.
+    pinch_at: Option<Point<f32>>,
     /// Backdrop press: where it began, and whether it has become a drag.
     press: Option<(Point<f32>, bool)>,
     opened: Instant,
@@ -394,6 +396,7 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            pinch_at: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: Some(Instant::now()),
@@ -441,6 +444,7 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            pinch_at: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: None,
@@ -748,6 +752,16 @@ impl Viewer {
     }
 
     fn wheel(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
+        // A finger drags the picture; only a wheel or trackpad zooms by scrolling.
+        if e.source == ScrollSource::Touch {
+            if self.scale > 1. {
+                let d = e.delta.pixel_delta(px(16.));
+                self.t = point(self.t.x + f32::from(d.x), self.t.y + f32::from(d.y));
+                self.clamp();
+                cx.notify();
+            }
+            return;
+        }
         let dy = match e.delta {
             ScrollDelta::Pixels(p) => -f32::from(p.y),
             ScrollDelta::Lines(l) => -l.y * 50.,
@@ -756,8 +770,29 @@ impl Viewer {
             return;
         }
         let factor = (-dy * 0.0035).exp().clamp(0.87, 1.15);
-        let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
+        self.zoom(factor, self.local(e.position), cx);
+    }
+
+    fn pinch(&mut self, e: &PinchEvent, cx: &mut Context<Self>) {
         let cur = self.local(e.position);
+        match e.phase {
+            TouchPhase::Started => self.pinch_at = Some(cur),
+            TouchPhase::Moved => {
+                // The picture follows the fingers' midpoint as they move.
+                if let Some(last) = self.pinch_at.replace(cur) {
+                    self.t = point(self.t.x + cur.x - last.x, self.t.y + cur.y - last.y);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => self.pinch_at = None,
+        }
+        if e.delta != 0. {
+            self.zoom((1. + e.delta).clamp(0.5, 2.), cur, cx);
+        }
+    }
+
+    /// Scales by `factor`, the picture point under `cur` staying under it.
+    fn zoom(&mut self, factor: f32, cur: Point<f32>, cx: &mut Context<Self>) {
+        let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
         let at = point(
             (cur.x - self.t.x) / self.scale,
             (cur.y - self.t.y) / self.scale,
@@ -1136,6 +1171,10 @@ impl Render for Viewer {
             .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| {
                 cx.stop_propagation();
                 v.wheel(e, cx)
+            }))
+            .on_pinch(cx.listener(|v, e: &PinchEvent, _, cx| {
+                cx.stop_propagation();
+                v.pinch(e, cx)
             }))
             .on_mouse_down(
                 MouseButton::Left,
