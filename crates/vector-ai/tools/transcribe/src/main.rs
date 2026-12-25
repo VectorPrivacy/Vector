@@ -2,12 +2,14 @@
 //! milliseconds, text. The wavs are 16 kHz mono 16-bit.
 //!
 //! `CTX=acft` cuts the encoder's context to the audio's length, as the app does for ACFT models;
-//! `CTX=<n>` fixes it. `THREADS`, `REPS`, `CPU=1` (no GPU), `LANG2` (else detected), `GGML=1`
-//! (leave our kernels out).
+//! `CTX=<n>` fixes it. `THREADS`, `REPS`, `TRANSLATE=1` (into English),
+//! `CPU=1` (no GPU), `LANG2` (else detected), `GGML=1`
+//! (leave our kernels out), `FLASH=1`
+//! (flash attention, which the app uses only for models without alignment heads).
 
 use std::time::Instant;
 
-use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
+use whisper_rs::{DtwMode, DtwModelPreset, DtwParameters, FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
 unsafe extern "C" {
     fn ggml_vector_set_kernels(kernels: *const vector_ai::ggml::Kernels);
@@ -26,7 +28,19 @@ fn main() {
         unsafe { ggml_vector_set_kernels(kernels) };
     }
     let mut context = WhisperContextParameters::default();
-    context.flash_attn(true);
+    // As the app loads it: token times come from the alignment heads, which flash attention
+    // can't give.
+    let name = args[0].rsplit('/').next().unwrap_or(&args[0]).to_owned();
+    let heads = [("tiny", DtwModelPreset::Tiny), ("base", DtwModelPreset::Base), ("small", DtwModelPreset::Small), ("medium", DtwModelPreset::Medium)]
+        .into_iter()
+        .find(|(size, _)| name.contains(size))
+        .map(|(_, preset)| preset);
+    let heads = heads.filter(|_| std::env::var_os("FLASH").is_none());
+    context.flash_attn(heads.is_none());
+    let timed = heads.is_some();
+    if let Some(model_preset) = heads {
+        context.dtw_parameters(DtwParameters { mode: DtwMode::ModelPreset { model_preset }, ..Default::default() });
+    }
     context.use_gpu(env::<u8>("CPU") != Some(1));
     let start = Instant::now();
     let model = WhisperContext::new_with_params(&args[0], context).unwrap();
@@ -52,6 +66,8 @@ fn main() {
             p.set_n_threads(threads);
             p.set_language(Some(&language));
             p.set_no_context(true);
+            p.set_token_timestamps(timed);
+            p.set_translate(std::env::var_os("TRANSLATE").is_some());
             p.set_print_progress(false);
             p.set_print_realtime(false);
             p.set_print_timestamps(false);
