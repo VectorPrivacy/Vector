@@ -1291,6 +1291,13 @@ impl PaintIndex {
         self
     }
 
+    /// A sliding view's own record, from between the two operations that hold its outer clip.
+    pub(crate) fn within_outer(mut range: Range<Self>) -> Range<Self> {
+        range.start.scene_index += 1;
+        range.end.scene_index -= 1;
+        range
+    }
+
     /// Where this index, recorded at or after `from`, lands in a copy that starts at `to`.
     pub(crate) fn moved(&self, from: &Self, to: &Self) -> Self {
         let m = |v: usize, f: usize, t: usize| t + v - f;
@@ -1317,6 +1324,7 @@ impl PaintIndex {
 
 /// The stacks an element draws within: enough to draw a cached view again on its own, where
 /// its parent's drawing is reused around it.
+#[derive(Clone)]
 pub(crate) struct DrawCtx {
     element_id_stack: ElementIdStack,
     text_style_stack: Vec<TextStyleRefinement>,
@@ -1329,6 +1337,22 @@ pub(crate) struct DrawCtx {
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     keep_ltr: bool,
+    keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
+    keyed_depth: usize,
+}
+
+impl DrawCtx {
+    /// The same stacks for what a sliding view holds, once the view has moved by `by`.
+    pub(crate) fn moved(&self, by: Point<Pixels>) -> Self {
+        let mut ctx = self.clone();
+        if let Some(offset) = ctx.element_offset_stack.last_mut() {
+            *offset = *offset + by;
+        }
+        if let Some(mask) = ctx.content_mask_stack.last_mut() {
+            mask.bounds.origin = mask.bounds.origin + by;
+        }
+        ctx
+    }
 }
 
 impl Frame {
@@ -1690,8 +1714,12 @@ pub struct Window {
     /// Where each cached view inside the one being painted afresh painted.
     pub(crate) view_paints: Vec<Vec<(EntityId, Range<PaintIndex>)>>,
     /// The last frame's ranges of a cached view drawn alone inside its parent's reuse.
-    pub(crate) punch_from: Option<Range<PrepaintStateIndex>>,
-    pub(crate) punch_paint_from: Option<Range<PaintIndex>>,
+    pub(crate) punch_from: Option<(Range<PrepaintStateIndex>, Range<PaintIndex>)>,
+    /// Per view being drawn afresh, where the last frame had the cached views inside it: a view
+    /// carried along in its parent's reuse does not know itself.
+    pub(crate) view_last: Vec<Vec<crate::view::ViewSlot>>,
+    /// The last draw that asked for a slide's next frame.
+    slid: Cell<u64>,
     /// Views that draw afresh this frame rather than reuse around the views inside them.
     pub(crate) unpunched: FxHashSet<EntityId>,
     asked_by_element: bool,
@@ -2963,7 +2991,8 @@ impl Window {
             view_slots: Vec::new(),
             view_paints: Vec::new(),
             punch_from: None,
-            punch_paint_from: None,
+            view_last: Vec::new(),
+            slid: Cell::new(0),
             unpunched: FxHashSet::default(),
             asked_by_element: false,
             each_draw: None,
@@ -3720,7 +3749,24 @@ impl Window {
     #[track_caller]
     pub fn request_rerender_frame(&self, view: EntityId) {
         redraw_census::note("slide frame", std::panic::Location::caller());
+        self.slid.set(self.draw_count);
         self.on_next_frame(move |window, _| window.rerender_soon(view));
+    }
+
+    /// Notifies `view` of motion once the slide under way has stopped, or next frame if nothing
+    /// slides: for work a moving frame has no time to spare for.
+    pub(crate) fn notify_when_still(&self, view: EntityId) {
+        const PATIENCE: Duration = Duration::from_millis(600);
+        fn wait(window: &Window, view: EntityId, since: Instant) {
+            window.on_next_frame(move |window, cx| {
+                if window.slid.get() == window.draw_count && since.elapsed() < PATIENCE {
+                    wait(window, view, since);
+                } else {
+                    cx.notify_motion(view);
+                }
+            });
+        }
+        wait(self, view, Instant::now());
     }
 
     /// [`Self::rerender`] for input handled between frames.
@@ -5379,6 +5425,8 @@ impl Window {
             input_muted: self.input_muted,
             zoom: self.element_zoom,
             keep_ltr: self.keep_ltr,
+            keyed_outer: self.keyed_outer.clone(),
+            keyed_depth: self.keyed_depth,
         }
     }
 
@@ -5396,6 +5444,8 @@ impl Window {
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
         self.keep_ltr = ctx.keep_ltr;
+        self.keyed_outer.clone_from(&ctx.keyed_outer);
+        self.keyed_depth = ctx.keyed_depth;
         self.note_drawing_view();
         let result = f(self);
         let DrawCtx {
@@ -5410,6 +5460,8 @@ impl Window {
             input_muted,
             zoom,
             keep_ltr,
+            keyed_outer,
+            keyed_depth,
         } = saved;
         self.element_id_stack = element_id_stack;
         self.text_style_stack = text_style_stack;
@@ -5423,6 +5475,8 @@ impl Window {
         self.input_muted = input_muted;
         self.element_zoom = zoom;
         self.keep_ltr = keep_ltr;
+        self.keyed_outer = keyed_outer;
+        self.keyed_depth = keyed_depth;
         result
     }
 
@@ -7343,17 +7397,18 @@ impl Window {
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
 
-        let quantized_origin = Point::new(
-            round_half_toward_zero(glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32)
-                / SUBPIXEL_VARIANTS_X as f32,
-            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32)
-                / SUBPIXEL_VARIANTS_Y as f32,
+        // Rounded down, so that a glyph past the left edge is the one it is once slid inside.
+        let steps = Point::new(
+            (glyph_origin.x.0 * SUBPIXEL_VARIANTS_X as f32 - 0.5).ceil(),
+            round_half_toward_zero(glyph_origin.y.0 * SUBPIXEL_VARIANTS_Y as f32),
         );
+        let variants = Point::new(SUBPIXEL_VARIANTS_X as f32, SUBPIXEL_VARIANTS_Y as f32);
+        let whole = Point::new((steps.x / variants.x).floor(), (steps.y / variants.y).floor());
         let subpixel_variant = Point::new(
-            (quantized_origin.x.fract() * SUBPIXEL_VARIANTS_X as f32) as u8,
-            (quantized_origin.y.fract() * SUBPIXEL_VARIANTS_Y as f32) as u8,
+            (steps.x - whole.x * variants.x) as u8,
+            (steps.y - whole.y * variants.y) as u8,
         );
-        let integer_origin = quantized_origin.map(|c| ScaledPixels(c.trunc()));
+        let integer_origin = whole.map(ScaledPixels);
         let subpixel_rendering = self.should_use_subpixel_rendering(font_id, font_size);
         let dilation = self.text_system().glyph_dilation_for_color(color);
         let params = RenderGlyphParams {

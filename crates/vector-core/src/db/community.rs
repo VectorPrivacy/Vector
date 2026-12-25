@@ -501,7 +501,7 @@ pub fn store_message_key(
     conn.execute(
         "INSERT OR REPLACE INTO community_message_keys
             (outer_event_id, message_id, ephemeral_secret, relays, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (pack(?1), pack(?2), ?3, pack(?4), ?5)",
         params![
             outer_event_id,
             message_id,
@@ -523,8 +523,8 @@ pub fn get_message_key(message_id: &str) -> Result<Option<(Keys, String, Vec<Str
     let conn = super::get_db_connection_guard_static()?;
     let row = conn
         .query_row(
-            "SELECT ephemeral_secret, outer_event_id, relays
-               FROM community_message_keys WHERE message_id = ?1",
+            "SELECT ephemeral_secret, unpack(outer_event_id), unpack(relays)
+               FROM community_message_keys WHERE message_id = pack(?1)",
             params![message_id],
             |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)),
         )
@@ -542,7 +542,7 @@ pub fn get_message_key(message_id: &str) -> Result<Option<(Keys, String, Vec<Str
 /// Whether the plane key of a wrap of `message_id` is kept.
 pub fn has_message_key(message_id: &str) -> Result<bool, String> {
     let conn = super::get_db_connection_guard_static()?;
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_message_keys WHERE message_id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_message_keys WHERE message_id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(params![message_id], |r| r.get(0)))
         .map_err(|e| format!("has message key: {e}"))
 }
@@ -551,7 +551,7 @@ pub fn has_message_key(message_id: &str) -> Result<bool, String> {
 pub fn delete_message_key(message_id: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "DELETE FROM community_message_keys WHERE message_id = ?1",
+        "DELETE FROM community_message_keys WHERE message_id = pack(?1)",
         params![message_id],
     )
     .map_err(|e| format!("remove message key: {e}"))?;
@@ -578,7 +578,7 @@ pub fn store_wrap_owner(message_id: &str, outer_event_id: &str, owner: &Keys, re
     let enc_relays = enc_txt(&relays_json)?;
     conn.execute(
         "INSERT OR REPLACE INTO community_wrap_owners (outer_event_id, message_id, owner_secret, relays, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5)",
+         VALUES (pack(?1), pack(?2), ?3, pack(?4), ?5)",
         params![outer_event_id, message_id, &enc_secret[..], enc_relays, now_secs()],
     )
     .map_err(|e| format!("store wrap owner: {e}"))?;
@@ -590,7 +590,7 @@ pub fn store_wrap_owner(message_id: &str, outer_event_id: &str, owner: &Keys, re
 pub fn wrap_owners(message_id: &str) -> Result<Vec<(Keys, String, Vec<String>)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare_cached("SELECT owner_secret, outer_event_id, relays FROM community_wrap_owners WHERE message_id = ?1")
+        .prepare_cached("SELECT owner_secret, unpack(outer_event_id), unpack(relays) FROM community_wrap_owners WHERE message_id = pack(?1)")
         .map_err(|e| format!("wrap owners: {e}"))?;
     let rows = stmt
         .query_map(params![message_id], |r| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
@@ -608,7 +608,7 @@ pub fn wrap_owners(message_id: &str) -> Result<Vec<(Keys, String, Vec<String>)>,
 /// Whether a wrap of `message_id` can be deleted by its owner from here.
 pub fn has_wrap_owner(message_id: &str) -> Result<bool, String> {
     let conn = super::get_db_connection_guard_static()?;
-    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_wrap_owners WHERE message_id = ?1)")
+    conn.prepare_cached("SELECT EXISTS(SELECT 1 FROM community_wrap_owners WHERE message_id = pack(?1))")
         .and_then(|mut stmt| stmt.query_row(params![message_id], |r| r.get(0)))
         .map_err(|e| format!("has wrap owner: {e}"))
 }
@@ -616,7 +616,7 @@ pub fn has_wrap_owner(message_id: &str) -> Result<bool, String> {
 /// Drop the kept `p` keys of `message_id`'s wraps, once their deletions went out.
 pub fn forget_wrap_owners(message_id: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("DELETE FROM community_wrap_owners WHERE message_id = ?1", params![message_id])
+    conn.execute("DELETE FROM community_wrap_owners WHERE message_id = pack(?1)", params![message_id])
         .map_err(|e| format!("forget wrap owners: {e}"))?;
     Ok(())
 }
@@ -690,7 +690,7 @@ pub fn channel_events(channel_id: &str) -> Result<Vec<(String, bool)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT e.id, EXISTS(SELECT 1 FROM attachments a WHERE a.event_id = e.id)
+            "SELECT unpack(e.id), EXISTS(SELECT 1 FROM attachments a WHERE a.event_id = e.id)
                FROM events e JOIN chats c ON c.id = e.chat_id WHERE c.chat_identifier = ?1",
         )
         .map_err(|e| format!("channel events: {e}"))?;
@@ -1864,7 +1864,7 @@ pub fn community_policy_messages(community_id: &str, limit: usize) -> Result<Vec
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT id, npub, chat_id, created_at, content FROM events \
+            "SELECT unpack(id), npub, chat_id, created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -1953,7 +1953,7 @@ pub fn community_recent_texts(community_id: &str, limit: usize) -> Result<Vec<(S
         let conn = super::get_db_connection_guard_static()?;
         let placeholders = chat_ints.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
-            "SELECT npub, created_at, content FROM events \
+            "SELECT npub, created_at, unpack(content) FROM events \
              WHERE chat_id IN ({placeholders}) AND kind = {text} \
                AND npub IS NOT NULL AND npub != '' \
              ORDER BY created_at DESC LIMIT {limit}"
@@ -4494,7 +4494,7 @@ mod tests {
         let cid = encrypted_community_with_messages(5);
         let stored: String = crate::db::get_db_connection_guard_static()
             .unwrap()
-            .query_row("SELECT content FROM events WHERE content != '' LIMIT 1", [], |r| r.get(0))
+            .query_row("SELECT unpack(content) FROM events WHERE content != '' LIMIT 1", [], |r| r.get(0))
             .unwrap();
         assert!(crate::crypto::looks_encrypted(&stored), "the rows read back are sealed on disk");
         let window = community_policy_messages(&cid, 100).unwrap();
@@ -5873,7 +5873,7 @@ mod tests {
             assert_eq!(crate::crypto::decrypt_with_key(&pkey, &key).unwrap(), "nsec1crashaccount", "{npub}: the stored key opens");
             assert_eq!(get_community_pins(&cid, &ch).unwrap().map(|p| p.0).as_deref(), Some(r#"{"pins":["kept"]}"#));
             let conn = crate::db::get_db_connection_guard_static().unwrap();
-            let mut stmt = conn.prepare("SELECT content FROM events WHERE chat_id = ?1").unwrap();
+            let mut stmt = conn.prepare("SELECT unpack(content) FROM events WHERE chat_id = ?1").unwrap();
             let unopened = stmt
                 .query_map([chat], |r| r.get::<_, String>(0)).unwrap()
                 .flatten()
@@ -6329,7 +6329,7 @@ mod tests {
         assert_eq!(before.6.as_deref(), Some("still sending"));
         assert_eq!(before.7, (vec![banned.to_hex()], vec!["d8".repeat(32)], 1, Some(1)), "the banned author stays hidden");
         let sealed: (String, String, String) = crate::db::get_db_connection_guard_static().unwrap().query_row(
-            "SELECT a.name || e.preview_metadata || e.content, w.rumor_json, a.key FROM attachments a, events e, nip17_wrap_keys w
+            "SELECT unpack(a.name) || unpack(e.preview_metadata) || unpack(e.content), w.rumor_json, unpack(a.key) FROM attachments a, events e, nip17_wrap_keys w
              WHERE e.id = a.event_id AND w.pending_id = 'pending-1'", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         ).unwrap();
         for plain in ["passport", "A title", "the message itself"] {
@@ -6374,7 +6374,7 @@ mod tests {
             let conn = crate::db::get_write_connection_guard_static().unwrap();
             for (id, kind, content) in [("e5", 15, "old caption"), ("f6", 14, hexish.as_str())] {
                 conn.execute(
-                    "INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (?1, ?2, ?3, ?4, 1, 1)",
+                    "INSERT INTO events (id, kind, chat_id, content, created_at, received_at) VALUES (pack(?1), ?2, ?3, pack(?4), 1, 1)",
                     rusqlite::params![id.repeat(32), kind, legacy_chat, content],
                 ).unwrap();
             }
@@ -6389,7 +6389,7 @@ mod tests {
         assert_eq!((read(), flag().as_deref()), (before.clone(), Some("8")));
         let stored = |id: &str| -> String {
             crate::db::get_db_connection_guard_static().unwrap()
-                .query_row("SELECT content FROM events WHERE id = ?1", [id.repeat(32)], |r| r.get(0)).unwrap()
+                .query_row("SELECT unpack(content) FROM events WHERE id = pack(?1)", [id.repeat(32)], |r| r.get(0)).unwrap()
         };
         assert!(stored("e5") != "old caption" && stored("f6") != hexish, "the backfill seals legacy plaintext messages");
         let legacy = rt.block_on(crate::db::events::get_message_views(legacy_chat, 10, 0)).unwrap();
@@ -7019,7 +7019,7 @@ pub fn hold_wrap(community_id: &str, channel_id: &str, wrap_id: &str, wrap: &str
     }
     for id in &evicted {
         conn.execute("DELETE FROM community_held_wraps WHERE wrap_id = ?1", params![id]).map_err(|e| format!("trim held wraps: {e}"))?;
-        conn.execute("DELETE FROM events WHERE wrapper_event_id = ?1 AND instr(tags, '[\"unauthorized\"]') > 0", params![id]).map_err(|e| format!("trim held copy: {e}"))?;
+        conn.execute("DELETE FROM events WHERE wrapper_event_id = pack(?1) AND instr(tags, '[\"unauthorized\"]') > 0", params![id]).map_err(|e| format!("trim held copy: {e}"))?;
     }
     Ok(!evicted.iter().any(|id| *id == wrap_id))
 }

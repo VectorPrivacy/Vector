@@ -2611,13 +2611,13 @@ mod tests {
         assert!(crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "a stored foreign message is settled");
         assert_eq!(crate::db::events::community_wraps_settled(&[wrap_hex.clone(), "cd".repeat(32)]).len(), 1, "an unknown wrap is not");
         let w = crate::db::get_write_connection_guard_static().unwrap();
-        w.execute("UPDATE events SET mine = 1 WHERE wrapper_event_id = ?1", [&wrap_hex]).unwrap();
-        let rumor_hex: String = w.query_row("SELECT id FROM events WHERE wrapper_event_id = ?1", [&wrap_hex], |r| r.get(0)).unwrap();
+        w.execute("UPDATE events SET mine = 1 WHERE wrapper_event_id = pack(?1)", [&wrap_hex]).unwrap();
+        let rumor_hex: String = w.query_row("SELECT unpack(id) FROM events WHERE wrapper_event_id = pack(?1)", [&wrap_hex], |r| r.get(0)).unwrap();
         drop(w);
         assert!(!crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "my message without its delete key still heals on open");
         crate::db::community::store_message_key(&rumor_hex, &wrap_hex, group.keys(), &community.relays).unwrap();
         assert!(crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "with the key kept there is nothing left to heal");
-        crate::db::get_write_connection_guard_static().unwrap().execute("UPDATE events SET mine = 0 WHERE wrapper_event_id = ?1", [&wrap_hex]).unwrap();
+        crate::db::get_write_connection_guard_static().unwrap().execute("UPDATE events SET mine = 0 WHERE wrapper_event_id = pack(?1)", [&wrap_hex]).unwrap();
 
         // A reaction to a message we don't hold yet stays retryable: no ledger entry.
         let unseen = "ab".repeat(32);
@@ -2634,7 +2634,7 @@ mod tests {
         let rumor2 = super::super::chat::build_message_rumor(member.public_key(), &general, community.root_epoch, "second", None, &[], vec![], 6_000);
         let (wrap2, _) = super::super::chat::seal_chat_rumor(&rumor2, &group, &member, nostr_sdk::prelude::Timestamp::from_secs(6), false).unwrap();
         let moved = crate::db::get_write_connection_guard_static().unwrap().execute(
-            "UPDATE events SET wrapper_event_id = ?1 WHERE wrapper_event_id = ?2",
+            "UPDATE events SET wrapper_event_id = pack(?1) WHERE wrapper_event_id = pack(?2)",
             rusqlite::params![wrap2.id.to_hex(), first_id.to_hex()],
         ).unwrap();
         assert_eq!(moved, 1, "the first message was stored under its outer id");
