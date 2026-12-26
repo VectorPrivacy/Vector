@@ -366,6 +366,54 @@ impl Be for B8 {
     }
 }
 
+/// Sixteen lanes, for the panel kernel only.
+#[cfg(target_arch = "x86_64")]
+struct B16;
+
+#[cfg(target_arch = "x86_64")]
+impl Be for B16 {
+    type V = core::arch::x86_64::__m512;
+    const LANES: usize = 16;
+    #[inline(always)]
+    unsafe fn ld(p: *const f32) -> Self::V {
+        unsafe { core::arch::x86_64::_mm512_loadu_ps(p) }
+    }
+    #[inline(always)]
+    unsafe fn st(p: *mut f32, a: Self::V) {
+        unsafe { core::arch::x86_64::_mm512_storeu_ps(p, a) }
+    }
+    #[inline(always)]
+    fn splat(a: f32) -> Self::V {
+        unsafe { core::arch::x86_64::_mm512_set1_ps(a) }
+    }
+    #[inline(always)]
+    fn mul(a: Self::V, b: Self::V) -> Self::V {
+        unsafe { core::arch::x86_64::_mm512_mul_ps(a, b) }
+    }
+    #[inline(always)]
+    fn add(a: Self::V, b: Self::V) -> Self::V {
+        unsafe { core::arch::x86_64::_mm512_add_ps(a, b) }
+    }
+    #[inline(always)]
+    fn madd(a: Self::V, b: Self::V, c: Self::V) -> Self::V {
+        use core::arch::x86_64::*;
+        #[cfg(feature = "fma")]
+        unsafe {
+            _mm512_fmadd_ps(a, b, c)
+        }
+        #[cfg(not(feature = "fma"))]
+        unsafe {
+            _mm512_add_ps(_mm512_mul_ps(a, b), c)
+        }
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+fn avx512() -> bool {
+    static F: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *F.get_or_init(|| avx2() && vector_ai::cpu::avx512f())
+}
+
 /// Whether the AVX2 kernels may run: cached, as the check is on every kernel call.
 #[cfg(target_arch = "x86_64")]
 fn avx2() -> bool {
@@ -1712,6 +1760,11 @@ pub fn conv_1x1_panel(
 ) -> usize {
     assert!(m % OCBLK == 0 && bias.len() >= m && w.len() >= m * cg && x.len() >= cg * plane);
     #[cfg(target_arch = "x86_64")]
+    if avx512() {
+        // SAFETY: the CPU reports AVX-512F.
+        return unsafe { panel_avx512(o, x, w, bias, skip, epi, cg, m, plane, p0, p1) };
+    }
+    #[cfg(target_arch = "x86_64")]
     if avx2() {
         // SAFETY: the CPU reports AVX2 and FMA.
         return unsafe { panel_avx2(o, x, w, bias, skip, epi, cg, m, plane, p0, p1) };
@@ -1726,6 +1779,12 @@ pub fn conv_1x1_panel(
 const PANEL_PB_B4: usize = 4;
 #[cfg(not(target_arch = "aarch64"))]
 const PANEL_PB_B4: usize = 2;
+
+/// The widest panel tile: four AVX-512 vectors on x86.
+#[cfg(target_arch = "x86_64")]
+const PACK_STEP: usize = 64;
+#[cfg(not(target_arch = "x86_64"))]
+const PACK_STEP: usize = 24;
 
 /// Where the block kernel starts for what the panel left, so that its vectors cover the same
 /// elements the whole-range call would have: whole vectors, then one ending at `p1`.
@@ -1762,6 +1821,27 @@ unsafe fn panel_avx2(
     panel_g::<B8, 2>(o, x, w, bias, skip, epi, cg, m, plane, p0, p1)
 }
 
+/// Stops where the AVX2 panel does (whole runs of 16), so both give the same bytes.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn panel_avx512(
+    o: *mut f32,
+    x: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    skip: Option<&[f32]>,
+    epi: u8,
+    cg: usize,
+    m: usize,
+    plane: usize,
+    p0: usize,
+    p1: usize,
+) -> usize {
+    let p = panel_g::<B16, 4>(o, x, w, bias, skip, epi, cg, m, plane, p0, p1);
+    panel_g::<B16, 1>(o, x, w, bias, skip, epi, cg, m, plane, p, p1)
+}
+
 #[inline(always)]
 #[allow(clippy::too_many_arguments)]
 fn panel_g<B: Be, const PB: usize>(
@@ -1779,9 +1859,9 @@ fn panel_g<B: Be, const PB: usize>(
 ) -> usize {
     let lanes = B::LANES;
     let step = PB * lanes;
-    assert!(step <= 24);
+    assert!(step <= PACK_STEP);
     let wp = w.as_ptr();
-    let mut pack = [0f32; KC * 24];
+    let mut pack = [0f32; KC * PACK_STEP];
     let mut p = p0;
     while p + step <= p1 {
         let mut ic0 = 0;
