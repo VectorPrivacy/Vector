@@ -138,6 +138,30 @@ fn pairs(sum: __m256i) -> __m256i {
     _mm256_madd_epi16(sum, _mm256_set1_epi16(1))
 }
 
+/// Lays out whole tiles of rows (the last may be short) from `q4` into `data`.
+fn pack_rows(q4: &[u8], blocks: usize, data: &mut [u8]) {
+    for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
+        let (tile, lane) = (row / TILE, row % TILE);
+        for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
+            let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
+            dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
+            // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
+            // so four bytes at a time pair up as `vpdpbusd` wants them.
+            let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
+            let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
+            let regrouped = [
+                (w(0) & low) | (w(1) & low) << 4,
+                (w(2) & low) | (w(3) & low) << 4,
+                ((w(0) & high) >> 4) | (w(1) & high),
+                ((w(2) & high) >> 4) | (w(3) & high),
+            ];
+            for (j, four) in regrouped.iter().enumerate() {
+                dst[TILE * 2 + j * 64 + lane * 4..][..4].copy_from_slice(&four.to_le_bytes());
+            }
+        }
+    }
+}
+
 pub struct Matrix {
     kernel: Option<Kernel>,
     rows: usize,
@@ -155,25 +179,18 @@ impl Matrix {
         }
         let tiles = rows.div_ceil(TILE);
         let mut data = vec![0u8; tiles * blocks * PACKED];
-        for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
-            let (tile, lane) = (row / TILE, row % TILE);
-            for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
-                let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
-                dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
-                // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
-                // so four bytes at a time pair up as `vpdpbusd` wants them.
-                let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
-                let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
-                let regrouped = [
-                    (w(0) & low) | (w(1) & low) << 4,
-                    (w(2) & low) | (w(3) & low) << 4,
-                    ((w(0) & high) >> 4) | (w(1) & high),
-                    ((w(2) & high) >> 4) | (w(3) & high),
-                ];
-                for (j, four) in regrouped.iter().enumerate() {
-                    dst[TILE * 2 + j * 64 + lane * 4..][..4].copy_from_slice(&four.to_le_bytes());
+        // Tiles are independent: a large matrix is shared out, which halves a model's load.
+        let cores = if data.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
+        let per = tiles.div_ceil(cores).max(1);
+        let bands = data.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
+        if cores == 1 {
+            bands.for_each(|(data, q4)| pack_rows(q4, blocks, data));
+        } else {
+            std::thread::scope(|s| {
+                for (data, q4) in bands {
+                    s.spawn(move || pack_rows(q4, blocks, data));
                 }
-            }
+            });
         }
         Some(Matrix { kernel: Kernel::best(), rows, blocks, data })
     }
@@ -463,6 +480,16 @@ mod tests {
     }
 
     #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[test]
+    fn a_shared_out_pack_is_the_serial_one() {
+        let (cols, rows) = (2048usize, 1001usize);
+        let q4: Vec<u8> = (0..rows * cols / BLOCK * Q4_BLOCK).map(|i| (i * 31 + i / 7) as u8).collect();
+        let m = Matrix::pack(&q4, cols, rows).unwrap();
+        let mut one = vec![0u8; m.data.len()];
+        pack_rows(&q4, cols / BLOCK, &mut one);
+        assert!(m.data == one);
+    }
+
     #[test]
     fn quantises_as_one_at_a_time() {
         let mut seed = 3;

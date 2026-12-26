@@ -192,8 +192,7 @@ impl Model {
                 return Err("no tokenizer".into());
             };
             let tokens: Vec<Box<str>> = tokens.into_iter().map(|t| String::from_utf8_lossy(t).into()).collect();
-            let merges_owned: Vec<std::borrow::Cow<str>> = merges.into_iter().map(String::from_utf8_lossy).collect();
-            let merges: Vec<&str> = merges_owned.iter().map(|s| &**s).collect();
+            let merges: Vec<String> = merges.into_iter().map(|m| String::from_utf8_lossy(m).into_owned()).collect();
             let hp = HParams {
                 n_embd,
                 n_layer: u32k(&format!("{a}.block_count"))? as usize,
@@ -215,7 +214,9 @@ impl Model {
             let eos = if user.is_none() { special("<|eos|>").unwrap_or(eos) } else { eos };
             let special_from = bos.min(user.unwrap_or(bos)).min(assistant).min(eos);
             let pre = gg.str("tokenizer.ggml.pre").and_then(|p| std::str::from_utf8(p).ok()).and_then(Pre::named);
-            let bpe = Bpe::new(tokens, &merges, pre.ok_or("unknown pre-tokenizer")?);
+            let pre = pre.ok_or("unknown pre-tokenizer")?;
+            // The vocabulary's tables are built beside the weights being packed.
+            let bpe = std::thread::spawn(move || Bpe::new(tokens, &merges.iter().map(String::as_str).collect::<Vec<_>>(), pre));
 
             quiet_logs();
             let mut device = device;
@@ -442,6 +443,7 @@ impl Model {
             held.bufs.push(kv_buf);
             held.ctxs.push(kv_ctx);
 
+            let bpe = bpe.join().map_err(|_| "could not read the vocabulary")?;
             let galloc = g::ggml_gallocr_new(plain);
             let (bufs, ctxs) = (std::mem::take(&mut held.bufs), std::mem::take(&mut held.ctxs));
             std::mem::forget(held);
