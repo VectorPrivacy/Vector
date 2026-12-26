@@ -191,6 +191,12 @@ impl VectorApp {
 
     /// The catalogue changed: an awaited link's page opens once its app arrives.
     fn nexus_apps_changed(&mut self, cx: &mut Context<Self>) {
+        // A list copied out before an icon landed takes it from the catalogue.
+        if let Some(n) = self.nexus.as_mut() {
+            for a in n.apps.iter_mut().filter(|a| a.icon_cached.is_none()) {
+                a.icon_cached = backend::market::find(&a.id).and_then(|held| held.icon_cached);
+            }
+        }
         if let Some(n) = self.nexus.as_mut()
             && let Some(id) = n.awaited.take_if(|id| n.apps.iter().any(|a| a.id == *id))
         {
@@ -300,6 +306,13 @@ impl VectorApp {
                 if let Some(a) = n.actions.get_mut(id) {
                     a.pct = pct;
                 }
+            }
+            "marketplace_icon_cached" => {
+                let field = |k| payload.get(k).and_then(Value::as_str);
+                let (Some(id), Some(path)) = (field("id"), field("path")) else { return };
+                let Some(a) = n.apps.iter_mut().find(|a| a.id == id) else { return };
+                a.icon_cached = Some(path.to_string());
+                self.nexus_apps_changed(cx);
             }
             "marketplace_apps_updated" => {
                 if let Ok(apps) = serde_json::from_value::<Vec<crate::backend::market::MarketplaceApp>>(payload.clone()) {

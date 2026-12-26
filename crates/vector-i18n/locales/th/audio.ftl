@@ -42,3 +42,4 @@ transcript-language = ตรวจพบภาษา:
 transcript-none = ไม่มีข้อความถอดเสียง
 video-sound-stopped = เสียงหยุดโหลด
 viewer-scroll-zoom = เลื่อนเพื่อซูม
+viewer-pinch-zoom = จีบนิ้วเพื่อซูม

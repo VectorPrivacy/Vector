@@ -75,6 +75,7 @@ transcript-none = यसको लिखित रूप उपलब्ध छ�
 video-sound-stopped = आवाज लोड हुन रोकियो
 
 viewer-scroll-zoom = जुम गर्न स्क्रोल गर्नुहोस्
+viewer-pinch-zoom = जुम गर्न पिन्च गर्नुहोस्
 
 captions-toggle = क्याप्सन
 

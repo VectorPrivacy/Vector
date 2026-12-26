@@ -75,3 +75,4 @@ transcript-none = Babu rubutun da ake da shi
 video-sound-stopped = Sautin ya daina lodawa
 
 viewer-scroll-zoom = Mirgina don zuƙowa
+viewer-pinch-zoom = Matse yatsu don zuƙowa

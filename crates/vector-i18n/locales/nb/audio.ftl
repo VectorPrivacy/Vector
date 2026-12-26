@@ -41,6 +41,7 @@ transcript-language = Oppdaget språk:
 transcript-none = Ingen transkripsjon er tilgjengelig
 video-sound-stopped = Lyden sluttet å laste inn
 viewer-scroll-zoom = Rull for å zoome
+viewer-pinch-zoom = Knip for å zoome
 captions-toggle = Teksting
 captions-settings = Innstillinger for teksting
 captions-translate = Oversett

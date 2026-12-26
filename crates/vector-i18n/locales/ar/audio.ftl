@@ -48,6 +48,7 @@ transcript-language = اللغة المكتشفة:
 transcript-none = لا يتوفر تفريغ نصي
 video-sound-stopped = توقف تحميل الصوت
 viewer-scroll-zoom = مرّر للتكبير
+viewer-pinch-zoom = قرّب إصبعين أو باعدهما للتكبير
 captions-toggle = التسميات التوضيحية
 captions-settings = إعدادات التسميات التوضيحية
 captions-translate = الترجمة

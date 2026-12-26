@@ -3,8 +3,10 @@
 
 #![cfg_attr(not(feature = "video"), allow(dead_code))]
 
+use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -39,6 +41,42 @@ pub fn fit(w: u32, h: u32) -> (f32, f32) {
     let (w, h) = (w.max(1) as f32, h.max(1) as f32);
     let s = (MAX_W / w).min(MAX_H / h).min(1.);
     ((w * s).round(), (h * s).round())
+}
+
+/// The longest side frames are made at: a large display's.
+const MOST: f32 = 2560.;
+
+/// The device pixels a `w` by `h` clip shows inside `within` of them, never past its own.
+fn pixels_in(within: (f32, f32), w: u32, h: u32) -> (u32, u32) {
+    let (fw, fh) = (w.max(1) as f32, h.max(1) as f32);
+    let s = (within.0.min(MOST) / fw).min(within.1.min(MOST) / fh).min(1.);
+    (((fw * s).round() as u32).max(1), ((fh * s).round() as u32).max(1))
+}
+
+/// Whether two sizes are the same but for how part pixels rounded.
+fn near(a: (u32, u32), b: (u32, u32)) -> bool {
+    a.0.abs_diff(b.0) <= 1 && a.1.abs_diff(b.1) <= 1
+}
+
+/// The size frames are made at, changed while their decoder runs.
+#[derive(Clone)]
+struct Target(Arc<AtomicU64>);
+
+impl Target {
+    fn new(size: (u32, u32)) -> Self {
+        let t = Target(Arc::default());
+        t.set(size);
+        t
+    }
+
+    fn set(&self, (w, h): (u32, u32)) {
+        self.0.store((w as u64) << 32 | h as u64, Ordering::Relaxed);
+    }
+
+    fn get(&self) -> (u32, u32) {
+        let v = self.0.load(Ordering::Relaxed);
+        ((v >> 32) as u32, v as u32)
+    }
 }
 
 #[derive(Clone)]
@@ -78,7 +116,7 @@ pub enum Act {
 }
 
 pub enum Work {
-    Probe(String, AudioInputSpec, f32),
+    Probe(String, AudioInputSpec, (f32, f32)),
 }
 
 pub enum WorkDone {
@@ -135,6 +173,7 @@ type Track = Arc<Mutex<Option<Arc<(Vec<f32>, u32)>>>>;
 /// A clip being played: its decoder and its sound.
 struct Play {
     cmd: Sender<Cmd>,
+    target: Target,
     frames: Receiver<Out>,
     next: Option<Out>,
     epoch: u32,
@@ -196,10 +235,11 @@ pub struct Clip {
     leveling: bool,
     /// The pointer on the volume button, and on the level popped up over it.
     level_hover: [bool; 2],
-    /// Decoded for the whole window rather than its row.
+    /// It fills a window rather than its row.
     pub big: bool,
-    /// The box it decodes for, where that is neither a row's nor the window's.
-    pub(crate) fit: Option<(f32, f32)>,
+    /// The box, in device pixels, its frames and poster are made for.
+    within: (f32, f32),
+    drawn: Cell<Option<Drawn>>,
     hovered: bool,
     moved: Option<Instant>,
     scrub: Option<f32>,
@@ -213,6 +253,21 @@ pub struct Clip {
     waiting: Option<Instant>,
     pub(crate) cc: Cc,
 }
+
+/// The box, in device pixels, a clip was drawn in.
+#[derive(Clone, Copy)]
+struct Drawn {
+    within: (f32, f32),
+    /// Drawn there first, and last.
+    since: Instant,
+    last: Instant,
+}
+
+/// Drawn in two places, the larger counts; it counts for this long after its last draw.
+const LARGER_HOLDS: Duration = Duration::from_millis(250);
+/// How long a new size holds before frames are made at it.
+const GROWS_AFTER: Duration = Duration::from_millis(120);
+const SHRINKS_AFTER: Duration = Duration::from_millis(750);
 
 impl Default for Clip {
     fn default() -> Self {
@@ -230,7 +285,8 @@ impl Default for Clip {
             leveling: false,
             level_hover: [false; 2],
             big: false,
-            fit: None,
+            within: (0., 0.),
+            drawn: Cell::default(),
             hovered: false,
             moved: None,
             scrub: None,
@@ -245,6 +301,42 @@ impl Default for Clip {
 }
 
 impl Clip {
+    fn pixels(&self, within: (f32, f32)) -> (u32, u32) {
+        self.info.as_ref().map_or((0, 0), |i| pixels_in(within, i.w, i.h))
+    }
+
+    /// Notes the box it is drawn in; when to look again, while its frames are not that size.
+    fn draws_in(&self, within: (f32, f32)) -> Option<Duration> {
+        let now = Instant::now();
+        let new = Drawn { within, since: now, last: now };
+        let drawn = match self.drawn.get() {
+            Some(was) if near(self.pixels(within), self.pixels(was.within)) => Drawn { last: now, ..was },
+            Some(was) if self.pixels(within).0 < self.pixels(was.within).0 => {
+                if self.big {
+                    return None;
+                }
+                if let Some(left) = LARGER_HOLDS.checked_sub(was.last.elapsed()).filter(|l| !l.is_zero()) {
+                    return Some(left);
+                }
+                new
+            }
+            _ => new,
+        };
+        self.drawn.set(Some(drawn));
+        self.unsettled()
+    }
+
+    /// How long until frames are to be made at the size drawn: zero when that is due.
+    fn unsettled(&self) -> Option<Duration> {
+        let drawn = self.drawn.get()?;
+        let (to, from) = (self.pixels(drawn.within), self.pixels(self.within));
+        if near(to, from) {
+            return None;
+        }
+        let after = if to.0 > from.0 { GROWS_AFTER } else { SHRINKS_AFTER };
+        Some(after.saturating_sub(drawn.since.elapsed()))
+    }
+
     /// How far the loading spinner has faded in.
     pub fn spinner(&self) -> f32 {
         match self.waiting {
@@ -310,7 +402,8 @@ impl Clip {
 #[derive(Default)]
 pub struct Videos {
     clips: HashMap<String, Clip>,
-    probing: HashSet<String>,
+    /// Being read, and the box each poster is made for.
+    probing: HashMap<String, (f32, f32)>,
     failed: HashSet<String>,
     pub queue: Vec<Work>,
     active: Option<String>,
@@ -341,31 +434,83 @@ struct Resume {
 }
 
 impl Videos {
-    pub fn want_probe(&mut self, att: &str, input: &AudioInputSpec) {
+    /// `within`: the box, in points, `att` is about to be shown in.
+    pub fn want_probe(&mut self, att: &str, input: &AudioInputSpec, within: (f32, f32)) {
         match self.seen.get_mut(att) {
             Some(at) => *at = Instant::now(),
             None => {
                 self.seen.insert(att.to_string(), Instant::now());
             }
         }
-        if self.clips.contains_key(att) || self.failed.contains(att) || !self.probing.insert(att.to_string()) {
+        if self.clips.contains_key(att) {
+            self.follow(att, Some(input));
             return;
         }
-        self.queue.push(Work::Probe(att.to_string(), input.clone(), self.scale.max(1.)));
+        if self.failed.contains(att) || self.probing.contains_key(att) {
+            return;
+        }
+        let scale = self.scale.max(1.);
+        self.probe(att, input, (within.0 * scale, within.1 * scale));
+    }
+
+    fn probe(&mut self, att: &str, input: &AudioInputSpec, within: (f32, f32)) {
+        if self.probing.insert(att.to_string(), within).is_none() {
+            self.queue.push(Work::Probe(att.to_string(), input.clone(), within));
+        }
+    }
+
+    /// Once the size `att` is drawn at has settled, its frames and poster are made at that size.
+    pub fn follow(&mut self, att: &str, input: Option<&AudioInputSpec>) {
+        let Some(c) = self.clips.get_mut(att) else { return };
+        if c.info.is_none() || c.unsettled() != Some(Duration::ZERO) {
+            return;
+        }
+        let Some(drawn) = c.drawn.get().map(|d| d.within) else { return };
+        let size = c.pixels(drawn);
+        let grown = size.0 > c.pixels(c.within).0;
+        if let Some(p) = &mut c.play {
+            c.within = drawn;
+            p.target.set(size);
+            // At rest its picture is made again; playing, the next frame is. A stream would
+            // download again only to hold less.
+            if !c.playing && !c.loading && c.scrub.is_none() && c.frame.is_some() && (grown || p.net.is_none()) {
+                let at = c.position;
+                seek(c, at, None);
+            }
+        } else if let Some(input) = input {
+            c.within = drawn;
+            if !grown && matches!(input, AudioInputSpec::Stream(_)) {
+                return;
+            }
+            if c.frame.is_some() {
+                let at = c.position;
+                seek(c, at, Some(input.clone()));
+            } else {
+                self.probe(att, input, drawn);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    pub fn drawn(&self, att: &str) -> bool {
+        self.seen.contains_key(att)
     }
 
     pub fn probed(&mut self, att: String, info: Option<Info>) {
-        self.probing.remove(&att);
+        let within = self.probing.remove(&att);
         match info {
             Some(i) => {
                 self.landed = true;
                 let back = self.resume.remove(&att);
                 let c = self.clips.entry(att).or_default();
-                c.info = Some(i);
+                c.within = within.unwrap_or(c.within);
+                self.retired.extend(c.info.replace(i).and_then(|old| old.poster));
                 if let Some(r) = back {
                     (c.position, c.muted, c.volume, c.speed) = (r.position, r.muted, r.volume, r.speed);
                 }
             }
+            // Read before: what it has stays.
+            None if self.clips.contains_key(&att) => {}
             // Bytes let go meanwhile: the next sight probes again, a couple of times.
             None => {
                 let tries = self.retried.entry(att.clone()).or_default();
@@ -383,10 +528,11 @@ impl Videos {
         self.failed.contains(att)
     }
 
-    /// The box `att` decodes for from its next decoder on.
+    /// The box, in points, `att` decodes for from its next decoder on.
     pub fn size_for(&mut self, att: &str, within: (f32, f32)) {
+        let scale = self.scale.max(1.);
         if let Some(c) = self.clips.get_mut(att) {
-            c.fit = Some(within);
+            c.within = (within.0 * scale, within.1 * scale);
         }
     }
 
@@ -411,7 +557,6 @@ impl Videos {
     }
 
     fn act_inner(&mut self, att: &str, input: Option<AudioInputSpec>, act: Act) -> bool {
-        let scale = self.scale.max(1.);
         match act {
             Act::Toggle => {
                 // A click on the picture shuts an open panel rather than playing.
@@ -425,7 +570,7 @@ impl Videos {
                     self.pause(att);
                     false
                 } else if let Some(input) = input {
-                    self.play(att, input, scale);
+                    self.play(att, input);
                     true
                 } else {
                     false
@@ -496,15 +641,15 @@ impl Videos {
             Act::Fullscreen => {
                 let leaving = self.full.as_ref().is_some_and(|(a, _)| a == att);
                 let input = input.or_else(|| self.full.as_ref().filter(|(a, _)| a == att).and_then(|(_, i)| i.clone()));
-                if let Some((prev, prev_input)) = self.full.take()
+                if let Some((prev, _)) = self.full.take()
                     && prev != att
                 {
-                    self.redecode(&prev, prev_input, false);
+                    self.enlarge(&prev, false);
                 }
                 if !leaving {
                     self.full = Some((att.to_string(), input.clone()));
                 }
-                self.redecode(att, input, !leaving);
+                self.enlarge(att, !leaving);
                 false
             }
             Act::LevelHover(part, on) => {
@@ -555,7 +700,6 @@ impl Videos {
     }
 
     fn drag_seek(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
-        let scale = self.scale.max(1.);
         let Some(c) = self.clips.get_mut(att) else { return };
         let duration = c.duration();
         if duration == 0 {
@@ -585,7 +729,7 @@ impl Videos {
         if c.play.is_none()
             && let (Some(info), Some(input)) = (&c.info, input)
         {
-            c.play = start(input, info, ms, scale, c.big, c.fit, c.speed);
+            c.play = start(input, info, ms, c.within, c.speed);
             if let Some(p) = &mut c.play {
                 hold(p, c.position);
             }
@@ -597,10 +741,9 @@ impl Videos {
     }
 
     fn land(&mut self, att: &str, input: Option<AudioInputSpec>, ms: u64) {
-        let scale = self.scale.max(1.);
         let Some(c) = self.clips.get_mut(att) else { return };
         c.scrub = None;
-        seek(c, ms.min(c.duration()), input, scale);
+        seek(c, ms.min(c.duration()), input);
     }
 
     fn captions_act(&mut self, att: &str, a: CcAct) {
@@ -703,8 +846,8 @@ impl Videos {
         }
     }
 
-    /// Into a window of its own: decoded for a window, carrying on from where it is.
-    pub fn pop(&mut self, att: &str, input: Option<AudioInputSpec>) {
+    /// Into a window of its own, carrying on from where it is.
+    pub fn pop(&mut self, att: &str) {
         if !self.popped.insert(att.to_string()) {
             return;
         }
@@ -716,15 +859,15 @@ impl Videos {
             c.moved = None;
             c.level_hover = [false; 2];
         }
-        self.redecode(att, input, true);
+        self.enlarge(att, true);
     }
 
     /// Its window closed: back to its row's size, playing or paused where it was.
-    pub fn unpop(&mut self, att: &str, input: Option<AudioInputSpec>) {
+    pub fn unpop(&mut self, att: &str) {
         if !self.popped.remove(att) {
             return;
         }
-        self.redecode(att, input, false);
+        self.enlarge(att, false);
         if let Some(c) = self.clips.get_mut(att) {
             c.big = false;
             c.hovered = false;
@@ -738,32 +881,13 @@ impl Videos {
         self.popped.contains(att)
     }
 
-    /// Decoded again for the window (`big`) or its row, carrying on from where it is.
-    fn redecode(&mut self, att: &str, input: Option<AudioInputSpec>, big: bool) {
-        let scale = self.scale.max(1.);
-        let Some(c) = self.clips.get_mut(att) else { return };
-        if c.big == big {
-            return;
-        }
-        c.big = big;
-        if c.play.is_none() {
-            return;
-        }
-        let (at, playing) = (c.position(), c.playing || c.loading);
-        c.play = None;
-        c.position = at;
-        c.playing = false;
-        c.loading = false;
-        if let Some(input) = input {
-            if playing {
-                self.play(att, input, scale);
-            } else if let Some(c) = self.clips.get_mut(att) {
-                seek(c, at, Some(input), scale);
-            }
+    fn enlarge(&mut self, att: &str, big: bool) {
+        if let Some(c) = self.clips.get_mut(att) {
+            c.big = big;
         }
     }
 
-    fn play(&mut self, att: &str, input: AudioInputSpec, scale: f32) {
+    fn play(&mut self, att: &str, input: AudioInputSpec) {
         if let Some(prev) = self.active.replace(att.to_string())
             && prev != att
         {
@@ -774,7 +898,7 @@ impl Videos {
         if c.scrub.is_some() {
             let at = c.position();
             c.scrub = None;
-            seek(c, at, None, scale);
+            seek(c, at, None);
         }
         if c.play.as_ref().is_some_and(|p| p.ended) || (info.duration > 0 && c.position + 50 >= info.duration) {
             c.position = 0;
@@ -796,7 +920,7 @@ impl Videos {
             }
             None => {
                 c.loading = true;
-                c.play = start(input, &info, c.position, scale, c.big, c.fit, c.speed);
+                c.play = start(input, &info, c.position, c.within, c.speed);
             }
         }
     }
@@ -930,6 +1054,7 @@ impl Videos {
     pub fn tick_where(&mut self, only: Option<&str>) -> Option<Duration> {
         let mut next: Option<Duration> = None;
         let mut want = |d: Duration| next = Some(next.map_or(d, |n: Duration| n.min(d)));
+        let mut follow = Vec::new();
         let popped = &self.popped;
         let full = self.full.as_ref().map(|(att, _)| att);
         for (att, c) in self.clips.iter_mut() {
@@ -938,6 +1063,13 @@ impl Videos {
                 None => popped.contains(att) || (att.starts_with(CARD) && full != Some(att)),
             } {
                 continue;
+            }
+            if let Some(left) = c.unsettled() {
+                if left.is_zero() && c.play.is_some() {
+                    follow.push(att.clone());
+                } else {
+                    want(left.max(Duration::from_millis(16)));
+                }
             }
             let fading = |t: Instant| t.elapsed() < IDLE + Duration::from_millis(200);
             let up = match c.touched {
@@ -1095,6 +1227,10 @@ impl Videos {
                 }
             }
         }
+        for att in follow {
+            self.follow(&att, None);
+            next = Some(Duration::ZERO);
+        }
         if self.let_go() {
             crate::trim::soon();
         }
@@ -1133,7 +1269,7 @@ fn downloaded(held: &[(f32, f32)], frac: f32, duration: u64) -> bool {
     held.iter().any(|&(a, b)| a <= from && frac <= b)
 }
 
-fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
+fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>) {
     c.position = ms;
     if let Some(p) = &mut c.play {
         p.ended = false;
@@ -1158,7 +1294,7 @@ fn seek(c: &mut Clip, ms: u64, input: Option<AudioInputSpec>, scale: f32) {
         }
     } else if let (Some(info), Some(input)) = (&c.info, input) {
         // Never played: a decoder for the frame there, kept for the play that follows.
-        c.play = start(input, info, ms, scale, c.big, c.fit, c.speed);
+        c.play = start(input, info, ms, c.within, c.speed);
     }
 }
 
@@ -1168,9 +1304,6 @@ const HELD_SETTLE: Duration = Duration::from_secs(2);
 /// Seconds of loading before its spinner shows, and then fades in over.
 const SPIN_AFTER: f32 = 0.3;
 const SPIN_FADE: f32 = 0.15;
-
-/// The box a window-filling clip decodes for: a large display's, never past the source.
-const BIG: (f32, f32) = (2560., 1440.);
 
 /// Another speed while playing: the clock carries on from the same moment, and the sound waits
 /// for its track stretched to match, the picture holding with it.
@@ -1258,20 +1391,11 @@ fn stretched(track: &Track, input: Option<&AudioInputSpec>, speed: f32, duration
     e.load_from_samples(crate::stretch::stretch(&pcm.0, pcm.1, speed), pcm.1).map(|r| r.id)
 }
 
-fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, within: Option<(f32, f32)>, speed: f32) -> Option<Play> {
+fn start(input: AudioInputSpec, info: &Info, from: u64, within: (f32, f32), speed: f32) -> Option<Play> {
     let (cmd_tx, cmd_rx) = std::sync::mpsc::channel();
     let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-    let (w, h) = if big {
-        let s = (BIG.0 / info.w.max(1) as f32).min(BIG.1 / info.h.max(1) as f32).min(1.);
-        // Already the source's pixels: the scale below must not shrink them again.
-        ((info.w as f32 * s) / scale, (info.h as f32 * s) / scale)
-    } else if let Some((bw, bh)) = within {
-        let s = (bw / info.w.max(1) as f32).min(bh / info.h.max(1) as f32);
-        (info.w as f32 * s, info.h as f32 * s)
-    } else {
-        fit(info.w, info.h)
-    };
-    let target = (((w * scale) as u32).min(info.w).max(1), ((h * scale) as u32).min(info.h).max(1));
+    let target = Target::new(pixels_in(within, info.w, info.h));
+    let made_at = target.clone();
     let slot = Arc::new(Mutex::new(None));
     let track: Track = Arc::default();
     let net = match &input {
@@ -1293,7 +1417,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, w
         // spawn-detached: the page's player reads one file and answers only its channel.
         wasm_bindgen_futures::spawn_local(async move {
             if let Ok(i) = crate::audio::resident(&input).await {
-                web::decode(i, target, from, cmd_rx, tx).await;
+                web::decode(i, made_at, from, cmd_rx, tx).await;
             }
         });
     }
@@ -1318,7 +1442,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, w
         .name("video-decode".into())
         .spawn(move || {
             if let Ok(i) = input.open() {
-                let _ = decode(i, target, from, cmd_rx, tx, true);
+                let _ = decode(i, made_at, from, cmd_rx, tx, true);
             }
         })
         .ok()?;
@@ -1329,6 +1453,7 @@ fn start(input: AudioInputSpec, info: &Info, from: u64, scale: f32, big: bool, w
     }
     Some(Play {
         cmd: cmd_tx,
+        target,
         frames: rx,
         next: None,
         epoch: 0,
@@ -1409,9 +1534,9 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     // spawn-detached: the page reads the file's header and first frame; owns no account state.
     wasm_bindgen_futures::spawn_local(async move {
         let done = match work {
-            Work::Probe(att, input, scale) => {
+            Work::Probe(att, input, within) => {
                 let info = match crate::audio::resident(&input).await {
-                    Ok(i) => web::probe(i, scale).await,
+                    Ok(i) => web::probe(i, within).await,
                     Err(_) => None,
                 };
                 WorkDone::Probed(att, info)
@@ -1438,8 +1563,8 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     // spawn-detached: reads the file's header and first frame; owns no account state.
     crate::thread::spawn(move || {
         let done = match work {
-            Work::Probe(att, input, scale) => {
-                let mut info = input.open().ok().and_then(|i| probe(i, scale));
+            Work::Probe(att, input, within) => {
+                let mut info = input.open().ok().and_then(|i| probe(i, within));
                 if let (AudioInputSpec::Stream(s), Some(i)) = (&input, &mut info)
                     && let Some(ms) = s.playlist_ms()
                 {
@@ -1530,23 +1655,23 @@ pub fn poster_within(path: &std::path::Path, max: (u32, u32)) -> Option<Arc<Rend
 /// A video file's first frame, `scale` of its shown size; None without FFmpeg.
 pub fn poster(path: &std::path::Path, scale: f32) -> Option<Arc<RenderImage>> {
     let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
-    ff::probe(input, scale)?.poster
+    ff::probe(input, (MAX_W * scale, MAX_H * scale))?.poster
 }
 
 /// The preview a video is sent with: its shown size and its first frame's thumbhash, so
 /// whoever receives it sees the picture before fetching a byte.
 pub fn send_preview(path: &std::path::Path) -> Option<vector_core::types::ImageMetadata> {
     let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
-    preview_of(ff::probe(input, PREVIEW_SCALE)?)
+    preview_of(ff::probe(input, PREVIEW)?)
 }
 
 /// [`send_preview`] of a video held in memory.
 pub fn send_preview_of(bytes: Arc<Vec<u8>>) -> Option<vector_core::types::ImageMetadata> {
-    preview_of(ff::probe_bytes(bytes, PREVIEW_SCALE)?)
+    preview_of(ff::probe_bytes(bytes, PREVIEW)?)
 }
 
 /// A thumbhash reads 100 pixels a side at most.
-const PREVIEW_SCALE: f32 = 0.25;
+const PREVIEW: (f32, f32) = (MAX_W / 4., MAX_H / 4.);
 
 fn preview_of(info: Info) -> Option<vector_core::types::ImageMetadata> {
     let poster = info.poster?;
@@ -1566,16 +1691,16 @@ mod ff;
 #[cfg(not(feature = "video"))]
 mod ff {
     use super::*;
-    pub fn probe_bytes(_: std::sync::Arc<Vec<u8>>, _: f32) -> Option<Info> {
+    pub fn probe_bytes(_: std::sync::Arc<Vec<u8>>, _: (f32, f32)) -> Option<Info> {
         None
     }
-    pub fn probe(_: AudioInput, _: f32) -> Option<Info> {
+    pub fn probe(_: AudioInput, _: (f32, f32)) -> Option<Info> {
         None
     }
     pub fn poster_within(_: AudioInput, _: (u32, u32)) -> Option<std::sync::Arc<gpui::RenderImage>> {
         None
     }
-    pub fn decode(_: AudioInput, _: (u32, u32), _: u64, _: Receiver<Cmd>, _: std::sync::mpsc::SyncSender<Out>, _: bool) -> Option<()> {
+    pub fn decode(_: AudioInput, _: Target, _: u64, _: Receiver<Cmd>, _: std::sync::mpsc::SyncSender<Out>, _: bool) -> Option<()> {
         None
     }
     pub fn decode_audio(_: &AudioInput, _: usize) -> Result<(Vec<f32>, u32), String> {
@@ -1639,6 +1764,10 @@ pub fn view_with(id: &str, clip: &Clip, dim: bool, size: Option<(f32, f32)>, rad
     let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));
     #[cfg(feature = "devctl")]
     let w = std::env::var("VECTOR_VIDEO_W").ok().and_then(|v| v.parse().ok()).unwrap_or(w);
+    let scale = crate::media::scale();
+    if let Some(left) = clip.draws_in((w * scale, h * scale)) {
+        gpui::keyed_for(left.max(Duration::from_millis(16)));
+    }
     let picture = clip.picture();
     let duration = info.map_or(0, |i| i.duration);
     let pos = clip.position().min(duration);
@@ -2174,7 +2303,7 @@ mod tests {
         let poster = Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(512, 512))]));
         let info = |poster| Info { w: 16, h: 9, duration: 10_000, audio: false, poster };
         let spec = AudioInputSpec::File(std::path::PathBuf::from("/nonexistent.mp4"));
-        v.want_probe("a", &spec);
+        v.want_probe("a", &spec, (MAX_W, MAX_H));
         v.probed("a".into(), Some(info(Some(poster))));
         let c = v.clips.get_mut("a").unwrap();
         (c.muted, c.position) = (true, 4_000);
@@ -2186,6 +2315,41 @@ mod tests {
         assert_eq!(v.retired.len(), 1);
         v.probed("a".into(), Some(info(None)));
         assert!(v.clip("a").is_some_and(|c| c.muted && c.position == 4_000));
+    }
+    #[test]
+    fn frames_follow_the_largest_place_a_clip_is_drawn_once_it_settles() {
+        let ago = |ms: u64| Instant::now().checked_sub(Duration::from_millis(ms)).unwrap();
+        let mut v = Videos::default();
+        let spec = AudioInputSpec::File(std::path::PathBuf::from("/nonexistent.mp4"));
+        let info = || Some(Info { w: 1920, h: 1080, duration: 10_000, audio: false, poster: None });
+        v.scale = 2.;
+        v.want_probe("a", &spec, (290., 350.));
+        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (w, h))) if (w, h) == (580., 700.)));
+        v.probed("a".into(), info());
+        let c = &v.clips["a"];
+        assert_eq!(c.pixels(c.within), (580, 326));
+        // Drawn as asked, a pixel of rounding aside: nothing to do.
+        assert_eq!(c.draws_in((579.4, 326.)), None);
+        // The row got wider: asked again once it holds that size.
+        assert!(c.draws_in((900., 506.)).is_some_and(|left| !left.is_zero()));
+        v.want_probe("a", &spec, (450., 350.));
+        assert!(v.queue.is_empty());
+        let wide = Drawn { within: (900., 506.), since: ago(500), last: ago(0) };
+        v.clips["a"].drawn.set(Some(wide));
+        v.want_probe("a", &spec, (450., 350.));
+        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (900., 506.)))));
+        v.probed("a".into(), info());
+        // Drawn small as well, the large one counts until it has gone.
+        let c = &v.clips["a"];
+        assert!(c.draws_in((300., 169.)).is_some());
+        assert_eq!(c.drawn.get().unwrap().within, (900., 506.));
+        c.drawn.set(Some(Drawn { last: ago(300), ..wide }));
+        c.draws_in((300., 169.));
+        assert_eq!(c.drawn.get().unwrap().within, (300., 169.));
+        // One that can't be read again keeps what it shows.
+        v.probing.insert("a".into(), (300., 169.));
+        v.probed("a".into(), None);
+        assert!(v.clip("a").is_some() && !v.failed("a"));
     }
     #[test]
     fn an_upload_previews_clip_ticks_in_its_card_unless_it_fills_the_window() {
@@ -2266,6 +2430,7 @@ mod scrub_tests {
     struct Player {
         cmd: Sender<Cmd>,
         out: Receiver<Out>,
+        size: Target,
     }
 
     impl Player {
@@ -2273,9 +2438,11 @@ mod scrub_tests {
             let (cmd, cmds) = std::sync::mpsc::channel();
             let (tx, out) = std::sync::mpsc::sync_channel(QUEUE);
             let input = AudioInputSpec::File(path.to_path_buf()).open().unwrap();
+            let size = Target::new((W as u32, H as u32));
+            let made_at = size.clone();
             // spawn-detached: a test's decoder over one file.
-            std::thread::spawn(move || decode(input, (W as u32, H as u32), 0, cmds, tx, false));
-            Player { cmd, out }
+            std::thread::spawn(move || decode(input, made_at, 0, cmds, tx, false));
+            Player { cmd, out, size }
         }
 
         fn next(&self) -> Out {
@@ -2326,6 +2493,25 @@ mod scrub_tests {
             assert_eq!(held, Some(at(ms)), "at {ms}: {shown:?}");
         }
         assert!(p.out.recv_timeout(Duration::from_millis(200)).is_err(), "a held bar decodes nothing more");
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_running_decoder_follows_the_size_it_is_drawn_at() {
+        let path = clip("sized", 120, 60);
+        let p = Player::open(&path);
+        let mut sizes = Vec::new();
+        let mut last = None;
+        while sizes.len() < 3 {
+            let Out::Frame { pts, image: Frame::Rgba(image), .. } = p.next() else { continue };
+            assert!(last.is_none_or(|l| pts > l), "no picture is shown twice or skipped back to");
+            last = Some(pts);
+            if sizes.last() != Some(&image.dimensions()) {
+                sizes.push(image.dimensions());
+                p.size.set(if sizes.len() == 1 { (160, 120) } else { (300, 225) });
+            }
+        }
+        assert_eq!(sizes, [(W as u32, H as u32), (160, 120), (300, 225)]);
         let _ = std::fs::remove_file(path);
     }
 

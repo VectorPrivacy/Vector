@@ -114,11 +114,11 @@ fn stem(path: &Path) -> String {
 }
 
 /// The source as it is now: a changed file names a different bake.
-fn tag(path: &Path, max: u32, square: bool, still: bool) -> Option<String> {
+fn tag(path: &Path, fit: gpui::Fit, still: bool) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
     let at = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_nanos() as u64;
     let stamp = (meta.len() ^ at.rotate_left(17)).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 32;
-    Some(format!("{}{stamp:08x}-{max}{}{}-", stem(path), if square { 's' } else { 'f' }, if still { "1" } else { "" }))
+    Some(format!("{}{stamp:08x}-{}x{}{}{}-", stem(path), fit.w, fit.h, if fit.cut { 's' } else { 'f' }, if still { "1" } else { "" }))
 }
 
 /// Bakes of `path` other than `keep`'s: an older version of the source, or none at all.
@@ -138,9 +138,9 @@ fn drop_stale(dir: &Path, path: &Path, keep: Option<&str>) {
 }
 
 impl gpui::FitCache for Bakes {
-    fn get(&self, name: &str, max: u32, square: bool) -> Option<image::RgbaImage> {
+    fn get(&self, name: &str, fit: gpui::Fit) -> Option<image::RgbaImage> {
         let (dir, (path, still)) = (dir()?, source(name)?);
-        let Some(tag) = tag(path, max, square, still) else {
+        let Some(tag) = tag(path, fit, still) else {
             // The source is gone: so is every bake of it.
             drop_stale(&dir, path, None);
             return None;
@@ -156,12 +156,12 @@ impl gpui::FitCache for Bakes {
         Some(image)
     }
 
-    fn put(&self, name: &str, max: u32, square: bool, source_bytes: usize, decode: Duration, image: &image::RgbaImage) {
+    fn put(&self, name: &str, fit: gpui::Fit, source_bytes: usize, decode: Duration, image: &image::RgbaImage) {
         if source_bytes < WORTH_BYTES && decode < WORTH_DECODE {
             return;
         }
         let (Some(dir), Some((path, still))) = (dir(), source(name)) else { return };
-        let Some(tag) = tag(path, max, square, still) else { return };
+        let Some(tag) = tag(path, fit, still) else { return };
         let (path, image) = (path.to_path_buf(), image.clone());
         // spawn-detached: seals and writes one small bake, no account state.
         let _ = crate::thread::Builder::new().name("fit-bake".into()).spawn(move || {
@@ -185,10 +185,10 @@ mod tests {
         std::fs::write(&src, vec![7u8; 200_000]).unwrap();
         let name = src.to_string_lossy().into_owned();
         let img = image::RgbaImage::from_pixel(32, 24, image::Rgba([1, 2, 3, 255]));
-        Bakes.put(&name, 64, false, 200_000, Duration::from_millis(9), &img);
+        Bakes.put(&name, gpui::Fit::side(64, false), 200_000, Duration::from_millis(9), &img);
         let mut got = None;
         for _ in 0..100 {
-            got = Bakes.get(&name, 64, false);
+            got = Bakes.get(&name, gpui::Fit::side(64, false));
             if got.is_some() {
                 break;
             }
@@ -197,14 +197,14 @@ mod tests {
         assert_eq!(got.as_ref().map(|i| i.dimensions()), Some((32, 24)));
         assert_eq!(got.unwrap().get_pixel(0, 0), &image::Rgba([1, 2, 3, 255]));
         // Another fit of the same source is a different bake.
-        assert!(Bakes.get(&name, 128, false).is_none());
+        assert!(Bakes.get(&name, gpui::Fit::side(128, false)).is_none());
         // A changed source no longer reads the old bake.
         std::thread::sleep(Duration::from_millis(20));
         std::fs::write(&src, vec![8u8; 200_001]).unwrap();
-        assert!(Bakes.get(&name, 64, false).is_none());
+        assert!(Bakes.get(&name, gpui::Fit::side(64, false)).is_none());
         // A gone source takes its bakes with it.
         std::fs::remove_file(&src).unwrap();
-        assert!(Bakes.get(&name, 64, false).is_none());
+        assert!(Bakes.get(&name, gpui::Fit::side(64, false)).is_none());
         let stem = stem(&src);
         let left = std::fs::read_dir(dir().unwrap()).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with(&stem)).count();
         assert_eq!(left, 0);
@@ -237,9 +237,9 @@ mod tests {
         std::fs::write(&src, vec![7u8; 1000]).unwrap();
         let name = src.to_string_lossy().into_owned();
         let img = image::RgbaImage::from_pixel(8, 8, image::Rgba([1, 2, 3, 255]));
-        Bakes.put(&name, 64, true, 1000, Duration::from_millis(1), &img);
+        Bakes.put(&name, gpui::Fit::side(64, true), 1000, Duration::from_millis(1), &img);
         std::thread::sleep(Duration::from_millis(100));
-        assert!(Bakes.get(&name, 64, true).is_none());
+        assert!(Bakes.get(&name, gpui::Fit::side(64, true)).is_none());
         let _ = std::fs::remove_file(&src);
     }
 }

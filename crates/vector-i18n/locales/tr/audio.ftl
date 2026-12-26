@@ -40,6 +40,7 @@ transcript-language = Algılanan dil:
 transcript-none = Metin dökümü yok
 video-sound-stopped = Ses yüklenemedi
 viewer-scroll-zoom = Yakınlaştırmak için kaydır
+viewer-pinch-zoom = Yakınlaştırmak için iki parmağını aç
 captions-toggle = Altyazılar
 captions-settings = Altyazı ayarları
 captions-translate = Çevir

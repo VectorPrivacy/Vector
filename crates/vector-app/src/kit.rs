@@ -1612,7 +1612,7 @@ pub fn pump() -> impl IntoElement {
     gpui::canvas(
         |_, window, _| {
             if easing() {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
         },
         |_, _, _, _| {},
@@ -1636,8 +1636,10 @@ pub fn pump_all() -> impl IntoElement {
     .size_0()
 }
 
-/// Something built now is still moving: the view drawing it asks for another frame.
+/// Something built now is still moving: the view drawing it asks for another frame, and a keyed
+/// row holding it draws afresh in that one.
 pub fn keep_moving() {
+    gpui::keyed_volatile();
     let view = gpui::drawing_view();
     EASING.with_borrow_mut(|all| {
         if !all.contains(&view) {
@@ -1664,7 +1666,7 @@ pub fn easing() -> bool {
 pub fn easing_elsewhere(window: &mut gpui::Window) {
     for view in EASING.take() {
         match view {
-            Some(view) => window.request_animation_frame_for(view),
+            Some(view) => window.request_rerender_frame(view),
             None => window.request_refresh_frame(),
         }
     }
@@ -2625,13 +2627,14 @@ pub fn safe_size(window: &Window) -> gpui::Size<gpui::Pixels> {
 
 /// `ContextMenu.svelte`: rows at the press, kept inside the window. A press elsewhere closes it.
 /// Rows that would run past the window scroll under any leading Back row and headers.
+/// `keys` ends with the view that draws the menu.
 pub fn context_menu(
     at: gpui::Point<gpui::Pixels>,
     items: &[MenuItem],
     on_pick: impl Fn(usize, &mut Window, &mut App) + 'static,
     on_slide: impl Fn(usize, f32, &mut Window, &mut App) + 'static,
     sliding: std::rc::Rc<std::cell::Cell<Option<usize>>>,
-    keys: Option<(gpui::FocusHandle, std::rc::Rc<std::cell::Cell<usize>>, gpui::ScrollHandle)>,
+    keys: Option<(gpui::FocusHandle, std::rc::Rc<std::cell::Cell<usize>>, gpui::ScrollHandle, gpui::EntityId)>,
     room: gpui::Pixels,
     on_close: impl Fn(&mut Window, &mut App) + 'static,
 ) -> AnyElement {
@@ -2644,10 +2647,10 @@ pub fn context_menu(
         .filter(|(_, i)| !matches!(i.kind, MenuKind::Divider | MenuKind::Header) && i.slider.is_none() && !i.disabled)
         .map(|(ix, _)| ix)
         .collect();
-    let hi = keys.as_ref().map_or(usize::MAX, |(_, hi, _)| hi.get());
+    let hi = keys.as_ref().map_or(usize::MAX, |(_, hi, ..)| hi.get());
     // A submenu's way back and its leading labels stay put while the rows below them scroll.
     let pinned = items.iter().take_while(|i| matches!(i.kind, MenuKind::Back | MenuKind::Header)).count();
-    let scroll = keys.as_ref().map(|(_, _, s)| s.clone());
+    let scroll = keys.as_ref().map(|(_, _, s, _)| s.clone());
     let mut list = div()
         .id("context-menu")
         .role(gpui::Role::Menu)
@@ -2671,7 +2674,7 @@ pub fn context_menu(
         .occlude()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_mouse_down(gpui::MouseButton::Right, |_, _, cx| cx.stop_propagation());
-    if let Some((focus, hi, scroll)) = keys {
+    if let Some((focus, hi, scroll, view)) = keys {
         let (pick, close, steps) = (on_pick.clone(), on_close.clone(), steps.clone());
         let subs: std::rc::Rc<[(bool, bool)]> = items.iter().map(|i| (i.kind == MenuKind::Sub, i.kind == MenuKind::Back)).collect();
         // i18n-exempt: key context
@@ -2707,7 +2710,7 @@ pub fn context_menu(
                 _ => return,
             }
             cx.stop_propagation();
-            w.refresh();
+            cx.notify_motion(view);
         });
     }
     let mut rows: Vec<AnyElement> = Vec::with_capacity(items.len());

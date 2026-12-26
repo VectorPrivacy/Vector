@@ -211,7 +211,7 @@ impl ReplySwipe {
         if row >= 1. && fade >= 1. {
             return None;
         }
-        window.request_animation_frame();
+        window.request_slide_frame();
         Some(Swiped { off: off * (1. - ease(row)), chip: chip * (1. - fade), past: false, crossings: self.crossings })
     }
 }
@@ -222,8 +222,6 @@ pub struct Ctx<'a> {
     pub chat: &'a SerializableChat,
     /// Spoilers revealed, by message.
     pub revealed: &'a HashMap<String, HashSet<u32>>,
-    /// Seconds, for animated pieces.
-    pub clock: f32,
     pub on_act: OnAct,
     /// The row under the pointer, which carries the toolbar.
     pub hovered: Option<&'a str>,
@@ -866,6 +864,9 @@ fn row_shell(
 ) -> AnyElement {
     let group: SharedString = format!("dmsg-{}", m.id).into();
     let swiped = ctx.swiped.filter(|(id, _)| *id == m.id).map(|(_, s)| s);
+    if swiped.is_some() {
+        gpui::keyed_volatile();
+    }
     let tree = ctx.forum.tree.as_ref();
     let comment = tree.and_then(|t| Some((t.nodes.get(&m.id)?, t.metrics)));
     let left = comment.map_or(12., |(n, metrics)| metrics.left(n.level));
@@ -920,6 +921,7 @@ fn row_shell(
                 .when(pinged, |d| d.bg(c(PRIMARY).opacity(0.13)).border_color(c(PRIMARY)))
                 .when(replying, |d| d.bg(white_a(0.05)).border_color(white_a(0.5)))
                 .when_some(ctx.jumped.filter(|(id, _)| *id == m.id), |d, (_, t)| {
+                    gpui::keyed_volatile();
                     d.bg(crate::theme::ta(crate::theme::ACCENT, jump_flash(t)))
                 })
                 .when(failed, |d| {
@@ -1011,7 +1013,13 @@ fn author_of(ctx: &Ctx, m: &Message) -> String {
 }
 
 /// The side of an emoji sent alone, in points.
-const JUMBO: f32 = 50.;
+pub(crate) const JUMBO: f32 = 50.;
+/// The most emoji a message of nothing else shows that large.
+pub(crate) const JUMBO_MOST: usize = 6;
+/// An emoji in text, against the text's size.
+pub(crate) const EMOJI_EM: f32 = 1.15;
+/// A reaction's emoji.
+pub(crate) const REACTION: f32 = 16.;
 
 enum Jumbo {
     /// The twemoji asset and the character.
@@ -1060,7 +1068,7 @@ fn jumbo(ctx: &Ctx, m: &Message, text: &str) -> Option<Vec<Jumbo>> {
                 crate::media::Custom::Missing(_) => return None,
             }
         }
-        if out.iter().filter(|j| !matches!(j, Jumbo::Break)).count() > 6 {
+        if out.iter().filter(|j| !matches!(j, Jumbo::Break)).count() > JUMBO_MOST {
             return None;
         }
         rest = after;
@@ -1410,7 +1418,6 @@ fn content(ctx: &Ctx, m: &Message, cmd: Option<(String, Option<String>)>) -> Any
             b,
             &format!("{}-{i}", m.id),
             &click,
-            ctx.clock,
         )));
         prev_bottom = Some(bottom);
         prev_para = is_para;
@@ -1522,7 +1529,7 @@ fn linked_pictures(ctx: &Ctx, msg: &str, blocks: Vec<Block>) -> Vec<Piece> {
             }
             let picture = picture_link(&url).map(|p| p.into_owned()).unwrap_or_default();
             let src = emoji_source(ctx.store, &picture);
-            match ctx.media.borrow_mut().linked_in(&src, msg) {
+            match ctx.media.borrow_mut().linked_in(&src, msg, crate::media::Shown::whole(if ctx.content_w > 0. { ctx.content_w } else { 800. }, 400.)) {
                 Linked::Ready { image, w, h } => {
                     if !run.is_empty() {
                         out.push(Piece::Block(para(std::mem::take(&mut run)), cont));
@@ -1582,14 +1589,14 @@ pub(crate) fn margins(b: &Block, first: bool, last: bool) -> (f32, f32) {
     )
 }
 
-pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyElement {
+pub(crate) fn block(b: &Block, key: &str, click: &OnClick) -> AnyElement {
     match b {
         Block::Para(p) => {
             let el = inline(p.atoms.clone(), p.base.clone())
                 .dir_auto()
                 .id(SharedString::from(key.to_string()))
                 .on_click(click.clone())
-                .clock(clock);
+                ;
             match crate::select::key_for(key) {
                 Some(k) => el.selectable(k).into_any_element(),
                 None => el.into_any_element(),
@@ -1605,7 +1612,7 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
             .border_l(crate::scale::chat_px(3.))
             .border_color(c(ACCENT))
             .pl(crate::scale::chat_px(12.))
-            .child(stack(inner, key, click, clock, crate::scale::chat_f(TEXT_LH)))
+            .child(stack(inner, key, click, crate::scale::chat_f(TEXT_LH)))
             .into_any_element(),
         Block::List { start, items } => {
             let mut col = div().flex().flex_col().pl(crate::scale::chat_px(24.));
@@ -1636,13 +1643,13 @@ pub(crate) fn block(b: &Block, key: &str, click: &OnClick, clock: f32) -> AnyEle
                         .relative()
                         .when(i > 0, |d| d.mt(crate::scale::chat_px(4.)))
                         .child(marker)
-                        .child(stack(item, &format!("{key}-{i}"), click, clock, crate::scale::chat_f(TEXT_LH))),
+                        .child(stack(item, &format!("{key}-{i}"), click, crate::scale::chat_f(TEXT_LH))),
                 );
             }
             col.into_any_element()
         }
         Block::Code { lang, text } => code_block(lang, text, key, click),
-        Block::Table { align, head, rows } => table(align, head, rows, key, click, clock),
+        Block::Table { align, head, rows } => table(align, head, rows, key, click),
     }
 }
 
@@ -1673,7 +1680,7 @@ fn dir_auto(col: gpui::Div, blocks: &[Block]) -> gpui::Div {
     col.when(gpui::layout_rtl() && starts_rtl(blocks) == Some(false), |d| d.keep_ltr())
 }
 
-pub fn stack(blocks: &[Block], key: &str, click: &OnClick, clock: f32, lh: f32) -> AnyElement {
+pub fn stack(blocks: &[Block], key: &str, click: &OnClick, lh: f32) -> AnyElement {
     let mut col = dir_auto(div().flex().flex_col(), blocks);
     let mut prev: Option<(f32, bool)> = None;
     for (i, b) in blocks.iter().enumerate() {
@@ -1687,7 +1694,7 @@ pub fn stack(blocks: &[Block], key: &str, click: &OnClick, clock: f32, lh: f32) 
         col = col.child(
             div()
                 .mt(px(gap))
-                .child(block(b, &format!("{key}-{i}"), click, clock)),
+                .child(block(b, &format!("{key}-{i}"), click)),
         );
         prev = Some((bottom, is_para));
     }
@@ -2022,7 +2029,6 @@ fn table(
     rows: &[Vec<Para>],
     key: &str,
     click: &OnClick,
-    clock: f32,
 ) -> AnyElement {
     let cell = |p: &Para, i: usize, header: bool, k: String| {
         let mut base = p.base.clone();
@@ -2039,7 +2045,7 @@ fn table(
             Some(Alignment::Center) => d.flex().justify_center(),
             _ => d,
         };
-        let el = inline(p.atoms.clone(), base).dir_auto().on_click(click.clone()).clock(clock);
+        let el = inline(p.atoms.clone(), base).dir_auto().on_click(click.clone());
         let el = match crate::select::key_for(&k) {
             Some(sel) => el.selectable(sel),
             None => el,
@@ -2189,7 +2195,7 @@ fn trailing_atoms(m: &Message) -> Vec<Atom> {
             drop: -2.,
             tip: m.expiration.map(|at| crate::inline::Tip::Dissolve(at as i64)),
             alt: SharedString::default(),
-            emoji: false,
+            emoji: false, veil: None,
         });
         #[cfg(target_os = "android")]
         if let Some(at) = m.expiration {
@@ -2240,16 +2246,16 @@ fn reactions(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         let custom = url.map(|u| {
             ctx.media
                 .borrow_mut()
-                .custom_text(&emoji_source(ctx.store, u), crate::scale::chat_f(16.))
+                .custom_text(&emoji_source(ctx.store, u), crate::scale::chat_f(REACTION))
         });
         let glyph: AnyElement = match (custom, emoji::twemoji(emoji_str)) {
             (Some(crate::media::Custom::Ready(image)), _) => img(image)
-                .size(crate::scale::chat_px(16.))
+                .size(crate::scale::chat_px(REACTION))
                 .aspect_ratio(1.)
                 .object_fit(gpui::ObjectFit::Contain)
                 .into_any_element(),
-            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(crate::scale::chat_f(16.)).into_any_element(),
-            (_, Some(src)) => img(src).size(crate::scale::chat_px(16.)).into_any_element(),
+            (Some(crate::media::Custom::Pending), _) => crate::kit::emoji_loading(crate::scale::chat_f(REACTION)).into_any_element(),
+            (_, Some(src)) => img(src).size(crate::scale::chat_px(REACTION)).into_any_element(),
             _ => div()
                 .text_size(crate::scale::chat_px(12.))
                 .child(emoji_str.to_string())

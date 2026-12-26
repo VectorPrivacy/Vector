@@ -58,6 +58,10 @@ object MiniAppHost {
     private const val TAG = "vector"
     private const val PLAYER = "player"
     private const val PERMISSIONS = 9879
+    private const val CROSSFADE_MS = 140L
+    private const val REVEAL_LATEST_MS = 1500L
+    private const val REDRAW_LATEST_MS = 300L
+    private const val COVERED_MS = 250L
     private val PLAYER_FRAMES = setOf("www.youtube-nocookie.com", "w.soundcloud.com")
 
     private val main = Handler(Looper.getMainLooper())
@@ -88,6 +92,11 @@ object MiniAppHost {
         var overlay = false
         /** The page as the overlay opened over it, in memory alone unless it is saved. */
         @Volatile var shot: Bitmap? = null
+        /** The overlay has drawn, and the page's picture is taken: the page may step aside. */
+        var drawn = false
+        var shotTaken = false
+        /** This opening's give-up timer: an earlier one must not end a later wait early. */
+        var latest: Runnable? = null
         /** Minimised: the page sleeps behind Vector, whose Now Playing Bar brings it back. */
         var parked = false
         var pendingPermission: PermissionRequest? = null
@@ -518,16 +527,48 @@ object MiniAppHost {
         val act = activity.get() ?: return
         if (p.parked || p.overlay) return
         p.overlay = true
+        p.drawn = false
+        p.shotTaken = false
         p.tab?.seen()
+        // Back stays ours until the overlay is drawn: nothing shown yet is there to step out of.
+        nativeOverlay(p.label, true)
         shoot(act, p) {
-            if (page !== p) return@shoot
-            back.isEnabled = false
-            immersive(act, false)
+            if (page !== p || !p.overlay) return@shoot
+            p.shotTaken = true
+            // The bars stay hidden: showing them rebuilds the window's surface, a black flash.
             p.sleep()
-            p.frame.visibility = View.GONE
             act.view?.requestFocus()
-            nativeOverlay(p.label, true)
+            reveal(p)
         }
+        // A window that never says it drew must not leave the game stuck on top.
+        p.latest?.let(main::removeCallbacks)
+        val latest = Runnable {
+            if (p.overlay) {
+                p.drawn = true
+                reveal(p)
+            }
+        }
+        p.latest = latest
+        main.postDelayed(latest, REVEAL_LATEST_MS)
+    }
+
+    @JvmStatic fun overlayShown(label: String) { main.post {
+        val p = page?.takeIf { it.label == label && it.overlay } ?: return@post
+        p.drawn = true
+        reveal(p)
+    } }
+
+    /** The page holds its last picture until the overlay is drawn, so Vector never shows between. */
+    private fun reveal(p: Page) {
+        if (page !== p || !p.overlay || !p.drawn || !p.shotTaken) return
+        if (p.frame.visibility != View.VISIBLE) return
+        back.isEnabled = false
+        p.frame.animate().alpha(0f).setDuration(CROSSFADE_MS).setUpdateListener { uncover(p.frame) }
+            .withEndAction {
+                // Not GONE: a page kept in layout has its picture back sooner.
+                p.frame.visibility = View.INVISIBLE
+                p.frame.alpha = 1f
+            }.start()
     }
 
     /** What the page shows now, for the overlay's screenshot: it sleeps behind the overlay. Read
@@ -594,8 +635,37 @@ object MiniAppHost {
         val p = page?.takeIf { it.label == label && it.overlay } ?: return@post
         p.overlay = false
         p.shot = null
-        restore(p)
+        if (p.parked) restore(p) else uncurtain(p)
     } }
+
+    /**
+     * The page fades back in over the overlay as it closes, once it has something to draw.
+     * The overlay stays under it until then, so Vector never shows between.
+     */
+    private fun uncurtain(p: Page) {
+        p.frame.animate().cancel()
+        if (p.frame.visibility != View.VISIBLE) p.frame.alpha = 0f
+        p.frame.visibility = View.VISIBLE
+        p.frame.bringToFront()
+        p.wake()
+        back.isEnabled = true
+        p.web.requestFocus()
+        var waiting = true
+        val fade = Runnable {
+            if (!waiting || page !== p || p.overlay || p.leaving) return@Runnable
+            waiting = false
+            p.frame.animate().alpha(1f).setDuration(CROSSFADE_MS).setUpdateListener { uncover(p.frame) }
+                // The animator ends on the UI thread's clock, ahead of the screen on a slow frame.
+                // The overlay is hidden under the page by then, so dropping it late costs nothing.
+                .withEndAction {
+                    main.postDelayed({ if (page === p && !p.overlay) nativeOverlay(p.label, false) }, COVERED_MS)
+                }.start()
+        }
+        p.web.postVisualStateCallback(0, object : WebView.VisualStateCallback() {
+            override fun onComplete(requestId: Long) = fade.run()
+        })
+        main.postDelayed(fade, REDRAW_LATEST_MS)
+    }
 
     private fun show(p: Page) {
         if (p.parked) return restore(p)
@@ -627,6 +697,7 @@ object MiniAppHost {
         p.frame.animate().cancel()
         p.frame.visibility = View.VISIBLE
         p.frame.bringToFront()
+        p.frame.alpha = 1f
         p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
             .setUpdateListener { uncover(p.frame) }.start()
         p.wake()
@@ -651,6 +722,11 @@ object MiniAppHost {
         }
         val act = activity.get()
         if (p.host != null && act != null) immersive(act, false)
+        // Quit from the overlay: the page leaves in view, over Vector.
+        if (p.frame.alpha < 1f) {
+            p.frame.alpha = 1f
+            nativeOverlay(p.label, false)
+        }
         if (p.parked) nativeParked(p.label, -1)
         p.parked = false
         p.pendingPermission?.deny()

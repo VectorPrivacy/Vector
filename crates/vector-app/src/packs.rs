@@ -321,10 +321,7 @@ fn card(ctx: &Ctx, m: &Message, naddr: String) -> AnyElement {
             };
             let logo = (!pack.image_url.is_empty())
                 .then(|| {
-                    ctx.media.borrow_mut().custom(
-                        &crate::timeline::emoji_source(ctx.store, &pack.image_url),
-                        true,
-                    )
+                    ctx.media.borrow_mut().custom_icon(&crate::timeline::emoji_source(ctx.store, &pack.image_url), 22.)
                 })
                 .map(|c| match c {
                     Custom::Ready(image) => img(image)

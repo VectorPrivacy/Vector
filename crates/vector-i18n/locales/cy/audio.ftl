@@ -83,6 +83,7 @@ transcript-none = Dim trawsgrifiad ar gael
 video-sound-stopped = Stopiodd y sain lwytho
 
 viewer-scroll-zoom = Sgroliwch i chwyddo
+viewer-pinch-zoom = Pinsiwch i chwyddo
 
 captions-toggle = Capsiynau
 

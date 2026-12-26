@@ -79,6 +79,7 @@ transcript-none = Тэкст недаступны
 video-sound-stopped = Гук перастаў загружацца
 
 viewer-scroll-zoom = Пракруціце, каб змяніць маштаб
+viewer-pinch-zoom = Зводзьце і разводзьце пальцы, каб змяніць маштаб
 
 captions-toggle = Субцітры
 

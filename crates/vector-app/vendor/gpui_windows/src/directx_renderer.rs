@@ -720,7 +720,7 @@ impl DirectXRenderer {
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         let shaders = match shading {
-            Shading::Full => None,
+            Shading::Full | Shading::Gradient | Shading::OpaqueGradient => None,
             Shading::Plain => Some(&self.pipelines.plain_quads),
             Shading::Opaque => Some(&self.pipelines.opaque_quads),
         };

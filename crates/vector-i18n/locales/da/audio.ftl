@@ -41,6 +41,7 @@ transcript-language = Sprog fundet:
 transcript-none = Ingen transskription tilgængelig
 video-sound-stopped = Lyden kunne ikke indlæses færdigt
 viewer-scroll-zoom = Rul for at zoome
+viewer-pinch-zoom = Knib for at zoome
 captions-toggle = Undertekster
 captions-settings = Indstillinger for undertekster
 captions-translate = Oversæt

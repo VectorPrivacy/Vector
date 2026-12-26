@@ -46,6 +46,7 @@ transcript-language = Langue détectée :
 transcript-none = Aucune transcription disponible
 video-sound-stopped = Le chargement du son s’est arrêté
 viewer-scroll-zoom = Faire défiler pour zoomer
+viewer-pinch-zoom = Pincer pour zoomer
 captions-toggle = Sous-titres
 captions-settings = Réglages des sous-titres
 captions-translate = Traduire

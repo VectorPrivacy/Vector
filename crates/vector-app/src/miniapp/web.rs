@@ -308,7 +308,7 @@ pub async fn open(
     info["send_update_max_size"] = vector_core::xdc_state::SEND_UPDATE_MAX_SIZE.into();
     info["vector_api"] = true.into();
     if let Ok(mut c) = CHATS.lock() {
-        c.insert(p.label.clone(), if solo { String::new() } else { chat_id.clone() });
+        c.insert(p.label.clone(), presence::chat_of(&chat_id).unwrap_or_default().to_string());
     }
     let to = p.label.clone();
     xdc::register(
@@ -361,6 +361,9 @@ pub fn phone_toast(label: &str, title: &str, body: &str, _avatar: &str, _: &gpui
         js_toast(label, title, body);
     }
 }
+
+/// The browser hid the game window itself as the overlay opened.
+pub fn overlay_shown(_label: &str) {}
 
 /// The overlay over `label` closed: its window shows again.
 pub fn overlay_closed(label: &str) {

@@ -954,6 +954,11 @@ impl Background {
         }
     }
 
+    /// Whether it is a linear gradient mixed in sRGB.
+    pub(crate) fn is_srgb_gradient(&self) -> bool {
+        self.tag == BackgroundTag::LinearGradient && self.color_space == ColorSpace::Srgb
+    }
+
     /// Use specified color space for color interpolation.
     ///
     /// <https://developer.mozilla.org/en-US/docs/Web/CSS/color-interpolation-method>

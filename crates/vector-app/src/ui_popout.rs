@@ -112,10 +112,10 @@ impl VectorApp {
         if self.popout.item.as_ref().is_some_and(|i| i.att == att) {
             self.popout.close();
         }
-        self.media.borrow_mut().videos.pop(&att, input.clone());
+        self.media.borrow_mut().videos.pop(&att);
         let (media, me) = (self.media.clone(), cx.weak_entity());
         if !crate::mediawin::open_clip(att.clone(), input.clone(), natural, media, me, back, window, cx) {
-            self.media.borrow_mut().videos.unpop(&att, input);
+            self.media.borrow_mut().videos.unpop(&att);
         }
         crate::pane::notify(&self.panes.timeline, cx);
         cx.notify();

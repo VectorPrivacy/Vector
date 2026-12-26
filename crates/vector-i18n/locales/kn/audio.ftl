@@ -41,3 +41,4 @@ transcript-language = ಪತ್ತೆಯಾದ ಭಾಷೆ:
 transcript-none = ಲಿಪ್ಯಂತರ ಲಭ್ಯವಿಲ್ಲ
 video-sound-stopped = ಧ್ವನಿ ಲೋಡ್ ಆಗುವುದು ನಿಂತಿದೆ
 viewer-scroll-zoom = ಜೂಮ್ ಮಾಡಲು ಸ್ಕ್ರಾಲ್ ಮಾಡಿ
+viewer-pinch-zoom = ಜೂಮ್ ಮಾಡಲು ಪಿಂಚ್ ಮಾಡಿ

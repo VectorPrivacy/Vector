@@ -10,6 +10,7 @@
 //! - `dev:scroll:<px>`: scroll the open timeline by that much (positive is down)
 //! - `dev:bottom`: jump the open timeline to its newest message
 //! - `dev:pin:<digits>`: type a PIN into the lock screen
+//! - `dev:event:<name>:<json>`: hand the app that core event, as the backend would
 //! - `dev:raise`: bring the window to the front
 //! - `dev:hide` / `dev:show`: into the system tray and back, as its close and its icon do;
 //!   `dev:tray` says whether the tray can take the window and whether it is hidden
@@ -295,6 +296,11 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "unread" => {
             if let Some((chat, msg)) = rest.split_once(':') {
                 app.dev_mark_unread(chat.to_string(), msg.to_string(), cx);
+            }
+        }
+        "event" => {
+            if let Some((name, json)) = rest.split_once(':') {
+                app.dev_event(name, serde_json::from_str(json).unwrap_or_default(), window, cx);
             }
         }
         "lang" => crate::lang::set(rest, cx),

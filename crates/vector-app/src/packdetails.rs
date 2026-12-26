@@ -108,7 +108,7 @@ pub fn view(
                 .map(|c| c.to_uppercase().to_string())
                 .unwrap_or_default();
             let logo =
-                (!pack.image_url.is_empty()).then(|| media.custom(&src(&pack.image_url), true));
+                (!pack.image_url.is_empty()).then(|| media.custom_icon(&src(&pack.image_url), 64.));
             let logo_ready = matches!(logo, Some(Custom::Ready(_)));
             let logo_face: AnyElement = match logo {
                 Some(Custom::Ready(i)) => img(gpui::ImageSource::Render(i))

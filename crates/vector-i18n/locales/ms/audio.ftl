@@ -48,3 +48,4 @@ transcript-language = Bahasa Dikesan:
 transcript-none = Tiada transkripsi tersedia
 video-sound-stopped = Bunyi berhenti dimuatkan
 viewer-scroll-zoom = Tatal untuk zum
+viewer-pinch-zoom = Cubit untuk zum

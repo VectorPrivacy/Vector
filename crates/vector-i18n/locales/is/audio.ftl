@@ -75,6 +75,7 @@ transcript-none = Enginn texti í boði
 video-sound-stopped = Hljóðið hætti að hlaðast
 
 viewer-scroll-zoom = Skrunaðu til að þysja
+viewer-pinch-zoom = Klíptu til að þysja
 
 captions-toggle = Skjátextar
 

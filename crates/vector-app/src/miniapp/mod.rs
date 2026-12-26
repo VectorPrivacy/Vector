@@ -699,7 +699,7 @@ async fn dispatch(
                 }
                 None => None,
             };
-            let chat = if instance.chat_id == "solo" { String::new() } else { instance.chat_id.clone() };
+            let chat = presence::chat_of(&instance.chat_id).unwrap_or_default().to_string();
             notify(Notice::SendToChat { chat, text: text.filter(|t| !t.is_empty()), file });
             Ok(serde_json::Value::Null)
         }
@@ -974,6 +974,12 @@ pub fn unread(any: bool) {
 /// Brings window `label` back in front.
 pub fn resume(label: &str) {
     host::focus(label, None);
+}
+
+/// The overlay over `label` is on screen: its page can step aside.
+#[cfg(target_os = "android")]
+pub fn overlay_shown(label: &str) {
+    host::overlay_shown(label);
 }
 
 /// The overlay over `label` closed: its page resumes.

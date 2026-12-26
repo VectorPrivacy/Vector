@@ -229,7 +229,7 @@ impl FilePreview {
         if m.videos.failed(&key) {
             return None;
         }
-        m.videos.want_probe(&key, &spec);
+        m.videos.want_probe(&key, &spec, (room, max_h));
         let (mine, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut m.videos.queue)
             .into_iter()
             .partition(|crate::video::Work::Probe(k, ..)| *k == key);
@@ -891,6 +891,20 @@ impl FilePreview {
         }
         window.focus(&self.focus, cx);
         cx.notify();
+    }
+
+    /// Back on a phone: the innermost layer closes, this card last.
+    pub fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.crop.take().is_some() {
+            window.focus(&self.focus, cx);
+            cx.notify();
+        } else if let Some(editor) = self.trim.clone() {
+            editor.update(cx, |e, cx| e.close(cx));
+        } else if self.rename.is_some() {
+            self.end_rename(false, window, cx);
+        } else {
+            self.close(cx);
+        }
     }
 
     fn close(&mut self, cx: &mut Context<Self>) {
