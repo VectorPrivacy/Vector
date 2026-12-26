@@ -60,6 +60,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val folderPicker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val id = pickId
+        pickId = 0
+        val tree = result.data?.data?.takeIf { result.resultCode == RESULT_OK }
+        if (tree == null) {
+            Bridge.nativePicked(id, null)
+        } else {
+            Thread { Bridge.nativePicked(id, Picked.copyTree(applicationContext, tree)) }.start()
+        }
+    }
+
+    fun pickFolder(id: Int) {
+        if (pickId != 0) Bridge.nativePicked(pickId, null)
+        pickId = id
+        try {
+            folderPicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE))
+        } catch (_: android.content.ActivityNotFoundException) {
+            pickId = 0
+            Bridge.nativePicked(id, arrayOf())
+        }
+    }
+
     /** The save picker GPUI has open; 0 is none. */
     private var saveId = 0
     private val saver = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
