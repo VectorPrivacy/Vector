@@ -1,5 +1,6 @@
 """Opens a chat of 12 MP JPEG XL photos in the 32-bit app and says whether Android kills it."""
 import hashlib, json, os, re, subprocess, time
+from PIL import Image
 
 APP = "io.vectorapp"
 MAIN = APP + "/.MainActivity"
@@ -24,6 +25,13 @@ def start(*extra):
 
 def dev(cmd):
     start("--es", "io.vectorapp.DEV", f"'dev:{cmd}'")
+
+def colour(name):
+    try:
+        px = Image.open(f"out/{name}.png").convert("RGB").resize((64, 128)).getdata()
+    except OSError:
+        return -1
+    return sum(max(p) - min(p) > 60 for p in px) * 100 // len(px)
 
 def pid():
     return sh("shell", "pidof", APP).strip()
@@ -75,7 +83,11 @@ def one(chat, label, n):
     log = open(f"out/{name}-mem.txt", "wb")
     sampler = subprocess.Popen(["adb", "shell", SAMPLER], stdout=log)
     dev(f"chat:{chat}")
-    time.sleep(40)
+    seen_at = []
+    for wait in (3, 5, 7, 10, 15):
+        time.sleep(wait)
+        shot(name + "-open")
+        seen_at = seen_at + [colour(name + "-open")]
     shot(name + "-open")
     for dy in (-200, 200, -200, 200):
         dev(f"fling:{dy},60")
@@ -94,7 +106,7 @@ def one(chat, label, n):
     say(f"{name}: {'SURVIVED' if alive else 'DIED'} pid {before} -> {after or 'gone'}; "
         f"peak {top(lambda l: num(l, 'VmRSS') + num(l, 'VmSwap'))} MB, HWM {top(lambda l: num(l, 'VmHWM'))} MB, "
         f"address space {top(lambda l: num(l, 'VmPeak'))} MB, least available {min((num(l, 'avail') for l in lines), default=0)} MB, "
-        f"at the end {num(seen[-1], 'VmRSS') if seen else 0} MB")
+        f"at the end {num(seen[-1], 'VmRSS') if seen else 0} MB; colour on screen as it opened {seen_at}, after scrolling {colour(name + '-scrolled')}%")
     for line in text.splitlines():
         if re.search(r"FATAL|SIGABRT|SIGSEGV|panicked|memory allocation|OutOfMemory|lowmemorykiller.*[Kk]ill|lmkd.*[Kk]ill|am_kill|fixtures", line):
             say("   ", line[:220])

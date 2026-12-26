@@ -13,15 +13,15 @@ jobs:
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
-    outputs:
-      ref: ${{ steps.ref.outputs.ref }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1, 71e675dc139f3bc7a73fac7ca99ded1e329b695b]
     steps:
       - uses: actions/checkout@v5
-      - id: ref
-        run: echo "ref=$(cat run/ref)" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/checkout@v5
         with:
-          ref: ${{ steps.ref.outputs.ref }}
+          ref: ${{ matrix.ref }}
           path: src
       - uses: dtolnay/rust-toolchain@master
         with:
@@ -47,27 +47,32 @@ jobs:
           workspaces: src/crates/vector-app -> target
           key: photo-chat-armv7
           save-if: true
-      - name: Dev command answers reach logcat
-        run: sed -i 's/eprintln!("\[devctl\]/log::info!("[devctl]/' src/crates/vector-app/src/devctl.rs
+      - name: Test-only dev commands
+        run: python3 run/instrument.py
       - name: Build
         working-directory: src/crates/vector-app/android
         run: ./gradlew --no-daemon :app:assembleDebug -PvectorAbis=armeabi-v7a -PvectorIdSuffix= -PvectorFeatures=tor,i2p,devctl -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
       - run: mkdir apks && cp src/crates/vector-app/android/app/build/outputs/apk/debug/app-debug.apk apks/new.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: apk
+          name: apk-${{ matrix.ref }}
           path: apks/
           retention-days: 7
 
   run:
     needs: apk
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1, 71e675dc139f3bc7a73fac7ca99ded1e329b695b]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: apk
+          name: apk-${{ matrix.ref }}
           path: apks
       - name: Photos
         run: |
@@ -92,6 +97,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: photo-chat
+          name: photo-chat-${{ matrix.ref }}
           path: out/
           retention-days: 7
