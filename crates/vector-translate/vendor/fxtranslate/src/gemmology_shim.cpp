@@ -63,6 +63,10 @@ using Arch = xsimd::i8mm<xsimd::neon64>;
 using Arch = xsimd::neon64;
 #elif defined(FXT_GEMM_AVX2)
 using Arch = xsimd::avx2;
+#elif defined(FXT_GEMM_AVXVNNI)
+using Arch = xsimd::avxvnni;
+#elif defined(FXT_GEMM_AVX512VNNI)
+using Arch = xsimd::avx512vnni<xsimd::avx512bw>;
 #else
 #error "fxtranslate: build.rs must define the gemmology arch (FXT_GEMM_I8MM, FXT_GEMM_NEON or FXT_GEMM_AVX2)"
 #endif
