@@ -34,6 +34,8 @@ trait Pix {
     fn width(&self) -> usize;
     fn height(&self) -> usize;
     fn at_clamped(&self, x: isize, y: isize) -> [u8; 3];
+    /// Bilinear resize to `nw` x `nh`, pixel centres lined up.
+    fn resize_to(&self, nw: usize, nh: usize) -> Rgb;
 
     /// A rectangular crop, for taking a second look at one line.
     fn subimage(&self, x0: usize, y0: usize, w: usize, h: usize) -> Rgb {
@@ -71,19 +73,7 @@ trait Pix {
                 // works in index space, half a pixel in from there.
                 let (sx, sy) = m.apply(x as f32 + 0.5, y as f32 + 0.5);
                 let (sx, sy) = (sx - 0.5, sy - 0.5);
-                let (ix, iy) = (sx.floor(), sy.floor());
-                let (tx, ty) = (sx - ix, sy - iy);
-                let (ix, iy) = (ix as isize, iy as isize);
-                let a = self.at_clamped(ix, iy);
-                let b = self.at_clamped(ix + 1, iy);
-                let c = self.at_clamped(ix, iy + 1);
-                let d = self.at_clamped(ix + 1, iy + 1);
-                let o = (y * ow + x) * 3;
-                for k in 0..3 {
-                    let top = a[k] as f32 + (b[k] as f32 - a[k] as f32) * tx;
-                    let bot = c[k] as f32 + (d[k] as f32 - c[k] as f32) * tx;
-                    px[o + k] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
-                }
+                px[(y * ow + x) * 3..][..3].copy_from_slice(&bilinear(self, sx, sy));
             }
         }
         (px, ow)
@@ -103,6 +93,18 @@ impl Pix for Rgb {
         let y = y.clamp(0, self.h as isize - 1) as usize;
         let i = (y * self.w + x) * 3;
         [self.px[i], self.px[i + 1], self.px[i + 2]]
+    }
+    fn resize_to(&self, nw: usize, nh: usize) -> Rgb {
+        let (xs, ys) = (taps(nw, self.w), taps(nh, self.h));
+        by_rows(nw, nh, |y, row| {
+            let ya = ys[y];
+            let top = &self.px[ya.a * self.w * 3..][..self.w * 3];
+            let bot = &self.px[ya.b * self.w * 3..][..self.w * 3];
+            let at = |r: &[u8], x: usize| -> [u8; 3] { r[x * 3..][..3].try_into().unwrap() };
+            for (o, x) in row.chunks_exact_mut(3).zip(&xs) {
+                o.copy_from_slice(&lerp2(at(top, x.a), at(top, x.b), at(bot, x.a), at(bot, x.b), x.t, ya.t));
+            }
+        })
     }
 }
 
@@ -130,6 +132,26 @@ impl Pix for Scaled<'_> {
         let (fx, fy) = axis(x, self.src.w as f32 / self.w as f32, y, self.src.h as f32 / self.h as f32);
         bilinear(self.src, fx, fy)
     }
+    fn resize_to(&self, nw: usize, nh: usize) -> Rgb {
+        if self.w == self.src.w && self.h == self.src.h {
+            return self.src.resize_to(nw, nh);
+        }
+        // The same two samplings as through `at_clamped`, with each axis worked out once.
+        let (xs, ys) = (taps(nw, self.w), taps(nh, self.h));
+        let (bx, by) = (taps(self.w, self.src.w), taps(self.h, self.src.h));
+        by_rows(nw, nh, |y, row| {
+            let ya = ys[y];
+            let big = |x: usize, y: Tap| -> [u8; 3] {
+                let x = bx[x];
+                let at = |x: usize, y: usize| self.src.at_clamped(x as isize, y as isize);
+                lerp2(at(x.a, y.a), at(x.b, y.a), at(x.a, y.b), at(x.b, y.b), x.t, y.t)
+            };
+            let (y0, y1) = (by[ya.a], by[ya.b]);
+            for (o, x) in row.chunks_exact_mut(3).zip(&xs) {
+                o.copy_from_slice(&lerp2(big(x.a, y0), big(x.b, y0), big(x.a, y1), big(x.b, y1), x.t, ya.t));
+            }
+        })
+    }
 }
 
 /// Source coordinates of output pixel (x, y) for scale factors (sx, sy): pixel centres line up.
@@ -138,34 +160,83 @@ fn axis(x: usize, sx: f32, y: usize, sy: f32) -> (f32, f32) {
     ((x as f32 + 0.5) * sx - 0.5, (y as f32 + 0.5) * sy - 0.5)
 }
 
-/// The image at fractional index (fx, fy), edges clamped.
+/// `floor` without the libm call baseline x86_64 makes for it.
 #[inline]
-fn bilinear<P: Pix + ?Sized>(p: &P, fx: f32, fy: f32) -> [u8; 3] {
-    let (x0, y0) = (fx.floor(), fy.floor());
-    let (tx, ty) = (fx - x0, fy - y0);
-    let (x0, y0) = (x0 as isize, y0 as isize);
-    let a = p.at_clamped(x0, y0);
-    let b = p.at_clamped(x0 + 1, y0);
-    let c = p.at_clamped(x0, y0 + 1);
-    let d = p.at_clamped(x0 + 1, y0 + 1);
+fn floor_i(v: f32) -> isize {
+    let t = v as isize;
+    t - (t as f32 > v) as isize
+}
+
+/// The four neighbours blended by (tx, ty), rounded half up: `round` on a value that is never
+/// negative, again without the libm call.
+#[inline]
+fn lerp2(a: [u8; 3], b: [u8; 3], c: [u8; 3], d: [u8; 3], tx: f32, ty: f32) -> [u8; 3] {
     let mut o = [0u8; 3];
     for k in 0..3 {
         let top = a[k] as f32 + (b[k] as f32 - a[k] as f32) * tx;
         let bot = c[k] as f32 + (d[k] as f32 - c[k] as f32) * tx;
-        o[k] = (top + (bot - top) * ty).round().clamp(0.0, 255.0) as u8;
+        let v = top + (bot - top) * ty;
+        let i = v as u32;
+        o[k] = (i + (v - i as f32 >= 0.5) as u32).min(255) as u8;
     }
     o
 }
 
-fn resize_from<P: Pix + ?Sized>(p: &P, nw: usize, nh: usize) -> Rgb {
+/// The image at fractional index (fx, fy), edges clamped.
+#[inline]
+fn bilinear<P: Pix + ?Sized>(p: &P, fx: f32, fy: f32) -> [u8; 3] {
+    let (x0, y0) = (floor_i(fx), floor_i(fy));
+    let (tx, ty) = (fx - x0 as f32, fy - y0 as f32);
+    let a = p.at_clamped(x0, y0);
+    let b = p.at_clamped(x0 + 1, y0);
+    let c = p.at_clamped(x0, y0 + 1);
+    let d = p.at_clamped(x0 + 1, y0 + 1);
+    lerp2(a, b, c, d, tx, ty)
+}
+
+/// Where one output coordinate of a bilinear resize reads: two source indices and the blend.
+#[derive(Clone, Copy)]
+struct Tap {
+    a: usize,
+    b: usize,
+    t: f32,
+}
+
+fn tap(f: f32, len: usize) -> Tap {
+    let i = floor_i(f);
+    let clamp = |i: isize| i.clamp(0, len as isize - 1) as usize;
+    Tap { a: clamp(i), b: clamp(i + 1), t: f - i as f32 }
+}
+
+/// The taps of `n` outputs over `len` inputs.
+fn taps(n: usize, len: usize) -> Vec<Tap> {
+    let s = len as f32 / n as f32;
+    (0..n).map(|i| tap((i as f32 + 0.5) * s - 0.5, len)).collect()
+}
+
+/// An `nw` x `nh` image filled row by row, the rows shared out between the cores.
+fn by_rows(nw: usize, nh: usize, row: impl Fn(usize, &mut [u8]) + Sync) -> Rgb {
     let mut px = vec![0u8; nw * nh * 3];
-    let sx = p.width() as f32 / nw as f32;
-    let sy = p.height() as f32 / nh as f32;
-    for y in 0..nh {
-        for x in 0..nw {
-            let (fx, fy) = axis(x, sx, y, sy);
-            px[(y * nw + x) * 3..][..3].copy_from_slice(&bilinear(p, fx, fy));
+    #[cfg(not(target_family = "wasm"))]
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    #[cfg(target_family = "wasm")]
+    let threads = 1;
+    let per = nh.div_ceil(threads).max(1);
+    let fill = |first: usize, band: &mut [u8]| {
+        for (i, r) in band.chunks_exact_mut(nw * 3).enumerate() {
+            row(first + i, r);
         }
+    };
+    // A thread is not worth starting for less than this many pixels.
+    if threads == 1 || nw * nh < 100_000 {
+        fill(0, &mut px);
+    } else {
+        std::thread::scope(|s| {
+            for (i, band) in px.chunks_mut(per * nw * 3).enumerate() {
+                let fill = &fill;
+                s.spawn(move || fill(i * per, band));
+            }
+        });
     }
     Rgb { w: nw, h: nh, px }
 }
@@ -176,7 +247,7 @@ impl Rgb {
         if nw == self.w && nh == self.h {
             return self.clone();
         }
-        resize_from(self, nw, nh)
+        self.resize_to(nw, nh)
     }
 }
 
@@ -465,7 +536,7 @@ fn detect(det: &Graph, img: &dyn Pix, thresh: f32, box_thresh: f32, unclip: f32)
     let ratio = if iw.max(ih) > 960 { 960.0 / iw.max(ih) as f32 } else { 1.0 };
     let nh = ((ih as f32 * ratio).round() as usize / 32 * 32).max(32);
     let nw = ((iw as f32 * ratio).round() as usize / 32 * 32).max(32);
-    let small = resize_from(img, nw, nh);
+    let small = img.resize_to(nw, nh);
     let x = Tensor::f32(vec![1, 3, nh, nw], to_chw(&small.px, nw, nh));
     let out = det.run(x);
     let prob = out.as_f32();
@@ -683,6 +754,12 @@ fn detect_auto<'a>(det: &Graph, img: &'a Rgb) -> (Scaled<'a>, Vec<Box>) {
         w: (img.w as f32 * f).round() as usize,
         h: (img.h as f32 * f).round() as usize,
     };
+    // From 960 up the detector would see the same size again, only blurrier: keep its boxes.
+    if img.w.max(img.h) >= 960 {
+        let (kx, ky) = (big.w as f32 / img.w as f32, big.h as f32 / img.h as f32);
+        let boxes = boxes.iter().map(|b| Box { pts: b.pts.map(|(x, y)| (x * kx, y * ky)) }).collect();
+        return (big, boxes);
+    }
     let boxes = detect(det, &big, DET_THRESH, BOX_THRESH, UNCLIP_RATIO);
     (big, boxes)
 }

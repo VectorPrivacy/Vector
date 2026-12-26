@@ -20,6 +20,7 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
 import android.webkit.ConsoleMessage
@@ -62,6 +63,9 @@ object MiniAppHost {
     private const val REVEAL_LATEST_MS = 1500L
     private const val REDRAW_LATEST_MS = 300L
     private const val COVERED_MS = 250L
+    /** A page over all of Vector this long lets its window rest, up to date for when the page leaves. */
+    private const val REST_AFTER_MS = 1000L
+    private const val REST_BEAT_MS = 500L
     private val PLAYER_FRAMES = setOf("www.youtube-nocookie.com", "w.soundcloud.com")
 
     private val main = Handler(Looper.getMainLooper())
@@ -176,7 +180,40 @@ object MiniAppHost {
         }
     }
 
+    private var hides = false
+    private var resting = false
+
+    private val beat = object : Runnable {
+        override fun run() {
+            resting = true
+            Bridge.nativeCovered(true)
+            main.postDelayed(this, REST_BEAT_MS)
+        }
+    }
+
+    /** Looks before every draw, so whatever moves the page away has Vector drawing again. */
+    private val watch = ViewTreeObserver.OnPreDrawListener { cover(); true }
+
+    private fun cover() {
+        val p = page?.takeIf { !it.overlay && !it.parked && !it.leaving }
+        val under = activity.get()?.view
+        val now = p != null && under != null && p.frame.run {
+            visibility == View.VISIBLE && alpha == 1f && translationY == 0f && width >= under.width && height >= under.height
+        }
+        if (now == hides) return
+        hides = now
+        main.removeCallbacks(beat)
+        if (now) {
+            main.postDelayed(beat, REST_AFTER_MS)
+        } else if (resting) {
+            resting = false
+            Bridge.nativeCovered(false)
+        }
+    }
+
     fun paused(paused: Boolean) { main.post {
+        main.removeCallbacks(beat)
+        if (!paused && hides) main.postDelayed(beat, if (resting) 0 else REST_AFTER_MS)
         inline?.second?.let {
             if (paused) {
                 it.evaluateJavascript(PAUSE_INLINE, null)
@@ -509,6 +546,8 @@ object MiniAppHost {
     private fun mount(act: MainActivity, p: Page, slide: Boolean) {
         val root = act.findViewById<ViewGroup>(android.R.id.content)
         root.addView(p.frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        root.viewTreeObserver.removeOnPreDrawListener(watch)
+        root.viewTreeObserver.addOnPreDrawListener(watch)
         page = p
         back.isEnabled = true
         if (slide) {
@@ -529,6 +568,7 @@ object MiniAppHost {
         p.overlay = true
         p.drawn = false
         p.shotTaken = false
+        cover()
         p.tab?.seen()
         // Back stays ours until the overlay is drawn: nothing shown yet is there to step out of.
         nativeOverlay(p.label, true)
@@ -682,6 +722,7 @@ object MiniAppHost {
         immersive(act, false)
         p.sleep()
         p.parked = true
+        cover()
         p.frame.animate().translationY(root.height.toFloat()).setDuration(220)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction { p.frame.visibility = View.GONE }.start()
@@ -719,6 +760,7 @@ object MiniAppHost {
         if (page === p) {
             page = null
             back.isEnabled = false
+            cover()
         }
         val act = activity.get()
         if (p.host != null && act != null) immersive(act, false)
@@ -734,6 +776,7 @@ object MiniAppHost {
         val root = p.frame.parent as? ViewGroup
         val gone = Runnable {
             root?.removeView(p.frame)
+            if (page == null) root?.viewTreeObserver?.removeOnPreDrawListener(watch)
             p.web.destroy()
             nativeClosed(p.label)
         }

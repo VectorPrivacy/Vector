@@ -113,11 +113,40 @@ impl ImageFrame {
 
     /// `frame` without its alpha byte when every pixel is opaque; as it is otherwise.
     pub fn opaque_compact(frame: Frame) -> Self {
-        let (w, h) = frame.buffer().dimensions();
-        match BgrFrame::from_bgra(w, h, frame.buffer().as_raw(), frame.delay()) {
-            Some(bgr) => ImageFrame::Bgr(bgr),
-            None => ImageFrame::Bgra(frame),
+        match BgrFrame::from_frame(frame) {
+            Ok(bgr) => ImageFrame::Bgr(bgr),
+            Err(frame) => ImageFrame::Bgra(frame),
         }
+    }
+
+    /// The frame cut along `rects` (`[x0, y0, x1, y1]`, covering it without overlap), each piece
+    /// held as the frame is. The frame's own pixels are given back as the pieces fill, so the two
+    /// never stand whole side by side. The frame itself where it is held some other way.
+    pub fn into_tiles(self, rects: &[[u32; 4]]) -> Result<Vec<Self>, Self> {
+        let (width, _) = self.dimensions();
+        let delay = self.delay();
+        let sized = |r: &[u32; 4]| (r[2] - r[0], r[3] - r[1]);
+        Ok(match self {
+            ImageFrame::Bgr(f) => cut_rows(f.pixels.into_vec(), width, 3, rects)
+                .into_iter()
+                .zip(rects)
+                .map(|(pixels, r)| ImageFrame::Bgr(BgrFrame { width: sized(r).0, height: sized(r).1, delay, pixels: pixels.into() }))
+                .collect(),
+            ImageFrame::Indexed(f) => cut_rows(f.indices.into_vec(), width, 1, rects)
+                .into_iter()
+                .zip(rects)
+                .map(|(indices, r)| {
+                    ImageFrame::Indexed(IndexedFrame { width: sized(r).0, height: sized(r).1, delay, palette: f.palette.clone(), indices: indices.into() })
+                })
+                .collect(),
+            ImageFrame::Bgra(f) => cut_rows(f.into_buffer().into_raw(), width, 4, rects)
+                .into_iter()
+                .zip(rects)
+                .filter_map(|(pixels, r)| image::RgbaImage::from_raw(sized(r).0, sized(r).1, pixels))
+                .map(|buf| Self::compact(Frame::from_parts(buf, 0, 0, delay)))
+                .collect(),
+            other => return Err(other),
+        })
     }
 
     /// Width and height in pixels.
@@ -212,6 +241,31 @@ impl ImageFrame {
     }
 }
 
+/// `pixels` (rows of `width` at `size` bytes a pixel) copied out along `rects`, last row first so
+/// the source can shrink behind the copy.
+fn cut_rows(mut pixels: Vec<u8>, width: u32, size: usize, rects: &[[u32; 4]]) -> Vec<Vec<u8>> {
+    const STEP: usize = 512;
+    let line = width as usize * size;
+    // Zeroed pages take no memory until a row lands in them.
+    let mut out: Vec<Vec<u8>> =
+        rects.iter().map(|r| vec![0u8; (r[2] - r[0]) as usize * (r[3] - r[1]) as usize * size]).collect();
+    let mut end = pixels.len() / line.max(1);
+    while end > 0 {
+        let start = end.saturating_sub(STEP);
+        for (r, out) in rects.iter().zip(&mut out) {
+            let (x0, y0, y1) = (r[0] as usize * size, r[1] as usize, r[3] as usize);
+            let row = (r[2] - r[0]) as usize * size;
+            for y in start.max(y0)..end.min(y1) {
+                out[(y - y0) * row..][..row].copy_from_slice(&pixels[y * line + x0..][..row]);
+            }
+        }
+        pixels.truncate(start * line);
+        pixels.shrink_to_fit();
+        end = start;
+    }
+    out
+}
+
 /// Whether every BGRA pixel in `bgra` is opaque.
 pub fn opaque(bgra: &[u8]) -> bool {
     bgra.chunks_exact(4).all(|px| px[3] == 0xff)
@@ -290,17 +344,19 @@ pub struct BgrFrame {
 }
 
 impl BgrFrame {
-    /// `bgra` without its alpha bytes, or `None` if any pixel is not opaque.
-    pub fn from_bgra(width: u32, height: u32, bgra: &[u8], delay: Delay) -> Option<Self> {
+    /// `frame` without its alpha bytes, packed within its own buffer, or `frame` back if any
+    /// pixel is not opaque.
+    pub fn from_frame(frame: Frame) -> Result<Self, Frame> {
+        let (width, height) = frame.buffer().dimensions();
         let count = width as usize * height as usize;
-        if count == 0 || bgra.len() != count * 4 || !opaque(bgra) {
-            return None;
+        if count == 0 || frame.buffer().as_raw().len() != count * 4 || !opaque(frame.buffer().as_raw()) {
+            return Err(frame);
         }
-        let mut pixels = vec![0u8; count * 3];
-        for (out, px) in pixels.chunks_exact_mut(3).zip(bgra.chunks_exact(4)) {
-            out.copy_from_slice(&px[..3]);
-        }
-        Some(Self { width, height, delay, pixels: pixels.into() })
+        let delay = frame.delay();
+        let mut pixels = frame.into_buffer().into_raw();
+        pack_opaque(&mut pixels);
+        pixels.truncate(count * 3);
+        Ok(Self { width, height, delay, pixels: pixels.into() })
     }
 
     /// The BGRA pixels this frame was made from.
@@ -308,6 +364,25 @@ impl BgrFrame {
         let mut out = vec![0u8; self.pixels.len() / 3 * 4];
         crate::bgr_to_bgra(&self.pixels, &mut out);
         out
+    }
+}
+
+/// BGRA pixels moved down over their alpha bytes, B, G, R, from the start of the same buffer.
+fn pack_opaque(px: &mut [u8]) {
+    let count = px.len() / 4;
+    let whole = count / 4;
+    for i in 0..whole {
+        let s: [u8; 16] = px[i * 16..][..16].try_into().unwrap_or_default();
+        let w = |i: usize| u32::from_le_bytes([s[i], s[i + 1], s[i + 2], s[i + 3]]) & 0x00ff_ffff;
+        let (a, b, c, d) = (w(0), w(4), w(8), w(12));
+        let mut o = [0u8; 12];
+        o[..4].copy_from_slice(&(a | (b << 24)).to_le_bytes());
+        o[4..8].copy_from_slice(&((b >> 8) | (c << 16)).to_le_bytes());
+        o[8..].copy_from_slice(&((c >> 16) | (d << 8)).to_le_bytes());
+        px[i * 12..][..12].copy_from_slice(&o);
+    }
+    for i in whole * 4..count {
+        px.copy_within(i * 4..i * 4 + 3, i * 3);
     }
 }
 
@@ -496,6 +571,13 @@ impl RenderImage {
         *self.opaque.get_or_init(|| self.data.iter().all(ImageFrame::is_opaque))
     }
 
+    /// [`Self::is_opaque`] where the answer is at hand: no whole frame is read to find it.
+    pub(crate) fn is_known_opaque(&self) -> bool {
+        self.opaque.get().copied().unwrap_or_else(|| {
+            !self.data.iter().any(|f| matches!(f, ImageFrame::Bgra(_))) && self.is_opaque()
+        })
+    }
+
     /// Get the size of this image, in pixels.
     pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
         self.data
@@ -524,6 +606,20 @@ impl RenderImage {
     /// Get the number of frames for this image.
     pub fn frame_count(&self) -> usize {
         self.data.len()
+    }
+
+    /// A still cut along `rects`, as `ImageFrame::into_tiles` cuts it, or the image back.
+    pub fn into_tiles(mut self, rects: &[[u32; 4]]) -> Result<Vec<Self>, Self> {
+        if self.data.len() != 1 {
+            return Err(self);
+        }
+        match self.data.remove(0).into_tiles(rects) {
+            Ok(tiles) => Ok(tiles.into_iter().map(|f| Self::from_frames(SmallVec::from_iter([f]))).collect()),
+            Err(frame) => {
+                self.data.push(frame);
+                Err(self)
+            }
+        }
     }
 
     /// The frames' BGRA pixel buffers, for a producer to fill again.

@@ -52,6 +52,12 @@ mod imp {
         }};
     }
 
+    #[cfg(target_arch = "x86_64")]
+    fn avx2() -> &'static Kernel {
+        static K: std::sync::OnceLock<Kernel> = std::sync::OnceLock::new();
+        K.get_or_init(|| kernel!(""))
+    }
+
     /// The kernel this CPU runs, chosen once. `FXT_GEMM_KERNEL=scalar` (or `neon` on aarch64)
     /// forces a lesser one, for parity tests.
     fn kernel() -> Option<&'static Kernel> {
@@ -71,7 +77,19 @@ mod imp {
             }
             #[cfg(target_arch = "x86_64")]
             {
-                std::arch::is_x86_feature_detected!("avx2").then(|| kernel!(""))
+                use std::arch::is_x86_feature_detected as has;
+                if !has!("avx2") {
+                    return None;
+                }
+                // The VNNI ones are exact where AVX2's 16-bit pairs can saturate.
+                let avx512 = has!("avx512f") && has!("avx512cd") && has!("avx512dq") && has!("avx512bw") && has!("avx512vnni");
+                Some(match forced.as_deref() {
+                    Some("avx2") => kernel!(""),
+                    Some("avxvnni") if has!("avxvnni") => kernel!("_avxvnni"),
+                    _ if avx512 => kernel!("_avx512vnni"),
+                    _ if has!("avxvnni") => kernel!("_avxvnni"),
+                    _ => kernel!(""),
+                })
             }
         })
         .as_ref()
@@ -129,13 +147,15 @@ mod imp {
             assert_eq!(b_transposed.len(), n * k, "B length must be n * k");
             // SAFETY: pointer/len are consistent with (n, k); the shim only reads
             // n*k bytes and copies them into its own buffer.
-            let kern = kernel()?;
-            let handle = unsafe { (kern.prepare_b)(b_transposed.as_ptr(), n, k) };
+            let mut kern = kernel()?;
+            let mut handle = unsafe { (kern.prepare_b)(b_transposed.as_ptr(), n, k) };
+            // A width the AVX-512 kernel can't block (`k % 64`) goes to AVX2's.
+            #[cfg(target_arch = "x86_64")]
             if handle.is_null() {
-                None
-            } else {
-                Some(PreparedB { kern, handle, n, k })
+                kern = avx2();
+                handle = unsafe { (kern.prepare_b)(b_transposed.as_ptr(), n, k) };
             }
+            (!handle.is_null()).then(|| PreparedB { kern, handle, n, k })
         }
 
         /// `out[m, n] = unquant * (A[m,k] · W[k,n]) + bias[n]`, where `a` is the

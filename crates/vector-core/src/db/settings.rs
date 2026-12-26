@@ -24,6 +24,9 @@ pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
     use super::changes::{SETTINGS, key_gen};
     use rusqlite::OptionalExtension;
     use std::sync::atomic::Ordering::Relaxed;
+    if let Some(v) = soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).get(key) {
+        return Ok(Some(v.clone()));
+    }
     let copy = settings_copy();
     let (table, row) = (SETTINGS.load(Relaxed), key_gen(key));
     {
@@ -68,14 +71,89 @@ pub const SECRET_SETTINGS: &[&str] = &[
     crate::transport::prefs::KEY_I2P_CONFIG, crate::xdc_state::solo::LOCAL_KEY,
 ];
 
+/// In place, unlike `INSERT OR REPLACE`, which moves the row and so rewrites the table's end and
+/// its index too; the same value writes nothing.
+const PUT: &str = "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value";
+
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
     crate::boot_probe::note_setting_write(&key, value.len());
     let conn = super::get_write_connection_guard_static()?;
-    super::changes::writing_setting(&key, || conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-        rusqlite::params![key, value],
-    )).map_err(|e| format!("Failed to set setting: {}", e))?;
+    soon().forget(&key);
+    super::changes::writing_setting(&key, || conn.prepare_cached(PUT)?.execute(rusqlite::params![key, value]))
+        .map_err(|e| format!("Failed to set setting: {}", e))?;
+    Ok(())
+}
+
+/// Settings set by [`set_sql_setting_soon`] and not written yet.
+#[derive(Default)]
+struct Soon {
+    waiting: std::sync::Mutex<std::collections::HashMap<String, String>>,
+}
+
+struct SoonKey;
+
+fn soon() -> std::sync::Arc<Soon> {
+    super::current_session().scoped::<SoonKey, Soon>()
+}
+
+impl Soon {
+    /// Called holding the write connection: a flush takes its rows only once it has that, so a
+    /// row written meanwhile is never written over by the older value that waited.
+    fn forget(&self, key: &str) {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+    }
+}
+
+/// How long a row waits for others to be written with it.
+const SOON: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// [`set_sql_setting`] for rows that come in hundreds and that a crash may lose the last second
+/// of: read back at once, written together.
+pub fn set_sql_setting_soon(key: String, value: String) -> Result<(), String> {
+    if !crate::rt::can_spawn() {
+        return set_sql_setting(key, value);
+    }
+    let first = {
+        let soon = soon();
+        let mut waiting = soon.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        waiting.insert(key, value);
+        waiting.len() == 1
+    };
+    if first {
+        super::spawn_bound(async {
+            // Again for what was set while it wrote, or a database too busy to take it.
+            while !soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() && !super::session_stopped() {
+                crate::rt::time::sleep(SOON).await;
+                if let Err(e) = write_soon_now() {
+                    crate::log_warn!("[DB] settings that waited: {e}");
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Write the settings that wait.
+fn write_soon_now() -> Result<(), String> {
+    let soon = soon();
+    if soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        return Ok(());
+    }
+    let conn = super::get_write_connection_guard_static()?;
+    let rows = soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let tx = conn.unchecked_transaction().map_err(|e| format!("settings: {e}"))?;
+    {
+        let mut put = tx.prepare_cached(PUT).map_err(|e| format!("settings: {e}"))?;
+        for (key, value) in &rows {
+            crate::boot_probe::note_setting_write(key, value.len());
+            super::changes::writing_setting(key, || put.execute([key, value])).map_err(|e| format!("settings: {e}"))?;
+        }
+    }
+    tx.commit().map_err(|e| format!("settings: {e}"))?;
+    // Read from here until now, so no reader meets the row as it was. One set again meanwhile stays.
+    soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, v| rows.get(k) != Some(v));
     Ok(())
 }
 
@@ -85,6 +163,7 @@ pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
     crate::boot_probe::note_setting_write(&key, 8);
+    write_soon_now()?;
     let conn = super::get_write_connection_guard_static()?;
     super::changes::writing_setting(&key, || conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
@@ -98,6 +177,7 @@ pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
 /// Remove a setting by key.
 pub fn remove_setting(key: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
+    soon().forget(key);
     super::changes::writing_setting(key, || conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key]))
         .map_err(|e| format!("Failed to remove setting: {}", e))?;
     Ok(())
@@ -579,4 +659,59 @@ pub fn commit_external_signer_setup(
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::community::init_test_db;
+
+    fn row(key: &str) -> Option<(i64, String)> {
+        let conn = crate::db::get_write_connection_guard_static().unwrap();
+        conn.query_row("SELECT rowid, value FROM settings WHERE key = ?1", [key], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+    }
+
+    fn changes() -> i64 {
+        crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn a_setting_is_rewritten_in_place_and_only_when_it_changed() {
+        let (_tmp, _guard) = init_test_db();
+        set_sql_setting("probe".into(), "one".into()).unwrap();
+        let at = row("probe").unwrap().0;
+        let before = changes();
+        set_sql_setting("probe".into(), "one".into()).unwrap();
+        assert_eq!(changes(), before);
+        set_sql_setting("probe".into(), "two".into()).unwrap();
+        assert_eq!(row("probe"), Some((at, "two".into())));
+        assert_eq!(get_sql_setting("probe".into()).unwrap().as_deref(), Some("two"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn settings_that_wait_read_back_at_once_and_land_together() {
+        let (_tmp, _guard) = init_test_db();
+        for n in 0..50 {
+            set_sql_setting_soon(format!("wait:{n}"), "1".into()).unwrap();
+        }
+        assert_eq!(get_sql_setting("wait:7".into()).unwrap().as_deref(), Some("1"));
+        assert_eq!(row("wait:7"), None);
+        // What is written or removed meanwhile is newer than what waits.
+        set_sql_setting("wait:1".into(), "now".into()).unwrap();
+        remove_setting("wait:2").unwrap();
+        advance_u64_setting("wait:3".into(), 9).unwrap();
+        set_sql_setting_soon("wait:4".into(), "later".into()).unwrap();
+        crate::rt::time::sleep(SOON * 3).await;
+        let got = |n: u32| (row(&format!("wait:{n}")).map(|r| r.1), get_sql_setting(format!("wait:{n}")).unwrap());
+        let both = |v: Option<&str>| (v.map(String::from), v.map(String::from));
+        assert_eq!(got(1), both(Some("now")));
+        assert_eq!(got(2), both(None));
+        assert_eq!(got(3), both(Some("9")));
+        assert_eq!(got(4), both(Some("later")));
+        assert!((5..50).all(|n| got(n) == both(Some("1"))));
+        // The next one starts a wait of its own.
+        set_sql_setting_soon("wait:5".into(), "2".into()).unwrap();
+        crate::rt::time::sleep(SOON * 3).await;
+        assert_eq!(got(5), both(Some("2")));
+    }
 }

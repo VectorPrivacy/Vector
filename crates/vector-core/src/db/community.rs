@@ -1340,12 +1340,46 @@ fn fill_member_activity(community_id: &str, chat_ints: &[i64], placeholders: &st
     tx.commit().map_err(|e| e.to_string())
 }
 
-/// The authors with a post that is no sign of membership, one indexed read per kind of sign.
-/// Binds the Channel rows once per sign.
+/// The authors with a post that is no sign of membership and their newest such post, one indexed
+/// read per kind of sign. Binds the Channel rows once per sign.
 fn flagged_sql(placeholders: &str, strict: bool) -> String {
     let sys = crate::stored_event::event_kind::APPLICATION_SPECIFIC;
-    let read = |sign: &str| format!("SELECT npub FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub IS NOT NULL AND {sign}");
-    if strict { format!("{} UNION {}", read(HELD_POST), read(WRITER_POST)) } else { format!("SELECT DISTINCT npub FROM ({})", read(HELD_POST)) }
+    let read = |sign: &str| format!("SELECT npub, MAX(created_at) AS at FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} AND npub IS NOT NULL AND {sign} GROUP BY npub");
+    if strict { format!("SELECT npub, MAX(at) FROM ({} UNION ALL {}) GROUP BY npub", read(HELD_POST), read(WRITER_POST)) } else { read(HELD_POST) }
+}
+
+/// Up to so many authors times Channels, [`newest_sign_sql`] beats [`newest_sign_scan_sql`]: a raid
+/// leaves hundreds of authors with nothing but held posts.
+const NEWEST_SIGN_SEEKS: usize = if cfg!(test) { 4 } else { 4000 };
+
+fn no_sign(strict: bool) -> String {
+    if strict { format!("({HELD_POST} OR {WRITER_POST})") } else { HELD_POST.to_string() }
+}
+
+/// [`newest_sign_sql`] by walking every post: binds the Channel rows, then the authors.
+fn newest_sign_scan_sql(placeholders: &str, strict: bool) -> String {
+    let (sys, excluded) = (crate::stored_event::event_kind::APPLICATION_SPECIFIC, no_sign(strict));
+    format!(
+        "SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
+         AND npub IN (SELECT value FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
+    )
+}
+
+/// For the authors named in ?1 (JSON), each one's newest post that is a sign of membership in the
+/// chats of ?2 (JSON): one seek per Channel, kind and author, not a walk of every post.
+fn newest_sign_sql(strict: bool) -> String {
+    let (sys, excluded) = (crate::stored_event::event_kind::APPLICATION_SPECIFIC, no_sign(strict));
+    format!(
+        "WITH RECURSIVE kinds(chat, kind) AS (
+            SELECT value, (SELECT MIN(kind) FROM events WHERE chat_id = value) FROM json_each(?2)
+            UNION ALL
+            SELECT chat, (SELECT MIN(e.kind) FROM events e WHERE e.chat_id = kinds.chat AND e.kind > kinds.kind) FROM kinds WHERE kinds.kind IS NOT NULL)
+         SELECT a.value, MAX((
+            SELECT created_at FROM events INDEXED BY idx_events_chat_kind_npub
+            WHERE chat_id = k.chat AND kind = k.kind AND npub = a.value AND NOT {excluded}
+            ORDER BY created_at DESC LIMIT 1))
+         FROM kinds k CROSS JOIN json_each(?1) a WHERE k.kind IS NOT NULL AND k.kind != {sys} GROUP BY a.value"
+    )
 }
 
 /// A post its Channel's rules held, and a post at a writer address: each the predicate of a
@@ -1369,21 +1403,22 @@ fn presence_kind(tags_json: &str) -> Option<bool> {
 /// moves (any post, presence line or flag in its channels, or a channel added or dropped).
 fn observed_activity(community_id: &str, strict: bool) -> Result<std::sync::Arc<Observed>, String> {
     let generation = activity_generation(community_id)?;
-    let copies = super::current_session().scoped::<ObservedKey, std::sync::Mutex<std::collections::HashMap<(String, bool), (i64, std::sync::Arc<Observed>)>>>();
+    let copies = super::current_session().scoped::<ObservedKey, ObservedCopies>();
     if let Some((at, kept)) = copies.lock().unwrap_or_else(|e| e.into_inner()).get(&(community_id.to_string(), strict)) {
         if *at == generation {
             return Ok(kept.clone());
         }
     }
-    let read = match stored_observed(community_id, strict, generation) {
-        Some(kept) => std::sync::Arc::new(kept),
-        None => {
-            let read = read_observed_activity(community_id, strict)?;
-            store_observed(community_id, strict, generation, &read);
-            std::sync::Arc::new(read)
-        }
-    };
+    let stored = stored_observed(community_id, strict, generation);
+    let folded = stored.is_none();
+    let read = std::sync::Arc::new(match stored {
+        Some(kept) => kept,
+        None => read_observed_activity(community_id, strict)?,
+    });
     copies.lock().unwrap_or_else(|e| e.into_inner()).insert((community_id.to_string(), strict), (generation, read.clone()));
+    if folded {
+        store_observed_once_still(community_id, strict);
+    }
     Ok(read)
 }
 
@@ -1399,19 +1434,42 @@ fn stored_observed(community_id: &str, strict: bool, generation: i64) -> Option<
     observed_from_bytes(&data)
 }
 
-/// Folds while a sync moves the Community come every few seconds: only the first of a stretch
-/// is stored, since a later login reads it back only if nothing moved after it.
-fn store_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) {
-    struct StoredAt;
-    type Stored = std::sync::Mutex<std::collections::HashMap<(String, bool), web_time::Instant>>;
-    let stored = super::current_session().scoped::<StoredAt, Stored>();
-    let key = (community_id.to_string(), strict);
-    if stored.lock().unwrap_or_else(|e| e.into_inner()).get(&key).is_some_and(|at| at.elapsed() < std::time::Duration::from_secs(60)) {
+struct ObservedKey;
+type ObservedCopies = std::sync::Mutex<std::collections::HashMap<(String, bool), (i64, std::sync::Arc<Observed>)>>;
+
+/// How long a Community must stand still before its fold is stored.
+const OBSERVED_STILL: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Store the fold once the Community stands still: a later login reads it back only if nothing
+/// moved after it, so one stored in the middle of a conversation is written for nothing.
+fn store_observed_once_still(community_id: &str, strict: bool) {
+    struct Waiting;
+    type Keys = std::sync::Mutex<std::collections::HashSet<(String, bool)>>;
+    if !crate::rt::can_spawn() {
         return;
     }
-    if write_observed(community_id, strict, generation, observed) {
-        stored.lock().unwrap_or_else(|e| e.into_inner()).insert(key, web_time::Instant::now());
+    let key = (community_id.to_string(), strict);
+    let waiting = super::current_session().scoped::<Waiting, Keys>();
+    if !waiting.lock().unwrap_or_else(|e| e.into_inner()).insert(key.clone()) {
+        return;
     }
+    super::spawn_bound(async move {
+        let kept = || super::current_session().scoped::<ObservedKey, ObservedCopies>().lock().unwrap_or_else(|e| e.into_inner()).get(&key).cloned();
+        let mut last = kept().map(|(generation, _)| generation);
+        while !super::session_stopped() {
+            crate::rt::time::sleep(OBSERVED_STILL).await;
+            let Some((generation, fold)) = kept() else { break };
+            if last.replace(generation) == Some(generation) {
+                // Moved with nobody asking for the fold since: the next to ask starts this again.
+                waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+                if activity_generation(&key.0).is_ok_and(|now| now == generation) {
+                    write_observed(&key.0, key.1, generation, &fold);
+                }
+                return;
+            }
+        }
+        waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(&key);
+    });
 }
 
 fn write_observed(community_id: &str, strict: bool, generation: i64, observed: &Observed) -> bool {
@@ -1500,8 +1558,6 @@ fn observed_from_bytes(bytes: &[u8]) -> Option<Observed> {
     b.is_empty().then(|| { let [a, l] = maps; (a, l) })
 }
 
-struct ObservedKey;
-
 /// (newest activity, newest leave) by author.
 type Observed = (std::collections::HashMap<String, u64>, std::collections::HashMap<String, u64>);
 
@@ -1562,28 +1618,35 @@ fn read_observed_activity(community_id: &str, strict: bool) -> Result<Observed, 
     // A post its Channel's rules held, kept marked on a manager's device, is no sign of membership;
     // for the writer rules, neither is one at a writer address.
     {
-        let excluded = if strict { format!("({HELD_POST} OR {WRITER_POST})") } else { HELD_POST.to_string() };
         let mut stmt = conn.prepare(&flagged_sql(&placeholders, strict)).map_err(|e| e.to_string())?;
         let binds = chat_ints.iter().chain(chat_ints.iter().filter(|_| strict));
-        let flagged: Vec<String> = stmt.query_map(rusqlite::params_from_iter(binds), |r| r.get(0)).map_err(|e| e.to_string())?.flatten().collect();
+        let flagged: Vec<(String, u64)> = stmt
+            .query_map(rusqlite::params_from_iter(binds), |r| Ok((r.get(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
+            .map_err(|e| e.to_string())?
+            .collect::<Result<_, _>>()
+            .map_err(|e| e.to_string())?;
         drop(stmt);
-        if !flagged.is_empty() {
-            // Every flagged author's newest post that is a sign, in one read rather than one each.
-            let sql = format!(
-                "SELECT npub, MAX(created_at) FROM events WHERE chat_id IN ({placeholders}) AND kind != {sys} \
-                 AND npub IN (SELECT value FROM json_each(?)) AND NOT {excluded} GROUP BY npub"
-            );
-            let mut args: Vec<rusqlite::types::Value> = chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)).collect();
-            args.push(serde_json::to_string(&flagged).map_err(|e| e.to_string())?.into());
+        // An author heard from after their last such post is already placed by that newer one.
+        let unplaced: Vec<String> = flagged.into_iter().filter(|(npub, at)| active.get(npub).is_none_or(|last| last <= at)).map(|(npub, _)| npub).collect();
+        if !unplaced.is_empty() {
+            let json = |e: serde_json::Error| e.to_string();
+            let names = serde_json::to_string(&unplaced).map_err(json)?;
+            let (sql, args) = if unplaced.len() * chat_ints.len() <= NEWEST_SIGN_SEEKS {
+                (newest_sign_sql(strict), vec![names.into(), serde_json::to_string(&chat_ints).map_err(json)?.into()])
+            } else {
+                let mut args: Vec<rusqlite::types::Value> = chat_ints.iter().map(|i| rusqlite::types::Value::Integer(*i)).collect();
+                args.push(names.into());
+                (newest_sign_scan_sql(&placeholders, strict), args)
+            };
             let mut stmt = conn.prepare(&sql).map_err(|e| e.to_string())?;
-            let newest: HashMap<String, u64> = stmt
-                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?.max(0) as u64)))
+            let newest: HashMap<String, Option<u64>> = stmt
+                .query_map(rusqlite::params_from_iter(args), |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<i64>>(1)?.map(|at| at.max(0) as u64))))
                 .map_err(|e| e.to_string())?
                 .collect::<Result<_, _>>()
                 .map_err(|e| e.to_string())?;
-            for npub in flagged {
-                match newest.get(&npub) {
-                    Some(at) => active.insert(npub, *at),
+            for npub in unplaced {
+                match newest.get(&npub).copied().flatten() {
+                    Some(at) => active.insert(npub, at),
                     None => active.remove(&npub),
                 };
             }
@@ -2691,6 +2754,16 @@ pub fn get_all_edition_heads_epoched(community_id: &str) -> Result<std::collecti
 
 /// A Community's current banlist (hex pubkeys). Empty for an unknown community or empty list.
 pub fn get_community_banlist(community_id: &str) -> Result<Vec<String>, String> {
+    struct Listed;
+    // Read thousands of times a login, each a decrypt per ban.
+    let copy = super::current_session().scoped::<Listed, super::changes::Copy<String, (std::sync::Arc<[String]>, bool)>>();
+    copy.get_if(&super::changes::BANS, community_id.to_string(), || read_community_banlist(community_id).map(|(list, whole)| (list.into(), whole)), |(_, whole)| *whole)
+        .map(|(list, _)| list.to_vec())
+}
+
+/// The banlist, and whether all of it was read: not when a row failed, or stayed sealed for want
+/// of the account's key.
+fn read_community_banlist(community_id: &str) -> Result<(Vec<String>, bool), String> {
     // A ticket, because the first read may adopt the legacy blob, which seals.
     let _seal = crate::crypto::gate::sealing();
     let conn = super::get_db_connection_guard_static()?;
@@ -2701,14 +2774,16 @@ pub fn get_community_banlist(community_id: &str) -> Result<Vec<String>, String> 
         .query_map(params![community_id], |r| r.get::<_, String>(0))
         .map_err(|e| format!("get banlist: {e}"))?;
     // Back to hex for the protocol; the table holds the sealed bech32.
+    let mut whole = true;
     let mut out: Vec<String> = crate::crypto::open_batch(|at_rest| {
-        rows.flatten()
+        rows.filter_map(|r| r.inspect_err(|_| whole = false).ok())
             .map(|b| at_rest.open_or_keep(b))
             .map(|b| PublicKey::parse(&b).map(|pk| pk.to_hex()).unwrap_or(b))
             .collect()
     });
-    if !out.is_empty() {
-        return Ok(out);
+    whole &= out.iter().all(|h| crate::simd::hex::hex_to_bytes_32_checked(h).is_some());
+    if !out.is_empty() || !whole {
+        return Ok((out, whole));
     }
     // Empty may mean "nobody is banned" or "this row predates migration 90". The
     // legacy blob is encrypted, so the migration itself could not read it — the key
@@ -2724,11 +2799,11 @@ pub fn get_community_banlist(community_id: &str) -> Result<Vec<String>, String> 
         .optional()
         .map_err(|e| format!("read legacy banlist: {e}"))?
         .flatten();
-    let Some(blob) = legacy else { return Ok(out) };
+    let Some(blob) = legacy else { return Ok((out, true)) };
     let decoded = dec_txt(&blob);
-    let Ok(list) = serde_json::from_str::<Vec<String>>(&decoded) else { return Ok(out) };
+    let Ok(list) = serde_json::from_str::<Vec<String>>(&decoded) else { return Ok((out, false)) };
     if list.is_empty() {
-        return Ok(out);
+        return Ok((out, true));
     }
     let tx = conn.unchecked_transaction().map_err(|e| format!("adopt tx: {e}"))?;
     {
@@ -2757,7 +2832,7 @@ pub fn get_community_banlist(community_id: &str) -> Result<Vec<String>, String> 
     tx.commit().map_err(|e| format!("commit adopt: {e}"))?;
     crate::log_info!("[Banlist] adopted {} legacy ban(s) into community_bans", list.len());
     out = list;
-    Ok(out)
+    Ok((out, whole))
 }
 
 /// Replace a Community's cached invite-link registry (active link locators, hex), folded from the
@@ -4172,6 +4247,20 @@ mod tests {
         assert_eq!(control_wrap_counts(&cid, &view).unwrap().0, 1);
         store_control_wraps(&cid, &view, 0, 100, &[([2u8; 32], 60, Some(vec![4, 5]))]).unwrap();
         assert_eq!(control_wrap_counts(&cid, &view).unwrap(), (2, 0, 5), "counts after another wrap");
+        // Another Community's wraps leave this one's copies alone; its own drop them.
+        let view = [6u8; 32];
+        store_control_wraps(&cid, &view, 1, 5, &[([7; 32], 5, None)]).unwrap();
+        assert_eq!((control_wrap_ids(&cid, &view).unwrap().len(), control_wrap_counts(&cid, &view).unwrap()), (1, (0, 1, 0)));
+        store_control_wraps(&"9".repeat(64), &view, 1, 6, &[([8; 32], 5, None)]).unwrap();
+        let (_, runs) = crate::boot_probe::counting_statements(|| {
+            assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 1);
+            assert_eq!(control_wrap_counts(&cid, &view).unwrap().1, 1);
+        });
+        assert_eq!(runs, 0, "another Community's wraps keep this one's copies");
+        store_control_wraps(&cid, &view, 1, 7, &[([9; 32], 6, None)]).unwrap();
+        assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 2);
+        drop_control_wrap(&cid, &view, &[9; 32]).unwrap();
+        assert_eq!(control_wrap_ids(&cid, &view).unwrap().len(), 1, "a dropped Control wrap");
 
         assert_eq!(held_epoch_key(&cid, "scope", 1).unwrap(), None);
         store_epoch_key(&cid, "scope", 1, &[7u8; 32]).unwrap();
@@ -4282,7 +4371,7 @@ mod tests {
 
     /// The fold is stored against the Community's activity count, read back while it holds, and
     /// not once the Community moves.
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_stored_fold_is_read_back_until_the_community_moves() {
         let (_tmp, _guard) = init_test_db();
         let (_c, cid, general) = saved_v2("Stored");
@@ -4293,6 +4382,8 @@ mod tests {
         crate::db::events::save_message(&general, &post("s1", 100)).await.unwrap();
         let generation = activity_generation(&cid).unwrap();
         let folded = observed_activity(&cid, false).unwrap();
+        assert_eq!(stored_observed(&cid, false, generation), None, "not while it may still move");
+        crate::rt::time::sleep(OBSERVED_STILL * 2).await;
         assert_eq!(stored_observed(&cid, false, generation).as_ref(), Some(&*folded), "stored as folded");
         crate::db::events::save_message(&general, &post("s2", 200)).await.unwrap();
         let moved = activity_generation(&cid).unwrap();
@@ -4778,6 +4869,48 @@ mod tests {
         assert_eq!(row("e3"), None);
     }
 
+    /// The newest sign of each author, against every row weighed one by one, over random histories.
+    #[tokio::test]
+    async fn who_was_last_active_matches_every_post_weighed_by_hand() {
+        use rand::Rng;
+        let (_tmp, _guard) = init_test_db();
+        let (_c, cid, general) = saved_v2("Random");
+        let seed = crate::types::Message { id: "seed".into(), content: "x".into(), at: 1000, npub: Some("npub1a0".into()), ..Default::default() };
+        crate::db::events::save_message(&general, &seed).await.unwrap();
+        let chat: i64 = crate::db::id_cache::get_chat_id_by_identifier(&general).unwrap();
+        let mut rng = rand::thread_rng();
+        for round in 0..60 {
+            {
+                let w = crate::db::get_write_connection_guard_static().unwrap();
+                w.execute("DELETE FROM events", []).unwrap();
+                for i in 0..rng.gen_range(0..60) {
+                    let tags = ["[]", r#"[["unauthorized"]]"#, r#"[["writer"]]"#, r#"[["writer"],["unauthorized"]]"#][rng.gen_range(0..4)];
+                    let npub: Option<String> = (rng.gen_range(0..12) > 0).then(|| format!("npub1a{}", rng.gen_range(0..8)));
+                    w.execute(
+                        "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, mine, pending, failed, npub) VALUES (?1, ?2, ?3, 'x', ?4, ?5, 0, 0, 0, 0, ?6)",
+                        params![format!("{round}-{i}"), [7, 9, 14, 15, 30078][rng.gen_range(0..5)], chat, tags, rng.gen_range(1..30i64), npub],
+                    )
+                    .unwrap();
+                }
+            }
+            for strict in [false, true] {
+                let mut by_hand: std::collections::HashMap<String, u64> = Default::default();
+                let conn = crate::db::get_db_connection_guard_static().unwrap();
+                let mut all = conn.prepare("SELECT npub, created_at, tags FROM events WHERE kind != 30078 AND npub IS NOT NULL").unwrap();
+                let rows = all.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64, r.get::<_, String>(2)?))).unwrap();
+                for (npub, at, tags) in rows.map(Result::unwrap) {
+                    if !tags.contains("unauthorized") && !(strict && tags.contains("writer")) {
+                        let last = by_hand.entry(npub).or_default();
+                        *last = at.max(*last);
+                    }
+                }
+                drop(all);
+                drop(conn);
+                assert_eq!(read_observed_activity(&cid, strict).unwrap().0, by_hand, "round {round}, strict {strict}");
+            }
+        }
+    }
+
     #[test]
     fn a_member_list_reads_posts_through_indexes_not_a_scan() {
         let (_tmp, _guard) = init_test_db();
@@ -4791,6 +4924,8 @@ mod tests {
         assert!(held.contains("USING INDEX idx_events_unauthorized ") && !held.contains("writer"), "{held}");
         let strict = plan(&flagged_sql("?, ?", true));
         assert!(strict.contains("USING INDEX idx_events_unauthorized ") && strict.contains("USING INDEX idx_events_writer_post "), "{strict}");
+        let newest = plan(&newest_sign_sql(true));
+        assert!(newest.contains("USING INDEX idx_events_chat_kind_npub (chat_id=? AND kind=? AND npub=?)") && !newest.contains("SCAN events"), "{newest}");
         let activity = plan(&activity_sql("?, ?"));
         assert!(activity.contains("idx_events_chat_kind_npub") && !activity.contains("TEMP B-TREE"), "{activity}");
     }
@@ -7033,10 +7168,11 @@ struct ControlWrapIdsKey;
 type ControlWrapIdsCopy = super::changes::Copy<(String, [u8; 32]), Vec<([u8; 32], u64)>>;
 
 /// Every wrap id held for `view`, the refused ones too, each with its timestamp; read once
-/// a session until a Control wrap is stored.
+/// a session until the Community's Control wraps change.
 pub fn control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
     let copy = super::current_session().scoped::<ControlWrapIdsKey, ControlWrapIdsCopy>();
-    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_ids(community_id, view))
+    let wraps = super::changes::control_wraps_of(community_id);
+    copy.get_until(&super::changes::CONTROL_WRAPS, || super::changes::key_gen(&wraps), (community_id.to_string(), *view), || read_control_wrap_ids(community_id, view))
 }
 
 fn read_control_wrap_ids(community_id: &str, view: &[u8; 32]) -> Result<Vec<([u8; 32], u64)>, String> {
@@ -7081,8 +7217,7 @@ pub fn store_control_wraps(community_id: &str, view: &[u8; 32], rules: u32, now_
         crate::crypto::seal_batch(|sealer| -> Result<(), String> {
             for (id, at, body) in rows {
                 let sealed = body.as_deref().map(|b| sealer.seal_blob(b)).transpose()?;
-                stored += stmt
-                    .execute(params![community_id, &view[..], &id[..], *at as i64, sealed, rules, now_secs as i64])
+                stored += super::changes::writing_control_wraps(community_id, || stmt.execute(params![community_id, &view[..], &id[..], *at as i64, sealed, rules, now_secs as i64]))
                     .map_err(|e| format!("store control wraps: {e}"))?;
             }
             Ok(())
@@ -7137,7 +7272,8 @@ pub fn control_wrap_bodies(community_id: &str, view: &[u8; 32], ids: &[[u8; 32]]
 /// What `view` holds: bodies, refusals, and the bodies' bytes as stored.
 pub fn control_wrap_counts(community_id: &str, view: &[u8; 32]) -> Result<(usize, usize, usize), String> {
     let copy = super::current_session().scoped::<ControlWrapCountsKey, ControlWrapCountsCopy>();
-    copy.get(&super::changes::CONTROL_WRAPS, (community_id.to_string(), *view), || read_control_wrap_counts(community_id, view))
+    let wraps = super::changes::control_wraps_of(community_id);
+    copy.get_until(&super::changes::CONTROL_WRAPS, || super::changes::key_gen(&wraps), (community_id.to_string(), *view), || read_control_wrap_counts(community_id, view))
 }
 
 struct ControlWrapCountsKey;

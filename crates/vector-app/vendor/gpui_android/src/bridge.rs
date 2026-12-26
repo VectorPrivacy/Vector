@@ -22,6 +22,8 @@ pub(crate) enum Event {
     Key { down: bool, key_code: i32, unicode: u32, base: u32, meta: i32, repeat: i32 },
     Lifecycle(i32),
     Focus(bool),
+    /// Another view hides the whole window, told again on every beat; or no longer does.
+    Covered(bool),
     Back,
     TrimMemory(i32),
     OpenUrl(String),
@@ -289,6 +291,15 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeFocus<'l>(
     focused: jboolean,
 ) {
     push(Event::Focus(focused != 0));
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeCovered<'l>(
+    _env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    covered: jboolean,
+) {
+    push(Event::Covered(covered != 0));
 }
 
 #[unsafe(no_mangle)]

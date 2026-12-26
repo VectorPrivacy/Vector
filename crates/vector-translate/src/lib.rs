@@ -707,6 +707,32 @@ enum Step {
     Hy(String, String),
 }
 
+/// A translation routed to Firefox's models, waiting to run.
+struct Turn {
+    text: String,
+    from: String,
+    route: Vec<&'static Direction>,
+    hy_can: bool,
+}
+
+struct Ready {
+    turn: Turn,
+    writer: Writer,
+    to: String,
+    /// Taken by whichever thread has the answer.
+    reply: std::sync::Mutex<Option<Reply>>,
+}
+
+enum Routed {
+    Now(Step),
+    Firefox(Turn),
+}
+
+/// `work`, its panic made an error: one bad message doesn't take the worker with it.
+fn caught<T>(work: impl FnOnce() -> T) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).map_err(|_| "the translation engine stopped".into())
+}
+
 struct Loaded {
     id: String,
     engine: fxtranslate::engine::Engine,
@@ -791,8 +817,12 @@ fn recv_timeout(rx: &mpsc::Receiver<Job>, wait: Duration) -> Result<Job, mpsc::R
 
 impl Worker {
     fn run(mut self, rx: mpsc::Receiver<Job>) {
+        // What arrived while a batch was being gathered, taken before anything newer.
+        let mut held = std::collections::VecDeque::new();
         loop {
-            let job = if self.lid.is_none() && self.loaded.is_empty() {
+            let job = if let Some(j) = held.pop_front() {
+                j
+            } else if self.lid.is_none() && self.loaded.is_empty() {
                 match rx.recv() {
                     Ok(j) => j,
                     Err(_) => return,
@@ -810,13 +840,20 @@ impl Worker {
                 }
             };
             match job {
-                Job::Translate { text, writer, asked, from, to, reply, engines } => {
-                    let out = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.translate(&text, &writer, asked, from, &to, engines)))
-                        .unwrap_or_else(|_| Step::Now(Outcome::Failed("the translation engine stopped".into())));
-                    match out {
-                        Step::Now(o) => reply(o),
-                        Step::Hy(from, text) => self.hy_job(text, writer, from, to, reply),
+                job @ Job::Translate { .. } => {
+                    // Messages already waiting are translated together, one to a core.
+                    let mut batch = vec![job];
+                    while batch.len() < cores() {
+                        match held.pop_front().or_else(|| rx.try_recv().ok()) {
+                            Some(j @ Job::Translate { .. }) => batch.push(j),
+                            Some(other) => {
+                                held.push_front(other);
+                                break;
+                            }
+                            None => break,
+                        }
                     }
+                    self.translate_all(batch);
                 }
                 Job::Detect { text, writer, reply } => {
                     let hy = self.hy_on();
@@ -892,7 +929,76 @@ impl Worker {
         reply(Outcome::Failed("Hy is not in this build".into()));
     }
 
-    fn translate(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, engines: Engines) -> Step {
+    fn translate_all(&mut self, batch: Vec<Job>) {
+        let mut ready: Vec<Ready> = Vec::new();
+        for job in batch {
+            let Job::Translate { text, writer, asked, from, to, reply, engines } = job else { continue };
+            let routed = caught(|| self.route(&text, &writer, asked, from, &to, engines));
+            let turn = match routed {
+                Ok(Routed::Firefox(turn)) => turn,
+                Ok(Routed::Now(step)) => {
+                    self.deliver(step, writer, to, reply);
+                    continue;
+                }
+                Err(e) => {
+                    reply(Outcome::Failed(e));
+                    continue;
+                }
+            };
+            // Only as many models at once as stay loaded.
+            let mut wanted: Vec<String> = ready.iter().flat_map(|r| &r.turn.route).chain(&turn.route).map(|d| d.id()).collect();
+            wanted.sort_unstable();
+            wanted.dedup();
+            if wanted.len() > self.cap {
+                self.run_ready(&mut ready);
+            }
+            match turn.route.iter().try_for_each(|d| self.engine(d).map(drop)) {
+                Ok(()) => ready.push(Ready { turn, writer, to, reply: Some(reply).into() }),
+                Err(e) => {
+                    let step = self.settle(turn, &to, Err(e));
+                    self.deliver(step, writer, to, reply);
+                }
+            }
+        }
+        self.run_ready(&mut ready);
+    }
+
+    fn run_ready(&mut self, ready: &mut Vec<Ready>) {
+        let turns: Vec<(&Ready, Vec<(&fxtranslate::engine::Engine, &'static str)>)> = ready
+            .iter()
+            .map(|r| (r, r.turn.route.iter().filter_map(|d| self.loaded_engine(d).map(|e| (e, d.to))).collect()))
+            .collect();
+        let outs = side_by_side(&turns, |(ready, engines)| {
+            let Turn { text, from, .. } = &ready.turn;
+            let out = caught(|| engines.iter().fold(text.clone(), |text, (engine, to)| translate_marked(engine, &text, to)));
+            match out {
+                // A good answer goes out at once, the rest of the batch still running.
+                Ok(out) if !failed_output(text, &out, &ready.to) => {
+                    if let Some(reply) = ready.reply.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                        reply(Outcome::Done { text: out, from: from.clone(), engine: Engine::Firefox });
+                    }
+                    None
+                }
+                out => Some(out),
+            }
+        });
+        drop(turns);
+        for (r, out) in ready.drain(..).zip(outs) {
+            let (Some(out), Some(reply)) = (out, r.reply.into_inner().unwrap_or_else(|e| e.into_inner())) else { continue };
+            let step = caught(|| self.settle(r.turn, &r.to, out)).unwrap_or_else(|e| Step::Now(Outcome::Failed(e)));
+            self.deliver(step, r.writer, r.to, reply);
+        }
+    }
+
+    fn deliver(&self, step: Step, writer: Writer, to: String, reply: Reply) {
+        match step {
+            Step::Now(o) => reply(o),
+            Step::Hy(from, text) => self.hy_job(text, writer, from, to, reply),
+        }
+    }
+
+    /// Everything about a translation up to running its models.
+    fn route(&mut self, text: &str, writer: &Writer, asked: bool, from: Option<String>, to: &str, engines: Engines) -> Routed {
         let hy = self.hy_on() && engines == Engines::Either;
         let prefer_hy = self.prefer_hy.load(Ordering::Relaxed);
         let mut sure = true;
@@ -900,30 +1006,30 @@ impl Worker {
             Some(f) => f,
             None => {
                 if !self.store.has_lid() {
-                    return Step::Now(Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } });
+                    return Routed::Now(Step::Now(Outcome::Missing { from: None, need: Need { lid: true, directions: vec![] } }));
                 }
                 if !asked
                     && let Ok(at) = self.writer(writer)
                     && readers_own(self.lid.as_ref().unwrap(), text, to, self.priors[at].1.as_deref())
                 {
-                    return Step::Now(Outcome::Same(to.to_string()));
+                    return Routed::Now(Step::Now(Outcome::Same(to.to_string())));
                 }
                 match self.detect(text, writer, asked.then_some(to), hy) {
                     Ok(Detected::Lang(lang, p)) => {
                         if p < SURE && matches!(plan(&self.store, &lang, to, self.phone, hy, prefer_hy), Plan::Missing(_)) {
-                            return Step::Now(Outcome::Unknown);
+                            return Routed::Now(Step::Now(Outcome::Unknown));
                         }
                         sure = p >= SURE;
                         lang
                     }
-                    Ok(Detected::Unknown) => return Step::Now(Outcome::Unknown),
-                    Ok(Detected::Unsupported(lang)) => return Step::Now(Outcome::Unsupported(lang)),
-                    Err(e) => return Step::Now(Outcome::Failed(e)),
+                    Ok(Detected::Unknown) => return Routed::Now(Step::Now(Outcome::Unknown)),
+                    Ok(Detected::Unsupported(lang)) => return Routed::Now(Step::Now(Outcome::Unsupported(lang))),
+                    Err(e) => return Routed::Now(Step::Now(Outcome::Failed(e))),
                 }
             }
         };
         if from == to {
-            return Step::Now(Outcome::Same(from));
+            return Routed::Now(Step::Now(Outcome::Same(from)));
         }
         // Shorthand is another language's word, or none: written out only when the language is
         // certain, or the written-out line reads as that language for certain.
@@ -939,14 +1045,22 @@ impl Worker {
         let hy_can = hy && hy_reads(&from) && hy_reads(to);
         let route = match plan(&self.store, &from, to, self.phone, hy, prefer_hy) {
             Plan::Firefox(r) => r,
-            Plan::Hy => return hy_step(from),
-            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::FirefoxHere => return Step::Now(Outcome::NoRoom),
+            Plan::Hy => return Routed::Now(hy_step(from)),
+            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::FirefoxHere => return Routed::Now(Step::Now(Outcome::NoRoom)),
             // Hy was asked and gave nothing: a download is no answer to that.
-            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::AfterHy => return Step::Now(Outcome::NoTranslation(from)),
-            Plan::Missing(missing) => return Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } }),
-            Plan::Unsupported(l) => return Step::Now(Outcome::Unsupported(l)),
+            Plan::Missing(_) | Plan::Unsupported(_) if engines == Engines::AfterHy => return Routed::Now(Step::Now(Outcome::NoTranslation(from))),
+            Plan::Missing(missing) => return Routed::Now(Step::Now(Outcome::Missing { from: Some(from), need: Need { lid: false, directions: missing } })),
+            Plan::Unsupported(l) => return Routed::Now(Step::Now(Outcome::Unsupported(l))),
         };
-        let out = match self.run_route(&route, text) {
+        Routed::Firefox(Turn { text: text.to_string(), from, route, hy_can })
+    }
+
+    /// What a route's models made of a turn: that, or whatever else can be tried.
+    fn settle(&mut self, turn: Turn, to: &str, out: Result<String, String>) -> Step {
+        let Turn { text, from, hy_can, .. } = turn;
+        let text = text.as_str();
+        let hy_step = |from: String| Step::Hy(from, text.to_string());
+        let out = match out {
             Ok(out) => out,
             Err(_) if hy_can => return hy_step(from),
             Err(e) => return Step::Now(Outcome::Failed(e)),
@@ -979,6 +1093,11 @@ impl Worker {
             out = translate_marked(self.engine(d)?, &out, d.to);
         }
         Ok(out)
+    }
+
+    fn loaded_engine(&self, d: &Direction) -> Option<&fxtranslate::engine::Engine> {
+        let id = d.id();
+        self.loaded.iter().find(|l| l.id == id).map(|l| &l.engine)
     }
 
     fn engine(&mut self, d: &'static Direction) -> Result<&fxtranslate::engine::Engine, String> {
@@ -1048,20 +1167,61 @@ fn translate_prose(engine: &fxtranslate::engine::Engine, s: &str) -> String {
             _ => units.push(u),
         }
     }
-    let outs: Vec<String> = units
-        .iter()
-        .map(|u| {
-            let src = squeeze(u.of(s));
-            let src = src.as_ref();
-            let out = if engine.src_ids(src).len() > fxtranslate::segment::CONTEXT_WINDOW {
-                engine.translate_long(src)
-            } else {
-                best_cased(engine, src)
-            };
-            capitalise_like(src, drop_repeats(src, &without_emoji(&out)))
-        })
-        .collect();
+    let outs = side_by_side(&units, |u| {
+        let src = squeeze(u.of(s));
+        let src = src.as_ref();
+        let out = if engine.src_ids(src).len() > fxtranslate::segment::CONTEXT_WINDOW {
+            engine.translate_long(src)
+        } else {
+            best_cased(engine, src)
+        };
+        capitalise_like(src, drop_repeats(src, &without_emoji(&out)))
+    });
     fxtranslate::segment::reassemble(s, &units, &outs)
+}
+
+/// Cores to translate on.
+fn cores() -> usize {
+    static CORES: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *CORES.get_or_init(|| if cfg!(target_family = "wasm") { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get()) })
+}
+
+thread_local! {
+    /// Set on a thread that already has its core to itself: nothing under it fans out again.
+    static FANNED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// `make` over each of `items`, in order, on as many threads as there are cores for.
+fn side_by_side<T: Sync, R: Send>(items: &[T], make: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let threads = cores().min(items.len());
+        if threads > 1 && !FANNED.get() {
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            // With a thread to every core, each is left to its own work.
+            let full = threads == cores();
+            let work = || {
+                let was = FANNED.replace(full);
+                let mut done = Vec::new();
+                while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    done.push((std::ptr::from_ref(item).addr(), make(item)));
+                }
+                FANNED.set(was);
+                done
+            };
+            let mut done = std::thread::scope(|s| {
+                let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+                let mut done = work();
+                for other in others {
+                    done.extend(other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+                }
+                done
+            });
+            done.sort_unstable_by_key(|(at, _)| *at);
+            return done.into_iter().map(|(_, out)| out).collect();
+        }
+    }
+    items.iter().map(make).collect()
 }
 
 /// Letters held for emphasis ("holaaaa", "siiiim") said once: the models read the stretched word
@@ -1117,15 +1277,26 @@ pub fn squeeze(s: &str) -> std::borrow::Cow<'_, str> {
 /// "привіт" worse than "Gute nacht" or "Привіт", though not always.
 fn best_cased(engine: &fxtranslate::engine::Engine, src: &str) -> String {
     const SHORT: usize = 8;
-    let (out, score) = engine.translate_scored(src);
     let mut c = src.chars();
-    let Some(first) = c.next().filter(|f| f.is_lowercase()) else { return out };
-    if src.split_whitespace().count() > SHORT {
-        return out;
-    }
+    let Some(first) = c.next().filter(|f| f.is_lowercase() && src.split_whitespace().count() <= SHORT) else {
+        return engine.translate_scored(src).0;
+    };
     let capital: String = first.to_uppercase().chain(c).collect();
-    let (out2, score2) = engine.translate_scored(&capital);
+    let ((out, score), (out2, score2)) = both(|| engine.translate_scored(src), || engine.translate_scored(&capital));
     if score2 > score { out2 } else { out }
+}
+
+/// `a` and `b` at once, where a second core can take one.
+fn both<T: Send>(a: impl FnOnce() -> T, b: impl FnOnce() -> T + Send) -> (T, T) {
+    #[cfg(not(target_family = "wasm"))]
+    if cores() > 1 && !FANNED.get() {
+        return std::thread::scope(|s| {
+            let other = s.spawn(b);
+            let a = a();
+            (a, other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        });
+    }
+    (a(), b())
 }
 
 /// `out` without the emoji `src` doesn't have: a model that sees the whole message invents them.

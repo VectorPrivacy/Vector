@@ -2078,9 +2078,7 @@ pub(crate) async fn register_v2_chats_inner(community: &crate::community::v2::co
                 slims
             };
             // Persist the rows so a fresh boot reloads each channel's name/metadata
-            for slim in &slims {
-                let _ = crate::db::chats::save_slim_chat(slim);
-            }
+            let _ = crate::db::chats::save_slim_chats(&slims);
     })
     .await
 }

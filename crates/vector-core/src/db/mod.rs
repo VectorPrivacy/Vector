@@ -775,6 +775,16 @@ impl Session {
         })
     }
 
+    /// Whether this session has the database at `path` open for reading and writing.
+    fn is_open_at(&self, path: &std::path::Path) -> bool {
+        // The browser's files aren't on a filesystem to look at.
+        let there = cfg!(target_arch = "wasm32") || path.exists();
+        there
+            && self.db_path.as_deref() == Some(path)
+            && (self.write_conn.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+                || self.writers_out.load(std::sync::atomic::Ordering::Relaxed) > 0)
+    }
+
     /// This account's instance of `T`, built on first touch.
     ///
     /// The home for anything an account owns beyond its database: caches keyed
@@ -1566,10 +1576,11 @@ pub(crate) mod changes {
     /// A Community's own row, its channels or its writer ledgers.
     pub static COMMUNITY: AtomicU64 = AtomicU64::new(0);
     pub static EPOCH_KEYS: AtomicU64 = AtomicU64::new(0);
+    pub static BANS: AtomicU64 = AtomicU64::new(0);
 
     thread_local! {
-        /// The settings row this thread's write names, while the settings helpers write it, and
-        /// the rows written by this thread since its last commit.
+        /// The settings row (or Community, for its Control wraps) this thread's write names while
+        /// a helper writes it, and those written by this thread since its last commit.
         static NAMED: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
         static PENDING: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     }
@@ -1594,10 +1605,20 @@ pub(crate) mod changes {
         out
     }
 
+    /// `write` changes the Control wraps of this Community alone.
+    pub fn writing_control_wraps<T>(community_id: &str, write: impl FnOnce() -> T) -> T {
+        writing_setting(&control_wraps_of(community_id), write)
+    }
+
+    /// What [`KEY_GENS`] counts a Community's Control wraps under: no settings key starts so.
+    pub fn control_wraps_of(community_id: &str) -> String {
+        format!("\0wraps:{community_id}")
+    }
+
     /// Counts a write to `table`; the bit it names, for the commit to count again.
     pub(super) fn note(table: &str) -> u8 {
-        if table == "settings" {
-            if let Some(key) = NAMED.with(|n| n.borrow().clone()) {
+        if matches!(table, "settings" | "community_control_wraps") {
+            if let Some(key) = NAMED.with(|n| n.borrow().clone()).filter(|k| k.starts_with('\0') != (table == "settings")) {
                 bump_key(&key);
                 PENDING.with(|p| p.borrow_mut().push(key));
                 return 0;
@@ -1620,6 +1641,10 @@ pub(crate) mod changes {
                 EPOCH_KEYS.fetch_add(1, Relaxed);
                 8
             }
+            "community_bans" => {
+                BANS.fetch_add(1, Relaxed);
+                16
+            }
             _ => 0,
         }
     }
@@ -1640,11 +1665,14 @@ pub(crate) mod changes {
         if tables & 8 != 0 {
             EPOCH_KEYS.fetch_add(1, Relaxed);
         }
+        if tables & 16 != 0 {
+            BANS.fetch_add(1, Relaxed);
+        }
     }
 
     /// A copy of reads from one table, kept while nothing has written to it.
     pub struct Copy<K, V> {
-        inner: std::sync::Mutex<(u64, std::collections::HashMap<K, V>)>,
+        inner: std::sync::Mutex<(u64, std::collections::HashMap<K, (u64, V)>)>,
     }
 
     impl<K, V> Default for Copy<K, V> {
@@ -1656,21 +1684,35 @@ pub(crate) mod changes {
     impl<K: std::hash::Hash + Eq, V: Clone> Copy<K, V> {
         /// The value for `key`, read once and kept until `counter` moves.
         pub fn get(&self, counter: &AtomicU64, key: K, read: impl FnOnce() -> Result<V, String>) -> Result<V, String> {
-            let at = counter.load(Relaxed);
+            self.get_until(counter, || 0, key, read)
+        }
+
+        /// [`Self::get`], dropping this one value when `own` moves as well.
+        pub fn get_until(&self, counter: &AtomicU64, own: impl Fn() -> u64, key: K, read: impl FnOnce() -> Result<V, String>) -> Result<V, String> {
+            self.fetch(counter, own, key, read, |_| true)
+        }
+
+        /// [`Self::get`], keeping only a value `keep` allows.
+        pub fn get_if(&self, counter: &AtomicU64, key: K, read: impl FnOnce() -> Result<V, String>, keep: impl FnOnce(&V) -> bool) -> Result<V, String> {
+            self.fetch(counter, || 0, key, read, keep)
+        }
+
+        fn fetch(&self, counter: &AtomicU64, own: impl Fn() -> u64, key: K, read: impl FnOnce() -> Result<V, String>, keep: impl FnOnce(&V) -> bool) -> Result<V, String> {
+            let (at, mine) = (counter.load(Relaxed), own());
             {
                 let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
                 if g.0 != at {
                     *g = (at, std::collections::HashMap::new());
                 }
-                if let Some(v) = g.1.get(&key) {
+                if let Some((_, v)) = g.1.get(&key).filter(|(then, _)| *then == mine) {
                     return Ok(v.clone());
                 }
             }
             let v = read()?;
             let mut g = self.inner.lock().unwrap_or_else(|e| e.into_inner());
             // A write that landed while it was read leaves it uncopied.
-            if g.0 == at && counter.load(Relaxed) == at {
-                g.1.insert(key, v.clone());
+            if g.0 == at && counter.load(Relaxed) == at && own() == mine && keep(&v) {
+                g.1.insert(key, (mine, v.clone()));
             }
             Ok(v)
         }
@@ -1796,6 +1838,14 @@ pub fn init_database(npub: &str) -> Result<(), String> {
     webfs::register_account(get_app_data_dir()?, npub)?;
 
     let db_path = profile_dir.join("vector.db");
+    // Opening the live account again (a login does) would only close its connections for new ones.
+    // Its network settings are still read again: a stricter saved one must take hold.
+    let live = current_session();
+    if live.is_open_at(&db_path) {
+        crate::transport::prefs::hydrate(&live, &db_path);
+        return Ok(());
+    }
+    drop(live);
     let mut conn = create_connection(&db_path)?;
 
     // Migrations are boot-time, one-shot work: if another connection holds the
@@ -2807,4 +2857,3 @@ mod downgrade_tests {
         assert!(!exists, "a blocked open must not write to the database");
     }
 }
-

@@ -26556,7 +26556,7 @@ impl VectorApp {
     }
 
     pub(crate) fn dev_open_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_paths_preview(vec![path], window, cx);
+        self.open_paths_preview(path.to_string_lossy().split("|").map(Into::into).collect(), window, cx);
     }
 
     pub(crate) fn dev_play_youtube(&mut self, msg: String, id: String, window: &mut Window, cx: &mut Context<Self>) {

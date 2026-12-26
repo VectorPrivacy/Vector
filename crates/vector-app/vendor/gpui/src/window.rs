@@ -18,7 +18,7 @@ use crate::{
     PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
     PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams,
     RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR,
-    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
+    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, SoftShadows,
     StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
     SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
@@ -1564,7 +1564,7 @@ impl Frame {
             .unwrap_or_default()
     }
 
-    pub(crate) fn finish(&mut self, prev_frame: &mut Self) {
+    pub(crate) fn finish(&mut self, prev_frame: &mut Self, soft: &mut SoftShadows) {
         for element_state_key in &self.accessed_element_states {
             if let Some((element_state_key, element_state)) =
                 prev_frame.element_states.remove_entry(element_state_key)
@@ -1573,8 +1573,9 @@ impl Frame {
             }
         }
 
-        self.scene.finish();
-        self.overlay.finish();
+        self.scene.finish_with(Some(soft));
+        self.overlay.finish_with(Some(soft));
+        soft.turn();
     }
 }
 
@@ -1596,6 +1597,7 @@ pub struct Window {
     is_resizable: bool,
     is_minimizable: bool,
     sprite_atlas: Arc<dyn PlatformAtlas>,
+    soft_shadows: SoftShadows,
     /// Images asked to leave the atlas while still on screen: they go once they aren't.
     deferred_drops: Vec<Arc<RenderImage>>,
     /// Images by when a frame of theirs was last painted, and their frame count.
@@ -2942,6 +2944,7 @@ impl Window {
             display_observers: SingleSubscriberSet::new(),
             is_resizable,
             is_minimizable,
+            soft_shadows: SoftShadows::new(sprite_atlas.clone()),
             sprite_atlas,
             deferred_drops: Vec::new(),
             anim_painted: FxHashMap::default(),
@@ -3214,24 +3217,38 @@ impl ContentMask<ScaledPixels> {
     /// fade reaches it.
     pub(crate) fn is_square_over(&self, area: &Bounds<ScaledPixels>) -> bool {
         let (r, f) = (&self.corner_radii, &self.fade);
-        let radius = r.top_left.0.max(r.top_right.0).max(r.bottom_right.0).max(r.bottom_left.0);
+        let radii = [r.top_left.0, r.top_right.0, r.bottom_right.0, r.bottom_left.0];
         let faded = f.top_len.0 > 0. || f.bottom_len.0 > 0. || f.left_len.0 > 0. || f.right_len.0 > 0.;
-        if radius <= 0. && !faded {
+        if radii == [0.; 4] && !faded {
             return true;
         }
         let edges = |b: &Bounds<ScaledPixels>| {
             [b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0]
         };
         let (m, a) = (edges(&self.bounds), edges(&area.intersect(&self.bounds)));
-        let clear_of = |inset_x: f32, inset_y: f32| {
-            a[0] >= m[0] + inset_x && a[2] <= m[2] - inset_x && a[1] >= m[1] + inset_y && a[3] <= m[3] - inset_y
-        };
-        // A rounded mask antialiases its straight sides too.
-        (radius <= 0. || clear_of(radius + 0.5, 0.5) || clear_of(0.5, radius + 0.5))
+        (radii == [0.; 4] || Self::clear_of_corners(radii, m, a))
             && (f.top_len.0 <= 0. || a[1] >= f.top.0 + f.top_len.0)
             && (f.bottom_len.0 <= 0. || a[3] <= f.bottom.0 - f.bottom_len.0)
             && (f.left_len.0 <= 0. || a[0] >= f.left.0 + f.left_len.0)
             && (f.right_len.0 <= 0. || a[2] <= f.right.0 - f.right_len.0)
+    }
+
+    /// Whether a mask `m` rounded by `radii` covers every pixel centred in `a`, within `m`, whole.
+    fn clear_of_corners(radii: [f32; 4], m: [f32; 4], a: [f32; 4]) -> bool {
+        if radii.iter().any(|r| 2. * r > (m[2] - m[0]).min(m[3] - m[1])) {
+            return false;
+        }
+        // How far `a` stays in from each side.
+        let inset = [a[0] - m[0], a[1] - m[1], m[2] - a[2], m[3] - a[3]];
+        // A rounded mask antialiases its straight sides too, which shows off whole pixels.
+        if inset.iter().zip(m).any(|(inset, side)| *inset < 0.5 && side.fract() != 0.) {
+            return false;
+        }
+        radii.iter().zip([(0, 1), (2, 1), (2, 3), (0, 3)]).all(|(r, (x, y))| {
+            let (dx, dy) = (r - inset[x], r - inset[y]);
+            // The arc's own antialiasing starts half a pixel inside it.
+            dx <= 0. || dy <= 0. || (*r > 0.5 && dx * dx + dy * dy <= (r - 0.5) * (r - 0.5))
+        })
     }
 
     pub(crate) fn unscale(&self, factor: f32) -> ContentMask<Pixels> {
@@ -4968,7 +4985,7 @@ impl Window {
         self.text_system().finish_frame();
         let target = self.viewport_size.scale(self.scale_factor());
         self.next_frame.scene.target = size(target.width.floor(), target.height.floor());
-        self.next_frame.finish(&mut self.rendered_frame);
+        self.next_frame.finish(&mut self.rendered_frame, &mut self.soft_shadows);
 
         self.invalidator.set_phase(DrawPhase::Focus);
         let previous_focus_path = self.rendered_frame.focus_path();
@@ -7933,7 +7950,9 @@ impl Window {
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, false)?;
+        // A layer takes its picture's one sprite; a window that draws them all may cut it up.
+        let solid = !self.media_layers && data.is_known_opaque();
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, solid)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8344,11 +8363,11 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
-        let still = data.frame_count() == 1 && !data.partial;
+        let still = !data.partial && (data.frame_count() == 1 || data.is_known_opaque());
         self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still)
     }
 
-    /// [`Self::paint_image`], where only a `still` picture keeps its tile until the next frame.
+    /// [`Self::paint_image`], where a `still` picture stays opaque, if it is, until the next frame.
     #[allow(clippy::too_many_arguments)]
     fn paint_picture(
         &mut self,

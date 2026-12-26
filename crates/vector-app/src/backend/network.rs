@@ -723,6 +723,7 @@ pub fn start_relay_monitor(client: &Client) {
     // for good; re-add what's missing and revive what's dead or wedged.
     db::spawn_bound(async {
         let norm = |u: &str| u.trim_end_matches('/').to_ascii_lowercase();
+        let mut redials = Redials::default();
         let mut pending_since: HashMap<String, web_time::Instant> = HashMap::new();
         vector_core::rt::time::sleep(Duration::from_secs(8)).await;
         while !db::session_stopped() {
@@ -774,18 +775,74 @@ pub fn start_relay_monitor(client: &Client) {
                     }
                 }
 
-                for (_, relay) in client.relays().await {
-                    if matches!(
-                        relay.status(),
+                let pool = client.relays().await;
+                let online = pool.values().any(|r| r.status() == RelayStatus::Connected);
+                for (url, relay) in pool {
+                    let key = norm(url.as_str());
+                    match relay.status() {
+                        RelayStatus::Connected => redials.answered(&key),
                         RelayStatus::Terminated | RelayStatus::Sleeping
-                    ) {
-                        let _ = relay.try_connect().timeout(Duration::from_secs(5)).await;
+                            if redials.due(&key, online, web_time::Instant::now()) =>
+                        {
+                            let _ = relay.try_connect().timeout(Duration::from_secs(5)).await;
+                        }
+                        _ => {}
                     }
                 }
             }
             vector_core::rt::time::sleep(Duration::from_secs(10)).await;
         }
     });
+}
+
+/// Spaces out dials to a relay that keeps failing while others answer. With none
+/// connected the fault may be the network's, so every relay is dialled on every pass.
+#[derive(Default)]
+struct Redials(HashMap<String, (u32, web_time::Instant)>);
+
+impl Redials {
+    fn due(&mut self, url: &str, online: bool, now: web_time::Instant) -> bool {
+        if !online {
+            self.0.clear();
+            return true;
+        }
+        let (dials, last) = self.0.entry(url.to_owned()).or_insert((0, now));
+        // Two dials a pass apart, then 20 s, 40 s and 60 s.
+        let wait = match *dials {
+            0 | 1 => 0,
+            n => 60.min(10 << (n - 1).min(3)),
+        };
+        // A second short, so a pass landing a hair early isn't skipped.
+        if now.duration_since(*last) + Duration::from_secs(1) < Duration::from_secs(wait) {
+            return false;
+        }
+        (*dials, *last) = (dials.saturating_add(1), now);
+        true
+    }
+
+    fn answered(&mut self, url: &str) {
+        self.0.remove(url);
+    }
+}
+
+#[cfg(test)]
+mod redial_tests {
+    use super::*;
+
+    #[test]
+    fn a_dead_relay_is_dialled_less_often_only_while_others_answer() {
+        let start = web_time::Instant::now();
+        let mut redials = Redials::default();
+        let mut passes = |online, from: u64, to: u64| {
+            (from..to)
+                .step_by(10)
+                .filter(|&t| redials.due("wss://dead", online, start + Duration::from_secs(t)))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(passes(true, 0, 200), [0, 10, 30, 70, 130, 190]);
+        assert_eq!(passes(false, 200, 230), [200, 210, 220]);
+        assert_eq!(passes(true, 230, 280), [230, 240, 260]);
+    }
 }
 
 // ============================================================================

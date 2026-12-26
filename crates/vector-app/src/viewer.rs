@@ -194,36 +194,22 @@ fn full_max(w: u32, h: u32) -> (u32, u32) {
     (side, side)
 }
 
-/// A still with a side longer than `TILE`, cut into tiles no side of which passes it.
-fn cut(image: &RenderImage) -> Option<Cut> {
+/// A still with a side longer than `TILE`, cut into tiles no side of which passes it; any other
+/// picture back as it is.
+fn cut(image: RenderImage) -> Result<Cut, RenderImage> {
     let size = image.size(0);
     let (w, h) = (size.width.0.max(0) as u32, size.height.0.max(0) as u32);
     if image.frame_count() != 1 || (w <= TILE && h <= TILE) {
-        return None;
+        return Err(image);
     }
-    let bytes = image.as_bytes(0)?;
     let (cols, rows) = (w.div_ceil(TILE), h.div_ceil(TILE));
     // Even pieces, so no sliver of a tile is left at the end.
     let (tw, th) = (w.div_ceil(cols), h.div_ceil(rows));
-    let mut tiles = Vec::with_capacity((cols * rows) as usize);
-    for r in 0..rows {
-        for col in 0..cols {
-            let (x0, y0) = (col * tw, r * th);
-            let (x1, y1) = ((x0 + tw).min(w), (y0 + th).min(h));
-            let row_bytes = ((x1 - x0) * 4) as usize;
-            let mut buf = Vec::with_capacity(row_bytes * (y1 - y0) as usize);
-            for y in y0..y1 {
-                let at = (y as usize * w as usize + x0 as usize) * 4;
-                buf.extend_from_slice(&bytes[at..at + row_bytes]);
-            }
-            let buf = image::RgbaImage::from_raw(x1 - x0, y1 - y0, buf)?;
-            tiles.push(Tile {
-                image: Arc::new(RenderImage::from_frames(vec![gpui::ImageFrame::compact(Frame::new(buf))].into())),
-                r: [x0, y0, x1, y1],
-            });
-        }
-    }
-    Some(Cut { tiles, w, h })
+    let rects: Vec<[u32; 4]> = (0..rows)
+        .flat_map(|r| (0..cols).map(move |c| [c * tw, r * th, ((c + 1) * tw).min(w), ((r + 1) * th).min(h)]))
+        .collect();
+    let tiles = image.into_tiles(&rects)?.into_iter().zip(rects).map(|(image, r)| Tile { image: Arc::new(image), r }).collect();
+    Ok(Cut { tiles, w, h })
 }
 
 pub struct Viewer {
@@ -339,9 +325,9 @@ impl Viewer {
                     .spawn(async move {
                         Some(match crate::media::decode_or_stream(bytes, &ext, max, false, room)? {
                             crate::media::Picture::Held(image, w, h) => {
-                                match cut(&image) {
-                                    Some(c) => (None, w, h, None, Some(c)),
-                                    None => (Some(Arc::new(image)), w, h, None, None),
+                                match cut(image) {
+                                    Ok(c) => (None, w, h, None, Some(c)),
+                                    Err(image) => (Some(Arc::new(image)), w, h, None, None),
                                 }
                             }
                             crate::media::Picture::Stream(s) => (Some(s.current.clone()), s.w, s.h, Some(s), None),
@@ -1467,10 +1453,26 @@ mod tests {
     }
 
     #[test]
+    fn packing_in_place_keeps_every_pixel() {
+        for count in [257u32, 258, 259, 260, 1023, 4096] {
+            let mut bgra: Vec<u8> = (0..count).flat_map(|i| [i as u8, (i / 3) as u8, (i / 256 + 7) as u8, 255]).collect();
+            for clear in [false, true] {
+                if clear {
+                    *bgra.last_mut().unwrap() = 254;
+                }
+                let buf = image::RgbaImage::from_raw(count, 1, bgra.clone()).unwrap();
+                let frame = gpui::ImageFrame::opaque_compact(Frame::new(buf));
+                assert_eq!(frame.held_bytes(), count as usize * if clear { 4 } else { 3 });
+                assert_eq!(*RenderImage::from_frames(vec![frame].into()).as_bytes(0).unwrap(), bgra);
+            }
+        }
+    }
+
+    #[test]
     fn tiles_cover_a_tall_still_exactly() {
         let (w, h) = (300u32, 9000u32);
         let (image, bytes) = picture(w, h);
-        let c = cut(&image).unwrap();
+        let c = cut(image).ok().unwrap();
         assert_eq!(c.tiles.len(), 3);
         let mut joined = Vec::new();
         for t in &c.tiles {
@@ -1479,14 +1481,14 @@ mod tests {
             joined.extend_from_slice(&t.image.as_bytes(0).unwrap());
         }
         assert_eq!(joined, bytes);
-        assert!(cut(&picture(300, 4000).0).is_none());
+        assert!(cut(picture(300, 4000).0).is_err());
     }
 
     #[test]
     fn turned_tiles_read_back_as_the_unturned_picture() {
         let (w, h) = (5000u32, 4500u32);
         let (image, bytes) = picture(w, h);
-        let mut c = cut(&image).unwrap();
+        let mut c = cut(image).ok().unwrap();
         assert_eq!(c.tiles.len(), 4);
         for turns in 0..4u8 {
             let (sw, sh) = c.shown_size(turns);

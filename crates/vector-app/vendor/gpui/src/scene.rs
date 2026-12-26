@@ -409,7 +409,8 @@ impl Scene {
                 Shading::Full
             }
         };
-        runs(&self.monochrome_sprites[range.clone()], range.start, shading, |run| run.len() >= WORTH)
+        let worth = |run: &[MonochromeSprite]| run.len() >= WORTH || run.iter().any(|g| g.tile.padding == crate::EXACT);
+        runs(&self.monochrome_sprites[range.clone()], range.start, shading, worth)
     }
 
     /// Lets go of what a cleared scene holds for the next frame's primitives; returns how much
@@ -637,6 +638,22 @@ impl Scene {
     }
 
     pub fn finish(&mut self) {
+        self.finish_with(None);
+    }
+
+    /// [`Self::finish`] as the second frame running that holds these shadows.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn finish_softly(&mut self, atlas: std::sync::Arc<dyn crate::PlatformAtlas>) {
+        let mut soft = crate::SoftShadows::new(atlas);
+        for shadow in &self.shadows {
+            soft.pieces(shadow);
+        }
+        soft.turn();
+        self.finish_with(Some(&mut soft));
+    }
+
+    /// [`Self::finish`], drawing still shadows from the blurs `soft` keeps.
+    pub(crate) fn finish_with(&mut self, soft: Option<&mut crate::SoftShadows>) {
         let _timed = crate::draw_stats::Stage::start(crate::draw_stats::FINISH, self.paint_operations.len());
         let (keys, counts) = (&mut self.sort_keys, &mut self.sort_counts);
         let order = |order: DrawOrder| (order as u64) << 32;
@@ -655,8 +672,9 @@ impl Scene {
         });
         sort_stable(&mut self.surfaces, keys, counts, |surface| order(surface.order));
         sort_stable(&mut self.backdrops, keys, counts, |backdrop| order(backdrop.order));
+        let soft = soft.filter(|_| self.leaves_room_for_blurs());
         self.slice_fills();
-        self.cull_covered();
+        self.cull_covered(soft);
         if overdraw_report() {
             self.report_overdraw();
         }
@@ -679,16 +697,26 @@ impl Scene {
             .map(|g| area(&g.bounds.intersect(&g.content_mask.bounds)))
             .sum();
         eprintln!(
-            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k, blended quads {:.0}k, images {:.0}k",
-            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3
+            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k, blended quads {:.0}k, images {:.0}k, full shader quads {:.0}k",
+            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3,
+            quads.iter().filter(|q| q.1.shading() == Shading::Full).map(|q| q.0).sum::<f64>() / 1e3
         );
+        for s in &self.shadows {
+            let b = s.bounds.dilate(ScaledPixels(3.0 * s.blur_radius.0)).intersect(&s.content_mask.bounds);
+            eprintln!(
+                "  shadow {:.0}k px order {} at {:.2},{:.2} {:.2}x{:.2} of {:?} blur {} r {} {:?} inset {} live {}",
+                area(&b) / 1e3, s.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
+                s.bounds, s.blur_radius.0, s.corner_radii.top_left.0, s.color, s.inset, s.pad
+            );
+        }
         let mut big = quads;
-        big.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // The full shader costs several times a flat one, so its quads lead.
+        big.sort_by(|a, b| (b.1.shading() == Shading::Full).cmp(&(a.1.shading() == Shading::Full)).then(b.0.total_cmp(&a.0)));
         for (a, q) in big.iter().take(12) {
             let b = q.bounds.intersect(&q.content_mask.bounds);
             eprintln!(
-                "  {:.0}k px order {} at {:.2},{:.2} {:.2}x{:.2} bg {:?} opaque {} r {:?} mr {:?} fade {:?}",
-                a / 1e3, q.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
+                "  {:.0}k px {:?} order {} at {:.2},{:.2} {:.2}x{:.2} bg {:?} opaque {} r {:?} mr {:?} fade {:?}",
+                a / 1e3, q.shading(), q.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
                 q.background, q.opaque_rect().is_some(), q.corner_radii, q.content_mask.corner_radii, q.content_mask.fade
             );
         }
@@ -697,7 +725,7 @@ impl Scene {
     /// Drops what a later opaque rectangle hides whole. Everything draws blended, so a tiled
     /// GPU can't discard hidden pixels itself, and each stacked full-window background costs a
     /// window of fill.
-    fn cull_covered(&mut self) {
+    fn cull_covered(&mut self, soft: Option<&mut crate::SoftShadows>) {
         let mut covers = Covers::new();
         for quad in &self.quads {
             let Some(rect) = quad.opaque_rect() else { continue };
@@ -714,7 +742,9 @@ impl Scene {
                 add_cover(&mut covers, picture.order, rect);
             }
         }
-        self.slice_shadows(&covers);
+        // A quad is cut round the first of these it meets.
+        covers.sort_unstable_by(|a, b| area_of(&b.1).total_cmp(&area_of(&a.1)));
+        self.slice_shadows(&covers, soft);
         if covers.is_empty() {
             return;
         }
@@ -1351,21 +1381,11 @@ pub struct Quad {
 }
 
 impl Quad {
-    /// The whole device pixels this quad paints fully opaque, if it is an opaque fill under a plain
-    /// rectangular mask. A border blends over an opaque fill and stays opaque.
+    /// The whole device pixels this quad paints fully opaque, if it is an opaque fill its mask
+    /// leaves whole there. A border blends over an opaque fill and stays opaque.
     pub(crate) fn opaque_rect(&self) -> Option<Bounds<ScaledPixels>> {
         let mask = &self.content_mask;
-        let square = |c: &Corners<ScaledPixels>| {
-            c.top_left.0 == 0.0 && c.top_right.0 == 0.0 && c.bottom_right.0 == 0.0 && c.bottom_left.0 == 0.0
-        };
-        let fade = &mask.fade;
-        if self.background.pad != 0 || !self.background.is_opaque()
-            || !square(&mask.corner_radii)
-            || fade.top_len.0 > 0.0
-            || fade.bottom_len.0 > 0.0
-            || fade.left_len.0 > 0.0
-            || fade.right_len.0 > 0.0
-        {
+        if self.background.pad != 0 || !self.background.is_opaque() {
             return None;
         }
         // Rounded corners leave the full-width band between them opaque.
@@ -1379,10 +1399,11 @@ impl Quad {
         let clip = band.intersect(&mask.bounds);
         let (x0, y0) = (clip.origin.x.0.ceil(), clip.origin.y.0.ceil());
         let (x1, y1) = ((clip.origin.x.0 + clip.size.width.0).floor(), (clip.origin.y.0 + clip.size.height.0).floor());
-        (x1 > x0 && y1 > y0).then(|| Bounds {
+        let rect = Bounds {
             origin: point(ScaledPixels(x0), ScaledPixels(y0)),
             size: size(ScaledPixels(x1 - x0), ScaledPixels(y1 - y0)),
-        })
+        };
+        (x1 > x0 && y1 > y0 && mask.is_square_over(&rect)).then_some(rect)
     }
 }
 
