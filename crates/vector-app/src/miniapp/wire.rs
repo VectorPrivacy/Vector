@@ -42,8 +42,8 @@ pub enum ToHost {
     /// A frame landed in the overlay's shared memory: `size` the whole, `damage` what changed,
     /// `ink` the box holding everything not clear (empty when nothing shows).
     OverlayFrame { label: String, size: (u32, u32), scale: f32, damage: [u32; 4], ink: [u32; 4] },
-    /// Open takes all input; closed, only `regions` (the widgets over the game) do.
-    OverlayInput { label: String, open: bool, regions: Vec<[i32; 4]> },
+    /// Open takes all input; closed, the game does.
+    OverlayInput { label: String, open: bool },
     /// Instant replay: `None` stops it and frees its memory.
     Replay { label: String, spec: Option<ReplaySpec> },
     /// The replay as an MP4 at `path`; a PNG of the game at `path`.
@@ -127,7 +127,7 @@ pub enum FromHost {
     KeyTaken { which: u8 },
     /// The open overlay lost the keyboard to another window: shut it.
     Dismiss { label: String },
-    /// Input for the open overlay (or a widget over the game).
+    /// Input for the open overlay.
     OverlayInput { label: String, input: Input },
     /// The game's area changed: the overlay renders at this size.
     OverlaySize { label: String, size: (f32, f32), scale: f32 },
