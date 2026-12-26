@@ -8,8 +8,9 @@ use std::time::Duration;
 const TOGETHER: u64 = 256 << 20;
 /// Decoded without asking: avatars, emoji and most previews.
 const SMALL: u64 = 8 << 20;
-/// The most any one picture may take.
-const MOST: u64 = 1 << 30;
+/// The most any one picture may take. A 32-bit process seldom has a free stretch of addresses long
+/// enough for more, however much memory the device has.
+const MOST: u64 = if cfg!(all(target_pointer_width = "32", not(target_family = "wasm"))) { 384 << 20 } else { 1 << 30 };
 /// A picture goes ahead after this long whatever else is decoding.
 const PATIENCE: Duration = Duration::from_secs(5);
 

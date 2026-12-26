@@ -203,6 +203,11 @@ impl PlatformState {
                     window.set_active(focused);
                 }
             }
+            Event::Covered(covered) => {
+                if let Some(window) = &window {
+                    window.set_covered(covered);
+                }
+            }
             Event::Back => {
                 if let Some(window) = &window {
                     window.handle_back();
