@@ -220,6 +220,8 @@ pub struct VectorApp {
     video_window_full: Option<bool>,
     /// The attachment panel is open, and since when (its items fade in from then).
     attach: Option<web_time::Instant>,
+    /// Android: a folder is being picked, then copied in.
+    folder_busy: bool,
     attach_dismissed: Option<web_time::Instant>,
     /// Whether the panel was open when last drawn, and when the plus last turned. The turn runs
     /// from this clock, not element state, so a layout switch doesn't replay it.
@@ -1455,6 +1457,7 @@ impl VectorApp {
             video_window_full: None,
             cropper: None,
             attach: None,
+            folder_busy: false,
             attach_dismissed: None,
             attach_turn: Default::default(),
             attach_mini: Default::default(),
@@ -13803,7 +13806,8 @@ impl VectorApp {
                     }))
                     // `.mention-selector.visible` and its kin: up from 8px below as it fades in.
                     .map(|p| kit::rise("composer-popup-in", p, 250, (0., 8., 1.), kit::bezier(0.4, 0., 0.2, 1.)))
-                    .or_else(|| self.time_chip_view(cx)),
+                    .or_else(|| self.time_chip_view(cx))
+                    .or_else(|| self.folder_busy.then(folder_busy_pill)),
                 self.composer_box.clone(),
                 (
                     self.send_shown || matches!(self.mode, Mode::Edit { .. }) || self.cmd_form.is_some(),
@@ -13827,6 +13831,27 @@ impl VectorApp {
                 cx,
             )))
     }
+}
+
+fn folder_busy_pill() -> AnyElement {
+    div()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(9.))
+                .bg(c(0x0b1510))
+                .text_size(px(14.))
+                .text_color(white_a(0.7))
+                .child(div().size(px(14.)).child(crate::attachments::spinner(14., 2., 0.8, 0.25, ca(255, 255, 255, 0.15), c(PRIMARY))))
+                .child(t::composer_processing()),
+        )
+        .into_any_element()
 }
 
 /// `.request-bar`: under the header of a DM from someone new, Block or Accept.
@@ -15071,6 +15096,11 @@ impl VectorApp {
     fn pick_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.attach = None;
         cx.notify();
+        if self.folder_busy {
+            return;
+        }
+        // Android copies the whole folder before answering.
+        self.folder_busy = cfg!(target_os = "android");
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
@@ -15080,7 +15110,13 @@ impl VectorApp {
         });
         let window = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let paths = match rx.await {
+            let answer = rx.await;
+            this.update(cx, |this, cx| {
+                this.folder_busy = false;
+                cx.notify();
+            })
+            .ok();
+            let paths = match answer {
                 Ok(Ok(Some(paths))) => paths,
                 Ok(Ok(None)) | Err(_) => return,
                 Ok(Err(e)) => {
