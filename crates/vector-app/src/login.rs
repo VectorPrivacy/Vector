@@ -5,7 +5,7 @@
 use web_time::Instant;
 
 use crate::kit::Tipped as _;
-use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
+use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, MouseButton, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
 use crate::pic::img;
 use zeroize::Zeroizing;
 
@@ -1023,12 +1023,13 @@ impl LoginView {
         self.set_title(title, false, cx);
         match cred {
             Cred::Pin => window.focus(&self.pin_focus, cx),
-            Cred::Biometric => {}
+            Cred::Biometric => return,
             _ => {
                 self.password.update(cx, |p, cx| p.clear(window, cx));
                 window.focus(&self.password.focus_handle(cx), cx);
             }
         }
+        window.request_virtual_keyboard();
     }
 
     /// On Android, the phone's prompt beside the pad when this account has a wrapped key, and
@@ -1166,16 +1167,32 @@ impl LoginView {
         }
         let key = e.keystroke.key.as_str();
         if key == "backspace" {
-            self.pin.pop();
-            self.revert_error_title(cx);
+            self.pin_edit(1, "", window, cx);
         } else if let Some(ch) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) {
+            self.pin_edit(0, ch.encode_utf8(&mut [0; 4]), window, cx);
+        } else {
+            return;
+        }
+        crate::pininput::taken(cx);
+    }
+
+    /// The keyboard's and the keys' way into the boxes.
+    fn pin_edit(&mut self, delete: usize, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy || self.cred != Cred::Pin {
+            return;
+        }
+        if delete > 0 {
+            self.pin.truncate(self.pin.len().saturating_sub(delete));
+            self.revert_error_title(cx);
+        }
+        for ch in typed.chars().filter_map(crate::scan::ascii_digit) {
             if self.pin.len() < 6 {
                 self.pin.push(ch);
             }
-            if self.pin.len() == 6 {
-                let pin = Zeroizing::new(std::mem::take(&mut self.pin));
-                self.credential_entered(pin, window, cx);
-            }
+        }
+        if self.pin.len() == 6 {
+            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            self.credential_entered(pin, window, cx);
         }
         cx.notify();
     }
@@ -1319,6 +1336,7 @@ impl LoginView {
                     } else {
                         window.focus(&this.password.focus_handle(cx), cx);
                     }
+                    window.request_virtual_keyboard();
                 }
                 Err(e) => {
                     this.set_title(if this.cred == Cred::Pin { t::login_enter_pin() } else { t::login_enter_password() }, false, cx);
@@ -1447,9 +1465,17 @@ impl LoginView {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .h_full()
                             .pl(px(11.))
                             .flex()
                             .items_center()
+                            // The whole box is the field to a finger, not only its line of text.
+                            .on_mouse_down(MouseButton::Left, {
+                                let input = input.clone();
+                                move |e, window, cx| {
+                                    input.update(cx, |p, cx| p.press_beside(e, window, cx));
+                                }
+                            })
                             .child(input),
                     )
                     .when(eye, |d| {
@@ -1805,7 +1831,7 @@ impl LoginView {
                             .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(PRIMARY)))),
                     );
                 }
-                block = block.child(row);
+                block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
             }
             Cred::Password => {
                 block = block.child(self.field(

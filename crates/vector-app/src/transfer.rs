@@ -436,6 +436,7 @@ impl SecurityFlow {
         match e.keystroke.key.as_str() {
             "backspace" => {
                 x.number.pop();
+                crate::pininput::taken(cx);
             }
             "enter" => return self.approve(cx),
             "escape" => return self.close_transfer(cx),
@@ -443,11 +444,24 @@ impl SecurityFlow {
                 let typed = clip
                     .or_else(|| e.keystroke.key_char.clone())
                     .unwrap_or_default();
-                for d in typed.chars().filter(char::is_ascii_digit) {
-                    if x.number.len() < 6 {
-                        x.number.push(d);
-                    }
+                if typed.chars().any(|c| c.is_ascii_digit()) {
+                    crate::pininput::taken(cx);
                 }
+                self.number_edit(0, &typed, cx);
+                return;
+            }
+        }
+        cx.notify();
+    }
+
+    fn number_edit(&mut self, delete: usize, typed: &str, cx: &mut Context<Self>) {
+        let Some(x) = self.xfer.as_mut().filter(|x| x.stage == Stage::Approve && !x.busy) else {
+            return;
+        };
+        x.number.truncate(x.number.len().saturating_sub(delete));
+        for d in typed.chars().filter(char::is_ascii_digit) {
+            if x.number.len() < 6 {
+                x.number.push(d);
             }
         }
         cx.notify();
@@ -658,7 +672,10 @@ impl SecurityFlow {
         if std::mem::take(&mut x.focus) {
             match x.stage {
                 Stage::Enter => window.focus(&x.entry.focus_handle(cx), cx),
-                Stage::Approve => window.focus(&x.number_focus, cx),
+                Stage::Approve => {
+                    window.focus(&x.number_focus, cx);
+                    window.request_virtual_keyboard();
+                }
                 _ => {}
             }
         }
@@ -1070,7 +1087,7 @@ impl SecurityFlow {
                             .child(crate::kit::spaced(t::transfer_number_label().to_uppercase(), 0.6)),
                     )
                     .child(
-                        field(focused)
+                        crate::pininput::field(field(focused)
                             .id("xfer-number")
                             .track_focus(&x.number_focus)
                             .on_key_down(cx.listener(Self::number_key))
@@ -1086,7 +1103,10 @@ impl SecurityFlow {
                             .child(crate::kit::spaced(
                                 if empty { "000 000".to_string() } else { shown },
                                 2.88,
-                            )),
+                            )), x.number_focus.clone(), cx.entity(), crate::pininput::Digits {
+                                read: |f: &Self| f.xfer.as_ref().map_or("", |x| x.number.as_str()),
+                                edit: |f, delete, typed, _, cx| f.number_edit(delete, typed, cx),
+                            }),
                     );
                 if !x.error.is_empty() {
                     form = form.child(error(&x.error));

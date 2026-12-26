@@ -3149,6 +3149,8 @@ pub struct TextInputConfiguration {
     pub suggestions: bool,
     /// The action advertised on a software keyboard's confirm ("enter") key.
     pub input_action: TextInputAction,
+    /// Whether the field takes a secret number, so a keyboard shows digits only and learns none.
+    pub number_pad: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.
