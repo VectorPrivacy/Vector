@@ -9,6 +9,7 @@ LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_STAT4"
 # cmake-rs drops /O2 from MSVC builds unless a generator is named, leaving libjxl and whisper.cpp
 # unoptimised.
 CMAKE_GENERATOR_x86_64_pc_windows_msvc = "Visual Studio 17 2022"
+CMAKE_GENERATOR_aarch64_pc_windows_msvc = "Visual Studio 18 2026"
 
 # Every ARMv7 phone Android 8 runs on has NEON; Rust's target leaves it off.
 [target.armv7-linux-androideabi]
