@@ -1695,6 +1695,17 @@ mod budget_compression_tests {
     }
 
     #[test]
+    fn a_still_or_oversized_webp_is_not_opened_as_an_animation() {
+        use crate::shared::animated_webp::Decoder;
+        let mut still = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::new_rgb8(30, 20).write_to(&mut still, image::ImageFormat::WebP).unwrap();
+        assert_eq!(Decoder::new(&still.into_inner()).err().as_deref(), Some("webp decode: not animated"));
+        let mut huge = animated_webp();
+        huge[24..30].copy_from_slice(&[0xFF, 0x3F, 0, 0xFF, 0x3F, 0]);
+        assert_eq!(Decoder::new(&huge).err().as_deref(), Some("webp decode: canvas too large"));
+    }
+
+    #[test]
     fn detects_every_animated_format_and_leaves_static_alone() {
         assert_eq!(animated_format(b"GIF89a...."), Some("gif"));
         assert_eq!(animated_format(b"GIF87a...."), Some("gif"));

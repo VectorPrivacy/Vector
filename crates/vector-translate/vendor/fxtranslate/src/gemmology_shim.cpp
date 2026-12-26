@@ -43,6 +43,13 @@
 
 #include "gemmology.h"
 
+// Without i8mm, gemmology widens every byte to 16 bits before multiplying. The pool splits
+// gemmology's own loop, so a threaded build keeps that.
+#if defined(FXT_GEMM_NEON) && !defined(FXT_GEMM_THREADS)
+#define FXT_SHIFTED_NEON
+#include "shifted_neon.h"
+#endif
+
 namespace {
 
 // The compiled kernel arch. build.rs defines exactly one of these per target and
@@ -56,6 +63,10 @@ using Arch = xsimd::i8mm<xsimd::neon64>;
 using Arch = xsimd::neon64;
 #elif defined(FXT_GEMM_AVX2)
 using Arch = xsimd::avx2;
+#elif defined(FXT_GEMM_AVXVNNI)
+using Arch = xsimd::avxvnni;
+#elif defined(FXT_GEMM_AVX512VNNI)
+using Arch = xsimd::avx512vnni<xsimd::avx512bw>;
 #else
 #error "fxtranslate: build.rs must define the gemmology arch (FXT_GEMM_I8MM, FXT_GEMM_NEON or FXT_GEMM_AVX2)"
 #endif
@@ -102,6 +113,9 @@ struct PreparedB {
   size_t n;      // logical output columns
   size_t n_pad;  // padded up to a multiple of kColStride (8)
   size_t k;      // inner dimension (a multiple of kRegElems, 16)
+#ifdef FXT_SHIFTED_NEON
+  int32_t *shift;  // 127 times each padded column's sum
+#endif
 };
 
 #ifdef FXT_GEMM_THREADS
@@ -239,16 +253,22 @@ void *gemmology_prepare_b(const int8_t *b_transposed, size_t n, size_t k) {
   // PrepareBQuantizedTransposed does aligned loads and needs rows % 8 == 0, so
   // stage the weight in an aligned, zero-padded [n_pad, k] buffer first.
   int8_t *src = static_cast<int8_t *>(aligned(n_pad * k));
-  std::memset(src, 0, round_up(n_pad * k, 64));
   std::memcpy(src, b_transposed, n * k);
+  std::memset(src + n * k, 0, (n_pad - n) * k);
 
   int8_t *packed = static_cast<int8_t *>(aligned(n_pad * k));
   gemmology::PrepareBQuantizedTransposed<Arch>(src, packed, /*cols=*/k,
                                                /*rows=*/n_pad);
-  release(src);
-
   g_prepared_bytes.fetch_add(n_pad * k, std::memory_order_relaxed);
+#ifdef FXT_SHIFTED_NEON
+  int32_t *shift = static_cast<int32_t *>(aligned(n_pad * sizeof(int32_t)));
+  shifted::column_shifts(src, n, k, n_pad, shift);
+  release(src);
+  return new PreparedB{packed, n, n_pad, k, shift};
+#else
+  release(src);
   return new PreparedB{packed, n, n_pad, k};
+#endif
 }
 
 void gemmology_free_b(void *handle) {
@@ -256,6 +276,9 @@ void gemmology_free_b(void *handle) {
   PreparedB *h = static_cast<PreparedB *>(handle);
   g_prepared_bytes.fetch_sub(h->n_pad * h->k, std::memory_order_relaxed);
   release(h->data);
+#ifdef FXT_SHIFTED_NEON
+  release(h->shift);
+#endif
   delete h;
 }
 
@@ -309,6 +332,10 @@ void gemmology_multiply(void *handle, const uint8_t *a, size_t m, float unquant,
   const PreparedB *h = static_cast<const PreparedB *>(handle);
   const size_t k = h->k, n = h->n, n_pad = h->n_pad;
 
+#ifdef FXT_SHIFTED_NEON
+  (void)n_pad;
+  shifted::multiply(a, h->data, h->shift, m, k, n, unquant, bias, out);
+#else
   // Aligned scratch, allocated per call and freed at the end. (A persistent
   // per-weight or shared cache was tried and *raised* settled RSS — the retained
   // peak-sized buffers sit on top of the allocator's working set — so we keep
@@ -346,6 +373,7 @@ void gemmology_multiply(void *handle, const uint8_t *a, size_t m, float unquant,
   release(a_al);
   release(bias_al);
   release(out_al);
+#endif
 }
 
 }  // extern "C"

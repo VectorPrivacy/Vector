@@ -8,6 +8,14 @@ pub fn avx2_fma() -> bool {
     false
 }
 
+/// The AVX-512 foundation set.
+pub fn avx512f() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    return std::arch::is_x86_feature_detected!("avx512f");
+    #[cfg(not(target_arch = "x86_64"))]
+    false
+}
+
 /// Arm's int8 dot product.
 pub fn dotprod() -> bool {
     #[cfg(target_arch = "aarch64")]

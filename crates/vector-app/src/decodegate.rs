@@ -74,6 +74,8 @@ fn need(bytes: &[u8], max: (u32, u32)) -> Option<u64> {
     } else {
         let reader = image::ImageReader::new(std::io::Cursor::new(bytes)).with_guessed_format().ok()?;
         let each = match reader.format()? {
+            // Each frame is drawn onto a whole canvas, with a second kept to go back to.
+            F::Png if animated_png(bytes) => 12,
             // Read a row at a time, unless the rows come interlaced.
             F::Png if bytes.get(28) == Some(&0) => 0,
             F::Jpeg => 1,
@@ -88,6 +90,21 @@ fn need(bytes: &[u8], max: (u32, u32)) -> Option<u64> {
     let shrunk = f64::min(1., f64::min(f64::from(max.0) / f64::from(size.0.max(1)), f64::from(max.1) / f64::from(size.1.max(1))));
     let made = (pixels(size) as f64 * shrunk * shrunk) as u64;
     Some(pixels(size).saturating_mul(each).saturating_add(made * 4))
+}
+
+/// Whether an `acTL` chunk comes before the picture's data, as it must in an animation.
+fn animated_png(bytes: &[u8]) -> bool {
+    let mut rest = bytes.get(8..).unwrap_or_default();
+    while let [a, b, c, d, kind @ ..] = rest
+        && kind.len() >= 4
+    {
+        match &kind[..4] {
+            b"acTL" => return true,
+            b"IDAT" => return false,
+            _ => rest = kind.get((u32::from_be_bytes([*a, *b, *c, *d]) as usize).saturating_add(8)..).unwrap_or_default(),
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -113,6 +130,15 @@ mod tests {
     fn a_row_at_a_time_costs_only_the_result() {
         assert_eq!(need(&png(3000, 2000), (300, 300)), Some(300 * 200 * 4));
         assert_eq!(need(&png(300, 200), (1000, 1000)), Some(300 * 200 * 4));
+    }
+
+    #[test]
+    fn an_animated_png_costs_its_canvases() {
+        let mut moving = png(3000, 2000);
+        // After the signature and IHDR; the chunk's checksum isn't read here.
+        moving.splice(33..33, *b"\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\0\0\0\0");
+        assert_eq!(need(&moving, (300, 300)), Some(3000 * 2000 * 12 + 300 * 200 * 4));
+        assert!(!animated_png(b"\x89PNG\r\n\x1a\n\xff\xff\xff\xffabcd"), "a length past the end");
     }
 
     #[test]

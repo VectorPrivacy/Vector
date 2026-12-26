@@ -10,7 +10,7 @@ description = "On-device message translation: language identification and Firefo
 
 [dependencies]
 vector-ai = { path = "../vector-ai", optional = true }
-fxtranslate = { path = "vendor/fxtranslate", default-features = false, features = ["fast"] }
+fxtranslate = { path = "vendor/fxtranslate", default-features = false, features = ["fast", "threads"] }
 sha2 = "0.10"
 # Hy-MT3 runs on the ggml that whisper.cpp already links, so no second copy ships.
 whisper-rs-sys = { version = "0.14.1", optional = true }

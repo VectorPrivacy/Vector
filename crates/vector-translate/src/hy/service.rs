@@ -6,13 +6,15 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
-use super::{Device, Hy, NO_ROOM, TOO_LONG, UNSUPPORTED, memory};
+use super::{Ask, Device, Hy, NO_ROOM, TOO_LONG, UNSUPPORTED, memory, reworded, worded};
 
 /// Jobs past this, oldest first, are turned away rather than left to finish minutes later.
 // Above what one scan of a chat submits, or its newest lines are the ones turned away.
 const QUEUE: usize = 128;
 /// The model is 1.3 GB in memory or more: dropped sooner than the Firefox ones.
 const IDLE: Duration = Duration::from_secs(90);
+/// Text longer than this is decoded alone: reading it in would hold up every line beside it.
+const SHORT: usize = 400;
 /// How often a loaded 7B checks that nothing else now wants its memory.
 const WATCH: Duration = Duration::from_secs(3);
 
@@ -141,15 +143,17 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
     let mut loaded: Option<Loaded> = None;
     let mut used = Instant::now();
     loop {
-        let (job, config) = {
+        let mut woke = false;
+        let (job, config, more) = {
             let mut s = m.lock().unwrap_or_else(|e| e.into_inner());
             loop {
                 if loaded.as_ref().is_some_and(|l| s.config.as_ref() != Some(&l.config)) {
                     loaded = None;
                 }
                 if let Some(j) = s.jobs.pop_back() {
-                    break (j, s.config.clone());
+                    break (j, s.config.clone(), !s.jobs.is_empty());
                 }
+                woke = true;
                 let watched = loaded.as_ref().is_some_and(|l| l.tier == Tier::Best);
                 let idle = crate::idle_after(IDLE);
                 let wait = if watched { WATCH.min(idle) } else { idle };
@@ -166,10 +170,48 @@ fn run(shared: Arc<(Mutex<State>, Condvar)>) {
         if loaded.as_ref().is_some_and(|l| l.tier == Tier::Best && !memory::room(true)) {
             loaded = None;
         }
-        let out = answer(&mut loaded, &config, &job);
+        // A backlog on the processor decodes together. The first message after a quiet spell
+        // goes alone, so it is on screen soonest.
+        let alone = woke || !more || job.text.len() > SHORT || loaded.as_ref().is_none_or(|l| l.tier == Tier::Best || !l.hy.batches());
+        let jobs = if alone { vec![job] } else { together(&mut loaded, &shared, job) };
+        for job in jobs {
+            let out = answer(&mut loaded, &config, &job);
+            (job.done)(out);
+        }
         used = Instant::now();
-        (job.done)(out);
     }
+}
+
+/// `first` and the jobs queued behind it translated side by side, newest first, each answered as
+/// it finishes; those the batch could not do are handed back to be tried alone.
+fn together(loaded: &mut Option<Loaded>, shared: &(Mutex<State>, Condvar), first: Job) -> Vec<Job> {
+    let Some(l) = loaded.as_mut() else { return vec![first] };
+    let config = l.config.clone();
+    let left = Mutex::new(Vec::new());
+    let first = Mutex::new(Some(first));
+    let next = || {
+        first.lock().unwrap_or_else(|e| e.into_inner()).take().or_else(|| {
+            let mut s = shared.0.lock().unwrap_or_else(|e| e.into_inner());
+            // A changed model or a turned-off one waits for the loop to see it.
+            let fits = s.config.as_ref() == Some(&config) && s.jobs.back().is_some_and(|j| j.text.len() <= SHORT);
+            if fits { s.jobs.pop_back() } else { None }
+        })
+    };
+    let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        l.hy.batch(next, |job: Job, asker| match translate_with(asker, &job.from, &job.to, &job.text) {
+            Err(e) if e != TOO_LONG && e != UNSUPPORTED => {
+                eprintln!("[Hy] a batch failed: {e}");
+                left.lock().unwrap_or_else(|e| e.into_inner()).push(job);
+            }
+            out => (job.done)(out),
+        })
+    }));
+    if !matches!(ran, Ok(Ok(()))) {
+        *loaded = None;
+    }
+    let mut left = left.into_inner().unwrap_or_else(|e| e.into_inner());
+    left.extend(first.into_inner().unwrap_or_else(|e| e.into_inner()));
+    left
 }
 
 /// The job's translation by the loaded model, or by the next way down when that one fails to load
@@ -210,10 +252,17 @@ fn answer(loaded: &mut Option<Loaded>, config: &Config, job: &Job) -> Result<Str
 /// Line by line, since the model joins lines and a transcript's lines are its sentences' timings;
 /// see [`crate::mask`] for what stays out of its way.
 pub fn translate(hy: &mut Hy, from: &str, to: &str, text: &str) -> Result<String, String> {
+    translate_with(hy, from, to, text)
+}
+
+fn translate_with(hy: &mut impl Ask, from: &str, to: &str, text: &str) -> Result<String, String> {
     let model = |body: &str| {
         let body = crate::squeeze(body);
-        let first = hy.translate(from, to, &body)?.0;
-        let out = second_try(&body, to, first, || hy.translate_again(from, to, &body).map(|r| r.map(|r| r.0)))?;
+        let chinese = hy.seven_b();
+        let first = hy.ask(worded(from, to, &body, chinese).ok_or(UNSUPPORTED)?)?;
+        // Asked in other words, for a line the 7B handed back; the 1.8B has no second wording.
+        let again = || chinese.then(|| reworded(from, to, &body)).flatten().map(|p| hy.ask(p));
+        let out = second_try(&body, to, first, again)?;
         Ok(crate::drop_new_emoji(&body, &out))
     };
     by_line(to, model, text)

@@ -138,6 +138,30 @@ fn pairs(sum: __m256i) -> __m256i {
     _mm256_madd_epi16(sum, _mm256_set1_epi16(1))
 }
 
+/// Lays out whole tiles of rows (the last may be short) from `q4` into `data`.
+fn pack_rows(q4: &[u8], blocks: usize, data: &mut [u8]) {
+    for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
+        let (tile, lane) = (row / TILE, row % TILE);
+        for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
+            let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
+            dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
+            // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
+            // so four bytes at a time pair up as `vpdpbusd` wants them.
+            let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
+            let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
+            let regrouped = [
+                (w(0) & low) | (w(1) & low) << 4,
+                (w(2) & low) | (w(3) & low) << 4,
+                ((w(0) & high) >> 4) | (w(1) & high),
+                ((w(2) & high) >> 4) | (w(3) & high),
+            ];
+            for (j, four) in regrouped.iter().enumerate() {
+                dst[TILE * 2 + j * 64 + lane * 4..][..4].copy_from_slice(&four.to_le_bytes());
+            }
+        }
+    }
+}
+
 pub struct Matrix {
     kernel: Option<Kernel>,
     rows: usize,
@@ -155,25 +179,18 @@ impl Matrix {
         }
         let tiles = rows.div_ceil(TILE);
         let mut data = vec![0u8; tiles * blocks * PACKED];
-        for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
-            let (tile, lane) = (row / TILE, row % TILE);
-            for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
-                let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
-                dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
-                // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
-                // so four bytes at a time pair up as `vpdpbusd` wants them.
-                let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
-                let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
-                let regrouped = [
-                    (w(0) & low) | (w(1) & low) << 4,
-                    (w(2) & low) | (w(3) & low) << 4,
-                    ((w(0) & high) >> 4) | (w(1) & high),
-                    ((w(2) & high) >> 4) | (w(3) & high),
-                ];
-                for (j, four) in regrouped.iter().enumerate() {
-                    dst[TILE * 2 + j * 64 + lane * 4..][..4].copy_from_slice(&four.to_le_bytes());
+        // Tiles are independent: a large matrix is shared out, which halves a model's load.
+        let cores = if data.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
+        let per = tiles.div_ceil(cores).max(1);
+        let bands = data.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
+        if cores == 1 {
+            bands.for_each(|(data, q4)| pack_rows(q4, blocks, data));
+        } else {
+            std::thread::scope(|s| {
+                for (data, q4) in bands {
+                    s.spawn(move || pack_rows(q4, blocks, data));
                 }
-            }
+            });
         }
         Some(Matrix { kernel: Kernel::best(), rows, blocks, data })
     }
@@ -370,6 +387,79 @@ impl Vectors {
 
 /// A block of floats as ggml's Q8_0 has them: the scale that brings `out` back, and `out`'s sum.
 pub(crate) fn quantise(block: &[f32], out: &mut [i8; BLOCK]) -> (f32, i32) {
+    #[cfg(target_arch = "x86_64")]
+    if std::arch::is_x86_feature_detected!("avx2")
+        && let Ok(block) = <&[f32; BLOCK]>::try_from(block)
+    {
+        // SAFETY: the processor has AVX2.
+        return unsafe { quantise_avx2(block, out) };
+    }
+    #[cfg(target_arch = "aarch64")]
+    if let Ok(block) = <&[f32; BLOCK]>::try_from(block) {
+        // SAFETY: NEON is part of every aarch64.
+        return unsafe { quantise_neon(block, out) };
+    }
+    quantise_plain(block, out)
+}
+
+/// [`quantise_plain`] four at a time: the same bytes, the same scale.
+#[cfg(target_arch = "aarch64")]
+#[target_feature(enable = "neon")]
+unsafe fn quantise_neon(block: &[f32; BLOCK], out: &mut [i8; BLOCK]) -> (f32, i32) {
+    use std::arch::aarch64::*;
+    unsafe {
+        let x: [float32x4_t; 8] = std::array::from_fn(|i| vld1q_f32(block.as_ptr().add(i * 4)));
+        // `vmaxnm` passes over a NaN, as `f32::max` does.
+        let max = vmaxvq_f32(x.iter().fold(vdupq_n_f32(0.0), |m, &v| vmaxnmq_f32(m, vabsq_f32(v))));
+        let to = if max != 0.0 { 127.0 / max } else { 0.0 };
+        // Rounds ties to even, a NaN becoming 0.
+        let q: [int32x4_t; 8] = std::array::from_fn(|i| vcvtnq_s32_f32(vmulq_n_f32(x[i], to)));
+        let half = |a: usize| {
+            let low = vcombine_s16(vqmovn_s32(q[a]), vqmovn_s32(q[a + 1]));
+            let high = vcombine_s16(vqmovn_s32(q[a + 2]), vqmovn_s32(q[a + 3]));
+            vcombine_s8(vqmovn_s16(low), vqmovn_s16(high))
+        };
+        let (low, high) = (half(0), half(4));
+        vst1q_s8(out.as_mut_ptr(), low);
+        vst1q_s8(out.as_mut_ptr().add(16), high);
+        let sum = vaddlvq_s8(low) as i32 + vaddlvq_s8(high) as i32;
+        (if to != 0.0 { 1.0 / to } else { 0.0 }, sum)
+    }
+}
+
+/// [`quantise_plain`] a register of eight at a time: the same bytes, the same scale.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx2")]
+unsafe fn quantise_avx2(block: &[f32; BLOCK], out: &mut [i8; BLOCK]) -> (f32, i32) {
+    use std::arch::x86_64::*;
+    unsafe {
+        let x: [__m256; 4] = std::array::from_fn(|i| _mm256_loadu_ps(block.as_ptr().add(i * 8)));
+        let magnitude = _mm256_castsi256_ps(_mm256_set1_epi32(0x7fff_ffff));
+        // `max_ps` keeps its second operand over a NaN, as `f32::max` does.
+        let max = x.iter().fold(_mm256_setzero_ps(), |m, &v| _mm256_max_ps(_mm256_and_ps(v, magnitude), m));
+        let max = _mm_max_ps(_mm256_castps256_ps128(max), _mm256_extractf128_ps::<1>(max));
+        let max = _mm_max_ps(max, _mm_movehl_ps(max, max));
+        let max = _mm_cvtss_f32(_mm_max_ss(max, _mm_shuffle_ps::<1>(max, max)));
+        let to = if max != 0.0 { 127.0 / max } else { 0.0 };
+        let scale = _mm256_set1_ps(to);
+        let q: [__m256i; 4] = std::array::from_fn(|i| {
+            let v = _mm256_mul_ps(x[i], scale);
+            _mm256_cvtps_epi32(_mm256_and_ps(v, _mm256_cmp_ps::<_CMP_ORD_Q>(v, v)))
+        });
+        let packed = _mm256_packs_epi16(_mm256_packs_epi32(q[0], q[1]), _mm256_packs_epi32(q[2], q[3]));
+        // The packs work within 128-bit halves; this puts the bytes back in order.
+        let bytes = _mm256_permutevar8x32_epi32(packed, _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7));
+        _mm256_storeu_si256(out.as_mut_ptr().cast(), bytes);
+        let pairs = _mm256_maddubs_epi16(_mm256_set1_epi8(1), bytes);
+        let fours = _mm256_madd_epi16(pairs, _mm256_set1_epi16(1));
+        let half = _mm_add_epi32(_mm256_castsi256_si128(fours), _mm256_extracti128_si256::<1>(fours));
+        let half = _mm_add_epi32(half, _mm_unpackhi_epi64(half, half));
+        let sum = _mm_cvtsi128_si32(_mm_add_epi32(half, _mm_shuffle_epi32::<1>(half)));
+        (if to != 0.0 { 1.0 / to } else { 0.0 }, sum)
+    }
+}
+
+fn quantise_plain(block: &[f32], out: &mut [i8; BLOCK]) -> (f32, i32) {
     let max = block.iter().fold(0f32, |m, &v| m.max(v.abs()));
     let to = if max != 0.0 { 127.0 / max } else { 0.0 };
     let mut sum = 0i32;
@@ -387,6 +477,41 @@ mod tests {
     fn noise(seed: &mut u64) -> u64 {
         *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
         *seed >> 33
+    }
+
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    #[test]
+    fn a_shared_out_pack_is_the_serial_one() {
+        let (cols, rows) = (2048usize, 1001usize);
+        let q4: Vec<u8> = (0..rows * cols / BLOCK * Q4_BLOCK).map(|i| (i * 31 + i / 7) as u8).collect();
+        let m = Matrix::pack(&q4, cols, rows).unwrap();
+        let mut one = vec![0u8; m.data.len()];
+        pack_rows(&q4, cols / BLOCK, &mut one);
+        assert!(m.data == one);
+    }
+
+    #[test]
+    fn quantises_as_one_at_a_time() {
+        let mut seed = 3;
+        let odd = [0.0, -0.0, 0.5, -0.5, 1.5, 2.5, f32::NAN, -f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX, f32::MIN_POSITIVE, 1e-40];
+        for round in 0..20_000 {
+            let mut x = [0f32; BLOCK];
+            for v in &mut x {
+                *v = match noise(&mut seed) % 40 {
+                    n if round % 3 == 0 && (n as usize) < odd.len() => odd[n as usize],
+                    // Halves of the scale, where ties round.
+                    _ if round % 3 == 1 => (noise(&mut seed) % 509) as f32 * 0.5 - 127.0,
+                    _ => (noise(&mut seed) % 20_000) as f32 / 1000.0 - 10.0,
+                };
+            }
+            if round % 997 == 0 {
+                x = [0.0; BLOCK];
+            }
+            let (mut a, mut b) = ([0i8; BLOCK], [0i8; BLOCK]);
+            let want = quantise_plain(&x, &mut a);
+            let got = quantise(&x, &mut b);
+            assert_eq!((a, want.0.to_bits(), want.1), (b, got.0.to_bits(), got.1), "{x:?}");
+        }
     }
 
     #[test]
