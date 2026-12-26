@@ -1048,20 +1048,46 @@ fn translate_prose(engine: &fxtranslate::engine::Engine, s: &str) -> String {
             _ => units.push(u),
         }
     }
-    let outs: Vec<String> = units
-        .iter()
-        .map(|u| {
-            let src = squeeze(u.of(s));
-            let src = src.as_ref();
-            let out = if engine.src_ids(src).len() > fxtranslate::segment::CONTEXT_WINDOW {
-                engine.translate_long(src)
-            } else {
-                best_cased(engine, src)
-            };
-            capitalise_like(src, drop_repeats(src, &without_emoji(&out)))
-        })
-        .collect();
+    let outs = side_by_side(&units, |u| {
+        let src = squeeze(u.of(s));
+        let src = src.as_ref();
+        let out = if engine.src_ids(src).len() > fxtranslate::segment::CONTEXT_WINDOW {
+            engine.translate_long(src)
+        } else {
+            best_cased(engine, src)
+        };
+        capitalise_like(src, drop_repeats(src, &without_emoji(&out)))
+    });
     fxtranslate::segment::reassemble(s, &units, &outs)
+}
+
+/// `make` over each of `items`, in order, on as many threads as there are cores for.
+fn side_by_side<T: Sync, R: Send>(items: &[T], make: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len());
+        if threads > 1 {
+            let next = std::sync::atomic::AtomicUsize::new(0);
+            let work = || {
+                let mut done = Vec::new();
+                while let Some(item) = items.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    done.push((std::ptr::from_ref(item).addr(), make(item)));
+                }
+                done
+            };
+            let mut done = std::thread::scope(|s| {
+                let others: Vec<_> = (1..threads).map(|_| s.spawn(work)).collect();
+                let mut done = work();
+                for other in others {
+                    done.extend(other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)));
+                }
+                done
+            });
+            done.sort_unstable_by_key(|(at, _)| *at);
+            return done.into_iter().map(|(_, out)| out).collect();
+        }
+    }
+    items.iter().map(make).collect()
 }
 
 /// Letters held for emphasis ("holaaaa", "siiiim") said once: the models read the stretched word
