@@ -131,7 +131,45 @@ for f in names:
     sh("push", f"photos/{f}", f"{cache}/media/{f}")
 photos, big, huge = ([f for f in names if f[0] == k] for k in "pbh")
 
-for label, files, rounds in (("huge", huge, 4), ("big", big, 3), ("photos", photos, 2)):
+def ai():
+    sh("shell", "am", "force-stop", APP)
+    time.sleep(3)
+    sh("shell", "mkdir", "-p", cache + "/ai")
+    for f in os.listdir("ai"):
+        sh("push", f"ai/{f}", f"{cache}/ai/{f}")
+    sh("shell", "chown", "-R", owner, cache)
+    sh("shell", "restorecon", "-R", cache)
+    sh("logcat", "-c")
+    sh("logcat", "-G", "8M")
+    start()
+    time.sleep(20)
+    before = pid()
+    log = open("out/ai-mem.txt", "wb")
+    sampler = subprocess.Popen(["adb", "shell", SAMPLER], stdout=log)
+    dev(f"aitest:{cache}/ai")
+    text = ""
+    for _ in range(90):
+        time.sleep(10)
+        text = sh("logcat", "-d", "-b", "all", timeout=300)
+        if "[aitest] FINISHED" in text or pid() != before:
+            break
+    shot("ai")
+    sampler.kill()
+    log.close()
+    open("out/ai-logcat.txt", "w").write(text)
+    seen = [l for l in open("out/ai-mem.txt").read().splitlines() if "VmRSS" in l]
+    peak = max((num(l, "VmRSS") + num(l, "VmSwap") for l in seen), default=0)
+    say(f"== languages: {'finished' if '[aitest] FINISHED' in text else 'NOT FINISHED'}, pid {before} -> {pid() or 'gone'}, peak {peak} MB")
+    for line in text.splitlines():
+        if re.search(r"\[aitest\]|SIGABRT|SIGSEGV|SIGILL|panicked|memory allocation", line):
+            say("   ", re.sub(r"^.*?\[aitest\]", "[aitest]", line)[:300])
+
+chat, body = fixtures(photos[:1])
+open("out/fixtures.json", "wb").write(body)
+sh("push", "out/fixtures.json", cache + "/fixtures.json")
+ai()
+
+for label, files, rounds in (("huge", huge, 3), ("big", big, 2), ("photos", photos, 3)):
     chat, body = fixtures(files)
     open("out/fixtures.json", "wb").write(body)
     sh("push", "out/fixtures.json", cache + "/fixtures.json")

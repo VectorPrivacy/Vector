@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [8f6ff4d260d59836d33904ed6088c04bd162ec47]
+        ref: [d9ebd7d011492a9ade823099ecae2c6ed089a04f, be1f3e6f764286e2eb73fd2493927271b2a71169]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -65,9 +65,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [8f6ff4d260d59836d33904ed6088c04bd162ec47]
+        ref: [d9ebd7d011492a9ade823099ecae2c6ed089a04f, be1f3e6f764286e2eb73fd2493927271b2a71169]
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
@@ -76,8 +76,9 @@ jobs:
           path: apks
       - name: Photos
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq libjxl-tools python3-numpy python3-pil
+          sudo apt-get update -qq && sudo apt-get install -y -qq libjxl-tools espeak-ng fonts-dejavu-core python3-numpy python3-pil
           python3 run/photos.py
+          python3 run/ai.py
           ls -l photos
       - name: KVM
         run: |
@@ -89,7 +90,7 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
-          ram-size: 4096M
+          ram-size: 2048M
           disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           disable-animations: true
