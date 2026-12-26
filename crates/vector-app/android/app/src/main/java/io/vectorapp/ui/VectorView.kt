@@ -156,8 +156,11 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
         // No action of its own: Enter is a key, and the field takes many lines.
         if (action <= 1) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        info.inputType = type
-        info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or when (action) {
+        val numbers = options and 256 != 0
+        info.inputType = if (numbers) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else type
+        var flags = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        if (numbers && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags = flags or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        info.imeOptions = flags or when (action) {
             2 -> EditorInfo.IME_ACTION_DONE
             3 -> EditorInfo.IME_ACTION_GO
             4 -> EditorInfo.IME_ACTION_NEXT
@@ -177,10 +180,31 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
             imm.restartInput(this)
         }
         requestFocus()
-        imm.showSoftInput(this, 0)
+        // Android drops the request from a window without focus, as at launch.
+        wanted = !hasWindowFocus()
+        if (!wanted) raise()
+    }
+
+    /** A keyboard asked for before the window had focus. */
+    private var wanted = false
+
+    private fun raise() {
+        if (imm.showSoftInput(this, 0)) return
+        // The input method has lost track of this view: start over and ask once more.
+        imm.restartInput(this)
+        post { if (editing) imm.showSoftInput(this, 0) }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus || !wanted) return
+        wanted = false
+        // Posted: the input method takes up the view after this returns.
+        post { if (editing) raise() }
     }
 
     fun hideKeyboard() {
+        wanted = false
         imm.hideSoftInputFromWindow(windowToken, 0)
         if (editing) {
             editing = false
