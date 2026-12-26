@@ -825,11 +825,11 @@ impl AudioEngine {
         *self.shared.live.write().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
-    /// Load audio from file path. WAV uses instant decode; other formats stream-decode
-    /// in a background thread so playback can begin within milliseconds.
+    /// Load audio from file path. A short mono WAV (a voice note) uses instant decode; anything
+    /// else stream-decodes in a background thread so playback can begin within milliseconds.
     pub fn load_from_file(&self, input: &AudioInput) -> Result<AudioLoadResult, String> {
-        // Only a WAV is read whole; every other decoder opens its own handle on the file.
-        if has_wav_header(input) {
+        // Only such a WAV is read whole; every other decoder opens its own handle on the file.
+        if !input.is_remote() && wav_header(input).is_some_and(|(ms, channels)| channels == 1 && ms < STREAM_MIN_SECS * 1000) {
             let file_bytes = input.read_all()?;
             if let Some((mono_samples, sample_rate)) = crate::audio::wav_fast_decode_for_engine(&file_bytes) {
                 return self.load_from_samples(mono_samples, sample_rate);
@@ -1253,7 +1253,7 @@ impl AudioEngine {
 /// WAV: parses RIFF header directly. Other formats: symphonia metadata probe.
 pub fn probe_duration(input: &AudioInput) -> Result<u64, String> {
     // WAV fast path: parse RIFF header for data size + sample rate
-    if let Some(duration_ms) = wav_probe_duration(input) {
+    if let Some((duration_ms, _)) = wav_header(input) {
         return Ok(duration_ms);
     }
 
@@ -1286,16 +1286,8 @@ fn opus_probe_duration(input: &AudioInput) -> Option<u64> {
     crate::ogg_opus::duration_ms(&head, &tail)
 }
 
-fn has_wav_header(input: &AudioInput) -> bool {
-    use std::io::Read;
-    let mut head = [0u8; 12];
-    input.open().is_ok_and(|mut f| f.read_exact(&mut head).is_ok())
-        && &head[0..4] == b"RIFF"
-        && &head[8..12] == b"WAVE"
-}
-
-/// Fast WAV duration probe: reads RIFF header, computes duration from data chunk size.
-fn wav_probe_duration(input: &AudioInput) -> Option<u64> {
+/// A WAV's length in milliseconds and its channels, from its headers alone.
+fn wav_header(input: &AudioInput) -> Option<(u64, u16)> {
     use std::io::{Read, Seek, SeekFrom};
     // Header chunks only: the data chunk's size gives the length without reading the audio.
     let mut file = std::io::BufReader::new(input.open().ok()?);
@@ -1330,7 +1322,7 @@ fn wav_probe_duration(input: &AudioInput) -> Option<u64> {
             if channels == 0 || sample_rate == 0 || bits_per_sample == 0 { return None; }
             let bytes_per_frame = (bits_per_sample as u64 / 8) * channels as u64;
             if bytes_per_frame == 0 { return None; }
-            return Some(chunk_size / bytes_per_frame * 1000 / sample_rate as u64);
+            return Some((chunk_size / bytes_per_frame * 1000 / sample_rate as u64, channels));
         }
         file.seek(SeekFrom::Current(skip as i64)).ok()?;
     }
@@ -2637,6 +2629,26 @@ mod window_tests {
     }
 
     #[test]
+    fn a_short_wav_is_unpacked_whole_and_a_long_one_plays_from_a_window() {
+        let plain = stamped_wav();
+        let mut long = plain.clone();
+        long.extend_from_within(44..);
+        let data_len = (long.len() - 44) as u32;
+        long[4..8].copy_from_slice(&(36 + data_len).to_le_bytes());
+        long[40..44].copy_from_slice(&data_len.to_le_bytes());
+        for (tag, bytes, windowed) in [("short", plain, false), ("long", long, true)] {
+            let path = std::env::temp_dir().join(format!("vector-wav-load-{}-{tag}.wav", std::process::id()));
+            std::fs::write(&path, &bytes).unwrap();
+            let engine = AudioEngine::create().unwrap();
+            let r = engine.load_from_file(&AudioInput::File(path.clone())).unwrap();
+            assert_eq!(r.duration_ms, (bytes.len() as u64 - 44) / 2 * 1000 / RATE as u64, "{tag}");
+            assert_eq!(engine.shared.sources.lock().unwrap()[&r.id].stream.is_some(), windowed, "{tag}");
+            engine.stop(r.id).unwrap();
+            let _ = std::fs::remove_file(&path);
+        }
+    }
+
+    #[test]
     fn a_wav_length_comes_from_its_headers_past_any_chunk_before_the_data() {
         let plain = stamped_wav();
         // An odd-sized LIST chunk between fmt and data, padded to even as RIFF requires.
@@ -2648,7 +2660,7 @@ mod window_tests {
         for (tag, bytes) in [("plain", plain), ("listed", listed)] {
             let path = std::env::temp_dir().join(format!("vector-wav-probe-{}-{tag}.wav", std::process::id()));
             std::fs::write(&path, bytes).unwrap();
-            assert_eq!(wav_probe_duration(&AudioInput::File(path.clone())), Some(SECS as u64 * 1000), "{tag}");
+            assert_eq!(wav_header(&AudioInput::File(path.clone())), Some((SECS as u64 * 1000, 1)), "{tag}");
             let _ = std::fs::remove_file(&path);
         }
     }
