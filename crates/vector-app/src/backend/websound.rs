@@ -66,6 +66,11 @@ pub fn play(sound: Sound) {
 }
 
 /// Forget decoded samples, for a sound that changed or went quiet.
+pub fn play_now(sound: &Sound) -> Result<(), String> {
+    play(sound.clone());
+    Ok(())
+}
+
 pub fn purge() {
     forget();
 }

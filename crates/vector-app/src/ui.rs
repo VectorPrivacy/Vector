@@ -23366,6 +23366,17 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Play the chosen sound, saying so when it can't be heard.
+    fn preview_sound(&mut self, sound: backend::sound::Sound, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let played = cx.background_executor().spawn(async move { backend::sound::play_now(&sound) }).await;
+            let Err(e) = played else { return };
+            vector_core::log_warn!("sound preview: {e}");
+            this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_output(), cx)).ok();
+        })
+        .detach();
+    }
+
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -23377,7 +23388,15 @@ impl VectorApp {
         });
         let dir = backend::default_data_dir().join("cache").join("sounds");
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let paths = match rx.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    vector_core::log_warn!("custom sound pick: {e:#}");
+                    this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_picker(), cx)).ok();
+                    return;
+                }
+            };
             let paths = cx.background_executor().spawn(async move { crate::picked::on_disk(paths) }).await;
             let Some(path) = paths.into_iter().next() else { return };
             let imported = cx.background_executor().spawn(async move { backend::sound::import(&path, &dir) }).await;
@@ -23389,7 +23408,10 @@ impl VectorApp {
                         let (title, text) = match e.as_str() {
                             "FILE_TOO_LARGE" => (t::settings_sound_too_large(), t::settings_sound_too_large_text()),
                             "AUDIO_TOO_LONG" => (t::settings_sound_too_long(), t::settings_sound_too_long_text()),
-                            _ => return log::warn!("custom sound: {e}"),
+                            _ => {
+                                vector_core::log_warn!("custom sound: {e}");
+                                (t::settings_sound_failed(), t::settings_sound_unreadable())
+                            }
                         };
                         let mut popup = kit::Popup::notice(title);
                         popup.text = Some(text);
@@ -24134,7 +24156,10 @@ impl VectorApp {
                     self.popup = Some((popup, PopupAct::ClearStorage));
                 }
             }
-            Act::PreviewSound => backend::sound::play(backend::sound::Sound::parse(&s.notif_sound)),
+            Act::PreviewSound => {
+                let sound = backend::sound::Sound::parse(&s.notif_sound);
+                self.preview_sound(sound, cx);
+            }
             Act::PickSound => self.pick_sound(cx),
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),
