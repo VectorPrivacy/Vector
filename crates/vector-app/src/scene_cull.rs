@@ -717,7 +717,9 @@ fn taking_a_scene_apart_changes_no_pixel() {
                 }
             }
         }
-        let (mut worst, pieces) = compared(&made, savings);
+        // A layer draws all it holds in one order, whatever lies on what.
+        let layer = round % 4 == 0;
+        let (mut worst, pieces) = compared(&made, layer, savings);
         cut += (pieces[0] != pieces[1]) as usize;
         if worst.0 <= MOST_OFF {
             continue;
@@ -727,12 +729,12 @@ fn taking_a_scene_apart_changes_no_pixel() {
         while at < made.len() {
             let mut fewer = made.clone();
             fewer.remove(at);
-            match compared(&fewer, savings).0 {
+            match compared(&fewer, layer, savings).0 {
                 off if off.0 > MOST_OFF => (made, worst) = (fewer, off),
                 _ => at += 1,
             }
         }
-        panic!("round {round}: off by {} at {},{} in {made:?}", worst.0, worst.1 % SIDE, worst.1 / SIDE);
+        panic!("round {round}, layer {layer}: off by {} at {},{} in {made:?}", worst.0, worst.1 % SIDE, worst.1 / SIDE);
     }
     assert!(cut > 250, "only {cut} scenes were taken apart");
 }
@@ -744,15 +746,21 @@ type Piece = (Quad, Option<gpui::PolychromeSprite>);
 
 /// The furthest a pixel of `made` moves between no savings and `savings`, and where; then how many
 /// pieces each draws.
-fn compared(made: &[Piece], savings: u32) -> ((u8, usize), [usize; 2]) {
+fn compared(made: &[Piece], layer: bool, savings: u32) -> ((u8, usize), [usize; 2]) {
     let [(a, whole), (b, cut)] = [0, savings].map(|bits| {
         gpui::test_fill_savings(Some(bits));
         let scene = finished(|s| {
+            if layer {
+                s.push_layer(rect(0., 0., SIDE as f32, SIDE as f32));
+            }
             for (q, sprite) in made {
                 match sprite {
                     Some(sprite) => s.insert_primitive(*sprite),
                     None => s.insert_primitive(*q),
                 }
+            }
+            if layer {
+                s.pop_layer();
             }
         });
         (raster::draw(&scene, SIDE, SIDE), scene.quads.len() + scene.polychrome_sprites.len())
@@ -924,4 +932,54 @@ fn a_soft_shadow_keeps_its_place_in_a_layer() {
     let (ground, card) = (scene.quads.first().unwrap().order, scene.quads.last().unwrap().order);
     assert!(!scene.monochrome_sprites.is_empty());
     assert!(scene.monochrome_sprites.iter().all(|s| s.order > ground && s.order < card));
+}
+
+#[test]
+fn soft_shadows_and_glyphs_keep_one_order() {
+    gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_SOFT));
+    let screen = rect(0., 0., 1000., 1000.);
+    let mut scene = Scene::default();
+    let texture_id = gpui::AtlasTextureId { index: 0, kind: gpui::AtlasTextureKind::Monochrome };
+    let letters = |scene: &mut Scene, y: f32| {
+        for i in 0..12 {
+            let bounds = rect(200. + 30. * i as f32, y, 20., 20.);
+            let texels = Bounds { origin: Default::default(), size: size(gpui::DevicePixels(20), gpui::DevicePixels(20)) };
+            scene.insert_primitive(gpui::MonochromeSprite {
+                order: 0,
+                pad: 0,
+                tile: gpui::AtlasTile { texture_id, tile_id: gpui::TileId(i), padding: 0, bounds: texels },
+                bounds,
+                content_mask: ContentMask::new(screen),
+                color: SEE_THROUGH,
+                transformation: gpui::TransformationMatrix::unit(),
+            });
+        }
+    };
+    scene.insert_primitive(quad(screen, OPAQUE, 0.));
+    // Each card lies on the last one's letters, and its own lie on it.
+    for i in 0..6 {
+        let card = rect(80. + 10. * i as f32, 80. + 60. * i as f32, 600., 300.);
+        scene.insert_primitive(Shadow {
+            order: 0,
+            blur_radius: ScaledPixels(20.),
+            bounds: card,
+            corner_radii: Corners::all(ScaledPixels(16.)),
+            content_mask: ContentMask::new(screen),
+            color: hsla(0., 0., 0., 0.6),
+            element_bounds: card,
+            element_corner_radii: Corners::all(ScaledPixels(16.)),
+            inset: 0,
+            pad: 0,
+        });
+        scene.insert_primitive(quad(card, SEE_THROUGH, 16.));
+        letters(&mut scene, 100. + 60. * i as f32);
+    }
+    scene.finish_softly(std::sync::Arc::new(Texels::default()));
+    let (blurs, glyphs): (Vec<&gpui::MonochromeSprite>, Vec<&gpui::MonochromeSprite>) = scene.monochrome_sprites.iter().partition(|s| s.tile.padding == gpui::EXACT);
+    assert_eq!(glyphs.len(), 72);
+    assert!(glyphs.windows(2).all(|g| g[0].order < g[1].order || g[0].bounds.origin.x < g[1].bounds.origin.x));
+    let mut orders: Vec<_> = blurs.iter().map(|b| b.order).collect();
+    orders.dedup();
+    assert!(orders.len() > 3 && orders.is_sorted());
+    assert!(scene.monochrome_sprites.is_sorted_by_key(|s| s.order));
 }
