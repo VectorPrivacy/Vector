@@ -1,0 +1,139 @@
+//! Hy's four-bit weights, tiled once into a file beside the model and read from its pages. The
+//! system can drop those and read them again, where a copy in memory stays until the model goes.
+
+use std::collections::HashMap;
+use std::fs::File;
+use std::io::{self, Write as _};
+use std::ops::Range;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use vector_ai::q4;
+
+/// A matrix to tile: where ggml's layout of it lies in the model file.
+pub struct Want {
+    pub name: String,
+    pub at: Range<usize>,
+    pub cols: usize,
+    pub rows: usize,
+}
+
+const HEADER: usize = 64;
+/// Changes with the tile layout, so an older file is written again.
+const MAGIC: &[u8; 8] = b"vtiles01";
+
+/// Where a model's tiles are kept.
+pub fn path(model: &Path) -> PathBuf {
+    model.with_extension("tiles")
+}
+
+/// Every matrix in `wants`, from the file beside `model`, written first where `keep` allows it.
+/// Without a file they are tiled into memory; `None` where a size is wrong.
+pub fn matrices(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
+    held(model, map, wants, keep).or_else(|| wants.iter().map(|w| Some((w.name.clone(), q4::Matrix::pack(map.get(w.at.clone())?, w.cols, w.rows)?))).collect())
+}
+
+fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
+    let lens = wants.iter().map(|w| q4::Matrix::packed_len(w.cols, w.rows)).collect::<Option<Vec<_>>>()?;
+    let total: usize = lens.iter().sum();
+    let header = header(model, total)?;
+    let path = path(model);
+    let tiles = open(&path, &header, total).or_else(|| {
+        if !keep {
+            return None;
+        }
+        let part = path.with_extension("tiles.part");
+        let written = write(&part, &header, map, wants, &lens).and_then(|()| std::fs::rename(&part, &path));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written.ok()?;
+        open(&path, &header, total)
+    })?;
+    let store: q4::Store = Arc::new(tiles);
+    let mut at = HEADER;
+    let mut out = HashMap::new();
+    for (want, len) in wants.iter().zip(lens) {
+        out.insert(want.name.clone(), q4::Matrix::held(store.clone(), at..at + len, want.cols, want.rows)?);
+        at += len;
+    }
+    Some(out)
+}
+
+/// What ties a tiles file to the model it was made from, which is only ever replaced whole.
+fn header(model: &Path, total: usize) -> Option<[u8; HEADER]> {
+    let meta = std::fs::metadata(model).ok()?;
+    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let mut h = [0; HEADER];
+    h[..8].copy_from_slice(MAGIC);
+    h[8..16].copy_from_slice(&meta.len().to_le_bytes());
+    h[16..32].copy_from_slice(&modified.as_nanos().to_le_bytes());
+    h[32..40].copy_from_slice(&(total as u64).to_le_bytes());
+    Some(h)
+}
+
+fn open(path: &Path, header: &[u8; HEADER], total: usize) -> Option<memmap2::Mmap> {
+    let file = File::open(path).ok()?;
+    // SAFETY: the file is only ever replaced by renaming a finished one over it, never written.
+    let map = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+    if map.len() != HEADER + total || map[..HEADER] != header[..] {
+        return None;
+    }
+    #[cfg(unix)]
+    let _ = map.advise(memmap2::Advice::WillNeed);
+    Some(map)
+}
+
+/// Writes one matrix at a time, so only that one is ever held in memory.
+fn write(path: &Path, header: &[u8; HEADER], map: &[u8], wants: &[Want], lens: &[usize]) -> io::Result<()> {
+    let mut file = File::create(path)?;
+    file.write_all(header)?;
+    let mut tiled = Vec::new();
+    for (want, &len) in wants.iter().zip(lens) {
+        tiled.clear();
+        tiled.resize(len, 0);
+        let q4 = map.get(want.at.clone()).ok_or(io::ErrorKind::InvalidData)?;
+        q4::Matrix::pack_into(q4, want.cols, want.rows, &mut tiled).ok_or(io::ErrorKind::InvalidData)?;
+        file.write_all(&tiled)?;
+    }
+    // A file torn by a power cut would have the right length and wrong weights.
+    file.sync_all()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tiles_are_written_once_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("vector-tiles-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let model = dir.join("m.gguf");
+        // Two matrices of Q4_0 blocks, the second with a short last tile.
+        let map: Vec<u8> = (0..(48 + 18) * 2 * 18).map(|i| (i * 7 + i / 251) as u8).collect();
+        std::fs::write(&model, &map).unwrap();
+        let split = 48 * 2 * 18;
+        let wants = [Want { name: "a".into(), at: 0..split, cols: 64, rows: 48 }, Want { name: "b".into(), at: split..map.len(), cols: 64, rows: 18 }];
+        let kept = |keep| matrices(&model, &map, &wants, keep).unwrap();
+        let rows = |m: &HashMap<String, q4::Matrix>| {
+            ["a", "b"].iter().flat_map(|n| (0..m[*n].rows()).map(|r| {
+                let mut row = vec![0.; 64];
+                m[*n].row(r, &mut row);
+                // Noise for scales gives NaNs, which only their bits compare.
+                row.into_iter().map(f32::to_bits).collect::<Vec<_>>()
+            })).collect::<Vec<_>>()
+        };
+        let own = rows(&kept(false));
+        assert!(!path(&model).exists());
+        assert_eq!(rows(&kept(true)), own);
+        let written = std::fs::metadata(path(&model)).unwrap().modified().unwrap();
+        assert_eq!(rows(&kept(true)), own);
+        assert_eq!(std::fs::metadata(path(&model)).unwrap().modified().unwrap(), written);
+        // A cut file is written again.
+        let file = std::fs::OpenOptions::new().write(true).open(path(&model)).unwrap();
+        file.set_len(100).unwrap();
+        drop(file);
+        assert_eq!(rows(&kept(true)), own);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

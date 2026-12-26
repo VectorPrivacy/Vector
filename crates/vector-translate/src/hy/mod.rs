@@ -8,6 +8,7 @@ mod langs;
 mod memory;
 mod model;
 mod ops;
+mod tiles;
 pub mod service;
 
 use std::path::Path;
@@ -36,6 +37,7 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
+pub use tiles::path as tiles_path;
 
 /// Whether the GPU has room to load [`BEST`] now.
 pub fn best_room() -> bool {
@@ -70,7 +72,9 @@ pub fn url(file: &crate::catalog::File) -> String {
 /// Decode speed on this device, in tokens a second: loads the model once and runs
 /// [`Hy::calibrate`].
 pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
-    Hy::load(path, device)?.calibrate()
+    // Nothing is written for a device that may not be chosen.
+    stopped()?;
+    Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() }.calibrate()
 }
 
 /// Directions the Firefox models translate as well as Hy (within 0.3 COMET on WMT24++), so the
