@@ -4970,6 +4970,9 @@ impl Window {
         } else {
             None
         };
+        if focused_text_input.is_some() && focused_text_input != self.focused_text_input {
+            self.platform_window.text_input_moved();
+        }
         self.apply_text_input_configuration(cx);
         let previous = mem::replace(&mut self.focused_text_input, focused_text_input);
         if previous.is_some() != focused_text_input.is_some() {

@@ -183,6 +183,8 @@ object Bridge {
     @JvmStatic fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) =
         ui { it.view.setTextState(text, selStart, selEnd, compStart, compEnd, serial) }
 
+    @JvmStatic fun newField(serial: Int) = ui { it.view.newField(serial) }
+
     /** The focused field's keyboard, packed: bit 0 autocorrect, bit 1 suggestions, bits 2-3 caps, 4-7 action. */
     @JvmStatic fun setInputOptions(options: Int) = ui { it.view.setInputOptions(options) }
 }

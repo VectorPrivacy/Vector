@@ -456,6 +456,11 @@ pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32,
     });
 }
 
+/// The keyboard starts on another field, its edits counted from `serial`; the field's state follows.
+pub(crate) fn new_field(serial: i32) {
+    call_void("newField", "(I)V", &[serial.into()]);
+}
+
 /// The keyboard's options for the focused field, packed as `text_input` encodes them.
 pub(crate) fn set_input_options(options: jint) {
     call_void("setInputOptions", "(I)V", &[options.into()]);
