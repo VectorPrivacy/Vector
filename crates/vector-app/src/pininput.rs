@@ -149,18 +149,17 @@ mod tests {
     fn a_tap_raises_a_number_pad_and_what_it_types_lands_once(cx: &mut TestAppContext) {
         crate::touchsel::force_touch();
         let (view, cx) = cx.add_window_view(|_, cx| Boxes { pin: String::new(), focus: cx.focus_handle() });
-        let window = cx.windows()[0];
         cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
         cx.run_until_parked();
-        let platform = cx.test_window(window);
-        assert_eq!(platform.virtual_keyboard_requests(), 1);
-        assert!(platform.text_input_configurations().last().is_some_and(|c| c.number_pad));
+        let (asked, told) = cx.virtual_keyboard_state();
+        assert_eq!(asked, 1);
+        assert!(told.is_some_and(|c| c.number_pad));
         cx.simulate_input("12");
         assert_eq!(view.read_with(cx, |v, _| v.pin.clone()), "12");
         cx.simulate_keystrokes("backspace");
         assert_eq!(view.read_with(cx, |v, _| v.pin.clone()), "1");
         // A keyboard that was put away comes back with a tap.
         cx.simulate_click(point(px(20.), px(20.)), Modifiers::default());
-        assert_eq!(platform.virtual_keyboard_requests(), 2);
+        assert_eq!(cx.virtual_keyboard_state().0, 2);
     }
 }

@@ -1183,7 +1183,8 @@ impl LoginView {
             return;
         }
         if delete > 0 {
-            self.pin.truncate(self.pin.len().saturating_sub(delete));
+            let kept = self.pin.len().saturating_sub(delete);
+            self.pin.truncate(kept);
             self.revert_error_title(cx);
         }
         for ch in typed.chars().filter_map(crate::scan::ascii_digit) {
