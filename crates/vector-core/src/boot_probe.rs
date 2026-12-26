@@ -43,12 +43,20 @@ static OPEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 type Statements = std::collections::HashMap<String, (u64, u64, u64)>;
 static STATEMENTS: std::sync::Mutex<Option<Statements>> = std::sync::Mutex::new(None);
 
+/// The first 100 characters of `sql` with its whitespace collapsed.
+fn statement_key(sql: &str) -> String {
+    let mut key = String::with_capacity(100);
+    let chars = sql.split_whitespace().flat_map(|w| std::iter::once(' ').chain(w.chars()));
+    key.extend(chars.skip(1).take(100));
+    key
+}
+
 /// SQLite's word on a statement it finished: its text (parameters unbound) and its run time.
 pub fn note_sql(sql: &str, took: std::time::Duration) {
     if !OPEN.load(Relaxed) {
         return;
     }
-    let key: String = sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
+    let key = statement_key(sql);
     let us = took.as_micros() as u64;
     let mut all = STATEMENTS.lock().unwrap_or_else(|e| e.into_inner());
     let e = all.get_or_insert_with(Default::default).entry(key).or_default();
@@ -317,4 +325,15 @@ fn rusage() -> (f64, f64, u64) {
 #[cfg(all(not(unix), not(target_arch = "wasm32")))]
 fn rusage() -> (f64, f64, u64) {
     (0., 0., 0)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_statement_key_is_collapsed_and_cut() {
+        for sql in ["", "  \n ", "SELECT  1", "\n  SELECT a,\n\t b FROM t  ", &"é  x ".repeat(80)] {
+            let joined: String = sql.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(100).collect();
+            assert_eq!(super::statement_key(sql), joined, "{sql:?}");
+        }
+    }
 }
