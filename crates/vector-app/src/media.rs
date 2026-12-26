@@ -1976,6 +1976,8 @@ fn stream_frames(bytes: &Arc<Vec<u8>>, natural: (u32, u32), to: (u32, u32), tx: 
             let buf = source.take(scale);
             let buf = if source.bgra() { buf } else { to_bgra(buf) };
             let frame = RenderImage::new(vec![Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1))]);
+            // Asked for as it is shown: it reads every pixel, so it is answered here, off the UI thread.
+            frame.is_opaque();
             gpui::draw_stats::probe_since("stream_decode", probe);
             if tx.send((Arc::new(frame), delay)).is_err() {
                 return;
@@ -3341,6 +3343,40 @@ mod tests {
         for y in 0..h {
             assert_eq!(&out[y * stride..y * stride + w * 4], &want[y * w * 4..(y + 1) * w * 4], "indexed row {y}");
         }
+    }
+
+    #[test]
+    fn rows_for_graphics_memory_match_the_frame_written_whole() {
+        let (w, h) = (37usize, 9usize);
+        let mut seed = 11u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        // Its first rows opaque, the rest not.
+        let bgra: Vec<u8> = (0..w * h).flat_map(|i| [rnd() % 4 * 70, rnd() % 4 * 80, rnd() % 3 * 100, if i < w * 4 { 255 } else { rnd() }]).collect();
+        let few: Vec<u8> = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2], p[3] | 0x7f]).collect();
+        let bgr: Vec<u8> = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let indexed = gpui::RenderImage::from_frames(vec![gpui::ImageFrame::Indexed(gpui::IndexedFrame::from_bgra(w as u32, h as u32, &few, Delay::from_numer_denom_ms(40, 1)).expect("fits a palette"))].into());
+        let same = |f: gpui::MediaFrame<'_>| {
+            let mut want = vec![0u8; w * h * 4];
+            f.write_premultiplied(&[], w, h, &mut want, w * 4);
+            for bgra in [true, false] {
+                let mut rows = 0;
+                f.premultiplied_rows(bgra, w, h, |y, row| {
+                    let mut want = want[y * w * 4..][..w * 4].to_vec();
+                    if !bgra {
+                        want.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2));
+                    }
+                    assert_eq!(row, want, "row {y}, bgra {bgra}");
+                    rows += 1;
+                });
+                assert_eq!(rows, h);
+            }
+        };
+        same(gpui::MediaFrame::Bgra(&bgra));
+        same(gpui::MediaFrame::Bgr(&bgr));
+        indexed.with_media_frame(0, same).unwrap();
     }
 
     #[test]
