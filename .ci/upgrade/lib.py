@@ -21,7 +21,7 @@ def release_pubkey(repo):
     conf = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'v052.conf.json')))
     return conf['plugins']['updater']['pubkey']
 
-def channel(real, stable_json, repo_root, tag='v0.6.0-7'):
+def channel(real, stable_json, repo_root, tag='v0.6.0-10'):
     """site/: stable is the real v0.5.2 manifest; preview offers the files in `real`, test-signed."""
     base = 'site/VectorPrivacy/Vector/releases'
     for d in (f'download/{tag}', 'download/preview', 'latest/download'):
