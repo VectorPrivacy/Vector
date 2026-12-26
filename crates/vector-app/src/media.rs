@@ -2497,7 +2497,7 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return Some((pic.bgra().ok()?, w, h));
     }
     let max = (max.0.max(1), max.1.max(1));
-    // Phones only: with many cores, gathering the tiles costs more CPU than the memory it saves.
+    // Phones only: on a 16-core Mac this scrolls with more CPU, for memory it can spare.
     let pic = if cfg!(target_os = "android") {
         if let Some(img) = jxl_shrunk(pic, max) {
             return Some((img, w, h));
