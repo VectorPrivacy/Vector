@@ -1,0 +1,46 @@
+### sw: machine-drafted, awaiting review by native speakers.
+publish-title = Chapisha kwenye Duka la Programu
+publish-title-edit = Hariri Ukurasa wa Programu
+publish-lead = Kila mtu kwenye Vector ataweza kuipata na kuisakinisha
+publish-lead-edit = Mabadiliko huonekana mara moja bila kupakia programu tena
+
+publish-optional = (si lazima)
+publish-app-id = App ID
+publish-app-id-hint = Kitambulisho cha kipekee (herufi ndogo, bila nafasi)
+publish-prefilled = ✓ Imejazwa kutoka kwenye programu yako iliyopo. Badilisha toleo na uandike kilicho kipya!
+publish-name = Jina
+publish-name-placeholder = Mchezo Wangu Mkali
+publish-description = Maelezo
+publish-description-placeholder = Mstari mmoja au miwili kuihusu
+publish-version = Toleo
+publish-version-fixed = Toleo jipya hupakiwa upya
+publish-kind = Aina
+publish-kind-game = Mchezo
+publish-kind-app = Programu
+publish-plays-with = Huchezwa Kwa
+publish-touch = Kugusa Skrini
+publish-controller = Kidhibiti
+publish-keyboard = Kibodi
+publish-plays-with-hint = Itapendekezwa kwa vifaa vyenye hivi, na ili ionekane kwenye simu lazima uchague Kugusa Skrini.
+publish-categories = Kategoria
+publish-categories-placeholder = multiplayer, arcade, 2d
+publish-categories-hint = Tenganisha kwa koma
+publish-developer = Msanidi
+publish-developer-placeholder = Nani ameitengeneza
+publish-source = Msimbo au Tovuti
+publish-whats-new = Mapya
+publish-whats-new-placeholder = Kilichobadilika kwenye toleo hili
+publish-permissions = Ruhusa
+publish-permissions-hint = Kila moja huombwa mtu akifungua kwa mara ya kwanza. Ziache zote zimezimwa isipokuwa programu inazihitaji.
+
+publish-submit = Chapisha
+publish-submitting = Inachapisha…
+publish-save = Hifadhi Mabadiliko
+publish-saving = Inahifadhi…
+publish-need-id = Andika App ID
+publish-need-name = Andika jina
+publish-need-name-edit = Programu inahitaji jina
+publish-updated = Ukurasa wa Programu Umesasishwa
+publish-done = Imechapishwa!
+publish-done-text = { $name } imewekwa kwenye Duka la Programu.
+publish-failed = Imeshindwa kuchapisha: { $error }

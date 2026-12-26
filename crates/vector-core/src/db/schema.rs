@@ -22,8 +22,6 @@ CREATE TABLE IF NOT EXISTS profiles (
     avatar_cached TEXT NOT NULL DEFAULT '',
     banner_cached TEXT NOT NULL DEFAULT ''
 );
-CREATE INDEX IF NOT EXISTS idx_profiles_npub ON profiles(npub);
-CREATE INDEX IF NOT EXISTS idx_profiles_name ON profiles(name);
 
 -- Chats table (plaintext - metadata)
 CREATE TABLE IF NOT EXISTS chats (
@@ -36,7 +34,6 @@ CREATE TABLE IF NOT EXISTS chats (
     metadata TEXT NOT NULL DEFAULT '{}',
     muted INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX IF NOT EXISTS idx_chats_identifier ON chats(chat_identifier);
 CREATE INDEX IF NOT EXISTS idx_chats_created ON chats(created_at DESC);
 
 
@@ -68,7 +65,6 @@ CREATE TABLE IF NOT EXISTS events (
 );
 -- Pages a chat newest-first with no sort step, rejecting other kinds without reading the row.
 CREATE INDEX IF NOT EXISTS idx_events_chat_page ON events(chat_id, created_at DESC, received_at DESC, kind);
-CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind);
 -- Covers the community member fold (authors + newest activity per channel) without touching rows.
 CREATE INDEX IF NOT EXISTS idx_events_chat_kind_npub ON events(chat_id, kind, npub, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id) WHERE reference_id IS NOT NULL;
@@ -85,7 +81,6 @@ CREATE TABLE IF NOT EXISTS pivx_promos (
     amount_piv REAL,
     status TEXT NOT NULL DEFAULT 'active'
 );
-CREATE INDEX IF NOT EXISTS idx_pivx_promos_code ON pivx_promos(gift_code);
 CREATE INDEX IF NOT EXISTS idx_pivx_promos_address ON pivx_promos(address);
 CREATE INDEX IF NOT EXISTS idx_pivx_promos_status ON pivx_promos(status);
 
@@ -112,7 +107,6 @@ CREATE TABLE IF NOT EXISTS miniapp_permissions (
     granted_at INTEGER,
     UNIQUE(file_hash, permission)
 );
-CREATE INDEX IF NOT EXISTS idx_miniapp_permissions_hash ON miniapp_permissions(file_hash);
 
 -- Processed wrappers table (NIP-59 gift wrap dedup + NIP-77 negentropy)
 -- Universal outer-event ledger across transports. The `transport` discriminator
@@ -144,7 +138,11 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 127;
+pub const HIGHEST_MIGRATION_ID: u32 = 142;
+
+/// The migration that rewrites every message, and the stretch of an upgrade it takes.
+const PACK_MIGRATION: u32 = 138;
+pub(super) const PACK_SHARE: std::ops::Range<f32> = 0.02..0.85;
 
 /// Highest migration id recorded in this DB; 0 for a fresh or pre-tracking one.
 ///
@@ -230,6 +228,9 @@ where
                 .map_err(|e| format!("[DB] Migration {}: Failed to commit: {}", id, e))?;
 
             crate::log_info!("[DB] Migration {} complete", id);
+            if id < PACK_MIGRATION {
+                super::upgrade::at(PACK_SHARE.start * id as f32 / PACK_MIGRATION as f32);
+            }
             Ok(())
         }
         Err(e) => {
@@ -274,6 +275,8 @@ fn ensure_column_exists(
 /// - Migrations are tracked in schema_migrations table (idempotent - safe to re-run)
 /// - All errors are logged with `[DB]` prefix and propagated (no silent failures)
 pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
+    super::pack::install(conn).map_err(|e| format!("[DB] Failed to add the pack functions: {e}"))?;
+
     // Ensure schema_migrations table exists (bootstrap - must succeed before any migrations)
     conn.execute(
         "CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -1777,7 +1780,391 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         Ok(())
     })?;
 
+    // Each member's newest post per Community, kept by the events table itself so a recount
+    // reads a row per member, not the Community's history. Filled per Community on first use
+    // (an empty-npub row marks it filled); a channel added or dropped empties it to refill.
+    run_atomic_migration(conn, 128, "Community member activity", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS community_member_activity (
+                community_id TEXT NOT NULL,
+                npub         TEXT NOT NULL,
+                last_at      INTEGER NOT NULL,
+                PRIMARY KEY (community_id, npub)
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_insert
+            AFTER INSERT ON events
+            WHEN NEW.npub IS NOT NULL AND NEW.npub != '' AND NEW.kind != 30078
+            BEGIN
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT cc.community_id, NEW.npub, NEW.created_at
+                FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                WHERE c.id = NEW.chat_id
+                ON CONFLICT (community_id, npub) DO UPDATE SET last_at = MAX(last_at, excluded.last_at);
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_delete
+            AFTER DELETE ON events
+            WHEN OLD.npub IS NOT NULL AND OLD.npub != '' AND OLD.kind != 30078
+            BEGIN
+                DELETE FROM community_member_activity
+                WHERE npub = OLD.npub AND community_id IN (
+                    SELECT cc.community_id FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id);
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT x.community_id, OLD.npub, x.last_at FROM (
+                    SELECT cc.community_id AS community_id, (
+                        SELECT MAX(e.created_at) FROM events e
+                        WHERE e.npub = OLD.npub AND e.kind != 30078 AND e.chat_id IN (
+                            SELECT c2.id FROM chats c2 JOIN community_channels cc2 ON cc2.channel_id = c2.chat_identifier
+                            WHERE cc2.community_id = cc.community_id)
+                    ) AS last_at
+                    FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id
+                ) x WHERE x.last_at IS NOT NULL;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_channel_added
+            AFTER INSERT ON community_channels
+            BEGIN
+                DELETE FROM community_member_activity WHERE community_id = NEW.community_id;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_member_activity_channel_gone
+            AFTER DELETE ON community_channels
+            BEGIN
+                DELETE FROM community_member_activity WHERE community_id = OLD.community_id;
+            END;",
+        )
+        .map_err(|e| format!("migration 128: {e}"))?;
+        Ok(())
+    })?;
+
+    // A count per Community that moves whenever a post, presence line or flag in its channels
+    // does, or its channels change: what a session keeps of its member activity stays good
+    // until then, without reading the history again.
+    run_atomic_migration(conn, 129, "Community activity generation", |tx| {
+        let bump = |row: &str| format!(
+            "INSERT INTO community_activity_gen (community_id, gen) \
+             SELECT cc.community_id, 1 FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier \
+             WHERE c.id = {row}.chat_id \
+             ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;"
+        );
+        tx.execute_batch(&format!(
+            "CREATE TABLE IF NOT EXISTS community_activity_gen (
+                community_id TEXT PRIMARY KEY,
+                gen          INTEGER NOT NULL
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_insert AFTER INSERT ON events
+            BEGIN {new} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_delete AFTER DELETE ON events
+            BEGIN {old} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_update
+            AFTER UPDATE OF chat_id, npub, kind, created_at, tags ON events
+            BEGIN {old} {new} END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_channel_added AFTER INSERT ON community_channels
+            BEGIN
+                INSERT INTO community_activity_gen (community_id, gen) VALUES (NEW.community_id, 1)
+                ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;
+            END;
+            CREATE TRIGGER IF NOT EXISTS community_activity_gen_channel_gone AFTER DELETE ON community_channels
+            BEGIN
+                INSERT INTO community_activity_gen (community_id, gen) VALUES (OLD.community_id, 1)
+                ON CONFLICT (community_id) DO UPDATE SET gen = gen + 1;
+            END;",
+            new = bump("NEW"),
+            old = bump("OLD"),
+        ))
+        .map_err(|e| format!("migration 129: {e}"))?;
+        Ok(())
+    })?;
+
+    // A Community's member activity as last folded from its history, against the activity
+    // count it was folded at: a login whose Community has not moved since reads it back whole.
+    run_atomic_migration(conn, 130, "Community observed activity", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS community_observed (
+                community_id TEXT NOT NULL,
+                strict       INTEGER NOT NULL,
+                gen          INTEGER NOT NULL,
+                data         BLOB NOT NULL,
+                PRIMARY KEY (community_id, strict)
+            ) WITHOUT ROWID;
+            CREATE TRIGGER IF NOT EXISTS community_observed_gone AFTER DELETE ON communities
+            BEGIN
+                DELETE FROM community_observed WHERE community_id = OLD.community_id;
+                DELETE FROM community_activity_gen WHERE community_id = OLD.community_id;
+            END;",
+        )
+        .map_err(|e| format!("migration 130: {e}"))?;
+        Ok(())
+    })?;
+
+    run_atomic_migration(conn, 131, "Mini App shared state", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS xdc_instances (
+                topic       TEXT PRIMARY KEY,
+                chat_id     TEXT NOT NULL,
+                message_id  TEXT NOT NULL,
+                app         TEXT NOT NULL,
+                expires     INTEGER,
+                summary     TEXT,
+                summary_ms  INTEGER,
+                document    TEXT,
+                document_ms INTEGER
+            );
+            CREATE TABLE IF NOT EXISTS xdc_updates (
+                serial  INTEGER PRIMARY KEY AUTOINCREMENT,
+                topic   TEXT NOT NULL,
+                uid     TEXT NOT NULL,
+                author  TEXT NOT NULL,
+                ms      INTEGER NOT NULL,
+                body    TEXT NOT NULL,
+                wrap_id TEXT,
+                wrap_at INTEGER,
+                unsent  INTEGER NOT NULL DEFAULT 0,
+                UNIQUE (topic, uid)
+            );
+            CREATE INDEX IF NOT EXISTS xdc_updates_unsent ON xdc_updates (topic) WHERE unsent = 1;
+            CREATE TABLE IF NOT EXISTS xdc_seen (
+                topic   TEXT NOT NULL,
+                wrap_id TEXT NOT NULL,
+                wrap_at INTEGER NOT NULL,
+                PRIMARY KEY (topic, wrap_id)
+            ) WITHOUT ROWID;",
+        )
+        .map_err(|e| format!("migration 131: {e}"))?;
+        Ok(())
+    })?;
+
+    run_atomic_migration(conn, 132, "Mini App game invites", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS xdc_controls (
+                topic   TEXT NOT NULL,
+                wrap_id TEXT NOT NULL,
+                t       TEXT NOT NULL,
+                author  TEXT NOT NULL,
+                plane   TEXT NOT NULL,
+                at_ms   INTEGER NOT NULL,
+                body    TEXT NOT NULL,
+                PRIMARY KEY (topic, wrap_id)
+            ) WITHOUT ROWID;
+            CREATE TABLE IF NOT EXISTS xdc_guest (
+                topic      TEXT PRIMARY KEY,
+                invite     TEXT NOT NULL,
+                chat_id    TEXT NOT NULL,
+                message_id TEXT NOT NULL,
+                joined_at  INTEGER NOT NULL
+            );",
+        )
+        .map_err(|e| format!("migration 132: {e}"))?;
+        Ok(())
+    })?;
+
+    // Forum posts and comments: titles leave the plaintext tags column for a sealed one, and
+    // comments made before this keep their post only where they answered it directly.
+    run_atomic_migration(conn, 133, "Forum threads", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS threads (
+                event_id TEXT PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+                chat_id  INTEGER NOT NULL,
+                root     TEXT NOT NULL,
+                title    TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_threads_chat_root ON threads(chat_id, root);
+            INSERT OR IGNORE INTO threads (event_id, chat_id, root, title)
+                SELECT e.id, e.chat_id, e.id, json_extract(j.value, '$[1]')
+                FROM events e, json_each(e.tags) j
+                WHERE e.kind IN (9, 14, 15) AND instr(e.tags, '[\"subject\",') > 0
+                  AND json_extract(j.value, '$[0]') = 'subject';
+            UPDATE events SET tags = (
+                SELECT json_group_array(json(value)) FROM json_each(events.tags)
+                WHERE json_extract(value, '$[0]') IS NOT 'subject')
+            WHERE instr(tags, '[\"subject\",') > 0;
+            INSERT OR IGNORE INTO threads (event_id, chat_id, root, title)
+                SELECT e.id, e.chat_id, t.event_id, NULL
+                FROM events e
+                JOIN chats c ON c.id = e.chat_id AND c.chat_type = 2
+                JOIN json_each(e.tags) j ON json_extract(j.value, '$[0]') = 'e' AND json_extract(j.value, '$[3]') = 'reply'
+                JOIN threads t ON t.event_id = json_extract(j.value, '$[1]') AND t.root = t.event_id AND t.chat_id = e.chat_id
+                WHERE e.kind IN (9, 14, 15);",
+        )
+        .map_err(|e| format!("migration 133: {e}"))?;
+        Ok(())
+    })?;
+
+    // Forum post states: a post's tags beside its title, and each title, tags or lock change
+    // kept whole, judged when read. A post's states go with it.
+    run_atomic_migration(conn, 134, "Forum post states", |tx| {
+        tx.execute_batch(
+            "ALTER TABLE threads ADD COLUMN tags TEXT;
+            CREATE TABLE IF NOT EXISTS thread_states (
+                id         TEXT PRIMARY KEY,
+                chat_id    INTEGER NOT NULL,
+                post       TEXT NOT NULL,
+                npub       TEXT NOT NULL,
+                at_ms      INTEGER NOT NULL,
+                title      TEXT,
+                tags       TEXT,
+                locked     INTEGER,
+                expiration INTEGER
+            );
+            CREATE INDEX IF NOT EXISTS idx_thread_states_chat ON thread_states(chat_id);
+            CREATE INDEX IF NOT EXISTS idx_thread_states_post ON thread_states(post);
+            CREATE TRIGGER IF NOT EXISTS thread_states_post_gone AFTER DELETE ON events
+                BEGIN DELETE FROM thread_states WHERE post = old.id; END;",
+        )
+        .map_err(|e| format!("migration 134: {e}"))?;
+        Ok(())
+    })?;
+
+    // Derived system lines take hex ids, so a moderator's hide can name them on the wire.
+    run_atomic_migration(conn, 135, "Hex system line ids", |tx| {
+        let old: Vec<String> = tx
+            .prepare("SELECT id FROM events WHERE kind = ?1 AND (id LIKE 'pins-mod-%' OR id LIKE 'timer-%')")
+            .and_then(|mut st| {
+                st.query_map([crate::stored_event::event_kind::APPLICATION_SPECIFIC as i32], |r| r.get::<_, String>(0))?
+                    .collect::<Result<Vec<_>, _>>()
+            })
+            .map_err(|e| format!("migration 135 read: {e}"))?;
+        for id in old {
+            let new = crate::stored_event::system_row_id(&id);
+            tx.execute("UPDATE OR IGNORE events SET id = ?2 WHERE id = ?1", rusqlite::params![id, new])
+                .and_then(|_| tx.execute("DELETE FROM events WHERE id = ?1", rusqlite::params![id]))
+                .and_then(|_| tx.execute("UPDATE chats SET last_read = ?2 WHERE last_read = ?1", rusqlite::params![id, new]))
+                .and_then(|_| tx.execute("UPDATE chats SET unread_from = ?2 WHERE unread_from = ?1", rusqlite::params![id, new]))
+                .map_err(|e| format!("migration 135: {e}"))?;
+        }
+        Ok(())
+    })?;
+
+    // Streamable attachments: where the chunk-hash index sits and the hash it must have.
+    run_atomic_migration(conn, 136, "Streamable attachment refs", |tx| {
+        tx.execute("ALTER TABLE attachments ADD COLUMN stream TEXT", [])
+            .map_err(|e| format!("migration 136: {e}"))?;
+        Ok(())
+    })?;
+
+    // Sent wraps a target relay has yet to take.
+    run_atomic_migration(conn, 137, "Gift wrap outbox", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS wrap_outbox (
+                wrap_id    TEXT PRIMARY KEY,
+                wrap_json  TEXT NOT NULL,
+                relays     TEXT NOT NULL,
+                attempts   INTEGER NOT NULL DEFAULT 0,
+                next_at    INTEGER NOT NULL,
+                created_at INTEGER NOT NULL
+            );",
+        )
+        .map_err(|e| format!("migration 137: {e}"))
+    })?;
+
+    // Ids and sealed text as bytes rather than hex: half the room in rows and indexes.
+    run_atomic_migration(conn, 138, "Pack ids and sealed text", |tx| {
+        super::pack::pack_tables(tx)?;
+        super::compact::owe_rebuild(tx)
+    })?;
+
+    // Each of these repeats a UNIQUE or primary key's own index, or serves no query.
+    run_atomic_migration(conn, 139, "Drop duplicate indexes", |tx| {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS idx_profiles_npub;
+             DROP INDEX IF EXISTS idx_profiles_name;
+             DROP INDEX IF EXISTS idx_chats_identifier;
+             DROP INDEX IF EXISTS idx_pivx_promos_code;
+             DROP INDEX IF EXISTS idx_miniapp_permissions_hash;
+             DROP INDEX IF EXISTS idx_community_bans_community;
+             DROP INDEX IF EXISTS idx_nip17_wrap_keys_pending;
+             CREATE INDEX idx_nip17_wrap_keys_pending ON nip17_wrap_keys(pending_id) WHERE pending_id IS NOT NULL;",
+        )
+        .map_err(|e| format!("migration 139: {e}"))
+    })?;
+
+    // The ledger's rows are their own key: with a rowid every wrapper id was kept twice over.
+    run_atomic_migration(conn, 140, "Wrapper ledger without rowids", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE processed_wrappers_new (
+                wrapper_id         BLOB PRIMARY KEY,
+                wrapper_created_at INTEGER NOT NULL DEFAULT 0,
+                transport          INTEGER NOT NULL DEFAULT 0
+             ) WITHOUT ROWID;
+             INSERT INTO processed_wrappers_new (wrapper_id, wrapper_created_at, transport)
+                SELECT wrapper_id, wrapper_created_at, transport FROM processed_wrappers
+                WHERE wrapper_id IS NOT NULL ORDER BY wrapper_id;
+             DROP TABLE processed_wrappers;
+             ALTER TABLE processed_wrappers_new RENAME TO processed_wrappers;
+             CREATE INDEX idx_processed_wrappers_neg ON processed_wrappers(transport, wrapper_created_at, wrapper_id);",
+        )
+        .map_err(|e| format!("migration 140: {e}"))
+    })?;
+
+    // Only an author's newest post says when they were last active, and the next newest is one
+    // index seek per Channel and kind, not a walk of every post in the Community.
+    run_atomic_migration(conn, 141, "Cheaper member activity on delete", |tx| {
+        tx.execute_batch(
+            "DROP TRIGGER IF EXISTS community_member_activity_delete;
+            CREATE TRIGGER community_member_activity_delete
+            AFTER DELETE ON events
+            WHEN OLD.npub IS NOT NULL AND OLD.npub != '' AND OLD.kind != 30078
+                AND EXISTS (
+                    SELECT 1 FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    JOIN community_member_activity a ON a.community_id = cc.community_id AND a.npub = OLD.npub
+                    WHERE c.id = OLD.chat_id AND a.last_at <= OLD.created_at)
+            BEGIN
+                DELETE FROM community_member_activity
+                WHERE npub = OLD.npub AND community_id IN (
+                    SELECT cc.community_id FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id);
+                INSERT INTO community_member_activity (community_id, npub, last_at)
+                SELECT x.community_id, OLD.npub, x.last_at FROM (
+                    SELECT cc.community_id AS community_id, (
+                        WITH RECURSIVE kinds(chat_id, kind) AS (
+                            SELECT c2.id, (SELECT MIN(kind) FROM events WHERE chat_id = c2.id)
+                            FROM community_channels cc2 JOIN chats c2 ON c2.chat_identifier = cc2.channel_id
+                            WHERE cc2.community_id = cc.community_id
+                            UNION ALL
+                            SELECT k.chat_id, (SELECT MIN(e.kind) FROM events e WHERE e.chat_id = k.chat_id AND e.kind > k.kind)
+                            FROM kinds k WHERE k.kind IS NOT NULL)
+                        SELECT MAX((SELECT MAX(e.created_at) FROM events e
+                                    WHERE e.chat_id = k.chat_id AND e.kind = k.kind AND e.npub = OLD.npub))
+                        FROM kinds k WHERE k.kind IS NOT NULL AND k.kind != 30078
+                    ) AS last_at
+                    FROM chats c JOIN community_channels cc ON cc.channel_id = c.chat_identifier
+                    WHERE c.id = OLD.chat_id
+                ) x WHERE x.last_at IS NOT NULL;
+            END;",
+        )
+        .map_err(|e| format!("migration 141: {e}"))
+    })?;
+
+    // Only gift wraps (transport 0) are read back in time order; most of the ledger is Community
+    // events, looked up by id alone. No query reads events by kind across chats.
+    // A Community post's own row marks its wrap handled; the ledger takes over when the row goes,
+    // so a relay sending the wrap again brings nothing back.
+    run_atomic_migration(conn, 142, "Smaller ledger and event indexes", |tx| {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS idx_events_kind;
+             DROP INDEX IF EXISTS idx_processed_wrappers_neg;
+             CREATE INDEX IF NOT EXISTS idx_processed_wrappers_gift ON processed_wrappers(wrapper_created_at, wrapper_id) WHERE transport = 0;
+             DROP TRIGGER IF EXISTS community_wrap_stays_handled;
+             CREATE TRIGGER community_wrap_stays_handled
+             AFTER DELETE ON events
+             WHEN typeof(OLD.wrapper_event_id) = 'blob' AND length(OLD.wrapper_event_id) = 32
+                AND EXISTS (SELECT 1 FROM chats WHERE id = OLD.chat_id AND chat_type = 2)
+             BEGIN
+                INSERT OR IGNORE INTO processed_wrappers (wrapper_id, wrapper_created_at, transport)
+                VALUES (OLD.wrapper_event_id, OLD.created_at, 1);
+             END;",
+        )
+        .map_err(|e| format!("migration 142: {e}"))
+    })?;
+
     Ok(())
+}
+
+#[cfg(test)]
+pub(crate) fn migrated_for_tests() -> rusqlite::Connection {
+    let mut conn = rusqlite::Connection::open_in_memory().unwrap();
+    conn.execute_batch(SQL_SCHEMA).unwrap();
+    run_migrations(&mut conn).unwrap();
+    conn
 }
 
 /// Copies every DM events-row wrapper id into `processed_wrappers` (transport 0); returns how
@@ -1786,8 +2173,8 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
 pub(crate) fn backfill_dm_wrapper_ledger(conn: &rusqlite::Connection) -> Result<usize, String> {
     let mut read = conn
         .prepare(
-            "SELECT e.wrapper_event_id FROM events e LEFT JOIN chats c ON c.id = e.chat_id \
-             WHERE e.wrapper_event_id IS NOT NULL AND length(e.wrapper_event_id) = 64 \
+            "SELECT unpack(e.wrapper_event_id) FROM events e LEFT JOIN chats c ON c.id = e.chat_id \
+             WHERE e.wrapper_event_id IS NOT NULL AND length(unpack(e.wrapper_event_id)) = 64 \
              AND c.chat_type IS NOT 2",
         )
         .map_err(|e| format!("prepare wrapper backfill read: {e}"))?;
@@ -1824,6 +2211,42 @@ mod tests {
         conn
     }
 
+    #[test]
+    fn a_deleted_community_post_leaves_its_wrap_handled() {
+        let conn = migrated();
+        conn.execute_batch(
+            "INSERT INTO chats (id, chat_identifier, chat_type, participants, created_at) VALUES (1, 'dm', 0, '[]', 0), (2, 'channel', 2, '[]', 0);
+             INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at, wrapper_event_id) VALUES
+                (randomblob(32), 14, 1, '', '[]', 5, 5, zeroblob(32)),
+                (randomblob(32), 9, 2, '', '[]', 6, 6, randomblob(32)),
+                (randomblob(32), 9, 2, '', '[]', 7, 7, NULL);",
+        )
+        .unwrap();
+        let wrap: Vec<u8> = conn.query_row("SELECT wrapper_event_id FROM events WHERE created_at = 6", [], |r| r.get(0)).unwrap();
+        conn.execute("DELETE FROM events", []).unwrap();
+        let ledger: Vec<(Vec<u8>, i64, i64)> = conn.prepare("SELECT wrapper_id, wrapper_created_at, transport FROM processed_wrappers").unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(Result::unwrap).collect();
+        assert_eq!(ledger, vec![(wrap, 6, 1)]);
+    }
+
+    #[test]
+    fn gift_wraps_are_read_in_order_from_an_index_of_their_own() {
+        let conn = migrated();
+        let indexes: Vec<String> = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        assert!(!indexes.iter().any(|i| i == "idx_events_kind" || i == "idx_processed_wrappers_neg"));
+        for sql in [
+            "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers WHERE transport = 0 ORDER BY wrapper_created_at, wrapper_id",
+            "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers WHERE transport = 0 AND wrapper_created_at >= 5 ORDER BY wrapper_created_at, wrapper_id",
+            "SELECT wrapper_id FROM processed_wrappers WHERE transport = 0",
+            "SELECT wrapper_id FROM processed_wrappers WHERE transport = 0 AND wrapper_created_at >= 5",
+        ] {
+            let plan: String = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap()
+                .query_map([], |r| r.get::<_, String>(3)).unwrap().map(Result::unwrap).collect::<Vec<_>>().join(" | ");
+            assert!(plan.contains("COVERING INDEX idx_processed_wrappers_gift") && !plan.contains("TEMP"), "{sql}: {plan}");
+        }
+    }
+
     fn hex(b: u8) -> String {
         format!("{b:02x}").repeat(32)
     }
@@ -1844,6 +2267,73 @@ mod tests {
             .unwrap()
             .map(Result::unwrap)
             .collect()
+    }
+
+    #[test]
+    fn the_forum_migration_moves_stored_titles_and_finds_direct_comments() {
+        let mut conn = migrated();
+        conn.execute_batch(
+            "INSERT INTO chats (id, chat_identifier, chat_type, participants, created_at) VALUES
+                (1, 'npub1dm', 0, '[]', 0), (2, 'channel', 2, '[]', 0);
+             DROP TABLE threads;",
+        )
+        .unwrap();
+        let row = |id: &str, chat: i64, tags: &str| {
+            conn.execute(
+                "INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at) VALUES (?1, 9, ?2, '', ?3, 1, 1)",
+                rusqlite::params![id, chat, tags],
+            )
+            .unwrap();
+        };
+        row("p", 2, r#"[["ms","5"],["subject","Old title"]]"#);
+        row("c", 2, r#"[["e","p","","reply"]]"#);
+        row("q", 2, r#"[["e","c","","reply"]]"#);
+        row("d", 1, r#"[["e","p","","reply"]]"#);
+        conn.execute("DELETE FROM schema_migrations WHERE id = 133", []).unwrap();
+
+        super::run_migrations(&mut conn).unwrap();
+
+        let tags: String = conn.query_row("SELECT tags FROM events WHERE id = 'p'", [], |r| r.get(0)).unwrap();
+        assert_eq!(tags, r#"[["ms","5"]]"#);
+        let rows: Vec<(String, String, Option<String>)> = conn
+            .prepare("SELECT event_id, root, title FROM threads ORDER BY event_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(rows, [("c".into(), "p".into(), None), ("p".into(), "p".into(), Some("Old title".into()))]);
+    }
+
+    #[test]
+    fn the_post_state_migration_keeps_existing_threads_and_follows_deleted_posts() {
+        let mut conn = migrated();
+        conn.execute_batch(
+            "DROP TRIGGER thread_states_post_gone;
+             DROP TABLE thread_states;
+             ALTER TABLE threads DROP COLUMN tags;
+             INSERT INTO chats (id, chat_identifier, chat_type, participants, created_at) VALUES (2, 'channel', 2, '[]', 0);
+             INSERT INTO events (id, kind, chat_id, content, tags, created_at, received_at) VALUES
+                ('p', 9, 2, '', '[]', 1, 1), ('c', 9, 2, '', '[]', 2, 2);
+             INSERT INTO threads (event_id, chat_id, root, title) VALUES ('p', 2, 'p', 'Kept'), ('c', 2, 'p', NULL);
+             DELETE FROM schema_migrations WHERE id = 134;",
+        )
+        .unwrap();
+
+        super::run_migrations(&mut conn).unwrap();
+
+        let rows: Vec<(String, Option<String>, Option<String>)> = conn
+            .prepare("SELECT event_id, title, tags FROM threads ORDER BY event_id")
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(rows, [("c".into(), None, None), ("p".into(), Some("Kept".into()), None)]);
+        conn.execute("INSERT INTO thread_states (id, chat_id, post, npub, at_ms, locked) VALUES ('s', 2, 'p', 'npub1x', 3, 1)", []).unwrap();
+        conn.execute("DELETE FROM events WHERE id = 'p'", []).unwrap();
+        let left: i64 = conn.query_row("SELECT count(*) FROM thread_states", [], |r| r.get(0)).unwrap();
+        assert_eq!(left, 0, "a deleted post takes its states");
     }
 
     /// Every shape of events row the backfill can meet, run through the real migration runner.

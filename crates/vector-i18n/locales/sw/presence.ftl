@@ -1,0 +1,77 @@
+### sw: machine-drafted, awaiting review by native speakers.
+presence-online = Hewani
+presence-idle = Hayupo
+presence-dnd = Usisumbue
+presence-invisible = Haonekani
+presence-offline = Hayupo hewani
+presence-dnd-hint = Hunyamazisha arifa na simu
+presence-invisible-hint = Utaonekana haupo hewani
+presence-status = Hali yako
+presence-device-desktop = Kompyuta
+presence-device-mobile = Simu
+presence-device-web = Wavuti
+
+presence-playing = Anacheza { $name }
+presence-listening = Anasikiliza { $title }
+presence-listening-by = Anasikiliza { $title } ya { $artist }
+presence-listening-on = Anasikiliza kwenye { $service }
+presence-in-voice = Yuko kwenye chaneli ya sauti ya { $channel }
+presence-in-a-voice = Yuko kwenye chaneli ya sauti
+presence-view-game = Tazama Mchezo
+presence-view-on-steam = Tazama
+presence-join-on-steam = Jiunge kwenye Steam
+presence-show-track = Onyesha Wimbo
+presence-play-on = Cheza kwenye { $service }
+presence-in-a-call = Yuko kwenye simu
+presence-party = { $count } kati ya { $max }
+presence-join = Jiunge
+presence-join-full = Imejaa
+
+settings-section-presence = Hali na Shughuli
+    .keys = hali hewani hayupo shughuli usisumbue haonekani anacheza anasikiliza muziki mchezo presence online away busy do not disturb invisible activity playing listening music game status dot
+settings-toggle-presence-private = Hali ya faragha
+settings-toggle-presence-playing-contacts = Waonyeshe wawasiliani ninachocheza
+settings-toggle-presence-playing-communities = Waonyeshe wa jumuiya zangu ninachocheza
+settings-toggle-presence-listening-contacts = Waonyeshe wawasiliani ninachosikiliza
+settings-toggle-presence-listening-communities = Waonyeshe wa jumuiya zangu ninachosikiliza
+settings-toggle-presence-voice-contacts = Waonyeshe wawasiliani nikiwa kwenye chaneli ya sauti
+settings-toggle-presence-voice-communities = Waonyeshe wa jumuiya zangu nikiwa kwenye chaneli ya sauti
+settings-toggle-presence-dmcall-contacts = Waonyeshe wawasiliani nikiwa kwenye simu ya faragha
+settings-toggle-presence-dmcall-communities = Waonyeshe wa jumuiya zangu nikiwa kwenye simu ya faragha
+settings-toggle-presence-music-public = Onyesha muziki wangu hadharani kwenye Nostr
+settings-toggle-presence-device = Onyesha ninatumia kifaa gani
+settings-presence-audience = Nani anaona hali yako
+settings-presence-audience-public = Wawasiliani na Jumuiya
+settings-presence-audience-private = Wawasiliani tu
+settings-presence-doing = Onyesha ninachofanya
+settings-presence-contacts = Wawasiliani
+settings-presence-communities = Jumuiya
+settings-presence-playing = Kucheza
+settings-presence-voice = Chaneli za Sauti
+settings-presence-dmcall = Simu za faragha
+settings-presence-listening = Kusikiliza
+settings-presence-listening-hint = Programu za muziki tu
+settings-presence-playing-hint = Michezo na Programu Ndogo
+settings-presence-voice-hint = Jina la chaneli huonekana kwa wanachama wake tu
+settings-presence-dmcall-hint = Haitaji uko na nani
+settings-presence-dot-note = Nukta ya hali yako huonekana kwao wakati wote.
+settings-help-presence = Nani anaona hali yako
+settings-help-presence-text = Imesimbwa, kwa hiyo ni unaowachagua tu wanaoweza kuiona.
+settings-help-presence-music = Muziki wa hadharani
+settings-help-presence-music-text = Programu nyingine za Nostr huonyesha unachosikiliza, na mtu yeyote anaweza kuona.
+settings-help-presence-device = Kifaa chako
+settings-help-presence-device-text = Wanaoona hali yako wataona pia kama uko kwenye kompyuta, simu au wavuti. Izime ikiwa hutaki wajue.
+
+presence-hide-from = Wasione hali yangu
+presence-show-to = Waone hali yangu
+presence-community = Hali yako hapa
+presence-community-show = Inaonekana
+presence-community-show-hint = Hali na Shughuli
+presence-community-dot = Hali Pekee
+presence-community-dot-hint = Shughuli Zimefichwa
+presence-community-hide = Imefichwa
+presence-community-hide-hint = Onekana haupo hewani hapa
+
+presence-failed = Imeshindwa kubadilisha hali yako. Jaribu tena.
+
+core-presence-syncing = Mipangilio ya hali yako bado inasawazishwa. Jaribu tena baada ya muda mfupi.

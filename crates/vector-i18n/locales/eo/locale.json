@@ -1,0 +1,16 @@
+{
+  "decimal": ",",
+  "group": " ",
+  "list_last": " kaj ",
+  "list_pair": " kaj ",
+  "dates": {
+    "months": ["januaro", "februaro", "marto", "aprilo", "majo", "junio", "julio", "aŭgusto", "septembro", "oktobro", "novembro", "decembro"],
+    "months_short": ["jan", "feb", "mar", "apr", "maj", "jun", "jul", "aŭg", "sep", "okt", "nov", "dec"],
+    "weekdays": ["dimanĉo", "lundo", "mardo", "merkredo", "ĵaŭdo", "vendredo", "sabato"],
+    "weekdays_short": ["di", "lu", "ma", "me", "ĵa", "ve", "sa"],
+    "am_pm": ["atm", "ptm"],
+    "patterns": ["y-MM-dd", "y-MM-dd", "d MMM y", "d-'a' 'de' MMMM y", "EEEE, 'la' d-'a' 'de' MMMM y", "d MMM", "E, d MMM", "E, d MMM y", "ccc"],
+    "times": ["h:mm a", "h:mm:ss a", "HH:mm", "HH:mm:ss"],
+    "date_time": "{0} {1}"
+  }
+}

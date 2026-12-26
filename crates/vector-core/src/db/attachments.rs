@@ -6,25 +6,28 @@
 //! pre-migration events as an untouched safety net but is never read.
 //!
 //! With Local Encryption on, the fields that open or describe a file (`key`, `nonce`, `name`,
-//! `url`, `fallback_urls`, `img_meta`) are sealed at rest; an empty one stays empty so `<> ''`
+//! `url`, `fallback_urls`, `img_meta`, `stream`) are sealed at rest; an empty one stays empty so `<> ''`
 //! still means "unset". `hash` stays readable: dedup and file sharing look rows up by it.
 
 use std::collections::HashMap;
+use super::pack::Packed;
 
 use crate::types::Attachment;
 
 const SELECT_COLS: &str = "event_id, att_index, hash, key, nonce, extension, name, url, \
-    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified";
+    path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream";
 
 /// Rebuild `(event_id, Attachment)` from a row selecting `SELECT_COLS`. `downloading` is transient
 /// runtime state and is never persisted (always false on load).
 fn row_to_attachment(row: &rusqlite::Row, at_rest: &mut crate::crypto::AtRestOpener) -> rusqlite::Result<(String, Attachment)> {
-    let event_id: String = row.get(0)?;
-    let id: String = row.get(2)?;
+    let text = |i: usize| row.get::<_, Packed>(i).map(|p| p.0);
+    let maybe = |i: usize| Ok::<_, rusqlite::Error>(row.get::<_, Option<Packed>>(i)?.map(|p| p.0));
+    let event_id = text(0)?;
+    let id = text(2)?;
     // Held or kept right now: worked out on every read, never stored.
     let resident = crate::simd::hex::hex_to_bytes_32_checked(&id).is_some_and(|h| crate::media::resident(&h));
-    let img_meta_json: Option<String> = row.get(10)?;
-    let mut open = |i: usize| -> rusqlite::Result<String> { Ok(at_rest.open_or_keep(row.get(i)?)) };
+    let img_meta_json = maybe(10)?;
+    let mut open = |i: usize| -> rusqlite::Result<String> { Ok(at_rest.open_or_keep(text(i)?)) };
     let att = Attachment {
         id,
         key: open(3)?,
@@ -39,14 +42,15 @@ fn row_to_attachment(row: &rusqlite::Row, at_rest: &mut crate::crypto::AtRestOpe
         downloaded: row.get::<_, i64>(11)? != 0,
         webxdc_topic: row.get(12)?,
         group_id: row.get(13)?,
-        original_hash: row.get(14)?,
+        original_hash: maybe(14)?,
         fallback_urls: at_rest
-            .open_or_keep(row.get::<_, String>(15)?)
+            .open_or_keep(text(15)?)
             .split_whitespace()
             .map(|s| s.to_string())
             .collect(),
         verified: row.get::<_, i64>(16)? != 0,
         resident,
+        stream: maybe(17)?.map(|s| at_rest.open_or_keep(s)).filter(|s| !s.is_empty()),
     };
     Ok((event_id, att))
 }
@@ -74,13 +78,14 @@ pub fn insert_attachment_rows(
     // so bulk-sync batches don't re-parse the SQL per message.
     let mut stmt = conn.prepare_cached(
         "INSERT INTO attachments (event_id, att_index, hash, key, nonce, extension, name, url, \
-         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified) \
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17) \
+         path, size, img_meta, downloaded, webxdc_topic, group_id, original_hash, fallback_urls, verified, stream) \
+         VALUES (pack(?1),?2,pack(?3),pack(?4),pack(?5),?6,pack(?7),pack(?8),?9,?10,pack(?11),?12,?13,?14,pack(?15),pack(?16),?17,pack(?18)) \
          ON CONFLICT(event_id, att_index) DO UPDATE SET \
             key=excluded.key, nonce=excluded.nonce, extension=excluded.extension, \
             name=excluded.name, url=excluded.url, size=excluded.size, img_meta=excluded.img_meta, \
             webxdc_topic=excluded.webxdc_topic, group_id=excluded.group_id, \
             original_hash=excluded.original_hash, \
+            stream=COALESCE(excluded.stream, stream), \
             fallback_urls=CASE WHEN excluded.fallback_urls='' THEN fallback_urls ELSE excluded.fallback_urls END, \
             downloaded=MAX(downloaded, excluded.downloaded), \
             verified=MAX(verified, excluded.verified), \
@@ -96,6 +101,7 @@ pub fn insert_attachment_rows(
                 img_meta_json.as_deref().map(|j| seal.seal(j)).transpose()?, a.downloaded as i64,
                 a.webxdc_topic, a.group_id, a.original_hash,
                 seal.seal_set(&a.fallback_urls.join(" "))?, a.verified as i64,
+                a.stream.as_deref().map(|s| seal.seal(s)).transpose()?,
             ],
         ).map_err(|e| format!("insert attachment: {e}"))?;
     }
@@ -111,7 +117,7 @@ pub fn get_attachments_for_events(event_ids: &[String]) -> Result<HashMap<String
     }
     let conn = super::get_db_connection_guard_static()?;
     let sql = format!(
-        "SELECT {SELECT_COLS} FROM attachments WHERE event_id IN (SELECT value FROM json_each(?1)) ORDER BY event_id, att_index"
+        "SELECT {SELECT_COLS} FROM attachments WHERE event_id IN (SELECT pack(value) FROM json_each(?1)) ORDER BY event_id, att_index"
     );
     let mut stmt = conn.prepare_cached(&sql).map_err(|e| format!("prepare get_attachments: {e}"))?;
     crate::crypto::open_batch(|at_rest| {
@@ -166,8 +172,8 @@ pub fn events_with_attachment_hash(hash: &str) -> Result<Vec<String>, String> {
             // rowid completes the order: forty accounts posting one image inside
             // a second is exactly this query's interesting case, and created_at
             // alone leaves that cluster in whatever order SQLite fancies.
-            "SELECT a.event_id FROM attachments a JOIN events e ON e.id = a.event_id \
-             WHERE a.hash = ?1 ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC",
+            "SELECT unpack(a.event_id) FROM attachments a JOIN events e ON e.id = a.event_id \
+             WHERE a.hash = pack(?1) ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC",
         )
         .map_err(|e| format!("prepare events_with_attachment_hash: {e}"))?;
     let rows = stmt
@@ -176,12 +182,29 @@ pub fn events_with_attachment_hash(hash: &str) -> Result<Vec<String>, String> {
     Ok(rows.flatten().collect())
 }
 
+/// Where a file with this content hash was shared, newest first: (message id, chat identifier,
+/// a DM's npub, a group's or a channel's id).
+pub fn chats_with_attachment_hash(hash: &str) -> Result<Vec<(String, String)>, String> {
+    let conn = super::get_db_connection_guard_static()?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT unpack(a.event_id), c.chat_identifier FROM attachments a JOIN events e ON e.id = a.event_id \
+             JOIN chats c ON c.id = e.chat_id \
+             WHERE a.hash = pack(?1) ORDER BY e.created_at DESC, e.received_at DESC, e.rowid DESC LIMIT 64",
+        )
+        .map_err(|e| format!("prepare chats_with_attachment_hash: {e}"))?;
+    let rows = stmt
+        .query_map(rusqlite::params![hash], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| format!("query chats_with_attachment_hash: {e}"))?;
+    Ok(rows.flatten().collect())
+}
+
 /// Flip one attachment's downloaded state — a single-row UPDATE keyed by (event_id, content hash),
 /// replacing the old read-modify-write of the whole tags blob.
 pub fn set_attachment_downloaded(event_id: &str, hash: &str, downloaded: bool, path: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE attachments SET downloaded=?1, path=?2 WHERE event_id=?3 AND hash=?4",
+        "UPDATE attachments SET downloaded=?1, path=?2 WHERE event_id=pack(?3) AND hash=pack(?4)",
         rusqlite::params![downloaded as i64, path, event_id, hash],
     ).map_err(|e| format!("set_attachment_downloaded: {e}"))?;
     Ok(())
@@ -191,7 +214,7 @@ pub fn set_attachment_downloaded(event_id: &str, hash: &str, downloaded: bool, p
 pub fn set_attachment_size(event_id: &str, hash: &str, size: u64) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE attachments SET size=?1 WHERE event_id=?2 AND hash=?3 AND size=0",
+        "UPDATE attachments SET size=?1 WHERE event_id=pack(?2) AND hash=pack(?3) AND size=0",
         rusqlite::params![size as i64, event_id, hash],
     ).map_err(|e| format!("set_attachment_size: {e}"))?;
     Ok(())
@@ -204,14 +227,14 @@ pub fn backfill_downloaded_by_hash(hash: &str, path: &str, exclude_event_id: &st
     let conn = super::get_write_connection_guard_static()?;
     let affected: Vec<String> = {
         let mut stmt = conn.prepare(
-            "SELECT DISTINCT event_id FROM attachments WHERE hash=?1 AND event_id!=?2 AND downloaded=0"
+            "SELECT DISTINCT unpack(event_id) FROM attachments WHERE hash=pack(?1) AND event_id!=pack(?2) AND downloaded=0"
         ).map_err(|e| format!("prepare backfill_by_hash: {e}"))?;
         let rows = stmt.query_map(rusqlite::params![hash, exclude_event_id], |r| r.get::<_, String>(0))
             .map_err(|e| format!("query backfill_by_hash: {e}"))?;
         rows.flatten().collect()
     };
     conn.execute(
-        "UPDATE attachments SET downloaded=1, path=?1 WHERE hash=?2 AND event_id!=?3 AND downloaded=0",
+        "UPDATE attachments SET downloaded=1, path=?1 WHERE hash=pack(?2) AND event_id!=pack(?3) AND downloaded=0",
         rusqlite::params![path, hash, exclude_event_id],
     ).map_err(|e| format!("backfill_by_hash update: {e}"))?;
     Ok(affected)
@@ -223,7 +246,7 @@ pub fn backfill_downloaded_by_hash(hash: &str, path: &str, exclude_event_id: &st
 pub fn downloaded_attachment_paths() -> Result<Vec<(String, String, String)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn.prepare(
-        "SELECT event_id, hash, path FROM attachments WHERE downloaded=1"
+        "SELECT unpack(event_id), unpack(hash), path FROM attachments WHERE downloaded=1"
     ).map_err(|e| format!("prepare downloaded_paths: {e}"))?;
     let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
         .map_err(|e| format!("query downloaded_paths: {e}"))?;
@@ -233,7 +256,7 @@ pub fn downloaded_attachment_paths() -> Result<Vec<(String, String, String)>, St
 /// Attachments of `hash` whose only copy was the one the store kept are no longer downloaded.
 pub fn clear_kept(hash: &str) -> Result<usize, String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("UPDATE attachments SET downloaded=0 WHERE hash=?1 AND downloaded=1 AND path=''", [hash])
+    conn.execute("UPDATE attachments SET downloaded=0 WHERE hash=pack(?1) AND downloaded=1 AND path=''", [hash])
         .map_err(|e| format!("clear kept: {e}"))
 }
 
@@ -241,7 +264,7 @@ pub fn clear_kept(hash: &str) -> Result<usize, String> {
 pub fn unmarked_downloads() -> Result<Vec<(i64, String, String, u64)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT id, hash, path, size FROM attachments WHERE downloaded=0 AND path!=''")
+        .prepare("SELECT id, unpack(hash), path, size FROM attachments WHERE downloaded=0 AND path!=''")
         .map_err(|e| format!("prepare unmarked_downloads: {e}"))?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)? as u64)))
@@ -261,7 +284,7 @@ pub fn mark_downloaded(id: i64, path: &str) -> Result<bool, String> {
 pub fn downloads_on_disk() -> Result<Vec<(String, String, String)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT hash, path, MAX(extension) FROM attachments WHERE downloaded=1 AND path!='' GROUP BY hash, path")
+        .prepare("SELECT unpack(hash), path, MAX(extension) FROM attachments WHERE downloaded=1 AND path!='' GROUP BY hash, path")
         .map_err(|e| format!("prepare downloads_on_disk: {e}"))?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
@@ -281,7 +304,7 @@ pub fn move_to_store(hash: &str, paths: &[&str]) -> Result<Vec<String>, String> 
     let mut events = Vec::new();
     for path in paths {
         events.extend(events_at_path(&tx, path)?);
-        tx.execute("UPDATE attachments SET path='' WHERE path=?1 AND hash=?2", [path, hash])
+        tx.execute("UPDATE attachments SET path='' WHERE path=?1 AND hash=pack(?2)", [path, hash])
             .map_err(|e| format!("move_to_store: {e}"))?;
         tx.execute("UPDATE attachments SET downloaded=0, path='' WHERE path=?1", [path])
             .map_err(|e| format!("move_to_store: {e}"))?;
@@ -304,12 +327,12 @@ pub fn out_of_store(hash: &str, path: &str) -> Result<Vec<String>, String> {
         .map_err(|e| format!("out_of_store: {e}"))?;
     let events: Vec<String> = {
         let mut stmt = tx
-            .prepare("SELECT DISTINCT event_id FROM attachments WHERE hash=?1 AND path='' AND downloaded=1")
+            .prepare("SELECT DISTINCT unpack(event_id) FROM attachments WHERE hash=pack(?1) AND path='' AND downloaded=1")
             .map_err(|e| format!("out_of_store: {e}"))?;
         let rows = stmt.query_map([hash], |r| r.get::<_, String>(0)).map_err(|e| format!("out_of_store: {e}"))?;
         rows.flatten().collect()
     };
-    tx.execute("UPDATE attachments SET path=?2 WHERE hash=?1 AND path='' AND downloaded=1", [hash, path])
+    tx.execute("UPDATE attachments SET path=?2 WHERE hash=pack(?1) AND path='' AND downloaded=1", [hash, path])
         .map_err(|e| format!("out_of_store: {e}"))?;
     let held = crate::media::MediaRef::held(&crate::simd::hex::hex_to_bytes_32(hash));
     tx.execute("UPDATE miniapps_history SET attachment_ref=?2 WHERE attachment_ref=?1", [held.as_str(), path])
@@ -325,7 +348,7 @@ pub fn kept_names() -> Result<Vec<([u8; 32], String, String)>, String> {
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT a.hash, a.name, a.extension FROM attachments a JOIN media_store m ON m.hash = a.hash \
+            "SELECT unpack(a.hash), unpack(a.name), a.extension FROM attachments a JOIN media_store m ON m.hash = unpack(a.hash) \
              WHERE a.path='' AND a.downloaded=1 ORDER BY a.hash",
         )
         .map_err(|e| format!("kept_names: {e}"))?;
@@ -384,7 +407,7 @@ pub fn names_path(path: &str) -> Result<bool, String> {
 pub fn keep_at_store(hash: &str, path: &str) -> Result<Vec<String>, String> {
     let conn = super::get_write_connection_guard_static()?;
     let events = events_at_path(&conn, path)?;
-    conn.execute("UPDATE attachments SET path='' WHERE path=?1 AND hash=?2", [path, hash])
+    conn.execute("UPDATE attachments SET path='' WHERE path=?1 AND hash=pack(?2)", [path, hash])
         .map_err(|e| format!("keep_at_store: {e}"))?;
     Ok(events)
 }
@@ -393,14 +416,14 @@ pub fn keep_at_store(hash: &str, path: &str) -> Result<Vec<String>, String> {
 pub fn forget_path(hash: &str, path: &str) -> Result<Vec<String>, String> {
     let conn = super::get_write_connection_guard_static()?;
     let events = events_at_path(&conn, path)?;
-    conn.execute("UPDATE attachments SET downloaded=0, path='' WHERE path=?1 AND hash=?2", [path, hash])
+    conn.execute("UPDATE attachments SET downloaded=0, path='' WHERE path=?1 AND hash=pack(?2)", [path, hash])
         .map_err(|e| format!("forget_path: {e}"))?;
     Ok(events)
 }
 
 fn events_at_path(conn: &rusqlite::Connection, path: &str) -> Result<Vec<String>, String> {
     let mut stmt = conn
-        .prepare("SELECT DISTINCT event_id FROM attachments WHERE path=?1")
+        .prepare("SELECT DISTINCT unpack(event_id) FROM attachments WHERE path=?1")
         .map_err(|e| format!("prepare events_at_path: {e}"))?;
     let rows = stmt.query_map([path], |r| r.get::<_, String>(0)).map_err(|e| format!("query events_at_path: {e}"))?;
     Ok(rows.flatten().collect())
@@ -410,7 +433,7 @@ fn events_at_path(conn: &rusqlite::Connection, path: &str) -> Result<Vec<String>
 pub fn clear_attachment_download(event_id: &str, hash: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE attachments SET downloaded=0, path='' WHERE event_id=?1 AND hash=?2",
+        "UPDATE attachments SET downloaded=0, path='' WHERE event_id=pack(?1) AND hash=pack(?2)",
         rusqlite::params![event_id, hash],
     ).map_err(|e| format!("clear_attachment_download: {e}"))?;
     Ok(())
@@ -422,7 +445,7 @@ pub fn clear_attachment_download(event_id: &str, hash: &str) -> Result<(), Strin
 pub fn rewrite_downloaded_paths(old_prefixes: &[String], new_dir: &std::path::Path) -> Result<Vec<String>, String> {
     let conn = super::get_write_connection_guard_static()?;
     let rows: Vec<(i64, String, String)> = {
-        let mut stmt = conn.prepare("SELECT id, event_id, path FROM attachments WHERE downloaded=1 AND path!=''")
+        let mut stmt = conn.prepare("SELECT id, unpack(event_id), path FROM attachments WHERE downloaded=1 AND path!=''")
             .map_err(|e| format!("prepare rewrite_paths: {e}"))?;
         let mapped = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?)))
             .map_err(|e| format!("query rewrite_paths: {e}"))?;
@@ -556,7 +579,7 @@ pub async fn verify_message_attachments(msg: &mut crate::types::Message, chat_hi
 pub fn downloaded_paths_by_hash(hash: &str) -> Result<Vec<String>, String> {
     let conn = crate::db::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT DISTINCT path FROM attachments WHERE hash = ?1 AND downloaded = 1 AND path != ''")
+        .prepare("SELECT DISTINCT path FROM attachments WHERE hash = pack(?1) AND downloaded = 1 AND path != ''")
         .map_err(|e| e.to_string())?;
     let rows = stmt
         .query_map([hash], |r| r.get::<_, String>(0))
@@ -581,9 +604,9 @@ pub fn find_reusable_by_hash(hash: &str) -> Result<Option<ReusableUpload>, Strin
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT a.url, a.key, a.nonce, a.size, COALESCE(e.mine, 0)
+            "SELECT unpack(a.url), unpack(a.key), unpack(a.nonce), a.size, COALESCE(e.mine, 0)
              FROM attachments a JOIN events e ON e.id = a.event_id
-             WHERE a.hash = ?1 AND a.url <> '' AND a.key <> '' AND a.nonce <> '' AND a.verified = 1
+             WHERE a.hash = pack(?1) AND a.url <> '' AND a.key <> '' AND a.nonce <> '' AND a.verified = 1
              ORDER BY COALESCE(e.mine, 0) DESC, a.id DESC LIMIT 1",
         )
         .map_err(|e| format!("find_reusable_by_hash prepare: {e}"))?;
@@ -617,7 +640,7 @@ pub fn urls_unreferenced_elsewhere(urls: &[String], excluding_event_id: &str) ->
     }
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT url, fallback_urls FROM attachments WHERE (url <> '' OR fallback_urls <> '') AND event_id <> ?1")
+        .prepare("SELECT unpack(url), unpack(fallback_urls) FROM attachments WHERE (url <> '' OR fallback_urls <> '') AND event_id <> pack(?1)")
         .map_err(|e| format!("urls_unreferenced prepare: {e}"))?;
     // A URL that won't open could be any of them, so it refuses the whole scrub.
     let referenced: std::collections::HashSet<String> = crate::crypto::open_batch(|at_rest| {
@@ -649,7 +672,7 @@ pub fn hash_referenced_elsewhere(hash: &str, excluding_event_id: &str) -> Result
     }
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
-        .prepare("SELECT 1 FROM attachments WHERE hash = ?1 AND event_id <> ?2 LIMIT 1")
+        .prepare("SELECT 1 FROM attachments WHERE hash = pack(?1) AND event_id <> pack(?2) LIMIT 1")
         .map_err(|e| format!("hash_referenced prepare: {e}"))?;
     stmt.exists(rusqlite::params![hash, excluding_event_id])
         .map_err(|e| format!("hash_referenced query: {e}"))

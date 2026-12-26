@@ -15,6 +15,9 @@ concurrency:
   group: tests-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
 
@@ -54,43 +57,35 @@ jobs:
         working-directory: crates
         run: cargo nextest run -p vector-core --lib --profile ci --run-ignored only -E 'test(/^crypto::guarded_key::attack::/)'
 
-  src-tauri:
-    name: src-tauri
-    runs-on: ubuntu-22.04
+  # Vector Web builds nowhere else before a release, so a desktop-only call slipped into shared
+  # code breaks it silently. A check is enough: no bindgen, no link.
+  web-check:
+    name: Vector Web (wasm32 check)
+    # sqlite-wasm-rs's C shim needs a newer clang than 22.04's 14.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
-      - name: install Rust stable
-        uses: dtolnay/rust-toolchain@stable
+      - name: install Rust nightly
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: wasm32-unknown-unknown
+          components: rust-src
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: crates/vector-app
           save-if: ${{ github.ref == 'refs/heads/master' }}
 
-      # Tauri needs WebKitGTK to build at all on Linux. Vulkan is deliberately
-      # absent: `--no-default-features` drops `whisper`, whose build wants
-      # glslc, and transcription is an isolated module — skipping it keeps this
-      # job minutes shorter while still compiling every command and the
-      # at-rest encryption sweep.
-      - name: install dependencies
+      # The runner ships llvm-ar only under versioned names; take the one matching clang.
+      - name: find llvm-ar
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+          v=$(clang --version | sed -n 's/.*clang version \([0-9]*\).*/\1/p' | head -1)
+          echo "AR_wasm32_unknown_unknown=$(command -v llvm-ar-$v || command -v llvm-ar)" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-          cache: npm
-
-      # `generate_context!` reads frontendDist at COMPILE time, so the crate
-      # won't build without dist/ — which is gitignored, and present on every
-      # dev machine. Copy mode: minification buys a test binary nothing.
-      - name: build frontend
-        run: |
-          npm ci
-          node scripts/build-frontend.mjs --copy
-
-      - name: test
-        working-directory: src-tauri
-        run: cargo test --no-default-features --lib
+      - name: check
+        working-directory: crates/vector-app
+        env:
+          CC_wasm32_unknown_unknown: clang
+          CFLAGS_wasm32_unknown_unknown: -matomics -mbulk-memory -mmutable-globals
+        run: cargo check -Zbuild-std=std,panic_abort --target wasm32-unknown-unknown --no-default-features --bin vector-app-web

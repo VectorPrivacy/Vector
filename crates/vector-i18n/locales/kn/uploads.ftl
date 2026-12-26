@@ -1,0 +1,33 @@
+### kn: machine-drafted, awaiting review by native speakers.
+
+upload-cancelled = ಅಪ್‌ಲೋಡ್ ರದ್ದಾಗಿದೆ
+upload-open-routing = ರೂಟಿಂಗ್ ತೆರೆಯಿರಿ
+upload-compression-failed = ಸಂಕೋಚನ ವಿಫಲವಾಗಿದೆ
+upload-no-server-title = ಯಾವುದೇ ಮೀಡಿಯಾ ಸರ್ವರ್ ಈ ಫೈಲ್ ತೆಗೆದುಕೊಳ್ಳುವುದಿಲ್ಲ
+upload-no-server-text = ಈ ಫೈಲ್ <b>{ $size }</b> ಇದೆ.{ $reasons }<br><br>ಫೈಲ್ ಚಿಕ್ಕದಾಗಿಸಿ, ಅಥವಾ ಸೆಟ್ಟಿಂಗ್‌ಗಳು → ನೆಟ್‌ವರ್ಕ್ ನಲ್ಲಿ ಸರ್ವರ್ ಸೇರಿಸಿ.
+upload-no-server-accepted = ಯಾವುದೇ ಮೀಡಿಯಾ ಸರ್ವರ್ ಫೈಲ್ ಸ್ವೀಕರಿಸಲಿಲ್ಲ
+upload-servers-hint = ನಿಮ್ಮ ಮೀಡಿಯಾ ಸರ್ವರ್‌ಗಳು ಸೆಟ್ಟಿಂಗ್‌ಗಳು → ನೆಟ್‌ವರ್ಕ್ ನಲ್ಲಿವೆ.
+upload-net-i2p-only = I2P-ಮಾತ್ರ ಆನ್ ಆಗಿದೆ
+upload-net-other = ಬೇರೆ ನೆಟ್‌ವರ್ಕ್ ಬೇಕು
+upload-net-changed = ನೆಟ್‌ವರ್ಕ್ ಬದಲಾಯಿತು
+upload-net-missing = ಈ ಬಿಲ್ಡ್‌ನಲ್ಲಿ ನೆಟ್‌ವರ್ಕ್ ಇಲ್ಲ
+upload-net-connecting = ಇನ್ನೂ ಸಂಪರ್ಕಗೊಂಡಿಲ್ಲ
+upload-allowance = ಅಪ್‌ಲೋಡ್ ಮಿತಿ ಮುಗಿದಿದೆ
+upload-storage-full = ಸಂಗ್ರಹಣೆ ತುಂಬಿದೆ
+upload-too-large = ಫೈಲ್ ತುಂಬಾ ದೊಡ್ಡದು
+upload-bad-type = ಫೈಲ್ ಪ್ರಕಾರ ಬೆಂಬಲಿತವಲ್ಲ
+upload-unknown-account = ಮೀಡಿಯಾ ಸರ್ವರ್ ನಿಮ್ಮ ಖಾತೆ ಗುರುತಿಸುವುದಿಲ್ಲ
+upload-clock = ಈ ಸಾಧನದ ಗಡಿಯಾರ ಪರಿಶೀಲಿಸಿ
+upload-slow-down = ಸ್ವಲ್ಪ ನಿಧಾನಿಸಿ
+upload-rejected = ಮೀಡಿಯಾ ಸರ್ವರ್ ನಿಮ್ಮ ಖಾತೆ ತಿರಸ್ಕರಿಸಿದೆ
+upload-unreachable = ಮೀಡಿಯಾ ಸರ್ವರ್ ತಲುಪಲಾಗುತ್ತಿಲ್ಲ
+upload-no-server = ಯಾವುದೇ ಮೀಡಿಯಾ ಸರ್ವರ್ ಕಾನ್ಫಿಗರ್ ಮಾಡಿಲ್ಲ
+upload-failed = ಫೈಲ್ ಕಳುಹಿಸುವಿಕೆ ವಿಫಲವಾಗಿದೆ
+upload-failed-text = Vector ಈ ಫೈಲ್ ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ನಿಮ್ಮ ಸಂಪರ್ಕ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ, ಅಥವಾ ಬೇರೆ ಫೈಲ್ ಆಯ್ಕೆಮಾಡಿ.
+file-stage-encrypting = ಎನ್‌ಕ್ರಿಪ್ಟ್ ಆಗುತ್ತಿದೆ
+file-stage-starting = ಅಪ್‌ಲೋಡ್ ಪ್ರಾರಂಭವಾಗುತ್ತಿದೆ
+file-stage-decrypting = ಡೀಕ್ರಿಪ್ಟ್ ಆಗುತ್ತಿದೆ
+file-stage-verifying = ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ
+file-stage-saving = ಉಳಿಸಲಾಗುತ್ತಿದೆ
+file-stage-sending = ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ
+file-stage-stage-percent = { $stage } { $percent }%

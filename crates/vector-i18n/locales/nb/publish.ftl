@@ -1,0 +1,46 @@
+### nb: machine-drafted, awaiting review by native speakers.
+publish-title = Publiser i App Store
+publish-title-edit = Rediger oppføring
+publish-lead = Alle på Vector kan finne og installere appen
+publish-lead-edit = Endringer trer i kraft uten at du må laste opp appen på nytt
+
+publish-optional = (valgfritt)
+publish-app-id = App-ID
+publish-app-id-hint = Unik ID (små bokstaver, ingen mellomrom)
+publish-prefilled = ✓ Hentet fra appen du allerede har lagt ut. Oppdater versjon og endringslogg!
+publish-name = Navn
+publish-name-placeholder = Det kule spillet mitt
+publish-description = Beskrivelse
+publish-description-placeholder = En linje eller to om hva dette er
+publish-version = Versjon
+publish-version-fixed = En ny versjon krever en ny opplasting
+publish-kind = Type
+publish-kind-game = Spill
+publish-kind-app = App
+publish-plays-with = Spilles med
+publish-touch = Berøring
+publish-controller = Håndkontroll
+publish-keyboard = Tastatur
+publish-plays-with-hint = Enheter med disse får appen anbefalt. På mobil vises den bare hvis Berøring er valgt.
+publish-categories = Kategorier
+publish-categories-placeholder = flerspiller, arkade, 2d
+publish-categories-hint = Skill med komma
+publish-developer = Utvikler
+publish-developer-placeholder = Hvem som har laget appen
+publish-source = Kilde eller nettsted
+publish-whats-new = Nytt i denne versjonen
+publish-whats-new-placeholder = Hva som er endret i denne versjonen
+publish-permissions = Tillatelser
+publish-permissions-hint = Appen spør om hver av dem ved første start. La alle stå av med mindre appen trenger dem.
+
+publish-submit = Publiser
+publish-submitting = Publiserer …
+publish-save = Lagre endringer
+publish-saving = Lagrer …
+publish-need-id = Du må fylle inn App-ID
+publish-need-name = Du må fylle inn navn
+publish-need-name-edit = En oppføring må ha et navn
+publish-updated = Oppføringen er oppdatert
+publish-done = Publisert!
+publish-done-text = { $name } er publisert i App Store.
+publish-failed = Kunne ikke publisere: { $error }

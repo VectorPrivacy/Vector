@@ -1,0 +1,21 @@
+### ja: machine-drafted, awaiting review by native speakers.
+newchat-title = 新しいメッセージ
+newchat-start = チャットを開始
+newchat-search = 検索（npubや招待リンクも貼り付けられます）
+newchat-empty = 連絡先はまだありません。npubを貼り付けて誰かを招待しましょう。
+newchat-no-matches = 見つかりませんでした。
+newchat-hub = <hub>Vector Hub</hub>で、参加できるコミュニティや新しい出会いを見つけましょう。
+newchat-invite = コミュニティへの招待
+newchat-invite-loading = 招待を読み込み中…
+newchat-invite-failed = この招待は使えません
+    .desc = この招待を読み込めませんでした。取り消されたか期限切れになったか、リレーに接続できない可能性があります。
+newchat-invited = コミュニティに招待されています
+newchat-your-community = あなたのコミュニティ
+newchat-member = すでに参加しています
+newchat-link = Vectorのリンク
+newchat-link-open = Vectorで開く
+    .desc = Vectorの中のページを開くリンクです。
+newchat-open-link = リンクを開く
+newchat-joining = 参加中…
+newchat-open-community = コミュニティを開く
+newchat-join-community = コミュニティに参加

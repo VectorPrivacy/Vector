@@ -126,13 +126,19 @@ impl ProfileSyncQueue {
 
     /// Add a profile to the sync queue.
     pub fn add(&mut self, npub: impl AsRef<str> + Into<String>, priority: SyncPriority, force_refresh: bool) {
+        self.add_at(npub, priority, force_refresh, false)
+    }
+
+    /// [`Self::add`], at the front of its lane when `front`: what is on screen goes before
+    /// what was queued for being somewhere else.
+    fn add_at(&mut self, npub: impl AsRef<str> + Into<String>, priority: SyncPriority, force_refresh: bool, front: bool) {
         let key = npub.as_ref();
         if self.processing.contains(key) {
             return;
         }
         // An entry already waiting at this priority or higher keeps its place and age: a
         // periodic re-add would otherwise restart the delay and never let a Low entry ripen.
-        if self.queued.get(key).is_some_and(|&(_, waiting)| waiting <= priority) {
+        if self.queued.get(key).is_some_and(|&(_, waiting)| waiting < priority || (waiting == priority && !front)) {
             return;
         }
 
@@ -159,11 +165,16 @@ impl ProfileSyncQueue {
                 lane.retain(|e| Self::is_live(&self.queued, e));
             }
         }
-        match priority {
-            SyncPriority::Critical => self.critical_queue.push_back(entry),
-            SyncPriority::High => self.high_queue.push_back(entry),
-            SyncPriority::Medium => self.medium_queue.push_back(entry),
-            SyncPriority::Low => self.low_queue.push_back(entry),
+        let lane = match priority {
+            SyncPriority::Critical => &mut self.critical_queue,
+            SyncPriority::High => &mut self.high_queue,
+            SyncPriority::Medium => &mut self.medium_queue,
+            SyncPriority::Low => &mut self.low_queue,
+        };
+        if front {
+            lane.push_front(entry);
+        } else {
+            lane.push_back(entry);
         }
         PROCESSOR_WAKE.notify_one();
     }
@@ -345,22 +356,6 @@ impl ProfileSyncHandler for NoOpProfileSyncHandler {}
 // load_profile — core relay fetch + STATE update
 // ============================================================================
 
-/// The newest kind-0 the relays hold for `pubkey`, or `None` when they hold none.
-async fn fetch_newest_metadata(client: &Client, pubkey: PublicKey) -> Result<Option<Metadata>, String> {
-    // `Client::fetch_metadata` is gone: fetch the newest kind-0 and parse it.
-    client
-        .fetch_events(Filter::new().author(pubkey).kind(Kind::Metadata).limit(1))
-        .timeout(crate::relay_request_timeout(Duration::from_secs(15)))
-        .await
-        .map(|events| {
-            events
-                .into_iter()
-                .max_by_key(|e| e.created_at)
-                .and_then(|e| Metadata::from_json(&e.content).ok())
-        })
-        .map_err(|e| e.to_string())
-}
-
 /// Our kind-0 as it stands on the relays, whole: its content's JSON object with every key it
 /// holds, whatever Vector makes of them, and every tag. Profiles carry what other clients
 /// invented (emoji in names, profile fields, identity proofs); a save edits, never rebuilds.
@@ -488,83 +483,66 @@ fn metadata_view(content: &serde_json::Map<String, serde_json::Value>) -> Metada
     serde_json::from_value(serde_json::Value::Object(readable)).unwrap_or_default()
 }
 
-/// Fetch a profile's metadata and status from relays, update STATE, and
+/// Fetch a profile's metadata from relays, update STATE, and
 /// notify via EventEmitter + handler callback.
 ///
 /// Returns `true` if the fetch succeeded (even if nothing changed).
 pub async fn load_profile(npub: String, handler: &dyn ProfileSyncHandler) -> bool {
-    let client = match nostr_client() {
-        Some(c) => c,
-        None => return false,
+    load_profiles(vec![npub], handler).await.first().copied().unwrap_or(false)
+}
+
+/// [`load_profile`] for many at once: one REQ for every profile's metadata, so a
+/// screen of people costs a round trip, not one each. Whether each loaded, in the order given.
+pub async fn load_profiles(npubs: Vec<String>, handler: &dyn ProfileSyncHandler) -> Vec<bool> {
+    let Some(client) = nostr_client() else { return vec![false; npubs.len()] };
+    let keys: Vec<Option<PublicKey>> = npubs.iter().map(|n| PublicKey::from_bech32(n.as_str()).ok()).collect();
+    let authors: Vec<PublicKey> = keys.iter().flatten().copied().collect();
+    if authors.is_empty() {
+        return vec![false; npubs.len()];
+    }
+    let filter = Filter::new().authors(authors).kind(Kind::Metadata);
+    let fetched = client
+        .fetch_events(filter)
+        .timeout(crate::relay_request_timeout(Duration::from_secs(15)))
+        .await
+        .map_err(|e| e.to_string());
+    let newest = |pk: &PublicKey, kind: Kind| -> Option<Event> {
+        fetched.as_ref().ok()?.iter().filter(|e| e.pubkey == *pk && e.kind == kind).max_by_key(|e| e.created_at).cloned()
     };
+    let mut loaded = Vec::with_capacity(npubs.len());
+    for (npub, pk) in npubs.into_iter().zip(keys) {
+        let Some(pk) = pk else {
+            loaded.push(false);
+            continue;
+        };
+        let meta = match &fetched {
+            Ok(_) => Ok(newest(&pk, Kind::Metadata).and_then(|e| Metadata::from_json(&e.content).ok())),
+            Err(e) => Err(e.clone()),
+        };
+        loaded.push(apply_fetched(npub, pk, meta, handler).await);
+    }
+    loaded
+}
 
-    // Session captured for the whole load_profile lifecycle. Relay
-    // fetches can sleep multi-second; we re-check before writing back
-    // to STATE / DB so a mid-fetch swap doesn't land account A's
-    // profile in account B's storage.
-
-    let profile_pubkey = match PublicKey::from_bech32(npub.as_str()) {
-        Ok(pk) => pk,
-        Err(_) => return false,
-    };
-
+/// Folds one profile's fetched metadata into STATE, the DB and the UI.
+async fn apply_fetched(
+    npub: String,
+    profile_pubkey: PublicKey,
+    fetch_result: Result<Option<Metadata>, String>,
+    handler: &dyn ProfileSyncHandler,
+) -> bool {
     let my_public_key = match my_public_key() {
         Some(pk) => pk,
         None => return false,
     };
 
-    // Grab old status (or create profile if missing)
-    let (old_status_title, old_status_purpose, old_status_url): (String, String, String);
-    let old_status_emoji_tags: Vec<crate::types::EmojiTag>;
     {
         let mut state = STATE.lock().await;
-        match state.get_profile(&npub) {
-            Some(p) => {
-                old_status_title = p.status_title().to_string();
-                old_status_purpose = p.status_purpose().to_string();
-                old_status_url = p.status_url().to_string();
-                old_status_emoji_tags = p.status_emoji_tags();
-            }
-            None => {
-                state.insert_or_replace_profile(&npub, Profile::new());
-                old_status_title = String::new();
-                old_status_purpose = String::new();
-                old_status_url = String::new();
-                old_status_emoji_tags = Vec::new();
-            }
+        if state.get_profile(&npub).is_none() {
+            state.insert_or_replace_profile(&npub, Profile::new());
         }
     }
 
-    // Fetch status (kind 30315) from relays
-    let status_filter = Filter::new()
-        .author(profile_pubkey)
-        .kind(Kind::from_u16(30315))
-        .limit(1);
-
-    let (status_title, status_purpose, status_url, status_emoji_tags) = match client
-        .fetch_events(status_filter).timeout(crate::relay_request_timeout(Duration::from_secs(15)))
-        .await
-    {
-        Ok(res) => {
-            if !res.is_empty() {
-                let status_event = res.first().unwrap();
-                (
-                    clamp_status(status_event.content.clone()),
-                    status_event.tags.first()
-                        .and_then(|t| t.content())
-                        .unwrap_or_default()
-                        .to_string(),
-                    String::new(),
-                    crate::types::EmojiTag::extract_from_tags(status_event.tags.iter()),
-                )
-            } else {
-                (old_status_title, old_status_purpose, old_status_url, old_status_emoji_tags)
-            }
-        }
-        Err(_) => (old_status_title, old_status_purpose, old_status_url, old_status_emoji_tags),
-    };
-
-    let fetch_result = fetch_newest_metadata(&client, profile_pubkey).await;
     if fetch_result.is_ok() {
         let _ = crate::db::profiles::mark_profile_checked(&npub, now_secs());
     }
@@ -585,13 +563,6 @@ pub async fn load_profile(npub: String, handler: &dyn ProfileSyncHandler) -> boo
                         };
                         profile.flags.set_mine(my_public_key == profile_pubkey);
 
-                        // Update status
-                        let status_changed = profile.status_title() != status_title.as_str()
-                            || profile.status_purpose() != status_purpose.as_str()
-                            || profile.status_url() != status_url.as_str()
-                            || profile.status_emoji_tags() != status_emoji_tags;
-                        profile.set_status(&status_title, &status_purpose, &status_url, &status_emoji_tags);
-
                         // Update metadata
                         let metadata_changed = profile.from_metadata(meta);
 
@@ -605,7 +576,7 @@ pub async fn load_profile(npub: String, handler: &dyn ProfileSyncHandler) -> boo
                         let uncached = crate::requests::shielded()
                             && ((!profile.avatar().is_empty() && !profile.has_avatar_cached())
                                 || (!profile.banner().is_empty() && !profile.has_banner_cached()));
-                        (status_changed || metadata_changed || uncached,
+                        (metadata_changed || uncached,
                          profile.avatar().to_string(),
                          profile.banner().to_string())
                     };
@@ -871,15 +842,13 @@ pub async fn set_stream_consent(on: bool, handler: &dyn ProfileSyncHandler) -> R
 }
 
 // ============================================================================
-// update_status — publish status to relays
+// update_status — the custom status line, sealed into presence
 // ============================================================================
 
-/// Update the current user's status (kind 30315) and broadcast to relays.
-///
 /// Status length cap in Unicode scalar characters, enforced on BOTH sides:
-/// our own publishes and every stored inbound status. Characters, not bytes —
+/// our own publishes and every inbound status. Characters, not bytes —
 /// a byte cap would chop emoji-heavy statuses to a third of what text gets.
-pub const STATUS_MAX_CHARS: usize = 120;
+pub const STATUS_MAX_CHARS: usize = crate::presence::wire::STATUS_TEXT_CAP;
 
 /// Truncate a status to [`STATUS_MAX_CHARS`] on a character boundary.
 fn clamp_status(s: String) -> String {
@@ -890,63 +859,72 @@ fn clamp_status(s: String) -> String {
     }
 }
 
-/// Status is ephemeral — updated in STATE + frontend but not persisted to DB.
-/// (Re-fetched from relays on next `load_profile` call.)
+/// Set the current user's custom status line (empty clears it). It rides the sealed presence
+/// slots, so only the audiences that see this account's presence read it; nothing public.
 pub async fn update_status(status: String) -> bool {
-    let status = clamp_status(status);
-    let client = match nostr_client() {
-        Some(c) => c,
-        None => return false,
-    };
-
-    let my_public_key = match my_public_key() {
-        Some(pk) => pk,
-        None => return false,
-    };
-
-    // Build and sign kind 30315 status event. `:shortcode:`s from the user's
-    // equipped packs ride along as NIP-30 tags so other clients render them.
+    let status = clamp_status(status.trim().to_string());
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(&status);
-    let mut status_builder = EventBuilder::new(Kind::from_u16(30315), status.as_str())
-        .tag(Tag::custom("d", vec!["general"]));
-    for et in &emoji_tags {
-        status_builder = status_builder.tag(Tag::custom("emoji", [et.shortcode.clone(), et.url.clone()]));
-    }
-
-    let Ok(event) = crate::sign_builder(status_builder).await else {
+    let edited = crate::presence::config::edit(|c| {
+        c.text = Some(status.clone());
+        c.text_emoji = emoji_tags.clone();
+    });
+    if let Err(e) = edited {
+        crate::log_warn!("[Status] {e}");
         return false;
+    }
+    crate::presence::status_text_changed();
+    true
+}
+
+/// Session-scoped: the public-status carry-over ran (or was found done) on this account.
+#[derive(Default)]
+struct PublicStatusRetired(std::sync::atomic::AtomicBool);
+
+const PUBLIC_STATUS_RETIRED_KEY: &str = "public_status_retired";
+
+/// Once per account: the public NIP-38 status this device last knew becomes the sealed status
+/// line (unless one is already set), and every public status held for others is dropped.
+pub async fn retire_public_statuses() {
+    let done = crate::db::current_session().scoped::<PublicStatusRetired, PublicStatusRetired>();
+    if done.0.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
+    if !matches!(crate::db::settings::get_sql_setting(PUBLIC_STATUS_RETIRED_KEY.into()), Ok(None)) {
+        done.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        return;
+    }
+    let Some(cfg) = crate::presence::config::load() else { return };
+    let mine = my_public_key().and_then(|pk| pk.to_bech32().ok());
+    let carried = {
+        let state = STATE.lock().await;
+        mine.as_deref().and_then(|n| state.get_profile(n)).and_then(|p| {
+            let general = matches!(p.status_purpose(), "" | "general");
+            (general && !p.status_title().trim().is_empty()).then(|| (p.status_title().trim().to_string(), p.status_emoji_tags()))
+        })
     };
-
-    match crate::inbox_relays::send_event_pool_first_ok(&client, &event).await {
-        Ok(_) => {
-            let mut state = STATE.lock().await;
-            let npub = match my_public_key.to_bech32() {
-                Ok(n) => n,
-                Err(_) => return false,
-            };
-            let id = match state.interner.lookup(&npub) {
-                Some(id) => id,
-                None => return false,
-            };
-            {
-                let profile = match state.get_profile_mut_by_id(id) {
-                    Some(p) => p,
-                    None => return false,
-                };
-                profile.set_status_title(&status);
-                profile.set_status_purpose("general");
-                profile.set_status_emoji_tags(&emoji_tags);
+    if cfg.text.is_none() {
+        let (text, tags) = carried.unwrap_or_default();
+        let edited = crate::presence::config::edit(|c| {
+            if c.text.is_none() {
+                c.text = Some(clamp_status(text));
+                c.text_emoji = tags;
             }
-
-            let slim = state.serialize_profile(id).unwrap();
-            // Persist NOW: without this the new status (and its emoji tags)
-            // survives a reboot only if a self-profile sync happens to run
-            // before the app closes.
-            let _ = crate::db::profiles::set_profile(&slim);
-            emit_event("profile_update", &slim);
-            true
+        });
+        if edited.is_err() {
+            return;
         }
-        Err(_) => false,
+        crate::presence::status_text_changed();
+    }
+    {
+        let mut state = STATE.lock().await;
+        for p in state.profiles.iter_mut() {
+            p.set_status("", "", "", &[]);
+        }
+    }
+    if crate::db::profiles::clear_statuses().is_ok()
+        && crate::db::settings::set_sql_setting(PUBLIC_STATUS_RETIRED_KEY.into(), "1".into()).is_ok()
+    {
+        done.0.store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -989,6 +967,7 @@ pub async fn block_user(npub: String, handler: &dyn ProfileSyncHandler) -> bool 
         handler.on_profile_fetched(&slim, "", "");
         handler.forget_images(images);
         crate::push::controls_changed();
+        crate::presence::on_blocked(&npub, true);
         // Their invites go unanswered with them.
         if crate::requests::shielded() && crate::db::community::delete_pending_invites_from(&npub).unwrap_or(0) > 0 {
             emit_event("community_invites_purged", &());
@@ -1027,24 +1006,41 @@ pub async fn unblock_user(npub: String, handler: &dyn ProfileSyncHandler) -> boo
 /// Accept a DM request without answering it: what its sender sent, and their
 /// pictures, may load from now on.
 pub async fn accept_chat(npub: String) -> Result<(), String> {
+    if mark_accepted(npub.clone(), false).await? {
+        crate::presence::on_accepted(&npub);
+    }
+    Ok(())
+}
+
+/// Let `npub`'s DM in without a reply. `from_sibling`: another of our devices accepted it, so the
+/// chat may not be here yet and the UI hears of it. True when it was still waiting.
+pub(crate) async fn mark_accepted(npub: String, from_sibling: bool) -> Result<bool, String> {
     crate::db::scoped(async move {
         let slim = {
             let mut guard = STATE.lock().await;
             let state = &mut *guard;
+            if from_sibling {
+                state.create_dm_chat(&npub);
+            }
             let chat = state.chats.iter_mut()
                 .find(|c| c.id == npub && c.chat_type == crate::ChatType::DirectMessage)
                 .ok_or_else(|| "no chat with that npub".to_string())?;
-            if !chat.is_request() {
-                return Ok(());
+            if !chat.is_unanswered() || (!from_sibling && !chat.is_request()) {
+                return Ok(false);
             }
             chat.metadata.insert(crate::chat::ACCEPTED_KEY, "true".into());
             crate::db::chats::SlimChatDB::from_chat(chat, &state.interner)
         };
         crate::db::chats::save_slim_chat(&slim)?;
+        crate::presence::audience_changed();
         // Their pictures and wallpaper were held while the request waited.
         crate::wallpaper::release_held(&npub).await;
+        crate::dm_shared::release_held(&npub).await;
+        if from_sibling {
+            crate::traits::emit_event_json("chat_accepted", serde_json::json!({ "npub": npub }));
+        }
         queue_profile_sync(npub, SyncPriority::Critical, true);
-        Ok(())
+        Ok(true)
     }).await
 }
 
@@ -1162,16 +1158,13 @@ pub async fn start_profile_sync_processor(handler: Arc<dyn ProfileSyncHandler>) 
         // account A's queue work lands in account B's DB. The next
         // outer-loop iteration picks up the new session's queue cleanly.
 
-        for entry in &batch {
-            load_profile(entry.npub.clone(), handler.as_ref()).await;
-
-            {
-                let owner = profile_sync_queue();
-                let mut queue = owner.lock().unwrap();
+        load_profiles(batch.iter().map(|e| e.npub.clone()).collect(), handler.as_ref()).await;
+        {
+            let owner = profile_sync_queue();
+            let mut queue = owner.lock().unwrap();
+            for entry in &batch {
                 queue.mark_done(&entry.npub);
             }
-
-            crate::rt::time::sleep(Duration::from_millis(100)).await;
         }
 
         // Release processing lock
@@ -1181,7 +1174,7 @@ pub async fn start_profile_sync_processor(handler: Arc<dyn ProfileSyncHandler>) 
             queue.is_processing = false;
         }
 
-        crate::rt::time::sleep(Duration::from_millis(500)).await;
+        crate::rt::time::sleep(Duration::from_millis(100)).await;
     }
 }
 
@@ -1218,8 +1211,9 @@ fn on_screen_need(profile: Option<&Profile>, now: u64) -> Option<SyncPriority> {
     (now.saturating_sub(checked) >= ON_SCREEN_FRESH.as_secs()).then_some(SyncPriority::Medium)
 }
 
-/// Queue the profiles the UI has on screen (or nearly) whose last check has gone stale. Called
-/// on every view, so it costs a lookup per npub and a fetch only for those that need one.
+/// Queue the profiles the UI has on screen (or nearly) whose last check has gone stale, ahead of
+/// what waits in their lane, the first given fetched first. Called on every view, so it costs a
+/// lookup per npub and a fetch only for those that need one.
 pub async fn queue_visible_profiles(npubs: Vec<String>) {
     const MAX_PER_CALL: usize = 200;
     let now = now_secs();
@@ -1237,8 +1231,9 @@ pub async fn queue_visible_profiles(npubs: Vec<String>) {
     }
     let owner = profile_sync_queue();
     let mut queue = owner.lock().unwrap();
-    for (npub, priority) in picks {
-        queue.add(npub, priority, false);
+    // Reversed onto the fronts, so the first drawn is the first fetched.
+    for (npub, priority) in picks.into_iter().rev() {
+        queue.add_at(npub, priority, false, true);
     }
 }
 
@@ -1275,8 +1270,9 @@ pub async fn queue_chat_profiles(chat_id: String, is_opening: bool) {
             })
             .unwrap_or(false);
 
+        // A Community's members come on screen a few at a time: those drawn go first.
         let priority = if !has_metadata {
-            SyncPriority::Critical
+            if is_community { SyncPriority::High } else { SyncPriority::Critical }
         } else if is_community {
             continue;
         } else {
@@ -1415,6 +1411,22 @@ mod tests {
         assert!(queue.get_next_batch().is_empty());
         queue.add("npub1high", SyncPriority::Critical, true);
         assert_eq!(queue.next_ready_in(), Some(Duration::ZERO), "the superseded high entry no longer counts");
+    }
+
+    #[test]
+    fn people_on_screen_go_first_in_the_order_drawn() {
+        let mut queue = ProfileSyncQueue::new();
+        for i in 0..30 {
+            queue.add(format!("npub1joined{i}"), SyncPriority::Critical, false);
+        }
+        queue.add("npub1joined20", SyncPriority::Critical, false);
+        assert_eq!(queue.live(&queue.critical_queue)[20], "npub1joined20", "a plain re-add keeps its place");
+        for npub in ["npub1team", "npub1joined20", "npub1member"].into_iter().rev() {
+            queue.add_at(npub, SyncPriority::Critical, false, true);
+        }
+        let batch: Vec<String> = queue.get_next_batch().into_iter().map(|e| e.npub).collect();
+        assert_eq!(&batch[..4], ["npub1team", "npub1joined20", "npub1member", "npub1joined0"]);
+        assert_eq!(batch.iter().filter(|n| *n == "npub1joined20").count(), 1, "moved, not doubled");
     }
 
     #[test]
@@ -1860,5 +1872,25 @@ mod request_tests {
         let mut reloaded = row.to_chat(&mut interner);
         reloaded.add_message(theirs(2), &mut interner);
         assert!(!reloaded.is_request(), "the acceptance outlives a reload");
+    }
+
+    #[tokio::test]
+    async fn a_sibling_accept_lets_the_request_in_even_before_it_arrives() {
+        let (_tmp, _guard) = init_test_db();
+        let early = Keys::generate().public_key().to_bech32().unwrap();
+        assert!(mark_accepted(early.clone(), true).await.unwrap(), "the chat is made to hold it");
+        {
+            let mut guard = STATE.lock().await;
+            let state = &mut *guard;
+            let chat = state.chats.iter_mut().find(|c| c.id == early).unwrap();
+            chat.add_message(theirs(3), &mut state.interner);
+            assert!(!chat.is_request(), "their message lands already accepted");
+        }
+        assert!(!mark_accepted(early.clone(), true).await.unwrap(), "a second copy changes nothing");
+
+        let answered = Keys::generate().public_key().to_bech32().unwrap();
+        STATE.lock().await.create_dm_chat(&answered);
+        STATE.lock().await.chats.iter_mut().find(|c| c.id == answered).unwrap().replied = true;
+        assert!(!mark_accepted(answered, true).await.unwrap(), "an answered chat needs no accept");
     }
 }

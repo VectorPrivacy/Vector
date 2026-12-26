@@ -1,0 +1,23 @@
+### it: machine-drafted, awaiting review by native speakers.
+channel-create = Crea canale
+channel-create-category = Crea categoria
+channel-duplicate = Duplica canale
+channel-duplicate-category = Duplica categoria
+channel-duplicate-of = di { $name }
+channel-create-in = in { $name }
+channel-creating = Creazione…
+channel-duplicating = Duplicazione…
+channel-type = Tipo di canale
+channel-type-text = Testo
+    .desc = Messaggi, immagini e file
+channel-type-voice = Vocale
+    .desc = Passa il tempo insieme in voce e video
+channel-name = Nome del canale
+channel-category-name = Nome della categoria
+channel-duplicate-note = Stesse impostazioni e permessi, cronologia nuova.
+channel-private = Canale privato
+channel-private-text = Solo i membri e i ruoli che fai entrare possono vederlo
+channel-private-voice = Solo i membri e i ruoli che fai entrare possono unirsi
+channel-placeholder-category = Nuova categoria
+channel-placeholder-voice = Salotto
+channel-placeholder-text = nuovo-canale

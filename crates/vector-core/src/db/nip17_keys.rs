@@ -66,7 +66,7 @@ pub fn store_wrap_key(
     conn.execute(
         "INSERT OR REPLACE INTO nip17_wrap_keys
             (wrap_event_id, rumor_id, recipient_pubkey, role, secret, relay_urls, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+         VALUES (pack(?1), pack(?2), pack(?3), ?4, ?5, ?6, ?7)",
         params![
             wrap_event_id.to_hex(),
             rumor_id.to_hex(),
@@ -93,7 +93,7 @@ pub fn add_wrap_relays(wrap_event_id: &EventId, relay_urls: &[String]) -> Result
     let conn = super::get_write_connection_guard_static()?;
     // No row: the key was never kept (no rumor id), so there is nothing to delete later.
     let Some(current): Option<String> = conn
-        .query_row("SELECT relay_urls FROM nip17_wrap_keys WHERE wrap_event_id = ?1", [wrap_event_id.to_hex()], |r| r.get(0))
+        .query_row("SELECT relay_urls FROM nip17_wrap_keys WHERE wrap_event_id = pack(?1)", [wrap_event_id.to_hex()], |r| r.get(0))
         .optional()
         .map_err(|e| format!("Failed to read wrap relays: {}", e))?
     else {
@@ -107,7 +107,7 @@ pub fn add_wrap_relays(wrap_event_id: &EventId, relay_urls: &[String]) -> Result
         }
     }
     let json = serde_json::to_string(&urls).map_err(|e| format!("Failed to encode relay urls: {}", e))?;
-    conn.execute("UPDATE nip17_wrap_keys SET relay_urls = ?1 WHERE wrap_event_id = ?2", params![json, wrap_event_id.to_hex()])
+    conn.execute("UPDATE nip17_wrap_keys SET relay_urls = ?1 WHERE wrap_event_id = pack(?2)", params![json, wrap_event_id.to_hex()])
         .map_err(|e| format!("Failed to update wrap relays: {}", e))?;
     Ok(())
 }
@@ -118,8 +118,8 @@ pub fn get_wrap_keys_for_rumor(rumor_id: &EventId) -> Result<Vec<StoredWrapKey>,
     let conn = super::get_db_connection_guard_static()?;
     let mut stmt = conn
         .prepare(
-            "SELECT wrap_event_id, rumor_id, recipient_pubkey, role, secret, relay_urls
-             FROM nip17_wrap_keys WHERE rumor_id = ?1",
+            "SELECT unpack(wrap_event_id), unpack(rumor_id), unpack(recipient_pubkey), role, secret, relay_urls
+             FROM nip17_wrap_keys WHERE rumor_id = pack(?1)",
         )
         .map_err(|e| format!("Failed to prepare query: {}", e))?;
 
@@ -167,7 +167,7 @@ pub fn get_wrap_keys_for_rumor(rumor_id: &EventId) -> Result<Vec<StoredWrapKey>,
 pub fn has_wrap_keys_for_rumor(rumor_id: &EventId) -> Result<bool, String> {
     let conn = super::get_db_connection_guard_static()?;
     conn.query_row(
-        "SELECT EXISTS(SELECT 1 FROM nip17_wrap_keys WHERE rumor_id = ?1)",
+        "SELECT EXISTS(SELECT 1 FROM nip17_wrap_keys WHERE rumor_id = pack(?1))",
         params![rumor_id.to_hex()],
         |row| row.get::<_, bool>(0),
     )
@@ -183,7 +183,7 @@ pub fn purge_wrap_keys(wrap_event_ids: &[EventId]) -> Result<(), String> {
         return Ok(());
     }
     let conn = super::get_write_connection_guard_static()?;
-    let placeholders = std::iter::repeat_n("?", wrap_event_ids.len())
+    let placeholders = std::iter::repeat_n("pack(?)", wrap_event_ids.len())
         .collect::<Vec<_>>()
         .join(",");
     let sql = format!(
@@ -241,7 +241,7 @@ pub fn stash_resend_payload(
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
         "UPDATE nip17_wrap_keys SET wrap_json = ?1, rumor_json = ?2, pending_id = ?3
-         WHERE wrap_event_id = ?4",
+         WHERE wrap_event_id = pack(?4)",
         params![
             wrap_event.as_json(),
             rumor_json,
@@ -261,7 +261,7 @@ pub fn get_resend_payload_by_pending(pending_id: &str) -> Result<Option<ResendPa
     // role 0 = Recipient — the only wrap a manual retry republishes.
     let row = conn
         .query_row(
-            "SELECT rumor_id, recipient_pubkey, secret, relay_urls, wrap_json, rumor_json
+            "SELECT unpack(rumor_id), unpack(recipient_pubkey), secret, relay_urls, wrap_json, rumor_json
              FROM nip17_wrap_keys
              WHERE pending_id = ?1 AND role = 0
                AND wrap_json IS NOT NULL AND rumor_json IS NOT NULL
@@ -309,7 +309,7 @@ pub fn get_resend_payload_by_pending(pending_id: &str) -> Result<Option<ResendPa
 pub fn clear_resend_payload(rumor_id: &EventId) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
     conn.execute(
-        "UPDATE nip17_wrap_keys SET wrap_json = NULL, rumor_json = NULL WHERE rumor_id = ?1",
+        "UPDATE nip17_wrap_keys SET wrap_json = NULL, rumor_json = NULL WHERE rumor_id = pack(?1)",
         params![rumor_id.to_hex()],
     )
     .map_err(|e| format!("Failed to clear resend payload: {}", e))?;

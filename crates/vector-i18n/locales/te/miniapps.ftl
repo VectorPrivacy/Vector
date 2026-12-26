@@ -1,0 +1,74 @@
+### te: machine-drafted, awaiting review by native speakers.
+
+miniapp-not-found = దొరకలేదు
+miniapp-gone = ఈ యాప్ ఇక ఈ డివైజ్‌లో లేదు
+miniapp-load-timeout = మినీ యాప్ లోడ్ కావడానికి చాలా సమయం పట్టింది
+miniapp-read-timeout = మినీ యాప్‌ను చదవడానికి చాలా సమయం పట్టింది
+miniapp-no-isolation = మినీ యాప్‌లను నెట్‌వర్క్ నుండి వేరుగా ఉంచలేకపోతున్నాం
+miniapp-not-ready = యాప్ ఇంకా సిద్ధంగా లేదు
+miniapp-unsupported = మినీ యాప్‌లు ఈ డివైజ్‌లో ఇంకా తెరుచుకోవు
+miniapp-no-cache = క్యాష్ ఫోల్డర్ లేదు
+miniapp-prepare-failed = యాప్‌ను సిద్ధం చేయలేకపోయాం: { $error }
+miniapp-no-path = ఫైల్ పాత్ ఖాళీగా ఉంది
+miniapp-file-missing = ఫైల్ దొరకలేదు: { $path }
+miniapp-unknown-file = తెలియని ఫైల్
+miniapp-player = ప్లేయర్
+
+miniapp-web-no-worker = మినీ యాప్‌లకు సర్వీస్ వర్కర్ కావాలి. ఈ ప్రైవేట్ బ్రౌజర్ దాన్ని అనుమతించదు
+miniapp-web-ip-host = మినీ యాప్‌లు పనిచేయాలంటే Vectorను IP అడ్రస్‌తో కాకుండా సైట్ పేరుతో తెరవాలి
+miniapp-web-isolated = { $name }కు కంప్యూటర్‌లో Chrome, Edge లేదా మరో Chromium బ్రౌజర్, లేదా Vector యాప్ కావాలి
+miniapp-web-exit = మినీ యాప్ నుండి బయటకు రండి
+miniapp-web-overlay = ఓవర్‌లే తెరవండి
+miniapp-web-reply = రిప్లై ఇవ్వడానికి నొక్కండి
+miniapp-web-old-browser = మీ బ్రౌజర్‌ను అప్‌డేట్ చేయాలి
+miniapp-web-old-browser-hint = మినీ యాప్‌లు కొత్త Firefox, Chrome, Safariలలో పనిచేస్తాయి.
+miniapp-web-failed = ఈ మినీ యాప్ స్టార్ట్ కాలేదు
+miniapp-web-failed-hint = మూసేసి మళ్లీ తెరవండి.
+
+miniapp-remove-title = యాప్‌ను తీసేయాలా?
+miniapp-remove-text = మీరు ఈమధ్య వాడిన మినీ యాప్‌ల నుండి <b>{ $name }</b>ను తీసేయాలా?
+miniapp-back = వెనక్కి
+miniapp-no-recent = ఈమధ్య వాడిన మినీ యాప్‌లు లేవు
+miniapp-none-found = మినీ యాప్‌లు దొరకలేదు
+miniapp-none-found-hint = వేరే పేరుతో వెతకండి, లేదా యాప్ స్టోర్ చూడండి!
+miniapp-upload-failed = అప్‌లోడ్ కాలేదు
+
+miniapp-launch-hint = ఇక్కడే ఆడండి, లేదా ఈ చాట్‌లో ఉన్నవారినీ కలుపుకోండి
+miniapp-play-invite = ఆడండి, ఆహ్వానించండి
+miniapp-play-alone = ఒక్కరే ఆడండి
+miniapp-open-invite = తెరవండి, ఆహ్వానించండి
+miniapp-open-alone = ఒక్కరే తెరవండి
+miniapp-unnamed = మినీ యాప్
+miniapp-not-a-link = ఇది మినీ యాప్ URL కాదు
+miniapp-store-not-ready = యాప్ స్టోర్ ఇంకా సిద్ధంగా లేదు
+miniapp-listing-not-found = యాప్ పేజీ దొరకలేదు
+miniapp-too-large = ఈ యాప్ ఇన్‌స్టాల్ చేయడానికి చాలా పెద్దది
+miniapp-hash-mismatch = డౌన్‌లోడ్ అయిన యాప్ దాని పేజీలోని వివరాలతో కలవలేదు, కాబట్టి ఇన్‌స్టాల్ చేయలేదు
+miniapp-edit-account-changed = ఎడిట్ చేస్తుండగా ఖాతా మారింది
+miniapp-crashed = మినీ యాప్ అనుకోకుండా క్రాష్ అయింది
+miniapp-closing = యాప్ మూసుకుంటోంది
+
+miniapp-game-invite-button = మీ గేమ్‌కు ఆహ్వానించండి
+miniapp-game-invite-dm = <b>{ $name }</b>ను { $app }కు ఆహ్వానించాలా?
+miniapp-game-invite-channel = <b>#{ $channel }</b>ను { $app }కు ఆహ్వానించాలా?
+miniapp-game-invite-which = <b>{ $name }</b>ను ఏ గేమ్‌కు ఆహ్వానించాలి?
+miniapp-game-invite = ఆహ్వానించండి
+miniapp-game-not-now = ఇప్పుడు కాదు
+miniapp-game-invite-failed = ఆహ్వానాన్ని పంపలేకపోయాం
+miniapp-steam-invite-dm = <b>{ $name }</b>ను { $app }కు ఆహ్వానించాలా?
+miniapp-steam-invite-channel = <b>#{ $channel }</b>ను { $app }కు ఆహ్వానించాలా?
+miniapp-steam-invite-sub = మీ Steam ప్రొఫైల్ పంపుతుంది.
+miniapp-steam-message = Steamలో { $app } ఆడదాం రండి: { $link }
+miniapp-steam-show-join = నా స్టేటస్‌లో “Steamలో చేరండి” చూపండి
+miniapp-game-card-title = { $app } ఆడండి
+miniapp-game-card-hint = ఈ గేమ్‌లో చేరమని మిమ్మల్ని ఆహ్వానించారు
+miniapp-game-join = చేరండి
+miniapp-game-joining = చేరుతున్నారు...
+miniapp-game-expired = ఈ గేమ్ ముగిసింది
+miniapp-public-title = { $app }ను పబ్లిక్‌గా మార్చాలా?
+miniapp-public-text = మీ ప్రొఫైల్ చూసే ఎవరైనా చేరి ఆడవచ్చు, వారు ఆహ్వానం పంపినవారు కూడా. మీరు మూసే వరకు ఇది పబ్లిక్‌గానే ఉంటుంది. ప్రైవేట్ గేమ్ కావాలంటే కొత్తది మొదలుపెట్టండి.
+miniapp-public-confirm = పబ్లిక్‌గా మార్చండి
+miniapp-public-failed = గేమ్‌ను పబ్లిక్‌గా మార్చలేకపోయాం
+miniapp-ask-to-join = మీ { $app } గేమ్‌లో నేను చేరవచ్చా? 🎮
+miniapp-asked-to-join = మిమ్మల్ని ఆహ్వానించమని { $name }ను అడిగాం
+miniapp-join-downloading = { $app } డౌన్‌లోడ్ అవుతోంది…

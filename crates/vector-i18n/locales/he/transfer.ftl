@@ -1,0 +1,56 @@
+transfer-approve-title = אישור ההעברה
+transfer-approve-pin = יש להזין את קוד ה-PIN כדי לשלוח את החשבון הזה למכשיר החדש.
+transfer-approve-password = יש להזין את הסיסמה כדי לשלוח את החשבון הזה למכשיר החדש.
+transfer-title-match = בדיקת המספר
+transfer-title-approve = להתחבר במכשיר חדש?
+transfer-title-finishing = מתחברים
+transfer-title-sent = נשלח
+transfer-title-done = הכול מוכן
+transfer-title-stopped = ההעברה נעצרה
+transfer-title-send = התחברות במכשיר אחר
+transfer-title-receive = התחברות עם מכשיר אחר
+transfer-pick-lead = במכשיר שמחובר, פותחים את ההגדרות ובוחרים ״התחברות במכשיר אחר״. אחר כך סורקים את קוד ה-QR שמוצג.
+transfer-scan = סריקת קוד QR
+transfer-text-instead = שימוש בקוד טקסט במקום
+transfer-scan-other-instead = סריקה של המכשיר השני במקום
+transfer-scan-instead = סריקה במקום
+transfer-unnamed = חשבון ללא שם
+transfer-code-lead-send = במכשיר החדש לוחצים על התחברות, אחר כך על ״התחברות עם מכשיר אחר״, וסורקים את הקוד הזה או מקלידים אותו.
+transfer-code-lead-receive = במכשיר שמחובר, פותחים את ההגדרות ובוחרים ״התחברות במכשיר אחר״, ואז סורקים את הקוד הזה או מקלידים אותו.
+transfer-copy = העתקה
+transfer-code-copied = הקוד הועתק
+transfer-expires = פג תוקף בעוד { $clock }
+transfer-expired = פג התוקף
+transfer-new-code = קבלת קוד חדש
+transfer-type-instead = הקלדת הקוד של המכשיר השני במקום
+transfer-enter-lead = יש להקליד את הקוד שמוצג במכשיר השני. זה מספר ושלוש מילים.
+transfer-connect = התחברות
+transfer-connecting = מתחבר…
+transfer-show-instead = הצגת קוד במכשיר הזה במקום
+transfer-match-lead = במכשיר השני יש להקליד את המספר הזה כדי לאשר.
+transfer-signing-in-as = מתחברים בתור
+transfer-approve-warning = את/ה מעניק/ה שליטה מלאה ותמידית בחשבון הזה למכשיר אחר. <b>יש להמשיך רק אם מגדירים עכשיו את המכשיר שלך.</b> Vector אף פעם לא מבקשת את זה כדי לאמת, לפתוח או להצטרף לדבר כלשהו.
+transfer-number-label = המספר שמוצג במכשיר החדש
+transfer-approve = אישור
+transfer-deny = דחייה
+transfer-wrong-number = { $count ->
+    [one] זה לא המספר שבמכשיר החדש. נותר ניסיון אחד.
+    [two] זה לא המספר שבמכשיר החדש. נותרו שני ניסיונות.
+   *[other] זה לא המספר שבמכשיר החדש. נותרו { $count } ניסיונות.
+}
+transfer-sending = שולח את החשבון שלך…
+transfer-sent-unconfirmed = החשבון שלך בדרך. כדאי לבדוק במכשיר החדש כדי לסיים את ההתחברות.
+transfer-sent = המכשיר החדש שלך מתחבר. הצ'אטים והקהילות שלך יסתנכרנו שם מעצמם.
+transfer-done = סיום
+transfer-signing-in = מתחבר…
+transfer-try-again = ניסיון חוזר
+transfer-stopped-early = ההעברה נעצרה לפני שהתחילה
+transfer-ended = ההעברה הסתיימה
+transfer-stopped = ההעברה נעצרה.
+transfer-arrival-expired = תוקף החשבון שהגיע פג. יש להתחיל מחדש.
+transfer-finish-failed = לא ניתן היה לסיים את ההתחברות: { $error }
+transfer-not-waiting = ההעברה כבר לא ממתינה לאישור
+transfer-signer-account = המפתח של החשבון הזה נמצא באפליקציית החותם שלך, ולכן אין מה לשלוח מכאן. יש להתחבר עם החותם במכשיר השני.
+transfer-sign-in-first = קודם צריך להתחבר
+transfer-account-changed = החשבון השתנה, ולכן לא נשלח דבר
+transfer-key-mismatch = המפתח השמור במכשיר הזה לא תואם לחשבון, ולכן לא נשלח דבר

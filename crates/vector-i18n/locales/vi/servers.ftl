@@ -1,0 +1,46 @@
+### vi: machine-drafted, awaiting review by native speakers.
+
+server-notice-offline = Gần đây Vector không kết nối được với máy chủ này. Tệp tải lên sẽ được gửi sang nơi khác cho đến khi máy chủ phản hồi trở lại.
+server-notice-maxed = Bạn đã dùng hết một hạn mức trên máy chủ này. Tệp tải lên sẽ được gửi sang nơi khác cho đến khi hạn mức được đặt lại.
+server-notice-no-access = Máy chủ này không nhận tệp tải lên từ tài khoản của bạn.
+server-notice-disabled = Đã tắt. Tệp tải lên không được gửi đến đây.
+server-remove = Xóa
+server-add-failed = Không thêm được máy chủ
+server-disable = Tắt
+server-enable = Bật
+server-latency = Độ trễ
+server-upload = Tải lên
+server-best = Tốt nhất
+server-unit-ms = ms
+server-unit-mbits = Mbit/s
+server-mbits = { $speed } Mbit/s
+server-uploads = { $count } lượt tải lên
+server-speed-of-last = Tốc độ của { $count } lượt tải lên gần nhất
+server-meter-of = trên { $size }
+server-accepts-up-to = Nhận tệp tối đa { $size }.
+server-no-access = Không có quyền dùng
+server-member = Thành viên
+server-your-plan = Gói của bạn
+server-per-file = mỗi tệp
+server-storage = Dung lượng
+server-files = { $count } tệp
+server-today = Hôm nay
+server-resets = đặt lại lúc 00:00 UTC
+server-caps-title = Những gì Vector đã biết
+server-caps-blurb = Máy chủ này không cho biết nó nhận những gì, nên Vector tự rút ra khi bạn gửi tệp: tệp lớn nhất máy chủ từng nhận theo từng loại, và những loại đã bị từ chối. Tệp tải lên được tự động gửi đến máy chủ phù hợp nhất.
+server-caps-loading = Đang tải…
+server-caps-error = Không tải được thông tin về máy chủ này.
+server-caps-none = Chưa có thông tin. Vector sẽ biết dần mỗi máy chủ nhận loại tệp nào và lớn đến đâu khi bạn gửi tệp.
+server-caps-accepts = Nhận
+server-caps-limited = Giới hạn dung lượng
+server-caps-rejects = Từ chối
+server-cap-encrypted = Đã mã hóa
+    .tip = Đã thử với dữ liệu chat được mã hóa
+server-cap-public = Công khai
+    .tip = Đã thử với tệp công khai (ảnh đại diện, ảnh bìa, v.v.)
+server-cap-max = tối đa { $size }
+server-cap-rejects-from = từ chối từ { $size } trở lên
+
+server-exists = Đã có máy chủ này
+server-not-found = Không tìm thấy máy chủ
+server-is-default = Máy chủ này đã có sẵn trong danh sách mặc định, không thể thêm làm máy chủ tùy chỉnh

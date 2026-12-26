@@ -1,0 +1,43 @@
+msg-translate = Преведи
+msg-translate-hide = Скрий превода
+
+bio-translate = Преведи
+bio-translate-tip = Преведи тази биография на това устройство
+status-translate-tip = Преведи този статус на това устройство
+
+translate-working = Превеждане…
+translate-from-tip = Преведено от { $language }. Щракни, за да видиш оригинала.
+translate-back-tip = Покажи превода на { $language }
+translate-get = Вземи { $language } · { $size }
+translate-get-detect = Вземи детектора на езици · { $size }
+translate-get-tip = Изтегля се веднъж и остава на това устройство. Съобщенията, които превеждаш, никога не го напускат.
+translate-downloading = Изтегляне на { $language } ({ $size })… { $percent }%
+translate-downloading-detect = Изтегляне на детектора на езици… { $percent }%
+translate-same = Вече е на { $language }
+translate-unknown = Езикът не е разпознат
+translate-unsupported = { $language } още не може да се превежда
+translate-no-translation = Не е намерен превод
+translate-no-translation-tip = Разчетено като { $language }, но моделите не успяха да го разберат. Може да е игра на думи или печатна грешка.
+translate-failed-short = Не можа да се преведе
+translate-failed = Не можа да се преведе: { $error }
+translate-download-failed = Не можа да се изтегли: { $error }
+translate-retry = Опитай пак
+translate-unsaved = Преводът не е наличен на това устройство
+translate-mismatch = Изтегленият файл не беше очакваният
+
+settings-translate-intro = Съобщенията се превеждат на това устройство: нищо, което превеждаш, не се изпраща никъде. Всеки език се изтегля веднъж.
+settings-translate-into = Превеждай съобщенията на
+settings-translate-engine = Двигател
+settings-translate-recommended = Препоръчан
+settings-translate-languages = Изтеглени езици
+settings-translate-none = Още няма. Преведи съобщение или добави език тук.
+settings-translate-ready = Готов · { $size }
+settings-translate-remove = Премахни
+settings-translate-add = Добави език
+settings-translate-add-detail = { $language } · { $size }
+settings-translate-choose = Избери език
+settings-translate-hy-slower = Работи на това устройство, но бавно.
+settings-translate-hy-too-slow = Това устройство е твърде бавно за него.
+settings-translate-hy-get = Вземи · { $size }
+settings-translate-hy-downloading = Изтегляне… { $percent }%
+settings-translate-hy-measuring = Проверка на скоростта на това устройство…

@@ -1,0 +1,24 @@
+relay-mode-both = Четене и писане
+relay-mode-read = Четене
+relay-mode-write = Писане
+relay-mode-read-only = Само четене
+relay-mode-write-only = Само писане
+relay-add-title = Добавяне на релей
+relay-add-inside = Само хора, които ползват { $network }, могат да ти пишат през този релей.
+relay-add = Добави
+relay-seconds-ago = преди { $seconds } сек.
+relay-minutes-ago = преди { $minutes } м
+relay-no-activity = Още няма записана активност
+relay-enable = Включи
+relay-disable = Изключи
+relay-ping = Пинг
+relay-last-check = Последна проверка
+relay-mode = Режим
+relay-activity = Скорошна активност
+relay-copy-logs = Копирай дневниците в буфера
+relay-disconnected = Без връзка
+
+relay-exists = Релеят вече съществува
+relay-not-found = Релеят не е намерен
+relay-is-default = Не може да добавиш релей по подразбиране като собствен
+relay-not-default = Не е релей по подразбиране

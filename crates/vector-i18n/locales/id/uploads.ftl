@@ -1,0 +1,33 @@
+### id: machine-drafted, awaiting review by native speakers.
+
+upload-cancelled = Unggahan dibatalkan
+upload-open-routing = Buka perutean
+upload-compression-failed = Gagal mengompresi
+upload-no-server-title = Tidak ada server media yang mau menerima file ini
+upload-no-server-text = Ukuran file ini <b>{ $size }</b>.{ $reasons }<br><br>Perkecil file-nya, atau tambahkan server di Pengaturan → Jaringan.
+upload-no-server-accepted = Tidak ada server media yang menerima file
+upload-servers-hint = Server mediamu ada di Pengaturan → Jaringan.
+upload-net-i2p-only = “Hanya I2P” sedang aktif
+upload-net-other = Butuh jaringan lain
+upload-net-changed = Jaringan berubah
+upload-net-missing = Jaringan ini tidak ada di build ini
+upload-net-connecting = Belum terhubung
+upload-allowance = Kuota unggahan habis
+upload-storage-full = Penyimpanan penuh
+upload-too-large = File terlalu besar
+upload-bad-type = Jenis file tidak didukung
+upload-unknown-account = Server media tidak mengenali akunmu
+upload-clock = Periksa jam perangkat ini
+upload-slow-down = Pelan-pelan dulu
+upload-rejected = Server media menolak akunmu
+upload-unreachable = Server media tidak bisa dihubungi
+upload-no-server = Belum ada server media yang diatur
+upload-failed = File gagal dikirim
+upload-failed-text = Vector tidak bisa mengirim file ini. Periksa koneksi dan coba lagi, atau pilih file lain.
+file-stage-encrypting = Mengenkripsi
+file-stage-starting = Memulai unggahan
+file-stage-decrypting = Mendekripsi
+file-stage-verifying = Memverifikasi
+file-stage-saving = Menyimpan
+file-stage-sending = Mengirim
+file-stage-stage-percent = { $stage } { $percent }%

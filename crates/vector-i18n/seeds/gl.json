@@ -1,0 +1,14 @@
+{
+  "decimal": ",",
+  "group": ".",
+  "list_last": " e ",
+  "list_pair": " e ",
+  "dates": {
+    "months": ["xaneiro", "febreiro", "marzo", "abril", "maio", "xuño", "xullo", "agosto", "setembro", "outubro", "novembro", "decembro"],
+    "months_short": ["xan.", "feb.", "mar.", "abr.", "maio", "xuño", "xul.", "ago.", "set.", "out.", "nov.", "dec."],
+    "weekdays": ["domingo", "luns", "martes", "mércores", "xoves", "venres", "sábado"],
+    "weekdays_short": ["dom.", "luns", "mar.", "mér.", "xov.", "ven.", "sáb."],
+    "am_pm": ["a.m.", "p.m."],
+    "patterns": ["d/M/y", "dd/MM/y", "d 'de' MMM 'de' y", "d 'de' MMMM 'de' y", "EEEE, d 'de' MMMM 'de' y", "d 'de' MMM", "E, d 'de' MMM", "E, d 'de' MMM 'de' y", "ccc"]
+  }
+}

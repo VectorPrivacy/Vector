@@ -170,6 +170,14 @@ A matched command runs its handler and never reaches `on_message`, so commands a
 chat live side by side. The manifest publishes automatically when the bot starts listening.
 See [`slash_command_bot`](examples/slash_command_bot.rs) for a full example.
 
+**Buttons, menus and forms** — Discord's embeds, buttons, selects, modals and Components V2,
+in its shapes and limits, from `vector_sdk::ui`. A click or a submitted form arrives as
+`BotEvent::Interaction(ix)`, already checked; answer with `ix.update`, `ix.reply`,
+`ix.ephemeral` (only the member sees it), `ix.modal` or `ix.defer`. Discord JSON converts as-is
+(`Components::from_discord_json`). Porting a Discord bot? See
+[`docs/bots-from-discord.md`](../../docs/bots-from-discord.md), [`buttons_bot`](examples/buttons_bot.rs)
+and [`discord_patterns_bot`](examples/discord_patterns_bot.rs).
+
 **Receiving** — `bot.on_message(handler)` runs your handler for every incoming message
 (DM or community); a slow handler won't hold up the others.
 
@@ -224,6 +232,8 @@ in their data folder.
 | --- | --- |
 | [`echo_bot`](examples/echo_bot.rs) | The minimal hello-world — replies to every message. |
 | [`slash_command_bot`](examples/slash_command_bot.rs) | A `/command` router: `/ping`, `/echo`, `/roll`, `/help`. |
+| [`buttons_bot`](examples/buttons_bot.rs) | A button poll, a menu, a form with a file upload, autocomplete, a private command, a message command and an Activity. |
+| [`discord_patterns_bot`](examples/discord_patterns_bot.rs) | Discord's everyday patterns: a settings form, a confirm dialog, a paged list and a role picker. |
 | [`ai_bot`](examples/ai_bot.rs) | An LLM chatbot: typing indicator, threaded replies, per-chat history. |
 | [`community_admin_bot`](examples/community_admin_bot.rs) | Roles, a private category channel, `/timeout`, `/role`, `/pin`, `/audit`, and a log of every change. |
 | [`moderation_bot`](examples/moderation_bot.rs) | Welcomes new members and auto-bans on a word filter. |

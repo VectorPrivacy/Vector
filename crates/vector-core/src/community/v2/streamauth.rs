@@ -88,6 +88,7 @@ pub fn register_community(c: &CommunityV2) -> usize {
     for pk_keys in rekey_plane_keys(c) {
         keys.push(pk_keys);
     }
+    keys.extend(crate::components::bot::community_keys(c));
     register(keys)
 }
 
@@ -164,6 +165,11 @@ fn resub_cooldown_elapsed(relay: &RelayUrl) -> bool {
             true
         }
     }
+}
+
+/// Forget one key once nothing reads or writes as it any more.
+pub fn forget(pk: &nostr_sdk::prelude::PublicKey) {
+    REGISTRY.lock().unwrap_or_else(|e| e.into_inner()).remove(&pk.to_bytes());
 }
 
 /// Forget every registered stream key (on session swap). The responder task

@@ -1,0 +1,23 @@
+### ja: machine-drafted, awaiting review by native speakers.
+channel-create = チャンネルを作成
+channel-create-category = カテゴリーを作成
+channel-duplicate = チャンネルを複製
+channel-duplicate-category = カテゴリーを複製
+channel-duplicate-of = 複製元：{ $name }
+channel-create-in = カテゴリー：{ $name }
+channel-creating = 作成中…
+channel-duplicating = 複製中…
+channel-type = チャンネルの種類
+channel-type-text = テキスト
+    .desc = メッセージ、画像、ファイル
+channel-type-voice = ボイス
+    .desc = 音声や映像で気軽に集まる
+channel-name = チャンネル名
+channel-category-name = カテゴリー名
+channel-duplicate-note = 設定と権限をそのまま引き継ぎ、履歴は空の状態で作成します。
+channel-private = プライベートチャンネル
+channel-private-text = 閲覧できるのは、許可したメンバーとロールだけです。
+channel-private-voice = 参加できるのは、許可したメンバーとロールだけです。
+channel-placeholder-category = 新しいカテゴリー
+channel-placeholder-voice = 雑談
+channel-placeholder-text = 新しいチャンネル

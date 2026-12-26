@@ -1,0 +1,9 @@
+version-preview = v{ $version } Преглед { $number }
+downgrade-newer = По-нова версия
+downgrade-title = Vector не може да отвори този акаунт
+downgrade-text = Данните ти са били ползвани за последно с по-нова версия на Vector. Отварянето им с тази по-стара версия би повредило историята на съобщенията ти.
+downgrade-this-build = Тази версия
+downgrade-data-needs = Данните ти изискват
+downgrade-safe = Нищо не е изгубено. Съобщенията ти са непокътнати и ще се отворят отново в по-новата версия.
+downgrade-get-latest = Вземи последната версия
+downgrade-quit = Затвори Vector

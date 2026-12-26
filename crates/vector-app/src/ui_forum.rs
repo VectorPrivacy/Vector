@@ -1,0 +1,1162 @@
+//! Forum Channels on `VectorApp`: the feed follows its channel's events, a post's page is the
+//! channel's own timeline narrowed to the post and its comments, and the composer sends a post
+//! or a comment while either is open.
+
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+
+use gpui::prelude::*;
+use gpui::{AnyElement, Context, Focusable as _, SharedString, Window, div, px};
+
+use super::{MenuAct, VectorApp};
+use crate::backend;
+use crate::backend::community::Thread;
+use crate::data::{Channel, Row};
+use crate::forum::{Act, Body, Compose, EditPost, Picture};
+use crate::kit;
+use crate::timeline::Branch;
+use crate::t;
+use vector_core::community::forum::{MAX_POST_TAGS, PostStateChange};
+use vector_core::Message;
+use vector_core::db::threads::ForumPost;
+
+/// What a Forum's chat pane shows.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Mode {
+    Feed,
+    Post(String),
+    Compose,
+}
+
+/// A pick from a post's menu or a Forum channel's.
+#[derive(Clone, Debug)]
+pub enum Pick {
+    Open(String),
+    Follow(String, Option<bool>),
+    Lock(String, bool),
+    Edit(String),
+    Delete(String),
+    CopyLink(String),
+    ChatView(String, bool),
+    /// The feed's order: true for newest posts first.
+    Sort(bool),
+    /// The feed's layout: true for the gallery.
+    Layout(bool),
+}
+
+impl VectorApp {
+    /// The open channel, when it is a Forum.
+    pub(super) fn forum_channel(&self) -> Option<Channel> {
+        let id = self.open.as_deref()?;
+        let store = self.store.borrow();
+        store.community_of(id)?.channel(id).filter(|ch| ch.is_forum()).cloned()
+    }
+
+    /// The open channel, when threads can hang from its messages.
+    pub(super) fn thread_channel(&self) -> Option<Channel> {
+        let id = self.open.as_deref()?;
+        let store = self.store.borrow();
+        store.community_of(id)?.channel(id).filter(|ch| ch.threads_apart()).cloned()
+    }
+
+    pub(super) fn threads_apart(&self, chat: &str) -> bool {
+        self.store.borrow().community_of(chat).and_then(|c| c.channel(chat)).is_some_and(|ch| ch.threads_apart())
+    }
+
+    /// What the composer's draft is kept under: the channel, or the open thread or post.
+    fn draft_key(&self) -> Option<SharedString> {
+        let chat = self.open.clone()?;
+        Some(match &self.forum.post {
+            Some(post) => format!("{chat}\u{1f}{post}").into(),
+            None => chat,
+        })
+    }
+
+    /// Puts the draft being left away and brings back the one being opened.
+    fn swap_draft(&mut self, leave: impl FnOnce(&mut Self), cx: &mut Context<Self>) {
+        self.stash_draft(cx);
+        leave(self);
+        let Some(key) = self.draft_key() else { return };
+        self.restore_draft(&key, cx);
+        self.draft_owner = Some(key);
+    }
+
+    /// The open channel's thread list.
+    pub(super) fn open_threads(&mut self, cx: &mut Context<Self>) {
+        let Some(ch) = self.thread_channel() else { return };
+        if self.forum.post.is_some() {
+            self.forum_back(cx);
+        }
+        self.forum.listing = true;
+        self.load_feed(ch.channel_id, cx);
+        self.notify_forum(cx);
+        cx.notify();
+    }
+
+    /// What the open channel's pane shows, when it is a Forum not viewed as a chat, or a thread
+    /// or the thread list is up.
+    pub(super) fn forum_mode(&self) -> Option<Mode> {
+        let id = self.open.as_deref()?;
+        let forum = self.store.borrow().community_of(id).and_then(|c| c.channel(id)).is_some_and(|ch| ch.is_forum());
+        if !forum {
+            return self.forum.post.clone().map(Mode::Post).or_else(|| (self.forum.listing && self.threads_apart(id)).then_some(Mode::Feed));
+        }
+        if let Some(post) = &self.forum.post {
+            return Some(Mode::Post(post.clone()));
+        }
+        if self.forum.compose.as_ref().is_some_and(|c| c.channel == id) {
+            return Some(Mode::Compose);
+        }
+        (!self.forum.chat_view.contains(id)).then_some(Mode::Feed)
+    }
+
+    /// What a send from the composer is in the open channel: a post, a comment, or neither.
+    pub(super) fn thread_target(&self, cx: &gpui::App) -> Option<Thread> {
+        match self.forum_mode()? {
+            Mode::Post(post) => Some(Thread::Comment { post }),
+            Mode::Compose => {
+                let c = self.forum.compose.as_ref()?;
+                Some(Thread::Post { title: c.title.read(cx).text().trim().to_string(), tags: c.tags.clone() })
+            }
+            Mode::Feed => None,
+        }
+    }
+
+    /// Refuses a post the Forum would refuse, saying why on the pane; true when it may go.
+    pub(super) fn forum_send_ready(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(Mode::Compose) = self.forum_mode() else { return true };
+        let ch = self.forum_channel();
+        let Some(c) = self.forum.compose.as_mut() else { return true };
+        let left = crate::forum::title_left(&c.title, cx);
+        let error = if c.title.read(cx).text().trim().is_empty() {
+            Some(t::forum_title_needed().to_string())
+        } else if left < 0 {
+            Some(t::forum_core_title_long(vector_core::community::forum::MAX_TITLE_BYTES).to_string())
+        } else if ch.is_some_and(|ch| ch.forum.require_tag && !ch.forum.tags.is_empty()) && c.tags.is_empty() {
+            Some(t::forum_core_pick_tag().to_string())
+        } else {
+            None
+        };
+        let ok = error.is_none();
+        c.error = error;
+        if !ok {
+            self.notify_forum(cx);
+        }
+        ok
+    }
+
+    /// After a post went out: the pane closes, and its page opens once the echo lands.
+    pub(super) fn forum_sent(&mut self, cx: &mut Context<Self>) {
+        if let Some(c) = self.forum.compose.take() {
+            self.forum.await_post = Some((c.channel, c.title.read(cx).text().trim().to_string()));
+            self.notify_forum(cx);
+        }
+    }
+
+    pub(super) fn notify_forum(&self, cx: &mut Context<Self>) {
+        crate::pane::notify(&self.panes.forum, cx);
+        crate::pane::notify(&self.panes.chat, cx);
+    }
+
+    /// The open channel changed: a Forum's feed is read, and a post or pane of another closes.
+    pub(super) fn forum_opened(&mut self, switching: bool, cx: &mut Context<Self>) {
+        if switching {
+            self.forum.post = None;
+            self.forum.listing = false;
+            self.forum.compose = None;
+            self.forum.edit = None;
+            self.forum.await_post = None;
+            Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
+        }
+        let Some(ch) = self.forum_channel() else {
+            self.refresh_post_counts(cx);
+            return;
+        };
+        if self.forum_mode().is_some() {
+            backend::notify::set_pinned(false);
+        }
+        if !self.forum.feeds.get(&ch.channel_id).is_some_and(|f| f.loaded) {
+            self.load_feed(ch.channel_id.clone(), cx);
+        }
+        self.walk_forum(ch.channel_id.clone(), cx);
+    }
+
+    /// Reads the Forum's history back to its first post, a page at a time, once per device:
+    /// its feed grows as each page lands, and a walk cut short resumes on the next open.
+    pub(super) fn walk_forum(&mut self, channel: String, cx: &mut Context<Self>) {
+        if !self.live || !self.forum.walks.insert(channel.clone()) {
+            return;
+        }
+        self.set_walking(&channel, true, cx);
+        let id = channel.clone();
+        let rx = backend::run(backend::forum::walk(id));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::cancelled().to_string()));
+            this.update(cx, |this, cx| {
+                this.forum.walks.remove(&channel);
+                match res {
+                    Ok(false) if this.open.as_deref() == Some(channel.as_str()) && this.forum_channel().is_some() => {
+                        this.load_feed(channel.clone(), cx);
+                        this.walk_forum(channel, cx);
+                    }
+                    _ => {
+                        this.set_walking(&channel, false, cx);
+                        this.load_feed(channel, cx);
+                    }
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A post's file arrived: its feed entry draws it from the copy now held.
+    pub(super) fn forum_file_landed(&mut self, msg_id: &str, cx: &mut Context<Self>) {
+        let channels: Vec<String> = self.forum.feeds.iter().filter(|(_, f)| f.bodies.contains_key(msg_id)).map(|(c, _)| c.clone()).collect();
+        if channels.is_empty() {
+            return;
+        }
+        let rx = backend::run(backend::forum::bodies(vec![msg_id.to_string()]));
+        cx.spawn(async move |this, cx| {
+            let Ok(bodies) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                for ch in &channels {
+                    if let Some(f) = this.forum.feeds.get_mut(ch) {
+                        Rc::make_mut(&mut f.bodies).extend(bodies.iter().cloned());
+                    }
+                }
+                this.notify_forum(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn set_walking(&mut self, channel: &str, walking: bool, cx: &mut Context<Self>) {
+        let feed = self.forum.feeds.entry(channel.to_string()).or_default();
+        if feed.walking != walking {
+            feed.walking = walking;
+            feed.seq += 1;
+            if self.open.as_deref() == Some(channel) {
+                self.notify_forum(cx);
+            }
+        }
+    }
+
+    /// Re-reads `channel`'s feed; a read already running runs once more after it.
+    pub(super) fn load_feed(&mut self, channel: String, cx: &mut Context<Self>) {
+        if !self.live {
+            let feed = self.fixture_feed(&channel);
+            let bodies = self.store.borrow().chat(&channel).map(|c| {
+                c.messages.iter().filter(|m| feed.iter().any(|p| p.id == m.id)).map(|m| (m.id.clone(), Body::of(m))).collect()
+            });
+            self.feed_landed(channel, Ok((feed, bodies.unwrap_or_default())), cx);
+            return;
+        }
+        if !self.forum.loading.insert(channel.clone()) {
+            self.forum.again.insert(channel);
+            return;
+        }
+        let known: Vec<String> = self.forum.feeds.get(&channel).map(|f| f.bodies.keys().cloned().collect()).unwrap_or_default();
+        let id = channel.clone();
+        let rx = backend::run(async move {
+            let posts = backend::forum::posts(id.clone()).await?;
+            let want: Vec<String> = posts.iter().map(|p| p.id.clone()).filter(|p| !known.contains(p)).collect();
+            let bodies = backend::forum::bodies(want).await;
+            Ok::<_, String>((posts, bodies))
+        });
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::cancelled().to_string()));
+            this.update(cx, |this, cx| {
+                this.forum.loading.remove(&channel);
+                let again = this.forum.again.remove(&channel);
+                this.feed_landed(channel.clone(), res, cx);
+                if again {
+                    this.load_feed(channel, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn feed_landed(&mut self, channel: String, res: Result<(Vec<ForumPost>, Vec<(String, Body)>), String>, cx: &mut Context<Self>) {
+        let Ok((mut posts, mut bodies)) = res else { return };
+        let feed = self.forum.feeds.entry(channel.clone()).or_default();
+        bodies.extend(crate::forum::with_unsent(&self.store.borrow(), &channel, &mut posts, &feed.bodies));
+        // A thread hanging from an untitled message is named by that message's words.
+        for p in posts.iter_mut().filter(|p| p.title.is_empty()) {
+            let body = bodies.iter().find(|(id, _)| *id == p.id).map(|(_, b)| b).or_else(|| feed.bodies.get(&p.id));
+            p.title = body.map(crate::forum::Body::heading).unwrap_or_default();
+        }
+        let changed = !feed.loaded || *feed.posts != posts || !bodies.is_empty();
+        if *feed.posts != posts {
+            feed.posts = Rc::new(posts);
+        }
+        if !bodies.is_empty() {
+            Rc::make_mut(&mut feed.bodies).extend(bodies);
+        }
+        feed.loaded = true;
+        if changed {
+            feed.seq += 1;
+        }
+        // A post just sent opens once the feed holds it.
+        if let Some((ch, title)) = self.forum.await_post.clone().filter(|(ch, _)| *ch == channel) {
+            let mine = self.forum.feeds.get(&ch).and_then(|f| f.posts.iter().filter(|p| p.mine && p.title == title).max_by_key(|p| p.at)).map(|p| p.id.clone());
+            if let Some(id) = mine {
+                self.forum.await_post = None;
+                if self.open.as_deref() == Some(ch.as_str()) {
+                    self.open_post(id, cx);
+                }
+            }
+        }
+        self.refresh_post_counts(cx);
+        let open_post = match self.forum_mode() {
+            Some(Mode::Post(p)) if self.open.as_deref() == Some(channel.as_str()) => Some(p),
+            _ => None,
+        };
+        let seen = open_post.and_then(|p| self.forum.feeds.get(&channel)?.posts.iter().find(|e| e.id == p && e.unread).map(|e| (p.clone(), e.last_at)));
+        if let Some((post, at)) = seen.filter(|_| self.window_active) {
+            self.read_post(&channel, &post, at, cx);
+        }
+        if changed && self.open.as_deref() == Some(channel.as_str()) {
+            if matches!(self.forum_mode(), Some(Mode::Post(_))) {
+                self.refresh_rows(false);
+            }
+            self.notify_forum(cx);
+        }
+    }
+
+    /// Fixtures: the feed from the chat's messages, with the demo's locks.
+    fn fixture_feed(&self, channel: &str) -> Vec<ForumPost> {
+        let store = self.store.borrow();
+        let Some(chat) = store.chat(channel) else { return Vec::new() };
+        let locks: HashMap<String, String> = store.forum_locks.clone();
+        let threads = store.community_of(channel).and_then(|c| c.channel(channel)).is_some_and(|ch| ch.threads_apart());
+        let mut posts = crate::forum::fixture_posts(&chat.messages, &store.my_npub, &locks, threads);
+        for p in &mut posts {
+            p.unread = store.forum_unread.contains(&p.id);
+        }
+        posts
+    }
+
+    /// The comment counts and threads a chat timeline shows, from the open channel's feed.
+    fn refresh_post_counts(&mut self, cx: &mut Context<Self>) {
+        let Some(open) = self.open.clone() else { return };
+        let counts: HashMap<String, u32> = self.forum.feeds.get(open.as_ref()).map(|f| f.posts.iter().map(|p| (p.id.clone(), p.comments)).collect()).unwrap_or_default();
+        let apart = self.threads_apart(&open);
+        let threads: HashMap<String, ForumPost> = match self.forum.feeds.get(open.as_ref()).filter(|_| apart) {
+            Some(f) => f.posts.iter().map(|p| (p.id.clone(), p.clone())).collect(),
+            None => HashMap::new(),
+        };
+        if counts != self.forum.rows_ctx.counts || threads != self.forum.rows_ctx.threads {
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.counts = counts;
+            ctx.threads = threads;
+            self.refresh_rows(false);
+            crate::pane::notify(&self.panes.timeline, cx);
+        }
+        // A chat timeline with titled posts reads its feed for their counts.
+        let titled = self.store.borrow().chat(&open).is_some_and(|c| c.messages.iter().any(|m| m.title.is_some()));
+        if (titled || apart) && !self.forum.feeds.contains_key(open.as_ref()) && !self.forum.loading.contains(open.as_ref()) {
+            self.forum.feeds.entry(open.to_string()).or_default();
+            self.load_feed(open.to_string(), cx);
+        }
+    }
+
+    /// A message in `chat` arrived or changed: its Forum's feed follows.
+    pub(super) fn forum_message(&mut self, chat: &str, cx: &mut Context<Self>) {
+        if self.forum.feeds.contains_key(chat) {
+            self.load_feed(chat.to_string(), cx);
+        }
+    }
+
+    /// `forum_post_changed`: a post's title, tags or lock may have moved, or its comments found.
+    pub(super) fn forum_post_changed(&mut self, chat: &str, cx: &mut Context<Self>) {
+        if self.forum.feeds.contains_key(chat) {
+            self.load_feed(chat.to_string(), cx);
+        }
+        if let (Some(open), Some(Mode::Post(post))) = (self.open.clone().filter(|o| o.as_ref() == chat), self.forum_mode()) {
+            self.load_thread(open, post, cx);
+        }
+    }
+
+    /// The post's messages into the chat: new ones added, held ones given the post they answer,
+    /// which a copy read before its Forum row existed lacks.
+    fn merge_thread(&mut self, chat: &str, views: Vec<Message>) -> usize {
+        let mut store = self.store.borrow_mut();
+        let Some(c) = store.chat_mut(chat) else { return 0 };
+        let at: HashMap<String, usize> = c.messages.iter().enumerate().map(|(i, m)| (m.id.clone(), i)).collect();
+        let mut changed = 0;
+        let mut fresh = Vec::new();
+        for v in views {
+            match at.get(&v.id) {
+                Some(&i) => {
+                    let m = &mut c.messages[i];
+                    if m.thread != v.thread || m.title != v.title {
+                        m.thread = v.thread;
+                        m.title = v.title;
+                        m.forum_tags = v.forum_tags;
+                        changed += 1;
+                    }
+                }
+                None => fresh.push(v),
+            }
+        }
+        if !fresh.is_empty() {
+            changed += fresh.len();
+            c.messages.extend(fresh);
+            c.messages.sort_by_key(|m| m.at);
+        }
+        changed
+    }
+
+    /// The post `id`'s page, with every comment this device holds read in.
+    pub(super) fn open_post(&mut self, id: String, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        // Not on the relays yet: its page opens once it lands.
+        if self.message(&id).is_some_and(|m| m.mine && (m.pending || m.failed)) {
+            return;
+        }
+        if self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).is_some_and(|p| crate::forum::unsent(&self.store.borrow(), &chat, p).is_some()) {
+            return;
+        }
+        // Read before the page marks itself read, so what arrived since still shows as new.
+        self.forum.folding.fresh_after = if self.live {
+            vector_core::community::forum::post_read_through(&chat, &id)
+        } else {
+            let store = self.store.borrow();
+            store.chat(&chat).filter(|_| store.forum_unread.contains(&id)).and_then(|c| c.messages.iter().find(|m| m.id == id)).map_or(0, |m| m.at / 1000 + 4 * 3600)
+        };
+        Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
+        let post = id.clone();
+        self.swap_draft(|app| app.forum.post = Some(post), cx);
+        self.forum.compose = None;
+        self.relayout_thread(true, cx);
+        if let Some(at) = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).map(|p| p.last_at.max(p.at)) {
+            self.read_post(&chat, &id, at, cx);
+        }
+        self.notify_forum(cx);
+        self.load_thread(chat, id, cx);
+    }
+
+    /// Reads the open post and its comments in from the database.
+    fn load_thread(&mut self, chat: SharedString, id: String, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let (c, p) = (chat.to_string(), id.clone());
+        let rx = backend::run(backend::forum::thread(c, p));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(views)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if this.open.as_ref() != Some(&chat) || this.forum.post.as_deref() != Some(id.as_str()) {
+                    return;
+                }
+                let last = views.iter().map(|m| m.at).max();
+                if this.merge_thread(&chat, views) > 0 {
+                    this.relayout_thread(false, cx);
+                }
+                if let Some(at) = last {
+                    this.read_post(&chat, &id, at, cx);
+                }
+                if let Some(target) = this.forum.jump_to.take() {
+                    this.jump_to_message(target, cx);
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn read_post(&mut self, chat: &str, post: &str, at: u64, cx: &mut Context<Self>) {
+        let unread = self.forum.feeds.get_mut(chat).and_then(|f| {
+            let k = f.posts.iter().position(|p| p.id == post && p.unread)?;
+            Rc::make_mut(&mut f.posts)[k].unread = false;
+            f.seq += 1;
+            Some(())
+        });
+        if self.live {
+            let _ = backend::run(backend::forum::mark_read(chat.to_string(), post.to_string(), at));
+        } else if unread.is_some() {
+            self.store.borrow_mut().forum_unread.remove(post);
+        }
+        if unread.is_some() {
+            self.notify_side(cx);
+        }
+    }
+
+    /// A reply or edit begun elsewhere doesn't carry into the New Post pane.
+    fn mode_reset_for_thread(&mut self, cx: &mut Context<Self>) {
+        if !matches!(self.mode, super::Mode::Normal) {
+            let editing = matches!(self.mode, super::Mode::Edit { .. });
+            self.mode = super::Mode::Normal;
+            if editing {
+                self.unhold_edit(cx);
+            }
+        }
+    }
+
+    /// The timeline's rows for the open post: rebuilt, from its top when `top`.
+    fn relayout_thread(&mut self, top: bool, cx: &mut Context<Self>) {
+        let count = self.rebuild_rows();
+        if top {
+            self.timeline = super::timeline_state(count, cx.entity().downgrade());
+            self.timeline.pause_following_tail();
+            self.timeline.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: px(0.) });
+        } else {
+            self.relayout_keeping_top();
+        }
+    }
+
+    /// The open post's rows: it, a divider, then its comments as a tree.
+    pub(super) fn thread_rows(&mut self) -> Option<Vec<Row>> {
+        let post = match self.forum_mode()? {
+            Mode::Post(p) => p,
+            _ => return None,
+        };
+        let store = self.store.borrow();
+        let chat = store.chat(self.open.as_deref()?)?;
+        // A comment of mine on its way out is never left folded.
+        for m in chat.messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post.as_str())) {
+            self.forum.folding.reveal(&chat.messages, &post, &m.id);
+        }
+        if store.community_of(&chat.id).and_then(|c| c.channel(&chat.id)).is_some_and(|ch| ch.threads_apart()) {
+            let mut rows = Vec::new();
+            if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
+                rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+            }
+            let mut replies: Vec<usize> = (0..chat.messages.len()).filter(|&i| chat.messages[i].thread.as_deref() == Some(post.as_str())).collect();
+            replies.sort_by_key(|&i| chat.messages[i].at);
+            if !replies.is_empty() && !rows.is_empty() {
+                rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
+            }
+            let mut prev: Option<usize> = None;
+            for i in replies {
+                // A reply answering another reply shows that quote, so it heads its own run.
+                let m = &chat.messages[i];
+                let first = m.replied_to != post || prev.is_none_or(|p| chat.messages[p].npub != m.npub || m.at.saturating_sub(chat.messages[p].at) > 7 * 60_000);
+                rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
+                prev = Some(i);
+            }
+            drop(store);
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.tree = None;
+            ctx.root = Some(post);
+            return Some(rows);
+        }
+        let metrics = crate::forum::Metrics::new(self.is_slim);
+        let (entries, nodes) = crate::forum::layout(&chat.messages, &post, &self.forum.folding, metrics);
+        let mut rows = Vec::with_capacity(entries.len() + 2);
+        if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
+            rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+            let n = chat.messages.iter().filter(|m| m.thread.as_deref() == Some(post.as_str())).count() as i64;
+            rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
+        }
+        rows.extend(entries.into_iter().map(|e| match e {
+            crate::forum::Entry::Comment(index) => Row::Message { index, first: true, run: 1, shown: 0 },
+            crate::forum::Entry::More(parent) => Row::More { parent },
+        }));
+        drop(store);
+        let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+        ctx.tree = Some(crate::forum::Tree { post, nodes, metrics });
+        Some(rows)
+    }
+
+    /// A fold, unfold or hover on the open post's comment tree.
+    pub(super) fn on_branch(&mut self, id: String, branch: Branch, cx: &mut Context<Self>) {
+        match &branch {
+            Branch::Lit(on, row) => {
+                // A line spans rows, and the one entered reports before the one left.
+                if *on {
+                    self.forum.lit_row = row.clone();
+                } else if self.forum.lit_row != *row || self.forum.rows_ctx.lit.as_ref() != Some(&id) {
+                    return;
+                }
+                let lit = on.then(|| id.clone());
+                Rc::make_mut(&mut self.forum.rows_ctx).lit = lit;
+                crate::pane::notify(&self.panes.timeline, cx);
+                return;
+            }
+            Branch::Close => {
+                self.forum.folding.closed.insert(id.clone());
+                Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
+            }
+            Branch::Open => {
+                self.forum.folding.closed.remove(&id);
+            }
+            Branch::More => {
+                self.forum.folding.opened.insert(id.clone());
+            }
+        }
+        let shown = |app: &Self| -> HashSet<String> { app.forum.rows_ctx.tree.as_ref().map(|t| t.nodes.keys().cloned().collect()).unwrap_or_default() };
+        let before = shown(self);
+        self.refold();
+        let fresh: HashSet<String> = shown(self).difference(&before).cloned().collect();
+        self.forum.unfolded = (!fresh.is_empty()).then(|| (web_time::Instant::now(), fresh));
+        // A branch closed from far down its line: back to the comment that now stands for it.
+        if matches!(branch, Branch::Close)
+            && let Some(ix) = self.row_of(&id)
+            && ix <= self.timeline.logical_scroll_top().item_ix
+        {
+            self.timeline.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) });
+        }
+        crate::pane::notify(&self.panes.timeline, cx);
+        cx.notify();
+    }
+
+    /// Re-lays the post's rows, splicing only what changed so the rest keep their heights and the
+    /// reading place holds.
+    fn refold(&mut self) {
+        self.timeline.pause_following_tail();
+        let old = self.timeline.item_count();
+        let old_keys = std::mem::take(&mut self.row_keys);
+        let new = self.rebuild_rows();
+        let same = old_keys.iter().zip(&self.row_keys).take_while(|(a, b)| a == b).count();
+        let tail = old_keys[same..].iter().rev().zip(self.row_keys[same..].iter().rev()).take_while(|(a, b)| a == b).count();
+        self.timeline.splice(same..old - tail, new - tail - same);
+    }
+
+    /// Unfolds whatever hides `id` on the open post.
+    fn unfold_to(&mut self, id: &str) {
+        let Some(post) = self.forum.post.clone() else { return };
+        {
+            let store = self.store.borrow();
+            let Some(chat) = self.open.as_deref().and_then(|c| store.chat(c)) else { return };
+            self.forum.folding.reveal(&chat.messages, &post, id);
+        }
+        self.refold();
+    }
+
+    /// Leaves a post's page or the New Post pane for the feed.
+    pub(super) fn forum_back(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.forum.edit.take().is_some() {
+            self.notify_forum(cx);
+            return true;
+        }
+        if self.forum.post.is_some() {
+            self.swap_draft(|app| app.forum.post = None, cx);
+            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
+            ctx.tree = None;
+            ctx.root = None;
+            let count = self.rebuild_rows();
+            self.timeline = super::timeline_state(count, cx.entity().downgrade());
+            self.timeline.scroll_to_end();
+            self.notify_forum(cx);
+            cx.notify();
+            return true;
+        }
+        if std::mem::take(&mut self.forum.listing) {
+            self.notify_forum(cx);
+            cx.notify();
+            return true;
+        }
+        if self.forum.compose.take().is_some() {
+            self.notify_forum(cx);
+            cx.notify();
+            return true;
+        }
+        false
+    }
+
+    /// A jump to `id` in a Forum shown as posts opens the post holding it; true when it did.
+    pub(super) fn forum_jump(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        if self.open.clone().is_some_and(|c| self.threads_apart(&c)) {
+            return self.thread_jump(id, cx);
+        }
+        let Some(mode) = self.forum_mode() else { return false };
+        let open = match &mode {
+            Mode::Post(p) => Some(p.as_str()),
+            _ => None,
+        };
+        if open.is_some() && self.message(id).is_some_and(|m| m.thread.as_deref() == open) {
+            if self.row_of(id).is_none() {
+                self.unfold_to(id);
+            }
+            return false;
+        }
+        let held = self.message(id).map(|m| m.thread.clone().unwrap_or_else(|| m.id.clone()));
+        if let Some(root) = held {
+            self.open_post(root, cx);
+            self.unfold_to(id);
+            if self.row_of(id).is_none() {
+                self.forum.jump_to = Some(id.to_string());
+                return true;
+            }
+            return false;
+        }
+        if !self.live {
+            return false;
+        }
+        let (target, chat) = (id.to_string(), self.open.clone());
+        let rx = backend::run(async move { vector_core::db::threads::thread_author(&target).map(|(_, root)| root) });
+        let target = id.to_string();
+        cx.spawn(async move |this, cx| {
+            let Ok(Some(root)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if this.open != chat {
+                    return;
+                }
+                this.forum.jump_to = Some(target);
+                this.open_post(root, cx);
+            })
+            .ok();
+        })
+        .detach();
+        true
+    }
+
+    /// A jump in a text channel: into the thread holding `id`, or back out to the channel.
+    fn thread_jump(&mut self, id: &str, cx: &mut Context<Self>) -> bool {
+        let root = match self.message(id) {
+            Some(m) => m.thread,
+            None => vector_core::db::threads::thread_author(id).map(|(_, root)| root).filter(|root| root != id),
+        };
+        let Some(root) = root else {
+            while self.forum_mode().is_some() && self.forum_back(cx) {}
+            return false;
+        };
+        if self.forum.post.as_ref() != Some(&root) {
+            self.open_post(root, cx);
+        }
+        if self.row_of(id).is_none() {
+            self.forum.jump_to = Some(id.to_string());
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn on_forum_act(&self, cx: &mut Context<Self>) -> crate::forum::OnAct {
+        let app = cx.entity().downgrade();
+        Rc::new(move |act, window, cx| {
+            app.update(cx, |app, cx| app.on_forum(act, window, cx)).ok();
+        })
+    }
+
+    pub(super) fn on_forum(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ch) = self.forum_channel().or_else(|| {
+            let id = self.open.as_deref()?;
+            self.store.borrow().community_of(id)?.channel(id).cloned()
+        }) else {
+            return;
+        };
+        let channel = ch.channel_id.clone();
+        match act {
+            Act::NewPost => self.new_post(window, cx),
+            Act::SortMenu(at) => self.sort_menu(&ch, at, cx),
+            Act::Filter(tag) => {
+                let f = self.forum.filter.entry(channel).or_default();
+                match f.iter().position(|t| *t == tag) {
+                    Some(i) => {
+                        f.remove(i);
+                    }
+                    None => f.push(tag),
+                }
+            }
+            Act::ClearFilter => {
+                self.forum.filter.remove(&channel);
+            }
+            Act::Open(id) => self.open_post(id, cx),
+            Act::Menu(id, at) => self.post_menu(&ch, id, at, cx),
+            Act::Back => {
+                self.forum_back(cx);
+            }
+            Act::Threads => self.open_threads(cx),
+            Act::ComposeTag(tag) => {
+                if let Some(c) = self.forum.compose.as_mut() {
+                    toggle_tag(&mut c.tags, tag);
+                }
+            }
+            Act::CloseCompose => {
+                self.forum.compose = None;
+            }
+            Act::EditTag(tag) => {
+                if let Some(e) = self.forum.edit.as_mut() {
+                    toggle_tag(&mut e.tags, tag);
+                }
+            }
+            Act::EditClose => {
+                self.forum.edit = None;
+            }
+            Act::EditSave => self.save_post_edit(cx),
+        }
+        self.notify_forum(cx);
+        cx.notify();
+    }
+
+    pub(super) fn new_post(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        let title = cx.new(|cx| {
+            crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
+                .with_look(crate::composer::Look { size: px(15.5), line_height: px(19.), weight: gpui::FontWeight::MEDIUM, ..kit::field_look() })
+                .keep_on_submit()
+        });
+        cx.subscribe(&title, |app, _, _: &crate::composer::InputChanged, cx| {
+            if let Some(c) = app.forum.compose.as_mut() {
+                c.error = None;
+            }
+            app.notify_forum(cx);
+        })
+        .detach();
+        cx.subscribe_in(&title, window, |app, _, _: &crate::composer::SendText, window, cx| {
+            window.focus(&app.input.read(cx).focus_handle(cx), cx);
+        })
+        .detach();
+        window.focus(&title.read(cx).focus_handle(cx), cx);
+        self.forum.compose = Some(Compose { channel: chat.to_string(), title, tags: Vec::new(), error: None });
+        self.mode_reset_for_thread(cx);
+    }
+
+    fn post_menu(&mut self, ch: &Channel, id: String, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let Some(p) = self.forum.feeds.get(&ch.channel_id).and_then(|f| f.posts.iter().find(|p| p.id == id)).cloned() else { return };
+        let manager = ch.manage_threads;
+        let moderator = manager || self.store.borrow().community_of(&ch.channel_id).is_some_and(|c| c.is_owner);
+        let mut rows = vec![(kit::MenuItem::new(t::forum_open(), "chat-bubble"), MenuAct::Forum(Pick::Open(id.clone())))];
+        let following = p.follow.unwrap_or(if ch.threads_apart() { p.joined } else { p.mine });
+        rows.push(if following {
+            (kit::MenuItem::new(t::forum_unfollow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(false))))
+        } else {
+            (kit::MenuItem::new(t::forum_follow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(true))))
+        });
+        // A thread has no title, lock or delete of its own: its message does.
+        if ch.threads_apart() {
+            rows.push((kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::Forum(Pick::CopyLink(id))));
+            return self.show_menu(at, rows, cx);
+        }
+        if manager {
+            let label = if p.locked { t::forum_unlock() } else { t::forum_lock() };
+            rows.push((kit::MenuItem::new(label, "lock"), MenuAct::Forum(Pick::Lock(id.clone(), !p.locked))));
+        }
+        if manager || p.mine {
+            rows.push((kit::MenuItem::new(t::forum_edit(), "edit"), MenuAct::Forum(Pick::Edit(id.clone()))));
+        }
+        rows.push((kit::MenuItem::new(t::msg_copy_link(), "share"), MenuAct::Forum(Pick::CopyLink(id.clone()))));
+        if moderator || p.mine {
+            rows.push((kit::MenuItem { danger: true, ..kit::MenuItem::new(t::forum_delete(), "trash") }, MenuAct::Forum(Pick::Delete(id))));
+        }
+        self.show_menu(at, rows, cx);
+    }
+
+    fn sort_menu(&mut self, ch: &Channel, at: gpui::Point<gpui::Pixels>, cx: &mut Context<Self>) {
+        let newest = self.forum.sorted_newest(ch);
+        let gallery = self.forum.in_gallery(ch);
+        let pick = |label, checked, pick| (kit::MenuItem { checked, ..kit::MenuItem::new(label, "") }, MenuAct::Forum(pick));
+        let rows = vec![
+            (kit::MenuItem::header(t::forum_sort_by()), MenuAct::Nothing),
+            pick(t::forum_sort_active(), !newest, Pick::Sort(false)),
+            pick(t::forum_sort_newest(), newest, Pick::Sort(true)),
+            (kit::MenuItem::divider(), MenuAct::Nothing),
+            (kit::MenuItem::header(t::forum_view_as()), MenuAct::Nothing),
+            pick(t::forum_layout_list(), !gallery, Pick::Layout(false)),
+            pick(t::forum_layout_gallery(), gallery, Pick::Layout(true)),
+        ];
+        self.show_menu(at, rows, cx);
+    }
+
+    pub(super) fn forum_pick(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        match pick {
+            Pick::Open(id) => self.open_post(id, cx),
+            Pick::Follow(id, follow) => {
+                if let Some(f) = self.forum.feeds.get_mut(chat.as_ref())
+                    && let Some(k) = f.posts.iter().position(|p| p.id == id)
+                {
+                    Rc::make_mut(&mut f.posts)[k].follow = follow;
+                    f.seq += 1;
+                }
+                if self.live {
+                    let rx = backend::run(backend::forum::set_follow(id, follow));
+                    self.report(rx, t::forum_follow(), cx);
+                }
+                self.show_toast(&if follow == Some(true) { t::forum_followed() } else { t::forum_muted() }, cx);
+            }
+            Pick::Lock(id, locked) => self.change_post(chat.to_string(), id, PostStateChange { locked: Some(locked), ..Default::default() }, cx),
+            Pick::Edit(id) => self.edit_post(id, window, cx),
+            Pick::Delete(id) => {
+                if self.message(&id).is_some() {
+                    self.on_act(id, crate::timeline::Act::Delete, window, cx);
+                } else if self.live {
+                    let rx = backend::run(backend::forum::thread(chat.to_string(), id.clone()));
+                    cx.spawn_in(window, async move |this, cx| {
+                        let Ok(Ok(views)) = rx.await else { return };
+                        this.update_in(cx, |this, window, cx| {
+                            if this.open.as_ref() != Some(&chat) {
+                                return;
+                            }
+                            this.merge_messages(&chat, views);
+                            if this.message(&id).is_some() {
+                                this.on_act(id, crate::timeline::Act::Delete, window, cx);
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
+                }
+            }
+            Pick::CopyLink(id) => {
+                let community = self.store.borrow().community_of(&chat).map(|c| c.community_id.clone()).unwrap_or_default();
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(format!("https://vectorapp.io/go#c/{community}/{chat}/{id}")));
+                self.show_toast(&t::msg_link_copied(), cx);
+            }
+            Pick::Sort(newest) => {
+                self.forum.newest.insert(chat.to_string(), newest);
+                self.forum.save_prefs();
+            }
+            Pick::Layout(gallery) => {
+                self.forum.gallery.insert(chat.to_string(), gallery);
+                self.forum.save_prefs();
+            }
+            Pick::ChatView(channel, on) => {
+                if on {
+                    self.forum.chat_view.insert(channel);
+                } else {
+                    self.forum.chat_view.remove(&channel);
+                }
+                self.forum.post = None;
+                self.forum.compose = None;
+                Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
+                self.forum.save_prefs();
+                let count = self.rebuild_rows();
+                self.timeline = super::timeline_state(count, cx.entity().downgrade());
+                self.timeline.scroll_to_end();
+            }
+        }
+        self.notify_forum(cx);
+        cx.notify();
+    }
+
+    fn change_post(&mut self, chat: String, post: String, change: PostStateChange, cx: &mut Context<Self>) {
+        if !self.live {
+            let me = self.store.borrow().my_npub.clone();
+            {
+                let mut store = self.store.borrow_mut();
+                if let Some(locked) = change.locked {
+                    if locked {
+                        store.forum_locks.insert(post.clone(), me);
+                    } else {
+                        store.forum_locks.remove(&post);
+                    }
+                }
+                if let Some(c) = store.chat_mut(&chat)
+                    && let Some(m) = c.messages.iter_mut().find(|m| m.id == post)
+                {
+                    if let Some(t) = &change.title {
+                        m.title = Some(t.clone());
+                    }
+                    if let Some(tags) = &change.tags {
+                        m.forum_tags = tags.clone();
+                    }
+                }
+            }
+            self.load_feed(chat, cx);
+            return;
+        }
+        let rx = backend::run(backend::forum::set_state(chat, post, change));
+        self.report(rx, t::forum_edit_heading(), cx);
+    }
+
+    fn edit_post(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone() else { return };
+        let Some(p) = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).cloned() else { return };
+        let title = cx.new(|cx| {
+            let mut i = crate::composer::TextInput::localised(t::forum_title_placeholder, cx)
+                .with_look(crate::composer::Look { size: px(15.), line_height: px(18.), ..kit::field_look() })
+                .keep_on_submit();
+            i.set_text(&p.title, cx);
+            i
+        });
+        cx.subscribe(&title, |app, _, _: &crate::composer::InputChanged, cx| app.notify_forum(cx)).detach();
+        cx.subscribe_in(&title, window, |app, _, _: &crate::composer::SendText, _, cx| app.save_post_edit(cx)).detach();
+        cx.subscribe_in(&title, window, |app, _, _: &crate::composer::CancelInput, _, cx| {
+            app.forum.edit = None;
+            app.notify_forum(cx);
+        })
+        .detach();
+        window.focus(&title.read(cx).focus_handle(cx), cx);
+        self.forum.edit = Some(EditPost { channel: chat.to_string(), post: id, title, tags: p.tags.clone(), saved: (p.title, p.tags), busy: false, error: None });
+    }
+
+    fn save_post_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(e) = self.forum.edit.as_mut() else { return };
+        let title = e.title.read(cx).text().trim().to_string();
+        if e.busy || title.is_empty() || crate::forum::title_left(&e.title, cx) < 0 {
+            return;
+        }
+        let change = PostStateChange {
+            title: (title != e.saved.0).then_some(title),
+            tags: (e.tags != e.saved.1).then(|| e.tags.clone()),
+            locked: None,
+        };
+        if change.is_empty() {
+            self.forum.edit = None;
+            return self.notify_forum(cx);
+        }
+        let (chat, post) = (e.channel.clone(), e.post.clone());
+        if !self.live {
+            self.forum.edit = None;
+            return self.change_post(chat, post, change, cx);
+        }
+        e.busy = true;
+        e.error = None;
+        let rx = backend::run(backend::forum::set_state(chat, post.clone(), change));
+        cx.spawn(async move |this, cx| {
+            let res = rx.await.unwrap_or_else(|_| Err(t::cancelled().to_string()));
+            this.update(cx, |this, cx| {
+                let Some(e) = this.forum.edit.as_mut().filter(|e| e.post == post) else { return };
+                match res {
+                    Ok(()) => this.forum.edit = None,
+                    Err(err) => {
+                        e.busy = false;
+                        e.error = Some(err);
+                    }
+                }
+                this.notify_forum(cx);
+            })
+            .ok();
+        })
+        .detach();
+        self.notify_forum(cx);
+    }
+
+    /// The feed, as a pane of its own: a hover or a picture landing redraws it alone.
+    pub(super) fn forum_feed_cached(&self, ch: &Channel, cx: &mut Context<Self>) -> AnyElement {
+        let channel = ch.channel_id.clone();
+        crate::pane::cached(
+            &self.panes.forum,
+            gpui::StyleRefinement::default().size_full(),
+            move |app, window, cx| {
+                let store = app.store.clone();
+                let Some(ch) = store.borrow().community_of(&channel).and_then(|c| c.channel(&channel)).cloned() else {
+                    return div().into_any_element();
+                };
+                let pins: Vec<String> = if app.pins.channel == ch.channel_id { app.pins.list.iter().map(|p| p.id.clone()).collect() } else { Vec::new() };
+                app.forum.sync_rows(&ch, &pins);
+                let on = app.on_forum_act(cx);
+                let can_post = ch.can_post && app.store.borrow().send_lock(&channel).is_none();
+                let threads = ch.threads_apart();
+                let bar = (!threads).then(|| crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on));
+                let fab = on.clone();
+                let rows = app.forum.rows.clone();
+                let media = app.media.clone();
+                let weak = cx.entity().downgrade();
+                let live = app.live;
+                let (posts, bodies) = app.forum.feeds.get(&channel).map(|f| (f.posts.clone(), f.bodies.clone())).unwrap_or_default();
+                let open = app.forum.post.clone();
+                let slim = app.is_slim;
+                let newest = app.forum.sorted_newest(&ch);
+                let scale = window.scale_factor();
+                let cols = app.forum.columns(&ch);
+                let width = app.forum.width.clone();
+                // A whole number of 64px steps, so a resize re-decodes a cover only now and then.
+                let cover = (cols > 0).then(|| {
+                    let w = crate::forum::card_width(width.get().max(480.), cols);
+                    (((w / 64.).ceil() * 64. * scale) as u32, (crate::forum::COVER_H * scale).ceil() as u32)
+                });
+                let list = gpui::list(app.forum.list.clone(), move |i, _, cx| {
+                    let Some(row) = rows.get(i) else { return div().into_any_element() };
+                    let s = store.borrow();
+                    let pics = |p: &ForumPost| {
+                        let (key, size, take) = match cover {
+                            Some(size) => ("forum-cover", size, 1),
+                            None => ("forum", (((84. * scale).ceil() as u32) * 2, ((84. * scale).ceil() as u32) * 2), 4),
+                        };
+                        post_pictures(&s, &ch, p, bodies.get(&p.id), &media, key, size, take)
+                    };
+                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, open.as_deref(), newest, slim, &on);
+                    drop(s);
+                    crate::media::pump(&media, weak.clone(), live, cx);
+                    let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
+                    if !autos.is_empty() {
+                        let app = weak.clone();
+                        cx.defer(move |cx| {
+                            app.update(cx, |app, cx| app.start_downloads(autos, cx)).ok();
+                        });
+                    }
+                    let last = i + 1 == rows.len();
+                    div().when(last, |d| d.pb(px(if slim { 76. } else { 24. }))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
+                })
+                .size_full();
+                let pane = app.panes.forum.entity_id();
+                let gallery = cols > 0;
+                let probe = gpui::canvas(
+                    move |bounds, _, cx| {
+                        let w = f32::from(bounds.size.width);
+                        let was = width.replace(w);
+                        if gallery && crate::forum::gallery_columns(w) != crate::forum::gallery_columns(was) {
+                            cx.notify(pane);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0();
+                div()
+                    .size_full()
+                    .flex()
+                    .flex_col()
+                    .children(bar)
+                    .child(div().relative().flex_1().min_h_0().child(probe).child(list).when(slim && can_post && !threads, |d| d.child(crate::forum::post_fab(&fab))))
+                    .into_any_element()
+            },
+            cx,
+        )
+    }
+}
+
+fn toggle_tag(tags: &mut Vec<String>, tag: String) {
+    match tags.iter().position(|t| *t == tag) {
+        Some(i) => {
+            tags.remove(i);
+        }
+        None if tags.len() < MAX_POST_TAGS => tags.push(tag),
+        None => {}
+    }
+}
+
+/// A row's strip: each image the post carries, drawn when it may be, its blur when it is a
+/// spoiler or held back, and nothing of a blocked author's.
+#[allow(clippy::too_many_arguments)]
+fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: Option<&Body>, media: &std::cell::RefCell<crate::media::Media>, key: &str, size: (u32, u32), take: usize) -> Vec<Picture> {
+    let held = store.chat(&ch.channel_id).and_then(|c| c.messages.iter().find(|m| m.id == p.id));
+    let attachments = match (held, body) {
+        (Some(m), _) => &m.attachments,
+        (None, Some(b)) => &b.attachments,
+        (None, None) => return Vec::new(),
+    };
+    let blocked = p.npub.as_deref().is_some_and(|n| store.profiles.get(n).is_some_and(|q| q.is_blocked));
+    let mut media = media.borrow_mut();
+    attachments
+        .iter()
+        // A video carries a preview too, but its bytes are no picture to decode.
+        .filter(|a| !crate::video::EXTENSIONS.contains(&a.extension.as_str()))
+        .filter(|a| a.img_meta.is_some() || matches!(a.extension.as_str(), "png" | "jpg" | "jpeg" | "webp" | "gif" | "avif"))
+        .take(take)
+        .map(|a| {
+            if blocked {
+                return Picture::Hidden;
+            }
+            let blur = a.img_meta.as_ref().and_then(|m| media.thumb(&m.thumbhash));
+            let veiled = crate::attachments::spoiler(a) || store.pictures_held(&ch.channel_id);
+            if !veiled {
+                if let Some(source) = crate::attachments::local_source(a, &store.media_root) {
+                    media.auto_arrived(&a.id);
+                    if let crate::media::Slot::Ready { image, .. } = media.still(&format!("{key}:{}:{}", a.id, size.0), source, &a.extension, size) {
+                        return Picture::Ready(image);
+                    }
+                } else if media.auto_download.on
+                    && !a.url.is_empty()
+                    && a.size > 0
+                    && a.size <= media.auto_download.limit
+                    && !media.failed.contains_key(&a.id)
+                {
+                    media.want_auto(&ch.channel_id, &p.id, &a.id);
+                }
+            }
+            match blur {
+                Some(b) => Picture::Blur(b, veiled),
+                None => Picture::Hidden,
+            }
+        })
+        .collect()
+}

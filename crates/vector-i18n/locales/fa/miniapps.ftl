@@ -1,0 +1,74 @@
+### fa: machine-drafted, awaiting review by native speakers.
+
+miniapp-not-found = پیدا نشد
+miniapp-gone = این برنامه دیگر روی این دستگاه نیست
+miniapp-load-timeout = بار شدن مینی‌اپ خیلی طول کشید
+miniapp-read-timeout = خواندن مینی‌اپ خیلی طول کشید
+miniapp-no-isolation = روی این سیستم نمی‌شود مینی‌اپ را از شبکه جدا کرد
+miniapp-not-ready = برنامه هنوز آماده نیست
+miniapp-unsupported = مینی‌اپ‌ها هنوز روی این دستگاه باز نمی‌شوند
+miniapp-no-cache = پوشه کش وجود ندارد
+miniapp-prepare-failed = برنامه آماده نشد: { $error }
+miniapp-no-path = مسیر فایل خالی است
+miniapp-file-missing = فایل پیدا نشد: { $path }
+miniapp-unknown-file = فایل ناشناس
+miniapp-player = پخش‌کننده
+
+miniapp-web-no-worker = مینی‌اپ‌ها service worker لازم دارند و این مرورگر خصوصی اجازه‌اش را نمی‌دهد
+miniapp-web-ip-host = برای مینی‌اپ‌ها باید Vector را با اسم سایت باز کنید، نه با آدرس IP
+miniapp-web-isolated = { $name } فقط با Chrome، Edge یا مرورگرهای Chromium روی کامپیوتر، یا با برنامه Vector باز می‌شود
+miniapp-web-exit = خروج از مینی‌اپ
+miniapp-web-overlay = باز کردن اورلی
+miniapp-web-reply = برای جواب بزنید
+miniapp-web-old-browser = مرورگرتان را به‌روز کنید
+miniapp-web-old-browser-hint = مینی‌اپ‌ها در آخرین نسخه Firefox، Chrome و Safari کار می‌کنند.
+miniapp-web-failed = این مینی‌اپ باز نشد
+miniapp-web-failed-hint = آن را ببندید و دوباره باز کنید.
+
+miniapp-remove-title = برنامه حذف شود؟
+miniapp-remove-text = <b>{ $name }</b> از مینی‌اپ‌های اخیرتان برداشته شود؟
+miniapp-back = برگشت
+miniapp-no-recent = هنوز مینی‌اپی باز نکرده‌اید
+miniapp-none-found = مینی‌اپی پیدا نشد
+miniapp-none-found-hint = چیز دیگری جستجو کنید، یا سری به فروشگاه برنامه‌ها بزنید!
+miniapp-upload-failed = آپلود نشد
+
+miniapp-launch-hint = همین‌جا بازی کنید، یا بقیه چت را هم بیاورید
+miniapp-play-invite = بازی و دعوت
+miniapp-play-alone = تنها بازی کردن
+miniapp-open-invite = باز کردن و دعوت
+miniapp-open-alone = تنها باز کردن
+miniapp-unnamed = مینی‌اپ
+miniapp-not-a-link = این آدرس مینی‌اپ نیست
+miniapp-store-not-ready = فروشگاه برنامه‌ها هنوز آماده نیست
+miniapp-listing-not-found = برنامه پیدا نشد
+miniapp-too-large = این برنامه برای نصب زیادی بزرگ است
+miniapp-hash-mismatch = فایل دانلودشده با چیزی که در فروشگاه بود فرق داشت، پس نصب نشد
+miniapp-edit-account-changed = وسط ویرایش، حساب عوض شد
+miniapp-crashed = مینی‌اپ یک‌دفعه بسته شد
+miniapp-closing = برنامه دارد بسته می‌شود
+
+miniapp-game-invite-button = دعوت به بازی‌تان
+miniapp-game-invite-dm = <b>{ $name }</b> را به { $app } دعوت می‌کنید؟
+miniapp-game-invite-channel = <b>#{ $channel }</b> را به { $app } دعوت می‌کنید؟
+miniapp-game-invite-which = <b>{ $name }</b> را به کدام بازی دعوت می‌کنید؟
+miniapp-game-invite = دعوت کردن
+miniapp-game-not-now = فعلاً نه
+miniapp-game-invite-failed = دعوت فرستاده نشد
+miniapp-steam-invite-dm = <b>{ $name }</b> به { $app } دعوت شود؟
+miniapp-steam-invite-channel = <b>#{ $channel }</b> به { $app } دعوت شود؟
+miniapp-steam-invite-sub = پروفایل Steam شما هم فرستاده می‌شود.
+miniapp-steam-message = در Steam بیا { $app } بازی کنیم: { $link }
+miniapp-steam-show-join = دکمه «پیوستن در Steam» در وضعیتم باشد
+miniapp-game-card-title = بازی کردن { $app }
+miniapp-game-card-hint = به این بازی دعوت شده‌اید
+miniapp-game-join = پیوستن
+miniapp-game-joining = در حال پیوستن...
+miniapp-game-expired = این بازی تمام شده
+miniapp-public-title = { $app } عمومی شود؟
+miniapp-public-text = هر کس پروفایلتان را ببیند یا دعوت به دستش برسد، می‌تواند بیاید و بازی کند. تا وقتی بازی را نبندید عمومی می‌ماند؛ برای بازی خصوصی، یک بازی جدید شروع کنید.
+miniapp-public-confirm = عمومی شود
+miniapp-public-failed = بازی عمومی نشد
+miniapp-ask-to-join = می‌شه بیام { $app } بازی کنیم؟ 🎮
+miniapp-asked-to-join = از { $name } خواستیم شما را دعوت کند
+miniapp-join-downloading = در حال دانلود { $app }…

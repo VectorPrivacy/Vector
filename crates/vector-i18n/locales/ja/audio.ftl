@@ -1,0 +1,64 @@
+### ja: machine-drafted, awaiting review by native speakers.
+audio-not-found = 音声ファイルが見つかりません
+audio-video-not-found = 動画ファイルが見つかりません
+audio-model-downloading = モデルをダウンロード中…
+audio-play = 再生
+audio-pause = 一時停止
+audio-previous = 前へ
+audio-next = 次へ
+audio-seek = シーク
+audio-lyrics = 歌詞
+audio-lyrics-hide = 歌詞を非表示
+audio-cover-art = ジャケットを表示
+audio-album-stats = { $count ->
+   *[other] { $count }曲 · { $minutes }分
+}
+audio-album-songs = { $count ->
+   *[other] { $count }曲
+}
+audio-shuffle = シャッフル
+audio-repeat = リピート
+audio-repeat-one = 1曲リピート
+audio-repeat-all = 全曲リピート
+audio-show-all = { $count }曲をすべて表示
+audio-show-fewer = 折りたたむ
+video-speed = 再生速度
+video-mute = ミュート
+video-unmute = ミュート解除
+video-volume = 音量
+video-full-screen = 全画面表示
+video-exit-full-screen = 全画面表示を終了
+media-pop-out = 別ウィンドウで開く
+video-popped-out = 別ウィンドウで再生中
+transcript-downloading = ダウンロード中… { $percent }%
+transcript-ready = 準備完了！
+transcript-download-failed = ダウンロードできませんでした
+transcript-error = エラー：{ $error }
+transcript-language = 検出された言語：
+transcript-none = 文字起こしはありません
+video-sound-stopped = 音声の読み込みが途中で止まりました
+viewer-scroll-zoom = スクロールで拡大・縮小
+viewer-pinch-zoom = ピンチで拡大・縮小
+captions-toggle = 字幕
+captions-settings = 字幕の設定
+captions-translate = 翻訳
+captions-translate-off = オフ
+captions-spoken = 話されている言語
+captions-auto = 自動検出
+captions-auto-heard = 自動検出（{ $language }）
+captions-size = サイズ
+captions-size-small = 小
+captions-size-medium = 中
+captions-size-large = 大
+captions-size-huge = 特大
+captions-background = 背景
+captions-bg-clear = なし
+captions-bg-shaded = 半透明
+captions-bg-solid = 塗りつぶし
+captions-back = 戻る
+captions-model = 音声認識モデルをダウンロード中… { $percent }%
+captions-fetching = 翻訳を準備中…
+captions-unavailable = この動画では字幕を利用できません
+captions-slow = この端末では字幕の処理が追いつきません
+captions-retry = 字幕をもう一度試す
+captions-sounds = 効果音

@@ -1,0 +1,26 @@
+### ja: machine-drafted, awaiting review by native speakers.
+time-relative-now = 今
+time-in-seconds = { $count }秒後
+time-in-minutes = { $count }分後
+time-in-hours = { $count }時間後
+time-in-days = { $count }日後
+time-in-months = { $count }か月後
+time-in-years = { $count }年後
+time-ago-seconds = { $count }秒前
+time-ago-minutes = { $count }分前
+time-ago-hours = { $count }時間前
+time-ago-days = { $count }日前
+time-ago-weeks = { $count }週間前
+time-ago-months = { $count }か月前
+time-ago-years = { $count }年前
+time-date-at = { $date } { $time }
+time-date-at-zone = { $date } { $time } { $zone }
+time-picker-title = 時刻
+time-picker-hint = 「tomorrow 5pm」「next monday」「dec 25」「in 2 hours」のように、英語で入力してみてください
+time-style-countdown = カウントダウン
+time-style-since = 経過時間
+time-style-time = 時刻
+time-style-date = 日付
+time-style-date-time = 日付と時刻
+time-suggest-countdown = カウントダウンにする：{ $when }
+time-suggest-local = 見る人の現地時刻で表示：{ $when }

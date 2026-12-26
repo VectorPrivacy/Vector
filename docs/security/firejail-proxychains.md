@@ -68,12 +68,12 @@ Vector's default build includes **whisper-rs** (AI transcription) which uses SIM
 **Always use the bare build for sandboxed environments:**
 
 ```bash
-npm run build:bare
+cargo build --release --no-default-features --features tor,i2p   # in crates/vector-app
 ```
 
 The resulting binary will be at:
 ```
-src-tauri/target/release/Vector
+crates/vector-app/target/release/vector-app
 ```
 
 ## Setup
@@ -171,7 +171,7 @@ Everything else in HOME is **automatically blocked**.
 
 **Cause:** CPU instruction incompatibility from whisper-rs.
 
-**Solution:** Use the bare build: `npm run build:bare`
+**Solution:** Use the bare build: `cargo build --release --no-default-features --features tor,i2p   # in crates/vector-app`
 
 ### Stuck at "Decrypting your keys"
 

@@ -52,6 +52,17 @@ pub(crate) enum Rights {
 /// The bits a scoped certificate may carry.
 const SCOPED_BITS: u64 = Permissions::ADD_REACTIONS | Permissions::CONNECT;
 
+/// A Forum's scoped certificates also carry Send Messages in Threads, so its members comment
+/// where only staff post. Only a Forum: elsewhere `@everyone` keeps that bit by default, and every
+/// member would be owed the writer key.
+fn scoped_bits(ch: &ChannelV2) -> u64 {
+    SCOPED_BITS | if forum(ch) { Permissions::SEND_IN_THREADS } else { 0 }
+}
+
+fn forum(ch: &ChannelV2) -> bool {
+    ch.view() == crate::community::v2::community::ChannelView::Forum
+}
+
 impl Rights {
     /// Whether these rights hold every write `other` does.
     pub(crate) fn covers(self, other: Rights) -> bool {
@@ -79,17 +90,26 @@ pub(crate) fn rights_of(roster: &CommunityRoles, owner_hex: &str, member_hex: &s
     if p.contains(Permissions::SEND_MESSAGES) {
         return Some(Rights::Full);
     }
-    let bits = p.0 & SCOPED_BITS;
+    let threads = forum(ch) && crate::community::forum::manages_threads(roster, Some(owner_hex), member_hex, &hex(&ch.id.0), ch.private);
+    let bits = p.0 & scoped_bits(ch) | if threads { Permissions::SEND_IN_THREADS } else { 0 };
     (locked && (bits != 0 || p.contains(Permissions::MANAGE_MESSAGES))).then_some(Rights::Scoped(bits))
 }
 
-/// Whether `member_hex` may send a write of `kind` in `ch` by `roster`.
+/// Whether `member_hex` may send a write of `kind` in `ch` by `roster`. A comment takes Send
+/// Messages in Threads, or managing the Forum's posts.
 fn may_send_kind(roster: &CommunityRoles, owner_hex: &str, member_hex: &str, ch: &ChannelV2, kind: u16) -> bool {
     let p = roster.channel_permissions(Some(owner_hex), member_hex, &hex(&ch.id.0), ch.private);
     match chat::writer_bit(kind) {
+        Some(Permissions::SEND_IN_THREADS) => p.contains(Permissions::SEND_IN_THREADS) || crate::community::forum::manages_threads(roster, Some(owner_hex), member_hex, &hex(&ch.id.0), ch.private),
         Some(bit) => p.contains(bit),
         None => rights_of(roster, owner_hex, member_hex, ch, true).is_some(),
     }
+}
+
+/// Whether this device may comment in `ch` by the stored Roster.
+fn may_comment_here(community: &CommunityV2, ch: &ChannelV2) -> bool {
+    let (Ok(roster), Ok(owner), Ok(me)) = (crate::db::community::get_community_roles(&hex(&community.id().0)), community.owner(), me_pk()) else { return false };
+    crate::community::forum::may_comment(&roster, Some(&owner.to_hex()), &me.to_hex(), &hex(&ch.id.0), ch.private)
 }
 
 /// Who may post in a Channel by a Roster: members it hasn't banned who hold Send there.
@@ -198,10 +218,15 @@ pub(crate) fn send_group(community: &CommunityV2, ch: &ChannelV2, read: &GroupKe
     let refused = match chat::writer_bit(kind) {
         Some(Permissions::ADD_REACTIONS) => "you can't react in this channel",
         Some(Permissions::CONNECT) => "you can't join calls in this channel",
+        Some(Permissions::SEND_IN_THREADS) => "you can't comment in this channel",
         _ => "only this channel's writers can post here",
     };
-    let (wepoch, _, writer) = usable_writer(community, ch, kind).ok_or(refused)?;
-    Ok((GroupKey::from_parts(writer.keys().clone(), *read.conv_key()), Some(wepoch)))
+    match usable_writer(community, ch, kind) {
+        Some((wepoch, _, writer)) => Ok((GroupKey::from_parts(writer.keys().clone(), *read.conv_key()), Some(wepoch))),
+        // Outside a Locked window, one who may comment but not post comments at the read address.
+        None if kind == super::super::kind::COMMENT && !ch.locked() && may_comment_here(community, ch) => Ok((read.clone(), None)),
+        None => Err(refused.to_string()),
+    }
 }
 
 /// `rumor` as it is sent in `channel`, committing the live writer epoch when it lands at a writer
@@ -1383,11 +1408,26 @@ impl Judge {
         }
     }
 
+    /// A comment at the read address outside a Locked window, from a member the Roster as it
+    /// stands lets comment there: judged as reactions are, since a restricted Channel gates
+    /// posting, not commenting.
+    fn comments_in_the_open(&self, event: &chat::ChatEvent, wepoch: Option<Epoch>) -> bool {
+        let o = event.opened();
+        if wepoch.is_some() || o.rumor.kind.as_u16() != super::super::kind::COMMENT || self.ledger.locked_at(o.at_ms) || self.ledger.read_address_quiet(o.at_ms) {
+            return false;
+        }
+        let author = o.author.to_hex();
+        author == self.owner_hex
+            || (self.member(&author)
+                && !self.departed(&o.author, o.at_ms)
+                && crate::community::forum::may_comment(&self.roster, Some(&self.owner_hex), &author, &hex(&self.channel.id.0), self.channel.private))
+    }
+
     /// Whether `event`, carried at writer `wepoch`'s address or the read address, stands by the
     /// ledger or by the Roster.
     pub(crate) fn admits(&self, event: &chat::ChatEvent, wepoch: Option<Epoch>) -> bool {
         let o = event.opened();
-        self.stands_by_ledger(event, wepoch) || self.vouched_by_roster(&o.author.to_hex(), o.at_ms, wepoch, o.rumor.kind.as_u16())
+        self.stands_by_ledger(event, wepoch) || self.vouched_by_roster(&o.author.to_hex(), o.at_ms, wepoch, o.rumor.kind.as_u16()) || self.comments_in_the_open(event, wepoch)
     }
 
     pub(crate) fn sort(&self, mut event: chat::ChatEvent, wepoch: Option<Epoch>) -> Arrival {

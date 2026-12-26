@@ -1,0 +1,46 @@
+### ja: machine-drafted, awaiting review by native speakers.
+
+server-notice-offline = このサーバーには最近接続できていません。つながるようになるまで、他のサーバーにアップロードします。
+server-notice-maxed = このサーバーで使える容量を使い切りました。空きができるまで、他のサーバーにアップロードします。
+server-notice-no-access = このサーバーは、あなたのアカウントからのアップロードを受け付けていません。
+server-notice-disabled = 無効：このサーバーにはアップロードしません。
+server-remove = 削除
+server-add-failed = サーバーを追加できませんでした
+server-disable = 無効にする
+server-enable = 有効にする
+server-latency = 応答時間
+server-upload = アップロード
+server-best = 最速
+server-unit-ms = ms
+server-unit-mbits = Mbit/s
+server-mbits = { $speed } Mbit/s
+server-uploads = アップロード{ $count }回
+server-speed-of-last = 直近{ $count }回のアップロードの速度
+server-meter-of = / { $size }
+server-accepts-up-to = { $size }までのファイルを送れます。
+server-no-access = 利用できません
+server-member = 会員
+server-your-plan = 利用中のプラン
+server-per-file = 1ファイルあたり
+server-storage = ストレージ
+server-files = ファイル{ $count }個
+server-today = 今日
+server-resets = UTC 0:00にリセット
+server-caps-title = これまでにわかったこと
+server-caps-blurb = このサーバーは、どんなファイルを受け付けるかを公開していません。そこでVectorは、送信しながら、受け付けられた最大サイズと拒否された種類を、ファイルの種類ごとに覚えていきます。アップロード先には、いちばん合うサーバーを自動で選びます。
+server-caps-loading = 読み込み中…
+server-caps-error = サーバーの対応状況を読み込めませんでした。
+server-caps-none = このサーバーの対応状況はまだわかりません。ファイルを送るたびに、受け付ける種類とサイズの上限をVectorが覚えていきます。
+server-caps-accepts = 受け付ける
+server-caps-limited = サイズ制限あり
+server-caps-rejects = 受け付けない
+server-cap-encrypted = 暗号化
+    .tip = 暗号化したチャットのデータで確認済み
+server-cap-public = 公開
+    .tip = 公開アップロード（アバター、バナーなど）で確認済み
+server-cap-max = 最大{ $size }
+server-cap-rejects-from = { $size }以上は不可
+
+server-exists = このサーバーはすでに追加されています
+server-not-found = サーバーが見つかりません
+server-is-default = デフォルトのサーバーは、カスタムサーバーとして追加できません

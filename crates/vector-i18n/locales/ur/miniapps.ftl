@@ -1,0 +1,74 @@
+### ur: machine-drafted, awaiting review by native speakers.
+
+miniapp-not-found = نہیں ملی
+miniapp-gone = یہ ایپ اب اس ڈیوائس پر نہیں ہے
+miniapp-load-timeout = منی ایپ لوڈ ہونے میں بہت دیر لگا رہی ہے
+miniapp-read-timeout = منی ایپ پڑھنے میں بہت دیر لگ رہی ہے
+miniapp-no-isolation = منی ایپس کو انٹرنیٹ سے الگ رکھنا یہاں ممکن نہیں
+miniapp-not-ready = ایپ ابھی تیار نہیں
+miniapp-unsupported = منی ایپس اس ڈیوائس پر ابھی نہیں کھل سکتیں
+miniapp-no-cache = کیش فولڈر نہیں ہے
+miniapp-prepare-failed = ایپ تیار نہیں ہو سکی: { $error }
+miniapp-no-path = فائل کا پتہ خالی ہے
+miniapp-file-missing = فائل نہیں ملی: { $path }
+miniapp-unknown-file = نامعلوم فائل
+miniapp-player = پلیئر
+
+miniapp-web-no-worker = منی ایپس کو service worker چاہیے، جو اس براؤزر کے نجی موڈ میں نہیں چلتا
+miniapp-web-ip-host = منی ایپس چلانے کے لیے Vector کو IP پتے سے نہیں، ویب سائٹ کے نام سے کھولیں
+miniapp-web-isolated = { $name } کے لیے کمپیوٹر پر Chrome، Edge یا کوئی اور Chromium براؤزر چاہیے، یا پھر Vector ایپ
+miniapp-web-exit = منی ایپ بند کریں
+miniapp-web-overlay = اوورلے کھولیں
+miniapp-web-reply = جواب دینے کے لیے ٹیپ کریں
+miniapp-web-old-browser = آپ کا براؤزر پرانا ہے
+miniapp-web-old-browser-hint = منی ایپس Firefox، Chrome اور Safari کے نئے ورژن میں چلتی ہیں۔
+miniapp-web-failed = یہ منی ایپ نہیں چل سکی
+miniapp-web-failed-hint = اسے بند کر کے دوبارہ کھولیں۔
+
+miniapp-remove-title = ایپ ہٹائیں؟
+miniapp-remove-text = <b>{ $name }</b> کو حالیہ منی ایپس سے ہٹائیں؟
+miniapp-back = واپس
+miniapp-no-recent = کوئی حالیہ منی ایپ نہیں
+miniapp-none-found = کوئی منی ایپ نہیں ملی
+miniapp-none-found-hint = کچھ اور لکھ کر دیکھیں، یا App Store میں ڈھونڈیں!
+miniapp-upload-failed = اپ لوڈ نہیں ہو سکی
+
+miniapp-launch-hint = یہیں کھیلیں، یا اس چیٹ والوں کو بھی بلائیں
+miniapp-play-invite = کھیلیں اور بلائیں
+miniapp-play-alone = اکیلے کھیلیں
+miniapp-open-invite = کھولیں اور بلائیں
+miniapp-open-alone = اکیلے کھولیں
+miniapp-unnamed = منی ایپ
+miniapp-not-a-link = یہ منی ایپ کا لنک نہیں ہے
+miniapp-store-not-ready = App Store ابھی تیار نہیں
+miniapp-listing-not-found = لسٹنگ نہیں ملی
+miniapp-too-large = یہ ایپ انسٹال کرنے کے لیے بہت بڑی ہے
+miniapp-hash-mismatch = ڈاؤن لوڈ کی گئی فائل لسٹنگ والی نہیں نکلی، اس لیے انسٹال نہیں کی گئی
+miniapp-edit-account-changed = ترمیم کے دوران اکاؤنٹ بدل گیا
+miniapp-crashed = منی ایپ اچانک بند ہو گئی
+miniapp-closing = ایپ بند ہو رہی ہے
+
+miniapp-game-invite-button = اپنے گیم میں بلائیں
+miniapp-game-invite-dm = <b>{ $name }</b> کو { $app } میں بلائیں؟
+miniapp-game-invite-channel = <b>#{ $channel }</b> کو { $app } میں بلائیں؟
+miniapp-game-invite-which = <b>{ $name }</b> کو کس گیم میں بلائیں؟
+miniapp-game-invite = مدعو کریں
+miniapp-game-not-now = ابھی نہیں
+miniapp-game-invite-failed = دعوت نہیں جا سکی
+miniapp-steam-invite-dm = <b>{ $name }</b> کو { $app } میں بلائیں؟
+miniapp-steam-invite-channel = <b>#{ $channel }</b> کو { $app } میں بلائیں؟
+miniapp-steam-invite-sub = ساتھ آپ کا Steam پروفائل جائے گا۔
+miniapp-steam-message = آئیں Steam پر { $app } ساتھ کھیلیں: { $link }
+miniapp-steam-show-join = اسٹیٹس میں ”Steam پر شامل ہوں“ دکھائیں
+miniapp-game-card-title = { $app } کھیلیں
+miniapp-game-card-hint = آپ کو اس گیم میں بلایا گیا ہے
+miniapp-game-join = شامل ہوں
+miniapp-game-joining = شامل ہو رہے ہیں...
+miniapp-game-expired = یہ گیم ختم ہو چکی ہے
+miniapp-public-title = { $app } سب کے لیے کھولیں؟
+miniapp-public-text = جو بھی آپ کا پروفائل دیکھے گا وہ شامل ہو کر کھیل سکے گا، اور وہ بھی جنہیں وہ آگے دعوت بھیجیں۔ گیم بند کرنے تک سب کے لیے کھلی رہے گی؛ نجی کھیلنا ہو تو نئی گیم شروع کریں۔
+miniapp-public-confirm = عوامی کریں
+miniapp-public-failed = گیم سب کے لیے نہیں کھل سکی
+miniapp-ask-to-join = مجھے بھی اپنی { $app } گیم میں بلا لیں؟ 🎮
+miniapp-asked-to-join = { $name } سے کہہ دیا کہ آپ کو بلا لیں
+miniapp-join-downloading = { $app } ڈاؤن لوڈ ہو رہی ہے…

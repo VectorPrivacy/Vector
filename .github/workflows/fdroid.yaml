@@ -1,6 +1,6 @@
 name: fdroid
 
-# Smoke test of the recipe (scripts/fdroid-build.sh) on a plain runner plus
+# Smoke test of the recipe (crates/vector-app/scripts/fdroid-build.sh) on a plain runner plus
 # F-Droid's source scanner, so a recipe break or a stray prebuilt binary is
 # caught here. The reference APK F-Droid verifies against is produced by
 # fdroid-build.yaml inside F-Droid's own buildserver image, not here.
@@ -8,20 +8,17 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - scripts/fdroid-build.sh
       - scripts/fdroid-scan.py
-      - scripts/build-svelte.mjs
-      - scripts/build-frontend.mjs
-      - scripts/tauri.mjs
       - docs/fdroid/**
-      - package.json
-      - package-lock.json
-      - src-tauri/Cargo.toml
-      - src-tauri/Cargo.lock
-      - src-tauri/tauri.fdroid.conf.json
-      - src-tauri/gen/android/**
       - .github/workflows/fdroid.yaml
       - .github/workflows/fdroid-build.yaml
+      - crates/vector-app/scripts/fdroid-build.sh
+      - crates/vector-app/android/**
+      - crates/vector-app/Cargo.toml
+      - crates/vector-app/Cargo.lock
+
+permissions:
+  contents: read
 
 concurrency:
   group: fdroid-${{ github.ref }}
@@ -29,16 +26,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 20
-
-      # Only rustup is needed here; scripts/fdroid-build.sh installs the
-      # toolchain it pins.
       - uses: dtolnay/rust-toolchain@stable
 
       - uses: actions/setup-java@v5
@@ -53,31 +44,32 @@ jobs:
           sdkmanager --install "ndk;29.0.14206865"
           echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
 
-      - name: System dependencies
+      # Google's copy of Maven Central ahead of every repository: Central's CDN answers some
+      # runners 404. An init script, since F-Droid's scanner refuses unknown repositories.
+      - name: Maven mirror
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake clang libclang-dev pkg-config
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'EOF'
+          beforeSettings { settings ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              settings.pluginManagement.repositories.maven { url = mirror }
+              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
+          }
+          EOF
 
       - name: Prepare (network stage)
-        run: scripts/fdroid-build.sh prepare
+        run: crates/vector-app/scripts/fdroid-build.sh prepare
 
       - name: F-Droid source scanner
         run: |
           pip install --quiet fdroidserver
           scripts/fdroid-scan.py
 
-      # After the scan: a restored target/ is build output the scanner would flag.
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri
-          key: fdroid
-
-      - name: Build (offline stage)
-        run: scripts/fdroid-build.sh build
+      - name: Build
+        run: crates/vector-app/scripts/fdroid-build.sh build
 
       - uses: actions/upload-artifact@v6
         with:
           name: Vector-fdroid-unsigned
-          path: src-tauri/gen/android/app/build/outputs/apk/universal/release/app-universal-universal-release-unsigned.apk
+          path: crates/vector-app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
-

@@ -1,0 +1,134 @@
+### ms: machine-drafted, awaiting review by native speakers.
+
+call-calling = Memanggil…
+call-incoming = Panggilan masuk
+call-incoming-video = Panggilan video masuk
+call-connecting = Menyambung…
+call-peer-away = Menunggu mereka kembali…
+call-reconnecting = Menyambung semula…
+call-status-muted = { $status } · disenyapkan
+
+call-ended = Panggilan tamat
+call-ended-declined = Ditolak
+call-ended-busy = Sibuk
+call-ended-no-answer = Tiada jawapan
+call-ended-missed = Panggilan terlepas
+call-ended-connect-failed = Tidak dapat menyambung
+call-ended-disconnected = Sambungan terputus
+call-ended-audio-failed = Mikrofon tidak tersedia
+call-ended-send-failed = Tidak dapat menghubungi geganti
+call-ended-elsewhere = Dijawab pada peranti lain
+
+call-mic-off = Akses mikrofon dimatikan
+call-mic-denied-muted = Anda disenyapkan: Vector tiada akses ke mikrofon anda.
+call-no-video = Mereka tidak dapat menerima video daripada peranti ini
+call-camera-failed = Tidak dapat membuka kamera
+call-screen-failed = Tidak dapat berkongsi skrin
+call-not-in-call = Tidak dalam panggilan
+
+call-mic-access-title = Akses mikrofon
+call-mic-access-text-macos = Vector tiada akses ke mikrofon anda. Benarkannya dalam Tetapan Sistem → Privasi & Keselamatan → Mikrofon, kemudian cuba lagi.
+call-mic-access-text-windows = Vector tiada akses ke mikrofon anda. Benarkannya dalam Tetapan → Privasi → Mikrofon, kemudian cuba lagi.
+call-mic-access-text-other = Vector tiada akses ke mikrofon anda. Benarkannya dalam tetapan apl peranti anda, kemudian cuba lagi.
+call-mic-open-settings = Buka tetapan
+call-mute = Senyapkan mikrofon
+call-unmute = Nyahsenyap mikrofon
+call-hang-up = Tamatkan panggilan
+call-sound-earpiece = Bunyi: Telefon
+call-sound-headset = Bunyi: Set kepala
+call-sound-speaker = Bunyi: Pembesar suara
+call-sound-bluetooth = Bunyi: Bluetooth
+call-route-unavailable = Itu tidak tersedia buat masa ini
+call-accept = Terima
+call-decline = Tolak
+call-open-channel = Buka saluran
+call-their-volume = Kelantangan mereka
+
+call-quality-excellent = Cemerlang
+call-quality-good = Baik
+call-quality-fair = Sederhana
+call-quality-poor = Lemah
+
+call-your-voice = Suara anda
+call-processing = Pemprosesan suara
+call-auto-gain = Gandaan automatik
+call-echo-cancel = Pembatalan gema
+call-noise-suppress = Pengurangan bunyi bising
+call-connection = Sambungan
+call-quality = Kualiti
+call-measuring = Mengukur…
+call-delay = Kelewatan
+call-delay-ms = { $ms } ms
+call-via-relay = melalui geganti
+call-direct = terus
+call-lost = Audio hilang
+    .tip = Saat-saat pembesar suara terpaksa mengisi kerana audio lewat atau tiada
+call-lost-none = tiada
+call-lost-under-one = kurang daripada 1%
+call-bitrate = Kadar bit
+    .tip = Jumlah data yang digunakan suara anda. Ia meningkat pada sambungan yang bersih dan turun apabila paket hilang
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = direndahkan, rangkaian menggugurkan paket
+call-bitrate-full = kualiti penuh
+
+call-graph-measuring = Mengukur sambungan…
+call-graph-delay = kelewatan, sehingga { $ms } ms
+call-graph-lost = audio hilang
+call-graph-now = kini
+call-graph-ago = { $seconds }s lalu
+call-graph-lost-none = tiada yang hilang
+call-graph-lost-under-one = kurang daripada 1% hilang
+call-graph-lost-percent = { $percent }% hilang
+
+call-camera-off = Matikan kamera
+call-camera-on = Hidupkan kamera
+call-screen-stop = Berhenti berkongsi skrin
+call-screen-share = Kongsi skrin
+call-waiting-camera = Menunggu kamera mereka…
+call-waiting-screen = Menunggu skrin mereka…
+call-fill-window = Penuhi tetingkap
+call-fill-with-camera = Penuhi tetingkap dengan kamera mereka
+call-sharing-screen = { $name } sedang berkongsi skrin
+call-their-camera-off = Kamera mereka dimatikan
+call-restore = Kembali ke tetingkap panggilan (Esc)
+call-swap = Tukar
+
+call-camera-quality = Kualiti kamera
+call-screen-quality = Kualiti kongsi skrin
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = Kadar bingkai
+call-adaptive = Suai
+call-fps = { $fps } fps
+call-rung-low = Rendah
+call-rung-medium = Sederhana
+call-rung-high = Tinggi
+call-rung-best = Terbaik
+call-rung-ultra = Ultra
+call-window = Tetingkap
+call-window-change = Tukar…
+call-sound = Bunyi
+call-sound-sharing = Dikongsi
+call-sound-not-shared = Tidak dikongsi
+call-sound-permission = Kebenaran sistem diperlukan
+call-sound-unavailable = Tidak ditawarkan oleh tetingkap ini
+call-their-camera = Kamera mereka
+call-their-screen = Skrin mereka
+
+call-share-unavailable = Kongsi skrin tidak tersedia pada sistem ini
+call-share-entire-screen = Seluruh skrin
+call-share-screen = Skrin { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = Skrin telah hilang
+call-share-window-closed = Tetingkap telah ditutup
+call-share-pixel-format = Format piksel skrin ini tidak disokong
+call-in-progress = Panggilan sedang berlangsung
+
+call-camera-blocked = Akses kamera disekat dalam tetapan privasi sistem anda
+call-camera-silent = Kamera tidak pernah menjawab
+call-camera-open-failed = Tidak dapat membuka kamera
+call-share-looking = Mencari skrin dan tetingkap…
+call-share-screens = Skrin
+call-share-windows = Tetingkap
+call-share-something-else = Kongsi sesuatu yang lain
+call-share-button = Kongsi

@@ -12,31 +12,24 @@ Three tiers, each one a superset of the last. The in-tree work is the same for a
 
 F-Droid's inclusion policy forbids self-updating apps, so the build F-Droid ships has the updater
 compiled out rather than switched off: Cargo feature `fdroid` removes the manifest check and the APK
-download from `src-tauri/src/commands/updates.rs`, and `get_platform_features().self_update` tells
-the frontend to show "Updates arrive through F-Droid" instead of a button.
+download, and the settings page shows "Updates arrive through F-Droid" instead of a button.
 
-`scripts/fdroid-build.sh` builds it. The script is the recipe F-Droid runs (`prebuild` and `build`
-in the metadata call its two stages) and the recipe CI runs to produce the `Vector-fdroid.apk`
-release asset, so the two cannot drift. It is source-only:
-
-- the Tauri CLI comes from `cargo install tauri-cli` (the npm package is a prebuilt binary)
-- Svelte is bundled with rollup (esbuild is a prebuilt binary; `scripts/build-svelte.mjs` falls back
-  when it is absent)
-- CSS ships unminified (lightningcss is a prebuilt binary)
-- every native npm package is deleted after `npm ci`, and the script refuses to continue if a
-  `.node` or `.wasm` file remains
+`crates/vector-app/scripts/fdroid-build.sh` builds it. The script is the recipe F-Droid runs
+(`prebuild` and `build` in the metadata call its two stages) and the recipe CI runs to produce the
+`Vector-fdroid.apk` release asset, so the two cannot drift. It is source-only: Rust from rustup, the
+Gradle project in `crates/vector-app/android`, no npm and no prebuilt binary.
 
 It carries nothing of Google's: with `VECTOR_FDROID` set, Gradle leaves out the embedded FCM
 distributor (Play Services' push endpoint), so push on this flavour is UnifiedPush through a
 distributor app such as ntfy, which every Android build supports.
 
-Output is one unsigned universal APK for arm64. F-Droid keys builds on versionCode, and the
-per-ABI splits share one, so a single artifact is the only shape it accepts.
+Output is one unsigned APK for arm64. F-Droid keys builds on versionCode, and the per-ABI splits
+share one, so a single artifact is the only shape it accepts.
 
 ### Try it locally
 
 ```bash
-NDK_HOME=$HOME/Library/Android/sdk/ndk/29.0.14206865 scripts/fdroid-build.sh
+NDK_HOME=$HOME/Library/Android/sdk/ndk/29.0.14206865 crates/vector-app/scripts/fdroid-build.sh
 ```
 
 F-Droid's scanner can be run over the tree with `scripts/fdroid-scan.py` (needs
@@ -45,13 +38,10 @@ F-Droid's scanner can be run over the tree with `scripts/fdroid-scan.py` (needs
 ## Version discovery
 
 F-Droid's update bot reads `versionName`/`versionCode` from a flat file, and Gradle computes ours
-from `Cargo.toml`. `src-tauri/gen/android/app/version.properties` mirrors the pair; Gradle refuses
-to build when it is stale and `android_version_properties_mirror_cargo` in `updates.rs` fails
-before that. Bump it with every version.
+from `Cargo.toml`. `crates/vector-app/android/app/version.properties` mirrors the pair; Gradle
+refuses to build when it is stale. Bump it with every version.
 
-The bot only looks at tags, and no tag before v0.4.5 carries the file, so the v0.4.4 submission
-builds from a `v0.4.4-fdroid` tag on the metadata's commit; the tag regex allows that suffix.
-From v0.4.5 on the ordinary release tags are enough.
+The bot only looks at tags matching `vX.Y.Z` (previews are excluded).
 
 ## IzzyOnDroid
 
@@ -87,35 +77,23 @@ each release; it can also be dispatched by hand with a commit and a release tag.
 the tag, strips both signatures and compares; a match publishes with Vector's own signature and
 the reproducible badge.
 
-One reproducibility trap already hit: Tauri keeps `plugins` in a hash map, so the embedded
-`tauri.conf.json` (an APK asset, and compiled into the library) lists plugin configs in a random
-order per build. The flavour config deletes `plugins.updater` (desktop-only anyway) so exactly one
-plugin config remains. Adding a second plugin config to `tauri.conf.json` reopens this.
-
-A second trap, also hit: cargo hashes a path dependency outside the workspace root (`../crates/vector-core`,
-the `../crates/vendor/saturating-time` patch) by absolute path, and that hash lands in every mangled
+Reproducibility traps already handled: cargo hashes a path dependency outside the workspace root
+(`../vector-core`, the `vendor` patches) by absolute path, and that hash lands in every mangled
 symbol of the crates depending on it. F-Droid's production builder, its CI and ours all check out to
-different directories, so the recipe copies the tree to `$HOME/vector-fdroid-build` and builds there.
+different directories, so the recipe copies the tree to `$HOME/vector-app-fdroid-build` and builds there.
 
-A third, fixed in a Tauri fork: `tauri-codegen` walks the asset directory in filesystem order and
-emits the CSP script hashes from hash maps, so the generated context differs per build. `[patch]`
-pins `tauri-codegen` and `tauri-utils` to `VectorPrivacy/tauri` branch `deterministic-codegen-2.6.3`,
-which sorts all three; upstreaming is the way to drop the patch.
-
-What already holds the two builds together: the Rust toolchain and `tauri-cli` versions pinned at
-the top of `scripts/fdroid-build.sh`, NDK `29.0.14206865`, `--remap-path-prefix` on every path that differs between
-machines, and `SOURCE_DATE_EPOCH` from the commit. What can still break it and has not been
-measured yet: whisper.cpp's cmake build, R8 output across JDK builds, and Gradle's APK packaging.
-The first F-Droid build of a tag will say which, in their `verification` log.
+What holds the two builds together: the Rust toolchain pinned at the top of the recipe, NDK
+`29.0.14206865`, `--remap-path-prefix` on every path that differs between machines, and
+`SOURCE_DATE_EPOCH` from the commit. What can still break it and has not been measured yet:
+whisper.cpp's cmake build, R8 output across JDK builds, and Gradle's APK packaging. The first
+F-Droid build of a tag will say which, in their `verification` log.
 
 ## Release checklist additions
 
-- From v0.5.0 the build entry needs `scandelete: [web/whisper]`: Vector Web's prebuilt whisper.cpp
-  WebAssembly, which the Android build never uses and F-Droid's scanner refuses. Older tags lack
-  the folder, and a `scandelete` path that doesn't exist is itself an error, so it can't go on the
-  v0.4.4 entry.
+- The build entry needs `scandelete: [web/whisper]`: Vector Web's prebuilt whisper.cpp
+  WebAssembly, which the Android build never uses and F-Droid's scanner refuses.
 
-- Bump `src-tauri/gen/android/app/version.properties` with `Cargo.toml` and `package.json`.
+- Bump `crates/vector-app/android/app/version.properties` with `crates/vector-app/Cargo.toml`.
 - `distribute.yaml` publishes to Zapstore on `release: published` for stable tags, when the
   `ZAPSTORE_SIGN_WITH` secret is set. Use a NIP-46 bunker URL, not the nsec: the key stays on your
   device and the grant is revocable. Unset, the job is a no-op and you publish by hand. Setup: `docs/zapstore-bunker.md`.

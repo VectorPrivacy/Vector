@@ -9,11 +9,13 @@ pub mod message_delete;
 pub mod policy;
 pub mod moderation;
 pub mod edition;
+pub mod forum;
 pub mod version;
 pub mod raid;
 pub mod rank;
 pub mod roles;
 pub(crate) mod plane_neg;
+pub(crate) mod relay_router;
 pub mod transport;
 pub mod v2;
 
@@ -36,6 +38,10 @@ pub const REALTIME_FRESH_WINDOW_MS: u64 = 300_000;
 pub fn is_realtime_fresh(at_ms: u64) -> bool {
     at_ms.saturating_add(REALTIME_FRESH_WINDOW_MS) >= crate::clock::now_ms()
 }
+
+/// How soon after sending a message must arrive for its `@here` to count: this device was online
+/// for it. Wide enough for a slow route and a little clock skew, no wider.
+pub const HERE_WINDOW_MS: u64 = 60_000;
 
 /// Route an inbound Community event, live or a slow relay's straggler.
 pub async fn dispatch_inbound(

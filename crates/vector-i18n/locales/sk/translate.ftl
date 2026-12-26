@@ -1,0 +1,43 @@
+msg-translate = Preložiť
+msg-translate-hide = Skryť preklad
+
+bio-translate = Preložiť
+bio-translate-tip = Preložiť toto bio v tomto zariadení
+status-translate-tip = Preložiť tento stav v tomto zariadení
+
+translate-working = Prekladá sa…
+translate-from-tip = Preložené, pôvodný jazyk: { $language }. Kliknutím zobrazíš originál.
+translate-back-tip = Zobraziť preklad, jazyk: { $language }
+translate-get = Získať: { $language } · { $size }
+translate-get-detect = Získať detektor jazyka · { $size }
+translate-get-tip = Stiahne sa raz a ostane v tomto zariadení. Správy, ktoré preložíš, ho nikdy neopustia.
+translate-downloading = Sťahuje sa jazyk { $language } ({ $size })… { $percent }%
+translate-downloading-detect = Sťahuje sa detektor jazyka… { $percent }%
+translate-same = Už v jazyku: { $language }
+translate-unknown = Jazyk sa nerozpoznal
+translate-unsupported = Zatiaľ sa nedá prekladať jazyk: { $language }
+translate-no-translation = Preklad sa nenašiel
+translate-no-translation-tip = Rozpoznané ako: { $language }, ale modely tomu nedokázali dať zmysel. Môže ísť o slovnú hračku alebo preklep.
+translate-failed-short = Nepodarilo sa preložiť
+translate-failed = Nepodarilo sa preložiť: { $error }
+translate-download-failed = Nepodarilo sa stiahnuť: { $error }
+translate-retry = Skúsiť znova
+translate-unsaved = Preklad nie je v tomto zariadení dostupný
+translate-mismatch = Stiahnutý súbor nebol ten očakávaný
+
+settings-translate-intro = Správy sa prekladajú v tomto zariadení: nič, čo preložíš, sa nikam neposiela. Každý jazyk sa sťahuje raz.
+settings-translate-into = Prekladať správy do jazyka
+settings-translate-engine = Nástroj
+settings-translate-recommended = Odporúčané
+settings-translate-languages = Stiahnuté jazyky
+settings-translate-none = Zatiaľ žiadne. Prelož správu alebo tu pridaj jazyk.
+settings-translate-ready = Pripravené · { $size }
+settings-translate-remove = Odstrániť
+settings-translate-add = Pridať jazyk
+settings-translate-add-detail = { $language } · { $size }
+settings-translate-choose = Vyber jazyk
+settings-translate-hy-slower = Funguje v tomto zariadení, ale pomaly.
+settings-translate-hy-too-slow = Toto zariadenie je naň príliš pomalé.
+settings-translate-hy-get = Získať · { $size }
+settings-translate-hy-downloading = Sťahuje sa… { $percent }%
+settings-translate-hy-measuring = Meria sa rýchlosť tohto zariadenia…

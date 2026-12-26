@@ -30,35 +30,50 @@ pub struct Device {
     pub origin: String,
 }
 
-/// Make `dev` this account's push subscription. A new one goes to recent contacts, spaced out:
-/// a burst of wraps at once ties every recipient to the sender.
+/// Make `dev` this account's push subscription, then hand its ticket to every recent contact
+/// that lacks the current one, spaced out: a burst of wraps at once ties every recipient to
+/// the sender. A new subscription also goes to every contact that held an older one.
 pub async fn adopt(dev: Device) -> Result<(), String> {
     let fresh = device().as_ref() != Some(&dev);
     set_device(dev).await?;
+    let mut targets = recent_contacts().await;
+    prepare(&targets).await?;
     if fresh {
-        let recent = recent_contacts().await;
-        prepare(&recent).await?;
-        crate::db::spawn_bound(async move {
-            for npub in recent {
-                match share_with(&npub).await {
-                    Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
-                    Ok(false) => {}
-                    Err(e) => crate::log_warn!("[Push] ticket to {}: {}", npub, e),
-                }
-            }
-        });
+        let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+        let mut former: Vec<String> =
+            issued.into_iter().filter(|(n, i)| !i.sent.is_empty() && !targets.contains(n)).map(|(n, _)| n).collect();
+        former.sort();
+        targets.extend(former);
     }
+    crate::db::spawn_bound(async move {
+        // One pass at a time: a second waits, then finds its contacts already current.
+        let _pass = sharing().lock_owned().await;
+        for npub in targets {
+            match share_with(&npub).await {
+                Ok(true) => crate::rt::time::sleep(std::time::Duration::from_millis(1500)).await,
+                Ok(false) => {}
+                Err(e) => crate::log_net_fail!("[Push] ticket to {}: {}", npub, e),
+            }
+        }
+    });
     // Mutes and blocks made on another device, or before this one turned push on.
     controls_changed();
     Ok(())
 }
 
+struct SharingPass;
+fn sharing() -> Arc<tokio::sync::Mutex<()>> {
+    crate::db::current_session().scoped::<SharingPass, _>()
+}
+
+/// The DM contacts written to most recently, from any of this account's devices: a reply sent
+/// from another device still earns this one's ticket.
 async fn recent_contacts() -> Vec<String> {
     let state = STATE.lock().await;
     let mut chats: Vec<(u64, String)> = state
         .chats
         .iter()
-        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage))
+        .filter(|c| matches!(c.chat_type(), crate::ChatType::DirectMessage) && !c.is_unanswered())
         .filter(|c| !state.get_profile(c.id()).is_some_and(|p| p.flags.is_blocked()))
         .map(|c| (c.last_message_time().unwrap_or(0), c.id().clone()))
         .collect();
@@ -112,9 +127,9 @@ const TTL: u32 = 2 * 24 * 3600;
 #[cfg(feature = "calls")]
 const CALL_TTL: u32 = 60;
 
-/// Contacts handed a ticket the moment notifications are turned on. Everyone else gets one
-/// with our next message to them.
-const RECENT_CONTACTS: usize = 30;
+/// Contacts checked for a current ticket each time this device's subscription is adopted (on
+/// enabling and every sign-in). Everyone else gets one with this device's next message to them.
+const RECENT_CONTACTS: usize = 60;
 
 /// Serialises the read-modify-write of the three JSON settings.
 struct PushLock;
@@ -168,7 +183,7 @@ pub async fn disable() -> Result<(), String> {
         let list = TicketList { v: 1, tickets: vec![], revoked: vec![old.id] };
         for npub in holders {
             if let Err(e) = send_list(&npub, &list).await {
-                crate::log_warn!("[Push] revoking at {}: {}", npub, e);
+                crate::log_net_fail!("[Push] revoking at {}: {}", npub, e);
             }
         }
     });
@@ -207,6 +222,7 @@ pub async fn share_with(npub: &str) -> Result<bool, String> {
         i.sent = ticket_version(&device);
     }
     save(ISSUED_KEY, &issued)?;
+    crate::log_net_info!("[Push] ticket handed to {}", npub);
     Ok(true)
 }
 
@@ -344,7 +360,7 @@ pub fn controls_changed() {
     }
     crate::db::spawn_bound(async {
         if let Err(e) = reconcile_holds().await {
-            crate::log_warn!("[Push] holds not updated: {}", e);
+            crate::log_net_fail!("[Push] holds not updated: {}", e);
         }
     });
 }
@@ -402,7 +418,7 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     for t in list.tickets {
         match t.validate() {
             Ok(()) => entry.push(t),
-            Err(e) => crate::log_warn!("[Push] ticket from {} refused: {}", from_npub, e),
+            Err(e) => crate::log_net_fail!("[Push] ticket from {} refused: {}", from_npub, e),
         }
     }
     if entry.len() > MAX_TICKETS_PER_CONTACT {
@@ -412,9 +428,12 @@ pub(crate) async fn store_tickets(from_npub: &str, content: &str) {
     if entry.is_empty() {
         held.remove(from_npub);
     }
-    if let Err(e) = save(HELD_KEY, &held) {
-        crate::log_warn!("[Push] saving tickets: {}", e);
+    let count = held.get(from_npub).map_or(0, Vec::len);
+    match save(HELD_KEY, &held) {
+        Ok(()) => crate::log_net_info!("[Push] tickets from {}: {} device(s)", from_npub, count),
+        Err(e) => crate::log_net_fail!("[Push] saving tickets: {}", e),
     }
+    unticketed().lock().unwrap().remove(from_npub);
 }
 
 /// A DM reached `receiver_npub`: wake their devices, and hand them our own ticket if they
@@ -431,7 +450,7 @@ pub(crate) fn after_delivery(receiver_npub: &str, rumor: &UnsignedEvent) {
             notify(&receiver, &notice, TTL).await;
         }
         if let Err(e) = share_with(&receiver).await {
-            crate::log_warn!("[Push] sharing ticket with {}: {}", receiver, e);
+            crate::log_net_fail!("[Push] sharing ticket with {}: {}", receiver, e);
         }
     });
 }
@@ -494,6 +513,18 @@ fn file_label(mime: &str) -> &'static str {
     }
 }
 
+/// Contacts already reported as holding none of our tickets, so each is logged once a session.
+struct Unticketed;
+fn unticketed() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Unticketed, _>()
+}
+
+/// Contacts whose devices we already logged notifying this session.
+struct Reported;
+fn reported() -> Arc<std::sync::Mutex<std::collections::HashSet<String>>> {
+    crate::db::current_session().scoped::<Reported, _>()
+}
+
 async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
     let tickets: Vec<Ticket> = {
         let _g = lock().lock_owned().await;
@@ -501,19 +532,27 @@ async fn notify(receiver: &str, notice: &Notice, ttl: u32) {
         held.get(receiver).cloned().unwrap_or_default()
     };
     if tickets.is_empty() {
+        if unticketed().lock().unwrap().insert(receiver.to_string()) {
+            crate::log_net_info!("[Push] no ticket from {}: their devices get no push from us", receiver);
+        }
         return;
     }
     let Some(client) = nostr_client() else { return };
+    let tickets_len = tickets.len();
     for t in tickets {
         let event = match t.request(notice, ttl) {
             Ok(e) => e,
             Err(e) => {
-                crate::log_warn!("[Push] building request: {}", e);
+                crate::log_net_fail!("[Push] building request: {}", e);
                 continue;
             }
         };
-        if let Err(e) = publish(&client, &t.relays, &event).await {
-            crate::log_warn!("[Push] request not published: {}", e);
+        match publish(&client, &t.relays, &event).await {
+            Ok(()) if reported().lock().unwrap().insert(receiver.to_string()) => {
+                crate::log_net_info!("[Push] notifying {}: {} device(s)", receiver, tickets_len)
+            }
+            Ok(()) => {}
+            Err(e) => crate::log_net_fail!("[Push] request to {} not published: {}", receiver, e),
         }
     }
 }

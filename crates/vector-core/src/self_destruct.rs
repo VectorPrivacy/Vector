@@ -93,6 +93,9 @@ pub async fn sweep_expired() -> Option<u64> {
     let _guard = SweepGuard;
 
     let now = crate::clock::now_secs();
+    for topic in crate::xdc_state::app::purge_expired() {
+        crate::traits::emit_event("xdc_expired", &topic);
+    }
 
     // Pass 1 — scan under the lock: collect the expired, and track the soonest
     // still-pending expiry so the loop can time the next sweep to the second.
@@ -235,4 +238,33 @@ pub fn start_sweeper() {
     // first, and every later account would silently stop expiring messages.
     // spawn-detached: the sweeper must expire messages for whichever account is live; see above.
     crate::rt::spawn(run_sweeper_loop());
+}
+
+/// The shorter of two timers, either of which may be off.
+pub fn shorter(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    match (a.filter(|s| *s > 0), b.filter(|s| *s > 0)) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+/// The lifespan a new message in a Community Channel gets: the Channel's timer, or this
+/// account's own for it where shorter. Never longer than the Channel's.
+pub fn channel_duration_secs(community: &crate::community::v2::community::CommunityV2, channel: &crate::community::ChannelId, chat_id: &str) -> Option<u64> {
+    shorter(community.channel_timer(channel), chat_duration_secs(chat_id))
+}
+
+/// [`resolve_send_expiry`] for a Community Channel, honouring its timer.
+pub fn resolve_channel_send_expiry(community: &crate::community::v2::community::CommunityV2, channel: &crate::community::ChannelId, chat_id: &str) -> Option<u64> {
+    expiry_after(channel_duration_secs(community, channel, chat_id)?)
+}
+
+/// The expiry a message about `target_id` (a reaction, a vote) carries so it never outlives
+/// what it answers; `None` when the target has none or isn't held.
+pub async fn target_expiry(target_id: &str) -> Option<u64> {
+    let resident = crate::state::STATE.lock().await.find_message(target_id).map(|(_, m)| m.expiration);
+    match resident {
+        Some(exp) => exp,
+        None => crate::db::events::event_expiration(target_id).ok().flatten(),
+    }
 }

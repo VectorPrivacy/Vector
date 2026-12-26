@@ -152,6 +152,8 @@ impl MessageFlags {
     pub const WRITER: Self = Self(0b100000);
     /// Its writers' rules don't stand behind it.
     pub const UNAUTHORIZED: Self = Self(0b1000000);
+    /// Its `@here` found this device online.
+    pub const HERE: Self = Self(0b10000000);
     // Bits 3-4 for replied_to_has_attachment:
     // 00 = None, 01 = Some(false), 10 = Some(true)
     const REPLY_ATTACH_MASK: u8 = 0b11000;
@@ -197,6 +199,20 @@ impl MessageFlags {
             self.0 |= Self::UNAUTHORIZED.0;
         } else {
             self.0 &= !Self::UNAUTHORIZED.0;
+        }
+    }
+
+    #[inline]
+    pub fn is_here(self) -> bool {
+        self.0 & Self::HERE.0 != 0
+    }
+
+    #[inline]
+    pub fn set_here(&mut self, value: bool) {
+        if value {
+            self.0 |= Self::HERE.0;
+        } else {
+            self.0 &= !Self::HERE.0;
         }
     }
 
@@ -770,6 +786,8 @@ struct AttachmentCold {
     original_hash: Option<Box<[u8; 32]>>,
     /// Legacy group ID for key derivation
     group_id: Option<Box<[u8; 32]>>,
+    /// Streamable index ref (`Attachment::stream`)
+    stream: Option<Box<str>>,
 }
 
 impl AttachmentCold {
@@ -780,6 +798,7 @@ impl AttachmentCold {
             && self.webxdc_topic.is_none()
             && self.original_hash.is_none()
             && self.group_id.is_none()
+            && self.stream.is_none()
     }
 }
 
@@ -1006,6 +1025,12 @@ impl CompactAttachment {
         self.cold().map_or(&[], |c| &c.fallback_urls)
     }
 
+    /// Streamable index ref, as `Attachment::stream` holds it
+    #[inline]
+    pub fn stream(&self) -> Option<&str> {
+        self.cold().and_then(|c| c.stream.as_deref())
+    }
+
     pub fn set_fallback_urls(&mut self, urls: impl IntoIterator<Item = Box<str>>) {
         let urls: Box<[Box<str>]> = urls.into_iter().collect();
         if !urls.is_empty() {
@@ -1063,6 +1088,7 @@ impl CompactAttachment {
             webxdc_topic,
             original_hash: original.filter(|h| *h != id).map(Box::new),
             group_id: att.group_id.as_deref().map(|s| Box::new(hex_to_bytes_32(s))),
+            stream: att.stream.as_deref().map(Into::into),
         };
 
         Self {
@@ -1099,11 +1125,11 @@ impl CompactAttachment {
             group_id: self.group_id().map(|b| bytes_to_hex_32(&b)),
             original_hash: self.original_hash().map(|b| bytes_to_hex_32(&b)),
             fallback_urls: self.fallback_urls().iter().map(|u| u.to_string()).collect(),
+            stream: self.stream().map(str::to_string),
         }
     }
 
     /// Heap bytes held beyond the struct itself (DeepSize).
-    #[cfg(any(debug_assertions, feature = "bench"))]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.url.len()
             + self.name.len()
@@ -1117,6 +1143,7 @@ impl CompactAttachment {
                     + c.webxdc_topic.as_ref().map_or(0, |t| t.len())
                     + c.original_hash.as_ref().map_or(0, |_| 32)
                     + c.group_id.as_ref().map_or(0, |_| 32)
+                    + c.stream.as_ref().map_or(0, |t| t.len())
             })
     }
 }
@@ -1546,7 +1573,6 @@ impl HeldSpan {
         }
     }
 
-    #[cfg(any(debug_assertions, feature = "bench"))]
     fn heap_bytes(&self) -> usize {
         match self {
             HeldSpan::Color { colors, .. } => colors.heap_bytes(),
@@ -1643,6 +1669,27 @@ fn unpack_preview(b: &[u8]) -> Option<SiteMetadata> {
     Some(SiteMetadata { domain, og_title, og_description, og_image, og_url, og_type, title, description, favicon })
 }
 
+const FORUM_TITLE: u8 = 0;
+const FORUM_THREAD: u8 = 1;
+
+/// A post packs as `FORUM_TITLE`, its tag count, four bytes per tag, then its title.
+fn pack_forum(thread: Option<&str>, title: Option<String>, tags: &[String]) -> TinyVec<u8> {
+    if let Some(root) = thread.and_then(crate::simd::hex::hex_to_bytes_32_checked) {
+        return std::iter::once(FORUM_THREAD).chain(root).collect();
+    }
+    let Some(title) = title else { return TinyVec::new() };
+    let tags: Vec<[u8; 4]> = tags.iter().filter_map(|t| crate::simd::hex::hex_string_to_bytes_checked(t)?.try_into().ok()).take(u8::MAX as usize).collect();
+    [FORUM_TITLE, tags.len() as u8].into_iter().chain(tags.into_iter().flatten()).chain(title.bytes()).collect()
+}
+
+/// A packed post's `(title, tags)`.
+fn unpack_post(forum: &[u8]) -> Option<(String, Vec<String>)> {
+    let (&FORUM_TITLE, rest) = forum.split_first()? else { return None };
+    let (&n, rest) = rest.split_first()?;
+    let (tags, title) = rest.split_at_checked(n as usize * 4)?;
+    Some((String::from_utf8_lossy(title).into_owned(), tags.chunks_exact(4).map(crate::simd::hex::bytes_to_hex_string).collect()))
+}
+
 /// The rarely-set parts of a message, boxed together so a plain message pays 8 bytes.
 #[derive(Clone, Debug, Default)]
 pub struct MessageExtras {
@@ -1656,8 +1703,127 @@ pub struct MessageExtras {
     pub addressed_bots: TinyVec<u16>,
     spans: TinyVec<HeldSpan>,
     role_mentions: TinyVec<[u8; 32]>,
+    /// A post's title (`FORUM_TITLE` + UTF-8) or a threaded reply's post (`FORUM_THREAD` + 32
+    /// bytes); empty on everything else. One field: a comment carries no title.
+    forum: TinyVec<u8>,
+    /// A poll, Mini App info line, invite or bot UI: a message is at most one.
+    special: Option<Box<Special>>,
     /// The newest edit's text is the message content, held there once
     tail_is_content: bool,
+}
+
+#[derive(Clone, Debug)]
+enum Special {
+    Poll(CompactPoll),
+    Info(crate::xdc_state::InfoLine),
+    Invite(Box<crate::xdc_state::invite::Invite>),
+    Bot(BotUi),
+}
+
+/// A bot's embeds and components, and when an update last replaced them.
+#[derive(Clone, Debug)]
+struct BotUi {
+    wire: Option<crate::components::Wire>,
+    updated_at: u64,
+}
+
+impl Special {
+    fn poll(&self) -> Option<&CompactPoll> {
+        match self {
+            Special::Poll(p) => Some(p),
+            _ => None,
+        }
+    }
+
+    fn info(&self) -> Option<&crate::xdc_state::InfoLine> {
+        match self {
+            Special::Info(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    fn invite(&self) -> Option<&crate::xdc_state::invite::Invite> {
+        match self {
+            Special::Invite(i) => Some(i),
+            _ => None,
+        }
+    }
+
+    fn bot(&self) -> Option<&BotUi> {
+        match self {
+            Special::Bot(b) => Some(b),
+            _ => None,
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        std::mem::size_of::<Special>()
+            + match self {
+                Special::Bot(b) => b.wire.as_ref().map_or(0, |w| w.bytes().len()),
+                Special::Poll(p) => p.heap_bytes(),
+                Special::Info(i) => i.heap_bytes(),
+                Special::Invite(i) => std::mem::size_of::<crate::xdc_state::invite::Invite>() + i.heap_bytes(),
+            }
+    }
+}
+
+/// A [`crate::polls::Poll`] with its voters interned.
+#[derive(Clone, Debug)]
+struct CompactPoll {
+    multi: bool,
+    ends_at: Option<u64>,
+    /// `(id, label)`
+    options: Box<[(Box<str>, Box<str>)]>,
+    votes: TinyVec<CompactVote>,
+}
+
+#[derive(Clone, Debug)]
+struct CompactVote {
+    id: [u8; 32],
+    voter: u16,
+    picks: u32,
+    at: u64,
+}
+
+impl CompactPoll {
+    fn from_poll(poll: crate::polls::Poll, interner: &mut NpubInterner) -> Self {
+        Self {
+            multi: poll.multi,
+            ends_at: poll.ends_at,
+            options: poll.options.into_iter().map(|o| (o.id.into_boxed_str(), o.label.into_boxed_str())).collect(),
+            votes: poll.votes.iter().map(|v| CompactVote::from_vote(v, interner)).collect(),
+        }
+    }
+
+    fn to_poll(&self, interner: &NpubInterner) -> crate::polls::Poll {
+        crate::polls::Poll {
+            multi: self.multi,
+            ends_at: self.ends_at,
+            options: self.options.iter().map(|(id, label)| crate::polls::PollOption { id: id.to_string(), label: label.to_string() }).collect(),
+            votes: self
+                .votes
+                .iter()
+                .map(|v| crate::polls::PollVote {
+                    id: crate::simd::hex::bytes_to_hex_32(&v.id),
+                    voter: interner.resolve(v.voter).unwrap_or_default().to_string(),
+                    picks: v.picks,
+                    at: v.at,
+                })
+                .collect(),
+        }
+    }
+
+    fn heap_bytes(&self) -> usize {
+        self.options.len() * std::mem::size_of::<(Box<str>, Box<str>)>()
+            + self.options.iter().map(|(id, label)| id.len() + label.len()).sum::<usize>()
+            + self.votes.heap_bytes()
+    }
+}
+
+impl CompactVote {
+    fn from_vote(vote: &crate::polls::PollVote, interner: &mut NpubInterner) -> Self {
+        Self { id: hex_to_bytes_32(&vote.id), voter: interner.intern(&vote.voter), picks: vote.picks, at: vote.at }
+    }
 }
 
 impl MessageExtras {
@@ -1668,6 +1834,8 @@ impl MessageExtras {
             && self.addressed_bots.is_empty()
             && self.spans.is_empty()
             && self.role_mentions.is_empty()
+            && self.forum.is_empty()
+            && self.special.is_none()
     }
 
     fn edit_history(&self, content: &str) -> Vec<EditEntry> {
@@ -1683,7 +1851,6 @@ impl MessageExtras {
     }
 
     /// Heap bytes held beyond the box itself (DeepSize).
-    #[cfg(any(debug_assertions, feature = "bench"))]
     pub(crate) fn heap_bytes(&self) -> usize {
         self.edits.heap_bytes()
             + self.edits.iter().map(|e| e.content.len()).sum::<usize>()
@@ -1693,6 +1860,8 @@ impl MessageExtras {
             + self.spans.heap_bytes()
             + self.spans.iter().map(HeldSpan::heap_bytes).sum::<usize>()
             + self.role_mentions.heap_bytes()
+            + self.forum.heap_bytes()
+            + self.special.as_ref().map_or(0, |x| x.heap_bytes())
     }
 }
 
@@ -1765,6 +1934,16 @@ impl CompactMessage {
         decode_message_id(&self.id)
     }
 
+    /// The Mini App info line this message is, if it is one.
+    pub fn xdc_info(&self) -> Option<&crate::xdc_state::InfoLine> {
+        self.extras.as_deref().and_then(|x| x.special.as_deref()?.info())
+    }
+
+    /// The game invite this message carries, if any.
+    pub fn xdc_invite(&self) -> Option<&crate::xdc_state::invite::Invite> {
+        self.extras.as_deref().and_then(|x| x.special.as_deref()?.invite())
+    }
+
     /// Get the replied-to ID as a hex string, or empty if none
     #[inline]
     pub fn replied_to_hex(&self) -> String {
@@ -1818,6 +1997,44 @@ impl CompactMessage {
         }
     }
 
+    /// A bot's embeds and components on this message.
+    pub fn components(&self) -> Option<&crate::components::Wire> {
+        self.extras.as_deref()?.special.as_deref()?.bot()?.wire.as_ref()
+    }
+
+    /// Apply a bot's component update: text and components change in place, with no edit mark
+    /// and no history. False when it is older than the last update, or the message is a poll,
+    /// info line or invite.
+    pub fn apply_update(
+        &mut self,
+        new_content: String,
+        at: u64,
+        emoji_tags: Vec<crate::types::EmojiTag>,
+        text_spans: Vec<crate::text_spans::TextSpan>,
+        components: Option<crate::components::Wire>,
+        interner: &mut NpubInterner,
+    ) -> bool {
+        let extras = self.extras.get_or_insert_with(Default::default);
+        let last = match extras.special.as_deref() {
+            Some(Special::Bot(b)) => b.updated_at,
+            Some(_) => return false,
+            None => 0,
+        };
+        if at <= last {
+            return false;
+        }
+        if std::mem::take(&mut extras.tail_is_content) {
+            if let Some(tail) = extras.edits.last_mut() {
+                tail.content = self.content.clone();
+            }
+        }
+        self.content = new_content.into_boxed_str();
+        extras.emoji_tags = intern_emoji_tags(&emoji_tags, interner);
+        extras.spans = hold_spans(text_spans);
+        extras.special = Some(Box::new(Special::Bot(BotUi { wire: components, updated_at: at })));
+        true
+    }
+
     /// Get replied_to_has_attachment from flags
     #[inline]
     pub fn replied_to_has_attachment(&self) -> Option<bool> {
@@ -1826,6 +2043,17 @@ impl CompactMessage {
 
     /// Add a reaction to this message
     /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
+    /// Fold a vote into this message's poll; false when it is no poll or the vote changes nothing.
+    pub fn add_poll_vote(&mut self, vote: crate::polls::PollVote, interner: &mut NpubInterner) -> bool {
+        let Some(Special::Poll(poll)) = self.extras.as_mut().and_then(|x| x.special.as_deref_mut()) else { return false };
+        let id = hex_to_bytes_32(&vote.id);
+        if vote.picks == 0 || poll.ends_at.is_some_and(|end| vote.at / 1000 > end) || poll.votes.iter().any(|v| v.id == id) {
+            return false;
+        }
+        poll.votes.push(CompactVote::from_vote(&vote, interner));
+        true
+    }
+
     pub fn add_reaction(&mut self, reaction: Reaction, interner: &mut NpubInterner) -> bool {
         let reaction_id = hex_to_bytes_32(&reaction.id);
         if self.reactions.iter().any(|r| r.id == reaction_id) {
@@ -2326,11 +2554,21 @@ impl CompactMessage {
                     edited_at: e.edited_at,
                 })
                 .collect(),
-            preview: msg.preview_metadata.as_ref().map_or_else(TinyVec::new, pack_preview),
+            preview: msg.preview_metadata.as_deref().map_or_else(TinyVec::new, pack_preview),
             emoji_tags: intern_emoji_tags(&msg.emoji_tags, interner),
             addressed_bots: msg.addressed_bots.iter().map(|n| interner.intern(n)).collect(),
             spans: hold_spans(msg.text_spans),
             role_mentions: msg.role_mentions.iter().filter_map(|id| crate::simd::hex::hex_to_bytes_32_checked(id)).collect(),
+            forum: pack_forum(msg.thread.as_deref(), msg.title, &msg.forum_tags),
+            special: match (msg.poll, msg.xdc_info, msg.xdc_invite) {
+                (Some(p), _, _) => Some(Box::new(Special::Poll(CompactPoll::from_poll(*p, interner)))),
+                (None, Some(i), _) => Some(Box::new(Special::Info(*i))),
+                (None, None, Some(i)) => Some(Box::new(Special::Invite(i))),
+                (None, None, None) if msg.components.is_some() || msg.updated_at > 0 => {
+                    Some(Box::new(Special::Bot(BotUi { wire: msg.components, updated_at: msg.updated_at })))
+                }
+                (None, None, None) => None,
+            },
             tail_is_content,
         };
         Self {
@@ -2347,6 +2585,7 @@ impl CompactMessage {
                 let mut flags = MessageFlags::from_all(msg.mine, msg.pending, msg.failed, msg.replied_to_has_attachment);
                 flags.set_writer(msg.writer);
                 flags.set_unauthorized(msg.unauthorized);
+                flags.set_here(msg.here);
                 flags
             },
         }
@@ -2382,7 +2621,7 @@ impl CompactMessage {
             content: self.content.to_string(),
             attachments: self.attachments.iter().map(|a| a.to_attachment()).collect(),
             edit_history: extras.filter(|x| !x.edits.is_empty()).map(|x| x.edit_history(&self.content)),
-            preview_metadata: extras.and_then(|x| unpack_preview(x.preview.as_slice())),
+            preview_metadata: extras.and_then(|x| unpack_preview(x.preview.as_slice())).map(Box::new),
             emoji_tags: extras.map(|x| resolve_emoji_tags(&x.emoji_tags, interner)).unwrap_or_default(),
             addressed_bots: extras
                 .map(|x| x.addressed_bots.iter().filter_map(|&i| interner.resolve(i).map(|s| s.to_string())).collect())
@@ -2391,8 +2630,21 @@ impl CompactMessage {
             role_mentions: extras
                 .map(|x| x.role_mentions.iter().map(crate::simd::hex::bytes_to_hex_32).collect())
                 .unwrap_or_default(),
+            title: extras.and_then(|x| unpack_post(x.forum.as_slice())).map(|(t, _)| t),
+            forum_tags: extras.and_then(|x| unpack_post(x.forum.as_slice())).map(|(_, tags)| tags).unwrap_or_default(),
+            thread: extras
+                .map(|x| x.forum.as_slice())
+                .and_then(|f| f.split_first())
+                .filter(|(tag, rest)| **tag == FORUM_THREAD && rest.len() == 32)
+                .map(|(_, r)| crate::simd::hex::bytes_to_hex_string(r)),
             writer: self.flags.is_writer(),
             unauthorized: self.flags.is_unauthorized(),
+            here: self.flags.is_here(),
+            poll: extras.and_then(|x| x.special.as_deref()?.poll()).map(|p| Box::new(p.to_poll(interner))),
+            xdc_info: extras.and_then(|x| x.special.as_deref()?.info()).map(|i| Box::new(i.clone())),
+            xdc_invite: extras.and_then(|x| x.special.as_deref()?.invite()).map(|i| Box::new(i.clone())),
+            components: self.components().cloned(),
+            updated_at: extras.and_then(|x| x.special.as_deref()?.bot()).map_or(0, |b| b.updated_at),
         }
     }
 }
@@ -3489,7 +3741,7 @@ mod tests {
             replied_to_npub: Some("npub1replier".into()),
             replied_to_has_attachment: Some(true),
             replied_to_attachment_extension: None,
-            preview_metadata: Some(SiteMetadata {
+            preview_metadata: Some(Box::new(SiteMetadata {
                 domain: "example.com".into(),
                 og_title: Some("Test Page".into()),
                 og_description: Some("A test description".into()),
@@ -3499,7 +3751,7 @@ mod tests {
                 title: Some("Test".into()),
                 description: Some("Desc".into()),
                 favicon: Some("https://example.com/favicon.ico".into()),
-            }),
+            })),
             attachments: vec![Attachment {
                 id: "aaaa000000000000000000000000000000000000000000000000000000000000".into(),
                 key: "bbbb000000000000000000000000000000000000000000000000000000000000".into(),
@@ -3520,6 +3772,7 @@ mod tests {
                 group_id: None,
                 original_hash: None,
                 fallback_urls: Vec::new(),
+                stream: None,
             }],
             reactions: vec![Reaction {
                 id: "dddd000000000000000000000000000000000000000000000000000000000000".into(),
@@ -3542,9 +3795,18 @@ mod tests {
             emoji_tags: Vec::new(),
             addressed_bots: vec!["npub1botrouting0000000000000000000000000000000000000000000000".into()],
             role_mentions: vec!["ab".repeat(32), "cd".repeat(32)],
+            title: Some("A post title".into()),
+            thread: None,
+            forum_tags: Vec::new(),
             writer: true,
             unauthorized: true,
+            here: true,
             text_spans: vec![crate::text_spans::TextSpan::Color(crate::text_color::ColorSpan { from: 0, to: 2, effect: crate::text_color::Effect::Rainbow, colors: Vec::new() })],
+            poll: None,
+            xdc_info: None,
+            xdc_invite: None,
+            components: None,
+            updated_at: 0,
         }
     }
 
@@ -3604,12 +3866,32 @@ mod tests {
     /// The hot structs' footprint, pinned so a new field can't quietly grow every message.
     #[cfg(target_pointer_width = "64")]
     #[test]
+    fn a_post_keeps_its_title_and_tags() {
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: "ab".repeat(32), title: Some("Q".into()), forum_tags: vec!["0000000a".into(), "ffffffff".into()], ..Default::default() };
+        let back = CompactMessage::from_message(&msg, &mut interner).to_message(&interner);
+        assert_eq!((back.title, back.forum_tags, back.thread), (msg.title, msg.forum_tags, None));
+        let untagged = Message { id: "ab".repeat(32), title: Some(String::new()), ..Default::default() };
+        let back = CompactMessage::from_message(&untagged, &mut interner).to_message(&interner);
+        assert_eq!((back.title.as_deref(), back.forum_tags.len()), (Some(""), 0));
+    }
+
+    #[test]
+    fn a_comment_keeps_its_post_and_drops_any_title() {
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: "ab".repeat(32), thread: Some("ef".repeat(32)), title: Some("x".into()), ..Default::default() };
+        let back = CompactMessage::from_message(&msg, &mut interner).to_message(&interner);
+        assert_eq!((back.thread, back.title), (msg.thread, None));
+    }
+
+    #[test]
+    #[cfg(target_pointer_width = "64")]
     fn compact_layouts_hold_their_size() {
         assert_eq!(std::mem::size_of::<CompactMessage>(), 96);
         assert_eq!(std::mem::size_of::<CompactReaction>(), 40);
         assert_eq!(std::mem::size_of::<TinyVec<CompactReaction>>(), 8);
         assert_eq!(std::mem::size_of::<CompactAttachment>(), 144);
-        assert_eq!(std::mem::size_of::<MessageExtras>(), 56);
+        assert_eq!(std::mem::size_of::<MessageExtras>(), 72);
         assert_eq!(std::mem::size_of::<CompactEdit>(), 24);
         assert_eq!(std::mem::size_of::<HeldSpan>(), 32);
     }
@@ -3699,8 +3981,10 @@ mod tests {
         // Bot routing targets round-trip through the interner.
         assert_eq!(restored.addressed_bots, msg.addressed_bots, "addressed_bots mismatch");
         assert_eq!(restored.role_mentions, msg.role_mentions, "role_mentions mismatch");
+        assert_eq!(restored.title, msg.title, "title mismatch");
         assert_eq!(restored.writer, msg.writer, "writer mismatch");
         assert_eq!(restored.unauthorized, msg.unauthorized, "unauthorized mismatch");
+        assert_eq!(restored.here, msg.here, "here mismatch");
     }
 
     // The compact form deliberately keeps only the "replied-to has an attachment"
@@ -3883,7 +4167,7 @@ mod tests {
         };
         let msg = Message {
             id: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789".into(),
-            preview_metadata: Some(meta.clone()),
+            preview_metadata: Some(Box::new(meta.clone())),
             ..Message::default()
         };
         let mut interner = NpubInterner::new();
@@ -3966,6 +4250,7 @@ mod tests {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let compact = CompactAttachment::from_attachment(&att);
@@ -4010,6 +4295,7 @@ mod tests {
             group_id: None,
             original_hash: None,
             fallback_urls: Vec::new(),
+            stream: None,
         };
         let att_clone = att.clone();
 
@@ -4121,6 +4407,7 @@ mod tests {
             group_id: Some("cccc000000000000000000000000000000000000000000000000000000000000".into()),
             original_hash: Some("dddd000000000000000000000000000000000000000000000000000000000000".into()),
             fallback_urls: Vec::new(),
+            stream: None,
         };
 
         let compact = CompactAttachment::from_attachment(&att);
@@ -4366,6 +4653,7 @@ mod tests {
             group_id: None,
             original_hash: Some(id.into()),
             fallback_urls: Vec::new(),
+            stream: None,
         }
     }
 
@@ -4534,7 +4822,7 @@ mod tests {
         ];
         for meta in cases {
             assert_eq!(unpack_preview(pack_preview(&meta).as_slice()).as_ref(), Some(&meta));
-            let msg = Message { id: hex64(50), preview_metadata: Some(meta.clone()), ..Default::default() };
+            let msg = Message { id: hex64(50), preview_metadata: Some(Box::new(meta.clone())), ..Default::default() };
             assert_exact(&msg);
             let mut interner = NpubInterner::new();
             let mut c = CompactMessage::from_message(&Message { id: hex64(51), ..Default::default() }, &mut interner);
@@ -4670,6 +4958,29 @@ mod tests {
         assert_eq!(out.text_spans, vec![span]);
         assert_eq!(out.emoji_tags, vec![tag]);
         assert_eq!(out.edit_history.unwrap().iter().map(|e| e.content.as_str()).collect::<Vec<_>>(), ["a", "older", "b"]);
+    }
+
+    #[test]
+    fn a_component_update_replaces_in_place_and_keeps_edit_history() {
+        use crate::components::{Components, Embed, Wire};
+        let wire = |t: &str| Wire::encode(&Components { embeds: vec![Embed { title: Some(t.into()), ..Default::default() }], ..Default::default() }).unwrap();
+        let mut interner = NpubInterner::new();
+        let msg = Message { id: hex64(81), content: "a".into(), at: 1000, components: Some(wire("one")), ..Default::default() };
+        let mut c = CompactMessage::from_message(&msg, &mut interner);
+        assert_eq!(c.components(), Some(&wire("one")));
+        c.apply_edit("b".into(), 2000, Vec::new(), Vec::new(), &mut interner);
+        assert!(c.apply_update("c".into(), 3000, Vec::new(), Vec::new(), Some(wire("two")), &mut interner));
+        assert!(!c.apply_update("stale".into(), 2500, Vec::new(), Vec::new(), None, &mut interner));
+        let out = c.to_message(&interner);
+        assert_eq!(out.content, "c");
+        assert_eq!(out.components, Some(wire("two")));
+        assert_eq!(out.updated_at, 3000);
+        assert_eq!(out.edit_history.unwrap().iter().map(|e| e.content.as_str()).collect::<Vec<_>>(), ["a", "b"]);
+        assert!(c.apply_update("d".into(), 4000, Vec::new(), Vec::new(), None, &mut interner));
+        assert_eq!(c.components(), None, "an update can clear the tree");
+
+        let back = CompactMessage::from_message(&c.to_message(&interner), &mut interner).to_message(&interner);
+        assert_eq!((back.content.as_str(), back.updated_at), ("d", 4000));
     }
 
     // ========================================================================

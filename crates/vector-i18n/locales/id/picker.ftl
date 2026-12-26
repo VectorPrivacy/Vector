@@ -1,0 +1,32 @@
+### id: machine-drafted, awaiting review by native speakers.
+
+picker-emoji = Emoji
+picker-recently-used = Terakhir dipakai
+picker-emojis = Emoji
+picker-search-emojis = Cari emoji...
+picker-search-gifs = Cari GIF...
+picker-search-kaomoji = Cari kaomoji...
+picker-rail-recents = Terakhir dipakai
+picker-rail-all = Semua emoji
+picker-create-pack = Buat paket baru
+picker-edit-pack = Edit paket
+picker-gifs-no-trending = Tidak ada GIF yang sedang tren
+picker-gifs-none = Tidak ada GIF untuk "{ $query }"
+picker-gifs-failed = Gagal memuat GIF
+picker-gifs-favourites = Favorit
+picker-gifs-favourites-count = { $count } GIF
+picker-gifs-back = Kembali
+gif-favourite = Tambahkan GIF ke favorit
+gif-unfavourite = Hapus GIF dari favorit
+gif-favourites-full = GIF favoritmu sudah penuh
+picker-gifs-search-failed = Pencarian gagal
+picker-kaomoji-none = Tidak ada kaomoji untuk “{ $query }”
+picker-pack-revoked-1 = Pembuatnya sudah menurunkan paket ini.
+picker-pack-revoked-2 = Paket ini sudah dihapus pembuatnya.
+picker-pack-revoked-3 = Pembuatnya sudah menarik paket ini.
+picker-pack-missing-1 = Paket ini sudah tidak tersedia.
+picker-pack-missing-2 = Sepertinya paket ini sudah menghilang.
+picker-pack-missing-3 = Paket ini tidak bisa ditemukan lagi.
+picker-pack-dead-note = Emojinya tetap tampil di pesan lama.
+picker-pack-remove = Hapus paket
+picker-copy-url = Salin URL

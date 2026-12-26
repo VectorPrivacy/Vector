@@ -1,0 +1,47 @@
+### ml: machine-drafted, awaiting review by native speakers.
+
+audio-not-found = ഓഡിയോ ഫയൽ കണ്ടെത്തിയില്ല
+audio-video-not-found = വീഡിയോ ഫയൽ കണ്ടെത്തിയില്ല
+audio-model-downloading = മോഡൽ ഡൗൺലോഡ് ചെയ്യുന്നു...
+audio-play = പ്ലേ ചെയ്യുക
+audio-pause = താൽക്കാലികമായി നിർത്തുക
+audio-previous = മുമ്പത്തേത്
+audio-next = അടുത്തത്
+audio-seek = സ്ഥാനം മാറ്റുക
+audio-lyrics = വരികൾ
+audio-lyrics-hide = വരികൾ മറയ്‌ക്കുക
+audio-cover-art = കവർ ആർട്ട് കാണുക
+
+audio-album-stats = { $count ->
+    [one] { $count } ഗാനം · { $minutes } മിനിറ്റ്
+   *[other] { $count } ഗാനങ്ങൾ · { $minutes } മിനിറ്റ്
+}
+audio-album-songs = { $count ->
+    [one] { $count } ഗാനം
+   *[other] { $count } ഗാനങ്ങൾ
+}
+audio-shuffle = ഷഫിൾ
+audio-repeat = ആവർത്തിക്കുക
+audio-repeat-one = ഒന്ന് ആവർത്തിക്കുക
+audio-repeat-all = എല്ലാം ആവർത്തിക്കുക
+audio-show-all = എല്ലാ { $count } ഗാനങ്ങളും കാണിക്കുക
+audio-show-fewer = കുറച്ച് കാണിക്കുക
+
+video-speed = പ്ലേബാക്ക് വേഗത
+video-mute = മ്യൂട്ട് ചെയ്യുക
+video-unmute = അൺമ്യൂട്ട് ചെയ്യുക
+video-volume = വോളിയം
+video-full-screen = പൂർണ്ണ സ്ക്രീൻ
+video-exit-full-screen = പൂർണ്ണ സ്ക്രീനിൽനിന്ന് പുറത്തുകടക്കുക
+media-pop-out = പ്രത്യേക വിൻഡോയിൽ തുറക്കുക
+video-popped-out = സ്വന്തം വിൻഡോയിൽ പ്ലേ ചെയ്യുന്നു
+
+transcript-downloading = ഡൗൺലോഡ് ചെയ്യുന്നു... { $percent }%
+transcript-ready = തയ്യാർ!
+transcript-download-failed = ഡൗൺലോഡ് പരാജയപ്പെട്ടു
+transcript-error = പിശക്: { $error }
+transcript-language = കണ്ടെത്തിയ ഭാഷ:
+transcript-none = ട്രാൻസ്‌ക്രിപ്ഷൻ ലഭ്യമല്ല
+video-sound-stopped = ശബ്ദം ലോഡ് ചെയ്യുന്നത് നിന്നു
+viewer-scroll-zoom = സൂം ചെയ്യാൻ സ്ക്രോൾ ചെയ്യുക
+viewer-pinch-zoom = സൂം ചെയ്യാൻ പിഞ്ച് ചെയ്യുക

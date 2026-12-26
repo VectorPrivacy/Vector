@@ -1,0 +1,23 @@
+### fa: machine-drafted, awaiting review by native speakers.
+channel-create = ساخت کانال
+channel-create-category = ساخت دسته
+channel-duplicate = ساخت کپی از کانال
+channel-duplicate-category = ساخت کپی از دسته
+channel-duplicate-of = کپی { $name }
+channel-create-in = در { $name }
+channel-creating = در حال ساخت…
+channel-duplicating = در حال کپی…
+channel-type = نوع کانال
+channel-type-text = متنی
+    .desc = پیام، عکس و فایل
+channel-type-voice = صوتی
+    .desc = دور هم، با صدا و تصویر
+channel-name = نام کانال
+channel-category-name = نام دسته
+channel-duplicate-note = همان تنظیمات و دسترسی‌ها، بدون پیام‌های قبلی.
+channel-private = کانال خصوصی
+channel-private-text = فقط اعضا و نقش‌هایی که راه بدهید آن را می‌بینند.
+channel-private-voice = فقط اعضا و نقش‌هایی که راه بدهید می‌توانند وارد شوند.
+channel-placeholder-category = دسته جدید
+channel-placeholder-voice = دورهمی
+channel-placeholder-text = کانال-جدید

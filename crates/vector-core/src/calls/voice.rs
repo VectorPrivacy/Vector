@@ -233,6 +233,12 @@ fn live_in(channel_hex: &str) -> Option<Arc<Voice>> {
     calls().into_iter().find(|v| v.channel_hex == channel_hex)
 }
 
+/// Where to hand a video link for this account's call in `channel_hex`: a process in several
+/// calls feeds each its own.
+pub fn video_taker_in(channel_hex: &str) -> Option<tokio::sync::mpsc::Sender<super::platform::LinkConn>> {
+    live_in(channel_hex)?.video.taker()
+}
+
 /// The media engine of this account's call in `channel_hex`, if it is in one with audio.
 pub fn media_in(channel_hex: &str) -> Option<Arc<dyn VoiceMedia>> {
     live_in(channel_hex)?.engine()
@@ -567,7 +573,8 @@ async fn shutdown(v: Arc<Voice>) {
     for t in v.tasks.lock().unwrap_or_else(|e| e.into_inner()).drain(..) {
         t.abort();
     }
-    video::stop(&v);
+    let others: Vec<Arc<Voice>> = VOICE.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|o| !Arc::ptr_eq(o, &v)).cloned().collect();
+    video::stop(&v, &others);
     for (id, link) in v.links.lock().unwrap_or_else(|e| e.into_inner()).drain() {
         link.conn.close(0u32.into(), b"left");
         if let Some(m) = v.engine() {
@@ -1004,6 +1011,25 @@ fn refresh_awake(v: &Voice) {
     }
     let Some(hold) = super::platform::get().ok().and_then(|p| p.hold_awake(level)) else { return };
     *slot = Some((level, hold));
+}
+
+/// Each linked member's level by public key (hex), and ours under an empty key, read as it
+/// stands: for meters a client draws every frame, between the five-a-second events.
+pub fn levels_now() -> Vec<(String, f32)> {
+    let Some(v) = live() else { return Vec::new() };
+    let Some(engine) = v.engine() else { return Vec::new() };
+    let levels = engine.levels();
+    if levels.len() < 2 {
+        return levels.into_iter().map(|(_, l)| (String::new(), l)).collect();
+    }
+    let present = presence::present(&v.channel_hex, now_ms());
+    levels
+        .into_iter()
+        .filter_map(|(ep, l)| match ep {
+            None => Some((String::new(), l)),
+            Some(ep) => present.iter().find(|p| p.endpoint == Some(ep)).map(|p| (p.author.to_hex(), l)),
+        })
+        .collect()
 }
 
 /// Who is speaking, five times a second while there is audio to show it.

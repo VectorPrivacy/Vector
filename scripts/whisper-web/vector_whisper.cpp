@@ -4,6 +4,9 @@
 
 #include <emscripten/emscripten.h>
 
+#include <string>
+#include <vector>
+
 // The model streams from the worker's file handle, so its weights never sit in wasm memory
 // on the GPU build.
 EM_JS(size_t, vw_js_read, (void * out, size_t n), { return Module.vwRead(HEAPU8, out, n); });
@@ -20,13 +23,19 @@ static void on_log(ggml_log_level level, const char * text, void *) { vw_js_log(
 
 extern "C" {
 
-EMSCRIPTEN_KEEPALIVE int vw_init(int use_gpu, int flash_attn) {
+/// `heads` above 0 is the model's alignment-heads preset (`whisper_alignment_heads_preset`):
+/// each token is timed by DTW, which flash attention can't give.
+EMSCRIPTEN_KEEPALIVE int vw_init(int use_gpu, int flash_attn, int heads) {
     whisper_log_set(on_log, nullptr);
     if (g_ctx) { whisper_free(g_ctx); g_ctx = nullptr; }
     whisper_model_loader loader = { nullptr, loader_read, loader_eof, loader_close };
     whisper_context_params cparams = whisper_context_default_params();
     cparams.use_gpu = use_gpu != 0;
-    cparams.flash_attn = flash_attn != 0;
+    cparams.flash_attn = flash_attn != 0 && heads <= 0;
+    if (heads > 0) {
+        cparams.dtw_token_timestamps = true;
+        cparams.dtw_aheads_preset = (whisper_alignment_heads_preset) heads;
+    }
     g_ctx = whisper_init_with_params(&loader, cparams);
     return g_ctx ? 1 : 0;
 }
@@ -90,6 +99,49 @@ EMSCRIPTEN_KEEPALIVE float vw_segment_p(int i) {
     for (int t = 0; t < n; ++t) sum += whisper_full_get_token_p(g_ctx, i, t);
     return sum / (float) n;
 }
+
+static std::vector<std::string> g_pieces;
+static std::vector<double> g_piece_at;
+
+/// Segment `i`'s text tokens, each with its time in centiseconds (DTW's where it ran), the bytes
+/// of a character split across tokens kept together. Read them with vw_piece_text/at.
+EMSCRIPTEN_KEEPALIVE int vw_pieces(int i) {
+    g_pieces.clear();
+    g_piece_at.clear();
+    const whisper_token eot = whisper_token_eot(g_ctx);
+    std::string held;
+    double held_at = 0;
+    auto complete = [](const std::string & b) {
+        size_t k = 0;
+        while (k < b.size()) {
+            const unsigned char c = b[k];
+            const size_t n = c < 0x80 ? 1 : (c >> 5) == 6 ? 2 : (c >> 4) == 14 ? 3 : (c >> 3) == 30 ? 4 : 1;
+            if (k + n > b.size()) return false;
+            k += n;
+        }
+        return true;
+    };
+    const int n = whisper_full_n_tokens(g_ctx, i);
+    for (int t = 0; t < n; ++t) {
+        const whisper_token_data d = whisper_full_get_token_data(g_ctx, i, t);
+        if (d.id >= eot) continue;
+        if (held.empty()) held_at = (double) (d.t_dtw >= 0 ? d.t_dtw : d.t0);
+        held += whisper_full_get_token_text(g_ctx, i, t);
+        if (complete(held)) {
+            g_pieces.push_back(held);
+            g_piece_at.push_back(held_at);
+            held.clear();
+        }
+    }
+    if (!held.empty()) {
+        g_pieces.push_back(held);
+        g_piece_at.push_back(held_at);
+    }
+    return (int) g_pieces.size();
+}
+
+EMSCRIPTEN_KEEPALIVE const char * vw_piece_text(int k) { return g_pieces[k].c_str(); }
+EMSCRIPTEN_KEEPALIVE double vw_piece_at(int k) { return g_piece_at[k]; }
 
 EMSCRIPTEN_KEEPALIVE void vw_print_timings(void) { if (g_ctx) whisper_print_timings(g_ctx); }
 

@@ -5,7 +5,7 @@
 //! call id it was started for and does nothing if the call it finds is another.
 
 use super::platform::{self, AudioStart, AwakeLevel, CallAudio};
-use super::share::ShareInput;
+use super::share::{ShareInput, ShareSource};
 use super::video::{Hooks, Prefs, VideoSnapshot, VideoTrack};
 use super::wire::{read_control, write_control, Control, Tracks, VideoCodec, VideoKind, CALL_ALPN};
 use crate::event_ext::FinalizeUnsignedWithId;
@@ -146,6 +146,7 @@ struct Call {
     shown: (String, Option<String>),
     /// The shared screen's sound from the webview, for the engine's share thread.
     share: Arc<ShareInput>,
+    share_source: ShareSource,
     share_audio_mine: bool,
     share_audio_peer: bool,
     share_volume: f32,
@@ -233,6 +234,19 @@ fn pick_codec(peer_decodes: &[String]) -> Option<VideoCodec> {
         .find(|c| mine.iter().any(|m| m == c.name()) && peer_decodes.iter().any(|p| p == c.name()))
 }
 
+/// The codec to send with, or why there is none: a peer that names only codecs we can't encode
+/// takes video, just not ours. Every v0.6 client takes H.264.
+fn codec_for(peer_decodes: &[String]) -> Result<VideoCodec, String> {
+    pick_codec(peer_decodes).ok_or_else(|| {
+        if peer_decodes.is_empty() { "They cannot receive video" } else { "Their Vector can't play your video. A newer version can." }.into()
+    })
+}
+
+/// Whether the peer can see a picture of ours, before anyone is asked for one.
+pub fn can_send_video() -> Result<(), String> {
+    with_call(|c| codec_for(&c.peer_decodes).map(drop)).unwrap_or(Err("No call".into()))
+}
+
 fn parse_decodes(tag: Option<&str>) -> Vec<String> {
     tag.unwrap_or("")
         .split(',')
@@ -264,6 +278,16 @@ fn first_offer(call_id: &str, now: u64) -> bool {
 fn with_call<R>(f: impl FnOnce(&mut Call) -> R) -> Option<R> {
     let mut guard = slot().lock().unwrap_or_else(|e| e.into_inner());
     guard.as_mut().map(f)
+}
+
+/// The live call's (mic, peer) levels as they stand: for meters a client draws every frame,
+/// between the ten-a-second events.
+pub fn levels_now() -> Option<(f32, f32)> {
+    with_call(|c| c.media.as_ref().map(|m| {
+        let s = m.stats();
+        (s.mic_level(), s.peer_level())
+    }))
+    .flatten()
 }
 
 fn with_call_id<R>(id: &str, f: impl FnOnce(&mut Call) -> R) -> Option<R> {
@@ -480,6 +504,7 @@ pub async fn start(peer: String, video: bool) -> Result<CallState, String> {
             call_audio: None,
             shown,
             share: Arc::new(ShareInput::new()),
+            share_source: ShareSource::System,
             share_audio_mine: false,
             share_audio_peer: false,
             share_volume: 1.0,
@@ -695,7 +720,7 @@ pub async fn set_video(kind: VideoKind, on: bool) -> Result<(), String> {
         let Some(track) = c.video.as_ref() else { return Err("No video track".to_string()) };
         let tracks = c.video_mine.with(kind, on);
         if tracks.any() {
-            let codec = pick_codec(&c.peer_decodes).ok_or("They cannot receive video")?;
+            let codec = codec_for(&c.peer_decodes)?;
             track.set_codec(codec);
         }
         track.set_sending(tracks);
@@ -728,16 +753,20 @@ async fn tell_tracks((tracks, control): (Tracks, Option<Arc<tokio::sync::Mutex<S
 /// The shared screen's sound goes with it, or stops; it cannot outlive the screen.
 /// `native` asks this platform to capture it itself, for a picker that gave none.
 pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
-    let (on, share) = with_call(|c| {
+    // One change at a time: a capture still starting (the system may be asking for
+    // permission) has to finish before an "off" can stop it.
+    static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    let _turn = TURN.lock().await;
+    let (on, share, source) = with_call(|c| {
         if c.phase != Phase::Active {
             return Err("Not in a call".to_string());
         }
-        Ok((on && c.video_mine.screen, Arc::clone(&c.share)))
+        Ok((on && c.video_mine.screen, Arc::clone(&c.share), c.share_source))
     })
     .unwrap_or(Err("No call".into()))?;
     let platform = platform::get()?;
     if on && native {
-        if let Err(e) = platform.start_share_audio(share).await {
+        if let Err(e) = platform.start_share_audio(Arc::clone(&share), source).await {
             // A declined prompt is a plain no; a standing refusal is for the panel to show.
             let denied = !platform.share_audio_permitted();
             with_call(|c| c.share_audio_denied = denied);
@@ -745,6 +774,13 @@ pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
                 emit_state(&s);
             }
             return Err(if denied { "Screen recording is off for Vector in System Settings".to_string() } else { e });
+        }
+        // The call or the screen may have ended while it started, after their own stop
+        // found nothing to stop.
+        let wanted = with_call(|c| Arc::ptr_eq(&c.share, &share) && c.video_mine.screen).unwrap_or(false);
+        if !wanted {
+            platform.stop_share_audio().await;
+            return Ok(());
         }
         with_call(|c| c.share_audio_denied = false);
     } else {
@@ -758,6 +794,11 @@ pub async fn set_share_audio(on: bool, native: bool) -> Result<(), String> {
     .ok_or("No call")?;
     tell_tracks(tracks).await;
     Ok(())
+}
+
+/// Which sound the shared screen carries. Takes effect the next time it is turned on.
+pub fn set_share_source(source: ShareSource) {
+    with_call(|c| c.share_source = source);
 }
 
 /// Listener-side volume for their screen's sound.
@@ -950,6 +991,7 @@ pub async fn on_signal(sender: &str, call_id: &str, signal: &str, node_addr: Opt
                             call_audio: None,
                             shown,
                             share: Arc::new(ShareInput::new()),
+                            share_source: ShareSource::System,
                             share_audio_mine: false,
                             share_audio_peer: false,
                             share_volume: 1.0,
@@ -1309,6 +1351,13 @@ async fn attach(id: &str, conn: Connection, send: SendStream, mut recv: RecvStre
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // The two read apart: one can be fixed by an update on their side.
+    #[test]
+    fn a_peer_who_takes_only_other_codecs_is_told_from_one_who_takes_none() {
+        assert_eq!(codec_for(&[]).unwrap_err(), "They cannot receive video");
+        assert!(codec_for(&["av1".to_string()]).unwrap_err().contains("newer version"));
+    }
 
     #[test]
     fn a_call_plays_to_the_ear_from_our_ring_and_out_loud_once_there_is_video() {

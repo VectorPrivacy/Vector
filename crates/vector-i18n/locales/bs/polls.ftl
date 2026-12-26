@@ -1,0 +1,75 @@
+### bs: machine-drafted, awaiting review by native speakers.
+
+composer-attach-poll = Anketa
+
+poll-create = Kreiraj anketu
+
+poll-question = Pitanje
+
+poll-question-placeholder = Postavi pitanje...
+
+poll-answers = Odgovori
+
+poll-answer-placeholder = Odgovor { $number }
+
+poll-add-answer = Dodaj odgovor
+
+poll-remove-answer = Ukloni odgovor { $number }
+
+poll-multiple = Dozvoli više odgovora
+
+poll-multiple-desc = Članovi mogu odabrati više od jednog
+
+poll-duration = Trajanje
+
+poll-days = { $days ->
+    [one] { $days } dan
+    [few] { $days } dana
+   *[other] { $days } dana
+}
+
+poll-no-end = Bez kraja
+
+poll-visible-note = Članovi vide ko je kako glasao.
+
+poll-post = Objavi anketu
+
+poll-posting = Objavljivanje...
+
+poll-needs-two = Anketa mora imati pitanje i najmanje dva odgovora.
+
+poll-label = Anketa
+
+poll-label-multiple = Anketa · Više odgovora
+
+poll-votes = { $count ->
+    [one] { $count } glas
+    [few] { $count } glasa
+   *[other] { $count } glasova
+}
+
+poll-vote = Glasaj
+
+poll-see-voters = Pogledaj ko je glasao
+
+poll-no-voters = Još nema glasova
+
+poll-voting = Glasanje...
+
+poll-ended = Završeno
+
+poll-ends-in = Završava za { $span }
+
+poll-select-one = Odaberi jedan odgovor
+
+poll-select-many = Odaberi jedan ili više odgovora
+
+poll-already-voted = Već imaš glas u ovoj anketi
+
+poll-closed = Ova anketa je završena
+
+poll-pick-first = Prvo odaberi odgovor
+
+poll-vote-denied = Ne možeš glasati u ovom kanalu
+
+poll-missing = Te ankete više nema ovdje

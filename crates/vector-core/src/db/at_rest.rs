@@ -69,10 +69,9 @@ pub fn disable(
     // 1. Collect encrypted event IDs (memory-efficient: just ID strings)
     let all_ids: Vec<String> = {
         let mut stmt = tx.prepare(
-            r#"SELECT id FROM events
+            r#"SELECT unpack(id) FROM events
                WHERE kind IN (?1, ?2, ?3, ?4)
-               AND length(content) >= 56
-               AND content NOT GLOB '*[^0-9a-f]*'"#,
+               AND typeof(pack(content)) = 'blob'"#,
         ).map_err(|e| format!("Failed to prepare ID query: {}", e))?;
 
         let rows = stmt.query_map(
@@ -96,7 +95,7 @@ pub fn disable(
     // 2. Decrypt each event within the transaction
     for id in &all_ids {
         let content: Option<String> = tx.query_row(
-            "SELECT content FROM events WHERE id = ?1",
+            "SELECT unpack(content) FROM events WHERE id = pack(?1)",
             rusqlite::params![id],
             |row| row.get(0),
         ).ok();
@@ -105,7 +104,7 @@ pub fn disable(
             match decrypt_with_key(&content, key) {
                 Ok(plaintext) => {
                     tx.execute(
-                        "UPDATE events SET content = ?1 WHERE id = ?2",
+                        "UPDATE events SET content = pack(?1) WHERE id = pack(?2)",
                         rusqlite::params![plaintext, id],
                     ).map_err(|e| format!("Failed to update event: {}", e))?;
                 }
@@ -171,10 +170,7 @@ pub fn disable(
 
     // The biometric wrap holds the PRE-migration derived key — drop it in the
     // SAME transaction so no crash window can leave a stale wrap behind.
-    tx.execute(
-        "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-        [],
-    ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
+    super::settings::write_wrap_in_tx(&tx, None, None)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -234,9 +230,9 @@ pub fn enable(
     // 1. Collect plaintext event IDs (memory-efficient: just ID strings)
     let all_ids: Vec<String> = {
         let mut stmt = tx.prepare(
-            r#"SELECT id FROM events
+            r#"SELECT unpack(id) FROM events
                WHERE kind IN (?1, ?2, ?3, ?4) AND content <> ''
-               AND (length(content) < 56 OR content GLOB '*[^0-9a-f]*')"#,
+               AND typeof(pack(content)) <> 'blob'"#,
         ).map_err(|e| format!("Failed to prepare ID query: {}", e))?;
 
         let rows = stmt.query_map(
@@ -259,7 +255,7 @@ pub fn enable(
     // 2. Encrypt each event within the transaction
     for id in &all_ids {
         let content: Option<String> = tx.query_row(
-            "SELECT content FROM events WHERE id = ?1",
+            "SELECT unpack(content) FROM events WHERE id = pack(?1)",
             rusqlite::params![id],
             |row| row.get(0),
         ).ok();
@@ -267,7 +263,7 @@ pub fn enable(
         if let Some(content) = content {
             let encrypted = encrypt_with_key(&content, key);
             tx.execute(
-                "UPDATE events SET content = ?1 WHERE id = ?2",
+                "UPDATE events SET content = pack(?1) WHERE id = pack(?2)",
                 rusqlite::params![encrypted, id],
             ).map_err(|e| format!("Failed to update event: {}", e))?;
         }
@@ -332,20 +328,7 @@ pub fn enable(
     // is the account's sole credential, so it must land atomically with the
     // flags that lock the store to it. Otherwise drop any stale wrap (it
     // holds a pre-migration key) in the same transaction.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, Some(security_type), biometric_wrap)?;
 
     tx.execute(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('migration_state', '')",
@@ -600,7 +583,7 @@ mod xform_tests {
              CREATE TABLE community_policies (community_id TEXT, policy_id TEXT, bytes TEXT, hash TEXT, enabled INTEGER, updated_at INTEGER);
              CREATE TABLE community_pins (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
              CREATE TABLE community_writers (community_id TEXT, channel_id TEXT, content TEXT, PRIMARY KEY (community_id, channel_id));
-             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT);
+             CREATE TABLE attachments (key TEXT, nonce TEXT, name TEXT, url TEXT, fallback_urls TEXT, img_meta TEXT, stream TEXT);
              CREATE TABLE media_store (hash TEXT PRIMARY KEY, key TEXT, nonce TEXT);
              CREATE TABLE events (preview_metadata TEXT);
              CREATE TABLE nip17_wrap_keys (rumor_json TEXT);
@@ -608,7 +591,11 @@ mod xform_tests {
              CREATE TABLE community_held_wraps (wrap_id TEXT PRIMARY KEY, wrap TEXT);
              CREATE TABLE community_control_wraps (wrap_id BLOB PRIMARY KEY, wrap BLOB);
              CREATE TABLE community_audit_local (id TEXT PRIMARY KEY, entry TEXT);
-             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);",
+             CREATE TABLE dm_held_wallpapers (chat_id TEXT, payload TEXT);
+             CREATE TABLE xdc_updates (body TEXT);
+             CREATE TABLE xdc_instances (summary TEXT, document TEXT);
+             CREATE TABLE threads (title TEXT);
+             CREATE TABLE thread_states (title TEXT);",
         ).unwrap();
     }
 
@@ -913,9 +900,11 @@ mod xform_tests {
 /// table. Enable depends on this list alone (plaintext carries nothing to find it by); rekey and
 /// disable are also backed by `sweep_residue_in_tx`, which catches a column missing here by its tag.
 const SWEEP: &[(&str, &[&str])] = &[
-    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta"]),
+    ("attachments", &["key", "nonce", "name", "url", "fallback_urls", "img_meta", "stream"]),
     ("media_store", &["key", "nonce"]),
     ("events", &["preview_metadata"]),
+    ("threads", &["title"]),
+    ("thread_states", &["title"]),
     ("nip17_wrap_keys", &["rumor_json"]),
     ("communities", &[
         "server_root_key", "name", "relays", "description", "icon", "banner", "banlist",
@@ -942,6 +931,8 @@ const SWEEP: &[(&str, &[&str])] = &[
     ("community_control_wraps", &["wrap"]),
     ("community_audit_local", &["entry"]),
     ("dm_held_wallpapers", &["payload"]),
+    ("xdc_updates", &["body"]),
+    ("xdc_instances", &["summary", "document"]),
 ];
 
 fn sweep_columns_in_tx(
@@ -978,13 +969,19 @@ fn xform_columns_in_tx(
         crate::log_warn!("[Encryption] {table} is missing from this database; nothing to sweep there");
         return Ok(());
     }
+    // Packed text is swept as the text it stands for, and packed again as it is written.
+    let packed: Vec<bool> = cols.iter().map(|c| super::pack::is_packed(table, c)).collect();
     let rows: Vec<(i64, Vec<Value>)> = {
         let mut stmt = tx
             .prepare(&format!("SELECT rowid, {} FROM {table}", cols.join(", ")))
             .map_err(|e| format!("prepare {table}: {e}"))?;
         let mapped = stmt
             .query_map([], |r| {
-                let vals = (1..=cols.len()).map(|i| r.get::<_, Value>(i)).collect::<Result<Vec<_>, _>>()?;
+                let vals = packed
+                    .iter()
+                    .enumerate()
+                    .map(|(i, packed)| r.get::<_, Value>(i + 1).map(|v| if *packed { super::pack::unpack_value(v) } else { v }))
+                    .collect::<Result<Vec<_>, _>>()?;
                 Ok((r.get::<_, i64>(0)?, vals))
             })
             .map_err(|e| format!("query {table}: {e}"))?;
@@ -1005,6 +1002,11 @@ fn xform_columns_in_tx(
         }
         if out == vals {
             continue;
+        }
+        for (v, packed) in out.iter_mut().zip(&packed) {
+            if *packed {
+                *v = super::pack::pack_value(std::mem::replace(v, Value::Null));
+            }
         }
         out.push(Value::Integer(rowid));
         update
@@ -1076,7 +1078,7 @@ pub(crate) fn sweep_residue_in_tx(
             let col = &quoted[i];
             let moved = tx
                 .query_row(&format!("SELECT {col} FROM {} WHERE rowid = ?1", quote(&table)), [id], |r| {
-                    Ok(move_cell(r.get_ref(0)?, from, to))
+                    Ok(move_cell(r.get_ref(0)?, super::pack::is_packed(&table, &cols[i]), from, to))
                 })
                 .map_err(|e| format!("residue: reread {table}.{}: {e}", cols[i]))?
                 .map_err(|e| format!("residue: {table}.{}: {e}", cols[i]))?;
@@ -1104,7 +1106,7 @@ fn seal_plain_messages_in_tx(tx: &rusqlite::Transaction, key: &[u8; 32]) -> Resu
     let mut scratch = Vec::new();
     let sealed: Vec<(i64, String)> = {
         let mut stmt = tx
-            .prepare("SELECT rowid, content FROM events WHERE kind IN (?1, ?2, ?3, ?4) AND content <> ''")
+            .prepare("SELECT rowid, unpack(content) FROM events WHERE kind IN (?1, ?2, ?3, ?4) AND content <> ''")
             .map_err(|e| format!("plain messages: {e}"))?;
         let mut rows = stmt
             .query(rusqlite::params![
@@ -1127,7 +1129,7 @@ fn seal_plain_messages_in_tx(tx: &rusqlite::Transaction, key: &[u8; 32]) -> Resu
         out
     };
     for (rowid, content) in &sealed {
-        tx.execute("UPDATE events SET content = ?1 WHERE rowid = ?2", rusqlite::params![content, rowid])
+        tx.execute("UPDATE events SET content = pack(?1) WHERE rowid = ?2", rusqlite::params![content, rowid])
             .map_err(|e| format!("seal message: {e}"))?;
     }
     Ok(sealed.len())
@@ -1158,10 +1160,11 @@ fn opens_under(
     opened
 }
 
-/// A cell under `from`, re-sealed under `to` or opened to plaintext in its own storage class.
-/// None when the cell is not ciphertext under `from`.
+/// A cell under `from`, re-sealed under `to` or opened to plaintext in its own storage class
+/// (`packed`: text, whichever class holds it). None when the cell is not ciphertext under `from`.
 fn move_cell(
     cell: rusqlite::types::ValueRef<'_>,
+    packed: bool,
     from: &[u8; 32],
     to: Option<&[u8; 32]>,
 ) -> Result<Option<rusqlite::types::Value>, String> {
@@ -1188,6 +1191,9 @@ fn move_cell(
             let Ok(mut plain) = crate::crypto::decrypt_blob_with_key(bytes, from) else { return Ok(None) };
             let moved = match to {
                 Some(k) => crate::crypto::encrypt_blob_with_key(&plain, k).map(Value::Blob),
+                None if packed => String::from_utf8(plain.clone())
+                    .map(|text| super::pack::pack_value(Value::Text(text)))
+                    .map_err(|_| "opens to bytes that are not text".to_string()),
                 None => Ok(Value::Blob(plain.clone())),
             };
             plain.zeroize();
@@ -1233,6 +1239,7 @@ pub fn backfill_at_rest() -> Result<(), String> {
     {
         return Ok(());
     }
+    let _upgrading = super::upgrade::begin();
     let _change = crate::crypto::gate::key_change()?;
     let sealed = crate::state::ENCRYPTION_KEY.with_key(|key| -> Result<(), String> {
         let conn = crate::db::get_write_connection_guard_static()?;
@@ -1558,20 +1565,7 @@ fn rekey_tx(
 
     // The wrap always moves with the key it protects, inside this transaction, so a crash can
     // never leave a wrap that holds a key the store no longer uses.
-    match wrap {
-        Wrap::Set(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        Wrap::Drop => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    super::settings::write_wrap_in_tx(&tx, security_type, match wrap { Wrap::Set(w) => Some(w), Wrap::Drop => None })?;
     if wipe {
         // The free pages still hold the old ciphertext; the post-sync maintenance pass
         // vacuums once this mark is gone.
@@ -1776,7 +1770,8 @@ pub fn open_identity_secrets(
 /// with no maintenance pass of their own; slow on a large store.
 pub fn vacuum_now() -> Result<(), String> {
     let conn = crate::db::get_write_connection_guard_static()?;
-    conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").map_err(|e| format!("vacuum: {e}"))
+    let _upgrading = super::upgrade::begin();
+    super::compact::vacuum(&conn)
 }
 
 /// Everything [`rekey`] moves by list: message content, the sealed settings, PIVX keys and
@@ -1790,10 +1785,9 @@ pub(crate) fn rekey_listed_in_tx(
     // 1. Collect all encrypted event IDs (memory-efficient: just ID strings)
     let all_ids: Vec<String> = {
         let mut stmt = tx.prepare(
-            r#"SELECT id FROM events
+            r#"SELECT unpack(id) FROM events
                WHERE kind IN (?1, ?2, ?3, ?4)
-               AND length(content) >= 56
-               AND content NOT GLOB '*[^0-9a-f]*'"#,
+               AND typeof(pack(content)) = 'blob'"#,
         ).map_err(|e| format!("Failed to prepare ID query: {}", e))?;
 
         let rows = stmt.query_map(
@@ -1816,7 +1810,7 @@ pub(crate) fn rekey_listed_in_tx(
     // 2. Re-key each event (one at a time, memory-efficient)
     for id in &all_ids {
         let content: Option<String> = tx.query_row(
-            "SELECT content FROM events WHERE id = ?1",
+            "SELECT unpack(content) FROM events WHERE id = pack(?1)",
             rusqlite::params![id],
             |row| row.get(0),
         ).ok();
@@ -1826,7 +1820,7 @@ pub(crate) fn rekey_listed_in_tx(
                 Ok(plaintext) => {
                     let re_encrypted = encrypt_with_key(&plaintext, new_key);
                     tx.execute(
-                        "UPDATE events SET content = ?1 WHERE id = ?2",
+                        "UPDATE events SET content = pack(?1) WHERE id = pack(?2)",
                         rusqlite::params![re_encrypted, id],
                     ).map_err(|e| format!("Failed to update event: {}", e))?;
                 }
@@ -1907,8 +1901,8 @@ fn prove_key_in_tx(tx: &rusqlite::Transaction, key: &[u8; 32], require_anchor: b
         };
     }
     let samples = [
-        "SELECT content FROM events WHERE kind IN (?1, ?2, ?3, ?4) AND length(content) >= 56
-           AND content NOT GLOB '*[^0-9a-f]*' ORDER BY created_at DESC LIMIT 256",
+        "SELECT content FROM events WHERE kind IN (?1, ?2, ?3, ?4) AND typeof(pack(content)) = 'blob'
+           ORDER BY created_at DESC LIMIT 256",
         "SELECT server_root_key FROM communities WHERE length(server_root_key) > 32 LIMIT 256",
         "SELECT channel_key FROM community_channels WHERE length(channel_key) > 32 LIMIT 256",
         "SELECT key FROM community_epoch_keys WHERE length(key) > 32 LIMIT 256",

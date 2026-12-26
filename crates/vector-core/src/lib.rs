@@ -1,9 +1,9 @@
 //! Vector Core: the single source of truth for all Vector clients, SDKs and interfaces.
 //!
-//! This crate contains ALL of Vector's business logic, fully decoupled from Tauri.
+//! This crate contains ALL of Vector's business logic, fully decoupled from any UI.
 //! It is used by:
-//! - **src-tauri**: the desktop and mobile app (a thin command shell)
-//! - **Vector Web**: the same frontend in a browser, over this crate compiled to wasm32
+//! - **vector-app**: the desktop, Android and web client (GPUI)
+//! - **Vector Web**: the same client in a browser, over this crate compiled to wasm32
 //! - **vector_sdk**: bots and clients, with **vector-media** for voice without devices
 //! - **vector-cli**, **concord-cli** and the **vector-agent** MCP server
 //!
@@ -20,8 +20,8 @@
 //! │  VectorCore (high-level API)                 │
 //! └─────────────────────────────────────────────┘
 //!        ▲              ▲              ▲
-//!   src-tauri       vector-cli     Vector SDK
-//! (AppHandle)      (terminal)     (callbacks)
+//!   vector-app      vector-cli     Vector SDK
+//!    (GPUI)        (terminal)     (callbacks)
 //! ```
 
 // === Logging (must be first — #[macro_export] macros used by all modules) ===
@@ -56,7 +56,6 @@ pub mod compact;
 pub mod state;
 
 // === Debug Stats ===
-#[cfg(any(debug_assertions, feature = "bench"))]
 pub mod stats;
 
 // === Crypto ===
@@ -104,7 +103,9 @@ pub mod emoji_packs;
 pub mod text_color;
 pub mod text_time;
 pub mod text_spans;
+pub mod polls;
 pub mod secrets;
+pub mod device_key;
 pub mod emoji_usage;
 pub mod nostr_embed;
 pub mod video_poster;
@@ -114,9 +115,17 @@ pub mod deep_link;
 pub mod golink;
 pub mod badges;
 pub mod history_gaps;
+pub mod boot_probe;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod resume;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod diskspace;
+pub mod streamable;
 pub mod bot_interface;
+pub mod components;
 pub mod webxdc;
 pub mod webxdc_permissions;
+pub mod xdc_state;
 #[cfg(feature = "xdc")]
 pub mod xdc;
 #[cfg(feature = "tor")]
@@ -125,7 +134,6 @@ pub mod tor;
 pub mod i2p;
 pub mod transport;
 pub mod svg;
-#[cfg(not(target_arch = "wasm32"))]
 pub mod vcache;
 
 /// NIP-42 authenticator.
@@ -434,20 +442,28 @@ pub mod rumor;
 
 // === Messaging ===
 pub mod sending;
+pub mod wrap_outbox;
 
 // === Per-DM Wallpapers ===
 pub mod pinned_chats;
 pub mod rail_layout;
 pub mod start_menu;
+pub mod read_sync;
+pub mod gif_favs;
 pub mod synced_prefs;
+pub mod presence;
 pub mod notify;
 pub mod push;
 pub mod wallpaper;
+
+pub mod dm_shared;
 pub mod requests;
 
 // === Message Deletion (NIP-09 against retained gift-wraps) ===
 pub mod deletion;
+pub mod search;
 pub mod early;
+pub mod dm_pins;
 pub mod self_destruct;
 pub mod transfer;
 
@@ -517,6 +533,24 @@ pub use event_handler::{InboundEventHandler, LiveOnly, NoOpEventHandler, Prepare
 use std::path::PathBuf;
 use std::sync::Arc;
 
+/// Stores a sent DM that carries components: a press on it is checked against the stored
+/// message, after a restart too.
+struct KeepComponents;
+
+impl SendCallback for KeepComponents {
+    fn on_persist(&self, chat_id: &str, msg: &Message) {
+        if msg.components.is_none() {
+            return;
+        }
+        let (chat_id, msg) = (chat_id.to_string(), msg.clone());
+        db::spawn_bound(async move {
+            if let Err(e) = db::events::save_message(&chat_id, &msg).await {
+                crate::log_warn!("[components] sent message not stored: {e}");
+            }
+        });
+    }
+}
+
 // ============================================================================
 // VectorCore — High-level API
 // ============================================================================
@@ -573,15 +607,48 @@ pub struct PostOptions {
     /// A picture sent as a file is fitted to 2560px and re-encoded first, which also strips its
     /// metadata (camera, GPS). Off sends the file's bytes as they are.
     pub compress: bool,
+    /// Embeds and components, Discord's shapes and limits, checked when the post goes out.
+    pub ui: crate::components::Components,
 }
 
 impl Default for PostOptions {
     fn default() -> Self {
-        PostOptions { reply_to: None, expires_in_secs: None, bot: None, caption: None, compress: true }
+        PostOptions { reply_to: None, expires_in_secs: None, bot: None, caption: None, compress: true, ui: Default::default() }
     }
 }
 
 impl PostOptions {
+    pub fn embed(mut self, embed: crate::components::Embed) -> Self {
+        self.ui.embeds.push(embed);
+        self
+    }
+
+    /// A row of buttons, or one select.
+    pub fn row(mut self, components: impl IntoIterator<Item = crate::components::Component>) -> Self {
+        self.ui.components.push(crate::components::Component::ActionRow { id: 0, components: components.into_iter().collect() });
+        self
+    }
+
+    /// A top-level component; with any, the post is a Components V2 layout and takes no embeds.
+    pub fn component(mut self, component: crate::components::Component) -> Self {
+        self.ui.v2 = true;
+        self.ui.components.push(component);
+        self
+    }
+
+    pub fn ui(mut self, ui: crate::components::Components) -> Self {
+        self.ui = ui;
+        self
+    }
+
+    /// The tree as it travels, `None` when there is none.
+    pub fn wire(&self) -> std::result::Result<Option<crate::components::Wire>, VectorError> {
+        if self.ui.is_empty() {
+            return Ok(None);
+        }
+        crate::components::Wire::encode(&self.ui).map(Some).map_err(VectorError::Other)
+    }
+
     pub fn compress(mut self, on: bool) -> Self {
         self.compress = on;
         self
@@ -904,6 +971,18 @@ impl VectorCore {
             .map_err(VectorError::Other)
     }
 
+    /// Send a text DM as [`PostOptions`] shapes it: a reply, embeds and components. A DM has no
+    /// per-message expiry, and a bot address means nothing in a 1:1 chat.
+    pub async fn post_dm(&self, to_npub: &str, content: &str, opts: &PostOptions) -> Result<sending::SendResult> {
+        if opts.expires_in_secs.is_some() {
+            return Err(VectorError::Other("DMs have no per-message expiry".into()));
+        }
+        let config = SendConfig { self_send: false, components: opts.wire()?, ..SendConfig::headless() };
+        let reply = opts.reply_to.as_deref().filter(|r| !r.is_empty());
+        sending::send_dm(to_npub, content, reply, &config, Arc::new(KeepComponents)).await
+            .map_err(VectorError::Other)
+    }
+
     /// Send a DM as a threaded reply to `replied_to` (an existing message's event id).
     pub async fn send_dm_reply(&self, to_npub: &str, replied_to: &str, content: &str) -> Result<sending::SendResult> {
         let config = SendConfig { self_send: false, ..SendConfig::headless() };
@@ -965,7 +1044,7 @@ impl VectorCore {
         // Bounded by progress, not by a deadline: any rate finishes, a stall fails over.
         let client = crate::net::build_http_client_with_options(
             None,
-            Some(crate::net::transfer_stall()),
+            Some(crate::net::download_stall()),
             true,
         )
         .map_err(DownloadError::Unreachable)?;
@@ -973,6 +1052,8 @@ impl VectorCore {
         // Waits for the network to come back after a switch; bounded so a flapping network can't
         // hold the download forever.
         let mut network_waits = 0u8;
+        // Attempts spent on the current source.
+        let mut retries = 0u8;
         // Whether every source answered: only then is a failure the message's own.
         let mut all_answered = true;
         let mut candidates: Vec<String> = vec![attachment.url.clone()];
@@ -995,6 +1076,7 @@ impl VectorCore {
             macro_rules! next_source {
                 () => {{
                     log_net_fail!("[Download] source failed ({}): {}", url, last_err);
+                    retries = 0;
                     if i == candidates.len() && !hash_swap_tried {
                         hash_swap_tried = true;
                         let servers = crate::blossom_servers::author_swap_servers(author_npub, false).await;
@@ -1009,6 +1091,18 @@ impl VectorCore {
             if let Err(e) = crate::net::validate_url_not_private(&url) {
                 last_err = e.to_string();
                 next_source!();
+            }
+            // A retry rides HTTP/1.1, whose pool can't hold the connection that just failed.
+            macro_rules! retry {
+                ($why:expr) => {{
+                    if retries < crate::net::DOWNLOAD_RETRIES {
+                        retries += 1;
+                        log_net_fail!("[Download] retry {} ({}): {}", retries, url, $why);
+                        crate::net::retry_pause(retries).await;
+                        i -= 1;
+                        continue 'sources;
+                    }
+                }};
             }
             macro_rules! network_changed {
                 ($e:expr) => {{
@@ -1025,16 +1119,29 @@ impl VectorCore {
                     }
                 }};
             }
-            let resp = match crate::net::proxied_request(&client, reqwest::Method::GET, &url).await.send().await {
+            let fresh;
+            let attempt = if retries == 0 {
+                &client
+            } else {
+                fresh = client.http1_only();
+                &fresh
+            };
+            let resp = match crate::net::proxied_request(attempt, reqwest::Method::GET, &url).await.send().await {
                 Ok(r) => r,
                 Err(e) => {
                     network_changed!(e);
-                    last_err = format!("download: {e}");
+                    if e.is_flaky() {
+                        retry!(e.detail());
+                    }
+                    last_err = format!("download: {}", e.detail());
                     all_answered = false;
                     next_source!();
                 }
             };
             if !resp.status().is_success() {
+                if crate::net::retryable_status(resp.status().as_u16()) {
+                    retry!(resp.status());
+                }
                 last_err = format!("download failed: HTTP {}", resp.status());
                 all_answered = false;
                 next_source!();
@@ -1057,7 +1164,7 @@ impl VectorCore {
                 }
                 // A browser's fetch has no read timeout: a body that goes silent fails over here instead.
                 #[cfg(target_arch = "wasm32")]
-                let next = match crate::rt::time::timeout(crate::transport::budget(crate::transport::Op::HttpRead, crate::net::transfer_stall()), stream.next()).await {
+                let next = match crate::rt::time::timeout(crate::transport::budget(crate::transport::Op::HttpRead, crate::net::download_stall()), stream.next()).await {
                     Ok(next) => next,
                     Err(_) => {
                         last_err = "read body: stalled".to_string();
@@ -1072,7 +1179,10 @@ impl VectorCore {
                     Ok(c) => c,
                     Err(e) => {
                         network_changed!(e);
-                        last_err = format!("read body: {e}");
+                        if e.is_flaky() {
+                            retry!(e.detail());
+                        }
+                        last_err = format!("read body: {}", e.detail());
                         all_answered = false;
                         next_source!();
                     }
@@ -1423,6 +1533,16 @@ impl VectorCore {
     /// echo. Returns the edit event id. Persistence is best-effort and only
     /// happens when the chat already exists locally.
     pub async fn edit_dm(&self, to_npub: &str, message_id: &str, new_content: &str) -> Result<String> {
+        self.edit_dm_as(to_npub, message_id, new_content, None).await
+    }
+
+    /// Replace a bot message's text and components in place: no edit mark, newest kept only.
+    /// `None` clears its components. Returns the update's event id.
+    pub async fn update_dm(&self, to_npub: &str, message_id: &str, new_content: &str, components: Option<&crate::components::Wire>) -> Result<String> {
+        self.edit_dm_as(to_npub, message_id, new_content, Some(components)).await
+    }
+
+    async fn edit_dm_as(&self, to_npub: &str, message_id: &str, new_content: &str, update: Option<Option<&crate::components::Wire>>) -> Result<String> {
         crate::db::scoped(async move {
             use nostr_sdk::prelude::*;
 
@@ -1447,7 +1567,8 @@ impl VectorCore {
             let mut builder = EventBuilder::new(
                 Kind::from_u16(stored_event::event_kind::MESSAGE_EDIT),
                 new_content,
-            ).tag(Tag::event(reference_event));
+            ).tag(Tag::event(reference_event))
+            .tag(Tag::public_key(receiver_pubkey));
             for et in &emoji_tags {
                 builder = builder.tag(Tag::custom(
                     "emoji",
@@ -1455,36 +1576,68 @@ impl VectorCore {
                 ));
             }
             builder = builder.tags(crate::text_spans::to_nostr_tags(&text_spans));
+            // An update is dated to the millisecond: two clicks in one second must still order.
+            let now_ms = crate::clock::now_ms();
+            if let Some(components) = update {
+                builder = builder
+                    .tag(components.map_or_else(crate::components::Wire::clear_tag, |w| w.nostr_tag()))
+                    .tag(Tag::custom("ms", [(now_ms % 1000).to_string()]))
+                    .custom_created_at(Timestamp::from_secs(now_ms / 1000));
+            }
             let rumor = builder.tags(expiry_tags.clone()).finalize_unsigned_with_id(my_public_key);
             let edit_id = rumor.id.ok_or(VectorError::Other("Failed to get edit rumor ID".into()))?.to_hex();
-            let edit_ts_ms = rumor.created_at.as_secs() * 1000;
+            let edit_ts_ms = if update.is_some() { now_ms } else { rumor.created_at.as_secs() * 1000 };
 
             // Optimistic local echo + best-effort persistence.
             let msg_for_emit = {
                 let mut st = state::STATE.lock().await;
                 st.update_message_in_chat_with(to_npub, message_id, |msg, i| {
-                    msg.apply_edit(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), i);
+                    match update {
+                        Some(components) => {
+                            msg.apply_update(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), components.cloned(), i);
+                        }
+                        None => msg.apply_edit(new_content.to_string(), edit_ts_ms, emoji_tags.clone(), text_spans.clone(), i),
+                    }
                     msg.set_preview_metadata(None);
                 })
             };
             if let Some(mut msg) = msg_for_emit {
                 traits::emit_message_update(to_npub, message_id, &mut msg).await;
                 if let Ok(db_chat_id) = db::id_cache::get_chat_id_by_identifier(to_npub) {
-                    let _ = db::events::save_edit_event(
-                        &edit_id, message_id, new_content, &emoji_tags, &text_spans, db_chat_id, None, &my_npub,
-                    ).await;
+                    match update {
+                        Some(_) => {
+                            let event = crate::stored_event::StoredEventBuilder::new()
+                                .id(edit_id.clone())
+                                .kind(crate::stored_event::event_kind::COMPONENT_UPDATE)
+                                .chat_id(db_chat_id)
+                                .content(new_content.to_string())
+                                .tags(rumor.tags.iter().map(|t| t.as_slice().to_vec()).collect())
+                                .reference_id(Some(message_id.to_string()))
+                                .created_at(edit_ts_ms / 1000)
+                                .mine(true)
+                                .npub(Some(my_npub.clone()))
+                                .build();
+                            let _ = db::events::save_component_update(&event).await;
+                        }
+                        None => {
+                            let _ = db::events::save_edit_event(
+                                &edit_id, message_id, new_content, &emoji_tags, &text_spans, db_chat_id, None, &my_npub,
+                            ).await;
+                        }
+                    }
                 }
             }
 
             inbox_relays::send_gift_wrap(&client, &receiver_pubkey, rumor.clone(), expiry_tags.clone())
                 .await.map_err(VectorError::Other)?;
 
+            // Our other devices read our 10050 inbox, which the pool's write relays may not cover.
             let self_wrap_client = client.clone();
             let self_wrap_session = crate::db::current_session();
             db::spawn_bound(async move {
                 if !self_wrap_session.is_live() { return; }
-                if let Ok(wrap) = signer::gift_wrap(&my_public_key, rumor, expiry_tags).await {
-                    let _ = crate::transport_aware(self_wrap_client.send_event(&wrap)).await;
+                if let Err(e) = inbox_relays::send_gift_wrap(&self_wrap_client, &my_public_key, rumor, expiry_tags).await {
+                    crate::log_warn!("[Edit] self copy not sent: {}", e);
                 }
             });
 
@@ -1860,7 +2013,7 @@ impl VectorCore {
             .layout()
             .0
             .into_iter()
-            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name }))
+            .map(|k| serde_json::json!({ "category_id": crate::simd::hex::bytes_to_hex_32(&k.id), "name": k.name, "timer": k.own_timer().filter(|s| *s > 0) }))
             .collect()
     }
 
@@ -1925,9 +2078,7 @@ pub(crate) async fn register_v2_chats_inner(community: &crate::community::v2::co
                 slims
             };
             // Persist the rows so a fresh boot reloads each channel's name/metadata
-            for slim in &slims {
-                let _ = crate::db::chats::save_slim_chat(slim);
-            }
+            let _ = crate::db::chats::save_slim_chats(&slims);
     })
     .await
 }
@@ -2623,7 +2774,12 @@ impl VectorCore {
         let transport = LiveTransport::with_timeout(timeout);
         // The NIP-C7 q tag's author slot is a SHOULD — best-effort from the
         // held message, empty (= unknown) when the parent isn't in memory.
-        let reply = match opts.reply_to.as_deref().filter(|r| !r.is_empty()) {
+        // Answering a message inside a thread stays in that thread.
+        let in_thread = match opts.reply_to.as_deref().filter(|r| !r.is_empty()) {
+            Some(parent_id) => crate::db::threads::thread_author(parent_id).map(|(_, root)| root).filter(|root| root != parent_id),
+            None => None,
+        };
+        let reply = match opts.reply_to.as_deref().filter(|r| !r.is_empty() && in_thread.is_none()) {
             Some(parent_id) => {
                 let author_hex = {
                     let st = state::STATE.lock().await;
@@ -2652,6 +2808,15 @@ impl VectorCore {
         if let Some(secs) = opts.expires_in_secs.filter(|s| *s > 0) {
             let at = crate::clock::now_secs().saturating_add(secs);
             extra_tags.push(nostr_sdk::prelude::Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(at)));
+        }
+        if let Some(wire) = opts.wire()? {
+            extra_tags.push(wire.nostr_tag());
+        }
+        if let Some(root) = in_thread {
+            let at_ms = crate::clock::now_ms();
+            return crate::community::v2::service::try_send_comment_at(&transport, &community, &ch, &root, opts.reply_to.as_deref(), content, &emoji_pairs, extra_tags, at_ms)
+                .await
+                .map_err(|e| VectorError::Other(e.error));
         }
         crate::community::v2::service::send_chat_message(&transport, &community, &ch, content, reply_ref, &emoji_pairs, extra_tags)
             .await
@@ -2839,12 +3004,23 @@ impl VectorCore {
 
     /// Edit one of your own Community messages.
     pub async fn edit_community_message(&self, channel_id: &str, message_id: &str, new_content: &str) -> Result<()> {
+        self.edit_community_as(channel_id, message_id, new_content, None).await
+    }
+
+    /// Replace a bot message's text and components in place: no edit mark, newest kept only.
+    /// `None` clears its components.
+    pub async fn update_community_message(&self, channel_id: &str, message_id: &str, new_content: &str, components: Option<&crate::components::Wire>) -> Result<()> {
+        let tag = components.map_or_else(crate::components::Wire::clear_tag, |w| w.nostr_tag());
+        self.edit_community_as(channel_id, message_id, new_content, Some(tag)).await
+    }
+
+    async fn edit_community_as(&self, channel_id: &str, message_id: &str, new_content: &str, update: Option<nostr_sdk::prelude::Tag>) -> Result<()> {
         let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
         // An edit names a Role in text only: it pings nobody anew.
         let (named, _) = crate::community::mentions::resolve_in(&crate::simd::hex::bytes_to_hex_32(&id.0), new_content);
         let (plain, text_spans) = crate::text_spans::extract_own(&named);
         let new_content = plain.as_str();
-        let span_tags: Vec<nostr_sdk::prelude::Tag> = crate::text_spans::to_nostr_tags(&text_spans).collect();
+        let span_tags: Vec<nostr_sdk::prelude::Tag> = crate::text_spans::to_nostr_tags(&text_spans).chain(update).collect();
         let emoji_tags = emoji_packs::resolve_outbound_emoji_tags(new_content);
         let community = crate::db::community::load_community_v2(&id)
             .map_err(VectorError::Other)?
@@ -2933,6 +3109,9 @@ impl VectorCore {
         use crate::community::transport::LiveTransport;
         let transport = LiveTransport::with_timeout(std::time::Duration::from_secs(12));
 
+        if crate::db::events::system_line_chat(message_id).ok().flatten().as_deref() == Some(channel_id) {
+            return self.hide_community_system_line(channel_id, message_id).await;
+        }
         // You can only moderate a message you can see: the author resolves from
         // STATE, then the store for a row that has paged out of the window.
         let author_npub = {
@@ -2973,6 +3152,26 @@ impl VectorCore {
         Ok(())
     }
 
+    /// Hide a derived system line (joins, pins, timers) for everyone in its channel.
+    async fn hide_community_system_line(&self, channel_id: &str, line_id: &str) -> Result<()> {
+        use crate::community::transport::LiveTransport;
+        let transport = LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+        let id = self
+            .v2_community_for_channel(channel_id)?
+            .ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        let community = crate::db::community::load_community_v2(&id)
+            .map_err(VectorError::Other)?
+            .ok_or_else(|| VectorError::Other("v2 community not found".into()))?;
+        let ch = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        crate::community::v2::service::moderation_hide_system(&transport, &community, &ch, line_id)
+            .await
+            .map_err(VectorError::Other)?;
+        state::note_message_deleted(line_id);
+        let _ = crate::db::events::add_message_tombstone(line_id);
+        traits::emit_event_json("message_removed", serde_json::json!({ "id": line_id, "chat_id": channel_id, "reason": "hidden" }));
+        Ok(())
+    }
+
     /// Catch a Community channel up from relays: the consensus catch-up (rekeys + control refold)
     /// plus a chat backfill. Returns `(new_message_count, warnings)`; `warnings` are NON-FATAL
     /// errors hit during the sync — surfaced rather than swallowed so a headless caller is never
@@ -3004,6 +3203,24 @@ impl VectorCore {
         Ok((count, warnings))
     }
 
+    /// The newest page of a channel alone, ingested as soon as it lands: what a reader opening it
+    /// waits on, ahead of the deeper catch-up [`sync_community_channel_page`](Self::sync_community_channel_page) does.
+    pub async fn sync_community_channel_head(&self, channel_id: &str, limit: usize) -> Result<BackfillCount> {
+        let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        let ch_id = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        let keyless = crate::db::community::load_community_v2(&id)
+            .map_err(VectorError::Other)?
+            .and_then(|c| c.channel(&ch_id).map(|ch| ch.private && ch.key.is_none()))
+            .unwrap_or(true);
+        if keyless {
+            return Ok(BackfillCount::default());
+        }
+        Ok(Self::v2_backfill_channel_counted(
+            &id, channel_id, limit, 1, None, None,
+            crate::community::transport::Evidence::Fast, 12,
+        ).await)
+    }
+
     /// Fill the hole in a channel's held history that a scroll up from `before_ms` is about to
     /// cross, with the relay pages from its top down. The count of messages that arrived; 0 when
     /// there is no hole there, or the relays can't be reached (it stays for the next scroll).
@@ -3024,6 +3241,49 @@ impl VectorCore {
             history_gaps::abandon(channel_id, before);
         }
         Ok(count.new_messages)
+    }
+
+    /// One step of a Forum's walk to its first post: posts sit under their comments, so the
+    /// newest pages a catch-up reads can hold none of them. Back-pages re-read what is held, which
+    /// restores the titles and threads a build that dropped them stored without. True once the
+    /// walk has reached the start; it resumes where it stopped.
+    pub async fn walk_forum_history(&self, channel_id: &str) -> Result<bool> {
+        let key = format!("forum_walk:{channel_id}");
+        let until = match crate::db::get_sql_setting(key.clone()).ok().flatten().and_then(|v| v.parse::<u64>().ok()) {
+            Some(0) => return Ok(true),
+            Some(at) => at,
+            None => crate::clock::now_secs() + 60,
+        };
+        let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
+        if crate::db::community::get_community_dissolved(&crate::simd::hex::bytes_to_hex_32(&id.0)).unwrap_or(false) {
+            return Ok(true);
+        }
+        let session = crate::db::current_session();
+        let my_pk = state::my_public_key().ok_or_else(|| VectorError::Other("not logged in".into()))?;
+        let community = crate::db::community::load_community_v2(&id).map_err(VectorError::Other)?.ok_or_else(|| VectorError::Other("unknown community".into()))?;
+        let ch = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
+        let transport = crate::community::transport::LiveTransport::with_timeout(std::time::Duration::from_secs(12));
+        // No floor and no held-page stop: the gap ledger vouches for messages, not their titles.
+        let (page, next, _) = crate::community::v2::service::fetch_channel_history_since_epoch(
+            &transport, &community, &ch, 50, 8, None, Some(until),
+            crate::community::transport::Evidence::Fast,
+            |_, _, _| true,
+            |_| Default::default(),
+            None,
+            &[],
+        )
+        .await
+        .map_err(VectorError::Other)?;
+        let (_, waiting) = Self::v2_ingest_chat_page_keeping(channel_id, my_pk, session.clone(), page).await;
+        if !waiting.is_empty() {
+            Self::v2_ingest_chat_page_waiting(channel_id, my_pk, session.clone(), waiting).await;
+        }
+        if !session.is_live() {
+            return Err(VectorError::Other("account changed".into()));
+        }
+        let next = next.filter(|n| *n < until);
+        let _ = crate::db::set_sql_setting(key, next.unwrap_or(0).to_string());
+        Ok(next.is_none())
     }
 
     /// [`sync_community_channel`](Self::sync_community_channel) with a back-paging
@@ -4069,6 +4329,11 @@ impl VectorCore {
                     Err(e) => warnings.push(format!("v2 control follow failed: {e}")),
                 }
             }
+            if let Ok(Some(folded)) = crate::db::community::load_community_v2(id) {
+                if let Err(e) = crate::community::v2::service::channels_to_read(&transport, &folded).await {
+                    warnings.push(format!("v2 channel key repair failed: {e}"));
+                }
+            }
             // Banned by the freshly-folded banlist: a removal just like the rotation
             // exclusion above, and it arrives FIRST (CORD-04 §6 orders the Banlist edition
             // before the Refounding), so keying removal solely off the rotation leaves a
@@ -4328,7 +4593,7 @@ impl VectorCore {
                         outcomes.push(outcome);
                         sources.push(i);
                     }
-                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
+                    None if matches!(f.event, crate::community::v2::chat::ChatEvent::Reaction { .. } | crate::community::v2::chat::ChatEvent::Edit { .. } | crate::community::v2::chat::ChatEvent::PollVote { .. } | crate::community::v2::chat::ChatEvent::Delete { .. }) => unapplied.push(i),
                     None => {}
                 }
             }
@@ -4358,7 +4623,7 @@ impl VectorCore {
                         ChatPersist::New(m)
                         | ChatPersist::Updated { message: m, .. }
                         | ChatPersist::ReactionRemoved { message: m, .. } => Some(m),
-                        ChatPersist::Removed { .. } => None,
+                        ChatPersist::Removed { .. } | ChatPersist::Quiet(_) | ChatPersist::PostState { .. } | ChatPersist::Thread(_) => None,
                     })
                     .collect();
                 let _ = crate::db::events::populate_reply_contexts(quoted).await;
@@ -4368,9 +4633,15 @@ impl VectorCore {
             // stale until the channel was opened. Raw emits (no notification ping) — a boot
             // catch-up must not fire an OS ping per message. Headless consumers register no
             // emitter, so these are a no-op there. After the persists so nothing surfaces unsaved.
+            let mut rethreaded = false;
             for outcome in &outcomes {
                 match outcome {
                     ChatPersist::New(msg) => crate::traits::emit_message_new(channel_id, msg),
+                    ChatPersist::Thread(m) if !rethreaded => {
+                        rethreaded = true;
+                        crate::community::v2::inbound::emit_post_changed(channel_id, m.thread.as_deref().unwrap_or(&m.id));
+                    }
+                    ChatPersist::Thread(_) => {}
                     ChatPersist::Updated { message, .. }
                     | ChatPersist::ReactionRemoved { message, .. } => {
                         let mut message = message.clone();
@@ -4381,6 +4652,8 @@ impl VectorCore {
                         "message_removed",
                         &serde_json::json!({ "id": target_id, "chat_id": channel_id, "reason": "deleted" }),
                     ),
+                    ChatPersist::Quiet(_) => {}
+                    ChatPersist::PostState { post, .. } => crate::community::v2::inbound::emit_post_changed(channel_id, post),
                 }
             }
             // A listener hears what it hadn't yet: a page can be the only path a message sent
@@ -4447,7 +4720,7 @@ impl VectorCore {
                 "manage_metadata": false, "manage_channels": false, "create_invite": false, "kick": false,
                 "ban": false, "manage_messages": false, "manage_roles": false, "manage_admin_role": false,
                 "pin_messages": false, "control_write": false, "moderate_members": false, "view_audit_log": false,
-                "manage_nicknames": false, "change_nickname": false,
+                "manage_nicknames": false, "change_nickname": false, "manage_threads": false,
             }));
         }
         // Actions that land as Control editions additionally need the plane's
@@ -4472,6 +4745,8 @@ impl VectorCore {
             // Nicknames ride the Guestbook too.
             "manage_nicknames": has(Permissions::MANAGE_NICKNAMES),
             "change_nickname": roster.may_name(&me, Some(&owner_hex), &me),
+            // Channel overwrites can grant it too: `forum::manages_threads` answers per Channel.
+            "manage_threads": has(Permissions::MANAGE_THREADS) || has(Permissions::MANAGE_CHANNELS),
         }))
     }
 
@@ -5018,6 +5293,12 @@ impl VectorCore {
         Self::channel_denied(community_id, channel_id, npubs, crate::community::roles::Permissions::SEND_MESSAGES)
     }
 
+    /// Of `npubs`, those who can't comment in a channel by the roster as it stands (Send
+    /// Messages in Threads): a reader collapses their Forum comments there. Empty on the legacy roster.
+    pub fn channel_comment_denied(&self, community_id: &str, channel_id: &str, npubs: &[String]) -> Result<Vec<String>> {
+        Self::channel_denied(community_id, channel_id, npubs, crate::community::roles::Permissions::SEND_IN_THREADS)
+    }
+
     /// Of `npubs`, those who can't react in a channel by the roster as it stands: a reader
     /// doesn't count their reactions there. Empty on the legacy roster.
     pub fn channel_react_denied(&self, community_id: &str, channel_id: &str, npubs: &[String]) -> Result<Vec<String>> {
@@ -5187,6 +5468,20 @@ impl VectorCore {
     pub async fn rename_category(&self, community_id: &str, category_id: &str, name: &str) -> Result<()> {
         let v2 = Self::held_v2(community_id)?;
         crate::community::v2::service::rename_category(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, name).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Category's Self-Destruct Timer in seconds; `None` or 0 turns it off.
+    pub async fn set_category_timer(&self, community_id: &str, category_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        crate::community::v2::service::set_category_timer(&Self::short_transport(), &v2, Self::id32(category_id, "category_id")?, secs).await.map_err(VectorError::Other)
+    }
+
+    /// Set a Channel's Self-Destruct Timer in seconds: `None` inherits its Category's, 0 keeps
+    /// messages forever.
+    pub async fn set_channel_timer(&self, community_id: &str, channel_id: &str, secs: Option<u64>) -> Result<()> {
+        let v2 = Self::held_v2(community_id)?;
+        let channel = crate::community::ChannelId(Self::id32(channel_id, "channel_id")?);
+        crate::community::v2::service::set_channel_timer(&Self::short_transport(), &v2, &channel, secs).await.map_err(VectorError::Other)
     }
 
     /// Delete a Category; its Channels render uncategorized.
@@ -6230,14 +6525,17 @@ impl VectorCore {
         let my_pk = state::my_public_key()
             .ok_or(VectorError::Other("Not logged in".into()))?;
 
+        // A bot also hears interactions members wrap to it.
+        let kinds: &[Kind] = if components::bot::enabled() { &[Kind::GiftWrap, Kind::Custom(components::interaction::KIND_WRAP)] } else { &[Kind::GiftWrap] };
         let filter = Filter::new()
             .pubkey(my_pk)
-            .kind(Kind::GiftWrap)
+            .kinds(kinds.iter().copied())
             .limit(0);
 
         let output = client.subscribe(filter.clone()).await
             .map_err(|e| VectorError::Nostr(e.to_string()))?;
         live_subs::keep_output(&output, vec![filter]);
+        wrap_outbox::start();
         Ok(output.value)
     }
 
@@ -6269,7 +6567,7 @@ impl VectorCore {
             if let Ok(outcome) = v2::sync_community_list(&transport, &bootstrap).await {
                 // Headless: core already dropped the rows; a GUI shell additionally clears the
                 // chat rows + STATE via `removed` (see `ListSyncOutcome`).
-                let joined = outcome.joined;
+                let joined: Vec<_> = outcome.joined.into_iter().chain(outcome.keyed).collect();
                 for c in &joined {
                     if community::v2::realtime::follow_worker_running() {
                         community::v2::realtime::enqueue_follow(c.id());
@@ -6575,6 +6873,10 @@ impl VectorCore {
         while let Some((route, event)) = live_rx.recv().await {
             match route {
                 // DMs, files, reactions
+                LiveRoute::Dm if event.kind == nostr_sdk::prelude::Kind::Custom(components::interaction::KIND_WRAP) => {
+                    let handler = handler.clone();
+                    db::spawn_bound(async move { components::bot::receive(*event, None, &*handler).await });
+                }
                 LiveRoute::Dm => {
                     let prepared = event_handler::prepare_event(*event, &client_for_closure, my_pk).await;
                     event_handler::commit_prepared_event(prepared, true, &*handler).await;

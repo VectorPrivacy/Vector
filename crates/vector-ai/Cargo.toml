@@ -1,0 +1,11 @@
+[package]
+name = "vector-ai"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "The shared base of Vector's on-device inference: CPU features, a worker pool, model files and memory checks"
+
+# Its own root until it joins the crates workspace with the client.
+[workspace]
+
+[dependencies]

@@ -6,3 +6,7 @@ WHISPER_PATCHES = { value = "scripts/whisper/patches", relative = true }
 # Without STAT4 a cached statement keeps its plan: with it, rebinding a value that an index
 # sample informed re-prepares the statement on every call.
 LIBSQLITE3_FLAGS = "-USQLITE_ENABLE_STAT4"
+
+# Every ARMv7 phone Android 8 runs on has NEON; Rust's target leaves it off.
+[target.armv7-linux-androideabi]
+rustflags = ["-C", "target-feature=+neon"]

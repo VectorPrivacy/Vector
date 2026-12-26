@@ -483,6 +483,7 @@ fn reread_moved_channels(before: &CommunityV2) {
             if !crate::db::current_session().is_live() {
                 return;
             }
+            crate::community::cache::after_foreground().await;
             crate::VectorCore::v2_backfill_channel(&id, &channel, 50, 8, None, None, crate::community::transport::Evidence::Fast, 12).await;
         }
     });
@@ -515,6 +516,7 @@ fn community_addresses(c: &CommunityV2) -> Vec<PublicKey> {
         out.extend(just_left_writer(ch));
     }
     out.extend(rekey_authors(c));
+    out.extend(crate::components::bot::community_keys(c).map(|k| k.public_key()));
     out
 }
 
@@ -1229,6 +1231,10 @@ pub async fn dispatch_event(event: Event, handler: Arc<dyn InboundEventHandler>)
         let Some(c) = held.route(&event.pubkey) else {
             return;
         };
+        if !durable && crate::components::bot::community_keys(c).is_some_and(|k| k.public_key() == event.pubkey) {
+            crate::components::bot::receive(event, Some(c), &*handler).await;
+            return;
+        }
         {
             let wrap = &event;
             match inbound::dispatch_wrap(&event, c, &my_pk, &*handler) {
@@ -1279,8 +1285,10 @@ pub async fn dispatch_event(event: Event, handler: Arc<dyn InboundEventHandler>)
                         super::service::heal_own_wrap_key(&event, wrap, plane.as_ref(), &c.relays);
                     }
                     let outcome = inbound::persist_routed_chat_event(&event, &channel_id, &c.id().0, &my_pk).await;
+                    // Its stored row names the wrap and marks it handled in the same commit.
                     // A reaction or edit whose message hasn't arrived stays retryable.
-                    if outcome.is_some() || !inbound::awaits_target(&event).await {
+                    let stored = crate::db::events::wrapper_event_exists(&wrap.id.to_hex()).unwrap_or(false);
+                    if !stored && (outcome.is_some() || !inbound::awaits_target(&event).await) {
                         remember();
                     }
                     // "New" = first ingest, which a relay-backfill replay of a month-old event
@@ -1748,11 +1756,23 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
                 }
             });
         }
+        // The walks above only go forward: a channel left on a key its own details aren't sealed
+        // with is looked up again here, and one the list keyed has its history to read.
+        let mut repaired = Vec::new();
+        if let Some(current) = crate::db::community::load_community_v2(id).ok().flatten().filter(|_| rekeys_ok && control_ok) {
+            match super::service::channels_to_read(&transport, &current).await {
+                Ok(channels) => repaired = channels,
+                Err(e) => crate::log_warn!("[v2:follow {}] channel key repair failed (will retry): {e}", &community_id[..8.min(community_id.len())]),
+            }
+        }
         // Re-judge parked key vends on EVERY pass, not only when the fold moved. A
         // vend that lands AFTER its Grant folded has nothing left to change the
         // control plane, so gating this on `changed` strands it until some unrelated
         // edition happens by (CORD-03 "delivered on grant").
-        adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed).await;
+        adopt_parked_keys(id, &community_id, &transport, &client, session, handler, authority_changed, repaired).await;
+        if let Ok(Some(now)) = crate::db::community::load_community_v2(id) {
+            super::service::record_keys_if_listed_behind(&now);
+        }
         laps.mark("keys");
         if control_changed {
             refresh_subscription(&client).await;
@@ -1865,8 +1885,10 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
 const KEYED_BACKFILL_CONCURRENCY: usize = 4;
 
 /// Adopt the Private Channel keys parked for `id` that its fold now lets in, read what each
-/// room held before, and tell the handler. `moved` is whether the Roster moved, which makes the
-/// past epochs delivered read-only due as well. Returns how many Channels were keyed.
+/// room held before, and tell the handler. `repaired` are Channels already keyed, read the same
+/// way. `moved` is whether the Roster moved, which makes the past epochs delivered
+/// read-only due as well. Returns how many Channels were keyed.
+#[allow(clippy::too_many_arguments)]
 async fn adopt_parked_keys(
     id: &CommunityId,
     community_id: &str,
@@ -1875,11 +1897,19 @@ async fn adopt_parked_keys(
     session: &Arc<crate::db::Session>,
     handler: &dyn InboundEventHandler,
     moved: bool,
+    repaired: Vec<crate::community::ChannelId>,
 ) -> usize {
     let Ok(Some(folded)) = crate::db::community::load_community_v2(id) else { return 0 };
-    let keyed = super::service::absorb_parked_channel_keys(&folded, session);
+    let mut keyed = super::service::absorb_parked_channel_keys(&folded, session);
     if !keyed.is_empty() {
         crate::log_info!("[v2:follow {}] adopted {} vended private-channel key(s)", &community_id[..8.min(community_id.len())], keyed.len());
+    }
+    for ch in repaired {
+        if !keyed.contains(&ch) {
+            keyed.push(ch);
+        }
+    }
+    if !keyed.is_empty() {
         // A newly-keyed channel adds its chat plane to the readable set, and
         // the live subscription is addressed BY that set — without a rebuild
         // we hold the key and still never hear the channel. Independent of
@@ -1908,6 +1938,7 @@ async fn adopt_parked_keys(
     // A few rooms at a time: a Role that opens several fills them together.
     let rooms: Vec<String> = rooms.iter().map(|ch| crate::simd::hex::bytes_to_hex_32(&ch.0)).collect();
     for rooms in rooms.chunks(KEYED_BACKFILL_CONCURRENCY) {
+        crate::community::cache::after_foreground().await;
         let fills = futures_util::future::join_all(rooms.iter().map(|hex| {
             crate::VectorCore::v2_backfill_channel(id, hex, 50, 2, None, None, crate::community::transport::Evidence::Fast, 12)
         }))
@@ -1961,7 +1992,7 @@ async fn take_owed_keys(
         if let Err(e) = super::service::collect_access(transport, &current).await {
             crate::log_warn!("[v2:follow {}] access plane read failed: {e}", &community_id[..8.min(community_id.len())]);
         }
-        adopt_parked_keys(id, community_id, transport, client, session, handler, false).await;
+        adopt_parked_keys(id, community_id, transport, client, session, handler, false, Vec::new()).await;
     }
     if writers {
         match super::service::collect_writers(transport, &current).await {
@@ -2005,7 +2036,7 @@ async fn keys_first(
             crate::log_warn!("[v2:follow {}] access plane read failed: {e}", &community_id[..8.min(community_id.len())]);
         }
         // Past epochs are read for a room keyed here; the pass reads the rest at its usual place.
-        adopt_parked_keys(id, community_id, transport, client, session, handler, false).await;
+        adopt_parked_keys(id, community_id, transport, client, session, handler, false, Vec::new()).await;
     }
 }
 
@@ -2575,20 +2606,21 @@ mod tests {
             assert_eq!(got[0].1, "live ping");
             assert_eq!(got[0].0, crate::simd::hex::bytes_to_hex_32(&general.0));
         }
-        assert!(crate::db::wrappers::processed_wrapper_exists(&first_id.to_bytes()), "a handled wrap joins the ledger");
+        assert!(crate::db::events::wrapper_event_exists(&first_id.to_hex()).unwrap(), "its stored row marks the wrap handled");
+        assert!(!crate::db::wrappers::processed_wrapper_exists(&first_id.to_bytes()), "with no second write");
 
         // Settled for a catch-up: someone else's stored message, or mine once its delete key is kept.
         let wrap_hex = first_id.to_hex();
         assert!(crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "a stored foreign message is settled");
         assert_eq!(crate::db::events::community_wraps_settled(&[wrap_hex.clone(), "cd".repeat(32)]).len(), 1, "an unknown wrap is not");
         let w = crate::db::get_write_connection_guard_static().unwrap();
-        w.execute("UPDATE events SET mine = 1 WHERE wrapper_event_id = ?1", [&wrap_hex]).unwrap();
-        let rumor_hex: String = w.query_row("SELECT id FROM events WHERE wrapper_event_id = ?1", [&wrap_hex], |r| r.get(0)).unwrap();
+        w.execute("UPDATE events SET mine = 1 WHERE wrapper_event_id = pack(?1)", [&wrap_hex]).unwrap();
+        let rumor_hex: String = w.query_row("SELECT unpack(id) FROM events WHERE wrapper_event_id = pack(?1)", [&wrap_hex], |r| r.get(0)).unwrap();
         drop(w);
         assert!(!crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "my message without its delete key still heals on open");
         crate::db::community::store_message_key(&rumor_hex, &wrap_hex, group.keys(), &community.relays).unwrap();
         assert!(crate::db::events::community_wraps_settled(std::slice::from_ref(&wrap_hex)).contains(&wrap_hex), "with the key kept there is nothing left to heal");
-        crate::db::get_write_connection_guard_static().unwrap().execute("UPDATE events SET mine = 0 WHERE wrapper_event_id = ?1", [&wrap_hex]).unwrap();
+        crate::db::get_write_connection_guard_static().unwrap().execute("UPDATE events SET mine = 0 WHERE wrapper_event_id = pack(?1)", [&wrap_hex]).unwrap();
 
         // A reaction to a message we don't hold yet stays retryable: no ledger entry.
         let unseen = "ab".repeat(32);
@@ -2605,7 +2637,7 @@ mod tests {
         let rumor2 = super::super::chat::build_message_rumor(member.public_key(), &general, community.root_epoch, "second", None, &[], vec![], 6_000);
         let (wrap2, _) = super::super::chat::seal_chat_rumor(&rumor2, &group, &member, nostr_sdk::prelude::Timestamp::from_secs(6), false).unwrap();
         let moved = crate::db::get_write_connection_guard_static().unwrap().execute(
-            "UPDATE events SET wrapper_event_id = ?1 WHERE wrapper_event_id = ?2",
+            "UPDATE events SET wrapper_event_id = pack(?1) WHERE wrapper_event_id = pack(?2)",
             rusqlite::params![wrap2.id.to_hex(), first_id.to_hex()],
         ).unwrap();
         assert_eq!(moved, 1, "the first message was stored under its outer id");
@@ -2797,7 +2829,7 @@ mod tests {
         crate::community::dispatch_inbound(wrap.clone(), rec.clone()).await;
         crate::community::dispatch_inbound(wrap.clone(), rec.clone()).await;
         assert_eq!(*rec.got.lock().unwrap(), vec![("old news".to_string(), false)], "folded once, never as new");
-        assert!(crate::db::wrappers::processed_wrapper_exists(&wrap.id.to_bytes()));
+        assert!(crate::db::events::wrapper_event_exists(&wrap.id.to_hex()).unwrap());
         let channel_hex = crate::simd::hex::bytes_to_hex_32(&general.0);
         let chat_id = crate::db::id_cache::get_chat_id_by_identifier(&channel_hex).unwrap();
         assert_eq!(crate::db::events::get_chat_message_count(chat_id).unwrap(), 1);

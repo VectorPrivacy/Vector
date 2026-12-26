@@ -1,0 +1,53 @@
+### gu: machine-drafted, awaiting review by native speakers.
+chats-archived = આર્કાઇવ કરેલી ચૅટ
+chats-mark-read = વાંચેલું માર્ક કરો
+chats-mark-unread = ન વાંચેલું માર્ક કરો
+chats-pin = પિન કરો
+chats-unpin = અનપિન કરો
+chats-archive = આર્કાઇવ કરો
+chats-unarchive = આર્કાઇવમાંથી કાઢો
+chats-block = બ્લૉક કરો
+chats-mark-all-read = બધું વાંચેલું માર્ક કરો
+chats-unarchived = ચૅટ આર્કાઇવમાંથી કાઢી
+chats-archived-toast = ચૅટ આર્કાઇવ કરી
+chats-archived-hint = ચૅટ આર્કાઇવ કરી. તે જોવા માટે ચૅટની યાદીને ટોચથી નીચે ખેંચો કે ઉપર સ્ક્રોલ કરો.
+chats-preview-start = વાતચીત શરૂ કરો
+chats-preview-empty = હજી કોઈ મેસેજ નથી
+chats-preview-members = { $count ->
+    [one] { $count } સભ્ય
+   *[other] { $count } સભ્યો
+}
+chats-preview-file = ફાઇલ મોકલી
+chats-preview-sending = મોકલાય છે...
+chats-preview-payment = PIVX પેમેન્ટ મોકલ્યું
+chats-preview-sent = મોકલ્યું: { $kind }
+chats-preview-invite = કમ્યુનિટી આમંત્રણ
+chats-preview-mine = તમે: { $body }
+ago-now = હમણાં
+ago-minutes = { $count } મિ
+ago-hours = { $count } ક
+ago-days = { $count } દિ
+ago-weeks = { $count } અઠ
+ago-months = { $count } મહિ
+ago-years = { $count } વ
+rail-messages = મેસેજ
+rail-new-messages = નવા મેસેજ
+rail-communities = કમ્યુનિટી
+rail-create-community = કમ્યુનિટી બનાવો
+rail-expand = સાઇડબાર મોટો કરો
+rail-collapse-tip = સાઇડબાર નાનો કરો
+rail-collapse = નાનું કરો
+rail-set-status = સ્ટેટસ મૂકો
+rail-switch-account = એકાઉન્ટ બદલો
+chats-title = ચૅટ
+chats-new-tip = નવો મેસેજ કે કમ્યુનિટી
+chats-new-message = નવો મેસેજ
+chats-new-community = નવી કમ્યુનિટી
+chats-tab-messages = મેસેજ
+chats-tab-requests = વિનંતીઓ
+chats-requests-empty = તમને મેસેજ કરનારા નવા લોકો અહીં દેખાશે.
+chats-get-started = શરૂ કરો
+chats-get-started-text = તમારી પહેલી ખાનગી ચૅટ બનાવો.
+welcome-pick = શરૂ કરવા કોઈ વાતચીત પસંદ કરો
+welcome-title = Vector માં તમારું સ્વાગત છે!
+badge-unread = ન વાંચેલા મેસેજ

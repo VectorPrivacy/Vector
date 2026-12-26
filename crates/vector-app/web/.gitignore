@@ -1,0 +1,9 @@
+www/pkg/
+www/web/
+www/icons/
+www/*.png
+www/*.ico
+www/manifest.webmanifest
+www/sw.js
+www/sounds/
+www/__vector/

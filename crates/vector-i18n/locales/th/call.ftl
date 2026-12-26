@@ -1,0 +1,134 @@
+### th: machine-drafted, awaiting review by native speakers.
+
+call-calling = กำลังโทร…
+call-incoming = สายเรียกเข้า
+call-incoming-video = สายวิดีโอเรียกเข้า
+call-connecting = กำลังเชื่อมต่อ…
+call-peer-away = กำลังรอให้อีกฝ่ายกลับมา…
+call-reconnecting = กำลังเชื่อมต่อใหม่…
+call-status-muted = { $status } · ปิดเสียง
+
+call-ended = วางสายแล้ว
+call-ended-declined = ปฏิเสธสาย
+call-ended-busy = สายไม่ว่าง
+call-ended-no-answer = ไม่มีผู้รับสาย
+call-ended-missed = สายที่ไม่ได้รับ
+call-ended-connect-failed = เชื่อมต่อไม่ได้
+call-ended-disconnected = การเชื่อมต่อขาดหาย
+call-ended-audio-failed = ไมโครโฟนไม่พร้อมใช้งาน
+call-ended-send-failed = ติดต่อรีเลย์ไม่ได้
+call-ended-elsewhere = รับสายบนอุปกรณ์อื่นแล้ว
+
+call-mic-off = การเข้าถึงไมโครโฟนปิดอยู่
+call-mic-denied-muted = คุณถูกปิดเสียง: Vector ไม่มีสิทธิ์เข้าถึงไมโครโฟนของคุณ
+call-no-video = อีกฝ่ายไม่สามารถรับวิดีโอจากอุปกรณ์นี้ได้
+call-camera-failed = เปิดกล้องไม่ได้
+call-screen-failed = แชร์หน้าจอไม่ได้
+call-not-in-call = ไม่ได้อยู่ในสาย
+
+call-mic-access-title = การเข้าถึงไมโครโฟน
+call-mic-access-text-macos = Vector ไม่มีสิทธิ์เข้าถึงไมโครโฟนของคุณ อนุญาตได้ที่ การตั้งค่าระบบ → ความเป็นส่วนตัวและความปลอดภัย → ไมโครโฟน แล้วลองอีกครั้ง
+call-mic-access-text-windows = Vector ไม่มีสิทธิ์เข้าถึงไมโครโฟนของคุณ อนุญาตได้ที่ การตั้งค่า → ความเป็นส่วนตัว → ไมโครโฟน แล้วลองอีกครั้ง
+call-mic-access-text-other = Vector ไม่มีสิทธิ์เข้าถึงไมโครโฟนของคุณ อนุญาตได้ในการตั้งค่าแอปของอุปกรณ์ แล้วลองอีกครั้ง
+call-mic-open-settings = เปิดการตั้งค่า
+call-mute = ปิดเสียงไมโครโฟน
+call-unmute = เปิดเสียงไมโครโฟน
+call-hang-up = วางสาย
+call-sound-earpiece = เสียง: ลำโพงโทรศัพท์
+call-sound-headset = เสียง: หูฟัง
+call-sound-speaker = เสียง: ลำโพง
+call-sound-bluetooth = เสียง: บลูทูธ
+call-route-unavailable = ตอนนี้ยังใช้ไม่ได้
+call-accept = รับสาย
+call-decline = ปฏิเสธ
+call-open-channel = เปิดช่อง
+call-their-volume = ระดับเสียงของอีกฝ่าย
+
+call-quality-excellent = ยอดเยี่ยม
+call-quality-good = ดี
+call-quality-fair = พอใช้
+call-quality-poor = ไม่ดี
+
+call-your-voice = เสียงของคุณ
+call-processing = การประมวลผลเสียง
+call-auto-gain = ปรับความดังอัตโนมัติ
+call-echo-cancel = ตัดเสียงสะท้อน
+call-noise-suppress = ลดเสียงรบกวน
+call-connection = การเชื่อมต่อ
+call-quality = คุณภาพ
+call-measuring = กำลังวัด…
+call-delay = ความหน่วง
+call-delay-ms = { $ms } ms
+call-via-relay = ผ่านรีเลย์
+call-direct = โดยตรง
+call-lost = เสียงที่สูญหาย
+    .tip = ช่วงที่ผู้พูดต้องเติมเสียงเองเพราะเสียงมาช้าหรือขาดหาย
+call-lost-none = ไม่มี
+call-lost-under-one = ต่ำกว่า 1%
+call-bitrate = บิตเรต
+    .tip = ปริมาณข้อมูลที่เสียงของคุณใช้ จะเพิ่มขึ้นเมื่อการเชื่อมต่อดี และลดลงเมื่อแพ็กเก็ตสูญหาย
+call-bitrate-kbps = { $kbps } kbit/s
+call-bitrate-lowered = ลดลง เครือข่ายทำแพ็กเก็ตสูญหาย
+call-bitrate-full = คุณภาพเต็ม
+
+call-graph-measuring = กำลังวัดการเชื่อมต่อ…
+call-graph-delay = ความหน่วง สูงสุด { $ms } ms
+call-graph-lost = เสียงที่สูญหาย
+call-graph-now = ตอนนี้
+call-graph-ago = { $seconds } วินาทีที่แล้ว
+call-graph-lost-none = ไม่มีที่สูญหาย
+call-graph-lost-under-one = สูญหายต่ำกว่า 1%
+call-graph-lost-percent = สูญหาย { $percent }%
+
+call-camera-off = ปิดกล้อง
+call-camera-on = เปิดกล้อง
+call-screen-stop = หยุดแชร์หน้าจอ
+call-screen-share = แชร์หน้าจอ
+call-waiting-camera = กำลังรอกล้องของอีกฝ่าย…
+call-waiting-screen = กำลังรอหน้าจอของอีกฝ่าย…
+call-fill-window = เต็มหน้าต่าง
+call-fill-with-camera = แสดงกล้องของอีกฝ่ายเต็มหน้าต่าง
+call-sharing-screen = { $name } กำลังแชร์หน้าจอ
+call-their-camera-off = อีกฝ่ายปิดกล้องอยู่
+call-restore = กลับไปที่หน้าต่างการโทร (Esc)
+call-swap = สลับ
+
+call-camera-quality = คุณภาพกล้อง
+call-screen-quality = คุณภาพการแชร์หน้าจอ
+call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
+call-video-size = { $size } · { $fps } fps
+call-frame-rate = อัตราเฟรม
+call-adaptive = อัตโนมัติ
+call-fps = { $fps } fps
+call-rung-low = ต่ำ
+call-rung-medium = ปานกลาง
+call-rung-high = สูง
+call-rung-best = ดีที่สุด
+call-rung-ultra = สูงสุด
+call-window = หน้าต่าง
+call-window-change = เปลี่ยน…
+call-sound = เสียง
+call-sound-sharing = กำลังแชร์
+call-sound-not-shared = ไม่ได้แชร์
+call-sound-permission = ต้องได้รับอนุญาตจากระบบ
+call-sound-unavailable = หน้าต่างนี้ไม่รองรับ
+call-their-camera = กล้องของอีกฝ่าย
+call-their-screen = หน้าจอของอีกฝ่าย
+
+call-share-unavailable = ระบบนี้ไม่รองรับการแชร์หน้าจอ
+call-share-entire-screen = ทั้งหน้าจอ
+call-share-screen = หน้าจอ { $number }
+call-share-window = { $title } — { $app }
+call-share-screen-gone = หน้าจอหายไป
+call-share-window-closed = หน้าต่างถูกปิดแล้ว
+call-share-pixel-format = ไม่รองรับรูปแบบพิกเซลของหน้าจอนี้
+call-in-progress = กำลังอยู่ในสาย
+
+call-camera-blocked = การเข้าถึงกล้องถูกบล็อกในการตั้งค่าความเป็นส่วนตัวของระบบ
+call-camera-silent = กล้องไม่ตอบสนอง
+call-camera-open-failed = เปิดกล้องไม่ได้
+call-share-looking = กำลังค้นหาหน้าจอและหน้าต่าง…
+call-share-screens = หน้าจอ
+call-share-windows = หน้าต่าง
+call-share-something-else = แชร์อย่างอื่น
+call-share-button = แชร์

@@ -1,0 +1,51 @@
+search-placeholder = חיפוש הודעות
+search-placeholder-in = חיפוש ב-{ $chat }
+search-indexing = קורא את ההודעות שלך…
+search-none = אין תוצאות
+search-none-hint = כדאי לנסות פחות מילים, או להסיר מסנן.
+search-results = { $count ->
+    [one] תוצאה אחת
+    [two] שתי תוצאות
+   *[other] { $count } תוצאות
+}
+search-results-capped = מוצגות { $shown } התוצאות החדשות ביותר מתוך { $count }
+search-results-capped-oldest = מוצגות { $shown } התוצאות הישנות ביותר מתוך { $count }
+search-newest = החדשות ביותר
+search-oldest = הישנות ביותר
+search-sort = סדר מיון
+search-close = סגירת החיפוש
+search-opt-from = מאדם מסוים
+search-opt-mentions = מזכיר אדם מסוים
+search-opt-has = יש קישור, תמונה, וידאו, שמע או קובץ
+search-opt-in = בצ'אט או בערוץ
+search-opt-before = לפני תאריך
+search-opt-after = אחרי תאריך
+search-opt-during = בתאריך
+search-has-link = קישור
+search-has-image = תמונה
+search-has-video = וידאו
+search-has-audio = שמע
+search-has-file = קובץ
+search-me = אני
+search-today = היום
+search-yesterday = אתמול
+search-date-hint = תאריך, כמו 2026-11-18, 2026-11 או 2026
+search-remove-filter = הסרת המסנן
+search-you = את/ה
+search-in-chat = חיפוש בצ'אט
+search-mini-messages = הודעות
+search-mini = חיפוש
+search-button-tip = חיפוש ({ $keys })
+search-filter-from = מאת
+search-filter-in = ב
+search-filter-has = מכיל
+search-filter-mentions = אזכורים
+search-filter-date = תאריך
+search-recent-chats = צ'אטים אחרונים
+search-recent-people = אנשים
+search-all-channels = כל הערוצים
+search-pick-dates = בחירת תאריכים בלוח שנה
+search-placeholder-everything = חיפוש צ'אטים והודעות
+search-places = צ'אטים
+search-messages = הודעות
+search-see-all = הצגת כולם ({ $count })

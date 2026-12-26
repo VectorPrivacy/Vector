@@ -1,0 +1,71 @@
+### da: machine-drafted, awaiting review by native speakers.
+composer-placeholder = Skriv en besked...
+composer-replying-to = Svarer <b>{ $name }</b>
+composer-emoji = Emoji
+composer-send = Send
+composer-record-voice = Indtal en talebesked
+composer-attach = Vedhæft
+composer-staged-edit = Redigér { $name }
+composer-staged-remove = Fjern { $name }
+
+composer-attach-file = Fil
+composer-attach-folder = Mappe
+composer-attach-commands = Kommandoer
+composer-attach-miniapps = Mini Apps
+
+composer-no-words = Der blev ikke hørt nogen ord i optagelsen
+composer-transcribe-failed = Kunne ikke lave optagelsen om til tekst
+composer-translate-fetching = Downloader { $languages } ({ $size }) og oversætter bagefter…
+composer-translate-busy = Et andet sprog er ved at blive downloadet. Prøv igen, når det er færdigt.
+composer-translating-into = Oversætter til { $language }
+composer-translating-hint = Tryk Enter for at oversætte, og ret så til
+composer-translating-cancel = Stop oversættelsen
+composer-recording = Optager...
+composer-recording-error = Optagefejl
+composer-processing = Behandler...
+composer-voice-failed = Kunne ikke sende talebesked
+composer-slide-cancel = Stryg for at annullere
+composer-hold-record = Hold nede for at optage
+composer-dictate = Lav om til tekst
+composer-fmt-bold = Fed
+composer-fmt-italic = Kursiv
+composer-fmt-underline = Understreget
+composer-fmt-strike = Gennemstreget
+composer-fmt-code = Kode
+composer-fmt-spoiler = Spoiler
+composer-fmt-quote = Citat
+composer-fmt-color = Tekstfarve
+composer-fmt-rainbow = Regnbue
+composer-fmt-gradient = Farveovergang
+composer-fmt-custom = Egen farve
+composer-fmt-clear = Fjern farve
+composer-fmt-back = Tilbage
+composer-fmt-wheel = Farvehjul
+composer-fmt-sliders = Skydere
+composer-fmt-brightness = Lysstyrke
+composer-fmt-sample = Eksempeltekst
+composer-fmt-hex = Skriv eller indsæt en HEX-kode
+composer-fmt-swap = Byt om på de to ender
+composer-fmt-from = Startfarve
+composer-fmt-to = Slutfarve
+
+composer-spell-no-guesses = Ingen forslag
+composer-spell-ignore = Ignorér stavning
+composer-spell-learn = Føj til ordbog
+composer-cut = Klip
+composer-copy = Kopiér
+composer-paste = Sæt ind
+composer-select-all = Markér alt
+
+mention-channels = Kanaler
+mention-members = Medlemmer
+mention-time = Tid
+mention-role = Rolle
+mention-time-hint = Et tidspunkt, som alle ser i deres egen tidszone
+mention-here-hint = Kun dem, der er online lige nu
+mention-voice = Tale
+mention-text = Tekst
+
+composer-color-needs-two = skal have to farver, fx /gradient pink #60a5fa text
+composer-color-needs-one = skal have en farve, fx /{ $word } pink text
+composer-color-needs-text = skal have noget tekst til /{ $word }

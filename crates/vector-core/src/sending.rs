@@ -117,6 +117,8 @@ pub struct SendConfig {
     /// stamps `now + lifespan` once its upload is done, so a slow upload does not
     /// eat into the message's life. Takes precedence over `expiration` there.
     pub self_destruct_secs: Option<u64>,
+    /// A bot's embeds and components, carried in the text message's `vc` tag.
+    pub components: Option<crate::components::Wire>,
 }
 
 impl Default for SendConfig {
@@ -130,6 +132,7 @@ impl Default for SendConfig {
             upload_retry_delay: std::time::Duration::from_secs(2),
             expiration: None,
             self_destruct_secs: None,
+            components: None,
         }
     }
 }
@@ -263,6 +266,20 @@ pub fn note_relay_ok(event_id: &EventId, accepted: bool) {
     });
 }
 
+/// Our own rumor `rumor_id` has come back from a relay while its send is still in flight, as a
+/// note to ourselves does before the relay's OK. That counts as the OK, and the send's own
+/// pending message is the one that becomes it: the echo knows nothing of what the send holds.
+pub(crate) fn settle_own_echo(rumor_id: &str) -> bool {
+    let wrap_id = {
+        let owner = wrap_confirms();
+        let map = owner.lock().unwrap();
+        map.values().find(|e| e.rumor_event_id == rumor_id).map(|e| e.wrap_id)
+    };
+    let Some(wrap_id) = wrap_id else { return false };
+    note_relay_ok(&wrap_id, true);
+    true
+}
+
 /// Flip an already-failed message back to Sent — a late relay OK proved
 /// the wrap was delivered.
 async fn rescue_failed_as_sent(entry: &WrapConfirm) {
@@ -281,6 +298,9 @@ async fn rescue_failed_as_sent(entry: &WrapConfirm) {
     );
     entry.callback.on_sent(&entry.chat_id, &entry.pending_id, msg);
     entry.callback.on_persist(&entry.chat_id, msg);
+    if let Ok(Some(kept)) = crate::db::nip17_keys::get_resend_payload_by_pending(&entry.pending_id) {
+        crate::wrap_outbox::owe(&kept.wrap_event, &kept.relay_urls, &[], Vec::new());
+    }
     // A late OK proved delivery — drop the retained resend body.
     if let Some(rid) = entry.rumor.id {
         let _ = crate::db::nip17_keys::clear_resend_payload(&rid);
@@ -545,6 +565,7 @@ async fn retry_send_gift_wrap(
         // A late OK for an earlier attempt may have arrived while this one
         // was publishing.
         if confirm_ref.confirmed.load(Ordering::SeqCst) {
+            crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, confirm_ref, targets_ref,
@@ -573,6 +594,7 @@ async fn retry_send_gift_wrap(
                 confirm_ref.notify.notified(),
             ).await;
             if confirm_ref.confirmed.load(Ordering::SeqCst) {
+                crate::wrap_outbox::owe(&wrap.event, &targets_ref.targeted_relays, &[], Vec::new());
                 return Ok(finalize_gift_wrap_sent(
                     client, my_pk, receiver_npub, pending_id, event_id,
                     &rumor, config, &callback, confirm_ref, targets_ref,
@@ -584,6 +606,7 @@ async fn retry_send_gift_wrap(
     // No OK is no proof it didn't land: a relay seen holding the wrap is proof it did.
     if let (Some(wrap), Some(t), Some(entry)) = (built.as_ref(), targets.as_ref(), confirm.as_ref()) {
         if wrap_on_relays(client, &wrap.event, receiver, t).await {
+            crate::wrap_outbox::owe(&wrap.event, &t.targeted_relays, &[], Vec::new());
             return Ok(finalize_gift_wrap_sent(
                 client, my_pk, receiver_npub, pending_id, event_id,
                 &rumor, config, &callback, entry, t,
@@ -666,13 +689,14 @@ async fn finalize_gift_wrap_sent(
     confirm: &Arc<WrapConfirm>,
     targets: &crate::inbox_relays::GiftWrapTargets,
 ) -> SendResult {
-    remove_wrap_confirm(&confirm.wrap_id);
     crate::inbox_relays::teardown_gift_wrap_targets(client, targets).await;
 
     let finalized = {
         let mut state = STATE.lock().await;
         state.finalize_pending_message(receiver_npub, pending_id, event_id)
     };
+    // Only now: until the message holds its real id, an echo of it must still find the send.
+    remove_wrap_confirm(&confirm.wrap_id);
     if let Some((_old_id, ref finalized_msg)) = finalized {
         callback.on_sent(receiver_npub, pending_id, finalized_msg);
         callback.on_persist(receiver_npub, finalized_msg);
@@ -706,7 +730,7 @@ async fn finalize_gift_wrap_sent(
 /// gift-wrap with retry → finalize → callback.on_sent → optional self-send.
 /// Our pending message into its chat. A send answers a DM request, so the pictures and
 /// wallpaper held while it waited come down now.
-async fn add_pending(receiver_npub: &str, msg: &Message) {
+pub async fn add_pending(receiver_npub: &str, msg: &Message) {
     let answered = {
         let mut state = STATE.lock().await;
         let unanswered = crate::requests::shielded() && state.dm_unanswered(receiver_npub);
@@ -715,7 +739,10 @@ async fn add_pending(receiver_npub: &str, msg: &Message) {
     };
     if answered {
         let npub = receiver_npub.to_string();
-        crate::db::spawn_bound(async move { crate::wallpaper::release_held(&npub).await });
+        crate::db::spawn_bound(async move {
+            crate::wallpaper::release_held(&npub).await;
+            crate::dm_shared::release_held(&npub).await;
+        });
         crate::profile::sync::queue_profile_sync(receiver_npub.to_string(), crate::profile::sync::SyncPriority::Critical, true);
     }
 }
@@ -747,6 +774,9 @@ pub async fn send_dm(
     // our own-view echo populates `emoji_tags` for the renderer.
     let emoji_tags = crate::emoji_packs::resolve_outbound_emoji_tags(content);
 
+    // The chat's timer holds for every client, whether or not its caller resolved it.
+    let expiration = config.expiration.or_else(|| crate::self_destruct::resolve_send_expiry(receiver_npub));
+
     // Build pending message and add to state
     let mut msg = Message {
         id: pending_id.clone(),
@@ -758,7 +788,8 @@ pub async fn send_dm(
         npub: my_pk.to_bech32().ok(),
         emoji_tags: emoji_tags.clone(),
         text_spans: text_spans.clone(),
-        expiration: config.expiration,
+        expiration,
+        components: config.components.clone(),
         ..Default::default()
     };
     // The quote rides the message itself: the parent may be nowhere in the UI's memory.
@@ -792,9 +823,12 @@ pub async fn send_dm(
         ));
     }
     rumor = rumor.tags(crate::text_spans::to_nostr_tags(&text_spans));
+    if let Some(wire) = &config.components {
+        rumor = rumor.tag(wire.nostr_tag());
+    }
     // NIP-40 self-destruct: stamp the rumor so compliant receivers honor the
     // expiry; retry_send_gift_wrap mirrors it onto the outer wrap for relays.
-    if let Some(exp) = config.expiration {
+    if let Some(exp) = expiration {
         rumor = rumor.tag(Tag::expiration(Timestamp::from_secs(exp)));
     }
     let built_rumor = rumor.finalize_unsigned_with_id(my_pk);
@@ -947,7 +981,7 @@ pub enum FileSource {
     Saved(std::path::PathBuf),
     /// Our own ciphertext of an upload that failed, kept to go again as it is: the same blob,
     /// under the key and nonce it was sealed with.
-    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String },
+    Sealed { path: std::path::PathBuf, hash: String, key: String, nonce: String, blob_sha256: String, stream: Option<String> },
 }
 
 /// Removes a file when dropped: the ciphertext of an upload that ended either way.
@@ -1012,7 +1046,7 @@ pub fn retry_source(att: &Attachment) -> Option<FileSource> {
         .filter(|e| e.file_name().to_string_lossy().starts_with(&prefix) && e.file_name().to_string_lossy().ends_with(".enc"))
         .max_by_key(|e| e.metadata().and_then(|m| m.modified()).ok())?;
     let (blob_sha256, _) = crypto::stream::hash_file(&kept.path()).ok()?;
-    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256 })
+    Some(FileSource::Sealed { path: kept.path(), hash: att.id.clone(), key: att.key.clone(), nonce: att.nonce.clone(), blob_sha256, stream: att.stream.clone() })
 }
 
 /// Give up on a failed send for good. Its uploads leave the media servers only once nothing
@@ -1081,6 +1115,91 @@ fn sweep_older_than(dir: &std::path::Path, max_age: std::time::Duration) {
     }
 }
 
+/// An outgoing file laid out to stream, when it is long or large enough to be worth it.
+pub struct LaidOut {
+    pub source: FileSource,
+    /// `Attachment::stream` for the message.
+    pub stream: Option<String>,
+    /// The laid-out working copy, gone when this drops.
+    pub work: Option<TempFile>,
+    /// The sender's own file, which the bubble plays meanwhile: the same picture and sound.
+    pub shown: Option<std::path::PathBuf>,
+}
+
+/// Lays `source` out with a streaming index (`crate::streamable`): headers first, picture and
+/// sound copied untouched. Anything it can't lay out goes as it is.
+pub async fn lay_out(source: FileSource) -> LaidOut {
+    let as_is = |source| LaidOut { source, stream: None, work: None, shown: None };
+    match source {
+        FileSource::Bytes(bytes) => {
+            if (bytes.len() as u64) <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
+                return as_is(FileSource::Bytes(bytes));
+            }
+            let input = Arc::clone(&bytes);
+            let done = crate::rt::spawn_blocking(move || {
+                // Below the size threshold only long audio is laid out: most such bytes are pictures.
+                let cap = if input.len() as u64 >= crate::streamable::THRESHOLD_BYTES { input.len() + (64 << 10) } else { 0 };
+                let mut out = std::io::Cursor::new(Vec::with_capacity(cap));
+                let r = crate::streamable::prepare(&mut std::io::Cursor::new(&input[..]), &mut out, &[]);
+                r.map(|p| p.map(|p| (out.into_inner(), p)))
+            })
+            .await;
+            match done {
+                Ok(Ok(Some((laid, p)))) => LaidOut {
+                    source: FileSource::Bytes(Arc::new(laid)),
+                    stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+                    work: None,
+                    shown: None,
+                },
+                Ok(Err(e)) => {
+                    crate::log_warn!("[Stream] sent as it is: {e}");
+                    as_is(FileSource::Bytes(bytes))
+                }
+                _ => as_is(FileSource::Bytes(bytes)),
+            }
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Path(path) => lay_out_file(path, FileSource::Path).await,
+        #[cfg(not(target_arch = "wasm32"))]
+        FileSource::Saved(path) => lay_out_file(path, FileSource::Saved).await,
+        FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream } => {
+            LaidOut { source: FileSource::Sealed { path, hash, key, nonce, blob_sha256, stream: None }, stream, work: None, shown: None }
+        }
+        #[allow(unreachable_patterns)]
+        other => as_is(other),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+async fn lay_out_file(path: std::path::PathBuf, was: fn(std::path::PathBuf) -> FileSource) -> LaidOut {
+    let as_is = |path| LaidOut { source: was(path), stream: None, work: None, shown: None };
+    let Ok(meta) = std::fs::metadata(&path) else { return as_is(path) };
+    if meta.len() <= 1 << crate::streamable::MIN_CHUNK_LOG2 {
+        return as_is(path);
+    }
+    let work = outgoing_dir().join("work");
+    if std::fs::create_dir_all(&work).is_err() || crate::diskspace::ensure_room(&work, meta.len() + (1 << 20)).is_err() {
+        return as_is(path);
+    }
+    // device-clock: a file name, never compared with a time.
+    let nanos = web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap_or_default().as_nanos();
+    let dst = work.join(format!("stream-{nanos}"));
+    let (src, target) = (path.clone(), dst.clone());
+    match crate::rt::spawn_blocking(move || crate::streamable::prepare_file(&src, &target, &[])).await {
+        Ok(Ok(Some(p))) => LaidOut {
+            source: FileSource::Path(dst.clone()),
+            stream: Some(crate::streamable::attachment_value(&p.stream, p.duration_ms)),
+            work: Some(TempFile(dst)),
+            shown: Some(path),
+        },
+        Ok(Err(e)) => {
+            crate::log_warn!("[Stream] sent as it is: {e}");
+            as_is(path)
+        }
+        _ => as_is(path),
+    }
+}
+
 /// An outgoing attachment, ready for the upload.
 pub enum Sealed {
     /// A live blob of these bytes already exists: the message just names it.
@@ -1103,7 +1222,10 @@ pub async fn seal_or_reuse(
     // Every verified send or download of these bytes left url+key+nonce behind. Liveness
     // is proven, never assumed: a dead or unreachable blob falls through to a fresh upload.
     if let Ok(Some(r)) = crate::db::attachments::find_reusable_by_hash(hash) {
-        if crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)).await {
+        let served = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::blob_is_served(&r.url, std::time::Duration::from_secs(5)))
+            .await
+            .ok_or_else(|| "Upload cancelled".to_string())?;
+        if served {
             crate::log_info!("[SmartForward] {} reused ({}, {} KB) — no upload", &hash[..8.min(hash.len())], if r.mine { "own blob" } else { "foreign blob, mirroring in background" }, r.size / 1024);
             return Ok(Sealed::Reused(r));
         }
@@ -1133,6 +1255,11 @@ pub async fn seal_or_reuse(
         }
         FileSource::Path(path) | FileSource::Saved(path) => {
             let _ = std::fs::create_dir_all(&outgoing);
+            // The sealed copy sits beside the original until the upload ends.
+            #[cfg(not(target_arch = "wasm32"))]
+            if let Ok(meta) = std::fs::metadata(&path) {
+                crate::diskspace::ensure_room(&outgoing, meta.len() + 16)?;
+            }
             let out = outgoing.join(format!("{}-{}.enc", hash, pending_id));
             let guard = TempFile(out.clone());
             let target = out.clone();
@@ -1196,6 +1323,17 @@ pub fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce
     kept.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
 }
 
+/// Keep a sent blob in the web's store; it is in memory, as every web upload is.
+#[cfg(target_arch = "wasm32")]
+pub async fn keep_sent(body: &crate::blossom::UploadBody, hash: &str, key: &str, nonce: &str, pt_len: u64, mime: &str) -> bool {
+    let crate::blossom::UploadBody::Memory(data) = body else { return false };
+    let keep = crate::media::store::Keep {
+        hash: crate::simd::hex::hex_to_bytes_32(hash), key: key.to_string(), nonce: nonce.to_string(),
+        blob_sha256: crypto::sha256_hex(data), pt_len, mime: mime.to_string(), origin: crate::db::media_store::Origin::Sent,
+    };
+    crate::media::store::keep_bytes(data, keep).await.inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}")).is_ok()
+}
+
 async fn mark_send_failed(callback: &Arc<dyn SendCallback>, receiver_npub: &str, pending_id: &str, err: String) -> String {
     fail_pending(callback, receiver_npub, pending_id, &failure_line(&err)).await;
     err
@@ -1217,6 +1355,7 @@ pub async fn send_file_dm_from(
     let client = nostr_client().ok_or("Not logged in")?;
     let my_pk = my_public_key().ok_or("Public key not set")?;
     let reply_to = reply_to.filter(|r| !r.is_empty());
+    let LaidOut { source, stream, work: _laid_out, shown } = lay_out(source).await;
     // Sign the Blossom auth event via the active client signer so bunker
     // accounts route through NostrConnect (the user's identity key lives on
     // the remote signer; MY_SECRET_KEY only holds the NIP-46 client key).
@@ -1276,7 +1415,9 @@ pub async fn send_file_dm_from(
             FileSource::Bytes(bytes) => {
                 let _ = crate::media::ram::insert(hash, bytes.to_vec(), mime_type);
             }
-            FileSource::Path(path) | FileSource::Saved(path) => crate::media::pending::plain(hash, path.clone(), mime_type),
+            FileSource::Path(path) | FileSource::Saved(path) => {
+                crate::media::pending::plain(hash, shown.clone().unwrap_or_else(|| path.clone()), mime_type)
+            }
             FileSource::Sealed { path, key, nonce, .. } => crate::media::pending::sealed(hash, path.clone(), key, nonce, mime_type),
         }
         (file_hash, String::new(), img_meta, plain_len)
@@ -1304,15 +1445,19 @@ pub async fn send_file_dm_from(
         img_meta: img_meta.clone(), downloading: false, downloaded: false, verified: true,
         resident: crate::media::resident(&crate::simd::hex::hex_to_bytes_32(&file_hash)),
         webxdc_topic: webxdc_topic.clone(),
+        stream: stream.clone(),
         ..Default::default()
     };
+    let lifespan = config.self_destruct_secs.or_else(|| {
+        config.expiration.is_none().then(|| crate::self_destruct::chat_duration_secs(receiver_npub)).flatten()
+    });
     let mut msg = Message {
         id: pending_id.clone(), content: content.unwrap_or("").to_string(),
         replied_to: reply_to.unwrap_or("").to_string(),
         at: now.as_millis() as u64, pending: true, mine: true,
         npub: my_pk.to_bech32().ok(), attachments: vec![attachment.clone()],
         // A lifespan is stamped after the upload; the bubble shows no clock until then.
-        expiration: if config.self_destruct_secs.is_some() { None } else { config.expiration },
+        expiration: if lifespan.is_some() { None } else { config.expiration },
         ..Default::default()
     };
     let _ = crate::db::events::populate_reply_context(&mut msg).await;
@@ -1321,6 +1466,12 @@ pub async fn send_file_dm_from(
     let cancel = config.cancel_token.clone().or_else(|| callback.cancel_token(&pending_id));
 
     // Encrypt and upload, or reference a live blob of the same bytes and skip both.
+    // A reused blob uploads nothing, so the web seals its own copy from these.
+    #[cfg(target_arch = "wasm32")]
+    let held = match &source {
+        FileSource::Bytes(b) => Some(Arc::clone(b)),
+        _ => None,
+    };
     let plain = source;
     let sealed = match seal_or_reuse(plain, &file_hash, &params.key, &params.nonce, &pending_id, callback.clone(), cancel.clone()).await {
         Ok(sealed) => sealed,
@@ -1370,6 +1521,22 @@ pub async fn send_file_dm_from(
         // Reuse: the attachment already points at a live blob. No upload, no
         // fan-out — the send is just the message.
         None => {
+            #[cfg(target_arch = "wasm32")]
+            if let Some(plain) = held.as_deref() {
+                let hash = crate::simd::hex::hex_to_bytes_32(&file_hash);
+                let kept = crate::media::store::holds(&hash)
+                    || crate::media::store::keep_sealed(plain, hash, mime_type, crate::db::media_store::Origin::Sent)
+                        .await
+                        .inspect_err(|e| crate::log_warn!("[Send] sent, but couldn't keep it: {e}"))
+                        .is_ok();
+                if kept {
+                    STATE.lock().await.update_message(&pending_id, |msg| {
+                        if let Some(att) = msg.attachments.last_mut() {
+                            att.set_downloaded(true);
+                        }
+                    });
+                }
+            }
             callback.on_upload_complete(receiver_npub, &pending_id, &file_hash, &att_url);
             // A FOREIGN blob's lifetime belongs to its uploader; mirror it to
             // our servers in the background as availability insurance. Never
@@ -1387,7 +1554,6 @@ pub async fn send_file_dm_from(
             (att_url.clone(), Vec::new())
         }
         Some(encrypted) => {
-            #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
             let body = encrypted.clone();
             let accepted = match crate::blossom::upload_body_with_progress_and_failover(
                 signer.clone(), servers, encrypted, Some(mime_type),
@@ -1406,7 +1572,11 @@ pub async fn send_file_dm_from(
             };
             // The account keeps media: the blob just uploaded is the copy it keeps.
             #[cfg(not(target_arch = "wasm32"))]
-            if crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type) {
+            let kept = crate::media::keep_media() && keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type);
+            // The web always keeps it: the sender has no file of their own to show it from.
+            #[cfg(target_arch = "wasm32")]
+            let kept = keep_sent(&body, &file_hash, &att_key, &att_nonce, plain_len, mime_type).await;
+            if kept {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
                     if let Some(att) = msg.attachments.last_mut() {
@@ -1429,14 +1599,14 @@ pub async fn send_file_dm_from(
             // BUD-04 mirror fan-out: bounded, best-effort. Verified mirrors ride the
             // rumor as NIP-17 `fallback` tags so the message survives its primary
             // host dying later; zero mirrors never delays or fails the send.
-            let mirror_urls = crate::blossom::mirror_blob_to_servers(
+            let mirror_urls = crate::blossom::or_cancelled(cancel.as_ref(), crate::blossom::mirror_blob_to_servers(
                 signer.clone(),
                 &upload_url,
                 crate::state::get_blossom_servers(),
                 2,
                 std::time::Duration::from_secs(5),
                 std::slice::from_ref(&accepted.server),
-            ).await;
+            )).await.unwrap_or_default();
             if !mirror_urls.is_empty() {
                 let mut state = STATE.lock().await;
                 state.update_message(&pending_id, |msg| {
@@ -1449,10 +1619,9 @@ pub async fn send_file_dm_from(
         }
     };
 
-    // A cancel during the mirror fan-out or the publish must not deliver: the
-    // bubble is already gone on the sender's side.
+    // A cancel during the mirror fan-out must not deliver; failing the bubble is what removes it.
     if cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed)) {
-        return Err("Upload cancelled".to_string());
+        return Err(mark_send_failed(&callback, receiver_npub, &pending_id, "Upload cancelled".to_string()).await);
     }
 
     // Build Kind 15
@@ -1489,11 +1658,16 @@ pub async fn send_file_dm_from(
         }
         file_rumor = file_rumor.tag(Tag::custom("dim", [format!("{}x{}", meta.width, meta.height)]));
     }
+    if let Some((values, duration)) = stream.as_deref().and_then(crate::streamable::attachment_value_to_wire) {
+        file_rumor = file_rumor.tag(Tag::custom(crate::streamable::TAG, values));
+        if let Some(d) = duration {
+            file_rumor = file_rumor.tag(Tag::custom("duration", [d]));
+        }
+    }
     file_rumor = file_rumor.tag(Tag::custom("ms", [milliseconds.to_string()]));
     // The self-destruct clock starts at publish: resolve the lifespan now that the
     // upload is done, and put the same stamp on the sender's own bubble.
-    let expiration = config
-        .self_destruct_secs
+    let expiration = lifespan
         .and_then(crate::self_destruct::expiry_after)
         .or(config.expiration);
     if let Some(exp) = expiration {
@@ -1865,6 +2039,22 @@ mod seal_tests {
     }
 
     #[tokio::test]
+    async fn long_quiet_audio_is_laid_out_however_small() {
+        // Six minutes of 32 kb/s MPEG-2 Layer III at 22.05 kHz: about 1.4 MB.
+        let frame = 72 * 32_000 / 22_050;
+        let mut mp3 = Vec::new();
+        for _ in 0..(360 * 22_050 / 576) {
+            let mut f = vec![0u8; frame];
+            f[..4].copy_from_slice(&[0xFF, 0xF3, 0x48, 0xC0]);
+            mp3.extend_from_slice(&f);
+        }
+        let laid = lay_out(FileSource::Bytes(Arc::new(mp3.clone()))).await;
+        assert!(laid.stream.is_some(), "six minutes streams");
+        let short = lay_out(FileSource::Bytes(Arc::new(mp3[..mp3.len() / 3].to_vec()))).await;
+        assert!(short.stream.is_none(), "two minutes downloads whole");
+    }
+
+    #[tokio::test]
     async fn bytes_and_files_seal_to_what_their_key_opens() {
         let plain: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
         let params = crypto::generate_encryption_params();
@@ -1925,6 +2115,58 @@ mod seal_tests {
         let att = &msg.attachments[0];
         assert!(!att.downloaded && att.path.is_empty(), "the sender keeps no copy of its own");
         assert!(att.resident, "the bubble draws the bytes it's sending, rather than offering to download them");
+    }
+
+    /// A note to self comes back from the relay before its OK: it must not become a second
+    /// row, and the sent row must keep what only the send knows (the file it kept).
+    #[tokio::test]
+    async fn our_own_echo_waits_for_the_send_it_belongs_to() {
+        let session = crate::db::Session::empty();
+        crate::db::with_session(session, async {
+            let me = Keys::generate().public_key().to_bech32().unwrap();
+            let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "note").finalize_unsigned_with_id(Keys::generate().public_key());
+            let real = rumor.id.unwrap().to_hex();
+            let pending_id = "pending-1".to_string();
+            let held = Attachment { id: "ab".repeat(32), downloaded: true, ..Default::default() };
+            let pending = Message { id: pending_id.clone(), pending: true, mine: true, attachments: vec![held], ..Default::default() };
+            assert!(STATE.lock().await.add_message_to_participant(&me, &pending));
+            assert!(!settle_own_echo(&real), "nothing in flight yet");
+
+            let wrap_id = EventId::from_byte_array([7; 32]);
+            let entry = Arc::new(WrapConfirm {
+                wrap_id,
+                chat_id: me.clone(),
+                pending_id: pending_id.clone(),
+                rumor_event_id: real.clone(),
+                rumor,
+                callback: Arc::new(NoOpSendCallback),
+                self_send: false,
+                confirmed: AtomicBool::new(false),
+                rescued: AtomicBool::new(false),
+                loop_exited: AtomicBool::new(false),
+                notify: tokio::sync::Notify::new(),
+                session: Arc::downgrade(&crate::db::current_session()),
+                registered_at: web_time::Instant::now(),
+            });
+            register_wrap_confirm(entry.clone());
+
+            let echo = Message {
+                id: real.clone(), mine: true,
+                attachments: vec![Attachment { id: "ab".repeat(32), downloaded: false, ..Default::default() }],
+                ..Default::default()
+            };
+            let added = crate::event_handler::commit_dm_message(
+                echo, &me, true, true, &"07".repeat(32), [7; 32], 1_700_000_000, &crate::event_handler::NoOpEventHandler, false,
+            ).await;
+            assert!(!added, "the echo adds no row");
+            assert!(entry.confirmed.load(Ordering::SeqCst), "the echo stands for the relay's OK");
+
+            let (_, sent) = STATE.lock().await.finalize_pending_message(&me, &pending_id, &real).unwrap();
+            assert!(sent.attachments[0].downloaded, "the sent row keeps the file");
+            assert_eq!(STATE.lock().await.get_chat(&me).unwrap().messages.len(), 1);
+            remove_wrap_confirm(&wrap_id);
+        })
+        .await;
     }
 
     #[tokio::test]

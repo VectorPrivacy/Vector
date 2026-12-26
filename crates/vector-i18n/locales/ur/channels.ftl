@@ -1,0 +1,23 @@
+### ur: machine-drafted, awaiting review by native speakers.
+channel-create = چینل بنائیں
+channel-create-category = زمرہ بنائیں
+channel-duplicate = چینل کی نقل بنائیں
+channel-duplicate-category = زمرے کی نقل بنائیں
+channel-duplicate-of = اصل: { $name }
+channel-create-in = { $name } میں
+channel-creating = بنایا جا رہا ہے…
+channel-duplicating = نقل بنائی جا رہی ہے…
+channel-type = چینل کی قسم
+channel-type-text = چیٹ
+    .desc = پیغامات، تصاویر اور فائلیں
+channel-type-voice = وائس
+    .desc = وائس اور ویڈیو پر گپ شپ کریں
+channel-name = چینل کا نام
+channel-category-name = زمرے کا نام
+channel-duplicate-note = ترتیبات اور اجازتیں وہی، پیغامات کے بغیر۔
+channel-private = نجی چینل
+channel-private-text = یہ صرف ان اراکین اور رولز کو نظر آتا ہے جنہیں آپ اجازت دیں۔
+channel-private-voice = اس میں صرف وہ اراکین اور رولز آ سکتے ہیں جنہیں آپ اجازت دیں۔
+channel-placeholder-category = نیا زمرہ
+channel-placeholder-voice = بیٹھک
+channel-placeholder-text = نیا-چینل

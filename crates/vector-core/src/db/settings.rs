@@ -1,30 +1,63 @@
 //! Settings key-value store operations.
 
+struct SettingsKey;
+
+/// This session's copy of the settings it has read: a row's copy is current until that row is
+/// written through these helpers, and every copy until the table is written any other way.
+#[derive(Default)]
+struct SettingsCopy {
+    inner: std::sync::Mutex<(u64, std::collections::HashMap<String, (u64, Option<String>)>)>,
+}
+
+fn settings_copy() -> std::sync::Arc<SettingsCopy> {
+    super::current_session().scoped::<SettingsKey, SettingsCopy>()
+}
+
 /// Get a SQL setting by key.
 pub fn get_sql_setting(key: String) -> Result<Option<String>, String> {
-    let conn = super::get_db_connection_guard_static()?;
-    let result: Option<String> = conn.query_row(
-        "SELECT value FROM settings WHERE key = ?1",
-        rusqlite::params![key],
-        |row| row.get(0),
-    ).ok();
-    Ok(result)
+    Ok(get_sql_setting_strict(&key).ok().flatten())
 }
 
 /// A setting where a failed read is an error, not an absent row: for rows whose absence means
 /// something, like the key derivation's.
 pub fn get_sql_setting_strict(key: &str) -> Result<Option<String>, String> {
+    use super::changes::{SETTINGS, key_gen};
     use rusqlite::OptionalExtension;
-    let conn = super::get_db_connection_guard_static()?;
-    conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
-        .optional()
-        .map_err(|e| format!("read {key}: {e}"))
+    use std::sync::atomic::Ordering::Relaxed;
+    if let Some(v) = soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).get(key) {
+        return Ok(Some(v.clone()));
+    }
+    let copy = settings_copy();
+    let (table, row) = (SETTINGS.load(Relaxed), key_gen(key));
+    {
+        let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0 != table {
+            *g = (table, Default::default());
+        }
+        if let Some((at, v)) = g.1.get(key) {
+            if *at == row {
+                return Ok(v.clone());
+            }
+        }
+    }
+    let v: Option<String> = {
+        let conn = super::get_db_connection_guard_static()?;
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", rusqlite::params![key], |row| row.get(0))
+            .optional()
+            .map_err(|e| format!("read {key}: {e}"))?
+    };
+    let mut g = copy.inner.lock().unwrap_or_else(|e| e.into_inner());
+    // A write that landed while it was read leaves it uncopied.
+    if g.0 == table && SETTINGS.load(Relaxed) == table && key_gen(key) == row {
+        g.1.insert(key.to_string(), (row, v.clone()));
+    }
+    Ok(v)
 }
 
 /// Rows only the key and migration code may change: a write or delete through the generic
 /// settings commands could lock an account out of its own data.
 pub const PROTECTED_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", "kdf",
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW, "kdf",
     "encryption_enabled", "security_type", "signer_type", "migration_state", "community_at_rest_encrypted",
     "credential_failures", "credential_retry_at",
     crate::transport::prefs::KEY_TRANSPORT, crate::transport::prefs::KEY_LEGACY_TOR,
@@ -34,17 +67,93 @@ pub const PROTECTED_SETTINGS: &[&str] = &[
 /// Rows the generic settings commands never hand out: sealed secrets and their checks. The I2P
 /// config can hold a SAM password.
 pub const SECRET_SETTINGS: &[&str] = &[
-    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key",
-    crate::transport::prefs::KEY_I2P_CONFIG,
+    "pkey", "seed", "bunker_url", "nip55_pin_check", "biometric_wrapped_key", DEVICE_WRAP_ROW,
+    crate::transport::prefs::KEY_I2P_CONFIG, crate::xdc_state::solo::LOCAL_KEY,
 ];
+
+/// In place, unlike `INSERT OR REPLACE`, which moves the row and so rewrites the table's end and
+/// its index too; the same value writes nothing.
+const PUT: &str = "INSERT INTO settings (key, value) VALUES (?1, ?2) \
+    ON CONFLICT(key) DO UPDATE SET value = excluded.value WHERE value IS NOT excluded.value";
 
 /// Set a SQL setting key-value pair.
 pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key, value.len());
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
-        "INSERT OR REPLACE INTO settings (key, value) VALUES (?1, ?2)",
-        rusqlite::params![key, value],
-    ).map_err(|e| format!("Failed to set setting: {}", e))?;
+    soon().forget(&key);
+    super::changes::writing_setting(&key, || conn.prepare_cached(PUT)?.execute(rusqlite::params![key, value]))
+        .map_err(|e| format!("Failed to set setting: {}", e))?;
+    Ok(())
+}
+
+/// Settings set by [`set_sql_setting_soon`] and not written yet.
+#[derive(Default)]
+struct Soon {
+    waiting: std::sync::Mutex<std::collections::HashMap<String, String>>,
+}
+
+struct SoonKey;
+
+fn soon() -> std::sync::Arc<Soon> {
+    super::current_session().scoped::<SoonKey, Soon>()
+}
+
+impl Soon {
+    /// Called holding the write connection: a flush takes its rows only once it has that, so a
+    /// row written meanwhile is never written over by the older value that waited.
+    fn forget(&self, key: &str) {
+        self.waiting.lock().unwrap_or_else(|e| e.into_inner()).remove(key);
+    }
+}
+
+/// How long a row waits for others to be written with it.
+const SOON: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// [`set_sql_setting`] for rows that come in hundreds and that a crash may lose the last second
+/// of: read back at once, written together.
+pub fn set_sql_setting_soon(key: String, value: String) -> Result<(), String> {
+    if !crate::rt::can_spawn() {
+        return set_sql_setting(key, value);
+    }
+    let first = {
+        let soon = soon();
+        let mut waiting = soon.waiting.lock().unwrap_or_else(|e| e.into_inner());
+        waiting.insert(key, value);
+        waiting.len() == 1
+    };
+    if first {
+        super::spawn_bound(async {
+            // Again for what was set while it wrote, or a database too busy to take it.
+            while !soon().waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() && !super::session_stopped() {
+                crate::rt::time::sleep(SOON).await;
+                if let Err(e) = write_soon_now() {
+                    crate::log_warn!("[DB] settings that waited: {e}");
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// Write the settings that wait.
+fn write_soon_now() -> Result<(), String> {
+    let soon = soon();
+    if soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).is_empty() {
+        return Ok(());
+    }
+    let conn = super::get_write_connection_guard_static()?;
+    let rows = soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let tx = conn.unchecked_transaction().map_err(|e| format!("settings: {e}"))?;
+    {
+        let mut put = tx.prepare_cached(PUT).map_err(|e| format!("settings: {e}"))?;
+        for (key, value) in &rows {
+            crate::boot_probe::note_setting_write(key, value.len());
+            super::changes::writing_setting(key, || put.execute([key, value])).map_err(|e| format!("settings: {e}"))?;
+        }
+    }
+    tx.commit().map_err(|e| format!("settings: {e}"))?;
+    // Read from here until now, so no reader meets the row as it was. One set again meanwhile stays.
+    soon.waiting.lock().unwrap_or_else(|e| e.into_inner()).retain(|k, v| rows.get(k) != Some(v));
     Ok(())
 }
 
@@ -53,20 +162,23 @@ pub fn set_sql_setting(key: String, value: String) -> Result<(), String> {
 /// read-modify-write window would let a stale or concurrent writer regress
 /// the value.
 pub fn advance_u64_setting(key: String, value: u64) -> Result<(), String> {
+    crate::boot_probe::note_setting_write(&key, 8);
+    write_soon_now()?;
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute(
+    super::changes::writing_setting(&key, || conn.execute(
         "INSERT INTO settings (key, value) VALUES (?1, ?2)
          ON CONFLICT(key) DO UPDATE SET value = excluded.value
          WHERE CAST(excluded.value AS INTEGER) > CAST(value AS INTEGER)",
         rusqlite::params![key, value.to_string()],
-    ).map_err(|e| format!("Failed to advance setting: {}", e))?;
+    )).map_err(|e| format!("Failed to advance setting: {}", e))?;
     Ok(())
 }
 
 /// Remove a setting by key.
 pub fn remove_setting(key: &str) -> Result<(), String> {
     let conn = super::get_write_connection_guard_static()?;
-    conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key])
+    soon().forget(key);
+    super::changes::writing_setting(key, || conn.execute("DELETE FROM settings WHERE key = ?1", rusqlite::params![key]))
         .map_err(|e| format!("Failed to remove setting: {}", e))?;
     Ok(())
 }
@@ -174,27 +286,32 @@ pub fn commit_account_setup(
         "INSERT OR REPLACE INTO settings (key, value) VALUES ('signer_type', 'local')",
         [],
     ).map_err(|e| format!("Failed to set signer_type: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
+    Ok(())
+}
+
+/// The vault key as this device's OS keystore wrapped it, for a `device` account.
+pub const DEVICE_WRAP_ROW: &str = "device_wrapped_key";
+
+/// Put a wrapped vault key in the row its account's unlock reads, and drop any other wrap: a
+/// wrap only ever holds the key the store is sealed under now.
+pub(crate) fn write_wrap_in_tx(tx: &rusqlite::Transaction, security_type: Option<&str>, wrap: Option<&str>) -> Result<(), String> {
+    for row in ["biometric_wrapped_key", DEVICE_WRAP_ROW] {
+        tx.execute("DELETE FROM settings WHERE key = ?1", [row])
+            .map_err(|e| format!("Failed to clear {row}: {e}"))?;
+    }
+    if let Some(w) = wrap {
+        let row = if security_type == Some(crate::device_key::SECURITY_TYPE) { DEVICE_WRAP_ROW } else { "biometric_wrapped_key" };
+        tx.execute("INSERT INTO settings (key, value) VALUES (?1, ?2)", rusqlite::params![row, w])
+            .map_err(|e| format!("Failed to set {row}: {e}"))?;
+    }
     Ok(())
 }
 
@@ -367,24 +484,11 @@ pub fn commit_bunker_account_setup(
     // Drop any stale seed from a previous local-account setup on this DB.
     tx.execute("DELETE FROM settings WHERE key = 'seed'", [])
         .map_err(|e| format!("Failed to clear stale seed: {}", e))?;
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
@@ -528,24 +632,11 @@ pub fn commit_external_signer_setup(
             rusqlite::params![stale],
         ).map_err(|e| format!("Failed to clear stale {}: {}", stale, e))?;
     }
-    // Biometric-only mode: the wrapped vault key is the account's SOLE
+    // A wrapped vault key (biometric or device) is the account's SOLE
     // credential, so it must land in the SAME transaction that locks the
     // store to it — a crash between commit and a separate write would leave
     // the account permanently unrecoverable. None purges any stale wrap.
-    match biometric_wrap {
-        Some(w) => {
-            tx.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('biometric_wrapped_key', ?1)",
-                rusqlite::params![w],
-            ).map_err(|e| format!("Failed to set biometric wrap: {}", e))?;
-        }
-        None => {
-            tx.execute(
-                "DELETE FROM settings WHERE key = 'biometric_wrapped_key'",
-                [],
-            ).map_err(|e| format!("Failed to clear biometric wrap: {}", e))?;
-        }
-    }
+    write_wrap_in_tx(&tx, security_type, biometric_wrap)?;
 
     // The canary is a keyless account's ONLY wrong-PIN detector at boot —
     // same atomicity rule as the biometric wrap: it lands with the commit or
@@ -568,4 +659,59 @@ pub fn commit_external_signer_setup(
     write_kdf_in_tx(&tx, kdf)?;
     tx.commit().map_err(|e| format!("Failed to commit tx: {}", e))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::community::init_test_db;
+
+    fn row(key: &str) -> Option<(i64, String)> {
+        let conn = crate::db::get_write_connection_guard_static().unwrap();
+        conn.query_row("SELECT rowid, value FROM settings WHERE key = ?1", [key], |r| Ok((r.get(0)?, r.get(1)?))).ok()
+    }
+
+    fn changes() -> i64 {
+        crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn a_setting_is_rewritten_in_place_and_only_when_it_changed() {
+        let (_tmp, _guard) = init_test_db();
+        set_sql_setting("probe".into(), "one".into()).unwrap();
+        let at = row("probe").unwrap().0;
+        let before = changes();
+        set_sql_setting("probe".into(), "one".into()).unwrap();
+        assert_eq!(changes(), before);
+        set_sql_setting("probe".into(), "two".into()).unwrap();
+        assert_eq!(row("probe"), Some((at, "two".into())));
+        assert_eq!(get_sql_setting("probe".into()).unwrap().as_deref(), Some("two"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn settings_that_wait_read_back_at_once_and_land_together() {
+        let (_tmp, _guard) = init_test_db();
+        for n in 0..50 {
+            set_sql_setting_soon(format!("wait:{n}"), "1".into()).unwrap();
+        }
+        assert_eq!(get_sql_setting("wait:7".into()).unwrap().as_deref(), Some("1"));
+        assert_eq!(row("wait:7"), None);
+        // What is written or removed meanwhile is newer than what waits.
+        set_sql_setting("wait:1".into(), "now".into()).unwrap();
+        remove_setting("wait:2").unwrap();
+        advance_u64_setting("wait:3".into(), 9).unwrap();
+        set_sql_setting_soon("wait:4".into(), "later".into()).unwrap();
+        crate::rt::time::sleep(SOON * 3).await;
+        let got = |n: u32| (row(&format!("wait:{n}")).map(|r| r.1), get_sql_setting(format!("wait:{n}")).unwrap());
+        let both = |v: Option<&str>| (v.map(String::from), v.map(String::from));
+        assert_eq!(got(1), both(Some("now")));
+        assert_eq!(got(2), both(None));
+        assert_eq!(got(3), both(Some("9")));
+        assert_eq!(got(4), both(Some("later")));
+        assert!((5..50).all(|n| got(n) == both(Some("1"))));
+        // The next one starts a wait of its own.
+        set_sql_setting_soon("wait:5".into(), "2".into()).unwrap();
+        crate::rt::time::sleep(SOON * 3).await;
+        assert_eq!(got(5), both(Some("2")));
+    }
 }

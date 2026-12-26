@@ -1,0 +1,73 @@
+### da: machine-drafted, awaiting review by native speakers.
+start-accounts = Konti
+start-profile = Profil
+start-chat = Chat
+start-bookmarks = Bogmærker
+start-miniapps = Mini Apps
+start-settings = Indstillinger
+
+start-kind-dm = Direkte besked
+start-kind-app = Vector
+start-kind-settings = Indstillinger
+start-kind-settings-page = Indstillinger › { $page }
+start-kind-messages = Beskeder
+start-kind-miniapps = Mini Apps
+start-kind-miniapp = Mini App
+start-kind-community = Fællesskab
+start-kind-you = Dig
+start-kind-person = Person
+start-kind-not-member = Et fællesskab, du ikke er med i
+
+start-requests = Anmodninger
+start-app-store = App Store
+start-unknown-community = Fællesskab
+start-unknown-channel = Kanal
+start-folder = Mappe
+start-pinned = Fastgjort
+start-add-pin = Fastgør noget
+start-add-account = Tilføj konto
+start-you = Dig
+
+start-results = Resultater
+start-add-pins = Fastgør noget
+start-no-results = Ingen resultater for <b>”{ $query }”</b>
+    .hint = Prøv et navn, et fællesskab, en Mini App eller en indstilling.
+    .action = Søg i App Store
+start-nothing-to-pin = Intet at fastgøre med navnet <b>”{ $query }”</b>
+    .hint = Fastgør en Mini App, en chat, et fællesskab eller et sted i Indstillinger.
+start-message = Skriv
+
+start-back = Tilbage
+start-close = Luk
+start-view-list = Liste
+start-view-grid = Gitter
+start-mute = Slå mikrofonen fra
+start-unmute = Slå mikrofonen til
+start-deafen = Slå lyden fra
+start-undeafen = Slå lyden til
+start-input-device = Inputenhed
+start-output-device = Outputenhed
+
+start-open = Åbn
+start-ungroup = Opløs gruppe
+start-details = Se detaljer
+start-move-out = Flyt ud af mappen
+start-copy-link = Kopiér link
+start-unpin = Frigør
+start-folder-rename = Omdøb mappe
+start-pins-syncing = Dine fastgjorte elementer synkroniseres stadig, prøv igen om lidt
+start-not-member = Du er ikke med i dette fællesskab
+start-unsupported = Det, du har fastgjort her, findes ikke i denne version endnu
+start-resize-tip = Træk for at ændre størrelse (dobbeltklik for at nulstille)
+start-folder-colour = Farve
+start-folder-grey = Grå
+start-folder-name = Mappenavn
+start-folder-red = Rød
+start-folder-orange = Orange
+start-folder-yellow = Gul
+start-folder-green = Grøn
+start-folder-teal = Blågrøn
+start-folder-blue = Blå
+start-folder-purple = Lilla
+start-folder-pink = Lyserød
+start-communities-syncing = Dine fællesskaber synkroniseres stadig, prøv igen om lidt

@@ -1,55 +1,16 @@
 {
   "name": "vector",
   "private": true,
-  "version": "0.5.2",
+  "version": "0.6.0",
   "type": "module",
   "engines": {
     "npm": ">=11"
   },
   "packageManager": "npm@11.6.2",
   "scripts": {
-    "tauri": "node scripts/tauri.mjs",
-    "tauri:dev": "node scripts/tauri.mjs dev",
-    "tauri:build": "node scripts/tauri.mjs build",
-    "tauri:dev:bare": "node scripts/tauri.mjs dev -- --no-default-features",
-    "tauri:build:bare": "node scripts/tauri.mjs build -- --no-default-features",
-    "dev": "node scripts/build-frontend.mjs --dev && npm run tauri:dev",
-    "build": "npm run tauri:build",
-    "dev:bare": "node scripts/build-frontend.mjs --dev && npm run tauri:dev:bare",
-    "build:bare": "npm run tauri:build:bare",
-    "android:dev": "./scripts/android-dev.sh",
-    "android:build": "tauri android build --target aarch64 armv7",
-    "svelte:build": "node scripts/build-svelte.mjs",
-    "check:globals": "node scripts/check-globals.mjs",
-    "test:text-color": "node scripts/test-text-color.mjs",
-    "test:tracking": "node scripts/test-tracking.mjs",
-    "svelte:watch": "node scripts/build-svelte.mjs --watch",
-    "test:cache": "node --test \"tests/event-cache/*.test.mjs\"",
-    "test:chatwindow": "node --test \"tests/chatwindow/*.test.mjs\"",
-    "test:textdiff": "node --test \"tests/textdiff/*.test.mjs\"",
-    "android:emu": "./scripts/android-emu.sh",
-    "web:build": "node scripts/build-web.mjs",
-    "web:serve": "node web/serve.mjs"
+    "web:serve": "node crates/vector-app/web/serve.mjs crates/vector-app/web/www"
   },
   "devDependencies": {
-    "@rollup/plugin-node-resolve": "^16.0.3",
-    "@tauri-apps/cli": "2.12.2",
-    "emojibase-data": "^17.0.0",
-    "esbuild": "^0.28.1",
-    "esbuild-svelte": "^0.9.5",
-    "lightningcss": "^1.31.1",
-    "rollup": "^3.30.0",
-    "rollup-plugin-svelte": "^7.2.3",
-    "svelte": "^5.56.7",
-    "terser": "^5.46.0",
-    "three": "0.186.1"
-  },
-  "dependencies": {
-    "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
-    "@tauri-apps/plugin-deep-link": "^2.4.9",
-    "@tauri-apps/plugin-dialog": "^2.6.0",
-    "@tauri-apps/plugin-fs": "^2.4.5",
-    "@tauri-apps/plugin-process": "^2.3.1",
-    "@tauri-apps/plugin-updater": "^2.10.0"
+    "emojibase-data": "^17.0.0"
   }
 }

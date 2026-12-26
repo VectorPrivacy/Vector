@@ -1,0 +1,130 @@
+### th: machine-drafted, awaiting review by native speakers.
+
+audit-family-all = การกระทำทั้งหมด
+audit-family-community = คอมมูนิตี้
+audit-family-roles = บทบาท
+audit-family-members = สมาชิก
+audit-family-channels = ช่อง
+audit-family-messages = ข้อความ
+audit-family-voice = เสียง
+
+audit-someone = ใครบางคน
+audit-deleted-role = บทบาทที่ถูกลบ
+audit-private-channel = ช่องส่วนตัว
+audit-unknown-category = หมวดหมู่
+audit-permission-unknown = สิทธิ์ { $bit }
+
+audit-community-create = { $actor } สร้างคอมมูนิตี้
+audit-community-update = { $actor } อัปเดตคอมมูนิตี้
+audit-roles-activate = { $actor } เปลี่ยนคอมมูนิตี้ไปใช้บทบาทชุดใหม่
+audit-everyone-update = { $actor } เปลี่ยนสิ่งที่ { $role } ทำได้
+audit-role-create = { $actor } สร้างบทบาท { $role }
+audit-role-update = { $actor } อัปเดตบทบาท { $role }
+audit-role-delete = { $actor } ลบบทบาท { $role }
+audit-member-role-give = { $actor } มอบบทบาท { $role } ให้ { $member }
+audit-member-role-take = { $actor } ถอนบทบาท { $role } จาก { $member }
+audit-member-roles-update = { $actor } เปลี่ยนบทบาทของ { $member }
+audit-member-ban = { $actor } แบน { $member }
+audit-member-unban = { $actor } ปลดแบน { $member }
+audit-banlist-update = { $actor } อัปเดตรายชื่อที่ถูกแบน
+audit-member-kick = { $actor } เตะ { $member } ออก
+audit-member-timeout = { $actor } จำกัดชั่วคราว { $member }
+audit-member-timeout-until = { $actor } จำกัดชั่วคราว { $member } จนถึง { $until }
+audit-member-timeout-remove = { $actor } ยกเลิกการจำกัดชั่วคราวของ { $member }
+audit-nick-set-own = { $actor } ตั้งชื่อเล่นของตัวเองเป็น { $nick }
+audit-nick-set = { $actor } ตั้งชื่อเล่นของ { $member } เป็น { $nick }
+audit-nick-remove-own = { $actor } ลบชื่อเล่นของตัวเอง
+audit-nick-remove = { $actor } ลบชื่อเล่นของ { $member }
+audit-channel-create = { $actor } สร้างช่อง { $channel }
+audit-channel-create-private = { $actor } สร้างช่องส่วนตัว { $channel }
+audit-channel-create-voice = { $actor } สร้างช่องเสียง { $channel }
+audit-channel-create-private-voice = { $actor } สร้างช่องเสียงส่วนตัว { $channel }
+audit-channel-update = { $actor } อัปเดต { $channel }
+audit-channel-delete = { $actor } ลบช่อง { $channel }
+audit-category-create = { $actor } สร้างหมวดหมู่ { $category }
+audit-category-update = { $actor } อัปเดตหมวดหมู่ { $category }
+audit-category-delete = { $actor } ลบหมวดหมู่ { $category }
+audit-overwrite-create = { $actor } ตั้งสิทธิ์ของ { $target } ใน { $channel }
+audit-overwrite-update = { $actor } เปลี่ยนสิทธิ์ของ { $target } ใน { $channel }
+audit-overwrite-delete = { $actor } ล้างสิทธิ์ของ { $target } ใน { $channel }
+audit-channel-sync = { $actor } ซิงก์ { $channel } ตาม { $category }
+audit-channel-unsync = { $actor } เลิกซิงก์ { $channel } กับหมวดหมู่
+audit-message-pin = { $actor } ปักหมุดข้อความของ { $author } ใน { $channel }
+audit-message-unpin = { $actor } เลิกปักหมุดข้อความของ { $author } ใน { $channel }
+audit-pins-update = { $actor } เปลี่ยนข้อความที่ปักหมุดใน { $channel }
+audit-message-delete = { $actor } ลบข้อความของ { $author } ใน { $channel }
+audit-invite-create = { $count ->
+   *[other] { $actor } สร้างลิงก์เชิญ { $count } ลิงก์
+}
+audit-invite-delete = { $count ->
+   *[other] { $actor } เพิกถอนลิงก์เชิญ { $count } ลิงก์
+}
+audit-keys-lockdown = { $actor } ล็อกคอมมูนิตี้และเปลี่ยนคีย์ใหม่
+audit-keys-rotate = { $actor } เปลี่ยนคีย์ของคอมมูนิตี้ใหม่
+audit-voice-mute = { $actor } ปิดเสียง { $member } ใน { $channel }
+audit-voice-unmute = { $actor } เปิดเสียง { $member } ใน { $channel }
+audit-voice-deafen = { $actor } ปิดการได้ยินของ { $member } ใน { $channel }
+audit-voice-undeafen = { $actor } เปิดการได้ยินของ { $member } ใน { $channel }
+audit-voice-move = { $actor } ย้าย { $member } ไปยัง { $channel }
+audit-voice-disconnect = { $actor } ตัดการเชื่อมต่อ { $member } จาก { $channel }
+audit-unknown = { $actor } ทำการเปลี่ยนแปลง
+
+audit-view-chat = ข้อความ
+audit-view-voice = เสียง
+audit-view-forum = ฟอรัม
+audit-colour-none = ไม่มี
+audit-detail-rename = ชื่อ: { $old } → { $new }
+audit-detail-name = ชื่อ: { $new }
+audit-detail-description = เปลี่ยนคำอธิบาย
+audit-detail-description-removed = ลบคำอธิบาย
+audit-detail-topic = หัวข้อ: { $topic }
+audit-detail-topic-removed = ลบหัวข้อ
+audit-detail-icon-added = เพิ่มไอคอน
+audit-detail-icon-removed = ลบไอคอน
+audit-detail-icon-changed = เปลี่ยนไอคอน
+audit-detail-banner-added = เพิ่มแบนเนอร์
+audit-detail-banner-removed = ลบแบนเนอร์
+audit-detail-banner-changed = เปลี่ยนแบนเนอร์
+audit-detail-landing = สมาชิกใหม่เริ่มที่ { $channel }
+audit-detail-landing-default = สมาชิกใหม่เริ่มที่ช่องเริ่มต้น
+audit-detail-system-off = ปิดข้อความเข้าและออก
+audit-detail-system = ข้อความเข้าและออกไปที่ { $channel }
+audit-detail-system-default = ข้อความเข้าและออกไปที่ช่องเริ่มต้น
+audit-detail-relay-added = เพิ่มรีเลย์ { $relay }
+audit-detail-relay-removed = ลบรีเลย์ { $relay }
+audit-detail-voice-relay-added = เพิ่มรีเลย์เสียง { $relay }
+audit-detail-voice-relay-removed = ลบรีเลย์เสียง { $relay }
+audit-detail-recolour = สี: { $old } → { $new }
+audit-detail-colour = สี: { $new }
+audit-detail-permissions = สิทธิ์: { $list }
+audit-detail-granted = ให้สิทธิ์: { $list }
+audit-detail-revoked = เพิกถอน: { $list }
+audit-detail-allowed = อนุญาต: { $list }
+audit-detail-unallowed = ไม่อนุญาตอีกต่อไป: { $list }
+audit-detail-denied = ปฏิเสธ: { $list }
+audit-detail-undenied = ไม่ปฏิเสธอีกต่อไป: { $list }
+audit-detail-position = ย้ายลำดับในรายการ
+audit-detail-display = แสดงแยกในรายชื่อสมาชิก
+audit-detail-display-off = เลิกแสดงแยกในรายชื่อสมาชิก
+audit-detail-mentionable = ทุกคนสามารถกล่าวถึงได้
+audit-detail-mentionable-off = ทุกคนกล่าวถึงไม่ได้อีกต่อไป
+audit-detail-view = ประเภท: { $old } → { $new }
+audit-detail-private = ตั้งเป็นส่วนตัว
+audit-detail-moved = ย้ายไปที่ { $category }
+audit-detail-uncategorised = ย้ายออกจากหมวดหมู่
+audit-detail-role-added = เพิ่ม { $role }
+audit-detail-role-removed = ถอน { $role }
+audit-detail-no-roles = ไม่มีบทบาท
+audit-detail-roles = มี { $roles }
+audit-detail-renick = ชื่อเล่น: { $old } → { $new }
+audit-detail-nick-removed = เดิมคือ { $old }
+audit-detail-no-bans = ไม่มีผู้ถูกแบน
+audit-detail-bans = ถูกแบน: { $members }
+audit-detail-partial = รายการก่อนหน้านี้ถูกย่อเมื่อมีการเปลี่ยนคีย์ของคอมมูนิตี้ จึงไม่ทราบว่ามีอะไรเปลี่ยนแปลง
+
+audit-just-now = เมื่อสักครู่
+audit-minutes-ago = { $count ->
+   *[other] { $count } นาทีที่แล้ว
+}
+audit-today-at = วันนี้ เวลา { $time }
+audit-yesterday-at = เมื่อวาน เวลา { $time }

@@ -113,6 +113,7 @@ self.addEventListener('fetch', (e) => {
 const PUSH_CACHE = 'vector-push';
 const PUSH_STATE = '/__vector/push/state';
 const PUSH_BADGE = '/__vector/push/badge';
+const WEBKIT = /AppleWebKit/.test(self.navigator.userAgent) && !/Chrome|Chromium|Edg|Android/.test(self.navigator.userAgent);
 
 async function pushState() {
     try {
@@ -180,8 +181,9 @@ async function onPush(event) {
     const data = event.notification?.data ?? message?.notification?.data;
     let shown = null;
     try { shown = await describe(data); } catch {}
-    // A window of ours in front already shows the message; only iOS insists on a notice.
-    if (!event.notification) {
+    // A window of ours in front already shows the message; only WebKit insists on a notice
+    // (three pushes without one and it revokes the subscription), declarative or not.
+    if (!event.notification && !WEBKIT) {
         const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         if (wins.some((w) => w.visibilityState === 'visible' && w.focused)) return;
     }
