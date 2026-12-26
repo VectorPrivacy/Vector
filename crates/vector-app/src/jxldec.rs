@@ -132,6 +132,17 @@ impl<B: AsRef<[u8]>> image::ImageDecoder for Picture<B> {
         if self.alpha { ColorType::Rgba8 } else { ColorType::Rgb8 }
     }
 
+    fn set_limits(&mut self, limits: image::Limits) -> ImageResult<()> {
+        limits.check_support(&image::LimitSupport::default())?;
+        limits.check_dimensions(self.width, self.height)?;
+        // The result, and what rendering holds beside it.
+        let need = self.total_bytes() + u64::from(self.width) * u64::from(self.height);
+        if limits.max_alloc.is_some_and(|max| need > max) {
+            return Err(ImageError::Limits(LimitError::from_kind(LimitErrorKind::InsufficientMemory)));
+        }
+        Ok(())
+    }
+
     fn read_image(self, buf: &mut [u8]) -> ImageResult<()> {
         let kind = if self.alpha { JxlColorType::Rgba } else { JxlColorType::Rgb };
         self.read(kind, buf)

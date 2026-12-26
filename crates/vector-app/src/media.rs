@@ -2406,6 +2406,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
     let _crumb = (bytes.len() > 64 * 1024)
         // i18n-exempt: log format
         .then(|| crate::applog::Crumbed::new(format_args!("decode {ext} {} bytes into {}x{}", bytes.len(), max.0, max.1)));
+    let _turn = if ext == "svg" { None } else { Some(crate::decodegate::turn(bytes, max)?) };
     if ext != "svg"
         && crate::heif::sniff(bytes)
         && let Some(d) = heif(bytes, max, still)

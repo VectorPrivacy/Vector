@@ -140,6 +140,7 @@ mod lang;
 mod langnames;
 mod langsetup;
 mod lyrics;
+mod decodegate;
 mod media;
 mod spell;
 mod profilewatch;
