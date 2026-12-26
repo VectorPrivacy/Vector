@@ -710,6 +710,7 @@ object MiniAppHost {
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 }
                 root.addView(over, root.indexOfChild(view) + 1, FrameLayout.LayoutParams(last.width, last.height, Gravity.BOTTOM or Gravity.RIGHT))
+                uncover(over)
                 // By the second frame the picture is on screen.
                 over.postOnAnimation { over.postOnAnimation(change) }
                 main.postDelayed({
