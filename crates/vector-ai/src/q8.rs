@@ -104,7 +104,7 @@ pub unsafe fn mul(kernel: Kernel, packed: &[u8], rows: usize, x: Vectors, tiles:
                     (Kernel::AvxVnni, _) => vnni::<1>(data, x, v, to, rows, left),
                     (Kernel::Avx2, 2..) => plain::<2>(data, x, v, to, rows, left),
                     (Kernel::Avx2, _) => plain::<1>(data, x, v, to, rows, left),
-                    (Kernel::Neon | Kernel::NeonDot, _) => unreachable!("an x86 processor"),
+                    (Kernel::Neon, _) => unreachable!("an x86 processor"),
                 };
             }
         }
@@ -261,7 +261,7 @@ unsafe fn dot2(weights: *const u8, x0: *const i8, x1: *const i8, out: *mut i32) 
 /// yet stable.
 #[cfg(target_arch = "aarch64")]
 #[inline]
-pub(crate) fn widen(half: std::arch::aarch64::uint16x4_t) -> std::arch::aarch64::float32x4_t {
+fn widen(half: std::arch::aarch64::uint16x4_t) -> std::arch::aarch64::float32x4_t {
     let out;
     // SAFETY: a register-to-register conversion.
     unsafe { std::arch::asm!("fcvtl {out:v}.4s, {half:v}.4h", out = out(vreg) out, half = in(vreg) half, options(pure, nomem, nostack)) };
