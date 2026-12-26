@@ -37,6 +37,31 @@ impl PaddedBool32 {
     pub fn projection(&self) -> u32 {
         self.0 >> 8
     }
+
+    /// A polychrome sprite's flags, coloured: `opaque` for a still picture with no clear pixel.
+    /// The shaders read only the lowest bit and the slot.
+    pub(crate) fn picture(grayscale: bool, opaque: bool) -> Self {
+        PaddedBool32(grayscale as u32 | if opaque { 2 } else { 0 })
+    }
+
+    /// Whether the lowest bit, the flag itself, is set.
+    pub(crate) fn is_set(&self) -> bool {
+        self.0 & 1 != 0
+    }
+
+    /// An opaque still picture, in colour and drawn flat.
+    pub(crate) fn is_still_opaque(&self) -> bool {
+        self.0 == 2
+    }
+
+    /// Marks the middle of a picture, which needs no blending.
+    pub(crate) fn set_solid(&mut self) {
+        self.0 = 4;
+    }
+
+    pub(crate) fn is_solid(&self) -> bool {
+        self.0 == 4
+    }
 }
 
 impl From<bool> for PaddedBool32 {
@@ -83,7 +108,7 @@ pub struct Scene {
 
 /// Runs of `items` shaded alike, numbered from `start`; one not `worth` a change of pipeline is
 /// drawn with whatever surrounds it.
-fn runs<T>(
+pub(crate) fn runs<T>(
     items: &[T],
     start: usize,
     shading: impl Fn(&T) -> Shading,
@@ -114,6 +139,10 @@ pub enum Shading {
     Plain,
     /// [`Self::Plain`], and opaque: nothing under it shows, so it need not blend.
     Opaque,
+    /// A linear gradient clipped to a square, with no corners or borders.
+    Gradient,
+    /// [`Self::Gradient`], and opaque.
+    OpaqueGradient,
 }
 
 /// How many perspective layers a frame can draw through at once.
@@ -626,6 +655,7 @@ impl Scene {
         });
         sort_stable(&mut self.surfaces, keys, counts, |surface| order(surface.order));
         sort_stable(&mut self.backdrops, keys, counts, |backdrop| order(backdrop.order));
+        self.slice_fills();
         self.cull_covered();
         if overdraw_report() {
             self.report_overdraw();
@@ -641,9 +671,16 @@ impl Scene {
         let poly: f64 = self.polychrome_sprites.iter().map(|g| area(&g.bounds.intersect(&g.content_mask.bounds))).sum();
         let paths: f64 = self.paths.iter().map(|p| area(&p.clipped_bounds())).sum();
         let total_q: f64 = quads.iter().map(|q| q.0).sum();
+        let blended_q: f64 = quads.iter().filter(|q| !matches!(q.1.shading(), Shading::Opaque | Shading::OpaqueGradient)).map(|q| q.0).sum();
+        let blended_i: f64 = self
+            .polychrome_sprites
+            .iter()
+            .filter(|s| s.shading() != Shading::Opaque)
+            .map(|g| area(&g.bounds.intersect(&g.content_mask.bounds)))
+            .sum();
         eprintln!(
-            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k",
-            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3
+            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k, blended quads {:.0}k, images {:.0}k",
+            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3
         );
         let mut big = quads;
         big.sort_by(|a, b| b.0.total_cmp(&a.0));
@@ -661,8 +698,7 @@ impl Scene {
     /// GPU can't discard hidden pixels itself, and each stacked full-window background costs a
     /// window of fill.
     fn cull_covered(&mut self) {
-        const MAX_COVERS: usize = 6;
-        let mut covers = smallvec::SmallVec::<[(DrawOrder, Bounds<ScaledPixels>); MAX_COVERS]>::new();
+        let mut covers = Covers::new();
         for quad in &self.quads {
             let Some(rect) = quad.opaque_rect() else { continue };
             let area = rect.size.width.0 * rect.size.height.0;
@@ -670,17 +706,15 @@ impl Scene {
             if area < 128.0 * 128.0 {
                 continue;
             }
-            let smallest = covers
-                .iter()
-                .enumerate()
-                .min_by(|a, b| area_of(&a.1.1).total_cmp(&area_of(&b.1.1)))
-                .map(|(i, c)| (i, area_of(&c.1)));
-            match smallest {
-                _ if covers.len() < MAX_COVERS => covers.push((quad.order, rect)),
-                Some((i, least)) if least < area => covers[i] = (quad.order, rect),
-                _ => {}
+            add_cover(&mut covers, quad.order, rect);
+        }
+        for picture in &self.polychrome_sprites {
+            let Some(rect) = picture.solid_rect() else { continue };
+            if area_of(&rect) >= 128.0 * 128.0 && !self.blurred_under(picture.order, &rect) {
+                add_cover(&mut covers, picture.order, rect);
             }
         }
+        self.slice_shadows(&covers);
         if covers.is_empty() {
             return;
         }
@@ -1009,7 +1043,7 @@ scene_primitive!(MonochromeSprite, MonochromeSprite, monochrome_sprites, |x, _a,
 scene_primitive!(SubpixelSprite, SubpixelSprite, subpixel_sprites, |x, _a, _k| {}, project |x, slot| { x.pad = slot as u32; });
 scene_primitive!(PolychromeSprite, PolychromeSprite, polychrome_sprites, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
-}, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 1) | (slot as u32) << 8; });
+}, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 3) | (slot as u32) << 8; });
 scene_primitive!(PaintSurface, Surface, surfaces, |x, _a, _k| {});
 scene_primitive!(Backdrop, Backdrop, backdrops, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
@@ -1354,17 +1388,28 @@ impl Quad {
 
 impl Quad {
     /// One colour, square, borderless and drawn flat.
-    fn is_plain_fill(&self) -> bool {
+    pub(crate) fn is_plain_fill(&self) -> bool {
+        self.background.as_solid().is_some() && self.is_plain_box()
+    }
+
+    /// Square, borderless and drawn flat.
+    fn is_plain_box(&self) -> bool {
         let (r, b) = (&self.corner_radii, &self.border_widths);
         self.background.pad == 0
-            && self.background.as_solid().is_some()
             && [r.top_left, r.top_right, r.bottom_right, r.bottom_left, b.top, b.right, b.bottom, b.left].iter().all(|v| v.0 == 0.0)
     }
 
-    fn shading(&self) -> Shading {
+    pub(crate) fn shading(&self) -> Shading {
         match self.background.as_solid() {
             Some(color) if self.is_plain_fill() && self.content_mask.is_square_over(&self.bounds) => {
                 if color.a >= 1. { Shading::Opaque } else { Shading::Plain }
+            }
+            None if self.background.is_srgb_gradient()
+                && self.is_plain_box()
+                && self.content_mask.is_square_over(&self.bounds)
+                && crate::scene_fill::fill_saves(crate::FILL_GRADIENTS) =>
+            {
+                if self.background.is_opaque() { Shading::OpaqueGradient } else { Shading::Gradient }
             }
             _ => Shading::Full,
         }
@@ -1377,7 +1422,7 @@ impl Quad {
     fn trim_under(&mut self, covers: &[(DrawOrder, Bounds<ScaledPixels>)]) -> smallvec::SmallVec<[Quad; 3]> {
         let mut rest = smallvec::SmallVec::new();
         if !self.is_plain_fill() {
-            return rest;
+            return self.trim_masked(covers);
         }
         let piece = |q: &Quad, x0: f32, y0: f32, x1: f32, y1: f32| Quad {
             bounds: Bounds {
@@ -1421,12 +1466,26 @@ impl Quad {
     }
 }
 
-fn area_of(b: &Bounds<ScaledPixels>) -> f32 {
+/// The largest opaque rectangles of a frame, with what each is drawn over.
+type Covers = smallvec::SmallVec<[(DrawOrder, Bounds<ScaledPixels>); MAX_COVERS]>;
+const MAX_COVERS: usize = 12;
+
+fn add_cover(covers: &mut Covers, order: DrawOrder, rect: Bounds<ScaledPixels>) {
+    if covers.len() < MAX_COVERS {
+        return covers.push((order, rect));
+    }
+    let smallest = covers.iter_mut().min_by(|a, b| area_of(&a.1).total_cmp(&area_of(&b.1)));
+    if let Some(smallest) = smallest.filter(|c| area_of(&c.1) < area_of(&rect)) {
+        *smallest = (order, rect);
+    }
+}
+
+pub(crate) fn area_of(b: &Bounds<ScaledPixels>) -> f32 {
     b.size.width.0 * b.size.height.0
 }
 
 /// Whether `inner` lies inside `outer`; an empty `inner` draws nothing and counts as inside.
-fn encloses(outer: &Bounds<ScaledPixels>, inner: &Bounds<ScaledPixels>) -> bool {
+pub(crate) fn encloses(outer: &Bounds<ScaledPixels>, inner: &Bounds<ScaledPixels>) -> bool {
     if inner.size.width.0 <= 0.0 || inner.size.height.0 <= 0.0 {
         return true;
     }

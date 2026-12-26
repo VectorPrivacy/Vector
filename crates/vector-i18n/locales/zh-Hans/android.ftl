@@ -44,7 +44,6 @@ android-biometric-unlock = 解锁 Vector
 
 android-miniapp-exit = 关闭小程序
 android-miniapp-overlay = 打开浮层
-android-miniapp-reply = 点击回复
 android-miniapp-resume = 返回小程序
 android-miniapp-crashed = 小程序意外停止运行
 android-player-crashed = 播放器意外停止运行

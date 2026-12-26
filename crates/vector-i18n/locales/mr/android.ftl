@@ -44,7 +44,6 @@ android-biometric-unlock = Vector अनलॉक करा
 
 android-miniapp-exit = मिनी अ‍ॅप बंद करा
 android-miniapp-overlay = ओव्हरले उघडा
-android-miniapp-reply = रिप्लाय देण्यासाठी टॅप करा
 android-miniapp-resume = मिनी अ‍ॅपवर परत जा
 android-miniapp-crashed = मिनी अ‍ॅप अचानक बंद पडले
 android-player-crashed = प्लेअर अचानक बंद पडला

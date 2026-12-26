@@ -28,7 +28,7 @@ on:
         type: string
         default: ''
       full:
-        description: Build as a release does (fat LTO), for final sizes and timings
+        description: Build with fat LTO, as a local release build does, for sizes and timings
         type: boolean
         default: false
   # A release (publish.yaml) builds the updater bundles here, then signs and uploads them itself.
@@ -406,8 +406,8 @@ jobs:
           path: ${{ runner.temp }}/inline
 
   # Release builds to try the port on a Mac or a PC: a push whose message carries [package].
-  # Thin LTO keeps a test package's cold build near an hour; a release (or `full`) builds as
-  # Cargo.toml says, a third smaller. Unsigned, so first launch needs the OS's override.
+  # Thin LTO keeps a cold build near an hour. `full` builds as Cargo.toml says, a third smaller,
+  # but can outlast a job's 6 hours. Unsigned, so first launch needs the OS's override.
   # The package targets as JSON, so a dispatch can narrow them to one: a job's own `if` can't read its matrix.
   package-plan:
     if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
@@ -444,8 +444,8 @@ jobs:
         include: ${{ fromJSON(needs.package-plan.outputs.matrix) }}
     runs-on: ${{ matrix.platform }}
     env:
-      CARGO_PROFILE_RELEASE_LTO: ${{ (inputs.release_tag || inputs.full) && 'fat' || 'thin' }}
-      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ (inputs.release_tag || inputs.full) && '1' || '16' }}
+      CARGO_PROFILE_RELEASE_LTO: ${{ inputs.full && 'fat' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ inputs.full && '1' || '16' }}
     defaults:
       run:
         working-directory: crates/vector-app
@@ -649,6 +649,8 @@ jobs:
           & "$wix\light.exe" -nologo -ext WixUIExtension -cultures:en-us `
             -out "$pkg\Vector_${version}_${arch}_en-US.msi" $obj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # WiX leaves its debug database beside the installer, which would ship with the release.
+          Remove-Item "$pkg\*.wixpdb" -ErrorAction SilentlyContinue
           Get-ChildItem $pkg
 
       - name: Bundle (Linux)

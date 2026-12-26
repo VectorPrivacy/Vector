@@ -38,6 +38,7 @@ transcript-language = 偵測到的語言：
 transcript-none = 沒有可用的逐字稿
 video-sound-stopped = 音訊載入中斷
 viewer-scroll-zoom = 捲動即可縮放
+viewer-pinch-zoom = 雙指撥動即可縮放
 captions-toggle = 字幕
 captions-settings = 字幕設定
 captions-translate = 翻譯

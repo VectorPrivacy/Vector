@@ -78,8 +78,6 @@ android-miniapp-exit = Mbyll miniaplikacionin
 
 android-miniapp-overlay = Hap panelin
 
-android-miniapp-reply = Prek për t’u përgjigjur
-
 android-miniapp-resume = Kthehu te miniaplikacioni
 
 android-miniapp-crashed = Miniaplikacioni u ndal papritur

@@ -59,3 +59,4 @@ transcript-language = Wykryty język:
 transcript-none = Brak dostępnej transkrypcji
 video-sound-stopped = Dźwięk przestał się wczytywać
 viewer-scroll-zoom = Przewiń, aby powiększyć
+viewer-pinch-zoom = Uszczypnij, aby powiększyć

@@ -1204,7 +1204,7 @@ impl Element for InteractiveText {
                     }
                 }
 
-                window.on_mouse_event({
+                window.on_move_over({
                     let hover_listener = self.hover_listener.take();
                     let hitbox = hitbox.clone();
                     let text_layout = text_layout.clone();

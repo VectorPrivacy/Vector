@@ -14,7 +14,7 @@ use refineable::Refineable;
 use crate::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, EntityId,
     GlobalElementId, InspectorElementId, LayoutId, PaintIndex, Pixels, Point,
-    PrepaintStateIndex, Size, window::Place, Style, StyleRefinement, TextStyle, Window,
+    PrepaintStateIndex, Size, window::{Facts, Place}, Style, StyleRefinement, TextStyle, Window,
 };
 
 /// A subtree drawn by `build` only when `key` changes, the view drawing it is told its data
@@ -88,6 +88,7 @@ pub struct Prebuilt {
     accessed: FxHashSet<EntityId>,
     moving: bool,
     holds: Option<Duration>,
+    facts: Facts,
 }
 
 struct KeyedState {
@@ -105,6 +106,8 @@ struct KeyedState {
     pinned: bool,
     /// Asked for another frame while drawn: it is animating, so it draws afresh.
     moving: bool,
+    /// What it read of the window: a change of it draws it afresh.
+    facts: Facts,
     /// When what it shows goes out of date: [`crate::keyed_for`].
     until: Option<Instant>,
     /// What it told of their place, and the place last told.
@@ -166,13 +169,13 @@ impl Element for Keyed {
         let Some(width) = self.measure else {
             return (window.request_layout(style, None, cx), None);
         };
-        let (key, draw_count) = (self.key, window.draw_count);
+        let (key, draw_count, changed) = (self.key, window.draw_count, window.facts_changed);
         let now = cx.background_executor().now();
         let kept = window.keyed_may_replay_if(self.pure)
             && id
                 .and_then(|id| {
                     window.peek_element_state::<KeyedState, _>(id, |s| {
-                        (s.key == key && s.spot.drawn.get() + 1 == draw_count && !s.moving && s.until.is_none_or(|t| now < t) && s.bounds.size.width == width)
+                        (s.key == key && s.spot.drawn.get() + 1 == draw_count && !s.moving && !s.facts.meets(changed) && s.until.is_none_or(|t| now < t) && s.bounds.size.width == width)
                             .then_some(s.bounds.size.height)
                     })
                 })
@@ -188,6 +191,7 @@ impl Element for Keyed {
             return (window.request_layout(style, None, cx), None);
         };
         let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
+        let read = window.facts_read.take();
         let (((element, size), accessed), holds) = crate::holding(|| window.keyed_root(|window| {
             cx.detect_accessed_entities(|cx| {
                 let mut element = sized(build(window, cx), Size { width: Some(width), height: None });
@@ -197,8 +201,10 @@ impl Element for Keyed {
             })
         }));
         let moving = window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
+        let facts = window.facts_read.get();
+        window.facts_read.set(read.and(facts));
         style.size.height = size.height.into();
-        (window.request_layout(style, None, cx), Some(Prebuilt { element, accessed, moving, holds }))
+        (window.request_layout(style, None, cx), Some(Prebuilt { element, accessed, moving, holds, facts }))
     }
 
     fn prepaint(
@@ -252,6 +258,8 @@ impl Element for Keyed {
                         "style"
                     } else if s.until.is_some_and(|t| now >= t) {
                         "out of date"
+                    } else if s.facts.meets(window.facts_changed) {
+                        "focus, insets or kind of input"
                     } else if s.moving {
                         "moving"
                     } else if !s.pointer_allows(mouse, by) {
@@ -275,6 +283,7 @@ impl Element for Keyed {
                     && state.text_style == text_style
                     && state.opacity.to_bits() == opacity.to_bits()
                     && !state.moving
+                    && !state.facts.meets(window.facts_changed)
                     && state.until.is_none_or(|t| now < t)
                     && state.pointer_allows(mouse, by)
                     && (!moved || (!state.pinned && whole(slid.x) && whole(slid.y)))
@@ -296,6 +305,7 @@ impl Element for Keyed {
                     window.next_frame.keyed_prepaint.push(state.spot.clone());
                     state.bounds = bounds;
                     state.extent.origin = state.extent.origin + by;
+                    window.reads(state.facts);
                     crate::draw_stats::keyed(true);
                     return (Some(KeyedDraw::Replayed(slid)), state);
                 }
@@ -309,6 +319,8 @@ impl Element for Keyed {
             let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
             let mut moving = prebuilt.as_ref().is_some_and(|p| p.moving);
             let held = prebuilt.as_ref().and_then(|p| p.holds);
+            let mut facts = prebuilt.as_ref().map_or(Facts::default(), |p| p.facts);
+            let read = window.facts_read.take();
             let mut accessed_entities = FxHashSet::default();
             let (prebuilt, build) = (prebuilt.map(|p| {
                 accessed_entities = p.accessed;
@@ -331,6 +343,8 @@ impl Element for Keyed {
             })));
             accessed_entities.extend(accessed);
             moving |= window.keyed_asks.get() != asks || crate::keyed_volatile_count() != volatile;
+            facts = facts.and(window.facts_read.get());
+            window.facts_read.set(read.and(facts));
             let end = window.prepaint_index();
             let pinned = window.prepaint_pins(&start, &end);
             let extent = window.prepaint_extent(bounds, &start, &end);
@@ -357,6 +371,7 @@ impl Element for Keyed {
                 extent,
                 pinned,
                 moving,
+                facts,
                 until,
                 places: window.places_since(places),
             };
@@ -388,7 +403,10 @@ impl Element for Keyed {
                 match draw {
                     KeyedDraw::Built(element) => {
                         let (asks, volatile) = (window.keyed_asks.get(), crate::keyed_volatile_count());
+                        let read = window.facts_read.take();
                         let ((), accessed) = cx.detect_accessed_entities(|cx| element.paint(window, cx));
+                        state.facts = state.facts.and(window.facts_read.get());
+                        window.facts_read.set(read.and(state.facts));
                         state.accessed_entities.extend(accessed);
                         let end = window.paint_index();
                         state.pinned |= window.paint_pins(&start, &end);

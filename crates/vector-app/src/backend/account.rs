@@ -68,6 +68,10 @@ fn committed(conn: &rusqlite::Connection) -> bool {
     .is_ok()
 }
 
+/// Held while boot opens an account: it is current before its database is open, and an upgrade
+/// can leave minutes between the two for a window to boot beside a push that woke the process.
+static ONE_OPEN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 /// Select the remembered account, or arm the welcome screen's network when there is none.
 pub fn boot() -> BootInfo {
     #[cfg(not(target_family = "wasm"))]
@@ -85,6 +89,7 @@ pub fn boot() -> BootInfo {
         };
     }
     let mut load_error = None;
+    let _one = ONE_OPEN.lock().unwrap_or_else(|e| e.into_inner());
     let account = match db::get_current_account() {
         Ok(npub) => Some(npub),
         Err(_) => match db::read_active_account_file().ok().flatten() {
@@ -157,24 +162,27 @@ pub fn boot() -> BootInfo {
 /// profiles loaded so a notification can name its sender. The window's boot finds it open.
 #[cfg(target_os = "android")]
 pub async fn open_headless() -> bool {
-    if db::get_current_account().is_ok() {
-        return true;
-    }
-    let Some(npub) = db::read_active_account_file().ok().flatten().filter(|n| is_committed(n)) else {
-        return false;
-    };
-    // A database a newer build wrote stays shut until that build opens it.
-    super::keystore::register();
-    if !matches!(db::inspect_downgrade(&npub), Ok(None)) || !opened(&npub, &mut None) {
-        return false;
-    }
-    state::init_encryption_enabled();
-    // A device account's store opens with the keystore's key, no prompt needed.
-    if vector_core::device_key::is_protected()
-        && let Ok(key) = vector_core::device_key::account_key()
-        && let Err(e) = vector_core::crypto::Kdf::of_account().and_then(|kdf| vector_core::crypto::install_unlocked_key(&key, &kdf))
     {
-        vector_core::log_warn!("[Device protection] headless open without the key: {e}");
+        let _one = ONE_OPEN.lock().unwrap_or_else(|e| e.into_inner());
+        if db::get_current_account().is_ok() {
+            return true;
+        }
+        let Some(npub) = db::read_active_account_file().ok().flatten().filter(|n| is_committed(n)) else {
+            return false;
+        };
+        // A database a newer build wrote stays shut until that build opens it.
+        super::keystore::register();
+        if !matches!(db::inspect_downgrade(&npub), Ok(None)) || !opened(&npub, &mut None) {
+            return false;
+        }
+        state::init_encryption_enabled();
+        // A device account's store opens with the keystore's key, no prompt needed.
+        if vector_core::device_key::is_protected()
+            && let Ok(key) = vector_core::device_key::account_key()
+            && let Err(e) = vector_core::crypto::Kdf::of_account().and_then(|kdf| vector_core::crypto::install_unlocked_key(&key, &kdf))
+        {
+            vector_core::log_warn!("[Device protection] headless open without the key: {e}");
+        }
     }
     if let Ok(profiles) = db::profiles::get_all_profiles() {
         let mut state = vector_core::STATE.lock().await;
@@ -854,6 +862,9 @@ async fn finish_unlock() -> Result<String, String> {
     state::init_encryption_enabled();
     if let Err(e) = db::at_rest::backfill_at_rest() {
         vector_core::log_warn!("[Login] community at-rest backfill deferred: {e}");
+    }
+    if let Err(e) = db::compact::compact_storage() {
+        vector_core::log_warn!("[Login] storage left as it was: {e}");
     }
     vector_core::blossom_servers::refresh_cache();
     Ok(npub)

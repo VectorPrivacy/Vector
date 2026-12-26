@@ -75,6 +75,7 @@ transcript-none = Transkriptsiooni pole
 video-sound-stopped = Heli laadimine katkes
 
 viewer-scroll-zoom = Suurendamiseks keri
+viewer-pinch-zoom = Suurendamiseks näpista
 
 captions-toggle = Subtiitrid
 

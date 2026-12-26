@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import android.view.WindowManager
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -118,9 +119,16 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Strings.init(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // Below Android 11 the keyboard's height is only in the insets of a resizing window.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            @Suppress("DEPRECATION")
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        }
         view = VectorView(this)
         setContentView(view)
         Bridge.attach(this)
+        // The newest callback wins Back: a Mini App covers the chat, so it registers after.
+        onBackPressedDispatcher.addCallback(this, Bridge.back)
         io.vectorapp.ui.MiniAppHost.attach(this)
         nativeCreated()
         configuration(resources.configuration)
@@ -130,7 +138,6 @@ class MainActivity : ComponentActivity() {
             Bridge.nativeInsets(bars.top.toFloat(), bars.right.toFloat(), bars.bottom.toFloat(), bars.left.toFloat(), ime.toFloat())
             WindowInsetsCompat.CONSUMED
         }
-        onBackPressedDispatcher.addCallback(this, Bridge.back)
         VectorNotificationService.createChannels(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

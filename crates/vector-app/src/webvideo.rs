@@ -10,7 +10,7 @@ use gpui::RenderImage;
 use vector_media::audio_engine::AudioInput;
 use wasm_bindgen::prelude::*;
 
-use super::{Cmd, Frame, Info, Out};
+use super::{Cmd, Frame, Info, Out, Target};
 
 #[wasm_bindgen(inline_js = r#"
 function ready(el, event) {
@@ -120,17 +120,15 @@ fn frame(h: &JsValue, (w, hgt): (u32, u32)) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(w, hgt, px)
 }
 
-/// The clip's size, length and first frame, `scale` of its shown size.
-pub async fn probe(input: AudioInput, scale: f32) -> Option<Info> {
+/// The clip's size, length and first frame, made for a box `within` device pixels.
+pub async fn probe(input: AudioInput, within: (f32, f32)) -> Option<Info> {
     let clip = load(&input).await?;
     let i = info(&clip.0);
     let (w, h) = (i.get(0).as_f64()? as u32, i.get(1).as_f64()? as u32);
     if w == 0 || h == 0 {
         return None;
     }
-    let (fw, fh) = super::fit(w, h);
-    let target = (((fw * scale) as u32).clamp(1, w), ((fh * scale) as u32).clamp(1, h));
-    let poster = frame(&clip.0, target).map(|f| Arc::new(RenderImage::new(vec![image::Frame::new(f)])));
+    let poster = frame(&clip.0, super::pixels_in(within, w, h)).map(|f| Arc::new(RenderImage::new(vec![image::Frame::new(f)])));
     Some(Info {
         w,
         h,
@@ -141,7 +139,7 @@ pub async fn probe(input: AudioInput, scale: f32) -> Option<Info> {
 }
 
 /// Frames from `from` on, as the native decoders send them: a full queue holds the player.
-pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) {
+pub async fn decode(input: AudioInput, target: Target, from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>) {
     let Some(clip) = load(&input).await else { return };
     let h = &clip.0;
     let mut epoch = 0;
@@ -169,7 +167,7 @@ pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Rece
         let (pts, image) = if let Some(ms) = start.take() {
             pause(h);
             seek(h, ms as f64).await;
-            (ms, frame(h, target))
+            (ms, frame(h, target.get()))
         } else {
             play(h);
             let t = next(h).await.as_f64().unwrap_or(-1.);
@@ -190,7 +188,7 @@ pub async fn decode(input: AudioInput, target: (u32, u32), from: u64, cmds: Rece
                 }
                 continue;
             }
-            (t as u64, frame(h, target))
+            (t as u64, frame(h, target.get()))
         };
         let Some(image) = image else { continue };
         let mut item = Out::Frame { epoch, pts, image: Frame::Rgba(image) };

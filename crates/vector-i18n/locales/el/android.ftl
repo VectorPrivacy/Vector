@@ -76,8 +76,6 @@ android-biometric-unlock = Ξεκλείδωμα του Vector
 
 android-miniapp-exit = Κλείσιμο Mini App
 android-miniapp-overlay = Άνοιγμα επικάλυψης
-android-miniapp-reply = Πάτησε για απάντηση
-
 android-miniapp-resume = Πίσω στο Mini App
 
 android-miniapp-crashed = Το Mini App σταμάτησε απρόσμενα

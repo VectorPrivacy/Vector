@@ -602,19 +602,19 @@ pub fn get_active_peer_advertisements(
             SELECT npub, MAX(created_at) as max_ts
             FROM events
             WHERE kind = 30078
-              AND reference_id = ?1
+              AND reference_id = pack(?1)
               AND content = 'peer-advertisement'
               AND npub IS NOT NULL
               AND npub != ?2
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
         WHERE e.kind = 30078
-          AND e.reference_id = ?1
+          AND e.reference_id = pack(?1)
           AND e.content = 'peer-advertisement'
           AND NOT EXISTS (
               SELECT 1 FROM events l
               WHERE l.kind = 30078
-                AND l.reference_id = ?1
+                AND l.reference_id = pack(?1)
                 AND l.npub = e.npub
                 AND l.content = 'peer-left'
                 AND l.created_at >= e.created_at
@@ -667,15 +667,15 @@ pub fn get_active_peer_advertisements_in(
         INNER JOIN (
             SELECT npub, MAX(created_at) as max_ts
             FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND chat_id = ?3
+            WHERE kind = 30078 AND reference_id = pack(?1) AND chat_id = ?3
               AND content = 'peer-advertisement' AND npub IS NOT NULL AND npub != ?2
             GROUP BY npub
         ) latest ON e.npub = latest.npub AND e.created_at = latest.max_ts
-        WHERE e.kind = 30078 AND e.reference_id = ?1 AND e.chat_id = ?3
+        WHERE e.kind = 30078 AND e.reference_id = pack(?1) AND e.chat_id = ?3
           AND e.content = 'peer-advertisement'
           AND NOT EXISTS (
               SELECT 1 FROM events l
-              WHERE l.kind = 30078 AND l.reference_id = ?1 AND l.chat_id = ?3
+              WHERE l.kind = 30078 AND l.reference_id = pack(?1) AND l.chat_id = ?3
                 AND l.npub = e.npub AND l.content = 'peer-left' AND l.created_at >= e.created_at
           )
         ORDER BY e.created_at DESC
@@ -713,14 +713,14 @@ pub fn peer_signal_is_current(
     let sql = if is_advertisement {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = ?2
               AND ((content IN ('peer-advertisement','peer-left') AND created_at > ?3)
                    OR (content = 'peer-left' AND created_at = ?3))
         )"#
     } else {
         r#"SELECT EXISTS(
             SELECT 1 FROM events
-            WHERE kind = 30078 AND reference_id = ?1 AND npub = ?2
+            WHERE kind = 30078 AND reference_id = pack(?1) AND npub = ?2
               AND content = 'peer-advertisement' AND created_at > ?3
         )"#
     };

@@ -27,13 +27,13 @@ pub enum Act {
     /// An unread DM from the rail.
     Dm(String),
     Channel(String),
+    /// A press landed on a channel, which it may be about to open.
+    Pressed(String),
     /// A voice channel's chat, without joining its call.
     ChannelChat(String),
     /// A Category or member section folded or unfolded.
     Fold(String),
     Panel,
-    /// The open channel's thread list.
-    Threads,
     /// The Community's own menu, hung off its header.
     HeadMenu,
     BannerMenu(gpui::Point<gpui::Pixels>),
@@ -391,6 +391,10 @@ pub(crate) fn channel_row(
         .when(open, |d| d.bg(white_a(0.09)))
         .when(!open, |d| {
             d.hover(|d| d.bg(white_a(0.045)).text_color(c(0xffffff)))
+        })
+        .on_press({
+            let (on, id) = (on.clone(), id.clone());
+            move |w, cx| on(Act::Pressed(id.clone()), w, cx)
         })
         .on_click(click(on, move || Act::Channel(id.clone())))
         .on_mouse_down(gpui::MouseButton::Right, {
@@ -755,11 +759,11 @@ pub fn sidebar(
                 let targets = targets.borrow();
                 if let Some(channel) = jump.take() {
                     scroll_to(&handle, &targets, &channel);
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
                 let now = Edges::measure(&handle, &targets);
                 if edges.replace(now) != now {
-                    window.request_animation_frame();
+                    window.request_slide_frame();
                 }
             },
             |_, _, _, _| {},
@@ -1000,23 +1004,6 @@ pub fn header(
                 })),
         )
         .child(crate::search::button(click(on, || Act::Search)))
-        .when(ch.threads_apart(), |d| {
-            d.child(
-                div()
-                    .id("threads-button")
-                    .tip(t::thread_list())
-                    .aria_label(t::thread_list())
-                    .size(px(40.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .cursor_pointer()
-                    .rounded(px(6.))
-                    .hover(|d| d.bg(white_a(0.045)))
-                    .on_click(click(on, || Act::Threads))
-                    .child(icon("ui/comment.svg", 22., c(ICON_MUTED))),
-            )
-        })
         .children(pins.map(crate::pins::button))
         .child(
             div()

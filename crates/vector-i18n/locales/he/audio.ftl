@@ -39,5 +39,6 @@ transcript-language = השפה שזוהתה:
 transcript-none = אין תמלול זמין
 video-sound-stopped = טעינת השמע נעצרה
 viewer-scroll-zoom = גוללים כדי לבצע זום
+viewer-pinch-zoom = צובטים כדי לבצע זום
 media-pop-out = פתיחה בחלון נפרד
 video-popped-out = מתנגן בחלון משלו

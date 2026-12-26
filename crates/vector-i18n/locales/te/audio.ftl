@@ -50,6 +50,7 @@ transcript-language = గుర్తించిన భాష:
 transcript-none = ట్రాన్స్‌క్రిప్షన్ అందుబాటులో లేదు
 video-sound-stopped = సౌండ్ లోడ్ అవుతూ మధ్యలో ఆగిపోయింది
 viewer-scroll-zoom = జూమ్ చేయడానికి స్క్రోల్ చేయండి
+viewer-pinch-zoom = జూమ్ చేయడానికి పించ్ చేయండి
 captions-toggle = క్యాప్షన్‌లు
 captions-settings = క్యాప్షన్ సెట్టింగ్‌లు
 captions-translate = అనువదించండి

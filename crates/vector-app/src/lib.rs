@@ -35,6 +35,7 @@ mod botui;
 mod badgecard;
 mod tray;
 mod call;
+mod carousel;
 mod chaneditor;
 #[cfg(all(feature = "video", not(target_family = "wasm")))]
 mod clipcut;
@@ -236,6 +237,7 @@ mod viktor;
 mod devctl;
 mod pane;
 mod select;
+mod touchsel;
 mod sprite;
 mod stretch;
 mod video;
@@ -249,6 +251,7 @@ pub mod bench;
 mod heif;
 #[cfg(any(target_os = "macos", test))]
 mod headers;
+mod veil;
 #[cfg(target_os = "macos")]
 mod vt;
 mod yuv;

@@ -445,6 +445,8 @@ pub struct Store {
     /// Unread counts from the database (a live account holds only each chat's last message);
     /// `None` counts from the messages held.
     pub unread: Option<HashMap<String, u32>>,
+    /// How often each chat's or Community's row in the list has changed: part of the row's key.
+    row_changes: HashMap<String, u64>,
     /// Request senders a Community we hold counts as a member: their pictures show.
     pub mutuals: std::collections::HashSet<String>,
     pub communities: Watched<Vec<Community>>,
@@ -712,6 +714,7 @@ impl Store {
             media_root: root.to_path_buf(),
             frozen_now_ms: Some(f.now),
             unread: None,
+            row_changes: HashMap::new(),
             mutuals: Default::default(),
             communities: match std::env::var_os("VECTOR_RAIL_DEMO") {
                 Some(_) => f.communities.into_iter().chain(f.rail_demo).collect(),
@@ -827,6 +830,7 @@ impl Store {
             media_root: PathBuf::from("/"),
             frozen_now_ms: None,
             unread: Some(HashMap::new()),
+            row_changes: HashMap::new(),
             mutuals: Default::default(),
             communities: Watched::default(),
             invites: Vec::new(),
@@ -893,6 +897,18 @@ impl Store {
     /// Unread somewhere its channel list shows: a channel hidden from us never lights the rail.
     pub fn community_unread(&self, com: &Community) -> bool {
         com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.unread_count(chat) > 0))
+    }
+
+    /// What `chat`'s row shows changed, and with it its Community's.
+    pub fn row_changed(&mut self, chat: &str) {
+        let community = self.community_of(chat).map(|c| c.community_id.clone());
+        for id in community.into_iter().chain([chat.to_string()]) {
+            *self.row_changes.entry(id).or_default() += 1;
+        }
+    }
+
+    pub fn row_changes(&self, id: &str) -> u64 {
+        self.row_changes.get(id).copied().unwrap_or(0)
     }
 
     pub fn unread_count(&self, chat: &SerializableChat) -> usize {
@@ -1021,16 +1037,6 @@ impl Store {
         self.typing.keys().any(|c| !self.typers(c).is_empty())
     }
 
-    /// How long until the soonest typing notice lapses, so its strip can go on time.
-    pub fn typing_due(&self) -> Option<std::time::Duration> {
-        let now = self.now_ms();
-        self.typing
-            .values()
-            .filter_map(|(who, at)| (!who.is_empty()).then(|| (at + TYPING_TTL_MS).checked_sub(now)).flatten())
-            .min()
-            .map(|ms| std::time::Duration::from_millis(ms + 1))
-    }
-
     /// Who is typing in `chat` now, minus anyone blocked.
     pub fn typers(&self, chat: &str) -> Vec<String> {
         match self.typing.get(chat) {
@@ -1041,6 +1047,13 @@ impl Store {
                 .collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// How long `chat` still shows someone typing unless renewed.
+    pub fn typing_left(&self, chat: &str) -> Option<std::time::Duration> {
+        let (who, at) = self.typing.get(chat)?;
+        let left = TYPING_TTL_MS.checked_sub(self.now_ms().saturating_sub(*at))?;
+        (!who.is_empty()).then(|| std::time::Duration::from_millis(left + 1))
     }
 
     pub fn now_ms(&self) -> u64 {
@@ -2088,6 +2101,17 @@ mod tests {
         store.replace_message(&chat, "local-1", msg("real"));
         let ids: Vec<&str> = store.chat(&chat).unwrap().messages.iter().filter(|m| m.at == at).map(|m| m.id.as_str()).collect();
         assert_eq!(ids, ["real"]);
+    }
+
+    #[test]
+    fn a_channels_change_reaches_its_communitys_row_and_no_other() {
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (com, ch) = store.communities.iter().find_map(|c| Some((c.community_id.clone(), c.channels.first()?.channel_id.clone()))).unwrap();
+        let dm = store.chats.iter().map(|c| c.id.clone()).find(|id| store.community_of(id).is_none()).unwrap();
+        store.row_changed(&ch);
+        assert_eq!([&com, &ch, &dm].map(|id| store.row_changes(id)), [1, 1, 0]);
+        store.row_changed(&dm);
+        assert_eq!([&com, &ch, &dm].map(|id| store.row_changes(id)), [1, 1, 1]);
     }
 
     #[test]

@@ -73,3 +73,4 @@ transcript-none = Transkripsi ora kasedhiya
 video-sound-stopped = Swara mandheg dimuat
 
 viewer-scroll-zoom = Gulung kanggo zoom
+viewer-pinch-zoom = Jiwit kanggo zoom

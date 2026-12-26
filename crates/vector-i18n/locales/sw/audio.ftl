@@ -44,6 +44,7 @@ transcript-language = Lugha Iliyotambuliwa:
 transcript-none = Hakuna maandishi ya sauti hii
 video-sound-stopped = Sauti imeacha kupakia
 viewer-scroll-zoom = Sogeza ili ukuze
+viewer-pinch-zoom = Bana vidole ili ukuze
 captions-toggle = Manukuu
 captions-settings = Mipangilio ya manukuu
 captions-translate = Tafsiri

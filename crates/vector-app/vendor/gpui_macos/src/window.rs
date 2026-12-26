@@ -1722,6 +1722,23 @@ impl PlatformWindow for MacWindow {
         convert_mouse_position(position, self.content_size().height)
     }
 
+    fn still_pointer(&self, area: Option<Bounds<Pixels>>) -> bool {
+        static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        // Off unless asked for: only a hand on a real mouse can prove it.
+        if !*ON.get_or_init(|| std::env::var_os("VECTOR_QUIET_POINTER").is_some_and(|v| v == "1")) {
+            return false;
+        }
+        let lock = self.0.lock();
+        if lock.native_window().acceptsMouseMovedEvents() {
+            return false;
+        }
+        let height = lock.content_size().height;
+        // SAFETY: the window's own live GPUIView, on the main thread.
+        let view = unsafe { lock.native_view.cast::<NSView>().as_ref() };
+        replace_mouse_tracking_area(view, area, height);
+        true
+    }
+
     fn modifiers(&self) -> Modifiers {
         unsafe {
             let modifiers: NSEventModifierFlags = msg_send![class!(NSEvent), modifierFlags];
@@ -2822,6 +2839,44 @@ extern "C" fn dealloc_view(this: &AnyObject, _: Sel) {
     }
 }
 
+/// Whether an area reports only that the pointer left it, not its moves: one that stands in for
+/// the window's own while they tell nothing.
+fn reports_leaving_only(area: &NSTrackingArea) -> bool {
+    let options = area.options();
+    options.contains(NSTrackingAreaOptions::AssumeInside)
+        && !options.contains(NSTrackingAreaOptions::MouseMoved)
+}
+
+/// Has the view report every move, or only the pointer leaving `still`.
+fn replace_mouse_tracking_area(view: &NSView, still: Option<Bounds<Pixels>>, height: Pixels) {
+    for area in view.trackingAreas().iter() {
+        // The two kinds this file adds, and none of AppKit's or accessibility's own.
+        let moves = NSTrackingAreaOptions::MouseMoved | NSTrackingAreaOptions::InVisibleRect;
+        if area.options().contains(moves) || reports_leaving_only(&area) {
+            view.removeTrackingArea(&area);
+        }
+    }
+    let Some(still) = still else { return add_mouse_tracking_area(view) };
+    let options = NSTrackingAreaOptions::MouseEnteredAndExited
+        | NSTrackingAreaOptions::ActiveAlways
+        | NSTrackingAreaOptions::AssumeInside;
+    let rect = NSRect::new(
+        NSPoint::new(still.left().as_f32() as f64, (height - still.bottom()).as_f32() as f64),
+        NSSize::new(still.size.width.as_f32() as f64, still.size.height.as_f32() as f64),
+    );
+    // SAFETY: as for `add_mouse_tracking_area`.
+    let area = unsafe {
+        NSTrackingArea::initWithRect_options_owner_userInfo(
+            NSTrackingArea::alloc(),
+            rect,
+            options,
+            Some(view),
+            None,
+        )
+    };
+    view.addTrackingArea(&area);
+}
+
 fn add_mouse_tracking_area(native_view: &NSView) {
     let options = NSTrackingAreaOptions::MouseEnteredAndExited
         | NSTrackingAreaOptions::MouseMoved
@@ -3147,7 +3202,29 @@ extern "C" fn handle_view_event(this: &AnyObject, _: Sel, native_event: *mut Any
         }
         _ => {}
     }
-    let event = unsafe { platform_input_from_native(native_event, Some(window_height)) };
+    let mut event = unsafe { platform_input_from_native(native_event, Some(window_height)) };
+    if let Some(PlatformInput::MouseExited(exit)) = &event {
+        // SAFETY: an exit event names the live tracking area it is for.
+        let area: Option<Retained<NSTrackingArea>> = unsafe { msg_send![native_event, trackingArea] };
+        if area.is_some_and(|area| reports_leaving_only(&area)) {
+            // SAFETY: the window's own live GPUIView, on the main thread.
+            let view = unsafe { lock.native_view.cast::<NSView>().as_ref() };
+            // Every move is reported before its place is read, so none falls between the two.
+            replace_mouse_tracking_area(view, None, window_height);
+            let at = lock.native_window().mouseLocationOutsideOfEventStream();
+            let position = convert_mouse_position(at, window_height);
+            let window = Bounds::new(Point::default(), lock.content_size());
+            event = Some(if window.contains(&position) {
+                PlatformInput::MouseMove(MouseMoveEvent {
+                    position,
+                    pressed_button: None,
+                    modifiers: exit.modifiers,
+                })
+            } else {
+                PlatformInput::MouseExited(gpui::MouseExitEvent { position, ..exit.clone() })
+            });
+        }
+    }
 
     if let Some(mut event) = event {
         // AppKit unhides the cursor on the next mouse movement; mirror that here.
@@ -3737,7 +3814,7 @@ extern "C" fn step(view: *mut c_void) {
 }
 
 /// A window still for [`DRAWABLES_IDLE`](gpui_apple::metal_renderer::DRAWABLES_IDLE) after its
-/// link was let go gives back its spare drawables.
+/// link was let go stops the link and gives back its spare drawables.
 fn shed_when_still(
     window_state: &Rc<Mutex<MacWindowState>>,
     lock: &MacWindowState,
@@ -3754,6 +3831,11 @@ fn shed_when_still(
                 return;
             }
             let Some(mut lock) = state.try_lock() else { return };
+            if *LINK_RESTS
+                && let FrameSource::DisplayLink(Some(frame_source)) = &mut lock.frame_source
+            {
+                frame_source.rest();
+            }
             let probe = gpui::draw_stats::probe_start();
             if lock.renderer.shed_drawables() {
                 gpui::draw_stats::probe_since("shed_drawables", probe);
@@ -3788,6 +3870,10 @@ fn shed_out_of_sight(lock: &mut MacWindowState, state: std::rc::Weak<Mutex<MacWi
         })
         .detach();
 }
+
+/// `VECTOR_LINK_RESTS=0`: a resting window's display link ticks on, unheard.
+static LINK_RESTS: std::sync::LazyLock<bool> =
+    std::sync::LazyLock::new(|| std::env::var_os("VECTOR_LINK_RESTS").is_none_or(|v| v != "0"));
 
 /// Input or activation: the window is in use, so it draws (see `last_touch`), and a frame held
 /// back while it seemed out of sight is presented now.

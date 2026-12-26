@@ -246,7 +246,6 @@ impl VectorApp {
         let Slim { rail_pull, rail_p, .. } = &mut self.slim;
         let p = rail_p.value();
         let grabs = x < RAIL_W * p || (p < 1. && x < 20.) || tab;
-        let was = rail_pull.pulling();
         match rail_pull.feed(e, |_| grabs.then(|| (rail_p.stop(), RAIL_W))) {
             Some(Step::Move(v)) => self.slim.rail_p.set(v),
             Some(Step::End(open)) if open != self.slim.rail => self.slim_set_rail(open, cx),
@@ -254,11 +253,12 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        let moves = was && self.slim.rail_pull.pulling();
-        if moves && self.slim_on_list() {
+        // The panes only shift, and reuse their drawing: a pull that starts or lets go changes
+        // no more of them than one under way.
+        if self.slim_on_list() {
             window.rerender_soon(self.panes.drawer.entity_id());
         }
-        Self::pulled(moves, window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The drawer's pull: out from the channel, back from the drawer or its shade, either way
@@ -279,21 +279,26 @@ impl VectorApp {
         if !was && self.slim.drawer_pull.pulling() {
             // What floats over the conversation goes as the drawer starts over it, and the
             // keyboard belongs to the conversation going under.
-            window.blur(cx);
-            self.menu = None;
-            self.picker = None;
-            self.attach = None;
+            window.move_focus(None, cx);
+            let floated = self.menu.take().is_some() | self.picker.take().is_some() | self.attach.take().is_some();
+            if floated {
+                cx.notify();
+            }
         }
         match step {
             Some(Step::Move(v)) => self.slim.drawer_p.set(v),
             Some(Step::End(open)) => {
                 self.slim.drawer = open;
                 self.slim.drawer_p.go(if open { 1. } else { 0. });
+                // Its toolbar goes before the list covers it.
+                if open && self.hovered.is_some() {
+                    cx.notify();
+                }
             }
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.drawer_pull.pulling(), window, cx);
+        window.rerender_soon(cx.entity_id());
     }
 
     /// The details slide away to the right, then close.
@@ -309,7 +314,6 @@ impl VectorApp {
         let width = f32::from(window.viewport_size().width);
         let e = &*pull::logical(e, window);
         let Slim { sheet_pull, sheet_p, .. } = &mut self.slim;
-        let was = sheet_pull.pulling();
         match sheet_pull.feed(e, |dx| pull::takes(sheet_p, dx).then(|| (sheet_p.stop(), width))) {
             Some(Step::Move(v)) => self.slim.sheet_p.set(v),
             Some(Step::End(gone)) => {
@@ -319,13 +323,7 @@ impl VectorApp {
             None => return,
         }
         cx.stop_propagation();
-        Self::pulled(was && self.slim.sheet_pull.pulling(), window, cx);
-    }
-
-    /// A pull under way (`moves`) only shifts the panes, which reuse their drawing; one that
-    /// starts or lets go changes what they show.
-    fn pulled(moves: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if moves { window.rerender_soon(cx.entity_id()) } else { cx.notify() }
+        window.rerender_soon(cx.entity_id());
     }
 
     /// Whether the resting list is on screen, drawn by the drawer's pane.
@@ -421,13 +419,15 @@ impl VectorApp {
         self.claim_edge();
         let from_list = std::mem::take(&mut self.slim.on_list);
         let width = f32::from(window.viewport_size().width);
-        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().child(body);
+        // A screen without the list's header carries the bar at its top.
+        let playing = self.now_playing(cx);
+        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().children(playing).child(body);
         if self.settings.is_some() {
             let view = div().flex_1().min_h_0().child(self.settings_cached(None, cx));
             return screen(view.into_any_element()).child(self.slim_navbar(store, cx)).into_any_element();
         }
         if self.nexus.is_some() {
-            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, cx)).into_any_element())
+            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, window, cx)).into_any_element())
                 .into_any_element();
         }
         if self.hub.is_some() {
@@ -659,7 +659,7 @@ impl VectorApp {
         if drawer {
             let header = self.slim_header(store, window, cx);
             let body = self.slim_body(store, width, on_community, window, cx);
-            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).child(body);
+            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).children(self.now_playing(cx)).child(body);
             let key = self.community.as_ref().map(|v| v.id.clone()).unwrap_or_default();
             col.with_animation(
                 SharedString::from(format!("slim-drawer-in-{key}")),
@@ -714,6 +714,7 @@ impl VectorApp {
                     .flex_col()
                     .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
                     .child(header)
+                    .children(app.now_playing(cx))
                     .child(body)
                     .into_any_element()
             },
@@ -1259,7 +1260,12 @@ impl VectorApp {
                                     .map_or(0, |c| data::ago_key(store.now_ms(), c.messages.last().map_or(0, |m| m.at))),
                                 _ => store.now_ms() / 60_000,
                             };
-                            gpui::keyed(id, ago, style, move |_, _| {
+                            let key = ago ^ shared.borrow().row_changes(hash) << 40;
+                            gpui::keyed(id, key, style, move |window, cx| {
+                                // Inside the row, so its breath redraws this row alone.
+                                if typing_in(&item, &shared.borrow()) {
+                                    gpui::wake_window_in(window, cx, super::BREATH);
+                                }
                                 slim_list_row(&item, &shared.borrow(), &view).unwrap_or_else(|| div().into_any_element())
                             })
                             .into_any_element()
@@ -1697,7 +1703,7 @@ impl VectorApp {
         let sliding = self.slim.bar_from.is_some_and(|(to, _, _)| to == active)
             && self.slim.bar_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(260));
         if sliding {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         let tabs = filters.iter().map(|&f| {
             let on = f == active;
@@ -1758,7 +1764,7 @@ impl VectorApp {
             })
         };
         if bar.is_none() && sliding {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         // The bar is placed relative to the row; tabs are measured in window space.
         let origin = self.slim.tabs.borrow().get(&filters[0]).map(|b| f32::from(b.left())).unwrap_or(0.);
@@ -1894,6 +1900,15 @@ fn slim_row(store: &Store, chat: &SerializableChat) -> gpui::Stateful<gpui::Div>
     )
 }
 
+/// Whether the row shows someone typing.
+fn typing_in(item: &Item, store: &Store) -> bool {
+    match item {
+        Item::Archive => false,
+        Item::Chat(id) | Item::Archived(id, _) => !store.typers(id).is_empty(),
+        Item::Community(id) => store.community(id).and_then(|com| community_latest(store, com)).is_some_and(|(chat, _)| !store.typers(&chat.id).is_empty()),
+    }
+}
+
 /// One chat or Community row of the phone-width list, with its taps.
 fn slim_list_row(item: &Item, store: &Store, view: &gpui::WeakEntity<VectorApp>) -> Option<AnyElement> {
     match item {
@@ -1902,6 +1917,7 @@ fn slim_list_row(item: &Item, store: &Store, view: &gpui::WeakEntity<VectorApp>)
             let id: SharedString = chat.id.clone().into();
             let (open_view, menu_view, menu_id) = (view.clone(), view.clone(), id.to_string());
             slim_row(store, chat)
+                .on_press(super::pressed(view, &id))
                 .on_click(move |_, window, cx| {
                     let id = id.clone();
                     open_view

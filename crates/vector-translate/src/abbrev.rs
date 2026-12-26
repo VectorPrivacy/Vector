@@ -78,7 +78,6 @@ pub fn expand<'a>(lang: &str, text: &'a str) -> Cow<'a, str> {
     let mut at = 0;
     for piece in text::split(text) {
         let s = match piece {
-            text::Piece::Keep(s) => s,
             text::Piece::Prose(s) => {
                 for (start, word) in words(s) {
                     if let Some(long) = lex.get(word) {
@@ -90,6 +89,7 @@ pub fn expand<'a>(lang: &str, text: &'a str) -> Cow<'a, str> {
                 }
                 s
             }
+            other => other.text(),
         };
         at += s.len();
     }
@@ -110,8 +110,8 @@ fn laughter_only(lex: &Lexicon, text: &str) -> bool {
         lex.repeats.iter().any(|(u, _)| said_again(&w, u))
     };
     text::split(text).iter().all(|p| match p {
-        text::Piece::Keep(_) => true,
         text::Piece::Prose(s) => words(s).all(|(_, w)| laugh(w)),
+        _ => true,
     })
 }
 

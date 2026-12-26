@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{Bounds, Pixels, Point, Window};
+use gpui::{App, Bounds, IntoElement, Pixels, Point, TouchPhase, Window, px};
 
 use crate::inline::{Atom, Laid};
 
@@ -295,7 +295,7 @@ pub fn drag(pos: Point<Pixels>, window: &Window) -> bool {
         let Some(key) = alone.filter(|k| s.placed.contains_key(k)).or_else(|| under(&s, pos, true)) else { return false };
         let at = offset_at(&s.placed[&key], pos, window);
         let head = Some((key, at));
-        if s.head == head {
+        if s.head == head || (crate::touchsel::touch() && head == s.anchor) {
             return false;
         }
         s.head = head;
@@ -316,6 +316,128 @@ pub fn debug() -> serde_json::Value {
             .collect();
         serde_json::json!({ "pass": s.pass, "placed": s.placed.len(), "on_screen": on, "anchor": format!("{:?}", s.anchor), "head": format!("{:?}", s.head), "text": text() })
     })
+}
+
+/// The handles and the bar over message text selected by finger, laid over the list: `redraw`
+/// after a change, `scroll` the list when a handle is held past its top or bottom.
+pub fn fingers<R: Fn(&mut App) + 'static, S: Fn(Pixels) + 'static>(redraw: R, scroll: S) -> impl IntoElement + use<R, S> {
+    use crate::touchsel::{Act, Drag, Grip};
+    let redraw = Rc::new(redraw);
+    let copy: Act = {
+        let redraw = redraw.clone();
+        Rc::new(move |_, cx| {
+            if let Some(text) = text() {
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
+            }
+            clear();
+            redraw(cx);
+        })
+    };
+    let all: Act = {
+        let redraw = redraw.clone();
+        Rc::new(move |_, cx| {
+            select_message();
+            redraw(cx);
+        })
+    };
+    let within = Rc::new(std::cell::Cell::new(Bounds::<Pixels>::default()));
+    let drag: Drag = {
+        let within = within.clone();
+        Rc::new(move |grip, phase, at, window, cx| match phase {
+            TouchPhase::Started => grab(grip == Grip::Start),
+            TouchPhase::Moved => {
+                let (bounds, edge) = (within.get(), px(24.));
+                if at.y < bounds.top() + edge {
+                    scroll(at.y - bounds.top() - edge);
+                } else if at.y > bounds.bottom() - edge {
+                    scroll(at.y - bounds.bottom() + edge);
+                }
+                if self::drag(at, window) {
+                    redraw(cx);
+                }
+            }
+            _ => {
+                release();
+                redraw(cx);
+            }
+        })
+    };
+    crate::touchsel::overlay(
+        "message-sel",
+        move |bounds, window, _| {
+            within.set(bounds);
+            let (start, end, line, area) = edges(window)?;
+            Some(crate::touchsel::Ends { start, end, line, area, within: bounds, space: bounds })
+        },
+        vec![(crate::t::composer_copy(), copy), (crate::t::composer_select_all(), all)],
+        Some(drag),
+    )
+}
+
+/// The selection's edges over the message list, for a finger's handles: None without one, or for
+/// a paragraph selected on its own.
+pub fn edges(window: &Window) -> Option<(Option<Point<Pixels>>, Option<Point<Pixels>>, Pixels, Bounds<Pixels>)> {
+    STATE.with(|s| {
+        let s = s.borrow();
+        let (lo, hi) = ordered(&s)?;
+        if lo.0.is_alone() {
+            return None;
+        }
+        let (mut start, mut end, mut area) = (None, None, None::<Bounds<Pixels>>);
+        let mut line = Pixels::ZERO;
+        for (key, p) in s.placed.range(lo.0.clone()..=hi.0.clone()).filter(|(_, p)| p.pass == s.pass) {
+            let from = if *key == lo.0 { lo.1 } else { 0 };
+            let to = if *key == hi.0 { hi.1 } else { crate::inline::plain(&p.atoms).len() };
+            let rects = crate::inline::rects(&p.atoms, &p.laid.borrow(), from..to, window);
+            for r in &rects {
+                let r = Bounds::new(p.bounds.origin + r.origin, r.size);
+                area = Some(area.map_or(r, |a| a.union(&r)));
+            }
+            if *key == lo.0
+                && let Some(r) = rects.first()
+            {
+                start = Some(p.bounds.origin + gpui::point(r.left(), r.bottom()));
+                line = r.size.height;
+            }
+            if *key == hi.0
+                && let Some(r) = rects.last()
+            {
+                end = Some(p.bounds.origin + gpui::point(r.right(), r.bottom()));
+                line = r.size.height;
+            }
+        }
+        Some((start, end, line, area?))
+    })
+}
+
+/// A finger takes the handle at one end: that end follows it from here, the other holds.
+pub fn grab(start: bool) {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some((lo, hi)) = ordered(&s) else { return };
+        let (anchor, head) = if start { (hi, lo) } else { (lo, hi) };
+        s.anchor = Some(anchor);
+        s.head = Some(head);
+        s.dragging = true;
+    });
+}
+
+/// Selects the whole of the message the selection began in.
+pub fn select_message() {
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        let Some((lo, _)) = ordered(&s) else { return };
+        let mut own = s.placed.iter().filter(|(k, _)| k.msg == lo.0.msg && !k.is_alone());
+        let Some(first) = own.next() else { return };
+        let last = own.next_back().unwrap_or(first);
+        let (anchor, head) = ((first.0.clone(), 0), (last.0.clone(), crate::inline::plain(&last.1.atoms).len()));
+        s.anchor = Some(anchor);
+        s.head = Some(head);
+    });
+}
+
+pub fn clear() {
+    STATE.with(|s| drop_selection(&mut s.borrow_mut()));
 }
 
 pub fn release() {

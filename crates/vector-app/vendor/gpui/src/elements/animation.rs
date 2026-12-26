@@ -216,11 +216,14 @@ impl<E> AnimationElement<E> {
 }
 
 const MAX_STEP: Duration = Duration::from_millis(32);
+/// How far a short animation's step may stretch.
+const MAX_SHORT_STEP: Duration = Duration::from_millis(100);
 
 struct AnimationState {
     start: Instant,
     /// Time played by the oneshot clock: a frame gap counts at most `MAX_STEP`, so a stalled
-    /// frame cannot play an entrance out unseen.
+    /// frame cannot play an entrance out unseen. Never less than a third of the animation, or
+    /// slow frames stretch a short fade to many times its length.
     played: Duration,
     last: Instant,
     animation_ix: usize,
@@ -336,7 +339,7 @@ impl<E: IntoElement + 'static> Element for SpringAnimationElement<E> {
             let mut element = animator(element, state.spring.position).into_any_element();
 
             if !done {
-                window.request_animation_frame();
+                window.request_slide_frame();
             }
 
             ((element.request_layout(window, cx), element), state)
@@ -422,7 +425,7 @@ impl<E: IntoElement + 'static> Element for AnimationElement<E> {
                     Duration::from_nanos((elapsed.as_nanos() % duration.as_nanos()) as u64)
                 } else if self.animations[animation_ix].oneshot {
                     let now = cx.background_executor().now();
-                    state.played += now.saturating_duration_since(state.last).min(MAX_STEP);
+                    state.played += now.saturating_duration_since(state.last).min(MAX_STEP.max((duration / 3).min(MAX_SHORT_STEP)));
                     state.last = now;
                     state.played
                 } else {

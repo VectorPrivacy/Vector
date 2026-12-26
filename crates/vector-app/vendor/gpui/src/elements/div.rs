@@ -24,7 +24,7 @@ use crate::{
     MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
     MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
     Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
-    TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+    TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size, window::Facts,
 };
 use collections::HashMap;
 use gpui_util::ResultExt;
@@ -948,6 +948,13 @@ pub trait InteractiveElement: Sized {
         listener: impl Fn(&MouseDownEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
         self.interactivity().on_mouse_down(button, listener);
+        self
+    }
+
+    /// Hears a mouse button or a finger go down here, before it is known to be a click, a tap or
+    /// the start of a scroll: for getting ready, never for acting.
+    fn on_press(mut self, listener: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+        self.interactivity().press_listeners.push(Rc::new(listener));
         self
     }
 
@@ -2187,7 +2194,8 @@ impl Element for Div {
         });
 
         let mut child_min = point(Pixels::MAX, Pixels::MAX);
-        let mut child_max = Point::default();
+        // Not from zero: a box off the window's top or left has every child below it.
+        let mut child_max = point(-Pixels::MAX, -Pixels::MAX);
         if let Some(handle) = self.interactivity.scroll_anchor.as_ref() {
             *handle.last_origin.borrow_mut() = bounds.origin - window.element_offset();
         }
@@ -2415,6 +2423,7 @@ pub struct Interactivity {
     pub(crate) pinch_listeners: Vec<PinchListener>,
     pub(crate) back_gesture_listeners: Vec<BackGestureListener>,
     pub(crate) long_press_listeners: Vec<LongPressListener>,
+    pub(crate) press_listeners: Vec<Rc<dyn Fn(&mut Window, &mut App)>>,
     pub(crate) key_down_listeners: Vec<KeyDownListener>,
     pub(crate) key_up_listeners: Vec<KeyUpListener>,
     pub(crate) modifiers_changed_listeners: Vec<ModifiersChangedListener>,
@@ -2640,7 +2649,11 @@ impl Interactivity {
                     // Outside its own clip: a border is part of the element, and the clip
                     // narrows with the border's colour, so hover would flicker at the edge.
                     let hitbox = if self.should_insert_hitbox(&style, window, cx) {
-                        Some(window.insert_hitbox(bounds, self.hitbox_behavior))
+                        let mut hitbox = window.insert_hitbox(bounds, self.hitbox_behavior);
+                        if self.mouse_move_listeners.iter().any(|(drags, _)| !drags) {
+                            window.follow_hitbox(&mut hitbox);
+                        }
+                        Some(hitbox)
                     } else {
                         None
                     };
@@ -2695,6 +2708,7 @@ impl Interactivity {
             || self.has_pinch_listeners()
             || !self.back_gesture_listeners.is_empty()
             || !self.long_press_listeners.is_empty()
+            || !self.press_listeners.is_empty()
             || self.drag_listener.is_some()
             || !self.drop_listeners.is_empty()
             || !self.drag_over_styles.is_empty()
@@ -3115,7 +3129,7 @@ impl Interactivity {
                     && hitbox.is_hovered(window)
                     && !window.default_prevented()
                 {
-                    window.focus(&focus_handle, cx);
+                    window.move_focus(Some(&focus_handle), cx);
                     // If there is a parent that is also focusable, prevent it
                     // from transferring focus because we already did so.
                     window.prevent_default();
@@ -3152,7 +3166,7 @@ impl Interactivity {
             if drags {
                 window.on_hover_change(hear);
             } else {
-                window.on_mouse_event(hear);
+                window.on_move_over(hear);
             }
         }
 
@@ -3188,6 +3202,20 @@ impl Interactivity {
             let hitbox = hitbox.clone();
             window.on_mouse_event(move |event: &BackGestureEvent, phase, window, cx| {
                 listener(event, phase, &hitbox, window, cx);
+            })
+        }
+
+        for listener in self.press_listeners.drain(..) {
+            let (over, touched, hear) = (hitbox.clone(), hitbox.clone(), listener.clone());
+            window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left && over.is_hovered(window) {
+                    hear(window, cx);
+                }
+            });
+            window.on_mouse_event(move |event: &crate::TouchDragEvent, phase, window, cx| {
+                if phase == DispatchPhase::Bubble && event.phase == TouchPhase::Started && touched.is_hovered(window) {
+                    listener(window, cx);
+                }
             })
         }
 
@@ -3632,9 +3660,9 @@ impl Interactivity {
                     let pending_mouse_down = pending_mouse_down.clone();
                     let source_bounds = hitbox.bounds;
                     move |window: &Window| {
-                        !window.last_input_was_keyboard()
-                            && pending_mouse_down.borrow().is_none()
+                        pending_mouse_down.borrow().is_none()
                             && source_bounds.contains(&window.mouse_position())
+                            && !window.last_input_was_keyboard()
                     }
                 });
                 let check_is_hovered = Rc::new({
@@ -3910,14 +3938,14 @@ impl Interactivity {
                 let is_group_hovered =
                     if let Some(group_hitbox_id) = GroupHitboxes::get(&group_hover.group, cx) {
                         group_hit = true;
-                        !window.last_input_was_touch() && group_hitbox_id.is_hovered(window)
+                        group_hitbox_id.is_hovered(window) && !window.last_input_was_touch()
                     } else if let Some(element_state) = element_state.as_ref() {
-                        !window.last_input_was_touch()
-                            && element_state
-                                .hover_state
-                                .as_ref()
-                                .map(|state| state.borrow().group)
-                                .unwrap_or(false)
+                        element_state
+                            .hover_state
+                            .as_ref()
+                            .map(|state| state.borrow().group)
+                            .unwrap_or(false)
+                            && !window.last_input_was_touch()
                     } else {
                         false
                     };
@@ -3927,14 +3955,14 @@ impl Interactivity {
 
             if self.hover_style.is_some() {
                 let is_hovered = if let Some(hitbox) = hitbox {
-                    !window.last_input_was_touch() && hitbox.is_hovered(window)
+                    hitbox.is_hovered(window) && !window.last_input_was_touch()
                 } else if let Some(element_state) = element_state.as_ref() {
-                    !window.last_input_was_touch()
-                        && element_state
-                            .hover_state
-                            .as_ref()
-                            .map(|state| state.borrow().element)
-                            .unwrap_or(false)
+                    element_state
+                        .hover_state
+                        .as_ref()
+                        .map(|state| state.borrow().element)
+                        .unwrap_or(false)
+                        && !window.last_input_was_touch()
                 } else {
                     false
                 };
@@ -3981,7 +4009,7 @@ impl Interactivity {
         match fades {
             // The frame a hover flips, its fade still stands at the old end: blended too.
             Some((g, h)) if g != f32::from(u8::from(group_on)) || h != f32::from(u8::from(hover_on)) => {
-                window.request_animation_frame();
+                window.request_slide_frame();
                 let row = |hover: bool| blend_style(&refine(&style, false, hover), &refine(&style, true, hover), g, group_on);
                 style = blend_style(&row(false), &row(true), h, hover_on);
             }
@@ -4317,8 +4345,8 @@ pub(crate) fn clear_active_tooltip(
     match active_tooltip.borrow_mut().take() {
         None => {}
         Some(ActiveTooltip::WaitingForShow { .. }) => {}
-        Some(ActiveTooltip::Visible { .. }) => window.refresh(),
-        Some(ActiveTooltip::WaitingForHide { .. }) => window.refresh(),
+        Some(ActiveTooltip::Visible { .. }) => window.fact_changed(Facts::TOOLTIP),
+        Some(ActiveTooltip::WaitingForHide { .. }) => window.fact_changed(Facts::TOOLTIP),
     }
 }
 
@@ -4334,7 +4362,7 @@ pub(crate) fn clear_active_tooltip_if_not_hoverable(
     };
     if should_clear {
         active_tooltip.borrow_mut().take();
-        window.refresh();
+        window.fact_changed(Facts::TOOLTIP);
     }
 }
 
@@ -4348,6 +4376,7 @@ pub(crate) fn set_tooltip_on_window(
         Some(ActiveTooltip::Visible { tooltip, .. }) => tooltip.clone(),
         Some(ActiveTooltip::WaitingForHide { tooltip, .. }) => tooltip.clone(),
     };
+    window.reads(Facts::TOOLTIP);
     Some(window.set_tooltip(tooltip))
 }
 
@@ -4421,6 +4450,7 @@ pub(crate) fn register_tooltip_mouse_handlers(
                         &build_tooltip,
                         &check_is_hovered_during_prepaint,
                         Some(long_press_tooltip_active.clone()),
+                        None,
                         window,
                         cx,
                     ) {
@@ -4547,6 +4577,7 @@ fn handle_tooltip_mouse_move(
                             &build_tooltip,
                             &check_is_hovered_during_prepaint,
                             None,
+                            Some(current_view),
                             window,
                             cx,
                         );
@@ -4560,7 +4591,7 @@ fn handle_tooltip_mouse_move(
                     _task: delayed_show_task,
                 });
         }
-        Action::CheckVisible => cx.notify(current_view),
+        Action::CheckVisible => window.fact_changed(Facts::TOOLTIP),
     }
 }
 
@@ -4569,6 +4600,7 @@ fn show_tooltip(
     build_tooltip: &Rc<dyn Fn(&mut Window, &mut App) -> Option<(AnyView, bool)>>,
     check_is_hovered_during_prepaint: &Rc<dyn Fn(&Window) -> bool>,
     long_press_tooltip_active: Option<Rc<Cell<bool>>>,
+    by_pointer: Option<EntityId>,
     window: &mut Window,
     cx: &mut App,
 ) -> bool {
@@ -4604,7 +4636,12 @@ fn show_tooltip(
     });
     let did_show = new_tooltip.is_some();
     *active_tooltip.borrow_mut() = new_tooltip;
-    window.refresh();
+    match by_pointer {
+        // The pointer rests on what shows it, so a keyed subtree holding that is built again.
+        Some(view) if did_show => cx.notify_motion(view),
+        Some(_) => {}
+        None => window.refresh(),
+    }
     did_show
 }
 
@@ -4666,7 +4703,7 @@ fn handle_tooltip_check_visible_and_update(
                         return;
                     };
                     if active_tooltip.borrow_mut().take().is_some() {
-                        cx.update(|window, _cx| window.refresh()).ok();
+                        cx.update(|window, _cx| window.fact_changed(Facts::TOOLTIP)).ok();
                     }
                 }
             });
@@ -4736,9 +4773,9 @@ impl GroupHitboxes {
 
 /// Whether the pointer is over the group `name` now being painted; never under touch input.
 pub fn group_hovered(name: &SharedString, window: &Window, cx: &mut App) -> bool {
-    !window.last_input_was_touch()
-        && !cx.has_active_drag()
+    !cx.has_active_drag()
         && GroupHitboxes::get(name, cx).is_some_and(|h| h.is_hovered(window))
+        && !window.last_input_was_touch()
 }
 
 /// A wrapper around an element that can store state, produced after assigning an ElementId.

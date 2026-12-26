@@ -78,8 +78,6 @@ android-miniapp-exit = Itxi Mini App-a
 
 android-miniapp-overlay = Ireki geruza
 
-android-miniapp-reply = Sakatu erantzuteko
-
 android-miniapp-resume = Itzuli Mini App-era
 
 android-miniapp-crashed = Mini App-a ustekabean itxi da

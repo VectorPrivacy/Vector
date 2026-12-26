@@ -38,7 +38,6 @@ android-biometric-enable = باز کردن قفل با اثر انگشت یا چ
 android-biometric-unlock = باز کردن قفل Vector
 android-miniapp-exit = بستن مینی‌اپ
 android-miniapp-overlay = باز کردن اورلی
-android-miniapp-reply = برای جواب بزنید
 android-miniapp-resume = بازگشت به مینی‌اپ
 android-miniapp-crashed = مینی‌اپ یک‌دفعه بسته شد
 android-player-crashed = پخش‌کننده یک‌دفعه بسته شد

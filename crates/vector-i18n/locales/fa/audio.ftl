@@ -40,6 +40,7 @@ transcript-language = زبان:
 transcript-none = متنی در کار نیست
 video-sound-stopped = صدا بار نشد
 viewer-scroll-zoom = برای زوم اسکرول کنید
+viewer-pinch-zoom = برای زوم دو انگشت را باز و بسته کنید
 captions-toggle = زیرنویس
 captions-settings = تنظیمات زیرنویس
 captions-translate = ترجمه

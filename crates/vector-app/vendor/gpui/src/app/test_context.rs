@@ -945,6 +945,11 @@ impl VisualTestContext {
         })
     }
 
+    /// Moves the pointer without the window hearing of it.
+    pub fn move_pointer_unheard(&mut self, position: Point<Pixels>) {
+        self.test_window(self.window).0.lock().pointer = position;
+    }
+
     /// Simulate a mouse down event to the given point
     pub fn simulate_mouse_down(
         &mut self,
@@ -1068,6 +1073,12 @@ impl VisualTestContext {
     pub fn simulate_event<E: InputEvent>(&mut self, event: E) {
         self.test_window(self.window)
             .simulate_input(event.to_platform_input());
+        self.background_executor.run_until_parked();
+    }
+
+    /// Simulates system UI or the keyboard covering other parts of the window.
+    pub fn simulate_insets(&mut self, insets: crate::WindowInsets) {
+        self.test_window(self.window).simulate_insets_change(insets);
         self.background_executor.run_until_parked();
     }
 

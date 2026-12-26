@@ -78,8 +78,6 @@ android-miniapp-exit = मिनी एप बन्द गर्नुहोस
 
 android-miniapp-overlay = ओभरले खोल्नुहोस्
 
-android-miniapp-reply = जवाफ दिन ट्याप गर्नुहोस्
-
 android-miniapp-resume = मिनी एपमा फर्कनुहोस्
 
 android-miniapp-crashed = मिनी एप अचानक बन्द भयो

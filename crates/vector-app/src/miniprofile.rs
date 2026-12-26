@@ -525,13 +525,10 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         .border_1()
         .border_color(white_a(0.08))
         .overflow_hidden()
-        .shadow(vec![gpui::BoxShadow {
-            color: ca(0, 0, 0, 0.55),
-            offset: point(px(0.), px(10.)),
-            blur_radius: px(36.),
-            spread_radius: px(0.),
-            inset: false,
-        }])
+        // A wide soft shadow costs a phone's GPU most of a frame, and the dim behind hides it.
+        .when(!cfg!(target_os = "android"), |d| {
+            d.shadow(vec![gpui::BoxShadow { color: ca(0, 0, 0, 0.55), offset: point(px(0.), px(10.)), blur_radius: px(36.), spread_radius: px(0.), inset: false }])
+        })
         .occlude()
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .child(banner)

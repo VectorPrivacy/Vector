@@ -1,4 +1,4 @@
-//! `ImageViewer`: a picture full screen, wheel-zoomed about the cursor, dragged to pan and
+//! `ImageViewer`: a picture full screen, wheel- or pinch-zoomed, dragged to pan and
 //! turned in quarter steps. It opens on the render already on screen and swaps in a full
 //! decode when there is a better one.
 
@@ -10,7 +10,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, Window, canvas, div, point, px, svg};
+use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PinchEvent, Pixels, Point, RenderImage, ScrollDelta, ScrollEvent, ScrollSource, TouchPhase, Window, canvas, div, point, px, svg};
 use crate::kit::Tipped as _;
 use crate::pic::img;
 
@@ -246,6 +246,12 @@ pub struct Viewer {
     area: Bounds<Pixels>,
     /// Image drag: the grab point less the translation.
     drag: Option<Point<f32>>,
+    /// Where a pinch's fingers last met.
+    pinch_at: Option<Point<f32>>,
+    /// A picture pinched below its fitted size, on its way back.
+    spring: Option<crate::pull::Eased>,
+    /// Where a panning finger last was.
+    pan_at: Option<Point<f32>>,
     /// Backdrop press: where it began, and whether it has become a drag.
     press: Option<(Point<f32>, bool)>,
     opened: Instant,
@@ -394,6 +400,9 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            pinch_at: None,
+            pan_at: None,
+            spring: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: Some(Instant::now()),
@@ -441,6 +450,9 @@ impl Viewer {
             t: point(0., 0.),
             area: Bounds::default(),
             drag: None,
+            pinch_at: None,
+            pan_at: None,
+            spring: None,
             press: None,
             opened: Instant::now(),
             zoomed_at: None,
@@ -482,7 +494,10 @@ impl Viewer {
                 return;
             }
             crate::livetext::setup();
-            self.watch_setup(cx);
+            // Where setup can't start, a watch would redraw the viewer for as long as it is open.
+            if crate::livetext::setting_up().is_some() {
+                self.watch_setup(cx);
+            }
             return;
         }
         self.text.begin(u64::from(w) * u64::from(h));
@@ -578,19 +593,24 @@ impl Viewer {
         ocr::Rect::new(ax.min(bx).clamp(0., w), ay.min(by).clamp(0., h), ax.max(bx).clamp(0., w), ay.max(by).clamp(0., h))
     }
 
-    /// Redraws while Vector Vision is being set up, and once more when it is done, which reads the words.
+    /// Redraws as Vector Vision's setup gets further, and once more when it is done, which reads the words.
     fn watch_setup(&mut self, cx: &mut Context<Self>) {
         if std::mem::replace(&mut self.watching, true) {
             return;
         }
         let me = cx.entity().downgrade();
         cx.spawn(async move |_, cx| {
+            let mut shown = None;
             loop {
                 cx.background_executor().timer(Duration::from_millis(250)).await;
                 let more = me
                     .update(cx, |v, cx| {
-                        cx.notify();
-                        let running = crate::livetext::setting_up().is_some();
+                        let percent = crate::livetext::setting_up().map(|p| p / 10);
+                        let running = percent.is_some();
+                        if !running || percent != shown {
+                            shown = percent;
+                            cx.notify();
+                        }
                         v.watching = running;
                         running
                     })
@@ -612,6 +632,45 @@ impl Viewer {
         if let Some(text) = self.text.text() {
             cx.write_to_clipboard(gpui::ClipboardItem::new_string(text));
         }
+    }
+
+    /// Copy and Select All over text selected by finger.
+    fn selection_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::touchsel::Act;
+        let (copy, all, read) = (cx.entity().downgrade(), cx.entity().downgrade(), cx.entity().downgrade());
+        let copy: Act = std::rc::Rc::new(move |_, cx| {
+            copy.update(cx, |v, cx| {
+                v.copy_text(cx);
+                v.text.clear();
+                cx.notify();
+            })
+            .ok();
+        });
+        let all: Act = std::rc::Rc::new(move |_, cx| {
+            all.update(cx, |v, cx| {
+                v.text.select_all();
+                cx.notify();
+            })
+            .ok();
+        });
+        crate::touchsel::overlay(
+            "picture-sel",
+            move |bounds, window, cx| {
+                let v = read.upgrade()?;
+                let [x0, y0, x1, y1] = v.read(cx).text.area(&v.read(cx).frame())?;
+                let insets = window.insets().effective();
+                Some(crate::touchsel::Ends {
+                    start: None,
+                    end: None,
+                    line: px(0.),
+                    area: Bounds::from_corners(bounds.origin + point(px(x0), px(y0)), bounds.origin + point(px(x1), px(y1))),
+                    within: bounds,
+                    space: Bounds::new(point(insets.left, insets.top), crate::kit::safe_size(window)),
+                })
+            },
+            vec![(crate::t::menus_copy(), copy), (crate::t::composer_select_all(), all)],
+            None,
+        )
     }
 
     fn copy_and_tick(&mut self, cx: &mut Context<Self>) {
@@ -739,7 +798,29 @@ impl Viewer {
         )
     }
 
-    fn wheel(&mut self, e: &ScrollEvent, cx: &mut Context<Self>) {
+    fn wheel(&mut self, e: &ScrollEvent, window: &Window, cx: &mut Context<Self>) {
+        // A finger drags the picture; only a wheel or trackpad zooms by scrolling.
+        if e.source == ScrollSource::Touch {
+            if e.touch_phase == TouchPhase::Started {
+                self.pan_at = Some(self.local(e.position));
+            }
+            // A scroll step holds to one axis, so a picture follows the finger itself; the
+            // fling after it lifts has only the steps.
+            let step = e.delta.pixel_delta(px(16.));
+            let mut d = point(f32::from(step.x), f32::from(step.y));
+            if let Some(finger) = window.touch_position() {
+                let finger = self.local(finger);
+                if let Some(last) = self.pan_at.replace(finger) {
+                    d = point(finger.x - last.x, finger.y - last.y);
+                }
+            }
+            if self.scale > 1. {
+                self.t = point(self.t.x + d.x, self.t.y + d.y);
+                self.clamp();
+                cx.notify();
+            }
+            return;
+        }
         let dy = match e.delta {
             ScrollDelta::Pixels(p) => -f32::from(p.y),
             ScrollDelta::Lines(l) => -l.y * 50.,
@@ -748,8 +829,41 @@ impl Viewer {
             return;
         }
         let factor = (-dy * 0.0035).exp().clamp(0.87, 1.15);
-        let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
+        self.zoom(factor, self.local(e.position), cx);
+    }
+
+    fn pinch(&mut self, e: &PinchEvent, cx: &mut Context<Self>) {
         let cur = self.local(e.position);
+        match e.phase {
+            TouchPhase::Started => {
+                self.spring = None;
+                self.pinch_at = Some(cur);
+            }
+            TouchPhase::Moved => {
+                // The picture follows the fingers' midpoint as they move.
+                if let Some(last) = self.pinch_at.replace(cur) {
+                    self.t = point(self.t.x + cur.x - last.x, self.t.y + cur.y - last.y);
+                }
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.pinch_at = None;
+                if self.scale < 1. {
+                    let mut back = crate::pull::Eased::at(self.scale);
+                    back.go(1.);
+                    self.spring = Some(back);
+                    cx.notify();
+                }
+            }
+        }
+        if e.delta != 0. {
+            self.zoom((1. + e.delta).clamp(0.5, 2.), cur, cx);
+        }
+    }
+
+    /// Scales by `factor`, the picture point under `cur` staying under it.
+    fn zoom(&mut self, factor: f32, cur: Point<f32>, cx: &mut Context<Self>) {
+        self.spring = None;
+        let scale = (self.scale * factor).clamp(MIN_SCALE, self.max_scale());
         let at = point(
             (cur.x - self.t.x) / self.scale,
             (cur.y - self.t.y) / self.scale,
@@ -892,6 +1006,11 @@ impl Render for Viewer {
             }
         }
         self.density = window.scale_factor();
+        if let Some(mut back) = self.spring {
+            self.scale = back.get(window);
+            self.spring = back.moving().then_some(back);
+            self.clamp();
+        }
         let me = cx.entity().downgrade();
         let (sw, sh) = self.visual();
         let settled = self.settled;
@@ -982,10 +1101,14 @@ impl Render for Viewer {
 
         let hint = self.found.map_or(0., |t| 1. - (t.elapsed().as_secs_f32() / 1.4).min(1.));
         let quads = if self.text.has_text() { self.text.quads(&self.frame(), hint > 0.) } else { Vec::new() };
+        let fingers = cx.entity().downgrade();
         let marks = canvas(
-            |_, _, _| {},
-            move |b, _, window, _| {
+            |b, window, _| crate::touchsel::touch().then(|| window.insert_hitbox(b, gpui::HitboxBehavior::Normal)),
+            move |b, hitbox, window, _| {
                 use crate::livetext::Kind;
+                if let Some(hitbox) = hitbox {
+                    finger_text(fingers, hitbox, window);
+                }
                 for q in &quads {
                     // Whole device pixels, so boxes that share an edge leave no seam.
                     let device = window.scale_factor();
@@ -1066,7 +1189,8 @@ impl Render for Viewer {
             .children(pop);
 
         let view = window.viewport_size();
-        let copy_button = self.text.button_at(&self.frame(), 40., (f32::from(view.width), f32::from(view.height))).map(|(x, y)| {
+        let selection_bar = (crate::touchsel::touch() && self.text.selected() && self.menu.is_none()).then(|| self.selection_bar(cx));
+        let copy_button = self.text.button_at(&self.frame(), 40., (f32::from(view.width), f32::from(view.height))).filter(|_| !crate::touchsel::touch()).map(|(x, y)| {
             round_button("viewer-copy")
                 .absolute()
                 .left(px(x))
@@ -1125,18 +1249,26 @@ impl Render for Viewer {
                 }
                 cx.stop_propagation();
             }))
-            .on_scroll(cx.listener(|v, e: &ScrollEvent, _, cx| {
+            .on_scroll(cx.listener(|v, e: &ScrollEvent, window, cx| {
                 cx.stop_propagation();
-                v.wheel(e, cx)
+                v.wheel(e, window, cx)
+            }))
+            .on_pinch(cx.listener(|v, e: &PinchEvent, _, cx| {
+                cx.stop_propagation();
+                v.pinch(e, cx)
             }))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|v, e: &MouseDownEvent, _, cx| {
                     cx.stop_propagation();
                     let p = v.local(e.position);
-                    if v.text.selected() && v.text.press(&v.frame(), p.x, p.y, 1) {
-                        cx.notify();
-                        return;
+                    if v.text.selected() {
+                        let took = v.text.press(&v.frame(), p.x, p.y, 1);
+                        // A tap that only drops a selection keeps the viewer open.
+                        if took || crate::touchsel::touch() {
+                            cx.notify();
+                            return;
+                        }
                     }
                     v.press = Some((p, false));
                 }),
@@ -1200,6 +1332,7 @@ impl Render for Viewer {
                     .child(marks),
             )
             .children(copy_button)
+            .children(selection_bar)
             .children(self.menu.map(|at| {
                 let (pick, shut) = (cx.entity().downgrade(), cx.entity().downgrade());
                 let items = [
@@ -1239,13 +1372,78 @@ impl Render for Viewer {
             .child(controls)
             .child(pill(pct, zoom).bottom(px(20.)))
             .children(crate::livetext::setting_up().map(|p| pill(crate::t::vision_setting_up(p / 10).to_string(), 1.).bottom(px(64.))))
-            .child(pill(crate::t::viewer_scroll_zoom(), tip).top(px(20.)))
+            .child(pill(if cfg!(target_os = "android") { crate::t::viewer_pinch_zoom() } else { crate::t::viewer_scroll_zoom() }, tip).top(px(20.)))
             .with_animation(
                 "viewer-fade",
                 gpui::Animation::new(Duration::from_millis(200)),
                 |d, t| d.opacity(t),
             )
     }
+}
+
+/// A finger on a picture's text: its handles drag from the first touch, so the picture doesn't
+/// pan under them, and a press held on a word selects it and sweeps.
+fn finger_text(view: gpui::WeakEntity<Viewer>, hitbox: gpui::Hitbox, window: &mut Window) {
+    let (drag, held, spot) = (view.clone(), view, hitbox.clone());
+    window.on_mouse_event(move |e: &gpui::TouchDragEvent, phase, window, cx| {
+        if !phase.bubble() {
+            return;
+        }
+        let taken = window.default_prevented();
+        drag.update(cx, |v, cx| {
+            let p = v.local(e.position);
+            let frame = v.frame();
+            match e.phase {
+                gpui::TouchPhase::Started if !taken && spot.is_hovered(window) && v.text.grip(&frame, p.x, p.y) => {
+                    v.press = None;
+                    window.prevent_default();
+                    cx.notify();
+                }
+                gpui::TouchPhase::Started => {}
+                gpui::TouchPhase::Moved => {
+                    if v.text.drag_to(&frame, p.x, p.y) {
+                        cx.notify();
+                    }
+                }
+                _ => {
+                    if v.text.release() {
+                        cx.notify();
+                    }
+                }
+            }
+        })
+        .ok();
+    });
+    window.on_mouse_event(move |e: &gpui::LongPressEvent, phase, window, cx| {
+        if !phase.bubble() {
+            return;
+        }
+        held.update(cx, |v, cx| {
+            let p = v.local(e.position);
+            let frame = v.frame();
+            match e.phase {
+                gpui::TouchPhase::Started if hitbox.is_hovered(window) && v.text.hold(&frame, p.x, p.y) => {
+                    v.press = None;
+                    v.drag = None;
+                    window.prevent_default();
+                    cx.stop_propagation();
+                    cx.notify();
+                }
+                gpui::TouchPhase::Started => {}
+                gpui::TouchPhase::Moved => {
+                    if v.text.drag_to(&frame, p.x, p.y) {
+                        cx.notify();
+                    }
+                }
+                _ => {
+                    if v.text.release() {
+                        cx.notify();
+                    }
+                }
+            }
+        })
+        .ok();
+    });
 }
 
 #[cfg(test)]

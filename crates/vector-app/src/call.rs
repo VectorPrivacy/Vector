@@ -1493,7 +1493,7 @@ pub fn render(
         gpui::deferred(ring(call, store, on))
             .with_priority(15)
             .into_any_element()
-    } else if let Some(max) = crate::callpics::maximized(call, seen, win, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on) {
+    } else if let Some(max) = crate::callpics::maximized(call, seen, room, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on) {
         gpui::deferred(div().absolute().inset_0().child(max)).with_priority(7).into_any_element()
     } else {
         gpui::deferred(

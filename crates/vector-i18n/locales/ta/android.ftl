@@ -56,7 +56,6 @@ android-biometric-unlock = Vector-ஐத் திற
 
 android-miniapp-exit = மினி ஆப்பை மூடு
 android-miniapp-overlay = ஓவர்லேயைத் திற
-android-miniapp-reply = பதிலளிக்கத் தட்டுங்கள்
 android-miniapp-resume = மினி ஆப்புக்குத் திரும்பு
 android-miniapp-crashed = மினி ஆப் எதிர்பாராமல் நின்றுவிட்டது
 android-player-crashed = பிளேயர் எதிர்பாராமல் நின்றுவிட்டது

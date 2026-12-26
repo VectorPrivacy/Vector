@@ -191,6 +191,8 @@ pub enum Atom {
         alt: SharedString,
         /// An emoji in a message: named on hover, and a press opens its card.
         emoji: bool,
+        /// Under a spoiler: its id and whether it is open.
+        veil: Option<(u32, bool)>,
     },
     /// Fixed space that never breaks from what follows (an inline box's margin).
     Gap(f32),
@@ -316,7 +318,6 @@ pub struct Inline {
     atoms: Rc<[Atom]>,
     base: Look,
     on_click: Option<OnClick>,
-    clock: f32,
     /// At most this many lines, the last cut with `…`; 0 wraps freely.
     clamp: usize,
     /// Told whether the one line was cut, as laid out.
@@ -360,7 +361,6 @@ pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
         atoms: atoms.into(),
         base,
         on_click: None,
-        clock: 0.,
         clamp: 0,
         clipped: None,
         select: None,
@@ -474,11 +474,6 @@ impl Inline {
         self
     }
 
-    /// Seconds, for the hidden spoilers' shimmer.
-    pub fn clock(mut self, t: f32) -> Self {
-        self.clock = t;
-        self
-    }
 }
 
 /// A piece of one atom placed on a line.
@@ -758,6 +753,11 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
                 // line don't measure a piece of one: such text is measured piece by piece.
                 let rtl = has_rtl(text);
                 let pad = kind.pad();
+                let joins = |other: Option<&Atom>| match (kind, other) {
+                    (Kind::Spoiler { id, .. }, Some(a)) => veiled(a).is_some_and(|v| v.0 == *id),
+                    _ => false,
+                };
+                let (open, close) = (!joins(i.checked_sub(1).map(|j| &atoms[j])), !joins(atoms.get(i + 1)));
                 let mut start = 0;
                 let first = segs.len();
                 let ends: Vec<usize> = if matches!(kind, Kind::Time(_)) {
@@ -792,8 +792,8 @@ fn segments(atoms: &[Atom], window: &Window) -> Vec<Seg> {
                     start = end;
                 }
                 if pad > 0. && segs.len() > first {
-                    segs[first].lead = pad;
-                    segs.last_mut().unwrap().tail = pad;
+                    segs[first].lead = if open { pad } else { 0. };
+                    segs.last_mut().unwrap().tail = if close { pad } else { 0. };
                 }
             }
         }
@@ -1471,6 +1471,14 @@ impl Element for Inline {
             if !shown(line) {
                 continue;
             }
+            for run in veil_runs(&self.atoms, &line.items) {
+                let target = Target::Spoiler(run.id);
+                if !run.revealed && self.takes(&target) {
+                    let rect = self.veil_box(line, &run, window);
+                    let rect = Bounds::new(bounds.origin + rect.origin, rect.size);
+                    hits.push((window.insert_hitbox(rect, HitboxBehavior::Normal), target));
+                }
+            }
             // A box run (a chip) is one hit area per line.
             let mut k = 0;
             while k < line.items.len() {
@@ -1491,17 +1499,8 @@ impl Element for Inline {
                             bounds.origin + point(px(x0), px(line.baseline - m.ascent - 2.)),
                             size(px(x1 - x0), px(m.ascent + m.descent + 4.)),
                         );
-                        if let Some(target) = kind.target(&text[..]).filter(|t| self.takes(t)) {
+                        if let Some(target) = kind.target(&text[..]).filter(|t| !matches!(t, Target::Spoiler(_)) && self.takes(t)) {
                             hits.push((window.insert_hitbox(rect, HitboxBehavior::Normal), target));
-                        }
-                        if matches!(kind, Kind::Spoiler { revealed: false, .. }) {
-                            let mut el = gpui::StyledImage::object_fit(img(gpui::ImageSource::Render(sheen())), gpui::ObjectFit::Fill)
-                                .size_full()
-                                .rounded(px(3.))
-                                .id(ElementId::Name(format!("inline-{salt}-sheen-{li}-{k}").into()))
-                                .into_any_element();
-                            el.prepaint_as_root(rect.origin, rect.size.map(Into::into), window, cx);
-                            images.push(el);
                         }
                         let (lift, hint) = match kind {
                             Kind::Mention(_) => (!self.inert_people, None),
@@ -1542,7 +1541,19 @@ impl Element for Inline {
                         tip,
                         alt,
                         emoji,
+                        veil,
                     } => {
+                        if matches!(veil, Some((_, false))) {
+                            k += 1;
+                            continue;
+                        }
+                        let clearing = veil.and_then(|(id, _)| {
+                            let at = bounds.origin + point(px(p.x + sz / 2.), px(line.baseline - line.sink + drop - sz / 2.));
+                            let run = veil_runs(&self.atoms, &line.items).into_iter().find(|r| r.id == id)?;
+                            let rect = self.veil_box(line, &run, window);
+                            let open = revealing(self.select.as_ref()?.msg, id)?;
+                            Some(open.cleared(Bounds::new(bounds.origin + rect.origin, rect.size), at))
+                        });
                         let pic = img(src.clone());
                         let pic = if self.held { pic.face() } else { pic };
                         let pic = gpui::StyledImage::object_fit(pic.size(px(*sz)).aspect_ratio(1.), gpui::ObjectFit::Contain);
@@ -1573,6 +1584,9 @@ impl Element for Inline {
                                 window.insert_hitbox(Bounds::new(origin, size(px(*sz), px(*sz))), HitboxBehavior::Normal),
                                 Target::Emoji(alt.clone()),
                             ));
+                        }
+                        if let Some(c) = clearing {
+                            el = div().size(px(*sz)).opacity(c).child(el).into_any_element();
                         }
                         el.prepaint_as_root(
                             origin,
@@ -1718,14 +1732,6 @@ impl Element for Inline {
                                     .border_widths(Edges::all(px(1.))),
                             );
                         }
-                        Kind::Spoiler {
-                            revealed: false, ..
-                        } => {
-                            window.paint_quad(
-                                fill(boxed(2.), ca(0, 0, 0, 0.35))
-                                    .corner_radii(Corners::all(px(3.))),
-                            );
-                        }
                         Kind::Mention(_) | Kind::Tag(None) => {
                             window.paint_quad(
                                 fill(boxed(1.), white_a(0.075)).corner_radii(Corners::all(px(4.))),
@@ -1765,21 +1771,25 @@ impl Element for Inline {
                     &text[p.range.clone()]
                 };
                 match kind {
-                    Kind::Spoiler {
-                        revealed: false, ..
-                    } => {
-                        let line = shape(piece, look, look.color, window);
-                        spoiler_cover(&line, piece, look, origin, m, 1., window);
-                    }
-                    Kind::Spoiler { id, revealed: true } if let Some(t) = self.select.as_ref().and_then(|k| revealing(k.msg, *id)) => {
-                        // `spoilerReveal`: the cover thins out as the text comes back from the accent.
-                        window.request_animation_frame();
-                        let e = crate::kit::bezier(0., 0., 0.58, 1.)(t);
-                        let accent = mix(c(ACCENT), c(0x04110d), 0.3);
-                        let color = mix(accent, look.color, e).opacity(e);
-                        let line = shape(piece, look, color, window);
-                        spoiler_cover(&line, piece, look, origin, m, 1. - e, window);
-                        let _ = line.paint(origin, px(lh), TextAlign::Left, None, window, cx);
+                    Kind::Spoiler { revealed: false, .. } => {}
+                    Kind::Spoiler { id, revealed: true } if let Some(open) = self.select.as_ref().and_then(|k| revealing(k.msg, *id)) => {
+                        // The words come back sharp from where the cover was pressed, glyph by glyph.
+                        let Some(run) = veil_runs(&self.atoms, &line.items).into_iter().find(|r| r.id == *id) else { continue };
+                        let rect = self.veil_box(line, &run, window);
+                        let rect = Bounds::new(bounds.origin + rect.origin, rect.size);
+                        let accent = mix(c(ACCENT), c(0x04110d), 0.2);
+                        let shaped = shape(piece, look, look.color, window);
+                        let base = point(origin.x, bounds.origin.y + px(line.baseline - look.rise));
+                        for run in &shaped.runs {
+                            for g in &run.glyphs {
+                                let at = base + g.position;
+                                let cleared = open.cleared(rect, at);
+                                if cleared > 0. && !g.is_emoji {
+                                    let color = mix(accent, look.color, cleared).opacity(look.color.a * cleared);
+                                    let _ = window.paint_glyph(at, run.font_id, g.id, px(look.size), color);
+                                }
+                            }
+                        }
                     }
                     Kind::Action(_) if action_hot => {
                         let line = shape(piece, look, white_a(0.7), window);
@@ -1789,6 +1799,12 @@ impl Element for Inline {
                         let line = shape(piece, look, hot.unwrap_or(look.color), window);
                         let _ = line.paint(origin, px(lh), TextAlign::Left, None, window, cx);
                     }
+                }
+            }
+            for run in veil_runs(&self.atoms, &line.items) {
+                let open = self.select.as_ref().and_then(|k| revealing(k.msg, run.id));
+                if !run.revealed || open.is_some() {
+                    self.paint_veil(line, &run, open, bounds, window, cx);
                 }
             }
         }
@@ -1893,9 +1909,6 @@ fn take_selection(key: crate::select::Key, body: Hitbox, window: &mut Window) {
     });
 }
 
-thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), web_time::Instant>> = RefCell::default());
-
-/// A spoiler just clicked open in message `msg`: it eases out of its cover over 0.3 s.
 /// How far the glide reaches past each side of its word, and its height, in ems.
 const GLIDE_PAD: f32 = 0.16;
 const GLIDE_H: f32 = 1.3;
@@ -1944,17 +1957,153 @@ fn paint_glide(
     }
 }
 
-pub fn reveal(msg: &str, id: u32) {
+thread_local!(static REVEALS: RefCell<std::collections::HashMap<(u64, u32), (web_time::Instant, gpui::Point<Pixels>)>> = RefCell::default());
+
+/// A spoiler just pressed open at `at` in message `msg`: its cover clears outwards from there.
+pub fn reveal(msg: &str, id: u32, at: gpui::Point<Pixels>) {
     REVEALS.with_borrow_mut(|r| {
-        r.retain(|_, at| at.elapsed().as_secs_f32() < 1.);
-        r.insert((crate::select::msg_hash(msg), id), web_time::Instant::now());
+        r.retain(|_, (since, _)| since.elapsed().as_secs_f32() < 1.);
+        r.insert((crate::select::msg_hash(msg), id), (web_time::Instant::now(), at));
     });
 }
 
+#[derive(Clone, Copy)]
+struct Clearing {
+    /// How far through, 0 to 1.
+    t: f32,
+    from: gpui::Point<Pixels>,
+}
+
+impl Clearing {
+    /// How revealed `point` of the cover over `rect` is: a soft edge running out from the press.
+    fn cleared(&self, rect: Bounds<Pixels>, point: gpui::Point<Pixels>) -> f32 {
+        const EDGE: f32 = 70.;
+        let away = |p: gpui::Point<Pixels>| f32::from(p.x - self.from.x).hypot(f32::from(p.y - self.from.y));
+        let far = [rect.origin, rect.top_right(), rect.bottom_left(), rect.bottom_right()].map(away).into_iter().fold(0., f32::max);
+        let e = 1. - (1. - self.t).powi(3);
+        ((e * (far + EDGE) - away(point)) / EDGE).clamp(0., 1.)
+    }
+}
+
 /// How far a spoiler's reveal has run, while it runs.
-fn revealing(msg: u64, id: u32) -> Option<f32> {
-    let t = REVEALS.with_borrow(|r| r.get(&(msg, id)).map(|at| at.elapsed().as_secs_f32() / 0.3))?;
-    (t < 1.).then_some(t)
+fn revealing(msg: u64, id: u32) -> Option<Clearing> {
+    let (since, from) = REVEALS.with_borrow(|r| r.get(&(msg, id)).copied())?;
+    let t = since.elapsed().as_secs_f32() / crate::veil::REVEAL;
+    (t < 1.).then_some(Clearing { t, from })
+}
+
+/// The spoiler an atom lies under, and whether it is open.
+fn veiled(a: &Atom) -> Option<(u32, bool)> {
+    match a {
+        Atom::Text { kind: Kind::Spoiler { id, revealed }, .. } => Some((*id, *revealed)),
+        Atom::Image { veil, .. } => *veil,
+        _ => None,
+    }
+}
+
+/// The pieces of one spoiler side by side on a line.
+struct VeilRun {
+    items: Range<usize>,
+    id: u32,
+    revealed: bool,
+}
+
+fn veil_runs(atoms: &[Atom], items: &[Placed]) -> Vec<VeilRun> {
+    let mut runs: Vec<VeilRun> = Vec::new();
+    for (k, p) in items.iter().enumerate() {
+        let Some((id, revealed)) = veiled(&atoms[p.atom]) else { continue };
+        match runs.last_mut() {
+            Some(r) if r.id == id && r.items.end == k => r.items.end = k + 1,
+            _ => runs.push(VeilRun { items: k..k + 1, id, revealed }),
+        }
+    }
+    runs
+}
+
+impl Inline {
+    /// The text look a spoiler run is measured by: its own words', or the block's.
+    fn veil_look<'a>(&'a self, line: &Line, run: &VeilRun) -> &'a Look {
+        line.items[run.items.clone()]
+            .iter()
+            .find_map(|p| match &self.atoms[p.atom] {
+                Atom::Text { look, .. } => Some(look),
+                _ => None,
+            })
+            .unwrap_or(&self.base)
+    }
+
+    /// The box a spoiler run covers, from the block's top left. Right-to-left runs place
+    /// their pieces out of order.
+    fn veil_box(&self, line: &Line, run: &VeilRun, window: &Window) -> Bounds<Pixels> {
+        let m = metrics(self.veil_look(line, run), window);
+        let (x0, x1) = line.items[run.items.clone()]
+            .iter()
+            .fold((f32::MAX, f32::MIN), |(x0, x1), p| (x0.min(p.x), x1.max(p.x + p.lead + p.width + p.tail)));
+        let (mut top, mut bottom) = (line.baseline - m.ascent - 2., line.baseline + m.descent + 2.);
+        for p in &line.items[run.items.clone()] {
+            if let Atom::Image { size, drop, .. } = &self.atoms[p.atom] {
+                let at = line.baseline - line.sink + drop - size;
+                (top, bottom) = (top.min(at), bottom.max(at + size));
+            }
+        }
+        Bounds::new(point(px(x0), px(top)), size(px(x1 - x0), px(bottom - top)))
+    }
+
+    fn paint_veil(&self, line: &Line, run: &VeilRun, open: Option<Clearing>, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        use std::hash::{Hash, Hasher};
+        let rect = self.veil_box(line, run, window);
+        let font = self.veil_look(line, run).size;
+        let top = f32::from(rect.origin.y);
+        let left = f32::from(rect.origin.x);
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (f32::from(rect.size.width).to_bits(), f32::from(rect.size.height).to_bits()).hash(&mut h);
+        let mut pictures = Vec::new();
+        for p in &line.items[run.items.clone()] {
+            ((p.x - left).to_bits(), p.lead.to_bits()).hash(&mut h);
+            match &self.atoms[p.atom] {
+                Atom::Text { text, look, .. } => {
+                    (&text[p.range.clone()], look.size.to_bits(), look.font()).hash(&mut h);
+                }
+                Atom::Image { src, size, drop, .. } => {
+                    let image = window.image_pixels(src, cx);
+                    (image.as_ref().map(|i| i.id.0), size.to_bits()).hash(&mut h);
+                    if let Some(image) = image {
+                        let y = line.baseline - line.sink + drop - size - top;
+                        pictures.push(crate::veil::Piece::Picture { image, x: p.x - left, y, size: *size });
+                    }
+                }
+                _ => {}
+            }
+        }
+        let key = h.finish();
+        let build = |window: &Window| {
+            let words: Vec<_> = line.items[run.items.clone()]
+                .iter()
+                .filter_map(|p| match &self.atoms[p.atom] {
+                    Atom::Text { text, look, .. } => {
+                        let text = &text[p.range.clone()];
+                        Some((shape(text, look, look.color, window), text, look, p.x + p.lead - left, line.baseline - look.rise - top))
+                    }
+                    _ => None,
+                })
+                .collect();
+            let mut pieces = pictures;
+            pieces.extend(words.iter().map(|(line, text, look, x, baseline)| {
+                let stand_ins = shape(crate::veil::STAND_INS, look, look.color, window);
+                crate::veil::Piece::Text { line, text, stand_ins, x: *x, baseline: *baseline, size: look.size }
+            }));
+            crate::veil::Layers::new(f32::from(rect.size.width), f32::from(rect.size.height), font, &pieces, window)
+        };
+        let at = bounds.origin + rect.origin;
+        match open {
+            None => crate::veil::paint(key, at, build, window),
+            Some(open) => {
+                window.request_animation_frame();
+                let area = Bounds::new(at, rect.size);
+                crate::veil::paint_clearing(key, at, build, &|x, y| open.cleared(area, at + point(px(x), px(y))), window);
+            }
+        }
+    }
 }
 
 fn mix(a: Hsla, b: Hsla, t: f32) -> Hsla {
@@ -1989,7 +2138,7 @@ pub fn emoji_line(text: &str, look: Look, emoji: f32, drop: f32) -> Inline {
                     drop,
                     tip: None,
                     alt: g.to_string().into(),
-                    emoji: false,
+                    emoji: false, veil: None,
                 });
             }
             None => run.push_str(g),
@@ -2003,70 +2152,6 @@ pub fn emoji_line(text: &str, look: Look, emoji: f32, drop: f32) -> Inline {
         });
     }
     inline(atoms, look).single_line()
-}
-
-/// A hidden spoiler's text as `filter: blur(4px)` leaves it: no glyph drawn, each letter a
-/// soft accent smudge as tall as its kind of letter, so words keep their shape and lose their
-/// letters, under the `text-shadow` glow.
-fn spoiler_cover(line: &ShapedLine, piece: &str, look: &Look, origin: gpui::Point<Pixels>, m: Metrics, alpha: f32, window: &mut Window) {
-    if alpha <= 0. {
-        return;
-    }
-    let fs = look.size;
-    let baseline = f32::from(origin.y) + (look.line_height - (m.ascent + m.descent)) / 2. + m.ascent;
-    let blur = px(fs * 0.24);
-    let shadow = |color: Hsla| gpui::BoxShadow { color, offset: point(px(0.), px(0.)), blur_radius: blur, spread_radius: px(0.), inset: false };
-    let (mut lo, mut hi) = (f32::MAX, f32::MIN);
-    let mut xs = Xs::new(line);
-    for (i, ch) in piece.char_indices() {
-        if ch.is_whitespace() {
-            continue;
-        }
-        let x0 = f32::from(origin.x) + xs.at(i);
-        let x1 = f32::from(origin.x) + xs.at(i + ch.len_utf8());
-        if x1 <= x0 {
-            continue;
-        }
-        (lo, hi) = (lo.min(x0), hi.max(x1));
-        let tall = !ch.is_ascii_lowercase() || "bdfhiklt".contains(ch);
-        let low = "gjpqy".contains(ch);
-        let top = baseline - fs * if tall { 0.7 } else { 0.5 };
-        let bottom = baseline + if low { fs * 0.2 } else { 0. };
-        let pad = (x1 - x0) * 0.1;
-        let b = Bounds::new(point(px(x0 + pad), px(top)), size(px(x1 - x0 - 2. * pad), px(bottom - top)));
-        window.paint_drop_shadows(b, Corners::all(px(fs * 0.1)), &[shadow(mix(c(ACCENT), c(0x04110d), 0.2).opacity(0.7 * alpha))]);
-    }
-    if lo < hi {
-        let b = Bounds::new(point(px(lo), px(baseline - fs * 0.6)), size(px(hi - lo), px(fs * 0.7)));
-        window.paint_drop_shadows(b, Corners::all(px(fs * 0.3)), &[gpui::BoxShadow { blur_radius: px(14.), ..shadow(c(ACCENT).opacity(0.22 * alpha)) }]);
-    }
-}
-
-/// The light that sweeps across a hidden spoiler every four seconds, as frames: drawn
-/// stretched over each box and stepped like any animated picture, so the shimmer swaps a tile
-/// rather than redrawing the chat.
-fn sheen() -> std::sync::Arc<gpui::RenderImage> {
-    thread_local! {
-        static SHEEN: std::sync::Arc<gpui::RenderImage> = {
-            const W: u32 = 64;
-            const FRAMES: u32 = 40;
-            let frames: Vec<image::Frame> = (0..FRAMES)
-                .map(|f| {
-                    let centre = -0.4 + 1.8 * f as f32 / FRAMES as f32;
-                    let mut buf = image::RgbaImage::new(W, 2);
-                    for (x, _, px) in buf.enumerate_pixels_mut() {
-                        let d = (x as f32 / (W - 1) as f32 - centre) / 0.2;
-                        let a = (0.5 * (-d * d).exp() * 255.) as u8;
-                        // BGRA, as the atlas takes it: the accent, 0x59fcb3.
-                        *px = image::Rgba([0xb3, 0xfc, 0x59, a]);
-                    }
-                    image::Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(4000 / FRAMES, 1))
-                })
-                .collect();
-            std::sync::Arc::new(gpui::RenderImage::new(frames))
-        };
-    }
-    SHEEN.with(|s| s.clone())
 }
 
 /// Bidi embedding levels for every byte of a block, each paragraph resolved at level 0 as a

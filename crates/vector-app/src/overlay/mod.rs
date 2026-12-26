@@ -109,6 +109,9 @@ impl Tab {
     }
 }
 
+#[cfg(test)]
+thread_local!(pub(crate) static FORCE_PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
 /// How much room the game leaves: the overlay keeps its parts and shrinks around them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tier {
@@ -125,7 +128,10 @@ pub enum Tier {
 impl Tier {
     pub fn of(size: Size<Pixels>) -> Tier {
         let (w, h) = (f32::from(size.width), f32::from(size.height));
-        if cfg!(any(target_os = "android", target_family = "wasm")) && h < 500. && w > h {
+        let phone = cfg!(any(target_os = "android", target_family = "wasm"));
+        #[cfg(test)]
+        let phone = phone || FORCE_PHONE.get();
+        if phone && h < 500. && w > h {
             Tier::Phone
         } else if w >= 1000. && h >= 600. {
             Tier::Full
@@ -485,9 +491,10 @@ pub fn toast_all(toast: Toast, cx: &mut App) -> bool {
 
 /// Every overlay that is up draws again: something it reads from the app changed.
 pub fn refresh_all(cx: &mut App) {
-    let live: Vec<_> = LIVE.with(|l| l.borrow().clone());
-    for o in live {
-        let _ = o.update(cx, |_, cx| cx.notify());
+    // By id: one of them may be what made the change, and is being updated.
+    let live: Vec<_> = LIVE.with(|l| l.borrow().iter().map(|o| o.entity_id()).collect());
+    for id in live {
+        cx.notify(id);
     }
 }
 
@@ -526,6 +533,10 @@ pub trait Host: 'static {
         true
     }
     /// Whether the overlay offers Quit: the host has no window of its own to close.
+    /// Nothing of the game shows behind the overlay: see-through surfaces would cost for nothing.
+    fn alone(&self) -> bool {
+        false
+    }
     fn quits(&self) -> bool {
         false
     }
@@ -643,6 +654,8 @@ pub struct Overlay {
     /// A capture on its way to a chat, waiting for one to be picked.
     pub(crate) sharing: Option<std::path::PathBuf>,
     /// The clip being trimmed.
+    /// A picture opened over a phone's overlay, which has no other window to open it in.
+    pub(crate) viewing: Option<(gpui::Entity<crate::viewer::Viewer>, gpui::Subscription)>,
     pub(crate) trimming: Option<(gpui::Entity<crate::clipedit::ClipEditor>, gpui::Subscription)>,
     /// The capture whose delete is being asked about, and deleted ones folding away, from when.
     pub(crate) cap_confirm: Option<(std::path::PathBuf, Instant)>,
@@ -692,12 +705,13 @@ impl Overlay {
                     lent.update(cx, |a, cx| a.overlay_close_picker(cx)).ok();
                 }
                 o.stop_inline(cx);
+                o.discard_files(cx);
             }));
         }
         let me = cx.entity().downgrade();
         LIVE.with(|l| l.borrow_mut().push(me));
         Overlay {
-            chat: Some(game.chat_id.clone()).filter(|c| !c.is_empty() && c != "solo"),
+            chat: crate::miniapp::presence::chat_of(&game.chat_id).map(str::to_string),
             space: String::new(),
             game,
             host: None,
@@ -749,6 +763,7 @@ impl Overlay {
             library: None,
             library_fresh: false,
             sharing: None,
+            viewing: None,
             trimming: None,
             cap_confirm: None,
             removing: None,
@@ -807,6 +822,7 @@ impl Overlay {
             if let Some((editor, _)) = &self.trimming {
                 editor.update(cx, |e, _| e.hush());
             }
+            self.viewing = None;
             self.cap_confirm = None;
             self.removing = None;
             self.hide_media(cx);
@@ -836,7 +852,7 @@ impl Overlay {
             let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
             if let Some(chat) = fresh {
                 self.tab = Tab::Chats;
-                self.chat = Some(chat);
+                self.show_chat(Some(chat), window, cx);
                 self.replying = None;
                 self.chat_built = false;
             }
@@ -888,6 +904,34 @@ impl Overlay {
         })
     }
 
+    /// A phone's Back: the innermost thing open goes first, then the overlay.
+    pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // Still closing: nothing left to do, and the press must not reach what's behind.
+        if !self.open {
+            return;
+        }
+        if let Some(card) = self.compose.preview.clone() {
+            return card.update(cx, |p, cx| p.back(window, cx));
+        }
+        let topmost = self.trimming.is_some()
+            || self.viewing.is_some()
+            || self.removing.is_some()
+            || self.status_open
+            || self.lock_open
+            || self.picker
+            || self.emoji_open
+            || self.react_for.is_some()
+            || self.editing;
+        if !topmost
+            && (self.tab == Tab::Chats && self.back_composer(window, cx) || self.cap_confirm.take().is_some() || self.sharing.take().is_some())
+        {
+            cx.notify();
+            return;
+        }
+        self.act(Act::Close, window, cx);
+        cx.notify();
+    }
+
     pub(crate) fn act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         let saved = saved();
         match act {
@@ -896,6 +940,10 @@ impl Overlay {
                 if let Some((editor, _)) = &self.trimming {
                     editor.update(cx, |e, cx| e.close(cx));
                 }
+                window.focus(&self.focus, cx);
+            }
+            Act::Close if self.viewing.is_some() => {
+                self.viewing = None;
                 window.focus(&self.focus, cx);
             }
             Act::Close if self.removing.is_some() => self.removing = None,
@@ -913,6 +961,7 @@ impl Overlay {
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Quit => {
+                self.discard_draft(cx);
                 if let Some(h) = self.host.clone() {
                     h.quit(cx);
                 }
@@ -1126,6 +1175,7 @@ impl Overlay {
                 }
             }
             Act::Trim(file) => self.trim(file, window, cx),
+            Act::Reveal(file) | Act::OpenFile(file) if self.phone() && crate::formats::drawn(&library::ext_of(&file)) => self.view(file, window, cx),
             Act::Reveal(file) => {
                 hand_over();
                 cx.reveal_path(&file)
@@ -1253,6 +1303,7 @@ impl Overlay {
         self.hide_media(cx);
         self.clear_compose(window, cx);
         self.chat = chat;
+        self.restage(cx);
         self.replying = None;
         self.chat_built = false;
         self.jump = None;
@@ -1322,6 +1373,38 @@ impl Overlay {
                 })
                 .ok();
             }
+        })
+        .detach();
+    }
+
+    /// The host is a phone's: the overlay fills the screen, in the main window.
+    pub(crate) fn phone(&self) -> bool {
+        self.host.as_ref().is_some_and(|h| h.quits())
+    }
+
+    /// Opens a capture over the overlay.
+    fn view(&mut self, file: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let picture = cx.background_executor().spawn(async move {
+            let bytes = std::fs::read(&file).ok()?;
+            crate::media::decode(&bytes, &library::ext_of(&file), (4096, 4096))
+        });
+        cx.spawn_in(window, async move |o, cx| {
+            let Some((image, w, h)) = picture.await else { return };
+            o.update_in(cx, |o, window, cx| {
+                if !o.open {
+                    return;
+                }
+                let open = crate::viewer::Open { image: std::sync::Arc::new(image), w, h, full: None };
+                let viewer = cx.new(|cx| crate::viewer::Viewer::new(open, false, window, cx));
+                let sub = cx.subscribe_in(&viewer, window, |o, _, _: &crate::viewer::Closed, window, cx| {
+                    o.viewing = None;
+                    window.focus(&o.focus, cx);
+                    cx.notify();
+                });
+                o.viewing = Some((viewer, sub));
+                cx.notify();
+            })
+            .ok();
         })
         .detach();
     }
@@ -1526,6 +1609,7 @@ impl Render for Overlay {
             host.typing(typing);
         }
         let tier = Tier::of(self.area);
+        ALONE.set(self.host.as_ref().is_some_and(|h| h.alone()));
         let on = self.on_act(cx);
         let (t, open) = self.motion();
         if t < 1. {
@@ -1569,21 +1653,59 @@ impl Render for Overlay {
             .size_full()
             .children(under)
             .children(over)
+            .children(self.viewing.as_ref().filter(|_| open).map(|(v, _)| v.clone()))
             .children(self.trimming.as_ref().filter(|_| open).map(|(e, _)| e.clone()))
             .child(crate::kit::pump_all())
             .into_any_element()
     }
 }
 
+/// What a phone's overlay is drawn over.
+pub(crate) const PHONE_GROUND: u32 = 0x070a0d;
+
+thread_local!(static ALONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// The overlay being drawn has the screen to itself.
+pub(crate) fn alone() -> bool {
+    ALONE.get()
+}
+
+/// A top-to-bottom shade as flat bands under `d`'s content: a phone's GPU works a gradient out
+/// pixel by pixel, at several times a frame's budget for a panel.
+fn bands(d: gpui::Div, radius: f32, top: u32, bottom: u32) -> gpui::Div {
+    const STEPS: u32 = 16;
+    let at = |i: u32| {
+        let mix = |shift: u32| {
+            let (a, b) = ((top >> shift) & 0xff, (bottom >> shift) & 0xff);
+            ((a * (STEPS - i) + b * i + STEPS / 2) / STEPS) << shift
+        };
+        crate::theme::c(mix(16) | mix(8) | mix(0))
+    };
+    let r = px(radius.max(0.));
+    d.child(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .flex_col()
+            .child(div().h(r).flex_shrink_0().rounded_t(r).bg(at(0)))
+            .children((0..=STEPS).map(|i| div().flex_1().bg(at(i))))
+            .child(div().h(r).flex_shrink_0().rounded_b(r).bg(at(STEPS))),
+    )
+}
+
 /// Glass: the overlay's panels. Matte smoke with a thin light edge; it reads over any game.
 pub(crate) fn glass(d: gpui::Div, radius: f32) -> gpui::Div {
-    use crate::theme::{ca, white_a};
-    d.rounded(px(radius))
-        .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 0.86), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.92), 1.)))
-        .border_1()
-        .border_color(white_a(0.085))
+    use crate::theme::{c, ca, white_a};
+    let d = d.rounded(px(radius)).border_1().border_color(white_a(0.085));
+    let lip = gpui::BoxShadow { color: white_a(0.09), offset: gpui::point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true };
+    // Over black the glass looks the same solid, and a wide blurred shadow can't be seen.
+    if alone() {
+        return bands(d, radius - 1., 0x1a1a1e, 0x09090b).child(div().absolute().top_0().left(px(radius)).right(px(radius)).h(px(1.)).bg(lip.color));
+    }
+    d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 0.86), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.92), 1.)))
         .shadow(vec![
-            gpui::BoxShadow { color: white_a(0.09), offset: gpui::point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true },
+            lip,
             gpui::BoxShadow { color: ca(0, 0, 0, 0.5), offset: gpui::point(px(0.), px(28.)), blur_radius: px(70.), spread_radius: px(0.), inset: false },
         ])
 }

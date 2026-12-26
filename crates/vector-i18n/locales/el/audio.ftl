@@ -75,6 +75,7 @@ transcript-none = Δεν υπάρχει απομαγνητοφώνηση
 video-sound-stopped = Ο ήχος σταμάτησε να φορτώνει
 
 viewer-scroll-zoom = Κύλησε για ζουμ
+viewer-pinch-zoom = Τσίμπησε για ζουμ
 captions-toggle = Υπότιτλοι
 captions-settings = Ρυθμίσεις υποτίτλων
 captions-translate = Μετάφραση

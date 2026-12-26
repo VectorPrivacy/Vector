@@ -758,8 +758,10 @@ fn prepaint_view(
                                         slot.moved = slot.moved + by;
                                     }
                                     let mouse = window.mouse_position();
-                                    let hovers = !window.last_input_was_keyboard() && !window.last_input_was_touch();
-                                    if hovers && (bounds.contains(&mouse) || element_state.cache_key.bounds.contains(&mouse)) {
+                                    if (bounds.contains(&mouse) || element_state.cache_key.bounds.contains(&mouse))
+                                        && !window.last_input_was_keyboard()
+                                        && !window.last_input_was_touch()
+                                    {
                                         hover_where_it_stops(entity_id, &slid.passed, window);
                                     }
                                 }

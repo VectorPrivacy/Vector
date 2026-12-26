@@ -119,6 +119,7 @@ pub struct Nexus {
     pub spot: usize,
     pub spot_since: Instant,
     pub spot_held: bool,
+    pub swipe: crate::carousel::Swipe,
     /// Each icon's colour, for the spotlight's wash.
     pub wash: HashMap<String, Hsla>,
     pub scroll: ScrollHandle,
@@ -170,6 +171,7 @@ pub enum Act {
     More,
     Spot(usize),
     SpotHold(bool),
+    SpotSwipe(gpui::ScrollEvent),
     Shelf(&'static str, f32),
     PlayWith(String),
     Publisher(String),
@@ -428,6 +430,7 @@ impl Nexus {
             spot: 0,
             spot_since: Instant::now(),
             spot_held: false,
+            swipe: Default::default(),
             wash: HashMap::new(),
             scroll: ScrollHandle::new(),
             shelves: ["pad", "touch", "keys", "recent", "together", "tools"].into_iter().map(|k| (k, ScrollHandle::new())).collect(),
@@ -641,7 +644,7 @@ fn icon(n: &Nexus, app: &MarketplaceApp, size: f32) -> gpui::Div {
         .overflow_hidden()
         .bg(c(0x161616));
     let face = match n.icon_path(app) {
-        Some(p) => img(p).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
+        Some(p) => crate::pic::img_face(p, size).size_full().rounded(px(radius)).object_fit(ObjectFit::Cover).into_any_element(),
         None => {
             let initial = app
                 .name
@@ -1165,7 +1168,7 @@ fn row(n: &Nexus, app: &MarketplaceApp, i: usize, note: Option<String>, on: &OnA
                         .text_size(px(13.))
                         .line_height(px(17.))
                         .text_color(c(DIM))
-                        .child(note.unwrap_or_else(|| app.description.clone())),
+                        .child(note.unwrap_or_else(|| crate::kit::one_line(&app.description).into_owned())),
                 ),
         )
         .children((matches!(n.view, View::Library) && is_installed(app) && overlay_switchable()).then(|| {
@@ -1298,7 +1301,7 @@ fn steam_row(n: &Nexus, s: &SteamApp, i: usize, on: &OnAct) -> AnyElement {
     let app = s.app;
     let shared = !n.steam_private.contains(&app);
     let art: AnyElement = match s.art.clone() {
-        Some(p) => gpui::StyledImage::object_fit(img(p).size_full(), ObjectFit::Cover).into_any_element(),
+        Some(p) => gpui::StyledImage::object_fit(crate::pic::img_face(p, 56.).size_full(), ObjectFit::Cover).into_any_element(),
         None => glyph("gamepad", 26., c(MUTE)).into_any_element(),
     };
     let note: SharedString = if s.last_played > 0 {
@@ -1511,9 +1514,7 @@ fn clone_act(a: &Act) -> Act {
     }
 }
 
-fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyElement> {
-    let at = n.spot.min(apps.len().checked_sub(1)?);
-    let shown = apps[at];
+fn spot_card(n: &Nexus, shown: &MarketplaceApp, enter: bool, on: &OnAct) -> AnyElement {
     let wash = n.wash.get(&shown.id).copied().unwrap_or(c(PRIMARY));
     let mut tags = div().flex().flex_wrap().gap(px(6.)).mt(px(14.));
     for t in tags_of(shown).take(3) {
@@ -1585,11 +1586,14 @@ fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyEleme
                         .line_height(px(if narrow { 29. } else { 38. }))
                         .font_weight(FontWeight::BOLD)
                         .text_color(c(0xffffff))
+                        .when(narrow, |d| d.truncate())
                         .child(shown.name.clone()),
                 )
                 .child(
                     div()
                         .max_w(px(470.))
+                        // Slides of one height, so a swipe doesn't shift the page under it.
+                        .when(narrow, |d| d.h(px(42.)))
                         .text_size(px(14.))
                         .line_height(px(21.))
                         .text_color(white_a(0.74))
@@ -1609,15 +1613,64 @@ fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyEleme
                 ),
         )
         .when(!narrow, |d| d.child(art()));
-    let body = rise(SharedString::from(format!("nx-spot-{}", shown.id)), body, 0., 0.5, 8.);
+    let body = if enter { rise(SharedString::from(format!("nx-spot-{}", shown.id)), body, 0., 0.5, 8.) } else { body.into_any_element() };
+    let radius = if narrow { 18. } else { 20. };
+    let menu_id = shown.id.clone();
+    let on_menu = on.clone();
+    div()
+        .id("nx-spot")
+        .flex_1()
+        .relative()
+        .overflow_hidden()
+        .when(!narrow, |d| d.min_h(px(250.)))
+        .rounded(px(radius))
+        .bg(c(0x0b0b0b))
+        .cursor_pointer()
+        .on_click(click(on, move || Act::Details(id.clone())))
+        .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| on_menu(Act::Menu(menu_id.clone(), e.position), w, cx))
+        .child(div().absolute().inset_0().rounded(px(radius)).bg(if narrow {
+            gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(wash.opacity(0.6), 0.),
+                gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.7),
+            )
+        } else {
+            gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.3),
+                gpui::linear_color_stop(wash.opacity(0.6), 0.85),
+            )
+        }))
+        .child(div().absolute().inset_0().rounded(px(radius)).bg(if narrow {
+            gpui::linear_gradient(
+                180.,
+                gpui::linear_color_stop(ca(3, 3, 3, 0.3), 0.),
+                gpui::linear_color_stop(ca(3, 3, 3, 0.9), 0.65),
+            )
+        } else {
+            gpui::linear_gradient(
+                90.,
+                gpui::linear_color_stop(ca(3, 3, 3, 0.94), 0.),
+                gpui::linear_color_stop(ca(3, 3, 3, 0.2), 1.),
+            )
+        }))
+        .child(body)
+        .child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(c(LINE_2)))
+        .into_any_element()
+}
+
+fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyElement> {
+    let count = apps.len();
+    let at = n.spot.min(count.checked_sub(1)?);
+    let narrow = n.narrow;
     let mut dots = div()
         .absolute()
         .left(px(if narrow { 18. } else { 36. }))
         .bottom(px(if narrow { 16. } else { 18. }))
         .flex()
         .gap(px(6.));
-    if apps.len() > 1 {
-        for i in 0..apps.len() {
+    if count > 1 {
+        for i in 0..count {
             dots = dots.child(
                 div()
                     .id(SharedString::from(format!("nx-dot-{i}")))
@@ -1636,53 +1689,23 @@ fn spotlight(n: &Nexus, apps: &[&MarketplaceApp], on: &OnAct) -> Option<AnyEleme
             );
         }
     }
-    let radius = if narrow { 18. } else { 20. };
-    let (on_in, on_out) = (on.clone(), on.clone());
-    let menu_id = shown.id.clone();
-    let on_menu = on.clone();
+    // A touch leaves the pointer behind, which is no hover to hold the turn for.
+    let (on_in, on_out, on_swipe) = (on.clone(), on.clone(), on.clone());
     Some(
-        div()
-            .id("nx-spot")
-            .relative()
-            .overflow_hidden()
-            .when(!narrow, |d| d.min_h(px(250.)))
-            .rounded(px(radius))
-            .bg(c(0x0b0b0b))
-            .cursor_pointer()
-            .on_hover(move |hovered, w, cx| {
-                if *hovered { on_in(Act::SpotHold(true), w, cx) } else { on_out(Act::SpotHold(false), w, cx) }
+        n.swipe
+            .frame("nx-spot-pane", |beside| {
+                let i = match beside {
+                    None => at,
+                    Some(true) => (at + 1) % count,
+                    Some(false) => (at + count - 1) % count,
+                };
+                spot_card(n, apps[i], beside.is_none() && !n.swipe.arrived, on)
             })
-            .on_click(click(on, move || Act::Details(id.clone())))
-            .on_mouse_down(gpui::MouseButton::Right, move |e, w, cx| on_menu(Act::Menu(menu_id.clone(), e.position), w, cx))
-            .child(div().absolute().inset_0().rounded(px(radius)).bg(if narrow {
-                gpui::linear_gradient(
-                    180.,
-                    gpui::linear_color_stop(wash.opacity(0.6), 0.),
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.7),
-                )
-            } else {
-                gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.3),
-                    gpui::linear_color_stop(wash.opacity(0.6), 0.85),
-                )
-            }))
-            .child(div().absolute().inset_0().rounded(px(radius)).bg(if narrow {
-                gpui::linear_gradient(
-                    180.,
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.3), 0.),
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.9), 0.65),
-                )
-            } else {
-                gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.94), 0.),
-                    gpui::linear_color_stop(ca(3, 3, 3, 0.2), 1.),
-                )
-            }))
-            .child(body)
+            .on_hover(move |hovered, w, cx| {
+                if *hovered { on_in(Act::SpotHold(!w.last_input_was_touch()), w, cx) } else { on_out(Act::SpotHold(false), w, cx) }
+            })
+            .on_scroll(move |e, w, cx| on_swipe(Act::SpotSwipe(e.clone()), w, cx))
             .child(dots)
-            .child(div().absolute().inset_0().rounded(px(radius)).border_1().border_color(c(LINE_2)))
             .into_any_element(),
     )
 }
@@ -2285,7 +2308,7 @@ fn details(n: &Nexus, app: &MarketplaceApp, publisher: Option<&(SharedString, Op
     }
     let pub_npub = app.publisher.clone();
     let avatar = match publisher.and_then(|p| p.1.clone()) {
-        Some(p) => img(p).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+        Some(p) => crate::pic::img_face(p, 40.).size_full().object_fit(ObjectFit::Cover).into_any_element(),
         None => glyph("user-circle", 22., c(0x6f6f6f)).into_any_element(),
     };
     page = page.child(

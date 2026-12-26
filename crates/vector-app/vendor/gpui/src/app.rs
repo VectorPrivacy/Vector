@@ -969,6 +969,8 @@ pub struct App {
     pub(crate) motion_notify: bool,
     /// The notify in flight asks for an animation frame: its view redraws, nothing it shows changed.
     pub(crate) frame_notify: bool,
+    /// It tells of what its view draws itself, not of the cached views inside it.
+    pub(crate) alone_notify: bool,
     pub(crate) pending_global_notifications: TypeIdHashSet,
     pub(crate) restart_path: Option<PathBuf>,
     pub(crate) restart_arguments: Vec<OsString>,
@@ -1079,6 +1081,7 @@ impl App {
                 pending_notifications: FxHashSet::default(),
                 motion_notify: false,
                 frame_notify: false,
+                alone_notify: false,
                 pending_global_notifications: Default::default(),
                 observers: SubscriberSet::new(),
                 tracked_entities: FxHashMap::default(),
@@ -2315,7 +2318,7 @@ impl App {
 
         for window_handle in windows {
             window_handle
-                .update(self, |_, window, cx| window.blur(cx))
+                .update(self, |_, window, cx| window.move_focus(None, cx))
                 .ok();
         }
     }
@@ -3249,14 +3252,21 @@ impl App {
             let future = A::load(source.clone(), self);
             let entry = CachedLoad::new(future, self);
             self.loading_assets.insert(asset_id, Box::new(entry));
-            if self.frame_hold.until.is_some() && A::holds_frame(source) {
-                self.frame_hold.fresh.push((asset_id, settle_asset::<A>, std::any::type_name::<A>()));
-            }
         }
-        self.loading_assets
+        let entry: &CachedLoad<A::Output> = self
+            .loading_assets
             .get(&asset_id)
             .and_then(|entry| entry.downcast_ref())
-            .expect("asset cache entries are keyed by their asset type")
+            .expect("asset cache entries are keyed by their asset type");
+        // One begun before the frame is waited for as well.
+        if entry.is_loading()
+            && self.frame_hold.until.is_some()
+            && A::holds_frame(source)
+            && !self.frame_hold.fresh.iter().any(|(id, ..)| *id == asset_id)
+        {
+            self.frame_hold.fresh.push((asset_id, settle_asset::<A>, std::any::type_name::<A>()));
+        }
+        entry
     }
 
     /// The next frame waits up to `budget` for what it starts loading from disk (images by
@@ -3351,6 +3361,15 @@ impl App {
         let was = std::mem::replace(&mut self.motion_notify, true);
         self.notify(entity_id);
         self.motion_notify = was;
+    }
+
+    /// [`Self::notify`] for a change of what the view draws itself: the cached views inside it
+    /// reuse their drawing.
+    #[track_caller]
+    pub fn notify_alone(&mut self, entity_id: EntityId) {
+        let was = std::mem::replace(&mut self.alone_notify, true);
+        self.notify(entity_id);
+        self.alone_notify = was;
     }
 
     /// [`Self::notify`] for an animation frame a view asked for.

@@ -40,6 +40,7 @@ transcript-language = Erkannte Sprache:
 transcript-none = Kein Transkript verfügbar
 video-sound-stopped = Der Ton lädt nicht weiter
 viewer-scroll-zoom = Zum Zoomen scrollen
+viewer-pinch-zoom = Zum Zoomen Finger spreizen
 captions-toggle = Untertitel
 captions-settings = Untertitel-Einstellungen
 captions-translate = Übersetzen

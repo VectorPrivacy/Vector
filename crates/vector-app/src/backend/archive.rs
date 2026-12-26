@@ -57,6 +57,8 @@ pub fn forget(path: &Path) {
     crate::picked::release(path);
     let root = work_dir();
     if let Some(dir) = path.parent().filter(|d| d.starts_with(&root) && *d != root) {
+        #[cfg(not(target_family = "wasm"))]
+        vector_core::media::pending::release_path(path);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

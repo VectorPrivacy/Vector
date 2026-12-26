@@ -38,7 +38,6 @@ android-biometric-enable = تفعيل الفتح بالبصمة أو الوجه
 android-biometric-unlock = فتح Vector
 android-miniapp-exit = إغلاق التطبيق المصغّر
 android-miniapp-overlay = فتح الواجهة العائمة
-android-miniapp-reply = اضغط للرد
 android-miniapp-resume = العودة إلى التطبيق المصغّر
 android-miniapp-crashed = توقف التطبيق المصغّر بشكل غير متوقع
 android-player-crashed = توقف المشغّل بشكل غير متوقع

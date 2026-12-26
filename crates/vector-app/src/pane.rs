@@ -26,7 +26,7 @@ impl Render for Pane {
             .update(cx, |app, cx| build(app, window, cx))
             .unwrap_or_else(|_| div().into_any_element());
         if crate::kit::easing() {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         crate::presence::after_frame(window, false);
         el
@@ -124,6 +124,12 @@ pub fn notify(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify(pane.entity_id());
 }
 
+/// Redraw `pane` for a change of what it draws itself: the panes inside it stay as they are.
+#[track_caller]
+pub fn notify_alone(pane: &Entity<Pane>, cx: &mut gpui::App) {
+    cx.notify_alone(pane.entity_id());
+}
+
 /// Redraw `pane` for a change its keyed rows carry in their keys: the rest replay.
 pub fn notify_keyed(pane: &Entity<Pane>, cx: &mut gpui::App) {
     cx.notify_motion(pane.entity_id());
@@ -194,6 +200,36 @@ mod tests {
     }
 
     // Each keystroke retires a layout as long as the whole draft.
+    /// Notes each layer as it paints: a popup of low priority, opened within a high one.
+    struct Layers(std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>);
+
+    impl gpui::Render for Layers {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            let mark = |name: &'static str| {
+                let seen = self.0.clone();
+                gpui::canvas(|_, _, _| {}, move |_, _, _, _| seen.borrow_mut().push(name)).size_full()
+            };
+            let popups = gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("picker")).with_priority(3))
+                .child(gpui::deferred(mark("menu")).with_priority(2));
+            gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("toast")).with_priority(15))
+                .child(gpui::deferred(gpui::div().size_full().child(mark("overlay")).child(popups)).with_priority(13))
+        }
+    }
+
+    #[gpui::test]
+    fn a_popup_paints_above_the_layer_it_opened_in(cx: &mut gpui::TestAppContext) {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let held = seen.clone();
+        cx.add_window(|_, _| Layers(held));
+        cx.run_until_parked();
+        let seen = seen.borrow();
+        assert_eq!(seen[seen.len() - 4..], ["overlay", "menu", "picker", "toast"]);
+    }
+
     #[gpui::test]
     fn typing_a_long_draft_holds_a_bounded_amount_of_shaped_text(cx: &mut gpui::TestAppContext) {
         let window = cx.add_window(|_, _| Draft("a longish draft ".repeat(200)));
@@ -299,6 +335,71 @@ mod tests {
         assert!(cx.update(|window, _| window.live_shown(&shown)));
     }
 
+    struct HeldRow {
+        picture: std::sync::Arc<gpui::RenderImage>,
+        top: f32,
+        covered: bool,
+        built: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for HeldRow {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (picture, built) = (self.picture.clone(), self.built.clone());
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(100.)).h(px(100.)), move |_, _| {
+                built.set(built.get() + 1);
+                let picture = gpui::img(gpui::ImageSource::Render(picture)).size(px(20.));
+                div().size_full().pt(px(60.)).child(picture).into_any_element()
+            });
+            let list = div().ml(px(20.)).size(px(100.)).overflow_hidden().child(div().relative().top(px(self.top)).child(row));
+            let cover = self.covered.then(|| div().absolute().top_0().left_0().size(px(300.)).bg(gpui::black()));
+            div().size_full().child(list).children(cover)
+        }
+    }
+
+    /// Hides a row's picture for longer than an unseen one keeps its tiles, then brings it back.
+    fn hide_then_replay(cx: &mut gpui::TestAppContext, top: f32, covered: bool) {
+        let picture = std::sync::Arc::new(gpui::RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(4, 4))]));
+        let built = std::rc::Rc::new(std::cell::Cell::new(0));
+        let row = HeldRow { picture: picture.clone(), top, covered, built: built.clone() };
+        let (view, cx) = cx.add_window_view(|_, _| row);
+        // As the app draws its root.
+        cx.update(|window, _| window.cache_root(true));
+        for _ in 0..2 {
+            view.update(cx, |_, cx| {
+                let id = cx.entity_id();
+                cx.notify_motion(id);
+            });
+            cx.run_until_parked();
+        }
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture), "painted, though hidden"));
+        std::thread::sleep(std::time::Duration::from_millis(5100));
+        cx.update(|window, _| {
+            window.release_unseen_tiles();
+            assert!(window.has_image_atlas_entry(&picture), "swept, though the row may replay it");
+            window.drop_image(picture.clone()).unwrap();
+            assert!(window.has_image_atlas_entry(&picture), "dropped, though the row may replay it");
+        });
+        let before = built.get();
+        view.update(cx, |view, cx| {
+            (view.top, view.covered) = (0., false);
+            let id = cx.entity_id();
+            cx.notify_motion(id);
+        });
+        cx.run_until_parked();
+        assert_eq!(built.get(), before, "the row was rebuilt, not replayed");
+        cx.update(|window, _| assert!(window.has_image_atlas_entry(&picture)));
+    }
+
+    #[gpui::test]
+    fn a_picture_past_the_edge_of_a_kept_row_keeps_its_tiles(cx: &mut gpui::TestAppContext) {
+        hide_then_replay(cx, 60., false);
+    }
+
+    #[gpui::test]
+    fn a_picture_under_an_opaque_cover_keeps_its_tiles(cx: &mut gpui::TestAppContext) {
+        hide_then_replay(cx, 0., true);
+    }
+
     /// A view that counts its renders and holds a row that counts its builds.
     struct Counted {
         color: gpui::Hsla,
@@ -324,6 +425,264 @@ mod tests {
             let sized = StyleRefinement::default().w(px(40.)).h(px(20.));
             div().size_full().child(row).children(self.child.clone().map(|c| AnyView::from(c).cached(sized)))
         }
+    }
+
+    /// Two rows: one shows whether `field` has the focus, the other reads nothing of the window.
+    struct Fields {
+        field: gpui::FocusHandle,
+        builds: std::rc::Rc<std::cell::Cell<[u32; 2]>>,
+        lit: std::rc::Rc<std::cell::Cell<bool>>,
+        /// Reads the insets as it renders.
+        inset: bool,
+    }
+
+    impl Render for Fields {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let pad = if self.inset { window.insets().effective().bottom } else { px(0.) };
+            let row = |i: usize| {
+                let (field, builds, lit) = (self.field.clone(), self.builds.clone(), self.lit.clone());
+                gpui::keyed(("row", i), 0, StyleRefinement::default().w(px(30.)).h(px(10.)), move |window, _| {
+                    let mut built = builds.get();
+                    built[i] += 1;
+                    builds.set(built);
+                    if i == 0 {
+                        lit.set(field.is_focused(window));
+                        return div().id("field").track_focus(&field).size_full().into_any_element();
+                    }
+                    div().size_full().into_any_element()
+                })
+            };
+            div().size_full().ml(px(20.)).pt(pad).child(row(0)).child(row(1))
+        }
+    }
+
+    struct FieldsAndCount(Entity<Fields>, Entity<Counted>);
+
+    impl Render for FieldsAndCount {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sized = StyleRefinement::default().w(px(80.)).h(px(40.));
+            let pane = |view: AnyView| view.cached(sized.clone());
+            div().size_full().ml(px(20.)).child(pane(self.0.clone().into())).child(pane(self.1.clone().into()))
+        }
+    }
+
+    struct Holds(Entity<Counted>);
+
+    impl Render for Holds {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let sized = StyleRefinement::default().w(px(80.)).h(px(40.));
+            div().size_full().ml(px(20.)).child(AnyView::from(self.0.clone()).cached(sized))
+        }
+    }
+
+    /// Two rows, the first with a tooltip.
+    struct Tipped(std::rc::Rc<std::cell::Cell<[u32; 2]>>);
+
+    struct Tip;
+
+    impl Render for Tip {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().size(px(7.)).bg(gpui::red())
+        }
+    }
+
+    impl Render for Tipped {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let row = |i: usize| {
+                let builds = self.0.clone();
+                gpui::keyed(("row", i), 0, StyleRefinement::default().w(px(30.)).h(px(10.)), move |_, _| {
+                    let mut built = builds.get();
+                    built[i] += 1;
+                    builds.set(built);
+                    div().id("in").size_full().when(i == 0, |d| d.tooltip(|_, cx| cx.new(|_| Tip).into())).into_any_element()
+                })
+            };
+            div().size_full().ml(px(20.)).child(row(0)).child(row(1))
+        }
+    }
+
+    #[gpui::test]
+    fn a_tooltip_comes_and_goes_without_the_rows_beside_it(cx: &mut gpui::TestAppContext) {
+        let builds = std::rc::Rc::new(std::cell::Cell::new([0; 2]));
+        let held = builds.clone();
+        let (_, cx) = cx.add_window_view(|window, _| {
+            window.cache_root(true);
+            Tipped(held)
+        });
+        cx.run_until_parked();
+        let none = gpui::Modifiers::default();
+        let shown = |cx: &mut gpui::VisualTestContext| cx.update(|window, _| window.painted_quads().iter().any(|q| q.background == gpui::red().into()));
+        builds.take();
+        for _ in 0..2 {
+            cx.simulate_mouse_move(gpui::point(px(25.), px(5.)), None, none);
+            cx.executor().advance_clock(std::time::Duration::from_secs(2));
+            cx.run_until_parked();
+            assert!(shown(cx), "it shows once the pointer has rested there");
+            cx.simulate_mouse_move(gpui::point(px(25.), px(60.)), None, none);
+            cx.run_until_parked();
+            assert!(!shown(cx), "and goes as the pointer leaves");
+            assert_eq!(builds.take()[1], 0, "the row beside it was never built again");
+        }
+        cx.simulate_mouse_move(gpui::point(px(25.), px(5.)), None, none);
+        cx.executor().advance_clock(std::time::Duration::from_secs(2));
+        cx.run_until_parked();
+        cx.simulate_mouse_down(gpui::point(px(25.), px(5.)), gpui::MouseButton::Left, none);
+        cx.run_until_parked();
+        assert!(!shown(cx), "a press takes it away");
+    }
+
+    /// An ease beside two rows, and one inside the first.
+    struct Eased {
+        to: std::rc::Rc<std::cell::Cell<f32>>,
+        builds: std::rc::Rc<std::cell::Cell<[u32; 2]>>,
+        inside: std::rc::Rc<std::cell::Cell<f32>>,
+    }
+
+    impl Render for Eased {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let to = self.to.get();
+            let beside = crate::kit::ease("pane-test-beside".into(), to, 0.05, |t| t);
+            if crate::kit::easing() {
+                window.request_slide_frame();
+            }
+            let row = |i: usize| {
+                let (builds, inside) = (self.builds.clone(), self.inside.clone());
+                let key = if i == 0 { to as u64 } else { 0 };
+                gpui::keyed(("row", i), key, StyleRefinement::default().w(px(30.)).h(px(10.)), move |_, _| {
+                    let mut built = builds.get();
+                    built[i] += 1;
+                    builds.set(built);
+                    if i == 0 {
+                        inside.set(crate::kit::ease("pane-test-inside".into(), to, 0.1, |t| t));
+                    }
+                    div().size_full().into_any_element()
+                })
+            };
+            div().size_full().child(div().w(px(5. + beside)).h(px(5.))).child(row(0)).child(row(1))
+        }
+    }
+
+    struct HoldsEased(Entity<Eased>);
+
+    impl Render for HoldsEased {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            gpui::AnyView::from(self.0.clone()).cached(StyleRefinement::default().size(px(100.)))
+        }
+    }
+
+    #[gpui::test]
+    fn an_ease_moves_without_the_rows_beside_it(cx: &mut gpui::TestAppContext) {
+        let to = std::rc::Rc::new(std::cell::Cell::new(0.));
+        let (builds, inside) = (std::rc::Rc::new(std::cell::Cell::new([0; 2])), std::rc::Rc::new(std::cell::Cell::new(0.)));
+        let held = (to.clone(), builds.clone(), inside.clone());
+        let (view, cx) = cx.add_window_view(|_, cx| HoldsEased(cx.new(|_| Eased { to: held.0, builds: held.1, inside: held.2 })));
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.after_each_prepaint(|window, _| crate::kit::easing_elsewhere(window));
+            window.refresh();
+        });
+        cx.run_until_parked();
+        builds.take();
+        to.set(1.);
+        let eased = view.read_with(cx, |v, _| v.0.entity_id());
+        cx.update(|_, cx| cx.notify_motion(eased));
+        cx.run_until_parked();
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+                break;
+            }
+            cx.run_until_parked();
+        }
+        assert_eq!(inside.get(), 1., "the row that eases gets all the way there");
+        let built = builds.take();
+        assert!(built[0] > 3, "drawing as it goes: {built:?}");
+        assert_eq!(built[1], 0, "while the row beside it only moves");
+    }
+
+    #[gpui::test]
+    fn a_pane_told_alone_leaves_the_panes_inside_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let inner = cx.new(|_| Counted::new(gpui::red(), None));
+            let outer = cx.new(|_| Counted::new(gpui::blue(), Some(inner)));
+            Holds(outer)
+        });
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        let outer = view.read_with(cx, |v, _| v.0.clone());
+        let inner = outer.read_with(cx, |o, _| o.child.clone().unwrap());
+        let count = |cx: &gpui::VisualTestContext, v: &Entity<Counted>| v.read_with(cx, |v, _| (v.renders, v.rows.get()));
+        let (was, inside) = (count(cx, &outer), count(cx, &inner));
+        cx.update(|_, cx| cx.notify_alone(outer.entity_id()));
+        cx.run_until_parked();
+        assert_eq!(count(cx, &outer), (was.0 + 1, was.1 + 1), "its own rows are built again too");
+        assert_eq!(count(cx, &inner), inside);
+        cx.update(|_, cx| {
+            cx.notify_alone(outer.entity_id());
+            cx.notify(outer.entity_id());
+        });
+        cx.run_until_parked();
+        assert_eq!(count(cx, &inner), (inside.0 + 1, inside.1 + 1), "told both, the wider holds");
+    }
+
+    struct Off(gpui::ScrollHandle);
+
+    impl Render for Off {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div().absolute().left(px(-90.)).top(px(-90.)).size(px(40.)).child(
+                div().id("off").size_full().overflow_scroll().track_scroll(&self.0).child(div().size(px(30.))),
+            )
+        }
+    }
+
+    // A list sliding in from the side is drawn there first, and that drawing is reused.
+    #[gpui::test]
+    fn a_scroller_off_the_window_has_no_room_it_lacks_on_it(cx: &mut gpui::TestAppContext) {
+        let handle = gpui::ScrollHandle::new();
+        let theirs = handle.clone();
+        cx.add_window(|_, _| Off(theirs));
+        cx.run_until_parked();
+        assert_eq!(handle.max_offset(), gpui::Point::default());
+    }
+
+    #[gpui::test]
+    fn focus_and_insets_draw_again_only_what_read_them(cx: &mut gpui::TestAppContext) {
+        let (builds, lit) = (std::rc::Rc::new(std::cell::Cell::new([0; 2])), std::rc::Rc::new(std::cell::Cell::new(false)));
+        let (view, cx) = cx.add_window_view(|_, cx| {
+            let (field, builds, lit) = (cx.focus_handle(), builds.clone(), lit.clone());
+            FieldsAndCount(cx.new(|_| Fields { field, builds, lit, inset: true }), cx.new(|_| Counted::new(gpui::red(), None)))
+        });
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.refresh();
+        });
+        cx.run_until_parked();
+        let (fields, other) = view.read_with(cx, |v, _| (v.0.clone(), v.1.clone()));
+        let field = fields.read_with(cx, |f, _| f.field.clone());
+        let others = other.read_with(cx, |o, _| (o.renders, o.rows.get()));
+        builds.take();
+
+        cx.update(|window, cx| window.move_focus(Some(&field), cx));
+        cx.run_until_parked();
+        assert!(lit.get(), "the row that shows the focus says it has it");
+        assert_eq!(builds.take(), [1, 0], "and is the one row built");
+        for on in [false, true, false] {
+            cx.update(|window, cx| window.move_focus(on.then_some(&field), cx));
+            cx.run_until_parked();
+            assert_eq!((lit.get(), builds.take()), (on, [1, 0]));
+        }
+
+        let ime = gpui::Edges { bottom: px(12.), ..Default::default() };
+        cx.simulate_insets(gpui::WindowInsets { ime, ..Default::default() });
+        assert_eq!(builds.take(), [0, 0], "rows the keyboard moved replay where they now are");
+        assert_eq!(cx.update(|window, _| window.insets().effective().bottom), px(12.));
+        cx.update(|window, cx| window.move_focus(Some(&field), cx));
+        cx.run_until_parked();
+        assert_eq!((lit.get(), builds.take()), (true, [1, 0]), "a row replayed since still reads the focus");
+        assert_eq!(other.read_with(cx, |o, _| (o.renders, o.rows.get())), others, "the pane beside it sat it all out");
     }
 
     /// `slider` at `left`, as the phone's drawer is drawn, `still` or not.
@@ -820,6 +1179,50 @@ mod tests {
         assert!(built <= 3, "only the rows scrolled into view are built, not {built}");
     }
 
+    struct Pressable(std::rc::Rc<std::cell::RefCell<Vec<(u8, bool)>>>);
+
+    impl Render for Pressable {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (pressed, clicked) = (self.0.clone(), self.0.clone());
+            div().size_full().child(
+                div()
+                    .id("row")
+                    .size(px(40.))
+                    .on_press(move |window, _| pressed.borrow_mut().push((b'p', window.touch_may_tap())))
+                    .on_click(move |_, _, _| clicked.borrow_mut().push((b'c', false))),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn a_press_is_heard_before_the_tap_or_click_it_may_become(cx: &mut gpui::TestAppContext) {
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (_, cx) = cx.add_window_view(|_, _| Pressable(heard.clone()));
+        cx.run_until_parked();
+        let finger = |cx: &mut gpui::VisualTestContext, phase, y: f32| {
+            let position = gpui::point(px(20.), px(y));
+            cx.simulate_event(gpui::TouchEvent { id: gpui::TouchId(1), phase, position, ..Default::default() });
+        };
+        finger(cx, gpui::TouchPhase::Started, 20.);
+        assert_eq!(*heard.borrow(), [(b'p', true)], "heard as the finger lands");
+        finger(cx, gpui::TouchPhase::Ended, 20.);
+        assert_eq!(heard.borrow().last(), Some(&(b'c', false)));
+
+        heard.borrow_mut().clear();
+        finger(cx, gpui::TouchPhase::Started, 20.);
+        finger(cx, gpui::TouchPhase::Moved, 90.);
+        assert!(!cx.update(|window, _| window.touch_may_tap()), "it scrolls");
+        finger(cx, gpui::TouchPhase::Ended, 90.);
+        assert_eq!(*heard.borrow(), [(b'p', true)]);
+
+        heard.borrow_mut().clear();
+        cx.simulate_mouse_down(gpui::point(px(90.), px(90.)), gpui::MouseButton::Left, Default::default());
+        cx.simulate_mouse_up(gpui::point(px(90.), px(90.)), gpui::MouseButton::Left, Default::default());
+        assert!(heard.borrow().is_empty(), "a press elsewhere");
+        cx.simulate_mouse_down(gpui::point(px(20.), px(20.)), gpui::MouseButton::Left, Default::default());
+        assert_eq!(*heard.borrow(), [(b'p', false)]);
+    }
+
     /// Two boxes side by side with bare window around them, and who heard which event.
     #[derive(Clone, Default)]
     struct Heard {
@@ -827,6 +1230,10 @@ mod tests {
         calls: std::rc::Rc<std::cell::Cell<[u32; 3]>>,
         /// Whether each box says the pointer is on it.
         on: std::rc::Rc<std::cell::Cell<[bool; 2]>>,
+        /// Nothing in the window hears every move, wherever it is.
+        no_reader: bool,
+        /// The first box follows the pointer over it.
+        followed: bool,
     }
 
     impl Heard {
@@ -840,9 +1247,11 @@ mod tests {
     impl Render for Heard {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let (a, b, c) = (self.clone(), self.clone(), self.clone());
+            let (no_reader, d) = (self.no_reader, self.clone());
             let boxed = |i: usize| {
                 let on = self.on.clone();
-                div().id(i).absolute().left(px(20. + 40. * i as f32)).top(px(20.)).size(px(20.)).hover(|s| s.bg(gpui::red())).on_hover(move |over, _, _| {
+                let d = d.clone();
+                div().when(i == 0 && self.followed, |b| b.on_mouse_move(move |_, _, _| d.bump(1))).id(i).absolute().left(px(20. + 40. * i as f32)).top(px(20.)).size(px(20.)).hover(|s| s.bg(gpui::red())).on_hover(move |over, _, _| {
                     let mut now = on.get();
                     now[i] = *over;
                     on.set(now);
@@ -852,7 +1261,9 @@ mod tests {
                 |_, _, _| {},
                 move |_, _, window, _| {
                     window.on_hover_change(move |_, phase, _, _| if phase.bubble() { a.bump(0) });
-                    window.on_mouse_event(move |_: &gpui::MouseMoveEvent, phase, _, _| if phase.bubble() { b.bump(1) });
+                    if !no_reader {
+                        window.on_mouse_event(move |_: &gpui::MouseMoveEvent, phase, _, _| if phase.bubble() { b.bump(1) });
+                    }
                     window.on_mouse_event(move |_: &gpui::MouseDownEvent, phase, _, _| if phase.bubble() { c.bump(2) });
                 },
             );
@@ -889,11 +1300,31 @@ mod tests {
 
     #[gpui::test]
     fn hover_follows_the_pointer_through_presses_exits_and_redraws(cx: &mut gpui::TestAppContext) {
-        let heard = Heard::default();
+        hover_follows(Heard::default(), false, cx);
+    }
+
+    #[gpui::test]
+    fn hover_follows_the_pointer_in_a_root_that_reuses_its_drawing(cx: &mut gpui::TestAppContext) {
+        hover_follows(Heard::default(), true, cx);
+    }
+
+    #[gpui::test]
+    fn hover_follows_a_pointer_that_is_quiet_where_it_dwells(cx: &mut gpui::TestAppContext) {
+        let quiet = hover_follows(Heard { no_reader: true, ..Default::default() }, true, cx);
+        assert!(quiet > 100, "it was quiet at the end of {quiet} dwells of 600");
+    }
+
+    /// Whether each box says what is so of a pointer that jumps about, and how often it went quiet.
+    fn hover_follows(heard: Heard, cached: bool, cx: &mut gpui::TestAppContext) -> u32 {
+        let mut quiet = 0;
         let held = heard.clone();
-        let (view, cx) = cx.add_window_view(|_, _| held);
+        let (view, cx) = cx.add_window_view(|window, _| {
+            window.cache_root(cached);
+            held
+        });
         cx.run_until_parked();
         let none = gpui::Modifiers::default();
+        let lit = |cx: &mut gpui::VisualTestContext| cx.update(|window, _| window.painted_quads().iter().filter(|q| q.background == gpui::red().into()).count());
         let mut seed = 7u32;
         let mut roll = |n: u32| {
             seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
@@ -908,13 +1339,76 @@ mod tests {
                 }
                 1 => cx.simulate_event(gpui::MouseExitEvent { position: gpui::point(px(-3.), px(9.)), pressed_button: None, modifiers: none }),
                 2 => view.update(cx, |_, cx| cx.notify()),
-                3 => cx.simulate_keystrokes("a"),
+                3 => {
+                    cx.simulate_keystrokes("a");
+                    assert_eq!(lit(cx), 0, "step {step}: nothing is hovered while typing");
+                }
                 _ => {}
             }
             cx.simulate_mouse_move(at, None, none);
             let over = |i: f32| (20. + 40. * i..40. + 40. * i).contains(&f32::from(at.x)) && (20. ..40.).contains(&f32::from(at.y));
             assert_eq!(heard.on.get(), [over(0.), over(1.)], "step {step} at {at:?}");
+            assert_eq!(lit(cx), usize::from(over(0.) || over(1.)), "drawn, step {step} at {at:?}");
+            for i in 0..roll(20) {
+                cx.simulate_mouse_move(at + gpui::point(px(0.1 * (i % 5) as f32), px(0.)), None, none);
+            }
+            assert_eq!(heard.on.get(), [over(0.), over(1.)], "dwelling after step {step} at {at:?}");
+            quiet += cx.update(|window, _| window.quiet_pointer_area().is_some()) as u32;
         }
+        quiet
+    }
+
+    #[gpui::test]
+    fn a_pointer_over_a_dead_area_goes_quiet_until_it_leaves_or_something_changes(cx: &mut gpui::TestAppContext) {
+        let none = gpui::Modifiers::default();
+        let heard = Heard { no_reader: true, followed: true, ..Default::default() };
+        let held = heard.clone();
+        let (view, cx) = cx.add_window_view(|_, _| held);
+        cx.run_until_parked();
+        let circle = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+            for i in 0..12 {
+                cx.simulate_mouse_move(gpui::point(px(x + (i % 3) as f32), px(y)), None, none);
+            }
+            cx.update(|window, _| window.quiet_pointer_area())
+        };
+        let area = circle(cx, 100., 30.).expect("nothing here hears a move");
+        assert_eq!(area.left(), px(80.), "it ends where the second box does");
+        assert_eq!(area.top(), px(0.), "and else at the window's edge");
+
+        cx.simulate_mouse_move(gpui::point(px(90.), px(30.)), None, none);
+        cx.update(|window, _| assert_eq!(window.mouse_position().x, px(90.), "asked, it still knows where the pointer is"));
+        cx.simulate_mouse_move(gpui::point(px(70.), px(30.)), None, none);
+        assert!(heard.on.get()[1], "the first move onto a box is heard");
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none()));
+
+        assert!(circle(cx, 100., 30.).is_some());
+        view.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a frame may move what lies there"));
+
+        assert!(circle(cx, 100., 30.).is_some());
+        cx.simulate_mouse_down(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
+        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a drag may follow a press"));
+        cx.simulate_mouse_up(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
+
+        let mut looked = |x: f32, cx: &mut gpui::VisualTestContext| {
+            cx.move_pointer_unheard(gpui::point(px(x), px(30.)));
+            cx.executor().advance_clock(std::time::Duration::from_millis(1001));
+            cx.run_until_parked();
+            cx.update(|window, _| window.quiet_pointer_area().is_some())
+        };
+        assert!(circle(cx, 100., 30.).is_some());
+        assert!(looked(110., cx) && looked(120., cx), "it stays quiet while the pointer moves about in there");
+        assert!(!looked(120., cx), "a pointer at rest needs no watching");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert!(!looked(70., cx), "a platform that did not say it left is found out");
+        assert!(heard.on.get()[1], "and what it left for hears of it");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert_eq!((0..40).take_while(|i| looked(110. + (i % 2) as f32, cx)).count(), 29, "it counts as input again in time");
+
+        heard.calls.take();
+        assert!(circle(cx, 25., 30.).is_none(), "a box that follows the pointer hears all of it");
+        assert_eq!(heard.calls.take()[1], 12);
     }
 
     /// A tall row, half of it cut off by a header's worth of clip, in a pane that slides in.
@@ -1199,11 +1693,16 @@ mod tests {
             div().size(px(300.)).flex_shrink_0().rounded(px(8.)).overflow_hidden().p(px(inset)).child(fill(gpui::red()))
         }
         assert_eq!(kinds(cx, || fill(gpui::red())), [Opaque]);
-        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Plain]);
-        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Full]);
+        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Opaque], "one colour on another");
+        fn glow() -> gpui::Div {
+            let stop = gpui::linear_color_stop;
+            div().bg(gpui::linear_gradient(0., stop(gpui::red(), 0.), stop(gpui::green(), 1.)))
+        }
+        assert_eq!(kinds(cx, || glow().child(fill(gpui::red().opacity(0.5)))), [OpaqueGradient, Plain]);
+        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Opaque, Full], "a flat middle in a rounded rim");
         assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
         assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
-        assert_eq!(kinds(cx, || clip(0.)), [Full], "the clip's corner cuts it");
+        assert_eq!(kinds(cx, || clip(0.)), [Opaque, Full], "the clip's corner cuts only its rim");
         assert_eq!(kinds(cx, || clip(20.)), [Opaque]);
     }
 }
