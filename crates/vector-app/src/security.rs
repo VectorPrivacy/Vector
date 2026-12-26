@@ -331,7 +331,8 @@ impl SecurityFlow {
         let Some(p) = self.prompt.as_mut().filter(|p| p.mode == Mode::Pin) else {
             return;
         };
-        p.pin.truncate(p.pin.len().saturating_sub(delete));
+        let left = p.pin.len().saturating_sub(delete);
+        p.pin.truncate(left);
         for d in typed.chars().filter_map(crate::scan::ascii_digit) {
             if p.pin.len() < 6 {
                 p.pin.push(d);
