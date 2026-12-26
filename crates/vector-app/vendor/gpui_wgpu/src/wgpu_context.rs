@@ -9,6 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use wgpu::TextureFormat;
 
+const GPU_BLOCK_BYTES: u64 = 8 << 20;
+
 #[derive(Clone)]
 pub struct WgpuContext {
     pub instance: wgpu::Instance,
@@ -498,7 +500,11 @@ impl WgpuContext {
             label: Some("gpui_device"),
             required_features,
             required_limits,
-            memory_hints: wgpu::MemoryHints::MemoryUsage,
+            // Equal small blocks: `MemoryUsage` doubles each one, and a single atlas page left
+            // in a large block keeps all of it.
+            memory_hints: wgpu::MemoryHints::Manual {
+                suballocated_device_memory_block_size: GPU_BLOCK_BYTES..GPU_BLOCK_BYTES,
+            },
             trace: wgpu::Trace::Off,
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             default_queue: wgpu::QueueDescriptor::default(),

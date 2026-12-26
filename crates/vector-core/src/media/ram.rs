@@ -198,15 +198,16 @@ fn budget() -> u64 {
     device_memory().map_or(fixed, |total| fixed.min(total / 8))
 }
 
+/// The device's memory in bytes, where the system says so cheaply.
 #[cfg(any(target_os = "android", target_os = "linux"))]
-fn device_memory() -> Option<u64> {
+pub fn device_memory() -> Option<u64> {
     let info = std::fs::read_to_string("/proc/meminfo").ok()?;
     let kib = info.lines().find_map(|l| l.strip_prefix("MemTotal:"))?.trim().strip_suffix("kB")?.trim();
     kib.parse::<u64>().ok().map(|k| k * 1024)
 }
 
 #[cfg(not(any(target_os = "android", target_os = "linux")))]
-fn device_memory() -> Option<u64> {
+pub fn device_memory() -> Option<u64> {
     None
 }
 
