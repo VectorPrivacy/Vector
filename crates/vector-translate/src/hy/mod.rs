@@ -288,9 +288,17 @@ impl Hy {
     pub fn calibrate(&mut self) -> Result<f32, String> {
         let m = &mut self.model;
         let ids = m.prompt_ids("Translate the following text into German:\n\nGood morning, how are you today?");
+        // A GPU compiles each shader on first use and its driver keeps it, so the sizes messages
+        // take are run untimed: else a fast card measures slow, and a long message stalls.
+        if m.device == Device::Gpu {
+            m.reset();
+            m.eval(&ids.iter().copied().cycle().take(256).collect::<Vec<_>>(), &mut self.logits)?;
+        }
         m.reset();
         m.eval(&ids, &mut self.logits)?;
-        let mut next = argmax(&self.logits);
+        // The first step alone also pages in whatever is read from the file.
+        m.eval(&[argmax(&self.logits).min(m.special_from - 1)], &mut self.logits)?;
+        let mut next = argmax(&self.logits).min(m.special_from - 1);
         let t = Instant::now();
         const STEPS: usize = 16;
         for _ in 0..STEPS {
