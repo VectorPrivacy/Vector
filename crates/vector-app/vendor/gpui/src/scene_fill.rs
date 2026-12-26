@@ -32,6 +32,9 @@ pub const FILL_GRADIENTS: u32 = 64;
 pub const FILL_DIM: u32 = 128;
 /// A card is cut at its corners where that leaves less to the full shader than a rim does.
 pub const FILL_CORNERS: u32 = 256;
+/// Still shadows are drawn from a small picture of their blur. Only a renderer that leaves
+/// [`crate::EXACT`] tiles uncorrected can: [`soften_shadows`].
+pub const FILL_SOFT: u32 = 1024;
 /// [`FILL_FLATTEN`] over several flat colours side by side, a piece on each.
 pub const FILL_TILES: u32 = 512;
 
@@ -42,6 +45,11 @@ static FILL: AtomicU32 = AtomicU32::new(
 /// The renderer multiplies a solid picture's colours by its opacity.
 pub fn dim_pictures() {
     FILL.fetch_or(FILL_DIM, Ordering::Relaxed);
+}
+
+/// The renderer draws an [`crate::EXACT`] tile's coverage as it is.
+pub fn soften_shadows() {
+    FILL.fetch_or(FILL_SOFT, Ordering::Relaxed);
 }
 
 /// Chooses which of the `FILL_*` savings scenes make, for comparing them on a device.
@@ -81,7 +89,7 @@ const CORNERS_WORTH: f32 = 48. * 48.;
 /// Below this many device pixels, pieces cost more than their shader saves.
 const WORTH: f32 = 96. * 96.;
 /// [`Shadow::inset`] of one drawn inside its element, and of one drawn only outside it.
-const INSET: u32 = 1;
+pub(crate) const INSET: u32 = 1;
 const OUTSIDE: u32 = 2;
 /// The most cards or pictures one frame takes apart.
 const MOST: usize = 48;
@@ -710,12 +718,93 @@ impl Scene {
         }
     }
 
+    /// Spreads the orders of a scene with shadows to soften, so that a blur has one of its own just
+    /// before its shadow's: a layer draws all it holds in one order, shadows first and glyphs last.
+    pub(crate) fn leaves_room_for_blurs(&mut self) -> bool {
+        if !fill_saves(FILL_SOFT) || !fill_saves(FILL_SHADOWS) || !self.shadows.iter().any(crate::SoftShadows::takes) {
+            return false;
+        }
+        let spread = |order: &mut DrawOrder| *order = *order * 2 + 1;
+        self.shadows.iter_mut().for_each(|p| spread(&mut p.order));
+        self.quads.iter_mut().for_each(|p| spread(&mut p.order));
+        self.paths.iter_mut().for_each(|p| spread(&mut p.order));
+        self.underlines.iter_mut().for_each(|p| spread(&mut p.order));
+        self.monochrome_sprites.iter_mut().for_each(|p| spread(&mut p.order));
+        self.subpixel_sprites.iter_mut().for_each(|p| spread(&mut p.order));
+        self.polychrome_sprites.iter_mut().for_each(|p| spread(&mut p.order));
+        self.surfaces.iter_mut().for_each(|p| spread(&mut p.order));
+        self.backdrops.iter_mut().for_each(|p| spread(&mut p.order));
+        true
+    }
+
+    /// Draws what still shadows show outside the elements that cast them from their blurs, leaving
+    /// the full shader the part along an element's own edge.
+    fn soften_shadows(&mut self, covers: &[(DrawOrder, Area)], soft: &mut crate::SoftShadows) {
+        let mut at = 0;
+        while at < self.shadows.len() {
+            let shadow = self.shadows[at];
+            at += 1;
+            let reach = shadow.shows();
+            let shown = reach.intersect(&shadow.content_mask.bounds);
+            if !crate::SoftShadows::takes(&shadow) || area_of(&shown) < WORTH || !shadow.content_mask.is_square_over(&shown) {
+                continue;
+            }
+            let element = (shadow.inset == OUTSIDE).then(|| {
+                let [x0, y0, x1, y1] = edges(&shadow.element_bounds.intersect(&shown));
+                area([x0.floor(), y0.floor(), x1.ceil(), y1.ceil()])
+            });
+            let element = element.filter(|e| e.size.width.0 > 0. && e.size.height.0 > 0.);
+            let outside: SmallVec<[Area; 4]> = match &element {
+                Some(element) => bands(&shown, element).collect(),
+                None => SmallVec::from_iter([shown]),
+            };
+            // A shadow draws before anything else of its order.
+            let mut parts = SmallVec::<[Area; 16]>::new();
+            for part in outside {
+                let over = covers.iter().filter(|(order, _)| *order >= shadow.order).map(|(_, cover)| cover.intersect(&part));
+                let cut = over.filter(|c| c.size.width.0 > 0. && c.size.height.0 > 0.).max_by(|a, b| area_of(a).total_cmp(&area_of(b)));
+                match cut {
+                    Some(cut) => parts.extend(bands(&part, &cut)),
+                    None => parts.push(part),
+                }
+            }
+            if parts.iter().map(area_of).sum::<f32>() < WORTH {
+                continue;
+            }
+            let Some(pieces) = soft.pieces(&shadow) else { continue };
+            let order = shadow.order - 1;
+            let sprites = parts.iter().flat_map(|part| {
+                pieces.iter().filter(|(bounds, _)| bounds.intersects(part)).map(|(bounds, tile)| crate::MonochromeSprite {
+                    order,
+                    pad: 0,
+                    tile: *tile,
+                    bounds: *bounds,
+                    content_mask: ContentMask::new(*part),
+                    color: shadow.color,
+                    transformation: TransformationMatrix::unit(),
+                })
+            });
+            let to = self.monochrome_sprites.partition_point(|s| s.order <= order);
+            self.monochrome_sprites.splice(to..to, sprites);
+            match element {
+                Some(element) => self.shadows[at - 1].content_mask = ContentMask::new(element.intersect(&shown)),
+                None => {
+                    at -= 1;
+                    self.shadows.remove(at);
+                }
+            }
+        }
+    }
+
     /// Cuts each shadow round the element that casts it, where it draws nothing, or round the
     /// largest cover over it. Shadows cost the most of anything per pixel. A live one (`pad`)
     /// stays whole, as its glow is restyled in place.
-    pub(crate) fn slice_shadows(&mut self, covers: &[(DrawOrder, Area)]) {
+    pub(crate) fn slice_shadows(&mut self, covers: &[(DrawOrder, Area)], soft: Option<&mut crate::SoftShadows>) {
         if !fill_saves(FILL_SHADOWS) {
             return;
+        }
+        if let Some(soft) = soft {
+            self.soften_shadows(covers, soft);
         }
         let mut at = 0;
         while at < self.shadows.len() {

@@ -1614,8 +1614,11 @@ impl WgpuRendererCore {
         if let Some(bits) = fill_savings() {
             log::info!("fill savings: {bits}");
             gpui::set_fill_savings(if dims { bits } else { bits & !gpui::FILL_DIM });
-        } else if dims {
-            gpui::dim_pictures();
+        } else {
+            gpui::soften_shadows();
+            if dims {
+                gpui::dim_pictures();
+            }
         }
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),

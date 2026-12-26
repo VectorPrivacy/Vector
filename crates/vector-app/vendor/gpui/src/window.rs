@@ -18,7 +18,7 @@ use crate::{
     PlatformAtlas, PlatformDisplay, PlatformInput, PlatformInputHandler, PlatformWindow, Point,
     PolychromeSprite, Priority, PromptButton, PromptLevel, Quad, Render, RenderGlyphParams,
     RenderImage, RenderImageParams, RenderSvgParams, Replay, ResizeEdge, SMOOTH_SVG_SCALE_FACTOR,
-    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size,
+    SUBPIXEL_VARIANTS_X, SUBPIXEL_VARIANTS_Y, ScaledPixels, Scene, Shadow, SharedString, Size, SoftShadows,
     StrikethroughStyle, Style, SubpixelSprite, Subscription, SystemWindowTab,
     SystemWindowTabController, TabStopMap, Task, TextInputConfiguration, TextInputStateChange,
     TextRenderingMode, TextStyle, TextStyleRefinement, ThermalState, TransformationMatrix,
@@ -1564,7 +1564,7 @@ impl Frame {
             .unwrap_or_default()
     }
 
-    pub(crate) fn finish(&mut self, prev_frame: &mut Self) {
+    pub(crate) fn finish(&mut self, prev_frame: &mut Self, soft: &mut SoftShadows) {
         for element_state_key in &self.accessed_element_states {
             if let Some((element_state_key, element_state)) =
                 prev_frame.element_states.remove_entry(element_state_key)
@@ -1573,8 +1573,9 @@ impl Frame {
             }
         }
 
-        self.scene.finish();
-        self.overlay.finish();
+        self.scene.finish_with(Some(soft));
+        self.overlay.finish_with(Some(soft));
+        soft.turn();
     }
 }
 
@@ -1596,6 +1597,7 @@ pub struct Window {
     is_resizable: bool,
     is_minimizable: bool,
     sprite_atlas: Arc<dyn PlatformAtlas>,
+    soft_shadows: SoftShadows,
     /// Images asked to leave the atlas while still on screen: they go once they aren't.
     deferred_drops: Vec<Arc<RenderImage>>,
     /// Images by when a frame of theirs was last painted, and their frame count.
@@ -2942,6 +2944,7 @@ impl Window {
             display_observers: SingleSubscriberSet::new(),
             is_resizable,
             is_minimizable,
+            soft_shadows: SoftShadows::new(sprite_atlas.clone()),
             sprite_atlas,
             deferred_drops: Vec::new(),
             anim_painted: FxHashMap::default(),
@@ -4982,7 +4985,7 @@ impl Window {
         self.text_system().finish_frame();
         let target = self.viewport_size.scale(self.scale_factor());
         self.next_frame.scene.target = size(target.width.floor(), target.height.floor());
-        self.next_frame.finish(&mut self.rendered_frame);
+        self.next_frame.finish(&mut self.rendered_frame, &mut self.soft_shadows);
 
         self.invalidator.set_phase(DrawPhase::Focus);
         let previous_focus_path = self.rendered_frame.focus_path();

@@ -759,3 +759,167 @@ fn compared(made: &[Piece], savings: u32) -> ((u8, usize), [usize; 2]) {
     let worst = a.iter().zip(&b).map(off).enumerate().map(|(i, off)| (off, i)).max_by_key(|(off, _)| *off).unwrap_or_default();
     (worst, [whole, cut])
 }
+
+/// An atlas of one texture per tile, whose texels a test can read back.
+#[derive(Default)]
+struct Texels(std::sync::Mutex<Vec<(gpui::AtlasTile, Vec<u8>)>>);
+
+impl gpui::PlatformAtlas for Texels {
+    fn get_or_insert_with<'a>(
+        &self,
+        key: gpui::AtlasKey,
+        build: &mut dyn FnMut() -> gpui::Result<Option<(gpui::Size<gpui::DevicePixels>, std::borrow::Cow<'a, [u8]>)>>,
+    ) -> gpui::Result<Option<gpui::AtlasTile>> {
+        let Some((size, bytes)) = build()? else { return Ok(None) };
+        let mut tiles = self.0.lock().unwrap();
+        let texture_id = gpui::AtlasTextureId { index: tiles.len() as u32, kind: key.texture_kind() };
+        let tile = gpui::AtlasTile { texture_id, tile_id: gpui::TileId(0), padding: 0, bounds: Bounds { origin: Default::default(), size } };
+        tiles.push((tile, bytes.into_owned()));
+        Ok(Some(tile))
+    }
+
+    fn get_or_insert_padded_with<'a>(
+        &self,
+        key: gpui::AtlasKey,
+        build: &mut dyn FnMut() -> gpui::Result<Option<(gpui::Size<gpui::DevicePixels>, std::borrow::Cow<'a, [u8]>)>>,
+    ) -> gpui::Result<Option<gpui::AtlasTile>> {
+        self.get_or_insert_with(key, build)
+    }
+
+    fn remove(&self, _: &gpui::AtlasKey) {}
+}
+
+impl Texels {
+    /// What a linear sampler reads for `sprite` at pixel centre `(x, y)`.
+    fn sample(&self, sprite: &gpui::MonochromeSprite, x: f32, y: f32) -> f32 {
+        let tiles = self.0.lock().unwrap();
+        let (whole, bytes) = &tiles[sprite.tile.texture_id.index as usize];
+        let (w, h) = (whole.bounds.size.width.0, whole.bounds.size.height.0);
+        let (b, t) = (&sprite.bounds, &sprite.tile.bounds);
+        let u = t.origin.x.0 as f32 + (x - b.origin.x.0) / b.size.width.0 * t.size.width.0 as f32 - 0.5;
+        let v = t.origin.y.0 as f32 + (y - b.origin.y.0) / b.size.height.0 * t.size.height.0 as f32 - 0.5;
+        let at = |i: f32, j: f32| bytes[((j as i32).clamp(0, h - 1) * w + (i as i32).clamp(0, w - 1)) as usize] as f32 / 255.;
+        let (i, j) = (u.floor(), v.floor());
+        let (fx, fy) = (u - i, v - j);
+        (at(i, j) * (1. - fx) + at(i + 1., j) * fx) * (1. - fy) + (at(i, j + 1.) * (1. - fx) + at(i + 1., j + 1.) * fx) * fy
+    }
+}
+
+/// A shadow drawn from its blur is the shadow the shader draws, everywhere outside its element.
+#[test]
+fn a_soft_shadow_matches_the_shaders() {
+    use rand::{Rng, SeedableRng};
+    gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_SOFT));
+    let mut rng = rand::rngs::StdRng::seed_from_u64(7);
+    let holds = |b: &Bounds<ScaledPixels>, x: f32, y: f32| {
+        x >= b.origin.x.0 && y >= b.origin.y.0 && x < b.origin.x.0 + b.size.width.0 && y < b.origin.y.0 + b.size.height.0
+    };
+    let mut softened = 0;
+    for round in 0..60 {
+        let blur = rng.gen_range(4.0..48f32);
+        let (w, h) = (rng.gen_range(20.0..700f32), rng.gen_range(20.0..700f32));
+        let element = rect(rng.gen_range(80..200) as f32, rng.gen_range(80..200) as f32, w.round(), h.round());
+        let shift = if round % 2 == 0 { 0. } else { rng.gen_range(0.0..20.) };
+        let bounds = rect(element.origin.x.0, element.origin.y.0 + shift, w.round(), h.round());
+        let radii = Corners::all(ScaledPixels(rng.gen_range(0.0..0.5) * w.min(h).round()));
+        let inset = if round % 3 == 0 { 0 } else { 2 };
+        let shadow = Shadow {
+            order: 0,
+            blur_radius: ScaledPixels(blur),
+            bounds,
+            corner_radii: radii,
+            content_mask: ContentMask::new(rect(0., 0., 1000., 1000.)),
+            color: hsla(0., 0., 0., 0.6),
+            element_bounds: element,
+            element_corner_radii: radii,
+            inset,
+            pad: 0,
+        };
+        let atlas = std::sync::Arc::new(Texels::default());
+        let mut scene = Scene::default();
+        scene.insert_primitive(shadow);
+        scene.finish_softly(atlas.clone());
+        if scene.monochrome_sprites.is_empty() {
+            continue;
+        }
+        softened += 1;
+        let half = [bounds.size.width.0 / 2., bounds.size.height.0 / 2.];
+        for y in (0..1000).step_by(7) {
+            for x in (0..1000).step_by(3) {
+                let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+                let from = [x - bounds.origin.x.0 - half[0], y - bounds.origin.y.0 - half[1]];
+                let exact = gpui::shadow_coverage(from, half, &radii, blur);
+                let drawn: Vec<_> = scene.monochrome_sprites.iter().filter(|s| holds(&s.bounds, x, y) && holds(&s.content_mask.bounds, x, y)).collect();
+                let by_shader = scene.shadows.iter().filter(|s| holds(&s.content_mask.bounds, x, y)).count();
+                assert!(drawn.len() + by_shader <= 1, "{x},{y} is drawn twice");
+                // Under the box that casts it, a box-shadow draws nothing.
+                if by_shader == 0 && !(inset == 2 && holds(&element, x, y)) {
+                    let alpha = drawn.first().map_or(0., |s| atlas.sample(s, x, y));
+                    // The shader's own two ways of blurring meet in a step of about one.
+                    let off = (alpha - exact).abs() * 0.6 * 255.;
+                    assert!(off < 2., "round {round} at {x},{y}: {alpha} for {exact}, blur {blur}, {bounds:?} {radii:?}");
+                }
+            }
+        }
+    }
+    assert!(softened > 40, "{softened}");
+}
+
+/// A shadow that grows as it opens draws from one blur all the way.
+#[test]
+fn a_growing_shadow_keeps_its_blur() {
+    gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_SOFT));
+    let of = |scale: f32| {
+        let bounds = rect(300. * scale, 300. * scale, 800. * scale, 500. * scale);
+        Shadow {
+            order: 0,
+            blur_radius: ScaledPixels(40. * scale),
+            bounds,
+            corner_radii: Corners::all(ScaledPixels(20. * scale)),
+            content_mask: ContentMask::new(rect(0., 0., 4000., 4000.)),
+            color: hsla(0., 0., 0., 0.6),
+            element_bounds: bounds,
+            element_corner_radii: Corners::all(ScaledPixels(20. * scale)),
+            inset: 2,
+            pad: 0,
+        }
+    };
+    let atlas = std::sync::Arc::new(Texels::default());
+    let mut scene = Scene::default();
+    for scale in [0.9, 0.95, 0.99, 1.] {
+        scene.insert_primitive(of(scale));
+    }
+    scene.finish_softly(atlas.clone());
+    assert!(scene.monochrome_sprites.len() > 4 * 8);
+    let blurs = atlas.0.lock().unwrap().iter().map(|(_, bytes)| bytes.clone()).collect::<std::collections::HashSet<_>>();
+    assert_eq!(blurs.len(), 1);
+}
+
+/// A layer's shadow stays under the rest of that layer when its blur draws it.
+#[test]
+fn a_soft_shadow_keeps_its_place_in_a_layer() {
+    gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_SOFT));
+    let card = rect(300., 300., 300., 300.);
+    let screen = rect(0., 0., 1000., 1000.);
+    let mut scene = Scene::default();
+    scene.insert_primitive(quad(screen, OPAQUE, 0.));
+    scene.push_layer(screen);
+    scene.insert_primitive(quad(card, SEE_THROUGH, 16.));
+    scene.insert_primitive(Shadow {
+        order: 0,
+        blur_radius: ScaledPixels(40.),
+        bounds: card,
+        corner_radii: Corners::all(ScaledPixels(16.)),
+        content_mask: ContentMask::new(screen),
+        color: hsla(0., 0., 0., 0.6),
+        element_bounds: card,
+        element_corner_radii: Corners::all(ScaledPixels(16.)),
+        inset: 0,
+        pad: 0,
+    });
+    scene.pop_layer();
+    scene.finish_softly(std::sync::Arc::new(Texels::default()));
+    let (ground, card) = (scene.quads.first().unwrap().order, scene.quads.last().unwrap().order);
+    assert!(!scene.monochrome_sprites.is_empty());
+    assert!(scene.monochrome_sprites.iter().all(|s| s.order > ground && s.order < card));
+}

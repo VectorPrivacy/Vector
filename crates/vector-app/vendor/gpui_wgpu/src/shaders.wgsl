@@ -56,6 +56,18 @@ fn apply_alpha_correction(a: f32, b: f32, g: vec4<f32>) -> f32 {
     return a + a * (1.0 - a) * correction;
 }
 
+// Coverage as text takes it, or as it is where `glyph_correction` says so.
+fn glyph_alpha(sample: f32, correction: vec2<f32>) -> f32 {
+    return select(apply_alpha_correction(enhance_contrast(sample, correction.x), correction.y, gamma_params.gamma_ratios),
+        sample, correction.x < 0.0);
+}
+
+// A tile padded by gpui's `EXACT` holds a shadow's blur, not a letter.
+fn glyph_correction(color: vec3<f32>, padding: u32) -> vec2<f32> {
+    return select(vec2<f32>(light_on_dark_contrast(gamma_params.grayscale_enhanced_contrast, color), color_brightness(color)),
+        vec2<f32>(-1.0, 0.0), padding == 1u);
+}
+
 fn apply_alpha_correction3(a: vec3<f32>, b: vec3<f32>, g: vec4<f32>) -> vec3<f32> {
     let brightness_adjustment = g.x * b + g.y;
     let correction = brightness_adjustment * a + (g.z * b + g.w);
@@ -1678,10 +1690,7 @@ fn vs_mono_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
     out.tile_position = to_tile_position(unit_vertex, sprite.tile);
     out.color = hsla_to_rgba(sprite.color);
-    out.correction = vec2<f32>(
-        light_on_dark_contrast(gamma_params.grayscale_enhanced_contrast, out.color.rgb),
-        color_brightness(out.color.rgb),
-    );
+    out.correction = glyph_correction(out.color.rgb, sprite.tile.padding);
     out.clip_distances = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
     out.mask_bounds = vec4<f32>(sprite.content_mask.origin, sprite.content_mask.size);
     out.mask_radii = vec4<f32>(sprite.content_radii.top_left, sprite.content_radii.top_right, sprite.content_radii.bottom_right, sprite.content_radii.bottom_left);
@@ -1703,7 +1712,7 @@ fn varying_mask_alpha(point: vec2<f32>, bounds: vec4<f32>, radii: vec4<f32>, fad
 @fragment
 fn fs_mono_sprite(input: MonoSpriteVarying) -> @location(0) vec4<f32> {
     let sample = textureSample(t_sprite, s_sprite, input.tile_position).r;
-    let alpha_corrected = apply_alpha_correction(enhance_contrast(sample, input.correction.x), input.correction.y, gamma_params.gamma_ratios);
+    let alpha_corrected = glyph_alpha(sample, input.correction);
 
     // Alpha clip after using the derivatives.
     if (any(input.clip_distances < vec4<f32>(0.0))) {
