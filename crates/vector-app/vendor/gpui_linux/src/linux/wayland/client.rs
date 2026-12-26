@@ -361,6 +361,7 @@ pub struct Output {
 }
 
 pub(crate) struct WaylandClientState {
+    connection: Connection,
     serial_tracker: SerialTracker,
     globals: Globals,
     pub gpu_context: GpuContext,
@@ -1085,6 +1086,7 @@ impl WaylandConnection {
         let cursor = Cursor::new(&conn, &globals, 24);
 
         let state = Rc::new(RefCell::new(WaylandClientState {
+            connection: conn.clone(),
             serial_tracker: SerialTracker::new(),
             globals,
             gpu_context,
@@ -1543,6 +1545,13 @@ impl WaylandConnection {
 
     pub(crate) fn compositor_name(&self) -> &'static str {
         "Wayland"
+    }
+
+    /// The error that ended this connection. The socket stays readable after one and nothing
+    /// tells the event loop, which would spin on it.
+    pub(crate) fn fatal_error(&self) -> Option<String> {
+        let error = self.0.borrow().connection.protocol_error()?;
+        Some(error.to_string())
     }
 
     pub(crate) fn window_identifier(
