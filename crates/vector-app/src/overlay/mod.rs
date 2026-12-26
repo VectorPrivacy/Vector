@@ -542,6 +542,8 @@ pub trait Host: 'static {
     }
     /// Quit was pressed: the game ends.
     fn quit(&self, _cx: &mut App) {}
+    /// The overlay is about to close onto Vector: a game that fills the screen is minimised.
+    fn step_aside(&self) {}
 }
 
 /// The page while its overlay is up: the pointer lock released (and kept to restore), and the
@@ -1042,6 +1044,9 @@ impl Overlay {
                 let chat = self.chat.clone();
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_open_in_vector(chat, cx));
+                }
+                if let Some(host) = &self.host {
+                    host.step_aside();
                 }
                 self.set_open(false, window, cx);
             }

@@ -195,6 +195,11 @@ pub fn overlay_closed(label: &str) {
     let _ = call("overlayClosed", "(Ljava/lang/String;)V", &[Some(label)]);
 }
 
+/// The overlay over `label` closed onto Vector: its page is minimised.
+pub fn overlay_parked(label: &str) {
+    let _ = call("overlayParked", "(Ljava/lang/String;)V", &[Some(label)]);
+}
+
 fn host_class(env: &mut JNIEnv, ctx: &JObject) -> Result<&'static GlobalRef, String> {
     if let Some(c) = CLASS.get() {
         return Ok(c);

@@ -678,6 +678,18 @@ object MiniAppHost {
         if (p.parked) restore(p) else uncurtain(p)
     } }
 
+    /** The overlay closed onto Vector: the page, already out of sight, stays there minimised. */
+    @JvmStatic fun overlayParked(label: String) { post {
+        val p = page?.takeIf { it.label == label && it.overlay && !it.leaving } ?: return@post
+        p.overlay = false
+        p.shot = null
+        p.frame.animate().cancel()
+        p.frame.visibility = View.GONE
+        p.frame.alpha = 1f
+        p.frame.translationY = (p.frame.parent as? ViewGroup)?.height?.toFloat() ?: 0f
+        aside(p)
+    } }
+
     /**
      * The page fades back in over the overlay as it closes, once it has something to draw.
      * The overlay stays under it until then, so Vector never shows between.
@@ -715,18 +727,23 @@ object MiniAppHost {
 
     /** The app steps aside, paused, so its chat can be used: Vector's Now Playing Bar brings it back. */
     private fun minimise(p: Page) {
-        val act = activity.get() ?: return
         if (p.parked) return
         val root = p.frame.parent as? ViewGroup ?: return
-        back.isEnabled = false
-        immersive(act, false)
-        p.sleep()
-        p.parked = true
-        cover()
         p.frame.animate().translationY(root.height.toFloat()).setDuration(220)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction { p.frame.visibility = View.GONE }.start()
-        act.view?.requestFocus()
+        aside(p)
+    }
+
+    private fun aside(p: Page) {
+        back.isEnabled = false
+        p.sleep()
+        p.parked = true
+        cover()
+        activity.get()?.let {
+            immersive(it, false)
+            it.view?.requestFocus()
+        }
         nativeParked(p.label, p.played())
     }
 
