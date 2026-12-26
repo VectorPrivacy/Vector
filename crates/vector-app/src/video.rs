@@ -354,6 +354,11 @@ impl Videos {
         self.queue.push(Work::Probe(att.to_string(), input.clone(), self.scale.max(1.)));
     }
 
+    #[cfg(test)]
+    pub fn drawn(&self, att: &str) -> bool {
+        self.seen.contains_key(att)
+    }
+
     pub fn probed(&mut self, att: String, info: Option<Info>) {
         self.probing.remove(&att);
         match info {

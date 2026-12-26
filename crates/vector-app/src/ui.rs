@@ -7255,14 +7255,140 @@ impl VectorApp {
         }
     }
 
+    /// Starts what drawn rows left for the app: fetches, probes, streams and downloads.
+    pub(crate) fn start_row_work(media: &Rc<RefCell<crate::media::Media>>, app_media: &gpui::WeakEntity<Self>, live: bool, cx: &mut gpui::App) {
+        let packs = std::mem::take(&mut media.borrow_mut().packs.queue);
+        if !packs.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.fetch_packs(packs, cx)).ok();
+            });
+        }
+        let embeds = std::mem::take(&mut media.borrow_mut().embeds.queue);
+        if !embeds.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.fetch_embeds(embeds, cx)).ok();
+            });
+        }
+        let metas = std::mem::take(&mut media.borrow_mut().meta_queue);
+        if live {
+            for (chat, msg) in metas {
+                let _ = backend::run(backend::unfurl::fetch_msg_metadata(chat, msg));
+            }
+        }
+        let reads = std::mem::take(&mut media.borrow_mut().preview_queue);
+        if !reads.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.preview_watch(reads, cx)).ok();
+            });
+        }
+        let clips = std::mem::take(&mut media.borrow_mut().videos.queue);
+        if !clips.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.video_work(clips, cx)).ok();
+            });
+        }
+        let clips = std::mem::take(&mut media.borrow_mut().streamable_queue);
+        if !clips.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.resolve_streamable(clips, cx)).ok();
+            });
+        }
+        let posts = std::mem::take(&mut media.borrow_mut().linkvideo_queue);
+        if !posts.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.resolve_linkvideos(posts, cx)).ok();
+            });
+        }
+        let videos = std::mem::take(&mut media.borrow_mut().embed_video_queue);
+        if !videos.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| {
+                    for v in videos {
+                        app.fetch_embed_video(v, cx);
+                    }
+                })
+                .ok();
+            });
+        }
+        let previews = std::mem::take(&mut media.borrow_mut().embed_preview_queue);
+        if !previews.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| {
+                    for v in previews {
+                        app.fetch_embed_preview(v, cx);
+                    }
+                })
+                .ok();
+            });
+        }
+        let links = std::mem::take(&mut media.borrow_mut().xdc_url_queue);
+        if !links.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.probe_xdc_urls(links, cx)).ok();
+            });
+        }
+        let cards = std::mem::take(&mut media.borrow_mut().xdc_card_queue);
+        if !cards.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.read_cards(cards, cx)).ok();
+            });
+        }
+        let packages = std::mem::take(&mut media.borrow_mut().xdc_queue);
+        if !packages.is_empty() && live {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.read_packages(packages, cx)).ok();
+            });
+        }
+        let probes = std::mem::take(&mut media.borrow_mut().audio.queue);
+        if !probes.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.audio_work(probes, cx)).ok();
+            });
+        }
+        for (msg, att) in std::mem::take(&mut media.borrow_mut().size_queue) {
+            let _ = backend::run(backend::attachments::probe_size(msg, att));
+        }
+        let streams = std::mem::take(&mut media.borrow_mut().clip_queue);
+        if !streams.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| {
+                    for (chat, msg, att, play) in streams {
+                        app.open_stream(chat.into(), msg, att, play, cx);
+                    }
+                })
+                .ok();
+            });
+        }
+        let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
+        if !autos.is_empty() {
+            let app = app_media.clone();
+            cx.defer(move |cx| {
+                app.update(cx, |app, cx| app.start_downloads(autos, cx))
+                .ok();
+            });
+        }
+    }
+
     /// Play a streamable attachment from its host; one that won't stream downloads instead.
-    fn open_stream(&mut self, msg_id: String, att_id: String, play: bool, cx: &mut Context<Self>) {
-        let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id)) else {
+    fn open_stream(&mut self, chat: SharedString, msg_id: String, att_id: String, play: bool, cx: &mut Context<Self>) {
+        let Some(att) = self.message_in(&chat, &msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id)) else {
             self.media.borrow_mut().clips.remove(&att_id);
             return;
         };
         self.media.borrow_mut().clips.insert(att_id.clone(), crate::media::Streaming::Opening);
-        let Some(chat) = self.open.clone() else { return };
         let video = crate::video::EXTENSIONS.contains(&att.extension.to_ascii_lowercase().as_str());
         let rx = backend::run(backend::stream::open_attachment(chat.to_string(), msg_id.clone(), att));
         cx.spawn(async move |this, cx| {
@@ -7277,9 +7403,16 @@ impl VectorApp {
                     }
                 }
                 match (play, ok, video) {
-                    (true, true, true) => this.video_act(msg_id, att_id, crate::video::Act::Toggle, cx),
-                    (true, true, false) => this.audio_act(msg_id, att_id, crate::audio::Act::Toggle, cx),
-                    (true, false, _) => this.start_download(msg_id, att_id, false, cx),
+                    (true, true, true) => {
+                        let input = this.audio_input_in(&chat, &msg_id, &att_id);
+                        this.video_act_with(att_id, input, crate::video::Act::Toggle, cx)
+                    }
+                    (true, true, false) => {
+                        if let Some(input) = this.audio_input_in(&chat, &msg_id, &att_id) {
+                            this.audio_act_with(msg_id, att_id, input, crate::audio::Act::Toggle, cx);
+                        }
+                    }
+                    (true, false, _) => this.start_download_in(chat, msg_id, att_id, false, cx),
                     _ => {}
                 }
                 this.refresh_rows(false);
@@ -7325,13 +7458,13 @@ impl VectorApp {
         }
         // A tap on a streamable clip plays it from its host.
         if !auto
-            && let Some(att) = self.message(&msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
+            && let Some(att) = self.message_in(&chat, &msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id))
             && !att.downloaded
             && crate::attachments::streamable(&att)
         {
             let slot = self.media.borrow().clips.get(&att_id).map(|s| matches!(s, crate::media::Streaming::Failed));
             if slot.is_none() {
-                return self.open_stream(msg_id, att_id, true, cx);
+                return self.open_stream(chat, msg_id, att_id, true, cx);
             }
         }
         if self.store.borrow().chat(&chat).is_some_and(|c| self.store.borrow().is_request(c)) {
@@ -7377,8 +7510,11 @@ impl VectorApp {
 
     /// [`Self::audio_input`] for a message of `chat`, whether or not this window has it open.
     pub(crate) fn audio_input_in(&self, chat: &str, msg_id: &str, att_id: &str) -> Option<crate::audio::AudioInputSpec> {
-        let msg = self.store.borrow().chat(chat)?.messages.iter().find(|m| m.id == msg_id).cloned()?;
-        self.input_of(msg, att_id)
+        self.input_of(self.message_in(chat, msg_id)?, att_id)
+    }
+
+    fn message_in(&self, chat: &str, id: &str) -> Option<Message> {
+        self.store.borrow().chat(chat)?.messages.iter().find(|m| m.id == id).cloned()
     }
 
     fn input_of(&self, msg: Message, att_id: &str) -> Option<crate::audio::AudioInputSpec> {
@@ -7413,6 +7549,10 @@ impl VectorApp {
             None if crate::soundcloud::is_remote(&att) => crate::audio::AudioInputSpec::File(Default::default()),
             None => return,
         };
+        self.audio_act_with(msg, att, input, act, cx);
+    }
+
+    pub(crate) fn audio_act_with(&mut self, msg: String, att: String, input: crate::audio::AudioInputSpec, act: crate::audio::Act, cx: &mut Context<Self>) {
         let work = self.media.borrow_mut().audio.act(&msg, &att, input, act);
         if let Some(w) = work {
             self.audio_work(vec![w], cx);
@@ -13015,129 +13155,7 @@ impl VectorApp {
         // Starts what the rows just built asked for: decodes, fetches, probes.
         let drain: Rc<dyn Fn(&mut gpui::App)> = Rc::new(move |cx| {
             crate::media::pump(&media, app_media.clone(), live, cx);
-            let packs = std::mem::take(&mut media.borrow_mut().packs.queue);
-            if !packs.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.fetch_packs(packs, cx)).ok();
-                });
-            }
-            let embeds = std::mem::take(&mut media.borrow_mut().embeds.queue);
-            if !embeds.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.fetch_embeds(embeds, cx)).ok();
-                });
-            }
-            let metas = std::mem::take(&mut media.borrow_mut().meta_queue);
-            if live {
-                for (chat, msg) in metas {
-                    let _ = backend::run(backend::unfurl::fetch_msg_metadata(chat, msg));
-                }
-            }
-            let reads = std::mem::take(&mut media.borrow_mut().preview_queue);
-            if !reads.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.preview_watch(reads, cx)).ok();
-                });
-            }
-            let clips = std::mem::take(&mut media.borrow_mut().videos.queue);
-            if !clips.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.video_work(clips, cx)).ok();
-                });
-            }
-            let clips = std::mem::take(&mut media.borrow_mut().streamable_queue);
-            if !clips.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.resolve_streamable(clips, cx)).ok();
-                });
-            }
-            let posts = std::mem::take(&mut media.borrow_mut().linkvideo_queue);
-            if !posts.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.resolve_linkvideos(posts, cx)).ok();
-                });
-            }
-            let videos = std::mem::take(&mut media.borrow_mut().embed_video_queue);
-            if !videos.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| {
-                        for v in videos {
-                            app.fetch_embed_video(v, cx);
-                        }
-                    })
-                    .ok();
-                });
-            }
-            let previews = std::mem::take(&mut media.borrow_mut().embed_preview_queue);
-            if !previews.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| {
-                        for v in previews {
-                            app.fetch_embed_preview(v, cx);
-                        }
-                    })
-                    .ok();
-                });
-            }
-            let links = std::mem::take(&mut media.borrow_mut().xdc_url_queue);
-            if !links.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.probe_xdc_urls(links, cx)).ok();
-                });
-            }
-            let cards = std::mem::take(&mut media.borrow_mut().xdc_card_queue);
-            if !cards.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.read_cards(cards, cx)).ok();
-                });
-            }
-            let packages = std::mem::take(&mut media.borrow_mut().xdc_queue);
-            if !packages.is_empty() && live {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.read_packages(packages, cx)).ok();
-                });
-            }
-            let probes = std::mem::take(&mut media.borrow_mut().audio.queue);
-            if !probes.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.audio_work(probes, cx)).ok();
-                });
-            }
-            for (msg, att) in std::mem::take(&mut media.borrow_mut().size_queue) {
-                let _ = backend::run(backend::attachments::probe_size(msg, att));
-            }
-            let streams = std::mem::take(&mut media.borrow_mut().clip_queue);
-            if !streams.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| {
-                        for (msg, att, play) in streams {
-                            app.open_stream(msg, att, play, cx);
-                        }
-                    })
-                    .ok();
-                });
-            }
-            let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
-            if !autos.is_empty() {
-                let app = app_media.clone();
-                cx.defer(move |cx| {
-                    app.update(cx, |app, cx| app.start_downloads(autos, cx))
-                    .ok();
-                });
-            }
+            Self::start_row_work(&media, &app_media, live, cx);
         });
         // The width a row is measured at: the list's, once it has laid out.
         let row_w = self.timeline.viewport_bounds().size.width;

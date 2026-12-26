@@ -306,6 +306,14 @@ impl VectorApp {
                 let input = self.embed_input(&att).unwrap_or_else(|| self.audio_input_in(chat, &msg, &att));
                 self.video_act_with(att, input, a, cx);
             }
+            T::Audio(att, a) if self.open.as_deref() != Some(chat) && !matches!(a, crate::audio::Act::Translate(_)) => {
+                if matches!(a, crate::audio::Act::Toggle) {
+                    self.yield_popout(crate::popout::Kind::Audio, &att);
+                }
+                if let Some(input) = self.audio_input_in(chat, &msg, &att) {
+                    self.audio_act_with(msg, att, input, a, cx);
+                }
+            }
             // Menus and pickers open where the main window draws them, over its own open chat.
             T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
             T::Hover(true) => self.overlay_want_delete_meta(chat, &msg, cx),
@@ -1670,7 +1678,9 @@ mod tests {
         }
     }
 
-    fn hooks() -> Hooked {
+    /// Rows read their media on real threads, which only a parking executor allows.
+    fn hooks(cx: &gpui::TestAppContext) -> Hooked {
+        cx.executor().allow_parking();
         Hooked(APP.lock().unwrap_or_else(|e| e.into_inner()))
     }
 
@@ -1685,7 +1695,7 @@ mod tests {
 
     #[gpui::test]
     fn a_landscape_phone_keeps_its_ring_round_and_takes_back_a_layer_at_a_time(cx: &mut gpui::TestAppContext) {
-        let _app = hooks();
+        let _app = hooks(cx);
         crate::overlay::FORCE_PHONE.set(true);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
@@ -1719,7 +1729,7 @@ mod tests {
 
     #[gpui::test]
     fn a_phones_capture_opens_over_the_overlay_and_back_closes_it_first(cx: &mut gpui::TestAppContext) {
-        let _app = hooks();
+        let _app = hooks(cx);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
@@ -1744,8 +1754,38 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_video_in_a_chat_the_main_window_never_opened_is_read(cx: &mut gpui::TestAppContext) {
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| !c.messages.is_empty()).unwrap().id.clone();
+        let att = "ab".repeat(32);
+        store.chat_mut(&chat).unwrap().messages.last_mut().unwrap().attachments =
+            vec![vector_core::Attachment { id: att.clone(), extension: "mp4".into(), path: "/nonexistent.mp4".into(), downloaded: true, ..Default::default() }];
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        crate::overlay::set_app(app.downgrade());
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(chat.clone()), window, cx);
+        });
+        cx.run_until_parked();
+        app.read_with(&cx, |a, _| {
+            let media = a.media.borrow();
+            assert!(a.open.as_deref() != Some(chat.as_str()));
+            assert!(media.videos.drawn(&att), "its row was drawn");
+            assert!(media.videos.queue.is_empty(), "and its probe started");
+        });
+    }
+
+    #[gpui::test]
     fn a_phones_attachment_takes_back_first_and_outlives_the_overlay_closing(cx: &mut gpui::TestAppContext) {
-        let _app = hooks();
+        let _app = hooks(cx);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let [chat, other] = [0, 1].map(|i| store.chats[i].id.clone());
@@ -1816,7 +1856,7 @@ mod tests {
 
     #[gpui::test]
     fn an_overlay_hears_of_other_chats_while_a_phones_chat_covers_the_list(cx: &mut gpui::TestAppContext) {
-        let _app = hooks();
+        let _app = hooks(cx);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let quiet = |ch: &&vector_core::chat::SerializableChat| ch.messages.iter().all(|m| m.attachments.is_empty() && m.preview_metadata.is_none());
@@ -1857,7 +1897,7 @@ mod tests {
 
     #[gpui::test]
     fn a_parked_game_takes_its_own_row_and_a_shorter_one_on_a_phones_side(cx: &mut gpui::TestAppContext) {
-        let _app = hooks();
+        let _app = hooks(cx);
         cx.update(crate::composer::bind_keys);
         let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
         let window = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));

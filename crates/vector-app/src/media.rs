@@ -295,8 +295,8 @@ pub struct Media {
     pub size_queue: Vec<(String, String)>,
     /// Streamable attachments played from their host, by attachment id.
     pub clips: HashMap<String, Streaming>,
-    /// Clips the renderer leaves for the app to open: (msg id, attachment id, play once open).
-    pub clip_queue: Vec<(String, String, bool)>,
+    /// Clips the renderer leaves for the app to open: (chat, msg id, attachment id, play once open).
+    pub clip_queue: Vec<(String, String, String, bool)>,
     /// Open streams, oldest first.
     clip_order: std::collections::VecDeque<String>,
     /// The views each picture still loading was drawn without, by `used` key; None where it was

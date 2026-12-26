@@ -905,25 +905,21 @@ impl Overlay {
         let rows = gpui::list(self.chat_list.clone(), {
             let app = app.clone();
             let chat = chat.clone();
+            let (media, live) = app.read(cx).overlay_media();
             move |ix, _, cx| {
                 let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
-                app.read(cx)
+                let row = app
+                    .read(cx)
                     .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width)
-                    .unwrap_or_else(|| div().into_any_element())
+                    .unwrap_or_else(|| div().into_any_element());
+                // The main window may not draw while the game covers it: what these rows ask for starts here.
+                crate::media::pump(&media, me.clone(), live, cx);
+                crate::ui::VectorApp::start_row_work(&media, &app.downgrade(), live, cx);
+                row
             }
         })
         .flex_1()
         .min_h_0();
-        let (media, live) = app.read(cx).overlay_media();
-        crate::media::pump(&media, me, live, cx);
-        // The main window may not draw while the game covers it: its rows' downloads start here.
-        let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
-        if !autos.is_empty() {
-            let app = app.downgrade();
-            cx.defer(move |cx| {
-                app.update(cx, |a, cx| a.start_downloads(autos, cx)).ok();
-            });
-        }
         div()
             .relative()
             .flex_1()

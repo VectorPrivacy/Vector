@@ -113,7 +113,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         let live = streams.then(|| media.clips.get(&att.id).and_then(|s| s.ready()).cloned()).flatten();
         if streams && !ctx.held && media.auto_download.on && !media.clips.contains_key(&att.id) {
             media.clips.insert(att.id.clone(), media::Streaming::Opening);
-            media.clip_queue.push((m.id.clone(), att.id.clone(), false));
+            media.clip_queue.push((ctx.chat.id.clone(), m.id.clone(), att.id.clone(), false));
         }
         if ready {
             media.auto_arrived(&att.id);
