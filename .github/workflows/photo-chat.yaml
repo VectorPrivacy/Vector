@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1]
+        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1, be283848a8ad4339151aff30d074587d32a610a6]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/checkout@v5
@@ -48,7 +48,7 @@ jobs:
           key: photo-chat-armv7
           save-if: true
       - name: Test-only dev commands
-        run: python3 run/instrument.py && python3 run/bound.py
+        run: if [ ${{ matrix.ref }} = d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1 ]; then git -C src apply ../run/v15.patch; fi; python3 run/instrument.py
       - name: Build
         working-directory: src/crates/vector-app/android
         run: ./gradlew --no-daemon :app:assembleDebug -PvectorAbis=armeabi-v7a -PvectorIdSuffix= -PvectorFeatures=tor,i2p,devctl -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
@@ -65,7 +65,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1]
+        ref: [d6d3cf7fc646eb7364dfd078369aa02c8aa8d5b1, be283848a8ad4339151aff30d074587d32a610a6]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -89,7 +89,7 @@ jobs:
           api-level: 30
           arch: x86_64
           target: google_apis
-          ram-size: 2048M
+          ram-size: ${{ startsWith(matrix.ref, 'be') && '4096M' || '2048M' }}
           disk-size: 6G
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
           disable-animations: true
