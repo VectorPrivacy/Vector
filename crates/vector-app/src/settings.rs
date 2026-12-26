@@ -711,6 +711,8 @@ pub struct Blocked {
 pub enum Act {
     /// Turn one game's overlay on (`true`) or off: its key and name.
     OverlayGame(String, String, bool),
+    AddProgram,
+    RemoveProgram(String),
     /// Copy the Vector link to `category/anchor`.
     CopyPlace(&'static str, &'static str),
     Category(&'static str),
@@ -4997,6 +4999,8 @@ struct OverlayGame {
     key: String,
     name: String,
     off: bool,
+    /// A picked program's executable, which can be taken off the list again.
+    path: Option<String>,
 }
 
 /// Every game known here: picked programs, installed Steam games, and whatever has had an
@@ -5006,14 +5010,48 @@ fn overlay_games(steam: &[(String, String)]) -> Vec<OverlayGame> {
     let saved = saved.borrow();
     let mut all: std::collections::BTreeMap<String, String> = saved.seen.clone().into_iter().collect();
     all.extend(steam.iter().cloned());
-    all.extend(crate::programs::list().into_iter().map(|p| (p.label(), p.name)));
-    let mut games: Vec<OverlayGame> = all.into_iter().map(|(key, name)| OverlayGame { off: saved.is_off(&[&key]), key, name }).collect();
+    let mut paths = std::collections::HashMap::new();
+    for p in crate::programs::list() {
+        let key = p.label();
+        paths.insert(key.clone(), p.path);
+        all.insert(key, p.name);
+    }
+    let mut games: Vec<OverlayGame> =
+        all.into_iter().map(|(key, name)| OverlayGame { off: saved.is_off(&[&key]), path: paths.remove(&key), key, name }).collect();
     games.sort_by_cached_key(|g| (g.name.to_lowercase(), g.key.clone()));
     games
 }
 
 /// Past this many games the list gets a search field.
 const OVERLAY_FILTER_FROM: usize = 8;
+
+/// Picks an executable for the overlay to go over, as the Library's Add Program does.
+fn overlay_add_program(on: &OnAct) -> AnyElement {
+    div()
+        .id("overlay-add-program")
+        .min_h(px(48.))
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .rounded(px(8.))
+        .cursor_pointer()
+        .hover(|d| d.bg(c(0x141414)))
+        .child(
+            div()
+                .size(px(32.))
+                .flex_none()
+                .rounded(px(8.))
+                .border_1()
+                .border_color(c(0x333333))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(svg().path("ui/plus-thin.svg").size(px(16.)).text_color(white_a(0.6))),
+        )
+        .child(div().flex_1().min_w_0().truncate().text_size(px(15.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::store_add_program()))
+        .on_click(click(on, || Act::AddProgram))
+        .into_any_element()
+}
 
 /// The main switch, and each game's own under it.
 fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
@@ -5025,6 +5063,9 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(row(s, GAME_OVERLAY.key, on, false))
         .child(note(t::settings_overlay_about()))
         .child(div().mt(px(8.)).mb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::settings_overlay_games().to_uppercase()));
+    if crate::programs::SUPPORTED {
+        col = col.child(overlay_add_program(on));
+    }
     let games = overlay_games(&s.overlay_steam);
     if games.is_empty() {
         return col.child(note(t::settings_overlay_none())).into_any_element();
@@ -5051,6 +5092,21 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
             false,
             click(on, move || Act::OverlayGame(key.clone(), name.clone(), off)),
         );
+        let remove = g.path.map(|path| {
+            div()
+                .id(SharedString::from(format!("overlay-remove-{}", g.key)))
+                .size(px(32.))
+                .flex_none()
+                .rounded_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .hover(|d| d.bg(c(0x262626)))
+                .child(svg().path("ui/switcher-trash.svg").size(px(16.)).text_color(white_a(0.45)))
+                .tip(t::store_program_remove())
+                .on_click(click(on, move || Act::RemoveProgram(path.clone())))
+        });
         list = list.child(
             div()
                 .min_h(px(48.))
@@ -5066,6 +5122,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
                         .child(div().truncate().text_size(px(15.)).line_height(px(19.)).text_color(c(0xffffff)).child(g.name))
                         .child(div().truncate().text_size(px(12.)).line_height(px(16.)).text_color(white_a(0.4)).child(kind)),
                 )
+                .children(remove)
                 // Inert under the main switch: each choice is kept for when it is back on.
                 .child(div().flex_none().relative().child(switch).when(!enabled, |d| d.child(div().absolute().inset_0().occlude()))),
         );

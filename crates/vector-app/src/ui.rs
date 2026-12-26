@@ -220,6 +220,8 @@ pub struct VectorApp {
     video_window_full: Option<bool>,
     /// The attachment panel is open, and since when (its items fade in from then).
     attach: Option<web_time::Instant>,
+    /// Android: a folder is being picked, then copied in.
+    folder_busy: bool,
     attach_dismissed: Option<web_time::Instant>,
     /// Whether the panel was open when last drawn, and when the plus last turned. The turn runs
     /// from this clock, not element state, so a layout switch doesn't replay it.
@@ -988,6 +990,10 @@ impl VectorApp {
                     .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
                     .unwrap_or_else(|| crate::commsettings::short_npub(npub))
             }));
+            let places = Rc::downgrade(&store);
+            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+            }));
             t
         });
         {
@@ -1455,6 +1461,7 @@ impl VectorApp {
             video_window_full: None,
             cropper: None,
             attach: None,
+            folder_busy: false,
             attach_dismissed: None,
             attach_turn: Default::default(),
             attach_mini: Default::default(),
@@ -6612,12 +6619,7 @@ impl VectorApp {
                         None => !apart || m.thread.is_none(),
                     })
                     .find(|m| m.mine && !m.pending && !m.failed)
-                    .filter(|m| {
-                        !m.content.is_empty()
-                            && m.attachments.is_empty()
-                            && m.poll.is_none()
-                            && data::command(m, commands.as_deref()).is_none()
-                    })
+                    .filter(|m| data::editable(m, commands.as_deref()))
                     .map(|m| m.id.clone())
             })
         };
@@ -6923,8 +6925,11 @@ impl VectorApp {
                         .then(|| (text, if reply { self.mode.clone() } else { Mode::Normal }));
                 }
                 self.mode = Mode::Edit { id };
-                self.input
-                    .update(cx, |input, cx| input.set_text(&m.content, cx));
+                self.input.update(cx, |input, cx| {
+                    input.set_text(&m.content, cx);
+                    // A caption may be cleared: `send` refuses an edit that would leave nothing.
+                    input.set_submit_empty(true);
+                });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
                 cx.notify();
             }
@@ -8737,7 +8742,11 @@ impl VectorApp {
     /// The composer goes back to what it held before the edit, a reply while its target exists.
     fn unhold_edit(&mut self, cx: &mut Context<Self>) {
         let (text, mode) = self.edit_held.take().unwrap_or((String::new(), Mode::Normal));
-        self.input.update(cx, |input, cx| input.set_text(&text, cx));
+        let staged = self.has_staged();
+        self.input.update(cx, |input, cx| {
+            input.set_text(&text, cx);
+            input.set_submit_empty(staged);
+        });
         if let Mode::Reply { id, .. } = &mode
             && self.message(id).is_some()
         {
@@ -8772,7 +8781,7 @@ impl VectorApp {
         let Some(d) = self.drafts.remove(id) else { return };
         self.input.update(cx, |input, cx| {
             input.set_text(&d.text, cx);
-            input.set_submit_empty(!d.staged.is_empty());
+            input.set_submit_empty(!d.staged.is_empty() || matches!(d.mode, Mode::Edit { .. }));
         });
         self.staged = d.staged;
         self.tracked = d.tracked;
@@ -8788,6 +8797,17 @@ impl VectorApp {
 
     fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(id) = self.open.clone() else { return };
+        if let Mode::Edit { id: msg } = &self.mode
+            && text.trim().is_empty()
+            && let Some(m) = self.message(msg)
+        {
+            if m.content.is_empty() {
+                return self.cancel_mode(cx);
+            }
+            if m.attachments.is_empty() {
+                return;
+            }
+        }
         if !matches!(self.mode, Mode::Edit { .. }) && !self.forum_send_ready(cx) {
             self.input.update(cx, |i, cx| i.set_text(&text, cx));
             return;
@@ -9189,6 +9209,8 @@ impl VectorApp {
             self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
+        let here = self.open.as_ref().and_then(|chat| self.store.borrow().community_of(chat).map(|c| c.community_id.clone()));
+        self.input.update(cx, |i, cx| i.set_here(here, cx));
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
         for input in std::iter::once(self.input.clone()).chain(self.status.clone()) {
             let customs = customs.clone();
@@ -13803,7 +13825,8 @@ impl VectorApp {
                     }))
                     // `.mention-selector.visible` and its kin: up from 8px below as it fades in.
                     .map(|p| kit::rise("composer-popup-in", p, 250, (0., 8., 1.), kit::bezier(0.4, 0., 0.2, 1.)))
-                    .or_else(|| self.time_chip_view(cx)),
+                    .or_else(|| self.time_chip_view(cx))
+                    .or_else(|| self.folder_busy.then(folder_busy_pill)),
                 self.composer_box.clone(),
                 (
                     self.send_shown || matches!(self.mode, Mode::Edit { .. }) || self.cmd_form.is_some(),
@@ -13823,10 +13846,31 @@ impl VectorApp {
                 self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
-                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
+                self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
+}
+
+fn folder_busy_pill() -> AnyElement {
+    div()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(9.))
+                .bg(c(0x0b1510))
+                .text_size(px(14.))
+                .text_color(white_a(0.7))
+                .child(div().size(px(14.)).child(crate::attachments::spinner(14., 2., 0.8, 0.25, ca(255, 255, 255, 0.15), c(PRIMARY))))
+                .child(t::composer_processing()),
+        )
+        .into_any_element()
 }
 
 /// `.request-bar`: under the header of a DM from someone new, Block or Accept.
@@ -14304,7 +14348,7 @@ fn composer(
     (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14313,6 +14357,7 @@ fn composer(
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
     let back = rec.back_fade();
     let previewing = rec.state == R::Preview;
+    let working = translating.is_some();
     let hides_mic = matches!(rec.state, R::Recording | R::Locked | R::Preview);
     let icon = |path: &'static str| {
         div()
@@ -14608,7 +14653,7 @@ fn composer(
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !working && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14650,7 +14695,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14692,7 +14737,7 @@ fn send_or_mic(
             )
             .into_any_element()
     };
-    if translating {
+    if let Some(fill) = translating {
         return div()
             .id("chat-input-send")
             .aria_label(t::translate_working())
@@ -14704,7 +14749,7 @@ fn send_or_mic(
             .items_center()
             .justify_center()
             .tooltip(crate::kit::tooltip(t::translate_working()))
-            .child(translate_ops::turning_ring(20.));
+            .child(translate_ops::turning_ring(20., fill));
     }
     div()
         .id("chat-input-send")
@@ -15071,6 +15116,11 @@ impl VectorApp {
     fn pick_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.attach = None;
         cx.notify();
+        if self.folder_busy {
+            return;
+        }
+        // Android copies the whole folder before answering.
+        self.folder_busy = cfg!(target_os = "android");
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
@@ -15080,7 +15130,13 @@ impl VectorApp {
         });
         let window = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let paths = match rx.await {
+            let answer = rx.await;
+            this.update(cx, |this, cx| {
+                this.folder_busy = false;
+                cx.notify();
+            })
+            .ok();
+            let paths = match answer {
                 Ok(Ok(Some(paths))) => paths,
                 Ok(Ok(None)) | Err(_) => return,
                 Ok(Err(e)) => {
@@ -15200,7 +15256,8 @@ impl VectorApp {
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
         let any = self.has_staged();
-        self.input.update(cx, |i, _| i.set_submit_empty(any));
+        let editing = matches!(self.mode, Mode::Edit { .. });
+        self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
         if send != self.send_shown {
             self.send_shown = send;
@@ -24032,6 +24089,14 @@ impl VectorApp {
             Act::CopyLogs => self.copy_logs(cx),
             Act::OverlayGame(key, name, on) => {
                 crate::overlay::switch_game(&key, None, &name, on);
+                crate::pane::notify(&self.panes.settings, cx);
+            }
+            Act::AddProgram => self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                if let Some(n) = self.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::AddServer => {
