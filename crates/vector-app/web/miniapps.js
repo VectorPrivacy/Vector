@@ -248,6 +248,7 @@
     async function close(label) {
         const w = windows.get(label);
         if (!w) return;
+        unpark(label, w);
         windows.delete(label);
         // Gone from sight at once; the frame stays a moment to hand over its last saves.
         w.el.style.visibility = 'hidden';
@@ -282,6 +283,22 @@
         w.overlay = false;
         w.el.style.display = '';
         focus(w);
+    }
+
+    // The overlay closed onto Vector: the window stays hidden, as under the overlay, until the
+    // Now Playing Bar brings it back.
+    function overlayParked(label) {
+        const w = windows.get(label);
+        if (!w?.overlay) return;
+        w.parked = true;
+        api?.parked(label, true);
+    }
+
+    function unpark(label, w) {
+        if (!w.parked) return;
+        w.parked = false;
+        overlayClosed(label);
+        api?.parked(label, false);
     }
 
     // A message notice over the app's window, as the desktop overlay draws one; a tap opens the
@@ -672,7 +689,7 @@
     }
 
     globalThis.__vectorMiniApps = {
-        /** `api`: { closed, overlay, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
+        /** `api`: { closed, overlay, parked, rtJoin, rtSend, rtLeave, call, playerError }; `strings`: the window's words. */
         setApi(a, strings) { api = a; copy = JSON.parse(strings); },
         /** Why apps can't open here: 'worker' or 'host', else null. */
         check() {
@@ -696,11 +713,13 @@
         focus(label, href) {
             const w = windows.get(label);
             if (!w) return;
+            unpark(label, w);
             focus(w);
             if (href && href.startsWith('/')) w.frame.src = w.origin + href;
         },
         close,
         overlayClosed,
+        overlayParked,
         toast,
         immersive,
         /** One delivery: realtime `data` (with `bytes`), a call's `reply`, `updates`, or `presence-join`. */
