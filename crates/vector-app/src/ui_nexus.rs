@@ -93,8 +93,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// The Library's Add Program: an executable picked here joins the programs the overlay goes over.
-    fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
+    /// Add Program, in the Library and Game Overlay settings: an executable picked here joins the programs the overlay goes over.
+    pub(super) fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: false,
@@ -112,6 +112,7 @@ impl VectorApp {
                 if let Some(n) = this.nexus.as_mut() {
                     n.programs = crate::programs::list();
                 }
+                crate::pane::notify(&this.panes.settings, cx);
                 cx.notify();
             })
             .ok();

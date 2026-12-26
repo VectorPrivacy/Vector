@@ -1243,7 +1243,7 @@ fn host_of(url: &str) -> Option<String> {
 /// Bare http(s) URLs (`linkifyUrls`): to whitespace or a delimiter, less trailing prose
 /// punctuation and unbalanced closing parentheses.
 /// Our own `vectorapp.io/profile/<npub>` link, which reads as a tag.
-fn profile_link(url: &str) -> Option<&str> {
+pub fn profile_link(url: &str) -> Option<&str> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))?;
