@@ -122,22 +122,22 @@ jobs:
         with:
           workspaces: crates/vector-app -> target
           key: android-emulator
-      - name: Build 0.6.0-7 and the frozen release APKs
+      - name: Build the new release APK, beside the 0.6.0-7 one already built
         env:
           CARGO_PROFILE_RELEASE_LTO: thin
           CARGO_PROFILE_RELEASE_CODEGEN_UNITS: '16'
         run: |
-          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass testtest -keypass testtest -alias test -keyalg RSA -keysize 2048 -validity 3 -dname CN=test
-          mkdir -p "$RUNNER_TEMP/apks" && cp "$RUNNER_TEMP/test.jks" "$RUNNER_TEMP/apks/"
+          # Same signing key as the old build, so the new one installs over it.
+          gh run download 51783956513 -R "$GITHUB_REPOSITORY" -n apks -D "$RUNNER_TEMP/apks"
+          cp "$RUNNER_TEMP/apks/test.jks" "$RUNNER_TEMP/test.jks"
+          rm "$RUNNER_TEMP/apks/new.apk"
           build() {
             (cd crates/vector-app/android
              printf 'keyAlias=test\npassword=testtest\nstoreFile=%s\n' "$RUNNER_TEMP/test.jks" > keystore.properties
              ./gradlew --no-daemon :app:assembleRelease -PvectorAbis=x86_64 -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
              cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/apks/$1")
           }
-          head=$(git rev-parse HEAD)
-          git checkout -q 0e9376a945b35346425a61a09f364c4dd6634131 && build p7.apk
-          git checkout -q "$head" && build new.apk
+          build new.apk
       - uses: actions/upload-artifact@v4
         with: { name: apks, path: '${{ runner.temp }}/apks/', retention-days: 7 }
 
@@ -181,7 +181,7 @@ jobs:
 
   screen:
     needs: apks
-    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-screen]')) }}
+    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-emu]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
@@ -189,7 +189,7 @@ jobs:
       - name: Fetch the APKs
         run: |
           mkdir -p work
-          gh run download 51783956513 -R "$GITHUB_REPOSITORY" -n apks -D work
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n apks -D work
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -207,14 +207,12 @@ jobs:
         if: always()
         with:
           name: upgrade-screen
-          path: |
-            work/out/
-            work/pulled-*/**/vector.db*
+          path: work/out/
           retention-days: 7
 
   video:
     needs: apks
-    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && (!contains(github.event.head_commit.message, '[only-') || contains(github.event.head_commit.message, '[only-android]') || contains(github.event.head_commit.message, '[only-video]')) }}
+    if: ${{ !cancelled() && (needs.apks.result == 'success' || needs.apks.result == 'skipped') && contains(github.event.head_commit.message, '[only-video]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
