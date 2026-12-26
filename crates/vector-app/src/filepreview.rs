@@ -20,6 +20,12 @@ use crate::message::types::CachedCompressedImage;
 use crate::theme::{INTER, c, white_a};
 
 const MIN_COMPRESS_SIZE: u64 = 25 * 1024;
+/// Pictures compressing at once: one encoder keeps about three cores busy and takes up to 170 MB,
+/// so past that a whole album together costs memory and finishes no sooner.
+static COMPRESSING: std::sync::LazyLock<tokio::sync::Semaphore> = std::sync::LazyLock::new(|| {
+    let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+    tokio::sync::Semaphore::new((cores / 3).clamp(3, 6))
+});
 
 pub type Compressed = Shared<Task<Option<CachedCompressedImage>>>;
 
@@ -331,7 +337,8 @@ impl FilePreview {
         let compressed = compress_offered.then(|| {
             let (file, flag) = (path.clone(), cancel.clone());
             let task = cx.background_executor().spawn(async move {
-                crate::shared::cancel::scoped(flag, || crate::message::precompress(&file))
+                let _turn = if video { None } else { COMPRESSING.acquire().await.ok() };
+                crate::shared::cancel::scoped(flag, || crate::shared::cancel::check().and_then(|()| crate::message::precompress(&file)))
                     .inspect_err(|e| log::warn!("precompress {}: {e}", file.display()))
                     .ok()
             });

@@ -84,6 +84,7 @@ pub fn savings_percent(c: &types::CachedCompressedImage) -> u32 {
 
 /// A picked image compressed as a default send would: resized, stripped and re-encoded.
 pub fn precompress(path: &std::path::Path) -> Result<types::CachedCompressedImage, String> {
+    let _trim = crate::trim::OnDrop;
     if let Some(bytes) = crate::backend::pasted::get(path) {
         let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("").to_lowercase();
         return compression::compress_bytes_internal(bytes, &ext, None).map(crate::jxl::outbound);
@@ -156,6 +157,7 @@ pub fn process_image_for_send(
     keep_metadata: bool,
     precompressed: Option<types::CachedCompressedImage>,
 ) -> Result<types::CachedCompressedImage, String> {
+    let _trim = crate::trim::OnDrop;
     let out = compression::process_image_for_send(bytes, extension, compress, keep_metadata, precompressed)?;
     Ok(if compress { crate::jxl::outbound(out) } else { out })
 }
