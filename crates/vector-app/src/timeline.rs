@@ -2526,7 +2526,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
             acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
-        if !ctx.overlay && !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
+        if !ctx.overlay && !dissolved && m.mine && crate::data::editable(m, ctx.commands) {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
         }
         if let Some(att) = crate::attachments::sole_ready(ctx, m).filter(|_| !ctx.overlay) {
