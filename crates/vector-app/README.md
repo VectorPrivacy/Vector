@@ -29,8 +29,7 @@ The Android Gradle build makes that static FFmpeg itself, one per ABI, and decod
 
 The compiler tunes a release by `scripts/pgo/vector.prof.gz`, a recording of Vector in use: what runs
 often is optimised harder and laid out together. One recording, made on Linux, serves every platform.
-The desktop packages use it, Intel Macs aside (not tried yet). Android's don't, as a phone showed no
-clear gain for its 5 MB.
+The desktop packages use it. Android's don't, as a phone showed no clear gain for its 5 MB.
 
 - To build like a release: `scripts/pgo/setup.sh DIR TRIPLE` prints two variables to export, then
   `cargo build --release` into a fresh target folder. Without them the build is an ordinary one.

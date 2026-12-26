@@ -457,10 +457,8 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
 
-      # The compiler lays out and tunes the app by a recording of it in use (scripts/pgo). Intel
-      # Macs are left out until a tuned build has been tried there.
+      # The compiler lays out and tunes the app by a recording of it in use (scripts/pgo).
       - name: Recording
-        if: ${{ matrix.target != 'x86_64-apple-darwin' }}
         shell: bash
         working-directory: .
         run: scripts/pgo/setup.sh "$RUNNER_TEMP/pgo" ${{ matrix.target }} >> "$GITHUB_ENV"
