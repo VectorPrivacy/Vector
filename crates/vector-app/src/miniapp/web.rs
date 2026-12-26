@@ -362,6 +362,9 @@ pub fn phone_toast(label: &str, title: &str, body: &str, _avatar: &str, _: &gpui
     }
 }
 
+/// The browser hid the game window itself as the overlay opened.
+pub fn overlay_shown(_label: &str) {}
+
 /// The overlay over `label` closed: its window shows again.
 pub fn overlay_closed(label: &str) {
     if page() {

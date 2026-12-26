@@ -185,6 +185,11 @@ pub fn unread(any: bool) {
     });
 }
 
+/// The overlay over `label` is on screen: its page can step aside.
+pub fn overlay_shown(label: &str) {
+    let _ = call("overlayShown", "(Ljava/lang/String;)V", &[Some(label)]);
+}
+
 /// The overlay over `label` closed: its page resumes.
 pub fn overlay_closed(label: &str) {
     let _ = call("overlayClosed", "(Ljava/lang/String;)V", &[Some(label)]);

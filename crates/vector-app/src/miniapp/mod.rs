@@ -976,6 +976,12 @@ pub fn resume(label: &str) {
     host::focus(label, None);
 }
 
+/// The overlay over `label` is on screen: its page can step aside.
+#[cfg(target_os = "android")]
+pub fn overlay_shown(label: &str) {
+    host::overlay_shown(label);
+}
+
 /// The overlay over `label` closed: its page resumes.
 #[cfg(target_os = "android")]
 pub fn overlay_closed(label: &str) {

@@ -1000,6 +1000,13 @@ impl VectorApp {
         Some(crate::timeline::message_row(&ctx, index, first, 0, 0, if first && index > 0 { 16. } else { 0. }))
     }
 
+    /// Which drawing row `index` of `chat` may replay: its message's id, and its media's state.
+    pub(crate) fn overlay_row_ident(&self, chat_id: &str, index: usize) -> Option<(String, u64)> {
+        let store = self.store.borrow();
+        let m = store.chat(chat_id)?.messages.get(index)?;
+        Some((m.id.clone(), self.media.borrow().touches(m)))
+    }
+
     /// Starts the decodes and fetches the overlay's rows asked for, repainting `overlay` as they land.
     pub(crate) fn overlay_media(&self) -> (Rc<std::cell::RefCell<crate::media::Media>>, bool) {
         (self.media.clone(), self.live)
@@ -1348,14 +1355,29 @@ impl crate::overlay::Host for PhoneHost {
         }
         crate::miniapp::overlay_closed(&self.label);
         let label = self.label.clone();
-        cx.defer(move |cx| {
+        let shut = move |cx: &mut App| {
             if let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) {
                 app.update(cx, |a, cx| a.mobile_overlay_shut(&label, cx));
             }
-        });
+        };
+        // A browser shows the game's window at once. A phone's page takes a moment to draw
+        // again and says when it has: the overlay stays under it until then.
+        #[cfg(target_family = "wasm")]
+        cx.defer(shut);
+        #[cfg(target_os = "android")]
+        cx.spawn(async move |cx| {
+            // For a page that never says: well past its own fade on a slow phone.
+            cx.background_executor().timer(std::time::Duration::from_secs(3)).await;
+            cx.update(shut);
+        })
+        .detach();
     }
 
     fn quits(&self) -> bool {
+        true
+    }
+
+    fn alone(&self) -> bool {
         true
     }
 
@@ -1406,6 +1428,7 @@ impl VectorApp {
                 if let Some(o) = shown {
                     o.update(cx, |o, cx| o.set_open(false, window, cx));
                 }
+                me.update(cx, |a, cx| a.mobile_overlay_shut(&label, cx));
                 window.refresh();
                 return;
             }
@@ -1413,6 +1436,8 @@ impl VectorApp {
                 crate::miniapp::overlay_closed(&label);
                 return;
             };
+            // One just closed may still be under the page: rest it, so a draft in it comes back.
+            me.update(cx, |a, cx| a.mobile_overlay_shut(&label, cx));
             let overlay = me.update(cx, |a, _| a.woken_overlay(&label)).unwrap_or_else(|| cx.new(|cx| Overlay::new(game.clone(), cx)));
             overlay.update(cx, |o, _| {
                 o.game = game;
@@ -1435,6 +1460,11 @@ impl VectorApp {
             crate::overlay::host::changed();
             // The window was idle behind the page: nothing else asks for the frame.
             window.refresh();
+            // The page stays up until the overlay has been drawn: a next-frame callback runs
+            // before that frame draws, so the one after it is the first that can say so.
+            window.on_next_frame(move |window, _| {
+                window.on_next_frame(move |_, _| crate::miniapp::overlay_shown(&label));
+            });
         });
     }
 
@@ -1457,7 +1487,7 @@ impl VectorApp {
                 div()
                     .absolute()
                     .inset_0()
-                    .bg(c(0x070a0d))
+                    .bg(c(crate::overlay::PHONE_GROUND))
                     .occlude()
                     .on_mouse_down(gpui::MouseButton::Navigate(gpui::NavigationDirection::Back), cx.listener(move |_, _, window, cx| {
                         cx.stop_propagation();
@@ -1893,6 +1923,70 @@ mod tests {
         assert_eq!(face.argb[0] as u32, 0xffff8000);
         let jxl = crate::miniapp::Face::of(include_bytes!("testdata/stripe.jxl")).unwrap();
         assert_eq!(jxl.argb.len() as i32 % jxl.width, 0);
+    }
+
+    /// A phone's overlay: a scroll moves its rows' last drawing, and nothing wide and soft is shaded.
+    #[gpui::test]
+    fn a_phones_overlay_scrolls_by_replaying_rows_and_casts_no_wide_shadows(cx: &mut gpui::TestAppContext) {
+        struct Alone;
+        impl crate::overlay::Host for Alone {
+            fn opened(&self, _: bool, _: &mut Window, _: &mut App) {}
+            fn quits(&self) -> bool {
+                true
+            }
+            fn alone(&self) -> bool {
+                true
+            }
+        }
+        // Held as the phone holds it: a child of the window's root, so its scrolls are its own.
+        struct Held(gpui::Entity<Overlay>);
+        impl Render for Held {
+            fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+                div().size_full().child(self.0.clone())
+            }
+        }
+        let _app = hooks(cx);
+        crate::overlay::FORCE_PHONE.set(true);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().max_by_key(|c| c.messages.len()).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Held(cx.new(|cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx))));
+        let overlay = over.update(cx, |h, _, _| h.0.clone()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Alone));
+            o.tab = crate::overlay::Tab::Chats;
+            o.chat = Some(chat);
+            o.set_open(true, window, cx);
+        });
+        // The entrance runs on the wall clock.
+        std::thread::sleep(std::time::Duration::from_millis(800));
+        for _ in 0..3 {
+            overlay.update(&mut cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        gpui::draw_stats::keyed_take();
+        for _ in 0..10 {
+            cx.simulate_event(gpui::ScrollEvent {
+                position: gpui::point(px(180.), px(400.)),
+                delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(17.))),
+                ..Default::default()
+            });
+            cx.run_until_parked();
+        }
+        let (built, replayed) = gpui::draw_stats::keyed_take();
+        // Not all: media and avatars with no files in the fixtures keep their rows drawing afresh.
+        assert!(replayed >= 10, "rows built {built}, replayed {replayed}");
+        let shaded = cx.update(|window, _| {
+            let size = window.viewport_size().map(|p| p.scale(window.scale_factor()));
+            window.rendered_scene().fill(size)[1]
+        });
+        assert!(shaded < 0.2, "shadows cover {shaded} windows");
+        crate::overlay::FORCE_PHONE.set(false);
     }
 
     #[gpui::test]
