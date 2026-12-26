@@ -77,6 +77,7 @@ transcript-none = Atšifrējums nav pieejams
 video-sound-stopped = Skaņas ielāde apstājās
 
 viewer-scroll-zoom = Ritini, lai tuvinātu
+viewer-pinch-zoom = Savelc pirkstus, lai tuvinātu
 
 captions-toggle = Subtitri
 

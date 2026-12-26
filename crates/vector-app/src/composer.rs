@@ -114,6 +114,8 @@ pub struct TextInput {
     /// Enter keeps the text (a login field's caller reads and clears it).
     clear_on_submit: bool,
     submit_empty: bool,
+    /// Enter submits this multiline field rather than breaking the line.
+    enter_submits: bool,
     /// A paste too long to send as words is handed over as [`Pasted::LongText`].
     long_paste_as_file: bool,
     /// Draws stock emoji as Twemoji art, as the rich composer does.
@@ -1076,9 +1078,19 @@ impl TextInput {
         self.sel_ends.map(|e| (e.1, e.2)).unwrap()
     }
 
-    /// Whether `at` is on the bar over this field's selection: a tap there keeps the keyboard.
-    pub(crate) fn on_selection_bar(&self, at: Point<Pixels>) -> bool {
-        !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+    /// Whether a press at `at`, outside the field, is still the field's own: on its menu, which
+    /// covers the window, or on the bar over its selection.
+    pub(crate) fn keeps_keyboard(&self, at: Point<Pixels>) -> bool {
+        self.menu.is_some() || !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+    }
+
+    /// Folds a selection to a caret at its end. False without one.
+    pub(crate) fn collapse_selection(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+        if self.selected_range.is_empty() {
+            return false;
+        }
+        self.move_to(self.selected_range.end, window, cx);
+        true
     }
 
     /// The handles and the bar over a selection made by finger.
@@ -2443,7 +2455,7 @@ impl Render for TextInput {
             .when(crate::touchsel::touch() && !self.held, |d| {
                 // A tap elsewhere drops the keyboard, as a page blurs its field.
                 d.on_mouse_down_out(cx.listener(|this, e: &MouseDownEvent, window, cx| {
-                    if this.focus_handle.is_focused(window) && !this.on_selection_bar(e.position) {
+                    if this.focus_handle.is_focused(window) && !this.keeps_keyboard(e.position) {
                         window.move_focus(None, cx);
                     }
                 }))
@@ -2636,6 +2648,7 @@ impl TextInput {
             look: Look::default(),
             clear_on_submit: true,
             submit_empty: false,
+            enter_submits: false,
             long_paste_as_file: false,
             twemoji: false,
             max_chars: None,
@@ -2881,7 +2894,6 @@ impl TextInput {
             .map_or(offset, |s| if forward { s.content.end } else { s.content.start })
     }
 
-    /// Wraps, takes Shift+Enter, and scrolls once taller than `max_height`.
     /// `text-align: center`.
     pub fn centered(mut self) -> Self {
         self.center = true;
@@ -2894,6 +2906,8 @@ impl TextInput {
         self
     }
 
+    /// Wraps, and scrolls once taller than `max_height`. Enter breaks the line unless the field
+    /// sends: see [`enter_submits`](Self::enter_submits) and [`decorated`](Self::decorated).
     pub fn multiline(mut self, max_height: Pixels) -> Self {
         self.multiline = Some(max_height);
         self
@@ -2974,6 +2988,11 @@ impl TextInput {
 
     pub fn submit_empty(mut self) -> Self {
         self.submit_empty = true;
+        self
+    }
+
+    pub fn enter_submits(mut self) -> Self {
+        self.enter_submits = true;
         self
     }
 
@@ -3094,6 +3113,19 @@ impl TextInput {
         !self.selected_range.is_empty()
     }
 
+    /// Closes the field's menu or lets go of its selection; false if it had neither.
+    pub(crate) fn drop_selection(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.menu.take().is_none() {
+            if self.selected_range.is_empty() {
+                return false;
+            }
+            let at = self.cursor_offset();
+            self.selected_range = at..at;
+        }
+        cx.notify();
+        true
+    }
+
     /// Where a content offset is drawn, in window coordinates, as of the last paint.
     pub fn x_at(&self, offset: usize) -> Option<Pixels> {
         let (bounds, layout) = (self.last_bounds?, self.last_layout.as_ref()?);
@@ -3173,6 +3205,11 @@ impl TextInput {
             .unwrap_or(self.content.len())
     }
 
+    /// A multiline field that sends nothing: submitting it would only wipe what was typed.
+    fn is_prose(&self) -> bool {
+        self.multiline.is_some() && !self.enter_submits && self.decorated.is_none()
+    }
+
     /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
@@ -3189,10 +3226,10 @@ impl TextInput {
         if self.nav {
             return cx.emit(Nav::Pick);
         }
-        if self.decorated.is_some()
-            && self.multiline.is_some()
-            && crate::backend::device::get("send_on_enter").as_deref() == Some("false")
-        {
+        let send_off = || {
+            self.decorated.is_some() && crate::backend::device::get("send_on_enter").as_deref() == Some("false")
+        };
+        if self.is_prose() || (self.multiline.is_some() && send_off()) {
             return self.replace_text_in_range(None, "\n", window, cx);
         }
         self.send_now(&SendNow, window, cx);
@@ -3200,7 +3237,7 @@ impl TextInput {
 
     /// Ctrl/Cmd + Enter sends whatever Send on Enter says.
     fn send_now(&mut self, _: &SendNow, window: &mut Window, cx: &mut Context<Self>) {
-        if self.marked_range.is_some() {
+        if self.marked_range.is_some() || self.is_prose() {
             return;
         }
         if self.nav {
@@ -3710,5 +3747,35 @@ mod fuzz_tests {
             let line = ts.layout_line(&flat, gpui::px(16.), &font_runs);
             assert_eq!(line.len, flat.len(), "{text:?}");
         });
+    }
+}
+
+#[cfg(test)]
+mod enter_tests {
+    use super::*;
+
+    fn press(cx: &mut gpui::TestAppContext, build: fn(TextInput) -> TextInput, keys: &str) -> String {
+        cx.update(bind_keys);
+        let (input, cx) = cx.add_window_view(|_, cx| build(TextInput::new("", cx)));
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes(keys);
+        input.read_with(cx, |i, _| i.text().to_string())
+    }
+
+    #[gpui::test]
+    fn enter_breaks_the_line_in_a_prose_field(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i.multiline(px(100.)), "a enter b shift-enter c"), "a\nb\nc");
+    }
+
+    #[gpui::test]
+    fn ctrl_enter_keeps_a_prose_fields_text(cx: &mut gpui::TestAppContext) {
+        let keys = if cfg!(target_os = "macos") { "a cmd-enter" } else { "a ctrl-enter" };
+        assert_eq!(press(cx, |i| i.multiline(px(100.)), keys), "a");
+    }
+
+    #[gpui::test]
+    fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
+        assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
     }
 }

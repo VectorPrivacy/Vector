@@ -307,7 +307,7 @@ fn rich(spot: &Spot, what: &str, text: &str, size: f32, lh: f32, color: gpui::Hs
         custom: None,
     };
     let blocks = crate::markdown::cache::parse(&ctx.chat.id, &key, text.trim(), &md);
-    crate::timeline::stack(&blocks, &key, &click, ctx.clock, lh)
+    crate::timeline::stack(&blocks, &key, &click, lh)
 }
 
 fn host(url: &str) -> String {
@@ -344,7 +344,7 @@ fn picture(spot: &Spot, url: &str, max_w: f32, max_h: f32, round: f32) -> Option
                 .into_any_element(),
         );
     }
-    match spot.ctx.media.borrow_mut().linked_in(url, spot.msg) {
+    match spot.ctx.media.borrow_mut().linked_in(url, spot.msg, crate::media::Shown::whole(max_w, max_h)) {
         Linked::Ready { image, w, h } => {
             let scale = (max_w / w.max(1) as f32).min(max_h / h.max(1) as f32).min(1.);
             Some(

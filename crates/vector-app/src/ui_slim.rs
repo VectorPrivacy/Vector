@@ -419,13 +419,15 @@ impl VectorApp {
         self.claim_edge();
         let from_list = std::mem::take(&mut self.slim.on_list);
         let width = f32::from(window.viewport_size().width);
-        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().child(body);
+        // A screen without the list's header carries the bar at its top.
+        let playing = self.now_playing(cx);
+        let screen = |body: AnyElement| div().flex_1().min_h_0().w_full().flex().flex_col().children(playing).child(body);
         if self.settings.is_some() {
             let view = div().flex_1().min_h_0().child(self.settings_cached(None, cx));
             return screen(view.into_any_element()).child(self.slim_navbar(store, cx)).into_any_element();
         }
         if self.nexus.is_some() {
-            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, cx)).into_any_element())
+            return screen(div().flex_1().min_h_0().children(self.nexus_view(width, window, cx)).into_any_element())
                 .into_any_element();
         }
         if self.hub.is_some() {
@@ -657,7 +659,7 @@ impl VectorApp {
         if drawer {
             let header = self.slim_header(store, window, cx);
             let body = self.slim_body(store, width, on_community, window, cx);
-            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).child(body);
+            let col = col.flex_col().bg(c(0x0b0b0b)).child(header).children(self.now_playing(cx)).child(body);
             let key = self.community.as_ref().map(|v| v.id.clone()).unwrap_or_default();
             col.with_animation(
                 SharedString::from(format!("slim-drawer-in-{key}")),
@@ -712,6 +714,7 @@ impl VectorApp {
                     .flex_col()
                     .bg(c(if flat { 0x050505 } else { 0x0b0b0b }))
                     .child(header)
+                    .children(app.now_playing(cx))
                     .child(body)
                     .into_any_element()
             },
@@ -1257,7 +1260,12 @@ impl VectorApp {
                                     .map_or(0, |c| data::ago_key(store.now_ms(), c.messages.last().map_or(0, |m| m.at))),
                                 _ => store.now_ms() / 60_000,
                             };
-                            gpui::keyed(id, ago, style, move |_, _| {
+                            let key = ago ^ shared.borrow().row_changes(hash) << 40;
+                            gpui::keyed(id, key, style, move |window, cx| {
+                                // Inside the row, so its breath redraws this row alone.
+                                if typing_in(&item, &shared.borrow()) {
+                                    gpui::wake_window_in(window, cx, super::BREATH);
+                                }
                                 slim_list_row(&item, &shared.borrow(), &view).unwrap_or_else(|| div().into_any_element())
                             })
                             .into_any_element()
@@ -1695,7 +1703,7 @@ impl VectorApp {
         let sliding = self.slim.bar_from.is_some_and(|(to, _, _)| to == active)
             && self.slim.bar_at.is_some_and(|at| at.elapsed() < std::time::Duration::from_millis(260));
         if sliding {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         let tabs = filters.iter().map(|&f| {
             let on = f == active;
@@ -1756,7 +1764,7 @@ impl VectorApp {
             })
         };
         if bar.is_none() && sliding {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         // The bar is placed relative to the row; tabs are measured in window space.
         let origin = self.slim.tabs.borrow().get(&filters[0]).map(|b| f32::from(b.left())).unwrap_or(0.);
@@ -1890,6 +1898,15 @@ fn slim_row(store: &Store, chat: &SerializableChat) -> gpui::Stateful<gpui::Div>
         preview_line_at(store, chat, if unread { c(0xb2b2b2) } else { c(0x737373) }, 14., 19.),
         data::time_ago(store.now_ms(), last),
     )
+}
+
+/// Whether the row shows someone typing.
+fn typing_in(item: &Item, store: &Store) -> bool {
+    match item {
+        Item::Archive => false,
+        Item::Chat(id) | Item::Archived(id, _) => !store.typers(id).is_empty(),
+        Item::Community(id) => store.community(id).and_then(|com| community_latest(store, com)).is_some_and(|(chat, _)| !store.typers(&chat.id).is_empty()),
+    }
 }
 
 /// One chat or Community row of the phone-width list, with its taps.

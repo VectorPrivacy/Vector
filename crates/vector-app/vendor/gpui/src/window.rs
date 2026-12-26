@@ -1148,7 +1148,9 @@ pub(crate) enum ScrollParent {
 
 pub(crate) struct DeferredDraw {
     current_view: EntityId,
-    priority: usize,
+    /// Its priority, then its place above the deferred draw it was made within, if that one's
+    /// priority is no lower: a popup never paints beneath the layer that opened it.
+    priority: (usize, usize),
     parent_node: DispatchNodeId,
     element_id_stack: ElementIdStack,
     text_style_stack: Vec<TextStyleRefinement>,
@@ -1658,6 +1660,8 @@ pub struct Window {
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
     pub(crate) input_muted: bool,
+    /// The deferred draw being laid out, by its priority: what it defers goes above it.
+    deferred_within: Option<(usize, usize)>,
     /// A scaled subtree's map, `p -> a + p * k` in window points, composed with any outer one.
     pub(crate) element_zoom: Option<(Point<Pixels>, f32)>,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
@@ -2979,6 +2983,7 @@ impl Window {
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
             input_muted: false,
+            deferred_within: None,
             element_zoom: None,
             requested_autoscroll: None,
             reveal_focus: None,
@@ -4655,6 +4660,7 @@ impl Window {
     fn quiet_pointer(&mut self, cx: &mut App) {
         /// Asked again this often, so a pointer that wanders there still counts as input.
         const HOLDS: Duration = Duration::from_secs(30);
+        const LOOKS: Duration = Duration::from_secs(1);
         let Some(area) = self.quiet_area() else { return };
         let zoom = ui_zoom();
         if !self.platform_window.still_pointer(Some(area.map(|v| v * zoom))) {
@@ -4662,9 +4668,20 @@ impl Window {
             return;
         }
         let handle = self.handle;
-        let timer = cx.background_executor().timer(HOLDS);
+        let mut was = self.mouse_position();
         let ends = cx.spawn(async move |cx| {
-            timer.await;
+            // Looked at now and then: a platform that fails to say the pointer left is found out,
+            // and one that rests is heard again, so nothing runs for it.
+            for _ in 0..HOLDS.as_secs() {
+                cx.background_executor().timer(LOOKS).await;
+                let stays = handle.update(cx, |_, window, _| {
+                    let now = window.mouse_position();
+                    now != std::mem::replace(&mut was, now) && area.contains(&now)
+                });
+                if !matches!(stays, Ok(true)) {
+                    break;
+                }
+            }
             handle.update(cx, |_, window, cx| window.hear_pointer(cx)).ok();
         });
         self.quiet = Some((area, ends));
@@ -4685,6 +4702,7 @@ impl Window {
         let Some((area, _)) = self.quiet.take() else { return };
         if !area.contains(&self.mouse_position) {
             let (position, modifiers) = (self.mouse_position, self.modifiers);
+            self.hover_settled = false;
             self.defer(cx, move |window, cx| {
                 // Unless a move there was heard meanwhile.
                 if window.mouse_position == position && !window.hover_settled {
@@ -5495,6 +5513,7 @@ impl Window {
 
                 let prepaint_start = self.prepaint_index();
                 if let Some(mut element) = element {
+                    self.deferred_within = Some(self.next_frame.deferred_draws[deferred_draw_ix].priority);
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             // Hit areas take the clip its painting does.
@@ -5512,6 +5531,7 @@ impl Window {
                             });
                         });
                     });
+                    self.deferred_within = None;
                     self.next_frame.deferred_draws[deferred_draw_ix].accessed_entities =
                         accessed_entities;
                     self.next_frame.deferred_draws[deferred_draw_ix].element = Some(element);
@@ -6750,6 +6770,10 @@ impl Window {
     ) {
         self.invalidator.debug_assert_prepaint();
         let parent_node = self.next_frame.dispatch_tree.active_node_id().unwrap();
+        let priority = match self.deferred_within {
+            Some((layer, above)) if priority <= layer => (layer, above.max(priority + 1)),
+            _ => (priority, 0),
+        };
         self.next_frame.deferred_draws.push(DeferredDraw {
             current_view: self.current_view(),
             parent_node,
@@ -7691,6 +7715,53 @@ impl Window {
         Ok(())
     }
 
+    /// Puts the glyphs of a line of text in the atlas, at every subpixel offset, ahead of the
+    /// frame that first shows them.
+    pub fn warm_glyphs(&mut self, text: SharedString, font_size: Pixels, run: &crate::TextRun) -> Result<()> {
+        let line = self.text_system().shape_line(text, font_size, std::slice::from_ref(run), None);
+        let dilation = self.text_system().glyph_dilation_for_color(run.color);
+        for shaped in &line.runs {
+            let subpixel_rendering = self.should_use_subpixel_rendering(shaped.font_id, font_size);
+            for glyph in shaped.glyphs.iter().filter(|glyph| !glyph.is_emoji) {
+                for x in 0..SUBPIXEL_VARIANTS_X {
+                    let params = RenderGlyphParams {
+                        font_id: shaped.font_id,
+                        glyph_id: glyph.id,
+                        font_size,
+                        subpixel_variant: Point::new(x, 0),
+                        scale_factor: self.scale_factor(),
+                        is_emoji: false,
+                        subpixel_rendering,
+                        dilation,
+                    };
+                    if self.text_system().raster_bounds(&params)?.is_zero() {
+                        continue;
+                    }
+                    self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+                        let (size, bytes) = self.text_system().rasterize_glyph(&params)?;
+                        Ok(Some((size, Cow::Owned(bytes))))
+                    })?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts an icon in the atlas at `size`, ahead of the frame that first shows it.
+    pub fn warm_svg(&mut self, path: SharedString, size: Size<Pixels>, cx: &App) -> Result<()> {
+        let scale_factor = self.scale_factor();
+        let params = RenderSvgParams {
+            path,
+            size: size.map(|side| {
+                DevicePixels::from((round_to_device_pixel(side.0, scale_factor) * SMOOTH_SVG_SCALE_FACTOR).ceil() as i32)
+            }),
+        };
+        self.sprite_atlas.get_or_insert_with(params.clone().into(), &mut || {
+            Ok(cx.svg_renderer.render_alpha_mask(&params, None)?.map(|(size, bytes)| (size, Cow::Owned(bytes))))
+        })?;
+        Ok(())
+    }
+
     fn should_use_subpixel_rendering(&self, font_id: FontId, font_size: Pixels) -> bool {
         // Checked first because it's cheap, while some platforms lock the window to read its
         // background appearance, and this runs for every glyph.
@@ -7862,7 +7933,7 @@ impl Window {
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale)?;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, false)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -7883,6 +7954,35 @@ impl Window {
         Ok(())
     }
 
+    /// A glyph's coverage at one pixel per point, for effects composited on the CPU: where its
+    /// top left lands for a baseline at `origin`, its size, and a byte per pixel.
+    pub fn glyph_mask(&self, origin: Point<f32>, font_id: FontId, glyph_id: GlyphId, font_size: Pixels) -> Option<(Point<i32>, Size<i32>, Vec<u8>)> {
+        let step = (origin.x * SUBPIXEL_VARIANTS_X as f32).round();
+        let whole = (step / SUBPIXEL_VARIANTS_X as f32).floor();
+        let params = RenderGlyphParams {
+            font_id,
+            glyph_id,
+            font_size,
+            subpixel_variant: Point::new((step - whole * SUBPIXEL_VARIANTS_X as f32) as u8, 0),
+            scale_factor: 1.,
+            is_emoji: false,
+            subpixel_rendering: false,
+            dilation: 0,
+        };
+        let bounds = self.text_system().raster_bounds(&params).ok()?;
+        if bounds.is_zero() {
+            return None;
+        }
+        let (size, bytes) = self.text_system().rasterize_glyph(&params).ok()?;
+        let at = point(whole as i32 + bounds.origin.x.0, origin.y.round() as i32 + bounds.origin.y.0);
+        Some((at, crate::size(size.width.0, size.height.0), bytes))
+    }
+
+    /// The decoded pixels of `source`, or nothing while it loads (the view redraws when it lands).
+    pub fn image_pixels(&mut self, source: &crate::ImageSource, cx: &mut App) -> Option<Arc<RenderImage>> {
+        source.use_data(None, self, cx)?.ok()
+    }
+
     /// Paints what `live` holds, and lets [`Self::present_live`] show whatever it holds later
     /// by swapping its tile in the presented frame: no render, layout or paint.
     pub fn paint_live_image(&mut self, bounds: Bounds<Pixels>, corner_radii: Corners<Pixels>, live: LiveImage) -> Result<()> {
@@ -7900,7 +8000,7 @@ impl Window {
     ) -> Result<()> {
         let data = live.borrow().clone();
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_image(bounds, image_bounds, corner_radii, data.clone(), 0, false)?;
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), 0, false, false)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8244,6 +8344,22 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
+        let still = data.frame_count() == 1 && !data.partial;
+        self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still)
+    }
+
+    /// [`Self::paint_image`], where only a `still` picture keeps its tile until the next frame.
+    #[allow(clippy::too_many_arguments)]
+    fn paint_picture(
+        &mut self,
+        bounds: Bounds<Pixels>,
+        image_bounds: Bounds<Pixels>,
+        corner_radii: Corners<Pixels>,
+        data: Arc<RenderImage>,
+        frame_index: usize,
+        grayscale: bool,
+        still: bool,
+    ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
         let visible_bounds = bounds.intersect(&image_bounds);
@@ -8258,7 +8374,16 @@ impl Window {
             .expect("It's the caller's job to pass a valid frame index");
         self.anim_painted.insert(data.id, (self.last_full_draw, data.frame_count()));
 
-        let visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        let mut visible_bounds_snapped = self.snap_bounds(visible_bounds);
+        // Made at the pixels it shows, it is drawn on exactly as many, whichever way a box of
+        // part pixels rounds where it stands.
+        if visible_bounds == image_bounds {
+            let own = tile.bounds.size.map(|n| ScaledPixels(n.0 as f32));
+            let off = visible_bounds_snapped.size;
+            if (own.width.0 - off.width.0).abs() <= 1. && (own.height.0 - off.height.0).abs() <= 1. {
+                visible_bounds_snapped.size = own;
+            }
+        }
         let sub_tile = sub_tile(tile, visible_bounds, image_bounds);
 
         let content_mask = self.snapped_content_mask();
@@ -8270,7 +8395,7 @@ impl Window {
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             hole: 0,
-            grayscale: grayscale.into(),
+            grayscale: crate::PaddedBool32::picture(grayscale, still && data.is_opaque()),
             bounds: visible_bounds_snapped,
             content_mask,
             corner_radii,
@@ -8321,7 +8446,7 @@ impl Window {
         self.next_frame.scene.insert_primitive(PolychromeSprite {
             order: 0,
             hole: 0,
-            grayscale: false.into(),
+            grayscale: crate::PaddedBool32::picture(false, data.is_opaque()),
             bounds: part,
             content_mask,
             corner_radii: Corners::default(),

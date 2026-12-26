@@ -60,3 +60,4 @@ transcript-language = Визначена мова:
 transcript-none = Розшифровка недоступна
 video-sound-stopped = Не вдалося завантажити звук
 viewer-scroll-zoom = Прокручуйте, щоб змінити масштаб
+viewer-pinch-zoom = Зводьте й розводьте пальці, щоб змінити масштаб

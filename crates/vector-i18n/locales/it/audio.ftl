@@ -42,6 +42,7 @@ transcript-language = Lingua rilevata:
 transcript-none = Nessuna trascrizione disponibile
 video-sound-stopped = Il caricamento dell'audio si è interrotto
 viewer-scroll-zoom = Scorri per ingrandire
+viewer-pinch-zoom = Pizzica per ingrandire
 captions-toggle = Sottotitoli
 captions-settings = Impostazioni dei sottotitoli
 captions-translate = Traduci

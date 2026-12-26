@@ -153,7 +153,7 @@ pub fn view(
                     format!(":{}:", e.shortcode),
                 ),
                 Cell::Custom(e) => (
-                    match media.custom_small(&e.src) {
+                    match media.custom_text(&e.src, 28.) {
                         Custom::Ready(i) => img(gpui::ImageSource::Render(i))
                             .size(px(28.))
                             .flex_shrink_0()

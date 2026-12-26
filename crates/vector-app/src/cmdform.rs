@@ -106,7 +106,7 @@ impl CommandForm {
                         let grow = a.kind == ArgType::String && i + 1 == n;
                         let input = cx.new(|cx| {
                             let t = TextInput::new(placeholder, cx).edges().keep_on_submit().max_chars(max).with_look(input_look(false));
-                            if grow { t.multiline(px(160.)) } else { t }
+                            if grow { t.multiline(px(160.)).enter_submits() } else { t }
                         });
                         cx.subscribe_in(&input, window, move |f, _, _: &SendText, w, cx| f.on_enter(i, w, cx)).detach();
                         cx.subscribe_in(&input, window, |_, _, _: &CancelInput, _, cx| cx.emit(Event::Exit)).detach();

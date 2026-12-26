@@ -38,6 +38,7 @@ transcript-language = Ngôn ngữ nhận diện được:
 transcript-none = Không có bản chép lời
 video-sound-stopped = Âm thanh đã ngừng tải
 viewer-scroll-zoom = Cuộn để thu phóng
+viewer-pinch-zoom = Chụm hai ngón tay để thu phóng
 captions-toggle = Phụ đề
 captions-settings = Cài đặt phụ đề
 captions-translate = Dịch

@@ -78,8 +78,6 @@ android-miniapp-exit = Maak Mini-app toe
 
 android-miniapp-overlay = Maak die oorleg oop
 
-android-miniapp-reply = Tik om te antwoord
-
 android-miniapp-resume = Terug na die Mini-app
 
 android-miniapp-crashed = Die Mini-app het onverwags gestop

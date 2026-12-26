@@ -57,7 +57,6 @@ android-biometric-unlock = Buka kunci Vector
 
 android-miniapp-exit = Tutup mini app
 android-miniapp-overlay = Buka overlay
-android-miniapp-reply = Ketuk untuk membalas
 android-miniapp-resume = Kembali ke mini app
 android-miniapp-crashed = Mini app tiba-tiba berhenti
 android-player-crashed = Pemutar tiba-tiba berhenti

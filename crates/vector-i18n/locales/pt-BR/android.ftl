@@ -67,7 +67,6 @@ android-biometric-unlock = Desbloquear o Vector
 # Read aloud for the round button over a running Mini App that closes it.
 android-miniapp-exit = Fechar Mini App
 android-miniapp-overlay = Abrir o overlay
-android-miniapp-reply = Toque para responder
 # Read aloud for the pill that brings back a Mini App stepped out of with Back.
 android-miniapp-resume = Voltar ao Mini App
 # A toast when a running Mini App's page crashed and was closed.

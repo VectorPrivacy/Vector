@@ -38,7 +38,6 @@ android-biometric-enable = બાયોમેટ્રિક અનલૉક ચ
 android-biometric-unlock = Vector અનલૉક કરો
 android-miniapp-exit = મિની ઍપ બંધ કરો
 android-miniapp-overlay = ઓવરલે ખોલો
-android-miniapp-reply = જવાબ આપવા ટૅપ કરો
 android-miniapp-resume = મિની ઍપ પર પાછા જાઓ
 android-miniapp-crashed = મિની ઍપ અચાનક બંધ થઈ ગઈ
 android-player-crashed = પ્લેયર અચાનક બંધ થઈ ગયું

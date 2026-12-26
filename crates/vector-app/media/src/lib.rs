@@ -191,6 +191,9 @@ pub mod notify_host {
         /// Linux: the click's xdg-activation token, which lets the window take focus.
         pub activation_token: fn(String),
         pub sound: fn(),
+        /// A cached picture as a small PNG, whatever format it came in: the shade reads fewer
+        /// than Vector draws, and a post carries only so many pixels.
+        pub picture: fn(&[u8]) -> Option<Vec<u8>>,
     }
 
     static HOST: OnceLock<Host> = OnceLock::new();

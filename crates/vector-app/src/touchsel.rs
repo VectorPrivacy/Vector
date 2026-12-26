@@ -350,6 +350,29 @@ mod field_tests {
     }
 
     #[gpui::test]
+    fn paste_from_the_held_menu_keeps_the_field(cx: &mut TestAppContext) {
+        let (input, cx) = open(cx);
+        input.update(cx, |i, cx| i.set_text("", cx));
+        cx.run_until_parked();
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string("bravo".into()));
+        let spot = point(px(100.), px(308.));
+        tap(cx, spot);
+        send(cx, TouchPhase::Started, spot);
+        cx.executor().advance_clock(std::time::Duration::from_secs(1));
+        cx.run_until_parked();
+        send(cx, TouchPhase::Ended, spot);
+        // Rows: Cut, Copy, Paste: walk down the menu until the word lands.
+        for step in 1..20 {
+            if !input.read_with(cx, |i, _| i.text().is_empty()) {
+                break;
+            }
+            tap(cx, spot + point(px(30.), px(12. * step as f32)));
+        }
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "bravo");
+        cx.update(|window, cx| assert!(input.read(cx).focus_handle(cx).is_focused(window)));
+    }
+
+    #[gpui::test]
     fn the_start_handle_crosses_the_end_one(cx: &mut TestAppContext) {
         let (input, cx) = open(cx);
         let on_brave = input.read_with(cx, |i, _| i.point_for_test(8));

@@ -177,6 +177,8 @@ build_ffmpeg() {
         make install
     )
     rm -rf "$src" "$out/share"
+    # ffmpeg-sys' Vulkan stand-in asserts 64-bit struct sizes, and nothing here uses Vulkan.
+    if [[ "$target" == armv7-* ]]; then rm -f "$out/include/libavutil/hwcontext_vulkan.h"; fi
     # MSVC's linker looks for avcodec.lib where FFmpeg installs libavcodec.a.
     if [[ "$target" == *-windows-msvc ]]; then
         for a in "$out"/lib/lib*.a; do

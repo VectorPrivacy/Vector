@@ -75,6 +75,7 @@ transcript-none = Neniu transskribo disponebla
 video-sound-stopped = La sono ĉesis ŝargiĝi
 
 viewer-scroll-zoom = Rulumu por zomi
+viewer-pinch-zoom = Pinĉu por zomi
 
 captions-toggle = Subtekstoj
 

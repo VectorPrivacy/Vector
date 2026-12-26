@@ -43,3 +43,4 @@ transcript-language = Natukoy na Wika:
 transcript-none = Walang available na transcription
 video-sound-stopped = Huminto ang pag-load ng tunog
 viewer-scroll-zoom = Mag-scroll para mag-zoom
+viewer-pinch-zoom = Mag-pinch para mag-zoom

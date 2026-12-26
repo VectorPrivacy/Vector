@@ -56,7 +56,6 @@ android-biometric-unlock = Desbloqueja Vector
 
 android-miniapp-exit = Tanca la Mini App
 android-miniapp-overlay = Obre la superposició
-android-miniapp-reply = Toca per respondre
 android-miniapp-resume = Torna a la Mini App
 android-miniapp-crashed = La Mini App s’ha aturat inesperadament
 android-player-crashed = El reproductor s’ha aturat inesperadament

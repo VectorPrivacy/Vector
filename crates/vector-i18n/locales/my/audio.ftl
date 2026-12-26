@@ -73,3 +73,4 @@ transcript-none = စာသားပြောင်းမှု မရနို�
 video-sound-stopped = အသံ ဖွင့်ခြင်း ရပ်သွားသည်
 
 viewer-scroll-zoom = ချဲ့ရန် စခရိုလ်ဆွဲပါ
+viewer-pinch-zoom = ချဲ့ရန် လက်နှစ်ချောင်းဖြင့် ဆွဲပါ

@@ -26,7 +26,7 @@ impl Render for Pane {
             .update(cx, |app, cx| build(app, window, cx))
             .unwrap_or_else(|_| div().into_any_element());
         if crate::kit::easing() {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         crate::presence::after_frame(window, false);
         el
@@ -200,6 +200,36 @@ mod tests {
     }
 
     // Each keystroke retires a layout as long as the whole draft.
+    /// Notes each layer as it paints: a popup of low priority, opened within a high one.
+    struct Layers(std::rc::Rc<std::cell::RefCell<Vec<&'static str>>>);
+
+    impl gpui::Render for Layers {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
+            let mark = |name: &'static str| {
+                let seen = self.0.clone();
+                gpui::canvas(|_, _, _| {}, move |_, _, _, _| seen.borrow_mut().push(name)).size_full()
+            };
+            let popups = gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("picker")).with_priority(3))
+                .child(gpui::deferred(mark("menu")).with_priority(2));
+            gpui::div()
+                .size_full()
+                .child(gpui::deferred(mark("toast")).with_priority(15))
+                .child(gpui::deferred(gpui::div().size_full().child(mark("overlay")).child(popups)).with_priority(13))
+        }
+    }
+
+    #[gpui::test]
+    fn a_popup_paints_above_the_layer_it_opened_in(cx: &mut gpui::TestAppContext) {
+        let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let held = seen.clone();
+        cx.add_window(|_, _| Layers(held));
+        cx.run_until_parked();
+        let seen = seen.borrow();
+        assert_eq!(seen[seen.len() - 4..], ["overlay", "menu", "picker", "toast"]);
+    }
+
     #[gpui::test]
     fn typing_a_long_draft_holds_a_bounded_amount_of_shaped_text(cx: &mut gpui::TestAppContext) {
         let window = cx.add_window(|_, _| Draft("a longish draft ".repeat(200)));
@@ -499,6 +529,75 @@ mod tests {
         cx.simulate_mouse_down(gpui::point(px(25.), px(5.)), gpui::MouseButton::Left, none);
         cx.run_until_parked();
         assert!(!shown(cx), "a press takes it away");
+    }
+
+    /// An ease beside two rows, and one inside the first.
+    struct Eased {
+        to: std::rc::Rc<std::cell::Cell<f32>>,
+        builds: std::rc::Rc<std::cell::Cell<[u32; 2]>>,
+        inside: std::rc::Rc<std::cell::Cell<f32>>,
+    }
+
+    impl Render for Eased {
+        fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let to = self.to.get();
+            let beside = crate::kit::ease("pane-test-beside".into(), to, 0.05, |t| t);
+            if crate::kit::easing() {
+                window.request_slide_frame();
+            }
+            let row = |i: usize| {
+                let (builds, inside) = (self.builds.clone(), self.inside.clone());
+                let key = if i == 0 { to as u64 } else { 0 };
+                gpui::keyed(("row", i), key, StyleRefinement::default().w(px(30.)).h(px(10.)), move |_, _| {
+                    let mut built = builds.get();
+                    built[i] += 1;
+                    builds.set(built);
+                    if i == 0 {
+                        inside.set(crate::kit::ease("pane-test-inside".into(), to, 0.1, |t| t));
+                    }
+                    div().size_full().into_any_element()
+                })
+            };
+            div().size_full().child(div().w(px(5. + beside)).h(px(5.))).child(row(0)).child(row(1))
+        }
+    }
+
+    struct HoldsEased(Entity<Eased>);
+
+    impl Render for HoldsEased {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            gpui::AnyView::from(self.0.clone()).cached(StyleRefinement::default().size(px(100.)))
+        }
+    }
+
+    #[gpui::test]
+    fn an_ease_moves_without_the_rows_beside_it(cx: &mut gpui::TestAppContext) {
+        let to = std::rc::Rc::new(std::cell::Cell::new(0.));
+        let (builds, inside) = (std::rc::Rc::new(std::cell::Cell::new([0; 2])), std::rc::Rc::new(std::cell::Cell::new(0.)));
+        let held = (to.clone(), builds.clone(), inside.clone());
+        let (view, cx) = cx.add_window_view(|_, cx| HoldsEased(cx.new(|_| Eased { to: held.0, builds: held.1, inside: held.2 })));
+        cx.update(|window, _| {
+            window.cache_root(true);
+            window.after_each_prepaint(|window, _| crate::kit::easing_elsewhere(window));
+            window.refresh();
+        });
+        cx.run_until_parked();
+        builds.take();
+        to.set(1.);
+        let eased = view.read_with(cx, |v, _| v.0.entity_id());
+        cx.update(|_, cx| cx.notify_motion(eased));
+        cx.run_until_parked();
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            if cx.update(|window, cx| window.simulate_next_frame(cx)) == 0 {
+                break;
+            }
+            cx.run_until_parked();
+        }
+        assert_eq!(inside.get(), 1., "the row that eases gets all the way there");
+        let built = builds.take();
+        assert!(built[0] > 3, "drawing as it goes: {built:?}");
+        assert_eq!(built[1], 0, "while the row beside it only moves");
     }
 
     #[gpui::test]
@@ -1292,10 +1391,20 @@ mod tests {
         cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "a drag may follow a press"));
         cx.simulate_mouse_up(gpui::point(px(100.), px(30.)), gpui::MouseButton::Left, none);
 
+        let mut looked = |x: f32, cx: &mut gpui::VisualTestContext| {
+            cx.move_pointer_unheard(gpui::point(px(x), px(30.)));
+            cx.executor().advance_clock(std::time::Duration::from_millis(1001));
+            cx.run_until_parked();
+            cx.update(|window, _| window.quiet_pointer_area().is_some())
+        };
         assert!(circle(cx, 100., 30.).is_some());
-        cx.executor().advance_clock(std::time::Duration::from_secs(31));
-        cx.run_until_parked();
-        cx.update(|window, _| assert!(window.quiet_pointer_area().is_none(), "it counts as input again in time"));
+        assert!(looked(110., cx) && looked(120., cx), "it stays quiet while the pointer moves about in there");
+        assert!(!looked(120., cx), "a pointer at rest needs no watching");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert!(!looked(70., cx), "a platform that did not say it left is found out");
+        assert!(heard.on.get()[1], "and what it left for hears of it");
+        assert!(circle(cx, 100., 30.).is_some());
+        assert_eq!((0..40).take_while(|i| looked(110. + (i % 2) as f32, cx)).count(), 29, "it counts as input again in time");
 
         heard.calls.take();
         assert!(circle(cx, 25., 30.).is_none(), "a box that follows the pointer hears all of it");
@@ -1584,11 +1693,16 @@ mod tests {
             div().size(px(300.)).flex_shrink_0().rounded(px(8.)).overflow_hidden().p(px(inset)).child(fill(gpui::red()))
         }
         assert_eq!(kinds(cx, || fill(gpui::red())), [Opaque]);
-        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Plain]);
-        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Full]);
+        assert_eq!(kinds(cx, || fill(gpui::red().opacity(0.5))), [Opaque], "one colour on another");
+        fn glow() -> gpui::Div {
+            let stop = gpui::linear_color_stop;
+            div().bg(gpui::linear_gradient(0., stop(gpui::red(), 0.), stop(gpui::green(), 1.)))
+        }
+        assert_eq!(kinds(cx, || glow().child(fill(gpui::red().opacity(0.5)))), [OpaqueGradient, Plain]);
+        assert_eq!(kinds(cx, || fill(gpui::red()).rounded(px(4.))), [Opaque, Full], "a flat middle in a rounded rim");
         assert_eq!(kinds(cx, || fill(gpui::red()).border_1().border_color(gpui::white())), [Opaque, Full], "the fill inside its border");
         assert_eq!(kinds(cx, || div().size(px(10.)).bg(gpui::red())), [Full], "too small to be worth a switch");
-        assert_eq!(kinds(cx, || clip(0.)), [Full], "the clip's corner cuts it");
+        assert_eq!(kinds(cx, || clip(0.)), [Opaque, Full], "the clip's corner cuts only its rim");
         assert_eq!(kinds(cx, || clip(20.)), [Opaque]);
     }
 }

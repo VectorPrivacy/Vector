@@ -194,6 +194,13 @@ fn marker(i: usize) -> char {
     char::from_u32(MARK + i as u32).unwrap_or('\u{fffd}')
 }
 
+fn veil_of(kind: &Kind) -> Option<(u32, bool)> {
+    match kind {
+        Kind::Spoiler { id, revealed } => Some((*id, *revealed)),
+        _ => None,
+    }
+}
+
 /// Spoilers and shrugs outside code spans become markers.
 fn swap_inline(line: &str, swaps: &mut Vec<Swap>) -> String {
     let mut out = String::with_capacity(line.len());
@@ -650,7 +657,7 @@ impl Builder<'_> {
                         size: pt,
                         drop: size * 0.2 + (pt - size * 1.15) / 2., tip: None,
                         alt: t[start..end].to_string().into(),
-                        emoji: true,
+                        emoji: true, veil: veil_of(&kind),
                     });
                 }
                 crate::media::Custom::Pending => {
@@ -685,10 +692,10 @@ impl Builder<'_> {
                 let size = self.look().size;
                 self.atoms.push(Atom::Image {
                     src: src.into(),
-                    size: size * 1.15,
+                    size: size * crate::timeline::EMOJI_EM,
                     drop: size * 0.2, tip: None,
                     alt: g.to_string().into(),
-                    emoji: true,
+                    emoji: true, veil: veil_of(&kind),
                 });
                 run_start = i + g.len();
             }
