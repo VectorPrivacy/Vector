@@ -2497,42 +2497,59 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return Some((pic.bgra().ok()?, w, h));
     }
     let max = (max.0.max(1), max.1.max(1));
-    // Phones only: on a 16-core Mac this scrolls with more CPU, for memory it can spare.
-    let pic = if cfg!(target_os = "android") {
-        if let Some(img) = jxl_shrunk(pic, max) {
-            return Some((img, w, h));
-        }
-        // Not whole: what there is of it.
-        crate::jxldec::Picture::open(bytes).ok()?
-    } else {
-        pic
-    };
+    if let Some(img) = jxl_shrunk(pic, max) {
+        return Some((img, w, h));
+    }
+    // Not whole: what there is of it.
+    let pic = crate::jxldec::Picture::open(bytes).ok()?;
     let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
     Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
 }
 
 /// The picture resized as [`gpui::resample_within`] would, while it is decoded.
 fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
-    fn feed<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
-        let mut rows = gpui::Rows::<C>::new(pic.width, pic.height, tw, th, FilterType::CatmullRom)?;
-        let source = pic.width as usize * C;
-        let line = tw as usize * 4;
-        let mut out = vec![0u8; line * th as usize];
-        pic.rows(|first, some| {
-            for (y, row) in (first..).zip(some.chunks_exact(source)) {
-                rows.push(y, row, |r, made| {
-                    for (p, o) in made.chunks_exact(C).zip(out[r * line..][..line].chunks_exact_mut(4)) {
-                        o[..3].copy_from_slice(&p[..3]);
-                        o[3] = if C == 4 { p[3] } else { 255 };
-                    }
-                });
-            }
-        })
-        .ok()?;
+    fn shrink<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
+        let mut out = vec![0u8; tw as usize * th as usize * 4];
+        let tiles = gpui::Tiles::new((pic.width, pic.height), (tw, th), FilterType::CatmullRom, &mut out)?;
+        let sink = Shrinking::<C> { tiles, spare: std::sync::Mutex::default() };
+        pic.tiles(&sink).ok()?;
+        if !sink.tiles.whole() {
+            return None;
+        }
+        drop(sink);
         image::RgbaImage::from_raw(tw, th, out)
     }
     let to = fit_within((pic.width, pic.height), max);
-    if pic.alpha { feed::<4>(pic, to) } else { feed::<3>(pic, to) }
+    if pic.alpha { shrink::<4>(pic, to) } else { shrink::<3>(pic, to) }
+}
+
+/// Shrinks a picture's tiles on the threads that rendered them.
+struct Shrinking<'a, const C: usize> {
+    tiles: gpui::Tiles<'a, C>,
+    /// Buffers to use again.
+    spare: std::sync::Mutex<Vec<Vec<u8>>>,
+}
+
+impl<const C: usize> std::fmt::Debug for Shrinking<'_, C> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shrinking").finish_non_exhaustive() // i18n-exempt: diagnostic
+    }
+}
+
+impl<const C: usize> jxl::api::TileSink for Shrinking<'_, C> {
+    fn tile(&self, bytes: usize) -> Vec<u8> {
+        let mut tile = self.spare.lock().unwrap_or_else(|e| e.into_inner()).pop().unwrap_or_default();
+        tile.resize(bytes, 0);
+        tile
+    }
+
+    fn put(&self, origin: (usize, usize), size: (usize, usize), tile: Vec<u8>) {
+        // SAFETY: the decoder refuses to render into a rectangle overlapping one in use, and a
+        // tile's is in use until this returns.
+        if let Some(tile) = unsafe { self.tiles.put(origin, size, tile) } {
+            self.spare.lock().unwrap_or_else(|e| e.into_inner()).push(tile);
+        }
+    }
 }
 
 /// The image crate's fit within a box, its rounding included.
@@ -4070,6 +4087,63 @@ mod jpeg_tests {
     }
 
     #[test]
+    fn tiles_from_any_thread_in_any_order_match_the_whole_picture() {
+        type Tile = ((usize, usize), (usize, usize), Vec<u8>);
+        let mut seed = 0x9e37_79b9u32;
+        let mut next = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as usize
+        };
+        for (w, h, nw, nh) in [(97, 65, 31, 20), (31, 20, 97, 65), (640, 480, 100, 75), (640, 480, 3, 2), (5, 300, 3, 7), (1, 1, 4, 4), (300, 2, 299, 1)] {
+            let px: Vec<u8> = (0..w * h * 3).map(|_| next() as u8).collect();
+            let img = image::RgbImage::from_raw(w, h, px).unwrap();
+            let want = DynamicImage::ImageRgb8(gpui::resample(&img, nw, nh, FilterType::CatmullRom)).into_rgba8().into_raw();
+            for around in [1, 7, 64] {
+                // Bands of uneven height, each cut at its own places.
+                let (mut tiles, mut y) = (Vec::<Tile>::new(), 0);
+                while y < h as usize {
+                    let (high, mut x) = ((1 + next() % (2 * around)).min(h as usize - y), 0);
+                    while x < w as usize {
+                        let wide = (1 + next() % (2 * around)).min(w as usize - x);
+                        let row = |y: usize| &img.as_raw()[(y * w as usize + x) * 3..][..wide * 3];
+                        tiles.push(((x * 3, y), (wide * 3, high), (y..y + high).flat_map(row).copied().collect()));
+                        x += wide;
+                    }
+                    y += high;
+                }
+                for i in (1..tiles.len()).rev() {
+                    tiles.swap(i, next() % (i + 1));
+                }
+                let shrink = |tiles: &[Tile]| {
+                    let mut out = vec![0u8; want.len()];
+                    let all = gpui::Tiles::<3>::new((w, h), (nw, nh), FilterType::CatmullRom, &mut out).unwrap();
+                    std::thread::scope(|s| {
+                        for some in tiles.chunks(tiles.len().div_ceil(4)) {
+                            // SAFETY: the tiles are cut from one picture, side by side.
+                            s.spawn(|| some.iter().for_each(|(at, size, t)| drop(unsafe { all.put(*at, *size, t.clone()) })));
+                        }
+                    });
+                    let whole = all.whole();
+                    drop(all);
+                    whole.then_some(out)
+                };
+                assert!(shrink(&tiles).as_ref() == Some(&want), "{w}x{h} into {nw}x{nh}, tiles around {around}");
+                if tiles.len() > 1 {
+                    assert!(shrink(&tiles[1..]).is_none(), "one missing");
+                }
+                let all = gpui::Tiles::<3>::new((w, h), (nw, nh), FilterType::CatmullRom, &mut vec![0; want.len()]).map(|all| {
+                    // SAFETY: one at a time.
+                    tiles.iter().chain(&tiles[..1]).for_each(|(at, size, t)| drop(unsafe { all.put(*at, *size, t.clone()) }));
+                    all.whole()
+                });
+                assert_eq!(all, Some(false), "one twice");
+            }
+        }
+    }
+
+    #[test]
     fn a_fitted_jpeg_comes_out_at_the_fitted_size() {
         let bytes = jpeg(1600, 1200, Some(6));
         // Decoded at a quarter, never the full 1600 by 1200, and turned upright.
@@ -4352,7 +4426,8 @@ mod jxl_tests {
     fn a_picture_shrunk_as_it_decodes_is_the_one_shrunk_after() {
         for file in [&include_bytes!("testdata/stripe.jxl")[..], include_bytes!("testdata/turned.jxl")] {
             let open = || crate::jxldec::Picture::open(file).unwrap();
-            for max in [(20, 20), (7, 30), (1, 1)] {
+            assert!(crate::jxldec::Picture::open(&file[..file.len() - 9]).is_ok_and(|p| jxl_shrunk(p, (20, 20)).is_none()), "cut short");
+            for max in [(31, 31), (20, 20), (7, 30), (1, 1)] {
                 let whole = if open().alpha { DynamicImage::ImageRgba8(open().bgra().unwrap()) } else { DynamicImage::ImageRgb8(open().bgr().unwrap()) };
                 let after = gpui::resample_within(&whole, max.0, max.1, FilterType::CatmullRom).into_rgba8();
                 assert!(jxl_shrunk(open(), max).unwrap() == after);

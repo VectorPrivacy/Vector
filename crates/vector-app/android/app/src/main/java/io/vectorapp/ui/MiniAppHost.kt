@@ -38,6 +38,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.core.graphics.Insets
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -543,7 +544,20 @@ object MiniAppHost {
         view.parent?.requestTransparentRegion(view)
     }
 
+    private var cutout = Insets.NONE
+
+    /** A Mini App's page stays clear of the camera's cutout; its frame's black fills in around it. */
+    fun clear(cut: Insets) {
+        cutout = cut
+        page?.let(::clear)
+    }
+
+    private fun clear(p: Page) {
+        if (p.host != null) p.frame.setPadding(cutout.left, cutout.top, cutout.right, cutout.bottom)
+    }
+
     private fun mount(act: MainActivity, p: Page, slide: Boolean) {
+        clear(p)
         val root = act.findViewById<ViewGroup>(android.R.id.content)
         root.addView(p.frame, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         root.viewTreeObserver.removeOnPreDrawListener(watch)
