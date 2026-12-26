@@ -1426,6 +1426,13 @@ impl WgpuRenderer {
         self.max_texture_size
     }
 
+    /// Hands over what the atlas took in for a frame that isn't drawn, or it would pile up.
+    pub fn upload_only(&mut self) {
+        if let Some(core) = self.core() {
+            core.resources.queue.submit(core.atlas.take_uploads());
+        }
+    }
+
     pub fn draw(&mut self, scene: &Scene) -> bool {
         #[cfg(target_family = "wasm")]
         if self.device_lost() {
