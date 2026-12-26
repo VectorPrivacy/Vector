@@ -2496,8 +2496,45 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
     if w <= max.0 && h <= max.1 {
         return Some((pic.bgra().ok()?, w, h));
     }
+    let max = (max.0.max(1), max.1.max(1));
+    if let Some(img) = jxl_shrunk(pic, max) {
+        return Some((img, w, h));
+    }
+    // Not whole: what there is of it.
+    let pic = crate::jxldec::Picture::open(bytes).ok()?;
     let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
-    Some((gpui::resample_within(&img, max.0.max(1), max.1.max(1), FilterType::CatmullRom).into_rgba8(), w, h))
+    Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
+}
+
+/// The picture resized as [`gpui::resample_within`] would, while it is decoded.
+fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
+    fn feed<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
+        let mut rows = gpui::Rows::<C>::new(pic.width, pic.height, tw, th, FilterType::CatmullRom)?;
+        let source = pic.width as usize * C;
+        let line = tw as usize * 4;
+        let mut out = vec![0u8; line * th as usize];
+        pic.rows(|first, some| {
+            for (y, row) in (first..).zip(some.chunks_exact(source)) {
+                rows.push(y, row, |r, made| {
+                    for (p, o) in made.chunks_exact(C).zip(out[r * line..][..line].chunks_exact_mut(4)) {
+                        o[..3].copy_from_slice(&p[..3]);
+                        o[3] = if C == 4 { p[3] } else { 255 };
+                    }
+                });
+            }
+        })
+        .ok()?;
+        image::RgbaImage::from_raw(tw, th, out)
+    }
+    let to = fit_within((pic.width, pic.height), max);
+    if pic.alpha { feed::<4>(pic, to) } else { feed::<3>(pic, to) }
+}
+
+/// The image crate's fit within a box, its rounding included.
+fn fit_within((w, h): (u32, u32), max: (u32, u32)) -> (u32, u32) {
+    let r = (max.0 as f64 / w as f64).min(max.1 as f64 / h as f64);
+    let fit = |len: u32| ((len as f64 * r).round() as u64).clamp(1, u32::MAX as u64) as u32;
+    (fit(w), fit(h))
 }
 
 /// A still PNG decoded a row at a time into BGRA, resized as the general decode resizes it where
@@ -2517,10 +2554,7 @@ fn png_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return None;
     }
     let (tw, th) = if w > max.0 || h > max.1 {
-        let (mw, mh) = (max.0.max(1), max.1.max(1));
-        let r = (mw as f64 / w as f64).min(mh as f64 / h as f64);
-        let fit = |len: u32| ((len as f64 * r).round() as u64).clamp(1, u32::MAX as u64) as u32;
-        (fit(w), fit(h))
+        fit_within((w, h), (max.0.max(1), max.1.max(1)))
     } else {
         (w, h)
     };
@@ -4302,5 +4336,22 @@ mod auto_tests {
         assert!(!media.want_auto("c", "m", "a"));
         media.auto_arrived("a");
         assert!(media.want_auto("c", "m", "a"), "held once, then let go");
+    }
+}
+
+#[cfg(test)]
+mod jxl_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_shrunk_as_it_decodes_is_the_one_shrunk_after() {
+        for file in [&include_bytes!("testdata/stripe.jxl")[..], include_bytes!("testdata/turned.jxl")] {
+            let open = || crate::jxldec::Picture::open(file).unwrap();
+            for max in [(20, 20), (7, 30), (1, 1)] {
+                let whole = if open().alpha { DynamicImage::ImageRgba8(open().bgra().unwrap()) } else { DynamicImage::ImageRgb8(open().bgr().unwrap()) };
+                let after = gpui::resample_within(&whole, max.0, max.1, FilterType::CatmullRom).into_rgba8();
+                assert!(jxl_shrunk(open(), max).unwrap() == after);
+            }
+        }
     }
 }
