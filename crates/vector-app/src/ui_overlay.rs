@@ -1814,6 +1814,47 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_player_in_the_overlay_moves_until_it_rests_then_asks_for_no_frames(cx: &mut gpui::TestAppContext) {
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| !c.messages.is_empty()).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        crate::overlay::set_app(app.downgrade());
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(360.), px(752.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(chat), window, cx);
+        });
+        cx.run_until_parked();
+        let mut idle = false;
+        for _ in 0..200 {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            idle = cx.update(|window, cx| window.simulate_next_frame(cx)) == 0;
+            cx.run_until_parked();
+            if idle {
+                break;
+            }
+        }
+        assert!(idle, "the overlay came to rest");
+        let media = app.read_with(&cx, |a, _| a.media.clone());
+        media.borrow_mut().audio.settle("m", "a");
+        overlay.update(&mut cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+        for _ in 0..200 {
+            cx.update(|window, cx| window.simulate_next_frame(cx));
+            cx.run_until_parked();
+        }
+        assert!(media.borrow().audio.settled("a"));
+        assert!(!media.borrow_mut().audio.tick_over());
+    }
+
+    #[gpui::test]
     fn a_phones_attachment_takes_back_first_and_outlives_the_overlay_closing(cx: &mut gpui::TestAppContext) {
         let _app = hooks(cx);
         cx.update(crate::composer::bind_keys);
