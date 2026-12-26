@@ -21,7 +21,7 @@ def release_pubkey(repo):
     conf = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'v052.conf.json')))
     return conf['plugins']['updater']['pubkey']
 
-def channel(real, stable_json, repo_root, tag='v0.6.0-10'):
+def channel(real, stable_json, repo_root, tag='v0.6.0-19'):
     """site/: stable is the real v0.5.2 manifest; preview offers the files in `real`, test-signed."""
     base = 'site/VectorPrivacy/Vector/releases'
     for d in (f'download/{tag}', 'download/preview', 'latest/download'):
@@ -120,6 +120,23 @@ def grow(root, account, factor):
     print('grown to', c.execute('select count(*) from events').fetchone()[0], 'events', os.path.getsize(db) >> 20, 'MB')
     c.close()
 
+def kept(before, after):
+    """Every message of every account before is still there after, under the same id."""
+    def read(root):
+        out = {}
+        for db in glob.glob(os.path.join(root, '**', 'npub*', 'vector.db'), recursive=True):
+            c = sqlite3.connect(db)
+            out[os.path.basename(os.path.dirname(db))[:12]] = {
+                (r[0].hex() if isinstance(r[0], bytes) else r[0]): (r[1].hex() if isinstance(r[1], bytes) else r[1])
+                for r in c.execute('select id, content from events')}
+            c.close()
+        return out
+    a, b = read(before), read(after)
+    for account, rows in a.items():
+        new = b.get(account, {})
+        print(f'KEPT {account}: {len(rows)} before, {len(rows.keys() & new.keys())} still there, '
+              f'{sum(1 for k in rows.keys() & new.keys() if rows[k] == new[k])} with the same stored bytes', flush=True)
+
 if __name__ == '__main__':
     if sys.argv[1] == 'serve':
         serve()
@@ -127,3 +144,5 @@ if __name__ == '__main__':
         state(sys.argv[2], sys.argv[3])
     elif sys.argv[1] == 'grow':
         grow(sys.argv[2], sys.argv[3], int(sys.argv[4]))
+    elif sys.argv[1] == 'kept':
+        kept(sys.argv[2], sys.argv[3])

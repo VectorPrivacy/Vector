@@ -11,7 +11,7 @@ permissions:
   actions: read
 
 env:
-  PACKAGE_RUN: '51874079245'
+  PACKAGE_RUN: '51962947102'
   GH_TOKEN: ${{ github.token }}
   PYTHONUNBUFFERED: '1'
 
@@ -22,7 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         kind: [nsis, msi]
-        arch: [x64]
+        arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
     timeout-minutes: 30
     steps:
@@ -207,6 +207,42 @@ jobs:
         if: always()
         with:
           name: upgrade-screen
+          path: work/out/
+          retention-days: 7
+
+  real:
+    if: ${{ contains(github.event.head_commit.message, '[only-real]') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # Only a token that can write may read a draft release's files.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with: { persist-credentials: false }
+      - name: Fetch both published APKs
+        run: |
+          mkdir -p work/old work/new && cd work
+          gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -p Vector.apk -D old
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/947281670" > new/Vector.apk
+          sha256sum old/Vector.apk new/Vector.apk
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: bash .ci/upgrade/android_real.sh work
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upgrade-real
           path: work/out/
           retention-days: 7
 
