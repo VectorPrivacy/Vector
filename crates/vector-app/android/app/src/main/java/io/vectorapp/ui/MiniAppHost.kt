@@ -757,9 +757,10 @@ object MiniAppHost {
         p.frame.bringToFront()
         p.frame.alpha = 1f
         p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
-            .setUpdateListener { uncover(p.frame) }.start()
+            .setUpdateListener { uncover(p.frame) }
+            // Hiding the bars rebuilds Vector's surface, black for a moment: under the page, unseen.
+            .withEndAction { if (page === p && !p.parked) immersive(act, true) }.start()
         p.wake()
-        immersive(act, true)
         back.isEnabled = true
         p.web.requestFocus()
     }
