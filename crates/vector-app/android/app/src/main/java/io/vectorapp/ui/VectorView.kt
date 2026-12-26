@@ -50,6 +50,8 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         holder.addCallback(this)
         isFocusable = true
         isFocusableInTouchMode = true
+        // This view is the whole window: Android's own highlight would veil all of it after a key press.
+        defaultFocusHighlightEnabled = false
         access?.addAccessibilityStateChangeListener { on -> if (!on) Bridge.nativeA11yOff() }
         addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> claimEdges() }
     }

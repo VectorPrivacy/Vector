@@ -85,7 +85,8 @@ adb logcat -d | grep -E "XDC-SMOKE|xdc launch|MiniApp|webxdc" | tail -40 || true
 adb shell input keyevent 4
 sleep 3
 adb exec-out screencap -p > "$out/miniapp-closed.png" || true
-adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 36 / 100))
+# "Sign in with Another Device" opens the next page.
+adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 45 / 100))
 sleep 3
 adb exec-out screencap -p > "$out/miniapp-closed-tap.png" || true
 adb logcat -d | grep -E "covered for" || echo "Vector never rested"
