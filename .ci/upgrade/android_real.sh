@@ -31,10 +31,10 @@ prepare() {
   adb shell "chown -R $uid:$uid $data && chcon -R $label $data"
 }
 
-for run in nopin pin; do
+for run in pin; do
   prepare $run
   launch; sleep 60; shot $run-1-v052
-  if [ $run = pin ]; then adb shell input text 123456; sleep 30; shot $run-2-v052-unlocked; fi
+  if [ $run = pin ]; then pin; sleep 60; shot $run-2-v052-unlocked; adb shell input tap 704 1548; sleep 5; adb shell input tap 600 800; sleep 10; shot $run-2b-v052-chat; adb shell input keyevent 4; sleep 3; fi
   stop; pull $run-before "$run v0.5.2"
   echo "INSTALLED[$run v0.5.2]"; installed
   echo "INSTALL[$run]: $(adb install -r -g new/Vector.apk 2>&1 | tail -1)"
@@ -42,8 +42,8 @@ for run in nopin pin; do
   adb logcat -c
   launch; sleep 40; shot $run-3-new
   if [ $run = pin ]; then pin; sleep 40; shot $run-4-new-unlocked; fi
-  tap $run-5-sheet 'not now'; sleep 3
-  tap $run-6-pick 'friend7'; sleep 5; shot $run-7-chat
+  adb shell input tap 696 1620; sleep 5; shot $run-5-list
+  adb shell input tap 600 800; sleep 10; shot $run-7-chat
   echo "RUNNING[$run new] pid=$(adb shell pidof $pkg | tr -d '\r')"
   stop; pull $run-after "$run new"
   launch; sleep 30
