@@ -51,9 +51,17 @@ struct Layer {
     gate: Weight,
     up: Weight,
     down: Weight,
-    k_cache: *mut g::ggml_tensor,
-    v_cache: *mut g::ggml_tensor,
 }
+
+/// One sequence's attention cache: K and V per layer, and the tokens they hold.
+struct Cache {
+    layers: Vec<(*mut g::ggml_tensor, *mut g::ggml_tensor)>,
+    len: usize,
+    held: Vec<u32>,
+}
+
+/// The context of each sequence decoded beside the first; a longer prompt waits for that one.
+pub const BATCH_CTX: usize = 512;
 
 /// Where the model runs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,7 +88,8 @@ pub struct Model {
     out_norm: *mut g::ggml_tensor,
     layers: Vec<Layer>,
     /// The tokens whose keys and values the cache holds, in order.
-    held: Vec<u32>,
+    /// The first is the whole context; [`Model::widen`] adds shorter ones for batches.
+    caches: Vec<Cache>,
     pub device: Device,
     pub weight_bytes: usize,
     /// The weights it reads in place from the file rather than a copy.
@@ -409,13 +418,8 @@ impl Model {
             };
             let tok_embd = weight("token_embd.weight")?;
             let out_norm = get("output_norm.weight")?;
-            // The cache: K and V per layer, rows of n_head_kv × head_dim, F16.
-            let kv_dim = hp.head_dim * hp.n_head_kv;
-            let kv_ctx = g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * (2 * hp.n_layer + 4), mem_buffer: null_mut(), no_alloc: true });
             let mut layers = Vec::with_capacity(hp.n_layer);
             for l in 0..hp.n_layer {
-                let k_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
-                let v_cache = g::ggml_new_tensor_2d(kv_ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, N_CTX as i64);
                 let p = |s: &str| get(&format!("blk.{l}.{s}.weight"));
                 let mut w = |s: &str| weight(&format!("blk.{l}.{s}.weight"));
                 layers.push(Layer {
@@ -430,16 +434,9 @@ impl Model {
                     gate: w("ffn_gate")?,
                     up: w("ffn_up")?,
                     down: w("ffn_down")?,
-                    k_cache,
-                    v_cache,
                 });
             }
-            let kv_buf = g::ggml_backend_alloc_ctx_tensors_from_buft(kv_ctx, plain);
-            if kv_buf.is_null() {
-                g::ggml_free(kv_ctx);
-                return Err("out of memory for the cache".into());
-            }
-            g::ggml_backend_buffer_clear(kv_buf, 0);
+            let (cache, kv_ctx, kv_buf) = new_cache(&hp, plain, N_CTX)?;
             held.bufs.push(kv_buf);
             held.ctxs.push(kv_ctx);
 
@@ -463,7 +460,7 @@ impl Model {
                 tok_embd,
                 out_norm,
                 layers,
-                held: Vec::new(),
+                caches: vec![cache],
                 device,
                 weight_bytes,
                 mapped: mapped.is_some(),
@@ -487,38 +484,82 @@ impl Model {
     }
 
     pub fn reset(&mut self) {
-        self.held.clear();
+        self.caches[0].held.clear();
     }
 
     pub fn n_past(&self) -> usize {
-        self.held.len()
+        self.caches[0].held.len()
+    }
+
+    /// How many sequences can be fed at once.
+    pub fn slots(&self) -> usize {
+        self.caches.len()
+    }
+
+    /// Room for `n` sequences, those after the first [`BATCH_CTX`] long. Kept until the model is
+    /// dropped.
+    pub fn widen(&mut self, n: usize) -> Result<(), String> {
+        while self.caches.len() < n {
+            // SAFETY: the context and buffer are released with the model's others.
+            unsafe {
+                let plain = g::ggml_backend_get_default_buffer_type(self.backend);
+                let (cache, ctx, buf) = new_cache(&self.hp, plain, BATCH_CTX)?;
+                self.ctxs.push(ctx);
+                self.bufs.push(buf);
+                self.caches.push(cache);
+            }
+        }
+        Ok(())
+    }
+
+    /// Tokens sequence `slot` can hold.
+    pub fn capacity(&self, slot: usize) -> usize {
+        self.caches[slot].len
     }
 
     /// Keeps the cache as far as it matches the start of `tokens` and returns how far that is.
     /// The last token is always fed again, for its logits.
     pub fn reuse(&mut self, tokens: &[u32]) -> usize {
+        self.reuse_in(0, tokens)
+    }
+
+    pub fn reuse_in(&mut self, slot: usize, tokens: &[u32]) -> usize {
         // A GPU rounds a shorter batch differently. On Apple's, with the 1.8B (2048 wide), that
         // rewords a rare line without changing its sense; check any other before adding it.
         let checked = match self.device {
             Device::Cpu { .. } => true,
             Device::Gpu => cfg!(all(target_os = "macos", target_arch = "aarch64")) && self.hp.n_embd == 2048,
         };
-        let same = if checked { self.held.iter().zip(tokens).take_while(|(a, b)| a == b).count() } else { 0 };
-        self.held.truncate(same.min(tokens.len().saturating_sub(1)));
-        self.held.len()
+        let held = &mut self.caches[slot].held;
+        let same = if checked { held.iter().zip(tokens).take_while(|(a, b)| a == b).count() } else { 0 };
+        held.truncate(same.min(tokens.len().saturating_sub(1)));
+        held.len()
     }
 
     /// Feeds `tokens` after what the cache holds and returns the next token's logits.
     pub fn eval(&mut self, tokens: &[u32], logits: &mut Vec<f32>) -> Result<(), String> {
-        let n = tokens.len();
-        let n_past = self.held.len();
-        if n == 0 || n_past + n > N_CTX {
-            return Err("message too long".into());
+        self.eval_batch(&[(0, tokens)], logits)
+    }
+
+    /// Feeds each sequence its tokens in one graph, so the weights are read once for all of them.
+    /// `logits` gets a vocabulary's worth per sequence, in the order given, which must name each
+    /// slot once.
+    pub fn eval_batch(&mut self, seqs: &[(usize, &[u32])], logits: &mut Vec<f32>) -> Result<(), String> {
+        /// Where one sequence sits in the batch and in its cache.
+        struct Seq {
+            slot: usize,
+            at: usize,
+            n: usize,
+            past: usize,
+            mask: *mut g::ggml_tensor,
         }
         let hp = self.hp;
-        let n_kv = n_past + n;
+        let n: usize = seqs.iter().map(|s| s.1.len()).sum();
+        if seqs.iter().any(|&(slot, t)| t.is_empty() || self.caches[slot].held.len() + t.len() > self.caches[slot].len) || n == 0 {
+            return Err("message too long".into());
+        }
         unsafe {
-            let graph_nodes = 64 * hp.n_layer + 64;
+            let graph_nodes = (64 + 16 * seqs.len()) * hp.n_layer + 64 + 8 * seqs.len();
             let ctx = g::ggml_init(g::ggml_init_params {
                 mem_size: g::ggml_tensor_overhead() * graph_nodes + g::ggml_graph_overhead_custom(graph_nodes, false),
                 mem_buffer: null_mut(),
@@ -530,45 +571,69 @@ impl Model {
             g::ggml_set_input(inp);
             let pos = g::ggml_new_tensor_1d(ctx, g::ggml_type_GGML_TYPE_I32, n as i64);
             g::ggml_set_input(pos);
-            let mask = g::ggml_new_tensor_2d(ctx, g::ggml_type_GGML_TYPE_F16, n_kv as i64, n as i64);
-            g::ggml_set_input(mask);
+            let mut at = 0;
+            let batch: Vec<Seq> = seqs
+                .iter()
+                .map(|&(slot, t)| {
+                    let past = self.caches[slot].held.len();
+                    let mask = g::ggml_new_tensor_2d(ctx, g::ggml_type_GGML_TYPE_F16, (past + t.len()) as i64, t.len() as i64);
+                    g::ggml_set_input(mask);
+                    let seq = Seq { slot, at, n: t.len(), past, mask };
+                    at += t.len();
+                    seq
+                })
+                .collect();
 
             let (hd, nh, nkv) = (hp.head_dim, hp.n_head, hp.n_head_kv);
             let kv_dim = hd * nkv;
             let scale = 1.0 / (hd as f32).sqrt();
             let f16 = g::ggml_type_GGML_TYPE_F16;
-            let ids: Vec<i32> = tokens.iter().map(|&t| t as i32).collect();
+            let ids: Vec<i32> = seqs.iter().flat_map(|s| s.1.iter().map(|&t| t as i32)).collect();
             let mut ops = Graph::new(ctx);
             let mut x = ops.rows(&self.tok_embd, inp, &ids);
-            for l in &self.layers {
-                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.attn_norm);
-                let q = g::ggml_reshape_3d(ctx, ops.mul(&l.wq, cur), hd, nh, n as i64);
-                let k = g::ggml_reshape_3d(ctx, ops.mul(&l.wk, cur), hd, nkv, n as i64);
-                let v = ops.mul(&l.wv, cur);
+            for (l, layer) in self.layers.iter().enumerate() {
+                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), layer.attn_norm);
+                let q = g::ggml_reshape_3d(ctx, ops.mul(&layer.wq, cur), hd, nh, n as i64);
+                let k = g::ggml_reshape_3d(ctx, ops.mul(&layer.wk, cur), hd, nkv, n as i64);
+                let v = ops.mul(&layer.wv, cur);
                 let rope = |t| g::ggml_rope_ext(ctx, t, pos, null_mut(), hd as i32, ROPE_NEOX, hp.n_ctx_train, hp.rope_base, 1.0, 0.0, 1.0, 32.0, 1.0);
-                let q = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(q), hp.eps), l.q_norm);
-                let k = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(k), hp.eps), l.k_norm);
+                let q = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(q), hp.eps), layer.q_norm);
+                let k = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, rope(k), hp.eps), layer.k_norm);
+                let k = g::ggml_reshape_2d(ctx, k, kv_dim, n as i64);
 
+                // Each sequence attends to its own cache.
                 let row = g::ggml_row_size(f16, kv_dim);
-                let k_dst = g::ggml_view_2d(ctx, l.k_cache, kv_dim, n as i64, row, row * n_past);
-                let v_dst = g::ggml_view_2d(ctx, l.v_cache, kv_dim, n as i64, row, row * n_past);
-                g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, g::ggml_reshape_2d(ctx, k, kv_dim, n as i64), k_dst));
-                g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, v, v_dst));
-
                 let head = g::ggml_row_size(f16, hd);
-                let kk = g::ggml_view_3d(ctx, l.k_cache, hd, n_kv as i64, nkv, row, head, 0);
-                let vv = g::ggml_view_3d(ctx, l.v_cache, hd, n_kv as i64, nkv, row, head, 0);
-                let qq = g::ggml_permute(ctx, q, 0, 2, 1, 3);
-                let att = g::ggml_flash_attn_ext(ctx, qq, kk, vv, mask, scale, 0.0, 0.0);
-                g::ggml_prec_set_acc(att, g::ggml_prec_GGML_PREC_F32);
-                let att = g::ggml_reshape_2d(ctx, att, hd * nh, n as i64);
-                x = g::ggml_add(ctx, ops.mul(&l.wo, att), x);
+                let mut att: *mut g::ggml_tensor = null_mut();
+                for s in &batch {
+                    let (k_cache, v_cache) = self.caches[s.slot].layers[l];
+                    let of = |t: *mut g::ggml_tensor| if seqs.len() == 1 { t } else { g::ggml_view_2d(ctx, t, kv_dim, s.n as i64, (*t).nb[1], (*t).nb[1] * s.at) };
+                    let k_dst = g::ggml_view_2d(ctx, k_cache, kv_dim, s.n as i64, row, row * s.past);
+                    let v_dst = g::ggml_view_2d(ctx, v_cache, kv_dim, s.n as i64, row, row * s.past);
+                    g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, of(k), k_dst));
+                    g::ggml_build_forward_expand(gf, g::ggml_cpy(ctx, of(v), v_dst));
 
-                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), l.ffn_norm);
-                let ff = g::ggml_swiglu_split(ctx, ops.mul(&l.gate, cur), ops.mul(&l.up, cur));
-                x = g::ggml_add(ctx, ops.mul(&l.down, ff), x);
+                    let n_kv = (s.past + s.n) as i64;
+                    let kk = g::ggml_view_3d(ctx, k_cache, hd, n_kv, nkv, row, head, 0);
+                    let vv = g::ggml_view_3d(ctx, v_cache, hd, n_kv, nkv, row, head, 0);
+                    let own = if seqs.len() == 1 { q } else { g::ggml_view_3d(ctx, q, hd, nh, s.n as i64, (*q).nb[1], (*q).nb[2], (*q).nb[2] * s.at) };
+                    let qq = g::ggml_permute(ctx, own, 0, 2, 1, 3);
+                    let a = g::ggml_flash_attn_ext(ctx, qq, kk, vv, s.mask, scale, 0.0, 0.0);
+                    g::ggml_prec_set_acc(a, g::ggml_prec_GGML_PREC_F32);
+                    let a = g::ggml_reshape_2d(ctx, a, hd * nh, s.n as i64);
+                    att = if att.is_null() { a } else { g::ggml_concat(ctx, att, a, 1) };
+                }
+                x = g::ggml_add(ctx, ops.mul(&layer.wo, att), x);
+
+                let cur = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, x, hp.eps), layer.ffn_norm);
+                let ff = g::ggml_swiglu_split(ctx, ops.mul(&layer.gate, cur), ops.mul(&layer.up, cur));
+                x = g::ggml_add(ctx, ops.mul(&layer.down, ff), x);
             }
-            let last = g::ggml_view_2d(ctx, x, hp.n_embd, 1, (*x).nb[1], (*x).nb[1] * (n - 1));
+            let mut last: *mut g::ggml_tensor = null_mut();
+            for s in &batch {
+                let one = g::ggml_view_2d(ctx, x, hp.n_embd, 1, (*x).nb[1], (*x).nb[1] * (s.at + s.n - 1));
+                last = if last.is_null() { one } else { g::ggml_concat(ctx, last, one, 1) };
+            }
             let last = g::ggml_mul(ctx, g::ggml_rms_norm(ctx, last, hp.eps), self.out_norm);
             let out = ops.mul(&self.tok_embd, last);
             g::ggml_set_output(out);
@@ -579,27 +644,50 @@ impl Model {
                 return Err("out of memory for the graph".into());
             }
             g::ggml_backend_tensor_set(inp, ids.as_ptr() as *const c_void, 0, n * 4);
-            let ps: Vec<i32> = (n_past..n_kv).map(|p| p as i32).collect();
+            let ps: Vec<i32> = batch.iter().flat_map(|s| (s.past..s.past + s.n).map(|p| p as i32)).collect();
             g::ggml_backend_tensor_set(pos, ps.as_ptr() as *const c_void, 0, n * 4);
-            let mut m = vec![0u16; n_kv * n];
-            for i in 0..n {
-                for j in (n_past + i + 1)..n_kv {
-                    m[i * n_kv + j] = F16_NEG_INF;
+            for s in &batch {
+                let n_kv = s.past + s.n;
+                let mut m = vec![0u16; n_kv * s.n];
+                for i in 0..s.n {
+                    for j in (s.past + i + 1)..n_kv {
+                        m[i * n_kv + j] = F16_NEG_INF;
+                    }
                 }
+                g::ggml_backend_tensor_set(s.mask, m.as_ptr() as *const c_void, 0, m.len() * 2);
             }
-            g::ggml_backend_tensor_set(mask, m.as_ptr() as *const c_void, 0, m.len() * 2);
 
             let st = g::ggml_backend_graph_compute(self.backend, gf);
             if st != g::ggml_status_GGML_STATUS_SUCCESS {
                 g::ggml_free(ctx);
                 return Err(format!("compute failed ({st})"));
             }
-            logits.resize(hp.n_vocab as usize, 0.0);
+            logits.resize(hp.n_vocab as usize * batch.len(), 0.0);
             g::ggml_backend_tensor_get(out, logits.as_mut_ptr() as *mut c_void, 0, logits.len() * 4);
             g::ggml_free(ctx);
         }
-        self.held.extend_from_slice(tokens);
+        for &(slot, tokens) in seqs {
+            self.caches[slot].held.extend_from_slice(tokens);
+        }
         Ok(())
+    }
+}
+
+/// A cache of `len` tokens with its context and buffer: K and V per layer, rows of
+/// n_head_kv × head_dim, F16.
+unsafe fn new_cache(hp: &HParams, buft: g::ggml_backend_buffer_type_t, len: usize) -> Result<(Cache, *mut g::ggml_context, g::ggml_backend_buffer_t), String> {
+    unsafe {
+        let kv_dim = hp.head_dim * hp.n_head_kv;
+        let ctx = g::ggml_init(g::ggml_init_params { mem_size: g::ggml_tensor_overhead() * (2 * hp.n_layer + 4), mem_buffer: null_mut(), no_alloc: true });
+        let new = || g::ggml_new_tensor_2d(ctx, g::ggml_type_GGML_TYPE_F16, kv_dim, len as i64);
+        let layers = (0..hp.n_layer).map(|_| (new(), new())).collect();
+        let buf = g::ggml_backend_alloc_ctx_tensors_from_buft(ctx, buft);
+        if buf.is_null() {
+            g::ggml_free(ctx);
+            return Err("out of memory for the cache".into());
+        }
+        g::ggml_backend_buffer_clear(buf, 0);
+        Ok((Cache { layers, len, held: Vec::new() }, ctx, buf))
     }
 }
 

@@ -171,3 +171,23 @@ fn reused_prompt_cache_changes_nothing() {
         assert_eq!((logits_differ, text_differs), (0, 0));
     }
 }
+
+/// Needs the model, as above.
+#[test]
+#[ignore]
+fn a_batch_says_what_each_would_alone() {
+    let Ok(path) = std::env::var("HY_MODEL") else { return };
+    let mut hy = Hy::load(Path::new(&path), Device::Cpu { threads: super::cpu_threads(false) }).unwrap();
+    let lines = ["Gute Nacht!", "Bis bald.", "Wo bist du gerade? Ich warte seit einer Stunde vor dem Kino.", "Schick mir mal den Link bitte", "lol das war so knapp", "hast du das neue update schon gesehen?", "nee keine zeit, arbeit ist grad stressig"];
+    let ask = |a: &mut dyn super::Ask, line: &str| a.ask(super::worded("de", "en", line, false).unwrap()).unwrap();
+    let alone: Vec<String> = lines.iter().map(|l| ask(&mut hy, l)).collect();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let together = std::sync::Mutex::new(vec![String::new(); lines.len()]);
+    let take = || Some(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)).filter(|&i| i < lines.len());
+    hy.batch(take, |i, asker| {
+        let out = ask(asker, lines[i]);
+        together.lock().unwrap()[i] = out;
+    })
+    .unwrap();
+    assert_eq!(together.into_inner().unwrap(), alone);
+}

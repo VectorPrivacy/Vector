@@ -2,6 +2,7 @@
 //! ggml whisper.cpp already links. Slower than the Firefox models and far larger, so it is
 //! offered only where a device proves fast enough, and only for directions it translates better.
 
+mod batch;
 mod bpe;
 mod langs;
 mod memory;
@@ -249,49 +250,33 @@ impl Hy {
         &self.model
     }
 
+    /// Whether a backlog is worth decoding together here: the processor's memory is what a step
+    /// waits on. The GPU path is unmeasured, and the 7B's caches too large.
+    pub fn batches(&self) -> bool {
+        matches!(self.model.device, Device::Cpu { .. }) && !self.model.is_7b()
+    }
+
     /// `text` from `from` into `to`, greedy, as Tencent's recommended decoding without sampling.
     pub fn translate(&mut self, from: &str, to: &str, text: &str) -> Result<(String, Timing), String> {
         let chinese = self.model.is_7b();
         self.run(worded(from, to, text, chinese).ok_or(UNSUPPORTED)?)
     }
 
-    /// [`Hy::translate`] asked in other words, for a line the 7B handed back; `None` with a model
-    /// that has no second wording.
-    fn translate_again(&mut self, from: &str, to: &str, text: &str) -> Option<Result<(String, Timing), String>> {
-        let p = self.model.is_7b().then(|| reworded(from, to, text)).flatten()?;
-        Some(self.run(p))
-    }
-
     fn run(&mut self, p: String) -> Result<(String, Timing), String> {
         let m = &mut self.model;
-        let ids = m.prompt_ids(&p);
-        let budget = (model::N_CTX - ids.len().min(model::N_CTX)).min(ids.len() * 3 + 32);
-        if budget < 8 {
-            return Err(TOO_LONG.into());
-        }
+        let mut sampler = Sampler::new(m.prompt_ids(&p), m.special_from, m.eos).ok_or(TOO_LONG)?;
         let t0 = Instant::now();
         // The instruction before the text repeats from message to message: keep its cache.
-        let kept = m.reuse(&ids);
-        m.eval(&ids[kept..], &mut self.logits)?;
+        let kept = m.reuse(&sampler.prompt);
+        m.eval(&sampler.prompt[kept..], &mut self.logits)?;
         let prefill = t0.elapsed();
-        let mut out: Vec<u32> = Vec::new();
         let t1 = Instant::now();
-        for _ in 0..budget {
-            let window = ids.iter().chain(out.iter()).rev().take(REPEAT_WINDOW);
-            for &t in window {
-                let l = &mut self.logits[t as usize];
-                *l = if *l > 0.0 { *l / REPEAT_PENALTY } else { *l * REPEAT_PENALTY };
-            }
-            let next = argmax(&self.logits);
-            if next == m.eos || next >= m.special_from {
-                break;
-            }
-            out.push(next);
+        while let Some(next) = sampler.next(&mut self.logits) {
             stopped()?;
             m.eval(&[next], &mut self.logits)?;
         }
-        let timing = Timing { prompt_tokens: ids.len(), out_tokens: out.len(), prefill_ms: prefill.as_secs_f64() * 1e3, decode_ms: t1.elapsed().as_secs_f64() * 1e3 };
-        Ok((m.bpe.decode(&out, m.special_from).trim().to_string(), timing))
+        let timing = Timing { prompt_tokens: sampler.prompt.len(), out_tokens: sampler.out.len(), prefill_ms: prefill.as_secs_f64() * 1e3, decode_ms: t1.elapsed().as_secs_f64() * 1e3 };
+        Ok((sampler.text(m), timing))
     }
 
     /// Decode speed in tokens a second, from a short fixed run: what the device gate measures.
@@ -309,6 +294,67 @@ impl Hy {
             next = argmax(&self.logits).min(m.special_from - 1);
         }
         Ok(STEPS as f32 / t.elapsed().as_secs_f32())
+    }
+}
+
+/// What a translation needs of the model: one prompt answered, however it is run.
+trait Ask {
+    /// The 7B takes its requests in other words.
+    fn seven_b(&self) -> bool;
+    fn ask(&mut self, prompt: String) -> Result<String, String>;
+}
+
+impl Ask for Hy {
+    fn seven_b(&self) -> bool {
+        self.model.is_7b()
+    }
+
+    fn ask(&mut self, prompt: String) -> Result<String, String> {
+        Ok(self.run(prompt)?.0)
+    }
+}
+
+/// One answer as it is decoded: greedy, with Tencent's repetition penalty, until the turn ends or
+/// its budget does.
+struct Sampler {
+    prompt: Vec<u32>,
+    out: Vec<u32>,
+    budget: usize,
+    special_from: u32,
+    eos: u32,
+}
+
+impl Sampler {
+    /// `None` where the prompt leaves no room to answer.
+    fn new(prompt: Vec<u32>, special_from: u32, eos: u32) -> Option<Sampler> {
+        let budget = (model::N_CTX - prompt.len().min(model::N_CTX)).min(prompt.len() * 3 + 32);
+        (budget >= 8).then_some(Sampler { prompt, out: Vec::new(), budget, special_from, eos })
+    }
+
+    /// Cache the whole exchange can take.
+    fn room(&self) -> usize {
+        self.prompt.len() + self.budget
+    }
+
+    /// The token to feed back, from the logits after the last one; `None` once the answer is done.
+    fn next(&mut self, logits: &mut [f32]) -> Option<u32> {
+        if self.out.len() == self.budget {
+            return None;
+        }
+        for &t in self.prompt.iter().chain(&self.out).rev().take(REPEAT_WINDOW) {
+            let l = &mut logits[t as usize];
+            *l = if *l > 0.0 { *l / REPEAT_PENALTY } else { *l * REPEAT_PENALTY };
+        }
+        let next = argmax(logits);
+        if next == self.eos || next >= self.special_from {
+            return None;
+        }
+        self.out.push(next);
+        Some(next)
+    }
+
+    fn text(&self, m: &Model) -> String {
+        m.bpe.decode(&self.out, self.special_from).trim().to_string()
     }
 }
 
