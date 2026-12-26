@@ -754,6 +754,12 @@ fn detect_auto<'a>(det: &Graph, img: &'a Rgb) -> (Scaled<'a>, Vec<Box>) {
         w: (img.w as f32 * f).round() as usize,
         h: (img.h as f32 * f).round() as usize,
     };
+    // From 960 up the detector would see the same size again, only blurrier: keep its boxes.
+    if img.w.max(img.h) >= 960 {
+        let (kx, ky) = (big.w as f32 / img.w as f32, big.h as f32 / img.h as f32);
+        let boxes = boxes.iter().map(|b| Box { pts: b.pts.map(|(x, y)| (x * kx, y * ky)) }).collect();
+        return (big, boxes);
+    }
     let boxes = detect(det, &big, DET_THRESH, BOX_THRESH, UNCLIP_RATIO);
     (big, boxes)
 }
