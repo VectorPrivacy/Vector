@@ -990,6 +990,10 @@ impl VectorApp {
                     .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
                     .unwrap_or_else(|| crate::commsettings::short_npub(npub))
             }));
+            let places = Rc::downgrade(&store);
+            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+            }));
             t
         });
         {
@@ -9205,6 +9209,8 @@ impl VectorApp {
             self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
+        let here = self.open.as_ref().and_then(|chat| self.store.borrow().community_of(chat).map(|c| c.community_id.clone()));
+        self.input.update(cx, |i, cx| i.set_here(here, cx));
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
         for input in std::iter::once(self.input.clone()).chain(self.status.clone()) {
             let customs = customs.clone();
