@@ -32,6 +32,8 @@ extern "C" {
     fn js_close(label: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = overlayClosed)]
     fn js_overlay_closed(label: &str);
+    #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = overlayParked)]
+    fn js_overlay_parked(label: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = toast)]
     fn js_toast(label: &str, title: &str, body: &str);
     #[wasm_bindgen(js_namespace = __vectorMiniApps, js_name = immersive)]
@@ -51,6 +53,8 @@ fn page() -> bool {
 pub enum Notice {
     /// The floating button was pressed over game `.0`, or the overlay over it closed.
     Overlay(String, bool),
+    /// Game `.0` is minimised (its play time, untracked here), or no longer is.
+    Parked(String, Option<u64>),
     Opened,
     Closed,
     /// `sendToChat`: stage `text` and `file` in chat `chat` (the one on screen when empty).
@@ -161,6 +165,11 @@ pub fn init(notices: impl Fn(Notice) + Send + Sync + 'static) {
         &api,
         "overlay",
         Closure::<dyn Fn(String, bool)>::new(|label: String, open: bool| notify(Notice::Overlay(label, open))).into_js_value(),
+    );
+    put(
+        &api,
+        "parked",
+        Closure::<dyn Fn(String, bool)>::new(|label: String, on: bool| notify(Notice::Parked(label, on.then_some(0)))).into_js_value(),
     );
     put(
         &api,
@@ -369,6 +378,13 @@ pub fn overlay_shown(_label: &str) {}
 pub fn overlay_closed(label: &str) {
     if page() {
         js_overlay_closed(label);
+    }
+}
+
+/// The overlay over `label` closed onto Vector: its window stays out of sight.
+pub fn overlay_parked(label: &str) {
+    if page() {
+        js_overlay_parked(label);
     }
 }
 
