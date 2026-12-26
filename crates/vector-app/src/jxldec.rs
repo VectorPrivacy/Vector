@@ -8,6 +8,7 @@ use jxl::api::{
     JxlParallelRunner, JxlParallelRunnerFun, JxlPixelFormat, ProfileLevel, TileSink,
 };
 use rayon::prelude::*;
+use std::sync::{Mutex, MutexGuard};
 
 const CODESTREAM: [u8; 2] = [0xff, 0x0a];
 const CONTAINER: [u8; 12] = [0x00, 0x00, 0x00, 0x0c, b'J', b'X', b'L', b' ', 0x0d, 0x0a, 0x87, 0x0a];
@@ -126,6 +127,26 @@ impl<B: AsRef<[u8]>> Picture<B> {
         }
     }
 
+    /// Every row of the first frame in order, a few at a time as they are finished, blue first:
+    /// `take` gets the number of the first and the rows, of four bytes a pixel for a picture with
+    /// transparency and three without. An error for a picture that isn't whole.
+    pub fn rows(mut self, take: impl FnMut(usize, &[u8]) + Send) -> ImageResult<()> {
+        let kind = if self.alpha { JxlColorType::Bgra } else { JxlColorType::Bgr };
+        self.asks_for(kind)?;
+        let (line, height) = (self.width as usize * kind.samples_per_pixel(), self.height as usize);
+        let strips = Strips::new(line, height, take);
+        let mut out = [JxlOutputBuffer::from_sink(&strips, height, line)];
+        let mut rest = &self.bytes.as_ref()[self.at..];
+        loop {
+            match self.decoder.process(&mut rest, Some(&mut out), Some(&mut Shared)).map_err(failed)? {
+                Event::FrameHeader => {}
+                Event::FrameComplete { .. } => break,
+                _ => return Err(failed(CUT_SHORT)),
+            }
+        }
+        if strips.whole() { Ok(()) } else { Err(failed(CUT_SHORT)) }
+    }
+
     /// Blue first, four bytes a pixel.
     pub fn bgra(self) -> ImageResult<image::RgbaImage> {
         let (w, h) = (self.width, self.height);
@@ -140,6 +161,106 @@ impl<B: AsRef<[u8]>> Picture<B> {
         let mut out = vec![0u8; w as usize * h as usize * 3];
         self.read(JxlColorType::Bgr, &mut out)?;
         image::RgbImage::from_raw(w, h, out).ok_or_else(|| failed(WRONG_SIZE))
+    }
+}
+
+/// Rows handed on together.
+const STRIP: usize = 32;
+
+struct Strip {
+    rows: Vec<u8>,
+    /// Bytes no tile has brought yet.
+    missing: usize,
+}
+
+struct Gathered<F> {
+    /// By number; None before its first tile and after it was handed on.
+    strips: Vec<Option<Strip>>,
+    next: usize,
+    /// Away while a thread hands strips on.
+    take: Option<F>,
+    /// Buffers to use again.
+    strips_spare: Vec<Vec<u8>>,
+    tiles_spare: Vec<Vec<u8>>,
+    /// A tile brought pixels that were there already.
+    twice: bool,
+}
+
+/// Gathers a picture's tiles, which finish in roughly their order, into strips handed on from top
+/// to bottom. Only strips with tiles still missing, and those after them, wait in memory.
+struct Strips<F> {
+    line: usize,
+    height: usize,
+    gathered: Mutex<Gathered<F>>,
+}
+
+impl<F: FnMut(usize, &[u8]) + Send> Strips<F> {
+    fn new(line: usize, height: usize, take: F) -> Self {
+        let strips = std::iter::repeat_with(|| None).take(height.div_ceil(STRIP)).collect();
+        let gathered = Gathered { strips, next: 0, take: Some(take), strips_spare: vec![], tiles_spare: vec![], twice: false };
+        Self { line, height, gathered: Mutex::new(gathered) }
+    }
+
+    fn gathered(&self) -> MutexGuard<'_, Gathered<F>> {
+        self.gathered.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn whole(&self) -> bool {
+        let g = self.gathered();
+        g.next == g.strips.len() && !g.twice
+    }
+
+    fn bytes_in(&self, strip: usize) -> usize {
+        STRIP.min(self.height - strip * STRIP) * self.line
+    }
+}
+
+impl<F> std::fmt::Debug for Strips<F> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Strips").finish_non_exhaustive() // i18n-exempt: diagnostic
+    }
+}
+
+impl<F: FnMut(usize, &[u8]) + Send> TileSink for Strips<F> {
+    fn tile(&self, bytes: usize) -> Vec<u8> {
+        let mut tile = self.gathered().tiles_spare.pop().unwrap_or_default();
+        tile.resize(bytes, 0);
+        tile
+    }
+
+    fn put(&self, (x, y): (usize, usize), (width, height): (usize, usize), tile: Vec<u8>) {
+        let mut g = self.gathered();
+        for (row, y) in tile.chunks_exact(width).zip(y..y + height) {
+            let (at, bytes) = (y / STRIP, self.bytes_in(y / STRIP));
+            if at < g.next {
+                g.twice = true;
+                continue;
+            }
+            if g.strips[at].is_none() {
+                let mut rows = g.strips_spare.pop().unwrap_or_default();
+                rows.resize(bytes, 0);
+                g.strips[at] = Some(Strip { rows, missing: bytes });
+            }
+            let Some(strip) = &mut g.strips[at] else { continue };
+            strip.rows[y % STRIP * self.line + x..][..width].copy_from_slice(row);
+            match strip.missing.checked_sub(width) {
+                Some(missing) => strip.missing = missing,
+                None => g.twice = true,
+            }
+        }
+        g.tiles_spare.push(tile);
+        // One thread hands on at a time, with the others free to go on rendering.
+        let Some(mut take) = g.take.take() else { return };
+        loop {
+            let next = g.next;
+            let Some(strip) = g.strips.get_mut(next).and_then(|s| s.take_if(|s| s.missing == 0)) else { break };
+            g.next += 1;
+            drop(g);
+            take(next * STRIP, &strip.rows);
+            g = self.gathered();
+            g.strips_spare.push(strip.rows);
+        }
+        g.take = Some(take);
     }
 }
 
@@ -211,6 +332,24 @@ mod tests {
         for ((a, b), c) in bgra.pixels().zip(bgr.pixels()).zip(rgb.pixels()) {
             assert_eq!([a[0], a[1], a[2], a[3]], [b[0], b[1], b[2], 255]);
             assert_eq!([c[2], c[1], c[0]], b.0);
+        }
+    }
+
+    #[test]
+    fn rows_come_in_order_and_hold_the_same_pixels() {
+        for file in [STRIPE, TURNED] {
+            let pic = Picture::open(file).unwrap();
+            let (line, alpha) = (pic.width as usize * if pic.alpha { 4 } else { 3 }, pic.alpha);
+            let mut all = vec![];
+            pic.rows(|y, rows| {
+                assert_eq!(y * line, all.len());
+                all.extend_from_slice(rows);
+            })
+            .unwrap();
+            let pic = Picture::open(file).unwrap();
+            let whole = if alpha { pic.bgra().unwrap().into_raw() } else { pic.bgr().unwrap().into_raw() };
+            assert!(all == whole);
+            assert!(Picture::open(&file[..file.len() - 9]).is_ok_and(|p| p.rows(|_, _| {}).is_err()), "cut short");
         }
     }
 

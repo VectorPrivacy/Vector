@@ -2497,17 +2497,47 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return Some((pic.bgra().ok()?, w, h));
     }
     let max = (max.0.max(1), max.1.max(1));
-    if let Some(img) = jxl_shrunk(pic, max) {
-        return Some((img, w, h));
-    }
-    // Not whole: what there is of it.
-    let pic = crate::jxldec::Picture::open(bytes).ok()?;
+    // Desktops only: on a slow phone the photos show later this way.
+    let pic = if cfg!(not(any(target_os = "android", target_arch = "wasm32"))) {
+        let shrunk = if cfg!(target_os = "macos") { jxl_tiled(pic, max) } else { jxl_shrunk(pic, max) };
+        if let Some(img) = shrunk {
+            return Some((img, w, h));
+        }
+        // Not whole: what there is of it.
+        crate::jxldec::Picture::open(bytes).ok()?
+    } else {
+        pic
+    };
     let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
     Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
 }
 
 /// The picture resized as [`gpui::resample_within`] would, while it is decoded.
 fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
+    fn feed<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
+        let mut rows = gpui::Rows::<C>::new(pic.width, pic.height, tw, th, FilterType::CatmullRom)?;
+        let source = pic.width as usize * C;
+        let line = tw as usize * 4;
+        let mut out = vec![0u8; line * th as usize];
+        pic.rows(|first, some| {
+            for (y, row) in (first..).zip(some.chunks_exact(source)) {
+                rows.push(y, row, |r, made| {
+                    for (p, o) in made.chunks_exact(C).zip(out[r * line..][..line].chunks_exact_mut(4)) {
+                        o[..3].copy_from_slice(&p[..3]);
+                        o[3] = if C == 4 { p[3] } else { 255 };
+                    }
+                });
+            }
+        })
+        .ok()?;
+        image::RgbaImage::from_raw(tw, th, out)
+    }
+    let to = fit_within((pic.width, pic.height), max);
+    if pic.alpha { feed::<4>(pic, to) } else { feed::<3>(pic, to) }
+}
+
+/// The picture resized as [`gpui::resample_within`] would, each tile on the thread that decoded it.
+fn jxl_tiled(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
     fn shrink<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
         let mut out = vec![0u8; tw as usize * th as usize * 4];
         let tiles = gpui::Tiles::new((pic.width, pic.height), (tw, th), FilterType::CatmullRom, &mut out)?;
@@ -4426,11 +4456,12 @@ mod jxl_tests {
     fn a_picture_shrunk_as_it_decodes_is_the_one_shrunk_after() {
         for file in [&include_bytes!("testdata/stripe.jxl")[..], include_bytes!("testdata/turned.jxl")] {
             let open = || crate::jxldec::Picture::open(file).unwrap();
-            assert!(crate::jxldec::Picture::open(&file[..file.len() - 9]).is_ok_and(|p| jxl_shrunk(p, (20, 20)).is_none()), "cut short");
+            assert!(crate::jxldec::Picture::open(&file[..file.len() - 9]).is_ok_and(|p| jxl_tiled(p, (20, 20)).is_none()), "cut short");
             for max in [(31, 31), (20, 20), (7, 30), (1, 1)] {
                 let whole = if open().alpha { DynamicImage::ImageRgba8(open().bgra().unwrap()) } else { DynamicImage::ImageRgb8(open().bgr().unwrap()) };
                 let after = gpui::resample_within(&whole, max.0, max.1, FilterType::CatmullRom).into_rgba8();
                 assert!(jxl_shrunk(open(), max).unwrap() == after);
+                assert!(jxl_tiled(open(), max).unwrap() == after);
             }
         }
     }
