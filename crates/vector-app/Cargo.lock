@@ -13788,7 +13788,7 @@ version = "0.1.0"
 
 [[package]]
 name = "vector-app"
-version = "0.6.0-12"
+version = "0.6.0-13"
 dependencies = [
  "anyhow",
  "arboard",
