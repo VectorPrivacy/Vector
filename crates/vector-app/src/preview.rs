@@ -291,7 +291,7 @@ pub fn atoms(content: &str, max: usize, look: &Look) -> Vec<Atom> {
                     size: l.size * 1.15,
                     drop: l.size * 0.2, tip: None,
                     alt: g.to_string().into(),
-                    emoji: false,
+                    emoji: false, veil: None,
                 });
                 start = i + g.len();
             }
@@ -359,7 +359,7 @@ pub fn with_customs(atoms: Vec<Atom>, custom: &dyn Fn(&str, f32) -> Option<crate
         let mut last = 0;
         for (a, b) in spans {
             let image = match custom(&text[a + 1..b - 1], size) {
-                Some(crate::media::Custom::Ready(image)) => Atom::Image { src: image.into(), size, drop, tip: None, alt: text[a..b].to_string().into(), emoji: false },
+                Some(crate::media::Custom::Ready(image)) => Atom::Image { src: image.into(), size, drop, tip: None, alt: text[a..b].to_string().into(), emoji: false, veil: None },
                 _ => continue,
             };
             if a > last {

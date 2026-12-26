@@ -144,7 +144,7 @@ pub(crate) fn place(
     index: &Index,
 ) -> Option<Placed> {
     let s = &scene.polychrome_sprites[ix];
-    if s.grayscale != crate::PaddedBool32::from(false)
+    if s.grayscale.is_set() || s.grayscale.projection() != 0
         || s.opacity <= 0.
         || frame_size.width.0 <= 0
         || frame_size.height.0 <= 0
@@ -312,7 +312,7 @@ pub(crate) fn place_below(
     let s = &scene.polychrome_sprites[ix];
     let visible = s.bounds.intersect(&s.content_mask.bounds);
     let whole = |v: ScaledPixels| ((v.0 / unit) - (v.0 / unit).round()).abs() < 0.01;
-    if s.grayscale != crate::PaddedBool32::from(false)
+    if s.grayscale.is_set() || s.grayscale.projection() != 0
         || s.opacity <= 0.
         || frame_size.width.0 <= 0
         || frame_size.height.0 <= 0

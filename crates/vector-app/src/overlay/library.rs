@@ -26,7 +26,7 @@ pub struct Capture {
     pub when: gpui::SharedString,
 }
 
-fn ext_of(path: &Path) -> String {
+pub(super) fn ext_of(path: &Path) -> String {
     path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
 }
 

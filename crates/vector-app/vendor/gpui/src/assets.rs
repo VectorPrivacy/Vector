@@ -338,6 +338,8 @@ pub struct RenderImage {
     data: SmallVec<[ImageFrame; 1]>,
     /// Only the first frame of an animation was decoded; the source holds more.
     pub(crate) partial: bool,
+    /// Kept once asked for: telling reads every pixel.
+    opaque: std::sync::OnceLock<bool>,
 }
 
 impl PartialEq for RenderImage {
@@ -363,6 +365,7 @@ impl RenderImage {
             scale_factor: 1.0,
             data,
             partial: false,
+            opaque: std::sync::OnceLock::new(),
         }
     }
 
@@ -490,7 +493,7 @@ impl RenderImage {
 
     /// Whether every pixel of every frame is opaque.
     pub fn is_opaque(&self) -> bool {
-        self.data.iter().all(ImageFrame::is_opaque)
+        *self.opaque.get_or_init(|| self.data.iter().all(ImageFrame::is_opaque))
     }
 
     /// Get the size of this image, in pixels.

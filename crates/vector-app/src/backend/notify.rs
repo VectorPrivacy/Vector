@@ -70,6 +70,7 @@ pub fn install() {
             let _ = token;
         },
         sound: ring,
+        picture: shade_picture,
     });
     #[cfg(not(target_os = "linux"))]
     init();
@@ -123,6 +124,15 @@ async fn reply(chat_id: String, text: String) -> Result<String, String> {
 /// Do Not Disturb holds every sound and banner back; what arrived still counts as unread.
 fn dnd() -> bool {
     vector_core::presence::my_status() == vector_core::presence::Manual::Dnd
+}
+
+/// [`vector_media::notify_host::Host::picture`].
+fn shade_picture(bytes: &[u8]) -> Option<Vec<u8>> {
+    let (image, _, _) = crate::media::decode_as(bytes, crate::formats::sniff(bytes)?, (256, 256), true)?;
+    let mut pixels = image.as_bytes(0)?.into_owned();
+    pixels.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2));
+    let size = image.size(0);
+    crate::shared::image::encode_png(&pixels, size.width.0 as u32, size.height.0 as u32).ok()
 }
 
 fn ring() {
@@ -194,7 +204,7 @@ fn show_as(mut data: NotificationData, direct: bool) {
         let npub = data.sender_npub.clone().or_else(|| data.chat_id.clone().filter(|_| direct && data.group_name.is_none())).filter(|_| shows_sender(privacy));
         super::emit(
             "overlay_toast",
-            json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "msg": data.message_id, "npub": npub, "direct": direct }),
+            json!({ "title": data.title, "body": data.body, "chat": data.chat_id, "msg": data.message_id, "npub": npub, "direct": direct, "avatar": data.avatar_path }),
         );
         if !dnd() || direct {
             ring();

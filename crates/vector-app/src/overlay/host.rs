@@ -23,6 +23,12 @@ pub fn start(cx: &mut App) {
     .detach();
 }
 
+/// Lets go of the app `start` was given, on its own thread.
+#[cfg(test)]
+pub fn stop() {
+    CHANGED.lock().unwrap_or_else(|e| e.into_inner()).take();
+}
+
 /// A game opened, closed or moved seats: from any thread.
 pub fn changed() {
     if let Some(tx) = CHANGED.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
@@ -47,7 +53,7 @@ pub fn sync(cx: &mut App) {
     };
     #[cfg(any(target_os = "android", target_family = "wasm"))]
     {
-        let open = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).has_phone_overlay());
+        let open = super::app().and_then(|a| a.upgrade()).is_some_and(|a| a.read(cx).covers_game());
         crate::miniapp::set_phone_up(!crate::miniapp::presence::overlays().is_empty() && !open);
     }
     crate::backend::notify::set_game_overlay(live || programs);

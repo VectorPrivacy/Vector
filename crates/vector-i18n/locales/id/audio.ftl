@@ -45,6 +45,7 @@ transcript-language = Bahasa terdeteksi:
 transcript-none = Transkripsi tidak tersedia
 video-sound-stopped = Suaranya berhenti dimuat
 viewer-scroll-zoom = Gulir untuk memperbesar
+viewer-pinch-zoom = Cubit untuk memperbesar
 captions-toggle = Subtitel
 captions-settings = Pengaturan subtitel
 captions-translate = Terjemahkan

@@ -78,8 +78,6 @@ android-miniapp-exit = Sulge minirakendus
 
 android-miniapp-overlay = Ava ülekate
 
-android-miniapp-reply = Vastamiseks puuduta
-
 android-miniapp-resume = Tagasi minirakendusse
 
 android-miniapp-crashed = Minirakendus lakkas ootamatult töötamast

@@ -38,6 +38,7 @@ transcript-language = 検出された言語：
 transcript-none = 文字起こしはありません
 video-sound-stopped = 音声の読み込みが途中で止まりました
 viewer-scroll-zoom = スクロールで拡大・縮小
+viewer-pinch-zoom = ピンチで拡大・縮小
 captions-toggle = 字幕
 captions-settings = 字幕の設定
 captions-translate = 翻訳

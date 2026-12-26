@@ -476,7 +476,16 @@ pub struct Saved {
 
 impl Saved {
     pub fn load() -> Self {
-        crate::backend::device::get(STORE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        let mut saved: Self = crate::backend::device::get(STORE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+        saved.drop_chatless_pins();
+        saved
+    }
+
+    /// Forgets a pinned id that names a game seat rather than a chat.
+    fn drop_chatless_pins(&mut self) {
+        for l in self.games.values_mut().chain([&mut self.default]) {
+            l.chat = l.chat.take().filter(|c| crate::miniapp::presence::chat_of(c).is_some());
+        }
     }
 
     pub fn save(&self) {
@@ -831,6 +840,16 @@ mod switch_tests {
         s.off = false;
         assert!(s.covers(&["steam:2"]));
         assert!(!s.covers(&["steam:1"]));
+    }
+
+    #[test]
+    fn a_pinned_guest_seat_is_forgotten() {
+        let mut s = Saved::default();
+        s.default.chat = Some(vector_core::xdc_state::invite::guest_chat("TOPIC"));
+        s.games.insert("game".into(), super::Layout { chat: Some("npub1abc".into()), ..Default::default() });
+        s.drop_chatless_pins();
+        assert_eq!(s.default.chat, None);
+        assert_eq!(s.games["game"].chat.as_deref(), Some("npub1abc"));
     }
 
     #[test]

@@ -8,7 +8,7 @@ use gpui::Focusable;
 use gpui::{AnyElement, App, ClickEvent, Context, FontWeight, Hsla, MouseButton, SharedString, Window, div, px, svg};
 
 use super::layout::{self, Widget};
-use super::{Act, OnAct, Overlay, ReplayAct, Tab, Tier, ease, glass, keycap, phase};
+use super::{Act, OnAct, Overlay, PHONE_GROUND, ReplayAct, Tab, Tier, ease, glass, keycap, phase};
 use crate::t;
 use crate::theme::*;
 
@@ -108,6 +108,31 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
 /// The hub panel's width, in the tiers wide enough for it.
 const PANEL_W: f32 = 880.;
 
+/// The phone rail's sizes, tightened on a short screen so nothing on it is squeezed.
+struct PhoneRail {
+    me: f32,
+    item: f32,
+    quit: f32,
+    gap: f32,
+}
+
+impl PhoneRail {
+    fn fit(h: f32, tabs: usize, quits: bool) -> Self {
+        let roomy = Self { me: 48., item: 48., quit: 52., gap: 8. };
+        if roomy.height(tabs, quits) <= h - 20. {
+            return roomy;
+        }
+        Self { me: 40., item: 40., quit: 40., gap: 4. }
+    }
+
+    /// Ring, tabs and Quit with the gaps around them, inside the rail's border.
+    fn height(&self, tabs: usize, quits: bool) -> f32 {
+        // Quit sits after a spacer, which takes a gap of its own.
+        let quit = if quits { self.quit + 2. * self.gap } else { 0. };
+        self.me + 12. + tabs as f32 * (self.item + self.gap) + quit + 2. * self.gap + 2.
+    }
+}
+
 impl Overlay {
     pub(super) fn hub(&mut self, tier: Tier, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(app) = super::app().and_then(|a| a.upgrade()) else { return div().into_any_element() };
@@ -125,21 +150,24 @@ impl Overlay {
             .id("overlay-veil")
             .absolute()
             .inset_0()
-            .bg(ca(0, 0, 0, self.backdrop().veil() * veil_a))
+            .bg(veil_color(self.backdrop().veil() * veil_a))
             .on_mouse_down(MouseButton::Left, {
                 let on = on.clone();
                 move |_, w, cx| on(Act::Close, w, cx)
             });
 
-        let quits = self.host.as_ref().is_some_and(|h| h.quits());
-        let (me_el, ring, manual, my_name) = app.read(cx).overlay_me(match tier {
+        let quits = self.phone();
+        let rail = PhoneRail::fit(h, self.tabs_shown(), quits);
+        let me_size = match tier {
             Tier::Full => 92.,
             Tier::Compact => 64.,
-            Tier::Mini | Tier::Phone => 48.,
-        });
+            Tier::Mini => 48.,
+            Tier::Phone => rail.me,
+        };
+        let (me_el, ring, manual, my_name) = app.read(cx).overlay_me(me_size);
         let avatar_v = ease(phase(e, 0., 0.5), 0.2, 1.5, 0.3, 1.);
-        let me = self.me(me_el, ring, tier, avatar_v, on);
-        let tabs = self.tabs(tier, e, on, window, cx);
+        let me = self.me(me_el, ring, tier, me_size, avatar_v, on);
+        let tabs = self.tabs(tier, rail.item, e, on, window, cx);
 
         let panel_v = ease(phase(e, 0.09, 0.42), 0.2, 1., 0.3, 1.);
         let body = self.body(tier, on, window, cx);
@@ -184,16 +212,18 @@ impl Overlay {
                 .flex()
                 .flex_col()
                 .items_center()
-                .gap(px(8.))
-                .py(px(10.))
+                .gap(px(rail.gap))
+                .py(px(rail.gap))
                 .child(me)
                 .children(tabs.into_iter().map(|(el, _)| el))
                 .when(quits, |d| {
                     d.child(div().flex_1()).child(
                         div()
                             .id("overlay-quit")
+                            .debug_selector(|| "overlay-quit".into())
                             .w(px(52.))
-                            .h(px(52.))
+                            .h(px(rail.quit))
+                            .flex_shrink_0()
                             .flex()
                             .flex_col()
                             .items_center()
@@ -213,21 +243,22 @@ impl Overlay {
         };
 
         let (top, pw, ph, left) = self.panel_box(tier, w, h);
-        let panel = gpui::zoom(
-            glass(div(), if tier == Tier::Full { 28. } else { 20. })
-                .id("overlay-panel")
-                .occlude()
-                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                .size_full()
-                .flex()
-                .flex_col()
-                .overflow_hidden()
-                .child(body),
-        )
-        .origin(0.5, 0.)
-        .shift(0., -18. * (1. - panel_v))
-        .scale(0.97 + 0.03 * panel_v)
-        .opacity(phase(e, 0.09, 0.2));
+        let panel = glass(div(), if tier == Tier::Full { 28. } else { 20. })
+            .id("overlay-panel")
+            .occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .size_full()
+            .flex()
+            .flex_col()
+            .overflow_hidden()
+            .child(body);
+        // Zoomed only while it arrives: rows under a zoom can't replay their last drawing.
+        let shown = phase(e, 0.09, 0.2);
+        let panel = if panel_v < 1. || shown < 1. {
+            gpui::zoom(panel).origin(0.5, 0.).shift(0., -18. * (1. - panel_v)).scale(0.97 + 0.03 * panel_v).opacity(shown).into_any_element()
+        } else {
+            panel.into_any_element()
+        };
         let panel = div().absolute().top(px(top)).left(px(left)).w(px(pw)).h(px(ph.max(120.))).child(panel);
 
         let status = pop(&mut self.status_seen, self.status_open, window).map(|(k, open)| {
@@ -244,24 +275,23 @@ impl Overlay {
         let flash = self.flash(window);
         let notice = self.notice(tier, on, window, cx);
 
-        gpui::zoom(
-            div()
-                .id("overlay-hub")
-                .absolute()
-                .inset_0()
-                .child(veil)
-                .child(panel)
-                .child(nav)
-                .children(footer)
-                .children(notice)
-                .children(status)
-                .children(lock)
-                .children(self.staged_editor())
-                .children(flash),
-        )
-        .scale(if self.closing().is_some() { 0.985 + 0.015 * fade } else { 1. })
-        .opacity(fade)
-        .into_any_element()
+        let hub = div()
+            .id("overlay-hub")
+            .absolute()
+            .inset_0()
+            .child(veil)
+            .child(panel)
+            .child(nav)
+            .children(footer)
+            .children(notice)
+            .children(status)
+            .children(lock)
+            .children(self.staged_editor())
+            .children(flash);
+        match self.closing() {
+            Some(_) => gpui::zoom(hub).scale(0.985 + 0.015 * fade).opacity(fade).into_any_element(),
+            None => hub.into_any_element(),
+        }
     }
 
     /// The hub panel's top, width, height and left edge in a `w` by `h` game.
@@ -277,7 +307,7 @@ impl Overlay {
             }
             // The foot's hints and Edit layout sit under the panel, never over it.
             Tier::Mini => {
-                let foot = if self.host.as_ref().is_some_and(|h| h.quits()) { 72. } else { 52. };
+                let foot = if self.phone() { 72. } else { 52. };
                 (128., w - 16., (h - 128. - foot).max(160.), 8.)
             }
             Tier::Phone => (10., w - 98., h - 20., 88.),
@@ -386,12 +416,7 @@ impl Overlay {
     }
 
     /// Your avatar, ringed in your status: the quick status editor's door.
-    fn me(&self, avatar: AnyElement, ring: Hsla, tier: Tier, v: f32, on: &OnAct) -> AnyElement {
-        let size = match tier {
-            Tier::Full => 92.,
-            Tier::Compact => 64.,
-            Tier::Mini | Tier::Phone => 48.,
-        };
+    fn me(&self, avatar: AnyElement, ring: Hsla, tier: Tier, size: f32, v: f32, on: &OnAct) -> AnyElement {
         let band = if tier == Tier::Full { 6. } else { 4. };
         let gap = if tier == Tier::Full { 3. } else { 2. };
         let outer = size + 2. * (band + gap);
@@ -399,6 +424,8 @@ impl Overlay {
         let ring_el = div()
             .id("overlay-me")
             .size(px(outer))
+            .flex_shrink_0()
+            .debug_selector(|| "overlay-me".into())
             .rounded_full()
             .bg(ring)
             .flex()
@@ -420,15 +447,19 @@ impl Overlay {
         gpui::zoom(ring_el).scale(0.3 + 0.7 * v).opacity(v.min(1.)).into_any_element()
     }
 
+    fn tabs_shown(&self) -> usize {
+        if self.game.multiplayer || (self.game.steam.is_some() && crate::steam::sid().is_some()) { 4 } else { 3 }
+    }
+
     /// The tabs: tiles in Full, icon tiles in Compact, a strip in Mini, a rail on a phone.
-    fn tabs(&mut self, tier: Tier, e: f32, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
+    fn tabs(&mut self, tier: Tier, rail_item: f32, e: f32, on: &OnAct, window: &mut Window, cx: &mut Context<Self>) -> Vec<(AnyElement, Tab)> {
         let app = super::app().and_then(|a| a.upgrade());
         let (unread, in_call) = app.map_or((false, false), |a| {
             let a = a.read(cx);
             (a.overlay_unread(), a.overlay_roster().is_some())
         });
         let mut tabs = vec![Tab::Voice, Tab::Chats];
-        if self.game.multiplayer || (self.game.steam.is_some() && crate::steam::sid().is_some()) {
+        if self.tabs_shown() == 4 {
             tabs.push(Tab::Invite);
         }
         tabs.push(Tab::Capture);
@@ -447,11 +478,14 @@ impl Overlay {
             _ => None,
         };
         let grow = ease(phase(e, 0.24, 0.34), 0.3, 1.45, 0.5, 1.);
-        if switched.is_some() || (grow < 1. && self.closing().is_none()) {
+        // The small strips have no line to grow: their fill answers the tap on its own frame.
+        let instant = matches!(tier, Tier::Mini | Tier::Phone);
+        if !instant && (switched.is_some() || (grow < 1. && self.closing().is_none())) {
             window.request_animation_frame();
         }
         let level_of = |tab: Tab| -> f32 {
             match switched {
+                _ if instant => (tab == self.tab) as u8 as f32,
                 Some((from, s)) if from == tab => 1. - ease(phase(s, 0., 0.18), 0.4, 0., 1., 1.),
                 Some((_, s)) if tab == self.tab => ease(phase(s, 0.08, 0.34), 0.3, 1.45, 0.5, 1.) * grow,
                 _ if tab == self.tab => grow,
@@ -524,19 +558,20 @@ impl Overlay {
                         .when(lit && !sel, |d| d.child(div().absolute().top(px(8.)).right(px(8.)).size(px(7.)).rounded_full().bg(c(ACCENT))))
                         .into_any_element(),
                     Tier::Mini | Tier::Phone => {
-                        let (bw, bh) = if tier == Tier::Phone { (48., 48.) } else { (46., 36.) };
+                        let (bw, bh) = if tier == Tier::Phone { (48., rail_item) } else { (46., 36.) };
                         div()
                             .id(SharedString::from(format!("overlay-tab-{i}")))
                             .relative()
                             .w(px(bw))
                             .h(px(bh))
+                            .flex_shrink_0()
                             .rounded(px(11.))
                             .flex()
                             .items_center()
                             .justify_center()
                             .cursor_pointer()
                             .when(lit_k > 0., |d| d.bg(white_a(0.12 * lit_k)))
-                            .when(!sel, |d| d.hover(|d| d.bg(white_a(0.06))))
+                            .when(!sel, |d| d.hover(|d| d.bg(white_a(0.06))).active(|d| d.bg(white_a(0.12))))
                             .occlude()
                             .on_click(click(on, Act::Tab(tab)))
                             .aria_label(tab.label())
@@ -611,7 +646,7 @@ impl Overlay {
     /// Pin: keeps a panel over the game once the overlay closes. Full Premium; the lock explains.
     fn pin_button(&self, w: Widget, on: &OnAct) -> AnyElement {
         // A phone's overlay closes onto the game alone: nothing stays over it to pin.
-        if self.host.as_ref().is_some_and(|h| h.quits()) {
+        if self.phone() {
             return div().into_any_element();
         }
         let premium = layout::premium();
@@ -868,30 +903,38 @@ impl Overlay {
             }
             (id, k)
         });
-        let width = f32::from(self.chat_list.viewport_bounds().size.width).max(260.);
+        let row_width = f32::from(self.chat_list.viewport_bounds().size.width);
+        let width = row_width.max(260.);
         let scale = crate::scale::chat() as f32 / 100.;
         let rows = gpui::list(self.chat_list.clone(), {
             let app = app.clone();
             let chat = chat.clone();
+            let (rows_media, live) = app.read(cx).overlay_media();
             move |ix, _, cx| {
-                let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
-                app.read(cx)
-                    .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width)
-                    .unwrap_or_else(|| div().into_any_element())
+                let Some((id, media)) = app.read(cx).overlay_row_ident(&chat, ix) else { return div().into_any_element() };
+                // A scroll moves a row's last drawing; it is built again when what it shows changes.
+                let lit = hovered.as_deref() == Some(id.as_str()) || replying.as_deref() == Some(id.as_str());
+                let opening = quick.as_ref().filter(|(q, _)| *q == id).map_or(0, |(_, k)| 1 + (k * 1000.) as u64);
+                let landed = jumped.as_ref().filter(|(j, _)| *j == id).map_or(0, |(_, t)| 1 + (t * 1000.) as u64);
+                let key = media ^ (lit as u64) ^ (opening << 1) ^ (landed << 13) ^ (((hovered.as_deref() == Some(id.as_str())) as u64) << 25);
+                let (app, chat, row_on, hovered, replying, quick, jumped) = (app.clone(), chat.clone(), row_on.clone(), hovered.clone(), replying.clone(), quick.clone(), jumped.clone());
+                let (media, me) = (rows_media.clone(), me.clone());
+                let row = move |_: &mut Window, cx: &mut App| {
+                    let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
+                    let row = app
+                        .read(cx)
+                        .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width)
+                        .unwrap_or_else(|| div().into_any_element());
+                    // The main window may not draw while the game covers it: what these rows ask for starts here.
+                    crate::media::pump(&media, me.clone(), live, cx);
+                    crate::ui::VectorApp::start_row_work(&media, &app.downgrade(), live, cx);
+                    row
+                };
+                gpui::keyed_measured(SharedString::from(id), key, px(row_width), row).into_any_element()
             }
         })
         .flex_1()
         .min_h_0();
-        let (media, live) = app.read(cx).overlay_media();
-        crate::media::pump(&media, me, live, cx);
-        // The main window may not draw while the game covers it: its rows' downloads start here.
-        let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
-        if !autos.is_empty() {
-            let app = app.downgrade();
-            cx.defer(move |cx| {
-                app.update(cx, |a, cx| a.start_downloads(autos, cx)).ok();
-            });
-        }
         div()
             .relative()
             .flex_1()
@@ -1192,8 +1235,10 @@ impl Overlay {
         }
         // Frosted and nearly opaque: the open conversation sits right behind it.
         glass(div(), 16.)
-            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(26, 26, 30, 0.9), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.95), 1.)))
-            .backdrop_blur(px(18.))
+            .map(|d| match super::alone() {
+                true => d,
+                false => d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(26, 26, 30, 0.9), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.95), 1.))).backdrop_blur(px(18.)),
+            })
             .id("overlay-picker")
             .occlude()
             .absolute()
@@ -1370,7 +1415,7 @@ impl Overlay {
         // Less the panel's border: a pixel over and the last column of tiles wraps.
         let inner = self.rest_width(tier, f32::from(self.area.width), f32::from(self.area.height)) - 2. - 2. * pad;
         let narrow = inner < 420.;
-        let phone = self.host.as_ref().is_some_and(|h| h.quits());
+        let phone = self.phone();
         let (clips, shots) = super::library::folders();
         let where_ = t::overlay_clips_where(clips, shots);
         let replay = super::saved().borrow().replay.clone();
@@ -1501,6 +1546,8 @@ impl Overlay {
         let tile_w = ((inner - 10. * (cols - 1.)) / cols).floor().max(60.);
         let tile_h = (tile_w * 88. / 156.).round();
         let mut moving = false;
+        // A finger has no hover: a phone's tiles always show their buttons.
+        let phone = self.phone();
         let corner = |id: SharedString, glyph: &'static str, tip: SharedString, act: Act, danger: bool| {
             let on = on.clone();
             div()
@@ -1548,6 +1595,7 @@ impl Overlay {
                 _ => div().absolute().inset_0().flex().items_center().justify_center().child(icon(if item.video { "icons/video.svg" } else { "icons/image.svg" }, 22., white_a(0.3))).into_any_element(),
             };
             let path = item.path.clone();
+            let trash = || corner(SharedString::from(format!("ov-cap-trash-{i}")), "icons/trash.svg", t::msg_delete(), Act::Trash(Some(path.clone())), true);
             // Deleted: the tile fades and folds away, closing the gap it leaves.
             let gone = self.cap_leaving.iter().find(|l| l.0 == path).map_or(0., |l| ease(phase(l.1.elapsed().as_secs_f32(), 0., 0.22), 0.4, 0., 0.2, 1.));
             let asking = self.cap_confirm.as_ref().filter(|c| c.0 == path).map(|c| ease(phase(c.1.elapsed().as_secs_f32(), 0., 0.18), 0.2, 1., 0.3, 1.));
@@ -1622,21 +1670,22 @@ impl Overlay {
                             .right(px(6.))
                             .flex()
                             .gap(px(5.))
-                            .opacity(0.)
+                            .opacity(if phone { 1. } else { 0. })
                             .group_hover(group.clone(), |d| d.opacity(1.))
                             .when(item.video && crate::clipedit::AVAILABLE, |d| d.child(corner(SharedString::from(format!("ov-cap-trim-{i}")), "ui/scissors.svg", t::trim_action(), Act::Trim(path.clone()), false)))
                             .child(corner(SharedString::from(format!("ov-cap-share-{i}")), "icons/share.svg", t::msg_share(), Act::Share(Some(path.clone())), false))
-                            .child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)),
+                            .when(!phone, |d| d.child(corner(SharedString::from(format!("ov-cap-reveal-{i}")), "icons/folder.svg", t::model3d_show_in_folder(), Act::Reveal(path.clone()), false)))
+                            .when(phone, |d| d.child(trash())),
                     )
-                    .child(
+                    .when(!phone, |d| d.child(
                         div()
                             .absolute()
                             .bottom(px(6.))
                             .right(px(6.))
                             .opacity(0.)
                             .group_hover(group.clone(), |d| d.opacity(1.))
-                            .child(corner(SharedString::from(format!("ov-cap-trash-{i}")), "icons/trash.svg", t::msg_delete(), Act::Trash(Some(path.clone())), true)),
-                    )
+                            .child(trash()),
+                    ))
                 })
                 // Its age, bottom right; the delete button takes the corner on hover.
                 .when(asking.is_none() && gone == 0. && !item.when.is_empty(), |d| {
@@ -1654,7 +1703,7 @@ impl Overlay {
                             .text_size(px(11.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(white_a(0.9))
-                            .group_hover(group, |d| d.opacity(0.))
+                            .when(!phone, |d| d.group_hover(group, |d| d.opacity(0.)))
                             .child(item.when.clone()),
                     )
                 })
@@ -1690,7 +1739,7 @@ impl Overlay {
         let _ = cx;
         // Opaque: it floats over the hub and the game, which would read through glass.
         let menu = glass(div(), 22.)
-            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 1.), 0.), gpui::linear_color_stop(ca(16, 16, 18, 1.), 1.)))
+            .when(!super::alone(), |d| d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 1.), 0.), gpui::linear_color_stop(ca(16, 16, 18, 1.), 1.))))
             .id("overlay-status")
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
@@ -1826,7 +1875,7 @@ impl Overlay {
             .on_click(click(on, Act::Quit))
             .child(icon("icons/x.svg", 14., white_a(0.85)))
             .child(t::overlay_quit());
-        let quits = self.host.as_ref().is_some_and(|h| h.quits());
+        let quits = self.phone();
         div()
             .absolute()
             .bottom(px(if tier == Tier::Full { 18. } else { 10. }))
@@ -1844,6 +1893,16 @@ impl Overlay {
 }
 
 /// "30 s", "2 min": a clip length as the choices read.
+/// The dim over the game. With no game behind, the same shade painted solid: one opaque fill
+/// lets the renderer drop everything under it.
+fn veil_color(dim: f32) -> Hsla {
+    if !super::alone() {
+        return ca(0, 0, 0, dim);
+    }
+    let under = |v: u32| (v as f32 * (1. - dim)).round() as u32;
+    c(under(PHONE_GROUND >> 16) << 16 | under((PHONE_GROUND >> 8) & 0xff) << 8 | under(PHONE_GROUND & 0xff))
+}
+
 pub(crate) fn clip_len(secs: u32) -> SharedString {
     if secs < 60 { t::overlay_secs(secs) } else { t::overlay_mins(secs / 60) }
 }

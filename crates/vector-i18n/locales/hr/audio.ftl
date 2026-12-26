@@ -52,3 +52,4 @@ transcript-language = Otkriveni jezik:
 transcript-none = Prijepis nije dostupan
 video-sound-stopped = Zvuk se prestao učitavati
 viewer-scroll-zoom = Pomakni kotačić za zumiranje
+viewer-pinch-zoom = Uštipni za zumiranje

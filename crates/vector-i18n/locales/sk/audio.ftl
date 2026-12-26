@@ -44,5 +44,6 @@ transcript-language = Rozpoznaný jazyk:
 transcript-none = Prepis nie je k dispozícii
 video-sound-stopped = Zvuk sa prestal načítavať
 viewer-scroll-zoom = Priblíž posúvaním
+viewer-pinch-zoom = Priblíž dvoma prstami
 media-pop-out = Otvoriť v okne
 video-popped-out = Prehráva sa vo vlastnom okne

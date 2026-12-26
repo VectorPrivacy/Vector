@@ -3885,6 +3885,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_pointer_width = "64")]
     fn compact_layouts_hold_their_size() {
         assert_eq!(std::mem::size_of::<CompactMessage>(), 96);
         assert_eq!(std::mem::size_of::<CompactReaction>(), 40);

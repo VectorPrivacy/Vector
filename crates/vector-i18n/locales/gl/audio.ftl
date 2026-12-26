@@ -75,6 +75,7 @@ transcript-none = Non hai transcrición
 video-sound-stopped = O son deixou de cargar
 
 viewer-scroll-zoom = Usa a roda do rato para ampliar
+viewer-pinch-zoom = Belisca para ampliar
 
 captions-toggle = Subtítulos
 

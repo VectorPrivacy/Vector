@@ -44,7 +44,6 @@ android-biometric-unlock = Fungua Vector
 
 android-miniapp-exit = Funga Programu Ndogo
 android-miniapp-overlay = Fungua overlay
-android-miniapp-reply = Gusa ili ujibu
 android-miniapp-resume = Rudi kwenye Programu Ndogo
 android-miniapp-crashed = Programu Ndogo imejifunga ghafla
 android-player-crashed = Kichezaji kimejifunga ghafla

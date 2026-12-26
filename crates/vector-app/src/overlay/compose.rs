@@ -21,6 +21,8 @@ pub(crate) struct Compose {
     /// The list drew while the chat's commands were still loading: it reads them again once in.
     awaiting: bool,
     pub staged: Vec<crate::staged::Staged>,
+    /// Drafts of chats since left: their files and words, back in the composer with their chat.
+    waiting: std::collections::HashMap<String, (Vec<crate::staged::Staged>, String)>,
     seq: u64,
     pub models: Rc<RefCell<crate::model3d::stage::Models>>,
     /// The staged file open in its editor.
@@ -251,6 +253,57 @@ impl Overlay {
                 me.update(cx, |o, cx| o.pick_shortcode(i, w, cx)).ok();
             }),
         ))
+    }
+
+    /// Back's steps inside the composer: its form, its lists, then a selection.
+    /// Files wait in the composer, or words do: closing a phone's overlay keeps them.
+    pub(crate) fn has_draft(&self, cx: &gpui::App) -> bool {
+        self.has_files() || !self.compose.waiting.is_empty() || !self.composer.read(cx).text().trim().is_empty()
+    }
+
+    fn has_files(&self) -> bool {
+        self.compose.staged.iter().any(|s| s.live())
+    }
+
+    /// Every file no longer waits, in this chat or another: what was held of them goes.
+    pub(super) fn discard_files(&mut self, cx: &mut gpui::App) {
+        self.compose.preview = None;
+        let waiting = std::mem::take(&mut self.compose.waiting).into_values().flat_map(|(files, _)| files);
+        // One on its way out may be sending still.
+        for s in std::mem::take(&mut self.compose.staged).into_iter().chain(waiting).filter(|s| s.live()) {
+            let path = s.preview.update(cx, |p, _| {
+                p.discard();
+                p.path().to_path_buf()
+            });
+            crate::backend::archive::forget(&path);
+        }
+    }
+
+    /// The game ends, and the draft made over it with it.
+    pub(super) fn discard_draft(&mut self, cx: &mut Context<Self>) {
+        self.discard_files(cx);
+        self.compose.form = None;
+        self.composer.update(cx, |i, cx| i.set_text("", cx));
+        self.staged_changed(cx);
+    }
+
+    /// The open chat's draft is in the composer again.
+    pub(super) fn restage(&mut self, cx: &mut Context<Self>) {
+        let (files, words) = self.chat.as_ref().and_then(|c| self.compose.waiting.remove(c)).unwrap_or_default();
+        self.compose.staged = files;
+        self.composer.update(cx, |i, cx| i.set_text(&words, cx));
+        self.staged_changed(cx);
+    }
+
+    pub(super) fn back_composer(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.compose.form.is_some() {
+            self.exit_command_form(false, window, cx);
+        } else if self.compose.shortcode.is_some() || self.compose.commands.is_list() || self.compose.commands.is_hint() {
+            self.composer_nav(Nav::Close, window, cx);
+        } else {
+            return self.composer.focus_handle(cx).is_focused(window) && self.composer.update(cx, |i, cx| i.drop_selection(cx));
+        }
+        true
     }
 
     fn composer_nav(&mut self, nav: Nav, window: &mut Window, cx: &mut Context<Self>) {
@@ -511,6 +564,7 @@ impl Overlay {
         let paths = cx.prompt_for_paths(gpui::PathPromptOptions { files: true, directories: false, multiple: true, prompt: None, filters: None });
         cx.spawn_in(window, async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else { return };
+            let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
             this.update_in(cx, |o, window, cx| {
                 for path in paths {
                     o.stage_file(path, window, cx);
@@ -538,7 +592,7 @@ impl Overlay {
         self.stage_file(path, window, cx);
     }
 
-    pub(super) fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn stage_file(&mut self, path: std::path::PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let (Some(chat), Some(a)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) else { return };
         let (media, live) = a.read(cx).overlay_media();
         let preview = cx.new(|cx| {
@@ -604,7 +658,8 @@ impl Overlay {
                 })
                 .await;
             this.update(cx, |o, cx| {
-                if let Some(s) = o.compose.staged.iter_mut().find(|s| s.id == id) {
+                let compose = &mut o.compose;
+                if let Some(s) = compose.staged.iter_mut().chain(compose.waiting.values_mut().flat_map(|(files, _)| files)).find(|s| s.id == id) {
                     s.thumb = thumb.map(std::sync::Arc::new);
                     s.blur = blur.map(std::sync::Arc::new);
                     s.video = video;
@@ -627,7 +682,7 @@ impl Overlay {
         });
     }
 
-    pub(super) fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_staged(&mut self, id: u64, window: &mut Window, cx: &mut Context<Self>) {
         self.sync_staged_face(id, cx);
         let Some(s) = self.compose.staged.iter().find(|s| s.id == id && s.live()) else { return };
         let preview = s.preview.clone();
@@ -703,10 +758,12 @@ impl Overlay {
         Some(gpui::deferred(div().absolute().inset_0().child(fp)).with_priority(9).into_any_element())
     }
 
-    /// Leaving the chat: its files and picks don't follow to the next.
+    /// Leaving the chat: its draft waits for it, and its picks don't follow to the next.
     pub(super) fn clear_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        for id in self.compose.staged.iter().filter(|s| s.live()).map(|s| s.id).collect::<Vec<_>>() {
-            self.unstage(id, cx);
+        let files: Vec<_> = std::mem::take(&mut self.compose.staged).into_iter().filter(|s| s.live()).collect();
+        let words = self.composer.read(cx).text().to_string();
+        if let Some(chat) = self.chat.clone().filter(|_| !files.is_empty() || !words.trim().is_empty()) {
+            self.compose.waiting.insert(chat, (files, words));
         }
         self.compose.preview = None;
         self.compose.shortcode = None;

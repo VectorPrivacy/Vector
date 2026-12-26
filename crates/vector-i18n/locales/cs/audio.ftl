@@ -84,3 +84,4 @@ transcript-none = Přepis není k dispozici
 video-sound-stopped = Zvuk se přestal načítat
 
 viewer-scroll-zoom = Přibližuj kolečkem myši
+viewer-pinch-zoom = Přibližuj dvěma prsty

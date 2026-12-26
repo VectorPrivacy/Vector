@@ -48,6 +48,7 @@ transcript-language = Язык:
 transcript-none = Расшифровка недоступна
 video-sound-stopped = Загрузка звука остановилась
 viewer-scroll-zoom = Прокрутите, чтобы изменить масштаб
+viewer-pinch-zoom = Сведите или разведите пальцы, чтобы изменить масштаб
 captions-toggle = Субтитры
 captions-settings = Настройки субтитров
 captions-translate = Переводить

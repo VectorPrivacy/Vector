@@ -75,6 +75,7 @@ transcript-none = Ez dago transkripziorik
 video-sound-stopped = Soinuaren karga eten da
 
 viewer-scroll-zoom = Erabili gurpila zooma egiteko
+viewer-pinch-zoom = Atximurkatu zooma egiteko
 
 captions-toggle = Azpitituluak
 

@@ -25,7 +25,8 @@ pub fn room(loaded: bool) -> bool {
     if cfg!(target_os = "macos") {
         return vector_ai::memory::pressure() <= 1;
     }
-    let least = if loaded { SQUEEZED } else { NEEDS + HEADROOM };
+    // The sum is past a 32-bit address space, where the model never fits anyway.
+    let least = if loaded { SQUEEZED } else { NEEDS.saturating_add(HEADROOM) };
     free().is_some_and(|free| free >= least)
 }
 

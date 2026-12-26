@@ -78,8 +78,6 @@ android-miniapp-exit = Loka smáappi
 
 android-miniapp-overlay = Opna yfirlagið
 
-android-miniapp-reply = Ýttu til að svara
-
 android-miniapp-resume = Aftur í smáappið
 
 android-miniapp-crashed = Smáappið stöðvaðist óvænt

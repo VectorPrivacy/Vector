@@ -75,6 +75,7 @@ transcript-none = Det finns ingen transkription
 video-sound-stopped = Ljudet slutade laddas
 
 viewer-scroll-zoom = Scrolla för att zooma
+viewer-pinch-zoom = Nyp för att zooma
 captions-toggle = Undertexter
 captions-settings = Inställningar för undertexter
 captions-translate = Översätt

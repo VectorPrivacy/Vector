@@ -58,6 +58,7 @@ transcript-language = Language Detected:
 transcript-none = No transcription available
 video-sound-stopped = The sound stopped loading
 viewer-scroll-zoom = Scroll to zoom
+viewer-pinch-zoom = Pinch to zoom
 
 ## Captions over a video
 

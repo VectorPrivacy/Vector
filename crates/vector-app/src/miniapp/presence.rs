@@ -204,6 +204,11 @@ pub fn is_solo(chat_id: &str) -> bool {
     chat_id.is_empty() || chat_id == "solo"
 }
 
+/// The chat a window's seat names; none for a solo or guest game, which has no chat behind it.
+pub fn chat_of(chat_id: &str) -> Option<&str> {
+    Some(chat_id).filter(|c| !is_solo(c) && vector_core::xdc_state::invite::guest_topic(c).is_none())
+}
+
 /// The player agreed: window `label`'s game is Public from now on.
 pub fn made_public(label: &str) {
     let mut open = OPEN.lock().unwrap_or_else(|e| e.into_inner());
@@ -280,7 +285,15 @@ pub fn overlays() -> Vec<crate::overlay::Game> {
 
 #[cfg(test)]
 mod tests {
-    use super::join_of;
+    use super::{chat_of, join_of};
+
+    #[test]
+    fn solo_and_guest_games_have_no_chat() {
+        assert_eq!(chat_of("npub1abc"), Some("npub1abc"));
+        assert_eq!(chat_of(""), None);
+        assert_eq!(chat_of("solo"), None);
+        assert_eq!(chat_of(&vector_core::xdc_state::invite::guest_chat("TOPIC")), None);
+    }
 
     #[test]
     fn a_public_game_offers_join_to_anyone_even_when_the_app_declares_nothing() {

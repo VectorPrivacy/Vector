@@ -37,7 +37,7 @@ pub fn progress() -> Option<Progress> {
     })
 }
 
-/// The wall clock as the device has it: the web's threads share no other.
+// device-clock: times a wait shown on screen, and the web's threads share no other clock.
 fn now() -> u64 {
     web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64)
 }
