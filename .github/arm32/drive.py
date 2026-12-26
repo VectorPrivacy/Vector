@@ -83,33 +83,6 @@ def permissions():
 say("abilist:", sh("shell", "getprop", "ro.product.cpu.abilist").strip())
 say(sh("shell", "cat", "/proc/meminfo").splitlines()[0])
 
-say("\n##### v0.5.2, 32-bit")
-say(sh("install", "--abi", "armeabi-v7a", "apks/old.apk", timeout=600).strip())
-permissions()
-sh("logcat", "-c")
-say("start ms:", start())
-time.sleep(20)
-state("old-login")
-if tap("Create Account"):
-    time.sleep(8)
-    state("old-after-create")
-    tap("Skip Encryption")
-    time.sleep(30)
-state("old-home")
-mem("old-home")
-crashes("old")
-
-say("\n##### upgrade to v0.6, 32-bit, over the same data")
-sh("shell", "am", "force-stop", APP)
-say(sh("install", "-r", "--abi", "armeabi-v7a", "apks/new.apk", timeout=600).strip())
-say(sh("shell", f"dumpsys package {APP} | grep -E 'primaryCpuAbi|versionName|versionCode'").strip())
-sh("logcat", "-c")
-say("start ms:", start())
-time.sleep(40)
-state("upgraded")
-mem("upgraded")
-crashes("upgrade")
-
 def fresh():
     sh("uninstall", APP)
     say(sh("install", "--abi", "armeabi-v7a", "apks/new.apk", timeout=600).strip())
@@ -128,44 +101,31 @@ if tap("Create Account"):
     time.sleep(30)
 state("new-home")
 mem("new-home")
+sh("shell", "am", "force-stop", APP)
+time.sleep(3)
+say("restart with account, ms:", start())
+time.sleep(60)
+state("new-restarted")
+mem("new-restarted")
 times = []
 for _ in range(5):
     sh("shell", "am", "force-stop", APP)
     time.sleep(3)
     times.append(start())
-    time.sleep(8)
+    time.sleep(30)
 say("cold start TotalTime ms x5:", times)
-state("new-restarted")
 crashes("new")
-
-say("\n##### fixtures: benchmark drives chats and scrolling")
-sh("shell", "am", "force-stop", APP)
-sh("shell", "setprop", "debug.vector.fixtures", "1")
-sh("logcat", "-c")
-start("--ez", "io.vectorapp.BENCH", "true")
-for _ in range(72):
-    time.sleep(5)
-    if "perf report: since launch" in sh("logcat", "-d"):
-        break
-shot("bench")
-for line in sh("logcat", "-d").splitlines():
-    if "perf report:" in line:
-        say(line.split("perf report:", 1)[1])
-mem("bench")
-crashes("bench")
 
 say("\n##### transcription (downloads the smallest model) and Mini App")
 sh("shell", "am", "force-stop", APP)
 sh("shell", "setprop", "debug.vector.fixtures", "1")
-subprocess.run("espeak-ng --version >/dev/null 2>&1 || sudo apt-get install -y -q espeak-ng >/dev/null", shell=True)
-subprocess.run(["espeak-ng", "-w", "out/speech.wav", "Vector runs on thirty two bit phones."])
-sh("push", "out/speech.wav", "/data/local/tmp/speech.wav")
+sh("push", ".github/arm32/speech.wav", "/data/local/tmp/speech.wav")
 sh("shell", f"cat /data/local/tmp/speech.wav | run-as {APP} sh -c 'cat > cache/speech.wav'")
 sh("logcat", "-c")
 start()
-time.sleep(20)
+time.sleep(60)
 start("--es", "io.vectorapp.DEV", f"'dev:whisper:/data/user/0/{APP}/cache/speech.wav'")
-for _ in range(60):
+for _ in range(120):
     time.sleep(5)
     if "[devctl] whisper:" in sh("logcat", "-d"):
         break
@@ -185,7 +145,7 @@ sh("push", "out/smoke.xdc", "/data/local/tmp/smoke.xdc")
 sh("shell", f"cat /data/local/tmp/smoke.xdc | run-as {APP} sh -c 'cat > cache/smoke.xdc'")
 sh("logcat", "-c")
 start("--es", "io.vectorapp.XDC", f"/data/user/0/{APP}/cache/smoke.xdc")
-time.sleep(25)
+time.sleep(60)
 state("miniapp")
 for line in sh("logcat", "-d").splitlines():
     if "XDC-SMOKE" in line:

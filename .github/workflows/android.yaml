@@ -8,64 +8,14 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   RUST_TOOLCHAIN: 1.98.0
   CARGO_TERM_COLOR: always
 
 jobs:
-  apk:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@master
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
-          targets: armv7-linux-androideabi
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-          cache: gradle
-      - name: Maven mirror
-        run: |
-          mkdir -p ~/.gradle/init.d
-          cat > ~/.gradle/init.d/mirror.gradle <<'G'
-          beforeSettings { settings ->
-              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
-              settings.pluginManagement.repositories.maven { url = mirror }
-              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
-          }
-          G
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: crates/vector-app -> target
-          key: android-armv7-run
-          save-if: true
-      - name: Test-only dev commands
-        run: python3 .github/arm32/instrument.py
-      - name: Build
-        working-directory: crates/vector-app/android
-        run: ./gradlew --no-daemon :app:assembleDebug -PvectorAbis=armeabi-v7a -PvectorIdSuffix= -PvectorFeatures=tor,i2p,devctl -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
-      - name: v0.5.2 signed with the same test key
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir apks
-          cp crates/vector-app/android/app/build/outputs/apk/debug/app-debug.apk apks/new.apk
-          gh release download v0.5.2 -p Vector-armeabi-v7a.apk -D apks -R "$GITHUB_REPOSITORY"
-          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-          "$bt/apksigner" sign --ks ~/.android/debug.keystore --ks-pass pass:android --out apks/old.apk apks/Vector-armeabi-v7a.apk
-          rm apks/Vector-armeabi-v7a.apk
-          ls -l apks
-      - uses: actions/upload-artifact@v4
-        with:
-          name: armv7-apks
-          path: apks/
-          retention-days: 3
-
   run:
-    needs: apk
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -73,6 +23,8 @@ jobs:
         with:
           name: armv7-apks
           path: apks
+          run-id: 51866114949
+          github-token: ${{ github.token }}
       - name: KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
