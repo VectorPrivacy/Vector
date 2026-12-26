@@ -125,10 +125,9 @@ fn load_negentropy_items_inner(
     // Concord outer events share the ledger for dedup but must never enter DM negentropy.
     //
     // Ordered so negentropy's `seal()` sorts an already-sorted set rather than a
-    // scan-ordered one. This is only cheap because `idx_processed_wrappers_neg`
-    // (migration 87) carries all three columns: against an index missing
-    // `wrapper_id` the same ORDER BY costs a temp B-tree and a row lookup per
-    // hit, which is far more than the sort it saves.
+    // scan-ordered one. This is only cheap because `idx_processed_wrappers_gift`
+    // carries both columns: against an index missing `wrapper_id` the same ORDER BY
+    // costs a temp B-tree and a row lookup per hit, far more than the sort it saves.
     let sql = if since_secs.is_some() {
         "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers \
          WHERE transport = 0 AND wrapper_created_at >= ?1 \

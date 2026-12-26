@@ -65,7 +65,6 @@ CREATE TABLE IF NOT EXISTS events (
 );
 -- Pages a chat newest-first with no sort step, rejecting other kinds without reading the row.
 CREATE INDEX IF NOT EXISTS idx_events_chat_page ON events(chat_id, created_at DESC, received_at DESC, kind);
-CREATE INDEX IF NOT EXISTS idx_events_kind ON events(kind);
 -- Covers the community member fold (authors + newest activity per channel) without touching rows.
 CREATE INDEX IF NOT EXISTS idx_events_chat_kind_npub ON events(chat_id, kind, npub, created_at);
 CREATE INDEX IF NOT EXISTS idx_events_reference ON events(reference_id) WHERE reference_id IS NOT NULL;
@@ -139,7 +138,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 141;
+pub const HIGHEST_MIGRATION_ID: u32 = 142;
 
 /// The migration that rewrites every message, and the stretch of an upgrade it takes.
 const PACK_MIGRATION: u32 = 138;
@@ -2135,6 +2134,17 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
         .map_err(|e| format!("migration 141: {e}"))
     })?;
 
+    // Only gift wraps (transport 0) are read back in time order; most of the ledger is Community
+    // events, looked up by id alone. No query reads events by kind across chats.
+    run_atomic_migration(conn, 142, "Smaller ledger and event indexes", |tx| {
+        tx.execute_batch(
+            "DROP INDEX IF EXISTS idx_events_kind;
+             DROP INDEX IF EXISTS idx_processed_wrappers_neg;
+             CREATE INDEX idx_processed_wrappers_gift ON processed_wrappers(wrapper_created_at, wrapper_id) WHERE transport = 0;",
+        )
+        .map_err(|e| format!("migration 142: {e}"))
+    })?;
+
     Ok(())
 }
 
@@ -2188,6 +2198,24 @@ mod tests {
         conn.execute_batch(super::SQL_SCHEMA).unwrap();
         super::run_migrations(&mut conn).unwrap();
         conn
+    }
+
+    #[test]
+    fn gift_wraps_are_read_in_order_from_an_index_of_their_own() {
+        let conn = migrated();
+        let indexes: Vec<String> = conn.prepare("SELECT name FROM sqlite_master WHERE type = 'index'").unwrap()
+            .query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        assert!(!indexes.iter().any(|i| i == "idx_events_kind" || i == "idx_processed_wrappers_neg"));
+        for sql in [
+            "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers WHERE transport = 0 ORDER BY wrapper_created_at, wrapper_id",
+            "SELECT wrapper_id, wrapper_created_at FROM processed_wrappers WHERE transport = 0 AND wrapper_created_at >= 5 ORDER BY wrapper_created_at, wrapper_id",
+            "SELECT wrapper_id FROM processed_wrappers WHERE transport = 0",
+            "SELECT wrapper_id FROM processed_wrappers WHERE transport = 0 AND wrapper_created_at >= 5",
+        ] {
+            let plan: String = conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap()
+                .query_map([], |r| r.get::<_, String>(3)).unwrap().map(Result::unwrap).collect::<Vec<_>>().join(" | ");
+            assert!(plan.contains("COVERING INDEX idx_processed_wrappers_gift") && !plan.contains("TEMP"), "{sql}: {plan}");
+        }
     }
 
     fn hex(b: u8) -> String {
