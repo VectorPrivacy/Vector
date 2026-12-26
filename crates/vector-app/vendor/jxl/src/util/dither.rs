@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 // Stored as 8-bit rank values p in 0..255 (1,024 bytes).
 // Scaled to zero-centered floats in (-0.5, +0.5) via (2.0 * p - 255.0) / 512.0.
 // Rows are expanded to 64 (32 + 32) at runtime to allow wrap-around SIMD loads.
-const DITHER_TABLE_U8: &[u8; 1024] = include_bytes!("dither_32x32.bin");
+const DITHER_TABLE_U8: &[u8; 1024] = &include!("dither_table.rs");
 
 pub static DITHER_TABLE: LazyLock<Box<[[f32; 64]; 32]>> = LazyLock::new(|| {
     let mut table = crate::util::box_array([0.0f32; 64]);
