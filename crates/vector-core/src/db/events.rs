@@ -3663,6 +3663,35 @@ mod tests {
         assert_eq!(m.emoji_tags[0].shortcode, "wave");
     }
 
+    // A caption is edited, added or cleared without touching the file it captions.
+    #[tokio::test]
+    async fn a_file_messages_caption_edits_and_keeps_its_file() {
+        let (_tmp, _guard) = init_test_db();
+        let chat = "npub1captionchat";
+        let file = |id: &str| crate::types::Attachment { id: id.into(), url: format!("https://x.example/{id}"), extension: "png".into(), ..Default::default() };
+        let cases = [("cap_edit", "old words", "new words"), ("cap_add", "", "added words"), ("cap_clear", "old words", "")];
+        for (i, (id, before, _)) in cases.iter().enumerate() {
+            save_message(chat, &Message {
+                id: (*id).into(), content: (*before).into(), at: 1_000_000 + i as u64 * 1000,
+                attachments: vec![file(id)], npub: Some("npub1author".into()), ..Default::default()
+            }).await.unwrap();
+        }
+        let cid = crate::db::id_cache::get_chat_id_by_identifier(chat).unwrap();
+        for (id, _, after) in cases {
+            save_edit_event(&format!("{id}_e"), id, after, &[], &[], cid, None, "npub1author").await.unwrap();
+        }
+
+        let views = get_message_views(cid, 50, 0).await.unwrap();
+        for (id, before, after) in cases {
+            let m = views.iter().find(|m| m.id == id).expect("reloaded");
+            assert_eq!(m.content, after, "{id}");
+            assert!(m.edited, "{id}");
+            assert_eq!(m.edit_history.as_ref().unwrap()[0].content, before, "{id}");
+            assert_eq!(m.attachments.len(), 1, "{id}");
+            assert_eq!(m.attachments[0].id, id);
+        }
+    }
+
     // Colour spans persist in the tags column and fold like emoji: the newest edit's
     // spans win, on both the chat page and the boot last-message loaders.
     #[tokio::test]

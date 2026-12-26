@@ -6612,12 +6612,7 @@ impl VectorApp {
                         None => !apart || m.thread.is_none(),
                     })
                     .find(|m| m.mine && !m.pending && !m.failed)
-                    .filter(|m| {
-                        !m.content.is_empty()
-                            && m.attachments.is_empty()
-                            && m.poll.is_none()
-                            && data::command(m, commands.as_deref()).is_none()
-                    })
+                    .filter(|m| data::editable(m, commands.as_deref()))
                     .map(|m| m.id.clone())
             })
         };
@@ -6923,8 +6918,11 @@ impl VectorApp {
                         .then(|| (text, if reply { self.mode.clone() } else { Mode::Normal }));
                 }
                 self.mode = Mode::Edit { id };
-                self.input
-                    .update(cx, |input, cx| input.set_text(&m.content, cx));
+                self.input.update(cx, |input, cx| {
+                    input.set_text(&m.content, cx);
+                    // A caption may be cleared: `send` refuses an edit that would leave nothing.
+                    input.set_submit_empty(true);
+                });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
                 cx.notify();
             }
@@ -8737,7 +8735,11 @@ impl VectorApp {
     /// The composer goes back to what it held before the edit, a reply while its target exists.
     fn unhold_edit(&mut self, cx: &mut Context<Self>) {
         let (text, mode) = self.edit_held.take().unwrap_or((String::new(), Mode::Normal));
-        self.input.update(cx, |input, cx| input.set_text(&text, cx));
+        let staged = self.has_staged();
+        self.input.update(cx, |input, cx| {
+            input.set_text(&text, cx);
+            input.set_submit_empty(staged);
+        });
         if let Mode::Reply { id, .. } = &mode
             && self.message(id).is_some()
         {
@@ -8772,7 +8774,7 @@ impl VectorApp {
         let Some(d) = self.drafts.remove(id) else { return };
         self.input.update(cx, |input, cx| {
             input.set_text(&d.text, cx);
-            input.set_submit_empty(!d.staged.is_empty());
+            input.set_submit_empty(!d.staged.is_empty() || matches!(d.mode, Mode::Edit { .. }));
         });
         self.staged = d.staged;
         self.tracked = d.tracked;
@@ -8788,6 +8790,17 @@ impl VectorApp {
 
     fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(id) = self.open.clone() else { return };
+        if let Mode::Edit { id: msg } = &self.mode
+            && text.trim().is_empty()
+            && let Some(m) = self.message(msg)
+        {
+            if m.content.is_empty() {
+                return self.cancel_mode(cx);
+            }
+            if m.attachments.is_empty() {
+                return;
+            }
+        }
         if !matches!(self.mode, Mode::Edit { .. }) && !self.forum_send_ready(cx) {
             self.input.update(cx, |i, cx| i.set_text(&text, cx));
             return;
@@ -15200,7 +15213,8 @@ impl VectorApp {
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
         let any = self.has_staged();
-        self.input.update(cx, |i, _| i.set_submit_empty(any));
+        let editing = matches!(self.mode, Mode::Edit { .. });
+        self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
         if send != self.send_shown {
             self.send_shown = send;
