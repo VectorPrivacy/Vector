@@ -1117,15 +1117,26 @@ pub fn squeeze(s: &str) -> std::borrow::Cow<'_, str> {
 /// "привіт" worse than "Gute nacht" or "Привіт", though not always.
 fn best_cased(engine: &fxtranslate::engine::Engine, src: &str) -> String {
     const SHORT: usize = 8;
-    let (out, score) = engine.translate_scored(src);
     let mut c = src.chars();
-    let Some(first) = c.next().filter(|f| f.is_lowercase()) else { return out };
-    if src.split_whitespace().count() > SHORT {
-        return out;
-    }
+    let Some(first) = c.next().filter(|f| f.is_lowercase() && src.split_whitespace().count() <= SHORT) else {
+        return engine.translate_scored(src).0;
+    };
     let capital: String = first.to_uppercase().chain(c).collect();
-    let (out2, score2) = engine.translate_scored(&capital);
+    let ((out, score), (out2, score2)) = both(|| engine.translate_scored(src), || engine.translate_scored(&capital));
     if score2 > score { out2 } else { out }
+}
+
+/// `a` and `b` at once, where a second core can take one.
+fn both<T: Send>(a: impl FnOnce() -> T, b: impl FnOnce() -> T + Send) -> (T, T) {
+    #[cfg(not(target_family = "wasm"))]
+    if std::thread::available_parallelism().is_ok_and(|n| n.get() > 1) {
+        return std::thread::scope(|s| {
+            let other = s.spawn(b);
+            let a = a();
+            (a, other.join().unwrap_or_else(|e| std::panic::resume_unwind(e)))
+        });
+    }
+    (a(), b())
 }
 
 /// `out` without the emoji `src` doesn't have: a model that sees the whole message invents them.
