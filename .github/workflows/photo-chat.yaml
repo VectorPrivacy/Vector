@@ -10,17 +10,65 @@ permissions:
   actions: read
 
 jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    outputs:
+      ref: ${{ steps.ref.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: ref
+        run: echo "ref=$(cat run/ref)" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.ref.outputs.ref }}
+          path: src
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.0
+          targets: armv7-linux-androideabi
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Maven mirror
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'G'
+          beforeSettings { settings ->
+              def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+              settings.pluginManagement.repositories.maven { url = mirror }
+              settings.dependencyResolutionManagement.repositories.maven { url = mirror }
+          }
+          G
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src/crates/vector-app -> target
+          key: photo-chat-armv7
+          save-if: true
+      - name: Dev command answers reach logcat
+        run: sed -i 's/eprintln!("\[devctl\]/log::info!("[devctl]/' src/crates/vector-app/src/devctl.rs
+      - name: Build
+        working-directory: src/crates/vector-app/android
+        run: ./gradlew --no-daemon :app:assembleDebug -PvectorAbis=armeabi-v7a -PvectorIdSuffix= -PvectorFeatures=tor,i2p,devctl -PvectorNdk="$(basename "$ANDROID_NDK_LATEST_HOME")"
+      - run: mkdir apks && cp src/crates/vector-app/android/app/build/outputs/apk/debug/app-debug.apk apks/new.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: apks/
+          retention-days: 7
+
   run:
+    needs: apk
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v4
         with:
-          name: armv7-apks
+          name: apk
           path: apks
-          run-id: 51866114949
-          github-token: ${{ github.token }}
       - name: Photos
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq libjxl-tools python3-numpy python3-pil

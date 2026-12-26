@@ -15,3 +15,12 @@ for i in range(10):
     Image.fromarray(np.minimum(px // 8, 255).astype(np.uint8)).save("photos/t.png", compress_level=1)
     subprocess.run(["cjxl", "photos/t.png", f"photos/p{i}.jxl", "-d", "1", "-e", "5", "--quiet"], check=True)
 os.remove("photos/t.png")
+
+# Small files that unpack into huge pictures, one per format.
+big = Image.new("RGB", (11000, 11000), (70, 120, 200))
+big.save("photos/h0.png")
+big.save("photos/h1.jpg", quality=80)
+big.save("photos/h2.webp", quality=50)
+big.convert("P").save("photos/h3.gif")
+big.convert("RGBA").save("photos/h4.png")
+subprocess.run(["cjxl", "photos/h0.png", "photos/h5.jxl", "-d", "1", "-e", "3", "--quiet"], check=True)

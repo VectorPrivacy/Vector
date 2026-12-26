@@ -28,22 +28,24 @@ def dev(cmd):
 def pid():
     return sh("shell", "pidof", APP).strip()
 
-def fixtures(count):
+def fixtures(files):
     d = json.load(open("run/fixtures.json"))
     chat = d["chats"][0]
     base = chat["messages"][0]
     msgs = []
-    for i in range(count):
+    count = len(files)
+    for i, f in enumerate(files):
+        side = (4000, 3000) if f[0] == "p" else (11000, 11000)
         m = json.loads(json.dumps(base))
         m["id"] = hashlib.sha256(f"m{i}".encode()).hexdigest()
         m["content"] = ""
         m["reactions"] = []
         m["at"] = d["now"] - (count - i) * 60000
         m["attachments"] = [{
-            "id": hashlib.sha256(open(f"photos/p{i}.jxl", "rb").read()).hexdigest(), "key": "", "nonce": "",
-            "extension": "jxl", "name": f"p{i}.jxl", "url": f"https://example.invalid/p{i}", "path": f"media/p{i}.jxl",
-            "size": os.path.getsize(f"photos/p{i}.jxl"),
-            "img_meta": {"thumbhash": base["attachments"][0]["img_meta"]["thumbhash"], "width": 4000, "height": 3000},
+            "id": hashlib.sha256(open(f"photos/{f}", "rb").read()).hexdigest(), "key": "", "nonce": "",
+            "extension": f.split(".")[1], "name": f, "url": f"https://example.invalid/{f}", "path": f"media/{f}",
+            "size": os.path.getsize(f"photos/{f}"),
+            "img_meta": {"thumbhash": base["attachments"][0]["img_meta"]["thumbhash"], "width": side[0], "height": side[1]},
             "downloading": False, "downloaded": True}]
         msgs.append(m)
     chat["messages"] = msgs
@@ -62,8 +64,8 @@ def num(line, key):
     m = re.search(key + r"[:=] ?(\d+)", line)
     return int(m.group(1)) // 1024 if m else 0
 
-def one(chat, count, n):
-    name = f"{count}photos-{n}"
+def one(chat, label, n):
+    name = f"{label}-{n}"
     sh("shell", "am", "force-stop", APP)
     time.sleep(3)
     sh("logcat", "-c")
@@ -112,18 +114,18 @@ sh("shell", "setprop", "debug.vector.fixtures", "keep")
 cache = f"/data/data/{APP}/cache"
 owner = sh("shell", "stat", "-c", "%U:%G", cache).strip()
 sh("shell", "mkdir", "-p", cache + "/media")
-for i in range(10):
-    sh("push", f"photos/p{i}.jxl", f"{cache}/media/p{i}.jxl")
+names = sorted(os.listdir("photos"))
+for f in names:
+    sh("push", f"photos/{f}", f"{cache}/media/{f}")
+photos, huge = [f for f in names if f[0] == "p"], [f for f in names if f[0] == "h"]
 
-for count, rounds in ((10, 5), (5, 3), (3, 3)):
-    chat, body = fixtures(count)
+for label, files, rounds in (("photos", photos, 6), ("huge", huge, 4)):
+    chat, body = fixtures(files)
     open("out/fixtures.json", "wb").write(body)
     sh("push", "out/fixtures.json", cache + "/fixtures.json")
     sh("shell", "chown", "-R", owner, cache)
     sh("shell", "restorecon", "-R", cache)
-    ok = [one(chat, count, n) for n in range(rounds)]
-    say(f"== {count} photos: survived {sum(ok)} of {rounds}")
-    if all(ok):
-        break
+    ok = [one(chat, label, n) for n in range(rounds)]
+    say(f"== {label}: survived {sum(ok)} of {rounds}")
 say(sh("shell", "dumpsys", "activity", "exit-info", APP)[:3000])
 say("DONE")
