@@ -126,7 +126,8 @@ const GPU_FREE: usize = 2 << 30;
 pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     let cpu = Device::Cpu { threads: cpu_threads(phone) };
     let mut out = Vec::new();
-    if memory_mb < if phone { 6 * 1024 } else { 8 * 1024 } {
+    // A desktop sold with 8 GB reports less: firmware and built-in graphics keep some.
+    if memory_mb < if phone { 6 * 1024 } else { 7 * 1024 } {
         return out;
     }
     // Apple's GPU shares memory with the CPU and beats it: measured 183 vs 135 tok/s.
@@ -150,7 +151,7 @@ const GPU_DEFAULT_TOTAL: usize = 4 << 30;
 /// Whether this device is worth fetching Hy for unasked: a desktop with a GPU Hy may run on.
 /// The speed measured after the download still decides whether it becomes the engine.
 pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
-    if phone || !devices(memory_mb, phone).contains(&Device::Gpu) {
+    if phone || memory_mb < 8 * 1024 || !devices(memory_mb, phone).contains(&Device::Gpu) {
         return false;
     }
     cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL)
