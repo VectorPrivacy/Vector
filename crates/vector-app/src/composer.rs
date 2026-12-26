@@ -505,6 +505,8 @@ pub struct Look {
     pub masked: bool,
     /// The size bullets take once something is typed.
     pub masked_size: Option<Pixels>,
+    /// Holds a password or key, also while it is shown: a phone's keyboard mustn't learn it.
+    pub secret: bool,
 }
 
 impl Default for Look {
@@ -518,6 +520,7 @@ impl Default for Look {
             placeholder: white_a(0.38),
             masked: false,
             masked_size: None,
+            secret: false,
         }
     }
 }
@@ -1776,6 +1779,7 @@ impl EntityInputHandler for TextInput {
                 (false, true) => A::Search,
                 (false, false) => A::Done,
             },
+            secret: self.look.secret || self.look.masked,
             ..Default::default()
         }
     }

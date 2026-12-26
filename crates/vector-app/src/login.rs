@@ -180,6 +180,7 @@ impl LoginView {
             placeholder: c(ICON_MUTED),
             masked: true,
             masked_size: Some(px(20.)),
+            secret: true,
             ..Default::default()
         };
         let key = cx.new(|cx| {
