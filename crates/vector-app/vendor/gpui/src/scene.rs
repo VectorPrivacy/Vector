@@ -683,6 +683,14 @@ impl Scene {
             quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3,
             quads.iter().filter(|q| q.1.shading() == Shading::Full).map(|q| q.0).sum::<f64>() / 1e3
         );
+        for s in &self.shadows {
+            let b = s.bounds.dilate(ScaledPixels(3.0 * s.blur_radius.0)).intersect(&s.content_mask.bounds);
+            eprintln!(
+                "  shadow {:.0}k px order {} at {:.2},{:.2} {:.2}x{:.2} of {:?} blur {} r {} {:?} inset {} live {}",
+                area(&b) / 1e3, s.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
+                s.bounds, s.blur_radius.0, s.corner_radii.top_left.0, s.color, s.inset, s.pad
+            );
+        }
         let mut big = quads;
         // The full shader costs several times a flat one, so its quads lead.
         big.sort_by(|a, b| (b.1.shading() == Shading::Full).cmp(&(a.1.shading() == Shading::Full)).then(b.0.total_cmp(&a.0)));

@@ -387,7 +387,6 @@ fn a_shadow_is_not_shaded_under_the_box_that_casts_it() {
         inset,
         pad,
     };
-    let reach = 460. * 460.;
     let drawn = |s: Shadow, cover: bool| {
         let scene = finished(|scene| {
             scene.insert_primitive(s);
@@ -397,11 +396,43 @@ fn a_shadow_is_not_shaded_under_the_box_that_casts_it() {
         });
         scene.shadows.iter().map(|s| shown(&s.bounds.dilate(ScaledPixels(30.)), &s.content_mask)).sum::<f32>()
     };
-    let round = reach - 388. * 388.;
+    let whole = drawn(shadow(0, 0), false);
+    assert!(whole > 440. * 440. && whole < 460. * 460., "its tail is too faint to show");
+    let round = whole - 388. * 388.;
     assert_eq!(drawn(shadow(2, 0), false), round);
     assert_eq!(drawn(shadow(0, 0), true), round, "nor under a cover");
-    assert_eq!(drawn(shadow(0, 0), false), reach);
-    assert_eq!(drawn(shadow(2, 1), false), reach, "a live glow is restyled in place");
+    assert_eq!(drawn(shadow(2, 1), false), 460. * 460., "a live glow is restyled in place");
+}
+
+#[test]
+fn a_shadow_ends_where_it_changes_no_pixel() {
+    // The blurred edge's share this many radii out, summed from the bell curve itself.
+    let tail = |x: f64| (0..4000).map(|i| (-0.5 * (x + i as f64 * 0.001).powi(2)).exp()).sum::<f64>() * 0.001 / std::f64::consts::TAU.sqrt();
+    let card = rect(100., 100., 400., 400.);
+    for blur in [0.5, 4., 10., 37.5] {
+        let mut wider = 0.;
+        for strength in [0.004, 0.05, 0.1, 0.25, 0.5, 0.8, 1.] {
+            let scene = finished(|scene| {
+                scene.insert_primitive(Shadow {
+                    order: 0,
+                    blur_radius: ScaledPixels(blur),
+                    bounds: card,
+                    corner_radii: Corners::all(ScaledPixels(16.)),
+                    content_mask: ContentMask::new(rect(-1000., -1000., 4000., 4000.)),
+                    color: hsla(0., 0., 0., strength),
+                    element_bounds: card,
+                    element_corner_radii: Corners::all(ScaledPixels(16.)),
+                    inset: 0,
+                    pad: 0,
+                })
+            });
+            let reach = card.origin.x.0 - scene.shadows[0].content_mask.bounds.origin.x.0;
+            assert!(reach >= wider, "a stronger one never ends sooner");
+            wider = reach;
+            let past = strength as f64 * tail((reach / blur) as f64);
+            assert!(reach >= 3. * blur || past < 0.5 / 255., "{strength} at {blur}: {past}");
+        }
+    }
 }
 
 #[test]

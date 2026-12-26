@@ -353,6 +353,25 @@ impl Quad {
     }
 }
 
+impl Shadow {
+    /// The whole pixels this can change. Its tail runs out at three blur radii, and sooner to the
+    /// eye the fainter it is: under half of an 8-bit step, blending rounds to what was there.
+    pub(crate) fn shows(&self) -> Area {
+        const STEP: f32 = 0.125;
+        // How much of a blurred edge is left `x` radii out, by the shader's own curve.
+        let left = |x: f32| {
+            let v = x * std::f32::consts::FRAC_1_SQRT_2;
+            0.5 / (1. + (0.278393 + (0.230389 + (0.000972 + 0.078108 * v) * v) * v) * v).powi(4)
+        };
+        let mut far = 3.;
+        while far > 0. && self.color.a * left(far - STEP) < 0.5 / 256. {
+            far -= STEP;
+        }
+        let [x0, y0, x1, y1] = edges(&self.bounds.dilate(ScaledPixels(far * self.blur_radius.0)));
+        area([x0.floor(), y0.floor(), x1.ceil(), y1.ceil()])
+    }
+}
+
 impl PolychromeSprite {
     /// A still picture of `texels`, for scenes built by hand.
     #[doc(hidden)]
@@ -700,12 +719,16 @@ impl Scene {
         }
         let mut at = 0;
         while at < self.shadows.len() {
-            let shadow = self.shadows[at];
+            let mut shadow = self.shadows[at];
             at += 1;
             if shadow.inset == INSET || shadow.pad != 0 {
                 continue;
             }
-            let reach = shadow.bounds.dilate(ScaledPixels(3. * shadow.blur_radius.0));
+            let reach = shadow.shows();
+            if shadow.content_mask.is_square_over(&reach) {
+                shadow.content_mask = ContentMask::new(reach.intersect(&shadow.content_mask.bounds));
+                self.shadows[at - 1] = shadow;
+            }
             let shown = reach.intersect(&shadow.content_mask.bounds);
             if area_of(&shown) < WORTH {
                 continue;
