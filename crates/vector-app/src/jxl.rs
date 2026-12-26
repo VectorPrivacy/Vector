@@ -91,9 +91,132 @@ struct PixelFormat {
 }
 const TYPE_UINT8: i32 = 2;
 
+/// The encoder's memory. It works through well over 100 MB a photo, which macOS's malloc and glibc
+/// would both hold on to: its large blocks are mapped, used again by whichever encoder asks next,
+/// and all returned once none is running.
+#[cfg(unix)]
+mod pages {
+    use std::ffi::c_void;
+    use std::sync::{Mutex, MutexGuard};
+
+    /// libjxl's `JxlMemoryManager`.
+    #[repr(C)]
+    pub struct Manager {
+        opaque: *mut c_void,
+        alloc: unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void,
+        free: unsafe extern "C" fn(*mut c_void, *mut c_void),
+    }
+    // SAFETY: plain function pointers; the opaque pointer is null and unused.
+    unsafe impl Sync for Manager {}
+
+    pub static MANAGER: Manager = Manager { opaque: std::ptr::null_mut(), alloc, free };
+
+    /// Mapped from this size up; smaller blocks are malloc's.
+    const MAPPED: usize = 64 << 10;
+    /// Precedes each block: its mapped length, or 0 for malloc's. Keeps malloc's alignment.
+    const HEAD: usize = 16;
+
+    /// Mapped blocks the encoders have freed, as length and address, and how many are running.
+    struct Freed {
+        blocks: Vec<(usize, usize)>,
+        running: usize,
+    }
+    static FREED: Mutex<Freed> = Mutex::new(Freed { blocks: Vec::new(), running: 0 });
+
+    fn freed() -> MutexGuard<'static, Freed> {
+        FREED.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Held by each encoder: the last one to finish returns everything to the system.
+    pub struct Running(());
+
+    impl Running {
+        pub fn new() -> Self {
+            freed().running += 1;
+            Self(())
+        }
+    }
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            let blocks = {
+                let mut freed = freed();
+                freed.running -= 1;
+                if freed.running > 0 {
+                    return;
+                }
+                std::mem::take(&mut freed.blocks)
+            };
+            for (len, at) in blocks {
+                // SAFETY: mapped by `alloc` at this length, and freed by its encoder.
+                unsafe { libc::munmap(at as *mut c_void, len) };
+            }
+        }
+    }
+
+    /// Encoders running, and freed blocks waiting for them.
+    #[cfg(test)]
+    pub fn held() -> (usize, usize) {
+        let freed = freed();
+        (freed.running, freed.blocks.len())
+    }
+
+    /// Rounded up to an eighth of its size's power of two, so blocks of nearly one size stand in
+    /// for each other.
+    fn class(len: usize) -> usize {
+        len.next_multiple_of((len.next_power_of_two() / 16).max(16 << 10))
+    }
+
+    unsafe extern "C" fn alloc(_: *mut c_void, size: usize) -> *mut c_void {
+        let Some(len) = size.checked_add(HEAD).filter(|len| *len <= isize::MAX as usize / 2) else {
+            return std::ptr::null_mut();
+        };
+        // SAFETY: the block is at least HEAD long and nobody else's; its head is written once.
+        unsafe {
+            let (at, mapped) = if len >= MAPPED {
+                let len = class(len);
+                let kept = {
+                    let mut freed = freed();
+                    let i = freed.blocks.iter().rposition(|b| b.0 == len);
+                    i.map(|i| freed.blocks.swap_remove(i).1 as *mut c_void)
+                };
+                let at = kept.unwrap_or_else(|| {
+                    let (rw, anon) = (libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON);
+                    let at = libc::mmap(std::ptr::null_mut(), len, rw, anon, -1, 0);
+                    if at == libc::MAP_FAILED { std::ptr::null_mut() } else { at }
+                });
+                (at, len)
+            } else {
+                (libc::malloc(len), 0)
+            };
+            if at.is_null() {
+                return at;
+            }
+            at.cast::<usize>().write(mapped);
+            at.byte_add(HEAD)
+        }
+    }
+
+    unsafe extern "C" fn free(_: *mut c_void, block: *mut c_void) {
+        if block.is_null() {
+            return;
+        }
+        // SAFETY: libjxl hands back only what `alloc` returned, so its head precedes it.
+        unsafe {
+            let at = block.byte_sub(HEAD);
+            match at.cast::<usize>().read() {
+                0 => libc::free(at),
+                len => freed().blocks.push((len, at as usize)),
+            }
+        }
+    }
+}
+
 struct Encoder {
     enc: *mut c_void,
     runner: *mut c_void,
+    #[cfg(unix)]
+    _running: pages::Running,
 }
 
 impl Drop for Encoder {
@@ -112,12 +235,21 @@ impl Encoder {
     fn new() -> Option<Self> {
         // SAFETY: plain libjxl calls; the encoder and runner are owned by the returned value.
         unsafe {
-            let enc = JxlEncoderCreate(std::ptr::null());
+            #[cfg(unix)]
+            let (memory, _running) = (std::ptr::from_ref(&pages::MANAGER).cast(), pages::Running::new());
+            #[cfg(not(unix))]
+            let memory = std::ptr::null();
+            let enc = JxlEncoderCreate(memory);
             if enc.is_null() {
                 return None;
             }
             let threads = JxlThreadParallelRunnerDefaultNumWorkerThreads().min(4);
-            let e = Encoder { enc, runner: JxlThreadParallelRunnerCreate(std::ptr::null(), threads) };
+            let e = Encoder {
+                enc,
+                runner: JxlThreadParallelRunnerCreate(std::ptr::null(), threads),
+                #[cfg(unix)]
+                _running,
+            };
             if !e.runner.is_null() {
                 JxlEncoderSetParallelRunner(e.enc, JxlThreadParallelRunner as *const c_void, e.runner);
             }
@@ -296,6 +428,24 @@ pub fn outbound(mut pc: CachedCompressedImage) -> CachedCompressedImage {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn encoders_share_their_memory_and_give_it_all_back() {
+        let rgb: Vec<u8> = (0..640 * 480 * 3u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 27) as u8 + (i / 9000) as u8).collect();
+        let one = super::photo(&rgb, 640, 480).unwrap();
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| assert!((0..3).all(|_| super::photo(&rgb, 640, 480).unwrap() == one)));
+            }
+        });
+        // Other tests encode beside this one.
+        let began = std::time::Instant::now();
+        while super::pages::held() != (0, 0) {
+            assert!(began.elapsed().as_secs() < 30, "still held: {:?}", super::pages::held());
+            std::thread::yield_now();
+        }
+    }
+
     #[test]
     fn a_png_goes_lossless_with_its_alpha() {
         let img = image::RgbaImage::from_fn(300, 200, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, 40, ((x + y) % 256) as u8]));

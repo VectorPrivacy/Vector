@@ -61,18 +61,14 @@ fn plain_glyph(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, tile: Atlas
     out.position = to_device_position_impl(clipped);
     out.tile_position = to_tile_position(unit_vertex + (clipped - corner) / bounds.size, tile);
     out.color = hsla_to_rgba(color);
-    out.correction = vec2<f32>(
-        light_on_dark_contrast(gamma_params.grayscale_enhanced_contrast, out.color.rgb),
-        color_brightness(out.color.rgb),
-    );
+    out.correction = glyph_correction(out.color.rgb, tile.padding);
     return out;
 }
 
 @fragment
 fn fs_plain_glyph(input: PlainGlyphVarying) -> @location(0) vec4<f32> {
     let sample = textureSample(t_sprite, s_sprite, input.tile_position).r;
-    return blend_color(input.color,
-        apply_alpha_correction(enhance_contrast(sample, input.correction.x), input.correction.y, gamma_params.gamma_ratios));
+    return blend_color(input.color, glyph_alpha(sample, input.correction));
 }
 
 struct PlainPictureVarying {

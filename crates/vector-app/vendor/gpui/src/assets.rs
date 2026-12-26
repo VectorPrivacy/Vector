@@ -571,6 +571,13 @@ impl RenderImage {
         *self.opaque.get_or_init(|| self.data.iter().all(ImageFrame::is_opaque))
     }
 
+    /// [`Self::is_opaque`] where the answer is at hand: no whole frame is read to find it.
+    pub(crate) fn is_known_opaque(&self) -> bool {
+        self.opaque.get().copied().unwrap_or_else(|| {
+            !self.data.iter().any(|f| matches!(f, ImageFrame::Bgra(_))) && self.is_opaque()
+        })
+    }
+
     /// Get the size of this image, in pixels.
     pub fn size(&self, frame_index: usize) -> Size<DevicePixels> {
         self.data

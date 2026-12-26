@@ -89,7 +89,7 @@ pub fn present() -> bool {
         .unwrap_or(false);
     keys || conn
         .query_row(
-            "SELECT EXISTS(SELECT 1 FROM events WHERE kind = ?1 AND tags LIKE '%pivx-payment%')", // i18n-exempt: SQL
+            "SELECT EXISTS(SELECT 1 FROM events WHERE chat_id IN (SELECT id FROM chats) AND kind = ?1 AND tags LIKE '%pivx-payment%')", // i18n-exempt: SQL
             [vector_core::stored_event::event_kind::APPLICATION_SPECIFIC as i32],
             |r| r.get::<_, bool>(0),
         )
@@ -128,7 +128,7 @@ pub async fn export() -> Result<Export, String> {
             .collect();
         drop(stmt);
         let mut stmt = conn
-            .prepare("SELECT tags, mine FROM events WHERE kind = ?1 AND tags LIKE '%pivx-payment%' ORDER BY created_at") // i18n-exempt: SQL
+            .prepare("SELECT tags, mine FROM events WHERE chat_id IN (SELECT id FROM chats) AND kind = ?1 AND tags LIKE '%pivx-payment%' ORDER BY created_at") // i18n-exempt: SQL
             .map_err(|e| e.to_string())?;
         let payments: Vec<(String, bool)> = stmt
             .query_map([vector_core::stored_event::event_kind::APPLICATION_SPECIFIC as i32], |r| {
