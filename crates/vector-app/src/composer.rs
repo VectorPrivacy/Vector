@@ -124,6 +124,7 @@ pub struct TextInput {
     max_chars: Option<usize>,
     /// The emoji drawn as art, for the content they were found in.
     subs: std::cell::RefCell<(SharedString, std::rc::Rc<[Sub]>)>,
+    code: std::cell::RefCell<(SharedString, std::rc::Rc<Fenced>)>,
     /// An autocomplete is open: its keys go to it as `Nav`.
     nav: bool,
     /// A tap outside leaves it focused: its frame decides instead.
@@ -271,7 +272,7 @@ fn npub_mentions(text: &str) -> Vec<Range<usize>> {
     const BECH: &[u8] = b"023456789acdefghjklmnpqrstuvwxyz";
     let code: Vec<Range<usize>> = crate::decorate::tokenize(text, &[])
         .into_iter()
-        .filter(|(_, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark))
+        .filter(|(_, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark | crate::decorate::Deco::Block))
         .map(|(r, _)| r)
         .collect();
     let b = text.as_bytes();
@@ -296,6 +297,35 @@ const EMOJI_SLOT: &str = "\u{2003}\u{2005}";
 /// Rubik has no em or quarter-em space, so a fallback font would pick the slot's width and lift the
 /// line; `assets/fonts/VectorSlot.ttf` has only those two, at exactly 1em and 0.25em, on Rubik's metrics.
 const SLOT_FAMILY: &str = "Vector Slot"; // i18n-exempt: font name
+
+#[derive(Default)]
+struct Fenced {
+    fences: Vec<crate::decorate::Fence>,
+    colors: Vec<(Range<usize>, Hsla)>,
+}
+
+impl Fenced {
+    fn of(text: &str) -> Self {
+        let fences = crate::decorate::fences(text);
+        let mut colors = Vec::new();
+        for f in fences.iter().filter(|f| !f.body.is_empty()) {
+            let mut at = f.body.start;
+            let body = &text[f.body.clone()];
+            for (line, pieces) in body.split('\n').zip(crate::highlight::colored(body, &text[f.lang.clone()])) {
+                // An ANSI line's pieces leave its escapes out, so they index nothing here.
+                if pieces.iter().map(|p| p.0.len()).sum::<usize>() == line.len() {
+                    let mut from = at;
+                    for (piece, color) in pieces {
+                        colors.push((from..from + piece.len(), color));
+                        from += piece.len();
+                    }
+                }
+                at += line.len() + 1;
+            }
+        }
+        Self { fences, colors }
+    }
+}
 
 /// Splits `runs` at every edge of `spans` and styles each piece with every span over it. Spans
 /// may nest or overlap (`**<color=red>x</color>**`), so cutting at each edge keeps every piece
@@ -338,7 +368,7 @@ fn deco_runs(runs: Vec<TextRun>, spans: &[(Range<usize>, crate::decorate::Deco)]
                             })
                         }
                         Deco::Spoiler => {}
-                        Deco::Code => styled.font.family = crate::markdown::MONO.into(),
+                        Deco::Code | Deco::Block => styled.font.family = crate::markdown::MONO.into(),
                         Deco::Mention => {
                             styled.color = crate::theme::c(crate::theme::PRIMARY);
                             styled.font.weight = gpui::FontWeight::MEDIUM;
@@ -443,6 +473,9 @@ impl Default for Look {
         }
     }
 }
+
+/// How far a code block's panel reaches past the text on each side.
+const CODE_BLEED: Pixels = px(6.);
 
 const BULLET: &str = "\u{2022}";
 
@@ -1945,6 +1978,8 @@ struct PrepaintState {
     emoji: Vec<gpui::AnyElement>,
     cursor: Option<PaintQuad>,
     selections: Vec<PaintQuad>,
+    /// The panel behind each fenced code block.
+    blocks: Vec<PaintQuad>,
     /// Each misspelled word's run on a row: its left and right, and the row's top.
     spelling: Vec<(Pixels, Pixels, Pixels)>,
 }
@@ -2041,7 +2076,7 @@ impl TextInput {
             Some(owned) => {
                 let skip: Vec<std::ops::Range<usize>> = tokens
                     .iter()
-                    .filter(|(_, d)| matches!(d, Deco::Code | Deco::CodeMark | Deco::Mention | Deco::Spoiler))
+                    .filter(|(_, d)| matches!(d, Deco::Code | Deco::CodeMark | Deco::Block | Deco::Mention | Deco::Spoiler))
                     .map(|(r, _)| r.clone())
                     .chain(subs.iter().map(|s| s.content.clone()))
                     .collect();
@@ -2050,7 +2085,12 @@ impl TextInput {
             None => Default::default(),
         };
         let disp = |r: &std::ops::Range<usize>| self.to_display(r.start)..self.to_display(r.end);
-        let paint: Vec<(std::ops::Range<usize>, Hsla)> = paint.iter().map(|(r, c)| (disp(r), *c)).collect();
+        let mut paint: Vec<(std::ops::Range<usize>, Hsla)> = paint.iter().map(|(r, c)| (disp(r), *c)).collect();
+        let code = self.code();
+        if !code.colors.is_empty() {
+            paint.extend(code.colors.iter().map(|(r, c)| (disp(r), *c)));
+            paint.sort_by_key(|(r, _)| r.start);
+        }
         let mut spans: Vec<(std::ops::Range<usize>, Deco)> = tokens
             .iter()
             .map(|(r, d)| (disp(r), *d))
@@ -2235,6 +2275,17 @@ impl Element for TextElement {
                 .collect(),
             None => Vec::new(),
         };
+        let blocks = input
+            .code()
+            .fences
+            .iter()
+            .map(|f| {
+                let top = layout.position(input.to_display(f.span.start)).y;
+                let bottom = layout.position(input.to_display(f.span.end)).y + line_height;
+                let panel = Bounds::new(field.origin + point(-CODE_BLEED, top), size(field.size.width + CODE_BLEED * 2., bottom - top));
+                gpui::quad(panel, px(6.), c(0x0d1117), px(1.), white_a(0.1), gpui::BorderStyle::default())
+            })
+            .collect();
         let side = font_size * 1.25;
         let emoji = input
             .subs()
@@ -2264,6 +2315,7 @@ impl Element for TextElement {
             emoji,
             cursor,
             selections,
+            blocks,
             spelling,
         }
     }
@@ -2286,8 +2338,12 @@ impl Element for TextElement {
         );
         let field = bounds;
         let bounds = prepaint.text;
-        let mask = gpui::ContentMask::new(Bounds::new(field.origin - point(px(0.), px(40.)), size(field.size.width, field.size.height + px(80.))));
+        let bleed = if prepaint.blocks.is_empty() { px(0.) } else { CODE_BLEED };
+        let mask = gpui::ContentMask::new(Bounds::new(field.origin - point(bleed, px(40.)), size(field.size.width + bleed * 2., field.size.height + px(80.))));
         let (layout, caret) = window.with_content_mask(Some(mask), |window| {
+            for quad in prepaint.blocks.drain(..) {
+                window.paint_quad(quad);
+            }
             for quad in prepaint.selections.drain(..) {
                 window.paint_quad(quad);
             }
@@ -2530,7 +2586,11 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_action(cx.listener(Self::send))
             .on_action(cx.listener(Self::cancel))
-            .w_full()
+            // The clip widens by a code panel's bleed; the text stays where it was.
+            .map(|d| match self.code().fences.is_empty() {
+                true => d.w_full(),
+                false => d.mx(-CODE_BLEED).px(CODE_BLEED),
+            })
             .when_some(self.multiline, |d, max| {
                 d.max_h(max).overflow_y_scroll().track_scroll(&self.scroll)
             })
@@ -2653,6 +2713,7 @@ impl TextInput {
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
+            code: Default::default(),
             nav: false,
             held: false,
             edges: false,
@@ -2742,7 +2803,7 @@ impl TextInput {
         // Never inside code, a mention or an emoji.
         let code = crate::decorate::tokenize(&self.content, &[])
             .into_iter()
-            .any(|(r, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark) && r.start < word.end && word.start < r.end);
+            .any(|(r, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark | crate::decorate::Deco::Block) && r.start < word.end && word.start < r.end);
         if code || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
             return;
         }
@@ -2763,6 +2824,7 @@ impl TextInput {
         let caret = self.cursor_offset();
         let typing = self.typed.is_some() && self.selected_range.is_empty();
         let subs = self.subs();
+        let code = self.code();
         let masked = self.look.masked;
         let Some(sp) = self.spell.as_mut() else { return };
         sp.due = None;
@@ -2775,6 +2837,7 @@ impl TextInput {
         }
         let mut words = crate::spell::backend().misspelled(&self.content);
         words.retain(|r| !subs.iter().any(|s| s.content.start < r.end && r.start < s.content.end));
+        words.retain(|r| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
         if typing && let Some(i) = words.iter().position(|r| r.end == caret) {
             words.remove(i);
             sp.held = Some(caret);
@@ -2806,6 +2869,18 @@ impl TextInput {
     pub fn held(mut self) -> Self {
         self.held = true;
         self
+    }
+
+    /// The text's fenced code, coloured as the sent block will be; kept until the text changes.
+    fn code(&self) -> std::rc::Rc<Fenced> {
+        if self.decorated.is_none() || self.look.masked {
+            return Default::default();
+        }
+        let mut cache = self.code.borrow_mut();
+        if cache.0 != self.content {
+            *cache = (self.content.clone(), std::rc::Rc::new(Fenced::of(&self.content)));
+        }
+        cache.1.clone()
     }
 
     fn subs(&self) -> std::rc::Rc<[Sub]> {
@@ -2852,6 +2927,8 @@ impl TextInput {
                 }
                 found.sort_by_key(|f| f.0.start);
             }
+            let code = self.code();
+            found.retain(|(r, ..)| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
             let mut subs = Vec::new();
             let mut shift = 0isize;
             for (content, src, label) in found {
