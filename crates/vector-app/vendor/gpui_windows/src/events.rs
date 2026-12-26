@@ -97,6 +97,11 @@ impl WindowsWindowInner {
             // So, let's eagerly activate the window.
             WM_MOUSEACTIVATE => Some(MA_ACTIVATE as isize),
             WM_ACTIVATE => self.handle_activate_msg(wparam),
+            // No WM_ACTIVATE comes for a window its thread already held as active.
+            WM_NCACTIVATE if wparam.0 != 0 && !self.state.reported_active.get() && is_foreground(handle) => {
+                self.handle_activate_msg(WPARAM(WA_ACTIVE as usize));
+                None
+            }
             WM_CREATE => self.handle_create_msg(handle),
             WM_MOVE => self.handle_move_msg(handle, lparam),
             WM_SIZE => self.handle_size_msg(wparam, lparam),
@@ -929,6 +934,9 @@ impl WindowsWindowInner {
             events.raise();
         }
 
+        // A window made active while another app is in front has not been activated.
+        let active = activated && is_foreground(self.hwnd);
+        self.state.reported_active.set(active);
         let this = self.clone();
 
         if !activated {
@@ -956,7 +964,7 @@ impl WindowsWindowInner {
         self.executor
             .spawn(async move {
                 if let Some(mut func) = this.state.callbacks.active_status_change.take() {
-                    func(activated);
+                    func(active);
                     this.state.callbacks.active_status_change.set(Some(func));
                 }
             })
