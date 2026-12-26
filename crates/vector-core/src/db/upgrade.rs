@@ -113,7 +113,7 @@ mod tests {
         let (_tmp, _guard) = crate::db::community::test_db();
         let account = crate::db::get_current_account().unwrap();
         let path = crate::db::account_dir(&account).unwrap().join("vector.db");
-        rusqlite::Connection::open(path).unwrap().execute("DELETE FROM schema_migrations WHERE id >= 138", []).unwrap();
+        rusqlite::Connection::open(path).unwrap().execute("DELETE FROM schema_migrations WHERE id >= 141", []).unwrap();
         SEEN.store(0, Relaxed);
         crate::db::close_database();
         crate::db::init_database(&account).unwrap();
