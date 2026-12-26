@@ -65,6 +65,9 @@ pub mod audio_codecs;
 #[allow(dead_code, unused_imports)]
 pub mod audio_devices;
 #[cfg(not(target_family = "wasm"))]
+#[path = "../../shared/src/audio_io.rs"]
+pub mod audio_io;
+#[cfg(not(target_family = "wasm"))]
 #[path = "../../shared/src/audio_engine.rs"]
 #[allow(dead_code, clippy::all)]
 pub mod audio_engine;

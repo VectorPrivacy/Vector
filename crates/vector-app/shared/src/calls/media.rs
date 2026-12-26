@@ -20,7 +20,7 @@ pub use super::stats::MediaStats;
 pub use vector_core::calls::share::ShareInput;
 use vector_core::calls::platform::CallAudio;
 use crate::audio_engine::{AudioEngine, LiveLink};
-use cpal::traits::{DeviceTrait, StreamTrait};
+use crate::audio_io;
 use iroh::endpoint::Connection;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -428,39 +428,30 @@ pub(crate) fn capture_thread(
     abandoned: Arc<AtomicBool>,
 ) {
     let dead = Arc::new(AtomicBool::new(false));
-    let setup = || -> Result<(cpal::Stream, Arc<SpscRing>, u32), String> {
-        let device = crate::audio_devices::resolve_input().ok_or("No input device found")?;
-        let supported = device.default_input_config().map_err(|e| e.to_string())?;
-        let in_rate = supported.sample_rate().0;
-        let config: cpal::StreamConfig = supported.into();
-        let channels = config.channels.max(1) as usize;
+    let setup = || -> Result<(audio_io::Stream, Arc<SpscRing>, u32), String> {
+        let input = audio_io::input()?;
+        let in_rate = input.rate;
+        let channels = input.channels.max(1) as usize;
         let ring = Arc::new(SpscRing::new(in_rate as usize));
         let cb_ring = Arc::clone(&ring);
-        let stream = device
-            .build_input_stream(
-                &config,
-                move |data: &[f32], _: &_| {
-                    let mut mono = [0f32; 512];
-                    for chunk in data.chunks(channels * mono.len()) {
-                        let mut n = 0;
-                        for frame in chunk.chunks(channels) {
-                            mono[n] = frame.iter().sum::<f32>() / channels as f32;
-                            n += 1;
-                        }
-                        cb_ring.push(&mono[..n]);
+        let dead = Arc::clone(&dead);
+        let stream = input.start(
+            move |data| {
+                let mut mono = [0f32; 512];
+                for chunk in data.chunks(channels * mono.len()) {
+                    let mut n = 0;
+                    for frame in chunk.chunks(channels) {
+                        mono[n] = frame.iter().sum::<f32>() / channels as f32;
+                        n += 1;
                     }
-                },
-                {
-                    let dead = Arc::clone(&dead);
-                    move |err| {
-                        eprintln!("[Calls] input stream error: {err}");
-                        dead.store(true, Ordering::Relaxed);
-                    }
-                },
-                None,
-            )
-            .map_err(|e| format!("Failed to build input stream: {e}"))?;
-        stream.play().map_err(|e| format!("Failed to start input stream: {e}"))?;
+                    cb_ring.push(&mono[..n]);
+                }
+            },
+            move |err| {
+                eprintln!("[Calls] input stream error: {err}");
+                dead.store(true, Ordering::Relaxed);
+            },
+        )?;
         AudioEngine::input_opened();
         Ok((stream, ring, in_rate))
     };

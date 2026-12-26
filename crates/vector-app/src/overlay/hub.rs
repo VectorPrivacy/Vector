@@ -1156,7 +1156,7 @@ impl Overlay {
         let tray = self.staged_tray(window, cx).filter(|_| trayed > 0.);
         let popup = self.command_popup(window, cx).or_else(|| self.shortcode_popup(cx));
         let form = self.command_form(cx);
-        let translating = crate::ui::translate_ops::Translating::covers(&self.compose.translating, chat, self.composer.read(cx).text());
+        let translating = crate::ui::translate_ops::Translating::find(&self.compose.translating, chat, self.composer.read(cx).text());
         let picker = self.picker_view(window, cx);
         self.commands_landed(cx);
         let emoji_on = on.clone();
@@ -1203,8 +1203,8 @@ impl Overlay {
                     .items_center()
                     .justify_center()
                     .map(|d| {
-                        if translating {
-                            d.aria_label(t::translate_working()).tooltip(crate::kit::tooltip(t::translate_working())).child(crate::ui::translate_ops::turning_ring(19.))
+                        if let Some(fill) = translating {
+                            d.aria_label(t::translate_working()).tooltip(crate::kit::tooltip(t::translate_working())).child(crate::ui::translate_ops::turning_ring(19., fill))
                         } else {
                             d.cursor_pointer().on_click(click(on, Act::Send)).child(icon("icons/send.svg", 19., c(PRIMARY)))
                         }

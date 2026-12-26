@@ -8,6 +8,7 @@ use std::rc::Rc;
 use gpui::SharedString;
 use vector_core::golink::GoLink;
 
+use crate::composer::LinkLabel;
 use crate::data::Store;
 use crate::t;
 use crate::inline::{Look, Part, Pill, Target};
@@ -48,6 +49,22 @@ pub fn pill(store: &Store, url: &str, here: Option<&str>, look: &Look) -> Option
         tip: tip.filter(|t| !t.is_empty()).map(SharedString::from),
         target: Target::Link(url.to_string().into()),
     }))
+}
+
+/// A channel link as the message box draws it. Only a channel this account can open is named;
+/// anything else stays the link it is.
+pub fn composer_label(store: &Store, url: &str, here: Option<&str>) -> Option<LinkLabel> {
+    let GoLink::Channel { community, channel } = GoLink::parse_url(url)? else { return None };
+    let com = store.community(&community)?;
+    let ch = com.channel(&channel).filter(|ch| ch.visible())?;
+    let room = if ch.name.is_empty() { t::golink_channel().to_string() } else { ch.name.clone() };
+    let icon = ch.is_voice().then_some("icons/volume-max.svg");
+    let mut text = if ch.is_voice() { room } else { format!("#{room}") };
+    if here != Some(community.as_str()) {
+        let name = if com.name.is_empty() { t::community_unnamed().to_string() } else { com.name.clone() };
+        text = format!("{name} › {text}");
+    }
+    Some(LinkLabel { text, icon })
 }
 
 /// Where a linked message is on this device, once the database has said.
@@ -267,5 +284,44 @@ fn place_names(store: &Store, path: &str) -> (Part, Vec<String>) {
                 None => (icon, vec![(cat.label)().to_string()]),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::composer_label;
+    use crate::data::Store;
+    use vector_core::golink::GoLink;
+
+    #[test]
+    fn the_message_box_names_only_channels_this_account_can_open() {
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, other) = ("a".repeat(64), "b".repeat(64));
+        let (text, voice, hidden) = ("c".repeat(64), "d".repeat(64), "e".repeat(64));
+        let mut coms = store.communities.edit();
+        let com = &mut coms[0];
+        let name = com.name.clone();
+        com.community_id = community.clone();
+        com.channels.truncate(3);
+        for (ch, (id, view)) in com.channels.iter_mut().zip([(&text, "chat"), (&voice, "voice"), (&hidden, "chat")]) {
+            ch.channel_id = id.clone();
+            ch.name = "room".into();
+            ch.view = view.into();
+            ch.private = *id == hidden;
+            ch.readable = *id != hidden;
+            ch.my_permissions = None;
+        }
+        drop(coms);
+        let url = |community: &str, channel: &str| GoLink::Channel { community: community.into(), channel: channel.into() }.url();
+        let label = |url: &str, here: Option<&str>| composer_label(&store, url, here).map(|l| (l.text, l.icon.is_some()));
+
+        assert_eq!(label(&url(&community, &text), Some(&community)), Some(("#room".into(), false)));
+        assert_eq!(label(&url(&community, &voice), Some(&community)), Some(("room".into(), true)));
+        assert_eq!(label(&url(&community, &text), None), Some((format!("{name} › #room"), false)));
+        for unnamed in [url(&community, &hidden), url(&community, &other), url(&other, &text), "https://vectorapp.io/go#c/x".into()] {
+            assert_eq!(label(&unnamed, Some(&community)), None, "{unnamed}");
+        }
+        let message = GoLink::ChannelMessage { community: community.clone(), channel: text.clone(), message: other.clone() }.url();
+        assert_eq!(label(&message, Some(&community)), None);
     }
 }

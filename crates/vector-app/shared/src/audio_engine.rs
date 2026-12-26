@@ -15,7 +15,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, OnceLock};
 
-use cpal::traits::{DeviceTrait, StreamTrait};
+use crate::audio_io;
 use serde::Serialize;
 use tauri::Emitter;
 
@@ -174,7 +174,7 @@ pub struct AudioEngine {
     shared: Arc<SharedState>,
     /// The output stream, opened by the first thing that plays and replaced when the
     /// device changes. Touched only by the device watchdog thread.
-    stream: std::sync::Mutex<Option<cpal::Stream>>,
+    stream: std::sync::Mutex<Option<audio_io::Stream>>,
     /// Names of the default devices the streams were opened on, for the watchdog.
     output_name: std::sync::Mutex<String>,
     input_name: std::sync::Mutex<String>,
@@ -437,47 +437,23 @@ impl AudioEngine {
     }
 
     /// Opens the mixer's output stream on the resolved output device.
-    fn open_output(shared: &Arc<SharedState>) -> Result<(cpal::Stream, u32, String), String> {
-        let device = crate::audio_devices::resolve_output().ok_or("No audio output device found")?;
-        let name = device.name().unwrap_or_default();
-
-        let default_config = device
-            .default_output_config()
-            .map_err(|e| format!("Failed to get output config: {}", e))?;
-
-        let device_sample_rate = default_config.sample_rate().0;
-        let device_channels = default_config.channels();
-
-        let config = cpal::StreamConfig {
-            channels: device_channels,
-            sample_rate: cpal::SampleRate(device_sample_rate),
-            buffer_size: cpal::BufferSize::Default,
-        };
+    fn open_output(shared: &Arc<SharedState>) -> Result<(audio_io::Stream, u32, String), String> {
+        let output = audio_io::output()?;
+        let (rate, channels, name) = (output.rate, output.channels as usize, output.name.clone());
 
         let shared_for_callback = Arc::clone(shared);
-        let channels = device_channels as usize;
         OUTPUT_STRIDE.store(0, Ordering::Relaxed);
         OUTPUT_PRIMED.store(false, Ordering::Relaxed);
 
-        let stream = device
-            .build_output_stream(
-                &config,
-                move |output: &mut [f32], _: &_| {
-                    mixer_callback(output, &shared_for_callback, channels);
-                },
-                |err| {
-                    // The device went away under us: reopen now, not at the next poll.
-                    eprintln!("[AudioEngine] Stream error: {}", err);
-                    AudioEngine::kick();
-                },
-                None,
-            )
-            .map_err(|e| format!("Failed to build output stream: {}", e))?;
-
-        stream
-            .play()
-            .map_err(|e| format!("Failed to start output stream: {}", e))?;
-        Ok((stream, device_sample_rate, name))
+        let stream = output.start(
+            move |out| mixer_callback(out, &shared_for_callback, channels),
+            |err| {
+                // The device went away under us: reopen now, not at the next poll.
+                eprintln!("[AudioEngine] Stream error: {}", err);
+                AudioEngine::kick();
+            },
+        )?;
+        Ok((stream, rate, name))
     }
 
     /// Wakes the watchdog: a stream reported its device gone, or a preference changed.
@@ -699,6 +675,14 @@ impl AudioEngine {
     /// something wants it. Watchdog thread only, as every other touch of the stream is.
     fn follow_silence(&self, silent_secs: &mut u32) {
         let wanted = self.resume_wanted.swap(false, Ordering::AcqRel);
+        {
+            // A failed stream is dead weight: the next sound opens afresh.
+            let mut held = self.stream.lock().unwrap_or_else(|e| e.into_inner());
+            if held.as_ref().is_some_and(audio_io::Stream::lost) {
+                drop(held.take());
+                self.output_paused.store(true, Ordering::Release);
+            }
+        }
         let audible = self.shared.live.read().map_or(true, |l| l.is_some())
             || self.shared.sources.lock().map_or(true, |s| s.values().any(|src| src.playing));
         let paused = self.output_paused.load(Ordering::Acquire);
@@ -714,10 +698,12 @@ impl AudioEngine {
         }
         *silent_secs += 1;
         if *silent_secs >= IDLE_PAUSE_SECS {
-            if let Some(stream) = self.stream.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
-                if stream.pause().is_ok() {
-                    self.output_paused.store(true, Ordering::Release);
-                }
+            let mut held = self.stream.lock().unwrap_or_else(|e| e.into_inner());
+            if held.as_ref().is_some_and(audio_io::Stream::holds_card) {
+                drop(held.take());
+                self.output_paused.store(true, Ordering::Release);
+            } else if held.as_ref().is_some_and(|s| s.pause().is_ok()) {
+                self.output_paused.store(true, Ordering::Release);
             }
         }
     }

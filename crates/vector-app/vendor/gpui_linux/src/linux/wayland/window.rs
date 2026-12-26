@@ -1921,9 +1921,12 @@ impl PlatformWindow for WaylandWindow {
         state.surface.attach(None, 0, 0);
         state.surface.commit();
         let changed = std::mem::replace(&mut state.visibility, WindowVisibility::Hidden) != WindowVisibility::Hidden;
+        let executor = state.globals.executor.clone();
         drop(state);
         if changed {
-            self.0.report_visibility(WindowVisibility::Hidden);
+            // Later: the caller holds the app, which the callback borrows.
+            let window = self.0.clone();
+            executor.spawn(async move { window.report_visibility(WindowVisibility::Hidden) }).detach();
         }
     }
 

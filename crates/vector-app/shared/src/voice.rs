@@ -1,4 +1,3 @@
-use cpal::traits::{DeviceTrait, StreamTrait};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
@@ -119,10 +118,7 @@ impl AudioRecorder {
 
         // Every stream this recording opens converts to the FIRST device's rate, so a
         // microphone swap mid-note appends at the same rate instead of ending it.
-        let base_rate = {
-            let device = crate::audio_devices::resolve_input().ok_or("No input device found")?;
-            device.default_input_config().map_err(|e| e.to_string())?.sample_rate().0
-        };
+        let base_rate = crate::audio_io::input()?.rate;
         *self.device_sample_rate.lock().unwrap() = base_rate;
 
         let samples = Arc::clone(&self.samples);
@@ -132,12 +128,10 @@ impl AudioRecorder {
         let recording_flag = Arc::clone(&self.recording);
         std::thread::spawn(move || {
             let dead = Arc::new(AtomicBool::new(false));
-            let open = |samples: &Arc<Mutex<Vec<i16>>>, recording: &Arc<AtomicBool>, dead: &Arc<AtomicBool>| -> Result<cpal::Stream, String> {
-                let device = crate::audio_devices::resolve_input().ok_or("No input device found")?;
-                let supported = device.default_input_config().map_err(|e| e.to_string())?;
-                let rate = supported.sample_rate().0;
-                let config: cpal::StreamConfig = supported.into();
-                let channels = config.channels.max(1) as usize;
+            let open = |samples: &Arc<Mutex<Vec<i16>>>, recording: &Arc<AtomicBool>, dead: &Arc<AtomicBool>| -> Result<crate::audio_io::Stream, String> {
+                let input = crate::audio_io::input()?;
+                let rate = input.rate;
+                let channels = input.channels.max(1) as usize;
                 let samples = Arc::clone(samples);
                 let recording = Arc::clone(recording);
                 let dead = Arc::clone(dead);
@@ -146,34 +140,29 @@ impl AudioRecorder {
                 let mut mono: Vec<f32> = Vec::new();
                 let mut out: Vec<f32> = Vec::new();
                 let mut pcm: Vec<i16> = Vec::new();
-                let stream = device
-                    .build_input_stream(
-                        &config,
-                        move |data: &[f32], _: &_| {
-                            if !recording.load(Ordering::SeqCst) {
-                                return;
-                            }
-                            mono.clear();
-                            mono.extend(data.chunks(channels).map(|c| c.iter().sum::<f32>() / channels as f32));
-                            let block: &[f32] = match resampler.as_mut() {
-                                Some(r) => { out.clear(); r.process(&mono, &mut out); &out }
-                                None => &mono,
-                            };
-                            pcm.clear();
-                            pcm.extend(block.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
-                            declick.process(&mut pcm);
-                            if let Ok(mut guard) = samples.lock() {
-                                guard.extend_from_slice(&pcm);
-                            }
-                        },
-                        move |err| {
-                            eprintln!("[Voice] input stream error: {err}");
-                            dead.store(true, Ordering::SeqCst);
-                        },
-                        None,
-                    )
-                    .map_err(|e| format!("Failed to build input stream: {e}"))?;
-                stream.play().map_err(|e| format!("Failed to start audio stream: {e}"))?;
+                let stream = input.start(
+                    move |data| {
+                        if !recording.load(Ordering::SeqCst) {
+                            return;
+                        }
+                        mono.clear();
+                        mono.extend(data.chunks(channels).map(|c| c.iter().sum::<f32>() / channels as f32));
+                        let block: &[f32] = match resampler.as_mut() {
+                            Some(r) => { out.clear(); r.process(&mono, &mut out); &out }
+                            None => &mono,
+                        };
+                        pcm.clear();
+                        pcm.extend(block.iter().map(|s| (s.clamp(-1.0, 1.0) * 32767.0) as i16));
+                        declick.process(&mut pcm);
+                        if let Ok(mut guard) = samples.lock() {
+                            guard.extend_from_slice(&pcm);
+                        }
+                    },
+                    move |err| {
+                        eprintln!("[Voice] input stream error: {err}");
+                        dead.store(true, Ordering::SeqCst);
+                    },
+                    )?;
                 AudioEngine::input_opened();
                 Ok(stream)
             };
