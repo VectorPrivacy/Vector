@@ -92,6 +92,8 @@ F-Droid build of a tag will say which, in their `verification` log.
 
 - The build entry needs `scandelete: [web/whisper]`: Vector Web's prebuilt whisper.cpp
   WebAssembly, which the Android build never uses and F-Droid's scanner refuses.
+  It also needs `scripts/pgo/vector.prof.gz`, the desktop tuning recording, which the scanner
+  takes for an archive.
 
 - Bump `crates/vector-app/android/app/version.properties` with `crates/vector-app/Cargo.toml`.
 - `distribute.yaml` publishes to Zapstore on `release: published` for stable tags, when the
