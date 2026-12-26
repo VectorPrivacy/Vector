@@ -115,6 +115,13 @@ jobs:
           password=${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           EOF
 
+      # The compiler lays out and tunes the app by a recording of it in use (scripts/pgo).
+      - name: Recording
+        working-directory: .
+        run: |
+          targets="${{ matrix.abis == 'x86_64' && 'x86_64-linux-android' || 'aarch64-linux-android armv7-linux-androideabi' }}"
+          scripts/pgo/setup.sh "$RUNNER_TEMP/pgo" $targets >> "$GITHUB_ENV"
+
       # Once more on a failure, compiled crates kept: a flake this late would cost the whole job.
       - name: Build Android APK
         run: |

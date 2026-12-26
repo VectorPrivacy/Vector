@@ -28,6 +28,7 @@ cd crates/vector-app
 cargo run                         # dev build (fixture data: --open <npub>, --size 385x650)
 cargo build --profile fastrel     # optimised, no LTO: the daily-driver build
 cargo build --release             # fat LTO, one codegen unit: what ships
+../../scripts/pgo/setup.sh DIR TRIPLE  # what a CI release adds: compiled by a recording of Vector in use (README)
 web/build.sh [--release]          # Vector Web: wasm client into web/www (serve: npm run web:serve)
 scripts/bundle-*.sh               # macOS .app/DMG, AppImage, deb/rpm (CI runs these)
 android/scripts/*.sh              # emulator and inline-player smokes; `./gradlew :app:assembleRelease` in android/
