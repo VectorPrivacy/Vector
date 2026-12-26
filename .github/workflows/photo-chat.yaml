@@ -1,0 +1,49 @@
+# Temporary, never merged: a chat of 12 MP photos on a 2 GB, 32-bit Android 11 emulator.
+name: Photo chat on 2 GB
+
+on:
+  push:
+    branches: [claude/project-thread-ej50n2]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: armv7-apks
+          path: apks
+          run-id: 51866114949
+          github-token: ${{ github.token }}
+      - name: Photos
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libjxl-tools python3-numpy python3-pil
+          python3 run/photos.py
+          ls -l photos
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          ram-size: 2048M
+          disk-size: 6G
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -feature -Vulkan
+          disable-animations: true
+          script: python3 run/drive.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: photo-chat
+          path: out/
+          retention-days: 7
