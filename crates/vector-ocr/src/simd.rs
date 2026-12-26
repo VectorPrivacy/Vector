@@ -366,7 +366,7 @@ impl Be for B8 {
     }
 }
 
-/// Sixteen lanes, for the panel kernel only.
+/// Sixteen lanes, for the convolution kernels.
 #[cfg(target_arch = "x86_64")]
 struct B16;
 
@@ -886,6 +886,12 @@ fn conv_taps<const KH: usize, const KW: usize, const OC: usize, const PB: usize>
     oy1: usize,
 ) {
     let _ = epi;
+    // From 16 columns up both x86 paths fuse every element, so they give the same bytes.
+    #[cfg(target_arch = "x86_64")]
+    if avx512() && ow >= B16::LANES {
+        // SAFETY: the CPU reports AVX-512F.
+        return unsafe { taps_avx512::<KH, KW, OC>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy0, oy1) };
+    }
     #[cfg(target_arch = "x86_64")]
     if avx2() {
         // SAFETY: the CPU reports AVX2 and FMA.
@@ -900,6 +906,37 @@ fn conv_taps<const KH: usize, const KW: usize, const OC: usize, const PB: usize>
     }
     for oy in oy..oy1 {
         taps_row::<B4, KH, KW, OC, PB>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy, 0, true);
+    }
+}
+
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx512f")]
+#[allow(clippy::too_many_arguments)]
+unsafe fn taps_avx512<const KH: usize, const KW: usize, const OC: usize>(
+    o: &mut [f32],
+    xp: &[f32],
+    w: &[f32],
+    bias: &[f32],
+    cg: usize,
+    kh: usize,
+    kw: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    ph: usize,
+    pw: usize,
+    oy0: usize,
+    oy1: usize,
+) {
+    let mut oy = oy0;
+    if OC == 1 && sh == 1 {
+        while oy + 2 <= oy1 {
+            taps_pair::<B16, KH, KW, 4>(o, xp, w, bias, cg, kh, kw, oh, ow, ph, pw, oy);
+            oy += 2;
+        }
+    }
+    for oy in oy..oy1 {
+        taps_row::<B16, KH, KW, OC, 4>(o, xp, w, bias, cg, kh, kw, oh, ow, sh, ph, pw, oy, 0, false);
     }
 }
 
@@ -1354,6 +1391,35 @@ mod tests {
             }
             for (i, (g, w)) in got.iter().zip(&want).enumerate() {
                 assert_eq!(g.to_bits(), w.to_bits(), "panel {cg}x{m}x{plane} at {i}");
+            }
+        }
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[test]
+    fn avx512_gives_the_avx2_bytes() {
+        if !avx512() {
+            return;
+        }
+        let mut s = 29u32;
+        for &(cg, ow, oh) in &[(1usize, 16usize, 3usize), (1, 41, 4), (3, 100, 5), (24, 71, 2)] {
+            let (k, ph, pw) = (5usize, oh + 4, ow + 5 + PAD_LANES);
+            let x = vec_f32(cg * ph * pw, &mut s);
+            let w = vec_f32(4 * cg * k * k, &mut s);
+            let b = vec_f32(4, &mut s);
+            for oc in [1usize, 4] {
+                let (mut a, mut z) = (vec![0f32; oc * oh * ow], vec![0f32; oc * oh * ow]);
+                // SAFETY: the CPU reports AVX-512F, which implies AVX2 and FMA here.
+                unsafe {
+                    if oc == 1 {
+                        taps_avx2::<5, 5, 1, 4>(&mut a, &x, &w, &b, cg, k, k, oh, ow, 1, ph, pw, 0, oh);
+                        taps_avx512::<5, 5, 1>(&mut z, &x, &w, &b, cg, k, k, oh, ow, 1, ph, pw, 0, oh);
+                    } else {
+                        taps_avx2::<5, 5, 4, 2>(&mut a, &x, &w, &b, cg, k, k, oh, ow, 1, ph, pw, 0, oh);
+                        taps_avx512::<5, 5, 4>(&mut z, &x, &w, &b, cg, k, k, oh, ow, 1, ph, pw, 0, oh);
+                    }
+                }
+                assert!(a.iter().zip(&z).all(|(a, z)| a.to_bits() == z.to_bits()), "{cg}x{ow}x{oh} oc {oc}");
             }
         }
     }
