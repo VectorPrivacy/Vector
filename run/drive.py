@@ -131,7 +131,7 @@ for f in names:
     sh("push", f"photos/{f}", f"{cache}/media/{f}")
 photos, big, huge = ([f for f in names if f[0] == k] for k in "pbh")
 
-for label, files, rounds in (("huge", huge, 5), ("big", big, 4), ("photos", photos, 2)):
+for label, files, rounds in (("huge", huge, 4), ("big", big, 3), ("photos", photos, 2)):
     chat, body = fixtures(files)
     open("out/fixtures.json", "wb").write(body)
     sh("push", "out/fixtures.json", cache + "/fixtures.json")
