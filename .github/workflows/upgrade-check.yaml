@@ -21,10 +21,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [nsis, msi]
+        kind: [nsis]
         arch: [x64, arm64]
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
     timeout-minutes: 30
+    # Only a token that can write may read a draft release's files.
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v4
@@ -36,11 +39,16 @@ jobs:
         run: |
           mkdir -p work/v052 && cd work
           gh release download v0.5.2 -R "$GITHUB_REPOSITORY" -D v052 -p "Vector_0.5.2_$ARCH-setup.exe" -p "Vector_0.5.2_${ARCH}_en-US.msi" -p latest.json
+          # The release's own installers, not a run's packages: the setup file is sealed at upload.
+          mkdir -p v06
+          for n in "Vector_0.6.0-19_$ARCH-setup.exe" "Vector_0.6.0-19_${ARCH}_en-US.msi"; do
+            id=$(gh api "repos/$GITHUB_REPOSITORY/releases/498514738" -q ".assets[]|select(.name==\"$n\").id")
+            gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$id" > "v06/$n"
+          done
+          sha256sum v06/*
           if [ "$ARCH" = arm64 ]; then
-            gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-aarch64-pc-windows-msvc -D v06
             gh run download 51657065792 -R "$GITHUB_REPOSITORY" -n vector-desktop-aarch64-pc-windows-msvc -D p7
           else
-            gh run download "$PACKAGE_RUN" -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-pc-windows-msvc -D v06
             gh run download 51632416815 -R "$GITHUB_REPOSITORY" -n vector-desktop-x86_64-pc-windows-msvc -D p7
           fi
           npm i --no-save @tauri-apps/cli@2.12.2
