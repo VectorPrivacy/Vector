@@ -24084,6 +24084,14 @@ impl VectorApp {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
             }
+            Act::AddProgram => self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                if let Some(n) = self.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
