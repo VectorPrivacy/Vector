@@ -43,7 +43,7 @@ def fixtures(files):
     msgs = []
     count = len(files)
     for i, f in enumerate(files):
-        side = (4000, 3000) if f[0] == "p" else (11000, 11000)
+        side = {"p": (4000, 3000), "b": (8000, 6000), "h": (11000, 11000)}[f[0]]
         m = json.loads(json.dumps(base))
         m["id"] = hashlib.sha256(f"m{i}".encode()).hexdigest()
         m["content"] = ""
@@ -129,9 +129,9 @@ sh("shell", "mkdir", "-p", cache + "/media")
 names = sorted(os.listdir("photos"))
 for f in names:
     sh("push", f"photos/{f}", f"{cache}/media/{f}")
-photos, huge = [f for f in names if f[0] == "p"], [f for f in names if f[0] == "h"]
+photos, big, huge = ([f for f in names if f[0] == k] for k in "pbh")
 
-for label, files, rounds in (("photos", photos, 6), ("huge", huge, 4)):
+for label, files, rounds in (("huge", huge, 5), ("big", big, 4), ("photos", photos, 2)):
     chat, body = fixtures(files)
     open("out/fixtures.json", "wb").write(body)
     sh("push", "out/fixtures.json", cache + "/fixtures.json")
