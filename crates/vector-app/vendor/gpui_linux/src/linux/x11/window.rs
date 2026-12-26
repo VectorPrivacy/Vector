@@ -1888,6 +1888,10 @@ impl PlatformWindow for X11Window {
         }
 
         renderer.draw(scene);
+        static TESTED: std::sync::Once = std::sync::Once::new();
+        if scene.len() > 0 && std::env::var_os("VECTOR_GPU_SELF_TEST").is_some() {
+            TESTED.call_once(|| renderer.gpu_self_test(scene).iter().for_each(|line| eprintln!("GPU self-test, {line}")));
+        }
 
         if renderer.needs_redraw() {
             inner.force_render_after_recovery = true;

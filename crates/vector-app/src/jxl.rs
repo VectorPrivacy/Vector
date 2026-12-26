@@ -300,7 +300,7 @@ mod tests {
     fn a_png_goes_lossless_with_its_alpha() {
         let img = image::RgbaImage::from_fn(300, 200, |x, y| image::Rgba([(x % 256) as u8, (y % 256) as u8, 40, ((x + y) % 256) as u8]));
         let jxl = super::lossless(img.as_raw(), 300, 200, true).expect("encodes");
-        jxl_oxide::integration::register_image_decoding_hook();
+        crate::jxldec::register();
         let back = image::ImageReader::new(std::io::Cursor::new(&jxl)).with_guessed_format().unwrap().decode().unwrap().to_rgba8();
         assert_eq!(back.as_raw(), img.as_raw());
         let mut png = Vec::new();
@@ -319,7 +319,7 @@ mod tests {
         let jpeg = crate::shared::image::encode_jpeg(img.as_raw(), w, h, 85).unwrap();
         let repacked = super::repack_jpeg(&jpeg).unwrap();
         assert!(jxl.len() < repacked.len(), "{} >= {}", jxl.len(), repacked.len());
-        jxl_oxide::integration::register_image_decoding_hook();
+        crate::jxldec::register();
         let back = image::ImageReader::new(std::io::Cursor::new(&jxl)).with_guessed_format().unwrap().decode().unwrap().to_rgb8();
         assert_eq!(back.dimensions(), (w, h));
         let mse = back.as_raw().iter().zip(img.as_raw()).map(|(a, b)| (*a as f64 - *b as f64).powi(2)).sum::<f64>()
@@ -338,7 +338,7 @@ mod tests {
             .unwrap();
         let jxl = super::repack_jpeg(&jpeg).expect("repacks");
         assert!(jxl.len() < jpeg.len(), "{} >= {}", jxl.len(), jpeg.len());
-        jxl_oxide::integration::register_image_decoding_hook();
+        crate::jxldec::register();
         let back = image::ImageReader::new(std::io::Cursor::new(&jxl)).with_guessed_format().unwrap().decode().unwrap().to_rgb8();
         let want = image::load_from_memory(&jpeg).unwrap().to_rgb8();
         assert_eq!(back.dimensions(), want.dimensions());

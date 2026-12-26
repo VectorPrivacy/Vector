@@ -78,19 +78,22 @@ fn fs_plain_glyph(input: PlainGlyphVarying) -> @location(0) vec4<f32> {
 struct PlainPictureVarying {
     @builtin(position) position: vec4<f32>,
     @location(0) tile_position: vec2<f32>,
+    // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
+    @location(1) @interpolate(flat) shade: f32,
 }
 
 // The middle of an opaque picture: `Scene::picture_runs`.
-fn plain_picture(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, tile: AtlasTile) -> PlainPictureVarying {
+fn plain_picture(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, tile: AtlasTile, shade: f32) -> PlainPictureVarying {
     let corner = bounds.origin + unit_vertex * bounds.size;
     let clipped = clamp(corner, mask.origin, mask.origin + mask.size);
     var out: PlainPictureVarying;
     out.position = to_device_position_impl(clipped);
     out.tile_position = to_tile_position(unit_vertex + (clipped - corner) / bounds.size, tile);
+    out.shade = shade;
     return out;
 }
 
 @fragment
 fn fs_plain_picture(input: PlainPictureVarying) -> @location(0) vec4<f32> {
-    return vec4<f32>(textureSample(t_sprite, s_sprite, input.tile_position).rgb, 1.0);
+    return vec4<f32>(textureSample(t_sprite, s_sprite, input.tile_position).rgb * input.shade, 1.0);
 }

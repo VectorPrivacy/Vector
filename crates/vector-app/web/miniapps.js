@@ -160,6 +160,24 @@
     let api = null;
     let copy = {};
 
+    // The canvas draws whenever it asks to, seen or not. Under an app filling the page it gets two
+    // frames a second: enough for what Vector does as it draws, and the rest is the app's.
+    const raf = requestAnimationFrame.bind(globalThis);
+    const held = [];
+    let beat = 0;
+    const covered = () => [...windows.values()].some((w) => !w.overlay && w.el.classList.contains('xdc-immersive'));
+    function release() {
+        clearTimeout(beat);
+        beat = 0;
+        for (const draw of held.splice(0)) raf(draw);
+    }
+    globalThis.requestAnimationFrame = (draw) => {
+        if (!covered()) return raf(draw);
+        held.push(draw);
+        beat ||= setTimeout(release, 500);
+        return 0;
+    };
+
     const appOrigin = (partition) => `${location.protocol}//${partition}.xdc.${location.host}`;
 
     // Each app's localStorage and IndexedDB, kept in this page's own storage by partition:
@@ -234,6 +252,7 @@
         // Gone from sight at once; the frame stays a moment to hand over its last saves.
         w.el.style.visibility = 'hidden';
         w.el.style.pointerEvents = 'none';
+        release();
         if (w.port) {
             await Promise.race([
                 new Promise((resolve) => { w.flushed = resolve; w.port.postMessage({ t: 'flush' }); }),
@@ -253,6 +272,7 @@
         w.overlay = true;
         w.toast?.remove();
         w.el.style.display = 'none';
+        release();
         api?.overlay(label, true);
     }
 
@@ -379,6 +399,7 @@
     addEventListener('resize', () => {
         const on = immersive();
         for (const w of windows.values()) w.el.classList.toggle('xdc-immersive', on);
+        release();
     });
 
     // The chip, as in the Android overlay: dim until touched, a tap exits, a drag moves
@@ -440,9 +461,9 @@
                 const t = Math.min(1, (ts - start) / 240);
                 const e = 1 - (1 - t) ** 3;
                 place(sx + (ex - sx) * e, sy + (ey - sy) * e);
-                if (t < 1) glide = requestAnimationFrame(step);
+                if (t < 1) glide = raf(step);
             };
-            glide = requestAnimationFrame(step);
+            glide = raf(step);
         };
 
         chip.addEventListener('pointerdown', (e) => {
@@ -477,7 +498,7 @@
         // Keyboard users get a plain button.
         chip.addEventListener('click', (e) => { if (e.detail === 0) onClose(); });
         addEventListener('resize', () => { if (chip.style.left) place(...pos()); });
-        requestAnimationFrame(wake);
+        raf(wake);
     }
 
     // Dragging by the title bar; the frame would swallow the pointer mid-drag.

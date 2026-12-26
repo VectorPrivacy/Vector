@@ -2406,6 +2406,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
     let _crumb = (bytes.len() > 64 * 1024)
         // i18n-exempt: log format
         .then(|| crate::applog::Crumbed::new(format_args!("decode {ext} {} bytes into {}x{}", bytes.len(), max.0, max.1)));
+    let _turn = if ext == "svg" { None } else { Some(crate::decodegate::turn(bytes, max)?) };
     if ext != "svg"
         && crate::heif::sniff(bytes)
         && let Some(d) = heif(bytes, max, still)
@@ -2448,6 +2449,10 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
             return Some((held_still(img), w, h));
         }
     }
+    if ext != "svg" && crate::jxldec::sniff(bytes) {
+        let (img, w, h) = jxl_into(bytes, max)?;
+        return Some((held_still(img), w, h));
+    }
     if bytes.starts_with(b"\x89PNG")
         && let Some((img, w, h)) = png_into(bytes, max)
     {
@@ -2482,6 +2487,17 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
         w,
         h,
     ))
+}
+
+/// A JPEG XL still as BGRA, within `max`; one that is shrunk is read without the alpha it lacks.
+fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32)> {
+    let pic = crate::jxldec::Picture::open(bytes).ok()?;
+    let (w, h) = (pic.width, pic.height);
+    if w <= max.0 && h <= max.1 {
+        return Some((pic.bgra().ok()?, w, h));
+    }
+    let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
+    Some((gpui::resample_within(&img, max.0.max(1), max.1.max(1), FilterType::CatmullRom).into_rgba8(), w, h))
 }
 
 /// A still PNG decoded a row at a time into BGRA, resized as the general decode resizes it where

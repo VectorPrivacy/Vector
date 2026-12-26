@@ -23,6 +23,7 @@ mod autolock;
 mod autostart;
 #[cfg(not(target_family = "wasm"))]
 mod jxl;
+mod jxldec;
 #[cfg(target_family = "wasm")]
 #[path = "jxlweb.rs"]
 mod jxl;
@@ -139,6 +140,7 @@ mod lang;
 mod langnames;
 mod langsetup;
 mod lyrics;
+mod decodegate;
 mod media;
 mod spell;
 mod profilewatch;
@@ -377,7 +379,7 @@ pub fn run() {
         backend::keystore::warm();
     }
     handoff::apply_at_launch();
-    jxl_oxide::integration::register_image_decoding_hook();
+    crate::jxldec::register();
     fitcache::install();
     let fixtures = args.fixtures.as_ref().map(|f| {
         let mut store = data::Store::from_fixtures(f).unwrap_or_else(|e| {

@@ -109,7 +109,7 @@ impl Tab {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "devctl"))]
 thread_local!(pub(crate) static FORCE_PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// How much room the game leaves: the overlay keeps its parts and shrinks around them.
@@ -129,7 +129,7 @@ impl Tier {
     pub fn of(size: Size<Pixels>) -> Tier {
         let (w, h) = (f32::from(size.width), f32::from(size.height));
         let phone = cfg!(any(target_os = "android", target_family = "wasm"));
-        #[cfg(test)]
+        #[cfg(any(test, feature = "devctl"))]
         let phone = phone || FORCE_PHONE.get();
         if phone && h < 500. && w > h {
             Tier::Phone
@@ -1671,8 +1671,8 @@ pub(crate) fn alone() -> bool {
 }
 
 /// A top-to-bottom shade as flat bands under `d`'s content: a phone's GPU works a gradient out
-/// pixel by pixel, at several times a frame's budget for a panel.
-fn bands(d: gpui::Div, radius: f32, top: u32, bottom: u32) -> gpui::Div {
+/// pixel by pixel, at several times a frame's budget for a panel. `lip` lights its top edge.
+fn bands(d: gpui::Div, radius: f32, top: u32, bottom: u32, lip: gpui::Hsla) -> gpui::Div {
     const STEPS: u32 = 16;
     let at = |i: u32| {
         let mix = |shift: u32| {
@@ -1682,15 +1682,18 @@ fn bands(d: gpui::Div, radius: f32, top: u32, bottom: u32) -> gpui::Div {
         crate::theme::c(mix(16) | mix(8) | mix(0))
     };
     let r = px(radius.max(0.));
+    // A box rounds by at most half its height, so each end shows half of one two radii tall.
+    let end = || div().absolute().left_0().right_0().h(r * 2.);
+    let half = |end: gpui::Div| div().relative().h(r).flex_shrink_0().overflow_hidden().child(end);
     d.child(
         div()
             .absolute()
             .inset_0()
             .flex()
             .flex_col()
-            .child(div().h(r).flex_shrink_0().rounded_t(r).bg(at(0)))
+            .child(half(end().top_0().rounded_t(r).bg(at(0)).border_t_1().border_color(lip)))
             .children((0..=STEPS).map(|i| div().flex_1().bg(at(i))))
-            .child(div().h(r).flex_shrink_0().rounded_b(r).bg(at(STEPS))),
+            .child(half(end().bottom_0().rounded_b(r).bg(at(STEPS)))),
     )
 }
 
@@ -1701,7 +1704,8 @@ pub(crate) fn glass(d: gpui::Div, radius: f32) -> gpui::Div {
     let lip = gpui::BoxShadow { color: white_a(0.09), offset: gpui::point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true };
     // Over black the glass looks the same solid, and a wide blurred shadow can't be seen.
     if alone() {
-        return bands(d, radius - 1., 0x1a1a1e, 0x09090b).child(div().absolute().top_0().left(px(radius)).right(px(radius)).h(px(1.)).bg(lip.color));
+        // The rim is solid: seen through, it would show the ground, as the bands end inside it.
+        return bands(d.border_color(c(0x262629)), radius - 1., 0x1a1a1e, 0x09090b, lip.color);
     }
     d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 0.86), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.92), 1.)))
         .shadow(vec![

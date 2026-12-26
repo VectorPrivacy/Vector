@@ -1,0 +1,8 @@
+Vector 0.6 Beta: rebuilt from the ground up as a native app.
+- Faster, lighter and smoother
+- Threads, @here, polls and Forum Channels
+- On-device translation, nothing leaves your device
+- Statuses, game overlay and Play Together
+- Message search and JPEG XL photos
+
+The first launch upgrades your data: keep Vector open, with free space about the size of your messages. Older versions can't open your account afterwards.
