@@ -37,6 +37,17 @@ pub async fn apply_landed() {
     }
 }
 
+/// Marks made before their messages were stored here (a sibling's, or Mark Read on a
+/// notification) take effect once they are.
+pub async fn apply_held() {
+    for chat_id in db::events::unread_counts().await.unwrap_or_default().into_keys() {
+        let mark = read_sync::mark(&chat_id);
+        if mark.read > 0 && mark.unread().is_none() {
+            apply(&chat_id, mark).await;
+        }
+    }
+}
+
 /// A message arriving after a sibling already read past it: read here, and never notified.
 pub async fn read_elsewhere(chat_id: &str, msg: &Message) -> bool {
     if msg.mine || !read_sync::is_read(chat_id, msg.at / 1000) {

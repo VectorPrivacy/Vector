@@ -160,6 +160,13 @@ class VectorNotificationService : Service() {
             manager.notify(notificationId, builder.build())
         }
 
+        /** The next post for this chat makes no sound: it is our own reply. */
+        @JvmStatic
+        fun hush(chatId: String) {
+            quietChat = chatId
+            quietSince = System.currentTimeMillis()
+        }
+
         /** The user is back in the app: a later notification starts its conversation afresh. */
         @JvmStatic
         fun clearAllMessageHistory() {

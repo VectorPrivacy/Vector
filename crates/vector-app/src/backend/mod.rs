@@ -89,6 +89,8 @@ pub mod sound;
 #[path = "websound.rs"]
 pub mod sound;
 #[cfg(target_os = "android")]
+mod shade;
+#[cfg(target_os = "android")]
 #[cfg(not(target_family = "wasm"))]
 mod standby;
 #[cfg(target_os = "android")]

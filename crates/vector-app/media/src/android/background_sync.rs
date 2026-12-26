@@ -9,7 +9,6 @@ use std::sync::{Mutex, OnceLock};
 use jni::objects::{GlobalRef, JClass, JObject, JString, JValue};
 use jni::sys::jboolean;
 use jni::{JNIEnv, JavaVM};
-use nostr_sdk::prelude::ToBech32;
 
 pub static BG_JAVA_VM: OnceLock<JavaVM> = OnceLock::new();
 pub static BG_APP_CONTEXT: OnceLock<GlobalRef> = OnceLock::new();
@@ -57,9 +56,30 @@ pub fn post_notification_jni(
     group_name: Option<&str>,
     group_avatar_path: Option<&str>,
 ) {
-    if is_activity_in_foreground() {
-        return;
+    if !is_activity_in_foreground() {
+        post(title, body, avatar_path, chat_id, sender_name, group_name, group_avatar_path);
     }
+}
+
+/// Our own line after a reply from the shade, without a second alert. Posted even with the app
+/// on screen: only a new post clears the reply's spinner.
+pub fn post_reply_jni(me: &str, body: &str, avatar_path: Option<&str>, chat_id: &str, group_name: Option<&str>) {
+    with_service("hush", |env, class, _| {
+        let chat = env.new_string(chat_id)?;
+        env.call_static_method(class, "hush", "(Ljava/lang/String;)V", &[JValue::Object(&chat)]).map(drop)
+    });
+    post(me, body, avatar_path, Some(chat_id), Some(me), group_name, None);
+}
+
+fn post(
+    title: &str,
+    body: &str,
+    avatar_path: Option<&str>,
+    chat_id: Option<&str>,
+    sender_name: Option<&str>,
+    group_name: Option<&str>,
+    group_avatar_path: Option<&str>,
+) {
     let avatar = notification_image(avatar_path.map(str::to_string)).unwrap_or_default();
     let group_avatar = notification_image(group_avatar_path.map(str::to_string)).unwrap_or_default();
     let texts: [&str; 7] = [
@@ -244,51 +264,4 @@ pub extern "C" fn Java_io_vectorapp_MainActivity_nativeOnNotificationTap(mut env
             (host.open)(chat_id, None, None);
         }
     })
-}
-
-#[no_mangle]
-pub extern "C" fn Java_io_vectorapp_NotificationActionReceiver_nativeMarkAsRead(mut env: JNIEnv, _class: JClass, chat_id: JString) {
-    super::utils::jni_fence("Java_io_vectorapp_NotificationActionReceiver_nativeMarkAsRead", || (), move || {
-        let chat_id = string(&mut env, &chat_id);
-        let Some(host) = crate::notify_host::get().filter(|_| !chat_id.is_empty()) else { return };
-        // spawn-detached: a read for whichever account is live, as the notification was.
-        tauri::async_runtime::spawn(vector_core::db::scoped((host.mark_read)(chat_id)));
-    })
-}
-
-/// An inline reply: sent, then shown under the conversation so the shade's spinner clears.
-#[no_mangle]
-pub extern "C" fn Java_io_vectorapp_NotificationActionReceiver_nativeSendReply(
-    mut env: JNIEnv,
-    _class: JClass,
-    chat_id: JString,
-    content: JString,
-) {
-    super::utils::jni_fence("Java_io_vectorapp_NotificationActionReceiver_nativeSendReply", || (), move || {
-        let (chat_id, content) = (string(&mut env, &chat_id), string(&mut env, &content));
-        let Some(host) = crate::notify_host::get().filter(|_| !chat_id.is_empty() && !content.is_empty()) else {
-            return;
-        };
-        // spawn-detached: a reply for whichever account is live, as the notification was.
-        tauri::async_runtime::spawn(vector_core::db::scoped(async move {
-            if let Err(e) = (host.reply)(chat_id.clone(), content.clone()).await {
-                log::warn!("notification reply: {e}");
-                return;
-            }
-            let (me, avatar) = own_label().await;
-            post_notification_jni(&me, &content, avatar.as_deref(), Some(&chat_id), Some(&me), None, None);
-        }));
-    })
-}
-
-/// How the shade names our own replies: "Me", with the profile's name when it has one.
-async fn own_label() -> (String, Option<String>) {
-    let Some(npub) = vector_core::my_public_key().and_then(|pk| pk.to_bech32().ok()) else {
-        return ("Me".into(), None);
-    };
-    let state = vector_core::STATE.lock().await;
-    let Some(profile) = state.get_profile(&npub) else { return ("Me".into(), None) };
-    let name = [profile.display_name(), profile.name()].into_iter().find(|n| !n.is_empty());
-    let label = name.map_or_else(|| "Me".to_string(), |n| format!("Me ({n})"));
-    (label, profile.has_avatar_cached().then(|| profile.avatar_cached().into_owned()))
 }
