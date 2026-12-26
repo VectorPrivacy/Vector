@@ -58,6 +58,8 @@ struct CosmicTextSystemState {
     /// for every font face in a family.
     font_ids_by_family_cache: HashMap<FontKey, SmallVec<[FontId; 4]>>,
     system_font_fallback: String,
+    /// Looked up on first use; fonts added later look again.
+    emoji_family: Option<Option<String>>,
     missing_glyph_sink: Option<Arc<dyn MissingGlyphSink>>,
 }
 
@@ -144,6 +146,7 @@ impl CosmicTextSystem {
             loaded_font_ids_by_key: HashMap::default(),
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
+            emoji_family: None,
             missing_glyph_sink: None,
         }))
     }
@@ -163,6 +166,7 @@ impl CosmicTextSystem {
             loaded_font_ids_by_key: HashMap::default(),
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
+            emoji_family: None,
             missing_glyph_sink: None,
         }))
     }
@@ -332,6 +336,7 @@ impl CosmicTextSystemState {
     #[profiling::function]
     fn add_fonts(&mut self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         self.font_ids_by_family_cache.clear();
+        self.emoji_family = None;
         let db = self.font_system.db_mut();
         for bytes in fonts {
             db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(bytes)));
@@ -438,10 +443,11 @@ impl CosmicTextSystemState {
 
             let font_id = FontId(self.loaded_fonts.len());
             loaded_font_ids.push(font_id);
+            let is_known_emoji_font = is_color_emoji_font(&postscript_name, &font.as_swash());
             self.loaded_fonts.push(LoadedFont {
                 font,
                 features: cosmic_features.clone(),
-                is_known_emoji_font: check_is_known_emoji_font(&postscript_name),
+                is_known_emoji_font,
                 user_fallback_chain: Arc::clone(&user_fallback_chain),
             });
             self.loaded_font_ids_by_key.insert(key, font_id);
@@ -521,11 +527,22 @@ impl CosmicTextSystemState {
         let loaded_font = &self.loaded_fonts[params.font_id.0];
         let font_ref = loaded_font.font.as_swash();
         let pixel_size = f32::from(params.font_size);
+        let glyph_id: u16 = params.glyph_id.0.try_into()?;
 
         let subpixel_offset = Vector::new(
             params.subpixel_variant.x as f32 / SUBPIXEL_VARIANTS_X as f32 / params.scale_factor,
             params.subpixel_variant.y as f32 / SUBPIXEL_VARIANTS_Y as f32 / params.scale_factor,
         );
+
+        if params.is_emoji {
+            let offset = (subpixel_offset.x, subpixel_offset.y);
+            let font = &loaded_font.font;
+            if let Some(image) =
+                crate::colr::render(font.data(), font.index(), glyph_id, pixel_size * params.scale_factor, offset)
+            {
+                return Ok(image);
+            }
+        }
 
         let mut scaler = self
             .swash_scale_context
@@ -554,7 +571,6 @@ impl CosmicTextSystemState {
             renderer.format(Format::Alpha).offset(subpixel_offset);
         }
 
-        let glyph_id: u16 = params.glyph_id.0.try_into()?;
         renderer
             .render(&mut scaler, glyph_id)
             .with_context(|| format!("unable to render glyph via swash for {params:?}"))
@@ -587,10 +603,11 @@ impl CosmicTextSystemState {
                 .context("fallback font face not found in cosmic-text database")?;
 
             let font_id = FontId(self.loaded_fonts.len());
+            let is_known_emoji_font = is_color_emoji_font(&face.post_script_name, &font.as_swash());
             self.loaded_fonts.push(LoadedFont {
                 font,
                 features: CosmicFontFeatures::new(),
-                is_known_emoji_font: check_is_known_emoji_font(&face.post_script_name),
+                is_known_emoji_font,
                 user_fallback_chain: Arc::from(Vec::new()),
             });
 
@@ -747,6 +764,22 @@ impl CosmicTextSystemState {
                 attrs_list.add_span(span.start..span.end, attrs);
             }
             offs = run_end;
+        }
+
+        // U+FE0F asks for the emoji form, which a text font holding the symbol would swallow.
+        if text.contains('\u{fe0f}') {
+            let family = self
+                .emoji_family
+                .get_or_insert_with(|| color_emoji_family(self.font_system.db()));
+            if let Some(family) = family {
+                let attrs = Attrs::new().family(Family::Name(family));
+                for (start, cluster) in text.grapheme_indices(true) {
+                    if cluster.contains('\u{fe0f}') {
+                        let metadata = attrs_list.get_span(start).metadata;
+                        attrs_list.add_span(start..start + cluster.len(), &attrs.clone().metadata(metadata));
+                    }
+                }
+            }
         }
 
         let line = ShapeLine::new(
@@ -1257,9 +1290,27 @@ fn face_info_into_properties(
     }
 }
 
-fn check_is_known_emoji_font(postscript_name: &str) -> bool {
-    // TODO: Include other common emoji fonts
-    postscript_name == "NotoColorEmoji"
+/// A font whose glyphs are pictures rather than outlines to tint: "Emoji" alone also names
+/// monochrome faces.
+fn is_color_emoji_font(postscript_name: &str, font: &swash::FontRef<'_>) -> bool {
+    (postscript_name.contains("Emoji") || postscript_name.contains("Moji"))
+        && [b"COLR", b"CBDT", b"sbix"]
+            .iter()
+            .any(|tag| font.table(swash::tag_from_bytes(tag)).is_some())
+}
+
+/// The installed color emoji family, for clusters that ask for emoji presentation.
+fn color_emoji_family(db: &cosmic_text::fontdb::Database) -> Option<String> {
+    db.faces()
+        .filter(|face| face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
+        .filter(|face| {
+            db.with_face_data(face.id, |data, index| {
+                swash::FontRef::from_index(data, index as usize)
+                    .is_some_and(|font| is_color_emoji_font(&face.post_script_name, &font))
+            })
+            .unwrap_or(false)
+        })
+        .find_map(|face| face.families.first().map(|(name, _)| name.clone()))
 }
 
 #[cfg(test)]
