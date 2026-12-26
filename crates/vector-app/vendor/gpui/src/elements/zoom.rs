@@ -57,6 +57,18 @@ impl Zoom {
         )
     }
 
+    /// The scale, shift and opacity to draw with. A spring's last frames differ from rest by less
+    /// than shows, yet nothing in them would lie on whole pixels.
+    fn drawn(&self, bounds: Bounds<Pixels>, window: &Window) -> (f32, Point<Pixels>, Option<f32>) {
+        const UNSEEN: f32 = 1. / 32.;
+        let shift = self.offset(bounds);
+        let grown = f32::from(bounds.size.width.max(bounds.size.height)) * (self.scale - 1.).abs();
+        let moved = f32::from(shift.x.abs().max(shift.y.abs()));
+        let rests = (grown + moved) * window.scale_factor() < UNSEEN;
+        let (scale, shift) = if rests { (1., Point::default()) } else { (self.scale, shift) };
+        (scale, shift, self.opacity.filter(|o| *o < 1. - 1. / 512.))
+    }
+
     fn pivot(&self, bounds: Bounds<Pixels>) -> Point<Pixels> {
         point(
             bounds.origin.x + bounds.size.width * self.origin.x,
@@ -97,8 +109,8 @@ impl Element for Zoom {
         cx: &mut App,
     ) {
         let pivot = self.pivot(bounds);
-        let opacity = self.opacity;
-        window.with_element_transform(pivot, self.scale, self.offset(bounds), |window| {
+        let (scale, shift, opacity) = self.drawn(bounds, window);
+        window.with_element_transform(pivot, scale, shift, |window| {
             window.with_element_opacity(opacity, |window| self.child.prepaint(window, cx))
         });
     }
@@ -114,8 +126,8 @@ impl Element for Zoom {
         cx: &mut App,
     ) {
         let pivot = self.pivot(bounds);
-        let opacity = self.opacity;
-        window.with_element_transform(pivot, self.scale, self.offset(bounds), |window| {
+        let (scale, shift, opacity) = self.drawn(bounds, window);
+        window.with_element_transform(pivot, scale, shift, |window| {
             window.with_element_opacity(opacity, |window| self.child.paint(window, cx))
         });
     }

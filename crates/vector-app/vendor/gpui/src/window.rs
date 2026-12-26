@@ -3214,24 +3214,38 @@ impl ContentMask<ScaledPixels> {
     /// fade reaches it.
     pub(crate) fn is_square_over(&self, area: &Bounds<ScaledPixels>) -> bool {
         let (r, f) = (&self.corner_radii, &self.fade);
-        let radius = r.top_left.0.max(r.top_right.0).max(r.bottom_right.0).max(r.bottom_left.0);
+        let radii = [r.top_left.0, r.top_right.0, r.bottom_right.0, r.bottom_left.0];
         let faded = f.top_len.0 > 0. || f.bottom_len.0 > 0. || f.left_len.0 > 0. || f.right_len.0 > 0.;
-        if radius <= 0. && !faded {
+        if radii == [0.; 4] && !faded {
             return true;
         }
         let edges = |b: &Bounds<ScaledPixels>| {
             [b.origin.x.0, b.origin.y.0, b.origin.x.0 + b.size.width.0, b.origin.y.0 + b.size.height.0]
         };
         let (m, a) = (edges(&self.bounds), edges(&area.intersect(&self.bounds)));
-        let clear_of = |inset_x: f32, inset_y: f32| {
-            a[0] >= m[0] + inset_x && a[2] <= m[2] - inset_x && a[1] >= m[1] + inset_y && a[3] <= m[3] - inset_y
-        };
-        // A rounded mask antialiases its straight sides too.
-        (radius <= 0. || clear_of(radius + 0.5, 0.5) || clear_of(0.5, radius + 0.5))
+        (radii == [0.; 4] || Self::clear_of_corners(radii, m, a))
             && (f.top_len.0 <= 0. || a[1] >= f.top.0 + f.top_len.0)
             && (f.bottom_len.0 <= 0. || a[3] <= f.bottom.0 - f.bottom_len.0)
             && (f.left_len.0 <= 0. || a[0] >= f.left.0 + f.left_len.0)
             && (f.right_len.0 <= 0. || a[2] <= f.right.0 - f.right_len.0)
+    }
+
+    /// Whether a mask `m` rounded by `radii` covers every pixel centred in `a`, within `m`, whole.
+    fn clear_of_corners(radii: [f32; 4], m: [f32; 4], a: [f32; 4]) -> bool {
+        if radii.iter().any(|r| 2. * r > (m[2] - m[0]).min(m[3] - m[1])) {
+            return false;
+        }
+        // How far `a` stays in from each side.
+        let inset = [a[0] - m[0], a[1] - m[1], m[2] - a[2], m[3] - a[3]];
+        // A rounded mask antialiases its straight sides too, which shows off whole pixels.
+        if inset.iter().zip(m).any(|(inset, side)| *inset < 0.5 && side.fract() != 0.) {
+            return false;
+        }
+        radii.iter().zip([(0, 1), (2, 1), (2, 3), (0, 3)]).all(|(r, (x, y))| {
+            let (dx, dy) = (r - inset[x], r - inset[y]);
+            // The arc's own antialiasing starts half a pixel inside it.
+            dx <= 0. || dy <= 0. || (*r > 0.5 && dx * dx + dy * dy <= (r - 0.5) * (r - 0.5))
+        })
     }
 
     pub(crate) fn unscale(&self, factor: f32) -> ContentMask<Pixels> {

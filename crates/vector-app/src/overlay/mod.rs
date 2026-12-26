@@ -109,7 +109,7 @@ impl Tab {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "devctl"))]
 thread_local!(pub(crate) static FORCE_PHONE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
 /// How much room the game leaves: the overlay keeps its parts and shrinks around them.
@@ -129,7 +129,7 @@ impl Tier {
     pub fn of(size: Size<Pixels>) -> Tier {
         let (w, h) = (f32::from(size.width), f32::from(size.height));
         let phone = cfg!(any(target_os = "android", target_family = "wasm"));
-        #[cfg(test)]
+        #[cfg(any(test, feature = "devctl"))]
         let phone = phone || FORCE_PHONE.get();
         if phone && h < 500. && w > h {
             Tier::Phone

@@ -43,7 +43,7 @@ impl WgpuRenderer {
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
             let size = Size { width: DevicePixels(width as i32), height: DevicePixels(height as i32) };
-            let scenes = scenes.iter().map(|(name, scene)| (*name, scene)).chain([("this frame, offscreen", current)]);
+            let scenes = scenes.iter().map(|(name, scene)| (name.as_str(), scene)).chain([("this frame, offscreen", current)]);
             for (name, scene) in scenes {
                 let mut failed = None;
                 let times = time(|| {
@@ -195,24 +195,50 @@ fn canned_scenes(
     height: f32,
     glyph: Option<gpui::AtlasTile>,
     image: Option<gpui::AtlasTile>,
-) -> Vec<(&'static str, Scene)> {
+) -> Vec<(String, Scene)> {
     let screen = rect(0.0, 0.0, width, height);
     let mut scenes = Vec::new();
-    let mut add = |name, build: &dyn Fn(&mut Scene)| {
-        let mut scene = Scene::default();
-        build(&mut scene);
-        scenes.push((name, finished(scene)));
+    // Each as it is drawn, and whole through the full shaders where that differs.
+    let savings = gpui::fill_savings();
+    let mut add = |name: &'static str, build: &dyn Fn(&mut Scene)| {
+        let mut made = [savings, 0].map(|bits| {
+            gpui::set_fill_savings(bits);
+            let mut scene = Scene::default();
+            build(&mut scene);
+            finished(scene)
+        });
+        gpui::set_fill_savings(savings);
+        let differ = made[0].quads.len() != made[1].quads.len()
+            || made[0].shadows.len() != made[1].shadows.len()
+            || made[0].polychrome_sprites.len() != made[1].polychrome_sprites.len();
+        if differ {
+            scenes.push((format!("{name}, whole"), std::mem::take(&mut made[1])));
+        }
+        scenes.push((name.to_string(), std::mem::take(&mut made[0])));
     };
 
     add("clear", &|_| {});
-    add("1 full-screen rect", &|s| s.insert_primitive(quad(screen, gray(0.1, 1.0).into(), 0.0, 0.0)));
-    add("8 stacked translucent full-screen rects", &|s| {
-        for i in 0..8 {
-            s.insert_primitive(quad(screen, gray(0.1 * i as f32, 0.3).into(), 0.0, 0.0));
+    // A full-window opaque fill becomes the clear, so these stop a pixel short.
+    let near = rect(1.0, 1.0, width - 2.0, height - 2.0);
+    let stacked = |times: usize, color: Hsla, radius: f32, border: f32| {
+        move |s: &mut Scene| {
+            for _ in 0..times {
+                s.insert_primitive(quad(near, color.into(), radius, border));
+            }
         }
-    });
-    add("full-screen rounded bordered card", &|s| {
-        s.insert_primitive(quad(screen, gray(0.15, 1.0).into(), 32.0, 2.0))
+    };
+    add("1 opaque flat screen", &stacked(1, gray(0.1, 1.0), 0.0, 0.0));
+    add("4 see-through flat screens", &stacked(4, gray(0.4, 0.3), 0.0, 0.0));
+    add("4 see-through rounded screens", &stacked(4, gray(0.4, 0.3), 32.0, 0.0));
+    add("4 see-through rounded bordered screens", &stacked(4, gray(0.4, 0.3), 32.0, 2.0));
+    add("4 outlines, screen-sized", &stacked(4, gray(0.4, 0.0), 32.0, 2.0));
+    add("full-screen rounded bordered card", &stacked(1, gray(0.15, 1.0), 32.0, 2.0));
+    add("4 rounded screens under a rounded clip", &|s| {
+        for _ in 0..4 {
+            let mut quad = quad(near, gray(0.4, 0.3).into(), 32.0, 0.0);
+            quad.content_mask.corner_radii = Corners::all(ScaledPixels(32.0));
+            s.insert_primitive(quad);
+        }
     });
     add("full-screen gradient", &|s| {
         let gradient = linear_gradient(180.0, linear_color_stop(gray(0.1, 1.0), 0.0), linear_color_stop(gray(0.3, 1.0), 1.0));
@@ -225,6 +251,17 @@ fn canned_scenes(
             s.insert_primitive(quad(bounds, gray(0.2, 1.0).into(), 16.0, 1.0));
         }
     });
+    // Next to nothing to fill: what a box costs before its pixels.
+    let dots = |radius: f32| {
+        move |s: &mut Scene| {
+            for i in 0..1000 {
+                let (col, row) = ((i % 40) as f32, (i / 40) as f32);
+                s.insert_primitive(quad(rect(8.0 + col * 16.0, 40.0 + row * 24.0, 4.0, 4.0), gray(0.5, 1.0).into(), radius, 0.0));
+            }
+        }
+    };
+    add("1000 square dots", &dots(0.0));
+    add("1000 round dots", &dots(2.0));
     let shadow = |inset: u32, blur: f32| {
         let bounds = rect(width * 0.1, height * 0.3, width * 0.8, height * 0.4);
         Shadow {
@@ -265,6 +302,11 @@ fn canned_scenes(
         add("700 glyphs", &grid(1.0));
         // Per glyph and per pixel apart: a frame of text pays for both.
         add("700 glyphs a pixel across", &grid(1.0 / 14.0));
+        add("2800 glyphs a pixel across", &|s| {
+            for _ in 0..4 {
+                grid(1.0 / 14.0)(s);
+            }
+        });
         add("1 glyph, full-screen", &|s| s.insert_primitive(glyph(screen)));
     }
     if let Some(tile) = image {
@@ -279,6 +321,9 @@ fn canned_scenes(
             corner_radii: Corners::all(ScaledPixels(radius)),
         };
         add("full-screen image", &|s| s.insert_primitive(sprite(screen, 0.0)));
+        add("full-screen opaque image", &|s| {
+            s.insert_primitive(PolychromeSprite::picture(screen, ContentMask::new(screen), Corners::default(), tile.bounds.size, 1.0, true).with_tile(&tile))
+        });
         add("20 round avatars", &|s| {
             for i in 0..20 {
                 s.insert_primitive(sprite(rect(16.0, 16.0 + i as f32 * 80.0, 72.0, 72.0), 36.0));
