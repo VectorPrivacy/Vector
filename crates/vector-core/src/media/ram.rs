@@ -407,12 +407,16 @@ mod tests {
     #[test]
     fn a_rebind_keeps_the_one_cache_and_a_swap_empties_it() {
         let (_tmp, _guard, account) = init_test_db();
+        // A session filled before its database is open, as a new account's is.
+        crate::db::close_database();
         let before = crate::db::current_session();
         cache().insert(H1, bytes(10), "image/png").unwrap();
 
         crate::db::init_database(&account).unwrap();
         let after = crate::db::current_session();
         assert!(!Arc::ptr_eq(&before, &after), "init_database rebinds");
+        crate::db::init_database(&account).unwrap();
+        assert!(Arc::ptr_eq(&after, &crate::db::current_session()), "and leaves one already open");
         assert!(Arc::ptr_eq(&before.scoped::<MediaRamKey, MediaRam>(), &cache()), "one cache across the rebind");
         assert!(cache().contains(&H1));
 

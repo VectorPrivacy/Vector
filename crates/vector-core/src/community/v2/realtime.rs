@@ -1285,8 +1285,10 @@ pub async fn dispatch_event(event: Event, handler: Arc<dyn InboundEventHandler>)
                         super::service::heal_own_wrap_key(&event, wrap, plane.as_ref(), &c.relays);
                     }
                     let outcome = inbound::persist_routed_chat_event(&event, &channel_id, &c.id().0, &my_pk).await;
+                    // Its stored row names the wrap and marks it handled in the same commit.
                     // A reaction or edit whose message hasn't arrived stays retryable.
-                    if outcome.is_some() || !inbound::awaits_target(&event).await {
+                    let stored = crate::db::events::wrapper_event_exists(&wrap.id.to_hex()).unwrap_or(false);
+                    if !stored && (outcome.is_some() || !inbound::awaits_target(&event).await) {
                         remember();
                     }
                     // "New" = first ingest, which a relay-backfill replay of a month-old event
@@ -2604,7 +2606,8 @@ mod tests {
             assert_eq!(got[0].1, "live ping");
             assert_eq!(got[0].0, crate::simd::hex::bytes_to_hex_32(&general.0));
         }
-        assert!(crate::db::wrappers::processed_wrapper_exists(&first_id.to_bytes()), "a handled wrap joins the ledger");
+        assert!(crate::db::events::wrapper_event_exists(&first_id.to_hex()).unwrap(), "its stored row marks the wrap handled");
+        assert!(!crate::db::wrappers::processed_wrapper_exists(&first_id.to_bytes()), "with no second write");
 
         // Settled for a catch-up: someone else's stored message, or mine once its delete key is kept.
         let wrap_hex = first_id.to_hex();
@@ -2826,7 +2829,7 @@ mod tests {
         crate::community::dispatch_inbound(wrap.clone(), rec.clone()).await;
         crate::community::dispatch_inbound(wrap.clone(), rec.clone()).await;
         assert_eq!(*rec.got.lock().unwrap(), vec![("old news".to_string(), false)], "folded once, never as new");
-        assert!(crate::db::wrappers::processed_wrapper_exists(&wrap.id.to_bytes()));
+        assert!(crate::db::events::wrapper_event_exists(&wrap.id.to_hex()).unwrap());
         let channel_hex = crate::simd::hex::bytes_to_hex_32(&general.0);
         let chat_id = crate::db::id_cache::get_chat_id_by_identifier(&channel_hex).unwrap();
         assert_eq!(crate::db::events::get_chat_message_count(chat_id).unwrap(), 1);

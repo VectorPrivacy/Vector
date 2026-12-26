@@ -409,7 +409,8 @@ impl Scene {
                 Shading::Full
             }
         };
-        runs(&self.monochrome_sprites[range.clone()], range.start, shading, |run| run.len() >= WORTH)
+        let worth = |run: &[MonochromeSprite]| run.len() >= WORTH || run.iter().any(|g| g.tile.padding == crate::EXACT);
+        runs(&self.monochrome_sprites[range.clone()], range.start, shading, worth)
     }
 
     /// Lets go of what a cleared scene holds for the next frame's primitives; returns how much
@@ -637,6 +638,22 @@ impl Scene {
     }
 
     pub fn finish(&mut self) {
+        self.finish_with(None);
+    }
+
+    /// [`Self::finish`] as the second frame running that holds these shadows.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn finish_softly(&mut self, atlas: std::sync::Arc<dyn crate::PlatformAtlas>) {
+        let mut soft = crate::SoftShadows::new(atlas);
+        for shadow in &self.shadows {
+            soft.pieces(shadow);
+        }
+        soft.turn();
+        self.finish_with(Some(&mut soft));
+    }
+
+    /// [`Self::finish`], drawing still shadows from the blurs `soft` keeps.
+    pub(crate) fn finish_with(&mut self, soft: Option<&mut crate::SoftShadows>) {
         let _timed = crate::draw_stats::Stage::start(crate::draw_stats::FINISH, self.paint_operations.len());
         let (keys, counts) = (&mut self.sort_keys, &mut self.sort_counts);
         let order = |order: DrawOrder| (order as u64) << 32;
@@ -655,8 +672,9 @@ impl Scene {
         });
         sort_stable(&mut self.surfaces, keys, counts, |surface| order(surface.order));
         sort_stable(&mut self.backdrops, keys, counts, |backdrop| order(backdrop.order));
+        let soft = soft.filter(|_| self.leaves_room_for_blurs());
         self.slice_fills();
-        self.cull_covered();
+        self.cull_covered(soft);
         if overdraw_report() {
             self.report_overdraw();
         }
@@ -707,7 +725,7 @@ impl Scene {
     /// Drops what a later opaque rectangle hides whole. Everything draws blended, so a tiled
     /// GPU can't discard hidden pixels itself, and each stacked full-window background costs a
     /// window of fill.
-    fn cull_covered(&mut self) {
+    fn cull_covered(&mut self, soft: Option<&mut crate::SoftShadows>) {
         let mut covers = Covers::new();
         for quad in &self.quads {
             let Some(rect) = quad.opaque_rect() else { continue };
@@ -726,7 +744,7 @@ impl Scene {
         }
         // A quad is cut round the first of these it meets.
         covers.sort_unstable_by(|a, b| area_of(&b.1).total_cmp(&area_of(&a.1)));
-        self.slice_shadows(&covers);
+        self.slice_shadows(&covers, soft);
         if covers.is_empty() {
             return;
         }

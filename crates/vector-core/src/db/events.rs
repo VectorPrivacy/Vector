@@ -44,6 +44,7 @@ const _: () = assert!(
 /// UPSERT (not INSERT OR REPLACE) so a re-save (reaction/edit) UPDATES in place and PRESERVES the
 /// rowid. get_messages_around's (created_at, received_at, rowid) cursor needs a stable final
 /// tiebreak to page through same-timestamp bursts; INSERT OR REPLACE churns the rowid and drops rows.
+/// `received_at` stays the first save's for the same reason.
 fn insert_event_row(
     conn: &rusqlite::Connection,
     event: &StoredEvent,
@@ -64,10 +65,19 @@ fn insert_event_row(
             content = CASE WHEN events.kind IN (9, 14, 15) THEN events.content ELSE excluded.content END,
             tags = CASE WHEN events.kind IN (9, 14, 15) THEN events.tags ELSE excluded.tags END,
             reference_id = excluded.reference_id,
-            created_at = excluded.created_at, received_at = excluded.received_at,
+            created_at = excluded.created_at,
             mine = excluded.mine, pending = excluded.pending, failed = excluded.failed,
             wrapper_event_id = COALESCE(excluded.wrapper_event_id, events.wrapper_event_id),
             npub = excluded.npub, preview_metadata = excluded.preview_metadata
+        -- The row as it stands: an update would rewrite it in every index.
+        WHERE events.kind NOT IN (9, 14, 15) OR (
+            events.kind, events.chat_id, events.user_id, events.reference_id, events.created_at,
+            events.mine, events.pending, events.failed, events.wrapper_event_id, events.npub, events.preview_metadata
+        ) IS NOT (
+            excluded.kind, excluded.chat_id, excluded.user_id, excluded.reference_id, excluded.created_at,
+            excluded.mine, excluded.pending, excluded.failed, COALESCE(excluded.wrapper_event_id, events.wrapper_event_id),
+            excluded.npub, excluded.preview_metadata
+        )
         "#,
     ).map_err(|e| format!("prepare save event: {}", e))?;
     stmt.execute(
@@ -2728,6 +2738,34 @@ mod tests {
 
     fn now_secs() -> u64 {
         web_time::SystemTime::now().duration_since(web_time::UNIX_EPOCH).unwrap().as_secs()
+    }
+
+    #[tokio::test]
+    async fn a_message_saved_again_as_it_stands_writes_nothing() {
+        let (_tmp, _guard) = init_test_db();
+        let writes = || -> i64 { crate::db::get_write_connection_guard_static().unwrap().query_row("SELECT total_changes()", [], |r| r.get(0)).unwrap() };
+        let mut m = Message {
+            id: "ab".repeat(32),
+            content: "hello".into(),
+            at: 1_700_000_000_000,
+            npub: Some(make_test_npub(90_050)),
+            replied_to: "cd".repeat(32),
+            wrapper_event_id: Some("ef".repeat(32)),
+            pending: true,
+            ..Default::default()
+        };
+        save_message("resave_chat", &m).await.unwrap();
+        let before = writes();
+        save_message("resave_chat", &m).await.unwrap();
+        m.wrapper_event_id = None;
+        save_message("resave_chat", &m).await.unwrap();
+        assert_eq!(writes(), before);
+        m.pending = false;
+        save_message("resave_chat", &m).await.unwrap();
+        assert_eq!(writes(), before + 1);
+        let stored: (i64, Option<String>) = crate::db::get_db_connection_guard_static().unwrap()
+            .query_row("SELECT pending, unpack(wrapper_event_id) FROM events WHERE id = pack(?1)", [&m.id], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(stored, (0, Some("ef".repeat(32))));
     }
 
     /// A page of synced replies must come out of the batch resolver carrying their quotes.
