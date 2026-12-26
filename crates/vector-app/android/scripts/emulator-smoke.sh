@@ -81,18 +81,26 @@ adb shell am start -W -n "$app/io.vectorapp.MainActivity" --es io.vectorapp.XDC 
 sleep 15
 adb exec-out screencap -p > "$out/miniapp.png" || true
 adb logcat -d | grep -E "XDC-SMOKE|xdc launch|MiniApp|webxdc" | tail -40 || true
+# Vector rests while the page covers it, and is back whole when the page goes.
 adb shell input keyevent 4
 sleep 3
+adb exec-out screencap -p > "$out/miniapp-closed.png" || true
+adb shell input tap $((${size%x*} / 2)) $((${size#*x} * 36 / 100))
+sleep 3
+adb exec-out screencap -p > "$out/miniapp-closed-tap.png" || true
+adb logcat -d | grep -E "covered for" || echo "Vector never rested"
 adb logcat -d | grep -E "XDC-SMOKE|WEBXDC" | tail -5 || true
 echo "pid after mini app: $(adb shell pidof "$app" || echo none)"
 adb logcat -d -b crash || true
 echo "::endgroup::"
-echo "::group::miniapp.png"
-echo "SCREEN-BEGIN miniapp"
-base64 -w0 "$out/miniapp.png" || true
-echo
-echo "SCREEN-END"
-echo "::endgroup::"
+for shot in miniapp miniapp-closed miniapp-closed-tap; do
+  echo "::group::$shot.png"
+  echo "SCREEN-BEGIN $shot"
+  base64 -w0 "$out/$shot.png" || true
+  echo
+  echo "SCREEN-END"
+  echo "::endgroup::"
+done
 # A restart with the background on: the service comes up with no window and the process stays.
 echo "::group::service after a restart"
 adb shell am force-stop "$app"

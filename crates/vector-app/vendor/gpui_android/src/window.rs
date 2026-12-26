@@ -92,6 +92,8 @@ pub(crate) struct WindowState {
     active: Cell<bool>,
     /// Another view hides the window: frames wait for a beat, and none reaches the GPU.
     covered: Cell<bool>,
+    /// When that began, and the frames built since.
+    covered_since: Cell<(Instant, u32)>,
     /// A frame asked for since the last beat.
     due: Cell<bool>,
     mouse_position: Cell<Point<Pixels>>,
@@ -264,6 +266,7 @@ impl AndroidWindow {
             visibility: Cell::new(WindowVisibility::Visible),
             active: Cell::new(true),
             covered: Cell::new(false),
+            covered_since: Cell::new((Instant::now(), 0)),
             due: Cell::new(false),
             mouse_position: Cell::new(Point::default()),
             fingers: RefCell::new(Vec::new()),
@@ -551,9 +554,16 @@ impl WindowState {
         let due = self.due.take();
         if !covered {
             if was {
+                let (since, frames) = self.covered_since.get();
+                log::info!("covered for {:.1?}: {frames} frames, none drawn", since.elapsed());
                 self.redraw_all();
             }
-        } else if due || !was {
+            return;
+        }
+        if !was {
+            self.covered_since.set((Instant::now(), 0));
+        }
+        if due || !was {
             self.frame_pending.set(true);
             draw_pending(true);
         }
@@ -1034,6 +1044,8 @@ impl PlatformWindow for AndroidWindow {
     fn draw(&self, scene: &Scene) {
         let mut renderer = self.0.renderer.borrow_mut();
         if self.0.covered.get() {
+            let (since, frames) = self.0.covered_since.get();
+            self.0.covered_since.set((since, frames + 1));
             renderer.upload_only();
             return;
         }
