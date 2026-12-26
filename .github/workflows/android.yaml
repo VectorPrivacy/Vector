@@ -151,10 +151,15 @@ jobs:
           }
           EOF
 
+      - name: Recording
+        run: |
+          "$GITHUB_WORKSPACE/scripts/pgo/setup.sh" "$RUNNER_TEMP/pgo" aarch64-linux-android >> "$GITHUB_ENV"
+          echo CARGO_PROFILE_RELEASE_LTO=thin >> "$GITHUB_ENV"
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/vector-app -> target
-          key: android-apk
+          key: android-apk-pgo
 
       # One debug key across runs, so a test APK installs over the last one without an
       # uninstall (which wipes the app's data). The secret holds it for good; the cache is
@@ -227,10 +232,15 @@ jobs:
           }
           EOF
 
+      - name: Recording
+        run: |
+          "$GITHUB_WORKSPACE/scripts/pgo/setup.sh" "$RUNNER_TEMP/pgo" x86_64-linux-android >> "$GITHUB_ENV"
+          echo CARGO_PROFILE_RELEASE_LTO=thin >> "$GITHUB_ENV"
+
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/vector-app -> target
-          key: android-emulator
+          key: android-emulator-pgo
 
       - name: Build
         working-directory: crates/vector-app/android

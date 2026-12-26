@@ -199,7 +199,7 @@ androidComponents {
         val cargo = tasks.register<CargoBuild>("cargoBuild$name") {
             abis.set(wantedAbis)
             // Debug APKs still run optimised: the unoptimised client is too slow on a phone.
-            profile.set(if (variant.buildType == "release") "release" else "fastrel")
+            profile.set(if (variant.buildType == "release") "release" else "release")
             features.set(wantedFeatures + if (variant.buildType == "release") "" else ",test-build")
             crateDir.set(rootProject.layout.projectDirectory.dir(".."))
             ndkDir.set(androidComponents.sdkComponents.ndkDirectory)
