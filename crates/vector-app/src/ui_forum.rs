@@ -483,6 +483,8 @@ impl VectorApp {
             self.store.borrow_mut().forum_unread.remove(post);
         }
         if unread.is_some() {
+            // The timeline's chips hold their own copy of the feed.
+            self.refresh_post_counts(cx);
             self.notify_side(cx);
         }
     }
@@ -1159,4 +1161,43 @@ fn post_pictures(store: &crate::data::Store, ch: &Channel, p: &ForumPost, body: 
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::px;
+
+    use super::VectorApp;
+    use crate::data::Store;
+
+    #[gpui::test]
+    fn a_thread_read_and_closed_leaves_no_dot_on_its_message(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["thread_demo"].take();
+        let chat = demo["chat"].as_str().unwrap().to_string();
+        let root = demo["replies"][0]["thread"].as_str().unwrap().to_string();
+        let chats = json["chats"].as_array_mut().unwrap();
+        let held = chats.iter_mut().find(|c| c["id"] == chat.as_str()).unwrap();
+        held["messages"].as_array_mut().unwrap().extend(demo["replies"].as_array().unwrap().iter().cloned());
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let mut store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+        store.forum_unread.insert(root.clone());
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        let dot = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.forum.rows_ctx.threads[&root].unread);
+        assert!(dot(&mut cx), "the reply is news before the thread is opened");
+
+        app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
+        cx.run_until_parked();
+        app.update(&mut cx, |a, cx| a.forum_back(cx));
+        cx.run_until_parked();
+        assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
+    }
 }
