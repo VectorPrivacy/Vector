@@ -59,7 +59,7 @@ struct CosmicTextSystemState {
     font_ids_by_family_cache: HashMap<FontKey, SmallVec<[FontId; 4]>>,
     system_font_fallback: String,
     /// Looked up on first use; fonts added later look again.
-    emoji_family: Option<Option<String>>,
+    emoji_families: Option<EmojiFamilies>,
     missing_glyph_sink: Option<Arc<dyn MissingGlyphSink>>,
 }
 
@@ -146,7 +146,7 @@ impl CosmicTextSystem {
             loaded_font_ids_by_key: HashMap::default(),
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
-            emoji_family: None,
+            emoji_families: None,
             missing_glyph_sink: None,
         }))
     }
@@ -166,7 +166,7 @@ impl CosmicTextSystem {
             loaded_font_ids_by_key: HashMap::default(),
             font_ids_by_family_cache: HashMap::default(),
             system_font_fallback: system_font_fallback.to_string(),
-            emoji_family: None,
+            emoji_families: None,
             missing_glyph_sink: None,
         }))
     }
@@ -336,7 +336,7 @@ impl CosmicTextSystemState {
     #[profiling::function]
     fn add_fonts(&mut self, fonts: Vec<Cow<'static, [u8]>>) -> Result<()> {
         self.font_ids_by_family_cache.clear();
-        self.emoji_family = None;
+        self.emoji_families = None;
         let db = self.font_system.db_mut();
         for bytes in fonts {
             db.load_font_source(cosmic_text::fontdb::Source::Binary(Arc::new(bytes)));
@@ -766,18 +766,19 @@ impl CosmicTextSystemState {
             offs = run_end;
         }
 
-        // U+FE0F asks for the emoji form, which a text font holding the symbol would swallow.
-        if text.contains('\u{fe0f}') {
-            let family = self
-                .emoji_family
-                .get_or_insert_with(|| color_emoji_family(self.font_system.db()));
-            if let Some(family) = family {
-                let attrs = Attrs::new().family(Family::Name(family));
-                for (start, cluster) in text.grapheme_indices(true) {
-                    if cluster.contains('\u{fe0f}') {
-                        let metadata = attrs_list.get_span(start).metadata;
-                        attrs_list.add_span(start..start + cluster.len(), &attrs.clone().metadata(metadata));
-                    }
+        // A text font holding the symbol would otherwise draw it as an outline.
+        if text.chars().any(wants_emoji) {
+            let families = self
+                .emoji_families
+                .get_or_insert_with(|| color_emoji_families(self.font_system.db()));
+            for (start, cluster) in text.grapheme_indices(true) {
+                if !cluster.chars().any(wants_emoji) || cluster.contains('\u{fe0e}') {
+                    continue;
+                }
+                if let Some(family) = families.of(cluster) {
+                    let metadata = attrs_list.get_span(start).metadata;
+                    let attrs = Attrs::new().family(Family::Name(family)).metadata(metadata);
+                    attrs_list.add_span(start..start + cluster.len(), &attrs);
                 }
             }
         }
@@ -1299,18 +1300,52 @@ fn is_color_emoji_font(postscript_name: &str, font: &swash::FontRef<'_>) -> bool
             .any(|tag| font.table(swash::tag_from_bytes(tag)).is_some())
 }
 
-/// The installed color emoji family, for clusters that ask for emoji presentation.
-fn color_emoji_family(db: &cosmic_text::fontdb::Database) -> Option<String> {
-    db.faces()
-        .filter(|face| face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
-        .filter(|face| {
-            db.with_face_data(face.id, |data, index| {
-                swash::FontRef::from_index(data, index as usize)
-                    .is_some_and(|font| is_color_emoji_font(&face.post_script_name, &font))
+/// Whether `ch` is drawn as a picture by default, or asks the character before it to be.
+fn wants_emoji(ch: char) -> bool {
+    use unicode_properties::{EmojiStatus as Status, UnicodeEmoji as _};
+    ch == '\u{fe0f}'
+        || ch >= '\u{231a}'
+            && matches!(
+                ch.emoji_status(),
+                Status::EmojiPresentation
+                    | Status::EmojiPresentationAndModifierBase
+                    | Status::EmojiPresentationAndEmojiComponent
+                    | Status::EmojiPresentationAndModifierAndEmojiComponent
+            )
+}
+
+/// The installed color emoji families, for clusters that ask for emoji presentation.
+struct EmojiFamilies {
+    main: Option<String>,
+    /// Android keeps flags in a face of their own.
+    flags: Option<String>,
+}
+
+impl EmojiFamilies {
+    fn of(&self, cluster: &str) -> Option<&str> {
+        let flag = cluster
+            .chars()
+            .any(|ch| matches!(ch, '\u{1f1e6}'..='\u{1f1ff}' | '\u{e0020}'..='\u{e007f}'));
+        let flags = self.flags.as_deref().filter(|_| flag);
+        flags.or(self.main.as_deref())
+    }
+}
+
+fn color_emoji_families(db: &cosmic_text::fontdb::Database) -> EmojiFamilies {
+    let find = |flags: bool| {
+        db.faces()
+            .filter(|face| face.post_script_name.contains("Emoji") || face.post_script_name.contains("Moji"))
+            .filter(|face| face.post_script_name.contains("Flags") == flags)
+            .filter(|face| {
+                db.with_face_data(face.id, |data, index| {
+                    swash::FontRef::from_index(data, index as usize)
+                        .is_some_and(|font| is_color_emoji_font(&face.post_script_name, &font))
+                })
+                .unwrap_or(false)
             })
-            .unwrap_or(false)
-        })
-        .find_map(|face| face.families.first().map(|(name, _)| name.clone()))
+            .find_map(|face| face.families.first().map(|(name, _)| name.clone()))
+    };
+    EmojiFamilies { main: find(false), flags: find(true) }
 }
 
 #[cfg(test)]
