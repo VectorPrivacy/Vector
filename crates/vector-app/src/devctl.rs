@@ -298,6 +298,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_mark_unread(chat.to_string(), msg.to_string(), cx);
             }
         }
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         "phoneoverlay" => app.dev_phone_overlay(rest.to_string(), window, cx),
         "event" => {
             if let Some((name, json)) = rest.split_once(':') {
