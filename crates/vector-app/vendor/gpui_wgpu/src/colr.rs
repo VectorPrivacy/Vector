@@ -18,8 +18,13 @@ use tiny_skia::{
 const MAX_SIDE: f32 = 1024.;
 
 /// `glyph` at `ppem` pixels per em as straight-alpha RGBA, or `None` when the font has no
-/// COLRv1 paint for it.
+/// COLRv1 paint for it or the font is too broken to draw.
 pub(crate) fn render(data: &[u8], index: u32, glyph: u16, ppem: f32, offset: (f32, f32)) -> Option<Image> {
+    // The font parser can index past a corrupt glyph; a blank emoji beats a crash.
+    std::panic::catch_unwind(|| draw(data, index, glyph, ppem, offset)).ok().flatten()
+}
+
+fn draw(data: &[u8], index: u32, glyph: u16, ppem: f32, offset: (f32, f32)) -> Option<Image> {
     let font = FontRef::from_index(data, index).ok()?;
     let color = font.color_glyphs().get_with_format(GlyphId::from(glyph), ColorGlyphFormat::ColrV1)?;
     let upem = f32::from(font.head().ok()?.units_per_em());
