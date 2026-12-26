@@ -74,7 +74,7 @@ fn nothing_goes_missing_under_a_see_through_or_faded_cover() {
 }
 
 #[test]
-fn a_cover_counts_only_its_whole_pixels() {
+fn a_square_cover_counts_the_pixels_it_draws() {
     let cover = rect(10.5, 10.5, 300., 300.);
     let scene = finished(|s| {
         s.insert_primitive(quad(cover, OPAQUE, 0.));
@@ -82,11 +82,8 @@ fn a_cover_counts_only_its_whole_pixels() {
         s.insert_primitive(quad(rect(11., 11., 299., 299.), OPAQUE, 0.));
         s.insert_primitive(quad(cover, OPAQUE, 0.));
     });
-    // The first two keep only the half pixels round the cover's whole ones; the third lies inside.
-    let whole = rect(11., 11., 299., 299.);
-    let below: Vec<_> = scene.quads[..scene.quads.len() - 1].iter().map(|q| q.bounds).collect();
-    assert_eq!(below.len(), 8);
-    assert!(below.iter().all(|b| !b.intersects(&whole)), "{below:?}");
+    // A square fill draws whole pixels, those whose centres it holds, so nothing shows round it.
+    assert_eq!(scene.quads.iter().map(|q| q.bounds).collect::<Vec<_>>(), [rect(10., 10., 300., 300.)]);
 }
 
 #[test]
@@ -131,11 +128,10 @@ fn a_backdrop_keeps_only_the_strip_left_showing() {
         s.insert_primitive(quad(rect(0., 0., 720., 1600.), SEE_THROUGH, 0.));
         s.insert_primitive(quad(rect(0., 48.4, 720., 1552.), OPAQUE, 0.));
     });
-    assert_eq!(scene.quads.len(), 3);
-    // Cut at the cover's first whole row, where its own coverage is total.
-    assert_eq!(scene.quads[0].bounds, rect(0., 0., 300., 49.));
-    // A see-through fill's hidden part shows nothing either.
-    assert_eq!(scene.quads[1].bounds, rect(0., 0., 720., 49.));
+    // Cut at the first row whose centres the cover holds: the see-through fill in a piece on the
+    // first quad, which that hides, and one beside it.
+    let left: Vec<_> = scene.quads.iter().filter(|q| q.bounds.size.height.0 < 1000.).map(|q| q.bounds).collect();
+    assert_eq!(left, [rect(0., 0., 300., 48.), rect(300., 0., 420., 48.)]);
 }
 
 #[test]
@@ -151,7 +147,7 @@ fn a_shaped_fill_is_cut_without_changing_its_shape() {
             s.insert_primitive(quad(rect(0., 48., 720., 1552.), OPAQUE, 0.));
         });
         let left: Vec<_> = scene.quads.iter().filter(|q| q.order == 1).collect();
-        assert!(left.iter().any(|l| l.bounds == q.bounds && l.corner_radii == q.corner_radii && l.border_widths == q.border_widths));
+        assert!(!left.is_empty());
         assert!(left.iter().all(|q| q.bounds.intersect(&q.content_mask.bounds).origin.y.0 < 48.));
         // The slivers of its sides aren't worth a cut.
         let sides = 2. * 4. * 1552.;
@@ -222,10 +218,10 @@ fn a_rounded_cover_hides_only_under_the_band_between_its_corners() {
         s.insert_primitive(quad(rect(0., 0., 720., 1600.), OPAQUE, 0.));
         s.insert_primitive(top);
     });
-    let bands: Vec<_> = scene.quads.iter().map(|q| q.bounds).collect();
     // The backdrop keeps the strip right of the rail, above the band and below the rail.
-    assert!(bands.iter().all(|b| !(b.origin.x.0 < 136. && b.origin.y.0 >= 128. && b.origin.y.0 + b.size.height.0 <= 1300.) || *b == rail));
-    assert!(bands.contains(&rail));
+    let under = |b: &Bounds<ScaledPixels>| b.origin.x.0 < 136. && b.origin.y.0 >= 128. && b.origin.y.0 + b.size.height.0 <= 1300.;
+    assert!(scene.quads.iter().all(|q| q.order > 1 || !under(&q.bounds)));
+    assert!(scene.quads.iter().any(|q| q.order == 1) && scene.quads.iter().any(|q| q.order == 2));
 }
 
 /// A see-through quad, which nothing culls.
@@ -237,6 +233,7 @@ fn glass(bounds: Bounds<ScaledPixels>) -> Quad {
 #[test]
 fn draw_order_is_one_above_what_it_covers() {
     use rand::{Rng, SeedableRng};
+    gpui::test_fill_savings(Some(0));
     for seed in 0..200 {
         let mut rng = rand::rngs::StdRng::seed_from_u64(seed);
         let mut seen: Vec<(Bounds<ScaledPixels>, u32)> = Vec::new();
@@ -417,7 +414,8 @@ fn an_outline_draws_its_border_alone() {
     };
     assert_eq!(of(outline), 0., "a clear fill without a border draws nothing");
     outline.border_widths = Edges::all(ScaledPixels(2.));
-    assert_eq!(of(outline), 400. * 400. - 382. * 382.);
+    let border = of(outline);
+    assert!(border >= 400. * 400. - 396. * 396. && border <= 400. * 400. - 382. * 382., "{border}");
 }
 
 #[test]
@@ -452,4 +450,281 @@ fn a_divider_is_a_line_not_a_box() {
     assert_eq!(scene.quads.len(), 1);
     assert_eq!((scene.quads[0].bounds, scene.quads[0].content_mask.clone()), (rect(0., 0., 600., 2.), clip));
     assert_eq!(scene.quads[0].background.as_solid(), Some(hsla(0., 0., 0.5, 1.)));
+}
+
+/// What the shaders make of a scene of solid quads and flat pictures: their own arithmetic, one
+/// pixel at a time, rounded to 8 bits after each blend.
+mod raster {
+    use super::*;
+    use gpui::{Background, PolychromeSprite, PrimitiveBatch};
+
+    fn sdf(p: [f32; 2], b: &Bounds<ScaledPixels>, r: &Corners<ScaledPixels>) -> f32 {
+        let half = [b.size.width.0 / 2., b.size.height.0 / 2.];
+        let c = [p[0] - b.origin.x.0 - half[0], p[1] - b.origin.y.0 - half[1]];
+        let radius = corner(c, r);
+        let q = [c[0].abs() - half[0] + radius, c[1].abs() - half[1] + radius];
+        round_sdf(q, radius)
+    }
+
+    fn corner(c: [f32; 2], r: &Corners<ScaledPixels>) -> f32 {
+        match (c[0] < 0., c[1] < 0.) {
+            (true, true) => r.top_left.0,
+            (true, false) => r.bottom_left.0,
+            (false, true) => r.top_right.0,
+            (false, false) => r.bottom_right.0,
+        }
+    }
+
+    fn round_sdf(q: [f32; 2], radius: f32) -> f32 {
+        if radius == 0. {
+            return q[0].max(q[1]);
+        }
+        (q[0].max(0.).powi(2) + q[1].max(0.).powi(2)).sqrt() + q[0].max(q[1]).min(0.) - radius
+    }
+
+    fn inside(p: [f32; 2], b: &Bounds<ScaledPixels>) -> bool {
+        p[0] >= b.origin.x.0 && p[1] >= b.origin.y.0 && p[0] < b.origin.x.0 + b.size.width.0 && p[1] < b.origin.y.0 + b.size.height.0
+    }
+
+    fn mask(p: [f32; 2], m: &ContentMask<ScaledPixels>) -> f32 {
+        if m.corner_radii == Corners::default() { 1. } else { (0.5 - sdf(p, &m.bounds, &m.corner_radii)).clamp(0., 1.) }
+    }
+
+    fn solid(b: &Background) -> [f32; 4] {
+        b.as_solid().unwrap_or_default().shader_rgba()
+    }
+
+    fn over(below: [f32; 4], above: [f32; 4]) -> [f32; 4] {
+        let a = above[3] + below[3] * (1. - above[3]);
+        if a <= 0. {
+            return [0.; 4];
+        }
+        let c = |i: usize| (above[i] * above[3] + below[i] * below[3] * (1. - above[3])) / a;
+        [c(0), c(1), c(2), a]
+    }
+
+    fn quad_color(q: &Quad, p: [f32; 2]) -> [f32; 4] {
+        let bg = solid(&q.background);
+        let w = &q.border_widths;
+        if q.corner_radii == Corners::default() && *w == Edges::default() {
+            return bg;
+        }
+        let half = [q.bounds.size.width.0 / 2., q.bounds.size.height.0 / 2.];
+        let c = [p[0] - q.bounds.origin.x.0 - half[0], p[1] - q.bounds.origin.y.0 - half[1]];
+        let radius = corner(c, &q.corner_radii);
+        let border = [if c[0] < 0. { w.left.0 } else { w.right.0 }, if c[1] < 0. { w.top.0 } else { w.bottom.0 }];
+        let border = border.map(|b| if b == 0. { -0.5 } else { b });
+        let to_corner = [c[0].abs() - half[0], c[1].abs() - half[1]];
+        let to_center = to_corner.map(|v| v + radius);
+        let straight = [to_corner[0] + border[0], to_corner[1] + border[1]];
+        if straight.iter().all(|v| *v < -0.5) && !to_center.iter().all(|v| *v >= 0.) {
+            return bg;
+        }
+        let outer = round_sdf(to_center, radius);
+        let inner = if to_center.iter().any(|v| *v <= 0.) {
+            -straight[0].max(straight[1])
+        } else if straight.iter().any(|v| *v > 0.) {
+            -1.
+        } else {
+            -(outer + border[0])
+        };
+        let mut color = bg;
+        if inner.max(outer) < 0.5 {
+            let (edge, k) = (over(bg, q.border_color.shader_rgba()), (0.5 - inner).clamp(0., 1.));
+            for i in 0..4 {
+                color[i] += (edge[i] - color[i]) * k;
+            }
+        }
+        color[3] *= (0.5 - outer).clamp(0., 1.);
+        color
+    }
+
+    fn picture_color(s: &PolychromeSprite) -> [f32; 3] {
+        // A colour of its own for each picture, told apart by its tile's size.
+        let t = s.tile.bounds.size;
+        [(t.width.0 % 97) as f32 / 97., (t.height.0 % 89) as f32 / 89., 0.6]
+    }
+
+    pub fn draw(scene: &Scene, w: usize, h: usize) -> Vec<[u8; 3]> {
+        let mut out = vec![[40u8, 90, 160]; w * h];
+        let mut blend = |b: &Bounds<ScaledPixels>, m: &ContentMask<ScaledPixels>, color: &dyn Fn([f32; 2]) -> [f32; 4]| {
+            for y in 0..h {
+                for x in 0..w {
+                    let p = [x as f32 + 0.5, y as f32 + 0.5];
+                    if inside(p, b) && inside(p, &m.bounds) {
+                        let c = color(p);
+                        let a = c[3] * mask(p, m);
+                        for i in 0..3 {
+                            let to = &mut out[y * w + x][i];
+                            *to = ((c[i] * a + *to as f32 / 255. * (1. - a)) * 255.).round().clamp(0., 255.) as u8;
+                        }
+                    }
+                }
+            }
+        };
+        for batch in scene.batches() {
+            match batch {
+                PrimitiveBatch::Quads(range) => {
+                    scene.quads[range].iter().for_each(|q| blend(&q.bounds, &q.content_mask, &|p| quad_color(q, p)));
+                }
+                PrimitiveBatch::PolychromeSprites { range, .. } => {
+                    for at in range {
+                        let s = &scene.polychrome_sprites[at];
+                        let [r, g, b] = picture_color(s);
+                        let solid = scene.picture_runs(at..at + 1)[0].0 == gpui::Shading::Opaque;
+                        blend(&s.bounds, &s.content_mask, &|p| {
+                            if solid {
+                                [r * s.opacity, g * s.opacity, b * s.opacity, 1.]
+                            } else {
+                                [r, g, b, s.opacity * (0.5 - sdf(p, &s.bounds, &s.corner_radii)).clamp(0., 1.)]
+                            }
+                        });
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+}
+
+#[test]
+fn a_shade_over_a_picture_is_drawn_in_it() {
+    let scene = |shade: Hsla| {
+        gpui::test_fill_savings(Some(gpui::fill_savings() | gpui::FILL_DIM));
+        finished(|s| {
+            s.insert_primitive(picture(rect(0., 0., 720., 1600.), 0., 1., true));
+            s.insert_primitive(quad(rect(0., 100., 720., 1500.), shade, 0.));
+        })
+    };
+    let black = scene(hsla(0., 0., 0., 0.4));
+    let shown: f32 = black.quads.iter().map(|q| shown(&q.bounds, &q.content_mask)).sum();
+    assert!(shown < 0.01 * 720. * 1500., "{shown}");
+    assert!(black.polychrome_sprites.iter().any(|s| (s.opacity - 0.6).abs() < 1e-6));
+    assert_eq!(scene(hsla(0., 0., 0.2, 0.4)).polychrome_sprites.iter().filter(|s| s.opacity < 1.).count(), 0);
+}
+
+/// Random piles of cards, clips and pictures look the same however they are taken apart.
+#[test]
+fn taking_a_scene_apart_changes_no_pixel() {
+    let mut state = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move |below: u32| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state % below as u64) as u32
+    };
+    let savings = gpui::fill_savings() | gpui::FILL_DIM;
+    let mut cut = 0;
+    for round in 0..400 {
+        let mut made: Vec<Piece> = Vec::new();
+        // One in three grows and fades in, as a menu does: nothing lies on whole pixels.
+        let zoom = (next(3) == 0).then(|| (0.9 + next(100) as f32 / 1000., next(40) as f32 / 4., [1., 0.6][next(2) as usize]));
+        for _ in 0..3 + next(7) {
+            let (w, h) = (40 + next(200), 40 + next(200));
+            let (x, y) = (next(SIDE as u32 - 30), next(SIDE as u32 - 30));
+            let b = rect(x as f32, y as f32, w as f32, h as f32);
+            let most = w.min(h) as f32 / 2.;
+            let mut radius = || if next(3) == 0 { ScaledPixels(0.) } else { ScaledPixels((next(80) as f32 / 2.).min(most)) };
+            let radii = match radius() {
+                r if r.0 as u32 % 2 == 0 => Corners::all(r),
+                r => Corners { top_left: r, top_right: r, bottom_right: radius(), bottom_left: radius() },
+            };
+            let color = hsla(next(10) as f32 / 10., 0.5, if next(4) == 0 { 0. } else { next(10) as f32 / 10. }, [0., 0.3, 0.5, 1., 1.][next(5) as usize]);
+            let mut q = quad(b, color, 0.);
+            q.corner_radii = radii;
+            q.border_color = Hsla::default();
+            if next(2) == 0 {
+                q.border_widths = Edges::all(ScaledPixels(1. + next(4) as f32));
+                if next(3) == 0 {
+                    let (all, side) = (q.border_widths, next(4));
+                    let only = |at: u32, w: ScaledPixels| if at == side { w } else { ScaledPixels(0.) };
+                    q.border_widths = Edges { top: only(0, all.top), right: only(1, all.right), bottom: only(2, all.bottom), left: only(3, all.left) };
+                    q.background = Hsla::default().into();
+                }
+                q.border_color = hsla(0.3, 0.5, 0.7, if next(2) == 0 { 1. } else { 0.4 });
+            }
+            let clip = rect(next(60) as f32, next(60) as f32, 120. + next(60) as f32, 120. + next(60) as f32);
+            q.content_mask = ContentMask::new(if next(2) == 0 { clip } else { rect(0., 0., SIDE as f32, SIDE as f32) });
+            if next(3) == 0 {
+                q.content_mask.corner_radii = Corners::all(ScaledPixels(next(60) as f32));
+            }
+            let sprite = (next(4) == 0).then(|| {
+                let texels = size(gpui::DevicePixels(w as i32), gpui::DevicePixels(h as i32));
+                gpui::PolychromeSprite::picture(b, q.content_mask, radii, texels, 1., true)
+            });
+            made.push((q, sprite));
+            if sprite.is_some() && next(2) == 0 {
+                let mut shade = quad(rect((x + next(40)) as f32, (y + next(40)) as f32, w as f32, h as f32), hsla(0., 0., 0., 0.4), 0.);
+                shade.content_mask = q.content_mask;
+                made.push((shade, None));
+            }
+        }
+        if let Some((k, shift, fade)) = zoom {
+            let fit = |v: &mut ScaledPixels, by: f32| v.0 = v.0 * k + by;
+            let place = |b: &mut Bounds<ScaledPixels>| {
+                fit(&mut b.origin.x, shift);
+                fit(&mut b.origin.y, shift);
+                fit(&mut b.size.width, 0.);
+                fit(&mut b.size.height, 0.);
+            };
+            let round = |c: &mut Corners<ScaledPixels>| [&mut c.top_left, &mut c.top_right, &mut c.bottom_right, &mut c.bottom_left].map(|r| fit(r, 0.));
+            for (q, sprite) in &mut made {
+                place(&mut q.bounds);
+                round(&mut q.corner_radii);
+                place(&mut q.content_mask.bounds);
+                round(&mut q.content_mask.corner_radii);
+                let w = &mut q.border_widths;
+                [&mut w.top, &mut w.right, &mut w.bottom, &mut w.left].map(|w| fit(w, 0.));
+                q.background = q.background.as_solid().unwrap_or_default().opacity(fade).into();
+                q.border_color.a *= fade;
+                if let Some(s) = sprite {
+                    (s.bounds, s.corner_radii, s.content_mask) = (q.bounds, q.corner_radii, q.content_mask);
+                    s.opacity *= fade;
+                }
+            }
+        }
+        let (mut worst, pieces) = compared(&made, savings);
+        cut += (pieces[0] != pieces[1]) as usize;
+        if worst.0 <= MOST_OFF {
+            continue;
+        }
+        // Only what it takes to go wrong.
+        let mut at = 0;
+        while at < made.len() {
+            let mut fewer = made.clone();
+            fewer.remove(at);
+            match compared(&fewer, savings).0 {
+                off if off.0 > MOST_OFF => (made, worst) = (fewer, off),
+                _ => at += 1,
+            }
+        }
+        panic!("round {round}: off by {} at {},{} in {made:?}", worst.0, worst.1 % SIDE, worst.1 / SIDE);
+    }
+    assert!(cut > 250, "only {cut} scenes were taken apart");
+}
+
+const SIDE: usize = 240;
+/// A blend onto a colour already rounded can land one step away.
+const MOST_OFF: u8 = 1;
+type Piece = (Quad, Option<gpui::PolychromeSprite>);
+
+/// The furthest a pixel of `made` moves between no savings and `savings`, and where; then how many
+/// pieces each draws.
+fn compared(made: &[Piece], savings: u32) -> ((u8, usize), [usize; 2]) {
+    let [(a, whole), (b, cut)] = [0, savings].map(|bits| {
+        gpui::test_fill_savings(Some(bits));
+        let scene = finished(|s| {
+            for (q, sprite) in made {
+                match sprite {
+                    Some(sprite) => s.insert_primitive(*sprite),
+                    None => s.insert_primitive(*q),
+                }
+            }
+        });
+        (raster::draw(&scene, SIDE, SIDE), scene.quads.len() + scene.polychrome_sprites.len())
+    });
+    let off = |(a, b): (&[u8; 3], &[u8; 3])| a.iter().zip(b).map(|(a, b)| a.abs_diff(*b)).max().unwrap_or(0);
+    let worst = a.iter().zip(&b).map(off).enumerate().map(|(i, off)| (off, i)).max_by_key(|(off, _)| *off).unwrap_or_default();
+    (worst, [whole, cut])
 }

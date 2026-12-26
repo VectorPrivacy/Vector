@@ -679,16 +679,18 @@ impl Scene {
             .map(|g| area(&g.bounds.intersect(&g.content_mask.bounds)))
             .sum();
         eprintln!(
-            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k, blended quads {:.0}k, images {:.0}k",
-            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3
+            "overdraw: quads {} {:.0}k px, shadows {:.0}k, glyphs {:.0}k, images {:.0}k, paths {:.0}k, blended quads {:.0}k, images {:.0}k, full shader quads {:.0}k",
+            quads.len(), total_q / 1e3, shadows / 1e3, mono / 1e3, poly / 1e3, paths / 1e3, blended_q / 1e3, blended_i / 1e3,
+            quads.iter().filter(|q| q.1.shading() == Shading::Full).map(|q| q.0).sum::<f64>() / 1e3
         );
         let mut big = quads;
-        big.sort_by(|a, b| b.0.total_cmp(&a.0));
+        // The full shader costs several times a flat one, so its quads lead.
+        big.sort_by(|a, b| (b.1.shading() == Shading::Full).cmp(&(a.1.shading() == Shading::Full)).then(b.0.total_cmp(&a.0)));
         for (a, q) in big.iter().take(12) {
             let b = q.bounds.intersect(&q.content_mask.bounds);
             eprintln!(
-                "  {:.0}k px order {} at {:.2},{:.2} {:.2}x{:.2} bg {:?} opaque {} r {:?} mr {:?} fade {:?}",
-                a / 1e3, q.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
+                "  {:.0}k px {:?} order {} at {:.2},{:.2} {:.2}x{:.2} bg {:?} opaque {} r {:?} mr {:?} fade {:?}",
+                a / 1e3, q.shading(), q.order, b.origin.x.0, b.origin.y.0, b.size.width.0, b.size.height.0,
                 q.background, q.opaque_rect().is_some(), q.corner_radii, q.content_mask.corner_radii, q.content_mask.fade
             );
         }
@@ -714,6 +716,8 @@ impl Scene {
                 add_cover(&mut covers, picture.order, rect);
             }
         }
+        // A quad is cut round the first of these it meets.
+        covers.sort_unstable_by(|a, b| area_of(&b.1).total_cmp(&area_of(&a.1)));
         self.slice_shadows(&covers);
         if covers.is_empty() {
             return;
@@ -1351,21 +1355,11 @@ pub struct Quad {
 }
 
 impl Quad {
-    /// The whole device pixels this quad paints fully opaque, if it is an opaque fill under a plain
-    /// rectangular mask. A border blends over an opaque fill and stays opaque.
+    /// The whole device pixels this quad paints fully opaque, if it is an opaque fill its mask
+    /// leaves whole there. A border blends over an opaque fill and stays opaque.
     pub(crate) fn opaque_rect(&self) -> Option<Bounds<ScaledPixels>> {
         let mask = &self.content_mask;
-        let square = |c: &Corners<ScaledPixels>| {
-            c.top_left.0 == 0.0 && c.top_right.0 == 0.0 && c.bottom_right.0 == 0.0 && c.bottom_left.0 == 0.0
-        };
-        let fade = &mask.fade;
-        if self.background.pad != 0 || !self.background.is_opaque()
-            || !square(&mask.corner_radii)
-            || fade.top_len.0 > 0.0
-            || fade.bottom_len.0 > 0.0
-            || fade.left_len.0 > 0.0
-            || fade.right_len.0 > 0.0
-        {
+        if self.background.pad != 0 || !self.background.is_opaque() {
             return None;
         }
         // Rounded corners leave the full-width band between them opaque.
@@ -1379,10 +1373,11 @@ impl Quad {
         let clip = band.intersect(&mask.bounds);
         let (x0, y0) = (clip.origin.x.0.ceil(), clip.origin.y.0.ceil());
         let (x1, y1) = ((clip.origin.x.0 + clip.size.width.0).floor(), (clip.origin.y.0 + clip.size.height.0).floor());
-        (x1 > x0 && y1 > y0).then(|| Bounds {
+        let rect = Bounds {
             origin: point(ScaledPixels(x0), ScaledPixels(y0)),
             size: size(ScaledPixels(x1 - x0), ScaledPixels(y1 - y0)),
-        })
+        };
+        (x1 > x0 && y1 > y0 && mask.is_square_over(&rect)).then_some(rect)
     }
 }
 
