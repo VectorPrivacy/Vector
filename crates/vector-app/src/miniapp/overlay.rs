@@ -398,7 +398,7 @@ impl Host for LinuxHost {
             if open { o.insert(self.label.clone()) } else { o.remove(&self.label) }
         });
         report_front(&self.label);
-        send(&ToHost::OverlayInput { label: self.label.clone(), open, regions: Vec::new() });
+        send(&ToHost::OverlayInput { label: self.label.clone(), open });
     }
 
     fn screenshot(&self, game: &str, done: Box<dyn FnOnce(Option<PathBuf>)>, cx: &mut App) {
