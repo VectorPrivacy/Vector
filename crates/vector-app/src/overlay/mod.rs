@@ -1670,30 +1670,6 @@ pub(crate) fn alone() -> bool {
     ALONE.get()
 }
 
-/// A top-to-bottom shade as flat bands under `d`'s content: a phone's GPU works a gradient out
-/// pixel by pixel, at several times a frame's budget for a panel.
-fn bands(d: gpui::Div, radius: f32, top: u32, bottom: u32) -> gpui::Div {
-    const STEPS: u32 = 16;
-    let at = |i: u32| {
-        let mix = |shift: u32| {
-            let (a, b) = ((top >> shift) & 0xff, (bottom >> shift) & 0xff);
-            ((a * (STEPS - i) + b * i + STEPS / 2) / STEPS) << shift
-        };
-        crate::theme::c(mix(16) | mix(8) | mix(0))
-    };
-    let r = px(radius.max(0.));
-    d.child(
-        div()
-            .absolute()
-            .inset_0()
-            .flex()
-            .flex_col()
-            .child(div().h(r).flex_shrink_0().rounded_t(r).bg(at(0)))
-            .children((0..=STEPS).map(|i| div().flex_1().bg(at(i))))
-            .child(div().h(r).flex_shrink_0().rounded_b(r).bg(at(STEPS))),
-    )
-}
-
 /// Glass: the overlay's panels. Matte smoke with a thin light edge; it reads over any game.
 pub(crate) fn glass(d: gpui::Div, radius: f32) -> gpui::Div {
     use crate::theme::{c, ca, white_a};
@@ -1701,7 +1677,13 @@ pub(crate) fn glass(d: gpui::Div, radius: f32) -> gpui::Div {
     let lip = gpui::BoxShadow { color: white_a(0.09), offset: gpui::point(px(0.), px(1.)), blur_radius: px(0.), spread_radius: px(0.), inset: true };
     // Over black the glass looks the same solid, and a wide blurred shadow can't be seen.
     if alone() {
-        return bands(d, radius - 1., 0x1a1a1e, 0x09090b).child(div().absolute().top_0().left(px(radius)).right(px(radius)).h(px(1.)).bg(lip.color));
+        // The lip as a top border: an inset shadow is shaded over the whole panel. A box rounds by
+        // at most half its height, so it is two radii tall and shows its upper half.
+        let r = px(radius - 1.);
+        let edge = div().absolute().top_0().left_0().right_0().h(r * 2.).rounded_t(r).border_t_1().border_color(lip.color);
+        return d
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(c(0x1a1a1e), 0.), gpui::linear_color_stop(c(0x09090b), 1.)))
+            .child(div().absolute().top_0().left_0().right_0().h(r).overflow_hidden().child(edge));
     }
     d.bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(30, 30, 34, 0.86), 0.), gpui::linear_color_stop(ca(10, 10, 12, 0.92), 1.)))
         .shadow(vec![
