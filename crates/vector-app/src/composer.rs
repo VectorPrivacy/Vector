@@ -105,6 +105,8 @@ pub struct TextInput {
     hscroll: std::cell::Cell<Pixels>,
     /// The caret moved: scroll it into view on the next paint.
     reveal: bool,
+    /// The keyboard's height and the caret when the page last scrolled the caret clear of it.
+    clear_of: std::cell::Cell<(Pixels, usize)>,
     is_selecting: bool,
     /// The right-click edit menu, open at this window point.
     menu: Option<Point<Pixels>>,
@@ -2264,6 +2266,17 @@ impl Element for TextElement {
             field
         };
         let o = bounds.origin;
+        let clear_of = (window.insets().ime.bottom, caret);
+        if clear_of.0 > px(0.) && input.focus_handle.is_focused(window) && input.clear_of.replace(clear_of) != clear_of {
+            let mut line = Bounds::new(o + layout.position(caret), size(px(0.), line_height));
+            line.origin.x = field.origin.x;
+            // Its own scroller brings the caret in; the page then only has that much to show.
+            if input.multiline.is_some() {
+                let view = input.scroll.bounds();
+                line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
+            }
+            window.reveal_within(line, usize::from(input.multiline.is_some()));
+        }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);
             (
@@ -2763,6 +2776,7 @@ impl TextInput {
             right: false,
             scroll: ScrollHandle::new(),
             reveal: false,
+            clear_of: Default::default(),
             is_selecting: false,
             menu: None,
             lift_menu: false,
