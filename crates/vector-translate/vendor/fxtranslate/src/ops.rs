@@ -571,9 +571,10 @@ pub fn prepare_bias(
     assert_eq!(raw_bias.len(), n, "raw_bias length must be n");
     (0..n)
         .map(|col| {
+            // In i16 runs short enough not to overflow, which the compiler vectorises widely.
             let colsum: i32 = b_transposed[col * k..(col + 1) * k]
-                .iter()
-                .map(|&w| w as i32)
+                .chunks(128)
+                .map(|run| i32::from(run.iter().fold(0i16, |sum, &w| sum.wrapping_add(i16::from(w)))))
                 .sum();
             raw_bias[col] - 127.0 * unquant_mult * colsum as f32
         })

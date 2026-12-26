@@ -253,8 +253,8 @@ void *gemmology_prepare_b(const int8_t *b_transposed, size_t n, size_t k) {
   // PrepareBQuantizedTransposed does aligned loads and needs rows % 8 == 0, so
   // stage the weight in an aligned, zero-padded [n_pad, k] buffer first.
   int8_t *src = static_cast<int8_t *>(aligned(n_pad * k));
-  std::memset(src, 0, round_up(n_pad * k, 64));
   std::memcpy(src, b_transposed, n * k);
+  std::memset(src + n * k, 0, (n_pad - n) * k);
 
   int8_t *packed = static_cast<int8_t *>(aligned(n_pad * k));
   gemmology::PrepareBQuantizedTransposed<Arch>(src, packed, /*cols=*/k,
