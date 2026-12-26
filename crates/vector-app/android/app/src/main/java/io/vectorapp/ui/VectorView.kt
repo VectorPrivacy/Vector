@@ -157,10 +157,15 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
         // No action of its own: Enter is a key, and the field takes many lines.
         if (action <= 1) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+        val secret = options and 512 != 0
         val numbers = options and 256 != 0
-        info.inputType = if (numbers) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD else type
+        info.inputType = when {
+            numbers -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else -> type
+        }
         var flags = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-        if (numbers && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags = flags or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        if ((numbers || secret) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags = flags or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
         info.imeOptions = flags or when (action) {
             2 -> EditorInfo.IME_ACTION_DONE
             3 -> EditorInfo.IME_ACTION_GO
@@ -311,6 +316,8 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
     override fun setSelection(start: Int, end: Int) = edit(super.setSelection(start, end))
 
     override fun performEditorAction(actionCode: Int): Boolean {
+        // The word still being composed is part of what is submitted.
+        finishComposingText()
         Bridge.nativeImeAction(actionCode)
         return true
     }

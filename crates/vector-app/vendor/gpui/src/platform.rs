@@ -3151,6 +3151,8 @@ pub struct TextInputConfiguration {
     pub input_action: TextInputAction,
     /// Whether the field takes a secret number, so a keyboard shows digits only and learns none.
     pub number_pad: bool,
+    /// Whether the field takes a password or key, so a keyboard neither shows nor learns it.
+    pub secret: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.
