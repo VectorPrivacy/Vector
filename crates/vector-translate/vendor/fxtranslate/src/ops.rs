@@ -464,11 +464,82 @@ pub fn prepare_a(input: &[f32], quant_mult: f32) -> Vec<u8> {
 pub fn prepare_a_into(input: &[f32], quant_mult: f32, out: &mut Vec<u8>) {
     out.clear();
     out.reserve(input.len());
-    out.extend(input.iter().map(|&x| {
+    #[cfg(target_arch = "aarch64")]
+    // NEON is part of every aarch64.
+    let done = unsafe { quantize::neon(input, quant_mult, out) };
+    #[cfg(target_arch = "x86_64")]
+    let done = if std::arch::is_x86_feature_detected!("avx2") {
+        unsafe { quantize::avx2(input, quant_mult, out) }
+    } else {
+        0
+    };
+    #[cfg(not(any(target_arch = "aarch64", target_arch = "x86_64")))]
+    let done = 0;
+    out.extend(input[done..].iter().map(|&x| quantize::one(x, quant_mult)));
+}
+
+/// Activations to shifted bytes, 32 at a time. Each returns how many it appended to `out`, which
+/// has room for all of `input`; a NaN lands on 127, as in [`quantize::one`].
+mod quantize {
+    pub(super) fn one(x: f32, quant_mult: f32) -> u8 {
         let q = (x * quant_mult).round_ties_even();
-        let clamped = q.clamp(-127.0, 127.0);
-        (clamped as i32 + 127) as u8
-    }));
+        (q.clamp(-127.0, 127.0) as i32 + 127) as u8
+    }
+
+    #[cfg(target_arch = "x86_64")]
+    #[target_feature(enable = "avx2")]
+    pub(super) unsafe fn avx2(input: &[f32], quant_mult: f32, out: &mut Vec<u8>) -> usize {
+        use std::arch::x86_64::*;
+        let n = input.len() / 32 * 32;
+        let base = out.len();
+        debug_assert!(out.capacity() - base >= n);
+        unsafe {
+            let dst = out.as_mut_ptr().add(base);
+            let (mult, lo, hi) = (_mm256_set1_ps(quant_mult), _mm256_set1_ps(-127.0), _mm256_set1_ps(127.0));
+            let shift = _mm256_set1_epi32(127);
+            // The two packs interleave the 128-bit halves; this puts the bytes back in order.
+            let order = _mm256_setr_epi32(0, 4, 1, 5, 2, 6, 3, 7);
+            let load = |at: usize| {
+                let x = _mm256_mul_ps(_mm256_loadu_ps(input.as_ptr().add(at)), mult);
+                let x = _mm256_and_ps(x, _mm256_cmp_ps::<_CMP_ORD_Q>(x, x));
+                let x = _mm256_min_ps(_mm256_max_ps(x, lo), hi);
+                _mm256_add_epi32(_mm256_cvtps_epi32(x), shift)
+            };
+            for i in (0..n).step_by(32) {
+                let ab = _mm256_packs_epi32(load(i), load(i + 8));
+                let cd = _mm256_packs_epi32(load(i + 16), load(i + 24));
+                let bytes = _mm256_permutevar8x32_epi32(_mm256_packus_epi16(ab, cd), order);
+                _mm256_storeu_si256(dst.add(i).cast(), bytes);
+            }
+            out.set_len(base + n);
+        }
+        n
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "neon")]
+    pub(super) unsafe fn neon(input: &[f32], quant_mult: f32, out: &mut Vec<u8>) -> usize {
+        use std::arch::aarch64::*;
+        let n = input.len() / 16 * 16;
+        let base = out.len();
+        debug_assert!(out.capacity() - base >= n);
+        unsafe {
+            let dst = out.as_mut_ptr().add(base);
+            let (lo, hi) = (vdupq_n_s32(-127), vdupq_n_s32(127));
+            // Rounds ties to even and saturates, a NaN becoming 0.
+            let load = |at: usize| {
+                let q = vcvtnq_s32_f32(vmulq_n_f32(vld1q_f32(input.as_ptr().add(at)), quant_mult));
+                vreinterpretq_u32_s32(vaddq_s32(vminq_s32(vmaxq_s32(q, lo), hi), hi))
+            };
+            for i in (0..n).step_by(16) {
+                let ab = vcombine_u16(vmovn_u32(load(i)), vmovn_u32(load(i + 4)));
+                let cd = vcombine_u16(vmovn_u32(load(i + 8)), vmovn_u32(load(i + 12)));
+                vst1q_u8(dst.add(i), vcombine_u8(vmovn_u16(ab), vmovn_u16(cd)));
+            }
+            out.set_len(base + n);
+        }
+        n
+    }
 }
 
 /// Compute the *prepared* bias for the shifted int8 affine, matching marian's
@@ -890,6 +961,19 @@ mod tests {
             out,
             vec![10.0 - 127.0 * 0.5 * 3.0, 20.0 - 127.0 * 0.5 * 7.0]
         );
+    }
+
+    #[test]
+    fn prepare_a_matches_one_at_a_time() {
+        let mut x = vec![0.0, -0.0, 0.5, -0.5, 1.5, -1.5, 126.5, -126.5, 127.0, -127.0, 127.5, -127.5, 128.0, -128.0];
+        x.extend([1e9, -1e9, 3e9, -3e9, f32::INFINITY, f32::NEG_INFINITY, f32::NAN, -f32::NAN, f32::MIN_POSITIVE]);
+        x.extend((0..2000).map(|i| ((i * 2654435761u64 % 600) as f32 - 300.0) * 0.5));
+        for mult in [1.0f32, 0.37, -2.0, 41.3] {
+            for len in [0, 1, 15, 16, 31, 32, 33, 64, x.len()] {
+                let want: Vec<u8> = x[..len].iter().map(|&v| quantize::one(v, mult)).collect();
+                assert_eq!(prepare_a(&x[..len], mult), want, "len {len} mult {mult}");
+            }
+        }
     }
 
     #[test]
