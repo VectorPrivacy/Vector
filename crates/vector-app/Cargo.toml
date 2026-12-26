@@ -97,7 +97,7 @@ exoquant = "0.2"
 rayon = "1.11.0"
 # AV1 (AVIF pictures and sequences, AV1 video): the Rust port of dav1d, its assembly included.
 libc = "0.2"
-jxl-oxide = { version = "0.12", default-features = false, features = ["image", "rayon"] }
+jxl = "0.8"
 fast_image_resize = "5.5"
 crc32fast = "1.5"
 simd-adler32 = "0.3"

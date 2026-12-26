@@ -1915,7 +1915,7 @@ mod tests {
 
     #[test]
     fn a_senders_picture_reaches_the_edge_tab_in_any_format() {
-        jxl_oxide::integration::register_image_decoding_hook();
+        crate::jxldec::register();
         let mut png = std::io::Cursor::new(Vec::new());
         image::RgbaImage::from_pixel(400, 400, image::Rgba([255, 128, 0, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
         let face = crate::miniapp::Face::of(png.get_ref()).unwrap();

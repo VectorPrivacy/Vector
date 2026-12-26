@@ -225,7 +225,7 @@ mod tests {
         let bytes = include_bytes!("../testdata/stripe.jxl");
         assert_eq!(super::sniff(bytes), Some("jxl"));
         assert_eq!(vector_core::crypto::mime_from_magic_bytes(bytes), "image/jxl");
-        jxl_oxide::integration::register_image_decoding_hook();
+        crate::jxldec::register();
         let (img, w, h) = crate::media::decode(bytes, "jxl", (1000, 1000)).expect("decodes");
         assert_eq!((w, h), (64, 48));
         let frame = img.as_bytes(0).expect("one frame");
