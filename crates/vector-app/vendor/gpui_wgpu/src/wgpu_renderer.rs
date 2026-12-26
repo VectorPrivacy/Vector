@@ -1598,10 +1598,6 @@ impl WgpuRendererCore {
         let rendering_params = RenderingParameters::new(&context.adapter, target_format);
         let uses_webgl_instance_data = context.uses_webgl_instance_data();
         gpui::draw_stats::set_instance_transport(uses_webgl_instance_data);
-        if let Some(bits) = fill_savings() {
-            log::info!("fill savings: {bits}");
-            gpui::set_fill_savings(bits);
-        }
         let dual_source_blending =
             context.supports_dual_source_blending() && !uses_webgl_instance_data;
         let bind_group_layouts = Self::create_bind_group_layouts(&device, uses_webgl_instance_data);
@@ -1614,6 +1610,13 @@ impl WgpuRendererCore {
             dual_source_blending,
             uses_webgl_instance_data,
         );
+        let dims = pipelines.solid_pictures.is_some();
+        if let Some(bits) = fill_savings() {
+            log::info!("fill savings: {bits}");
+            gpui::set_fill_savings(if dims { bits } else { bits & !gpui::FILL_DIM });
+        } else if dims {
+            gpui::dim_pictures();
+        }
         let atlas_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("atlas_sampler"),
             mag_filter: wgpu::FilterMode::Linear,

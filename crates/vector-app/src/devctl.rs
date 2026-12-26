@@ -298,6 +298,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_mark_unread(chat.to_string(), msg.to_string(), cx);
             }
         }
+        "phoneoverlay" => app.dev_phone_overlay(rest.to_string(), window, cx),
         "event" => {
             if let Some((name, json)) = rest.split_once(':') {
                 app.dev_event(name, serde_json::from_str(json).unwrap_or_default(), window, cx);

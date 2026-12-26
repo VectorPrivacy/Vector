@@ -29,5 +29,5 @@ fn vs_plain_glyph(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 fn vs_plain_picture(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index) i: u32) -> PlainPictureVarying {
     let unit_vertex = vec2<f32>(f32(vertex_id & 1u), 0.5 * f32(vertex_id & 2u));
     return plain_picture(unit_vertex, b_poly_sprites_plain[i].bounds, b_poly_sprites_plain[i].content_mask,
-        b_poly_sprites_plain[i].tile);
+        b_poly_sprites_plain[i].tile, b_poly_sprites_plain[i].opacity);
 }

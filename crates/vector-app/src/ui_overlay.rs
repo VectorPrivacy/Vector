@@ -1689,7 +1689,39 @@ fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
 impl VectorApp {
     pub(super) fn mobile_overlay_view(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
-        None
+        let (_, o) = self.mobile_overlay.as_ref()?;
+        Some(gpui::deferred(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)).occlude().child(o.clone())).with_priority(13).into_any_element())
+    }
+
+    /// A phone's overlay over no game, for measuring it: `chat` shows in it.
+    #[cfg(feature = "devctl")]
+    pub(crate) fn dev_phone_overlay(&mut self, chat: String, window: &mut Window, cx: &mut Context<Self>) {
+        struct Bench;
+        impl crate::overlay::Host for Bench {
+            fn opened(&self, _: bool, _: &mut Window, _: &mut App) {}
+            fn quits(&self) -> bool {
+                true
+            }
+            fn alone(&self) -> bool {
+                true
+            }
+        }
+        crate::overlay::FORCE_PHONE.set(true);
+        crate::overlay::set_app(cx.entity().downgrade());
+        let me = cx.entity();
+        window.defer(cx, move |window, cx| {
+            let overlay = cx.new(|cx| Overlay::new(crate::overlay::Game { label: "game".into(), multiplayer: true, ..Default::default() }, cx));
+            me.update(cx, |a, cx| {
+                a.mobile_overlay = Some(("game".into(), overlay.clone()));
+                cx.notify();
+            });
+            overlay.update(cx, |o, cx| {
+                o.set_host(Rc::new(Bench));
+                o.chat = Some(chat);
+                o.set_open(true, window, cx);
+            });
+            window.refresh();
+        });
     }
 }
 
