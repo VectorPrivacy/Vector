@@ -107,17 +107,20 @@ fn ready() {
     }
 }
 
-async fn mark_read(chat_id: String) -> bool {
+/// A notification's Mark Read: it covers everything sent until now, held here yet or not.
+pub(super) async fn mark_read(chat_id: String) -> bool {
+    vector_core::read_sync::local_read(&chat_id, vector_core::clock::now_secs());
     super::messaging::mark_as_read(chat_id, None).await
 }
 
-async fn reply(chat_id: String, text: String) -> Result<String, String> {
+/// Answering a chat reads it.
+pub(super) async fn reply(chat_id: String, text: String) -> Result<String, String> {
     if chat_id.starts_with("npub1") {
-        super::messaging::send(chat_id, text, String::new(), None, None).await?;
+        super::messaging::send(chat_id.clone(), text, String::new(), None, None).await?;
     } else {
         super::community::send(chat_id.clone(), text, String::new(), None, None).await?;
-        mark_read(chat_id).await;
     }
+    mark_read(chat_id).await;
     Ok(String::new())
 }
 

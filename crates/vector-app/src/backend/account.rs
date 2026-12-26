@@ -198,14 +198,7 @@ pub async fn open_headless() -> bool {
 /// listening when it opens without a PIN or a signer, as the window would. False otherwise.
 #[cfg(target_os = "android")]
 pub async fn standby() -> bool {
-    // A welcome-screen sign-in owns the transport and the vault.
-    if vector_core::transport::prelogin::armed().is_some() || !open_headless().await {
-        return false;
-    }
-    let device = vector_core::device_key::is_protected();
-    let plain = (device || !state::is_encryption_enabled_fast())
-        && db::get_signer_type().unwrap_or_else(|_| "local".into()) == "local"
-        && db::get_pkey().ok().flatten().is_some_and(|k| device || k.starts_with("nsec1"));
+    let Some(plain) = plain_account().await else { return false };
     if !plain {
         if state::is_encryption_enabled_fast() {
             // spawn-detached: watches until any sign-in, then stops; it owns no account state.
@@ -229,6 +222,40 @@ pub async fn standby() -> bool {
         }
     }
     super::sync::notifs();
+    true
+}
+
+/// Opens the account without a window; whether it signs in with nothing typed and no signer
+/// app. None when there is no account to open.
+#[cfg(target_os = "android")]
+async fn plain_account() -> Option<bool> {
+    // A welcome-screen sign-in owns the transport and the vault.
+    if vector_core::transport::prelogin::armed().is_some() || !open_headless().await {
+        return None;
+    }
+    let device = vector_core::device_key::is_protected();
+    Some(
+        (device || !state::is_encryption_enabled_fast())
+            && db::get_signer_type().unwrap_or_else(|_| "local".into()) == "local"
+            && db::get_pkey().ok().flatten().is_some_and(|k| device || k.starts_with("nsec1")),
+    )
+}
+
+/// Signed in, chats held and relays up, from whatever state the process is in: what a reply from
+/// the shade needs. False when the account wants its PIN or a signer app.
+#[cfg(target_os = "android")]
+pub async fn ready_to_send() -> bool {
+    if (vector_core::my_public_key().is_none() || state::nostr_client().is_none())
+        && (plain_account().await != Some(true) || unlock(None).await.is_err())
+    {
+        return false;
+    }
+    // Before the send adds to a chat, which would otherwise be made blank and saved over its row.
+    super::sync::load_held().await;
+    connect().await;
+    if let Some(client) = state::nostr_client() {
+        client.connect().and_wait(std::time::Duration::from_secs(5)).await;
+    }
     true
 }
 

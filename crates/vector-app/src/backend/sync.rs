@@ -35,6 +35,16 @@ impl vector_core::ProfileSyncHandler for ProfileHandler {
     }
 }
 
+/// The account's chats into state, for a process with no window yet.
+#[cfg(target_os = "android")]
+pub(super) async fn load_held() {
+    if let Ok(npub) = db::get_current_account()
+        && let Err(e) = load(&npub).await
+    {
+        vector_core::log_warn!("[Boot] could not read the account: {e}"); // i18n-exempt: log line
+    }
+}
+
 /// Load chats and profiles from the database into state, then hand them to the UI. A failed read
 /// is retried: an empty list would look like a wiped account.
 async fn hydrate() {
@@ -168,6 +178,7 @@ pub async fn fetch_messages(init: bool) {
         vector_core::transport::prelogin::commit();
         super::notify::logged_in();
         hydrate().await;
+        super::read_sync::apply_held().await;
         db::spawn_bound(super::market::preload());
         db::spawn_bound(super::mediaport::after_boot());
     }
@@ -179,6 +190,9 @@ pub async fn fetch_messages(init: bool) {
             watch_unreachable();
         }
         synced.store(true, Ordering::SeqCst);
+        if init {
+            super::read_sync::apply_held().await;
+        }
         super::emit("sync_finished", ());
         if init {
             db::spawn_bound(merge_media_servers());
