@@ -7,6 +7,7 @@ use std::io::{self, Write as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use vector_ai::q4;
 
@@ -30,6 +31,10 @@ pub fn path(model: &Path) -> PathBuf {
 /// Every matrix in `wants`, from the file beside `model`, written first where `keep` allows it.
 /// Without a file they are tiled into memory; `None` where a size is wrong.
 pub fn matrices(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
+    // A graphics card reads the model itself, and leaves the processor's file alone.
+    if wants.is_empty() {
+        return Some(HashMap::new());
+    }
     held(model, map, wants, keep).or_else(|| wants.iter().map(|w| Some((w.name.clone(), q4::Matrix::pack(map.get(w.at.clone())?, w.cols, w.rows)?))).collect())
 }
 
@@ -42,7 +47,9 @@ fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<
         if !keep {
             return None;
         }
-        let part = path.with_extension("tiles.part");
+        // Its own name, so two loads at once never write into one file.
+        static PARTS: AtomicUsize = AtomicUsize::new(0);
+        let part = path.with_extension(format!("part{}-{}", std::process::id(), PARTS.fetch_add(1, Ordering::Relaxed)));
         let written = write(&part, &header, map, wants, &lens).and_then(|()| std::fs::rename(&part, &path));
         if written.is_err() {
             let _ = std::fs::remove_file(&part);
@@ -129,6 +136,8 @@ mod tests {
         let written = std::fs::metadata(path(&model)).unwrap().modified().unwrap();
         assert_eq!(rows(&kept(true)), own);
         assert_eq!(std::fs::metadata(path(&model)).unwrap().modified().unwrap(), written);
+        assert!(matrices(&model, &map, &[], true).unwrap().is_empty());
+        assert_eq!(std::fs::metadata(path(&model)).unwrap().len(), (HEADER + (48 + 32) * 2 * 18) as u64);
         // A cut file is written again.
         let file = std::fs::OpenOptions::new().write(true).open(path(&model)).unwrap();
         file.set_len(100).unwrap();

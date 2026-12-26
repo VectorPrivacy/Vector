@@ -77,6 +77,12 @@ pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
     Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() }.calibrate()
 }
 
+/// Loads the model once on `device`, writing what it reads from beside the model, so the first
+/// message doesn't wait on that.
+pub fn prepare(path: &Path, device: Device) -> Result<(), String> {
+    Hy::load(path, device).map(drop)
+}
+
 /// Directions the Firefox models translate as well as Hy (within 0.3 COMET on WMT24++), so the
 /// instant one stands.
 pub const FIREFOX_AS_GOOD: &[(&str, &str)] = &[("it", "en"), ("pl", "en")];
@@ -288,25 +294,33 @@ impl Hy {
     pub fn calibrate(&mut self) -> Result<f32, String> {
         let m = &mut self.model;
         let ids = m.prompt_ids("Translate the following text into German:\n\nGood morning, how are you today?");
-        // A GPU compiles each shader on first use and its driver keeps it, so the sizes messages
-        // take are run untimed: else a fast card measures slow, and a long message stalls.
+        // A GPU compiles shaders on first use, some for each size of input, and its driver keeps
+        // them: the sizes messages take run once here, so none stalls on it later.
         if m.device == Device::Gpu {
-            m.reset();
-            m.eval(&ids.iter().copied().cycle().take(256).collect::<Vec<_>>(), &mut self.logits)?;
+            for n in [8, 32, 96, 256] {
+                m.reset();
+                m.eval(&ids.iter().copied().cycle().take(n).collect::<Vec<_>>(), &mut self.logits)?;
+            }
         }
         m.reset();
         m.eval(&ids, &mut self.logits)?;
         // The first step alone also pages in whatever is read from the file.
         m.eval(&[argmax(&self.logits).min(m.special_from - 1)], &mut self.logits)?;
         let mut next = argmax(&self.logits).min(m.special_from - 1);
-        let t = Instant::now();
+        // The fastest of three runs: a shader still compiling, or a card still at its idle clock,
+        // says nothing of the speed messages will see.
         const STEPS: usize = 16;
-        for _ in 0..STEPS {
-            stopped()?;
-            m.eval(&[next], &mut self.logits)?;
-            next = argmax(&self.logits).min(m.special_from - 1);
+        let mut best = f32::MAX;
+        for _ in 0..3 {
+            let t = Instant::now();
+            for _ in 0..STEPS {
+                stopped()?;
+                m.eval(&[next], &mut self.logits)?;
+                next = argmax(&self.logits).min(m.special_from - 1);
+            }
+            best = best.min(t.elapsed().as_secs_f32());
         }
-        Ok(STEPS as f32 / t.elapsed().as_secs_f32())
+        Ok(STEPS as f32 / best)
     }
 }
 

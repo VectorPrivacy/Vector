@@ -206,6 +206,17 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     super::device::set(HY_DEVICE_KEY, if device == hy::Device::Gpu { "gpu" } else { "cpu" });
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
     let fit = hy::Fit::of(speed);
+    let kept = if auto { fit == hy::Fit::Recommended } else { fit != hy::Fit::No };
+    if kept && device != hy::Device::Gpu {
+        let (tx, rx) = futures::channel::oneshot::channel();
+        let path = store.hy_path();
+        let prepared = std::thread::Builder::new().name("translate-hy-prepare".into()).spawn(move || {
+            let _ = tx.send(hy::prepare(&path, device));
+        });
+        prepared.map_err(|e| e.to_string())?;
+        // A failure here shows at the first message, which tries again.
+        let _ = rx.await;
+    }
     if !auto {
         // Fetched as something to step down to, the choice of Highest Quality stands.
         if hy_chosen() && hy_best_ready() {
