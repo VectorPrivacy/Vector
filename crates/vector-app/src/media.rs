@@ -2453,6 +2453,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
     {
         return Some((held_still(img), w, h));
     }
+    let _turn;
     let img = if ext == "svg" {
         let png = vector_core::svg::rasterize_png(bytes, 1024).ok()?;
         image::load_from_memory(&png).ok()?
@@ -2464,6 +2465,7 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
             .ok()?;
         // `from_decoder` skips the allocation limit `ImageReader::decode` checks.
         image::Limits::default().reserve(dec.total_bytes()).ok()?;
+        _turn = large_jxl_turn(bytes, dec.total_bytes());
         let orientation = dec.orientation().ok();
         let mut img = DynamicImage::from_decoder(dec).ok()?;
         if let Some(o) = orientation {
@@ -2482,6 +2484,13 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
         w,
         h,
     ))
+}
+
+/// A large JPEG XL takes hundreds of MB to decode, so a phone takes them one at a time.
+fn large_jxl_turn(bytes: &[u8], decoded: u64) -> Option<std::sync::MutexGuard<'static, ()>> {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let large = cfg!(target_os = "android") && decoded > 16 << 20 && vector_core::crypto::mime_from_magic_bytes(bytes) == "image/jxl";
+    large.then(|| ONE.lock().unwrap_or_else(|e| e.into_inner()))
 }
 
 /// A still PNG decoded a row at a time into BGRA, resized as the general decode resizes it where
