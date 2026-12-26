@@ -13840,7 +13840,7 @@ impl VectorApp {
                 self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
-                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
+                self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
@@ -14342,7 +14342,7 @@ fn composer(
     (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14351,6 +14351,7 @@ fn composer(
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
     let back = rec.back_fade();
     let previewing = rec.state == R::Preview;
+    let working = translating.is_some();
     let hides_mic = matches!(rec.state, R::Recording | R::Locked | R::Preview);
     let icon = |path: &'static str| {
         div()
@@ -14646,7 +14647,7 @@ fn composer(
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !working && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14688,7 +14689,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14730,7 +14731,7 @@ fn send_or_mic(
             )
             .into_any_element()
     };
-    if translating {
+    if let Some(fill) = translating {
         return div()
             .id("chat-input-send")
             .aria_label(t::translate_working())
@@ -14742,7 +14743,7 @@ fn send_or_mic(
             .items_center()
             .justify_center()
             .tooltip(crate::kit::tooltip(t::translate_working()))
-            .child(translate_ops::turning_ring(20.));
+            .child(translate_ops::turning_ring(20., fill));
     }
     div()
         .id("chat-input-send")
