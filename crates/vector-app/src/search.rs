@@ -1855,7 +1855,7 @@ pub fn view(
     thumbs: &std::collections::HashMap<usize, Strip>,
     vp: (f32, f32),
     slim: bool,
-    docked: Option<(f32, Vec<AnyElement>)>,
+    docked: Option<(f32, f32, Vec<AnyElement>)>,
     cx: &App,
     on: &OnAct,
 ) -> AnyElement {
@@ -1881,10 +1881,11 @@ pub fn view(
             .on_click(click(on, || Act::Sort))
             .child(if s.oldest { t::search_oldest() } else { t::search_newest() })
     };
-    let (top, places) = match docked {
-        Some((top, places)) => (Some(top), places),
+    let (dock, places) = match docked {
+        Some((top, below, places)) => (Some((top, below)), places),
         None => (None, Vec::new()),
     };
+    let top = dock.map(|(top, _)| top);
     let field = top.is_none().then(|| {
         div()
             .flex()
@@ -2045,23 +2046,31 @@ pub fn view(
         .children(count);
 
     let (w, h) = vp;
-    if let Some(top) = top {
+    if let Some((top, below)) = dock {
         // Below the header, which stays put while its field becomes this one's: the sheet
         // rises into place under it.
         let p = s.shown.value();
         let rise = (24. * (1. - p)).round();
-        // `top` is the window's: anchored, so whatever holds the panel can't shift it.
+        // `top` is the window's: anchored, so whatever holds the panel can't shift it. The anchor
+        // itself has no size: fitted above the navigation bar or keyboard, the sheet would slide
+        // up over the header and its field.
         return gpui::deferred(gpui::anchored().position(gpui::point(px(0.), px(top + rise))).child(
-            div()
-                .id("search-card")
-                .w(px(w))
-                .h(px((h - top - rise).max(0.)))
-                .opacity(p)
-                .bg(c(APP_BG))
-                .occlude()
-                .font_family(INTER)
-                .text_color(c(TEXT))
-                .child(body),
+            div().size_0().child(
+                div()
+                    .id("search-card")
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .w(px(w))
+                    .h(px((h - top - rise).max(0.)))
+                    .pb(px(below))
+                    .opacity(p)
+                    .bg(c(APP_BG))
+                    .occlude()
+                    .font_family(INTER)
+                    .text_color(c(TEXT))
+                    .child(body),
+            ),
         ))
         .with_priority(11)
         .into_any_element();
