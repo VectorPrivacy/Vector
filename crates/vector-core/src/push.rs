@@ -32,19 +32,21 @@ pub struct Device {
 
 /// Make `dev` this account's push subscription, then hand its ticket to every recent contact
 /// that lacks the current one, spaced out: a burst of wraps at once ties every recipient to
-/// the sender. A new subscription also goes to every contact that held an older one.
+/// the sender. Every contact still holding an older one is sent it too.
 pub async fn adopt(dev: Device) -> Result<(), String> {
-    let fresh = device().as_ref() != Some(&dev);
+    let version = ticket_version(&dev);
     set_device(dev).await?;
     let mut targets = recent_contacts().await;
     prepare(&targets).await?;
-    if fresh {
-        let issued: HashMap<String, Issued> = load(ISSUED_KEY);
-        let mut former: Vec<String> =
-            issued.into_iter().filter(|(n, i)| !i.sent.is_empty() && !targets.contains(n)).map(|(n, _)| n).collect();
-        former.sort();
-        targets.extend(former);
-    }
+    // By what they hold, not by whether this call moved it: a pass cut short is finished later.
+    let issued: HashMap<String, Issued> = load(ISSUED_KEY);
+    let mut former: Vec<String> = issued
+        .into_iter()
+        .filter(|(n, i)| !i.sent.is_empty() && i.sent != version && !targets.contains(n))
+        .map(|(n, _)| n)
+        .collect();
+    former.sort();
+    targets.extend(former);
     crate::db::spawn_bound(async move {
         // One pass at a time: a second waits, then finds its contacts already current.
         let _pass = sharing().lock_owned().await;

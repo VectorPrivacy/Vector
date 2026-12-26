@@ -195,7 +195,12 @@ mod phone {
             };
             let device = vector_core::push::Device { id, endpoint, p256dh, auth, vapid, origin: ORIGIN.into() };
             let _rt = rt.enter();
+            let moved = vector_core::push::device().as_ref() != Some(&device);
             db::spawn_bound(async move {
+                // Contacts are sent the new ticket now, and a process with no window is not signed in.
+                if moved {
+                    crate::backend::account::ready_to_send().await;
+                }
                 match vector_core::push::adopt(device).await {
                     Ok(()) => crate::backend::emit("push_state", serde_json::json!({ "push": "on" })),
                     Err(e) => log::warn!("push: endpoint not taken: {e}"),
