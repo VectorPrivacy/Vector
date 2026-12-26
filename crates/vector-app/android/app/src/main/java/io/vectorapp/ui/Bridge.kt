@@ -149,6 +149,13 @@ object Bridge {
         }
     }
 
+    @JvmStatic fun pickFolder(id: Int) {
+        main.post {
+            val activity = activity.get()
+            if (activity == null) nativePicked(id, null) else activity.pickFolder(id)
+        }
+    }
+
     @JvmStatic fun saveFile(id: Int, name: String) {
         main.post {
             val activity = activity.get()
