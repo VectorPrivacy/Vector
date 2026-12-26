@@ -7950,7 +7950,9 @@ impl Window {
         // the layer, `draw_held_frames` puts its due frame in.
         let drawn = self.media_held.get(&data.id).copied().unwrap_or(frame_index);
         let before = self.next_frame.scene.recorded.polychrome_sprites.len();
-        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, false)?;
+        // A layer takes its picture's one sprite; a window that draws them all may cut it up.
+        let solid = !self.media_layers && data.is_known_opaque();
+        self.paint_picture(bounds, image_bounds, corner_radii, data.clone(), drawn, grayscale, solid)?;
         // As recorded for replay, so a picture this frame's clip hides counts too.
         if let Some((tile, at)) = self.next_frame.scene.recorded.polychrome_sprites.get(before).map(|s| (s.tile, s.bounds)) {
             self.next_frame.animated.push(AnimatedSprite {
@@ -8361,11 +8363,11 @@ impl Window {
         frame_index: usize,
         grayscale: bool,
     ) -> Result<()> {
-        let still = data.frame_count() == 1 && !data.partial;
+        let still = !data.partial && (data.frame_count() == 1 || data.is_known_opaque());
         self.paint_picture(bounds, image_bounds, corner_radii, data, frame_index, grayscale, still)
     }
 
-    /// [`Self::paint_image`], where only a `still` picture keeps its tile until the next frame.
+    /// [`Self::paint_image`], where a `still` picture stays opaque, if it is, until the next frame.
     #[allow(clippy::too_many_arguments)]
     fn paint_picture(
         &mut self,
