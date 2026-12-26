@@ -591,6 +591,11 @@ jobs:
         shell: bash
         run: |
           unset VCINSTALLDIR
+          # rustc links x86-64 Linux with its own lld, which can fold identical functions as the
+          # Windows and Android links do. Elsewhere on Linux it is GNU ld, which can't.
+          if [ "${{ matrix.target }}" = x86_64-unknown-linux-gnu ]; then
+            export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS="-Clink-arg=-Wl,--icf=all"
+          fi
           cargo build --release --locked ${{ matrix.features }}
 
       - name: Bundle (macOS)
