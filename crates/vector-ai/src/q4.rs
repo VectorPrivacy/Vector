@@ -24,11 +24,13 @@ pub enum Kernel {
     Avx2,
     /// Arm without the dot-product instructions; [`crate::q8`] only.
     Neon,
+    /// Arm with them: most phones since 2018, and Apple's chips.
+    NeonDot,
 }
 
 impl Kernel {
     /// Fastest first.
-    pub const ALL: [Kernel; 3] = [Kernel::Avx512, Kernel::AvxVnni, Kernel::Avx2];
+    pub const ALL: [Kernel; 4] = [Kernel::Avx512, Kernel::AvxVnni, Kernel::Avx2, Kernel::NeonDot];
 
     pub fn available(self) -> bool {
         #[cfg(target_arch = "x86_64")]
@@ -38,12 +40,20 @@ impl Kernel {
                 Kernel::Avx512 => has!("avx512f") && has!("avx512bw") && has!("avx512vnni") && has!("f16c"),
                 Kernel::AvxVnni => has!("avx2") && has!("avxvnni") && has!("fma") && has!("f16c"),
                 Kernel::Avx2 => has!("avx2") && has!("fma") && has!("f16c"),
-                Kernel::Neon => false,
+                Kernel::Neon | Kernel::NeonDot => false,
             }
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(target_arch = "aarch64")]
         {
-            cfg!(target_arch = "aarch64") && self == Kernel::Neon
+            match self {
+                Kernel::Neon => true,
+                Kernel::NeonDot => std::arch::is_aarch64_feature_detected!("dotprod"),
+                _ => false,
+            }
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        {
+            false
         }
     }
 
@@ -136,6 +146,17 @@ fn dot_avx2(sum: __m256i, u: __m256i, s: __m256i) -> __m256i {
 #[inline]
 fn pairs(sum: __m256i) -> __m256i {
     _mm256_madd_epi16(sum, _mm256_set1_epi16(1))
+}
+
+/// Sixteen products of signed bytes, summed four to a lane. Rust's intrinsic for it is not yet
+/// stable.
+#[cfg(target_arch = "aarch64")]
+#[inline]
+#[target_feature(enable = "dotprod")]
+fn sdot(mut sum: std::arch::aarch64::int32x4_t, w: std::arch::aarch64::int8x16_t, x: std::arch::aarch64::int8x16_t) -> std::arch::aarch64::int32x4_t {
+    // SAFETY: a register-to-register instruction.
+    unsafe { std::arch::asm!("sdot {sum:v}.4s, {w:v}.16b, {x:v}.16b", sum = inout(vreg) sum, w = in(vreg) w, x = in(vreg) x, options(pure, nomem, nostack)) };
+    sum
 }
 
 /// Lays out whole tiles of rows (the last may be short) from `q4` into `data`.
@@ -285,7 +306,7 @@ impl Matrix {
             for tile in tiles {
                 let mut v = 0;
                 match kernel {
-                    Kernel::Neon => unreachable!("no four-bit kernel"),
+                    Kernel::Neon | Kernel::NeonDot => unreachable!("an x86 processor"),
                     Kernel::Avx512 => {
                         while v + 4 <= n {
                             self.tile::<4>(x, v, tile, out);
@@ -320,10 +341,77 @@ impl Matrix {
                 }
             }
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            assert_eq!(self.kernel, Some(Kernel::NeonDot), "unsupported processor");
+            let n = x.len();
+            for tile in tiles {
+                let mut v = 0;
+                while v + 4 <= n {
+                    self.tile_neon::<4>(x, v, tile, out);
+                    v += 4;
+                }
+                match n - v {
+                    3 => self.tile_neon::<3>(x, v, tile, out),
+                    2 => self.tile_neon::<2>(x, v, tile, out),
+                    1 => self.tile_neon::<1>(x, v, tile, out),
+                    _ => {}
+                }
+            }
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
             let _ = out;
             unreachable!("unsupported processor");
+        }
+    }
+
+    /// [`Matrix::tile`] four rows to a register, with `sdot`.
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "dotprod")]
+    // Parallel arrays indexed by vector.
+    #[allow(clippy::needless_range_loop)]
+    unsafe fn tile_neon<const N: usize>(&self, x: &Vectors, first: usize, tile: usize, out: *mut f32) {
+        use std::arch::aarch64::*;
+        unsafe {
+            let nibble = vdupq_n_u8(0x0F);
+            let mut total = [[vdupq_n_f32(0.0); 4]; N];
+            let mut block = self.data.as_ptr().add(tile * self.blocks * PACKED);
+            for b in 0..self.blocks {
+                let mut sum = [[vdupq_n_s32(0); 4]; N];
+                for j in 0..4 {
+                    let packed: [uint8x16_t; 4] = std::array::from_fn(|q| vld1q_u8(block.add(TILE * 2 + j * 64 + q * 16)));
+                    let lo: [int8x16_t; 4] = std::array::from_fn(|q| vreinterpretq_s8_u8(vandq_u8(packed[q], nibble)));
+                    let hi: [int8x16_t; 4] = std::array::from_fn(|q| vreinterpretq_s8_u8(vshrq_n_u8::<4>(packed[q])));
+                    for k in 0..N {
+                        let at = x.values.as_ptr().add(((first + k) * self.blocks + b) * BLOCK + 8 * j).cast::<i32>();
+                        let xa = vreinterpretq_s8_s32(vdupq_n_s32(at.read_unaligned()));
+                        let xc = vreinterpretq_s8_s32(vdupq_n_s32(at.add(1).read_unaligned()));
+                        for q in 0..4 {
+                            sum[k][q] = sdot(sdot(sum[k][q], lo[q], xa), hi[q], xc);
+                        }
+                    }
+                }
+                let scales: [float32x4_t; 4] = std::array::from_fn(|q| crate::q8::widen(vld1_u16(block.add(q * 8).cast())));
+                for k in 0..N {
+                    let i = (first + k) * self.blocks + b;
+                    for q in 0..4 {
+                        // The nibbles are unsigned, eight above the weights they stand for.
+                        let value = vsubq_s32(sum[k][q], vdupq_n_s32(x.bias[i]));
+                        total[k][q] = vfmaq_f32(total[k][q], vcvtq_f32_s32(value), vmulq_n_f32(scales[q], x.scale[i]));
+                    }
+                }
+                block = block.add(PACKED);
+            }
+            let row = tile * TILE;
+            let left = (self.rows - row).min(TILE);
+            for k in 0..N {
+                let mut lanes = [0f32; TILE];
+                for q in 0..4 {
+                    vst1q_f32(lanes.as_mut_ptr().add(q * 4), total[k][q]);
+                }
+                std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add((first + k) * self.rows + row), left);
+            }
         }
     }
 
