@@ -892,6 +892,9 @@ impl Overlay {
         } else {
             self.jumped = None;
         }
+        if app.read(cx).overlay_media().0.borrow_mut().audio.tick_over() {
+            window.request_animation_frame();
+        }
         // The reaction bar opens out of the row's own toolbar.
         let quick = self.react_for.clone().map(|id| {
             let k = if crate::motion::reduced() { 1. } else { self.react_at.map_or(1., |a| (a.elapsed().as_secs_f32() / 0.26).min(1.)) };

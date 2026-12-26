@@ -165,6 +165,8 @@ impl Player {
 #[derive(Default)]
 pub struct Audio {
     players: HashMap<String, Player>,
+    /// When the main window last stepped the players, and whether they moved.
+    ticked: Option<(Instant, bool)>,
     /// Durations read from the file's header, before anything plays.
     probed: HashMap<String, u64>,
     probing: HashSet<String>,
@@ -891,6 +893,20 @@ impl Audio {
     }
 
     pub fn tick(&mut self) -> bool {
+        let moving = self.step_players();
+        self.ticked = Some((Instant::now(), moving));
+        moving
+    }
+
+    /// As [`Self::tick`], from a window over the main one, which may not draw: each frame steps once.
+    pub fn tick_over(&mut self) -> bool {
+        match self.ticked {
+            Some((at, moving)) if at.elapsed() < std::time::Duration::from_millis(50) => moving,
+            _ => self.step_players(),
+        }
+    }
+
+    fn step_players(&mut self) -> bool {
         let mut moving = self.transcripts.tick();
         let mut steps = Vec::new();
         for (att, p) in self.players.iter_mut() {
@@ -2308,6 +2324,21 @@ pub fn view(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_window_over_the_main_one_keeps_players_moving_when_it_stops() {
+        let mut audio = Audio::default();
+        let p = audio.player_mut("m", "a");
+        (p.look, p.lift) = (Look::Settling, 100.);
+        assert!(audio.tick());
+        let lift = audio.players["a"].lift;
+        assert!(audio.tick_over());
+        assert_eq!(audio.players["a"].lift, lift, "the main window stepped this frame");
+        audio.ticked = None;
+        audio.players.get_mut("a").unwrap().lift = 100.;
+        assert!(audio.tick_over());
+        assert!(audio.players["a"].lift < 100.);
+    }
 
     fn png(shade: u8) -> Vec<u8> {
         let mut out = std::io::Cursor::new(Vec::new());
