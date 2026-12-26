@@ -180,7 +180,8 @@ fn gpu() -> serde_json::Value {
 }
 
 #[cfg(target_os = "macos")]
-/// Bytes every malloc zone holds in use: Rust, SQLite, the system frameworks and the GPU driver.
+/// Bytes every malloc zone holds in use (Rust, SQLite, the system frameworks and the GPU driver),
+/// and Rust's large blocks, which are kept apart from them.
 pub fn malloc_in_use() -> Option<usize> {
     malloc_stats().map(|s| s.0)
 }
@@ -212,7 +213,8 @@ fn malloc_stats() -> Option<(usize, usize)> {
     let mut s = MallocStatistics::default();
     // SAFETY: a null zone asks for the sum over all zones, written into `s`.
     unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut s) };
-    Some((s.size_in_use, s.size_allocated))
+    let large = crate::shelf::live();
+    Some((s.size_in_use + large, s.size_allocated + large))
 }
 
 #[cfg(not(target_os = "macos"))]
