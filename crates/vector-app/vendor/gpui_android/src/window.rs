@@ -129,6 +129,8 @@ pub(crate) struct WindowState {
     /// The field as the keyboard's copy last stood, when both sides agreed.
     field: RefCell<Option<Field>>,
     ime_serial: Cell<i32>,
+    /// The first serial of the field typed in now: an older edit was meant for the one before.
+    ime_since: Cell<i32>,
     callbacks: Callbacks,
     /// Frames handed to SurfaceFlinger in buffers of the window's own: `crate::surfaces`.
     surfaces: RefCell<Option<crate::surfaces::Surfaces>>,
@@ -289,6 +291,7 @@ impl AndroidWindow {
             input_handler: CallbackSlot::default(),
             field: RefCell::new(None),
             ime_serial: Cell::new(0),
+            ime_since: Cell::new(0),
             callbacks: Callbacks::default(),
             surfaces: RefCell::new(None),
             own_failed: Cell::new(false),
@@ -723,6 +726,9 @@ impl WindowState {
     }
 
     pub(crate) fn handle_ime_state(&self, edited: Field, serial: i32) {
+        if serial.wrapping_sub(self.ime_since.get()) < 0 {
+            return;
+        }
         self.ime_serial.set(serial);
         let before = self.field.borrow().clone();
         let Some(before) = before else {
@@ -1129,6 +1135,16 @@ impl PlatformWindow for AndroidWindow {
 
     fn hide_soft_keyboard(&self) {
         bridge::show_keyboard(false);
+    }
+
+    fn text_input_moved(&self) {
+        // Far past any edit still on its way from the keyboard.
+        let since = self.0.ime_serial.get().wrapping_add(1 << 16);
+        self.0.ime_since.set(since);
+        self.0.ime_serial.set(since);
+        self.0.field.replace(None);
+        bridge::new_field(since);
+        self.0.sync_field();
     }
 
     fn text_input_state_changed(&self, change: TextInputStateChange) {

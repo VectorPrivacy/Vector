@@ -1786,6 +1786,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Requests that the soft keyboard be hidden.
     fn hide_soft_keyboard(&self) {}
 
+    /// Typing now goes to another field than before, whose configuration and state follow.
+    fn text_input_moved(&self) {}
+
     /// Inform the operating system that the text input state has changed
     fn text_input_state_changed(&self, _change: TextInputStateChange) {}
 

@@ -28,7 +28,8 @@ import android.view.inputmethod.InputMethodManager
  */
 @SuppressLint("ViewConstructor")
 class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
-    val field = SpannableStringBuilder()
+    var field = SpannableStringBuilder()
+        private set
     private val imm = context.getSystemService(InputMethodManager::class.java)
     private var options = 0
     private var serial = 0
@@ -195,10 +196,23 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
     }
 
+    /**
+     * Another GPUI field has focus. It gets a copy of its own: a keyboard mid-word finishes that
+     * word in the copy it was typing in, which would otherwise put it in this field.
+     */
+    fun newField(serial: Int) {
+        this.serial = serial
+        field = SpannableStringBuilder()
+        fresh = true
+    }
+
+    private var fresh = false
+
     /** GPUI's field. One that predates the keyboard's latest edit is skipped: GPUI answers that edit too. */
     fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) {
-        if (serial < this.serial) return
-        val replaced = field.toString() != text
+        if (serial - this.serial < 0) return
+        val replaced = fresh || field.toString() != text
+        fresh = false
         if (replaced) field.replace(0, field.length, text)
         Selection.setSelection(field, selStart.coerceIn(0, field.length), selEnd.coerceIn(0, field.length))
         BaseInputConnection.removeComposingSpans(field)
@@ -230,9 +244,14 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
 /** The keyboard's editor over [VectorView.field]: the platform's own, reporting each edit. */
 class KeyboardConnection(private val view: VectorView) : BaseInputConnection(view, true) {
+    private val field = view.field
     private var batch = 0
 
-    override fun getEditable() = view.field
+    override fun getEditable() = field
+
+    private fun report() {
+        if (field === view.field) view.edited()
+    }
 
     override fun beginBatchEdit(): Boolean {
         batch += 1
@@ -241,12 +260,12 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
 
     override fun endBatchEdit(): Boolean {
         if (batch > 0) batch -= 1
-        if (batch == 0) view.edited()
+        if (batch == 0) report()
         return batch > 0
     }
 
     private fun <T> edit(result: T): T {
-        if (batch == 0) view.edited()
+        if (batch == 0) report()
         return result
     }
 
