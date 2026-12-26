@@ -355,6 +355,8 @@ fn nothing_is_drawn_under_the_middle_of_an_opaque_picture() {
     assert!(scene.quads.iter().filter(|q| q.order > 1).all(|q| shown(&q.bounds.intersect(&middle), &q.content_mask) == 0.));
     let pictures: f32 = scene.polychrome_sprites.iter().map(|p| shown(&p.bounds, &p.content_mask)).sum();
     assert_eq!(pictures, 480. * 300.);
+    // An animation steps by finding its sprites by where they are and the tile they show.
+    assert!(scene.polychrome_sprites.iter().all(|p| p.bounds == on && p.tile.bounds == scene.polychrome_sprites[0].tile.bounds));
     for scene in [of(0.99, true), of(1., false)] {
         assert_eq!(scene.polychrome_sprites.len(), 1);
         assert!(scene.quads.iter().any(|q| shown(&q.bounds.intersect(&middle), &q.content_mask) == middle.size.width.0 * middle.size.height.0));
