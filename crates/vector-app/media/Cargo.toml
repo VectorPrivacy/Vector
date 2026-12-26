@@ -61,6 +61,8 @@ fdroid = []
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = "0.2"
+futures = "0.3"
+pulseaudio = "0.3"
 glib = "0.18"
 gtk = "0.18"
 gdk = "0.18"

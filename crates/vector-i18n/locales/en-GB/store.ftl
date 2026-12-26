@@ -208,7 +208,7 @@ store-steam-activity-shown = Shown as Playing. Click to keep this game private
 store-steam-activity-hidden = Kept private. Click to show it as Playing
 # In place of Play while that Steam game is running.
 store-steam-playing = Playing
-# Library filter chip, and the label under a program in the Library: a game outside Vector, picked by its .exe, that the in-game overlay goes over.
+# Library filter chip, and the label under a program in the Library: a game outside Vector, picked by its program file, that the in-game overlay goes over.
 store-filter-programs = Programs
 # The Library's last row, and the title of its file picker.
 store-add-program = Add Program
@@ -216,12 +216,26 @@ store-add-program = Add Program
 store-programs-empty = No programs yet
 # Under Add Program.
 store-add-program-hint = Pick a game's .exe to use the overlay over it
+# The same hint on macOS.
+store-add-program-hint-mac = Pick a game's app to use the overlay over it
+# The same hint on Linux. AppImage is the name of a packaging format.
+store-add-program-hint-linux = Pick a game's program, AppImage or .exe to use the overlay over it
 # Tooltip on the bin beside a program in the Library.
 store-program-remove = Remove from Library
-# A toast: the program picked isn't a Windows program, or is Vector itself.
+# A toast: the file picked isn't a program, or is Vector itself.
 store-program-not-exe = That isn't a program Vector can go over
 # A toast: Play couldn't start the program.
 store-program-failed = Couldn't start that program
+# A toast: Play on a program whose file has since been moved or deleted. $name is its file name.
+store-program-missing = { $name } isn't there any more. Remove it from the Library and add it again
+# A toast on Linux: the file is a program the system won't run yet. $name is the file's name; chmod +x is a command.
+store-program-not-executable = { $name } isn't allowed to run. Make it executable in its file properties, or with chmod +x, and try again
+# A toast on Linux: Play on a Windows .exe with Wine not installed. Wine is the name of a program.
+store-program-needs-wine = Install Wine to start Windows programs here
+# A toast: the program quit with an error just after Play. $name is its file name.
+store-program-closed = { $name } closed as soon as it started
+# The same for a Linux AppImage. FUSE and libfuse2 are names of system software.
+store-program-closed-appimage = { $name } closed as soon as it started. Some AppImages need FUSE (libfuse2) installed
 
 store-overlay-shown = Has the in-game overlay. Click to turn it off for this game
 store-overlay-hidden = No in-game overlay for this game. Click to turn it on

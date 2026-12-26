@@ -990,6 +990,10 @@ impl VectorApp {
                     .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
                     .unwrap_or_else(|| crate::commsettings::short_npub(npub))
             }));
+            let places = Rc::downgrade(&store);
+            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+            }));
             t
         });
         {
@@ -9205,6 +9209,8 @@ impl VectorApp {
             self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
+        let here = self.open.as_ref().and_then(|chat| self.store.borrow().community_of(chat).map(|c| c.community_id.clone()));
+        self.input.update(cx, |i, cx| i.set_here(here, cx));
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
         for input in std::iter::once(self.input.clone()).chain(self.status.clone()) {
             let customs = customs.clone();
@@ -13840,7 +13846,7 @@ impl VectorApp {
                 self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
-                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
+                self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
@@ -14342,7 +14348,7 @@ fn composer(
     (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14351,6 +14357,7 @@ fn composer(
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
     let back = rec.back_fade();
     let previewing = rec.state == R::Preview;
+    let working = translating.is_some();
     let hides_mic = matches!(rec.state, R::Recording | R::Locked | R::Preview);
     let icon = |path: &'static str| {
         div()
@@ -14646,7 +14653,7 @@ fn composer(
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !working && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14688,7 +14695,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14730,7 +14737,7 @@ fn send_or_mic(
             )
             .into_any_element()
     };
-    if translating {
+    if let Some(fill) = translating {
         return div()
             .id("chat-input-send")
             .aria_label(t::translate_working())
@@ -14742,7 +14749,7 @@ fn send_or_mic(
             .items_center()
             .justify_center()
             .tooltip(crate::kit::tooltip(t::translate_working()))
-            .child(translate_ops::turning_ring(20.));
+            .child(translate_ops::turning_ring(20., fill));
     }
     div()
         .id("chat-input-send")
@@ -23416,6 +23423,17 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Play the chosen sound, saying so when it can't be heard.
+    fn preview_sound(&mut self, sound: backend::sound::Sound, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let played = cx.background_executor().spawn(async move { backend::sound::play_now(&sound) }).await;
+            let Err(e) = played else { return };
+            vector_core::log_warn!("sound preview: {e}");
+            this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_output(), cx)).ok();
+        })
+        .detach();
+    }
+
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -23427,7 +23445,15 @@ impl VectorApp {
         });
         let dir = backend::default_data_dir().join("cache").join("sounds");
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let paths = match rx.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    vector_core::log_warn!("custom sound pick: {e:#}");
+                    this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_picker(), cx)).ok();
+                    return;
+                }
+            };
             let paths = cx.background_executor().spawn(async move { crate::picked::on_disk(paths) }).await;
             let Some(path) = paths.into_iter().next() else { return };
             let imported = cx.background_executor().spawn(async move { backend::sound::import(&path, &dir) }).await;
@@ -23439,7 +23465,10 @@ impl VectorApp {
                         let (title, text) = match e.as_str() {
                             "FILE_TOO_LARGE" => (t::settings_sound_too_large(), t::settings_sound_too_large_text()),
                             "AUDIO_TOO_LONG" => (t::settings_sound_too_long(), t::settings_sound_too_long_text()),
-                            _ => return log::warn!("custom sound: {e}"),
+                            _ => {
+                                vector_core::log_warn!("custom sound: {e}");
+                                (t::settings_sound_failed(), t::settings_sound_unreadable())
+                            }
                         };
                         let mut popup = kit::Popup::notice(title);
                         popup.text = Some(text);
@@ -24084,6 +24113,14 @@ impl VectorApp {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
             }
+            Act::AddProgram => self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                if let Some(n) = self.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
@@ -24184,7 +24221,10 @@ impl VectorApp {
                     self.popup = Some((popup, PopupAct::ClearStorage));
                 }
             }
-            Act::PreviewSound => backend::sound::play(backend::sound::Sound::parse(&s.notif_sound)),
+            Act::PreviewSound => {
+                let sound = backend::sound::Sound::parse(&s.notif_sound);
+                self.preview_sound(sound, cx);
+            }
             Act::PickSound => self.pick_sound(cx),
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),

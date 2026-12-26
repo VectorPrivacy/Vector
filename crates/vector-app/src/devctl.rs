@@ -508,7 +508,7 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "program" => {
             match rest.split_once(':') {
                 Some(("add", path)) => {
-                    crate::programs::add(std::path::Path::new(path));
+                    let _ = crate::programs::add(std::path::Path::new(path));
                 }
                 Some(("remove", path)) => crate::programs::remove(path),
                 _ => {}
