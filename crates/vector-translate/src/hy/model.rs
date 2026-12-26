@@ -97,6 +97,8 @@ pub struct Model {
     pub mapped: bool,
     /// Kept while `bufs` point into it; dropped after them.
     _map: Option<memmap2::Mmap>,
+    /// ggml's own layouts, where tensors read them from the file beside the model.
+    _packed: Option<memmap2::Mmap>,
 }
 
 /// What a load has allocated so far, freed if it fails partway: a GPU out of memory must
@@ -377,6 +379,8 @@ impl Model {
                 held.bufs.push(m);
             }
             let mut weight_bytes = ours_bytes;
+            // What ggml lays out its own way for this processor.
+            let mut repacked: Vec<(*mut g::ggml_tensor, usize, usize, usize)> = Vec::new();
             for &(b, c) in &groups {
                 if g::ggml_get_first_tensor(c).is_null() {
                     g::ggml_free(c);
@@ -406,11 +410,17 @@ impl Model {
                 while !t.is_null() {
                     let src = placed.iter().find(|&&(_, d)| d == t).map(|&(s, _)| s).ok_or("lost a tensor")?;
                     let (off, n) = at(src)?;
-                    g::ggml_backend_tensor_set(t, map.as_ptr().add(off) as *const c_void, 0, n);
+                    if b == plain {
+                        g::ggml_backend_tensor_set(t, map.as_ptr().add(off) as *const c_void, 0, n);
+                    } else {
+                        repacked.push((t, off, n, g::ggml_backend_buft_get_alloc_size(b, t)));
+                    }
                     weight_bytes += n;
                     t = g::ggml_get_next_tensor(c, t);
                 }
             }
+            // The file holds our own tiles or ggml's layouts, never both.
+            let packed = lay_out(wants.is_empty().then_some(path), map, &repacked, keep);
             if let Some(m) = mapped {
                 g::ggml_backend_buffer_set_usage(m, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
             }
@@ -473,6 +483,7 @@ impl Model {
                 weight_bytes,
                 mapped: mapped.is_some(),
                 _map: None,
+                _packed: packed,
             })
         }
     }
@@ -683,6 +694,41 @@ impl Model {
 
 /// A cache of `len` tokens with its context and buffer: K and V per layer, rows of
 /// n_head_kv × head_dim, F16.
+/// Fills the weights ggml rearranges for this processor: each points into the file that keeps
+/// ggml's layout of them, or is rearranged in memory and then kept there. `repacked` is each
+/// tensor with where its bytes lie in the model and how long ggml's layout of it is.
+///
+/// # Safety
+/// Every tensor is allocated in a host buffer of at least its layout's length.
+unsafe fn lay_out(path: Option<&Path>, map: &[u8], repacked: &[(*mut g::ggml_tensor, usize, usize, usize)], keep: bool) -> Option<memmap2::Mmap> {
+    let lens: Vec<usize> = repacked.iter().map(|r| r.3).collect();
+    let set = |&(t, off, n, len): &(*mut g::ggml_tensor, usize, usize, usize)| unsafe {
+        // Zeroed first: ggml leaves gaps unwritten, and a kept layout is compared byte for byte.
+        std::ptr::write_bytes((*t).data as *mut u8, 0, len);
+        g::ggml_backend_tensor_set(t, map[off..off + n].as_ptr() as *const c_void, 0, n);
+    };
+    let smallest = repacked.iter().min_by_key(|r| r.3)?;
+    if let Some((file, places)) = path.and_then(|p| tiles::packed(p, &lens)) {
+        // Another build of ggml may lay weights out differently in the same length.
+        set(smallest);
+        let at = repacked.iter().position(|r| r.0 == smallest.0)?;
+        if unsafe { std::slice::from_raw_parts((*smallest.0).data as *const u8, smallest.3) } == &file[places[at].clone()] {
+            for (r, place) in repacked.iter().zip(places) {
+                // ggml only reads weights once they are set.
+                unsafe { (*r.0).data = file[place].as_ptr() as *mut c_void };
+            }
+            return Some(file);
+        }
+    }
+    repacked.iter().for_each(set);
+    if let Some(path) = path.filter(|_| keep) {
+        let weights: Vec<&[u8]> = repacked.iter().map(|r| unsafe { std::slice::from_raw_parts((*r.0).data as *const u8, r.3) }).collect();
+        // Without the file the weights stay in memory, as they would have.
+        let _ = tiles::keep_packed(path, &weights);
+    }
+    None
+}
+
 unsafe fn new_cache(hp: &HParams, buft: g::ggml_backend_buffer_type_t, len: usize) -> Result<(Cache, *mut g::ggml_context, g::ggml_backend_buffer_t), String> {
     unsafe {
         let kv_dim = hp.head_dim * hp.n_head_kv;

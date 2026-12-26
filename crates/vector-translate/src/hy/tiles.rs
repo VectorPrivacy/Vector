@@ -1,5 +1,6 @@
-//! Hy's four-bit weights, tiled once into a file beside the model and read from its pages. The
-//! system can drop those and read them again, where a copy in memory stays until the model goes.
+//! Hy's four-bit weights as the processor reads them, ours or ggml's, rearranged once into a
+//! file beside the model and read from its pages. The system can drop those and read them again,
+//! where a copy in memory stays until the model goes.
 
 use std::collections::HashMap;
 use std::fs::File;
@@ -22,6 +23,10 @@ pub struct Want {
 const HEADER: usize = 64;
 /// Changes with the tile layout, so an older file is written again.
 const MAGIC: &[u8; 8] = b"vtiles01";
+/// The file of ggml's own layouts instead, which a load checks against ggml before trusting.
+const GGML: &[u8; 8] = b"vggml001";
+/// ggml's kernels expect each weight this aligned.
+const ALIGN: usize = 64;
 
 /// Where a model's tiles are kept.
 pub fn path(model: &Path) -> PathBuf {
@@ -41,20 +46,13 @@ pub fn matrices(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<
 fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
     let lens = wants.iter().map(|w| q4::Matrix::packed_len(w.cols, w.rows)).collect::<Option<Vec<_>>>()?;
     let total: usize = lens.iter().sum();
-    let header = header(model, total)?;
+    let header = header(model, MAGIC, total)?;
     let path = path(model);
     let tiles = open(&path, &header, total).or_else(|| {
         if !keep {
             return None;
         }
-        // Its own name, so two loads at once never write into one file.
-        static PARTS: AtomicUsize = AtomicUsize::new(0);
-        let part = path.with_extension(format!("part{}-{}", std::process::id(), PARTS.fetch_add(1, Ordering::Relaxed)));
-        let written = write(&part, &header, map, wants, &lens).and_then(|()| std::fs::rename(&part, &path));
-        if written.is_err() {
-            let _ = std::fs::remove_file(&part);
-        }
-        written.ok()?;
+        replace(&path, |part| write(part, &header, map, wants, &lens)).ok()?;
         open(&path, &header, total)
     })?;
     let store: q4::Store = Arc::new(tiles);
@@ -67,12 +65,56 @@ fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<
     Some(out)
 }
 
-/// What ties a tiles file to the model it was made from, which is only ever replaced whole.
-fn header(model: &Path, total: usize) -> Option<[u8; HEADER]> {
+/// Where each of `lens` bytes of ggml's lies in its file, and the file's length past the header.
+fn places(lens: &[usize]) -> (Vec<Range<usize>>, usize) {
+    let mut at = 0;
+    let places = lens.iter().map(|&len| {
+        let place = HEADER + at..HEADER + at + len;
+        at += len.next_multiple_of(ALIGN);
+        place
+    });
+    (places.collect(), at)
+}
+
+/// ggml's layouts of weights `lens` bytes long, where they were kept, and where each one lies.
+pub fn packed(model: &Path, lens: &[usize]) -> Option<(memmap2::Mmap, Vec<Range<usize>>)> {
+    let (places, total) = places(lens);
+    Some((open(&path(model), &header(model, GGML, total)?, total)?, places))
+}
+
+/// Keeps ggml's layouts of the weights, for [`packed`] to read back.
+pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
+    let lens: Vec<usize> = weights.iter().map(|w| w.len()).collect();
+    let header = header(model, GGML, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
+    replace(&path(model), |part| {
+        let mut file = File::create(part)?;
+        file.write_all(&header)?;
+        for weight in weights {
+            file.write_all(weight)?;
+            file.write_all(&[0; ALIGN][..weight.len().next_multiple_of(ALIGN) - weight.len()])?;
+        }
+        file.sync_all()
+    })
+}
+
+/// Writes a file under a name of its own, so two loads at once never write into one, and moves
+/// it over `path` once whole.
+fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    static PARTS: AtomicUsize = AtomicUsize::new(0);
+    let part = path.with_extension(format!("part{}-{}", std::process::id(), PARTS.fetch_add(1, Ordering::Relaxed)));
+    let written = write(&part).and_then(|()| std::fs::rename(&part, path));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&part);
+    }
+    written
+}
+
+/// What ties a file to the model it was made from, which is only ever replaced whole.
+fn header(model: &Path, magic: &[u8; 8], total: usize) -> Option<[u8; HEADER]> {
     let meta = std::fs::metadata(model).ok()?;
     let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let mut h = [0; HEADER];
-    h[..8].copy_from_slice(MAGIC);
+    h[..8].copy_from_slice(magic);
     h[8..16].copy_from_slice(&meta.len().to_le_bytes());
     h[16..32].copy_from_slice(&modified.as_nanos().to_le_bytes());
     h[32..40].copy_from_slice(&(total as u64).to_le_bytes());
@@ -143,6 +185,26 @@ mod tests {
         file.set_len(100).unwrap();
         drop(file);
         assert_eq!(rows(&kept(true)), own);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn ggml_layouts_are_kept_and_read_back() {
+        let dir = std::env::temp_dir().join(format!("vector-packed-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let model = dir.join("m.gguf");
+        std::fs::write(&model, [1; 10]).unwrap();
+        let weights: [&[u8]; 3] = [&[2; 100], &[3; 64], &[4; 1]];
+        assert!(packed(&model, &[100, 64, 1]).is_none());
+        keep_packed(&model, &weights).unwrap();
+        let (file, places) = packed(&model, &[100, 64, 1]).unwrap();
+        for (weight, place) in weights.iter().zip(places) {
+            assert_eq!(&file[place.clone()], *weight);
+            assert_eq!(place.start % ALIGN, 0);
+        }
+        // Other sizes, or our own tiles' header, are another processor's or another model's.
+        assert!(packed(&model, &[100, 128, 1]).is_none());
+        assert!(open(&path(&model), &header(&model, MAGIC, 256).unwrap(), 256).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
