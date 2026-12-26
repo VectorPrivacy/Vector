@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice messages and calls, a call kept live in the background, and its ring. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -121,6 +122,10 @@
         <!-- Hands other apps content:// links to files Vector opens or shares. -->
         <!-- Push: UnifiedPush's events for this app. The embedded FCM distributor's receivers
              come with its library, in every build but F-Droid's. -->
+        <service
+            android:name=".PushRetryService"
+            android:permission="android.permission.BIND_JOB_SERVICE"
+            android:exported="false" />
         <service
             android:name=".VectorPushService"
             android:exported="false">

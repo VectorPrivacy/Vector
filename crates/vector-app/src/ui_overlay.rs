@@ -1345,6 +1345,8 @@ thread_local! {
 #[cfg(any(target_os = "android", target_family = "wasm"))]
 struct PhoneHost {
     label: String,
+    /// Closing onto Vector, not back onto the game.
+    aside: std::cell::Cell<bool>,
 }
 
 #[cfg(any(target_os = "android", target_family = "wasm"))]
@@ -1353,13 +1355,17 @@ impl crate::overlay::Host for PhoneHost {
         if open {
             return;
         }
-        crate::miniapp::overlay_closed(&self.label);
         let label = self.label.clone();
         let shut = move |cx: &mut App| {
             if let Some(app) = crate::overlay::app().and_then(|a| a.upgrade()) {
                 app.update(cx, |a, cx| a.mobile_overlay_shut(&label, cx));
             }
         };
+        if self.aside.take() {
+            crate::miniapp::overlay_parked(&self.label);
+            return cx.defer(shut);
+        }
+        crate::miniapp::overlay_closed(&self.label);
         // A browser shows the game's window at once. A phone's page takes a moment to draw
         // again and says when it has: the overlay stays under it until then.
         #[cfg(target_family = "wasm")]
@@ -1397,6 +1403,10 @@ impl crate::overlay::Host for PhoneHost {
 
     fn quit(&self, _: &mut App) {
         crate::miniapp::close(&self.label);
+    }
+
+    fn step_aside(&self) {
+        self.aside.set(true);
     }
 }
 
@@ -1441,7 +1451,7 @@ impl VectorApp {
             let overlay = me.update(cx, |a, _| a.woken_overlay(&label)).unwrap_or_else(|| cx.new(|cx| Overlay::new(game.clone(), cx)));
             overlay.update(cx, |o, _| {
                 o.game = game;
-                o.set_host(Rc::new(PhoneHost { label: label.clone() }));
+                o.set_host(Rc::new(PhoneHost { label: label.clone(), aside: Default::default() }));
             });
             me.update(cx, |a, cx| {
                 a.mobile_overlay = Some((label.clone(), overlay.clone()));
@@ -1884,6 +1894,41 @@ mod tests {
         }
         assert!(media.borrow().audio.settled("a"));
         assert!(!media.borrow_mut().audio.tick_over());
+    }
+
+    #[gpui::test]
+    fn opening_a_chat_in_vector_steps_the_game_aside_before_the_overlay_closes(cx: &mut gpui::TestAppContext) {
+        #[derive(Default)]
+        struct Heard(std::cell::RefCell<Vec<&'static str>>);
+        struct Tells(Rc<Heard>);
+        impl crate::overlay::Host for Tells {
+            fn opened(&self, open: bool, _: &mut Window, _: &mut App) {
+                self.0.0.borrow_mut().push(if open { "opened" } else { "closed" });
+            }
+            fn step_aside(&self) {
+                self.0.0.borrow_mut().push("aside");
+            }
+        }
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats[0].id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        let heard = Rc::new(Heard::default());
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Tells(heard.clone())));
+            o.set_open(true, window, cx);
+            o.act(Act::Close, window, cx);
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(chat), window, cx);
+            o.act(Act::OpenInVector, window, cx);
+        });
+        assert_eq!(*heard.0.borrow(), ["opened", "closed", "opened", "aside", "closed"]);
     }
 
     #[gpui::test]

@@ -988,6 +988,12 @@ pub fn overlay_closed(label: &str) {
     host::overlay_closed(label);
 }
 
+/// The overlay over `label` closed onto Vector: its page is minimised.
+#[cfg(target_os = "android")]
+pub fn overlay_parked(label: &str) {
+    host::overlay_parked(label);
+}
+
 #[cfg(target_os = "android")]
 static PHONE_UP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 

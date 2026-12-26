@@ -1,8 +1,15 @@
 package io.vectorapp;
 
 import android.app.Activity;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 
 import org.unifiedpush.android.connector.UnifiedPush;
 
@@ -16,6 +23,13 @@ import java.util.List;
 public final class VectorPush {
     private static final String INSTANCE = "default";
     private static final String GSF_PACKAGE = "com.google.android.gms";
+
+    private static final String PREFS = "vector_push";
+    private static final String VAPID = "vapid";
+    private static final String DELAY = "retry_delay";
+    private static final int RETRY_JOB = 0x5055;
+    private static final long FIRST_RETRY_MS = 30_000;
+    private static final long LAST_RETRY_MS = 6 * 60 * 60 * 1000L;
 
     private static volatile boolean asking = false;
 
@@ -45,6 +59,7 @@ public final class VectorPush {
             }
         }
         asking = true;
+        prefs(activity).edit().putString(VAPID, vapid).apply();
         UnifiedPush.register(activity, INSTANCE, "Vector", vapid);
         return true;
     }
@@ -55,11 +70,70 @@ public final class VectorPush {
      */
     public static void refresh(Context context, String vapid) {
         if (UnifiedPush.getAckDistributor(context) == null) return;
+        prefs(context).edit().putString(VAPID, vapid).apply();
+        // A refused registration drops the one that works, so none is made without a network.
+        if (!online(context)) {
+            schedule(context, 0);
+            return;
+        }
         UnifiedPush.register(context, INSTANCE, "Vector", vapid);
+    }
+
+    /**
+     * The connector has already dropped the registration and its keys: pushes are lost until
+     * another one holds, so it is asked for again, backing off, once there is a network.
+     */
+    static void failed(Context context) {
+        settled();
+        SharedPreferences prefs = prefs(context);
+        if (prefs.getString(VAPID, null) == null) return;
+        long last = prefs.getLong(DELAY, 0);
+        long delay = last == 0 ? FIRST_RETRY_MS : Math.min(last * 2, LAST_RETRY_MS);
+        prefs.edit().putLong(DELAY, delay).apply();
+        schedule(context, delay);
+    }
+
+    /** An endpoint arrived: nothing is left to retry. */
+    static void registered(Context context) {
+        settled();
+        prefs(context).edit().remove(DELAY).apply();
+        scheduler(context).cancel(RETRY_JOB);
+    }
+
+    static void retry(Context context) {
+        String vapid = prefs(context).getString(VAPID, null);
+        if (vapid == null || UnifiedPush.getSavedDistributor(context) == null) return;
+        UnifiedPush.register(context, INSTANCE, "Vector", vapid);
+    }
+
+    /** A job, so the retry outlives the process. */
+    private static void schedule(Context context, long delay) {
+        JobInfo job = new JobInfo.Builder(RETRY_JOB, new ComponentName(context, PushRetryService.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setMinimumLatency(delay)
+                .build();
+        scheduler(context).schedule(job);
+    }
+
+    private static JobScheduler scheduler(Context context) {
+        return (JobScheduler) context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static boolean online(Context context) {
+        ConnectivityManager manager = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
+        Network network = manager.getActiveNetwork();
+        NetworkCapabilities net = network == null ? null : manager.getNetworkCapabilities(network);
+        return net != null && net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     public static void disable(Context context) {
         asking = false;
+        prefs(context).edit().clear().apply();
+        scheduler(context).cancel(RETRY_JOB);
         UnifiedPush.unregister(context, INSTANCE);
         UnifiedPush.removeDistributor(context);
     }

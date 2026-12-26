@@ -87,11 +87,11 @@ type TapsKey = (u32, u32, usize, u32);
 
 thread_local! {
     /// The last few filters and the float row: an animation's frames all resize alike.
-    static TAPS: std::cell::RefCell<Vec<(TapsKey, std::rc::Rc<Taps>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TAPS: std::cell::RefCell<Vec<(TapsKey, std::sync::Arc<Taps>)>> = const { std::cell::RefCell::new(Vec::new()) };
     static COLUMN: std::cell::Cell<Vec<f32>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
-fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> std::rc::Rc<Taps> {
+fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> std::sync::Arc<Taps> {
     let key = (len, new_len, kernel as usize, support.to_bits());
     TAPS.with_borrow_mut(|all| {
         if let Some(i) = all.iter().position(|(k, _)| *k == key) {
@@ -99,7 +99,7 @@ fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> std::rc
             all.push(hit);
             return all.last().expect("just pushed").1.clone();
         }
-        let taps = std::rc::Rc::new(Taps::new(len, new_len, kernel, support));
+        let taps = std::sync::Arc::new(Taps::new(len, new_len, kernel, support));
         // Only small filters are kept: each thread holds its own.
         if taps.weights.len() <= 8192 && new_len <= 1024 {
             if all.len() == 4 {
@@ -285,8 +285,8 @@ fn run<const C: usize>(src: &[u8], w: u32, h: u32, nw: u32, nh: u32, kernel: fn(
 pub struct Rows<const C: usize> {
     n: usize,
     stride: usize,
-    down: std::rc::Rc<Taps>,
-    across: std::rc::Rc<Taps>,
+    down: std::sync::Arc<Taps>,
+    across: std::sync::Arc<Taps>,
     /// A float row per output row still taking source rows, by output row modulo `open`.
     acc: Vec<f32>,
     open: usize,

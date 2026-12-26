@@ -18,10 +18,11 @@ class NotificationActionReceiver : BroadcastReceiver() {
             System.loadLibrary("vector_app")
         }
 
+        // Either may be the first thing this process does. Each finishes `pending` when done.
         @JvmStatic
-        external fun nativeMarkAsRead(chatId: String)
+        external fun nativeMarkAsRead(context: Context, chatId: String, pending: PendingResult)
         @JvmStatic
-        external fun nativeSendReply(chatId: String, content: String)
+        external fun nativeSendReply(context: Context, chatId: String, content: String, pending: PendingResult)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -32,7 +33,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
                 IncomingCall.decline(context, callId, chatId)
             }
             ACTION_MARK_READ -> {
-                nativeMarkAsRead(chatId)
+                nativeMarkAsRead(context.applicationContext, chatId, goAsync())
                 val id = intent.getIntExtra("notification_id", -1)
                 if (id != -1) context.getSystemService(NotificationManager::class.java)?.cancel(id)
                 VectorNotificationService.clearMessageHistory(chatId)
@@ -40,7 +41,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
             ACTION_REPLY -> {
                 val reply = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REPLY_KEY)?.toString() ?: return
                 // The reply is posted back under the conversation, which clears the shade's spinner.
-                nativeSendReply(chatId, reply)
+                nativeSendReply(context.applicationContext, chatId, reply, goAsync())
             }
         }
     }

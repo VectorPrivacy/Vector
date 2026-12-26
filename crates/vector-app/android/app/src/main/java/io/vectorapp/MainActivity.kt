@@ -119,6 +119,17 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Strings.init(this)
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        // One size whether the bars show or not: a window that grows around the camera's cutout
+        // rebuilds its surface, black until it draws again. What draws in it keeps clear instead.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
         // Below Android 11 the keyboard's height is only in the insets of a resizing window.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             @Suppress("DEPRECATION")
@@ -135,6 +146,7 @@ class MainActivity : ComponentActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            io.vectorapp.ui.MiniAppHost.clear(insets.getInsets(WindowInsetsCompat.Type.displayCutout()))
             Bridge.nativeInsets(bars.top.toFloat(), bars.right.toFloat(), bars.bottom.toFloat(), bars.left.toFloat(), ime.toFloat())
             WindowInsetsCompat.CONSUMED
         }

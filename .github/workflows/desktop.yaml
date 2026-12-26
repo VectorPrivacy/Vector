@@ -457,6 +457,12 @@ jobs:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
 
+      # The compiler lays out and tunes the app by a recording of it in use (scripts/pgo).
+      - name: Recording
+        shell: bash
+        working-directory: .
+        run: scripts/pgo/setup.sh "$RUNNER_TEMP/pgo" ${{ matrix.target }} >> "$GITHUB_ENV"
+
       - name: Prepare the runner (Windows)
         if: startsWith(matrix.platform, 'windows')
         shell: pwsh
@@ -571,10 +577,11 @@ jobs:
           echo "CMAKE_PREFIX_PATH=C:\vcpkg\installed\x64-windows" >> $env:GITHUB_ENV
           echo "$vcpkgBin" >> $env:GITHUB_PATH
 
+      # Cargo doesn't see the recording change; the key does.
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: crates/vector-app -> ${{ startsWith(matrix.platform, 'windows') && '../../../../t' || 'target' }}
-          key: package-${{ matrix.target }}
+          key: package-${{ matrix.target }}-${{ hashFiles('scripts/pgo/*') }}
 
       # Vector checks its own setup against this key, so a test package's must be set before the
       # app builds: one made for this run, which only this run's setup trusts (it says TEST BUILD).
