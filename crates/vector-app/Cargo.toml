@@ -252,6 +252,9 @@ zbus = { version = "5.19", features = ["blocking-api"] }
 oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876c6137ab300428c7b8d7c13", version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 zvariant = "5.15"
 libc = "0.2"
+# zbus and async-io's pool: 1.7.0 keeps idle threads for good, each waking twice a second
+# (smol-rs/blocking#83). Raise once a release has the fix.
+blocking = "=1.6.2"
 # The windows' own device, which 3D models draw with too.
 gpui_wgpu = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
