@@ -35,3 +35,7 @@ opt-level = 3
 [[example]]
 name = "kernels"
 required-features = ["hy"]
+
+[[example]]
+name = "hybench"
+required-features = ["hy"]
