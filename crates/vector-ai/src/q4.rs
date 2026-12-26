@@ -159,6 +159,16 @@ fn sdot(mut sum: std::arch::aarch64::int32x4_t, w: std::arch::aarch64::int8x16_t
     sum
 }
 
+/// A 2 by 8 matrix times an 8 by 2 one, added to four sums.
+#[cfg(target_arch = "aarch64")]
+#[inline]
+#[target_feature(enable = "i8mm")]
+fn smmla(mut sum: std::arch::aarch64::int32x4_t, rows: std::arch::aarch64::int8x16_t, columns: std::arch::aarch64::int8x16_t) -> std::arch::aarch64::int32x4_t {
+    // SAFETY: a register-to-register instruction.
+    unsafe { std::arch::asm!("smmla {sum:v}.4s, {rows:v}.16b, {columns:v}.16b", sum = inout(vreg) sum, rows = in(vreg) rows, columns = in(vreg) columns, options(pure, nomem, nostack)) };
+    sum
+}
+
 /// Lays out whole tiles of rows (the last may be short) from `q4` into `data`.
 fn pack_rows(q4: &[u8], blocks: usize, data: &mut [u8]) {
     for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
@@ -345,8 +355,18 @@ impl Matrix {
         unsafe {
             assert_eq!(self.kernel, Some(Kernel::NeonDot), "unsupported processor");
             let n = x.len();
+            // Phones since 2021 multiply two rows by two vectors at once.
+            let pairs = std::arch::is_aarch64_feature_detected!("i8mm");
             for tile in tiles {
                 let mut v = 0;
+                while pairs && v + 4 <= n {
+                    self.tile_mmla::<2>(x, v, tile, out);
+                    v += 4;
+                }
+                if pairs && v + 2 <= n {
+                    self.tile_mmla::<1>(x, v, tile, out);
+                    v += 2;
+                }
                 while v + 4 <= n {
                     self.tile_neon::<4>(x, v, tile, out);
                     v += 4;
@@ -363,6 +383,63 @@ impl Matrix {
         {
             let _ = out;
             unreachable!("unsupported processor");
+        }
+    }
+
+    /// [`Matrix::tile`] against `P` pairs of vectors with `smmla`, which takes eight weights a row
+    /// from two rows: each row's low and high nibbles, zipped together.
+    #[cfg(target_arch = "aarch64")]
+    #[target_feature(enable = "i8mm")]
+    // Parallel arrays indexed by vector.
+    #[allow(clippy::needless_range_loop)]
+    unsafe fn tile_mmla<const P: usize>(&self, x: &Vectors, first: usize, tile: usize, out: *mut f32) {
+        use std::arch::aarch64::*;
+        unsafe {
+            let nibble = vdupq_n_u8(0x0F);
+            let mut total = [[[vdupq_n_f32(0.0); 4]; 2]; P];
+            let mut block = self.data.as_ptr().add(tile * self.blocks * PACKED);
+            for b in 0..self.blocks {
+                // For four rows, two registers: each row against each vector of the pair.
+                let mut sum = [[vdupq_n_s32(0); 8]; P];
+                for j in 0..4 {
+                    for q in 0..4 {
+                        let packed = vld1q_u8(block.add(TILE * 2 + j * 64 + q * 16));
+                        let lo = vreinterpretq_s32_u8(vandq_u8(packed, nibble));
+                        let hi = vreinterpretq_s32_u8(vshrq_n_u8::<4>(packed));
+                        let (front, back) = (vreinterpretq_s8_s32(vzip1q_s32(lo, hi)), vreinterpretq_s8_s32(vzip2q_s32(lo, hi)));
+                        for p in 0..P {
+                            let at = |v: usize| x.values.as_ptr().add((v * self.blocks + b) * BLOCK + 8 * j);
+                            let two = vcombine_s8(vld1_s8(at(first + 2 * p)), vld1_s8(at(first + 2 * p + 1)));
+                            sum[p][2 * q] = smmla(sum[p][2 * q], front, two);
+                            sum[p][2 * q + 1] = smmla(sum[p][2 * q + 1], back, two);
+                        }
+                    }
+                }
+                let scales: [float32x4_t; 4] = std::array::from_fn(|q| crate::q8::widen(vld1_u16(block.add(q * 8).cast())));
+                for p in 0..P {
+                    for side in 0..2 {
+                        let i = (first + 2 * p + side) * self.blocks + b;
+                        for q in 0..4 {
+                            let (a, c) = (sum[p][2 * q], sum[p][2 * q + 1]);
+                            let rows = if side == 0 { vuzp1q_s32(a, c) } else { vuzp2q_s32(a, c) };
+                            let value = vsubq_s32(rows, vdupq_n_s32(x.bias[i]));
+                            total[p][side][q] = vfmaq_f32(total[p][side][q], vcvtq_f32_s32(value), vmulq_n_f32(scales[q], x.scale[i]));
+                        }
+                    }
+                }
+                block = block.add(PACKED);
+            }
+            let row = tile * TILE;
+            let left = (self.rows - row).min(TILE);
+            for p in 0..P {
+                for side in 0..2 {
+                    let mut lanes = [0f32; TILE];
+                    for q in 0..4 {
+                        vst1q_f32(lanes.as_mut_ptr().add(q * 4), total[p][side][q]);
+                    }
+                    std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add((first + 2 * p + side) * self.rows + row), left);
+                }
+            }
         }
     }
 
