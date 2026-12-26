@@ -1865,7 +1865,7 @@ impl MetalRenderer {
             );
             for (shading, run) in scene.quad_runs(quads) {
                 command_encoder.setRenderPipelineState(match shading {
-                    Shading::Full => &self.quads_pipeline_state,
+                    Shading::Full | Shading::Gradient | Shading::OpaqueGradient => &self.quads_pipeline_state,
                     Shading::Plain => &self.plain_quads_pipeline_state,
                     Shading::Opaque => &self.opaque_quads_pipeline_state,
                 });
@@ -2068,7 +2068,7 @@ impl MetalRenderer {
             );
             for (shading, run) in scene.glyph_runs(sprites) {
                 command_encoder.setRenderPipelineState(match shading {
-                    Shading::Full => &self.monochrome_sprites_pipeline_state,
+                    Shading::Full | Shading::Gradient | Shading::OpaqueGradient => &self.monochrome_sprites_pipeline_state,
                     Shading::Plain | Shading::Opaque => &self.plain_glyphs_pipeline_state,
                 });
                 command_encoder.drawPrimitives_vertexStart_vertexCount_instanceCount_baseInstance(

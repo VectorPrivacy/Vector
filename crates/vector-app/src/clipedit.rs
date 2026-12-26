@@ -283,7 +283,7 @@ impl ClipEditor {
     fn run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.videos.scale = window.scale_factor();
         let input = self.input();
-        self.videos.want_probe(KEY, &input);
+        self.videos.want_probe(KEY, &input, (1280., 720.));
         for work in std::mem::take(&mut self.videos.queue) {
             let done = crate::video::run(work);
             cx.spawn(async move |this, cx| {

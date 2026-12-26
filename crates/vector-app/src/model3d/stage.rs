@@ -328,6 +328,8 @@ pub struct Facts<'a> {
     pub att: &'a str,
     pub size: u64,
     pub ext: &'a str,
+    /// The points its row leaves it, 0 when unknown.
+    pub room: f32,
 }
 
 /// The stage, or nothing when there is no GPU to draw with (the file box stands alone).
@@ -347,7 +349,8 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
         .overflow_hidden()
         .border_1()
         .border_color(ca(255, 255, 255, 0.06));
-    let side = (SIDE * scale.min(2.)).round() as u32;
+    let shown = if f.room > 0. { SIDE.min(f.room) } else { SIDE };
+    let side = (shown * scale.min(2.)).round() as u32;
     let backdrop = models.backdrop(side, side);
     el = el.child(img(backdrop).absolute().inset_0().size_full());
     if !armed {

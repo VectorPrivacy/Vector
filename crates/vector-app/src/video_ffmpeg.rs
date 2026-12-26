@@ -12,7 +12,7 @@ use ffmpeg_next as ffmpeg;
 use gpui::RenderImage;
 use vector_media::audio_engine::AudioInput;
 
-use super::{Cmd, Frame as Pixels, Info, Out, fit};
+use super::{Cmd, Frame as Pixels, Info, Out, Target, pixels_in};
 use crate::yuv;
 
 /// Whether FFmpeg is up, for decoders outside this module.
@@ -634,6 +634,10 @@ fn playback_threads(pixels: u64, fps: f64) -> usize {
     if pixels > 1920 * 1088 || fps > 31. { 4 } else { 2 }
 }
 
+/// What a picture's taps are worked out for: its size, the size drawn, its range.
+#[cfg(target_os = "macos")]
+type TapsFor = (usize, usize, (u32, u32), bool);
+
 /// A hardware picture handed on whole, with the taps that convert it at `target`; the taps are
 /// worked out once per picture size and range.
 #[cfg(target_os = "macos")]
@@ -642,14 +646,14 @@ fn gpu_frame(
     look: &Look,
     target: (u32, u32),
     rot: u16,
-    cache: &mut Option<((usize, usize, bool), Option<yuv::GpuTaps>)>,
+    cache: &mut Option<(TapsFor, Option<yuv::GpuTaps>)>,
 ) -> Option<Pixels> {
     let (depth, full) = b.layout()?;
     let full = full || look.full;
     let pb = b.pixel_buffer();
     let w = objc2_core_video::CVPixelBufferGetWidth(pb).min(look.size.0 as usize);
     let h = objc2_core_video::CVPixelBufferGetHeight(pb).min(look.size.1 as usize);
-    let key = (w, h, full);
+    let key = (w, h, target, full);
     if cache.as_ref().is_none_or(|(k, _)| *k != key) {
         *cache = Some((key, yuv::gpu_taps(w, h, target.0 as usize, target.1 as usize, rot, full, look.bt709)));
     }
@@ -736,30 +740,26 @@ fn to_image(y: &yuv::Yuv, target: (u32, u32), rot: u16) -> Option<image::RgbaIma
     image::RgbaImage::from_raw(target.0, target.1, out)
 }
 
-fn target(size: (u32, u32), scale: f32) -> (u32, u32) {
-    let (w, h) = fit(size.0, size.1);
-    (((w * scale) as u32).clamp(1, size.0.max(1)), ((h * scale) as u32).clamp(1, size.1.max(1)))
-}
-
 fn seeks_afresh(input: &AudioInput) -> bool {
     matches!(input, AudioInput::Held(s) if s.seek_afresh())
 }
 
-pub fn probe(input: AudioInput, scale: f32) -> Option<Info> {
-    probe_reader(Box::new(Reader(input.open().ok()?)), scale)
+/// `within`: the box, in device pixels, its poster is made for.
+pub fn probe(input: AudioInput, within: (f32, f32)) -> Option<Info> {
+    probe_reader(Box::new(Reader(input.open().ok()?)), within)
 }
 
-pub fn probe_bytes(bytes: std::sync::Arc<Vec<u8>>, scale: f32) -> Option<Info> {
+pub fn probe_bytes(bytes: std::sync::Arc<Vec<u8>>, within: (f32, f32)) -> Option<Info> {
     struct Shared(std::sync::Arc<Vec<u8>>);
     impl AsRef<[u8]> for Shared {
         fn as_ref(&self) -> &[u8] {
             &self.0
         }
     }
-    probe_reader(Box::new(std::io::Cursor::new(Shared(bytes))), scale)
+    probe_reader(Box::new(std::io::Cursor::new(Shared(bytes))), within)
 }
 
-fn probe_reader(reader: Box<dyn ReadSeek>, scale: f32) -> Option<Info> {
+fn probe_reader(reader: Box<dyn ReadSeek>, within: (f32, f32)) -> Option<Info> {
     let _trim = crate::trim::OnDrop;
     let (mut v, audio) = Video::open(reader, 1)?;
     let (w, h) = v.size();
@@ -775,7 +775,7 @@ fn probe_reader(reader: Box<dyn ReadSeek>, scale: f32) -> Option<Info> {
     let mut frame = Pic::empty();
     let mut eof = false;
     v.next(&mut frame, &mut eof)?;
-    let image = convert(&frame, target((w, h), scale), v.rot)?;
+    let image = convert(&frame, pixels_in(within, w, h), v.rot)?;
     Some(Info {
         w,
         h,
@@ -788,19 +788,20 @@ fn probe_reader(reader: Box<dyn ReadSeek>, scale: f32) -> Option<Info> {
 /// The decoder thread: frames ahead of the clock until the queue is full, a seek starting a new
 /// generation so stale ones are known on arrival.
 /// `gpu`: hardware pictures go out as they are, for the GPU to convert as it draws.
-pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>, gpu: bool) -> Option<()> {
+pub fn decode(input: AudioInput, target: Target, from: u64, cmds: Receiver<Cmd>, out: SyncSender<Out>, gpu: bool) -> Option<()> {
     let reader: Box<dyn ReadSeek> = Box::new(Reader(input.open().ok()?));
     let (mut v, _) = Video::open(reader, 0)?;
     v.src.afresh = seeks_afresh(&input);
+    let size = std::cell::Cell::new(target.get());
     #[cfg(target_os = "macos")]
-    v.use_hardware(size);
+    v.use_hardware(size.get());
     #[cfg(target_os = "android")]
     v.use_hardware();
     let rot = v.rot;
     #[cfg(target_os = "macos")]
     let gpu = gpu && gpui::yuv_on_gpu() && std::env::var("VECTOR_VT_VIDEO").map_or(true, |m| m != "cpu");
     #[cfg(target_os = "macos")]
-    let mut taps: Option<((usize, usize, bool), Option<yuv::GpuTaps>)> = None;
+    let mut taps: Option<(TapsFor, Option<yuv::GpuTaps>)> = None;
     #[cfg(not(target_os = "macos"))]
     let _ = gpu;
     #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
@@ -808,22 +809,28 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
         #[cfg(target_os = "macos")]
         if let Pic::Vt(b, _, look) = pic
             && gpu
-            && let Some(i) = gpu_frame(b, look, size, rot, &mut taps)
+            && let Some(i) = gpu_frame(b, look, size.get(), rot, &mut taps)
         {
             return Some(i);
         }
-        convert(pic, size, rot).map(Pixels::Rgba)
+        convert(pic, size.get(), rot).map(Pixels::Rgba)
     };
     // A hardware picture handed on whole weighs what the decoder's does, not what it draws at.
     #[cfg(target_os = "macos")]
-    let weight = match &v.decoder {
-        Dec::Vt(d) if gpu => d.size.0 as usize * d.size.1 as usize * 3 / 2,
-        _ => size.0 as usize * size.1 as usize * 4,
+    let whole = match &v.decoder {
+        Dec::Vt(d) if gpu => Some(d.size.0 as usize * d.size.1 as usize * 3 / 2),
+        _ => None,
     };
     #[cfg(not(target_os = "macos"))]
-    let weight = size.0 as usize * size.1 as usize * 4;
+    let whole = None;
+    let weight = |(w, h): (u32, u32)| whole.unwrap_or(w as usize * h as usize * 4);
+    // The GPU scales in this mode, to the size its session opened with.
+    #[cfg(target_os = "macos")]
+    let fixed = std::env::var("VECTOR_VT_VIDEO").is_ok_and(|m| m == "gpu");
+    #[cfg(not(target_os = "macos"))]
+    let fixed = false;
     let mut at = Cursor { skip: from, ..Default::default() };
-    let mut back = Back::new(&v, weight);
+    let mut back = Back::new(&v, weight(size.get()));
     v.exact_from(from.saturating_sub(SKIP_MARGIN_MS));
     if from > 0 {
         v.seek(from);
@@ -833,6 +840,9 @@ pub fn decode(input: AudioInput, size: (u32, u32), from: u64, cmds: Receiver<Cmd
     // for as long as it stays still.
     let mut before = Pic::empty();
     loop {
+        if !fixed && size.replace(target.get()) != size.get() {
+            back.weigh(weight(size.get()));
+        }
         let mut incoming = at.inbox.take();
         // Not read until a seek has a picture out, or a fast drag would only ever restart it.
         if at.pos.is_some() || at.idle {
@@ -978,6 +988,14 @@ impl Back {
         let most = BACK_BYTES / weight.max(1);
         let each = if fps >= 1. { (1000. / fps) as u64 } else { 33 };
         Back { kept: Default::default(), most, each, from: None }
+    }
+
+    /// Its pictures weigh this much from now on.
+    fn weigh(&mut self, weight: usize) {
+        self.most = BACK_BYTES / weight.max(1);
+        while self.kept.len() > self.most {
+            self.kept.pop_front();
+        }
     }
 
     fn clear(&mut self) {
@@ -1435,7 +1453,7 @@ mod tests {
     use super::super::{Cmd, Out, QUEUE};
 
     fn info(path: &str) -> Option<Info> {
-        probe(AudioInput::File(path.into()), 2.)
+        probe(AudioInput::File(path.into()), (900., 700.))
     }
 
     #[test]
@@ -1501,7 +1519,7 @@ mod tests {
             let (cmd, cmds) = std::sync::mpsc::channel();
             let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
             let input = AudioInput::File(path.into());
-            let t = crate::thread::spawn(move || decode(input, (80, 48), 0, cmds, tx, false));
+            let t = crate::thread::spawn(move || decode(input, Target::new((80, 48)), 0, cmds, tx, false));
             let mut seen = Vec::new();
             loop {
                 match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
@@ -1564,7 +1582,7 @@ mod tests {
         let input = AudioInput::File(concat!(env!("CARGO_MANIFEST_DIR"), "/reference/media/clip.mp4").into());
         let (cmd, cmds) = std::sync::mpsc::channel();
         let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
-        let t = crate::thread::spawn(move || decode(input, (320, 180), 0, cmds, tx, false));
+        let t = crate::thread::spawn(move || decode(input, Target::new((320, 180)), 0, cmds, tx, false));
         let first = |rx: &Receiver<Out>, want: u32| loop {
             match rx.recv_timeout(Duration::from_secs(5)).expect("frame") {
                 Out::Frame { epoch, pts, image: super::super::Frame::Rgba(image) } if epoch == want => break (pts, image.dimensions()),
@@ -1625,11 +1643,11 @@ mod tests {
             let input = AudioInput::File(path);
             let t = web_time::Instant::now();
             let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = probe(input.clone(), 1.);
+                let _ = probe(input.clone(), (450., 350.));
                 let (cmd, cmds) = std::sync::mpsc::channel();
                 let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
                 let feed = input.clone();
-                let player = crate::thread::spawn(move || decode(feed, (48, 32), 0, cmds, tx, false));
+                let player = crate::thread::spawn(move || decode(feed, Target::new((48, 32)), 0, cmds, tx, false));
                 for n in 0..8 {
                     match rx.recv_timeout(Duration::from_secs(10)) {
                         Ok(Out::Frame { .. }) if n == 3 => {

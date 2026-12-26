@@ -1993,7 +1993,7 @@ impl EmojiPicker {
             let group: SharedString = format!("pick-c-{}", e.code).into();
             let state = media
                 .as_ref()
-                .map(|(m, _)| m.borrow_mut().custom_small(&e.src));
+                .map(|(m, _)| m.borrow_mut().custom_text(&e.src, PACK_THUMB));
             let picker = picker.clone();
             let e = e.clone();
             row = row.child(
@@ -2066,7 +2066,7 @@ impl EmojiPicker {
                     let group: SharedString = format!("pick-c-{}", e.code).into();
                     let state = media
                         .as_ref()
-                        .map(|(m, _)| m.borrow_mut().custom_small(&e.src));
+                        .map(|(m, _)| m.borrow_mut().custom_text(&e.src, PACK_THUMB));
                     let picker = picker.clone();
                     let e = e.clone();
                     row = row.child(

@@ -100,10 +100,10 @@ pub fn open_clip(att: String, input: Option<AudioInputSpec>, natural: (u32, u32)
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            let (gone, held, owner, back) = (att.clone(), media.clone(), app.clone(), input.clone());
+            let (gone, held, owner) = (att.clone(), media.clone(), app.clone());
             cx.on_release(move |_, cx| {
                 CLIPS.with(|c| c.borrow_mut().remove(&gone));
-                held.borrow_mut().videos.unpop(&gone, back.clone());
+                held.borrow_mut().videos.unpop(&gone);
                 owner.update(cx, |app, cx| app.clip_window_closed(cx)).ok();
                 if let Some(to) = return_to {
                     let _ = to.window.update(cx, |_, window, _| window.activate_window());
@@ -190,6 +190,7 @@ impl Render for ClipWindow {
             let mut media = self.media.borrow_mut();
             // The app's own retirees wait for it: their frames sit in its atlas, not this one's.
             let theirs = std::mem::take(&mut media.videos.retired);
+            media.videos.follow(&self.att, self.input.as_ref());
             let due = media.videos.tick_where(Some(&self.att));
             for old in std::mem::replace(&mut media.videos.retired, theirs) {
                 let _ = window.drop_image(old.clone());

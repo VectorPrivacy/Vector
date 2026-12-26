@@ -352,7 +352,7 @@ impl VectorApp {
             .collect();
         for (k, a) in shown.iter().enumerate() {
             let face = match &a.icon {
-                Some(p) => crate::pic::img_fit(p.clone(), 58.).size_full().rounded(px(12.)).object_fit(ObjectFit::Cover).into_any_element(),
+                Some(p) => crate::pic::img_face(p.clone(), 58.).size_full().rounded(px(12.)).object_fit(ObjectFit::Cover).into_any_element(),
                 None => glyph("icons/play.svg", 22.),
             };
             let app = a.clone();
@@ -556,7 +556,7 @@ impl VectorApp {
             .items_center()
             .justify_center()
             .child(match &l.app.icon {
-                Some(p) => img(p.clone()).size_full().object_fit(ObjectFit::Cover).into_any_element(),
+                Some(p) => crate::pic::img_face(p.clone(), 48.).size_full().object_fit(ObjectFit::Cover).into_any_element(),
                 None => div()
                     .text_size(px(20.))
                     .font_weight(FontWeight::BOLD)

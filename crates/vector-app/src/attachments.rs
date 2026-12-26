@@ -188,7 +188,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 if crate::video::EXTENSIONS.contains(&e.as_str()) && !media.videos.failed(&att.id) =>
             {
                 let input = input(ctx, att, live.as_ref());
-                media.videos.want_probe(&att.id, &input);
+                let across = if ctx.content_w > 0. { crate::video::MAX_W.min(ctx.content_w) } else { crate::video::MAX_W };
+                media.videos.want_probe(&att.id, &input, (across, crate::video::MAX_H));
                 match media.videos.clip(&att.id) {
                     Some(clip) => {
                         let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
@@ -394,7 +395,7 @@ fn model(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> AnyElem
     let on: crate::model3d::stage::OnAct = std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Model(aid.clone(), a), w, cx));
     let src = source(ctx, att);
     let ext = ext(att);
-    let facts = crate::model3d::stage::Facts { att: &att.id, size: att.size, ext: &ext };
+    let facts = crate::model3d::stage::Facts { att: &att.id, size: att.size, ext: &ext, room: ctx.content_w };
     let stage = crate::model3d::stage::stage(
         &mut media.models,
         &facts,
