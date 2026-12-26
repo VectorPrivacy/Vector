@@ -1,6 +1,6 @@
 //! Large blocks, kept out of the system's malloc: that one reuses them too, but then holds what a
 //! burst of decoding freed for minutes. Here a freed block waits on a shelf for the next request of
-//! its size and goes back to the system after a second unused.
+//! its size and goes back to the system after a few seconds unused.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::ffi::c_void;
@@ -16,7 +16,9 @@ const PAGE: usize = 4 << 10;
 /// The most the shelf keeps, in bytes and in blocks. Past either, the oldest goes.
 const MOST: usize = 128 << 20;
 const PLACES: usize = 64;
-const UNUSED: Duration = Duration::from_secs(1);
+/// Longer than the gap between two pictures of a chat being scrolled: each would otherwise pay to
+/// have its memory mapped anew.
+const UNUSED: Duration = Duration::from_secs(4);
 
 pub struct Shelf;
 
@@ -71,7 +73,7 @@ pub fn start() {
         let sweeper = crate::thread::Builder::new().name("shelf".into()).stack_size(64 * 1024).spawn(|| {
             loop {
                 while kept().count > 0 {
-                    std::thread::sleep(UNUSED / 2);
+                    std::thread::sleep(UNUSED / 4);
                     while let Some(old) = stale() {
                         unmap(old);
                     }
@@ -211,7 +213,7 @@ mod tests {
             assert!(std::slice::from_raw_parts(back, 1000).iter().all(|x| *x == 9));
             Shelf.dealloc(back, layout(2 * LARGE));
         }
-        let until = Instant::now() + Duration::from_secs(5);
+        let until = Instant::now() + UNUSED * 3;
         while kept().blocks.iter().flatten().any(|b| b.len == class((37 << 20) + 5)) {
             assert!(Instant::now() < until, "an unused block goes back to the system");
             std::thread::sleep(Duration::from_millis(50));
