@@ -15080,10 +15080,22 @@ impl VectorApp {
         });
         let window = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
-                return;
+            let paths = match rx.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    log::warn!("folder pick: {e:#}");
+                    Vec::new()
+                }
             };
-            let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
+            // No paths: the pick was made, but the folder couldn't be had.
+            if paths.is_empty() {
+                this.update(cx, |this, cx| {
+                    this.notice_plain(&t::composer_attach_folder(), &t::composer_attach_folder_failed(), cx)
+                })
+                .ok();
+                return;
+            }
             window
                 .update(cx, |_, window, cx| {
                     this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx))

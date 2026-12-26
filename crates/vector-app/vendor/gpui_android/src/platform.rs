@@ -438,7 +438,7 @@ impl Platform for AndroidPlatform {
     ) -> oneshot::Receiver<Result<Option<Vec<PathBuf>>>> {
         let (tx, rx) = oneshot::channel();
         if options.directories && !options.files {
-            let _ = tx.send(Err(anyhow!("Folders can't be picked on Android")));
+            bridge::pick_folder(tx);
             return rx;
         }
         let extensions: Vec<String> = options
