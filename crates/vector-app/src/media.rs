@@ -2497,11 +2497,16 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return Some((pic.bgra().ok()?, w, h));
     }
     let max = (max.0.max(1), max.1.max(1));
-    if let Some(img) = jxl_shrunk(pic, max) {
-        return Some((img, w, h));
-    }
-    // Not whole: what there is of it.
-    let pic = crate::jxldec::Picture::open(bytes).ok()?;
+    // Phones only: with many cores, gathering the tiles costs more CPU than the memory it saves.
+    let pic = if cfg!(target_os = "android") {
+        if let Some(img) = jxl_shrunk(pic, max) {
+            return Some((img, w, h));
+        }
+        // Not whole: what there is of it.
+        crate::jxldec::Picture::open(bytes).ok()?
+    } else {
+        pic
+    };
     let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
     Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
 }
