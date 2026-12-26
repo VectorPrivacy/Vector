@@ -521,11 +521,11 @@ impl Overlay {
         if self.composer.read(cx).text().is_empty() {
             self.composer.update(cx, |c, cx| c.set_text(&draft, cx));
         }
-        if crate::ui::translate_ops::Translating::covers(&self.compose.translating, &chat, &draft) {
+        if crate::ui::translate_ops::Translating::find(&self.compose.translating, &chat, &draft).is_some() {
             return;
         }
         let writer = a.read(cx).own_writing(&chat);
-        let alive = crate::ui::translate_ops::Translating::begin(&mut self.compose.translating, &chat, &draft);
+        let fill = crate::ui::translate_ops::Translating::begin(&mut self.compose.translating, &chat, &draft);
         cx.notify();
         let me = cx.entity().downgrade();
         let out: crate::ui::translate_ops::DraftOut = Rc::new(move |_, text, note, cx| {
@@ -545,7 +545,7 @@ impl Overlay {
             .unwrap_or(false)
         });
         // Deferred: the app answers some drafts at once, through `out`, into this overlay.
-        let job = crate::ui::translate_ops::DraftJob { to, words, writer, from: None, _alive: alive };
+        let job = crate::ui::translate_ops::DraftJob { to, words, writer, from: None, fill };
         cx.defer(move |cx| a.update(cx, |a, cx| a.translate_draft(job, out, cx)));
     }
 

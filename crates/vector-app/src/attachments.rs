@@ -1009,7 +1009,7 @@ fn ring_arc(bounds: Bounds<Pixels>, thickness: f32, from: f32, to: f32) -> Optio
 }
 
 /// [`spinner`] with its fill read at each frame.
-fn spinner_with(
+pub(crate) fn spinner_with(
     size: f32,
     thickness: f32,
     period: f32,
