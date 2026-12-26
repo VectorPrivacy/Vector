@@ -3370,7 +3370,8 @@ impl TextInput {
                 }
                 shift = sub.content.end as isize - sub.display.end as isize;
             }
-            return (offset as isize + shift) as usize;
+            // The last painted layout can be longer than the text now is.
+            return self.content.floor_char_boundary((offset as isize + shift).max(0) as usize);
         }
         let n = offset / BULLET.len();
         self.content
@@ -3972,5 +3973,22 @@ mod enter_tests {
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
         assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn a_double_click_before_shorter_text_is_painted(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx));
+        cx.simulate_resize(gpui::size(px(400.), px(100.)));
+        input.update(cx, |i, cx| i.set_text("a long line of text here", cx));
+        cx.run_until_parked();
+        let far = input.read_with(cx, |i, _| i.point_for_test(20));
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                i.set_text("né", cx);
+                let press = gpui::MouseDownEvent { button: gpui::MouseButton::Left, position: far, modifiers: Default::default(), click_count: 2, first_mouse: false };
+                i.on_mouse_down(&press, window, cx);
+                assert_eq!(i.selection_for_test(), "né");
+            })
+        });
     }
 }
