@@ -2464,7 +2464,12 @@ pub fn decode_as(bytes: &[u8], ext: &str, max: (u32, u32), still: bool) -> Optio
             .into_decoder()
             .ok()?;
         // `from_decoder` skips the allocation limit `ImageReader::decode` checks.
-        image::Limits::default().reserve(dec.total_bytes()).ok()?;
+        let mut limits = image::Limits::default();
+        if cfg!(target_os = "android") {
+            // Decoding takes several times this: more than a 2 GB phone or a 32-bit process has.
+            limits.max_alloc = Some(192 << 20);
+        }
+        limits.reserve(dec.total_bytes()).ok()?;
         _turn = large_jxl_turn(bytes, dec.total_bytes());
         let orientation = dec.orientation().ok();
         let mut img = DynamicImage::from_decoder(dec).ok()?;

@@ -15,8 +15,27 @@ pub struct Decoder<'a> {
     _bytes: PhantomData<&'a [u8]>,
 }
 
+/// The most pixels an animation's canvas may have: libwebp holds two, and a frame copied out is a third.
+const MOST_PIXELS: u64 = 1 << 25;
+
+/// The canvas an animated WebP's header names, None for a still one.
+fn animated_canvas(bytes: &[u8]) -> Option<(u32, u32)> {
+    const ANIMATED: u8 = 1 << 1;
+    let head = bytes.get(..30)?;
+    if !head.starts_with(b"RIFF") || &head[8..16] != b"WEBPVP8X" || head[20] & ANIMATED == 0 {
+        return None;
+    }
+    let side = |at: usize| 1 + u32::from_le_bytes([head[at], head[at + 1], head[at + 2], 0]);
+    Some((side(24), side(27)))
+}
+
 impl<'a> Decoder<'a> {
+    /// Opens an animation. A still WebP is refused, as libwebp allocates its canvases on opening.
     pub fn new(bytes: &'a [u8]) -> Result<Self, String> {
+        let (w, h) = animated_canvas(bytes).ok_or("webp decode: not animated")?;
+        if u64::from(w) * u64::from(h) > MOST_PIXELS {
+            return Err("webp decode: canvas too large".into());
+        }
         // SAFETY: the options are initialised by libwebp before use; the decoder borrows
         // `bytes`, which PhantomData ties to this value's lifetime.
         unsafe {
