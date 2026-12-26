@@ -151,7 +151,7 @@ mod model3d;
 mod nearview;
 mod tradeoffs;
 mod trim;
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(unix)]
 mod shelf;
 mod handoff;
 #[cfg(target_os = "linux")]
@@ -321,7 +321,7 @@ fn args() -> Args {
 #[global_allocator]
 static ALLOC: dhat::Alloc = dhat::Alloc;
 
-#[cfg(all(target_os = "macos", not(any(feature = "dhat-heap", feature = "alloc-owners"))))]
+#[cfg(all(unix, not(any(feature = "dhat-heap", feature = "alloc-owners"))))]
 #[global_allocator]
 static ALLOC: shelf::Shelf = shelf::Shelf;
 
@@ -355,7 +355,7 @@ pub fn run() {
     #[cfg(feature = "alloc-owners")]
     bigalloc::start();
     trim::cap_arenas();
-    #[cfg(target_os = "macos")]
+    #[cfg(unix)]
     shelf::start();
     // Frames paced by CVDisplayLink and the layer's three surfaces, as smooth on glass as
     // CAMetalDisplayLink's five and 30 MB less at 1200×800; `VECTOR_FRAME_PACING=link` keeps the latter.

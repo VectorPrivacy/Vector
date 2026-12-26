@@ -14,11 +14,17 @@ const LARGE: usize = 1 << 20;
 /// Mapped blocks start on a page, which is at least this.
 const PAGE: usize = 4 << 10;
 /// The most the shelf keeps, in bytes and in blocks. Past either, the oldest goes.
-const MOST: usize = 128 << 20;
-const PLACES: usize = 64;
+static MOST: AtomicUsize = AtomicUsize::new(128 << 20);
+const PLACES: usize = 512;
 /// Longer than the gap between two pictures of a chat being scrolled: each would otherwise pay to
 /// have its memory mapped anew.
 const UNUSED: Duration = Duration::from_secs(4);
+static HOLD_MS: AtomicUsize = AtomicUsize::new(4000);
+static STATS: [AtomicUsize; 8] = [const { AtomicUsize::new(0) }; 8];
+static SIZES: [AtomicUsize; 64] = [const { AtomicUsize::new(0) }; 64];
+fn count(i: usize, n: usize) {
+    STATS[i].fetch_add(n, Ordering::Relaxed);
+}
 
 pub struct Shelf;
 
@@ -68,6 +74,25 @@ pub fn live() -> usize {
 
 /// Until this runs a freed block goes straight back to the system.
 pub fn start() {
+    // Diagnostic: "cap MB,hold ms,counters 0 or 1".
+    let set: Vec<usize> = std::env::var("VECTOR_SHELF").map_or_else(|_| vec![], |v| v.split(',').filter_map(|n| n.parse().ok()).collect());
+    if let [cap, hold, said] = set[..] {
+        MOST.store(cap << 20, Ordering::Relaxed);
+        HOLD_MS.store(hold, Ordering::Relaxed);
+        if said == 1 {
+            // spawn-detached: diagnostic counters.
+            let _ = std::thread::Builder::new().spawn(|| {
+                loop {
+                    std::thread::sleep(Duration::from_secs(2));
+                    let s: Vec<usize> = STATS.iter().map(|s| s.load(Ordering::Relaxed)).collect();
+                    // i18n-exempt: diagnostic
+                    eprintln!("SHELF hits {} {} MB | mapped {} {} MB | pushed out {} MB aged out {} MB | zeroed {} MB copied {} MB", s[0], s[1] >> 20, s[2], s[3] >> 20, s[4] >> 20, s[5] >> 20, s[6] >> 20, s[7] >> 20);
+                    let z: Vec<(usize, usize)> = SIZES.iter().enumerate().map(|(i, n)| (i, n.load(Ordering::Relaxed))).filter(|z| z.1 > 0).collect();
+                    eprintln!("SIZES {z:?}"); // i18n-exempt: diagnostic
+                }
+            });
+        }
+    }
     SWEEPER.get_or_init(|| {
         // spawn-detached: process-lifetime allocator housekeeping, no account state.
         let sweeper = crate::thread::Builder::new().name("shelf".into()).stack_size(64 * 1024).spawn(|| {
@@ -75,6 +100,7 @@ pub fn start() {
                 while kept().count > 0 {
                     std::thread::sleep(UNUSED / 4);
                     while let Some(old) = stale() {
+                        count(5, old.len);
                         unmap(old);
                     }
                 }
@@ -87,18 +113,34 @@ pub fn start() {
 
 fn stale() -> Option<Freed> {
     let mut kept = kept();
-    kept.blocks[0].filter(|b| b.when.elapsed() >= UNUSED)?;
+    kept.blocks[0].filter(|b| b.when.elapsed().as_millis() as usize >= HOLD_MS.load(Ordering::Relaxed))?;
     kept.remove(0)
 }
 
 /// Rounded up to an eighth of its size's power of two, so blocks of nearly one size stand in for
 /// each other. The slack is never touched, so it costs addresses and no memory.
 fn class(size: usize) -> usize {
-    size.next_multiple_of(size.next_power_of_two() / 16)
+    size.next_multiple_of((size.next_power_of_two() / 16).max(16 << 10))
+}
+
+/// Diagnostic: VECTOR_SHELF_FROM in KB, read once without allocating.
+fn from() -> usize {
+    static FROM: AtomicUsize = AtomicUsize::new(0);
+    match FROM.load(Ordering::Relaxed) {
+        0 => {
+            // SAFETY: a C string literal, and a NUL-terminated answer or null.
+            let at = unsafe { libc::getenv(c"VECTOR_SHELF_FROM".as_ptr()) };
+            let kb = if at.is_null() { 0 } else { (unsafe { libc::atoi(at) }) as usize };
+            let from = if kb == 0 { LARGE } else { kb << 10 };
+            FROM.store(from, Ordering::Relaxed);
+            from
+        }
+        from => from,
+    }
 }
 
 fn large(layout: &Layout) -> bool {
-    layout.size() >= LARGE && layout.size() <= isize::MAX as usize / 2 && layout.align() <= PAGE
+    layout.size() >= from() && layout.size() <= isize::MAX as usize / 2 && layout.align() <= PAGE
 }
 
 /// A block, and whether it is fresh from the system and so zeroed.
@@ -106,6 +148,8 @@ fn get(size: usize) -> (*mut u8, bool) {
     let len = class(size);
     if let Some(at) = kept().take(len) {
         LIVE.fetch_add(len, Ordering::Relaxed);
+        count(0, 1);
+        count(1, len);
         return (at as *mut u8, false);
     }
     let (rw, anon) = (libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON);
@@ -115,18 +159,21 @@ fn get(size: usize) -> (*mut u8, bool) {
         return (std::ptr::null_mut(), true);
     }
     LIVE.fetch_add(len, Ordering::Relaxed);
+    count(2, 1);
+    count(3, len);
+    SIZES[(len >> 16).min(63)].fetch_add(1, Ordering::Relaxed);
     (at.cast(), true)
 }
 
 fn put(at: *mut u8, size: usize) {
     let block = Freed { len: class(size), at: at as usize, when: Instant::now() };
     LIVE.fetch_sub(block.len, Ordering::Relaxed);
-    let Some(sweeper) = SWEEPER.get().filter(|_| block.len <= MOST) else {
+    let Some(sweeper) = SWEEPER.get().filter(|_| block.len <= MOST.load(Ordering::Relaxed)) else {
         return unmap(block);
     };
     let first = loop {
         let mut kept = kept();
-        if kept.count < PLACES && kept.bytes + block.len <= MOST {
+        if kept.count < PLACES && kept.bytes + block.len <= MOST.load(Ordering::Relaxed) {
             let i = kept.count;
             kept.blocks[i] = Some(block);
             kept.count += 1;
@@ -135,6 +182,7 @@ fn put(at: *mut u8, size: usize) {
         }
         let old = kept.remove(0);
         drop(kept);
+        count(4, old.map_or(0, |o| o.len));
         old.into_iter().for_each(unmap);
     };
     if first {
@@ -160,6 +208,7 @@ unsafe impl GlobalAlloc for Shelf {
         }
         let (at, zeroed) = get(layout.size());
         if !zeroed {
+            count(6, layout.size());
             unsafe { at.write_bytes(0, layout.size()) };
         }
         at
@@ -177,6 +226,7 @@ unsafe impl GlobalAlloc for Shelf {
             (true, true) if class(layout.size()) == class(size) => at,
             _ => unsafe {
                 let to = self.alloc(new);
+                count(7, layout.size().min(size));
                 if !to.is_null() {
                     to.copy_from_nonoverlapping(at, layout.size().min(size));
                     self.dealloc(at, layout);
@@ -229,7 +279,7 @@ mod tests {
             all.iter().for_each(|at| Shelf.dealloc(*at, layout));
         }
         let kept = kept();
-        assert!(kept.bytes <= MOST);
+        assert!(kept.bytes <= MOST.load(Ordering::Relaxed));
         assert_eq!(kept.bytes, kept.blocks.iter().flatten().map(|b| b.len).sum::<usize>());
         assert_eq!(kept.count, kept.blocks.iter().flatten().count());
     }
