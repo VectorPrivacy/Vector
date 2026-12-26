@@ -4332,8 +4332,8 @@ impl VectorApp {
         let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
         let (markdown, _) = crate::markdown::cache::held();
         vector_core::log_net_fail!(
-            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {} | {}", // i18n-exempt: log line
-            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(), atlas_pages(pages),
+            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {} | {} | Rust blocks of 1 MB and up: {}", // i18n-exempt: log line
+            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(), atlas_pages(pages), crate::memprobe::large_blocks(),
         );
     }
 

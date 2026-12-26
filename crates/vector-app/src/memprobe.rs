@@ -449,3 +449,11 @@ pub fn core_heap() -> String {
         state.profiles.len(), mb(profiles), state.chats.len(), mb(chats), mb(state.interner.deep_size()),
     )
 }
+
+/// What Rust holds in blocks of a megabyte and up, where they are counted.
+pub fn large_blocks() -> String {
+    #[cfg(target_os = "macos")]
+    return format!("{:.1} MB", crate::shelf::live() as f64 / 1048576.); // i18n-exempt: diagnostic log
+    #[cfg(not(target_os = "macos"))]
+    "not counted".into() // i18n-exempt: diagnostic log
+}
