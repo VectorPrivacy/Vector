@@ -37,6 +37,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.activity.OnBackPressedCallback
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -63,6 +64,8 @@ object MiniAppHost {
     private const val REVEAL_LATEST_MS = 1500L
     private const val REDRAW_LATEST_MS = 300L
     private const val COVERED_MS = 250L
+    /** Long enough for Vector to draw at its new size on a slow phone. */
+    private const val HELD_MS = 220L
     /** A page over all of Vector this long lets its window rest, up to date for when the page leaves. */
     private const val REST_AFTER_MS = 1000L
     private const val REST_BEAT_MS = 500L
@@ -687,8 +690,38 @@ object MiniAppHost {
         p.frame.visibility = View.GONE
         p.frame.alpha = 1f
         p.frame.translationY = (p.frame.parent as? ViewGroup)?.height?.toFloat() ?: 0f
-        aside(p)
+        aside(p) { act -> held(act) { if (page?.parked != false) immersive(act, false) } }
     } }
+
+    /**
+     * `change` rebuilds Vector's surface, black until it draws again: its last picture stands over
+     * it meanwhile, then fades. The edges the window grew by are above and to the left.
+     */
+    private fun held(act: MainActivity, change: () -> Unit) {
+        val view = act.view
+        val root = view?.parent as? ViewGroup
+        if (view == null || root == null || view.width <= 0 || view.height <= 0) return change()
+        try {
+            val last = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            PixelCopy.request(view, last, { r ->
+                if (r != PixelCopy.SUCCESS) return@request change()
+                val over = ImageView(act).apply {
+                    setImageBitmap(last)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                root.addView(over, root.indexOfChild(view) + 1, FrameLayout.LayoutParams(last.width, last.height, Gravity.BOTTOM or Gravity.RIGHT))
+                // By the second frame the picture is on screen.
+                over.postOnAnimation { over.postOnAnimation(change) }
+                main.postDelayed({
+                    over.animate().alpha(0f).setDuration(CROSSFADE_MS).setUpdateListener { uncover(over) }
+                        .withEndAction { root.removeView(over) }.start()
+                }, HELD_MS)
+            }, main)
+        } catch (e: Exception) {
+            Log.w(TAG, "Vector's picture not held", e)
+            change()
+        }
+    }
 
     /**
      * The page fades back in over the overlay as it closes, once it has something to draw.
@@ -732,16 +765,16 @@ object MiniAppHost {
         p.frame.animate().translationY(root.height.toFloat()).setDuration(220)
             .setInterpolator(AccelerateInterpolator())
             .withEndAction { p.frame.visibility = View.GONE }.start()
-        aside(p)
+        aside(p) { immersive(it, false) }
     }
 
-    private fun aside(p: Page) {
+    private fun aside(p: Page, bars: (MainActivity) -> Unit) {
         back.isEnabled = false
         p.sleep()
         p.parked = true
         cover()
         activity.get()?.let {
-            immersive(it, false)
+            bars(it)
             it.view?.requestFocus()
         }
         nativeParked(p.label, p.played())
@@ -757,9 +790,10 @@ object MiniAppHost {
         p.frame.bringToFront()
         p.frame.alpha = 1f
         p.frame.animate().translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
-            .setUpdateListener { uncover(p.frame) }.start()
+            .setUpdateListener { uncover(p.frame) }
+            // Hiding the bars rebuilds Vector's surface, black for a moment: under the page, unseen.
+            .withEndAction { if (page === p && !p.parked) immersive(act, true) }.start()
         p.wake()
-        immersive(act, true)
         back.isEnabled = true
         p.web.requestFocus()
     }
