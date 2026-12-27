@@ -407,6 +407,8 @@ debug = "line-tables-only"
 strip = false
 
 [patch.crates-io]
+# cpufeatures 0.3 with Windows ARM64 detection (vendor/cpufeatures/VECTOR.md).
+cpufeatures = { path = "../vendor/cpufeatures" }
 # whisper.cpp 1.9.5 with scripts/whisper/patches, as the desktop client builds it.
 whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
 nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
