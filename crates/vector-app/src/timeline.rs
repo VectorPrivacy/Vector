@@ -2887,8 +2887,6 @@ mod tests {
     }
 }
 
-/// A NIP-88 poll under its question: answers to pick and a Vote button, or, once voted (or
-/// ended, or out of reach), each answer's share of the voters.
 /// A game invite: the app's name and a Join that boots it straight into the game.
 fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::invite::Invite) -> AnyElement {
     let ended = invite.expires.is_some_and(|e| e.saturating_mul(1000) <= ctx.store.now_ms());
@@ -2967,17 +2965,45 @@ fn game_invite_card(ctx: &Ctx, m: &Message, invite: &vector_core::xdc_state::inv
         .into_any_element()
 }
 
+/// A poll and what this account may do with it here.
+pub struct PollLook<'a> {
+    pub id: &'a str,
+    pub poll: &'a vector_core::polls::Poll,
+    pub now_ms: u64,
+    pub me: &'a str,
+    pub can_vote: bool,
+    pub picks: u32,
+    pub voting: bool,
+    /// Where the who-voted list hangs from; without it the vote count is only a count.
+    pub voters: Option<&'a crate::kit::Anchors>,
+}
+
 fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElement {
-    let now = ctx.store.now_ms() / 1000;
+    let look = PollLook {
+        id: &m.id,
+        poll,
+        now_ms: ctx.store.now_ms(),
+        me: &ctx.store.my_npub,
+        can_vote: !m.pending && !m.failed && ctx.store.can_vote(&ctx.chat.id),
+        picks: ctx.poll_picks.get(&m.id).copied().unwrap_or(0),
+        voting: ctx.poll_voting.contains(&m.id),
+        voters: Some(ctx.anchors),
+    };
+    poll_body(look, &ctx.on_act)
+}
+
+/// A NIP-88 poll under its question: answers to pick and a Vote button, or, once voted (or
+/// ended, or out of reach), each answer's share of the voters.
+pub fn poll_body(p: PollLook, on_act: &OnAct) -> AnyElement {
+    let poll = p.poll;
+    let now = p.now_ms / 1000;
     let ended = poll.ended(now);
     if let Some(end) = poll.ends_at.filter(|_| !ended) {
         gpui::keyed_for(std::time::Duration::from_secs(countdown_holds(end.saturating_sub(now))));
     }
-    let tally = poll.tally(Some(&ctx.store.my_npub));
-    let voting = ctx.poll_voting.contains(&m.id);
-    let can_vote = !m.pending && !m.failed && ctx.store.can_vote(&ctx.chat.id);
+    let tally = poll.tally(Some(p.me));
+    let (voting, can_vote, picks) = (p.voting, p.can_vote, p.picks);
     let results = tally.mine.is_some() || ended || !can_vote;
-    let picks = ctx.poll_picks.get(&m.id).copied().unwrap_or(0);
     let head = div()
         .flex()
         .items_center()
@@ -2997,7 +3023,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
     let mut list = div().flex().flex_col().gap(px(6.));
     for (i, option) in poll.options.iter().enumerate() {
         let bit = 1u32 << i;
-        let row_id = SharedString::from(format!("{}-poll-{i}", m.id));
+        let row_id = SharedString::from(format!("{}-poll-{i}", p.id));
         let label = div()
             .flex_1()
             .min_w_0()
@@ -3007,7 +3033,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
             .text_color(c(TEXT))
             .child(option.label.clone());
         if results {
-            let mine = tally.mine.is_some_and(|p| p & bit != 0);
+            let mine = tally.mine.is_some_and(|m| m & bit != 0);
             let pct = tally.percent(i);
             list = list.child(
                 div()
@@ -3049,7 +3075,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
             );
         } else {
             let on = picks & bit != 0;
-            let (act, id, multi) = (ctx.on_act.clone(), m.id.clone(), poll.multi);
+            let (act, id, multi) = (on_act.clone(), p.id.to_string(), poll.multi);
             let mark = div()
                 .size(px(16.))
                 .flex_shrink_0()
@@ -3082,18 +3108,18 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
         }
     }
     let votes = div()
-        .id(SharedString::from(format!("{}-poll-n", m.id)))
+        .id(SharedString::from(format!("{}-poll-n", p.id)))
         .relative()
         .text_size(crate::scale::chat_px(12.))
         .text_color(white_a(0.5))
         .child(crate::t::poll_votes(tally.voters as i64))
         .map(|d| {
             // Results stay hidden until you vote, so the breakdown does too.
-            if !results || tally.voters == 0 {
+            let Some(anchors) = p.voters.filter(|_| results && tally.voters > 0) else {
                 return d.tip(crate::t::poll_visible_note());
-            }
-            let (act, id) = (ctx.on_act.clone(), m.id.clone());
-            d.child(crate::kit::anchor(ctx.anchors, crate::reactpop::poll_key(&m.id)))
+            };
+            let (act, id) = (on_act.clone(), p.id.to_string());
+            d.child(crate::kit::anchor(anchors, crate::reactpop::poll_key(p.id)))
                 .cursor_pointer()
                 .hover(|d| d.text_color(white_a(0.85)).underline())
                 .tip(crate::t::poll_see_voters())
@@ -3104,7 +3130,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
             return d;
         }
         let ready = picks != 0 && !voting;
-        let (act, id) = (ctx.on_act.clone(), m.id.clone());
+        let (act, id) = (on_act.clone(), p.id.to_string());
         d.child(
             div()
                 .flex()
@@ -3119,7 +3145,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
                 })
                 .child(
                     div()
-                        .id(SharedString::from(format!("{}-poll-vote", m.id)))
+                        .id(SharedString::from(format!("{}-poll-vote", p.id)))
                         .h(crate::scale::chat_px(30.))
                         .px(px(14.))
                         .rounded(px(8.))
@@ -3136,7 +3162,7 @@ fn poll_card(ctx: &Ctx, m: &Message, poll: &vector_core::polls::Poll) -> AnyElem
         )
     });
     div()
-        .id(SharedString::from(format!("{}-poll", m.id)))
+        .id(SharedString::from(format!("{}-poll", p.id)))
         .mt(px(6.))
         .mb(px(2.))
         .max_w(px(420.))

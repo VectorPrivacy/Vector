@@ -258,7 +258,7 @@ pub async fn walk_channel(channel_id: String, before_ms: u64) -> Result<(bool, u
 /// What a send in a Forum is: a new post, or a comment on one.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Thread {
-    Post { title: String, tags: Vec<String> },
+    Post { title: String, tags: Vec<String>, poll: Option<vector_core::polls::Poll> },
     Comment { post: String },
 }
 
@@ -266,7 +266,11 @@ impl Thread {
     /// What `m` was sent as, for a send again.
     pub fn of(m: &Message) -> Option<Thread> {
         match (&m.title, &m.thread) {
-            (Some(title), _) => Some(Thread::Post { title: title.clone(), tags: m.forum_tags.clone() }),
+            (Some(title), _) => Some(Thread::Post {
+                title: title.clone(),
+                tags: m.forum_tags.clone(),
+                poll: m.poll.as_deref().map(|p| vector_core::polls::Poll { votes: Vec::new(), ..p.clone() }),
+            }),
             (None, Some(post)) => Some(Thread::Comment { post: post.clone() }),
             _ => None,
         }
@@ -283,7 +287,8 @@ impl Thread {
     /// The pending bubble's forum fields.
     pub fn dress(&self, m: &mut Message) {
         match self {
-            Thread::Post { title, tags } => {
+            Thread::Post { title, tags, poll } => {
+                m.poll = poll.clone().map(Box::new);
                 m.title = Some(title.split_whitespace().collect::<Vec<_>>().join(" "));
                 m.forum_tags = tags.clone();
                 m.replied_to.clear();
@@ -311,7 +316,10 @@ impl Thread {
     ) -> Result<String, vector_core::community::v2::service::Unsent> {
         let transport = LiveTransport::with_timeout(Duration::from_secs(12));
         match self {
-            Thread::Post { title, tags } => {
+            Thread::Post { title, tags, poll } => {
+                let (noted, poll_tags) = poll.as_ref().map(|p| p.on_post(content, &crate::t::poll_post_note())).unzip();
+                let content = noted.as_deref().unwrap_or(content);
+                let extra_tags = extra_tags.into_iter().chain(poll_tags.into_iter().flatten()).collect();
                 vector_core::community::v2::service::try_send_post_at(&transport, community, ch, title, content, tags, emoji, extra_tags, ms).await
             }
             Thread::Comment { post } => {
@@ -460,8 +468,7 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
 /// Post a poll: `question` over at least two of `labels`, open for `days` (0 = no end).
 pub async fn send_poll(channel_id: String, question: String, labels: Vec<String>, multi: bool, days: u32) -> Result<(), String> {
     db::scoped(async move {
-        let ends_at = (days > 0).then(|| vector_core::clock::now_secs() + days as u64 * 86_400);
-        let poll = vector_core::polls::Poll::compose(&labels, multi, ends_at).ok_or_else(|| crate::t::poll_needs_two().to_string())?;
+        let poll = vector_core::polls::Poll::compose(&labels, multi, crate::pollcompose::ends_at(days)).ok_or_else(|| crate::t::poll_needs_two().to_string())?;
         let community_id = db::community::community_id_for_channel(&channel_id)?
             .ok_or_else(|| crate::t::community_unknown_channel().to_string())?;
         let author = vector_core::my_public_key().ok_or("Public key not set")?; // i18n-exempt: developer error

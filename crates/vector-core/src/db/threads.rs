@@ -200,6 +200,7 @@ struct PostRow {
     npub: Option<String>,
     mine: bool,
     at: u64,
+    poll: bool,
 }
 
 type PostsAndComments = (Vec<PostRow>, HashMap<String, Vec<CommentFact>>);
@@ -241,7 +242,7 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
                         Some(t) => forum::read_title(&at_rest.open_or_keep(t))?,
                         None => String::new(),
                     };
-                    Some(PostRow { id, title, tags: tags_of(tags), npub, mine, at: super::events::stored_at_ms(secs, &raw) })
+                    Some(PostRow { id, title, tags: tags_of(tags), npub, mine, at: super::events::stored_at_ms(secs, &raw), poll: super::events::is_poll(&raw) })
                 })
                 .collect()
         })
@@ -282,7 +283,7 @@ fn silenced(conn: &rusqlite::Connection) -> Result<HashSet<String>, String> {
 /// A post as its feed entry shows it, with the comments its readers don't see.
 fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[CommentFact], quiet: &HashSet<String>, now_ms: u64) -> (ForumPost, PostView) {
     let titled = !post.title.is_empty();
-    let facts = PostFacts { npub: post.npub.clone(), at: post.at, title: post.title, tags: post.tags };
+    let facts = PostFacts { npub: post.npub.clone(), at: post.at, title: post.title, tags: post.tags, poll: post.poll };
     let view = forum::fold_post(ctx, &facts, states, comments, now_ms);
     let mut seen: Vec<&CommentFact> = comments.iter().filter(|c| !view.hidden.contains(&c.id)).collect();
     seen.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.id.cmp(&b.id)));
@@ -542,7 +543,7 @@ pub(super) fn apply_states(messages: &mut [Message]) -> Result<(), String> {
             let conn = super::get_db_connection_guard_static()?;
             states_in(&conn, chat_id, Some(&post))?.remove(&post).unwrap_or_default()
         };
-        let facts = PostFacts { npub: m.npub.clone(), at: m.at, title: m.title.clone().unwrap_or_default(), tags: std::mem::take(&mut m.forum_tags) };
+        let facts = PostFacts { npub: m.npub.clone(), at: m.at, title: m.title.clone().unwrap_or_default(), tags: std::mem::take(&mut m.forum_tags), poll: m.poll.is_some() };
         let view = forum::fold_post(ctx, &facts, &states, &[], now);
         m.title = Some(view.title);
         m.forum_tags = view.tags;
