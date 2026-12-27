@@ -13740,10 +13740,10 @@ impl VectorApp {
             _ => None,
         };
         let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
+        let pins = channel.and_then(|_| self.pins.button(&id)).map(|_| self.pins_on(cx));
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), threads, on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else if let Some(ch) = channel {
-            let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
             crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()

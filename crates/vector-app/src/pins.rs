@@ -59,15 +59,7 @@ impl Pin {
                 (name.to_string(), ext.to_ascii_lowercase())
             })
             .collect();
-        let media = imeta.iter().find_map(|f| f.get("m")).and_then(|m| {
-            if m.starts_with("image/") {
-                Some("image")
-            } else if m.starts_with("video/") {
-                Some("video")
-            } else {
-                None
-            }
-        });
+        let media = imeta.iter().find_map(|f| f.get("m")).and_then(|m| media_kind(m));
         let mut seen = HashSet::new();
         let emoji = v["tags"]
             .as_array()
@@ -95,11 +87,7 @@ impl Pin {
                 (name, a.extension.to_ascii_lowercase())
             })
             .collect();
-        let media = files.first().and_then(|(_, ext)| match crate::data::file_type(ext).0 {
-            "image" => Some("image"),
-            "video" => Some("video"),
-            _ => None,
-        });
+        let media = files.first().and_then(|(_, ext)| media_kind(vector_core::crypto::mime_from_extension(ext)));
         Self { id: m.id.clone(), content: m.content.clone(), ms: m.at, files, media, jumpable: true, emoji: m.emoji_tags.clone() }
     }
 
@@ -112,6 +100,10 @@ impl Pin {
     fn lines(&self) -> usize {
         self.content.lines().filter(|l| !l.trim().is_empty()).count()
     }
+}
+
+fn media_kind(mime: &str) -> Option<&'static str> {
+    ["image", "video"].into_iter().find(|k| mime.strip_prefix(k).is_some_and(|m| m.starts_with('/')))
 }
 
 /// What an expanded media pin draws.
@@ -575,4 +567,19 @@ pub fn button(on: OnAct) -> impl IntoElement {
         .cursor_pointer()
         .on_click(click(&on, Act::Toggle))
         .child(svg().path("ui/pin.svg").size(px(20.5)).text_color(c(ICON_MUTED)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_dm_pin_knows_its_picture_or_video() {
+        let media = |ext: &str| {
+            let att = Attachment { extension: ext.into(), ..Default::default() };
+            Pin::from_message(&Message { attachments: vec![att], ..Default::default() }).media
+        };
+        assert_eq!(["jxl", "GIF", "mp4", "webm"].map(media), [Some("image"), Some("image"), Some("video"), Some("video")]);
+        assert_eq!(["mp3", "pdf", ""].map(media), [None; 3]);
+    }
 }
