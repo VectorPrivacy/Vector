@@ -1248,4 +1248,53 @@ mod tests {
         assert!(app.read_with(&cx, |a, _| a.offers_poll()));
         assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
     }
+
+    #[gpui::test]
+    fn a_new_post_takes_a_poll_and_goes_without_words(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["forum_demo"].take();
+        let chat = demo["channel"]["channel_id"].as_str().unwrap().to_string();
+        let community = json["communities"].as_array_mut().unwrap().iter_mut().find(|c| c["community_id"] == demo["community"]).unwrap();
+        community["channels"].as_array_mut().unwrap().push(demo["channel"].clone());
+        json["chats"].as_array_mut().unwrap().push(demo["chat"].clone());
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| {
+            a.open_chat(chat.clone().into(), window, cx);
+            a.new_post(window, cx);
+        });
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.offers_poll() && !a.post_has_poll()));
+        app.update_in(&mut cx, |a, window, cx| {
+            let c = a.forum.compose.as_mut().unwrap();
+            c.tags = vec!["b2c3d4e5".into()];
+            c.title.update(cx, |t, cx| t.set_text("Lunch?", cx));
+            a.open_poll_compose(window, cx);
+            let m = a.poll_compose.as_ref().unwrap();
+            for (input, label) in m.answers.clone().iter().zip(["Pizza", "Sushi"]) {
+                input.update(cx, |i, cx| i.set_text(label, cx));
+            }
+            a.on_poll_compose(crate::pollcompose::Act::Submit, window, cx);
+        });
+        cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.post_has_poll() && a.send_shown), "the poll alone is enough to send");
+        app.update(&mut cx, |a, cx| a.send(String::new(), cx));
+        cx.run_until_parked();
+        app.read_with(&cx, |a, _| {
+            let store = a.store.borrow();
+            let sent = store.chat(&chat).unwrap().messages.last().unwrap();
+            assert_eq!((sent.title.as_deref(), sent.content.as_str()), (Some("Lunch?"), ""));
+            let labels = |p: &vector_core::polls::Poll| p.options.iter().map(|o| o.label.clone()).collect::<Vec<_>>();
+            assert_eq!(labels(sent.poll.as_deref().unwrap()), ["Pizza", "Sushi"]);
+            assert_eq!(labels(a.forum.feeds[&chat].bodies[&sent.id].poll.as_deref().unwrap()), ["Pizza", "Sushi"], "the feed's card shows it");
+            assert!(!a.post_has_poll() && !a.offers_poll(), "its page is open, and a comment takes no poll");
+        });
+    }
 }
