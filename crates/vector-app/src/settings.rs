@@ -1828,7 +1828,7 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
     if crate::tray::SUPPORTED {
         col = col.child(tray_block(s, on));
     }
-    if crate::autostart::SUPPORTED {
+    if crate::autostart::supported() {
         col = col.child(group_label(&group_name("startup"), false)).child(row(s, STARTUP.key, on, true));
     }
     col.into_any_element()
