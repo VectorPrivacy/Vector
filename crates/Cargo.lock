@@ -3839,7 +3839,7 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=claude%2Fproject-thread-7wne6d#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -3847,7 +3847,7 @@ dependencies = [
  "bip39",
  "bitcoin_hashes 1.2.0",
  "cbc",
- "chacha20 0.10.2",
+ "chacha20 0.9.1",
  "chacha20poly1305",
  "faster-hex",
  "nostr-parse",
@@ -3880,7 +3880,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=claude%2Fproject-thread-7wne6d#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -3889,7 +3889,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=claude%2Fproject-thread-7wne6d#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -3904,7 +3904,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=claude%2Fproject-thread-7wne6d#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#cda0ceeac7435f2412712e35044abfd471033f62"
 dependencies = [
  "async-utility",
  "async-wsocket",
