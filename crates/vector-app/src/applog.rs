@@ -4,7 +4,7 @@
 #[cfg(not(target_family = "wasm"))]
 use crate::loglimit::{Limiter, Limits};
 #[cfg(not(target_family = "wasm"))]
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 #[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
 #[cfg(not(target_family = "wasm"))]
@@ -156,6 +156,36 @@ impl Repeats {
     }
 }
 
+/// A desktop or a shell may keep stderr in a file with no size limit.
+#[cfg(not(target_family = "wasm"))]
+const STDERR_LIMITS: Limits = Limits { burst: 4 << 20, rate: 4 << 10, total: 32 << 20, line: 4 << 10 };
+
+/// env_logger's way to such a stderr: a loop logging without end is counted and rationed.
+/// A failed write is ignored, so logging never fails.
+#[cfg(not(target_family = "wasm"))]
+struct Rationed<W> {
+    to: W,
+    limiter: Limiter,
+}
+
+#[cfg(not(target_family = "wasm"))]
+impl<W: Write> Write for Rationed<W> {
+    /// One record a call, as env_logger writes them.
+    fn write(&mut self, record: &[u8]) -> std::io::Result<usize> {
+        let (now, mut out) = (std::time::Instant::now(), Vec::new());
+        for line in record.strip_suffix(b"\n").unwrap_or(record).split(|&b| b == b'\n') {
+            self.limiter.push(line, now, &mut out);
+        }
+        let _ = self.to.write_all(&out);
+        Ok(record.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        let _ = self.to.flush();
+        Ok(())
+    }
+}
+
 /// env_logger on stderr as before, with errors also kept in the file.
 #[cfg(not(target_family = "wasm"))]
 struct Logger(env_logger::Logger);
@@ -254,6 +284,12 @@ pub fn init(data_dir: Option<PathBuf>) {
     // No RUST_LOG on a phone: logcat is the only place a launch that never draws can be read.
     #[cfg(target_os = "android")]
     env.parse_filters(if cfg!(any(debug_assertions, feature = "test-build")) { logcat::TEST_FILTER } else { "warn" });
+    // A terminal keeps its colours and every line: its scrollback has a limit of its own, as
+    // logcat does.
+    if !cfg!(target_os = "android") && !std::io::stderr().is_terminal() {
+        let limiter = Limiter::new(STDERR_LIMITS, std::time::Instant::now());
+        env.target(env_logger::Target::Pipe(Box::new(Rationed { to: std::io::stderr(), limiter })));
+    }
     let env = env.build();
     let max = env.filter().max(log::LevelFilter::Error);
     if log::set_boxed_logger(Box::new(Logger(env))).is_ok() {
@@ -481,6 +517,19 @@ mod tests {
         let wide = format!("{}\n", "w".repeat(4000)).repeat(600);
         let kept = trimmed(wide.as_bytes()).unwrap();
         assert!(kept.len() <= FILE_KEPT && kept.len() > FILE_KEPT - 4002 && kept.starts_with(b"w"));
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn a_logger_in_a_loop_leaves_a_few_lines_on_stderr() {
+        let limiter = Limiter::new(STDERR_LIMITS, std::time::Instant::now());
+        let mut stderr = Rationed { to: Vec::new(), limiter };
+        for i in 0..100_000 {
+            stderr.write_all(format!("[00:00:{:02} ERROR x] broken pipe\n", i % 60).as_bytes()).unwrap();
+        }
+        stderr.write_all(b"two\nlines\n").unwrap();
+        let out = String::from_utf8(stderr.to).unwrap();
+        assert!(out.lines().count() == 6 && out.ends_with("repeated 99997 more times\ntwo\nlines\n"), "{out}");
     }
 
     #[cfg(not(target_family = "wasm"))]
