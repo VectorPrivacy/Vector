@@ -340,7 +340,7 @@ pub fn view(p: &Popup, pick: Rc<dyn Fn(usize, &mut Window, &mut App)>) -> AnyEle
             let (art, hint): (AnyElement, Option<SharedString>) = match &item.kind {
                 Kind::Member { avatar } => (
                     img(avatar.clone().map_or_else(
-                        || gpui::ImageSource::from("icons/user-placeholder.svg"),
+                        || gpui::ImageSource::from(crate::theme::user_face()),
                         gpui::ImageSource::from,
                     ))
                     .object_fit(gpui::ObjectFit::Cover)
@@ -354,7 +354,7 @@ pub fn view(p: &Popup, pick: Rc<dyn Fn(usize, &mut Window, &mut App)>) -> AnyEle
                     None,
                 ),
                 Kind::Everyone | Kind::Here => (
-                    img("icons/user-placeholder.svg")
+                    img(crate::theme::user_face())
                         .size(px(30.))
                         .flex_shrink_0()
                         .rounded_full()

@@ -68,7 +68,7 @@ fn row(s: &Switcher, r: &Row, last: bool, compact: bool, on: &OnAct) -> AnyEleme
             .rounded_full()
             .flex_shrink_0()
             .into_any_element(),
-        None => img("icons/user-placeholder.svg")
+        None => img(crate::theme::user_face())
             .size(px(face))
             .rounded_full()
             .flex_shrink_0()

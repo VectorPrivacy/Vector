@@ -94,6 +94,15 @@ pub fn on_paper() -> bool {
     gpui::shade_ground().is_some_and(|g| (g >> 16) & 0xff > 0x80)
 }
 
+/// The face of someone without a picture. An image keeps its own colours, so paper has its own file.
+pub fn user_face() -> &'static str {
+    if on_paper() { "icons/user-placeholder-paper.svg" } else { "icons/user-placeholder.svg" }
+}
+
+pub fn group_face() -> &'static str {
+    if on_paper() { "icons/group-placeholder-paper.svg" } else { "icons/group-placeholder.svg" }
+}
+
 /// The composer colours Vector's theme offers, the first its own green.
 pub const COMPOSERS: [(&str, u32); 6] =
     [("green", 0x59fcb3), ("white", 0xd9d9d9), ("grey", 0x464646), ("slate", 0x333333), ("charcoal", 0x171717), ("black", 0x030303)];
