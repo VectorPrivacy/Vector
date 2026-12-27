@@ -1429,9 +1429,9 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
 
 // Where the four texels the filter mixes are not all opaque, they are mixed premultiplied, as a
 // browser or a compositor does: a clear texel's colour must not bleed a dark fringe into the
-// edge. Opaque texels mix the same either way and keep the sampler's own result.
+// edge. Opaque texels, and clear ones, mix the same either way and keep the sampler's own result.
 float4 premultiplied_filter(float4 sample, float2 uv) {
-    if (sample.a >= 1.0) {
+    if (sample.a >= 1.0 || sample.a <= 0.0) {
         return sample;
     }
     uint w, h;
@@ -1631,9 +1631,11 @@ struct PlainPictureVertexOutput {
     float2 tile_position: POSITION;
     // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
     nointerpolation float shade: TEXCOORD0;
+    // A texel to a pixel: nothing for a filter to mix.
+    nointerpolation uint exact: TEXCOORD1;
 };
 
-// The middle of an opaque picture: `Scene::picture_runs`.
+// The middle of a picture: `Scene::picture_runs`.
 PlainPictureVertexOutput plain_picture_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
     float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
     PolychromeSprite sprite = poly_sprites[batch_start_index + instance_id];
@@ -1644,11 +1646,26 @@ PlainPictureVertexOutput plain_picture_vertex(uint vertex_id: SV_VertexID, uint 
     output.position = to_device_position_impl(clipped);
     output.tile_position = to_tile_position(unit_vertex + (clipped - corner) / sprite.bounds.size, sprite.tile);
     output.shade = sprite.opacity;
+    bool2 texels = abs(sprite.bounds.size - float2(sprite.tile.bounds.size)) < 0.001;
+    bool2 pixels = abs(sprite.bounds.origin - round(sprite.bounds.origin)) < 0.001;
+    output.exact = all(texels) && all(pixels) ? 1u : 0u;
     return output;
 }
 
 float4 plain_picture_fragment(PlainPictureVertexOutput input): SV_Target {
     return float4(t_sprite.Sample(s_sprite, input.tile_position).rgb * input.shade, 1.0);
+}
+
+PlainPictureVertexOutput clear_picture_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    return plain_picture_vertex(vertex_id, instance_id);
+}
+
+float4 clear_picture_fragment(PlainPictureVertexOutput input): SV_Target {
+    float4 sample = t_sprite.Sample(s_sprite, input.tile_position);
+    if (input.exact == 0u) {
+        sample = premultiplied_filter(sample, input.tile_position);
+    }
+    return float4(sample.rgb, sample.a * input.shade);
 }
 
 struct PlainGlyphVertexOutput {

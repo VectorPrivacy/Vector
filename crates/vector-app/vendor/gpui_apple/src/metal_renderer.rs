@@ -257,6 +257,7 @@ pub struct MetalRenderer {
     opaque_gradients_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     /// The opaque runs of [`Scene::picture_runs`].
     opaque_pictures_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    clear_pictures_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -519,6 +520,8 @@ impl MetalRenderer {
         let opaque_gradients_pipeline_state = plain("opaque_gradients", gradient_shaders, false)?;
         let opaque_pictures_pipeline_state =
             plain("opaque_pictures", ["plain_picture_vertex", "plain_picture_fragment"], false)?;
+        let clear_pictures_pipeline_state =
+            plain("clear_pictures", ["plain_picture_vertex", "clear_picture_fragment"], true)?;
         match std::env::var("GPUI_FILL").ok().and_then(|v| v.trim().parse().ok()) {
             Some(bits) => gpui::set_fill_savings(bits),
             None => {
@@ -633,6 +636,7 @@ impl MetalRenderer {
             gradients_pipeline_state,
             opaque_gradients_pipeline_state,
             opaque_pictures_pipeline_state,
+            clear_pictures_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
@@ -2125,6 +2129,7 @@ impl MetalRenderer {
                 command_encoder.setRenderPipelineState(match shading {
                     _ if hole => &self.polychrome_holes_pipeline_state,
                     Shading::Opaque => &self.opaque_pictures_pipeline_state,
+                    Shading::Plain => &self.clear_pictures_pipeline_state,
                     _ => &self.polychrome_sprites_pipeline_state,
                 });
                 self.draw_sprite_run(&texture, texture_size, run, instance_bindings, viewport_size, command_encoder);

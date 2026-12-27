@@ -108,6 +108,7 @@ struct DirectXRenderPipelines {
     gradients: PlainShaders,
     opaque_gradients: PlainShaders,
     opaque_pictures: PlainShaders,
+    clear_pictures: PlainShaders,
 }
 
 struct PlainShaders {
@@ -954,17 +955,22 @@ impl DirectXRenderer {
             let hole = sprites[start].hole != 0;
             let end = (start..range.end).find(|&i| (sprites[i].hole != 0) != hole).unwrap_or(range.end);
             for (shading, run) in scene.picture_runs(start..end) {
-                let solid = (shading == Shading::Opaque && !hole).then_some(&pipelines.opaque_pictures);
+                let plain = match shading {
+                    _ if hole => None,
+                    Shading::Opaque => Some(&pipelines.opaque_pictures),
+                    Shading::Plain => Some(&pipelines.clear_pictures),
+                    _ => None,
+                };
                 pipelines.poly_sprites.draw_range_blended(
                     &devices.device_context,
-                    solid,
+                    plain,
                     &texture_view,
                     batch_params,
                     slice::from_ref(&self.globals.sampler),
                     run.start as u32,
                     run.len() as u32,
-                    match solid {
-                        Some(solid) => &solid.blend_state,
+                    match plain {
+                        Some(plain) => &plain.blend_state,
                         None if hole => &pipelines.hole_blend,
                         None => &pipelines.poly_sprites.blend_state,
                     },
@@ -1218,6 +1224,7 @@ impl DirectXRenderPipelines {
         let gradients = PlainShaders::new(device, ShaderModule::PlainGradient, create_blend_state(device)?)?;
         let opaque_gradients = PlainShaders::new(device, ShaderModule::PlainGradient, create_blend_state_for_overwrite(device)?)?;
         let opaque_pictures = PlainShaders::new(device, ShaderModule::PlainPicture, create_blend_state_for_overwrite(device)?)?;
+        let clear_pictures = PlainShaders::new(device, ShaderModule::ClearPicture, create_blend_state(device)?)?;
 
         Ok(Self {
             shadow_pipeline,
@@ -1236,6 +1243,7 @@ impl DirectXRenderPipelines {
             gradients,
             opaque_gradients,
             opaque_pictures,
+            clear_pictures,
         })
     }
 }
@@ -2057,6 +2065,7 @@ pub(crate) mod shader_resources {
         PlainGlyph,
         PlainGradient,
         PlainPicture,
+        ClearPicture,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -2145,6 +2154,10 @@ pub(crate) mod shader_resources {
                 ShaderModule::PlainPicture => match target {
                     ShaderTarget::Vertex => PLAIN_PICTURE_VERTEX_BYTES,
                     ShaderTarget::Fragment => PLAIN_PICTURE_FRAGMENT_BYTES,
+                },
+                ShaderModule::ClearPicture => match target {
+                    ShaderTarget::Vertex => CLEAR_PICTURE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => CLEAR_PICTURE_FRAGMENT_BYTES,
                 },
                 ShaderModule::Glitch => match target {
                     ShaderTarget::Vertex => GLITCH_VERTEX_BYTES,
@@ -2235,6 +2248,7 @@ pub(crate) mod shader_resources {
                 ShaderModule::PlainGlyph => "plain_glyph",
                 ShaderModule::PlainGradient => "plain_gradient",
                 ShaderModule::PlainPicture => "plain_picture",
+                ShaderModule::ClearPicture => "clear_picture",
             }
         }
     }

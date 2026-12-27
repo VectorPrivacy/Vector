@@ -358,7 +358,7 @@ fn nothing_is_drawn_under_the_middle_of_an_opaque_picture() {
     // An animation steps by finding its sprites by where they are and the tile they show.
     assert!(scene.polychrome_sprites.iter().all(|p| p.bounds == on && p.tile.bounds == scene.polychrome_sprites[0].tile.bounds));
     for scene in [of(0.99, true), of(1., false)] {
-        assert_eq!(scene.polychrome_sprites.len(), 1);
+        assert!(scene.picture_runs(0..scene.polychrome_sprites.len()).iter().all(|r| r.0 != gpui::Shading::Opaque));
         assert!(scene.quads.iter().any(|q| shown(&q.bounds.intersect(&middle), &q.content_mask) == middle.size.width.0 * middle.size.height.0));
     }
 }
@@ -604,13 +604,11 @@ mod raster {
                     for at in range {
                         let s = &scene.polychrome_sprites[at];
                         let [r, g, b] = picture_color(s);
-                        let solid = scene.picture_runs(at..at + 1)[0].0 == gpui::Shading::Opaque;
-                        blend(&s.bounds, &s.content_mask, &|p| {
-                            if solid {
-                                [r * s.opacity, g * s.opacity, b * s.opacity, 1.]
-                            } else {
-                                [r, g, b, s.opacity * (0.5 - sdf(p, &s.bounds, &s.corner_radii)).clamp(0., 1.)]
-                            }
+                        let shading = scene.picture_runs(at..at + 1)[0].0;
+                        blend(&s.bounds, &s.content_mask, &|p| match shading {
+                            gpui::Shading::Opaque => [r * s.opacity, g * s.opacity, b * s.opacity, 1.],
+                            gpui::Shading::Plain => [r, g, b, s.opacity],
+                            _ => [r, g, b, s.opacity * (0.5 - sdf(p, &s.bounds, &s.corner_radii)).clamp(0., 1.)],
                         });
                     }
                 }
@@ -618,6 +616,27 @@ mod raster {
             }
         }
         out
+    }
+}
+
+#[test]
+fn a_see_through_picture_is_drawn_plainly_inside_its_edges() {
+    let scene = |on: Bounds<ScaledPixels>, radius: f32| finished(|s| s.insert_primitive(picture(on, radius, 0.5, false)));
+    let kinds = |scene: &gpui::Scene| -> Vec<gpui::Shading> {
+        (0..scene.polychrome_sprites.len()).map(|at| scene.picture_runs(at..at + 1)[0].0).collect()
+    };
+    let square = scene(rect(100., 100., 480., 300.), 0.);
+    assert_eq!(kinds(&square), [gpui::Shading::Plain]);
+    // A sticker's worth of pixels is left alone, and so are edges between two pixels.
+    assert_eq!(kinds(&scene(rect(100., 100., 40., 40.), 0.)), [gpui::Shading::Full]);
+    let between = scene(rect(100.5, 100., 480., 300.), 0.);
+    let rounded = scene(rect(100., 100., 480., 300.), 12.);
+    for scene in [between, rounded] {
+        let plain: Vec<_> = scene.polychrome_sprites.iter().zip(kinds(&scene)).filter(|(_, kind)| *kind == gpui::Shading::Plain).collect();
+        assert_eq!(plain.len(), 1);
+        assert!(shown(&plain[0].0.bounds, &plain[0].0.content_mask) > 0.9 * 480. * 300.);
+        let all: f32 = scene.polychrome_sprites.iter().map(|p| shown(&p.bounds, &p.content_mask)).sum();
+        assert_eq!(all, 480. * 300.);
     }
 }
 
@@ -684,7 +703,8 @@ fn taking_a_scene_apart_changes_no_pixel() {
             }
             let sprite = (next(4) == 0).then(|| {
                 let texels = size(gpui::DevicePixels(w as i32), gpui::DevicePixels(h as i32));
-                gpui::PolychromeSprite::picture(b, q.content_mask, radii, texels, 1., true)
+                let opacity = [1., 1., 0.4][next(3) as usize];
+                gpui::PolychromeSprite::picture(b, q.content_mask, radii, texels, opacity, next(3) > 0)
             });
             made.push((q, sprite));
             if sprite.is_some() && next(2) == 0 {

@@ -807,14 +807,42 @@ fragment float4 plain_gradient_fragment(PlainGradientOutput input [[stage_in]]) 
   return dithered(mix(input.color0, input.color1, saturate(input.t)), input.position.xy);
 }
 
+// Where the four texels the filter mixes are not all opaque, mix them premultiplied, as a
+// browser or the compositor does: a clear texel's colour must not bleed a dark fringe into
+// the edge. Opaque texels, and clear ones, mix the same either way and keep the sampler's own result.
+float4 premultiplied_filter(float4 sample, texture2d<float> atlas_texture, float2 at) {
+  if (sample.a < 1.0 && sample.a > 0.0) {
+    float2 size = float2(atlas_texture.get_width(), atlas_texture.get_height());
+    float2 p = at * size - 0.5;
+    float2 f = fract(p);
+    int2 i0 = int2(floor(p));
+    int2 hi = int2(size) - 1;
+    uint2 a = uint2(clamp(i0, int2(0), hi));
+    uint2 b = uint2(clamp(i0 + 1, int2(0), hi));
+    float4 t00 = atlas_texture.read(uint2(a.x, a.y));
+    float4 t10 = atlas_texture.read(uint2(b.x, a.y));
+    float4 t01 = atlas_texture.read(uint2(a.x, b.y));
+    float4 t11 = atlas_texture.read(uint2(b.x, b.y));
+    float4 p00 = float4(t00.rgb * t00.a, t00.a);
+    float4 p10 = float4(t10.rgb * t10.a, t10.a);
+    float4 p01 = float4(t01.rgb * t01.a, t01.a);
+    float4 p11 = float4(t11.rgb * t11.a, t11.a);
+    float4 mixed = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
+    sample = mixed.a > 0.0 ? float4(mixed.rgb / mixed.a, mixed.a) : float4(0.0);
+  }
+  return sample;
+}
+
 struct PlainPictureOutput {
   float4 position [[position]];
   float2 tile_position;
   // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
   float shade [[flat]];
+  // A texel to a pixel: nothing for a filter to mix.
+  uint exact [[flat]];
 };
 
-// The middle of an opaque picture: `Scene::picture_runs`.
+// The middle of a picture: `Scene::picture_runs`.
 vertex PlainPictureOutput plain_picture_vertex(
     uint unit_vertex_id [[vertex_id]], uint sprite_id [[instance_id]],
     constant float2 *unit_vertices [[buffer(SpriteInputIndex_Vertices)]],
@@ -826,12 +854,15 @@ vertex PlainPictureOutput plain_picture_vertex(
   float2 unit_vertex = unit_vertices[unit_vertex_id];
   constant PolychromeSprite &sprite = sprites[sprite_id];
   float2 size = float2(sprite.bounds.size.width, sprite.bounds.size.height);
-  float2 corner = unit_vertex * size + float2(sprite.bounds.origin.x, sprite.bounds.origin.y);
+  float2 origin = float2(sprite.bounds.origin.x, sprite.bounds.origin.y);
+  float2 texels = float2(sprite.tile.bounds.size.width, sprite.tile.bounds.size.height);
+  float2 corner = unit_vertex * size + origin;
   float2 clipped = clip_corner(corner, sprite.content_mask.bounds);
   return PlainPictureOutput{
       project_clip(clipped, 0, viewport_size, nullptr),
       to_tile_position(unit_vertex + (clipped - corner) / size, sprite.tile, atlas_size),
-      sprite.opacity};
+      sprite.opacity,
+      uint(all(abs(size - texels) < 0.001) && all(abs(origin - round(origin)) < 0.001))};
 }
 
 fragment float4 plain_picture_fragment(
@@ -840,6 +871,18 @@ fragment float4 plain_picture_fragment(
   constexpr sampler atlas_texture_sampler(mag_filter::linear,
                                           min_filter::linear);
   return float4(atlas_texture.sample(atlas_texture_sampler, input.tile_position).rgb * input.shade, 1.);
+}
+
+fragment float4 clear_picture_fragment(
+    PlainPictureOutput input [[stage_in]],
+    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
+  constexpr sampler atlas_texture_sampler(mag_filter::linear,
+                                          min_filter::linear);
+  float4 sample = atlas_texture.sample(atlas_texture_sampler, input.tile_position);
+  if (!input.exact) {
+    sample = premultiplied_filter(sample, atlas_texture, input.tile_position);
+  }
+  return float4(sample.rgb, sample.a * input.shade);
 }
 
 struct PlainGlyphOutput {
@@ -927,28 +970,7 @@ fragment float4 polychrome_sprite_fragment(
                                           min_filter::linear);
   float4 sample =
       atlas_texture.sample(atlas_texture_sampler, input.tile_position);
-  // Where the four texels the filter mixes are not all opaque, mix them premultiplied, as a
-  // browser or the compositor does: a clear texel's colour must not bleed a dark fringe into
-  // the edge. Opaque texels mix the same either way and keep the sampler's own result.
-  if (sample.a < 1.0) {
-    float2 size = float2(atlas_texture.get_width(), atlas_texture.get_height());
-    float2 p = input.tile_position * size - 0.5;
-    float2 f = fract(p);
-    int2 i0 = int2(floor(p));
-    int2 hi = int2(size) - 1;
-    uint2 a = uint2(clamp(i0, int2(0), hi));
-    uint2 b = uint2(clamp(i0 + 1, int2(0), hi));
-    float4 t00 = atlas_texture.read(uint2(a.x, a.y));
-    float4 t10 = atlas_texture.read(uint2(b.x, a.y));
-    float4 t01 = atlas_texture.read(uint2(a.x, b.y));
-    float4 t11 = atlas_texture.read(uint2(b.x, b.y));
-    float4 p00 = float4(t00.rgb * t00.a, t00.a);
-    float4 p10 = float4(t10.rgb * t10.a, t10.a);
-    float4 p01 = float4(t01.rgb * t01.a, t01.a);
-    float4 p11 = float4(t11.rgb * t11.a, t11.a);
-    float4 mixed = mix(mix(p00, p10, f.x), mix(p01, p11, f.x), f.y);
-    sample = mixed.a > 0.0 ? float4(mixed.rgb / mixed.a, mixed.a) : float4(0.0);
-  }
+  sample = premultiplied_filter(sample, atlas_texture, input.tile_position);
   float distance = quad_sdf(at, sprite.bounds, sprite.corner_radii);
 
   float4 color = sample;
