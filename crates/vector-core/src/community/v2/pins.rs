@@ -255,7 +255,7 @@ pub fn verify_pin_entry(entry: &PinEntry, channel_id_hex: &str) -> Option<Verifi
     Some(VerifiedPin {
         author: rumor.pubkey,
         kind: rumor.kind,
-        content: edited.as_ref().map(|e| e.content.clone()).unwrap_or_else(|| rumor.content.clone()),
+        content: edited.as_ref().map(|e| e.content.clone()).unwrap_or_else(|| crate::polls::without_note(&rumor.content, &rumor.tags).to_string()),
         epoch: tag_value(&rumor.tags, "epoch").map(str::to_string),
         ms: resolve_ms(rumor.created_at, &rumor.tags),
         created_at: rumor.created_at,
