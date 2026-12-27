@@ -45,7 +45,10 @@ pub fn get_chat_id_by_identifier(chat_identifier: &str) -> Result<i64, String> {
         "SELECT id FROM chats WHERE chat_identifier = ?1",
         rusqlite::params![chat_identifier],
         |row| row.get(0)
-    ).map_err(|_| format!("Chat not found: {}", chat_identifier))?;
+    ).map_err(|e| match e {
+        rusqlite::Error::QueryReturnedNoRows => format!("Chat not found: {}", chat_identifier),
+        e => format!("Failed to look up chat: {}", e),
+    })?;
 
     // Update cache
     {
@@ -225,6 +228,17 @@ mod tests {
             .unwrap()
             .execute("DELETE FROM profiles WHERE npub = ?1", rusqlite::params![npub])
             .unwrap();
+    }
+
+    #[test]
+    fn a_failed_chat_lookup_never_reads_as_a_missing_chat() {
+        let (_tmp, _guard) = init_test_db();
+        assert!(get_chat_id_by_identifier("nochat").unwrap_err().starts_with("Chat not found"));
+        let rename = |sql| crate::db::get_write_connection_guard_static().unwrap().execute_batch(sql).unwrap();
+        rename("ALTER TABLE chats RENAME TO chats_away");
+        let failed = get_chat_id_by_identifier("nochat").unwrap_err();
+        rename("ALTER TABLE chats_away RENAME TO chats");
+        assert!(!failed.starts_with("Chat not found"));
     }
 
     #[test]

@@ -85,6 +85,9 @@ pub trait SendCallback: Send + Sync {
     /// Persist message to database. Default is no-op.
     /// Tauri implements this to call save_message + save_slim_chat.
     fn on_persist(&self, _chat_id: &str, _msg: &Message) {}
+
+    /// Whether a DM is saved while still pending, so a quit mid-send leaves it to retry.
+    fn keeps_pending(&self) -> bool { false }
 }
 
 /// No-op callback for headless/CLI/test use.
@@ -291,6 +294,7 @@ async fn rescue_failed_as_sent(entry: &WrapConfirm) {
         state.finalize_pending_message(&entry.chat_id, &entry.pending_id, &entry.rumor_event_id)
     };
     let Some((_old_id, ref msg)) = finalized else { return };
+    settle_pending(entry.callback.as_ref(), &entry.chat_id, &entry.pending_id, Some(msg)).await;
     crate::log_info!(
         "[Send] late relay OK confirmed wrap {} — message {} rescued to sent",
         entry.wrap_id,
@@ -674,6 +678,147 @@ async fn wrap_on_relays(
     false
 }
 
+/// Pending rows this process saved: their sends are still running, whoever is logged in now.
+static SENDING: std::sync::LazyLock<std::sync::Mutex<std::collections::HashSet<String>>> = std::sync::LazyLock::new(Default::default);
+
+/// Marks a row saved while pending; its value is the time the message is signed with.
+fn unsent_key(pending_id: &str) -> String {
+    format!("unsent:{pending_id}")
+}
+
+/// The rumor a Channel send was signed as, which its row may not be filed under yet.
+fn unsent_rumor_key(channel: &str, at_ms: u64) -> String {
+    format!("unsent_rumor:{channel}:{at_ms}")
+}
+
+/// Records a Channel send's rumor for [`recover_unsent`], when a pending row waits on it.
+pub(crate) fn link_rumor(channel: &str, at_ms: u64, rumor_id: &str) {
+    let key = unsent_rumor_key(channel, at_ms);
+    if SENDING.lock().unwrap_or_else(|e| e.into_inner()).contains(&key) {
+        let _ = crate::db::set_sql_setting(key, rumor_id.to_string());
+    }
+}
+
+fn expect_rumor(chat_id: &str, at_ms: u64) {
+    if !chat_id.starts_with("npub1") {
+        SENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(unsent_rumor_key(chat_id, at_ms));
+    }
+}
+
+/// Saves a pending message before anything is published.
+pub async fn keep_pending(callback: &dyn SendCallback, chat_id: &str, msg: &Message) {
+    if !callback.keeps_pending() {
+        return;
+    }
+    SENDING.lock().unwrap_or_else(|e| e.into_inner()).insert(msg.id.clone());
+    expect_rumor(chat_id, msg.at);
+    let saved = match crate::db::events::save_message(chat_id, msg).await {
+        Ok(()) => crate::db::set_sql_setting(unsent_key(&msg.id), msg.at.to_string()),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = saved {
+        crate::log_warn!("[Send] failed to keep the pending message: {}", e);
+    }
+}
+
+/// For a Channel message signed later than its row is dated (its files upload first).
+pub fn publishing_at(callback: &dyn SendCallback, chat_id: &str, pending_id: &str, at_ms: u64) {
+    if callback.keeps_pending() {
+        expect_rumor(chat_id, at_ms);
+        let _ = crate::db::set_sql_setting(unsent_key(pending_id), at_ms.to_string());
+    }
+}
+
+/// Saves what a pending row became, then drops the row if that has another id: a quit between
+/// leaves both, which [`recover_unsent`] tells apart, never neither.
+pub async fn settle_pending(callback: &dyn SendCallback, chat_id: &str, pending_id: &str, settled: Option<&Message>) {
+    if !callback.keeps_pending() {
+        return;
+    }
+    if let Some(msg) = settled {
+        if let Err(e) = crate::db::events::save_message(chat_id, msg).await {
+            crate::log_warn!("[Send] failed to save the sent message: {}", e);
+            return;
+        }
+    }
+    if pending_id.starts_with("pending-") && settled.is_none_or(|m| m.id != pending_id) {
+        let _ = crate::db::events::delete_event(pending_id).await;
+    }
+    forget_pending(chat_id, pending_id);
+}
+
+/// The row is settled or gone: nothing to recover.
+pub fn forget_pending(chat_id: &str, pending_id: &str) {
+    let key = unsent_key(pending_id);
+    if let Ok(Some(at_ms)) = crate::db::get_sql_setting(key.clone()) {
+        if let Ok(at_ms) = at_ms.parse() {
+            let _ = crate::db::remove_setting(&unsent_rumor_key(chat_id, at_ms));
+        }
+        let _ = crate::db::remove_setting(&key);
+    }
+}
+
+/// Turns sends an earlier run never finished into failed messages, to be retried: call before
+/// the chats load. One that did go out before the quit is only dropped.
+pub async fn recover_unsent() -> Result<(), String> {
+    let ids: Vec<String> = {
+        let conn = crate::db::get_db_connection_guard_static()?;
+        let mut stmt = conn
+            .prepare("SELECT substr(key, 8) FROM settings WHERE key >= 'unsent:' AND key < 'unsent;'")
+            .map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
+        rows.filter_map(Result::ok).collect()
+    };
+    for id in ids {
+        if SENDING.lock().unwrap_or_else(|e| e.into_inner()).contains(&id) {
+            continue;
+        }
+        match crate::db::events::get_message_by_id(&id).await? {
+            Some((chat_id, msg)) if msg.pending && msg.mine => {
+                recover_one(&chat_id, msg).await?;
+                forget_pending(&chat_id, &id);
+            }
+            Some((chat_id, _)) => forget_pending(&chat_id, &id),
+            None => {
+                let _ = crate::db::remove_setting(&unsent_key(&id));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn recover_one(chat_id: &str, mut msg: Message) -> Result<(), String> {
+    let id = msg.id.clone();
+    (msg.pending, msg.failed) = (false, true);
+    if chat_id.starts_with("npub1") {
+        let sent = crate::db::nip17_keys::get_resend_payload_by_pending(&id)?
+            .and_then(|kept| kept.rumor.id)
+            .is_some_and(|rumor| crate::db::events::event_exists(&rumor.to_hex()).unwrap_or(false));
+        if sent {
+            return crate::db::events::delete_event(&id).await;
+        }
+    } else {
+        let at_ms = crate::db::get_sql_setting(unsent_key(&id))?.and_then(|v| v.parse().ok()).unwrap_or(msg.at);
+        if let Some(rumor) = crate::db::get_sql_setting(unsent_rumor_key(chat_id, at_ms))? {
+            if !crate::community::v2::service::is_unconfirmed(&rumor) {
+                // A relay took it: it shows as sent, or comes back from there.
+                if id != rumor {
+                    return crate::db::events::delete_event(&id).await;
+                }
+                msg.failed = false;
+            } else if id != rumor {
+                // It goes on as the message it was signed as, so nothing posts twice.
+                if !crate::db::events::event_exists(&rumor)? {
+                    msg.id = rumor;
+                    crate::db::events::save_message(chat_id, &msg).await?;
+                }
+                return crate::db::events::delete_event(&id).await;
+            }
+        }
+    }
+    crate::db::events::save_message(chat_id, &msg).await
+}
+
 /// Success epilogue shared by every confirmed path in the retry loop:
 /// finalize the pending message, notify, persist, fire the self-send.
 #[allow(clippy::too_many_arguments)]
@@ -697,6 +842,7 @@ async fn finalize_gift_wrap_sent(
     };
     // Only now: until the message holds its real id, an echo of it must still find the send.
     remove_wrap_confirm(&confirm.wrap_id);
+    settle_pending(callback.as_ref(), receiver_npub, pending_id, finalized.as_ref().map(|(_, m)| m)).await;
     if let Some((_old_id, ref finalized_msg)) = finalized {
         callback.on_sent(receiver_npub, pending_id, finalized_msg);
         callback.on_persist(receiver_npub, finalized_msg);
@@ -798,6 +944,7 @@ pub async fn send_dm(
     add_pending(receiver_npub, &msg).await;
 
     callback.on_pending(receiver_npub, &msg);
+    keep_pending(callback.as_ref(), receiver_npub, &msg).await;
 
     // Build the rumor
     let milliseconds = now.as_millis() % 1000;
@@ -897,6 +1044,13 @@ pub async fn resend_failed_dm(
     let client = nostr_client().ok_or("Not logged in")?;
     let receiver = PublicKey::from_bech32(receiver_npub)
         .map_err(|e| format!("Invalid npub: {}", e))?;
+
+    // A message from an earlier run may only be on disk, and finalizing needs it in memory.
+    if STATE.lock().await.find_message(failed_msg_id).is_none() {
+        if let Ok(Some((_, msg))) = crate::db::events::get_message_by_id(failed_msg_id).await {
+            STATE.lock().await.add_message_to_participant(receiver_npub, &msg);
+        }
+    }
 
     // Flip the red row back to "sending"; the retry loop's own fail/finalize
     // path returns it to red or promotes it to sent.
@@ -1463,6 +1617,7 @@ pub async fn send_file_dm_from(
     let _ = crate::db::events::populate_reply_context(&mut msg).await;
     add_pending(receiver_npub, &msg).await;
     callback.on_pending(receiver_npub, &msg);
+    keep_pending(callback.as_ref(), receiver_npub, &msg).await;
     let cancel = config.cancel_token.clone().or_else(|| callback.cancel_token(&pending_id));
 
     // Encrypt and upload, or reference a live blob of the same bytes and skip both.
@@ -2198,5 +2353,226 @@ mod seal_tests {
         let weak = Arc::downgrade(&session);
         drop(session);
         assert!(weak.upgrade().is_none(), "the account is freed once nothing else holds it");
+    }
+}
+
+#[cfg(test)]
+mod unsent_tests {
+    use super::*;
+
+    struct Kept;
+    impl SendCallback for Kept {
+        fn keeps_pending(&self) -> bool {
+            true
+        }
+    }
+
+    const PEER: &str = "npub1sn0wdenkukak0d9dfczzeacvhkrgz92ak56egt7vdgzn8pv2wfqqhrjdv9";
+
+    fn account() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+        let guard = crate::db::DB_TEST_GUARD.lock().unwrap_or_else(|e| e.into_inner());
+        crate::db::close_database();
+        crate::db::clear_id_caches();
+        let tmp = tempfile::tempdir().unwrap();
+        let npub = Keys::generate().public_key().to_bech32().unwrap();
+        crate::db::set_app_data_dir(crate::db::shared_test_data_dir().to_path_buf());
+        crate::db::set_current_account(npub.clone()).unwrap();
+        crate::db::init_database(&npub).unwrap();
+        (tmp, guard)
+    }
+
+    fn pending(id: &str) -> Message {
+        Message { id: id.into(), content: "quit me".into(), at: 1_800_000_000_123, pending: true, mine: true, ..Default::default() }
+    }
+
+    fn rumor() -> (Keys, UnsignedEvent) {
+        let me = Keys::generate();
+        let rumor = EventBuilder::new(Kind::PrivateDirectMessage, "quit me")
+            .tag(Tag::public_key(PublicKey::from_bech32(PEER).unwrap()))
+            .finalize_unsigned_with_id(me.public_key());
+        (me, rumor)
+    }
+
+    /// What a new process knows: nothing is being sent.
+    async fn restart() {
+        SENDING.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        recover_unsent().await.unwrap();
+    }
+
+    fn stash(pending_id: &str, rumor: &UnsignedEvent) -> EventId {
+        let wrap = EventBuilder::new(Kind::GiftWrap, "wrap").finalize(&Keys::generate()).unwrap();
+        let to = PublicKey::from_bech32(PEER).unwrap();
+        let secret = Keys::generate();
+        let role = crate::db::nip17_keys::WrapRole::Recipient;
+        crate::db::nip17_keys::store_wrap_key(&wrap.id, &rumor.id.unwrap(), &to, role, secret.secret_key(), &[]).unwrap();
+        crate::db::nip17_keys::stash_resend_payload(&wrap.id, pending_id, &wrap, rumor).unwrap();
+        wrap.id
+    }
+
+    async fn stored(id: &str) -> Option<Message> {
+        crate::db::events::get_message_by_id(id).await.unwrap().map(|(_, m)| m)
+    }
+
+    #[tokio::test]
+    async fn a_quit_mid_send_leaves_a_failed_message() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, PEER, &pending("pending-1")).await;
+        restart().await;
+        let back = stored("pending-1").await.expect("kept");
+        assert!(back.failed && !back.pending);
+        assert_eq!((back.content.as_str(), back.at), ("quit me", 1_800_000_000_123));
+    }
+
+    #[tokio::test]
+    async fn a_send_still_running_is_left_alone() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, PEER, &pending("pending-2")).await;
+        recover_unsent().await.unwrap();
+        let back = stored("pending-2").await.unwrap();
+        assert!(back.pending && !back.failed);
+    }
+
+    #[tokio::test]
+    async fn a_quit_before_the_relay_answered_keeps_the_same_wrap_to_retry() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        keep_pending(&Kept, PEER, &pending("pending-3")).await;
+        let wrap_id = stash("pending-3", &rumor);
+        restart().await;
+        assert!(stored("pending-3").await.unwrap().failed);
+        // Relays drop a duplicate of the same event, so a retry can't post twice.
+        let kept = crate::db::nip17_keys::get_resend_payload_by_pending("pending-3").unwrap().unwrap();
+        assert_eq!(kept.wrap_event.id, wrap_id);
+    }
+
+    #[tokio::test]
+    async fn a_quit_between_saving_the_sent_copy_and_dropping_the_pending_one_leaves_one() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        let sent_id = rumor.id.unwrap().to_hex();
+        keep_pending(&Kept, PEER, &pending("pending-4")).await;
+        stash("pending-4", &rumor);
+        let sent = Message { id: sent_id.clone(), pending: false, ..pending("pending-4") };
+        crate::db::events::save_message(PEER, &sent).await.unwrap();
+        restart().await;
+        assert!(stored("pending-4").await.is_none());
+        let back = stored(&sent_id).await.unwrap();
+        assert!(!back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn a_sent_message_replaces_its_pending_row() {
+        let (_tmp, _guard) = account();
+        let (_me, rumor) = rumor();
+        let sent_id = rumor.id.unwrap().to_hex();
+        keep_pending(&Kept, PEER, &pending("pending-5")).await;
+        let sent = Message { id: sent_id.clone(), pending: false, ..pending("pending-5") };
+        settle_pending(&Kept, PEER, "pending-5", Some(&sent)).await;
+        restart().await;
+        assert!(stored("pending-5").await.is_none());
+        assert!(!stored(&sent_id).await.unwrap().failed);
+    }
+
+    #[tokio::test]
+    async fn a_pending_message_is_sealed_on_disk() {
+        let (_tmp, _guard) = account();
+        struct Clear;
+        impl Drop for Clear {
+            fn drop(&mut self) {
+                crate::state::set_encryption_enabled(false);
+                crate::state::ENCRYPTION_KEY.clear(&[]);
+            }
+        }
+        let _clear = Clear;
+        crate::state::ENCRYPTION_KEY.set([0x33; 32], &[]);
+        crate::state::set_encryption_enabled(true);
+        keep_pending(&Kept, PEER, &pending("pending-6")).await;
+        let raw: String = crate::db::get_db_connection_guard_static()
+            .unwrap()
+            .query_row("SELECT unpack(content) FROM events WHERE id = 'pending-6'", [], |r| r.get(0))
+            .unwrap();
+        assert!(!raw.is_empty() && !raw.contains("quit me"));
+    }
+
+    #[tokio::test]
+    async fn a_caller_that_does_not_ask_saves_nothing() {
+        let (_tmp, _guard) = account();
+        keep_pending(&NoOpSendCallback, PEER, &pending("pending-7")).await;
+        assert!(stored("pending-7").await.is_none());
+    }
+
+    const CHANNEL: &str = "4c2b0f6d9a1e3b7c5d8f2a4e6c9b1d3f5a7e9c2b4d6f8a1c3e5b7d9f2a4c6e8b";
+
+    fn signed_as(at_ms: u64) -> String {
+        let rumor = "ab".repeat(32);
+        link_rumor(CHANNEL, at_ms, &rumor);
+        rumor
+    }
+
+    #[tokio::test]
+    async fn a_quit_mid_channel_send_leaves_a_failed_message() {
+        let (_tmp, _guard) = account();
+        let id = "cd".repeat(32);
+        keep_pending(&Kept, CHANNEL, &pending(&id)).await;
+        keep_pending(&Kept, CHANNEL, &pending("pending-8")).await;
+        restart().await;
+        for id in [id.as_str(), "pending-8"] {
+            let back = stored(id).await.expect("kept");
+            assert!(back.failed && !back.pending);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_signed_channel_send_comes_back_as_the_message_it_was_signed_as() {
+        let (_tmp, _guard) = account();
+        keep_pending(&Kept, CHANNEL, &pending("pending-9")).await;
+        publishing_at(&Kept, CHANNEL, "pending-9", 42);
+        let rumor = signed_as(42);
+        let wrap = EventBuilder::new(Kind::GiftWrap, "wrap").finalize(&Keys::generate()).unwrap();
+        crate::db::set_sql_setting(format!("unconfirmed_wrap:{rumor}"), wrap.as_json()).unwrap();
+        restart().await;
+        assert!(stored("pending-9").await.is_none());
+        let back = stored(&rumor).await.expect("renamed");
+        assert!(back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn a_channel_send_a_relay_took_leaves_no_second_copy() {
+        let (_tmp, _guard) = account();
+        let msg = pending("pending-10");
+        keep_pending(&Kept, CHANNEL, &msg).await;
+        let rumor = signed_as(msg.at);
+        restart().await;
+        assert!(stored("pending-10").await.is_none() && stored(&rumor).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_channel_message_a_relay_took_comes_back_as_sent() {
+        let (_tmp, _guard) = account();
+        let id = "12".repeat(32);
+        let msg = pending(&id);
+        keep_pending(&Kept, CHANNEL, &msg).await;
+        link_rumor(CHANNEL, msg.at, &id);
+        restart().await;
+        let back = stored(&id).await.unwrap();
+        assert!(!back.failed && !back.pending);
+    }
+
+    #[tokio::test]
+    async fn only_a_waiting_row_records_its_rumor() {
+        let (_tmp, _guard) = account();
+        link_rumor(CHANNEL, 7, &"34".repeat(32));
+        assert!(crate::db::get_sql_setting(unsent_rumor_key(CHANNEL, 7)).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn a_settled_row_keeps_its_own_id() {
+        let (_tmp, _guard) = account();
+        let id = "ef".repeat(32);
+        keep_pending(&Kept, CHANNEL, &pending(&id)).await;
+        let sent = Message { pending: false, ..pending(&id) };
+        settle_pending(&Kept, CHANNEL, &id, Some(&sent)).await;
+        restart().await;
+        assert!(!stored(&id).await.unwrap().failed);
     }
 }

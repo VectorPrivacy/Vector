@@ -131,8 +131,13 @@ impl<'a> Reader<'a> {
 
 impl<'a> Gguf<'a> {
     pub fn read(data: &'a [u8]) -> Result<Gguf<'a>> {
+        Gguf::read_as(data, b"GGUF")
+    }
+
+    /// [`Gguf::read`] for a file opening with `magic` instead: one whose tensors lie some other way.
+    pub fn read_as(data: &'a [u8], magic: &[u8; 4]) -> Result<Gguf<'a>> {
         let mut r = Reader { data, at: 0 };
-        if &r.array::<4>()? != b"GGUF" {
+        if &r.array::<4>()? != magic {
             return Err("not a GGUF file");
         }
         if !matches!(r.u32()?, 2 | 3) {

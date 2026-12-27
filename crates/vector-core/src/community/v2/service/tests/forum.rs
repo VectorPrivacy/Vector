@@ -277,3 +277,48 @@ async fn a_post_held_without_its_title_regains_it_when_read_again() {
     ingest(&bed.relay, &community, &general).await;
     assert_eq!(crate::db::threads::forum_posts(&chat).unwrap().len(), 1, "a second read changes nothing");
 }
+
+#[tokio::test]
+async fn a_poll_on_a_post_is_voted_on_and_keeps_its_words() {
+    const NOTE: &str = "This post has a poll.";
+    let (bed, owner, member, community, general) = forum_bed("Polls").await;
+    let chat = crate::simd::hex::bytes_to_hex_32(&general.0);
+    let poll = crate::polls::Poll::compose(&["Pizza", "Sushi"], false, None).unwrap();
+    let (content, tags) = poll.on_post("Friday, my treat.", NOTE);
+    let id = try_send_post_at(&bed.relay, &held(&community), &general, "Lunch?", &content, &[], &[], tags, next_send_ms()).await.map_err(|u| u.error).unwrap();
+    let sent = fetch_channel(&bed.relay, &held(&community), &general, 50).await.unwrap().into_iter().find(|f| f.event.opened().rumor.id.unwrap().to_hex() == id).unwrap();
+    let rumor = &sent.event.opened().rumor;
+    assert_eq!((rumor.kind.as_u16(), rumor.content.as_str()), (super::super::super::kind::MESSAGE, "Friday, my treat.\n\nThis post has a poll."), "an ordinary titled post to apps without Forum polls");
+
+    read_as(&bed, &member, &community).await;
+    ingest(&bed.relay, &held(&community), &general).await;
+    let read = |id: String| async move { crate::db::events::get_message_by_id(&id).await.unwrap().unwrap().1 };
+    let theirs = read(id.clone()).await;
+    assert_eq!((theirs.content.as_str(), theirs.title.as_deref()), ("Friday, my treat.", Some("Lunch?")));
+    assert_eq!(theirs.poll.as_deref().map(|p| p.options.clone()), Some(poll.options.clone()));
+    send_poll_vote(&bed.relay, &held(&community), &general, &id, 0b10).await.unwrap();
+    comment(&bed, &community, &general, &id, None, "sushi!").await.unwrap();
+
+    read_as(&bed, &owner, &community).await;
+    let retitle = PostStateChange { title: Some("Dinner?".into()), ..Default::default() };
+    assert_eq!(set_post_state(&bed.relay, &held(&community), &general, &id, &retitle).await.unwrap_err(), "A poll's title can't be changed.");
+    send_edit(&bed.relay, &held(&community), &general, &id, "You pay.", &[]).await.unwrap();
+    ingest(&bed.relay, &held(&community), &general).await;
+    let mine = read(id.clone()).await;
+    assert_eq!((mine.content.as_str(), mine.poll.as_deref().unwrap().tally(None).counts), ("Friday, my treat.", vec![0, 1]));
+    assert_eq!(crate::db::threads::forum_post(&chat, &id).unwrap().unwrap().comments, 1);
+
+    // As a build without Forum polls kept it: the note in its words, no poll, the vote unread.
+    {
+        let conn = crate::db::get_write_connection_guard_static().unwrap();
+        let bare = serde_json::to_string(&Vec::<Vec<String>>::new()).unwrap();
+        conn.execute("UPDATE events SET tags = ?2 WHERE id = pack(?1)", rusqlite::params![id, bare]).unwrap();
+        conn.execute("DELETE FROM events WHERE kind = 1018", []).unwrap();
+    }
+    crate::state::STATE.lock().await.remove_message(&id);
+    assert!(read(id.clone()).await.poll.is_none());
+    ingest(&bed.relay, &held(&community), &general).await;
+    ingest(&bed.relay, &held(&community), &general).await;
+    let restored = read(id.clone()).await;
+    assert_eq!((restored.content.as_str(), restored.poll.as_deref().unwrap().tally(None).counts), ("Friday, my treat.", vec![0, 1]), "a re-read restores the poll and its votes");
+}

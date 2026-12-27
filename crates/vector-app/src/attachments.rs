@@ -81,6 +81,11 @@ pub fn local_source(att: &Attachment, media_root: &std::path::Path) -> Option<cr
     Some(crate::media::Source::File(if p.is_absolute() { p.to_path_buf() } else { media_root.join(p) }))
 }
 
+/// Our own file with nothing to fetch: still going up, or failed with no copy here.
+fn never_sent(m: &Message, att: &Attachment) -> bool {
+    m.mine && (att.url.is_empty() || (m.failed && !att.downloaded && !held(att)))
+}
+
 fn source(ctx: &Ctx, att: &Attachment) -> Source {
     if att.resident || att.path.is_empty() {
         if let Some(h) = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id) {
@@ -105,7 +110,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
     let mut prev_bottom = 0.;
     for (i, att) in m.attachments.iter().enumerate() {
         let e = ext(att);
-        let unsent = m.mine && att.url.is_empty();
+        let unsent = never_sent(m, att);
         let mut ready = att.downloaded || held(att);
         let failed = media.failed.get(&att.id).cloned();
         // Played from its host: opened on sight when files fetch on sight, else on a tap.
@@ -457,7 +462,7 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
     let (w, h) = within(ctx, meta.map_or((crate::video::MAX_W, (crate::video::MAX_W * 9. / 16.).round()), |i| crate::video::fit(i.width, i.height)));
     let blur = meta.and_then(|i| media.thumb(&i.thumbhash));
     let uploading = m.mine && m.pending;
-    let unsent = m.mine && att.url.is_empty();
+    let unsent = never_sent(m, att);
     let opening = matches!(media.clips.get(&att.id), Some(media::Streaming::Opening | media::Streaming::Ready(_)));
     let plays = !att.downloaded && streamable(att) && failed.is_none() && !matches!(media.clips.get(&att.id), Some(media::Streaming::Failed));
     let downloading = phase == Phase::Downloading;
@@ -736,6 +741,9 @@ fn blur(
         o.into_any_element()
     } else if ctx.held {
         held_box(w, h)
+    } else if never_sent(m, att) {
+        let label = if m.failed { t::file_not_sent() } else { t::file_sending() };
+        div().px(px(9.)).py(px(3.)).rounded(px(10.)).bg(gpui::black().opacity(0.55)).text_size(px(12.)).line_height(px(15.)).text_color(white_a(0.92)).child(label).into_any_element()
     } else {
         download_box(ctx, m, att, w, h, failed, media.resume_progress(&att.id, att.size))
     };

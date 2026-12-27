@@ -2,9 +2,9 @@
 //! persisted lines, every `log` error (GPUI's included), and panics with their backtrace.
 
 #[cfg(not(target_family = "wasm"))]
-use crate::loglimit::{Limiter, Limits};
+use vector_core::loglimit::{Limiter, Limits};
 #[cfg(not(target_family = "wasm"))]
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 #[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
 #[cfg(not(target_family = "wasm"))]
@@ -156,6 +156,22 @@ impl Repeats {
     }
 }
 
+/// env_logger's way to a rationed stderr.
+#[cfg(not(target_family = "wasm"))]
+struct Stderr;
+
+#[cfg(not(target_family = "wasm"))]
+impl Write for Stderr {
+    fn write(&mut self, record: &[u8]) -> std::io::Result<usize> {
+        vector_core::logging::stderr_record(record);
+        Ok(record.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 /// env_logger on stderr as before, with errors also kept in the file.
 #[cfg(not(target_family = "wasm"))]
 struct Logger(env_logger::Logger);
@@ -254,6 +270,12 @@ pub fn init(data_dir: Option<PathBuf>) {
     // No RUST_LOG on a phone: logcat is the only place a launch that never draws can be read.
     #[cfg(target_os = "android")]
     env.parse_filters(if cfg!(any(debug_assertions, feature = "test-build")) { logcat::TEST_FILTER } else { "warn" });
+    // A terminal keeps its colours and every line: its scrollback has a limit of its own, as
+    // logcat does.
+    if !cfg!(target_os = "android") && !std::io::stderr().is_terminal() {
+        vector_core::logging::ration_stderr();
+        env.target(env_logger::Target::Pipe(Box::new(Stderr)));
+    }
     let env = env.build();
     let max = env.filter().max(log::LevelFilter::Error);
     if log::set_boxed_logger(Box::new(Logger(env))).is_ok() {
@@ -264,6 +286,7 @@ pub fn init(data_dir: Option<PathBuf>) {
     std::panic::set_hook(Box::new(move |info| {
         // A panic escaping the hook aborts on the spot, so the report can never be what kills us.
         let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            vector_core::logging::flush_stderr();
             let backtrace = std::backtrace::Backtrace::force_capture();
             let report = format!(
                 "[{} PANIC] {info}\n\nBacktrace:\n{backtrace}\n", // i18n-exempt: log format
@@ -350,7 +373,7 @@ mod logcat {
         use std::io::Write;
         use std::path::{Path, PathBuf};
         use std::sync::Mutex;
-        use crate::loglimit::{Limiter, Limits};
+        use vector_core::loglimit::{Limiter, Limits};
 
         enum Mirror {
             Waiting(Vec<u8>),

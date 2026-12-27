@@ -13841,7 +13841,7 @@ version = "0.1.0"
 
 [[package]]
 name = "vector-app"
-version = "0.6.0-19"
+version = "0.6.0-20"
 dependencies = [
  "anyhow",
  "arboard",
@@ -14250,6 +14250,7 @@ name = "vector-translate"
 version = "0.1.0"
 dependencies = [
  "fxtranslate",
+ "libc",
  "memmap2",
  "sha2 0.10.9",
  "unicode-general-category",

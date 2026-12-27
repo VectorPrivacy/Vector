@@ -37,7 +37,7 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
-pub use tiles::path as tiles_path;
+pub use tiles::{DISK_ROOM, beside as kept_beside, claimed, path as tiles_path, quiet, sweep};
 
 /// Whether the GPU has room to load [`BEST`] now.
 pub fn best_room() -> bool {
@@ -72,13 +72,11 @@ pub fn url(file: &crate::catalog::File) -> String {
 /// Decode speed on this device, in tokens a second: loads the model once and runs
 /// [`Hy::calibrate`].
 pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
-    // Nothing is written for a device that may not be chosen.
-    stopped()?;
-    Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() }.calibrate()
+    Hy::load_aside(path, device)?.calibrate()
 }
 
-/// Loads the model once on `device`, writing what it reads from beside the model, so the first
-/// message doesn't wait on that.
+/// Loads the model once on `device`, which leaves the file as that reads it, so the first message
+/// doesn't wait on that.
 pub fn prepare(path: &Path, device: Device) -> Result<(), String> {
     Hy::load(path, device).map(drop)
 }
@@ -136,13 +134,23 @@ pub fn cpu_threads(phone: bool) -> usize {
 /// Free GPU memory Hy needs: weights, cache and working space, with room to spare.
 const GPU_FREE: usize = 2 << 30;
 
+/// Whether the device has the memory for Hy at all.
+fn enough_memory(memory_mb: u64, phone: bool) -> bool {
+    // A desktop sold with 8 GB reports less: firmware and built-in graphics keep some.
+    memory_mb >= if phone { 6 * 1024 } else { 7 * 1024 }
+}
+
+/// Whether the processor has the instructions Hy needs to keep up.
+fn fast_cpu() -> bool {
+    vector_ai::cpu::avx2_fma() || vector_ai::cpu::dotprod()
+}
+
 /// The devices Hy may run on here, a GPU first, for [`measure`] to choose between once the
 /// model is fetched; none where it would be too slow or short of memory.
 pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     let cpu = Device::Cpu { threads: cpu_threads(phone) };
     let mut out = Vec::new();
-    // A desktop sold with 8 GB reports less: firmware and built-in graphics keep some.
-    if memory_mb < if phone { 6 * 1024 } else { 7 * 1024 } {
+    if !enough_memory(memory_mb, phone) {
         return out;
     }
     // Apple's GPU shares memory with the CPU and beats it: measured 183 vs 135 tok/s.
@@ -153,11 +161,16 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     if model::gpu().is_some_and(|(_, free, _)| free >= GPU_FREE) {
         out.push(Device::Gpu);
     }
-    let fast_cpu = vector_ai::cpu::avx2_fma() || vector_ai::cpu::dotprod();
-    if fast_cpu {
+    if fast_cpu() {
         out.push(cpu);
     }
     out
+}
+
+/// Whether [`devices`] has any. The processor answers first: asking after a GPU loads its driver,
+/// tens of milliseconds and megabytes.
+pub fn runs(memory_mb: u64, phone: bool) -> bool {
+    enough_memory(memory_mb, phone) && (fast_cpu() || !devices(memory_mb, phone).is_empty())
 }
 
 /// GPU memory a discrete or integrated GPU needs before Hy is fetched unasked.
@@ -169,6 +182,9 @@ const GPU_DEFAULT_TOTAL: usize = 4 << 30;
 pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
     if phone {
         return false;
+    }
+    if fast_cpu() && !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return enough_memory(memory_mb, phone);
     }
     let devices = devices(memory_mb, phone);
     devices.iter().any(|d| matches!(d, Device::Cpu { .. }))
@@ -264,6 +280,13 @@ impl Hy {
     pub fn load(path: &Path, device: Device) -> Result<Hy, String> {
         stopped()?;
         Ok(Hy { model: Model::load(path, device)?, logits: Vec::new() })
+    }
+
+    /// [`Hy::load`] for a device standing in for the one chosen: the file stays as that one
+    /// reads it.
+    pub fn load_aside(path: &Path, device: Device) -> Result<Hy, String> {
+        stopped()?;
+        Ok(Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() })
     }
 
     pub fn model(&self) -> &Model {

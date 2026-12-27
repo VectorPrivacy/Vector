@@ -68,6 +68,39 @@ fn text_fallbacks(text: &str) -> Option<FontFallbacks> {
     TEXT_FALLBACKS.get().and_then(|pick| pick(text))
 }
 
+type TextFace = fn(&str, bool) -> Option<(&'static str, Vec<std::ops::Range<usize>>)>;
+
+static TEXT_FACE: std::sync::OnceLock<TextFace> = std::sync::OnceLock::new();
+
+/// A family to set parts of a line in whatever their runs ask for, so a joining script whose
+/// letters the runs' font only partly has is drawn whole from one that has them all.
+pub fn set_text_face(pick: TextFace) {
+    TEXT_FACE.set(pick).ok();
+}
+
+thread_local! {
+    static TEXT_FACE_FORCED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Holds the text face on for text shaped while it lives. See [`force_text_face`].
+pub struct TextFaceForced(bool);
+
+impl Drop for TextFaceForced {
+    fn drop(&mut self) {
+        TEXT_FACE_FORCED.set(self.0);
+    }
+}
+
+/// For a block shaped piece by piece, where a piece alone can't tell that the block needs the
+/// face its picker would give the whole.
+pub fn force_text_face(on: bool) -> TextFaceForced {
+    TextFaceForced(TEXT_FACE_FORCED.replace(on || TEXT_FACE_FORCED.get()))
+}
+
+fn text_face(text: &str) -> Option<(&'static str, Vec<std::ops::Range<usize>>)> {
+    TEXT_FACE.get().and_then(|pick| pick(text, TEXT_FACE_FORCED.get()))
+}
+
 /// Returns the vertical offset used to paint an underline within a line.
 pub fn underline_y_offset(line_height: Pixels, ascent: Pixels, descent: Pixels) -> Pixels {
     let padding_top = (line_height - ascent - descent) / 2.;
@@ -756,6 +789,7 @@ impl WindowTextSystem {
         let mut process_line = |line_text: SharedString, line_start, line_end| {
             font_runs.clear();
             let hint = text_fallbacks(&line_text);
+            let face = text_face(&line_text);
 
             let mut decoration_runs = <Vec<DecorationRun>>::new();
             let mut run_start = line_start;
@@ -786,18 +820,15 @@ impl WindowTextSystem {
                     true
                 };
 
-                let font_id = self.resolve_font_for(&run.font, hint.as_ref());
-                if let Some(font_run) = font_runs.last_mut()
-                    && font_id == font_run.font_id
-                    && !decoration_changed
-                {
-                    font_run.len += run_len_within_line;
-                } else {
-                    font_runs.push(FontRun {
-                        len: run_len_within_line,
-                        font_id,
-                    });
-                }
+                let start = run_start - line_start;
+                self.push_font_runs(
+                    &mut font_runs,
+                    start..start + run_len_within_line,
+                    &run.font,
+                    hint.as_ref(),
+                    face.as_ref(),
+                    !decoration_changed,
+                );
 
                 // Preserve the remainder of the run for the next line
                 run.len -= run_len_within_line;
@@ -915,8 +946,50 @@ impl WindowTextSystem {
         }
     }
 
+    /// Adds the font runs for `span` of a line, cut where `face` takes over.
+    fn push_font_runs(
+        &self,
+        font_runs: &mut Vec<FontRun>,
+        span: std::ops::Range<usize>,
+        font: &Font,
+        hint: Option<&FontFallbacks>,
+        face: Option<&(&'static str, Vec<std::ops::Range<usize>>)>,
+        mut join: bool,
+    ) {
+        let mut push = |len: usize, font_id: FontId| {
+            match font_runs.last_mut() {
+                Some(last) if join && last.font_id == font_id => last.len += len,
+                _ => font_runs.push(FontRun { len, font_id }),
+            }
+            join = true;
+        };
+        let mut at = span.start;
+        if let Some((family, ranges)) = face {
+            for range in ranges {
+                let (from, to) = (range.start.max(at), range.end.min(span.end));
+                if from >= to {
+                    continue;
+                }
+                if from > at {
+                    push(from - at, self.resolve_font_for(font, hint));
+                }
+                let other = Font {
+                    family: (*family).into(),
+                    ..font.clone()
+                };
+                push(to - from, self.resolve_font_for(&other, hint));
+                at = to;
+            }
+        }
+        if at < span.end {
+            push(span.end - at, self.resolve_font_for(font, hint));
+        }
+    }
+
     fn font_runs(&self, text: &str, runs: &[TextRun]) -> Vec<FontRun> {
         let hint = text_fallbacks(text);
+        let face = text_face(text);
+        let mut start = 0;
         let mut last_run = None::<&TextRun>;
         let mut font_runs = self.font_runs_buffer.take();
         font_runs.clear();
@@ -935,18 +1008,15 @@ impl WindowTextSystem {
                 true
             };
 
-            let font_id = self.resolve_font_for(&run.font, hint.as_ref());
-            if let Some(font_run) = font_runs.last_mut()
-                && font_id == font_run.font_id
-                && !decoration_changed
-            {
-                font_run.len += run.len;
-            } else {
-                font_runs.push(FontRun {
-                    len: run.len,
-                    font_id,
-                });
-            }
+            self.push_font_runs(
+                &mut font_runs,
+                start..start + run.len,
+                &run.font,
+                hint.as_ref(),
+                face.as_ref(),
+                !decoration_changed,
+            );
+            start += run.len;
         }
 
         font_runs

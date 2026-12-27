@@ -95,9 +95,9 @@ unsafe fn run(cols: usize, rows: usize, n: usize, threads: usize) {
 
         let ms = |d: Duration| d.as_secs_f64() * 1e3;
         print!("{cols}x{rows} n={n} threads={threads}: ggml {:.3} ms", ms(theirs));
-        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
+        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon]).filter(|k| k.available()) {
             let is8 = q4_type == g::ggml_type_GGML_TYPE_Q8_0;
-            let m = (!is8).then(|| vector_ai::q4::Matrix::pack(&q4, cols, rows).unwrap().using(kernel).unwrap());
+            let m = (!is8).then(|| vector_ai::q4::Matrix::pack_for(kernel, &q4, cols, rows).unwrap());
             let mut packed = vec![0; if is8 { vector_ai::q8::size(cols, rows) } else { 0 }];
             if is8 {
                 vector_ai::q8::pack(&q4, cols, rows, &mut packed);

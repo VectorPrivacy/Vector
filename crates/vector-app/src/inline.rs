@@ -340,6 +340,8 @@ pub struct Inline {
     inert_people: bool,
     /// Told where this atom's lines sit as painted.
     mark: Option<(usize, Rc<std::cell::Cell<Option<Mark>>>)>,
+    /// A letter somewhere in it needs the fuller Arabic face, so every piece takes it.
+    arabic: bool,
     /// A highlight gliding to this atom, painted under the text in this colour.
     glide: Option<(Option<usize>, Rc<RefCell<crate::spring::Glide>>, Hsla)>,
     /// Draws afresh this long after it paints (zero: next frame), even where its row replays.
@@ -356,9 +358,11 @@ pub struct Mark {
 }
 
 pub fn inline(atoms: impl Into<Rc<[Atom]>>, base: Look) -> Inline {
+    let atoms = atoms.into();
     Inline {
+        arabic: needs_arabic_face(&atoms),
         id: None,
-        atoms: atoms.into(),
+        atoms,
         base,
         on_click: None,
         clamp: 0,
@@ -876,6 +880,10 @@ fn piece_width(atoms: &[Atom], atom: usize, range: Range<usize>, cache: &mut Sha
     sh.at(range.end) - sh.at(range.start)
 }
 
+fn needs_arabic_face(atoms: &[Atom]) -> bool {
+    atoms.iter().any(|a| matches!(a, Atom::Text { text, .. } if crate::lang::needs_arabic_face(text)))
+}
+
 pub fn has_rtl(text: &str) -> bool {
     use unicode_bidi::{BidiClass, bidi_class};
     // No right-to-left character comes before U+0590, whose UTF-8 starts with 0xD6.
@@ -889,6 +897,7 @@ pub(crate) fn layout(atoms: &[Atom], base: &Look, width: f32, ltr: bool, window:
 
 /// Wraps until a line past `limit` begins, which a clamp needs only to know there is more.
 fn layout_upto(atoms: &[Atom], base: &Look, width: f32, limit: usize, ltr: bool, window: &Window) -> Laid {
+    let _face = gpui::force_text_face(needs_arabic_face(atoms));
     let mut segs = segments(atoms, window);
     let mut cache = ShapeCache::new();
     let mut lines: Vec<Vec<Placed>> = vec![Vec::new()];
@@ -1128,6 +1137,7 @@ fn flush_to(laid: &mut Laid, edge: f32) {
 
 /// Wrapped at `width`, kept to `lines` when that is not 0.
 fn layout_clamped(atoms: &[Atom], base: &Look, width: f32, lines: usize, ltr: bool, window: &Window) -> Laid {
+    let _face = gpui::force_text_face(needs_arabic_face(atoms));
     match lines {
         0 => layout(atoms, base, width, ltr, window),
         // A clamped box clips, so it asks no room of its own (`min-width: auto` is 0).
@@ -1655,6 +1665,7 @@ impl Element for Inline {
         window: &mut Window,
         cx: &mut App,
     ) {
+        let _face = gpui::force_text_face(self.arabic);
         let s = laid.borrow();
         if let Some((atom, cell)) = &self.mark {
             let y0 = f32::from(bounds.origin.y);
@@ -2367,6 +2378,7 @@ pub(crate) fn plain_body(atoms: &[Atom]) -> String {
 
 /// The plain-text offset nearest `local`, a point in the paragraph's own space.
 pub(crate) fn hit(atoms: &[Atom], laid: &Laid, local: gpui::Point<Pixels>, window: &Window) -> usize {
+    let _face = gpui::force_text_face(needs_arabic_face(atoms));
     let (Some(first), Some(last)) = (laid.lines.first(), laid.lines.last()) else { return 0 };
     let (x, y) = (f32::from(local.x), f32::from(local.y));
     if y < first.top {
@@ -2398,6 +2410,7 @@ pub(crate) fn hit(atoms: &[Atom], laid: &Laid, local: gpui::Point<Pixels>, windo
 /// Where the plain-text span `picked` is drawn, in the paragraph's own space: one box per line,
 /// so neighbouring pieces' translucent fills don't overlap into seams.
 pub(crate) fn rects(atoms: &[Atom], laid: &Laid, picked: Range<usize>, window: &Window) -> Vec<Bounds<Pixels>> {
+    let _face = gpui::force_text_face(needs_arabic_face(atoms));
     let starts = starts(atoms);
     let mut out = Vec::new();
     for line in &laid.lines {
@@ -2526,6 +2539,50 @@ mod rtl_tests {
         assert!(f32::from(line.width) >= x(11), "width {:?} short of the last glyph", line.width);
     }
 
+    /// Every bundled Rubik draws Vietnamese and the other accented Latin alphabets itself, typed
+    /// composed or with combining marks, so no word mixes two fonts.
+    #[test]
+    fn rubik_draws_accented_latin_without_falling_back() {
+        let ts = platform_text();
+        ts.add_fonts(crate::assets::fonts()).unwrap();
+        let text = "\
+            aáàảãạăắằẳẵặâấầẩẫậbcdđeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵ\
+            AÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬĐÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ₫ \
+            əƏɔƆ ẹọṣẸỌṢịụṅỊỤṄ ǎǐǒǔǖǘǚǜ ṛṇṭḍṣḥṃ ẽỹ";
+        // e + circumflex + acute, o + horn + dot below, u + horn + hook above, a + breve + grave.
+        let decomposed = "e\u{302}\u{301} o\u{31b}\u{323} u\u{31b}\u{309} a\u{306}\u{300}";
+        let composed = "\u{1ebf} \u{1ee3} \u{1eed} \u{1eb1}";
+        // Yoruba's toned dotted vowels have no composed letter: the tone must sit over the vowel.
+        let stacked = "\u{1ecd}\u{300}\u{1eb9}\u{301}";
+        for weight in [300., 400., 500., 600., 700., 800.] {
+            for italic in [false, true] {
+                let mut font = gpui::font("Rubik"); // i18n-exempt: font name
+                font.weight = gpui::FontWeight(weight);
+                if italic {
+                    font = font.italic();
+                }
+                let id = ts.font_id(&font).unwrap();
+                let shape = |text: &str| ts.layout_line(text, px(16.), &[gpui::FontRun { len: text.len(), font_id: id }]);
+                // A mark the shaper offsets has to be drawn there, over its vowel rather than after it.
+                for toned in ["\u{1ecd}\u{300}", "\u{1eb9}\u{301}"] {
+                    let line = shape(toned);
+                    let glyphs: Vec<_> = line.runs.iter().flat_map(|r| r.glyphs.iter()).collect();
+                    assert!(glyphs.iter().all(|g| g.position.x < line.width - px(3.)), "tone drawn after its vowel: {glyphs:?} in {:?}", line.width);
+                }
+                // Two weights can share a face, which the shaper names by its first id.
+                let face = shape("a").runs[0].font_id;
+                for text in [text, decomposed, composed, stacked] {
+                    for run in &shape(text).runs {
+                        let from: Vec<usize> = run.glyphs.iter().map(|g| g.index).collect();
+                        assert_eq!(run.font_id, face, "weight {weight} italic {italic}: fallback for bytes {from:?} of {text}");
+                    }
+                }
+                let (a, b) = (shape(decomposed).width, shape(composed).width);
+                assert!((f32::from(a) - f32::from(b)).abs() < 1., "combining marks set {a:?}, composed letters {b:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_platform_shaper_reads_a_hebrew_first_line_right_to_left() {
         let _ = env_logger::builder().is_test(true).try_init();
@@ -2539,6 +2596,47 @@ mod rtl_tests {
         let order = [x(10), x(8), x(5), x(6), x(2), x(0)];
         assert!(order.windows(2).all(|w| w[0] < w[1]), "\u{5d3} \u{5d2} a b \u{5d1} \u{5d0} at {order:?}");
         assert!(x(10) > -0.5 && f32::from(line.width) >= x(0), "line off its 0..{:?} span: {order:?}", line.width);
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod arabic_face_tests {
+    use gpui::px;
+
+    /// A line with an Urdu letter sets every Arabic word in one font; Persian stays in Rubik.
+    #[test]
+    fn arabic_letters_rubik_lacks_move_the_line_to_one_font() {
+        let ts: std::sync::Arc<dyn gpui::PlatformTextSystem> =
+            std::sync::Arc::new(gpui_wgpu::CosmicTextSystem::new("Rubik")); // i18n-exempt: font name
+        ts.add_fonts(crate::assets::fonts()).unwrap();
+        gpui::set_text_face(crate::lang::arabic_face);
+        let mut cx = gpui::TestAppContext::build_with_text_system(gpui::TestDispatcher::new(0), None, ts);
+        let win = cx.add_empty_window();
+        let fonts = |cx: &mut gpui::VisualTestContext, text: &'static str| {
+            cx.update(|window, _| {
+                let run = gpui::TextRun { len: text.len(), font: gpui::font("Rubik"), color: gpui::white(), background_color: None, underline: None, strikethrough: None }; // i18n-exempt: font name
+                let line = window.text_system().shape_line(text.into(), px(16.), &[run], None);
+                let mut names: Vec<String> = line
+                    .runs
+                    .iter()
+                    .flat_map(|r| {
+                        let family = ["Rubik", "Vector Arabic"].into_iter().find(|f| window.text_system().resolve_font(&gpui::font(*f)) == r.font_id); // i18n-exempt: font names
+                        r.glyphs.iter().map(move |g| (family.unwrap_or("another").to_string(), g.index))
+                    })
+                    .filter(|(_, i)| !text[*i..].starts_with(|c: char| c.is_ascii()))
+                    .map(|(family, _)| family)
+                    .collect();
+                names.sort();
+                names.dedup();
+                names
+            })
+        };
+        // "How are you, friend" in Urdu, with an English word between.
+        assert_eq!(fonts(win, "آپ کیسے ہیں ok دوست پڑھیں"), ["Vector Arabic"]);
+        assert_eq!(fonts(win, "سلام دوست، چطوری؟"), ["Rubik"]);
+        // A piece of a block that needs the face takes it too.
+        let _face = gpui::force_text_face(true);
+        assert_eq!(fonts(win, "سلام دوست"), ["Vector Arabic"]);
     }
 }
 

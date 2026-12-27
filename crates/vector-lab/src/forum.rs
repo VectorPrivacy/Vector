@@ -29,7 +29,7 @@ pub async fn run(role: &str, lab: Lab) {
 }
 
 /// Poll `f` every 200 ms for up to `secs`.
-async fn until<T>(secs: u64, mut f: impl AsyncFnMut() -> Option<T>) -> Option<T> {
+pub(crate) async fn until<T>(secs: u64, mut f: impl AsyncFnMut() -> Option<T>) -> Option<T> {
     let t = Instant::now();
     loop {
         if let Some(v) = f().await {
@@ -97,11 +97,25 @@ async fn able<T>(secs: u64, mut f: impl AsyncFnMut() -> Result<T>) -> Result<T> 
     }
 }
 
+/// A sealed event and the relays it goes to.
+pub(crate) type Wrap = (nostr_sdk::prelude::Event, Vec<String>);
+
 /// Publish a rumor of `kind` in `channel` as a client that skips every local check would:
 /// the read address, the channel's binding, then `tags`, then the `ms` remainder.
-async fn force(channel: &str, kind: u16, content: &str, tags: Vec<Vec<String>>, ms: u64) -> std::result::Result<String, String> {
-    use nostr_sdk::prelude::{Kind, Tag, Timestamp, UnsignedEvent};
+pub(crate) async fn force(channel: &str, kind: u16, content: &str, tags: Vec<Vec<String>>, ms: u64) -> std::result::Result<String, String> {
+    publish_wrap(seal(channel, kind, content, tags)?(ms)).await
+}
+
+pub(crate) async fn publish_wrap(wrap: std::result::Result<(String, Wrap), String>) -> std::result::Result<String, String> {
     use vector_core::community::transport::{LiveTransport, Transport};
+    let (id, (wrap, relays)) = wrap?;
+    LiveTransport::with_timeout(Duration::from_secs(12)).publish(&wrap, &relays).await?;
+    Ok(id)
+}
+
+/// The rumor [`force`] sends, ready to seal at a later time with the keys held now.
+pub(crate) fn seal(channel: &str, kind: u16, content: &str, tags: Vec<Vec<String>>) -> std::result::Result<impl FnOnce(u64) -> std::result::Result<(String, Wrap), String> + Send, String> {
+    use nostr_sdk::prelude::{Kind, Tag, Timestamp, UnsignedEvent};
     use vector_core::community::v2::{chat, derive, stream};
     use vector_core::community::{ChannelId, CommunityId};
     let hex = |h: &str| vector_core::simd::hex::hex_to_bytes_32_checked(h).ok_or("bad id".to_string());
@@ -115,25 +129,27 @@ async fn force(channel: &str, kind: u16, content: &str, tags: Vec<Vec<String>>, 
     for t in tags {
         all.push(Tag::parse(t).map_err(|e| e.to_string())?);
     }
-    all.push(Tag::custom("ms", [(ms % 1000).to_string()]));
     let me = vector_core::state::my_public_key().ok_or("not logged in")?;
-    let mut rumor = UnsignedEvent::new(me, Timestamp::from_secs(ms / 1000), Kind::from(kind), all, content);
-    rumor.ensure_id();
-    let id = rumor.id.ok_or("no id")?.to_hex();
-    let (wrap, _) = vector_core::state::MY_SECRET_KEY
-        .with_keys(|k| chat::seal_chat_rumor(&rumor, &group, k, Timestamp::from_secs(ms / 1000), false))
-        .ok_or("no key")?
-        .map_err(|e| format!("{e:?}"))?;
-    LiveTransport::with_timeout(Duration::from_secs(12)).publish(&wrap, &community.relays).await?;
-    Ok(id)
+    let (relays, content) = (community.relays.clone(), content.to_string());
+    Ok(move |ms: u64| {
+        all.push(Tag::custom("ms", [(ms % 1000).to_string()]));
+        let mut rumor = UnsignedEvent::new(me, Timestamp::from_secs(ms / 1000), Kind::from(kind), all, content);
+        rumor.ensure_id();
+        let id = rumor.id.ok_or("no id")?.to_hex();
+        let (wrap, _) = vector_core::state::MY_SECRET_KEY
+            .with_keys(|k| chat::seal_chat_rumor(&rumor, &group, k, Timestamp::from_secs(ms / 1000), false))
+            .ok_or("no key")?
+            .map_err(|e| format!("{e:?}"))?;
+        Ok((id, (wrap, relays)))
+    })
 }
 
-fn hex_of(npub: &str) -> String {
+pub(crate) fn hex_of(npub: &str) -> String {
     use vector_sdk::nostr::FromBech32;
     vector_sdk::nostr::PublicKey::from_bech32(npub).map(|p| p.to_hex()).unwrap_or_default()
 }
 
-fn s(v: &[&str]) -> Vec<String> {
+pub(crate) fn s(v: &[&str]) -> Vec<String> {
     v.iter().map(|x| x.to_string()).collect()
 }
 
@@ -610,7 +626,7 @@ async fn reader(who: &str, lab: &Lab, bot: &VectorBot, checks: &mut Checks) {
     }
 }
 
-fn forum_target(channel: &str) -> (vector_core::community::v2::community::CommunityV2, vector_core::community::ChannelId) {
+pub(crate) fn forum_target(channel: &str) -> (vector_core::community::v2::community::CommunityV2, vector_core::community::ChannelId) {
     let hex = |h: &str| vector_core::simd::hex::hex_to_bytes_32(h);
     let cid = vector_core::db::community::community_id_for_channel(channel).ok().flatten().expect("a community");
     let community = vector_core::db::community::load_community_v2(&vector_core::community::CommunityId(hex(&cid))).ok().flatten().expect("a community");

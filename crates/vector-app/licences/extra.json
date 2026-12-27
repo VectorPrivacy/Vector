@@ -77,7 +77,15 @@
     "name": "Rubik",
     "licence": "OFL-1.1",
     "url": "https://github.com/googlefonts/rubik",
-    "credit": "Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik). Includes static instances cut from the variable font, and a spacing font derived from it.",
+    "credit": "Copyright 2015 The Rubik Project Authors (https://github.com/googlefonts/rubik). Includes static instances cut from the variable font, with accented Latin letters added by Vector, and a spacing font derived from it.",
+    "texts": ["texts/OFL-1.1.txt"],
+    "main": true
+  },
+  {
+    "name": "Noto Naskh Arabic",
+    "licence": "OFL-1.1",
+    "url": "https://github.com/notofonts/arabic",
+    "credit": "Copyright 2019-2020 Google LLC (https://github.com/notofonts/arabic). Bundled renamed as Vector Arabic, with one added letter.",
     "texts": ["texts/OFL-1.1.txt"],
     "main": true
   },

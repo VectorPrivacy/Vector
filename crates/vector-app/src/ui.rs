@@ -8890,7 +8890,7 @@ impl VectorApp {
         if self.has_staged() && bot.is_none() {
             return self.send_staged(id.to_string(), text, reply, cx);
         }
-        if text.trim().is_empty() {
+        if text.trim().is_empty() && !self.post_has_poll() {
             return;
         }
         if self.live {
@@ -9393,7 +9393,7 @@ impl VectorApp {
         }
         let now = web_time::Instant::now();
         self.staged.retain(|s| !s.spent(now));
-        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged();
+        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged() || self.post_has_poll();
         self.sync_wallpaper(cx);
         if self.wallpaper.moving() {
             window.request_animation_frame();
@@ -9406,7 +9406,7 @@ impl VectorApp {
         {
             self.close_popups(cx);
         }
-        if matches!(self.screen, Screen::Main)
+        if self.takes_links()
             && let Some(a) = self.pending_link.take()
         {
             cx.defer_in(window, move |app, window, cx| {
@@ -13812,7 +13812,7 @@ impl VectorApp {
                     let (was, at) = self.attach_turn.get();
                     let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
-                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
+                    let polls = self.offers_poll();
                     match self.attach {
                         Some(o) => {
                             let mini = self.miniapps_view(window, cx);
@@ -15280,7 +15280,7 @@ impl VectorApp {
 
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
-        let any = self.has_staged();
+        let any = self.has_staged() || self.post_has_poll();
         let editing = matches!(self.mode, Mode::Edit { .. });
         self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
@@ -16518,25 +16518,46 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// The Create Poll card, for the open channel.
+    /// A poll is a Channel message or part of a new post: a comment or a thread's reply can't be one.
+    pub(super) fn offers_poll(&self) -> bool {
+        matches!(self.forum_mode(), None | Some(forum_ops::Mode::Compose)) && self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some())
+    }
+
+    /// The Create Poll card, for the open channel, or for the post being written in it.
     fn open_poll_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(channel) = self.open.clone() else { return };
         self.attach = None;
         self.mini = None;
         let question = cx.new(crate::pollcompose::question_input);
-        let answers: Vec<Entity<TextInput>> = (1..=2).map(|n| cx.new(|cx| crate::pollcompose::answer_input(n, cx))).collect();
+        let post = self.forum.compose.as_ref().filter(|_| matches!(self.forum_mode(), Some(forum_ops::Mode::Compose)));
+        let for_post = post.is_some();
+        let draft = post.and_then(|c| c.poll.clone());
+        let labels = draft.as_ref().map(|d| d.labels.clone()).unwrap_or_default();
+        let answers: Vec<Entity<TextInput>> = (0..labels.len().max(2))
+            .map(|i| {
+                cx.new(|cx| {
+                    let mut input = crate::pollcompose::answer_input(i + 1, cx);
+                    if let Some(l) = labels.get(i) {
+                        input.set_text(l, cx);
+                    }
+                    input
+                })
+            })
+            .collect();
         self.watch_poll_input(&question, window, cx);
         for a in &answers {
             self.watch_poll_input(a, window, cx);
         }
-        window.focus(&question.focus_handle(cx), cx);
+        let first = if for_post { &answers[0] } else { &question };
+        window.focus(&first.focus_handle(cx), cx);
         window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
+            for_post,
             answers,
-            multi: false,
-            days: crate::pollcompose::DEFAULT_DAYS,
+            multi: draft.as_ref().is_some_and(|d| d.multi),
+            days: draft.map_or(crate::pollcompose::DEFAULT_DAYS, |d| d.days),
             busy: false,
             error: None,
         });
@@ -16600,9 +16621,21 @@ impl VectorApp {
             Act::Submit => {
                 if !m.valid(cx) || m.busy {
                     if !m.busy {
-                        m.error = Some(t::poll_needs_two().to_string());
+                        m.error = Some(if m.for_post { t::poll_post_needs_two() } else { t::poll_needs_two() }.to_string());
                     }
                     cx.notify();
+                    return;
+                }
+                if m.for_post {
+                    let labels = m.labels(cx).into_iter().filter(|l| !l.is_empty()).collect();
+                    let draft = crate::pollcompose::Draft { labels, multi: m.multi, days: m.days };
+                    if let Some(c) = self.forum.compose.as_mut().filter(|c| c.channel == m.channel) {
+                        c.poll = Some(draft);
+                    }
+                    self.fades.poll.close(self.poll_compose.take());
+                    self.staged_changed(cx);
+                    window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                    self.notify_forum(cx);
                     return;
                 }
                 let (channel, question, labels, multi, days) =
@@ -16641,6 +16674,7 @@ impl VectorApp {
         let bit = 1u32 << option;
         let picks = self.poll_picks.entry(poll.to_string()).or_default();
         *picks = if multi { *picks ^ bit } else { bit };
+        self.notify_forum(cx);
         cx.notify();
     }
 
@@ -16650,6 +16684,7 @@ impl VectorApp {
         if !self.poll_voting.insert(poll.to_string()) {
             return;
         }
+        self.notify_forum(cx);
         cx.notify();
         let (chat, poll) = (chat.to_string(), poll.to_string());
         let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
@@ -16663,6 +16698,7 @@ impl VectorApp {
                     }
                     Err(e) => this.show_toast(&e, cx),
                 }
+                this.notify_forum(cx);
                 cx.notify();
             })
             .ok();
@@ -19250,7 +19286,7 @@ impl VectorApp {
         let (text, caret) = (input.text().to_string(), input.caret());
         let shown = |app: &Self| (app.shortcode.is_some(), app.mention.is_some(), app.time_pick.is_some(), app.time_chip.as_ref().map(|c| c.key()));
         let (before, send_before) = (shown(self), self.send_shown);
-        let send = !text.trim().is_empty() || self.has_staged();
+        let send = !text.trim().is_empty() || self.has_staged() || self.post_has_poll();
         if send != self.send_shown {
             self.send_shown = send;
             self.send_flipped = Some(web_time::Instant::now());
@@ -19754,11 +19790,17 @@ impl VectorApp {
     /// An action from outside the window: taken now, or once an account is open.
     fn take_link(&mut self, a: vector_core::deep_link::DeepLinkAction, window: &mut Window, cx: &mut Context<Self>) {
         crate::tray::show(window, cx);
-        if matches!(self.screen, Screen::Main) {
+        if self.takes_links() {
             self.open_deep_link(a, window, cx);
         } else {
             self.pending_link = Some(a);
         }
+    }
+
+    /// Once the account's chats are in the store: their arrival replaces every chat, and with it
+    /// the history of one opened sooner.
+    fn takes_links(&self) -> bool {
+        matches!(self.screen, Screen::Main) && self.booted
     }
 
     /// `openDeepLink`: a link only ever opens a place; joining takes a tap there.
@@ -21976,6 +22018,8 @@ impl VectorApp {
         }
         .unwrap_or_else(|| "full".into());
         self.leave_panes(cx);
+        #[cfg(not(target_family = "wasm"))]
+        backend::translate::look_ahead();
         self.settings = Some(Settings {
             cat,
             search,
@@ -24653,6 +24697,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let contacts: Option<HashSet<String>> = if self.live {
             None
         } else {
@@ -27170,4 +27215,34 @@ pub(crate) fn atlas_pages(pages: &[gpui::AtlasPage]) -> String {
         format!("{w}x{h}{} {}% {}", if p.kind == gpui::AtlasTextureKind::Polychrome { "" } else { "m" }, p.used * 100 / (w * h).max(1) as usize, p.tiles) // i18n-exempt: log line
     }).collect();
     format!("atlas {}", list.join(", ")) // i18n-exempt: log line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| c.id.starts_with("npub1")).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let link = vector_core::deep_link::DeepLinkAction { action_type: "chat".into(), target: chat.clone(), ..Default::default() };
+        app.update_in(&mut cx, |a, window, cx| {
+            a.booted = false;
+            a.take_link(link, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None);
+        app.update_in(&mut cx, |a, _, cx| {
+            a.booted = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
 }

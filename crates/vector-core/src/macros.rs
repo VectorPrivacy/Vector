@@ -20,13 +20,21 @@ macro_rules! __log_keep_used {
     }};
 }
 
+/// `std`'s panics once stderr is a broken pipe, and knows no ration.
+#[cfg(not(test))]
+macro_rules! eprintln {
+    ($($arg:tt)*) => {
+        $crate::logging::stderr_line(format_args!($($arg)*))
+    };
+}
+
 /// stderr natively; the browser console on wasm32, where stderr is a sink.
 #[macro_export]
 #[doc(hidden)]
 macro_rules! __log_line {
     ($($arg:tt)*) => {{
         #[cfg(not(target_arch = "wasm32"))]
-        eprintln!($($arg)*);
+        $crate::logging::stderr_line(format_args!($($arg)*));
         #[cfg(target_arch = "wasm32")]
         $crate::logging::console_line(&format!($($arg)*));
     }};

@@ -466,6 +466,7 @@ name = "vector-translate"
 version = "0.1.0"
 dependencies = [
  "fxtranslate",
+ "libc",
  "memmap2",
  "serde_json",
  "sha2",
