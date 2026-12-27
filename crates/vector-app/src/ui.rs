@@ -24691,6 +24691,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let contacts: Option<HashSet<String>> = if self.live {
             None
         } else {
