@@ -11937,6 +11937,32 @@ fn doing_mark(line: &crate::doing::Line) -> Option<AnyElement> {
     )
 }
 
+/// The typing strip's text size.
+const STRIP_TEXT: f32 = 12.5;
+
+/// How wide the typing strip draws `html` on one line.
+fn strip_width(html: &str, window: &Window) -> f32 {
+    let (text, bold) = crate::kit::untag(html);
+    let run = |len: usize, weight: FontWeight| gpui::TextRun {
+        len,
+        font: gpui::Font { weight, ..gpui::font(INTER) },
+        color: c(0xffffff).into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let mut runs = Vec::new();
+    let mut at = 0;
+    for b in bold {
+        runs.push(run(b.start - at, FontWeight::NORMAL));
+        runs.push(run(b.len(), FontWeight::SEMIBOLD));
+        at = b.end;
+    }
+    runs.push(run(text.len() - at, FontWeight::NORMAL));
+    runs.retain(|r| r.len > 0);
+    f32::from(window.text_system().shape_line(text.into(), px(STRIP_TEXT), &runs, None).width)
+}
+
 fn doing_text(line: &crate::doing::Line) -> gpui::Div {
     let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff).into()), ..Default::default() };
     div().min_w_0().flex_shrink(1.).truncate().child(crate::kit::rich_with(&line.html, strong))
@@ -11946,14 +11972,18 @@ impl VectorApp {
     /// `.typing-strip`: who is typing, recording or sending in the open chat, in the room the last
     /// row keeps clear above the composer. Hovering or tapping a crowd's line lists everyone in it.
     fn typing_strip(&self, store: &Store, chat: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
-        /// A character of the strip's text, about.
-        const CHAR_W: f32 = 6.6;
         let typers = store.typers_doing(chat);
         let now = store.now_ms();
         let wide = self.msgs_box.get().map_or(self.vw, |b| f32::from(b.size.width));
         let faces_w = 18. + 12. * (typers.len().min(3) as f32 - 1.).max(0.);
-        let room = ((wide - 32. - faces_w - 32.) / CHAR_W).max(20.) as usize;
-        let line = crate::doing::line(&typers, now, room, |n| store.name(n))?;
+        // What stands beside the words: the faces, then the dots before them or the divider and the
+        // mark after.
+        let room = wide - 32. - faces_w - 7.;
+        let fits = |html: &str, measure: Option<&str>| {
+            let mark = measure.map_or(34., |m| 40. + strip_width(m, window));
+            strip_width(html, window) + mark + 1. <= room
+        };
+        let line = crate::doing::line(&typers, now, fits, |n| store.name(n))?;
         let crowd = typers.len() > 1;
         let card = crowd && self.typing_card;
         if line.ticks() || card && typers.iter().any(|(_, d)| d.as_ref().is_some_and(|d| d.ticks())) {
@@ -12017,7 +12047,7 @@ impl VectorApp {
             .px(px(16.))
             .flex()
             .items_start()
-            .text_size(px(12.5))
+            .text_size(px(STRIP_TEXT))
             .line_height(px(18.))
             .text_color(white_a(0.55))
             .when(fade > 0., |d| {

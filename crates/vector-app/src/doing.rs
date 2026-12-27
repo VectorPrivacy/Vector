@@ -183,13 +183,22 @@ impl Line {
     }
 }
 
-/// The strip's line for `typers`, names cut so it fits about `room` characters.
-pub fn line(typers: &[Typer], now: u64, room: usize, name: impl Fn(&str) -> String) -> Option<Line> {
-    let build = |cap: usize| {
+/// The most and fewest characters of a name the strip shows.
+const NAME_MAX: usize = 32;
+const NAME_MIN: usize = 5;
+
+/// The strip's line for `typers`. Where it doesn't fit, a recording drops to its short wording, and
+/// only then are names cut. `fits` takes the markup and the widest number that may follow the mark,
+/// so the wording holds still while the number grows.
+pub fn line(typers: &[Typer], now: u64, fits: impl Fn(&str, Option<&str>) -> bool, name: impl Fn(&str) -> String) -> Option<Line> {
+    let build = |cap: usize, brief: bool| {
         let short = |n: &str| crate::kit::escape(&clip(&name(n), cap));
         if let Some(i) = lead(typers) {
             let (who, d) = &typers[i];
-            let said = says_line(&short(who), d.as_ref()).to_string();
+            let said = match d.as_ref().map(|d| &d.activity) {
+                Some(Activity::Recording { .. }) if brief => t::doing_recording_short(short(who)).to_string(),
+                _ => says_line(&short(who), d.as_ref()).to_string(),
+            };
             return if typers.len() > 1 { t::doing_and_others(typers.len() - 1, said).to_string() } else { said };
         }
         match typers {
@@ -203,14 +212,28 @@ pub fn line(typers: &[Typer], now: u64, room: usize, name: impl Fn(&str) -> Stri
         return None;
     }
     let lead = lead(typers);
-    let named = if lead.is_some() { 1 } else if typers.len() > 3 { 0 } else { typers.len() };
     let doing = lead.and_then(|i| typers[i].1.as_ref());
     let measure = doing.and_then(|d| d.measure(now));
-    // The divider and the mark take about six characters.
-    let fixed = crate::kit::untag(&build(0)).0.chars().count() + measure.as_ref().map_or(0, |m| m.chars().count() + 6);
-    let cap = room.saturating_sub(fixed).checked_div(named).unwrap_or(0).clamp(5, 32);
+    let widest = match doing.and_then(Doing::mark) {
+        Some(Mark::Dot) => Some(crate::lang::digits("00:00".into())),
+        Some(Mark::Ring(_)) => Some(crate::lang::digits("100%".into())),
+        None => None,
+    };
+    let fits = |html: &str| fits(html, widest.as_deref());
+    let mut html = build(NAME_MAX, false);
+    if !fits(&html) {
+        html = build(NAME_MAX, true);
+    }
+    if !fits(&html) {
+        let (mut cut, mut over) = (NAME_MIN, NAME_MAX);
+        while over - cut > 1 {
+            let mid = (cut + over) / 2;
+            if fits(&build(mid, true)) { cut = mid } else { over = mid }
+        }
+        html = build(cut, true);
+    }
     Some(Line {
-        html: build(cap),
+        html,
         faces: match lead {
             Some(i) => vec![typers[i].0.clone()],
             None => typers.iter().take(3).map(|(n, _)| n.clone()).collect(),
@@ -274,7 +297,7 @@ mod tests {
     }
 
     fn said(typers: &[Typer], now: u64) -> String {
-        line(typers, now, 200, |n| n.to_string()).unwrap().said()
+        line(typers, now, |_, _| true, |n| n.to_string()).unwrap().said()
     }
 
     #[test]
@@ -296,15 +319,34 @@ mod tests {
     fn a_long_name_gives_way_to_what_they_are_doing() {
         let long = "Maximilian Featherstonehaugh the Third";
         for a in [Activity::Typing(Says::own("plotting revenge", "en")), Activity::Sending { kind: FileKind::Image, percent: Some(100) }, Activity::Recording { secs: 0 }] {
-            let text = line(&[who(long, a, 0)], 0, 48, |n| n.to_string()).unwrap().said();
+            let fits = |html: &str, m: Option<&str>| crate::kit::untag(html).0.chars().count() + m.map_or(0, |m| m.len() + 1) <= 48;
+            let text = line(&[who(long, a.clone(), 0)], 0, fits, |n| n.to_string()).unwrap().said();
+            assert!(text.chars().count() >= 46, "cut no further than it must be: {text}");
+            let whole = line(&[who("JSKitty", a, 0)], 0, fits, |n| n.to_string()).unwrap().said();
+            assert!(whole.starts_with("JSKitty "), "{whole}");
             assert!(text.chars().count() <= 48, "{text}");
             assert!(text.starts_with("Maxim") && text.contains('…'), "{text}");
         }
     }
 
     #[test]
+    fn a_recording_shortens_its_words_before_the_name_and_never_flips_as_it_runs() {
+        let at = |now: u64, name: &str, room: usize| {
+            let fits = |html: &str, m: Option<&str>| crate::kit::untag(html).0.chars().count() + m.map_or(0, |m| m.chars().count() + 1) <= room;
+            line(&[who(name, Activity::Recording { secs: 0 }, 0)], now, fits, |n| n.to_string()).unwrap().said()
+        };
+        assert_eq!(at(16_000, "JSKitty", 60), "JSKitty is recording a voice message 0:16");
+        assert_eq!(at(16_000, "JSKitty", 30), "JSKitty is recording 0:16");
+        assert_eq!(at(16_000, "JSKitty", 24), "JSKi… is recording 0:16");
+        for room in 20..60 {
+            let words = |now: u64| at(now, "JSKitty", room).rsplit_once(' ').unwrap().0.to_string();
+            assert!([59_000, 60_000, 599_000, 600_000, 5_999_000].iter().all(|&t| words(t) == words(0)), "room {room}");
+        }
+    }
+
+    #[test]
     fn a_name_or_words_cannot_carry_markup() {
-        let l = line(&[who("<b>x", Activity::Typing(Says::own("<b>loud</b>", "en")), 0)], 0, 200, |n| n.to_string()).unwrap();
+        let l = line(&[who("<b>x", Activity::Typing(Says::own("<b>loud</b>", "en")), 0)], 0, |_, _| true, |n| n.to_string()).unwrap();
         assert_eq!(crate::kit::untag(&l.html).0, "<b>x is <b>loud</b>");
     }
 

@@ -46,10 +46,17 @@ presence-party = { $count } of { $max }
 presence-join = Join
 presence-join-full = Full
 
-## Settings, Privacy: Status and Activity
+## Settings, Privacy: Status, and Activity Indicators
 
-settings-section-presence = Status and Activity
-    .keys = presence online away busy do not disturb invisible activity playing listening music game status dot typing indicator recording voice message sending file upload
+settings-section-presence = Status
+    .keys = presence online away busy do not disturb invisible activity playing listening music game status dot
+# What a chat sees someone doing in it: typing, recording a voice message, sending a file.
+settings-section-activity = Activity Indicators
+    .keys = typing indicator recording voice message sending file upload progress words status
+# The heading over the grid of Typing, Recording and Sending files.
+settings-activity-show = Show when I'm
+# Under that grid, while the Status section's "Who sees your status" is "Contacts only".
+settings-activity-private-note = Off in Communities while only Contacts can see your status.
 settings-toggle-presence-private = Private mode
 settings-toggle-presence-playing-contacts = Show Contacts what I'm playing
 settings-toggle-presence-playing-communities = Show Communities what I'm playing

@@ -34,6 +34,8 @@ typing-strip = { $count ->
 # The same strip for one person doing something longer than typing. <b> marks their name, $name.
 # The recording's length or the upload's percentage is drawn after it.
 doing-recording = <b>{ $name }</b> is recording a voice message
+# The same line where the full one doesn't fit; a red dot and a running time follow it.
+doing-recording-short = <b>{ $name }</b> is recording
 # $name is who is sending it.
 doing-sending-file = <b>{ $name }</b> is sending a file
 # $name is who is sending it.

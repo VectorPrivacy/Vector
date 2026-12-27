@@ -68,6 +68,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
     let mut privacy = vec![
         anchor("privacy", t::settings_section_privacy, t::settings_section_privacy_keys),
         fresh("presence", t::settings_section_presence, "0.6", t::settings_section_presence_keys),
+        fresh("activity", t::settings_section_activity, "0.6", t::settings_section_activity_keys),
         fresh("streamer", t::settings_section_streamer, "0.5", t::settings_section_streamer_keys),
     ];
     if offers.routing {
@@ -2373,10 +2374,12 @@ fn tick(id: &'static str, on: bool, enabled: bool, key: &'static str, bag: &OnAc
         .into_any_element()
 }
 
-/// Status and Activity: who sees it, then an allowlist of what each audience sees you doing.
-fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
+/// A row of the audience grid: its label, the note under it, and the two switches it ticks.
+type ReachRow = (SharedString, SharedString, [(&'static str, &'static str); 2]);
+
+/// An allowlist of what Contacts and Communities each see, a row per thing.
+fn reach_grid<const N: usize>(title: SharedString, rows: [ReachRow; N], s: &Settings, on: &OnAct) -> AnyElement {
     let private = s.on.get("presence_private").copied().unwrap_or(false);
-    let audience = dropdown("presence-audience", presence_audiences(), if private { "private" } else { "public" }, s, on);
     let heads = [t::settings_presence_contacts(), t::settings_presence_communities()];
     // Phones: each column only as wide as its heading, so a row's label and its note keep their room.
     let cw: [f32; 2] = if crate::theme::is_slim() {
@@ -2394,18 +2397,9 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .text_size(px(12.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(c(0x8a8a8a))
-        .child(div().flex_1().min_w_0().child(t::settings_presence_doing().to_uppercase()))
+        .child(div().flex_1().min_w_0().child(title.to_uppercase()))
         .child(col(0, heads[0].clone()))
         .child(col(1, heads[1].clone()));
-    let rows: [(SharedString, SharedString, [(&'static str, &'static str); 2]); 7] = [
-        (t::settings_presence_playing(), t::settings_presence_playing_hint(), [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
-        (t::settings_presence_voice(), t::settings_presence_voice_hint(), [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
-        (t::settings_presence_dmcall(), t::settings_presence_dmcall_hint(), [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
-        (t::settings_presence_listening(), t::settings_presence_listening_hint(), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
-        (t::settings_presence_typing(), t::settings_presence_typing_hint(), [("pres-typing-c", "presence_typing_contacts"), ("pres-typing-m", "presence_typing_communities")]),
-        (t::settings_presence_recording(), t::settings_presence_recording_hint(), [("pres-recording-c", "presence_recording_contacts"), ("pres-recording-m", "presence_recording_communities")]),
-        (t::settings_presence_sending(), t::settings_presence_sending_hint(), [("pres-sending-c", "presence_sending_contacts"), ("pres-sending-m", "presence_sending_communities")]),
-    ];
     let mut grid = div().flex().flex_col().px(px(14.)).pt(px(10.)).pb(px(4.)).rounded(px(12.)).bg(c(0x0f0f0f)).child(header);
     let last = rows.len() - 1;
     for (i, (label, hint, cells)) in rows.into_iter().enumerate() {
@@ -2426,16 +2420,45 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         }
         grid = grid.child(row);
     }
+    grid.into_any_element()
+}
+
+/// Status: who sees it, then what each audience sees you doing.
+fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let private = s.on.get("presence_private").copied().unwrap_or(false);
+    let audience = dropdown("presence-audience", presence_audiences(), if private { "private" } else { "public" }, s, on);
+    let rows = [
+        (t::settings_presence_playing(), t::settings_presence_playing_hint(), [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
+        (t::settings_presence_voice(), t::settings_presence_voice_hint(), [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
+        (t::settings_presence_dmcall(), t::settings_presence_dmcall_hint(), [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
+        (t::settings_presence_listening(), t::settings_presence_listening_hint(), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
+    ];
     div()
         .flex()
         .flex_col()
         .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
-        .child(grid)
+        .child(reach_grid(t::settings_presence_doing(), rows, s, on))
         .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
-        .child(typing_words(s, on))
         .child(row(s, "presence_device", on, false))
         // Names Nostr: only for those who asked to see the plumbing.
         .when(s.on.get("advanced").copied().unwrap_or(false), |d| d.child(row(s, "presence_music_public", on, false)))
+        .into_any_element()
+}
+
+/// Activity Indicators: what a chat sees you doing in it, and the words for typing.
+fn activity_block(s: &Settings, on: &OnAct) -> AnyElement {
+    let private = s.on.get("presence_private").copied().unwrap_or(false);
+    let rows = [
+        (t::settings_presence_typing(), t::settings_presence_typing_hint(), [("pres-typing-c", "presence_typing_contacts"), ("pres-typing-m", "presence_typing_communities")]),
+        (t::settings_presence_recording(), t::settings_presence_recording_hint(), [("pres-recording-c", "presence_recording_contacts"), ("pres-recording-m", "presence_recording_communities")]),
+        (t::settings_presence_sending(), t::settings_presence_sending_hint(), [("pres-sending-c", "presence_sending_contacts"), ("pres-sending-m", "presence_sending_communities")]),
+    ];
+    div()
+        .flex()
+        .flex_col()
+        .child(reach_grid(t::settings_activity_show(), rows, s, on))
+        .when(private, |d| d.child(div().mt(px(8.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_activity_private_note())))
+        .child(div().mt(px(18.)).child(typing_words(s, on)))
         .into_any_element()
 }
 
@@ -5456,6 +5479,7 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "translation" => translation_block(s, on),
         "privacy" => privacy_block(s, on),
         "presence" => presence_block(s, on),
+        "activity" => activity_block(s, on),
         "notifications" => notifications_block(s, on),
         "battery" => battery_block(s, on),
         "storage" => storage_block(s, on),
