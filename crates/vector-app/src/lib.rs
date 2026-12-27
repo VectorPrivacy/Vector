@@ -382,8 +382,11 @@ pub fn run() {
     }
     #[cfg(target_os = "linux")]
     vkselect::narrow();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     gpui_wgpu::read_shaders_ahead();
+    // The surface comes a while after the process: the GPU is ready for it by then.
+    #[cfg(target_os = "android")]
+    gpui_wgpu::prepare_android_gpu();
     let args = args();
     // A fixture run without its own data dir keeps out of the real account's log.
     applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));
