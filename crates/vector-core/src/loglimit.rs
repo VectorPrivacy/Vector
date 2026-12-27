@@ -3,7 +3,8 @@
 
 use std::collections::VecDeque;
 use std::hash::{Hash, Hasher};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use web_time::Instant;
 
 /// Identical lines in a row that print before the rest are only counted.
 const SHOWN_REPEATS: u32 = 3;

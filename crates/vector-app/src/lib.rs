@@ -3,12 +3,19 @@
 #[macro_use]
 extern crate vector_core;
 
+/// `std`'s panics once stderr is a broken pipe, and knows no ration. Above the modules, which
+/// see it in place of `std`'s.
+#[cfg(not(test))]
+macro_rules! eprintln {
+    ($($arg:tt)*) => {
+        ::vector_core::logging::stderr_line(format_args!($($arg)*))
+    };
+}
+
 mod album;
 #[cfg(target_os = "android")]
 mod android;
 mod applog;
-#[cfg(not(target_family = "wasm"))]
-mod loglimit;
 mod assets;
 #[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
@@ -336,6 +343,7 @@ fn release_ggml_for_exit() {
     }
     vector_media::whisper::release_for_exit();
     if tr.is_some_and(|tr| !tr.hy_freed_by(deadline)) {
+        vector_core::logging::flush_stderr();
         // SAFETY: ends the process, as the quit under way was about to.
         unsafe { libc::_exit(0) }
     }
@@ -513,6 +521,8 @@ pub fn run() {
             let offline = backend::run(vector_core::presence::shutdown());
             async move {
                 let _ = offline.await;
+                #[cfg(not(target_family = "wasm"))]
+                vector_core::logging::flush_stderr();
             }
         })
         .detach();
