@@ -13853,6 +13853,7 @@ dependencies = [
  "brotli-decompressor",
  "bytemuck",
  "bytes",
+ "cc",
  "chrono",
  "clipboard-win",
  "color_quant",
