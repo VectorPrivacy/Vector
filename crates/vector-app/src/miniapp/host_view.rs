@@ -269,6 +269,11 @@ fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebV
         .with_focused(true)
         .with_bounds(bounds)
         .with_url(&first);
+    // WKWebView has no say over its menu but the page's own.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.with_initialization_script_for_main_only(include_str!("text_menu.js"), false);
+    }
     let hash = spec.hash.clone();
     builder = builder.with_permission_handler(move |kind| permission(&hash, kind));
     let view = builder.build_as_child(parent).map_err(|e| e.to_string())?;
