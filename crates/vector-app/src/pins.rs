@@ -433,7 +433,7 @@ fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, sca
             .relative()
             .w(px(w))
             .h(px(h))
-            .child(img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(8.)))
+            .child(crate::kit::lit(img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(8.))))
             .child(
                 div().absolute().inset_0().flex().items_center().justify_center().child(
                     div()

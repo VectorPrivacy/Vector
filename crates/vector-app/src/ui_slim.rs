@@ -1396,7 +1396,7 @@ impl VectorApp {
                     app.pick_overview_icon(settings_id.clone(), window, cx)
                 }))
             })
-            .child(crate::community::logo(store, &cid, 100., 50.).size(px(100.)).rounded_full())
+            .child(crate::kit::lit(crate::community::logo(store, &cid, 100., 50.).size(px(100.)).rounded_full()))
             .when(manage, |d| {
                 d.child(
                     div()

@@ -535,7 +535,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         .child(body)
         .child(avatar)
         .children(presence_dot)
-        .children(status);
+        .children(status.map(crate::kit::lit));
     let close = on.clone();
     let placed = match m.at {
         Some(at) => gpui::anchored()

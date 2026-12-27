@@ -1182,7 +1182,7 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
             .relative()
             .when(more > 0, |d| {
                 d.child(
-                    div()
+                    crate::kit::lit(div()
                         .absolute()
                         .right(px(5.))
                         .bottom(px(5.))
@@ -1195,7 +1195,7 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(c(0xffffff))
-                        .child(format!("+{more}")),
+                        .child(format!("+{more}"))),
                 )
             })
     });
