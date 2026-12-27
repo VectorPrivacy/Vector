@@ -92,7 +92,10 @@ lost: put the line back and it opens.
 ## Tor, I2P and proxychains
 
 Choose **Tor** or **I2P** under **Network** on the login screen, or in Vector's settings. Tor is built
-in, and Vector refuses to connect directly while it is selected.
+in, and while it is selected Vector's messages and downloads go through it or not at all. Calls and
+multiplayer Mini Apps cannot use Tor: they connect directly only if you accept the prompt asking you to.
+
+On the very first launch, before you have picked a network, Vector checks GitHub for updates directly.
 
 Do not use proxychains. With `proxy_dns` on, Vector cannot connect at all. With it off, your DNS
 lookups go outside the proxy, and so can anything that is not TCP, such as calls.
@@ -125,5 +128,6 @@ firejail --debug --profile=~/.config/firejail/vector.profile Vector 2>&1 | tee f
 
 ---
 
-*Last tested December 2026 with Vector 0.6.0-20 (`.deb` and AppImage) on Ubuntu 24.04, Firejail 0.9.72
-and `xdg-dbus-proxy` 0.1.6, under a virtual X11 display. Wayland and Debian itself were not tested.*
+*Last tested December 2026 with Vector 0.6.0-20, Firejail 0.9.72 and `xdg-dbus-proxy` 0.1.6: the `.deb`
+and AppImage on Ubuntu 24.04 (x86-64, X11), and Tor on Ubuntu 25.10 (ARM64, Wayland under Sway). GNOME,
+KDE and Debian itself were not tested.*
