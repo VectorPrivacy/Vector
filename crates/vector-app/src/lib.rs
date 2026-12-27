@@ -432,6 +432,8 @@ pub fn run() {
     if listens && !deeplink::claim(&data_dir, &deeplink::from_args(), links_tx.clone()) {
         return;
     }
+    #[cfg(windows)]
+    gpui_windows::prepare_gpu();
     if fixtures.is_none() {
         fileclip::purge();
     }

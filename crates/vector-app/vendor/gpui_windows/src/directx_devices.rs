@@ -1,3 +1,5 @@
+use std::{sync::Mutex, thread::JoinHandle};
+
 use anyhow::{Context, Result};
 use gpui_util::ResultExt;
 use itertools::Itertools;
@@ -69,6 +71,24 @@ impl DirectXDevices {
             device,
             device_context,
         })
+    }
+}
+
+static AHEAD: Mutex<Option<JoinHandle<Result<DirectXDevices>>>> = Mutex::new(None);
+
+/// Creates the DirectX devices on a thread, while the app gets ready to start its platform: the
+/// driver takes longer over this than the rest of a launch does.
+pub fn prepare_gpu() {
+    let made = std::thread::Builder::new().name("gpu-ahead".into()).spawn(DirectXDevices::new);
+    *AHEAD.lock().unwrap() = made.log_err();
+}
+
+/// The devices [`prepare_gpu`] made, or new ones.
+pub(crate) fn first_devices() -> Result<DirectXDevices> {
+    let ahead = AHEAD.lock().unwrap().take();
+    match ahead.and_then(|thread| thread.join().ok()?.log_err()) {
+        Some(devices) => Ok(devices),
+        None => DirectXDevices::new(),
     }
 }
 
