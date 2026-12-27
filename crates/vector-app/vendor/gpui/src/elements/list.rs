@@ -1472,6 +1472,8 @@ impl StateInner {
                 .max(px(0.));
             let from = self.scroll_top(&scroll_top);
             let to = (from - delta).max(px(0.)).min(scroll_max);
+            // Rows above still unmeasured count as no height: the rest waits for them.
+            self.defer_past_measured(delta, from);
             if to != from {
                 let at = self.offset_at(to);
                 self.set_scroll_anchor(Some(at));

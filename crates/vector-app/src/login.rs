@@ -192,6 +192,8 @@ impl LoginView {
             TextInput::localised(t::login_password_placeholder, cx)
                 .with_look(field.clone())
                 .keep_on_submit()
+                // A tap on its own eye or arrow mustn't drop the phone's keyboard.
+                .held()
         });
         let bunker_url = cx.new(|cx| {
             TextInput::localised(t::login_bunker_placeholder, cx)
@@ -1516,6 +1518,8 @@ impl LoginView {
                         div()
                             .id("lg-go")
                             .aria_label(go)
+                            // A press leaves focus on the field, so the keyboard stays.
+                            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                             .h_full()
                             .pl(px(4.))
                             .pr(px(6.))
