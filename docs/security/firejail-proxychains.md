@@ -95,7 +95,11 @@ Choose **Tor** or **I2P** under **Network** on the login screen, or in Vector's 
 in, and while it is selected Vector's messages and downloads go through it or not at all. Calls and
 multiplayer Mini Apps cannot use Tor: they connect directly only if you accept the prompt asking you to.
 
-On the very first launch, before you have picked a network, Vector checks GitHub for updates directly.
+On a fresh install, before you have picked a network:
+
+- Versions up to and including 0.6.0-21 check GitHub for updates directly. Later versions wait until
+  you have an account.
+- If your system language is not English, Vector downloads that language from GitHub directly.
 
 Do not use proxychains. With `proxy_dns` on, Vector cannot connect at all. With it off, your DNS
 lookups go outside the proxy, and so can anything that is not TCP, such as calls.
