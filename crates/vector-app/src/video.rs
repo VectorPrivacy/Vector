@@ -116,7 +116,8 @@ pub enum Act {
 }
 
 pub enum Work {
-    Probe(String, AudioInputSpec, (f32, f32)),
+    /// The last is where the clip stands: its picture is the one made.
+    Probe(String, AudioInputSpec, (f32, f32), u64),
 }
 
 pub enum WorkDone {
@@ -403,7 +404,7 @@ impl Clip {
 pub struct Videos {
     clips: HashMap<String, Clip>,
     /// Being read, and the box each poster is made for.
-    probing: HashMap<String, (f32, f32)>,
+    probing: HashMap<String, ((f32, f32), u64)>,
     failed: HashSet<String>,
     pub queue: Vec<Work>,
     active: Option<String>,
@@ -454,8 +455,9 @@ impl Videos {
     }
 
     fn probe(&mut self, att: &str, input: &AudioInputSpec, within: (f32, f32)) {
-        if self.probing.insert(att.to_string(), within).is_none() {
-            self.queue.push(Work::Probe(att.to_string(), input.clone(), within));
+        let at = self.clips.get(att).map(|c| c.position).or_else(|| self.resume.get(att).map(|r| r.position)).unwrap_or(0);
+        if self.probing.insert(att.to_string(), (within, at)).is_none() {
+            self.queue.push(Work::Probe(att.to_string(), input.clone(), within, at));
         }
     }
 
@@ -497,13 +499,17 @@ impl Videos {
     }
 
     pub fn probed(&mut self, att: String, info: Option<Info>) {
-        let within = self.probing.remove(&att);
+        let (within, at) = self.probing.remove(&att).unzip();
         match info {
-            Some(i) => {
+            Some(mut i) => {
                 self.landed = true;
                 let back = self.resume.remove(&att);
                 let c = self.clips.entry(att).or_default();
                 c.within = within.unwrap_or(c.within);
+                // Read partway in: that picture is the clip's frame, not its poster.
+                if at.is_some_and(|at| at > 0) && c.frame.is_none() {
+                    c.frame = i.poster.take();
+                }
                 self.retired.extend(c.info.replace(i).and_then(|old| old.poster));
                 if let Some(r) = back {
                     (c.position, c.muted, c.volume, c.speed) = (r.position, r.muted, r.volume, r.speed);
@@ -1003,17 +1009,34 @@ impl Videos {
     }
 
     /// Clips at rest (stopped, not filling the window), when each was last drawn, and the bytes
-    /// their pictures hold.
+    /// [`Videos::shed`] would free. A clip stopped partway keeps its picture, up to [`PAUSED_FRAMES`].
     pub fn at_rest(&self) -> Vec<(String, Instant, usize)> {
         let full = self.full.as_ref().map(|(a, _)| a.as_str());
-        self.clips
+        let mut rest: Vec<_> = self
+            .clips
             .iter()
             .filter(|(a, c)| {
                 c.play.is_none() && !c.playing && !c.loading && c.scrub.is_none() && Some(a.as_str()) != full && self.active.as_deref() != Some(a.as_str()) && !self.popped.contains(*a)
             })
-            .filter_map(|(a, c)| {
-                let bytes = c.frame.iter().chain(c.info.as_ref().and_then(|i| i.poster.as_ref())).map(|i| crate::media::image_bytes(i)).sum();
-                Some((a.clone(), *self.seen.get(a)?, bytes))
+            .filter_map(|(a, c)| Some((a, *self.seen.get(a)?, c)))
+            .collect();
+        rest.sort_unstable_by_key(|r| std::cmp::Reverse(r.1));
+        let mut kept = 0;
+        rest.into_iter()
+            .filter_map(|(a, seen, c)| {
+                let poster = c.info.as_ref().and_then(|i| i.poster.as_ref()).map_or(0, |i| crate::media::image_bytes(i));
+                let frame = c.frame.as_ref().map_or(0, |i| crate::media::image_bytes(i));
+                let keep = c.position > 0 && c.frame.is_some() && kept + frame <= PAUSED_FRAMES;
+                let bytes = if keep {
+                    kept += frame;
+                    if poster == 0 {
+                        return None;
+                    }
+                    poster
+                } else {
+                    poster + frame
+                };
+                Some((a.clone(), seen, bytes))
             })
             .collect()
     }
@@ -1031,8 +1054,17 @@ impl Videos {
             .sum()
     }
 
-    /// A clip at rest let go with its pictures, keeping where it stood for its next sight.
+    /// A clip at rest let go with its pictures, keeping where it stood for its next sight. One
+    /// stopped partway lets its poster go first: the first frame is no stand-in for where it is.
     pub fn shed(&mut self, att: &str) {
+        if let Some(c) = self.clips.get_mut(att)
+            && c.position > 0
+            && c.frame.is_some()
+            && let Some(poster) = c.info.as_mut().and_then(|i| i.poster.take())
+        {
+            self.retired.push(poster);
+            return;
+        }
         self.seen.remove(att);
         let Some(c) = self.clips.remove(att) else { return };
         if c.position > 0 || c.muted || c.volume != 1. || c.speed != 1. {
@@ -1534,9 +1566,9 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     // spawn-detached: the page reads the file's header and first frame; owns no account state.
     wasm_bindgen_futures::spawn_local(async move {
         let done = match work {
-            Work::Probe(att, input, within) => {
+            Work::Probe(att, input, within, at) => {
                 let info = match crate::audio::resident(&input).await {
-                    Ok(i) => web::probe(i, within).await,
+                    Ok(i) => web::probe(i, within, at).await,
                     Err(_) => None,
                 };
                 WorkDone::Probed(att, info)
@@ -1563,8 +1595,8 @@ pub fn run(work: Work) -> futures::channel::oneshot::Receiver<WorkDone> {
     // spawn-detached: reads the file's header and first frame; owns no account state.
     crate::thread::spawn(move || {
         let done = match work {
-            Work::Probe(att, input, within) => {
-                let mut info = input.open().ok().and_then(|i| probe(i, within));
+            Work::Probe(att, input, within, at) => {
+                let mut info = input.open().ok().and_then(|i| probe(i, within, at));
                 if let (AudioInputSpec::Stream(s), Some(i)) = (&input, &mut info)
                     && let Some(ms) = s.playlist_ms()
                 {
@@ -1587,6 +1619,8 @@ static BUFFERS: Mutex<Vec<Vec<u8>>> = Mutex::new(Vec::new());
 const BUFFERS_KEPT: usize = 8;
 /// A clip paused or ended this long lets its decoder go; the frame it shows stays.
 const LET_GO: Duration = Duration::from_secs(15);
+/// Pictures of clips stopped partway kept for their next sight; past this they decode again.
+const PAUSED_FRAMES: usize = 8 << 20;
 
 #[cfg_attr(not(feature = "video"), allow(dead_code))]
 fn frame_buffer(len: usize) -> Vec<u8> {
@@ -1655,14 +1689,14 @@ pub fn poster_within(path: &std::path::Path, max: (u32, u32)) -> Option<Arc<Rend
 /// A video file's first frame, `scale` of its shown size; None without FFmpeg.
 pub fn poster(path: &std::path::Path, scale: f32) -> Option<Arc<RenderImage>> {
     let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
-    ff::probe(input, (MAX_W * scale, MAX_H * scale))?.poster
+    ff::probe(input, (MAX_W * scale, MAX_H * scale), 0)?.poster
 }
 
 /// The preview a video is sent with: its shown size and its first frame's thumbhash, so
 /// whoever receives it sees the picture before fetching a byte.
 pub fn send_preview(path: &std::path::Path) -> Option<vector_core::types::ImageMetadata> {
     let input = crate::audio::AudioInputSpec::File(path.to_path_buf()).open().ok()?;
-    preview_of(ff::probe(input, PREVIEW)?)
+    preview_of(ff::probe(input, PREVIEW, 0)?)
 }
 
 /// [`send_preview`] of a video held in memory.
@@ -1694,7 +1728,7 @@ mod ff {
     pub fn probe_bytes(_: std::sync::Arc<Vec<u8>>, _: (f32, f32)) -> Option<Info> {
         None
     }
-    pub fn probe(_: AudioInput, _: (f32, f32)) -> Option<Info> {
+    pub fn probe(_: AudioInput, _: (f32, f32), _: u64) -> Option<Info> {
         None
     }
     pub fn poster_within(_: AudioInput, _: (u32, u32)) -> Option<std::sync::Arc<gpui::RenderImage>> {
@@ -2049,7 +2083,7 @@ pub fn popped_view(id: &str, clip: &Clip, size: Option<(f32, f32)>, radius: (f32
     let info = clip.info.as_ref();
     let (w, h) = size.unwrap_or_else(|| info.map_or((MAX_W, MAX_H * 0.6), |i| fit(i.w, i.h)));
     let (top, bottom) = (px(radius.0), px(radius.1));
-    let poster = info.and_then(|i| i.poster.clone());
+    let poster = info.and_then(|i| i.poster.clone()).or_else(|| clip.picture());
     div()
         .id(SharedString::from(format!("video-popped-{id}")))
         .relative()
@@ -2324,7 +2358,7 @@ mod tests {
         let info = || Some(Info { w: 1920, h: 1080, duration: 10_000, audio: false, poster: None });
         v.scale = 2.;
         v.want_probe("a", &spec, (290., 350.));
-        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (w, h))) if (w, h) == (580., 700.)));
+        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (w, h), _)) if (w, h) == (580., 700.)));
         v.probed("a".into(), info());
         let c = &v.clips["a"];
         assert_eq!(c.pixels(c.within), (580, 326));
@@ -2337,7 +2371,7 @@ mod tests {
         let wide = Drawn { within: (900., 506.), since: ago(500), last: ago(0) };
         v.clips["a"].drawn.set(Some(wide));
         v.want_probe("a", &spec, (450., 350.));
-        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (900., 506.)))));
+        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, (900., 506.), _))));
         v.probed("a".into(), info());
         // Drawn small as well, the large one counts until it has gone.
         let c = &v.clips["a"];
@@ -2347,7 +2381,7 @@ mod tests {
         c.draws_in((300., 169.));
         assert_eq!(c.drawn.get().unwrap().within, (300., 169.));
         // One that can't be read again keeps what it shows.
-        v.probing.insert("a".into(), (300., 169.));
+        v.probing.insert("a".into(), ((300., 169.), 0));
         v.probed("a".into(), None);
         assert!(v.clip("a").is_some() && !v.failed("a"));
     }
@@ -2380,6 +2414,38 @@ mod tests {
         // A pointer takes over again.
         v.act("a", None, Act::Moved);
         assert!(up(&v));
+    }
+
+    #[test]
+    fn a_clip_stopped_partway_never_comes_back_as_its_first_frame() {
+        let picture = |side: u32| Arc::new(RenderImage::new(vec![image::Frame::new(image::RgbaImage::new(side, side))]));
+        let info = |poster: &Arc<RenderImage>| Info { w: 640, h: 360, duration: 10_000, audio: false, poster: Some(poster.clone()) };
+        let input = || AudioInputSpec::Held([0; 32]);
+        let mut v = Videos::default();
+        let (first, there) = (picture(64), picture(64));
+        v.want_probe("a", &input(), (320., 180.));
+        v.probed("a".into(), Some(info(&first)));
+        let c = v.clips.get_mut("a").unwrap();
+        (c.position, c.frame) = (5_000, Some(there.clone()));
+
+        // Only the poster is offered while the frame fits.
+        assert_eq!(v.at_rest()[0].2, crate::media::image_bytes(&first));
+        v.shed("a");
+        assert!(v.at_rest().is_empty() && Arc::ptr_eq(&v.clips["a"].picture().unwrap(), &there));
+
+        // Too big to keep: it goes, and the next read is of where it stood.
+        let side = ((PAUSED_FRAMES / 4) as f64).sqrt() as u32 + 16;
+        v.clips.get_mut("a").unwrap().frame = Some(picture(side));
+        let over = v.at_rest().remove(0).0;
+        v.shed(&over);
+        assert!(!v.clips.contains_key("a"));
+        v.queue.clear();
+        v.want_probe("a", &input(), (320., 180.));
+        assert!(matches!(v.queue.pop(), Some(Work::Probe(_, _, _, 5_000))));
+        let read = picture(64);
+        v.probed("a".into(), Some(info(&read)));
+        let c = &v.clips["a"];
+        assert!(c.position == 5_000 && Arc::ptr_eq(c.frame.as_ref().unwrap(), &read) && c.info.as_ref().unwrap().poster.is_none());
     }
 
     #[test]
@@ -2478,6 +2544,33 @@ mod scrub_tests {
     fn at(ms: u64) -> u64 {
         let n = (ms * 30 + 29) / 1000;
         n * 1000 / 30
+    }
+
+    #[test]
+    fn a_probe_partway_in_reads_that_moment() {
+        let path = clip("probe", 300, 100);
+        let read = |ms: u64| {
+            let input = AudioInputSpec::File(path.clone()).open().unwrap();
+            probe(input, (W as f32, H as f32), ms).unwrap().poster.unwrap().as_bytes(0).unwrap().to_vec()
+        };
+        let player = Player::open(&path);
+        let shown = |epoch: u32, ms: u64| {
+            player.cmd.send(Cmd::Seek(ms, epoch)).unwrap();
+            loop {
+                if let Out::Frame { epoch: e, image: Frame::Rgba(i), .. } = player.next()
+                    && e == epoch
+                {
+                    return RenderImage::new(vec![image::Frame::new(i)]).as_bytes(0).unwrap().to_vec();
+                }
+            }
+        };
+        assert!(read(0) != read(5_000));
+        for (epoch, ms) in [(1, 5_000), (2, 8_333), (3, 9_900)] {
+            assert!(read(ms) == shown(epoch, ms), "at {ms}");
+        }
+        // Stopped at its very end, or past it: the last picture.
+        assert!(read(10_000) == read(9_980) && read(60_000) == read(9_980));
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]
