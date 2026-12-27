@@ -1,0 +1,8 @@
+Vector 0.6 Beta, Preview 20: fixes that could not wait.
+- Android: the keyboard now opens for your PIN
+- Android: typing fixes, and blank emoji show again
+- Android: notifications no longer stay silent after opening offline
+- Windows: clicking a notification brings Vector to the front
+- Linux: dragging in files and Mini Apps work again
+
+Stuck at the PIN screen? Install this over your current app. Never uninstall: that deletes your account and chats.
