@@ -18,12 +18,27 @@ pub fn pressure() -> i32 {
     1
 }
 
+/// Bytes of memory programs can still take without others being pushed out, counting the file
+/// pages the system would drop for them. `None` where it isn't told: macOS has [`pressure`].
+pub fn available() -> Option<u64> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let info = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let kb: u64 = info.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?.trim().strip_suffix("kB")?.trim().parse().ok()?;
+        Some(kb * 1024)
+    }
+    #[cfg(windows)]
+    return windows::available();
+    #[cfg(not(any(target_os = "linux", target_os = "android", windows)))]
+    None
+}
+
 #[cfg(windows)]
 pub use windows::dedicated_in_use;
 
 #[cfg(windows)]
 mod windows {
-    //! The figure Task Manager shows, from the performance counters.
+    //! Memory in use as Task Manager shows it, a graphics card's from the performance counters.
 
     use std::sync::Mutex;
 
@@ -45,6 +60,27 @@ mod windows {
 
     const LARGE: u32 = 0x400;
     const MORE_DATA: u32 = 0x8000_07D2;
+
+    /// `MEMORYSTATUSEX`.
+    #[repr(C)]
+    #[derive(Default)]
+    struct Status {
+        length: u32,
+        load: u32,
+        /// Total and available: physical, page file, then virtual, and one always 0.
+        bytes: [u64; 7],
+    }
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut Status) -> i32;
+    }
+
+    pub fn available() -> Option<u64> {
+        let mut status = Status { length: size_of::<Status>() as u32, ..Status::default() };
+        // SAFETY: `status` is the struct asked for, with its length set.
+        (unsafe { GlobalMemoryStatusEx(&mut status) } != 0).then_some(status.bytes[1])
+    }
 
     /// The query and its counter, opened once and kept for the process.
     fn open() -> Option<(isize, isize)> {
@@ -87,4 +123,12 @@ mod windows {
         eprintln!("dedicated in use: {used:?}");
         assert!(used.is_some(), "every Windows with a display driver has the counter");
     }
+}
+
+#[cfg(test)]
+#[test]
+fn some_memory_is_available() {
+    let room = available();
+    assert_eq!(room.is_some(), cfg!(any(target_os = "linux", target_os = "android", windows)));
+    assert!(room.is_none_or(|bytes| bytes > 1 << 20 && bytes < 1 << 50), "{room:?}");
 }

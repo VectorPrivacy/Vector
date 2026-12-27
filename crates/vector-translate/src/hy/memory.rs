@@ -1,5 +1,5 @@
-//! Whether the GPU has room for the Highest Quality model now. Asked before every load, so a game
-//! or another app that takes the memory is given way to.
+//! Whether there is room for a model now. Asked before every load, so a game or another app that
+//! takes the memory is given way to.
 
 use super::{BEST, model};
 
@@ -34,6 +34,16 @@ pub fn room(loaded: bool) -> bool {
 /// a Mac, where the processor would take the same memory.
 pub fn has(bytes: usize) -> bool {
     cfg!(target_os = "macos") || free().is_none_or(|free| free >= bytes)
+}
+
+/// Beside its weights, what a model on the processor works in, with a little to spare.
+const WORKING: u64 = 256 << 20;
+
+/// Whether the model at `path` fits in the memory free now. The system reads its pages again for
+/// each token where it doesn't, which stalls the whole device.
+pub fn holds(path: &std::path::Path) -> bool {
+    let Ok(file) = std::fs::metadata(path) else { return true };
+    vector_ai::memory::available().is_none_or(|room| room >= file.len() + WORKING)
 }
 
 /// The GPU memory free now, where there is a GPU.
