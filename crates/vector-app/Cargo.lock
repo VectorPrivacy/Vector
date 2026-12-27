@@ -13680,7 +13680,7 @@ version = "0.1.0"
 
 [[package]]
 name = "vector-app"
-version = "0.6.0-20"
+version = "0.6.0-21"
 dependencies = [
  "anyhow",
  "arboard",
@@ -13692,6 +13692,7 @@ dependencies = [
  "brotli-decompressor",
  "bytemuck",
  "bytes",
+ "cc",
  "chrono",
  "clipboard-win",
  "color_quant",
