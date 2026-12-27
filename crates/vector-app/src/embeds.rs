@@ -1324,6 +1324,12 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 }),
         )
         .children(failed.map(|e| {
+            // Only a refusal retrying can't fix is named on the card; the rest keep to the tooltip.
+            let port = video.as_ref().and_then(|v| crate::backend::embedvideo::unusual_port(&v.url));
+            let reason = match port.map(|p| t::embed_video_proxy_port(p.to_string())) {
+                Some(named) if e == named.to_string() => named.to_string(),
+                _ => t::embed_video_failed().to_string(),
+            };
             div()
                 .id("ne-video-error")
                 .tip(e)
@@ -1339,7 +1345,7 @@ fn poster_in(env: &Env, short: bool, image: Option<&str>, video: Option<Media>, 
                 .text_size(crate::scale::chat_px(11.))
                 .line_height(crate::scale::chat_px(14.3))
                 .text_center()
-                .child(t::embed_video_failed())
+                .child(reason)
         }))
         .children(badge.map(|b| {
             div()

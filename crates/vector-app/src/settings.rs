@@ -755,6 +755,8 @@ pub enum Act {
     SecAdvanced,
     CheckUpdates,
     RestartUpdate,
+    UpdateNotes,
+    OverRestart(bool),
     Beta(bool),
     /// `mic` or `speaker`, 0..1, while a slider moves.
     Volume(&'static str, f32),
@@ -4061,6 +4063,8 @@ pub struct Updates {
     pub beta: bool,
     /// What the system installer wants of the user, while it holds the update.
     pub note: Option<String>,
+    pub notes_open: bool,
+    pub over_restart: bool,
 }
 
 /// `.upd-card`: the standing, its lead coloured.
@@ -4155,7 +4159,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         .items_start()
         .child(div().w_full().child(version_row));
     col = match standing {
-        "outdated" => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
+        "outdated" if u.phase == UpdPhase::Available => col.child(upd_card(None, &t::settings_update_outdated(found.map(|f| f.0.as_str()).unwrap_or("")))),
         "latest" => col.child(upd_card(Some((&t::settings_update_latest(), c(ACCENT))), &t::settings_update_latest_more())),
         "preview" => col.child(upd_card(
             Some((&t::settings_update_preview(), c(crate::timeline::DANGER))),
@@ -4163,7 +4167,7 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
         )),
         _ => col,
     };
-    if let Some((_, notes)) = found.filter(|f| !f.1.is_empty()) {
+    if let Some((_, notes)) = found.filter(|f| u.phase == UpdPhase::Available && !f.1.is_empty()) {
         col = col.child(
             div()
                 .w_full()
@@ -4231,11 +4235,10 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
             None if android => (t::settings_update_download_install(), true),
             None => (t::settings_update_download(), true),
         },
-        UpdPhase::Downloading(_) => (t::settings_update_downloading(), false),
         _ => (t::settings_update_check(), true),
     };
-    let placed = matches!(u.phase, UpdPhase::Ready | UpdPhase::Installing);
-    col = col.when(!placed, |col| col.child(
+    let carded = matches!(u.phase, UpdPhase::Downloading(_) | UpdPhase::Ready | UpdPhase::Installing);
+    col = col.when(!carded, |col| col.child(
         div()
             .id("check-updates-btn")
             .h(px(37.))
@@ -4257,10 +4260,6 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
     ));
     let status = match &u.phase {
         UpdPhase::Checking => Some((t::settings_update_checking(), white_a(0.8))),
-        UpdPhase::Ready | UpdPhase::Installing => Some((
-            u.note.clone().map_or_else(t::settings_update_ready, Into::into),
-            white_a(0.8),
-        )),
         UpdPhase::Error(e) => Some((e.clone().into(), c(0xff5252))),
         UpdPhase::NoUpdates if current.preview.is_some() => Some((t::settings_update_no_newer(), c(ACCENT))),
         _ => None,
@@ -4276,70 +4275,139 @@ fn updates_block(s: &Settings, on: &OnAct) -> AnyElement {
                 .child(text),
         );
     }
-    if let UpdPhase::Downloading(pct) = u.phase {
-        col = col.child(div().mt(px(20.)).w_full().child(progress_bar(pct)));
-    }
-    if placed {
-        let going = u.phase == UpdPhase::Installing;
-        col = col.child(
-            div()
-                .id("restart-update-btn")
-                .mt(px(10.))
-                .h(px(37.))
-                .px(px(24.))
-                .flex()
-                .items_center()
-                .rounded(px(8.))
-                .bg(gpui::linear_gradient(
-                    135.,
-                    gpui::linear_color_stop(c(crate::theme::ACCENT), 0.),
-                    gpui::linear_color_stop(c(crate::theme::ACCENT_DEEP), 1.),
-                ))
-                .text_size(px(16.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(c(0xffffff))
-                .when(going, |d| d.opacity(0.5))
-                .when(!going, |d| d.cursor_pointer().on_click(click(on, || Act::RestartUpdate)))
-                .child(if android { t::settings_update_install() } else { t::settings_update_restart() }),
-        );
+    if carded {
+        col = col.child(update_card(u, on));
     }
     col.into_any_element()
 }
 
-/// `.progress-bar-track`: a filled bar with its percent at the right.
-fn progress_bar(pct: u8) -> impl IntoElement {
-    div()
-        .relative()
-        .w_full()
-        .h(px(12.))
-        .rounded(px(6.))
-        .overflow_hidden()
-        .bg(ca(30, 30, 30, 0.8))
+/// One card for the whole update: the ring fills as it downloads, then offers the restart.
+fn update_card(u: &Updates, on: &OnAct) -> AnyElement {
+    let (version, notes) = u.found.clone().unwrap_or_default();
+    let version = if version.is_empty() { env!("CARGO_PKG_VERSION").into() } else { version };
+    let android = cfg!(target_os = "android");
+    let ready = u.phase == UpdPhase::Ready;
+    let (mark, title, under): (AnyElement, SharedString, Option<SharedString>) = match u.phase {
+        UpdPhase::Downloading(pct) => (
+            crate::attachments::ring(24., Some(pct as f32)),
+            t::settings_update_downloading(),
+            Some(t::percent(pct)),
+        ),
+        UpdPhase::Installing => (
+            crate::attachments::spinner(24., 3., 0.9, 0.25, white_a(0.15), c(PRIMARY)),
+            t::store_installing(),
+            None,
+        ),
+        _ => (
+            svg().path("ui/upd-arrow.svg").size(px(20.)).text_color(c(PRIMARY)).into_any_element(),
+            t::settings_update_card_ready(&version),
+            u.note.clone().map(Into::into).or_else(|| (!android).then(t::settings_update_card_hint)),
+        ),
+    };
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
         .child(
             div()
-                .h_full()
-                .w(gpui::relative(pct.min(100) as f32 / 100.))
-                .rounded(px(6.))
-                .bg(gpui::linear_gradient(
-                    90.,
-                    gpui::linear_color_stop(c(crate::theme::ACCENT), 0.),
-                    gpui::linear_color_stop(c(0x00d4ff), 1.),
-                )),
-        )
-        .child(
-            div()
-                .absolute()
-                .right(px(10.))
-                .top(px(-6.))
-                .h(px(24.))
+                .size(px(42.))
+                .flex_shrink_0()
                 .flex()
                 .items_center()
-                .font_family(crate::markdown::MONO)
-                .text_size(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(c(0xffffff))
-                .child(t::percent(pct)),
+                .justify_center()
+                .rounded(px(11.))
+                .border_1()
+                .border_color(white_a(0.1))
+                .child(mark),
         )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .text_size(px(15.))
+                        .line_height(px(21.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(c(0xffffff))
+                        .child(title),
+                )
+                .children(under.map(|under| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(under))),
+        );
+    let whats_new = div()
+        .id("update-notes-btn")
+        .cursor_pointer()
+        .text_size(px(13.))
+        .line_height(px(18.))
+        .text_color(white_a(0.65))
+        .hover(|d| d.text_color(c(0xffffff)))
+        .on_click(click(on, || Act::UpdateNotes))
+        .child(t::settings_update_card_notes());
+    let turned = crate::kit::turn("restart-glyph", u.over_restart, std::f32::consts::PI, 0.45, crate::kit::css_ease());
+    let hovered = on.clone();
+    let restart = div()
+        .id("restart-update-btn")
+        .h(px(36.))
+        .px(px(16.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded_full()
+        .bg(c(PRIMARY))
+        .cursor_pointer()
+        .hover(|d| d.opacity(0.88))
+        .on_hover(move |over, window, cx| hovered(Act::OverRestart(*over), window, cx))
+        .on_click(click(on, || Act::RestartUpdate))
+        .text_size(px(14.))
+        .line_height(px(18.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(c(BADGE_INK))
+        .child(svg().path("icons/refresh.svg").size(px(14.)).flex_shrink_0().text_color(c(BADGE_INK)).with_transformation(turned))
+        .child(if android { t::settings_update_install() } else { t::settings_update_restart() });
+    div()
+        .w_full()
+        .max_w(px(420.))
+        .mt(px(10.))
+        .mb(px(15.))
+        .p(px(16.))
+        .flex()
+        .flex_col()
+        .rounded(px(12.))
+        .border_1()
+        .border_color(c(0x2c2c2c))
+        .bg(white_a(0.03))
+        .child(head)
+        .child(
+            // Held at the button's height, so the card keeps its size as the download lands.
+            div()
+                .mt(px(14.))
+                .pt(px(12.))
+                .h(px(49.))
+                .border_t_1()
+                .border_color(white_a(0.08))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(12.))
+                .child(whats_new)
+                .when(ready, |d| d.child(restart)),
+        )
+        .when(u.notes_open && !notes.is_empty(), |d| {
+            d.child(
+                div()
+                    .id("update-notes")
+                    .mt(px(12.))
+                    .max_h(px(200.))
+                    .overflow_y_scroll()
+                    .text_size(px(13.))
+                    .line_height(px(20.))
+                    .text_color(white_a(0.8))
+                    .child(notes),
+            )
+        })
+        .into_any_element()
 }
 
 pub struct VoiceView {
@@ -5029,11 +5097,14 @@ const OVERLAY_FILTER_FROM: usize = 8;
 fn overlay_add_program(on: &OnAct) -> AnyElement {
     div()
         .id("overlay-add-program")
-        .min_h(px(48.))
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(px(8.))
+        // Bleeds past the column so the tile lines up with the names while the hover keeps its inset.
+        .mx(px(-8.))
+        .p(px(8.))
+        .mb(px(8.))
+        .rounded(px(10.))
         .cursor_pointer()
         .hover(|d| d.bg(c(0x141414)))
         .child(

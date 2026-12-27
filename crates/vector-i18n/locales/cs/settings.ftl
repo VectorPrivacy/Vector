@@ -537,7 +537,9 @@ settings-update-downloading = Stahuji...
 
 settings-update-checking = Hledám aktualizace...
 
-settings-update-ready = Aktualizace je připravena! Restartuj pro použití.
+settings-update-card-ready = { $version } je připravena
+settings-update-card-hint = Restartuj pro použití.
+settings-update-card-notes = Co je nového
 
 settings-update-no-newer = Zatím žádná novější verze. Oficiální verzi ti nabídneme, jakmile vyjde.
 

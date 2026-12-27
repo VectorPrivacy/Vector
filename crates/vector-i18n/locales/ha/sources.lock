@@ -3957,6 +3957,9 @@ settings-update-bad-signature	e4f3236c2e30bf0e
 settings-update-banner	7f35806e94c05e49
 settings-update-beta	11fd70af4b176adf
 settings-update-button-checking	b25edc098e2b500f
+settings-update-card-hint	f0034a4b761466cf
+settings-update-card-notes	ab1a8379d0d2ae09
+settings-update-card-ready	0952faaa10d183bc
 settings-update-check	21e9f63969aae492
 settings-update-check-failed	15c144e7a87d5588
 settings-update-checking	c966acb2df50072a
@@ -3987,7 +3990,6 @@ settings-update-other-key	4908134c30f90192
 settings-update-outdated	f502d308d6032580
 settings-update-preview	c54dffd23f9fac1e
 settings-update-preview.more	44ab24d4d9dce182
-settings-update-ready	551cb2c003b85370
 settings-update-replace-failed	2e208e23513210ad
 settings-update-restart	078a21a6cbbbee14
 settings-update-server-status	a1354080953a17a6

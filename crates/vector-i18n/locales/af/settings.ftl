@@ -547,7 +547,9 @@ settings-update-downloading = Laai tans af...
 
 settings-update-checking = Kyk vir bywerkings...
 
-settings-update-ready = Bywerking gereed! Begin weer om dit toe te pas.
+settings-update-card-ready = { $version } is gereed
+settings-update-card-hint = Begin weer om dit toe te pas.
+settings-update-card-notes = Wat’s nuut
 
 settings-update-no-newer = Nog geen nuwer weergawe nie. Jy sal die amptelike weergawe kry sodra dit uitkom.
 

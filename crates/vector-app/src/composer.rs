@@ -128,6 +128,10 @@ pub struct TextInput {
     max_chars: Option<usize>,
     /// The emoji drawn as art, for the content they were found in.
     subs: std::cell::RefCell<(SharedString, std::rc::Rc<[Sub]>)>,
+    /// The time labels on screen: the language they are in, and when the next one reads differently.
+    times: std::cell::Cell<Option<(u64, Option<web_time::Instant>)>>,
+    /// The redraw due then.
+    time_tick: Option<(web_time::Instant, gpui::Task<()>)>,
     code: std::cell::RefCell<(SharedString, std::rc::Rc<Fenced>)>,
     /// An autocomplete is open: its keys go to it as `Nav`.
     nav: bool,
@@ -310,7 +314,7 @@ pub struct LinkLabel {
 pub type LinkLabeller = dyn Fn(&str, Option<&str>) -> Option<LinkLabel>;
 
 /// Content drawn as something else: an emoji as art (`src`) over a placeholder, or a pasted
-/// `@npub1…` or link as what it names, which the caret steps over whole.
+/// `@npub1…`, link or `<t:…>` as what a sent message shows, which the caret steps over whole.
 struct Sub {
     content: Range<usize>,
     display: Range<usize>,
@@ -318,6 +322,8 @@ struct Sub {
     label: Option<SharedString>,
     /// Drawn in a slot at the label's start.
     icon: Option<&'static str>,
+    /// A `<t:…>` time: it keeps the styles around it rather than reading as a name.
+    time: bool,
 }
 
 /// How many leading bytes `a` and `b` share, at a char boundary.
@@ -2018,6 +2024,11 @@ impl EntityInputHandler for TextInput {
             .map(|range_utf16| self.range_from_utf16(range_utf16))
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
+        // A phone keyboard deletes by range: what is drawn in place of its text goes whole.
+        let range = match new_text.is_empty() {
+            true => self.out_of_sub(range.start, false)..self.out_of_sub(range.end, true),
+            false => range,
+        };
         let new_text = match self.max_chars {
             Some(max) => {
                 let kept = self.content[..range.start].chars().count()
@@ -2276,7 +2287,10 @@ impl TextInput {
         let labels: Vec<&Sub> = subs.iter().filter(|s| s.label.as_ref().is_some_and(|l| !l.is_empty())).collect();
         let tokens: Vec<(std::ops::Range<usize>, Deco)> = crate::decorate::tokenize(&self.content, names)
             .into_iter()
-            .filter(|(r, _)| !labels.iter().any(|s| r.start < s.content.end && s.content.start < r.end))
+            .filter(|(r, _)| {
+                // Markdown around a time still styles it, as in the sent message.
+                !labels.iter().any(|s| r.start < s.content.end && s.content.start < r.end && !(s.time && r.start <= s.content.start && s.content.end <= r.end))
+            })
             .collect();
         let (marks, paint) = match self.colors {
             Some(owned) => {
@@ -2300,11 +2314,13 @@ impl TextInput {
         let mut spans: Vec<(std::ops::Range<usize>, Deco)> = tokens
             .iter()
             .map(|(r, d)| (disp(r), *d))
-            .chain(labels.iter().map(|s| (s.display.clone(), Deco::Mention)))
+            .chain(labels.iter().filter(|s| !s.time).map(|s| (s.display.clone(), Deco::Mention)))
             .chain(marks.iter().map(|r| (disp(r), Deco::Mark)))
             .filter(|(r, _)| !r.is_empty())
             .collect();
+        let times = labels.iter().filter(|s| s.time).map(|s| (s.display.clone(), gpui::hsla(0., 0., 1., 0.09), 4., 2.));
         if spans.is_empty() && paint.is_empty() {
+            self.chips.borrow_mut().extend(times);
             return runs;
         }
         spans.sort_by_key(|(r, _)| r.start);
@@ -2316,6 +2332,7 @@ impl TextInput {
                 Deco::Spoiler => Some((r.clone(), gpui::hsla(0., 0., 1., 0.16), 3., 0.)),
                 _ => None,
             })
+            .chain(times)
             .collect();
         paint_runs(deco_runs(runs, &spans), &paint)
     }
@@ -2697,6 +2714,7 @@ impl Element for TextElement {
 impl Render for TextInput {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.spell_follow(cx);
+        self.follow_times(cx);
         let menu = self.menu.map(|at| {
             let (pick, close) = (cx.entity().downgrade(), cx.entity().downgrade());
             // Laid over the whole window, so a press anywhere outside the rows closes it.
@@ -2946,6 +2964,8 @@ impl TextInput {
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
+            times: Default::default(),
+            time_tick: None,
             code: Default::default(),
             nav: false,
             held: false,
@@ -3174,7 +3194,8 @@ impl TextInput {
     }
 
     fn subs(&self) -> std::rc::Rc<[Sub]> {
-        if (!self.twemoji && self.npub_label.is_none() && self.link_label.is_none() && self.hidden().is_empty()) || self.look.masked {
+        let plain = !self.twemoji && self.decorated.is_none() && self.npub_label.is_none() && self.link_label.is_none();
+        if plain && self.hidden().is_empty() || self.look.masked {
             return std::rc::Rc::from([]);
         }
         let mut cache = self.subs.borrow_mut();
@@ -3183,6 +3204,22 @@ impl TextInput {
         let links_named = (self.npub_label.is_some() || self.link_label.is_some()) && self.content.contains("vectorapp.io/");
         if cache.0 != self.content || npubs_named || links_named {
             let mut found: Vec<Found> = Vec::new();
+            // Where `found` holds times, by their start.
+            let mut timed: Vec<usize> = Vec::new();
+            self.times.set(None);
+            if self.decorated.is_some() && self.content.contains("<t:") {
+                let now = vector_core::clock::now_ms() as f64 / 1000.;
+                let mut holds: Option<std::time::Duration> = None;
+                for (a, b, unix, style) in crate::texttime::codes(&self.content) {
+                    if style == 'R' {
+                        let h = crate::texttime::relative_holds(unix, now);
+                        holds = Some(holds.map_or(h, |was| was.min(h)));
+                    }
+                    timed.push(a);
+                    found.push((a..b, None, Some(crate::texttime::format(unix, style, now)), None));
+                }
+                self.times.set(Some((vector_i18n::generation(), holds.map(|h| web_time::Instant::now() + h))));
+            }
             if let Some(label) = self.npub_label.as_ref().filter(|_| npubs_named) {
                 found.extend(npub_mentions(&self.content).into_iter().map(|r| {
                     let name = label(&self.content[r.start + 1..r.end]);
@@ -3245,6 +3282,7 @@ impl TextInput {
                 let start = (content.start as isize + shift) as usize;
                 shift += shown as isize - content.len() as isize;
                 subs.push(Sub {
+                    time: timed.contains(&content.start),
                     content,
                     display: start..start + shown,
                     src,
@@ -3255,6 +3293,36 @@ impl TextInput {
             *cache = (if settled { self.content.clone() } else { SharedString::default() }, subs.into());
         }
         cache.1.clone()
+    }
+
+    /// Retires time labels that now read differently and books the redraw for the next turn.
+    /// Only between frames' layouts: offsets must not move under a drawn one.
+    fn follow_times(&mut self, cx: &mut Context<Self>) {
+        // An emptied field asks for no subs, so it would keep the last draft's clock.
+        if !self.content.contains("<t:") {
+            self.times.set(None);
+        } else {
+            self.subs();
+        }
+        let Some((language, due)) = self.times.get() else {
+            self.time_tick = None;
+            return;
+        };
+        if language != vector_i18n::generation() || due.is_some_and(|due| due <= web_time::Instant::now()) {
+            self.subs.borrow_mut().0 = SharedString::default();
+            self.subs();
+        }
+        let due = self.times.get().and_then(|(_, due)| due);
+        if due == self.time_tick.as_ref().map(|(at, _)| *at) {
+            return;
+        }
+        self.time_tick = due.map(|due| {
+            let task = cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(due.saturating_duration_since(web_time::Instant::now())).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            });
+            (due, task)
+        });
     }
 
     /// The pack emoji this field draws as art, by shortcode.
@@ -4248,6 +4316,49 @@ mod enter_tests {
         cx.update(|window, cx| input.update(cx, |i, cx| i.submit(window, cx)));
         assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "");
         crate::backend::device::set("send_on_enter", "true");
+    }
+
+    #[gpui::test]
+    fn a_time_draws_in_every_style_as_one_piece(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        let styles = crate::texttime::STYLES.chars().map(|s| format!("<t:1798459200:{s}>"));
+        for code in styles.chain(["<t:1798459200>".to_string()]) {
+            let typed = format!("**at {code}** `{code}`");
+            input.update(cx, |i, cx| i.set_text(&typed, cx));
+            cx.run_until_parked();
+            input.read_with(cx, |i, _| {
+                let subs = i.subs();
+                assert_eq!(subs.len(), 1, "{code}: the one outside code");
+                assert_eq!(&i.content[subs[0].content.clone()], code);
+                assert!(subs[0].label.as_ref().is_some_and(|l| !l.is_empty() && !l.contains("<t:")));
+                let inside = subs[0].content.start + 2;
+                assert_eq!(i.out_of_sub(inside, true), subs[0].content.end);
+                assert_eq!(i.from_display(i.to_display(i.content.len())), i.content.len());
+            });
+        }
+        // Only a countdown books a redraw, and it goes with the text.
+        input.update(cx, |i, cx| i.set_text("<t:1798459200:D>", cx));
+        cx.run_until_parked();
+        assert!(input.read_with(cx, |i, _| i.time_tick.is_none()));
+        input.update(cx, |i, cx| i.set_text("<t:1798459200:R>", cx));
+        cx.run_until_parked();
+        assert!(input.read_with(cx, |i, _| i.time_tick.is_some()));
+        input.update(cx, |i, cx| i.set_text("", cx));
+        cx.run_until_parked();
+        assert!(input.read_with(cx, |i, _| i.time_tick.is_none()));
+    }
+
+    #[gpui::test]
+    fn a_keyboards_delete_takes_a_time_whole(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                i.set_text("a <t:1798459200:D>", cx);
+                let end = i.content.len();
+                EntityInputHandler::replace_text_in_range(i, Some(end - 1..end), "", window, cx);
+                assert_eq!(i.text(), "a ");
+            })
+        });
     }
 
     #[gpui::test]
