@@ -678,7 +678,7 @@ jobs:
         if: startsWith(matrix.platform, 'ubuntu') && inputs.release_tag
         continue-on-error: true
         run: |
-          sudo apt-get install -y flatpak flatpak-builder
+          sudo apt-get install -y flatpak
           scripts/bundle-flatpak.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
 
       # A release refuses an AppImage that won't open beside a newer system's libraries.

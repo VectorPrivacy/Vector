@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A single-file Flatpak of built binaries. Needs flatpak, flatpak-builder and the flathub remote.
+# A single-file Flatpak of built binaries. Needs flatpak.
 #   scripts/bundle-flatpak.sh <dir holding vector-app and vector-app-miniapp> <out dir>
 set -euo pipefail
 
@@ -19,7 +19,9 @@ install -m755 "$bins/vector-app" "$work/stage/Vector"
 install -m755 "$bins/vector-app-miniapp" "$work/stage/"
 
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-flatpak-builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --state-dir="$work/state" \
+# Flathub's builder: a distro's can be too old to compose metadata against a current SDK.
+flatpak --user install -y --noninteractive flathub org.flatpak.Builder
+flatpak run --filesystem="$work" org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --state-dir="$work/state" \
   --repo="$work/repo" "$work/build" "$work/io.vectorapp.Vector.yml"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
   "$work/repo" "$out/Vector_${version}_${arch}.flatpak" io.vectorapp.Vector
