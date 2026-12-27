@@ -5029,11 +5029,14 @@ const OVERLAY_FILTER_FROM: usize = 8;
 fn overlay_add_program(on: &OnAct) -> AnyElement {
     div()
         .id("overlay-add-program")
-        .min_h(px(48.))
         .flex()
         .items_center()
         .gap(px(12.))
-        .rounded(px(8.))
+        // Bleeds past the column so the tile lines up with the names while the hover keeps its inset.
+        .mx(px(-8.))
+        .p(px(8.))
+        .mb(px(8.))
+        .rounded(px(10.))
         .cursor_pointer()
         .hover(|d| d.bg(c(0x141414)))
         .child(
