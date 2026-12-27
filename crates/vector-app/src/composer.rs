@@ -1192,6 +1192,8 @@ impl TextInput {
         e.position.x = e.position.x.clamp(b.left(), b.right() - px(1.));
         e.position.y = e.position.y.clamp(b.top() + px(1.), b.bottom() - px(1.));
         window.focus(&self.focus_handle, cx);
+        // A card around the field must not take the focus back.
+        window.prevent_default();
         self.on_mouse_down(&e, window, cx);
         true
     }
