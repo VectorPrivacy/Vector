@@ -215,6 +215,30 @@ impl WgpuContext {
         ))
     }
 
+    /// A context for windows still to come: the best adapter that gives a device.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn before_a_window(instance: wgpu::Instance) -> anyhow::Result<Self> {
+        let (adapter, (device, queue, dual_source_blending, color_texture_format)) = gpui::block_on(async {
+            let mut adapters = instance.enumerate_adapters(wgpu::Backends::all()).await;
+            Self::sort_adapters(&mut adapters, Self::device_id_filter(), None);
+            for adapter in adapters {
+                match Self::create_device(&adapter).await {
+                    Ok(made) => return Ok((adapter, made)),
+                    Err(e) => log::info!("no device from {:?}: {e:#}", adapter.get_info().name),
+                }
+            }
+            anyhow::bail!("no GPU adapter gives a device")
+        })?;
+        Ok(Self::from_native_adapter_and_device(
+            instance,
+            adapter,
+            device,
+            queue,
+            dual_source_blending,
+            color_texture_format,
+        ))
+    }
+
     #[cfg(all(
         not(target_family = "wasm"),
         any(test, feature = "bench-support", feature = "test-support")

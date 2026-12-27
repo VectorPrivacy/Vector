@@ -672,7 +672,7 @@ impl VectorApp {
             }
             if let Some(text) = text {
                 let text = crate::mentions::restore(text, &tracked);
-                app.input.update(cx, |i, cx| i.set_text(&text, cx));
+                app.input.update(cx, |i, cx| i.set_translation(&text, cx));
                 let now = app.input.read(cx).text().to_string();
                 app.update_commands(&now, cx);
                 cx.notify();

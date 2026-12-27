@@ -275,8 +275,12 @@ pub(super) async fn mark_failed(channel: &str, pending_id: &str) {
     };
     if let Some((_, msg)) = failed {
         Callback.on_failed(channel, pending_id, &msg);
-        // No persist follows here, so a cancelled bubble goes now.
-        super::messaging::drop_if_cancelled(channel, pending_id);
+        // A DM's failure is kept; a Channel's isn't, so a cancelled bubble goes now.
+        if channel.starts_with("npub1") {
+            Callback.on_persist(channel, &msg);
+        } else {
+            super::messaging::drop_if_cancelled(channel, pending_id);
+        }
     }
 }
 

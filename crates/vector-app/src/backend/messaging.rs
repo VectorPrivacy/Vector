@@ -1,6 +1,6 @@
 //! Reading history, marking read and sending.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 
@@ -58,6 +58,10 @@ pub(super) fn drop_if_cancelled(chat_id: &str, id: &str) -> bool {
 pub struct Callback;
 
 impl SendCallback for Callback {
+    fn keeps_pending(&self) -> bool {
+        true
+    }
+
     fn on_pending(&self, chat_id: &str, msg: &Message) {
         if !msg.attachments.is_empty() {
             UPLOAD_CANCEL
@@ -239,10 +243,34 @@ pub async fn mark_as_read(chat_id: String, message_id: Option<String>) -> bool {
 /// An explicit read covers the whole history: the marker is the newest contact message in the
 /// database, as a channel never opened holds none in memory.
 pub async fn mark_caught_up(chat_id: String) -> bool {
+    mark_threads_read(&chat_id);
     match db::events::newest_contact_message_id(&chat_id).await {
         Ok(Some(id)) => mark_as_read(chat_id, Some(id)).await,
         _ => mark_as_read(chat_id, None).await,
     }
+}
+
+/// Reads every unread thread in `chat_id` this account is in: an explicit Mark Read covers them,
+/// though looking at the channel doesn't.
+pub(super) fn mark_threads_read(chat_id: &str) {
+    let unread = db::threads::unread_threads().unwrap_or_default();
+    let mut any = false;
+    for t in unread.iter().filter(|t| t.channel == chat_id) {
+        vector_core::community::forum::mark_post_read(&t.root, t.last_at);
+        any = true;
+    }
+    if any {
+        vector_core::emit_event("post_marks_landed", &json!({}));
+    }
+}
+
+/// The unread threads this account is in, by channel.
+pub fn unread_threads() -> HashMap<String, HashSet<String>> {
+    let mut out: HashMap<String, HashSet<String>> = HashMap::new();
+    for t in db::threads::unread_threads().unwrap_or_default() {
+        out.entry(t.channel).or_default().insert(t.root);
+    }
+    out
 }
 
 /// Unread counts per chat, from the database: boot holds only each chat's last message.

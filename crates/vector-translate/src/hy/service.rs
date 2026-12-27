@@ -51,7 +51,7 @@ impl Config {
                 if hy.model.device == Device::Gpu { Ok(hy) } else { Err("no GPU".into()) }
             }
             Tier::Standard => Hy::load(self.path.as_deref().ok_or("off")?, self.device),
-            Tier::Cpu => Hy::load(self.path.as_deref().ok_or("off")?, Device::Cpu { threads: super::cpu_threads(false) }),
+            Tier::Cpu => Hy::load_aside(self.path.as_deref().ok_or("off")?, Device::Cpu { threads: super::cpu_threads(false) }),
         }
     }
 

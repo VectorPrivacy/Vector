@@ -40,11 +40,17 @@ pub fn chat_message_to_message(
     let attachments = attachments_from_tags(opened.rumor.tags.iter(), &crate::db::get_download_dir());
     // Drop any blob URL a foreign client (e.g. Armada) also inlined into the caption.
     let content = super::super::attachments::strip_attachment_urls(&opened.rumor.content, &attachments);
+    let title = crate::community::forum::title_from_tags(opened.rumor.tags.iter());
+    let poll = crate::polls::of_rumor(opened.rumor.kind.as_u16(), title.is_some(), opened.rumor.tags.iter().map(|t| t.as_slice()));
     // Spans count chars of the content as sent; a stripped link would shift them.
     let text_spans = if content == opened.rumor.content {
         crate::text_spans::from_tags(opened.rumor.tags.iter(), &content)
     } else {
         Vec::new()
+    };
+    let content = match &poll {
+        Some(_) => crate::polls::without_note(&content, opened.rumor.tags.iter().map(|t| t.as_slice())).to_string(),
+        None => content,
     };
     let mine = opened.author == *my_pubkey;
     let here = !mine
@@ -67,7 +73,7 @@ pub fn chat_message_to_message(
             .collect(),
         addressed_bots: crate::bot_interface::addressed_bots(opened.rumor.tags.iter()),
         role_mentions: crate::community::mentions::from_tags(opened.rumor.tags.iter()),
-        title: crate::community::forum::title_from_tags(opened.rumor.tags.iter()),
+        title,
         forum_tags: crate::community::forum::post_tags_from_tags(opened.rumor.tags.iter()),
         thread: crate::community::forum::thread_of(&opened.rumor),
         // Only a writer address opens a rumor carrying a writer epoch.
@@ -76,10 +82,7 @@ pub fn chat_message_to_message(
         wrapper_event_id: Some(opened.wrapper_id.to_hex()),
         // Self-Destruct Timer: the sender's NIP-40 expiry drives our local purge.
         expiration: chat::message_expiration(&opened.rumor),
-        poll: (opened.rumor.kind.as_u16() == super::kind::POLL)
-            .then(|| crate::polls::Poll::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())))
-            .flatten()
-            .map(Box::new),
+        poll: poll.map(Box::new),
         xdc_invite: crate::xdc_state::invite::Invite::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())).map(Box::new),
         components: crate::components::Wire::from_tags(opened.rumor.tags.iter().map(|t| t.as_slice())),
         updated_at: 0,
@@ -242,7 +245,8 @@ pub enum ChatPersist {
     Quiet(Message),
     /// A Forum post state for `post`, kept whole: the feed judges it when read.
     PostState { post: String, row: crate::community::forum::StateRow, expiration: Option<u64> },
-    /// A post or comment stored by a build that dropped its title or thread: its Forum row only.
+    /// A post or comment stored by a build that dropped its title, thread or poll: its Forum row,
+    /// and the poll on its message.
     Thread(Message),
 }
 
@@ -319,7 +323,15 @@ fn apply_chat_to_state_in(
             }
             if is_stored(&msg.id) {
                 let threaded = msg.title.is_some() || msg.thread.is_some();
-                return (threaded && !crate::db::threads::has_row(&msg.id)).then_some(ChatPersist::Thread(msg));
+                let bare = msg.title.is_some() && msg.poll.is_some() && !crate::db::events::holds_poll(&msg.id);
+                // Written now, not with the page: a vote after it reads the post back.
+                if let Some(poll) = msg.poll.as_deref().filter(|_| bare) {
+                    if let Err(e) = crate::db::events::restore_poll(&msg.id, &msg.content, poll) {
+                        crate::log_warn!("[v2 forum] couldn't restore a post's poll: {e}");
+                    }
+                    let _ = state.update_message_with(&msg.id, |m, i| m.restore_poll(&msg.content, poll.clone(), i));
+                }
+                return (bare || threaded && !crate::db::threads::has_row(&msg.id)).then_some(ChatPersist::Thread(msg));
             }
             state.ensure_community_chat(channel_id);
             // Persist regardless of the STATE-add result: `event_exists` already proved
@@ -370,7 +382,8 @@ fn apply_chat_to_state_in(
             let target_id = crate::simd::hex::bytes_to_hex_32(target);
             // Author-scoped + same-channel: only the original author edits their own message.
             let editor_npub = opened.author.to_bech32().ok()?;
-            if !matches!(state.find_message(&target_id), Some((chat, m)) if chat.id == channel_id && m.npub.as_deref() == Some(editor_npub.as_str())) {
+            // A post's poll keeps the words it was voted on.
+            if !matches!(state.find_message(&target_id), Some((chat, m)) if chat.id == channel_id && m.npub.as_deref() == Some(editor_npub.as_str()) && !(m.title.is_some() && m.poll.is_some())) {
                 return None;
             }
             // Apply to STATE via the shared canonical applier (seeds history with the
@@ -600,7 +613,11 @@ pub async fn awaits_target(event: &ChatEvent) -> bool {
         return false;
     }
     let st = crate::state::STATE.lock().await;
-    st.find_message(&target).is_none() && st.find_reaction(&target).is_none()
+    match st.find_message(&target) {
+        // A post stored without its poll takes votes once a re-read restores it.
+        Some((_, m)) => matches!(event, ChatEvent::PollVote { .. }) && m.title.is_some() && m.poll.is_none(),
+        None => st.find_reaction(&target).is_none(),
+    }
 }
 
 /// Apply an already-opened chat event to STATE + the shared store — the LIVE

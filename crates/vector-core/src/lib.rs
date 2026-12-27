@@ -3250,7 +3250,8 @@ impl VectorCore {
     /// restores the titles and threads a build that dropped them stored without. True once the
     /// walk has reached the start; it resumes where it stopped.
     pub async fn walk_forum_history(&self, channel_id: &str) -> Result<bool> {
-        let key = format!("forum_walk:{channel_id}");
+        // Bumped when a build learns to read more from a post, so each Forum is walked once more.
+        let key = format!("forum_walk2:{channel_id}");
         let until = match crate::db::get_sql_setting(key.clone()).ok().flatten().and_then(|v| v.parse::<u64>().ok()) {
             Some(0) => return Ok(true),
             Some(at) => at,

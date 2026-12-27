@@ -67,6 +67,71 @@ async fn a_thread_hangs_from_a_message_without_badging_its_channel() {
     assert!(!crate::db::threads::channel_threads(&chat).unwrap()[0].unread);
 }
 
+#[tokio::test]
+async fn replies_in_my_threads_stay_unread_until_the_thread_itself_is_read() {
+    use crate::community::forum::{mark_post_read, set_post_follow};
+    use crate::db::threads::{channel_threads, unread_threads};
+    let unread = |chat: &str| {
+        let all: Vec<String> = unread_threads().unwrap().into_iter().filter(|t| t.channel == chat).map(|t| t.root).collect();
+        // The channel's own list says the same of every thread this account is in.
+        let mut listed: Vec<String> = channel_threads(chat).unwrap().into_iter().filter(|p| p.unread && p.joined && p.follow != Some(false)).map(|p| p.id).collect();
+        listed.sort();
+        let mut sorted = all.clone();
+        sorted.sort();
+        assert_eq!(sorted, listed);
+        sorted
+    };
+    let (bed, owner, member) = TestBed::new();
+    bed.swap_to(&owner);
+    let community = create_community(&bed.relay, "threads", bed.relays.clone(), None).await.unwrap();
+    let general = community.channels[0].id;
+    let chat = crate::simd::hex::bytes_to_hex_32(&general.0);
+    send_direct_invite(&bed.relay, &held(&community), &member.keys.public_key(), None, None).await.unwrap();
+    let root = say(&bed, &community, &general, "root").await;
+
+    bed.swap_to(&member);
+    accept_direct_invite(&bed.relay, &fetch_direct_invite(&bed.relay, &bed.relays, &member.keys.public_key()).await).await.unwrap();
+    follow_control(&bed.relay, &held(&community)).await.unwrap();
+    ingest(&bed.relay, &held(&community), &general).await;
+    let lone = say(&bed, &community, &general, "lone").await;
+    reply(&bed, &community, &general, &root, None, "me").await.unwrap();
+    reply(&bed, &community, &general, &lone, None, "me").await.unwrap();
+    assert!(unread(&chat).is_empty(), "my own replies are no news");
+
+    bed.swap_to(&owner);
+    ingest(&bed.relay, &held(&community), &general).await;
+    assert_eq!(unread(&chat), [root.clone()], "mine, not the thread I never joined");
+    let at = channel_threads(&chat).unwrap().iter().find(|t| t.id == root).unwrap().last_at;
+
+    crate::read_sync::local_read(&chat, at / 1000 + 5);
+    assert_eq!(unread(&chat), [root.clone()], "reading the channel shows no thread's replies");
+
+    let npub = nostr_sdk::prelude::ToBech32::to_bech32(&member.keys.public_key()).unwrap();
+    let mute = |on: bool| {
+        let conn = crate::db::get_write_connection_guard_static().unwrap();
+        conn.execute("INSERT OR IGNORE INTO chats (chat_identifier, chat_type, participants, created_at) VALUES (?1, 0, '', 1000)", [&npub]).unwrap();
+        conn.execute("UPDATE chats SET muted = ?2 WHERE chat_identifier = ?1", rusqlite::params![npub, on]).unwrap();
+    };
+    mute(true);
+    assert!(unread(&chat).is_empty(), "a muted person's replies are no news");
+    mute(false);
+    set_post_follow(&root, Some(false)).unwrap();
+    assert!(unread(&chat).is_empty(), "a muted thread is quiet");
+    set_post_follow(&root, None).unwrap();
+    assert_eq!(unread(&chat), [root.clone()]);
+
+    // Another device of this account read the thread: its marker arrives over the relays.
+    let mut sibling = crate::read_sync::Marks::default();
+    sibling.join_one(crate::read_sync::key_of(&root), crate::read_sync::Mark { read: (at / 1000) as u32, read_at: (at / 1000) as u32, ..Default::default() });
+    assert!(crate::read_sync::adopt(&sibling.encode(), true, || Ok(())).unwrap());
+    assert!(unread(&chat).is_empty(), "read there, read here");
+    assert!(crate::read_sync::take_landed().iter().any(|(k, _)| *k == crate::read_sync::key_of(&root)), "and the client hears of it");
+
+    // Read here, the marker is what goes out to the others.
+    mark_post_read(&root, at + 60_000);
+    assert!(crate::read_sync::pending());
+}
+
 /// A thread sealed by Armada's own `buildConcordCommentTags` and `wrapSeal`, under the channel
 /// secret `[7; 32]`, id `[9; 32]`, epoch 0.
 #[tokio::test]
