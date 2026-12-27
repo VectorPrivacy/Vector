@@ -97,9 +97,14 @@ pub fn knows(lang: &str) -> bool {
     code(lang).is_some()
 }
 
-/// Decode speed, tokens a second, at which Hy is the default engine: about a second for a
-/// typical chat message.
-pub const RECOMMENDED: f32 = 30.;
+/// Decode speed, tokens a second, at which Hy is the default engine. A computer's processor is
+/// held to less than a graphics card: 20 still answers a chat line in a fraction of a second.
+pub fn recommended(device: Device, phone: bool) -> f32 {
+    match device {
+        Device::Cpu { .. } if !phone => 20.,
+        _ => 30.,
+    }
+}
 
 /// How a device fared in [`Hy::calibrate`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -111,8 +116,8 @@ pub enum Fit {
 }
 
 impl Fit {
-    pub fn of(tokens_per_sec: f32) -> Fit {
-        if tokens_per_sec >= RECOMMENDED {
+    pub fn of(tokens_per_sec: f32, device: Device, phone: bool) -> Fit {
+        if tokens_per_sec >= recommended(device, phone) {
             Fit::Recommended
         } else if tokens_per_sec >= 8. {
             Fit::Slower
@@ -158,13 +163,17 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
 /// GPU memory a discrete or integrated GPU needs before Hy is fetched unasked.
 const GPU_DEFAULT_TOTAL: usize = 4 << 30;
 
-/// Whether this device is worth fetching Hy for unasked: a desktop with a GPU Hy may run on.
-/// The speed measured after the download still decides whether it becomes the engine.
+/// Whether this device is worth fetching Hy for unasked: a desktop with a processor or a large
+/// enough GPU that Hy may run on. The speed measured after the download still decides whether it
+/// stays and becomes the engine.
 pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
-    if phone || memory_mb < 8 * 1024 || !devices(memory_mb, phone).contains(&Device::Gpu) {
+    if phone {
         return false;
     }
-    cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL)
+    let devices = devices(memory_mb, phone);
+    devices.iter().any(|d| matches!(d, Device::Cpu { .. }))
+        || devices.contains(&Device::Gpu)
+            && (cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL))
 }
 
 /// Where Hy would run here before anything is measured, if it may run at all.
