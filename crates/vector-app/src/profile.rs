@@ -1288,8 +1288,17 @@ fn edit_fields(e: &Edit, no_banner: bool, on: &OnAct) -> gpui::Div {
             .text_color(white_a(0.4))
             .child(text)
     };
-    let wrapper = || {
+    let wrapper = |id: &'static str, field: &gpui::Entity<crate::composer::TextInput>| {
+        let field = field.clone();
         div()
+            .id(id)
+            .on_mouse_down(gpui::MouseButton::Left, move |e, window, cx| {
+                // The whole box takes the press, not only the lines written so far.
+                if field.update(cx, |f, cx| f.press_beside(e, window, cx)) {
+                    window.prevent_default();
+                }
+            })
+            .cursor_text()
             .w_full()
             .mt(px(8.))
             .px(px(14.))
@@ -1321,10 +1330,10 @@ fn edit_fields(e: &Edit, no_banner: bool, on: &OnAct) -> gpui::Div {
             )
         })
         .child(label(crate::t::profile_username().to_uppercase()))
-        .child(wrapper().child(div().h(px(24.)).flex().items_center().child(e.name.clone())))
+        .child(wrapper("profile-edit-name", &e.name).child(div().h(px(24.)).flex().items_center().child(e.name.clone())))
         .child(div().mt(px(12.)).child(label(crate::t::profile_bio().to_uppercase())))
         .child(
-            wrapper()
+            wrapper("profile-edit-bio", &e.bio)
                 .pb(px(12.))
                 .child(div().min_h(px(60.)).child(e.bio.clone())),
         )

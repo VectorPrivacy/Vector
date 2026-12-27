@@ -339,6 +339,10 @@ impl VectorApp {
     pub(super) fn search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.search_settle(window, cx);
         let thumbs = self.search_thumbs(window, cx);
+        // The header eases in a pane of its own: the sheet asks for its own frames too.
+        if let Some(s) = self.search.as_mut().filter(|s| s.docked) {
+            s.shown.get(window);
+        }
         let s = self.search.as_ref()?;
         // The ring turns and fills while the messages are read.
         if s.corpus.is_none() && !s.showing_suggestions() {
@@ -361,7 +365,7 @@ impl VectorApp {
                     super::slim_ops::place_row(&store, place).map(|row| row.on_click(move |_, window, cx| on(Act::Place(i), window, cx)).into_any_element())
                 })
                 .collect();
-            (self.slim.header_bottom.get(), rows)
+            (self.slim.header_bottom.get(), f32::from(window.insets().effective().bottom), rows)
         });
         Some(crate::search::view(s, &store, &thumbs, (f32::from(vp.width), f32::from(vp.height)), self.is_slim, docked, cx, &on))
     }

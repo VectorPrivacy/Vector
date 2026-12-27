@@ -89,7 +89,8 @@ fn publish(open: &[Entry]) {
         Playing {
             activity: Activity::Playing {
                 name: e.name.clone(),
-                app: Some(e.app_id.clone()),
+                // A program's id is its path, which names folders and often the person: kept here.
+                app: (!crate::programs::is_program(&e.app_id)).then(|| e.app_id.clone()),
                 store: e.store.clone(),
                 details: r.details,
                 state: r.state,

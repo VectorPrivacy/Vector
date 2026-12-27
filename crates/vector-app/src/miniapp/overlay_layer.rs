@@ -25,7 +25,12 @@ struct Frame {
 
 pub struct Layer {
     label: String,
-    area: gtk::DrawingArea,
+    /// What the overlay is painted on and reads input from: an area of its own, or the page itself.
+    surface: gtk::Widget,
+    /// The Mini App's page, when it is the surface.
+    page: Option<webkit2gtk::WebView>,
+    /// Signal handlers on `surface`, taken off with the layer.
+    hooks: RefCell<Vec<glib::SignalHandlerId>>,
     web: gtk::Widget,
     shm: RefCell<Option<(String, Option<memmap2::MmapMut>)>>,
     frame: RefCell<Option<Frame>>,
@@ -47,7 +52,7 @@ pub struct Layer {
     send: fn(&FromHost, &[u8]),
 }
 
-/// Puts `view` (the WebView's widget) under an overlay layer inside `holder`.
+/// An overlay area of its own over `web` inside `holder`, in a window that is all overlay.
 pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gtk::Window, send: fn(&FromHost, &[u8])) -> Rc<Layer> {
     let area = gtk::DrawingArea::new();
     area.set_hexpand(true);
@@ -65,9 +70,34 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
     );
     holder.add_overlay(&area);
     holder.set_overlay_pass_through(&area, true);
+    let layer = build(label, area.clone().upcast(), None, web, window, send);
+    {
+        let l = layer.clone();
+        area.connect_realize(move |_| l.shape(Some(&cairo::Region::create())));
+    }
+    area.show();
+    layer
+}
+
+/// The overlay of a Mini App, painted onto the page. A widget over the page would blank it:
+/// capturing the mouse gives the page an X window of its own, which GDK clips to what nothing covers.
+pub fn attach_page(label: &str, view: &webkit2gtk::WebView, window: &gtk::Window, send: fn(&FromHost, &[u8])) -> Rc<Layer> {
+    let web: gtk::Widget = view.clone().upcast();
+    let layer = build(label, web.clone(), Some(view.clone()), &web, window, send);
+    // Already on screen, so no allocation is coming to say how big to draw.
+    if web.is_realized() {
+        layer.sized(&web, &web.allocation());
+    }
+    web.queue_draw();
+    layer
+}
+
+fn build(label: &str, surface: gtk::Widget, page: Option<webkit2gtk::WebView>, web: &gtk::Widget, window: &gtk::Window, send: fn(&FromHost, &[u8])) -> Rc<Layer> {
     let layer = Rc::new(Layer {
         label: label.to_string(),
-        area: area.clone(),
+        surface: surface.clone(),
+        page,
+        hooks: RefCell::default(),
         web: web.clone(),
         shm: RefCell::new(None),
         frame: RefCell::new(None),
@@ -83,42 +113,28 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         landed: RefCell::new(None),
         send,
     });
+    let mut hooks = Vec::new();
     {
         let l = layer.clone();
-        area.connect_realize(move |_| l.shape(&[]));
+        // After the widget's own drawing, so the overlay lies over the page's frame.
+        hooks.push(surface.connect_local("draw", true, move |args| {
+            let a = args[0].get::<gtk::Widget>().ok()?;
+            let cr = args[1].get::<cairo::Context>().ok()?;
+            l.paint(&a, &cr);
+            Some(false.to_value())
+        }));
     }
     {
         let l = layer.clone();
-        area.connect_draw(move |a, cr| {
-            // Each page frame redraws what lies over it: only the overlay's ink is painted.
-            if let Some(f) = l.frame.borrow().as_ref().filter(|f| f.ink[2] > 0 && f.ink[3] > 0) {
-                let k = 1. / f64::from(a.scale_factor().max(1));
-                let _ = cr.save();
-                cr.scale(k, k);
-                let [x, y, w, h] = f.ink.map(f64::from);
-                cr.rectangle(x, y, w, h);
-                cr.clip();
-                let _ = cr.set_source_surface(&f.surface, 0., 0.);
-                let _ = cr.paint();
-                let _ = cr.restore();
-            }
-            if l.owed.replace(false) {
-                send(&FromHost::OverlayShown { label: l.label.clone() }, &[]);
-            }
-            glib::Propagation::Proceed
-        });
-    }
-    {
-        let l = layer.clone();
-        area.connect_size_allocate(move |a, alloc| l.sized(a, alloc));
+        hooks.push(surface.connect_size_allocate(move |a, alloc| l.sized(a, alloc)));
     }
     // A scale changed mid-game leaves the allocation alone, so it is told apart.
     {
         let l = layer.clone();
-        area.connect_scale_factor_notify(move |a| l.sized(a, &a.allocation()));
+        hooks.push(surface.connect_scale_factor_notify(move |a| l.sized(a, &a.allocation())));
     }
     if let Some(settings) = gtk::Settings::default() {
-        let (l, a) = (Rc::downgrade(&layer), area.downgrade());
+        let (l, a) = (Rc::downgrade(&layer), surface.downgrade());
         settings.connect_gtk_xft_dpi_notify(move |_| {
             if let (Some(l), Some(a)) = (l.upgrade(), a.upgrade()) {
                 l.sized(&a, &a.allocation());
@@ -130,19 +146,28 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
         let l = layer.clone();
         window.connect_key_press_event(move |_, e| if l.hotkey(e) { glib::Propagation::Stop } else { glib::Propagation::Proceed });
     }
-    let input = move |l: &Rc<Layer>, i: Input| send(&FromHost::OverlayInput { label: l.label.clone(), input: i }, &[]);
+    // A page keeps its input until the overlay opens; an area of the overlay's own gets only
+    // what its input shape lets through.
+    let taken = |l: &Layer| l.page.is_none() || l.open.get();
+    let input = move |l: &Layer, i: Input| send(&FromHost::OverlayInput { label: l.label.clone(), input: i }, &[]);
     {
         let l = layer.clone();
-        area.connect_motion_notify_event(move |a, e| {
+        hooks.push(surface.connect_motion_notify_event(move |a, e| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
             let (x, y) = dev(a, e.position());
             let held = if e.state().contains(gdk::ModifierType::BUTTON1_MASK) { Some(1) } else { None };
             input(&l, Input::Move { x, y, mods: mods_of(e.state()), held });
             glib::Propagation::Stop
-        });
+        }));
     }
     {
         let l = layer.clone();
-        area.connect_button_press_event(move |a, e| {
+        hooks.push(surface.connect_button_press_event(move |a, e| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
             if e.event_type() != gdk::EventType::ButtonPress {
                 return glib::Propagation::Stop;
             }
@@ -156,19 +181,25 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
             l.clicks.set((Some(Instant::now()), f64::from(x), f64::from(y), clicks));
             input(&l, Input::Down { x, y, button: e.button() as u8, clicks, mods: mods_of(e.state()) });
             glib::Propagation::Stop
-        });
+        }));
     }
     {
         let l = layer.clone();
-        area.connect_button_release_event(move |a, e| {
+        hooks.push(surface.connect_button_release_event(move |a, e| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
             let (x, y) = dev(a, e.position());
             input(&l, Input::Up { x, y, button: e.button() as u8, mods: mods_of(e.state()) });
             glib::Propagation::Stop
-        });
+        }));
     }
     {
         let l = layer.clone();
-        area.connect_scroll_event(move |a, e| {
+        hooks.push(surface.connect_scroll_event(move |a, e| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
             let (x, y) = dev(a, e.position());
             let s = f64::from(a.scale_factor().max(1));
             let (dx, dy, precise) = match e.direction() {
@@ -184,34 +215,71 @@ pub fn attach(label: &str, holder: &gtk::Overlay, web: &gtk::Widget, window: &gt
             let (dx, dy) = if precise { (dx as f32, dy as f32) } else { (dx as f32, dy as f32) };
             input(&l, Input::Scroll { x, y, dx, dy, precise, mods: mods_of(e.state()) });
             glib::Propagation::Stop
-        });
+        }));
     }
     {
         let l = layer.clone();
-        area.connect_leave_notify_event(move |a, e| {
-            let (x, y) = dev(a, e.position());
-            input(&l, Input::Leave { x, y });
+        hooks.push(surface.connect_leave_notify_event(move |a, e| {
+            if taken(&l) {
+                let (x, y) = dev(a, e.position());
+                input(&l, Input::Leave { x, y });
+            }
             glib::Propagation::Proceed
-        });
+        }));
+    }
+    // A touch the page selects for is never turned into a pointer's events.
+    if layer.page.is_some() {
+        let l = layer.clone();
+        hooks.push(surface.connect_touch_event(move |a, e| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
+            let Some(at) = e.coords() else { return glib::Propagation::Stop };
+            let (x, y) = dev(a, at);
+            let mods = e.state().map_or(0, mods_of);
+            match e.event_type() {
+                gdk::EventType::TouchBegin => input(&l, Input::Down { x, y, button: 1, clicks: 1, mods }),
+                gdk::EventType::TouchUpdate => input(&l, Input::Move { x, y, mods, held: Some(1) }),
+                _ => input(&l, Input::Up { x, y, button: 1, mods }),
+            }
+            glib::Propagation::Stop
+        }));
     }
     for down in [true, false] {
         let l = layer.clone();
-        let f = move |_: &gtk::DrawingArea, e: &gdk::EventKey| {
+        let f = move |_: &gtk::Widget, e: &gdk::EventKey| {
+            if !taken(&l) {
+                return glib::Propagation::Proceed;
+            }
             let (key, text) = key_of(e);
             input(&l, Input::Key { down, key, text, mods: mods_of(e.state()), held: false });
             glib::Propagation::Stop
         };
-        if down {
-            area.connect_key_press_event(f);
-        } else {
-            area.connect_key_release_event(f);
-        }
+        hooks.push(if down { surface.connect_key_press_event(f) } else { surface.connect_key_release_event(f) });
     }
-    area.show();
+    *layer.hooks.borrow_mut() = hooks;
     layer
 }
 
 impl Layer {
+    fn paint(&self, a: &gtk::Widget, cr: &cairo::Context) {
+        // Each frame below redraws what lies over it: only the overlay's ink is painted.
+        if let Some(f) = self.frame.borrow().as_ref().filter(|f| f.ink[2] > 0 && f.ink[3] > 0) {
+            let k = 1. / f64::from(a.scale_factor().max(1));
+            let _ = cr.save();
+            cr.scale(k, k);
+            let [x, y, w, h] = f.ink.map(f64::from);
+            cr.rectangle(x, y, w, h);
+            cr.clip();
+            let _ = cr.set_source_surface(&f.surface, 0., 0.);
+            let _ = cr.paint();
+            let _ = cr.restore();
+        }
+        if self.owed.replace(false) {
+            (self.send)(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
+        }
+    }
+
     /// Whether `e` was one of the overlay's keys, now passed to the app.
     fn hotkey(&self, e: &gdk::EventKey) -> bool {
         let Some(code) = wire_code(e) else { return false };
@@ -224,7 +292,7 @@ impl Layer {
     }
 
     /// Tells the app what to draw at: the area in device pixels, and how big a point is there.
-    fn sized(&self, a: &gtk::DrawingArea, alloc: &gtk::Allocation) {
+    fn sized(&self, a: &gtk::Widget, alloc: &gtk::Allocation) {
         let s = a.scale_factor().max(1);
         let size = ((alloc.width() * s) as f32, (alloc.height() * s) as f32);
         // GTK scales windows by whole numbers only: a desktop set to 150% says so in its DPI.
@@ -339,7 +407,7 @@ impl Layer {
         window.set_type_hint(gdk::WindowTypeHint::Notification);
         *self.top.borrow_mut() = Some(window.clone());
         let l = self.clone();
-        window.connect_realize(move |_| l.shape(&[]));
+        window.connect_realize(move |_| l.shape(Some(&cairo::Region::create())));
     }
 
     pub fn keys(&self) -> Vec<(String, u8)> {
@@ -387,51 +455,51 @@ impl Layer {
             f.surface.mark_dirty();
         }
         self.owed.set(true);
-        let s = self.area.scale_factor().max(1) as u32;
-        if self.area.is_drawable() {
-            self.area.queue_draw_area((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
+        let s = self.surface.scale_factor().max(1) as u32;
+        if self.surface.is_drawable() {
+            self.surface.queue_draw_area((damage[0] / s) as i32, (damage[1] / s) as i32, damage[2].div_ceil(s) as i32 + 1, damage[3].div_ceil(s) as i32 + 1);
         } else if self.owed.replace(false) {
             send(&FromHost::OverlayShown { label: self.label.clone() }, &[]);
         }
     }
 
-    /// Open: the overlay takes every press and the keyboard. Closed: only `regions` do, and the
-    /// game has the keyboard back.
-    pub fn input(self: &Rc<Self>, open: bool, regions: &[[i32; 4]]) {
+    /// Open: the overlay takes every press and the keyboard. Closed: the game has both.
+    pub fn input(self: &Rc<Self>, open: bool) {
         self.open.set(open);
         if open {
-            // No shape = the whole area, at whatever size the window grows to.
-            self.area.input_shape_combine_region(None);
-            if let Some(top) = self.top.borrow().as_ref() {
-                top.input_shape_combine_region(None);
-                if !self.native.get() {
+            // A captured mouse could not reach the overlay.
+            if let Some(page) = &self.page {
+                use webkit2gtk::WebViewExt;
+                page.evaluate_javascript("document.exitPointerLock()", None, None, None::<&gtk::gio::Cancellable>, |_| ()); // i18n-exempt: page script
+            } else {
+                self.shape(None);
+                if let Some(top) = self.top.borrow().as_ref()
+                    && !self.native.get()
+                {
                     grab_keyboard(top, self.open.clone(), 0);
                 }
+                if self.native.get() {
+                    self.open_sink();
+                }
             }
-            if self.native.get() {
-                self.open_sink();
-            }
-            self.area.grab_focus();
+            self.surface.grab_focus();
         } else {
             self.drop_sink();
             if let Some(seat) = self.top.borrow().as_ref().and_then(|t| t.display().default_seat()) {
                 seat.ungrab();
             }
-            let s = self.area.scale_factor().max(1);
-            let logical: Vec<[i32; 4]> = regions.iter().map(|r| [r[0] / s, r[1] / s, r[2] / s + 1, r[3] / s + 1]).collect();
-            self.shape(&logical);
+            if self.page.is_none() {
+                self.shape(Some(&cairo::Region::create()));
+            }
             self.web.grab_focus();
         }
     }
 
-    fn shape(&self, rects: &[[i32; 4]]) {
-        let region = cairo::Region::create();
-        for r in rects {
-            let _ = region.union_rectangle(&cairo::RectangleInt::new(r[0], r[1], r[2], r[3]));
-        }
-        self.area.input_shape_combine_region(Some(&region));
+    /// What of an area of the overlay's own takes the pointer: `None` is all of it.
+    fn shape(&self, region: Option<&cairo::Region>) {
+        self.surface.input_shape_combine_region(region);
         if let Some(top) = self.top.borrow().as_ref() {
-            top.input_shape_combine_region(Some(&region));
+            top.input_shape_combine_region(region);
         }
     }
 
@@ -440,9 +508,11 @@ impl Layer {
         self.replay(None, view);
         // The window's key handler outlives the layer: with no keys, everything passes.
         self.keys.borrow_mut().clear();
-        self.input(false, &[]);
-        // SAFETY: a widget of this layer's own, never used again.
-        unsafe { self.area.destroy() };
+        self.input(false);
+        for hook in self.hooks.take() {
+            self.surface.disconnect(hook);
+        }
+        self.surface.queue_draw();
     }
 
     /// Instant replay from the WebView's own pictures: `None` stops it and frees the ring.
@@ -567,7 +637,7 @@ fn ui_scale(window: i32, xft_dpi: i32) -> f32 {
     dpi.clamp(window as f32, window.max(4) as f32)
 }
 
-fn dev(a: &gtk::DrawingArea, (x, y): (f64, f64)) -> (f32, f32) {
+fn dev(a: &gtk::Widget, (x, y): (f64, f64)) -> (f32, f32) {
     let s = f64::from(a.scale_factor().max(1));
     ((x * s) as f32, (y * s) as f32)
 }

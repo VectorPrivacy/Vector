@@ -105,6 +105,8 @@ pub struct TextInput {
     hscroll: std::cell::Cell<Pixels>,
     /// The caret moved: scroll it into view on the next paint.
     reveal: bool,
+    /// The keyboard's height and the caret when the page last scrolled the caret clear of it.
+    clear_of: std::cell::Cell<(Pixels, usize)>,
     is_selecting: bool,
     /// The right-click edit menu, open at this window point.
     menu: Option<Point<Pixels>>,
@@ -503,6 +505,8 @@ pub struct Look {
     pub masked: bool,
     /// The size bullets take once something is typed.
     pub masked_size: Option<Pixels>,
+    /// Holds a password or key, also while it is shown: a phone's keyboard mustn't learn it.
+    pub secret: bool,
 }
 
 impl Default for Look {
@@ -516,6 +520,7 @@ impl Default for Look {
             placeholder: white_a(0.38),
             masked: false,
             masked_size: None,
+            secret: false,
         }
     }
 }
@@ -1774,6 +1779,7 @@ impl EntityInputHandler for TextInput {
                 (false, true) => A::Search,
                 (false, false) => A::Done,
             },
+            secret: self.look.secret || self.look.masked,
             ..Default::default()
         }
     }
@@ -2264,6 +2270,17 @@ impl Element for TextElement {
             field
         };
         let o = bounds.origin;
+        let clear_of = (window.insets().ime.bottom, caret);
+        if clear_of.0 > px(0.) && input.focus_handle.is_focused(window) && input.clear_of.replace(clear_of) != clear_of {
+            let mut line = Bounds::new(o + layout.position(caret), size(px(0.), line_height));
+            line.origin.x = field.origin.x;
+            // Its own scroller brings the caret in; the page then only has that much to show.
+            if input.multiline.is_some() {
+                let view = input.scroll.bounds();
+                line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
+            }
+            window.reveal_within(line, usize::from(input.multiline.is_some()));
+        }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);
             (
@@ -2763,6 +2780,7 @@ impl TextInput {
             right: false,
             scroll: ScrollHandle::new(),
             reveal: false,
+            clear_of: Default::default(),
             is_selecting: false,
             menu: None,
             lift_menu: false,
@@ -3370,7 +3388,8 @@ impl TextInput {
                 }
                 shift = sub.content.end as isize - sub.display.end as isize;
             }
-            return (offset as isize + shift) as usize;
+            // The last painted layout can be longer than the text now is.
+            return self.content.floor_char_boundary((offset as isize + shift).max(0) as usize);
         }
         let n = offset / BULLET.len();
         self.content
@@ -3972,5 +3991,22 @@ mod enter_tests {
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
         assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn a_double_click_before_shorter_text_is_painted(cx: &mut gpui::TestAppContext) {
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx));
+        cx.simulate_resize(gpui::size(px(400.), px(100.)));
+        input.update(cx, |i, cx| i.set_text("a long line of text here", cx));
+        cx.run_until_parked();
+        let far = input.read_with(cx, |i, _| i.point_for_test(20));
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                i.set_text("né", cx);
+                let press = gpui::MouseDownEvent { button: gpui::MouseButton::Left, position: far, modifiers: Default::default(), click_count: 2, first_mouse: false };
+                i.on_mouse_down(&press, window, cx);
+                assert_eq!(i.selection_for_test(), "né");
+            })
+        });
     }
 }

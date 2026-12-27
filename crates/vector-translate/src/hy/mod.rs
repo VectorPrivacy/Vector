@@ -8,6 +8,7 @@ mod langs;
 mod memory;
 mod model;
 mod ops;
+mod tiles;
 pub mod service;
 
 use std::path::Path;
@@ -36,6 +37,7 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
+pub use tiles::path as tiles_path;
 
 /// Whether the GPU has room to load [`BEST`] now.
 pub fn best_room() -> bool {
@@ -70,7 +72,15 @@ pub fn url(file: &crate::catalog::File) -> String {
 /// Decode speed on this device, in tokens a second: loads the model once and runs
 /// [`Hy::calibrate`].
 pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
-    Hy::load(path, device)?.calibrate()
+    // Nothing is written for a device that may not be chosen.
+    stopped()?;
+    Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() }.calibrate()
+}
+
+/// Loads the model once on `device`, writing what it reads from beside the model, so the first
+/// message doesn't wait on that.
+pub fn prepare(path: &Path, device: Device) -> Result<(), String> {
+    Hy::load(path, device).map(drop)
 }
 
 /// Directions the Firefox models translate as well as Hy (within 0.3 COMET on WMT24++), so the
@@ -87,9 +97,14 @@ pub fn knows(lang: &str) -> bool {
     code(lang).is_some()
 }
 
-/// Decode speed, tokens a second, at which Hy is the default engine: about a second for a
-/// typical chat message.
-pub const RECOMMENDED: f32 = 30.;
+/// Decode speed, tokens a second, at which Hy is the default engine. A computer's processor is
+/// held to less than a graphics card: 20 still answers a chat line in a fraction of a second.
+pub fn recommended(device: Device, phone: bool) -> f32 {
+    match device {
+        Device::Cpu { .. } if !phone => 20.,
+        _ => 30.,
+    }
+}
 
 /// How a device fared in [`Hy::calibrate`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,8 +116,8 @@ pub enum Fit {
 }
 
 impl Fit {
-    pub fn of(tokens_per_sec: f32) -> Fit {
-        if tokens_per_sec >= RECOMMENDED {
+    pub fn of(tokens_per_sec: f32, device: Device, phone: bool) -> Fit {
+        if tokens_per_sec >= recommended(device, phone) {
             Fit::Recommended
         } else if tokens_per_sec >= 8. {
             Fit::Slower
@@ -126,7 +141,8 @@ const GPU_FREE: usize = 2 << 30;
 pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
     let cpu = Device::Cpu { threads: cpu_threads(phone) };
     let mut out = Vec::new();
-    if memory_mb < if phone { 6 * 1024 } else { 8 * 1024 } {
+    // A desktop sold with 8 GB reports less: firmware and built-in graphics keep some.
+    if memory_mb < if phone { 6 * 1024 } else { 7 * 1024 } {
         return out;
     }
     // Apple's GPU shares memory with the CPU and beats it: measured 183 vs 135 tok/s.
@@ -147,13 +163,17 @@ pub fn devices(memory_mb: u64, phone: bool) -> Vec<Device> {
 /// GPU memory a discrete or integrated GPU needs before Hy is fetched unasked.
 const GPU_DEFAULT_TOTAL: usize = 4 << 30;
 
-/// Whether this device is worth fetching Hy for unasked: a desktop with a GPU Hy may run on.
-/// The speed measured after the download still decides whether it becomes the engine.
+/// Whether this device is worth fetching Hy for unasked: a desktop with a processor or a large
+/// enough GPU that Hy may run on. The speed measured after the download still decides whether it
+/// stays and becomes the engine.
 pub fn worth_fetching(memory_mb: u64, phone: bool) -> bool {
-    if phone || !devices(memory_mb, phone).contains(&Device::Gpu) {
+    if phone {
         return false;
     }
-    cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL)
+    let devices = devices(memory_mb, phone);
+    devices.iter().any(|d| matches!(d, Device::Cpu { .. }))
+        || devices.contains(&Device::Gpu)
+            && (cfg!(all(target_os = "macos", target_arch = "aarch64")) || model::gpu().is_some_and(|(_, _, total)| total >= GPU_DEFAULT_TOTAL))
 }
 
 /// Where Hy would run here before anything is measured, if it may run at all.
@@ -283,17 +303,33 @@ impl Hy {
     pub fn calibrate(&mut self) -> Result<f32, String> {
         let m = &mut self.model;
         let ids = m.prompt_ids("Translate the following text into German:\n\nGood morning, how are you today?");
+        // A GPU compiles shaders on first use, some for each size of input, and its driver keeps
+        // them: the sizes messages take run once here, so none stalls on it later.
+        if m.device == Device::Gpu {
+            for n in [8, 32, 96, 256] {
+                m.reset();
+                m.eval(&ids.iter().copied().cycle().take(n).collect::<Vec<_>>(), &mut self.logits)?;
+            }
+        }
         m.reset();
         m.eval(&ids, &mut self.logits)?;
-        let mut next = argmax(&self.logits);
-        let t = Instant::now();
+        // The first step alone also pages in whatever is read from the file.
+        m.eval(&[argmax(&self.logits).min(m.special_from - 1)], &mut self.logits)?;
+        let mut next = argmax(&self.logits).min(m.special_from - 1);
+        // The fastest of three runs: a shader still compiling, or a card still at its idle clock,
+        // says nothing of the speed messages will see.
         const STEPS: usize = 16;
-        for _ in 0..STEPS {
-            stopped()?;
-            m.eval(&[next], &mut self.logits)?;
-            next = argmax(&self.logits).min(m.special_from - 1);
+        let mut best = f32::MAX;
+        for _ in 0..3 {
+            let t = Instant::now();
+            for _ in 0..STEPS {
+                stopped()?;
+                m.eval(&[next], &mut self.logits)?;
+                next = argmax(&self.logits).min(m.special_from - 1);
+            }
+            best = best.min(t.elapsed().as_secs_f32());
         }
-        Ok(STEPS as f32 / t.elapsed().as_secs_f32())
+        Ok(STEPS as f32 / best)
     }
 }
 

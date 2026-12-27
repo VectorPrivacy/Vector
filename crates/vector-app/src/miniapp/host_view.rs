@@ -269,12 +269,47 @@ fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebV
         .with_focused(true)
         .with_bounds(bounds)
         .with_url(&first);
+    // WKWebView has no say over its menu but the page's own.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.with_initialization_script_for_main_only(include_str!("text_menu.js"), false);
+    }
     let hash = spec.hash.clone();
     builder = builder.with_permission_handler(move |kind| permission(&hash, kind));
     let view = builder.build_as_child(parent).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     super::pointer_lock::grant(&view);
+    #[cfg(windows)]
+    text_menu_only(&view);
     Ok((view, context))
+}
+
+/// The browser's menu only for text: over a game it offers Back and Refresh. The page has its
+/// right-click before any menu is asked for.
+#[cfg(windows)]
+fn text_menu_only(view: &wry::WebView) {
+    use webview2_com::ContextMenuRequestedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
+    use windows62::core::{BOOL, Interface};
+    use wry::WebViewExtWindows;
+    let Ok(web) = view.webview().cast::<ICoreWebView2_11>() else { return };
+    let handler = ContextMenuRequestedEventHandler::create(Box::new(|_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let (mut editable, mut selected) = (BOOL::default(), BOOL::default());
+        // SAFETY: the event's own objects, read inside its handler.
+        unsafe {
+            let target = args.ContextMenuTarget()?;
+            target.IsEditable(&mut editable)?;
+            target.HasSelection(&mut selected)?;
+            if !editable.as_bool() && !selected.as_bool() {
+                args.SetHandled(true)?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: a live view, on the thread that made it; the handler goes with the view.
+    let _ = unsafe { web.add_ContextMenuRequested(&handler, &mut token) };
 }
 
 /// The page's own capture prompts, answered from what the user granted the app: its script can

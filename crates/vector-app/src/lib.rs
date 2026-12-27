@@ -56,6 +56,7 @@ mod pings;
 mod presence;
 mod listening;
 mod steam;
+mod pininput;
 mod pins;
 mod forum;
 mod search;

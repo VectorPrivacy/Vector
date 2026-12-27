@@ -1082,6 +1082,12 @@ impl VisualTestContext {
         self.background_executor.run_until_parked();
     }
 
+    /// How often the virtual keyboard was asked for, and what it was last told of the field.
+    pub fn virtual_keyboard_state(&self) -> (usize, Option<crate::TextInputConfiguration>) {
+        let window = self.test_window(self.window);
+        (window.virtual_keyboard_requests(), window.text_input_configurations().pop())
+    }
+
     /// Simulates the user blurring the window.
     pub fn deactivate_window(&mut self) {
         if Some(self.window) == self.test_platform.active_window() {

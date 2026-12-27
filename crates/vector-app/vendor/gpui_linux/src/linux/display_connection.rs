@@ -104,6 +104,16 @@ impl DisplayConnection {
         dispatch!(self, connection => connection.compositor_name(), headless => "headless")
     }
 
+    /// An error the connection can't recover from.
+    pub(crate) fn fatal_error(&self) -> Option<String> {
+        match self {
+            #[cfg(feature = "wayland")]
+            DisplayConnection::Wayland(connection) => connection.fatal_error(),
+            #[allow(unreachable_patterns, reason = "one display backend may be compiled alone")]
+            _ => None,
+        }
+    }
+
     /// Whether a window is open.
     pub(crate) fn has_windows(&self) -> bool {
         dispatch!(self, connection => connection.has_windows(), headless(connection) => connection.has_windows())

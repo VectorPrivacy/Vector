@@ -3,6 +3,7 @@ mod clipboard;
 mod display;
 mod event;
 mod window;
+mod xdnd;
 mod xim_handler;
 mod xkb_x11;
 

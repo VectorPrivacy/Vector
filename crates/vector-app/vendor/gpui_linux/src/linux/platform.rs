@@ -669,7 +669,13 @@ impl Platform for LinuxPlatform {
             .take()
             .expect("App is already running");
         event_loop
-            .run(None, &mut (), |_| self.apply_pending_mode())
+            .run(None, &mut (), |_| {
+                self.apply_pending_mode();
+                if let Some(error) = self.connection.borrow().fatal_error() {
+                    log::error!("the display connection failed, quitting: {error}");
+                    self.with_common(|common| common.signal.stop());
+                }
+            })
             .log_err();
 
         let quit = self.with_common(|common| common.callbacks.quit.take());

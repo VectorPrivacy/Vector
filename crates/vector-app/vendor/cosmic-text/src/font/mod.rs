@@ -90,6 +90,11 @@ impl Font {
         self.data.data.data()
     }
 
+    /// The face's place in its file, for a collection.
+    pub fn index(&self) -> u32 {
+        self.data.index
+    }
+
     pub fn shaper(&self) -> &harfrust::Shaper<'_> {
         self.harfrust.borrow_dependent()
     }
