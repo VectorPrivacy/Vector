@@ -1742,7 +1742,7 @@ impl VectorApp {
         let label = label.clone();
         let overlay = o.clone();
         Some(
-            gpui::deferred(
+            gpui::deferred(crate::kit::lit(
                 div()
                     .absolute()
                     .inset_0()
@@ -1755,7 +1755,7 @@ impl VectorApp {
                         }
                     }))
                     .child(o.clone()),
-            )
+            ))
             .with_priority(13)
             .into_any_element(),
         )
@@ -1949,7 +1949,7 @@ fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
 impl VectorApp {
     pub(super) fn mobile_overlay_view(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
         let (_, o) = self.mobile_overlay.as_ref()?;
-        Some(gpui::deferred(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)).occlude().child(o.clone())).with_priority(13).into_any_element())
+        Some(gpui::deferred(crate::kit::lit(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)).occlude().child(o.clone()))).with_priority(13).into_any_element())
     }
 
     /// A phone's overlay over no game, for measuring it: `chat` shows in it.
