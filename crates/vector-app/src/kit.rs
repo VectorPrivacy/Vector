@@ -2445,6 +2445,10 @@ impl MenuItem {
             ..Default::default()
         }
     }
+    /// A thread's row, with the hover bar's own icon.
+    pub fn thread(label: impl Into<SharedString>) -> Self {
+        Self { icon: Some("ui/comment.svg".into()), ..Self::new(label, "") }
+    }
     pub fn divider() -> Self {
         Self {
             kind: MenuKind::Divider,

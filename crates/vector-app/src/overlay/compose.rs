@@ -504,6 +504,9 @@ impl Overlay {
             Some(crate::backend::community::Thread::Post { title, .. }) => Some(title.clone()),
             _ => None,
         };
+        if let Some(crate::backend::community::Thread::Comment { post }) = &thread {
+            self.comment_sent(post.clone(), cx);
+        }
         let sent = a.update(cx, |a, cx| a.overlay_send(chat, words.clone(), reply, bot, files, thread, cx));
         self.composer.update(cx, |c, cx| {
             c.set_text("", cx);

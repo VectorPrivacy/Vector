@@ -431,14 +431,14 @@ mod platform {
     pub fn read_now() {}
 
     fn poll() -> windows::core::Result<Option<Track>> {
-        let manager = Manager::RequestAsync()?.get()?;
+        let manager = Manager::RequestAsync()?.join()?;
         let mut best: Option<Track> = None;
         for session in manager.GetSessions()? {
             let player = session.SourceAppUserModelId()?.to_string();
             if !super::is_music_app(&player) {
                 continue;
             }
-            let props = session.TryGetMediaPropertiesAsync()?.get()?;
+            let props = session.TryGetMediaPropertiesAsync()?.join()?;
             let status = session.GetPlaybackInfo()?.PlaybackStatus()?;
             if status != Status::Playing && status != Status::Paused {
                 continue;

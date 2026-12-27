@@ -523,6 +523,59 @@ impl<R: Ranges> Stream<R> {
         }
     }
 
+    /// The whole plaintext of a sealed file: what the player holds is used as it is, and only
+    /// the rest is fetched. `step(done, total)` returning false stops it.
+    pub async fn complete(&self, mut step: impl FnMut(u64, u64) -> bool) -> Result<Vec<u8>, String> {
+        /// Most one request asks for, so progress moves and a stop is heard.
+        const RUN: u64 = 4 * 1024 * 1024;
+        let seal = self.seal.as_ref().ok_or("not sealed")?; // i18n-exempt: developer error
+        let per = seal.per;
+        let groups = self.chunks().div_ceil(per);
+        let span = per * CHUNK;
+        let mut out = Vec::with_capacity(self.len as usize);
+        let held = |st: &State, g: u64| (g * per..((g + 1) * per).min(self.chunks())).all(|i| self.ready(st, i));
+        let mut g = 0;
+        while g < groups {
+            if !step(out.len() as u64, self.len) {
+                return Err("stopped".into()); // i18n-exempt: developer error
+            }
+            let end = {
+                let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+                if held(&st, g) {
+                    for i in g * per..((g + 1) * per).min(self.chunks()) {
+                        out.extend_from_slice(&st.chunks[&i]);
+                    }
+                    g += 1;
+                    continue;
+                }
+                let mut end = g + 1;
+                while end < groups && (end - g) * span < RUN && !held(&st, end) {
+                    end += 1;
+                }
+                end
+            };
+            let (from, to) = (g * span, (end * span).min(self.len));
+            let mut got = self.ranges.get(from, to).await?;
+            if !got.ranged || got.bytes.len() < (to - from) as usize {
+                return Err(crate::t::embed_video_short_range().into());
+            }
+            got.bytes.truncate((to - from) as usize);
+            for (k, part) in got.bytes.chunks_mut(span as usize).enumerate() {
+                let mut buf = part.to_vec();
+                seal.verifier.open(g + k as u64, &mut buf).map_err(|_| crate::t::embed_video_fingerprint().to_string())?;
+                out.extend_from_slice(&buf);
+            }
+            g = end;
+        }
+        step(out.len() as u64, self.len);
+        Ok(out)
+    }
+
+    /// Hand the part over to a download: two writers would corrupt it.
+    pub fn stop_keeping(&self) {
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).keep = None;
+    }
+
     /// Writes the opened chunks on from the part's end, sealed again: the blob's own bytes.
     fn keep_along(&self, st: &mut State) {
         let State { keep, chunks, plain, .. } = st;
@@ -1548,6 +1601,37 @@ mod tests {
         r.seek(SeekFrom::Start(bad as u64 - 10)).unwrap();
         assert!(r.read_exact(&mut vec![0u8; 100]).is_err());
         assert!(s.error().is_some());
+    }
+
+    #[test]
+    fn completing_a_clip_fetches_only_what_the_player_lacks() {
+        let rt = rt();
+        let (plain, blob, sealed) = sealed_clip(20 * 1024 * 1024);
+        let size = blob.len() as u64;
+        let s = rt.block_on(open_sealed(mem(blob), sealed)).ok().unwrap();
+        s.rest();
+        std::thread::sleep(Duration::from_millis(400));
+        let served = || s.ranges().served.load(std::sync::atomic::Ordering::Relaxed);
+        let (before, held) = (served(), s.state.lock().unwrap_or_else(|e| e.into_inner()).plain.len() as u64 * CHUNK);
+        assert!(held > 0, "the opening is held");
+        let mut last = 0;
+        let got = rt.block_on(s.complete(|done, total| {
+            assert!(done >= last && total == plain.len() as u64);
+            last = done;
+            true
+        })).unwrap();
+        assert!(got == plain, "the whole clip, byte for byte");
+        assert!(served() - before <= size - held, "what was held isn't asked for again");
+        assert!(rt.block_on(s.complete(|_, _| false)).is_err(), "a stop is heard");
+    }
+
+    #[test]
+    fn completing_a_tampered_clip_fails() {
+        let rt = rt();
+        let (_, mut blob, sealed) = sealed_clip(9 * 1024 * 1024);
+        blob[6 * 1024 * 1024 + 1000] ^= 1;
+        let s = rt.block_on(open_sealed(mem(blob), sealed)).ok().unwrap();
+        assert!(rt.block_on(s.complete(|_, _| true)).is_err());
     }
 
     #[test]

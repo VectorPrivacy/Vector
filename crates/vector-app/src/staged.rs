@@ -328,7 +328,7 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
             .child(face)
             .when(s.video && !spoiler, |d| {
                 d.child(
-                    div()
+                    crate::kit::lit(div()
                         .absolute()
                         .inset_0()
                         .flex()
@@ -343,12 +343,12 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
                                 .items_center()
                                 .justify_center()
                                 .child(svg().path("icons/play.svg").size(px(12.)).text_color(white_a(0.95))),
-                        ),
+                        )),
                 )
             })
             .when(spoiler, |d| {
                 d.child(
-                    div()
+                    crate::kit::lit(div()
                         .absolute()
                         .inset_0()
                         .rounded(px(8.))
@@ -356,7 +356,7 @@ pub fn tray<V: 'static>(staged: &[Staged], models: &mut crate::model3d::stage::M
                         .flex()
                         .items_center()
                         .justify_center()
-                        .child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.9))),
+                        .child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.9)))),
                 )
             })
             .child(

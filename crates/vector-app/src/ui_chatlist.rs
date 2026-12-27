@@ -92,6 +92,18 @@ pub(super) fn rows(store: &Store, ids: &[usize], fold: &Fold, others: bool) -> (
     (out, forced)
 }
 
+/// The same spot on screen once the archive row, always the first, has come or gone.
+pub(super) fn reanchor(mut top: ListOffset, had: bool, has: bool) -> ListOffset {
+    match (had, has) {
+        (true, false) if top.item_ix == 0 => top = ListOffset::default(),
+        (true, false) => top.item_ix -= 1,
+        // At the very top it stays there, so the arriving row shows.
+        (false, true) if top.item_ix > 0 || top.offset_in_item > px(0.5) => top.item_ix += 1,
+        _ => {}
+    }
+    top
+}
+
 impl VectorApp {
     /// The list the archive row sits atop: the slim one while that layout is up.
     fn fold_list(&self) -> gpui::ListState {
@@ -187,18 +199,16 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// Scrolled past while folded: tuck it away without moving the rows on screen.
+    /// Scrolled past: tuck it away. The next sync holds the rows where they are.
     pub(super) fn archive_scrolled(&mut self, forced: bool) {
         let f = &mut self.archive;
         if !f.revealed || f.expanded || forced {
             return;
         }
-        let list = if f.slim { self.slim.list.clone() } else { self.chatlist.clone() };
-        let top = list.logical_scroll_top();
-        if top.item_ix >= 1 {
+        let list = if f.slim { &self.slim.list } else { &self.chatlist };
+        if list.logical_scroll_top().item_ix >= 1 {
             f.revealed = false;
             f.settle = None;
-            list.scroll_to(ListOffset { item_ix: top.item_ix - 1, offset_in_item: top.offset_in_item });
         }
     }
 
@@ -213,7 +223,8 @@ impl VectorApp {
             .collect();
         let mut last = self.chatlist_keys.borrow_mut();
         if *last != keys {
-            let top = self.chatlist.logical_scroll_top();
+            let archive = |k: &[(u8, String)]| k.first().is_some_and(|k| k.0 == 0);
+            let top = reanchor(self.chatlist.logical_scroll_top(), archive(&last), archive(&keys));
             self.chatlist.reset(keys.len());
             self.chatlist.scroll_to(top);
             *last = keys;
@@ -680,4 +691,33 @@ pub(super) fn pin_draggable(
         );
     }
     row
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(item_ix: usize, offset: f32) -> ListOffset {
+        ListOffset { item_ix, offset_in_item: px(offset) }
+    }
+
+    fn moved(top: ListOffset, had: bool, has: bool) -> (usize, f32) {
+        let t = reanchor(top, had, has);
+        (t.item_ix, f32::from(t.offset_in_item))
+    }
+
+    #[test]
+    fn the_archive_row_leaving_keeps_the_rows_on_screen() {
+        assert_eq!(moved(at(1, 20.), true, false), (0, 20.));
+        assert_eq!(moved(at(4, 0.), true, false), (3, 0.));
+        assert_eq!(moved(at(0, 3.), true, false), (0, 0.));
+    }
+
+    #[test]
+    fn the_archive_row_arriving_shows_only_at_the_top() {
+        assert_eq!(moved(at(0, 0.), false, true), (0, 0.));
+        assert_eq!(moved(at(0, 20.), false, true), (1, 20.));
+        assert_eq!(moved(at(3, 5.), false, true), (4, 5.));
+        assert_eq!(moved(at(3, 5.), true, true), (3, 5.));
+    }
 }

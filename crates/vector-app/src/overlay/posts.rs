@@ -45,8 +45,18 @@ pub(crate) struct State {
     pub rev: u64,
     /// The row whose stretch of the lit thread line the pointer is on.
     lit_row: String,
+    /// The page being opened and the second it was last read through, until its rows are up.
+    pub resume: Option<(String, u64)>,
+    /// A look at the open page is already on its way.
+    watching: bool,
+    /// Where the rows just built should be scrolled to.
+    pub land: Option<crate::forum::Resume>,
+    /// The chat's list, ids and rows a post's page took over from: back returns to its place.
+    behind: Option<(gpui::ListState, Vec<String>, Rc<Vec<Row>>)>,
     /// A post just sent from here, by channel and title: its page opens once the relays have it.
     sent: Option<(String, String)>,
+    /// A comment just sent: its post, mine held there before it, and when.
+    pub(super) commented: Option<(String, std::collections::HashSet<String>, web_time::Instant)>,
 }
 
 impl Default for State {
@@ -65,6 +75,11 @@ impl Default for State {
             rev: 0,
             lit_row: String::new(),
             sent: None,
+            commented: None,
+            resume: None,
+            watching: false,
+            land: None,
+            behind: None,
         }
     }
 }
@@ -106,6 +121,10 @@ impl Overlay {
         self.posts.poll = None;
         self.posts.sort_open = false;
         self.posts.sent = None;
+        self.posts.commented = None;
+        self.posts.resume = None;
+        self.posts.land = None;
+        self.posts.behind = None;
     }
 
     /// Reads the chat's posts, once per chat shown.
@@ -123,9 +142,16 @@ impl Overlay {
         if app.read(cx).overlay_unsent(&chat, &id) {
             return;
         }
-        let fresh_after = app.read(cx).overlay_fresh_after(&chat, &id);
+        let (fresh_after, read) = app.read(cx).overlay_page_reads(&chat, &id);
+        let live = app.read(cx).overlay_live();
+        let behind = (self.posts.post.is_none() && self.chat_built).then(|| (self.chat_list.clone(), self.chat_ids.clone(), self.chat_rows.clone()));
         self.clear_compose(window, cx);
         self.leave_posts();
+        self.posts.behind = behind;
+        let resume = Some((id.clone(), read)).filter(|_| read > 0);
+        if !live {
+            self.posts.resume = resume.clone();
+        }
         self.posts.post = Some(id.clone());
         self.posts.folding.fresh_after = fresh_after;
         self.restage(cx);
@@ -134,12 +160,15 @@ impl Overlay {
         self.read_sent = None;
         let me = cx.entity().downgrade();
         app.update(cx, |a, cx| {
-            a.overlay_read_post(&chat, &id, cx);
             a.overlay_load_thread(
                 chat.clone(),
                 id.clone(),
                 move |cx| {
                     me.update(cx, |o, cx| {
+                        // Once the whole page is held, unless it was left already.
+                        if resume.as_ref().is_some_and(|(p, _)| o.posts.post.as_ref() == Some(p)) {
+                            o.posts.resume = resume;
+                        }
                         o.posts.rev += 1;
                         o.read_sent = None;
                         cx.notify();
@@ -156,11 +185,19 @@ impl Overlay {
     pub(super) fn posts_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.posts.poll.take().is_some() || std::mem::take(&mut self.posts.sort_open) {
         } else if self.posts.post.is_some() {
+            self.commit_seen(cx);
             self.clear_compose(window, cx);
             self.posts.post = None;
             self.restage(cx);
             self.replying = None;
             self.chat_built = false;
+            self.posts.resume = None;
+            self.posts.land = None;
+            if let Some((list, ids, rows)) = self.posts.behind.take() {
+                (self.chat_list, self.chat_ids, self.chat_rows) = (list, ids, rows);
+                self.chat_built = true;
+                self.chat_sig = 0;
+            }
             window.focus(&self.focus, cx);
         } else if self.posts.compose.take().is_some() {
             self.restage(cx);
@@ -170,6 +207,40 @@ impl Overlay {
         }
         cx.notify();
         true
+    }
+
+    /// Looks at what the open page shows once it has rested a moment.
+    pub(super) fn watch_seen(&mut self, cx: &mut Context<Self>) {
+        if self.posts.watching || self.posts.post.is_none() {
+            return;
+        }
+        self.posts.watching = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            this.update(cx, |this, cx| {
+                this.posts.watching = false;
+                if this.open
+                    && let Some(rows) = this.chat_list.visible_range()
+                {
+                    this.note_seen(rows, cx);
+                    this.commit_seen(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Rows of the open page that have been on screen.
+    pub(super) fn note_seen(&mut self, rows: std::ops::Range<usize>, cx: &mut Context<Self>) {
+        let (Some(post), Some(app)) = (self.posts.post.as_ref(), super::app().and_then(|a| a.upgrade())) else { return };
+        let Some(ids) = self.chat_ids.get(rows.start..rows.end.min(self.chat_ids.len())) else { return };
+        app.update(cx, |a, _| a.overlay_saw(post, ids));
+    }
+
+    fn commit_seen(&mut self, cx: &mut Context<Self>) {
+        let (Some(chat), Some(post), Some(app)) = (self.chat.clone(), self.posts.post.clone(), super::app().and_then(|a| a.upgrade())) else { return };
+        app.update(cx, |a, cx| a.commit_page(&chat, &post, cx));
     }
 
     pub(super) fn posts_layered(&self) -> bool {
@@ -407,6 +478,56 @@ impl Overlay {
         }
     }
 
+    pub(super) fn comment_sent(&mut self, post: String, cx: &App) {
+        let (Some(chat), Some(app)) = (self.chat.as_deref(), super::app().and_then(|a| a.upgrade())) else { return };
+        let held = app.read(cx).overlay_my_comments(chat, &post).into_iter().collect();
+        self.posts.commented = Some((post, held, web_time::Instant::now()));
+    }
+
+    /// The comment just sent, once it is held.
+    fn sent_comment(&mut self, chat: &str, post: &str, cx: &App) -> Option<String> {
+        let (of, held, at) = self.posts.commented.as_ref()?;
+        if of != post || at.elapsed().as_secs() > 10 {
+            self.posts.commented = None;
+            return None;
+        }
+        let app = super::app().and_then(|a| a.upgrade())?;
+        app.read(cx).overlay_my_comments(chat, post).into_iter().find(|id| !held.contains(id))
+    }
+
+    /// Unfolds what would hide the comment just sent, before the rows are built.
+    pub(super) fn unfold_sent(&mut self, chat: &str, post: &str, cx: &App) {
+        let Some(id) = self.sent_comment(chat, post, cx) else { return };
+        if let Some(app) = super::app().and_then(|a| a.upgrade())
+            && app.read(cx).overlay_unfold(chat, post, &id, &mut self.posts.folding)
+        {
+            self.posts.rev += 1;
+        }
+    }
+
+    /// Brings the comment just sent into view, at the foot of the page.
+    pub(super) fn show_sent(&mut self, chat: &str, post: &str, cx: &mut Context<Self>) {
+        let Some(id) = self.sent_comment(chat, post, cx) else { return };
+        let Some(ix) = self.chat_ids.iter().position(|i| *i == id) else { return };
+        self.posts.commented = None;
+        let list = self.chat_list.clone();
+        let view = list.viewport_bounds();
+        if list.bounds_for_item(ix).is_some_and(|b| b.top() >= view.top() && b.bottom() <= view.bottom()) {
+            return;
+        }
+        list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: px(0.) });
+        // Set on the foot once a layout has measured it.
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(32)).await;
+            let row = list.bounds_for_item(ix).map_or(px(0.), |b| b.size.height);
+            if list.logical_scroll_top().item_ix == ix {
+                list.scroll_by(-(list.viewport_bounds().size.height - row).max(px(0.)));
+            }
+            this.update(cx, |_, cx| cx.notify()).ok();
+        })
+        .detach();
+    }
+
     /// A New Post's poll can go without words.
     pub(super) fn post_has_poll(&self) -> bool {
         self.posts.compose.as_ref().is_some_and(|c| c.poll.is_some())
@@ -552,6 +673,10 @@ impl Overlay {
     /// The rows the open chat's panel lists, and what its posts and threads add to them.
     pub(super) fn sync_chat_rows(&mut self, chat: &str, post: Option<&str>, slim: bool, cx: &mut Context<Self>) -> Option<(Vec<Row>, Vec<String>, RowCtx)> {
         let app = super::app().and_then(|a| a.upgrade())?;
+        if let Some((page, read)) = self.posts.resume.take_if(|(p, _)| post == Some(p.as_str())) {
+            self.posts.land = app.read(cx).overlay_resume(chat, &page, read, &mut self.posts.folding);
+            self.posts.rev += 1;
+        }
         let sig = app.read(cx).overlay_chat_sig(chat, post, self.posts.rev, slim);
         if self.chat_built && self.chat_sig == sig {
             return None;

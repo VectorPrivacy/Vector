@@ -105,11 +105,19 @@ pub(crate) struct MediaLayers {
 }
 
 impl MediaLayers {
-    /// Replaces the shown layers with `layers`. A layer that moves waits, synchronized, for the
-    /// window's next commit, so it moves with the drawing around it.
-    pub(crate) fn set(&mut self, globals: &Globals, parent: &wl_surface::WlSurface, scale: f32, layers: &[MediaLayer]) {
+    /// Where the window shows a layer through, in its surface coordinates.
+    pub(crate) fn holes(&self) -> impl Iterator<Item = (i32, i32, i32, i32)> + '_ {
+        self.layers.values().filter_map(|l| l.placed.map(|p| p.at))
+    }
+
+    /// Replaces the shown layers with `layers`, returning whether the [`Self::holes`] changed.
+    /// A layer that moves waits, synchronized, for the window's next commit, so it moves with the
+    /// drawing around it.
+    pub(crate) fn set(&mut self, globals: &Globals, parent: &wl_surface::WlSurface, scale: f32, layers: &[MediaLayer]) -> bool {
+        let mut changed = false;
         for id in self.layers.keys().copied().filter(|id| !layers.iter().any(|l| l.id == *id)).collect::<Vec<_>>() {
             self.gone.extend(self.layers.remove(&id));
+            changed = true;
         }
         self.synced.retain(|id| self.layers.contains_key(id));
         for l in layers {
@@ -117,7 +125,7 @@ impl MediaLayers {
                 std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                 std::collections::hash_map::Entry::Vacant(e) => {
                     let (Some(subcompositor), Some(viewporter)) = (&globals.subcompositor, &globals.viewporter) else {
-                        return;
+                        return changed;
                     };
                     let surface = globals.compositor.create_surface(&globals.qh, ());
                     let sub = subcompositor.get_subsurface(&surface, parent, &globals.qh, ());
@@ -138,6 +146,7 @@ impl MediaLayers {
             if layer.placed == Some(placed) {
                 continue;
             }
+            changed |= layer.placed.map(|p| p.at) != Some(placed.at);
             layer.placed = Some(placed);
             let (x, y, w, h) = placed.at;
             let [sx, sy, sw, sh] = placed.source;
@@ -150,6 +159,7 @@ impl MediaLayers {
             layer.viewport.set_destination(w, h);
             layer.surface.commit();
         }
+        changed
     }
 
     /// Writes `frame` into layer `id`'s surface and shows it, unless a frame of the window's

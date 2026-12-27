@@ -161,6 +161,63 @@ impl Folding {
     }
 }
 
+/// Where a page read before opens.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resume {
+    /// The first comment or reply since the last read.
+    New(String),
+    /// Nothing is new: the newest one read.
+    Read(String),
+}
+
+/// `read` is the second the page was last read through. Threads run in time order and comment
+/// trees in the order drawn, so "first new" is the first on the page either way.
+pub fn resume_at(messages: &[Message], post: &str, read: u64, apart: bool, seen: Option<&HashSet<String>>) -> Option<Resume> {
+    let mut order: Vec<usize> = if apart {
+        (0..messages.len()).filter(|&i| messages[i].thread.as_deref() == Some(post)).collect()
+    } else {
+        tree(messages, post).into_iter().skip(1).map(|(i, _)| i).collect()
+    };
+    if apart {
+        order.sort_by_key(|&i| messages[i].at);
+    }
+    // A tree is read out of time order: what was on screen past the marker isn't offered again.
+    let new = |m: &Message| !m.mine && m.at / 1000 > read && !seen.is_some_and(|s| s.contains(&m.id));
+    if let Some(&i) = order.iter().find(|&&i| new(&messages[i])) {
+        return Some(Resume::New(messages[i].id.clone()));
+    }
+    order.into_iter().max_by_key(|&i| messages[i].at).map(|i| Resume::Read(messages[i].id.clone()))
+}
+
+/// How far a page is read, given what has been on screen: the second just short of the first
+/// reply not yet seen, and whether that is all of them. The marker is one time, so a reply seen
+/// after an unseen older one waits for it. `floor` is what was read before.
+pub fn seen_through(messages: &[Message], post: &str, floor: u64, seen: &HashSet<String>) -> (u64, bool) {
+    let (mut newest, mut unseen) = (0, None::<u64>);
+    for m in messages.iter().filter(|m| m.id == post || m.thread.as_deref() == Some(post)) {
+        let at = m.at / 1000;
+        newest = newest.max(at);
+        if m.id != post && !m.mine && at > floor && !seen.contains(&m.id) {
+            unseen = Some(unseen.map_or(at, |u| u.min(at)));
+        }
+    }
+    (unseen.map_or(newest, |u| u.saturating_sub(1).min(newest)).max(floor), unseen.is_none())
+}
+
+/// Puts the row a page resumes at on screen. `height` is the viewport's, `ix` the row of the
+/// message resumed at; `apart` threads carry a NEW divider just above their first new reply.
+pub fn scroll_resume(list: &gpui::ListState, resume: &Resume, ix: usize, height: gpui::Pixels, apart: bool) {
+    let height = if height > gpui::px(0.) { height } else { gpui::px(600.) };
+    let (ix, above) = match resume {
+        // What was read stays in view above the first new one.
+        Resume::New(_) => (ix.saturating_sub(apart as usize), 0.25),
+        Resume::Read(_) if apart => return list.scroll_to_end(),
+        Resume::Read(_) => (ix, 0.5),
+    };
+    list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: gpui::px(0.) });
+    list.scroll_by(-height * above);
+}
+
 /// The rows under `post`, depth first: deep replies fold behind a stub until opened.
 pub fn layout(messages: &[Message], post: &str, folding: &Folding, metrics: Metrics) -> (Vec<Entry>, HashMap<String, Node>) {
     let order = tree(messages, post);
@@ -301,6 +358,16 @@ pub struct Forum {
     pub await_post: Option<(String, String)>,
     /// A message to land on once the open post's comments are read in.
     pub jump_to: Option<String>,
+    /// The chat timeline a post's page took over from, and its row keys: back returns to its place.
+    pub behind: Option<(String, gpui::ListState, Vec<u64>)>,
+    /// The comments and replies that have been on screen, by post.
+    pub seen: HashMap<String, HashSet<String>>,
+    /// Posts whose comments were read in from the database: only those can be judged.
+    pub held: HashSet<String>,
+    /// A look at the open page is already on its way.
+    pub watching: bool,
+    /// The rows last noted, so a scroll within them costs a comparison.
+    pub seen_rows: std::ops::Range<usize>,
     pub rows_ctx: Rc<RowCtx>,
     pub folding: Folding,
     /// The row whose stretch of the lit thread line the pointer is on.
@@ -333,6 +400,11 @@ impl Forum {
             again: HashSet::new(),
             await_post: None,
             jump_to: None,
+            behind: None,
+            seen: HashMap::new(),
+            held: HashSet::new(),
+            watching: false,
+            seen_rows: 0..0,
             rows_ctx: Rc::new(RowCtx::default()),
             folding: Folding::default(),
             lit_row: String::new(),
@@ -472,8 +544,12 @@ pub fn feed_rows(feed: &Feed, newest: bool, filter: &[String], pinned: &[String]
     rows
 }
 
-/// Posts of mine still sending or not sent, which the database won't hold until they land.
+/// Posts of mine still sending or not sent, under a temporary id until they land: once the
+/// published row is there too, that one alone is shown.
 pub fn with_unsent(store: &Store, channel: &str, posts: &mut Vec<ForumPost>, bodies: &HashMap<String, Body>) -> Vec<(String, Body)> {
+    let waiting = |p: &ForumPost| p.id.starts_with("pending-");
+    let landed: Vec<(u64, String)> = posts.iter().filter(|p| p.mine && !waiting(p)).map(|p| (p.at, p.title.clone())).collect();
+    posts.retain(|p| !waiting(p) || !landed.iter().any(|(at, title)| *at == p.at && *title == p.title));
     let Some(chat) = store.chat(channel) else { return Vec::new() };
     let mut out = Vec::new();
     for m in chat.messages.iter().filter(|m| m.mine && (m.pending || m.failed) && m.thread.is_none()) {
@@ -635,10 +711,16 @@ pub fn post_rows(messages: &[Message], post: &str, apart: bool, folding: &mut Fo
             rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
         }
         let mut prev: Option<usize> = None;
+        let mut marked = folding.fresh_after == 0;
         for i in replies {
             // A reply answering another reply shows that quote, so it heads its own run.
             let m = &messages[i];
-            let first = m.replied_to != post || prev.is_none_or(|p| messages[p].npub != m.npub || m.at.saturating_sub(messages[p].at) > 7 * 60_000);
+            let mut first = m.replied_to != post || prev.is_none_or(|p| messages[p].npub != m.npub || m.at.saturating_sub(messages[p].at) > 7 * 60_000);
+            if !marked && !m.mine && m.at / 1000 > folding.fresh_after {
+                rows.push(Row::Unread);
+                marked = true;
+                first = true;
+            }
             rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
             prev = Some(i);
         }
@@ -972,7 +1054,7 @@ fn picture(pic: &Picture, tile: gpui::Div) -> gpui::Div {
             .relative()
             .child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Fill))
             .when(*veiled, |d| {
-                d.child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7))))
+                d.child(crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7)))))
             }),
         Picture::Hidden => tile.flex().items_center().justify_center().child(svg().path("icons/image.svg").size(px(20.)).text_color(white_a(0.3))),
     }
@@ -1679,6 +1761,41 @@ mod tests {
     }
 
     #[test]
+    fn a_page_resumes_at_the_first_new_comment_or_the_newest_read() {
+        let ms = vec![
+            msg("p", 1000, None, ""),
+            msg("a", 2000, Some("p"), "p"),
+            msg("b", 9000, Some("p"), "a"),
+            msg("c", 5000, Some("p"), "p"),
+        ];
+        let new = |id: &str| Some(Resume::New(id.to_string()));
+        // A tree takes the first new one as drawn (b sits under a), a thread the earliest.
+        assert_eq!(resume_at(&ms, "p", 2, false, None), new("b"));
+        assert_eq!(resume_at(&ms, "p", 2, true, None), new("c"));
+        assert_eq!(resume_at(&ms, "p", 9, false, None), Some(Resume::Read("b".into())));
+        assert_eq!(resume_at(&ms[..1], "p", 9, false, None), None);
+        let seen = HashSet::from(["b".to_string()]);
+        assert_eq!(resume_at(&ms, "p", 2, false, Some(&seen)), new("c"), "b was on screen already");
+        let mut mine = ms.clone();
+        mine[3].mine = true;
+        assert_eq!(resume_at(&mine, "p", 2, true, None), new("b"), "my own reply is never news");
+
+        let seen = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&[])), (1, false), "only the post itself");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a"])), (4, false), "up to c, at 5");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a", "b"])), (4, false), "b waits for the older c");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a", "b", "c"])), (9, true));
+        assert_eq!(seen_through(&ms, "p", 6, &seen(&[])), (8, false), "what was read stays read");
+
+        let mut folding = Folding { fresh_after: 2, ..Default::default() };
+        let (rows, _) = post_rows(&ms, "p", true, &mut folding, false);
+        let line = rows.iter().position(|r| matches!(r, Row::Unread)).unwrap();
+        assert!(matches!(rows[line + 1], Row::Message { index: 3, first: true, .. }), "the NEW line sits above the first new reply");
+        folding.fresh_after = 0;
+        assert!(!post_rows(&ms, "p", true, &mut folding, false).0.iter().any(|r| matches!(r, Row::Unread)));
+    }
+
+    #[test]
     fn comments_nest_under_their_parents_oldest_first() {
         let mut post = msg("p", 1, None, "");
         post.title = Some("Hello".into());
@@ -1774,6 +1891,15 @@ mod tests {
         assert_eq!(feed_rows(&feed, true, &[], &[]), vec![FeedRow::Post(1), FeedRow::Post(2), FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["t1".into()], &["c".into()]), vec![FeedRow::Pinned, FeedRow::Post(2), FeedRow::Posts, FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["zz".into()], &[]), vec![FeedRow::Empty(true)]);
+    }
+
+    #[test]
+    fn a_post_that_landed_shows_once_beside_its_temporary_row() {
+        let post = |id: &str, at: u64| ForumPost { id: id.into(), title: "Hello".into(), mine: true, at, ..Default::default() };
+        let mut posts = vec![post("ab12", 5000), post("pending-1", 5000), post("pending-2", 9000)];
+        with_unsent(&Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap(), "c", &mut posts, &HashMap::new());
+        let ids: Vec<&str> = posts.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["ab12", "pending-2"]);
     }
 
     #[test]

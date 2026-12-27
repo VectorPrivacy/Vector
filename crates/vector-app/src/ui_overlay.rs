@@ -986,11 +986,13 @@ impl VectorApp {
         if !self.live {
             return;
         }
+        let held = post.clone();
         let rx = backend::run(backend::forum::thread(chat.clone(), post));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(views)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 this.merge_thread(&chat, views);
+                this.forum.held.insert(held);
                 done(cx);
                 cx.notify();
             })
@@ -999,21 +1001,54 @@ impl VectorApp {
         .detach();
     }
 
-    /// The post is up on the overlay at its newest: read, as its page in the window reads it.
-    pub(crate) fn overlay_read_post(&mut self, chat: &str, post: &str, cx: &mut Context<Self>) {
-        let at = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().filter(|m| m.id == post || m.thread.as_deref() == Some(post)).map(|m| m.at).max());
-        if let Some(at) = at {
-            self.read_post(chat, post, at, cx);
+    /// Messages of `post` that have been on the overlay's screen.
+    pub(crate) fn overlay_saw(&mut self, post: &str, ids: &[String]) {
+        let seen = self.forum.seen.entry(post.to_string()).or_default();
+        for id in ids {
+            if !seen.contains(id) {
+                seen.insert(id.clone());
+            }
         }
     }
 
-    /// Where the post's new comments start, read before its page marks itself read.
-    pub(crate) fn overlay_fresh_after(&self, chat: &str, post: &str) -> u64 {
-        if !self.live {
-            return 0;
+    /// The page's new and resume marks, read before it marks itself read.
+    pub(crate) fn overlay_page_reads(&self, chat: &str, post: &str) -> (u64, u64) {
+        self.page_reads(chat, post)
+    }
+
+    pub(crate) fn overlay_live(&self) -> bool {
+        self.live
+    }
+
+    /// Where the overlay's page of `post` resumes, unfolding what would hide it.
+    pub(crate) fn overlay_resume(&self, chat: &str, post: &str, read: u64, folding: &mut crate::forum::Folding) -> Option<crate::forum::Resume> {
+        let apart = self.threads_apart(chat);
+        let store = self.store.borrow();
+        let messages = &store.chat(chat)?.messages;
+        let resume = crate::forum::resume_at(messages, post, read, apart, self.forum.seen.get(post))?;
+        let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
+        if !apart {
+            folding.reveal(messages, post, id);
         }
-        let thread = self.threads_apart(chat) && self.forum.feeds.get(chat).is_some_and(|f| f.posts.iter().any(|p| p.id == post && p.joined));
-        if thread { vector_core::community::forum::thread_read_through(post) } else { vector_core::community::forum::post_read_through(chat, post) }
+        Some(resume)
+    }
+
+    /// My comments held under `post`.
+    pub(crate) fn overlay_my_comments(&self, chat: &str, post: &str) -> Vec<String> {
+        let store = self.store.borrow();
+        let messages = store.chat(chat).map_or(&[][..], |c| &c.messages[..]);
+        messages.iter().filter(|m| m.mine && m.thread.as_deref() == Some(post)).map(|m| m.id.clone()).collect()
+    }
+
+    /// Opens the folds over `id`; false in a text channel, which has none.
+    pub(crate) fn overlay_unfold(&self, chat: &str, post: &str, id: &str, folding: &mut crate::forum::Folding) -> bool {
+        if self.threads_apart(chat) {
+            return false;
+        }
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return false };
+        folding.reveal(&c.messages, post, id);
+        true
     }
 
     /// Why a comment on `post` can't be sent from here.
@@ -1742,7 +1777,7 @@ impl VectorApp {
         let label = label.clone();
         let overlay = o.clone();
         Some(
-            gpui::deferred(
+            gpui::deferred(crate::kit::lit(
                 div()
                     .absolute()
                     .inset_0()
@@ -1755,7 +1790,7 @@ impl VectorApp {
                         }
                     }))
                     .child(o.clone()),
-            )
+            ))
             .with_priority(13)
             .into_any_element(),
         )
@@ -1949,7 +1984,7 @@ fn overlay_of(label: &str, cx: &App) -> Option<gpui::Entity<Overlay>> {
 impl VectorApp {
     pub(super) fn mobile_overlay_view(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<AnyElement> {
         let (_, o) = self.mobile_overlay.as_ref()?;
-        Some(gpui::deferred(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)).occlude().child(o.clone())).with_priority(13).into_any_element())
+        Some(gpui::deferred(crate::kit::lit(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)).occlude().child(o.clone()))).with_priority(13).into_any_element())
     }
 
     /// A phone's overlay over no game, for measuring it: `chat` shows in it.
