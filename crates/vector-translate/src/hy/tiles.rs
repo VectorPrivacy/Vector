@@ -119,15 +119,12 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
     if read(&old).map_err(io::Error::other)?.1 == to {
         return Ok(());
     }
-    if DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < old.len() as u64 + SPARE) {
-        return Err(io::ErrorKind::StorageFull.into());
-    }
+    has_room(path, old.len())?;
     claim.replace(path, move |part| {
         let from = read(&old).map_err(io::Error::other)?.1;
-        let mut file = File::create(part)?;
-        turn(&old, to, &mut |chunk| file.write_all(chunk))?;
-        // A file torn by a power cut would have the right length and wrong weights.
-        file.sync_all()?;
+        let mut file = Steady::create(part)?;
+        turn(&old, to, &mut |chunk| file.write(chunk))?;
+        file.finish()?;
         let new = map(part)?;
         let mut at = 0;
         turn(&new, from, &mut |chunk| {
@@ -138,6 +135,11 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
         // Windows won't rename over a file while it is mapped, which `old` ends with here.
         if at == old.len() { Ok(()) } else { Err(io::ErrorKind::InvalidData.into()) }
     })
+}
+
+fn has_room(path: &Path, len: usize) -> io::Result<()> {
+    let short = DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < len as u64 + SPARE);
+    if short { Err(io::ErrorKind::StorageFull.into()) } else { Ok(()) }
 }
 
 /// Hands `out` the model in `map` with its matrices in the order `to`, one at a time so only
@@ -199,19 +201,21 @@ pub fn packed(model: &Path, lens: &[usize]) -> Option<(Mmap, Vec<Range<usize>>)>
     Some((held(&path(model), &header(model, total)?, total)?, places))
 }
 
-/// Keeps ggml's layouts of the weights, for [`packed`] to read back.
-pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
-    let lens: Vec<usize> = weights.iter().map(|w| w.len()).collect();
+/// Keeps ggml's layouts of weights `lens` bytes long, for [`packed`] to read back. `weight` hands
+/// over the one it is asked for, and none is asked for before the last is written.
+pub fn keep_packed(model: &Path, lens: &[usize], mut weight: impl FnMut(usize, &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()>) -> io::Result<()> {
     let claim = Claim::on(model)?;
-    let header = header(model, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
+    let total = places(lens).1;
+    has_room(model, total)?;
+    let header = header(model, total).ok_or(io::ErrorKind::NotFound)?;
     claim.replace(&path(model), |part| {
-        let mut file = File::create(part)?;
-        file.write_all(&header)?;
-        for weight in weights {
-            file.write_all(weight)?;
-            file.write_all(&[0; ALIGN][..weight.len().next_multiple_of(ALIGN) - weight.len()])?;
+        let mut file = Steady::create(part)?;
+        file.write(&header)?;
+        for (i, len) in lens.iter().enumerate() {
+            weight(i, &mut |bytes| file.write(bytes))?;
+            file.write(&[0; ALIGN][..len.next_multiple_of(ALIGN) - len])?;
         }
-        file.sync_all()
+        file.finish()
     })
 }
 
@@ -241,6 +245,38 @@ impl Claim {
             let _ = std::fs::remove_file(&part);
         }
         written
+    }
+}
+
+/// A file that reaches the disk as it is written. A process killed with a gigabyte still to flush
+/// takes a phone's storage tens of seconds to end, and keeps its [`Claim`] until then.
+struct Steady {
+    file: File,
+    waiting: usize,
+}
+
+impl Steady {
+    const FLUSH: usize = 32 << 20;
+
+    fn create(path: &Path) -> io::Result<Steady> {
+        Ok(Steady { file: File::create(path)?, waiting: 0 })
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        for bytes in bytes.chunks(Self::FLUSH) {
+            self.file.write_all(bytes)?;
+            self.waiting += bytes.len();
+            if self.waiting >= Self::FLUSH {
+                self.file.sync_data()?;
+                self.waiting = 0;
+            }
+        }
+        Ok(())
+    }
+
+    /// A file torn by a power cut would have the right length and wrong weights.
+    fn finish(self) -> io::Result<()> {
+        self.file.sync_all()
     }
 }
 
@@ -426,7 +462,7 @@ mod tests {
         std::fs::write(&model, [1; 10]).unwrap();
         let weights: [&[u8]; 3] = [&[2; 100], &[3; 64], &[4; 1]];
         assert!(packed(&model, &[100, 64, 1]).is_none());
-        keep_packed(&model, &weights).unwrap();
+        keep_packed(&model, &[100, 64, 1], |i, out| out(weights[i])).unwrap();
         let (file, places) = packed(&model, &[100, 64, 1]).unwrap();
         for (weight, place) in weights.iter().zip(places) {
             assert_eq!(&file[place.clone()], *weight);

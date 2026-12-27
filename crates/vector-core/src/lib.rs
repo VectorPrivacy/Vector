@@ -34,6 +34,8 @@ pub mod files;
 #[cfg(target_arch = "wasm32")]
 pub mod webfiles;
 pub mod logging;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod loglimit;
 pub mod error;
 pub mod traits;
 

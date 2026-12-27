@@ -213,6 +213,10 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     let (tx, rx) = futures::channel::oneshot::channel();
     let path = store.hy_path();
     let measured = std::thread::Builder::new().name("translate-hy-measure".into()).spawn(move || {
+        // The only one it could run on reads the file as it will be kept, not a copy in memory.
+        if let [cpu @ hy::Device::Cpu { .. }] = devices[..] {
+            let _ = hy::prepare(&path, cpu);
+        }
         let speeds: Vec<(hy::Device, Result<f32, String>)> = devices.into_iter().map(|d| (d, hy::measure(&path, d))).collect();
         let _ = tx.send(speeds);
     });
