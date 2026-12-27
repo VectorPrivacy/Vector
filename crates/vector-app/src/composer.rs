@@ -1250,6 +1250,11 @@ impl TextInput {
     }
 
     #[cfg(test)]
+    pub(crate) fn fmt_strayed_for_test(&self) -> bool {
+        self.fmt_strayed()
+    }
+
+    #[cfg(test)]
     pub(crate) fn words_for_test(&self) -> String {
         self.content[self.picked_words()].to_string()
     }
@@ -2696,15 +2701,15 @@ impl Element for TextElement {
                     } else if bottom > view.bottom() {
                         offset.y -= bottom - view.bottom();
                     } else {
-                        return false;
+                        return input.fmt_strayed();
                     }
                     input.scroll.set_offset(offset);
                     return true;
                 }
             }
-            false
+            input.fmt_strayed()
         });
-        // A notify mid-draw is dropped, so the new offset would wait for an unrelated repaint.
+        // A notify mid-draw is dropped, so the new offset or card place would wait for an unrelated repaint.
         if scrolled {
             window.request_animation_frame();
         }
