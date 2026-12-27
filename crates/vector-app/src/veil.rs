@@ -1,6 +1,6 @@
 //! The cover over a hidden `||spoiler||`: stand-in letters as long as its words, and its emoji,
 //! blurred and lit by light flowing through them. The hidden letters are never drawn, so no
-//! sharpening brings them back. Composited on the CPU at a pixel per point (nothing finer
+//! sharpening brings them back. Composited on the CPU at a pixel to two points (little finer
 //! survives the blur) and swapped into the presented frame, so nothing renders while it flows.
 
 use std::cell::{Cell, RefCell};
@@ -28,16 +28,44 @@ pub enum Piece<'a> {
 
 /// The blurred layers of one line of a spoiler.
 pub struct Layers {
+    /// A pixel to a point, for the reveal, which sharpens.
+    full: Planes,
+    /// Halfway back to sharp.
+    near: Vec<u8>,
+    /// A pixel to two, for the cover as it flows.
+    half: Planes,
+}
+
+struct Planes {
     w: usize,
     h: usize,
     text: Vec<u8>,
-    /// Halfway back to sharp, for the reveal.
-    near: Vec<u8>,
     glow: Vec<u8>,
     /// Emoji in their own colours, premultiplied BGRA.
     color: Vec<[u8; 4]>,
     /// The dark backing, its edges soft.
     back: Vec<u8>,
+}
+
+/// Averages each two by two of a `w` by `h` plane, both even.
+fn halved<T: Copy, const N: usize>(px: &[T], w: usize, h: usize, split: impl Fn(T) -> [u8; N], make: impl Fn([u8; N]) -> T) -> Vec<T> {
+    let mut out = Vec::with_capacity(w * h / 4);
+    for y in (0..h).step_by(2) {
+        for x in (0..w).step_by(2) {
+            let i = y * w + x;
+            let four = [i, i + 1, i + w, i + w + 1].map(|i| split(px[i]));
+            out.push(make(std::array::from_fn(|c| ((four.iter().map(|p| p[c] as u32).sum::<u32>() + 2) / 4) as u8)));
+        }
+    }
+    out
+}
+
+impl Planes {
+    fn halved(&self) -> Planes {
+        let (w, h) = (self.w, self.h);
+        let one = |p: &[u8]| halved(p, w, h, |v| [v], |[v]| v);
+        Planes { w: w / 2, h: h / 2, text: one(&self.text), glow: one(&self.glow), color: halved(&self.color, w, h, |c| c, |c| c), back: one(&self.back) }
+    }
 }
 
 /// Three box blurs, which come within a few percent of a Gaussian of `sigma`.
@@ -85,7 +113,7 @@ fn blurred(mask: &[u8], w: usize, h: usize, sigma: f32, gain: f32) -> Vec<u8> {
 impl Layers {
     /// `width` by `height` is the spoiler's box on its line; `font` its text size.
     pub fn new(width: f32, height: f32, font: f32, pieces: &[Piece], window: &Window) -> Self {
-        let (w, h) = (width.ceil() as usize + 2 * PAD, height.ceil() as usize + 2 * PAD);
+        let [w, h] = [width, height].map(|v| (v.ceil() as usize).next_multiple_of(2) + 2 * PAD);
         let mut mask = vec![0u8; w * h];
         let mut color = vec![[0u8; 4]; w * h];
         let mut put = |x: i32, y: i32, v: u8| {
@@ -150,22 +178,25 @@ impl Layers {
         let near = blurred(&mask, w, h, sigma * 0.4, 1.15);
         let text = blurred(&mask, w, h, sigma, 1.7);
         let glow = blurred(&mask, w, h, sigma * 1.7, 1.6);
-        Layers { w, h, text, near, glow, color, back }
+        let full = Planes { w, h, text, glow, color, back };
+        Layers { near, half: full.halved(), full }
     }
 
     /// The cover's bounds for a box at `at`.
     pub fn bounds(&self, at: gpui::Point<Pixels>) -> Bounds<Pixels> {
-        Bounds::new(at - point(px(PAD as f32), px(PAD as f32)), size(px(self.w as f32), px(self.h as f32)))
+        Bounds::new(at - point(px(PAD as f32), px(PAD as f32)), size(px(self.full.w as f32), px(self.full.h as f32)))
     }
 
     /// The cover at `t` seconds. `cleared` answers how far a point of it has been revealed.
     fn frame(&self, t: f32, accent: [f32; 3], cleared: Option<&dyn Fn(f32, f32) -> f32>) -> Arc<RenderImage> {
-        let (w, h) = (self.w, self.h);
+        let (planes, step) = if cleared.is_some() { (&self.full, 1.) } else { (&self.half, 2.) };
+        let Planes { w, h, text, glow, color, back } = planes;
+        let (w, h) = (*w, *h);
         let deep = [accent[0] * 0.45, accent[1] * 0.45 + 0.03, accent[2] * 0.45 + 0.02];
         // Two waves of unrelated length, so the light never visibly repeats.
         let lit: Vec<([u32; 3], u32)> = (0..w)
             .map(|x| {
-                let x = x as f32;
+                let x = (x as f32 + 0.5) * step - 0.5;
                 let tau = std::f32::consts::TAU;
                 let a = 0.5 + 0.5 * (tau * (x / 230. - t / 2.6)).cos();
                 let b = 0.5 + 0.5 * (tau * (x / 89. + t / 4.3)).cos();
@@ -178,28 +209,31 @@ impl Layers {
         let shadow = [(accent[2] * 255.) as u32, (accent[1] * 255.) as u32, (accent[0] * 255.) as u32];
         let mut out = image::RgbaImage::new(w as u32, h as u32);
         for (i, p) in out.pixels_mut().enumerate() {
+            if back[i] == 0 && text[i] == 0 && glow[i] == 0 && color[i][3] == 0 {
+                continue;
+            }
             let (x, y) = (i % w, i / w);
             let (ink, strength) = lit[x];
             let (left, shape) = match cleared {
-                None => (255, self.text[i] as u32),
+                None => (255, text[i] as u32),
                 Some(f) => {
                     let c = f(x as f32 - PAD as f32, y as f32 - PAD as f32);
                     let c = (c * 255.) as u32;
-                    ((255 - c), (self.text[i] as u32 * (255 - c) + self.near[i] as u32 * c) / 255)
+                    ((255 - c), (text[i] as u32 * (255 - c) + self.near[i] as u32 * c) / 255)
                 }
             };
             // Premultiplied, each layer over the last.
             let mut c = [0u32; 3];
-            let mut a = self.back[i] as u32 * left / 255;
+            let mut a = back[i] as u32 * left / 255;
             let mut over = |rgb: [u32; 3], alpha: u32| {
                 for k in 0..3 {
                     c[k] = (rgb[k] * alpha + c[k] * (255 - alpha)) / 255;
                 }
                 a = alpha + a * (255 - alpha) / 255;
             };
-            over(shadow, self.glow[i] as u32 * strength / 255 * left / 255);
+            over(shadow, glow[i] as u32 * strength / 255 * left / 255);
             over(ink, shape * left / 255);
-            let e = self.color[i];
+            let e = color[i];
             if e[3] > 0 {
                 let ea = e[3] as u32 * left / 255;
                 for k in 0..3 {
