@@ -1,10 +1,11 @@
 Vector 0.6 Beta, Preview 21.
-- Linux: AppImage opens on newer distros. If yours won't open, download this one by hand
-- Android: select text and tap Style for bold, colours and rainbow
-- Android: each field opens the right keyboard
-- Updates show in one card, from download to restart
-- Times show in the composer as they will be sent
-- Community messages cut off by quitting can be retried
-- Mac: tone marks sit above capitals
-- Poll counts leave out banned people
-- Clearer video errors
+- Linux: AppImage opens on newer distros. If yours won't, download this one by hand
+- Six shades, down to Pitch Black
+- Forums and Threads in the Game Overlay
+- Only what you've seen is marked read
+- Copy or save videos while they stream
+- Faster startup, lighter photos
+- Android: styled text, better keyboards
+- Linux: GIFs no longer go black on Hyprland
+- Updates show in one card
+- Unsent Community messages survive quitting
