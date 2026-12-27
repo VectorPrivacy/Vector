@@ -8,6 +8,7 @@ use uuid::Uuid;
 pub(crate) struct AndroidDisplay {
     pub size: Size<Pixels>,
     pub refresh_hz: f32,
+    pub fastest_hz: f32,
 }
 
 impl PlatformDisplay for AndroidDisplay {
@@ -28,5 +29,9 @@ impl PlatformDisplay for AndroidDisplay {
 
     fn refresh_interval(&self) -> Option<Duration> {
         gpui::refresh_interval_from_hz(self.refresh_hz as f64)
+    }
+
+    fn fastest_interval(&self) -> Option<Duration> {
+        gpui::refresh_interval_from_hz(self.fastest_hz as f64)
     }
 }

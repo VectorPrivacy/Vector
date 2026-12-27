@@ -699,6 +699,12 @@ pub trait PlatformDisplay: Debug {
     /// [`Window::refresh_interval`](crate::Window::refresh_interval).
     fn refresh_interval(&self) -> Option<Duration>;
 
+    /// [`Self::refresh_interval`] at the fastest rate the display can be asked for, where it rests
+    /// at a slower one.
+    fn fastest_interval(&self) -> Option<Duration> {
+        self.refresh_interval()
+    }
+
     /// Get the visible bounds for this display, excluding taskbar/dock areas.
     /// This is the usable area where windows can be placed without being obscured.
     /// Defaults to the full display bounds if not overridden.

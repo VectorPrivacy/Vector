@@ -385,6 +385,7 @@ impl Platform for AndroidPlatform {
                 AndroidDisplay {
                     size: size(px(width as f32 / config.density), px(height as f32 / config.density)),
                     refresh_hz: config.refresh_hz,
+                    fastest_hz: config.fastest_hz,
                 }
             }
         };

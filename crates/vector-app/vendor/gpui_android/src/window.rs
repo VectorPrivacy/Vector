@@ -321,10 +321,11 @@ impl WindowState {
     }
 
     pub(crate) fn display(&self) -> AndroidDisplay {
-        AndroidDisplay {
-            size: self.content_size(),
-            refresh_hz: self.platform.upgrade().map_or(60., |p| p.config.get().refresh_hz),
-        }
+        let (refresh_hz, fastest_hz) = self.platform.upgrade().map_or((60., 60.), |p| {
+            let config = p.config.get();
+            (config.refresh_hz, config.fastest_hz)
+        });
+        AndroidDisplay { size: self.content_size(), refresh_hz, fastest_hz }
     }
 
     fn vsync(&self) -> Duration {

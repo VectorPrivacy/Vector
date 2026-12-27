@@ -34,6 +34,8 @@ pub(super) struct Perf {
 /// One stretch of the benchmark: its frames' draw times, presents and the gaps between them.
 struct Stretch {
     name: &'static str,
+    /// The display's refresh interval, ms.
+    budget: f64,
     ran: Duration,
     draws: usize,
     /// p95 and worst draw, ms.
@@ -45,7 +47,6 @@ struct Stretch {
     /// and a half frames, a missed refresh.
     gap: [f64; 2],
     missed: usize,
-    /// Texture writes from the CPU, and their MB.
     /// Texture writes, their megabytes and milliseconds; atlas pages made, and theirs.
     uploads: [f64; 5],
     /// Mean ms of each platform draw waiting for a buffer, recording and submitting, handing off.
@@ -75,6 +76,7 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
     gap.sort_unstable();
     Stretch {
         name,
+        budget,
         ran: from.elapsed(),
         draws: draw.len(),
         draw: [q(&draw, 0.95), q(&draw, 1.)],
@@ -275,7 +277,6 @@ impl VectorApp {
         self.perf.logged = logged;
         self.perf.report = None;
         let plan = self.perf_plan();
-        let budget = budget_ms(window, cx);
         let header = self.perf_header(window, cx);
         // Counted from here in builds that don't keep the census from launch.
         gpui::hitch::keep();
@@ -327,6 +328,13 @@ impl VectorApp {
                     }
                 };
             }
+            // By the display's rate now: a phone's rises while things move.
+            macro_rules! measured {
+                ($name:literal, $at:expr) => {
+                    let Ok(budget) = this.update_in(cx, |_, window, cx| budget_ms(window, cx)) else { return };
+                    out.push(measure($name, $at, budget));
+                };
+            }
             // The card's redraw lands before the stretch's clock starts.
             let mut at_stage = 0;
             macro_rules! stage {
@@ -363,7 +371,7 @@ impl VectorApp {
                         pause(cx, 400).await;
                     }
                 }
-                out.push(measure("chats", at, budget));
+                measured!("chats", at);
             }
 
             // A timeline flung up through its history and back, a step every frame.
@@ -391,7 +399,7 @@ impl VectorApp {
                         futures::future::select(rx, stall).await;
                     }
                 }
-                out.push(measure("fling", at, budget));
+                measured!("fling", at);
 
                 // The GPU timed on this chat's own frame, then on canned scenes, one kind each.
                 if cfg!(target_os = "android") {
@@ -415,7 +423,7 @@ impl VectorApp {
                     step!(|app, window, cx| app.close_picker(window, cx));
                     pause(cx, 700).await;
                 }
-                out.push(measure("emoji picker", at, budget)); // i18n-exempt: diagnostic report
+                measured!("emoji picker", at); // i18n-exempt: diagnostic report
             } else {
                 skipped.extend(["fling", "emoji picker"]); // i18n-exempt: diagnostic report
             }
@@ -445,7 +453,7 @@ impl VectorApp {
                         cx.notify();
                     });
                 }
-                out.push(measure("tabs", at, budget));
+                measured!("tabs", at);
             } else {
                 skipped.push("tabs");
             }
@@ -456,7 +464,7 @@ impl VectorApp {
                 let at = begin();
                 step!(|app, window, cx| app.open_community(id, window, cx));
                 pause(cx, 3000).await;
-                out.push(measure("community", at, budget));
+                measured!("community", at);
                 if plan.slim {
                     stage!();
                     let at = begin();
@@ -466,7 +474,7 @@ impl VectorApp {
                         step!(|app, _w, cx| app.slim_bench_drawer(false, cx));
                         pause(cx, 700).await;
                     }
-                    out.push(measure("drawer", at, budget));
+                    measured!("drawer", at);
                 }
                 step!(|app, _w, cx| {
                     if app.is_slim {
@@ -492,7 +500,7 @@ impl VectorApp {
                     step!(|app, _w, cx| app.slim_bench_rail(plan.rail, cx));
                     pause(cx, 700).await;
                 }
-                out.push(measure("rail", at, budget));
+                measured!("rail", at);
             }
 
             // Back where it started, then at rest: a still window should draw nothing.
@@ -512,7 +520,7 @@ impl VectorApp {
             pause(cx, 1500).await;
             let at = begin();
             pause(cx, 10_000).await;
-            out.push(measure("rest", at, budget));
+            measured!("rest", at);
 
             // Sampled before the card's redraw wakes the renderer's per-frame memory.
             let mem_after = cx.background_executor().spawn(async { crate::memprobe::mem() }).await;
@@ -520,16 +528,17 @@ impl VectorApp {
             let mut lines = header;
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
-            lines.push(format!("benchmark, ms (budget {budget:.2}): draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for"));  // i18n-exempt: diagnostic report
+            lines.push("benchmark, ms: draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for".into()); // i18n-exempt: diagnostic report
             if unfocused {
                 lines.push("the window was not focused for all of it: frames are held to 30 a second then, so its gaps say nothing".into()); // i18n-exempt: diagnostic report
             }
             for s in &out {
                 // Two short lines a stretch, so a phone shows each whole.
                 lines.push(format!(
-                    "{:<12}{:>4.1}s {} draws, p95 {:.1} worst {:.1}, over {}", // i18n-exempt: diagnostic report
+                    "{:<12}{:>4.1}s at {:.0} Hz: {} draws, p95 {:.1} worst {:.1}, over {}", // i18n-exempt: diagnostic report
                     s.name,
                     s.ran.as_secs_f64(),
+                    1000. / s.budget,
                     s.draws,
                     s.draw[0],
                     s.draw[1],
@@ -612,8 +621,9 @@ impl VectorApp {
             format!("device: {}", device()),  // i18n-exempt: diagnostic report
             format!("gpu: {gpu}"),             // i18n-exempt: diagnostic report
             format!(
-                "display: {:.0} Hz, budget {budget:.2} ms, window {:.0}x{:.0} pt at {}x, {}", // i18n-exempt: diagnostic report
+                "display: {:.0} Hz (up to {:.0}), window {:.0}x{:.0} pt at {}x, {}", // i18n-exempt: diagnostic report
                 1000. / budget,
+                window.display(cx).and_then(|d| d.fastest_interval()).map_or(1000. / budget, |d| 1. / d.as_secs_f64()),
                 f32::from(size.width),
                 f32::from(size.height),
                 window.scale_factor(),
