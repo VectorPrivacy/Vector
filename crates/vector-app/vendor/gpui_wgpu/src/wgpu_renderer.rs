@@ -478,27 +478,26 @@ impl WgpuRenderer {
         // Safety: The caller guarantees that the window handle is valid for the
         // lifetime of this renderer. In practice, the RawWindow struct is created
         // from the native window handles and the surface is dropped before the window.
-        let surface = unsafe {
-            instance
-                .create_surface_unsafe(target)
-                .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"))?
+        let surface = unsafe { instance.create_surface_unsafe(target) }
+            .map_err(|e| anyhow::anyhow!("Failed to create surface: {e}"));
+        let fits = match (&surface, gpu_context.borrow().as_ref()) {
+            (Ok(surface), Some(context)) => context.check_compatible_with_surface(surface),
+            _ => Ok(()),
+        };
+        let surface = match (surface.and_then(|s| fits.map(|()| s)), prepared.is_some()) {
+            (Ok(surface), _) => surface,
+            (Err(e), false) => return Err(e),
+            (Err(e), true) => {
+                log::warn!("the GPU prepared can't draw to this window, starting over: {e:#}");
+                drop((gpu_context.take(), instance, prepared));
+                return Self::new(gpu_context, window, config, compositor_gpu);
+            }
         };
 
         let mut ctx_ref = gpu_context.borrow_mut();
         let surface_configured = ctx_ref.is_none();
         let context = match ctx_ref.as_mut() {
-            Some(context) => {
-                if let Err(e) = context.check_compatible_with_surface(&surface) {
-                    if prepared.is_none() {
-                        return Err(e);
-                    }
-                    log::warn!("the GPU prepared can't draw to this window, starting over: {e:#}");
-                    ctx_ref.take();
-                    drop((ctx_ref, surface, instance));
-                    return Self::new(gpu_context, window, config, compositor_gpu);
-                }
-                context
-            }
+            Some(context) => context,
             None => ctx_ref.insert(WgpuContext::new(
                 instance,
                 &surface,

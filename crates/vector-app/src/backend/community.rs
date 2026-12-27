@@ -410,6 +410,7 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
             let _ = db::events::populate_reply_context(&mut pending).await;
             STATE.lock().await.add_message_to_chat(&channel_id, &pending);
             Callback.on_pending(&channel_id, &pending);
+            vector_core::sending::keep_pending(&Callback, &channel_id, &pending).await;
             let sent = thread.publish(&community, &ch, &content, reply.as_deref(), &emoji_pairs, extra_tags, ms).await;
             return settle_send(&channel_id, &message_id, sent).await;
         }
@@ -447,6 +448,7 @@ pub async fn send(channel_id: String, content: String, replied_to: String, bot: 
             .await
             .add_message_to_chat(&channel_id, &pending);
         Callback.on_pending(&channel_id, &pending);
+        vector_core::sending::keep_pending(&Callback, &channel_id, &pending).await;
 
         let transport = LiveTransport::with_timeout(Duration::from_secs(12));
         let sent = vector_core::community::v2::service::try_send_chat_message_at(
@@ -500,6 +502,7 @@ pub async fn send_poll(channel_id: String, question: String, labels: Vec<String>
         };
         STATE.lock().await.add_message_to_chat(&channel_id, &pending);
         Callback.on_pending(&channel_id, &pending);
+        vector_core::sending::keep_pending(&Callback, &channel_id, &pending).await;
 
         let transport = LiveTransport::with_timeout(Duration::from_secs(12));
         let sent = vector_core::community::v2::service::try_send_poll_at(&transport, &community, &ch, &question, extra_tags, ms).await;
@@ -545,6 +548,7 @@ pub async fn send_game_invite(
     };
     STATE.lock().await.add_message_to_chat(&channel_id, &pending);
     Callback.on_pending(&channel_id, &pending);
+    vector_core::sending::keep_pending(&Callback, &channel_id, &pending).await;
     let transport = LiveTransport::with_timeout(Duration::from_secs(12));
     let sent = vector_core::community::v2::service::try_send_chat_message_at(&transport, &community, &ch, "", None, &[], tags, ms).await;
     settle_send(&channel_id, &message_id, sent).await
@@ -565,13 +569,16 @@ async fn settle_send(channel_id: &str, message_id: &str, sent: Result<String, ve
             };
             if let Some(msg) = row {
                 Callback.on_sent(channel_id, message_id, &msg);
-                Callback.on_persist(channel_id, &msg);
+                vector_core::sending::settle_pending(&Callback, channel_id, message_id, Some(&msg)).await;
+            } else {
+                vector_core::sending::settle_pending(&Callback, channel_id, message_id, None).await;
             }
             Ok(())
         }
         Err(unsent) => {
             if let Some(msg) = vector_core::community::v2::service::mark_unsent(channel_id, message_id, &unsent).await {
                 Callback.on_failed(channel_id, message_id, &msg);
+                vector_core::sending::settle_pending(&Callback, channel_id, message_id, Some(&msg)).await;
             }
             Err(unsent.error)
         }

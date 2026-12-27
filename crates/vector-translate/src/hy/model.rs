@@ -766,8 +766,9 @@ impl Model {
 }
 
 /// Fills the weights ggml rearranges for this processor: each points into the file that keeps
-/// ggml's layout of them, or is rearranged in memory and then kept there. `repacked` is each
-/// tensor with where its bytes lie in the model and how long ggml's layout of it is.
+/// ggml's layout of them, or is rearranged in memory where there is none. `keep` makes the file.
+/// `repacked` is each tensor with where its bytes lie in the model and how long ggml's layout of
+/// it is.
 ///
 /// # Safety
 /// Every tensor is allocated in a host buffer of at least its layout's length.
@@ -778,25 +779,42 @@ unsafe fn lay_out(path: &Path, map: &[u8], repacked: &[(*mut g::ggml_tensor, usi
         std::ptr::write_bytes((*t).data as *mut u8, 0, len);
         g::ggml_backend_tensor_set(t, map[off..off + n].as_ptr() as *const c_void, 0, n);
     };
+    let bytes = |r: &(*mut g::ggml_tensor, usize, usize, usize)| unsafe { std::slice::from_raw_parts((*r.0).data as *const u8, r.3) };
+    let point = |file: &memmap2::Mmap, places: Vec<std::ops::Range<usize>>| {
+        for (r, place) in repacked.iter().zip(places) {
+            // ggml only reads weights once they are set.
+            unsafe { (*r.0).data = file[place].as_ptr() as *mut c_void };
+        }
+    };
     let smallest = repacked.iter().min_by_key(|r| r.3)?;
     if let Some((file, places)) = tiles::packed(path, &lens) {
         // Another build of ggml may lay weights out differently in the same length.
         set(smallest);
         let at = repacked.iter().position(|r| r.0 == smallest.0)?;
-        if unsafe { std::slice::from_raw_parts((*smallest.0).data as *const u8, smallest.3) } == &file[places[at].clone()] {
-            for (r, place) in repacked.iter().zip(places) {
-                // ggml only reads weights once they are set.
-                unsafe { (*r.0).data = file[place].as_ptr() as *mut c_void };
-            }
+        if bytes(smallest) == &file[places[at].clone()] {
+            point(&file, places);
+            return Some(file);
+        }
+    }
+    if keep {
+        // All in the largest one's memory, one after another: together they take a gigabyte.
+        let room = unsafe { (*repacked.iter().max_by_key(|r| r.3)?.0).data };
+        let kept = tiles::keep_packed(path, &lens, |i, out| {
+            let r = &repacked[i];
+            let own = unsafe { std::mem::replace(&mut (*r.0).data, room) };
+            set(r);
+            let written = out(bytes(r));
+            unsafe { (*r.0).data = own };
+            written
+        });
+        if kept.is_ok()
+            && let Some((file, places)) = tiles::packed(path, &lens)
+        {
+            point(&file, places);
             return Some(file);
         }
     }
     repacked.iter().for_each(set);
-    if keep {
-        let weights: Vec<&[u8]> = repacked.iter().map(|r| unsafe { std::slice::from_raw_parts((*r.0).data as *const u8, r.3) }).collect();
-        // Without the file the weights stay in memory, as they would have.
-        let _ = tiles::keep_packed(path, &weights);
-    }
     None
 }
 

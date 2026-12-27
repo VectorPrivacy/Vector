@@ -74,6 +74,83 @@ pub fn set_log_level_str(s: &str) -> bool {
     }
 }
 
+// ── stderr ──
+
+/// Every line to stderr, the crates' own `eprintln!` included: a failed write is ignored, so
+/// printing never panics, and [`ration_stderr`] bounds what a loop can leave in a file.
+pub fn stderr_line(line: std::fmt::Arguments) {
+    stderr_record(format!("{line}\n").as_bytes());
+}
+
+/// [`stderr_line`] for bytes that end their own lines, as a logger hands them over.
+pub fn stderr_record(record: &[u8]) {
+    use std::io::Write;
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(limiter) = ration().as_mut() {
+        let mut out = Vec::new();
+        rationed(limiter, record, web_time::Instant::now(), &mut out);
+        let _ = std::io::stderr().write_all(&out);
+        return;
+    }
+    let _ = std::io::stderr().write_all(record);
+}
+
+/// For a stderr that may be a file with no size limit: repeats are counted and floods held to
+/// 32 MB a run. A GUI turns this on; a command line tool's output is left whole.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn ration_stderr() {
+    ration().get_or_insert_with(|| crate::loglimit::Limiter::new(STDERR_LIMITS, web_time::Instant::now()));
+}
+
+/// Writes what the ration still holds: at quit, and ahead of a crash report.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn flush_stderr() {
+    use std::io::Write;
+    // Never wait: a panic may come from the thread holding the lock.
+    let Ok(mut ration) = STDERR.try_lock() else { return };
+    if let Some(limiter) = ration.as_mut() {
+        let mut out = Vec::new();
+        limiter.finish(&mut out);
+        let _ = std::io::stderr().write_all(&out);
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+const STDERR_LIMITS: crate::loglimit::Limits =
+    crate::loglimit::Limits { burst: 4 << 20, rate: 4 << 10, total: 32 << 20, line: 4 << 10 };
+
+#[cfg(not(target_arch = "wasm32"))]
+static STDERR: std::sync::Mutex<Option<crate::loglimit::Limiter>> = std::sync::Mutex::new(None);
+
+#[cfg(not(target_arch = "wasm32"))]
+fn ration() -> std::sync::MutexGuard<'static, Option<crate::loglimit::Limiter>> {
+    STDERR.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn rationed(limiter: &mut crate::loglimit::Limiter, record: &[u8], now: web_time::Instant, out: &mut Vec<u8>) {
+    for line in record.strip_suffix(b"\n").unwrap_or(record).split(|&b| b == b'\n') {
+        limiter.push(line, now, out);
+    }
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod stderr_tests {
+    use super::*;
+
+    #[test]
+    fn a_logger_in_a_loop_leaves_a_few_lines() {
+        let (now, mut out) = (web_time::Instant::now(), Vec::new());
+        let mut limiter = crate::loglimit::Limiter::new(STDERR_LIMITS, now);
+        for i in 0..100_000 {
+            rationed(&mut limiter, format!("[00:00:{:02} ERROR x] broken pipe\n", i % 60).as_bytes(), now, &mut out);
+        }
+        rationed(&mut limiter, b"two\nlines\n", now, &mut out);
+        let out = String::from_utf8(out).unwrap();
+        assert!(out.lines().count() == 6 && out.ends_with("repeated 99997 more times\ntwo\nlines\n"), "{out}");
+    }
+}
+
 // ── Persistent-log sink ──────────────────────────────────────────────────
 // The GUI keeps a user-copyable log file (Settings > Copy Logs); vector-core
 // can't write it directly (no Tauri, no data-dir knowledge), so the shell

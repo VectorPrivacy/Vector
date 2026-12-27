@@ -28,6 +28,11 @@ pub(super) fn kept(message_id: &str) -> Option<Event> {
     crate::db::get_sql_setting(key(message_id)).ok().flatten().and_then(|json| crate::event_json::event(&json).ok())
 }
 
+/// Whether `message_id` is still held to go again: no relay has confirmed it.
+pub fn is_unconfirmed(message_id: &str) -> bool {
+    kept(message_id).is_some()
+}
+
 /// Whether any relay holds `wrap`, asked as its plane (gating relays serve a plane only to it).
 pub(super) async fn on_relays<T: Transport + ?Sized>(transport: &T, plane: &Keys, wrap: &Event, relays: &[String]) -> bool {
     let query = Query {

@@ -131,6 +131,10 @@ pub(crate) struct WindowState {
     ime_serial: Cell<i32>,
     /// The first serial of the field typed in now: an older edit was meant for the one before.
     ime_since: Cell<i32>,
+    /// A field took focus in this frame, which can't be read until the frame is over.
+    field_moved: Cell<bool>,
+    /// The keyboard rises after the frame that names its field, or it opens as the last one's.
+    keyboard_due: Cell<bool>,
     callbacks: Callbacks,
     /// Frames handed to SurfaceFlinger in buffers of the window's own: `crate::surfaces`.
     surfaces: RefCell<Option<crate::surfaces::Surfaces>>,
@@ -292,6 +296,8 @@ impl AndroidWindow {
             field: RefCell::new(None),
             ime_serial: Cell::new(0),
             ime_since: Cell::new(0),
+            field_moved: Cell::new(false),
+            keyboard_due: Cell::new(false),
             callbacks: Callbacks::default(),
             surfaces: RefCell::new(None),
             own_failed: Cell::new(false),
@@ -396,6 +402,12 @@ impl WindowState {
             })
         });
         self.drawing.set(false);
+        if self.field_moved.take() {
+            self.sync_field();
+        }
+        if self.keyboard_due.take() {
+            bridge::show_keyboard(true);
+        }
         let took = started.elapsed();
         self.last_frame.set(Some((Instant::now(), took)));
         if moving && STEADY.load(Ordering::Relaxed) {
@@ -695,6 +707,12 @@ impl WindowState {
     }
 
     fn press(&self, keystroke: gpui::Keystroke, is_held: bool) {
+        // A key ends the word the on-screen keyboard is composing, or its text would replace it.
+        self.input_handler.with(|handler| {
+            if handler.marked_text_range().is_some() {
+                handler.unmark_text();
+            }
+        });
         let typed = keystroke
             .modifiers
             .is_subset_of(&Modifiers::shift())
@@ -1130,10 +1148,12 @@ impl PlatformWindow for AndroidWindow {
             let tap = self.0.lifted.get().map(|t| t.elapsed()).unwrap_or_default();
             self.0.keyboard_asked.set(Some((Instant::now(), tap)));
         }
-        bridge::show_keyboard(true);
+        self.0.keyboard_due.set(true);
+        self.0.schedule_frame();
     }
 
     fn hide_soft_keyboard(&self) {
+        self.0.keyboard_due.set(false);
         bridge::show_keyboard(false);
     }
 
@@ -1144,7 +1164,7 @@ impl PlatformWindow for AndroidWindow {
         self.0.ime_serial.set(since);
         self.0.field.replace(None);
         bridge::new_field(since);
-        self.0.sync_field();
+        self.0.field_moved.set(true);
     }
 
     fn text_input_state_changed(&self, change: TextInputStateChange) {
@@ -1154,6 +1174,7 @@ impl PlatformWindow for AndroidWindow {
             TextInputStateChange::FocusLost => {
                 self.0.field.replace(None);
                 Field::default().send(self.0.ime_serial.get());
+                self.0.keyboard_due.set(false);
                 bridge::show_keyboard(false);
             }
             _ => self.0.sync_field(),

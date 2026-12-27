@@ -32,7 +32,7 @@ pub use relocate::{check_relays, move_relays, RelayCheck, RelayMove, RETIRED_REL
 pub(crate) use relocate::{clean_relays, relays_moved, resume_relay_copy, retired_relays};
 pub(crate) use audit::{note_moderation_delete, note_voice_directive};
 mod outbox;
-pub use outbox::{confirm_in, discard_unconfirmed, mark_unsent, retry_unconfirmed};
+pub use outbox::{confirm_in, discard_unconfirmed, is_unconfirmed, mark_unsent, retry_unconfirmed};
 mod purge;
 mod writing;
 mod sealing;
@@ -1011,8 +1011,13 @@ async fn publish_chat_tracked<T: Transport + ?Sized>(
         // Reactions are left out: one that lands long after the user moved on surprises.
         let kept = !ephemeral
             && matches!(rumor.kind.as_u16(), super::kind::MESSAGE | super::kind::COMMENT | super::kind::POLL | super::kind::EDIT | super::kind::DELETE);
+        let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
         if kept {
             outbox::keep(&rumor_id, &wrap);
+            // An edit or delete has no row of its own.
+            if !matches!(rumor.kind.as_u16(), super::kind::EDIT | super::kind::DELETE) {
+                crate::sending::link_rumor(&channel_hex, at_ms, &rumor_id);
+            }
         }
         let began = web_time::Instant::now();
         if let Err(e) = transport.publish(&wrap, &community.relays).await {
