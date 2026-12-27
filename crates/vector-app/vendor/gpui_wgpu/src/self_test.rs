@@ -24,12 +24,17 @@ impl WgpuRenderer {
             path: "gpu-self-test".into(),
             size: Size { width: DevicePixels(14), height: DevicePixels(18) },
         });
-        let image_key = AtlasKey::Image(RenderImageParams { image_id: ImageId(usize::MAX), frame_index: 0 });
-        let glyph = tile(&self.atlas, &glyph_key, 14, 18, 1);
-        let image = tile(&self.atlas, &image_key, 64, 64, 4);
-        let scenes = canned_scenes(width as f32, height as f32, glyph, image);
+        let glyph = tile(&self.atlas, &glyph_key, 14, 18, 1, 0xC0);
+        let image = |frame_index| AtlasKey::Image(RenderImageParams { image_id: ImageId(usize::MAX), frame_index });
+        let (opaque, clear, exact) = (image(0), image(1), image(2));
+        let images = Images {
+            opaque: tile(&self.atlas, &opaque, 64, 64, 4, 0xFF),
+            clear: tile(&self.atlas, &clear, 64, 64, 4, 0xC0),
+            exact: tile(&self.atlas, &exact, width as i32, height as i32 / 2, 4, 0xC0),
+        };
+        let scenes = canned_scenes(width as f32, height as f32, glyph, images);
 
-        if let RendererState::Ready { core, .. } = &mut self.state {
+        if let Some(core) = self.core_mut() {
             let device = core.resources.device.clone();
             let texture = device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("self_test"),
@@ -62,7 +67,10 @@ impl WgpuRenderer {
 
         lines.push(coverage(current, width as f32 * height as f32));
         let empty = finished(Scene::default());
-        for (name, scene) in [("clear, to the screen", &empty), ("this frame, to the screen", current)] {
+        // An Android window that presents its own buffers has no surface to draw to.
+        let to_screen = [("clear, to the screen", &empty), ("this frame, to the screen", current)];
+        let shown = if matches!(self.state, RendererState::Ready { .. }) { &to_screen[..] } else { &[] };
+        for (name, scene) in shown {
             let times = time(|| {
                 self.draw(scene);
                 if let Some(core) = self.core() {
@@ -73,7 +81,7 @@ impl WgpuRenderer {
         }
 
         self.atlas.remove(&glyph_key);
-        self.atlas.remove(&image_key);
+        [opaque, clear, exact].iter().for_each(|key| self.atlas.remove(key));
         self.needs_redraw = true;
         lines
     }
@@ -152,9 +160,9 @@ fn summary(name: &str, times: Vec<Duration>) -> String {
     format!("{name}: median {:.1} ms, best {:.1} ms", ms(times[RUNS / 2]), ms(times[0]))
 }
 
-fn tile(atlas: &WgpuAtlas, key: &AtlasKey, width: i32, height: i32, bpp: usize) -> Option<gpui::AtlasTile> {
+fn tile(atlas: &WgpuAtlas, key: &AtlasKey, width: i32, height: i32, bpp: usize, byte: u8) -> Option<gpui::AtlasTile> {
     let size = Size { width: DevicePixels(width), height: DevicePixels(height) };
-    let bytes = vec![0xC0u8; width as usize * height as usize * bpp];
+    let bytes = vec![byte; width as usize * height as usize * bpp];
     atlas
         .get_or_insert_with(key.clone(), &mut || Ok(Some((size, Cow::Borrowed(bytes.as_slice())))))
         .ok()
@@ -190,11 +198,19 @@ fn gray(lightness: f32, alpha: f32) -> Hsla {
     hsla(0.0, 0.0, lightness, alpha)
 }
 
+/// Pictures to draw, each of one colour throughout.
+struct Images {
+    opaque: Option<gpui::AtlasTile>,
+    clear: Option<gpui::AtlasTile>,
+    /// See-through, a screen across and half a screen down: a texel to a pixel.
+    exact: Option<gpui::AtlasTile>,
+}
+
 fn canned_scenes(
     width: f32,
     height: f32,
     glyph: Option<gpui::AtlasTile>,
-    image: Option<gpui::AtlasTile>,
+    images: Images,
 ) -> Vec<(String, Scene)> {
     let screen = rect(0.0, 0.0, width, height);
     let mut scenes = Vec::new();
@@ -309,24 +325,30 @@ fn canned_scenes(
         });
         add("1 glyph, full-screen", &|s| s.insert_primitive(glyph(screen)));
     }
-    if let Some(tile) = image {
-        let sprite = |bounds, radius| PolychromeSprite {
-            order: 0,
-            hole: 0,
-            tile: tile.clone(),
-            grayscale: false.into(),
-            opacity: 1.0,
-            bounds,
-            content_mask: ContentMask::new(screen),
-            corner_radii: Corners::all(ScaledPixels(radius)),
-        };
-        add("full-screen image", &|s| s.insert_primitive(sprite(screen, 0.0)));
+    let sprite = |tile: &gpui::AtlasTile, bounds, radius| PolychromeSprite {
+        order: 0,
+        hole: 0,
+        tile: tile.clone(),
+        grayscale: false.into(),
+        opacity: 1.0,
+        bounds,
+        content_mask: ContentMask::new(screen),
+        corner_radii: Corners::all(ScaledPixels(radius)),
+    };
+    if let Some(tile) = images.clear {
+        add("full-screen see-through image, stretched", &|s| s.insert_primitive(sprite(&tile, screen, 4.0)));
+    }
+    if let Some(tile) = images.exact {
+        let half = rect(0.0, 0.0, width, (height as i32 / 2) as f32);
+        add("half-screen see-through image, exact", &|s| s.insert_primitive(sprite(&tile, half, 4.0)));
+    }
+    if let Some(tile) = images.opaque {
         add("full-screen opaque image", &|s| {
             s.insert_primitive(PolychromeSprite::picture(screen, ContentMask::new(screen), Corners::default(), tile.bounds.size, 1.0, true).with_tile(&tile))
         });
         add("20 round avatars", &|s| {
             for i in 0..20 {
-                s.insert_primitive(sprite(rect(16.0, 16.0 + i as f32 * 80.0, 72.0, 72.0), 36.0));
+                s.insert_primitive(sprite(&tile, rect(16.0, 16.0 + i as f32 * 80.0, 72.0, 72.0), 36.0));
             }
         });
     }
