@@ -37,7 +37,7 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
-pub use tiles::path as tiles_path;
+pub use tiles::{DISK_ROOM, beside as kept_beside, path as tiles_path};
 
 /// Whether the GPU has room to load [`BEST`] now.
 pub fn best_room() -> bool {
@@ -72,13 +72,11 @@ pub fn url(file: &crate::catalog::File) -> String {
 /// Decode speed on this device, in tokens a second: loads the model once and runs
 /// [`Hy::calibrate`].
 pub fn measure(path: &Path, device: Device) -> Result<f32, String> {
-    // Nothing is written for a device that may not be chosen.
-    stopped()?;
-    Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() }.calibrate()
+    Hy::load_aside(path, device)?.calibrate()
 }
 
-/// Loads the model once on `device`, writing what it reads from beside the model, so the first
-/// message doesn't wait on that.
+/// Loads the model once on `device`, which leaves the file as that reads it, so the first message
+/// doesn't wait on that.
 pub fn prepare(path: &Path, device: Device) -> Result<(), String> {
     Hy::load(path, device).map(drop)
 }
@@ -264,6 +262,13 @@ impl Hy {
     pub fn load(path: &Path, device: Device) -> Result<Hy, String> {
         stopped()?;
         Ok(Hy { model: Model::load(path, device)?, logits: Vec::new() })
+    }
+
+    /// [`Hy::load`] for a device standing in for the one chosen: the file stays as that one
+    /// reads it.
+    pub fn load_aside(path: &Path, device: Device) -> Result<Hy, String> {
+        stopped()?;
+        Ok(Hy { model: Model::load_keeping(path, device, false)?, logits: Vec::new() })
     }
 
     pub fn model(&self) -> &Model {

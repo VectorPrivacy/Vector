@@ -1,77 +1,182 @@
-//! Hy's four-bit weights as the processor reads them, ours or ggml's, rearranged once into a
-//! file beside the model and read from its pages. The system can drop those and read them again,
-//! where a copy in memory stays until the model goes.
+//! Hy's four-bit weights as the processor reads them, from a file's pages. The system can drop
+//! those and read them again, where a copy in memory stays until the model goes.
+//!
+//! Our own order takes as much room as ggml's and turns back into it byte for byte, so the model
+//! file itself is rewritten in it. ggml's layouts for a processor do neither, and are kept in a
+//! file beside the model.
 
-use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Write as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Mutex, OnceLock};
 
-use vector_ai::q4;
+use memmap2::Mmap;
+use vector_ai::gguf::Gguf;
+use vector_ai::q4::{self, Order};
 
-/// A matrix to tile: where ggml's layout of it lies in the model file.
-pub struct Want {
-    pub name: String,
+/// Free space on the volume holding a path, as the client can tell. Without it a rewrite goes
+/// ahead, and gives up where the disk fills.
+pub static DISK_ROOM: OnceLock<fn(&Path) -> Option<u64>> = OnceLock::new();
+/// Left free on the disk while a model is rewritten.
+const SPARE: u64 = 512 << 20;
+
+/// A matrix in our order, or to be: where it lies in the model file.
+pub struct Want<'a> {
+    pub name: &'a str,
     pub at: Range<usize>,
     pub cols: usize,
     pub rows: usize,
 }
 
+/// The order this processor's kernel reads, where it has one of ours.
+pub fn own() -> Option<Order> {
+    q4::supported().then(q4::order)
+}
+
+/// A model file opens with this, `None` being as published. An older build takes the others for
+/// damage rather than read the weights wrongly.
+fn magic(order: Option<Order>) -> &'static [u8; 4] {
+    match order {
+        None => b"GGUF",
+        Some(Order::Fours) => b"VQ4F",
+        Some(Order::Columns) => b"VQ4C",
+    }
+}
+
+/// Reads a model file, and the order its matrices are in.
+pub fn read(map: &[u8]) -> Result<(Gguf<'_>, Option<Order>), &'static str> {
+    let order = [Some(Order::Fours), Some(Order::Columns)].into_iter().find(|&o| map.starts_with(magic(o))).flatten();
+    Ok((Gguf::read_as(map, magic(order))?, order))
+}
+
+/// The matrices our order is for, as they come in a file `len` bytes long.
+pub fn matrices<'a>(gg: &Gguf<'a>, len: usize) -> Vec<Want<'a>> {
+    let q4_0 = whisper_rs_sys::ggml_type_GGML_TYPE_Q4_0 as u32;
+    let mut wants: Vec<Want> = gg
+        .tensors
+        .iter()
+        .filter(|t| t.kind == q4_0 && t.n_dims == 2 && (t.name == "token_embd.weight" || t.name.starts_with("blk.")) && t.name.ends_with(".weight"))
+        .filter_map(|t| {
+            let (cols, rows) = (usize::try_from(t.dims[0]).ok()?, usize::try_from(t.dims[1]).ok()?);
+            // Whole tiles only, which are the same size either way.
+            let size = q4::Matrix::packed_len(cols, rows).filter(|_| rows.is_multiple_of(16))?;
+            let at = gg.data_offset.checked_add(usize::try_from(t.offset).ok()?)?;
+            Some(Want { name: t.name, at: at..at.checked_add(size).filter(|&end| end <= len)?, cols, rows })
+        })
+        .collect();
+    wants.sort_by_key(|w| w.at.start);
+    let mut end = 0;
+    wants.retain(|w| w.at.start >= end && { end = w.at.end; true });
+    wants
+}
+
+/// The model at `path` with its matrices in the order `to`. `keep` lets the file itself be
+/// rewritten in it, so that the next load reads it as it lies.
+pub fn open(path: &Path, to: Option<Order>, keep: bool) -> Result<Mmap, String> {
+    let now = map(path).map_err(|e| e.to_string())?;
+    let (gg, order) = read(&now)?;
+    if order == to || matrices(&gg, now.len()).is_empty() {
+        return Ok(now);
+    }
+    drop(gg);
+    drop(now);
+    if keep {
+        // The model as it was still loads, only into memory.
+        let _ = settle(path, to);
+    }
+    let map = map(path).map_err(|e| e.to_string())?;
+    if read(&map)?.1 == to {
+        return Ok(map);
+    }
+    let mut turned = memmap2::MmapMut::map_anon(map.len()).map_err(|e| e.to_string())?;
+    let mut at = 0;
+    turn(&map, to, &mut |chunk| {
+        turned[at..at + chunk.len()].copy_from_slice(chunk);
+        at += chunk.len();
+        Ok(())
+    })
+    .and_then(|()| turned.make_read_only())
+    .map_err(|e| e.to_string())
+}
+
+fn map(path: &Path) -> io::Result<Mmap> {
+    // SAFETY: the file is only ever replaced by renaming a finished one over it, never written.
+    unsafe { Mmap::map(&File::open(path)?) }
+}
+
+/// Rewrites the model file with its matrices in the order `to`, unless they are. The new file
+/// is checked against the old before it takes its place, so there is a whole model there
+/// whenever this stops.
+fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let old = map(path)?;
+    if read(&old).map_err(io::Error::other)?.1 == to {
+        return Ok(());
+    }
+    if DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < old.len() as u64 + SPARE) {
+        return Err(io::ErrorKind::StorageFull.into());
+    }
+    replace(path, move |part| {
+        let from = read(&old).map_err(io::Error::other)?.1;
+        let mut file = File::create(part)?;
+        turn(&old, to, &mut |chunk| file.write_all(chunk))?;
+        // A file torn by a power cut would have the right length and wrong weights.
+        file.sync_all()?;
+        let new = map(part)?;
+        let mut at = 0;
+        turn(&new, from, &mut |chunk| {
+            let same = old.get(at..at + chunk.len()) == Some(chunk);
+            at += chunk.len();
+            same.then_some(()).ok_or_else(|| io::ErrorKind::InvalidData.into())
+        })?;
+        // Windows won't rename over a file while it is mapped, which `old` ends with here.
+        if at == old.len() { Ok(()) } else { Err(io::ErrorKind::InvalidData.into()) }
+    })
+}
+
+/// Hands `out` the model in `map` with its matrices in the order `to`, one at a time so only
+/// that one is ever held in memory.
+fn turn(map: &[u8], to: Option<Order>, out: &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()> {
+    let (gg, from) = read(map).map_err(io::Error::other)?;
+    out(magic(to))?;
+    let mut at = magic(to).len();
+    let (mut plain, mut tiled) = (Vec::new(), Vec::new());
+    for m in matrices(&gg, map.len()) {
+        out(&map[at..m.at.start])?;
+        at = m.at.end;
+        let mut data = &map[m.at];
+        if from != to && let Some(order) = from {
+            plain.resize(data.len(), 0);
+            q4::Matrix::unpack_into(order, data, m.cols, m.rows, &mut plain).ok_or(io::ErrorKind::InvalidData)?;
+            data = &plain;
+        }
+        if from != to && let Some(order) = to {
+            tiled.resize(data.len(), 0);
+            q4::Matrix::pack_into(order, data, m.cols, m.rows, &mut tiled).ok_or(io::ErrorKind::InvalidData)?;
+            data = &tiled;
+        }
+        out(data)?;
+    }
+    out(&map[at..])
+}
+
 const HEADER: usize = 64;
-/// Changes with the tile layout, so an older file is written again.
-const FOURS: &[u8; 8] = b"vtiles01";
-/// Tiles ordered for Arm without the dot-product instructions.
-const COLUMNS: &[u8; 8] = b"vtilec01";
-/// The file of ggml's own layouts instead, which a load checks against ggml before trusting.
+/// The file of ggml's own layouts, which a load checks against ggml before trusting.
 const GGML: &[u8; 8] = b"vggml001";
 /// ggml's kernels expect each weight this aligned.
 const ALIGN: usize = 64;
 
-fn magic() -> &'static [u8; 8] {
-    match q4::order() {
-        q4::Order::Fours => FOURS,
-        q4::Order::Columns => COLUMNS,
-    }
-}
-
-/// Where a model's tiles are kept.
+/// Where ggml's layouts of a model are kept.
 pub fn path(model: &Path) -> PathBuf {
     model.with_extension("tiles")
 }
 
-/// Every matrix in `wants`, from the file beside `model`, written first where `keep` allows it.
-/// Without a file they are tiled into memory; `None` where a size is wrong.
-pub fn matrices(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
-    // A graphics card reads the model itself, and leaves the processor's file alone.
-    if wants.is_empty() {
-        return Some(HashMap::new());
-    }
-    held(model, map, wants, keep).or_else(|| wants.iter().map(|w| Some((w.name.clone(), q4::Matrix::pack(map.get(w.at.clone())?, w.cols, w.rows)?))).collect())
-}
-
-fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
-    let lens = wants.iter().map(|w| q4::Matrix::packed_len(w.cols, w.rows)).collect::<Option<Vec<_>>>()?;
-    let total: usize = lens.iter().sum();
-    let header = header(model, magic(), total)?;
-    let path = path(model);
-    let tiles = open(&path, &header, total).or_else(|| {
-        if !keep {
-            return None;
-        }
-        replace(&path, |part| write(part, &header, map, wants, &lens)).ok()?;
-        open(&path, &header, total)
-    })?;
-    let store: q4::Store = Arc::new(tiles);
-    let mut at = HEADER;
-    let mut out = HashMap::new();
-    for (want, len) in wants.iter().zip(lens) {
-        out.insert(want.name.clone(), q4::Matrix::held(store.clone(), at..at + len, want.cols, want.rows)?);
-        at += len;
-    }
-    Some(out)
+/// [`path`] where this processor has a use for the file; one there otherwise is an older build's.
+pub fn beside(model: &Path) -> Option<PathBuf> {
+    own().is_none().then(|| path(model))
 }
 
 /// Where each of `lens` bytes of ggml's lies in its file, and the file's length past the header.
@@ -86,15 +191,15 @@ fn places(lens: &[usize]) -> (Vec<Range<usize>>, usize) {
 }
 
 /// ggml's layouts of weights `lens` bytes long, where they were kept, and where each one lies.
-pub fn packed(model: &Path, lens: &[usize]) -> Option<(memmap2::Mmap, Vec<Range<usize>>)> {
+pub fn packed(model: &Path, lens: &[usize]) -> Option<(Mmap, Vec<Range<usize>>)> {
     let (places, total) = places(lens);
-    Some((open(&path(model), &header(model, GGML, total)?, total)?, places))
+    Some((held(&path(model), &header(model, total)?, total)?, places))
 }
 
 /// Keeps ggml's layouts of the weights, for [`packed`] to read back.
 pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
     let lens: Vec<usize> = weights.iter().map(|w| w.len()).collect();
-    let header = header(model, GGML, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
+    let header = header(model, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
     replace(&path(model), |part| {
         let mut file = File::create(part)?;
         file.write_all(&header)?;
@@ -119,21 +224,19 @@ fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Resu
 }
 
 /// What ties a file to the model it was made from, which is only ever replaced whole.
-fn header(model: &Path, magic: &[u8; 8], total: usize) -> Option<[u8; HEADER]> {
+fn header(model: &Path, total: usize) -> Option<[u8; HEADER]> {
     let meta = std::fs::metadata(model).ok()?;
     let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
     let mut h = [0; HEADER];
-    h[..8].copy_from_slice(magic);
+    h[..8].copy_from_slice(GGML);
     h[8..16].copy_from_slice(&meta.len().to_le_bytes());
     h[16..32].copy_from_slice(&modified.as_nanos().to_le_bytes());
     h[32..40].copy_from_slice(&(total as u64).to_le_bytes());
     Some(h)
 }
 
-fn open(path: &Path, header: &[u8; HEADER], total: usize) -> Option<memmap2::Mmap> {
-    let file = File::open(path).ok()?;
-    // SAFETY: the file is only ever replaced by renaming a finished one over it, never written.
-    let map = unsafe { memmap2::Mmap::map(&file) }.ok()?;
+fn held(path: &Path, header: &[u8; HEADER], total: usize) -> Option<Mmap> {
+    let map = map(path).ok()?;
     if map.len() != HEADER + total || map[..HEADER] != header[..] {
         return None;
     }
@@ -142,59 +245,72 @@ fn open(path: &Path, header: &[u8; HEADER], total: usize) -> Option<memmap2::Mma
     Some(map)
 }
 
-/// Writes one matrix at a time, so only that one is ever held in memory.
-fn write(path: &Path, header: &[u8; HEADER], map: &[u8], wants: &[Want], lens: &[usize]) -> io::Result<()> {
-    let mut file = File::create(path)?;
-    file.write_all(header)?;
-    let mut tiled = Vec::new();
-    for (want, &len) in wants.iter().zip(lens) {
-        tiled.clear();
-        tiled.resize(len, 0);
-        let q4 = map.get(want.at.clone()).ok_or(io::ErrorKind::InvalidData)?;
-        q4::Matrix::pack_into(q4, want.cols, want.rows, &mut tiled).ok_or(io::ErrorKind::InvalidData)?;
-        file.write_all(&tiled)?;
-    }
-    // A file torn by a power cut would have the right length and wrong weights.
-    file.sync_all()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    /// A model of two Q4_0 matrices and one of floats between them.
+    fn sample() -> Vec<u8> {
+        let mut f = b"GGUF".to_vec();
+        f.extend(3u32.to_le_bytes());
+        f.extend(3u64.to_le_bytes());
+        f.extend(0u64.to_le_bytes());
+        let sizes = [48 * 2 * 18, 64 * 4, 16 * 2 * 18];
+        let mut at = 0;
+        for (name, kind, rows, size) in [("blk.0.a.weight", 2u32, 48u64, sizes[0]), ("blk.0.b.weight", 0, 1, sizes[1]), ("blk.0.c.weight", 2, 16, sizes[2])] {
+            f.extend((name.len() as u64).to_le_bytes());
+            f.extend(name.as_bytes());
+            f.extend(2u32.to_le_bytes());
+            f.extend(64u64.to_le_bytes());
+            f.extend(rows.to_le_bytes());
+            f.extend(kind.to_le_bytes());
+            f.extend((at as u64).to_le_bytes());
+            at += size;
+        }
+        f.resize(f.len().next_multiple_of(32), 0);
+        f.extend((0..at).map(|i| (i * 7 + i / 251) as u8));
+        f
+    }
+
     #[test]
-    fn tiles_are_written_once_and_read_back() {
+    fn a_model_is_turned_in_place_and_back() {
         let dir = std::env::temp_dir().join(format!("vector-tiles-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let model = dir.join("m.gguf");
-        // Two matrices of Q4_0 blocks, the second with a short last tile.
-        let map: Vec<u8> = (0..(48 + 18) * 2 * 18).map(|i| (i * 7 + i / 251) as u8).collect();
-        std::fs::write(&model, &map).unwrap();
-        let split = 48 * 2 * 18;
-        let wants = [Want { name: "a".into(), at: 0..split, cols: 64, rows: 48 }, Want { name: "b".into(), at: split..map.len(), cols: 64, rows: 18 }];
-        let kept = |keep| matrices(&model, &map, &wants, keep).unwrap();
-        let rows = |m: &HashMap<String, q4::Matrix>| {
-            ["a", "b"].iter().flat_map(|n| (0..m[*n].rows()).map(|r| {
-                let mut row = vec![0.; 64];
-                m[*n].row(r, &mut row);
-                // Noise for scales gives NaNs, which only their bits compare.
-                row.into_iter().map(f32::to_bits).collect::<Vec<_>>()
-            })).collect::<Vec<_>>()
-        };
-        let own = rows(&kept(false));
-        assert!(!path(&model).exists());
-        assert_eq!(rows(&kept(true)), own);
-        let written = std::fs::metadata(path(&model)).unwrap().modified().unwrap();
-        assert_eq!(rows(&kept(true)), own);
-        assert_eq!(std::fs::metadata(path(&model)).unwrap().modified().unwrap(), written);
-        assert!(matrices(&model, &map, &[], true).unwrap().is_empty());
-        assert_eq!(std::fs::metadata(path(&model)).unwrap().len(), (HEADER + (48 + 32) * 2 * 18) as u64);
-        // A cut file is written again.
-        let file = std::fs::OpenOptions::new().write(true).open(path(&model)).unwrap();
-        file.set_len(100).unwrap();
-        drop(file);
-        assert_eq!(rows(&kept(true)), own);
+        let published = sample();
+        std::fs::write(&model, &published).unwrap();
+        for order in [Order::Fours, Order::Columns] {
+            // Without leave to rewrite it, only in memory.
+            let turned = open(&model, Some(order), false).unwrap();
+            assert_eq!(std::fs::read(&model).unwrap(), published);
+            assert_eq!(turned.len(), published.len());
+            let (gg, laid) = read(&turned).unwrap();
+            assert_eq!((laid, matrices(&gg, turned.len()).len()), (Some(order), 2));
+            assert_eq!(open(&model, Some(order), true).unwrap()[..], turned[..]);
+            assert_eq!(std::fs::read(&model).unwrap(), turned[..]);
+            assert_eq!(open(&model, None, false).unwrap()[..], published[..]);
+            // Already so, it is left alone.
+            let written = std::fs::metadata(&model).unwrap().modified().unwrap();
+            open(&model, Some(order), true).unwrap();
+            assert_eq!(std::fs::metadata(&model).unwrap().modified().unwrap(), written);
+            assert_eq!(open(&model, None, true).unwrap()[..], published[..]);
+            assert_eq!(std::fs::read(&model).unwrap(), published);
+        }
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// `HY_MODEL=<a copy of the 1.8B, in any order>`; leaves it as published.
+    #[test]
+    #[ignore = "needs a model"]
+    fn the_real_model_turns_back_into_the_file_published() {
+        use sha2::Digest as _;
+        let path = PathBuf::from(std::env::var("HY_MODEL").unwrap());
+        for order in [Some(Order::Columns), Some(Order::Fours), None] {
+            settle(&path, order).unwrap();
+        }
+        let sha: String = sha2::Sha256::digest(std::fs::read(&path).unwrap()).iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(sha, crate::hy::FILE.sha256);
     }
 
     #[test]
@@ -211,9 +327,8 @@ mod tests {
             assert_eq!(&file[place.clone()], *weight);
             assert_eq!(place.start % ALIGN, 0);
         }
-        // Other sizes, or our own tiles' header, are another processor's or another model's.
+        // Other sizes are another processor's or another model's.
         assert!(packed(&model, &[100, 128, 1]).is_none());
-        assert!(open(&path(&model), &header(&model, magic(), 256).unwrap(), 256).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

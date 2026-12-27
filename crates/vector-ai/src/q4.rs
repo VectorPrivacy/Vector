@@ -193,6 +193,52 @@ fn pack_rows(q4: &[u8], blocks: usize, order: Order, data: &mut [u8]) {
     }
 }
 
+/// Undoes [`pack_rows`].
+fn unpack_rows(data: &[u8], blocks: usize, order: Order, q4: &mut [u8]) {
+    for (row, dst) in q4.chunks_exact_mut(blocks * Q4_BLOCK).enumerate() {
+        let (tile, lane) = (row / TILE, row % TILE);
+        for (b, block) in dst.chunks_exact_mut(Q4_BLOCK).enumerate() {
+            let src = &data[(tile * blocks + b) * PACKED..][..PACKED];
+            block[..2].copy_from_slice(&src[lane * 2..lane * 2 + 2]);
+            if order == Order::Columns {
+                let nibble = |i: usize| src[TILE * 2 + i / 2 * TILE + lane] >> (4 * (i % 2)) & 15;
+                for (i, byte) in block[2..].iter_mut().enumerate() {
+                    *byte = nibble(i) | nibble(i + 16) << 4;
+                }
+                continue;
+            }
+            let t = |j: usize| u32::from_le_bytes(src[TILE * 2 + j * 64 + lane * 4..][..4].try_into().unwrap());
+            let (low, high) = (0x0F0F_0F0F, 0xF0F0_F0F0);
+            let words = [
+                (t(0) & low) | (t(2) & low) << 4,
+                ((t(0) & high) >> 4) | (t(2) & high),
+                (t(1) & low) | (t(3) & low) << 4,
+                ((t(1) & high) >> 4) | (t(3) & high),
+            ];
+            for (four, word) in block[2..].chunks_exact_mut(4).zip(words) {
+                four.copy_from_slice(&word.to_le_bytes());
+            }
+        }
+    }
+}
+
+/// Runs `band` on matching runs of `tiles` whole tiles, `each` bytes long in the source and in
+/// what it becomes. A large matrix is shared out, which halves a model's load.
+fn in_bands(tiles: usize, each: [usize; 2], from: &[u8], to: &mut [u8], band: impl Fn(&[u8], &mut [u8]) + Sync) {
+    let cores = if to.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
+    let per = tiles.div_ceil(cores).max(1);
+    let bands = from.chunks(per * each[0]).zip(to.chunks_mut(per * each[1]));
+    if cores == 1 {
+        bands.for_each(|(from, to)| band(from, to));
+    } else {
+        std::thread::scope(|s| {
+            for (from, to) in bands {
+                s.spawn(|| band(from, to));
+            }
+        });
+    }
+}
+
 /// Tiles held elsewhere, such as in a mapped file the system can page out.
 pub type Store = std::sync::Arc<dyn AsRef<[u8]> + Send + Sync>;
 
@@ -229,36 +275,33 @@ impl Matrix {
     }
 
     /// Tiles `q4`, `rows` rows of `cols` values as ggml lays out Q4_0, into `out`, which holds
-    /// [`Matrix::packed_len`] zeroed bytes. `None` where the sizes don't agree.
-    pub fn pack_into(q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
-        Matrix::pack_as(order(), q4, cols, rows, out)
+    /// [`Matrix::packed_len`] bytes, zeroed where the last tile is short. `None` where the sizes
+    /// don't agree.
+    pub fn pack_into(order: Order, q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
+        let (blocks, each) = Matrix::sizes(cols, rows, out.len(), q4.len())?;
+        in_bands(rows.div_ceil(TILE), [each[1], each[0]], q4, out, |q4, out| pack_rows(q4, blocks, order, out));
+        Some(())
     }
 
-    fn pack_as(order: Order, q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
-        let blocks = cols / BLOCK;
-        if Matrix::packed_len(cols, rows) != Some(out.len()) || q4.len() != rows.checked_mul(blocks)?.checked_mul(Q4_BLOCK)? {
-            return None;
-        }
-        // Tiles are independent: a large matrix is shared out, which halves a model's load.
-        let cores = if out.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
-        let per = rows.div_ceil(TILE).div_ceil(cores).max(1);
-        let bands = out.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
-        if cores == 1 {
-            bands.for_each(|(out, q4)| pack_rows(q4, blocks, order, out));
-        } else {
-            std::thread::scope(|s| {
-                for (out, q4) in bands {
-                    s.spawn(move || pack_rows(q4, blocks, order, out));
-                }
-            });
-        }
+    /// Undoes [`Matrix::pack_into`]: writes `tiled` as ggml lays out Q4_0, byte for byte what it
+    /// was made from.
+    pub fn unpack_into(order: Order, tiled: &[u8], cols: usize, rows: usize, q4: &mut [u8]) -> Option<()> {
+        let (blocks, each) = Matrix::sizes(cols, rows, tiled.len(), q4.len())?;
+        in_bands(rows.div_ceil(TILE), each, tiled, q4, |tiled, q4| unpack_rows(tiled, blocks, order, q4));
         Some(())
+    }
+
+    /// Blocks in a row, and a tile's bytes in our order and in ggml's.
+    fn sizes(cols: usize, rows: usize, tiled: usize, q4: usize) -> Option<(usize, [usize; 2])> {
+        let blocks = cols / BLOCK;
+        let fits = Matrix::packed_len(cols, rows) == Some(tiled) && q4 == rows.checked_mul(blocks)?.checked_mul(Q4_BLOCK)?;
+        fits.then_some((blocks, [blocks * PACKED, TILE * blocks * Q4_BLOCK]))
     }
 
     /// [`Matrix::pack_into`] memory of the matrix's own.
     pub fn pack(q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
         let mut data = vec![0u8; Matrix::packed_len(cols, rows)?];
-        Matrix::pack_into(q4, cols, rows, &mut data)?;
+        Matrix::pack_into(order(), q4, cols, rows, &mut data)?;
         Some(Matrix { kernel: Kernel::best(), order: order(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
     }
 
@@ -272,7 +315,7 @@ impl Matrix {
     /// where this CPU lacks it.
     pub fn pack_for(kernel: Kernel, q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
         let mut data = vec![0u8; Matrix::packed_len(cols, rows)?];
-        Matrix::pack_as(kernel.order(), q4, cols, rows, &mut data)?;
+        Matrix::pack_into(kernel.order(), q4, cols, rows, &mut data)?;
         kernel.available().then(|| Matrix { kernel: Some(kernel), order: kernel.order(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
     }
 
@@ -608,6 +651,22 @@ mod tests {
         let mut one = vec![0u8; m.data.len()];
         pack_rows(&q4, cols / BLOCK, order(), &mut one);
         assert!(m.data[..] == one[..]);
+    }
+
+    #[test]
+    fn either_order_turns_back_into_the_same_bytes() {
+        let mut seed = 5;
+        // Small, shared out, and with a short last tile.
+        for (cols, rows) in [(64, 16), (2048, 1024), (2048, 1030), (32, 1)] {
+            let q4: Vec<u8> = (0..rows * cols / BLOCK * Q4_BLOCK).map(|_| (noise(&mut seed) >> 7) as u8).collect();
+            for order in [Order::Fours, Order::Columns] {
+                let mut tiled = vec![0; Matrix::packed_len(cols, rows).unwrap()];
+                Matrix::pack_into(order, &q4, cols, rows, &mut tiled).unwrap();
+                let mut back = vec![0xAA; q4.len()];
+                Matrix::unpack_into(order, &tiled, cols, rows, &mut back).unwrap();
+                assert!(back == q4, "{order:?} {cols}x{rows}");
+            }
+        }
     }
 
     #[test]

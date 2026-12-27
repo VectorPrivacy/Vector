@@ -65,6 +65,8 @@ pub fn init(dir: Option<PathBuf>) {
     let stale_hy = store.stale_hy();
     #[cfg(target_family = "wasm")]
     let stale_hy = Vec::new();
+    #[cfg(not(target_family = "wasm"))]
+    let _ = hy::DISK_ROOM.set(vector_core::diskspace::free_bytes);
     for stale in store.stale().into_iter().chain(stale_hy) {
         let _ = std::fs::remove_dir_all(&stale).or_else(|_| std::fs::remove_file(&stale));
     }

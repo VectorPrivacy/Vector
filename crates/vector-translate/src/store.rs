@@ -236,8 +236,8 @@ impl Store {
     #[cfg(feature = "hy")]
     pub fn stale_hy(&self) -> Vec<PathBuf> {
         let dir = self.root.join("hy");
-        let tiles = crate::hy::tiles_path(&self.hy_path());
-        let tiles = tiles.file_name().and_then(|n| n.to_str());
+        let tiles = crate::hy::kept_beside(&self.hy_path());
+        let tiles = tiles.as_deref().and_then(|t| t.file_name()?.to_str());
         self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name && Some(n.as_str()) != tiles).map(|n| dir.join(n)).collect()
     }
 
