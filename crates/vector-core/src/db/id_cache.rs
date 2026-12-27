@@ -47,7 +47,7 @@ pub fn get_chat_id_by_identifier(chat_identifier: &str) -> Result<i64, String> {
         |row| row.get(0)
     ).map_err(|e| match e {
         rusqlite::Error::QueryReturnedNoRows => format!("Chat not found: {}", chat_identifier),
-        e => format!("Failed to look up chat: {}", e),
+        e => format!("Failed to look up chat: {}", e), // i18n-exempt: developer error
     })?;
 
     // Update cache
