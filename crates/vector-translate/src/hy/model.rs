@@ -11,7 +11,7 @@ use whisper_rs_sys as g;
 
 use super::bpe::{Bpe, Pre};
 use super::ops::{Graph, Weight};
-use super::tiles;
+use super::{memory, tiles};
 
 /// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
 static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -175,6 +175,9 @@ impl Model {
 
     /// [`Model::load`]; `keep` allows the tiled weights to be written beside the model.
     pub fn load_keeping(path: &Path, device: Device, keep: bool) -> Result<Model, String> {
+        if (matches!(device, Device::Cpu { .. }) || gpu().is_none()) && !memory::holds(path) {
+            return Err("short of memory".into());
+        }
         let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
         // SAFETY: the model file is only ever replaced whole, never written in place; the map
         // lives as long as the weights that may point into it.
