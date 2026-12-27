@@ -125,6 +125,16 @@
    "main": true
   },
   {
+   "name": "Noto Naskh Arabic",
+   "licence": "OFL-1.1",
+   "url": "https://github.com/notofonts/arabic",
+   "credit": "Copyright 2019-2020 Google LLC (https://github.com/notofonts/arabic). Bundled renamed as Vector Arabic, with one added letter.",
+   "texts": [
+    399
+   ],
+   "main": true
+  },
+  {
    "name": "OpenAI Whisper models",
    "licence": "MIT",
    "url": "https://github.com/openai/whisper",

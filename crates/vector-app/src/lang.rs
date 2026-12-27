@@ -57,6 +57,49 @@ pub fn text_fallbacks(text: &str) -> Option<gpui::FontFallbacks> {
     Some(CHAINS[han as usize].get_or_init(|| gpui::FontFallbacks::from_fonts(han_fonts(han).iter().map(|f| f.to_string()).collect())).clone())
 }
 
+/// Rubik's Arabic covers Arabic and Persian only, and a joining word can't change fonts between
+/// letters: a line with any letter it lacks has all its Arabic script set in Vector Arabic.
+pub fn arabic_face(text: &str, forced: bool) -> Option<(&'static str, Vec<std::ops::Range<usize>>)> {
+    // Arabic script starts at U+0600, whose UTF-8 leads are D8..DB and DD, then E0 A2.
+    if !may_be_arabic(text) || !(forced || needs_arabic_face(text)) {
+        return None;
+    }
+    let mut ranges: Vec<std::ops::Range<usize>> = Vec::new();
+    for (i, c) in text.char_indices() {
+        if arabic_script(c) {
+            let end = i + c.len_utf8();
+            match ranges.last_mut() {
+                Some(last) if last.end == i => last.end = end,
+                _ => ranges.push(i..end),
+            }
+        }
+    }
+    (!ranges.is_empty()).then_some(("Vector Arabic", ranges)) // i18n-exempt: font family name
+}
+
+fn may_be_arabic(text: &str) -> bool {
+    text.bytes().any(|b| matches!(b, 0xD8..=0xDD | 0xE0))
+}
+
+/// Whether `text` has a letter that moves its whole block to [`arabic_face`].
+pub fn needs_arabic_face(text: &str) -> bool {
+    may_be_arabic(text) && text.chars().any(beyond_rubik)
+}
+
+fn arabic_script(c: char) -> bool {
+    // With the joiners, which belong to the letters either side of them.
+    matches!(c, '\u{600}'..='\u{6FF}' | '\u{750}'..='\u{77F}' | '\u{8A0}'..='\u{8FF}' | '\u{200C}' | '\u{200D}' | '\u{FB50}'..='\u{FDFF}' | '\u{FE70}'..='\u{FEFC}')
+}
+
+/// Urdu, Pashto, Sindhi, Sorani, Uyghur and Jawi letters.
+fn beyond_rubik(c: char) -> bool {
+    match c {
+        'پ' | 'چ' | 'ژ' | 'ک' | 'گ' | 'ی' => false,
+        '\u{671}'..='\u{6D5}' | '\u{6EE}'..='\u{6EF}' | '\u{6FA}'..='\u{6FF}' | '\u{750}'..='\u{77F}' | '\u{8A0}'..='\u{8FF}' => true,
+        _ => false,
+    }
+}
+
 fn app_han() -> Option<Han> {
     static APP: std::sync::Mutex<(u64, Option<Han>)> = std::sync::Mutex::new((u64::MAX, None));
     let generation = vector_i18n::generation();
@@ -228,6 +271,7 @@ pub fn init(packs: Option<PathBuf>) {
     vector_i18n::set_system_locale(&locale, hour12);
     gpui::set_mirrored_icons(MIRRORED_ICONS);
     gpui::set_text_fallbacks(text_fallbacks);
+    gpui::set_text_face(arabic_face);
     for e in packs.as_ref().and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten() {
         if e.path().extension().is_some_and(|x| x == PACK_EXT)
             && let Ok(bytes) = std::fs::read(e.path())
