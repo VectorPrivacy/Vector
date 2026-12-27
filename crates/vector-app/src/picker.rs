@@ -2588,3 +2588,37 @@ impl Render for EmojiPicker {
             .child(crate::kit::pump())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn an_opening_that_learns_nothing_new_rebuilds_nothing(cx: &mut gpui::TestAppContext) {
+        let used = |fade: f64| HashMap::from([("😀".to_string(), 3. * fade), ("🚀".to_string(), 9. * fade)]);
+        let pack = |code: &str| Pack {
+            id: "p".into(),
+            identifier: "p".into(),
+            title: "P".into(),
+            logo_url: None,
+            logo: None,
+            own: false,
+            status: 0,
+            emojis: vec![Rc::new(PackEmoji { code: code.into(), url: "u".into(), src: "s".into() })],
+            theme: false,
+        };
+        let picker = cx.new(EmojiPicker::new);
+        let told = Rc::new(std::cell::Cell::new(0));
+        let count = told.clone();
+        let _watch = cx.update(|cx| cx.observe(&picker, move |_, _| count.set(count.get() + 1)));
+        let mut read = |fade: f64, code: &str| {
+            picker.update(cx, |p, cx| p.set_usage(used(fade), cx));
+            picker.update(cx, |p, cx| p.set_packs(vec![pack(code)], cx));
+            cx.run_until_parked();
+            told.replace(0)
+        };
+        assert_eq!(read(1., "a"), 2);
+        assert_eq!(read(0.9, "a"), 0, "faded scores keep their order");
+        assert_eq!(read(0.9, "b"), 1);
+    }
+}
