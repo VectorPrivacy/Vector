@@ -101,7 +101,7 @@ miniz_oxide = "0.8"
 # same audited RustCrypto primitives and round-tripped against nostr's own
 # encrypt in tests. Both crates are already in the tree transitively.
 hmac = "0.12"
-chacha20 = { version = "0.9", features = ["zeroize"] }
+chacha20 = { version = "0.10", features = ["cipher", "zeroize"] }
 # The vault's shield: one hash of a 16 KiB prekey per read.
 blake3 = "1.8"
 # Device transfer: SPAKE2 turns a short typed code into a strong shared key (the construction

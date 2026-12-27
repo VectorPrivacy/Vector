@@ -284,12 +284,16 @@ pub(super) fn run(rx: Receiver<Command>, events: UnboundedSender<Event>, shown: 
         log::info!("tray: no StatusNotifierWatcher on the session bus");
         return Err(rx);
     }
-    let name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
+    let mut name = format!("org.kde.StatusNotifierItem-{}-1", std::process::id());
     let served = conn.object_server().at(ITEM_PATH, Item { look: None, events: events.clone() }).is_ok()
         && conn.object_server().at(MENU_PATH, Menu { look: None, revision: 1, events: events.clone() }).is_ok()
-        && conn.request_name(name.as_str()).is_ok();
+        && (conn.request_name(name.as_str()).is_ok() || crate::flatpak::sandboxed());
     if !served {
         return Err(rx);
+    }
+    // A sandbox may not own that name; watchers take the connection's own just as well.
+    if crate::flatpak::sandboxed() && let Some(unique) = conn.unique_name() {
+        name = unique.to_string();
     }
     shown.store(register(&conn, &name), Ordering::Release);
     log::info!("tray: StatusNotifierItem {name} (host shown: {})", shown.load(Ordering::Acquire));

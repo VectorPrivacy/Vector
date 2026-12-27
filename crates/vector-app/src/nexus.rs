@@ -473,7 +473,7 @@ impl Nexus {
 
     /// How many kinds of game the Library holds; Programs always counts where they can be added.
     fn lib_kinds(&self) -> usize {
-        usize::from(self.apps.iter().any(is_installed)) + usize::from(self.steam_games().next().is_some()) + usize::from(crate::programs::SUPPORTED)
+        usize::from(self.apps.iter().any(is_installed)) + usize::from(self.steam_games().next().is_some()) + usize::from(crate::programs::supported())
     }
 
     /// Installed Steam apps the store calls games: soundtracks and software stay out.
@@ -1188,7 +1188,7 @@ fn lib_filters(n: &Nexus, on: &OnAct) -> AnyElement {
         (LibFilter::All, t::store_filter_all(), true),
         (LibFilter::Vector, t::store_filter_vector(), n.apps.iter().any(is_installed)),
         (LibFilter::Steam, t::store_filter_steam(), n.steam_games().next().is_some()),
-        (LibFilter::Programs, t::store_filter_programs(), crate::programs::SUPPORTED),
+        (LibFilter::Programs, t::store_filter_programs(), crate::programs::supported()),
     ];
     for (f, label, _) in kinds.into_iter().filter(|k| k.2) {
         strip = strip.child(
@@ -1997,7 +1997,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
     } else {
         Vec::new()
     };
-    let can_add = library && q.is_empty() && crate::programs::SUPPORTED && matches!(kind, LibFilter::All | LibFilter::Programs);
+    let can_add = library && q.is_empty() && crate::programs::supported() && matches!(kind, LibFilter::All | LibFilter::Programs);
     if library && q.is_empty() && n.lib_kinds() > 1 {
         out.push(lib_filters(n, on));
     }

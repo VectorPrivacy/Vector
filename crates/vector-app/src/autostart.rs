@@ -128,7 +128,41 @@ mod imp {
         dirs::config_dir().map(|c| c.join("autostart/vector.desktop"))
     }
 
+    /// The portal keeps the real entry outside the sandbox and can't be asked about it.
+    fn marker() -> Option<PathBuf> {
+        dirs::config_dir().map(|c| c.join("autostart-requested"))
+    }
+
+    fn portal(on: bool) -> Result<(), String> {
+        use std::collections::HashMap;
+        use zbus::zvariant::Value;
+        let conn = zbus::blocking::Connection::session().map_err(|e| e.to_string())?;
+        let options: HashMap<&str, Value> = HashMap::from([
+            ("autostart", Value::from(on)),
+            ("commandline", Value::from(vec!["Vector"])), // i18n-exempt: program name
+        ]);
+        conn.call_method(
+            Some("org.freedesktop.portal.Desktop"), // i18n-exempt: bus name
+            "/org/freedesktop/portal/desktop", // i18n-exempt: object path
+            Some("org.freedesktop.portal.Background"), // i18n-exempt: interface
+            "RequestBackground", // i18n-exempt: method
+            &("", options),
+        )
+        .map_err(|e| e.to_string())?;
+        let path = marker().ok_or_else(no_folder)?;
+        if on {
+            std::fs::create_dir_all(path.parent().ok_or_else(no_folder)?).map_err(|e| e.to_string())?;
+            std::fs::write(path, b"").map_err(|e| e.to_string())
+        } else {
+            let _ = std::fs::remove_file(path);
+            Ok(())
+        }
+    }
+
     pub fn enabled() -> bool {
+        if crate::flatpak::sandboxed() {
+            return marker().is_some_and(|p| p.is_file());
+        }
         // i18n-exempt: desktop entry key
         entry_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| !s.lines().any(|l| l.trim() == "Hidden=true"))
     }
@@ -144,6 +178,9 @@ mod imp {
     }
 
     pub fn set(on: bool) -> Result<(), String> {
+        if crate::flatpak::sandboxed() {
+            return portal(on);
+        }
         let path = entry_path().ok_or_else(no_folder)?;
         if !on {
             return match std::fs::remove_file(&path) {
