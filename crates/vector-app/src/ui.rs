@@ -2376,6 +2376,8 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut app = Self::base(Store::live(), true, window, cx);
+        // Before the first frame, so a light app never opens dark.
+        crate::appearance::Look::stored().wear();
         app.listen_models(cx);
         app.listen_tray_models(cx);
         app.listen_video(cx);
@@ -9203,18 +9205,22 @@ impl Render for VectorApp {
         if kit::easing() {
             window.request_animation_frame();
         }
-        safe_area(el, window)
+        safe_area(el, self.mobile_overlay.is_some(), window)
     }
 }
 
 /// Clear of the status and navigation bars, the cutout and the keyboard, which the phone draws
 /// over the window's edges.
 #[cfg(target_os = "android")]
-fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
+fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::AnyElement {
     let safe = window.insets().effective();
+    // The overlay stays dark, so the bars' icons over it stay light.
+    crate::android::paper(crate::theme::on_paper() && !overlaid);
     div()
         .size_full()
+        .relative()
         .bg(c(APP_BG))
+        .when(overlaid, |d| d.child(overlay_bars()))
         .pt(safe.top)
         .pr(safe.right)
         .pb(safe.bottom)
@@ -9226,7 +9232,7 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
 /// Clear of the notch, the status bar and the home indicator. The page itself shrinks to what
 /// the keyboard leaves (web/www/index.html), so the home indicator's inset goes while it is up.
 #[cfg(target_family = "wasm")]
-fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
+fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::AnyElement {
     let safe = window.insets().safe_area;
     let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
     let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
@@ -9234,7 +9240,9 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
     let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
     div()
         .size_full()
+        .relative()
         .bg(c(APP_BG))
+        .when(overlaid, |d| d.child(overlay_bars()))
         .pt(safe.top)
         .pr(safe.right)
         .pb(if keyboard { px(0.) } else { safe.bottom.max(floor) })
@@ -9244,8 +9252,14 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
 }
 
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-fn safe_area<E: IntoElement>(el: E, _: &Window) -> E {
+fn safe_area<E: IntoElement>(el: E, _: bool, _: &Window) -> E {
     el
+}
+
+/// Under the overlay, the strips the system bars cover take its ground, not the app's.
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+fn overlay_bars() -> gpui::AnyElement {
+    crate::kit::lit(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)))
 }
 
 impl VectorApp {
