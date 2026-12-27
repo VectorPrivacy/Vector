@@ -52,6 +52,7 @@ composer-hold-record = Tenu por registri
 
 composer-dictate = Transskribi
 
+composer-fmt-style = Stilo
 composer-fmt-bold = Grasa
 
 composer-fmt-italic = Kursiva

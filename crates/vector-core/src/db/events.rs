@@ -1364,6 +1364,22 @@ fn banned_npubs_json(community_id: &str) -> Option<String> {
     serde_json::to_string(&npubs).ok()
 }
 
+/// A banned member's votes go with their messages; they stay stored, for an un-ban.
+fn drop_banned_votes(votes: &mut std::collections::HashMap<String, Vec<StoredEvent>>) -> Result<(), String> {
+    if votes.is_empty() {
+        return Ok(());
+    }
+    let conn = super::get_db_connection_guard_static()?;
+    let mut banned = std::collections::HashMap::new();
+    for list in votes.values_mut() {
+        list.retain(|v| {
+            let set = banned.entry(v.chat_id).or_insert_with(|| community_of_chat(&conn, v.chat_id).map(|c| super::community::banned_npubs(&c)).unwrap_or_default());
+            v.npub.as_ref().is_none_or(|n| !set.contains(n))
+        });
+    }
+    Ok(())
+}
+
 /// Every community's bans as `"<community_id> <npub>"` strings, for the all-chats unread count.
 fn all_ban_pairs_json(conn: &rusqlite::Connection) -> String {
     use nostr_sdk::prelude::ToBech32;
@@ -1828,6 +1844,8 @@ pub(super) async fn compose_message_views(message_events: Vec<StoredEvent>) -> R
     for edits in edits_by_msg.values_mut() {
         edits.sort_by_key(|(ts, _, _, _)| *ts);
     }
+
+    drop_banned_votes(&mut votes_by_msg)?;
 
     // Step 3: Attachments from the dedicated table (batched), with a legacy-tag fallback for any
     // file event not represented in the table (an un-backfilled pre-migration row).

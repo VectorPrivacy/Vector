@@ -37,6 +37,10 @@ mod program_host;
 
 #[cfg(target_os = "linux")]
 fn main() {
+    // The app asks whether this binary's libraries load at all.
+    if std::env::args_os().nth(1).is_some_and(|a| a == "--probe") {
+        return;
+    }
     host::run();
 }
 

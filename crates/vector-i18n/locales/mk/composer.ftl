@@ -52,6 +52,7 @@ composer-hold-record = Држи за снимање
 
 composer-dictate = Претвори во текст
 
+composer-fmt-style = Стил
 composer-fmt-bold = Задебелено
 
 composer-fmt-italic = Косо

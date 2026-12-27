@@ -32,6 +32,7 @@ composer-voice-failed = Не удалось отправить голосово�
 composer-slide-cancel = Смахните для отмены
 composer-hold-record = Удерживайте, чтобы записать
 composer-dictate = Превратить в текст
+composer-fmt-style = Стиль
 composer-fmt-bold = Жирный
 composer-fmt-italic = Курсив
 composer-fmt-underline = Подчёркнутый

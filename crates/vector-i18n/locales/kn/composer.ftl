@@ -37,3 +37,5 @@ mention-text = ಪಠ್ಯ
 composer-color-needs-two = ಎರಡು ಬಣ್ಣಗಳು ಬೇಕು, ಉದಾಹರಣೆಗೆ /gradient pink #60a5fa text
 composer-color-needs-one = ಒಂದು ಬಣ್ಣ ಬೇಕು, ಉದಾಹರಣೆಗೆ /{ $word } pink text
 composer-color-needs-text = { $word } ಪರಿಣಾಮಕ್ಕೆ ಸ್ವಲ್ಪ ಪಠ್ಯ ಬೇಕು
+
+composer-fmt-style = ಶೈಲಿ

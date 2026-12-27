@@ -370,7 +370,9 @@ settings-update-download = Baixar atualização
 settings-update-button-checking = Verificando...
 settings-update-downloading = Baixando...
 settings-update-checking = Verificando atualizações...
-settings-update-ready = Atualização pronta! Reinicie para aplicar.
+settings-update-card-ready = A { $version } está pronta
+settings-update-card-hint = Reinicie para aplicar.
+settings-update-card-notes = Novidades
 settings-update-no-newer = Ainda não há versão mais nova. Você receberá a versão oficial assim que ela for lançada.
 settings-update-restart = Reiniciar agora
 # The button that hands an Android update to the app store that installed Vector.

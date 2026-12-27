@@ -322,3 +322,32 @@ async fn a_poll_on_a_post_is_voted_on_and_keeps_its_words() {
     let restored = read(id.clone()).await;
     assert_eq!((restored.content.as_str(), restored.poll.as_deref().unwrap().tally(None).counts), ("Friday, my treat.", vec![0, 1]), "a re-read restores the poll and its votes");
 }
+
+#[tokio::test]
+async fn a_ban_takes_a_members_votes_out_of_every_count_and_an_unban_returns_them() {
+    let (bed, owner, member, community, general) = forum_bed("Polls").await;
+    let poll = crate::polls::Poll::compose(&["Pizza", "Sushi"], false, None).unwrap();
+    let id = try_send_poll_at(&bed.relay, &held(&community), &general, "Lunch?", poll.wire_tags("Lunch?"), next_send_ms()).await.map_err(|u| u.error).unwrap();
+    send_poll_vote(&bed.relay, &held(&community), &general, &id, 0b01).await.unwrap();
+    read_as(&bed, &member, &community).await;
+    ingest(&bed.relay, &held(&community), &general).await;
+    send_poll_vote(&bed.relay, &held(&community), &general, &id, 0b10).await.unwrap();
+
+    read_as(&bed, &owner, &community).await;
+    ingest(&bed.relay, &held(&community), &general).await;
+    let counts = |id: String| async move {
+        let stored = crate::db::events::get_message_by_id(&id).await.unwrap().unwrap().1;
+        let live = crate::state::STATE.lock().await.find_message(&id).unwrap().1;
+        [stored, live].map(|m| m.poll.unwrap().tally(None).counts)
+    };
+    assert_eq!(counts(id.clone()).await, [vec![1, 1], vec![1, 1]]);
+    let who = member.keys.public_key().to_hex();
+    let cid = crate::simd::hex::bytes_to_hex_32(&community.id().0);
+    let version = crate::db::community::get_community_banlist_at(&cid).unwrap_or(0);
+    super::super::store_banlist(&cid, std::slice::from_ref(&who), version + 1).await;
+    assert_eq!(counts(id.clone()).await, [vec![1, 0], vec![1, 0]], "stored and in memory");
+    ingest(&bed.relay, &held(&community), &general).await;
+    assert_eq!(counts(id.clone()).await, [vec![1, 0], vec![1, 0]], "a re-read brings nothing back");
+    super::super::store_banlist(&cid, &[], version + 2).await;
+    assert_eq!(counts(id).await, [vec![1, 1], vec![1, 1]]);
+}

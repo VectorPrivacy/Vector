@@ -462,6 +462,7 @@ pub struct VectorApp {
     update_url: Option<String>,
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
+    release_checks: bool,
     /// The verified bundle, waiting on Restart Now.
     update_bundle: Option<std::path::PathBuf>,
     /// A volume change waits on its throttle.
@@ -1298,6 +1299,10 @@ impl VectorApp {
                 // A field or the message list keeps Escape for itself; Back is for layers.
                 // i18n-exempt: key context names
                 if window.context_stack().iter().any(|k| k.contains("TextInput") || k.contains("Timeline")) {
+                    // The style editor folds into its bar, which needs the field still focused.
+                    if app.update(cx, |app, cx| app.input.update(cx, |i, cx| i.fmt_fold(window, cx))).unwrap_or(false) {
+                        return;
+                    }
                     window.blur(cx);
                 }
                 // The layer a keyboard's Escape would close, then the step a back arrow takes.
@@ -1533,6 +1538,7 @@ impl VectorApp {
             },
             update_url: None,
             update_asset: None,
+            release_checks: false,
             update_bundle: None,
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
@@ -2084,14 +2090,19 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready|installing shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok("ready") => app.set_updates(|u| u.phase = crate::settings::UpdPhase::Ready),
-            Ok(phase @ ("avail" | "downloading")) => app.set_updates(|u| {
-                u.phase = if phase == "avail" { crate::settings::UpdPhase::Available } else { crate::settings::UpdPhase::Downloading(42) };
+            Ok(phase @ ("avail" | "downloading" | "ready" | "installing")) => app.set_updates(|u| {
+                use crate::settings::UpdPhase;
+                u.phase = match phase {
+                    "avail" => UpdPhase::Available,
+                    "downloading" => UpdPhase::Downloading(42),
+                    "ready" => UpdPhase::Ready,
+                    _ => UpdPhase::Installing,
+                };
                 u.found = Some((
-                    "v0.5.2".into(),
+                    "v0.6.0 Preview 21".into(), // i18n-exempt: fixture
                     "- Faster sync\n- Fixed a crash when opening large images".into(), // i18n-exempt: fixture
                 ));
             }),
@@ -2467,23 +2478,6 @@ impl VectorApp {
         })
         .detach();
         app.probe(window, cx);
-        cx.spawn(async move |this, cx| {
-            loop {
-                if this
-                    .update(cx, |this, cx| {
-                        this.check_updates(true, cx);
-                        this.check_languages(cx);
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
-                    .await;
-            }
-        })
-        .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
         // launch, then every 15, or once a new peak stands well over the last line's.
         #[cfg(feature = "alloc-owners")]
@@ -3574,6 +3568,31 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// The quiet update and language checks, now and every four hours. Started only once this
+    /// install has an account: a fresh one must not check before its network is chosen.
+    fn start_release_checks(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.release_checks, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                if this
+                    .update(cx, |this, cx| {
+                        this.check_updates(true, cx);
+                        this.check_languages(cx);
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
+                    .await;
+            }
+        })
+        .detach();
+    }
+
     fn check_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
         if !crate::settings::UPDATES {
             return;
@@ -3674,6 +3693,7 @@ impl VectorApp {
         crate::golinks::forget_all();
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
+        fresh.release_checks = self.release_checks;
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -3754,6 +3774,9 @@ impl VectorApp {
     }
 
     fn show_login(&mut self, unlock: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        if unlock.is_some() {
+            self.start_release_checks(cx);
+        }
         let view = cx.new(|cx| LoginView::new(unlock, window, cx));
         self.attach_login(view.clone(), cx, window);
         if !self.live {
@@ -4070,6 +4093,7 @@ impl VectorApp {
         self.login_at = web_time::Instant::now();
         self.intro = None;
         self.share_arrived(cx);
+        self.start_release_checks(cx);
         if let Some(v) = self.net_initial() {
             self.on_transport_view(v, cx);
         }
@@ -20792,6 +20816,7 @@ impl VectorApp {
                         media.embed_autoplay.remove(&url);
                     }
                     Err(e) => {
+                        log::warn!("[video] {url}: {e}");
                         media.embed_autoplay.remove(&url);
                         media.embed_videos.insert(url, VideoState::Failed(e));
                     }
@@ -24334,6 +24359,15 @@ impl VectorApp {
                 }
             }
             Act::RestartUpdate => self.restart_update(cx),
+            Act::UpdateNotes => {
+                // Without notes of its own, the release's page has them.
+                if self.updates.found.as_ref().is_some_and(|f| !f.1.is_empty()) {
+                    self.set_updates(|u| u.notes_open = !u.notes_open);
+                } else if let Some(url) = self.update_url.clone() {
+                    self.open_web(&url, cx);
+                }
+            }
+            Act::OverRestart(over) => self.set_updates(|u| u.over_restart = over),
             Act::Volume(key, v) => {
                 if let Some(a) = s.audio.as_mut() {
                     if key == "mic" {

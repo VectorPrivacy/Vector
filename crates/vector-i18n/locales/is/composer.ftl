@@ -52,6 +52,7 @@ composer-hold-record = Haltu inni til að taka upp
 
 composer-dictate = Breyta í texta
 
+composer-fmt-style = Stíll
 composer-fmt-bold = Feitletrað
 
 composer-fmt-italic = Skáletrað

@@ -40,3 +40,5 @@ mention-text = Text
 composer-color-needs-two = potrebuje dve farby, napríklad /gradient pink #60a5fa text
 composer-color-needs-one = potrebuje farbu, napríklad /{ $word } pink text
 composer-color-needs-text = potrebuje nejaký text
+
+composer-fmt-style = Štýl

@@ -467,6 +467,7 @@ gpui_web = { path = "vendor/gpui_web" }
 
 [build-dependencies]
 brotli = "8"
+cc = "1"
 # Vector.exe's icon and version info.
 embed-resource = "3"
 jpegxl-src = "0.12"

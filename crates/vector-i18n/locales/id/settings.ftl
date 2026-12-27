@@ -374,7 +374,9 @@ settings-update-download = Unduh pembaruan
 settings-update-button-checking = Memeriksa...
 settings-update-downloading = Mengunduh...
 settings-update-checking = Memeriksa pembaruan...
-settings-update-ready = Pembaruan siap! Mulai ulang untuk menerapkannya.
+settings-update-card-ready = { $version } sudah siap
+settings-update-card-hint = Mulai ulang untuk menerapkannya.
+settings-update-card-notes = Yang baru
 settings-update-no-newer = Belum ada build yang lebih baru. Kamu akan ditawari build resmi begitu dirilis.
 settings-update-restart = Mulai ulang sekarang
 # The button that hands an Android update to the app store that installed Vector. $store is that store's own name, such as Google Play.

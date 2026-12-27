@@ -27,6 +27,7 @@ composer-voice-failed = Ujumbe wa Sauti Haukufaulu
 composer-slide-cancel = Telezesha ili ughairi
 composer-hold-record = Shikilia ili urekodi
 composer-dictate = Geuza kuwa maandishi
+composer-fmt-style = Mtindo
 composer-fmt-bold = Nzito
 composer-fmt-italic = Italiki
 composer-fmt-underline = Pigia mstari

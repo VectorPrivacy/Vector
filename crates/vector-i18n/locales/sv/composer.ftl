@@ -45,6 +45,7 @@ composer-slide-cancel = Dra för att avbryta
 composer-hold-record = Håll in för att spela in
 
 composer-dictate = Gör om till text
+composer-fmt-style = Stil
 composer-fmt-bold = Fetstil
 composer-fmt-italic = Kursiv
 composer-fmt-underline = Understruken

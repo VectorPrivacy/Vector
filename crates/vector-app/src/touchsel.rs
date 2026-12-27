@@ -12,6 +12,10 @@ pub(crate) fn touch() -> bool {
     if FORCE.get() {
         return true;
     }
+    #[cfg(feature = "devctl")]
+    if std::env::var_os("VECTOR_TOUCH").is_some() {
+        return true;
+    }
     cfg!(target_os = "android")
 }
 
@@ -50,6 +54,23 @@ pub enum Grip {
 }
 
 pub type Act = Rc<dyn Fn(&mut Window, &mut App)>;
+
+/// The bar's buttons, and the one that opens the style editor out of it.
+pub struct Actions {
+    pub plain: Vec<(SharedString, Act)>,
+    pub style: Option<(SharedString, Act)>,
+}
+
+/// Where a bar sits, shown or not, and its labels' side padding.
+#[derive(Clone, Copy)]
+pub struct Spot {
+    pub at: Bounds<Pixels>,
+    pub pad: f32,
+}
+
+/// Label paddings, widest first: a language with long words gets a tighter bar.
+const PADS: [f32; 4] = [14., 11., 8., 5.];
+
 /// A handle's finger: which one, its phase, and the point of the text it now points at.
 pub type Drag = Rc<dyn Fn(Grip, TouchPhase, Point<Pixels>, &mut Window, &mut App)>;
 
@@ -57,6 +78,12 @@ thread_local! {
     /// The finger's offset from the text its handle points at, while one is held.
     static HELD: Cell<Option<(&'static str, Point<Pixels>)>> = const { Cell::new(None) };
     static BARS: RefCell<Vec<(&'static str, Bounds<Pixels>)>> = const { RefCell::new(Vec::new()) };
+    static SPOTS: RefCell<Vec<(&'static str, Spot)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Where the overlay `key` last placed its bar, drawn or held back.
+pub fn spot(key: &str) -> Option<Spot> {
+    SPOTS.with_borrow(|b| b.iter().find(|(k, _)| *k == key).map(|(_, s)| *s))
 }
 
 /// Whether `at` is on the bar the overlay `key` last drew.
@@ -84,11 +111,13 @@ fn finger(key: &'static str, grip: Grip, drag: Drag, tip: Point<Pixels>) -> impl
 }
 
 /// The handles (when `drag` moves them) and the bar of `actions` for the selection `ends` finds.
+/// Without `shown` the bar is placed but not drawn: something stands in for it.
 /// `key` tells one overlay's fingers from another's, so it is one per place text is selected.
 pub fn overlay(
     key: &'static str,
     ends: impl Fn(Bounds<Pixels>, &mut Window, &mut App) -> Option<Ends> + 'static,
-    actions: Vec<(SharedString, Act)>,
+    actions: Actions,
+    shown: bool,
     drag: Option<Drag>,
 ) -> impl IntoElement {
     canvas(
@@ -124,13 +153,32 @@ pub fn overlay(
                 }
             }
             if let Some(e) = found.filter(|e| HELD.get().is_none_or(|h| h.0 != key) && e.area.intersects(&e.within)) {
-                let mut bar = bar(&actions).into_any_element();
-                let need = bar.layout_as_root(size(AvailableSpace::MaxContent, AvailableSpace::MaxContent), window, cx);
+                let mut fit = |pad: f32| {
+                    let mut bar = bar(&actions, pad).into_any_element();
+                    let need = bar.layout_as_root(size(AvailableSpace::MaxContent, AvailableSpace::MaxContent), window, cx);
+                    (bar, need, pad)
+                };
+                let room = e.space.size.width - px(GAP * 2.);
+                let mut fitted = fit(PADS[0]);
+                for pad in &PADS[1..] {
+                    if fitted.1.width <= room {
+                        break;
+                    }
+                    fitted = fit(*pad);
+                }
+                let (mut bar, need, pad) = fitted;
                 let under = if drag.is_some() { px(KNOB * 2. + GAP) } else { px(GAP) };
                 let at = place(e.area, need, e.space, under);
-                bar.prepaint_at(at, window, cx);
-                BARS.with_borrow_mut(|b| b.push((key, Bounds::new(at, need))));
-                drawn.push(bar);
+                let at = Bounds::new(at, need);
+                SPOTS.with_borrow_mut(|b| {
+                    b.retain(|(k, _)| *k != key);
+                    b.push((key, Spot { at, pad }));
+                });
+                if shown {
+                    bar.prepaint_at(at.origin, window, cx);
+                    BARS.with_borrow_mut(|b| b.push((key, at)));
+                    drawn.push(bar);
+                }
             }
             (knobs, drawn)
         },
@@ -173,38 +221,56 @@ fn place(area: Bounds<Pixels>, need: gpui::Size<Pixels>, space: Bounds<Pixels>, 
     point(x, y)
 }
 
-fn bar(actions: &[(SharedString, Act)]) -> impl IntoElement {
+fn bar(actions: &Actions, pad: f32) -> impl IntoElement {
     div()
         .id("selection-bar")
-        .flex()
-        .items_center()
-        .px(px(4.))
-        .h(px(44.))
-        .rounded(px(12.))
-        .bg(crate::theme::c(0x1e1e1e))
+        .rounded(px(RADIUS))
+        .bg(crate::theme::c(BG))
         .border_1()
-        .border_color(crate::theme::c(0x393b3c))
+        .border_color(crate::theme::c(EDGE))
         .shadow_lg()
         .occlude()
         .role(gpui::Role::Toolbar)
         .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .children(actions.iter().enumerate().map(|(i, (label, act))| {
-            let act = act.clone();
-            div()
-                .id(("selection-act", i))
-                .px(px(14.))
-                .h(px(36.))
-                .flex()
-                .items_center()
-                .rounded(px(8.))
-                .text_size(px(14.))
-                .whitespace_nowrap()
-                .text_color(crate::theme::c(0xffffff))
-                .role(gpui::Role::Button)
-                .aria_label(label.clone())
-                .active(|d| d.bg(crate::theme::c(0x393b3c)))
-                .on_click(move |_, window, cx| act(window, cx))
-                .child(label.clone())
+        .child(face(actions, pad))
+}
+
+pub const RADIUS: f32 = 12.;
+pub const BG: u32 = 0x1e1e1e;
+pub const EDGE: u32 = 0x393b3c;
+
+/// The bar's buttons without its box.
+pub fn face(actions: &Actions, pad: f32) -> impl IntoElement + use<> {
+    let button = |i: usize, (label, act): &(SharedString, Act)| {
+        let act = act.clone();
+        div()
+            .id(("selection-act", i))
+            .px(px(pad))
+            .h(px(36.))
+            .flex()
+            .items_center()
+            .rounded(px(8.))
+            .text_size(px(14.))
+            .whitespace_nowrap()
+            .text_color(crate::theme::c(0xffffff))
+            .role(gpui::Role::Button)
+            .aria_label(label.clone())
+            .active(|d| d.bg(crate::theme::c(0x393b3c)))
+            .on_click(move |_, window, cx| act(window, cx))
+            .child(label.clone())
+    };
+    div()
+        .flex()
+        .items_center()
+        .px(px(4.))
+        .h(px(42.))
+        .children(actions.plain.iter().enumerate().map(|(i, a)| button(i, a)))
+        .children(actions.style.as_ref().map(|a| {
+            button(actions.plain.len(), a)
+                .ml(px(4.))
+                .font_weight(gpui::FontWeight::SEMIBOLD)
+                .text_color(crate::theme::c(crate::theme::ACCENT))
+                .bg(crate::theme::ta(crate::theme::ACCENT, 0.14))
         }))
 }
 
@@ -238,11 +304,11 @@ mod field_tests {
     use crate::composer::TextInput;
     use gpui::{Context, Entity, Focusable as _, PlatformInput, Render, TestAppContext, TouchEvent, TouchId, VisualTestContext};
 
-    struct Root(Entity<TextInput>);
+    struct Root(Entity<TextInput>, Pixels);
 
     impl Render for Root {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().size_full().pt(px(300.)).px(px(40.)).text_size(px(16.)).child(self.0.clone())
+            div().size_full().pt(self.1).px(px(40.)).text_size(px(16.)).child(self.0.clone())
         }
     }
 
@@ -264,7 +330,7 @@ mod field_tests {
     fn open(cx: &mut TestAppContext) -> (Entity<TextInput>, &mut VisualTestContext) {
         FORCE.set(true);
         cx.update(crate::composer::bind_keys);
-        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx))));
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx)), px(300.)));
         cx.simulate_resize(size(px(400.), px(700.)));
         let input = root.read_with(cx, |r, _| r.0.clone());
         input.update(cx, |i, cx| i.set_text("hello brave new world", cx));
@@ -394,6 +460,130 @@ mod field_tests {
         send(cx, TouchPhase::Ended, point(far.x + px(40.), knob.y));
         // Past the other handle it carries on as the end.
         assert_eq!(picked(&input, cx), " new world");
+    }
+
+    /// A field with colours, `brave` picked by finger.
+    fn styled(cx: &mut TestAppContext, wide: f32, tall: f32) -> (Entity<TextInput>, &mut VisualTestContext) {
+        FORCE.set(true);
+        cx.update(crate::composer::bind_keys);
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx).decorated().format_bar()), px(300.)));
+        cx.simulate_resize(size(px(wide), px(tall)));
+        let input = root.read_with(cx, |r, _| r.0.clone());
+        input.update(cx, |i, cx| {
+            i.set_colors(Some(true));
+            i.set_text("hello brave new world", cx)
+        });
+        cx.run_until_parked();
+        let on_brave = input.read_with(cx, |i, _| i.point_for_test(8));
+        tap(cx, on_brave);
+        tap(cx, on_brave);
+        assert_eq!(picked(&input, cx), "brave");
+        (input, cx)
+    }
+
+    /// Lets the morph run out.
+    fn settle(input: &Entity<TextInput>, cx: &mut VisualTestContext) {
+        for _ in 0..10 {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            input.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+    }
+
+    fn unfold(input: &Entity<TextInput>, cx: &mut VisualTestContext) -> Bounds<Pixels> {
+        let bar = spot("field-sel").expect("no bar").at;
+        tap(cx, point(bar.right() - px(20.), bar.center().y));
+        settle(input, cx);
+        input.read_with(cx, |i, _| i.fmt_stands_for_test()).expect("Style opened nothing")
+    }
+
+    fn text(input: &Entity<TextInput>, cx: &mut VisualTestContext) -> String {
+        input.read_with(cx, |i, _| i.text().to_string())
+    }
+
+    #[gpui::test]
+    fn style_opens_the_editor_and_a_finger_colours_with_it(cx: &mut TestAppContext) {
+        let (input, cx) = styled(cx, 360., 700.);
+        let card = unfold(&input, cx);
+        assert!(card.left() >= px(0.) && card.right() <= px(360.) && card.top() >= px(0.), "{card:?}");
+        assert!(!BARS.with_borrow(|b| b.iter().any(|(k, _)| *k == "field-sel")), "both bars at once");
+
+        // The first swatch paints; the selection, its words and the keyboard stay.
+        tap(cx, card.origin + point(px(28.), px(28.)));
+        let painted = text(&input, cx);
+        assert!(painted.starts_with("hello <color") && painted.ends_with("</color> new world"), "{painted}");
+        assert_eq!(input.read_with(cx, |i, _| i.words_for_test()), "brave");
+        cx.update(|window, cx| assert!(input.read(cx).focus_handle(cx).is_focused(window)));
+
+        // Bold goes around the colour, and off again.
+        let bold = point(card.left() + px(26.), card.bottom() - px(22.));
+        tap(cx, bold);
+        assert_eq!(text(&input, cx), painted.replace("<color", "**<color").replace("</color>", "</color>**"));
+        tap(cx, bold);
+        assert_eq!(text(&input, cx), painted);
+
+        // Back folds the editor first, then drops the selection.
+        let back = |cx: &mut VisualTestContext| cx.update(|w, cx| input.update(cx, |i, cx| i.collapse_selection(w, cx)));
+        assert!(back(cx));
+        settle(&input, cx);
+        assert_eq!(input.read_with(cx, |i, _| i.words_for_test()), "brave");
+        assert!(BARS.with_borrow(|b| b.iter().any(|(k, _)| *k == "field-sel")), "the bar never came back");
+        assert!(back(cx));
+        assert_eq!(picked(&input, cx), "");
+        assert!(!back(cx));
+    }
+
+    #[gpui::test]
+    fn the_editor_fits_a_small_phone_over_its_keyboard(cx: &mut TestAppContext) {
+        for (wide, tall) in [(320., 480.), (360., 440.), (412., 900.)] {
+            let (input, cx) = styled(cx, wide, tall);
+            let card = unfold(&input, cx);
+            let (top, _) = input.read_with(cx, |i, _| i.start_for_test());
+            assert!(card.left() >= px(0.) && card.right() <= px(wide) && card.top() >= px(0.) && card.bottom() <= top.y, "{wide}x{tall}: {card:?}");
+        }
+    }
+
+    #[gpui::test]
+    fn the_editor_follows_the_field_when_the_keyboard_goes(cx: &mut TestAppContext) {
+        let (input, cx) = styled(cx, 360., 900.);
+        let before = unfold(&input, cx);
+        cx.update(|window, cx| {
+            let root = window.root::<Root>().flatten().expect("no root");
+            root.update(cx, |r, cx| {
+                r.1 = px(600.);
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(input.read_with(cx, |i, _| i.fmt_strayed_for_test()), "nothing asks for the card to be placed again");
+        settle(&input, cx);
+        let after = input.read_with(cx, |i, _| i.fmt_stands_for_test()).expect("the card went");
+        assert_eq!(after.bottom() - before.bottom(), px(300.));
+        assert!(!input.read_with(cx, |i, _| i.fmt_strayed_for_test()));
+    }
+
+    #[gpui::test]
+    fn the_keyboard_never_sees_a_colours_tags(cx: &mut TestAppContext) {
+        use gpui::EntityInputHandler as _;
+        let (input, cx) = styled(cx, 360., 700.);
+        input.update(cx, |i, cx| i.set_text("say <color #ff0000>red</color> now", cx));
+        cx.run_until_parked();
+        let red = crate::theme::c(0xff0000);
+        assert_eq!(input.read_with(cx, |i, _| i.drawn_for_test()), [(4, gpui::white()), (3, red), (4, gpui::white())]);
+        cx.update(|window, cx| {
+            input.update(cx, |i, cx| {
+                let mut got = None;
+                assert_eq!(i.text_for_range(0..usize::MAX, &mut got, window, cx).as_deref(), Some("say red now"));
+                // A suggestion swaps the coloured word and keeps its colour.
+                i.replace_text_in_range(Some(4..7), "crimson", window, cx);
+                assert_eq!(i.text(), "say <color #ff0000>crimson</color> now");
+                i.replace_text_in_range(Some(0..3), "said", window, cx);
+                assert_eq!(i.text(), "said <color #ff0000>crimson</color> now");
+                // Emptied, the colour goes with its last letter.
+                i.replace_text_in_range(Some(5..12), "", window, cx);
+                assert_eq!(i.text(), "said  now");
+            })
+        });
     }
 }
 

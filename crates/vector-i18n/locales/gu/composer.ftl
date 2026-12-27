@@ -25,6 +25,7 @@ composer-voice-failed = વૉઇસ મેસેજ મોકલી ન શક�
 composer-slide-cancel = રદ કરવા સરકાવો
 composer-hold-record = રેકોર્ડ કરવા દબાવી રાખો
 composer-dictate = લખાણમાં ફેરવો
+composer-fmt-style = શૈલી
 composer-fmt-bold = બોલ્ડ
 composer-fmt-italic = ઇટાલિક
 composer-fmt-underline = અન્ડરલાઇન

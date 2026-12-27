@@ -52,6 +52,7 @@ composer-hold-record = Daliwch i recordio
 
 composer-dictate = Troi’n destun
 
+composer-fmt-style = Arddull
 composer-fmt-bold = Trwm
 
 composer-fmt-italic = Italig

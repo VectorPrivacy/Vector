@@ -73,3 +73,5 @@ composer-color-needs-two = potřebuje dvě barvy, např. /gradient pink #60a5fa 
 composer-color-needs-one = potřebuje barvu, např. /{ $word } pink text
 
 composer-color-needs-text = potřebuje nějaký text k obarvení
+
+composer-fmt-style = Styl
