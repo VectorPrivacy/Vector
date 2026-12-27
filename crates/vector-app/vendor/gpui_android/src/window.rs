@@ -695,6 +695,12 @@ impl WindowState {
     }
 
     fn press(&self, keystroke: gpui::Keystroke, is_held: bool) {
+        // A key ends the word the on-screen keyboard is composing, or its text would replace it.
+        self.input_handler.with(|handler| {
+            if handler.marked_text_range().is_some() {
+                handler.unmark_text();
+            }
+        });
         let typed = keystroke
             .modifiers
             .is_subset_of(&Modifiers::shift())

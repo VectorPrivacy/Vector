@@ -9599,8 +9599,6 @@ dependencies = [
 [[package]]
 name = "pulseaudio"
 version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ba79a4c6904c987cc31fa50e9b750539404511c2dbd9ce95e5e58444177a21e"
 dependencies = [
  "bitflags 2.13.2",
  "byteorder",
@@ -13843,7 +13841,7 @@ version = "0.1.0"
 
 [[package]]
 name = "vector-app"
-version = "0.6.0-19"
+version = "0.6.0-20"
 dependencies = [
  "anyhow",
  "arboard",
@@ -14252,6 +14250,7 @@ name = "vector-translate"
 version = "0.1.0"
 dependencies = [
  "fxtranslate",
+ "libc",
  "memmap2",
  "sha2 0.10.9",
  "unicode-general-category",

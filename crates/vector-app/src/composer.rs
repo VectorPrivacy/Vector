@@ -173,6 +173,8 @@ struct Spelling {
     waiting: bool,
     /// The word being typed at this caret was left unmarked, until the caret leaves it.
     held: Option<usize>,
+    /// A translation put in the box: its words aren't in the dictionary's language.
+    foreign: Option<SharedString>,
     /// The misspelled word the edit menu opened on, and its guesses.
     menu: Option<(Range<usize>, Vec<String>)>,
     /// Corrects a misspelled word as a space or punctuation ends it (the Autocorrect setting).
@@ -181,6 +183,44 @@ struct Spelling {
     corrected: Option<(SharedString, String)>,
     /// Words whose correction was undone, left alone from then on, as macOS does.
     kept: std::collections::HashSet<String>,
+}
+
+/// How far back autocorrect reads to judge a draft's language.
+const CONTEXT_BYTES: usize = 160;
+
+/// Whether to let the checker put `fix` where `typed` was. It corrects any language's words to
+/// its own, so anything short of clear evidence leaves the text as typed. `unknown` is the
+/// misspelled words in `before`, the draft up to the word.
+fn trust_correction(typed: &str, fix: &str, before: &str, unknown: &[Range<usize>]) -> bool {
+    // Accents and the like are typed on purpose: a fix that drops one is another language's word.
+    let mut left: Vec<char> = fix.to_lowercase().chars().collect();
+    for c in typed.to_lowercase().chars().filter(|c| c.is_alphabetic() && !c.is_ascii()) {
+        match left.iter().position(|&f| f == c) {
+            Some(i) => drop(left.swap_remove(i)),
+            None => return false,
+        }
+    }
+    let (mut words, mut known) = (0, 0);
+    for w in before.split_whitespace() {
+        // Mentions, links, tags and emoji names say nothing about the language.
+        if w.starts_with(['@', '#', ':']) || w.contains("://") || !w.chars().any(char::is_alphabetic) {
+            continue;
+        }
+        let at = w.as_ptr() as usize - before.as_ptr() as usize;
+        words += 1;
+        known += usize::from(!unknown.iter().any(|r| r.start < at + w.len() && at < r.end));
+    }
+    if words > 0 {
+        return known * 2 > words;
+    }
+    // Nothing to go by: only the slips no other language explains, swapped letters (teh) and a
+    // missing capital or apostrophe (im).
+    let letters = |s: &str| {
+        let mut v: Vec<char> = s.to_lowercase().chars().filter(|&c| c != '\'' && c != '’').collect();
+        v.sort_unstable();
+        v
+    };
+    letters(typed) == letters(fix)
 }
 
 /// Whether `c` belongs to a word autocorrect looks at.
@@ -304,6 +344,12 @@ fn bare_links(text: &str) -> Vec<Range<usize>> {
         .filter(|&(a, _)| !text[..a].ends_with("](") && !code.iter().any(|r| r.start <= a && a < r.end))
         .map(|(a, b)| a..b)
         .collect()
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        !text[..at].ends_with(char::is_alphanumeric) && !text[at + word.len()..].starts_with(char::is_alphanumeric)
+    })
 }
 
 /// Drops the words inside a link or an address, which no dictionary has.
@@ -2279,7 +2325,8 @@ impl Element for TextElement {
                 let view = input.scroll.bounds();
                 line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
             }
-            window.reveal_within(line, usize::from(input.multiline.is_some()));
+            // The box around the line comes along, not only its text.
+            window.reveal_within(line.dilate(px(8.)), usize::from(input.multiline.is_some()));
         }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);
@@ -2888,7 +2935,14 @@ impl TextInput {
         if code || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
             return;
         }
-        let Some(fix) = crate::spell::backend().correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        let checker = crate::spell::backend();
+        let Some(fix) = checker.correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        // The words before it say whether this is the checker's language at all.
+        let from = self.content.floor_char_boundary(word.start.saturating_sub(CONTEXT_BYTES));
+        let before = &self.content[from..word.start];
+        if !trust_correction(&original, &fix, before, &checker.misspelled(before)) {
+            return;
+        }
         self.undo.push((self.content.clone(), self.selected_range.clone()));
         self.redo.clear();
         self.typed = None;
@@ -2920,6 +2974,12 @@ impl TextInput {
         words.retain(|r| !subs.iter().any(|s| s.content.start < r.end && r.start < s.content.end));
         words.retain(|r| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
         outside_links(&self.content, &mut words);
+        if self.content.is_empty() {
+            sp.foreign = None;
+        }
+        if let Some(foreign) = &sp.foreign {
+            words.retain(|r| !has_word(foreign, &self.content[r.clone()]));
+        }
         if typing && let Some(i) = words.iter().position(|r| r.end == caret) {
             words.remove(i);
             sp.held = Some(caret);
@@ -3278,6 +3338,14 @@ impl TextInput {
         cx.notify();
     }
 
+    /// [`Self::set_text`] for a translation, whose own words go unmarked.
+    pub fn set_translation(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        if let Some(sp) = self.spell.as_mut() {
+            sp.foreign = Some(self.content.clone());
+        }
+    }
+
     fn cancel(&mut self, _: &Cancel, _: &mut Window, cx: &mut Context<Self>) {
         if self.nav || self.chip {
             return cx.emit(Nav::Close);
@@ -3404,12 +3472,12 @@ impl TextInput {
         self.multiline.is_some() && !self.enter_submits && self.decorated.is_none()
     }
 
-    /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
+    /// A tapped Send, which Send on Enter doesn't govern. Keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
             window.notify_text_input_changed(&self.focus_handle);
         }
-        self.send(&Send, window, cx);
+        self.send_now(&SendNow, window, cx);
     }
 
     fn send(&mut self, _: &Send, window: &mut Window, cx: &mut Context<Self>) {
@@ -3676,6 +3744,27 @@ mod spell_tests {
         assert_eq!(at("\u{3000}teh").as_deref(), Some("teh"));
         assert_eq!(at("a\u{a0}teh").as_deref(), Some("teh"));
         assert_eq!(at("x\u{2028}(teh").as_deref(), Some("teh"));
+    }
+
+    #[test]
+    fn autocorrect_leaves_another_language_alone() {
+        use super::trust_correction as trust;
+        // Accented words are never turned into plain ones.
+        for (typed, fix) in [("tôi", "toilet"), ("yêu", "you"), ("mãi", "mail")] {
+            assert!(!trust(typed, fix, "", &[]), "{typed}");
+            assert!(!trust(typed, fix, "I said ", &[]), "{typed}");
+        }
+        // With nothing before, only the unmistakable slips.
+        assert!(trust("teh", "the", "", &[]));
+        assert!(trust("im", "I'm", "", &[]));
+        assert!(!trust("toi", "to", "", &[]));
+        assert!(!trust("saya", "say", "", &[]));
+        // Words the checker knows vouch for any fix; words it doesn't, for none.
+        assert!(trust("wrold", "world", "hello big ", &[]));
+        assert!(trust("helo", "hello", "@ann https://x.y I said ", &[0..4, 5..16]));
+        assert!(!trust("yeu", "you", "toi ", &[0..3]));
+        assert!(!trust("makan", "making", "saya mau ", &[0..4, 5..8]));
+        assert!(!trust("teh", "the", "xin chao ", &[0..3, 4..8]));
     }
 
     #[test]
@@ -3991,6 +4080,20 @@ mod enter_tests {
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
         assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn the_send_button_sends_with_send_on_enter_off(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        crate::backend::device::set("send_on_enter", "false");
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("a enter b");
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "a\nb");
+        cx.update(|window, cx| input.update(cx, |i, cx| i.submit(window, cx)));
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "");
+        crate::backend::device::set("send_on_enter", "true");
     }
 
     #[gpui::test]

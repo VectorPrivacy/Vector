@@ -8165,7 +8165,7 @@ impl Window {
             self.invalidator.wake_platform();
         }
         if let Some(due) = next.filter(|_| held.is_none()) {
-            crate::elements::wake_animations_in(self, cx, due);
+            crate::elements::wake_animations_after(self, cx, now, due);
         }
     }
 

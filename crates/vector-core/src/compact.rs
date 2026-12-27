@@ -2041,8 +2041,15 @@ impl CompactMessage {
         self.flags.replied_to_has_attachment()
     }
 
-    /// Add a reaction to this message
-    /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
+    /// Put back the poll, and the text without its note, on a post held without them.
+    pub fn restore_poll(&mut self, content: &str, poll: crate::polls::Poll, interner: &mut NpubInterner) {
+        let extras = self.extras.get_or_insert_with(Default::default);
+        if extras.special.is_none() {
+            extras.special = Some(Box::new(Special::Poll(CompactPoll::from_poll(poll, interner))));
+            self.content = content.into();
+        }
+    }
+
     /// Fold a vote into this message's poll; false when it is no poll or the vote changes nothing.
     pub fn add_poll_vote(&mut self, vote: crate::polls::PollVote, interner: &mut NpubInterner) -> bool {
         let Some(Special::Poll(poll)) = self.extras.as_mut().and_then(|x| x.special.as_deref_mut()) else { return false };
@@ -2054,6 +2061,8 @@ impl CompactMessage {
         true
     }
 
+    /// Add a reaction to this message
+    /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
     pub fn add_reaction(&mut self, reaction: Reaction, interner: &mut NpubInterner) -> bool {
         let reaction_id = hex_to_bytes_32(&reaction.id);
         if self.reactions.iter().any(|r| r.id == reaction_id) {

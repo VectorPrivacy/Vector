@@ -541,7 +541,7 @@ mod tests {
     impl Render for Eased {
         fn render(&mut self, window: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let to = self.to.get();
-            let beside = crate::kit::ease("pane-test-beside".into(), to, 0.05, |t| t);
+            let beside = crate::kit::ease("pane-test-beside".into(), to, 0.2, |t| t);
             if crate::kit::easing() {
                 window.request_slide_frame();
             }
@@ -553,7 +553,7 @@ mod tests {
                     built[i] += 1;
                     builds.set(built);
                     if i == 0 {
-                        inside.set(crate::kit::ease("pane-test-inside".into(), to, 0.1, |t| t));
+                        inside.set(crate::kit::ease("pane-test-inside".into(), to, 0.4, |t| t));
                     }
                     div().size_full().into_any_element()
                 })

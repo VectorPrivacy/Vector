@@ -868,7 +868,11 @@ impl CosmicTextSystemState {
 
             let shaped_glyph = ShapedGlyph {
                 id: GlyphId(glyph.glyph_id as u32),
-                position: point(glyph.x.into(), glyph.y.into()),
+                // Combining marks are placed by the shaper's offsets, given in ems with y up.
+                position: point(
+                    (glyph.x + glyph.x_offset * glyph.font_size).into(),
+                    (glyph.y - glyph.y_offset * glyph.font_size).into(),
+                ),
                 index: glyph.start,
                 is_emoji,
             };

@@ -63,17 +63,30 @@ pub struct Popup {
     pub active: usize,
 }
 
-/// The `sigil` the caret is typing after: at the start or after whitespace, no space since.
+/// A letter or digit that a tag can't touch. CJK puts no space between words, so it isn't one.
+fn glues(c: char) -> bool {
+    c.is_alphanumeric() && !is_cjk(c)
+}
+
+/// Whether a tag may start right after `before`: not inside a word, an address or a path.
+/// Underscores are looked past, as they also mark italics.
+pub fn opens(before: &str) -> bool {
+    !before.ends_with(['@', '/']) && !before.trim_end_matches('_').chars().next_back().is_some_and(glues)
+}
+
+/// Whether a tag may end right before `after`: punctuation such as `'s` or `)` closes it.
+pub fn closes(after: &str) -> bool {
+    !after.starts_with('@') && !after.trim_start_matches('_').chars().next().is_some_and(glues)
+}
+
+/// The `sigil` the caret is typing after, where a tag may open, no space since.
 pub fn trigger(text: &str, caret: usize, sigil: char) -> Option<(usize, &str)> {
     let before = text.get(..caret)?;
     // CJK keyboards type the full-width sigil, and CJK text puts no space before it.
     let wide = char::from_u32(sigil as u32 + 0xFEE0).filter(|_| sigil.is_ascii_graphic());
     for (i, ch) in before.char_indices().rev() {
         if ch == sigil || Some(ch) == wide {
-            return before[..i]
-                .chars()
-                .next_back()
-                .is_none_or(|c| c.is_whitespace() || is_cjk(c))
+            return opens(&before[..i])
                 .then(|| (i, &before[i + ch.len_utf8()..]));
         }
         if ch.is_whitespace() {
@@ -290,27 +303,22 @@ pub fn resolve(text: &str, tracked: &[(String, String)]) -> String {
     sorted.sort_by_key(|(name, _)| std::cmp::Reverse(name.len()));
     let mut out = text.to_string();
     for (name, npub) in sorted {
+        let code = vector_core::types::code_spans(&out);
         let needle = format!("@{name}");
         let mut res = String::with_capacity(out.len());
         let mut rest = out.as_str();
-        let mut prev: Option<char> = None;
         while let Some(at) = rest.find(&needle) {
-            let before = if at == 0 {
-                prev
-            } else {
-                rest[..at].chars().next_back()
-            };
-            let after = rest[at + needle.len()..].chars().next();
-            let opens = before.is_none_or(|c| c.is_whitespace() || c == '>');
-            let closes = after.is_none_or(|c| c.is_whitespace() || ".,!?;:<".contains(c));
+            let from = out.len() - rest.len() + at;
+            let tag = !code.iter().any(|r| r.contains(&from))
+                && opens(&out[..from])
+                && closes(&out[from + needle.len()..]);
             res.push_str(&rest[..at]);
-            if opens && closes {
+            if tag {
                 res.push('@');
                 res.push_str(npub);
             } else {
                 res.push_str(&needle);
             }
-            prev = needle.chars().next_back();
             rest = &rest[at + needle.len()..];
         }
         res.push_str(rest);
@@ -430,6 +438,9 @@ mod tests {
         assert_eq!(trigger("@al", 3, '@'), Some((0, "al")));
         assert_eq!(trigger("hi @al", 6, '@'), Some((3, "al")));
         assert_eq!(trigger("me@al", 5, '@'), None);
+        assert_eq!(trigger("(@al", 4, '@'), Some((1, "al")));
+        assert_eq!(trigger("\"#gen", 5, '#'), Some((1, "gen")));
+        assert_eq!(trigger("x.com/#top", 10, '#'), None);
         assert_eq!(trigger("hi @al x", 8, '@'), None);
         assert_eq!(trigger("こんにちは@太郎", 22, '@'), Some((15, "太郎")));
         assert_eq!(trigger("你好＠小明", 15, '@'), Some((6, "小明")));
@@ -448,5 +459,23 @@ mod tests {
             "hey @npub1alice and @npub1al, @Alfred"
         );
         assert_eq!(resolve("x@Al", &t), "x@Al");
+    }
+
+    #[test]
+    fn punctuation_around_a_name_keeps_the_mention() {
+        let t = vec![("Al".to_string(), "npub1al".to_string())];
+        for (sent, wire) in [
+            ("@Al's", "@npub1al's"),
+            ("@Al\u{2019}s", "@npub1al\u{2019}s"),
+            ("(@Al) \"@Al\" [@Al]", "(@npub1al) \"@npub1al\" [@npub1al]"),
+            ("@Al-made, @Al/@Al…", "@npub1al-made, @npub1al/@Al…"),
+            ("**@Al** _@Al_ ~~@Al~~ ||@Al||", "**@npub1al** _@npub1al_ ~~@npub1al~~ ||@npub1al||"),
+            ("@Alさん", "@npub1alさん"),
+        ] {
+            assert_eq!(resolve(sent, &t), wire);
+        }
+        for kept in ["@Alf", "@Al2", "@Al_x", "x_@Al", "@@Al", "x.com/@Al", "@Al@host", "`@Al`", "```\n@Al\n```"] {
+            assert_eq!(resolve(kept, &t), kept);
+        }
     }
 }

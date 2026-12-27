@@ -401,7 +401,7 @@ async fn commented_post(channel_hex: &str, post_id: &str, forum: bool) -> Result
         return Err(gone.into());
     }
     let author = post.npub.as_deref().and_then(|n| PublicKey::parse(n).ok()).ok_or(gone)?;
-    let kind = if post.poll.is_some() { super::kind::POLL } else { super::kind::MESSAGE };
+    let kind = if post.poll.is_some() && post.title.is_none() { super::kind::POLL } else { super::kind::MESSAGE };
     Ok((author.to_hex(), kind, post.expiration))
 }
 
@@ -475,6 +475,9 @@ pub async fn set_post_state<T: Transport + ?Sized>(
     }
     let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
     let (post_author, _, expiry) = commented_post(&channel_hex, post_id, true).await?;
+    if change.title.is_some() && held_message(post_id).await.is_some_and(|(_, m)| m.poll.is_some()) {
+        return Err("A poll's title can't be changed.".into());
+    }
     let ch = community.channel(channel_id).ok_or("no such channel in this community")?;
     let manages = manages_threads_here(community, ch, &author_pk);
     if change.locked.is_some() && !manages {

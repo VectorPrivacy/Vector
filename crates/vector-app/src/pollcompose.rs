@@ -21,11 +21,33 @@ pub const MAX_QUESTION: usize = 300;
 pub struct PollCompose {
     pub channel: String,
     pub question: Entity<TextInput>,
+    /// For a new Forum post, whose title is the question.
+    pub for_post: bool,
     pub answers: Vec<Entity<TextInput>>,
     pub multi: bool,
     pub days: u32,
     pub busy: bool,
     pub error: Option<String>,
+}
+
+/// A poll put on a new post, not posted yet.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Draft {
+    pub labels: Vec<String>,
+    pub multi: bool,
+    pub days: u32,
+}
+
+impl Draft {
+    /// The poll to send, its time running from now.
+    pub fn poll(&self) -> Option<vector_core::polls::Poll> {
+        vector_core::polls::Poll::compose(&self.labels, self.multi, ends_at(self.days))
+    }
+}
+
+/// When a poll open for `days` closes, in unix seconds; 0 never does.
+pub fn ends_at(days: u32) -> Option<u64> {
+    (days > 0).then(|| vector_core::clock::now_secs() + days as u64 * 86_400)
 }
 
 pub enum Act {
@@ -45,7 +67,7 @@ impl PollCompose {
     }
 
     pub fn valid(&self, cx: &App) -> bool {
-        !self.question.read(cx).text().trim().is_empty() && self.labels(cx).iter().filter(|l| !l.is_empty()).count() >= 2
+        (self.for_post || !self.question.read(cx).text().trim().is_empty()) && self.labels(cx).iter().filter(|l| !l.is_empty()).count() >= 2
     }
 }
 
@@ -74,6 +96,7 @@ fn label(text: &str) -> impl IntoElement {
 
 fn field(input: &Entity<TextInput>) -> gpui::Div {
     div()
+        .flex_shrink_0()
         .h(px(41.))
         .rounded(px(10.))
         .border_1()
@@ -210,8 +233,8 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                         .child("✕")
                 }),
         )
-        .child(label(&t::poll_question()))
-        .child(field(&m.question).mb(px(18.)))
+        .when(m.for_post, |d| d.child(div().mb(px(18.)).text_size(px(13.5)).line_height(px(19.)).text_color(white_a(0.55)).child(t::poll_title_asks())))
+        .when(!m.for_post, |d| d.child(label(&t::poll_question())).child(field(&m.question).mb(px(18.))))
         .child(label(&t::poll_answers()))
         .child(
             div()
@@ -228,6 +251,7 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                     .mt(px(8.))
                     .ml(px(22.))
                     .mr(px(36.))
+                    .flex_shrink_0()
                     .h(px(36.))
                     .rounded(px(10.))
                     .border_1()
@@ -256,6 +280,8 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                 .gap(px(16.))
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .child(div().text_size(px(14.5)).line_height(px(22.)).text_color(white_a(0.8)).child(t::poll_multiple()))
@@ -323,7 +349,7 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                         .text_color(c(0x000000))
                         .when(!valid, |d| d.opacity(0.45))
                         .when(valid, |d| d.cursor_pointer().on_click(move |_, w, cx| submit(Act::Submit, w, cx)))
-                        .child(if m.busy { t::poll_posting() } else { t::poll_post() })
+                        .child(if m.for_post { t::poll_add_to_post() } else if m.busy { t::poll_posting() } else { t::poll_post() })
                 }),
         );
     let close = on.clone();

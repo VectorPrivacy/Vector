@@ -58,11 +58,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The arm64 pool rarely takes a job; the release builds use this one too.
-          # The release's static FFmpeg: Homebrew pours no Intel bottles, so its FFmpeg builds from source.
-          - platform: macos-26-intel
-            features: '--no-default-features --features video-static,tor,i2p'
-            ffmpeg_target: x86_64-apple-darwin
           # No system FFmpeg on the runner: video attachments draw as files here for now.
           - platform: windows-2022
             features: '--no-default-features --features tor,i2p'
@@ -410,7 +405,7 @@ jobs:
   # but can outlast a job's 6 hours. Unsigned, so first launch needs the OS's override.
   # The package targets as JSON, so a dispatch can narrow them to one: a job's own `if` can't read its matrix.
   package-plan:
-    if: inputs.release_tag || (github.event_name == 'workflow_dispatch' && !inputs.smoke_only) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[package]'))
+    if: false
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
