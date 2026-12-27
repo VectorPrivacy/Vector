@@ -781,6 +781,8 @@ impl Builder<'_> {
                 if look.weight < gpui::FontWeight::MEDIUM {
                     look.weight = gpui::FontWeight::MEDIUM;
                 }
+                // Paper writes mint in black, so a link needs another mark.
+                look.underline |= crate::theme::on_paper();
             }
             Kind::Mention(_) | Kind::Tag(None) => {
                 look.color = crate::theme::c(crate::theme::PRIMARY);

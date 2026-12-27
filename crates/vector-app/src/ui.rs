@@ -3790,6 +3790,10 @@ impl VectorApp {
         if unlock.is_some() {
             self.start_release_checks(cx);
         }
+        // A locked account's look is readable before its key is.
+        if self.live && unlock.is_some() && crate::appearance::Look::stored().wear() {
+            window.refresh();
+        }
         let view = cx.new(|cx| LoginView::new(unlock, window, cx));
         self.attach_login(view.clone(), cx, window);
         if !self.live {
@@ -13650,6 +13654,7 @@ impl VectorApp {
         let look = self.wallpaper_look();
         let keyed = look.is_some() || crate::theme::chat_backdrop().is_some();
         let paper = self.wallpaper.image(look.as_ref().map(|(k, _)| k));
+        let walled = look.is_some();
         let shade = look.map_or(0., |(_, dim)| 1. - f32::from(dim) / 100.);
         let slim_com = channel.and_then(|_| store.community_of(&id)).filter(|_| self.is_slim);
         let forum_mode = self.forum_mode();
@@ -13783,7 +13788,9 @@ impl VectorApp {
                     .inset_0()
                     .overflow_hidden()
                     .child(crate::pic::img(gpui::ImageSource::Render(image)).size_full().object_fit(gpui::ObjectFit::Cover))
-                    .when(shade > 0., |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
+                    .when(shade > 0. && !crate::theme::on_paper(), |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
+                    // Paper's dark text needs the picture washed toward white instead.
+                    .when(walled && crate::theme::on_paper(), |d| d.child(crate::kit::true_colors(div().absolute().inset_0().bg(gpui::white().opacity(0.9 - 0.3 * shade)))))
             }))
             .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
             .children(playing)

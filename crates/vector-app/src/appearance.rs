@@ -6,13 +6,14 @@ use vector_core::synced_prefs::{self, Pref, ThemePref};
 
 use crate::backend::{self, prefs};
 
-/// Vector's grounds, light to black: the id, its swatch, and what colours are painted over.
-pub const VARIANTS: [(&str, u32, Option<u32>); 5] = [
+/// Vector's grounds, light to pitch black: the id, its swatch, and what colours are painted over.
+pub const VARIANTS: [(&str, u32, Option<u32>); 6] = [
     ("light", 0xd9d9d9, Some(0xfbfbfb)),
     ("grey", 0x464646, Some(0x464646)),
     ("slate", 0x333333, Some(0x333333)),
     ("charcoal", 0x171717, Some(0x171717)),
-    ("black", 0x030303, None),
+    ("black", 0x0c0c0c, None),
+    ("pitch", 0x000000, Some(0x000000)),
 ];
 
 const THEME: &str = "theme";
@@ -96,7 +97,10 @@ impl Look {
     pub fn wear(&self) -> bool {
         let worn = self.worn(SYSTEM_DARK.load(Ordering::Relaxed));
         let ground = VARIANTS.iter().find(|v| v.0 == worn).and_then(|v| v.2);
-        crate::theme::set_look(&self.theme, self.composer, ground)
+        let changed = crate::theme::set_look(&self.theme, self.composer, ground);
+        #[cfg(target_os = "android")]
+        crate::android::paper(crate::theme::on_paper());
+        changed
     }
 
     fn document(&self, sync: bool) -> ThemePref {

@@ -2501,9 +2501,8 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
     let max = (max.0.max(1), max.1.max(1));
     // Not yet measured in a browser.
     let pic = if cfg!(not(target_arch = "wasm32")) {
-        // On macOS the tiles took about 4% more CPU over a scroll than the strips. Windows keeps
-        // the strips until the tiles have run on a real PC.
-        let shrunk = if cfg!(any(target_os = "macos", windows)) { jxl_shrunk(pic, max) } else { jxl_tiled(pic, max) };
+        // On macOS the tiles took about 4% more CPU over a scroll than the strips.
+        let shrunk = if cfg!(target_os = "macos") { jxl_shrunk(pic, max) } else { jxl_tiled(pic, max) };
         if let Some(img) = shrunk {
             return Some((img, w, h));
         }

@@ -43,12 +43,19 @@ fn light(ground: u32) -> bool {
 }
 
 /// A glyph's or icon's colour. Near-black ink only ever sits on an accent, so it stays as written.
+/// Mint is unreadable as ink on paper, so there it is written in black; its fills stay mint.
 pub(crate) fn shaded_ink(color: Hsla) -> Hsla {
     if shade_ground().is_none() {
         return color;
     }
-    let Rgba { r, g, b, .. } = color.into();
-    if luma(r, g, b) < 0.14 { color } else { shaded(color) }
+    let Rgba { r, g, b, a } = color.into();
+    if luma(r, g, b) < 0.14 {
+        color
+    } else if shade_ground().is_some_and(light) && brand(r, g, b) {
+        Rgba { r: PAPER_INK, g: PAPER_INK, b: PAPER_INK, a }.into()
+    } else {
+        shaded(color)
+    }
 }
 
 #[inline]
@@ -70,17 +77,22 @@ fn luma(r: f32, g: f32, b: f32) -> f32 {
     0.299 * r + 0.587 * g + 0.114 * b
 }
 
+/// Body text on paper.
+const PAPER_INK: f32 = 0.12;
+
 /// Lightest a coloured ink may be on paper: 4.5:1 against it, and against black ink on it.
 const PAPER_ACCENT: f32 = 0.175;
 
 /// A grey's lightness over `ground`. Surfaces step off the ground as they step off black; text
 /// is pushed further from it than it was, so faint greys stay readable.
 fn grey_on(y: f32, ground: f32) -> f32 {
+    // Pitch black keeps its large surfaces unlit, for screens that save power on them.
+    let (unlit, first) = if ground <= 0. { (0.055, 0.04) } else { (GROUND, ground + 0.055) };
     let curve = if ground < 0.5 {
         [
             (0., 0.),
-            (GROUND, ground),
-            (0.09, ground + 0.055),
+            (unlit, ground),
+            (0.09, first),
             (0.17, ground + 0.1),
             (0.3, (ground + 0.3).max(0.3)),
             (0.5, (ground + 0.47).clamp(0.5, 0.8)),
@@ -174,6 +186,15 @@ mod tests {
         let Rgba { r, g, b, .. } = remap(rgb(c).into(), ground).into();
         let byte = |v: f32| (v * 255.).round() as u32;
         byte(r) << 16 | byte(g) << 8 | byte(b)
+    }
+
+    #[test]
+    fn pitch_black_leaves_surfaces_unlit_and_text_lit() {
+        for surface in [0x030303, 0x080808, 0x0c0c0c] {
+            assert_eq!(over(0x000000, surface), 0x000000);
+        }
+        assert!(over(0x000000, 0x171717) > 0);
+        assert_eq!(over(0x000000, 0xffffff), 0xffffff);
     }
 
     #[test]
