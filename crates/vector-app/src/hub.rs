@@ -1444,7 +1444,7 @@ fn banner(h: &Hub, l: &Listing, width: f32, tall: f32, entering: bool) -> gpui::
         .relative()
         .h(px(tall))
         .child(art)
-        .child(div().absolute().inset_0().bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.3), gpui::linear_color_stop(c(BG), 1.))))
+        .child(div().absolute().inset_0().bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.3), gpui::linear_color_stop(c(BG), 1.))))
 }
 
 fn round(id: &'static str, icon_name: &str, tip: SharedString) -> gpui::Stateful<gpui::Div> {
@@ -1550,7 +1550,7 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
             .px(px(20.))
             .pt(px(14.))
             .pb(px(24.))
-            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.), gpui::linear_color_stop(c(BG), 0.3)))
+            .bg(gpui::linear_gradient(180., gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.), gpui::linear_color_stop(c(BG), 0.3)))
             .flex()
             .gap(px(10.))
             .child(primary(h, l, on, 50.).flex_1().rounded(px(14.)).text_size(px(15.)).font_weight(FontWeight::BOLD))
@@ -1575,8 +1575,8 @@ fn details(h: &Hub, l: &Listing, desc: AnyElement, width: f32, on: &OnAct, enter
         .when(!slim, |d| d.border_l_1().border_color(c(0x222222)))
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(scroller)
-        .child(close)
-        .child(share)
+        .child(crate::kit::lit(close))
+        .child(crate::kit::lit(share))
         .children(pinned);
     let sheet = if entering {
         crate::kit::rise(SharedString::from(format!("hub-page-{id}")), sheet, 320, (if slim { 0. } else { 24. }, if slim { 16. } else { 0. }, 1.), crate::kit::bezier(0.22, 1., 0.36, 1.))

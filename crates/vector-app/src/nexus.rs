@@ -208,20 +208,9 @@ pub const TOUCH: [&str; 6] = ["mobile", "touch", "touchscreen", "tap", "mobile-o
 pub const PAD: [&str; 4] = ["controller", "gamepad", "controller-only", "gamepad-only"];
 pub const KEYS: [&str; 3] = ["keyboard", "mouse", "kbm"];
 pub const ONLY: [&str; 4] = ["mobile-only", "touch-only", "controller-only", "gamepad-only"];
-
-fn canonical(t: &str) -> &str {
-    if ONLY.contains(&t) {
-        t
-    } else if TOUCH.contains(&t) {
-        "mobile"
-    } else if PAD.contains(&t) {
-        "controller"
-    } else if KEYS.contains(&t) {
-        "keyboard"
-    } else {
-        t
-    }
-}
+/// Player modes and dimensions: tags, but not something to browse as a genre.
+const MODES: [&str; 11] =
+    ["multiplayer", "singleplayer", "single-player", "co-op", "coop", "pvp", "competitive", "teams", "mmo", "2d", "3d"];
 
 pub struct Controls {
     pub touch: bool,
@@ -325,12 +314,16 @@ fn newest_first<'a>(list: impl Iterator<Item = &'a MarketplaceApp>) -> Vec<&'a M
     v
 }
 
-fn tag_counts<'a>(apps: impl Iterator<Item = &'a MarketplaceApp>) -> Vec<(String, usize)> {
+fn is_genre(tag: &str) -> bool {
+    ![&TOUCH[..], &PAD, &KEYS, &MODES].iter().any(|set| set.contains(&tag))
+}
+
+fn genre_counts<'a>(apps: impl Iterator<Item = &'a MarketplaceApp>) -> Vec<(String, usize)> {
     let mut count: Vec<(String, usize)> = Vec::new();
     for app in apps {
         let mut seen: Vec<&str> = Vec::new();
-        for t in tags_of(app) {
-            let t = canonical(t);
+        for t in tags_of(app).filter(|t| is_genre(t)) {
+            let t = t.as_str();
             if seen.contains(&t) {
                 continue;
             }
@@ -927,7 +920,7 @@ fn nav(n: &Nexus, on: &OnAct, cx: &App) -> AnyElement {
     let installed = n.library_count();
     let updates = n.apps.iter().filter(|a| a.update_available).count();
     let tools = fit.iter().filter(|a| !is_game(a)).count();
-    let cats = tag_counts(fit.iter().copied());
+    let cats = genre_counts(fit.iter().copied());
     let mut list = div().flex().flex_col();
     list = list.child(nav_row("discover".into(), Some("globe"), t::store_discover().into(), 0, false, here(&View::Discover), || Act::Show(View::Discover), on));
     list = list.child(nav_row("library".into(), Some("grid"), t::store_library().into(), installed, false, here(&View::Library), || Act::Show(View::Library), on));
@@ -1783,9 +1776,9 @@ fn discover(n: &Nexus, width: f32, on: &OnAct) -> Vec<AnyElement> {
         let more = (tools.len() > 6).then(|| Act::Show(View::Category("app".into())));
         out.push(shelf(n.narrow, "tools", &t::store_apps_tools(), None, more, tiles, &h, on));
     }
-    let cats: Vec<(String, usize)> = tag_counts(fit.iter().copied())
+    let cats: Vec<(String, usize)> = genre_counts(fit.iter().copied())
         .into_iter()
-        .filter(|(t, c)| t != "multiplayer" && *c > 1)
+        .filter(|(_, c)| *c > 1)
         .take(8)
         .collect();
     if !cats.is_empty() {
@@ -2687,7 +2680,7 @@ fn slim_head(n: &Nexus, q: &str, on: &OnAct) -> AnyElement {
     if n.apps.iter().any(|a| !is_game(a)) {
         chips.push((View::Category("app".into()), t::store_apps_tools().into(), 0));
     }
-    for (tag, _) in tag_counts(fit.iter().copied()).into_iter().filter(|(_, c)| *c > 1).take(10) {
+    for (tag, _) in genre_counts(fit.iter().copied()).into_iter().filter(|(_, c)| *c > 1).take(10) {
         let label = tag_label(&tag);
         chips.push((View::Category(tag), label, 0));
     }
@@ -2832,4 +2825,19 @@ fn permissions(n: &Nexus, app: &MarketplaceApp, on: &OnAct) -> gpui::Div {
                     .child(t::store_permissions_reset()),
             )
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_genre;
+
+    #[test]
+    fn controls_modes_and_dimensions_are_not_genres() {
+        for t in ["keyboard", "mouse", "mobile", "touch-only", "controller", "gamepad", "multiplayer", "pvp", "2d", "3d"] {
+            assert!(!is_genre(t), "{t}");
+        }
+        for t in ["casual", "puzzle", "arcade", "shooter", "tower defence", "audio"] {
+            assert!(is_genre(t), "{t}");
+        }
+    }
 }

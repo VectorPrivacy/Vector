@@ -542,7 +542,7 @@ pub fn overlays(r: &Recorder) -> Vec<AnyElement> {
                     .px(px(12.))
                     .py(px(6.))
                     .rounded(px(16.))
-                    .bg(ca(0, 0, 0, 0.8))
+                    .bg(c(0x0f0f0f))
                     .text_size(px(12.))
                     .text_color(gpui::white())
                     .whitespace_nowrap()
