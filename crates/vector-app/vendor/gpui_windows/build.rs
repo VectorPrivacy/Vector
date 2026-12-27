@@ -43,6 +43,8 @@ mod shader_compilation {
             "glitch",
             "plain_quad",
             "plain_glyph",
+            "plain_gradient",
+            "plain_picture",
         ];
 
         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
