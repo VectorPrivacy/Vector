@@ -37,9 +37,11 @@ pub const FILL_CORNERS: u32 = 256;
 pub const FILL_SOFT: u32 = 1024;
 /// [`FILL_FLATTEN`] over several flat colours side by side, a piece on each.
 pub const FILL_TILES: u32 = 512;
+/// A see-through picture, or its middle, is drawn by the pictures' plain shader, blended.
+pub const FILL_CLEAR_PICTURES: u32 = 2048;
 
 static FILL: AtomicU32 = AtomicU32::new(
-    FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS | FILL_GRADIENTS | FILL_CORNERS | FILL_TILES,
+    FILL_SLICE | FILL_FLATTEN | FILL_PICTURES | FILL_TRIM | FILL_SHADOWS | FILL_GRADIENTS | FILL_CORNERS | FILL_TILES | FILL_CLEAR_PICTURES,
 );
 
 /// The renderer multiplies a solid picture's colours by its opacity.
@@ -410,14 +412,42 @@ impl PolychromeSprite {
 
     /// How little it needs from its shader.
     pub(crate) fn shading(&self) -> Shading {
-        if self.grayscale.is_solid() && self.hole == 0 { Shading::Opaque } else { Shading::Full }
+        match () {
+            _ if self.hole != 0 => Shading::Full,
+            _ if self.grayscale.is_solid() => Shading::Opaque,
+            _ if fill_saves(FILL_CLEAR_PICTURES) && self.is_plain() => Shading::Plain,
+            _ => Shading::Full,
+        }
+    }
+
+    /// In colour, drawn flat, and with every device pixel it shows wholly inside its square box.
+    fn is_plain(&self) -> bool {
+        let (b, m) = (edges(&self.bounds), edges(&self.content_mask.bounds));
+        // A side its mask cuts off needs no antialiasing.
+        let sharp = |i: usize, cut: f32| cut >= 0.5 || (b[i] - b[i].round()).abs() < 1e-3;
+        !self.grayscale.is_set()
+            && self.grayscale.projection() == 0
+            && radii(&self.corner_radii) == [0.; 4]
+            && self.content_mask.is_square_over(&self.bounds)
+            && sharp(0, m[0] - b[0])
+            && sharp(1, m[1] - b[1])
+            && sharp(2, b[2] - m[2])
+            && sharp(3, b[3] - m[3])
     }
 }
 
 impl Scene {
     /// Splits a batch of pictures into runs one pipeline draws; holes are left to the caller.
     pub fn picture_runs(&self, range: std::ops::Range<usize>) -> SmallVec<[(Shading, std::ops::Range<usize>); 8]> {
-        crate::scene::runs(&self.polychrome_sprites[range.clone()], range.start, |s| s.shading(), |_| true)
+        /// The least device pixels worth a change of pipeline.
+        const WORTH: f32 = 64. * 64.;
+        let shown = |s: &PolychromeSprite| area_of(&s.bounds.intersect(&s.content_mask.bounds));
+        crate::scene::runs(
+            &self.polychrome_sprites[range.clone()],
+            range.start,
+            |s| s.shading(),
+            |run| run[0].grayscale.is_solid() || run.iter().map(shown).sum::<f32>() >= WORTH,
+        )
     }
 
     /// Splits cards and pictures into middles and rims, once everything is in drawing order.
@@ -695,23 +725,27 @@ impl Scene {
         while at < self.polychrome_sprites.len() && sliced < MOST {
             let sprite = self.polychrome_sprites[at];
             at += 1;
-            if !sprite.grayscale.is_still_opaque() || sprite.hole != 0 || sprite.opacity < 1. {
+            let opaque = sprite.grayscale.is_still_opaque() && sprite.opacity >= 1.;
+            let clear = !opaque && !sprite.grayscale.is_set() && sprite.grayscale.projection() == 0 && fill_saves(FILL_CLEAR_PICTURES);
+            if sprite.hole != 0 || !(opaque || clear) || sprite.shading() == Shading::Plain && !opaque {
                 continue;
             }
             // Within half a texel of its edge, a stretched picture mixes in what the atlas has
             // round it.
             let reach = |shown: f32, texels: i32| 0.5 * shown / texels.max(1) as f32 - 0.5;
             let (b, t) = (sprite.bounds.size, sprite.tile.bounds.size);
-            let texel = [reach(b.width.0, t.width.0), reach(b.height.0, t.height.0)];
+            let texel = if opaque { [reach(b.width.0, t.width.0), reach(b.height.0, t.height.0)] } else { [0.; 2] };
             let Some(inner) = middle(&sprite.bounds, &sprite.corner_radii, [0.; 4], &sprite.content_mask, texel) else { continue };
             if area_of(&inner) < WORTH {
                 continue;
             }
             let Some(rim) = around(&sprite.bounds, &sprite.content_mask, &inner) else { continue };
-            let mut solid = PolychromeSprite { content_mask: ContentMask::new(inner), corner_radii: Corners::default(), ..sprite };
-            solid.grayscale.set_solid();
+            let mut inside = PolychromeSprite { content_mask: ContentMask::new(inner), corner_radii: Corners::default(), ..sprite };
+            if opaque {
+                inside.grayscale.set_solid();
+            }
             let added = rim.len();
-            self.polychrome_sprites[at - 1] = solid;
+            self.polychrome_sprites[at - 1] = inside;
             self.polychrome_sprites.splice(at..at, rim.into_iter().map(|content_mask| PolychromeSprite { content_mask, ..sprite }));
             at += added;
             sliced += 1;

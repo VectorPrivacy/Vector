@@ -40,6 +40,7 @@ pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
+pub use directx_devices::prepare_gpu;
 pub use platform::WindowsPlatform;
 
 /// DirectWrite on its own, for tests that check shaping without a window.

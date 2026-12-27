@@ -792,7 +792,7 @@ impl VectorApp {
         match store.community_of(chat) {
             Some(com) => {
                 let ch = com.channel(chat);
-                let glyph = ch.map(|ch| if ch.is_voice() { "icons/volume-max.svg" } else if ch.private { "icons/locked.svg" } else { "icons/channel-hash.svg" });
+                let glyph = ch.map(crate::community::channel_glyph);
                 (glyph, ch.map(|ch| ch.name.clone()).unwrap_or_default().into(), com.name.clone().into(), Some(com.community_id.clone()))
             }
             None => (None, store.chat_name(chat, chat).into(), SharedString::default(), None),

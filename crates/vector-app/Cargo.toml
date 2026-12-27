@@ -225,6 +225,8 @@ objc2-screen-capture-kit = { version = "0.3.2", features = ["SCStream", "SCShare
 dispatch2 = "0.3"
 
 [target.'cfg(windows)'.dependencies]
+# Starts the DirectX devices early.
+gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 # Vector installs, repairs and removes itself (`--setup`, `--uninstall`).
 vector-installer = { path = "../vector-installer", default-features = false, features = ["ui"] }
 clipboard-win = "5"
@@ -442,8 +444,6 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 # Each platform's own shaper, for the bidi test that needs no window.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
 # gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland.
 [patch."https://github.com/zed-industries/zed"]

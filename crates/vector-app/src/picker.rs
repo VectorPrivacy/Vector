@@ -2186,6 +2186,22 @@ fn rail_marker(level: f32) -> impl IntoElement {
         .opacity(level)
 }
 
+/// The picker's box in a window `vw` wide.
+fn box_size(vw: f32) -> gpui::Size<gpui::Pixels> {
+    gpui::size(px(if vw < 700. { (vw * 0.9).min(400.) + 2. } else { 402. }), px(352.))
+}
+
+/// `picker` `slide` of the way up into its place, `fade` faded in. On its way it is drawn once and
+/// that drawing moved.
+pub fn sliding(picker: &Entity<EmojiPicker>, slide: f32, fade: f32, window: &Window) -> gpui::Zoom {
+    if slide >= 1. && fade >= 1. {
+        return gpui::zoom(picker.clone());
+    }
+    let size = box_size(f32::from(window.viewport_size().width));
+    let view = gpui::AnyView::from(picker.clone()).cached(gpui::StyleRefinement::default().w(size.width).h(size.height));
+    gpui::zoom(view.slides()).shift_rel(0., 1. - slide).opacity(fade)
+}
+
 impl Render for EmojiPicker {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.rail_tick(window, cx);
@@ -2534,8 +2550,8 @@ impl Render for EmojiPicker {
             .id("emoji-picker")
             .relative()
             .occlude()
-            .w(px(if vw < 700. { (vw * 0.9).min(400.) + 2. } else { 402. }))
-            .h(px(352.))
+            .w(box_size(vw).width)
+            .h(box_size(vw).height)
             .flex()
             .flex_col()
             .overflow_hidden()
