@@ -231,6 +231,8 @@ pub struct Ctx<'a> {
     pub hovered: Option<&'a str>,
     /// The message heading the hovered row's streak.
     pub hover_head: Option<usize>,
+    /// The toolbar was put up by a finger, so its targets are sized for one.
+    pub touch: bool,
     /// The message the composer is replying to or editing.
     pub replying: Option<&'a str>,
     /// The message whose reaction menu is open.
@@ -2556,7 +2558,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         }
     }
     // A continuation's text starts at its top edge: lift the bar clear of it.
-    let lift = if first { 16. } else { 32. };
+    let lift = if first { 16. } else { 32. } + if ctx.touch { 10. } else { 0. };
     let mut bar = div()
         .id(SharedString::from(format!("{}-toolbar", m.id)))
         .absolute()
@@ -2586,6 +2588,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
             let (act, id) = (ctx.on_act.clone(), m.id.clone());
             d.on_mouse_down_out(move |_, w, cx| act(&id, Act::PressAway, w, cx))
         });
+    let (target, glyph) = if ctx.touch { (42., 22.) } else { (26., 20.) };
     for (i, (icon, label, act, danger, dim)) in acts.into_iter().enumerate() {
         let (on, id) = (ctx.on_act.clone(), m.id.clone());
         bar = bar.child(
@@ -2593,7 +2596,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
                 .id(i)
                 .tip(label)
                 .when(dim, |d| d.opacity(0.45))
-                .size(px(26.))
+                .size(px(target))
                 .rounded(px(4.))
                 .flex()
                 .items_center()
@@ -2602,7 +2605,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
                 .group("tb-btn")
                 .hover(|s| s.bg(white_a(0.08)))
                 .on_click(move |_, w, cx| on(&id, act.clone(), w, cx))
-                .child(svg().path(icon).size(px(20.)).text_color(if danger {
+                .child(svg().path(icon).size(px(glyph)).text_color(if danger {
                     c(DANGER)
                 } else {
                     white_a(0.7)
@@ -2621,19 +2624,19 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
 /// The toolbar opened out into quick reactions: it widens from its own right edge as the
 /// reactions arrive, nearest first. A press anywhere else folds it away.
 fn quick_bar(ctx: &Ctx, m: &Message, first: bool, k: f32, emojis: &[&'static str]) -> AnyElement {
-    const BTN: f32 = 30.;
-    let lift = if first { 16. } else { 32. };
+    let (btn, tall, target) = if ctx.touch { (36., 42., 42.) } else { (30., 26., 26.) };
+    let lift = if first { 16. } else { 32. } + if ctx.touch { 10. } else { 0. };
     let n = emojis.len() as f32;
     // The bar it opens out of: React and Reply.
-    let from = 2. * 26. + 2. + 10.;
-    let to = n * BTN + (n - 1.) * 2. + 10.;
+    let from = 2. * target + 2. + 10.;
+    let to = n * btn + (n - 1.) * 2. + 10.;
     let e = crate::kit::bezier(0.2, 1., 0.3, 1.)(k.clamp(0., 1.));
     let (dismiss, id) = (ctx.on_act.clone(), m.id.clone());
     let mut bar = div()
         .id(SharedString::from(format!("{}-quick", m.id)))
         .absolute()
         .top(px(-lift))
-        .right(px(26.))
+        .right(px(if ctx.touch { 8. } else { 26. }))
         .w(px(from + (to - from) * e))
         .flex()
         .justify_end()
@@ -2661,8 +2664,8 @@ fn quick_bar(ctx: &Ctx, m: &Message, first: bool, k: f32, emojis: &[&'static str
             div()
                 .id(i)
                 .flex_shrink_0()
-                .w(px(BTN))
-                .h(px(26.))
+                .w(px(btn))
+                .h(px(tall))
                 .rounded(px(4.))
                 .flex()
                 .items_center()

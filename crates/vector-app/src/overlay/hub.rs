@@ -929,6 +929,8 @@ impl Overlay {
             })
         };
         let hovered = self.hovered.clone();
+        let held = self.held;
+        let touched = self.react_for.clone().filter(|_| self.react_touch);
         let replying = self.replying.clone();
         let jumped = self.jumped.as_ref().map(|(id, at)| (id.clone(), at.elapsed().as_secs_f32())).filter(|(_, t)| *t < 1.5);
         if jumped.is_some() {
@@ -969,16 +971,17 @@ impl Overlay {
                 let lit = hovered.as_deref() == Some(id.as_str()) || replying.as_deref() == Some(id.as_str());
                 let opening = quick.as_ref().filter(|(q, _)| q == id).map_or(0, |(_, k)| 1 + (k * 1000.) as u64);
                 let landed = jumped.as_ref().filter(|(j, _)| j == id).map_or(0, |(_, t)| 1 + (t * 1000.) as u64);
-                let key = state ^ (lit as u64) ^ (opening << 1) ^ (landed << 13) ^ (((hovered.as_deref() == Some(id.as_str())) as u64) << 25);
+                let key = state ^ (lit as u64) ^ (opening << 1) ^ (landed << 13) ^ (((hovered.as_deref() == Some(id.as_str())) as u64 * (1 + held as u64)) << 25);
                 let (app, chat, row_on, hovered, replying, quick, jumped) = (app.clone(), chat.clone(), row_on.clone(), hovered.clone(), replying.clone(), quick.clone(), jumped.clone());
                 let (media, me, chat_rows, rows_ctx) = (rows_media.clone(), me.clone(), chat_rows.clone(), rows_ctx.clone());
                 let after_message = ix > 0 && matches!(chat_rows.get(ix - 1), Some(Row::Message { .. }));
                 let keyed = SharedString::from(id.clone());
+                let (touched, keyed_id) = (touched.clone(), id.clone());
                 let row = move |_: &mut Window, cx: &mut App| {
                     let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
                     let row = chat_rows
                         .get(ix)
-                        .and_then(|row| app.read(cx).overlay_row(&chat, row, after_message, &rows_ctx, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width))
+                        .and_then(|row| app.read(cx).overlay_row(&chat, row, after_message, &rows_ctx, row_on.clone(), hovered.as_deref(), held || touched.as_ref() == Some(&keyed_id), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width))
                         .unwrap_or_else(|| div().into_any_element());
                     // The main window may not draw while the game covers it: what these rows ask for starts here.
                     crate::media::pump(&media, me.clone(), live, cx);
@@ -1081,19 +1084,27 @@ impl Overlay {
 
     pub(super) fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
-        // A phone has no pointer: a hold puts the bar on a message, and using it or pressing elsewhere takes it off.
-        let phone = self.phone();
-        if phone && matches!(act, T::Reply | T::React | T::ReactWith(_) | T::Thread | T::Delete | T::PressAway) && self.hovered.take().is_some() {
+        // The reactions a held bar opens into stay finger-sized.
+        if matches!(act, T::React) {
+            self.react_touch = self.held;
+        }
+        // A held bar has no pointer to leave it: using it or pressing elsewhere takes it off.
+        if self.held && matches!(act, T::Reply | T::React | T::ReactWith(_) | T::Thread | T::Delete | T::PressAway) {
+            self.held = false;
+            self.hovered = None;
             cx.notify();
         }
         match act {
             T::PressAway => {}
-            T::Hover(_) if phone => {}
-            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) if phone => {
+            // An Android phone has no hover; a browser may be on either.
+            T::Hover(_) if cfg!(target_os = "android") => {}
+            T::Hover(false) if self.held => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) if self.phone() => {
                 if let Some(app) = super::app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_row_act(&chat, id.clone(), T::Hover(true), window, cx));
                 }
                 self.hovered = Some(id);
+                self.held = true;
                 cx.notify();
             }
             T::Hover(on) => {
@@ -1103,6 +1114,7 @@ impl Overlay {
                 }
                 if changed {
                     self.hovered = on.then_some(id);
+                    self.held = false;
                     cx.notify();
                 }
             }
@@ -1204,9 +1216,11 @@ impl Overlay {
                     .opacity(shown)
                     .flex()
                     .flex_shrink_0()
-                    .max_w(gpui::relative(0.5))
+                    // The name comes first: the quoted text takes what it leaves.
+                    .max_w(gpui::relative(0.75))
                     .overflow_hidden()
                     .whitespace_nowrap()
+                    .text_ellipsis()
                     .text_size(px(13.5))
                     .text_color(white_a(0.85))
                     .child(crate::kit::run_text(
