@@ -2948,6 +2948,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::start_folder_rename());
                 popup.icon = None;
                 popup.confirm = t::dialog_rename();
@@ -6934,6 +6935,7 @@ impl VectorApp {
                 };
                 self.mode = Mode::Reply { id, name, snippet, tags };
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Edit => {
@@ -6952,6 +6954,7 @@ impl VectorApp {
                     input.set_submit_empty(true);
                 });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Retry => {
@@ -7826,7 +7829,7 @@ impl VectorApp {
     fn video_work(&mut self, work: Vec<crate::video::Work>, cx: &mut Context<Self>) {
         let held = cx.frame_hold_deadline().is_some();
         for w in work {
-            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), _));
+            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), ..));
             let mut rx = crate::video::run(w);
             let this = cx.entity().downgrade();
             // A held frame shows the posters it asked for from disk.
@@ -16499,6 +16502,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.create_channel = Some(crate::createchannel::CreateChannel {
             community,
             category,
@@ -16526,6 +16530,7 @@ impl VectorApp {
             self.watch_poll_input(a, window, cx);
         }
         window.focus(&question.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
@@ -17392,6 +17397,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         popup.input = Some(input);
         self.popup = Some((popup, PopupAct::InviteLabel));
         cx.notify();
@@ -18944,6 +18950,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let mut popup = kit::Popup::notice(title);
         popup.icon = None;
         popup.text = Some(if mine { t::community_nickname_text_mine() } else { t::community_nickname_text_theirs() });
@@ -20410,14 +20417,16 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup with a field leaves both to it.
+    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
+    /// answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
-        if p.input.is_some() || e.keystroke.modifiers.modified() {
+        let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
+        if typing || e.keystroke.modifiers.modified() {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" => true,
+            "enter" if p.input.is_none() => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -20704,7 +20713,8 @@ impl VectorApp {
             let spec = match rx.await {
                 Ok(Ok(backend::embedvideo::Fetched::Held(h))) => crate::audio::AudioInputSpec::Held(h),
                 Ok(Ok(backend::embedvideo::Fetched::Sealed(p, mime))) => crate::audio::AudioInputSpec::Sealed(p, mime),
-                _ => return,
+                Ok(Err(e)) => return log::warn!("[video] preview: {e}"),
+                Err(_) => return,
             };
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().embed_previews.insert(url, Some(spec));
@@ -21650,6 +21660,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::profile_nickname_title());
                 popup.icon = None;
                 popup.confirm = t::dialog_confirm();
@@ -25751,6 +25762,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.status = Some(input);
         self.status_pick = None;
         cx.notify();

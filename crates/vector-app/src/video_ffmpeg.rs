@@ -744,9 +744,10 @@ fn seeks_afresh(input: &AudioInput) -> bool {
     matches!(input, AudioInput::Held(s) if s.seek_afresh())
 }
 
-/// `within`: the box, in device pixels, its poster is made for.
-pub fn probe(input: AudioInput, within: (f32, f32)) -> Option<Info> {
-    probe_reader(Box::new(Reader(input.open().ok()?)), within)
+/// `within`: the box, in device pixels, its poster is made for. `at`: the moment the poster shows.
+pub fn probe(input: AudioInput, within: (f32, f32), at: u64) -> Option<Info> {
+    let afresh = seeks_afresh(&input);
+    probe_reader(Box::new(Reader(input.open().ok()?)), within, at, afresh)
 }
 
 pub fn probe_bytes(bytes: std::sync::Arc<Vec<u8>>, within: (f32, f32)) -> Option<Info> {
@@ -756,12 +757,14 @@ pub fn probe_bytes(bytes: std::sync::Arc<Vec<u8>>, within: (f32, f32)) -> Option
             &self.0
         }
     }
-    probe_reader(Box::new(std::io::Cursor::new(Shared(bytes))), within)
+    probe_reader(Box::new(std::io::Cursor::new(Shared(bytes))), within, 0, false)
 }
 
-fn probe_reader(reader: Box<dyn ReadSeek>, within: (f32, f32)) -> Option<Info> {
+fn probe_reader(reader: Box<dyn ReadSeek>, within: (f32, f32), at: u64, afresh: bool) -> Option<Info> {
     let _trim = crate::trim::OnDrop;
-    let (mut v, audio) = Video::open(reader, 1)?;
+    // Reaching a moment decodes from the keyframe before it.
+    let (mut v, audio) = Video::open(reader, if at > 0 { 0 } else { 1 })?;
+    v.src.afresh = afresh;
     let (w, h) = v.size();
     if w == 0 || h == 0 {
         return None;
@@ -774,7 +777,32 @@ fn probe_reader(reader: Box<dyn ReadSeek>, within: (f32, f32)) -> Option<Info> {
     }
     let mut frame = Pic::empty();
     let mut eof = false;
-    v.next(&mut frame, &mut eof)?;
+    if at > 0 {
+        v.exact_from(at.saturating_sub(SKIP_MARGIN_MS));
+        v.seek(at);
+        // The last picture at or before `at`, or the first after it.
+        let mut later = Pic::empty();
+        let mut got = false;
+        while v.next(&mut later, &mut eof).is_some() {
+            let past = v.pts(&later) > at;
+            if past && got {
+                break;
+            }
+            std::mem::swap(&mut frame, &mut later);
+            got = true;
+            if past {
+                break;
+            }
+        }
+        if !got {
+            v.exact_from(0);
+            v.seek(0);
+            eof = false;
+            v.next(&mut frame, &mut eof)?;
+        }
+    } else {
+        v.next(&mut frame, &mut eof)?;
+    }
     let image = convert(&frame, pixels_in(within, w, h), v.rot)?;
     Some(Info {
         w,
@@ -1453,7 +1481,7 @@ mod tests {
     use super::super::{Cmd, Out, QUEUE};
 
     fn info(path: &str) -> Option<Info> {
-        probe(AudioInput::File(path.into()), (900., 700.))
+        probe(AudioInput::File(path.into()), (900., 700.), 0)
     }
 
     #[test]
@@ -1643,7 +1671,7 @@ mod tests {
             let input = AudioInput::File(path);
             let t = web_time::Instant::now();
             let ok = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                let _ = probe(input.clone(), (450., 350.));
+                let _ = probe(input.clone(), (450., 350.), 0);
                 let (cmd, cmds) = std::sync::mpsc::channel();
                 let (tx, rx) = std::sync::mpsc::sync_channel(QUEUE);
                 let feed = input.clone();

@@ -35,6 +35,7 @@ impl VectorApp {
             }
             let focus = s.input.focus_handle(cx);
             window.focus(&focus, cx);
+            window.request_virtual_keyboard();
             if scope.is_none() {
                 return;
             }
@@ -91,6 +92,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let reuse = self.search.as_mut().and_then(|s| s.corpus.take());
         let mut search = Search::new(input, dir);
         if let Some(c) = scope {
@@ -602,9 +604,9 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
                 Source::File(p) => crate::audio::AudioInputSpec::File(p),
             };
             media.videos.want_probe(&att.id, &input, (crate::video::MAX_W, crate::video::MAX_H));
-            let info = media.videos.clip(&att.id).and_then(|c| c.info.clone());
-            if let Some(i) = info
-                && let Some(image) = i.poster
+            let held = media.videos.clip(&att.id).and_then(|c| Some((c.info.clone()?, c.picture())));
+            if let Some((i, picture)) = held
+                && let Some(image) = i.poster.clone().or(picture)
             {
                 return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true });
             }
