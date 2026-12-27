@@ -120,13 +120,16 @@ fn frame(h: &JsValue, (w, hgt): (u32, u32)) -> Option<image::RgbaImage> {
     image::RgbaImage::from_raw(w, hgt, px)
 }
 
-/// The clip's size, length and first frame, made for a box `within` device pixels.
-pub async fn probe(input: AudioInput, within: (f32, f32)) -> Option<Info> {
+/// The clip's size, length and the frame at `at`, made for a box `within` device pixels.
+pub async fn probe(input: AudioInput, within: (f32, f32), at: u64) -> Option<Info> {
     let clip = load(&input).await?;
     let i = info(&clip.0);
     let (w, h) = (i.get(0).as_f64()? as u32, i.get(1).as_f64()? as u32);
     if w == 0 || h == 0 {
         return None;
+    }
+    if at > 0 {
+        seek(&clip.0, at as f64).await;
     }
     let poster = frame(&clip.0, super::pixels_in(within, w, h)).map(|f| Arc::new(RenderImage::new(vec![image::Frame::new(f)])));
     Some(Info {

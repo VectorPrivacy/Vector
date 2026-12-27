@@ -7806,7 +7806,7 @@ impl VectorApp {
     fn video_work(&mut self, work: Vec<crate::video::Work>, cx: &mut Context<Self>) {
         let held = cx.frame_hold_deadline().is_some();
         for w in work {
-            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), _));
+            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), ..));
             let mut rx = crate::video::run(w);
             let this = cx.entity().downgrade();
             // A held frame shows the posters it asked for from disk.
@@ -20724,7 +20724,8 @@ impl VectorApp {
             let spec = match rx.await {
                 Ok(Ok(backend::embedvideo::Fetched::Held(h))) => crate::audio::AudioInputSpec::Held(h),
                 Ok(Ok(backend::embedvideo::Fetched::Sealed(p, mime))) => crate::audio::AudioInputSpec::Sealed(p, mime),
-                _ => return,
+                Ok(Err(e)) => return log::warn!("[video] preview: {e}"),
+                Err(_) => return,
             };
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().embed_previews.insert(url, Some(spec));
