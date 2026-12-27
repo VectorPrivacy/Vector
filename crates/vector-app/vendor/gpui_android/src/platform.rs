@@ -46,6 +46,8 @@ pub(crate) struct PlatformState {
     surface: RefCell<Option<NativeWindow>>,
     window: RefCell<Weak<WindowState>>,
     active_window: Cell<Option<AnyWindowHandle>>,
+    /// The last copy that carried metadata, which Android's clipboard has no room for.
+    tagged_copy: RefCell<Option<ClipboardItem>>,
     quitting: Cell<bool>,
     finish_launching: RefCell<Option<Box<dyn FnOnce()>>>,
     pending_urls: RefCell<Vec<String>>,
@@ -90,6 +92,7 @@ impl AndroidPlatform {
             surface: RefCell::new(None),
             window: RefCell::new(Weak::new()),
             active_window: Cell::new(None),
+            tagged_copy: RefCell::new(None),
             quitting: Cell::new(false),
             finish_launching: RefCell::new(None),
             pending_urls: RefCell::new(Vec::new()),
@@ -529,11 +532,15 @@ impl Platform for AndroidPlatform {
     fn write_to_clipboard(&self, item: ClipboardItem) {
         if let Some(text) = item.text() {
             bridge::set_clipboard(&text);
+            let tagged = item.metadata().is_some();
+            self.0.tagged_copy.replace(tagged.then_some(item));
         }
     }
 
     fn read_from_clipboard(&self) -> Option<ClipboardItem> {
-        bridge::clipboard().map(ClipboardItem::new_string)
+        let text = bridge::clipboard()?;
+        let tagged = self.0.tagged_copy.borrow().clone();
+        Some(tagged.filter(|i| i.text().as_ref() == Some(&text)).unwrap_or_else(|| ClipboardItem::new_string(text)))
     }
 
     fn write_credentials(&self, _url: &str, _username: &str, _password: &[u8]) -> Task<Result<()>> {
