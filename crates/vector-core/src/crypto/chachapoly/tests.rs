@@ -249,3 +249,34 @@ fn raw_chacha20_matches_the_chacha20_crate_at_every_length_and_counter() {
         }
     }
 }
+
+#[test]
+fn every_backend_matches_portable_unaligned_and_across_the_counter_wrap() {
+    let mut rng = StdRng::seed_from_u64(0x5eed);
+    let mut data = vec![0u8; 3000];
+    rng.fill_bytes(&mut data);
+    let (mut key, mut nonce) = ([0u8; 32], [0u8; 12]);
+    rng.fill_bytes(&mut key);
+    rng.fill_bytes(&mut nonce);
+    for counter in [0u32, 1, u32::MAX - 6, u32::MAX] {
+        let st = ChaCha20Poly1305::new(&key).state(&nonce);
+        let mut stream = vec![0u8; data.len()];
+        for (i, block) in stream.chunks_mut(64).enumerate() {
+            let mut ks = [0u8; BUF];
+            Backend::Portable.keystream(&st, counter.wrapping_add(i as u32), 1, &mut ks);
+            block.copy_from_slice(&ks[..block.len()]);
+        }
+        for (name, backend) in Backend::available() {
+            let cipher = ChaCha20Poly1305::with_backend(&key, backend);
+            for len in 0..=data.len() {
+                let offset = len % 16;
+                let mut buf = vec![0xa5u8; offset + len + 16];
+                buf[offset..offset + len].copy_from_slice(&data[..len]);
+                super::xor_with(&cipher, &nonce, counter, &mut buf[offset..offset + len]);
+                let ok = buf[offset..offset + len].iter().zip(&data).zip(&stream).all(|((o, d), k)| *o == d ^ k);
+                assert!(ok, "{name} len {len} offset {offset} counter {counter}");
+                assert!(buf[..offset].iter().chain(&buf[offset + len..]).all(|b| *b == 0xa5), "{name} wrote outside, len {len}");
+            }
+        }
+    }
+}
