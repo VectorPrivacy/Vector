@@ -6911,6 +6911,7 @@ impl VectorApp {
                 };
                 self.mode = Mode::Reply { id, name, snippet, tags };
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Edit => {
@@ -6929,6 +6930,7 @@ impl VectorApp {
                     input.set_submit_empty(true);
                 });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Retry => {
@@ -16474,6 +16476,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.create_channel = Some(crate::createchannel::CreateChannel {
             community,
             category,
@@ -16501,6 +16504,7 @@ impl VectorApp {
             self.watch_poll_input(a, window, cx);
         }
         window.focus(&question.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
@@ -17367,6 +17371,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         popup.input = Some(input);
         self.popup = Some((popup, PopupAct::InviteLabel));
         cx.notify();
@@ -18919,6 +18924,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let mut popup = kit::Popup::notice(title);
         popup.icon = None;
         popup.text = Some(if mine { t::community_nickname_text_mine() } else { t::community_nickname_text_theirs() });
@@ -25726,6 +25732,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.status = Some(input);
         self.status_pick = None;
         cx.notify();
