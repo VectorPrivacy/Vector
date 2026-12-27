@@ -9,7 +9,6 @@ use std::fs::File;
 use std::io::{self, Write as _};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use memmap2::Mmap;
@@ -112,6 +111,7 @@ fn map(path: &Path) -> io::Result<Mmap> {
 fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
     static ONE: Mutex<()> = Mutex::new(());
     let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let claim = Claim::on(path)?;
     let old = map(path)?;
     if read(&old).map_err(io::Error::other)?.1 == to {
         return Ok(());
@@ -119,7 +119,7 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
     if DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < old.len() as u64 + SPARE) {
         return Err(io::ErrorKind::StorageFull.into());
     }
-    replace(path, move |part| {
+    claim.replace(path, move |part| {
         let from = read(&old).map_err(io::Error::other)?.1;
         let mut file = File::create(part)?;
         turn(&old, to, &mut |chunk| file.write_all(chunk))?;
@@ -199,8 +199,9 @@ pub fn packed(model: &Path, lens: &[usize]) -> Option<(Mmap, Vec<Range<usize>>)>
 /// Keeps ggml's layouts of the weights, for [`packed`] to read back.
 pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
     let lens: Vec<usize> = weights.iter().map(|w| w.len()).collect();
+    let claim = Claim::on(model)?;
     let header = header(model, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
-    replace(&path(model), |part| {
+    claim.replace(&path(model), |part| {
         let mut file = File::create(part)?;
         file.write_all(&header)?;
         for weight in weights {
@@ -211,16 +212,72 @@ pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
     })
 }
 
-/// Writes a file under a name of its own, so two loads at once never write into one, and moves
-/// it over `path` once whole.
-fn replace(path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
-    static PARTS: AtomicUsize = AtomicUsize::new(0);
-    let part = path.with_extension(format!("part{}-{}", std::process::id(), PARTS.fetch_add(1, Ordering::Relaxed)));
-    let written = write(&part).and_then(|()| std::fs::rename(&part, path));
-    if written.is_err() {
-        let _ = std::fs::remove_file(&part);
+/// The right to write beside a model, which one process has at a time and loses when it ends,
+/// however that is. Any part file there is then one that nobody will finish.
+struct Claim {
+    model: PathBuf,
+    _lock: File,
+}
+
+impl Claim {
+    fn on(model: &Path) -> io::Result<Claim> {
+        // Never removed: another process could hold a lock on the file that was.
+        let lock = File::options().create(true).truncate(false).write(true).open(lock_path(model))?;
+        try_lock(&lock)?;
+        for part in parts(model) {
+            let _ = std::fs::remove_file(part);
+        }
+        Ok(Claim { model: model.to_path_buf(), _lock: lock })
     }
-    written
+
+    /// Writes a file of the model's in a part file, and moves it over `path` once whole.
+    fn replace(&self, path: &Path, write: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+        let part = self.model.with_extension(format!("{PART}{}", std::process::id()));
+        let written = write(&part).and_then(|()| std::fs::rename(&part, path));
+        if written.is_err() {
+            let _ = std::fs::remove_file(&part);
+        }
+        written
+    }
+}
+
+/// Followed by the process that writes it. A download's is plain `.part`.
+const PART: &str = "part-";
+
+fn lock_path(model: &Path) -> PathBuf {
+    model.with_extension("lock")
+}
+
+/// Whether `name` is a model's lock or part file, which only a [`Claim`] may remove.
+pub fn claimed(model: &Path, name: &str) -> bool {
+    let is = |path: PathBuf| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| if n.ends_with('-') { name.starts_with(n) } else { name == n });
+    is(lock_path(model)) || is(model.with_extension(PART))
+}
+
+fn parts(model: &Path) -> Vec<PathBuf> {
+    let Some(files) = model.parent().and_then(|dir| std::fs::read_dir(dir).ok()) else { return Vec::new() };
+    let lock = lock_path(model);
+    files.flatten().map(|f| f.path()).filter(|p| *p != lock && p.file_name().and_then(|n| n.to_str()).is_some_and(|n| claimed(model, n))).collect()
+}
+
+/// Removes what a process that was killed left half written beside `model`.
+pub fn sweep(model: &Path) {
+    if !parts(model).is_empty() {
+        let _ = Claim::on(model);
+    }
+}
+
+/// Locks `file` until it closes, or fails at once where it is locked. Android's std can't.
+#[cfg(unix)]
+fn try_lock(file: &File) -> io::Result<()> {
+    use std::os::fd::AsRawFd as _;
+    // SAFETY: the descriptor is open for as long as `file` is borrowed.
+    if unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
+}
+
+#[cfg(not(unix))]
+fn try_lock(file: &File) -> io::Result<()> {
+    file.try_lock().map_err(Into::into)
 }
 
 /// What ties a file to the model it was made from, which is only ever replaced whole.
@@ -296,7 +353,42 @@ mod tests {
             assert_eq!(open(&model, None, true).unwrap()[..], published[..]);
             assert_eq!(std::fs::read(&model).unwrap(), published);
         }
-        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|f| f.path()).filter(|p| *p != lock_path(&model)).collect();
+        assert_eq!(left, [model]);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_part_file_goes_only_once_nobody_writes_it() {
+        let dir = std::env::temp_dir().join(format!("vector-parts-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (model, best) = (dir.join("Hy-1.8B.gguf"), dir.join("Hy-1.8B-b.gguf"));
+        std::fs::write(&model, sample()).unwrap();
+        let part = model.with_extension("part-1");
+        let others = [model.with_extension("part"), best.with_extension("part-1")];
+        for file in others.iter().chain([&part]) {
+            std::fs::write(file, b"half").unwrap();
+        }
+        let writer = Claim::on(&best).unwrap();
+        assert!(!others[1].exists());
+        std::fs::write(&others[1], b"half").unwrap();
+        sweep(&best);
+        assert!(others[1].exists() && part.exists());
+
+        let other = Claim::on(&model).unwrap();
+        std::fs::write(&part, b"half").unwrap();
+        sweep(&model);
+        // Another Vector is rewriting it: this one loads the model into memory.
+        let turned = open(&model, Some(Order::Fours), true).unwrap();
+        assert_eq!(read(&turned).unwrap().1, Some(Order::Fours));
+        assert!(part.exists() && std::fs::read(&model).unwrap() == sample());
+        drop(other);
+        open(&model, Some(Order::Fours), true).unwrap();
+        assert!(!part.exists() && std::fs::read(&model).unwrap() == turned[..]);
+        std::fs::write(&part, b"half").unwrap();
+        sweep(&model);
+        assert!(!part.exists() && others.iter().all(|o| o.exists()));
+        drop((writer, turned));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
@@ -329,6 +421,7 @@ mod tests {
         }
         // Other sizes are another processor's or another model's.
         assert!(packed(&model, &[100, 128, 1]).is_none());
+        drop(file);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

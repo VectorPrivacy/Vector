@@ -14250,6 +14250,7 @@ name = "vector-translate"
 version = "0.1.0"
 dependencies = [
  "fxtranslate",
+ "libc",
  "memmap2",
  "sha2 0.10.9",
  "unicode-general-category",
