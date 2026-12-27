@@ -740,6 +740,7 @@ pub enum Act {
     Pick(&'static str, &'static str),
     Unblock(String),
     CopyLogs,
+    CopyGrant(String),
     /// Test builds: Performance's two buttons.
     PerfBench,
     PerfSession,
@@ -5257,6 +5258,33 @@ fn overlay_add_program(on: &OnAct) -> AnyElement {
         .into_any_element()
 }
 
+/// What the Flatpak sandbox withholds from games, why it's wanted, what it opens, and the command.
+fn overlay_grant(need: Vec<&'static str>, on: &OnAct) -> AnyElement {
+    let line = |text: SharedString| div().text_size(px(13.)).line_height(px(18.)).text_color(white_a(0.6)).child(text);
+    let command = crate::flatpak::grant_command(&need);
+    let mut card = div()
+        .flex()
+        .flex_col()
+        .gap(px(8.))
+        .mb(px(10.))
+        .p(px(12.))
+        .rounded(px(10.))
+        .bg(c(0x141414))
+        .border_1()
+        .border_color(c(0x262626))
+        .child(div().text_size(px(14.)).font_weight(FontWeight::BOLD).text_color(c(0xffffff)).child(t::settings_overlay_sandbox_title()));
+    if need.contains(&"--socket=x11") {
+        card = card.child(line(t::settings_overlay_sandbox_x11().into()));
+    }
+    if need.len() > 1 || !need.contains(&"--socket=x11") {
+        card = card.child(line(t::settings_overlay_sandbox_steam().into()));
+    }
+    card.child(line(t::settings_overlay_sandbox_how().into()))
+        .child(div().p(px(8.)).rounded(px(6.)).bg(c(0x0a0a0a)).text_size(px(12.)).line_height(px(17.)).text_color(white_a(0.8)).child(command.clone()))
+        .child(div().flex().child(small_button("copy-grant", t::settings_overlay_sandbox_copy(), move || Act::CopyGrant(command.clone()), on)))
+        .into_any_element()
+}
+
 /// The main switch, and each game's own under it.
 fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
     let enabled = s.on.get(GAME_OVERLAY.key).copied().unwrap_or(true);
@@ -5267,6 +5295,10 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(row(s, GAME_OVERLAY.key, on, false))
         .child(note(t::settings_overlay_about()))
         .child(div().mt(px(8.)).mb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::settings_overlay_games().to_uppercase()));
+    let need = crate::flatpak::games_need();
+    if !need.is_empty() {
+        col = col.child(overlay_grant(need, on));
+    }
     if crate::programs::supported() {
         col = col.child(overlay_add_program(on));
     }

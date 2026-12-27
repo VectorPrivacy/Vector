@@ -24279,6 +24279,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::CopyLogs => self.copy_logs(cx),
+            Act::CopyGrant(command) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(command)),
             Act::OverlayGame(key, name, on) => {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
