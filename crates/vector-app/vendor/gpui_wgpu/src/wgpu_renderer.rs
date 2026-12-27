@@ -226,8 +226,9 @@ struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     /// `None` where the driver refused them: the full shaders draw everything.
     plain: Option<PlainPipelines>,
-    /// Draws the opaque runs of `Scene::picture_runs`; `None` as for `plain`.
+    /// Draw the opaque and the plain runs of `Scene::picture_runs`; `None` as for `plain`.
     solid_pictures: Option<wgpu::RenderPipeline>,
+    clear_pictures: Option<wgpu::RenderPipeline>,
     /// Draws gradients without corners or borders, blended and opaque; `None` as for `plain`.
     gradients: Option<[wgpu::RenderPipeline; 2]>,
     shadows: wgpu::RenderPipeline,
@@ -1044,6 +1045,20 @@ impl WgpuRendererCore {
                 shaders,
             )
         };
+        let clear_pictures = |shaders: &Stages<'_>| {
+            create_pipeline(
+                "clear_pictures",
+                "vs_plain_picture",
+                "fs_clear_picture",
+                &layouts.globals,
+                &layouts.instances,
+                Some(&layouts.texture),
+                wgpu::PrimitiveTopology::TriangleStrip,
+                &[Some(color_target.clone())],
+                1,
+                shaders,
+            )
+        };
         let gradients = |shaders: &Stages<'_>| {
             [color_target.clone(), wgpu::ColorTargetState { blend: None, ..color_target.clone() }].map(|target| {
                 create_pipeline(
@@ -1209,30 +1224,34 @@ impl WgpuRendererCore {
             ));
 
             #[cfg(not(target_family = "wasm"))]
-            let (plain, solid_pictures, gradients) = if gl {
+            let (plain, solid_pictures, clear_pictures, gradients) = if gl {
                 let shaders = Stages::new(device, PLAIN_SHADERS);
                 (
                     Building::Built(crate::gl_quads::accepted(device, || plain(&shaders))),
                     Building::Built(crate::gl_quads::accepted(device, || solid_pictures(&shaders))),
+                    Building::Built(crate::gl_quads::accepted(device, || clear_pictures(&shaders))),
                     Building::Built(crate::gl_quads::accepted(device, || gradients(&shaders))),
                 )
             } else {
                 (
                     building(s, apart, || Some(plain(&shaders))),
                     building(s, apart, || Some(solid_pictures(&shaders))),
+                    building(s, apart, || Some(clear_pictures(&shaders))),
                     building(s, apart, || Some(gradients(&shaders))),
                 )
             };
             #[cfg(target_family = "wasm")]
-            let (plain, solid_pictures, gradients) = (
+            let (plain, solid_pictures, clear_pictures, gradients) = (
                 building(s, apart, || Some(plain(&shaders))),
                 building(s, apart, || Some(solid_pictures(&shaders))),
+                building(s, apart, || Some(clear_pictures(&shaders))),
                 building(s, apart, || Some(gradients(&shaders))),
             );
             WgpuPipelines {
                 quads: quads.done(),
                 plain: plain.done(),
                 solid_pictures: solid_pictures.done(),
+                clear_pictures: clear_pictures.done(),
                 gradients: gradients.done(),
                 shadows: shadows.done(),
                 path_rasterization: path_rasterization.done(),
@@ -2342,10 +2361,12 @@ impl WgpuRendererCore {
                                 let at = range.start + start;
                                 start += len;
                                 for (shading, run) in scene.picture_runs(at..at + len) {
-                                    let pipeline = match (shading, &pipelines.solid_pictures) {
-                                        (Shading::Opaque, Some(solid)) if !hole => solid,
-                                        _ => pipeline,
-                                    };
+                                    let pipeline = match shading {
+                                        Shading::Opaque => pipelines.solid_pictures.as_ref(),
+                                        Shading::Plain => pipelines.clear_pictures.as_ref(),
+                                        _ => None,
+                                    }
+                                    .unwrap_or(pipeline);
                                     self.draw_sprites(
                                         &instance_bindings.polychrome_sprites,
                                         texture_id,

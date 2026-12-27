@@ -76,9 +76,11 @@ struct PlainPictureVarying {
     @location(0) tile_position: vec2<f32>,
     // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
     @location(1) @interpolate(flat) shade: f32,
+    // A texel to a pixel: nothing for a filter to mix.
+    @location(2) @interpolate(flat) exact: u32,
 }
 
-// The middle of an opaque picture: `Scene::picture_runs`.
+// The middle of a picture: `Scene::picture_runs`.
 fn plain_picture(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, tile: AtlasTile, shade: f32) -> PlainPictureVarying {
     let corner = bounds.origin + unit_vertex * bounds.size;
     let clipped = clamp(corner, mask.origin, mask.origin + mask.size);
@@ -86,10 +88,21 @@ fn plain_picture(unit_vertex: vec2<f32>, bounds: Bounds, mask: Bounds, tile: Atl
     out.position = to_device_position_impl(clipped);
     out.tile_position = to_tile_position(unit_vertex + (clipped - corner) / bounds.size, tile);
     out.shade = shade;
+    let texels = vec2<f32>(tile.bounds.size);
+    out.exact = u32(all(abs(bounds.size - texels) < vec2<f32>(0.001)) && all(abs(bounds.origin - round(bounds.origin)) < vec2<f32>(0.001)));
     return out;
 }
 
 @fragment
 fn fs_plain_picture(input: PlainPictureVarying) -> @location(0) vec4<f32> {
     return vec4<f32>(textureSample(t_sprite, s_sprite, input.tile_position).rgb * input.shade, 1.0);
+}
+
+@fragment
+fn fs_clear_picture(input: PlainPictureVarying) -> @location(0) vec4<f32> {
+    var sample = textureSample(t_sprite, s_sprite, input.tile_position);
+    if (input.exact == 0u) {
+        sample = premultiplied_filter(sample, input.tile_position);
+    }
+    return blend_color(sample, input.shade);
 }

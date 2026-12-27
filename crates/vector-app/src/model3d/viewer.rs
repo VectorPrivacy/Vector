@@ -642,6 +642,15 @@ impl ModelViewer {
                     cx.notify();
                 }),
             )
+            // A click quicker than a frame ends before the frame that follows its drag.
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|v, _, _, cx| {
+                    v.scrubbing = false;
+                    v.view.up();
+                    cx.notify();
+                }),
+            )
             .child(measure)
             .child({
                 let me = cx.entity().downgrade();

@@ -94,8 +94,8 @@ pub struct Scene {
     /// pixels. Content masks are mapped where they are pushed, so outer clips stay put.
     pub(crate) zoom: Option<(Point<ScaledPixels>, f32)>,
     /// Clips that hold over a keyed subtree, which records its primitives clipped by its own
-    /// masks alone, so it can be replayed elsewhere: (outer mask, scale factor).
-    outer: Vec<(ContentMask<Pixels>, f32)>,
+    /// masks alone, so it can be replayed elsewhere.
+    outer: Vec<Outer>,
     /// The slot primitives inserted now are drawn through: [`crate::Window::with_projection`].
     pub(crate) projecting: u8,
     /// Each slot's homography and lighting, copied in as the frame is presented.
@@ -500,7 +500,11 @@ impl Scene {
     }
 
     pub fn push_layer(&mut self, bounds: Bounds<ScaledPixels>) {
-        let order = self.primitive_bounds.insert(bounds);
+        let drawn = match self.outer.last() {
+            Some(Outer { look, scale, .. }) if look.moves() => zoomed(bounds, look.at.scale(*scale), look.k),
+            _ => bounds,
+        };
+        let order = self.primitive_bounds.insert(drawn);
         self.layer_stack.push(order);
         self.paint_operations.push(PaintOperation::StartLayer(self.recorded.layers.len() as u32));
         self.recorded.layers.push(bounds);
@@ -511,14 +515,14 @@ impl Scene {
         self.paint_operations.push(PaintOperation::EndLayer);
     }
 
-    pub(crate) fn push_outer(&mut self, mask: ContentMask<Pixels>, scale: f32) {
+    pub(crate) fn push_outer(&mut self, mask: ContentMask<Pixels>, scale: f32, look: Look) {
         self.paint_operations.push(PaintOperation::PushOuter(self.recorded.outers.len() as u32));
-        self.recorded.outers.push((mask, scale));
-        let mask = match self.outer.last() {
-            Some((o, _)) => mask.intersect(o),
-            None => mask,
+        self.recorded.outers.push(Outer { mask, scale, look });
+        let (mask, look) = match self.outer.last() {
+            Some(o) => (o.look.of_mask(mask).intersect(&o.mask), look.within(&o.look)),
+            None => (mask, look),
         };
-        self.outer.push((mask, scale));
+        self.outer.push(Outer { mask, scale, look });
     }
 
     pub(crate) fn pop_outer(&mut self) {
@@ -572,11 +576,12 @@ impl Scene {
                 }
                 PaintOperation::EndLayer => self.pop_layer(),
                 PaintOperation::PushOuter(at) => {
-                    let (mut mask, scale) = old.outers[at as usize];
+                    let Outer { mut mask, scale, mut look } = old.outers[at as usize];
                     if let Some((by, _)) = by {
                         mask.shift(by);
+                        look.shift(by);
                     }
-                    self.push_outer(mask, scale);
+                    self.push_outer(mask, scale, look);
                 }
                 PaintOperation::PopOuter => self.pop_outer(),
             }
@@ -611,9 +616,18 @@ impl Scene {
             primitive.project(self.projecting);
         }
         // Recorded clipped by its own masks only, so a shifted replay can clip it afresh.
-        let clipped = self.outer.last().map(|(outer, scale)| clip.of(primitive.mask(), outer, *scale));
+        let clipped = self.outer.last().map(|outer| clip.of(primitive.mask(), outer));
         let mask = clipped.as_ref().unwrap_or(primitive.mask());
-        let bounds = primitive.bounds().intersect(&mask.bounds);
+        // Its look, too, is of the drawn copy alone.
+        let looked = self.outer.last().filter(|outer| !outer.look.is_plain()).map(|outer| {
+            let mut drawn = primitive.clone();
+            if outer.look.moves() {
+                drawn.zoom(outer.look.at.scale(outer.scale), outer.look.k);
+            }
+            drawn.fade(outer.look.opacity);
+            drawn
+        });
+        let bounds = looked.as_ref().unwrap_or(&primitive).bounds().intersect(&mask.bounds);
         let shown = !bounds.is_empty();
         if !shown && clipped.is_none() {
             return;
@@ -623,7 +637,7 @@ impl Scene {
                 Some(order) => *order,
                 None => self.primitive_bounds.insert(bounds),
             };
-            let mut drawn = primitive.clone();
+            let mut drawn = looked.unwrap_or_else(|| primitive.clone());
             if let Some(mask) = clipped {
                 *drawn.mask_mut() = mask;
             }
@@ -924,7 +938,7 @@ pub(crate) struct Recorded {
     surfaces: Vec<PaintSurface>,
     backdrops: Vec<Backdrop>,
     layers: Vec<Bounds<ScaledPixels>>,
-    outers: Vec<(ContentMask<Pixels>, f32)>,
+    outers: Vec<Outer>,
 }
 
 impl Recorded {
@@ -946,17 +960,74 @@ impl Recorded {
 /// The capacity of each of a scene's lists.
 pub(crate) type SceneRoom = [usize; 23];
 
+/// How a sliding view shows its drawing: moved and scaled, `p -> at + p * k`, and faded.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Look {
+    pub(crate) at: Point<Pixels>,
+    pub(crate) k: f32,
+    pub(crate) opacity: f32,
+}
+
+impl Look {
+    pub(crate) const PLAIN: Self = Self { at: point(Pixels::ZERO, Pixels::ZERO), k: 1., opacity: 1. };
+
+    pub(crate) fn new(zoom: Option<(Point<Pixels>, f32)>, opacity: f32) -> Self {
+        let (at, k) = zoom.unwrap_or((Point::default(), 1.));
+        Self { at, k, opacity }
+    }
+
+    /// The zoom an element drawn in it takes, itself under `zoom`.
+    pub(crate) fn zoom(&self, zoom: Option<(Point<Pixels>, f32)>) -> Option<(Point<Pixels>, f32)> {
+        let own = Self::new(zoom, 1.).within(self);
+        if own.moves() { Some((own.at, own.k)) } else { zoom }
+    }
+
+    pub(crate) fn is_plain(&self) -> bool {
+        *self == Self::PLAIN
+    }
+
+    fn moves(&self) -> bool {
+        self.k != 1. || self.at != Point::default()
+    }
+
+    /// This look of a drawing that `outer` shows in turn.
+    pub(crate) fn within(&self, outer: &Self) -> Self {
+        let at = point(outer.at.x + self.at.x * outer.k, outer.at.y + self.at.y * outer.k);
+        Self { at, k: self.k * outer.k, opacity: self.opacity * outer.opacity }
+    }
+
+    /// The same look of a drawing recorded `by` further on.
+    fn shift(&mut self, by: Point<Pixels>) {
+        self.at = point(self.at.x + by.x * (1. - self.k), self.at.y + by.y * (1. - self.k));
+    }
+
+    fn of_mask(&self, mut mask: ContentMask<Pixels>) -> ContentMask<Pixels> {
+        if self.moves() {
+            mask.zoom(self.at, self.k);
+        }
+        mask
+    }
+}
+
+/// What surrounds a subtree that is recorded on its own terms.
+#[derive(Clone, Copy)]
+struct Outer {
+    mask: ContentMask<Pixels>,
+    scale: f32,
+    look: Look,
+}
+
 /// The last mask clipped by the outer one: a run of glyphs shares its mask.
 #[derive(Default)]
 struct OuterClip(Option<(ContentMask<ScaledPixels>, ContentMask<ScaledPixels>)>);
 
 impl OuterClip {
     #[inline]
-    fn of(&mut self, mask: &ContentMask<ScaledPixels>, outer: &ContentMask<Pixels>, scale: f32) -> ContentMask<ScaledPixels> {
+    fn of(&mut self, mask: &ContentMask<ScaledPixels>, outer: &Outer) -> ContentMask<ScaledPixels> {
         match &self.0 {
             Some((from, to)) if from == mask => *to,
             _ => {
-                let to = mask.unscale(scale).intersect(outer).scale(scale);
+                let to = outer.look.of_mask(mask.unscale(outer.scale)).intersect(&outer.mask).scale(outer.scale);
                 self.0 = Some((*mask, to));
                 to
             }
@@ -978,6 +1049,8 @@ pub trait ScenePrimitive: Clone + 'static {
     fn place(&mut self, order: DrawOrder, at: usize);
     /// Maps the geometry through `p -> a + p * k`.
     fn zoom(&mut self, a: Point<ScaledPixels>, k: f32);
+    /// Draws it this much fainter.
+    fn fade(&mut self, by: f32);
     /// Draws it through projection `slot` (1-based). Shadows, underlines, paths and surfaces
     /// draw flat.
     fn project(&mut self, _slot: u8) {}
@@ -992,7 +1065,7 @@ fn zoomed_corners(r: Corners<ScaledPixels>, k: f32) -> Corners<ScaledPixels> {
 }
 
 macro_rules! scene_primitive {
-    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block $(, bounds |$s:ident| $bounds:block)? $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
+    ($ty:ty, $kind:ident, $list:ident, |$x:ident, $a:ident, $k:ident| $zoom:block, fade |$f:ident, $by:ident| $fade:block $(, bounds |$s:ident| $bounds:block)? $(, project |$p:ident, $slot:ident| $project:block)? $(, id |$i:ident, $at:ident| $id:block)?) => {
         #[allow(private_interfaces)]
         impl ScenePrimitive for $ty {
             const KIND: PrimitiveKind = PrimitiveKind::$kind;
@@ -1032,6 +1105,11 @@ macro_rules! scene_primitive {
                 $x.bounds = zoomed($x.bounds, $a, $k);
                 $zoom
             }
+            #[inline]
+            fn fade(&mut self, $by: f32) {
+                let $f = self;
+                $fade
+            }
             $(#[inline]
             fn project(&mut self, $slot: u8) {
                 let $p = self;
@@ -1046,7 +1124,7 @@ scene_primitive!(Shadow, Shadow, shadows, |x, a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
     x.element_bounds = zoomed(x.element_bounds, a, k);
     x.element_corner_radii = zoomed_corners(x.element_corner_radii, k);
-}, bounds |s| {
+}, fade |x, by| { x.color = x.color.opacity(by); }, bounds |s| {
     // An inset shadow draws across its element: its hole may lie wholly outside, and ordering
     // or clipping by the hole would put it under what it covers, or drop it.
     if s.inset == 1 { &s.element_bounds } else { &s.bounds }
@@ -1055,6 +1133,9 @@ scene_primitive!(Quad, Quad, quads, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
     let w = x.border_widths;
     x.border_widths = Edges { top: w.top * k, right: w.right * k, bottom: w.bottom * k, left: w.left * k };
+}, fade |x, by| {
+    x.background = x.background.opacity(by);
+    x.border_color = x.border_color.opacity(by);
 }, project |x, slot| { x.background.pad = slot as u32; });
 scene_primitive!(Path<ScaledPixels>, Path, paths, |x, a, k| {
     for v in Arc::make_mut(&mut x.vertices) {
@@ -1065,20 +1146,20 @@ scene_primitive!(Path<ScaledPixels>, Path, paths, |x, a, k| {
         live.moved = point(a.x + live.moved.x * k, a.y + live.moved.y * k);
         live.zoomed *= k;
     }
-}, id |x, at| { x.id = PathId(at); });
+}, fade |x, by| { x.color = x.color.opacity(by); }, id |x, at| { x.id = PathId(at); });
 scene_primitive!(Underline, Underline, underlines, |x, _a, k| {
     x.thickness = x.thickness * k;
-});
-scene_primitive!(MonochromeSprite, MonochromeSprite, monochrome_sprites, |x, _a, _k| {}, project |x, slot| { x.pad = slot as u32; });
-scene_primitive!(SubpixelSprite, SubpixelSprite, subpixel_sprites, |x, _a, _k| {}, project |x, slot| { x.pad = slot as u32; });
+}, fade |x, by| { x.color = x.color.opacity(by); });
+scene_primitive!(MonochromeSprite, MonochromeSprite, monochrome_sprites, |x, _a, _k| {}, fade |x, by| { x.color = x.color.opacity(by); }, project |x, slot| { x.pad = slot as u32; });
+scene_primitive!(SubpixelSprite, SubpixelSprite, subpixel_sprites, |x, _a, _k| {}, fade |x, by| { x.color = x.color.opacity(by); }, project |x, slot| { x.pad = slot as u32; });
 scene_primitive!(PolychromeSprite, PolychromeSprite, polychrome_sprites, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
-}, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 3) | (slot as u32) << 8; });
-scene_primitive!(PaintSurface, Surface, surfaces, |x, _a, _k| {});
+}, fade |x, by| { x.opacity *= by; }, project |x, slot| { x.grayscale.0 = (x.grayscale.0 & 3) | (slot as u32) << 8; });
+scene_primitive!(PaintSurface, Surface, surfaces, |x, _a, _k| {}, fade |_x, _by| {});
 scene_primitive!(Backdrop, Backdrop, backdrops, |x, _a, k| {
     x.corner_radii = zoomed_corners(x.corner_radii, k);
     x.blur_radius = x.blur_radius * k;
-});
+}, fade |_x, _by| {});
 
 #[cfg_attr(
     all(

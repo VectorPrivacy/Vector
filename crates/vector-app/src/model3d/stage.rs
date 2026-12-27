@@ -466,13 +466,15 @@ pub fn stage(models: &mut Models, f: &Facts, src: impl FnOnce() -> Option<Src>, 
             el = el.child(tools);
         }
     }
-    let (down, wheel) = (on.clone(), on.clone());
+    let (down, up, wheel) = (on.clone(), on.clone(), on.clone());
     let ready = v.ready();
     Some(
         el.when(ready, |d| d.cursor(if dragging { gpui::CursorStyle::ClosedHand } else { gpui::CursorStyle::OpenHand }))
             .on_mouse_down(MouseButton::Left, move |e, w, cx| {
                 down(Act::Down(f32::from(e.position.x), f32::from(e.position.y)), w, cx);
             })
+            // A click quicker than a frame ends before the frame that follows its drag.
+            .on_mouse_up(MouseButton::Left, move |_, w, cx| up(Act::Up, w, cx))
             .on_scroll(move |e, w, cx| {
                 // In a chat a plain wheel scrolls it; ctrl+wheel (a trackpad's pinch) zooms.
                 if e.modifiers.control {

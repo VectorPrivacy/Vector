@@ -254,13 +254,8 @@ impl Overlay {
             .flex_col()
             .overflow_hidden()
             .child(body);
-        // Zoomed only while it arrives: rows under a zoom can't replay their last drawing.
         let shown = phase(e, 0.09, 0.2);
-        let panel = if panel_v < 1. || shown < 1. {
-            gpui::zoom(panel).origin(0.5, 0.).shift(0., -18. * (1. - panel_v)).scale(0.97 + 0.03 * panel_v).opacity(shown).into_any_element()
-        } else {
-            panel.into_any_element()
-        };
+        let panel = gpui::zoom(panel).origin(0.5, 0.).shift(0., -18. * (1. - panel_v)).scale(0.97 + 0.03 * panel_v).opacity(shown);
         let panel = div().absolute().top(px(top)).left(px(left)).w(px(pw)).h(px(ph.max(120.))).child(panel);
 
         let status = pop(&mut self.status_seen, self.status_open, window).map(|(k, open)| {
@@ -864,6 +859,15 @@ impl Overlay {
                 }
             }
             self.chat_ids = now;
+        }
+        if let Some(resume) = self.posts.land.take()
+            && self.jump.is_none()
+        {
+            let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
+            if let Some(ix) = self.chat_ids.iter().position(|i| i == id) {
+                let height = self.chat_list.viewport_bounds().size.height;
+                crate::forum::scroll_resume(&self.chat_list, &resume, ix, height, self.rows_ctx.root.is_some());
+            }
         }
         if let Some((target, asked)) = self.jump.clone() {
             if let Some(ix) = self.chat_ids.iter().position(|i| *i == target) {

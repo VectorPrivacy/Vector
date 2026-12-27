@@ -27,6 +27,7 @@ use crate::{
     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
 
+use crate::scene::Look;
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
 use crate::interactive::TouchEvent;
 use anyhow::{Context as _, Result, anyhow};
@@ -1374,6 +1375,8 @@ pub(crate) struct DrawCtx {
     opacity: f32,
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
+    look: Look,
+    true_colors: bool,
     keep_ltr: bool,
     keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     keyed_depth: usize,
@@ -1670,6 +1673,8 @@ pub struct Window {
     deferred_within: Option<(usize, usize)>,
     /// A scaled subtree's map, `p -> a + p * k` in window points, composed with any outer one.
     pub(crate) element_zoom: Option<(Point<Pixels>, f32)>,
+    /// How the sliding views being drawn are shown, which what they hold is drawn without.
+    pub(crate) look: Look,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     /// A tab stop the keyboard just moved to, to be scrolled into view where it next prepaints.
@@ -2993,6 +2998,7 @@ impl Window {
             input_muted: false,
             deferred_within: None,
             element_zoom: None,
+            look: Look::PLAIN,
             requested_autoscroll: None,
             reveal_focus: None,
             scroll_parents: Vec::new(),
@@ -3210,6 +3216,18 @@ macro_rules! shift_mask {
             pub(crate) fn shift(&mut self, d: Point<$p>) {
                 self.bounds.origin = point(self.bounds.origin.x + d.x, self.bounds.origin.y + d.y);
                 self.fade.shift(d);
+            }
+
+            /// Scale the mask's rectangle and move it, `p -> a + p * k`; its rounding and the
+            /// length of its ramps stay.
+            pub(crate) fn zoom(&mut self, a: Point<$p>, k: f32) {
+                let b = self.bounds;
+                self.bounds = Bounds {
+                    origin: point(a.x + b.origin.x * k, a.y + b.origin.y * k),
+                    size: size(b.size.width * k, b.size.height * k),
+                };
+                let f = &mut self.fade;
+                (f.top, f.bottom, f.left, f.right) = (a.y + f.top * k, a.y + f.bottom * k, a.x + f.left * k, a.x + f.right * k);
             }
         }
     };
@@ -5700,6 +5718,8 @@ impl Window {
             opacity: self.element_opacity,
             input_muted: self.input_muted,
             zoom: self.element_zoom,
+            look: self.look,
+            true_colors: self.true_colors,
             keep_ltr: self.keep_ltr,
             keyed_outer: self.keyed_outer.clone(),
             keyed_depth: self.keyed_depth,
@@ -5719,6 +5739,8 @@ impl Window {
         self.element_opacity = ctx.opacity;
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
+        self.look = ctx.look;
+        self.true_colors = ctx.true_colors;
         self.keep_ltr = ctx.keep_ltr;
         self.keyed_outer.clone_from(&ctx.keyed_outer);
         self.keyed_depth = ctx.keyed_depth;
@@ -5735,6 +5757,8 @@ impl Window {
             opacity,
             input_muted,
             zoom,
+            look,
+            true_colors,
             keep_ltr,
             keyed_outer,
             keyed_depth,
@@ -5750,6 +5774,8 @@ impl Window {
         self.element_opacity = opacity;
         self.input_muted = input_muted;
         self.element_zoom = zoom;
+        self.look = look;
+        self.true_colors = true_colors;
         self.keep_ltr = keep_ltr;
         self.keyed_outer = keyed_outer;
         self.keyed_depth = keyed_depth;
@@ -6145,10 +6171,11 @@ impl Window {
         result
     }
 
-    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top.
-    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self)) {
+    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top, shown
+    /// through `look`.
+    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, look: Look, f: impl FnOnce(&mut Self)) {
         let scale = self.scale_factor();
-        self.next_frame.scene.push_outer(outer, scale);
+        self.next_frame.scene.push_outer(outer, scale, look);
         self.keyed_root(f);
         self.next_frame.scene.pop_outer();
     }
@@ -6434,6 +6461,19 @@ impl Window {
         let result = f(self);
         self.next_frame.scene.zoom = previous_device;
         self.element_zoom = previous;
+        result
+    }
+
+    /// Runs `f` as if nothing around it scaled, moved or faded it: whoever shows its drawing
+    /// gives it the look that this hands to `f`.
+    pub(crate) fn with_look<R>(&mut self, f: impl FnOnce(&mut Self, Look) -> R) -> R {
+        let own = Look::new(self.element_zoom, self.element_opacity);
+        let whole = own.within(&self.look);
+        let look = std::mem::replace(&mut self.look, whole);
+        let opacity = std::mem::replace(&mut self.element_opacity, 1.);
+        let result = self.with_zoom_state(None, |window| f(window, own));
+        self.element_opacity = opacity;
+        self.look = look;
         result
     }
 
@@ -6817,10 +6857,10 @@ impl Window {
             text_style_stack: self.text_style_stack.clone(),
             content_mask,
             rem_size: self.rem_size(),
-            opacity: self.element_opacity,
+            opacity: self.element_opacity * self.look.opacity,
             input_muted: self.input_muted,
             true_colors: self.true_colors,
-            zoom: self.element_zoom,
+            zoom: self.look.zoom(self.element_zoom),
             priority,
             element: Some(element),
             absolute_offset,
