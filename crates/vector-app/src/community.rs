@@ -1102,12 +1102,8 @@ pub fn slim_header(
     topic: Option<AnyElement>,
     on: &OnAct,
 ) -> impl IntoElement {
-    // Between two extra buttons and Back there's no centred room for a name: it moves left.
-    let (title_w, shift) = match pins.is_some() as u8 + threads as u8 {
-        0 => (0.6, 0.),
-        1 => (0.5, 0.),
-        _ => (0.48, 76.),
-    };
+    // Centred while the name fits, else in the room between Back and the buttons.
+    let actions_w = 54. + 40. * (pins.is_some() as u8 + threads as u8) as f32;
     let face = match store.icon(&com.community_id) {
         Some(path) => crate::pic::img_face(path, 22.).object_fit(gpui::ObjectFit::Cover).size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
         None => img(crate::theme::group_face()).size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
@@ -1118,26 +1114,28 @@ pub fn slim_header(
         .relative()
         .map(|d| crate::theme::chat_header_ground(d, false))
         .flex()
-        .justify_center()
+        .child(div().flex_1().min_w(px(46.)))
         .child(
             div()
                 .id("slim-chat-title")
                 .cursor_pointer()
                 .on_click(click(on, || Act::Panel))
                 .pt(px(if topic.is_some() { 8. } else { 18. }))
-                .max_w(gpui::relative(title_w))
-                .mr(px(shift))
+                .max_w(gpui::relative(0.6))
+                .min_w_0()
                 .flex()
                 .flex_col()
                 .items_center()
                 .child(
                     div()
+                        .max_w_full()
                         .flex()
                         .items_center()
                         .gap(px(6.))
                         .child(face)
                         .child(
                             div()
+                                .min_w_0()
                                 .truncate()
                                 .font_family(RUBIK)
                                 .font_weight(FontWeight::BOLD)
@@ -1163,6 +1161,7 @@ pub fn slim_header(
                         .child(line)
                 })),
         )
+        .child(div().flex_1().min_w(px(actions_w)))
         .child(
             div()
                 .absolute()
