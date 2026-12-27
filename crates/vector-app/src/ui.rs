@@ -7526,7 +7526,8 @@ impl VectorApp {
 
     /// Play a streamable attachment from its host; one that won't stream downloads instead.
     fn open_stream(&mut self, chat: SharedString, msg_id: String, att_id: String, play: bool, cx: &mut Context<Self>) {
-        let Some(att) = self.message_in(&chat, &msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id)) else {
+        let held = self.message_in(&chat, &msg_id).and_then(|m| m.attachments.into_iter().find(|a| a.id == att_id));
+        let Some(att) = held.or_else(|| self.search_attachment(&msg_id, &att_id)) else {
             self.media.borrow_mut().clips.remove(&att_id);
             return;
         };
@@ -7628,7 +7629,7 @@ impl VectorApp {
         }
         let rx = backend::run(backend::attachments::download(
             chat.to_string(),
-            msg_id,
+            msg_id.clone(),
             att_id.clone(),
             auto,
         ));
@@ -7638,6 +7639,7 @@ impl VectorApp {
             }
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().started.remove(&att_id);
+                this.search_refetched(&msg_id, cx);
                 cx.notify();
             })
             .ok();
