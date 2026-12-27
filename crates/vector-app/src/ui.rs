@@ -20797,6 +20797,7 @@ impl VectorApp {
                         media.embed_autoplay.remove(&url);
                     }
                     Err(e) => {
+                        log::warn!("[video] {url}: {e}");
                         media.embed_autoplay.remove(&url);
                         media.embed_videos.insert(url, VideoState::Failed(e));
                     }
