@@ -364,6 +364,8 @@ pub struct VectorApp {
     /// A Community channel's history past the database: all fetched, or the last ask failed.
     history_net: HashMap<String, bool>,
     history_net_busy: HashSet<String>,
+    /// The chat and oldest message a list too short to scroll last asked for more above.
+    history_filled: Option<(SharedString, u64)>,
     /// A batch of on-screen people is on its way to the profile queue.
     profile_flush: bool,
     /// The bulk emoji import grid.
@@ -1446,6 +1448,7 @@ impl VectorApp {
             history_done: HashSet::new(),
             history_net: HashMap::new(),
             history_net_busy: HashSet::new(),
+            history_filled: None,
             profile_flush: false,
             read_sent: None,
             pack_crop: None,
@@ -6182,6 +6185,7 @@ impl VectorApp {
         let count = this.rebuild_rows();
         this.timeline = timeline_state(count, cx.entity().downgrade());
         this.timeline.scroll_to_end();
+        this.history_filled = None;
         this.offer_unread_jump(&id);
         if let Some(Some(jump)) = this.opening.take() {
             this.jump_to_message(jump, cx);
@@ -6322,6 +6326,31 @@ impl VectorApp {
             c.messages.sort_by_key(|m| m.at);
         }
         n
+    }
+
+    /// Only a scroll asks for older history, and rows too few to fill a Community channel never
+    /// scroll: thread replies take a place in the page and no row.
+    fn fill_history(&mut self, cx: &mut Context<Self>) {
+        if !self.live || self.paging || self.opening.is_some() || self.forum_mode().is_some() {
+            return;
+        }
+        let Some(id) = self.open.clone() else { return };
+        if self.history_net.contains_key(id.as_ref()) || self.history_net_busy.contains(id.as_ref()) {
+            return;
+        }
+        if self.timeline.viewport_bounds().size.height <= px(0.) || self.timeline.max_offset_for_scrollbar().y > px(1.) {
+            return;
+        }
+        let oldest = {
+            let store = self.store.borrow();
+            store.community_of(&id).and_then(|_| store.chat(&id)).and_then(|c| c.messages.first()).map(|m| m.at)
+        };
+        // Once per page: an ask that brought nothing older is not repeated.
+        let Some(asked) = oldest.map(|at| (id, at)).filter(|a| self.history_filled.as_ref() != Some(a)) else { return };
+        self.history_filled = Some(asked);
+        // Pages change the rows, which are being drawn.
+        let me = cx.entity();
+        cx.defer(move |cx| me.update(cx, |app, cx| app.load_older(cx)));
     }
 
     /// The page of history before the oldest message held.
@@ -13031,6 +13060,9 @@ impl VectorApp {
             gpui::StyleRefinement::default().absolute().inset_0(),
             move |app, window, cx| {
                 app.bar_update(cx);
+                if listed {
+                    app.fill_history(cx);
+                }
                 let store = app.store.clone();
                 let store = store.borrow();
                 let bar = (listed && bare).then(|| crate::scrollbar::render(&app.bar, window, app.bar_on(cx)));
