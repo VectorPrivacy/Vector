@@ -131,6 +131,8 @@ pub(crate) struct WindowState {
     ime_serial: Cell<i32>,
     /// The first serial of the field typed in now: an older edit was meant for the one before.
     ime_since: Cell<i32>,
+    /// A field took focus in this frame, which can't be read until the frame is over.
+    field_moved: Cell<bool>,
     callbacks: Callbacks,
     /// Frames handed to SurfaceFlinger in buffers of the window's own: `crate::surfaces`.
     surfaces: RefCell<Option<crate::surfaces::Surfaces>>,
@@ -292,6 +294,7 @@ impl AndroidWindow {
             field: RefCell::new(None),
             ime_serial: Cell::new(0),
             ime_since: Cell::new(0),
+            field_moved: Cell::new(false),
             callbacks: Callbacks::default(),
             surfaces: RefCell::new(None),
             own_failed: Cell::new(false),
@@ -396,6 +399,9 @@ impl WindowState {
             })
         });
         self.drawing.set(false);
+        if self.field_moved.take() {
+            self.sync_field();
+        }
         let took = started.elapsed();
         self.last_frame.set(Some((Instant::now(), took)));
         if moving && STEADY.load(Ordering::Relaxed) {
@@ -1150,7 +1156,7 @@ impl PlatformWindow for AndroidWindow {
         self.0.ime_serial.set(since);
         self.0.field.replace(None);
         bridge::new_field(since);
-        self.0.sync_field();
+        self.0.field_moved.set(true);
     }
 
     fn text_input_state_changed(&self, change: TextInputStateChange) {
