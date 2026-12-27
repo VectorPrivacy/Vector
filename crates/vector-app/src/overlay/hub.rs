@@ -8,6 +8,8 @@ use gpui::Focusable;
 use gpui::{AnyElement, App, ClickEvent, Context, FontWeight, Hsla, MouseButton, SharedString, Window, div, px, svg};
 
 use super::layout::{self, Widget};
+use super::posts::View;
+use crate::data::Row;
 use super::{Act, OnAct, Overlay, PHONE_GROUND, ReplayAct, Tab, Tier, ease, glass, keycap, phase};
 use crate::t;
 use crate::theme::*;
@@ -793,8 +795,26 @@ impl Overlay {
                 .into_any_element();
         };
         let (glyph, name, sub, _) = app.read(cx).overlay_chat_head(&chat);
-        if !self.chat_built || !app.read(cx).overlay_chat_matches(&chat, &self.chat_ids) {
-            let now = app.read(cx).overlay_chat_ids(&chat);
+        self.show_posts(&chat, cx);
+        self.follow_sent(&chat, window, cx);
+        let slim = tier != Tier::Full;
+        let mut view = self.view_of(&chat, cx);
+        if let View::Post(post) = &view
+            && app.read(cx).overlay_post_gone(&chat, post)
+        {
+            self.posts_back(window, cx);
+            view = self.view_of(&chat, cx);
+        }
+        let post = match &view {
+            View::Post(p) => Some(p.clone()),
+            _ => None,
+        };
+        let timeline = matches!(view, View::Chat | View::Post(_));
+        let built = if timeline { self.sync_chat_rows(&chat, post.as_deref(), slim, cx) } else { None };
+        if let Some((rows, now, mut ctx)) = built {
+            ctx.lit = self.rows_ctx.lit.clone();
+            self.chat_rows = Rc::new(rows);
+            self.rows_ctx = Rc::new(ctx);
             match self.chat_built {
                 // History above, new messages below, a deletion between: only those rows change,
                 // and the rows in view stay put.
@@ -807,11 +827,13 @@ impl Overlay {
                 }
                 false => {
                     self.chat_built = true;
-                    self.chat_list.reset(now.len());
-                    let (me, chat) = (cx.entity().downgrade(), chat.clone());
+                    // A post reads from its top; a chat from its newest.
+                    let from = if post.is_some() { gpui::ListAlignment::Top } else { gpui::ListAlignment::Bottom };
+                    self.chat_list = gpui::ListState::new(now.len(), from, px(400.));
+                    let (me, chat, paged) = (cx.entity().downgrade(), chat.clone(), post.is_none());
                     // Near the top, the next page of history loads in.
                     self.chat_list.set_scroll_handler(move |e, _, cx| {
-                        if e.visible_range.start < 4 && e.count > 0 {
+                        if paged && e.visible_range.start < 4 && e.count > 0 {
                             let chat = chat.clone();
                             me.update(cx, |_, cx| {
                                 if let Some(app) = super::app().and_then(|a| a.upgrade()) {
@@ -848,9 +870,14 @@ impl Overlay {
         }
         // In view at its newest, under no switcher: read, as the main window reads an open chat.
         let in_view = self.open && self.tab == Tab::Chats && self.sharing.is_none() && !(tier != Tier::Full && self.picker);
-        if in_view && self.chat_list.is_scrolled_to_end() != Some(false) && self.read_sent.as_ref() != self.chat_ids.last() {
+        // A post is read once it is up; a chat once its newest is in view.
+        let at_end = post.is_some() || self.chat_list.is_scrolled_to_end() != Some(false);
+        if in_view && timeline && at_end && self.read_sent.as_ref() != self.chat_ids.last() {
             self.read_sent = self.chat_ids.last().cloned();
-            app.update(cx, |a, cx| a.overlay_read(&chat, cx));
+            app.update(cx, |a, cx| match &post {
+                Some(post) => a.overlay_read_post(&chat, post, cx),
+                None => a.overlay_read(&chat, cx),
+            });
         }
         let folded = tier != Tier::Full;
         let head = div()
@@ -904,36 +931,61 @@ impl Overlay {
         });
         let row_width = f32::from(self.chat_list.viewport_bounds().size.width);
         let width = row_width.max(260.);
+        // A list not laid out yet has no width to keep a row's drawing at: draw plainly, then again.
+        if row_width <= 0. {
+            window.request_animation_frame();
+        }
         let scale = crate::scale::chat() as f32 / 100.;
+        let (chat_rows, rows_ctx) = (self.chat_rows.clone(), self.rows_ctx.clone());
         let rows = gpui::list(self.chat_list.clone(), {
             let app = app.clone();
             let chat = chat.clone();
             let (rows_media, live) = app.read(cx).overlay_media();
-            move |ix, _, cx| {
-                let Some((id, media)) = app.read(cx).overlay_row_ident(&chat, ix) else { return div().into_any_element() };
+            let ids: Rc<Vec<String>> = Rc::new(self.chat_ids.clone());
+            move |ix, window, cx| {
+                let (Some(row), Some(id)) = (chat_rows.get(ix), ids.get(ix)) else { return div().into_any_element() };
+                let state = app.read(cx).overlay_row_state(&chat, row, &rows_ctx);
                 // A scroll moves a row's last drawing; it is built again when what it shows changes.
                 let lit = hovered.as_deref() == Some(id.as_str()) || replying.as_deref() == Some(id.as_str());
-                let opening = quick.as_ref().filter(|(q, _)| *q == id).map_or(0, |(_, k)| 1 + (k * 1000.) as u64);
-                let landed = jumped.as_ref().filter(|(j, _)| *j == id).map_or(0, |(_, t)| 1 + (t * 1000.) as u64);
-                let key = media ^ (lit as u64) ^ (opening << 1) ^ (landed << 13) ^ (((hovered.as_deref() == Some(id.as_str())) as u64) << 25);
+                let opening = quick.as_ref().filter(|(q, _)| q == id).map_or(0, |(_, k)| 1 + (k * 1000.) as u64);
+                let landed = jumped.as_ref().filter(|(j, _)| j == id).map_or(0, |(_, t)| 1 + (t * 1000.) as u64);
+                let key = state ^ (lit as u64) ^ (opening << 1) ^ (landed << 13) ^ (((hovered.as_deref() == Some(id.as_str())) as u64) << 25);
                 let (app, chat, row_on, hovered, replying, quick, jumped) = (app.clone(), chat.clone(), row_on.clone(), hovered.clone(), replying.clone(), quick.clone(), jumped.clone());
-                let (media, me) = (rows_media.clone(), me.clone());
+                let (media, me, chat_rows, rows_ctx) = (rows_media.clone(), me.clone(), chat_rows.clone(), rows_ctx.clone());
+                let after_message = ix > 0 && matches!(chat_rows.get(ix - 1), Some(Row::Message { .. }));
+                let keyed = SharedString::from(id.clone());
                 let row = move |_: &mut Window, cx: &mut App| {
                     let quick = quick.as_ref().map(|(id, k)| (id.as_str(), *k, QUICK.as_slice()));
-                    let row = app
-                        .read(cx)
-                        .overlay_row(&chat, ix, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width)
+                    let row = chat_rows
+                        .get(ix)
+                        .and_then(|row| app.read(cx).overlay_row(&chat, row, after_message, &rows_ctx, row_on.clone(), hovered.as_deref(), replying.as_deref(), quick, jumped.as_ref().map(|(id, t)| (id.as_str(), *t)), scale, width))
                         .unwrap_or_else(|| div().into_any_element());
                     // The main window may not draw while the game covers it: what these rows ask for starts here.
                     crate::media::pump(&media, me.clone(), live, cx);
                     crate::ui::VectorApp::start_row_work(&media, &app.downgrade(), live, cx);
                     row
                 };
-                gpui::keyed_measured(SharedString::from(id), key, px(row_width), row).into_any_element()
+                if row_width <= 0. {
+                    let mut row = row;
+                    return row(window, cx).into_any_element();
+                }
+                gpui::keyed_measured(keyed, key, px(row_width), row).into_any_element()
             }
         })
         .flex_1()
         .min_h_0();
+        let forum_on = self.forum_on(cx);
+        let lock = post.as_deref().and_then(|p| app.read(cx).overlay_comment_lock(&chat, p));
+        let composer = match (&view, lock) {
+            (View::Feed, _) => None,
+            (_, Some(why)) => Some(div().flex_shrink_0().m(px(14.)).px(px(14.)).py(px(12.)).rounded(px(14.)).bg(white_a(0.05)).text_size(px(13.5)).text_color(white_a(0.55)).child(why).into_any_element()),
+            _ => Some(self.composer_bar(&chat, on, window, cx)),
+        };
+        let body = match view {
+            View::Feed => Some(self.feed(&chat, slim, window, cx)),
+            View::Compose => Some(self.compose_pane(&chat, slim, cx)),
+            View::Chat | View::Post(_) => Some(rows.into_any_element()),
+        };
         div()
             .relative()
             .flex_1()
@@ -941,9 +993,11 @@ impl Overlay {
             .flex()
             .flex_col()
             .child(head)
-            .child(rows)
-            .child(self.composer_bar(&chat, on, window, cx))
+            .children(post.as_deref().and_then(|p| app.read(cx).overlay_post_bar(&chat, p, slim, &forum_on)))
+            .children(body)
+            .children(composer)
             .children(self.remove_prompt(on, window))
+            .children(self.poll_dialog(cx))
             .into_any_element()
     }
 
@@ -1005,7 +1059,7 @@ impl Overlay {
         )
     }
 
-    fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
         match act {
             T::Hover(on) => {
@@ -1029,6 +1083,8 @@ impl Overlay {
                 cx.notify();
             }
             T::Jump(target) => self.jump_to(chat, target, cx),
+            T::Thread => self.open_post(id, window, cx),
+            T::Branch(b) => self.on_branch(id, b, cx),
             T::Reply => {
                 self.replying = Some(id);
                 window.focus(&self.composer.focus_handle(cx), cx);

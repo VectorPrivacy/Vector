@@ -40,6 +40,7 @@ pub mod modular;
 mod quant_weights;
 pub mod quantizer;
 pub mod render;
+mod shrink;
 
 pub(crate) use group::VarDctBuffers;
 
@@ -130,6 +131,8 @@ pub struct DecoderState {
     pub high_precision: bool,
     pub alpha_mode: AlphaMode,
     pub adjust_orientation: bool,
+    /// Times to halve a frame that can be, see `shrink`.
+    pub shrink: u32,
     pub level5_limits: bool,
     pub sample_limit: Option<usize>,
     // Whether the latest level 1 LF frame was fully rendered.
@@ -173,6 +176,7 @@ impl DecoderState {
             high_precision: options.high_precision,
             alpha_mode: options.alpha_mode,
             adjust_orientation: options.adjust_orientation,
+            shrink: options.shrink,
             level5_limits,
             sample_limit: options.sample_limit,
             lf_frame_was_rendered: false,
@@ -344,6 +348,10 @@ pub struct Frame {
 impl Frame {
     pub fn toc(&self) -> &Toc {
         &self.toc
+    }
+
+    pub fn shrunk(&self) -> u32 {
+        shrink::applied(&self.decoder_state, &self.header)
     }
 
     pub fn header(&self) -> &FrameHeader {

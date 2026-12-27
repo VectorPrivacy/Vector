@@ -74,6 +74,28 @@ impl<B: AsRef<[u8]>> Picture<B> {
         Ok(Self { at, decoder, width: width as u32, height: height as u32, alpha, bytes })
     }
 
+    /// At a half or a quarter of its size, the smaller that still covers `to`, for a photo the
+    /// decoder can render that way: far less work than rendering it all.
+    pub fn shrink_to(mut self, to: (u32, u32)) -> ImageResult<Self> {
+        let halved = |len: u32, by: u32| len.div_ceil(1 << by);
+        let covers = |by: &u32| halved(self.width, *by) >= to.0 && halved(self.height, *by) >= to.1;
+        let Some(by) = (1..=2).rev().find(covers) else { return Ok(self) };
+        self.asks_for(self.blue_first())?;
+        self.decoder.set_shrink(by);
+        let mut rest = &self.bytes.as_ref()[self.at..];
+        if self.decoder.process(&mut rest, None, Some(&mut Shared)).map_err(failed)? != Event::FrameHeader {
+            return Err(failed(CUT_SHORT));
+        }
+        self.at = self.bytes.as_ref().len() - rest.len();
+        let by = self.decoder.shrunk();
+        (self.width, self.height) = (halved(self.width, by), halved(self.height, by));
+        Ok(self)
+    }
+
+    fn blue_first(&self) -> JxlColorType {
+        if self.alpha { JxlColorType::Bgra } else { JxlColorType::Bgr }
+    }
+
     fn asks_for(&mut self, kind: JxlColorType) -> ImageResult<()> {
         let extra = self.decoder.basic_info().map_or(0, |i| i.extra_channels.len());
         let format = JxlPixelFormat {
@@ -114,7 +136,7 @@ impl<B: AsRef<[u8]>> Picture<B> {
     /// The first frame as the tiles it is rendered in, blue first, of four bytes a pixel for a
     /// picture with transparency and three without. An error for a picture that isn't whole.
     pub fn tiles(mut self, sink: &dyn TileSink) -> ImageResult<()> {
-        let kind = if self.alpha { JxlColorType::Bgra } else { JxlColorType::Bgr };
+        let kind = self.blue_first();
         self.asks_for(kind)?;
         let mut out = [JxlOutputBuffer::from_sink(sink, self.height as usize, self.width as usize * kind.samples_per_pixel())];
         let mut rest = &self.bytes.as_ref()[self.at..];
@@ -131,7 +153,7 @@ impl<B: AsRef<[u8]>> Picture<B> {
     /// `take` gets the number of the first and the rows, of four bytes a pixel for a picture with
     /// transparency and three without. An error for a picture that isn't whole.
     pub fn rows(mut self, take: impl FnMut(usize, &[u8]) + Send) -> ImageResult<()> {
-        let kind = if self.alpha { JxlColorType::Bgra } else { JxlColorType::Bgr };
+        let kind = self.blue_first();
         self.asks_for(kind)?;
         let (line, height) = (self.width as usize * kind.samples_per_pixel(), self.height as usize);
         let strips = Strips::new(line, height, take);
@@ -366,16 +388,57 @@ mod tests {
     }
 
     #[test]
+    fn a_photo_rendered_smaller_looks_like_the_whole_one_shrunk() {
+        // Waves, hard edges and flat colour.
+        let picture = |w, h| image::RgbImage::from_fn(w, h, |x, y| {
+            let wave = |v: u32, by: f32| ((v as f32 / by).sin() * 90. + 128.) as u8;
+            if (x / 90 + y / 70) % 3 == 0 { image::Rgb([200, 60, 40]) } else { image::Rgb([wave(x, 23.), wave(y, 31.), wave(x + y, 40.)]) }
+        });
+        let photo = |w, h| crate::jxl::photo(&picture(w, h), w, h).expect("encodes");
+        let odd = photo(643, 517);
+        let pic = Picture::open(&odd[..]).unwrap().shrink_to((100, 100)).unwrap();
+        assert_eq!((pic.width, pic.height), (161, 130));
+        let mut held = 0;
+        pic.rows(|_, rows| held += rows.len()).unwrap();
+        assert_eq!(held, 161 * 130 * 3);
+        let photo = photo(640, 512);
+        for (file, off) in [(&photo[..], 2.), (TURNED, 4.)] {
+            let whole = Picture::open(file).unwrap();
+            let (w, h) = (whole.width, whole.height);
+            let whole = whole.bgr().unwrap();
+            for by in [2u32, 4] {
+                let to = (w.div_ceil(by), h.div_ceil(by));
+                let pic = Picture::open(file).unwrap().shrink_to(to).unwrap();
+                assert_eq!((pic.width, pic.height), to, "rendered at its size over {by}");
+                let mut small = vec![];
+                pic.rows(|_, rows| small.extend_from_slice(rows)).unwrap();
+                let want = image::imageops::resize(&whole, to.0, to.1, image::imageops::FilterType::CatmullRom);
+                let sum: u64 = want.iter().zip(&small).map(|(a, b)| u64::from(a.abs_diff(*b))).sum();
+                assert!(small.len() == want.len() && sum as f32 / (small.len() as f32) < off, "{by}: {}", sum as f32 / small.len() as f32);
+            }
+            assert!(Picture::open(&file[..file.len() - 9]).unwrap().shrink_to((1, 1)).is_ok_and(|p| p.rows(|_, _| {}).is_err()), "cut short");
+        }
+        // Lossless pictures are drawn another way.
+        let pic = Picture::open(STRIPE).unwrap();
+        let size = (pic.width, pic.height);
+        let pic = pic.shrink_to((1, 1)).unwrap();
+        assert_eq!((pic.width, pic.height), size);
+        pic.rows(|_, _| {}).unwrap();
+    }
+
+    #[test]
     fn a_broken_file_is_an_error_never_a_panic() {
         for file in [STRIPE, TURNED] {
             for cut in 0..file.len() {
                 let _ = Picture::open(&file[..cut]).map(|p| p.bgra());
+                let _ = Picture::open(&file[..cut]).and_then(|p| p.shrink_to((1, 1))?.rows(|_, _| {}));
             }
             for at in 0..file.len() {
                 for bit in [1u8, 0x10, 0x80] {
                     let mut bad = file.to_vec();
                     bad[at] ^= bit;
-                    let _ = Picture::open(bad).map(|p| p.bgra());
+                    let _ = Picture::open(&bad[..]).map(|p| p.bgra());
+                    let _ = Picture::open(&bad[..]).and_then(|p| p.shrink_to((1, 1))?.rows(|_, _| {}));
                 }
             }
         }

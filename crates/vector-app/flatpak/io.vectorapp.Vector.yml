@@ -14,6 +14,8 @@ finish-args:
   # Graphics, camera and game controllers.
   - --device=all
   - --filesystem=xdg-download
+  # Screen share audio records and links PipeWire streams itself.
+  - --filesystem=xdg-run/pipewire-0
   # The one-copy-running name (src/instance), outside the app id.
   - --own-name=io.vectorapp.SingleInstance
   - --talk-name=org.freedesktop.Notifications

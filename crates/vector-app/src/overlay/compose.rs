@@ -289,7 +289,7 @@ impl Overlay {
 
     /// The open chat's draft is in the composer again.
     pub(super) fn restage(&mut self, cx: &mut Context<Self>) {
-        let (files, words) = self.chat.as_ref().and_then(|c| self.compose.waiting.remove(c)).unwrap_or_default();
+        let (files, words) = self.draft_key().and_then(|c| self.compose.waiting.remove(&c)).unwrap_or_default();
         self.compose.staged = files;
         self.composer.update(cx, |i, cx| i.set_text(&words, cx));
         self.staged_changed(cx);
@@ -466,6 +466,10 @@ impl Overlay {
     /// The draft goes where its command says: words to the chat, to a bot, or a private run.
     pub(super) fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let (Some(chat), Some(a)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) else { return };
+        let Ok(thread) = self.thread_for_send(cx) else {
+            // Enter has emptied the field by now.
+            return self.refuse(text, None, cx);
+        };
         let route = a.read(cx).with_chat_commands(&chat, &mut self.compose.commands, |p, ctx| p.route(ctx, &text));
         self.composer.update(cx, |i, _| {
             i.set_nav(false);
@@ -481,8 +485,8 @@ impl Overlay {
                 self.composer.update(cx, |c, cx| c.set_text("", cx));
                 return cx.notify();
             }
-            Route::Unsettled => return self.refuse(text, crate::t::command_finding_bots().into(), cx),
-            Route::Error(e) => return self.refuse(text, e.into(), cx),
+            Route::Unsettled => return self.refuse(text, Some(crate::t::command_finding_bots().into()), cx),
+            Route::Error(e) => return self.refuse(text, Some(e.into()), cx),
             Route::Translate { to, text: words } => return self.translate(chat, text, to, words, cx),
         };
         let now = Instant::now();
@@ -492,21 +496,28 @@ impl Overlay {
             let p = s.preview.read(cx);
             files.push((p.outgoing(), p.compressed_for_send()));
         }
-        if words.trim().is_empty() && files.is_empty() {
+        if words.trim().is_empty() && files.is_empty() && !(matches!(thread, Some(crate::backend::community::Thread::Post { .. })) && self.post_has_poll()) {
             return;
         }
         let reply = self.replying.take().unwrap_or_default();
-        let sent = a.update(cx, |a, cx| a.overlay_send(chat, words.clone(), reply, bot, files, cx));
+        let title = match &thread {
+            Some(crate::backend::community::Thread::Post { title, .. }) => Some(title.clone()),
+            _ => None,
+        };
+        let sent = a.update(cx, |a, cx| a.overlay_send(chat, words.clone(), reply, bot, files, thread, cx));
         self.composer.update(cx, |c, cx| {
             c.set_text("", cx);
             c.set_submit_empty(false);
         });
         self.staged_changed(cx);
+        if let Some(title) = title {
+            self.post_sent(title, cx);
+        }
         if let Some(rx) = sent {
             cx.spawn(async move |this, cx| {
                 if let Ok(Err(e)) = rx.await {
                     log::warn!("overlay send failed: {e}");
-                    this.update(cx, |o, cx| o.refuse(String::new(), crate::t::msg_not_sent(e).into(), cx)).ok();
+                    this.update(cx, |o, cx| o.refuse(String::new(), Some(crate::t::msg_not_sent(e).into()), cx)).ok();
                 }
             })
             .detach();
@@ -549,11 +560,13 @@ impl Overlay {
         cx.defer(move |cx| a.update(cx, |a, cx| a.translate_draft(job, out, cx)));
     }
 
-    fn refuse(&mut self, text: String, why: SharedString, cx: &mut Context<Self>) {
+    fn refuse(&mut self, text: String, why: Option<SharedString>, cx: &mut Context<Self>) {
         if !text.is_empty() && self.composer.read(cx).text().is_empty() {
             self.composer.update(cx, |c, cx| c.set_text(&text, cx));
         }
-        self.push_toast(Toast { key: toast_key(), npub: None, title: why, body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);
+        if let Some(why) = why {
+            self.say(why, cx);
+        }
     }
 
     /// The paperclip: any number of files, each a tile waiting for the next send.
@@ -704,7 +717,12 @@ impl Overlay {
 
     /// Enter sends with files waiting, words or not.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
-        let any = self.compose.staged.iter().any(|s| s.live());
+        self.sync_submit_empty(cx);
+    }
+
+    /// Files or a post's poll can be sent with no words.
+    pub(super) fn sync_submit_empty(&mut self, cx: &mut Context<Self>) {
+        let any = self.compose.staged.iter().any(|s| s.live()) || self.post_has_poll();
         self.composer.update(cx, |i, _| i.set_submit_empty(any));
         cx.notify();
     }
@@ -762,7 +780,7 @@ impl Overlay {
     pub(super) fn clear_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let files: Vec<_> = std::mem::take(&mut self.compose.staged).into_iter().filter(|s| s.live()).collect();
         let words = self.composer.read(cx).text().to_string();
-        if let Some(chat) = self.chat.clone().filter(|_| !files.is_empty() || !words.trim().is_empty()) {
+        if let Some(chat) = self.draft_key().filter(|_| !files.is_empty() || !words.trim().is_empty()) {
             self.compose.waiting.insert(chat, (files, words));
         }
         self.compose.preview = None;
