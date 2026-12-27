@@ -109,6 +109,8 @@ struct UnreadJump {
 }
 
 pub struct VectorApp {
+    /// The channel an overlay over a game shows posts or threads of: kept current as the open one is.
+    overlay_forum: Option<String>,
     unread_jump: Option<UnreadJump>,
     screen: Screen,
     pub(crate) panes: crate::pane::Panes,
@@ -1592,6 +1594,7 @@ impl VectorApp {
             last_input: web_time::Instant::now(),
             pins: Default::default(),
             forum: crate::forum::Forum::new(),
+            overlay_forum: None,
             edit_history: None,
             reaction_tip: None,
             reaction_details: None,
@@ -6766,7 +6769,7 @@ impl VectorApp {
             Act::JoinGame => self.join_invite(id, window, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
-                    self.cast_poll_vote(&chat, &id, window, cx);
+                    self.cast_poll_vote(&chat, &id, cx);
                 }
             }
             Act::Bot(a) => self.on_bot(id, a, window, cx),
@@ -16730,7 +16733,7 @@ impl VectorApp {
     }
 
     /// Cast the picks made on a poll card: once, so the card turns to results.
-    fn cast_poll_vote(&mut self, chat: &str, poll: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn cast_poll_vote(&mut self, chat: &str, poll: &str, cx: &mut Context<Self>) {
         let Some(picks) = self.poll_picks.get(poll).copied().filter(|p| *p != 0) else { return };
         if !self.poll_voting.insert(poll.to_string()) {
             return;
@@ -16739,9 +16742,9 @@ impl VectorApp {
         cx.notify();
         let (chat, poll) = (chat.to_string(), poll.to_string());
         let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
-            this.update_in(cx, |this, _, cx| {
+            this.update(cx, |this, cx| {
                 this.poll_voting.remove(&poll);
                 match result {
                     Ok(()) => {
