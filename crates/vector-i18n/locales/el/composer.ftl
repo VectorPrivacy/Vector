@@ -45,6 +45,7 @@ composer-slide-cancel = Σύρε για ακύρωση
 composer-hold-record = Κράτα πατημένο για ηχογράφηση
 
 composer-dictate = Μετατροπή σε κείμενο
+composer-fmt-style = Στυλ
 composer-fmt-bold = Έντονα
 composer-fmt-italic = Πλάγια
 composer-fmt-underline = Υπογράμμιση

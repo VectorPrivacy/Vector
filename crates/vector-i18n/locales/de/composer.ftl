@@ -26,6 +26,7 @@ composer-voice-failed = Sprachnachricht fehlgeschlagen
 composer-slide-cancel = Zum Abbrechen wischen
 composer-hold-record = Zum Aufnehmen gedrückt halten
 composer-dictate = In Text umwandeln
+composer-fmt-style = Stil
 composer-fmt-bold = Fett
 composer-fmt-italic = Kursiv
 composer-fmt-underline = Unterstrichen

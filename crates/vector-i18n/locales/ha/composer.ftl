@@ -73,3 +73,5 @@ composer-color-needs-two = yana buƙatar launuka biyu, kamar /gradient pink #60a
 composer-color-needs-one = yana buƙatar launi, kamar /{ $word } pink text
 
 composer-color-needs-text = yana buƙatar rubutu don a yi masa { $word }
+
+composer-fmt-style = Salo

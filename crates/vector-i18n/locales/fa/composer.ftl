@@ -28,6 +28,7 @@ composer-voice-failed = پیام صوتی فرستاده نشد
 composer-slide-cancel = برای لغو بکشید
 composer-hold-record = برای ضبط نگه دارید
 composer-dictate = تبدیل به متن
+composer-fmt-style = سبک
 composer-fmt-bold = پررنگ
 composer-fmt-italic = کج
 composer-fmt-underline = زیرخط‌دار

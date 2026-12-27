@@ -52,6 +52,7 @@ composer-hold-record = Hou in om op te neem
 
 composer-dictate = Skakel om na teks
 
+composer-fmt-style = Styl
 composer-fmt-bold = Vet
 
 composer-fmt-italic = Kursief

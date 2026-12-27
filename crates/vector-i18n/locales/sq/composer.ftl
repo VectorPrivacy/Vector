@@ -52,6 +52,7 @@ composer-hold-record = Mbaj shtypur për të regjistruar
 
 composer-dictate = Ktheje në tekst
 
+composer-fmt-style = Stili
 composer-fmt-bold = Të trasha
 
 composer-fmt-italic = Të pjerrëta

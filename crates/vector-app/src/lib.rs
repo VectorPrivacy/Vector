@@ -126,6 +126,7 @@ mod fileclip {
 }
 mod filepreview;
 mod staged;
+mod hidetags;
 mod highlight;
 #[cfg(test)]
 mod i18n_audit;

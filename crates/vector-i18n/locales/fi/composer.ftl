@@ -33,6 +33,7 @@ composer-voice-failed = Ääniviesti ei onnistunut
 composer-slide-cancel = Peruuta liu’uttamalla
 composer-hold-record = Nauhoita pitämällä pohjassa
 composer-dictate = Muuta tekstiksi
+composer-fmt-style = Tyyli
 composer-fmt-bold = Lihavointi
 composer-fmt-italic = Kursivointi
 composer-fmt-underline = Alleviivaus

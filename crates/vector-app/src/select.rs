@@ -369,7 +369,8 @@ pub fn fingers<R: Fn(&mut App) + 'static, S: Fn(Pixels) + 'static>(redraw: R, sc
             let (start, end, line, area) = edges(window)?;
             Some(crate::touchsel::Ends { start, end, line, area, within: bounds, space: bounds })
         },
-        vec![(crate::t::composer_copy(), copy), (crate::t::composer_select_all(), all)],
+        crate::touchsel::Actions { plain: vec![(crate::t::composer_copy(), copy), (crate::t::composer_select_all(), all)], style: None },
+        true,
         Some(drag),
     )
 }

@@ -25,6 +25,7 @@ composer-voice-failed = 语音消息发送失败
 composer-slide-cancel = 滑动取消
 composer-hold-record = 按住录音
 composer-dictate = 转成文字
+composer-fmt-style = 样式
 composer-fmt-bold = 粗体
 composer-fmt-italic = 斜体
 composer-fmt-underline = 下划线
