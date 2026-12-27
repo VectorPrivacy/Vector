@@ -13952,6 +13952,7 @@ dependencies = [
  "nostr-sdk",
  "nostr-verify",
  "openh264",
+ "openh264-sys2",
  "rand 0.8.8",
  "rayon",
  "reqwest",

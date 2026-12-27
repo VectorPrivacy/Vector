@@ -6,7 +6,7 @@
   const tracks = [null, null];
   const encoded = [], pictures = [], lostSlots = [], lostCaptures = [];
   const decoders = new Map();
-  const shared = { paused: false, h264: false };
+  const shared = { paused: false, held: false, h264: false };
   let nextId = 1;
   const canvas = new OffscreenCanvas(2, 2);
   const g = canvas.getContext('2d', { willReadFrequently: true });
@@ -59,7 +59,7 @@
       const pw = Math.min(PREVIEW_W, cw), ph = Math.max(2, Math.round(ch * pw / Math.max(1, cw)) & ~1);
       pictures.push({ slot: 'm' + t.kind, w: pw, h: ph, data: rgba(frame, pw, ph) });
     }
-    if (!t.spec || shared.paused || !shared.h264 || t.skipNext) { t.skipNext = false; return; }
+    if (!t.spec || shared.paused || shared.held || !shared.h264 || t.skipNext) { t.skipNext = false; return; }
     const ts = Math.round(now * 1000);
     if (t.lastSent && ts - t.lastSent < 1e6 / Math.max(1, t.spec.fps) * 0.9) return;
     const [w, h] = target(t, cw, ch);
@@ -203,6 +203,7 @@
     skip: (kind) => { if (tracks[kind]) tracks[kind].skipNext = true; },
     key: (kind) => { if (tracks[kind]) tracks[kind].forceKey = true; },
     pause: (on) => { shared.paused = on; },
+    hold: (on) => { shared.held = on; },
     h264: (on) => { shared.h264 = on; for (const t of tracks) if (t?.enc) { try { t.enc.close(); } catch {} t.enc = null; } },
     // 0 decoding, 1 a keyframe is wanted first, 2 this browser can't.
     decode: (slot, codec, key, ts, data) => {

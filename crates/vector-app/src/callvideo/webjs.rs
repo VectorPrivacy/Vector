@@ -34,6 +34,8 @@ extern "C" {
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn pause(on: bool);
     #[wasm_bindgen(js_namespace = __vectorVideo)]
+    pub fn hold(on: bool);
+    #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn h264(on: bool);
     #[wasm_bindgen(js_namespace = __vectorVideo)]
     pub fn decode(slot: &str, codec: u32, key: bool, ts: f64, data: &[u8]) -> u32;
