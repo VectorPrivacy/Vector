@@ -25835,10 +25835,11 @@ impl VectorApp {
                     .absolute()
                     .inset_0()
                     .opacity(opacity)
+                    // Near-black rather than black, so the scrim and card follow the ground.
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.5),
-                        gpui::linear_color_stop(ca(0, 0, 0, 0.8), 1.),
+                        gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.5),
+                        gpui::linear_color_stop(ca(3, 3, 3, 0.8), 1.),
                     )))
                     .child(
                         div()
@@ -25859,7 +25860,7 @@ impl VectorApp {
                                     .rounded(px(8.))
                                     .border_1()
                                     .border_color(c(0x2c2e2f))
-                                    .bg(ca(0, 0, 0, 0.8))
+                                    .bg(c(0x0f0f0f))
                                     .text_size(px(14.))
                                     .line_height(px(24.))
                                     .text_color(c(0xffffff))

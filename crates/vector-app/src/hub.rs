@@ -822,13 +822,14 @@ fn spot_card(h: &Hub, (l, why): &(&Listing, SharedString), enter: bool, on: &OnA
         .on_click(click(on, move || Act::Details(id)))
         .child(div().absolute().inset_0().bg(gpui::linear_gradient(
             90.,
-            gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.2),
+            gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.2),
             gpui::linear_color_stop(wash.opacity(0.55), 1.),
         )))
         .child(div().absolute().inset_0().bg(gpui::linear_gradient(
             90.,
-            gpui::linear_color_stop(ca(0, 0, 0, 0.93), 0.),
-            gpui::linear_color_stop(ca(0, 0, 0, 0.15), 1.),
+            // Near-black rather than black, so the fade under the text follows the ground.
+            gpui::linear_color_stop(ca(3, 3, 3, 0.93), 0.),
+            gpui::linear_color_stop(ca(3, 3, 3, 0.15), 1.),
         )))
         .child(body)
         .into_any_element()
@@ -859,8 +860,8 @@ fn spotlight(h: &Hub, on: &OnAct) -> Option<AnyElement> {
             .bottom(px(16.))
             .flex()
             .gap(px(6.))
-            .child(square("hub-spot-prev", "chevron-left", 30.).bg(ca(0, 0, 0, 0.4)).tip(t::hub_previous()).on_click(click(on, || Act::SpotStep(false))))
-            .child(square("hub-spot-next", "chevron-right", 30.).bg(ca(0, 0, 0, 0.4)).tip(t::hub_next()).on_click(click(on, || Act::SpotStep(true))))
+            .child(square("hub-spot-prev", "chevron-left", 30.).bg(ca(3, 3, 3, 0.4)).tip(t::hub_previous()).on_click(click(on, || Act::SpotStep(false))))
+            .child(square("hub-spot-next", "chevron-right", 30.).bg(ca(3, 3, 3, 0.4)).tip(t::hub_next()).on_click(click(on, || Act::SpotStep(true))))
     });
     // A touch leaves the pointer behind, which is no hover to hold the turn for.
     let (on_in, on_out, on_swipe) = (on.clone(), on.clone(), on.clone());
