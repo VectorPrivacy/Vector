@@ -664,7 +664,7 @@ fn overview(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
                                     .overflow_hidden()
                                     .bg(c(0x161616))
                                     .child(icon)
-                                    .when(editable, |d| d.cursor_pointer().on_click(click(on, || Act::PickIcon)).child(edit_veil().group_hover("cs-icon", |d| d.visible())))
+                                    .when(editable, |d| d.cursor_pointer().on_click(click(on, || Act::PickIcon)).child(crate::kit::lit(edit_veil().group_hover("cs-icon", |d| d.visible()))))
                                     .when(m.icon_pick.is_some(), |d| d.child(new_tag())),
                             )
                             .when(editable && has_icon, |d| d.child(remove_btn("cs-icon-x", t::community_settings_remove(), click(on, || Act::RemoveIcon)))),
@@ -702,7 +702,7 @@ fn overview(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
                             .bg(c(0x161616))
                             .child(banner)
                             .when(editable, |d| d.cursor_pointer().on_click(click(on, || Act::PickBanner)))
-                            .when(editable && has_banner, |d| d.child(edit_veil().group_hover("cs-banner", |d| d.visible())))
+                            .when(editable && has_banner, |d| d.child(crate::kit::lit(edit_veil().group_hover("cs-banner", |d| d.visible()))))
                             .when(m.banner_pick.is_some(), |d| d.child(new_tag())),
                     )
                     .when(editable && has_banner, |d| d.child(remove_btn("cs-banner-x", t::community_settings_remove_banner(), click(on, || Act::RemoveBanner)))),
