@@ -46,6 +46,7 @@ depends_of() {
     libgtk-3.so.0|libgdk-3.so.0) echo libgtk-3-0 ;;
     libpango-1.0.so.0|libpangocairo-1.0.so.0) echo libpango-1.0-0 ;;
     libcairo.so.2) echo libcairo2 ;;
+    libcairo-gobject.so.2) echo libcairo-gobject2 ;;
     libgdk_pixbuf-2.0.so.0) echo libgdk-pixbuf-2.0-0 ;;
     libwebkit2gtk-4.1.so.0) echo libwebkit2gtk-4.1-0 ;;
     libjavascriptcoregtk-4.1.so.0) echo libjavascriptcoregtk-4.1-0 ;;
