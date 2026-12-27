@@ -70,6 +70,8 @@ struct Page {
     _context: Option<WebContext>,
     farewell: String,
     leaving: Cell<bool>,
+    /// Asked to close before its web view was built.
+    closing: Cell<bool>,
     laid: Cell<(f32, f32)>,
     /// Drawn over the page, which shows through the window's drawing below it.
     #[cfg(target_os = "macos")]
@@ -93,7 +95,20 @@ impl Page {
         true
     }
 
+    /// Whether a close has to wait for the web view. A window destroyed while WebView2 builds into
+    /// it never gets an answer, and every GPUI task queues behind that wait for good.
+    fn held(&self) -> bool {
+        let building = self.view.is_none();
+        if building {
+            self.closing.set(true);
+        }
+        building
+    }
+
     fn leave(&self, window: &mut Window, cx: &mut App) {
+        if self.held() {
+            return;
+        }
         if self.farewell() {
             remove_soon(window, cx);
         } else {
@@ -358,6 +373,7 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                     farewell,
                     leaving: Cell::new(false),
                     laid,
+                    closing: Cell::new(false),
                     #[cfg(target_os = "macos")]
                     overlay: None,
                     #[cfg(target_os = "macos")]
@@ -367,8 +383,14 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     let _ = handle.update(cx, |_, window, cx| {
+        // Read through the entity: the window is taken while it answers.
+        let me = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            let Ok(page) = handle.read(cx) else { return true };
+            let Some(page) = me.upgrade() else { return true };
+            let page = page.read(cx);
+            if page.held() {
+                return false;
+            }
             if !page.farewell() {
                 return true;
             }
@@ -382,6 +404,10 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
     let make = move |p: Result<(Parent, wry::Rect), String>| p.and_then(|(p, at)| webview(&spec, &p, at));
     outside_app(handle, cx, parent, make, move |page, made, window, _cx| match made {
         Ok((view, context)) => {
+            if page.closing.get() {
+                drop(view);
+                return window.remove_window();
+            }
             #[cfg(target_os = "macos")]
             {
                 super::overlay::attach(&failed, &view, window);
@@ -405,9 +431,6 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
             }
             #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
-            if page.leaving.get() {
-                let _ = view.set_visible(false);
-            }
             page.view = Some(view);
             page._context = context;
             #[cfg(windows)]
@@ -471,6 +494,7 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
                     farewell: String::new(),
                     leaving: Cell::new(true),
                     laid,
+                    closing: Cell::new(false),
                     #[cfg(target_os = "macos")]
                     overlay: None,
                     #[cfg(target_os = "macos")]
@@ -479,9 +503,13 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
             })
         })
         .map_err(|e| e.to_string())?;
-    if !spec.hidden {
-        let _ = handle.update(cx, |_, window, _| window.activate_window());
-    }
+    let _ = handle.update(cx, |_, window, cx| {
+        let me = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| me.upgrade().is_none_or(|page| !page.read(cx).held()));
+        if !spec.hidden {
+            window.activate_window();
+        }
+    });
     OPEN.with(|o| o.borrow_mut().insert(label.into(), handle));
     let make = move |p: Result<(Parent, wry::Rect), String>| {
         let (parent, bounds) = p?;
@@ -503,6 +531,10 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
     };
     outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
         Ok(view) => {
+            if page.closing.get() {
+                drop(view);
+                return window.remove_window();
+            }
             let _ = view.set_bounds(fill(window));
             page.view = Some(view);
         }
@@ -773,7 +805,11 @@ pub fn destroy(label: &str) {
         });
         return;
     }
-    with(label.to_string(), |_, window, _| window.remove_window());
+    with(label.to_string(), |page, window, _| {
+        if !page.held() {
+            window.remove_window();
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]
