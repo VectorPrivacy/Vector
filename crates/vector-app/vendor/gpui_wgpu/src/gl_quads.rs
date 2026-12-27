@@ -1,6 +1,7 @@
 //! The quads pipeline on GL. Naga's GLSL for `vs_quad` carries the whole quad fragment stage as
 //! dead code, which some GL compilers (PowerVR's) refuse; `shaders_quad_lean.wgsl` leaves it out.
 
+use crate::shader_stages::Stages;
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub(crate) const LEAN_SHADERS: &str = concat!(
@@ -26,27 +27,27 @@ const PROBES: [(&str, &str, &str); 6] = [
     ("quad_color, fragment", "vs_quad_lean", "fs_probe_color"),
 ];
 
-/// `build` makes a pipeline from (label, vertex entry, fragment entry, module).
+/// `build` makes a pipeline from (label, vertex entry, fragment entry, stages).
 pub(crate) fn pipeline(
     device: &wgpu::Device,
-    stock: &wgpu::ShaderModule,
-    build: impl Fn(&str, &str, &str, &wgpu::ShaderModule) -> wgpu::RenderPipeline,
+    stock: &Stages<'_>,
+    build: impl Fn(&str, &str, &str, &Stages<'_>) -> wgpu::RenderPipeline,
 ) -> wgpu::RenderPipeline {
     match CHOSEN.load(Ordering::Relaxed) {
         STOCK => return build("quads", "vs_quad", "fs_quad", stock),
-        LEAN => return build("quads", "vs_quad_lean", "fs_quad", &lean_module(device)),
-        BARE => return build("quads", "vs_quad_bare", "fs_quad", &lean_module(device)),
+        LEAN => return build("quads", "vs_quad_lean", "fs_quad", &lean_stages(device)),
+        BARE => return build("quads", "vs_quad_bare", "fs_quad", &lean_stages(device)),
         _ => {}
     }
     if forced_lean() {
         log::warn!("quads: the lean vertex stage, as asked");
         CHOSEN.store(LEAN, Ordering::Relaxed);
-        return build("quads", "vs_quad_lean", "fs_quad", &lean_module(device));
+        return build("quads", "vs_quad_lean", "fs_quad", &lean_stages(device));
     }
     // A slow GLES compiler pays for the refused stage and the probes once per driver, not per launch.
     let key = verdict_key(device);
     if let Some((chosen, vs)) = remembered(&key) {
-        let (pipeline, error) = caught(device, || build("quads", vs, "fs_quad", &lean_module(device)));
+        let (pipeline, error) = caught(device, || build("quads", vs, "fs_quad", &lean_stages(device)));
         if error.is_none() {
             CHOSEN.store(chosen, Ordering::Relaxed);
             return pipeline;
@@ -58,7 +59,7 @@ pub(crate) fn pipeline(
         return pipeline;
     };
     log::warn!("the GPU refused the quads shader, trying a lean vertex stage: {error}");
-    let lean = lean_module(device);
+    let lean = lean_stages(device);
     for (what, vs, fs) in PROBES {
         let (_, error) = caught(device, || build("quads_probe", vs, fs, &lean));
         log::warn!("quads probe, {what}: {}", if error.is_some() { "refused" } else { "compiles" });
@@ -120,6 +121,11 @@ fn verdict_path() -> std::path::PathBuf {
     std::env::temp_dir().join("vector-gl-quads")
 }
 
+/// Whether an earlier run kept a verdict, for whichever GPU.
+pub(crate) fn remembers() -> bool {
+    verdict_path().exists()
+}
+
 fn remembered(key: &str) -> Option<(u8, &'static str)> {
     let text = std::fs::read_to_string(verdict_path()).ok()?;
     let (stage, rest) = text.split_once('\n')?;
@@ -138,11 +144,8 @@ fn remember(key: &str, chosen: u8) {
     let _ = std::fs::write(verdict_path(), format!("{stage}\n{key}\n"));
 }
 
-fn lean_module(device: &wgpu::Device) -> wgpu::ShaderModule {
-    device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some("gpui_quad_lean_shaders"),
-        source: wgpu::ShaderSource::Wgsl(LEAN_SHADERS.into()),
-    })
+fn lean_stages(device: &wgpu::Device) -> Stages<'_> {
+    Stages::new(device, LEAN_SHADERS)
 }
 
 /// Captured here, an error never reaches the device's handler, which counts it a failed frame.

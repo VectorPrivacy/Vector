@@ -167,18 +167,20 @@ object MiniAppHost {
     fun attach(activity: MainActivity) {
         this.activity = WeakReference(activity)
         activity.onBackPressedDispatcher.addCallback(activity, back)
-        // A Mini App's service worker fetches past the page's client: held to the same rules.
-        try {
-            ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                    val p = page ?: return blocked()
-                    if (p.host == null) return null
-                    return intercept(p, request)
-                }
-            })
-        } catch (e: android.util.AndroidRuntimeException) {
-            Log.w("vector", "No WebView: ${e.message}")
-        }
+    }
+
+    /**
+     * A Mini App's service worker fetches past the page's client: held to the same rules. Set just
+     * before the first page rather than at launch, as it loads the whole WebView engine.
+     */
+    private val workers by lazy {
+        ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+            override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
+                val p = page ?: return blocked()
+                if (p.host == null) return null
+                return intercept(p, request)
+            }
+        })
     }
 
     private var hides = false
@@ -825,7 +827,7 @@ object MiniAppHost {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun base(act: MainActivity): WebView = WebView(act).apply {
+    private fun base(act: MainActivity): WebView = workers.let { WebView(act) }.apply {
         setBackgroundColor(Color.BLACK)
         settings.apply {
             javaScriptEnabled = true

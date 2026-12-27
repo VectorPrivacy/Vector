@@ -9406,7 +9406,7 @@ impl VectorApp {
         {
             self.close_popups(cx);
         }
-        if matches!(self.screen, Screen::Main)
+        if self.takes_links()
             && let Some(a) = self.pending_link.take()
         {
             cx.defer_in(window, move |app, window, cx| {
@@ -19790,11 +19790,17 @@ impl VectorApp {
     /// An action from outside the window: taken now, or once an account is open.
     fn take_link(&mut self, a: vector_core::deep_link::DeepLinkAction, window: &mut Window, cx: &mut Context<Self>) {
         crate::tray::show(window, cx);
-        if matches!(self.screen, Screen::Main) {
+        if self.takes_links() {
             self.open_deep_link(a, window, cx);
         } else {
             self.pending_link = Some(a);
         }
+    }
+
+    /// Once the account's chats are in the store: their arrival replaces every chat, and with it
+    /// the history of one opened sooner.
+    fn takes_links(&self) -> bool {
+        matches!(self.screen, Screen::Main) && self.booted
     }
 
     /// `openDeepLink`: a link only ever opens a place; joining takes a tap there.
@@ -22012,6 +22018,8 @@ impl VectorApp {
         }
         .unwrap_or_else(|| "full".into());
         self.leave_panes(cx);
+        #[cfg(not(target_family = "wasm"))]
+        backend::translate::look_ahead();
         self.settings = Some(Settings {
             cat,
             search,
@@ -24689,6 +24697,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let contacts: Option<HashSet<String>> = if self.live {
             None
         } else {
@@ -27206,4 +27215,34 @@ pub(crate) fn atlas_pages(pages: &[gpui::AtlasPage]) -> String {
         format!("{w}x{h}{} {}% {}", if p.kind == gpui::AtlasTextureKind::Polychrome { "" } else { "m" }, p.used * 100 / (w * h).max(1) as usize, p.tiles) // i18n-exempt: log line
     }).collect();
     format!("atlas {}", list.join(", ")) // i18n-exempt: log line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| c.id.starts_with("npub1")).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let link = vector_core::deep_link::DeepLinkAction { action_type: "chat".into(), target: chat.clone(), ..Default::default() };
+        app.update_in(&mut cx, |a, window, cx| {
+            a.booted = false;
+            a.take_link(link, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None);
+        app.update_in(&mut cx, |a, _, cx| {
+            a.booted = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
 }
