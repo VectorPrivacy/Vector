@@ -945,7 +945,8 @@ impl Overlay {
         let row_width = f32::from(self.chat_list.viewport_bounds().size.width);
         let width = row_width.max(260.);
         // A list not laid out yet has no width to keep a row's drawing at: draw plainly, then again.
-        if row_width <= 0. {
+        // A Forum's feed and New Post pane draw no list, so theirs never lays out.
+        if row_width <= 0. && matches!(view, View::Chat | View::Post(_)) {
             window.request_animation_frame();
         }
         let scale = crate::scale::chat() as f32 / 100.;
