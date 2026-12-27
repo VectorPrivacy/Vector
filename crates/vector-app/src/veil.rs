@@ -14,8 +14,9 @@ use gpui::{App, Bounds, Corners, LiveImage, Pixels, RenderImage, ShapedLine, Win
 const PAD: usize = 12;
 /// What a hidden word is written in, picked by position and never by the word.
 pub const STAND_INS: &str = "nobascerudhimpolkewatgevs";
-/// Redrawn less often than the display is: the light is slow and soft enough not to show it.
-const PACE: std::time::Duration = std::time::Duration::from_millis(25);
+/// Redrawn less often than the display is: the light is slow and soft enough not to show it, and on a
+/// phone each present costs the driver several times what the light does.
+const PACE: std::time::Duration = std::time::Duration::from_millis(if cfg!(target_os = "android") { 45 } else { 25 });
 /// How long the cover takes to clear from where it was pressed.
 pub const REVEAL: f32 = 0.5;
 
