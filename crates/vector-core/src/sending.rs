@@ -715,8 +715,8 @@ pub fn recover_unsent() -> Result<(), String> {
         // A range over the key: pending ids are the only ones with the prefix.
         let mut stmt = conn
             .prepare("SELECT id FROM events WHERE id >= 'pending-' AND id < 'pending.' AND pending = 1 AND mine = 1")
-            .map_err(|e| format!("Failed to look for unsent messages: {}", e))?;
-        let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| format!("Failed to look for unsent messages: {}", e))?;
+            .map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
+        let rows = stmt.query_map([], |row| row.get(0)).map_err(|e| format!("Failed to look for unsent messages: {}", e))?; // i18n-exempt: developer error
         rows.filter_map(Result::ok).collect()
     };
     for id in ids {
@@ -732,7 +732,7 @@ pub fn recover_unsent() -> Result<(), String> {
         } else {
             "UPDATE events SET pending = 0, failed = 1 WHERE id = ?1"
         };
-        conn.execute(sql, [&id]).map_err(|e| format!("Failed to recover an unsent message: {}", e))?;
+        conn.execute(sql, [&id]).map_err(|e| format!("Failed to recover an unsent message: {}", e))?; // i18n-exempt: developer error
     }
     Ok(())
 }
