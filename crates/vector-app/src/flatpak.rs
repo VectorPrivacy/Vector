@@ -23,5 +23,5 @@ pub fn games_need() -> Vec<&'static str> {
 
 /// The command that grants `need`.
 pub fn grant_command(need: &[&str]) -> String {
-    format!("flatpak override --user {} io.vectorapp.Vector", need.join(" "))
+    format!("flatpak override --user {} io.vectorapp.Vector", need.join(" ")) // i18n-exempt: shell command
 }
