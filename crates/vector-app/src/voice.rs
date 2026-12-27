@@ -1275,7 +1275,7 @@ pub fn stage(
     anchors: &crate::kit::Anchors,
 ) -> AnyElement {
     let view = StageView { width: voice.stage_w.clone(), grid: voice.grid_w.clone(), mode: None };
-    stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors)
+    crate::kit::lit(stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors))
 }
 
 /// A stage drawn somewhere besides the chat pane (the game overlay): its own measured widths, so

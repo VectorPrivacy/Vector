@@ -149,7 +149,7 @@ pub fn render(p: &Picker, win: gpui::Size<gpui::Pixels>, on: &OnAct) -> AnyEleme
                     .iter()
                     .enumerate()
                     .filter(|(_, ch)| matches!(ch.target, Target::Monitor(_)) == monitors)
-                    .map(|(i, ch)| tile(i, ch, p.selected == Some(i), on))
+                    .map(|(i, ch)| crate::kit::lit(tile(i, ch, p.selected == Some(i), on)))
                     .collect();
                 (!tiles.is_empty()).then(|| {
                     div()

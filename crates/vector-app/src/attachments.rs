@@ -202,14 +202,14 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         let on: crate::video::OnAct = std::rc::Rc::new(move |a, w, cx| on_act(&msg, Act::Video(aid.clone(), a), w, cx));
                         // Drawn by its own window alone: its frames live in that window's atlas.
                         let view = if media.videos.popped(&att.id) {
-                            crate::video::popped_view(&att.id, clip, size, (8., 8.), on)
+                            crate::kit::lit(crate::video::popped_view(&att.id, clip, size, (8., 8.), on))
                         } else {
                             let bar = crate::video::Bar { pop: crate::mediawin::SUPPORTED && !m.pending, full: clip.big };
-                            crate::video::view_with(&att.id, clip, m.pending, size, (8., 8.), on, bar)
+                            crate::kit::lit(crate::video::view_with(&att.id, clip, m.pending, size, (8., 8.), on, bar))
                         };
                         let view = if m.mine && m.pending {
                             let (w, h) = size.unwrap_or((crate::video::MAX_W, crate::video::MAX_H * 0.6));
-                            div().relative().child(view).child(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h)).into_any_element()
+                            div().relative().child(view).child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))).into_any_element()
                         } else {
                             view
                         };
@@ -411,7 +411,7 @@ fn model(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> AnyElem
             Source::File(p) => Some(crate::model3d::Src::File(p)),
         },
         on,
-    );
+    ).map(crate::kit::lit);
     let failed = media.models.get(&att.id).is_some_and(|v| matches!(v.phase, crate::model3d::view::Phase::Failed(_)));
     let show_file = stage.is_none() || (m.mine && m.pending) || failed;
     div()
@@ -541,7 +541,7 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
                     .child(note),
             )
         })
-        .when(uploading, |d| d.child(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h)))
+        .when(uploading, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))))
         .into_any_element()
 }
 
@@ -662,7 +662,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                             .when(pending, |i| i.opacity(0.25))
                             .into_any_element(),
                     })
-                    .when(pending, |d| d.child(upload_overlay(ctx, m, media.transfers.get(&m.id), fw, fh)))
+                    .when(pending, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), fw, fh))))
                     .when(!pending && media.image_types, |d| d.children(ext_badge(&ext(att), fw, fh)))
                     .into_any_element(),
             )

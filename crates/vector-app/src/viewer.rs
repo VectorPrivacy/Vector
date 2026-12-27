@@ -979,6 +979,13 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 
 impl Render for Viewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Pictures and video keep their own dark surround on every ground.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl Viewer {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         if self.text_pending.is_some() {
             self.land_pending();
         }

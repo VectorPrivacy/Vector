@@ -162,3 +162,13 @@ settings-help-autoplay-emoji = Play Animated Emoji
 
 settings-help-game-overlay = In-Game Overlay
     .text = Vector’s overlay opens over your games with its own shortcut, for chats, calls, invites and captures. Turn it off here for every game, or below for one at a time. What your status says you’re playing is set under Privacy instead.
+settings-help-theme-default = Default Theme
+    .text = Vector's own look, from <b>light</b> through to <b>black</b>.<br><br>Choosing one leaves the device theme and any custom theme behind.
+settings-help-theme-custom = Custom Theme
+    .text = A themed look of its own. While one is chosen it <b>overrides the Default and Device Theme</b>.<br><br>Choose <b>Vector</b> to go back.
+settings-help-theme-device = Use Device Theme
+    .text = When enabled, Vector follows your device's <b>light or dark mode</b>. Dark mode wears the last dark theme you chose.
+settings-help-theme-sync = Sync Theme to All Devices
+    .text = When enabled, <b>every device on your account wears the same theme</b>, following whichever change was made last. Turning it off lets each device keep its own.<br><br>The setting is encrypted, so only you can read it.
+settings-help-composer-colour = Composer Colour
+    .text = The colour around the <b>message box and focused fields</b> on the Vector theme.<br><br><b>Vector Green</b> is the original.

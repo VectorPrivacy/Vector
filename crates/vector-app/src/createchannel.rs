@@ -241,7 +241,7 @@ pub fn view(m: &CreateChannel, on: &OnAct, window: &Window, cx: &App) -> impl In
                 .h(px(43.))
                 .rounded(px(10.))
                 .border_1()
-                .border_color(if m.name.focus_handle(cx).is_focused(window) { c(ACCENT) } else { c(0x2c2e2f) })
+                .border_color(if m.name.focus_handle(cx).is_focused(window) { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
                 .bg(c(0x111111))
                 .flex()
                 .items_center()

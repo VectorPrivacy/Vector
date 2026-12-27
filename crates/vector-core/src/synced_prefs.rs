@@ -34,6 +34,7 @@ pub const ARCHIVE_D_TAG: &str = "vector/archive";
 pub const START_D_TAG: &str = "vector/start";
 pub const PRESENCE_D_TAG: &str = "vector/presence";
 pub const GIFS_D_TAG: &str = "vector/gifs";
+pub const THEME_D_TAG: &str = "vector/theme";
 
 const BLOCKS_LOCAL_KEY: &str = "synced_blocks_local";
 const MUTES_LOCAL_KEY: &str = "synced_mutes_local";
@@ -46,6 +47,7 @@ const ARCHIVE_LOCAL_KEY: &str = "synced_archive_local";
 const START_LOCAL_KEY: &str = "synced_start_local";
 const PRESENCE_LOCAL_KEY: &str = "synced_presence_local";
 const GIFS_LOCAL_KEY: &str = "synced_gifs_local";
+const THEME_LOCAL_KEY: &str = "synced_theme_local";
 /// The newest `created_at` of an archive copy this device holds, adopted or published.
 const ARCHIVE_SEEN_KEY: &str = "synced_archive_seen";
 /// Persisted, so a change survives a quit until the relays have it.
@@ -306,6 +308,46 @@ fn fresh_seed() -> String {
     crate::simd::hex::bytes_to_hex_string(&b)
 }
 
+/// How the app looks, as it travels between devices. `sync` is part of the document: while it is
+/// on every device wears the rest of it, and while off each keeps its own.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct ThemePref {
+    #[serde(default = "one")]
+    pub v: u32,
+    #[serde(default)]
+    pub sync: bool,
+    /// The custom theme's id; "vector" is the default look.
+    #[serde(default)]
+    pub theme: String,
+    /// The default look's ground, light to black.
+    #[serde(default)]
+    pub variant: String,
+    /// The dark ground worn when the device's theme is dark.
+    #[serde(default)]
+    pub dark: String,
+    /// Follow the device's light or dark mode.
+    #[serde(default)]
+    pub device: bool,
+    /// The composer's and focused fields' colour.
+    #[serde(default)]
+    pub composer: String,
+    #[serde(flatten)]
+    pub other: serde_json::Map<String, serde_json::Value>,
+}
+
+impl ThemePref {
+    pub fn from_json(s: &str) -> Self {
+        serde_json::from_str(s).unwrap_or_default()
+    }
+    pub fn to_json(&self) -> String {
+        serde_json::to_string(self).unwrap_or_else(|_| "{\"v\":1}".to_string())
+    }
+}
+
+pub fn load_theme() -> ThemePref {
+    load_local_raw(Pref::Theme).map(|s| ThemePref::from_json(&s)).unwrap_or_default()
+}
+
 /// Settings changes the relays have not confirmed, re-applied over any copy adopted before they
 /// do. Only the fields the user touched, so the rest of a sibling's newer copy stands.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -442,11 +484,13 @@ pub enum Pref {
     ReadRecent,
     /// Favourite GIFs, merged as a last-writer-wins set ([`crate::gif_favs`]).
     Gifs,
+    /// The look of the app, and whether every device wears it.
+    Theme,
 }
 
 /// Every list, in the order hydration walks them. `Notify` comes after `Mutes`
 /// so a device holding both applies the richer one last and wins the overlap.
-pub const ALL_PREFS: [Pref; 13] = [
+pub const ALL_PREFS: [Pref; 14] = [
     Pref::Blocks,
     Pref::Mutes,
     Pref::Nicknames,
@@ -460,6 +504,7 @@ pub const ALL_PREFS: [Pref; 13] = [
     Pref::Read,
     Pref::ReadRecent,
     Pref::Gifs,
+    Pref::Theme,
 ];
 
 /// Every self-synced list's d tag, for the live subscriptions: built from [`ALL_PREFS`],
@@ -487,6 +532,7 @@ impl Pref {
             Pref::Read => crate::read_sync::READ_D_TAG,
             Pref::ReadRecent => crate::read_sync::READ_RECENT_D_TAG,
             Pref::Gifs => GIFS_D_TAG,
+            Pref::Theme => THEME_D_TAG,
         }
     }
     fn local_key(self) -> &'static str {
@@ -504,6 +550,7 @@ impl Pref {
             Pref::Read => "synced_read_local",
             Pref::ReadRecent => "synced_read_recent_local",
             Pref::Gifs => GIFS_LOCAL_KEY,
+            Pref::Theme => THEME_LOCAL_KEY,
         }
     }
     /// The d-tag → list routing used by the self-sync handler.
@@ -522,6 +569,7 @@ impl Pref {
             crate::read_sync::READ_D_TAG => Some(Pref::Read),
             crate::read_sync::READ_RECENT_D_TAG => Some(Pref::ReadRecent),
             GIFS_D_TAG => Some(Pref::Gifs),
+            THEME_D_TAG => Some(Pref::Theme),
             _ => None,
         }
     }
@@ -1152,12 +1200,14 @@ struct RailPublishGen;
 struct StartPublishGen;
 struct PresencePublishGen;
 struct GifsPublishGen;
+struct ThemePublishGen;
 
 fn layout_gen(pref: Pref) -> std::sync::Arc<std::sync::atomic::AtomicU64> {
     match pref {
         Pref::Start => crate::db::current_session().scoped::<StartPublishGen, _>(),
         Pref::Presence => crate::db::current_session().scoped::<PresencePublishGen, _>(),
         Pref::Gifs => crate::db::current_session().scoped::<GifsPublishGen, _>(),
+        Pref::Theme => crate::db::current_session().scoped::<ThemePublishGen, _>(),
         _ => crate::db::current_session().scoped::<RailPublishGen, _>(),
     }
 }
@@ -1170,7 +1220,7 @@ impl Pref {
 
     /// An arrangement the user drags about: saved at once, published once the dragging stops.
     fn is_layout(self) -> bool {
-        matches!(self, Pref::Rail | Pref::Start | Pref::Presence | Pref::Gifs)
+        matches!(self, Pref::Rail | Pref::Start | Pref::Presence | Pref::Gifs | Pref::Theme)
     }
 }
 
@@ -1206,6 +1256,18 @@ pub fn save_presence_debounced(json: &str) -> Result<(), String> {
         stamp_edit(Pref::Presence);
     }
     schedule_layout_publish(Pref::Presence);
+    Ok(())
+}
+
+/// Commit the theme document: on disk now, on the relays once the choosing stops.
+pub fn save_theme(theme: &ThemePref) -> Result<(), String> {
+    {
+        let lock = prefs_lock();
+        let _g = lock.lock().unwrap_or_else(|e| e.into_inner());
+        save_local_raw(Pref::Theme, &theme.to_json())?;
+        stamp_edit(Pref::Theme);
+    }
+    schedule_layout_publish(Pref::Theme);
     Ok(())
 }
 
@@ -1282,6 +1344,7 @@ impl Pref {
             Pref::Read => "synced_read_seen",
             Pref::ReadRecent => "synced_read_recent_seen",
             Pref::Gifs => "synced_gifs_seen",
+            Pref::Theme => "synced_theme_seen",
         }
     }
     /// Set from a local edit until a publish of it lands; persisted, so a quit is recovered at login.
@@ -1300,6 +1363,7 @@ impl Pref {
             Pref::Read => "synced_read_dirty",
             Pref::ReadRecent => "synced_read_recent_dirty",
             Pref::Gifs => "synced_gifs_dirty",
+            Pref::Theme => "synced_theme_dirty",
         }
     }
 }
@@ -1470,6 +1534,15 @@ mod tests {
         assert_eq!(Pref::from_d_tag("vector/communities"), None);
         assert_eq!(Pref::from_d_tag("vector/pinned"), None);
         assert_eq!(Pref::from_d_tag(""), None);
+    }
+
+    #[test]
+    fn a_theme_document_keeps_what_a_newer_build_added() {
+        let doc = ThemePref::from_json(r#"{"v":1,"sync":true,"variant":"light","later":7}"#);
+        assert!(doc.sync);
+        assert_eq!(doc.variant, "light");
+        assert_eq!(ThemePref::from_json(&doc.to_json()), doc);
+        assert_eq!(doc.other["later"], 7);
     }
 
     #[test]
