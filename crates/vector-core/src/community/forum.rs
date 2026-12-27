@@ -545,6 +545,19 @@ pub fn post_read(channel_id: &str, post_id: &str, at_ms: u64) -> bool {
     own.unread().is_none() && (secs <= own.read as u64 || crate::read_sync::is_read(channel_id, secs))
 }
 
+/// Whether a text Channel thread's reply at `at_ms` was read. Only its own marker counts: reading
+/// the Channel never shows its threads' replies.
+pub fn thread_read(post_id: &str, at_ms: u64) -> bool {
+    let own = crate::read_sync::post_mark(post_id);
+    own.unread().is_none() && at_ms / 1000 <= own.read as u64
+}
+
+/// The second a text Channel thread is read through: 0 when never opened.
+pub fn thread_read_through(post_id: &str) -> u64 {
+    let own = crate::read_sync::post_mark(post_id);
+    own.unread().map_or(own.read as u64, |from| (from as u64).saturating_sub(1))
+}
+
 /// The second `post_id` is read through, on this device or another: 0 when never read.
 pub fn post_read_through(channel_id: &str, post_id: &str) -> u64 {
     let own = crate::read_sync::post_mark(post_id);

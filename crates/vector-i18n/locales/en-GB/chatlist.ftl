@@ -35,7 +35,7 @@ chats-preview-file = Sent a file
 chats-preview-sending = Sending...
 chats-preview-payment = Sent a PIVX Payment
 # $kind is a file type's name, like "Picture" or "PDF Document".
-chats-preview-sent = Sent a { $kind }
+chats-preview-sent = Sent: { $kind }
 # Stands in for a community invite link.
 chats-preview-invite = Community Invite
 # The last message was yours. $body is the preview, which may hold emoji and mentions.
