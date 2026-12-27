@@ -198,7 +198,7 @@ impl Capture {
             if !by_thumbnail && borderless() {
                 // Asks nothing of an unpackaged app; without it the border can't be turned off.
                 if let Ok(op) = GraphicsCaptureAccess::RequestAccessAsync(GraphicsCaptureAccessKind::Borderless) {
-                    let _ = op.get();
+                    let _ = op.join();
                 }
                 let _ = session.SetIsBorderRequired(false);
             }
