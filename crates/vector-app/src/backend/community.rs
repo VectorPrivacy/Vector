@@ -568,8 +568,9 @@ async fn settle_send(channel_id: &str, message_id: &str, sent: Result<String, ve
                 }
             };
             if let Some(msg) = row {
-                Callback.on_sent(channel_id, message_id, &msg);
+                // Settled first: a Forum's list is read again as this lands, and must not find both rows.
                 vector_core::sending::settle_pending(&Callback, channel_id, message_id, Some(&msg)).await;
+                Callback.on_sent(channel_id, message_id, &msg);
             } else {
                 vector_core::sending::settle_pending(&Callback, channel_id, message_id, None).await;
             }
@@ -577,8 +578,8 @@ async fn settle_send(channel_id: &str, message_id: &str, sent: Result<String, ve
         }
         Err(unsent) => {
             if let Some(msg) = vector_core::community::v2::service::mark_unsent(channel_id, message_id, &unsent).await {
-                Callback.on_failed(channel_id, message_id, &msg);
                 vector_core::sending::settle_pending(&Callback, channel_id, message_id, Some(&msg)).await;
+                Callback.on_failed(channel_id, message_id, &msg);
             }
             Err(unsent.error)
         }
