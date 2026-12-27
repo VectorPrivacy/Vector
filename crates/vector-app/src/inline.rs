@@ -2569,6 +2569,12 @@ mod rtl_tests {
                     let glyphs: Vec<_> = line.runs.iter().flat_map(|r| r.glyphs.iter()).collect();
                     assert!(glyphs.iter().all(|g| g.position.x < line.width - px(3.)), "tone drawn after its vowel: {glyphs:?} in {:?}", line.width);
                 }
+                // On a capital the mark has to rise: up is negative y.
+                for toned in ["\u{1eb8}\u{300}", "\u{1ecc}\u{301}"] {
+                    let line = shape(toned);
+                    let ys: Vec<f32> = line.runs.iter().flat_map(|r| r.glyphs.iter()).map(|g| f32::from(g.position.y)).collect();
+                    assert!(ys.iter().any(|y| *y < -1.) && ys.iter().all(|y| *y < 0.5), "weight {weight} italic {italic}: tone not raised over {toned}: {ys:?}");
+                }
                 // Two weights can share a face, which the shaper names by its first id.
                 let face = shape("a").runs[0].font_id;
                 for text in [text, decomposed, composed, stacked] {
