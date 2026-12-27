@@ -17,6 +17,7 @@ pub struct Word {
 #[derive(Clone, Debug, Default)]
 pub struct TextResult {
     pub words: Vec<Word>,
+    /// Each line's box, where [`Word::line`] points.
     pub lines: Vec<Rect>,
 }
 
@@ -333,7 +334,7 @@ pub fn assemble(lines: Vec<(Rect, Vec<(String, Rect)>)>) -> TextResult {
     // Order words within a line left to right.
     words.sort_by(|a, b| a.line.cmp(&b.line).then(a.rect.x0.partial_cmp(&b.rect.x0).unwrap()));
 
-    TextResult { words, lines: lines.iter().map(|(r, _)| *r).collect() }
+    TextResult { words, lines: order.iter().map(|&i| lines[i].0).collect() }
 }
 
 #[cfg(test)]
@@ -347,6 +348,17 @@ mod tests {
     fn one(text: &str, x0: f32, y0: f32) -> (Rect, Vec<(String, Rect)>) {
         let r = Rect::new(x0, y0, x0 + 60.0, y0 + 20.0);
         (r, vec![(text.to_string(), r)])
+    }
+
+    #[test]
+    fn a_word_points_at_the_box_of_its_own_line() {
+        // Found in no particular order, two of them on one row.
+        let lines = vec![one("last", 20.0, 200.0), one("right", 400.0, 98.0), one("left", 20.0, 100.0), one("top", 20.0, 10.0)];
+        let r = assemble(lines);
+        assert_eq!(r.words.iter().map(|w| w.text.as_str()).collect::<Vec<_>>(), ["top", "left", "right", "last"]);
+        for w in &r.words {
+            assert_eq!(r.lines[w.line as usize], w.rect, "{}", w.text);
+        }
     }
 
     #[test]
