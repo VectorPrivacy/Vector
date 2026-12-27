@@ -92,15 +92,29 @@ pub async fn init_web() {
 }
 
 #[cfg(not(target_family = "wasm"))]
-/// Where Hy would run here, if this device is one it may run on at all.
+/// Whether this device is one Hy may run on at all.
+pub fn hy_offered() -> bool {
+    static C: OnceLock<bool> = OnceLock::new();
+    *C.get_or_init(|| {
+        let off = cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "0");
+        !off && hy::runs(super::transcribe::memory_mb(), phone())
+    })
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Where Hy would run here before it's measured. Loads the graphics driver, so never at launch.
 pub fn hy_candidate() -> Option<hy::Device> {
     static C: OnceLock<Option<hy::Device>> = OnceLock::new();
-    *C.get_or_init(|| {
-        if cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "0") {
-            return None;
-        }
-        hy::candidate(super::transcribe::memory_mb(), phone())
-    })
+    *C.get_or_init(|| hy_offered().then(|| hy::candidate(super::transcribe::memory_mb(), phone())).flatten())
+}
+
+#[cfg(not(target_family = "wasm"))]
+/// Asks after the graphics card off the UI thread, ahead of a Settings page that shows what it can run.
+pub fn look_ahead() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = std::thread::Builder::new().name("translate-devices".into()).spawn(hy_best_offered);
+    });
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -137,12 +151,14 @@ pub fn choose_hy(on: bool) {
 #[cfg(not(target_family = "wasm"))]
 /// Where Hy runs here: the device measured fastest, else the first it may run on.
 fn hy_device() -> Option<hy::Device> {
-    let first = hy_candidate()?;
-    Some(match super::device::get(HY_DEVICE_KEY).as_deref() {
-        Some("gpu") => hy::Device::Gpu,
-        Some("cpu") => hy::Device::Cpu { threads: hy::cpu_threads(phone()) },
-        _ => first,
-    })
+    if !hy_offered() {
+        return None;
+    }
+    match super::device::get(HY_DEVICE_KEY).as_deref() {
+        Some("gpu") => Some(hy::Device::Gpu),
+        Some("cpu") => Some(hy::Device::Cpu { threads: hy::cpu_threads(phone()) }),
+        _ => hy_candidate(),
+    }
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -150,7 +166,7 @@ fn apply_hy() {
     let Some(tr) = translator() else { return };
     let standard = hy_installed() && hy_fit().is_some_and(|f| f != hy::Fit::No);
     let best = hy_chosen() && hy_best_ready();
-    let config = hy_device().filter(|_| standard || best).map(|device| hy::service::Config {
+    let config = (standard || best).then(hy_device).flatten().map(|device| hy::service::Config {
         path: standard.then(|| tr.store().hy_path()),
         device,
         best: best.then(|| tr.store().hy_best_path()),
@@ -165,7 +181,7 @@ fn apply_hy() {
 /// a failed fetch waits for the next launch.
 pub fn hy_auto_due() -> bool {
     static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-    let due = hy_candidate().is_some()
+    let due = hy_offered()
         && super::device::get(HY_KEY).is_none()
         && super::device::get(HY_SPEED_KEY).is_none()
         && !hy_best_installed()
@@ -185,7 +201,9 @@ pub fn hy_auto_due() -> bool {
 /// deleted again and Firefox stays the engine.
 pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
-    hy_candidate().ok_or_else(|| crate::t::translate_unsaved().to_string())?;
+    if !hy_offered() {
+        return Err(crate::t::translate_unsaved().to_string());
+    }
     let devices = hy::devices(super::transcribe::memory_mb(), phone());
     if !store.has_hy() {
         let mut done = 0;
@@ -262,7 +280,7 @@ pub fn hy_best_offered() -> bool {
     static C: OnceLock<bool> = OnceLock::new();
     *C.get_or_init(|| {
         let forced = cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "best");
-        hy_candidate().is_some() && (forced || hy::best_fits(super::transcribe::memory_mb()))
+        hy_offered() && (forced || hy::best_fits(super::transcribe::memory_mb()))
     })
 }
 
@@ -285,7 +303,7 @@ pub fn hy_best_fit() -> Option<hy::Fit> {
 #[cfg(not(target_family = "wasm"))]
 /// Highest Quality can be the engine here: offered, downloaded, on and fast enough.
 pub fn hy_best_ready() -> bool {
-    hy_best_offered() && hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No)
+    hy_best_on() && hy_best_installed() && hy_best_fit() != Some(hy::Fit::No) && hy_best_offered()
 }
 
 #[cfg(not(target_family = "wasm"))]

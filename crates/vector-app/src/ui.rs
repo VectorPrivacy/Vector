@@ -22012,6 +22012,8 @@ impl VectorApp {
         }
         .unwrap_or_else(|| "full".into());
         self.leave_panes(cx);
+        #[cfg(not(target_family = "wasm"))]
+        backend::translate::look_ahead();
         self.settings = Some(Settings {
             cat,
             search,
