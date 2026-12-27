@@ -9015,6 +9015,7 @@ impl VectorApp {
             cx.notify();
             return;
         }
+        vector_core::activity::message_sent(&id);
         let reply = match &mode {
             Mode::Reply { id, .. } => id.clone(),
             _ => String::new(),

@@ -390,6 +390,13 @@ pub async fn typing(chat: &str, lang: &str) {
     say(chat, Activity::Typing(my_words(lang))).await;
 }
 
+/// A message went to `chat`, which clears our typing there: the next draft tells them again.
+pub fn message_sent(chat: &str) {
+    if let Some(d) = lock(&ours()).get_mut(chat) {
+        d.typed = None;
+    }
+}
+
 /// The words this account chose for typing, while its perks still cover them.
 fn my_words(lang: &str) -> Option<Says> {
     let says = crate::presence::config::load()?.typing_words(lang)?;
@@ -655,6 +662,10 @@ mod tests {
         recording_ended();
         wait(300).await;
         assert!(typing_due(CHAT), "and picks up again after");
+        lock(&ours()).get_mut(CHAT).unwrap().typed = Some(Instant::now());
+        assert!(!typing_due(CHAT));
+        message_sent(CHAT);
+        assert!(typing_due(CHAT), "a sent message cleared it there, so the next draft says it again");
         assert!(lock(&ours()).get(CHAT).is_some_and(|d| d.beat.is_none()), "nothing left running");
     }
 
