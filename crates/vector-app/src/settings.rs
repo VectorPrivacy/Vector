@@ -1335,7 +1335,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     let typical = vector_translate::catalog::direction("de", "en", tr::phone()).map_or(0, |d| d.size());
     #[cfg(not(target_family = "wasm"))]
     let (hy_shown, hy_chosen, hy_recommended) = (
-        tr::hy_candidate().is_some(),
+        tr::hy_offered(),
         tr::hy_chosen() && tr::hy_on(),
         tr::hy_fit() == Some(vector_translate::hy::Fit::Recommended),
     );

@@ -157,10 +157,13 @@ pub fn set_gallery_hidden(hidden: bool) -> Result<(), String> {
         }
         let marker = dir.join(".nomedia");
         if hidden {
-            std::fs::write(&marker, b"").map_err(|e| format!("create .nomedia: {:?}", e))?;
+            // One left by an earlier install does the job, and isn't ours to write.
+            if !marker.exists() {
+                std::fs::write(&marker, b"").map_err(|e| format!("Couldn't hide {}: {e}", dir.display()))?;
+            }
         } else if let Err(e) = std::fs::remove_file(&marker) {
             if e.kind() != std::io::ErrorKind::NotFound {
-                return Err(format!("remove .nomedia: {:?}", e));
+                return Err(format!("An earlier install of Vector hid these files. Delete the file .nomedia in {} to show them", dir.display()));
             }
         }
         // Raw scan: when hiding, the scan is what evicts. Batched to bound JNI churn.
