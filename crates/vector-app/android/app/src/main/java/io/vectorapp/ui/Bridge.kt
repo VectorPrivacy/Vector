@@ -94,6 +94,7 @@ object Bridge {
     /** Pixels the system bars and cutouts cover, and the keyboard's height. */
     @JvmStatic external fun nativeInsets(top: Float, right: Float, bottom: Float, left: Float, ime: Float)
     @JvmStatic external fun nativeConfiguration(density: Float, dark: Boolean)
+    @JvmStatic external fun nativeRefresh(hz: Float, fastest: Float)
     /** 1 started, 2 resumed, 3 paused, 4 stopped, 5 destroyed. */
     @JvmStatic external fun nativeLifecycle(phase: Int)
     @JvmStatic external fun nativeFocus(focused: Boolean)
@@ -128,6 +129,8 @@ object Bridge {
     @JvmStatic fun a11yChanged() = ui {
         it.view.sendAccessibilityEvent(AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }
+
+    @JvmStatic fun moving(hz: Float) = ui { it.view.moving(hz) }
 
     @JvmStatic fun showKeyboard() = ui { it.view.showKeyboard() }
 

@@ -30,6 +30,7 @@ pub(crate) struct Config {
     pub density: f32,
     pub dark: bool,
     pub refresh_hz: f32,
+    pub fastest_hz: f32,
 }
 
 pub struct AndroidPlatform(Rc<PlatformState>);
@@ -85,6 +86,7 @@ impl AndroidPlatform {
                 density: 1.,
                 dark: false,
                 refresh_hz: 60.,
+                fastest_hz: 60.,
             }),
             insets: Cell::new(([0.; 4], 0.)),
             surface: RefCell::new(None),
@@ -158,6 +160,13 @@ impl PlatformState {
                 if let Some(window) = &window {
                     window.set_configuration(density, dark);
                 }
+                self.displays_changed.with(|callback| callback());
+            }
+            Event::Refresh { hz, fastest } => {
+                let mut config = self.config.get();
+                config.refresh_hz = if hz >= 1. { hz } else { 60. };
+                config.fastest_hz = fastest.max(config.refresh_hz);
+                self.config.set(config);
                 self.displays_changed.with(|callback| callback());
             }
             Event::Touch { id, phase, x, y, pressure, time } => {

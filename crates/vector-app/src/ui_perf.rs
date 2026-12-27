@@ -513,7 +513,7 @@ impl VectorApp {
             let mut lines = header;
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
-            lines.push(format!("benchmark, ms (budget {budget:.2}): draws are CPU, present is the GPU hand-off, gaps are between frames on screen"));  // i18n-exempt: diagnostic report
+            lines.push(format!("benchmark, ms (budget {budget:.2}): draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for"));  // i18n-exempt: diagnostic report
             for s in &out {
                 // Two short lines a stretch, so a phone shows each whole.
                 lines.push(format!(

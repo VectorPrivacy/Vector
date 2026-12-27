@@ -5189,7 +5189,8 @@ impl Window {
         self.platform_window.draw(&self.rendered_frame.scene);
         hitch::part(hitch::DRAW, drawing.elapsed());
         draw_stats::probe_since("platform_draw", probe);
-        draw_stats::presented(presenting.elapsed());
+        let more = self.invalidator.is_dirty() || !self.next_frame_callbacks.borrow().is_empty();
+        draw_stats::presented(presenting.elapsed(), more);
         redraw_census::presented();
         if frame_trace::on() {
             frame_trace::presented();
@@ -15612,16 +15613,19 @@ pub mod draw_stats {
         (KEYED_BUILT.swap(0, Ordering::Relaxed), KEYED_REPLAYED.swap(0, Ordering::Relaxed))
     }
 
-    pub(crate) fn presented(took: std::time::Duration) {
+    /// `more`: another frame is already asked for. A gap counts only after such a frame; after any
+    /// other, nothing was due, however soon the next one came.
+    pub(crate) fn presented(took: std::time::Duration, more: bool) {
         PRESENTS.fetch_add(1, Ordering::Relaxed);
         keep(&PRESENT_MICROS, took);
         let now = Instant::now();
-        if let Some(last) = LAST_PRESENT.lock().unwrap_or_else(|e| e.into_inner()).replace(now) {
+        let last = LAST_PRESENT.lock().unwrap_or_else(|e| e.into_inner()).replace((now, more));
+        if let Some((last, true)) = last {
             keep(&GAP_MICROS, now - last);
         }
     }
 
-    static LAST_PRESENT: Mutex<Option<Instant>> = Mutex::new(None);
+    static LAST_PRESENT: Mutex<Option<(Instant, bool)>> = Mutex::new(None);
     static GAP_MICROS: Mutex<Vec<u32>> = Mutex::new(Vec::new());
 
     /// Gaps between presents in motion (under 100 ms; longer ones are a window at rest) since

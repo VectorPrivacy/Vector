@@ -18,6 +18,8 @@ pub(crate) enum Event {
     /// Device pixels: top, right, bottom, left, then the keyboard's height.
     Insets { safe: [f32; 4], ime: f32 },
     Configuration { density: f32, dark: bool },
+    /// The display's rate now, and the fastest it has at this resolution.
+    Refresh { hz: f32, fastest: f32 },
     Touch { id: i32, phase: i32, x: f32, y: f32, pressure: f32, time: Instant },
     Key { down: bool, key_code: i32, unicode: u32, base: u32, meta: i32, repeat: i32 },
     Lifecycle(i32),
@@ -276,6 +278,16 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeConfiguration<'l>(
 }
 
 #[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeRefresh<'l>(
+    _env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    hz: jfloat,
+    fastest: jfloat,
+) {
+    push(Event::Refresh { hz, fastest });
+}
+
+#[unsafe(no_mangle)]
 pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeLifecycle<'l>(
     _env: JNIEnv<'l>,
     _class: JClass<'l>,
@@ -367,6 +379,11 @@ pub(crate) fn call_void(name: &str, sig: &str, args: &[jni::objects::JValue]) {
 
 pub(crate) fn show_keyboard(show: bool) {
     call_void(if show { "showKeyboard" } else { "hideKeyboard" }, "()V", &[]);
+}
+
+/// Asks for a display rate while things move; it lapses soon after the last call.
+pub(crate) fn moving(hz: f32) {
+    call_void("moving", "(F)V", &[jni::objects::JValue::Float(hz)]);
 }
 
 pub(crate) fn haptic(kind: i32) {

@@ -3,6 +3,7 @@ package io.vectorapp.ui
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Rect
+import android.hardware.display.DisplayManager
 import android.os.Build
 import android.os.Bundle
 import android.text.InputType
@@ -12,6 +13,7 @@ import android.text.Spanned
 import android.text.style.UnderlineSpan
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.accessibility.AccessibilityManager
@@ -95,7 +97,60 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         return super.dispatchHoverEvent(event)
     }
 
-    override fun surfaceCreated(holder: SurfaceHolder) = Bridge.nativeSurfaceCreated(holder.surface)
+    private var rate = 0f
+    private val rest = Runnable { askRate(0f) }
+
+    /** The display rate motion wants. A screen at rest goes back to Android's own choice, for the battery. */
+    fun moving(hz: Float) {
+        removeCallbacks(rest)
+        postDelayed(rest, 3000)
+        askRate(hz)
+    }
+
+    private fun askRate(hz: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || hz == rate || !holder.surface.isValid) return
+        rate = hz
+        holder.surface.setFrameRate(hz, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+    }
+
+    private val displays = context.getSystemService(DisplayManager::class.java)
+    private var told = 0f to 0f
+    private val screens = object : DisplayManager.DisplayListener {
+        override fun onDisplayAdded(id: Int) = Unit
+        override fun onDisplayRemoved(id: Int) = Unit
+        override fun onDisplayChanged(id: Int) {
+            if (id == display?.displayId) tellRefresh()
+        }
+    }
+
+    private fun tellRefresh() {
+        val screen = display ?: return
+        val mode = screen.mode
+        val fastest = screen.supportedModes
+            .filter { it.physicalWidth == mode.physicalWidth && it.physicalHeight == mode.physicalHeight }
+            .maxOfOrNull { it.refreshRate } ?: mode.refreshRate
+        val now = screen.refreshRate to fastest
+        if (now == told) return
+        told = now
+        Bridge.nativeRefresh(now.first, now.second)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        displays?.registerDisplayListener(screens, handler)
+        tellRefresh()
+    }
+
+    override fun onDetachedFromWindow() {
+        displays?.unregisterDisplayListener(screens)
+        removeCallbacks(rest)
+        super.onDetachedFromWindow()
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        rate = 0f
+        Bridge.nativeSurfaceCreated(holder.surface)
+    }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) =
         Bridge.nativeSurfaceChanged(width, height)

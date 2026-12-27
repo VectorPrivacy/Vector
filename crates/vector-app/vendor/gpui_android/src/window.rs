@@ -112,6 +112,9 @@ pub(crate) struct WindowState {
     again: Cell<bool>,
     /// When the last frame ended, and how long it took.
     pace: RefCell<crate::pace::Pace>,
+    /// Whether motion fits the display's fastest rate, and what was last asked of Android.
+    rate: RefCell<crate::pace::Pace>,
+    rate_asked: Cell<Option<(Instant, f32)>>,
     /// A finger landed or lifted since the last frame: the next one is not paced.
     touched: Cell<bool>,
     /// The vsync, or else the moment, the last frame was drawn at.
@@ -286,6 +289,8 @@ impl AndroidWindow {
             again: Cell::new(false),
             last_frame: Cell::new(None),
             pace: RefCell::new(crate::pace::Pace::new()),
+            rate: RefCell::new(crate::pace::Pace::new()),
+            rate_asked: Cell::new(None),
             touched: Cell::new(false),
             drawn_at: Cell::new(0),
             vsync_at: Cell::new(None),
@@ -351,6 +356,25 @@ impl WindowState {
         }
     }
 
+    /// Asks for the display's fastest rate while things move, or half of it once frames stop
+    /// fitting: an even 60 looks smoother than a 120 that keeps slipping.
+    fn ask_rate(&self, took: Option<Duration>) {
+        let fastest = self.platform.upgrade().map_or(60., |p| p.config.get().fastest_hz);
+        if fastest < 70. {
+            return;
+        }
+        let mut rate = self.rate.borrow_mut();
+        if let Some(took) = took {
+            rate.note(took, Duration::from_secs_f32(1. / fastest));
+        }
+        let hz = if rate.half() { fastest / 2. } else { fastest };
+        let now = Instant::now();
+        if self.rate_asked.get().is_none_or(|(at, was)| was != hz || now - at > Duration::from_secs(1)) {
+            self.rate_asked.set(Some((now, hz)));
+            bridge::moving(hz);
+        }
+    }
+
     fn halved(&self) -> bool {
         STEADY.load(Ordering::Relaxed) && self.pace.borrow().half()
     }
@@ -410,6 +434,9 @@ impl WindowState {
         }
         let took = started.elapsed();
         self.last_frame.set(Some((Instant::now(), took)));
+        if moving {
+            self.ask_rate(Some(took));
+        }
         if moving && STEADY.load(Ordering::Relaxed) {
             let mut pace = self.pace.borrow_mut();
             if pace.note(took, self.vsync()) {
