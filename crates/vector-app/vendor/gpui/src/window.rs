@@ -1376,6 +1376,7 @@ pub(crate) struct DrawCtx {
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     look: Look,
+    true_colors: bool,
     keep_ltr: bool,
     keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     keyed_depth: usize,
@@ -5718,6 +5719,7 @@ impl Window {
             input_muted: self.input_muted,
             zoom: self.element_zoom,
             look: self.look,
+            true_colors: self.true_colors,
             keep_ltr: self.keep_ltr,
             keyed_outer: self.keyed_outer.clone(),
             keyed_depth: self.keyed_depth,
@@ -5738,6 +5740,7 @@ impl Window {
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
         self.look = ctx.look;
+        self.true_colors = ctx.true_colors;
         self.keep_ltr = ctx.keep_ltr;
         self.keyed_outer.clone_from(&ctx.keyed_outer);
         self.keyed_depth = ctx.keyed_depth;
@@ -5755,6 +5758,7 @@ impl Window {
             input_muted,
             zoom,
             look,
+            true_colors,
             keep_ltr,
             keyed_outer,
             keyed_depth,
@@ -5771,6 +5775,7 @@ impl Window {
         self.input_muted = input_muted;
         self.element_zoom = zoom;
         self.look = look;
+        self.true_colors = true_colors;
         self.keep_ltr = keep_ltr;
         self.keyed_outer = keyed_outer;
         self.keyed_depth = keyed_depth;
