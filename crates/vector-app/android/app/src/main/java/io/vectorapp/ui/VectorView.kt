@@ -211,7 +211,9 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus || !wanted) return
+        // Android puts the keyboard away with the app. An unlock screen is nothing without one.
+        val unlocking = editing && options and (256 or 512) != 0
+        if (!hasWindowFocus || !(wanted || unlocking)) return
         wanted = false
         // Posted: the input method takes up the view after this returns.
         post { if (editing) raise() }
