@@ -26,6 +26,7 @@ composer-voice-failed = Pesan suara gagal
 composer-slide-cancel = Geser untuk batal
 composer-hold-record = Tahan untuk merekam
 composer-dictate = Ubah jadi teks
+composer-fmt-style = Gaya
 composer-fmt-bold = Tebal
 composer-fmt-italic = Miring
 composer-fmt-underline = Garis bawah

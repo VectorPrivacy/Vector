@@ -654,7 +654,8 @@ impl Viewer {
                     space: Bounds::new(point(insets.left, insets.top), crate::kit::safe_size(window)),
                 })
             },
-            vec![(crate::t::menus_copy(), copy), (crate::t::composer_select_all(), all)],
+            crate::touchsel::Actions { plain: vec![(crate::t::menus_copy(), copy), (crate::t::composer_select_all(), all)], style: None },
+            true,
             None,
         )
     }

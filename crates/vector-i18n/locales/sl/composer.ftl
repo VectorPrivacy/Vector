@@ -52,6 +52,7 @@ composer-hold-record = Drži za snemanje
 
 composer-dictate = Pretvori v besedilo
 
+composer-fmt-style = Slog
 composer-fmt-bold = Krepko
 
 composer-fmt-italic = Ležeče

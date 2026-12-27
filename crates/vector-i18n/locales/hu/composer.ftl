@@ -45,6 +45,7 @@ composer-slide-cancel = Húzd el a megszakításhoz
 composer-hold-record = Tartsd nyomva a felvételhez
 
 composer-dictate = Átírás szöveggé
+composer-fmt-style = Stílus
 composer-fmt-bold = Félkövér
 composer-fmt-italic = Dőlt
 composer-fmt-underline = Aláhúzott

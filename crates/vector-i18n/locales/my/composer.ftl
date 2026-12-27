@@ -73,3 +73,5 @@ composer-color-needs-two = အရောင် နှစ်ခု လိုအပ
 composer-color-needs-one = အရောင် တစ်ခု လိုအပ်သည်၊ ဥပမာ /{ $word } pink text
 
 composer-color-needs-text = အရောင်ခြယ်ရန် စာသား လိုအပ်သည်
+
+composer-fmt-style = ပုံစံ

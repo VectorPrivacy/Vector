@@ -52,6 +52,7 @@ composer-hold-record = रेकर्ड गर्न थिचिराख्�
 
 composer-dictate = टेक्स्टमा बदल्नुहोस्
 
+composer-fmt-style = शैली
 composer-fmt-bold = बोल्ड
 
 composer-fmt-italic = इटालिक

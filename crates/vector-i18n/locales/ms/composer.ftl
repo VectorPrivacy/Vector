@@ -42,3 +42,5 @@ mention-text = Teks
 composer-color-needs-two = memerlukan dua { $word }, seperti /gradient pink #60a5fa text
 composer-color-needs-one = memerlukan satu { $word }, seperti /{ $word } pink text
 composer-color-needs-text = memerlukan teks untuk kesan { $word }
+
+composer-fmt-style = Gaya

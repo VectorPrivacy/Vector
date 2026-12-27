@@ -28,6 +28,7 @@ composer-voice-failed = వాయిస్ మెసేజ్ పంపలేక
 composer-slide-cancel = వద్దనుకుంటే పక్కకు జరపండి
 composer-hold-record = రికార్డ్ చేయడానికి నొక్కి ఉంచండి
 composer-dictate = టెక్స్ట్‌గా మార్చండి
+composer-fmt-style = శైలి
 composer-fmt-bold = బోల్డ్
 composer-fmt-italic = ఇటాలిక్
 composer-fmt-underline = అండర్‌లైన్

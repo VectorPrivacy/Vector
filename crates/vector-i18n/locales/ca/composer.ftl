@@ -32,6 +32,7 @@ composer-voice-failed = Ha fallat el missatge de veu
 composer-slide-cancel = Llisca per cancel·lar
 composer-hold-record = Mantén premut per gravar
 composer-dictate = Converteix en text
+composer-fmt-style = Estil
 composer-fmt-bold = Negreta
 composer-fmt-italic = Cursiva
 composer-fmt-underline = Subratllat

@@ -32,6 +32,7 @@ composer-voice-failed = Spraakbericht mislukt
 composer-slide-cancel = Veeg om te annuleren
 composer-hold-record = Houd ingedrukt om op te nemen
 composer-dictate = Omzetten naar tekst
+composer-fmt-style = Stijl
 composer-fmt-bold = Vet
 composer-fmt-italic = Cursief
 composer-fmt-underline = Onderstreept

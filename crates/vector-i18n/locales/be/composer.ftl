@@ -52,6 +52,7 @@ composer-hold-record = Утрымлівайце, каб запісаць
 
 composer-dictate = Ператварыць у тэкст
 
+composer-fmt-style = Стыль
 composer-fmt-bold = Тлусты
 
 composer-fmt-italic = Курсіў

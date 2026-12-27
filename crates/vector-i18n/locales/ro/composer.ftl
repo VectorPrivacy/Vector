@@ -45,6 +45,7 @@ composer-slide-cancel = Glisează pentru a anula
 composer-hold-record = Ține apăsat pentru a înregistra
 
 composer-dictate = Transformă în text
+composer-fmt-style = Stil
 composer-fmt-bold = Aldin
 composer-fmt-italic = Cursiv
 composer-fmt-underline = Subliniat

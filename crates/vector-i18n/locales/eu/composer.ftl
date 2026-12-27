@@ -52,6 +52,7 @@ composer-hold-record = Eduki sakatuta grabatzeko
 
 composer-dictate = Bihurtu testu
 
+composer-fmt-style = Estiloa
 composer-fmt-bold = Lodia
 
 composer-fmt-italic = Etzana

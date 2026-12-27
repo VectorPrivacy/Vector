@@ -25,6 +25,7 @@ composer-voice-failed = குரல் மெசேஜை அனுப்ப �
 composer-slide-cancel = ரத்து செய்ய ஸ்வைப் செய்யவும்
 composer-hold-record = பதிவு செய்ய அழுத்திப் பிடிக்கவும்
 composer-dictate = எழுத்தாக மாற்று
+composer-fmt-style = பாணி
 composer-fmt-bold = தடித்த எழுத்து
 composer-fmt-italic = சாய்ந்த எழுத்து
 composer-fmt-underline = அடிக்கோடு
