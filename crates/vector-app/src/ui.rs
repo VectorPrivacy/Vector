@@ -13780,7 +13780,9 @@ impl VectorApp {
                 let max_h = ((pane_h + 32.) * 0.4).max(200.);
                 crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, &self.pins_on(cx))
             });
-        let overlay = self.overlay_cached(id.clone(), alone.is_none(), drawer.is_none(), cx);
+        // A post list stands where the timeline was: its scroll controls would float over it.
+        let listed = alone.is_none() && forum_body.is_none() && forum_edit.is_none();
+        let overlay = self.overlay_cached(id.clone(), listed, drawer.is_none(), cx);
         let playing = if self.is_slim { self.now_playing(cx) } else { None };
         let request = store
             .chat(&id)
