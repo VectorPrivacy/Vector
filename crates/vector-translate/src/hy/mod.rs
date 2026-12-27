@@ -37,7 +37,7 @@ pub use bpe::{Bpe, Pre};
 pub use model::{Device, Model};
 pub use memory::large_enough as best_fits;
 pub use memory::has as gpu_has;
-pub use tiles::{DISK_ROOM, beside as kept_beside, claimed, path as tiles_path, sweep};
+pub use tiles::{DISK_ROOM, beside as kept_beside, claimed, path as tiles_path, quiet, sweep};
 
 /// Whether the GPU has room to load [`BEST`] now.
 pub fn best_room() -> bool {

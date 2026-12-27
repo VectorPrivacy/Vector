@@ -245,6 +245,8 @@ impl Store {
             .filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name && Some(n.as_str()) != tiles)
             .filter(|n| ![self.hy_path(), self.hy_best_path()].iter().any(|model| crate::hy::claimed(model, n)))
             .map(|n| dir.join(n))
+            // Another Vector may be downloading it.
+            .filter(|path| path.extension().is_none_or(|e| e != "part") || crate::hy::quiet(path))
             .collect()
     }
 

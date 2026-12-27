@@ -34,6 +34,9 @@ pub fn own() -> Option<Order> {
     q4::supported().then(q4::order)
 }
 
+/// Whether a model file may be rewritten here. Not on Windows until its file lock is proven there.
+const REWRITES: bool = !cfg!(windows) || cfg!(test);
+
 /// A model file opens with this, `None` being as published. An older build takes the others for
 /// damage rather than read the weights wrongly.
 fn magic(order: Option<Order>) -> &'static [u8; 4] {
@@ -81,7 +84,7 @@ pub fn open(path: &Path, to: Option<Order>, keep: bool) -> Result<Mmap, String> 
     }
     drop(gg);
     drop(now);
-    if keep {
+    if keep && REWRITES {
         // The model as it was still loads, only into memory.
         let _ = settle(path, to);
     }
@@ -224,7 +227,7 @@ impl Claim {
         // Never removed: another process could hold a lock on the file that was.
         let lock = File::options().create(true).truncate(false).write(true).open(lock_path(model))?;
         try_lock(&lock)?;
-        for part in parts(model) {
+        for part in parts(model).iter().filter(|part| REWRITES || quiet(part)) {
             let _ = std::fs::remove_file(part);
         }
         Ok(Claim { model: model.to_path_buf(), _lock: lock })
@@ -252,6 +255,12 @@ fn lock_path(model: &Path) -> PathBuf {
 pub fn claimed(model: &Path, name: &str) -> bool {
     let is = |path: PathBuf| path.file_name().and_then(|n| n.to_str()).is_some_and(|n| if n.ends_with('-') { name.starts_with(n) } else { name == n });
     is(lock_path(model)) || is(model.with_extension(PART))
+}
+
+/// Whether a file was last written so long ago that nothing can still be writing it.
+pub fn quiet(path: &Path) -> bool {
+    let written = std::fs::metadata(path).and_then(|m| m.modified());
+    written.is_ok_and(|at| at.elapsed().is_ok_and(|ago| ago.as_secs() > 24 * 3600))
 }
 
 fn parts(model: &Path) -> Vec<PathBuf> {
@@ -388,6 +397,10 @@ mod tests {
         std::fs::write(&part, b"half").unwrap();
         sweep(&model);
         assert!(!part.exists() && others.iter().all(|o| o.exists()));
+        assert!(!quiet(&others[0]));
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+        File::options().write(true).open(&others[0]).unwrap().set_modified(old).unwrap();
+        assert!(quiet(&others[0]));
         drop((writer, turned));
         std::fs::remove_dir_all(&dir).unwrap();
     }
