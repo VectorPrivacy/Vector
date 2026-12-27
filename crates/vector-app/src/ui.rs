@@ -7102,7 +7102,7 @@ impl VectorApp {
         let picker = self.emoji_picker.clone();
         let reaction = target.is_some();
         picker.update(cx, |p, cx| {
-            p.reset(reaction, std::collections::HashMap::new(), window, cx);
+            p.reset(reaction, window, cx);
             p.prefetch_gifs(cx);
         });
         if self.live {

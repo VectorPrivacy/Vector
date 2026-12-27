@@ -119,6 +119,7 @@ enum Section {
 }
 
 /// One custom emoji as the picker offers it.
+#[derive(PartialEq)]
 pub struct PackEmoji {
     /// The shortcode written between colons, `~N`-suffixed when packs collide.
     pub code: String,
@@ -129,7 +130,7 @@ pub struct PackEmoji {
 }
 
 /// An equipped pack, in the rail's order.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct Pack {
     pub id: String,
     /// The `d` tag an edit republishes under.
@@ -509,11 +510,10 @@ impl EmojiPicker {
         this
     }
 
-    /// Opened afresh: an empty search, the top of the list, and the account's usage.
+    /// Opened afresh: an empty search and the top of the list, ranked by the usage it last knew.
     pub fn reset(
         &mut self,
         reaction: bool,
-        used: HashMap<String, f64>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -521,18 +521,22 @@ impl EmojiPicker {
         self.no_gifs = false;
         self.for_overlay = false;
         self.set_mode(Mode::Emoji, cx);
-        self.used = Rc::new(used);
         self.search.update(cx, |s, cx| s.clear(window, cx));
         self.query.clear();
+        self.collapsed.retain(|s| !matches!(s, Section::Pack(_)));
         self.rebuild_top();
         window.move_focus(Some(&self.search.read(cx).focus_handle(cx)), cx);
         cx.notify();
     }
 
     pub fn set_usage(&mut self, used: HashMap<String, f64>, cx: &mut Context<Self>) {
+        // Every score fades alike, so only a new order changes what shows.
+        let same = ranking(&self.used) == ranking(&used);
         self.used = Rc::new(used);
-        self.rebuild();
-        cx.notify();
+        if !same {
+            self.rebuild();
+            cx.notify();
+        }
     }
 
     /// Where the packs' pictures come from; `live` reads them through the backend.
@@ -545,6 +549,10 @@ impl EmojiPicker {
     }
 
     pub fn set_packs(&mut self, packs: Vec<Pack>, cx: &mut Context<Self>) {
+        // Read again at every opening, and nearly always the same.
+        if *self.packs == packs {
+            return;
+        }
         self.packs = Rc::new(packs);
         self.collapsed.retain(|s| !matches!(s, Section::Pack(_)));
         self.rebuild();
@@ -589,12 +597,11 @@ impl EmojiPicker {
     }
 
     pub fn set_kaomoji_recents(&mut self, recents: Vec<String>, cx: &mut Context<Self>) {
-        self.kaomoji_recents = recents
-            .into_iter()
-            .filter(|f| emoji::kaomoji(f).is_some())
-            .take(KAOMOJI_RECENTS)
-            .collect();
-        cx.notify();
+        let recents = recents.into_iter().filter(|f| emoji::kaomoji(f).is_some()).take(KAOMOJI_RECENTS).collect();
+        if self.kaomoji_recents != recents {
+            self.kaomoji_recents = recents;
+            cx.notify();
+        }
     }
 
     fn set_mode(&mut self, mode: Mode, cx: &mut Context<Self>) {
@@ -2184,6 +2191,13 @@ fn rail_marker(level: f32) -> impl IntoElement {
         .rounded(px(2.))
         .bg(c(PRIMARY))
         .opacity(level)
+}
+
+/// What was used, most first.
+fn ranking(used: &HashMap<String, f64>) -> Vec<&str> {
+    let mut order: Vec<(&str, f64)> = used.iter().map(|(e, v)| (e.as_str(), *v)).collect();
+    order.sort_unstable_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+    order.into_iter().map(|(e, _)| e).collect()
 }
 
 /// The picker's box in a window `vw` wide.

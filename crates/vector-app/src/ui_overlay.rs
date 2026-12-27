@@ -98,7 +98,7 @@ impl VectorApp {
     pub(crate) fn overlay_open_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let picker = self.emoji_picker.clone();
         picker.update(cx, |p, cx| {
-            p.reset(false, HashMap::new(), window, cx);
+            p.reset(false, window, cx);
             p.for_overlay = true;
             p.prefetch_gifs(cx);
         });
