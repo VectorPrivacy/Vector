@@ -2084,14 +2084,19 @@ impl VectorApp {
         if std::env::var("VECTOR_START").is_ok() {
             app.toggle_start(window, cx);
         }
-        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready shows what a check found.
+        // Fixtures: VECTOR_UPDATES=latest|avail|downloading|ready|installing shows what a check found.
         match std::env::var("VECTOR_UPDATES").as_deref() {
             Ok("latest") => app.set_updates(|u| u.latest = true),
-            Ok("ready") => app.set_updates(|u| u.phase = crate::settings::UpdPhase::Ready),
-            Ok(phase @ ("avail" | "downloading")) => app.set_updates(|u| {
-                u.phase = if phase == "avail" { crate::settings::UpdPhase::Available } else { crate::settings::UpdPhase::Downloading(42) };
+            Ok(phase @ ("avail" | "downloading" | "ready" | "installing")) => app.set_updates(|u| {
+                use crate::settings::UpdPhase;
+                u.phase = match phase {
+                    "avail" => UpdPhase::Available,
+                    "downloading" => UpdPhase::Downloading(42),
+                    "ready" => UpdPhase::Ready,
+                    _ => UpdPhase::Installing,
+                };
                 u.found = Some((
-                    "v0.5.2".into(),
+                    "v0.6.0 Preview 21".into(), // i18n-exempt: fixture
                     "- Faster sync\n- Fixed a crash when opening large images".into(), // i18n-exempt: fixture
                 ));
             }),
@@ -24334,6 +24339,15 @@ impl VectorApp {
                 }
             }
             Act::RestartUpdate => self.restart_update(cx),
+            Act::UpdateNotes => {
+                // Without notes of its own, the release's page has them.
+                if self.updates.found.as_ref().is_some_and(|f| !f.1.is_empty()) {
+                    self.set_updates(|u| u.notes_open = !u.notes_open);
+                } else if let Some(url) = self.update_url.clone() {
+                    self.open_web(&url, cx);
+                }
+            }
+            Act::OverRestart(over) => self.set_updates(|u| u.over_restart = over),
             Act::Volume(key, v) => {
                 if let Some(a) = s.audio.as_mut() {
                     if key == "mic" {

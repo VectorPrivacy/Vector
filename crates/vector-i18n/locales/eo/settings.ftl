@@ -547,7 +547,9 @@ settings-update-downloading = Elŝutado…
 
 settings-update-checking = Serĉado de ĝisdatigoj…
 
-settings-update-ready = La ĝisdatigo pretas! Relanĉu por apliki ĝin.
+settings-update-card-ready = { $version } pretas
+settings-update-card-hint = Relanĉu por apliki ĝin.
+settings-update-card-notes = Novaĵoj
 
 settings-update-no-newer = Ankoraŭ ne estas pli nova versio. Ni proponos al vi la oficialan version, tuj kiam ĝi aperos.
 

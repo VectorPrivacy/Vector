@@ -547,7 +547,9 @@ settings-update-downloading = Се презема...
 
 settings-update-checking = Се проверува за ажурирања...
 
-settings-update-ready = Ажурирањето е подготвено! Рестартирај за да се примени.
+settings-update-card-ready = { $version } е подготвена
+settings-update-card-hint = Рестартирај за да се примени.
+settings-update-card-notes = Што е ново
 
 settings-update-no-newer = Сè уште нема понова верзија. Официјалната ќе ти се понуди штом излезе.
 
