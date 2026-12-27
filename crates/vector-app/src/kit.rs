@@ -2898,7 +2898,8 @@ impl gpui::Element for TrueColors {
     }
 
     fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
-        self.0.prepaint(window, cx);
+        // What it defers is queued here, and keeps its colours too.
+        window.with_true_colors(|window| self.0.prepaint(window, cx));
     }
 
     fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {

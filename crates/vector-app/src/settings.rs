@@ -1128,6 +1128,7 @@ fn variant_name(id: &str) -> SharedString {
         "grey" => t::settings_theme_grey(),
         "slate" => t::settings_theme_slate(),
         "charcoal" => t::settings_theme_charcoal(),
+        "pitch" => t::settings_theme_pitch(),
         _ => t::settings_theme_black(),
     }
 }
