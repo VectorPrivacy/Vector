@@ -2526,6 +2526,50 @@ mod rtl_tests {
         assert!(f32::from(line.width) >= x(11), "width {:?} short of the last glyph", line.width);
     }
 
+    /// Every bundled Rubik draws Vietnamese and the other accented Latin alphabets itself, typed
+    /// composed or with combining marks, so no word mixes two fonts.
+    #[test]
+    fn rubik_draws_accented_latin_without_falling_back() {
+        let ts = platform_text();
+        ts.add_fonts(crate::assets::fonts()).unwrap();
+        let text = "\
+            aáàảãạăắằẳẵặâấầẩẫậbcdđeéèẻẽẹêếềểễệiíìỉĩịoóòỏõọôốồổỗộơớờởỡợuúùủũụưứừửữựyýỳỷỹỵ\
+            AÁÀẢÃẠĂẮẰẲẴẶÂẤẦẨẪẬĐÉÈẺẼẸÊẾỀỂỄỆÍÌỈĨỊÓÒỎÕỌÔỐỒỔỖỘƠỚỜỞỠỢÚÙỦŨỤƯỨỪỬỮỰÝỲỶỸỴ₫ \
+            əƏɔƆ ẹọṣẸỌṢịụṅỊỤṄ ǎǐǒǔǖǘǚǜ ṛṇṭḍṣḥṃ ẽỹ";
+        // e + circumflex + acute, o + horn + dot below, u + horn + hook above, a + breve + grave.
+        let decomposed = "e\u{302}\u{301} o\u{31b}\u{323} u\u{31b}\u{309} a\u{306}\u{300}";
+        let composed = "\u{1ebf} \u{1ee3} \u{1eed} \u{1eb1}";
+        // Yoruba's toned dotted vowels have no composed letter: the tone must sit over the vowel.
+        let stacked = "\u{1ecd}\u{300}\u{1eb9}\u{301}";
+        for weight in [300., 400., 500., 600., 700., 800.] {
+            for italic in [false, true] {
+                let mut font = gpui::font("Rubik"); // i18n-exempt: font name
+                font.weight = gpui::FontWeight(weight);
+                if italic {
+                    font = font.italic();
+                }
+                let id = ts.font_id(&font).unwrap();
+                let shape = |text: &str| ts.layout_line(text, px(16.), &[gpui::FontRun { len: text.len(), font_id: id }]);
+                // A mark the shaper offsets has to be drawn there, over its vowel rather than after it.
+                for toned in ["\u{1ecd}\u{300}", "\u{1eb9}\u{301}"] {
+                    let line = shape(toned);
+                    let glyphs: Vec<_> = line.runs.iter().flat_map(|r| r.glyphs.iter()).collect();
+                    assert!(glyphs.iter().all(|g| g.position.x < line.width - px(3.)), "tone drawn after its vowel: {glyphs:?} in {:?}", line.width);
+                }
+                // Two weights can share a face, which the shaper names by its first id.
+                let face = shape("a").runs[0].font_id;
+                for text in [text, decomposed, composed, stacked] {
+                    for run in &shape(text).runs {
+                        let from: Vec<usize> = run.glyphs.iter().map(|g| g.index).collect();
+                        assert_eq!(run.font_id, face, "weight {weight} italic {italic}: fallback for bytes {from:?} of {text}");
+                    }
+                }
+                let (a, b) = (shape(decomposed).width, shape(composed).width);
+                assert!((f32::from(a) - f32::from(b)).abs() < 1., "combining marks set {a:?}, composed letters {b:?}");
+            }
+        }
+    }
+
     #[test]
     fn the_platform_shaper_reads_a_hebrew_first_line_right_to_left() {
         let _ = env_logger::builder().is_test(true).try_init();
