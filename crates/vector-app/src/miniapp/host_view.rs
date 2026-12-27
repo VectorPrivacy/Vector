@@ -305,7 +305,7 @@ fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebV
 fn text_menu_only(view: &wry::WebView) {
     use webview2_com::ContextMenuRequestedEventHandler;
     use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
-    use windows62::core::{BOOL, Interface};
+    use windows::core::{BOOL, Interface};
     use wry::WebViewExtWindows;
     let Ok(web) = view.webview().cast::<ICoreWebView2_11>() else { return };
     let handler = ContextMenuRequestedEventHandler::create(Box::new(|_, args| {
