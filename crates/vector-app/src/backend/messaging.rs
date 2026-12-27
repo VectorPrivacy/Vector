@@ -504,6 +504,11 @@ pub async fn messages_around(
     db::events::get_messages_around(id, &anchor, before, after).await
 }
 
+/// A message's attachments, whether or not any open chat holds it.
+pub async fn attachments_of(message_id: &str) -> Vec<vector_core::types::Attachment> {
+    db::events::get_message_by_id(message_id).await.ok().flatten().map(|(_, m)| m.attachments).unwrap_or_default()
+}
+
 /// The stopped recording, encoded once and sent as a nameless Ogg Opus file.
 pub async fn send_voice(receiver: String, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let pending = vector_media::voice::AudioRecorder::global()

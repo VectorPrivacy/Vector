@@ -373,7 +373,8 @@ impl VectorApp {
     }
 
     /// Thumbnails for the media results on screen or near it: only those decode, and a message
-    /// no open chat holds is read once for its attachments. Nothing downloads for search.
+    /// no open chat holds is read once for its attachments. Pictures there follow the
+    /// auto-download setting, and a streamable video opens only enough for its first frame.
     fn search_thumbs(&mut self, window: &Window, cx: &mut Context<Self>) -> HashMap<usize, Strip> {
         let mut out = HashMap::new();
         let live = self.live;
@@ -415,27 +416,55 @@ impl VectorApp {
                 continue;
             };
             let visual: Vec<_> = atts.iter().filter(|a| visual(a)).collect();
+            if live && media.auto_download.on && !store.chat(&hit.chat).is_some_and(|c| store.is_request(c)) {
+                for a in visual.iter().take(crate::search::THUMBS) {
+                    fetch(&mut media, &hit.chat, &hit.id, a);
+                }
+            }
             let thumbs: Vec<Thumb> = visual.iter().take(crate::search::THUMBS).filter_map(|a| thumb(&mut media, &store.media_root, a, scale)).collect();
             if !thumbs.is_empty() {
                 out.insert(i, Strip { more: visual.len() - thumbs.len(), thumbs });
             }
         }
         drop((store, media));
-        for (chat, id) in wanted {
-            let rx = backend::run(backend::messaging::messages_around(chat, id.clone(), 0, 0));
-            cx.spawn(async move |this, cx| {
-                let found = rx.await.ok().and_then(Result::ok).and_then(|ms| ms.into_iter().find(|m| m.id == id));
-                this.update(cx, |this, cx| {
-                    if let Some(s) = this.search.as_mut() {
-                        s.atts.insert(id, Some(found.map(|m| m.attachments).unwrap_or_default()));
-                        cx.notify();
-                    }
-                })
-                .ok();
-            })
-            .detach();
+        for (_, id) in wanted {
+            self.search_read_atts(id, cx);
         }
+        // No chat need be open behind the panel to start what its rows asked for.
+        let (media, app) = (self.media.clone(), cx.entity().downgrade());
+        cx.defer(move |cx| {
+            crate::media::pump(&media, app.clone(), live, cx);
+            Self::start_row_work(&media, &app, live, cx);
+        });
         out
+    }
+
+    fn search_read_atts(&mut self, id: String, cx: &mut Context<Self>) {
+        let msg = id.clone();
+        let rx = backend::run(async move { backend::messaging::attachments_of(&msg).await });
+        cx.spawn(async move |this, cx| {
+            let Ok(atts) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                if let Some(s) = this.search.as_mut() {
+                    s.atts.insert(id, Some(atts));
+                    cx.notify();
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// A download ended: a result's row reads its file's new state.
+    pub(super) fn search_refetched(&mut self, msg_id: &str, cx: &mut Context<Self>) {
+        if self.search.as_ref().is_some_and(|s| s.atts.contains_key(msg_id)) {
+            self.search_read_atts(msg_id.to_string(), cx);
+        }
+    }
+
+    /// The attachment of a search result read for its row.
+    pub(super) fn search_attachment(&self, msg_id: &str, att_id: &str) -> Option<vector_core::types::Attachment> {
+        self.search.as_ref()?.atts.get(msg_id)?.as_ref()?.iter().find(|a| a.id == att_id).cloned()
     }
 
     /// The member pane's field changed: members filter as before, messages scan the Community.
@@ -575,6 +604,28 @@ fn visual(att: &vector_core::types::Attachment) -> bool {
     crate::formats::picture(&ext) || crate::video::EXTENSIONS.contains(&ext.as_str())
 }
 
+/// What a result's row fetches on sight: a picture within the auto-download limit, or a
+/// streamable video's head. A whole video is never fetched for its first frame.
+fn fetch(media: &mut crate::media::Media, chat: &str, msg: &str, att: &vector_core::types::Attachment) {
+    let ext = att.extension.to_ascii_lowercase();
+    let here = att.downloaded || resident(att).is_some();
+    if here {
+        media.auto_arrived(&att.id);
+    } else if media.failed.contains_key(&att.id) {
+    } else if crate::video::EXTENSIONS.contains(&ext.as_str()) {
+        if crate::attachments::streamable(att) && !media.clips.contains_key(&att.id) {
+            media.clips.insert(att.id.clone(), crate::media::Streaming::Opening);
+            media.clip_queue.push((chat.to_string(), msg.to_string(), att.id.clone(), false));
+        }
+    } else if att.size > 0 && att.size <= media.auto_download.limit {
+        media.want_auto(chat, msg, &att.id);
+    }
+}
+
+fn resident(att: &vector_core::types::Attachment) -> Option<[u8; 32]> {
+    vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).filter(|h| vector_core::media::resident(h))
+}
+
 fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_core::types::Attachment, scale: f32) -> Option<Thumb> {
     use crate::media::{Slot, Source};
     let ext = att.extension.to_ascii_lowercase();
@@ -583,13 +634,10 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
     if !picture && !video {
         return None;
     }
-    let source = (att.downloaded || crate::attachments::held(att)).then(|| match vector_core::simd::hex::hex_to_bytes_32_checked(&att.id) {
-        Some(h) if att.resident || att.path.is_empty() => Source::Held(h),
-        _ => {
-            let p = std::path::Path::new(&att.path);
-            Source::File(if p.is_absolute() { p.to_path_buf() } else { root.join(p) })
-        }
-    });
+    let source = match resident(att) {
+        Some(h) => Some(Source::Held(h)),
+        None => crate::attachments::local_source(att, root),
+    };
     let device = |w: f32, h: f32| (((w * scale).ceil() as u32).max(1), ((h * scale).ceil() as u32).max(1));
     let blur = |media: &mut crate::media::Media| {
         let meta = att.img_meta.as_ref()?;
@@ -598,18 +646,20 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
         Some(Thumb { image, w, h, open: None, video })
     };
     if video {
-        if let Some(source) = source {
-            let input = match source {
-                Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
-                Source::File(p) => crate::audio::AudioInputSpec::File(p),
-            };
+        let input = match source {
+            Some(Source::Held(h)) => Some(crate::audio::AudioInputSpec::Held(h)),
+            Some(Source::File(p)) => Some(crate::audio::AudioInputSpec::File(p)),
+            None => media.clips.get(&att.id).and_then(|s| s.ready()).cloned().map(crate::audio::AudioInputSpec::Stream),
+        };
+        if let Some(input) = input {
             media.videos.want_probe(&att.id, &input, (crate::video::MAX_W, crate::video::MAX_H));
-            let held = media.videos.clip(&att.id).and_then(|c| Some((c.info.clone()?, c.picture())));
-            if let Some((i, picture)) = held
-                && let Some(image) = i.poster.clone().or(picture)
-            {
-                return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true });
-            }
+        }
+        // A frame already read, by this panel or the chat, shows whatever the file's state.
+        let held = media.videos.clip(&att.id).and_then(|c| Some((c.info.clone()?, c.picture())));
+        if let Some((i, picture)) = held
+            && let Some(image) = i.poster.clone().or(picture)
+        {
+            return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true });
         }
         return blur(media);
     }
