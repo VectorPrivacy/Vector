@@ -13,6 +13,7 @@ macro_rules! eprintln {
 }
 
 mod album;
+mod appearance;
 #[cfg(target_os = "android")]
 mod android;
 mod applog;

@@ -1461,7 +1461,7 @@ fn pill(call: &Call, store: &Store, proc_: &Processing, seen: &Seen, win: gpui::
         .child(row)
         .when(pictures && crate::callpics::max_open(call).is_none(), |d| {
             let max_h = (f32::from(win.height) * 0.5).min(420.);
-            d.child(crate::callpics::pictures(call, store, seen, wide, max_h, on))
+            d.child(crate::kit::lit(crate::callpics::pictures(call, store, seen, wide, max_h, on)))
         })
         .when(call.expanded && !ended, |d| d.child(panel(call, proc_, seen, on)));
     call.float.place(call.pos, chrome, body, grab)
@@ -1493,7 +1493,7 @@ pub fn render(
         gpui::deferred(ring(call, store, on))
             .with_priority(15)
             .into_any_element()
-    } else if let Some(max) = crate::callpics::maximized(call, seen, room, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on) {
+    } else if let Some(max) = crate::callpics::maximized(call, seen, room, chrome, mic_btn(call, on).into_any_element(), hangup_btn(on).into_any_element(), on).map(crate::kit::lit) {
         gpui::deferred(div().absolute().inset_0().child(max)).with_priority(7).into_any_element()
     } else {
         gpui::deferred(

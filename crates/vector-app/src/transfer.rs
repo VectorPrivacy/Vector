@@ -817,7 +817,7 @@ impl SecurityFlow {
                 .py(px(12.))
                 .rounded(px(12.))
                 .border_1()
-                .border_color(if focused { c(ACCENT) } else { c(0x2c2e2f) })
+                .border_color(if focused { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
                 .bg(c(0x161718))
         };
         let scan = |id: &'static str, text: SharedString, primary: bool, enabled: bool| {

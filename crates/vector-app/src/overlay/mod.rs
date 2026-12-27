@@ -1605,6 +1605,13 @@ pub(crate) fn phase(elapsed: f32, delay: f32, dur: f32) -> f32 {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // It lies over a game, so it keeps its own dark colours whatever ground the app wears.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl Overlay {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.area = area(window);
         self.sync_backdrop();
         let typing = self.open && !self.focus.is_focused(window) && window.focused(cx).is_some();

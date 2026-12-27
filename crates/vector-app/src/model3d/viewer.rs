@@ -530,6 +530,13 @@ fn round_button(id: &'static str) -> gpui::Stateful<gpui::Div> {
 
 impl Render for ModelViewer {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Pictures and video keep their own dark surround on every ground.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl ModelViewer {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.view.set_size(f32::from(window.viewport_size().width), f32::from(window.viewport_size().height), window.scale_factor());
         self.drawn = Instant::now();
         self.arm(window, cx);

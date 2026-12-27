@@ -223,6 +223,15 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 window.refresh();
             }
         }
+        // variant[,composer]: Vector's ground and composer colour, not stored.
+        "look" => {
+            let (variant, composer) = rest.split_once(',').unwrap_or((rest, "green"));
+            let mut look = crate::appearance::Look::default();
+            look.pick_variant(variant);
+            look.pick_composer(composer);
+            app.dev_wear(look, window);
+        }
+        "settings" => app.dev_open_settings(rest, window, cx),
         "scroll" => {
             let dy = rest.parse::<f32>().unwrap_or(0.);
             app.dev_timeline().scroll_by(px(dy));

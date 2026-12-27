@@ -694,7 +694,7 @@ pub fn card(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                         .child(label),
                 ),
         );
-        card = card.child(frame);
+        card = card.child(crate::kit::lit(frame));
     } else if let Some(Linked::Ready { image, w, h }) = picture {
         // A height in pixels: left to the ratio, a picture smaller than the card is measured
         // at its own height and painted taller, over the rows below.

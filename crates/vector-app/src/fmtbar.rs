@@ -171,6 +171,8 @@ pub struct Bar {
     whole: bool,
     /// Where the card stands, for telling its presses from presses outside.
     pub(super) stands: Option<Bounds<Pixels>>,
+    /// The field's top the card was laid out over.
+    over: Pixels,
     /// The wheel's size and the most a page may take before it scrolls.
     disc: f32,
     cap: f32,
@@ -229,6 +231,7 @@ impl Default for Bar {
             turned: None,
             whole: false,
             stands: None,
+            over: px(0.),
             disc: WHEEL,
             cap: f32::MAX,
             wheel: cell(),
@@ -372,6 +375,11 @@ impl TextInput {
         self.fmt.as_ref().is_some_and(|f| f.unfolded)
     }
 
+    /// Whether the field has moved from under the card, as when the keyboard goes.
+    pub(super) fn fmt_strayed(&self) -> bool {
+        self.fmt.as_ref().is_some_and(|f| f.unfolded && f.over != self.fmt_field().top())
+    }
+
     pub(super) fn fmt_covers(&self, at: Point<Pixels>) -> bool {
         // Mid-morph the card is under the finger that set it off.
         self.fmt.as_ref().is_some_and(|f| f.unfolded && f.stands.is_none_or(|b| b.contains(&at)))
@@ -390,7 +398,7 @@ impl TextInput {
     }
 
     /// Folds the editor back into the selection bar. False when it isn't out.
-    pub(super) fn fmt_fold(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn fmt_fold(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some(f) = self.fmt.as_mut().filter(|f| f.unfolded && !f.folding && !f.whole) else { return false };
         let typing = f.hex.is_some();
         f.folding = true;
@@ -417,6 +425,9 @@ impl TextInput {
         let room = f32::from(view.width - insets.left - insets.right) - 16.;
         let width = room.min(TOUCH_W);
         let foot = field.top() - px(GAP);
+        if let Some(f) = self.fmt.as_mut() {
+            f.over = field.top();
+        }
         let cap = (f32::from(foot - insets.top) - 8. - ROW_H - 3.).max(120.);
         let f = self.fmt.as_mut()?;
         if f.hex.as_ref().is_some_and(|h| !h.focus.is_focused(window)) {

@@ -2869,6 +2869,43 @@ pub fn context_menu(
     .into_any_element()
 }
 
+/// Paints its child in the colours as written, whatever ground the app wears.
+pub fn true_colors(child: impl IntoElement) -> TrueColors {
+    TrueColors(child.into_any_element())
+}
+
+pub struct TrueColors(AnyElement);
+
+/// [`true_colors`], boxed.
+pub fn lit(child: impl IntoElement) -> AnyElement {
+    true_colors(child).into_any_element()
+}
+
+impl gpui::Element for TrueColors {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, window: &mut Window, cx: &mut App) -> (gpui::LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut (), window: &mut Window, cx: &mut App) {
+        self.0.prepaint(window, cx);
+    }
+
+    fn paint(&mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>, _: gpui::Bounds<gpui::Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App) {
+        window.with_true_colors(|window| self.0.paint(window, cx));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     /// Frames are asked for only while something moves: not when it is first shown.

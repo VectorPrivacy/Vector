@@ -1,0 +1,10 @@
+Vector 0.6 Beta, Preview 21.
+- Linux: AppImage opens on newer distros. If yours won't open, download this one by hand
+- Android: select text and tap Style for bold, colours and rainbow
+- Android: each field opens the right keyboard
+- Updates show in one card, from download to restart
+- Times show in the composer as they will be sent
+- Community messages cut off by quitting can be retried
+- Mac: tone marks sit above capitals
+- Poll counts leave out banned people
+- Clearer video errors

@@ -145,6 +145,10 @@ async fn apply(pref: Pref, json: &str) {
         // Core reloads it as it lands.
         Pref::Presence => {}
         Pref::Gifs => vector_core::emit_event("gif_favourites_updated", &()),
+        Pref::Theme => {
+            crate::appearance::adopt(&vector_core::synced_prefs::ThemePref::from_json(json));
+            vector_core::emit_event("theme_synced", &());
+        }
         Pref::Read | Pref::ReadRecent => super::read_sync::apply_landed().await,
     }
 }
