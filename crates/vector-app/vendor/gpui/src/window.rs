@@ -1842,8 +1842,6 @@ pub(crate) struct InputRateTracker {
     sustain_duration: Duration,
 }
 
-const FRAME_INTERVAL_TOLERANCE: Duration = Duration::from_millis(1);
-
 /// Keeps throttled frames on a stable cadence despite callback delivery jitter.
 #[derive(Default)]
 struct FramePacer {
@@ -1856,7 +1854,9 @@ impl FramePacer {
             && let Some(last_frame) = self.last_frame
         {
             let deadline = last_frame + interval;
-            if now + FRAME_INTERVAL_TOLERANCE < deadline {
+            // A busy machine delivers ticks a few milliseconds off, and one refused as early waits
+            // a whole refresh more. An eighth is under half a tick up to 120 Hz.
+            if now + interval / 8 < deadline {
                 return true;
             }
             // Correct small dispatch delays without shifting subsequent deadlines,
@@ -12312,6 +12312,22 @@ mod tests {
             assert!(!pacer.should_defer(start, Some(interval)));
             assert!(pacer.should_defer(start + elapsed / 2, Some(interval)));
             assert!(!pacer.should_defer(start + elapsed, Some(interval)));
+        }
+    }
+
+    #[test]
+    fn frame_throttle_takes_every_second_tick_however_unevenly_they_come() {
+        let start = super::Instant::now();
+        for (hz, every) in [(60., 2), (120., 4)] {
+            let mut pacer = super::FramePacer::default();
+            let shown: Vec<usize> = (0..200)
+                .filter(|i| {
+                    let late = [3.4, 0.2, 1.9, 0.1, 2.8, 0.6, 3.1][i % 7];
+                    let at = start + Duration::from_secs_f64(*i as f64 / hz + late / 1e3);
+                    !pacer.should_defer(at, Some(Duration::from_micros(33_333)))
+                })
+                .collect();
+            assert!(shown.windows(2).all(|w| w[1] - w[0] == every), "{hz}: {shown:?}");
         }
     }
 

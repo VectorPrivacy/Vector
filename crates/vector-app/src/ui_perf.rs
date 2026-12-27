@@ -313,9 +313,15 @@ impl VectorApp {
             let mut out: Vec<Stretch> = Vec::new();
             let mut skipped: Vec<&'static str> = Vec::new();
             let mut self_test: Vec<String> = Vec::new();
+            let mut unfocused = false;
             macro_rules! step {
                 (|$app:ident, $window:ident, $cx:ident| $body:expr) => {
-                    if this.update_in(cx, |$app, $window, $cx| $body).is_err() {
+                    let unfocused = &mut unfocused;
+                    let done = this.update_in(cx, |$app, $window, $cx| {
+                        *unfocused |= !$window.is_window_active();
+                        $body
+                    });
+                    if done.is_err() {
                         return;
                     }
                 };
@@ -514,6 +520,9 @@ impl VectorApp {
             lines.push(format!("memory MB: before {}; after {}", memory(&mem_before), memory(&mem_after))); // i18n-exempt: diagnostic report
             lines.push(String::new());
             lines.push(format!("benchmark, ms (budget {budget:.2}): draws are CPU, present is the GPU hand-off, gaps are from a frame to the next one it asked for"));  // i18n-exempt: diagnostic report
+            if unfocused {
+                lines.push("the window was not focused for all of it: frames are held to 30 a second then, so its gaps say nothing".into()); // i18n-exempt: diagnostic report
+            }
             for s in &out {
                 // Two short lines a stretch, so a phone shows each whole.
                 lines.push(format!(
