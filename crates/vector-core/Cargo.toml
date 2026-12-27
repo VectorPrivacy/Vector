@@ -174,10 +174,6 @@ libc = "0.2"
 [target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
 sha2 = { version = "0.10.9", features = ["asm"] }
 
-# BLAKE3 only picks NEON by itself on aarch64.
-[target.'cfg(target_arch = "arm")'.dependencies]
-blake3 = { version = "1.8", features = ["neon"] }
-
 # Vector Web: the browser supplies the clock, entropy, timers and the executor.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The version Iroh uses: two reqwest versions with `stream` link two wasm-streams, whose exports collide.
