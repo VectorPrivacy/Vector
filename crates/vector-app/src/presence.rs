@@ -53,10 +53,18 @@ pub fn label(view: &View) -> gpui::SharedString {
     }
 }
 
+/// The cut-out ring grows with the dot: 13% of its width each side, 2 px at the least.
+fn inner_size(size: f32) -> f32 {
+    (size - 2. * (size * 0.13).max(2.)).max(4.)
+}
+
 /// The dot itself, ringed in `ring` (what it sits on) so it reads cut out of the avatar.
-pub fn dot(st: Option<St>, size: f32, ring: u32) -> Div {
-    // The cut-out ring grows with the dot: 13% of its width each side, 2 px at the least.
-    let inner = (size - 2. * (size * 0.13).max(2.)).max(4.);
+/// Someone only on their phone wears a phone there instead.
+pub fn dot(st: Option<St>, mobile: bool, size: f32, ring: u32) -> Div {
+    let inner = inner_size(size);
+    if mobile && st.is_some() {
+        return phone(color(st), size, ring);
+    }
     div()
         .size(px(size))
         .rounded_full()
@@ -65,6 +73,29 @@ pub fn dot(st: Option<St>, size: f32, ring: u32) -> Div {
         .items_center()
         .justify_center()
         .child(div().size(px(inner)).rounded_full().bg(color(st)))
+}
+
+/// A phone in the status colour, in the dot's footprint: taller than the dot, so its ring
+/// spills evenly past the top and bottom.
+fn phone(colour: Hsla, size: f32, ring: u32) -> Div {
+    let w = (inner_size(size) * 0.9).round();
+    let h = (w * 1.5).round();
+    let edge = (size * 0.13).max(1.5).round();
+    let (outer_w, outer_h) = (w + 2. * edge, h + 2. * edge);
+    div().relative().size(px(size)).child(
+        div()
+            .absolute()
+            .left(px((size - outer_w) / 2.))
+            .top(px((size - outer_h) / 2.))
+            .w(px(outer_w))
+            .h(px(outer_h))
+            .rounded(px(edge + w * 0.22))
+            .bg(c(ring))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(gpui::svg().path("ui/status-phone.svg").w(px(w)).h(px(h)).text_color(colour)),
+    )
 }
 
 /// Mark `npub` as drawn this frame.
@@ -98,7 +129,7 @@ pub fn avatar_with(store: &Store, npub: &str, size: f32, ring: u32, d: f32) -> A
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, view.and_then(|v| v.st), d, ring)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, view.and_then(|v| v.st), view.is_some_and(|v| v.mobile), d, ring)))
         .into_any_element()
 }
 
@@ -107,7 +138,7 @@ const HANDOVER_MS: u64 = 260;
 
 /// A status dot, except our own while it boots: a gray spinner until our status has synced,
 /// then a quick handover where the spinner shrinks and fades as the real dot grows in.
-pub fn dot_for(store: &Store, npub: &str, st: Option<St>, size: f32, ring: u32) -> AnyElement {
+pub fn dot_for(store: &Store, npub: &str, st: Option<St>, mobile: bool, size: f32, ring: u32) -> AnyElement {
     let own = (npub == store.my_npub).then_some(store.own_dot).flatten();
     match own {
         Some(None) => spinner_dot(size, ring).into_any_element(),
@@ -126,7 +157,7 @@ pub fn dot_for(store: &Store, npub: &str, st: Option<St>, size: f32, ring: u32) 
                 )
                 .child(
                     div().absolute().inset_0().child(
-                        gpui::zoom(dot(st, size, ring))
+                        gpui::zoom(dot(st, mobile, size, ring))
                             // A touch past full size, then settled: snappy, not stiff.
                             .with_animation(("own-dot-in", key), anim(), |z, t| {
                                 z.scale(0.35 + 0.65 * t + 0.08 * (t * std::f32::consts::PI).sin()).opacity(t)
@@ -135,7 +166,7 @@ pub fn dot_for(store: &Store, npub: &str, st: Option<St>, size: f32, ring: u32) 
                 )
                 .into_any_element()
         }
-        _ => dot(st, size, ring).into_any_element(),
+        _ => dot(st, mobile, size, ring).into_any_element(),
     }
 }
 
@@ -143,7 +174,7 @@ static BOOT: std::sync::LazyLock<web_time::Instant> = std::sync::LazyLock::new(w
 
 /// Our dot while our status syncs: a gray ring turning in the dot's place.
 fn spinner_dot(size: f32, ring: u32) -> Div {
-    let inner = (size - 2. * (size * 0.13).max(2.)).max(4.);
+    let inner = inner_size(size);
     div()
         .size(px(size))
         .rounded_full()
@@ -1010,12 +1041,13 @@ pub fn st_of(m: vector_core::presence::Manual, idle: bool) -> Option<St> {
 pub fn avatar_as(store: &Store, npub: &str, size: f32, ring: u32, st: Option<St>) -> AnyElement {
     let pic = crate::ui::avatar(store, npub, size);
     let d = (size * 0.34).clamp(9., 18.);
+    let mobile = store.presence.get(npub).is_some_and(|v| v.mobile);
     div()
         .relative()
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(dot(st, d, ring).absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot(st, mobile, d, ring)))
         .into_any_element()
 }
 
@@ -1025,7 +1057,8 @@ pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement 
     seen(npub);
     let pic = crate::ui::avatar(store, npub, size);
     let waiting = npub == store.my_npub && store.own_dot == Some(None);
-    let st = store.presence.get(npub).filter(|v| v.known).and_then(|v| v.st);
+    let view = store.presence.get(npub).filter(|v| v.known);
+    let st = view.and_then(|v| v.st);
     if st.is_none() && !waiting {
         return pic;
     }
@@ -1036,7 +1069,7 @@ pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement 
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, st, d, ring)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, st, view.is_some_and(|v| v.mobile), d, ring)))
         .into_any_element()
 }
 
