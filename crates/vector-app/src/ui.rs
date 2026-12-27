@@ -6848,7 +6848,22 @@ impl VectorApp {
                     messaging::cancel_upload(&pending);
                 }
             }
+            Act::FetchInfo(att, open) => {
+                let mut media = self.media.borrow_mut();
+                if let Some(shown) = media.fetching.get_mut(&att).filter(|s| **s != open) {
+                    *shown = open;
+                    media.touch(&att);
+                    drop(media);
+                    self.notify_timeline(cx);
+                }
+            }
             Act::CancelDownload(att) => {
+                {
+                    let mut media = self.media.borrow_mut();
+                    if media.fetching.remove(&att).is_some() {
+                        media.touch(&att);
+                    }
+                }
                 if self.live {
                     backend::attachments::cancel(&att);
                 } else {
