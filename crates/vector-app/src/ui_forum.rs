@@ -340,14 +340,6 @@ impl VectorApp {
             }
         }
         self.refresh_post_counts(cx);
-        let open_post = match self.forum_mode() {
-            Some(Mode::Post(p)) if self.open.as_deref() == Some(channel.as_str()) => Some(p),
-            _ => None,
-        };
-        let seen = open_post.and_then(|p| self.forum.feeds.get(&channel)?.posts.iter().find(|e| e.id == p && e.unread).map(|e| (p.clone(), e.last_at)));
-        if let Some((post, at)) = seen.filter(|_| self.window_active) {
-            self.read_post(&channel, &post, at, cx);
-        }
         if changed && self.shows_forum(&channel) {
             if self.open.as_deref() == Some(channel.as_str()) && matches!(self.forum_mode(), Some(Mode::Post(_))) {
                 self.refresh_rows(false);
@@ -476,9 +468,8 @@ impl VectorApp {
         self.swap_draft(|app| app.forum.post = Some(post), cx);
         self.forum.compose = None;
         self.relayout_thread(true, cx);
-        if let Some(at) = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.posts.iter().find(|p| p.id == id)).map(|p| p.last_at.max(p.at)) {
-            self.read_post(&chat, &id, at, cx);
-        }
+        self.forum.seen_rows = 0..0;
+        self.watch_seen(cx);
         self.notify_forum(cx);
         self.load_thread(chat, id, Some((read, height)).filter(|_| resume && read > 0), cx);
     }
@@ -530,13 +521,11 @@ impl VectorApp {
         if self.open.as_ref() != Some(&chat) || self.forum.post.as_deref() != Some(id.as_str()) {
             return;
         }
-        let last = views.iter().map(|m| m.at).max();
         if self.merge_thread(&chat, views) > 0 {
             self.relayout_thread(false, cx);
         }
-        if let Some(at) = last {
-            self.read_post(&chat, &id, at, cx);
-        }
+        self.forum.held.insert(id.clone());
+        self.watch_seen(cx);
         // A late answer leaves a page already scrolled where it is.
         let top = self.timeline.logical_scroll_top();
         if let Some((read, height)) = resume.filter(|_| top.item_ix == 0 && top.offset_in_item == px(0.)) {
@@ -551,7 +540,7 @@ impl VectorApp {
     fn resume_page(&mut self, post: &str, read: u64, height: gpui::Pixels) {
         let Some(chat) = self.open.clone() else { return };
         let apart = self.threads_apart(&chat);
-        let Some(resume) = self.store.borrow().chat(&chat).and_then(|c| crate::forum::resume_at(&c.messages, post, read, apart)) else { return };
+        let Some(resume) = self.store.borrow().chat(&chat).and_then(|c| crate::forum::resume_at(&c.messages, post, read, apart, self.forum.seen.get(post))) else { return };
         let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
         if !apart && self.row_of(id).is_none() {
             self.unfold_to(id);
@@ -561,8 +550,75 @@ impl VectorApp {
         }
     }
 
-    pub(super) fn read_post(&mut self, chat: &str, post: &str, at: u64, cx: &mut Context<Self>) {
-        let unread = self.forum.feeds.get_mut(chat).and_then(|f| {
+    /// Looks at what the open page shows once it has rested a moment. Cheap to call on every draw.
+    pub(super) fn watch_seen(&mut self, cx: &mut Context<Self>) {
+        if self.forum.watching || self.forum.post.is_none() || !self.window_active {
+            return;
+        }
+        self.forum.watching = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(SEEN_REST).await;
+            this.update(cx, |this, cx| {
+                this.forum.watching = false;
+                if this.window_active && matches!(this.forum_mode(), Some(Mode::Post(_))) {
+                    if let Some(rows) = this.timeline.visible_range() {
+                        // Rows can change under an unmoved range: an unfold, an arrival.
+                        this.forum.seen_rows = 0..0;
+                        this.note_seen(rows);
+                    }
+                    this.commit_seen(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Rows of the open page that have been on screen.
+    pub(super) fn note_seen(&mut self, rows: std::ops::Range<usize>) {
+        if self.forum.seen_rows == rows || !matches!(self.forum_mode(), Some(Mode::Post(_))) {
+            return;
+        }
+        let (Some(chat), Some(post)) = (self.open.clone(), self.forum.post.clone()) else { return };
+        let store = self.store.borrow();
+        let Some(chat) = store.chat(&chat) else { return };
+        let seen = self.forum.seen.entry(post).or_default();
+        for row in self.rows.get(rows.start..rows.end.min(self.rows.len())).unwrap_or_default() {
+            if let Row::Message { index, .. } = row
+                && let Some(m) = chat.messages.get(*index)
+                && !seen.contains(&m.id)
+            {
+                seen.insert(m.id.clone());
+            }
+        }
+        self.forum.seen_rows = rows;
+    }
+
+    fn commit_seen(&mut self, cx: &mut Context<Self>) {
+        if let (Some(chat), Some(post)) = (self.open.clone(), self.forum.post.clone()) {
+            self.commit_page(&chat, &post, cx);
+        }
+    }
+
+    /// Marks `post` read as far as it has been seen.
+    pub(crate) fn commit_page(&mut self, chat: &str, post: &str, cx: &mut Context<Self>) {
+        // Before the database answers, a reply not yet held would be passed over.
+        if self.live && !self.forum.held.contains(post) {
+            return;
+        }
+        let Some(seen) = self.forum.seen.get(post).filter(|s| !s.is_empty()) else { return };
+        let floor = self.page_reads(chat, post).0;
+        let Some((through, all)) = self.store.borrow().chat(chat).map(|c| crate::forum::seen_through(&c.messages, post, floor, seen)) else { return };
+        let marked = if self.live { vector_core::community::forum::thread_read_through(post) } else { 0 };
+        let dotted = self.forum.feeds.get(chat).is_some_and(|f| f.posts.iter().any(|p| p.id == post && p.unread)) || self.store.borrow().unread_threads.get(chat).is_some_and(|t| t.contains(post));
+        if through > marked || (all && dotted) {
+            self.read_post(chat, post, through * 1000, all, cx);
+        }
+    }
+
+    /// The post read up to `at`; `all` when nothing in it is left, which clears its marks.
+    pub(super) fn read_post(&mut self, chat: &str, post: &str, at: u64, all: bool, cx: &mut Context<Self>) {
+        let unread = self.forum.feeds.get_mut(chat).filter(|_| all).and_then(|f| {
             let k = f.posts.iter().position(|p| p.id == post && p.unread)?;
             Rc::make_mut(&mut f.posts)[k].unread = false;
             f.seq += 1;
@@ -575,7 +631,7 @@ impl VectorApp {
         }
         // Read on screen already: the marks don't wait for the recount.
         let mut threads = self.store.borrow().unread_threads.clone();
-        if threads.get_mut(chat).is_some_and(|t| t.remove(post)) {
+        if all && threads.get_mut(chat).is_some_and(|t| t.remove(post)) {
             threads.retain(|_, t| !t.is_empty());
             self.set_unread_threads(threads, cx);
         }
@@ -700,6 +756,7 @@ impl VectorApp {
             return true;
         }
         if self.forum.post.is_some() {
+            self.commit_seen(cx);
             self.swap_draft(|app| app.forum.post = None, cx);
             let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
             ctx.tree = None;
@@ -1216,6 +1273,9 @@ impl VectorApp {
     }
 }
 
+/// How long a page rests before what it shows counts as read.
+const SEEN_REST: std::time::Duration = std::time::Duration::from_millis(400);
+
 pub(super) fn toggle_tag(tags: &mut Vec<String>, tag: String) {
     match tags.iter().position(|t| *t == tag) {
         Some(i) => {
@@ -1321,6 +1381,8 @@ mod tests {
         app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
         cx.run_until_parked();
         assert!(!app.read_with(&cx, |a, _| a.offers_poll()), "a poll would land in the channel, not the thread");
+        cx.executor().advance_clock(super::SEEN_REST * 2);
+        cx.run_until_parked();
         app.update(&mut cx, |a, cx| a.forum_back(cx));
         cx.run_until_parked();
         assert!(app.read_with(&cx, |a, _| a.offers_poll()));
@@ -1392,6 +1454,72 @@ mod tests {
         cx.run_until_parked();
         let back = app.read_with(&cx, |a, _| (a.row_keys[a.timeline.logical_scroll_top().item_ix], a.timeline.logical_scroll_top().offset_in_item));
         assert_eq!(back, place, "the channel is where it was left");
+    }
+
+    #[gpui::test]
+    fn a_thread_counts_only_the_replies_that_were_on_screen(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["thread_demo"].take();
+        let chat = demo["chat"].as_str().unwrap().to_string();
+        let root = demo["replies"][0]["thread"].as_str().unwrap().to_string();
+        let reply = demo["replies"][0].clone();
+        let held = json["chats"].as_array_mut().unwrap().iter_mut().find(|c| c["id"] == chat.as_str()).unwrap();
+        let messages = held["messages"].as_array_mut().unwrap();
+        let root_at = messages.iter().find(|m| m["id"] == root.as_str()).unwrap()["at"].as_u64().unwrap();
+        let id = |i: u64| format!("{:064x}", 1000 + i);
+        for i in 0..80u64 {
+            let mut m = reply.clone();
+            (m["id"], m["at"], m["replied_to"], m["mine"]) = (id(i).into(), (root_at + (i + 1) * 600_000).into(), root.clone().into(), false.into());
+            messages.push(m);
+        }
+        messages.sort_by_key(|m| m["at"].as_u64());
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let mut store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+        store.forum_unread.insert(root.clone());
+        store.unread_threads.insert(chat.clone(), std::collections::HashSet::from([root.clone()]));
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        let rest = |cx: &mut gpui::VisualTestContext| {
+            for _ in 0..4 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+                cx.executor().advance_clock(super::SEEN_REST * 2);
+                cx.run_until_parked();
+            }
+        };
+        let saw = |cx: &mut gpui::VisualTestContext, i: u64| app.read_with(cx, |a, _| a.forum.seen.get(&root).is_some_and(|s| s.contains(&id(i))));
+        let unread = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.store.borrow().unread_threads.contains_key(&chat));
+
+        app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
+        rest(&mut cx);
+        assert!(saw(&mut cx, 24) && !saw(&mut cx, 79), "it saw where it opened, not the end");
+        assert!(unread(&mut cx), "most of the thread is still to read");
+
+        // Jumping to the end skips the middle.
+        app.update(&mut cx, |a, cx| {
+            a.to_tail();
+            cx.notify();
+        });
+        rest(&mut cx);
+        assert!(saw(&mut cx, 79) && !saw(&mut cx, 50));
+        assert!(unread(&mut cx), "the skipped replies are still unread");
+
+        // Back up through them by hand.
+        let middle = app.read_with(&cx, |a, _| a.timeline.viewport_bounds().center());
+        for _ in 0..80 {
+            cx.simulate_event(gpui::ScrollWheelEvent { position: middle, delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(200.))), ..Default::default() });
+            cx.run_until_parked();
+        }
+        rest(&mut cx);
+        assert!(saw(&mut cx, 50));
+        assert!(!unread(&mut cx), "all of it has been on screen");
     }
 
     #[gpui::test]

@@ -986,11 +986,13 @@ impl VectorApp {
         if !self.live {
             return;
         }
+        let held = post.clone();
         let rx = backend::run(backend::forum::thread(chat.clone(), post));
         cx.spawn(async move |this, cx| {
             let Ok(Ok(views)) = rx.await else { return };
             this.update(cx, |this, cx| {
                 this.merge_thread(&chat, views);
+                this.forum.held.insert(held);
                 done(cx);
                 cx.notify();
             })
@@ -999,11 +1001,13 @@ impl VectorApp {
         .detach();
     }
 
-    /// The post is up on the overlay at its newest: read, as its page in the window reads it.
-    pub(crate) fn overlay_read_post(&mut self, chat: &str, post: &str, cx: &mut Context<Self>) {
-        let at = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().filter(|m| m.id == post || m.thread.as_deref() == Some(post)).map(|m| m.at).max());
-        if let Some(at) = at {
-            self.read_post(chat, post, at, cx);
+    /// Messages of `post` that have been on the overlay's screen.
+    pub(crate) fn overlay_saw(&mut self, post: &str, ids: &[String]) {
+        let seen = self.forum.seen.entry(post.to_string()).or_default();
+        for id in ids {
+            if !seen.contains(id) {
+                seen.insert(id.clone());
+            }
         }
     }
 
@@ -1021,7 +1025,7 @@ impl VectorApp {
         let apart = self.threads_apart(chat);
         let store = self.store.borrow();
         let messages = &store.chat(chat)?.messages;
-        let resume = crate::forum::resume_at(messages, post, read, apart)?;
+        let resume = crate::forum::resume_at(messages, post, read, apart, self.forum.seen.get(post))?;
         let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
         if !apart {
             folding.reveal(messages, post, id);

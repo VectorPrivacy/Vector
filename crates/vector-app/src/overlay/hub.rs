@@ -846,6 +846,10 @@ impl Overlay {
                         let (me, chat, range) = (me.clone(), chat.clone(), e.visible_range.clone());
                         cx.defer(move |cx| {
                             let (Some(o), Some(app)) = (me.upgrade(), super::app().and_then(|a| a.upgrade())) else { return };
+                            o.update(cx, |o, cx| {
+                                o.note_seen(range.clone(), cx);
+                                o.watch_seen(cx);
+                            });
                             let playing = app.read(cx).overlay_playing(&chat);
                             if playing.is_empty() {
                                 return;
@@ -879,14 +883,14 @@ impl Overlay {
         }
         // In view at its newest, under no switcher: read, as the main window reads an open chat.
         let in_view = self.open && self.tab == Tab::Chats && self.sharing.is_none() && !(tier != Tier::Full && self.picker);
-        // A post is read once it is up; a chat once its newest is in view.
-        let at_end = post.is_some() || self.chat_list.is_scrolled_to_end() != Some(false);
+        // A post is read as far as it has been seen; a chat once its newest is in view.
+        if in_view && timeline && post.is_some() {
+            self.watch_seen(cx);
+        }
+        let at_end = post.is_none() && self.chat_list.is_scrolled_to_end() != Some(false);
         if in_view && timeline && at_end && self.read_sent.as_ref() != self.chat_ids.last() {
             self.read_sent = self.chat_ids.last().cloned();
-            app.update(cx, |a, cx| match &post {
-                Some(post) => a.overlay_read_post(&chat, post, cx),
-                None => a.overlay_read(&chat, cx),
-            });
+            app.update(cx, |a, cx| a.overlay_read(&chat, cx));
         }
         let folded = tier != Tier::Full;
         let head = div()
@@ -941,7 +945,8 @@ impl Overlay {
         let row_width = f32::from(self.chat_list.viewport_bounds().size.width);
         let width = row_width.max(260.);
         // A list not laid out yet has no width to keep a row's drawing at: draw plainly, then again.
-        if row_width <= 0. {
+        // A Forum's feed and New Post pane draw no list, so theirs never lays out.
+        if row_width <= 0. && matches!(view, View::Chat | View::Post(_)) {
             window.request_animation_frame();
         }
         let scale = crate::scale::chat() as f32 / 100.;

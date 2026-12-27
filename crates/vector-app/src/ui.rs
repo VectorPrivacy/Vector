@@ -2425,6 +2425,9 @@ impl VectorApp {
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
             this.window_active = active;
+            if active {
+                this.watch_seen(cx);
+            }
             crate::veil::wake(window);
             this.last_input = web_time::Instant::now();
             #[cfg(target_os = "android")]
@@ -13573,6 +13576,7 @@ impl VectorApp {
             move |app, window, cx| {
                 // A scroll back to the newest redraws this pane alone.
                 app.catch_up_read(window, cx);
+                app.watch_seen(cx);
                 {
                     let mut media = app.media.borrow_mut();
                     if !media.models.front
@@ -14228,6 +14232,8 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
                 // The reader's scroll holds the transcripts where they put them.
                 app.media.borrow_mut().audio.hold_chat_transcripts();
                 app.follow_rows(rows.clone(), win, cx);
+                app.note_seen(rows.clone());
+                app.watch_seen(cx);
                 app.translate_auto_scan(Some(rows), cx)
             })
             .ok();
