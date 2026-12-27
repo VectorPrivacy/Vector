@@ -1191,10 +1191,10 @@ impl Render for FilePreview {
                             Some(player) => player.element(px(12.)).size_full().into_any_element(),
                             None => img(shown).size_full().object_fit(gpui::ObjectFit::Fill).into_any_element(),
                         })
-                        .when(self.cropping, |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(0.5))))
+                        .when(self.cropping, |d| d.child(crate::kit::lit(div().absolute().inset_0().bg(gpui::black().opacity(0.5)))))
                         .when(self.spoiler && dw >= 80. && dh >= 60., |d| {
                             d.child(
-                                div()
+                                crate::kit::lit(div()
                                     .absolute()
                                     .inset_0()
                                     .flex()
@@ -1214,11 +1214,11 @@ impl Render for FilePreview {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(c(0xffffff))
                                             .child(t::preview_spoiler()),
-                                    ),
+                                    )),
                             )
                         })
                         .child(
-                            div()
+                            crate::kit::lit(div()
                                 .absolute()
                                 .bottom(px(10.))
                                 .right(px(10.))
@@ -1241,7 +1241,7 @@ impl Render for FilePreview {
                                             }
                                             cx.notify();
                                         })),
-                                ),
+                                )),
                         )
                         .into_any_element()
                 }

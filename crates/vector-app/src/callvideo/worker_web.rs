@@ -154,6 +154,7 @@ impl Worker {
                         webjs::rate(kind.index() as u32, kbps, width, height, fps)
                     }
                     ToLink::Skip { kind } => webjs::skip(kind.index() as u32),
+                    ToLink::Hold { on } => webjs::hold(on),
                     ToLink::Keyframe { kind } => webjs::key(kind.index() as u32),
                     ToLink::Peer { tracks } => {
                         let mut p = self.pics();
@@ -206,6 +207,8 @@ impl Worker {
             }
             let data = webjs::bytes(&e, "data");
             if data.is_empty() || 1 + VIDEO_HEADER_LEN + data.len() > MAX_FRAME {
+                // The peer never gets it, so only a keyframe can follow.
+                webjs::key(kind as u32);
                 continue;
             }
             let key = webjs::get(&e, "key").is_truthy();

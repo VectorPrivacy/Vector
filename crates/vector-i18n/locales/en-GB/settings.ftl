@@ -617,3 +617,12 @@ settings-overlay-search = Search games
 settings-overlay-miniapp = Mini App
 settings-overlay-program = Program
 settings-overlay-none = Games you play, and programs you add, show up here.
+# Heading of a notice in the Flatpak build of Vector. Flatpak is a product name.
+settings-overlay-sandbox-title = Flatpak needs your permission for games
+# X11 is the name of a Linux display system.
+settings-overlay-sandbox-x11 = To show over a game, Vector needs X11 access. That also lets Vector see other X11 windows and what is typed into them.
+# Steam is a product name.
+settings-overlay-sandbox-steam = To know which Steam game you’re playing, Vector needs to read Steam’s folders, which include your account names.
+# Flatseal is the name of an app for changing Flatpak permissions. Shown above a command.
+settings-overlay-sandbox-how = Run this command, or turn on the same switches in Flatseal, then restart Vector:
+settings-overlay-sandbox-copy = Copy command

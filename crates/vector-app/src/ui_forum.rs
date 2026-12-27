@@ -950,7 +950,7 @@ impl VectorApp {
         let Some(p) = self.forum.feeds.get(&ch.channel_id).and_then(|f| f.posts.iter().find(|p| p.id == id)).cloned() else { return };
         let manager = ch.manage_threads;
         let moderator = manager || self.store.borrow().community_of(&ch.channel_id).is_some_and(|c| c.is_owner);
-        let mut rows = vec![(kit::MenuItem::new(t::forum_open(), "chat-bubble"), MenuAct::Forum(Pick::Open(id.clone())))];
+        let mut rows = vec![(kit::MenuItem::thread(t::forum_open()), MenuAct::Forum(Pick::Open(id.clone())))];
         let following = p.follow.unwrap_or(if ch.threads_apart() { p.joined } else { p.mine });
         rows.push(if following {
             (kit::MenuItem::new(t::forum_unfollow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(false))))
@@ -1389,6 +1389,38 @@ mod tests {
         assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
         assert!(!waiting(&mut cx).0, "and so is the header's button");
         assert!(app.read_with(&mut cx, |a, _| a.store.borrow().unread_threads.is_empty()));
+    }
+
+    #[gpui::test]
+    fn a_channel_too_short_to_scroll_still_asks_for_older_history(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let chat = json["thread_demo"]["chat"].as_str().unwrap().to_string();
+        let held = json["chats"].as_array_mut().unwrap().iter_mut().find(|c| c["id"] == chat.as_str()).unwrap();
+        let messages = held["messages"].as_array_mut().unwrap();
+        messages.drain(..messages.len() - 2);
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        // Live with no runtime: the relay ask fails at once, which is what records it.
+        app.update(&mut cx, |a, cx| {
+            a.live = true;
+            a.history_done.insert(chat.clone());
+            a.relayout_keeping_top();
+            cx.notify();
+        });
+        for _ in 0..3 {
+            app.update(&mut cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+        }
+        app.read_with(&cx, |a, _| assert_eq!(a.history_net.get(&chat), Some(&false)));
     }
 
     #[gpui::test]

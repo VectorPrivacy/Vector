@@ -504,6 +504,11 @@ pub async fn messages_around(
     db::events::get_messages_around(id, &anchor, before, after).await
 }
 
+/// A message's attachments, whether or not any open chat holds it.
+pub async fn attachments_of(message_id: &str) -> Vec<vector_core::types::Attachment> {
+    db::events::get_message_by_id(message_id).await.ok().flatten().map(|(_, m)| m.attachments).unwrap_or_default()
+}
+
 /// The stopped recording, encoded once and sent as a nameless Ogg Opus file.
 pub async fn send_voice(receiver: String, replied_to: String, thread: Option<super::community::Thread>) -> Result<(), String> {
     let pending = vector_media::voice::AudioRecorder::global()
@@ -558,6 +563,21 @@ pub async fn dm_pins(chat_id: String) -> Vec<(vector_core::dm_pins::DmPin, Optio
         }
     }
     out
+}
+
+/// A DM pin's first attachment, downloaded first when this device doesn't hold it.
+pub async fn pin_picture(chat_id: String, message_id: String) -> Option<vector_core::types::Attachment> {
+    let first = || async {
+        let (_, message) = db::events::get_message_by_id(&message_id).await.ok()??;
+        message.attachments.into_iter().next()
+    };
+    let att = first().await?;
+    let held = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).is_some_and(|h| vector_core::media::resident(&h));
+    if held || (att.downloaded && !att.resident && !att.path.is_empty()) {
+        return Some(att);
+    }
+    super::attachments::download(chat_id, message_id.clone(), att.id, false).await;
+    first().await
 }
 
 pub async fn set_dm_pinned(chat_id: String, message_id: String, on: bool) -> Result<(), String> {

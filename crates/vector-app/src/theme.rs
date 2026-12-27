@@ -99,16 +99,6 @@ pub const COMPOSERS: [(&str, u32); 6] =
     [("green", 0x59fcb3), ("white", 0xd9d9d9), ("grey", 0x464646), ("slate", 0x333333), ("charcoal", 0x171717), ("black", 0x030303)];
 static COMPOSER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Whether the composer wears a colour of the user's rather than its theme's.
-pub fn quiet_composer() -> bool {
-    theme() == "vector" && COMPOSER.load(std::sync::atomic::Ordering::Relaxed) != 0
-}
-
-fn shade_of(v: u32, k: f32) -> u32 {
-    let ch = |s: u32| (((v >> s) & 0xff) as f32 * k).round() as u32;
-    ch(16) << 16 | ch(8) << 8 | ch(0)
-}
-
 /// A focused field's border stays visible however dark the colour chosen.
 fn focus_of(v: u32) -> u32 {
     if (v >> 16) & 0xff < 0x6a { 0x6a6a6a } else { v }
@@ -188,7 +178,7 @@ pub fn set_look(name: &str, composer: &str, ground: Option<u32>) -> bool {
     let mut values = palette(css);
     if id == "vector" && picked != 0 {
         let colour = COMPOSERS[picked].1;
-        for (token, v) in [(INPUT_FROM, colour), (INPUT_TO, shade_of(colour, 0.72)), (FOCUS, focus_of(colour))] {
+        for (token, v) in [(INPUT_FROM, colour), (INPUT_TO, colour), (FOCUS, focus_of(colour))] {
             values[(token - TOKEN) as usize] = v;
         }
     }

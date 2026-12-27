@@ -470,7 +470,7 @@ impl Host for WinHost {
                     let _ = SetForegroundWindow(HWND(page_hwnd as *mut _));
                     let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                 }
-                let js = windows62::core::HSTRING::from(if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS });
+                let js = windows::core::HSTRING::from(if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS });
                 let none: Option<&ICoreWebView2ExecuteScriptCompletedHandler> = None;
                 let _ = webview.ExecuteScript(&js, none);
             }
@@ -488,9 +488,9 @@ impl Host for WinHost {
             let (tx, rx) = oneshot::channel::<bool>();
             // SAFETY: a file stream handed to the webview, released when its capture completes.
             let started = unsafe {
-                use windows62::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
-                use windows62::Win32::UI::Shell::SHCreateStreamOnFileEx;
-                match SHCreateStreamOnFileEx(&windows62::core::HSTRING::from(path.as_os_str()), (STGM_CREATE | STGM_READWRITE).0, 0x80, true, None) {
+                use windows::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
+                use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
+                match SHCreateStreamOnFileEx(&windows::core::HSTRING::from(path.as_os_str()), (STGM_CREATE | STGM_READWRITE).0, 0x80, true, None) {
                     Ok(stream) => {
                         let keep = stream.clone();
                         let mut tx = Some(tx);

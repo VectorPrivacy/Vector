@@ -163,7 +163,39 @@ pub fn paused() -> HashMap<String, (u64, Option<u64>)> {
     vector_core::resume::paused().into_iter().map(|(id, c)| (id, (c.offset, c.total))).collect()
 }
 
+/// An attachment's bytes brought here for a Copy or Save: its content hash once they are.
+/// `playing` is its stream, whose held bytes aren't fetched again.
+pub async fn fetch(chat: String, msg_id: String, attachment_id: String, playing: Playing) -> Option<String> {
+    let (_, message) = VectorCore.get_message(&msg_id).await?;
+    let at = message.attachments.iter().position(|a| a.id == attachment_id)?;
+    // A kept stream finishes through a download of its own: wait for it rather than collide.
+    let running = || ACTIVE.lock().unwrap_or_else(|e| e.into_inner()).get(&attachment_id.to_ascii_lowercase()).copied();
+    while let Some(stopped) = running() {
+        // Stopped from its ring while waiting: don't start over.
+        if stopped {
+            return None;
+        }
+        vector_core::rt::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    // By position: a finished download renames an attachment to its content hash.
+    let now = async || VectorCore.get_message(&msg_id).await.and_then(|(_, m)| m.attachments.get(at).map(|a| a.id.clone()));
+    let id = now().await?;
+    if vector_core::simd::hex::hex_to_bytes_32_checked(&id).is_some_and(|h| vector_core::media::resident(&h)) {
+        return Some(id);
+    }
+    if !download_with(chat, msg_id.clone(), id, false, playing).await {
+        return None;
+    }
+    now().await
+}
+
 pub async fn download(chat: String, msg_id: String, attachment_id: String, auto: bool) -> bool {
+    download_with(chat, msg_id, attachment_id, auto, None).await
+}
+
+pub type Playing = Option<std::sync::Arc<super::stream::Stream<super::stream::Web>>>;
+
+async fn download_with(chat: String, msg_id: String, attachment_id: String, auto: bool, playing: Playing) -> bool {
     let Some((chat_id, message)) = VectorCore.get_message(&msg_id).await else {
         return fail(&chat, &msg_id, &attachment_id, "Message not found"); // i18n-exempt: developer error
     };
@@ -229,7 +261,7 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
     let declared = (attachment.size > 0).then_some(attachment.size);
     let mut last_pct: i64 = -1;
     let mut last_bytes = 0u64;
-    let report = |step: DownloadStep| {
+    let mut report = |step: DownloadStep| {
         match step {
             DownloadStep::Received { bytes, total } => {
                 if bytes == 0 {
@@ -276,22 +308,34 @@ pub async fn download(chat: String, msg_id: String, attachment_id: String, auto:
     let to_store = resumable && attachment.size > 0 && !vector_core::media::ram::cache().admits(attachment.size);
     #[cfg(target_family = "wasm")]
     let to_store = false;
+    if let Some(s) = &playing {
+        s.stop_keeping();
+    }
     let fetch = async {
+        // A kept file resumes from its part instead, and a large one goes disk to disk.
+        if !resumable && let Some(s) = &playing {
+            let got = s.complete(|bytes, total| report(DownloadStep::Received { bytes, total: Some(total) })).await;
+            match got {
+                Ok(b) => return Ok(Fetched::Bytes(b)),
+                Err(_) if active.cancelled() => return Err(DownloadError::Cancelled),
+                Err(e) => vector_core::log_net_fail!("attachment {attachment_id}: finishing the stream: {e}"),
+            }
+        }
         #[cfg(not(target_family = "wasm"))]
         if to_store {
             return VectorCore
-                .download_attachment_to_store(&attachment, author.as_deref(), report)
+                .download_attachment_to_store(&attachment, author.as_deref(), &mut report)
                 .await
                 .map(Fetched::Kept);
         }
         #[cfg(not(target_family = "wasm"))]
         if resumable {
-            return VectorCore.download_attachment_resumable(&attachment, author.as_deref(), report).await.map(Fetched::Bytes);
+            return VectorCore.download_attachment_resumable(&attachment, author.as_deref(), &mut report).await.map(Fetched::Bytes);
         }
         let _ = resumable;
         {
             VectorCore
-                .download_attachment_reporting(&attachment, author.as_deref(), 1024 * 1024 * 1024, report)
+                .download_attachment_reporting(&attachment, author.as_deref(), 1024 * 1024 * 1024, &mut report)
                 .await
                 .map(Fetched::Bytes)
         }

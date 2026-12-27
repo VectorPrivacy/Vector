@@ -159,6 +159,7 @@ struct Steer {
     keyframe: [AtomicBool; 2],
     skip: [AtomicBool; 2],
     paused: AtomicBool,
+    held: AtomicBool,
     /// 0 none yet, 1 H.264, 2 VP8.
     codec: AtomicU8,
 }
@@ -172,6 +173,7 @@ impl Steer {
             ToLink::Keyframe { kind } => self.keyframe[kind.index()].store(true, Ordering::SeqCst),
             ToLink::Skip { kind } => self.skip[kind.index()].store(true, Ordering::SeqCst),
             ToLink::Pause { on } => self.paused.store(on, Ordering::SeqCst),
+            ToLink::Hold { on } => self.held.store(on, Ordering::SeqCst),
             ToLink::Codec { codec } => self.codec.store(if codec == VideoCodec::H264 { 1 } else { 2 }, Ordering::SeqCst),
             ToLink::Peer { .. } => {}
         }
@@ -183,7 +185,7 @@ impl Steer {
             2 => Some(VideoCodec::Vp8),
             _ => None,
         };
-        Gate { codec, paused: self.paused.load(Ordering::SeqCst) }
+        Gate { codec, paused: self.paused.load(Ordering::SeqCst), held: self.held.load(Ordering::SeqCst) }
     }
 }
 

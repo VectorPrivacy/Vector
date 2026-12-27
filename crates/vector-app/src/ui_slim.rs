@@ -1185,7 +1185,8 @@ impl VectorApp {
         {
             let mut last = self.slim.keys.borrow_mut();
             if *last != items {
-                let top = self.slim.list.logical_scroll_top();
+                let archive = |k: &[Item]| k.first() == Some(&Item::Archive);
+                let top = super::chatlist_ops::reanchor(self.slim.list.logical_scroll_top(), archive(&last), archive(&items));
                 self.slim.list.reset(items.len());
                 self.slim.list.scroll_to(top);
                 *last = items.clone();
@@ -1395,7 +1396,7 @@ impl VectorApp {
                     app.pick_overview_icon(settings_id.clone(), window, cx)
                 }))
             })
-            .child(crate::community::logo(store, &cid, 100., 50.).size(px(100.)).rounded_full())
+            .child(crate::kit::lit(crate::community::logo(store, &cid, 100., 50.).size(px(100.)).rounded_full()))
             .when(manage, |d| {
                 d.child(
                     div()

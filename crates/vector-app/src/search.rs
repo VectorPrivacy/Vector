@@ -1668,7 +1668,7 @@ fn thumb_strip(i: usize, strip: &Strip, on: &OnAct) -> AnyElement {
                 .child(crate::pic::img(t.image.clone()).size_full().object_fit(gpui::ObjectFit::Cover))
                 .when(t.video, |d| {
                     d.child(
-                        div().absolute().inset_0().flex().items_center().justify_center().child(
+                        crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(
                             div()
                                 .size(px(26.))
                                 .rounded_full()
@@ -1677,7 +1677,7 @@ fn thumb_strip(i: usize, strip: &Strip, on: &OnAct) -> AnyElement {
                                 .items_center()
                                 .justify_center()
                                 .child(svg().path("icons/play.svg").size(px(12.)).text_color(gpui::white())),
-                        ),
+                        )),
                     )
                 })
         }))

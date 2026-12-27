@@ -1444,7 +1444,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
         .gap(px(4.))
         .map(|d| if grid { d.flex_wrap() } else { d.flex_col() })
         .children(tiles)
-        .children(more)
+        .children(more.map(crate::kit::lit))
         .into_any_element()
 }
 

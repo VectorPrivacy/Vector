@@ -47,6 +47,16 @@ pub fn held(att: &Attachment) -> bool {
     att.resident && vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).is_some_and(|h| vector_core::media::resident(&h))
 }
 
+/// Its bytes are on this device.
+pub fn local(att: &Attachment) -> bool {
+    held(att) || (att.downloaded && !att.path.is_empty())
+}
+
+/// Whether Copy and Save are offered: a clip that plays from its host is fetched when asked for.
+pub fn offered(m: &Message, att: &Attachment) -> bool {
+    local(att) || (streamable(att) && !att.url.is_empty() && !never_sent(m, att))
+}
+
 /// Video or sound sent with a streaming index (`vector_core::streamable`).
 pub fn streamable(att: &Attachment) -> bool {
     let e = ext(att);
@@ -114,7 +124,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
         let mut ready = att.downloaded || held(att);
         let failed = media.failed.get(&att.id).cloned();
         // Played from its host: opened on sight when files fetch on sight, else on a tap.
-        let streams = !ready && !unsent && failed.is_none() && streamable(att) && !matches!(media.clips.get(&att.id), Some(media::Streaming::Failed));
+        let playing = matches!(media.clips.get(&att.id), Some(media::Streaming::Ready(_)));
+        let streams = !ready && !unsent && (failed.is_none() || playing) && streamable(att) && !matches!(media.clips.get(&att.id), Some(media::Streaming::Failed));
         let live = streams.then(|| media.clips.get(&att.id).and_then(|s| s.ready()).cloned()).flatten();
         if streams && !ctx.held && media.auto_download.on && !media.clips.contains_key(&att.id) {
             media.clips.insert(att.id.clone(), media::Streaming::Opening);
@@ -276,8 +287,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 (file_box(ctx, &media, m, att, state, None), 6.)
             }
         };
-        // A file ready here carries its own Copy and Save (or Reveal), and its own right-click menu.
-        let own = matches!(phase, Phase::Ready) && live.is_none() && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        // A file ready here or streaming carries its own Copy and Save (or Reveal), and its own right-click menu.
+        let own = (matches!(phase, Phase::Ready) || (streamable(att) && !ctx.held)) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
         // A message's only file takes its buttons in the message's own toolbar instead.
         let alone = m.attachments.len() == 1;
         let pictured = own
@@ -285,6 +296,12 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                 || crate::video::EXTENSIONS.contains(&e.as_str())
                 || crate::model3d::supports(&e)
                 || crate::formats::picture(&e));
+        let video = crate::video::EXTENSIONS.contains(&e.as_str());
+        // A clip still on its host has no toolbar buttons: they sit on it, where the ring will.
+        let fetching = media.fetching.get(&att.id).copied();
+        // A card not yet playing shows the download itself.
+        let ringed = fetching.filter(|_| live.is_some());
+        let corner = own && fetching.is_none() && pictured && (!alone || (!local(att) && !cfg!(target_os = "android")));
         let el = if own {
             let group = SharedString::from(format!("att-{}", att.id));
             let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
@@ -297,7 +314,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
                     on_act(&msg, Act::AttachmentMenu(aid.clone(), e.position), w, cx)
                 })
                 .child(el)
-                .when(pictured && !alone, |d| d.child(pill(ctx, m, att, group)))
+                .when(corner, |d| d.child(pill(ctx, m, att, group, video)))
+                .when_some(ringed, |d, open| d.child(fetch_pill(ctx, m, att, media.transfers.get(&att.id), open, video)))
                 .into_any_element()
         } else {
             el
@@ -314,9 +332,8 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
 /// A message's only file, ready here and shown: its Copy and Save join the message's toolbar.
 pub fn sole_ready<'a>(ctx: &Ctx, m: &'a Message) -> Option<&'a Attachment> {
     let [att] = m.attachments.as_slice() else { return None };
-    let ready = held(att) || (att.downloaded && !att.path.is_empty());
     let veiled = spoiler(att) && !ctx.media.borrow().revealed.contains(&att.id);
-    (ready && !att.url.is_empty() && !(m.mine && m.pending) && !veiled).then_some(att)
+    (local(att) && !att.url.is_empty() && !(m.mine && m.pending) && !veiled).then_some(att)
 }
 
 /// The toolbar buttons for a message's only file.
@@ -348,7 +365,7 @@ pub fn save_label(att: &Attachment) -> SharedString {
 fn file_buttons(att: &Attachment) -> Vec<(&'static str, SharedString, Act)> {
     let copy = can_copy(att).then(|| ("icons/copy.svg", copy_label(att), Act::CopyFile(att.id.clone())));
     copy.into_iter()
-        .chain([if att.resident {
+        .chain([if att.resident || !local(att) {
             ("icons/download.svg", save_label(att), Act::RevealFile(att.id.clone()))
         } else {
             ("icons/file-search.svg", t::msg_reveal(), Act::RevealFile(att.id.clone()))
@@ -371,13 +388,13 @@ fn file_button(ctx: &Ctx, m: &Message, att: &Attachment, i: usize, (icon, label,
         .child(svg().path(icon).size(px(20.)).text_color(white_a(0.7)))
 }
 
-/// The buttons over a picture, video, model or player, shown while the pointer is on it.
-fn pill(ctx: &Ctx, m: &Message, att: &Attachment, group: SharedString) -> AnyElement {
-    let mut bar = div()
+/// The corner bar over an attachment. A video's is at the left: its captions buttons take the right.
+fn corner_bar(att: &Attachment, left: bool) -> gpui::Stateful<gpui::Div> {
+    div()
         .id(SharedString::from(format!("attp-{}", att.id)))
         .absolute()
         .top(px(6.))
-        .right(px(6.))
+        .map(|d| if left { d.left(px(6.)) } else { d.right(px(6.)) })
         .flex()
         .gap(px(2.))
         .p(px(4.))
@@ -385,14 +402,86 @@ fn pill(ctx: &Ctx, m: &Message, att: &Attachment, group: SharedString) -> AnyEle
         .border_1()
         .border_color(white_a(0.08))
         .bg(c(0x1a1a1a))
-        .opacity(0.)
-        .group_hover(group, |s| s.opacity(1.))
         // The message's own toolbar stays as it is while the pointer is on these.
-        .on_mouse_move(|_, _, cx| cx.stop_propagation());
+        .on_mouse_move(|_, _, cx| cx.stop_propagation())
+}
+
+/// The buttons over a picture, video, model or player, shown while the pointer is on it.
+fn pill(ctx: &Ctx, m: &Message, att: &Attachment, group: SharedString, left: bool) -> AnyElement {
+    let mut bar = corner_bar(att, left).opacity(0.).group_hover(group, |s| s.opacity(1.));
     for (i, b) in file_buttons(att).into_iter().enumerate() {
         bar = bar.child(file_button(ctx, m, att, i, b));
     }
     bar.into_any_element()
+}
+
+/// Where the buttons were while a Copy or Save fetches: the ring, and its progress on request.
+fn fetch_pill(ctx: &Ctx, m: &Message, att: &Attachment, t: Option<&Transfer>, open: bool, left: bool) -> AnyElement {
+    let pct = t.and_then(|t| t.pct);
+    let label: SharedString = pct.map_or_else(t::settings_update_downloading, |p| format!("{}%", p.clamp(0., 100.) as u32).into()); // i18n-exempt: number
+    let over = open.then(|| {
+        let shut = {
+            let (on_act, msg, aid) = (ctx.on_act.clone(), m.id.clone(), att.id.clone());
+            move |_: &gpui::MouseDownEvent, w: &mut gpui::Window, cx: &mut gpui::App| on_act(&msg, Act::FetchInfo(aid.clone(), false), w, cx)
+        };
+        let tip = div()
+            .id(SharedString::from(format!("fetch-tip-{}", att.id)))
+            .occlude()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .pl(px(10.))
+            .pr(px(4.))
+            .py(px(4.))
+            .rounded(px(8.))
+            .border_1()
+            .border_color(white_a(0.08))
+            .bg(c(0x1a1a1a))
+            .whitespace_nowrap()
+            .text_size(px(12.))
+            .line_height(px(18.))
+            .text_color(white_a(0.92))
+            .on_mouse_down_out(shut)
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(div().min_w(px(32.)).font_features(crate::kit::tabular()).child(label.clone()))
+            .child(
+                div()
+                    .id(SharedString::from(format!("fetch-cancel-{}", att.id)))
+                    .px(px(8.))
+                    .py(px(2.))
+                    .rounded(px(6.))
+                    .cursor_pointer()
+                    .text_color(c(DANGER))
+                    .hover(|s| s.bg(white_a(0.08)))
+                    .on_click(act(ctx, m, Act::CancelDownload(att.id.clone())))
+                    .child(t::dialog_cancel()),
+            );
+        // Above the ring, or wherever the window has room.
+        div().absolute().top(px(-4.)).map(|d| if left { d.left_0() } else { d.right_0() }).child(gpui::deferred(
+            gpui::anchored()
+                .position_mode(gpui::AnchoredPositionMode::Local)
+                .anchor(if left != gpui::layout_rtl() { gpui::Anchor::BottomLeft } else { gpui::Anchor::BottomRight })
+                .snap_to_window_with_margin(px(8.))
+                .child(tip),
+        ))
+    });
+    corner_bar(att, left)
+        .child(
+            div()
+                .id(SharedString::from(format!("fetch-{}", att.id)))
+                .aria_label(label.clone())
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(4.))
+                .cursor_pointer()
+                .hover(|s| s.bg(white_a(0.08)))
+                .on_click(act(ctx, m, Act::FetchInfo(att.id.clone(), true)))
+                .child(ring(20., pct)),
+        )
+        .children(over)
+        .into_any_element()
 }
 
 /// `ModelAttachment.svelte`: the stage, and the file's box only when the stage can't stand
@@ -431,7 +520,7 @@ pub fn ext_badge(ext: &str, w: f32, h: f32) -> Option<AnyElement> {
     let ext = ext.trim().to_uppercase();
     let (bw, bh) = (12. + 6.5 * ext.chars().count() as f32, 14.);
     (!ext.is_empty() && bw <= w * 0.25 && bh <= h * 0.25).then(|| {
-        div()
+        crate::kit::lit(div()
             .absolute()
             .bottom(px(8.))
             .right(px(1.))
@@ -441,8 +530,8 @@ pub fn ext_badge(ext: &str, w: f32, h: f32) -> Option<AnyElement> {
             .text_color(c(0xffffff))
             .text_size(px(10.))
             .line_height(px(14.))
-            .child(ext)
-            .into_any_element()
+            .child(ext))
+    
     })
 }
 
@@ -509,7 +598,7 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
         (!parts.is_empty()).then(|| parts.join(" · ")) // i18n-exempt: separator
     };
 
-    div()
+    let card = div()
         .id(SharedString::from(format!("vcard-{}", att.id)))
         .relative()
         .w(px(w))
@@ -541,8 +630,8 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
                     .child(note),
             )
         })
-        .when(uploading, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))))
-        .into_any_element()
+        .when(uploading, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))));
+    crate::kit::lit(card)
 }
 
 fn act(
@@ -577,7 +666,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                 .h(px(h))
                 .cursor_pointer()
                 .on_click(act(ctx, m, Act::RevealMedia(att.id.clone())))
-                .child(img(thumb).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.)))
+                .child(crate::kit::lit(img(thumb).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.))))
                 .child(
                     div()
                         .absolute()
@@ -760,7 +849,7 @@ fn blur(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(overlay),
+                    .child(crate::kit::lit(overlay)),
             )
             .into_any_element(),
     )

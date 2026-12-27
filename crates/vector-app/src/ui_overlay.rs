@@ -319,7 +319,7 @@ impl VectorApp {
                 }
             }
             // Menus and pickers open where the main window draws them, over its own open chat.
-            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) | T::PressAway => {}
             T::Hover(true) => self.overlay_want_delete_meta(chat, &msg, cx),
             T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}
             // In the main window, so whatever the act leaves running outlives the game's.
@@ -1033,6 +1033,24 @@ impl VectorApp {
         Some(resume)
     }
 
+    /// My comments held under `post`.
+    pub(crate) fn overlay_my_comments(&self, chat: &str, post: &str) -> Vec<String> {
+        let store = self.store.borrow();
+        let messages = store.chat(chat).map_or(&[][..], |c| &c.messages[..]);
+        messages.iter().filter(|m| m.mine && m.thread.as_deref() == Some(post)).map(|m| m.id.clone()).collect()
+    }
+
+    /// Opens the folds over `id`; false in a text channel, which has none.
+    pub(crate) fn overlay_unfold(&self, chat: &str, post: &str, id: &str, folding: &mut crate::forum::Folding) -> bool {
+        if self.threads_apart(chat) {
+            return false;
+        }
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return false };
+        folding.reveal(&c.messages, post, id);
+        true
+    }
+
     /// Why a comment on `post` can't be sent from here.
     pub(crate) fn overlay_comment_lock(&self, chat: &str, post: &str) -> Option<SharedString> {
         let store = self.store.borrow();
@@ -1279,7 +1297,7 @@ impl VectorApp {
     }
 
     /// The people an invite can go to: DM contacts, most recent first, online ones on top.
-    pub(crate) fn overlay_friends(&self, query: &str) -> Vec<(String, SharedString, Option<vector_core::presence::St>, SharedString)> {
+    pub(crate) fn overlay_friends(&self, query: &str) -> Vec<(String, SharedString, Option<vector_core::presence::St>, bool, SharedString)> {
         let store = self.store.borrow();
         let q = query.to_lowercase();
         let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| c.chat_type == vector_core::ChatType::DirectMessage && c.id != store.my_npub).collect();
@@ -1293,11 +1311,11 @@ impl VectorApp {
                 // Streamer Mode: someone hidden shows no activity, as in the main window.
                 let doing = view.filter(|_| !store.stream_hidden(&c.id)).and_then(|v| crate::presence::activity_line(&store, v));
                 let line = doing.map(SharedString::from).unwrap_or_else(|| if st.is_some() { crate::presence::label(view.expect("st implies a view")) } else { t::presence_offline() });
-                (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, line)
+                (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, view.is_some_and(|v| v.mobile), line)
             })
-            .filter(|(_, name, _, _)| q.is_empty() || name.to_lowercase().contains(&q))
+            .filter(|(_, name, ..)| q.is_empty() || name.to_lowercase().contains(&q))
             .collect();
-        out.sort_by_key(|(_, _, st, _)| st.is_none());
+        out.sort_by_key(|(_, _, st, ..)| st.is_none());
         out.truncate(30);
         out
     }

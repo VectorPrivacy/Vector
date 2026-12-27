@@ -1969,7 +1969,7 @@ impl EmojiPicker {
                     .rounded(px(8.))
                     .border_1()
                     .border_color(c(PRIMARY))
-                    .bg(ca(0, 0, 0, 0.65))
+                    .bg(c(0x0f0f0f))
                     .text_size(px(12.5))
                     .text_color(c(PRIMARY))
                     .cursor_pointer()

@@ -810,6 +810,9 @@ impl Overlay {
             _ => None,
         };
         let timeline = matches!(view, View::Chat | View::Post(_));
+        if let Some(post) = &post {
+            self.unfold_sent(&chat, post, cx);
+        }
         let built = if timeline { self.sync_chat_rows(&chat, post.as_deref(), slim, cx) } else { None };
         if let Some((rows, now, mut ctx)) = built {
             ctx.lit = self.rows_ctx.lit.clone();
@@ -872,6 +875,9 @@ impl Overlay {
                 let height = self.chat_list.viewport_bounds().size.height;
                 crate::forum::scroll_resume(&self.chat_list, &resume, ix, height, self.rows_ctx.root.is_some());
             }
+        }
+        if let Some(post) = &post {
+            self.show_sent(&chat, post, cx);
         }
         if let Some((target, asked)) = self.jump.clone() {
             if let Some(ix) = self.chat_ids.iter().position(|i| *i == target) {
@@ -1075,7 +1081,21 @@ impl Overlay {
 
     pub(super) fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
+        // A phone has no pointer: a hold puts the bar on a message, and using it or pressing elsewhere takes it off.
+        let phone = self.phone();
+        if phone && matches!(act, T::Reply | T::React | T::ReactWith(_) | T::Thread | T::Delete | T::PressAway) && self.hovered.take().is_some() {
+            cx.notify();
+        }
         match act {
+            T::PressAway => {}
+            T::Hover(_) if phone => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) if phone => {
+                if let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_row_act(&chat, id.clone(), T::Hover(true), window, cx));
+                }
+                self.hovered = Some(id);
+                cx.notify();
+            }
             T::Hover(on) => {
                 let changed = if on { self.hovered.as_deref() != Some(id.as_str()) } else { self.hovered.as_deref() == Some(id.as_str()) };
                 if on && changed && let Some(app) = super::app().and_then(|a| a.upgrade()) {
@@ -1408,7 +1428,7 @@ impl Overlay {
             .children(lobby_rows);
         let friend_rows: Vec<AnyElement> = friends
             .into_iter()
-            .map(|(npub, name, st, line)| {
+            .map(|(npub, name, st, mobile, line)| {
                 let invited = self.invited.contains(&npub);
                 let avatar = app.read(cx).overlay_avatar(&npub, 36.);
                 // Fixed: a scrolled column shrinks what it can to fit.
@@ -1422,7 +1442,7 @@ impl Overlay {
                     .items_center()
                     .gap(px(12.))
                     .hover(|d| d.bg(white_a(0.035)))
-                    .child(div().relative().child(avatar).child(div().absolute().right(px(-1.)).bottom(px(-1.)).size(px(12.)).rounded_full().border_2().border_color(c(0x121212)).bg(crate::presence::color(st))))
+                    .child(div().relative().child(avatar).child(div().absolute().right(px(-1.)).bottom(px(-1.)).child(crate::presence::dot(st, mobile, 12., 0x121212))))
                     .child(
                         div()
                             .flex_1()

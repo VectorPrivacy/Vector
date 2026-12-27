@@ -387,9 +387,9 @@ pub(super) async fn dispatch(
                     state.find_message(&real_id).map(|(_, m)| m.clone())
                 };
                 if let Some(msg) = echoed {
+                    vector_core::sending::settle_pending(&Callback, &channel, &pending_id, Some(&msg)).await;
                     Callback.on_sent(&channel, &pending_id, &msg);
                     Callback.on_persist(&channel, &msg);
-                    vector_core::sending::settle_pending(&Callback, &channel, &pending_id, Some(&msg)).await;
                 } else {
                     vector_core::sending::settle_pending(&Callback, &channel, &pending_id, None).await;
                 }
@@ -399,8 +399,8 @@ pub(super) async fn dispatch(
                 // Signed and kept: the bubble becomes that message, so a retry sends it again
                 // as itself and a delete takes it back, with the files it names left alone.
                 if let Some(msg) = vector_core::community::v2::service::mark_unsent(&channel, &pending_id, &unsent).await {
-                    Callback.on_failed(&channel, &pending_id, &msg);
                     vector_core::sending::settle_pending(&Callback, &channel, &pending_id, Some(&msg)).await;
+                    Callback.on_failed(&channel, &pending_id, &msg);
                 }
                 Err(unsent.error)
             }

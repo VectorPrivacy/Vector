@@ -53,6 +53,8 @@ pub enum Act {
     GifMenu(String, (u32, u32), gpui::Point<gpui::Pixels>),
     /// A GIF's star toggled: repaint the timeline.
     GifFaved,
+    /// A press outside the hover bar: an overlay on a phone puts it away.
+    PressAway,
     /// A finger's scroll over the row, which may be a swipe to reply.
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.
@@ -75,6 +77,8 @@ pub enum Act {
     /// Fetch this attachment (or retry it).
     Download(String),
     CancelDownload(String),
+    /// Open or shut the progress over a fetch's ring.
+    FetchInfo(String, bool),
     /// Stop an upload still sending, by its pending message.
     CancelUpload(String),
     /// Tap a spoiler picture open.
@@ -270,7 +274,7 @@ pub struct Ctx<'a> {
     pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
     pub forum: &'a crate::forum::RowCtx,
-    /// Drawn in a game overlay: the hover bar keeps only React and Reply.
+    /// Drawn in a game overlay: the hover bar keeps only React, Reply and Reply in Thread.
     pub overlay: bool,
     /// The message whose toolbar has opened into quick reactions, how far it has opened
     /// (0 to 1), and the reactions it offers.
@@ -931,8 +935,8 @@ fn row_shell(
                 })
                 .child(gutter)
                 .child(body)
-                // A phone has no hover: a hold opens the menu and a swipe replies instead.
-                .when((hovered && !cfg!(target_os = "android")) || ctx.picker == Some(m.id.as_str()) || ctx.quick.is_some_and(|q| q.0 == m.id), |d| {
+                // A phone has no hover: a hold opens the menu (in a game overlay, this bar) and a swipe replies.
+                .when((hovered && (ctx.overlay || !cfg!(target_os = "android"))) || ctx.picker == Some(m.id.as_str()) || ctx.quick.is_some_and(|q| q.0 == m.id), |d| {
                     d.children(toolbar(ctx, m, first))
                 }),
         )
@@ -2529,7 +2533,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
         }
-        if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
+        if can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
             acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
         if !ctx.overlay && !dissolved && m.mine && crate::data::editable(m, ctx.commands) {
@@ -2577,6 +2581,10 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         .on_hover({
             let (act, id) = (ctx.on_act.clone(), m.id.clone());
             move |h, w, cx| act(&id, Act::Hover(*h), w, cx)
+        })
+        .when(ctx.overlay, |d| {
+            let (act, id) = (ctx.on_act.clone(), m.id.clone());
+            d.on_mouse_down_out(move |_, w, cx| act(&id, Act::PressAway, w, cx))
         });
     for (i, (icon, label, act, danger, dim)) in acts.into_iter().enumerate() {
         let (on, id) = (ctx.on_act.clone(), m.id.clone());

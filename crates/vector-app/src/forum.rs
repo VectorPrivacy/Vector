@@ -544,8 +544,12 @@ pub fn feed_rows(feed: &Feed, newest: bool, filter: &[String], pinned: &[String]
     rows
 }
 
-/// Posts of mine still sending or not sent, which the database won't hold until they land.
+/// Posts of mine still sending or not sent, under a temporary id until they land: once the
+/// published row is there too, that one alone is shown.
 pub fn with_unsent(store: &Store, channel: &str, posts: &mut Vec<ForumPost>, bodies: &HashMap<String, Body>) -> Vec<(String, Body)> {
+    let waiting = |p: &ForumPost| p.id.starts_with("pending-");
+    let landed: Vec<(u64, String)> = posts.iter().filter(|p| p.mine && !waiting(p)).map(|p| (p.at, p.title.clone())).collect();
+    posts.retain(|p| !waiting(p) || !landed.iter().any(|(at, title)| *at == p.at && *title == p.title));
     let Some(chat) = store.chat(channel) else { return Vec::new() };
     let mut out = Vec::new();
     for m in chat.messages.iter().filter(|m| m.mine && (m.pending || m.failed) && m.thread.is_none()) {
@@ -1050,7 +1054,7 @@ fn picture(pic: &Picture, tile: gpui::Div) -> gpui::Div {
             .relative()
             .child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Fill))
             .when(*veiled, |d| {
-                d.child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7))))
+                d.child(crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7)))))
             }),
         Picture::Hidden => tile.flex().items_center().justify_center().child(svg().path("icons/image.svg").size(px(20.)).text_color(white_a(0.3))),
     }
@@ -1178,7 +1182,7 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
             .relative()
             .when(more > 0, |d| {
                 d.child(
-                    div()
+                    crate::kit::lit(div()
                         .absolute()
                         .right(px(5.))
                         .bottom(px(5.))
@@ -1191,7 +1195,7 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
                         .text_size(px(11.))
                         .font_weight(FontWeight::BOLD)
                         .text_color(c(0xffffff))
-                        .child(format!("+{more}")),
+                        .child(format!("+{more}"))),
                 )
             })
     });
@@ -1887,6 +1891,15 @@ mod tests {
         assert_eq!(feed_rows(&feed, true, &[], &[]), vec![FeedRow::Post(1), FeedRow::Post(2), FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["t1".into()], &["c".into()]), vec![FeedRow::Pinned, FeedRow::Post(2), FeedRow::Posts, FeedRow::Post(0)]);
         assert_eq!(feed_rows(&feed, false, &["zz".into()], &[]), vec![FeedRow::Empty(true)]);
+    }
+
+    #[test]
+    fn a_post_that_landed_shows_once_beside_its_temporary_row() {
+        let post = |id: &str, at: u64| ForumPost { id: id.into(), title: "Hello".into(), mine: true, at, ..Default::default() };
+        let mut posts = vec![post("ab12", 5000), post("pending-1", 5000), post("pending-2", 9000)];
+        with_unsent(&Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap(), "c", &mut posts, &HashMap::new());
+        let ids: Vec<&str> = posts.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["ab12", "pending-2"]);
     }
 
     #[test]

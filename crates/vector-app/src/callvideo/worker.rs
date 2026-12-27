@@ -63,6 +63,7 @@ pub struct Worker {
     wake: Wake,
     codec: Option<VideoCodec>,
     paused: bool,
+    held: bool,
     out: [Sender; 2],
     preview_at: [Option<Instant>; 2],
     inn: [Incoming; 2],
@@ -79,6 +80,7 @@ impl Worker {
             wake,
             codec: None,
             paused: false,
+            held: false,
             out: [Sender::new(VideoKind::Camera), Sender::new(VideoKind::Screen)],
             preview_at: [None, None],
             inn: [Incoming { need_key: true, ..Default::default() }, Incoming { need_key: true, ..Default::default() }],
@@ -211,6 +213,7 @@ impl Worker {
                 match c {
                     ToLink::Rate { kind, kbps, width, height, fps } => self.set_rate(kind, Rate { kbps, width, height, fps }),
                     ToLink::Skip { kind } => self.out[kind.index()].skip_next(),
+                    ToLink::Hold { on } => self.held = on,
                     ToLink::Keyframe { kind } => self.out[kind.index()].want_key(),
                     ToLink::Peer { tracks } => {
                         let mut p = self.pics.lock().unwrap_or_else(|e| e.into_inner());
@@ -259,7 +262,7 @@ impl Worker {
                 self.wake.ping();
             }
         }
-        let gate = Gate { codec: self.codec, paused: self.paused };
+        let gate = Gate { codec: self.codec, paused: self.paused, held: self.held };
         let Some(buf) = self.out[i].frame(&pic.data, pic.w, pic.h, ts_us, gate) else { return };
         if !self.send(buf) {
             // A frame the peer never gets breaks its chain: start the next one afresh.
