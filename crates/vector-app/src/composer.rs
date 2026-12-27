@@ -2279,7 +2279,8 @@ impl Element for TextElement {
                 let view = input.scroll.bounds();
                 line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
             }
-            window.reveal_within(line, usize::from(input.multiline.is_some()));
+            // The box around the line comes along, not only its text.
+            window.reveal_within(line.dilate(px(8.)), usize::from(input.multiline.is_some()));
         }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);

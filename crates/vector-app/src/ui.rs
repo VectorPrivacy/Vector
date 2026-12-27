@@ -2948,6 +2948,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::start_folder_rename());
                 popup.icon = None;
                 popup.confirm = t::dialog_rename();
@@ -20391,14 +20392,16 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup with a field leaves both to it.
+    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
+    /// answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
-        if p.input.is_some() || e.keystroke.modifiers.modified() {
+        let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
+        if typing || e.keystroke.modifiers.modified() {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" => true,
+            "enter" if p.input.is_none() => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -21631,6 +21634,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::profile_nickname_title());
                 popup.icon = None;
                 popup.confirm = t::dialog_confirm();
