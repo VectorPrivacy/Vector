@@ -547,7 +547,9 @@ settings-update-downloading = Sæki…
 
 settings-update-checking = Leita að uppfærslum…
 
-settings-update-ready = Uppfærslan er tilbúin! Endurræstu til að ljúka henni.
+settings-update-card-ready = { $version } er tilbúin
+settings-update-card-hint = Endurræstu til að ljúka henni.
+settings-update-card-notes = Nýjungar
 
 settings-update-no-newer = Engin nýrri útgáfa er komin. Þú færð opinberu útgáfuna um leið og hún kemur út.
 

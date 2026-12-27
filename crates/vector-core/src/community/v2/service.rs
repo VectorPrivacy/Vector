@@ -32,7 +32,7 @@ pub use relocate::{check_relays, move_relays, RelayCheck, RelayMove, RETIRED_REL
 pub(crate) use relocate::{clean_relays, relays_moved, resume_relay_copy, retired_relays};
 pub(crate) use audit::{note_moderation_delete, note_voice_directive};
 mod outbox;
-pub use outbox::{confirm_in, discard_unconfirmed, mark_unsent, retry_unconfirmed};
+pub use outbox::{confirm_in, discard_unconfirmed, is_unconfirmed, mark_unsent, retry_unconfirmed};
 mod purge;
 mod writing;
 mod sealing;
@@ -1011,8 +1011,13 @@ async fn publish_chat_tracked<T: Transport + ?Sized>(
         // Reactions are left out: one that lands long after the user moved on surprises.
         let kept = !ephemeral
             && matches!(rumor.kind.as_u16(), super::kind::MESSAGE | super::kind::COMMENT | super::kind::POLL | super::kind::EDIT | super::kind::DELETE);
+        let channel_hex = crate::simd::hex::bytes_to_hex_32(&channel_id.0);
         if kept {
             outbox::keep(&rumor_id, &wrap);
+            // An edit or delete has no row of its own.
+            if !matches!(rumor.kind.as_u16(), super::kind::EDIT | super::kind::DELETE) {
+                crate::sending::link_rumor(&channel_hex, at_ms, &rumor_id);
+            }
         }
         let began = web_time::Instant::now();
         if let Err(e) = transport.publish(&wrap, &community.relays).await {
@@ -2905,7 +2910,7 @@ async fn accept_bundle<T: Transport + ?Sized>(
         // queue). The system "modified the Pins" line still arrives via that first
         // follow — a join backfills state, it doesn't announce edits.
         if let Some((banned_list, version)) = &join_banlist_content {
-            store_banlist(&cid_hex, banned_list, *version as i64);
+            store_banlist(&cid_hex, banned_list, *version as i64).await;
         }
         // The ROSTER, same rule as the banlist and pins above: the walk already
         // paid for it. Persisted BEFORE the channels register, because the first
@@ -9850,23 +9855,40 @@ pub async fn set_banlist<T: Transport + ?Sized>(transport: &T, community: &Commu
         // list if any later step trips before the fold, so each new banlist
         // edition it builds ERASES every ban since the last fold. Nineteen bans in
         // production each overwrote their predecessor exactly this way.
-        store_banlist(&cid_hex, banned, version as i64);
+        store_banlist(&cid_hex, banned, version as i64).await;
         Ok(())
     })
     .await
 }
 
 /// Store a banlist, telling the UI when the set moved.
-fn store_banlist(cid_hex: &str, banned: &[String], version: i64) {
+async fn store_banlist(cid_hex: &str, banned: &[String], version: i64) {
     if crate::db::community::set_community_banlist(cid_hex, banned, version).unwrap_or(false) {
-        announce_banlist(cid_hex);
+        announce_banlist(cid_hex).await;
     }
 }
 
 /// A ban hides what its target already posted (in SQL), and an un-ban shows it again: a painted
 /// timeline is stale only when the set moves, so this, not every control change, re-reads it.
-fn announce_banlist(cid_hex: &str) {
+async fn announce_banlist(cid_hex: &str) {
+    reread_poll_votes(cid_hex).await;
     crate::emit_event("community_banlist_changed", &serde_json::json!({ "community_id": cid_hex }));
+}
+
+/// Bring the polls held in memory in line with who is banned now, as the store reads them.
+async fn reread_poll_votes(cid_hex: &str) {
+    let channels = crate::db::community::community_channel_ids(cid_hex).unwrap_or_default();
+    let polls: Vec<String> = {
+        let state = crate::state::STATE.lock().await;
+        let held = state.chats.iter().filter(|c| channels.contains(&c.id));
+        held.flat_map(|c| c.messages.iter()).filter(|m| m.has_poll()).map(|m| m.id_hex()).collect()
+    };
+    let banned = crate::db::community::banned_npubs(cid_hex);
+    for id in polls {
+        let stored = crate::db::events::get_message_by_id(&id).await.ok().flatten().and_then(|(_, m)| m.poll);
+        let votes = stored.map(|p| p.votes).unwrap_or_default();
+        crate::state::STATE.lock().await.update_message_with(&id, |m, i| m.reread_poll_votes(votes, &banned, i));
+    }
 }
 
 /// Per-community moderation-unit locks. Session-scoped: an account swap drops the
@@ -13314,7 +13336,7 @@ async fn persist_control<T: Transport + ?Sized>(transport: &T, community: &Commu
         if let Some((banned, version)) = &authority.banlist_persist {
             let mut before = crate::db::community::get_community_banlist(&cid_hex).unwrap_or_default();
             if crate::db::community::set_community_banlist(&cid_hex, banned, *version as i64)? {
-                announce_banlist(&cid_hex);
+                announce_banlist(&cid_hex).await;
             }
             let mut after = banned.clone();
             before.sort();

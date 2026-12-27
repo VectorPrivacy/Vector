@@ -542,7 +542,9 @@ settings-update-downloading = Letöltés...
 
 settings-update-checking = Frissítések keresése...
 
-settings-update-ready = Kész a frissítés! Indítsd újra, hogy életbe lépjen.
+settings-update-card-ready = A(z) { $version } készen áll
+settings-update-card-hint = Indítsd újra, hogy életbe lépjen.
+settings-update-card-notes = Újdonságok
 
 settings-update-no-newer = Még nincs újabb verzió. Amint megjelenik a hivatalos, felajánljuk.
 

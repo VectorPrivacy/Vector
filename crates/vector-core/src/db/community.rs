@@ -2091,6 +2091,11 @@ pub fn banned_set(community_id: &str) -> BanSet {
     }
 }
 
+/// [`banned_set`] as npubs, the form stored rows name their authors in.
+pub fn banned_npubs(community_id: &str) -> std::collections::HashSet<String> {
+    banned_set(community_id).iter().filter_map(|b| PublicKey::from_slice(b).ok()?.to_bech32().ok()).collect()
+}
+
 /// Whether `author` is banned in this community. The per-event hot check: a HashSet
 /// lookup once warm, no DB / decrypt / parse.
 pub fn is_author_banned(community_id: &str, author: &PublicKey) -> bool {
