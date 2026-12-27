@@ -53,6 +53,8 @@ struct GradientColor {
   float4 color1;
 };
 GradientColor prepare_fill_color(uint tag, uint color_space, Hsla solid, Hsla color0, Hsla color1);
+float linear_gradient_t(Background background, float2 position, Bounds_ScaledPixels bounds);
+float4 dithered(float4 color, float2 position);
 
 struct QuadVertexOutput {
   uint quad_id [[flat]];
@@ -742,8 +744,8 @@ fragment float4 monochrome_sprite_fragment(
   return color;
 }
 
-// What `Scene::quad_runs` and `glyph_runs` sort out: one colour, or a glyph's coverage, under a
-// square clip. The clip cuts the geometry, so the fragment stage tests nothing and reads no quad.
+// What `Scene::quad_runs`, `glyph_runs` and `picture_runs` sort out: one colour, a gradient, or a
+// tile, under a square clip. The clip cuts the geometry, so the fragment stage reads no instance.
 
 struct PlainQuadOutput {
   float4 position [[position]];
@@ -773,6 +775,71 @@ vertex PlainQuadOutput plain_quad_vertex(uint unit_vertex_id [[vertex_id]],
 
 fragment float4 plain_quad_fragment(PlainQuadOutput input [[stage_in]]) {
   return input.color;
+}
+
+struct PlainGradientOutput {
+  float4 position [[position]];
+  float t;
+  float4 color0 [[flat]];
+  float4 color1 [[flat]];
+};
+
+// A linear gradient mixed in sRGB; its own bounds place its colours whatever the mask leaves of it.
+vertex PlainGradientOutput plain_gradient_vertex(uint unit_vertex_id [[vertex_id]],
+                                                 uint quad_id [[instance_id]],
+                                                 constant float2 *unit_vertices
+                                                 [[buffer(QuadInputIndex_Vertices)]],
+                                                 constant Quad *quads
+                                                 [[buffer(QuadInputIndex_Quads)]],
+                                                 constant Size_DevicePixels *viewport_size
+                                                 [[buffer(QuadInputIndex_ViewportSize)]]) {
+  constant Quad &quad = quads[quad_id];
+  float2 corner = clip_corner(unit_vertices[unit_vertex_id] * float2(quad.bounds.size.width, quad.bounds.size.height) +
+                  float2(quad.bounds.origin.x, quad.bounds.origin.y), quad.content_mask.bounds);
+  return PlainGradientOutput{
+      project_clip(corner, 0, viewport_size, nullptr),
+      linear_gradient_t(quad.background, corner, quad.bounds),
+      hsla_to_rgba(quad.background.colors[0].color),
+      hsla_to_rgba(quad.background.colors[1].color)};
+}
+
+fragment float4 plain_gradient_fragment(PlainGradientOutput input [[stage_in]]) {
+  return dithered(mix(input.color0, input.color1, saturate(input.t)), input.position.xy);
+}
+
+struct PlainPictureOutput {
+  float4 position [[position]];
+  float2 tile_position;
+  // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
+  float shade [[flat]];
+};
+
+// The middle of an opaque picture: `Scene::picture_runs`.
+vertex PlainPictureOutput plain_picture_vertex(
+    uint unit_vertex_id [[vertex_id]], uint sprite_id [[instance_id]],
+    constant float2 *unit_vertices [[buffer(SpriteInputIndex_Vertices)]],
+    constant PolychromeSprite *sprites [[buffer(SpriteInputIndex_Sprites)]],
+    constant Size_DevicePixels *viewport_size
+    [[buffer(SpriteInputIndex_ViewportSize)]],
+    constant Size_DevicePixels *atlas_size
+    [[buffer(SpriteInputIndex_AtlasTextureSize)]]) {
+  float2 unit_vertex = unit_vertices[unit_vertex_id];
+  constant PolychromeSprite &sprite = sprites[sprite_id];
+  float2 size = float2(sprite.bounds.size.width, sprite.bounds.size.height);
+  float2 corner = unit_vertex * size + float2(sprite.bounds.origin.x, sprite.bounds.origin.y);
+  float2 clipped = clip_corner(corner, sprite.content_mask.bounds);
+  return PlainPictureOutput{
+      project_clip(clipped, 0, viewport_size, nullptr),
+      to_tile_position(unit_vertex + (clipped - corner) / size, sprite.tile, atlas_size),
+      sprite.opacity};
+}
+
+fragment float4 plain_picture_fragment(
+    PlainPictureOutput input [[stage_in]],
+    texture2d<float> atlas_texture [[texture(SpriteInputIndex_AtlasTexture)]]) {
+  constexpr sampler atlas_texture_sampler(mag_filter::linear,
+                                          min_filter::linear);
+  return float4(atlas_texture.sample(atlas_texture_sampler, input.tile_position).rgb * input.shade, 1.);
 }
 
 struct PlainGlyphOutput {
@@ -1425,6 +1492,49 @@ float2x2 rotate2d(float angle) {
     return float2x2(c, -s, s, c);
 }
 
+// Where `position` falls between a linear gradient's stops, unclamped. Affine in `position`, so a
+// vertex stage can compute it and leave the rest to interpolation.
+float linear_gradient_t(Background background, float2 position, Bounds_ScaledPixels bounds) {
+  // -90 degrees to match the CSS gradient angle.
+  float gradient_angle = background.gradient_angle_or_pattern_height;
+  float radians = (fmod(gradient_angle, 360.0) - 90.0) * (M_PI_F / 180.0);
+  float2 direction = float2(cos(radians), sin(radians));
+
+  // Expand the short side to be the same as the long side
+  if (bounds.size.width > bounds.size.height) {
+      direction.y *= bounds.size.height / bounds.size.width;
+  } else {
+      direction.x *=  bounds.size.width / bounds.size.height;
+  }
+
+  // Get the t value for the linear gradient with the color stop percentages.
+  float2 half_size = float2(bounds.size.width, bounds.size.height) / 2.;
+  float2 center = float2(bounds.origin.x, bounds.origin.y) + half_size;
+  float2 center_to_point = position - center;
+  float t = dot(center_to_point, direction) / length(direction);
+  // Check the direction to determine whether to use x or y
+  if (abs(direction.x) > abs(direction.y)) {
+      t = (t + half_size.x) / bounds.size.width;
+  } else {
+      t = (t + half_size.y) / bounds.size.height;
+  }
+
+  // Adjust t based on the stop percentages
+  return (t - background.colors[0].percentage)
+    / (background.colors[1].percentage
+    - background.colors[0].percentage);
+}
+
+// Breaks up a gradient's 8-bit steps, more in alpha, whose own are the coarser, and never in an
+// opaque one's: drawn unblended, it would let the desktop through. Two of Jimenez's interleaved
+// gradient noises make it triangular, in -1..1.
+float4 dithered(float4 color, float2 position) {
+  float2 noise = float2(dot(position, float2(0.06711056, 0.00583715)),
+                        dot(position + float2(47., 17.), float2(0.00583715, 0.06711056)));
+  noise = fract(52.9829189 * fract(noise));
+  return color + (noise.x + noise.y - 1.) * float4(2., 2., 2., color.a < 1. ? 3. : 0.) / 255.;
+}
+
 float4 fill_color(Background background,
                       float2 position,
                       Bounds_ScaledPixels bounds,
@@ -1436,35 +1546,7 @@ float4 fill_color(Background background,
       color = solid_color;
       break;
     case 1: {
-      // -90 degrees to match the CSS gradient angle.
-      float gradient_angle = background.gradient_angle_or_pattern_height;
-      float radians = (fmod(gradient_angle, 360.0) - 90.0) * (M_PI_F / 180.0);
-      float2 direction = float2(cos(radians), sin(radians));
-
-      // Expand the short side to be the same as the long side
-      if (bounds.size.width > bounds.size.height) {
-          direction.y *= bounds.size.height / bounds.size.width;
-      } else {
-          direction.x *=  bounds.size.width / bounds.size.height;
-      }
-
-      // Get the t value for the linear gradient with the color stop percentages.
-      float2 half_size = float2(bounds.size.width, bounds.size.height) / 2.;
-      float2 center = float2(bounds.origin.x, bounds.origin.y) + half_size;
-      float2 center_to_point = position - center;
-      float t = dot(center_to_point, direction) / length(direction);
-      // Check the direction to determine whether to use x or y
-      if (abs(direction.x) > abs(direction.y)) {
-          t = (t + half_size.x) / bounds.size.width;
-      } else {
-          t = (t + half_size.y) / bounds.size.height;
-      }
-
-      // Adjust t based on the stop percentages
-      t = (t - background.colors[0].percentage)
-        / (background.colors[1].percentage
-        - background.colors[0].percentage);
-      t = clamp(t, 0.0, 1.0);
+      float t = saturate(linear_gradient_t(background, position, bounds));
 
       switch (background.color_space) {
         case 0:
@@ -1477,18 +1559,7 @@ float4 fill_color(Background background,
         }
       }
 
-      // Dither to reduce banding in gradients (especially dark/alpha).
-      // Triangular-distributed noise breaks up 8-bit quantization steps.
-      // ±2/255 for RGB (enough for dark-on-dark compositing),
-      // ±3/255 for alpha (needs more because alpha × dark color = tiny steps).
-      {
-        float2 seed = position * 0.6180339887; // golden ratio spread
-        float r1 = fract(sin(dot(seed, float2(12.9898, 78.233))) * 43758.5453);
-        float r2 = fract(sin(dot(seed, float2(39.3460, 11.135))) * 24634.6345);
-        float tri = r1 + r2 - 1.0; // triangular PDF, range [-1, +1]
-        color.rgb += tri * 2.0 / 255.0;
-        color.a   += tri * 3.0 / 255.0;
-      }
+      color = dithered(color, position);
 
       break;
     }

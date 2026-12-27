@@ -3,7 +3,6 @@ use anyhow::{Context as _, Result};
 use block2::RcBlock;
 use gpui::{
     AtlasTextureId, Backdrop, Background, Bounds, ContentMask, DevicePixels, PaintSurface, Path, Point,
-    PolychromeSprite,
     PrimitiveBatch, ScaledPixels, Scene, Shading, Size, point, size,
 };
 #[cfg(any(test, feature = "bench-support", feature = "test-support"))]
@@ -254,10 +253,14 @@ pub struct MetalRenderer {
     /// Without blending, so a tile keeps only the topmost of what these cover.
     opaque_quads_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     plain_glyphs_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    gradients_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    opaque_gradients_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
+    /// The opaque runs of [`Scene::picture_runs`].
+    opaque_pictures_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     underlines_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     monochrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     polychrome_sprites_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
-    /// Sprites marked [`PolychromeSprite::hole`].
+    /// Sprites marked [`gpui::PolychromeSprite::hole`].
     polychrome_holes_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     surfaces_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
     yuv_fill_pipeline_state: Retained<ProtocolObject<dyn MTLRenderPipelineState>>,
@@ -505,19 +508,24 @@ impl MetalRenderer {
             "quad_fragment",
             MTLPixelFormat::BGRA8Unorm,
         )?;
-        let plain_quads = |label, blended| {
-            build_pipeline_state_with(
-                &device,
-                &library,
-                label,
-                "plain_quad_vertex",
-                "plain_quad_fragment",
-                MTLPixelFormat::BGRA8Unorm,
-                blended,
-            )
+        let plain = |label, shaders: [&str; 2], blended| {
+            build_pipeline_state_with(&device, &library, label, shaders[0], shaders[1], MTLPixelFormat::BGRA8Unorm, blended)
         };
-        let plain_quads_pipeline_state = plain_quads("plain_quads", true)?;
-        let opaque_quads_pipeline_state = plain_quads("opaque_quads", false)?;
+        let quad_shaders = ["plain_quad_vertex", "plain_quad_fragment"];
+        let plain_quads_pipeline_state = plain("plain_quads", quad_shaders, true)?;
+        let opaque_quads_pipeline_state = plain("opaque_quads", quad_shaders, false)?;
+        let gradient_shaders = ["plain_gradient_vertex", "plain_gradient_fragment"];
+        let gradients_pipeline_state = plain("gradients", gradient_shaders, true)?;
+        let opaque_gradients_pipeline_state = plain("opaque_gradients", gradient_shaders, false)?;
+        let opaque_pictures_pipeline_state =
+            plain("opaque_pictures", ["plain_picture_vertex", "plain_picture_fragment"], false)?;
+        match std::env::var("GPUI_FILL").ok().and_then(|v| v.trim().parse().ok()) {
+            Some(bits) => gpui::set_fill_savings(bits),
+            None => {
+                gpui::soften_shadows();
+                gpui::dim_pictures();
+            }
+        }
         let plain_glyphs_pipeline_state = build_pipeline_state(
             &device,
             &library,
@@ -622,6 +630,9 @@ impl MetalRenderer {
             plain_quads_pipeline_state,
             opaque_quads_pipeline_state,
             plain_glyphs_pipeline_state,
+            gradients_pipeline_state,
+            opaque_gradients_pipeline_state,
+            opaque_pictures_pipeline_state,
             underlines_pipeline_state,
             monochrome_sprites_pipeline_state,
             polychrome_sprites_pipeline_state,
@@ -1392,7 +1403,7 @@ impl MetalRenderer {
                 PrimitiveBatch::PolychromeSprites { texture_id, range } => self
                     .draw_polychrome_sprites(
                         texture_id,
-                        &scene.polychrome_sprites,
+                        scene,
                         range,
                         instance_bindings,
                         viewport_size,
@@ -1865,7 +1876,9 @@ impl MetalRenderer {
             );
             for (shading, run) in scene.quad_runs(quads) {
                 command_encoder.setRenderPipelineState(match shading {
-                    Shading::Full | Shading::Gradient | Shading::OpaqueGradient => &self.quads_pipeline_state,
+                    Shading::Full => &self.quads_pipeline_state,
+                    Shading::Gradient => &self.gradients_pipeline_state,
+                    Shading::OpaqueGradient => &self.opaque_gradients_pipeline_state,
                     Shading::Plain => &self.plain_quads_pipeline_state,
                     Shading::Opaque => &self.opaque_quads_pipeline_state,
                 });
@@ -2085,7 +2098,7 @@ impl MetalRenderer {
     fn draw_polychrome_sprites(
         &self,
         texture_id: AtlasTextureId,
-        all: &[PolychromeSprite],
+        scene: &Scene,
         sprites: Range<usize>,
         instance_bindings: &InstanceBindings,
         viewport_size: Size<DevicePixels>,
@@ -2102,17 +2115,20 @@ impl MetalRenderer {
             DevicePixels(texture.width() as i32),
             DevicePixels(texture.height() as i32),
         );
+        let all = &scene.polychrome_sprites;
         // Runs of holes and of pictures, in draw order: each run under its own pipeline.
         let mut start = sprites.start;
         while start < sprites.end {
             let hole = all[start].hole != 0;
             let end = (start..sprites.end).find(|&i| (all[i].hole != 0) != hole).unwrap_or(sprites.end);
-            command_encoder.setRenderPipelineState(if hole {
-                &self.polychrome_holes_pipeline_state
-            } else {
-                &self.polychrome_sprites_pipeline_state
-            });
-            self.draw_sprite_run(&texture, texture_size, start..end, instance_bindings, viewport_size, command_encoder);
+            for (shading, run) in scene.picture_runs(start..end) {
+                command_encoder.setRenderPipelineState(match shading {
+                    _ if hole => &self.polychrome_holes_pipeline_state,
+                    Shading::Opaque => &self.opaque_pictures_pipeline_state,
+                    _ => &self.polychrome_sprites_pipeline_state,
+                });
+                self.draw_sprite_run(&texture, texture_size, run, instance_bindings, viewport_size, command_encoder);
+            }
             start = end;
         }
     }
