@@ -14557,9 +14557,7 @@ fn composer(
             90.,
             linear_color_stop(c(INPUT_FROM), 0.),
             linear_color_stop(c(crate::theme::INPUT_TO), 1.),
-        ))
-        // A quiet colour can sit close to the ground, so an edge marks the composer off it.
-        .when(crate::theme::quiet_composer(), |d| d.border_t_1().border_color(c(0x5a5a5a)));
+        ));
     if let Some(Mode::Reply { id, name, snippet, tags }) = bar {
         let look = crate::inline::Look::new(INTER, 13., 18., white_a(0.45));
         let mut atoms = crate::preview::reply_atoms(snippet, &look);

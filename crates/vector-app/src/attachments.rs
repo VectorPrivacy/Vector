@@ -666,7 +666,7 @@ fn picture(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment) -> Optio
                 .h(px(h))
                 .cursor_pointer()
                 .on_click(act(ctx, m, Act::RevealMedia(att.id.clone())))
-                .child(img(thumb).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.)))
+                .child(crate::kit::lit(img(thumb).size_full().object_fit(gpui::ObjectFit::Fill).rounded(px(8.))))
                 .child(
                     div()
                         .absolute()
