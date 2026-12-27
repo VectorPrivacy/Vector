@@ -71,7 +71,12 @@ pub async fn set_settings(channel_id: String, settings: ForumSettings) -> Result
 }
 
 pub async fn set_follow(post_id: String, follow: Option<bool>) -> Result<(), String> {
-    db::scoped(async move { vector_core::community::forum::set_post_follow(&post_id, follow) }).await
+    db::scoped(async move {
+        vector_core::community::forum::set_post_follow(&post_id, follow)?;
+        vector_core::emit_event("unread_counts_stale", &serde_json::json!({ "chats": [] }));
+        Ok(())
+    })
+    .await
 }
 
 /// The post read up to its activity at `at_ms`; the channel's badge recounts.

@@ -34,6 +34,8 @@ pub enum Act {
     /// A Category or member section folded or unfolded.
     Fold(String),
     Panel,
+    /// The open channel's thread list.
+    Threads,
     /// The Community's own menu, hung off its header.
     HeadMenu,
     BannerMenu(gpui::Point<gpui::Pixels>),
@@ -296,11 +298,8 @@ fn channel_glyph(ch: &Channel) -> &'static str {
     }
 }
 
-fn channel_unread(store: &Store, ch: &Channel) -> usize {
-    store
-        .chat(&ch.channel_id)
-        .map(|chat| store.unread_count(chat))
-        .unwrap_or(0)
+fn channel_unread(store: &Store, ch: &Channel) -> bool {
+    store.chat(&ch.channel_id).is_some_and(|chat| store.channel_unread(chat))
 }
 
 pub(crate) fn channel_row(
@@ -313,7 +312,7 @@ pub(crate) fn channel_row(
     let id = ch.channel_id.clone();
     let group = SharedString::from(format!("ch-{}", ch.channel_id));
     let muted = store.chat(&ch.channel_id).is_some_and(|chat| chat.muted);
-    let unread = !open && !muted && channel_unread(store, ch) > 0;
+    let unread = !open && !muted && channel_unread(store, ch);
     // A number only for someone calling your name; a room set to Nothing is silent here too.
     let pings = store
         .chat(&ch.channel_id)
@@ -427,6 +426,33 @@ pub(crate) fn channel_row(
         )
         .when(pings > 0, |d| d.child(crate::pings::channel_pill(pings)))
         .when(owner || ch.is_voice(), |d| d.child(actions))
+}
+
+/// The header's way to unread replies in the channel's threads: there only while some wait.
+fn threads_button(on: &OnAct) -> gpui::Stateful<gpui::Div> {
+    const SPAN: f32 = 2.4;
+    // A slow breath: the light swells and settles around a steady dot.
+    let strip = crate::sprite::strip("threads-unread", 2., 24, &crate::sprite::times(SPAN, 20.), SPAN, |t, buf, k| {
+        let breath = 0.5 - 0.5 * (t / SPAN * std::f32::consts::TAU).cos();
+        crate::sprite::glow(buf, 12. * k, 12. * k, 4. * k, (1.6 + 1.4 * breath) * k, ACCENT, 0.2 + 0.45 * breath);
+        crate::sprite::disc(buf, 12. * k, 12. * k, 4. * k, ACCENT, 1.);
+    });
+    div()
+        .id("threads-button")
+        .role(gpui::Role::Button)
+        .tip(t::thread_list())
+        .aria_label(t::thread_list())
+        .size(px(40.))
+        .flex_shrink_0()
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .rounded(px(6.))
+        .hover(|d| d.bg(white_a(0.045)))
+        .on_click(click(on, || Act::Threads))
+        .child(icon("ui/comment.svg", 22., c(ICON_MUTED)))
+        .child(gpui::img(gpui::ImageSource::Render(strip)).id("threads-unread").absolute().left(px(17.)).top(px(-1.)).size(px(24.)))
 }
 
 /// `.chatlist-community-head-alert`: pulses, since noticing a raid late costs the community.
@@ -814,7 +840,7 @@ pub fn sidebar(
 /// Whether a row shows unread (and whether that includes a ping): what its bold name says.
 fn lit(store: &Store, ch: &Channel, open: bool) -> Option<bool> {
     let chat = store.chat(&ch.channel_id)?;
-    if open || chat.muted || store.unread_count(chat) == 0 {
+    if open || chat.muted || !store.channel_unread(chat) {
         return None;
     }
     Some(chat.notify < 2 && crate::pings::count(store, chat) > 0)
@@ -951,6 +977,7 @@ pub fn header(
     panel: bool,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pins: Option<crate::pins::OnAct>,
+    threads: bool,
     on: &OnAct,
 ) -> impl IntoElement {
     div()
@@ -1003,6 +1030,7 @@ pub fn header(
                         .child(crate::kit::one_line(&topic).into_owned())
                 })),
         )
+        .when(threads, |d| d.child(threads_button(on).relative()))
         .child(crate::search::button(click(on, || Act::Search)))
         .children(pins.map(crate::pins::button))
         .child(
@@ -1057,6 +1085,7 @@ pub fn slim_header(
     com: &Community,
     ch: &Channel,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    threads: bool,
     on: &OnAct,
 ) -> impl IntoElement {
     let face = match store.icon(&com.community_id) {
@@ -1077,7 +1106,7 @@ pub fn slim_header(
                 .cursor_pointer()
                 .on_click(click(on, || Act::Panel))
                 .pt(px(if topic.is_some() { 8. } else { 18. }))
-                .max_w(gpui::relative(0.6))
+                .max_w(gpui::relative(if threads { 0.5 } else { 0.6 }))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -1109,6 +1138,7 @@ pub fn slim_header(
                         .child(t)
                 })),
         )
+        .when(threads, |d| d.child(threads_button(on).absolute().right(px(50.)).top(px(10.))))
         .child(
             div()
                 .id("chat-menu")
