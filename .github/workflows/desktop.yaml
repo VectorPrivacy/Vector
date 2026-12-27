@@ -673,14 +673,6 @@ jobs:
           scripts/bundle-appimage.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
           scripts/bundle-linux-pkg.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
 
-      # For systems the AppImage can't run on. Its failure shouldn't hold a release back.
-      - name: Bundle (Flatpak)
-        if: startsWith(matrix.platform, 'ubuntu') && inputs.release_tag
-        continue-on-error: true
-        run: |
-          sudo apt-get install -y flatpak
-          scripts/bundle-flatpak.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
-
       # A release refuses an AppImage that won't open beside a newer system's libraries.
       - name: Open the AppImage (Linux x64)
         if: matrix.platform == 'ubuntu-22.04' && inputs.release_tag
@@ -690,6 +682,25 @@ jobs:
         with:
           name: vector-desktop-${{ matrix.target }}
           path: ${{ runner.temp }}/pkg
+          retention-days: 14
+
+      # For systems the AppImage can't run on. Last, in its own folder and artifact, so that
+      # failing or hanging here costs a release nothing but this file.
+      - name: Bundle (Flatpak)
+        id: flatpak
+        if: startsWith(matrix.platform, 'ubuntu') && inputs.release_tag
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y flatpak
+          scripts/bundle-flatpak.sh target/${{ matrix.out }} "$RUNNER_TEMP/flatpak"
+
+      - if: steps.flatpak.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-desktop-flatpak-${{ matrix.target }}
+          path: ${{ runner.temp }}/flatpak/*.flatpak
           retention-days: 14
 
       # A release's installer stub and app, for publish.yaml to sign and seal together.
