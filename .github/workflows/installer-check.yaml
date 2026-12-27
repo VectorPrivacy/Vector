@@ -1,0 +1,41 @@
+# One-off check of a draft release's Windows installers; lives only on a thread branch.
+name: Installer check
+
+on:
+  push:
+    branches: [claude/project-thread-2hye1s]
+    paths: [.ci/installer.ps1, .github/workflows/installer-check.yaml]
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-2022' }}
+    timeout-minutes: 25
+    # Only a token that can write may read a draft release's files.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      # A PC gets Vulkan with its graphics driver; the runner has none.
+      - name: Vulkan loader
+        shell: pwsh
+        run: |
+          $os = if ('${{ matrix.arch }}' -eq 'arm64') { 'warm' } else { 'windows' }
+          Invoke-WebRequest "https://sdk.lunarg.com/sdk/download/latest/$os/vulkan-runtime-components.zip" -OutFile rt.zip
+          Expand-Archive rt.zip rt
+          Copy-Item (Get-ChildItem rt -Recurse -Filter vulkan-1.dll | ?{ $_.FullName -notmatch 'x86' } | Select -First 1) C:\Windows\System32\
+      - name: Upgrade from Preview 20
+        shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          GH_TOKEN: ${{ github.token }}
+        run: ./.ci/installer.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installer-windows-${{ matrix.arch }}
+          path: out/
+          retention-days: 3
