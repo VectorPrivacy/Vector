@@ -79,7 +79,7 @@ impl ModelViewer {
         let (wake, mut rx) = futures::channel::mpsc::unbounded();
         cx.spawn_in(window, async move |this, cx| {
             while rx.next().await.is_some() {
-                if this.update_in(cx, |v, window, cx| v.arm(window, cx)).is_err() {
+                if crate::kit::update_ended(&this.update_in(cx, |v, window, cx| v.arm(window, cx)), &this) {
                     break;
                 }
             }
