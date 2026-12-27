@@ -286,7 +286,7 @@ fn icon(path: &'static str, size: f32, color: gpui::Hsla) -> gpui::Svg {
         .text_color(color)
 }
 
-fn channel_glyph(ch: &Channel) -> &'static str {
+pub(crate) fn channel_glyph(ch: &Channel) -> &'static str {
     if ch.is_voice() {
         "icons/volume-max.svg"
     } else if ch.is_forum() {
