@@ -182,7 +182,7 @@ pub fn play_now(sound: &Sound) -> Result<(), String> {
     if *sound == Sound::None {
         return Ok(());
     }
-    let output = vector_media::audio_io::output()?;
+    let output = vector_media::audio_io::output()?.buffered(300);
     let rate = output.rate;
     let samples = {
         let mut cache = CACHE.lock().map_err(|_| "cache poisoned")?; // i18n-exempt: logged only
@@ -215,18 +215,23 @@ pub fn play_now(sound: &Sound) -> Result<(), String> {
     let channels = output.channels as usize;
     let total = samples.len();
     let mut at = 0usize;
-    let _stream = output.start(
+    let (done, ended) = std::sync::mpsc::channel();
+    let stream = output.start(
         move |out| {
             for frame in out.chunks_mut(channels) {
                 frame.fill(samples.get(at).copied().unwrap_or(0.0));
                 at += 1;
             }
+            if at >= total {
+                let _ = done.send(());
+            }
         },
         |e| log::warn!("notification stream: {e}"),
     )?;
+    // A stalling device takes longer than the sound lasts, so wait for the last sample to go.
     let secs = (total as f32 / rate as f32).min(MAX_SECS);
-    std::thread::sleep(Duration::from_secs_f32(secs + 0.15));
-    Ok(())
+    let _ = ended.recv_timeout(Duration::from_secs_f32(secs + 3.0));
+    stream.drain()
 }
 
 /// Forget decoded samples, for a sound that changed or went quiet.

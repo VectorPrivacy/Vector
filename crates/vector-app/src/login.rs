@@ -1876,7 +1876,11 @@ impl Render for LoginView {
         let (lock_w, lock_h) = lockup_size(vw);
         // Under 640 the background toggle joins the footer's column, a grid row of its own.
         let stacked = vw <= 640.;
-        let toggle_row = if stacked { 34. } else { 0. };
+        // An on-screen keyboard leaves no room for the footer, nor on a phone held sideways the logo.
+        let keyboard = window.insets().ime.bottom;
+        let foot_shown = keyboard <= px(0.);
+        let head_shown = foot_shown || window.viewport_size().height - keyboard >= px(400.);
+        let toggle_row = if stacked && foot_shown { 34. } else { 0. };
         let aggro = self.wrong.is_some();
         let stage = self.stage(window, cx);
         let account_list = self.account_list(51. + lock_h + 23. + 52., cx);
@@ -1927,19 +1931,18 @@ impl Render for LoginView {
             self.entered = None;
             stage
         };
-        root.child(head(lock_w, lock_h))
+        root.when(head_shown, |d| d.child(head(lock_w, lock_h)))
         .child(
             // .lg-stage: centred in the window.
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().items_center().justify_center().px(px(16.)).py(px(24.)).child(stage),
         )
-        .child(foot(wide, stacked, toggle_row))
-        .child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
+        .when(foot_shown, |d| d.child(foot(wide, stacked, toggle_row)).child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
             this.bg_hidden = !this.bg_hidden;
             // A flip mid-fade turns back from where it stands.
             let left = this.bg_flip.map_or(0., |t| (1. - t.elapsed().as_secs_f32() / BG_FADE).max(0.));
             this.bg_flip = Some(Instant::now() - std::time::Duration::from_secs_f32(left * BG_FADE));
             cx.notify();
-        })))
+        }))))
         .children(account_list)
         // Above the footer's credit and links, clear of the window's own controls; under any sheet.
         .children(self.offer_pill(cx).map(|pill| {

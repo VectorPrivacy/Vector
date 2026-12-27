@@ -7,8 +7,13 @@ pub struct Output {
     pub rate: u32,
     pub channels: u16,
     pub name: String,
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    target_ms: u32,
     route: Route,
 }
+
+/// Short enough for a call.
+const TARGET_MS: u32 = 60;
 
 pub struct Input {
     pub rate: u32,
@@ -43,7 +48,7 @@ pub fn output() -> Result<Output, String> {
     let opened = device.ok_or_else(|| "No audio output device found".to_string()).and_then(|device| {
         let c = device.default_output_config().map_err(|e| format!("Failed to get output config: {e}"))?;
         let name = device.name().unwrap_or_default();
-        Ok(Output { rate: c.sample_rate().0, channels: c.channels(), name, route: Route::Device(device) })
+        Ok(Output { rate: c.sample_rate().0, channels: c.channels(), name, target_ms: TARGET_MS, route: Route::Device(device) })
     });
     #[cfg(target_os = "linux")]
     let opened = opened.or_else(|e| any_output().ok_or(e));
@@ -84,7 +89,7 @@ fn any_output() -> Option<Output> {
     cpal::default_host().output_devices().ok()?.find_map(|device| {
         let c = device.default_output_config().ok()?;
         let name = crate::audio_devices::resolved_output_name();
-        Some(Output { rate: c.sample_rate().0, channels: c.channels(), name, route: Route::Device(device) })
+        Some(Output { rate: c.sample_rate().0, channels: c.channels(), name, target_ms: TARGET_MS, route: Route::Device(device) })
     })
 }
 
@@ -98,6 +103,13 @@ fn any_input() -> Option<Input> {
 }
 
 impl Output {
+    /// Queues more in the sound server, for playback nothing waits on: too little underruns
+    /// where the device is slow to take it, as in a virtual machine.
+    pub fn buffered(mut self, ms: u32) -> Self {
+        self.target_ms = ms;
+        self
+    }
+
     /// Starts playing what `fill` writes, interleaved over `channels`.
     pub fn start(
         self,
@@ -128,7 +140,7 @@ impl Output {
                 Ok(Stream::Device(stream, lost))
             }
             #[cfg(target_os = "linux")]
-            Route::Server(server) => server.play(self.rate, self.channels, fill, error).map(|(s, w)| Stream::Playback(s, w)),
+            Route::Server(server) => server.play(self.rate, self.channels, self.target_ms, fill, error).map(|(s, w)| Stream::Playback(s, w)),
         }
     }
 }
@@ -177,6 +189,20 @@ impl Stream {
             Stream::Playback(s, _) => futures::executor::block_on(s.cork()).map_err(|e| e.to_string()),
             #[cfg(target_os = "linux")]
             Stream::Record(s, _) => futures::executor::block_on(s.cork()).map_err(|e| e.to_string()),
+        }
+    }
+
+    /// Returns once everything already written has been heard.
+    pub fn drain(&self) -> Result<(), String> {
+        match self {
+            Stream::Device(..) => {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                Ok(())
+            }
+            #[cfg(target_os = "linux")]
+            Stream::Playback(s, _) => futures::executor::block_on(s.drain()).map_err(|e| e.to_string()),
+            #[cfg(target_os = "linux")]
+            Stream::Record(..) => Ok(()),
         }
     }
 
@@ -270,7 +296,7 @@ mod pulse {
         let (client, rate) = connect()?;
         // The watchdog compares this to follow device changes; the server moves the stream itself.
         let name = crate::audio_devices::resolved_output_name();
-        Ok(Output { rate, channels: 2, name, route: Route::Server(Server { client }) })
+        Ok(Output { rate, channels: 2, name, target_ms: super::TARGET_MS, route: Route::Server(Server { client }) })
     }
 
     pub fn input() -> Result<Input, String> {
@@ -294,6 +320,7 @@ mod pulse {
             self,
             rate: u32,
             channels: u16,
+            target_ms: u32,
             mut fill: impl FnMut(&mut [f32]) + Send + 'static,
             error: impl FnMut(String) + Send + 'static,
         ) -> Result<(pulseaudio::PlaybackStream, Watch), String> {
@@ -306,7 +333,7 @@ mod pulse {
                 // Naming no sink lets the stream follow the default one as it changes.
                 // The server's default target is seconds long.
                 buffer_attr: protocol::stream::BufferAttr {
-                    target_length: span(rate, channels, 60),
+                    target_length: span(rate, channels, target_ms),
                     minimum_request_length: span(rate, channels, 10),
                     ..Default::default()
                 },
