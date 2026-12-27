@@ -1054,7 +1054,7 @@ fn picture(pic: &Picture, tile: gpui::Div) -> gpui::Div {
             .relative()
             .child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Fill))
             .when(*veiled, |d| {
-                d.child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7))))
+                d.child(crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7)))))
             }),
         Picture::Hidden => tile.flex().items_center().justify_center().child(svg().path("icons/image.svg").size(px(20.)).text_color(white_a(0.3))),
     }
