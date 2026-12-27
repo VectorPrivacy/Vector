@@ -950,7 +950,7 @@ impl VectorApp {
         let Some(p) = self.forum.feeds.get(&ch.channel_id).and_then(|f| f.posts.iter().find(|p| p.id == id)).cloned() else { return };
         let manager = ch.manage_threads;
         let moderator = manager || self.store.borrow().community_of(&ch.channel_id).is_some_and(|c| c.is_owner);
-        let mut rows = vec![(kit::MenuItem::new(t::forum_open(), "chat-bubble"), MenuAct::Forum(Pick::Open(id.clone())))];
+        let mut rows = vec![(kit::MenuItem::thread(t::forum_open()), MenuAct::Forum(Pick::Open(id.clone())))];
         let following = p.follow.unwrap_or(if ch.threads_apart() { p.joined } else { p.mine });
         rows.push(if following {
             (kit::MenuItem::new(t::forum_unfollow(), "bell"), MenuAct::Forum(Pick::Follow(id.clone(), Some(false))))

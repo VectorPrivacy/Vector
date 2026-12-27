@@ -12737,7 +12737,7 @@ impl VectorApp {
         }
         let forum = self.store.borrow().community_of(&chat).and_then(|c| c.channel(&chat)).is_some_and(|ch| ch.is_forum());
         if self.threads_apart(&chat) {
-            items.push(kit::MenuItem::new(t::thread_list(), "chat-bubble"));
+            items.push(kit::MenuItem::thread(t::thread_list()));
             acts.push(MenuAct::Threads);
         }
         if forum {
