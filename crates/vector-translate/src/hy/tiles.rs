@@ -122,10 +122,9 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
     has_room(path, old.len())?;
     claim.replace(path, move |part| {
         let from = read(&old).map_err(io::Error::other)?.1;
-        let mut file = File::create(part)?;
-        turn(&old, to, &mut |chunk| file.write_all(chunk))?;
-        // A file torn by a power cut would have the right length and wrong weights.
-        file.sync_all()?;
+        let mut file = Steady::create(part)?;
+        turn(&old, to, &mut |chunk| file.write(chunk))?;
+        file.finish()?;
         let new = map(part)?;
         let mut at = 0;
         turn(&new, from, &mut |chunk| {
@@ -210,13 +209,13 @@ pub fn keep_packed(model: &Path, lens: &[usize], mut weight: impl FnMut(usize, &
     has_room(model, total)?;
     let header = header(model, total).ok_or(io::ErrorKind::NotFound)?;
     claim.replace(&path(model), |part| {
-        let mut file = File::create(part)?;
-        file.write_all(&header)?;
+        let mut file = Steady::create(part)?;
+        file.write(&header)?;
         for (i, len) in lens.iter().enumerate() {
-            weight(i, &mut |bytes| file.write_all(bytes))?;
-            file.write_all(&[0; ALIGN][..len.next_multiple_of(ALIGN) - len])?;
+            weight(i, &mut |bytes| file.write(bytes))?;
+            file.write(&[0; ALIGN][..len.next_multiple_of(ALIGN) - len])?;
         }
-        file.sync_all()
+        file.finish()
     })
 }
 
@@ -246,6 +245,38 @@ impl Claim {
             let _ = std::fs::remove_file(&part);
         }
         written
+    }
+}
+
+/// A file that reaches the disk as it is written. A process killed with a gigabyte still to flush
+/// takes a phone's storage tens of seconds to end, and keeps its [`Claim`] until then.
+struct Steady {
+    file: File,
+    waiting: usize,
+}
+
+impl Steady {
+    const FLUSH: usize = 32 << 20;
+
+    fn create(path: &Path) -> io::Result<Steady> {
+        Ok(Steady { file: File::create(path)?, waiting: 0 })
+    }
+
+    fn write(&mut self, bytes: &[u8]) -> io::Result<()> {
+        for bytes in bytes.chunks(Self::FLUSH) {
+            self.file.write_all(bytes)?;
+            self.waiting += bytes.len();
+            if self.waiting >= Self::FLUSH {
+                self.file.sync_data()?;
+                self.waiting = 0;
+            }
+        }
+        Ok(())
+    }
+
+    /// A file torn by a power cut would have the right length and wrong weights.
+    fn finish(self) -> io::Result<()> {
+        self.file.sync_all()
     }
 }
 
