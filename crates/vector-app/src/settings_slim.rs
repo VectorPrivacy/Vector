@@ -49,7 +49,7 @@ fn heading(cat: &'static str, a: &Anchor, on: &OnAct) -> AnyElement {
 }
 
 fn danger_head(s: &Settings) -> AnyElement {
-    let gif = if matches!(s.theme.as_str(), "vector" | "cyberpunk") {
+    let gif = if matches!(s.look.theme.as_str(), "vector" | "cyberpunk") {
         "icons/aggro-glitch.gif"
     } else {
         "icons/aggro-glitch-red.gif"

@@ -651,6 +651,13 @@ impl ClipEditor {
 
 impl Render for ClipEditor {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Pictures and video keep their own dark surround on every ground.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl ClipEditor {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         if !std::mem::replace(&mut self.focused, true) {
             window.focus(&self.focus, cx);
         }

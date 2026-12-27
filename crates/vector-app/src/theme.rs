@@ -65,12 +65,16 @@ pub const TOGGLE_TO: u32 = TOKEN + 10;
 /// `.file-preview-btn-send`'s gradient.
 pub const SEND_FROM: u32 = TOKEN + 11;
 pub const SEND_TO: u32 = TOKEN + 12;
-const TOKENS: usize = 13;
+/// The end of the composer's gradient.
+pub const INPUT_TO: u32 = TOKEN + 13;
+/// The border of a focused field.
+pub const FOCUS: u32 = TOKEN + 14;
+const TOKENS: usize = 15;
 
 /// Vector's own values, also what a theme leaves out falls back to.
 const VECTOR: [u32; TOKENS] = [
     0x33db98, 0x59fcb3, 0xff2ea9, 0x052b1e, 0x6dd89d, 0x59fcb3, 0x2b976c, 0x33db98, 0x00ff9d, 0x33db98, 0x00ff9d,
-    0x33db98, 0x00ff9d,
+    0x33db98, 0x00ff9d, 0x2b976c, 0x59fcb3,
 ];
 
 static PALETTE: [std::sync::atomic::AtomicU32; TOKENS] = {
@@ -84,6 +88,31 @@ static PALETTE: [std::sync::atomic::AtomicU32; TOKENS] = {
 };
 static CHOSEN: std::sync::Mutex<&'static str> = std::sync::Mutex::new("vector");
 static GENERATION: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// Whether the app wears a light ground.
+pub fn on_paper() -> bool {
+    gpui::shade_ground().is_some_and(|g| (g >> 16) & 0xff > 0x80)
+}
+
+/// The composer colours Vector's theme offers, the first its own green.
+pub const COMPOSERS: [(&str, u32); 6] =
+    [("green", 0x59fcb3), ("white", 0xd9d9d9), ("grey", 0x464646), ("slate", 0x333333), ("charcoal", 0x171717), ("black", 0x030303)];
+static COMPOSER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Whether the composer wears a colour of the user's rather than its theme's.
+pub fn quiet_composer() -> bool {
+    theme() == "vector" && COMPOSER.load(std::sync::atomic::Ordering::Relaxed) != 0
+}
+
+fn shade_of(v: u32, k: f32) -> u32 {
+    let ch = |s: u32| (((v >> s) & 0xff) as f32 * k).round() as u32;
+    ch(16) << 16 | ch(8) << 8 | ch(0)
+}
+
+/// A focused field's border stays visible however dark the colour chosen.
+fn focus_of(v: u32) -> u32 {
+    if (v >> 16) & 0xff < 0x6a { 0x6a6a6a } else { v }
+}
 
 /// Bumped by every change of theme: what was drawn in the old one's colours is stale.
 pub fn generation() -> u32 {
@@ -139,13 +168,31 @@ const SHEETS: [(&str, &str); 7] = [
 
 /// Wear theme `name` (a Tauri theme id; unknown ones wear Vector). Returns whether it changed.
 pub fn set_theme(name: &str) -> bool {
+    let composer = COMPOSERS[COMPOSER.load(std::sync::atomic::Ordering::Relaxed)].0;
+    set_look(name, composer, gpui::shade_ground())
+}
+
+/// Wear theme `name` over `ground` (see `gpui::set_shade`), and on Vector's theme the composer
+/// colour `composer`. Returns whether anything changed: windows redraw whole if so.
+pub fn set_look(name: &str, composer: &str, ground: Option<u32>) -> bool {
     let (id, css) = SHEETS.iter().find(|(id, _)| *id == name).copied().unwrap_or(SHEETS[0]);
+    let picked = COMPOSERS.iter().position(|(c, _)| *c == composer).unwrap_or(0);
+    let ground = ground.filter(|_| id == "vector");
     let mut chosen = CHOSEN.lock().unwrap_or_else(|e| e.into_inner());
-    if *chosen == id {
+    if *chosen == id && COMPOSER.load(std::sync::atomic::Ordering::Relaxed) == picked && gpui::shade_ground() == ground {
         return false;
     }
     *chosen = id;
-    for (slot, v) in PALETTE.iter().zip(palette(css)) {
+    COMPOSER.store(picked, std::sync::atomic::Ordering::Relaxed);
+    gpui::set_shade(ground);
+    let mut values = palette(css);
+    if id == "vector" && picked != 0 {
+        let colour = COMPOSERS[picked].1;
+        for (token, v) in [(INPUT_FROM, colour), (INPUT_TO, shade_of(colour, 0.72)), (FOCUS, focus_of(colour))] {
+            values[(token - TOKEN) as usize] = v;
+        }
+    }
+    for (slot, v) in PALETTE.iter().zip(values) {
         slot.store(v, std::sync::atomic::Ordering::Relaxed);
     }
     let vars = vars(css);
@@ -249,6 +296,7 @@ fn palette(css: &str) -> [u32; TOKENS] {
     };
     set(&mut out, PRIMARY, primary);
     set(&mut out, ACCENT, var("accent-color"));
+    set(&mut out, FOCUS, var("accent-color"));
     // styles.css's default, which only Vector's sheet overrides.
     out[(DANGER - TOKEN) as usize] = var("danger-color").unwrap_or(0xfc595c);
     set(&mut out, BADGE_INK, var("badge-ink"));
@@ -264,6 +312,7 @@ fn palette(css: &str) -> [u32; TOKENS] {
             set(&mut out, to, Some(b));
         }
     }
+    out[(INPUT_TO - TOKEN) as usize] = out[(ACCENT_DEEP - TOKEN) as usize];
     out
 }
 

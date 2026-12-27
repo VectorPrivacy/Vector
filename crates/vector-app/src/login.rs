@@ -1460,7 +1460,7 @@ impl LoginView {
                     .w(px(306.))
                     .h(px(40.))
                     .border_2()
-                    .border_color(c(PRIMARY))
+                    .border_color(c(crate::theme::FOCUS))
                     .rounded(px(7.))
                     .bg(c(APP_BG))
                     .child(
@@ -1827,7 +1827,7 @@ impl LoginView {
                         div()
                             .size(px(40.))
                             .border_2()
-                            .border_color(c(if active { PRIMARY } else { 0x5b6060 }))
+                            .border_color(c(if active { crate::theme::FOCUS } else { 0x5b6060 }))
                             .rounded(px(7.))
                             .bg(c(APP_BG))
                             .flex()
@@ -1835,7 +1835,7 @@ impl LoginView {
                             .justify_center()
                             .text_size(px(20.))
                             .when(filled, |d| d.child("\u{2022}"))
-                            .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(PRIMARY)))),
+                            .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(crate::theme::FOCUS)))),
                     );
                 }
                 block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
