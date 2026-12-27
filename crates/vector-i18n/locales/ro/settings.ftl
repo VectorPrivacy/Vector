@@ -542,7 +542,9 @@ settings-update-downloading = Se descarcă...
 
 settings-update-checking = Se caută actualizări...
 
-settings-update-ready = Actualizare gata! Repornește pentru a o aplica.
+settings-update-card-ready = { $version } este gata
+settings-update-card-hint = Repornește pentru a o aplica.
+settings-update-card-notes = Noutăți
 
 settings-update-no-newer = Încă nicio versiune mai nouă. Ți se va oferi versiunea oficială imediat ce apare.
 

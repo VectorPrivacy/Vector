@@ -49,6 +49,8 @@ embed-content-warning-reason = Content warning: { $reason }
 # Reveals a post behind a content warning.
 embed-show = Show
 embed-video-failed = Couldn't download the video. Tap to try again.
+# The privacy proxy only fetches from the usual web ports. $port is the link's port number.
+embed-video-proxy-port = The media proxy can't fetch from port { $port }.
 # Followed by what the comment answers, like "a post", which opens it.
 embed-replying-to = Replying to
 embed-reply-post = a post
