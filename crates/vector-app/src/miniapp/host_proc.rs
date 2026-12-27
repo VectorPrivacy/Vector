@@ -55,6 +55,38 @@ fn post(msg: &ToHost, body: &[u8], opening: Option<(&str, Option<u64>)>) -> Resu
     wire::write(&mut h.stdin, msg, body).map_err(|e| format!("Mini App host unreachable: {e}")) // i18n-exempt: developer error
 }
 
+/// Points the host at the AppImage's own WebKitGTK on a system that can't load it from its own
+/// libraries. The system's comes first: it matches its drivers and gets security updates.
+fn bundled_webkit(cmd: &mut Command, exe: &std::path::Path, helper: &std::path::Path) {
+    let Some(root) = exe.parent().and_then(|bin| bin.parent()).map(|usr| usr.join("vector-webkit")) else { return };
+    let lib = root.join("lib");
+    if !lib.is_dir() {
+        return;
+    }
+    static SYSTEM: OnceLock<bool> = OnceLock::new();
+    let system = *SYSTEM.get_or_init(|| {
+        // LD_BIND_NOW: a system WebKitGTK too old for the host fails here, not mid-game.
+        Command::new(helper).arg("--probe").env("LD_BIND_NOW", "1").stderr(Stdio::null()).status().is_ok_and(|s| s.success()) // i18n-exempt: arguments
+    });
+    if system {
+        return;
+    }
+    let mut search = lib.clone().into_os_string();
+    if let Some(old) = std::env::var_os("LD_LIBRARY_PATH").filter(|v| !v.is_empty()) {
+        search.push(":");
+        search.push(old);
+    }
+    // The working directory is what the bundled library's helper paths are relative to.
+    cmd.current_dir(&root)
+        .env("LD_LIBRARY_PATH", search) // i18n-exempt: environment name
+        .env("GDK_BACKEND", "x11") // i18n-exempt: environment value
+        .env("GIO_MODULE_DIR", lib.join("gio-modules")) // i18n-exempt: environment name
+        .env("GSETTINGS_SCHEMA_DIR", root.join("share/glib-2.0/schemas")) // i18n-exempt: environment name
+        .env("GTK_PATH", lib.join("gtk-3.0")) // i18n-exempt: environment name
+        .env("GTK_IM_MODULE_FILE", lib.join("gtk-3.0/3.0.0/immodules.cache")) // i18n-exempt: environment name
+        .env("GDK_PIXBUF_MODULE_FILE", lib.join("gdk-pixbuf-2.0/2.10.0/loaders.cache")); // i18n-exempt: environment name
+}
+
 fn launch(programs: bool) -> Result<Host, String> {
     static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -67,6 +99,7 @@ fn launch(programs: bool) -> Result<Host, String> {
             cmd.env_remove("GDK_SCALE").env_remove("GDK_DPI_SCALE");
         }
     }
+    bundled_webkit(&mut cmd, &exe, &helper);
     let mut child = cmd
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
