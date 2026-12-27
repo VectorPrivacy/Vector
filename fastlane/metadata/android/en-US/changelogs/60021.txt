@@ -1,0 +1,9 @@
+Vector 0.6 Beta, Preview 21.
+- Linux: the AppImage opens on newer distros again
+- Updates show in one card, from download to restart
+- Times show in the composer as they will be sent
+- Community messages cut off by quitting can be retried
+- Android: each field opens the right keyboard
+- Mac: tone marks sit above capital letters
+- Poll counts leave out banned people
+- Clearer error for a video that can't be fetched
