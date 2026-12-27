@@ -47,6 +47,8 @@ pub(crate) struct State {
     lit_row: String,
     /// The page being opened and the second it was last read through, until its rows are up.
     pub resume: Option<(String, u64)>,
+    /// A look at the open page is already on its way.
+    watching: bool,
     /// Where the rows just built should be scrolled to.
     pub land: Option<crate::forum::Resume>,
     /// The chat's list, ids and rows a post's page took over from: back returns to its place.
@@ -72,6 +74,7 @@ impl Default for State {
             lit_row: String::new(),
             sent: None,
             resume: None,
+            watching: false,
             land: None,
             behind: None,
         }
@@ -153,7 +156,6 @@ impl Overlay {
         self.read_sent = None;
         let me = cx.entity().downgrade();
         app.update(cx, |a, cx| {
-            a.overlay_read_post(&chat, &id, cx);
             a.overlay_load_thread(
                 chat.clone(),
                 id.clone(),
@@ -179,6 +181,7 @@ impl Overlay {
     pub(super) fn posts_back(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.posts.poll.take().is_some() || std::mem::take(&mut self.posts.sort_open) {
         } else if self.posts.post.is_some() {
+            self.commit_seen(cx);
             self.clear_compose(window, cx);
             self.posts.post = None;
             self.restage(cx);
@@ -200,6 +203,40 @@ impl Overlay {
         }
         cx.notify();
         true
+    }
+
+    /// Looks at what the open page shows once it has rested a moment.
+    pub(super) fn watch_seen(&mut self, cx: &mut Context<Self>) {
+        if self.posts.watching || self.posts.post.is_none() {
+            return;
+        }
+        self.posts.watching = true;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(400)).await;
+            this.update(cx, |this, cx| {
+                this.posts.watching = false;
+                if this.open
+                    && let Some(rows) = this.chat_list.visible_range()
+                {
+                    this.note_seen(rows, cx);
+                    this.commit_seen(cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Rows of the open page that have been on screen.
+    pub(super) fn note_seen(&mut self, rows: std::ops::Range<usize>, cx: &mut Context<Self>) {
+        let (Some(post), Some(app)) = (self.posts.post.as_ref(), super::app().and_then(|a| a.upgrade())) else { return };
+        let Some(ids) = self.chat_ids.get(rows.start..rows.end.min(self.chat_ids.len())) else { return };
+        app.update(cx, |a, _| a.overlay_saw(post, ids));
+    }
+
+    fn commit_seen(&mut self, cx: &mut Context<Self>) {
+        let (Some(chat), Some(post), Some(app)) = (self.chat.clone(), self.posts.post.clone(), super::app().and_then(|a| a.upgrade())) else { return };
+        app.update(cx, |a, cx| a.commit_page(&chat, &post, cx));
     }
 
     pub(super) fn posts_layered(&self) -> bool {
