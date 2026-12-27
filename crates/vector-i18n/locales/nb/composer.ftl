@@ -27,6 +27,7 @@ composer-voice-failed = Kunne ikke sende talemeldingen
 composer-slide-cancel = Dra for å avbryte
 composer-hold-record = Hold inne for å ta opp
 composer-dictate = Gjør om til tekst
+composer-fmt-style = Stil
 composer-fmt-bold = Fet
 composer-fmt-italic = Kursiv
 composer-fmt-underline = Understreking

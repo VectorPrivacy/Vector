@@ -52,6 +52,7 @@ composer-hold-record = Lindistamiseks hoia all
 
 composer-dictate = Tee tekstiks
 
+composer-fmt-style = Stiil
 composer-fmt-bold = Paks
 
 composer-fmt-italic = Kursiiv

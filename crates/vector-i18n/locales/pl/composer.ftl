@@ -42,3 +42,5 @@ mention-text = Tekst
 composer-color-needs-two = wymaga dwóch kolorów, np. /gradient pink #60a5fa text
 composer-color-needs-one = wymaga koloru, np. /{ $word } pink text
 composer-color-needs-text = wymaga tekstu dla efektu { $word }
+
+composer-fmt-style = Styl

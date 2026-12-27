@@ -52,6 +52,7 @@ composer-hold-record = Səs yazmaq üçün basıb saxlayın
 
 composer-dictate = Mətnə çevir
 
+composer-fmt-style = Üslub
 composer-fmt-bold = Qalın
 
 composer-fmt-italic = Kursiv

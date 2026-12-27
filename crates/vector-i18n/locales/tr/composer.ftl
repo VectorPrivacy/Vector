@@ -26,6 +26,7 @@ composer-voice-failed = Sesli mesaj gönderilemedi
 composer-slide-cancel = İptal için kaydır
 composer-hold-record = Kaydetmek için basılı tut
 composer-dictate = Metne dönüştür
+composer-fmt-style = Stil
 composer-fmt-bold = Kalın
 composer-fmt-italic = İtalik
 composer-fmt-underline = Altı çizili

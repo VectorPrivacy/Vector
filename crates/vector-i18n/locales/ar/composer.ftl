@@ -25,6 +25,7 @@ composer-voice-failed = فشلت الرسالة الصوتية
 composer-slide-cancel = اسحب للإلغاء
 composer-hold-record = اضغط مطولًا للتسجيل
 composer-dictate = تحويل إلى نص
+composer-fmt-style = النمط
 composer-fmt-bold = غامق
 composer-fmt-italic = مائل
 composer-fmt-underline = تحته خط

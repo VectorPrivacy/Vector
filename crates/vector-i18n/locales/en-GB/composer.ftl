@@ -44,6 +44,8 @@ composer-dictate = Turn into text
 
 ## The bar that floats over selected text
 
+# Opens the text style editor out of the Cut / Copy / Paste bar on a phone. Keep it to one short word.
+composer-fmt-style = Style
 composer-fmt-bold = Bold
 composer-fmt-italic = Italic
 composer-fmt-underline = Underline

@@ -28,6 +28,7 @@ composer-voice-failed = Không gửi được tin nhắn thoại
 composer-slide-cancel = Trượt để hủy
 composer-hold-record = Giữ để ghi âm
 composer-dictate = Chuyển thành văn bản
+composer-fmt-style = Kiểu
 composer-fmt-bold = Đậm
 composer-fmt-italic = Nghiêng
 composer-fmt-underline = Gạch chân

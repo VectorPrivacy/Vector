@@ -40,3 +40,5 @@ mention-text = Текстов
 composer-color-needs-two = иска два цвята ({ $word }), например /gradient pink #60a5fa text
 composer-color-needs-one = иска цвят ({ $word }), например /{ $word } pink text
 composer-color-needs-text = иска текст за „{ $word }“
+
+composer-fmt-style = Стил

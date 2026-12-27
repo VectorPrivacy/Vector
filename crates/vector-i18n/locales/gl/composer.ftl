@@ -52,6 +52,7 @@ composer-hold-record = Mantén premido para gravar
 
 composer-dictate = Pasar a texto
 
+composer-fmt-style = Estilo
 composer-fmt-bold = Negra
 
 composer-fmt-italic = Cursiva

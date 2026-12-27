@@ -17,6 +17,8 @@ use gpui::Hsla;
 
 use crate::theme::*;
 
+use crate::hidetags::Hidden;
+
 #[path = "fmtbar.rs"]
 mod fmtbar;
 
@@ -165,6 +167,7 @@ pub struct TextInput {
     /// The bar over a selection, for the inputs that opt in.
     fmt: Option<fmtbar::Bar>,
     colors_unlocked: bool,
+    hidden: std::cell::RefCell<(SharedString, std::rc::Rc<Hidden>)>,
 }
 
 /// The misspelled words, for the content they were found in.
@@ -327,6 +330,38 @@ struct Sub {
 fn common_prefix(a: &str, b: &str) -> usize {
     let n = a.bytes().zip(b.bytes()).take_while(|(x, y)| x == y).count();
     (0..=n).rev().find(|&i| a.is_char_boundary(i) && b.is_char_boundary(i)).unwrap_or(0)
+}
+
+/// Where the word ending `s` starts, past any spaces after it.
+fn word_start_in(s: &str) -> usize {
+    let mut it = s.char_indices().rev().skip_while(|(_, c)| c.is_whitespace()).peekable();
+    let Some(&(mut at, first)) = it.peek() else { return 0 };
+    let word = crate::select::word_class(first);
+    for (i, c) in it {
+        if c.is_whitespace() || crate::select::word_class(c) != word {
+            break;
+        }
+        at = i;
+    }
+    at
+}
+
+/// Where the word starting `s` ends, past any spaces before it.
+fn word_end_in(s: &str) -> usize {
+    let mut it = s.char_indices().skip_while(|(_, c)| c.is_whitespace()).peekable();
+    let Some(&(_, first)) = it.peek() else { return s.len() };
+    let word = crate::select::word_class(first);
+    it.find(|&(_, c)| c.is_whitespace() || crate::select::word_class(c) != word).map_or(s.len(), |(i, _)| i)
+}
+
+/// The run under `offset`: one line's word characters, punctuation or spaces.
+fn word_around_in(s: &str, offset: usize) -> Range<usize> {
+    let class = crate::select::word_class;
+    let here = s[offset..].chars().next().filter(|&c| c != '\n').or_else(|| s[..offset].chars().next_back()).map(class);
+    let Some(want) = here else { return offset..offset };
+    let start = s[..offset].char_indices().rev().take_while(|&(_, c)| c != '\n' && class(c) == want).last().map_or(offset, |(i, _)| i);
+    let end = s[offset..].char_indices().find(|&(_, c)| c == '\n' || class(c) != want).map_or(s.len(), |(i, _)| offset + i);
+    start..end
 }
 
 /// Where `text` reads literally.
@@ -1119,8 +1154,9 @@ impl TextInput {
         }
         if self.selected_range.is_empty() {
             self.deleting = true;
-            let prev = self.previous_boundary(self.cursor_offset());
-            if self.cursor_offset() == prev {
+            let from = self.beside_hidden(self.cursor_offset(), false);
+            let prev = self.previous_boundary(from);
+            if from == prev {
                 window.play_system_bell();
                 return;
             }
@@ -1135,8 +1171,9 @@ impl TextInput {
         }
         if self.selected_range.is_empty() {
             self.deleting = true;
-            let next = self.next_boundary(self.cursor_offset());
-            if self.cursor_offset() == next {
+            let from = self.beside_hidden(self.cursor_offset(), true);
+            let next = self.next_boundary(from);
+            if from == next {
                 window.play_system_bell();
                 return;
             }
@@ -1193,6 +1230,31 @@ impl TextInput {
     }
 
     #[cfg(test)]
+    pub(crate) fn fmt_stands_for_test(&self) -> Option<Bounds<Pixels>> {
+        self.fmt.as_ref()?.stands
+    }
+
+    /// The colours the text is drawn in, and how far each goes.
+    #[cfg(test)]
+    pub(crate) fn drawn_for_test(&self) -> Vec<(usize, Hsla)> {
+        let len = self.to_display(self.content.len());
+        let run = TextRun { len, font: gpui::font(crate::theme::INTER), color: gpui::white(), background_color: None, underline: None, strikethrough: None };
+        let mut out: Vec<(usize, Hsla)> = Vec::new();
+        for r in self.decorate(vec![run], &[]) {
+            match out.last_mut().filter(|l| l.1 == r.color) {
+                Some(l) => l.0 += r.len,
+                None => out.push((r.len, r.color)),
+            }
+        }
+        out
+    }
+
+    #[cfg(test)]
+    pub(crate) fn words_for_test(&self) -> String {
+        self.content[self.picked_words()].to_string()
+    }
+
+    #[cfg(test)]
     pub(crate) fn selection_for_test(&self) -> String {
         self.content[self.selected_range.clone()].to_string()
     }
@@ -1217,11 +1279,15 @@ impl TextInput {
     /// Whether a press at `at`, outside the field, is still the field's own: on its menu, which
     /// covers the window, or on the bar over its selection.
     pub(crate) fn keeps_keyboard(&self, at: Point<Pixels>) -> bool {
-        self.menu.is_some() || !self.selected_range.is_empty() && crate::touchsel::covers("field-sel", at)
+        self.menu.is_some() || !self.selected_range.is_empty() && (crate::touchsel::covers("field-sel", at) || self.fmt_covers(at))
     }
 
-    /// Folds a selection to a caret at its end. False without one.
-    pub(crate) fn collapse_selection(&mut self, window: &Window, cx: &mut Context<Self>) -> bool {
+    /// A step back: the style editor into its bar, else a selection to a caret at its end. False
+    /// without either.
+    pub(crate) fn collapse_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.fmt_fold(window, cx) {
+            return true;
+        }
         if self.selected_range.is_empty() {
             return false;
         }
@@ -1229,27 +1295,37 @@ impl TextInput {
         true
     }
 
-    /// The handles and the bar over a selection made by finger.
-    fn touch_selection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        use crate::touchsel::{Act, Drag, Grip};
+    /// What the bar over a finger's selection offers, and the way into the style editor.
+    fn touch_actions(&self, cx: &mut Context<Self>) -> crate::touchsel::Actions {
+        use crate::touchsel::Act;
         let entity = cx.entity();
         let act = |label: SharedString, run: fn(&mut Self, &mut Window, &mut Context<Self>)| {
             let entity = entity.clone();
             let act: Act = std::rc::Rc::new(move |window, cx| entity.update(cx, |this, cx| run(this, window, cx)));
             (label, act)
         };
-        let mut actions = Vec::new();
+        let mut plain = Vec::new();
         if !self.look.masked {
-            actions.push(act(crate::t::composer_cut(), |this, w, cx| this.cut(&Cut, w, cx)));
-            actions.push(act(crate::t::composer_copy(), |this, w, cx| {
+            plain.push(act(crate::t::composer_cut(), |this, w, cx| this.cut(&Cut, w, cx)));
+            plain.push(act(crate::t::composer_copy(), |this, w, cx| {
                 this.copy(&Copy, w, cx);
                 this.move_to(this.selected_range.end, w, cx);
             }));
         }
-        actions.push(act(crate::t::composer_paste(), |this, w, cx| this.paste(&Paste, w, cx)));
+        plain.push(act(crate::t::composer_paste(), |this, w, cx| this.paste(&Paste, w, cx)));
         if self.selected_range != (0..self.content.len()) {
-            actions.push(act(crate::t::composer_select_all(), |this, w, cx| this.select_all(&SelectAll, w, cx)));
+            plain.push(act(crate::t::composer_select_all(), |this, w, cx| this.select_all(&SelectAll, w, cx)));
         }
+        let style = self.fmt_offered().then(|| act(crate::t::composer_fmt_style(), |this, _, cx| this.fmt_unfold(cx)));
+        crate::touchsel::Actions { plain, style }
+    }
+
+    /// The handles and the bar over a selection made by finger.
+    fn touch_selection(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        use crate::touchsel::{Drag, Grip};
+        let entity = cx.entity();
+        let actions = self.touch_actions(cx);
+        let unfolded = self.fmt_unfolded();
         let drag: Drag = {
             let entity = entity.clone();
             std::rc::Rc::new(move |grip, phase, at, window, cx| {
@@ -1259,7 +1335,8 @@ impl TextInput {
                         let to = this.index_for_mouse_position(at);
                         let held = if this.selection_reversed { this.selected_range.end } else { this.selected_range.start };
                         // A handle never closes the selection to a caret.
-                        if to != held {
+                        let hidden = this.hidden();
+                        if hidden.to_view(to) != hidden.to_view(held) {
                             this.select_to(to, window, cx);
                         }
                     }
@@ -1286,31 +1363,20 @@ impl TextInput {
                 })
             },
             actions,
+            !unfolded,
             Some(drag),
         )
     }
 
     /// The run under `offset`: word characters, punctuation or spaces, as a double-click picks.
     fn word_around(&self, offset: usize) -> Range<usize> {
-        let class = crate::select::word_class;
-        let here = self.content[offset..]
-            .chars()
-            .next()
-            .filter(|&c| c != '\n')
-            .or_else(|| self.content[..offset].chars().next_back())
-            .map(class);
-        let Some(want) = here else { return offset..offset };
-        let start = self.content[..offset]
-            .char_indices()
-            .rev()
-            .take_while(|&(_, c)| c != '\n' && class(c) == want)
-            .last()
-            .map_or(offset, |(i, _)| i);
-        let end = self.content[offset..]
-            .char_indices()
-            .find(|&(_, c)| c == '\n' || class(c) != want)
-            .map_or(self.content.len(), |(i, _)| offset + i);
-        self.out_of_sub(start, false)..self.out_of_sub(end, true)
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            let r = hidden.span(word_around_in(&hidden.read(&self.content, 0..self.content.len()), hidden.to_view(offset)));
+            return self.out_of_sub(r.start, false)..self.out_of_sub(r.end, true);
+        }
+        let r = word_around_in(&self.content, offset);
+        self.out_of_sub(r.start, false)..self.out_of_sub(r.end, true)
     }
 
     /// The line holding `offset`, without its break.
@@ -1514,15 +1580,21 @@ impl TextInput {
             return cx.propagate();
         }
         cx.write_to_clipboard(ClipboardItem::new_string(
-            self.content[self.selected_range.clone()].to_string(),
+            self.copied(),
         ));
     }
+
+    fn copied(&self) -> String {
+        let hidden = self.hidden();
+        if hidden.is_empty() { self.content[self.selected_range.clone()].to_string() } else { hidden.copied(&self.content, self.selected_range.clone()) }
+    }
+
     fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
         // The selection is what's replaced, not a word the keyboard is still composing.
         self.marked_range = None;
         if !self.selected_range.is_empty() {
             cx.write_to_clipboard(ClipboardItem::new_string(
-                self.content[self.selected_range.clone()].to_string(),
+                self.copied(),
             ));
             self.replace_text_in_range(None, "", window, cx)
         }
@@ -1530,6 +1602,7 @@ impl TextInput {
 
     fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
         self.marked_range = None;
+        let offset = self.settled(offset);
         self.selected_range = offset..offset;
         self.selection_reversed = false;
         self.reveal = true;
@@ -1581,6 +1654,17 @@ impl TextInput {
     }
 
     fn offset_from_utf16(&self, offset: usize) -> usize {
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            let text = hidden.read(&self.content, 0..self.content.len());
+            let mut units = 0;
+            let at = text.char_indices().find(|(_, c)| {
+                let here = units >= offset;
+                units += c.len_utf16();
+                here
+            });
+            return hidden.caret(at.map_or(text.len(), |(i, _)| i));
+        }
         let mut utf8_offset = 0;
         let mut utf16_count = 0;
 
@@ -1596,6 +1680,10 @@ impl TextInput {
     }
 
     fn offset_to_utf16(&self, offset: usize) -> usize {
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            return hidden.read(&self.content, 0..offset).encode_utf16().count();
+        }
         let mut utf16_offset = 0;
         let mut utf8_count = 0;
 
@@ -1615,10 +1703,13 @@ impl TextInput {
     }
 
     fn range_from_utf16(&self, range_utf16: &Range<usize>) -> Range<usize> {
-        self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
+        let range = self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end);
+        let hidden = self.hidden();
+        if hidden.is_empty() { range } else { hidden.span(hidden.to_view(range.start)..hidden.to_view(range.end)) }
     }
 
     fn previous_boundary(&self, offset: usize) -> usize {
+        let offset = self.beside_hidden(offset, false);
         let at = self
             .content
             .grapheme_indices(true)
@@ -1629,12 +1720,29 @@ impl TextInput {
     }
 
     fn next_boundary(&self, offset: usize) -> usize {
+        let offset = self.beside_hidden(offset, true);
         let at = self
             .content
             .grapheme_indices(true)
             .find_map(|(idx, _)| (idx > offset).then_some(idx))
             .unwrap_or(self.content.len());
         self.out_of_sub(at, true)
+    }
+
+    /// `offset` moved over the hidden tags beside it, so the character past them is the next one.
+    fn beside_hidden(&self, offset: usize, forward: bool) -> usize {
+        let hidden = self.hidden();
+        if hidden.is_empty() {
+            return offset;
+        }
+        let (at, len) = (hidden.to_view(offset), hidden.to_view(self.content.len()));
+        if forward {
+            if at == len { self.content.len() } else { hidden.span(at..len).start }
+        } else if at == 0 {
+            0
+        } else {
+            hidden.span(0..at).end
+        }
     }
 
     /// Keep the state before an edit for Undo. Typing joins while it runs on from the same spot,
@@ -1719,32 +1827,21 @@ impl TextInput {
     /// Where the word before `offset` starts: past spaces, then a run of word characters or
     /// of punctuation.
     fn word_start(&self, offset: usize) -> usize {
-        let s = &self.content[..offset];
-        let mut it = s.char_indices().rev().skip_while(|(_, c)| c.is_whitespace()).peekable();
-        let Some(&(mut at, first)) = it.peek() else { return 0 };
-        let word = crate::select::word_class(first);
-        for (i, c) in it {
-            if c.is_whitespace() || crate::select::word_class(c) != word {
-                break;
-            }
-            at = i;
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            let at = word_start_in(&hidden.read(&self.content, 0..offset));
+            return self.out_of_sub(hidden.caret(at), false);
         }
-        self.out_of_sub(at, false)
+        self.out_of_sub(word_start_in(&self.content[..offset]), false)
     }
 
     fn word_end(&self, offset: usize) -> usize {
-        let s = &self.content[offset..];
-        let mut it = s.char_indices().skip_while(|(_, c)| c.is_whitespace()).peekable();
-        let Some(&(_, first)) = it.peek() else { return self.content.len() };
-        let word = crate::select::word_class(first);
-        let mut end = self.content.len();
-        for (i, c) in it {
-            if c.is_whitespace() || crate::select::word_class(c) != word {
-                end = offset + i;
-                break;
-            }
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            let at = hidden.to_view(offset) + word_end_in(&hidden.read(&self.content, offset..self.content.len()));
+            return self.out_of_sub(hidden.caret(at), true);
         }
-        self.out_of_sub(end, true)
+        self.out_of_sub(offset + word_end_in(&self.content[offset..]), true)
     }
 
     /// The next word edge leftward on screen: back in the text, forward on a right-to-left line.
@@ -1850,6 +1947,11 @@ impl EntityInputHandler for TextInput {
     ) -> Option<String> {
         let range = self.range_from_utf16(&range_utf16);
         actual_range.replace(self.range_to_utf16(&range));
+        let hidden = self.hidden();
+        if !hidden.is_empty() {
+            // A keyboard asks for everything: tags it can't see would be typed into and broken.
+            return Some(hidden.read(&self.content, range));
+        }
         Some(self.content[range].to_string())
     }
 
@@ -1882,7 +1984,7 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
-        Some(self.content.encode_utf16().count())
+        Some(self.offset_to_utf16(self.content.len()))
     }
 
     fn marked_text_range(
@@ -1949,10 +2051,10 @@ impl EntityInputHandler for TextInput {
         };
         self.remember(keyed.map(|k| (k, range.clone(), new_text)));
 
-        self.content =
-            (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
-                .into();
-        self.selected_range = range.start + new_text.len()..range.start + new_text.len();
+        let (text, wrote) = self.spliced(&range, new_text);
+        self.content = text;
+        let caret = self.settled(wrote.end);
+        self.selected_range = caret..caret;
         self.selection_reversed = false;
         let composing = self.marked_range.take().is_some();
         self.reveal = true;
@@ -1980,15 +2082,10 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
-        self.content =
-            (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
-                .into();
-        if !new_text.is_empty() {
-            self.marked_range = Some(range.start..range.start + new_text.len());
-        } else {
-            self.marked_range = None;
-        }
-        let insertion_start_utf16 = self.offset_to_utf16(range.start);
+        let (text, wrote) = self.spliced(&range, new_text);
+        self.content = text;
+        self.marked_range = (!new_text.is_empty()).then(|| wrote.clone());
+        let insertion_start_utf16 = self.offset_to_utf16(wrote.start);
         let inserted_length_utf16 = new_text.encode_utf16().count();
         self.selected_range = new_selected_range_utf16
             .map(|selected| {
@@ -1997,7 +2094,10 @@ impl EntityInputHandler for TextInput {
                         ..insertion_start_utf16 + selected.end.min(inserted_length_utf16)),
                 )
             })
-            .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
+            .unwrap_or_else(|| {
+                let caret = self.settled(wrote.end);
+                caret..caret
+            });
         self.selection_reversed = false;
         self.reveal = true;
 
@@ -2184,7 +2284,7 @@ impl TextInput {
     fn decorate(&self, runs: Vec<TextRun>, names: &[String]) -> Vec<TextRun> {
         use crate::decorate::Deco;
         let subs = self.subs();
-        let labels: Vec<&Sub> = subs.iter().filter(|s| s.label.is_some()).collect();
+        let labels: Vec<&Sub> = subs.iter().filter(|s| s.label.as_ref().is_some_and(|l| !l.is_empty())).collect();
         let tokens: Vec<(std::ops::Range<usize>, Deco)> = crate::decorate::tokenize(&self.content, names)
             .into_iter()
             .filter(|(r, _)| {
@@ -2198,7 +2298,7 @@ impl TextInput {
                     .iter()
                     .filter(|(_, d)| matches!(d, Deco::Code | Deco::CodeMark | Deco::Block | Deco::Mention | Deco::Spoiler))
                     .map(|(r, _)| r.clone())
-                    .chain(subs.iter().map(|s| s.content.clone()))
+                    .chain(labels.iter().map(|s| s.content.clone()))
                     .collect();
                 crate::textcolor::composer_paint(&self.content, owned, &skip)
             }
@@ -2216,9 +2316,10 @@ impl TextInput {
             .map(|(r, d)| (disp(r), *d))
             .chain(labels.iter().filter(|s| !s.time).map(|s| (s.display.clone(), Deco::Mention)))
             .chain(marks.iter().map(|r| (disp(r), Deco::Mark)))
+            .filter(|(r, _)| !r.is_empty())
             .collect();
         let times = labels.iter().filter(|s| s.time).map(|s| (s.display.clone(), gpui::hsla(0., 0., 1., 0.09), 4., 2.));
-        if spans.is_empty() {
+        if spans.is_empty() && paint.is_empty() {
             self.chips.borrow_mut().extend(times);
             return runs;
         }
@@ -2291,8 +2392,14 @@ impl Element for TextElement {
         let input = self.input.read(cx);
         if !input.look.masked {
             let r = input.selected_range.clone();
+            let hidden = input.hidden();
+            let r = hidden.to_view(r.start)..hidden.to_view(r.end);
             let (anchor, focus) = if input.selection_reversed { (r.end, r.start) } else { (r.start, r.end) };
-            window.report_a11y_editable_text(&input.content, anchor, focus, bounds);
+            if hidden.is_empty() {
+                window.report_a11y_editable_text(&input.content, anchor, focus, bounds);
+            } else {
+                window.report_a11y_editable_text(&hidden.read(&input.content, 0..input.content.len()), anchor, focus, bounds);
+            }
         }
         let (text, runs, font_size) = input.display(window);
         let line_height = window.line_height();
@@ -2880,6 +2987,7 @@ impl TextInput {
             spell: None,
             fmt: None,
             colors_unlocked: false,
+            hidden: Default::default(),
         }
     }
 
@@ -3045,8 +3153,49 @@ impl TextInput {
         cache.1.clone()
     }
 
+    /// The colour tags this field keeps out of sight: by finger, where they would fill the box.
+    fn hidden(&self) -> std::rc::Rc<Hidden> {
+        if !crate::touchsel::touch() || self.fmt.is_none() || self.colors.is_none() || self.look.masked || !self.content.contains('<') {
+            return Default::default();
+        }
+        let mut cache = self.hidden.borrow_mut();
+        if cache.0 != self.content {
+            *cache = (self.content.clone(), std::rc::Rc::new(Hidden::of(&self.content)));
+        }
+        cache.1.clone()
+    }
+
+    /// `offset` clear of any hidden tag it touches.
+    fn settled(&self, offset: usize) -> usize {
+        let hidden = self.hidden();
+        if hidden.is_empty() { offset } else { hidden.caret(hidden.to_view(offset)) }
+    }
+
+    /// The selection on its own words, without the hidden tags at its edges.
+    fn picked_words(&self) -> Range<usize> {
+        let (hidden, sel) = (self.hidden(), self.selected_range.clone());
+        if hidden.is_empty() { sel } else { hidden.span(hidden.to_view(sel.start)..hidden.to_view(sel.end)) }
+    }
+
+    /// Writes `new` over `range`, leaving hidden tags paired. The new text and where `new` ends.
+    fn spliced(&self, range: &Range<usize>, new: &str) -> (SharedString, Range<usize>) {
+        let hidden = self.hidden();
+        if hidden.is_empty() {
+            let text = format!("{}{new}{}", &self.content[..range.start], &self.content[range.end..]);
+            return (text.into(), range.start..range.start + new.len());
+        }
+        let view = hidden.to_view(range.start)..hidden.to_view(range.end);
+        let text = hidden.replace(&self.content, view.clone(), new);
+        let after = Hidden::of(&text);
+        // Tags typed or pasted in read as nothing once paired.
+        let end = after.to_view(text.len()) - (hidden.to_view(self.content.len()) - view.end);
+        let wrote = if new.is_empty() { after.span(end..end) } else { after.span(view.start.min(end)..end) };
+        (text.into(), wrote)
+    }
+
     fn subs(&self) -> std::rc::Rc<[Sub]> {
-        if (!self.twemoji && self.decorated.is_none() && self.npub_label.is_none() && self.link_label.is_none()) || self.look.masked {
+        let plain = !self.twemoji && self.decorated.is_none() && self.npub_label.is_none() && self.link_label.is_none();
+        if plain && self.hidden().is_empty() || self.look.masked {
             return std::rc::Rc::from([]);
         }
         let mut cache = self.subs.borrow_mut();
@@ -3091,6 +3240,7 @@ impl TextInput {
                     }
                 }
             }
+            found.extend(self.hidden().ranges().map(|r| (r, None, Some(String::new()), None)));
             // Nothing inside a name already drawn is drawn again.
             let named: Vec<Range<usize>> = found.iter().map(|f| f.0.clone()).collect();
             let free = |r: &Range<usize>| !named.iter().any(|n| n.start < r.end && r.start < n.end);
@@ -3430,7 +3580,12 @@ impl TextInput {
     /// is Vector's own here.
     pub fn set_colors(&mut self, colors: Option<bool>) -> bool {
         self.colors_unlocked = colors.is_some();
-        std::mem::replace(&mut self.colors, colors) != colors
+        let changed = std::mem::replace(&mut self.colors, colors) != colors;
+        if changed {
+            self.hidden.borrow_mut().0 = SharedString::default();
+            self.subs.borrow_mut().0 = SharedString::default();
+        }
+        changed
     }
 
     pub fn set_chip(&mut self, on: bool) {

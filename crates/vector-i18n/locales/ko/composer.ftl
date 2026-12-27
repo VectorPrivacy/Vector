@@ -28,6 +28,7 @@ composer-voice-failed = 음성 메시지를 보내지 못했어요
 composer-slide-cancel = 밀어서 취소
 composer-hold-record = 길게 눌러 녹음
 composer-dictate = 텍스트로 변환
+composer-fmt-style = 스타일
 composer-fmt-bold = 굵게
 composer-fmt-italic = 기울임꼴
 composer-fmt-underline = 밑줄

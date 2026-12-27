@@ -384,6 +384,17 @@ pub fn painted(src: &str, sel: &Range<usize>) -> Option<Paint> {
     picked.all(|g| c.key(g) == Some(first)).then(|| Paint::of(first))?
 }
 
+/// `sel` grown over the colour tags that hug it, so a mark goes around a coloured word instead of
+/// inside its colour, and is found there again.
+pub fn around_colour(src: &str, sel: &Range<usize>) -> Range<usize> {
+    let mut at = trimmed(src, sel);
+    let pairs = vector_core::text_color::markup_pairs(src);
+    while let Some(p) = pairs.iter().find(|p| p.open.end == at.start && p.close.start == at.end) {
+        at = p.open.start..p.close.end;
+    }
+    at
+}
+
 /// Whether any of `sel` is coloured.
 pub fn coloured(src: &str, sel: &Range<usize>) -> bool {
     let c = Colouring::read(src);
@@ -407,6 +418,20 @@ pub fn unpaint(src: &str, sel: Range<usize>) -> Option<(String, Range<usize>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mark_goes_around_a_coloured_word_and_comes_off_again() {
+        let src = "say <rainbow>hi</rainbow> now";
+        let hi = src.find("hi").unwrap();
+        let (bold, sel) = toggle(src, around_colour(src, &(hi..hi + 2)), "**");
+        assert_eq!(bold, "say **<rainbow>hi</rainbow>** now");
+        let inner = bold.find("hi").unwrap();
+        assert_eq!(around_colour(&bold, &(inner..inner + 2)), sel);
+        assert!(is_on(&bold, &sel, "**"));
+        assert_eq!(toggle(&bold, sel, "**").0, src);
+        // Part of the word is left as picked.
+        assert_eq!(around_colour(src, &(hi..hi + 1)), hi..hi + 1);
+    }
 
     #[test]
     fn wraps_and_unwraps() {

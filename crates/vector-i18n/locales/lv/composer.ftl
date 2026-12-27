@@ -52,6 +52,7 @@ composer-hold-record = Turi, lai ierakstītu
 
 composer-dictate = Pārvērst tekstā
 
+composer-fmt-style = Stils
 composer-fmt-bold = Treknraksts
 
 composer-fmt-italic = Slīpraksts
