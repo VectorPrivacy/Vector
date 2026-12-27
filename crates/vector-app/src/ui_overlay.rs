@@ -9,7 +9,8 @@ use gpui::{AnyElement, App, Context, FontWeight, ObjectFit, SharedString, Styled
 use vector_core::chat::SerializableChat;
 
 use super::{Screen, VectorApp, backend};
-use crate::data::Store;
+use crate::data::{Row, Store};
+use crate::forum::RowCtx;
 use crate::overlay::{Act, OnAct, Overlay, Tier};
 use crate::t;
 use crate::theme::*;
@@ -157,6 +158,7 @@ impl VectorApp {
         reply: String,
         bot: Option<String>,
         files: Vec<(backend::outbox::Outgoing, Option<crate::filepreview::Compressed>)>,
+        thread: Option<backend::community::Thread>,
         cx: &mut Context<Self>,
     ) -> Option<futures::channel::oneshot::Receiver<Result<(), String>>> {
         if !self.live {
@@ -178,7 +180,7 @@ impl VectorApp {
             files.insert(0, (backend::outbox::Outgoing { path, name: String::new(), compress: false, keep_metadata: false, precompressed: None }, None));
         }
         if files.is_empty() || bot.is_some() {
-            return Some(backend::run(backend::messaging::send(chat, text, reply, bot, None)));
+            return Some(backend::run(backend::messaging::send(chat, text, reply, bot, thread)));
         }
         cx.spawn(async move |this, cx| {
             let mut out = Vec::with_capacity(files.len());
@@ -189,7 +191,7 @@ impl VectorApp {
                 out.push(o);
             }
             let paths: Vec<_> = out.iter().map(|o| o.path.clone()).collect();
-            let done = backend::run(backend::outbox::send(chat, text, reply, out, None)).await;
+            let done = backend::run(backend::outbox::send(chat, text, reply, out, thread)).await;
             for p in &paths {
                 backend::archive::forget(p);
             }
@@ -287,6 +289,8 @@ impl VectorApp {
         use crate::timeline::Act as T;
         match act {
             T::Play(p) => self.play_link_in(msg, p, chat.to_string(), window.window_handle(), window.supports_native_views(), cx),
+            T::PollPick(option, multi) => self.pick_poll_answer(&msg, option, multi, cx),
+            T::PollVote => self.cast_poll_vote(chat, &msg, cx),
             T::ReactWith(emoji) => {
                 let url = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == msg)).and_then(|m| m.reactions.iter().find(|r| r.emoji == emoji).and_then(|r| r.emoji_url.clone()));
                 self.react_in(chat.to_string().into(), msg, emoji, url, cx);
@@ -797,10 +801,14 @@ impl VectorApp {
 
     /// Whether the overlay's rows, built from `ids`, still stand for `chat`'s loaded messages:
     /// the count and both ends, checked each frame without copying anything.
-    pub(crate) fn overlay_chat_matches(&self, chat: &str, ids: &[String]) -> bool {
+    pub(crate) fn overlay_chat_sig(&self, chat: &str, post: Option<&str>, rev: u64, slim: bool) -> u64 {
+        use std::hash::{Hash, Hasher};
         let store = self.store.borrow();
         let msgs = store.chat(chat).map_or(&[][..], |c| &c.messages[..]);
-        msgs.len() == ids.len() && msgs.first().map(|m| &m.id) == ids.first() && msgs.last().map(|m| &m.id) == ids.last()
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (msgs.len(), msgs.first().map(|m| &m.id), msgs.last().map(|m| &m.id)).hash(&mut h);
+        (chat, post, rev, slim, self.forum.feeds.get(chat).map(|f| f.seq)).hash(&mut h);
+        h.finish()
     }
 
     /// The overlay shows `chat` at its newest: what others sent is read, as in the main window.
@@ -823,9 +831,232 @@ impl VectorApp {
         .detach();
     }
 
-    /// Every loaded message id of `chat`, oldest first.
-    pub(crate) fn overlay_chat_ids(&self, chat: &str) -> Vec<String> {
-        self.store.borrow().chat(chat).map(|c| c.messages.iter().map(|m| m.id.clone()).collect()).unwrap_or_default()
+    /// The overlay's rows for `chat`, or for the post or thread `post` in it, each with the key a
+    /// change is spliced by.
+    pub(crate) fn overlay_rows(&self, chat: &str, post: Option<&str>, folding: &mut crate::forum::Folding, slim: bool) -> (Vec<Row>, Vec<String>, RowCtx) {
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return Default::default() };
+        let channel = store.community_of(chat).and_then(|com| com.channel(chat));
+        let apart = channel.is_some_and(|ch| ch.threads_apart());
+        let mut ctx = RowCtx::default();
+        let rows = if let Some(post) = post {
+            let (rows, tree) = crate::forum::post_rows(&c.messages, post, apart, folding, slim);
+            ctx.tree = tree;
+            ctx.root = apart.then(|| post.to_string());
+            rows
+        } else {
+            if let Some(feed) = self.forum.feeds.get(chat) {
+                ctx.counts = feed.posts.iter().map(|p| (p.id.clone(), p.comments)).collect();
+                if apart {
+                    ctx.threads = feed.posts.iter().map(|p| (p.id.clone(), p.clone())).collect();
+                }
+            }
+            let mut rows = Vec::with_capacity(c.messages.len());
+            let mut prev: Option<&vector_core::Message> = None;
+            for (index, m) in c.messages.iter().enumerate().filter(|(_, m)| !apart || m.thread.is_none()) {
+                // A streak: the same author within seven minutes draws without its avatar and name.
+                let first = prev.is_none_or(|p| p.npub != m.npub || p.mine != m.mine || m.at.saturating_sub(p.at) > 7 * 60 * 1000 || !m.replied_to.is_empty());
+                rows.push(Row::Message { index, first, run: 1, shown: 0 });
+                prev = Some(m);
+            }
+            rows
+        };
+        let ids = rows
+            .iter()
+            .map(|r| match r {
+                Row::Message { index, .. } => c.messages[*index].id.clone(),
+                Row::More { parent } => crate::forum::more_key(parent),
+                _ => String::from("notice"), // i18n-exempt: row key
+            })
+            .collect();
+        (rows, ids, ctx)
+    }
+
+    /// A Forum this device shows as a plain timeline.
+    pub(crate) fn forum_as_chat(&self, chat: &str) -> bool {
+        self.forum.chat_view.contains(chat)
+    }
+
+    pub(crate) fn forum_filter(&mut self, chat: &str, tag: Option<String>) {
+        let Some(tag) = tag else {
+            self.forum.filter.remove(chat);
+            return;
+        };
+        let f = self.forum.filter.entry(chat.to_string()).or_default();
+        match f.iter().position(|t| *t == tag) {
+            Some(i) => {
+                f.remove(i);
+            }
+            None => f.push(tag),
+        }
+    }
+
+    pub(crate) fn forum_toggle_tag(&self, tags: &mut Vec<String>, tag: String) {
+        super::forum_ops::toggle_tag(tags, tag);
+    }
+
+    /// The feed's order and layout as this device keeps them: (newest first, gallery).
+    pub(crate) fn overlay_feed_look(&self, ch: &crate::data::Channel) -> (bool, bool) {
+        (self.forum.sorted_newest(ch), self.forum.in_gallery(ch))
+    }
+
+    pub(crate) fn overlay_set_feed_look(&mut self, chat: &str, newest: Option<bool>, gallery: Option<bool>, cx: &mut Context<Self>) {
+        if let Some(newest) = newest {
+            self.forum.newest.insert(chat.to_string(), newest);
+        }
+        if let Some(gallery) = gallery {
+            self.forum.gallery.insert(chat.to_string(), gallery);
+        }
+        self.forum.save_prefs();
+        self.notify_forum(cx);
+    }
+
+    /// What orders the overlay's feed: (newest first, tags filtered to, gallery columns, the feed's version).
+    pub(crate) fn overlay_feed_order(&self, ch: &crate::data::Channel, width: f32) -> (bool, Vec<String>, usize, u64) {
+        let (newest, gallery) = self.overlay_feed_look(ch);
+        let filter = self.forum.filter.get(&ch.channel_id).cloned().unwrap_or_default();
+        let cols = if gallery { crate::forum::gallery_columns(width) } else { 0 };
+        (newest, filter, cols, self.forum.feeds.get(&ch.channel_id).map_or(0, |f| f.seq))
+    }
+
+    pub(crate) fn overlay_feed_rows(&self, chat: &str, newest: bool, filter: &[String], cols: usize) -> Vec<crate::forum::FeedRow> {
+        let Some(feed) = self.forum.feeds.get(chat) else { return Vec::new() };
+        let pinned: Vec<String> = if self.pins.channel == chat { self.pins.list.iter().map(|p| p.id.clone()).collect() } else { Vec::new() };
+        let rows = crate::forum::feed_rows(feed, newest, filter, &pinned);
+        if cols > 0 { crate::forum::into_cards(rows, cols) } else { rows }
+    }
+
+    /// The overlay's feed: its toolbar, its list, and whether you may post.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn overlay_feed<V: 'static>(
+        &self,
+        ch: &crate::data::Channel,
+        list: gpui::ListState,
+        rows: Rc<Vec<crate::forum::FeedRow>>,
+        width: Rc<std::cell::Cell<f32>>,
+        slim: bool,
+        on: crate::forum::OnAct,
+        on_poll: crate::timeline::OnAct,
+        app: gpui::WeakEntity<VectorApp>,
+        weak: gpui::WeakEntity<V>,
+        window: &Window,
+    ) -> (AnyElement, gpui::List, bool) {
+        let can_post = ch.can_post && self.store.borrow().send_lock(&ch.channel_id).is_none();
+        let bar = crate::forum::toolbar(&self.forum, ch, can_post, slim, &on);
+        let cols = if self.forum.in_gallery(ch) { crate::forum::gallery_columns(width.get()) } else { 0 };
+        let view = super::forum_ops::FeedView { list, rows, width, cols, open: None, slim };
+        (bar, self.forum_list(ch, view, on, on_poll, app, weak, window), can_post)
+    }
+
+    /// Whether `post` is still on its way to the relays, so it has no page yet.
+    pub(crate) fn overlay_unsent(&self, chat: &str, post: &str) -> bool {
+        self.store.borrow().chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == post)).is_some_and(|m| m.mine && (m.pending || m.failed))
+    }
+
+    /// Your newest post titled `title` that reached the relays.
+    pub(crate) fn overlay_my_post(&self, chat: &str, title: &str) -> Option<String> {
+        let store = self.store.borrow();
+        let feed = self.forum.feeds.get(chat)?;
+        let p = feed.posts.iter().filter(|p| p.mine && p.title == title).max_by_key(|p| p.at)?;
+        crate::forum::unsent(&store, chat, p).is_none().then(|| p.id.clone())
+    }
+
+    /// The overlay shows `chat`: a Forum's posts or a channel's threads are read, and kept read
+    /// while it does.
+    pub(crate) fn overlay_forum_show(&mut self, chat: &str, cx: &mut Context<Self>) {
+        let channel = self.store.borrow().community_of(chat).and_then(|c| c.channel(chat)).map(|ch| ch.is_forum());
+        self.overlay_forum = channel.map(|_| chat.to_string());
+        let Some(forum) = channel else { return };
+        if !self.forum.feeds.get(chat).is_some_and(|f| f.loaded) {
+            self.forum.feeds.entry(chat.to_string()).or_default();
+            self.load_feed(chat.to_string(), cx);
+        }
+        if forum {
+            self.walk_forum(chat.to_string(), cx);
+        }
+    }
+
+    /// The channel as the overlay draws posts for it.
+    pub(crate) fn overlay_channel(&self, chat: &str) -> Option<crate::data::Channel> {
+        self.store.borrow().community_of(chat).and_then(|c| c.channel(chat)).cloned()
+    }
+
+    /// Reads a post and its comments in, then `done` runs.
+    pub(crate) fn overlay_load_thread(&mut self, chat: String, post: String, done: impl FnOnce(&mut App) + 'static, cx: &mut Context<Self>) {
+        if !self.live {
+            return;
+        }
+        let rx = backend::run(backend::forum::thread(chat.clone(), post));
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(views)) = rx.await else { return };
+            this.update(cx, |this, cx| {
+                this.merge_thread(&chat, views);
+                done(cx);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// The post is up on the overlay at its newest: read, as its page in the window reads it.
+    pub(crate) fn overlay_read_post(&mut self, chat: &str, post: &str, cx: &mut Context<Self>) {
+        let at = self.store.borrow().chat(chat).and_then(|c| c.messages.iter().filter(|m| m.id == post || m.thread.as_deref() == Some(post)).map(|m| m.at).max());
+        if let Some(at) = at {
+            self.read_post(chat, post, at, cx);
+        }
+    }
+
+    /// Where the post's new comments start, read before its page marks itself read.
+    pub(crate) fn overlay_fresh_after(&self, chat: &str, post: &str) -> u64 {
+        if !self.live {
+            return 0;
+        }
+        let thread = self.threads_apart(chat) && self.forum.feeds.get(chat).is_some_and(|f| f.posts.iter().any(|p| p.id == post && p.joined));
+        if thread { vector_core::community::forum::thread_read_through(post) } else { vector_core::community::forum::post_read_through(chat, post) }
+    }
+
+    /// Why a comment on `post` can't be sent from here.
+    pub(crate) fn overlay_comment_lock(&self, chat: &str, post: &str) -> Option<SharedString> {
+        let store = self.store.borrow();
+        let com = store.community_of(chat)?;
+        let ch = com.channel(chat)?;
+        if !ch.is_forum() {
+            return store.send_lock(chat);
+        }
+        let entry = self.forum.feeds.get(chat).and_then(|f| f.posts.iter().find(|p| p.id == post));
+        com.dissolved.then(t::compose_lock_dissolved).or_else(|| crate::forum::comment_lock(&store, ch, entry)).or_else(|| store.send_lock(chat))
+    }
+
+    /// Under the header on a post's or thread's page: the way back and what this is.
+    pub(crate) fn overlay_post_bar(&self, chat: &str, post: &str, slim: bool, on: &crate::forum::OnAct) -> Option<AnyElement> {
+        let store = self.store.borrow();
+        let ch = store.community_of(chat)?.channel(chat)?;
+        if ch.threads_apart() {
+            return Some(crate::forum::thread_bar(t::thread_title(), &ch.name, slim, on));
+        }
+        let entry = self.forum.feeds.get(chat).and_then(|f| f.posts.iter().find(|p| p.id == post));
+        let held = store.chat(chat).and_then(|c| c.messages.iter().find(|m| m.id == post));
+        let title = entry.map(|p| p.title.clone()).or_else(|| held.and_then(|m| m.title.clone())).unwrap_or_default();
+        let tags = entry.map(|p| p.tags.clone()).or_else(|| held.map(|m| m.forum_tags.clone())).unwrap_or_default();
+        Some(crate::forum::post_bar(&store, ch, entry, &title, &tags, slim, on))
+    }
+
+    /// Whether `post` is gone: deleted, or never of this channel.
+    pub(crate) fn overlay_post_gone(&self, chat: &str, post: &str) -> bool {
+        self.forum.feeds.get(chat).is_some_and(|f| f.loaded && !f.posts.iter().any(|p| p.id == post))
+            && !self.store.borrow().chat(chat).is_some_and(|c| c.messages.iter().any(|m| m.id == post))
+    }
+
+    /// The post a message belongs to, where its channel shows posts or threads apart.
+    pub(crate) fn overlay_post_of(&self, chat: &str, id: &str) -> Option<String> {
+        let store = self.store.borrow();
+        let ch = store.community_of(chat)?.channel(chat)?;
+        let m = store.chat(chat)?.messages.iter().find(|m| m.id == id)?;
+        match &m.thread {
+            Some(root) => Some(root.clone()),
+            None => (ch.is_forum() && !self.forum.chat_view.contains(chat)).then(|| m.id.clone()),
+        }
     }
 
     /// The page of `chat`'s history before the oldest message the overlay holds.
@@ -934,12 +1165,14 @@ impl VectorApp {
         .detach();
     }
 
-    /// Message row `index` of `chat`, drawn by the timeline exactly as the main window draws it.
+    /// A row of `chat`, drawn by the timeline exactly as the main window draws it.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn overlay_row(
         &self,
         chat_id: &str,
-        index: usize,
+        row: &Row,
+        after_message: bool,
+        forum: &RowCtx,
         on_row: crate::timeline::OnAct,
         hovered: Option<&str>,
         replying: Option<&str>,
@@ -950,20 +1183,16 @@ impl VectorApp {
     ) -> Option<AnyElement> {
         let store = self.store.borrow();
         let chat = store.chat(chat_id)?;
-        let m = chat.messages.get(index)?;
-        let prev = index.checked_sub(1).and_then(|i| chat.messages.get(i));
-        // A streak: the same author within seven minutes draws without its avatar and name.
-        let first = prev.is_none_or(|p| p.npub != m.npub || p.mine != m.mine || m.at.saturating_sub(p.at) > 7 * 60 * 1000 || !m.replied_to.is_empty());
+        if matches!(row, Row::Message { index, .. } if *index >= chat.messages.len()) {
+            return None;
+        }
         let empty_s = HashMap::new();
         let empty_f = HashMap::new();
         let delete_meta = self.delete_meta.borrow();
         let empty_i = HashMap::new();
-        let empty_p = HashMap::new();
-        let empty_v = std::collections::HashSet::new();
         let empty_g = std::collections::HashSet::new();
         let by_id = HashMap::new();
         let translations = self.translations.borrow();
-        let forum = crate::forum::RowCtx::default();
         let ctx = crate::timeline::Ctx {
             store: &store,
             chat,
@@ -988,23 +1217,43 @@ impl VectorApp {
             vw: width,
             swiped: None,
             cursor: None,
-            poll_picks: &empty_p,
-            poll_voting: &empty_v,
+            poll_picks: &self.poll_picks,
+            poll_voting: &self.poll_voting,
             bot: &self.bot,
             game_joining: &empty_g,
             translations: &translations,
-            forum: &forum,
+            forum,
             overlay: true,
             quick,
         };
-        Some(crate::timeline::message_row(&ctx, index, first, 0, 0, if first && index > 0 { 16. } else { 0. }))
+        Some(super::timeline_row(&ctx, row, after_message))
     }
 
-    /// Which drawing row `index` of `chat` may replay: its message's id, and its media's state.
-    pub(crate) fn overlay_row_ident(&self, chat_id: &str, index: usize) -> Option<(String, u64)> {
-        let store = self.store.borrow();
-        let m = store.chat(chat_id)?.messages.get(index)?;
-        Some((m.id.clone(), self.media.borrow().touches(m)))
+    /// What drawing a row may replay by, beyond its own id: its media, poll picks and thread lines.
+    pub(crate) fn overlay_row_state(&self, chat_id: &str, row: &Row, forum: &RowCtx) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        let node = |key: &str| forum.tree.as_ref().and_then(|t| t.nodes.get(key));
+        let mut media = 0;
+        match row {
+            Row::Message { index, .. } => {
+                let store = self.store.borrow();
+                let Some(m) = store.chat(chat_id).and_then(|c| c.messages.get(*index)) else { return 0 };
+                media = self.media.borrow().touches(m);
+                (self.poll_picks.get(&m.id), self.poll_voting.contains(&m.id)).hash(&mut h);
+                (forum.counts.get(&m.id), forum.threads.get(&m.id).map(|p| (p.comments, p.last_at, p.unread))).hash(&mut h);
+                let n = node(&m.id);
+                n.hash(&mut h);
+                forum.lit.as_deref().filter(|l| n.is_some_and(|n| (n.stem && *l == m.id) || n.rails.iter().any(|(id, _)| id == l))).hash(&mut h);
+            }
+            Row::More { parent } => {
+                let n = node(&crate::forum::more_key(parent));
+                n.hash(&mut h);
+                forum.lit.as_deref().filter(|l| n.is_some_and(|n| n.rails.iter().any(|(id, _)| id == l))).hash(&mut h);
+            }
+            _ => {}
+        }
+        media ^ h.finish()
     }
 
     /// Starts the decodes and fetches the overlay's rows asked for, repainting `overlay` as they land.
@@ -2154,5 +2403,70 @@ mod tests {
         assert!(any_unread(&store));
         store.communities.edit()[ci].dissolved = true;
         assert!(!any_unread(&store));
+    }
+
+    fn with_forum() -> (Store, String) {
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["forum_demo"].take();
+        let chat = demo["chat"]["id"].as_str().unwrap().to_string();
+        json["chats"].as_array_mut().unwrap().push(demo["chat"].clone());
+        let community = json["communities"].as_array_mut().unwrap().iter_mut().find(|c| c["community_id"] == demo["community"]).unwrap();
+        community["channels"].as_array_mut().unwrap().push(demo["channel"].clone());
+        let root = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        (Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root).unwrap(), chat)
+    }
+
+    #[gpui::test]
+    fn a_forum_over_a_game_is_read_post_by_post_and_takes_no_loose_words(cx: &mut gpui::TestAppContext) {
+        use crate::backend::community::Thread;
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let (store, chat) = with_forum();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        cx.simulate_resize(gpui::size(px(1280.), px(800.)));
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_open(true, window, cx);
+            o.act(Act::Chat(chat.clone()), window, cx);
+        });
+        cx.run_until_parked();
+
+        // The feed: words typed at it go nowhere.
+        assert!(overlay.update_in(&mut cx, |o, _, cx| o.thread_for_send(cx)).is_err());
+        let post = cx.read(|cx| {
+            let a = crate::overlay::app().and_then(|a| a.upgrade()).unwrap();
+            a.read(cx).forum.feeds[&chat].posts.iter().max_by_key(|p| p.comments).unwrap().id.clone()
+        });
+
+        overlay.update_in(&mut cx, |o, window, cx| o.act(Act::Forum(crate::forum::Act::Open(post.clone())), window, cx));
+        cx.run_until_parked();
+        let (first, rows, send) = overlay.update_in(&mut cx, |o, _, cx| (o.chat_ids.first().cloned(), o.chat_ids.len(), o.thread_for_send(cx)));
+        assert_eq!(first.as_deref(), Some(post.as_str()), "a post's page leads with the post");
+        assert!(rows > 2, "and its comments follow");
+        assert_eq!(send, Ok(Some(Thread::Comment { post: post.clone() })));
+
+        // Esc steps back to the feed before it closes the overlay.
+        overlay.update_in(&mut cx, |o, window, cx| o.act(Act::Close, window, cx));
+        cx.run_until_parked();
+        assert!(overlay.read_with(&cx, |o, _| o.is_open() && o.posts.post.is_none()));
+
+        overlay.update_in(&mut cx, |o, window, cx| o.act(Act::Forum(crate::forum::Act::NewPost), window, cx));
+        cx.run_until_parked();
+        assert!(overlay.update_in(&mut cx, |o, _, cx| o.thread_for_send(cx)).is_err(), "a post needs a title");
+        overlay.update_in(&mut cx, |o, _, cx| {
+            let title = o.posts.compose.as_ref().unwrap().title.clone();
+            title.update(cx, |t, cx| t.set_text("Best map?", cx));
+            o.posts.compose.as_mut().unwrap().tags.clear();
+        });
+        let send = overlay.update_in(&mut cx, |o, _, cx| {
+            let tag = o.chat.as_ref().and_then(|c| crate::overlay::app().and_then(|a| a.upgrade())?.read(cx).overlay_channel(c)).and_then(|c| c.forum.tags.iter().find(|t| !t.moderated).map(|t| t.id.clone()));
+            o.posts.compose.as_mut().unwrap().tags.extend(tag);
+            o.thread_for_send(cx)
+        });
+        assert!(matches!(send, Ok(Some(Thread::Post { ref title, .. })) if title == "Best map?"), "{send:?}");
     }
 }

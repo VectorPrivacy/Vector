@@ -9,9 +9,11 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' "$here/Cargo.toml" | head -1)
 arch=$(uname -m)
 
-work="$out/flatpak"
-rm -rf "$work"
-mkdir -p "$work/stage" "$out"
+# Beside the out dir, never in it: a release signs and uploads whatever the out dir holds.
+mkdir -p "$out"
+work=$(mktemp -d "$out.work.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir "$work/stage"
 cp "$here/flatpak/io.vectorapp.Vector.yml" "$work/"
 cp "$here/flatpak/io.vectorapp.Vector.desktop" "$here/flatpak/io.vectorapp.Vector.metainfo.xml" "$work/stage/"
 cp "$here/shared/icons/128x128@2x.png" "$work/stage/icon.png"
@@ -24,6 +26,6 @@ flatpak --user install -y --noninteractive flathub org.flatpak.Builder
 flatpak run --filesystem="$work" org.flatpak.Builder --user --install-deps-from=flathub --force-clean --disable-rofiles-fuse --state-dir="$work/state" \
   --repo="$work/repo" "$work/build" "$work/io.vectorapp.Vector.yml"
 flatpak build-bundle --runtime-repo=https://dl.flathub.org/repo/flathub.flatpakrepo \
-  "$work/repo" "$out/Vector_${version}_${arch}.flatpak" io.vectorapp.Vector
-rm -rf "$work"
+  "$work/repo" "$work/bundle.flatpak" io.vectorapp.Vector
+mv "$work/bundle.flatpak" "$out/Vector_${version}_${arch}.flatpak"
 ls -l "$out"/*.flatpak

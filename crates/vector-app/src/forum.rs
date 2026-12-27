@@ -8,7 +8,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Entity, FontWeight, ListAlignment, ListState, SharedString, Window, div, img, px, svg};
 
 use crate::composer::TextInput;
-use crate::data::{Channel, ForumMeta, Store};
+use crate::data::{Channel, ForumMeta, Row, Store};
 use crate::kit::Tipped as _;
 use crate::t;
 use crate::theme::*;
@@ -585,6 +585,7 @@ pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, Str
         .collect()
 }
 
+#[derive(Clone)]
 pub enum Act {
     NewPost,
     /// A text channel's thread list.
@@ -615,6 +616,46 @@ fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEve
 /// The space above a comment's avatar.
 pub fn row_top(level: u8) -> f32 {
     if level == 0 { 14. } else { 8. }
+}
+
+/// A post's page as timeline rows: it, a divider, then its comments as a tree. A text channel's
+/// thread (`apart`) is flat instead, with no [`Tree`].
+pub fn post_rows(messages: &[Message], post: &str, apart: bool, folding: &mut Folding, slim: bool) -> (Vec<Row>, Option<Tree>) {
+    // A comment of mine on its way out is never left folded.
+    for m in messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post)) {
+        folding.reveal(messages, post, &m.id);
+    }
+    let root = messages.iter().position(|m| m.id == post);
+    let mut rows = Vec::new();
+    if apart {
+        rows.extend(root.map(|index| Row::Message { index, first: true, run: 1, shown: 0 }));
+        let mut replies: Vec<usize> = (0..messages.len()).filter(|&i| messages[i].thread.as_deref() == Some(post)).collect();
+        replies.sort_by_key(|&i| messages[i].at);
+        if !replies.is_empty() && !rows.is_empty() {
+            rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
+        }
+        let mut prev: Option<usize> = None;
+        for i in replies {
+            // A reply answering another reply shows that quote, so it heads its own run.
+            let m = &messages[i];
+            let first = m.replied_to != post || prev.is_none_or(|p| messages[p].npub != m.npub || m.at.saturating_sub(messages[p].at) > 7 * 60_000);
+            rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
+            prev = Some(i);
+        }
+        return (rows, None);
+    }
+    let metrics = Metrics::new(slim);
+    let (entries, nodes) = layout(messages, post, folding, metrics);
+    if let Some(index) = root {
+        rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+        let n = messages.iter().filter(|m| m.thread.as_deref() == Some(post)).count() as i64;
+        rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
+    }
+    rows.extend(entries.into_iter().map(|e| match e {
+        Entry::Comment(index) => Row::Message { index, first: true, run: 1, shown: 0 },
+        Entry::More(parent) => Row::More { parent },
+    }));
+    (rows, Some(Tree { post: post.to_string(), nodes, metrics }))
 }
 
 /// The thread lines beside a row: one per ancestor, an elbow into the row's own avatar or stub,
@@ -751,7 +792,7 @@ fn new_post_button(on: &OnAct, slim: bool) -> gpui::Stateful<gpui::Div> {
 
 /// A phone's New Post: floating over the feed's corner, so the toolbar leaves the tags room.
 pub fn post_fab(on: &OnAct) -> AnyElement {
-    new_post_button(on, true).absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
+    new_post_button(on, true).occlude().absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
 }
 
 fn sort_button(on: &OnAct, slim: bool) -> impl IntoElement {
