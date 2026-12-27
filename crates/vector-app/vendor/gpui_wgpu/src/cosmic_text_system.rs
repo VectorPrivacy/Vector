@@ -571,8 +571,13 @@ impl CosmicTextSystemState {
             renderer.format(Format::Alpha).offset(subpixel_offset);
         }
 
-        renderer
-            .render(&mut scaler, glyph_id)
+        let image = renderer.render(&mut scaler, glyph_id);
+        // One glyph failing drops its whole line, and an outline's mask is the wrong shape for the
+        // colour atlas: an emoji with no picture draws as nothing.
+        if params.is_emoji && !matches!(&image, Some(image) if image.content == swash::scale::image::Content::Color) {
+            return Ok(swash::scale::image::Image::new());
+        }
+        image
             .with_context(|| format!("unable to render glyph via swash for {params:?}"))
     }
 
@@ -775,7 +780,16 @@ impl CosmicTextSystemState {
                 if !cluster.chars().any(wants_emoji) || cluster.contains('\u{fe0e}') {
                     continue;
                 }
-                if let Some(family) = families.of(cluster) {
+                let Some((family, face)) = families.of(cluster) else {
+                    continue;
+                };
+                // A face that lacks it (an older phone, a newer emoji) would shape a missing glyph.
+                let covered = cluster.chars().next().is_some_and(|ch| {
+                    self.font_system
+                        .get_font(*face, cosmic_text::Weight::NORMAL)
+                        .is_some_and(|font| font.as_swash().charmap().map(ch) != 0)
+                });
+                if covered {
                     let metadata = attrs_list.get_span(start).metadata;
                     let attrs = Attrs::new().family(Family::Name(family)).metadata(metadata);
                     attrs_list.add_span(start..start + cluster.len(), &attrs);
@@ -1316,18 +1330,21 @@ fn wants_emoji(ch: char) -> bool {
 
 /// The installed color emoji families, for clusters that ask for emoji presentation.
 struct EmojiFamilies {
-    main: Option<String>,
+    main: Option<EmojiFace>,
     /// Android keeps flags in a face of their own.
-    flags: Option<String>,
+    flags: Option<EmojiFace>,
 }
 
+/// A family name and the face that stands for its coverage.
+type EmojiFace = (String, cosmic_text::fontdb::ID);
+
 impl EmojiFamilies {
-    fn of(&self, cluster: &str) -> Option<&str> {
+    fn of(&self, cluster: &str) -> Option<&EmojiFace> {
         let flag = cluster
             .chars()
             .any(|ch| matches!(ch, '\u{1f1e6}'..='\u{1f1ff}' | '\u{e0020}'..='\u{e007f}'));
-        let flags = self.flags.as_deref().filter(|_| flag);
-        flags.or(self.main.as_deref())
+        let flags = self.flags.as_ref().filter(|_| flag);
+        flags.or(self.main.as_ref())
     }
 }
 
@@ -1343,7 +1360,7 @@ fn color_emoji_families(db: &cosmic_text::fontdb::Database) -> EmojiFamilies {
                 })
                 .unwrap_or(false)
             })
-            .find_map(|face| face.families.first().map(|(name, _)| name.clone()))
+            .find_map(|face| face.families.first().map(|(name, _)| (name.clone(), face.id)))
     };
     EmojiFamilies { main: find(false), flags: find(true) }
 }
