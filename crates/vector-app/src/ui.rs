@@ -462,6 +462,7 @@ pub struct VectorApp {
     update_url: Option<String>,
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
+    release_checks: bool,
     /// The verified bundle, waiting on Restart Now.
     update_bundle: Option<std::path::PathBuf>,
     /// A volume change waits on its throttle.
@@ -1533,6 +1534,7 @@ impl VectorApp {
             },
             update_url: None,
             update_asset: None,
+            release_checks: false,
             update_bundle: None,
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
@@ -2472,23 +2474,6 @@ impl VectorApp {
         })
         .detach();
         app.probe(window, cx);
-        cx.spawn(async move |this, cx| {
-            loop {
-                if this
-                    .update(cx, |this, cx| {
-                        this.check_updates(true, cx);
-                        this.check_languages(cx);
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
-                    .await;
-            }
-        })
-        .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
         // launch, then every 15, or once a new peak stands well over the last line's.
         #[cfg(feature = "alloc-owners")]
@@ -3579,6 +3564,31 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// The quiet update and language checks, now and every four hours. Started only once this
+    /// install has an account: a fresh one must not check before its network is chosen.
+    fn start_release_checks(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.release_checks, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                if this
+                    .update(cx, |this, cx| {
+                        this.check_updates(true, cx);
+                        this.check_languages(cx);
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
+                    .await;
+            }
+        })
+        .detach();
+    }
+
     fn check_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
         if !crate::settings::UPDATES {
             return;
@@ -3679,6 +3689,7 @@ impl VectorApp {
         crate::golinks::forget_all();
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
+        fresh.release_checks = self.release_checks;
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -3759,6 +3770,9 @@ impl VectorApp {
     }
 
     fn show_login(&mut self, unlock: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        if unlock.is_some() {
+            self.start_release_checks(cx);
+        }
         let view = cx.new(|cx| LoginView::new(unlock, window, cx));
         self.attach_login(view.clone(), cx, window);
         if !self.live {
@@ -4075,6 +4089,7 @@ impl VectorApp {
         self.login_at = web_time::Instant::now();
         self.intro = None;
         self.share_arrived(cx);
+        self.start_release_checks(cx);
         if let Some(v) = self.net_initial() {
             self.on_transport_view(v, cx);
         }
