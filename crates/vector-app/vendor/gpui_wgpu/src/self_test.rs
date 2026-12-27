@@ -71,13 +71,14 @@ impl WgpuRenderer {
         let to_screen = [("clear, to the screen", &empty), ("this frame, to the screen", current)];
         let shown = if matches!(self.state, RendererState::Ready { .. }) { &to_screen[..] } else { &[] };
         for (name, scene) in shown {
+            let mut drew = true;
             let times = time(|| {
-                self.draw(scene);
+                drew &= self.draw(scene);
                 if let Some(core) = self.core() {
                     wait(&core.resources.device);
                 }
             });
-            lines.push(summary(name, times));
+            lines.push(if drew { summary(name, times) } else { format!("{name}: not available") });
         }
 
         self.atlas.remove(&glyph_key);
