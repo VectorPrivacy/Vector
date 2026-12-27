@@ -5266,7 +5266,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(row(s, GAME_OVERLAY.key, on, false))
         .child(note(t::settings_overlay_about()))
         .child(div().mt(px(8.)).mb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::settings_overlay_games().to_uppercase()));
-    if crate::programs::SUPPORTED {
+    if crate::programs::supported() {
         col = col.child(overlay_add_program(on));
     }
     let games = overlay_games(&s.overlay_steam);
