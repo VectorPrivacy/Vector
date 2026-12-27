@@ -1,6 +1,7 @@
 //! How the app looks: the theme, Vector's light-to-black grounds, the composer colour, and
 //! whether every device wears the same.
 
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use vector_core::synced_prefs::{self, Pref, ThemePref};
 
@@ -23,6 +24,13 @@ const DEVICE: &str = "theme_device";
 const COMPOSER: &str = "composer_colour";
 
 static SYSTEM_DARK: AtomicBool = AtomicBool::new(true);
+
+/// The look last worn, kept beside the accounts: the first frames come before any can be read.
+static REMEMBERED: Mutex<String> = Mutex::new(String::new());
+
+fn remembered_path() -> Option<std::path::PathBuf> {
+    vector_core::db::get_app_data_dir().ok().map(|d| d.join("look"))
+}
 
 fn variant(id: &str) -> &'static str {
     VARIANTS.iter().find(|v| v.0 == id).map_or("black", |v| v.0)
@@ -51,8 +59,11 @@ impl Default for Look {
 
 impl Look {
     pub fn stored() -> Self {
+        let Ok(theme) = vector_core::db::settings::get_sql_setting_strict(THEME) else {
+            return Self::remembered();
+        };
         let get = |k: &'static str| prefs::sql(k).unwrap_or_default();
-        let theme = get(THEME);
+        let theme = theme.unwrap_or_default();
         Self {
             theme: if theme.is_empty() { "vector".into() } else { theme },
             variant: variant(&get(VARIANT)),
@@ -68,6 +79,38 @@ impl Look {
         prefs::set_sql(DARK, self.dark.to_string());
         prefs::set_sql(DEVICE, self.device.to_string());
         prefs::set_sql(COMPOSER, self.composer.to_string());
+    }
+
+    fn line(&self) -> String {
+        format!("{} {} {} {} {}", self.theme, self.variant, self.dark, self.device, self.composer)
+    }
+
+    fn parse(line: &str) -> Self {
+        let mut at = line.split_whitespace();
+        let mut next = || at.next().unwrap_or_default();
+        let theme = next();
+        Self {
+            theme: if theme.is_empty() { "vector".into() } else { theme.into() },
+            variant: variant(next()),
+            dark: variant(next()),
+            device: next() == "true",
+            composer: composer(next()),
+        }
+    }
+
+    fn remembered() -> Self {
+        Self::parse(&remembered_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default())
+    }
+
+    fn remember(&self) {
+        let line = self.line();
+        let mut last = REMEMBERED.lock().unwrap_or_else(|e| e.into_inner());
+        if *last != line
+            && let Some(path) = remembered_path()
+            && std::fs::write(path, &line).is_ok()
+        {
+            *last = line;
+        }
     }
 
     /// Choose a ground by hand, which leaves the device's mode behind.
@@ -97,10 +140,8 @@ impl Look {
     pub fn wear(&self) -> bool {
         let worn = self.worn(SYSTEM_DARK.load(Ordering::Relaxed));
         let ground = VARIANTS.iter().find(|v| v.0 == worn).and_then(|v| v.2);
-        let changed = crate::theme::set_look(&self.theme, self.composer, ground);
-        #[cfg(target_os = "android")]
-        crate::android::paper(crate::theme::on_paper());
-        changed
+        self.remember();
+        crate::theme::set_look(&self.theme, self.composer, ground)
     }
 
     fn document(&self, sync: bool) -> ThemePref {
@@ -196,6 +237,16 @@ mod tests {
         assert_eq!((look.worn(true), look.worn(false)), ("slate", "light"));
         look.pick_variant("grey");
         assert!(!look.device && look.worn(false) == "grey");
+    }
+
+    #[test]
+    fn the_remembered_line_reads_back() {
+        let mut look = Look::default();
+        look.pick_variant("light");
+        look.pick_composer("grey");
+        look.device = true;
+        assert_eq!(Look::parse(&look.line()), look);
+        assert_eq!(Look::parse(""), Look::default());
     }
 
     #[test]

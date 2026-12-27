@@ -45,6 +45,12 @@ pub(crate) struct State {
     pub rev: u64,
     /// The row whose stretch of the lit thread line the pointer is on.
     lit_row: String,
+    /// The page being opened and the second it was last read through, until its rows are up.
+    pub resume: Option<(String, u64)>,
+    /// Where the rows just built should be scrolled to.
+    pub land: Option<crate::forum::Resume>,
+    /// The chat's list, ids and rows a post's page took over from: back returns to its place.
+    behind: Option<(gpui::ListState, Vec<String>, Rc<Vec<Row>>)>,
     /// A post just sent from here, by channel and title: its page opens once the relays have it.
     sent: Option<(String, String)>,
 }
@@ -65,6 +71,9 @@ impl Default for State {
             rev: 0,
             lit_row: String::new(),
             sent: None,
+            resume: None,
+            land: None,
+            behind: None,
         }
     }
 }
@@ -106,6 +115,9 @@ impl Overlay {
         self.posts.poll = None;
         self.posts.sort_open = false;
         self.posts.sent = None;
+        self.posts.resume = None;
+        self.posts.land = None;
+        self.posts.behind = None;
     }
 
     /// Reads the chat's posts, once per chat shown.
@@ -123,9 +135,16 @@ impl Overlay {
         if app.read(cx).overlay_unsent(&chat, &id) {
             return;
         }
-        let fresh_after = app.read(cx).overlay_fresh_after(&chat, &id);
+        let (fresh_after, read) = app.read(cx).overlay_page_reads(&chat, &id);
+        let live = app.read(cx).overlay_live();
+        let behind = (self.posts.post.is_none() && self.chat_built).then(|| (self.chat_list.clone(), self.chat_ids.clone(), self.chat_rows.clone()));
         self.clear_compose(window, cx);
         self.leave_posts();
+        self.posts.behind = behind;
+        let resume = Some((id.clone(), read)).filter(|_| read > 0);
+        if !live {
+            self.posts.resume = resume.clone();
+        }
         self.posts.post = Some(id.clone());
         self.posts.folding.fresh_after = fresh_after;
         self.restage(cx);
@@ -140,6 +159,10 @@ impl Overlay {
                 id.clone(),
                 move |cx| {
                     me.update(cx, |o, cx| {
+                        // Once the whole page is held, unless it was left already.
+                        if resume.as_ref().is_some_and(|(p, _)| o.posts.post.as_ref() == Some(p)) {
+                            o.posts.resume = resume;
+                        }
                         o.posts.rev += 1;
                         o.read_sent = None;
                         cx.notify();
@@ -161,6 +184,13 @@ impl Overlay {
             self.restage(cx);
             self.replying = None;
             self.chat_built = false;
+            self.posts.resume = None;
+            self.posts.land = None;
+            if let Some((list, ids, rows)) = self.posts.behind.take() {
+                (self.chat_list, self.chat_ids, self.chat_rows) = (list, ids, rows);
+                self.chat_built = true;
+                self.chat_sig = 0;
+            }
             window.focus(&self.focus, cx);
         } else if self.posts.compose.take().is_some() {
             self.restage(cx);
@@ -552,6 +582,10 @@ impl Overlay {
     /// The rows the open chat's panel lists, and what its posts and threads add to them.
     pub(super) fn sync_chat_rows(&mut self, chat: &str, post: Option<&str>, slim: bool, cx: &mut Context<Self>) -> Option<(Vec<Row>, Vec<String>, RowCtx)> {
         let app = super::app().and_then(|a| a.upgrade())?;
+        if let Some((page, read)) = self.posts.resume.take_if(|(p, _)| post == Some(p.as_str())) {
+            self.posts.land = app.read(cx).overlay_resume(chat, &page, read, &mut self.posts.folding);
+            self.posts.rev += 1;
+        }
         let sig = app.read(cx).overlay_chat_sig(chat, post, self.posts.rev, slim);
         if self.chat_built && self.chat_sig == sig {
             return None;
