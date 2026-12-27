@@ -231,13 +231,8 @@ pub fn tokenize(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
                 }
             }
             '@' => {
-                let opens = prev.is_none_or(char::is_whitespace);
-                let len = tracked_at(src, i + 1, names);
-                let closes = len.is_some_and(|l| {
-                    src[i + 1 + l..].chars().next().is_none_or(|c| c.is_whitespace() || ".,!?;:".contains(c))
-                });
-                (opens && closes).then(|| {
-                    let end = i + 1 + len.unwrap_or(0);
+                let end = tracked_at(src, i + 1, names).map(|l| i + 1 + l);
+                end.filter(|&end| crate::mentions::opens(&src[..i]) && crate::mentions::closes(&src[end..])).map(|end| {
                     out.push((i..end, Deco::Mention));
                     end
                 })
@@ -330,6 +325,9 @@ mod tests {
         );
         assert!(kinds("x@Walter", &["Walter"]).is_empty());
         assert!(kinds("@Walterx", &["Walter"]).is_empty());
+        let tag = vec![("mention", "@Walter".to_string())];
+        assert_eq!(kinds("@Walter's", &["Walter"]), tag);
+        assert_eq!(kinds("(@Walter)", &["Walter"]), tag);
         assert_eq!(kinds("@O\u{2019}Neil!", &["O'Neil"]), vec![("mention", "@O\u{2019}Neil".into())]);
     }
 }

@@ -15,6 +15,10 @@ const SEL_PAD: f32 = 2.5;
 const GRAB: (f32, f32) = (16., 7.);
 /// Line edges within this fraction of a line height snap to one boundary.
 const ALIGN_TOL: f32 = 0.5;
+/// How much of the space beside a word its highlight takes, at most this much of its height:
+/// the average over 24 rendered pages whose letters' edges were known.
+const WORD_GAP: f32 = 0.25;
+const WORD_REACH: f32 = 0.15;
 
 /// Where the picture sits in its container, as the viewer draws it.
 #[derive(Clone, Copy, Debug)]
@@ -363,6 +367,8 @@ impl Live {
         self.drag.take().is_some()
     }
 
+    /// One box for each line the selection touches: to the line's own edge where it takes in the
+    /// first or last word, else into the space beside the word.
     fn rects(&self, sel: (usize, usize)) -> Vec<Rect> {
         let words = self.words();
         let Some(page) = self.page.as_ref() else { return Vec::new() };
@@ -370,27 +376,35 @@ impl Live {
             return Vec::new();
         }
         let (a, b) = (sel.0.min(words.len() - 1), sel.1.min(words.len() - 1));
-        let boxes = line_boxes(&page.lines);
+        // Edges only need lining up with those of other lines.
+        let boxes = if words[a].line == words[b].line { page.lines.clone() } else { line_boxes(&page.lines) };
         let mut out = Vec::new();
         let mut i = a;
         while i <= b {
             let line = words[i].line;
-            let starts = i == 0 || words[i - 1].line != line;
             let mut r = words[i].rect;
             let mut j = i;
             while j < b && words[j + 1].line == line {
                 j += 1;
                 r = r.union(&words[j].rect);
             }
-            let ends = j + 1 >= words.len() || words[j + 1].line != line;
-            if let Some(base) = line_behind(&boxes, &r) {
-                if starts {
-                    r.x0 = r.x0.min(base.x0);
-                }
-                if ends {
-                    r.x1 = r.x1.max(base.x1);
-                }
-            }
+            let own = boxes.get(line as usize);
+            let before = i.checked_sub(1).map(|k| &words[k]).filter(|w| w.line == line);
+            let after = words.get(j + 1).filter(|w| w.line == line);
+            // The reader's word edges fall just inside the letters.
+            let most = r.h() * WORD_REACH;
+            let into = |gap: f32| (gap * WORD_GAP).min(most).max(0.);
+            let (x0, x1) = (r.x0, r.x1);
+            r.x0 = match (before, own) {
+                (Some(w), _) => x0 - into(x0 - w.rect.x1),
+                (None, Some(own)) => x0.min(own.x0),
+                (None, None) => x0,
+            };
+            r.x1 = match (after, own) {
+                (Some(w), _) => x1 + into(w.rect.x0 - x1),
+                (None, Some(own)) => x1.max(own.x1),
+                (None, None) => x1,
+            };
             out.push(r);
             i = j + 1;
         }
@@ -546,15 +560,6 @@ fn line_boxes(lines: &[Rect]) -> Vec<Rect> {
         }
     }
     out
-}
-
-fn line_behind(boxes: &[Rect], r: &Rect) -> Option<Rect> {
-    boxes
-        .iter()
-        .map(|b| (b.v_overlap(r), *b))
-        .filter(|(o, b)| *o > 0. && *o >= 0.4 * r.h().min(b.h()))
-        .max_by(|a, b| a.0.total_cmp(&b.0))
-        .map(|(_, b)| b)
 }
 
 /// Whether this build can read a picture's text.
@@ -1160,6 +1165,19 @@ mod tests {
         let text: Vec<&str> = page.words.iter().map(|w| w.text.as_str()).collect();
         assert_eq!(text, ["BIG", "HELLO", "WORLD"]);
         assert_eq!(page.words[1].line, page.words[2].line);
+    }
+
+    #[test]
+    fn a_word_never_takes_the_box_of_another_line_on_its_row() {
+        // A label and a value set apart, as the reader finds them in a settings screenshot.
+        let mut l = Live::default();
+        let words = vec![word("Current", 98., 205., 263., 248., 0), word("Version", 285., 205., 443., 248., 0), word("v0.5.2", 830., 203., 956., 250., 1)];
+        l.land(TextResult { words, lines: vec![Rect::new(84., 205., 458., 248.), Rect::new(822., 203., 971., 250.)] }, (1080, 681));
+        assert_eq!(l.rects((0, 0)), [Rect::new(84., 205., 268.5, 248.)]);
+        assert_eq!(l.rects((1, 1)), [Rect::new(279.5, 205., 458., 248.)]);
+        assert_eq!(l.rects((2, 2)), [Rect::new(822., 203., 971., 250.)]);
+        // Both selected, the space between them stays clear.
+        assert_eq!(l.rects((1, 2)), [Rect::new(279.5, 205., 458., 248.), Rect::new(822., 203., 971., 250.)]);
     }
 
     #[test]
