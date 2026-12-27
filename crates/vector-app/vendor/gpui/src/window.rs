@@ -15708,13 +15708,20 @@ pub mod draw_stats {
         [at(0.5), at(0.95), at(1.)]
     }
 
-    static UPLOADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    static UPLOAD_BYTES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    /// Texture writes, their bytes and nanoseconds; atlas pages made, and theirs.
+    static UPLOADS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
     /// A texture write from the CPU: atlas tiles, pictures, video frames.
-    pub fn uploaded(bytes: usize) {
-        UPLOADS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        UPLOAD_BYTES.fetch_add(bytes as u64, std::sync::atomic::Ordering::Relaxed);
+    pub fn uploaded(bytes: usize, took: std::time::Duration) {
+        UPLOADS[0].fetch_add(1, Ordering::Relaxed);
+        UPLOADS[1].fetch_add(bytes as u64, Ordering::Relaxed);
+        UPLOADS[2].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
+    }
+
+    /// The atlas made another page.
+    pub fn page_made(took: std::time::Duration) {
+        UPLOADS[3].fetch_add(1, Ordering::Relaxed);
+        UPLOADS[4].fetch_add(took.as_nanos() as u64, Ordering::Relaxed);
     }
 
     /// 0 unknown, 1 storage buffers, 2 a texture: how the renderer hands the GPU its instances.
@@ -15806,9 +15813,10 @@ pub mod draw_stats {
         KEYBOARD.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Texture writes and their bytes since the last call.
-    pub fn uploads_take() -> (u64, u64) {
-        (UPLOADS.swap(0, std::sync::atomic::Ordering::Relaxed), UPLOAD_BYTES.swap(0, std::sync::atomic::Ordering::Relaxed))
+    /// Since the last call: texture writes, their bytes and nanoseconds; atlas pages made, and
+    /// theirs.
+    pub fn uploads_take() -> [u64; 5] {
+        std::array::from_fn(|i| UPLOADS[i].swap(0, Ordering::Relaxed))
     }
 
     /// Each draw's and each present's time in microseconds since the last call (at most 4096

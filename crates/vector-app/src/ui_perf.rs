@@ -46,7 +46,8 @@ struct Stretch {
     gap: [f64; 2],
     missed: usize,
     /// Texture writes from the CPU, and their MB.
-    uploads: (u64, f64),
+    /// Texture writes, their megabytes and milliseconds; atlas pages made, and theirs.
+    uploads: [f64; 5],
     /// Mean ms of each platform draw waiting for a buffer, recording and submitting, handing off.
     parts: [f64; 3],
     /// Mean per frame, in whole targets: what each kind of primitive covers, and what was redrawn.
@@ -82,8 +83,8 @@ fn measure(name: &'static str, from: Instant, budget: f64) -> Stretch {
         gap: [q(&gap, 0.95), q(&gap, 1.)],
         missed: gap.iter().filter(|us| **us as f64 / 1000. > budget * 1.5).count(),
         uploads: {
-            let (n, bytes) = gpui::draw_stats::uploads_take();
-            (n, bytes as f64 / 1e6)
+            let u = gpui::draw_stats::uploads_take().map(|v| v as f64);
+            [u[0], u[1] / 1e6, u[2] / 1e6, u[3], u[4] / 1e6]
         },
         parts: {
             let (n, sums) = gpui::draw_stats::present_parts_take();
@@ -539,8 +540,8 @@ impl VectorApp {
                     s.present[0], s.present[1], s.gap[0], s.gap[1], s.missed
                 ));
                 lines.push(format!(
-                    "  uploads {} ({:.1} MB); present mean: buffer wait {:.1}, GPU submit {:.1}, hand-off {:.1}", // i18n-exempt: diagnostic report
-                    s.uploads.0, s.uploads.1, s.parts[0], s.parts[1], s.parts[2]
+                    "  uploads {} ({:.1} MB, {:.1} ms), atlas pages {} ({:.1} ms); present mean: buffer wait {:.1}, GPU submit {:.1}, hand-off {:.1}", // i18n-exempt: diagnostic report
+                    s.uploads[0], s.uploads[1], s.uploads[2], s.uploads[3], s.uploads[4], s.parts[0], s.parts[1], s.parts[2]
                 ));
                 let f = s.fill;
                 lines.push(format!(
