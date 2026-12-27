@@ -75,7 +75,8 @@ oo7 = { git = "https://github.com/zed-industries/oo7", rev = "731c1215edb6905876
     "native_crypto",
 ] }
 calloop = "0.14.3"
-notify-rust = "4"
+# 4.19 moves to zbus 6, beside the zbus 5 the rest of the Linux platform links.
+notify-rust = ">=4, <4.19"
 raw-window-handle = "0.6"
 
 # Used in both windowing options
