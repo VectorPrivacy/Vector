@@ -232,13 +232,29 @@ impl Store {
         self.disk.remove_file(&self.hy_path());
     }
 
-    /// Hy files other than those pinned, left by an older build.
+    /// Hy files other than those pinned, left by an older build. Another Vector may be writing
+    /// beside a pinned one: [`Self::sweep_hy`] is for those.
     #[cfg(feature = "hy")]
     pub fn stale_hy(&self) -> Vec<PathBuf> {
         let dir = self.root.join("hy");
-        let tiles = crate::hy::tiles_path(&self.hy_path());
-        let tiles = tiles.file_name().and_then(|n| n.to_str());
-        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name && Some(n.as_str()) != tiles).map(|n| dir.join(n)).collect()
+        let tiles = crate::hy::kept_beside(&self.hy_path());
+        let tiles = tiles.as_deref().and_then(|t| t.file_name()?.to_str());
+        self.disk
+            .list(&dir)
+            .into_iter()
+            .filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name && Some(n.as_str()) != tiles)
+            .filter(|n| ![self.hy_path(), self.hy_best_path()].iter().any(|model| crate::hy::claimed(model, n)))
+            .map(|n| dir.join(n))
+            // Another Vector may be downloading it.
+            .filter(|path| path.extension().is_none_or(|e| e != "part") || crate::hy::quiet(path))
+            .collect()
+    }
+
+    /// Removes what a Vector that was killed left half written beside the Hy models.
+    #[cfg(feature = "hy")]
+    pub fn sweep_hy(&self) {
+        crate::hy::sweep(&self.hy_path());
+        crate::hy::sweep(&self.hy_best_path());
     }
 
     pub fn lid_sink(&self) -> std::io::Result<Sink> {

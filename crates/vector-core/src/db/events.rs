@@ -143,6 +143,40 @@ pub fn event_exists(event_id: &str) -> Result<bool, String> {
     event_exists_on(&conn, event_id)
 }
 
+/// What a stored poll's tags JSON holds; a quote inside any other tag is escaped, so nothing else does.
+const POLL_MARK: &str = "[\"polltype\",";
+
+/// Whether a stored message's tags JSON describes a poll.
+pub(super) fn is_poll(tags_json: &str) -> bool {
+    tags_json.contains(POLL_MARK)
+}
+
+/// Whether the stored message `id` carries a poll.
+pub fn holds_poll(id: &str) -> bool {
+    super::get_db_connection_guard_static().is_ok_and(|c| {
+        c.query_row("SELECT 1 FROM events WHERE id = pack(?1) AND instr(tags, ?2) > 0", rusqlite::params![id, POLL_MARK], |_| Ok(())).is_ok()
+    })
+}
+
+/// Put `poll`, and the text without its note, on a stored post a build kept without them.
+pub fn restore_poll(id: &str, content: &str, poll: &crate::polls::Poll) -> Result<(), String> {
+    let _seal = crate::crypto::gate::sealing();
+    let conn = super::get_write_connection_guard_static()?;
+    let held: Option<String> = conn
+        .query_row("SELECT tags FROM events WHERE id = pack(?1)", [id], |r| r.get(0))
+        .optional()
+        .map_err(|e| format!("read post tags: {e}"))?;
+    let Some(held) = held.filter(|t| !is_poll(t)) else { return Ok(()) };
+    let mut tags: Vec<Vec<String>> = serde_json::from_str(&held).unwrap_or_default();
+    tags.extend(poll.describe());
+    let tags = serde_json::to_string(&tags).map_err(|e| e.to_string())?;
+    crate::crypto::seal_batch(|sealer| {
+        conn.execute("UPDATE events SET content = pack(?2), tags = ?3 WHERE id = pack(?1)", rusqlite::params![id, sealer.seal_set(content)?, tags])
+            .map_err(|e| format!("restore poll: {e}"))
+    })
+    .map(|_| ())
+}
+
 /// Which of `event_ids` are stored: [`event_exists`] for a whole page in one read.
 pub fn existing_event_ids(event_ids: &[String]) -> Result<std::collections::HashSet<String>, String> {
     if event_ids.is_empty() {
