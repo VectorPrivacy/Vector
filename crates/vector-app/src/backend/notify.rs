@@ -110,6 +110,7 @@ fn ready() {
 /// A notification's Mark Read: it covers everything sent until now, held here yet or not.
 pub(super) async fn mark_read(chat_id: String) -> bool {
     vector_core::read_sync::local_read(&chat_id, vector_core::clock::now_secs());
+    super::messaging::mark_threads_read(&chat_id);
     super::messaging::mark_as_read(chat_id, None).await
 }
 
