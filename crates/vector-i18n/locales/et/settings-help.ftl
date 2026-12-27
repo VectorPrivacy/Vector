@@ -72,8 +72,6 @@ settings-help-open-at-startup = Ava Vector arvuti käivitumisel
 settings-help-private-clipboard = Privaatne lõikelaud
     .text = Kui see on sees, jääb Vectoris kopeeritud fail <b>Vectori mällu</b>: saad selle kleepida igasse siinsesse vestlusse koos nime ja tüübiga ning kettale ei jää sellest jälgegi.<br><br>Teised rakendused seda faili siis kleepida ei saa.<br><br>Väljas: kopeeritud failid lähevad süsteemi lõikelauale päris failidena, nii et saad need kleepida igasse rakendusse, Finderisse või Exploreri aknasse. Selleks kirjutatakse kettale ajutine koopia, mis kustutatakse Vectori järgmisel avamisel.
 
-settings-help-send-typing = Näita teistele, kui kirjutan
-    .text = Kui see on sees, <b>näeb vestluskaaslane, et sa parajasti talle kirjutad</b>.<br><br>Lülita see välja, kui sa ei taha, et teised seda teaksid.
 
 settings-help-proxy-media = Eelvaated ja meedia proksi kaudu
     .text = Linkide eelvaated ja kõik allalaadimised (profiilipildid, päisepildid, kohandatud emojid, GIF-id, lingina postitatud pildid, manused, taustapildid, kogukondade logod, minirakendused) tulevad sinu Magnitude'i serveri kaudu, mitte otse sellesse seadmesse. Otse suhtleb Vector ainult sinu Nostri releede ja Vectori enda serveritega.<br><br>Kui laadid faili otse, näeb selle majutaja <b>sinu</b> aadressi; Magnitude'i kaudu näeb ta hoopis serveri oma. Selleks peab sinu Blossomi serverite loendis olema Magnitude'i server, mis seda pakub.<br><br>Kui kasutad Tori või I2P-d ja sobivat Magnitude'i serverit pole, laaditakse lingi eelvaade selle võrgu kaudu.<br><br>Väljas: kõik laaditakse otse algallikast.

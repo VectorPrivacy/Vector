@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = ซ่อนแถบคอมมูนิต�
 settings-toggle-web-previews = แสดงตัวอย่างเว็บ
 settings-toggle-strip-tracking = ป้องกันการติดตาม URL
 settings-toggle-private-clipboard = คลิปบอร์ดส่วนตัว
-settings-toggle-send-typing-indicators = ส่งสถานะกำลังพิมพ์
 settings-toggle-privacy-proxy-media = ใช้พร็อกซีกับตัวอย่างและสื่อ
 settings-toggle-players = เครื่องเล่นวิดีโอ
 settings-toggle-streamer-on = โหมดสตรีมเมอร์

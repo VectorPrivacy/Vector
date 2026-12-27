@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = Topluluk çubuğunu gizle
 settings-toggle-web-previews = Web önizlemelerini göster
 settings-toggle-strip-tracking = Bağlantılardaki izleyicileri temizle
 settings-toggle-private-clipboard = Özel pano
-settings-toggle-send-typing-indicators = Yazıyor göstergesini gönder
 settings-toggle-privacy-proxy-media = Önizlemeleri ve medyayı proxy ile yükle
 settings-toggle-players = Video oynatıcıları
 settings-toggle-streamer-on = Yayıncı modu

@@ -72,8 +72,6 @@ settings-help-open-at-startup = Lanĉi Vector kun la komputilo
 settings-help-private-clipboard = Privata tondujo
     .text = Dosiero, kiun vi kopias en Vector, <b>restas en la memoro de Vector</b>: algluu ĝin en iun ajn babilon ĉi tie, kaj ĝi alvenos kun sia nomo kaj tipo, sen iam ajn tuŝi vian diskon.<br><br>Aliaj aplikaĵoj ne povas alglui ĝin, dum tio estas ŝaltita.<br><br>Malŝaltita: kopiitaj dosieroj iras al la tondujo de la sistemo kiel veraj dosieroj, do vi povas alglui ilin en ajna aplikaĵo, en Finder aŭ en Explorer. Por tio Vector skribas provizoran kopion sur la diskon kaj forigas ĝin ĉe la sekva lanĉo.
 
-settings-help-send-typing = Montri al aliaj, ke mi tajpas
-    .text = Viaj kontaktoj <b>vidas, kiam vi tajpas</b> mesaĝon al ili.<br><br>Malŝaltu tion, se vi ne volas, ke aliaj sciu, kiam vi skribas.
 
 settings-help-proxy-media = Antaŭrigardoj kaj dosieroj per prokurilo
     .text = Antaŭrigardoj de ligiloj kaj ĉiuj elŝutoj (profilbildoj, rubandoj, propraj emoĝioj, GIF-oj, bildoj senditaj kiel ligiloj, aldonaĵoj, fonbildoj, bildetoj de komunumoj, miniaplikaĵoj) alvenas tra via Magnitude-servilo, ne rekte al ĉi tiu aparato. Rekte Vector konektiĝas nur al viaj Nostr-relajsoj kaj al siaj propraj serviloj.<br><br>Kiam dosiero ŝargiĝas rekte, ĝia gastiganto vidas <b>vian</b> adreson; tra Magnitude ĝi vidas nur la servilon. Por tio necesas en via Blossom-listo Magnitude-servilo, kiu ofertas tion.<br><br>Se vi uzas Tor aŭ I2P kaj neniu Magnitude-servilo haveblas, antaŭrigardoj ŝargiĝas tra tiu reto.<br><br>Malŝaltita: ĉio ŝargiĝas rekte el sia fonto.

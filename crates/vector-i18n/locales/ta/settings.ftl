@@ -85,7 +85,6 @@ settings-toggle-cc-rail-hidden = சமூகப் பட்டியை மற
 settings-toggle-web-previews = வெப் முன்னோட்டங்களைக் காட்டு
 settings-toggle-strip-tracking = லிங்குகளில் டிராக்கிங்கைத் தடு
 settings-toggle-private-clipboard = பிரைவேட் கிளிப்போர்டு
-settings-toggle-send-typing-indicators = டைப் செய்வதைக் காட்டு
 settings-toggle-privacy-proxy-media = முன்னோட்டங்களும் மீடியாவும் ப்ராக்ஸி வழியாக
 settings-toggle-players = வீடியோ பிளேயர்கள்
 settings-toggle-streamer-on = ஸ்ட்ரீமர் மோட்

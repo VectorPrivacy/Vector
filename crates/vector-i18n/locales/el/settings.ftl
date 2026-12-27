@@ -129,7 +129,6 @@ settings-toggle-strip-tracking = Αποτροπή παρακολούθησης �
 
 settings-toggle-private-clipboard = Ιδιωτικό πρόχειρο
 
-settings-toggle-send-typing-indicators = Εμφάνιση ότι πληκτρολογώ
 
 settings-toggle-privacy-proxy-media = Προεπισκοπήσεις και πολυμέσα μέσω διακομιστή
 

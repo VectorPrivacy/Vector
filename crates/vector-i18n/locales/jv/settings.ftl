@@ -128,7 +128,6 @@ settings-toggle-strip-tracking = Cegah Pelacakan URL
 
 settings-toggle-private-clipboard = Clipboard Pribadi
 
-settings-toggle-send-typing-indicators = Kirim Indikator Ngetik
 
 settings-toggle-privacy-proxy-media = Proxy Pratinjau & Media
 

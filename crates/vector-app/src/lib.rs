@@ -162,6 +162,7 @@ mod untrack;
 mod memprobe;
 mod model3d;
 mod nearview;
+mod topic;
 mod tradeoffs;
 mod trim;
 mod handoff;
@@ -169,6 +170,7 @@ mod handoff;
 mod vkselect;
 mod callvideo;
 mod callpics;
+mod doing;
 mod downgrade;
 mod screenpick;
 #[cfg(not(target_family = "wasm"))]

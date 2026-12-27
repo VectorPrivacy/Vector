@@ -72,8 +72,6 @@ settings-help-open-at-startup = Hap Vector kur ndizet kompjuteri
 settings-help-private-clipboard = Kujtesa private e kopjimit
     .text = Kur aktivizohet, skedari që kopjon në Vector <b>mbetet në memorien e aplikacionit</b>: ngjite në cilëndo bisedë këtu dhe mbërrin me emrin dhe llojin e vet, pa kaluar fare në disk.<br><br>Ndërkohë, aplikacionet e tjera nuk mund ta ngjitin.<br><br>Kur çaktivizohet: skedarët e kopjuar shkojnë në kujtesën e sistemit si skedarë të vërtetë dhe mund të ngjiten në çdo aplikacion, në Finder ose Explorer. Për këtë shkruhet një kopje e përkohshme në disk, që fshihet herën tjetër që hapet Vector.
 
-settings-help-send-typing = Trego kur po shkruaj
-    .text = Kur aktivizohet, Vector <b>u tregon kontakteve kur po u shkruan</b> një mesazh.<br><br>Çaktivizoje nëse nuk do që të tjerët ta dinë se po shkruan.
 
 settings-help-proxy-media = Parapamjet dhe media me proxy
     .text = Merr parapamjet e lidhjeve dhe çdo shkarkim (fotot e profilit, banderolat, emojit e personalizuara, GIF-et, imazhet e dërguara si lidhje, bashkëngjitjet, sfondet, logot e komuniteteve, miniaplikacionet) përmes serverit tënd Magnitude dhe jo nga kjo pajisje. Drejtpërdrejt kontaktohen vetëm reletë e tua Nostr dhe serverët e vetë Vector.<br><br>Një skedar i marrë drejtpërdrejt është një kërkesë nga adresa <b>jote</b> te kushdo që e mban; përmes Magnitude, ai sheh serverin. Duhet një server Magnitude në listën tënde Blossom që e ofron këtë.<br><br>Me Tor ose I2P, një parapamje lidhjeje që s’ka server Magnitude për ta marrë kalon përmes atij rrjeti.<br><br>Kur çaktivizohet: gjithçka merret drejtpërdrejt nga burimi.

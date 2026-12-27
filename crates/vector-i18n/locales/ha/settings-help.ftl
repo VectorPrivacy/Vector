@@ -69,8 +69,6 @@ settings-help-minimize-to-tray = Ƙanƙanta zuwa Tire
 settings-help-private-clipboard = Clipboard na Sirri
     .text = Idan an kunna, fayil da ka kwafa a Vector <b>yana zama a ƙwaƙwalwar Vector</b>: manna shi a kowace hira a nan ya isa da sunansa da nau'insa, ba tare da ya taɓa faifanka ba.<br><br>Wasu manhajoji ba za su iya manna shi ba yayin da wannan yake kunne.<br><br>A kashe: fayilolin da aka kwafa suna shiga clipboard ɗin tsarinka a matsayin fayiloli na gaske, don haka suna manne a kowace manhaja, Finder ko Explorer. Wannan yana rubuta kwafin wucin gadi a faifai, wanda ake sharewa a lokaci na gaba da Vector ya buɗe.
 
-settings-help-send-typing = Aika Alamar Rubutu
-    .text = Idan an kunna, Vector zai <b>sanar da abokan hulɗarka lokacin da kake rubuta</b> musu saƙo.<br><br>Kashe shi idan ka fi son rubutu ba tare da wasu sun san kana rubuta saƙo ba.
 
 settings-help-proxy-media = Proxy na Samfoti da Kafafen Watsa Labarai
     .text = Yana ɗauko samfotin mahaɗai da kowane saukewa (avatars, banners, emoji na musamman, GIFs, hotunan da aka wallafa a matsayin mahaɗai, haɗe-haɗe, bangon waya, tambarin al'ummomi, mini apps) ta sabar Magnitude ɗinka maimakon daga wannan na'ura. Relays ɗinka na Nostr da sabar Vector kaɗai ake isa kai tsaye.<br><br>Fayil da aka loda kai tsaye buƙata ce daga adireshin <b>ka</b> zuwa mai ɗaukar nauyinsa; ta Magnitude, su suna ganin sabar a maimakon haka. Yana buƙatar sabar Magnitude a jerin Blossom ɗinka da ke ba da shi.<br><br>A Tor ko I2P, samfotin mahaɗi da babu sabar Magnitude da za ta ɗauko shi yana lodawa ta wannan hanyar sadarwa maimakon haka.<br><br>A kashe: kowane abu yana lodawa kai tsaye daga tushensa.

@@ -95,7 +95,9 @@ pub enum RumorProcessingResult {
     /// A typing indicator update
     TypingIndicator {
         profile_id: String,
+        /// 0 when what they were doing stopped.
         until: u64,
+        activity: crate::activity::Activity,
     },
     /// A leave request from a group member (admin should auto-remove them)
     LeaveRequest {
@@ -243,8 +245,9 @@ pub fn process_rumor(
     download_dir: &Path,
 ) -> Result<RumorProcessingResult, String> {
     // NIP-40: an event arriving already expired is dropped on receipt. Never a delete:
-    // refusing an expired tombstone would bring back what it erased.
-    if rumor.kind != Kind::EventDeletion && already_expired(extract_nip40_expiration(&rumor)) {
+    // refusing an expired tombstone would bring back what it erased. Nor a stop, which is sent
+    // expired so that older clients drop it here.
+    if rumor.kind != Kind::EventDeletion && !is_activity_stop(&rumor) && already_expired(extract_nip40_expiration(&rumor)) {
         return Ok(RumorProcessingResult::Ignored);
     }
     match rumor.kind {
@@ -850,6 +853,15 @@ fn process_app_specific(
 
     // Check if this is a typing indicator
     if is_typing_indicator(&rumor) {
+        let activity = crate::activity::Activity::from_tags(rumor.tags.iter());
+        if activity == crate::activity::Activity::Stopped {
+            // One from a catch-up is about something long over.
+            if rumor.created_at.as_secs() + 30 < crate::clock::now_secs() {
+                return Ok(RumorProcessingResult::Ignored);
+            }
+            let profile_id = rumor.pubkey.to_bech32().map_err(|e| format!("Failed to convert pubkey to bech32: {}", e))?;
+            return Ok(RumorProcessingResult::TypingIndicator { profile_id, until: 0, activity });
+        }
         let expiry_tag = rumor.tags
             .find_kind("expiration")
             .ok_or("Typing indicator missing expiration tag")?;
@@ -871,6 +883,7 @@ fn process_app_specific(
         return Ok(RumorProcessingResult::TypingIndicator {
             profile_id,
             until: expiry_timestamp,
+            activity,
         });
     }
 
@@ -1167,6 +1180,12 @@ fn extract_reply_reference(rumor: &RumorEvent) -> String {
         }
         _ => String::new(),
     }
+}
+
+fn is_activity_stop(rumor: &RumorEvent) -> bool {
+    rumor.kind == Kind::ApplicationSpecificData
+        && is_typing_indicator(rumor)
+        && crate::activity::Activity::from_tags(rumor.tags.iter()) == crate::activity::Activity::Stopped
 }
 
 /// Check if rumor is a typing indicator
@@ -1622,6 +1641,24 @@ mod tests {
         let result = process_rumor(rumor, ctx, &temp_dir()).unwrap();
 
         assert!(matches!(result, RumorProcessingResult::Ignored));
+    }
+
+    #[test]
+    fn a_richer_activity_is_typing_with_a_tag_and_a_stop_is_already_expired() {
+        use crate::activity::{Activity, FileKind};
+        let keys = test_keypair();
+        let now = crate::clock::now_secs();
+        let read = |activity: &Activity, at: u64| {
+            let mut t = vec![Tag::identifier("vector"), Tag::expiration(Timestamp::from_secs(at + activity.lasts_secs()))];
+            t.extend(activity.to_tag());
+            let mut rumor = make_rumor(&keys, Kind::ApplicationSpecificData, "typing", tags(t));
+            rumor.created_at = Timestamp::from_secs(at);
+            process_rumor(rumor, dm_context(&keys), &temp_dir()).unwrap()
+        };
+        let sending = Activity::Sending { kind: FileKind::Video, percent: Some(45) };
+        assert!(matches!(read(&sending, now), RumorProcessingResult::TypingIndicator { until, activity, .. } if until > now && activity == sending));
+        assert!(matches!(read(&Activity::Stopped, now), RumorProcessingResult::TypingIndicator { until: 0, activity: Activity::Stopped, .. }));
+        assert!(matches!(read(&Activity::Stopped, now - 600), RumorProcessingResult::Ignored));
     }
 
     #[test]

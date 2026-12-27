@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Stopp sporing i lenkjer
 
 settings-toggle-private-clipboard = Privat utklippstavle
 
-settings-toggle-send-typing-indicators = Vis når eg skriv
 
 settings-toggle-privacy-proxy-media = Proxy for førehandsvisingar og medium
 

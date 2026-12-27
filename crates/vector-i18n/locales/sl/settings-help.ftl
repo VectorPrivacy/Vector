@@ -72,8 +72,6 @@ settings-help-open-at-startup = Odpri Vector ob zagonu računalnika
 settings-help-private-clipboard = Zasebno odložišče
     .text = Ko je vklopljeno, datoteka, ki jo kopiraš v Vectorju, <b>ostane v njegovem pomnilniku</b>: prilepiš jo lahko v kateri koli klepet, kamor prispe z imenom in vrsto, ne da bi se kdaj dotaknila diska.<br><br>Medtem je v druge aplikacije ne moreš prilepiti.<br><br>Izklopljeno: kopirane datoteke gredo v odložišče sistema kot prave datoteke, zato jih lahko prilepiš v katero koli aplikacijo, Finder ali Raziskovalca. Pri tem se na disk zapiše začasna kopija, ki se izbriše, ko naslednjič odpreš Vector.
 
-settings-help-send-typing = Pokaži drugim, da tipkam
-    .text = Ko je vklopljeno, tvoji stiki <b>vidijo, kdaj jim pišeš sporočilo</b>.<br><br>Izklopi, če ne želiš, da drugi vedo, da pravkar nekaj sestavljaš.
 
 settings-help-proxy-media = Predogledi in predstavnost prek posrednika
     .text = Predoglede povezav in vse prenose (profilne slike, pasice, emodžije po meri, GIF-e, slike, objavljene kot povezave, priloge, ozadja, logotipe skupnosti, mini aplikacije) pridobi tvoj strežnik Magnitude in ne ta naprava. Neposredno so dosegljivi samo tvoji releji Nostr in Vectorjevi strežniki.<br><br>Ko datoteko naložiš neposredno, njen gostitelj dobi zahtevo s <b>tvojega</b> naslova; če gre prek strežnika Magnitude, vidi samo naslov tega strežnika. Na tvojem seznamu Blossom mora biti strežnik Magnitude, ki to ponuja.<br><br>V omrežju Tor ali I2P se predogled povezave, ki ga ne more pridobiti noben strežnik Magnitude, naloži prek tega omrežja.<br><br>Izklopljeno: vse se naloži neposredno z izvornega mesta.

@@ -68,6 +68,7 @@ impl SendCallback for Callback {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .insert(msg.id.clone(), Arc::new(AtomicBool::new(false)));
+            vector_core::activity::upload_began(chat_id, &msg.id, vector_core::activity::FileKind::of(&msg.attachments));
         }
         vector_core::traits::emit_message_new(chat_id, msg);
     }
@@ -88,6 +89,7 @@ impl SendCallback for Callback {
         {
             return Err("Upload cancelled".into()); // i18n-exempt: sentinel, matched by the send path
         }
+        vector_core::activity::upload_progress(pending_id, Some(percentage));
         vector_core::emit_event(
             "attachment_upload_progress",
             &json!({ "id": pending_id, "progress": percentage, "bytesSent": bytes_sent }),
@@ -96,6 +98,7 @@ impl SendCallback for Callback {
     }
 
     fn on_upload_stage(&self, pending_id: &str, stage: &str, pct: Option<u8>) {
+        vector_core::activity::upload_progress(pending_id, None);
         vector_core::emit_event(
             "attachment_upload_stage",
             &json!({ "id": pending_id, "stage": stage, "progress": pct }),
@@ -110,6 +113,7 @@ impl SendCallback for Callback {
     }
 
     fn on_sent(&self, chat_id: &str, old_id: &str, msg: &Message) {
+        vector_core::activity::upload_ended(old_id, true);
         UPLOAD_CANCEL.lock().unwrap_or_else(|e| e.into_inner()).remove(old_id);
         if old_id.starts_with("pending-") && old_id != msg.id {
             let pending_id = old_id.to_string();
@@ -128,6 +132,7 @@ impl SendCallback for Callback {
     }
 
     fn on_failed(&self, chat_id: &str, old_id: &str, msg: &Message) {
+        vector_core::activity::upload_ended(old_id, false);
         let cancelled = UPLOAD_CANCEL
             .lock()
             .unwrap_or_else(|e| e.into_inner())

@@ -86,7 +86,6 @@ settings-toggle-cc-rail-hidden = Masquer la barre des communautés
 settings-toggle-web-previews = Afficher les aperçus web
 settings-toggle-strip-tracking = Empêcher le pistage dans les URL
 settings-toggle-private-clipboard = Presse-papiers privé
-settings-toggle-send-typing-indicators = Envoyer les indicateurs de saisie
 settings-toggle-privacy-proxy-media = Aperçus et médias via proxy
 settings-toggle-players = Lecteurs vidéo
 settings-toggle-streamer-on = Mode diffusion

@@ -550,6 +550,8 @@ pub struct VectorApp {
     pins: crate::pins::Pins,
     forum: crate::forum::Forum,
     edit_history: Option<crate::edithistory::EditHistory>,
+    /// A channel's description, shown whole.
+    topic_card: Option<crate::topic::View>,
     reaction_tip: Option<crate::reactpop::Pop>,
     reaction_details: Option<crate::reactpop::Pop>,
     rx_hover: Option<(String, String)>,
@@ -564,8 +566,13 @@ pub struct VectorApp {
     return_shown: bool,
     /// The typing strip's shadow: none while pinned, full a few pixels up the history.
     typing_fade: f32,
-    /// When this client last told the open chat it was typing, and the draft's length then.
-    typing_sent: Option<(String, web_time::Instant)>,
+    /// The card listing everyone the typing strip counts, over the strip that opened it.
+    typing_card: bool,
+    /// Bumped as the pointer comes and goes over either, so an earlier wait is ignored.
+    typing_hover: u64,
+    /// Bumped per edit of the own-words field, so only the last is saved.
+    words_gen: u64,
+    typing_line: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     draft_len: usize,
     secret_guard: Option<crate::secretguard::Guard>,
     /// The next send has been through the secret guard.
@@ -1599,6 +1606,7 @@ impl VectorApp {
             forum: crate::forum::Forum::new(),
             overlay_forum: None,
             edit_history: None,
+            topic_card: None,
             reaction_tip: None,
             reaction_details: None,
             rx_hover: None,
@@ -1610,7 +1618,10 @@ impl VectorApp {
             unread_below: 0,
             return_shown: false,
             typing_fade: 0.,
-            typing_sent: None,
+            typing_card: false,
+            typing_hover: 0,
+            words_gen: 0,
+            typing_line: Rc::default(),
             draft_len: 0,
             secret_guard: None,
             secret_pass: false,
@@ -2142,7 +2153,11 @@ impl VectorApp {
                     (c.id.clone(), who)
                 })
                 .collect();
+            // VECTOR_DOING gives them, in turn, each `activity` of a JSON list.
+            let doing: Vec<serde_json::Value> = std::env::var("VECTOR_DOING").ok().and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
             for (id, who) in typing {
+                let held = who.iter().zip(&doing).map(|(n, a)| (n.clone(), crate::doing::Doing::next(None, vector_core::activity::Activity::from_json(a), now))).collect();
+                store.doing.insert(id.clone(), held);
                 store.typing.insert(id, (who, now));
             }
         }
@@ -4260,11 +4275,27 @@ impl VectorApp {
         self.notify_list_rows(moved, cx);
     }
 
-    fn set_typing(&mut self, chat: &str, typers: Vec<String>, cx: &mut Context<Self>) {
+    /// `doing`: who the news is about, and what they do now.
+    fn set_typing(&mut self, chat: &str, typers: Vec<String>, doing: Option<(String, vector_core::activity::Activity)>, cx: &mut Context<Self>) {
+        use vector_core::activity::Activity;
         let mut store = self.store.borrow_mut();
         let now = store.now_ms();
-        let showing = store.typing.get(chat).is_some_and(|(who, at)| *who == typers && now.saturating_sub(*at) <= data::TYPING_TTL_MS);
-        store.typing.insert(chat.to_string(), (typers, now));
+        let before = store.typers_doing(chat);
+        store.typing.insert(chat.to_string(), (typers.clone(), now));
+        let held = store.doing.entry(chat.to_string()).or_default();
+        if let Some((who, activity)) = doing {
+            match activity {
+                Activity::Stopped => drop(held.remove(&who)),
+                a => {
+                    let next = crate::doing::Doing::next(held.get(&who), a, now);
+                    held.insert(who, next);
+                }
+            }
+        }
+        held.retain(|n, _| typers.contains(n));
+        // Only what shows counts: when it was last said doesn't.
+        let seen = |l: Vec<crate::doing::Typer>| l.into_iter().map(|(n, d)| (n, d.map(|d| (d.activity, d.since)))).map(|(n, d)| (n, d.map(|(a, s)| if matches!(a, Activity::Recording { .. }) { (Activity::Recording { secs: 0 }, s) } else { (a, 0) }))).collect::<Vec<_>>();
+        let showing = seen(before) == seen(store.typers_doing(chat));
         drop(store);
         // A renewal changes nothing on screen; the strip's own wake finds it renewed.
         if showing {
@@ -4759,7 +4790,8 @@ impl VectorApp {
             "typing-update" => {
                 let Some(chat) = payload.get("conversation_id").and_then(Value::as_str) else { return };
                 let typers: Vec<String> = payload.get("typers").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
-                self.set_typing(chat, typers, cx);
+                let doing = payload.get("npub").and_then(Value::as_str).zip(payload.get("activity"));
+                self.set_typing(chat, typers, doing.map(|(n, a)| (n.to_string(), vector_core::activity::Activity::from_json(a))), cx);
                 self.scoped = true;
             }
             "embed_video_progress" => {
@@ -5937,14 +5969,17 @@ impl VectorApp {
         self.embed_modal = None;
         self.new_chat = None;
         self.edit_history = None;
+        self.topic_card = None;
         self.reaction_tip = None;
         self.reaction_details = None;
+        self.typing_card = false;
         self.rx_hover = None;
         if self.open.as_ref() != Some(&id) && self.rec.state != crate::recorder::State::Idle {
             if let Some(src) = self.rec.source {
                 let _ = crate::audio::engine().map(|e| e.stop(src));
             }
             vector_media::voice::AudioRecorder::global().cancel();
+            self.tell_recording(false);
             self.rec.idle();
         }
         self.drop_gap();
@@ -6519,6 +6554,32 @@ impl VectorApp {
     }
 
     /// A click on a message's text.
+    /// Something pressed inside a channel's description, in the header or its card.
+    fn on_topic(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        match target {
+            Target::Link(url) => {
+                // A Vector link goes somewhere the card would cover.
+                if vector_core::deep_link::parse_deep_link(&url).is_some() {
+                    self.topic_card = None;
+                }
+                self.follow_url(&url, None, window, cx);
+            }
+            Target::Mention(npub) => {
+                self.topic_card = None;
+                let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
+                self.show_mini(npub.to_string(), None, Some(at), cx);
+            }
+            Target::Code(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string())),
+            Target::Spoiler(id) => {
+                if let Some(v) = self.topic_card.as_mut() {
+                    v.revealed.insert(id);
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
     fn on_text(
         &mut self,
         msg_id: String,
@@ -8835,26 +8896,27 @@ impl VectorApp {
         if !self.live || !grew || slash || matches!(self.mode, Mode::Edit { .. }) {
             return;
         }
-        if self.typing_sent.as_ref().is_some_and(|(id, at)| *id == chat && at.elapsed().as_millis() < data::TYPING_TTL_MS as u128) {
+        if !vector_core::activity::typing_due(&chat) || !self.tells(&chat) {
             return;
         }
-        {
-            let store = self.store.borrow();
-            if chat == store.my_npub || store.chats.iter().find(|c| c.id == chat).is_none_or(|c| store.is_request(c)) {
-                return;
-            }
+        let _ = backend::run(async move { vector_core::activity::typing(&chat, &vector_i18n::language()).await });
+    }
+
+    /// Whether `chat` may hear what we are doing in it: not ourselves, nor a request still waiting.
+    fn tells(&self, chat: &str) -> bool {
+        let store = self.store.borrow();
+        chat != store.my_npub && store.chats.iter().find(|c| c.id == chat).is_some_and(|c| !store.is_request(c))
+    }
+
+    fn tell_recording(&self, on: bool) {
+        if !self.live {
+            return;
         }
-        self.typing_sent = Some((chat.clone(), web_time::Instant::now()));
-        let _ = backend::run(async move {
-            if !backend::prefs::sql_bools(&[("send_typing_indicators", true)])[0] {
-                return;
-            }
-            if chat.starts_with("npub1") {
-                let _ = vector_core::VectorCore.send_typing(&chat).await;
-            } else {
-                let _ = vector_core::VectorCore.send_community_typing(&chat).await;
-            }
-        });
+        match self.open.as_deref().filter(|_| on) {
+            Some(chat) if self.tells(chat) => vector_core::activity::recording_began(chat),
+            Some(_) => {}
+            None => vector_core::activity::recording_ended(),
+        }
     }
 
     fn cancel_mode(&mut self, cx: &mut Context<Self>) {
@@ -8983,6 +9045,7 @@ impl VectorApp {
             cx.notify();
             return;
         }
+        vector_core::activity::message_sent(&id);
         let reply = match &mode {
             Mode::Reply { id, .. } => id.clone(),
             _ => String::new(),
@@ -9867,7 +9930,22 @@ impl VectorApp {
                 },
             )
         });
+        let topic_card = self.topic_card.as_ref().and_then(|view| {
+            let (a, b) = (cx.entity().downgrade(), cx.entity().downgrade());
+            let close = Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                a.update(cx, |app, cx| {
+                    app.topic_card = None;
+                    cx.notify();
+                })
+                .ok();
+            });
+            let press: crate::inline::OnClick = Rc::new(move |t, w, cx| {
+                b.update(cx, |app, cx| app.on_topic(t, w, cx)).ok();
+            });
+            crate::topic::render(view, &self.store.borrow(), &self.media, close, press)
+        });
         root.children(net_dialog)
+            .children(topic_card.map(|p| gpui::deferred(p).with_priority(13)))
             .children(key_sheet)
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
@@ -10717,7 +10795,7 @@ pub(crate) fn avatar(store: &Store, npub: &str, size: f32) -> AnyElement {
             .rounded_full()
             .flex_shrink_0()
             .into_any_element(),
-        None => img("icons/user-placeholder.svg")
+        None => img(crate::theme::user_face())
             .size(px(size))
             .rounded_full()
             .flex_shrink_0()
@@ -11835,22 +11913,129 @@ fn get_started(width: f32, cx: &mut Context<VectorApp>) -> impl IntoElement {
 
 /// `.chatlist-contact` (ChatlistRow.svelte).
 /// The chat list's last-message line (`chatPreviewText`).
-/// `.typing-strip`: who is typing in the open chat, in the room the last row keeps clear
-/// above the composer.
-fn typing_strip(store: &Store, chat: &str, fade: f32, window: &Window) -> Option<AnyElement> {
-    const FACES: usize = 3;
-    let typers = store.typers(chat);
-    if typers.is_empty() {
-        return None;
-    }
-    let names: Vec<String> = if typers.len() > 3 { Vec::new() } else { typers.iter().map(|n| crate::kit::escape(&store.name(n))).collect() };
-    let name = |i: usize| names.get(i).map_or("", String::as_str);
-    let line = crate::t::typing_strip(typers.len(), name(0), name(1), name(2));
-    let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff).into()), ..Default::default() };
-    let (said, _) = crate::kit::untag(&line);
-    let text = div().min_w_0().overflow_hidden().whitespace_nowrap().child(crate::kit::rich_with(&line, strong)).spoken(said);
+/// What stands after someone's words in the strip and its card: a ring or a dot, and its number.
+fn doing_mark(line: &crate::doing::Line) -> Option<AnyElement> {
+    use crate::doing::Mark;
+    let mark = match line.mark? {
+        Mark::Dot => div().size(px(7.)).rounded_full().bg(c(0xff4444)).flex_shrink_0().into_any_element(),
+        Mark::Ring(pct) => crate::attachments::still_ring(13., pct),
+    };
+    // A hairline that fades out at both ends.
+    let half = |angle: f32| {
+        div().w(px(1.)).h(px(7.)).bg(gpui::linear_gradient(angle, gpui::linear_color_stop(white_a(0.28), 0.), gpui::linear_color_stop(white_a(0.), 1.)))
+    };
     Some(
         div()
+            .flex()
+            .flex_shrink_0()
+            .items_center()
+            .gap(px(6.))
+            .child(div().ml(px(3.)).mr(px(4.)).flex().flex_col().child(half(0.)).child(half(180.)))
+            .child(mark)
+            .children(line.measure.clone())
+            .into_any_element(),
+    )
+}
+
+/// The typing strip's text size.
+const STRIP_TEXT: f32 = 12.5;
+
+/// How wide the typing strip draws `html` on one line.
+fn strip_width(html: &str, window: &Window) -> f32 {
+    let (text, bold) = crate::kit::untag(html);
+    let run = |len: usize, weight: FontWeight| gpui::TextRun {
+        len,
+        font: gpui::Font { weight, ..gpui::font(INTER) },
+        color: c(0xffffff).into(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let mut runs = Vec::new();
+    let mut at = 0;
+    for b in bold {
+        runs.push(run(b.start - at, FontWeight::NORMAL));
+        runs.push(run(b.len(), FontWeight::SEMIBOLD));
+        at = b.end;
+    }
+    runs.push(run(text.len() - at, FontWeight::NORMAL));
+    runs.retain(|r| r.len > 0);
+    f32::from(window.text_system().shape_line(text.into(), px(STRIP_TEXT), &runs, None).width)
+}
+
+fn doing_text(line: &crate::doing::Line) -> gpui::Div {
+    let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff).into()), ..Default::default() };
+    div().min_w_0().flex_shrink(1.).truncate().child(crate::kit::rich_with(&line.html, strong))
+}
+
+impl VectorApp {
+    /// `.typing-strip`: who is typing, recording or sending in the open chat, in the room the last
+    /// row keeps clear above the composer. Hovering or tapping a crowd's line lists everyone in it.
+    fn typing_strip(&self, store: &Store, chat: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let typers = store.typers_doing(chat);
+        let now = store.now_ms();
+        let wide = self.msgs_box.get().map_or(self.vw, |b| f32::from(b.size.width));
+        let faces_w = 18. + 12. * (typers.len().min(3) as f32 - 1.).max(0.);
+        // What stands beside the words: the faces, then the dots before them or the divider and the
+        // mark after.
+        let room = wide - 32. - faces_w - 7.;
+        let fits = |html: &str, measure: Option<&str>| {
+            let mark = measure.map_or(34., |m| 40. + strip_width(m, window));
+            strip_width(html, window) + mark + 1. <= room
+        };
+        let line = crate::doing::line(&typers, now, fits, |n| store.name(n))?;
+        let crowd = typers.len() > 1;
+        let card = crowd && self.typing_card;
+        if line.ticks() || card && typers.iter().any(|(_, d)| d.as_ref().is_some_and(|d| d.ticks())) {
+            gpui::wake_window_in(window, cx, std::time::Duration::from_millis(1000 - now % 1000 + 1));
+        }
+        let fade = self.typing_fade;
+        let me = cx.entity().downgrade();
+        let hover = {
+            let me = me.clone();
+            move |on: &bool, _: &mut Window, cx: &mut gpui::App| {
+                let on = *on;
+                me.update(cx, |app, cx| app.typing_hovered(on, cx)).ok();
+            }
+        };
+        let at = self.typing_line.clone();
+        let row = div()
+            .id("typing-line")
+            .relative()
+            .max_w_full()
+            .h(px(20.))
+            .flex()
+            .items_center()
+            .gap(px(7.))
+            .child(div().flex().flex_shrink_0().children(line.faces.iter().enumerate().map(|(i, n)| {
+                div()
+                    .size(px(18.))
+                    .rounded_full()
+                    .shadow(vec![gpui::BoxShadow { color: c(0x030303), offset: gpui::point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(1.), inset: false }])
+                    .when(i > 0, |d| d.ml(px(-6.)))
+                    .child(avatar(store, n, 18.))
+            })))
+            .when(line.mark.is_none(), |d| {
+                d.child(gpui::img(gpui::ImageSource::Render(typing_dots(window.scale_factor()))).id("typing-dots").size(px(18.)).flex_shrink_0())
+            })
+            // Spoken without its running number, which would be read out every second.
+            .child(doing_text(&line).spoken(crate::kit::untag(&line.html).0))
+            .children(doing_mark(&line))
+            .when(crowd, |d| {
+                let me = me.clone();
+                d.cursor_pointer()
+                    .on_hover(hover.clone())
+                    .on_click(move |_, _, cx| {
+                        me.update(cx, |app, cx| {
+                            app.typing_hover += 1;
+                            app.typing_card = !app.typing_card;
+                            crate::pane::notify(&app.panes.overlay, cx);
+                        })
+                        .ok();
+                    })
+                    .child(gpui::canvas(move |b, _, _| at.set(Some(b)), |_, _, _, _| {}).absolute().size_full())
+            });
+        let strip = div()
             .id("typing-strip")
             .status()
             .absolute()
@@ -11858,12 +12043,11 @@ fn typing_strip(store: &Store, chat: &str, fade: f32, window: &Window) -> Option
             .left_0()
             .right_0()
             .h(px(58.))
-            .pt(px(32.))
+            .pt(px(31.))
             .px(px(16.))
             .flex()
             .items_start()
-            .gap(px(7.))
-            .text_size(px(12.5))
+            .text_size(px(STRIP_TEXT))
             .line_height(px(18.))
             .text_color(white_a(0.55))
             .when(fade > 0., |d| {
@@ -11875,18 +12059,74 @@ fn typing_strip(store: &Store, chat: &str, fade: f32, window: &Window) -> Option
                     )),
                 )
             })
-            .child(div().flex().flex_shrink_0().children(typers.iter().take(FACES).enumerate().map(|(i, n)| {
-                div()
-                    .size(px(18.))
-                    .rounded_full()
-                    .shadow(vec![gpui::BoxShadow { color: c(0x030303), offset: gpui::point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: px(1.), inset: false }])
-                    .when(i > 0, |d| d.ml(px(-6.)))
-                    .child(avatar(store, n, 18.))
-            })))
-            .child(gpui::img(gpui::ImageSource::Render(typing_dots(window.scale_factor()))).id("typing-dots").size(px(18.)).flex_shrink_0())
-            .child(text)
-            .into_any_element(),
-    )
+            .child(row);
+        let card = card.then(|| {
+            let at = self.typing_line.clone();
+            div()
+                .id("typing-card")
+                .occlude()
+                .absolute()
+                .bottom(px(32.))
+                .left(px(10.))
+                .max_w(px((wide - 20.).min(360.)))
+                .max_h(px(264.))
+                .overflow_y_scroll()
+                .px(px(12.))
+                .py(px(6.))
+                .flex()
+                .flex_col()
+                .bg(c(0x1a1a1a))
+                .border_1()
+                .border_color(white_a(0.08))
+                .rounded(px(10.))
+                .shadow(vec![gpui::BoxShadow { color: ca(0, 0, 0, 0.4), offset: gpui::point(px(0.), px(4.)), blur_radius: px(12.), spread_radius: px(0.), inset: false }])
+                .text_size(px(13.))
+                .line_height(px(18.))
+                .text_color(white_a(0.55))
+                .on_hover(hover)
+                // A press on the line itself is its own click.
+                .on_mouse_down_out(move |e, _, cx| {
+                    if at.get().is_some_and(|b| b.contains(&e.position)) {
+                        return;
+                    }
+                    me.update(cx, |app, cx| {
+                        app.typing_card = false;
+                        crate::pane::notify(&app.panes.overlay, cx);
+                    })
+                    .ok();
+                })
+                .children(typers.iter().map(|(n, d)| {
+                    let line = crate::doing::line_of(&store.name(n), d.as_ref(), now);
+                    div()
+                        .h(px(30.))
+                        .flex_shrink_0()
+                        .flex()
+                        .items_center()
+                        .gap(px(8.))
+                        .child(div().flex_shrink_0().child(avatar(store, n, 20.)))
+                        .child(doing_text(&line).spoken(line.said()))
+                        .children(doing_mark(&line))
+                }))
+        });
+        Some(div().absolute().inset_0().child(strip).children(card).into_any_element())
+    }
+
+    /// The card waits a moment before it shows, and before it goes, so a pointer can cross to it.
+    fn typing_hovered(&mut self, on: bool, cx: &mut Context<Self>) {
+        self.typing_hover += 1;
+        let at = self.typing_hover;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(if on { 300 } else { 200 })).await;
+            this.update(cx, |app, cx| {
+                if app.typing_hover == at && app.typing_card != on {
+                    app.typing_card = on;
+                    crate::pane::notify(&app.panes.overlay, cx);
+                }
+            })
+            .ok();
+        })
+        .detach();
+    }
 }
 
 /// `.chat-messages::before`: a theme's picture over the whole window (`position: fixed`), faint
@@ -11956,7 +12196,8 @@ fn preview_line_at(store: &Store, chat: &SerializableChat, color: gpui::Hsla, si
 fn preview_line_hot(store: &Store, chat: &SerializableChat, color: gpui::Hsla, size: f32, line: f32, hot: Option<(SharedString, gpui::Hsla)>) -> AnyElement {
     let typers = store.typers(&chat.id);
     let group = chat.chat_type != vector_core::ChatType::DirectMessage;
-    if let Some(text) = data::typing_text(&typers, group, |n| store.name(n)) {
+    let doing = || crate::doing::preview(&store.typers_doing(&chat.id), group, |n| store.name(n));
+    if let Some(text) = (!typers.is_empty()).then(doing).flatten().or_else(|| data::typing_text(&typers, group, |n| store.name(n))) {
         // `.typing-indicator-text`: white into grey, breathing over 6s.
         let phase = (crate::attachments::EPOCH.elapsed().as_secs_f32() / 6.).fract();
         return div()
@@ -13096,7 +13337,7 @@ impl VectorApp {
                     .children(bar)
                     .children(back)
                     .children(pill)
-                    .children(typing_strip(&store, &id, app.typing_fade, window))
+                    .children(app.typing_strip(&store, &id, window, cx))
                     .into_any_element()
             },
             cx,
@@ -13741,10 +13982,22 @@ impl VectorApp {
         };
         let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
         let pins = channel.and_then(|_| self.pins.button(&id)).map(|_| self.pins_on(cx));
+        let topic = channel.and_then(|ch| {
+            let topic = ch.topic.as_deref().filter(|t| !t.is_empty())?;
+            let look = if slim_com.is_some() {
+                crate::inline::Look::new(INTER, 14., 24., c(TEXT))
+            } else {
+                crate::inline::Look::new(INTER, 13.5, 18., white_a(0.5))
+            };
+            let on = on_community.clone();
+            let press = Rc::new(move |t, w: &mut Window, cx: &mut gpui::App| on(crate::community::Act::TopicPart(t), w, cx));
+            let line = crate::topic::line(store, &self.media, &ch.channel_id, topic, look, press);
+            Some(if slim_com.is_some() { line.centre() } else { line }.into_any_element())
+        });
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, topic, on_community).into_any_element()
         } else if let Some(ch) = channel {
-            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
+            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, topic, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
         };
@@ -16055,6 +16308,8 @@ impl VectorApp {
                     None => self.open.as_ref().map(|id| id.to_string()),
                 };
             }
+            Act::Topic => self.topic_card = self.open.as_ref().map(|id| crate::topic::View::new(id.to_string())),
+            Act::TopicPart(target) => self.on_topic(target, window, cx),
             Act::Panel => {
                 if let Some(v) = self.community.as_mut() {
                     v.panel = !v.panel;
@@ -20125,7 +20380,7 @@ impl VectorApp {
                             kit::Popup {
                                 title: t::community_join_title(p.name.as_str()),
                                 text: Some(text.into()),
-                                icon: Some("icons/group-placeholder.svg"),
+                                icon: Some(crate::theme::group_face()),
                                 // A logo whose file has gone keeps the placeholder, not a hole.
                                 picture: p.icon.filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() > 0)).map(Into::into),
                                 confirm: t::dialog_confirm(),
@@ -20755,6 +21010,7 @@ impl VectorApp {
             || self.mini_profile.take().is_some()
             || self.emoji_pop.take().is_some()
             || self.edit_history.take().is_some()
+            || self.topic_card.take().is_some()
             || self.reaction_details.take().is_some()
             || self.secret_guard.take().is_some()
             || self.perm_prompt.take().is_some()
@@ -22262,6 +22518,28 @@ impl VectorApp {
                 })
                 .detach();
                 filter
+            },
+            typing_tier: if self.live { vector_core::badges::effective_tier() } else { std::env::var("VECTOR_TIER").ok().and_then(|v| v.parse().ok()).unwrap_or(3) },
+            typing_says: presence.typing_says.clone(),
+            typing_name: { let store = self.store.borrow(); store.name(&store.my_npub) },
+            typing_own_text: presence.typing_own.clone(),
+            typing_own: {
+                let own = cx.new(|cx| {
+                    let mut t = TextInput::localised(t::doing_own_hint, cx).max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
+                    t.set_text(&presence.typing_own, cx);
+                    t
+                });
+                cx.subscribe(&own, |app, input, _: &crate::composer::InputChanged, cx| {
+                    let text = input.read(cx).text().to_owned();
+                    if let Some(s) = app.settings.as_mut() {
+                        s.typing_own_text.clone_from(&text);
+                    }
+                    app.save_typing_words(text, cx);
+                    crate::pane::notify(&app.panes.settings, cx);
+                    cx.notify();
+                })
+                .detach();
+                own
             },
             overlay_query: String::new(),
             overlay_steam: Vec::new(),
@@ -24226,6 +24504,12 @@ impl VectorApp {
                         }
                         self.autolock = crate::autolock::Config::from_settings(Some(value), self.autolock.hidden);
                         autolock_ops::poke(&self.autolock_poke);
+                    }
+                    "typing-words" => {
+                        s.typing_says = value.to_string();
+                        if self.live {
+                            self.presence_do("typing_words", move || vector_core::presence::edit(|c| c.typing_says = value.to_string()).map(|_| ()), cx);
+                        }
                     }
                     "presence-audience" => {
                         let private = value == "private";
@@ -26608,7 +26892,10 @@ impl VectorApp {
                 use crate::recorder::State;
                 let live = app.rec.press == press && app.rec.state == State::Pending;
                 match done {
-                    Ok(()) if live => app.rec.recording(),
+                    Ok(()) if live => {
+                        app.rec.recording();
+                        app.tell_recording(true);
+                    }
                     Ok(()) => vector_media::voice::AudioRecorder::global().cancel(),
                     Err(e) if e == vector_media::mic_access::DENIED => {
                         app.rec.idle();
@@ -26627,11 +26914,13 @@ impl VectorApp {
     }
 
     fn rec_cancel(&mut self) {
+        self.tell_recording(false);
         vector_media::voice::AudioRecorder::global().cancel();
         self.rec.cancel();
     }
 
     fn rec_stop(&mut self, cx: &mut Context<Self>) {
+        self.tell_recording(false);
         self.rec.status = t::composer_processing();
         #[cfg(target_family = "wasm")]
         let rx = backend::run(vector_media::voice::AudioRecorder::global().finish());
@@ -26988,7 +27277,7 @@ impl VectorApp {
     }
 
     pub(crate) fn dev_typing(&mut self, chat: &str, who: &str, cx: &mut Context<Self>) {
-        self.set_typing(chat, vec![who.to_string()], cx);
+        self.set_typing(chat, vec![who.to_string()], None, cx);
     }
 
     pub(crate) fn dev_pin(&mut self, digits: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -27153,6 +27442,25 @@ impl VectorApp {
                     this.show_toast(&e, cx);
                 }
                 this.refresh_my_presence(cx);
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    /// Keep our own words for typing once the field has been still a moment.
+    fn save_typing_words(&mut self, text: String, cx: &mut Context<Self>) {
+        self.words_gen += 1;
+        let at = self.words_gen;
+        if !self.live || self.store.borrow().my_presence.as_ref().is_some_and(|c| c.typing_own == text) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(600)).await;
+            this.update(cx, |app, cx| {
+                if app.words_gen == at {
+                    app.presence_do("typing_words", move || vector_core::presence::edit(|c| c.typing_own = text).map(|_| ()), cx);
+                }
             })
             .ok();
         })

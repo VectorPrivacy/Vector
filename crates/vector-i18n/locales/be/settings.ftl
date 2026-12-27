@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Прыбіраць сачэнне са спас
 
 settings-toggle-private-clipboard = Прыватны буфер абмену
 
-settings-toggle-send-typing-indicators = Паказваць, што вы пішаце
 
 settings-toggle-privacy-proxy-media = Перадпрагляд і медыя праз проксі
 

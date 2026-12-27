@@ -85,7 +85,6 @@ settings-toggle-cc-rail-hidden = Ficha Safu ya Jumuiya
 settings-toggle-web-previews = Maonyesho ya Viungo
 settings-toggle-strip-tracking = Zuia Vifuatiliaji vya Viungo
 settings-toggle-private-clipboard = Ubao wa Faragha
-settings-toggle-send-typing-indicators = Onyesha Kwamba Ninaandika
 settings-toggle-privacy-proxy-media = Media Kupitia Proksi
 settings-toggle-players = Kucheza Video Hapahapa
 settings-toggle-streamer-on = Hali ya Kustrimu

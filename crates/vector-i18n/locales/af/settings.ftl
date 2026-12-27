@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Keer dat skakels my volg
 
 settings-toggle-private-clipboard = Privaat knipbord
 
-settings-toggle-send-typing-indicators = Wys wanneer ek tik
 
 settings-toggle-privacy-proxy-media = Haal voorskoue en media via bediener
 

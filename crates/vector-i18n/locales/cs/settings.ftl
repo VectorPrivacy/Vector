@@ -128,7 +128,6 @@ settings-toggle-strip-tracking = Zabránit sledování v URL
 
 settings-toggle-private-clipboard = Soukromá schránka
 
-settings-toggle-send-typing-indicators = Odesílat indikátory psaní
 
 settings-toggle-privacy-proxy-media = Náhledy a média přes proxy
 

@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Noņemt izsekošanu no saitēm
 
 settings-toggle-private-clipboard = Privātā starpliktuve
 
-settings-toggle-send-typing-indicators = Rādīt citiem, ka rakstu
 
 settings-toggle-privacy-proxy-media = Priekšskatījumi un multivide caur starpniekserveri
 

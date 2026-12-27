@@ -476,6 +476,8 @@ pub struct Store {
     pub fixture_embeds: HashMap<String, serde_json::Value>,
     /// Who is typing, by chat: their npubs and when the list last changed (ms).
     pub typing: HashMap<String, (Vec<String>, u64)>,
+    /// What each of them is doing, by chat then npub. Absent is plain typing.
+    pub doing: HashMap<String, HashMap<String, crate::doing::Doing>>,
     /// Live presence of the people watched, by npub; absent is unknown (no dot).
     pub presence: HashMap<String, vector_core::presence::View>,
     /// This account's status settings as the backend last reported them: the UI reads these,
@@ -760,6 +762,7 @@ impl Store {
             fixture_presets: f.policy_presets,
             fixture_embeds: f.embeds,
             typing: HashMap::new(),
+            doing: HashMap::new(),
             presence: HashMap::new(),
             my_presence: None,
             own_dot: None,
@@ -859,6 +862,7 @@ impl Store {
             fixture_presets: None,
             fixture_embeds: HashMap::new(),
             typing: HashMap::new(),
+            doing: HashMap::new(),
             presence: HashMap::new(),
             my_presence: None,
             own_dot: None,
@@ -1065,17 +1069,34 @@ impl Store {
             Some((who, at)) if self.now_ms().saturating_sub(*at) <= TYPING_TTL_MS => who
                 .iter()
                 .filter(|n| !self.profiles.get(*n).is_some_and(|p| p.is_blocked))
+                .filter(|n| self.doing_of(chat, n).is_none_or(|d| d.live(self.now_ms())))
                 .cloned()
                 .collect(),
             _ => Vec::new(),
         }
     }
 
+    fn doing_of(&self, chat: &str, npub: &str) -> Option<&crate::doing::Doing> {
+        self.doing.get(chat)?.get(npub)
+    }
+
+    /// [`Self::typers`] with what each is doing.
+    pub fn typers_doing(&self, chat: &str) -> Vec<crate::doing::Typer> {
+        self.typers(chat).into_iter().map(|n| (self.doing_of(chat, &n).cloned(), n)).map(|(d, n)| (n, d)).collect()
+    }
+
     /// How long `chat` still shows someone typing unless renewed.
     pub fn typing_left(&self, chat: &str) -> Option<std::time::Duration> {
         let (who, at) = self.typing.get(chat)?;
-        let left = TYPING_TTL_MS.checked_sub(self.now_ms().saturating_sub(*at))?;
-        (!who.is_empty()).then(|| std::time::Duration::from_millis(left + 1))
+        let now = self.now_ms();
+        let left = TYPING_TTL_MS.checked_sub(now.saturating_sub(*at))?;
+        // A recording or an upload lapses on its own, ahead of the rest.
+        let lapse = who
+            .iter()
+            .filter_map(|n| self.doing_of(chat, n).filter(|d| d.special()))
+            .filter_map(|d| (vector_core::activity::LIVE_SECS * 1000).checked_sub(now.saturating_sub(d.at)))
+            .min();
+        (!who.is_empty()).then(|| std::time::Duration::from_millis(lapse.map_or(left, |l| l.min(left)) + 1))
     }
 
     pub fn now_ms(&self) -> u64 {

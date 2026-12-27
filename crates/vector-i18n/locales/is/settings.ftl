@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Hindra rakningu í hlekkjum
 
 settings-toggle-private-clipboard = Einkaklemmuspjald
 
-settings-toggle-send-typing-indicators = Sýna þegar ég skrifa
 
 settings-toggle-privacy-proxy-media = Sækja myndefni um milliþjón
 

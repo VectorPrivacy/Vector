@@ -71,8 +71,6 @@ settings-help-open-at-startup = Öppna Vector när datorn startar
 settings-help-private-clipboard = Privat urklipp
     .text = En fil som du kopierar i Vector <b>stannar i Vectors minne</b>: klistra in den i vilken chatt som helst här så följer namn och typ med, utan att den någonsin hamnar på disken.<br><br>Andra appar kan inte klistra in den när det här är på.<br><br>Av: kopierade filer hamnar i systemets urklipp som riktiga filer, så att de kan klistras in i alla appar, Finder eller Utforskaren. Då skrivs en tillfällig kopia till disken, och den rensas nästa gång Vector öppnas.
 
-settings-help-send-typing = Visa när jag skriver
-    .text = Vector <b>visar för dina kontakter när du skriver</b> till dem.<br><br>Stäng av om du inte vill att andra ska se att du håller på att skriva.
 
 settings-help-proxy-media = Förhandsvisningar och media via proxy
     .text = Hämtar förhandsvisningar av länkar och alla nedladdningar (profilbilder, banners, egna emojis, GIF:ar, bilder som skickas som länkar, bilagor, bakgrundsbilder, communitylogotyper, miniappar) via din Magnitude-server i stället för från den här enheten. Bara dina Nostr-reläer och Vectors egna servrar nås direkt.<br><br>När en fil laddas direkt ser den som har filen <b>din</b> adress. Via Magnitude ser de servern i stället. Du behöver en Magnitude-server med stöd för det i din Blossom-lista.<br><br>Om du använder Tor eller I2P utan Magnitude-server laddas förhandsvisningar via det nätverket i stället.<br><br>Av: allt laddas direkt från källan.

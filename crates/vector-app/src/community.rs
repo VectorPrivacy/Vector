@@ -60,6 +60,10 @@ pub enum Act {
     CategoryMenu(String, gpui::Point<gpui::Pixels>),
     /// The channel list's empty space.
     ChannelsMenu(gpui::Point<gpui::Pixels>),
+    /// The open channel's description, whole.
+    Topic,
+    /// A link, mention or emoji pressed in the header's line of it.
+    TopicPart(crate::inline::Target),
     /// The open channel's ⋯.
     ChatMenu,
     /// Search this channel.
@@ -252,7 +256,7 @@ const LABEL: u32 = 0x8a8a8a;
 pub fn logo(store: &Store, id: &str, size: f32, radius: f32) -> gpui::Stateful<gpui::Img> {
     match store.icon(id) {
         Some(path) => crate::pic::img_face(path, size).object_fit(gpui::ObjectFit::Cover).face(),
-        None => img("icons/group-placeholder.svg"),
+        None => img(crate::theme::group_face()),
     }
     .size(px(size))
     .aspect_ratio(1.)
@@ -978,6 +982,7 @@ pub fn header(
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pins: Option<crate::pins::OnAct>,
     threads: bool,
+    topic: Option<AnyElement>,
     on: &OnAct,
 ) -> impl IntoElement {
     div()
@@ -1015,19 +1020,26 @@ pub fn header(
                                 .child(ch.name.clone()),
                         ),
                 )
-                .children(ch.topic.clone().filter(|t| !t.is_empty()).map(|topic| {
+                .children(topic.map(|line| {
                     div()
                         .flex_1()
                         .min_w_0()
+                        .flex()
                         .pl(px(12.))
                         .border_l_1()
                         .border_color(white_a(0.15))
-                        .opacity(0.8)
-                        .truncate()
-                        .text_size(px(13.5))
-                        .line_height(px(18.))
-                        .text_color(white_a(0.5))
-                        .child(crate::kit::one_line(&topic).into_owned())
+                        // As wide as its words, so the room past a short one stays inert.
+                        .child(
+                            div()
+                                .id("channel-topic-open")
+                                .role(gpui::Role::Button)
+                                .min_w_0()
+                                .cursor_pointer()
+                                .opacity(0.8)
+                                .hover(|d| d.opacity(1.))
+                                .on_click(click(on, || Act::Topic))
+                                .child(line),
+                        )
                 })),
         )
         .when(threads, |d| d.child(threads_button(on).relative()))
@@ -1087,6 +1099,7 @@ pub fn slim_header(
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     pins: Option<crate::pins::OnAct>,
     threads: bool,
+    topic: Option<AnyElement>,
     on: &OnAct,
 ) -> impl IntoElement {
     // Between two extra buttons and Back there's no centred room for a name: it moves left.
@@ -1097,9 +1110,8 @@ pub fn slim_header(
     };
     let face = match store.icon(&com.community_id) {
         Some(path) => crate::pic::img_face(path, 22.).object_fit(gpui::ObjectFit::Cover).size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
-        None => img("icons/group-placeholder.svg").size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
+        None => img(crate::theme::group_face()).size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
     };
-    let topic = ch.topic.clone().filter(|t| !t.is_empty());
     div()
         .h(px(61.))
         .flex_shrink_0()
@@ -1135,15 +1147,20 @@ pub fn slim_header(
                                 .child(if ch.is_voice() || ch.is_forum() { ch.name.clone() } else { format!("#{}", ch.name) }),
                         ),
                 )
-                .children(topic.map(|t| {
+                .children(topic.map(|line| {
                     div()
+                        .id("slim-topic-open")
+                        .role(gpui::Role::Button)
                         .max_w_full()
-                        .truncate()
                         .opacity(0.8)
-                        .text_size(px(14.))
-                        .line_height(px(24.))
-                        .text_color(c(TEXT))
-                        .child(t)
+                        .on_click({
+                            let open = click(on, || Act::Topic);
+                            move |e, w, cx| {
+                                cx.stop_propagation();
+                                open(e, w, cx)
+                            }
+                        })
+                        .child(line)
                 })),
         )
         .child(
@@ -1735,7 +1752,7 @@ fn invite_logo(store: &Store, inv: &crate::data::Invite, size: f32, radius: f32)
     if store.knows(&inv.inviter) {
         return logo(store, &inv.community_id, size, radius).into_any_element();
     }
-    img("icons/group-placeholder.svg")
+    img(crate::theme::group_face())
         .size(px(size))
         .rounded(px(radius))
         .flex_shrink_0()

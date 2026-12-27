@@ -75,7 +75,6 @@ settings-toggle-cc-rail-hidden = ಸಮುದಾಯ ರೈಲ್ ಮರೆಮಾ
 settings-toggle-web-previews = ವೆಬ್ ಪೂರ್ವವೀಕ್ಷಣೆ ತೋರಿಸಿ
 settings-toggle-strip-tracking = URL ಟ್ರ್ಯಾಕಿಂಗ್ ತಡೆಯಿರಿ
 settings-toggle-private-clipboard = ಖಾಸಗಿ ಕ್ಲಿಪ್‌ಬೋರ್ಡ್
-settings-toggle-send-typing-indicators = ಟೈಪಿಂಗ್ ಸೂಚನೆ ಕಳುಹಿಸಿ
 settings-toggle-privacy-proxy-media = ಪೂರ್ವವೀಕ್ಷಣೆ ಮತ್ತು ಮೀಡಿಯಾ ಪ್ರಾಕ್ಸಿ
 settings-toggle-players = ವೀಡಿಯೊ ಪ್ಲೇಯರ್‌ಗಳು
 settings-toggle-streamer-on = ಸ್ಟ್ರೀಮರ್ ಮೋಡ್

@@ -830,7 +830,7 @@ fn avatar(face: &Face) -> AnyElement {
     match face {
         Face::Mark => base(img("icons/vector-mark.svg")).object_fit(gpui::ObjectFit::Contain).into_any_element(),
         Face::Path(p) => base(crate::pic::img_face(p.clone(), 40.).object_fit(gpui::ObjectFit::Cover)).rounded_full().into_any_element(),
-        Face::Placeholder => base(img("icons/user-placeholder.svg")).rounded_full().into_any_element(),
+        Face::Placeholder => base(img(crate::theme::user_face())).rounded_full().into_any_element(),
     }
 }
 

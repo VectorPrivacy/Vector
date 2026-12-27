@@ -119,7 +119,7 @@ struct Ghost(Look);
 fn ghost_logo(path: &Option<PathBuf>, size: f32, radius: f32) -> gpui::Stateful<gpui::Img> {
     match path {
         Some(p) => crate::pic::img(p.clone()).object_fit(gpui::ObjectFit::Cover),
-        None => crate::pic::img("icons/group-placeholder.svg"),
+        None => crate::pic::img(crate::theme::group_face()),
     }
     .size(px(size))
     .rounded(px(radius))

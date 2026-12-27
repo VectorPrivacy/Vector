@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Linklərdə izləməni əngəllə
 
 settings-toggle-private-clipboard = Məxfi mübadilə buferi
 
-settings-toggle-send-typing-indicators = “Yazır…” statusunu göstər
 
 settings-toggle-privacy-proxy-media = Önizləmə və medianı proksi ilə yüklə
 

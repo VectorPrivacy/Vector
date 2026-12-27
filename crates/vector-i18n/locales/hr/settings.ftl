@@ -83,7 +83,6 @@ settings-toggle-cc-rail-hidden = Sakrij traku zajednica
 settings-toggle-web-previews = Prikaži web preglede
 settings-toggle-strip-tracking = Spriječi praćenje putem URL-ova
 settings-toggle-private-clipboard = Privatni međuspremnik
-settings-toggle-send-typing-indicators = Šalji indikatore tipkanja
 settings-toggle-privacy-proxy-media = Proxy za preglede i medije
 settings-toggle-players = Videoplayeri
 settings-toggle-streamer-on = Način za streamere

@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Parandalo gjurmimin nga lidhjet
 
 settings-toggle-private-clipboard = Kujtesa private e kopjimit
 
-settings-toggle-send-typing-indicators = Trego kur po shkruaj
 
 settings-toggle-privacy-proxy-media = Parapamjet dhe media me proxy
 

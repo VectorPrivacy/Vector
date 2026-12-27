@@ -28,8 +28,78 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> is typing
     [2] <b>{ $first }</b> and <b>{ $second }</b> are typing
     [3] <b>{ $first }</b>, <b>{ $second }</b> and <b>{ $third }</b> are typing
-   *[other] Several people are typing
+   *[other] { $count } people are typing
 }
+
+# The same strip for one person doing something longer than typing. <b> marks their name, $name.
+# The recording's length or the upload's percentage is drawn after it.
+doing-recording = <b>{ $name }</b> is recording a voice message
+# The same line where the full one doesn't fit; a red dot and a running time follow it.
+doing-recording-short = <b>{ $name }</b> is recording
+# $name is who is sending it.
+doing-sending-file = <b>{ $name }</b> is sending a file
+# $name is who is sending it.
+doing-sending-image = <b>{ $name }</b> is sending a picture
+# $name is who is sending it.
+doing-sending-video = <b>{ $name }</b> is sending a video
+# $name is who is sending it.
+doing-sending-audio = <b>{ $name }</b> is sending an audio file
+# $name is who is sending it.
+doing-sending-voice = <b>{ $name }</b> is sending a voice message
+# $said is one of the lines above, already whole; $count is how many more people are typing.
+doing-and-others = { $said }, { $count ->
+    [one] { $count } other typing
+   *[other] { $count } others typing
+}
+# Playful sentences a person can pick to show in place of "$name is typing". Keep what follows the
+# name short, 16 characters or so, and swap in a joke of your own where one doesn't carry over.
+# $name is who is typing.
+doing-as-yapping = <b>{ $name }</b> is yapping
+# $name is who is typing.
+doing-as-scribing = <b>{ $name }</b> is scribing
+# $name is who is typing.
+doing-as-pondering = <b>{ $name }</b> is pondering
+# $name is who is typing.
+doing-as-waffling = <b>{ $name }</b> is waffling
+# $name is who is typing.
+doing-as-spilling-tea = <b>{ $name }</b> is spilling tea
+# $name is who is typing.
+doing-as-ranting = <b>{ $name }</b> is ranting
+# $name is who is typing.
+doing-as-cooking = <b>{ $name }</b> is cooking
+# $name is who is typing.
+doing-as-scheming = <b>{ $name }</b> is scheming
+# $name is who is typing.
+doing-as-strongly-debating = <b>{ $name }</b> is strongly debating
+# $name is who is typing.
+doing-as-daydreaming = <b>{ $name }</b> is daydreaming
+# $name is who is typing.
+doing-as-overthinking = <b>{ $name }</b> is overthinking
+# $name is who is typing.
+doing-as-typing-with-paws = <b>{ $name }</b> is typing with paws
+# The same choices without a name, as the setting lists them and as the chat list shows them.
+doing-words-typing = typing
+doing-words-yapping = yapping
+doing-words-scribing = scribing
+doing-words-pondering = pondering
+doing-words-waffling = waffling
+doing-words-spilling-tea = spilling tea
+doing-words-ranting = ranting
+doing-words-cooking = cooking
+doing-words-scheming = scheming
+doing-words-strongly-debating = strongly debating
+doing-words-daydreaming = daydreaming
+doing-words-overthinking = overthinking
+doing-words-typing-with-paws = typing with paws
+# An example in the empty field for writing your own such words, which follow your name.
+doing-own-hint = plotting revenge
+# The chat list's preview line while the other person in a DM records or sends something.
+doing-preview-recording = Recording a voice message...
+doing-preview-file = Sending a file...
+doing-preview-image = Sending a picture...
+doing-preview-video = Sending a video...
+doing-preview-audio = Sending an audio file...
+doing-preview-voice = Sending a voice message...
 
 ## Messages shown collapsed, on the button that reveals them
 

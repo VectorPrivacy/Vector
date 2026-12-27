@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Neleisti sekti per nuorodas
 
 settings-toggle-private-clipboard = Privati iškarpinė
 
-settings-toggle-send-typing-indicators = Rodyti, kad rašau
 
 settings-toggle-privacy-proxy-media = Peržiūros ir medija per tarpinį serverį
 

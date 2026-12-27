@@ -673,7 +673,7 @@ fn link_card(p: &Preview, member: impl Fn(&str) -> bool) -> impl IntoElement {
         Preview::Ready(info) => {
             let joined = member(&info.community_id);
             card.child(eyebrow(if joined { t::newchat_your_community() } else { t::newchat_invited() }))
-                .child(icon(info.icon.clone().map(|p| std::path::PathBuf::from(p).into()).unwrap_or_else(|| "icons/group-placeholder.svg".into()), 0.))
+                .child(icon(info.icon.clone().map(|p| std::path::PathBuf::from(p).into()).unwrap_or_else(|| crate::theme::group_face().into()), 0.))
                 .child(name(info.name.clone()))
                 .when(!info.description.is_empty(), |d| d.child(desc(info.description.clone())))
                 .when(joined, |d| {
