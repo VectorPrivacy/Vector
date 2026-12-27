@@ -119,9 +119,7 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
     if read(&old).map_err(io::Error::other)?.1 == to {
         return Ok(());
     }
-    if DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < old.len() as u64 + SPARE) {
-        return Err(io::ErrorKind::StorageFull.into());
-    }
+    has_room(path, old.len())?;
     claim.replace(path, move |part| {
         let from = read(&old).map_err(io::Error::other)?.1;
         let mut file = File::create(part)?;
@@ -138,6 +136,11 @@ fn settle(path: &Path, to: Option<Order>) -> io::Result<()> {
         // Windows won't rename over a file while it is mapped, which `old` ends with here.
         if at == old.len() { Ok(()) } else { Err(io::ErrorKind::InvalidData.into()) }
     })
+}
+
+fn has_room(path: &Path, len: usize) -> io::Result<()> {
+    let short = DISK_ROOM.get().and_then(|room| room(path)).is_some_and(|room| room < len as u64 + SPARE);
+    if short { Err(io::ErrorKind::StorageFull.into()) } else { Ok(()) }
 }
 
 /// Hands `out` the model in `map` with its matrices in the order `to`, one at a time so only
@@ -199,17 +202,19 @@ pub fn packed(model: &Path, lens: &[usize]) -> Option<(Mmap, Vec<Range<usize>>)>
     Some((held(&path(model), &header(model, total)?, total)?, places))
 }
 
-/// Keeps ggml's layouts of the weights, for [`packed`] to read back.
-pub fn keep_packed(model: &Path, weights: &[&[u8]]) -> io::Result<()> {
-    let lens: Vec<usize> = weights.iter().map(|w| w.len()).collect();
+/// Keeps ggml's layouts of weights `lens` bytes long, for [`packed`] to read back. `weight` hands
+/// over the one it is asked for, and none is asked for before the last is written.
+pub fn keep_packed(model: &Path, lens: &[usize], mut weight: impl FnMut(usize, &mut dyn FnMut(&[u8]) -> io::Result<()>) -> io::Result<()>) -> io::Result<()> {
     let claim = Claim::on(model)?;
-    let header = header(model, places(&lens).1).ok_or(io::ErrorKind::NotFound)?;
+    let total = places(lens).1;
+    has_room(model, total)?;
+    let header = header(model, total).ok_or(io::ErrorKind::NotFound)?;
     claim.replace(&path(model), |part| {
         let mut file = File::create(part)?;
         file.write_all(&header)?;
-        for weight in weights {
-            file.write_all(weight)?;
-            file.write_all(&[0; ALIGN][..weight.len().next_multiple_of(ALIGN) - weight.len()])?;
+        for (i, len) in lens.iter().enumerate() {
+            weight(i, &mut |bytes| file.write_all(bytes))?;
+            file.write_all(&[0; ALIGN][..len.next_multiple_of(ALIGN) - len])?;
         }
         file.sync_all()
     })
@@ -426,7 +431,7 @@ mod tests {
         std::fs::write(&model, [1; 10]).unwrap();
         let weights: [&[u8]; 3] = [&[2; 100], &[3; 64], &[4; 1]];
         assert!(packed(&model, &[100, 64, 1]).is_none());
-        keep_packed(&model, &weights).unwrap();
+        keep_packed(&model, &[100, 64, 1], |i, out| out(weights[i])).unwrap();
         let (file, places) = packed(&model, &[100, 64, 1]).unwrap();
         for (weight, place) in weights.iter().zip(places) {
             assert_eq!(&file[place.clone()], *weight);
