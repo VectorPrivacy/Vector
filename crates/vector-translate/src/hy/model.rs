@@ -2,6 +2,7 @@
 //! per-head RMSNorm on Q and K), SwiGLU feed-forward, and the embedding tied as the output.
 
 use std::ffi::{CStr, CString, c_void};
+use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 use std::ptr::{null, null_mut};
 
@@ -61,6 +62,23 @@ struct Cache {
     held: Vec<u32>,
 }
 
+/// What the cache holds after an instruction, which is the same for every message in its
+/// direction. Kept when the model is unloaded, as it is small and slow to work out again.
+struct Prefix {
+    model: u64,
+    tokens: Vec<u32>,
+    /// Each layer's K then V.
+    kv: Vec<u8>,
+}
+
+/// The latest used last. About 1.5 MB each for the 1.8B.
+static PREFIXES: std::sync::Mutex<Vec<Prefix>> = std::sync::Mutex::new(Vec::new());
+const PREFIXES_KEPT: usize = 8;
+
+fn prefixes() -> std::sync::MutexGuard<'static, Vec<Prefix>> {
+    PREFIXES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The context of each sequence decoded beside the first; a longer prompt waits for that one.
 pub const BATCH_CTX: usize = 512;
 
@@ -95,6 +113,8 @@ pub struct Model {
     pub weight_bytes: usize,
     /// The weights it reads in place from the file rather than a copy.
     pub mapped: bool,
+    /// Which weights these are, for what outlives the model.
+    id: u64,
     /// Kept while `bufs` point into it; dropped after them.
     _map: Option<memmap2::Mmap>,
     /// ggml's own layouts, where tensors read them from the file beside the model.
@@ -192,6 +212,9 @@ impl Model {
         let mut model = r?;
         drop(gg);
         model._map = model.mapped.then_some(map);
+        let mut id = std::hash::DefaultHasher::new();
+        (path, file.metadata().and_then(|m| m.modified()).ok()).hash(&mut id);
+        model.id = id.finish();
         Ok(model)
     }
 
@@ -482,6 +505,7 @@ impl Model {
                 device,
                 weight_bytes,
                 mapped: mapped.is_some(),
+                id: 0,
                 _map: None,
                 _packed: packed,
             })
@@ -552,7 +576,52 @@ impl Model {
         let held = &mut self.caches[slot].held;
         let same = if checked { held.iter().zip(tokens).take_while(|(a, b)| a == b).count() } else { 0 };
         held.truncate(same.min(tokens.len().saturating_sub(1)));
-        held.len()
+        self.recall(slot, tokens);
+        self.caches[slot].held.len()
+    }
+
+    /// The bytes a cache keeps for `n` tokens of each layer's K and V, on the processor.
+    fn kept(&self, slot: usize, n: usize) -> impl Iterator<Item = &mut [u8]> {
+        let bytes = n * (self.hp.head_dim * self.hp.n_head_kv) as usize * 2;
+        // SAFETY: the processor's caches are in memory, a row of this size to a token, and only
+        // the model's one user reads or writes them.
+        self.caches[slot].layers.iter().flat_map(|&(k, v)| [k, v]).map(move |t| unsafe { std::slice::from_raw_parts_mut((*t).data.cast::<u8>(), bytes) })
+    }
+
+    /// Fills a cache with the longest instruction known to open `tokens`, if that is further than
+    /// it already reaches.
+    fn recall(&mut self, slot: usize, tokens: &[u32]) {
+        if !matches!(self.device, Device::Cpu { .. }) {
+            return;
+        }
+        let mut known = prefixes();
+        let reach = self.caches[slot].held.len();
+        let opens = |p: &Prefix| p.model == self.id && p.tokens.len() > reach && p.tokens.len() < tokens.len() && tokens.starts_with(&p.tokens);
+        let Some(at) = known.iter().position(opens) else { return };
+        let prefix = known.remove(at);
+        let mut from = &prefix.kv[..];
+        for to in self.kept(slot, prefix.tokens.len()) {
+            let (own, rest) = from.split_at(to.len());
+            to.copy_from_slice(own);
+            from = rest;
+        }
+        self.caches[slot].held.clone_from(&prefix.tokens);
+        known.push(prefix);
+    }
+
+    /// Keeps what a cache holds of its prompt's instruction, which ends at the first line break.
+    fn remember(&self, slot: usize) {
+        let held = &self.caches[slot].held;
+        let Some(n) = held.iter().position(|&t| self.bpe.breaks_line(t)).map(|at| at + 1) else { return };
+        let mut known = prefixes();
+        if known.iter().any(|p| p.model == self.id && p.tokens == held[..n]) {
+            return;
+        }
+        if known.len() == PREFIXES_KEPT {
+            known.remove(0);
+        }
+        let kv = self.kept(slot, n).flat_map(|b| b.iter().copied()).collect();
+        known.push(Prefix { model: self.id, tokens: held[..n].to_vec(), kv });
     }
 
     /// Feeds `tokens` after what the cache holds and returns the next token's logits.
@@ -687,13 +756,15 @@ impl Model {
         }
         for &(slot, tokens) in seqs {
             self.caches[slot].held.extend_from_slice(tokens);
+            // A single token is an answer's.
+            if tokens.len() > 1 && matches!(self.device, Device::Cpu { .. }) {
+                self.remember(slot);
+            }
         }
         Ok(())
     }
 }
 
-/// A cache of `len` tokens with its context and buffer: K and V per layer, rows of
-/// n_head_kv × head_dim, F16.
 /// Fills the weights ggml rearranges for this processor: each points into the file that keeps
 /// ggml's layout of them, or is rearranged in memory and then kept there. `repacked` is each
 /// tensor with where its bytes lie in the model and how long ggml's layout of it is.
@@ -729,6 +800,8 @@ unsafe fn lay_out(path: Option<&Path>, map: &[u8], repacked: &[(*mut g::ggml_ten
     None
 }
 
+/// A cache of `len` tokens with its context and buffer: K and V per layer, rows of
+/// n_head_kv × head_dim, F16.
 unsafe fn new_cache(hp: &HParams, buft: g::ggml_backend_buffer_type_t, len: usize) -> Result<(Cache, *mut g::ggml_context, g::ggml_backend_buffer_t), String> {
     unsafe {
         let kv_dim = hp.head_dim * hp.n_head_kv;
