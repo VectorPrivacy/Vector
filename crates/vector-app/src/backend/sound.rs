@@ -182,7 +182,7 @@ pub fn play_now(sound: &Sound) -> Result<(), String> {
     if *sound == Sound::None {
         return Ok(());
     }
-    let output = vector_media::audio_io::output()?.buffered(300);
+    let output = vector_media::audio_io::output()?.buffered(vector_media::audio_io::Latency::Fixed(300));
     let rate = output.rate;
     let samples = {
         let mut cache = CACHE.lock().map_err(|_| "cache poisoned")?; // i18n-exempt: logged only

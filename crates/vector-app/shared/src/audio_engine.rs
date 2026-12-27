@@ -199,6 +199,7 @@ pub struct AudioEngine {
     open_failed_at: std::sync::Mutex<Option<std::time::Instant>>,
     /// Bumped by every resume however it ends, for `device_sample_rate` to wait on.
     resumes: AtomicU64,
+    remeasure: AtomicBool,
 }
 
 /// Seconds of nothing to play before the output pauses.
@@ -445,7 +446,9 @@ impl AudioEngine {
         OUTPUT_STRIDE.store(0, Ordering::Relaxed);
         OUTPUT_PRIMED.store(false, Ordering::Relaxed);
 
-        let stream = output.start(
+        let call = shared.live.read().is_ok_and(|l| l.is_some());
+        let latency = if call { audio_io::Latency::Call } else { audio_io::Latency::Media };
+        let stream = output.buffered(latency).start(
             move |out| mixer_callback(out, &shared_for_callback, channels),
             |err| {
                 // The device went away under us: reopen now, not at the next poll.
@@ -528,6 +531,7 @@ impl AudioEngine {
             open_attempts: AtomicU64::new(0),
             open_failed_at: std::sync::Mutex::new(None),
             resumes: AtomicU64::new(0),
+            remeasure: AtomicBool::new(false),
         })
     }
 
@@ -683,8 +687,9 @@ impl AudioEngine {
                 self.output_paused.store(true, Ordering::Release);
             }
         }
-        let audible = self.shared.live.read().map_or(true, |l| l.is_some())
-            || self.shared.sources.lock().map_or(true, |s| s.values().any(|src| src.playing));
+        let call = self.shared.live.read().map_or(true, |l| l.is_some());
+        let audible = call || self.shared.sources.lock().map_or(true, |s| s.values().any(|src| src.playing));
+        self.tune_output(call);
         let paused = self.output_paused.load(Ordering::Acquire);
         if wanted || audible {
             *silent_secs = 0;
@@ -705,6 +710,22 @@ impl AudioEngine {
             } else if held.as_ref().is_some_and(|s| s.pause().is_ok()) {
                 self.output_paused.store(true, Ordering::Release);
             }
+        }
+    }
+
+    /// Lets the stream's buffer follow what plays. The callback that refills after a gap is
+    /// far larger than the usual one, so the stride is measured again a look later.
+    fn tune_output(&self, call: bool) {
+        if self.output_paused.load(Ordering::Acquire) {
+            return;
+        }
+        let held = self.stream.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(stream) = held.as_ref() else { return };
+        if self.remeasure.swap(false, Ordering::Relaxed) {
+            OUTPUT_STRIDE.store(0, Ordering::Relaxed);
+        }
+        if stream.tune(call) {
+            self.remeasure.store(true, Ordering::Relaxed);
         }
     }
 

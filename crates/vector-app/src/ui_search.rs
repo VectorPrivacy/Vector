@@ -35,6 +35,7 @@ impl VectorApp {
             }
             let focus = s.input.focus_handle(cx);
             window.focus(&focus, cx);
+            window.request_virtual_keyboard();
             if scope.is_none() {
                 return;
             }
@@ -91,6 +92,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let reuse = self.search.as_mut().and_then(|s| s.corpus.take());
         let mut search = Search::new(input, dir);
         if let Some(c) = scope {
