@@ -1389,6 +1389,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-padding"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "block2"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1617,6 +1626,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "26b52a9543ae338f279b96b0b9fed9c8093744685043739079ce85cd58f289a6"
 dependencies = [
  "cipher 0.4.4",
+]
+
+[[package]]
+name = "cbc"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
+dependencies = [
+ "cipher 0.5.2",
 ]
 
 [[package]]
@@ -2276,8 +2294,6 @@ dependencies = [
 [[package]]
 name = "cpufeatures"
 version = "0.3.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
 dependencies = [
  "libc",
 ]
@@ -5740,7 +5756,7 @@ version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
- "block-padding",
+ "block-padding 0.3.3",
  "generic-array",
 ]
 
@@ -5750,6 +5766,7 @@ version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a580c13f0ffc335ef42dd3f6b1a41b726051c5e1656d9a3aa6fddb3c5dfbbf9"
 dependencies = [
+ "block-padding 0.4.2",
  "hybrid-array",
 ]
 
@@ -7625,14 +7642,14 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
- "aes 0.8.4",
+ "aes 0.9.4",
  "base64 0.22.1",
  "bech32",
  "bip39",
  "bitcoin_hashes 1.2.0",
- "cbc",
+ "cbc 0.2.1",
  "chacha20 0.10.2",
  "chacha20poly1305",
  "faster-hex",
@@ -7666,7 +7683,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -7675,7 +7692,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -7690,7 +7707,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "async-utility",
  "async-wsocket",
@@ -8473,7 +8490,7 @@ dependencies = [
  "async-io",
  "async-lock",
  "blocking",
- "cbc",
+ "cbc 0.1.2",
  "cipher 0.4.4",
  "digest 0.10.7",
  "endi",
@@ -13815,9 +13832,8 @@ dependencies = [
  "webkit2gtk",
  "webview2-com",
  "wgpu",
- "windows 0.61.3",
  "windows 0.62.2",
- "windows-core 0.61.2",
+ "windows-core 0.62.2",
  "wry",
  "x11rb",
  "xcap",
@@ -13892,8 +13908,8 @@ dependencies = [
  "web-time",
  "webkit2gtk",
  "whisper-rs",
- "windows 0.61.3",
- "windows-core 0.61.2",
+ "windows 0.62.2",
+ "windows-core 0.62.2",
  "windows-sys 0.61.2",
  "zeroize",
  "zip",
@@ -14018,7 +14034,7 @@ dependencies = [
  "sha2 0.10.9",
  "smallvec",
  "sys-locale",
- "windows 0.61.3",
+ "windows 0.62.2",
  "windows-registry",
 ]
 

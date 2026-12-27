@@ -2425,6 +2425,9 @@ impl VectorApp {
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
             this.window_active = active;
+            if active {
+                this.watch_seen(cx);
+            }
             crate::veil::wake(window);
             this.last_input = web_time::Instant::now();
             #[cfg(target_os = "android")]
@@ -6845,7 +6848,22 @@ impl VectorApp {
                     messaging::cancel_upload(&pending);
                 }
             }
+            Act::FetchInfo(att, open) => {
+                let mut media = self.media.borrow_mut();
+                if let Some(shown) = media.fetching.get_mut(&att).filter(|s| **s != open) {
+                    *shown = open;
+                    media.touch(&att);
+                    drop(media);
+                    self.notify_timeline(cx);
+                }
+            }
             Act::CancelDownload(att) => {
+                {
+                    let mut media = self.media.borrow_mut();
+                    if media.fetching.remove(&att).is_some() {
+                        media.touch(&att);
+                    }
+                }
                 if self.live {
                     backend::attachments::cancel(&att);
                 } else {
@@ -12717,7 +12735,7 @@ impl VectorApp {
         }
         let forum = self.store.borrow().community_of(&chat).and_then(|c| c.channel(&chat)).is_some_and(|ch| ch.is_forum());
         if self.threads_apart(&chat) {
-            items.push(kit::MenuItem::new(t::thread_list(), "chat-bubble"));
+            items.push(kit::MenuItem::thread(t::thread_list()));
             acts.push(MenuAct::Threads);
         }
         if forum {
@@ -13573,6 +13591,7 @@ impl VectorApp {
             move |app, window, cx| {
                 // A scroll back to the newest redraws this pane alone.
                 app.catch_up_read(window, cx);
+                app.watch_seen(cx);
                 {
                     let mut media = app.media.borrow_mut();
                     if !media.models.front
@@ -13759,9 +13778,11 @@ impl VectorApp {
                 let pane_h = self.chat_box.get().map_or(800., |b| f32::from(b.size.height));
                 // `max(200px, 40vh)`, the window being the pane plus its chrome.
                 let max_h = ((pane_h + 32.) * 0.4).max(200.);
-                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, &self.pins_on(cx))
+                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, window.scale_factor(), &self.pins_on(cx))
             });
-        let overlay = self.overlay_cached(id.clone(), alone.is_none(), drawer.is_none(), cx);
+        // A post list stands where the timeline was: its scroll controls would float over it.
+        let listed = alone.is_none() && forum_body.is_none() && forum_edit.is_none();
+        let overlay = self.overlay_cached(id.clone(), listed, drawer.is_none(), cx);
         let playing = if self.is_slim { self.now_playing(cx) } else { None };
         let request = store
             .chat(&id)
@@ -14228,6 +14249,8 @@ fn timeline_state(count: usize, app: gpui::WeakEntity<VectorApp>) -> ListState {
                 // The reader's scroll holds the transcripts where they put them.
                 app.media.borrow_mut().audio.hold_chat_transcripts();
                 app.follow_rows(rows.clone(), win, cx);
+                app.note_seen(rows.clone());
+                app.watch_seen(cx);
                 app.translate_auto_scan(Some(rows), cx)
             })
             .ok();
@@ -14534,9 +14557,7 @@ fn composer(
             90.,
             linear_color_stop(c(INPUT_FROM), 0.),
             linear_color_stop(c(crate::theme::INPUT_TO), 1.),
-        ))
-        // A quiet colour can sit close to the ground, so an edge marks the composer off it.
-        .when(crate::theme::quiet_composer(), |d| d.border_t_1().border_color(c(0x5a5a5a)));
+        ));
     if let Some(Mode::Reply { id, name, snippet, tags }) = bar {
         let look = crate::inline::Look::new(INTER, 13., 18., white_a(0.45));
         let mut atoms = crate::preview::reply_atoms(snippet, &look);
@@ -24273,6 +24294,7 @@ impl VectorApp {
                 crate::pane::notify(&self.panes.settings, cx);
             }
             Act::CopyLogs => self.copy_logs(cx),
+            Act::CopyGrant(command) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(command)),
             Act::OverlayGame(key, name, on) => {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);

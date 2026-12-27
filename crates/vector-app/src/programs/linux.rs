@@ -117,6 +117,13 @@ impl X {
         r.value32()?.next()
     }
 
+    /// The window's WM_CLASS: its instance and class names, lowercased.
+    fn class(&self, w: Window) -> Vec<String> {
+        let reply = self.conn.get_property(false, w, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 64).ok().and_then(|c| c.reply().ok());
+        let raw = reply.map(|r| r.value).unwrap_or_default();
+        raw.split(|&b| b == 0).filter(|s| !s.is_empty()).map(|s| String::from_utf8_lossy(s).to_lowercase()).collect()
+    }
+
     fn windows(&self, prop: u32) -> Vec<Window> {
         let Some(r) = self.conn.get_property(false, self.root, prop, AtomEnum::WINDOW, 0, 4096).ok().and_then(|c| c.reply().ok()) else { return Vec::new() };
         r.value32().map(|v| v.collect()).unwrap_or_default()
@@ -205,6 +212,29 @@ fn sniff(path: &Path) -> Option<Kind> {
     } else {
         (exe && head.starts_with(b"MZ")).then_some(Kind::Windows)
     }
+}
+
+/// Whether a window of `class` is the program at `path`, going by its name: Wine names a window
+/// for its `.exe`, and most games name theirs for their binary.
+fn class_is(class: &[String], path: &str) -> bool {
+    let file = Path::new(path).file_name().map(|f| f.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let name = name_of(Path::new(path)).to_lowercase();
+    class.iter().any(|c| *c == file || *c == name)
+}
+
+/// The names a Steam game's window may carry where its process can't be read: Proton's, and
+/// those of the programs in its folder.
+fn steam_classes(app: u32) -> Vec<String> {
+    let mut out = vec![format!("steam_app_{app}")]; // i18n-exempt: window class
+    let Some(game) = crate::steam::installed().into_iter().find(|g| g.app == app && !g.installdir.is_empty()) else { return out };
+    let dir = game.library.join("steamapps").join("common").join(&game.installdir);
+    for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        if file.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0) {
+            out.push(name_of(&file.path()).to_lowercase());
+            out.push(file.file_name().to_string_lossy().to_lowercase());
+        }
+    }
+    out
 }
 
 /// Whether `path` can be added: Wine runs a `.exe` without the executable bit, nothing else does.
@@ -522,7 +552,9 @@ fn natives(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, act
     out
 }
 
-fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs: &mut HashMap<u32, Rc<Proc>>, kept: &mut Natives) -> Seen {
+fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs: &mut HashMap<u32, Rc<Proc>>, kept: &mut Natives, classes: &[String]) -> Seen {
+    // A sandbox's /proc holds none of the host's processes: windows are told apart by class.
+    let boxed = crate::flatpak::sandboxed();
     let me = std::process::id();
     let active = x.cardinal(x.root, x.atoms.active).unwrap_or(0);
     let mut found: Vec<Found> = Vec::new();
@@ -533,9 +565,14 @@ fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs:
         let Some(pid) = x.cardinal(w, x.atoms.pid).filter(|&p| p != 0 && p != me) else { continue };
         alive.insert(pid);
         let Some(frame) = x.frame(w) else { continue };
-        let proc = procs.entry(pid).or_insert_with(|| Rc::new(Proc::new(pid))).clone();
+        let class = if boxed { x.class(w) } else { Vec::new() };
+        let proc = (!boxed).then(|| procs.entry(pid).or_insert_with(|| Rc::new(Proc::new(pid))).clone());
         let tagged = x.cardinal(w, x.atoms.steam_game);
-        if let Some(app) = steam.filter(|&a| tagged == Some(a) || proc.env().steam == Some(a)) {
+        let of_steam = |a: u32| match &proc {
+            Some(p) => tagged == Some(a) || p.env().steam == Some(a),
+            None => tagged == Some(a) || class.iter().any(|c| classes.contains(c)),
+        };
+        if let Some(app) = steam.filter(|&a| of_steam(a)) {
             let label = steam_label(app);
             if !found.iter().any(|f| f.label == label) {
                 let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
@@ -543,7 +580,11 @@ fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs:
             }
             continue;
         }
-        let Some((p, _)) = programs.iter().find(|(_, t)| proc.is(t)) else { continue };
+        let picked = programs.iter().find(|(p, t)| match &proc {
+            Some(proc) => proc.is(t),
+            None => class_is(&class, &p.path),
+        });
+        let Some((p, _)) = picked else { continue };
         if !found.iter().any(|f| f.label == p.label()) {
             found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None, under: 0, front: w == active });
         }
@@ -552,7 +593,7 @@ fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs:
     for f in &mut found {
         f.under = x.over(&stacking, f);
     }
-    if wayland::session() {
+    if wayland::session() && !boxed {
         let native = natives(x, programs, steam, active, &stacking, &found, kept);
         found.extend(native);
     }
@@ -694,6 +735,7 @@ pub fn start(cx: &mut App) {
         let mut procs: HashMap<u32, Rc<Proc>> = HashMap::new();
         let mut targets: Vec<(super::Program, Target)> = Vec::new();
         let mut kept = Natives::default();
+        let mut classes: (Option<u32>, Vec<String>) = (None, Vec::new());
         loop {
             let programs = super::list();
             // What each file is gets read once, when the list changes.
@@ -701,7 +743,10 @@ pub fn start(cx: &mut App) {
                 targets = programs.into_iter().map(|p| { let t = Target::of(&p.path); (p, t) }).collect();
             }
             let steam = crate::steam::running();
-            let seen = if targets.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &targets, steam, &mut procs, &mut kept) };
+            if classes.0 != steam && crate::flatpak::sandboxed() {
+                classes = (steam, steam.map(steam_classes).unwrap_or_default());
+            }
+            let seen = if targets.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &targets, steam, &mut procs, &mut kept, &classes.1) };
             let busy = !seen.found.is_empty();
             if seen != last || RESEND.load(Ordering::Relaxed) {
                 if tx.unbounded_send(seen.clone()).is_err() {
@@ -863,6 +908,15 @@ pub fn state() -> serde_json::Value {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn a_window_class_names_its_program() {
+        let class = |c: &str| vec![c.to_string()];
+        assert!(class_is(&class("game.exe"), "/run/doc/1/Game.exe"));
+        assert!(class_is(&class("game"), "/games/Game.x86_64"));
+        assert!(class_is(&class("tool"), "/games/Tool-1.2-x86_64.AppImage"));
+        assert!(!class_is(&class("game"), "/games/Game2.x86_64"));
+    }
 
     #[test]
     fn a_process_environment_names_its_steam_game_and_appimage() {

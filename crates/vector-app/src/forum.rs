@@ -172,7 +172,7 @@ pub enum Resume {
 
 /// `read` is the second the page was last read through. Threads run in time order and comment
 /// trees in the order drawn, so "first new" is the first on the page either way.
-pub fn resume_at(messages: &[Message], post: &str, read: u64, apart: bool) -> Option<Resume> {
+pub fn resume_at(messages: &[Message], post: &str, read: u64, apart: bool, seen: Option<&HashSet<String>>) -> Option<Resume> {
     let mut order: Vec<usize> = if apart {
         (0..messages.len()).filter(|&i| messages[i].thread.as_deref() == Some(post)).collect()
     } else {
@@ -181,10 +181,27 @@ pub fn resume_at(messages: &[Message], post: &str, read: u64, apart: bool) -> Op
     if apart {
         order.sort_by_key(|&i| messages[i].at);
     }
-    if let Some(&i) = order.iter().find(|&&i| !messages[i].mine && messages[i].at / 1000 > read) {
+    // A tree is read out of time order: what was on screen past the marker isn't offered again.
+    let new = |m: &Message| !m.mine && m.at / 1000 > read && !seen.is_some_and(|s| s.contains(&m.id));
+    if let Some(&i) = order.iter().find(|&&i| new(&messages[i])) {
         return Some(Resume::New(messages[i].id.clone()));
     }
     order.into_iter().max_by_key(|&i| messages[i].at).map(|i| Resume::Read(messages[i].id.clone()))
+}
+
+/// How far a page is read, given what has been on screen: the second just short of the first
+/// reply not yet seen, and whether that is all of them. The marker is one time, so a reply seen
+/// after an unseen older one waits for it. `floor` is what was read before.
+pub fn seen_through(messages: &[Message], post: &str, floor: u64, seen: &HashSet<String>) -> (u64, bool) {
+    let (mut newest, mut unseen) = (0, None::<u64>);
+    for m in messages.iter().filter(|m| m.id == post || m.thread.as_deref() == Some(post)) {
+        let at = m.at / 1000;
+        newest = newest.max(at);
+        if m.id != post && !m.mine && at > floor && !seen.contains(&m.id) {
+            unseen = Some(unseen.map_or(at, |u| u.min(at)));
+        }
+    }
+    (unseen.map_or(newest, |u| u.saturating_sub(1).min(newest)).max(floor), unseen.is_none())
 }
 
 /// Puts the row a page resumes at on screen. `height` is the viewport's, `ix` the row of the
@@ -343,6 +360,14 @@ pub struct Forum {
     pub jump_to: Option<String>,
     /// The chat timeline a post's page took over from, and its row keys: back returns to its place.
     pub behind: Option<(String, gpui::ListState, Vec<u64>)>,
+    /// The comments and replies that have been on screen, by post.
+    pub seen: HashMap<String, HashSet<String>>,
+    /// Posts whose comments were read in from the database: only those can be judged.
+    pub held: HashSet<String>,
+    /// A look at the open page is already on its way.
+    pub watching: bool,
+    /// The rows last noted, so a scroll within them costs a comparison.
+    pub seen_rows: std::ops::Range<usize>,
     pub rows_ctx: Rc<RowCtx>,
     pub folding: Folding,
     /// The row whose stretch of the lit thread line the pointer is on.
@@ -376,6 +401,10 @@ impl Forum {
             await_post: None,
             jump_to: None,
             behind: None,
+            seen: HashMap::new(),
+            held: HashSet::new(),
+            watching: false,
+            seen_rows: 0..0,
             rows_ctx: Rc::new(RowCtx::default()),
             folding: Folding::default(),
             lit_row: String::new(),
@@ -1025,7 +1054,7 @@ fn picture(pic: &Picture, tile: gpui::Div) -> gpui::Div {
             .relative()
             .child(crate::pic::img(gpui::ImageSource::Render(i.clone())).size_full().object_fit(gpui::ObjectFit::Fill))
             .when(*veiled, |d| {
-                d.child(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7))))
+                d.child(crate::kit::lit(div().absolute().inset_0().flex().items_center().justify_center().child(svg().path("icons/eye-off.svg").size(px(18.)).text_color(white_a(0.7)))))
             }),
         Picture::Hidden => tile.flex().items_center().justify_center().child(svg().path("icons/image.svg").size(px(20.)).text_color(white_a(0.3))),
     }
@@ -1741,13 +1770,22 @@ mod tests {
         ];
         let new = |id: &str| Some(Resume::New(id.to_string()));
         // A tree takes the first new one as drawn (b sits under a), a thread the earliest.
-        assert_eq!(resume_at(&ms, "p", 2, false), new("b"));
-        assert_eq!(resume_at(&ms, "p", 2, true), new("c"));
-        assert_eq!(resume_at(&ms, "p", 9, false), Some(Resume::Read("b".into())));
-        assert_eq!(resume_at(&ms[..1], "p", 9, false), None);
+        assert_eq!(resume_at(&ms, "p", 2, false, None), new("b"));
+        assert_eq!(resume_at(&ms, "p", 2, true, None), new("c"));
+        assert_eq!(resume_at(&ms, "p", 9, false, None), Some(Resume::Read("b".into())));
+        assert_eq!(resume_at(&ms[..1], "p", 9, false, None), None);
+        let seen = HashSet::from(["b".to_string()]);
+        assert_eq!(resume_at(&ms, "p", 2, false, Some(&seen)), new("c"), "b was on screen already");
         let mut mine = ms.clone();
         mine[3].mine = true;
-        assert_eq!(resume_at(&mine, "p", 2, true), new("b"), "my own reply is never news");
+        assert_eq!(resume_at(&mine, "p", 2, true, None), new("b"), "my own reply is never news");
+
+        let seen = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&[])), (1, false), "only the post itself");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a"])), (4, false), "up to c, at 5");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a", "b"])), (4, false), "b waits for the older c");
+        assert_eq!(seen_through(&ms, "p", 0, &seen(&["a", "b", "c"])), (9, true));
+        assert_eq!(seen_through(&ms, "p", 6, &seen(&[])), (8, false), "what was read stays read");
 
         let mut folding = Folding { fresh_after: 2, ..Default::default() };
         let (rows, _) = post_rows(&ms, "p", true, &mut folding, false);

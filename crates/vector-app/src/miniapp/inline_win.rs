@@ -12,9 +12,9 @@ use webview2_com::{
     ContainsFullScreenElementChangedEventHandler, CursorChangedEventHandler, ExecuteScriptCompletedHandler, NavigationStartingEventHandler,
     NewWindowRequestedEventHandler, WebMessageReceivedEventHandler, take_pwstr,
 };
-use windows62::Win32::Foundation::{HWND, POINT, RECT};
-use windows62::Win32::UI::WindowsAndMessaging::HCURSOR;
-use windows62::core::{HSTRING, IUnknown, Interface, PWSTR};
+use windows::Win32::Foundation::{HWND, POINT, RECT};
+use windows::Win32::UI::WindowsAndMessaging::HCURSOR;
+use windows::core::{HSTRING, IUnknown, Interface, PWSTR};
 
 use super::{Event, emit};
 
@@ -37,8 +37,8 @@ fn capture(webview: &ICoreWebView2, name: &str) {
     if !tracing() {
         return;
     }
-    use windows62::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
-    use windows62::Win32::UI::Shell::SHCreateStreamOnFileEx;
+    use windows::Win32::System::Com::{STGM_CREATE, STGM_READWRITE};
+    use windows::Win32::UI::Shell::SHCreateStreamOnFileEx;
     let path = std::env::temp_dir().join(format!("vector-inline-{name}.png")); // i18n-exempt: dev file
     // SAFETY: a file stream handed to the webview, released when its capture completes.
     unsafe {
@@ -118,7 +118,7 @@ fn with_env(then: impl FnOnce(Result<ICoreWebView2Environment, String>) + 'stati
     let started = unsafe {
         options.set_additional_browser_arguments(ARGS.to_string());
         CreateCoreWebView2EnvironmentWithOptions(
-            windows62::core::PCWSTR::null(),
+            windows::core::PCWSTR::null(),
             &HSTRING::from(dir.as_os_str()),
             &ICoreWebView2EnvironmentOptions::from(options),
             &CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |code, env| {
@@ -315,7 +315,7 @@ fn create(env: ICoreWebView2Environment, hwnd: HWND, state: Weak<RefCell<State>>
 }
 
 fn setup(composition: ICoreWebView2CompositionController, state: &Rc<RefCell<State>>, cursor: Weak<Cell<isize>>) -> Result<(), String> {
-    let err = |e: windows62::core::Error| e.to_string();
+    let err = |e: windows::core::Error| e.to_string();
     let controller = composition.cast::<ICoreWebView2Controller>().map_err(err)?;
     if state.borrow().closed {
         // SAFETY: closing the controller we were just handed.
@@ -387,7 +387,7 @@ fn setup(composition: ICoreWebView2CompositionController, state: &Rc<RefCell<Sta
             .add_ContainsFullScreenElementChanged(
                 &ContainsFullScreenElementChangedEventHandler::create(Box::new(|w, _| {
                     if let Some(w) = w {
-                        let mut on = windows62::core::BOOL::default();
+                        let mut on = windows::core::BOOL::default();
                         if w.ContainsFullScreenElement(&mut on).is_ok() {
                             emit(Event::Inline(format!(r#"{{"vectorPlayer":"fullscreen","on":{}}}"#, on.as_bool())));
                         }
@@ -425,7 +425,7 @@ fn setup(composition: ICoreWebView2CompositionController, state: &Rc<RefCell<Sta
                 .add_NavigationCompleted(
                     &webview2_com::NavigationCompletedEventHandler::create(Box::new(|w, args| {
                         if let Some(args) = args {
-                            let mut ok = windows62::core::BOOL::default();
+                            let mut ok = windows::core::BOOL::default();
                             let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
                             let _ = args.IsSuccess(&mut ok);
                             let _ = args.WebErrorStatus(&mut status);

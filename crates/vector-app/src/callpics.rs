@@ -366,7 +366,7 @@ fn mine(call: &Call, seen: &Seen, k: usize) -> AnyElement {
                 .opacity(if unseen { 0.45 } else { 1. })
         }))
         .when(unseen, |d| {
-            d.child(svg().path("icons/eye-off.svg").absolute().top(px(6.)).right(px(6.)).size(px(18.)).text_color(white_a(0.9)))
+            d.child(crate::kit::lit(svg().path("icons/eye-off.svg").absolute().top(px(6.)).right(px(6.)).size(px(18.)).text_color(white_a(0.9))))
         })
         .into_any_element()
 }

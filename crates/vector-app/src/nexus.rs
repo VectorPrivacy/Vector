@@ -1262,11 +1262,11 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
                 .tip(t::store_program_remove())
                 .on_click(click(on, move || Act::RemoveProgram(path.clone()))),
         )
-        .child(if running {
+        .children((!crate::flatpak::sandboxed() || running).then(|| if running {
             btn(SharedString::from(format!("nx-prog-playing-{key}")), t::store_steam_playing(), true).h(px(32.)).px(px(16.)).text_size(px(13.)).cursor_default()
         } else {
             btn(SharedString::from(format!("nx-prog-play-{key}")), t::store_play(), false).h(px(32.)).px(px(16.)).text_size(px(13.)).on_click(click(on, move || Act::PlayProgram(path2.clone())))
-        });
+        }));
     let delay = i.min(14) as f32 * 0.018;
     rise(SharedString::from(format!("nx-rise-prog-{key}")), el, delay, 0.4, 8.)
 }

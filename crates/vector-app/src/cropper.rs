@@ -546,6 +546,8 @@ impl Render for Cropper {
             })
             .child(measure)
             .when(ready, |d| d.child(crop_box));
+        // Handles and scrim sit on a picture, so the stage keeps its own colours.
+        let stage = crate::kit::lit(stage);
 
         let aspect = self.k();
         let chip = |size: f32| {
@@ -663,7 +665,8 @@ impl Render for Cropper {
                         .cursor_pointer()
                         .map(|d| {
                             if chosen {
-                                d.bg(gpui::white().opacity(0.9)).text_color(c(0x000000))
+                                let fill = if crate::theme::on_paper() { c(crate::theme::PRIMARY).into() } else { gpui::white().opacity(0.9) };
+                                d.bg(fill).text_color(c(0x000000))
                             } else {
                                 d.bg(gpui::white().opacity(0.06))
                                     .text_color(gpui::white().opacity(0.75))

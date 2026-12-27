@@ -8,7 +8,7 @@ use gpui::{Context, Window};
 use super::VectorApp;
 use crate::t;
 use crate::backend;
-use crate::pins::{Act, Pin};
+use crate::pins::{Act, Pin, Shot};
 
 impl VectorApp {
     /// `pinsOnChatOpened`: pins exist only on Concord v2 channels (64-hex community id).
@@ -137,9 +137,6 @@ impl VectorApp {
                         let Some(m) = message else { return Pin::absent(pin.id, pin.at_ms) };
                         let row = Pin::from_message(&m);
                         if let Some(a) = m.attachments.into_iter().next().filter(|a| a.downloaded && (a.resident || !a.path.is_empty())) {
-                            if row.media == Some("image") && !a.resident {
-                                this.pins.previews.insert(m.id.clone(), a.path.clone().into());
-                            }
                             this.pins.local.insert(m.id, a);
                         }
                         row
@@ -179,6 +176,7 @@ impl VectorApp {
                 }
             }
             Act::Expand(id) => self.pins_expand(id, cx),
+            Act::View(open) => self.open_viewer(open, window, cx),
             Act::Open(id) => self.pins_open_file(id, cx),
             Act::Unpin(id) => self.set_pinned(id, false, cx),
             Act::Text(id, t) => self.on_text(id, t, window, cx),
@@ -187,26 +185,63 @@ impl VectorApp {
     }
 
     fn pins_expand(&mut self, id: String, cx: &mut Context<Self>) {
-        if !self.pins.expanded.remove(&id) {
-            self.pins.expanded.insert(id.clone());
-            let image = self.pins.list.iter().any(|p| p.id == id && p.media == Some("image"));
-            if image && self.live && !self.pins.community.is_empty() && !self.pins.previews.contains_key(&id) {
-                let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
-                let rx = backend::run(backend::community::pinned_attachment(community, channel, id.clone()));
-                cx.spawn(async move |this, cx| {
-                    let Ok(Ok(att)) = rx.await else { return };
-                    let Some(path) = att["path"].as_str().filter(|p| !p.starts_with("vmedia:")).map(std::path::PathBuf::from) else {
-                        return;
-                    };
-                    this.update(cx, |this, cx| {
-                        this.pins.previews.insert(id, path);
-                        cx.notify();
-                    })
-                    .ok();
-                })
-                .detach();
-            }
+        if self.pins.expanded.remove(&id) {
+            return;
         }
+        self.pins.expanded.insert(id.clone());
+        if self.pins.list.iter().any(|p| p.id == id && p.media.is_some()) {
+            self.pins_show(id, cx);
+        }
+    }
+
+    /// The picture of an expanded media pin, fetched first when it isn't here.
+    fn pins_show(&mut self, id: String, cx: &mut Context<Self>) {
+        self.media.borrow_mut().refetched(&Shot::key(&id));
+        let image = self.pins.list.iter().any(|p| p.id == id && p.media == Some("image"));
+        let here = {
+            let store = self.store.borrow();
+            let held = store.chat(&self.pins.channel).and_then(|c| c.messages.iter().find(|m| m.id == id)).and_then(|m| m.attachments.first());
+            held.or_else(|| self.pins.local.get(&id)).and_then(|a| Shot::of(a, &store.media_root))
+        };
+        if let Some(shot) = here {
+            self.pins.previews.insert(id, shot);
+            return;
+        }
+        // A whole video is never fetched just for its first frame.
+        if !image || !self.live || matches!(self.pins.previews.get(&id), Some(Shot::Loading)) {
+            return;
+        }
+        let (community, channel) = (self.pins.community.clone(), self.pins.channel.clone());
+        if community.is_empty() && !self.dm_can_pin(&channel) {
+            return;
+        }
+        self.pins.previews.insert(id.clone(), Shot::Loading);
+        let root = self.store.borrow().media_root.clone();
+        let pin = id.clone();
+        let rx = backend::run(async move {
+            if community.is_empty() {
+                backend::messaging::pin_picture(channel, pin).await.and_then(|a| Shot::of(&a, &root))
+            } else {
+                let att = backend::community::pinned_attachment(community, channel, pin.clone()).await.ok()?;
+                let path = att["path"].as_str()?;
+                let hash = path.strip_prefix("vmedia:").and_then(vector_core::simd::hex::hex_to_bytes_32_checked);
+                Some(Shot::Here {
+                    att: pin,
+                    hash,
+                    path: (!path.starts_with("vmedia:")).then(|| path.into()),
+                    ext: att["extension"].as_str().unwrap_or_default().to_ascii_lowercase(),
+                })
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let shot = rx.await.ok().flatten().unwrap_or(Shot::Failed);
+            this.update(cx, |this, cx| {
+                this.pins.previews.insert(id, shot);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// The pin's file, fetched from the proof alone, then revealed or saved like the chat's own.
