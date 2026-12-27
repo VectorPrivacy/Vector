@@ -371,6 +371,14 @@ impl VectorApp {
         }
     }
 
+    /// Read markers of posts or threads moved outside their pages: every feed held is judged again.
+    pub(super) fn reload_feeds(&mut self, cx: &mut Context<Self>) {
+        let held: Vec<String> = self.forum.feeds.keys().cloned().collect();
+        for channel in held {
+            self.load_feed(channel, cx);
+        }
+    }
+
     /// `forum_post_changed`: a post's title, tags or lock may have moved, or its comments found.
     pub(super) fn forum_post_changed(&mut self, chat: &str, cx: &mut Context<Self>) {
         if self.forum.feeds.contains_key(chat) {
@@ -423,7 +431,8 @@ impl VectorApp {
         }
         // Read before the page marks itself read, so what arrived since still shows as new.
         self.forum.folding.fresh_after = if self.live {
-            vector_core::community::forum::post_read_through(&chat, &id)
+            let thread = self.threads_apart(&chat) && self.forum.feeds.get(chat.as_ref()).is_some_and(|f| f.posts.iter().any(|p| p.id == id && p.joined));
+            if thread { vector_core::community::forum::thread_read_through(&id) } else { vector_core::community::forum::post_read_through(&chat, &id) }
         } else {
             let store = self.store.borrow();
             store.chat(&chat).filter(|_| store.forum_unread.contains(&id)).and_then(|c| c.messages.iter().find(|m| m.id == id)).map_or(0, |m| m.at / 1000 + 4 * 3600)
@@ -481,6 +490,12 @@ impl VectorApp {
             let _ = backend::run(backend::forum::mark_read(chat.to_string(), post.to_string(), at));
         } else if unread.is_some() {
             self.store.borrow_mut().forum_unread.remove(post);
+        }
+        // Read on screen already: the marks don't wait for the recount.
+        let mut threads = self.store.borrow().unread_threads.clone();
+        if threads.get_mut(chat).is_some_and(|t| t.remove(post)) {
+            threads.retain(|_, t| !t.is_empty());
+            self.set_unread_threads(threads, cx);
         }
         if unread.is_some() {
             // The timeline's chips hold their own copy of the feed.
@@ -1184,6 +1199,8 @@ mod tests {
         let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
         let mut store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
         store.forum_unread.insert(root.clone());
+        store.unread_threads.insert(chat.clone(), std::collections::HashSet::from([root.clone()]));
+        let community = store.communities.iter().position(|c| c.channel(&chat).is_some()).unwrap();
 
         let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
         let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
@@ -1193,11 +1210,24 @@ mod tests {
         cx.run_until_parked();
         let dot = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.forum.rows_ctx.threads[&root].unread);
         assert!(dot(&mut cx), "the reply is news before the thread is opened");
+        let waiting = |cx: &mut gpui::VisualTestContext| {
+            app.read_with(cx, |a, _| {
+                let store = a.store.borrow();
+                let c = store.chat(&chat).unwrap();
+                (store.threads_unread(c, a.forum.post.as_deref()), store.channel_unread(c), store.community_unread(&store.communities[community]))
+            })
+        };
+        assert_eq!(waiting(&mut cx), (true, true, true), "header, channel and Community all say so");
+        app.update(&mut cx, |a, _| a.store.borrow_mut().chat_mut(&chat).unwrap().muted = true);
+        assert!(!waiting(&mut cx).0, "a muted channel's threads are quiet");
+        app.update(&mut cx, |a, _| a.store.borrow_mut().chat_mut(&chat).unwrap().muted = false);
 
         app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
         cx.run_until_parked();
         app.update(&mut cx, |a, cx| a.forum_back(cx));
         cx.run_until_parked();
         assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
+        assert!(!waiting(&mut cx).0, "and so is the header's button");
+        assert!(app.read_with(&mut cx, |a, _| a.store.borrow().unread_threads.is_empty()));
     }
 }

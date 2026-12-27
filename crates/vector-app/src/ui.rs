@@ -4168,12 +4168,13 @@ impl VectorApp {
         }
         self.unread_running = true;
         let forums = self.store.borrow().forum_ids();
-        let rx = backend::run(messaging::unread_counts(forums));
+        let rx = backend::run(vector_core::db::scoped(async move { (messaging::unread_counts(forums).await, messaging::unread_threads()) }));
         cx.spawn(async move |this, cx| {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
                 this.unread_running = false;
-                if let Some(counts) = counts {
+                if let Some((counts, threads)) = counts {
+                    this.set_unread_threads(threads, cx);
                     let was = this.store.borrow_mut().unread.replace(counts.clone());
                     match was {
                         Some(was) => {
@@ -4193,6 +4194,20 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// The unread threads moved: their channels' rows follow, and the open channel's header.
+    pub(super) fn set_unread_threads(&mut self, threads: HashMap<String, std::collections::HashSet<String>>, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.store.borrow_mut().unread_threads, threads.clone());
+        if was == threads {
+            return;
+        }
+        let moved = was.keys().chain(threads.keys()).filter(|id| was.get(*id) != threads.get(*id));
+        let moved: std::collections::HashSet<&str> = moved.map(String::as_str).collect();
+        if self.open.as_deref().is_some_and(|open| moved.contains(open)) {
+            crate::pane::notify(&self.panes.chat, cx);
+        }
+        self.notify_list_rows(moved, cx);
     }
 
     fn set_typing(&mut self, chat: &str, typers: Vec<String>, cx: &mut Context<Self>) {
@@ -5137,6 +5152,9 @@ impl VectorApp {
                     .unwrap_or_default()
                     .to_string();
                 self.forum_message(&chat_id, cx);
+                if self.store.borrow().unread_threads.contains_key(&chat_id) {
+                    self.refresh_unread(cx);
+                }
                 if self.forum.post.as_deref() == Some(id.as_str()) && self.open.as_deref() == Some(chat_id.as_str()) {
                     self.forum_back(cx);
                 }
@@ -5511,6 +5529,11 @@ impl VectorApp {
             }
             "unread_counts_stale" => {
                 self.refresh_unread(cx);
+                self.scoped = true;
+            }
+            "post_marks_landed" => {
+                self.refresh_unread(cx);
+                self.reload_feeds(cx);
                 self.scoped = true;
             }
             "forum_post_changed" => self.forum_post_changed(&chat_id, cx),
@@ -13588,11 +13611,12 @@ impl VectorApp {
             }
             _ => None,
         };
+        let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), threads, on_community).into_any_element()
         } else if let Some(ch) = channel {
             let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
-            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, on_community).into_any_element()
+            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
         };
@@ -15962,6 +15986,7 @@ impl VectorApp {
             Act::DropChannel(moved, at) => self.drop_channel(moved, at, cx),
             Act::DropCategory(moved, target, before) => self.drop_category(moved, target, before, cx),
             Act::Search => self.open_search(true, window, cx),
+            Act::Threads => self.open_threads(cx),
             Act::Find(act) => self.on_pane_find(act, window, cx),
             Act::ChatMenu => {
                 if let Some(chat) = self.open.clone() {
@@ -16289,7 +16314,7 @@ impl VectorApp {
             let store = self.store.borrow();
             store
                 .chat(&channel)
-                .is_some_and(|c| store.unread_count(c) > 0)
+                .is_some_and(|c| store.channel_unread(c))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         if unread {
