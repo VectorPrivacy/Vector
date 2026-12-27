@@ -547,7 +547,9 @@ settings-update-downloading = Lejupielādē…
 
 settings-update-checking = Meklē atjauninājumus…
 
-settings-update-ready = Atjauninājums gatavs! Restartē, lai to lietotu.
+settings-update-card-ready = { $version } ir gatava
+settings-update-card-hint = Restartē, lai to lietotu.
+settings-update-card-notes = Kas jauns
 
 settings-update-no-newer = Jaunākas versijas vēl nav. Tiklīdz iznāks oficiālā versija, varēsi to instalēt šeit.
 

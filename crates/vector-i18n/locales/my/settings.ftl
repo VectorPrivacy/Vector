@@ -537,7 +537,9 @@ settings-update-downloading = ဒေါင်းလုဒ်လုပ်နေ�
 
 settings-update-checking = အပ်ဒိတ်များ စစ်ဆေးနေသည်...
 
-settings-update-ready = အပ်ဒိတ် အဆင်သင့်ဖြစ်ပြီ။ အသုံးပြုရန် ပြန်စတင်ပါ။
+settings-update-card-ready = { $version } အဆင်သင့်ဖြစ်ပြီ
+settings-update-card-hint = အသုံးပြုရန် ပြန်စတင်ပါ။
+settings-update-card-notes = အသစ်များ-
 
 settings-update-no-newer = ပိုသစ်သော ဗားရှင်း မရှိသေးပါ။ တရားဝင်ဗားရှင်း ထွက်ရှိသည်နှင့် သင့်ကို ကမ်းလှမ်းပါမည်။
 

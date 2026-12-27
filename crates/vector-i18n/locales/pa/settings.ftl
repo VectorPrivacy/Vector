@@ -542,7 +542,9 @@ settings-update-downloading = ਡਾਊਨਲੋਡ ਹੋ ਰਿਹਾ ਹੈ..
 
 settings-update-checking = ਅੱਪਡੇਟ ਚੈੱਕ ਹੋ ਰਹੇ ਹਨ...
 
-settings-update-ready = ਅੱਪਡੇਟ ਤਿਆਰ ਹੈ! ਲਗਾਉਣ ਲਈ Vector ਰੀਸਟਾਰਟ ਕਰੋ।
+settings-update-card-ready = { $version } ਤਿਆਰ ਹੈ
+settings-update-card-hint = ਲਗਾਉਣ ਲਈ Vector ਰੀਸਟਾਰਟ ਕਰੋ।
+settings-update-card-notes = ਨਵਾਂ ਕੀ ਹੈ
 
 settings-update-no-newer = ਹਾਲੇ ਕੋਈ ਨਵਾਂ ਵਰਜਨ ਨਹੀਂ ਆਇਆ। ਪੱਕਾ ਵਰਜਨ ਜਾਰੀ ਹੁੰਦਿਆਂ ਹੀ ਤੁਹਾਨੂੰ ਦਿਸ ਜਾਵੇਗਾ।
 

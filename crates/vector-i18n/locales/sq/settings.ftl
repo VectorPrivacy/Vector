@@ -547,7 +547,9 @@ settings-update-downloading = Po shkarkohet...
 
 settings-update-checking = Po kërkohen përditësime...
 
-settings-update-ready = Përditësimi është gati! Rinis për ta zbatuar.
+settings-update-card-ready = { $version } është gati
+settings-update-card-hint = Rinis për ta zbatuar.
+settings-update-card-notes = Çfarë ka të re
 
 settings-update-no-newer = Ende nuk ka version më të ri. Do të të ofrohet versioni zyrtar sapo të dalë.
 
