@@ -185,6 +185,44 @@ struct Spelling {
     kept: std::collections::HashSet<String>,
 }
 
+/// How far back autocorrect reads to judge a draft's language.
+const CONTEXT_BYTES: usize = 160;
+
+/// Whether to let the checker put `fix` where `typed` was. It corrects any language's words to
+/// its own, so anything short of clear evidence leaves the text as typed. `unknown` is the
+/// misspelled words in `before`, the draft up to the word.
+fn trust_correction(typed: &str, fix: &str, before: &str, unknown: &[Range<usize>]) -> bool {
+    // Accents and the like are typed on purpose: a fix that drops one is another language's word.
+    let mut left: Vec<char> = fix.to_lowercase().chars().collect();
+    for c in typed.to_lowercase().chars().filter(|c| c.is_alphabetic() && !c.is_ascii()) {
+        match left.iter().position(|&f| f == c) {
+            Some(i) => drop(left.swap_remove(i)),
+            None => return false,
+        }
+    }
+    let (mut words, mut known) = (0, 0);
+    for w in before.split_whitespace() {
+        // Mentions, links, tags and emoji names say nothing about the language.
+        if w.starts_with(['@', '#', ':']) || w.contains("://") || !w.chars().any(char::is_alphabetic) {
+            continue;
+        }
+        let at = w.as_ptr() as usize - before.as_ptr() as usize;
+        words += 1;
+        known += usize::from(!unknown.iter().any(|r| r.start < at + w.len() && at < r.end));
+    }
+    if words > 0 {
+        return known * 2 > words;
+    }
+    // Nothing to go by: only the slips no other language explains, swapped letters (teh) and a
+    // missing capital or apostrophe (im).
+    let letters = |s: &str| {
+        let mut v: Vec<char> = s.to_lowercase().chars().filter(|&c| c != '\'' && c != '’').collect();
+        v.sort_unstable();
+        v
+    };
+    letters(typed) == letters(fix)
+}
+
 /// Whether `c` belongs to a word autocorrect looks at.
 fn wordy(c: char) -> bool {
     c.is_alphanumeric() || c == '\'' || c == '\u{2019}'
@@ -2897,7 +2935,14 @@ impl TextInput {
         if code || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
             return;
         }
-        let Some(fix) = crate::spell::backend().correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        let checker = crate::spell::backend();
+        let Some(fix) = checker.correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        // The words before it say whether this is the checker's language at all.
+        let from = self.content.floor_char_boundary(word.start.saturating_sub(CONTEXT_BYTES));
+        let before = &self.content[from..word.start];
+        if !trust_correction(&original, &fix, before, &checker.misspelled(before)) {
+            return;
+        }
         self.undo.push((self.content.clone(), self.selected_range.clone()));
         self.redo.clear();
         self.typed = None;
@@ -3699,6 +3744,27 @@ mod spell_tests {
         assert_eq!(at("\u{3000}teh").as_deref(), Some("teh"));
         assert_eq!(at("a\u{a0}teh").as_deref(), Some("teh"));
         assert_eq!(at("x\u{2028}(teh").as_deref(), Some("teh"));
+    }
+
+    #[test]
+    fn autocorrect_leaves_another_language_alone() {
+        use super::trust_correction as trust;
+        // Accented words are never turned into plain ones.
+        for (typed, fix) in [("tôi", "toilet"), ("yêu", "you"), ("mãi", "mail")] {
+            assert!(!trust(typed, fix, "", &[]), "{typed}");
+            assert!(!trust(typed, fix, "I said ", &[]), "{typed}");
+        }
+        // With nothing before, only the unmistakable slips.
+        assert!(trust("teh", "the", "", &[]));
+        assert!(trust("im", "I'm", "", &[]));
+        assert!(!trust("toi", "to", "", &[]));
+        assert!(!trust("saya", "say", "", &[]));
+        // Words the checker knows vouch for any fix; words it doesn't, for none.
+        assert!(trust("wrold", "world", "hello big ", &[]));
+        assert!(trust("helo", "hello", "@ann https://x.y I said ", &[0..4, 5..16]));
+        assert!(!trust("yeu", "you", "toi ", &[0..3]));
+        assert!(!trust("makan", "making", "saya mau ", &[0..4, 5..8]));
+        assert!(!trust("teh", "the", "xin chao ", &[0..3, 4..8]));
     }
 
     #[test]
