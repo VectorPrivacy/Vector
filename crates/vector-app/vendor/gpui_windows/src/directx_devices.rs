@@ -112,7 +112,9 @@ fn get_adapter(
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
-    for adapter_index in 0.. {
+    // `GPUI_ADAPTER=<n>` starts from a later one: integrated graphics, or Windows' own software one.
+    let first = std::env::var("GPUI_ADAPTER").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+    for adapter_index in first.. {
         let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
         if let Ok(desc) = unsafe { adapter.GetDesc1() } {
             let gpu_name = String::from_utf16_lossy(&desc.Description)
