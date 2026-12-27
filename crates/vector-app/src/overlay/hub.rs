@@ -1081,7 +1081,21 @@ impl Overlay {
 
     pub(super) fn row_act(&mut self, chat: String, id: String, act: crate::timeline::Act, window: &mut Window, cx: &mut Context<Self>) {
         use crate::timeline::Act as T;
+        // A phone has no pointer: a hold puts the bar on a message, and using it or pressing elsewhere takes it off.
+        let phone = self.phone();
+        if phone && matches!(act, T::Reply | T::React | T::ReactWith(_) | T::Thread | T::Delete | T::PressAway) && self.hovered.take().is_some() {
+            cx.notify();
+        }
         match act {
+            T::PressAway => {}
+            T::Hover(_) if phone => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) if phone => {
+                if let Some(app) = super::app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |a, cx| a.overlay_row_act(&chat, id.clone(), T::Hover(true), window, cx));
+                }
+                self.hovered = Some(id);
+                cx.notify();
+            }
             T::Hover(on) => {
                 let changed = if on { self.hovered.as_deref() != Some(id.as_str()) } else { self.hovered.as_deref() == Some(id.as_str()) };
                 if on && changed && let Some(app) = super::app().and_then(|a| a.upgrade()) {

@@ -319,7 +319,7 @@ impl VectorApp {
                 }
             }
             // Menus and pickers open where the main window draws them, over its own open chat.
-            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) => {}
+            T::MessageMenu(_) | T::AttachmentMenu(..) | T::GifMenu(..) | T::AuthorMenu(..) | T::SystemMenu(..) | T::Mini(..) | T::Edit | T::Delete | T::View(_) | T::PressAway => {}
             T::Hover(true) => self.overlay_want_delete_meta(chat, &msg, cx),
             T::Text(crate::inline::Target::Mention(_) | crate::inline::Target::Emoji(_)) => {}
             // In the main window, so whatever the act leaves running outlives the game's.
