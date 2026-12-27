@@ -7,6 +7,10 @@ mod album;
 #[cfg(target_os = "android")]
 mod android;
 mod applog;
+#[cfg(not(target_family = "wasm"))]
+mod loglimit;
+#[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+mod logpump;
 mod assets;
 #[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
@@ -347,6 +351,13 @@ pub fn setup_fonts() -> Vec<std::borrow::Cow<'static, [u8]>> {
 
 #[cfg(not(target_family = "wasm"))]
 pub fn run() {
+    #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+    {
+        if logpump::run_if_asked() {
+            return;
+        }
+        logpump::guard();
+    }
     #[cfg(feature = "alloc-owners")]
     bigalloc::start();
     trim::cap_arenas();
