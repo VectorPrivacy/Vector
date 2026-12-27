@@ -22,11 +22,20 @@ pub struct Want {
 
 const HEADER: usize = 64;
 /// Changes with the tile layout, so an older file is written again.
-const MAGIC: &[u8; 8] = b"vtiles01";
+const FOURS: &[u8; 8] = b"vtiles01";
+/// Tiles ordered for Arm without the dot-product instructions.
+const COLUMNS: &[u8; 8] = b"vtilec01";
 /// The file of ggml's own layouts instead, which a load checks against ggml before trusting.
 const GGML: &[u8; 8] = b"vggml001";
 /// ggml's kernels expect each weight this aligned.
 const ALIGN: usize = 64;
+
+fn magic() -> &'static [u8; 8] {
+    match q4::order() {
+        q4::Order::Fours => FOURS,
+        q4::Order::Columns => COLUMNS,
+    }
+}
 
 /// Where a model's tiles are kept.
 pub fn path(model: &Path) -> PathBuf {
@@ -46,7 +55,7 @@ pub fn matrices(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<
 fn held(model: &Path, map: &[u8], wants: &[Want], keep: bool) -> Option<HashMap<String, q4::Matrix>> {
     let lens = wants.iter().map(|w| q4::Matrix::packed_len(w.cols, w.rows)).collect::<Option<Vec<_>>>()?;
     let total: usize = lens.iter().sum();
-    let header = header(model, MAGIC, total)?;
+    let header = header(model, magic(), total)?;
     let path = path(model);
     let tiles = open(&path, &header, total).or_else(|| {
         if !keep {
@@ -204,7 +213,7 @@ mod tests {
         }
         // Other sizes, or our own tiles' header, are another processor's or another model's.
         assert!(packed(&model, &[100, 128, 1]).is_none());
-        assert!(open(&path(&model), &header(&model, MAGIC, 256).unwrap(), 256).is_none());
+        assert!(open(&path(&model), &header(&model, magic(), 256).unwrap(), 256).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }

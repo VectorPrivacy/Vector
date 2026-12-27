@@ -1,12 +1,13 @@
 //! Four-bit (ggml's Q4_0) matrices times float vectors. The weights are regrouped into tiles of 16
 //! rows, so a register holds a row in each lane: a whole tile with AVX-512, half of one with AVX2.
+//! Arm without the dot-product instructions has its own order of them, in [`crate::q4_neon`].
 
 /// Columns in a ggml block, which shares one scale.
 const BLOCK: usize = 32;
 /// Rows in a tile.
-const TILE: usize = 16;
+pub(crate) const TILE: usize = 16;
 /// A tile's block: 16 half-float scales, then 16 rows of 32 nibbles.
-const PACKED: usize = TILE * 2 + TILE * BLOCK / 2;
+pub(crate) const PACKED: usize = TILE * 2 + TILE * BLOCK / 2;
 /// ggml's Q4_0 block: a half-float scale and 32 nibbles.
 const Q4_BLOCK: usize = 2 + BLOCK / 2;
 
@@ -22,7 +23,7 @@ pub enum Kernel {
     AvxVnni,
     /// Everything else since Haswell and Excavator.
     Avx2,
-    /// Arm without the dot-product instructions; [`crate::q8`] only.
+    /// Arm without the dot-product instructions.
     Neon,
 }
 
@@ -48,8 +49,31 @@ impl Kernel {
     }
 
     pub fn best() -> Option<Kernel> {
+        // With the dot-product instructions, KleidiAI's kernels are the faster ones.
+        #[cfg(target_arch = "aarch64")]
+        return (!std::arch::is_aarch64_feature_detected!("dotprod")).then_some(Kernel::Neon);
+        #[cfg(not(target_arch = "aarch64"))]
         Kernel::ALL.into_iter().find(|k| k.available())
     }
+
+    /// How [`Matrix`] orders a block's nibbles for it.
+    fn order(self) -> Order {
+        if self == Kernel::Neon { Order::Columns } else { Order::Fours }
+    }
+}
+
+/// Nibbles within a tile's block, two to a byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Order {
+    /// Four of a row's columns side by side, as the x86 dot products take them.
+    Fours,
+    /// Two columns at a time, each byte one row's.
+    Columns,
+}
+
+/// The order tiles are laid out in here, which a file of them depends on.
+pub fn order() -> Order {
+    Kernel::best().map_or(Order::Fours, Kernel::order)
 }
 
 /// Whether [`Matrix::mul`] can run here.
@@ -139,12 +163,19 @@ fn pairs(sum: __m256i) -> __m256i {
 }
 
 /// Lays out whole tiles of rows (the last may be short) from `q4` into `data`.
-fn pack_rows(q4: &[u8], blocks: usize, data: &mut [u8]) {
+fn pack_rows(q4: &[u8], blocks: usize, order: Order, data: &mut [u8]) {
     for (row, src) in q4.chunks_exact(blocks * Q4_BLOCK).enumerate() {
         let (tile, lane) = (row / TILE, row % TILE);
         for (b, block) in src.chunks_exact(Q4_BLOCK).enumerate() {
             let dst = &mut data[(tile * blocks + b) * PACKED..][..PACKED];
             dst[lane * 2..lane * 2 + 2].copy_from_slice(&block[..2]);
+            if order == Order::Columns {
+                let nibble = |i: usize| block[2 + i % 16] >> (4 * (i / 16)) & 15;
+                for pair in 0..BLOCK / 2 {
+                    dst[TILE * 2 + pair * TILE + lane] = nibble(2 * pair) | nibble(2 * pair + 1) << 4;
+                }
+                continue;
+            }
             // Element `i` is the low nibble of byte `i`, or the high nibble of byte `i - 16`,
             // so four bytes at a time pair up as `vpdpbusd` wants them.
             let w = |i: usize| u32::from_le_bytes(block[2 + 4 * i..6 + 4 * i].try_into().unwrap());
@@ -183,6 +214,7 @@ impl std::ops::Deref for Tiles {
 
 pub struct Matrix {
     kernel: Option<Kernel>,
+    order: Order,
     rows: usize,
     blocks: usize,
     data: Tiles,
@@ -199,6 +231,10 @@ impl Matrix {
     /// Tiles `q4`, `rows` rows of `cols` values as ggml lays out Q4_0, into `out`, which holds
     /// [`Matrix::packed_len`] zeroed bytes. `None` where the sizes don't agree.
     pub fn pack_into(q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
+        Matrix::pack_as(order(), q4, cols, rows, out)
+    }
+
+    fn pack_as(order: Order, q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
         let blocks = cols / BLOCK;
         if Matrix::packed_len(cols, rows) != Some(out.len()) || q4.len() != rows.checked_mul(blocks)?.checked_mul(Q4_BLOCK)? {
             return None;
@@ -208,11 +244,11 @@ impl Matrix {
         let per = rows.div_ceil(TILE).div_ceil(cores).max(1);
         let bands = out.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
         if cores == 1 {
-            bands.for_each(|(out, q4)| pack_rows(q4, blocks, out));
+            bands.for_each(|(out, q4)| pack_rows(q4, blocks, order, out));
         } else {
             std::thread::scope(|s| {
                 for (out, q4) in bands {
-                    s.spawn(move || pack_rows(q4, blocks, out));
+                    s.spawn(move || pack_rows(q4, blocks, order, out));
                 }
             });
         }
@@ -223,20 +259,21 @@ impl Matrix {
     pub fn pack(q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
         let mut data = vec![0u8; Matrix::packed_len(cols, rows)?];
         Matrix::pack_into(q4, cols, rows, &mut data)?;
-        Some(Matrix { kernel: Kernel::best(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
+        Some(Matrix { kernel: Kernel::best(), order: order(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
     }
 
     /// A matrix already tiled, at `at` in `store`. `None` where the range is not its size.
     pub fn held(store: Store, at: std::ops::Range<usize>, cols: usize, rows: usize) -> Option<Matrix> {
         let fits = at.end <= (*store).as_ref().len() && at.end.checked_sub(at.start) == Matrix::packed_len(cols, rows);
-        fits.then(|| Matrix { kernel: Kernel::best(), rows, blocks: cols / BLOCK, data: Tiles::Held(store, at) })
+        fits.then(|| Matrix { kernel: Kernel::best(), order: order(), rows, blocks: cols / BLOCK, data: Tiles::Held(store, at) })
     }
 
-    /// Runs on `kernel` rather than the best one here, for tests and benches. `None` where this
-    /// CPU lacks it.
-    pub fn using(mut self, kernel: Kernel) -> Option<Matrix> {
-        self.kernel = Some(kernel).filter(|k| *k != Kernel::Neon && k.available());
-        self.kernel.map(|_| self)
+    /// [`Matrix::pack`] for `kernel` rather than the best one here, for tests and benches. `None`
+    /// where this CPU lacks it.
+    pub fn pack_for(kernel: Kernel, q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
+        let mut data = vec![0u8; Matrix::packed_len(cols, rows)?];
+        Matrix::pack_as(kernel.order(), q4, cols, rows, &mut data)?;
+        kernel.available().then(|| Matrix { kernel: Some(kernel), order: kernel.order(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
     }
 
     pub fn rows(&self) -> usize {
@@ -254,6 +291,14 @@ impl Matrix {
         for (b, out) in out.chunks_exact_mut(BLOCK).enumerate() {
             let block = &self.data[(tile * self.blocks + b) * PACKED..][..PACKED];
             let scale = half(u16::from_le_bytes([block[lane * 2], block[lane * 2 + 1]]));
+            if self.order == Order::Columns {
+                for (pair, out) in out.chunks_exact_mut(2).enumerate() {
+                    let byte = block[TILE * 2 + pair * TILE + lane];
+                    out[0] = (i32::from(byte & 15) - 8) as f32 * scale;
+                    out[1] = (i32::from(byte >> 4) - 8) as f32 * scale;
+                }
+                continue;
+            }
             for j in 0..4 {
                 for c in 0..4 {
                     let byte = block[TILE * 2 + j * 64 + lane * 4 + c];
@@ -285,7 +330,7 @@ impl Matrix {
             for tile in tiles {
                 let mut v = 0;
                 match kernel {
-                    Kernel::Neon => unreachable!("no four-bit kernel"),
+                    Kernel::Neon => unreachable!("an Arm kernel"),
                     Kernel::Avx512 => {
                         while v + 4 <= n {
                             self.tile::<4>(x, v, tile, out);
@@ -320,10 +365,48 @@ impl Matrix {
                 }
             }
         }
-        #[cfg(not(target_arch = "x86_64"))]
+        #[cfg(target_arch = "aarch64")]
+        unsafe {
+            assert_eq!(self.kernel, Some(Kernel::Neon), "unsupported processor");
+            tiles.for_each(|tile| self.tile_neon(x, tile, out));
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
         {
             let _ = out;
             unreachable!("unsupported processor");
+        }
+    }
+
+    /// One tile against every vector, four at a time.
+    #[cfg(target_arch = "aarch64")]
+    unsafe fn tile_neon(&self, x: &Vectors, tile: usize, out: *mut f32) {
+        use crate::q4_neon::{Input, Lanes, four, one};
+        let row = tile * TILE;
+        let left = (self.rows - row).min(TILE);
+        let n = x.len();
+        // SAFETY: the tile and every vector hold `self.blocks` blocks.
+        unsafe {
+            let weights = self.data.as_ptr().add(tile * self.blocks * PACKED);
+            let input = |v: usize| {
+                let at = v * self.blocks;
+                Input { values: x.values.as_ptr().add(at * BLOCK), scale: x.scale.as_ptr().add(at), bias: x.bias.as_ptr().add(at) }
+            };
+            let put = |v: usize, lanes: &Lanes| std::ptr::copy_nonoverlapping(lanes.as_ptr(), out.add(v * self.rows + row), left);
+            let mut lanes = [[0f32; TILE]; 4];
+            let mut v = 0;
+            // Three cost as much one by one as four together.
+            while v + 3 <= n {
+                four(weights, self.blocks, std::array::from_fn(|k| input((v + k).min(n - 1))), &mut lanes);
+                for (k, lanes) in lanes.iter().enumerate().take(n - v) {
+                    put(v + k, lanes);
+                }
+                v += 4;
+            }
+            while v < n {
+                one(weights, self.blocks, input(v), &mut lanes[0]);
+                put(v, &lanes[0]);
+                v += 1;
+            }
         }
     }
 
@@ -523,7 +606,7 @@ mod tests {
         let q4: Vec<u8> = (0..rows * cols / BLOCK * Q4_BLOCK).map(|i| (i * 31 + i / 7) as u8).collect();
         let m = Matrix::pack(&q4, cols, rows).unwrap();
         let mut one = vec![0u8; m.data.len()];
-        pack_rows(&q4, cols / BLOCK, &mut one);
+        pack_rows(&q4, cols / BLOCK, order(), &mut one);
         assert!(m.data[..] == one[..]);
     }
 
@@ -553,14 +636,14 @@ mod tests {
 
     #[test]
     fn matches_the_plain_product() {
-        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
+        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon]).filter(|k| k.available()) {
             against_plain(kernel);
         }
     }
 
     fn against_plain(kernel: Kernel) {
         let mut seed = 7;
-        for (cols, rows, vectors) in [(32, 1, 1), (64, 16, 2), (96, 17, 3), (128, 33, 4), (256, 50, 9)] {
+        for (cols, rows, vectors) in [(32, 1, 1), (64, 16, 2), (96, 17, 3), (128, 33, 4), (256, 50, 9), (160, 20, 7)] {
             let q4: Vec<u8> = (0..rows * cols / BLOCK)
                 .flat_map(|_| {
                     let scale = 0x3000u16 + (noise(&mut seed) % 0x0800) as u16;
@@ -570,7 +653,7 @@ mod tests {
                 })
                 .collect();
             let x: Vec<f32> = (0..cols * vectors).map(|_| (noise(&mut seed) % 2000) as f32 / 500.0 - 2.0).collect();
-            let m = Matrix::pack(&q4, cols, rows).unwrap().using(kernel).unwrap();
+            let m = Matrix::pack_for(kernel, &q4, cols, rows).unwrap();
             let mut q = Vectors::default();
             q.set(&x, cols);
             let mut out = vec![f32::NAN; rows * vectors];
@@ -604,16 +687,16 @@ mod tests {
 
     #[test]
     fn the_largest_products_do_not_saturate() {
-        for kernel in Kernel::ALL.into_iter().filter(|k| k.available()) {
-            // Every nibble at fifteen against every input at the edge of its range.
-            let q4: Vec<u8> = [&0x3C00u16.to_le_bytes()[..], &[0xFF; 16]].concat();
-            for edge in [1.0f32, -1.0] {
+        for kernel in Kernel::ALL.into_iter().chain([Kernel::Neon]).filter(|k| k.available()) {
+            // Every nibble at an end of its range against every input at the edge of its own.
+            for (nibbles, weight, edge) in [(0xFF, 7.0, 1.0f32), (0xFF, 7.0, -1.0), (0, -8.0, 1.0), (0, -8.0, -1.0)] {
+                let q4: Vec<u8> = [&0x3C00u16.to_le_bytes()[..], &[nibbles; 16]].concat();
                 let mut q = Vectors::default();
                 q.set(&[edge; 32], 32);
                 let mut out = [0f32];
                 // SAFETY: one row, one vector.
-                unsafe { Matrix::pack(&q4, 32, 1).unwrap().using(kernel).unwrap().mul(&q, 0..1, out.as_mut_ptr()) };
-                assert!((out[0] - 7.0 * 32.0 * edge).abs() < 1e-3, "{kernel:?}: {}", out[0]);
+                unsafe { Matrix::pack_for(kernel, &q4, 32, 1).unwrap().mul(&q, 0..1, out.as_mut_ptr()) };
+                assert!((out[0] - weight * 32.0 * edge).abs() < 1e-3, "{kernel:?}: {}", out[0]);
             }
         }
     }
