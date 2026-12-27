@@ -1,0 +1,35 @@
+# A bundle of the release binaries: everything they link is in the GNOME runtime.
+# scripts/bundle-flatpak.sh stages the files this names.
+app-id: io.vectorapp.Vector
+runtime: org.gnome.Platform
+runtime-version: '50'
+sdk: org.gnome.Sdk
+command: Vector
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # Graphics, camera and game controllers.
+  - --device=all
+  - --filesystem=xdg-download
+  # The one-copy-running name (src/instance), outside the app id.
+  - --own-name=io.vectorapp.SingleInstance
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  - --talk-name=org.kde.kwalletd5
+  - --talk-name=org.kde.kwalletd6
+modules:
+  - name: vector
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 Vector /app/bin/Vector
+      - install -Dm755 vector-app-miniapp /app/bin/vector-app-miniapp
+      - install -Dm644 io.vectorapp.Vector.desktop /app/share/applications/io.vectorapp.Vector.desktop
+      - install -Dm644 io.vectorapp.Vector.metainfo.xml /app/share/metainfo/io.vectorapp.Vector.metainfo.xml
+      - install -Dm644 icon.png /app/share/icons/hicolor/256x256/apps/io.vectorapp.Vector.png
+    sources:
+      - type: dir
+        path: stage

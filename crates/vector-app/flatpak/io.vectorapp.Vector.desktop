@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Vector
+Comment=Private messaging
+Exec=Vector %u
+Icon=io.vectorapp.Vector
+Categories=Network;InstantMessaging;
+MimeType=x-scheme-handler/vector;
+StartupWMClass=io.vectorapp

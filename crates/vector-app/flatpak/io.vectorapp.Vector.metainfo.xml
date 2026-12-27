@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.vectorapp.Vector</id>
+  <name>Vector</name>
+  <summary>Private messaging</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+  <developer id="io.vectorapp"><name>Vector Privacy</name></developer>
+  <url type="homepage">https://vectorapp.io</url>
+  <description><p>Private messaging on the Nostr protocol.</p></description>
+  <launchable type="desktop-id">io.vectorapp.Vector.desktop</launchable>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+  </content_rating>
+</component>

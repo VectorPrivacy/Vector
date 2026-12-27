@@ -628,7 +628,7 @@ pub fn card_video(ctx: &Ctx, m: &Message, url: &str, v: Media, inner: f32) -> An
     };
     let env = Env { store: ctx.store, media: ctx.media, send: send.clone(), modal: false, room: CARD_W.min(inner) };
     let key = format!("nv-{}-{url}", m.id);
-    poster_in(&env, false, None, Some(v), &key, None, None, &send)
+    crate::kit::lit(poster_in(&env, false, None, Some(v), &key, None, None, &send))
 }
 
 /// Links straight to a video file, each a poster that fetches and plays in place like a Nostr video.
@@ -662,7 +662,7 @@ fn video_links(ctx: &Ctx, m: &Message) -> Vec<AnyElement> {
                 None => Media { url: url.to_string(), is_video: true, width: None, height: None, poster: None, size: None, duration: None, sha256: None, fallbacks: Vec::new() },
             };
             let key = format!("nv-{}-{url}", m.id);
-            Some(div().mt(px(8.)).w_full().max_w(px(CARD_W)).child(poster_in(&env, false, None, Some(v), &key, None, None, &send)).into_any_element())
+            Some(div().mt(px(8.)).w_full().max_w(px(CARD_W)).child(crate::kit::lit(poster_in(&env, false, None, Some(v), &key, None, None, &send))).into_any_element())
         })
         .collect()
 }
@@ -1207,7 +1207,7 @@ fn duration(secs: f64) -> String {
 /// `.ne-video`: a poster with its play button. A video fetches, then plays in place; a page
 /// opens outside the app.
 fn poster(env: &Env, e: &Embed, key: &str, open: Option<String>, send: &Send) -> AnyElement {
-    poster_in(env, e.class == "short", e.image.as_deref(), e.video.clone(), key, open, None, send)
+    crate::kit::lit(poster_in(env, e.class == "short", e.image.as_deref(), e.video.clone(), key, open, None, send))
 }
 
 /// `tile`: a square cell beside pictures in a post's media grid.
@@ -1372,7 +1372,7 @@ fn media(env: &Env, all: &[Media], key: &str) -> AnyElement {
     let side = (env.room - 4.) / 2.;
     let tiles = shown.iter().enumerate().map(|(i, m)| {
         if m.is_video {
-            return poster_in(env, false, None, Some(m.clone()), &format!("{key}-m{i}"), None, grid.then_some(side), &env.send);
+            return crate::kit::lit(poster_in(env, false, None, Some(m.clone()), &format!("{key}-m{i}"), None, grid.then_some(side), &env.send));
         }
         let url = Some(m.url.as_str());
         let ratio = match (m.width, m.height) {

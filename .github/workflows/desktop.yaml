@@ -673,6 +673,14 @@ jobs:
           scripts/bundle-appimage.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
           scripts/bundle-linux-pkg.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
 
+      # For systems the AppImage can't run on. Its failure shouldn't hold a release back.
+      - name: Bundle (Flatpak)
+        if: startsWith(matrix.platform, 'ubuntu') && inputs.release_tag
+        continue-on-error: true
+        run: |
+          sudo apt-get install -y flatpak
+          scripts/bundle-flatpak.sh target/${{ matrix.out }} "$RUNNER_TEMP/pkg"
+
       # A release refuses an AppImage that won't open beside a newer system's libraries.
       - name: Open the AppImage (Linux x64)
         if: matrix.platform == 'ubuntu-22.04' && inputs.release_tag

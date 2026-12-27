@@ -1160,6 +1160,8 @@ pub(crate) struct DeferredDraw {
     opacity: f32,
     /// Whether the deferral point was drawn without input.
     input_muted: bool,
+    /// Whether the deferral point was inside [`Window::with_true_colors`].
+    true_colors: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
@@ -1661,6 +1663,8 @@ pub struct Window {
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
+    /// Inside [`Window::with_true_colors`]: nothing painted is shaded.
+    true_colors: bool,
     pub(crate) input_muted: bool,
     /// The deferred draw being laid out, by its priority: what it defers goes above it.
     deferred_within: Option<(usize, usize)>,
@@ -2985,6 +2989,7 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            true_colors: false,
             input_muted: false,
             deferred_within: None,
             element_zoom: None,
@@ -4539,10 +4544,7 @@ impl Window {
             pad: 0,
             bounds: self.underline_bounds(origin, width, style),
             content_mask: self.snapped_content_mask(),
-            color: style
-                .color
-                .unwrap_or_default()
-                .opacity(self.element_opacity()),
+            color: self.shade(style.color.unwrap_or_default()).opacity(self.element_opacity()),
             thickness: self.snap_stroke(style.thickness),
             wavy: style.wavy.into(),
         }
@@ -5534,6 +5536,7 @@ impl Window {
                 let prepaint_start = self.prepaint_index();
                 if let Some(mut element) = element {
                     self.deferred_within = Some(self.next_frame.deferred_draws[deferred_draw_ix].priority);
+                    let outer_colors = mem::replace(&mut self.true_colors, self.next_frame.deferred_draws[deferred_draw_ix].true_colors);
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             // Hit areas take the clip its painting does.
@@ -5552,6 +5555,7 @@ impl Window {
                         });
                     });
                     self.deferred_within = None;
+                    self.true_colors = outer_colors;
                     self.next_frame.deferred_draws[deferred_draw_ix].accessed_entities =
                         accessed_entities;
                     self.next_frame.deferred_draws[deferred_draw_ix].element = Some(element);
@@ -5621,7 +5625,11 @@ impl Window {
                                 let opacity = (deferred_draw.opacity < 1.).then_some(deferred_draw.opacity);
                                 window.with_zoom_state(deferred_draw.zoom, |window| {
                                     window.with_input_muted(deferred_draw.input_muted, |window| {
-                                        window.with_element_opacity(opacity, |window| element.paint(window, cx))
+                                        window.with_element_opacity(opacity, |window| {
+                                            let outer = mem::replace(&mut window.true_colors, deferred_draw.true_colors);
+                                            element.paint(window, cx);
+                                            window.true_colors = outer;
+                                        })
                                     })
                                 });
                             });
@@ -5901,6 +5909,7 @@ impl Window {
             rem_size: d.rem_size,
             opacity: d.opacity,
             input_muted: d.input_muted,
+            true_colors: d.true_colors,
             zoom: d.zoom,
             priority: d.priority,
             element: None,
@@ -5978,6 +5987,7 @@ impl Window {
                     rem_size: deferred_draw.rem_size,
                     opacity: deferred_draw.opacity,
                     input_muted: deferred_draw.input_muted,
+                    true_colors: deferred_draw.true_colors,
                     zoom: deferred_draw.zoom,
                     priority: deferred_draw.priority,
                     element: None,
@@ -6809,6 +6819,7 @@ impl Window {
             rem_size: self.rem_size(),
             opacity: self.element_opacity,
             input_muted: self.input_muted,
+            true_colors: self.true_colors,
             zoom: self.element_zoom,
             priority,
             element: Some(element),
@@ -6826,6 +6837,31 @@ impl Window {
     /// for performance reasons.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
+    /// Paints `f` in the colours as written, whatever shade the window wears: what lies over a
+    /// picture or video, or shows a colour someone picked.
+    pub fn with_true_colors<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.true_colors, true);
+        let result = f(self);
+        self.true_colors = outer;
+        result
+    }
+
+    fn shade(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shaded(color) }
+    }
+
+    fn shade_ink(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shade::shaded_ink(color) }
+    }
+
+    fn shade_shadow(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shade::shaded_shadow(color) }
+    }
+
+    fn shade_background(&self, background: Background) -> Background {
+        if self.true_colors { background } else { crate::shade::shaded_background(background) }
+    }
+
     pub fn paint_layer<R>(&mut self, bounds: Bounds<Pixels>, f: impl FnOnce(&mut Self) -> R) -> R {
         self.invalidator.debug_assert_paint();
 
@@ -6955,7 +6991,7 @@ impl Window {
             let all = (l.make)(l.level.get());
             let Some(shadow) = all.get((s.pad >> 31) as usize) else { return };
             let spread = ScaledPixels(shadow.spread_radius.0 * scale);
-            let color = shadow.color.opacity(*opacity);
+            let color = crate::shade::shaded_shadow(shadow.color).opacity(*opacity);
             let blur = shadow.blur_radius.scale(scale);
             let at = s.element_bounds + shadow.offset.scale(scale);
             let inset = s.inset == 1;
@@ -7327,7 +7363,7 @@ impl Window {
                 } else {
                     corner_radii.scale(scale_factor)
                 },
-                color: shadow.color.opacity(opacity),
+                color: self.shade_shadow(shadow.color).opacity(opacity),
                 element_bounds,
                 element_corner_radii,
                 inset: mode,
@@ -7372,7 +7408,7 @@ impl Window {
                 bounds: self.cover_bounds(hole),
                 content_mask,
                 corner_radii: hole_corner_radii.scale(scale_factor),
-                color: shadow.color.opacity(opacity),
+                color: self.shade_shadow(shadow.color).opacity(opacity),
                 element_bounds,
                 element_corner_radii,
                 inset: 1,
@@ -7480,8 +7516,8 @@ impl Window {
             order: 0,
             bounds: snapped_bounds,
             content_mask: self.snapped_content_mask(),
-            background: quad.background.opacity(opacity),
-            border_color: quad.border_color.opacity(opacity),
+            background: self.shade_background(quad.background).opacity(opacity),
+            border_color: self.shade(quad.border_color).opacity(opacity),
             corner_radii: quad.corner_radii.scale(self.scale_factor()),
             border_widths: snapped_border_widths,
             border_style: quad.border_style,
@@ -7559,7 +7595,7 @@ impl Window {
         let opacity = self.element_opacity();
         path.content_mask = content_mask;
         let color: Background = color.into();
-        path.color = color.opacity(opacity);
+        path.color = self.shade_background(color).opacity(opacity);
         self.next_frame
             .scene
             .insert_primitive(path.scale(scale_factor));
@@ -7579,7 +7615,7 @@ impl Window {
         let mut path = make(bounds).unwrap_or_else(|| Path::new(bounds.origin));
         path.bounds = bounds;
         path.content_mask = self.content_mask();
-        path.color = color.into().opacity(self.element_opacity());
+        path.color = self.shade_background(color.into()).opacity(self.element_opacity());
         let mut path = path.scale(scale);
         path.live = Some(crate::scene::LivePath { make: Rc::new(make), bounds, scale, moved: Point::default(), zoomed: 1. });
         self.next_frame.scene.insert_primitive(path);
@@ -7649,7 +7685,7 @@ impl Window {
             bounds,
             content_mask: self.snapped_content_mask(),
             thickness: self.snap_stroke(style.thickness),
-            color: style.color.unwrap_or_default().opacity(opacity),
+            color: self.shade(style.color.unwrap_or_default()).opacity(opacity),
             wavy: false.into(),
         });
     }
@@ -7672,6 +7708,7 @@ impl Window {
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
+        let color = self.shade_ink(color);
         let element_opacity = self.element_opacity();
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
@@ -7928,7 +7965,7 @@ impl Window {
             pad: 0,
             bounds: final_bounds,
             content_mask,
-            color: color.opacity(element_opacity),
+            color: self.shade_ink(color).opacity(element_opacity),
             tile,
             transformation,
         });

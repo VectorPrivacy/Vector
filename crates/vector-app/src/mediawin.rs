@@ -186,6 +186,13 @@ impl ClipWindow {
 
 impl Render for ClipWindow {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Pictures and video keep their own dark surround on every ground.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl ClipWindow {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let due = {
             let mut media = self.media.borrow_mut();
             // The app's own retirees wait for it: their frames sit in its atlas, not this one's.
