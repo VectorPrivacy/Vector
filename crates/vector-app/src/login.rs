@@ -444,7 +444,7 @@ impl LoginView {
                 .rounded_full()
                 .flex_shrink_0()
                 .into_any_element(),
-            None => img("icons/user-placeholder.svg")
+            None => img(crate::theme::user_face())
                 .size(px(44.))
                 .rounded_full()
                 .flex_shrink_0()
@@ -522,7 +522,7 @@ impl LoginView {
                         .rounded_full()
                         .flex_shrink_0()
                         .into_any_element(),
-                    None => img("icons/user-placeholder.svg")
+                    None => img(crate::theme::user_face())
                         .size(px(28.))
                         .rounded_full()
                         .flex_shrink_0()

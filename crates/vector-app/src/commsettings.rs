@@ -577,7 +577,7 @@ fn overview(m: &CommSettings, store: &Store, compact: bool, on: &OnAct, cx: &App
             .rounded(px(24.))
             .object_fit(gpui::ObjectFit::Cover)
             .into_any_element(),
-        (None, None) => img("icons/group-placeholder.svg")
+        (None, None) => img(crate::theme::group_face())
             .size_full()
             .rounded(px(24.))
             .into_any_element(),
@@ -1345,7 +1345,7 @@ fn audit(m: &CommSettings, store: &Store, on: &OnAct, cx: &App) -> AnyElement {
                             .flex_shrink_0()
                             .child(match actor {
                                 Some(n) => crate::ui::avatar(store, n, 32.),
-                                None => img("icons/group-placeholder.svg")
+                                None => img(crate::theme::group_face())
                                     .size(px(32.))
                                     .rounded_full()
                                     .into_any_element(),

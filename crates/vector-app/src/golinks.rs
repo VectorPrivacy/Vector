@@ -133,7 +133,7 @@ fn sep() -> Part {
 fn community_icon(store: &Store, community: &str) -> Part {
     Part::Avatar(match store.icon(community) {
         Some(p) => p.into(),
-        None => "icons/group-placeholder.svg".into(),
+        None => crate::theme::group_face().into(),
     })
 }
 

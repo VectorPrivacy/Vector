@@ -724,7 +724,7 @@ pub fn pane(
             .rounded_full()
             .object_fit(ObjectFit::Cover)
             .into_any_element(),
-        None => img("icons/user-placeholder.svg")
+        None => img(crate::theme::user_face())
             .size(px(175.))
             .rounded_full()
             .into_any_element(),

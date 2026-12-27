@@ -10750,7 +10750,7 @@ pub(crate) fn avatar(store: &Store, npub: &str, size: f32) -> AnyElement {
             .rounded_full()
             .flex_shrink_0()
             .into_any_element(),
-        None => img("icons/user-placeholder.svg")
+        None => img(crate::theme::user_face())
             .size(px(size))
             .rounded_full()
             .flex_shrink_0()
@@ -20291,7 +20291,7 @@ impl VectorApp {
                             kit::Popup {
                                 title: t::community_join_title(p.name.as_str()),
                                 text: Some(text.into()),
-                                icon: Some("icons/group-placeholder.svg"),
+                                icon: Some(crate::theme::group_face()),
                                 // A logo whose file has gone keeps the placeholder, not a hole.
                                 picture: p.icon.filter(|f| std::fs::metadata(f).is_ok_and(|m| m.len() > 0)).map(Into::into),
                                 confirm: t::dialog_confirm(),

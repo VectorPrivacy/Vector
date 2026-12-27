@@ -965,7 +965,7 @@ pub type Send = Rc<dyn Fn(Act, &mut gpui::Window, &mut gpui::App)>;
 fn author(env: &Env, e: &Embed, key: &str, send: &Send) -> AnyElement {
     let avatar = match env.store.avatar_path(&e.author) {
         Some(p) => crate::pic::img_face(p, 22.).object_fit(gpui::ObjectFit::Cover),
-        None => img("icons/user-placeholder.svg"),
+        None => img(crate::theme::user_face()),
     };
     let (s, npub) = (send.clone(), e.author.clone());
     let at = e.published_at.unwrap_or(e.created_at);

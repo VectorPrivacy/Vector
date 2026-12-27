@@ -2707,7 +2707,7 @@ fn blocked_block(s: &Settings, on: &OnAct) -> AnyElement {
                     .rounded_full()
                     .flex_shrink_0()
                     .into_any_element(),
-                None => img("icons/user-placeholder.svg")
+                None => img(crate::theme::user_face())
                     .size(px(30.))
                     .rounded_full()
                     .flex_shrink_0()

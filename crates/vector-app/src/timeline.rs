@@ -373,7 +373,7 @@ fn avatar(store: &Store, npub: &str, size: f32) -> AnyElement {
             .rounded_full()
             .flex_shrink_0()
             .into_any_element(),
-        None => img("icons/user-placeholder.svg")
+        None => img(crate::theme::user_face())
             .size(px(size))
             .rounded_full()
             .flex_shrink_0()
@@ -2766,7 +2766,7 @@ fn invite_card(ctx: &Ctx, m: &Message, key: String) -> AnyElement {
                             _ => None,
                         }) {
                         Some(path) => img(path).object_fit(gpui::ObjectFit::Cover),
-                        None => img("icons/group-placeholder.svg"),
+                        None => img(crate::theme::group_face()),
                     }
                     .size(px(42.))
                     .flex_shrink_0()
