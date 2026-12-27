@@ -304,11 +304,11 @@ mod field_tests {
     use crate::composer::TextInput;
     use gpui::{Context, Entity, Focusable as _, PlatformInput, Render, TestAppContext, TouchEvent, TouchId, VisualTestContext};
 
-    struct Root(Entity<TextInput>);
+    struct Root(Entity<TextInput>, Pixels);
 
     impl Render for Root {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-            div().size_full().pt(px(300.)).px(px(40.)).text_size(px(16.)).child(self.0.clone())
+            div().size_full().pt(self.1).px(px(40.)).text_size(px(16.)).child(self.0.clone())
         }
     }
 
@@ -330,7 +330,7 @@ mod field_tests {
     fn open(cx: &mut TestAppContext) -> (Entity<TextInput>, &mut VisualTestContext) {
         FORCE.set(true);
         cx.update(crate::composer::bind_keys);
-        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx))));
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx)), px(300.)));
         cx.simulate_resize(size(px(400.), px(700.)));
         let input = root.read_with(cx, |r, _| r.0.clone());
         input.update(cx, |i, cx| i.set_text("hello brave new world", cx));
@@ -466,7 +466,7 @@ mod field_tests {
     fn styled(cx: &mut TestAppContext, wide: f32, tall: f32) -> (Entity<TextInput>, &mut VisualTestContext) {
         FORCE.set(true);
         cx.update(crate::composer::bind_keys);
-        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx).decorated().format_bar())));
+        let (root, cx) = cx.add_window_view(|_, cx| Root(cx.new(|cx| TextInput::new("", cx).decorated().format_bar()), px(300.)));
         cx.simulate_resize(size(px(wide), px(tall)));
         let input = root.read_with(cx, |r, _| r.0.clone());
         input.update(cx, |i, cx| {
@@ -541,6 +541,25 @@ mod field_tests {
             let (top, _) = input.read_with(cx, |i, _| i.start_for_test());
             assert!(card.left() >= px(0.) && card.right() <= px(wide) && card.top() >= px(0.) && card.bottom() <= top.y, "{wide}x{tall}: {card:?}");
         }
+    }
+
+    #[gpui::test]
+    fn the_editor_follows_the_field_when_the_keyboard_goes(cx: &mut TestAppContext) {
+        let (input, cx) = styled(cx, 360., 900.);
+        let before = unfold(&input, cx);
+        cx.update(|window, cx| {
+            let root = window.root::<Root>().flatten().expect("no root");
+            root.update(cx, |r, cx| {
+                r.1 = px(600.);
+                cx.notify();
+            });
+        });
+        cx.run_until_parked();
+        assert!(input.read_with(cx, |i, _| i.fmt_strayed_for_test()), "nothing asks for the card to be placed again");
+        settle(&input, cx);
+        let after = input.read_with(cx, |i, _| i.fmt_stands_for_test()).expect("the card went");
+        assert_eq!(after.bottom() - before.bottom(), px(300.));
+        assert!(!input.read_with(cx, |i, _| i.fmt_strayed_for_test()));
     }
 
     #[gpui::test]

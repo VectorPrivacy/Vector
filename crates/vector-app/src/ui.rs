@@ -1299,6 +1299,10 @@ impl VectorApp {
                 // A field or the message list keeps Escape for itself; Back is for layers.
                 // i18n-exempt: key context names
                 if window.context_stack().iter().any(|k| k.contains("TextInput") || k.contains("Timeline")) {
+                    // The style editor folds into its bar, which needs the field still focused.
+                    if app.update(cx, |app, cx| app.input.update(cx, |i, cx| i.fmt_fold(window, cx))).unwrap_or(false) {
+                        return;
+                    }
                     window.blur(cx);
                 }
                 // The layer a keyboard's Escape would close, then the step a back arrow takes.
