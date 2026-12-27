@@ -445,6 +445,8 @@ pub struct Store {
     /// Unread counts from the database (a live account holds only each chat's last message);
     /// `None` counts from the messages held.
     pub unread: Option<HashMap<String, u32>>,
+    /// Unread threads this account is in, by text channel, from the database.
+    pub unread_threads: HashMap<String, HashSet<String>>,
     /// How often each chat's or Community's row in the list has changed: part of the row's key.
     row_changes: HashMap<String, u64>,
     /// Request senders a Community we hold counts as a member: their pictures show.
@@ -653,9 +655,14 @@ impl Store {
                 c.channels.push(demo.channel.clone());
             }
         }
+        // VECTOR_THREADS=unread: with every one of them unread.
+        let mut unread_threads: HashMap<String, HashSet<String>> = HashMap::new();
         if let Some(demo) = f.thread_demo.take().filter(|_| std::env::var_os("VECTOR_THREADS").is_some())
             && let Some(chat) = chats.iter_mut().find(|c| c.id == demo.chat)
         {
+            if std::env::var("VECTOR_THREADS").is_ok_and(|v| v == "unread") {
+                unread_threads.insert(demo.chat.clone(), demo.replies.iter().filter_map(|m| m.thread.clone()).collect());
+            }
             chat.messages.extend(demo.replies);
             chat.messages.sort_by_key(|m| m.at);
         }
@@ -714,6 +721,7 @@ impl Store {
             media_root: root.to_path_buf(),
             frozen_now_ms: Some(f.now),
             unread: None,
+            unread_threads: HashMap::new(),
             row_changes: HashMap::new(),
             mutuals: Default::default(),
             communities: match std::env::var_os("VECTOR_RAIL_DEMO") {
@@ -805,6 +813,8 @@ impl Store {
             store.forum_locks = demo.locks;
             store.forum_unread = demo.unread;
         }
+        store.forum_unread.extend(unread_threads.values().flatten().cloned());
+        store.unread_threads = unread_threads;
         // Fixtures: VECTOR_SYSTEM=1 puts one line of each kind at the end of the first chat.
         if std::env::var_os("VECTOR_SYSTEM").is_some()
             && let Some(chat) = store.chats.first()
@@ -830,6 +840,7 @@ impl Store {
             media_root: PathBuf::from("/"),
             frozen_now_ms: None,
             unread: Some(HashMap::new()),
+            unread_threads: HashMap::new(),
             row_changes: HashMap::new(),
             mutuals: Default::default(),
             communities: Watched::default(),
@@ -896,7 +907,18 @@ impl Store {
 
     /// Unread somewhere its channel list shows: a channel hidden from us never lights the rail.
     pub fn community_unread(&self, com: &Community) -> bool {
-        com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.unread_count(chat) > 0))
+        com.listed_channels().any(|ch| self.chat(&ch.channel_id).is_some_and(|chat| self.channel_unread(chat)))
+    }
+
+    /// Unread messages in the channel, or replies in a thread there this account is in.
+    pub fn channel_unread(&self, chat: &SerializableChat) -> bool {
+        self.unread_count(chat) > 0 || self.threads_unread(chat, None)
+    }
+
+    /// Whether a thread in `chat` this account is in holds unread replies, `open` (the one on
+    /// screen) aside. A muted channel's never do.
+    pub fn threads_unread(&self, chat: &SerializableChat, open: Option<&str>) -> bool {
+        !chat.muted && self.unread_threads.get(&chat.id).is_some_and(|t| t.iter().any(|root| Some(root.as_str()) != open))
     }
 
     /// What `chat`'s row shows changed, and with it its Community's.
@@ -1751,6 +1773,11 @@ pub fn command(m: &vector_core::Message, known: Option<&HashSet<String>>) -> Opt
     Some((name.to_string(), bot))
 }
 
+/// Whether your own message's text can be edited. A file's caption can, even one not yet written.
+pub fn editable(m: &vector_core::Message, known: Option<&HashSet<String>>) -> bool {
+    (!m.content.is_empty() || !m.attachments.is_empty()) && m.poll.is_none() && m.xdc_invite.is_none() && command(m, known).is_none()
+}
+
 /// `file_type` for an attachment: a nameless audio file is a voice message, whatever its format.
 pub fn attachment_type(att: &vector_core::Attachment) -> (&'static str, gpui::SharedString) {
     if att.name.is_empty() && matches!(att.extension.as_str(), "ogg" | "opus" | "m4a") {
@@ -2026,6 +2053,18 @@ pub fn find_bech_people(text: &str) -> Vec<(usize, usize, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_files_message_is_editable_with_or_without_a_caption() {
+        let mut m = vector_core::Message::default();
+        assert!(!editable(&m, None));
+        m.attachments.push(vector_core::Attachment::default());
+        assert!(editable(&m, None));
+        m.content = "a caption".into();
+        assert!(editable(&m, None));
+        m.poll = Some(Default::default());
+        assert!(!editable(&m, None));
+    }
+
     /// The list clock redraws only when a label's unit or count moves: they move together.
     #[test]
     fn a_time_label_changes_exactly_when_its_unit_does() {

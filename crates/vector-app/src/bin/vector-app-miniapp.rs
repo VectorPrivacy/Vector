@@ -64,8 +64,8 @@ mod host {
         view: wry::WebView,
         /// An isolated app's data store; it must outlive the view.
         _context: Option<WebContext>,
-        /// Where Vector's overlay goes over the page (Mini Apps only, not players).
-        holder: Option<gtk::Overlay>,
+        /// Whether Vector's overlay goes over the page (Mini Apps only, not players).
+        overlaid: bool,
         layer: RefCell<Option<Rc<overlay_layer::Layer>>>,
     }
 
@@ -183,8 +183,16 @@ mod host {
             ToHost::Eval { label, js } => with(&label, |o| {
                 let _ = o.view.evaluate_script(&js);
             }),
-            ToHost::Destroy { label } => with(&label, |o| unsafe { o.window.destroy() }),
-            ToHost::Close { label } => with(&label, |o| o.window.close()),
+            ToHost::Destroy { label } => {
+                if let Some(w) = window_of(&label) {
+                    unsafe { w.destroy() };
+                }
+            }
+            ToHost::Close { label } => {
+                if let Some(w) = window_of(&label) {
+                    w.close();
+                }
+            }
             ToHost::Reply { .. } => {}
             ToHost::Program { label, xid, frame, front, under } => {
                 if program_host::on_x11() {
@@ -204,22 +212,20 @@ mod host {
                     l.frame(size, scale, damage, ink, send);
                 }
             }
-            ToHost::OverlayInput { label, open, regions } if program_host::layer(&label).is_some() => {
+            ToHost::OverlayInput { label, open } if program_host::layer(&label).is_some() => {
                 if let Some(l) = program_host::layer(&label) {
-                    l.input(open, &regions);
+                    l.input(open);
                 }
             }
             ToHost::Replay { label, spec } if program_host::layer(&label).is_some() => program_host::replay(&label, spec),
             ToHost::SaveClip { id, label, path } if program_host::layer(&label).is_some() => program_host::save_clip(&label, path, move |r| saved(id, r)),
             ToHost::Screenshot { id, label, path } if program_host::layer(&label).is_some() => program_host::screenshot(&label, path, move |r| saved(id, r)),
             ToHost::Overlay { label, shm, keys } => with(&label, |o| {
-                let Some(holder) = &o.holder else { return };
+                if !o.overlaid {
+                    return;
+                }
                 let mut layer = o.layer.borrow_mut();
-                let l = layer.get_or_insert_with(|| {
-                    use webkit2gtk::glib::Cast;
-                    let web: gtk::Widget = o.view.webview().upcast();
-                    overlay_layer::attach(&label, holder, &web, &o.window, send)
-                });
+                let l = layer.get_or_insert_with(|| overlay_layer::attach_page(&label, &o.view.webview(), &o.window, send));
                 l.configure(shm, keys);
             }),
             ToHost::OverlayFrame { label, size, scale, damage, ink } => {
@@ -234,9 +240,9 @@ mod host {
                     send(&FromHost::OverlayShown { label }, &[]);
                 }
             }
-            ToHost::OverlayInput { label, open, regions } => with(&label, |o| {
+            ToHost::OverlayInput { label, open } => with(&label, |o| {
                 if let Some(l) = o.layer.borrow().as_ref() {
-                    l.input(open, &regions);
+                    l.input(open);
                 }
             }),
             ToHost::OverlayGone { label } => with(&label, |o| {
@@ -276,6 +282,11 @@ mod host {
         send(&FromHost::Saved { id, secs, error }, &[]);
     }
 
+    /// Held apart from the table: destroying a window takes it out of the table at once.
+    fn window_of(label: &str) -> Option<gtk::Window> {
+        OPEN.with(|o| o.borrow().get(label).map(|open| open.window.clone()))
+    }
+
     fn with(label: &str, f: impl FnOnce(&Window)) {
         OPEN.with(|o| {
             if let Some(open) = o.borrow().get(label) {
@@ -284,7 +295,7 @@ mod host {
         })
     }
 
-    fn serve(label: &str, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
+    fn serve(label: wry::WebViewId, request: Request<Vec<u8>>, responder: RequestAsyncResponder) {
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
         if let Ok(mut p) = PENDING.lock()
             && let Some(p) = p.as_mut()
@@ -314,23 +325,23 @@ mod host {
         window.set_size_request(320, 480);
         let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
         window.add(&body);
-        let holder = gtk::Overlay::new();
-        body.pack_start(&holder, true, true, 0);
-
         let (own_scheme, own_host) = origin(&spec.url);
         let ipc_label = spec.label.clone();
-        let scheme_label = spec.label.clone();
         let mut context = spec.isolated.as_ref().map(|i| WebContext::new(Some(i.data_dir.clone())));
-        let mut builder = match context.as_mut() {
-            Some(c) => WebViewBuilder::new_with_web_context(c),
-            None => WebViewBuilder::new_with_web_context(shared_context()),
+        let web_context = match context.as_mut() {
+            Some(c) => c,
+            None => shared_context(),
         };
+        // A scheme belongs to its context, so the shared one has a single handler for every
+        // window, told apart by the view that asks.
+        let serving = web_context.is_custom_protocol_registered("webxdc");
+        let mut builder = WebViewBuilder::new_with_web_context(web_context).with_id(&spec.label);
+        if !serving {
+            builder = builder.with_asynchronous_custom_protocol("webxdc".into(), serve);
+        }
         let blank_first = spec.isolated.is_some();
         builder = builder
             .with_initialization_script_for_main_only(spec.init.clone(), false)
-            .with_asynchronous_custom_protocol("webxdc".into(), move |_, request, responder| {
-                serve(&scheme_label, request, responder);
-            })
             .with_ipc_handler(move |request| {
                 send(&FromHost::Ipc { label: ipc_label.clone(), body: request.into_body() }, &[]);
             })
@@ -349,7 +360,9 @@ mod host {
                 port: port.to_string(),
             }));
         }
-        let view = builder.build_gtk(&holder).map_err(|e| e.to_string())?;
+        let view = builder.build_gtk(&body).map_err(|e| e.to_string())?;
+        free_when_destroyed(&view);
+        text_menu_only(&view);
         // Blank first: the null proxy, with this origin exempt, must be in place before the app runs.
         if let Some(i) = &spec.isolated {
             use webkit2gtk::{NetworkProxyMode, NetworkProxySettings, WebContextExt, WebViewExt, WebsiteDataManagerExt};
@@ -389,8 +402,9 @@ mod host {
             });
             w.hide();
             let w = w.clone();
+            // Destroyed outright: a second close is dropped while anything holds a grab.
             glib::timeout_add_local_once(std::time::Duration::from_millis(300), move || {
-                w.close();
+                unsafe { w.destroy() };
             });
             glib::Propagation::Stop
         });
@@ -404,7 +418,7 @@ mod host {
         window.show_all();
         window.present();
         OPEN.with(|o| {
-            o.borrow_mut().insert(spec.label, Window { window, view, _context: context, holder: Some(holder), layer: RefCell::new(None) })
+            o.borrow_mut().insert(spec.label, Window { window, view, _context: context, overlaid: true, layer: RefCell::new(None) })
         });
         Ok(())
     }
@@ -454,6 +468,7 @@ mod host {
             .with_url(url)
             .build_gtk(&body)
             .map_err(|e| e.to_string())?;
+        free_when_destroyed(&view);
         let gone = label.to_string();
         window.connect_destroy(move |_| {
             OPEN.with(|o| o.borrow_mut().remove(&gone));
@@ -466,8 +481,38 @@ mod host {
             window.show_all();
             window.present();
         }
-        OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None, holder: None, layer: RefCell::new(None) }));
+        OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None, overlaid: false, layer: RefCell::new(None) }));
         Ok(())
+    }
+
+    /// The browser's menu only for text: over a game it offers Back and Reload. The page has
+    /// its right-click before any menu is asked for.
+    fn text_menu_only(view: &wry::WebView) {
+        use webkit2gtk::{HitTestResultExt, WebViewExt};
+        view.webview().connect_context_menu(|_, _, _, hit| !(hit.context_is_editable() || hit.context_is_selection()));
+    }
+
+    /// wry's IPC closure holds the view, which holds the closure's content manager: the ring
+    /// keeps a closed window's page and web process alive until the handler comes off.
+    fn free_when_destroyed(view: &wry::WebView) {
+        view.webview().connect_destroy(|w| {
+            use webkit2gtk::WebViewExt;
+            use webkit2gtk::glib::{gobject_ffi, prelude::*, subclass::SignalId, translate::IntoGlib};
+            let Some(manager) = w.user_content_manager() else { return };
+            let Some(signal) = SignalId::lookup("script-message-received", manager.type_()) else { return };
+            // SAFETY: a live object, matched by signal alone, so no pointer is compared.
+            unsafe {
+                gobject_ffi::g_signal_handlers_disconnect_matched(
+                    manager.as_ptr().cast(),
+                    gobject_ffi::G_SIGNAL_MATCH_ID,
+                    signal.into_glib(),
+                    0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+            }
+        });
     }
 
     /// A YouTube or SoundCloud embed over https: the frame a player page holds.

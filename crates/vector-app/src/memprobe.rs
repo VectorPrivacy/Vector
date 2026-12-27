@@ -180,8 +180,7 @@ fn gpu() -> serde_json::Value {
 }
 
 #[cfg(target_os = "macos")]
-/// Bytes every malloc zone holds in use (Rust, SQLite, the system frameworks and the GPU driver),
-/// and Rust's large blocks, which are kept apart from them.
+/// Bytes every malloc zone holds in use: Rust, SQLite, the system frameworks and the GPU driver.
 pub fn malloc_in_use() -> Option<usize> {
     malloc_stats().map(|s| s.0)
 }
@@ -213,8 +212,7 @@ fn malloc_stats() -> Option<(usize, usize)> {
     let mut s = MallocStatistics::default();
     // SAFETY: a null zone asks for the sum over all zones, written into `s`.
     unsafe { malloc_zone_statistics(std::ptr::null_mut(), &mut s) };
-    let large = crate::shelf::live();
-    Some((s.size_in_use + large, s.size_allocated + large))
+    Some((s.size_in_use, s.size_allocated))
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -448,12 +446,4 @@ pub fn core_heap() -> String {
         "core profiles {} {:.1} MB chats {} {:.1} MB ({messages} messages) interner {:.1} MB", // i18n-exempt: diagnostic log
         state.profiles.len(), mb(profiles), state.chats.len(), mb(chats), mb(state.interner.deep_size()),
     )
-}
-
-/// What Rust holds in blocks of a megabyte and up, where they are counted.
-pub fn large_blocks() -> String {
-    #[cfg(target_os = "macos")]
-    return format!("{:.1} MB", crate::shelf::live() as f64 / 1048576.); // i18n-exempt: diagnostic log
-    #[cfg(not(target_os = "macos"))]
-    "not counted".into() // i18n-exempt: diagnostic log
 }

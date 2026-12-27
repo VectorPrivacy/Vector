@@ -22,6 +22,9 @@ web-time = "1"
 
 [features]
 hy = ["dep:vector-ai", "dep:whisper-rs-sys", "dep:unicode-general-category", "dep:memmap2"]
+# The GPU backends the client turns on per platform, for running the examples on them.
+vulkan = ["hy", "whisper-rs-sys/vulkan"]
+metal = ["hy", "whisper-rs-sys/metal"]
 
 [patch.crates-io]
 whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
@@ -34,4 +37,8 @@ opt-level = 3
 
 [[example]]
 name = "kernels"
+required-features = ["hy"]
+
+[[example]]
+name = "hybench"
 required-features = ["hy"]

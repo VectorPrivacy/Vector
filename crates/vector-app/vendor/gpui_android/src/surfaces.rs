@@ -540,14 +540,7 @@ impl Surfaces {
             }
             let stride = desc.stride as usize * 4;
             let dst = std::slice::from_raw_parts_mut(at.cast::<u8>(), stride * h as usize);
-            frame.write_premultiplied(&[], w as usize, h as usize, dst, stride);
-            if self.swap {
-                for row in dst.chunks_exact_mut(stride) {
-                    for px in row[..w as usize * 4].chunks_exact_mut(4) {
-                        px.swap(0, 2);
-                    }
-                }
-            }
+            frame.premultiplied_rows(!self.swap, w as usize, h as usize, |y, row| dst[y * stride..][..row.len()].copy_from_slice(row));
             ndk_sys::AHardwareBuffer_unlock(buffer, std::ptr::null_mut());
             picture.hold.take();
             let previous = layer.shown.replace(free).map(|p| layer.buffers[p].hold.clone());

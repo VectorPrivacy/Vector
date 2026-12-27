@@ -35,6 +35,7 @@ impl VectorApp {
             }
             let focus = s.input.focus_handle(cx);
             window.focus(&focus, cx);
+            window.request_virtual_keyboard();
             if scope.is_none() {
                 return;
             }
@@ -91,6 +92,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let reuse = self.search.as_mut().and_then(|s| s.corpus.take());
         let mut search = Search::new(input, dir);
         if let Some(c) = scope {
@@ -339,6 +341,10 @@ impl VectorApp {
     pub(super) fn search_view(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
         self.search_settle(window, cx);
         let thumbs = self.search_thumbs(window, cx);
+        // The header eases in a pane of its own: the sheet asks for its own frames too.
+        if let Some(s) = self.search.as_mut().filter(|s| s.docked) {
+            s.shown.get(window);
+        }
         let s = self.search.as_ref()?;
         // The ring turns and fills while the messages are read.
         if s.corpus.is_none() && !s.showing_suggestions() {
@@ -361,7 +367,7 @@ impl VectorApp {
                     super::slim_ops::place_row(&store, place).map(|row| row.on_click(move |_, window, cx| on(Act::Place(i), window, cx)).into_any_element())
                 })
                 .collect();
-            (self.slim.header_bottom.get(), rows)
+            (self.slim.header_bottom.get(), f32::from(window.insets().effective().bottom), rows)
         });
         Some(crate::search::view(s, &store, &thumbs, (f32::from(vp.width), f32::from(vp.height)), self.is_slim, docked, cx, &on))
     }
@@ -598,9 +604,9 @@ fn thumb(media: &mut crate::media::Media, root: &std::path::Path, att: &vector_c
                 Source::File(p) => crate::audio::AudioInputSpec::File(p),
             };
             media.videos.want_probe(&att.id, &input, (crate::video::MAX_W, crate::video::MAX_H));
-            let info = media.videos.clip(&att.id).and_then(|c| c.info.clone());
-            if let Some(i) = info
-                && let Some(image) = i.poster
+            let held = media.videos.clip(&att.id).and_then(|c| Some((c.info.clone()?, c.picture())));
+            if let Some((i, picture)) = held
+                && let Some(image) = i.poster.clone().or(picture)
             {
                 return Some(Thumb { image, w: i.w, h: i.h, open: None, video: true });
             }

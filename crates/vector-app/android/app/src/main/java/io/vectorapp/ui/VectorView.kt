@@ -28,7 +28,8 @@ import android.view.inputmethod.InputMethodManager
  */
 @SuppressLint("ViewConstructor")
 class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callback {
-    val field = SpannableStringBuilder()
+    var field = SpannableStringBuilder()
+        private set
     private val imm = context.getSystemService(InputMethodManager::class.java)
     private var options = 0
     private var serial = 0
@@ -156,8 +157,16 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
         // No action of its own: Enter is a key, and the field takes many lines.
         if (action <= 1) type = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE
-        info.inputType = type
-        info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI or when (action) {
+        val secret = options and 512 != 0
+        val numbers = options and 256 != 0
+        info.inputType = when {
+            numbers -> InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            secret -> InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            else -> type
+        }
+        var flags = EditorInfo.IME_FLAG_NO_FULLSCREEN or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+        if ((numbers || secret) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) flags = flags or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        info.imeOptions = flags or when (action) {
             2 -> EditorInfo.IME_ACTION_DONE
             3 -> EditorInfo.IME_ACTION_GO
             4 -> EditorInfo.IME_ACTION_NEXT
@@ -177,10 +186,31 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
             imm.restartInput(this)
         }
         requestFocus()
-        imm.showSoftInput(this, 0)
+        // Android drops the request from a window without focus, as at launch.
+        wanted = !hasWindowFocus()
+        if (!wanted) raise()
+    }
+
+    /** A keyboard asked for before the window had focus. */
+    private var wanted = false
+
+    private fun raise() {
+        if (imm.showSoftInput(this, 0)) return
+        // The input method has lost track of this view: start over and ask once more.
+        imm.restartInput(this)
+        post { if (editing) imm.showSoftInput(this, 0) }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (!hasWindowFocus || !wanted) return
+        wanted = false
+        // Posted: the input method takes up the view after this returns.
+        post { if (editing) raise() }
     }
 
     fun hideKeyboard() {
+        wanted = false
         imm.hideSoftInputFromWindow(windowToken, 0)
         if (editing) {
             editing = false
@@ -195,10 +225,23 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
     }
 
+    /**
+     * Another GPUI field has focus. It gets a copy of its own: a keyboard mid-word finishes that
+     * word in the copy it was typing in, which would otherwise put it in this field.
+     */
+    fun newField(serial: Int) {
+        this.serial = serial
+        field = SpannableStringBuilder()
+        fresh = true
+    }
+
+    private var fresh = false
+
     /** GPUI's field. One that predates the keyboard's latest edit is skipped: GPUI answers that edit too. */
     fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) {
-        if (serial < this.serial) return
-        val replaced = field.toString() != text
+        if (serial - this.serial < 0) return
+        val replaced = fresh || field.toString() != text
+        fresh = false
         if (replaced) field.replace(0, field.length, text)
         Selection.setSelection(field, selStart.coerceIn(0, field.length), selEnd.coerceIn(0, field.length))
         BaseInputConnection.removeComposingSpans(field)
@@ -230,9 +273,14 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
 /** The keyboard's editor over [VectorView.field]: the platform's own, reporting each edit. */
 class KeyboardConnection(private val view: VectorView) : BaseInputConnection(view, true) {
+    private val field = view.field
     private var batch = 0
 
-    override fun getEditable() = view.field
+    override fun getEditable() = field
+
+    private fun report() {
+        if (field === view.field) view.edited()
+    }
 
     override fun beginBatchEdit(): Boolean {
         batch += 1
@@ -241,12 +289,12 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
 
     override fun endBatchEdit(): Boolean {
         if (batch > 0) batch -= 1
-        if (batch == 0) view.edited()
+        if (batch == 0) report()
         return batch > 0
     }
 
     private fun <T> edit(result: T): T {
-        if (batch == 0) view.edited()
+        if (batch == 0) report()
         return result
     }
 
@@ -268,6 +316,8 @@ class KeyboardConnection(private val view: VectorView) : BaseInputConnection(vie
     override fun setSelection(start: Int, end: Int) = edit(super.setSelection(start, end))
 
     override fun performEditorAction(actionCode: Int): Boolean {
+        // The word still being composed is part of what is submitted.
+        finishComposingText()
         Bridge.nativeImeAction(actionCode)
         return true
     }

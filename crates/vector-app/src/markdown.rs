@@ -1243,7 +1243,7 @@ fn host_of(url: &str) -> Option<String> {
 /// Bare http(s) URLs (`linkifyUrls`): to whitespace or a delimiter, less trailing prose
 /// punctuation and unbalanced closing parentheses.
 /// Our own `vectorapp.io/profile/<npub>` link, which reads as a tag.
-fn profile_link(url: &str) -> Option<&str> {
+pub fn profile_link(url: &str) -> Option<&str> {
     let rest = url
         .strip_prefix("https://")
         .or_else(|| url.strip_prefix("http://"))?;
@@ -1317,6 +1317,12 @@ pub fn find_urls(t: &str) -> Vec<(usize, usize)> {
                 *end -= 1;
             }
         };
+        // Vector's own links hold no apostrophe, so one is the prose's: `<link>'s`.
+        if ["vectorapp.io/", "www.vectorapp.io/", "web.vectorapp.io/"].iter().any(|h| rest[scheme..].starts_with(h))
+            && let Some(cut) = t[start..end].find(['\'', '\u{2019}'])
+        {
+            end = start + cut;
+        }
         trim(&mut end);
         let opens = t[start..end].matches('(').count();
         let mut closes = t[start..end].matches(')').count();
@@ -2119,6 +2125,17 @@ mod cache_tests {
     fn counts() -> (u64, u64) {
         let (parses, reused, ..) = cache::take();
         (parses, reused)
+    }
+
+    #[test]
+    fn a_possessive_after_a_vector_link_stays_out_of_it() {
+        let url = format!("https://vectorapp.io/go#c/{0}/{0}", "a".repeat(64));
+        for tail in ["'s", "\u{2019}s", "'"] {
+            let t = format!("in {url}{tail} chat");
+            assert_eq!(find_urls(&t), vec![(3, 3 + url.len())]);
+        }
+        let other = "https://en.wikipedia.org/wiki/Ohm's_law";
+        assert_eq!(find_urls(other), vec![(0, other.len())]);
     }
 
     #[test]

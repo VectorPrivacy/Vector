@@ -1976,6 +1976,8 @@ fn stream_frames(bytes: &Arc<Vec<u8>>, natural: (u32, u32), to: (u32, u32), tx: 
             let buf = source.take(scale);
             let buf = if source.bgra() { buf } else { to_bgra(buf) };
             let frame = RenderImage::new(vec![Frame::from_parts(buf, 0, 0, image::Delay::from_numer_denom_ms(delay, 1))]);
+            // Asked for as it is shown: it reads every pixel, so it is answered here, off the UI thread.
+            frame.is_opaque();
             gpui::draw_stats::probe_since("stream_decode", probe);
             if tx.send((Arc::new(frame), delay)).is_err() {
                 return;
@@ -2497,17 +2499,49 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
         return Some((pic.bgra().ok()?, w, h));
     }
     let max = (max.0.max(1), max.1.max(1));
-    if let Some(img) = jxl_shrunk(pic, max) {
-        return Some((img, w, h));
-    }
-    // Not whole: what there is of it.
-    let pic = crate::jxldec::Picture::open(bytes).ok()?;
+    // Not yet measured in a browser.
+    let pic = if cfg!(not(target_arch = "wasm32")) {
+        // On macOS the tiles took about 4% more CPU over a scroll than the strips. Windows keeps
+        // the strips until the tiles have run on a real PC.
+        let shrunk = if cfg!(any(target_os = "macos", windows)) { jxl_shrunk(pic, max) } else { jxl_tiled(pic, max) };
+        if let Some(img) = shrunk {
+            return Some((img, w, h));
+        }
+        // Not whole: what there is of it.
+        crate::jxldec::Picture::open(bytes).ok()?
+    } else {
+        pic
+    };
     let img = if pic.alpha { DynamicImage::ImageRgba8(pic.bgra().ok()?) } else { DynamicImage::ImageRgb8(pic.bgr().ok()?) };
     Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
 }
 
 /// The picture resized as [`gpui::resample_within`] would, while it is decoded.
 fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
+    fn feed<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
+        let mut rows = gpui::Rows::<C>::new(pic.width, pic.height, tw, th, FilterType::CatmullRom)?;
+        let source = pic.width as usize * C;
+        let line = tw as usize * 4;
+        let mut out = vec![0u8; line * th as usize];
+        pic.rows(|first, some| {
+            for (y, row) in (first..).zip(some.chunks_exact(source)) {
+                rows.push(y, row, |r, made| {
+                    for (p, o) in made.chunks_exact(C).zip(out[r * line..][..line].chunks_exact_mut(4)) {
+                        o[..3].copy_from_slice(&p[..3]);
+                        o[3] = if C == 4 { p[3] } else { 255 };
+                    }
+                });
+            }
+        })
+        .ok()?;
+        image::RgbaImage::from_raw(tw, th, out)
+    }
+    let to = fit_within((pic.width, pic.height), max);
+    if pic.alpha { feed::<4>(pic, to) } else { feed::<3>(pic, to) }
+}
+
+/// The picture resized as [`gpui::resample_within`] would, each tile on the thread that decoded it.
+fn jxl_tiled(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
     fn shrink<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
         let mut out = vec![0u8; tw as usize * th as usize * 4];
         let tiles = gpui::Tiles::new((pic.width, pic.height), (tw, th), FilterType::CatmullRom, &mut out)?;
@@ -3310,6 +3344,40 @@ mod tests {
         for y in 0..h {
             assert_eq!(&out[y * stride..y * stride + w * 4], &want[y * w * 4..(y + 1) * w * 4], "indexed row {y}");
         }
+    }
+
+    #[test]
+    fn rows_for_graphics_memory_match_the_frame_written_whole() {
+        let (w, h) = (37usize, 9usize);
+        let mut seed = 11u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 24) as u8
+        };
+        // Its first rows opaque, the rest not.
+        let bgra: Vec<u8> = (0..w * h).flat_map(|i| [rnd() % 4 * 70, rnd() % 4 * 80, rnd() % 3 * 100, if i < w * 4 { 255 } else { rnd() }]).collect();
+        let few: Vec<u8> = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2], p[3] | 0x7f]).collect();
+        let bgr: Vec<u8> = bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[0], p[1], p[2]]).collect();
+        let indexed = gpui::RenderImage::from_frames(vec![gpui::ImageFrame::Indexed(gpui::IndexedFrame::from_bgra(w as u32, h as u32, &few, Delay::from_numer_denom_ms(40, 1)).expect("fits a palette"))].into());
+        let same = |f: gpui::MediaFrame<'_>| {
+            let mut want = vec![0u8; w * h * 4];
+            f.write_premultiplied(&[], w, h, &mut want, w * 4);
+            for bgra in [true, false] {
+                let mut rows = 0;
+                f.premultiplied_rows(bgra, w, h, |y, row| {
+                    let mut want = want[y * w * 4..][..w * 4].to_vec();
+                    if !bgra {
+                        want.as_chunks_mut::<4>().0.iter_mut().for_each(|p| p.swap(0, 2));
+                    }
+                    assert_eq!(row, want, "row {y}, bgra {bgra}");
+                    rows += 1;
+                });
+                assert_eq!(rows, h);
+            }
+        };
+        same(gpui::MediaFrame::Bgra(&bgra));
+        same(gpui::MediaFrame::Bgr(&bgr));
+        indexed.with_media_frame(0, same).unwrap();
     }
 
     #[test]
@@ -4426,11 +4494,12 @@ mod jxl_tests {
     fn a_picture_shrunk_as_it_decodes_is_the_one_shrunk_after() {
         for file in [&include_bytes!("testdata/stripe.jxl")[..], include_bytes!("testdata/turned.jxl")] {
             let open = || crate::jxldec::Picture::open(file).unwrap();
-            assert!(crate::jxldec::Picture::open(&file[..file.len() - 9]).is_ok_and(|p| jxl_shrunk(p, (20, 20)).is_none()), "cut short");
+            assert!(crate::jxldec::Picture::open(&file[..file.len() - 9]).is_ok_and(|p| jxl_tiled(p, (20, 20)).is_none()), "cut short");
             for max in [(31, 31), (20, 20), (7, 30), (1, 1)] {
                 let whole = if open().alpha { DynamicImage::ImageRgba8(open().bgra().unwrap()) } else { DynamicImage::ImageRgb8(open().bgr().unwrap()) };
                 let after = gpui::resample_within(&whole, max.0, max.1, FilterType::CatmullRom).into_rgba8();
                 assert!(jxl_shrunk(open(), max).unwrap() == after);
+                assert!(jxl_tiled(open(), max).unwrap() == after);
             }
         }
     }

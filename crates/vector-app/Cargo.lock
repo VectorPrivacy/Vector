@@ -3305,6 +3305,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "enum-primitive-derive"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ba7795da175654fe16979af73f81f26a8ea27638d8d9823d317016888a63dc4c"
+dependencies = [
+ "num-traits",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "enum_dispatch"
 version = "0.3.13"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4900,9 +4911,12 @@ dependencies = [
  "parking_lot",
  "profiling",
  "raw-window-handle",
+ "skrifa 0.44.0",
  "smallvec",
  "swash",
+ "tiny-skia",
  "unicode-bidi",
+ "unicode-properties",
  "unicode-segmentation",
  "web-sys",
  "web-time",
@@ -9583,6 +9597,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "pulseaudio"
+version = "0.3.2"
+dependencies = [
+ "bitflags 2.13.2",
+ "byteorder",
+ "enum-primitive-derive",
+ "futures",
+ "log",
+ "mio",
+ "num-traits",
+ "thiserror 1.0.69",
+]
+
+[[package]]
 name = "pwd-grp"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -13961,6 +13989,7 @@ dependencies = [
  "cpal",
  "dispatch2",
  "fast-thumbhash",
+ "futures",
  "futures-util",
  "gdk",
  "getrandom 0.3.4",
@@ -13991,6 +14020,7 @@ dependencies = [
  "objc2-screen-capture-kit",
  "objc2-user-notifications",
  "opus",
+ "pulseaudio",
  "rand 0.8.8",
  "rayon",
  "reqwest",

@@ -220,6 +220,8 @@ pub struct VectorApp {
     video_window_full: Option<bool>,
     /// The attachment panel is open, and since when (its items fade in from then).
     attach: Option<web_time::Instant>,
+    /// Android: a folder is being picked, then copied in.
+    folder_busy: bool,
     attach_dismissed: Option<web_time::Instant>,
     /// Whether the panel was open when last drawn, and when the plus last turned. The turn runs
     /// from this clock, not element state, so a layout switch doesn't replay it.
@@ -988,6 +990,10 @@ impl VectorApp {
                     .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
                     .unwrap_or_else(|| crate::commsettings::short_npub(npub))
             }));
+            let places = Rc::downgrade(&store);
+            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+            }));
             t
         });
         {
@@ -1307,10 +1313,8 @@ impl VectorApp {
             cx.spawn(async move |this, cx| {
                 use futures::StreamExt;
                 while let Some((name, v)) = rx.next().await {
-                    if this
-                        .update(cx, |this, cx| this.on_audio_event(&name, v, cx))
-                        .is_err()
-                    {
+                    let r = this.update(cx, |this, cx| this.on_audio_event(&name, v, cx));
+                    if kit::update_ended(&r, &this) {
                         break;
                     }
                 }
@@ -1455,6 +1459,7 @@ impl VectorApp {
             video_window_full: None,
             cropper: None,
             attach: None,
+            folder_busy: false,
             attach_dismissed: None,
             attach_turn: Default::default(),
             attach_mini: Default::default(),
@@ -1609,7 +1614,7 @@ impl VectorApp {
             use futures::StreamExt;
             while rx.next().await.is_some() {
                 pending.store(false, std::sync::atomic::Ordering::Release);
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                if kit::update_ended(&this.update(cx, |_, cx| cx.notify()), &this) {
                     break;
                 }
             }
@@ -1746,7 +1751,7 @@ impl VectorApp {
                         fp.update(cx, |_, cx| cx.notify());
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -1770,7 +1775,7 @@ impl VectorApp {
                         crate::pane::notify(&app.panes.timeline, cx);
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -2943,6 +2948,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::start_folder_rename());
                 popup.icon = None;
                 popup.confirm = t::dialog_rename();
@@ -4163,12 +4169,13 @@ impl VectorApp {
         }
         self.unread_running = true;
         let forums = self.store.borrow().forum_ids();
-        let rx = backend::run(messaging::unread_counts(forums));
+        let rx = backend::run(vector_core::db::scoped(async move { (messaging::unread_counts(forums).await, messaging::unread_threads()) }));
         cx.spawn(async move |this, cx| {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
                 this.unread_running = false;
-                if let Some(counts) = counts {
+                if let Some((counts, threads)) = counts {
+                    this.set_unread_threads(threads, cx);
                     let was = this.store.borrow_mut().unread.replace(counts.clone());
                     match was {
                         Some(was) => {
@@ -4188,6 +4195,20 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// The unread threads moved: their channels' rows follow, and the open channel's header.
+    pub(super) fn set_unread_threads(&mut self, threads: HashMap<String, std::collections::HashSet<String>>, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.store.borrow_mut().unread_threads, threads.clone());
+        if was == threads {
+            return;
+        }
+        let moved = was.keys().chain(threads.keys()).filter(|id| was.get(*id) != threads.get(*id));
+        let moved: std::collections::HashSet<&str> = moved.map(String::as_str).collect();
+        if self.open.as_deref().is_some_and(|open| moved.contains(open)) {
+            crate::pane::notify(&self.panes.chat, cx);
+        }
+        self.notify_list_rows(moved, cx);
     }
 
     fn set_typing(&mut self, chat: &str, typers: Vec<String>, cx: &mut Context<Self>) {
@@ -4332,8 +4353,8 @@ impl VectorApp {
         let (assets, asset_bytes, asset_frames) = cx.image_assets_census();
         let (markdown, _) = crate::markdown::cache::held();
         vector_core::log_net_fail!(
-            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {} | {} | Rust blocks of 1 MB and up: {}", // i18n-exempt: log line
-            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(), atlas_pages(pages), crate::memprobe::large_blocks(),
+            "[mem-owners] media files {:.1} MB | assets {assets} {:.1} MB {asset_frames} frames | wallpapers {:.1} MB | markdown {:.1} MB | {} | {} | {}", // i18n-exempt: log line
+            mb(vector_core::media::ram::cache().live_bytes() as usize), mb(asset_bytes), mb(self.wallpaper.held()), mb(markdown), crate::memprobe::store_heap(&store), crate::memprobe::core_heap(), atlas_pages(pages),
         );
     }
 
@@ -5132,6 +5153,9 @@ impl VectorApp {
                     .unwrap_or_default()
                     .to_string();
                 self.forum_message(&chat_id, cx);
+                if self.store.borrow().unread_threads.contains_key(&chat_id) {
+                    self.refresh_unread(cx);
+                }
                 if self.forum.post.as_deref() == Some(id.as_str()) && self.open.as_deref() == Some(chat_id.as_str()) {
                     self.forum_back(cx);
                 }
@@ -5506,6 +5530,11 @@ impl VectorApp {
             }
             "unread_counts_stale" => {
                 self.refresh_unread(cx);
+                self.scoped = true;
+            }
+            "post_marks_landed" => {
+                self.refresh_unread(cx);
+                self.reload_feeds(cx);
                 self.scoped = true;
             }
             "forum_post_changed" => self.forum_post_changed(&chat_id, cx),
@@ -6612,12 +6641,7 @@ impl VectorApp {
                         None => !apart || m.thread.is_none(),
                     })
                     .find(|m| m.mine && !m.pending && !m.failed)
-                    .filter(|m| {
-                        !m.content.is_empty()
-                            && m.attachments.is_empty()
-                            && m.poll.is_none()
-                            && data::command(m, commands.as_deref()).is_none()
-                    })
+                    .filter(|m| data::editable(m, commands.as_deref()))
                     .map(|m| m.id.clone())
             })
         };
@@ -6911,6 +6935,7 @@ impl VectorApp {
                 };
                 self.mode = Mode::Reply { id, name, snippet, tags };
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Edit => {
@@ -6923,9 +6948,13 @@ impl VectorApp {
                         .then(|| (text, if reply { self.mode.clone() } else { Mode::Normal }));
                 }
                 self.mode = Mode::Edit { id };
-                self.input
-                    .update(cx, |input, cx| input.set_text(&m.content, cx));
+                self.input.update(cx, |input, cx| {
+                    input.set_text(&m.content, cx);
+                    // A caption may be cleared: `send` refuses an edit that would leave nothing.
+                    input.set_submit_empty(true);
+                });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Retry => {
@@ -7800,7 +7829,7 @@ impl VectorApp {
     fn video_work(&mut self, work: Vec<crate::video::Work>, cx: &mut Context<Self>) {
         let held = cx.frame_hold_deadline().is_some();
         for w in work {
-            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), _));
+            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), ..));
             let mut rx = crate::video::run(w);
             let this = cx.entity().downgrade();
             // A held frame shows the posters it asked for from disk.
@@ -8737,7 +8766,11 @@ impl VectorApp {
     /// The composer goes back to what it held before the edit, a reply while its target exists.
     fn unhold_edit(&mut self, cx: &mut Context<Self>) {
         let (text, mode) = self.edit_held.take().unwrap_or((String::new(), Mode::Normal));
-        self.input.update(cx, |input, cx| input.set_text(&text, cx));
+        let staged = self.has_staged();
+        self.input.update(cx, |input, cx| {
+            input.set_text(&text, cx);
+            input.set_submit_empty(staged);
+        });
         if let Mode::Reply { id, .. } = &mode
             && self.message(id).is_some()
         {
@@ -8772,7 +8805,7 @@ impl VectorApp {
         let Some(d) = self.drafts.remove(id) else { return };
         self.input.update(cx, |input, cx| {
             input.set_text(&d.text, cx);
-            input.set_submit_empty(!d.staged.is_empty());
+            input.set_submit_empty(!d.staged.is_empty() || matches!(d.mode, Mode::Edit { .. }));
         });
         self.staged = d.staged;
         self.tracked = d.tracked;
@@ -8788,6 +8821,17 @@ impl VectorApp {
 
     fn send(&mut self, text: String, cx: &mut Context<Self>) {
         let Some(id) = self.open.clone() else { return };
+        if let Mode::Edit { id: msg } = &self.mode
+            && text.trim().is_empty()
+            && let Some(m) = self.message(msg)
+        {
+            if m.content.is_empty() {
+                return self.cancel_mode(cx);
+            }
+            if m.attachments.is_empty() {
+                return;
+            }
+        }
         if !matches!(self.mode, Mode::Edit { .. }) && !self.forum_send_ready(cx) {
             self.input.update(cx, |i, cx| i.set_text(&text, cx));
             return;
@@ -9189,6 +9233,8 @@ impl VectorApp {
             self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
+        let here = self.open.as_ref().and_then(|chat| self.store.borrow().community_of(chat).map(|c| c.community_id.clone()));
+        self.input.update(cx, |i, cx| i.set_here(here, cx));
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
         for input in std::iter::once(self.input.clone()).chain(self.status.clone()) {
             let customs = customs.clone();
@@ -13568,11 +13614,12 @@ impl VectorApp {
             }
             _ => None,
         };
+        let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), threads, on_community).into_any_element()
         } else if let Some(ch) = channel {
             let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
-            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, on_community).into_any_element()
+            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
         };
@@ -13803,7 +13850,8 @@ impl VectorApp {
                     }))
                     // `.mention-selector.visible` and its kin: up from 8px below as it fades in.
                     .map(|p| kit::rise("composer-popup-in", p, 250, (0., 8., 1.), kit::bezier(0.4, 0., 0.2, 1.)))
-                    .or_else(|| self.time_chip_view(cx)),
+                    .or_else(|| self.time_chip_view(cx))
+                    .or_else(|| self.folder_busy.then(folder_busy_pill)),
                 self.composer_box.clone(),
                 (
                     self.send_shown || matches!(self.mode, Mode::Edit { .. }) || self.cmd_form.is_some(),
@@ -13823,10 +13871,31 @@ impl VectorApp {
                 self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
-                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
+                self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
+}
+
+fn folder_busy_pill() -> AnyElement {
+    div()
+        .flex()
+        .justify_center()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .px(px(12.))
+                .py(px(8.))
+                .rounded(px(9.))
+                .bg(c(0x0b1510))
+                .text_size(px(14.))
+                .text_color(white_a(0.7))
+                .child(div().size(px(14.)).child(crate::attachments::spinner(14., 2., 0.8, 0.25, ca(255, 255, 255, 0.15), c(PRIMARY))))
+                .child(t::composer_processing()),
+        )
+        .into_any_element()
 }
 
 /// `.request-bar`: under the header of a DM from someone new, Block or Accept.
@@ -14304,7 +14373,7 @@ fn composer(
     (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14313,6 +14382,7 @@ fn composer(
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
     let back = rec.back_fade();
     let previewing = rec.state == R::Preview;
+    let working = translating.is_some();
     let hides_mic = matches!(rec.state, R::Recording | R::Locked | R::Preview);
     let icon = |path: &'static str| {
         div()
@@ -14608,7 +14678,7 @@ fn composer(
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !working && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14650,7 +14720,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14692,7 +14762,7 @@ fn send_or_mic(
             )
             .into_any_element()
     };
-    if translating {
+    if let Some(fill) = translating {
         return div()
             .id("chat-input-send")
             .aria_label(t::translate_working())
@@ -14704,7 +14774,7 @@ fn send_or_mic(
             .items_center()
             .justify_center()
             .tooltip(crate::kit::tooltip(t::translate_working()))
-            .child(translate_ops::turning_ring(20.));
+            .child(translate_ops::turning_ring(20., fill));
     }
     div()
         .id("chat-input-send")
@@ -15071,6 +15141,11 @@ impl VectorApp {
     fn pick_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.attach = None;
         cx.notify();
+        if self.folder_busy {
+            return;
+        }
+        // Android copies the whole folder before answering.
+        self.folder_busy = cfg!(target_os = "android");
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: false,
             directories: true,
@@ -15080,10 +15155,28 @@ impl VectorApp {
         });
         let window = window.window_handle();
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else {
-                return;
+            let answer = rx.await;
+            this.update(cx, |this, cx| {
+                this.folder_busy = false;
+                cx.notify();
+            })
+            .ok();
+            let paths = match answer {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    log::warn!("folder pick: {e:#}");
+                    Vec::new()
+                }
             };
-            let paths = cx.background_executor().spawn(async move { crate::picked::adopt(paths) }).await;
+            // No paths: the pick was made, but the folder couldn't be had.
+            if paths.is_empty() {
+                this.update(cx, |this, cx| {
+                    this.notice_plain(&t::composer_attach_folder(), &t::composer_attach_folder_failed(), cx)
+                })
+                .ok();
+                return;
+            }
             window
                 .update(cx, |_, window, cx| {
                     this.update(cx, |this, cx| this.open_paths_preview(paths, window, cx))
@@ -15188,7 +15281,8 @@ impl VectorApp {
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
         let any = self.has_staged();
-        self.input.update(cx, |i, _| i.set_submit_empty(any));
+        let editing = matches!(self.mode, Mode::Edit { .. });
+        self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
         if send != self.send_shown {
             self.send_shown = send;
@@ -15895,6 +15989,7 @@ impl VectorApp {
             Act::DropChannel(moved, at) => self.drop_channel(moved, at, cx),
             Act::DropCategory(moved, target, before) => self.drop_category(moved, target, before, cx),
             Act::Search => self.open_search(true, window, cx),
+            Act::Threads => self.open_threads(cx),
             Act::Find(act) => self.on_pane_find(act, window, cx),
             Act::ChatMenu => {
                 if let Some(chat) = self.open.clone() {
@@ -16222,7 +16317,7 @@ impl VectorApp {
             let store = self.store.borrow();
             store
                 .chat(&channel)
-                .is_some_and(|c| store.unread_count(c) > 0)
+                .is_some_and(|c| store.channel_unread(c))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         if unread {
@@ -16407,6 +16502,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.create_channel = Some(crate::createchannel::CreateChannel {
             community,
             category,
@@ -16434,6 +16530,7 @@ impl VectorApp {
             self.watch_poll_input(a, window, cx);
         }
         window.focus(&question.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
@@ -17300,6 +17397,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         popup.input = Some(input);
         self.popup = Some((popup, PopupAct::InviteLabel));
         cx.notify();
@@ -18852,6 +18950,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let mut popup = kit::Popup::notice(title);
         popup.icon = None;
         popup.text = Some(if mine { t::community_nickname_text_mine() } else { t::community_nickname_text_theirs() });
@@ -20318,14 +20417,16 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup with a field leaves both to it.
+    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
+    /// answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
-        if p.input.is_some() || e.keystroke.modifiers.modified() {
+        let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
+        if typing || e.keystroke.modifiers.modified() {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" => true,
+            "enter" if p.input.is_none() => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -20612,7 +20713,8 @@ impl VectorApp {
             let spec = match rx.await {
                 Ok(Ok(backend::embedvideo::Fetched::Held(h))) => crate::audio::AudioInputSpec::Held(h),
                 Ok(Ok(backend::embedvideo::Fetched::Sealed(p, mime))) => crate::audio::AudioInputSpec::Sealed(p, mime),
-                _ => return,
+                Ok(Err(e)) => return log::warn!("[video] preview: {e}"),
+                Err(_) => return,
             };
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().embed_previews.insert(url, Some(spec));
@@ -21558,6 +21660,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::profile_nickname_title());
                 popup.icon = None;
                 popup.confirm = t::dialog_confirm();
@@ -23354,6 +23457,17 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Play the chosen sound, saying so when it can't be heard.
+    fn preview_sound(&mut self, sound: backend::sound::Sound, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let played = cx.background_executor().spawn(async move { backend::sound::play_now(&sound) }).await;
+            let Err(e) = played else { return };
+            vector_core::log_warn!("sound preview: {e}");
+            this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_output(), cx)).ok();
+        })
+        .detach();
+    }
+
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -23365,7 +23479,15 @@ impl VectorApp {
         });
         let dir = backend::default_data_dir().join("cache").join("sounds");
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let paths = match rx.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    vector_core::log_warn!("custom sound pick: {e:#}");
+                    this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_picker(), cx)).ok();
+                    return;
+                }
+            };
             let paths = cx.background_executor().spawn(async move { crate::picked::on_disk(paths) }).await;
             let Some(path) = paths.into_iter().next() else { return };
             let imported = cx.background_executor().spawn(async move { backend::sound::import(&path, &dir) }).await;
@@ -23377,7 +23499,10 @@ impl VectorApp {
                         let (title, text) = match e.as_str() {
                             "FILE_TOO_LARGE" => (t::settings_sound_too_large(), t::settings_sound_too_large_text()),
                             "AUDIO_TOO_LONG" => (t::settings_sound_too_long(), t::settings_sound_too_long_text()),
-                            _ => return log::warn!("custom sound: {e}"),
+                            _ => {
+                                vector_core::log_warn!("custom sound: {e}");
+                                (t::settings_sound_failed(), t::settings_sound_unreadable())
+                            }
                         };
                         let mut popup = kit::Popup::notice(title);
                         popup.text = Some(text);
@@ -24022,6 +24147,14 @@ impl VectorApp {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
             }
+            Act::AddProgram => self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                if let Some(n) = self.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
@@ -24122,7 +24255,10 @@ impl VectorApp {
                     self.popup = Some((popup, PopupAct::ClearStorage));
                 }
             }
-            Act::PreviewSound => backend::sound::play(backend::sound::Sound::parse(&s.notif_sound)),
+            Act::PreviewSound => {
+                let sound = backend::sound::Sound::parse(&s.notif_sound);
+                self.preview_sound(sound, cx);
+            }
             Act::PickSound => self.pick_sound(cx),
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),
@@ -25626,6 +25762,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.status = Some(input);
         self.status_pick = None;
         cx.notify();

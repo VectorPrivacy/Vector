@@ -5,7 +5,7 @@
 //! reply names its post. The feed reads these rows rather than rescanning a channel's timeline,
 //! and folds each post's states and comments through [`crate::community::forum::fold_post`].
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use crate::community::forum::{self, CommentFact, ForumContext, PostFacts, PostStateChange, PostView, StateRow};
 use crate::types::Message;
@@ -270,8 +270,17 @@ fn posts_with_comments(conn: &rusqlite::Connection, chat_id: i64, only: Option<&
     Ok((posts, comments))
 }
 
+/// Muted people and blocked ones: nothing they write is news.
+const SILENCED: &str = "SELECT chat_identifier FROM chats WHERE muted = 1 UNION SELECT npub FROM profiles WHERE is_blocked = 1";
+
+fn silenced(conn: &rusqlite::Connection) -> Result<HashSet<String>, String> {
+    let mut stmt = conn.prepare_cached(SILENCED).map_err(|e| format!("prepare silenced: {e}"))?;
+    let out = stmt.query_map([], |r| r.get(0)).map_err(|e| format!("silenced: {e}"))?.filter_map(Result::ok).collect();
+    Ok(out)
+}
+
 /// A post as its feed entry shows it, with the comments its readers don't see.
-fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[CommentFact], now_ms: u64) -> (ForumPost, PostView) {
+fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[CommentFact], quiet: &HashSet<String>, now_ms: u64) -> (ForumPost, PostView) {
     let titled = !post.title.is_empty();
     let facts = PostFacts { npub: post.npub.clone(), at: post.at, title: post.title, tags: post.tags };
     let view = forum::fold_post(ctx, &facts, states, comments, now_ms);
@@ -286,13 +295,22 @@ fn judge(ctx: &ForumContext, post: PostRow, states: &[StateRow], comments: &[Com
     let last_npub = seen.first().map_or_else(|| post.npub.clone(), |c| c.npub.clone());
     let me = crate::state::my_public_key().and_then(|p| nostr_sdk::prelude::ToBech32::to_bech32(&p).ok());
     let others = |npub: &Option<String>| me.is_none() || npub.as_deref() != me.as_deref();
+    let news = |npub: &Option<String>| others(npub) && !npub.as_ref().is_some_and(|n| quiet.contains(n));
     // A message a thread hangs from was read in its Channel; only replies are its news.
-    let post_is_news = titled && others(&post.npub) && !post.mine;
-    let newest_by_others = seen.iter().filter(|c| others(&c.npub)).map(|c| c.at).max().into_iter().chain(post_is_news.then_some(post.at)).max();
+    let post_is_news = titled && news(&post.npub) && !post.mine;
+    let newest_by_others = seen.iter().filter(|c| news(&c.npub)).map(|c| c.at).max().into_iter().chain(post_is_news.then_some(post.at)).max();
     let follow = forum::post_follow(&post.id);
-    let joined = post.mine || follow == Some(true) || seen.iter().any(|c| !others(&c.npub) && c.npub.is_some());
+    let newest_mine = seen.iter().filter(|c| !others(&c.npub) && c.npub.is_some()).map(|c| c.at).max();
+    let joined = post.mine || follow == Some(true) || newest_mine.is_some();
+    let unread = newest_by_others.is_some_and(|at| {
+        if !titled && joined {
+            newest_mine.is_none_or(|mine| at > mine) && !forum::thread_read(&post.id, at)
+        } else {
+            !forum::post_read(&ctx.channel_hex, &post.id, at)
+        }
+    });
     let entry = ForumPost {
-        unread: newest_by_others.is_some_and(|at| !forum::post_read(&ctx.channel_hex, &post.id, at)),
+        unread,
         follow,
         joined,
         id: post.id,
@@ -338,21 +356,78 @@ pub fn channel_threads(chat_identifier: &str) -> Result<Vec<ForumPost>, String> 
 
 fn listed(chat_identifier: &str, ctx: &ForumContext, now_ms: u64, messages: bool) -> Result<Vec<ForumPost>, String> {
     let Ok(chat_id) = super::id_cache::get_chat_id_by_identifier(chat_identifier) else { return Ok(Vec::new()) };
-    let (posts, mut comments, mut states) = {
+    let (posts, mut comments, mut states, quiet) = {
         let conn = super::get_db_connection_guard_static()?;
         let (posts, comments) = posts_with_comments(&conn, chat_id, None, messages)?;
-        (posts, comments, states_in(&conn, chat_id, None)?)
+        (posts, comments, states_in(&conn, chat_id, None)?, silenced(&conn)?)
     };
     let mut out: Vec<ForumPost> = posts
         .into_iter()
         .map(|p| {
             let (s, c) = (states.remove(&p.id).unwrap_or_default(), comments.remove(&p.id).unwrap_or_default());
-            judge(ctx, p, &s, &c, now_ms).0
+            judge(ctx, p, &s, &c, &quiet, now_ms).0
         })
         .collect();
     match ctx.settings.sort {
         forum::ForumSort::Active => out.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| b.at.cmp(&a.at)).then_with(|| a.id.cmp(&b.id))),
         forum::ForumSort::Newest => out.sort_by(|a, b| b.at.cmp(&a.at).then_with(|| a.id.cmp(&b.id))),
+    }
+    Ok(out)
+}
+
+/// A text Channel thread this account is in, holding replies it hasn't read.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnreadThread {
+    pub channel: String,
+    pub root: String,
+    /// Unix ms of its newest activity.
+    pub last_at: u64,
+}
+
+/// Every unread thread this account wrote the root of, replied in or follows, muted ones aside.
+pub fn unread_threads() -> Result<Vec<UnreadThread>, String> {
+    let rows: Vec<(String, String, u64, bool)> = {
+        let conn = super::get_db_connection_guard_static()?;
+        // Narrowed here to replies newer than our own, so few threads are ever folded in full.
+        let mut stmt = conn
+            .prepare_cached(&format!(
+                "SELECT c.chat_identifier, unpack(t.root), \
+                 MAX(CASE WHEN e.mine = 0 AND instr(e.tags, '[\"unauthorized\"]') = 0 \
+                      AND (e.npub IS NULL OR e.npub NOT IN ({SILENCED})) THEN e.created_at END) AS theirs, \
+                 MAX(CASE WHEN e.mine = 1 THEN e.created_at END) AS ours, \
+                 MAX(r.mine) \
+                 FROM threads t JOIN events e ON e.id = t.event_id JOIN chats c ON c.id = t.chat_id \
+                 JOIN events r ON r.id = t.root \
+                 WHERE t.root <> t.event_id AND NOT EXISTS (SELECT 1 FROM threads tp WHERE tp.event_id = t.root) \
+                 GROUP BY t.chat_id, t.root HAVING theirs > COALESCE(ours, 0)"
+            ))
+            .map_err(|e| format!("prepare unread threads: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                let theirs = r.get::<_, i64>(2)?.max(0) as u64;
+                let joined = r.get::<_, Option<i64>>(3)?.is_some() || r.get::<_, i64>(4)? != 0;
+                Ok((r.get(0)?, r.get(1)?, theirs, joined))
+            })
+            .map_err(|e| format!("unread threads: {e}"))?
+            .filter_map(Result::ok)
+            .collect();
+        rows
+    };
+    let mut contexts: HashMap<String, ForumContext> = HashMap::new();
+    let now = crate::clock::now_ms();
+    let mut out = Vec::new();
+    for (channel, root, theirs, joined) in rows {
+        if forum::thread_read(&root, theirs * 1000) {
+            continue;
+        }
+        let follow = forum::post_follow(&root);
+        if follow == Some(false) || !(joined || follow == Some(true)) {
+            continue;
+        }
+        let ctx = contexts.entry(channel.clone()).or_insert_with(|| ForumContext::of_chat(&channel));
+        if let Some((post, _)) = one_post(&channel, ctx, &root, now)?.filter(|(p, _)| p.unread && p.joined) {
+            out.push(UnreadThread { channel, root, last_at: post.last_at });
+        }
     }
     Ok(out)
 }
@@ -363,10 +438,11 @@ fn one_post(chat_identifier: &str, ctx: &ForumContext, root: &str, now_ms: u64) 
     let conn = super::get_db_connection_guard_static()?;
     let (mut posts, mut comments) = posts_with_comments(&conn, chat_id, Some(root), true)?;
     let mut states = states_in(&conn, chat_id, Some(root))?;
+    let quiet = silenced(&conn)?;
     drop(conn);
     let Some(post) = posts.pop() else { return Ok(None) };
     let (s, c) = (states.remove(root).unwrap_or_default(), comments.remove(root).unwrap_or_default());
-    Ok(Some(judge(ctx, post, &s, &c, now_ms)))
+    Ok(Some(judge(ctx, post, &s, &c, &quiet, now_ms)))
 }
 
 /// One post as the feed lists it, if this device holds it.

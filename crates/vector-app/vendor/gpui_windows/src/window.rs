@@ -65,6 +65,8 @@ pub struct WindowsWindowState {
     pub last_visibility: Cell<Option<WindowVisibility>>,
     /// Off screen by `hide`, its swap chain shrunk to a pixel.
     pub hidden: Cell<bool>,
+    /// The activation last reported: active only while in front.
+    pub reported_active: Cell<bool>,
     /// Presses fall through to the windows below: [`gpui::Window::set_hit_through`].
     pub hit_through: Cell<bool>,
     pub direct_manipulation: DirectManipulationHandler,
@@ -99,7 +101,7 @@ pub struct WindowsWindowState {
 }
 
 pub(crate) struct WindowsWindowInner {
-    hwnd: HWND,
+    pub(crate) hwnd: HWND,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
     drop_target_helper: IDropTargetHelper,
     pub(crate) state: WindowsWindowState,
@@ -184,6 +186,7 @@ impl WindowsWindowState {
             hovered: Cell::new(hovered),
             last_visibility: Cell::new(None),
             hidden: Cell::new(false),
+            reported_active: Cell::new(false),
             hit_through: Cell::new(false),
             renderer: RefCell::new(renderer),
             force_render_pending: Cell::new(false),
@@ -617,6 +620,11 @@ impl rwh::HasDisplayHandle for WindowsWindow {
     }
 }
 
+/// GetActiveWindow is per thread: it can name a window while another app is in front.
+pub(crate) fn is_foreground(hwnd: HWND) -> bool {
+    hwnd == unsafe { GetForegroundWindow() }
+}
+
 /// Windows may refuse the foreground and only flash the taskbar, as after a toast click.
 /// Sharing the front window's input queue for the ask gets it through.
 unsafe fn take_foreground(hwnd: HWND) {
@@ -636,8 +644,17 @@ unsafe fn take_foreground(hwnd: HWND) {
         if GetForegroundWindow() != hwnd {
             SwitchToThisWindow(hwnd, true);
         }
-        if GetForegroundWindow() != hwnd {
-            log::error!("Windows refused to bring the window to the front");
+        if is_foreground(hwnd) {
+            SetActiveWindow(hwnd).ok();
+            SetFocus(Some(hwnd)).ok();
+            return;
+        }
+        log::error!("Windows refused to bring the window to the front");
+        // A pass through the topmost band reorders windows without the right to take focus.
+        if GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST.0 == 0 {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, flags).log_err();
+            SetWindowPos(hwnd, Some(HWND_NOTOPMOST), 0, 0, 0, 0, flags).log_err();
         }
     }
 }
@@ -657,7 +674,6 @@ impl Drop for WindowsWindow {
                 this.dialog_owner.when_idle().await;
                 let handle = this.hwnd;
                 unsafe {
-                    RevokeDragDrop(handle).log_err();
                     DestroyWindow(handle).log_err();
                 }
             })
@@ -859,9 +875,6 @@ impl PlatformWindow for WindowsWindow {
                     if IsIconic(hwnd).as_bool() {
                         ShowWindowAsync(hwnd, SW_RESTORE).ok().log_err();
                     }
-
-                    SetActiveWindow(hwnd).ok();
-                    SetFocus(Some(hwnd)).ok();
                 }
 
                 // premium ragebait by windows, this is needed because the window
@@ -920,7 +933,7 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn is_active(&self) -> bool {
-        self.0.hwnd == unsafe { GetActiveWindow() }
+        is_foreground(self.0.hwnd)
     }
 
     fn visibility(&self) -> WindowVisibility {
@@ -1045,8 +1058,6 @@ impl PlatformWindow for WindowsWindow {
                 // A tray click lets this process take the foreground.
                 unsafe {
                     take_foreground(hwnd);
-                    SetActiveWindow(hwnd).ok();
-                    SetFocus(Some(hwnd)).ok();
                 }
             })
             .detach();

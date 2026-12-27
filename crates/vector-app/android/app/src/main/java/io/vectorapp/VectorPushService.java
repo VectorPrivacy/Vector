@@ -30,7 +30,7 @@ public class VectorPushService extends PushService {
     @Override
     public void onNewEndpoint(PushEndpoint endpoint, String instance) {
         // Without Web Push keys a sender can't seal for this phone.
-        VectorPush.settled();
+        VectorPush.registered(getApplicationContext());
         if (endpoint.getPubKeySet() == null) {
             Log.w("VectorPush", "endpoint without Web Push keys");
             return;
@@ -49,7 +49,7 @@ public class VectorPushService extends PushService {
     @Override
     public void onRegistrationFailed(FailedReason reason, String instance) {
         Log.w("VectorPush", "registration failed: " + reason);
-        VectorPush.settled();
+        VectorPush.failed(getApplicationContext());
     }
 
     @Override

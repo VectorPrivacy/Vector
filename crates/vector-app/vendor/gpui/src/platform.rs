@@ -1486,6 +1486,61 @@ impl MediaFrame<'_> {
             out.chunks_exact_mut(4).for_each(premultiply_px);
         }
     }
+
+    /// Hands `put` each row premultiplied as R, G, B, A (B, G, R, A when `bgra`), built apart from
+    /// where it goes: graphics memory can be uncached, where a pixel read back costs many written.
+    pub fn premultiplied_rows(&self, bgra: bool, width: usize, height: usize, mut put: impl FnMut(usize, &[u8])) {
+        if width == 0 {
+            return;
+        }
+        let ordered = |px: u32| {
+            let mut b = px.to_ne_bytes();
+            premultiply_px(&mut b);
+            if !bgra {
+                b.swap(0, 2);
+            }
+            b
+        };
+        let mut lut = [[0u8; 4]; 256];
+        if let Self::Indexed { palette, .. } = self {
+            for (to, &c) in lut.iter_mut().zip(palette.iter()) {
+                *to = ordered(c);
+            }
+        }
+        let mut row = vec![0u8; width * 4];
+        for y in 0..height {
+            let out = row.as_chunks_mut::<4>().0;
+            match *self {
+                Self::Indexed { indices, .. } => {
+                    let Some(src) = indices.get(y * width..(y + 1) * width) else { return };
+                    for (px, &i) in out.iter_mut().zip(src) {
+                        *px = lut[i as usize];
+                    }
+                }
+                Self::Bgr(pixels) => {
+                    let Some(src) = pixels.get(y * width * 3..(y + 1) * width * 3) else { return };
+                    let src = src.as_chunks::<3>().0;
+                    if bgra {
+                        out.iter_mut().zip(src).for_each(|(px, p)| *px = [p[0], p[1], p[2], 255]);
+                    } else {
+                        out.iter_mut().zip(src).for_each(|(px, p)| *px = [p[2], p[1], p[0], 255]);
+                    }
+                }
+                Self::Bgra(pixels) => {
+                    let Some(src) = pixels.get(y * width * 4..(y + 1) * width * 4) else { return };
+                    let src = src.as_chunks::<4>().0;
+                    if src.iter().fold(255, |all, p| all & p[3]) != 255 {
+                        out.iter_mut().zip(src).for_each(|(px, p)| *px = ordered(u32::from_ne_bytes(*p)));
+                    } else if bgra {
+                        out.copy_from_slice(src);
+                    } else {
+                        out.iter_mut().zip(src).for_each(|(px, p)| *px = [p[2], p[1], p[0], 255]);
+                    }
+                }
+            }
+            put(y, &row);
+        }
+    }
 }
 
 /// A straight-alpha BGRA pixel premultiplied in place.
@@ -1785,6 +1840,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
 
     /// Requests that the soft keyboard be hidden.
     fn hide_soft_keyboard(&self) {}
+
+    /// Typing now goes to another field than before, whose configuration and state follow.
+    fn text_input_moved(&self) {}
 
     /// Inform the operating system that the text input state has changed
     fn text_input_state_changed(&self, _change: TextInputStateChange) {}
@@ -3146,6 +3204,10 @@ pub struct TextInputConfiguration {
     pub suggestions: bool,
     /// The action advertised on a software keyboard's confirm ("enter") key.
     pub input_action: TextInputAction,
+    /// Whether the field takes a secret number, so a keyboard shows digits only and learns none.
+    pub number_pad: bool,
+    /// Whether the field takes a password or key, so a keyboard neither shows nor learns it.
+    pub secret: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.

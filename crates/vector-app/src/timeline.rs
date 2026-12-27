@@ -573,11 +573,13 @@ pub fn message_row(ctx: &Ctx, index: usize, first: bool, run: u32, shown: u32, g
                     .text_color(white_a(0.95))
                     .child(SharedString::from(t.to_string()))
             }))
-            .child(content(ctx, m, cmd))
+            .children((!captionless(m)).then(|| content(ctx, m, cmd)))
             .children(crate::botui::view(ctx, m))
             .children(m.poll.as_deref().map(|p| poll_card(ctx, m, p)))
             .children(m.xdc_invite.as_deref().map(|i| game_invite_card(ctx, m, i)))
             .children(m.xdc_invite.is_none().then(|| crate::attachments::attachments(ctx, m)).flatten())
+            // Marks on a file with no text go under it, not on an empty line above.
+            .children(captionless(m).then(|| content(ctx, m, None)))
             .children(crate::payaddr::detect(&m.content).map(|coin| {
                 let (act, id) = (ctx.on_act.clone(), m.id.clone());
                 crate::payaddr::card(&m.id, &coin, move |uri, w, cx| act(&id, Act::Text(Target::Link(uri.into())), w, cx))
@@ -1197,6 +1199,10 @@ fn command_line(ctx: &Ctx, m: &Message, name: String, bot: Option<String>) -> An
             )
         })
         .into_any_element()
+}
+
+fn captionless(m: &Message) -> bool {
+    !m.attachments.is_empty() && m.content.trim().is_empty()
 }
 
 /// `.dmsg-content`: the text, then its trailing marks.
@@ -2526,7 +2532,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
             acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
-        if !ctx.overlay && !dissolved && m.mine && !m.content.is_empty() && m.attachments.is_empty() && m.poll.is_none() && crate::data::command(m, ctx.commands).is_none() {
+        if !ctx.overlay && !dissolved && m.mine && crate::data::editable(m, ctx.commands) {
             acts.push(("icons/edit.svg", crate::t::msg_edit(), Act::Edit, false, false));
         }
         if let Some(att) = crate::attachments::sole_ready(ctx, m).filter(|_| !ctx.overlay) {

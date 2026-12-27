@@ -412,6 +412,8 @@ nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v
 nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
 saturating-time = { path = "../vendor/saturating-time" }
+# pulseaudio 0.3.2, able to say a stream ran dry and to resize its buffer (vendor/pulseaudio/VECTOR.md).
+pulseaudio = { path = "vendor/pulseaudio" }
 # cosmic-text 0.19.0, reading each face's weight axis once rather than per new font match.
 cosmic-text = { path = "vendor/cosmic-text" }
 # jxl 0.8.0, able to hand a picture over in tiles as they are rendered (`TileSink`).

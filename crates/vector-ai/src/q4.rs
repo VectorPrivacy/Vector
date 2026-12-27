@@ -162,37 +162,74 @@ fn pack_rows(q4: &[u8], blocks: usize, data: &mut [u8]) {
     }
 }
 
+/// Tiles held elsewhere, such as in a mapped file the system can page out.
+pub type Store = std::sync::Arc<dyn AsRef<[u8]> + Send + Sync>;
+
+enum Tiles {
+    Own(Vec<u8>),
+    Held(Store, std::ops::Range<usize>),
+}
+
+impl std::ops::Deref for Tiles {
+    type Target = [u8];
+
+    fn deref(&self) -> &[u8] {
+        match self {
+            Tiles::Own(v) => v,
+            Tiles::Held(store, at) => &(**store).as_ref()[at.clone()],
+        }
+    }
+}
+
 pub struct Matrix {
     kernel: Option<Kernel>,
     rows: usize,
     blocks: usize,
-    data: Vec<u8>,
+    data: Tiles,
 }
 
 impl Matrix {
-    /// `q4` holds `rows` rows of `cols` values as ggml lays out Q4_0. `None` where the sizes
-    /// don't agree.
-    pub fn pack(q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
+    /// The bytes a `cols` by `rows` matrix takes once tiled. `None` for shapes Q4_0 has no
+    /// layout for.
+    pub fn packed_len(cols: usize, rows: usize) -> Option<usize> {
         let blocks = cols / BLOCK;
-        if blocks == 0 || !cols.is_multiple_of(BLOCK) || rows == 0 || q4.len() != rows.checked_mul(blocks)?.checked_mul(Q4_BLOCK)? {
+        (blocks != 0 && cols.is_multiple_of(BLOCK) && rows != 0).then(|| rows.div_ceil(TILE).checked_mul(blocks)?.checked_mul(PACKED))?
+    }
+
+    /// Tiles `q4`, `rows` rows of `cols` values as ggml lays out Q4_0, into `out`, which holds
+    /// [`Matrix::packed_len`] zeroed bytes. `None` where the sizes don't agree.
+    pub fn pack_into(q4: &[u8], cols: usize, rows: usize, out: &mut [u8]) -> Option<()> {
+        let blocks = cols / BLOCK;
+        if Matrix::packed_len(cols, rows) != Some(out.len()) || q4.len() != rows.checked_mul(blocks)?.checked_mul(Q4_BLOCK)? {
             return None;
         }
-        let tiles = rows.div_ceil(TILE);
-        let mut data = vec![0u8; tiles * blocks * PACKED];
         // Tiles are independent: a large matrix is shared out, which halves a model's load.
-        let cores = if data.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
-        let per = tiles.div_ceil(cores).max(1);
-        let bands = data.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
+        let cores = if out.len() < 1 << 20 { 1 } else { crate::cpu::cores() };
+        let per = rows.div_ceil(TILE).div_ceil(cores).max(1);
+        let bands = out.chunks_mut(per * blocks * PACKED).zip(q4.chunks(per * TILE * blocks * Q4_BLOCK));
         if cores == 1 {
-            bands.for_each(|(data, q4)| pack_rows(q4, blocks, data));
+            bands.for_each(|(out, q4)| pack_rows(q4, blocks, out));
         } else {
             std::thread::scope(|s| {
-                for (data, q4) in bands {
-                    s.spawn(move || pack_rows(q4, blocks, data));
+                for (out, q4) in bands {
+                    s.spawn(move || pack_rows(q4, blocks, out));
                 }
             });
         }
-        Some(Matrix { kernel: Kernel::best(), rows, blocks, data })
+        Some(())
+    }
+
+    /// [`Matrix::pack_into`] memory of the matrix's own.
+    pub fn pack(q4: &[u8], cols: usize, rows: usize) -> Option<Matrix> {
+        let mut data = vec![0u8; Matrix::packed_len(cols, rows)?];
+        Matrix::pack_into(q4, cols, rows, &mut data)?;
+        Some(Matrix { kernel: Kernel::best(), rows, blocks: cols / BLOCK, data: Tiles::Own(data) })
+    }
+
+    /// A matrix already tiled, at `at` in `store`. `None` where the range is not its size.
+    pub fn held(store: Store, at: std::ops::Range<usize>, cols: usize, rows: usize) -> Option<Matrix> {
+        let fits = at.end <= (*store).as_ref().len() && at.end.checked_sub(at.start) == Matrix::packed_len(cols, rows);
+        fits.then(|| Matrix { kernel: Kernel::best(), rows, blocks: cols / BLOCK, data: Tiles::Held(store, at) })
     }
 
     /// Runs on `kernel` rather than the best one here, for tests and benches. `None` where this
@@ -487,7 +524,7 @@ mod tests {
         let m = Matrix::pack(&q4, cols, rows).unwrap();
         let mut one = vec![0u8; m.data.len()];
         pack_rows(&q4, cols / BLOCK, &mut one);
-        assert!(m.data == one);
+        assert!(m.data[..] == one[..]);
     }
 
     #[test]

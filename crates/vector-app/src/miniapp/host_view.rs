@@ -70,6 +70,8 @@ struct Page {
     _context: Option<WebContext>,
     farewell: String,
     leaving: Cell<bool>,
+    /// Asked to close before its web view was built.
+    closing: Cell<bool>,
     laid: Cell<(f32, f32)>,
     /// Drawn over the page, which shows through the window's drawing below it.
     #[cfg(target_os = "macos")]
@@ -93,7 +95,20 @@ impl Page {
         true
     }
 
+    /// Whether a close has to wait for the web view. A window destroyed while WebView2 builds into
+    /// it never gets an answer, and every GPUI task queues behind that wait for good.
+    fn held(&self) -> bool {
+        let building = self.view.is_none();
+        if building {
+            self.closing.set(true);
+        }
+        building
+    }
+
     fn leave(&self, window: &mut Window, cx: &mut App) {
+        if self.held() {
+            return;
+        }
         if self.farewell() {
             remove_soon(window, cx);
         } else {
@@ -269,12 +284,47 @@ fn webview(spec: &Spec, parent: &Parent, bounds: wry::Rect) -> Result<(wry::WebV
         .with_focused(true)
         .with_bounds(bounds)
         .with_url(&first);
+    // WKWebView has no say over its menu but the page's own.
+    #[cfg(target_os = "macos")]
+    {
+        builder = builder.with_initialization_script_for_main_only(include_str!("text_menu.js"), false);
+    }
     let hash = spec.hash.clone();
     builder = builder.with_permission_handler(move |kind| permission(&hash, kind));
     let view = builder.build_as_child(parent).map_err(|e| e.to_string())?;
     #[cfg(target_os = "macos")]
     super::pointer_lock::grant(&view);
+    #[cfg(windows)]
+    text_menu_only(&view);
     Ok((view, context))
+}
+
+/// The browser's menu only for text: over a game it offers Back and Refresh. The page has its
+/// right-click before any menu is asked for.
+#[cfg(windows)]
+fn text_menu_only(view: &wry::WebView) {
+    use webview2_com::ContextMenuRequestedEventHandler;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2_11;
+    use windows62::core::{BOOL, Interface};
+    use wry::WebViewExtWindows;
+    let Ok(web) = view.webview().cast::<ICoreWebView2_11>() else { return };
+    let handler = ContextMenuRequestedEventHandler::create(Box::new(|_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let (mut editable, mut selected) = (BOOL::default(), BOOL::default());
+        // SAFETY: the event's own objects, read inside its handler.
+        unsafe {
+            let target = args.ContextMenuTarget()?;
+            target.IsEditable(&mut editable)?;
+            target.HasSelection(&mut selected)?;
+            if !editable.as_bool() && !selected.as_bool() {
+                args.SetHandled(true)?;
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0;
+    // SAFETY: a live view, on the thread that made it; the handler goes with the view.
+    let _ = unsafe { web.add_ContextMenuRequested(&handler, &mut token) };
 }
 
 /// The page's own capture prompts, answered from what the user granted the app: its script can
@@ -323,6 +373,7 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
                     farewell,
                     leaving: Cell::new(false),
                     laid,
+                    closing: Cell::new(false),
                     #[cfg(target_os = "macos")]
                     overlay: None,
                     #[cfg(target_os = "macos")]
@@ -332,8 +383,14 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     let _ = handle.update(cx, |_, window, cx| {
+        // Read through the entity: the window is taken while it answers.
+        let me = cx.entity().downgrade();
         window.on_window_should_close(cx, move |window, cx| {
-            let Ok(page) = handle.read(cx) else { return true };
+            let Some(page) = me.upgrade() else { return true };
+            let page = page.read(cx);
+            if page.held() {
+                return false;
+            }
             if !page.farewell() {
                 return true;
             }
@@ -347,6 +404,10 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
     let make = move |p: Result<(Parent, wry::Rect), String>| p.and_then(|(p, at)| webview(&spec, &p, at));
     outside_app(handle, cx, parent, make, move |page, made, window, _cx| match made {
         Ok((view, context)) => {
+            if page.closing.get() {
+                drop(view);
+                return window.remove_window();
+            }
             #[cfg(target_os = "macos")]
             {
                 super::overlay::attach(&failed, &view, window);
@@ -370,9 +431,6 @@ fn build(spec: Spec, cx: &mut App) -> Result<(), String> {
             }
             #[cfg(not(target_os = "macos"))]
             let _ = view.set_bounds(fill(window));
-            if page.leaving.get() {
-                let _ = view.set_visible(false);
-            }
             page.view = Some(view);
             page._context = context;
             #[cfg(windows)]
@@ -436,6 +494,7 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
                     farewell: String::new(),
                     leaving: Cell::new(true),
                     laid,
+                    closing: Cell::new(false),
                     #[cfg(target_os = "macos")]
                     overlay: None,
                     #[cfg(target_os = "macos")]
@@ -444,9 +503,13 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
             })
         })
         .map_err(|e| e.to_string())?;
-    if !spec.hidden {
-        let _ = handle.update(cx, |_, window, _| window.activate_window());
-    }
+    let _ = handle.update(cx, |_, window, cx| {
+        let me = cx.entity().downgrade();
+        window.on_window_should_close(cx, move |_, cx| me.upgrade().is_none_or(|page| !page.read(cx).held()));
+        if !spec.hidden {
+            window.activate_window();
+        }
+    });
     OPEN.with(|o| o.borrow_mut().insert(label.into(), handle));
     let make = move |p: Result<(Parent, wry::Rect), String>| {
         let (parent, bounds) = p?;
@@ -468,6 +531,10 @@ fn build_player(spec: PlayerSpec, cx: &mut App) -> Result<(), String> {
     };
     outside_app(handle, cx, parent, make, move |page, made, window, _| match made {
         Ok(view) => {
+            if page.closing.get() {
+                drop(view);
+                return window.remove_window();
+            }
             let _ = view.set_bounds(fill(window));
             page.view = Some(view);
         }
@@ -738,7 +805,11 @@ pub fn destroy(label: &str) {
         });
         return;
     }
-    with(label.to_string(), |_, window, _| window.remove_window());
+    with(label.to_string(), |page, window, _| {
+        if !page.held() {
+            window.remove_window();
+        }
+    });
 }
 
 #[cfg(target_os = "macos")]

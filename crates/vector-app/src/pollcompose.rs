@@ -74,6 +74,7 @@ fn label(text: &str) -> impl IntoElement {
 
 fn field(input: &Entity<TextInput>) -> gpui::Div {
     div()
+        .flex_shrink_0()
         .h(px(41.))
         .rounded(px(10.))
         .border_1()
@@ -228,6 +229,7 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                     .mt(px(8.))
                     .ml(px(22.))
                     .mr(px(36.))
+                    .flex_shrink_0()
                     .h(px(36.))
                     .rounded(px(10.))
                     .border_1()
@@ -256,6 +258,8 @@ pub fn view(m: &PollCompose, on: &OnAct, cx: &App) -> impl IntoElement + use<> {
                 .gap(px(16.))
                 .child(
                     div()
+                        .flex_1()
+                        .min_w_0()
                         .flex()
                         .flex_col()
                         .child(div().text_size(px(14.5)).line_height(px(22.)).text_color(white_a(0.8)).child(t::poll_multiple()))
