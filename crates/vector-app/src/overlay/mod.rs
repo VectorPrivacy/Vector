@@ -619,6 +619,10 @@ pub struct Overlay {
     pub(crate) jumped: Option<(String, Instant)>,
     /// The row under the pointer, for its toolbar; the one whose quick reactions are up.
     pub(crate) hovered: Option<String>,
+    /// The hover bar was put up by a hold.
+    held: bool,
+    /// The open quick reactions came from a held bar.
+    react_touch: bool,
     pub(crate) react_for: Option<String>,
     /// When the reaction bar began opening out of its toolbar.
     pub(crate) react_at: Option<Instant>,
@@ -747,6 +751,8 @@ impl Overlay {
             jump: None,
             jumped: None,
             hovered: None,
+            held: false,
+            react_touch: false,
             react_for: None,
             react_at: None,
             tab_from: None,
@@ -832,6 +838,7 @@ impl Overlay {
         self.library_fresh = false;
         if !open {
             self.hovered = None;
+            self.held = false;
             self.editing = false;
             self.selected = None;
             self.drag = None;

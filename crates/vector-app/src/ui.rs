@@ -13576,6 +13576,7 @@ impl VectorApp {
                     on_act: on_act.clone(),
                     hovered: hovered.as_deref(),
                     hover_head,
+                    touch: false,
                     replying: replying.as_deref(),
                     picker: picker.as_deref(),
                     fail_reasons: &fail_reasons,
