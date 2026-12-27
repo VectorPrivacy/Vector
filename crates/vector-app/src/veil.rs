@@ -14,8 +14,8 @@ use gpui::{App, Bounds, Corners, LiveImage, Pixels, RenderImage, ShapedLine, Win
 const PAD: usize = 12;
 /// What a hidden word is written in, picked by position and never by the word.
 pub const STAND_INS: &str = "nobascerudhimpolkewatgevs";
-/// Phones redraw less often: the light is slow and soft enough not to show it.
-const PACE: Option<std::time::Duration> = if cfg!(target_os = "android") { Some(std::time::Duration::from_millis(25)) } else { None };
+/// Redrawn less often than the display is: the light is slow and soft enough not to show it.
+const PACE: std::time::Duration = std::time::Duration::from_millis(25);
 /// How long the cover takes to clear from where it was pressed.
 pub const REVEAL: f32 = 0.5;
 
@@ -380,15 +380,11 @@ fn step(window: &mut Window, cx: &mut App) {
     }
     ARMED.with_borrow_mut(|a| a.push(id));
     // Scrolled away: look again now and then rather than at the display's rate.
-    let wait = if shown { PACE } else { Some(std::time::Duration::from_millis(100)) };
-    if let Some(wait) = wait {
-        window
-            .spawn(cx, async move |cx| {
-                cx.background_executor().timer(wait).await;
-                cx.update(|window, _| window.on_next_frame(step)).ok();
-            })
-            .detach();
-    } else {
-        window.on_next_frame(step);
-    }
+    let wait = if shown { PACE } else { std::time::Duration::from_millis(100) };
+    window
+        .spawn(cx, async move |cx| {
+            cx.background_executor().timer(wait).await;
+            cx.update(|window, _| window.on_next_frame(step)).ok();
+        })
+        .detach();
 }
