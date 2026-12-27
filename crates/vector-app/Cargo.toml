@@ -408,9 +408,9 @@ strip = false
 [patch.crates-io]
 # whisper.cpp 1.9.5 with scripts/whisper/patches, as the desktop client builds it.
 whisper-rs-sys = { git = "https://github.com/VectorPrivacy/whisper-rs.git", rev = "09ad0823b90aba8c43c70369e33caff8816ca64e" }
-nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
-nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
-nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
+nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
+nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
 saturating-time = { path = "../vendor/saturating-time" }
 # pulseaudio 0.3.2, able to say a stream ran dry and to resize its buffer (vendor/pulseaudio/VECTOR.md).
 pulseaudio = { path = "vendor/pulseaudio" }

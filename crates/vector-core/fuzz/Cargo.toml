@@ -27,7 +27,7 @@ doc = false
 [workspace]
 
 [patch.crates-io]
-nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
-nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
-nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
+nostr-sdk = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
+nostr-database = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
 saturating-time = { path = "../../vendor/saturating-time" }

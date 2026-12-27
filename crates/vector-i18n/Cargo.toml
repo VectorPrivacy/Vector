@@ -29,4 +29,4 @@ fluent-syntax = "0.12"
 
 # SecretKey's Drop zeroizes with volatile writes in Vector's fork, as in the app.
 [patch.crates-io]
-nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "vector-v0.45.6" }
+nostr = { git = "https://github.com/VectorPrivacy/nostr.git", branch = "claude/project-thread-7wne6d" }
