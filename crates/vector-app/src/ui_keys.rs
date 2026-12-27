@@ -86,7 +86,7 @@ impl VectorApp {
         let chat = self.open.is_some() && self.settings.is_none();
         match action {
             Action::BackChat => self.prev_open.as_ref().is_some_and(|id| store.chat(id).is_some()),
-            Action::MarkRead => self.open.as_ref().and_then(|id| store.chat(id)).is_some_and(|c| store.unread_count(c) > 0),
+            Action::MarkRead => self.open.as_ref().and_then(|id| store.chat(id)).is_some_and(|c| store.channel_unread(c)),
             Action::MarkCommunityRead => {
                 if self.community.is_some() {
                     self.live
@@ -245,7 +245,7 @@ impl VectorApp {
                     Some(id.as_str()) != self.open.as_deref()
                         && store.chat(id).is_some_and(|c| match pick {
                             Pick::Any => true,
-                            Pick::Unread => store.unread_count(c) > 0,
+                            Pick::Unread => store.channel_unread(c),
                             Pick::Mention => store.unread_count(c) > 0 && crate::pings::count(&store, c) > 0,
                         })
                 })
