@@ -52,3 +52,5 @@ mention-text = Tekstni
 composer-color-needs-two = traži dvije boje, kao /gradient pink #60a5fa text
 composer-color-needs-one = traži boju, kao /{ $word } pink text
 composer-color-needs-text = traži tekst za efekt „{ $word }”
+
+composer-fmt-style = Stil

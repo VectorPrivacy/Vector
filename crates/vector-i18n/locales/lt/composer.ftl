@@ -52,6 +52,7 @@ composer-hold-record = Laikyk, kad įrašytum
 
 composer-dictate = Paversti tekstu
 
+composer-fmt-style = Stilius
 composer-fmt-bold = Pusjuodis
 
 composer-fmt-italic = Pasviras

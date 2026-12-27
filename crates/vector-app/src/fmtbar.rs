@@ -16,6 +16,11 @@ use crate::marks::{self, Paint};
 use crate::theme::*;
 
 const CARD_W: f32 = 300.;
+/// The card's widest by finger; a phone gives it less.
+const TOUCH_W: f32 = 372.;
+/// Opening out of the selection bar, and folding back into it.
+const UNFOLD_SECS: f32 = 0.34;
+const FOLD_SECS: f32 = 0.22;
 const ROW_H: f32 = 44.;
 /// Clear of the composer's focus glow, which is drawn outside the text field.
 const GAP: f32 = 22.;
@@ -92,6 +97,11 @@ fn progress(at: Instant, secs: f32) -> f32 {
     1. - left * left * left
 }
 
+/// A control's size, `finger` on a phone.
+fn sized(pointer: f32, finger: f32) -> f32 {
+    if crate::touchsel::touch() { finger } else { pointer }
+}
+
 /// A page's depth, for which way it slides.
 fn depth(page: Page) -> u8 {
     match page {
@@ -153,6 +163,19 @@ pub struct Bar {
     /// Where the card was put when it opened and the selection it was put for: it stays there
     /// while the bar's own writes reflow the text under it.
     placed: Option<(Place, Range<usize>)>,
+    /// By finger: standing in for the selection bar, and since when it has been opening or folding.
+    unfolded: bool,
+    folding: bool,
+    turned: Option<Instant>,
+    /// A page just opened out of the bar is there at once, not grown from nothing.
+    whole: bool,
+    /// Where the card stands, for telling its presses from presses outside.
+    pub(super) stands: Option<Bounds<Pixels>>,
+    /// The field's top the card was laid out over.
+    over: Pixels,
+    /// The wheel's size and the most a page may take before it scrolls.
+    disc: f32,
+    cap: f32,
     wheel: Rc<Cell<Bounds<Pixels>>>,
     value: Rc<Cell<Bounds<Pixels>>>,
     channels: [Rc<Cell<Bounds<Pixels>>>; 3],
@@ -203,6 +226,14 @@ impl Default for Bar {
             live: false,
             wrote: None,
             placed: None,
+            unfolded: false,
+            folding: false,
+            turned: None,
+            whole: false,
+            stands: None,
+            over: px(0.),
+            disc: WHEEL,
+            cap: f32::MAX,
             wheel: cell(),
             value: cell(),
             channels: [cell(), cell(), cell()],
@@ -218,6 +249,10 @@ impl Bar {
         self.hex = None;
         self.live = false;
         self.placed = None;
+        self.unfolded = false;
+        self.folding = false;
+        self.turned = None;
+        self.stands = None;
         self.motion = Motion::default();
     }
 }
@@ -323,14 +358,182 @@ impl TextInput {
 
     fn fmt_shown(&self, window: &Window) -> bool {
         let Some(_) = &self.fmt else { return false };
-        !cfg!(target_os = "android")
-            && !self.look.masked
-            && !self.selected_range.is_empty()
-            && !self.is_selecting
-            && self.marked_range.is_none()
+        // A phone's keyboard may go on composing a word under the selection.
+        (crate::touchsel::touch() || !self.is_selecting && self.marked_range.is_none()) && self.fmt_offered()
             && (self.focus_handle.is_focused(window)
                 || self.fmt.as_ref().and_then(|f| f.hex.as_ref()).is_some_and(|h| h.focus.is_focused(window)))
-            && self.content.get(self.selected_range.clone()).is_some_and(|s| s.chars().any(|c| !c.is_whitespace()))
+    }
+
+    /// Whether the selection holds anything to style, in a field that styles.
+    pub(super) fn fmt_offered(&self) -> bool {
+        self.fmt.is_some()
+            && !self.look.masked
+            && self.content.get(self.picked_words()).is_some_and(|s| s.chars().any(|c| !c.is_whitespace()))
+    }
+
+    pub(super) fn fmt_unfolded(&self) -> bool {
+        self.fmt.as_ref().is_some_and(|f| f.unfolded)
+    }
+
+    /// Whether the field has moved from under the card, as when the keyboard goes.
+    pub(super) fn fmt_strayed(&self) -> bool {
+        self.fmt.as_ref().is_some_and(|f| f.unfolded && f.over != self.fmt_field().top())
+    }
+
+    pub(super) fn fmt_covers(&self, at: Point<Pixels>) -> bool {
+        // Mid-morph the card is under the finger that set it off.
+        self.fmt.as_ref().is_some_and(|f| f.unfolded && f.stands.is_none_or(|b| b.contains(&at)))
+    }
+
+    /// Opens the editor out of the selection bar.
+    pub(super) fn fmt_unfold(&mut self, cx: &mut Context<Self>) {
+        let colors = self.colors_unlocked;
+        if let Some(f) = self.fmt.as_mut() {
+            f.reset();
+            f.unfolded = true;
+            f.whole = true;
+            f.page = if colors { Page::Colors } else { Page::Bar };
+        }
+        cx.notify();
+    }
+
+    /// Folds the editor back into the selection bar. False when it isn't out.
+    pub(crate) fn fmt_fold(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(f) = self.fmt.as_mut().filter(|f| f.unfolded && !f.folding && !f.whole) else { return false };
+        let typing = f.hex.is_some();
+        f.folding = true;
+        f.stands = None;
+        f.drag = None;
+        f.turned = Some(Instant::now());
+        if typing {
+            self.fmt_hex_close(window, cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// The editor by finger: the selection bar's box grown into the card, or on its way back.
+    fn fmt_touch(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.fmt_unfolded() {
+            return None;
+        }
+        let shown = self.fmt_shown(window);
+        let field = self.fmt_field();
+        let sel = self.picked_words();
+        let content = self.content.clone();
+        let (view, insets) = (window.viewport_size(), window.insets().effective());
+        let room = f32::from(view.width - insets.left - insets.right) - 16.;
+        let width = room.min(TOUCH_W);
+        let foot = field.top() - px(GAP);
+        if let Some(f) = self.fmt.as_mut() {
+            f.over = field.top();
+        }
+        let cap = (f32::from(foot - insets.top) - 8. - ROW_H - 3.).max(120.);
+        let f = self.fmt.as_mut()?;
+        if f.hex.as_ref().is_some_and(|h| !h.focus.is_focused(window)) {
+            f.hex = None;
+        }
+        // What each page needs around its wheel.
+        f.disc = match f.page {
+            Page::Gradient => cap - 236.,
+            _ => cap - 154.,
+        }
+        .clamp(88., 156.);
+        // Few distinct sizes, as each is drawn once and kept.
+        f.disc = (f.disc / 4.).floor() * 4.;
+        f.cap = cap;
+        let gone = if shown {
+            let shot = Snapshot { at: Point::default(), above: true, content, sel };
+            f.motion.last = Some(shot);
+            f.motion.left = None;
+            0.
+        } else {
+            f.stands = None;
+            let t = progress(*f.motion.left.get_or_insert_with(Instant::now), LEAVE_SECS);
+            if t >= 1. || f.motion.last.is_none() {
+                f.reset();
+                return None;
+            }
+            window.request_animation_frame();
+            t
+        };
+        let shot = self.fmt.as_ref()?.motion.last.clone()?;
+        let (row, panel) = self.fmt_parts(&shot, window, cx);
+        let f = self.fmt.as_mut()?;
+        let tall = f32::from(f.motion.tall.get()).min(cap);
+        let open_page = f.page != Page::Bar;
+        let ready = !open_page || tall > 0.;
+        if f.whole && ready {
+            f.whole = false;
+            f.turned = Some(Instant::now());
+        }
+        let folding = f.folding;
+        let since = f.turned.map_or(0., |at| if crate::motion::reduced() { 1. } else { at.elapsed().as_secs_f32() / if folding { FOLD_SECS } else { UNFOLD_SECS } }).min(1.);
+        let t = match (f.whole, folding) {
+            (true, _) => 0.,
+            (_, true) => 1. - since,
+            _ => since,
+        };
+        if folding && since >= 1. {
+            f.reset();
+            return None;
+        }
+        if f.whole || since < 1. {
+            window.request_animation_frame();
+        }
+        let panel_h = f.motion.height.value(MOVE_SECS);
+        let height = ROW_H + 2. + if panel.is_some() { panel_h + 1. } else { 0. };
+        let left = f32::from(insets.left) + 8. + (room - width) / 2.;
+        let card = Bounds::new(point(px(left), foot - px(height)), gpui::size(px(width), px(height)));
+        if !folding && !f.whole && gone == 0. {
+            f.stands = Some(card);
+        }
+        let spot = crate::touchsel::spot("field-sel");
+        let bar = spot.map_or(card, |s| s.at);
+        // The box springs a little past the card and settles.
+        let k = if folding { crate::kit::bezier(0.4, 0., 0.2, 1.)(t) } else { crate::kit::bezier(0.3, 1.3, 0.55, 1.)(t) };
+        let mix = |a: Pixels, b: Pixels| a + (b - a) * k;
+        let (w, h) = (mix(bar.size.width, width.into()), mix(bar.size.height, height.into()));
+        let mid = mix(bar.center().x, card.center().x);
+        let edge = px(4.);
+        let x = (mid - w / 2.).max(edge).min((view.width - w - edge).max(edge));
+        let at = point(x, mix(bar.bottom(), card.bottom()));
+        let seen = ((t - 0.15) / 0.5).clamp(0., 1.);
+        let ghost = (1. - t / 0.35).clamp(0., 1.);
+        let bg = |a: u32, b: u32| {
+            let part = |s: u32| ((a >> s & 0xff) as f32 + ((b >> s & 0xff) as f32 - (a >> s & 0xff) as f32) * t.min(1.)) as u8;
+            ca(part(16), part(8), part(0), 1.)
+        };
+        let rule = panel.is_some().then(|| div().h(px(1.)).w_full().bg(white_a(0.06)));
+        let body = div().w(px(width - 2.)).flex().flex_col().children(panel).children(rule).child(row);
+        let body = if seen < 1. { gpui::zoom(body).scale(0.94 + 0.06 * seen).origin(0.5, 1.).opacity(seen).into_any_element() } else { body.into_any_element() };
+        let ghost = spot.filter(|_| ghost > 0.).map(|s| {
+            let face = crate::touchsel::face(&self.touch_actions(cx), s.pad);
+            div()
+                .absolute()
+                .bottom_0()
+                .left((w - s.at.size.width) / 2.)
+                .w(s.at.size.width - px(2.))
+                .child(gpui::zoom(face).opacity(ghost))
+        });
+        // Mid-move, nothing in it is where a finger aimed.
+        let busy = (t < 1. || gone > 0.).then(|| div().absolute().inset_0().occlude());
+        let card = self
+            .fmt_box()
+            .w(w)
+            .h(h)
+            .relative()
+            .bg(bg(crate::touchsel::BG, CARD_BG))
+            .child(div().absolute().bottom_0().left((w - px(width)) / 2.).child(body))
+            .children(ghost)
+            .children(busy);
+        let card = if gone > 0. {
+            gpui::zoom(card).scale(1. - 0.04 * gone).shift(0., 6. * gone).opacity(1. - gone).into_any_element()
+        } else {
+            card.into_any_element()
+        };
+        let float = gpui::deferred(gpui::anchored().position(at).anchor(Anchor::BottomLeft).child(card)).with_priority(6);
+        Some(float.into_any_element())
     }
 
     /// The selection's first and last rows in window space: (centre x, top, bottom).
@@ -353,6 +556,9 @@ impl TextInput {
     }
 
     pub(super) fn fmt_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if crate::touchsel::touch() {
+            return self.fmt_touch(window, cx);
+        }
         if !self.fmt_shown(window) {
             return self.fmt_leaving(window, cx);
         }
@@ -450,7 +656,22 @@ impl TextInput {
     }
 
     fn fmt_card(&mut self, shot: &Snapshot, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Snapshot { above, ref content, ref sel, .. } = *shot;
+        let above = shot.above;
+        let (row, panel) = self.fmt_parts(shot, window, cx);
+        let rule = panel.is_some().then(|| div().h(px(1.)).w_full().bg(white_a(0.06)));
+        let mut card = self.fmt_box().w(px(CARD_W)).flex().flex_col();
+        if above {
+            card = card.children(panel).children(rule).child(row);
+        } else {
+            card = card.child(row).children(rule).children(panel);
+        }
+        card.into_any_element()
+    }
+
+    /// The row of buttons, and the open page if there is one.
+    fn fmt_parts(&mut self, shot: &Snapshot, window: &mut Window, cx: &mut Context<Self>) -> (AnyElement, Option<AnyElement>) {
+        let Snapshot { ref content, ref sel, .. } = *shot;
+        let sel = &marks::around_colour(content, sel);
         let page = self.fmt.as_ref().map_or(Page::Bar, |f| f.page);
         let unlocked = self.colors_unlocked;
         let painted = marks::painted(content, sel);
@@ -465,12 +686,12 @@ impl TextInput {
         ];
         let row = self.fmt_row(on, unlocked, page != Page::Bar, painted.as_ref(), cx);
         let panel = self.fmt_panel(painted.as_ref(), marks::coloured(content, sel), window, cx);
-        let rule = panel.is_some().then(|| div().h(px(1.)).w_full().bg(white_a(0.06)));
-        let mut card = div()
+        (row, panel)
+    }
+
+    fn fmt_box(&self) -> gpui::Stateful<gpui::Div> {
+        div()
             .id("format-bar")
-            .w(px(CARD_W))
-            .flex()
-            .flex_col()
             .rounded(px(12.))
             .bg(c(CARD_BG))
             .border_1()
@@ -489,13 +710,7 @@ impl TextInput {
             .line_height(px(18.))
             .text_color(c(0xb2b2b2))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation());
-        if above {
-            card = card.children(panel).children(rule).child(row);
-        } else {
-            card = card.child(row).children(rule).children(panel);
-        }
-        card.into_any_element()
+            .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
     }
 
     /// The open page at its height of the moment: it grows out of the row, morphs from one page
@@ -504,8 +719,9 @@ impl TextInput {
         let f = self.fmt.as_mut()?;
         let open = f.page != Page::Bar;
         let m = &mut f.motion;
-        let tall = if open { f32::from(m.tall.get()) } else { 0. };
-        let (height, moving) = m.height.toward(tall, MOVE_SECS);
+        let tall = if open { f32::from(m.tall.get()).min(f.cap) } else { 0. };
+        let cap = f.cap;
+        let (height, moving) = m.height.toward(tall, if f.whole { 0. } else { MOVE_SECS });
         if moving {
             window.request_animation_frame();
         }
@@ -558,7 +774,9 @@ impl TextInput {
         let inner = div().relative().flex_shrink_0().child(slide_in(body, dir, t)).child(measure);
         // A closing page dims as it goes, and takes no more presses.
         let shut = (!open).then(|| div().absolute().inset_0().occlude().bg(c(CARD_BG).opacity(1. - (height / full).min(1.))));
-        Some(div().relative().flex().flex_col().overflow_hidden().h(px(height)).child(inner).children(shut).into_any_element())
+        let page = div().id("fmt-page").relative().flex().flex_col().h(px(height));
+        let page = if full > cap { page.overflow_y_scroll() } else { page.overflow_hidden() };
+        Some(page.child(inner).children(shut).into_any_element())
     }
 
     fn fmt_button(&self, id: &'static str, icon: &'static str, tip: SharedString, on: bool, cx: &mut Context<Self>, act: Act) -> AnyElement {
@@ -567,7 +785,7 @@ impl TextInput {
             .id(id)
             .role(gpui::Role::Button)
             .aria_label(tip.clone())
-            .size(px(32.))
+            .size(px(sized(32., 40.)))
             .flex()
             .items_center()
             .justify_center()
@@ -584,7 +802,7 @@ impl TextInput {
                     this.fmt_act(act, window, cx);
                 }),
             )
-            .child(gpui::svg().path(icon).size(px(18.)).text_color(if on { c(0xffffff) } else { c(0xb2b2b2) }))
+            .child(gpui::svg().path(icon).size(px(sized(18., 20.))).text_color(if on { c(0xffffff) } else { c(0xb2b2b2) }))
             .into_any_element()
     }
 
@@ -592,7 +810,7 @@ impl TextInput {
         let mut b = |id, icon, tip: SharedString, on, act| self.fmt_button(id, icon, tip, on, cx, act);
         let mut row = div()
             .h(px(ROW_H))
-            .px(px(10.))
+            .px(px(sized(10., 6.)))
             .flex()
             .items_center()
             .justify_between()
@@ -603,6 +821,10 @@ impl TextInput {
             .child(b("fmt-code", "ui/fmt-code.svg", crate::t::composer_fmt_code(), on[4], Act::Mark("`", "`")))
             .child(b("fmt-spoiler", "icons/eye-off.svg", crate::t::composer_fmt_spoiler(), on[5], Act::Mark("||", "||")))
             .child(b("fmt-quote", "ui/fmt-quote.svg", crate::t::composer_fmt_quote(), on[6], Act::Quote));
+        // Without colours, the way back to the selection bar still needs a button.
+        if !unlocked && crate::touchsel::touch() {
+            row = row.child(self.fmt_button("fmt-fold", "ui/x-mark.svg", crate::t::composer_fmt_back(), false, cx, Act::Colors));
+        }
         if unlocked {
             let wheel = crate::pic::img_plain(wheel_image(48)).size(px(20.)).rounded_full();
             let ring = painted.is_some();
@@ -611,7 +833,7 @@ impl TextInput {
                     .id("fmt-colors")
                     .role(gpui::Role::Button)
                     .aria_label(crate::t::composer_fmt_color())
-                    .size(px(32.))
+                    .size(px(sized(32., 40.)))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -636,12 +858,15 @@ impl TextInput {
     fn fmt_act(&mut self, act: Act, window: &mut Window, cx: &mut Context<Self>) {
         match act {
             Act::Mark(open, shut) => {
-                let (text, sel) = marks::toggle_pair(&self.content, self.selected_range.clone(), open, shut);
+                let (text, sel) = marks::toggle_pair(&self.content, marks::around_colour(&self.content, &self.picked_words()), open, shut);
                 self.fmt_write(text, sel, window, cx);
             }
             Act::Quote => {
                 let (text, sel) = marks::toggle_quote(&self.content, self.selected_range.clone());
                 self.fmt_write(text, sel, window, cx);
+            }
+            Act::Colors if self.fmt_unfolded() => {
+                self.fmt_fold(window, cx);
             }
             Act::Colors => {
                 if let Some(f) = self.fmt.as_mut() {
@@ -673,7 +898,7 @@ impl TextInput {
     }
 
     fn fmt_paint(&mut self, with: Paint, window: &mut Window, cx: &mut Context<Self>) {
-        let (text, sel) = marks::paint(&self.content, self.selected_range.clone(), &with);
+        let (text, sel) = marks::paint(&self.content, self.picked_words(), &with);
         self.fmt_write(text, sel, window, cx);
     }
 
@@ -890,6 +1115,36 @@ impl TextInput {
         }
     }
 
+    /// A finger's drag on the picker control it is put over, from its first touch.
+    fn fmt_finger(&self, drag: Drag, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !crate::touchsel::touch() {
+            return None;
+        }
+        let weak = cx.entity().downgrade();
+        let key = match drag {
+            Drag::Wheel => "fmt-finger-wheel",
+            Drag::Value => "fmt-finger-value",
+            Drag::Channel(0) => "fmt-finger-r",
+            Drag::Channel(1) => "fmt-finger-g",
+            Drag::Channel(_) => "fmt-finger-b",
+        };
+        let claim = crate::kit::touch_claim(key, move |phase, at, window, cx| {
+            weak.update(cx, |this, cx| match phase {
+                gpui::TouchPhase::Started => this.fmt_press(drag, at, window, cx),
+                gpui::TouchPhase::Moved => this.fmt_drag(at, window, cx),
+                _ => {
+                    if let Some(f) = this.fmt.as_mut() {
+                        f.drag = None;
+                        f.live = false;
+                    }
+                    cx.notify();
+                }
+            })
+            .ok();
+        });
+        Some(claim.into_any_element())
+    }
+
     /// Follows the pointer for a drag that started on a picker control, wherever it goes.
     fn fmt_follow(&self, cx: &mut Context<Self>) -> AnyElement {
         let weak = cx.entity().downgrade();
@@ -950,7 +1205,7 @@ impl TextInput {
     }
 
     fn fmt_colors(&mut self, painted: Option<&Paint>, coloured: bool, cx: &mut Context<Self>) -> AnyElement {
-        let sw = self.fmt_swatches(painted, 28., cx, |this, hex, window, cx| this.fmt_paint(Paint::Solid(hex.into()), window, cx));
+        let sw = self.fmt_swatches(painted, sized(28., 36.), cx, |this, hex, window, cx| this.fmt_paint(Paint::Solid(hex.into()), window, cx));
         let mut it = sw.into_iter();
         let mut rows = div().flex().flex_col().gap(px(10.));
         for _ in 0..2 {
@@ -961,7 +1216,7 @@ impl TextInput {
                 .id(id)
                 .role(gpui::Role::Button)
                 .flex_1()
-                .h(px(36.))
+                .h(px(sized(36., 40.)))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1024,7 +1279,7 @@ impl TextInput {
                 .id("fmt-clear")
                 .role(gpui::Role::Button)
                 .aria_label(crate::t::composer_fmt_clear())
-                .size(px(36.))
+                .size(px(sized(36., 40.)))
                 .flex_shrink_0()
                 .flex()
                 .items_center()
@@ -1038,7 +1293,7 @@ impl TextInput {
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| {
                         cx.stop_propagation();
-                        if let Some((text, sel)) = marks::unpaint(&this.content, this.selected_range.clone()) {
+                        if let Some((text, sel)) = marks::unpaint(&this.content, this.picked_words()) {
                             this.fmt_write(text, sel, window, cx);
                         }
                     }),
@@ -1091,7 +1346,7 @@ impl TextInput {
                 .id(id)
                 .role(gpui::Role::Button)
                 .px(px(10.))
-                .h(px(24.))
+                .h(px(sized(24., 30.)))
                 .flex()
                 .items_center()
                 .rounded(px(6.))
@@ -1123,6 +1378,7 @@ impl TextInput {
                     .aria_label(crate::t::composer_fmt_back())
                     .flex()
                     .items_center()
+                    .h(px(sized(24., 34.)))
                     .gap(px(6.))
                     .cursor_pointer()
                     .text_color(c(0xffffff))
@@ -1221,18 +1477,19 @@ impl TextInput {
             return col.into_any_element();
         }
         let scale = 2;
-        let side = (WHEEL as u32) * scale;
+        let disc = f.disc;
+        let side = (disc as u32) * scale;
         let (cxp, cyp) = (at[0], at[1]);
-        let r = WHEEL / 2.;
+        let r = disc / 2.;
         let thumb = THUMB;
         let bounds = f.wheel.clone();
         let record = canvas_record(bounds);
         let wheel = div()
             .id("fmt-wheel-disc")
             .relative()
-            .size(px(WHEEL))
+            .size(px(disc))
             .cursor_crosshair()
-            .child(crate::pic::img_plain(wheel_image(side)).size(px(WHEEL)).rounded_full())
+            .child(crate::pic::img_plain(wheel_image(side)).size(px(disc)).rounded_full())
             .child(div().absolute().inset_0().rounded_full().bg(ca(0, 0, 0, 1. - hsv[2])))
             .child(
                 div()
@@ -1253,6 +1510,7 @@ impl TextInput {
                     }]),
             )
             .child(record)
+            .children(self.fmt_finger(Drag::Wheel, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, e: &gpui::MouseDownEvent, window, cx| {
@@ -1286,17 +1544,18 @@ impl TextInput {
         let Some(drag) = drag else { return div().into_any_element() };
         let thumb = THUMB;
         let rec = canvas_record(bounds);
+        let tall = sized(16., 28.);
         let bar = div()
             .id(SharedString::from(format!("fmt-slider-{label}")))
             .relative()
             .flex_1()
-            .h(px(16.))
+            .h(px(tall))
             .cursor_pointer()
-            .child(div().absolute().left_0().right_0().top(px(4.)).h(px(8.)).rounded_full().bg(track))
+            .child(div().absolute().left_0().right_0().top(px(tall / 2. - 4.)).h(px(8.)).rounded_full().bg(track))
             .child(
                 div()
                     .absolute()
-                    .top(px(0.))
+                    .top(px((tall - thumb) / 2.))
                     .left(gpui::relative(frac))
                     .ml(px(-thumb * frac))
                     .size(px(thumb))
@@ -1306,6 +1565,7 @@ impl TextInput {
                     .bg(ca(0, 0, 0, 0.35)),
             )
             .child(rec)
+            .children(self.fmt_finger(drag, cx))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, e: &gpui::MouseDownEvent, window, cx| {
@@ -1443,7 +1703,7 @@ impl TextInput {
                     .bg(gpui::linear_gradient(90., gpui::linear_color_stop(hsla(rgbs[0]), 0.), gpui::linear_color_stop(hsla(rgbs[1]), 1.))),
             )
             .child(stop(1, cx));
-        let presets = div().flex().justify_between().children(self.fmt_swatches(None, 18., cx, |this, hex, window, cx| {
+        let presets = div().flex().justify_between().children(self.fmt_swatches(None, sized(18., 24.), cx, |this, hex, window, cx| {
             let rgb = rgb_from_hex(hex);
             let keep = this.fmt_colour()[0];
             this.fmt_set(hsv_of(rgb, keep), window, cx);

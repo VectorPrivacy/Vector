@@ -45,6 +45,7 @@ composer-slide-cancel = ਰੱਦ ਕਰਨ ਲਈ ਸਲਾਈਡ ਕਰੋ
 composer-hold-record = ਰਿਕਾਰਡ ਕਰਨ ਲਈ ਦਬਾਈ ਰੱਖੋ
 
 composer-dictate = ਲਿਖਤ ਵਿੱਚ ਬਦਲੋ
+composer-fmt-style = ਸਟਾਈਲ
 composer-fmt-bold = ਬੋਲਡ
 composer-fmt-italic = ਇਟੈਲਿਕ
 composer-fmt-underline = ਹੇਠਾਂ ਲਕੀਰ

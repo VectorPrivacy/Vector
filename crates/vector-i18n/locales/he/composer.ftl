@@ -35,3 +35,5 @@ mention-text = טקסט
 composer-color-needs-two = דרושים שני צבעים, למשל /gradient pink #60a5fa text
 composer-color-needs-one = דרוש צבע, למשל /{ $word } pink text
 composer-color-needs-text = דרוש טקסט לצביעה
+
+composer-fmt-style = סגנון

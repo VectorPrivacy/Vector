@@ -36,3 +36,5 @@ mention-text = ข้อความ
 composer-color-needs-two = ต้องมีสองสี เช่น /gradient pink #60a5fa text
 composer-color-needs-one = ต้องมีหนึ่งสี เช่น /{ $word } pink text
 composer-color-needs-text = ต้องมีข้อความที่จะใส่เอฟเฟกต์ { $word }
+
+composer-fmt-style = สไตล์

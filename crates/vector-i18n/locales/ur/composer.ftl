@@ -28,6 +28,7 @@ composer-voice-failed = وائس میسج نہیں جا سکا
 composer-slide-cancel = منسوخ کرنے کے لیے سلائیڈ کریں
 composer-hold-record = ریکارڈ کرنے کے لیے دبائے رکھیں
 composer-dictate = لکھائی میں بدلیں
+composer-fmt-style = انداز
 composer-fmt-bold = موٹا
 composer-fmt-italic = ترچھا
 composer-fmt-underline = نیچے لکیر

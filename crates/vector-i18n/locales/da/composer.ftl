@@ -27,6 +27,7 @@ composer-voice-failed = Kunne ikke sende talebesked
 composer-slide-cancel = Stryg for at annullere
 composer-hold-record = Hold nede for at optage
 composer-dictate = Lav om til tekst
+composer-fmt-style = Stil
 composer-fmt-bold = Fed
 composer-fmt-italic = Kursiv
 composer-fmt-underline = Understreget

@@ -73,3 +73,5 @@ composer-color-needs-two = butuh rong werna, kaya /gradient pink #60a5fa text
 composer-color-needs-one = butuh werna, kaya /{ $word } pink text
 
 composer-color-needs-text = butuh teks kanggo diwarnai
+
+composer-fmt-style = Gaya

@@ -25,6 +25,7 @@ composer-voice-failed = ボイスメッセージを送信できませんでし�
 composer-slide-cancel = スライドしてキャンセル
 composer-hold-record = 長押しで録音
 composer-dictate = 文字に変換
+composer-fmt-style = スタイル
 composer-fmt-bold = 太字
 composer-fmt-italic = 斜体
 composer-fmt-underline = 下線

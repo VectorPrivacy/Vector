@@ -52,6 +52,7 @@ composer-hold-record = Hald inne for å spele inn
 
 composer-dictate = Gjer om til tekst
 
+composer-fmt-style = Stil
 composer-fmt-bold = Feit
 
 composer-fmt-italic = Kursiv
