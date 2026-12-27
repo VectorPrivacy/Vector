@@ -116,7 +116,11 @@ impl VectorApp {
             Mode::Post(post) => Some(Thread::Comment { post }),
             Mode::Compose => {
                 let c = self.forum.compose.as_ref()?;
-                Some(Thread::Post { title: c.title.read(cx).text().trim().to_string(), tags: c.tags.clone() })
+                Some(Thread::Post {
+                    title: c.title.read(cx).text().trim().to_string(),
+                    tags: c.tags.clone(),
+                    poll: c.poll.as_ref().and_then(crate::pollcompose::Draft::poll),
+                })
             }
             Mode::Feed => None,
         }
@@ -149,8 +153,14 @@ impl VectorApp {
     pub(super) fn forum_sent(&mut self, cx: &mut Context<Self>) {
         if let Some(c) = self.forum.compose.take() {
             self.forum.await_post = Some((c.channel, c.title.read(cx).text().trim().to_string()));
+            self.staged_changed(cx);
             self.notify_forum(cx);
         }
+    }
+
+    /// The new post being written has a poll, so it can go without words.
+    pub(super) fn post_has_poll(&self) -> bool {
+        matches!(self.forum_mode(), Some(Mode::Compose)) && self.forum.compose.as_ref().is_some_and(|c| c.poll.is_some())
     }
 
     pub(super) fn notify_forum(&self, cx: &mut Context<Self>) {
@@ -257,7 +267,7 @@ impl VectorApp {
             self.forum.again.insert(channel);
             return;
         }
-        let known: Vec<String> = self.forum.feeds.get(&channel).map(|f| f.bodies.keys().cloned().collect()).unwrap_or_default();
+        let known: Vec<String> = self.forum.feeds.get(&channel).map(|f| f.bodies.iter().filter(|(_, b)| b.poll.is_none()).map(|(id, _)| id.clone()).collect()).unwrap_or_default();
         let id = channel.clone();
         let rx = backend::run(async move {
             let posts = backend::forum::posts(id.clone()).await?;
@@ -289,6 +299,8 @@ impl VectorApp {
             let body = bodies.iter().find(|(id, _)| *id == p.id).map(|(_, b)| b).or_else(|| feed.bodies.get(&p.id));
             p.title = body.map(crate::forum::Body::heading).unwrap_or_default();
         }
+        // A poll's body is read again for its votes: only a changed one redraws the feed.
+        bodies.retain(|(id, b)| feed.bodies.get(id).is_none_or(|held| held.poll.is_none() || held.poll != b.poll));
         let changed = !feed.loaded || *feed.posts != posts || !bodies.is_empty();
         if *feed.posts != posts {
             feed.posts = Rc::new(posts);
@@ -770,8 +782,16 @@ impl VectorApp {
                     toggle_tag(&mut c.tags, tag);
                 }
             }
+            Act::ComposePoll => self.open_poll_compose(window, cx),
+            Act::DropPoll => {
+                if let Some(c) = self.forum.compose.as_mut() {
+                    c.poll = None;
+                }
+                self.staged_changed(cx);
+            }
             Act::CloseCompose => {
                 self.forum.compose = None;
+                self.staged_changed(cx);
             }
             Act::EditTag(tag) => {
                 if let Some(e) = self.forum.edit.as_mut() {
@@ -806,7 +826,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&title.read(cx).focus_handle(cx), cx);
-        self.forum.compose = Some(Compose { channel: chat.to_string(), title, tags: Vec::new(), error: None });
+        self.forum.compose = Some(Compose { channel: chat.to_string(), title, tags: Vec::new(), poll: None, error: None });
         self.mode_reset_for_thread(cx);
     }
 
@@ -976,7 +996,8 @@ impl VectorApp {
         })
         .detach();
         window.focus(&title.read(cx).focus_handle(cx), cx);
-        self.forum.edit = Some(EditPost { channel: chat.to_string(), post: id, title, tags: p.tags.clone(), saved: (p.title, p.tags), busy: false, error: None });
+        let poll = self.forum.feeds.get(chat.as_ref()).and_then(|f| f.bodies.get(&id)).is_some_and(|b| b.poll.is_some());
+        self.forum.edit = Some(EditPost { channel: chat.to_string(), post: id, title, tags: p.tags.clone(), saved: (p.title, p.tags), poll, busy: false, error: None });
     }
 
     fn save_post_edit(&mut self, cx: &mut Context<Self>) {
@@ -1035,6 +1056,16 @@ impl VectorApp {
                 let pins: Vec<String> = if app.pins.channel == ch.channel_id { app.pins.list.iter().map(|p| p.id.clone()).collect() } else { Vec::new() };
                 app.forum.sync_rows(&ch, &pins);
                 let on = app.on_forum_act(cx);
+                let on_poll: crate::timeline::OnAct = {
+                    let app = cx.entity().downgrade();
+                    Rc::new(move |id, act, window, cx| {
+                        // The card under it would open the post.
+                        cx.stop_propagation();
+                        let id = id.to_string();
+                        app.update(cx, |app, cx| app.on_act(id, act, window, cx)).ok();
+                    })
+                };
+                let (picks, voting) = (app.poll_picks.clone(), app.poll_voting.clone());
                 let can_post = ch.can_post && app.store.borrow().send_lock(&channel).is_none();
                 let threads = ch.threads_apart();
                 let bar = (!threads).then(|| crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on));
@@ -1065,7 +1096,21 @@ impl VectorApp {
                         };
                         post_pictures(&s, &ch, p, bodies.get(&p.id), &media, key, size, take)
                     };
-                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, open.as_deref(), newest, slim, &on);
+                    let polls = |p: &ForumPost| {
+                        let poll = bodies.get(&p.id).filter(|_| ch.is_forum())?.poll.as_deref()?;
+                        let look = crate::timeline::PollLook {
+                            id: &p.id,
+                            poll,
+                            now_ms: s.now_ms(),
+                            me: &s.my_npub,
+                            can_vote: crate::forum::unsent(&s, &ch.channel_id, p).is_none() && s.can_vote(&ch.channel_id),
+                            picks: picks.get(&p.id).copied().unwrap_or(0),
+                            voting: voting.contains(&p.id),
+                            voters: None,
+                        };
+                        Some(crate::timeline::poll_body(look, &on_poll))
+                    };
+                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, &polls, open.as_deref(), newest, slim, &on);
                     drop(s);
                     crate::media::pump(&media, weak.clone(), live, cx);
                     let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
@@ -1194,10 +1239,13 @@ mod tests {
         let dot = |cx: &mut gpui::VisualTestContext| app.read_with(cx, |a, _| a.forum.rows_ctx.threads[&root].unread);
         assert!(dot(&mut cx), "the reply is news before the thread is opened");
 
+        assert!(app.read_with(&cx, |a, _| a.offers_poll()));
         app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
         cx.run_until_parked();
+        assert!(!app.read_with(&cx, |a, _| a.offers_poll()), "a poll would land in the channel, not the thread");
         app.update(&mut cx, |a, cx| a.forum_back(cx));
         cx.run_until_parked();
+        assert!(app.read_with(&cx, |a, _| a.offers_poll()));
         assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
     }
 }

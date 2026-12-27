@@ -25,6 +25,7 @@ pub struct Body {
     /// One line of the post's words.
     pub excerpt: SharedString,
     pub attachments: Vec<vector_core::types::Attachment>,
+    pub poll: Option<std::sync::Arc<vector_core::polls::Poll>>,
 }
 
 impl Body {
@@ -37,7 +38,7 @@ impl Body {
     }
 
     pub fn of(m: &Message) -> Self {
-        Body { excerpt: crate::preview::plain(&m.content).into(), attachments: m.attachments.clone() }
+        Body { excerpt: crate::preview::plain(&m.content).into(), attachments: m.attachments.clone(), poll: m.poll.as_deref().map(|p| std::sync::Arc::new(p.clone())) }
     }
 }
 
@@ -249,11 +250,12 @@ pub struct RowCtx {
     pub root: Option<String>,
 }
 
-/// The New Post pane: its title and tags; the composer below takes the body.
+/// The New Post pane: its title, tags and poll; the composer below takes the body.
 pub struct Compose {
     pub channel: String,
     pub title: Entity<TextInput>,
     pub tags: Vec<String>,
+    pub poll: Option<crate::pollcompose::Draft>,
     pub error: Option<String>,
 }
 
@@ -264,6 +266,8 @@ pub struct EditPost {
     pub title: Entity<TextInput>,
     pub tags: Vec<String>,
     pub saved: (String, Vec<String>),
+    /// Its title is a poll's question, which stays as voted on.
+    pub poll: bool,
     pub busy: bool,
     pub error: Option<String>,
 }
@@ -592,6 +596,9 @@ pub enum Act {
     Menu(String, gpui::Point<gpui::Pixels>),
     Back,
     ComposeTag(String),
+    /// Opens the dialog that makes the new post's poll, or changes it.
+    ComposePoll,
+    DropPoll,
     CloseCompose,
     EditTag(String),
     EditSave,
@@ -851,8 +858,9 @@ fn section_head(text: SharedString) -> AnyElement {
         .into_any_element()
 }
 
-/// One row of the feed. `pictures` gives a post's pictures at the size its card draws them.
-pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &HashMap<String, Body>, ch: &Channel, pictures: &dyn Fn(&ForumPost) -> Vec<Picture>, open: Option<&str>, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
+/// One row of the feed. `pictures` gives a post's pictures at the size its card draws them, and
+/// `polls` the poll to vote in on a list's card.
+pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &HashMap<String, Body>, ch: &Channel, pictures: &dyn Fn(&ForumPost) -> Vec<Picture>, polls: &dyn Fn(&ForumPost) -> Option<AnyElement>, open: Option<&str>, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
     match row {
         FeedRow::Pinned => section_head(t::forum_pinned()),
         FeedRow::Posts => section_head(t::forum_posts()),
@@ -891,7 +899,7 @@ pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &Hash
             .into_any_element(),
         FeedRow::Post(i) => match posts.get(*i) {
             // A thread's card is headed by its message's words, so they aren't repeated below.
-            Some(p) => post_row(store, p, ch, bodies.get(&p.id).filter(|_| ch.is_forum()).map(|b| &b.excerpt), &pictures(p), open == Some(p.id.as_str()), newest, slim, on),
+            Some(p) => post_row(store, p, ch, bodies.get(&p.id).filter(|_| ch.is_forum()).map(|b| &b.excerpt), &pictures(p), polls(p), open == Some(p.id.as_str()), newest, slim, on),
             None => div().into_any_element(),
         },
         FeedRow::Cards(line, cols) => div()
@@ -900,7 +908,7 @@ pub fn feed_row(row: &FeedRow, store: &Store, posts: &[ForumPost], bodies: &Hash
             .flex()
             .gap(px(FEED_PAD))
             .children(line.iter().filter_map(|&i| posts.get(i)).map(|p| {
-                gallery_card(store, p, ch, bodies.get(&p.id).map(|b| &b.excerpt), pictures(p).first(), open == Some(p.id.as_str()), newest, on)
+                gallery_card(store, p, ch, bodies.get(&p.id), pictures(p).first(), open == Some(p.id.as_str()), newest, on)
             }))
             .children((line.len()..*cols).map(|_| div().flex_1().min_w_0()))
             .into_any_element(),
@@ -1042,7 +1050,7 @@ fn footer(store: &Store, p: &ForumPost, ch: &Channel, newest: bool, participants
         })
 }
 
-fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>, pictures: &[Picture], open: bool, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
+fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>, pictures: &[Picture], poll: Option<AnyElement>, open: bool, newest: bool, slim: bool, on: &OnAct) -> AnyElement {
     let tags = (!p.tags.is_empty()).then(|| div().mb(px(10.)).flex().flex_wrap().gap(px(6.)).children(p.tags.iter().map(|t| tag_chip(&ch.forum, t, false, true))));
     let thumb_side = if slim { 64. } else { 84. };
     let thumb = pictures.first().map(|pic| {
@@ -1084,16 +1092,42 @@ fn post_row(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedS
                 .children(tags)
                 .child(title_line(p, if slim { 16. } else { 17.5 }, if slim { 22. } else { 24. }, false))
                 .child(div().mt(px(6.)).child(byline(store, p, ch, excerpt)))
+                .children(poll.map(|e| div().mt(px(4.)).child(e)))
                 .child(div().mt(px(12.)).child(footer(store, p, ch, newest, !slim))),
         )
         .children(thumb)
         .into_any_element()
 }
 
+/// A poll's answers on a gallery card, where there's no room to vote.
+fn poll_cover(poll: &vector_core::polls::Poll) -> gpui::Div {
+    const SHOWN: usize = 3;
+    let more = poll.options.len().saturating_sub(SHOWN);
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(6.))
+        .children(poll.options.iter().take(SHOWN).map(|o| {
+            div().h(px(30.)).px(px(10.)).flex().items_center().rounded(px(7.)).bg(white_a(0.05)).child(div().min_w_0().truncate().text_size(px(13.5)).text_color(white_a(0.8)).child(o.label.clone()))
+        }))
+        .child(
+            div()
+                .mt(px(2.))
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .text_size(px(12.5))
+                .text_color(white_a(0.5))
+                .child(svg().path("ui/poll.svg").size(px(12.)).text_color(white_a(0.5)))
+                .child(t::poll_votes(poll.ballots().len() as i64))
+                .when(more > 0, |d| d.child(div().ml_auto().child(format!("+{}", crate::lang::num(more as u64))))),
+        )
+}
+
 /// The gallery's height for a card's picture, or its words when it has none.
 pub const COVER_H: f32 = 168.;
 
-fn gallery_card(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&SharedString>, cover: Option<&Picture>, open: bool, newest: bool, on: &OnAct) -> AnyElement {
+fn gallery_card(store: &Store, p: &ForumPost, ch: &Channel, body: Option<&Body>, cover: Option<&Picture>, open: bool, newest: bool, on: &OnAct) -> AnyElement {
     let cover = match cover {
         Some(pic) => picture(pic, div().w_full().h(px(COVER_H)).overflow_hidden().bg(c(0x141414))).into_any_element(),
         None => div()
@@ -1106,7 +1140,10 @@ fn gallery_card(store: &Store, p: &ForumPost, ch: &Channel, excerpt: Option<&Sha
             .text_size(px(14.5))
             .line_height(px(21.))
             .text_color(white_a(0.55))
-            .child(div().line_clamp(7).child(excerpt.cloned().unwrap_or_default()))
+            .map(|d| match body.and_then(|b| b.poll.as_deref()) {
+                Some(poll) => d.child(poll_cover(poll)),
+                None => d.child(div().line_clamp(7).child(body.map(|b| b.excerpt.clone()).unwrap_or_default())),
+            })
             .into_any_element(),
     };
     let tags = (!p.tags.is_empty()).then(|| div().mb(px(8.)).flex().gap(px(5.)).overflow_hidden().children(p.tags.iter().map(|t| tag_chip(&ch.forum, t, false, true))));
@@ -1279,6 +1316,76 @@ pub fn compose_view(m: &Compose, ch: &Channel, slim: bool, on: &OnAct, cx: &App)
             .child(tag_picker(&ch.forum, &m.tags, manager, "forum-compose-tag", on, Act::ComposeTag))
             .child(div().mt(px(8.)).text_size(px(12.5)).text_color(white_a(0.4)).child(note))
     });
+    let poll = match &m.poll {
+        None => div()
+            .id("forum-add-poll")
+            .h(px(36.))
+            .px(px(13.))
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .rounded(px(10.))
+            .border_1()
+            .border_dashed()
+            .border_color(c(0x333333))
+            .cursor_pointer()
+            .text_size(px(13.5))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(white_a(0.6))
+            .hover(|d| d.text_color(c(0xffffff)).border_color(c(0x4a4a4a)))
+            .on_click(click(on, || Act::ComposePoll))
+            .child(svg().path("ui/poll.svg").size(px(14.)).text_color(white_a(0.6)))
+            .child(t::poll_add_to_post()),
+        Some(p) => div()
+            .id("forum-poll-draft")
+            .w_full()
+            .max_w(px(420.))
+            .p(px(12.))
+            .flex()
+            .flex_col()
+            .gap(px(6.))
+            .rounded(px(12.))
+            .border_1()
+            .border_color(white_a(0.08))
+            .bg(white_a(0.03))
+            .cursor_pointer()
+            .hover(|d| d.border_color(white_a(0.16)))
+            .tip(t::poll_change())
+            .on_click(click(on, || Act::ComposePoll))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.))
+                    .text_color(white_a(0.5))
+                    .child(svg().path("ui/poll.svg").size(px(12.)).text_color(white_a(0.5)))
+                    .child(if p.multi { t::poll_label_multiple() } else { t::poll_label() })
+                    .child(div().ml_auto().child(if p.days == 0 { t::poll_no_end() } else { t::poll_days(p.days as i64) }))
+                    .child(
+                        div()
+                            .id("forum-poll-drop")
+                            .tip(t::poll_remove())
+                            .size(px(24.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(6.))
+                            .hover(|d| d.bg(white_a(0.08)))
+                            .on_click({
+                                let on = on.clone();
+                                move |_, w, cx| {
+                                    cx.stop_propagation();
+                                    on(Act::DropPoll, w, cx)
+                                }
+                            })
+                            .child(svg().path("icons/x.svg").size(px(11.)).text_color(white_a(0.7))),
+                    ),
+            )
+            .children(p.labels.iter().map(|l| {
+                div().h(px(34.)).px(px(10.)).flex().items_center().rounded(px(8.)).bg(white_a(0.06)).child(div().min_w_0().truncate().text_size(px(14.)).text_color(c(TEXT)).child(l.clone()))
+            })),
+    };
     div()
         .id("forum-compose")
         .size_full()
@@ -1304,6 +1411,7 @@ pub fn compose_view(m: &Compose, ch: &Channel, slim: bool, on: &OnAct, cx: &App)
                 .child(label(t::forum_title_placeholder()))
                 .child(title_field(&m.title, left))
                 .children(tags)
+                .child(div().mt(px(20.)).flex().child(poll))
                 .children(m.error.clone().map(|e| {
                     div().mt(px(14.)).text_size(px(13.)).text_color(c(crate::timeline::DANGER)).child(crate::coretext::say(&e).into_owned())
                 }))
@@ -1345,7 +1453,11 @@ pub fn edit_view(m: &EditPost, ch: &Channel, on: &OnAct, cx: &App) -> AnyElement
         .on_click(|_, _, cx| cx.stop_propagation())
         .child(div().mb(px(16.)).font_weight(FontWeight::BOLD).text_size(px(19.)).text_color(c(0xffffff)).child(t::forum_edit_heading()))
         .child(label(t::forum_title_placeholder()))
-        .child(title_field(&m.title, left))
+        .when(!m.poll, |d| d.child(title_field(&m.title, left)))
+        .when(m.poll, |d| {
+            d.child(div().text_size(px(15.)).line_height(px(20.)).text_color(c(TEXT)).child(m.saved.0.clone()))
+                .child(div().mt(px(6.)).text_size(px(12.5)).text_color(white_a(0.4)).child(t::poll_title_fixed()))
+        })
         .when(!ch.forum.tags.is_empty(), |d| {
             d.child(div().mt(px(18.)).child(label(t::forum_tags())).child(tag_picker(&ch.forum, &m.tags, ch.manage_threads, "forum-edit-tag", on, Act::EditTag)))
         })

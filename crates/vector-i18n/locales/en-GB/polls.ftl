@@ -29,6 +29,21 @@ poll-post = Post Poll
 poll-posting = Posting...
 poll-needs-two = A poll needs a question and at least two answers.
 
+## A poll on a Forum post
+
+# A button on the New Post page, and the dialog's button that puts the poll on the post.
+poll-add-to-post = Add Poll
+# Tooltip on the poll already put on a new post: press to change it.
+poll-change = Change poll
+# Tooltip on the button that takes the poll off a new post.
+poll-remove = Remove poll
+# In the dialog that makes a post's poll, in place of a question box.
+poll-title-asks = Your post's title is the question.
+poll-post-needs-two = A poll needs at least two answers.
+# Ends a post's text for people on apps that can't show its poll. Vector itself hides it.
+poll-post-note = 📊 This post has a poll. Open it in the latest version of Vector to vote.
+poll-title-fixed = A poll's title can't be changed.
+
 ## A poll in the timeline
 
 poll-label = Poll

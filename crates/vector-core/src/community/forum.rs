@@ -451,6 +451,8 @@ pub struct PostFacts {
     pub at: u64,
     pub title: String,
     pub tags: Vec<String>,
+    /// Its title is a poll's question, which stays as voted on.
+    pub poll: bool,
 }
 
 /// Fold `post`'s states and comments into what readers see at `now_ms`. Per field the newest
@@ -467,7 +469,7 @@ pub fn fold_post(ctx: &ForumContext, post: &PostFacts, states: &[StateRow], comm
         let manages = ctx.manages(&s.npub);
         let authored = author == Some(s.npub.as_str());
         if authored || manages {
-            if let Some(t) = &s.change.title {
+            if let Some(t) = s.change.title.as_ref().filter(|_| !post.poll) {
                 view.edited |= *t != view.title;
                 view.title = t.clone();
             }
@@ -768,7 +770,7 @@ mod tests {
     fn each_field_takes_the_newest_change_its_author_may_make() {
         let (owner, moderator, author, stranger) = (Keys::generate(), Keys::generate(), Keys::generate(), Keys::generate());
         let ctx = forum_ctx(&owner, &moderator, EVERYONE, ForumSettings { tags: vec![tag("0000000a", false), tag("0000000b", false)], ..Default::default() });
-        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "First".into(), tags: vec!["0000000a".into()] };
+        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "First".into(), tags: vec!["0000000a".into()], poll: false };
         let title = |t: &str| PostStateChange { title: Some(t.into()), ..Default::default() };
         let lock = |l: bool| PostStateChange { locked: Some(l), ..Default::default() };
 
@@ -793,7 +795,7 @@ mod tests {
     fn a_lock_hides_later_comments_but_a_managers() {
         let (owner, moderator, author, member) = (Keys::generate(), Keys::generate(), Keys::generate(), Keys::generate());
         let ctx = forum_ctx(&owner, &moderator, EVERYONE, ForumSettings::default());
-        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec![] };
+        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec![], poll: false };
         let lock = |l: bool| PostStateChange { locked: Some(l), ..Default::default() };
         let states = [state("l1", &moderator, 5_000, lock(true)), state("l2", &moderator, 9_000, lock(false))];
         let comments = [comment("before", &member, 4_000), comment("during", &member, 6_000), comment("staff", &moderator, 7_000), comment("after", &member, 10_000)];
@@ -810,7 +812,7 @@ mod tests {
     fn a_quiet_post_locks_itself_until_a_manager_reopens_it() {
         let (owner, moderator, author, member) = (Keys::generate(), Keys::generate(), Keys::generate(), Keys::generate());
         let ctx = forum_ctx(&owner, &moderator, EVERYONE, ForumSettings { autolock_secs: 10, ..Default::default() });
-        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec![] };
+        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec![], poll: false };
         let comments = [comment("a", &member, 5_000), comment("b", &member, 14_000), comment("late", &member, 30_000)];
         let v = fold_post(&ctx, &post, &[], &comments, 40_000);
         assert_eq!(v.hidden, ["late".to_string()].into_iter().collect(), "quiet from 14s, locked from 24s");
@@ -825,7 +827,7 @@ mod tests {
     fn a_member_neither_applies_nor_removes_a_moderated_tag() {
         let (owner, moderator, author) = (Keys::generate(), Keys::generate(), Keys::generate());
         let ctx = forum_ctx(&owner, &moderator, EVERYONE, ForumSettings { tags: vec![tag("0000000a", true), tag("0000000b", false)], ..Default::default() });
-        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec!["0000000a".into(), "0000000b".into()] };
+        let post = PostFacts { npub: Some(npub(&author)), at: 1_000, title: "Q".into(), tags: vec!["0000000a".into(), "0000000b".into()], poll: false };
         assert_eq!(fold_post(&ctx, &post, &[], &[], 2_000).tags, ["0000000b"], "its author couldn't apply it");
         let retag = |by: &Keys, at: u64, tags: &[&str]| state(&format!("s{at}"), by, at, PostStateChange { tags: Some(tags.iter().map(|t| t.to_string()).collect()), ..Default::default() });
         let v = fold_post(&ctx, &post, &[retag(&moderator, 2_000, &["0000000a"]), retag(&author, 3_000, &["0000000b"])], &[], 4_000);
@@ -839,7 +841,7 @@ mod tests {
         assert!(!ctx.may_comment(&npub(&member)));
         assert!(ctx.may_comment(&npub(&moderator)) && ctx.may_comment(&npub(&owner)));
         assert!(ctx.manages(&npub(&moderator)) && !ctx.manages(&npub(&member)));
-        let post = PostFacts { npub: Some(npub(&owner)), at: 1_000, title: "FAQ".into(), tags: vec![] };
+        let post = PostFacts { npub: Some(npub(&owner)), at: 1_000, title: "FAQ".into(), tags: vec![], poll: false };
         let v = fold_post(&ctx, &post, &[], &[comment("m", &member, 2_000), comment("s", &moderator, 3_000)], 4_000);
         assert_eq!(v.hidden, ["m".to_string()].into_iter().collect());
         assert!(ForumContext::default().may_comment(&npub(&member)) && !ForumContext::default().manages(&npub(&member)));
@@ -945,6 +947,21 @@ mod armada_parity {
         assert_eq!(c2_tags[2..8], build_concord_comment_tags(&c1_id, 1111, &rh, &c1_tags)[..]);
         assert_eq!(reply_target_of(1111, &c2_tags), Some(post_id.clone()));
         assert_eq!(thread_of(&c2), Some(post_id));
+    }
+
+    #[test]
+    fn a_vector_poll_post_is_a_post_to_armada() {
+        let author = Keys::generate();
+        let ch = ChannelId(CH);
+        let poll = crate::polls::Poll::compose(&["Yes", "No"], false, Some(1_800_000_000)).unwrap();
+        let (content, tags) = poll.on_post("Why not", "Vote in Vector");
+        let extra = std::iter::once(subject_tag("Ship it?").unwrap()).chain(tags).collect();
+        let post = chat::build_message_rumor(author.public_key(), &ch, Epoch(3), &content, None, &[], extra, 1_700_000_000_123);
+        let (id, ah) = (post.id.unwrap().to_hex(), author.public_key().to_hex());
+        assert_eq!((post.kind.as_u16(), post.content.as_str()), (9, "Why not\n\nVote in Vector"));
+        assert_eq!(subject_of(9, &tags_of(&post)).as_deref(), Some("Ship it?"));
+        let comment = chat::build_comment_rumor(author.public_key(), &ch, Epoch(3), "hi", &id, 9, &ah, None, &[], vec![], 1_700_000_001_000);
+        assert_eq!(tags_of(&comment)[2..8], build_concord_comment_tags(&id, 9, &ah, &tags_of(&post))[..]);
     }
 
     #[test]

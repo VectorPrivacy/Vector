@@ -8867,7 +8867,7 @@ impl VectorApp {
         if self.has_staged() && bot.is_none() {
             return self.send_staged(id.to_string(), text, reply, cx);
         }
-        if text.trim().is_empty() {
+        if text.trim().is_empty() && !self.post_has_poll() {
             return;
         }
         if self.live {
@@ -9370,7 +9370,7 @@ impl VectorApp {
         }
         let now = web_time::Instant::now();
         self.staged.retain(|s| !s.spent(now));
-        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged();
+        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged() || self.post_has_poll();
         self.sync_wallpaper(cx);
         if self.wallpaper.moving() {
             window.request_animation_frame();
@@ -13788,7 +13788,7 @@ impl VectorApp {
                     let (was, at) = self.attach_turn.get();
                     let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
-                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
+                    let polls = self.offers_poll();
                     match self.attach {
                         Some(o) => {
                             let mini = self.miniapps_view(window, cx);
@@ -15256,7 +15256,7 @@ impl VectorApp {
 
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
-        let any = self.has_staged();
+        let any = self.has_staged() || self.post_has_poll();
         let editing = matches!(self.mode, Mode::Edit { .. });
         self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
@@ -16493,25 +16493,46 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// The Create Poll card, for the open channel.
+    /// A poll is a Channel message or part of a new post: a comment or a thread's reply can't be one.
+    pub(super) fn offers_poll(&self) -> bool {
+        matches!(self.forum_mode(), None | Some(forum_ops::Mode::Compose)) && self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some())
+    }
+
+    /// The Create Poll card, for the open channel, or for the post being written in it.
     fn open_poll_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(channel) = self.open.clone() else { return };
         self.attach = None;
         self.mini = None;
         let question = cx.new(crate::pollcompose::question_input);
-        let answers: Vec<Entity<TextInput>> = (1..=2).map(|n| cx.new(|cx| crate::pollcompose::answer_input(n, cx))).collect();
+        let post = self.forum.compose.as_ref().filter(|_| matches!(self.forum_mode(), Some(forum_ops::Mode::Compose)));
+        let for_post = post.is_some();
+        let draft = post.and_then(|c| c.poll.clone());
+        let labels = draft.as_ref().map(|d| d.labels.clone()).unwrap_or_default();
+        let answers: Vec<Entity<TextInput>> = (0..labels.len().max(2))
+            .map(|i| {
+                cx.new(|cx| {
+                    let mut input = crate::pollcompose::answer_input(i + 1, cx);
+                    if let Some(l) = labels.get(i) {
+                        input.set_text(l, cx);
+                    }
+                    input
+                })
+            })
+            .collect();
         self.watch_poll_input(&question, window, cx);
         for a in &answers {
             self.watch_poll_input(a, window, cx);
         }
-        window.focus(&question.focus_handle(cx), cx);
+        let first = if for_post { &answers[0] } else { &question };
+        window.focus(&first.focus_handle(cx), cx);
         window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
+            for_post,
             answers,
-            multi: false,
-            days: crate::pollcompose::DEFAULT_DAYS,
+            multi: draft.as_ref().is_some_and(|d| d.multi),
+            days: draft.map_or(crate::pollcompose::DEFAULT_DAYS, |d| d.days),
             busy: false,
             error: None,
         });
@@ -16575,9 +16596,21 @@ impl VectorApp {
             Act::Submit => {
                 if !m.valid(cx) || m.busy {
                     if !m.busy {
-                        m.error = Some(t::poll_needs_two().to_string());
+                        m.error = Some(if m.for_post { t::poll_post_needs_two() } else { t::poll_needs_two() }.to_string());
                     }
                     cx.notify();
+                    return;
+                }
+                if m.for_post {
+                    let labels = m.labels(cx).into_iter().filter(|l| !l.is_empty()).collect();
+                    let draft = crate::pollcompose::Draft { labels, multi: m.multi, days: m.days };
+                    if let Some(c) = self.forum.compose.as_mut().filter(|c| c.channel == m.channel) {
+                        c.poll = Some(draft);
+                    }
+                    self.fades.poll.close(self.poll_compose.take());
+                    self.staged_changed(cx);
+                    window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                    self.notify_forum(cx);
                     return;
                 }
                 let (channel, question, labels, multi, days) =
@@ -16616,6 +16649,7 @@ impl VectorApp {
         let bit = 1u32 << option;
         let picks = self.poll_picks.entry(poll.to_string()).or_default();
         *picks = if multi { *picks ^ bit } else { bit };
+        self.notify_forum(cx);
         cx.notify();
     }
 
@@ -16625,6 +16659,7 @@ impl VectorApp {
         if !self.poll_voting.insert(poll.to_string()) {
             return;
         }
+        self.notify_forum(cx);
         cx.notify();
         let (chat, poll) = (chat.to_string(), poll.to_string());
         let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
@@ -16638,6 +16673,7 @@ impl VectorApp {
                     }
                     Err(e) => this.show_toast(&e, cx),
                 }
+                this.notify_forum(cx);
                 cx.notify();
             })
             .ok();
@@ -19225,7 +19261,7 @@ impl VectorApp {
         let (text, caret) = (input.text().to_string(), input.caret());
         let shown = |app: &Self| (app.shortcode.is_some(), app.mention.is_some(), app.time_pick.is_some(), app.time_chip.as_ref().map(|c| c.key()));
         let (before, send_before) = (shown(self), self.send_shown);
-        let send = !text.trim().is_empty() || self.has_staged();
+        let send = !text.trim().is_empty() || self.has_staged() || self.post_has_poll();
         if send != self.send_shown {
             self.send_shown = send;
             self.send_flipped = Some(web_time::Instant::now());
