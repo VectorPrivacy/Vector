@@ -12583,7 +12583,9 @@ impl VectorApp {
         let menu = !notes || store.chat(&id).is_some();
         let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
         // The header's grid: centred while the name fits, else it takes the room up to the buttons.
-        let actions_w = 40. * ((!notes) as u8 + menu as u8 + pins.is_some() as u8) as f32 + 10.;
+        let actions_w = 40. * ((!notes) as u8 + menu as u8 + pins.is_some() as u8 + (!self.is_slim) as u8) as f32 + 10.;
+        // The phone's back arrow floats over the header's start.
+        let back_w = if self.is_slim { 40. } else { 0. };
         div()
             .h(px(61.))
             .flex_shrink_0()
@@ -12594,14 +12596,15 @@ impl VectorApp {
             .map(|d| {
                 if subtext.is_empty() {
                     d.items_center()
-                        .child(div().flex_1())
+                        .child(div().flex_1().min_w(px(back_w)))
                         .child(div().px(px(10.)).min_w_0().flex().child(name_row.mt(px(5.))))
                         .child(div().flex_1().min_w(px(actions_w)))
                 } else {
-                    d.child(
+                    d.child(div().flex_1().min_w(px(back_w))).child(
                         div()
                             .pt(px(9.))
                             .max_w(gpui::relative(0.6))
+                            .min_w_0()
                             .flex()
                             .flex_col()
                             .items_center()
@@ -12637,6 +12640,7 @@ impl VectorApp {
                                     }),
                             ),
                     )
+                    .child(div().flex_1().min_w(px(actions_w)))
                 }
             })
             .child(
