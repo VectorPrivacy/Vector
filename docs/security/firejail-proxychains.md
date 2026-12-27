@@ -99,7 +99,8 @@ On a fresh install, before you have picked a network:
 
 - Versions up to and including 0.6.0-21 check GitHub for updates directly. Later versions wait until
   you have an account.
-- If your system language is not English, Vector downloads that language from GitHub directly.
+- If your system is set to a language other than English that Vector is translated into, it downloads
+  that translation from GitHub directly.
 
 Do not use proxychains. With `proxy_dns` on, Vector cannot connect at all. With it off, your DNS
 lookups go outside the proxy, and so can anything that is not TCP, such as calls.
