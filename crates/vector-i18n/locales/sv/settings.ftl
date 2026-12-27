@@ -129,7 +129,6 @@ settings-toggle-strip-tracking = Förhindra spårning via länkar
 
 settings-toggle-private-clipboard = Privat urklipp
 
-settings-toggle-send-typing-indicators = Visa när jag skriver
 
 settings-toggle-privacy-proxy-media = Förhandsvisningar och media via proxy
 

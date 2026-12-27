@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Спречи следење преку линк
 
 settings-toggle-private-clipboard = Приватна табла со исечоци
 
-settings-toggle-send-typing-indicators = Покажувај кога пишувам
 
 settings-toggle-privacy-proxy-media = Прегледи и медиуми преку прокси
 

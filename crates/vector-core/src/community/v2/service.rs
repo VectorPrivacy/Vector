@@ -905,9 +905,21 @@ pub async fn send_typing<T: Transport + ?Sized>(
     community: &CommunityV2,
     channel_id: &ChannelId,
 ) -> Result<(), String> {
+    send_activity(transport, community, channel_id, crate::activity::Activity::TYPING).await
+}
+
+/// [`send_typing`] for any [`crate::activity::Activity`].
+pub async fn send_activity<T: Transport + ?Sized>(
+    transport: &T,
+    community: &CommunityV2,
+    channel_id: &ChannelId,
+    activity: crate::activity::Activity,
+) -> Result<(), String> {
+    use crate::activity::{Activity, TYPING_SECS};
     let (author_pk, group, epoch) = chat_send_context(community, channel_id)?;
-    let at_ms = now_ms();
-    let rumor = chat::build_typing_rumor(author_pk, channel_id, epoch, at_ms);
+    // Clients that don't know a stop read typing that has just lapsed, which clears it there too.
+    let at_ms = if activity == Activity::Stopped { now_ms().saturating_sub(TYPING_SECS * 1000) } else { now_ms() };
+    let rumor = chat::build_activity_rumor(author_pk, channel_id, epoch, activity, at_ms);
     publish_chat(transport, community, &group, author_pk, channel_id, epoch, rumor, at_ms, true).await.map(|_| ())
 }
 
@@ -39497,6 +39509,27 @@ mod tests {
             crate::db::community::get_message_key(&rumor_hex).unwrap().is_none() && !crate::db::community::has_wrap_owner(&rumor_hex).unwrap(),
             "ephemeral sends must not keep delete keys"
         );
+    }
+
+    #[tokio::test]
+    async fn a_richer_activity_is_a_typing_event_and_its_stop_reads_as_lapsed() {
+        use crate::activity::{Activity, FileKind, TYPING_SECS};
+        let (bed, owner, _member) = TestBed::new();
+        bed.swap_to(&owner);
+        let community = create_community(&bed.relay, "Act", bed.relays.clone(), None).await.unwrap();
+        let general = community.channels[0].id;
+        let group = channel_group_key(&community.community_root, &general, community.root_epoch);
+        let mut sub = bed.relay.subscribe(Query { kinds: vec![stream::KIND_WRAP_EPHEMERAL], authors: vec![group.pk_hex()], ..Default::default() });
+        for said in [Activity::Sending { kind: FileKind::Video, percent: Some(45) }, Activity::Recording { secs: 7 }, Activity::Stopped] {
+            send_activity(&bed.relay, &community, &general, said.clone()).await.unwrap();
+            let wrap = sub.try_recv().expect("it streams to a live subscriber");
+            let Ok(ChatEvent::Typing { opened }) = chat::open_chat_event(&wrap, &group, &general, community.root_epoch) else {
+                panic!("clients that don't know {said:?} must still read typing");
+            };
+            assert_eq!(Activity::from_tags(opened.rumor.tags.iter()), said);
+            let lapsed = opened.at_ms / 1000 + TYPING_SECS <= crate::clock::now_secs();
+            assert_eq!(lapsed, said == Activity::Stopped);
+        }
     }
 
     /// The owner key my own wrap of `rumor_hex` at `address` derives to.

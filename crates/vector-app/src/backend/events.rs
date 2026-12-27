@@ -117,18 +117,9 @@ impl InboundEventHandler for Handler {
         );
     }
 
-    fn on_community_typing(&self, chat_id: &str, npub: &str, until: u64) {
+    fn on_community_activity(&self, chat_id: &str, npub: &str, until: u64, activity: vector_core::activity::Activity) {
         let (chat_id, npub) = (chat_id.to_string(), npub.to_string());
-        db::spawn_bound(async move {
-            let typers = STATE
-                .lock()
-                .await
-                .update_typing_and_get_active(&chat_id, &npub, until);
-            vector_core::emit_event(
-                "typing-update",
-                &json!({ "conversation_id": chat_id, "typers": typers }),
-            );
-        });
+        db::spawn_bound(async move { vector_core::activity::show(&chat_id, &npub, until, activity).await });
     }
 
     fn on_community_presence(&self, p: &vector_core::Presence<'_>) {

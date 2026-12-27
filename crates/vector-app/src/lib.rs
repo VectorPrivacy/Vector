@@ -170,6 +170,7 @@ mod handoff;
 mod vkselect;
 mod callvideo;
 mod callpics;
+mod doing;
 mod downgrade;
 mod screenpick;
 #[cfg(not(target_family = "wasm"))]

@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = Sembunyikan bar komuniti
 settings-toggle-web-previews = Papar pratonton web
 settings-toggle-strip-tracking = Halang penjejakan URL
 settings-toggle-private-clipboard = Papan keratan peribadi
-settings-toggle-send-typing-indicators = Hantar penunjuk menaip
 settings-toggle-privacy-proxy-media = Proksi pratonton & media
 settings-toggle-players = Pemain video
 settings-toggle-streamer-on = Mod Penstrim

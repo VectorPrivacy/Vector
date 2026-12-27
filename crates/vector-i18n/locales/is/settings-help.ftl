@@ -72,8 +72,6 @@ settings-help-open-at-startup = Opna Vector þegar tölvan ræsist
 settings-help-private-clipboard = Einkaklemmuspjald
     .text = Skrá sem þú afritar í Vector <b>fer aðeins í minni Vector</b> en aldrei á diskinn. Þú getur límt hana í hvaða spjall sem er og hún heldur nafni sínu og gerð.<br><br>Þú getur hins vegar ekki límt hana í önnur forrit.<br><br>Ef þú slekkur á þessu fara skrárnar á klemmuspjald kerfisins og þú getur límt þær hvar sem er, líka í Finder og Explorer. Þá er afrit vistað á diskinn og því eytt næst þegar þú opnar Vector.
 
-settings-help-send-typing = Sýna þegar ég skrifa
-    .text = Fólk <b>sér þegar þú ert að skrifa</b> því skilaboð.<br><br>Slökktu á þessu ef þú vilt geta skrifað í ró og næði.
 
 settings-help-proxy-media = Sækja myndefni um milliþjón
     .text = Vector sækir forskoðun hlekkja og allar skrár um Magnitude-þjóninn þinn en ekki beint í tækið. Þetta á við um prófílmyndir, forsíðumyndir, sérsniðin tjákn, GIF, myndir úr hlekkjum, viðhengi, bakgrunna, táknmyndir samfélaga og smáöpp. Aðeins Nostr-endurvarparnir þínir og þjónar Vector fá beina tengingu.<br><br>Þegar þú sækir skrá beint sér sá sem hýsir hana IP-töluna <b>þína</b>. Ef Magnitude sækir hana sést aðeins tala þjónsins. Þú þarft að hafa Magnitude-þjón sem býður upp á þetta á Blossom-listanum þínum.<br><br>Ef þú notar Tor eða I2P og enginn Magnitude-þjónn getur sótt forskoðunina er hún sótt um það net.<br><br>Ef þú slekkur á þessu er allt sótt beint.

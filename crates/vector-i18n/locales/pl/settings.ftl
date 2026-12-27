@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = Ukryj pasek społeczności
 settings-toggle-web-previews = Wyświetlaj podglądy stron
 settings-toggle-strip-tracking = Blokuj śledzenie w adresach URL
 settings-toggle-private-clipboard = Prywatny schowek
-settings-toggle-send-typing-indicators = Wysyłaj wskaźniki pisania
 settings-toggle-privacy-proxy-media = Podglądy i multimedia przez proxy
 settings-toggle-players = Odtwarzacze wideo
 settings-toggle-streamer-on = Tryb streamera

@@ -72,8 +72,6 @@ settings-help-open-at-startup = Maak Vector oop wanneer die rekenaar begin
 settings-help-private-clipboard = Privaat knipbord
     .text = Wanneer dit aan is, <b>bly ’n lêer wat jy in Vector kopieer in Vector se geheue</b>: plak dit in enige klets hier en dit kom met sy naam en tipe aan, sonder om ooit aan jou skyf te raak.<br><br>Ander apps kan dit nie plak terwyl hierdie aan is nie.<br><br>Af: gekopieerde lêers gaan as regte lêers na jou stelsel se knipbord, sodat jy dit in enige app, Finder of Explorer kan plak. Dit skryf ’n tydelike kopie na die skyf, wat uitgevee word die volgende keer dat Vector oopmaak.
 
-settings-help-send-typing = Wys wanneer ek tik
-    .text = Wanneer dit aan is, <b>sien jou kontakte wanneer jy</b> ’n boodskap vir hulle <b>tik</b>.<br><br>Skakel dit af as jy liewer wil tik sonder dat ander dit weet.
 
 settings-help-proxy-media = Haal voorskoue en media via bediener
     .text = Haal skakelvoorskoue en elke aflaai (profielfoto’s, baniere, eie emoji’s, GIF’s, prente wat as skakels geplaas is, aanhegsels, muurpapiere, gemeenskapslogo’s, Mini-apps) deur jou Magnitude-bediener in plaas van vanaf hierdie toestel. Net jou Nostr-relês en Vector se eie bedieners word direk bereik.<br><br>’n Lêer wat direk laai, is ’n versoek van <b>jou</b> adres af aan wie dit ook al huisves; deur Magnitude sien hulle eerder die bediener. Dit het ’n Magnitude-bediener in jou Blossom-lys nodig wat dit aanbied.<br><br>Op Tor of I2P laai ’n skakelvoorskou deur daardie netwerk as daar geen Magnitude-bediener is om dit te haal nie.<br><br>Af: alles laai direk van sy bron af.

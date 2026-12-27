@@ -74,6 +74,13 @@ pub trait InboundEventHandler: Send + Sync {
     /// A Community typing indicator (ephemeral). `until` is the unix-secs the typer stops being active.
     fn on_community_typing(&self, _chat_id: &str, _npub: &str, _until: u64) {}
 
+    /// [`Self::on_community_typing`] with what they are doing; `until` is 0 when it stopped.
+    fn on_community_activity(&self, chat_id: &str, npub: &str, until: u64, activity: crate::activity::Activity) {
+        if activity != crate::activity::Activity::Stopped {
+            self.on_community_typing(chat_id, npub, until);
+        }
+    }
+
     /// Someone joined or left a voice Channel's call, or went stale (`community::v2::voice`).
     fn on_voice_presence(&self, _channel_id: &str) {}
 
@@ -410,6 +417,9 @@ impl InboundEventHandler for BatchingPersist<'_> {
     }
     fn on_community_typing(&self, chat_id: &str, npub: &str, until: u64) {
         self.inner.on_community_typing(chat_id, npub, until)
+    }
+    fn on_community_activity(&self, chat_id: &str, npub: &str, until: u64, activity: crate::activity::Activity) {
+        self.inner.on_community_activity(chat_id, npub, until, activity)
     }
     fn on_community_webxdc(
         &self,
@@ -1216,16 +1226,12 @@ pub async fn commit_prepared_event(
                 RumorProcessingResult::Edit { message_id, new_content, edited_at, emoji_tags, text_spans, update, mut event } => {
                     commit_edit(&mut event, &contact, &message_id, &new_content, edited_at, emoji_tags, text_spans, update, &wrapper_event_id, is_mine, handler).await
                 }
-                RumorProcessingResult::TypingIndicator { profile_id, until } => {
-                    let active_typers = {
-                        let mut state = crate::state::STATE.lock().await;
-                        state.update_typing_and_get_active(&contact, &profile_id, until)
-                    };
-                    crate::traits::emit_event("typing-update", &serde_json::json!({
-                        "conversation_id": contact,
-                        "typers": active_typers,
-                    }));
-                    handler.on_dm_typing(&contact, &profile_id, until);
+                RumorProcessingResult::TypingIndicator { profile_id, until, activity } => {
+                    let stopped = activity == crate::activity::Activity::Stopped;
+                    crate::activity::show(&contact, &profile_id, until, activity).await;
+                    if !stopped {
+                        handler.on_dm_typing(&contact, &profile_id, until);
+                    }
                     false
                 }
                 RumorProcessingResult::PivxPayment { gift_code, amount_piv, address, message_id, mut event } => {

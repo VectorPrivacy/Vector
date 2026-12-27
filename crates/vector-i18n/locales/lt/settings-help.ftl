@@ -72,8 +72,6 @@ settings-help-open-at-startup = Atidaryti Vector įjungus kompiuterį
 settings-help-private-clipboard = Privati iškarpinė
     .text = Įjungus programėlėje Vector nukopijuotas failas <b>lieka jos atmintyje</b>: įklijuok jį į bet kurį pokalbį ir jis atsiras su savo pavadinimu ir tipu, o į diską nebus nieko įrašyta.<br><br>Kol tai įjungta, kitose programėlėse jo įklijuoti nepavyks.<br><br>Išjungus: nukopijuoti failai patenka į sistemos iškarpinę kaip tikri failai, todėl juos galima įklijuoti bet kurioje programėlėje, Finder ar Explorer lange. Tam diske sukuriama laikina kopija, kuri ištrinama kitą kartą atidarius Vector.
 
-settings-help-send-typing = Rodyti, kad rašau
-    .text = Įjungus <b>pašnekovai mato, kad rašai</b> jiems žinutę.<br><br>Išjunk, jei nenori, kad kiti tai matytų.
 
 settings-help-proxy-media = Peržiūros ir medija per tarpinį serverį
     .text = Nuorodų peržiūros ir visi atsisiunčiami failai (profilio nuotraukos, viršeliai, savi jaustukai, GIF, nuorodomis įkelti paveikslėliai, priedai, fonai, bendruomenių logotipai, miniprogramėlės) gaunami per tavo Magnitude serverį, o ne tiesiai iš šio įrenginio. Tiesiogiai jungiamasi tik prie Nostr perdavimo serverių ir pačios Vector serverių.<br><br>Kai failas įkeliamas tiesiogiai, jo serveris mato <b>tavo</b> adresą; per Magnitude jis mato tik tarpinį serverį. Reikia, kad Blossom sąraše būtų tokią galimybę siūlantis Magnitude serveris.<br><br>Naudojant Tor arba I2P, kai nėra Magnitude serverio, nuorodų peržiūros įkeliamos per tą tinklą.<br><br>Išjungus: viskas įkeliama tiesiai iš šaltinio.

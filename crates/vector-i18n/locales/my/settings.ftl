@@ -128,7 +128,6 @@ settings-toggle-strip-tracking = URL ခြေရာခံမှု တားဆ
 
 settings-toggle-private-clipboard = ကိုယ်ပိုင် ကလစ်ဘုတ်
 
-settings-toggle-send-typing-indicators = စာရိုက်နေကြောင်း ပို့ရန်
 
 settings-toggle-privacy-proxy-media = ကြိုကြည့်ချက်နှင့် မီဒီယာကို ပရောက်စီသုံးရန်
 

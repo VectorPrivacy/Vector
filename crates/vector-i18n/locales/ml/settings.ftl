@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = കമ്മ്യൂണിറ്റി റെ�
 settings-toggle-web-previews = വെബ് പ്രിവ്യൂകൾ കാണിക്കുക
 settings-toggle-strip-tracking = URL ട്രാക്കിംഗ് തടയുക
 settings-toggle-private-clipboard = സ്വകാര്യ ക്ലിപ്പ്ബോർഡ്
-settings-toggle-send-typing-indicators = ടൈപ്പിംഗ് സൂചനകൾ അയയ്‌ക്കുക
 settings-toggle-privacy-proxy-media = പ്രിവ്യൂകളും മീഡിയയും പ്രോക്സി വഴി
 settings-toggle-players = വീഡിയോ പ്ലെയറുകൾ
 settings-toggle-streamer-on = സ്ട്രീമർ മോഡ്

@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = پنهان کردن نوار انجمن‌ها
 settings-toggle-web-previews = پیش‌نمایش لینک‌ها
 settings-toggle-strip-tracking = حذف ردیاب از لینک‌ها
 settings-toggle-private-clipboard = کلیپ‌بورد خصوصی
-settings-toggle-send-typing-indicators = نشان دادن «دارد می‌نویسد»
 settings-toggle-privacy-proxy-media = پیش‌نمایش و رسانه از پراکسی
 settings-toggle-players = پخش‌کننده‌های ویدیو
 settings-toggle-streamer-on = حالت استریمر

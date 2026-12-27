@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = 隱藏社群側欄
 settings-toggle-web-previews = 顯示網頁預覽
 settings-toggle-strip-tracking = 防止網址追蹤
 settings-toggle-private-clipboard = 私密剪貼簿
-settings-toggle-send-typing-indicators = 傳送「輸入中」狀態
 settings-toggle-privacy-proxy-media = 以代理載入預覽和媒體
 settings-toggle-players = 影片播放器
 settings-toggle-streamer-on = 實況模式

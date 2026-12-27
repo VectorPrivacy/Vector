@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = کمیونٹیز کی پٹی چھپائیں
 settings-toggle-web-previews = لنک کے پری ویو دکھائیں
 settings-toggle-strip-tracking = لنک سے ٹریکنگ ہٹائیں
 settings-toggle-private-clipboard = نجی کلپ بورڈ
-settings-toggle-send-typing-indicators = ”لکھ رہے ہیں“ دکھائیں
 settings-toggle-privacy-proxy-media = پری ویو اور میڈیا پراکسی سے
 settings-toggle-players = ویڈیو پلیئر
 settings-toggle-streamer-on = اسٹریمر موڈ

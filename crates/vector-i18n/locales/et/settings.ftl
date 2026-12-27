@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Takista linkide kaudu jälgimist
 
 settings-toggle-private-clipboard = Privaatne lõikelaud
 
-settings-toggle-send-typing-indicators = Näita teistele, kui kirjutan
 
 settings-toggle-privacy-proxy-media = Eelvaated ja meedia proksi kaudu
 

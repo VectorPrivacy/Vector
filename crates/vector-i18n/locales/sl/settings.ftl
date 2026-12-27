@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Odstrani sledilnike iz povezav
 
 settings-toggle-private-clipboard = Zasebno odložišče
 
-settings-toggle-send-typing-indicators = Pokaži drugim, da tipkam
 
 settings-toggle-privacy-proxy-media = Predogledi in predstavnost prek posrednika
 

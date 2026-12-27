@@ -50,6 +50,7 @@ pub mod tags;
 pub mod types;
 pub mod profile;
 pub mod chat;
+pub mod activity;
 pub mod clock;
 pub mod boot_payload;
 pub mod compact;
@@ -1500,6 +1501,11 @@ impl VectorCore {
     /// Send an ephemeral typing indicator to a DM recipient. Fire-and-forget
     /// with a 30-second NIP-40 expiry so relays purge it quickly.
     pub async fn send_typing(&self, to_npub: &str) -> Result<()> {
+        self.send_activity(to_npub, activity::Activity::TYPING).await
+    }
+
+    /// [`Self::send_typing`] for any [`activity::Activity`]: clients without it see typing.
+    pub async fn send_activity(&self, to_npub: &str, activity: activity::Activity) -> Result<()> {
         use nostr_sdk::prelude::*;
 
         let client = state::nostr_client().ok_or(VectorError::Other("Not connected".into()))?;
@@ -1510,11 +1516,14 @@ impl VectorCore {
             return Ok(());
         }
 
-        let expiry = Timestamp::from_secs(crate::clock::timestamp().as_secs() + 30);
+        let now = crate::clock::timestamp().as_secs();
+        let expiry = Timestamp::from_secs(now + activity::TYPING_SECS);
+        // A stop is already expired inside its wrap, so clients that don't know it drop it.
         let rumor = EventBuilder::new(Kind::ApplicationSpecificData, "typing")
             .tag(Tag::public_key(pubkey))
             .tag(Tag::custom("d", vec!["vector"]))
-            .tag(Tag::expiration(expiry))
+            .tag(Tag::expiration(Timestamp::from_secs(now + activity.lasts_secs())))
+            .tags(activity.to_tag())
             .finalize_unsigned_with_id(my_public_key);
 
         // No usable signer stays VectorError::Other, as SDK callers match it; resolving a local
@@ -2925,6 +2934,11 @@ impl VectorCore {
 
     /// Send an ephemeral typing indicator to a Community channel.
     pub async fn send_community_typing(&self, channel_id: &str) -> Result<()> {
+        self.send_community_activity(channel_id, activity::Activity::TYPING).await
+    }
+
+    /// [`Self::send_community_typing`] for any [`activity::Activity`].
+    pub async fn send_community_activity(&self, channel_id: &str, activity: activity::Activity) -> Result<()> {
         use crate::community::transport::LiveTransport;
         let id = self.v2_community_for_channel(channel_id)?.ok_or_else(|| VectorError::Other("unknown community channel".into()))?;
         let community = crate::db::community::load_community_v2(&id)
@@ -2932,7 +2946,7 @@ impl VectorCore {
             .ok_or_else(|| VectorError::Other("v2 community not found".into()))?;
         let ch = crate::community::ChannelId(crate::simd::hex::hex_to_bytes_32(channel_id));
         let transport = LiveTransport::with_timeout(std::time::Duration::from_secs(8));
-        crate::community::v2::service::send_typing(&transport, &community, &ch)
+        crate::community::v2::service::send_activity(&transport, &community, &ch, activity)
             .await
             .map_err(VectorError::Other)
     }

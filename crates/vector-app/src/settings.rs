@@ -252,16 +252,15 @@ pub const AUTOPLAY: [Toggle; 2] = [
 /// Display's slim-only row: the rail folded with nothing to pull it out.
 pub const RAIL_HIDDEN: Toggle = t("cc_rail_hidden", t::settings_toggle_cc_rail_hidden, "hideRail", Home::Device("true", "false", false), "chat-list");
 
-pub const PRIVACY: [Toggle; 5] = [
+pub const PRIVACY: [Toggle; 4] = [
     t("web_previews", t::settings_toggle_web_previews, "webPreviews", Home::Sql(true), ""),
     t("strip_tracking", t::settings_toggle_strip_tracking, "stripTracking", Home::Sql(true), ""),
-    t("send_typing_indicators", t::settings_toggle_send_typing_indicators, "sendTyping", Home::Sql(true), ""),
     t("privacy_proxy_media", t::settings_toggle_privacy_proxy_media, "proxyMedia", Home::Sql(true), ""),
     t("private_clipboard", t::settings_toggle_private_clipboard, "privateClipboard", Home::Sql(true), ""),
 ];
 
 /// Status and Activity: Private mode, then each activity's reach, then public music.
-pub const PRESENCE: [Toggle; 11] = [
+pub const PRESENCE: [Toggle; 17] = [
     t("presence_private", t::settings_toggle_presence_private, "presence", Home::Presence, ""),
     t("presence_playing_contacts", t::settings_toggle_presence_playing_contacts, "presence", Home::Presence, ""),
     t("presence_playing_communities", t::settings_toggle_presence_playing_communities, "presence", Home::Presence, ""),
@@ -269,6 +268,12 @@ pub const PRESENCE: [Toggle; 11] = [
     t("presence_voice_communities", t::settings_toggle_presence_voice_communities, "presence", Home::Presence, ""),
     t("presence_dmcall_contacts", t::settings_toggle_presence_dmcall_contacts, "presence", Home::Presence, ""),
     t("presence_dmcall_communities", t::settings_toggle_presence_dmcall_communities, "presence", Home::Presence, ""),
+    t("presence_typing_contacts", t::settings_toggle_presence_typing_contacts, "presence", Home::Presence, ""),
+    t("presence_typing_communities", t::settings_toggle_presence_typing_communities, "presence", Home::Presence, ""),
+    t("presence_recording_contacts", t::settings_toggle_presence_recording_contacts, "presence", Home::Presence, ""),
+    t("presence_recording_communities", t::settings_toggle_presence_recording_communities, "presence", Home::Presence, ""),
+    t("presence_sending_contacts", t::settings_toggle_presence_sending_contacts, "presence", Home::Presence, ""),
+    t("presence_sending_communities", t::settings_toggle_presence_sending_communities, "presence", Home::Presence, ""),
     t("presence_listening_contacts", t::settings_toggle_presence_listening_contacts, "presenceMusic", Home::Presence, ""),
     t("presence_listening_communities", t::settings_toggle_presence_listening_communities, "presenceMusic", Home::Presence, ""),
     t("presence_music_public", t::settings_toggle_presence_music_public, "presenceMusic", Home::Presence, ""),
@@ -276,7 +281,8 @@ pub const PRESENCE: [Toggle; 11] = [
 ];
 
 /// Each Status and Activity switch as it stands in `c`.
-pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 11] {
+pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, bool); 17] {
+    let typing = c.typing_reach();
     [
         ("presence_private", c.mode == vector_core::presence::Mode::Private),
         ("presence_playing_contacts", c.act.playing.contacts),
@@ -285,6 +291,12 @@ pub fn presence_values(c: &vector_core::presence::Config) -> [(&'static str, boo
         ("presence_voice_communities", c.act.voice.communities),
         ("presence_dmcall_contacts", c.act.dm_call.contacts),
         ("presence_dmcall_communities", c.act.dm_call.communities),
+        ("presence_typing_contacts", typing.contacts),
+        ("presence_typing_communities", typing.communities),
+        ("presence_recording_contacts", c.act.recording.contacts),
+        ("presence_recording_communities", c.act.recording.communities),
+        ("presence_sending_contacts", c.act.sending.contacts),
+        ("presence_sending_communities", c.act.sending.communities),
         ("presence_listening_contacts", c.act.listening.contacts),
         ("presence_listening_communities", c.act.listening.communities),
         ("presence_music_public", c.music_public),
@@ -298,6 +310,7 @@ pub fn presence_apply(key: &str, value: bool) -> Result<(), String> {
         let mode = if value { vector_core::presence::Mode::Private } else { vector_core::presence::Mode::Public };
         return vector_core::presence::set_mode(mode);
     }
+    use vector_core::presence::config::Reach;
     vector_core::presence::edit(|c| match key {
         "presence_playing_contacts" => c.act.playing.contacts = value,
         "presence_playing_communities" => c.act.playing.communities = value,
@@ -305,6 +318,12 @@ pub fn presence_apply(key: &str, value: bool) -> Result<(), String> {
         "presence_voice_communities" => c.act.voice.communities = value,
         "presence_dmcall_contacts" => c.act.dm_call.contacts = value,
         "presence_dmcall_communities" => c.act.dm_call.communities = value,
+        "presence_typing_contacts" => c.act.typing = Some(Reach { contacts: value, ..c.typing_reach() }),
+        "presence_typing_communities" => c.act.typing = Some(Reach { communities: value, ..c.typing_reach() }),
+        "presence_recording_contacts" => c.act.recording.contacts = value,
+        "presence_recording_communities" => c.act.recording.communities = value,
+        "presence_sending_contacts" => c.act.sending.contacts = value,
+        "presence_sending_communities" => c.act.sending.communities = value,
         "presence_listening_contacts" => c.act.listening.contacts = value,
         "presence_listening_communities" => c.act.listening.communities = value,
         "presence_music_public" => c.music_public = value,
@@ -415,7 +434,7 @@ pub fn help(key: &str) -> Option<(SharedString, String)> {
             t::settings_help_keep_unencrypted_text(crate::backend::mediaport::public_folder().to_string()),
         ),
         "stripTracking" => (t::settings_help_strip_tracking(), t::settings_help_strip_tracking_text()),
-        "sendTyping" => (t::settings_help_send_typing(), t::settings_help_send_typing_text()),
+        "typingWords" => (t::settings_help_typing_words(), t::settings_help_typing_words_text()),
         "proxyMedia" => (t::settings_help_proxy_media(), t::settings_help_proxy_media_text()),
         "privateClipboard" => (t::settings_help_private_clipboard(), t::settings_help_private_clipboard_text()),
         "gameOverlay" => (t::settings_help_game_overlay(), t::settings_help_game_overlay_text()),
@@ -632,6 +651,14 @@ pub struct Settings {
     pub lang_filter: Entity<TextInput>,
     /// The overlay's game list's search field, and what is in it.
     pub overlay_filter: Entity<TextInput>,
+    /// The account's perk tier, which decides the words it may show for typing.
+    pub typing_tier: u8,
+    pub typing_says: String,
+    /// Our own name, for how others see the words.
+    pub typing_name: String,
+    pub typing_own: Entity<TextInput>,
+    /// What that field holds.
+    pub typing_own_text: String,
     pub overlay_query: String,
     /// Steam games installed here, by overlay key and name, once read.
     pub overlay_steam: Vec<(String, String)>,
@@ -2370,11 +2397,14 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(div().flex_1().min_w_0().child(t::settings_presence_doing().to_uppercase()))
         .child(col(0, heads[0].clone()))
         .child(col(1, heads[1].clone()));
-    let rows: [(SharedString, SharedString, [(&'static str, &'static str); 2]); 4] = [
+    let rows: [(SharedString, SharedString, [(&'static str, &'static str); 2]); 7] = [
         (t::settings_presence_playing(), t::settings_presence_playing_hint(), [("pres-playing-c", "presence_playing_contacts"), ("pres-playing-m", "presence_playing_communities")]),
         (t::settings_presence_voice(), t::settings_presence_voice_hint(), [("pres-voice-c", "presence_voice_contacts"), ("pres-voice-m", "presence_voice_communities")]),
         (t::settings_presence_dmcall(), t::settings_presence_dmcall_hint(), [("pres-dmcall-c", "presence_dmcall_contacts"), ("pres-dmcall-m", "presence_dmcall_communities")]),
         (t::settings_presence_listening(), t::settings_presence_listening_hint(), [("pres-listening-c", "presence_listening_contacts"), ("pres-listening-m", "presence_listening_communities")]),
+        (t::settings_presence_typing(), t::settings_presence_typing_hint(), [("pres-typing-c", "presence_typing_contacts"), ("pres-typing-m", "presence_typing_communities")]),
+        (t::settings_presence_recording(), t::settings_presence_recording_hint(), [("pres-recording-c", "presence_recording_contacts"), ("pres-recording-m", "presence_recording_communities")]),
+        (t::settings_presence_sending(), t::settings_presence_sending_hint(), [("pres-sending-c", "presence_sending_contacts"), ("pres-sending-m", "presence_sending_communities")]),
     ];
     let mut grid = div().flex().flex_col().px(px(14.)).pt(px(10.)).pb(px(4.)).rounded(px(12.)).bg(c(0x0f0f0f)).child(header);
     let last = rows.len() - 1;
@@ -2402,9 +2432,57 @@ fn presence_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(line("presence-audience", t::settings_presence_audience(), Some("presence"), audience, on))
         .child(grid)
         .child(div().mt(px(8.)).mb(px(18.)).text_size(px(12.)).text_color(c(0x8a8a8a)).child(t::settings_presence_dot_note()))
+        .child(typing_words(s, on))
         .child(row(s, "presence_device", on, false))
         // Names Nostr: only for those who asked to see the plumbing.
         .when(s.on.get("advanced").copied().unwrap_or(false), |d| d.child(row(s, "presence_music_public", on, false)))
+        .into_any_element()
+}
+
+/// The words shown in place of "typing": ready-made ones with any badge, our own at the top tier.
+fn typing_words(s: &Settings, on: &OnAct) -> AnyElement {
+    use vector_core::activity::{OWN_TIER, PRESET_TIER, PRESETS, Says};
+    let label = t::settings_typing_words();
+    if s.typing_tier < PRESET_TIER {
+        let locked = div().text_size(px(13.)).text_color(c(0x8a8a8a)).child(t::settings_typing_words_locked()).into_any_element();
+        return line("typing-words", label, Some("typingWords"), locked, on).into_any_element();
+    }
+    let owns = s.typing_tier >= OWN_TIER;
+    let choices = crate::kit::choices(if owns { "typing_words_own" } else { "typing_words" }, || {
+        let choice = |value, label: SharedString| crate::kit::Choice { value, label: crate::kit::interned(&label) };
+        std::iter::once(choice("", t::doing_words_typing()))
+            .chain(owns.then(|| choice("own", t::settings_typing_words_own())))
+            .chain(PRESETS.iter().map(|id| choice(id, crate::doing::preset(id))))
+            .collect()
+    });
+    let picked = if choices.iter().any(|c| c.value == s.typing_says) { s.typing_says.as_str() } else { "" };
+    let pick = line("typing-words", label, Some("typingWords"), dropdown("typing-words", choices, picked, s, on), on);
+    let own = picked == "own";
+    div()
+        .flex()
+        .flex_col()
+        .child(pick)
+        .when(own, |d| {
+            // How it reads to everyone else, or the example until something is written.
+            let lang = vector_i18n::language();
+            let says = Says::own(&s.typing_own_text, &lang).or_else(|| Says::own(&t::doing_own_hint(), &lang));
+            let shown = says.map(|w| crate::doing::own_line(&crate::kit::escape(&s.typing_name), &w)).unwrap_or_default();
+            let strong = gpui::HighlightStyle { font_weight: Some(FontWeight::SEMIBOLD), color: Some(c(0xffffff).into()), ..Default::default() };
+            d.child(
+                div()
+                    .mb(px(8.))
+                    .h(px(36.))
+                    .px(px(12.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(8.))
+                    .bg(c(0x141414))
+                    .border_1()
+                    .border_color(c(0x262626))
+                    .child(s.typing_own.clone()),
+            )
+            .child(div().mb(px(18.)).truncate().text_size(px(13.)).text_color(c(0x8a8a8a)).child(crate::kit::rich_with(&shown, strong)))
+        })
         .into_any_element()
 }
 

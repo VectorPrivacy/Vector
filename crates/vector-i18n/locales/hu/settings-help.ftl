@@ -71,8 +71,6 @@ settings-help-open-at-startup = A Vector megnyitása a számítógép indítása
 settings-help-private-clipboard = Privát vágólap
     .text = Bekapcsolva a Vectorban másolt fájl <b>a Vector memóriájában marad</b>: bármelyik itteni csevegésbe beillesztheted, névvel és típussal együtt, és közben sosem kerül a lemezedre.<br><br>Más alkalmazásokba ilyenkor nem illeszthető be.<br><br>Kikapcsolva: a másolt fájl valódi fájlként kerül a rendszer vágólapjára, így bármelyik alkalmazásba beillesztheted, a Finderbe vagy az Intézőbe is. Ehhez egy ideiglenes másolat készül a lemezen, amely a Vector következő megnyitásakor törlődik.
 
-settings-help-send-typing = Gépelés jelzése
-    .text = Bekapcsolva az ismerőseid <b>látják, amikor éppen írsz</b> nekik.<br><br>Kapcsold ki, ha nem szeretnéd, hogy tudják.
 
 settings-help-proxy-media = Előnézetek és média proxyn át
     .text = A linkelőnézeteket és minden letöltést (profilképek, szalagképek, egyéni emojik, GIF-ek, linkként küldött képek, mellékletek, háttérképek, közösségi ikonok, miniappok) nem ez az eszköz, hanem a Magnitude-szervered tölt le. Közvetlenül csak a Nostr-reléidhez és a Vector saját szervereihez csatlakozol.<br><br>Ha egy fájl közvetlenül töltődik be, a tárhelye <b>a te</b> címedet látja, a Magnitude-on át viszont csak a szerverét. Ehhez olyan Magnitude-szerver kell a Blossom-listádon, amely ezt támogatja.<br><br>Toron vagy I2P-n, ha nincs ilyen Magnitude-szerver, a linkelőnézet azon a hálózaton át töltődik be.<br><br>Kikapcsolva: minden közvetlenül a forrásából töltődik be.

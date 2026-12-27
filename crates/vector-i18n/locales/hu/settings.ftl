@@ -129,7 +129,6 @@ settings-toggle-strip-tracking = Követőkódok eltávolítása a linkekből
 
 settings-toggle-private-clipboard = Privát vágólap
 
-settings-toggle-send-typing-indicators = Gépelés jelzése
 
 settings-toggle-privacy-proxy-media = Előnézetek és média proxyn át
 

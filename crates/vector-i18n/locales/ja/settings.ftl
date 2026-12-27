@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = コミュニティレールを隠す
 settings-toggle-web-previews = ウェブプレビューを表示
 settings-toggle-strip-tracking = URLの追跡を防ぐ
 settings-toggle-private-clipboard = プライベートクリップボード
-settings-toggle-send-typing-indicators = 入力中の表示を送信
 settings-toggle-privacy-proxy-media = プレビューとメディアをプロキシ経由にする
 settings-toggle-players = 動画プレーヤー
 settings-toggle-streamer-on = 配信者モード

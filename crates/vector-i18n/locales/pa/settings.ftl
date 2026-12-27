@@ -129,7 +129,6 @@ settings-toggle-strip-tracking = ਲਿੰਕਾਂ ਦੀ ਟ੍ਰੈਕਿੰ
 
 settings-toggle-private-clipboard = ਪ੍ਰਾਈਵੇਟ ਕਲਿੱਪਬੋਰਡ
 
-settings-toggle-send-typing-indicators = "ਟਾਈਪ ਕਰ ਰਹੇ ਹਨ" ਦਿਖਾਓ
 
 settings-toggle-privacy-proxy-media = ਪ੍ਰੀਵਿਊ ਅਤੇ ਮੀਡੀਆ ਪ੍ਰੌਕਸੀ ਰਾਹੀਂ
 

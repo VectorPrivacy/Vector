@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = Community-Leiste ausblenden
 settings-toggle-web-previews = Linkvorschauen anzeigen
 settings-toggle-strip-tracking = URL-Tracking verhindern
 settings-toggle-private-clipboard = Private Zwischenablage
-settings-toggle-send-typing-indicators = Schreibanzeige senden
 settings-toggle-privacy-proxy-media = Vorschauen und Medien über Proxy
 settings-toggle-players = Videoplayer
 settings-toggle-streamer-on = Streamer-Modus

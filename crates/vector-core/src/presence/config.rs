@@ -58,6 +58,16 @@ pub struct Activities {
     /// One-to-one calls.
     #[serde(default = "everyone")]
     pub dm_call: Reach,
+    /// Typing in a chat with them. `None` until set here: [`Config::typing_reach`] reads the
+    /// switch this replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typing: Option<Reach>,
+    /// Recording a voice message for them.
+    #[serde(default = "everyone")]
+    pub recording: Reach,
+    /// Uploading a file to them.
+    #[serde(default = "everyone")]
+    pub sending: Reach,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -71,7 +81,7 @@ fn everyone() -> Reach {
 impl Default for Activities {
     fn default() -> Self {
         let on = Reach { contacts: true, communities: true };
-        Activities { playing: on, listening: Reach { contacts: false, communities: false }, voice: on, dm_call: on }
+        Activities { playing: on, listening: Reach { contacts: false, communities: false }, voice: on, dm_call: on, typing: None, recording: on, sending: on }
     }
 }
 
@@ -124,6 +134,12 @@ pub struct Config {
     /// public status it replaces; empty is cleared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// The words shown for typing: empty for the usual, a preset's id, or `own` for
+    /// [`Self::typing_own`].
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub typing_says: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub typing_own: String,
     /// `:shortcode:`s in [`Self::text`], as the user's packs resolved them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub text_emoji: Vec<crate::types::EmojiTag>,
@@ -172,6 +188,21 @@ impl Config {
             (Mode::Public, None) => Show::Show,
             (Mode::Private, None) => Show::Hide,
         }
+    }
+
+    /// Who sees this account typing.
+    pub fn typing_reach(&self) -> Reach {
+        self.act.typing.unwrap_or_else(|| {
+            let on = crate::db::settings::get_sql_setting("send_typing_indicators".to_string()).ok().flatten().is_none_or(|v| v == "true" || v == "1");
+            Reach { contacts: on, communities: on }
+        })
+    }
+
+    /// The words chosen in place of "typing", whether or not this account's perks cover them.
+    /// `lang`: the language own words are written in.
+    pub fn typing_words(&self, lang: &str) -> Option<crate::activity::Says> {
+        use crate::activity::Says;
+        if self.typing_says == "own" { Says::own(&self.typing_own, lang) } else { Says::preset(&self.typing_says) }
     }
 
     /// The manual status as it stands at `now_secs`.

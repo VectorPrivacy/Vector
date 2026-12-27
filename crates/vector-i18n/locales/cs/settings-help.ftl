@@ -69,8 +69,6 @@ settings-help-minimize-to-tray = Minimalizovat do lišty
 settings-help-private-clipboard = Soukromá schránka
     .text = Když je zapnuto, soubor, který ve Vectoru zkopíruješ, <b>zůstane v paměti Vectoru</b>: vlož ho do kteréhokoli chatu tady a dorazí se jménem a typem, aniž by se dotkl disku.<br><br>Jiné aplikace ho vložit nemohou.<br><br>Vypnuto: zkopírované soubory se dají do systémové schránky jako skutečné soubory, takže se vloží do jakékoli aplikace, Finderu nebo Průzkumníka. To zapíše dočasnou kopii na disk, která se smaže při dalším otevření Vectoru.
 
-settings-help-send-typing = Odesílat indikátory psaní
-    .text = Když je zapnuto, Vector <b>upozorní tvé kontakty, když jim píšeš</b> zprávu.<br><br>Vypni to, pokud raději píšeš, aniž by ostatní věděli, že zprávu sestavuješ.
 
 settings-help-proxy-media = Náhledy a média přes proxy
     .text = Načítá náhledy odkazů a každé stahování (avatary, bannery, vlastní emoji, GIFy, obrázky v odkazech, přílohy, tapety, loga komunit, mini apps) přes tvůj server Magnitude místo z tohoto zařízení. Napřímo se komunikuje jen s tvými relayi Nostr a vlastními servery Vectoru.<br><br>Soubor načtený napřímo je požadavek z <b>tvé</b> adresy k tomu, kdo ho hostuje; přes Magnitude uvidí místo toho server. Vyžaduje server Magnitude v tvém seznamu Blossom, který to nabízí.<br><br>Na Toru nebo I2P se náhled odkazu bez serveru Magnitude načte přes tuto síť.<br><br>Vypnuto: vše se načítá přímo ze zdroje.

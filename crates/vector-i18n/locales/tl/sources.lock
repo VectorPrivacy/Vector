@@ -3559,8 +3559,6 @@ settings-help-relays	128956f0c49623df
 settings-help-relays.text	48a7e67b05d4d0df
 settings-help-send-on-enter	2ec4f407ba4b42fa
 settings-help-send-on-enter.text	5145d94def9f961a
-settings-help-send-typing	03cf0e2be6dedadc
-settings-help-send-typing.text	2a39ef9b5c6e5c9f
 settings-help-servers	962b99549dbfb7b5
 settings-help-servers.text	8e2b94f1888dc259
 settings-help-start-menu	230b33d80aa3c02d
@@ -3917,7 +3915,6 @@ settings-toggle-privacy-proxy-media	da168c65951c66da
 settings-toggle-private-clipboard	2e5a72ba135faac6
 settings-toggle-push	e2acfddcd3067684
 settings-toggle-send-on-enter	2ec4f407ba4b42fa
-settings-toggle-send-typing-indicators	03cf0e2be6dedadc
 settings-toggle-stream-consent	5b5005943857e266
 settings-toggle-streamer-on	eaeb3ca5f776c10b
 settings-toggle-streamer-wallpapers	d163b415aa20d758

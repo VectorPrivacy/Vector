@@ -86,7 +86,6 @@ settings-toggle-cc-rail-hidden = Ẩn thanh cộng đồng
 settings-toggle-web-previews = Hiện bản xem trước liên kết
 settings-toggle-strip-tracking = Xóa mã theo dõi trong liên kết
 settings-toggle-private-clipboard = Bộ nhớ tạm riêng tư
-settings-toggle-send-typing-indicators = Gửi trạng thái đang nhập
 settings-toggle-privacy-proxy-media = Tải bản xem trước và media qua proxy
 settings-toggle-players = Trình phát video
 settings-toggle-streamer-on = Chế độ streamer
