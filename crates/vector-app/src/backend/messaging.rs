@@ -58,6 +58,10 @@ pub(super) fn drop_if_cancelled(chat_id: &str, id: &str) -> bool {
 pub struct Callback;
 
 impl SendCallback for Callback {
+    fn keeps_pending(&self) -> bool {
+        true
+    }
+
     fn on_pending(&self, chat_id: &str, msg: &Message) {
         if !msg.attachments.is_empty() {
             UPLOAD_CANCEL

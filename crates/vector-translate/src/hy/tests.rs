@@ -28,6 +28,15 @@ fn phones_never_fetch_it_unasked() {
     assert!(!worth_fetching(4 * 1024, false));
 }
 
+#[test]
+fn it_runs_exactly_where_a_device_is_offered() {
+    for memory in [4, 6, 7, 8, 64] {
+        for phone in [false, true] {
+            assert_eq!(runs(memory * 1024, phone), !devices(memory * 1024, phone).is_empty());
+        }
+    }
+}
+
 /// Needs the model: `HY_MODEL=/path/Hy-MT3-1.8B-Q4_0.gguf cargo test --release --features hy -- --ignored`.
 #[test]
 #[ignore]

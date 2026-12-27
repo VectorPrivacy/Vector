@@ -94,6 +94,9 @@ async fn load(npub: &str) -> Result<Boot, String> {
     if !state.db_loaded {
         // Every read before the first change, so a retry starts from where this one did.
         let profiles = db::profiles::get_all_profiles()?;
+        if let Err(e) = vector_core::sending::recover_unsent() {
+            vector_core::log_warn!("[Boot] {e}");
+        }
         let mut last_messages = db::events::get_all_chats_last_messages().await?;
         let slim_chats = db::chats::get_all_chats()?;
         state.merge_db_profiles(profiles, npub);

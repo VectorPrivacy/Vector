@@ -7,6 +7,7 @@ mod gl_quads;
 #[cfg(target_os = "android")]
 pub mod hardware_buffers;
 mod atlas_uploads;
+mod shader_stages;
 mod wgpu_atlas;
 
 /// GPU bytes the renderer holds, by owner, for a memory census.
@@ -26,6 +27,12 @@ mod wgpu_context;
 mod wgpu_renderer;
 
 pub use cosmic_text_system::*;
+#[cfg(not(target_family = "wasm"))]
+pub use shader_stages::read_shaders_ahead;
+#[cfg(not(target_family = "wasm"))]
+pub use wgpu_renderer::prepare_gpu;
+#[cfg(target_os = "android")]
+pub use wgpu_renderer::prepare_android_gpu;
 pub use wgpu;
 pub use wgpu_atlas::*;
 pub use wgpu_context::*;

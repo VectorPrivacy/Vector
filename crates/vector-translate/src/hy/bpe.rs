@@ -81,6 +81,11 @@ impl Bpe {
         out.extend(syms.into_iter().filter(|&s| s != u32::MAX));
     }
 
+    /// Whether `id` holds a line break.
+    pub fn breaks_line(&self, id: u32) -> bool {
+        self.tokens.get(id as usize).is_some_and(|t| t.contains(self.byte_char[usize::from(b'\n')]))
+    }
+
     /// Text for generated ids; special tokens contribute nothing.
     pub fn decode(&self, ids: &[u32], special_from: u32) -> String {
         let mut bytes = Vec::with_capacity(ids.len() * 4);

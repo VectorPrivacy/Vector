@@ -374,6 +374,8 @@ pub fn run() {
     }
     #[cfg(target_os = "linux")]
     vkselect::narrow();
+    #[cfg(target_os = "linux")]
+    gpui_wgpu::read_shaders_ahead();
     let args = args();
     // A fixture run without its own data dir keeps out of the real account's log.
     applog::init(args.data_dir.clone().or_else(|| args.fixtures.is_none().then(backend::default_data_dir)));

@@ -108,6 +108,7 @@ async fn dispatch_dm(receiver: String, content: String, replied_to: String, prep
         let _ = vector_core::db::events::populate_reply_context(&mut pending).await;
         vector_core::sending::add_pending(&receiver, &pending).await;
         Callback.on_pending(&receiver, &pending);
+        vector_core::sending::keep_pending(&Callback, &receiver, &pending).await;
         let cancel = Callback.cancel_token(&pending_id);
 
         let uploaded = community_files::upload_all(&receiver, &pending_id, prepared, cancel.clone()).await?;
