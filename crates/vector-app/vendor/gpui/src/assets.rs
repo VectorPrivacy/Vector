@@ -205,7 +205,13 @@ impl ImageFrame {
             ImageFrame::Bgr(f) => f.pixels.len(),
             ImageFrame::Packed(f) => f.strip.held_bytes(f.index),
             #[cfg(any(target_os = "macos", target_os = "ios"))]
-            ImageFrame::Yuv(_) => 0,
+            // Both planes, at the decoder's size whatever size it draws at.
+            ImageFrame::Yuv(f) => (0..2)
+                .map(|p| {
+                    objc2_core_video::CVPixelBufferGetBytesPerRowOfPlane(&f.buffer, p)
+                        * objc2_core_video::CVPixelBufferGetHeightOfPlane(&f.buffer, p)
+                })
+                .sum(),
         }
     }
 
