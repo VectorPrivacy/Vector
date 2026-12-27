@@ -810,6 +810,9 @@ impl Overlay {
             _ => None,
         };
         let timeline = matches!(view, View::Chat | View::Post(_));
+        if let Some(post) = &post {
+            self.unfold_sent(&chat, post, cx);
+        }
         let built = if timeline { self.sync_chat_rows(&chat, post.as_deref(), slim, cx) } else { None };
         if let Some((rows, now, mut ctx)) = built {
             ctx.lit = self.rows_ctx.lit.clone();
@@ -872,6 +875,9 @@ impl Overlay {
                 let height = self.chat_list.viewport_bounds().size.height;
                 crate::forum::scroll_resume(&self.chat_list, &resume, ix, height, self.rows_ctx.root.is_some());
             }
+        }
+        if let Some(post) = &post {
+            self.show_sent(&chat, post, cx);
         }
         if let Some((target, asked)) = self.jump.clone() {
             if let Some(ix) = self.chat_ids.iter().position(|i| *i == target) {

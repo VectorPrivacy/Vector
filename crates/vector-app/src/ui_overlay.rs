@@ -1033,6 +1033,24 @@ impl VectorApp {
         Some(resume)
     }
 
+    /// My comments held under `post`.
+    pub(crate) fn overlay_my_comments(&self, chat: &str, post: &str) -> Vec<String> {
+        let store = self.store.borrow();
+        let messages = store.chat(chat).map_or(&[][..], |c| &c.messages[..]);
+        messages.iter().filter(|m| m.mine && m.thread.as_deref() == Some(post)).map(|m| m.id.clone()).collect()
+    }
+
+    /// Opens the folds over `id`; false in a text channel, which has none.
+    pub(crate) fn overlay_unfold(&self, chat: &str, post: &str, id: &str, folding: &mut crate::forum::Folding) -> bool {
+        if self.threads_apart(chat) {
+            return false;
+        }
+        let store = self.store.borrow();
+        let Some(c) = store.chat(chat) else { return false };
+        folding.reveal(&c.messages, post, id);
+        true
+    }
+
     /// Why a comment on `post` can't be sent from here.
     pub(crate) fn overlay_comment_lock(&self, chat: &str, post: &str) -> Option<SharedString> {
         let store = self.store.borrow();

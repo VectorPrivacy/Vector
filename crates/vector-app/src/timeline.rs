@@ -270,7 +270,7 @@ pub struct Ctx<'a> {
     pub game_joining: &'a HashSet<String>,
     pub translations: &'a crate::translation::Translations,
     pub forum: &'a crate::forum::RowCtx,
-    /// Drawn in a game overlay: the hover bar keeps only React and Reply.
+    /// Drawn in a game overlay: the hover bar keeps only React, Reply and Reply in Thread.
     pub overlay: bool,
     /// The message whose toolbar has opened into quick reactions, how far it has opened
     /// (0 to 1), and the reactions it offers.
@@ -2529,7 +2529,7 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         if !dissolved {
             acts.push(("icons/reply.svg", crate::t::msg_reply(), Act::Reply, false, false));
         }
-        if !ctx.overlay && can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
+        if can_thread(&ctx.forum, ctx.store, &ctx.chat.id, m) {
             acts.push(("ui/comment.svg", crate::t::thread_reply(), Act::Thread, false, false));
         }
         if !ctx.overlay && !dissolved && m.mine && crate::data::editable(m, ctx.commands) {
