@@ -3,6 +3,7 @@
 
 
 use gpui::{Context, Pixels, Point, Window};
+use vector_core::Attachment;
 use crate::scan::{lead, lit, matches_from, next, replace_from};
 
 use super::{MenuAct, PopupAct, VectorApp};
@@ -68,10 +69,16 @@ impl VectorApp {
         }
         if let Some(a) = att
             .and_then(|att| m.attachments.iter().find(|a| a.id == att))
-            .filter(|a| crate::attachments::held(a) || (a.downloaded && !a.path.is_empty()))
+            .filter(|a| crate::attachments::offered(&m, a))
         {
+            // Still on its host: Save and Copy fetch it, and there is no file to open yet.
+            if !crate::attachments::local(a) {
+                rows.push((kit::MenuItem::new(crate::attachments::save_label(a), "download"), act(MsgAct::File(a.id.clone()))));
+                if crate::attachments::can_copy(a) {
+                    rows.push((kit::MenuItem::new(crate::attachments::copy_label(a), "copy"), act(MsgAct::CopyFile(a.id.clone()))));
+                }
             // A phone has no folder to reveal: Open and Share hand the file to another app.
-            if cfg!(target_os = "android") {
+            } else if cfg!(target_os = "android") {
                 rows.push((kit::MenuItem::new(t::dialog_open(), "file-search"), act(MsgAct::HandOut(a.id.clone(), false))));
                 rows.push((kit::MenuItem::new(t::msg_share(), "share"), act(MsgAct::HandOut(a.id.clone(), true))));
                 if a.resident {
@@ -336,6 +343,14 @@ impl VectorApp {
     #[cfg(not(target_family = "wasm"))]
     pub(super) fn copy_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {
         let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
+        if !crate::attachments::local(&a) {
+            return self.fetch_then(msg, a, Self::copy_file, cx);
+        }
+        self.copy_file(a, cx);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn copy_file(&mut self, a: Attachment, cx: &mut Context<Self>) {
         // A held attachment's path names where it would be saved, not a file: its bytes go instead.
         let path = if a.path.is_empty() || a.resident {
             String::new()
@@ -504,13 +519,75 @@ impl VectorApp {
 
     pub(super) fn reveal_attachment(&mut self, msg: String, att: String, cx: &mut Context<Self>) {
         let Some(a) = self.message(&msg).and_then(|m| m.attachments.into_iter().find(|a| a.id == att)) else { return };
+        if !a.resident && !crate::attachments::local(&a) {
+            return self.fetch_then(msg, a, Self::save_file, cx);
+        }
         if a.resident {
-            let name = if a.name.is_empty() { format!("{}.{}", &a.id[..16.min(a.id.len())], a.extension) } else { a.name };
-            return self.save_resident(a.id, name, cx);
+            return self.save_file(a, cx);
         }
         let path = std::path::PathBuf::from(&a.path);
         let path = if path.is_absolute() { path } else { self.store.borrow().media_root.join(path) };
         cx.reveal_path(&path);
+    }
+
+    fn save_file(&mut self, a: Attachment, cx: &mut Context<Self>) {
+        let name = if a.name.is_empty() { format!("{}.{}", &a.id[..16.min(a.id.len())], a.extension) } else { a.name };
+        self.save_resident(a.id, name, cx);
+    }
+
+    /// Fetch an attachment that isn't on this device, then run `then` on it as held.
+    fn fetch_then(&mut self, msg: String, mut a: Attachment, then: fn(&mut Self, Attachment, &mut Context<Self>), cx: &mut Context<Self>) {
+        let Some(chat) = self.open.clone().filter(|_| self.live) else { return };
+        if self.store.borrow().chat(&chat).is_some_and(|c| self.store.borrow().is_request(c)) {
+            return self.show_toast(&t::msg_accept_to_download(), cx);
+        }
+        let id = a.id.clone();
+        {
+            let mut media = self.media.borrow_mut();
+            if !media.started.insert(id.clone()) {
+                drop(media);
+                return self.show_toast(&t::file_already_downloading(), cx);
+            }
+            media.failed.remove(&id);
+            media.fetching.insert(id.clone(), false);
+            media.touch(&id);
+        }
+        self.notify_timeline(cx);
+        let session = vector_core::db::current_session_id();
+        let playing = self.media.borrow().clips.get(&id).and_then(|s| s.ready()).cloned();
+        let rx = backend::run(backend::attachments::fetch(chat.to_string(), msg, id.clone(), playing));
+        cx.spawn(async move |this, cx| {
+            let got = rx.await.ok().flatten();
+            this.update(cx, |this, cx| {
+                let wanted = {
+                    let mut media = this.media.borrow_mut();
+                    media.started.remove(&id);
+                    media.touch(&id);
+                    media.fetching.remove(&id).is_some()
+                };
+                this.notify_timeline(cx);
+                // Cancelled from its ring.
+                if !wanted {
+                    return;
+                }
+                // Another account's file must not reach this one's clipboard or folders.
+                if session != vector_core::db::current_session_id() {
+                    return;
+                }
+                match got {
+                    Some(hash) => {
+                        a.id = hash;
+                        a.resident = true;
+                        a.path = String::new();
+                        then(this, a, cx);
+                    }
+                    None => this.show_toast(&t::file_download_failed(), cx),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 }
 

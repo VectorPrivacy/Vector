@@ -114,6 +114,35 @@ impl Pin {
     }
 }
 
+/// What an expanded media pin draws.
+pub enum Shot {
+    Loading,
+    Failed,
+    /// The file on this device: held in memory by `hash`, else at `path`.
+    Here { att: String, hash: Option<[u8; 32]>, path: Option<PathBuf>, ext: String },
+}
+
+impl Shot {
+    pub fn source(hash: Option<[u8; 32]>, path: Option<&PathBuf>) -> Option<crate::media::Source> {
+        hash.map(crate::media::Source::Held).or_else(|| path.cloned().map(crate::media::Source::File))
+    }
+
+    /// `att`'s file, when nothing has to be fetched to draw it.
+    pub fn of(att: &Attachment, root: &std::path::Path) -> Option<Shot> {
+        let held = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).filter(|h| vector_core::media::resident(h));
+        let path = (held.is_none() && att.downloaded && !att.resident && !att.path.is_empty()).then(|| root.join(&att.path));
+        (held.is_some() || path.is_some()).then(|| Shot::Here { att: att.id.clone(), hash: held, path, ext: att.extension.to_ascii_lowercase() })
+    }
+
+    /// The media cache's key for the picture of `pin`.
+    pub fn key(pin: &str) -> String {
+        format!("pin\0{pin}")
+    }
+}
+
+/// The most a pin's picture takes, in the drawer.
+const SHOT: (f32, f32) = (360., 240.);
+
 #[derive(Default)]
 pub struct Pins {
     /// Empty for a DM, whose `channel` is then the other person.
@@ -127,8 +156,8 @@ pub struct Pins {
     pub expanded: HashSet<String>,
     /// Each channel's last known button state, so moving between channels doesn't flash it.
     pub shown: HashMap<String, bool>,
-    /// Decrypted previews of media pins, by rumor id.
-    pub previews: HashMap<String, PathBuf>,
+    /// The pictures of expanded media pins, by rumor id.
+    pub previews: HashMap<String, Shot>,
     /// A DM pin's downloaded file, by rumor id.
     pub local: HashMap<String, Attachment>,
     /// Rows whose one-line preview is cut, as last laid out.
@@ -164,6 +193,7 @@ pub enum Act {
     Close,
     Row(String),
     Expand(String),
+    View(crate::viewer::Open),
     Open(String),
     Unpin(String),
     Text(String, crate::inline::Target),
@@ -232,7 +262,7 @@ fn control(id: SharedString, path: &'static str, hover: u32, on: &OnAct, act: Ac
         .on_click(click(on, act))
 }
 
-fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet<u32>>, on: &OnAct) -> AnyElement {
+fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet<u32>>, scale: f32, on: &OnAct) -> AnyElement {
     let none = HashSet::new();
     let revealed = revealed.get(&pin.id).unwrap_or(&none);
     let expanded = pins.expanded.contains(&pin.id);
@@ -323,8 +353,8 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
             prev = Some(bottom);
         }
         col = col.children(prev.filter(|&p| p > 0.).map(|p| div().h(px(p))));
-        if let Some(path) = pins.previews.get(&pin.id).filter(|_| pin.media == Some("image")) {
-            col = col.child(img(path.clone()).mt(px(8.)).max_w_full().max_h(px(240.)).rounded(px(8.)));
+        if let Some(shot) = pins.previews.get(&pin.id) {
+            col = col.child(div().mt(px(8.)).child(picture(pin, shot, &media, scale, on)));
         }
         col.into_any_element()
     } else {
@@ -368,6 +398,82 @@ fn row(pins: &Pins, pin: &Pin, store: &Store, revealed: &HashMap<String, HashSet
         .into_any_element()
 }
 
+/// An image, or a video's first frame, from the file on this device.
+fn picture(pin: &Pin, shot: &Shot, media: &Rc<RefCell<crate::media::Media>>, scale: f32, on: &OnAct) -> AnyElement {
+    use crate::media::Slot;
+    let waiting = || div().w(px(SHOT.0 * 0.5)).max_w_full().h(px(SHOT.1 * 0.5)).rounded(px(8.)).bg(white_a(0.06)).into_any_element();
+    let failed = || div().text_size(px(13.)).opacity(0.6).child(crate::t::file_download_failed()).into_any_element();
+    let Shot::Here { att, hash, path, ext } = shot else {
+        return if matches!(shot, Shot::Failed) { failed() } else { waiting() };
+    };
+    let Some(source) = Shot::source(*hash, path.as_ref()) else { return failed() };
+    let fit = |w: u32, h: u32| {
+        let (w, h) = (w.max(1) as f32 / scale, h.max(1) as f32 / scale);
+        let k = (SHOT.0 / w).min(SHOT.1 / h).min(1.);
+        (w * k, h * k)
+    };
+    let id = SharedString::from(format!("pin-shot-{}", pin.id));
+    if pin.media == Some("video") {
+        let input = match source {
+            crate::media::Source::Held(h) => crate::audio::AudioInputSpec::Held(h),
+            crate::media::Source::File(p) => crate::audio::AudioInputSpec::File(p),
+        };
+        let mut media = media.borrow_mut();
+        media.videos.want_probe(att, &input, (crate::video::MAX_W, crate::video::MAX_H));
+        if media.videos.failed(att) {
+            return div().into_any_element();
+        }
+        let frame = media.videos.clip(att).and_then(|c| {
+            let info = c.info.as_ref()?;
+            Some((info.poster.clone().or_else(|| c.picture())?, info.w, info.h))
+        });
+        let Some((image, w, h)) = frame else { return waiting() };
+        let (w, h) = fit(w, h);
+        return div()
+            .relative()
+            .w(px(w))
+            .h(px(h))
+            .child(img(image).size_full().object_fit(gpui::ObjectFit::Cover).rounded(px(8.)))
+            .child(
+                div().absolute().inset_0().flex().items_center().justify_center().child(
+                    div()
+                        .size(px(40.))
+                        .rounded_full()
+                        .bg(gpui::black().opacity(0.55))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .child(svg().path("icons/play.svg").size(px(18.)).text_color(c(0xffffff))),
+                ),
+            )
+            .into_any_element();
+    }
+    let max = (((SHOT.0 * scale).ceil() as u32).max(1), ((SHOT.1 * scale).ceil() as u32).max(1));
+    let slot = media.borrow_mut().still(&Shot::key(&pin.id), source, ext, max);
+    match slot {
+        Slot::Loading => waiting(),
+        Slot::Failed => failed(),
+        Slot::Ready { image, w, h } => {
+            let (dw, dh) = fit(w, h);
+            let full = crate::viewer::Full { hash: *hash, path: path.clone(), ext: ext.clone(), url: None };
+            let open = crate::viewer::Open { image: image.clone(), w, h, full: Some(full) };
+            let on = on.clone();
+            div()
+                .id(id)
+                .w(px(dw))
+                .max_w_full()
+                .h(px(dh))
+                .cursor_pointer()
+                .on_click(move |_, window, cx| {
+                    cx.stop_propagation();
+                    on(Act::View(open.clone()), window, cx)
+                })
+                .child(img(image).size_full().object_fit(gpui::ObjectFit::Contain).rounded(px(8.)))
+                .into_any_element()
+        }
+    }
+}
+
 /// Headers demote to bold body text inside the drawer.
 fn demote(source: &str) -> String {
     source
@@ -386,7 +492,7 @@ fn demote(source: &str) -> String {
 
 /// The drawer and the dimmed conversation behind it, laid over the message list.
 /// `shown` falls from 1 as the drawer shuts (`pins-drawer-shut`).
-pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32>>, max_h: f32, shown: f32, on: &OnAct) -> AnyElement {
+pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32>>, max_h: f32, shown: f32, scale: f32, on: &OnAct) -> AnyElement {
     let notice = |text: SharedString| {
         div().p(px(16.)).text_size(px(13.)).opacity(0.6).text_center().child(text).into_any_element()
     };
@@ -395,7 +501,7 @@ pub fn drawer(pins: &Pins, store: &Store, revealed: &HashMap<String, HashSet<u32
     } else if pins.list.is_empty() {
         vec![notice(crate::t::pins_none())]
     } else {
-        pins.list.iter().map(|p| row(pins, p, store, revealed, on)).collect()
+        pins.list.iter().map(|p| row(pins, p, store, revealed, scale, on)).collect()
     };
     let el = div()
         .absolute()

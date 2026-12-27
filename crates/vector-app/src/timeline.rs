@@ -75,6 +75,8 @@ pub enum Act {
     /// Fetch this attachment (or retry it).
     Download(String),
     CancelDownload(String),
+    /// Open or shut the progress over a fetch's ring.
+    FetchInfo(String, bool),
     /// Stop an upload still sending, by its pending message.
     CancelUpload(String),
     /// Tap a spoiler picture open.

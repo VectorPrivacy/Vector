@@ -63,7 +63,8 @@ pub fn is_program(label: &str) -> bool {
 
 /// Whether this platform can follow a program's window.
 pub fn supported() -> bool {
-    cfg!(any(windows, target_os = "macos", target_os = "linux")) && !crate::flatpak::sandboxed()
+    // Sandboxed, a program's window is only visible through X11.
+    cfg!(any(windows, target_os = "macos", target_os = "linux")) && (!crate::flatpak::sandboxed() || std::env::var_os("DISPLAY").is_some())
 }
 
 static LIST: Mutex<Option<Vec<Program>>> = Mutex::new(None);
