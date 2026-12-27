@@ -6748,6 +6748,7 @@ impl VectorApp {
             Act::AttachmentMenu(att, at) => self.message_menu(id, at, Some(att), cx),
             Act::GifMenu(url, size, at) => self.message_menu_with(id, at, None, Some((url, size)), cx),
             Act::GifFaved => self.notify_timeline(cx),
+            Act::PressAway => {}
             Act::Swipe(e) => self.reply_swipe(id, &e, window, cx),
             Act::RetryHistory => {
                 if let Some(open) = self.open.clone() {
