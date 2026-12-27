@@ -288,7 +288,7 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             }
         };
         // A file ready here or streaming carries its own Copy and Save (or Reveal), and its own right-click menu.
-        let own = (matches!(phase, Phase::Ready) || streamable(att)) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
+        let own = (matches!(phase, Phase::Ready) || (streamable(att) && !ctx.held)) && !unsent && !(m.mine && m.pending) && !(spoiler(att) && !media.revealed.contains(&att.id));
         // A message's only file takes its buttons in the message's own toolbar instead.
         let alone = m.attachments.len() == 1;
         let pictured = own
