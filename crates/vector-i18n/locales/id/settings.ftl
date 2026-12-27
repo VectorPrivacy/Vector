@@ -88,7 +88,6 @@ settings-toggle-cc-rail-hidden = Sembunyikan bilah komunitas
 settings-toggle-web-previews = Tampilkan pratinjau web
 settings-toggle-strip-tracking = Cegah pelacakan URL
 settings-toggle-private-clipboard = Papan klip privat
-settings-toggle-send-typing-indicators = Kirim indikator mengetik
 settings-toggle-privacy-proxy-media = Pratinjau & media lewat proxy
 settings-toggle-players = Pemutar video
 settings-toggle-streamer-on = Mode streamer

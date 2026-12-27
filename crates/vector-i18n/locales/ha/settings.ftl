@@ -128,7 +128,6 @@ settings-toggle-strip-tracking = Hana Bin Diddigin URL
 
 settings-toggle-private-clipboard = Clipboard na Sirri
 
-settings-toggle-send-typing-indicators = Aika Alamomin Rubutu
 
 settings-toggle-privacy-proxy-media = Proxy na Hasashe & Kafofin Watsa Labarai
 

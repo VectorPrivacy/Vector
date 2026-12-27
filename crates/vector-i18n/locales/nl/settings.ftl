@@ -87,7 +87,6 @@ settings-toggle-cc-rail-hidden = Communitybalk verbergen
 settings-toggle-web-previews = Linkvoorbeelden tonen
 settings-toggle-strip-tracking = Tracking uit links halen
 settings-toggle-private-clipboard = Privéklembord
-settings-toggle-send-typing-indicators = Tonen wanneer ik typ
 settings-toggle-privacy-proxy-media = Voorbeelden en media via proxy
 settings-toggle-players = Videospelers
 settings-toggle-streamer-on = Streamermodus

@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = कम्युनिटी पट्टी ल
 settings-toggle-web-previews = वेब प्रीव्ह्यू दाखवा
 settings-toggle-strip-tracking = लिंकमधून होणारे ट्रॅकिंग रोखा
 settings-toggle-private-clipboard = खाजगी क्लिपबोर्ड
-settings-toggle-send-typing-indicators = टाइप करत असल्याचे दाखवा
 settings-toggle-privacy-proxy-media = प्रीव्ह्यू आणि मीडिया प्रॉक्सीमार्फत
 settings-toggle-players = व्हिडिओ प्लेयर
 settings-toggle-streamer-on = स्ट्रीमर मोड

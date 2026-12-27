@@ -480,7 +480,13 @@ pub fn build_voice_directive_rumor(
 }
 
 pub fn build_typing_rumor(author: PublicKey, channel_id: &ChannelId, epoch: Epoch, at_ms: u64) -> UnsignedEvent {
-    let tags = stream::channel_binding_tags(channel_id, epoch);
+    build_activity_rumor(author, channel_id, epoch, crate::activity::Activity::TYPING, at_ms)
+}
+
+/// A typing rumor that says more in a tag; clients that don't read it see typing.
+pub fn build_activity_rumor(author: PublicKey, channel_id: &ChannelId, epoch: Epoch, activity: crate::activity::Activity, at_ms: u64) -> UnsignedEvent {
+    let mut tags = stream::channel_binding_tags(channel_id, epoch);
+    tags.extend(activity.to_tag());
     stream::build_rumor_ms(kind::TYPING, author, "", tags, at_ms)
 }
 

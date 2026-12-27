@@ -72,8 +72,6 @@ settings-help-open-at-startup = Opne Vector når datamaskina startar
 settings-help-private-clipboard = Privat utklippstavle
     .text = Når dette er på, <b>blir ei fil du kopierer i Vector, verande i minnet til Vector</b>. Lim henne inn i ein chat her, så kjem ho fram med namn og type utan å ha vore innom disken.<br><br>Andre appar kan ikkje lime inn fila så lenge dette er på.<br><br>Av: Filer du kopierer, hamnar på utklippstavla til systemet som vanlege filer, så du kan lime dei inn i alle appar, Finder eller Utforskar. Då blir det skrive ein mellombels kopi til disken, som blir sletta neste gong Vector opnar.
 
-settings-help-send-typing = Vis når eg skriv
-    .text = Når dette er på, <b>ser kontaktane dine når du skriv</b> ei melding til dei.<br><br>Slå det av om du heller vil skrive utan at andre ser det.
 
 settings-help-proxy-media = Proxy for førehandsvisingar og medium
     .text = Hentar førehandsvisingar av lenkjer og alle nedlastingar (profilbilete, bannerar, eigne emojiar, GIF-ar, bilete som er lagde ut som lenkjer, vedlegg, bakgrunnar, fellesskapslogoar og miniappar) gjennom Magnitude-tenaren din i staden for rett frå denne eininga. Berre Nostr-reléa dine og Vectors eigne tenarar blir kontakta direkte.<br><br>Når ei fil blir henta direkte, ser den som lagrar henne, adressa <b>di</b>. Gjennom Magnitude ser dei tenaren i staden. Du må ha ein Magnitude-tenar som tilbyr dette, i Blossom-lista di.<br><br>Bruker du Tor eller I2P og ikkje har nokon Magnitude-tenar, blir førehandsvisingar av lenkjer henta gjennom det nettverket i staden.<br><br>Av: Alt blir henta rett frå kjelda.

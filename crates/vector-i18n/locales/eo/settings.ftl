@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Forigi spurilojn el ligiloj
 
 settings-toggle-private-clipboard = Privata tondujo
 
-settings-toggle-send-typing-indicators = Montri al aliaj, ke mi tajpas
 
 settings-toggle-privacy-proxy-media = Antaŭrigardoj kaj dosieroj per prokurilo
 

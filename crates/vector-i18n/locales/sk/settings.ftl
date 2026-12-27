@@ -76,7 +76,6 @@ settings-toggle-cc-rail-hidden = Skryť lištu komunít
 settings-toggle-web-previews = Zobrazovať webové náhľady
 settings-toggle-strip-tracking = Zabrániť sledovaniu v URL
 settings-toggle-private-clipboard = Súkromná schránka
-settings-toggle-send-typing-indicators = Posielať indikátory písania
 settings-toggle-privacy-proxy-media = Náhľady a médiá cez proxy
 settings-toggle-players = Prehrávače videa
 settings-toggle-streamer-on = Režim streamera

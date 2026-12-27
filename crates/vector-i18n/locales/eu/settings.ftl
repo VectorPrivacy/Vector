@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Saihestu URL bidezko jarraipena
 
 settings-toggle-private-clipboard = Arbel pribatua
 
-settings-toggle-send-typing-indicators = Erakutsi idazten ari zarela
 
 settings-toggle-privacy-proxy-media = Aurrebistak eta multimedia proxy bidez
 

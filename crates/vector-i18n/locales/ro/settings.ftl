@@ -129,7 +129,6 @@ settings-toggle-strip-tracking = Previne urmărirea prin URL
 
 settings-toggle-private-clipboard = Clipboard privat
 
-settings-toggle-send-typing-indicators = Trimite indicatori de scriere
 
 settings-toggle-privacy-proxy-media = Previzualizări și media prin proxy
 

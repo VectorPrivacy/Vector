@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = কমিউনিটি বার লুকা
 settings-toggle-web-previews = ওয়েব প্রিভিউ দেখান
 settings-toggle-strip-tracking = লিংকের ট্র্যাকিং আটকান
 settings-toggle-private-clipboard = প্রাইভেট ক্লিপবোর্ড
-settings-toggle-send-typing-indicators = “টাইপ করছেন…” দেখান
 settings-toggle-privacy-proxy-media = প্রিভিউ ও মিডিয়া প্রক্সি দিয়ে আনুন
 settings-toggle-players = ভিডিও প্লেয়ার
 settings-toggle-streamer-on = স্ট্রিমার মোড

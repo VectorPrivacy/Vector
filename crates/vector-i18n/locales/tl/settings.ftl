@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = Itago ang Community Rail
 settings-toggle-web-previews = Ipakita ang mga Web Preview
 settings-toggle-strip-tracking = Pigilan ang URL Tracking
 settings-toggle-private-clipboard = Pribadong Clipboard
-settings-toggle-send-typing-indicators = Magpadala ng Typing Indicator
 settings-toggle-privacy-proxy-media = I-proxy ang mga Preview at Media
 settings-toggle-players = Mga Video Player
 settings-toggle-streamer-on = Streamer Mode

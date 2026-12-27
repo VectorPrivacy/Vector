@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = 커뮤니티 바 숨기기
 settings-toggle-web-previews = 웹 미리보기 표시
 settings-toggle-strip-tracking = URL 추적 방지
 settings-toggle-private-clipboard = 비공개 클립보드
-settings-toggle-send-typing-indicators = 입력 중 표시 보내기
 settings-toggle-privacy-proxy-media = 미리보기와 미디어 프록시
 settings-toggle-players = 동영상 플레이어
 settings-toggle-streamer-on = 스트리머 모드

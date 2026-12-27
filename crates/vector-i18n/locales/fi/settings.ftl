@@ -86,7 +86,6 @@ settings-toggle-cc-rail-hidden = Piilota yhteisöpalkki
 settings-toggle-web-previews = Näytä verkkoesikatselut
 settings-toggle-strip-tracking = Poista seurantatiedot linkeistä
 settings-toggle-private-clipboard = Yksityinen leikepöytä
-settings-toggle-send-typing-indicators = Näytä, kun kirjoitan
 settings-toggle-privacy-proxy-media = Välitä esikatselut ja media
 settings-toggle-players = Videosoittimet
 settings-toggle-streamer-on = Striimaustila

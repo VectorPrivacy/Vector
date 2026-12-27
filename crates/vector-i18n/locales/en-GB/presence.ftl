@@ -49,7 +49,7 @@ presence-join-full = Full
 ## Settings, Privacy: Status and Activity
 
 settings-section-presence = Status and Activity
-    .keys = presence online away busy do not disturb invisible activity playing listening music game status dot
+    .keys = presence online away busy do not disturb invisible activity playing listening music game status dot typing indicator recording voice message sending file upload
 settings-toggle-presence-private = Private mode
 settings-toggle-presence-playing-contacts = Show Contacts what I'm playing
 settings-toggle-presence-playing-communities = Show Communities what I'm playing
@@ -59,6 +59,12 @@ settings-toggle-presence-voice-contacts = Show Contacts when I'm in a Voice Chan
 settings-toggle-presence-voice-communities = Show Communities when I'm in a Voice Channel
 settings-toggle-presence-dmcall-contacts = Show Contacts when I'm in a DM call
 settings-toggle-presence-dmcall-communities = Show Communities when I'm in a DM call
+settings-toggle-presence-typing-contacts = Show Contacts when I'm typing
+settings-toggle-presence-typing-communities = Show Communities when I'm typing
+settings-toggle-presence-recording-contacts = Show Contacts when I'm recording a voice message
+settings-toggle-presence-recording-communities = Show Communities when I'm recording a voice message
+settings-toggle-presence-sending-contacts = Show Contacts when I'm sending a file
+settings-toggle-presence-sending-communities = Show Communities when I'm sending a file
 settings-toggle-presence-music-public = Share music publicly on Nostr
 settings-toggle-presence-device = Show which device I'm on
 settings-presence-audience = Who sees your status
@@ -79,6 +85,20 @@ settings-presence-playing-hint = Games and Mini Apps
 settings-presence-voice-hint = Channel named only to its members
 # Under DM calls: a one-to-one call shows as "In a call" and never says with whom.
 settings-presence-dmcall-hint = Never says who with
+settings-presence-typing = Typing
+# Under Typing, and the two after it: only the chat it happens in ever sees these.
+settings-presence-typing-hint = Only in the chat you're writing in
+settings-presence-recording = Recording
+settings-presence-recording-hint = Voice messages, and how long so far
+settings-presence-sending = Sending files
+settings-presence-sending-hint = Rough progress, never the file's name
+# The words others see in place of "typing".
+settings-typing-words = When I'm typing, show
+settings-typing-words-own = Your own words
+# Beside the setting above, for someone whose account has no badge.
+settings-typing-words-locked = Comes with any Vector badge
+settings-help-typing-words = Typing words
+    .text = Swap "typing" for something with more character, like "<b>pondering</b>" or "<b>yapping</b>".<br><br>Any Vector badge unlocks the ready-made words. Tier 3 can write their own, up to 16 characters.
 settings-presence-dot-note = Your status dot always shows to them.
 settings-help-presence = Who sees your status
 settings-help-presence-text = Encrypted so only the people you choose can see it.

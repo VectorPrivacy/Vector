@@ -72,8 +72,6 @@ settings-help-open-at-startup = Atvērt Vector, ieslēdzot datoru
 settings-help-private-clipboard = Privātā starpliktuve
     .text = Ja ieslēgts, no Vector nokopēts fails <b>paliek Vector atmiņā</b>: ielīmē to jebkurā čatā, un tas saglabās nosaukumu un tipu, ne brīdi nenonākot diskā.<br><br>Kamēr tas ir ieslēgts, citās lietotnēs failu ielīmēt nevar.<br><br>Ja izslēgts, nokopētie faili nonāk sistēmas starpliktuvē kā īsti faili un tos var ielīmēt jebkurā lietotnē, arī Finder vai Explorer. Šim nolūkam diskā tiek izveidota pagaidu kopija, ko Vector izdzēš nākamajā atvēršanas reizē.
 
-settings-help-send-typing = Rādīt citiem, ka rakstu
-    .text = Ja ieslēgts, Vector <b>parāda tavām kontaktpersonām, ka raksti</b> tām ziņu.<br><br>Izslēdz, ja nevēlies, lai citi redzētu, ka raksti.
 
 settings-help-proxy-media = Priekšskatījumi un multivide caur starpniekserveri
     .text = Saišu priekšskatījumi un visas lejupielādes (profila un vāka attēli, pielāgotās emocijzīmes, GIF, attēli no saitēm, pielikumi, foni, kopienu logotipi, minilietotnes) tiek ielādētas caur tavu Magnitude serveri, nevis tieši no šīs ierīces. Tieši Vector savienojas tikai ar taviem Nostr relejiem un paša Vector serveriem.<br><br>Ielādējot failu tieši, tā glabātājs redz <b>tavu</b> adresi; caur Magnitude tas redz tikai serveri. Tam vajadzīgs Magnitude serveris tavā Blossom sarakstā, kas šo iespēju piedāvā.<br><br>Ja izmanto Tor vai I2P un nav Magnitude servera, kas ielādētu saites priekšskatījumu, tas tiek ielādēts caur šo tīklu.<br><br>Ja izslēgts, viss tiek ielādēts tieši no avota.

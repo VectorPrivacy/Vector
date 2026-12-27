@@ -72,8 +72,6 @@ settings-help-open-at-startup = Otvori Vector pri pokretanju računara
 settings-help-private-clipboard = Privatni međuspremnik
     .text = Kad je uključeno, fajl koji kopiraš u Vectoru <b>ostaje u memoriji Vectora</b>: zalijepi ga u bilo koji chat i stiže s nazivom i vrstom, a da nikad ne dodirne disk.<br><br>Dok je ovo uključeno, druge aplikacije ga ne mogu zalijepiti.<br><br>Kad je isključeno, kopirani fajlovi idu u međuspremnik sistema kao pravi fajlovi, pa ih možeš zalijepiti u bilo koju aplikaciju, Finder ili Explorer. Pritom se na disk upisuje privremena kopija, koja se briše kad sljedeći put otvoriš Vector.
 
-settings-help-send-typing = Pokaži kad pišem
-    .text = Kad je uključeno, Vector <b>javlja tvojim kontaktima da im pišeš</b> poruku.<br><br>Isključi ako ne želiš da drugi znaju da upravo nešto pišeš.
 
 settings-help-proxy-media = Pregledi i mediji preko proxyja
     .text = Preglede linkova i sva preuzimanja (profilne slike, banere, prilagođene emojije, GIF-ove, slike poslane kao link, priloge, pozadine, logotipe zajednica, mini aplikacije) učitava preko tvog Magnitude servera, a ne s ovog uređaja. Direktno se povezuje samo na tvoje Nostr releje i servere samog Vectora.<br><br>Kad se fajl učita direktno, onaj ko ga drži vidi <b>tvoju</b> adresu, a preko Magnitudea vidi samo server. Za ovo ti na listi Blossom servera treba Magnitude server koji to nudi.<br><br>Uz Tor ili I2P, pregled linka se učitava preko te mreže ako nema Magnitude servera koji bi ga preuzeo.<br><br>Kad je isključeno, sve se učitava direktno s izvora.

@@ -1081,8 +1081,12 @@ fn dispatch_chat_event(
                 return DispatchedV2::Ignored;
             }
             let npub = opened.author.to_bech32().unwrap_or_default();
-            let until = opened.at_ms / 1000 + 30;
-            handler.on_community_typing(channel_id, &npub, until);
+            let activity = crate::activity::Activity::from_tags(opened.rumor.tags.iter());
+            let until = match activity.lasts_secs() {
+                0 => 0,
+                secs => opened.at_ms / 1000 + secs,
+            };
+            handler.on_community_activity(channel_id, &npub, until, activity);
             DispatchedV2::Typing { channel_id: channel_id.to_string(), npub }
         }
         // A WebXDC peer signal fires the shared handler surface: the common

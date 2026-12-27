@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = إخفاء شريط المجتمعات
 settings-toggle-web-previews = عرض معاينات الويب
 settings-toggle-strip-tracking = منع تتبع الروابط
 settings-toggle-private-clipboard = الحافظة الخاصة
-settings-toggle-send-typing-indicators = إظهار أنك تكتب
 settings-toggle-privacy-proxy-media = جلب المعاينات والوسائط عبر وكيل
 settings-toggle-players = مشغّلات الفيديو
 settings-toggle-streamer-on = وضع البث

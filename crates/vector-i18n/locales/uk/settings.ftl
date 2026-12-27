@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = Сховати панель спільнот
 settings-toggle-web-previews = Показувати попередній перегляд посилань
 settings-toggle-strip-tracking = Запобігати відстеженню в URL
 settings-toggle-private-clipboard = Приватний буфер обміну
-settings-toggle-send-typing-indicators = Надсилати індикатори набору
 settings-toggle-privacy-proxy-media = Проксі для попередніх переглядів і медіа
 settings-toggle-players = Відеоплеєри
 settings-toggle-streamer-on = Режим стримера

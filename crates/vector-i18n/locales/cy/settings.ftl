@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Atal tracio mewn dolenni
 
 settings-toggle-private-clipboard = Clipfwrdd preifat
 
-settings-toggle-send-typing-indicators = Dangos eich bod yn teipio
 
 settings-toggle-privacy-proxy-media = Nôl rhagolygon a chyfryngau drwy ddirprwy
 

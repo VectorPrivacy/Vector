@@ -76,7 +76,6 @@ settings-toggle-cc-rail-hidden = Скриване на лентата с общ�
 settings-toggle-web-previews = Показване на уеб прегледи
 settings-toggle-strip-tracking = Блокиране на проследяването в URL
 settings-toggle-private-clipboard = Личен клипборд
-settings-toggle-send-typing-indicators = Изпращане на индикатор за писане
 settings-toggle-privacy-proxy-media = Прокси за прегледи и медия
 settings-toggle-players = Видео плейъри
 settings-toggle-streamer-on = Режим за стриймъри

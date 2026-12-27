@@ -1070,6 +1070,24 @@ pub fn ring(size: f32, pct: Option<f32>) -> AnyElement {
     )
 }
 
+/// [`ring`] at rest: it moves only when `pct` does.
+pub fn still_ring(size: f32, pct: u8) -> AnyElement {
+    let fill = f32::from(pct).clamp(0., 100.) / 100. * TAU;
+    gpui::canvas(
+        |_, _, _| {},
+        move |b, _, window, _| {
+            for (to, color) in [(TAU, white_a(0.2)), (fill, c(PRIMARY))] {
+                if to > 0. && let Some(path) = ring_arc(b, 2., 0., to) {
+                    window.paint_path(path, color);
+                }
+            }
+        },
+    )
+    .size(px(size))
+    .flex_shrink_0()
+    .into_any_element()
+}
+
 /// The ring of an upload: it follows the glide, and keeps a short arc to turn before any byte.
 fn upload_ring(size: f32, glide: Option<Glide>) -> AnyElement {
     let fill = move || glide.map_or(0., |g| g.at(web_time::Instant::now())).clamp(5., 100.) / 100.;

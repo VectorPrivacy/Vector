@@ -78,7 +78,6 @@ settings-toggle-cc-rail-hidden = Skjul fællesskabslinjen
 settings-toggle-web-previews = Vis linkforhåndsvisninger
 settings-toggle-strip-tracking = Fjern sporing fra links
 settings-toggle-private-clipboard = Privat udklipsholder
-settings-toggle-send-typing-indicators = Vis, når jeg skriver
 settings-toggle-privacy-proxy-media = Hent forhåndsvisninger og medier via proxy
 settings-toggle-players = Videoafspillere
 settings-toggle-streamer-on = Streamertilstand

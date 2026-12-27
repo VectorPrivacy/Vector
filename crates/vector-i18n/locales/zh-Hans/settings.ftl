@@ -79,7 +79,6 @@ settings-toggle-cc-rail-hidden = 隐藏社区栏
 settings-toggle-web-previews = 显示网页预览
 settings-toggle-strip-tracking = 阻止链接跟踪
 settings-toggle-private-clipboard = 私密剪贴板
-settings-toggle-send-typing-indicators = 发送输入状态
 settings-toggle-privacy-proxy-media = 通过代理加载预览和媒体
 settings-toggle-players = 视频播放器
 settings-toggle-streamer-on = 主播模式

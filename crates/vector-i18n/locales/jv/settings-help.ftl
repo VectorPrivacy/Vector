@@ -69,8 +69,6 @@ settings-help-minimize-to-tray = Cilikake menyang Tray
 settings-help-private-clipboard = Clipboard Pribadi
     .text = Yen diaktifake, berkas sing kok salin ing Vector <b>tetep ana ing memori Vector</b>: tempelna ing obrolan apa wae ing kene lan teka kanthi jeneng lan jinise, tanpa tau nyenggol disk.<br><br>Aplikasi liyane ora bisa nempel nalika iki urip.<br><br>Mati: berkas sing disalin dilebokake ing clipboard sistemmu minangka berkas nyata, mula bisa ditempel ing aplikasi apa wae, Finder utawa Explorer. Iki nulis salinan sementara ing disk, sing diresiki nalika Vector dibukak sabanjure.
 
-settings-help-send-typing = Kirim Indikator Ngetik
-    .text = Yen diaktifake, Vector bakal <b>ngabari kontakmu nalika kowe ngetik</b> pesen kanggo dheweke.<br><br>Pateni yen kowe luwih seneng ngetik tanpa wong liya ngerti kowe lagi nulis pesen.
 
 settings-help-proxy-media = Proxy Pratinjau & Media
     .text = Njupuk pratinjau link lan saben undhuhan (avatar, banner, emoji khusus, GIF, gambar sing dikirim minangka link, lampiran, wallpaper, logo komunitas, mini apps) liwat server Magnitudemu, dudu saka piranti iki. Mung relay Nostrmu lan server Vector dhewe sing diraih langsung.<br><br>Berkas sing dimuat langsung iku panyuwunan saka alamat <b>mu</b> menyang sapa sing nyedhiyakake; liwat Magnitude, dheweke weruh servere. Butuh server Magnitude ing dhaptar Blossommu sing nyedhiyakake iki.<br><br>Ing Tor utawa I2P, pratinjau link tanpa server Magnitude dimuat liwat jaringan kuwi.<br><br>Mati: kabeh dimuat langsung saka sumbere.

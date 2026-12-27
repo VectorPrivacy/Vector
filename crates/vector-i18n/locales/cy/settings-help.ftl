@@ -72,8 +72,6 @@ settings-help-open-at-startup = Agor Vector wrth gychwyn y cyfrifiadur
 settings-help-private-clipboard = Clipfwrdd preifat
     .text = Pan fydd hwn ymlaen, bydd ffeil rydych chi’n ei chopïo yn Vector <b>yn aros yng nghof Vector</b>: gludwch hi i unrhyw sgwrs yma a bydd yn cyrraedd gyda’i henw a’i math, heb gyffwrdd â’ch disg o gwbl.<br><br>All apiau eraill ddim ei gludo tra bydd hwn ymlaen.<br><br>Wedi’i ddiffodd: bydd ffeiliau’n mynd i glipfwrdd y system fel ffeiliau go iawn, felly gallwch eu gludo i unrhyw ap, i Finder neu i Explorer. Mae hynny’n rhoi copi dros dro ar y ddisg, sy’n cael ei glirio y tro nesaf y bydd Vector yn agor.
 
-settings-help-send-typing = Dangos eich bod yn teipio
-    .text = Bydd Vector yn <b>dangos i’ch cysylltiadau pan fyddwch yn teipio</b> neges atyn nhw.<br><br>Diffoddwch hwn os yw’n well gennych i neb wybod eich bod wrthi’n ysgrifennu.
 
 settings-help-proxy-media = Nôl rhagolygon a chyfryngau drwy ddirprwy
     .text = Yn nôl rhagolygon dolenni a phob lawrlwythiad (lluniau proffil, baneri, emojis personol, GIFs, lluniau a bostiwyd fel dolenni, atodiadau, papurau wal, logos Cymunedau, Apiau Mini) drwy eich gweinydd Magnitude yn lle o’r ddyfais hon. Dim ond eich releiau Nostr a gweinyddion Vector ei hun sy’n cael eu cyrraedd yn uniongyrchol.<br><br>Mae llwytho ffeil yn uniongyrchol yn dangos <b>eich</b> cyfeiriad chi i bwy bynnag sy’n ei chadw; drwy Magnitude, y gweinydd maen nhw’n ei weld. Mae angen gweinydd Magnitude sy’n cynnig hyn yn eich rhestr Blossom.<br><br>Ar Tor neu I2P, os nad oes gweinydd Magnitude i’w nôl, bydd rhagolygon dolenni’n llwytho drwy’r rhwydwaith hwnnw.<br><br>Wedi’i ddiffodd: bydd popeth yn llwytho’n uniongyrchol o’i ffynhonnell.

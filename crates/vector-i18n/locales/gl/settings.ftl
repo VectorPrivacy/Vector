@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = Evitar o rastrexo en ligazóns
 
 settings-toggle-private-clipboard = Portapapeis privado
 
-settings-toggle-send-typing-indicators = Avisar de que estou a escribir
 
 settings-toggle-privacy-proxy-media = Vistas previas e multimedia por proxy
 

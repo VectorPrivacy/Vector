@@ -76,7 +76,6 @@ settings-toggle-cc-rail-hidden = הסתרת סרגל הקהילות
 settings-toggle-web-previews = הצגת תצוגות מקדימות של אתרים
 settings-toggle-strip-tracking = מניעת מעקב בקישורים
 settings-toggle-private-clipboard = לוח העתקה פרטי
-settings-toggle-send-typing-indicators = שליחת מחווני הקלדה
 settings-toggle-privacy-proxy-media = תצוגות מקדימות ומדיה דרך פרוקסי
 settings-toggle-players = נגני וידאו
 settings-toggle-streamer-on = מצב סטרימר

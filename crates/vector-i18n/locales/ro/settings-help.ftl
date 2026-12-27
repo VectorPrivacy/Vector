@@ -71,8 +71,6 @@ settings-help-open-at-startup = Deschide Vector la pornirea computerului
 settings-help-private-clipboard = Clipboard privat
     .text = Când este activat, un fișier copiat în Vector <b>rămâne în memoria Vector</b>: lipește-l în orice conversație de aici și ajunge cu numele și tipul lui, fără să atingă vreodată discul.<br><br>Alte aplicații nu îl pot lipi cât timp este activ.<br><br>Dezactivat: fișierele copiate ajung în clipboardul sistemului ca fișiere reale, deci pot fi lipite în orice aplicație, Finder sau Explorer. Asta scrie o copie temporară pe disc, ștearsă la următoarea deschidere a Vector.
 
-settings-help-send-typing = Trimite indicatori de scriere
-    .text = Când este activat, Vector <b>își anunță contactele când scrii</b> un mesaj pentru ele.<br><br>Dezactivează-l dacă preferi ca ele să nu știe.
 
 settings-help-proxy-media = Previzualizări și media prin proxy
     .text = Preia previzualizările linkurilor și fiecare descărcare (avatare, bannere, emoji personalizate, GIF-uri, imagini postate ca linkuri, atașamente, fundaluri, sigle de comunități, mini apps) prin serverul tău Magnitude, nu de pe acest dispozitiv. Doar releele tale Nostr și serverele proprii Vector sunt contactate direct.<br><br>Un fișier încărcat direct este o cerere de la adresa <b>ta</b> către cel care îl găzduiește; prin Magnitude, aceștia văd serverul. Necesită un server Magnitude în lista ta Blossom care oferă această funcție.<br><br>Pe Tor sau I2P, o previzualizare de link fără server Magnitude care să o preia se încarcă prin acea rețea.<br><br>Dezactivat: totul se încarcă direct din sursă.

@@ -72,8 +72,6 @@ settings-help-open-at-startup = Abrir Vector ao acender o ordenador
 settings-help-private-clipboard = Portapapeis privado
     .text = Se o activas, os ficheiros que copias en Vector <b>quedan na memoria de Vector</b>: pégaos en calquera conversa e chegan co seu nome e tipo, sen pasar nunca polo disco.<br><br>Mentres estea activado, non os podes pegar noutras aplicacións.<br><br>Desactivado: os ficheiros copiados van ao portapapeis do sistema como ficheiros normais, e pódelos pegar en calquera aplicación, no Finder ou no Explorador. Para iso gárdase no disco unha copia temporal, que se borra a próxima vez que abres Vector.
 
-settings-help-send-typing = Avisar de que estou a escribir
-    .text = Se o activas, <b>os teus contactos ven que lles estás a escribir</b> mentres preparas a mensaxe.<br><br>Desactívao se prefires que non o saiban.
 
 settings-help-proxy-media = Vistas previas e multimedia por proxy
     .text = As vistas previas das ligazóns e todas as descargas (avatares, cabeceiras, emojis personalizados, GIF, imaxes publicadas como ligazón, anexos, fondos, logotipos de comunidades e Mini Apps) pasan polo teu servidor Magnitude e non saen directamente deste dispositivo. Só hai conexión directa cos teus relés de Nostr e cos servidores de Vector.<br><br>Ao cargar un ficheiro directamente, quen o aloxa ve o <b>teu</b> enderezo; a través de Magnitude, só ve o do servidor. Cómpre ter na túa lista de Blossom un servidor Magnitude que ofreza este servizo.<br><br>Con Tor ou I2P, se non hai ningún servidor Magnitude que as poida obter, as vistas previas cárganse a través desa rede.<br><br>Desactivado: todo se carga directamente desde a orixe.

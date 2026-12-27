@@ -391,6 +391,7 @@ pub(super) async fn dispatch(
                     Callback.on_sent(&channel, &pending_id, &msg);
                     Callback.on_persist(&channel, &msg);
                 } else {
+                    vector_core::activity::upload_ended(&pending_id, true);
                     vector_core::sending::settle_pending(&Callback, &channel, &pending_id, None).await;
                 }
                 Ok(uploaded.iter().find_map(|a| a.webxdc_topic.clone()))

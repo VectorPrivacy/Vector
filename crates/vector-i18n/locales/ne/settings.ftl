@@ -130,7 +130,6 @@ settings-toggle-strip-tracking = URL ट्र्याकिङ रोक्न
 
 settings-toggle-private-clipboard = निजी क्लिपबोर्ड
 
-settings-toggle-send-typing-indicators = टाइप गरेको थाहा दिनुहोस्
 
 settings-toggle-privacy-proxy-media = प्रिभ्यु र मिडिया प्रोक्सीबाट ल्याउनुहोस्
 

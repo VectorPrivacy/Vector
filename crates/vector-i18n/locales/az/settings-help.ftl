@@ -72,8 +72,6 @@ settings-help-open-at-startup = Kompüter açılanda Vector-u aç
 settings-help-private-clipboard = Məxfi mübadilə buferi
     .text = Aktiv olduqda Vector-da kopyaladığınız fayl <b>Vector-un yaddaşında qalır</b>: onu buradakı istənilən söhbətə yapışdırın, adı və növü ilə birlikdə, diskə heç yazılmadan çatacaq.<br><br>Bu aktiv olduqca başqa tətbiqlər onu yapışdıra bilmir.<br><br>Söndürüldükdə: kopyalanan fayllar sistemin mübadilə buferinə əsl fayl kimi düşür, ona görə də istənilən tətbiqə, Finder və ya Explorer-ə yapışdırıla bilər. Bunun üçün diskə müvəqqəti nüsxə yazılır və Vector növbəti dəfə açılanda silinir.
 
-settings-help-send-typing = “Yazır…” statusunu göstər
-    .text = Aktiv olduqda <b>kontaktlarınız onlara mesaj yazdığınızı görür</b>.<br><br>Mesaj yazdığınızı başqalarının bilməsini istəmirsinizsə, söndürün.
 
 settings-help-proxy-media = Önizləmə və medianı proksi ilə yüklə
     .text = Link önizləmələri və bütün endirmələr (avatarlar, bannerlər, xüsusi emojilər, GIF-lər, link kimi göndərilən şəkillər, qoşmalar, divar kağızları, icma loqoları, mini tətbiqlər) bu cihazdan deyil, Magnitude serverinizdən keçir. Birbaşa əlaqə yalnız Nostr releləriniz və Vector-un öz serverləri ilə qurulur.<br><br>Birbaşa yüklənən fayl onu yerləşdirən tərəfə <b>sizin</b> ünvanınızdan gedən sorğudur; Magnitude ilə isə onlar sizin yerinizə serveri görür. Bunun üçün Blossom siyahınızda bu imkanı verən Magnitude serveri olmalıdır.<br><br>Tor və ya I2P ilə işləyərkən uyğun Magnitude serveri yoxdursa, link önizləməsi həmin şəbəkə ilə yüklənir.<br><br>Söndürüldükdə: hər şey birbaşa mənbəyindən yüklənir.
