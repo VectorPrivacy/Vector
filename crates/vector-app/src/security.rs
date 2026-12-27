@@ -1379,7 +1379,8 @@ impl SecurityFlow {
             }
             Mode::Checking => {}
         }
-        let mut row = actions();
+        // A press leaves the field focused, so a phone's keyboard stays up for the next prompt.
+        let mut row = actions().on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default());
         match p.mode {
             Mode::Choose => {
                 let me = me.clone();

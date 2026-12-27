@@ -342,6 +342,164 @@ mod x86 {
 }
 
 // ---------------------------------------------------------------------------
+// wasm simd128 and 32-bit ARM
+// ---------------------------------------------------------------------------
+
+#[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+mod wide {
+    use super::Lanes;
+    use core::arch::wasm32::*;
+
+    #[derive(Clone, Copy)]
+    pub(super) struct Quad(v128);
+
+    impl Lanes for Quad {
+        #[inline(always)] unsafe fn splat(x: u32) -> Self { Quad(u32x4_splat(x)) }
+        #[inline(always)] unsafe fn counters(b: u32) -> Self { Quad(u32x4_add(u32x4_splat(b), u32x4(0, 1, 2, 3))) }
+        #[inline(always)] unsafe fn add(a: Self, b: Self) -> Self { Quad(u32x4_add(a.0, b.0)) }
+        #[inline(always)] unsafe fn xor(a: Self, b: Self) -> Self { Quad(v128_xor(a.0, b.0)) }
+        #[inline(always)] unsafe fn rotl16(a: Self) -> Self {
+            Quad(u8x16_shuffle::<2, 3, 0, 1, 6, 7, 4, 5, 10, 11, 8, 9, 14, 15, 12, 13>(a.0, a.0))
+        }
+        #[inline(always)] unsafe fn rotl12(a: Self) -> Self { Quad(v128_or(u32x4_shl(a.0, 12), u32x4_shr(a.0, 20))) }
+        #[inline(always)] unsafe fn rotl8(a: Self) -> Self {
+            Quad(u8x16_shuffle::<3, 0, 1, 2, 7, 4, 5, 6, 11, 8, 9, 10, 15, 12, 13, 14>(a.0, a.0))
+        }
+        #[inline(always)] unsafe fn rotl7(a: Self) -> Self { Quad(v128_or(u32x4_shl(a.0, 7), u32x4_shr(a.0, 25))) }
+        #[inline(always)]
+        unsafe fn store(x: &[Self; 16], out: &mut [u8]) {
+            debug_assert!(out.len() >= 256);
+            let p = out.as_mut_ptr();
+            for g in 0..4 {
+                let (a, b, c, d) = (x[4 * g].0, x[4 * g + 1].0, x[4 * g + 2].0, x[4 * g + 3].0);
+                let t0 = u32x4_shuffle::<0, 4, 1, 5>(a, b);
+                let t1 = u32x4_shuffle::<0, 4, 1, 5>(c, d);
+                let t2 = u32x4_shuffle::<2, 6, 3, 7>(a, b);
+                let t3 = u32x4_shuffle::<2, 6, 3, 7>(c, d);
+                let r = [
+                    u64x2_shuffle::<0, 2>(t0, t1),
+                    u64x2_shuffle::<1, 3>(t0, t1),
+                    u64x2_shuffle::<0, 2>(t2, t3),
+                    u64x2_shuffle::<1, 3>(t2, t3),
+                ];
+                for (j, v) in r.iter().enumerate() {
+                    v128_store(p.add(64 * j + 16 * g) as *mut v128, *v);
+                }
+            }
+        }
+    }
+}
+
+/// 32-bit Android: three blocks at once, one row per q register. Arm32 NEON intrinsics are
+/// unstable, hence `asm!`.
+#[cfg(all(target_arch = "arm", target_os = "android"))]
+mod arm32 {
+    use super::{State, SIGMA};
+    use zeroize::Zeroize;
+
+    /// One instruction on each of the three blocks, so their latencies overlap.
+    macro_rules! each {
+        ($a:expr, $b:expr, $c:expr) => {
+            concat!($a, "\n", $b, "\n", $c, "\n")
+        };
+    }
+
+    macro_rules! half_round {
+        () => {
+            concat!(
+                each!("vadd.i32 q0, q0, q1", "vadd.i32 q4, q4, q5", "vadd.i32 q8, q8, q9"),
+                each!("veor q3, q3, q0", "veor q7, q7, q4", "veor q11, q11, q8"),
+                each!("vrev32.16 q3, q3", "vrev32.16 q7, q7", "vrev32.16 q11, q11"),
+                each!("vadd.i32 q2, q2, q3", "vadd.i32 q6, q6, q7", "vadd.i32 q10, q10, q11"),
+                each!("veor q12, q1, q2", "veor q13, q5, q6", "veor q14, q9, q10"),
+                each!("vshl.i32 q1, q12, #12", "vshl.i32 q5, q13, #12", "vshl.i32 q9, q14, #12"),
+                each!("vsri.32 q1, q12, #20", "vsri.32 q5, q13, #20", "vsri.32 q9, q14, #20"),
+                each!("vadd.i32 q0, q0, q1", "vadd.i32 q4, q4, q5", "vadd.i32 q8, q8, q9"),
+                each!("veor q12, q3, q0", "veor q13, q7, q4", "veor q14, q11, q8"),
+                each!("vshl.i32 q3, q12, #8", "vshl.i32 q7, q13, #8", "vshl.i32 q11, q14, #8"),
+                each!("vsri.32 q3, q12, #24", "vsri.32 q7, q13, #24", "vsri.32 q11, q14, #24"),
+                each!("vadd.i32 q2, q2, q3", "vadd.i32 q6, q6, q7", "vadd.i32 q10, q10, q11"),
+                each!("veor q12, q1, q2", "veor q13, q5, q6", "veor q14, q9, q10"),
+                each!("vshl.i32 q1, q12, #7", "vshl.i32 q5, q13, #7", "vshl.i32 q9, q14, #7"),
+                each!("vsri.32 q1, q12, #25", "vsri.32 q5, q13, #25", "vsri.32 q9, q14, #25"),
+            )
+        };
+    }
+
+    /// Rotate rows b, c and d of each block so the columns become the diagonals, or back.
+    macro_rules! shift_rows {
+        ($b:literal, $d:literal) => {
+            concat!(
+                each!(concat!("vext.8 q1, q1, q1, #", $b), concat!("vext.8 q5, q5, q5, #", $b), concat!("vext.8 q9, q9, q9, #", $b)),
+                each!("vext.8 q2, q2, q2, #8", "vext.8 q6, q6, q6, #8", "vext.8 q10, q10, q10, #8"),
+                each!(concat!("vext.8 q3, q3, q3, #", $d), concat!("vext.8 q7, q7, q7, #", $d), concat!("vext.8 q11, q11, q11, #", $d)),
+            )
+        };
+    }
+
+    #[inline]
+    pub(super) fn blocks3(st: &State, counter: u32, out: &mut [u8]) {
+        let mut input = [0u32; 16];
+        input[..4].copy_from_slice(&SIGMA);
+        input[4..12].copy_from_slice(&st.key);
+        input[12] = counter;
+        input[13..].copy_from_slice(&st.nonce);
+        let out: &mut [u8; 192] = (&mut out[..192]).try_into().expect("192 bytes");
+        // SAFETY: reads the 64 bytes of `input`, writes the 192 of `out`; every Android
+        // ARMv7 device has NEON.
+        unsafe {
+            core::arch::asm!(
+                ".fpu neon",
+                "mov {tmp}, {input}",
+                "vld1.32 {{q0, q1}}, [{tmp}]!",
+                "vld1.32 {{q2, q3}}, [{tmp}]",
+                "vmov.i32 q12, #0",
+                "vmov.32 d24[0], {one}",
+                "vmov q4, q0", "vmov q5, q1", "vmov q6, q2", "vadd.i32 q7, q3, q12",
+                "vmov q8, q0", "vmov q9, q1", "vmov q10, q2", "vadd.i32 q11, q7, q12",
+                "2:",
+                half_round!(),
+                shift_rows!("4", "12"),
+                half_round!(),
+                shift_rows!("12", "4"),
+                "subs {rounds}, {rounds}, #1",
+                "bne 2b",
+                "vld1.32 {{q12, q13}}, [{input}]!",
+                "vld1.32 {{q14, q15}}, [{input}]",
+                "vadd.i32 q0, q0, q12", "vadd.i32 q4, q4, q12", "vadd.i32 q8, q8, q12",
+                "vadd.i32 q1, q1, q13", "vadd.i32 q5, q5, q13", "vadd.i32 q9, q9, q13",
+                "vadd.i32 q2, q2, q14", "vadd.i32 q6, q6, q14", "vadd.i32 q10, q10, q14",
+                "vmov.i32 q12, #0",
+                "vmov.32 d24[0], {one}",
+                "vadd.i32 q3, q3, q15",
+                "vadd.i32 q15, q15, q12",
+                "vadd.i32 q7, q7, q15",
+                "vadd.i32 q15, q15, q12",
+                "vadd.i32 q11, q11, q15",
+                "vst1.8 {{q0, q1}}, [{out}]!",
+                "vst1.8 {{q2, q3}}, [{out}]!",
+                "vst1.8 {{q4, q5}}, [{out}]!",
+                "vst1.8 {{q6, q7}}, [{out}]!",
+                "vst1.8 {{q8, q9}}, [{out}]!",
+                "vst1.8 {{q10, q11}}, [{out}]",
+                input = inout(reg) input.as_ptr() => _,
+                out = inout(reg) out.as_mut_ptr() => _,
+                tmp = out(reg) _,
+                one = in(reg) 1u32,
+                rounds = inout(reg) 10u32 => _,
+                // d, not q: q clobbers are ignored when the build leaves NEON off.
+                out("d0") _, out("d1") _, out("d2") _, out("d3") _, out("d4") _, out("d5") _, out("d6") _, out("d7") _,
+                out("d8") _, out("d9") _, out("d10") _, out("d11") _, out("d12") _, out("d13") _, out("d14") _, out("d15") _,
+                out("d16") _, out("d17") _, out("d18") _, out("d19") _, out("d20") _, out("d21") _, out("d22") _, out("d23") _,
+                out("d24") _, out("d25") _, out("d26") _, out("d27") _, out("d28") _, out("d29") _, out("d30") _, out("d31") _,
+                options(nostack),
+            );
+        }
+        input.zeroize();
+    }
+}
+
+// ---------------------------------------------------------------------------
 // aarch64 — NEON is baseline, no runtime detection
 // ---------------------------------------------------------------------------
 
@@ -540,6 +698,10 @@ pub(super) enum Backend {
     Sse2,
     #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
     Avx2,
+    #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    Wide4,
+    #[cfg(all(target_arch = "arm", target_os = "android"))]
+    Neon3,
     /// aarch64 production policy: picks among `Portable` and the three below by blocks wanted.
     #[cfg(target_arch = "aarch64")]
     Neon,
@@ -572,6 +734,14 @@ impl Backend {
         #[cfg(target_arch = "aarch64")]
         {
             return Backend::Neon;
+        }
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        {
+            return Backend::Wide4;
+        }
+        #[cfg(all(target_arch = "arm", target_os = "android"))]
+        {
+            return Backend::Neon3;
         }
         #[allow(unreachable_code)]
         Backend::Portable
@@ -627,6 +797,23 @@ impl Backend {
                 };
                 pick.keystream(st, counter, want, out)
             }
+            #[cfg(all(target_arch = "arm", target_os = "android"))]
+            Backend::Neon3 => {
+                if want <= 1 {
+                    return Backend::Portable.keystream(st, counter, want, out);
+                }
+                arm32::blocks3(st, counter, out);
+                3
+            }
+            #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+            Backend::Wide4 => {
+                if want <= 1 {
+                    return Backend::Portable.keystream(st, counter, want, out);
+                }
+                // SAFETY: the lanes need nothing beyond what the build targets.
+                unsafe { blocks::<wide::Quad>(st, counter, out) };
+                4
+            }
             #[cfg(target_arch = "aarch64")]
             Backend::Neon4 => {
                 arm::neon(st, counter, out);
@@ -670,6 +857,10 @@ impl Backend {
                 v.push(("avx2", Backend::Avx2));
             }
         }
+        #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+        v.push(("wide4", Backend::Wide4));
+        #[cfg(all(target_arch = "arm", target_os = "android"))]
+        v.push(("neon3", Backend::Neon3));
         #[cfg(target_arch = "aarch64")]
         v.extend([
             ("neon", Backend::Neon),
