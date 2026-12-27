@@ -691,6 +691,7 @@ mod tests {
         left: f32,
         still: bool,
         look: [f32; 3],
+        muted: bool,
         slider: Entity<Counted>,
     }
 
@@ -700,6 +701,7 @@ mod tests {
             let slider = AnyView::from(self.slider.clone()).cached(sized).slides().still(self.still);
             let [scale, down, fade] = self.look;
             let slider = gpui::zoom(slider).scale(scale).shift(0., down).opacity(fade);
+            let slider = gpui::pass_through(slider, self.muted);
             div().size_full().child(div().absolute().left(px(self.left)).top(px(50.)).w(px(60.)).h(px(60.)).child(slider))
         }
     }
@@ -710,7 +712,7 @@ mod tests {
         let child = cx.new(|_| Counted::new(gpui::red(), None));
         let slider = cx.new(|_| Counted::new(gpui::blue(), Some(child.clone())));
         let held = slider.clone();
-        let (view, cx) = cx.add_window_view(move |_, _| Slides { left: 100., still: false, look: [1., 0., 1.], slider: held });
+        let (view, cx) = cx.add_window_view(move |_, _| Slides { left: 100., still: false, look: [1., 0., 1.], muted: false, slider: held });
         cx.update(|window, _| window.cache_root(true));
         rest(&view, cx, |_| {});
         (view, slider, child, cx)
@@ -798,6 +800,25 @@ mod tests {
         });
         cx.run_until_parked();
         assert_eq!(quads(cx)[1].2, gpui::Background::from(gpui::green()).opacity(0.5));
+    }
+
+    #[gpui::test]
+    fn a_view_on_its_way_out_takes_no_input(cx: &mut gpui::TestAppContext) {
+        let (view, _, _, cx) = slides(cx);
+        let hit = |cx: &mut gpui::VisualTestContext| {
+            let away = quads(cx);
+            cx.simulate_mouse_move(gpui::point(px(105.), px(65.)), None, gpui::Modifiers::default());
+            cx.run_until_parked();
+            let over = quads(cx);
+            cx.simulate_mouse_move(gpui::point(px(300.), px(300.)), None, gpui::Modifiers::default());
+            cx.run_until_parked();
+            over != away
+        };
+        assert!(hit(cx));
+        rest(&view, cx, |v| (v.muted, v.look) = (true, [1., 0., 0.9]));
+        assert!(!hit(cx), "a row took the pointer from a drawing made before");
+        rest(&view, cx, |v| (v.muted, v.look) = (false, [1., 0., 1.]));
+        assert!(hit(cx));
     }
 
     #[gpui::test]

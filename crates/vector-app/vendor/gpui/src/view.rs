@@ -384,6 +384,9 @@ struct ViewElementState {
     given_paint: Option<Range<PaintIndex>>,
     /// A change went undrawn while the view was still.
     missed: bool,
+    /// Holds tooltips or deferred draws, which were told how it `look`ed.
+    defers: bool,
+    look: Look,
     /// Drawn sliding: the clip it was drawn in, whether it holds what cannot move, and how far
     /// this frame moved its last drawing.
     slid: Option<Slid>,
@@ -401,9 +404,6 @@ struct Slid {
     /// How many keyed subtrees held it, itself included.
     depth: usize,
     pinned: bool,
-    /// Holds tooltips or deferred draws.
-    defers: bool,
-    look: Look,
     by: Point<Pixels>,
     /// The draw that last moved it under the pointer.
     passed: Rc<Cell<u64>>,
@@ -722,8 +722,6 @@ fn prepaint_view(
                         let by = bounds.origin - state.cache_key.bounds.origin;
                         state.cache_key.bounds.size == bounds.size
                             && slid.outer == *outer
-                            // What draws on its own, later, was told how it looked.
-                            && (slid.look == look || !slid.defers)
                             && slid.depth == window.keyed_outer.len() + 1
                             && (by == Point::default() || (!slid.pinned && given.is_none() && whole(by.x) && whole(by.y)))
                     }
@@ -739,6 +737,7 @@ fn prepaint_view(
                     && element_state.cache_key.opacity.to_bits() == opacity.to_bits()
                     && element_state.cache_key.zoom == zoom
                     && element_state.cache_key.input_muted == input_muted
+                    && (element_state.look == window.look || !element_state.defers)
                     && (still || !window.refreshing)
                     // A reused drawing reports no accessibility nodes, and the browser's mirror
                     // drops what an update leaves out: there the tree is built whole.
@@ -751,6 +750,7 @@ fn prepaint_view(
                     if still || !changed {
                         element_state.missed |= changed;
                         element_state.still = still;
+                        element_state.look = window.look;
                         let prepaint_start = window.prepaint_index();
                         let by = bounds.origin - element_state.cache_key.bounds.origin;
                         match (&outer, element_state.slid.as_mut()) {
@@ -775,7 +775,6 @@ fn prepaint_view(
                                     }
                                 }
                                 slid.by = by;
-                                slid.look = look;
                                 element_state.cache_key.bounds = bounds;
                             }
                             _ => window.reuse_prepaint(old),
@@ -799,9 +798,12 @@ fn prepaint_view(
                         punch_prepaint(element_state, holes, &base, old, window, cx);
                         element_state.drawn = draw_count;
                         element_state.prepaint_ctx = Some(Rc::new(ctx));
+                        let defers = window.prepaint_pins(&element_state.prepaint_range.start, &element_state.prepaint_range.end);
+                        element_state.defers |= defers;
+                        element_state.look = window.look;
                         if let Some(slid) = element_state.slid.as_mut() {
                             slid.by = Point::default();
-                            slid.pinned |= window.prepaint_pins(&element_state.prepaint_range.start, &element_state.prepaint_range.end);
+                            slid.pinned |= defers;
                         }
                         return (None, last.take().unwrap());
                     }
@@ -848,8 +850,6 @@ fn prepaint_view(
                 let defers = window.prepaint_pins(&prepaint_start, &prepaint_end);
                 let slid = outer.map(|outer| Slid {
                     pinned: defers,
-                    defers,
-                    look,
                     depth: window.keyed_outer.len() + 1,
                     outer,
                     by: Point::default(),
@@ -879,6 +879,8 @@ fn prepaint_view(
                         prepaint_ctx: Some(Rc::new(ctx)),
                         paint_ctx,
                         slid,
+                        defers,
+                        look: window.look,
                         still,
                         given_paint: None,
                         missed: false,

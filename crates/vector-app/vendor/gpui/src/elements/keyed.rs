@@ -14,7 +14,7 @@ use refineable::Refineable;
 use crate::{
     AnyElement, App, AvailableSpace, Bounds, ContentMask, Element, ElementId, EntityId,
     GlobalElementId, InspectorElementId, LayoutId, PaintIndex, Pixels, Point,
-    PrepaintStateIndex, Size, window::{Facts, Place}, Style, StyleRefinement, TextStyle, Window,
+    PrepaintStateIndex, Size, scene::Look, window::{Facts, Place}, Style, StyleRefinement, TextStyle, Window,
 };
 
 /// A subtree drawn by `build` only when `key` changes, the view drawing it is told its data
@@ -97,6 +97,9 @@ struct KeyedState {
     bounds: Bounds<Pixels>,
     text_style: TextStyle,
     opacity: f32,
+    look: Look,
+    /// Recorded without its input.
+    input_muted: bool,
     accessed_entities: FxHashSet<EntityId>,
     /// Drawn with the pointer over it, so its hover styles may be stale anywhere else.
     hovered: bool,
@@ -238,6 +241,7 @@ impl Element for Keyed {
         let outer = window.keyed_clip();
         let text_style = window.text_style();
         let opacity = window.element_opacity();
+        let (look, input_muted) = (window.look, window.input_muted);
         let mouse = window.mouse_position();
         let may_replay = window.keyed_may_replay_if(self.pure);
         let scale = window.scale_factor();
@@ -254,7 +258,7 @@ impl Element for Keyed {
                         "changed"
                     } else if s.bounds.size.width != bounds.size.width || (prebuilt.is_none() && s.bounds.size != bounds.size) {
                         "resized"
-                    } else if s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() {
+                    } else if s.text_style != text_style || s.opacity.to_bits() != opacity.to_bits() || s.input_muted != input_muted {
                         "style"
                     } else if s.until.is_some_and(|t| now >= t) {
                         "out of date"
@@ -282,6 +286,9 @@ impl Element for Keyed {
                     && state.bounds.size == bounds.size
                     && state.text_style == text_style
                     && state.opacity.to_bits() == opacity.to_bits()
+                    && state.input_muted == input_muted
+                    // What draws on its own, later, was told how it looked.
+                    && (state.look == look || !state.pinned)
                     && !state.moving
                     && !state.facts.meets(window.facts_changed)
                     && state.until.is_none_or(|t| now < t)
@@ -366,6 +373,8 @@ impl Element for Keyed {
                 bounds,
                 text_style,
                 opacity,
+                look,
+                input_muted,
                 accessed_entities,
                 hovered: extent.contains(&mouse),
                 extent,
