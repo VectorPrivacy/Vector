@@ -4970,6 +4970,9 @@ impl Window {
         } else {
             None
         };
+        if focused_text_input.is_some() && focused_text_input != self.focused_text_input {
+            self.platform_window.text_input_moved();
+        }
         self.apply_text_input_configuration(cx);
         let previous = mem::replace(&mut self.focused_text_input, focused_text_input);
         if previous.is_some() != focused_text_input.is_some() {
@@ -6478,8 +6481,14 @@ impl Window {
     /// Scroll `bounds`, a keyboard-focused box, into its nearest scrolling parent with a little room
     /// (`scrollIntoView({ block: "nearest" })`).
     pub(crate) fn reveal(&mut self, bounds: Bounds<Pixels>) {
+        self.reveal_within(bounds, 0);
+    }
+
+    /// Scroll `bounds` into the scrolling parent `skip` levels above the nearest, with a little
+    /// room: for a field with a scroller of its own. Call during prepaint.
+    pub fn reveal_within(&mut self, bounds: Bounds<Pixels>, skip: usize) {
         let room = px(8.);
-        match self.scroll_parents.last() {
+        match self.scroll_parents.iter().rev().nth(skip) {
             Some(ScrollParent::Div(area, offset)) => {
                 let mut o = offset.borrow_mut();
                 let before = *o;

@@ -86,7 +86,13 @@ impl Disk for StdDisk {
     }
 
     fn remove_file(&self, path: &Path) {
-        let _ = std::fs::remove_file(path);
+        // Windows refuses to delete a file a model still maps, but not to rename it: the next
+        // start clears it away as stale.
+        if std::fs::remove_file(path).is_err() && path.exists() {
+            let mut gone = path.as_os_str().to_owned();
+            gone.push(".removed");
+            let _ = std::fs::rename(path, gone);
+        }
     }
 
     fn remove_dir(&self, dir: &Path) -> std::io::Result<()> {
@@ -222,6 +228,7 @@ impl Store {
     /// Removes High Quality's model; the Highest Quality one beside it stays.
     #[cfg(feature = "hy")]
     pub fn remove_hy(&self) {
+        self.disk.remove_file(&crate::hy::tiles_path(&self.hy_path()));
         self.disk.remove_file(&self.hy_path());
     }
 
@@ -229,7 +236,9 @@ impl Store {
     #[cfg(feature = "hy")]
     pub fn stale_hy(&self) -> Vec<PathBuf> {
         let dir = self.root.join("hy");
-        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name).map(|n| dir.join(n)).collect()
+        let tiles = crate::hy::tiles_path(&self.hy_path());
+        let tiles = tiles.file_name().and_then(|n| n.to_str());
+        self.disk.list(&dir).into_iter().filter(|n| n != crate::hy::FILE.name && n != crate::hy::BEST.name && Some(n.as_str()) != tiles).map(|n| dir.join(n)).collect()
     }
 
     pub fn lid_sink(&self) -> std::io::Result<Sink> {

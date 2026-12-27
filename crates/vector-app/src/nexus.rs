@@ -1271,6 +1271,16 @@ fn program_row(p: &crate::programs::Program, running: bool, i: usize, on: &OnAct
     rise(SharedString::from(format!("nx-rise-prog-{key}")), el, delay, 0.4, 8.)
 }
 
+fn add_program_hint() -> gpui::SharedString {
+    if cfg!(target_os = "linux") {
+        t::store_add_program_hint_linux().into()
+    } else if cfg!(target_os = "macos") {
+        t::store_add_program_hint_mac().into()
+    } else {
+        t::store_add_program_hint().into()
+    }
+}
+
 /// The Library's last row on a computer that can hold programs: pick one.
 fn add_program_row(on: &OnAct) -> AnyElement {
     div()
@@ -1290,7 +1300,7 @@ fn add_program_row(on: &OnAct) -> AnyElement {
                 .flex_1()
                 .min_w_0()
                 .child(div().text_size(px(15.)).line_height(px(19.)).font_weight(FontWeight::MEDIUM).text_color(c(0xffffff)).child(t::store_add_program()))
-                .child(div().mt(px(3.)).text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(t::store_add_program_hint())),
+                .child(div().mt(px(3.)).text_size(px(13.)).line_height(px(17.)).text_color(c(DIM)).child(add_program_hint())),
         )
         .on_click(click(on, || Act::AddProgram))
         .into_any_element()
@@ -2032,7 +2042,7 @@ fn browse(n: &Nexus, q: &str, width: f32, on: &OnAct) -> Vec<AnyElement> {
     } else if !q.is_empty() && unfit == 0 {
         out.push(empty("search", t::store_no_results(q), t::store_no_results_hint(), None, on, false));
     } else if can_add && kind == LibFilter::Programs {
-        out.push(empty("gamepad", t::store_programs_empty(), t::store_add_program_hint(), Some((t::store_add_program(), Act::AddProgram)), on, false));
+        out.push(empty("gamepad", t::store_programs_empty(), add_program_hint(), Some((t::store_add_program(), Act::AddProgram)), on, false));
     } else if library && q.is_empty() {
         out.push(empty("grid", t::store_library_empty(), t::store_library_empty_hint(), Some((t::store_discover_apps(), Act::Show(View::Discover))), on, false));
         if can_add {

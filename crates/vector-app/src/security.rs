@@ -317,21 +317,30 @@ impl SecurityFlow {
             return;
         };
         match e.keystroke.key.as_str() {
-            "backspace" => {
-                p.pin.pop();
-            }
+            "backspace" => self.pin_typed(1, "", cx),
             "escape" => return self.answer(None, cx),
             _ => {
-                if let Some(d) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) {
-                    if p.pin.len() < 6 {
-                        p.pin.push(d);
-                    }
-                    if p.pin.len() == 6 {
-                        let pin = Zeroizing::new(std::mem::take(&mut *p.pin));
-                        return self.answer(Some(pin), cx);
-                    }
-                }
+                let Some(d) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) else { return };
+                self.pin_typed(0, d.encode_utf8(&mut [0; 4]), cx);
             }
+        }
+        crate::pininput::taken(cx);
+    }
+
+    fn pin_typed(&mut self, delete: usize, typed: &str, cx: &mut Context<Self>) {
+        let Some(p) = self.prompt.as_mut().filter(|p| p.mode == Mode::Pin) else {
+            return;
+        };
+        let left = p.pin.len().saturating_sub(delete);
+        p.pin.truncate(left);
+        for d in typed.chars().filter_map(crate::scan::ascii_digit) {
+            if p.pin.len() < 6 {
+                p.pin.push(d);
+            }
+        }
+        if p.pin.len() == 6 {
+            let pin = Zeroizing::new(std::mem::take(&mut *p.pin));
+            return self.answer(Some(pin), cx);
         }
         cx.notify();
     }
@@ -1202,10 +1211,14 @@ impl SecurityFlow {
         };
         if std::mem::take(&mut p.focus) {
             match p.mode {
-                Mode::Pin => window.focus(&self.pin_focus, cx),
+                Mode::Pin => {
+                    window.focus(&self.pin_focus, cx);
+                    window.request_virtual_keyboard();
+                }
                 Mode::Password => {
                     self.password.update(cx, |i, cx| i.clear(window, cx));
                     window.focus(&self.password.focus_handle(cx), cx);
+                    window.request_virtual_keyboard();
                 }
                 _ => window.focus(&self.card_focus, cx),
             }
@@ -1339,7 +1352,10 @@ impl SecurityFlow {
                             .when(filled, |d| d.child("\u{2022}")),
                     );
                 }
-                card = card.child(row);
+                card = card.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits {
+                    read: |f: &Self| f.prompt.as_ref().map_or("", |p| p.pin.as_str()),
+                    edit: |f, delete, typed, _, cx| f.pin_typed(delete, typed, cx),
+                }));
             }
             Mode::Password => {
                 let focused = self.password.focus_handle(cx).is_focused(window);
@@ -1351,6 +1367,13 @@ impl SecurityFlow {
                         .border_1()
                         .border_color(if focused { c(ACCENT) } else { c(0x2c2e2f) })
                         .bg(c(0x161718))
+                        // The whole box is the field to a finger, not only its line of text.
+                        .on_mouse_down(gpui::MouseButton::Left, {
+                            let input = self.password.clone();
+                            move |e, window, cx| {
+                                input.update(cx, |p, cx| p.press_beside(e, window, cx));
+                            }
+                        })
                         .child(self.password.clone()),
                 );
             }

@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.system.Os
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -17,6 +19,9 @@ object Picked {
     private const val HELD_MAX = 256L * 1024 * 1024
 
     private class TooLarge : Exception()
+
+    /** As deep as the zip walk goes; a provider whose folders loop would otherwise never end. */
+    private const val MAX_DEPTH = 128
 
     /** Each in a folder of its own, so two picks of `photo.jpg` never collide. */
     fun copy(context: Context, uris: List<Uri>): Array<String> {
@@ -36,6 +41,64 @@ object Picked {
                 null
             }
         }.toTypedArray()
+    }
+
+    /** A picked folder, whole, copied into the cache: its one path, or nothing if any of it failed. */
+    fun copyTree(context: Context, tree: Uri): Array<String> {
+        val dir = File(File(context.cacheDir, "picked"), UUID.randomUUID().toString())
+        return try {
+            val id = DocumentsContract.getTreeDocumentId(tree)
+            val shown = context.contentResolver.query(
+                DocumentsContract.buildDocumentUriUsingTree(tree, id),
+                arrayOf(Document.COLUMN_DISPLAY_NAME), null, null, null,
+            )?.use { if (it.moveToFirst()) it.getString(0) else null }
+            val root = File(dir, fileName(shown?.trimStart('.'), "folder"))
+            check(root.mkdirs())
+            copyChildren(context, tree, id, root, 0)
+            arrayOf(root.absolutePath)
+        } catch (e: Exception) {
+            android.util.Log.w("Picked", "folder copy failed", e)
+            dir.deleteRecursively()
+            emptyArray()
+        }
+    }
+
+    private fun copyChildren(context: Context, tree: Uri, id: String, into: File, depth: Int) {
+        check(depth <= MAX_DEPTH) { "folders nested too deep" }
+        val columns = arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME, Document.COLUMN_MIME_TYPE)
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        val cursor = checkNotNull(context.contentResolver.query(children, columns, null, null, null))
+        cursor.use {
+            while (it.moveToNext()) {
+                val child = it.getString(0)
+                val target = unused(into, fileName(it.getString(1), "file"))
+                if (it.getString(2) == Document.MIME_TYPE_DIR) {
+                    check(target.mkdir())
+                    copyChildren(context, tree, child, target, depth + 1)
+                } else {
+                    val uri = DocumentsContract.buildDocumentUriUsingTree(tree, child)
+                    checkNotNull(context.contentResolver.openInputStream(uri)).use { source ->
+                        target.outputStream().use { out -> source.copyTo(out) }
+                    }
+                }
+            }
+        }
+    }
+
+    /** A provider's name as one path segment. */
+    private fun fileName(shown: String?, fallback: String): String {
+        val name = shown?.replace('/', '_')?.replace('\u0000', '_')
+        return if (name.isNullOrEmpty() || name == "." || name == "..") fallback else name
+    }
+
+    /** Some providers let one folder hold two documents of the same name. */
+    private fun unused(dir: File, name: String): File {
+        val first = File(dir, name)
+        if (!first.exists()) return first
+        val dot = name.lastIndexOf('.').takeIf { it > 0 } ?: name.length
+        return generateSequence(1) { it + 1 }
+            .map { File(dir, "${name.substring(0, dot)}-$it${name.substring(dot)}") }
+            .first { !it.exists() }
     }
 
     /**

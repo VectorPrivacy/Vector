@@ -81,28 +81,99 @@ fn store(programs: Vec<Program>) {
     platform::rescan();
 }
 
-/// Adds the executable at `path`; the one already there when it was picked before.
-pub fn add(path: &Path) -> Option<Program> {
-    let shown = path.to_string_lossy().into_owned();
-    // An executable on Windows; an app bundle on macOS; any executable file on Linux.
+/// Why a file isn't taken as a program, or one didn't start.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Refused {
+    NotProgram,
+    /// The file is no longer where it was picked.
+    Missing,
+    /// A program the system won't run until it's marked executable.
+    NotExecutable,
+    /// A Windows program on a Linux without Wine.
+    #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+    NeedsWine,
+    Failed,
+}
+
+/// Whether `path` is something this computer can run: an `.exe` on Windows, an app bundle on
+/// macOS, and on Linux whatever the file itself turns out to be.
+fn check(path: &Path) -> Result<(), Refused> {
     #[cfg(target_os = "linux")]
-    let is_exe = {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-    };
+    return linux::check(path).map(|_| ());
     #[cfg(not(target_os = "linux"))]
-    let is_exe = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(if cfg!(target_os = "macos") { "app" } else { "exe" }));
-    if !is_exe || is_vector(path) {
-        return None;
+    {
+        let wanted = if cfg!(target_os = "macos") { "app" } else { "exe" };
+        if path.extension().is_some_and(|e| e.eq_ignore_ascii_case(wanted)) { Ok(()) } else { Err(Refused::NotProgram) }
     }
+}
+
+/// Adds the program at `path`; the one already there when it was picked before.
+pub fn add(path: &Path) -> Result<Program, Refused> {
+    check(path)?;
+    if is_vector(path) {
+        return Err(Refused::NotProgram);
+    }
+    let shown = path.to_string_lossy().into_owned();
     let mut all = list();
-    if let Some(p) = all.iter().find(|p| p.path.eq_ignore_ascii_case(&shown)) {
-        return Some(p.clone());
+    if let Some(p) = all.iter().find(|p| if cfg!(target_os = "linux") { p.path == shown } else { p.path.eq_ignore_ascii_case(&shown) }) {
+        return Ok(p.clone());
     }
     let p = Program { path: shown, name: name_of(path) };
     all.push(p.clone());
     store(all);
-    Some(p)
+    Ok(p)
+}
+
+/// Starts the program at `path`. The receiver hears if it gives up straight away, which is all a
+/// missing library or runtime shows of itself.
+pub fn launch(path: &Path) -> Result<futures::channel::oneshot::Receiver<()>, Refused> {
+    if !path.exists() {
+        return Err(Refused::Missing);
+    }
+    let (failed, heard) = futures::channel::oneshot::channel();
+    #[cfg(target_os = "linux")]
+    let mut cmd = linux::command(path)?;
+    // An app bundle is a folder: `open` starts what is in it.
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        check(path)?;
+        let mut cmd = std::process::Command::new("/usr/bin/open");
+        cmd.arg(path);
+        cmd
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    let mut cmd = {
+        let mut cmd = std::process::Command::new(path);
+        if let Some(dir) = path.parent() {
+            cmd.current_dir(dir);
+        }
+        cmd
+    };
+    let child = cmd.spawn().map_err(|e| {
+        log::warn!("program didn't start: {e}");
+        Refused::Failed
+    })?;
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    watch(child, failed);
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    drop((child, failed));
+    Ok(heard)
+}
+
+/// Waits on a started program so it doesn't linger as a zombie, telling of an early failure.
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+fn watch(mut child: std::process::Child, failed: futures::channel::oneshot::Sender<()>) {
+    const EARLY: std::time::Duration = std::time::Duration::from_secs(3);
+    let waiter = move || {
+        let started = std::time::Instant::now();
+        let status = child.wait();
+        if started.elapsed() < EARLY && status.is_ok_and(|s| !s.success()) {
+            let _ = failed.send(());
+        }
+    };
+    if let Err(e) = std::thread::Builder::new().name("vector-program-wait".into()).spawn(waiter) {
+        log::warn!("program not waited on: {e}");
+    }
 }
 
 pub fn remove(path: &str) {
@@ -114,7 +185,9 @@ pub fn remove(path: &str) {
 
 /// Vector itself is never a game: its own windows are the overlay.
 fn is_vector(path: &Path) -> bool {
+    // Run as an AppImage, the executable is inside its mount and the file picked is the image.
     std::env::current_exe().is_ok_and(|me| me.file_name() == path.file_name() || me.starts_with(path))
+        || std::env::var_os("APPIMAGE").is_some_and(|image| image == path.as_os_str())
 }
 
 /// What the executable calls itself: its version resource's name, else its file name.
@@ -123,6 +196,9 @@ fn name_of(path: &Path) -> String {
     if let Some(n) = win::version_name(path) {
         return n;
     }
+    #[cfg(target_os = "linux")]
+    return linux::name_of(path);
+    #[cfg(not(target_os = "linux"))]
     path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
 }
 

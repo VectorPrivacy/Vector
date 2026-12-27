@@ -11,12 +11,15 @@ fn prompts_follow_tencents_templates() {
 }
 
 #[test]
-fn only_about_a_second_a_message_is_recommended() {
-    assert_eq!(Fit::of(183.), Fit::Recommended);
-    assert_eq!(Fit::of(30.), Fit::Recommended);
-    assert_eq!(Fit::of(29.9), Fit::Slower);
-    assert_eq!(Fit::of(8.), Fit::Slower);
-    assert_eq!(Fit::of(7.9), Fit::No);
+fn a_computers_processor_is_held_to_less_than_a_graphics_card() {
+    let (gpu, cpu) = (Device::Gpu, Device::Cpu { threads: 4 });
+    assert_eq!(Fit::of(30., gpu, false), Fit::Recommended);
+    assert_eq!(Fit::of(29.9, gpu, false), Fit::Slower);
+    assert_eq!(Fit::of(20., cpu, false), Fit::Recommended);
+    assert_eq!(Fit::of(19.9, cpu, false), Fit::Slower);
+    assert_eq!(Fit::of(29.9, cpu, true), Fit::Slower);
+    assert_eq!(Fit::of(8., cpu, false), Fit::Slower);
+    assert_eq!(Fit::of(7.9, cpu, false), Fit::No);
 }
 
 #[test]

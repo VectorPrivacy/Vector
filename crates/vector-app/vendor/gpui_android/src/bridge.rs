@@ -456,6 +456,11 @@ pub(crate) fn set_text_state(text: &str, selection: (i32, i32), composing: (i32,
     });
 }
 
+/// The keyboard starts on another field, its edits counted from `serial`; the field's state follows.
+pub(crate) fn new_field(serial: i32) {
+    call_void("newField", "(I)V", &[serial.into()]);
+}
+
 /// The keyboard's options for the focused field, packed as `text_input` encodes them.
 pub(crate) fn set_input_options(options: jint) {
     call_void("setInputOptions", "(I)V", &[options.into()]);
@@ -469,9 +474,7 @@ static PICKS: Mutex<Vec<(jint, Picked)>> = Mutex::new(Vec::new());
 /// The system's document picker. The chosen files arrive as copies in the app's cache, since
 /// GPUI's callers read paths; `extensions` empty takes any file.
 pub(crate) fn pick_files(multiple: bool, extensions: &[String], answer: Picked) {
-    static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
-    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    PICKS.lock().unwrap_or_else(|e| e.into_inner()).push((id, answer));
+    let id = open_pick(answer);
     let asked = with_env(|env, class| {
         let list = env.new_object_array(extensions.len() as jint, "java/lang/String", JObject::null())?;
         for (i, ext) in extensions.iter().enumerate() {
@@ -489,6 +492,23 @@ pub(crate) fn pick_files(multiple: bool, extensions: &[String], answer: Picked) 
     if asked.is_none() {
         answer_pick(id, Err(anyhow::anyhow!("The file picker could not open")));
     }
+}
+
+/// The system's folder picker. The answer is one path, a copy of the whole folder in the app's
+/// cache; no paths at all if it couldn't be read.
+pub(crate) fn pick_folder(answer: Picked) {
+    let id = open_pick(answer);
+    let asked = with_env(|env, class| env.call_static_method(class, "pickFolder", "(I)V", &[id.into()]).map(drop));
+    if asked.is_none() {
+        answer_pick(id, Err(anyhow::anyhow!("The folder picker could not open")));
+    }
+}
+
+fn open_pick(answer: Picked) -> jint {
+    static NEXT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(1);
+    let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    PICKS.lock().unwrap_or_else(|e| e.into_inner()).push((id, answer));
+    id
 }
 
 fn answer_pick(id: jint, result: anyhow::Result<Option<Vec<std::path::PathBuf>>>) {

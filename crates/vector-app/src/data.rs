@@ -1751,6 +1751,11 @@ pub fn command(m: &vector_core::Message, known: Option<&HashSet<String>>) -> Opt
     Some((name.to_string(), bot))
 }
 
+/// Whether your own message's text can be edited. A file's caption can, even one not yet written.
+pub fn editable(m: &vector_core::Message, known: Option<&HashSet<String>>) -> bool {
+    (!m.content.is_empty() || !m.attachments.is_empty()) && m.poll.is_none() && m.xdc_invite.is_none() && command(m, known).is_none()
+}
+
 /// `file_type` for an attachment: a nameless audio file is a voice message, whatever its format.
 pub fn attachment_type(att: &vector_core::Attachment) -> (&'static str, gpui::SharedString) {
     if att.name.is_empty() && matches!(att.extension.as_str(), "ogg" | "opus" | "m4a") {
@@ -2026,6 +2031,18 @@ pub fn find_bech_people(text: &str) -> Vec<(usize, usize, Option<String>)> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_files_message_is_editable_with_or_without_a_caption() {
+        let mut m = vector_core::Message::default();
+        assert!(!editable(&m, None));
+        m.attachments.push(vector_core::Attachment::default());
+        assert!(editable(&m, None));
+        m.content = "a caption".into();
+        assert!(editable(&m, None));
+        m.poll = Some(Default::default());
+        assert!(!editable(&m, None));
+    }
+
     /// The list clock redraws only when a label's unit or count moves: they move together.
     #[test]
     fn a_time_label_changes_exactly_when_its_unit_does() {

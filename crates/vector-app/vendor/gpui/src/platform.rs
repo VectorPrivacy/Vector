@@ -1786,6 +1786,9 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Requests that the soft keyboard be hidden.
     fn hide_soft_keyboard(&self) {}
 
+    /// Typing now goes to another field than before, whose configuration and state follow.
+    fn text_input_moved(&self) {}
+
     /// Inform the operating system that the text input state has changed
     fn text_input_state_changed(&self, _change: TextInputStateChange) {}
 
@@ -3146,6 +3149,10 @@ pub struct TextInputConfiguration {
     pub suggestions: bool,
     /// The action advertised on a software keyboard's confirm ("enter") key.
     pub input_action: TextInputAction,
+    /// Whether the field takes a secret number, so a keyboard shows digits only and learns none.
+    pub number_pad: bool,
+    /// Whether the field takes a password or key, so a keyboard neither shows nor learns it.
+    pub secret: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.

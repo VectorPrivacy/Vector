@@ -608,32 +608,45 @@ pub(crate) struct DraftJob {
     pub writer: vector_translate::Writer,
     pub from: Option<String>,
     /// Held until the job ends, however it ends: [`Translating`] watches it.
-    pub _alive: std::rc::Rc<()>,
+    pub fill: Fill,
 }
+
+/// How far a `/translate`'s model download is, 0 to 1000, or [`NO_DOWNLOAD`].
+pub(crate) type Fill = std::rc::Rc<std::sync::Arc<std::sync::atomic::AtomicU32>>;
+const NO_DOWNLOAD: u32 = u32::MAX;
 
 /// A `/translate` not yet landed: Send turns while its draft stands.
 pub(crate) struct Translating {
     chat: String,
     draft: String,
-    job: std::rc::Weak<()>,
+    job: std::rc::Weak<std::sync::Arc<std::sync::atomic::AtomicU32>>,
 }
 
-/// Stands where Send does while a `/translate` works.
-pub(crate) fn turning_ring(size: f32) -> gpui::AnyElement {
+/// Stands where Send does while a `/translate` works, filling as a model downloads.
+pub(crate) fn turning_ring(size: f32, fill: Fill) -> gpui::AnyElement {
     use crate::theme::*;
-    crate::attachments::spinner(size, 2.5, 0.8, 0.25, white_a(0.15), c(PRIMARY))
+    crate::attachments::spinner_with(size, 2.5, 0.8, move || arc(fill.load(std::sync::atomic::Ordering::Relaxed)), white_a(0.15), c(PRIMARY))
+}
+
+/// Never empty nor closed, so the ring is always seen turning.
+fn arc(progress: u32) -> f32 {
+    if progress == NO_DOWNLOAD {
+        return 0.25;
+    }
+    (progress as f32 / 1000.).clamp(0.05, 0.95)
 }
 
 impl Translating {
-    pub(crate) fn covers(list: &[Self], chat: &str, draft: &str) -> bool {
-        list.iter().any(|t| t.job.strong_count() > 0 && t.chat == chat && t.draft == draft)
+    /// The ring of the `/translate` working on `draft`, if one is.
+    pub(crate) fn find(list: &[Self], chat: &str, draft: &str) -> Option<Fill> {
+        list.iter().filter(|t| t.chat == chat && t.draft == draft).find_map(|t| t.job.upgrade())
     }
 
-    pub(crate) fn begin(list: &mut Vec<Self>, chat: &str, draft: &str) -> std::rc::Rc<()> {
-        let alive = std::rc::Rc::new(());
+    pub(crate) fn begin(list: &mut Vec<Self>, chat: &str, draft: &str) -> Fill {
+        let fill = Fill::new(std::sync::Arc::new(NO_DOWNLOAD.into()));
         list.retain(|t| t.job.strong_count() > 0);
-        list.push(Self { chat: chat.into(), draft: draft.into(), job: std::rc::Rc::downgrade(&alive) });
-        alive
+        list.push(Self { chat: chat.into(), draft: draft.into(), job: std::rc::Rc::downgrade(&fill) });
+        fill
     }
 }
 
@@ -643,14 +656,14 @@ impl VectorApp {
     pub(super) fn composer_translate(&mut self, draft: String, to: &'static str, words: String, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
         // Enter again while it works: the same words are already on their way.
-        if Translating::covers(&self.translating, &chat, &draft) {
+        if Translating::find(&self.translating, &chat, &draft).is_some() {
             return;
         }
         let writer = self.own_writing(&chat);
         // An @npub is one word the engines keep; a name with a space in it is not.
         let tracked = self.tracked.clone();
         let words = crate::mentions::resolve(&words, &tracked);
-        let alive = Translating::begin(&mut self.translating, &chat, &draft);
+        let fill = Translating::begin(&mut self.translating, &chat, &draft);
         cx.notify();
         let out: DraftOut = std::rc::Rc::new(move |app: &mut Self, text: Option<&str>, note: Option<&str>, cx: &mut Context<Self>| {
             let still = app.open.as_deref() == Some(&*chat) && app.input.read(cx).text() == draft.as_str();
@@ -669,7 +682,7 @@ impl VectorApp {
             }
             true
         });
-        self.translate_draft(DraftJob { to, words, writer, from: None, _alive: alive }, out, cx);
+        self.translate_draft(DraftJob { to, words, writer, from: None, fill }, out, cx);
     }
 
     /// What you write in `chat`, newest first: how detection knows your own language.
@@ -731,7 +744,14 @@ impl VectorApp {
                             return;
                         }
                         app.translate_fetching = true;
-                        let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
+                        // The detector alone is tiny and comes before the models are known: a ring
+                        // that filled for it would start over.
+                        let progress = if need.directions.is_empty() {
+                            Default::default()
+                        } else {
+                            job.fill.store(0, std::sync::atomic::Ordering::Relaxed);
+                            std::sync::Arc::clone(&job.fill)
+                        };
                         let rx = backend::run(backend::translate::download(need, progress));
                         cx.spawn(async move |this, cx| {
                             let res = rx.await.unwrap_or_else(|_| Err(crate::t::translate_unsaved().to_string()));
@@ -763,16 +783,24 @@ impl VectorApp {
 
 #[cfg(test)]
 mod tests {
-    use super::Translating;
+    use super::{arc, Translating, NO_DOWNLOAD};
 
     #[test]
     fn a_translating_draft_is_covered_until_its_job_ends() {
         let mut list = Vec::new();
         let job = Translating::begin(&mut list, "chat", "/tr ja hello");
-        assert!(Translating::covers(&list, "chat", "/tr ja hello"));
-        assert!(!Translating::covers(&list, "chat", "/tr ja hello!"));
-        assert!(!Translating::covers(&list, "other", "/tr ja hello"));
+        assert!(Translating::find(&list, "chat", "/tr ja hello").is_some());
+        assert!(Translating::find(&list, "chat", "/tr ja hello!").is_none());
+        assert!(Translating::find(&list, "other", "/tr ja hello").is_none());
         drop(job);
-        assert!(!Translating::covers(&list, "chat", "/tr ja hello"));
+        assert!(Translating::find(&list, "chat", "/tr ja hello").is_none());
+    }
+
+    #[test]
+    fn the_ring_fills_with_the_download_and_never_closes() {
+        assert_eq!(arc(NO_DOWNLOAD), 0.25);
+        assert_eq!(arc(0), 0.05);
+        assert_eq!(arc(500), 0.5);
+        assert_eq!(arc(1000), 0.95);
     }
 }

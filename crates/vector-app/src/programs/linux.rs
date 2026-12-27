@@ -4,8 +4,12 @@
 //! its environment and the libraries it mapped are read. The overlay itself is drawn by the
 //! programs' helper over the game; this side finds it and says where it is.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::Command;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -18,7 +22,7 @@ use x11rb::protocol::randr::ConnectionExt as _;
 use x11rb::protocol::xproto::{AtomEnum, ConnectionExt as _, MapState, Window};
 use x11rb::rust_connection::RustConnection;
 
-use super::{Trouble, wayland_linux as wayland};
+use super::{Refused, Trouble, wayland_linux as wayland};
 use crate::overlay::layout::Hotkey;
 use crate::overlay::{Game, Toast, ToastKind, toast_key};
 
@@ -177,35 +181,271 @@ fn inset([x, y, w, h]: [i32; 4], margins: &[u32]) -> [i32; 4] {
     [x + l, y + t, w - l - r, h - t - b]
 }
 
-/// What a process says about itself: its executable, and the Steam game or AppImage it runs as.
-#[derive(Clone, Default)]
-struct Proc {
-    exe: Option<String>,
-    appimage: Option<String>,
-    steam: Option<u32>,
+/// What a picked file is, told by its first bytes: Linux programs rarely have an extension.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Kind {
+    Binary,
+    AppImage,
+    Script,
+    /// A Windows program, run through Wine.
+    Windows,
 }
 
-fn proc_of(pid: u32) -> Proc {
-    let exe = std::fs::read_link(format!("/proc/{pid}/exe")).ok().map(|p| p.to_string_lossy().into_owned());
-    let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
-    let mut out = Proc { exe, ..Default::default() };
-    for kv in env.split(|&b| b == 0) {
-        let kv = String::from_utf8_lossy(kv);
-        if let Some(v) = kv.strip_prefix("SteamAppId=").or_else(|| kv.strip_prefix("SteamGameId=")) {
-            out.steam = out.steam.or_else(|| v.parse().ok().filter(|&a| a != 0));
-        } else if let Some(v) = kv.strip_prefix("APPIMAGE=") { // i18n-exempt: environment name
-            out.appimage = Some(v.to_string());
+fn sniff(path: &Path) -> Option<Kind> {
+    let mut head = [0u8; 11];
+    let mut file = std::fs::File::open(path).ok()?;
+    let n = std::io::Read::read(&mut file, &mut head).ok()?;
+    let head = &head[..n];
+    let exe = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe"));
+    if head.starts_with(b"\x7fELF") {
+        let image = matches!(head.get(8..11), Some([b'A', b'I', 1 | 2]));
+        Some(if image { Kind::AppImage } else { Kind::Binary })
+    } else if head.starts_with(b"#!") {
+        Some(Kind::Script)
+    } else {
+        (exe && head.starts_with(b"MZ")).then_some(Kind::Windows)
+    }
+}
+
+/// Whether `path` can be added: Wine runs a `.exe` without the executable bit, nothing else does.
+pub(super) fn check(path: &Path) -> Result<Kind, Refused> {
+    let meta = std::fs::metadata(path).ok().filter(std::fs::Metadata::is_file).ok_or(Refused::NotProgram)?;
+    let kind = sniff(path).ok_or(Refused::NotProgram)?;
+    if kind != Kind::Windows && meta.permissions().mode() & 0o111 == 0 {
+        return Err(Refused::NotExecutable);
+    }
+    Ok(kind)
+}
+
+/// Set on what a script starts, which is otherwise nothing like the file picked.
+const MARK: &str = "VECTOR_PROGRAM"; // i18n-exempt: environment name
+
+fn real(path: &str) -> String {
+    std::fs::canonicalize(path).map_or_else(|_| path.to_string(), |p| p.to_string_lossy().into_owned())
+}
+
+fn on_path(name: &str) -> Option<std::path::PathBuf> {
+    std::env::split_paths(&std::env::var_os("PATH")?).map(|d| d.join(name)).find(|p| p.is_file())
+}
+
+/// The program a script's first line names to run it.
+fn interpreter(path: &str) -> Option<String> {
+    let mut head = [0u8; 256];
+    let n = std::io::Read::read(&mut std::fs::File::open(path).ok()?, &mut head).ok()?;
+    let line = head[2.min(n)..n].split(|&b| b == b'\n').next()?;
+    let line = String::from_utf8_lossy(line);
+    let mut words = line.split_whitespace();
+    let mut run = words.next()?.to_string();
+    if run.ends_with("/env") {
+        run = on_path(words.find(|w| !w.starts_with('-') && !w.contains('='))?)?.to_string_lossy().into_owned();
+    }
+    Some(real(&run))
+}
+
+/// A picked program, as its processes are told apart.
+#[derive(Debug)]
+pub(super) struct Target {
+    path: String,
+    /// `path` with links followed, as `/proc` names files.
+    real: String,
+    kind: Kind,
+    /// A script's interpreter.
+    interpreter: Option<String>,
+}
+
+impl Target {
+    fn of(path: &str) -> Target {
+        let kind = sniff(Path::new(path)).unwrap_or(Kind::Binary);
+        let interpreter = (kind == Kind::Script).then(|| interpreter(path)).flatten();
+        Target { path: path.to_string(), real: real(path), kind, interpreter }
+    }
+}
+
+/// What a process says about itself, each part read when first asked for.
+struct Proc {
+    pid: u32,
+    exe: Option<String>,
+    env: OnceCell<Env>,
+}
+
+/// The Steam game, AppImage or script a process runs as.
+#[derive(Default)]
+struct Env {
+    appimage: Option<String>,
+    steam: Option<u32>,
+    mark: Option<String>,
+}
+
+fn link(path: String) -> Option<String> {
+    std::fs::read_link(path).ok().map(|p| p.to_string_lossy().into_owned())
+}
+
+fn args(pid: u32) -> Vec<String> {
+    let raw = std::fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    raw.split(|&b| b == 0).filter(|a| !a.is_empty()).map(|a| String::from_utf8_lossy(a).into_owned()).collect()
+}
+
+fn parent(pid: u32) -> Option<u32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    stat.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok().filter(|&p| p > 1)
+}
+
+impl Proc {
+    fn new(pid: u32) -> Proc {
+        Proc { pid, exe: link(format!("/proc/{pid}/exe")), env: OnceCell::new() }
+    }
+
+    fn env(&self) -> &Env {
+        self.env.get_or_init(|| {
+            let env = std::fs::read(format!("/proc/{}/environ", self.pid)).unwrap_or_default();
+            let mut out = Env::default();
+            for kv in env.split(|&b| b == 0) {
+                let kv = String::from_utf8_lossy(kv);
+                let Some((key, v)) = kv.split_once('=') else { continue };
+                match key {
+                    "SteamAppId" | "SteamGameId" => out.steam = out.steam.or_else(|| v.parse().ok().filter(|&a| a != 0)), // i18n-exempt: environment names
+                    "APPIMAGE" => out.appimage = Some(v.to_string()), // i18n-exempt: environment name
+                    MARK => out.mark = Some(v.to_string()),
+                    _ => {}
+                }
+            }
+            out
+        })
+    }
+
+    /// Whether it may be part of an AppImage, going by where it runs from.
+    fn from_image(&self, t: &Target) -> bool {
+        self.exe.as_deref().is_some_and(|e| e == t.real || e.contains("/.mount_") || e.contains("/appimage_extracted_"))
+    }
+
+    fn is(&self, t: &Target) -> bool {
+        let Some(exe) = self.exe.as_deref() else { return false };
+        if exe == t.real {
+            return true;
+        }
+        match t.kind {
+            Kind::Binary => false,
+            Kind::AppImage => self.env().appimage.as_deref().is_some_and(|a| a == t.real || a == t.path),
+            Kind::Script => self.env().mark.as_deref() == Some(t.real.as_str()) || self.under_script(t),
+            Kind::Windows => {
+                let name = exe.rsplit('/').next().unwrap_or(exe);
+                name.starts_with("wine") && args(self.pid).first().is_some_and(|a| wine_runs(a, link(format!("/proc/{}/cwd", self.pid)).as_deref(), &t.real))
+            }
         }
     }
-    out
+
+    /// Whether it, or a process that started it, is the script's interpreter running it.
+    fn under_script(&self, t: &Target) -> bool {
+        let Some(interpreter) = t.interpreter.as_deref() else { return false };
+        std::iter::successors(Some(self.pid), |&p| parent(p)).take(8).any(|pid| {
+            if link(format!("/proc/{pid}/exe")).as_deref() != Some(interpreter) {
+                return false;
+            }
+            let Some(script) = args(pid).into_iter().skip(1).find(|a| !a.starts_with('-')) else { return false };
+            let script = match link(format!("/proc/{pid}/cwd")) {
+                Some(cwd) => Path::new(&cwd).join(script),
+                None => script.into(),
+            };
+            real(&script.to_string_lossy()) == t.real
+        })
+    }
+}
+
+/// Whether a Wine process's first argument is the file at `target`: a Windows path, or what
+/// `wine` was given, from `cwd`. `Z:` is the whole filesystem; a game installed on another drive
+/// matches by its folder and name.
+fn wine_runs(arg: &str, cwd: Option<&str>, target: &str) -> bool {
+    let windows = arg.replace('\\', "/").to_lowercase();
+    let lower = target.to_lowercase();
+    match windows.split_once(':') {
+        Some(("z", path)) => path == lower,
+        Some((drive, _)) if drive.len() == 1 => {
+            let tail = |p: &str| p.rsplit('/').take(2).map(str::to_string).collect::<Vec<_>>();
+            tail(&windows) == tail(&lower)
+        }
+        _ => {
+            let full = Path::new(cwd.unwrap_or("/")).join(arg).components().collect::<std::path::PathBuf>();
+            real(&full.to_string_lossy()).to_lowercase() == lower
+        }
+    }
+}
+
+/// The command that starts the program at `path`, in its own folder.
+pub(super) fn command(path: &Path) -> Result<Command, Refused> {
+    let kind = check(path)?;
+    let mut cmd = match (kind, on_path("wine")) {
+        (Kind::Windows, Some(wine)) => {
+            let mut cmd = Command::new(wine);
+            cmd.arg(path);
+            cmd
+        }
+        // Without Wine on the path, only a system set up to run `.exe` files itself can.
+        (Kind::Windows, None) if std::fs::metadata(path).is_ok_and(|m| m.permissions().mode() & 0o111 == 0) => return Err(Refused::NeedsWine),
+        _ => Command::new(path),
+    };
+    if let Some(dir) = path.parent() {
+        cmd.current_dir(dir);
+    }
+    // Its own group: a signal to Vector's, such as Ctrl+C in a terminal, isn't the game's.
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
+    cmd.stdin(std::process::Stdio::null());
+    if let Some(appdir) = std::env::var("APPDIR").ok().filter(|d| !d.is_empty()) {
+        unbundle(&mut cmd, std::env::vars(), &appdir);
+    }
+    if kind == Kind::Script {
+        cmd.env(MARK, real(&path.to_string_lossy()));
+    }
+    Ok(cmd)
+}
+
+/// Run as an AppImage, Vector's environment points into its own bundle: a program started with
+/// that would load Vector's libraries in place of the system's.
+fn unbundle(cmd: &mut Command, vars: impl Iterator<Item = (String, String)>, appdir: &str) {
+    for (key, value) in vars {
+        // The first four say what is running; the GTK two are forced by the bundle's launcher.
+        if matches!(key.as_str(), "APPDIR" | "APPIMAGE" | "ARGV0" | "OWD" | "GDK_BACKEND" | "GTK_THEME") {
+            cmd.env_remove(&key);
+        } else if value.contains(appdir) {
+            let kept: Vec<&str> = value.split(':').filter(|v| !v.is_empty() && !v.starts_with(appdir)).collect();
+            if kept.is_empty() {
+                cmd.env_remove(&key);
+            } else {
+                cmd.env(&key, kept.join(":"));
+            }
+        }
+    }
+}
+
+/// The file's name without what packaging adds to it: an AppImage's version and architecture.
+pub(super) fn name_of(path: &Path) -> String {
+    let file = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let Some((stem, ext)) = file.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) else { return file };
+    let ext = ext.to_ascii_lowercase();
+    if ext == "appimage" {
+        return unversioned(stem).to_string();
+    }
+    let known = matches!(ext.as_str(), "sh" | "exe" | "x86" | "x86_64" | "bin" | "run" | "elf");
+    if known { stem.to_string() } else { file }
+}
+
+fn unversioned(mut name: &str) -> &str {
+    const BUILD: [&str; 10] = ["x86_64", "x86-64", "amd64", "aarch64", "arm64", "armhf", "i386", "i686", "linux", "x86"];
+    loop {
+        let lower = name.to_ascii_lowercase();
+        let build = BUILD.iter().find(|b| lower.ends_with(*b)).map(|b| name.len() - b.len());
+        let version = name.rfind(['-', '_']).map(|i| i + 1).filter(|&i| {
+            let v = &name[i..];
+            let digits = v.strip_prefix(['v', 'V']).unwrap_or(v);
+            digits.starts_with(|c: char| c.is_ascii_digit()) && (v.len() != digits.len() || digits.contains('.'))
+        });
+        let Some(at) = build.or(version) else { return name };
+        let Some(rest) = name[..at].strip_suffix(['-', '_', '.', ' ']).filter(|r| !r.is_empty()) else { return name };
+        name = rest;
+    }
 }
 
 fn steam_label(app: u32) -> String {
     format!("{}steam:{app}", super::PREFIX)
-}
-
-fn is_program(proc: &Proc, p: &super::Program) -> bool {
-    proc.exe.as_deref() == Some(p.path.as_str()) || proc.appimage.as_deref() == Some(p.path.as_str())
 }
 
 /// What the looks for native games keep between them.
@@ -231,13 +471,13 @@ fn native_front(ours: bool, own: bool, told: Option<bool>, no_x: bool) -> bool {
 }
 
 /// The games among `programs` and Steam's that are on Wayland itself, so have no window in `found`.
-fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Window, clients: &[Window], found: &[Found], kept: &mut Natives) -> Vec<Found> {
-    let mut want: Vec<(String, String, Option<&super::Program>, Option<u32>)> = Vec::new();
+fn natives(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, active: Window, clients: &[Window], found: &[Found], kept: &mut Natives) -> Vec<Found> {
+    let mut want: Vec<(String, String, Option<&Target>, Option<u32>)> = Vec::new();
     if let Some(app) = steam {
         let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
         want.push((steam_label(app), name, None, Some(app)));
     }
-    want.extend(programs.iter().map(|p| (p.label(), p.name.clone(), Some(p), None)));
+    want.extend(programs.iter().map(|(p, target)| (p.label(), p.name.clone(), Some(target), None)));
     want.retain(|(label, ..)| !found.iter().any(|f| &f.label == label));
     kept.known.retain(|label, _| want.iter().any(|(l, ..)| l == label));
     if want.is_empty() {
@@ -256,9 +496,12 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
     let mut out = Vec::new();
     for (label, name, program, app) in want {
         let is_game = |pid| match (program, app) {
-            // The executable alone settles most, without reading the environment.
-            (Some(p), _) => std::fs::read_link(format!("/proc/{pid}/exe")).is_ok_and(|e| e.as_os_str() == p.path.as_str()) || (p.path.ends_with(".AppImage") && is_program(&proc_of(pid), p)),
-            (None, app) => proc_of(pid).steam == app,
+            // Every process is looked at here: an AppImage's own run from its mount.
+            (Some(t), _) => {
+                let proc = Proc::new(pid);
+                (t.kind != Kind::AppImage || proc.from_image(t)) && proc.is(t)
+            }
+            (None, app) => Proc::new(pid).env().steam == app,
         };
         let Some(pid) = wayland::find(kept.known.get(&label).copied(), search, is_game) else { continue };
         kept.known.insert(label.clone(), pid);
@@ -279,7 +522,7 @@ fn natives(x: &X, programs: &[super::Program], steam: Option<u32>, active: Windo
     out
 }
 
-fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut HashMap<u32, Proc>, kept: &mut Natives) -> Seen {
+fn scan(x: &X, programs: &[(super::Program, Target)], steam: Option<u32>, procs: &mut HashMap<u32, Rc<Proc>>, kept: &mut Natives) -> Seen {
     let me = std::process::id();
     let active = x.cardinal(x.root, x.atoms.active).unwrap_or(0);
     let mut found: Vec<Found> = Vec::new();
@@ -290,9 +533,9 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
         let Some(pid) = x.cardinal(w, x.atoms.pid).filter(|&p| p != 0 && p != me) else { continue };
         alive.insert(pid);
         let Some(frame) = x.frame(w) else { continue };
-        let proc = procs.entry(pid).or_insert_with(|| proc_of(pid)).clone();
+        let proc = procs.entry(pid).or_insert_with(|| Rc::new(Proc::new(pid))).clone();
         let tagged = x.cardinal(w, x.atoms.steam_game);
-        if let Some(app) = steam.filter(|&a| tagged == Some(a) || proc.steam == Some(a)) {
+        if let Some(app) = steam.filter(|&a| tagged == Some(a) || proc.env().steam == Some(a)) {
             let label = steam_label(app);
             if !found.iter().any(|f| f.label == label) {
                 let name = crate::steam::name_of(app).unwrap_or_else(|| format!("Steam {app}")); // i18n-exempt: fallback name
@@ -300,7 +543,7 @@ fn scan(x: &X, programs: &[super::Program], steam: Option<u32>, procs: &mut Hash
             }
             continue;
         }
-        let Some(p) = programs.iter().find(|p| is_program(&proc, p)) else { continue };
+        let Some((p, _)) = programs.iter().find(|(_, t)| proc.is(t)) else { continue };
         if !found.iter().any(|f| f.label == p.label()) {
             found.push(Found { label: p.label(), name: p.name.clone(), pid, xid: w, frame, steam: None, under: 0, front: w == active });
         }
@@ -448,12 +691,17 @@ pub fn start(cx: &mut App) {
             return;
         };
         let mut last = Seen::default();
-        let mut procs: HashMap<u32, Proc> = HashMap::new();
+        let mut procs: HashMap<u32, Rc<Proc>> = HashMap::new();
+        let mut targets: Vec<(super::Program, Target)> = Vec::new();
         let mut kept = Natives::default();
         loop {
             let programs = super::list();
+            // What each file is gets read once, when the list changes.
+            if !programs.iter().eq(targets.iter().map(|(p, _)| p)) {
+                targets = programs.into_iter().map(|p| { let t = Target::of(&p.path); (p, t) }).collect();
+            }
             let steam = crate::steam::running();
-            let seen = if programs.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &programs, steam, &mut procs, &mut kept) };
+            let seen = if targets.is_empty() && steam.is_none() { Seen::default() } else { scan(&x, &targets, steam, &mut procs, &mut kept) };
             let busy = !seen.found.is_empty();
             if seen != last || RESEND.load(Ordering::Relaxed) {
                 if tx.unbounded_send(seen.clone()).is_err() {
@@ -614,10 +862,11 @@ pub fn state() -> serde_json::Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
 
     #[test]
     fn a_process_environment_names_its_steam_game_and_appimage() {
-        let me = proc_of(std::process::id());
+        let me = Proc::new(std::process::id());
         assert!(me.exe.is_some());
         assert_eq!(steam_label(371970), format!("{}steam:371970", super::super::PREFIX));
     }
@@ -643,5 +892,169 @@ mod tests {
         assert!(!native_front(false, true, Some(true), true));
         // The overlay holding the keys for the game.
         assert!(native_front(true, false, None, false));
+    }
+
+    fn put(dir: &Path, name: &str, body: &[u8], mode: u32) -> std::path::PathBuf {
+        let path = dir.join(name);
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        path
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("vector-programs-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::canonicalize(dir).unwrap()
+    }
+
+    /// Starts `cmd`: another test forking can hold a just-written program open for a moment.
+    fn start(cmd: &mut Command) -> std::process::Child {
+        loop {
+            match cmd.spawn() {
+                Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => std::thread::sleep(Duration::from_millis(5)),
+                other => return other.unwrap(),
+            }
+        }
+    }
+
+    fn launched(path: &Path) -> futures::channel::oneshot::Receiver<()> {
+        loop {
+            match super::super::launch(path) {
+                Err(Refused::Failed) => std::thread::sleep(Duration::from_millis(5)),
+                other => return other.unwrap(),
+            }
+        }
+    }
+
+    /// Waits for `seen`, as a program takes a moment to become itself after it starts.
+    fn soon(seen: impl Fn() -> bool) -> bool {
+        (0..100).any(|_| seen() || {
+            std::thread::sleep(Duration::from_millis(20));
+            false
+        })
+    }
+
+    #[test]
+    fn a_file_is_told_by_what_is_in_it_not_its_name() {
+        let dir = scratch("kinds");
+        let elf = b"\x7fELF\x02\x01\x01\x00\x00\x00\x00rest";
+        let image = b"\x7fELF\x02\x01\x01\x00AI\x02rest";
+        assert_eq!(check(&put(&dir, "game", elf, 0o755)), Ok(Kind::Binary));
+        assert_eq!(check(&put(&dir, "Game.AppImage", image, 0o755)), Ok(Kind::AppImage));
+        assert_eq!(check(&put(&dir, "no-suffix", image, 0o755)), Ok(Kind::AppImage));
+        assert_eq!(check(&put(&dir, "start", b"#!/bin/sh\n", 0o755)), Ok(Kind::Script));
+        assert_eq!(check(&put(&dir, "game.exe", b"MZ\x90", 0o644)), Ok(Kind::Windows));
+        assert_eq!(check(&put(&dir, "Locked.AppImage", image, 0o644)), Err(Refused::NotExecutable));
+        assert_eq!(check(&put(&dir, "locked", elf, 0o644)), Err(Refused::NotExecutable));
+        assert_eq!(check(&put(&dir, "photo.png", b"\x89PNG", 0o755)), Err(Refused::NotProgram));
+        assert_eq!(check(&put(&dir, "notes", b"hello", 0o755)), Err(Refused::NotProgram));
+        assert_eq!(check(&dir), Err(Refused::NotProgram));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_started_binary_and_script_are_known_by_their_processes() {
+        let dir = scratch("running");
+        let binary = dir.join("game");
+        std::fs::copy("/bin/sleep", &binary).unwrap();
+        let mut child = start(command(&binary).unwrap().arg("30"));
+        let t = Target::of(&binary.to_string_lossy());
+        assert!(soon(|| Proc::new(child.id()).is(&t)));
+        child.kill().unwrap();
+        child.wait().unwrap();
+
+        // A script that waits on the game: found by the interpreter above it, marked or not.
+        let script = put(&dir, "start", b"#!/usr/bin/env sh\nsleep 30 &\nwait\n", 0o755);
+        let t = Target::of(&script.to_string_lossy());
+        let kid = |of: u32| std::fs::read_to_string(format!("/proc/{of}/task/{of}/children")).ok().and_then(|c| c.split_whitespace().next()?.parse().ok());
+        for marked in [true, false] {
+            let mut cmd = if marked { command(&script).unwrap() } else { Command::new(&script) };
+            let mut child = start(&mut cmd);
+            assert!(soon(|| kid(child.id()).is_some_and(|k| Proc::new(k).is(&t))), "marked: {marked}");
+            let game: u32 = kid(child.id()).unwrap();
+            child.kill().unwrap();
+            child.wait().unwrap();
+            let _ = Command::new("kill").arg(game.to_string()).status();
+        }
+        assert!(!Proc::new(std::process::id()).is(&t));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_wine_process_is_matched_by_its_windows_path() {
+        let real = "/home/a/Games/Snek/Snek.exe";
+        let runs = |arg: &str| wine_runs(arg, Some("/home/a/Games/Snek"), real);
+        assert!(runs(r"Z:\home\a\Games\Snek\Snek.exe"));
+        assert!(runs(r"C:\Program Files\Snek\snek.exe"));
+        assert!(runs(real));
+        assert!(runs("Snek.exe"));
+        assert!(runs("./Snek.exe"));
+        assert!(!runs(r"Z:\home\b\Games\Snek\Snek.exe"));
+        assert!(!runs(r"C:\Other\Snek.exe"));
+        assert!(!runs(r"C:\windows\system32\winedevice.exe"));
+        assert!(!wine_runs("Snek.exe", Some("/home/a/Other"), real));
+    }
+
+    #[test]
+    fn an_appimage_is_named_without_its_version_and_architecture() {
+        for (file, name) in [
+            ("Cool-Game-1.4.2-x86_64.AppImage", "Cool-Game"),
+            ("SuperTuxKart-1.4-linux-x86_64.AppImage", "SuperTuxKart"),
+            ("osu.AppImage", "osu"),
+            ("Half-Life-2.AppImage", "Half-Life-2"),
+            ("App_v3_amd64.appimage", "App"),
+            ("game.x86_64", "game"),
+            ("start.sh", "start"),
+            ("org.foo.Game", "org.foo.Game"),
+            ("supertux2", "supertux2"),
+        ] {
+            assert_eq!(name_of(Path::new(file)), name, "{file}");
+        }
+    }
+
+    #[test]
+    fn a_program_started_from_an_appimage_gets_none_of_its_environment() {
+        let mut cmd = Command::new("true");
+        let vars = [("APPDIR", "/tmp/.mount_V"), ("LD_LIBRARY_PATH", "/tmp/.mount_V/usr/lib"), ("PATH", "/tmp/.mount_V/usr/bin:/usr/bin"), ("HOME", "/home/a")];
+        unbundle(&mut cmd, vars.iter().map(|(k, v)| (k.to_string(), v.to_string())), "/tmp/.mount_V");
+        let set: HashMap<_, _> = cmd.get_envs().map(|(k, v)| (k.to_str().unwrap(), v.and_then(|v| v.to_str()))).collect();
+        assert_eq!(set.get("APPDIR"), Some(&None));
+        assert_eq!(set.get("LD_LIBRARY_PATH"), Some(&None));
+        assert_eq!(set.get("PATH"), Some(&Some("/usr/bin")));
+        assert!(!set.contains_key("HOME"));
+    }
+
+    #[test]
+    fn paths_with_spaces_and_other_alphabets_start_and_are_followed() {
+        let dir = scratch("spaces").join("Mes Jeux — ゲーム");
+        std::fs::create_dir_all(&dir).unwrap();
+        let game = dir.join("Schlängeln Spiel");
+        std::fs::copy("/bin/sleep", &game).unwrap();
+        let mut child = start(command(&game).unwrap().arg("30"));
+        let t = Target::of(&game.to_string_lossy());
+        assert!(soon(|| Proc::new(child.id()).is(&t)));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        // Picked through a link, followed by the file it names.
+        let link = dir.join("lien");
+        std::os::unix::fs::symlink(&game, &link).unwrap();
+        let mut child = start(command(&link).unwrap().arg("30"));
+        let t = Target::of(&link.to_string_lossy());
+        assert!(soon(|| Proc::new(child.id()).is(&t)));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_dir_all(dir.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_program_that_dies_at_once_is_told_of_and_a_missing_one_refused() {
+        let dir = scratch("dies");
+        let crash = put(&dir, "crash", b"#!/bin/sh\nkill -SEGV $$\n", 0o755);
+        assert!(futures::executor::block_on(launched(&crash)).is_ok());
+        let fine = put(&dir, "fine", b"#!/bin/sh\nexit 0\n", 0o755);
+        assert!(futures::executor::block_on(launched(&fine)).is_err());
+        std::fs::remove_file(&fine).unwrap();
+        assert_eq!(super::super::launch(&fine).err(), Some(Refused::Missing));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

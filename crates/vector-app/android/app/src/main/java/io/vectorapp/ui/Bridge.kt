@@ -149,6 +149,13 @@ object Bridge {
         }
     }
 
+    @JvmStatic fun pickFolder(id: Int) {
+        main.post {
+            val activity = activity.get()
+            if (activity == null) nativePicked(id, null) else activity.pickFolder(id)
+        }
+    }
+
     @JvmStatic fun saveFile(id: Int, name: String) {
         main.post {
             val activity = activity.get()
@@ -182,6 +189,8 @@ object Bridge {
     /** GPUI's field, after the keyboard edits up to `serial`; -1 is no composing region. */
     @JvmStatic fun setTextState(text: String, selStart: Int, selEnd: Int, compStart: Int, compEnd: Int, serial: Int) =
         ui { it.view.setTextState(text, selStart, selEnd, compStart, compEnd, serial) }
+
+    @JvmStatic fun newField(serial: Int) = ui { it.view.newField(serial) }
 
     /** The focused field's keyboard, packed: bit 0 autocorrect, bit 1 suggestions, bits 2-3 caps, 4-7 action. */
     @JvmStatic fun setInputOptions(options: Int) = ui { it.view.setInputOptions(options) }

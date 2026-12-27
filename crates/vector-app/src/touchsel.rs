@@ -18,6 +18,11 @@ pub(crate) fn touch() -> bool {
 #[cfg(test)]
 thread_local!(static FORCE: Cell<bool> = const { Cell::new(false) });
 
+#[cfg(test)]
+pub(crate) fn force_touch() {
+    FORCE.set(true);
+}
+
 const KNOB: f32 = 10.;
 const REACH: f32 = 46.;
 const GAP: f32 = 8.;

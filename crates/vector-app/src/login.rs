@@ -5,7 +5,7 @@
 use web_time::Instant;
 
 use crate::kit::Tipped as _;
-use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
+use gpui::{AnimationExt, AnyElement, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, IntoElement, KeyDownEvent, MouseButton, ObjectFit, ParentElement, Render, SharedString, Styled, Window, div, linear_color_stop, linear_gradient, prelude::*, px, svg};
 use crate::pic::img;
 use zeroize::Zeroizing;
 
@@ -180,6 +180,7 @@ impl LoginView {
             placeholder: c(ICON_MUTED),
             masked: true,
             masked_size: Some(px(20.)),
+            secret: true,
             ..Default::default()
         };
         let key = cx.new(|cx| {
@@ -1023,12 +1024,13 @@ impl LoginView {
         self.set_title(title, false, cx);
         match cred {
             Cred::Pin => window.focus(&self.pin_focus, cx),
-            Cred::Biometric => {}
+            Cred::Biometric => return,
             _ => {
                 self.password.update(cx, |p, cx| p.clear(window, cx));
                 window.focus(&self.password.focus_handle(cx), cx);
             }
         }
+        window.request_virtual_keyboard();
     }
 
     /// On Android, the phone's prompt beside the pad when this account has a wrapped key, and
@@ -1166,16 +1168,33 @@ impl LoginView {
         }
         let key = e.keystroke.key.as_str();
         if key == "backspace" {
-            self.pin.pop();
-            self.revert_error_title(cx);
+            self.pin_edit(1, "", window, cx);
         } else if let Some(ch) = crate::scan::key_digit(e.keystroke.key_char.as_deref()) {
+            self.pin_edit(0, ch.encode_utf8(&mut [0; 4]), window, cx);
+        } else {
+            return;
+        }
+        crate::pininput::taken(cx);
+    }
+
+    /// The keyboard's and the keys' way into the boxes.
+    fn pin_edit(&mut self, delete: usize, typed: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.busy || self.cred != Cred::Pin {
+            return;
+        }
+        if delete > 0 {
+            let kept = self.pin.len().saturating_sub(delete);
+            self.pin.truncate(kept);
+            self.revert_error_title(cx);
+        }
+        for ch in typed.chars().filter_map(crate::scan::ascii_digit) {
             if self.pin.len() < 6 {
                 self.pin.push(ch);
             }
-            if self.pin.len() == 6 {
-                let pin = Zeroizing::new(std::mem::take(&mut self.pin));
-                self.credential_entered(pin, window, cx);
-            }
+        }
+        if self.pin.len() == 6 {
+            let pin = Zeroizing::new(std::mem::take(&mut self.pin));
+            self.credential_entered(pin, window, cx);
         }
         cx.notify();
     }
@@ -1319,6 +1338,7 @@ impl LoginView {
                     } else {
                         window.focus(&this.password.focus_handle(cx), cx);
                     }
+                    window.request_virtual_keyboard();
                 }
                 Err(e) => {
                     this.set_title(if this.cred == Cred::Pin { t::login_enter_pin() } else { t::login_enter_password() }, false, cx);
@@ -1447,9 +1467,17 @@ impl LoginView {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .h_full()
                             .pl(px(11.))
                             .flex()
                             .items_center()
+                            // The whole box is the field to a finger, not only its line of text.
+                            .on_mouse_down(MouseButton::Left, {
+                                let input = input.clone();
+                                move |e, window, cx| {
+                                    input.update(cx, |p, cx| p.press_beside(e, window, cx));
+                                }
+                            })
                             .child(input),
                     )
                     .when(eye, |d| {
@@ -1805,7 +1833,7 @@ impl LoginView {
                             .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(PRIMARY)))),
                     );
                 }
-                block = block.child(row);
+                block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
             }
             Cred::Password => {
                 block = block.child(self.field(
@@ -1848,7 +1876,11 @@ impl Render for LoginView {
         let (lock_w, lock_h) = lockup_size(vw);
         // Under 640 the background toggle joins the footer's column, a grid row of its own.
         let stacked = vw <= 640.;
-        let toggle_row = if stacked { 34. } else { 0. };
+        // An on-screen keyboard leaves no room for the footer, nor on a phone held sideways the logo.
+        let keyboard = window.insets().ime.bottom;
+        let foot_shown = keyboard <= px(0.);
+        let head_shown = foot_shown || window.viewport_size().height - keyboard >= px(400.);
+        let toggle_row = if stacked && foot_shown { 34. } else { 0. };
         let aggro = self.wrong.is_some();
         let stage = self.stage(window, cx);
         let account_list = self.account_list(51. + lock_h + 23. + 52., cx);
@@ -1899,19 +1931,18 @@ impl Render for LoginView {
             self.entered = None;
             stage
         };
-        root.child(head(lock_w, lock_h))
+        root.when(head_shown, |d| d.child(head(lock_w, lock_h)))
         .child(
             // .lg-stage: centred in the window.
             div().absolute().top_0().left_0().right_0().bottom(px(toggle_row)).flex().flex_col().items_center().justify_center().px(px(16.)).py(px(24.)).child(stage),
         )
-        .child(foot(wide, stacked, toggle_row))
-        .child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
+        .when(foot_shown, |d| d.child(foot(wide, stacked, toggle_row)).child(bg_toggle(self.bg_hidden, stacked, vw).on_click(cx.listener(|this, _, _, cx| {
             this.bg_hidden = !this.bg_hidden;
             // A flip mid-fade turns back from where it stands.
             let left = this.bg_flip.map_or(0., |t| (1. - t.elapsed().as_secs_f32() / BG_FADE).max(0.));
             this.bg_flip = Some(Instant::now() - std::time::Duration::from_secs_f32(left * BG_FADE));
             cx.notify();
-        })))
+        }))))
         .children(account_list)
         // Above the footer's credit and links, clear of the window's own controls; under any sheet.
         .children(self.offer_pill(cx).map(|pill| {
