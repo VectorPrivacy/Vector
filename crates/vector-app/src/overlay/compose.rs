@@ -161,7 +161,7 @@ impl Overlay {
         let (slide, fade) = (crate::kit::bezier(0.4, 0., 0.2, 1.)(k), crate::kit::bezier(0.25, 0.1, 0.25, 1.)(k));
         let (slide, fade) = if self.emoji_open { (slide, fade) } else { (1. - slide, 1. - fade) };
         let picker = app().and_then(|a| a.upgrade())?.read(cx).overlay_picker();
-        let el = gpui::zoom(picker).shift_rel(0., 1. - slide).opacity(fade);
+        let el = crate::picker::sliding(&picker, slide, fade, window);
         Some(gpui::pass_through(el, !self.emoji_open).into_any_element())
     }
 

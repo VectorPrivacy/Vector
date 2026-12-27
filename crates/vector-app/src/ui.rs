@@ -7115,7 +7115,7 @@ impl VectorApp {
         if fade < 1. {
             window.request_slide_frame();
         }
-        let el = gpui::zoom(self.emoji_picker.clone()).shift_rel(0., 1. - slide).opacity(fade);
+        let el = crate::picker::sliding(&self.emoji_picker, slide, fade, window);
         let el = gpui::pass_through(el, !open).into_any_element();
         Some((el, open && self.picker.is_none(), f32::from(window.viewport_size().width) < 700.))
     }

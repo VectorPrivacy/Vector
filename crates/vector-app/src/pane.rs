@@ -685,10 +685,12 @@ mod tests {
         assert_eq!(other.read_with(cx, |o, _| (o.renders, o.rows.get())), others, "the pane beside it sat it all out");
     }
 
-    /// `slider` at `left`, as the phone's drawer is drawn, `still` or not.
+    /// `slider` at `left`, as the phone's drawer is drawn, `still` or not, scaled, moved and faded
+    /// by `look`.
     struct Slides {
         left: f32,
         still: bool,
+        look: [f32; 3],
         slider: Entity<Counted>,
     }
 
@@ -696,6 +698,8 @@ mod tests {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             let sized = StyleRefinement::default().size_full();
             let slider = AnyView::from(self.slider.clone()).cached(sized).slides().still(self.still);
+            let [scale, down, fade] = self.look;
+            let slider = gpui::zoom(slider).scale(scale).shift(0., down).opacity(fade);
             div().size_full().child(div().absolute().left(px(self.left)).top(px(50.)).w(px(60.)).h(px(60.)).child(slider))
         }
     }
@@ -706,7 +710,7 @@ mod tests {
         let child = cx.new(|_| Counted::new(gpui::red(), None));
         let slider = cx.new(|_| Counted::new(gpui::blue(), Some(child.clone())));
         let held = slider.clone();
-        let (view, cx) = cx.add_window_view(move |_, _| Slides { left: 100., still: false, slider: held });
+        let (view, cx) = cx.add_window_view(move |_, _| Slides { left: 100., still: false, look: [1., 0., 1.], slider: held });
         cx.update(|window, _| window.cache_root(true));
         rest(&view, cx, |_| {});
         (view, slider, child, cx)
@@ -756,6 +760,44 @@ mod tests {
         cx.run_until_parked();
         rest(&view, cx, |v| v.left = 100.);
         assert_eq!(quads(cx), [(100., 50., gpui::blue().into()), (100., 60., gpui::yellow().into())]);
+    }
+
+    #[gpui::test]
+    fn a_view_that_grows_and_fades_shows_one_drawing(cx: &mut gpui::TestAppContext) {
+        let (view, slider, child, cx) = slides(cx);
+        let count = |cx: &mut gpui::VisualTestContext| [&slider, &child].map(|v| v.read_with(cx, |v, _| (v.renders, v.rows.get())));
+        let whole = |cx: &mut gpui::VisualTestContext| -> Vec<_> {
+            cx.update(|window, _| window.painted_quads().iter().map(|q| (q.bounds, q.background, q.content_mask)).collect())
+        };
+        let (before, at_rest) = (count(cx), whole(cx));
+        let looks = [[1., 40., 0.001], [1., 12.3, 0.4], [0.5, 0., 0.7], [0.92, 3.25, 1.], [1., 0., 1.]];
+        let mut shown = Vec::new();
+        for look in looks {
+            rest(&view, cx, |v| v.look = look);
+            shown.push(whole(cx));
+        }
+        assert_eq!(count(cx), before, "it was drawn again");
+        assert_eq!(shown[4], at_rest);
+        // Drawn afresh under each look, it is the same.
+        for (look, shown) in looks.into_iter().zip(shown) {
+            rest(&view, cx, |v| v.look = look);
+            view.update(cx, |_, cx| cx.notify());
+            cx.run_until_parked();
+            assert_eq!(whole(cx), shown, "{look:?}");
+        }
+        assert_ne!(count(cx), before);
+        // Half size about its middle, half gone.
+        rest(&view, cx, |v| v.look = [0.5, 10., 0.5]);
+        let half = quads(cx);
+        assert_eq!((half[0].0, half[0].1), (115., 75.));
+        assert_eq!(half[0].2, gpui::Background::from(gpui::blue()).opacity(0.5));
+        // What changed in it is drawn there, and still under its look.
+        child.update(cx, |c, cx| {
+            c.color = gpui::green();
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(quads(cx)[1].2, gpui::Background::from(gpui::green()).opacity(0.5));
     }
 
     #[gpui::test]
