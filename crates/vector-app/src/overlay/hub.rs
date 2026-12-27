@@ -860,6 +860,15 @@ impl Overlay {
             }
             self.chat_ids = now;
         }
+        if let Some(resume) = self.posts.land.take()
+            && self.jump.is_none()
+        {
+            let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
+            if let Some(ix) = self.chat_ids.iter().position(|i| i == id) {
+                let height = self.chat_list.viewport_bounds().size.height;
+                crate::forum::scroll_resume(&self.chat_list, &resume, ix, height, self.rows_ctx.root.is_some());
+            }
+        }
         if let Some((target, asked)) = self.jump.clone() {
             if let Some(ix) = self.chat_ids.iter().position(|i| *i == target) {
                 self.jump = None;
