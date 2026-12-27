@@ -90,6 +90,11 @@ fn stem(url: &str, sha256: Option<&str>) -> String {
     vector_core::crypto::sha256_hex(key.as_bytes())[..32].to_string()
 }
 
+/// The link's port when it isn't the web's usual one, which the media proxy won't fetch from.
+pub fn unusual_port(url: &str) -> Option<u16> {
+    url::Url::parse(url).ok()?.port().filter(|p| !matches!(p, 80 | 443))
+}
+
 fn kind(head: &[u8]) -> Option<&'static str> {
     if head.len() >= 12 && &head[4..8] == b"ftyp" {
         // i18n-exempt: MP4 brand
@@ -270,6 +275,12 @@ async fn stream(url: &str, source: &str, limit: u64, mut sink: impl FnMut(u64, &
         .await
         .map_err(|e| Fail::Dropped(e.to_string()))?;
     if !resp.status().is_success() {
+        if resp.status() == vector_core::net::reqwest::StatusCode::FORBIDDEN
+            && let Some(port) = unusual_port(source)
+            && resp.text().await.is_ok_and(|b| b.contains("unfurl_address_blocked"))
+        {
+            return Err(Fail::Refused(crate::t::embed_video_proxy_port(port.to_string()).to_string()));
+        }
         return Err(Fail::Refused(crate::t::embed_video_server_error().into()));
     }
     let total = resp.content_length().filter(|&n| n > 0);
@@ -415,5 +426,18 @@ fn prune(dir: &Path) {
         if std::fs::remove_file(&p).is_ok() {
             total = total.saturating_sub(n);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_port_off_the_webs_own_is_unusual() {
+        assert_eq!(unusual_port("https://x.io:3924/a.mp4"), Some(3924));
+        assert_eq!(unusual_port("https://x.io/a.mp4"), None);
+        assert_eq!(unusual_port("https://x.io:443/a.mp4"), None);
+        assert_eq!(unusual_port("https://x.io:80/a.mp4"), None);
     }
 }
