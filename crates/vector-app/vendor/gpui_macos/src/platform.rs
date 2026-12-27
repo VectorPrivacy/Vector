@@ -919,7 +919,14 @@ impl Platform for MacPlatform {
                     .iter()
                     .flatten()
                     .flat_map(|(_, extensions)| extensions)
-                    .filter_map(|ext| UTType::typeWithFilenameExtension(&NSString::from_str(ext)))
+                    .filter_map(|ext| {
+                        // "app" by extension names a single-file type, which no app bundle is.
+                        if ext.as_ref() == "app" {
+                            UTType::typeWithIdentifier(&NSString::from_str("com.apple.application-bundle"))
+                        } else {
+                            UTType::typeWithFilenameExtension(&NSString::from_str(ext))
+                        }
+                    })
                     .collect();
                 if !types.is_empty() {
                     panel.setAllowedContentTypes(&NSArray::from_retained_slice(&types));

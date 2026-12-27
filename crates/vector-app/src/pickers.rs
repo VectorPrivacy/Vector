@@ -34,7 +34,14 @@ pub fn sound() -> Filters {
     only(crate::t::picker_filter_audio(), &["mp3", "wav", "flac", "ogg", "oga", "opus", "m4a"])
 }
 
-/// The Library's Add Program: a Windows executable.
+/// The Library's Add Program: an executable on Windows, an app on macOS. Linux programs mostly
+/// have no extension, so any file is offered there and checked once picked.
 pub fn program() -> Filters {
-    only(crate::t::picker_filter_program(), &["exe"])
+    if cfg!(target_os = "linux") {
+        None
+    } else if cfg!(target_os = "macos") {
+        only(crate::t::picker_filter_program(), &["app"])
+    } else {
+        only(crate::t::picker_filter_program(), &["exe"])
+    }
 }

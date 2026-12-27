@@ -3,6 +3,10 @@
 //! `e`-reference it with one `response` tag per chosen option. Both ride a Channel's sealed
 //! stream, so relays never see either.
 //!
+//! A Forum post can carry a poll too (a Vector extension): the kind-9 post itself has the poll's
+//! tags, its title being the question, and votes name the post. Its text ends in a note for apps
+//! that can't show the poll, which `poll_note` repeats so those that can leave it out.
+//!
 //! The tally matches Armada's: each voter's latest vote counts, undeclared options are dropped,
 //! a vote timed after `endsAt` is ignored, and shares are per voter.
 
@@ -20,6 +24,7 @@ const MAX_HELD_OPTIONS: usize = 32;
 const TAG_OPTION: &str = "option";
 const TAG_POLLTYPE: &str = "polltype";
 const TAG_ENDS_AT: &str = "endsAt";
+const TAG_NOTE: &str = "poll_note";
 const TAG_RESPONSE: &str = "response";
 const MULTIPLE: &str = "multiplechoice";
 const SINGLE: &str = "singlechoice";
@@ -116,6 +121,19 @@ impl Poll {
             .collect()
     }
 
+    /// A Forum post's words and tags with this poll on it: `body`, then `note` for apps that show
+    /// only the words.
+    pub fn on_post(&self, body: &str, note: &str) -> (String, Vec<nostr_sdk::prelude::Tag>) {
+        let content = if body.is_empty() { note.to_string() } else { format!("{body}\n\n{note}") };
+        let tags = self
+            .describe()
+            .into_iter()
+            .chain(std::iter::once(vec![TAG_NOTE.to_string(), note.to_string()]))
+            .filter_map(|t| nostr_sdk::prelude::Tag::parse(t).ok())
+            .collect();
+        (content, tags)
+    }
+
     /// A poll to send: trimmed labels, blank ones dropped, at most [`MAX_OPTIONS`], each with a
     /// fresh id. None when fewer than two remain.
     pub fn compose<S: AsRef<str>>(labels: &[S], multi: bool, ends_at: Option<u64>) -> Option<Poll> {
@@ -205,6 +223,29 @@ impl Poll {
 }
 
 /// Six base-36 characters, as Armada mints them.
+/// The poll a rumor of `kind` carries: a poll message's own, or a titled post's.
+pub fn of_rumor<'a, I>(kind: u16, titled: bool, tags: I) -> Option<Poll>
+where
+    I: IntoIterator<Item = &'a [String]>,
+{
+    (kind == KIND_POLL || (titled && kind == crate::stored_event::event_kind::CHAT_MESSAGE)).then(|| Poll::from_tags(tags)).flatten()
+}
+
+/// A post's `content` without the note [`Poll::on_post`] ended it with.
+pub fn without_note<'a, I, T>(content: &'a str, tags: I) -> &'a str
+where
+    I: IntoIterator<Item = &'a T>,
+    T: AsRef<[String]> + ?Sized + 'a,
+{
+    tags.into_iter()
+        .find_map(|t| {
+            let t = t.as_ref();
+            (t.first().map(String::as_str) == Some(TAG_NOTE)).then(|| t.get(1)).flatten().filter(|n| !n.is_empty())
+        })
+        .and_then(|note| content.strip_suffix(note.as_str()))
+        .map_or(content, str::trim_end)
+}
+
 fn fresh_option_id() -> String {
     use rand::Rng;
     const ALPHABET: &[u8] = b"0123456789abcdefghijklmnopqrstuvwxyz";
@@ -281,5 +322,18 @@ mod tests {
         let wire = poll.wire_tags("Lunch?");
         assert!(wire.iter().any(|t| t.as_slice() == ["polltype", "singlechoice"]));
         assert!(wire.iter().any(|t| t.as_slice() == ["alt", "Poll: Lunch?"]));
+    }
+
+    #[test]
+    fn a_note_leaves_only_when_the_text_ends_in_it() {
+        let poll = lunch();
+        for body in ["", "Pick one", "Two\n\nlines"] {
+            let (content, tags) = poll.on_post(body, "Vote in Vector");
+            assert!(content.ends_with("Vote in Vector"));
+            assert_eq!(without_note(&content, tags.iter().map(|t| t.as_slice())), body);
+        }
+        let tags = [vec![TAG_NOTE.to_string(), "Vote in Vector".to_string()]];
+        assert_eq!(without_note("Vote in Vector, or not", &tags), "Vote in Vector, or not");
+        assert_eq!(without_note("Vote", &[vec![TAG_NOTE.to_string(), String::new()]]), "Vote");
     }
 }

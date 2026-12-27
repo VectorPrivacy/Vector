@@ -1391,6 +1391,9 @@ where
     Ok(url)
 }
 
+/// What a server sees when it pulls a mirror: every blob mirrored here is ciphertext.
+const MIRRORED_MIME: &str = "application/octet-stream";
+
 /// Which of the user's servers are worth mirroring to.
 ///
 /// A server that already holds the blob gains nothing from being told to fetch
@@ -1428,6 +1431,7 @@ fn mirror_targets(
         .iter()
         .filter_map(|s| Url::parse(s).ok())
         .filter(|u| !excluded.contains(&u.origin()))
+        .filter(|u| !crate::blossom_capabilities::refuses_mime(u.as_str(), MIRRORED_MIME, true))
         .take(max_mirrors)
         .collect()
 }
@@ -1468,6 +1472,9 @@ where
                 }
                 Ok(Err(e)) => {
                     crate::log_net_fail!("[Blossom Mirror] {} refused: {}", target, e);
+                    if parse_status_from_error(&e) == Some(415) {
+                        let _ = crate::blossom_capabilities::record_rejected_mime(target.as_str(), MIRRORED_MIME, true);
+                    }
                     None
                 }
                 Err(_) => {

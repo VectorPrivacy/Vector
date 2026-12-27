@@ -15,6 +15,8 @@ pub enum Deco {
     /// Monospace; the ticks are `CodeMark`.
     Code,
     CodeMark,
+    /// The lines inside a fence.
+    Block,
     Mention,
     Header,
     Subtext,
@@ -86,6 +88,57 @@ fn code(src: &str, at: usize) -> Option<usize> {
     (len > 0 && rest[len..].starts_with('`')).then_some(at + 1 + len + 1)
 }
 
+/// A fenced code block: the whole of it, the lines inside and the language it names.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Fence {
+    pub span: Range<usize>,
+    pub body: Range<usize>,
+    pub lang: Range<usize>,
+}
+
+/// The line starting at `at` as a fence: its marker byte, the marker's length and what follows.
+fn fence_line(src: &str, at: usize) -> Option<(u8, usize, &str)> {
+    let line = &src[at..src[at..].find('\n').map_or(src.len(), |i| at + i)];
+    let body = line.trim_start_matches(' ');
+    let m = *body.as_bytes().first().filter(|&&c| c == b'`' || c == b'~')?;
+    let n = body.bytes().take_while(|&c| c == m).count();
+    (line.len() - body.len() <= 3 && n >= 3).then(|| (m, n, &body[n..]))
+}
+
+/// The fenced blocks of `src`, as the message parser reads them: one left open runs to the end.
+pub fn fences(src: &str) -> Vec<Fence> {
+    let mut out = Vec::new();
+    if !src.contains("```") && !src.contains("~~~") {
+        return out;
+    }
+    let line_end = |at: usize| src[at..].find('\n').map_or(src.len(), |i| at + i);
+    let mut at = 0;
+    while at < src.len() {
+        let end = line_end(at);
+        // Backticks after a backtick fence make it an inline span instead.
+        let Some((m, n, info)) = fence_line(src, at).filter(|&(m, _, info)| m != b'`' || !info.contains('`')) else {
+            at = end + 1;
+            continue;
+        };
+        let word = info.trim_start();
+        let lang_at = end - word.len();
+        let lang = lang_at..lang_at + word.find(char::is_whitespace).unwrap_or(word.len());
+        let body = (end + 1).min(src.len());
+        let (mut line, mut body_end, mut span_end) = (body, src.len(), src.len());
+        while line < src.len() {
+            let stop = line_end(line);
+            if fence_line(src, line).is_some_and(|(c, len, rest)| c == m && len >= n && rest.trim().is_empty()) {
+                (body_end, span_end) = (line.saturating_sub(1).max(body), stop);
+                break;
+            }
+            line = stop + 1;
+        }
+        out.push(Fence { span: at..span_end, body: body..body_end, lang });
+        at = span_end + 1;
+    }
+    out
+}
+
 fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
@@ -123,7 +176,15 @@ fn line_format(src: &str, at: usize) -> Option<(Deco, usize, usize)> {
 pub fn tokenize(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
     let mut out = Vec::new();
     let mut i = 0;
+    let mut blocks = fences(src).into_iter().peekable();
     while i < src.len() {
+        if let Some(f) = blocks.next_if(|f| f.span.start <= i) {
+            out.push((f.span.start..f.body.start, Deco::CodeMark));
+            out.push((f.body.clone(), Deco::Block));
+            out.push((f.body.end..f.span.end, Deco::CodeMark));
+            i = f.span.end.max(i);
+            continue;
+        }
         let line_start = i == 0 || src.as_bytes()[i - 1] == b'\n';
         let c = src[i..].chars().next().unwrap_or(' ');
         let prev = src[..i].chars().next_back();
@@ -170,13 +231,8 @@ pub fn tokenize(src: &str, names: &[String]) -> Vec<(Range<usize>, Deco)> {
                 }
             }
             '@' => {
-                let opens = prev.is_none_or(char::is_whitespace);
-                let len = tracked_at(src, i + 1, names);
-                let closes = len.is_some_and(|l| {
-                    src[i + 1 + l..].chars().next().is_none_or(|c| c.is_whitespace() || ".,!?;:".contains(c))
-                });
-                (opens && closes).then(|| {
-                    let end = i + 1 + len.unwrap_or(0);
+                let end = tracked_at(src, i + 1, names).map(|l| i + 1 + l);
+                end.filter(|&end| crate::mentions::opens(&src[..i]) && crate::mentions::closes(&src[end..])).map(|end| {
                     out.push((i..end, Deco::Mention));
                     end
                 })
@@ -213,6 +269,7 @@ mod tests {
                     Deco::Strike => "strike",
                     Deco::Spoiler => "spoiler",
                     Deco::Code => "code",
+                    Deco::Block => "block",
                     Deco::Mention => "mention",
                     Deco::Header => "header",
                     Deco::Subtext => "subtext",
@@ -244,6 +301,23 @@ mod tests {
     }
 
     #[test]
+    fn fences_hold_their_lines_as_they_are() {
+        assert_eq!(
+            kinds("```rust\nlet a = **b**;\n```\n**c**", &[])[..3],
+            [("mark", "```rust\n".into()), ("block", "let a = **b**;".into()), ("mark", "\n```".into())]
+        );
+        let at = |t: &str| fences(t).into_iter().map(|f| (t[f.span].to_string(), t[f.body].to_string(), t[f.lang].to_string())).collect::<Vec<_>>();
+        let one = |s: &str, b: &str, l: &str| vec![(s.to_string(), b.to_string(), l.to_string())];
+        assert_eq!(at("hi\n~~~~\n~~~\n~~~~~\nbye"), one("~~~~\n~~~\n~~~~~", "~~~", ""));
+        assert_eq!(at("``` py x\n# a\n\n"), one("``` py x\n# a\n\n", "# a\n\n", "py"));
+        assert_eq!(at("```"), one("```", "", ""));
+        assert_eq!(at("```\n```"), one("```\n```", "", ""));
+        assert!(at("```inline```").is_empty());
+        assert!(at("    ```\nindented").is_empty());
+        assert!(at("say ``` here").is_empty());
+    }
+
+    #[test]
     fn tags_take_the_longest_tracked_name() {
         assert_eq!(
             kinds("hi @walter white, ok", &["Walter", "Walter White"]),
@@ -251,6 +325,9 @@ mod tests {
         );
         assert!(kinds("x@Walter", &["Walter"]).is_empty());
         assert!(kinds("@Walterx", &["Walter"]).is_empty());
+        let tag = vec![("mention", "@Walter".to_string())];
+        assert_eq!(kinds("@Walter's", &["Walter"]), tag);
+        assert_eq!(kinds("(@Walter)", &["Walter"]), tag);
         assert_eq!(kinds("@O\u{2019}Neil!", &["O'Neil"]), vec![("mention", "@O\u{2019}Neil".into())]);
     }
 }

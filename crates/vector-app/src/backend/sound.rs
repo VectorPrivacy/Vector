@@ -6,7 +6,6 @@ use std::sync::Mutex;
 use std::time::Duration;
 use web_time::Instant;
 
-use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::{CODEC_TYPE_NULL, DecoderOptions};
 use symphonia::core::errors::Error as SymErr;
@@ -54,16 +53,6 @@ struct Cached {
 // Keyed by the sound itself, so it holds nothing an account owns.
 static CACHE: Mutex<Option<Cached>> = Mutex::new(None);
 
-fn device_rate() -> Result<(cpal::Device, cpal::SupportedStreamConfig), String> {
-    let device = cpal::default_host()
-        .default_output_device()
-        .ok_or("No output device found")?; // i18n-exempt: logged only
-    let config = device
-        .default_output_config()
-        .map_err(|e| format!("Failed to get output config: {e}"))?; // i18n-exempt: logged only
-    Ok((device, config))
-}
-
 fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<(Vec<f32>, u32), String> {
     let mss = MediaSourceStream::new(Box::new(std::io::Cursor::new(bytes)), Default::default());
     let mut hint = Hint::new();
@@ -89,7 +78,7 @@ fn decode(bytes: Vec<u8>, ext: Option<&str>) -> Result<(Vec<f32>, u32), String> 
         .codec_params
         .sample_rate
         .ok_or("Unknown sample rate")?; // i18n-exempt: logged only
-    let mut decoder = symphonia::default::get_codecs()
+    let mut decoder = vector_media::audio_codecs::codecs()
         .make(&track.codec_params, &DecoderOptions::default())
         .map_err(|e| format!("Failed to create decoder: {e}"))?; // i18n-exempt: logged only
     let mut out = Vec::new();
@@ -188,9 +177,13 @@ pub fn play(sound: Sound) {
     });
 }
 
-fn play_now(sound: &Sound) -> Result<(), String> {
-    let (device, config) = device_rate()?;
-    let rate = config.sample_rate().0;
+/// Play `sound` on this thread, answering once it has sounded.
+pub fn play_now(sound: &Sound) -> Result<(), String> {
+    if *sound == Sound::None {
+        return Ok(());
+    }
+    let output = vector_media::audio_io::output()?.buffered(vector_media::audio_io::Latency::Fixed(300));
+    let rate = output.rate;
     let samples = {
         let mut cache = CACHE.lock().map_err(|_| "cache poisoned")?; // i18n-exempt: logged only
         if cache.as_ref().is_some_and(|c| c.used.elapsed() > TTL) {
@@ -219,42 +212,26 @@ fn play_now(sound: &Sound) -> Result<(), String> {
     if samples.is_empty() {
         return Err("No audio data decoded".into()); // i18n-exempt: logged only
     }
-    let channels = config.channels() as usize;
+    let channels = output.channels as usize;
     let total = samples.len();
     let mut at = 0usize;
-    let err = |e| log::warn!("notification stream: {e}");
-    let stream_config: cpal::StreamConfig = config.config();
-    macro_rules! build {
-        ($t:ty, $conv:expr) => {
-            device.build_output_stream(
-                &stream_config,
-                move |out: &mut [$t], _| {
-                    for frame in out.chunks_mut(channels) {
-                        let s = samples.get(at).copied().unwrap_or(0.0);
-                        at += 1;
-                        frame.fill($conv(s));
-                    }
-                },
-                err,
-                None,
-            )
-        };
-    }
-    let stream = match config.sample_format() {
-        cpal::SampleFormat::F32 => build!(f32, |s: f32| s),
-        cpal::SampleFormat::I16 => {
-            build!(i16, |s: f32| (s.clamp(-1., 1.) * i16::MAX as f32) as i16)
-        }
-        cpal::SampleFormat::U16 => build!(u16, |s: f32| ((s.clamp(-1., 1.) + 1.)
-            * 0.5
-            * u16::MAX as f32) as u16),
-        f => return Err(format!("Unsupported sample format {f:?}")), // i18n-exempt: logged only
-    }
-    .map_err(|e| format!("Failed to open output: {e}"))?; // i18n-exempt: logged only
-    stream.play().map_err(|e| format!("Failed to play: {e}"))?; // i18n-exempt: logged only
+    let (done, ended) = std::sync::mpsc::channel();
+    let stream = output.start(
+        move |out| {
+            for frame in out.chunks_mut(channels) {
+                frame.fill(samples.get(at).copied().unwrap_or(0.0));
+                at += 1;
+            }
+            if at >= total {
+                let _ = done.send(());
+            }
+        },
+        |e| log::warn!("notification stream: {e}"),
+    )?;
+    // A stalling device takes longer than the sound lasts, so wait for the last sample to go.
     let secs = (total as f32 / rate as f32).min(MAX_SECS);
-    std::thread::sleep(Duration::from_secs_f32(secs + 0.15));
-    Ok(())
+    let _ = ended.recv_timeout(Duration::from_secs_f32(secs + 3.0));
+    stream.drain()
 }
 
 /// Forget decoded samples, for a sound that changed or went quiet.
@@ -264,20 +241,21 @@ pub fn purge() {
     }
 }
 
-/// Import a picked file: at most 1MB and 10 seconds, stored resampled for this device.
+/// Import a picked file: at most 1MB and 10 seconds, stored as mono samples at its own rate.
+/// Needs no audio device, so a sound can be chosen while the output is failing.
 pub fn import(source: &Path, sounds_dir: &Path) -> Result<PathBuf, String> {
     let meta = std::fs::metadata(source).map_err(|e| format!("Failed to read file: {e}"))?; // i18n-exempt: logged only
     if meta.len() > MAX_BYTES {
         return Err("FILE_TOO_LARGE".into());
     }
-    let (_, config) = device_rate()?;
-    let rate = config.sample_rate().0;
     let bytes = std::fs::read(source).map_err(|e| format!("Failed to read file: {e}"))?; // i18n-exempt: logged only
-    let (samples, from) = decode(bytes, source.extension().and_then(|e| e.to_str()))?;
-    if samples.len() as f32 / from as f32 > MAX_SECS {
+    let (samples, rate) = decode(bytes, source.extension().and_then(|e| e.to_str()))?;
+    if samples.is_empty() {
+        return Err("No audio data decoded".into()); // i18n-exempt: logged only
+    }
+    if samples.len() as f32 / rate as f32 > MAX_SECS {
         return Err("AUDIO_TOO_LONG".into());
     }
-    let samples = resample(samples, from, rate);
     let stem = source
         .file_stem()
         .ok_or("Invalid filename")? // i18n-exempt: logged only
@@ -288,4 +266,18 @@ pub fn import(source: &Path, sounds_dir: &Path) -> Result<PathBuf, String> {
     let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
     vector_core::vcache::write(&dest, &bytes).map_err(|e| format!("Failed to write cache file: {e}"))?; // i18n-exempt: logged only
     Ok(dest)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_opus_pick_decodes_and_a_broken_one_is_refused() {
+        let opus = include_bytes!("../testdata/stereo-tone.opus").to_vec();
+        let (samples, rate) = decode(opus, Some("opus")).unwrap();
+        assert_eq!(rate, 48_000);
+        assert!((48_000..49_000).contains(&samples.len()));
+        assert!(decode(b"not audio".to_vec(), Some("mp3")).is_err());
+    }
 }

@@ -154,9 +154,11 @@ pub fn start(window: WindowHandle<VectorApp>, cx: &mut App) {
     sync();
     cx.spawn(async move |cx| {
         while let Some(event) = rx.next().await {
-            let done = window.update(cx, |_, window, cx| on_event(event, window, cx)).is_err();
-            if done {
-                break;
+            // Refused while the app is mid-update; the window lasts as long as the app.
+            let mut refused = 0;
+            while window.update(cx, |_, window, cx| on_event(event, window, cx)).is_err() {
+                refused += 1;
+                cx.background_executor().timer(crate::kit::retry_after(refused)).await;
             }
         }
     })

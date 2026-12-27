@@ -275,8 +275,12 @@ pub(super) async fn mark_failed(channel: &str, pending_id: &str) {
     };
     if let Some((_, msg)) = failed {
         Callback.on_failed(channel, pending_id, &msg);
-        // No persist follows here, so a cancelled bubble goes now.
-        super::messaging::drop_if_cancelled(channel, pending_id);
+        // A DM's failure is kept; a Channel's isn't, so a cancelled bubble goes now.
+        if channel.starts_with("npub1") {
+            Callback.on_persist(channel, &msg);
+        } else {
+            super::messaging::drop_if_cancelled(channel, pending_id);
+        }
     }
 }
 
@@ -422,7 +426,7 @@ pub(super) async fn upload_all(
     let total = prepared.iter().map(|p| p.attachment.size).sum::<u64>().max(1);
     let mut done = 0u64;
     let mut uploaded = Vec::with_capacity(prepared.len());
-    for Prepared { mut attachment, plain, mime, _work } in prepared {
+    for (at, Prepared { mut attachment, plain, mime, _work }) in prepared.into_iter().enumerate() {
         let size = attachment.size;
         // A reused blob uploads nothing, so the web seals its own copy from these.
         #[cfg(target_family = "wasm")]
@@ -456,7 +460,12 @@ pub(super) async fn upload_all(
                 {
                     let adopted = vector_core::compact::CompactAttachment::from_attachment(&attachment);
                     let mut state = vector_core::state::STATE.lock().await;
-                    state.update_attachment(chat, pending_id, &attachment.id, |a| *a = adopted.clone());
+                    state.update_message(pending_id, |m| {
+                        // By place: the same file twice shares one id.
+                        if let Some(a) = m.attachments.get_mut(at) {
+                            *a = adopted.clone();
+                        }
+                    });
                 }
                 #[cfg(target_family = "wasm")]
                 if let (Some(plain), Ok(hash)) = (held.as_deref(), id32(&attachment.id)) {
@@ -539,8 +548,10 @@ pub(super) async fn upload_all(
         {
             let mut state = vector_core::state::STATE.lock().await;
             let url = accepted.url.clone();
-            state.update_attachment(chat, pending_id, &attachment.id, |a| {
-                a.url = url.clone().into_boxed_str();
+            state.update_message(pending_id, |m| {
+                if let Some(a) = m.attachments.get_mut(at) {
+                    a.url = url.clone().into_boxed_str();
+                }
             });
         }
         Callback.on_upload_complete(chat, pending_id, &attachment.id, &accepted.url);
@@ -561,8 +572,10 @@ pub(super) async fn upload_all(
         if !mirrors.is_empty() {
             attachment.fallback_urls = mirrors.clone();
             let mut state = vector_core::state::STATE.lock().await;
-            state.update_attachment(chat, pending_id, &attachment.id, |a| {
-                a.set_fallback_urls(mirrors.iter().map(|s| s.as_str().into()));
+            state.update_message(pending_id, |m| {
+                if let Some(a) = m.attachments.get_mut(at) {
+                    a.set_fallback_urls(mirrors.iter().map(|s| s.as_str().into()));
+                }
             });
         }
         done += size;

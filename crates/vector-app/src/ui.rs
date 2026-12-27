@@ -990,6 +990,10 @@ impl VectorApp {
                     .and_then(|s| s.try_borrow().ok().map(|s| s.name(npub)))
                     .unwrap_or_else(|| crate::commsettings::short_npub(npub))
             }));
+            let places = Rc::downgrade(&store);
+            t.set_link_labels(Rc::new(move |url: &str, here: Option<&str>| {
+                places.upgrade().and_then(|s| s.try_borrow().ok().and_then(|s| crate::golinks::composer_label(&s, url, here)))
+            }));
             t
         });
         {
@@ -1309,10 +1313,8 @@ impl VectorApp {
             cx.spawn(async move |this, cx| {
                 use futures::StreamExt;
                 while let Some((name, v)) = rx.next().await {
-                    if this
-                        .update(cx, |this, cx| this.on_audio_event(&name, v, cx))
-                        .is_err()
-                    {
+                    let r = this.update(cx, |this, cx| this.on_audio_event(&name, v, cx));
+                    if kit::update_ended(&r, &this) {
                         break;
                     }
                 }
@@ -1612,7 +1614,7 @@ impl VectorApp {
             use futures::StreamExt;
             while rx.next().await.is_some() {
                 pending.store(false, std::sync::atomic::Ordering::Release);
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                if kit::update_ended(&this.update(cx, |_, cx| cx.notify()), &this) {
                     break;
                 }
             }
@@ -1749,7 +1751,7 @@ impl VectorApp {
                         fp.update(cx, |_, cx| cx.notify());
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -1773,7 +1775,7 @@ impl VectorApp {
                         crate::pane::notify(&app.panes.timeline, cx);
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -2946,6 +2948,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::start_folder_rename());
                 popup.icon = None;
                 popup.confirm = t::dialog_rename();
@@ -4166,12 +4169,13 @@ impl VectorApp {
         }
         self.unread_running = true;
         let forums = self.store.borrow().forum_ids();
-        let rx = backend::run(messaging::unread_counts(forums));
+        let rx = backend::run(vector_core::db::scoped(async move { (messaging::unread_counts(forums).await, messaging::unread_threads()) }));
         cx.spawn(async move |this, cx| {
             let counts = rx.await.ok();
             this.update(cx, |this, cx| {
                 this.unread_running = false;
-                if let Some(counts) = counts {
+                if let Some((counts, threads)) = counts {
+                    this.set_unread_threads(threads, cx);
                     let was = this.store.borrow_mut().unread.replace(counts.clone());
                     match was {
                         Some(was) => {
@@ -4191,6 +4195,20 @@ impl VectorApp {
             .ok();
         })
         .detach();
+    }
+
+    /// The unread threads moved: their channels' rows follow, and the open channel's header.
+    pub(super) fn set_unread_threads(&mut self, threads: HashMap<String, std::collections::HashSet<String>>, cx: &mut Context<Self>) {
+        let was = std::mem::replace(&mut self.store.borrow_mut().unread_threads, threads.clone());
+        if was == threads {
+            return;
+        }
+        let moved = was.keys().chain(threads.keys()).filter(|id| was.get(*id) != threads.get(*id));
+        let moved: std::collections::HashSet<&str> = moved.map(String::as_str).collect();
+        if self.open.as_deref().is_some_and(|open| moved.contains(open)) {
+            crate::pane::notify(&self.panes.chat, cx);
+        }
+        self.notify_list_rows(moved, cx);
     }
 
     fn set_typing(&mut self, chat: &str, typers: Vec<String>, cx: &mut Context<Self>) {
@@ -5135,6 +5153,9 @@ impl VectorApp {
                     .unwrap_or_default()
                     .to_string();
                 self.forum_message(&chat_id, cx);
+                if self.store.borrow().unread_threads.contains_key(&chat_id) {
+                    self.refresh_unread(cx);
+                }
                 if self.forum.post.as_deref() == Some(id.as_str()) && self.open.as_deref() == Some(chat_id.as_str()) {
                     self.forum_back(cx);
                 }
@@ -5509,6 +5530,11 @@ impl VectorApp {
             }
             "unread_counts_stale" => {
                 self.refresh_unread(cx);
+                self.scoped = true;
+            }
+            "post_marks_landed" => {
+                self.refresh_unread(cx);
+                self.reload_feeds(cx);
                 self.scoped = true;
             }
             "forum_post_changed" => self.forum_post_changed(&chat_id, cx),
@@ -6909,6 +6935,7 @@ impl VectorApp {
                 };
                 self.mode = Mode::Reply { id, name, snippet, tags };
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Edit => {
@@ -6927,6 +6954,7 @@ impl VectorApp {
                     input.set_submit_empty(true);
                 });
                 window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 cx.notify();
             }
             Act::Retry => {
@@ -7801,7 +7829,7 @@ impl VectorApp {
     fn video_work(&mut self, work: Vec<crate::video::Work>, cx: &mut Context<Self>) {
         let held = cx.frame_hold_deadline().is_some();
         for w in work {
-            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), _));
+            let local = !matches!(&w, crate::video::Work::Probe(_, crate::audio::AudioInputSpec::Stream(_), ..));
             let mut rx = crate::video::run(w);
             let this = cx.entity().downgrade();
             // A held frame shows the posters it asked for from disk.
@@ -8862,7 +8890,7 @@ impl VectorApp {
         if self.has_staged() && bot.is_none() {
             return self.send_staged(id.to_string(), text, reply, cx);
         }
-        if text.trim().is_empty() {
+        if text.trim().is_empty() && !self.post_has_poll() {
             return;
         }
         if self.live {
@@ -9205,6 +9233,8 @@ impl VectorApp {
             self.settings.is_none() && self.nexus.is_none() && self.hub.is_none() && self.profile.is_none() && self.new_chat.is_none() && self.create_community.is_none()
         });
         self.follow_open(shown.as_ref(), window);
+        let here = self.open.as_ref().and_then(|chat| self.store.borrow().community_of(chat).map(|c| c.community_id.clone()));
+        self.input.update(cx, |i, cx| i.set_here(here, cx));
         let customs = self.emoji_picker.read(cx).custom_map(&self.store.borrow());
         for input in std::iter::once(self.input.clone()).chain(self.status.clone()) {
             let customs = customs.clone();
@@ -9363,7 +9393,7 @@ impl VectorApp {
         }
         let now = web_time::Instant::now();
         self.staged.retain(|s| !s.spent(now));
-        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged();
+        self.send_shown = !self.input.read(cx).text().trim().is_empty() || self.has_staged() || self.post_has_poll();
         self.sync_wallpaper(cx);
         if self.wallpaper.moving() {
             window.request_animation_frame();
@@ -9376,7 +9406,7 @@ impl VectorApp {
         {
             self.close_popups(cx);
         }
-        if matches!(self.screen, Screen::Main)
+        if self.takes_links()
             && let Some(a) = self.pending_link.take()
         {
             cx.defer_in(window, move |app, window, cx| {
@@ -13584,11 +13614,12 @@ impl VectorApp {
             }
             _ => None,
         };
+        let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), threads, on_community).into_any_element()
         } else if let Some(ch) = channel {
             let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
-            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, on_community).into_any_element()
+            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
         };
@@ -13781,7 +13812,7 @@ impl VectorApp {
                     let (was, at) = self.attach_turn.get();
                     let at = if was != self.attach.is_some() { Some(web_time::Instant::now()) } else { at };
                     self.attach_turn.set((self.attach.is_some(), at));
-                    let polls = self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some());
+                    let polls = self.offers_poll();
                     match self.attach {
                         Some(o) => {
                             let mini = self.miniapps_view(window, cx);
@@ -13840,7 +13871,7 @@ impl VectorApp {
                 self.command_form_view(cx).map_or_else(|| (self.translate_strip(cx), None), |(s, f)| (Some(s), Some(f))),
                 lock.map(SharedString::from),
                 self.game_button(cx),
-                self.open.as_deref().is_some_and(|ch| translate_ops::Translating::covers(&self.translating, ch, self.input.read(cx).text())),
+                self.open.as_deref().and_then(|ch| translate_ops::Translating::find(&self.translating, ch, self.input.read(cx).text())),
                 cx,
             )))
     }
@@ -14342,7 +14373,7 @@ fn composer(
     (strip, form): (Option<AnyElement>, Option<AnyElement>),
     lock: Option<SharedString>,
     game: Option<AnyElement>,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     cx: &mut Context<VectorApp>,
 ) -> impl IntoElement {
     use crate::recorder::State as R;
@@ -14351,6 +14382,7 @@ fn composer(
     let busy = !locked && matches!(rec.state, R::Recording | R::Locked | R::Preview | R::Cancelled);
     let back = rec.back_fade();
     let previewing = rec.state == R::Preview;
+    let working = translating.is_some();
     let hides_mic = matches!(rec.state, R::Recording | R::Locked | R::Preview);
     let icon = |path: &'static str| {
         div()
@@ -14646,7 +14678,7 @@ fn composer(
                     ))
                 })
                 // `.self-destruct-badge`: the chat's timer, on Send's top-right corner.
-                .when(timer.is_some() && send.0 && !translating && !busy && !locked, |d| {
+                .when(timer.is_some() && send.0 && !working && !busy && !locked, |d| {
                     d.child(
                         svg()
                             .path("ui/self-destruct.svg")
@@ -14688,7 +14720,7 @@ fn send_or_mic(
     pending: bool,
     voice_send: bool,
     dictating: bool,
-    translating: bool,
+    translating: Option<translate_ops::Fill>,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
     on_rec: crate::recorder::On,
     cx: &mut Context<VectorApp>,
@@ -14730,7 +14762,7 @@ fn send_or_mic(
             )
             .into_any_element()
     };
-    if translating {
+    if let Some(fill) = translating {
         return div()
             .id("chat-input-send")
             .aria_label(t::translate_working())
@@ -14742,7 +14774,7 @@ fn send_or_mic(
             .items_center()
             .justify_center()
             .tooltip(crate::kit::tooltip(t::translate_working()))
-            .child(translate_ops::turning_ring(20.));
+            .child(translate_ops::turning_ring(20., fill));
     }
     div()
         .id("chat-input-send")
@@ -15248,7 +15280,7 @@ impl VectorApp {
 
     /// The composer's Send and Enter follow whether there's anything to send.
     fn staged_changed(&mut self, cx: &mut Context<Self>) {
-        let any = self.has_staged();
+        let any = self.has_staged() || self.post_has_poll();
         let editing = matches!(self.mode, Mode::Edit { .. });
         self.input.update(cx, |i, _| i.set_submit_empty(any || editing));
         let send = any || !self.input.read(cx).text().trim().is_empty();
@@ -15957,6 +15989,7 @@ impl VectorApp {
             Act::DropChannel(moved, at) => self.drop_channel(moved, at, cx),
             Act::DropCategory(moved, target, before) => self.drop_category(moved, target, before, cx),
             Act::Search => self.open_search(true, window, cx),
+            Act::Threads => self.open_threads(cx),
             Act::Find(act) => self.on_pane_find(act, window, cx),
             Act::ChatMenu => {
                 if let Some(chat) = self.open.clone() {
@@ -16284,7 +16317,7 @@ impl VectorApp {
             let store = self.store.borrow();
             store
                 .chat(&channel)
-                .is_some_and(|c| store.unread_count(c) > 0)
+                .is_some_and(|c| store.channel_unread(c))
         };
         let mut rows: Vec<(kit::MenuItem, MenuAct)> = Vec::new();
         if unread {
@@ -16469,6 +16502,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.create_channel = Some(crate::createchannel::CreateChannel {
             community,
             category,
@@ -16484,24 +16518,46 @@ impl VectorApp {
         cx.notify();
     }
 
-    /// The Create Poll card, for the open channel.
+    /// A poll is a Channel message or part of a new post: a comment or a thread's reply can't be one.
+    pub(super) fn offers_poll(&self) -> bool {
+        matches!(self.forum_mode(), None | Some(forum_ops::Mode::Compose)) && self.open.as_deref().is_some_and(|ch| self.store.borrow().community_of(ch).is_some())
+    }
+
+    /// The Create Poll card, for the open channel, or for the post being written in it.
     fn open_poll_compose(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(channel) = self.open.clone() else { return };
         self.attach = None;
         self.mini = None;
         let question = cx.new(crate::pollcompose::question_input);
-        let answers: Vec<Entity<TextInput>> = (1..=2).map(|n| cx.new(|cx| crate::pollcompose::answer_input(n, cx))).collect();
+        let post = self.forum.compose.as_ref().filter(|_| matches!(self.forum_mode(), Some(forum_ops::Mode::Compose)));
+        let for_post = post.is_some();
+        let draft = post.and_then(|c| c.poll.clone());
+        let labels = draft.as_ref().map(|d| d.labels.clone()).unwrap_or_default();
+        let answers: Vec<Entity<TextInput>> = (0..labels.len().max(2))
+            .map(|i| {
+                cx.new(|cx| {
+                    let mut input = crate::pollcompose::answer_input(i + 1, cx);
+                    if let Some(l) = labels.get(i) {
+                        input.set_text(l, cx);
+                    }
+                    input
+                })
+            })
+            .collect();
         self.watch_poll_input(&question, window, cx);
         for a in &answers {
             self.watch_poll_input(a, window, cx);
         }
-        window.focus(&question.focus_handle(cx), cx);
+        let first = if for_post { &answers[0] } else { &question };
+        window.focus(&first.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.poll_compose = Some(crate::pollcompose::PollCompose {
             channel: channel.to_string(),
             question,
+            for_post,
             answers,
-            multi: false,
-            days: crate::pollcompose::DEFAULT_DAYS,
+            multi: draft.as_ref().is_some_and(|d| d.multi),
+            days: draft.map_or(crate::pollcompose::DEFAULT_DAYS, |d| d.days),
             busy: false,
             error: None,
         });
@@ -16565,9 +16621,21 @@ impl VectorApp {
             Act::Submit => {
                 if !m.valid(cx) || m.busy {
                     if !m.busy {
-                        m.error = Some(t::poll_needs_two().to_string());
+                        m.error = Some(if m.for_post { t::poll_post_needs_two() } else { t::poll_needs_two() }.to_string());
                     }
                     cx.notify();
+                    return;
+                }
+                if m.for_post {
+                    let labels = m.labels(cx).into_iter().filter(|l| !l.is_empty()).collect();
+                    let draft = crate::pollcompose::Draft { labels, multi: m.multi, days: m.days };
+                    if let Some(c) = self.forum.compose.as_mut().filter(|c| c.channel == m.channel) {
+                        c.poll = Some(draft);
+                    }
+                    self.fades.poll.close(self.poll_compose.take());
+                    self.staged_changed(cx);
+                    window.focus(&self.input.read(cx).focus_handle(cx), cx);
+                    self.notify_forum(cx);
                     return;
                 }
                 let (channel, question, labels, multi, days) =
@@ -16606,6 +16674,7 @@ impl VectorApp {
         let bit = 1u32 << option;
         let picks = self.poll_picks.entry(poll.to_string()).or_default();
         *picks = if multi { *picks ^ bit } else { bit };
+        self.notify_forum(cx);
         cx.notify();
     }
 
@@ -16615,6 +16684,7 @@ impl VectorApp {
         if !self.poll_voting.insert(poll.to_string()) {
             return;
         }
+        self.notify_forum(cx);
         cx.notify();
         let (chat, poll) = (chat.to_string(), poll.to_string());
         let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
@@ -16628,6 +16698,7 @@ impl VectorApp {
                     }
                     Err(e) => this.show_toast(&e, cx),
                 }
+                this.notify_forum(cx);
                 cx.notify();
             })
             .ok();
@@ -17362,6 +17433,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         popup.input = Some(input);
         self.popup = Some((popup, PopupAct::InviteLabel));
         cx.notify();
@@ -18914,6 +18986,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let mut popup = kit::Popup::notice(title);
         popup.icon = None;
         popup.text = Some(if mine { t::community_nickname_text_mine() } else { t::community_nickname_text_theirs() });
@@ -19213,7 +19286,7 @@ impl VectorApp {
         let (text, caret) = (input.text().to_string(), input.caret());
         let shown = |app: &Self| (app.shortcode.is_some(), app.mention.is_some(), app.time_pick.is_some(), app.time_chip.as_ref().map(|c| c.key()));
         let (before, send_before) = (shown(self), self.send_shown);
-        let send = !text.trim().is_empty() || self.has_staged();
+        let send = !text.trim().is_empty() || self.has_staged() || self.post_has_poll();
         if send != self.send_shown {
             self.send_shown = send;
             self.send_flipped = Some(web_time::Instant::now());
@@ -19717,11 +19790,17 @@ impl VectorApp {
     /// An action from outside the window: taken now, or once an account is open.
     fn take_link(&mut self, a: vector_core::deep_link::DeepLinkAction, window: &mut Window, cx: &mut Context<Self>) {
         crate::tray::show(window, cx);
-        if matches!(self.screen, Screen::Main) {
+        if self.takes_links() {
             self.open_deep_link(a, window, cx);
         } else {
             self.pending_link = Some(a);
         }
+    }
+
+    /// Once the account's chats are in the store: their arrival replaces every chat, and with it
+    /// the history of one opened sooner.
+    fn takes_links(&self) -> bool {
+        matches!(self.screen, Screen::Main) && self.booted
     }
 
     /// `openDeepLink`: a link only ever opens a place; joining takes a tap there.
@@ -20380,14 +20459,16 @@ impl VectorApp {
         .detach();
     }
 
-    /// Enter confirms an open popup and Escape dismisses it; a popup with a field leaves both to it.
+    /// Enter confirms an open popup and Escape dismisses it; a popup's field, while it has focus,
+    /// answers both itself.
     fn popup_key(&mut self, e: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((p, _)) = self.popup.as_ref() else { return false };
-        if p.input.is_some() || e.keystroke.modifiers.modified() {
+        let typing = p.input.as_ref().is_some_and(|i| i.focus_handle(cx).is_focused(window));
+        if typing || e.keystroke.modifiers.modified() {
             return false;
         }
         let yes = match e.keystroke.key.as_str() {
-            "enter" => true,
+            "enter" if p.input.is_none() => true,
             "escape" => p.cancel.is_none(),
             _ => return false,
         };
@@ -20674,7 +20755,8 @@ impl VectorApp {
             let spec = match rx.await {
                 Ok(Ok(backend::embedvideo::Fetched::Held(h))) => crate::audio::AudioInputSpec::Held(h),
                 Ok(Ok(backend::embedvideo::Fetched::Sealed(p, mime))) => crate::audio::AudioInputSpec::Sealed(p, mime),
-                _ => return,
+                Ok(Err(e)) => return log::warn!("[video] preview: {e}"),
+                Err(_) => return,
             };
             this.update(cx, |this, cx| {
                 this.media.borrow_mut().embed_previews.insert(url, Some(spec));
@@ -21620,6 +21702,7 @@ impl VectorApp {
                 })
                 .detach();
                 window.focus(&input.focus_handle(cx), cx);
+                window.request_virtual_keyboard();
                 let mut popup = kit::Popup::notice(t::profile_nickname_title());
                 popup.icon = None;
                 popup.confirm = t::dialog_confirm();
@@ -23416,6 +23499,17 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// Play the chosen sound, saying so when it can't be heard.
+    fn preview_sound(&mut self, sound: backend::sound::Sound, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            let played = cx.background_executor().spawn(async move { backend::sound::play_now(&sound) }).await;
+            let Err(e) = played else { return };
+            vector_core::log_warn!("sound preview: {e}");
+            this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_output(), cx)).ok();
+        })
+        .detach();
+    }
+
     /// Pick, check and store a custom notification sound.
     fn pick_sound(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
@@ -23427,7 +23521,15 @@ impl VectorApp {
         });
         let dir = backend::default_data_dir().join("cache").join("sounds");
         cx.spawn(async move |this, cx| {
-            let Ok(Ok(Some(paths))) = rx.await else { return };
+            let paths = match rx.await {
+                Ok(Ok(Some(paths))) => paths,
+                Ok(Ok(None)) | Err(_) => return,
+                Ok(Err(e)) => {
+                    vector_core::log_warn!("custom sound pick: {e:#}");
+                    this.update(cx, |this, cx| this.notice_plain(&t::settings_sound_failed(), &t::settings_sound_no_picker(), cx)).ok();
+                    return;
+                }
+            };
             let paths = cx.background_executor().spawn(async move { crate::picked::on_disk(paths) }).await;
             let Some(path) = paths.into_iter().next() else { return };
             let imported = cx.background_executor().spawn(async move { backend::sound::import(&path, &dir) }).await;
@@ -23439,7 +23541,10 @@ impl VectorApp {
                         let (title, text) = match e.as_str() {
                             "FILE_TOO_LARGE" => (t::settings_sound_too_large(), t::settings_sound_too_large_text()),
                             "AUDIO_TOO_LONG" => (t::settings_sound_too_long(), t::settings_sound_too_long_text()),
-                            _ => return log::warn!("custom sound: {e}"),
+                            _ => {
+                                vector_core::log_warn!("custom sound: {e}");
+                                (t::settings_sound_failed(), t::settings_sound_unreadable())
+                            }
                         };
                         let mut popup = kit::Popup::notice(title);
                         popup.text = Some(text);
@@ -24084,6 +24189,14 @@ impl VectorApp {
                 crate::overlay::switch_game(&key, None, &name, on);
                 crate::pane::notify(&self.panes.settings, cx);
             }
+            Act::AddProgram => self.nexus_add_program(cx),
+            Act::RemoveProgram(path) => {
+                crate::programs::remove(&path);
+                if let Some(n) = self.nexus.as_mut() {
+                    n.programs = crate::programs::list();
+                }
+                crate::pane::notify(&self.panes.settings, cx);
+            }
             Act::AddServer => {
                 let input = cx.new(|cx| TextInput::new("blossom.primal.net", cx).with_look(kit::field_look()).keep_on_submit());
                 cx.subscribe_in(&input, window, |app, _, _: &SendText, window, cx| app.answer_popup(true, window, cx)).detach();
@@ -24184,7 +24297,10 @@ impl VectorApp {
                     self.popup = Some((popup, PopupAct::ClearStorage));
                 }
             }
-            Act::PreviewSound => backend::sound::play(backend::sound::Sound::parse(&s.notif_sound)),
+            Act::PreviewSound => {
+                let sound = backend::sound::Sound::parse(&s.notif_sound);
+                self.preview_sound(sound, cx);
+            }
             Act::PickSound => self.pick_sound(cx),
             Act::ChangeCredential => self.security.update(cx, |f, cx| f.change(cx)),
             Act::SwitchUnlock => self.security.update(cx, |f, cx| f.switch_unlock(cx)),
@@ -24579,6 +24695,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&name.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         let contacts: Option<HashSet<String>> = if self.live {
             None
         } else {
@@ -25688,6 +25805,7 @@ impl VectorApp {
         })
         .detach();
         window.focus(&input.focus_handle(cx), cx);
+        window.request_virtual_keyboard();
         self.status = Some(input);
         self.status_pick = None;
         cx.notify();
@@ -27095,4 +27213,34 @@ pub(crate) fn atlas_pages(pages: &[gpui::AtlasPage]) -> String {
         format!("{w}x{h}{} {}% {}", if p.kind == gpui::AtlasTextureKind::Polychrome { "" } else { "m" }, p.used * 100 / (w * h).max(1) as usize, p.tiles) // i18n-exempt: log line
     }).collect();
     format!("atlas {}", list.join(", ")) // i18n-exempt: log line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn a_link_waits_for_the_accounts_chats(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let chat = store.chats.iter().find(|c| c.id.starts_with("npub1")).unwrap().id.clone();
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        let link = vector_core::deep_link::DeepLinkAction { action_type: "chat".into(), target: chat.clone(), ..Default::default() };
+        app.update_in(&mut cx, |a, window, cx| {
+            a.booted = false;
+            a.take_link(link, window, cx);
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None);
+        app.update_in(&mut cx, |a, _, cx| {
+            a.booted = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(chat.as_str()));
+    }
 }

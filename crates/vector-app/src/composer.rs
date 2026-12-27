@@ -126,6 +126,7 @@ pub struct TextInput {
     max_chars: Option<usize>,
     /// The emoji drawn as art, for the content they were found in.
     subs: std::cell::RefCell<(SharedString, std::rc::Rc<[Sub]>)>,
+    code: std::cell::RefCell<(SharedString, std::rc::Rc<Fenced>)>,
     /// An autocomplete is open: its keys go to it as `Nav`.
     nav: bool,
     /// A tap outside leaves it focused: its frame decides instead.
@@ -137,6 +138,9 @@ pub struct TextInput {
     decorated: Option<Vec<String>>,
     /// The name a pasted `@npub1…` shows as.
     npub_label: Option<std::rc::Rc<dyn Fn(&str) -> String>>,
+    /// What a pasted channel link shows as, seen from the Community named by `here`.
+    link_label: Option<std::rc::Rc<LinkLabeller>>,
+    here: Option<String>,
     /// Pack emoji by shortcode, drawn as their art.
     customs: std::rc::Rc<std::collections::HashMap<String, String>>,
     /// The decorated spans drawn on a chip, in display offsets: (range, fill, radius, side pad).
@@ -169,6 +173,8 @@ struct Spelling {
     waiting: bool,
     /// The word being typed at this caret was left unmarked, until the caret leaves it.
     held: Option<usize>,
+    /// A translation put in the box: its words aren't in the dictionary's language.
+    foreign: Option<SharedString>,
     /// The misspelled word the edit menu opened on, and its guesses.
     menu: Option<(Range<usize>, Vec<String>)>,
     /// Corrects a misspelled word as a space or punctuation ends it (the Autocorrect setting).
@@ -177,6 +183,44 @@ struct Spelling {
     corrected: Option<(SharedString, String)>,
     /// Words whose correction was undone, left alone from then on, as macOS does.
     kept: std::collections::HashSet<String>,
+}
+
+/// How far back autocorrect reads to judge a draft's language.
+const CONTEXT_BYTES: usize = 160;
+
+/// Whether to let the checker put `fix` where `typed` was. It corrects any language's words to
+/// its own, so anything short of clear evidence leaves the text as typed. `unknown` is the
+/// misspelled words in `before`, the draft up to the word.
+fn trust_correction(typed: &str, fix: &str, before: &str, unknown: &[Range<usize>]) -> bool {
+    // Accents and the like are typed on purpose: a fix that drops one is another language's word.
+    let mut left: Vec<char> = fix.to_lowercase().chars().collect();
+    for c in typed.to_lowercase().chars().filter(|c| c.is_alphabetic() && !c.is_ascii()) {
+        match left.iter().position(|&f| f == c) {
+            Some(i) => drop(left.swap_remove(i)),
+            None => return false,
+        }
+    }
+    let (mut words, mut known) = (0, 0);
+    for w in before.split_whitespace() {
+        // Mentions, links, tags and emoji names say nothing about the language.
+        if w.starts_with(['@', '#', ':']) || w.contains("://") || !w.chars().any(char::is_alphabetic) {
+            continue;
+        }
+        let at = w.as_ptr() as usize - before.as_ptr() as usize;
+        words += 1;
+        known += usize::from(!unknown.iter().any(|r| r.start < at + w.len() && at < r.end));
+    }
+    if words > 0 {
+        return known * 2 > words;
+    }
+    // Nothing to go by: only the slips no other language explains, swapped letters (teh) and a
+    // missing capital or apostrophe (im).
+    let letters = |s: &str| {
+        let mut v: Vec<char> = s.to_lowercase().chars().filter(|&c| c != '\'' && c != '’').collect();
+        v.sort_unstable();
+        v
+    };
+    letters(typed) == letters(fix)
 }
 
 /// Whether `c` belongs to a word autocorrect looks at.
@@ -253,13 +297,24 @@ pub enum Nav {
     Close,
 }
 
+/// A link drawn as the place it names, after `icon` when it has one.
+pub struct LinkLabel {
+    pub text: String,
+    pub icon: Option<&'static str>,
+}
+
+/// Names a link for the field, given the Community it is being written in.
+pub type LinkLabeller = dyn Fn(&str, Option<&str>) -> Option<LinkLabel>;
+
 /// Content drawn as something else: an emoji as art (`src`) over a placeholder, or a pasted
-/// `@npub1…` as the person's name, which the caret steps over whole.
+/// `@npub1…` or link as what it names, which the caret steps over whole.
 struct Sub {
     content: Range<usize>,
     display: Range<usize>,
     src: Option<gpui::ImageSource>,
     label: Option<SharedString>,
+    /// Drawn in a slot at the label's start.
+    icon: Option<&'static str>,
 }
 
 /// How many leading bytes `a` and `b` share, at a char boundary.
@@ -268,14 +323,49 @@ fn common_prefix(a: &str, b: &str) -> usize {
     (0..=n).rev().find(|&i| a.is_char_boundary(i) && b.is_char_boundary(i)).unwrap_or(0)
 }
 
+/// Where `text` reads literally.
+fn code_spans(text: &str) -> Vec<Range<usize>> {
+    crate::decorate::tokenize(text, &[])
+        .into_iter()
+        .filter(|(_, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark | crate::decorate::Deco::Block))
+        .map(|(r, _)| r)
+        .collect()
+}
+
+/// Bare links outside code, one a markdown link points at excluded.
+fn bare_links(text: &str) -> Vec<Range<usize>> {
+    let found = crate::markdown::find_urls(text);
+    if found.is_empty() {
+        return Vec::new();
+    }
+    let code = code_spans(text);
+    found
+        .into_iter()
+        .filter(|&(a, _)| !text[..a].ends_with("](") && !code.iter().any(|r| r.start <= a && a < r.end))
+        .map(|(a, b)| a..b)
+        .collect()
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        !text[..at].ends_with(char::is_alphanumeric) && !text[at + word.len()..].starts_with(char::is_alphanumeric)
+    })
+}
+
+/// Drops the words inside a link or an address, which no dictionary has.
+fn outside_links(text: &str, words: &mut Vec<Range<usize>>) {
+    words.retain(|w| {
+        let start = text[..w.start].char_indices().rev().find(|(_, c)| c.is_whitespace()).map_or(0, |(i, c)| i + c.len_utf8());
+        let end = text[w.end..].find(char::is_whitespace).map_or(text.len(), |i| w.end + i);
+        let token = &text[start..end];
+        !(token.contains("://") || token.contains("www."))
+    });
+}
+
 /// Each `@npub1…` mention outside code, as `cmpTokenize` finds them.
 fn npub_mentions(text: &str) -> Vec<Range<usize>> {
     const BECH: &[u8] = b"023456789acdefghjklmnpqrstuvwxyz";
-    let code: Vec<Range<usize>> = crate::decorate::tokenize(text, &[])
-        .into_iter()
-        .filter(|(_, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark))
-        .map(|(r, _)| r)
-        .collect();
+    let code = code_spans(text);
     let b = text.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -298,6 +388,38 @@ const EMOJI_SLOT: &str = "\u{2003}\u{2005}";
 /// Rubik has no em or quarter-em space, so a fallback font would pick the slot's width and lift the
 /// line; `assets/fonts/VectorSlot.ttf` has only those two, at exactly 1em and 0.25em, on Rubik's metrics.
 const SLOT_FAMILY: &str = "Vector Slot"; // i18n-exempt: font name
+
+/// A span of content to draw as something else: its art, its label and the label's icon.
+type Found = (Range<usize>, Option<gpui::ImageSource>, Option<String>, Option<&'static str>);
+
+#[derive(Default)]
+struct Fenced {
+    fences: Vec<crate::decorate::Fence>,
+    colors: Vec<(Range<usize>, Hsla)>,
+}
+
+impl Fenced {
+    fn of(text: &str) -> Self {
+        let fences = crate::decorate::fences(text);
+        let mut colors = Vec::new();
+        for f in fences.iter().filter(|f| !f.body.is_empty()) {
+            let mut at = f.body.start;
+            let body = &text[f.body.clone()];
+            for (line, pieces) in body.split('\n').zip(crate::highlight::colored(body, &text[f.lang.clone()])) {
+                // An ANSI line's pieces leave its escapes out, so they index nothing here.
+                if pieces.iter().map(|p| p.0.len()).sum::<usize>() == line.len() {
+                    let mut from = at;
+                    for (piece, color) in pieces {
+                        colors.push((from..from + piece.len(), color));
+                        from += piece.len();
+                    }
+                }
+                at += line.len() + 1;
+            }
+        }
+        Self { fences, colors }
+    }
+}
 
 /// Splits `runs` at every edge of `spans` and styles each piece with every span over it. Spans
 /// may nest or overlap (`**<color=red>x</color>**`), so cutting at each edge keeps every piece
@@ -340,7 +462,7 @@ fn deco_runs(runs: Vec<TextRun>, spans: &[(Range<usize>, crate::decorate::Deco)]
                             })
                         }
                         Deco::Spoiler => {}
-                        Deco::Code => styled.font.family = crate::markdown::MONO.into(),
+                        Deco::Code | Deco::Block => styled.font.family = crate::markdown::MONO.into(),
                         Deco::Mention => {
                             styled.color = crate::theme::c(crate::theme::PRIMARY);
                             styled.font.weight = gpui::FontWeight::MEDIUM;
@@ -448,6 +570,9 @@ impl Default for Look {
         }
     }
 }
+
+/// How far a code block's panel reaches past the text on each side.
+const CODE_BLEED: Pixels = px(6.);
 
 const BULLET: &str = "\u{2022}";
 
@@ -1951,6 +2076,8 @@ struct PrepaintState {
     emoji: Vec<gpui::AnyElement>,
     cursor: Option<PaintQuad>,
     selections: Vec<PaintQuad>,
+    /// The panel behind each fenced code block.
+    blocks: Vec<PaintQuad>,
     /// Each misspelled word's run on a row: its left and right, and the row's top.
     spelling: Vec<(Pixels, Pixels, Pixels)>,
 }
@@ -2029,7 +2156,15 @@ impl TextInput {
             Some(names) => self.decorate(runs, names),
             None => runs,
         };
-        let slots: Vec<Range<usize>> = self.subs().iter().filter(|s| s.label.is_none()).map(|s| s.display.clone()).collect();
+        let slots: Vec<Range<usize>> = self
+            .subs()
+            .iter()
+            .filter_map(|s| match (&s.label, s.icon) {
+                (None, _) => Some(s.display.clone()),
+                (Some(_), Some(_)) => Some(s.display.start..s.display.start + EMOJI_SLOT.len()),
+                _ => None,
+            })
+            .collect();
         let runs = slot_runs(runs, &slots);
         (text, runs, style.font_size.to_pixels(window.rem_size()))
     }
@@ -2047,7 +2182,7 @@ impl TextInput {
             Some(owned) => {
                 let skip: Vec<std::ops::Range<usize>> = tokens
                     .iter()
-                    .filter(|(_, d)| matches!(d, Deco::Code | Deco::CodeMark | Deco::Mention | Deco::Spoiler))
+                    .filter(|(_, d)| matches!(d, Deco::Code | Deco::CodeMark | Deco::Block | Deco::Mention | Deco::Spoiler))
                     .map(|(r, _)| r.clone())
                     .chain(subs.iter().map(|s| s.content.clone()))
                     .collect();
@@ -2056,7 +2191,12 @@ impl TextInput {
             None => Default::default(),
         };
         let disp = |r: &std::ops::Range<usize>| self.to_display(r.start)..self.to_display(r.end);
-        let paint: Vec<(std::ops::Range<usize>, Hsla)> = paint.iter().map(|(r, c)| (disp(r), *c)).collect();
+        let mut paint: Vec<(std::ops::Range<usize>, Hsla)> = paint.iter().map(|(r, c)| (disp(r), *c)).collect();
+        let code = self.code();
+        if !code.colors.is_empty() {
+            paint.extend(code.colors.iter().map(|(r, c)| (disp(r), *c)));
+            paint.sort_by_key(|(r, _)| r.start);
+        }
         let mut spans: Vec<(std::ops::Range<usize>, Deco)> = tokens
             .iter()
             .map(|(r, d)| (disp(r), *d))
@@ -2185,7 +2325,8 @@ impl Element for TextElement {
                 let view = input.scroll.bounds();
                 line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
             }
-            window.reveal_within(line, usize::from(input.multiline.is_some()));
+            // The box around the line comes along, not only its text.
+            window.reveal_within(line.dilate(px(8.)), usize::from(input.multiline.is_some()));
         }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);
@@ -2252,17 +2393,35 @@ impl Element for TextElement {
                 .collect(),
             None => Vec::new(),
         };
+        let blocks = input
+            .code()
+            .fences
+            .iter()
+            .map(|f| {
+                let top = layout.position(input.to_display(f.span.start)).y;
+                let bottom = layout.position(input.to_display(f.span.end)).y + line_height;
+                let panel = Bounds::new(field.origin + point(-CODE_BLEED, top), size(field.size.width + CODE_BLEED * 2., bottom - top));
+                gpui::quad(panel, px(6.), c(0x0d1117), px(1.), white_a(0.1), gpui::BorderStyle::default())
+            })
+            .collect();
         let side = font_size * 1.25;
         let emoji = input
             .subs()
             .iter()
-            .filter_map(|sub| Some((sub, sub.src.clone()?)))
-            .map(|(sub, src)| {
+            .filter(|sub| sub.src.is_some() || sub.icon.is_some())
+            .map(|sub| {
                 let p = match layout.has_bidi() {
                     true => layout.spans(sub.display.clone(), px(0.)).first().map_or_else(|| layout.position(sub.display.start), |s| point(s.0, s.2)),
                     false => layout.position(sub.display.start),
                 };
-                let mut art = crate::pic::img(src).size(side).into_any_element();
+                let (mut art, side) = match (sub.src.clone(), sub.icon) {
+                    (Some(src), _) => (crate::pic::img(src).size(side).into_any_element(), side),
+                    (None, icon) => {
+                        let glyph = font_size;
+                        let tint = crate::theme::c(crate::theme::PRIMARY);
+                        (gpui::svg().path(icon.unwrap_or_default()).size(glyph).text_color(tint).into_any_element(), glyph)
+                    }
+                };
                 let at = o + point(p.x, p.y + (line_height - side) / 2.);
                 art.prepaint_as_root(
                     at,
@@ -2281,6 +2440,7 @@ impl Element for TextElement {
             emoji,
             cursor,
             selections,
+            blocks,
             spelling,
         }
     }
@@ -2303,8 +2463,12 @@ impl Element for TextElement {
         );
         let field = bounds;
         let bounds = prepaint.text;
-        let mask = gpui::ContentMask::new(Bounds::new(field.origin - point(px(0.), px(40.)), size(field.size.width, field.size.height + px(80.))));
+        let bleed = if prepaint.blocks.is_empty() { px(0.) } else { CODE_BLEED };
+        let mask = gpui::ContentMask::new(Bounds::new(field.origin - point(bleed, px(40.)), size(field.size.width + bleed * 2., field.size.height + px(80.))));
         let (layout, caret) = window.with_content_mask(Some(mask), |window| {
+            for quad in prepaint.blocks.drain(..) {
+                window.paint_quad(quad);
+            }
             for quad in prepaint.selections.drain(..) {
                 window.paint_quad(quad);
             }
@@ -2547,7 +2711,11 @@ impl Render for TextInput {
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .on_action(cx.listener(Self::send))
             .on_action(cx.listener(Self::cancel))
-            .w_full()
+            // The clip widens by a code panel's bleed; the text stays where it was.
+            .map(|d| match self.code().fences.is_empty() {
+                true => d.w_full(),
+                false => d.mx(-CODE_BLEED).px(CODE_BLEED),
+            })
             .when_some(self.multiline, |d, max| {
                 d.max_h(max).overflow_y_scroll().track_scroll(&self.scroll)
             })
@@ -2671,6 +2839,7 @@ impl TextInput {
             twemoji: false,
             max_chars: None,
             subs: Default::default(),
+            code: Default::default(),
             nav: false,
             held: false,
             edges: false,
@@ -2678,6 +2847,8 @@ impl TextInput {
             chip: false,
             decorated: None,
             npub_label: None,
+            link_label: None,
+            here: None,
             customs: Default::default(),
             chips: Default::default(),
             undo: Vec::new(),
@@ -2760,11 +2931,18 @@ impl TextInput {
         // Never inside code, a mention or an emoji.
         let code = crate::decorate::tokenize(&self.content, &[])
             .into_iter()
-            .any(|(r, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark) && r.start < word.end && word.start < r.end);
+            .any(|(r, d)| matches!(d, crate::decorate::Deco::Code | crate::decorate::Deco::CodeMark | crate::decorate::Deco::Block) && r.start < word.end && word.start < r.end);
         if code || self.subs().iter().any(|s| s.content.start < word.end && word.start < s.content.end) {
             return;
         }
-        let Some(fix) = crate::spell::backend().correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        let checker = crate::spell::backend();
+        let Some(fix) = checker.correction(&self.content, word.clone()).filter(|f| *f != original) else { return };
+        // The words before it say whether this is the checker's language at all.
+        let from = self.content.floor_char_boundary(word.start.saturating_sub(CONTEXT_BYTES));
+        let before = &self.content[from..word.start];
+        if !trust_correction(&original, &fix, before, &checker.misspelled(before)) {
+            return;
+        }
         self.undo.push((self.content.clone(), self.selected_range.clone()));
         self.redo.clear();
         self.typed = None;
@@ -2781,6 +2959,7 @@ impl TextInput {
         let caret = self.cursor_offset();
         let typing = self.typed.is_some() && self.selected_range.is_empty();
         let subs = self.subs();
+        let code = self.code();
         let masked = self.look.masked;
         let Some(sp) = self.spell.as_mut() else { return };
         sp.due = None;
@@ -2793,6 +2972,14 @@ impl TextInput {
         }
         let mut words = crate::spell::backend().misspelled(&self.content);
         words.retain(|r| !subs.iter().any(|s| s.content.start < r.end && r.start < s.content.end));
+        words.retain(|r| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
+        outside_links(&self.content, &mut words);
+        if self.content.is_empty() {
+            sp.foreign = None;
+        }
+        if let Some(foreign) = &sp.foreign {
+            words.retain(|r| !has_word(foreign, &self.content[r.clone()]));
+        }
         if typing && let Some(i) = words.iter().position(|r| r.end == caret) {
             words.remove(i);
             sp.held = Some(caret);
@@ -2826,53 +3013,85 @@ impl TextInput {
         self
     }
 
+    /// The text's fenced code, coloured as the sent block will be; kept until the text changes.
+    fn code(&self) -> std::rc::Rc<Fenced> {
+        if self.decorated.is_none() || self.look.masked {
+            return Default::default();
+        }
+        let mut cache = self.code.borrow_mut();
+        if cache.0 != self.content {
+            *cache = (self.content.clone(), std::rc::Rc::new(Fenced::of(&self.content)));
+        }
+        cache.1.clone()
+    }
+
     fn subs(&self) -> std::rc::Rc<[Sub]> {
-        if (!self.twemoji && self.npub_label.is_none()) || self.look.masked {
+        if (!self.twemoji && self.npub_label.is_none() && self.link_label.is_none()) || self.look.masked {
             return std::rc::Rc::from([]);
         }
         let mut cache = self.subs.borrow_mut();
-        // Names can change under the same text, so a draft holding an npub resolves each time.
-        let named = self.npub_label.is_some() && self.content.contains("@npub1");
-        if cache.0 != self.content || named {
-            let npubs = match self.npub_label.as_ref() {
-                Some(label) if self.content.contains("@npub1") => npub_mentions(&self.content)
-                    .into_iter()
-                    .map(|r| {
-                        let name = label(&self.content[r.start + 1..r.end]);
-                        (r, format!("@{name}"))
-                    })
-                    .collect(),
-                _ => Vec::new(),
-            };
-            let mut found: Vec<(Range<usize>, Option<gpui::ImageSource>, Option<String>)> =
-                npubs.into_iter().map(|(r, l)| (r, None, Some(l))).collect();
+        // Names can change under the same text, so a draft holding an npub or our link resolves each time.
+        let npubs_named = self.npub_label.is_some() && self.content.contains("@npub1");
+        let links_named = (self.npub_label.is_some() || self.link_label.is_some()) && self.content.contains("vectorapp.io/");
+        if cache.0 != self.content || npubs_named || links_named {
+            let mut found: Vec<Found> = Vec::new();
+            if let Some(label) = self.npub_label.as_ref().filter(|_| npubs_named) {
+                found.extend(npub_mentions(&self.content).into_iter().map(|r| {
+                    let name = label(&self.content[r.start + 1..r.end]);
+                    (r, None, Some(format!("@{name}")), None)
+                }));
+            }
+            if links_named {
+                for r in bare_links(&self.content) {
+                    let url = &self.content[r.clone()];
+                    if let Some(npub) = crate::markdown::profile_link(url) {
+                        if let Some(label) = self.npub_label.as_ref() {
+                            let name = label(&npub.to_ascii_lowercase());
+                            found.push((r, None, Some(format!("@{name}")), None));
+                        }
+                    } else if let Some(l) = self.link_label.as_ref().and_then(|label| label(url, self.here.as_deref())) {
+                        let slot = if l.icon.is_some() { EMOJI_SLOT } else { "" };
+                        found.push((r, None, Some(format!("{slot}{}", l.text)), l.icon));
+                    }
+                }
+            }
+            // Nothing inside a name already drawn is drawn again.
+            let named: Vec<Range<usize>> = found.iter().map(|f| f.0.clone()).collect();
+            let free = |r: &Range<usize>| !named.iter().any(|n| n.start < r.end && r.start < n.end);
             let mut settled = true;
             if self.twemoji {
                 for (i, g) in self.content.grapheme_indices(true) {
                     if let Some(src) = crate::emoji::twemoji(g) {
-                        found.push((i..i + g.len(), Some(src.into()), None));
+                        if free(&(i..i + g.len())) {
+                            found.push((i..i + g.len(), Some(src.into()), None, None));
+                        }
                     }
                 }
                 if !self.customs.is_empty() && self.content.contains(':') {
                     let media = crate::media::shared();
                     for (a, b) in crate::markdown::shortcodes(&self.content) {
                         let Some(url) = self.customs.get(&self.content[a + 1..b - 1]) else { continue };
+                        if !free(&(a..b)) {
+                            continue;
+                        }
                         match media.borrow_mut().custom_small(url) {
-                            crate::media::Custom::Ready(image) => found.push((a..b, Some(gpui::ImageSource::Render(image)), None)),
+                            crate::media::Custom::Ready(image) => found.push((a..b, Some(gpui::ImageSource::Render(image)), None, None)),
                             // Held as a blank slot until it lands, then drawn.
                             crate::media::Custom::Pending => {
                                 settled = false;
-                                found.push((a..b, None, None));
+                                found.push((a..b, None, None, None));
                             }
                             crate::media::Custom::Missing(_) => {}
                         }
                     }
                 }
-                found.sort_by_key(|f| f.0.start);
             }
+            found.sort_by_key(|f| f.0.start);
+            let code = self.code();
+            found.retain(|(r, ..)| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
             let mut subs = Vec::new();
             let mut shift = 0isize;
-            for (content, src, label) in found {
+            for (content, src, label, icon) in found {
                 let shown = label.as_deref().unwrap_or(EMOJI_SLOT).len();
                 let start = (content.start as isize + shift) as usize;
                 shift += shown as isize - content.len() as isize;
@@ -2881,6 +3100,7 @@ impl TextInput {
                     display: start..start + shown,
                     src,
                     label: label.map(Into::into),
+                    icon,
                 });
             }
             *cache = (if settled { self.content.clone() } else { SharedString::default() }, subs.into());
@@ -2903,7 +3123,22 @@ impl TextInput {
         self.subs.borrow_mut().0 = SharedString::default();
     }
 
-    /// `offset` moved out of anything drawn in place of its text (a name over an npub, a custom
+    /// Shows a pasted channel link as what `label` names it; a profile link reads as its npub does.
+    pub fn set_link_labels(&mut self, label: std::rc::Rc<LinkLabeller>) {
+        self.link_label = Some(label);
+        self.subs.borrow_mut().0 = SharedString::default();
+    }
+
+    /// The Community the field writes into, which link names are read from.
+    pub fn set_here(&mut self, community: Option<String>, cx: &mut Context<Self>) {
+        if self.here != community {
+            self.here = community;
+            self.subs.borrow_mut().0 = SharedString::default();
+            cx.notify();
+        }
+    }
+
+    /// `offset` moved out of anything drawn in place of its text (a name over an npub or a link, a custom
     /// emoji over its shortcode), toward `forward`'s side: the caret steps over it whole.
     fn out_of_sub(&self, offset: usize, forward: bool) -> usize {
         self.subs()
@@ -3103,6 +3338,14 @@ impl TextInput {
         cx.notify();
     }
 
+    /// [`Self::set_text`] for a translation, whose own words go unmarked.
+    pub fn set_translation(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        if let Some(sp) = self.spell.as_mut() {
+            sp.foreign = Some(self.content.clone());
+        }
+    }
+
     fn cancel(&mut self, _: &Cancel, _: &mut Window, cx: &mut Context<Self>) {
         if self.nav || self.chip {
             return cx.emit(Nav::Close);
@@ -3229,12 +3472,12 @@ impl TextInput {
         self.multiline.is_some() && !self.enter_submits && self.decorated.is_none()
     }
 
-    /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
+    /// A tapped Send, which Send on Enter doesn't govern. Keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
             window.notify_text_input_changed(&self.focus_handle);
         }
-        self.send(&Send, window, cx);
+        self.send_now(&SendNow, window, cx);
     }
 
     fn send(&mut self, _: &Send, window: &mut Window, cx: &mut Context<Self>) {
@@ -3369,7 +3612,27 @@ pub fn bind_keys(cx: &mut App) {
 
 #[cfg(test)]
 mod npub_tests {
-    use super::npub_mentions;
+    use super::{bare_links, npub_mentions, outside_links};
+
+    #[test]
+    fn links_are_found_outside_code_and_markdown_targets() {
+        let link = "https://vectorapp.io/go#c/ab/cd";
+        let text = format!("( {link} / `{link}` [x]({link}) ```\n{link}\n``` {link}.");
+        let found: Vec<&str> = bare_links(&text).into_iter().map(|r| &text[r]).collect();
+        assert_eq!(found, [link, link]);
+    }
+
+    #[test]
+    fn spelling_leaves_links_alone() {
+        let text = "teh (https://vectorapp.io/go#c/abcd) www.exmaple.com wrod";
+        let word = |w: &str| {
+            let at = text.find(w).unwrap();
+            at..at + w.len()
+        };
+        let mut words = vec![word("teh"), word("vectorapp"), word("abcd"), word("exmaple"), word("wrod")];
+        outside_links(text, &mut words);
+        assert_eq!(words, [word("teh"), word("wrod")]);
+    }
 
     #[test]
     fn pasted_npub_mentions_outside_code() {
@@ -3481,6 +3744,27 @@ mod spell_tests {
         assert_eq!(at("\u{3000}teh").as_deref(), Some("teh"));
         assert_eq!(at("a\u{a0}teh").as_deref(), Some("teh"));
         assert_eq!(at("x\u{2028}(teh").as_deref(), Some("teh"));
+    }
+
+    #[test]
+    fn autocorrect_leaves_another_language_alone() {
+        use super::trust_correction as trust;
+        // Accented words are never turned into plain ones.
+        for (typed, fix) in [("tôi", "toilet"), ("yêu", "you"), ("mãi", "mail")] {
+            assert!(!trust(typed, fix, "", &[]), "{typed}");
+            assert!(!trust(typed, fix, "I said ", &[]), "{typed}");
+        }
+        // With nothing before, only the unmistakable slips.
+        assert!(trust("teh", "the", "", &[]));
+        assert!(trust("im", "I'm", "", &[]));
+        assert!(!trust("toi", "to", "", &[]));
+        assert!(!trust("saya", "say", "", &[]));
+        // Words the checker knows vouch for any fix; words it doesn't, for none.
+        assert!(trust("wrold", "world", "hello big ", &[]));
+        assert!(trust("helo", "hello", "@ann https://x.y I said ", &[0..4, 5..16]));
+        assert!(!trust("yeu", "you", "toi ", &[0..3]));
+        assert!(!trust("makan", "making", "saya mau ", &[0..4, 5..8]));
+        assert!(!trust("teh", "the", "xin chao ", &[0..3, 4..8]));
     }
 
     #[test]
@@ -3796,6 +4080,20 @@ mod enter_tests {
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
         assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn the_send_button_sends_with_send_on_enter_off(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        crate::backend::device::set("send_on_enter", "false");
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("a enter b");
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "a\nb");
+        cx.update(|window, cx| input.update(cx, |i, cx| i.submit(window, cx)));
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "");
+        crate::backend::device::set("send_on_enter", "true");
     }
 
     #[gpui::test]

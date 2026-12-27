@@ -2,8 +2,10 @@
 //! per-head RMSNorm on Q and K), SwiGLU feed-forward, and the embedding tied as the output.
 
 use std::ffi::{CStr, CString, c_void};
+use std::hash::{Hash as _, Hasher as _};
 use std::path::Path;
 use std::ptr::{null, null_mut};
+use std::sync::Arc;
 
 use vector_ai::gguf::Gguf;
 use vector_ai::q4;
@@ -11,6 +13,7 @@ use whisper_rs_sys as g;
 
 use super::bpe::{Bpe, Pre};
 use super::ops::{Graph, Weight};
+use super::{memory, tiles};
 
 /// Models alive now: ggml's Metal teardown at exit aborts while any of their buffers live.
 static LIVE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -60,6 +63,23 @@ struct Cache {
     held: Vec<u32>,
 }
 
+/// What the cache holds after an instruction, which is the same for every message in its
+/// direction. Kept when the model is unloaded, as it is small and slow to work out again.
+struct Prefix {
+    model: u64,
+    tokens: Vec<u32>,
+    /// Each layer's K then V.
+    kv: Vec<u8>,
+}
+
+/// The latest used last. About 1.5 MB each for the 1.8B.
+static PREFIXES: std::sync::Mutex<Vec<Prefix>> = std::sync::Mutex::new(Vec::new());
+const PREFIXES_KEPT: usize = 8;
+
+fn prefixes() -> std::sync::MutexGuard<'static, Vec<Prefix>> {
+    PREFIXES.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The context of each sequence decoded beside the first; a longer prompt waits for that one.
 pub const BATCH_CTX: usize = 512;
 
@@ -94,8 +114,12 @@ pub struct Model {
     pub weight_bytes: usize,
     /// The weights it reads in place from the file rather than a copy.
     pub mapped: bool,
+    /// Which weights these are, for what outlives the model.
+    id: u64,
     /// Kept while `bufs` point into it; dropped after them.
-    _map: Option<memmap2::Mmap>,
+    _map: Option<Arc<memmap2::Mmap>>,
+    /// ggml's own layouts, where tensors read them from the file beside the model.
+    _packed: Option<memmap2::Mmap>,
 }
 
 /// What a load has allocated so far, freed if it fails partway: a GPU out of memory must
@@ -167,16 +191,26 @@ fn tensor_headers(gg: &Gguf) -> Result<*mut g::ggml_context, String> {
 
 impl Model {
     pub fn load(path: &Path, device: Device) -> Result<Model, String> {
-        let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-        // SAFETY: the model file is only ever replaced whole, never written in place; the map
-        // lives as long as the weights that may point into it.
-        let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
-        let gg = Gguf::read(&map)?;
+        Model::load_keeping(path, device, true)
+    }
+
+    /// [`Model::load`]; `keep` lets the weights be kept on disk as `device` reads them.
+    pub fn load_keeping(path: &Path, device: Device, keep: bool) -> Result<Model, String> {
+        let asked = device;
+        let device = if device == Device::Gpu && gpu().is_none() { Device::Cpu { threads: super::cpu_threads(false) } } else { device };
+        // A graphics card away for now finds the file as it reads it when it is back.
+        let keep = keep && device == asked;
+        let order = if device == Device::Gpu { None } else { tiles::own() };
+        if matches!(device, Device::Cpu { .. }) && !memory::holds(path) {
+            return Err("short of memory".into());
+        }
+        let map = Arc::new(tiles::open(path, order, keep)?);
+        let (gg, _) = tiles::read(&map)?;
         let meta_ctx = tensor_headers(&gg)?;
         // Counted from before the first GPU allocation, so a quit waits on a load under way.
         LIVE.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
         // SAFETY: `meta_ctx` lists `gg`'s tensors and outlives the call.
-        let r = unsafe { Self::from_gguf(&gg, meta_ctx, &map, device) };
+        let r = unsafe { Self::from_gguf(&gg, meta_ctx, &map, order, device, path, keep) };
         if r.is_err() {
             LIVE.fetch_sub(1, std::sync::atomic::Ordering::AcqRel);
         }
@@ -184,10 +218,13 @@ impl Model {
         let mut model = r?;
         drop(gg);
         model._map = model.mapped.then_some(map);
+        let mut id = std::hash::DefaultHasher::new();
+        (path, std::fs::metadata(path).and_then(|m| m.modified()).ok()).hash(&mut id);
+        model.id = id.finish();
         Ok(model)
     }
 
-    unsafe fn from_gguf(gg: &Gguf, meta: *mut g::ggml_context, map: &memmap2::Mmap, device: Device) -> Result<Model, String> {
+    unsafe fn from_gguf(gg: &Gguf, meta: *mut g::ggml_context, map: &Arc<memmap2::Mmap>, order: Option<q4::Order>, device: Device, path: &Path, keep: bool) -> Result<Model, String> {
         unsafe {
             let u32k = |k: &str| gg.u32(k).ok_or_else(|| format!("missing {k}"));
             let f32k = |k: &str| gg.f32(k).ok_or_else(|| format!("missing {k}"));
@@ -297,23 +334,20 @@ impl Model {
             let probes: Vec<g::ggml_backend_buffer_t> = extra.iter().map(|&b| g::ggml_backend_buft_alloc_buffer(b, 0)).collect();
             let mut placed: Vec<(*mut g::ggml_tensor, *mut g::ggml_tensor)> = Vec::with_capacity(n_tensors);
             // Four-bit matrices our own kernel reads, kept out of ggml's buffers.
-            let ours_here = matches!(device, Device::Cpu { .. }) && q4::supported();
-            let mut ours: std::collections::HashMap<String, q4::Matrix> = Default::default();
+            let store: q4::Store = map.clone();
+            let wants = if order.is_some() { tiles::matrices(gg, map.len()) } else { Vec::new() };
             let mut ours_bytes = 0;
+            let mut ours = std::collections::HashMap::new();
+            for w in wants {
+                ours_bytes += w.at.len();
+                ours.insert(w.name, q4::Matrix::held(store.clone(), w.at, w.cols, w.rows).ok_or("the model's weights are the wrong size")?);
+            }
             let mut t = g::ggml_get_first_tensor(meta);
             while !t.is_null() {
                 let name = CStr::from_ptr(g::ggml_get_name(t)).to_string_lossy().into_owned();
-                let multiplied = name == "token_embd.weight" || (name.starts_with("blk.") && name.ends_with(".weight") && (*t).ne[1] > 1);
-                if ours_here && multiplied && (*t).type_ == g::ggml_type_GGML_TYPE_Q4_0 {
-                    let n = g::ggml_nbytes(t);
-                    let at = offsets.get(name.as_bytes()).and_then(|&o| usize::try_from(o).ok()?.checked_add(gg.data_offset));
-                    let bytes = at.and_then(|at| map.get(at..at.checked_add(n)?)).ok_or("truncated model file")?;
-                    if let Some(m) = q4::Matrix::pack(bytes, (*t).ne[0] as usize, (*t).ne[1] as usize) {
-                        ours.insert(name, m);
-                        ours_bytes += n;
-                        t = g::ggml_get_next_tensor(meta, t);
-                        continue;
-                    }
+                if ours.contains_key(&*name) {
+                    t = g::ggml_get_next_tensor(meta, t);
+                    continue;
                 }
                 let matrix = name.starts_with("blk.") && name.ends_with(".weight") && (*t).ne[1] > 1;
                 let mut target = 0usize;
@@ -354,12 +388,12 @@ impl Model {
                 let off = usize::try_from(*t).ok().and_then(|o| o.checked_add(gg.data_offset)).filter(|o| o.checked_add(n).is_some_and(|end| end <= map.len()));
                 off.map(|off| (off, n)).ok_or("truncated model file".into())
             };
-            // A GPU that reads host memory (Apple's unified memory) uses the weights where they
-            // lie in the file's pages: nothing copied, and a reload after an idle unload is the
-            // page cache. The CPU repacks most matrices anyway, so it copies.
+            // Where the device reads host memory (the CPU, Apple's unified memory), what it does not
+            // repack is used where it lies in the file's pages: nothing is copied, and the system
+            // can drop those pages when memory is short.
             let mut props: g::ggml_backend_dev_props = std::mem::zeroed();
             g::ggml_backend_dev_get_props(dev, &mut props);
-            let mapped = if device == Device::Gpu && props.caps.buffer_from_host_ptr {
+            let mapped = if props.caps.buffer_from_host_ptr {
                 let largest = placed.iter().map(|&(src, _)| g::ggml_nbytes(src)).max().unwrap_or(0);
                 let b = g::ggml_backend_dev_buffer_from_host_ptr(dev, map.as_ptr() as *mut c_void, map.len(), largest);
                 (!b.is_null()).then_some(b)
@@ -370,6 +404,8 @@ impl Model {
                 held.bufs.push(m);
             }
             let mut weight_bytes = ours_bytes;
+            // What ggml lays out its own way for this processor.
+            let mut repacked: Vec<(*mut g::ggml_tensor, usize, usize, usize)> = Vec::new();
             for &(b, c) in &groups {
                 if g::ggml_get_first_tensor(c).is_null() {
                     g::ggml_free(c);
@@ -399,11 +435,16 @@ impl Model {
                 while !t.is_null() {
                     let src = placed.iter().find(|&&(_, d)| d == t).map(|&(s, _)| s).ok_or("lost a tensor")?;
                     let (off, n) = at(src)?;
-                    g::ggml_backend_tensor_set(t, map.as_ptr().add(off) as *const c_void, 0, n);
+                    if b == plain {
+                        g::ggml_backend_tensor_set(t, map.as_ptr().add(off) as *const c_void, 0, n);
+                    } else {
+                        repacked.push((t, off, n, g::ggml_backend_buft_get_alloc_size(b, t)));
+                    }
                     weight_bytes += n;
                     t = g::ggml_get_next_tensor(c, t);
                 }
             }
+            let packed = lay_out(path, map, &repacked, keep);
             if let Some(m) = mapped {
                 g::ggml_backend_buffer_set_usage(m, g::ggml_backend_buffer_usage_GGML_BACKEND_BUFFER_USAGE_WEIGHTS);
             }
@@ -464,7 +505,9 @@ impl Model {
                 device,
                 weight_bytes,
                 mapped: mapped.is_some(),
+                id: 0,
                 _map: None,
+                _packed: packed,
             })
         }
     }
@@ -533,7 +576,52 @@ impl Model {
         let held = &mut self.caches[slot].held;
         let same = if checked { held.iter().zip(tokens).take_while(|(a, b)| a == b).count() } else { 0 };
         held.truncate(same.min(tokens.len().saturating_sub(1)));
-        held.len()
+        self.recall(slot, tokens);
+        self.caches[slot].held.len()
+    }
+
+    /// The bytes a cache keeps for `n` tokens of each layer's K and V, on the processor.
+    fn kept(&self, slot: usize, n: usize) -> impl Iterator<Item = &mut [u8]> {
+        let bytes = n * (self.hp.head_dim * self.hp.n_head_kv) as usize * 2;
+        // SAFETY: the processor's caches are in memory, a row of this size to a token, and only
+        // the model's one user reads or writes them.
+        self.caches[slot].layers.iter().flat_map(|&(k, v)| [k, v]).map(move |t| unsafe { std::slice::from_raw_parts_mut((*t).data.cast::<u8>(), bytes) })
+    }
+
+    /// Fills a cache with the longest instruction known to open `tokens`, if that is further than
+    /// it already reaches.
+    fn recall(&mut self, slot: usize, tokens: &[u32]) {
+        if !matches!(self.device, Device::Cpu { .. }) {
+            return;
+        }
+        let mut known = prefixes();
+        let reach = self.caches[slot].held.len();
+        let opens = |p: &Prefix| p.model == self.id && p.tokens.len() > reach && p.tokens.len() < tokens.len() && tokens.starts_with(&p.tokens);
+        let Some(at) = known.iter().position(opens) else { return };
+        let prefix = known.remove(at);
+        let mut from = &prefix.kv[..];
+        for to in self.kept(slot, prefix.tokens.len()) {
+            let (own, rest) = from.split_at(to.len());
+            to.copy_from_slice(own);
+            from = rest;
+        }
+        self.caches[slot].held.clone_from(&prefix.tokens);
+        known.push(prefix);
+    }
+
+    /// Keeps what a cache holds of its prompt's instruction, which ends at the first line break.
+    fn remember(&self, slot: usize) {
+        let held = &self.caches[slot].held;
+        let Some(n) = held.iter().position(|&t| self.bpe.breaks_line(t)).map(|at| at + 1) else { return };
+        let mut known = prefixes();
+        if known.iter().any(|p| p.model == self.id && p.tokens == held[..n]) {
+            return;
+        }
+        if known.len() == PREFIXES_KEPT {
+            known.remove(0);
+        }
+        let kv = self.kept(slot, n).flat_map(|b| b.iter().copied()).collect();
+        known.push(Prefix { model: self.id, tokens: held[..n].to_vec(), kv });
     }
 
     /// Feeds `tokens` after what the cache holds and returns the next token's logits.
@@ -668,9 +756,48 @@ impl Model {
         }
         for &(slot, tokens) in seqs {
             self.caches[slot].held.extend_from_slice(tokens);
+            // A single token is an answer's.
+            if tokens.len() > 1 && matches!(self.device, Device::Cpu { .. }) {
+                self.remember(slot);
+            }
         }
         Ok(())
     }
+}
+
+/// Fills the weights ggml rearranges for this processor: each points into the file that keeps
+/// ggml's layout of them, or is rearranged in memory and then kept there. `repacked` is each
+/// tensor with where its bytes lie in the model and how long ggml's layout of it is.
+///
+/// # Safety
+/// Every tensor is allocated in a host buffer of at least its layout's length.
+unsafe fn lay_out(path: &Path, map: &[u8], repacked: &[(*mut g::ggml_tensor, usize, usize, usize)], keep: bool) -> Option<memmap2::Mmap> {
+    let lens: Vec<usize> = repacked.iter().map(|r| r.3).collect();
+    let set = |&(t, off, n, len): &(*mut g::ggml_tensor, usize, usize, usize)| unsafe {
+        // Zeroed first: ggml leaves gaps unwritten, and a kept layout is compared byte for byte.
+        std::ptr::write_bytes((*t).data as *mut u8, 0, len);
+        g::ggml_backend_tensor_set(t, map[off..off + n].as_ptr() as *const c_void, 0, n);
+    };
+    let smallest = repacked.iter().min_by_key(|r| r.3)?;
+    if let Some((file, places)) = tiles::packed(path, &lens) {
+        // Another build of ggml may lay weights out differently in the same length.
+        set(smallest);
+        let at = repacked.iter().position(|r| r.0 == smallest.0)?;
+        if unsafe { std::slice::from_raw_parts((*smallest.0).data as *const u8, smallest.3) } == &file[places[at].clone()] {
+            for (r, place) in repacked.iter().zip(places) {
+                // ggml only reads weights once they are set.
+                unsafe { (*r.0).data = file[place].as_ptr() as *mut c_void };
+            }
+            return Some(file);
+        }
+    }
+    repacked.iter().for_each(set);
+    if keep {
+        let weights: Vec<&[u8]> = repacked.iter().map(|r| unsafe { std::slice::from_raw_parts((*r.0).data as *const u8, r.3) }).collect();
+        // Without the file the weights stay in memory, as they would have.
+        let _ = tiles::keep_packed(path, &weights);
+    }
+    None
 }
 
 /// A cache of `len` tokens with its context and buffer: K and V per layer, rows of

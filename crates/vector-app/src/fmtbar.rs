@@ -30,7 +30,7 @@ const SLIDE: f32 = 24.;
 
 /// The swatches offered first.
 const PRESETS: [&str; 12] = [
-    "#f04848", "#f3a93a", "#fbd84a", "#6cf94a", "#3f8a85", "#4fb9f7", "#5b7fdd", "#d981e6", "#ef6fb0", "#f08a5d", "#ffffff", "#bdbdbd",
+    "#f75d59", "#fb9437", "#fee252", "#5ed476", "#5fe7d9", "#7ad0fe", "#678dee", "#c59efe", "#fd8ec1", "#feb295", "#ffffff", "#959595",
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]

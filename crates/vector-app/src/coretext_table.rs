@@ -672,6 +672,7 @@
     ("This post is locked.", |_| Some(t::forum_core_locked().to_string())),
     ("That comment isn't here.", |_| Some(t::forum_core_no_comment().to_string())),
     ("Nothing to change.", |_| Some(t::forum_core_nothing().to_string())),
+    ("A poll's title can't be changed.", |_| Some(t::poll_title_fixed().to_string())),
     ("Only moderators can lock a post.", |_| Some(t::forum_core_lock_moderators().to_string())),
     ("Only its author or a moderator can edit this post.", |_| Some(t::forum_core_edit_denied().to_string())),
 ]

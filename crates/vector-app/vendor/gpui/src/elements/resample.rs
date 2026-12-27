@@ -4,6 +4,8 @@
 
 use image::imageops::FilterType;
 use image::{DynamicImage, ImageBuffer, Pixel};
+use std::sync::atomic::{AtomicBool, AtomicPtr, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 fn kernel(filter: FilterType) -> Option<(fn(f32) -> f32, f32)> {
     match filter {
@@ -87,11 +89,11 @@ type TapsKey = (u32, u32, usize, u32);
 
 thread_local! {
     /// The last few filters and the float row: an animation's frames all resize alike.
-    static TAPS: std::cell::RefCell<Vec<(TapsKey, std::sync::Arc<Taps>)>> = const { std::cell::RefCell::new(Vec::new()) };
+    static TAPS: std::cell::RefCell<Vec<(TapsKey, Arc<Taps>)>> = const { std::cell::RefCell::new(Vec::new()) };
     static COLUMN: std::cell::Cell<Vec<f32>> = const { std::cell::Cell::new(Vec::new()) };
 }
 
-fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> std::sync::Arc<Taps> {
+fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> Arc<Taps> {
     let key = (len, new_len, kernel as usize, support.to_bits());
     TAPS.with_borrow_mut(|all| {
         if let Some(i) = all.iter().position(|(k, _)| *k == key) {
@@ -99,7 +101,7 @@ fn taps(len: u32, new_len: u32, kernel: fn(f32) -> f32, support: f32) -> std::sy
             all.push(hit);
             return all.last().expect("just pushed").1.clone();
         }
-        let taps = std::sync::Arc::new(Taps::new(len, new_len, kernel, support));
+        let taps = Arc::new(Taps::new(len, new_len, kernel, support));
         // Only small filters are kept: each thread holds its own.
         if taps.weights.len() <= 8192 && new_len <= 1024 {
             if all.len() == 4 {
@@ -285,8 +287,8 @@ fn run<const C: usize>(src: &[u8], w: u32, h: u32, nw: u32, nh: u32, kernel: fn(
 pub struct Rows<const C: usize> {
     n: usize,
     stride: usize,
-    down: std::sync::Arc<Taps>,
-    across: std::sync::Arc<Taps>,
+    down: Arc<Taps>,
+    across: Arc<Taps>,
     /// A float row per output row still taking source rows, by output row modulo `open`.
     acc: Vec<f32>,
     open: usize,
@@ -340,6 +342,231 @@ impl<const C: usize> Rows<C> {
             emit(self.next, &self.out);
             self.next += 1;
         }
+    }
+}
+
+/// [`resample`] fed its source in tiles, from any threads and in any order: each thread folds its
+/// own tile while that is still in its cache, and whoever brings a row's last tile finishes the
+/// row. Bit-identical to [`resample`]: every column still takes its source rows in order.
+pub struct Tiles<'a, const C: usize> {
+    /// Bytes in a source row, and source rows.
+    line: usize,
+    height: usize,
+    /// Floats in an accumulator row.
+    stride: usize,
+    down: Arc<Taps>,
+    across: Arc<Taps>,
+    rows: Vec<TiledRow<'a>>,
+    spare: Mutex<Vec<Box<[f32]>>>,
+    finished: AtomicUsize,
+    broken: AtomicBool,
+}
+
+struct TiledRow<'a> {
+    /// Source bytes this row takes, those a tile has asked to add, and those added.
+    total: usize,
+    claimed: AtomicUsize,
+    added: AtomicUsize,
+    /// `stride` floats, null before the first tile and once finished.
+    acc: AtomicPtr<f32>,
+    /// Source rows from tiles that hold only part of this row's span.
+    held: Mutex<Vec<Held>>,
+    out: Mutex<&'a mut [u8]>,
+}
+
+/// Some whole rows of a tile, `width` bytes each, from source row `y` and byte `x`.
+#[derive(Clone)]
+struct Held {
+    x: usize,
+    y: usize,
+    width: usize,
+    rows: Arc<Vec<u8>>,
+}
+
+impl<'a, const C: usize> Tiles<'a, C> {
+    /// `out` takes the result, four bytes a pixel. None for a filter [`resample`] hands to the
+    /// image crate, an empty side, or an `out` of another size.
+    pub fn new((w, h): (u32, u32), (nw, nh): (u32, u32), filter: FilterType, out: &'a mut [u8]) -> Option<Self> {
+        const { assert!(C == 3 || C == 4) };
+        let (kernel, support) = kernel(filter)?;
+        if w == 0 || h == 0 || nw == 0 || nh == 0 || out.len() != nw as usize * nh as usize * 4 {
+            return None;
+        }
+        let (down, across) = (taps(h, nh, kernel, support), taps(w, nw, kernel, support));
+        let (line, stride) = (w as usize * C, across.row_len(w as usize, C));
+        let row = |(&(_, len, _), out)| TiledRow {
+            total: len * line,
+            claimed: AtomicUsize::new(0),
+            added: AtomicUsize::new(0),
+            acc: AtomicPtr::new(std::ptr::null_mut()),
+            held: Mutex::default(),
+            out: Mutex::new(out),
+        };
+        let rows = down.spans.iter().zip(out.chunks_exact_mut(nw as usize * 4)).map(row).collect();
+        Some(Self {
+            line,
+            height: h as usize,
+            stride,
+            down,
+            across,
+            rows,
+            spare: Mutex::default(),
+            finished: AtomicUsize::new(0),
+            broken: AtomicBool::new(false),
+        })
+    }
+
+    /// Whether every source pixel came, and none twice.
+    pub fn whole(&self) -> bool {
+        self.finished.load(Ordering::Acquire) == self.rows.len() && !self.broken.load(Ordering::Acquire)
+    }
+
+    /// The tile at byte `x` of source row `y`, `width` bytes wide, its rows packed. Gives the
+    /// buffer back unless it is still needed.
+    ///
+    /// # Safety
+    /// Tiles being put at the same time must not overlap.
+    pub unsafe fn put(&self, (x, y): (usize, usize), (width, height): (usize, usize), tile: Vec<u8>) -> Option<Vec<u8>> {
+        let fits = |at: usize, len: usize, end: usize| len > 0 && at.checked_add(len).is_some_and(|e| e <= end);
+        if !fits(x, width, self.line) || !fits(y, height, self.height) || tile.len() != width * height {
+            self.broken.store(true, Ordering::Release);
+            return Some(tile);
+        }
+        let (end, spans) = (y + height, &self.down.spans);
+        let first = spans.partition_point(|&(top, len, _)| top + len <= y);
+        let last = spans.partition_point(|&(top, _, _)| top < end);
+        // Of this tile, the rows that spans also reaching above it take, and those also below.
+        let above = spans[first..last].iter().take_while(|s| s.0 < y).last().map_or(0, |s| (s.0 + s.1).min(end) - y);
+        let below = spans[first..last].iter().find(|s| s.0 + s.1 > end).map_or(height, |s| s.0.max(y) - y);
+        let mut spared = None;
+        let hold = |from: usize, rows: Vec<u8>| Held { x, y: y + from, width, rows: Arc::new(rows) };
+        let (head, foot, tile) = if above + (height - below) >= height / 2 {
+            let all = hold(0, tile);
+            (all.clone(), all.clone(), all.rows)
+        } else {
+            let (head, foot) = (tile[..above * width].to_vec(), tile[below * width..].to_vec());
+            let tile = spared.insert(tile);
+            (hold(0, head), hold(below, foot), Arc::new(std::mem::take(tile)))
+        };
+        for (r, &(top, len, at)) in spans.iter().enumerate().take(last).skip(first) {
+            let (row, bottom) = (&self.rows[r], top + len);
+            let bytes = (bottom.min(end) - top.max(y)) * width;
+            // More than the span holds: some pixel came twice, and the row may be being finished.
+            if row.claimed.fetch_add(bytes, Ordering::AcqRel) + bytes > row.total {
+                self.broken.store(true, Ordering::Release);
+                continue;
+            }
+            if top < y || bottom > end {
+                // In both pieces' reach only where `head` and `foot` are the whole tile.
+                let piece = if top < y { &head } else { &foot };
+                row.held.lock().unwrap_or_else(|e| e.into_inner()).push(piece.clone());
+            } else {
+                let acc = self.accumulator(row);
+                // SAFETY: `x + width` is within `line`, itself within the accumulator's `stride`
+                // floats. No other tile touches these columns now, and the row isn't finished
+                // before what this tile claimed is added below.
+                let acc = unsafe { std::slice::from_raw_parts_mut(acc.add(x), width) };
+                fold_rows(acc, &tile[(top - y) * width..], width, &self.down.weights[at..at + len]);
+            }
+            if row.added.fetch_add(bytes, Ordering::AcqRel) + bytes == row.total {
+                self.finish(r);
+            }
+        }
+        spared.and(Arc::into_inner(tile))
+    }
+
+    fn accumulator(&self, row: &TiledRow) -> *mut f32 {
+        let at = row.acc.load(Ordering::Acquire);
+        if !at.is_null() {
+            return at;
+        }
+        let fresh = match self.spare().pop() {
+            Some(mut used) => {
+                used.fill(0.);
+                used
+            }
+            None => vec![0.; self.stride].into_boxed_slice(),
+        };
+        let fresh = Box::into_raw(fresh).cast::<f32>();
+        match row.acc.compare_exchange(std::ptr::null_mut(), fresh, Ordering::AcqRel, Ordering::Acquire) {
+            Ok(_) => fresh,
+            Err(theirs) => {
+                // SAFETY: just released above, and never shared.
+                self.spare().push(unsafe { self.boxed(fresh) });
+                theirs
+            }
+        }
+    }
+
+    fn spare(&self) -> std::sync::MutexGuard<'_, Vec<Box<[f32]>>> {
+        self.spare.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// # Safety
+    /// `at` came from [`Self::accumulator`] and nothing else uses it any more.
+    unsafe fn boxed(&self, at: *mut f32) -> Box<[f32]> {
+        // SAFETY: every accumulator is a boxed slice of `stride` floats.
+        unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(at, self.stride)) }
+    }
+
+    /// Called once per row, with all of its source added.
+    fn finish(&self, r: usize) {
+        let (row, (top, len, at)) = (&self.rows[r], self.down.spans[r]);
+        self.accumulator(row);
+        let acc = row.acc.swap(std::ptr::null_mut(), Ordering::AcqRel);
+        // SAFETY: every claim on the row was added, and a later one is refused, so no other
+        // thread has it.
+        let mut acc = unsafe { self.boxed(acc) };
+        let mut held = std::mem::take(&mut *row.held.lock().unwrap_or_else(|e| e.into_inner()));
+        held.sort_unstable_by_key(|h| h.y);
+        for h in held {
+            let (from, to) = (top.max(h.y), (top + len).min(h.y + h.rows.len() / h.width));
+            fold_rows(&mut acc[h.x..][..h.width], &h.rows[(from - h.y) * h.width..], h.width, &self.down.weights[at + from - top..at + to - top]);
+        }
+        let mut out = row.out.lock().unwrap_or_else(|e| e.into_inner());
+        if C == 4 {
+            across_row::<C>(&acc, &self.across, &mut out);
+        } else {
+            let nw = self.across.spans.len();
+            across_row::<C>(&acc, &self.across, &mut out[nw..]);
+            // Widened in place from the front: the packed row lies at the end.
+            for k in 0..nw {
+                let from = nw + k * 3;
+                let p = [out[from], out[from + 1], out[from + 2], 255];
+                out[k * 4..][..4].copy_from_slice(&p);
+            }
+        }
+        drop(out);
+        self.spare().push(acc);
+        self.finished.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+impl<const C: usize> Drop for Tiles<'_, C> {
+    fn drop(&mut self) {
+        for i in 0..self.rows.len() {
+            let at = std::mem::replace(self.rows[i].acc.get_mut(), std::ptr::null_mut());
+            if !at.is_null() {
+                // SAFETY: `&mut self`, so no tile is being put.
+                drop(unsafe { self.boxed(at) });
+            }
+        }
+    }
+}
+
+/// `fold` for consecutive rows `width` apart, a few at a time: the same sums in the same order,
+/// with fewer trips to memory for the totals.
+fn fold_rows(acc: &mut [f32], src: &[u8], width: usize, weights: &[f32]) {
+    let mut lines = src.chunks_exact(width);
+    let mut four = weights.chunks_exact(4);
+    for w in &mut four {
+        let [Some(a), Some(b), Some(c), Some(d)] = [(); 4].map(|_| lines.next()) else { return };
+        for ((((acc, &a), &b), &c), &d) in acc.iter_mut().zip(a).zip(b).zip(c).zip(d) {
+            *acc = *acc + a as f32 * w[0] + b as f32 * w[1] + c as f32 * w[2] + d as f32 * w[3];
+        }
+    }
+    for (&w, line) in four.remainder().iter().zip(lines) {
+        fold(acc, line, w);
     }
 }
 

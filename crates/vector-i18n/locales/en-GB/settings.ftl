@@ -500,6 +500,10 @@ settings-sound-too-large = File Too Large
 settings-sound-too-large-text = Notification sounds must be under 1MB. Please choose a shorter audio clip.
 settings-sound-too-long = Audio Too Long
 settings-sound-too-long-text = Notification sounds must be 10 seconds or less.
+settings-sound-failed = Sound Unavailable
+settings-sound-unreadable = Vector couldn't read that audio file. Try an MP3, WAV or OGG Vorbis clip.
+settings-sound-no-picker = Vector couldn't open a file picker on this system.
+settings-sound-no-output = Vector couldn't play sound on your audio output.
 
 ## Other settings notices
 
@@ -590,4 +594,4 @@ settings-overlay-search = Search games
 # Shown under a game’s name in the list, saying what kind of game it is.
 settings-overlay-miniapp = Mini App
 settings-overlay-program = Program
-settings-overlay-none = Games you play, and programs you add to the Library, show up here.
+settings-overlay-none = Games you play, and programs you add, show up here.

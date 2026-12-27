@@ -298,7 +298,9 @@ pub fn attachments(ctx: &Ctx, m: &Message) -> Option<AnyElement> {
             el
         };
         let top: f32 = if i == 0 { 0. } else { 4f32.max(prev_bottom) };
-        col = col.child(div().mt(px(top)).max_w_full().child(el));
+        let cell = div().mt(px(top)).max_w_full().child(el);
+        // The same file twice builds the same element ids, and only one card would take clicks.
+        col = if m.attachments[..i].iter().any(|a| a.id == att.id) { col.child(cell.id(("attachment", i))) } else { col.child(cell) };
         prev_bottom = bottom;
     }
     Some(col.child(div().h(px(prev_bottom))).into_any_element())
@@ -1009,7 +1011,7 @@ fn ring_arc(bounds: Bounds<Pixels>, thickness: f32, from: f32, to: f32) -> Optio
 }
 
 /// [`spinner`] with its fill read at each frame.
-fn spinner_with(
+pub(crate) fn spinner_with(
     size: f32,
     thickness: f32,
     period: f32,

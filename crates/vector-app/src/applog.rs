@@ -2,6 +2,8 @@
 //! persisted lines, every `log` error (GPUI's included), and panics with their backtrace.
 
 #[cfg(not(target_family = "wasm"))]
+use crate::loglimit::{Limiter, Limits};
+#[cfg(not(target_family = "wasm"))]
 use std::io::Write;
 #[cfg(not(target_family = "wasm"))]
 use std::path::PathBuf;
@@ -41,26 +43,78 @@ pub fn read() -> Option<String> {
     #[cfg(target_family = "wasm")]
     let text = LINES.try_lock().ok()?.iter().map(String::as_str).collect::<Vec<_>>().join("\n");
     #[cfg(not(target_family = "wasm"))]
-    let text = std::fs::read_to_string(FILE.get()?).ok()?;
+    let text = String::from_utf8_lossy(&std::fs::read(FILE.get()?).ok()?).into_owned();
     Some(text).filter(|t| !t.trim().is_empty())
 }
 
-/// Tauri's `append_vector_log`: one line, the file trimmed to its last 900 once past 1000.
+/// The file's ceiling in bytes, and what a trim leaves of it.
+#[cfg(not(target_family = "wasm"))]
+const FILE_MAX: usize = 1 << 20;
+#[cfg(not(target_family = "wasm"))]
+const FILE_KEPT: usize = 768 << 10;
+
+#[cfg(not(target_family = "wasm"))]
+const FILE_LIMITS: Limits = Limits { burst: 256 << 10, rate: 1 << 10, total: u64::MAX, line: 64 << 10 };
+
+/// One line, the file trimmed to its last 900 once past 1000 or `FILE_MAX`. A loop logging
+/// without end is counted and rationed rather than written.
 #[cfg(not(target_family = "wasm"))]
 pub fn append(line: &str) {
+    write(line, false);
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn write(line: &str, crash: bool) {
     let Some(path) = FILE.get() else { return };
     // One writer: a trim racing an append drops lines.
-    static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    let _writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
-    if let Ok(existing) = std::fs::read_to_string(path) {
-        let lines: Vec<&str> = existing.lines().collect();
-        if lines.len() > 1000 {
-            let _ = std::fs::write(path, lines[lines.len() - 900..].join("\n") + "\n");
+    static WRITING: std::sync::Mutex<Option<Limiter>> = std::sync::Mutex::new(None);
+    let mut writing = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let limiter = writing.get_or_insert_with(|| Limiter::new(FILE_LIMITS, now));
+    let mut out = Vec::new();
+    if crash {
+        limiter.force(line.as_bytes(), now, &mut out);
+    } else {
+        limiter.push(line.as_bytes(), now, &mut out);
+    }
+    if !out.is_empty() {
+        add(path, &out);
+    }
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn add(path: &std::path::Path, text: &[u8]) {
+    if let Ok(existing) = std::fs::read(path) {
+        if let Some(kept) = trimmed(&existing) {
+            let _ = std::fs::write(path, kept);
         }
     }
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-        let _ = f.write_all(format!("{line}\n").as_bytes());
+        let _ = f.write_all(text);
     }
+}
+
+/// The newest lines of an overgrown log.
+#[cfg(not(target_family = "wasm"))]
+fn trimmed(log: &[u8]) -> Option<&[u8]> {
+    // Newlines from the end: the nth one back starts the last n-1 lines.
+    let back = |n: usize| log.iter().rposition({
+        let mut left = n;
+        move |&b| {
+            left -= usize::from(b == b'\n');
+            left == 0
+        }
+    });
+    let long = back(1001).is_some();
+    if !long && log.len() <= FILE_MAX {
+        return None;
+    }
+    let mut from = if long { back(901).map_or(0, |i| i + 1) } else { 0 };
+    if log.len() - from > FILE_KEPT {
+        let cut = log.len() - FILE_KEPT;
+        from = log[cut..].iter().position(|&b| b == b'\n').map_or(cut, |i| cut + i + 1);
+    }
+    Some(&log[from..])
 }
 
 /// A library error can quote a whole relay message: its start and its cause are enough.
@@ -215,7 +269,7 @@ pub fn init(data_dir: Option<PathBuf>) {
                 "[{} PANIC] {info}\n\nBacktrace:\n{backtrace}\n", // i18n-exempt: log format
                 vector_core::logging::timestamp_utc()
             );
-            append(&report);
+            write(&report, true);
             // The drain thread may not outlive an abort: the report goes to the file from here.
             #[cfg(all(target_os = "android", any(debug_assertions, feature = "test-build")))]
             logcat::mirror::line_now(report.as_bytes());
@@ -296,12 +350,15 @@ mod logcat {
         use std::io::Write;
         use std::path::{Path, PathBuf};
         use std::sync::Mutex;
+        use crate::loglimit::{Limiter, Limits};
 
         enum Mirror {
             Waiting(Vec<u8>),
-            Open(std::fs::File),
+            Open(std::fs::File, Limiter),
             Off,
         }
+
+        const LIMITS: Limits = Limits { burst: 4 << 20, rate: 4 << 10, total: 32 << 20, line: 4 << 10 };
 
         static MIRROR: Mutex<Mirror> = Mutex::new(Mirror::Waiting(Vec::new()));
         const HELD: usize = 512 * 1024;
@@ -324,8 +381,10 @@ mod logcat {
                     held.extend_from_slice(text);
                     held.push(b'\n');
                 }
-                Mirror::Open(file) => {
-                    let _ = file.write_all(text).and_then(|()| file.write_all(b"\n"));
+                Mirror::Open(file, limiter) => {
+                    let mut out = Vec::new();
+                    limiter.push(text, std::time::Instant::now(), &mut out);
+                    let _ = file.write_all(&out);
                 }
                 _ => {}
             }
@@ -345,7 +404,7 @@ mod logcat {
             let name = format!("{PREFIX}{}-{}.log", &stamp[..stamp.len().min(8)], &stamp[stamp.len().min(8)..]); // i18n-exempt: file name
             let dir = match crate::applog::create_first(dirs, &name, held) {
                 Some((dir, file)) => {
-                    *mirror = Mirror::Open(file);
+                    *mirror = Mirror::Open(file, Limiter::new(LIMITS, std::time::Instant::now()));
                     Some(dir)
                 }
                 None => {
@@ -410,6 +469,18 @@ mod tests {
             seen.admit(&i.to_string(), start + REPEAT_HOLD);
         }
         assert!(seen.0.len() <= 256);
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[test]
+    fn an_overgrown_log_keeps_its_newest_lines() {
+        assert!(trimmed(b"a\nb\n").is_none());
+        let many: String = (0..1001).map(|i| format!("{i}\n")).collect();
+        let kept = trimmed(many.as_bytes()).unwrap();
+        assert!(kept.starts_with(b"101\n") && kept.ends_with(b"1000\n"));
+        let wide = format!("{}\n", "w".repeat(4000)).repeat(600);
+        let kept = trimmed(wide.as_bytes()).unwrap();
+        assert!(kept.len() <= FILE_KEPT && kept.len() > FILE_KEPT - 4002 && kept.starts_with(b"w"));
     }
 
     #[cfg(not(target_family = "wasm"))]

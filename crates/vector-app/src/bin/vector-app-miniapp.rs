@@ -362,6 +362,7 @@ mod host {
         }
         let view = builder.build_gtk(&body).map_err(|e| e.to_string())?;
         free_when_destroyed(&view);
+        text_menu_only(&view);
         // Blank first: the null proxy, with this origin exempt, must be in place before the app runs.
         if let Some(i) = &spec.isolated {
             use webkit2gtk::{NetworkProxyMode, NetworkProxySettings, WebContextExt, WebViewExt, WebsiteDataManagerExt};
@@ -482,6 +483,13 @@ mod host {
         }
         OPEN.with(|o| o.borrow_mut().insert(label.into(), Window { window, view, _context: None, overlaid: false, layer: RefCell::new(None) }));
         Ok(())
+    }
+
+    /// The browser's menu only for text: over a game it offers Back and Reload. The page has
+    /// its right-click before any menu is asked for.
+    fn text_menu_only(view: &wry::WebView) {
+        use webkit2gtk::{HitTestResultExt, WebViewExt};
+        view.webview().connect_context_menu(|_, _, _, hit| !(hit.context_is_editable() || hit.context_is_selection()));
     }
 
     /// wry's IPC closure holds the view, which holds the closure's content manager: the ring

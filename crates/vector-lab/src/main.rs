@@ -11,6 +11,7 @@ mod gap;
 mod gate;
 mod invite;
 mod pins;
+mod polls;
 mod presence;
 mod push;
 mod stress;
@@ -201,6 +202,7 @@ fn roles(scenario: &str, opts: &Opts) -> Option<(Vec<String>, u64)> {
         "timer" => (["a", "b"].map(String::from).to_vec(), 600),
         "components" => (["bot", "member"].map(String::from).to_vec(), 900),
         "forum" => (["owner", "moder", "sender", "threader", "none", "late"].map(String::from).to_vec(), 1800),
+        "polls" => (["owner", "a", "again", "away", "back", "muted", "kicked", "banned", "left", "late"].map(String::from).to_vec(), 1500),
         "stress" => (["bot", "bot2"].map(String::from).into_iter().chain((0..opts.bots).map(|i| format!("m{i}"))).collect(), 1800),
         _ => return None,
     })
@@ -222,6 +224,7 @@ async fn run_role(scenario: &str, role: &str, lab: Lab) {
         "push" => push::run(role, lab).await,
         "components" => components::run(role, lab).await,
         "forum" => forum::run(role, lab).await,
+        "polls" => polls::run(role, lab).await,
         "stress" => stress::run(role, lab).await,
         _ => {}
     }
@@ -304,7 +307,7 @@ async fn main() {
             "--keep" => keep = true,
             "--bots" => opts.bots = it.next().and_then(|n| n.parse().ok()).unwrap_or(4).max(2),
             "--messages" => opts.messages = it.next().and_then(|n| n.parse().ok()).unwrap_or(25).max(1),
-            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components", "forum", "timer", "pins"].map(String::from)),
+            "all" => wanted.extend(["events", "gap", "voice", "flood", "gate", "presence", "invite", "components", "forum", "polls", "timer", "pins"].map(String::from)),
             "-h" | "--help" => return usage(),
             s => wanted.push(s.to_string()),
         }
@@ -336,5 +339,5 @@ async fn main() {
 }
 
 fn usage() {
-    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [forum] [stress] [timer] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
+    println!("vector-lab [events] [gap] [voice] [flood] [gate] [presence] [invite] [components] [forum] [polls] [stress] [timer] [all] [--relays wss://a,wss://b] [--long] [--keep] [--bots N] [--messages M]");
 }

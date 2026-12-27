@@ -93,8 +93,8 @@ impl VectorApp {
         .detach();
     }
 
-    /// The Library's Add Program: an executable picked here joins the programs the overlay goes over.
-    fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
+    /// Add Program, in the Library and Game Overlay settings: an executable picked here joins the programs the overlay goes over.
+    pub(super) fn nexus_add_program(&mut self, cx: &mut Context<Self>) {
         let rx = cx.prompt_for_paths(gpui::PathPromptOptions {
             files: true,
             directories: false,
@@ -104,17 +104,38 @@ impl VectorApp {
         });
         cx.spawn(async move |this, cx| {
             let Some(path) = rx.await.ok().and_then(Result::ok).flatten().and_then(|p| p.into_iter().next()) else { return };
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
             let added = cx.background_executor().spawn(async move { crate::programs::add(&path) }).await;
             this.update(cx, |this, cx| {
-                if added.is_none() {
-                    this.show_toast(&t::store_program_not_exe(), cx);
+                if let Err(why) = added {
+                    this.show_toast(&program_refusal(why, name), cx);
                 }
                 if let Some(n) = this.nexus.as_mut() {
                     n.programs = crate::programs::list();
                 }
+                crate::pane::notify(&this.panes.settings, cx);
                 cx.notify();
             })
             .ok();
+        })
+        .detach();
+    }
+
+    /// Starts a program from the Library, saying why when it doesn't.
+    fn nexus_play_program(&mut self, path: String, cx: &mut Context<Self>) {
+        let path = std::path::PathBuf::from(path);
+        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let failed = match crate::programs::launch(&path) {
+            Ok(failed) => failed,
+            Err(why) => return self.show_toast(&program_refusal(why, name), cx),
+        };
+        cx.spawn(async move |this, cx| {
+            if failed.await.is_err() {
+                return;
+            }
+            let appimage = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("appimage"));
+            let text = if cfg!(target_os = "linux") && appimage { t::store_program_closed_appimage(name) } else { t::store_program_closed(name) };
+            this.update(cx, |this, cx| this.show_toast(&text, cx)).ok();
         })
         .detach();
     }
@@ -505,17 +526,7 @@ impl VectorApp {
                 crate::programs::remove(&path);
                 n.programs = crate::programs::list();
             }
-            Act::PlayProgram(path) => {
-                let dir = std::path::Path::new(&path).parent().map(std::path::Path::to_path_buf);
-                let mut cmd = std::process::Command::new(&path);
-                if let Some(dir) = dir {
-                    cmd.current_dir(dir);
-                }
-                if let Err(e) = cmd.spawn() {
-                    log::warn!("program didn't start: {e}");
-                    self.show_toast(&t::store_program_failed(), cx);
-                }
-            }
+            Act::PlayProgram(path) => return self.nexus_play_program(path, cx),
             Act::Perm(perm, on) => self.nexus_set_perm(perm, on, cx),
             Act::ResetPerms => {
                 if let Some(app) = n.details.as_ref().and_then(|id| n.app(id)).cloned() {
@@ -1314,4 +1325,16 @@ fn nexus_search_look(slim: bool) -> crate::composer::Look {
         placeholder: c(if slim { 0x6f6f6f } else { 0xb2b2b2 }),
         ..crate::kit::field_look()
     }
+}
+
+fn program_refusal(why: crate::programs::Refused, name: String) -> SharedString {
+    use crate::programs::Refused;
+    match why {
+        Refused::NotProgram => t::store_program_not_exe(),
+        Refused::Missing => t::store_program_missing(name),
+        Refused::NotExecutable => t::store_program_not_executable(name),
+        Refused::NeedsWine => t::store_program_needs_wine(),
+        Refused::Failed => t::store_program_failed(),
+    }
+    .into()
 }

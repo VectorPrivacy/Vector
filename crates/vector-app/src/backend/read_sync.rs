@@ -30,10 +30,16 @@ async fn chat_for(key: &Key) -> Option<String> {
 
 /// Apply what siblings changed since the last landing.
 pub async fn apply_landed() {
+    let mut posts = false;
     for (key, mark) in read_sync::take_landed() {
-        if let Some(chat_id) = chat_for(&key).await {
-            apply(&chat_id, mark).await;
+        match chat_for(&key).await {
+            Some(chat_id) => apply(&chat_id, mark).await,
+            // A thread's or Forum post's own marker, which is judged from the replica itself.
+            None => posts = true,
         }
+    }
+    if posts {
+        vector_core::emit_event("post_marks_landed", &serde_json::json!({}));
     }
 }
 
@@ -50,7 +56,13 @@ pub async fn apply_held() {
 
 /// A message arriving after a sibling already read past it: read here, and never notified.
 pub async fn read_elsewhere(chat_id: &str, msg: &Message) -> bool {
-    if msg.mine || !read_sync::is_read(chat_id, msg.at / 1000) {
+    if msg.mine {
+        return false;
+    }
+    if let Some(root) = msg.thread.as_deref().filter(|r| !db::threads::has_row(r)) {
+        return vector_core::community::forum::thread_read(root, msg.at);
+    }
+    if !read_sync::is_read(chat_id, msg.at / 1000) {
         return false;
     }
     apply(chat_id, read_sync::mark(chat_id)).await;

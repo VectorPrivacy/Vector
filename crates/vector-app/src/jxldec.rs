@@ -111,6 +111,22 @@ impl<B: AsRef<[u8]>> Picture<B> {
         Ok(())
     }
 
+    /// The first frame as the tiles it is rendered in, blue first, of four bytes a pixel for a
+    /// picture with transparency and three without. An error for a picture that isn't whole.
+    pub fn tiles(mut self, sink: &dyn TileSink) -> ImageResult<()> {
+        let kind = if self.alpha { JxlColorType::Bgra } else { JxlColorType::Bgr };
+        self.asks_for(kind)?;
+        let mut out = [JxlOutputBuffer::from_sink(sink, self.height as usize, self.width as usize * kind.samples_per_pixel())];
+        let mut rest = &self.bytes.as_ref()[self.at..];
+        loop {
+            match self.decoder.process(&mut rest, Some(&mut out), Some(&mut Shared)).map_err(failed)? {
+                Event::FrameHeader => {}
+                Event::FrameComplete { .. } => return Ok(()),
+                _ => return Err(failed(CUT_SHORT)),
+            }
+        }
+    }
+
     /// Every row of the first frame in order, a few at a time as they are finished, blue first:
     /// `take` gets the number of the first and the rows, of four bytes a pixel for a picture with
     /// transparency and three without. An error for a picture that isn't whole.
