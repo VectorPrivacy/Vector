@@ -1297,7 +1297,7 @@ impl VectorApp {
     }
 
     /// The people an invite can go to: DM contacts, most recent first, online ones on top.
-    pub(crate) fn overlay_friends(&self, query: &str) -> Vec<(String, SharedString, Option<vector_core::presence::St>, SharedString)> {
+    pub(crate) fn overlay_friends(&self, query: &str) -> Vec<(String, SharedString, Option<vector_core::presence::St>, bool, SharedString)> {
         let store = self.store.borrow();
         let q = query.to_lowercase();
         let mut dms: Vec<&SerializableChat> = store.chats.iter().filter(|c| c.chat_type == vector_core::ChatType::DirectMessage && c.id != store.my_npub).collect();
@@ -1311,11 +1311,11 @@ impl VectorApp {
                 // Streamer Mode: someone hidden shows no activity, as in the main window.
                 let doing = view.filter(|_| !store.stream_hidden(&c.id)).and_then(|v| crate::presence::activity_line(&store, v));
                 let line = doing.map(SharedString::from).unwrap_or_else(|| if st.is_some() { crate::presence::label(view.expect("st implies a view")) } else { t::presence_offline() });
-                (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, line)
+                (c.id.clone(), SharedString::from(store.chat_name(&c.id, &c.id)), st, view.is_some_and(|v| v.mobile), line)
             })
-            .filter(|(_, name, _, _)| q.is_empty() || name.to_lowercase().contains(&q))
+            .filter(|(_, name, ..)| q.is_empty() || name.to_lowercase().contains(&q))
             .collect();
-        out.sort_by_key(|(_, _, st, _)| st.is_none());
+        out.sort_by_key(|(_, _, st, ..)| st.is_none());
         out.truncate(30);
         out
     }
