@@ -275,11 +275,10 @@ pub(super) async fn mark_failed(channel: &str, pending_id: &str) {
     };
     if let Some((_, msg)) = failed {
         Callback.on_failed(channel, pending_id, &msg);
-        // A DM's failure is kept; a Channel's isn't, so a cancelled bubble goes now.
-        if channel.starts_with("npub1") {
-            Callback.on_persist(channel, &msg);
+        if super::messaging::drop_if_cancelled(channel, pending_id) {
+            vector_core::sending::forget_pending(channel, pending_id);
         } else {
-            super::messaging::drop_if_cancelled(channel, pending_id);
+            vector_core::sending::settle_pending(&Callback, channel, pending_id, Some(&msg)).await;
         }
     }
 }
@@ -332,6 +331,7 @@ pub(super) async fn dispatch(
         let _ = vector_core::db::events::populate_reply_context(&mut pending).await;
         vector_core::state::STATE.lock().await.add_message_to_chat(&channel, &pending);
         Callback.on_pending(&channel, &pending);
+        vector_core::sending::keep_pending(&Callback, &channel, &pending).await;
         let cancel = Callback.cancel_token(&pending_id);
 
         let uploaded = upload_all(&channel, &pending_id, prepared, cancel).await?;
@@ -359,11 +359,13 @@ pub(super) async fn dispatch(
         if let Some(exp) = self_destruct.and_then(vector_core::self_destruct::expiry_after) {
             tags.push(nostr_sdk::prelude::Tag::expiration(nostr_sdk::prelude::Timestamp::from_secs(exp)));
         }
+        let signed_ms = vector_core::clock::now_ms();
+        vector_core::sending::publishing_at(&Callback, &channel, &pending_id, signed_ms);
         let sent = match &thread {
-            Some(t) => t.publish(&community, &ch, &content, reply.as_deref(), &emoji, tags, vector_core::clock::now_ms()).await,
+            Some(t) => t.publish(&community, &ch, &content, reply.as_deref(), &emoji, tags, signed_ms).await,
             None => {
                 let transport = LiveTransport::with_timeout(Duration::from_secs(12));
-                vector_core::community::v2::service::try_send_chat_message(&transport, &community, &ch, &content, quote_ref, &emoji, tags).await
+                vector_core::community::v2::service::try_send_chat_message_at(&transport, &community, &ch, &content, quote_ref, &emoji, tags, signed_ms).await
             }
         };
         match sent {
@@ -387,6 +389,9 @@ pub(super) async fn dispatch(
                 if let Some(msg) = echoed {
                     Callback.on_sent(&channel, &pending_id, &msg);
                     Callback.on_persist(&channel, &msg);
+                    vector_core::sending::settle_pending(&Callback, &channel, &pending_id, Some(&msg)).await;
+                } else {
+                    vector_core::sending::settle_pending(&Callback, &channel, &pending_id, None).await;
                 }
                 Ok(uploaded.iter().find_map(|a| a.webxdc_topic.clone()))
             }
@@ -395,6 +400,7 @@ pub(super) async fn dispatch(
                 // as itself and a delete takes it back, with the files it names left alone.
                 if let Some(msg) = vector_core::community::v2::service::mark_unsent(&channel, &pending_id, &unsent).await {
                     Callback.on_failed(&channel, &pending_id, &msg);
+                    vector_core::sending::settle_pending(&Callback, &channel, &pending_id, Some(&msg)).await;
                 }
                 Err(unsent.error)
             }
@@ -606,10 +612,17 @@ pub(super) async fn restage(att: &vector_core::types::Attachment, source: FileSo
 
 pub async fn retry(message_id: String) -> Result<bool, String> {
     vector_core::db::scoped(async move {
-        let failed = {
+        let mut failed = {
             let state = vector_core::state::STATE.lock().await;
             state.find_message(&message_id).map(|(chat, m)| (chat.id().to_string(), m))
         };
+        // A message from an earlier run may only be on disk, and confirming needs it in memory.
+        if failed.is_none() {
+            failed = vector_core::db::events::get_message_by_id(&message_id).await.ok().flatten();
+            if let Some((channel, msg)) = &failed {
+                vector_core::state::STATE.lock().await.add_message_to_chat(channel, msg);
+            }
+        }
         if !failed.as_ref().is_some_and(|(_, m)| m.failed) {
             return Err("Message is not failed or does not exist".into()); // i18n-exempt: developer error
         }
