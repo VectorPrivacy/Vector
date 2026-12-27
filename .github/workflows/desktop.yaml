@@ -684,6 +684,25 @@ jobs:
           path: ${{ runner.temp }}/pkg
           retention-days: 14
 
+      # For systems the AppImage can't run on. Last, in its own folder and artifact, so that
+      # failing or hanging here costs a release nothing but this file.
+      - name: Bundle (Flatpak)
+        id: flatpak
+        if: startsWith(matrix.platform, 'ubuntu') && inputs.release_tag
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get install -y flatpak
+          dbus-run-session -- scripts/bundle-flatpak.sh target/${{ matrix.out }} "$RUNNER_TEMP/flatpak"
+
+      - if: steps.flatpak.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: vector-desktop-flatpak-${{ matrix.target }}
+          path: ${{ runner.temp }}/flatpak/*.flatpak
+          retention-days: 14
+
       # A release's installer stub and app, for publish.yaml to sign and seal together.
       - if: startsWith(matrix.platform, 'windows') && inputs.release_tag
         uses: actions/upload-artifact@v4

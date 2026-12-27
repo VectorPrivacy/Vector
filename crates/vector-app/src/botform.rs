@@ -228,7 +228,7 @@ fn field(i: usize, it: &Item, on: &OnAct, window: &Window, cx: &App) -> gpui::An
             .rounded(px(8.))
             .bg(c(0x1a1a1a))
             .border_1()
-            .border_color(if input.focus_handle(cx).is_focused(window) { c(ACCENT) } else { c(0x2c2e2f) })
+            .border_color(if input.focus_handle(cx).is_focused(window) { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
             .child(input.clone())
             .into_any_element(),
         Kind::Choice { options, picked, max, .. } => div()

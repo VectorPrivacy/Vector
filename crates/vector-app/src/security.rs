@@ -1342,7 +1342,7 @@ impl SecurityFlow {
                             .h(px(if small { 48. } else { 54. }))
                             .rounded(px(10.))
                             .border_1()
-                            .border_color(if active { c(ACCENT) } else { c(0x2c2e2f) })
+                            .border_color(if active { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
                             .bg(c(0x161718))
                             .flex()
                             .items_center()
@@ -1365,7 +1365,7 @@ impl SecurityFlow {
                         .py(px(12.))
                         .rounded(px(12.))
                         .border_1()
-                        .border_color(if focused { c(ACCENT) } else { c(0x2c2e2f) })
+                        .border_color(if focused { c(crate::theme::FOCUS) } else { c(0x2c2e2f) })
                         .bg(c(0x161718))
                         // The whole box is the field to a finger, not only its line of text.
                         .on_mouse_down(gpui::MouseButton::Left, {
@@ -1379,7 +1379,8 @@ impl SecurityFlow {
             }
             Mode::Checking => {}
         }
-        let mut row = actions();
+        // A press leaves the field focused, so a phone's keyboard stays up for the next prompt.
+        let mut row = actions().on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default());
         match p.mode {
             Mode::Choose => {
                 let me = me.clone();

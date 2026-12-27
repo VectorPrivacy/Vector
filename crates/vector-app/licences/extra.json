@@ -82,6 +82,14 @@
     "main": true
   },
   {
+    "name": "Noto Naskh Arabic",
+    "licence": "OFL-1.1",
+    "url": "https://github.com/notofonts/arabic",
+    "credit": "Copyright 2019-2020 Google LLC (https://github.com/notofonts/arabic). Bundled renamed as Vector Arabic, with one added letter.",
+    "texts": ["texts/OFL-1.1.txt"],
+    "main": true
+  },
+  {
     "name": "Inter",
     "licence": "OFL-1.1",
     "url": "https://github.com/rsms/inter",

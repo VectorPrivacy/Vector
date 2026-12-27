@@ -109,6 +109,8 @@ struct UnreadJump {
 }
 
 pub struct VectorApp {
+    /// The channel an overlay over a game shows posts or threads of: kept current as the open one is.
+    overlay_forum: Option<String>,
     unread_jump: Option<UnreadJump>,
     screen: Screen,
     pub(crate) panes: crate::pane::Panes,
@@ -462,6 +464,7 @@ pub struct VectorApp {
     update_url: Option<String>,
     /// This build's bundle in the release found, when it can replace itself.
     update_asset: Option<backend::install::Asset>,
+    release_checks: bool,
     /// The verified bundle, waiting on Restart Now.
     update_bundle: Option<std::path::PathBuf>,
     /// A volume change waits on its throttle.
@@ -1537,6 +1540,7 @@ impl VectorApp {
             },
             update_url: None,
             update_asset: None,
+            release_checks: false,
             update_bundle: None,
             audio_save_pending: false,
             call: crate::call::Call::at(Self::saved_pill_pos()),
@@ -1590,6 +1594,7 @@ impl VectorApp {
             last_input: web_time::Instant::now(),
             pins: Default::default(),
             forum: crate::forum::Forum::new(),
+            overlay_forum: None,
             edit_history: None,
             reaction_tip: None,
             reaction_details: None,
@@ -2371,6 +2376,8 @@ impl VectorApp {
         cx: &mut Context<Self>,
     ) -> Self {
         let mut app = Self::base(Store::live(), true, window, cx);
+        // Before the first frame, so a light app never opens dark.
+        crate::appearance::Look::stored().wear();
         app.listen_models(cx);
         app.listen_tray_models(cx);
         app.listen_video(cx);
@@ -2405,6 +2412,16 @@ impl VectorApp {
         backend::notify::set_focused(window.is_window_active());
         animation_idle(window.is_window_active());
         let away_since = std::cell::Cell::new(None::<web_time::Instant>);
+        crate::appearance::set_system_dark(crate::appearance::is_dark(window.appearance()));
+        cx.observe_window_appearance(window, |this, window, cx| {
+            if crate::appearance::set_system_dark(crate::appearance::is_dark(window.appearance()))
+                && this.live
+                && crate::appearance::Look::stored().wear()
+            {
+                window.refresh();
+            }
+        })
+        .detach();
         cx.observe_window_activation(window, move |this, window, cx| {
             let active = window.is_window_active();
             this.window_active = active;
@@ -2476,23 +2493,6 @@ impl VectorApp {
         })
         .detach();
         app.probe(window, cx);
-        cx.spawn(async move |this, cx| {
-            loop {
-                if this
-                    .update(cx, |this, cx| {
-                        this.check_updates(true, cx);
-                        this.check_languages(cx);
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                cx.background_executor()
-                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
-                    .await;
-            }
-        })
-        .detach();
         // What the app holds, by owner, into vector.log: every 30 s for ten minutes after
         // launch, then every 15, or once a new peak stands well over the last line's.
         #[cfg(feature = "alloc-owners")]
@@ -3583,6 +3583,31 @@ impl VectorApp {
         cx.notify();
     }
 
+    /// The quiet update and language checks, now and every four hours. Started only once this
+    /// install has an account: a fresh one must not check before its network is chosen.
+    fn start_release_checks(&mut self, cx: &mut Context<Self>) {
+        if std::mem::replace(&mut self.release_checks, true) {
+            return;
+        }
+        cx.spawn(async move |this, cx| {
+            loop {
+                if this
+                    .update(cx, |this, cx| {
+                        this.check_updates(true, cx);
+                        this.check_languages(cx);
+                    })
+                    .is_err()
+                {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(std::time::Duration::from_secs(4 * 60 * 60))
+                    .await;
+            }
+        })
+        .detach();
+    }
+
     fn check_updates(&mut self, silent: bool, cx: &mut Context<Self>) {
         if !crate::settings::UPDATES {
             return;
@@ -3683,6 +3708,7 @@ impl VectorApp {
         crate::golinks::forget_all();
         let mut fresh = Self::base(Store::live(), true, window, cx);
         fresh.screen = Screen::Booting(web_time::Instant::now());
+        fresh.release_checks = self.release_checks;
         *self = fresh;
         self.probe(window, cx);
         cx.notify();
@@ -3763,6 +3789,13 @@ impl VectorApp {
     }
 
     fn show_login(&mut self, unlock: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
+        if unlock.is_some() {
+            self.start_release_checks(cx);
+        }
+        // A locked account's look is readable before its key is.
+        if self.live && unlock.is_some() && crate::appearance::Look::stored().wear() {
+            window.refresh();
+        }
         let view = cx.new(|cx| LoginView::new(unlock, window, cx));
         self.attach_login(view.clone(), cx, window);
         if !self.live {
@@ -4079,6 +4112,7 @@ impl VectorApp {
         self.login_at = web_time::Instant::now();
         self.intro = None;
         self.share_arrived(cx);
+        self.start_release_checks(cx);
         if let Some(v) = self.net_initial() {
             self.on_transport_view(v, cx);
         }
@@ -4122,7 +4156,7 @@ impl VectorApp {
             backend::selfsync::start();
         });
         let rx = backend::run(async {
-            let themed = crate::theme::set_theme(&backend::prefs::sql("theme").unwrap_or_default());
+            let themed = crate::appearance::Look::stored().wear();
             let early = backend::prefs::sql_bools(&[("strip_tracking", true), ("display_image_types", false), ("autocorrect", true)]);
             crate::untrack::set_enabled(early[0]);
             let b = backend::prefs::sql_bools(&[
@@ -5091,6 +5125,18 @@ impl VectorApp {
                     crate::miniapp::imported(id, paths);
                 })
                 .detach();
+            }
+            "theme_synced" => {
+                let look = crate::appearance::Look::stored();
+                if look.wear() {
+                    window.refresh();
+                }
+                if let Some(s) = self.settings.as_mut() {
+                    s.look = look;
+                    s.sync_theme = crate::appearance::syncing();
+                }
+                self.reload_picker_packs(cx);
+                cx.notify();
             }
             "synced_settings_updated" => {
                 let was = {
@@ -6729,7 +6775,7 @@ impl VectorApp {
             Act::JoinGame => self.join_invite(id, window, cx),
             Act::PollVote => {
                 if let Some(chat) = self.open.clone() {
-                    self.cast_poll_vote(&chat, &id, window, cx);
+                    self.cast_poll_vote(&chat, &id, cx);
                 }
             }
             Act::Bot(a) => self.on_bot(id, a, window, cx),
@@ -7119,7 +7165,7 @@ impl VectorApp {
         if fade < 1. {
             window.request_slide_frame();
         }
-        let el = gpui::zoom(self.emoji_picker.clone()).shift_rel(0., 1. - slide).opacity(fade);
+        let el = crate::picker::sliding(&self.emoji_picker, slide, fade, window);
         let el = gpui::pass_through(el, !open).into_any_element();
         Some((el, open && self.picker.is_none(), f32::from(window.viewport_size().width) < 700.))
     }
@@ -7744,7 +7790,7 @@ impl VectorApp {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(crate::video::view_with(
+                    .child(crate::kit::lit(crate::video::view_with(
                         &format!("full-{att}"),
                         clip,
                         false,
@@ -7752,7 +7798,7 @@ impl VectorApp {
                         (0., 0.),
                         on,
                         crate::video::Bar { pop: crate::mediawin::SUPPORTED, full: clip.big },
-                    )),
+                    ))),
             )
             .with_priority(30)
             .into_any_element(),
@@ -9156,18 +9202,22 @@ impl Render for VectorApp {
         if kit::easing() {
             window.request_animation_frame();
         }
-        safe_area(el, window)
+        safe_area(el, self.mobile_overlay.is_some(), window)
     }
 }
 
 /// Clear of the status and navigation bars, the cutout and the keyboard, which the phone draws
 /// over the window's edges.
 #[cfg(target_os = "android")]
-fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
+fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::AnyElement {
     let safe = window.insets().effective();
+    // The overlay stays dark, so the bars' icons over it stay light.
+    crate::android::paper(crate::theme::on_paper() && !overlaid);
     div()
         .size_full()
+        .relative()
         .bg(c(APP_BG))
+        .when(overlaid, |d| d.child(overlay_bars()))
         .pt(safe.top)
         .pr(safe.right)
         .pb(safe.bottom)
@@ -9179,7 +9229,7 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
 /// Clear of the notch, the status bar and the home indicator. The page itself shrinks to what
 /// the keyboard leaves (web/www/index.html), so the home indicator's inset goes while it is up.
 #[cfg(target_family = "wasm")]
-fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
+fn safe_area(el: impl IntoElement, overlaid: bool, window: &Window) -> gpui::AnyElement {
     let safe = window.insets().safe_area;
     let global = |k: &str| js_sys::Reflect::get(&js_sys::global(), &k.into()).ok();
     let keyboard = global("__vectorKeyboard").is_some_and(|v| v.is_truthy());
@@ -9187,7 +9237,9 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
     let floor = px(global("__vectorFloor").and_then(|v| v.as_f64()).unwrap_or(0.) as f32);
     div()
         .size_full()
+        .relative()
         .bg(c(APP_BG))
+        .when(overlaid, |d| d.child(overlay_bars()))
         .pt(safe.top)
         .pr(safe.right)
         .pb(if keyboard { px(0.) } else { safe.bottom.max(floor) })
@@ -9197,8 +9249,14 @@ fn safe_area(el: impl IntoElement, window: &Window) -> gpui::AnyElement {
 }
 
 #[cfg(not(any(target_os = "android", target_family = "wasm")))]
-fn safe_area<E: IntoElement>(el: E, _: &Window) -> E {
+fn safe_area<E: IntoElement>(el: E, _: bool, _: &Window) -> E {
     el
+}
+
+/// Under the overlay, the strips the system bars cover take its ground, not the app's.
+#[cfg(any(target_os = "android", target_family = "wasm"))]
+fn overlay_bars() -> gpui::AnyElement {
+    crate::kit::lit(div().absolute().inset_0().bg(c(crate::overlay::PHONE_GROUND)))
 }
 
 impl VectorApp {
@@ -9524,7 +9582,7 @@ impl VectorApp {
         let rail_mode = self.rail_mode(window);
         let slim = self.is_slim;
         let list_full = clamp_list_w(self.list_pref, self.vw, rail_mode.width());
-        let popout = self.popout_view(window, cx);
+        let popout = self.popout_view(window, cx).map(crate::kit::lit);
         if self.voice.full {
             let me = self.store.borrow().my_npub.clone();
             let ch = self.voice.session.as_ref().map(|s| s.channel_id.clone());
@@ -9637,7 +9695,7 @@ impl VectorApp {
                             .child(chrome(window, true, false)),
                     )
                     .child(self.security.clone())
-                    .children(self.qr_scanner_view(window, cx))
+                    .children(self.qr_scanner_view(window, cx).map(crate::kit::lit))
                     .children(self.popup.as_ref().map(|(p, _)| {
                         let app = cx.entity().downgrade();
                         gpui::deferred(kit::popup(p, move |yes, window, cx| {
@@ -10028,7 +10086,7 @@ impl VectorApp {
             )
             .children(self.status_view(&store, window, cx))
             .children(self.qr_view(window, cx))
-            .children(self.qr_scanner_view(window, cx))
+            .children(self.qr_scanner_view(window, cx).map(crate::kit::lit))
             .children(self.search_view(window, cx))
             .children({
                 if self.badge_card.as_ref().is_some_and(|c| c.closed()) {
@@ -10044,7 +10102,7 @@ impl VectorApp {
                 // Laid out afresh (opening, a resize): the planes turn about where it now is.
                 self.arm_badge(window, cx);
                 let app = cx.entity().downgrade();
-                gpui::deferred(crate::badgecard::view(
+                gpui::deferred(crate::kit::lit(crate::badgecard::view(
                     card,
                     window,
                     cx,
@@ -10079,7 +10137,7 @@ impl VectorApp {
                         })
                         .ok();
                     },
-                ))
+                )))
                 .with_priority(12)
             }))
             .children(self.pack_details_view(f32::from(window.viewport_size().width) <= 480., cx))
@@ -10207,7 +10265,7 @@ impl VectorApp {
             }))
             .children({
                 let me = store.my_npub.clone();
-                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, kit::safe_size(window), CHROME_H, &self.on_voice_handler(cx))
+                crate::voice::fullscreen(&self.voice, &store, &self.voice_seen, &me, kit::safe_size(window), CHROME_H, &self.on_voice_handler(cx)).map(crate::kit::lit)
                     .map(|e| gpui::deferred(div().absolute().inset_0().child(e)).with_priority(7))
             })
             .children({
@@ -10359,7 +10417,7 @@ impl VectorApp {
                 );
                 gpui::deferred(div().absolute().inset_0().child(menu)).with_priority(8)
             }))
-            .children(self.video_full_overlay(window, cx))
+            .children(self.video_full_overlay(window, cx).map(crate::kit::lit))
             .children(self.menu.as_ref().map(|(at, items, _)| {
                 let pick = cx.entity().downgrade();
                 let close = pick.clone();
@@ -10538,7 +10596,10 @@ fn chrome(window: &Window, login: bool, mark_only: bool) -> gpui::Div {
                                     .h(px(20.)),
                             )
                             .when(!mark_only, |d| d.child(
-                                crate::pic::img_fit("ui/logo-typeface.svg", 92.)
+                                // Drawn as a mask, so it takes the ground's ink.
+                                svg()
+                                    .path("ui/logo-typeface.svg")
+                                    .text_color(c(0xffffff))
                                     .absolute()
                                     .left(px(32.))
                                     .top(px(9.5))
@@ -13607,6 +13668,7 @@ impl VectorApp {
         let look = self.wallpaper_look();
         let keyed = look.is_some() || crate::theme::chat_backdrop().is_some();
         let paper = self.wallpaper.image(look.as_ref().map(|(k, _)| k));
+        let walled = look.is_some();
         let shade = look.map_or(0., |(_, dim)| 1. - f32::from(dim) / 100.);
         let slim_com = channel.and_then(|_| store.community_of(&id)).filter(|_| self.is_slim);
         let forum_mode = self.forum_mode();
@@ -13740,7 +13802,9 @@ impl VectorApp {
                     .inset_0()
                     .overflow_hidden()
                     .child(crate::pic::img(gpui::ImageSource::Render(image)).size_full().object_fit(gpui::ObjectFit::Cover))
-                    .when(shade > 0., |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
+                    .when(shade > 0. && !crate::theme::on_paper(), |d| d.child(div().absolute().inset_0().bg(gpui::black().opacity(shade))))
+                    // Paper's dark text needs the picture washed toward white instead.
+                    .when(walled && crate::theme::on_paper(), |d| d.child(crate::kit::true_colors(div().absolute().inset_0().bg(gpui::white().opacity(0.9 - 0.3 * shade)))))
             }))
             .child(div().relative().flex_shrink_0().child(header).children(edit_bar))
             .children(playing)
@@ -14469,8 +14533,10 @@ fn composer(
         .bg(linear_gradient(
             90.,
             linear_color_stop(c(INPUT_FROM), 0.),
-            linear_color_stop(c(ACCENT_DEEP), 1.),
-        ));
+            linear_color_stop(c(crate::theme::INPUT_TO), 1.),
+        ))
+        // A quiet colour can sit close to the ground, so an edge marks the composer off it.
+        .when(crate::theme::quiet_composer(), |d| d.border_t_1().border_color(c(0x5a5a5a)));
     if let Some(Mode::Reply { id, name, snippet, tags }) = bar {
         let look = crate::inline::Look::new(INTER, 13., 18., white_a(0.45));
         let mut atoms = crate::preview::reply_atoms(snippet, &look);
@@ -16688,7 +16754,7 @@ impl VectorApp {
     }
 
     /// Cast the picks made on a poll card: once, so the card turns to results.
-    fn cast_poll_vote(&mut self, chat: &str, poll: &str, window: &mut Window, cx: &mut Context<Self>) {
+    fn cast_poll_vote(&mut self, chat: &str, poll: &str, cx: &mut Context<Self>) {
         let Some(picks) = self.poll_picks.get(poll).copied().filter(|p| *p != 0) else { return };
         if !self.poll_voting.insert(poll.to_string()) {
             return;
@@ -16697,9 +16763,9 @@ impl VectorApp {
         cx.notify();
         let (chat, poll) = (chat.to_string(), poll.to_string());
         let rx = backend::run(backend::community::vote(chat, poll.clone(), picks));
-        cx.spawn_in(window, async move |this, cx| {
+        cx.spawn(async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err("cancelled".into()));
-            this.update_in(cx, |this, _, cx| {
+            this.update(cx, |this, cx| {
                 this.poll_voting.remove(&poll);
                 match result {
                     Ok(()) => {
@@ -22015,12 +22081,11 @@ impl VectorApp {
                 .get(&me)
                 .is_some_and(|p| p.stream_consent),
         );
-        let theme = if self.live {
-            backend::prefs::sql("theme")
+        let (look, sync_theme) = if self.live {
+            (crate::appearance::Look::stored(), crate::appearance::syncing())
         } else {
-            None
-        }
-        .unwrap_or_else(|| "vector".into());
+            (crate::appearance::Look::default(), false)
+        };
         let notif_privacy = if self.live {
             backend::prefs::sql("notif_content_privacy")
         } else {
@@ -22028,6 +22093,8 @@ impl VectorApp {
         }
         .unwrap_or_else(|| "full".into());
         self.leave_panes(cx);
+        #[cfg(not(target_family = "wasm"))]
+        backend::translate::look_ahead();
         self.settings = Some(Settings {
             cat,
             search,
@@ -22037,7 +22104,8 @@ impl VectorApp {
                 routing: vector_core::transport::supported().len() > 1,
                 updates: crate::settings::UPDATES,
             },
-            theme,
+            look,
+            sync_theme,
             open_select: None,
             on,
             flipped: HashSet::new(),
@@ -24058,6 +24126,23 @@ impl VectorApp {
                     self.popup = Some((popup, PopupAct::Notice));
                 }
             }
+            Act::ThemeVariant(id) => {
+                restyle(&mut s.look, self.live, window, |l| l.pick_variant(id));
+                pack_reload = self.live;
+            }
+            Act::ComposerColour(id) => restyle(&mut s.look, self.live, window, |l| l.pick_composer(id)),
+            Act::ThemeDevice(on) => {
+                s.flipped.insert("theme_device");
+                restyle(&mut s.look, self.live, window, |l| l.device = on);
+                pack_reload = self.live;
+            }
+            Act::ThemeSync(on) => {
+                s.flipped.insert("theme_sync");
+                s.sync_theme = on;
+                if self.live {
+                    let _ = backend::run(crate::appearance::set_syncing(on, s.look.clone()));
+                }
+            }
             Act::Select(id) => s.open_select = if s.open_select == Some(id) { None } else { Some(id) },
             Act::Pick(id, value) => {
                 s.open_select = None;
@@ -24075,15 +24160,8 @@ impl VectorApp {
                         }
                     }
                     "theme" => {
-                        s.theme = value.to_string();
-                        if crate::theme::set_theme(value) {
-                            // Cached panes and replayed rows hold the old colours.
-                            window.refresh();
-                        }
-                        if self.live {
-                            backend::prefs::set_sql("theme", value.to_string());
-                            pack_reload = true;
-                        }
+                        restyle(&mut s.look, self.live, window, |l| l.theme = value.to_string());
+                        pack_reload = self.live;
                     }
                     "auto-lock" => {
                         s.auto_lock = value.to_string();
@@ -26793,6 +26871,19 @@ impl VectorApp {
         self.on_event(UiEvent::Core(name.into(), payload), window, cx);
     }
 
+    pub(crate) fn dev_wear(&mut self, look: crate::appearance::Look, window: &mut Window) {
+        if look.wear() {
+            window.refresh();
+        }
+        if let Some(s) = self.settings.as_mut() {
+            s.look = look;
+        }
+    }
+
+    pub(crate) fn dev_open_settings(&mut self, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_settings_path(path, window, cx);
+    }
+
     pub(crate) fn dev_open_chat(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         self.open_chat(id, window, cx);
     }
@@ -27232,6 +27323,19 @@ pub(crate) fn atlas_pages(pages: &[gpui::AtlasPage]) -> String {
         format!("{w}x{h}{} {}% {}", if p.kind == gpui::AtlasTextureKind::Polychrome { "" } else { "m" }, p.used * 100 / (w * h).max(1) as usize, p.tiles) // i18n-exempt: log line
     }).collect();
     format!("atlas {}", list.join(", ")) // i18n-exempt: log line
+}
+
+/// One change to how the app looks: worn at once, then kept and shared.
+fn restyle(look: &mut crate::appearance::Look, live: bool, window: &mut Window, edit: impl FnOnce(&mut crate::appearance::Look)) {
+    edit(look);
+    // Cached panes and replayed rows hold the old colours.
+    if look.wear() {
+        window.refresh();
+    }
+    if live {
+        look.store();
+        crate::appearance::changed(look);
+    }
 }
 
 #[cfg(test)]

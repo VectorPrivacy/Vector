@@ -6,6 +6,16 @@
 pub const SUPPORTED: bool = cfg!(any(target_os = "macos", windows, target_os = "linux"));
 pub const KEY: &str = "open_at_startup";
 
+/// Whether this desktop can be asked at all: a sandboxed copy needs the Background portal,
+/// which not every desktop has.
+pub fn supported() -> bool {
+    #[cfg(target_os = "linux")]
+    if crate::flatpak::sandboxed() {
+        return imp::has_portal();
+    }
+    SUPPORTED
+}
+
 pub fn enabled() -> bool {
     SUPPORTED && imp::enabled()
 }
@@ -128,7 +138,73 @@ mod imp {
         dirs::config_dir().map(|c| c.join("autostart/vector.desktop"))
     }
 
+    /// The portal keeps the real entry outside the sandbox and can't be asked about it.
+    fn marker() -> Option<PathBuf> {
+        dirs::config_dir().map(|c| c.join("autostart-requested"))
+    }
+
+    const PORTAL: &str = "org.freedesktop.portal.Desktop"; // i18n-exempt: bus name
+    const PATH: &str = "/org/freedesktop/portal/desktop"; // i18n-exempt: object path
+    const BACKGROUND: &str = "org.freedesktop.portal.Background"; // i18n-exempt: interface
+
+    pub fn has_portal() -> bool {
+        static HAS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *HAS.get_or_init(|| {
+            zbus::blocking::Connection::session().is_ok_and(|c| {
+                c.call_method(Some(PORTAL), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(BACKGROUND, "version")).is_ok() // i18n-exempt: D-Bus
+            })
+        })
+    }
+
+    fn mark(on: bool) -> Result<(), String> {
+        let path = marker().ok_or_else(no_folder)?;
+        if on {
+            std::fs::create_dir_all(path.parent().ok_or_else(no_folder)?).map_err(|e| e.to_string())?;
+            std::fs::write(path, b"").map_err(|e| e.to_string())
+        } else {
+            let _ = std::fs::remove_file(path);
+            Ok(())
+        }
+    }
+
+    fn portal(on: bool) -> Result<(), String> {
+        use std::collections::HashMap;
+        use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
+        let conn = zbus::blocking::Connection::session().map_err(|e| e.to_string())?;
+        // Listening before asking: the answer can arrive ahead of the reply.
+        let rule = zbus::MatchRule::builder()
+            .msg_type(zbus::message::Type::Signal)
+            .interface("org.freedesktop.portal.Request") // i18n-exempt: interface
+            .and_then(|r| r.member("Response")) // i18n-exempt: signal
+            .map_err(|e| e.to_string())?
+            .build();
+        let answers = zbus::blocking::MessageIterator::for_match_rule(rule, &conn, Some(4)).map_err(|e| e.to_string())?;
+        let options: HashMap<&str, Value> = HashMap::from([
+            ("autostart", Value::from(on)),
+            ("commandline", Value::from(vec!["Vector"])), // i18n-exempt: program name
+        ]);
+        let request: OwnedObjectPath = conn
+            .call_method(Some(PORTAL), PATH, Some(BACKGROUND), "RequestBackground", &("", options)) // i18n-exempt: method
+            .and_then(|reply| reply.body().deserialize())
+            .map_err(|e| e.to_string())?;
+        mark(on)?;
+        // The desktop may ask the user first, so the answer is awaited off this thread.
+        crate::thread::spawn(move || {
+            let _conn = conn;
+            let Some(answer) = answers.filter_map(Result::ok).find(|m| m.header().path().is_some_and(|p| p.as_str() == request.as_str())) else { return };
+            let Ok((code, results)) = answer.body().deserialize::<(u32, HashMap<String, OwnedValue>)>() else { return };
+            let granted = results.get("autostart").is_some_and(|v| bool::try_from(v).unwrap_or(false));
+            if on && (code != 0 || !granted) {
+                let _ = mark(false);
+            }
+        });
+        Ok(())
+    }
+
     pub fn enabled() -> bool {
+        if crate::flatpak::sandboxed() {
+            return marker().is_some_and(|p| p.is_file());
+        }
         // i18n-exempt: desktop entry key
         entry_path().and_then(|p| std::fs::read_to_string(p).ok()).is_some_and(|s| !s.lines().any(|l| l.trim() == "Hidden=true"))
     }
@@ -144,6 +220,9 @@ mod imp {
     }
 
     pub fn set(on: bool) -> Result<(), String> {
+        if crate::flatpak::sandboxed() {
+            return portal(on);
+        }
         let path = entry_path().ok_or_else(no_folder)?;
         if !on {
             return match std::fs::remove_file(&path) {

@@ -1460,7 +1460,7 @@ impl LoginView {
                     .w(px(306.))
                     .h(px(40.))
                     .border_2()
-                    .border_color(c(PRIMARY))
+                    .border_color(c(crate::theme::FOCUS))
                     .rounded(px(7.))
                     .bg(c(APP_BG))
                     .child(
@@ -1827,7 +1827,7 @@ impl LoginView {
                         div()
                             .size(px(40.))
                             .border_2()
-                            .border_color(c(if active { PRIMARY } else { 0x5b6060 }))
+                            .border_color(c(if active { crate::theme::FOCUS } else { 0x5b6060 }))
                             .rounded(px(7.))
                             .bg(c(APP_BG))
                             .flex()
@@ -1835,7 +1835,7 @@ impl LoginView {
                             .justify_center()
                             .text_size(px(20.))
                             .when(filled, |d| d.child("\u{2022}"))
-                            .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(PRIMARY)))),
+                            .when(active && !filled, |d| d.child(div().w(px(2.)).h(px(23.)).bg(c(crate::theme::FOCUS)))),
                     );
                 }
                 block = block.child(crate::pininput::field(row, self.pin_focus.clone(), cx.entity(), crate::pininput::Digits { read: |v: &Self| &v.pin, edit: Self::pin_edit }));
@@ -2020,7 +2020,8 @@ fn art(shown: f32) -> gpui::Div {
 
 /// `.lg-head`
 fn head(lock_w: f32, lock_h: f32) -> gpui::Div {
-    div().absolute().top(px(51.)).left_0().right_0().flex().justify_center().child(img("icons/login/lockup.svg").w(px(lock_w)).h(px(lock_h)))
+    let art = if crate::theme::on_paper() { "icons/login/lockup-ink.svg" } else { "icons/login/lockup.svg" };
+    div().absolute().top(px(51.)).left_0().right_0().flex().justify_center().child(img(art).w(px(lock_w)).h(px(lock_h)))
 }
 
 /// `.lg-foot`: the credits and links.

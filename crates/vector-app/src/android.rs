@@ -207,6 +207,15 @@ pub fn immersive(on: bool) {
     }
 }
 
+/// Draws the status and navigation bar icons for a light or a dark app.
+pub fn paper(light: bool) {
+    static ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if ON.swap(light, std::sync::atomic::Ordering::Relaxed) != light {
+        // i18n-exempt: log label and JNI signatures
+        bridge("paper", |env, class| env.call_static_method(class, "paper", "(Z)V", &[jni::objects::JValue::Bool(light.into())]).map(drop));
+    }
+}
+
 /// Calls into the Kotlin bridge from outside GPUI's JNI edge.
 fn bridge(what: &str, call: impl FnOnce(&mut jni::JNIEnv, &jni::objects::JClass) -> jni::errors::Result<()>) {
     use jni::objects::{JClass, JValue};

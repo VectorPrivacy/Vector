@@ -100,11 +100,15 @@ struct DirectXRenderPipelines {
     glitch: PipelineState<GlitchInst>,
     /// Hole sprites draw with the sprite shaders through this: [`create_blend_state_for_hole`].
     hole_blend: ID3D11BlendState,
-    /// What draws the runs `Scene::quad_runs` and `glyph_runs` find need little, from the same
-    /// instance buffers.
+    /// What draws the runs `Scene::quad_runs`, `glyph_runs` and `picture_runs` find need little,
+    /// from the same instance buffers.
     plain_quads: PlainShaders,
     opaque_quads: PlainShaders,
     plain_glyphs: PlainShaders,
+    gradients: PlainShaders,
+    opaque_gradients: PlainShaders,
+    opaque_pictures: PlainShaders,
+    clear_pictures: PlainShaders,
 }
 
 struct PlainShaders {
@@ -203,6 +207,13 @@ impl DirectXRenderer {
             .context("Creating DirectX global elements")?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
             .context("Creating DirectX render pipelines")?;
+        match std::env::var("GPUI_FILL").ok().and_then(|v| v.trim().parse().ok()) {
+            Some(bits) => gpui::set_fill_savings(bits),
+            None => {
+                gpui::soften_shadows();
+                gpui::dim_pictures();
+            }
+        }
 
         let direct_composition = if disable_direct_composition {
             None
@@ -497,7 +508,7 @@ impl DirectXRenderer {
                     self.draw_subpixel_sprites(texture_id, range.start, range.len())
                 }
                 PrimitiveBatch::PolychromeSprites { texture_id, range } => {
-                    self.draw_polychrome_sprites(texture_id, &scene.polychrome_sprites, range)
+                    self.draw_polychrome_sprites(texture_id, scene, range)
                 }
                 PrimitiveBatch::Surfaces(range) => self.draw_surfaces(&scene.surfaces[range]),
                 // Only a glitch reads the frame back; a blur leaves the element's own fill over a sharp backdrop.
@@ -720,7 +731,9 @@ impl DirectXRenderer {
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         let shaders = match shading {
-            Shading::Full | Shading::Gradient | Shading::OpaqueGradient => None,
+            Shading::Full => None,
+            Shading::Gradient => Some(&self.pipelines.gradients),
+            Shading::OpaqueGradient => Some(&self.pipelines.opaque_gradients),
             Shading::Plain => Some(&self.pipelines.plain_quads),
             Shading::Opaque => Some(&self.pipelines.opaque_quads),
         };
@@ -919,7 +932,7 @@ impl DirectXRenderer {
     fn draw_polychrome_sprites(
         &mut self,
         texture_id: AtlasTextureId,
-        sprites: &[PolychromeSprite],
+        scene: &Scene,
         range: std::ops::Range<usize>,
     ) -> Result<()> {
         if range.is_empty() {
@@ -935,21 +948,34 @@ impl DirectXRenderer {
             .as_ref()
             .context("batch params buffer missing")?;
         let pipelines = &self.pipelines;
+        let sprites = &scene.polychrome_sprites;
         // Runs of holes and of pictures, in draw order: each run under its own blend.
         let mut start = range.start;
         while start < range.end {
             let hole = sprites[start].hole != 0;
             let end = (start..range.end).find(|&i| (sprites[i].hole != 0) != hole).unwrap_or(range.end);
-            pipelines.poly_sprites.draw_range_blended(
-                &devices.device_context,
-                None,
-                &texture_view,
-                batch_params,
-                slice::from_ref(&self.globals.sampler),
-                start as u32,
-                (end - start) as u32,
-                if hole { &pipelines.hole_blend } else { &pipelines.poly_sprites.blend_state },
-            )?;
+            for (shading, run) in scene.picture_runs(start..end) {
+                let plain = match shading {
+                    _ if hole => None,
+                    Shading::Opaque => Some(&pipelines.opaque_pictures),
+                    Shading::Plain => Some(&pipelines.clear_pictures),
+                    _ => None,
+                };
+                pipelines.poly_sprites.draw_range_blended(
+                    &devices.device_context,
+                    plain,
+                    &texture_view,
+                    batch_params,
+                    slice::from_ref(&self.globals.sampler),
+                    run.start as u32,
+                    run.len() as u32,
+                    match plain {
+                        Some(plain) => &plain.blend_state,
+                        None if hole => &pipelines.hole_blend,
+                        None => &pipelines.poly_sprites.blend_state,
+                    },
+                )?;
+            }
             start = end;
         }
         Ok(())
@@ -1195,6 +1221,10 @@ impl DirectXRenderPipelines {
         let plain_quads = PlainShaders::new(device, ShaderModule::PlainQuad, create_blend_state(device)?)?;
         let opaque_quads = PlainShaders::new(device, ShaderModule::PlainQuad, create_blend_state_for_overwrite(device)?)?;
         let plain_glyphs = PlainShaders::new(device, ShaderModule::PlainGlyph, create_blend_state(device)?)?;
+        let gradients = PlainShaders::new(device, ShaderModule::PlainGradient, create_blend_state(device)?)?;
+        let opaque_gradients = PlainShaders::new(device, ShaderModule::PlainGradient, create_blend_state_for_overwrite(device)?)?;
+        let opaque_pictures = PlainShaders::new(device, ShaderModule::PlainPicture, create_blend_state_for_overwrite(device)?)?;
+        let clear_pictures = PlainShaders::new(device, ShaderModule::ClearPicture, create_blend_state(device)?)?;
 
         Ok(Self {
             shadow_pipeline,
@@ -1210,6 +1240,10 @@ impl DirectXRenderPipelines {
             plain_quads,
             opaque_quads,
             plain_glyphs,
+            gradients,
+            opaque_gradients,
+            opaque_pictures,
+            clear_pictures,
         })
     }
 }
@@ -2029,6 +2063,9 @@ pub(crate) mod shader_resources {
         Glitch,
         PlainQuad,
         PlainGlyph,
+        PlainGradient,
+        PlainPicture,
+        ClearPicture,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -2109,6 +2146,18 @@ pub(crate) mod shader_resources {
                 ShaderModule::PlainGlyph => match target {
                     ShaderTarget::Vertex => PLAIN_GLYPH_VERTEX_BYTES,
                     ShaderTarget::Fragment => PLAIN_GLYPH_FRAGMENT_BYTES,
+                },
+                ShaderModule::PlainGradient => match target {
+                    ShaderTarget::Vertex => PLAIN_GRADIENT_VERTEX_BYTES,
+                    ShaderTarget::Fragment => PLAIN_GRADIENT_FRAGMENT_BYTES,
+                },
+                ShaderModule::PlainPicture => match target {
+                    ShaderTarget::Vertex => PLAIN_PICTURE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => PLAIN_PICTURE_FRAGMENT_BYTES,
+                },
+                ShaderModule::ClearPicture => match target {
+                    ShaderTarget::Vertex => CLEAR_PICTURE_VERTEX_BYTES,
+                    ShaderTarget::Fragment => CLEAR_PICTURE_FRAGMENT_BYTES,
                 },
                 ShaderModule::Glitch => match target {
                     ShaderTarget::Vertex => GLITCH_VERTEX_BYTES,
@@ -2197,6 +2246,9 @@ pub(crate) mod shader_resources {
                 ShaderModule::Glitch => "glitch",
                 ShaderModule::PlainQuad => "plain_quad",
                 ShaderModule::PlainGlyph => "plain_glyph",
+                ShaderModule::PlainGradient => "plain_gradient",
+                ShaderModule::PlainPicture => "plain_picture",
+                ShaderModule::ClearPicture => "clear_picture",
             }
         }
     }

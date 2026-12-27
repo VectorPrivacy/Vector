@@ -19,6 +19,7 @@ use crate::features::spline::Splines;
 use crate::frame::color_correlation_map::ColorCorrelationParams;
 use crate::frame::modular::ModularStorage;
 use crate::frame::quantizer::LfQuantFactors;
+use crate::frame::shrink;
 use crate::frame::{DataStatus, DecoderState, Frame};
 use crate::headers::Orientation;
 use crate::headers::color_encoding::ColorSpace;
@@ -560,11 +561,12 @@ impl Frame {
             channel_types.push((DataTypeTag::U16, None));
         }
 
+        let shrunk = shrink::applied(decoder_state, frame_header);
         let mut pipeline = RenderPipelineBuilder::<T>::new(
             &channel_types,
-            frame_header.size_upsampled(),
+            shrink::size(frame_header.size_upsampled(), shrunk),
             frame_header.upsampling.ilog2() as usize,
-            frame_header.log_group_dim(),
+            frame_header.log_group_dim() - shrunk as usize,
             buffer_recycler,
         );
 
@@ -580,16 +582,20 @@ impl Frame {
         }
 
         for c in 0..3 {
-            if frame_header.hshift(c) != 0 {
+            // A shrunk frame has every channel at its own size already.
+            if shrunk == 0 && frame_header.hshift(c) != 0 {
                 pipeline = pipeline.add_inout_stage(HorizontalChromaUpsample::new(c));
             }
-            if frame_header.vshift(c) != 0 {
+            if shrunk == 0 && frame_header.vshift(c) != 0 {
                 pipeline = pipeline.add_inout_stage(VerticalChromaUpsample::new(c));
             }
         }
 
         let filters = &frame_header.restoration_filter;
-        if filters.gab {
+        if filters.gab && shrunk > 0 {
+            let (near, far) = shrink::gaborish(filters, shrunk);
+            pipeline = pipeline.add_inout_stage(GaborishStage::new(near, far));
+        } else if filters.gab {
             pipeline = pipeline.add_inout_stage(GaborishStage::new(
                 [
                     filters.gab_x_weight1,
@@ -605,7 +611,9 @@ impl Frame {
         }
 
         let rf = &frame_header.restoration_filter;
-        if rf.epf_iters >= 3 {
+        // It evens out detail finer than a shrunk frame has.
+        let epf_iters = if shrunk > 0 { 0 } else { rf.epf_iters };
+        if epf_iters >= 3 {
             pipeline = pipeline.add_inout_stage(Epf0Stage::new(
                 rf.epf_pass0_sigma_scale,
                 rf.epf_border_sad_mul,
@@ -613,7 +621,7 @@ impl Frame {
                 epf_sigma.clone(),
             ))
         }
-        if rf.epf_iters >= 1 {
+        if epf_iters >= 1 {
             pipeline = pipeline.add_inout_stage(Epf1Stage::new(
                 1.0,
                 rf.epf_border_sad_mul,
@@ -621,7 +629,7 @@ impl Frame {
                 epf_sigma.clone(),
             ))
         }
-        if rf.epf_iters >= 2 {
+        if epf_iters >= 2 {
             pipeline = pipeline.add_inout_stage(Epf2Stage::new(
                 rf.epf_pass2_sigma_scale,
                 rf.epf_border_sad_mul,

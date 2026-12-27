@@ -86,7 +86,10 @@ pub(crate) fn describe() -> &'static str {
 fn swap_or_default() -> &'static str {
     #[cfg(target_os = "android")]
     if gpui_wgpu::hardware_buffers::enabled() {
-        return "hardware buffers, partial redraw (this GPU's default)"; // i18n-exempt: diagnostic report
+        return match gpui_wgpu::hardware_buffers::android_property(c"debug.vector.damage").as_str() {
+            "1" => "hardware buffers, partial redraw (this GPU's default)", // i18n-exempt: diagnostic report
+            _ => "hardware buffers (this GPU's default)",                   // i18n-exempt: diagnostic report
+        };
     }
     "swap chain" // i18n-exempt: diagnostic report
 }

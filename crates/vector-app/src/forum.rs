@@ -8,7 +8,7 @@ use gpui::prelude::*;
 use gpui::{AnyElement, App, Entity, FontWeight, ListAlignment, ListState, SharedString, Window, div, img, px, svg};
 
 use crate::composer::TextInput;
-use crate::data::{Channel, ForumMeta, Store};
+use crate::data::{Channel, ForumMeta, Row, Store};
 use crate::kit::Tipped as _;
 use crate::t;
 use crate::theme::*;
@@ -161,6 +161,46 @@ impl Folding {
     }
 }
 
+/// Where a page read before opens.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Resume {
+    /// The first comment or reply since the last read.
+    New(String),
+    /// Nothing is new: the newest one read.
+    Read(String),
+}
+
+/// `read` is the second the page was last read through. Threads run in time order and comment
+/// trees in the order drawn, so "first new" is the first on the page either way.
+pub fn resume_at(messages: &[Message], post: &str, read: u64, apart: bool) -> Option<Resume> {
+    let mut order: Vec<usize> = if apart {
+        (0..messages.len()).filter(|&i| messages[i].thread.as_deref() == Some(post)).collect()
+    } else {
+        tree(messages, post).into_iter().skip(1).map(|(i, _)| i).collect()
+    };
+    if apart {
+        order.sort_by_key(|&i| messages[i].at);
+    }
+    if let Some(&i) = order.iter().find(|&&i| !messages[i].mine && messages[i].at / 1000 > read) {
+        return Some(Resume::New(messages[i].id.clone()));
+    }
+    order.into_iter().max_by_key(|&i| messages[i].at).map(|i| Resume::Read(messages[i].id.clone()))
+}
+
+/// Puts the row a page resumes at on screen. `height` is the viewport's, `ix` the row of the
+/// message resumed at; `apart` threads carry a NEW divider just above their first new reply.
+pub fn scroll_resume(list: &gpui::ListState, resume: &Resume, ix: usize, height: gpui::Pixels, apart: bool) {
+    let height = if height > gpui::px(0.) { height } else { gpui::px(600.) };
+    let (ix, above) = match resume {
+        // What was read stays in view above the first new one.
+        Resume::New(_) => (ix.saturating_sub(apart as usize), 0.25),
+        Resume::Read(_) if apart => return list.scroll_to_end(),
+        Resume::Read(_) => (ix, 0.5),
+    };
+    list.scroll_to(gpui::ListOffset { item_ix: ix, offset_in_item: gpui::px(0.) });
+    list.scroll_by(-height * above);
+}
+
 /// The rows under `post`, depth first: deep replies fold behind a stub until opened.
 pub fn layout(messages: &[Message], post: &str, folding: &Folding, metrics: Metrics) -> (Vec<Entry>, HashMap<String, Node>) {
     let order = tree(messages, post);
@@ -301,6 +341,8 @@ pub struct Forum {
     pub await_post: Option<(String, String)>,
     /// A message to land on once the open post's comments are read in.
     pub jump_to: Option<String>,
+    /// The chat timeline a post's page took over from, and its row keys: back returns to its place.
+    pub behind: Option<(String, gpui::ListState, Vec<u64>)>,
     pub rows_ctx: Rc<RowCtx>,
     pub folding: Folding,
     /// The row whose stretch of the lit thread line the pointer is on.
@@ -333,6 +375,7 @@ impl Forum {
             again: HashSet::new(),
             await_post: None,
             jump_to: None,
+            behind: None,
             rows_ctx: Rc::new(RowCtx::default()),
             folding: Folding::default(),
             lit_row: String::new(),
@@ -585,6 +628,7 @@ pub fn fixture_posts(messages: &[Message], me: &str, locks: &HashMap<String, Str
         .collect()
 }
 
+#[derive(Clone)]
 pub enum Act {
     NewPost,
     /// A text channel's thread list.
@@ -615,6 +659,52 @@ fn click(on: &OnAct, act: impl Fn() -> Act + 'static) -> impl Fn(&gpui::ClickEve
 /// The space above a comment's avatar.
 pub fn row_top(level: u8) -> f32 {
     if level == 0 { 14. } else { 8. }
+}
+
+/// A post's page as timeline rows: it, a divider, then its comments as a tree. A text channel's
+/// thread (`apart`) is flat instead, with no [`Tree`].
+pub fn post_rows(messages: &[Message], post: &str, apart: bool, folding: &mut Folding, slim: bool) -> (Vec<Row>, Option<Tree>) {
+    // A comment of mine on its way out is never left folded.
+    for m in messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post)) {
+        folding.reveal(messages, post, &m.id);
+    }
+    let root = messages.iter().position(|m| m.id == post);
+    let mut rows = Vec::new();
+    if apart {
+        rows.extend(root.map(|index| Row::Message { index, first: true, run: 1, shown: 0 }));
+        let mut replies: Vec<usize> = (0..messages.len()).filter(|&i| messages[i].thread.as_deref() == Some(post)).collect();
+        replies.sort_by_key(|&i| messages[i].at);
+        if !replies.is_empty() && !rows.is_empty() {
+            rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
+        }
+        let mut prev: Option<usize> = None;
+        let mut marked = folding.fresh_after == 0;
+        for i in replies {
+            // A reply answering another reply shows that quote, so it heads its own run.
+            let m = &messages[i];
+            let mut first = m.replied_to != post || prev.is_none_or(|p| messages[p].npub != m.npub || m.at.saturating_sub(messages[p].at) > 7 * 60_000);
+            if !marked && !m.mine && m.at / 1000 > folding.fresh_after {
+                rows.push(Row::Unread);
+                marked = true;
+                first = true;
+            }
+            rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
+            prev = Some(i);
+        }
+        return (rows, None);
+    }
+    let metrics = Metrics::new(slim);
+    let (entries, nodes) = layout(messages, post, folding, metrics);
+    if let Some(index) = root {
+        rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
+        let n = messages.iter().filter(|m| m.thread.as_deref() == Some(post)).count() as i64;
+        rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
+    }
+    rows.extend(entries.into_iter().map(|e| match e {
+        Entry::Comment(index) => Row::Message { index, first: true, run: 1, shown: 0 },
+        Entry::More(parent) => Row::More { parent },
+    }));
+    (rows, Some(Tree { post: post.to_string(), nodes, metrics }))
 }
 
 /// The thread lines beside a row: one per ancestor, an elbow into the row's own avatar or stub,
@@ -751,7 +841,7 @@ fn new_post_button(on: &OnAct, slim: bool) -> gpui::Stateful<gpui::Div> {
 
 /// A phone's New Post: floating over the feed's corner, so the toolbar leaves the tags room.
 pub fn post_fab(on: &OnAct) -> AnyElement {
-    new_post_button(on, true).absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
+    new_post_button(on, true).occlude().absolute().right(px(16.)).bottom(px(18.)).shadow_lg().into_any_element()
 }
 
 fn sort_button(on: &OnAct, slim: bool) -> impl IntoElement {
@@ -1635,6 +1725,32 @@ mod tests {
 
     fn msg(id: &str, at: u64, thread: Option<&str>, parent: &str) -> Message {
         Message { id: id.into(), at, thread: thread.map(str::to_string), replied_to: parent.into(), ..Default::default() }
+    }
+
+    #[test]
+    fn a_page_resumes_at_the_first_new_comment_or_the_newest_read() {
+        let ms = vec![
+            msg("p", 1000, None, ""),
+            msg("a", 2000, Some("p"), "p"),
+            msg("b", 9000, Some("p"), "a"),
+            msg("c", 5000, Some("p"), "p"),
+        ];
+        let new = |id: &str| Some(Resume::New(id.to_string()));
+        // A tree takes the first new one as drawn (b sits under a), a thread the earliest.
+        assert_eq!(resume_at(&ms, "p", 2, false), new("b"));
+        assert_eq!(resume_at(&ms, "p", 2, true), new("c"));
+        assert_eq!(resume_at(&ms, "p", 9, false), Some(Resume::Read("b".into())));
+        assert_eq!(resume_at(&ms[..1], "p", 9, false), None);
+        let mut mine = ms.clone();
+        mine[3].mine = true;
+        assert_eq!(resume_at(&mine, "p", 2, true), new("b"), "my own reply is never news");
+
+        let mut folding = Folding { fresh_after: 2, ..Default::default() };
+        let (rows, _) = post_rows(&ms, "p", true, &mut folding, false);
+        let line = rows.iter().position(|r| matches!(r, Row::Unread)).unwrap();
+        assert!(matches!(rows[line + 1], Row::Message { index: 3, first: true, .. }), "the NEW line sits above the first new reply");
+        folding.fresh_after = 0;
+        assert!(!post_rows(&ms, "p", true, &mut folding, false).0.iter().any(|r| matches!(r, Row::Unread)));
     }
 
     #[test]

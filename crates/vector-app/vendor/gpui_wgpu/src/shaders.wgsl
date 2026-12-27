@@ -1781,9 +1781,9 @@ fn vs_poly_sprite(@builtin(vertex_index) vertex_id: u32, @builtin(instance_index
 
 // Where the four texels the filter mixes are not all opaque, they are mixed premultiplied, as a
 // browser or a compositor does: a clear texel's colour must not bleed a dark fringe into the
-// edge. Opaque texels mix the same either way and keep the sampler's own result.
+// edge. Opaque texels, and clear ones, mix the same either way and keep the sampler's own result.
 fn premultiplied_filter(sample: vec4<f32>, uv: vec2<f32>) -> vec4<f32> {
-    if (sample.a >= 1.0) {
+    if (sample.a >= 1.0 || sample.a <= 0.0) {
         return sample;
     }
     let size = vec2<f32>(textureDimensions(t_sprite, 0));

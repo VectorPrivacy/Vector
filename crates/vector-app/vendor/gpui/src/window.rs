@@ -27,6 +27,7 @@ use crate::{
     WindowVisibility, point, prelude::*, px, rems, size, transparent_black,
 };
 
+use crate::scene::Look;
 use crate::gestures::{GestureTuning, RecognizedTouchGesture, TouchGestureRecognizer};
 use crate::interactive::TouchEvent;
 use anyhow::{Context as _, Result, anyhow};
@@ -1160,6 +1161,8 @@ pub(crate) struct DeferredDraw {
     opacity: f32,
     /// Whether the deferral point was drawn without input.
     input_muted: bool,
+    /// Whether the deferral point was inside [`Window::with_true_colors`].
+    true_colors: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
@@ -1372,6 +1375,8 @@ pub(crate) struct DrawCtx {
     opacity: f32,
     input_muted: bool,
     zoom: Option<(Point<Pixels>, f32)>,
+    look: Look,
+    true_colors: bool,
     keep_ltr: bool,
     keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     keyed_depth: usize,
@@ -1661,11 +1666,15 @@ pub struct Window {
     pub(crate) rendered_entity_stack: Vec<EntityId>,
     pub(crate) element_offset_stack: Vec<Point<Pixels>>,
     pub(crate) element_opacity: f32,
+    /// Inside [`Window::with_true_colors`]: nothing painted is shaded.
+    true_colors: bool,
     pub(crate) input_muted: bool,
     /// The deferred draw being laid out, by its priority: what it defers goes above it.
     deferred_within: Option<(usize, usize)>,
     /// A scaled subtree's map, `p -> a + p * k` in window points, composed with any outer one.
     pub(crate) element_zoom: Option<(Point<Pixels>, f32)>,
+    /// How the sliding views being drawn are shown, which what they hold is drawn without.
+    pub(crate) look: Look,
     pub(crate) content_mask_stack: Vec<ContentMask<Pixels>>,
     pub(crate) requested_autoscroll: Option<Bounds<Pixels>>,
     /// A tab stop the keyboard just moved to, to be scrolled into view where it next prepaints.
@@ -2985,9 +2994,11 @@ impl Window {
             element_offset_stack: Vec::new(),
             content_mask_stack: Vec::new(),
             element_opacity: 1.0,
+            true_colors: false,
             input_muted: false,
             deferred_within: None,
             element_zoom: None,
+            look: Look::PLAIN,
             requested_autoscroll: None,
             reveal_focus: None,
             scroll_parents: Vec::new(),
@@ -3205,6 +3216,18 @@ macro_rules! shift_mask {
             pub(crate) fn shift(&mut self, d: Point<$p>) {
                 self.bounds.origin = point(self.bounds.origin.x + d.x, self.bounds.origin.y + d.y);
                 self.fade.shift(d);
+            }
+
+            /// Scale the mask's rectangle and move it, `p -> a + p * k`; its rounding and the
+            /// length of its ramps stay.
+            pub(crate) fn zoom(&mut self, a: Point<$p>, k: f32) {
+                let b = self.bounds;
+                self.bounds = Bounds {
+                    origin: point(a.x + b.origin.x * k, a.y + b.origin.y * k),
+                    size: size(b.size.width * k, b.size.height * k),
+                };
+                let f = &mut self.fade;
+                (f.top, f.bottom, f.left, f.right) = (a.y + f.top * k, a.y + f.bottom * k, a.x + f.left * k, a.x + f.right * k);
             }
         }
     };
@@ -4539,10 +4562,7 @@ impl Window {
             pad: 0,
             bounds: self.underline_bounds(origin, width, style),
             content_mask: self.snapped_content_mask(),
-            color: style
-                .color
-                .unwrap_or_default()
-                .opacity(self.element_opacity()),
+            color: self.shade(style.color.unwrap_or_default()).opacity(self.element_opacity()),
             thickness: self.snap_stroke(style.thickness),
             wavy: style.wavy.into(),
         }
@@ -5534,6 +5554,7 @@ impl Window {
                 let prepaint_start = self.prepaint_index();
                 if let Some(mut element) = element {
                     self.deferred_within = Some(self.next_frame.deferred_draws[deferred_draw_ix].priority);
+                    let outer_colors = mem::replace(&mut self.true_colors, self.next_frame.deferred_draws[deferred_draw_ix].true_colors);
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             // Hit areas take the clip its painting does.
@@ -5552,6 +5573,7 @@ impl Window {
                         });
                     });
                     self.deferred_within = None;
+                    self.true_colors = outer_colors;
                     self.next_frame.deferred_draws[deferred_draw_ix].accessed_entities =
                         accessed_entities;
                     self.next_frame.deferred_draws[deferred_draw_ix].element = Some(element);
@@ -5621,7 +5643,11 @@ impl Window {
                                 let opacity = (deferred_draw.opacity < 1.).then_some(deferred_draw.opacity);
                                 window.with_zoom_state(deferred_draw.zoom, |window| {
                                     window.with_input_muted(deferred_draw.input_muted, |window| {
-                                        window.with_element_opacity(opacity, |window| element.paint(window, cx))
+                                        window.with_element_opacity(opacity, |window| {
+                                            let outer = mem::replace(&mut window.true_colors, deferred_draw.true_colors);
+                                            element.paint(window, cx);
+                                            window.true_colors = outer;
+                                        })
                                     })
                                 });
                             });
@@ -5692,6 +5718,8 @@ impl Window {
             opacity: self.element_opacity,
             input_muted: self.input_muted,
             zoom: self.element_zoom,
+            look: self.look,
+            true_colors: self.true_colors,
             keep_ltr: self.keep_ltr,
             keyed_outer: self.keyed_outer.clone(),
             keyed_depth: self.keyed_depth,
@@ -5711,6 +5739,8 @@ impl Window {
         self.element_opacity = ctx.opacity;
         self.input_muted = ctx.input_muted;
         self.element_zoom = ctx.zoom;
+        self.look = ctx.look;
+        self.true_colors = ctx.true_colors;
         self.keep_ltr = ctx.keep_ltr;
         self.keyed_outer.clone_from(&ctx.keyed_outer);
         self.keyed_depth = ctx.keyed_depth;
@@ -5727,6 +5757,8 @@ impl Window {
             opacity,
             input_muted,
             zoom,
+            look,
+            true_colors,
             keep_ltr,
             keyed_outer,
             keyed_depth,
@@ -5742,6 +5774,8 @@ impl Window {
         self.element_opacity = opacity;
         self.input_muted = input_muted;
         self.element_zoom = zoom;
+        self.look = look;
+        self.true_colors = true_colors;
         self.keep_ltr = keep_ltr;
         self.keyed_outer = keyed_outer;
         self.keyed_depth = keyed_depth;
@@ -5901,6 +5935,7 @@ impl Window {
             rem_size: d.rem_size,
             opacity: d.opacity,
             input_muted: d.input_muted,
+            true_colors: d.true_colors,
             zoom: d.zoom,
             priority: d.priority,
             element: None,
@@ -5978,6 +6013,7 @@ impl Window {
                     rem_size: deferred_draw.rem_size,
                     opacity: deferred_draw.opacity,
                     input_muted: deferred_draw.input_muted,
+                    true_colors: deferred_draw.true_colors,
                     zoom: deferred_draw.zoom,
                     priority: deferred_draw.priority,
                     element: None,
@@ -6135,10 +6171,11 @@ impl Window {
         result
     }
 
-    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top.
-    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self)) {
+    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top, shown
+    /// through `look`.
+    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, look: Look, f: impl FnOnce(&mut Self)) {
         let scale = self.scale_factor();
-        self.next_frame.scene.push_outer(outer, scale);
+        self.next_frame.scene.push_outer(outer, scale, look);
         self.keyed_root(f);
         self.next_frame.scene.pop_outer();
     }
@@ -6424,6 +6461,19 @@ impl Window {
         let result = f(self);
         self.next_frame.scene.zoom = previous_device;
         self.element_zoom = previous;
+        result
+    }
+
+    /// Runs `f` as if nothing around it scaled, moved or faded it: whoever shows its drawing
+    /// gives it the look that this hands to `f`.
+    pub(crate) fn with_look<R>(&mut self, f: impl FnOnce(&mut Self, Look) -> R) -> R {
+        let own = Look::new(self.element_zoom, self.element_opacity);
+        let whole = own.within(&self.look);
+        let look = std::mem::replace(&mut self.look, whole);
+        let opacity = std::mem::replace(&mut self.element_opacity, 1.);
+        let result = self.with_zoom_state(None, |window| f(window, own));
+        self.element_opacity = opacity;
+        self.look = look;
         result
     }
 
@@ -6807,9 +6857,10 @@ impl Window {
             text_style_stack: self.text_style_stack.clone(),
             content_mask,
             rem_size: self.rem_size(),
-            opacity: self.element_opacity,
+            opacity: self.element_opacity * self.look.opacity,
             input_muted: self.input_muted,
-            zoom: self.element_zoom,
+            true_colors: self.true_colors,
+            zoom: self.look.zoom(self.element_zoom),
             priority,
             element: Some(element),
             absolute_offset,
@@ -6826,6 +6877,31 @@ impl Window {
     /// for performance reasons.
     ///
     /// This method should only be called as part of the paint phase of element drawing.
+    /// Paints `f` in the colours as written, whatever shade the window wears: what lies over a
+    /// picture or video, or shows a colour someone picked.
+    pub fn with_true_colors<R>(&mut self, f: impl FnOnce(&mut Self) -> R) -> R {
+        let outer = std::mem::replace(&mut self.true_colors, true);
+        let result = f(self);
+        self.true_colors = outer;
+        result
+    }
+
+    fn shade(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shaded(color) }
+    }
+
+    fn shade_ink(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shade::shaded_ink(color) }
+    }
+
+    fn shade_shadow(&self, color: Hsla) -> Hsla {
+        if self.true_colors { color } else { crate::shade::shaded_shadow(color) }
+    }
+
+    fn shade_background(&self, background: Background) -> Background {
+        if self.true_colors { background } else { crate::shade::shaded_background(background) }
+    }
+
     pub fn paint_layer<R>(&mut self, bounds: Bounds<Pixels>, f: impl FnOnce(&mut Self) -> R) -> R {
         self.invalidator.debug_assert_paint();
 
@@ -6955,7 +7031,7 @@ impl Window {
             let all = (l.make)(l.level.get());
             let Some(shadow) = all.get((s.pad >> 31) as usize) else { return };
             let spread = ScaledPixels(shadow.spread_radius.0 * scale);
-            let color = shadow.color.opacity(*opacity);
+            let color = crate::shade::shaded_shadow(shadow.color).opacity(*opacity);
             let blur = shadow.blur_radius.scale(scale);
             let at = s.element_bounds + shadow.offset.scale(scale);
             let inset = s.inset == 1;
@@ -7327,7 +7403,7 @@ impl Window {
                 } else {
                     corner_radii.scale(scale_factor)
                 },
-                color: shadow.color.opacity(opacity),
+                color: self.shade_shadow(shadow.color).opacity(opacity),
                 element_bounds,
                 element_corner_radii,
                 inset: mode,
@@ -7372,7 +7448,7 @@ impl Window {
                 bounds: self.cover_bounds(hole),
                 content_mask,
                 corner_radii: hole_corner_radii.scale(scale_factor),
-                color: shadow.color.opacity(opacity),
+                color: self.shade_shadow(shadow.color).opacity(opacity),
                 element_bounds,
                 element_corner_radii,
                 inset: 1,
@@ -7480,8 +7556,8 @@ impl Window {
             order: 0,
             bounds: snapped_bounds,
             content_mask: self.snapped_content_mask(),
-            background: quad.background.opacity(opacity),
-            border_color: quad.border_color.opacity(opacity),
+            background: self.shade_background(quad.background).opacity(opacity),
+            border_color: self.shade(quad.border_color).opacity(opacity),
             corner_radii: quad.corner_radii.scale(self.scale_factor()),
             border_widths: snapped_border_widths,
             border_style: quad.border_style,
@@ -7559,7 +7635,7 @@ impl Window {
         let opacity = self.element_opacity();
         path.content_mask = content_mask;
         let color: Background = color.into();
-        path.color = color.opacity(opacity);
+        path.color = self.shade_background(color).opacity(opacity);
         self.next_frame
             .scene
             .insert_primitive(path.scale(scale_factor));
@@ -7579,7 +7655,7 @@ impl Window {
         let mut path = make(bounds).unwrap_or_else(|| Path::new(bounds.origin));
         path.bounds = bounds;
         path.content_mask = self.content_mask();
-        path.color = color.into().opacity(self.element_opacity());
+        path.color = self.shade_background(color.into()).opacity(self.element_opacity());
         let mut path = path.scale(scale);
         path.live = Some(crate::scene::LivePath { make: Rc::new(make), bounds, scale, moved: Point::default(), zoomed: 1. });
         self.next_frame.scene.insert_primitive(path);
@@ -7649,7 +7725,7 @@ impl Window {
             bounds,
             content_mask: self.snapped_content_mask(),
             thickness: self.snap_stroke(style.thickness),
-            color: style.color.unwrap_or_default().opacity(opacity),
+            color: self.shade(style.color.unwrap_or_default()).opacity(opacity),
             wavy: false.into(),
         });
     }
@@ -7672,6 +7748,7 @@ impl Window {
     ) -> Result<()> {
         self.invalidator.debug_assert_paint();
 
+        let color = self.shade_ink(color);
         let element_opacity = self.element_opacity();
         let scale_factor = self.scale_factor();
         let glyph_origin = origin.scale(scale_factor);
@@ -7928,7 +8005,7 @@ impl Window {
             pad: 0,
             bounds: final_bounds,
             content_mask,
-            color: color.opacity(element_opacity),
+            color: self.shade_ink(color).opacity(element_opacity),
             tile,
             transformation,
         });

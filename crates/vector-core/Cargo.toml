@@ -101,7 +101,7 @@ miniz_oxide = "0.8"
 # same audited RustCrypto primitives and round-tripped against nostr's own
 # encrypt in tests. Both crates are already in the tree transitively.
 hmac = "0.12"
-chacha20 = { version = "0.9", features = ["zeroize"] }
+chacha20 = { version = "0.10", features = ["cipher", "zeroize"] }
 # The vault's shield: one hash of a 16 KiB prekey per read.
 blake3 = "1.8"
 # Device transfer: SPAKE2 turns a short typed code into a strong shared key (the construction
@@ -170,6 +170,10 @@ webpki-roots = "1"
 # Platform
 libc = "0.2"
 
+# sha2 0.10 uses the ARMv8 SHA-256 instructions only behind `asm`. MSVC can't assemble its C half.
+[target.'cfg(all(target_arch = "aarch64", not(windows)))'.dependencies]
+sha2 = { version = "0.10.9", features = ["asm"] }
+
 # Vector Web: the browser supplies the clock, entropy, timers and the executor.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 # The version Iroh uses: two reqwest versions with `stream` link two wasm-streams, whose exports collide.
@@ -180,6 +184,7 @@ wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 js-sys = "0.3"
 wasmtimer = "0.4"
+blake3 = { version = "1.8", features = ["wasm32_simd"] }
 # The crypto provider a Mini App node's QUIC endpoint is built with, as natively.
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 

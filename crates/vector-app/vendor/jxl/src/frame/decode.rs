@@ -18,6 +18,7 @@ use super::modular::{
 use super::quant_weights::DequantMatrices;
 use super::quantizer::{LfQuantFactors, QuantizerParams};
 use super::render::pipeline;
+use super::shrink;
 use super::{HfMetaSplitter, HfMetaViews, LfImageSplitter};
 use crate::bit_reader::BitReader;
 use crate::entropy_coding::decode::Histograms;
@@ -786,6 +787,10 @@ impl Frame {
         };
 
         let mut vardct_buffers = self.buffer_recycler.vardct_buffers.get();
+        let shrunk = shrink::applied(&self.decoder_state, &self.header);
+        if shrunk > 0 && self.group_status.channel_status[group][0] == DataStatus::Zero {
+            return Err(Error::ApiUsageError("a shrunk frame has no preview"));
+        }
         if self.group_status.channel_status[group][0] == DataStatus::Zero && render_vardct {
             info!("Upsampling LF for group {group}");
             upsample_lf_group(
@@ -816,6 +821,7 @@ impl Frame {
                     .quant_biases,
                 &mut pixels,
                 &mut vardct_buffers,
+                shrunk,
             )?;
         }
         if let Some(pixels) = pixels {

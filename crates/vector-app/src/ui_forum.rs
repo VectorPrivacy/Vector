@@ -20,6 +20,17 @@ use vector_core::community::forum::{MAX_POST_TAGS, PostStateChange};
 use vector_core::Message;
 use vector_core::db::threads::ForumPost;
 
+/// Where a feed list is drawn and how: the window's and the overlay's differ only here.
+pub(super) struct FeedView {
+    pub list: gpui::ListState,
+    pub rows: Rc<Vec<crate::forum::FeedRow>>,
+    pub width: Rc<std::cell::Cell<f32>>,
+    pub cols: usize,
+    /// The post to show as open.
+    pub open: Option<String>,
+    pub slim: bool,
+}
+
 /// What a Forum's chat pane shows.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Mode {
@@ -163,6 +174,11 @@ impl VectorApp {
         matches!(self.forum_mode(), Some(Mode::Compose)) && self.forum.compose.as_ref().is_some_and(|c| c.poll.is_some())
     }
 
+    /// The window or the overlay over a game has this channel's posts up.
+    fn shows_forum(&self, channel: &str) -> bool {
+        self.open.as_deref() == Some(channel) || self.overlay_forum.as_deref() == Some(channel)
+    }
+
     pub(super) fn notify_forum(&self, cx: &mut Context<Self>) {
         crate::pane::notify(&self.panes.forum, cx);
         crate::pane::notify(&self.panes.chat, cx);
@@ -176,6 +192,7 @@ impl VectorApp {
             self.forum.compose = None;
             self.forum.edit = None;
             self.forum.await_post = None;
+            self.forum.behind = None;
             Rc::make_mut(&mut self.forum.rows_ctx).tree = None;
         }
         let Some(ch) = self.forum_channel() else {
@@ -205,7 +222,7 @@ impl VectorApp {
             this.update(cx, |this, cx| {
                 this.forum.walks.remove(&channel);
                 match res {
-                    Ok(false) if this.open.as_deref() == Some(channel.as_str()) && this.forum_channel().is_some() => {
+                    Ok(false) if this.open.as_deref() == Some(channel.as_str()) && this.forum_channel().is_some() || this.overlay_forum.as_deref() == Some(channel.as_str()) => {
                         this.load_feed(channel.clone(), cx);
                         this.walk_forum(channel, cx);
                     }
@@ -242,12 +259,12 @@ impl VectorApp {
         .detach();
     }
 
-    fn set_walking(&mut self, channel: &str, walking: bool, cx: &mut Context<Self>) {
+    pub(super) fn set_walking(&mut self, channel: &str, walking: bool, cx: &mut Context<Self>) {
         let feed = self.forum.feeds.entry(channel.to_string()).or_default();
         if feed.walking != walking {
             feed.walking = walking;
             feed.seq += 1;
-            if self.open.as_deref() == Some(channel) {
+            if self.shows_forum(channel) {
                 self.notify_forum(cx);
             }
         }
@@ -331,8 +348,8 @@ impl VectorApp {
         if let Some((post, at)) = seen.filter(|_| self.window_active) {
             self.read_post(&channel, &post, at, cx);
         }
-        if changed && self.open.as_deref() == Some(channel.as_str()) {
-            if matches!(self.forum_mode(), Some(Mode::Post(_))) {
+        if changed && self.shows_forum(&channel) {
+            if self.open.as_deref() == Some(channel.as_str()) && matches!(self.forum_mode(), Some(Mode::Post(_))) {
                 self.refresh_rows(false);
             }
             self.notify_forum(cx);
@@ -397,13 +414,13 @@ impl VectorApp {
             self.load_feed(chat.to_string(), cx);
         }
         if let (Some(open), Some(Mode::Post(post))) = (self.open.clone().filter(|o| o.as_ref() == chat), self.forum_mode()) {
-            self.load_thread(open, post, cx);
+            self.load_thread(open, post, None, cx);
         }
     }
 
     /// The post's messages into the chat: new ones added, held ones given the post they answer,
     /// which a copy read before its Forum row existed lacks.
-    fn merge_thread(&mut self, chat: &str, views: Vec<Message>) -> usize {
+    pub(super) fn merge_thread(&mut self, chat: &str, views: Vec<Message>) -> usize {
         let mut store = self.store.borrow_mut();
         let Some(c) = store.chat_mut(chat) else { return 0 };
         let at: HashMap<String, usize> = c.messages.iter().enumerate().map(|(i, m)| (m.id.clone(), i)).collect();
@@ -431,8 +448,14 @@ impl VectorApp {
         changed
     }
 
-    /// The post `id`'s page, with every comment this device holds read in.
+    /// The post `id`'s page, where this account left off in it.
     pub(super) fn open_post(&mut self, id: String, cx: &mut Context<Self>) {
+        self.enter_post(id, true, cx);
+    }
+
+    /// The post `id`'s page, with every comment this device holds read in. A jump goes where it
+    /// is told, so only a plain open resumes.
+    fn enter_post(&mut self, id: String, resume: bool, cx: &mut Context<Self>) {
         let Some(chat) = self.open.clone() else { return };
         // Not on the relays yet: its page opens once it lands.
         if self.message(&id).is_some_and(|m| m.mine && (m.pending || m.failed)) {
@@ -442,13 +465,12 @@ impl VectorApp {
             return;
         }
         // Read before the page marks itself read, so what arrived since still shows as new.
-        self.forum.folding.fresh_after = if self.live {
-            let thread = self.threads_apart(&chat) && self.forum.feeds.get(chat.as_ref()).is_some_and(|f| f.posts.iter().any(|p| p.id == id && p.joined));
-            if thread { vector_core::community::forum::thread_read_through(&id) } else { vector_core::community::forum::post_read_through(&chat, &id) }
-        } else {
-            let store = self.store.borrow();
-            store.chat(&chat).filter(|_| store.forum_unread.contains(&id)).and_then(|c| c.messages.iter().find(|m| m.id == id)).map_or(0, |m| m.at / 1000 + 4 * 3600)
-        };
+        let (fresh_after, read) = self.page_reads(&chat, &id);
+        self.forum.folding.fresh_after = fresh_after;
+        let height = self.timeline.viewport_bounds().size.height;
+        if self.forum_mode().is_none() {
+            self.forum.behind = Some((chat.to_string(), self.timeline.clone(), self.row_keys.clone()));
+        }
         Rc::make_mut(&mut self.forum.rows_ctx).lit = None;
         let post = id.clone();
         self.swap_draft(|app| app.forum.post = Some(post), cx);
@@ -458,40 +480,88 @@ impl VectorApp {
             self.read_post(&chat, &id, at, cx);
         }
         self.notify_forum(cx);
-        self.load_thread(chat, id, cx);
+        self.load_thread(chat, id, Some((read, height)).filter(|_| resume && read > 0), cx);
+    }
+
+    /// The second a page's new marks start after, and the one it resumes from: 0 when it was
+    /// never opened, which reads from the top.
+    pub(crate) fn page_reads(&self, chat: &str, post: &str) -> (u64, u64) {
+        if !self.live {
+            let store = self.store.borrow();
+            let at = store.chat(chat).filter(|_| store.forum_unread.contains(post)).and_then(|c| c.messages.iter().find(|m| m.id == post)).map_or(0, |m| m.at / 1000 + 4 * 3600);
+            return (at, at);
+        }
+        // The page's own marker: reading the Channel's feed is not reading the comments.
+        let own = vector_core::community::forum::thread_read_through(post);
+        if own > 0 {
+            return (own, own);
+        }
+        let joined = self.threads_apart(chat) && self.forum.feeds.get(chat).is_some_and(|f| f.posts.iter().any(|p| p.id == post && p.joined));
+        (if joined { 0 } else { vector_core::community::forum::post_read_through(chat, post) }, 0)
     }
 
     /// Reads the open post and its comments in from the database.
-    fn load_thread(&mut self, chat: SharedString, id: String, cx: &mut Context<Self>) {
+    fn load_thread(&mut self, chat: SharedString, id: String, resume: Option<(u64, gpui::Pixels)>, cx: &mut Context<Self>) {
         if !self.live {
+            if let Some((read, height)) = resume {
+                self.resume_page(&id, read, height);
+            }
             return;
         }
         let (c, p) = (chat.to_string(), id.clone());
-        let rx = backend::run(backend::forum::thread(c, p));
+        let mut rx = backend::run(backend::forum::thread(c, p));
+        // Waited for briefly, so the page's first frame is already where it resumes.
+        if resume.is_some()
+            && let Some(res) = crate::kit::recv_until(&mut rx, web_time::Instant::now() + super::OPEN_HOLD)
+        {
+            if let Ok(views) = res {
+                self.thread_landed(chat, id, views, resume, cx);
+            }
+            return;
+        }
         cx.spawn(async move |this, cx| {
             let Ok(Ok(views)) = rx.await else { return };
-            this.update(cx, |this, cx| {
-                if this.open.as_ref() != Some(&chat) || this.forum.post.as_deref() != Some(id.as_str()) {
-                    return;
-                }
-                let last = views.iter().map(|m| m.at).max();
-                if this.merge_thread(&chat, views) > 0 {
-                    this.relayout_thread(false, cx);
-                }
-                if let Some(at) = last {
-                    this.read_post(&chat, &id, at, cx);
-                }
-                if let Some(target) = this.forum.jump_to.take() {
-                    this.jump_to_message(target, cx);
-                }
-                cx.notify();
-            })
-            .ok();
+            this.update(cx, |this, cx| this.thread_landed(chat, id, views, resume, cx)).ok();
         })
         .detach();
     }
 
-    fn read_post(&mut self, chat: &str, post: &str, at: u64, cx: &mut Context<Self>) {
+    fn thread_landed(&mut self, chat: SharedString, id: String, views: Vec<Message>, resume: Option<(u64, gpui::Pixels)>, cx: &mut Context<Self>) {
+        if self.open.as_ref() != Some(&chat) || self.forum.post.as_deref() != Some(id.as_str()) {
+            return;
+        }
+        let last = views.iter().map(|m| m.at).max();
+        if self.merge_thread(&chat, views) > 0 {
+            self.relayout_thread(false, cx);
+        }
+        if let Some(at) = last {
+            self.read_post(&chat, &id, at, cx);
+        }
+        // A late answer leaves a page already scrolled where it is.
+        let top = self.timeline.logical_scroll_top();
+        if let Some((read, height)) = resume.filter(|_| top.item_ix == 0 && top.offset_in_item == px(0.)) {
+            self.resume_page(&id, read, height);
+        }
+        if let Some(target) = self.forum.jump_to.take() {
+            self.jump_to_message(target, cx);
+        }
+        cx.notify();
+    }
+
+    fn resume_page(&mut self, post: &str, read: u64, height: gpui::Pixels) {
+        let Some(chat) = self.open.clone() else { return };
+        let apart = self.threads_apart(&chat);
+        let Some(resume) = self.store.borrow().chat(&chat).and_then(|c| crate::forum::resume_at(&c.messages, post, read, apart)) else { return };
+        let (crate::forum::Resume::New(id) | crate::forum::Resume::Read(id)) = &resume;
+        if !apart && self.row_of(id).is_none() {
+            self.unfold_to(id);
+        }
+        if let Some(ix) = self.row_of(id) {
+            crate::forum::scroll_resume(&self.timeline, &resume, ix, height, apart);
+        }
+    }
+
+    pub(super) fn read_post(&mut self, chat: &str, post: &str, at: u64, cx: &mut Context<Self>) {
         let unread = self.forum.feeds.get_mut(chat).and_then(|f| {
             let k = f.posts.iter().position(|p| p.id == post && p.unread)?;
             Rc::make_mut(&mut f.posts)[k].unread = false;
@@ -547,49 +617,14 @@ impl VectorApp {
         };
         let store = self.store.borrow();
         let chat = store.chat(self.open.as_deref()?)?;
-        // A comment of mine on its way out is never left folded.
-        for m in chat.messages.iter().filter(|m| m.mine && m.pending && m.thread.as_deref() == Some(post.as_str())) {
-            self.forum.folding.reveal(&chat.messages, &post, &m.id);
-        }
-        if store.community_of(&chat.id).and_then(|c| c.channel(&chat.id)).is_some_and(|ch| ch.threads_apart()) {
-            let mut rows = Vec::new();
-            if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
-                rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
-            }
-            let mut replies: Vec<usize> = (0..chat.messages.len()).filter(|&i| chat.messages[i].thread.as_deref() == Some(post.as_str())).collect();
-            replies.sort_by_key(|&i| chat.messages[i].at);
-            if !replies.is_empty() && !rows.is_empty() {
-                rows.push(Row::Notice(t::forum_replies(replies.len() as i64).into()));
-            }
-            let mut prev: Option<usize> = None;
-            for i in replies {
-                // A reply answering another reply shows that quote, so it heads its own run.
-                let m = &chat.messages[i];
-                let first = m.replied_to != post || prev.is_none_or(|p| chat.messages[p].npub != m.npub || m.at.saturating_sub(chat.messages[p].at) > 7 * 60_000);
-                rows.push(Row::Message { index: i, first, run: 1, shown: 0 });
-                prev = Some(i);
-            }
-            drop(store);
-            let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
-            ctx.tree = None;
-            ctx.root = Some(post);
-            return Some(rows);
-        }
-        let metrics = crate::forum::Metrics::new(self.is_slim);
-        let (entries, nodes) = crate::forum::layout(&chat.messages, &post, &self.forum.folding, metrics);
-        let mut rows = Vec::with_capacity(entries.len() + 2);
-        if let Some(index) = chat.messages.iter().position(|m| m.id == post) {
-            rows.push(Row::Message { index, first: true, run: 1, shown: 0 });
-            let n = chat.messages.iter().filter(|m| m.thread.as_deref() == Some(post.as_str())).count() as i64;
-            rows.push(Row::Notice(if n == 0 { t::forum_no_comments().into() } else { t::forum_comment_count(n).into() }));
-        }
-        rows.extend(entries.into_iter().map(|e| match e {
-            crate::forum::Entry::Comment(index) => Row::Message { index, first: true, run: 1, shown: 0 },
-            crate::forum::Entry::More(parent) => Row::More { parent },
-        }));
+        let apart = store.community_of(&chat.id).and_then(|c| c.channel(&chat.id)).is_some_and(|ch| ch.threads_apart());
+        let (rows, tree) = crate::forum::post_rows(&chat.messages, &post, apart, &mut self.forum.folding, self.is_slim);
         drop(store);
         let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
-        ctx.tree = Some(crate::forum::Tree { post, nodes, metrics });
+        ctx.tree = tree;
+        if apart {
+            ctx.root = Some(post);
+        }
         Some(rows)
     }
 
@@ -669,9 +704,18 @@ impl VectorApp {
             let ctx = Rc::make_mut(&mut self.forum.rows_ctx);
             ctx.tree = None;
             ctx.root = None;
-            let count = self.rebuild_rows();
-            self.timeline = super::timeline_state(count, cx.entity().downgrade());
-            self.timeline.scroll_to_end();
+            match self.forum.behind.take().filter(|(chat, ..)| self.open.as_deref() == Some(chat.as_str())) {
+                Some((_, list, keys)) => {
+                    self.timeline = list;
+                    self.row_keys = keys;
+                    self.relayout_keeping_top();
+                }
+                None => {
+                    let count = self.rebuild_rows();
+                    self.timeline = super::timeline_state(count, cx.entity().downgrade());
+                    self.timeline.scroll_to_end();
+                }
+            }
             self.notify_forum(cx);
             cx.notify();
             return true;
@@ -707,7 +751,7 @@ impl VectorApp {
         }
         let held = self.message(id).map(|m| m.thread.clone().unwrap_or_else(|| m.id.clone()));
         if let Some(root) = held {
-            self.open_post(root, cx);
+            self.enter_post(root, false, cx);
             self.unfold_to(id);
             if self.row_of(id).is_none() {
                 self.forum.jump_to = Some(id.to_string());
@@ -728,7 +772,7 @@ impl VectorApp {
                     return;
                 }
                 this.forum.jump_to = Some(target);
-                this.open_post(root, cx);
+                this.enter_post(root, false, cx);
             })
             .ok();
         })
@@ -747,7 +791,7 @@ impl VectorApp {
             return false;
         };
         if self.forum.post.as_ref() != Some(&root) {
-            self.open_post(root, cx);
+            self.enter_post(root, false, cx);
         }
         if self.row_of(id).is_none() {
             self.forum.jump_to = Some(id.to_string());
@@ -1057,6 +1101,62 @@ impl VectorApp {
         self.notify_forum(cx);
     }
 
+    /// The feed's cards. `weak` is redrawn as the pictures they ask for land.
+    pub(super) fn forum_list<V: 'static>(&self, ch: &Channel, view: FeedView, on: crate::forum::OnAct, on_poll: crate::timeline::OnAct, app: gpui::WeakEntity<VectorApp>, weak: gpui::WeakEntity<V>, window: &Window) -> gpui::List {
+        let FeedView { list, rows, width, cols, open, slim } = view;
+        let channel = ch.channel_id.clone();
+        let store = self.store.clone();
+        let (picks, voting) = (self.poll_picks.clone(), self.poll_voting.clone());
+        let media = self.media.clone();
+        let live = self.live;
+        let (posts, bodies) = self.forum.feeds.get(&channel).map(|f| (f.posts.clone(), f.bodies.clone())).unwrap_or_default();
+        let newest = self.forum.sorted_newest(ch);
+        let scale = window.scale_factor();
+        // A whole number of 64px steps, so a resize re-decodes a cover only now and then.
+        let cover = (cols > 0).then(|| {
+            let w = crate::forum::card_width(width.get().max(480.), cols);
+            (((w / 64.).ceil() * 64. * scale) as u32, (crate::forum::COVER_H * scale).ceil() as u32)
+        });
+        let ch = ch.clone();
+        gpui::list(list, move |i, _, cx| {
+            let Some(row) = rows.get(i) else { return div().into_any_element() };
+            let s = store.borrow();
+            let pics = |p: &ForumPost| {
+                let (key, size, take) = match cover {
+                    Some(size) => ("forum-cover", size, 1),
+                    None => ("forum", (((84. * scale).ceil() as u32) * 2, ((84. * scale).ceil() as u32) * 2), 4),
+                };
+                post_pictures(&s, &ch, p, bodies.get(&p.id), &media, key, size, take)
+            };
+            let polls = |p: &ForumPost| {
+                let poll = bodies.get(&p.id).filter(|_| ch.is_forum())?.poll.as_deref()?;
+                let look = crate::timeline::PollLook {
+                    id: &p.id,
+                    poll,
+                    now_ms: s.now_ms(),
+                    me: &s.my_npub,
+                    can_vote: crate::forum::unsent(&s, &ch.channel_id, p).is_none() && s.can_vote(&ch.channel_id),
+                    picks: picks.get(&p.id).copied().unwrap_or(0),
+                    voting: voting.contains(&p.id),
+                    voters: None,
+                };
+                Some(crate::timeline::poll_body(look, &on_poll))
+            };
+            let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, &polls, open.as_deref(), newest, slim, &on);
+            drop(s);
+            crate::media::pump(&media, weak.clone(), live, cx);
+            let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
+            if !autos.is_empty() {
+                let app = app.clone();
+                cx.defer(move |cx| {
+                    app.update(cx, |app, cx| app.start_downloads(autos, cx)).ok();
+                });
+            }
+            let last = i + 1 == rows.len();
+            div().when(last, |d| d.pb(px(if slim { 76. } else { 24. }))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
+        })
+    }
+
     /// The feed, as a pane of its own: a hover or a picture landing redraws it alone.
     pub(super) fn forum_feed_cached(&self, ch: &Channel, cx: &mut Context<Self>) -> AnyElement {
         let channel = ch.channel_id.clone();
@@ -1080,65 +1180,15 @@ impl VectorApp {
                         app.update(cx, |app, cx| app.on_act(id, act, window, cx)).ok();
                     })
                 };
-                let (picks, voting) = (app.poll_picks.clone(), app.poll_voting.clone());
                 let can_post = ch.can_post && app.store.borrow().send_lock(&channel).is_none();
                 let threads = ch.threads_apart();
                 let bar = (!threads).then(|| crate::forum::toolbar(&app.forum, &ch, can_post, app.is_slim, &on));
                 let fab = on.clone();
-                let rows = app.forum.rows.clone();
-                let media = app.media.clone();
-                let weak = cx.entity().downgrade();
-                let live = app.live;
-                let (posts, bodies) = app.forum.feeds.get(&channel).map(|f| (f.posts.clone(), f.bodies.clone())).unwrap_or_default();
-                let open = app.forum.post.clone();
                 let slim = app.is_slim;
-                let newest = app.forum.sorted_newest(&ch);
-                let scale = window.scale_factor();
                 let cols = app.forum.columns(&ch);
                 let width = app.forum.width.clone();
-                // A whole number of 64px steps, so a resize re-decodes a cover only now and then.
-                let cover = (cols > 0).then(|| {
-                    let w = crate::forum::card_width(width.get().max(480.), cols);
-                    (((w / 64.).ceil() * 64. * scale) as u32, (crate::forum::COVER_H * scale).ceil() as u32)
-                });
-                let list = gpui::list(app.forum.list.clone(), move |i, _, cx| {
-                    let Some(row) = rows.get(i) else { return div().into_any_element() };
-                    let s = store.borrow();
-                    let pics = |p: &ForumPost| {
-                        let (key, size, take) = match cover {
-                            Some(size) => ("forum-cover", size, 1),
-                            None => ("forum", (((84. * scale).ceil() as u32) * 2, ((84. * scale).ceil() as u32) * 2), 4),
-                        };
-                        post_pictures(&s, &ch, p, bodies.get(&p.id), &media, key, size, take)
-                    };
-                    let polls = |p: &ForumPost| {
-                        let poll = bodies.get(&p.id).filter(|_| ch.is_forum())?.poll.as_deref()?;
-                        let look = crate::timeline::PollLook {
-                            id: &p.id,
-                            poll,
-                            now_ms: s.now_ms(),
-                            me: &s.my_npub,
-                            can_vote: crate::forum::unsent(&s, &ch.channel_id, p).is_none() && s.can_vote(&ch.channel_id),
-                            picks: picks.get(&p.id).copied().unwrap_or(0),
-                            voting: voting.contains(&p.id),
-                            voters: None,
-                        };
-                        Some(crate::timeline::poll_body(look, &on_poll))
-                    };
-                    let el = crate::forum::feed_row(row, &s, &posts, &bodies, &ch, &pics, &polls, open.as_deref(), newest, slim, &on);
-                    drop(s);
-                    crate::media::pump(&media, weak.clone(), live, cx);
-                    let autos = std::mem::take(&mut media.borrow_mut().auto_queue);
-                    if !autos.is_empty() {
-                        let app = weak.clone();
-                        cx.defer(move |cx| {
-                            app.update(cx, |app, cx| app.start_downloads(autos, cx)).ok();
-                        });
-                    }
-                    let last = i + 1 == rows.len();
-                    div().when(last, |d| d.pb(px(if slim { 76. } else { 24. }))).when(i == 0, |d| d.pt(px(4.))).child(el).into_any_element()
-                })
-                .size_full();
+                let view = FeedView { list: app.forum.list.clone(), rows: app.forum.rows.clone(), width: width.clone(), cols, open: app.forum.post.clone(), slim };
+                let list = app.forum_list(&ch, view, on, on_poll, cx.entity().downgrade(), cx.entity().downgrade(), window).size_full();
                 let pane = app.panes.forum.entity_id();
                 let gallery = cols > 0;
                 let probe = gpui::canvas(
@@ -1166,7 +1216,7 @@ impl VectorApp {
     }
 }
 
-fn toggle_tag(tags: &mut Vec<String>, tag: String) {
+pub(super) fn toggle_tag(tags: &mut Vec<String>, tag: String) {
     match tags.iter().position(|t| *t == tag) {
         Some(i) => {
             tags.remove(i);
@@ -1277,6 +1327,138 @@ mod tests {
         assert!(!dot(&mut cx), "read, so the dot is gone without reopening the channel");
         assert!(!waiting(&mut cx).0, "and so is the header's button");
         assert!(app.read_with(&mut cx, |a, _| a.store.borrow().unread_threads.is_empty()));
+    }
+
+    #[gpui::test]
+    fn a_thread_opens_where_it_was_left_and_back_keeps_the_channels_place(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["thread_demo"].take();
+        let chat = demo["chat"].as_str().unwrap().to_string();
+        let root = demo["replies"][0]["thread"].as_str().unwrap().to_string();
+        let reply = demo["replies"][0].clone();
+        let held = json["chats"].as_array_mut().unwrap().iter_mut().find(|c| c["id"] == chat.as_str()).unwrap();
+        let messages = held["messages"].as_array_mut().unwrap();
+        let root_at = messages.iter().find(|m| m["id"] == root.as_str()).unwrap()["at"].as_u64().unwrap();
+        // Earlier talk, so the channel has somewhere to be scrolled to.
+        for i in 0..60u64 {
+            let mut m = reply.clone();
+            (m["id"], m["at"], m["thread"], m["replied_to"]) = (format!("{i:064x}").into(), (root_at - 100_000_000 + i * 600_000).into(), serde_json::Value::Null, "".into());
+            messages.push(m);
+        }
+        // Fixtures call what came four hours after the root new: replies 24 on.
+        for i in 0..40u64 {
+            let mut m = reply.clone();
+            (m["id"], m["at"], m["replied_to"]) = (format!("{:064x}", 1000 + i).into(), (root_at + (i + 1) * 600_000).into(), root.clone().into());
+            messages.push(m);
+        }
+        messages.sort_by_key(|m| m["at"].as_u64());
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let mut store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+        store.forum_unread.insert(root.clone());
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        app.update(&mut cx, |a, cx| {
+            a.timeline.pause_following_tail();
+            a.timeline.scroll_to(gpui::ListOffset { item_ix: 10, offset_in_item: px(0.) });
+            cx.notify();
+        });
+        cx.run_until_parked();
+        let place = app.read_with(&cx, |a, _| (a.row_keys[a.timeline.logical_scroll_top().item_ix], a.timeline.logical_scroll_top().offset_in_item));
+        // How far down the page the NEW line sits, as a share of its height.
+        let line = |cx: &mut gpui::VisualTestContext| {
+            app.read_with(cx, |a, _| {
+                let ix = a.rows.iter().position(|r| matches!(r, crate::data::Row::Unread))?;
+                let view = a.timeline.viewport_bounds();
+                a.timeline.bounds_for_item(ix).map(|b| f32::from(b.top() - view.top()) / f32::from(view.size.height))
+            })
+        };
+
+        app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
+        // Rows above are measured a few a frame.
+        for _ in 0..3 {
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+        }
+        let at = line(&mut cx).expect("the NEW line is drawn");
+        assert!((0.15..0.35).contains(&at), "the new replies start a quarter down, under what was read: {at}");
+        app.update(&mut cx, |a, cx| a.forum_back(cx));
+        cx.run_until_parked();
+        let back = app.read_with(&cx, |a, _| (a.row_keys[a.timeline.logical_scroll_top().item_ix], a.timeline.logical_scroll_top().offset_in_item));
+        assert_eq!(back, place, "the channel is where it was left");
+    }
+
+    #[gpui::test]
+    fn a_post_resumes_at_its_first_new_comment_even_when_folded_or_at_the_newest_read(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut json: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = json["forum_demo"].take();
+        let chat = demo["channel"]["channel_id"].as_str().unwrap().to_string();
+        let mut held = demo["chat"].clone();
+        let messages = held["messages"].as_array_mut().unwrap();
+        let post = messages.iter().find(|m| m["thread"].is_null()).unwrap().clone();
+        let (root, root_at) = (post["id"].as_str().unwrap().to_string(), post["at"].as_u64().unwrap());
+        messages.retain(|m| m["thread"] != root.as_str());
+        // Forty comments on the post, then a chain under the last read one deep enough to fold.
+        let id = |i: u64| format!("{:064x}", 2000 + i);
+        for i in 0..46u64 {
+            let mut m = post.clone();
+            let parent = match i {
+                0..40 => root.clone(),
+                40 => id(20),
+                _ => id(i - 1),
+            };
+            // Fixtures call what came four hours after the post new: only the chain's end.
+            let at = root_at + if i == 45 { 5 * 3_600_000 } else { (i + 1) * 60_000 };
+            (m["id"], m["at"], m["thread"], m["replied_to"], m["title"], m["mine"]) = (id(i).into(), at.into(), root.clone().into(), parent.into(), serde_json::Value::Null, false.into());
+            messages.push(m);
+        }
+        let community = json["communities"].as_array_mut().unwrap().iter_mut().find(|c| c["community_id"] == demo["community"]).unwrap();
+        community["channels"].as_array_mut().unwrap().push(demo["channel"].clone());
+        json["chats"].as_array_mut().unwrap().push(held);
+        let root_dir = std::path::Path::new(crate::FIXTURES).parent().unwrap();
+        let mut store = Store::from_fixture_json(&serde_json::to_vec(&json).unwrap(), root_dir).unwrap();
+        store.forum_unread.insert(root.clone());
+
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        cx.simulate_resize(gpui::size(px(1200.), px(800.)));
+        app.update_in(&mut cx, |a, window, cx| a.open_chat(chat.clone().into(), window, cx));
+        cx.run_until_parked();
+        let shown = |cx: &mut gpui::VisualTestContext, target: &str| {
+            for _ in 0..4 {
+                cx.update(|window, _| window.refresh());
+                cx.run_until_parked();
+            }
+            app.read_with(cx, |a, _| {
+                let ix = a.row_of(target).expect("unfolded into a row");
+                let view = a.timeline.viewport_bounds();
+                a.timeline.bounds_for_item(ix).is_some_and(|b| b.top() >= view.top() && b.bottom() <= view.bottom())
+            })
+        };
+        app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
+        assert!(shown(&mut cx, &id(45)), "the new comment, six deep, is on screen");
+        app.update(&mut cx, |a, cx| a.forum_back(cx));
+
+        // Nothing new: it opens at the newest one read, not at the top.
+        app.update(&mut cx, |a, cx| {
+            let mut store = a.store.borrow_mut();
+            let c = store.chat_mut(&chat).unwrap();
+            c.messages.iter_mut().find(|m| m.id == id(45)).unwrap().mine = true;
+            drop(store);
+            a.store.borrow_mut().forum_unread.insert(root.clone());
+            cx.notify();
+        });
+        app.update(&mut cx, |a, cx| a.open_post(root.clone(), cx));
+        assert!(shown(&mut cx, &id(45)), "the newest comment is on screen");
     }
 
     #[gpui::test]

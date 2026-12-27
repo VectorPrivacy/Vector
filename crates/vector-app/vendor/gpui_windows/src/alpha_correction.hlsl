@@ -33,17 +33,21 @@ float3 apply_alpha_correction3(float3 a, float3 b, float4 g) {
     return a + a * (1.0f - a) * correction;
 }
 
-float apply_contrast_and_gamma_correction(float sample, float3 color, float enhanced_contrast_factor, float4 gamma_ratios) {
-    float enhanced_contrast = light_on_dark_contrast(enhanced_contrast_factor, color);
-    float brightness = color_brightness(color);
-
-    float contrasted = enhance_contrast(sample, enhanced_contrast);
-    return apply_alpha_correction(contrasted, brightness, gamma_ratios);
-}
-
 float3 apply_contrast_and_gamma_correction3(float3 sample, float3 color, float enhanced_contrast_factor, float4 gamma_ratios) {
     float enhanced_contrast = light_on_dark_contrast(enhanced_contrast_factor, color);
 
     float3 contrasted = enhance_contrast3(sample, enhanced_contrast);
     return apply_alpha_correction3(contrasted, color, gamma_ratios);
+}
+
+// `glyph_correction` in shaders.wgsl: the contrast and brightness the correction takes, worked out
+// per sprite. A tile padded by gpui's `EXACT` holds a shadow's blur, not a letter.
+float2 glyph_correction(float3 color, uint padding, float enhanced_contrast_factor) {
+    return padding == 1u ? float2(-1.0f, 0.0f)
+                         : float2(light_on_dark_contrast(enhanced_contrast_factor, color), color_brightness(color));
+}
+
+float glyph_alpha(float sample, float2 correction, float4 gamma_ratios) {
+    return correction.x < 0.0f ? sample
+                               : apply_alpha_correction(enhance_contrast(sample, correction.x), correction.y, gamma_ratios);
 }

@@ -376,6 +376,11 @@ pub fn toggle_of(key: &str) -> Option<&'static Toggle> {
 /// One explainer per (i): a title and HTML-lite text (`SETTINGS_HELP`, `DISPLAY_EXPLAINERS`).
 pub fn help(key: &str) -> Option<(SharedString, String)> {
     let (title, text) = match key {
+        "themeDefault" => (t::settings_help_theme_default(), t::settings_help_theme_default_text()),
+        "themeCustom" => (t::settings_help_theme_custom(), t::settings_help_theme_custom_text()),
+        "themeDevice" => (t::settings_help_theme_device(), t::settings_help_theme_device_text()),
+        "themeSync" => (t::settings_help_theme_sync(), t::settings_help_theme_sync_text()),
+        "composerColour" => (t::settings_help_composer_colour(), t::settings_help_composer_colour_text()),
         "startMenu" => (t::settings_help_start_menu(), t::settings_help_start_menu_text()),
         "presence" => (t::settings_help_presence(), t::settings_help_presence_text()),
         "presenceMusic" => (t::settings_help_presence_music(), t::settings_help_presence_music_text()),
@@ -543,7 +548,9 @@ pub struct Settings {
     pub search: Entity<TextInput>,
     pub scroll: ScrollHandle,
     pub offers: Offers,
-    pub theme: String,
+    pub look: crate::appearance::Look,
+    /// The look is shared by every device of the account.
+    pub sync_theme: bool,
     /// The dropdown open, by its id.
     pub open_select: Option<&'static str>,
     /// Every toggle's value, by its key.
@@ -722,6 +729,12 @@ pub enum Act {
     Toggle(&'static str, bool),
     /// Cut everyone off from this account's presence and grant the audience again.
     Help(&'static str),
+    /// Vector's ground, light to black.
+    ThemeVariant(&'static str),
+    ComposerColour(&'static str),
+    /// Follow the device's light or dark mode.
+    ThemeDevice(bool),
+    ThemeSync(bool),
     /// Open or close a dropdown.
     Select(&'static str),
     Pick(&'static str, &'static str),
@@ -897,7 +910,8 @@ pub fn toggle(
             .left(px(2. + x))
             .size(px(20.))
             .rounded_full()
-            .bg(if white { c(0xffffff) } else { c(0x333333) })
+            // Black shades to paper, so the knob stays white on a light ground.
+            .bg(if crate::theme::on_paper() { c(0x030303) } else if white { c(0xffffff) } else { c(0x333333) })
             .shadow(vec![gpui::BoxShadow {
                 color: ca(0, 0, 0, 0.4),
                 offset: gpui::point(px(0.), px(1.)),
@@ -924,7 +938,7 @@ pub fn toggle(
                 gpui::linear_color_stop(c(crate::theme::TOGGLE_TO), 1.),
             )
         } else {
-            c(0x1a1a1a).into()
+            c(if crate::theme::on_paper() { 0x3a3a3a } else { 0x1a1a1a }).into()
         });
     if !slide {
         return track
@@ -1062,12 +1076,132 @@ fn theme_picker(s: &Settings, on: &OnAct) -> AnyElement {
         16.,
         &choices,
         &[],
-        &s.theme,
+        &s.look.theme,
         s.open_select == Some("theme"),
         look,
         move |w, cx| toggle(Act::Select("theme"), w, cx),
         move |v, w, cx| pick(Act::Pick("theme", v), w, cx),
     ))
+    .into_any_element()
+}
+
+/// A setting's name with its (i), and a line under it when it needs one.
+fn explained(label: SharedString, help: &'static str, note: Option<SharedString>, on: &OnAct) -> gpui::Div {
+    let name = div()
+        .flex()
+        .items_center()
+        .gap(px(6.))
+        .text_size(px(16.))
+        .line_height(px(19.))
+        .text_color(c(0xffffff))
+        .child(label.clone())
+        .child(info(SharedString::from(format!("{help}-info")), click(on, move || Act::Help(help))).aria_label(t::settings_about(&label)));
+    div().flex().flex_col().gap(px(2.)).child(name).when_some(note, |d, n| {
+        d.child(div().text_size(px(12.)).line_height(px(15.)).text_color(c(0x6f6f6f)).child(n))
+    })
+}
+
+/// A square of colour to choose, ringed when chosen.
+fn colour_chip(id: SharedString, label: SharedString, colour: u32, true_colour: bool, chosen: bool, pick: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -> impl IntoElement {
+    let face = div().size(px(20.)).rounded(px(5.)).bg(c(colour));
+    let face = if true_colour { crate::kit::true_colors(face).into_any_element() } else { face.into_any_element() };
+    div()
+        .id(id)
+        .aria_label(label.clone())
+        .tooltip(crate::kit::tooltip(label))
+        .size(px(28.))
+        .flex_shrink_0()
+        .rounded(px(8.))
+        .border_2()
+        .border_color(if chosen { c(PRIMARY) } else { white_a(0.1) })
+        .flex()
+        .items_center()
+        .justify_center()
+        .cursor_pointer()
+        .on_click(pick)
+        .child(face)
+}
+
+fn variant_name(id: &str) -> SharedString {
+    match id {
+        "light" => t::settings_theme_light(),
+        "grey" => t::settings_theme_grey(),
+        "slate" => t::settings_theme_slate(),
+        "charcoal" => t::settings_theme_charcoal(),
+        "pitch" => t::settings_theme_pitch(),
+        _ => t::settings_theme_black(),
+    }
+}
+
+/// How strongly each neutral stands out, which holds on every ground.
+fn composer_name(id: &str) -> SharedString {
+    match id {
+        "green" => t::settings_composer_colour_green(),
+        "white" => t::settings_composer_colour_strong(),
+        "grey" => t::settings_composer_colour_medium(),
+        "slate" => t::settings_composer_colour_soft(),
+        "charcoal" => t::settings_composer_colour_faint(),
+        _ => t::settings_composer_colour_none(),
+    }
+}
+
+/// `Default Theme`, `Custom Theme`, the device's mode and sharing across devices.
+fn theme_rows(s: &Settings, on: &OnAct) -> AnyElement {
+    let look = &s.look;
+    let custom = look.theme != "vector";
+    let chips = crate::appearance::VARIANTS.iter().map(|(id, swatch, _)| {
+        let chosen = !custom && !look.device && look.variant == *id;
+        colour_chip(
+            format!("theme-variant-{id}").into(),
+            variant_name(id),
+            *swatch,
+            true,
+            chosen,
+            click(on, move || Act::ThemeVariant(id)),
+        )
+    });
+    let device = toggle("tg-theme-device", look.device, s.flipped.contains("theme_device"), {
+        let value = look.device;
+        click(on, move || Act::ThemeDevice(!value))
+    });
+    let sync = toggle("tg-theme-sync", s.sync_theme, s.flipped.contains("theme_sync"), {
+        let value = s.sync_theme;
+        click(on, move || Act::ThemeSync(!value))
+    });
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .mb(px(5.))
+        .child(fit(
+            explained(t::settings_theme_default(), "themeDefault", None, on),
+            div().flex().flex_shrink_0().gap(px(8.)).children(chips),
+        ))
+        .child(fit(
+            explained(t::settings_theme_custom(), "themeCustom", Some(t::settings_theme_custom_note()), on),
+            theme_picker(s, on),
+        ))
+        .child(fit(explained(t::settings_theme_device(), "themeDevice", None, on), device))
+        .child(fit(explained(t::settings_theme_sync(), "themeSync", None, on), sync))
+        .into_any_element()
+}
+
+fn composer_row(s: &Settings, on: &OnAct) -> AnyElement {
+    let chips = crate::theme::COMPOSERS.iter().map(|(id, colour)| {
+        colour_chip(
+            format!("composer-colour-{id}").into(),
+            composer_name(id),
+            *colour,
+            *id == "green",
+            s.look.composer == *id,
+            click(on, move || Act::ComposerColour(id)),
+        )
+    });
+    fit(
+        explained(t::settings_composer_colour(), "composerColour", None, on),
+        div().flex().flex_shrink_0().gap(px(6.)).children(chips),
+    )
+    .mb(px(10.))
     .into_any_element()
 }
 
@@ -1337,7 +1471,7 @@ fn translation_block(s: &Settings, on: &OnAct) -> AnyElement {
     let typical = vector_translate::catalog::direction("de", "en", tr::phone()).map_or(0, |d| d.size());
     #[cfg(not(target_family = "wasm"))]
     let (hy_shown, hy_chosen, hy_recommended) = (
-        tr::hy_candidate().is_some(),
+        tr::hy_offered(),
         tr::hy_chosen() && tr::hy_on(),
         tr::hy_fit() == Some(vector_translate::hy::Fit::Recommended),
     );
@@ -1672,12 +1806,8 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
     let mut col = div()
         .flex()
         .flex_col()
-        .child(group_label(&t::settings_group_appearance(), true))
-        .child(
-            fit(div().text_size(px(16.)).line_height(px(19.)).text_color(c(0xffffff)).child(t::settings_theme()), theme_picker(s, on))
-                .mb(px(5.)),
-        )
-;
+        .child(group_label(&t::settings_theme(), true))
+        .child(theme_rows(s, on));
     let mut last = "";
     let rows: Vec<&Toggle> = if s.slim {
         std::iter::once(&RAIL_HIDDEN).chain(DISPLAY.iter().filter(|t| t.key != "ws_nav")).collect()
@@ -1690,12 +1820,15 @@ fn display_block(s: &Settings, on: &OnAct) -> AnyElement {
             last = t.group;
         }
         col = col.child(row(s, t.key, on, true));
+        if t.key == "send_on_enter" && s.look.theme == "vector" {
+            col = col.child(composer_row(s, on));
+        }
     }
     col = col.child(text_size_block(s, on));
     if crate::tray::SUPPORTED {
         col = col.child(tray_block(s, on));
     }
-    if crate::autostart::SUPPORTED {
+    if crate::autostart::supported() {
         col = col.child(group_label(&group_name("startup"), false)).child(row(s, STARTUP.key, on, true));
     }
     col.into_any_element()
@@ -5134,7 +5267,7 @@ fn overlay_block(s: &Settings, on: &OnAct) -> AnyElement {
         .child(row(s, GAME_OVERLAY.key, on, false))
         .child(note(t::settings_overlay_about()))
         .child(div().mt(px(8.)).mb(px(6.)).text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(t::settings_overlay_games().to_uppercase()));
-    if crate::programs::SUPPORTED {
+    if crate::programs::supported() {
         col = col.child(overlay_add_program(on));
     }
     let games = overlay_games(&s.overlay_steam);

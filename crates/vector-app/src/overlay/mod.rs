@@ -10,6 +10,7 @@ pub mod host;
 mod hub;
 mod hud;
 mod library;
+mod posts;
 pub mod keys;
 pub mod layout;
 
@@ -256,6 +257,11 @@ pub enum Act {
     Select(Option<Widget>),
     Pin(Widget),
     Dismiss(u64),
+    /// What a Forum's toolbar, cards and panes ask.
+    Forum(crate::forum::Act),
+    /// The feed's order (true: newest first) and layout (true: gallery).
+    ForumSort(bool),
+    ForumLayout(bool),
     /// The composer's buttons: pick a file, the quick emoji, send the draft.
     Attach,
     QuickEmoji,
@@ -621,6 +627,11 @@ pub struct Overlay {
     /// The message ids the conversation's rows stand for, oldest first: a change splices only
     /// the rows that moved, so the reader stays where they are.
     pub(crate) chat_ids: Vec<String>,
+    /// The rows themselves, what a Forum or thread adds to them, and what they were built from.
+    pub(crate) chat_rows: Rc<Vec<crate::data::Row>>,
+    pub(crate) rows_ctx: Rc<crate::forum::RowCtx>,
+    pub(crate) chat_sig: u64,
+    pub(crate) posts: posts::State,
     pub(crate) composer: Entity<TextInput>,
     pub(crate) status_input: Entity<TextInput>,
     pub(crate) friend_query: Entity<TextInput>,
@@ -695,7 +706,7 @@ impl Overlay {
             subs.push(cx.observe(&app, |_, _, cx| cx.notify()));
             let panes = {
                 let a = app.read(cx);
-                [a.panes.timeline.clone(), a.panes.side.clone(), a.panes.chrome.clone()]
+                [a.panes.timeline.clone(), a.panes.side.clone(), a.panes.chrome.clone(), a.panes.forum.clone()]
             };
             for p in panes {
                 subs.push(cx.observe(&p, |_, _, cx| cx.notify()));
@@ -741,6 +752,10 @@ impl Overlay {
             tab_from: None,
             flash_at: None,
             chat_ids: Vec::new(),
+            chat_rows: Rc::default(),
+            rows_ctx: Rc::default(),
+            chat_sig: 0,
+            posts: posts::State::default(),
             composer,
             status_input,
             friend_query,
@@ -851,12 +866,17 @@ impl Overlay {
         }
         if open {
             // The shortcut a message notice offers opens straight onto its chat.
-            let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| t.chat.clone());
-            if let Some(chat) = fresh {
+            let fresh = self.toasts.iter().find(|t| matches!(t.kind, ToastKind::Message | ToastKind::Invite) && t.at.elapsed() < TOAST_FOR).and_then(|t| Some((t.chat.clone()?, t.msg.clone())));
+            if let Some((chat, msg)) = fresh {
                 self.tab = Tab::Chats;
-                self.show_chat(Some(chat), window, cx);
+                self.show_chat(Some(chat.clone()), window, cx);
                 self.replying = None;
                 self.chat_built = false;
+                let post = msg.as_ref().and_then(|m| app().and_then(|a| a.upgrade())?.read(cx).overlay_post_of(&chat, m));
+                if let Some(post) = post {
+                    self.open_post(post, window, cx);
+                    self.jump_to(chat, msg.unwrap_or_default(), cx);
+                }
             }
             if self.chat.is_none()
                 && let Some((space, chat)) = app().and_then(|a| a.upgrade()).and_then(|a| a.read(cx).overlay_default_chat())
@@ -923,7 +943,8 @@ impl Overlay {
             || self.picker
             || self.emoji_open
             || self.react_for.is_some()
-            || self.editing;
+            || self.editing
+            || self.tab == Tab::Chats && self.posts_layered();
         if !topmost
             && (self.tab == Tab::Chats && self.back_composer(window, cx) || self.cap_confirm.take().is_some() || self.sharing.take().is_some())
         {
@@ -960,6 +981,9 @@ impl Overlay {
                 self.editing = false;
                 self.selected = None;
                 self.drag = None;
+            }
+            Act::Close if self.tab == Tab::Chats && self.posts_layered() => {
+                self.posts_back(window, cx);
             }
             Act::Close => self.set_open(false, window, cx),
             Act::Quit => {
@@ -1032,6 +1056,12 @@ impl Overlay {
                 self.picker = false;
                 window.focus(&self.composer.focus_handle(cx), cx);
                 if let Some(file) = self.sharing.take() {
+                    // A Forum takes a file as a post.
+                    if let Some(chat) = self.chat.clone()
+                        && self.view_of(&chat, cx) == posts::View::Feed
+                    {
+                        self.new_post(window, cx);
+                    }
                     self.stage_file(file, window, cx);
                 }
             }
@@ -1210,6 +1240,19 @@ impl Overlay {
                 hand_over();
                 cx.open_with_system(&file)
             }
+            Act::Forum(a) => self.on_forum(a, window, cx),
+            Act::ForumSort(newest) => {
+                self.posts.sort_open = false;
+                if let (Some(chat), Some(app)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) {
+                    app.update(cx, |a, cx| a.overlay_set_feed_look(&chat, Some(newest), None, cx));
+                }
+            }
+            Act::ForumLayout(gallery) => {
+                self.posts.sort_open = false;
+                if let (Some(chat), Some(app)) = (self.chat.clone(), app().and_then(|a| a.upgrade())) {
+                    app.update(cx, |a, cx| a.overlay_set_feed_look(&chat, None, Some(gallery), cx));
+                }
+            }
             Act::Attach => self.attach(window, cx),
             Act::QuickEmoji => self.toggle_picker(window, cx),
             Act::Send => self.composer.update(cx, |c, cx| c.submit(window, cx)),
@@ -1307,6 +1350,7 @@ impl Overlay {
         }
         self.hide_media(cx);
         self.clear_compose(window, cx);
+        self.leave_posts();
         self.chat = chat;
         self.restage(cx);
         self.replying = None;
@@ -1605,6 +1649,13 @@ pub(crate) fn phase(elapsed: f32, delay: f32, dur: f32) -> f32 {
 
 impl Render for Overlay {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // It lies over a game, so it keeps its own dark colours whatever ground the app wears.
+        crate::kit::true_colors(self.draw(window, cx))
+    }
+}
+
+impl Overlay {
+    fn draw(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         self.area = area(window);
         self.sync_backdrop();
         let typing = self.open && !self.focus.is_focused(window) && window.focused(cx).is_some();
@@ -1618,7 +1669,7 @@ impl Render for Overlay {
         let on = self.on_act(cx);
         let (t, open) = self.motion();
         if t < 1. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         self.edit_k = crate::kit::ease(
             format!("ov-edit:{}", self.game.label).into(),

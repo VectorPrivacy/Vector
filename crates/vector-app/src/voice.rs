@@ -1113,9 +1113,10 @@ pub(crate) fn glow_layer(level: Rc<Cell<f32>>, width: f32, radius: Option<f32>, 
 }
 
 /// [`glow_ring`]'s ring and light, unlit at silence rather than gone, so a live glow keeps
-/// its two shadows to restyle.
+/// its two shadows to restyle. In steps too fine to see, so a glow that has all but settled
+/// presents nothing.
 fn glow_pair(glow: f32, width: f32) -> [BoxShadow; 2] {
-    let g = if glow <= 0.01 { 0. } else { glow };
+    let g = (glow * 64.).round() / 64.;
     [
         BoxShadow {
             color: c(ACCENT).opacity(if g > 0. { 0.35 + 0.6 * g } else { 0. }),
@@ -1275,7 +1276,7 @@ pub fn stage(
     anchors: &crate::kit::Anchors,
 ) -> AnyElement {
     let view = StageView { width: voice.stage_w.clone(), grid: voice.grid_w.clone(), mode: None };
-    stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors)
+    crate::kit::lit(stage_in(voice, &view, store, seen, win_h, community, channel, me, slim, on, anchors))
 }
 
 /// A stage drawn somewhere besides the chat pane (the game overlay): its own measured widths, so

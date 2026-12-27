@@ -392,6 +392,16 @@ float varying_mask_alpha(float2 pt, float4 bounds, float4 radii, float4 fade, fl
     return mask_alpha(pt, b, r, f);
 }
 
+// Breaks up a gradient's 8-bit steps, more in alpha, whose own are the coarser, and never in an
+// opaque one's: drawn unblended, it would let the desktop through. Two of Jimenez's interleaved
+// gradient noises make it triangular, in -1..1.
+float4 dithered(float4 color, float2 position) {
+    float2 noise = float2(dot(position, float2(0.06711056, 0.00583715)),
+                          dot(position + float2(47.0, 17.0), float2(0.00583715, 0.06711056)));
+    noise = frac(52.9829189 * frac(noise));
+    return color + (noise.x + noise.y - 1.0) * float4(2.0, 2.0, 2.0, color.a < 1.0 ? 3.0 : 0.0) / 255.0;
+}
+
 GradientColor prepare_gradient_color(uint tag, uint color_space, Hsla solid, LinearColorStop colors[2]) {
     GradientColor output;
     if (tag == 0 || tag == 2 || tag == 3 || tag == 4) {
@@ -418,6 +428,39 @@ float2x2 rotate2d(float angle) {
     return float2x2(c, -s, s, c);
 }
 
+// Where `position` falls between a linear gradient's stops, unclamped. Affine in `position`, so a
+// vertex stage can compute it and leave the rest to interpolation.
+float linear_gradient_t(Background background, float2 position, Bounds bounds) {
+    // -90 degrees to match the CSS gradient angle.
+    float gradient_angle = background.gradient_angle_or_pattern_height;
+    float radians = (fmod(gradient_angle, 360.0) - 90.0) * (M_PI_F / 180.0);
+    float2 direction = float2(cos(radians), sin(radians));
+
+    // Expand the short side to be the same as the long side
+    if (bounds.size.x > bounds.size.y) {
+        direction.y *= bounds.size.y / bounds.size.x;
+    } else {
+        direction.x *=  bounds.size.x / bounds.size.y;
+    }
+
+    // Get the t value for the linear gradient with the color stop percentages.
+    float2 half_size = bounds.size * 0.5;
+    float2 center = bounds.origin + half_size;
+    float2 center_to_point = position - center;
+    float t = dot(center_to_point, direction) / length(direction);
+    // Check the direct to determine the use x or y
+    if (abs(direction.x) > abs(direction.y)) {
+        t = (t + half_size.x) / bounds.size.x;
+    } else {
+        t = (t + half_size.y) / bounds.size.y;
+    }
+
+    // Adjust t based on the stop percentages
+    return (t - background.colors[0].percentage)
+        / (background.colors[1].percentage
+        - background.colors[0].percentage);
+}
+
 float4 gradient_color(Background background,
                       float2 position,
                       Bounds bounds,
@@ -429,35 +472,7 @@ float4 gradient_color(Background background,
             color = solid_color;
             break;
         case 1: {
-            // -90 degrees to match the CSS gradient angle.
-            float gradient_angle = background.gradient_angle_or_pattern_height;
-            float radians = (fmod(gradient_angle, 360.0) - 90.0) * (M_PI_F / 180.0);
-            float2 direction = float2(cos(radians), sin(radians));
-
-            // Expand the short side to be the same as the long side
-            if (bounds.size.x > bounds.size.y) {
-                direction.y *= bounds.size.y / bounds.size.x;
-            } else {
-                direction.x *=  bounds.size.x / bounds.size.y;
-            }
-
-            // Get the t value for the linear gradient with the color stop percentages.
-            float2 half_size = bounds.size * 0.5;
-            float2 center = bounds.origin + half_size;
-            float2 center_to_point = position - center;
-            float t = dot(center_to_point, direction) / length(direction);
-            // Check the direct to determine the use x or y
-            if (abs(direction.x) > abs(direction.y)) {
-                t = (t + half_size.x) / bounds.size.x;
-            } else {
-                t = (t + half_size.y) / bounds.size.y;
-            }
-
-            // Adjust t based on the stop percentages
-            t = (t - background.colors[0].percentage)
-                / (background.colors[1].percentage
-                - background.colors[0].percentage);
-            t = clamp(t, 0.0, 1.0);
+            float t = saturate(linear_gradient_t(background, position, bounds));
 
             switch (background.color_space) {
                 case 0:
@@ -470,18 +485,7 @@ float4 gradient_color(Background background,
                 }
             }
 
-            // Dither to reduce banding in gradients (especially dark/alpha).
-            // Triangular-distributed noise breaks up 8-bit quantization steps.
-            // ±2/255 for RGB (enough for dark-on-dark compositing),
-            // ±3/255 for alpha (needs more because alpha × dark color = tiny steps).
-            {
-                float2 seed = position * 0.6180339887; // golden ratio spread
-                float r1 = frac(sin(dot(seed, float2(12.9898, 78.233))) * 43758.5453);
-                float r2 = frac(sin(dot(seed, float2(39.3460, 11.135))) * 24634.6345);
-                float tri = r1 + r2 - 1.0; // triangular PDF, range [-1, +1]
-                color.rgb += tri * 2.0 / 255.0;
-                color.a   += tri * 3.0 / 255.0;
-            }
+            color = dithered(color, position);
 
             break;
         }
@@ -1306,6 +1310,7 @@ struct MonochromeSpriteVertexOutput {
     nointerpolation float4 mask_fade: TEXCOORD3;
     nointerpolation float4 mask_fade_x: TEXCOORD4;
     nointerpolation uint slot: TEXCOORD5;
+    nointerpolation float2 correction: TEXCOORD6;
 };
 
 struct MonochromeSpriteFragmentInput {
@@ -1318,6 +1323,7 @@ struct MonochromeSpriteFragmentInput {
     nointerpolation float4 mask_fade: TEXCOORD3;
     nointerpolation float4 mask_fade_x: TEXCOORD4;
     nointerpolation uint slot: TEXCOORD5;
+    nointerpolation float2 correction: TEXCOORD6;
 };
 
 StructuredBuffer<MonochromeSprite> mono_sprites: register(t1);
@@ -1343,12 +1349,13 @@ MonochromeSpriteVertexOutput monochrome_sprite_vertex(uint vertex_id: SV_VertexI
     output.mask_fade = float4(sprite.content_fade.top, sprite.content_fade.top_len, sprite.content_fade.bottom, sprite.content_fade.bottom_len);
     output.mask_fade_x = float4(sprite.content_fade.left, sprite.content_fade.left_len, sprite.content_fade.right, sprite.content_fade.right_len);
     output.slot = sprite.pad;
+    output.correction = glyph_correction(color.rgb, sprite.tile.padding, grayscale_enhanced_contrast);
     return output;
 }
 
 float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Target {
     float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
-    float alpha_corrected = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
+    float alpha_corrected = glyph_alpha(sample, input.correction, gamma_ratios);
     return float4(input.color.rgb, input.color.a * alpha_corrected * varying_mask_alpha(unproject(input.position.xy, input.slot), input.mask_bounds, input.mask_radii, input.mask_fade, input.mask_fade_x));
 }
 
@@ -1422,9 +1429,9 @@ PolychromeSpriteVertexOutput polychrome_sprite_vertex(uint vertex_id: SV_VertexI
 
 // Where the four texels the filter mixes are not all opaque, they are mixed premultiplied, as a
 // browser or a compositor does: a clear texel's colour must not bleed a dark fringe into the
-// edge. Opaque texels mix the same either way and keep the sampler's own result.
+// edge. Opaque texels, and clear ones, mix the same either way and keep the sampler's own result.
 float4 premultiplied_filter(float4 sample, float2 uv) {
-    if (sample.a >= 1.0) {
+    if (sample.a >= 1.0 || sample.a <= 0.0) {
         return sample;
     }
     uint w, h;
@@ -1564,12 +1571,12 @@ float4 glitch_fragment(GlitchVertexOutput input): SV_Target {
 
 /*
 **
-**              Plain quads and glyphs
+**              Plain quads, glyphs and pictures
 **
 */
 
-// What `Scene::quad_runs` and `glyph_runs` sort out: one colour, or a glyph's coverage, under a
-// square clip. The clip cuts the geometry, so the fragment stage tests nothing and reads no quad.
+// What `Scene::quad_runs`, `glyph_runs` and `picture_runs` sort out: one colour, a gradient, or a
+// tile, under a square clip. The clip cuts the geometry, so the fragment stage reads no instance.
 
 float2 clip_corner(float2 corner, Bounds clip_bounds) {
     return clamp(corner, clip_bounds.origin, clip_bounds.origin + clip_bounds.size);
@@ -1594,10 +1601,78 @@ float4 plain_quad_fragment(PlainQuadVertexOutput input): SV_Target {
     return input.color;
 }
 
+struct PlainGradientVertexOutput {
+    float4 position: SV_Position;
+    float t: TEXCOORD0;
+    nointerpolation float4 color0: COLOR0;
+    nointerpolation float4 color1: COLOR1;
+};
+
+// A linear gradient mixed in sRGB; its own bounds place its colours whatever the mask leaves of it.
+PlainGradientVertexOutput plain_gradient_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    Quad quad = quads[batch_start_index + instance_id];
+    float2 corner = clip_corner(unit_vertex * quad.bounds.size + quad.bounds.origin, quad.content_mask);
+
+    PlainGradientVertexOutput output;
+    output.position = to_device_position_impl(corner);
+    output.t = linear_gradient_t(quad.background, corner, quad.bounds);
+    output.color0 = hsla_to_rgba(quad.background.colors[0].color);
+    output.color1 = hsla_to_rgba(quad.background.colors[1].color);
+    return output;
+}
+
+float4 plain_gradient_fragment(PlainGradientVertexOutput input): SV_Target {
+    return dithered(lerp(input.color0, input.color1, saturate(input.t)), input.position.xy);
+}
+
+struct PlainPictureVertexOutput {
+    float4 position: SV_Position;
+    float2 tile_position: POSITION;
+    // How much a black shade over it leaves of its colours: `Scene::shade_pictures`.
+    nointerpolation float shade: TEXCOORD0;
+    // A texel to a pixel: nothing for a filter to mix.
+    nointerpolation uint exact: TEXCOORD1;
+};
+
+// The middle of a picture: `Scene::picture_runs`.
+PlainPictureVertexOutput plain_picture_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    float2 unit_vertex = float2(float(vertex_id & 1u), 0.5 * float(vertex_id & 2u));
+    PolychromeSprite sprite = poly_sprites[batch_start_index + instance_id];
+    float2 corner = unit_vertex * sprite.bounds.size + sprite.bounds.origin;
+    float2 clipped = clip_corner(corner, sprite.content_mask);
+
+    PlainPictureVertexOutput output;
+    output.position = to_device_position_impl(clipped);
+    output.tile_position = to_tile_position(unit_vertex + (clipped - corner) / sprite.bounds.size, sprite.tile);
+    output.shade = sprite.opacity;
+    bool2 texels = abs(sprite.bounds.size - float2(sprite.tile.bounds.size)) < 0.001;
+    bool2 pixels = abs(sprite.bounds.origin - round(sprite.bounds.origin)) < 0.001;
+    output.exact = all(texels) && all(pixels) ? 1u : 0u;
+    return output;
+}
+
+float4 plain_picture_fragment(PlainPictureVertexOutput input): SV_Target {
+    return float4(t_sprite.Sample(s_sprite, input.tile_position).rgb * input.shade, 1.0);
+}
+
+PlainPictureVertexOutput clear_picture_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
+    return plain_picture_vertex(vertex_id, instance_id);
+}
+
+float4 clear_picture_fragment(PlainPictureVertexOutput input): SV_Target {
+    float4 sample = t_sprite.Sample(s_sprite, input.tile_position);
+    if (input.exact == 0u) {
+        sample = premultiplied_filter(sample, input.tile_position);
+    }
+    return float4(sample.rgb, sample.a * input.shade);
+}
+
 struct PlainGlyphVertexOutput {
     float4 position: SV_Position;
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
+    nointerpolation float2 correction: TEXCOORD0;
 };
 
 PlainGlyphVertexOutput plain_glyph_vertex(uint vertex_id: SV_VertexID, uint instance_id: SV_InstanceID) {
@@ -1610,11 +1685,11 @@ PlainGlyphVertexOutput plain_glyph_vertex(uint vertex_id: SV_VertexID, uint inst
     output.position = to_device_position_impl(clipped);
     output.tile_position = to_tile_position(unit_vertex + (clipped - corner) / sprite.bounds.size, sprite.tile);
     output.color = hsla_to_rgba(sprite.color);
+    output.correction = glyph_correction(output.color.rgb, sprite.tile.padding, grayscale_enhanced_contrast);
     return output;
 }
 
 float4 plain_glyph_fragment(PlainGlyphVertexOutput input): SV_Target {
     float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
-    float alpha = apply_contrast_and_gamma_correction(sample, input.color.rgb, grayscale_enhanced_contrast, gamma_ratios);
-    return float4(input.color.rgb, input.color.a * alpha);
+    return float4(input.color.rgb, input.color.a * glyph_alpha(sample, input.correction, gamma_ratios));
 }

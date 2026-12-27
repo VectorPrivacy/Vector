@@ -225,6 +225,8 @@ objc2-screen-capture-kit = { version = "0.3.2", features = ["SCStream", "SCShare
 dispatch2 = "0.3"
 
 [target.'cfg(windows)'.dependencies]
+# Starts the DirectX devices early.
+gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 # Vector installs, repairs and removes itself (`--setup`, `--uninstall`).
 vector-installer = { path = "../vector-installer", default-features = false, features = ["ui"] }
 clipboard-win = "5"
@@ -416,7 +418,8 @@ saturating-time = { path = "../vendor/saturating-time" }
 pulseaudio = { path = "vendor/pulseaudio" }
 # cosmic-text 0.19.0, reading each face's weight axis once rather than per new font match.
 cosmic-text = { path = "vendor/cosmic-text" }
-# jxl 0.8.0, able to hand a picture over in tiles as they are rendered (`TileSink`).
+# jxl 0.8.0, able to hand a picture over in tiles as they are rendered (`TileSink`) and to render a
+# photo at a half or a quarter of its size (`frame/shrink.rs`).
 jxl = { path = "vendor/jxl" }
 # ndk 0.9.0 with the desktop client's switch that opens every AAudio stream as a phone call's.
 ndk = { path = "../vendor/ndk" }
@@ -441,8 +444,6 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 # Each platform's own shaper, for the bidi test that needs no window.
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
-[target.'cfg(target_os = "windows")'.dev-dependencies]
-gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
 # gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland.
 [patch."https://github.com/zed-industries/zed"]
@@ -466,6 +467,7 @@ gpui_web = { path = "vendor/gpui_web" }
 
 [build-dependencies]
 brotli = "8"
+cc = "1"
 # Vector.exe's icon and version info.
 embed-resource = "3"
 jpegxl-src = "0.12"

@@ -3549,6 +3549,8 @@ impl App {
 
                 if window.removed {
                     cx.end_platform_drag(window_id);
+                    // Still dirty, it would wake its own frame source for ever.
+                    window.invalidator.set_platform_waker(None);
                     cx.window_handles.remove(&window_id);
                     cx.windows.remove(window_id);
                     if let Some(tracked) = cx.tracked_entities.remove(&window_id) {

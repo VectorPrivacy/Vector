@@ -2501,9 +2501,8 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
     let max = (max.0.max(1), max.1.max(1));
     // Not yet measured in a browser.
     let pic = if cfg!(not(target_arch = "wasm32")) {
-        // On macOS the tiles took about 4% more CPU over a scroll than the strips. Windows keeps
-        // the strips until the tiles have run on a real PC.
-        let shrunk = if cfg!(any(target_os = "macos", windows)) { jxl_shrunk(pic, max) } else { jxl_tiled(pic, max) };
+        // On macOS the tiles took about 4% more CPU over a scroll than the strips.
+        let shrunk = if cfg!(target_os = "macos") { jxl_shrunk(pic, max) } else { jxl_tiled(pic, max) };
         if let Some(img) = shrunk {
             return Some((img, w, h));
         }
@@ -2516,7 +2515,8 @@ fn jxl_into(bytes: &[u8], max: (u32, u32)) -> Option<(image::RgbaImage, u32, u32
     Some((gpui::resample_within(&img, max.0, max.1, FilterType::CatmullRom).into_rgba8(), w, h))
 }
 
-/// The picture resized as [`gpui::resample_within`] would, while it is decoded.
+/// The picture resized as [`gpui::resample_within`] would, while it is decoded; far smaller than
+/// it is, it looks the same rather than matching to the bit.
 fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<image::RgbaImage> {
     fn feed<const C: usize>(pic: crate::jxldec::Picture<&[u8]>, (tw, th): (u32, u32)) -> Option<image::RgbaImage> {
         let mut rows = gpui::Rows::<C>::new(pic.width, pic.height, tw, th, FilterType::CatmullRom)?;
@@ -2537,6 +2537,7 @@ fn jxl_shrunk(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<ima
         image::RgbaImage::from_raw(tw, th, out)
     }
     let to = fit_within((pic.width, pic.height), max);
+    let pic = pic.shrink_to(to).ok()?;
     if pic.alpha { feed::<4>(pic, to) } else { feed::<3>(pic, to) }
 }
 
@@ -2554,6 +2555,7 @@ fn jxl_tiled(pic: crate::jxldec::Picture<&[u8]>, max: (u32, u32)) -> Option<imag
         image::RgbaImage::from_raw(tw, th, out)
     }
     let to = fit_within((pic.width, pic.height), max);
+    let pic = pic.shrink_to(to).ok()?;
     if pic.alpha { shrink::<4>(pic, to) } else { shrink::<3>(pic, to) }
 }
 
@@ -4498,8 +4500,15 @@ mod jxl_tests {
             for max in [(31, 31), (20, 20), (7, 30), (1, 1)] {
                 let whole = if open().alpha { DynamicImage::ImageRgba8(open().bgra().unwrap()) } else { DynamicImage::ImageRgb8(open().bgr().unwrap()) };
                 let after = gpui::resample_within(&whole, max.0, max.1, FilterType::CatmullRom).into_rgba8();
-                assert!(jxl_shrunk(open(), max).unwrap() == after);
-                assert!(jxl_tiled(open(), max).unwrap() == after);
+                let made = jxl_shrunk(open(), max).unwrap();
+                assert!(jxl_tiled(open(), max).unwrap() == made);
+                // To the bit, unless the photo was rendered smaller to begin with.
+                let to = fit_within((open().width, open().height), max);
+                if open().shrink_to(to).unwrap().width == open().width {
+                    assert!(made == after);
+                } else {
+                    assert_eq!(made.dimensions(), after.dimensions());
+                }
             }
         }
     }

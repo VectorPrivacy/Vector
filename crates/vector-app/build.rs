@@ -52,6 +52,9 @@ fn main() {
             println!("cargo:rustc-link-arg=-Wl,-Bsymbolic");
         }
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+        keep_el9();
+    }
     // libjxl, statically linked, for sending JPEG XL. A docs-only check links nothing.
     println!("cargo:rerun-if-env-changed=DOCS_RS");
     let wasm = std::env::var("CARGO_CFG_TARGET_FAMILY").is_ok_and(|f| f.split(',').any(|f| f == "wasm"));
@@ -131,6 +134,17 @@ fn main() {
     twemoji();
     if std::env::var_os("CARGO_FEATURE_VIDEO_STATIC").is_some() {
         link_ffmpeg_system_libs();
+    }
+}
+
+/// The AppImage runs on RHEL 9 and its rebuilds: build/el9.c.
+fn keep_el9() {
+    println!("cargo:rerun-if-changed=build/el9.c");
+    for object in cc::Build::new().file("build/el9.c").compile_intermediates() {
+        println!("cargo:rustc-link-arg-bin=vector-app={}", object.display());
+    }
+    for symbol in ["hypot", "hypotf", "_ZNSt18condition_variable4waitERSt11unique_lockISt5mutexE"] {
+        println!("cargo:rustc-link-arg-bin=vector-app=-Wl,--wrap={symbol}");
     }
 }
 

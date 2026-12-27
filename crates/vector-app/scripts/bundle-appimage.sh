@@ -32,6 +32,12 @@ fetch "https://raw.githubusercontent.com/linuxdeploy/linuxdeploy-plugin-gtk/mast
 # Keeps AppImage desktop integration tools from taking linuxdeploy for an app.
 dd if=/dev/zero bs=1 count=3 seek=8 conv=notrunc of="$tools/linuxdeploy-$arch.AppImage" 2>/dev/null
 
+# A release must still start on glibc 2.34 (RHEL 9).
+if [ -n "${CI:-}" ]; then
+  floor=$(objdump -T "$bins/vector-app" | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -uV | tail -1)
+  [ "$(printf '%s\n2.34\n' "$floor" | sort -V | tail -1)" = 2.34 ] || { echo "vector-app needs glibc $floor"; exit 1; }
+fi
+
 app="$out/Vector.AppDir"
 rm -rf "$app"
 mkdir -p "$app/usr/bin" "$app/usr/share/applications" "$app/usr/share/icons/hicolor/256x256/apps"
