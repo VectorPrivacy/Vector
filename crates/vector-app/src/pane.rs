@@ -802,6 +802,58 @@ mod tests {
         assert_eq!(quads(cx)[1].2, gpui::Background::from(gpui::green()).opacity(0.5));
     }
 
+    /// A row of its own beside a cached view, drawn under `look` without a view that slides.
+    struct Grows {
+        look: [f32; 3],
+        rows: std::rc::Rc<std::cell::Cell<u32>>,
+    }
+
+    impl Render for Grows {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let rows = self.rows.clone();
+            let row = gpui::keyed("row", 0, StyleRefinement::default().w(px(30.)).h(px(10.)), move |_, _| {
+                rows.set(rows.get() + 1);
+                let lit = div().size(px(6.)).rounded(px(2.)).border_1().border_color(gpui::green()).bg(gpui::red()).opacity(0.5);
+                div().id("row").size_full().bg(gpui::blue()).child(lit).into_any_element()
+            });
+            let [scale, down, fade] = self.look;
+            div().size_full().pl(px(100.)).pt(px(50.)).child(gpui::zoom(div().w(px(60.)).h(px(60.)).overflow_hidden().child(row)).scale(scale).shift(0., down).opacity(fade))
+        }
+    }
+
+    #[gpui::test]
+    fn a_row_that_grows_and_fades_is_built_once(cx: &mut gpui::TestAppContext) {
+        let rows = std::rc::Rc::new(std::cell::Cell::new(0));
+        let theirs = rows.clone();
+        let (view, cx) = cx.add_window_view(move |_, _| Grows { look: [1., 0., 1.], rows: theirs });
+        cx.update(|window, _| window.cache_root(true));
+        let id = view.entity_id();
+        let whole = |cx: &mut gpui::VisualTestContext| -> Vec<_> {
+            cx.update(|window, _| window.painted_quads().iter().map(|q| (q.bounds, q.background, q.border_color, q.corner_radii, q.content_mask)).collect())
+        };
+        let at = |look: [f32; 3], cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |v, _| v.look = look);
+            cx.update(|window, _| window.rerender_soon(id));
+            cx.run_until_parked();
+        };
+        at([1., 0., 1.], cx);
+        let (built, at_rest) = (rows.get(), whole(cx));
+        let looks = [[1., 40., 0.001], [0.5, 0., 0.7], [0.92, 3.25, 0.4], [1., 0., 1.]];
+        let shown = looks.map(|look| {
+            at(look, cx);
+            whole(cx)
+        });
+        assert_eq!(rows.get(), built, "it was built again");
+        assert_eq!(shown[3], at_rest);
+        for (look, shown) in looks.into_iter().zip(shown) {
+            at(look, cx);
+            cx.update(|window, _| window.refresh());
+            cx.run_until_parked();
+            assert_eq!(whole(cx), shown, "{look:?}");
+        }
+        assert!(rows.get() > built);
+    }
+
     #[gpui::test]
     fn a_view_on_its_way_out_takes_no_input(cx: &mut gpui::TestAppContext) {
         let (view, _, _, cx) = slides(cx);

@@ -1625,7 +1625,7 @@ impl Overlay {
         let on = self.on_act(cx);
         let (t, open) = self.motion();
         if t < 1. {
-            window.request_animation_frame();
+            window.request_slide_frame();
         }
         self.edit_k = crate::kit::ease(
             format!("ov-edit:{}", self.game.label).into(),

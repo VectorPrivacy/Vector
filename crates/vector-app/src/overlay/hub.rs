@@ -252,13 +252,8 @@ impl Overlay {
             .flex_col()
             .overflow_hidden()
             .child(body);
-        // Zoomed only while it arrives: rows under a zoom can't replay their last drawing.
         let shown = phase(e, 0.09, 0.2);
-        let panel = if panel_v < 1. || shown < 1. {
-            gpui::zoom(panel).origin(0.5, 0.).shift(0., -18. * (1. - panel_v)).scale(0.97 + 0.03 * panel_v).opacity(shown).into_any_element()
-        } else {
-            panel.into_any_element()
-        };
+        let panel = gpui::zoom(panel).origin(0.5, 0.).shift(0., -18. * (1. - panel_v)).scale(0.97 + 0.03 * panel_v).opacity(shown);
         let panel = div().absolute().top(px(top)).left(px(left)).w(px(pw)).h(px(ph.max(120.))).child(panel);
 
         let status = pop(&mut self.status_seen, self.status_open, window).map(|(k, open)| {

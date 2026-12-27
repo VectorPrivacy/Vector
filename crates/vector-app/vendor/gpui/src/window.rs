@@ -6156,10 +6156,11 @@ impl Window {
         result
     }
 
-    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top.
-    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, f: impl FnOnce(&mut Self)) {
+    /// Paints a keyed subtree: its primitives keep their own masks and take `outer` on top, shown
+    /// through `look`.
+    pub(crate) fn keyed_paint(&mut self, outer: ContentMask<Pixels>, look: Look, f: impl FnOnce(&mut Self)) {
         let scale = self.scale_factor();
-        self.next_frame.scene.push_outer(outer, scale, Look::PLAIN);
+        self.next_frame.scene.push_outer(outer, scale, look);
         self.keyed_root(f);
         self.next_frame.scene.pop_outer();
     }
