@@ -520,7 +520,7 @@ pub fn ext_badge(ext: &str, w: f32, h: f32) -> Option<AnyElement> {
     let ext = ext.trim().to_uppercase();
     let (bw, bh) = (12. + 6.5 * ext.chars().count() as f32, 14.);
     (!ext.is_empty() && bw <= w * 0.25 && bh <= h * 0.25).then(|| {
-        div()
+        crate::kit::lit(div()
             .absolute()
             .bottom(px(8.))
             .right(px(1.))
@@ -530,8 +530,8 @@ pub fn ext_badge(ext: &str, w: f32, h: f32) -> Option<AnyElement> {
             .text_color(c(0xffffff))
             .text_size(px(10.))
             .line_height(px(14.))
-            .child(ext)
-            .into_any_element()
+            .child(ext))
+    
     })
 }
 
@@ -598,7 +598,7 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
         (!parts.is_empty()).then(|| parts.join(" · ")) // i18n-exempt: separator
     };
 
-    div()
+    let card = div()
         .id(SharedString::from(format!("vcard-{}", att.id)))
         .relative()
         .w(px(w))
@@ -630,8 +630,8 @@ fn video_card(ctx: &Ctx, media: &mut Media, m: &Message, att: &Attachment, phase
                     .child(note),
             )
         })
-        .when(uploading, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))))
-        .into_any_element()
+        .when(uploading, |d| d.child(crate::kit::lit(upload_overlay(ctx, m, media.transfers.get(&m.id), w, h))));
+    crate::kit::lit(card)
 }
 
 fn act(
@@ -849,7 +849,7 @@ fn blur(
                     .flex()
                     .items_center()
                     .justify_center()
-                    .child(overlay),
+                    .child(crate::kit::lit(overlay)),
             )
             .into_any_element(),
     )

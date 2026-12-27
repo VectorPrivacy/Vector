@@ -364,6 +364,8 @@ pub struct VectorApp {
     /// A Community channel's history past the database: all fetched, or the last ask failed.
     history_net: HashMap<String, bool>,
     history_net_busy: HashSet<String>,
+    /// The chat and oldest message a list too short to scroll last asked for more above.
+    history_filled: Option<(SharedString, u64)>,
     /// A batch of on-screen people is on its way to the profile queue.
     profile_flush: bool,
     /// The bulk emoji import grid.
@@ -1451,6 +1453,7 @@ impl VectorApp {
             history_done: HashSet::new(),
             history_net: HashMap::new(),
             history_net_busy: HashSet::new(),
+            history_filled: None,
             profile_flush: false,
             read_sent: None,
             pack_crop: None,
@@ -6213,6 +6216,7 @@ impl VectorApp {
         let count = this.rebuild_rows();
         this.timeline = timeline_state(count, cx.entity().downgrade());
         this.timeline.scroll_to_end();
+        this.history_filled = None;
         this.offer_unread_jump(&id);
         if let Some(Some(jump)) = this.opening.take() {
             this.jump_to_message(jump, cx);
@@ -6353,6 +6357,31 @@ impl VectorApp {
             c.messages.sort_by_key(|m| m.at);
         }
         n
+    }
+
+    /// Only a scroll asks for older history, and rows too few to fill a Community channel never
+    /// scroll: thread replies take a place in the page and no row.
+    fn fill_history(&mut self, cx: &mut Context<Self>) {
+        if !self.live || self.paging || self.opening.is_some() || self.forum_mode().is_some() {
+            return;
+        }
+        let Some(id) = self.open.clone() else { return };
+        if self.history_net.contains_key(id.as_ref()) || self.history_net_busy.contains(id.as_ref()) {
+            return;
+        }
+        if self.timeline.viewport_bounds().size.height <= px(0.) || self.timeline.max_offset_for_scrollbar().y > px(1.) {
+            return;
+        }
+        let oldest = {
+            let store = self.store.borrow();
+            store.community_of(&id).and_then(|_| store.chat(&id)).and_then(|c| c.messages.first()).map(|m| m.at)
+        };
+        // Once per page: an ask that brought nothing older is not repeated.
+        let Some(asked) = oldest.map(|at| (id, at)).filter(|a| self.history_filled.as_ref() != Some(a)) else { return };
+        self.history_filled = Some(asked);
+        // Pages change the rows, which are being drawn.
+        let me = cx.entity();
+        cx.defer(move |cx| me.update(cx, |app, cx| app.load_older(cx)));
     }
 
     /// The page of history before the oldest message held.
@@ -11324,7 +11353,7 @@ fn rail(
                     .child(match parts.clone() {
                         Some(on) => {
                             let on_dot = on.clone();
-                            let st = store.presence.get(&store.my_npub).map(|v| v.st);
+                            let st = store.presence.get(&store.my_npub).map(|v| (v.st, v.mobile));
                             div()
                                 .id("account-avatar-container")
                                 .relative()
@@ -11333,7 +11362,7 @@ fn rail(
                                     on("switch", w, cx);
                                 })
                                 .child(avatar(store, &store.my_npub, 38.))
-                                .children(st.map(|st| {
+                                .children(st.map(|(st, mobile)| {
                                     div()
                                         .id("account-presence")
                                         .tip(t::presence_status())
@@ -11345,7 +11374,7 @@ fn rail(
                                             cx.stop_propagation();
                                             on_dot("presence", w, cx);
                                         })
-                                        .child(crate::presence::dot(st, 15., RAIL_TILE))
+                                        .child(crate::presence::dot(st, mobile, 15., RAIL_TILE))
                                 }))
                                 .into_any_element()
                         }
@@ -13197,6 +13226,9 @@ impl VectorApp {
             gpui::StyleRefinement::default().absolute().inset_0(),
             move |app, window, cx| {
                 app.bar_update(cx);
+                if listed {
+                    app.fill_history(cx);
+                }
                 let store = app.store.clone();
                 let store = store.borrow();
                 let bar = (listed && bare).then(|| crate::scrollbar::render(&app.bar, window, app.bar_on(cx)));
@@ -13873,10 +13905,10 @@ impl VectorApp {
             _ => None,
         };
         let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
+        let pins = channel.and_then(|_| self.pins.button(&id)).map(|_| self.pins_on(cx));
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), threads, on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else if let Some(ch) = channel {
-            let pins = self.pins.button(&id).map(|_| self.pins_on(cx));
             crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
@@ -26031,10 +26063,11 @@ impl VectorApp {
                     .absolute()
                     .inset_0()
                     .opacity(opacity)
+                    // Near-black rather than black, so the scrim and card follow the ground.
                     .child(div().absolute().inset_0().bg(gpui::linear_gradient(
                         180.,
-                        gpui::linear_color_stop(ca(0, 0, 0, 0.), 0.5),
-                        gpui::linear_color_stop(ca(0, 0, 0, 0.8), 1.),
+                        gpui::linear_color_stop(ca(3, 3, 3, 0.), 0.5),
+                        gpui::linear_color_stop(ca(3, 3, 3, 0.8), 1.),
                     )))
                     .child(
                         div()
@@ -26055,7 +26088,7 @@ impl VectorApp {
                                     .rounded(px(8.))
                                     .border_1()
                                     .border_color(c(0x2c2e2f))
-                                    .bg(ca(0, 0, 0, 0.8))
+                                    .bg(c(0x0f0f0f))
                                     .text_size(px(14.))
                                     .line_height(px(24.))
                                     .text_color(c(0xffffff))

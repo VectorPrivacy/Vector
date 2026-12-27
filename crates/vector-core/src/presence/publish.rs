@@ -141,7 +141,7 @@ pub fn my_view() -> super::View {
     super::View {
         known: true,
         st: Some(st),
-        mobile: merged.devs.iter().all(|d| d == "phone") && !merged.devs.is_empty(),
+        mobile: !cfg.hide_device && !merged.devs.is_empty() && merged.devs.iter().all(|d| d == "phone"),
         devices: if cfg.hide_device { Vec::new() } else { merged.devs },
         act,
         voice,

@@ -207,7 +207,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
     let bot = p.is_some_and(|p| p.bot);
     let roles = m.roles.as_ref().filter(|r| r.owner || !r.roles.is_empty() || r.addable);
     let view = store.presence.get(npub).filter(|v| v.known && !veiled);
-    let presence_dot = view.map(|v| crate::presence::dot(v.st, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
+    let presence_dot = view.map(|v| crate::presence::dot(v.st, v.mobile, 20., 0x1a1a1a).absolute().top(px(28. + 70. - 20.)).left(px(12. + 70. - 20.)));
     let live = view.and_then(|v| presence_card(store, npub, v, on));
     let mark = view.and_then(|v| crate::presence::device_mark(v, 12.));
 
@@ -535,7 +535,7 @@ pub fn render(m: &Mini, store: &Store, tr: Option<&crate::translation::Translati
         .child(body)
         .child(avatar)
         .children(presence_dot)
-        .children(status);
+        .children(status.map(crate::kit::lit));
     let close = on.clone();
     let placed = match m.at {
         Some(at) => gpui::anchored()

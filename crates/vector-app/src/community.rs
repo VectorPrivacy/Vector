@@ -1079,15 +1079,22 @@ pub fn header(
 }
 
 /// The slim layout's channel header: the community's face and `#name` centred over the topic,
-/// as a DM's is, with only the channel's menu.
+/// as a DM's is, with the channel's menu, pins and threads.
 pub fn slim_header(
     store: &Store,
     com: &Community,
     ch: &Channel,
     probe: Rc<std::cell::Cell<Option<gpui::Bounds<gpui::Pixels>>>>,
+    pins: Option<crate::pins::OnAct>,
     threads: bool,
     on: &OnAct,
 ) -> impl IntoElement {
+    // Between two extra buttons and Back there's no centred room for a name: it moves left.
+    let (title_w, shift) = match pins.is_some() as u8 + threads as u8 {
+        0 => (0.6, 0.),
+        1 => (0.5, 0.),
+        _ => (0.48, 76.),
+    };
     let face = match store.icon(&com.community_id) {
         Some(path) => crate::pic::img_face(path, 22.).object_fit(gpui::ObjectFit::Cover).size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
         None => img("icons/group-placeholder.svg").size(px(22.)).rounded_full().flex_shrink_0().into_any_element(),
@@ -1106,7 +1113,8 @@ pub fn slim_header(
                 .cursor_pointer()
                 .on_click(click(on, || Act::Panel))
                 .pt(px(if topic.is_some() { 8. } else { 18. }))
-                .max_w(gpui::relative(if threads { 0.5 } else { 0.6 }))
+                .max_w(gpui::relative(title_w))
+                .mr(px(shift))
                 .flex()
                 .flex_col()
                 .items_center()
@@ -1138,7 +1146,15 @@ pub fn slim_header(
                         .child(t)
                 })),
         )
-        .when(threads, |d| d.child(threads_button(on).absolute().right(px(50.)).top(px(10.))))
+        .child(
+            div()
+                .absolute()
+                .right(px(50.))
+                .top(px(10.))
+                .flex()
+                .children(pins.map(crate::pins::button))
+                .when(threads, |d| d.child(threads_button(on))),
+        )
         .child(
             div()
                 .id("chat-menu")
