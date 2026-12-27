@@ -560,6 +560,21 @@ pub async fn dm_pins(chat_id: String) -> Vec<(vector_core::dm_pins::DmPin, Optio
     out
 }
 
+/// A DM pin's first attachment, downloaded first when this device doesn't hold it.
+pub async fn pin_picture(chat_id: String, message_id: String) -> Option<vector_core::types::Attachment> {
+    let first = || async {
+        let (_, message) = db::events::get_message_by_id(&message_id).await.ok()??;
+        message.attachments.into_iter().next()
+    };
+    let att = first().await?;
+    let held = vector_core::simd::hex::hex_to_bytes_32_checked(&att.id).is_some_and(|h| vector_core::media::resident(&h));
+    if held || (att.downloaded && !att.resident && !att.path.is_empty()) {
+        return Some(att);
+    }
+    super::attachments::download(chat_id, message_id.clone(), att.id, false).await;
+    first().await
+}
+
 pub async fn set_dm_pinned(chat_id: String, message_id: String, on: bool) -> Result<(), String> {
     vector_core::dm_pins::set(&chat_id, &message_id, on).await
 }

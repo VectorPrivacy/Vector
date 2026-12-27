@@ -13778,7 +13778,7 @@ impl VectorApp {
                 let pane_h = self.chat_box.get().map_or(800., |b| f32::from(b.size.height));
                 // `max(200px, 40vh)`, the window being the pane plus its chrome.
                 let max_h = ((pane_h + 32.) * 0.4).max(200.);
-                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, &self.pins_on(cx))
+                crate::pins::drawer(&self.pins, store, &self.revealed.borrow(), max_h, shown, window.scale_factor(), &self.pins_on(cx))
             });
         // A post list stands where the timeline was: its scroll controls would float over it.
         let listed = alone.is_none() && forum_body.is_none() && forum_edit.is_none();
