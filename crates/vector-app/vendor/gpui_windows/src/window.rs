@@ -674,7 +674,6 @@ impl Drop for WindowsWindow {
                 this.dialog_owner.when_idle().await;
                 let handle = this.hwnd;
                 unsafe {
-                    RevokeDragDrop(handle).log_err();
                     DestroyWindow(handle).log_err();
                 }
             })

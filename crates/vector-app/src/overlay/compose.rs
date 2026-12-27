@@ -534,7 +534,7 @@ impl Overlay {
                     return false;
                 }
                 if let Some(text) = text {
-                    o.composer.update(cx, |c, cx| c.set_text(text, cx));
+                    o.composer.update(cx, |c, cx| c.set_translation(text, cx));
                 }
                 if let Some(note) = note {
                     o.push_toast(Toast { key: toast_key(), npub: None, title: note.to_string().into(), body: SharedString::default(), chat: None, msg: None, direct: true, kind: ToastKind::Info, at: Instant::now(), file: None }, cx);

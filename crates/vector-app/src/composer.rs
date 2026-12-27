@@ -173,6 +173,8 @@ struct Spelling {
     waiting: bool,
     /// The word being typed at this caret was left unmarked, until the caret leaves it.
     held: Option<usize>,
+    /// A translation put in the box: its words aren't in the dictionary's language.
+    foreign: Option<SharedString>,
     /// The misspelled word the edit menu opened on, and its guesses.
     menu: Option<(Range<usize>, Vec<String>)>,
     /// Corrects a misspelled word as a space or punctuation ends it (the Autocorrect setting).
@@ -304,6 +306,12 @@ fn bare_links(text: &str) -> Vec<Range<usize>> {
         .filter(|&(a, _)| !text[..a].ends_with("](") && !code.iter().any(|r| r.start <= a && a < r.end))
         .map(|(a, b)| a..b)
         .collect()
+}
+
+fn has_word(text: &str, word: &str) -> bool {
+    text.match_indices(word).any(|(at, _)| {
+        !text[..at].ends_with(char::is_alphanumeric) && !text[at + word.len()..].starts_with(char::is_alphanumeric)
+    })
 }
 
 /// Drops the words inside a link or an address, which no dictionary has.
@@ -2921,6 +2929,12 @@ impl TextInput {
         words.retain(|r| !subs.iter().any(|s| s.content.start < r.end && r.start < s.content.end));
         words.retain(|r| !code.fences.iter().any(|f| f.span.start < r.end && r.start < f.span.end));
         outside_links(&self.content, &mut words);
+        if self.content.is_empty() {
+            sp.foreign = None;
+        }
+        if let Some(foreign) = &sp.foreign {
+            words.retain(|r| !has_word(foreign, &self.content[r.clone()]));
+        }
         if typing && let Some(i) = words.iter().position(|r| r.end == caret) {
             words.remove(i);
             sp.held = Some(caret);
@@ -3277,6 +3291,14 @@ impl TextInput {
         self.marked_range = None;
         self.reveal = true;
         cx.notify();
+    }
+
+    /// [`Self::set_text`] for a translation, whose own words go unmarked.
+    pub fn set_translation(&mut self, text: &str, cx: &mut Context<Self>) {
+        self.set_text(text, cx);
+        if let Some(sp) = self.spell.as_mut() {
+            sp.foreign = Some(self.content.clone());
+        }
     }
 
     fn cancel(&mut self, _: &Cancel, _: &mut Window, cx: &mut Context<Self>) {
