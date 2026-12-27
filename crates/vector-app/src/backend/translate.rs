@@ -102,7 +102,8 @@ pub fn hy_candidate() -> Option<hy::Device> {
 #[cfg(not(target_family = "wasm"))]
 /// How fast Hy measured here, once its model was fetched.
 pub fn hy_fit() -> Option<hy::Fit> {
-    super::device::get(HY_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
+    let speed = super::device::get(HY_SPEED_KEY).and_then(|v| v.parse::<f32>().ok())?;
+    Some(hy::Fit::of(speed, hy_device()?, phone()))
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -156,13 +157,13 @@ fn apply_hy() {
 
 #[cfg(not(target_family = "wasm"))]
 /// Whether to fetch Hy unasked now: a capable desktop where no engine was ever picked and Hy
-/// was never measured. Answers true once a run, so a failed fetch waits for the next launch.
+/// was never measured, even if a run closed with the model fetched. Answers true once a run, so
+/// a failed fetch waits for the next launch.
 pub fn hy_auto_due() -> bool {
     static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let due = hy_candidate().is_some()
         && super::device::get(HY_KEY).is_none()
         && super::device::get(HY_SPEED_KEY).is_none()
-        && !hy_installed()
         && !hy_best_installed()
         && (hy::worth_fetching(super::transcribe::memory_mb(), phone())
             || cfg!(feature = "devctl") && std::env::var_os("VECTOR_HY").is_some_and(|v| v == "auto"));
@@ -176,7 +177,7 @@ pub fn hy_auto_due() -> bool {
 
 #[cfg(not(target_family = "wasm"))]
 /// Fetches Hy's model and measures this device on it. Asked for, Hy goes on wherever it runs at
-/// all; fetched unasked (`auto`), only at [`hy::RECOMMENDED`] speed, and otherwise the model is
+/// all; fetched unasked (`auto`), only at [`hy::recommended`] speed, and otherwise the model is
 /// deleted again and Firefox stays the engine.
 pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), String> {
     let store = store().ok_or_else(|| crate::t::translate_unsaved().to_string())?.clone();
@@ -201,11 +202,15 @@ pub async fn hy_download(progress: Arc<AtomicU32>, auto: bool) -> Result<(), Str
     let (device, speed) = speeds
         .into_iter()
         .filter_map(|(d, s)| s.ok().map(|s| (d, s)))
-        .max_by(|a, b| a.1.total_cmp(&b.1))
+        // A device that clears its bar first: a weak GPU can be the faster and still miss its own.
+        .max_by(|a, b| {
+            let clears = |x: &(hy::Device, f32)| hy::Fit::of(x.1, x.0, phone()) == hy::Fit::Recommended;
+            clears(a).cmp(&clears(b)).then(a.1.total_cmp(&b.1))
+        })
         .ok_or_else(|| crate::t::translate_unsaved().to_string())?;
     super::device::set(HY_DEVICE_KEY, if device == hy::Device::Gpu { "gpu" } else { "cpu" });
     super::device::set(HY_SPEED_KEY, format!("{speed:.1}"));
-    let fit = hy::Fit::of(speed);
+    let fit = hy::Fit::of(speed, device, phone());
     let kept = if auto { fit == hy::Fit::Recommended } else { fit != hy::Fit::No };
     if kept && device != hy::Device::Gpu {
         let (tx, rx) = futures::channel::oneshot::channel();
@@ -270,7 +275,7 @@ pub fn hy_best_on() -> bool {
 
 #[cfg(not(target_family = "wasm"))]
 pub fn hy_best_fit() -> Option<hy::Fit> {
-    super::device::get(BEST_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(hy::Fit::of)
+    super::device::get(BEST_SPEED_KEY).and_then(|v| v.parse::<f32>().ok()).map(|s| hy::Fit::of(s, hy::Device::Gpu, phone()))
 }
 
 #[cfg(not(target_family = "wasm"))]

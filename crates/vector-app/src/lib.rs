@@ -7,6 +7,8 @@ mod album;
 #[cfg(target_os = "android")]
 mod android;
 mod applog;
+#[cfg(not(target_family = "wasm"))]
+mod loglimit;
 mod assets;
 #[cfg(any(target_os = "android", all(test, unix)))]
 mod tlskeys;
@@ -539,15 +541,21 @@ pub fn run() {
         cx.spawn(async move |cx| {
             use futures::StreamExt;
             while let Some(url) = links.next().await {
-                let ok = window.update(cx, |app, window, cx| {
-                    if url.is_empty() {
-                        tray::show(window, cx);
-                    } else {
-                        app.deep_link(&url, window, cx);
-                    }
-                });
-                if ok.is_err() {
-                    break;
+                // Refused while the app is mid-update (a web view being made runs a nested loop);
+                // closing the main window quits, so a refusal never means it is gone.
+                let mut refused = 0;
+                while window
+                    .update(cx, |app, window, cx| {
+                        if url.is_empty() {
+                            tray::show(window, cx);
+                        } else {
+                            app.deep_link(&url, window, cx);
+                        }
+                    })
+                    .is_err()
+                {
+                    refused += 1;
+                    cx.background_executor().timer(kit::retry_after(refused)).await;
                 }
             }
         })

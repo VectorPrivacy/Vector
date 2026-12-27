@@ -148,6 +148,12 @@ pub fn has_fresh_capability_for(server_url: &str, mime_type: &str, is_encrypted:
     ).is_ok()
 }
 
+/// Whether `server_url` has lately refused this kind of blob outright.
+pub fn refuses_mime(server_url: &str, mime: &str, is_encrypted: bool) -> bool {
+    load_cache_for(&[server_url.to_string()], mime, is_encrypted)
+        .is_ok_and(|c| c.get(&norm_url(server_url)).is_some_and(|st| st.outcome == OUTCOME_REJECTED_MIME))
+}
+
 /// Whether a BUD-06 preflight to `server_url` could only say yes: a fresh upload of
 /// this kind at this size or larger went through, nothing this size has been refused
 /// since, and the server's own document for this account doesn't say no.
