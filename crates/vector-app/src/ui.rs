@@ -550,6 +550,8 @@ pub struct VectorApp {
     pins: crate::pins::Pins,
     forum: crate::forum::Forum,
     edit_history: Option<crate::edithistory::EditHistory>,
+    /// A channel's description, shown whole.
+    topic_card: Option<crate::topic::View>,
     reaction_tip: Option<crate::reactpop::Pop>,
     reaction_details: Option<crate::reactpop::Pop>,
     rx_hover: Option<(String, String)>,
@@ -1599,6 +1601,7 @@ impl VectorApp {
             forum: crate::forum::Forum::new(),
             overlay_forum: None,
             edit_history: None,
+            topic_card: None,
             reaction_tip: None,
             reaction_details: None,
             rx_hover: None,
@@ -5937,6 +5940,7 @@ impl VectorApp {
         self.embed_modal = None;
         self.new_chat = None;
         self.edit_history = None;
+        self.topic_card = None;
         self.reaction_tip = None;
         self.reaction_details = None;
         self.rx_hover = None;
@@ -6519,6 +6523,32 @@ impl VectorApp {
     }
 
     /// A click on a message's text.
+    /// Something pressed inside a channel's description, in the header or its card.
+    fn on_topic(&mut self, target: Target, window: &mut Window, cx: &mut Context<Self>) {
+        match target {
+            Target::Link(url) => {
+                // A Vector link goes somewhere the card would cover.
+                if vector_core::deep_link::parse_deep_link(&url).is_some() {
+                    self.topic_card = None;
+                }
+                self.follow_url(&url, None, window, cx);
+            }
+            Target::Mention(npub) => {
+                self.topic_card = None;
+                let at = gpui::Bounds::new(window.mouse_position(), gpui::size(px(0.), px(0.)));
+                self.show_mini(npub.to_string(), None, Some(at), cx);
+            }
+            Target::Code(text) => cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string())),
+            Target::Spoiler(id) => {
+                if let Some(v) = self.topic_card.as_mut() {
+                    v.revealed.insert(id);
+                }
+            }
+            _ => {}
+        }
+        cx.notify();
+    }
+
     fn on_text(
         &mut self,
         msg_id: String,
@@ -9867,7 +9897,22 @@ impl VectorApp {
                 },
             )
         });
+        let topic_card = self.topic_card.as_ref().and_then(|view| {
+            let (a, b) = (cx.entity().downgrade(), cx.entity().downgrade());
+            let close = Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
+                a.update(cx, |app, cx| {
+                    app.topic_card = None;
+                    cx.notify();
+                })
+                .ok();
+            });
+            let press: crate::inline::OnClick = Rc::new(move |t, w, cx| {
+                b.update(cx, |app, cx| app.on_topic(t, w, cx)).ok();
+            });
+            crate::topic::render(view, &self.store.borrow(), &self.media, close, press)
+        });
         root.children(net_dialog)
+            .children(topic_card.map(|p| gpui::deferred(p).with_priority(13)))
             .children(key_sheet)
             .children(net_info.map(|p| gpui::deferred(p).with_priority(14)))
             .children(popup.map(|p| gpui::deferred(p).with_priority(15)))
@@ -13741,10 +13786,22 @@ impl VectorApp {
         };
         let threads = channel.is_some() && store.chat(&id).is_some_and(|c| store.threads_unread(c, self.forum.post.as_deref()));
         let pins = channel.and_then(|_| self.pins.button(&id)).map(|_| self.pins_on(cx));
+        let topic = channel.and_then(|ch| {
+            let topic = ch.topic.as_deref().filter(|t| !t.is_empty())?;
+            let look = if slim_com.is_some() {
+                crate::inline::Look::new(INTER, 14., 24., c(TEXT))
+            } else {
+                crate::inline::Look::new(INTER, 13.5, 18., white_a(0.5))
+            };
+            let on = on_community.clone();
+            let press = Rc::new(move |t, w: &mut Window, cx: &mut gpui::App| on(crate::community::Act::TopicPart(t), w, cx));
+            let line = crate::topic::line(store, &self.media, &ch.channel_id, topic, look, press);
+            Some(if slim_com.is_some() { line.centre() } else { line }.into_any_element())
+        });
         let header = if let (Some(ch), Some(com)) = (channel, slim_com) {
-            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
+            crate::community::slim_header(store, com, ch, self.chat_menu_btn.clone(), pins, threads, topic, on_community).into_any_element()
         } else if let Some(ch) = channel {
-            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, on_community).into_any_element()
+            crate::community::header(ch, panel, self.chat_menu_btn.clone(), pins, threads, topic, on_community).into_any_element()
         } else {
             self.dm_header(store, &id, paper.is_some(), cx).into_any_element()
         };
@@ -16055,6 +16112,8 @@ impl VectorApp {
                     None => self.open.as_ref().map(|id| id.to_string()),
                 };
             }
+            Act::Topic => self.topic_card = self.open.as_ref().map(|id| crate::topic::View::new(id.to_string())),
+            Act::TopicPart(target) => self.on_topic(target, window, cx),
             Act::Panel => {
                 if let Some(v) = self.community.as_mut() {
                     v.panel = !v.panel;
@@ -20755,6 +20814,7 @@ impl VectorApp {
             || self.mini_profile.take().is_some()
             || self.emoji_pop.take().is_some()
             || self.edit_history.take().is_some()
+            || self.topic_card.take().is_some()
             || self.reaction_details.take().is_some()
             || self.secret_guard.take().is_some()
             || self.perm_prompt.take().is_some()

@@ -162,6 +162,7 @@ mod untrack;
 mod memprobe;
 mod model3d;
 mod nearview;
+mod topic;
 mod tradeoffs;
 mod trim;
 mod handoff;
