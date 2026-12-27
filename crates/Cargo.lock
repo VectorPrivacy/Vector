@@ -30,17 +30,6 @@ dependencies = [
 
 [[package]]
 name = "aes"
-version = "0.8.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b169f7a6d4742236a0a00c541b845991d0ac43e546831af1249753ab4c3aa3a0"
-dependencies = [
- "cfg-if",
- "cipher 0.4.4",
- "cpufeatures 0.2.17",
-]
-
-[[package]]
-name = "aes"
 version = "0.9.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "35f0f96ce78e38c3dc6d8948aa8163d06385be74000f3c7a95bf1eef35d3ea32"
@@ -58,7 +47,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f2b8006a0c83f52b62ba44a97b58bf76fe2f70a329e588f67f89691d93d498f"
 dependencies = [
  "aead 0.6.1",
- "aes 0.9.3",
+ "aes",
  "cipher 0.5.2",
  "ctr",
  "ctutils",
@@ -627,11 +616,11 @@ dependencies = [
 
 [[package]]
 name = "block-padding"
-version = "0.3.3"
+version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a8894febbff9f758034a5b8e12d87918f56dfc64a8e1fe757d65e29041538d93"
+checksum = "710f1dd022ef4e93f8a438b4ba958de7f64308434fa6a87104481645cc30068b"
 dependencies = [
- "generic-array",
+ "hybrid-array 0.4.14",
 ]
 
 [[package]]
@@ -710,11 +699,11 @@ checksum = "23a6f83e57018d15e7615a6f8e5e2c6b6b0226e24a1c562cd705f855a2bc751a"
 
 [[package]]
 name = "cbc"
-version = "0.1.2"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "26b52a9543ae338f279b96b0b9fed9c8093744685043739079ce85cd58f289a6"
+checksum = "ce2dc9ee5f88d11e0beb842c88b33c8a5cf0d1329c4b19494af42b07dbfe8896"
 dependencies = [
- "cipher 0.4.4",
+ "cipher 0.5.2",
 ]
 
 [[package]]
@@ -2812,7 +2801,6 @@ version = "0.1.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "879f10e63c20629ecabbb64a8010319738c66a5cd0c29b02d63d272b03751d01"
 dependencies = [
- "block-padding",
  "generic-array",
 ]
 
@@ -2822,6 +2810,7 @@ version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4250ce6452e92010fdf7268ccc5d14faa80bb12fc741938534c58f16804e03c7"
 dependencies = [
+ "block-padding",
  "hybrid-array 0.4.14",
 ]
 
@@ -3837,9 +3826,9 @@ dependencies = [
 [[package]]
 name = "nostr"
 version = "0.45.7"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
- "aes 0.8.4",
+ "aes",
  "base64 0.22.1",
  "bech32",
  "bip39",
@@ -3878,7 +3867,7 @@ dependencies = [
 [[package]]
 name = "nostr-database"
 version = "0.45.2"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -3887,7 +3876,7 @@ dependencies = [
 [[package]]
 name = "nostr-gossip"
 version = "0.45.1"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "nostr",
  "opaquerr",
@@ -3902,7 +3891,7 @@ checksum = "a68b8ffe088159244b40038395d4e924a1c67a0a4950992ef8ee58e10803d50b"
 [[package]]
 name = "nostr-sdk"
 version = "0.45.6"
-source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#53f983e6eb3aa4dd276879ce56561c60d0169930"
+source = "git+https://github.com/VectorPrivacy/nostr.git?branch=vector-v0.45.6#71793ab8893422cf8b32138f637ed23b625282ad"
 dependencies = [
  "async-utility",
  "async-wsocket",
@@ -7097,7 +7086,7 @@ version = "0.45.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6b7b91d916be50cbbb575c468f6926cc34c3003d0162a644195bf60c00ad0247"
 dependencies = [
- "aes 0.9.3",
+ "aes",
  "base64ct",
  "ctr",
  "curve25519-dalek 4.1.3",
@@ -7879,7 +7868,7 @@ dependencies = [
 name = "vector-core"
 version = "0.13.1"
 dependencies = [
- "aes 0.9.3",
+ "aes",
  "aes-gcm",
  "argon2",
  "arti-client",
