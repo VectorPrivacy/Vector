@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.InputType
 import android.text.Selection
 import android.text.SpannableStringBuilder
@@ -181,6 +182,7 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     }
 
     fun showKeyboard() {
+        removeCallbacks(hiding)
         if (!editing) {
             editing = true
             imm.restartInput(this)
@@ -195,6 +197,12 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
     private var wanted = false
 
     private fun raise() {
+        // Android 11 ends a hide's slide by closing the keyboard again, whatever was asked since.
+        val sliding = hiddenAt + 500 - SystemClock.uptimeMillis()
+        if (sliding > 0) {
+            removeCallbacks(raiseAgain)
+            postDelayed(raiseAgain, sliding)
+        }
         if (imm.showSoftInput(this, 0)) return
         // The input method has lost track of this view: start over and ask once more.
         imm.restartInput(this)
@@ -203,14 +211,27 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
 
     override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
         super.onWindowFocusChanged(hasWindowFocus)
-        if (!hasWindowFocus || !wanted) return
+        // Android puts the keyboard away with the app. An unlock screen is nothing without one.
+        val unlocking = editing && options and (256 or 512) != 0
+        if (!hasWindowFocus || !(wanted || unlocking)) return
         wanted = false
         // Posted: the input method takes up the view after this returns.
         post { if (editing) raise() }
     }
 
+    /** Waits a few frames: a field that replaces another one keeps the keyboard up. */
     fun hideKeyboard() {
         wanted = false
+        removeCallbacks(hiding)
+        postDelayed(hiding, 50)
+    }
+
+    private var hiddenAt = -1000L
+    private val hiding = Runnable { hideNow() }
+    private val raiseAgain = Runnable { if (editing) imm.showSoftInput(this, 0) }
+
+    private fun hideNow() {
+        hiddenAt = SystemClock.uptimeMillis()
         imm.hideSoftInputFromWindow(windowToken, 0)
         if (editing) {
             editing = false
