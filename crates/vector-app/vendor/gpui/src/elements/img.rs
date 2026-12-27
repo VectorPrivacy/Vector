@@ -1644,7 +1644,7 @@ thread_local! {
 
 /// Redraw `window` once `due` has passed, instead of on every vsync until then.
 pub fn wake_window_in(window: &mut Window, cx: &mut App, due: Duration) {
-    wake(window, cx, due, true);
+    wake(window, cx, Instant::now(), due, true);
 }
 
 thread_local! {
@@ -1763,20 +1763,31 @@ pub(crate) fn ticked_frame(data: &RenderImage, since: Duration, tick: Duration) 
 
 /// Step the window's animated pictures once `due` has passed, redrawing nothing else.
 pub(crate) fn wake_animations_in(window: &mut Window, cx: &mut App, due: Duration) {
-    wake(window, cx, due, false);
+    wake_animations_after(window, cx, Instant::now(), due);
 }
 
-fn wake(window: &mut Window, cx: &mut App, due: Duration, redraw: bool) {
+/// [`wake_animations_in`], `due` counted from when it was measured: showing the frames in between
+/// can take a slow phone longer than the slack of a tick.
+pub(crate) fn wake_animations_after(window: &mut Window, cx: &mut App, from: Instant, due: Duration) {
+    wake(window, cx, from, due, false);
+}
+
+/// The tick, counted from the epoch, for what was due `due` after `from`: the first at or after
+/// it, or after `now` once that has passed.
+fn tick_for(from: Duration, due: Duration, now: Duration, tick: Duration) -> u32 {
+    // A due that lands on a tick keeps it: the moments since it was measured would otherwise push
+    // it a whole tick on, skipping every other frame.
+    let slack = (tick / 4).min(Duration::from_millis(2));
+    (from + due).max(now).saturating_sub(slack).as_nanos().div_ceil(tick.as_nanos()).max(1) as u32
+}
+
+fn wake(window: &mut Window, cx: &mut App, from: Instant, due: Duration, redraw: bool) {
     // Wakes land on one shared grid, so many animations out of phase cost one wake per
     // tick rather than one each; animation-only steps share the animation tick.
     let tick = if redraw { Duration::from_millis(33) } else { anim_tick() };
     let epoch = anim_epoch();
-    let want = Instant::now() + due;
-    // The first tick at or after `want`. A due that lands on a tick keeps it: the moments since
-    // it was measured would otherwise push it a whole tick on, skipping every other frame.
-    let slack = (tick / 4).min(Duration::from_millis(2));
-    let ticks = want.checked_sub(slack).unwrap_or(want).saturating_duration_since(epoch).as_nanos().div_ceil(tick.as_nanos()).max(1) as u32;
-    let at = epoch + tick * ticks;
+    let since = |t: Instant| t.saturating_duration_since(epoch);
+    let at = epoch + tick * tick_for(since(from), due, since(Instant::now()), tick);
     let key = (window.window_handle().window_id(), redraw);
     if redraw {
         let view = window.current_view();
@@ -1794,6 +1805,19 @@ fn wake(window: &mut Window, cx: &mut App, due: Duration, redraw: bool) {
         });
     }
     arm(window, cx, key, at);
+}
+
+#[cfg(test)]
+#[test]
+fn a_slow_step_keeps_the_next_tick() {
+    let ms = Duration::from_millis;
+    let tick = ms(50);
+    // Woken 1 ms into a tick, the next frame due at its end, however long the step took.
+    for took in [0, 1, 5, 20, 45, 50] {
+        assert_eq!(tick_for(ms(501), ms(49), ms(501 + took), tick), 11, "{took} ms");
+    }
+    // Past the tick it was due on, it waits for the next rather than run back to back.
+    assert_eq!(tick_for(ms(501), ms(49), ms(570), tick), 12);
 }
 
 /// Past this, a wake still pending is taken for one whose task was dropped.

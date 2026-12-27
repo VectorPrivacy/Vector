@@ -1720,6 +1720,7 @@ impl LoginView {
             let aggro = div()
                     .id("lg-aggro")
                     .alert()
+                    .max_w_full()
                     .flex()
                     .flex_col()
                     .items_center()
@@ -1753,10 +1754,14 @@ impl LoginView {
                             .text_color(c(crate::theme::DANGER)),
                     )
                     .child(
-                        kit::spaced(
-                            if what == "pin" { t::login_correct_pin() } else { t::login_correct_password() },
+                        kit::spaced_wrap(
+                            &if what == "pin" { t::login_correct_pin() } else { t::login_correct_password() },
                             2.4,
                         )
+                        .max_w_full()
+                        .px(px(16.))
+                        .justify_center()
+                        .text_center()
                         .mt(px(8.))
                         .text_size(px(24.))
                         .font_weight(FontWeight::BOLD),

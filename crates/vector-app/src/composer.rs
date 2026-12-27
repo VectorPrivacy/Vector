@@ -2279,7 +2279,8 @@ impl Element for TextElement {
                 let view = input.scroll.bounds();
                 line.origin.y = line.origin.y.min(view.bottom() - line_height).max(view.top());
             }
-            window.reveal_within(line, usize::from(input.multiline.is_some()));
+            // The box around the line comes along, not only its text.
+            window.reveal_within(line.dilate(px(8.)), usize::from(input.multiline.is_some()));
         }
         let (cursor, selections) = if start == end {
             let p = layout.position(caret);
@@ -3404,12 +3405,12 @@ impl TextInput {
         self.multiline.is_some() && !self.enter_submits && self.decorated.is_none()
     }
 
-    /// Enter, as if pressed. A tapped Send keeps the word a keyboard is still composing.
+    /// A tapped Send, which Send on Enter doesn't govern. Keeps the word a keyboard is still composing.
     pub fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.marked_range.take().is_some() {
             window.notify_text_input_changed(&self.focus_handle);
         }
-        self.send(&Send, window, cx);
+        self.send_now(&SendNow, window, cx);
     }
 
     fn send(&mut self, _: &Send, window: &mut Window, cx: &mut Context<Self>) {
@@ -3991,6 +3992,20 @@ mod enter_tests {
     #[gpui::test]
     fn enter_still_submits_where_asked(cx: &mut gpui::TestAppContext) {
         assert_eq!(press(cx, |i| i.multiline(px(100.)).enter_submits(), "a enter"), "");
+    }
+
+    #[gpui::test]
+    fn the_send_button_sends_with_send_on_enter_off(cx: &mut gpui::TestAppContext) {
+        cx.update(bind_keys);
+        crate::backend::device::set("send_on_enter", "false");
+        let (input, cx) = cx.add_window_view(|_, cx| TextInput::new("", cx).multiline(px(100.)).decorated());
+        cx.update(|window, cx| window.focus(&input.focus_handle(cx), cx));
+        cx.run_until_parked();
+        cx.simulate_keystrokes("a enter b");
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "a\nb");
+        cx.update(|window, cx| input.update(cx, |i, cx| i.submit(window, cx)));
+        assert_eq!(input.read_with(cx, |i, _| i.text().to_string()), "");
+        crate::backend::device::set("send_on_enter", "true");
     }
 
     #[gpui::test]
