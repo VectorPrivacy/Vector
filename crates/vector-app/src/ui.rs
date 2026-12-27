@@ -1313,10 +1313,8 @@ impl VectorApp {
             cx.spawn(async move |this, cx| {
                 use futures::StreamExt;
                 while let Some((name, v)) = rx.next().await {
-                    if this
-                        .update(cx, |this, cx| this.on_audio_event(&name, v, cx))
-                        .is_err()
-                    {
+                    let r = this.update(cx, |this, cx| this.on_audio_event(&name, v, cx));
+                    if kit::update_ended(&r, &this) {
                         break;
                     }
                 }
@@ -1616,7 +1614,7 @@ impl VectorApp {
             use futures::StreamExt;
             while rx.next().await.is_some() {
                 pending.store(false, std::sync::atomic::Ordering::Release);
-                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                if kit::update_ended(&this.update(cx, |_, cx| cx.notify()), &this) {
                     break;
                 }
             }
@@ -1753,7 +1751,7 @@ impl VectorApp {
                         fp.update(cx, |_, cx| cx.notify());
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }
@@ -1777,7 +1775,7 @@ impl VectorApp {
                         crate::pane::notify(&app.panes.timeline, cx);
                     }
                 });
-                if woke.is_err() {
+                if kit::update_ended(&woke, &this) {
                     break;
                 }
             }

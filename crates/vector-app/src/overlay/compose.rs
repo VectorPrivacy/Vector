@@ -55,7 +55,7 @@ impl Overlay {
                         }
                         cx.notify();
                     });
-                    if woke.is_err() {
+                    if crate::kit::update_ended(&woke, &this) {
                         break;
                     }
                 }
