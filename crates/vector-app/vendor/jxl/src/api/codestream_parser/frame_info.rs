@@ -132,6 +132,10 @@ impl FrameInfo {
         self.candidate_hf_sections.clear();
     }
 
+    pub fn shrunk(&self) -> u32 {
+        self.frame.as_ref().map_or(0, |f| f.shrunk())
+    }
+
     pub fn current_frame_header(&self) -> Option<&FrameHeader> {
         self.frame_header
             .as_ref()

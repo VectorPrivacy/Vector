@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::frame::block_context_map::*;
 use crate::frame::color_correlation_map::COLOR_TILE_DIM_IN_BLOCKS;
 use crate::frame::quant_weights::DequantMatrices;
+use crate::frame::shrink;
 use crate::frame::{HfGlobalState, HfMetadata, LfGlobalState};
 use crate::headers::frame_header::FrameHeader;
 use crate::headers::permutation::Permutation;
@@ -404,6 +405,8 @@ fn dequant_block_impl<D: SimdDescriptor, S: CoeffStorage>(
     active: [bool; 3],
     nz: [usize; 3],
     dc_only: [bool; 3],
+    // Coefficients wanted, from the front.
+    take: usize,
 ) {
     let [block_x, block_y, block_b] = block;
 
@@ -412,14 +415,14 @@ fn dequant_block_impl<D: SimdDescriptor, S: CoeffStorage>(
         dequant_channel(
             d,
             scaled_dequant_y,
-            &matrices[size..2 * size],
+            &matrices[size..size + take],
             (biases[1], biases[3]),
             &qb[1][offset..],
             None,
             block_y,
         );
     } else if !dc_only[1] {
-        block_y[..size].fill(0.0);
+        block_y[..take].fill(0.0);
     }
 
     // Channels 0 (X) and 2 (B)
@@ -434,20 +437,20 @@ fn dequant_block_impl<D: SimdDescriptor, S: CoeffStorage>(
         if nz[c] == 0 {
             if has_cfl {
                 let cc_vec = D::F32Vec::splat(d, cc_mul);
-                for k in (0..size).step_by(D::F32Vec::LEN) {
+                for k in (0..take).step_by(D::F32Vec::LEN) {
                     (D::F32Vec::load(d, &block_y[k..]) * cc_vec).store(&mut block_c[k..]);
                 }
             } else {
-                block_c[..size].fill(0.0);
+                block_c[..take].fill(0.0);
             }
         } else {
             dequant_channel(
                 d,
                 scaled_dequant_y * dm_mul,
-                &matrices[c * size..(c + 1) * size],
+                &matrices[c * size..c * size + take],
                 (biases[c], biases[3]),
                 &qb[c][offset..],
-                has_cfl.then(|| (cc_mul, &block_y[..size])),
+                has_cfl.then(|| (cc_mul, &block_y[..take])),
                 block_c,
             );
         }
@@ -474,6 +477,7 @@ fn dequant_block<D: SimdDescriptor>(
     active: [bool; 3],
     nz: [usize; 3],
     dc_only: [bool; 3],
+    take: usize,
 ) {
     let scaled_dequant_y = inv_global_scale / (quant as f32);
     let matrices = dequant_matrices.matrix(hf_type, 0);
@@ -498,6 +502,7 @@ fn dequant_block<D: SimdDescriptor>(
                 active,
                 nz,
                 dc_only,
+                take,
             );
         }
         CoeffsMut::I16(qb) => {
@@ -518,6 +523,7 @@ fn dequant_block<D: SimdDescriptor>(
                 active,
                 nz,
                 dc_only,
+                take,
             );
         }
     }
@@ -576,6 +582,7 @@ fn dequant_and_transform_to_pixels<D: SimdDescriptor>(
     offset: usize,
     dequant_matrices: &DequantMatrices,
     nz: [usize; 3],
+    shrunk: u32,
 ) -> Result<(), Error> {
     let active = [
         (sbx[0] << hshift[0]) == bx && (sby[0] << vshift[0]) == by,
@@ -611,6 +618,7 @@ fn dequant_and_transform_to_pixels<D: SimdDescriptor>(
             active,
             nz,
             dc_only,
+            shrink::coefficients(transform_type, shrunk, hshift, vshift),
         );
     }
     let xs = covered_blocks_x(transform_type) as usize;
@@ -619,19 +627,27 @@ fn dequant_and_transform_to_pixels<D: SimdDescriptor>(
         if !active[c] {
             continue;
         }
+        let (across, down) = match shrunk {
+            0 => (0, 0),
+            _ => shrink::left(shrunk, hshift[c], vshift[c]),
+        };
         let downsampled_rect = Rect {
             origin: (
-                block_rect.origin.0 >> hshift[c],
-                block_rect.origin.1 >> vshift[c],
+                block_rect.origin.0 >> hshift[c] >> across,
+                block_rect.origin.1 >> vshift[c] >> down,
             ),
-            size: block_rect.size,
+            size: (block_rect.size.0 >> across, block_rect.size.1 >> down),
         };
         if dc_only[c] {
             let dc = lf_rects[c].row(sby[c])[sbx[c]];
             let mut output_rect = pixels[c].get_rect_mut(downsampled_rect);
             let row_val = [dc; 8];
-            for i in 0..8 {
-                output_rect.row(i)[..8].copy_from_slice(&row_val);
+            for i in 0..8 >> down {
+                let row = output_rect.row(i);
+                match across {
+                    0 => row[..8].copy_from_slice(&row_val),
+                    _ => row[..8 >> across].fill(dc),
+                }
             }
             continue;
         }
@@ -652,12 +668,22 @@ fn dequant_and_transform_to_pixels<D: SimdDescriptor>(
         let tb = &mut transform_buffer[c][..];
         d.call(
             #[inline(always)]
-            |d| transform_to_pixels_impl(d, transform_type, lf, tb),
+            |d| match across.min(down) {
+                0 => transform_to_pixels_impl(d, transform_type, lf, tb),
+                by => shrink::transform_to_pixels(d, transform_type, by, lf, tb),
+            },
         );
+        if across != down {
+            let by = across.min(down);
+            let size = (block_rect.size.0 >> by, block_rect.size.1 >> by);
+            shrink::halve(tb, size, across > down);
+        }
         let mut output_rect = pixels[c].get_rect_mut(downsampled_rect);
         let h = downsampled_rect.size.1;
         let src = &transform_buffer[c];
         match downsampled_rect.size.0 {
+            2 => copy_block_rows::<2>(src, &mut output_rect, h),
+            4 => copy_block_rows::<4>(src, &mut output_rect, h),
             8 => copy_block_rows::<8>(src, &mut output_rect, h),
             16 => copy_block_rows::<16>(src, &mut output_rect, h),
             32 => copy_block_rows::<32>(src, &mut output_rect, h),
@@ -700,6 +726,7 @@ simd_function!(
         offset: usize,
         dequant_matrices: &DequantMatrices,
         nz: [usize; 3],
+        shrunk: u32,
     ) -> Result<(), Error> {
         dequant_and_transform_to_pixels(
             d,
@@ -728,6 +755,7 @@ simd_function!(
             offset,
             dequant_matrices,
             nz,
+            shrunk,
         )
     }
 );
@@ -800,6 +828,7 @@ pub fn decode_vardct_group(
     quant_biases: &[f32; 4],
     pixels: &mut Option<[Image<f32>; 3]>,
     buffers: &mut VarDctBuffers,
+    shrunk: u32,
 ) -> Result<(), Error> {
     let x_dm_multiplier = (1.0 / (1.25)).powf(frame_header.x_qm_scale as f32 - 2.0);
     let b_dm_multiplier = (1.0 / (1.25)).powf(frame_header.b_qm_scale as f32 - 2.0);
@@ -1046,6 +1075,7 @@ pub fn decode_vardct_group(
                     offset,
                     dequant_matrices,
                     block_nonzeros,
+                    shrunk,
                 )?;
             }
             if is_multi_pass {
@@ -1151,6 +1181,7 @@ mod test {
             [true; 3],
             [64; 3],
             [false; 3],
+            64,
         );
         dequant_block_impl(
             d,
@@ -1168,6 +1199,7 @@ mod test {
             [true; 3],
             [64; 3],
             [false; 3],
+            64,
         );
 
         for c in 0..3 {

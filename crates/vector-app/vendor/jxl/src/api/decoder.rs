@@ -174,6 +174,19 @@ impl JxlDecoder {
         Ok(())
     }
 
+    /// Asks for frames at a half (1) or a quarter (2) of their size, after
+    /// [`Event::BasicInfo`](crate::api::Event::BasicInfo) and before the first frame header.
+    /// [`Self::shrunk`] says what the frame allows; such a frame can't be flushed.
+    pub fn set_shrink(&mut self, halvings: u32) {
+        self.options.shrink = halvings;
+    }
+
+    /// How many times over the current frame is halved, its sides rounded up, after
+    /// [`Event::FrameHeader`](crate::api::Event::FrameHeader).
+    pub fn shrunk(&self) -> u32 {
+        self.codestream_parser.frame_info.shrunk()
+    }
+
     /// Retrieves the current frame's header, if between
     /// [`Event::FrameHeader`](crate::api::Event::FrameHeader) and
     /// [`Event::FrameComplete`](crate::api::Event::FrameComplete).
