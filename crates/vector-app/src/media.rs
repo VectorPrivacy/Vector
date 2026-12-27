@@ -321,6 +321,8 @@ pub struct Media {
     pub transfers: HashMap<String, Transfer>,
     /// Downloads asked for from this client and not answered yet.
     pub started: HashSet<String>,
+    /// Attachments a Copy or Save is fetching, and whether each one's progress is open.
+    pub fetching: HashMap<String, bool>,
     /// Why a download failed, by attachment id.
     pub failed: HashMap<String, String>,
     /// Attachments fetched on sight, until the file is here.

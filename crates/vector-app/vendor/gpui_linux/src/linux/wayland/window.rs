@@ -2150,7 +2150,9 @@ impl PlatformWindow for WaylandWindow {
             if layers.is_empty() && media.is_empty() {
                 return;
             }
-            media.set(&state.globals, &state.surface, state.scale, layers);
+            if media.set(&state.globals, &state.surface, state.scale, layers) {
+                update_opaque_region(state);
+            }
         }
     }
 
@@ -2525,6 +2527,50 @@ mod rounded_rect_tests {
     }
 }
 
+/// The window less its client-side shadows, in surface coordinates.
+fn visible_area(state: &WaylandWindowState) -> Bounds<i32> {
+    inset_by_tiling(
+        state.bounds.map_origin(|_| px(0.0)),
+        state.inset(),
+        state.tiling,
+    )
+    .map(|value| value.to_i32())
+    .map_size(|value| value.max(0))
+}
+
+/// Tells the compositor which of the window hides what is behind it, taking effect with the
+/// window's next commit.
+fn update_opaque_region(state: &WaylandWindowState) {
+    // Client decorations include transparent shadows and antialiased corners,
+    // so don't promise the compositor an opaque region.
+    if state.background_appearance != WindowBackgroundAppearance::Opaque
+        || state.decorations != WindowDecorations::Server
+    {
+        state.surface.set_opaque_region(None);
+        return;
+    }
+    let area = visible_area(state);
+    let region = state
+        .globals
+        .compositor
+        .create_region(&state.globals.qh, ());
+    region.add(
+        area.origin.x,
+        area.origin.y,
+        area.size.width,
+        area.size.height,
+    );
+    // Compositors skip drawing what an opaque region covers, pictures playing below included.
+    for (x, y, w, h) in state.media.iter().flat_map(MediaLayers::holes) {
+        region.subtract(x, y, w, h);
+    }
+    // Promise the compositor that this region of the window surface
+    // contains no transparent pixels. This allows the compositor to skip
+    // updating whatever is behind the surface for better performance.
+    state.surface.set_opaque_region(Some(&region));
+    region.destroy();
+}
+
 fn update_window(mut state: RefMut<WaylandWindowState>) {
     let opaque = !state.is_transparent();
 
@@ -2532,38 +2578,14 @@ fn update_window(mut state: RefMut<WaylandWindowState>) {
         renderer.update_transparency(!opaque);
     }
 
-    let area = inset_by_tiling(
-        state.bounds.map_origin(|_| px(0.0)),
-        state.inset(),
-        state.tiling,
-    )
-    .map(|value| value.to_i32())
-    .map_size(|value| value.max(0));
+    let area = visible_area(&state);
+
+    update_opaque_region(&state);
 
     let region = state
         .globals
         .compositor
         .create_region(&state.globals.qh, ());
-
-    // Client decorations include transparent shadows and antialiased corners,
-    // so don't promise the compositor an opaque region.
-    if state.background_appearance == WindowBackgroundAppearance::Opaque
-        && state.decorations == WindowDecorations::Server
-    {
-        region.add(
-            area.origin.x,
-            area.origin.y,
-            area.size.width,
-            area.size.height,
-        );
-
-        // Promise the compositor that this region of the window surface
-        // contains no transparent pixels. This allows the compositor to skip
-        // updating whatever is behind the surface for better performance.
-        state.surface.set_opaque_region(Some(&region));
-    } else {
-        state.surface.set_opaque_region(None);
-    }
 
     // Prefer the ext-background-effect protocol, as it is DE agnostic and
     // replaces the deprecated kde-blur protocol, which is no longer supported
