@@ -53,6 +53,8 @@ pub enum Act {
     GifMenu(String, (u32, u32), gpui::Point<gpui::Pixels>),
     /// A GIF's star toggled: repaint the timeline.
     GifFaved,
+    /// A press outside the hover bar: an overlay on a phone puts it away.
+    PressAway,
     /// A finger's scroll over the row, which may be a swipe to reply.
     Swipe(gpui::ScrollEvent),
     /// Right-clicked: in a community, their member menu.
@@ -933,8 +935,8 @@ fn row_shell(
                 })
                 .child(gutter)
                 .child(body)
-                // A phone has no hover: a hold opens the menu and a swipe replies instead.
-                .when((hovered && !cfg!(target_os = "android")) || ctx.picker == Some(m.id.as_str()) || ctx.quick.is_some_and(|q| q.0 == m.id), |d| {
+                // A phone has no hover: a hold opens the menu (in a game overlay, this bar) and a swipe replies.
+                .when((hovered && (ctx.overlay || !cfg!(target_os = "android"))) || ctx.picker == Some(m.id.as_str()) || ctx.quick.is_some_and(|q| q.0 == m.id), |d| {
                     d.children(toolbar(ctx, m, first))
                 }),
         )
@@ -2579,6 +2581,10 @@ fn toolbar(ctx: &Ctx, m: &Message, first: bool) -> Option<AnyElement> {
         .on_hover({
             let (act, id) = (ctx.on_act.clone(), m.id.clone());
             move |h, w, cx| act(&id, Act::Hover(*h), w, cx)
+        })
+        .when(ctx.overlay, |d| {
+            let (act, id) = (ctx.on_act.clone(), m.id.clone());
+            d.on_mouse_down_out(move |_, w, cx| act(&id, Act::PressAway, w, cx))
         });
     for (i, (icon, label, act, danger, dim)) in acts.into_iter().enumerate() {
         let (on, id) = (ctx.on_act.clone(), m.id.clone());
