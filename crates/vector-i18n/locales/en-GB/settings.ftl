@@ -83,6 +83,7 @@ settings-theme-grey = Grey
 settings-theme-slate = Slate
 settings-theme-charcoal = Charcoal
 settings-theme-black = Black
+settings-theme-pitch = Pitch Black
 settings-composer-colour = Composer Colour
 settings-composer-colour-green = Vector Green
 settings-composer-colour-strong = Strong

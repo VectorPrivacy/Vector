@@ -62,7 +62,9 @@ pub fn is_program(label: &str) -> bool {
 }
 
 /// Whether this platform can follow a program's window.
-pub const SUPPORTED: bool = cfg!(any(windows, target_os = "macos", target_os = "linux"));
+pub fn supported() -> bool {
+    cfg!(any(windows, target_os = "macos", target_os = "linux")) && !crate::flatpak::sandboxed()
+}
 
 static LIST: Mutex<Option<Vec<Program>>> = Mutex::new(None);
 

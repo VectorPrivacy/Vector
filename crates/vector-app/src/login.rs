@@ -2020,7 +2020,8 @@ fn art(shown: f32) -> gpui::Div {
 
 /// `.lg-head`
 fn head(lock_w: f32, lock_h: f32) -> gpui::Div {
-    div().absolute().top(px(51.)).left_0().right_0().flex().justify_center().child(img("icons/login/lockup.svg").w(px(lock_w)).h(px(lock_h)))
+    let art = if crate::theme::on_paper() { "icons/login/lockup-ink.svg" } else { "icons/login/lockup.svg" };
+    div().absolute().top(px(51.)).left_0().right_0().flex().justify_center().child(img(art).w(px(lock_w)).h(px(lock_h)))
 }
 
 /// `.lg-foot`: the credits and links.

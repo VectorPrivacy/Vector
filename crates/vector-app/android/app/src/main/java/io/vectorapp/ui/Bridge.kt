@@ -46,6 +46,20 @@ object Bridge {
         context = activity.applicationContext
         nativeStart(context)
         if (fillsScreen) immersive(true)
+        paper(onPaper)
+    }
+
+    private var onPaper = false
+
+    /** Dark bar icons while the app is light. */
+    @JvmStatic fun paper(light: Boolean) {
+        main.post {
+            onPaper = light
+            val window = activity.get()?.window ?: return@post
+            val bars = WindowCompat.getInsetsController(window, window.decorView)
+            bars.isAppearanceLightStatusBars = light
+            bars.isAppearanceLightNavigationBars = light
+        }
     }
 
     private var fillsScreen = false

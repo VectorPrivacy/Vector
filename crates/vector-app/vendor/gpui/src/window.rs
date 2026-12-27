@@ -1161,6 +1161,8 @@ pub(crate) struct DeferredDraw {
     opacity: f32,
     /// Whether the deferral point was drawn without input.
     input_muted: bool,
+    /// Whether the deferral point was inside [`Window::with_true_colors`].
+    true_colors: bool,
     zoom: Option<(Point<Pixels>, f32)>,
     element: Option<AnyElement>,
     absolute_offset: Point<Pixels>,
@@ -5551,6 +5553,7 @@ impl Window {
                 let prepaint_start = self.prepaint_index();
                 if let Some(mut element) = element {
                     self.deferred_within = Some(self.next_frame.deferred_draws[deferred_draw_ix].priority);
+                    let outer_colors = mem::replace(&mut self.true_colors, self.next_frame.deferred_draws[deferred_draw_ix].true_colors);
                     let ((), accessed_entities) = cx.detect_accessed_entities(|cx| {
                         self.with_rendered_view(current_view, |window| {
                             // Hit areas take the clip its painting does.
@@ -5569,6 +5572,7 @@ impl Window {
                         });
                     });
                     self.deferred_within = None;
+                    self.true_colors = outer_colors;
                     self.next_frame.deferred_draws[deferred_draw_ix].accessed_entities =
                         accessed_entities;
                     self.next_frame.deferred_draws[deferred_draw_ix].element = Some(element);
@@ -5638,7 +5642,11 @@ impl Window {
                                 let opacity = (deferred_draw.opacity < 1.).then_some(deferred_draw.opacity);
                                 window.with_zoom_state(deferred_draw.zoom, |window| {
                                     window.with_input_muted(deferred_draw.input_muted, |window| {
-                                        window.with_element_opacity(opacity, |window| element.paint(window, cx))
+                                        window.with_element_opacity(opacity, |window| {
+                                            let outer = mem::replace(&mut window.true_colors, deferred_draw.true_colors);
+                                            element.paint(window, cx);
+                                            window.true_colors = outer;
+                                        })
                                     })
                                 });
                             });
@@ -5922,6 +5930,7 @@ impl Window {
             rem_size: d.rem_size,
             opacity: d.opacity,
             input_muted: d.input_muted,
+            true_colors: d.true_colors,
             zoom: d.zoom,
             priority: d.priority,
             element: None,
@@ -5999,6 +6008,7 @@ impl Window {
                     rem_size: deferred_draw.rem_size,
                     opacity: deferred_draw.opacity,
                     input_muted: deferred_draw.input_muted,
+                    true_colors: deferred_draw.true_colors,
                     zoom: deferred_draw.zoom,
                     priority: deferred_draw.priority,
                     element: None,
@@ -6844,6 +6854,7 @@ impl Window {
             rem_size: self.rem_size(),
             opacity: self.element_opacity * self.look.opacity,
             input_muted: self.input_muted,
+            true_colors: self.true_colors,
             zoom: self.look.zoom(self.element_zoom),
             priority,
             element: Some(element),

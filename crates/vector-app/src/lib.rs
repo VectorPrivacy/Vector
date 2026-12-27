@@ -31,6 +31,7 @@ mod audio;
 mod audit;
 mod autolock;
 mod autostart;
+mod flatpak;
 #[cfg(not(target_family = "wasm"))]
 mod jxl;
 mod jxldec;
