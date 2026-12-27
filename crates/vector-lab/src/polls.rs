@@ -60,8 +60,7 @@ fn votes(p: &Poll) -> Value {
     json!(v)
 }
 
-/// Votes less those of `who`: a ban read after the vote it bars leaves the vote standing in that
-/// copy, in any poll, so copies are compared without them.
+/// Votes less those of `who`.
 fn without(snap: &str, who: &str) -> Value {
     let mut v: Value = serde_json::from_str(snap).unwrap_or_default();
     for poll in v.as_array_mut().into_iter().flatten() {

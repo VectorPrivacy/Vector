@@ -2061,6 +2061,20 @@ impl CompactMessage {
         true
     }
 
+    /// Whether this message is a poll.
+    pub fn has_poll(&self) -> bool {
+        self.extras.as_ref().and_then(|x| x.special.as_deref()).is_some_and(|s| s.poll().is_some())
+    }
+
+    /// Take `dropped` voters out of this message's poll and fold the `stored` votes in.
+    pub fn reread_poll_votes(&mut self, stored: Vec<crate::polls::PollVote>, dropped: &std::collections::HashSet<String>, interner: &mut NpubInterner) {
+        let Some(Special::Poll(poll)) = self.extras.as_mut().and_then(|x| x.special.as_deref_mut()) else { return };
+        poll.votes = poll.votes.iter().filter(|v| interner.resolve(v.voter).is_none_or(|n| !dropped.contains(n))).cloned().collect();
+        for vote in stored {
+            self.add_poll_vote(vote, interner);
+        }
+    }
+
     /// Add a reaction to this message
     /// (see [`MAX_REACTION_GROUPS`] for the distinct-emoji ceiling)
     pub fn add_reaction(&mut self, reaction: Reaction, interner: &mut NpubInterner) -> bool {
