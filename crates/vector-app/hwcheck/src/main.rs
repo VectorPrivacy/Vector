@@ -1,19 +1,42 @@
-//! Call video through a phone's own codecs, or OpenH264 with `soft`: what comes out, how good, how
-//! late and at what cost. For a phone or an emulator, no app needed:
+//! Call video through a machine's own codecs, or OpenH264 with `soft`: what comes out, how good,
+//! how late and at what cost, with no app needed.
 //!
-//!     cp ../../../Cargo.lock . && cargo build --release --target aarch64-linux-android
+//!     cp ../../Cargo.lock .
+//!     cargo run --release                                        (Windows; the Mac has its own timing test, in hw/mac.rs)
+//!     FFMPEG_DIR=... cargo run --release --features video        (Linux)
+//!     cargo build --release --target aarch64-linux-android       (a phone, through adb:)
 //!     adb push target/aarch64-linux-android/release/hwcheck $NDK/.../libc++_shared.so /data/local/tmp/
 //!     adb shell 'cd /data/local/tmp && LD_LIBRARY_PATH=. ./hwcheck; LD_LIBRARY_PATH=. ./hwcheck soft'
 //!
 //! `VECTOR_HW_VIDEO=any` takes Android's software codecs too, which is all an emulator has.
 
 #![allow(dead_code)]
-#[path = "../../../src/headers.rs"]
+#[path = "../../src/headers.rs"]
 mod headers;
-#[path = "../../../src/callvideo/hw/mod.rs"]
+#[path = "../../src/callvideo/hw/mod.rs"]
 mod hw;
-#[path = "../../../src/callvideo/yuv.rs"]
+#[path = "../../src/callvideo/yuv.rs"]
 mod yuv;
+/// The app's encoders sit under instant replay, which this has no use for.
+#[cfg(windows)]
+#[path = "../../src/capture/mf_enc.rs"]
+pub mod mf_enc;
+#[cfg(windows)]
+mod capture {
+    pub mod replay {
+        pub use crate::{Frame, mf_enc};
+    }
+}
+#[cfg(windows)]
+pub struct Frame {
+    pub data: std::sync::Arc<[u8]>,
+    pub at_us: u64,
+    pub key: bool,
+}
+#[cfg(windows)]
+fn nals(au: &[u8]) -> Vec<&[u8]> {
+    headers::annexb(au).collect()
+}
 /// What the app's worker names for these two.
 mod worker {
     pub const MAX_DECODE_PX: usize = 4096 * 2304;
@@ -58,6 +81,7 @@ fn binder() {
 #[cfg(not(target_os = "android"))]
 fn binder() {}
 
+#[cfg(unix)]
 fn own_cpu() -> f64 {
     unsafe {
         let mut u: libc::rusage = std::mem::zeroed();
@@ -68,6 +92,7 @@ fn own_cpu() -> f64 {
 }
 
 /// Busy milliseconds of every core, which counts the codec's own process too.
+#[cfg(unix)]
 fn all_cpu() -> f64 {
     let Ok(s) = std::fs::read_to_string("/proc/stat") else { return 0.0 };
     let n: Vec<f64> = s
@@ -82,6 +107,28 @@ fn all_cpu() -> f64 {
         return 0.0;
     }
     (n[0] + n[1] + n[2] + n[5] + n[6] + n[7]) * 10.0
+}
+
+#[cfg(windows)]
+fn times(read: impl FnOnce([*mut windows::Win32::Foundation::FILETIME; 4])) -> [f64; 4] {
+    let mut t = [windows::Win32::Foundation::FILETIME::default(); 4];
+    let p = t.as_mut_ptr();
+    read(std::array::from_fn(|i| p.wrapping_add(i)));
+    t.map(|t| ((t.dwHighDateTime as u64) << 32 | t.dwLowDateTime as u64) as f64 / 1e4)
+}
+
+#[cfg(windows)]
+fn own_cpu() -> f64 {
+    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+    let t = times(|[a, b, c, d]| unsafe { GetProcessTimes(GetCurrentProcess(), a, b, c, d) }.unwrap());
+    t[2] + t[3]
+}
+
+/// Kernel time counts the idle time in it.
+#[cfg(windows)]
+fn all_cpu() -> f64 {
+    let t = times(|[idle, kernel, user, _]| unsafe { windows::Win32::System::Threading::GetSystemTimes(Some(idle), Some(kernel), Some(user)) }.unwrap());
+    t[1] + t[2] - t[0]
 }
 
 fn picture(w: usize, h: usize, t: usize) -> Vec<u8> {
@@ -205,7 +252,7 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize) {
     }
     let half = n as f64 / 60.0;
     println!(
-        "ENC {w}x{h} sent {}/{n} keys {keys:?} kbps {:.0}->{:.0} (asked {kbps}->{}) psnr min {:.1} med {:.1} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole phone {all:.2} ms a frame",
+        "ENC {w}x{h} sent {}/{n} keys {keys:?} kbps {:.0}->{:.0} (asked {kbps}->{}) psnr min {:.1} med {:.1} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole machine {all:.2} ms a frame",
         sent.len(),
         bytes[0] as f64 * 8.0 / 1e3 / half,
         bytes[1] as f64 * 8.0 / 1e3 / half,
@@ -315,7 +362,7 @@ fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
         }
     }
     println!(
-        "DEC {w}x{h} shown {count}/{} vs OpenH264 {:.1} dB over {} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole phone {all:.2} ms a frame",
+        "DEC {w}x{h} shown {count}/{} vs OpenH264 {:.1} dB over {} | late med {:.1} p95 {:.1} ms, longest hold {blocked:.1} ms | own cpu {own:.2} ms, whole machine {all:.2} ms a frame",
         aus.len(),
         mid(&mut q, 0.0),
         q.len(),

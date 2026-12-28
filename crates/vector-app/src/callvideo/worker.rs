@@ -117,6 +117,11 @@ impl Worker {
             if self.on_chip() {
                 wait = wait.min(CHIP_POLL);
             }
+            // A timed wait on Windows ends on its 15 ms tick; a sleep keeps to the time asked.
+            if cfg!(windows) && wait <= CHIP_POLL {
+                std::thread::sleep(wait);
+                wait = Duration::ZERO;
+            }
             let first = match self.rx.recv_timeout(wait) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,

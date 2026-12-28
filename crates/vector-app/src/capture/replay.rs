@@ -578,37 +578,7 @@ fn encode_loop(rx: Receiver<Msg>, ring: Arc<Mutex<Ring>>, spare: Arc<Mutex<Vec<V
 
 /// Annex-B NAL units of one access unit.
 fn nals(au: &[u8]) -> Vec<&[u8]> {
-    let mut out = Vec::new();
-    let mut i = 0;
-    let mut start = None;
-    while i + 3 <= au.len() {
-        // No start code can begin at any of these three.
-        if au[i + 2] > 1 {
-            i += 3;
-            continue;
-        }
-        let three = au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 1;
-        let four = i + 4 <= au.len() && au[i] == 0 && au[i + 1] == 0 && au[i + 2] == 0 && au[i + 3] == 1;
-        if three || four {
-            if let Some(s) = start {
-                let mut end = i;
-                while end > s && au[end - 1] == 0 {
-                    end -= 1;
-                }
-                out.push(&au[s..end]);
-            }
-            i += if four { 4 } else { 3 };
-            start = Some(i);
-        } else {
-            i += 1;
-        }
-    }
-    if let Some(s) = start
-        && s < au.len()
-    {
-        out.push(&au[s..]);
-    }
-    out
+    crate::headers::annexb(au).collect()
 }
 
 fn bx(kind: &[u8; 4], body: &[u8]) -> Vec<u8> {

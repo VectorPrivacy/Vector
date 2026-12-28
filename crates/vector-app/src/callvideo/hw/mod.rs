@@ -25,7 +25,12 @@ mod windows;
 #[cfg(windows)]
 use self::windows as platform;
 
-#[cfg(not(any(target_os = "android", target_os = "macos", windows)))]
+#[cfg(all(target_os = "linux", feature = "video"))]
+mod linux;
+#[cfg(all(target_os = "linux", feature = "video"))]
+use linux as platform;
+
+#[cfg(not(any(target_os = "android", target_os = "macos", windows, all(target_os = "linux", feature = "video"))))]
 mod platform {
     pub const ENCODERS: Option<vector_core::calls::h264::HardwareEncoders> = None;
 
