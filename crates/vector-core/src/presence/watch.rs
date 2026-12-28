@@ -9,6 +9,8 @@ use std::time::Duration;
 use nostr_sdk::prelude::*;
 use serde::{Deserialize, Serialize};
 
+use crate::community::v2::community::{ChannelView, CommunityV2};
+
 use super::keys::{self, ViewKey};
 use super::wire::{self, Activity, Content, St};
 use super::{now_ms, now_secs};
@@ -263,15 +265,15 @@ fn merge(p: &Person, now: u64) -> View {
 }
 
 fn resolve_voice(key: &ViewKey, day: u64, h: &str) -> VoiceAt {
-    for c in crate::community::v2::realtime::load_held_v2_cached().communities() {
-        for ch in c.channels.iter().filter(|ch| ch.voice == Some(true)) {
-            let id = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
-            if key.scoped(&id, day) == h {
-                return VoiceAt { community_id: Some(c.id().to_hex()), channel_id: Some(id) };
-            }
-        }
-    }
-    VoiceAt::default()
+    let held = crate::community::v2::realtime::load_held_v2_cached();
+    held.communities().iter().find_map(|c| voice_in(c, key, day, h)).unwrap_or_default()
+}
+
+fn voice_in(c: &CommunityV2, key: &ViewKey, day: u64, h: &str) -> Option<VoiceAt> {
+    c.channels.iter().filter(|ch| ch.view() == ChannelView::Voice).find_map(|ch| {
+        let id = crate::simd::hex::bytes_to_hex_32(&ch.id.0);
+        (key.scoped(&id, day) == h).then(|| VoiceAt { community_id: Some(c.id().to_hex()), channel_id: Some(id) })
+    })
 }
 
 fn emit(npub: &str, view: &View) {
@@ -569,6 +571,24 @@ async fn run() {
 mod tests {
     use super::*;
     use crate::presence::keys::{Audience, Root};
+
+    #[test]
+    fn a_voice_view_channel_is_named_from_its_hash() {
+        use crate::community::v2::{control, community::ChannelV2};
+        use crate::community::{ChannelId, Epoch};
+        let owner = Keys::generate();
+        let meta = control::CommunityMetadata { name: "T".into(), ..Default::default() };
+        let g = control::genesis(&owner, meta, 1_000).unwrap();
+        let mut c = CommunityV2::from_genesis(&g, "T", None, vec!["wss://r".into()], 0);
+        let mut meta_extra = serde_json::Map::new();
+        meta_extra.insert("view".into(), "voice".into());
+        c.channels.push(ChannelV2 { id: ChannelId([6; 32]), name: "Team".into(), private: false, key: None, epoch: Epoch(0), voice: None, meta_custom: None, meta_extra, writers: None, sealed: None });
+        let key = Root::generate().seed(Audience::Communities, 0).view();
+        let id = crate::simd::hex::bytes_to_hex_32(&[6; 32]);
+        let at = voice_in(&c, &key, 3, &key.scoped(&id, 3)).expect("named");
+        assert_eq!(at.channel_id, Some(id.clone()));
+        assert!(voice_in(&c, &key, 4, &key.scoped(&id, 3)).is_none());
+    }
 
     fn slot(st: Option<St>, dev: &str, created: u64, act: Vec<Activity>) -> Slot {
         Slot {
