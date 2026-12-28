@@ -662,10 +662,9 @@ impl Sender {
             Err(TryRecvError::Empty) => return,
             Ok(Some(enc)) => {
                 let mut enc = Encoder::on_chip(enc, size, rate.0, rate.1);
-                if enc.set_rate(spec.kbps, spec.fps).is_ok() {
-                    (self.enc, self.force_key, self.failed) = (Some(enc), true, false);
-                } else {
-                    self.leave_hardware("the hardware encoder refused a new rate");
+                match enc.set_rate(spec.kbps, spec.fps) {
+                    Ok(()) => (self.enc, self.force_key, self.failed) = (Some(enc), true, false),
+                    Err(e) => self.leave_hardware(&e),
                 }
             }
             Ok(None) | Err(TryRecvError::Disconnected) => self.software = true,

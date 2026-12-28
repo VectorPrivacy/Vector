@@ -21,10 +21,19 @@ mod yuv;
 #[cfg(windows)]
 #[path = "../../src/capture/mf_enc.rs"]
 pub mod mf_enc;
+#[cfg(target_os = "linux")]
+#[path = "../../src/capture/ff_enc.rs"]
+pub mod ff_enc;
 #[cfg(windows)]
 mod capture {
     pub mod replay {
         pub use crate::{Frame, mf_enc};
+    }
+}
+#[cfg(target_os = "linux")]
+mod capture {
+    pub mod replay {
+        pub use crate::ff_enc;
     }
 }
 #[cfg(windows)]
@@ -397,6 +406,53 @@ fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     );
 }
 
+/// An overlay recording's encoder, which on Linux is this app's own to open.
+#[cfg(target_os = "linux")]
+fn record((w, h): (usize, usize), kbps: u32, fps: u32, n: usize) {
+    let pics: Vec<_> = (0..n).map(|t| picture(w, h, t)).collect();
+    let from = Instant::now();
+    let Some(mut e) = capture::replay::ff_enc::Encoder::new((w, h), kbps, fps, Some(2.)) else {
+        println!("REC {w}x{h}: no hardware");
+        return;
+    };
+    let (open, mut out, mut slowest) = (from.elapsed(), Vec::new(), 0f64);
+    let (own, t0) = (own_cpu(), Instant::now());
+    for (t, pic) in pics.iter().enumerate() {
+        let b = Instant::now();
+        let us = t as u64 * 1_000_000 / u64::from(fps);
+        if e.push(pic, us, t % (2 * fps as usize) == 0).is_none() {
+            println!("REC {w}x{h}: failed at picture {t}");
+            return;
+        }
+        while let Some(Some(f)) = e.pull() {
+            out.push(f);
+        }
+        slowest = slowest.max(b.elapsed().as_secs_f64() * 1e3);
+        std::thread::sleep((t0 + Duration::from_micros(us)).saturating_duration_since(Instant::now()));
+    }
+    let own = (own_cpu() - own) / n as f64;
+    let mut dec = openh264::decoder::Decoder::new().unwrap();
+    let mut q = Vec::new();
+    for f in &out {
+        let t = ((f.ts_us * u64::from(fps) + 500_000) / 1_000_000) as usize;
+        match dec.decode(&f.au) {
+            Ok(Some(p)) => q.push(psnr(p.y().chunks(p.strides().0).take(h).flat_map(|r| r[..w].iter().copied()), pics[t][..w * h].iter().copied())),
+            Ok(None) => println!("  picture {t}: nothing out"),
+            Err(e) => println!("  picture {t}: {e}"),
+        }
+    }
+    let bytes: usize = out.iter().map(|f| f.au.len()).sum();
+    println!(
+        "REC {w}x{h} at {fps} made {}/{n}, {} keys, {:.0} kbps (asked {kbps}), psnr min {:.1} med {:.1} | opened in {:.0} ms, slowest picture {slowest:.1} ms, own cpu {own:.2} ms a frame",
+        out.len(),
+        out.iter().filter(|f| f.key).count(),
+        bytes as f64 * 8.0 / 1e3 / (n as f64 / f64::from(fps)),
+        mid(&mut q, 0.0),
+        mid(&mut q, 0.5),
+        open.as_secs_f64() * 1e3
+    );
+}
+
 fn main() {
     let Some(mode) = std::env::args().nth(1) else { return both() };
     static LOG: Log = Log;
@@ -413,6 +469,11 @@ fn main() {
     }
     for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
         decode(size, kbps, 120, hard);
+    }
+    #[cfg(target_os = "linux")]
+    if hard {
+        record((1280, 720), 5000, 30, 120);
+        record((1920, 1080), 12000, 60, 240);
     }
 }
 
