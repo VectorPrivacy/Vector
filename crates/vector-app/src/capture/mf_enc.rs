@@ -26,6 +26,11 @@ const CALL_GOP: u32 = 3000;
 /// and what a lower rate then owes for is pictures not sent.
 const CALL_BUFFER_MS: u32 = 200;
 
+/// That, as the encoder is told it: for H.264, in bytes.
+fn call_buffer(kbps: u32) -> VARIANT {
+    ui4(kbps * CALL_BUFFER_MS / 8)
+}
+
 /// How long a call's encoder may take to ask for its first picture.
 const WAKE: Duration = Duration::from_millis(500);
 
@@ -239,7 +244,7 @@ impl Encoder {
     pub fn set_rate(&mut self, kbps: u32) -> bool {
         // SAFETY: this thread's transform.
         self.codec.as_ref().is_some_and(|c| unsafe {
-            let _ = c.SetValue(&CODECAPI_AVEncCommonBufferSize, &ui4(kbps * CALL_BUFFER_MS));
+            let _ = c.SetValue(&CODECAPI_AVEncCommonBufferSize, &call_buffer(kbps));
             c.SetValue(&CODECAPI_AVEncCommonMeanBitRate, &ui4(kbps * 1000)).is_ok()
         })
     }
@@ -470,7 +475,7 @@ unsafe fn open(activate: IMFActivate, manager: Option<&IMFDXGIDeviceManager>, ma
             set(&CODECAPI_AVEncCommonRateControlMode, ui4(control.0 as u32));
             set(&CODECAPI_AVEncCommonMeanBitRate, ui4(kbps * 1000));
             if gop_secs.is_none() {
-                set(&CODECAPI_AVEncCommonBufferSize, ui4(kbps * CALL_BUFFER_MS));
+                set(&CODECAPI_AVEncCommonBufferSize, call_buffer(kbps));
             }
             set(&CODECAPI_AVEncMPVGOPSize, ui4(gop_secs.map_or(CALL_GOP, |s| (fps as f32 * s).round() as u32)));
             set(&CODECAPI_AVEncMPVDefaultBPictureCount, ui4(0));
