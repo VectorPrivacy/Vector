@@ -7,6 +7,7 @@ use jni::sys::{jboolean, jfloat, jint, jlong};
 use jni::{JNIEnv, JavaVM};
 use ndk::native_window::NativeWindow;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
@@ -59,6 +60,13 @@ static QUEUE: Mutex<Vec<Event>> = Mutex::new(Vec::new());
 unsafe extern "Rust" {
     /// The app's entry point, defined by the app with `#[unsafe(no_mangle)]`.
     fn gpui_android_main();
+}
+
+static HARDWARE_KEYBOARD: AtomicBool = AtomicBool::new(false);
+
+/// A physical keyboard is attached and usable, as of the last configuration change.
+pub fn hardware_keyboard() -> bool {
+    HARDWARE_KEYBOARD.load(Ordering::Relaxed)
 }
 
 pub fn java_vm() -> Option<&'static JavaVM> {
@@ -273,7 +281,10 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeConfiguration<'l>(
     _class: JClass<'l>,
     density: jfloat,
     dark: jboolean,
+    keyboard: jboolean,
 ) {
+    // Set before the event, so the redraw it causes reads the new value.
+    HARDWARE_KEYBOARD.store(keyboard != 0, Ordering::Relaxed);
     push(Event::Configuration { density, dark: dark != 0 });
 }
 

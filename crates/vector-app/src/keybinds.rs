@@ -8,6 +8,14 @@ use gpui::{Keystroke, SharedString};
 
 use crate::t;
 
+/// Whether there are keys to bind: an Android device may only have its touchscreen.
+pub fn available() -> bool {
+    #[cfg(target_os = "android")]
+    return gpui_platform::hardware_keyboard();
+    #[cfg(not(target_os = "android"))]
+    true
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Action {
     QuickSwitcher,

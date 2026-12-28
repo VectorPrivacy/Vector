@@ -93,7 +93,7 @@ object Bridge {
     @JvmStatic external fun nativeKey(down: Boolean, keyCode: Int, unicode: Int, base: Int, meta: Int, repeat: Int)
     /** Pixels the system bars and cutouts cover, and the keyboard's height. */
     @JvmStatic external fun nativeInsets(top: Float, right: Float, bottom: Float, left: Float, ime: Float)
-    @JvmStatic external fun nativeConfiguration(density: Float, dark: Boolean)
+    @JvmStatic external fun nativeConfiguration(density: Float, dark: Boolean, keyboard: Boolean)
     @JvmStatic external fun nativeRefresh(hz: Float, fastest: Float)
     /** 1 started, 2 resumed, 3 paused, 4 stopped, 5 destroyed. */
     @JvmStatic external fun nativeLifecycle(phase: Int)

@@ -127,6 +127,9 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
             vec![anchor("security", t::settings_section_security, t::settings_section_security_keys)],
         ),
     ];
+    if !crate::keybinds::available() {
+        out.retain(|c| c.id != "keybinds");
+    }
     if crate::overlay::SUPPORTED {
         // Beside Keybinds, which holds its shortcuts.
         let at = out.iter().position(|c| c.id == "keybinds").map_or(out.len(), |i| i + 1);
@@ -5878,7 +5881,8 @@ fn nav(
     };
     section_nav(
         cats,
-        s.cat,
+        // The open page can leave the list, as Keybinds does when its keyboard is unplugged.
+        cats.iter().find(|c| c.id == s.cat).unwrap_or(&cats[0]).id,
         fresh,
         active,
         &s.search,

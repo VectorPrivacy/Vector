@@ -12,6 +12,9 @@ use std::rc::Rc;
 #[cfg(target_os = "android")]
 pub use gpui_android::set_steady_pace;
 
+#[cfg(target_os = "android")]
+pub use gpui_android::hardware_keyboard;
+
 /// Returns a background executor for the current platform.
 pub fn background_executor() -> gpui::BackgroundExecutor {
     current_platform(true).background_executor()
