@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Skors lede tydelik
     .desc = Skors lede onder hulle tydelik hier.
 
 channel-editor-perm-closed = ’n Privaat kanaal is net oop vir die rolle en lede wat jy toelaat.
+channel-editor-perm-hides-only = Dit versteek net die kanaal. Lede kan ’n openbare een steeds lees: maak dit privaat om hulle uit te sluit.
+channel-editor-perm-locks = Die kanaal word privaat: net die rolle en lede wat jy toelaat, kan lees wat van nou af gesê word.
 
 channel-editor-view-chat = Teks
     .desc = Boodskappe eerste.

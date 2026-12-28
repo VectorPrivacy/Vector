@@ -507,6 +507,7 @@ core-community-no-room-order-these = Není místo na jejich seřazení
 core-community-making-channel-private-needs = Aby šlo kanál nastavit jako soukromý, musí komunita používat nové role
 
 core-community-only-edit-private-channel = Upravovat můžeš jen soukromý kanál, který můžeš číst
+core-community-turn-view-channel-back = Než tento kanál zveřejníš, zapni všem znovu „Zobrazit kanál“
 
 core-community-channel-public-every-member = Kanál je veřejný: každý člen ho už čte
 

@@ -863,13 +863,15 @@ pub struct BuiltGiftWrap {
 pub async fn build_gift_wrap_retained(
     _client: &Client,
     recipient: &PublicKey,
-    rumor: UnsignedEvent,
+    mut rumor: UnsignedEvent,
     extra_tags: impl IntoIterator<Item = Tag>,
 ) -> Result<BuiltGiftWrap, SignerError> {
     let invalid = |why: String| SignerError::of(SignerFault::Invalid, why);
     crate::event_size::check_rumor(&rumor).map_err(invalid)?;
-    let seal = crate::signer::seal_rumor(rumor, recipient).await?;
+    rumor.ensure_id();
+    let seal = crate::signer::seal_rumor(rumor.clone(), recipient).await?;
     let (event, secret) = wrap_with_retained_key(recipient, &seal, extra_tags).map_err(invalid)?;
+    crate::signer::remember_own_copy(event.id, recipient, || rumor);
     Ok(BuiltGiftWrap { event, secret })
 }
 

@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = ডাকনাম পরিচালনা
     .desc = নিচের রোলের সদস্যদের ডাকনাম বদলানো।
 roles-perm-view-channels = চ্যানেল দেখা
     .desc = চ্যানেল দেখা এবং সেখানকার পোস্ট পড়া।
+roles-perm-view-channels-locks = বন্ধ থাকলে চ্যানেলগুলো প্রাইভেট হয়ে যায়: শুধু চ্যানেলের অনুমতি দেওয়া রোল ও সদস্যরাই সেগুলো পড়তে পারেন।
 roles-perm-send = মেসেজ পাঠানো
     .desc = চ্যানেলে পোস্ট করা।
 roles-perm-threads = থ্রেডে পাঠানো

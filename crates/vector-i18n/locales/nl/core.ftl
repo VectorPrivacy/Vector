@@ -292,6 +292,7 @@ core-community-channel-made-but-not = Het kanaal is gemaakt, maar niet alles is 
 core-community-no-room-order-these = Deze volgorde lukt niet
 core-community-making-channel-private-needs = Je kunt een kanaal pas privé maken als de community de nieuwe rollen gebruikt
 core-community-only-edit-private-channel = Je kunt een privékanaal alleen bewerken als je er toegang toe hebt
+core-community-turn-view-channel-back = Zet ‘Kanaal bekijken’ weer aan voor iedereen voordat je dit kanaal openbaar maakt
 core-community-channel-public-every-member = Dit kanaal is openbaar: alle leden kunnen het al lezen
 core-community-channel-is-public-every-member-already = Dit kanaal is openbaar: alle leden kunnen het al lezen
 core-community-not-authorized-manage-channel = Je mag de toegang tot dit kanaal niet beheren

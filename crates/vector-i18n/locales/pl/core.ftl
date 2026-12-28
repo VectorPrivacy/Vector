@@ -333,6 +333,7 @@ core-community-channel-made-but-not = Kanał utworzono, ale nie wszystko na nieg
 core-community-no-room-order-these = Brak miejsca na uporządkowanie tych elementów
 core-community-making-channel-private-needs = Uczynienie kanału prywatnym wymaga, aby społeczność korzystała z nowych ról
 core-community-only-edit-private-channel = Możesz edytować tylko kanał prywatny, który możesz czytać
+core-community-turn-view-channel-back = Zanim upublicznisz ten kanał, włącz ponownie „Wyświetlanie kanału” dla wszystkich
 core-community-channel-public-every-member = Kanał jest publiczny: każdy członek już go czyta
 core-community-channel-is-public-every-member-already = Kanał jest publiczny — każdy członek już go czyta
 core-community-not-authorized-manage-channel = Brak uprawnień do zarządzania dostępem do tego kanału

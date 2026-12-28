@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Upravljanje nadimcima
 
 roles-perm-view-channels = Pregled kanala
     .desc = Pristup kanalima i čitanje onoga što se u njima objavi.
+roles-perm-view-channels-locks = Dok je isključeno, kanali postaju privatni: mogu ih čitati samo uloge i članovi kojima kanal to dozvoli.
 
 roles-perm-send = Slanje poruka
     .desc = Pisanje u kanalima.

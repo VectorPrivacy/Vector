@@ -37,6 +37,7 @@ roles-perm-manage-nicknames = Quản lý biệt danh
     .desc = Đổi biệt danh của các thành viên có vai trò thấp hơn.
 roles-perm-view-channels = Xem kênh
     .desc = Thấy các kênh và đọc nội dung trong đó.
+roles-perm-view-channels-locks = Khi tắt, các kênh thành riêng tư: chỉ vai trò và thành viên được kênh cho phép mới đọc được.
 roles-perm-send = Gửi tin nhắn
     .desc = Nhắn tin trong các kênh.
 roles-perm-threads = Gửi trong luồng

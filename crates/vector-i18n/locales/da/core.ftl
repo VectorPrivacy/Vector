@@ -265,6 +265,7 @@ core-community-channel-made-but-not = Kanalen blev oprettet, men ikke alt kom me
 core-community-no-room-order-these = Der er ikke plads til at sætte dem i rækkefølge
 core-community-making-channel-private-needs = Fællesskabet skal bruge de nye roller, før en kanal kan gøres privat
 core-community-only-edit-private-channel = Du kan kun redigere en privat kanal, du kan læse
+core-community-turn-view-channel-back = Slå “Se kanal” til for alle igen, før du gør denne kanal offentlig
 core-community-channel-public-every-member = Kanalen er offentlig: alle medlemmer kan allerede læse den
 core-community-channel-is-public-every-member-already = Kanalen er offentlig – alle medlemmer kan allerede læse den
 core-community-not-authorized-manage-channel = Du har ikke lov til at styre, hvem der har adgang til kanalen

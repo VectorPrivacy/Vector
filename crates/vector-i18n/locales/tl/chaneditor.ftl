@@ -59,6 +59,8 @@ channel-editor-perm-move = Ilipat ang mga Miyembro
 channel-editor-perm-timeout = I-timeout ang mga Miyembro
     .desc = I-timeout rito ang mga miyembrong nasa ilalim nila.
 channel-editor-perm-closed = Ang pribadong channel ay bukas lang sa mga role at miyembrong pinayagan mo.
+channel-editor-perm-hides-only = Itinatago lang nito ang channel. Nababasa pa rin ng mga miyembro ang pampublikong channel: gawin itong pribado para hindi sila makapasok.
+channel-editor-perm-locks = Magiging pribado ang channel: ang mga role at miyembrong papayagan mo lang ang makakabasa ng mga isusulat mula ngayon.
 
 channel-editor-view-chat = Teksto
     .desc = Mensahe muna.

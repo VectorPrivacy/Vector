@@ -215,6 +215,7 @@ core-community-channel-made-but-not = 채널을 만들었지만 일부 설정은
 core-community-no-room-order-these = 이 순서로 정렬할 수 없어요
 core-community-making-channel-private-needs = 채널을 비공개로 만들려면 커뮤니티를 새 역할 체계로 전환해야 해요
 core-community-only-edit-private-channel = 내가 볼 수 있는 비공개 채널만 편집할 수 있어요
+core-community-turn-view-channel-back = 이 채널을 공개하기 전에 모두에게 ‘채널 보기’를 다시 켜세요
 core-community-channel-public-every-member = 공개 채널이라 이미 모든 멤버가 볼 수 있어요
 core-community-channel-is-public-every-member-already = 공개 채널이라 이미 모든 멤버가 볼 수 있어요
 core-community-not-authorized-manage-channel = 이 채널의 접근 권한을 관리할 권한이 없어요

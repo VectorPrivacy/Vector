@@ -292,6 +292,7 @@ core-community-channel-made-but-not = চ্যানেল তৈরি হয�
 core-community-no-room-order-these = এগুলো সাজানোর মতো জায়গা নেই
 core-community-making-channel-private-needs = চ্যানেল প্রাইভেট করতে হলে কমিউনিটিতে নতুন রোল সিস্টেম চালু থাকতে হবে
 core-community-only-edit-private-channel = যে প্রাইভেট চ্যানেল আপনি পড়তে পারেন, শুধু সেটিই এডিট করতে পারবেন
+core-community-turn-view-channel-back = এই চ্যানেলটি পাবলিক করার আগে সবার জন্য “চ্যানেল দেখা” আবার চালু করুন
 core-community-channel-public-every-member = চ্যানেলটি পাবলিক: সব সদস্যই এটি পড়তে পারেন
 core-community-channel-is-public-every-member-already = চ্যানেলটি পাবলিক, সব সদস্যই এটি পড়তে পারেন
 core-community-not-authorized-manage-channel = এই চ্যানেলে কে ঢুকতে পারবেন, তা ঠিক করার অনুমতি আপনার নেই

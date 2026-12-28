@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Vaigista liikmeid ajutiselt
     .desc = Lubab siin endast allpool olevaid liikmeid ajutiselt vaigistada.
 
 channel-editor-perm-closed = Privaatsesse kanalisse pääsevad ainult rollid ja liikmed, kellele sa selleks loa annad.
+channel-editor-perm-hides-only = See ainult peidab kanali. Liikmed saavad avalikku kanalit endiselt lugeda: nende välja jätmiseks tee see privaatseks.
+channel-editor-perm-locks = Kanal muutub privaatseks: edaspidi kirjutatut saavad lugeda ainult rollid ja liikmed, kellele sa loa annad.
 
 channel-editor-view-chat = Tekst
     .desc = Sõnumid on esikohal.

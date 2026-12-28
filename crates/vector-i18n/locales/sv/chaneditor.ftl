@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Ge medlemmar timeout
     .desc = Ge timeout här till medlemmar under dem.
 
 channel-editor-perm-closed = En privat kanal är bara öppen för de roller och medlemmar du tillåter.
+channel-editor-perm-hides-only = Det här döljer bara kanalen. Medlemmar kan fortfarande läsa en offentlig kanal: gör den privat för att stänga dem ute.
+channel-editor-perm-locks = Kanalen blir privat: bara de roller och medlemmar du tillåter kan läsa det som skrivs från och med nu.
 
 channel-editor-view-chat = Text
     .desc = Meddelanden först.

@@ -289,6 +289,7 @@ core-community-channel-made-but-not = Il canale è stato creato, ma non tutto è
 core-community-no-room-order-these = Non c'è spazio per ordinarli
 core-community-making-channel-private-needs = Per rendere privato un canale, la community deve usare i nuovi ruoli
 core-community-only-edit-private-channel = Puoi modificare solo un canale privato che puoi leggere
+core-community-turn-view-channel-back = Riattiva «Visualizza canale» per tutti prima di rendere pubblico questo canale
 core-community-channel-public-every-member = Il canale è pubblico: ogni membro lo legge già
 core-community-channel-is-public-every-member-already = Il canale è pubblico: ogni membro lo legge già
 core-community-not-authorized-manage-channel = Non hai il permesso di gestire l'accesso a questo canale

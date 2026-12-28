@@ -508,6 +508,7 @@ core-community-no-room-order-these = Šiems elementams išrikiuoti nebėra vieto
 core-community-making-channel-private-needs = Kad kanalą būtų galima padaryti privatų, bendruomenė turi naudoti naująsias roles
 
 core-community-only-edit-private-channel = Redaguoti gali tik tuos privačius kanalus, kuriuos gali skaityti
+core-community-turn-view-channel-back = Prieš paversdamas šį kanalą viešu, vėl įjunk „Matyti kanalą“ visiems
 
 core-community-channel-public-every-member = Kanalas viešas: jį ir taip skaito visi nariai
 

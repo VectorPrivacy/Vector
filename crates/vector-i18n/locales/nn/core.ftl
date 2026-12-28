@@ -462,6 +462,7 @@ core-community-no-room-order-these = Det er ikkje plass til å sortere desse
 core-community-making-channel-private-needs = Fellesskapet må gå over til dei nye rollene før kanalar kan gjerast private
 
 core-community-only-edit-private-channel = Du kan berre redigere private kanalar du kan lese
+core-community-turn-view-channel-back = Slå på «Sjå kanalen» for alle att før du gjer denne kanalen offentleg
 
 core-community-channel-public-every-member = Kanalen er open: Alle medlemer kan alt lese han
 

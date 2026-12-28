@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Takma adları yönet
     .desc = Kendinden alttaki üyelerin takma adlarını değiştirir.
 roles-perm-view-channels = Kanalları gör
     .desc = Kanalları görür ve yazılanları okur.
+roles-perm-view-channels-locks = Kapalıyken kanallar özel olur: onları yalnızca kanalın izin verdiği roller ve üyeler okuyabilir.
 roles-perm-send = Mesaj gönder
     .desc = Kanallara mesaj yazar.
 roles-perm-threads = Alt başlıklarda yaz

@@ -461,6 +461,7 @@ core-community-no-room-order-these = ਇਨ੍ਹਾਂ ਨੂੰ ਇਸ ਤਰ�
 core-community-making-channel-private-needs = ਚੈਨਲ ਨੂੰ ਪ੍ਰਾਈਵੇਟ ਬਣਾਉਣ ਲਈ ਪਹਿਲਾਂ ਕਮਿਊਨਿਟੀ ਵਿੱਚ ਨਵੇਂ ਰੋਲ ਚਾਲੂ ਕਰਨੇ ਪੈਣਗੇ
 
 core-community-only-edit-private-channel = ਤੁਸੀਂ ਸਿਰਫ਼ ਉਹੀ ਪ੍ਰਾਈਵੇਟ ਚੈਨਲ ਸੋਧ ਸਕਦੇ ਹੋ ਜੋ ਤੁਸੀਂ ਪੜ੍ਹ ਸਕਦੇ ਹੋ
+core-community-turn-view-channel-back = ਇਸ ਚੈਨਲ ਨੂੰ ਜਨਤਕ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਸਭ ਲਈ “ਚੈਨਲ ਦੇਖੋ” ਮੁੜ ਚਾਲੂ ਕਰੋ
 
 core-community-channel-public-every-member = ਇਹ ਪਬਲਿਕ ਚੈਨਲ ਹੈ: ਹਰ ਮੈਂਬਰ ਇਸਨੂੰ ਪਹਿਲਾਂ ਹੀ ਪੜ੍ਹ ਸਕਦਾ ਹੈ
 

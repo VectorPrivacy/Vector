@@ -42,6 +42,7 @@ roles-perm-manage-nicknames = จัดการชื่อเล่น
     .desc = เปลี่ยนชื่อเล่นของสมาชิกที่ต่ำกว่า
 roles-perm-view-channels = ดูช่อง
     .desc = เห็นช่องและอ่านสิ่งที่โพสต์ในช่อง
+roles-perm-view-channels-locks = เมื่อปิดอยู่ ช่องจะกลายเป็นช่องส่วนตัว: อ่านได้เฉพาะบทบาทและสมาชิกที่ช่องอนุญาต
 roles-perm-send = ส่งข้อความ
     .desc = โพสต์ในช่อง
 roles-perm-threads = ส่งในเธรด

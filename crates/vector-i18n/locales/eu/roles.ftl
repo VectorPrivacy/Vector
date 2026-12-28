@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Kudeatu ezizenak
 
 roles-perm-view-channels = Ikusi kanalak
     .desc = Ikusi kanalak eta irakurri bertan idazten dena.
+roles-perm-view-channels-locks = Desaktibatuta dagoen bitartean, kanalak pribatu bihurtzen dira: kanalak baimentzen dituen rol eta kideek bakarrik irakur ditzakete.
 
 roles-perm-send = Bidali mezuak
     .desc = Idatzi kanaletan.

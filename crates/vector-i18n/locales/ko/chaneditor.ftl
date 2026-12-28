@@ -59,6 +59,8 @@ channel-editor-perm-move = 멤버 이동
 channel-editor-perm-timeout = 멤버 타임아웃
     .desc = 여기서 자기보다 역할이 낮은 멤버에게 타임아웃을 적용해요.
 channel-editor-perm-closed = 비공개 채널은 허용한 역할과 멤버에게만 보여요.
+channel-editor-perm-hides-only = 채널을 숨길 뿐이에요. 공개 채널은 멤버가 여전히 읽을 수 있어요. 막으려면 비공개로 만드세요.
+channel-editor-perm-locks = 채널이 비공개가 돼요. 이제부터 올라오는 내용은 허용한 역할과 멤버만 읽을 수 있어요.
 
 channel-editor-view-chat = 텍스트
     .desc = 메시지를 먼저 보여 줘요.

@@ -34,6 +34,7 @@ roles-perm-manage-nicknames = ניהול כינויים
     .desc = שינוי הכינויים של חברים שמתחתם בדרגה.
 roles-perm-view-channels = צפייה בערוצים
     .desc = צפייה בערוצים וקריאת מה שמפורסם בהם.
+roles-perm-view-channels-locks = כשההרשאה כבויה, ערוצים הופכים לפרטיים: רק תפקידים וחברים שהערוץ מאשר יכולים לקרוא אותם.
 roles-perm-send = שליחת הודעות
     .desc = פרסום בערוצים.
 roles-perm-threads = שליחה בשרשורים

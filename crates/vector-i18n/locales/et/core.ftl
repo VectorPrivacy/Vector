@@ -450,6 +450,7 @@ core-community-no-room-order-these = Nende järjestamiseks pole ruumi
 core-community-making-channel-private-needs = Kanali privaatseks muutmiseks peab kogukond kasutama uusi rolle
 
 core-community-only-edit-private-channel = Muuta saad ainult privaatset kanalit, mida sa ise näed
+core-community-turn-view-channel-back = Enne selle kanali avalikuks tegemist lülita „Vaata kanalit“ kõigile uuesti sisse
 
 core-community-channel-public-every-member = Kanal on avalik: kõik liikmed näevad seda niigi
 

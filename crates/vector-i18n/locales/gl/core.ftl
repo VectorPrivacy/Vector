@@ -462,6 +462,7 @@ core-community-no-room-order-these = Non queda sitio para reordenar isto
 core-community-making-channel-private-needs = Para facer privada unha canle, a comunidade ten que usar os novos roles
 
 core-community-only-edit-private-channel = Só podes editar canles privadas que poidas ler
+core-community-turn-view-channel-back = Volve activar «Ver canle» para todos antes de facer pública esta canle
 
 core-community-channel-public-every-member = A canle é pública: xa a poden ler todos os membros
 

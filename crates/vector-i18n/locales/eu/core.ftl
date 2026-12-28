@@ -462,6 +462,7 @@ core-community-no-room-order-these = Ez dago lekurik hauek ordenatzeko
 core-community-making-channel-private-needs = Kanal bat pribatu bihurtzeko, komunitateak rol berriak erabili behar ditu
 
 core-community-only-edit-private-channel = Irakur ditzakezun kanal pribatuak bakarrik edita ditzakezu
+core-community-turn-view-channel-back = Aktibatu berriro «Ikusi kanala» guztientzat kanal hau publiko egin aurretik
 
 core-community-channel-public-every-member = Kanala publikoa da: kide guztiek irakur dezakete dagoeneko
 

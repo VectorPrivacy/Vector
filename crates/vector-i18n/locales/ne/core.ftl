@@ -462,6 +462,7 @@ core-community-no-room-order-these = यिनलाई मिलाएर र�
 core-community-making-channel-private-needs = च्यानललाई निजी बनाउन समुदायमा नयाँ रोल प्रणाली चाहिन्छ
 
 core-community-only-edit-private-channel = आफूले पढ्न मिल्ने निजी च्यानल मात्र सम्पादन गर्न सकिन्छ
+core-community-turn-view-channel-back = यो च्यानल सार्वजनिक बनाउनुअघि सबैका लागि “च्यानल हेर्ने” फेरि खोल्नुहोस्
 
 core-community-channel-public-every-member = यो च्यानल सार्वजनिक हो, सबै सदस्यले पहिल्यै पढ्न पाउँछन्
 

@@ -357,6 +357,7 @@ core-community-channel-made-but-not = أُنشئت القناة، لكن لم ي
 core-community-no-room-order-these = تعذّر ترتيب هذه العناصر
 core-community-making-channel-private-needs = لا يمكن جعل القناة خاصة إلا بعد انتقال المجتمع إلى الأدوار الجديدة
 core-community-only-edit-private-channel = لا يمكنك تعديل إلا قناة خاصة يمكنك قراءتها
+core-community-turn-view-channel-back = أعد تفعيل «عرض القناة» للجميع قبل جعل هذه القناة عامة
 core-community-channel-public-every-member = القناة عامة: يقرؤها كل عضو بالفعل
 core-community-channel-is-public-every-member-already = القناة عامة، ويقرؤها كل عضو بالفعل
 core-community-not-authorized-manage-channel = ليس لديك إذن بإدارة الوصول إلى هذه القناة

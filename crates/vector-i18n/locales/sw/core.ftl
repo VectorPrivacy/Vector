@@ -274,6 +274,7 @@ core-community-channel-made-but-not = Chaneli imefunguliwa, lakini si kila kitu 
 core-community-no-room-order-these = Hakuna nafasi ya kupanga hizi
 core-community-making-channel-private-needs = Ili chaneli iwe ya faragha, jumuiya lazima iwe kwenye majukumu mapya
 core-community-only-edit-private-channel = Unaweza kuhariri tu chaneli ya faragha unayoweza kuisoma
+core-community-turn-view-channel-back = Washa tena “Kuona Chaneli” kwa kila mtu kabla ya kuifanya chaneli hii ya umma
 core-community-channel-public-every-member = Chaneli ni ya umma: kila mwanachama tayari anaisoma
 core-community-channel-is-public-every-member-already = Chaneli ni ya umma: kila mwanachama tayari anaisoma
 core-community-not-authorized-manage-channel = Huna ruhusa ya kuamua nani aingie kwenye chaneli hii

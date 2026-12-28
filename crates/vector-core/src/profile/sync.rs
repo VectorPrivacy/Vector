@@ -902,8 +902,8 @@ pub async fn retire_public_statuses() {
             (general && !p.status_title().trim().is_empty()).then(|| (p.status_title().trim().to_string(), p.status_emoji_tags()))
         })
     };
-    if cfg.text.is_none() {
-        let (text, tags) = carried.unwrap_or_default();
+    // Nothing to carry is nothing to write: an edit here publishes the document again.
+    if let Some((text, tags)) = carried.filter(|_| cfg.text.is_none()) {
         let edited = crate::presence::config::edit(|c| {
             if c.text.is_none() {
                 c.text = Some(clamp_status(text));

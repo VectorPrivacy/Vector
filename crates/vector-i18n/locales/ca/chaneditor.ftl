@@ -65,6 +65,8 @@ channel-editor-perm-move = Moure membres
 channel-editor-perm-timeout = Aïllar membres temporalment
     .desc = Aïllar temporalment aquí els membres que tenen per sota.
 channel-editor-perm-closed = Un canal privat només s’obre als rols i membres que permetis.
+channel-editor-perm-hides-only = Això només amaga el canal. Els membres encara poden llegir un canal públic: fes-lo privat per deixar-los fora.
+channel-editor-perm-locks = El canal passa a ser privat: només els rols i membres que permetis podran llegir el que s’hi digui a partir d’ara.
 
 ## Resum
 

@@ -274,6 +274,7 @@ core-community-channel-made-but-not = சேனல் உருவாகிவ�
 core-community-no-room-order-these = இவற்றை வரிசைப்படுத்த இடமில்லை
 core-community-making-channel-private-needs = சேனலைத் தனிப்பட்டதாக மாற்ற, சமூகம் புதிய ரோல்களுக்கு மாறியிருக்க வேண்டும்
 core-community-only-edit-private-channel = நீங்கள் படிக்க முடிந்த தனிப்பட்ட சேனலை மட்டுமே திருத்த முடியும்
+core-community-turn-view-channel-back = இந்தச் சேனலைப் பொதுவாக்கும் முன் அனைவருக்கும் “சேனலைப் பார்ப்பது” என்பதை மீண்டும் இயக்குங்கள்
 core-community-channel-public-every-member = இது பொதுச் சேனல்: எல்லா உறுப்பினர்களும் ஏற்கனவே படிக்கலாம்
 core-community-channel-is-public-every-member-already = இது பொதுச் சேனல், எல்லா உறுப்பினர்களும் ஏற்கனவே படிக்கலாம்
 core-community-not-authorized-manage-channel = இந்தச் சேனலை யார் அணுகலாம் என்பதை நிர்வகிக்க உங்களுக்கு அனுமதி இல்லை
