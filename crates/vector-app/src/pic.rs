@@ -80,3 +80,19 @@ pub fn read(path: impl AsRef<Path>) -> std::io::Result<Vec<u8>> {
         .map(|mut b| std::mem::take(&mut *b))
         .map_err(std::io::Error::other)
 }
+
+#[cfg(test)]
+mod tests {
+    fn picture(solid: impl Fn(u32, u32) -> bool) -> gpui::RenderImage {
+        let pixels = image::RgbaImage::from_fn(64, 64, |x, y| image::Rgba([1, 2, 3, if solid(x, y) { 255 } else { 0 }]));
+        gpui::RenderImage::new(vec![image::Frame::new(pixels)])
+    }
+
+    #[test]
+    fn only_a_picture_clear_in_every_corner_goes_without_its_tile() {
+        let circle = |x: u32, y: u32| (x as f32 - 31.5).hypot(y as f32 - 31.5) <= 32.;
+        assert!(picture(circle).is_cut_out());
+        assert!(!picture(|_, _| true).is_cut_out());
+        assert!(!picture(|x, y| circle(x, y) || (x < 8 && y < 8)).is_cut_out());
+    }
+}

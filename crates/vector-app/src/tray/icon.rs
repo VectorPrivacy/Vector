@@ -92,7 +92,7 @@ fn render(ink: Ink, unread: bool, size: u32) -> Picture {
 }
 
 /// The mark at 92% of the square's height, centred, unpremultiplied.
-fn rasterise(size: u32) -> Option<Vec<u8>> {
+pub(super) fn rasterise(size: u32) -> Option<Vec<u8>> {
     use resvg::{tiny_skia, usvg};
     let tree = usvg::Tree::from_data(MARK, &usvg::Options::default()).ok()?;
     let view = tree.size();

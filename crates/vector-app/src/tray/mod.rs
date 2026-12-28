@@ -11,6 +11,12 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
+/// Vector's mark in a square of `size` pixels, as RGBA. Not kept, unlike the icons.
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+pub fn mark(size: u32) -> Vec<u8> {
+    icon::rasterise(size).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
+}
+
 use std::cell::RefCell;
 
 use futures::StreamExt;
@@ -20,7 +26,6 @@ use gpui::{App, Window, WindowHandle};
 use crate::backend::device;
 use crate::t;
 use crate::ui::VectorApp;
-
 
 pub const ENABLED_KEY: &str = "minimize_to_tray";
 pub const STYLE_KEY: &str = "tray_icon";

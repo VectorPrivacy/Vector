@@ -264,6 +264,15 @@ pub fn logo(store: &Store, id: &str, size: f32, radius: f32) -> gpui::Stateful<g
     .flex_shrink_0()
 }
 
+/// [`logo`] on a tile. The placeholder always has it; a logo with clear corners never does.
+pub fn logo_on(store: &Store, id: &str, size: f32, radius: f32, fill: gpui::Hsla) -> gpui::Stateful<gpui::Img> {
+    let el = logo(store, id, size, radius);
+    match store.icon(id) {
+        Some(_) => el.plate(gpui::Plate { fill, ..Default::default() }),
+        None => el.bg(fill),
+    }
+}
+
 /// `.banner-art`: a banner cut to the 238 x 70 template at `width`, grey until it paints.
 pub fn banner_art(path: std::path::PathBuf, width: f32) -> gpui::Stateful<gpui::Img> {
     crate::pic::img_fit(path, width)

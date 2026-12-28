@@ -7,9 +7,9 @@ mod env;
 mod fbx;
 mod fbx_binary;
 mod gltf;
-mod gpu;
+pub mod gpu;
 mod mesh_formats;
-mod scene;
+pub mod scene;
 pub mod stage;
 pub mod view;
 pub mod viewer;
@@ -31,11 +31,21 @@ pub fn supports(ext: &str) -> bool {
 pub enum Src {
     File(PathBuf),
     Held(Arc<dyn vector_core::media::MediaSource>),
+    /// Made in code, off the UI thread.
+    Made(Box<dyn FnOnce() -> scene::Scene + Send>),
 }
 
 impl Src {
+    fn load(self, ext: &str) -> Result<scene::Scene, String> {
+        match self {
+            Src::Made(make) => Ok(make()),
+            file => parse(&file.read()?, ext),
+        }
+    }
+
     fn read(&self) -> Result<Vec<u8>, String> {
         match self {
+            Src::Made(_) => Ok(Vec::new()),
             Src::File(p) => crate::pic::read(p).map_err(|e| e.to_string()),
             Src::Held(s) => {
                 let mut buf = vec![0u8; s.len() as usize];
@@ -60,7 +70,7 @@ pub struct Clip {
 }
 
 pub enum Out {
-    Ready { clips: Vec<Clip>, radius: f32 },
+    Ready { clips: Vec<Clip>, radius: f32, center: glam::Vec3 },
     Failed(String),
     /// No GPU to draw with: the file shows as a file.
     Unavailable,
@@ -74,6 +84,43 @@ pub struct Shot {
     pub distance: f32,
     pub cam: Option<(glam::Vec3, glam::Vec3)>,
     pub clip: Option<(usize, f32)>,
+    pub staged: Option<Staged>,
+}
+
+/// A frame of a scene its owner moves by hand: where each node is, and what gives off light.
+pub struct Staged {
+    pub pose: Vec<scene::Trs>,
+    pub glow: Vec<[f32; 4]>,
+    pub lamps: [gpu::Lamp; 4],
+}
+
+/// A scene made in code and drawn whenever its owner asks.
+pub struct Made {
+    id: u64,
+    out: Receiver<Out>,
+}
+
+impl Made {
+    pub fn new(make: impl FnOnce() -> scene::Scene + Send + 'static, wake: futures::channel::mpsc::UnboundedSender<()>) -> Self {
+        let id = next_id();
+        let (tx, out) = channel();
+        let _ = engine().send(Job::Load { id, src: Src::Made(Box::new(make)), ext: String::new(), out: tx, wake });
+        Self { id, out }
+    }
+
+    pub fn draw(&self, shot: Shot) {
+        let _ = engine().send(Job::Render { id: self.id, shot });
+    }
+
+    pub fn take(&self) -> Option<Out> {
+        self.out.try_recv().ok()
+    }
+}
+
+impl Drop for Made {
+    fn drop(&mut self) {
+        let _ = engine().send(Job::Drop { id: self.id });
+    }
 }
 
 enum Job {
@@ -167,9 +214,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                 let back = back.clone();
                 let ext = ext.to_ascii_lowercase();
                 rayon::spawn(move || {
-                    let scene = src.read().and_then(|b| {
-                        std::panic::catch_unwind(|| parse(&b, &ext)).unwrap_or_else(|_| Err("damaged model".into())) // i18n-exempt: shown through friendly()
-                    });
+                    let scene = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| src.load(&ext))).unwrap_or_else(|_| Err("damaged model".into())); // i18n-exempt: shown through friendly()
                     let _ = back.send(Job::Parsed { id, scene });
                 });
             }
@@ -180,7 +225,7 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                     Ok(scene) => {
                         let model = g.upload(scene);
                         let clips = model.scene.clips.iter().enumerate().map(|(i, c)| Clip { name: if c.name.is_empty() { crate::t::model3d_animation(i + 1).to_string() } else { c.name.clone() }, duration: c.duration }).collect();
-                        let _ = slot.out.send(Out::Ready { clips, radius: model.radius });
+                        let _ = slot.out.send(Out::Ready { clips, radius: model.radius, center: model.center });
                         slot.model = Some(model);
                     }
                     Err(e) => {
@@ -207,7 +252,11 @@ fn run(rx: Receiver<Job>, back: Sender<Job>) {
                 let clip = shot.clip.and_then(|(i, t)| Some((model.scene.clips.get(i)?, t)));
                 let pose = clip.map(|(c, t)| anim::pose(&model.scene.rest(), c, t));
                 let morph = clip.map(|(c, t)| anim::weights(model.scene.nodes.len(), c, t));
-                match g.render(model, target, &gpu::Shot { pivot: shot.pivot, distance: shot.distance, cam: shot.cam, pose, morph }) {
+                let (pose, glow, lamps) = match shot.staged {
+                    Some(s) => (Some(s.pose), s.glow, s.lamps),
+                    None => (pose, Vec::new(), Default::default()),
+                };
+                match g.render(model, target, &gpu::Shot { pivot: shot.pivot, distance: shot.distance, cam: shot.cam, pose, morph, glow, lamps }) {
                     Ok(bgra) => {
                         let _ = slot.out.send(Out::Frame { w, h, bgra });
                     }
@@ -300,7 +349,7 @@ mod tests {
         if std::env::var_os("MODEL3D_STEPS").is_some() {
             g.probe_steps(&target, &mark);
         }
-        let mut shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose: None, morph: None };
+        let mut shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose: None, morph: None, glow: Vec::new(), lamps: Default::default() };
         g.render(&model, &target, &shot).unwrap();
         mark("first frame");
         for i in 0..90 {
@@ -365,7 +414,7 @@ mod tests {
                 let clip = model.scene.clips.first();
                 let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
                 let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-                let _ = g.render(&model, &target, &super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph });
+                let _ = g.render(&model, &target, &super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph, glow: Vec::new(), lamps: Default::default() });
             }
             return;
         }
@@ -420,7 +469,7 @@ mod tests {
                 let clip = model.scene.clips.first();
                 let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
                 let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-                let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph };
+                let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph, glow: Vec::new(), lamps: Default::default() };
                 let _ = g.render(&model, &target, &shot);
             }));
             let wrapped = run.is_err() && WRAPS.lock().unwrap_or_else(|e| e.into_inner()).len() > wraps_before;
@@ -473,7 +522,7 @@ mod tests {
             let clip = model.scene.clips.first();
             let pose = clip.map(|c| super::anim::pose(&model.scene.rest(), c, c.duration * 0.3));
             let morph = clip.map(|c| super::anim::weights(model.scene.nodes.len(), c, c.duration * 0.3));
-            let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph };
+            let shot = super::gpu::Shot { pivot: glam::Quat::IDENTITY, distance: super::fit(model.radius, 1.), cam: None, pose, morph, glow: Vec::new(), lamps: Default::default() };
             let t2 = web_time::Instant::now();
             let px = g.render(&model, &target, &shot).unwrap();
             eprintln!("{}: parse {parsed:?}, frame {:?}, clips {:?}", p.display(), t2.elapsed(), model.scene.clips.iter().map(|c| (&c.name, c.duration)).collect::<Vec<_>>());

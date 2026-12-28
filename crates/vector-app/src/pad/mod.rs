@@ -3,8 +3,12 @@
 //! their input is ignored unless the window is focused, so games keep them.
 
 mod binds;
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+mod figure;
 mod panel;
 mod pointer;
+#[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+mod sculpt;
 
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]

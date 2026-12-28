@@ -13,7 +13,7 @@ use gpui::{
 use web_time::Instant;
 
 use super::mapper::{Mapper, Out, Phase, Shortcut};
-use super::{A, Pad, PadAction, source};
+use super::{A, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
 use crate::keybinds::{Action, Keymap};
 use crate::theme::c;
 
@@ -35,6 +35,9 @@ pub struct Pointer {
     keys: Option<Rc<RefCell<Keymap>>>,
     /// The action whose button the next press sets, and what has been held for it.
     recording: Option<(PadAction, u16)>,
+    /// The controller is drawn on the page being used, so its buttons light there and do nothing
+    /// that would leave it.
+    pub(super) trying: bool,
 }
 
 thread_local!(static CHORD: RefCell<Vec<gpui::SharedString>> = const { RefCell::new(Vec::new()) });
@@ -45,8 +48,12 @@ pub fn summon_hint() -> Vec<gpui::SharedString> {
     CHORD.with(|c| c.borrow().clone())
 }
 
+/// The controller at every change, for what draws it: the pointer tells only of its buttons.
+pub(super) struct Live(pub Pad);
+
 pub(super) struct Shared {
     pointer: Entity<Pointer>,
+    pub(super) live: Entity<Live>,
     pub(super) panel: Option<gpui::AnyView>,
 }
 
@@ -60,7 +67,8 @@ pub fn cursor(cx: &mut App) -> Entity<Pointer> {
             p.mapper.binds = super::Binds::load();
             p
         });
-        cx.set_global(Shared { pointer, panel: None });
+        let live = cx.new(|_| Live(Pad::default()));
+        cx.set_global(Shared { pointer, live, panel: None });
     }
     cx.global::<Shared>().pointer.clone()
 }
@@ -118,9 +126,12 @@ impl Pointer {
         cx.notify();
     }
 
-    /// Takes a state for the button being set; A stays a click, so the page can still be used.
+    /// Takes a state for the page setting the buttons; A stays a click, so it can still be used.
     fn capture(&mut self, pad: Pad, cx: &mut Context<Self>) -> Pad {
-        let Some((action, mut held)) = self.recording else { return pad };
+        let Some((action, mut held)) = self.recording else {
+            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u16::MAX };
+            return Pad { buttons: pad.buttons & stays, ..pad };
+        };
         for bit in (0..16).map(|i| 1u16 << i) {
             if pad.buttons & !A & bit != 0 && held.count_ones() < 2 {
                 held |= bit;
@@ -137,6 +148,13 @@ impl Pointer {
 /// Takes a new controller state.
 pub fn drive(pad: Pad, cx: &mut App) {
     let this = cursor(cx);
+    let live = cx.global::<Shared>().live.clone();
+    if live.read(cx).0 != pad {
+        live.update(cx, |live, cx| {
+            live.0 = pad;
+            cx.notify();
+        });
+    }
     let (was, summon) = this.update(cx, |p, cx| {
         let was = std::mem::replace(&mut p.pad, pad);
         if was.buttons != pad.buttons || was.kind != pad.kind {

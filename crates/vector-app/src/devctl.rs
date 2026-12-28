@@ -664,11 +664,17 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
                 app.dev_typing(chat, who, cx);
             }
         }
-        // buttons,lx,ly,rx,ry: what a controller now holds, until the next one.
+        // buttons,lx,ly,rx,ry,lt,rt,kind: what a controller now holds, until the next one.
         "pad" => {
             let n: Vec<f32> = rest.split(',').filter_map(|v| v.trim().parse().ok()).collect();
             let at = |i: usize| n.get(i).copied().unwrap_or(0.);
-            let pad = crate::pad::Pad { buttons: at(0) as u16, left: [at(1), at(2)], right: [at(3), at(4)], kind: crate::pad::Kind::Xbox, ..Default::default() };
+            let kind = match at(7) as u8 {
+                1 => crate::pad::Kind::PlayStation,
+                2 => crate::pad::Kind::Nintendo,
+                3 => crate::pad::Kind::Deck,
+                _ => crate::pad::Kind::Xbox,
+            };
+            let pad = crate::pad::Pad { buttons: at(0) as u16, left: [at(1), at(2)], right: [at(3), at(4)], lt: at(5), rt: at(6), kind };
             // Outside any window's update, as the reader delivers it.
             cx.spawn(async move |_, cx| cx.update(|cx| crate::pad::inject(pad, cx))).detach();
         }

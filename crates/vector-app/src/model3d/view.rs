@@ -203,7 +203,7 @@ impl View {
     fn poll(&mut self) {
         while let Ok(o) = self.rx.try_recv() {
             match o {
-                Out::Ready { clips, radius } => {
+                Out::Ready { clips, radius, .. } => {
                     let aspect = if self.css.1 > 0. { self.css.0 / self.css.1 } else { 1. };
                     let fit = super::fit(radius, aspect);
                     self.distance = fit;
@@ -245,7 +245,7 @@ impl View {
         self.inflight = true;
         let clip = (!self.clips.is_empty()).then(|| (self.clip, self.time()));
         let cam = (self.mode == Mode::Roam).then(|| (self.roam.eye, self.roam.facing()));
-        let shot = Shot { w: self.px.0, h: self.px.1, pivot: self.pivot, distance: self.distance, cam, clip };
+        let shot = Shot { w: self.px.0, h: self.px.1, pivot: self.pivot, distance: self.distance, cam, clip, staged: None };
         let _ = super::engine().send(Job::Render { id: self.id, shot });
     }
 

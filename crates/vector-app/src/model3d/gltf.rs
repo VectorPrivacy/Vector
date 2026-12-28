@@ -183,6 +183,7 @@ pub fn load(bytes: &[u8]) -> Result<Scene, String> {
             double_sided: m.double_sided(),
             unlit: m.unlit(),
             vertex_colors: true,
+            baked_ao: false,
             uv_transform,
         });
     }
