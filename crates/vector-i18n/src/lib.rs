@@ -474,6 +474,19 @@ pub fn set_system_locale(tag: &str, hour12: Option<bool>) {
     set_language(&language());
 }
 
+/// The system's clock alone, as switched while running. Whether it changed anything.
+pub fn set_system_hour12(hour12: Option<bool>) -> bool {
+    {
+        let mut system = SYSTEM.write().unwrap();
+        if system.1 == hour12 {
+            return false;
+        }
+        system.1 = hour12;
+    }
+    set_language(&language());
+    true
+}
+
 /// Every message id the code can ask for (`id` or `id.attribute`), in catalogue order.
 pub fn ids() -> &'static [&'static str] {
     IDS

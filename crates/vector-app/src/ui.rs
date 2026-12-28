@@ -2462,6 +2462,9 @@ impl VectorApp {
             if active && crate::motion::recheck(cx) {
                 this.replay_pictures(window, cx);
             }
+            if active && this.live {
+                crate::lang::follow_clock(cx);
+            }
             if active {
                 this.battery_answered(cx);
                 // A sleeping machine holds the expiry timer back past its end.
