@@ -347,46 +347,39 @@ pub(crate) fn encode_gif(frames: &[(image::RgbaImage, u32)]) -> Result<Vec<u8>, 
 /// pixel keeps an entry of its own, so no edge takes on a half-clear average.
 /// Also the clear pixels' index, if any are.
 fn index_frames<'a>(frames: impl Iterator<Item = &'a image::RgbaImage> + Clone) -> (Vec<[u8; 4]>, Vec<Vec<u8>>, Option<u8>) {
-    use exoquant::{Color, Histogram, Remapper, SimpleColorSpace, ditherer, optimizer::KMeans};
-    let px = |p: &image::Rgba<u8>| if p[3] == 0 { [0; 4] } else { p.0 };
-    let mut exact: std::collections::HashMap<[u8; 4], u8> = std::collections::HashMap::new();
-    let fits = frames.clone().flat_map(|f| f.pixels()).all(|p| {
-        let c = px(p);
-        if exact.contains_key(&c) {
-            return true;
+    let colors = crate::quant::Colors::count(frames.clone());
+    let keys = colors.keys();
+    let any_clear = keys.contains(&[0; 4]);
+    let (palette, nearest, clear) = if keys.len() <= 256 {
+        let clear = keys.iter().position(|&c| c == [0; 4]).map(|i| i as u8);
+        (keys.to_vec(), (0..keys.len()).map(|i| i as u8).collect::<Vec<_>>(), clear)
+    } else {
+        let (mut palette, mut nearest) = crate::quant::palette(&colors, 256 - usize::from(any_clear));
+        let clear = any_clear.then_some(palette.len() as u8);
+        if let Some(clear) = clear {
+            palette.push([0; 4]);
+            keys.iter().zip(&mut nearest).filter(|(c, _)| c[3] == 0).for_each(|(_, to)| *to = clear);
         }
-        let n = exact.len();
-        n < 256 && exact.insert(c, n as u8).is_none()
-    });
-    if fits {
-        let mut palette = vec![[0u8; 4]; exact.len()];
-        exact.iter().for_each(|(c, &i)| palette[i as usize] = *c);
-        let idx = frames.map(|f| f.pixels().map(|p| exact[&px(p)]).collect()).collect();
-        return (palette, idx, exact.get(&[0; 4]).copied());
-    }
-    let any_clear = exact.contains_key(&[0; 4]) || frames.clone().flat_map(|f| f.pixels()).any(|p| p[3] == 0);
-    let color = |p: &image::Rgba<u8>| Color::new(p[0], p[1], p[2], p[3]);
-    let space = SimpleColorSpace::default();
-    let hist: Histogram = frames.clone().flat_map(|f| f.pixels().filter(|p| p[3] != 0).map(color)).collect();
-    // generate_palette already runs k-means as it splits; another pass empties clusters,
-    // fewer colours for a lower PSNR.
-    let mut palette = exoquant::generate_palette(&hist, &space, &KMeans, 256 - usize::from(any_clear));
-    // An emptied cluster comes back as clear black; it would swallow the pixels mapped to it.
-    palette.retain(|c| c.a != 0);
-    let remap = Remapper::new(&palette, &space, &ditherer::None);
-    let clear = palette.len() as u8;
-    let idx = frames
-        .map(|f| {
-            let mut ix = remap.remap(&f.pixels().map(color).collect::<Vec<_>>(), f.width() as usize);
-            ix.iter_mut().zip(f.pixels()).filter(|(_, p)| p[3] == 0).for_each(|(i, _)| *i = clear);
-            ix
+        (palette, nearest, clear)
+    };
+    let idx = frames.map(|f| indexed(f, &colors, &nearest)).collect();
+    (palette, idx, clear)
+}
+
+fn indexed(frame: &image::RgbaImage, colors: &crate::quant::Colors, nearest: &[u8]) -> Vec<u8> {
+    // Flat art repeats the pixel before it, which needs no lookup.
+    let mut last = None;
+    frame
+        .pixels()
+        .map(|p| match last {
+            Some((seen, to)) if seen == p.0 => to,
+            _ => {
+                let to = nearest[colors.index_of(p.0)];
+                last = Some((p.0, to));
+                to
+            }
         })
-        .collect();
-    let mut out: Vec<[u8; 4]> = palette.iter().map(|c| [c.r, c.g, c.b, c.a]).collect();
-    if any_clear {
-        out.push([0; 4]);
-    }
-    (out, idx, any_clear.then_some(clear))
+        .collect()
 }
 
 /// The rows of a box cut from a `w`-wide image of `px`-byte pixels.
