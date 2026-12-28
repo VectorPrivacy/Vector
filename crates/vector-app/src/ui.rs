@@ -27349,6 +27349,74 @@ impl VectorApp {
         self.media.borrow().dev_caches()
     }
 
+    /// A call driven from a shell: always muted and silent, its video a test picture. Straight to
+    /// the session, past the microphone prompt nobody is there to answer.
+    #[cfg(not(target_family = "wasm"))]
+    pub(crate) fn dev_call(&mut self, what: &str, cx: &mut Context<Self>) {
+        use crate::callvideo::VideoKind;
+        use vector_media::calls::session;
+        async fn quiet(joined: Result<(), String>) -> Result<(), String> {
+            joined?;
+            session::set_volume(0.).await?;
+            session::set_muted(true).await
+        }
+        let (verb, rest) = what.split_once(':').unwrap_or((what, ""));
+        let rx = match verb {
+            "start" => {
+                let npub = rest.to_string();
+                backend::run(vector_core::db::scoped(async move { quiet(session::start(npub, false).await.map(|_| ())).await }))
+            }
+            "accept" => backend::run(vector_core::db::scoped(async { quiet(session::accept().await).await })),
+            "hangup" => backend::run(backend::calls::hangup()),
+            "camera" | "screen" => {
+                let kind = if verb == "screen" { VideoKind::Screen } else { VideoKind::Camera };
+                let on = rest != "off";
+                if on {
+                    if let Err(e) = self.video.open_pattern(kind) {
+                        return crate::devctl::answer(serde_json::json!({ "error": e }));
+                    }
+                } else {
+                    self.video.stop(kind);
+                }
+                self.call.video_mine[kind.index()] = on;
+                backend::run(backend::calls::set_video(kind, on))
+            }
+            "fail" => {
+                use crate::callvideo::hw::fault;
+                let which = if rest == "decoder" { &fault::DECODER } else { &fault::ENCODER };
+                which.store(true, std::sync::atomic::Ordering::Relaxed);
+                return crate::devctl::answer(serde_json::json!({ "failing": rest }));
+            }
+            _ => return crate::devctl::answer(self.dev_call_state()),
+        };
+        cx.spawn(async move |_, _| {
+            let done = rx.await.unwrap_or_else(|_| Err("dropped".into())); // i18n-exempt: developer error
+            crate::devctl::answer(serde_json::json!({ "done": done.is_ok(), "error": done.err() }));
+        })
+        .detach();
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    fn dev_call_state(&self) -> serde_json::Value {
+        use crate::callvideo::{VideoKind, pattern};
+        let p = self.video.pics();
+        let seen: Vec<_> = [VideoKind::Camera, VideoKind::Screen]
+            .into_iter()
+            .map(|k| {
+                let pic = p.peer[k.index()].as_ref()?;
+                let bytes = pic.image.as_bytes(0)?;
+                let (frame, db) = pattern::score(k, &bytes, pic.w as usize, pic.h as usize);
+                Some(serde_json::json!({ "size": [pic.w, pic.h], "fps": p.dec_fps[k.index()], "frame": frame, "psnr": db }))
+            })
+            .collect();
+        serde_json::json!({
+            "me": vector_core::state::my_public_key().and_then(|k| nostr_sdk::prelude::ToBech32::to_bech32(&k).ok()),
+            "call": vector_media::calls::session::snapshot(),
+            "sending_w_h_fps_kbps": self.call.video_stats,
+            "receiving_camera_screen": seen,
+        })
+    }
+
     pub(crate) fn dev_state(&self) -> serde_json::Value {
         let store = self.store.borrow();
         let screen = match &self.screen {
