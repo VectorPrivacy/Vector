@@ -11,10 +11,10 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
-/// Vector's mark in white on nothing, `size` pixels square.
+/// Vector's mark in a square of `size` pixels, as RGBA. Not kept, unlike the icons.
 #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
 pub fn mark(size: u32) -> Vec<u8> {
-    icon::picture(icon::Ink::White, false, size).rgba.clone()
+    icon::rasterise(size).unwrap_or_else(|| vec![0; (size * size * 4) as usize])
 }
 
 use std::cell::RefCell;
