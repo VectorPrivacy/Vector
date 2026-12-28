@@ -107,6 +107,7 @@ mod pollcompose;
 mod createcommunity;
 #[allow(dead_code, clippy::all)]
 mod crop;
+mod quant;
 mod cropper;
 mod emojifit;
 mod packimport;
