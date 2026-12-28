@@ -13,9 +13,9 @@ use gpui::{
 };
 use web_time::Instant;
 
-use super::binds::{button_ink, button_name, mask_name};
+use super::binds::{button_ink, button_name, mask_name, trigger_name};
 use super::pointer::{Live, Pointer};
-use super::sculpt::{self, HANDHELD, LEVEL, Layout, OFFSET, PIECES, Piece};
+use super::sculpt::{self, HANDHELD, LEVEL, Layout, OFFSET, PIECES, Piece, SHARE_AT};
 use super::*;
 use crate::model3d::gpu::{FOV, Lamp};
 use crate::model3d::scene::{Image, Trs, srgb_to_linear};
@@ -28,15 +28,15 @@ const COLUMN: f32 = 134.;
 const ROW: f32 = 28.;
 
 /// The triggers have no button bit of their own.
-const LT: u16 = 1 << 14;
-const RT: u16 = 1 << 15;
-const CROSS: u16 = UP | DOWN | LEFT | RIGHT;
+const LT: u32 = 1 << 14;
+const RT: u32 = 1 << 15;
+const CROSS: u32 = UP | DOWN | LEFT | RIGHT;
 
 
-const LEFT_SIDE: [u16; 4] = [LT, LB, L3, UP];
-const RIGHT_SIDE: [u16; 7] = [RT, RB, Y, X, B, A, R3];
+const LEFT_SIDE: [u32; 4] = [LT, LB, L3, UP];
+const RIGHT_SIDE: [u32; 7] = [RT, RB, Y, X, B, A, R3];
 
-fn piece_of(bit: u16) -> Piece {
+fn piece_of(bit: u32) -> Piece {
     match bit {
         LT => Piece::TriggerLeft,
         RT => Piece::TriggerRight,
@@ -50,26 +50,27 @@ fn piece_of(bit: u16) -> Piece {
         Y => Piece::North,
         VIEW => Piece::View,
         START => Piece::Menu,
+        SHARE => Piece::Share,
         _ => Piece::Cross,
     }
 }
 
 /// How far each control turns the controller to be seen: about its height, then its width.
-fn turn_to(bit: u16) -> Vec2 {
+fn turn_to(bit: u32) -> Vec2 {
     match bit {
         LT => vec2(0.30, 0.34),
         RT => vec2(-0.30, 0.34),
         LB => vec2(0.26, 0.22),
         RB => vec2(-0.26, 0.22),
         L3 => vec2(0.20, -0.06),
-        VIEW | START => vec2(0., -0.14),
+        VIEW | START | SHARE => vec2(0., -0.14),
         R3 => vec2(-0.12, -0.12),
         A | B | X | Y => vec2(-0.20, -0.06),
         _ => vec2(0.14, -0.12),
     }
 }
 
-fn what(bit: u16, binds: &Binds) -> Option<SharedString> {
+fn what(bit: u32, binds: &Binds) -> Option<SharedString> {
     match bit {
         A => Some(crate::t::keys_pad_click()),
         L3 => Some(crate::t::keys_pad_move()),
@@ -77,29 +78,25 @@ fn what(bit: u16, binds: &Binds) -> Option<SharedString> {
         LT => Some(crate::t::keys_pad_slow()),
         RT => Some(crate::t::keys_pad_fast()),
         UP => Some(crate::t::keys_pad_arrows()),
+        SHARE if binds.get(PadAction::Clip) == SHARE && binds.get(PadAction::Shot) == SHARE => Some(crate::t::keys_pad_capture()),
         _ => binds.single(bit).map(PadAction::label),
     }
 }
 
 /// What is printed by a control, where that isn't plain from the drawing.
-fn printed(bit: u16, kind: Kind) -> Option<&'static str> {
+fn printed(bit: u32, kind: Kind) -> Option<&'static str> {
     match (bit, kind) {
-        (LT, Kind::PlayStation | Kind::Deck) => Some("L2"), // i18n-exempt: as printed
-        (RT, Kind::PlayStation | Kind::Deck) => Some("R2"), // i18n-exempt: as printed
-        (LT, Kind::Nintendo) => Some("ZL"), // i18n-exempt: as printed
-        (RT, Kind::Nintendo) => Some("ZR"), // i18n-exempt: as printed
-        (LT, _) => Some("LT"), // i18n-exempt: as printed
-        (RT, _) => Some("RT"), // i18n-exempt: as printed
-        (LB | RB | VIEW | START, _) => Some(button_name(bit, kind)),
+        (LT | RT, _) => Some(trigger_name(bit == RT, kind)),
+        (LB | RB | VIEW | START | SHARE, _) => Some(button_name(bit, kind)),
         _ => None,
     }
 }
 
-fn layout_of(kind: Kind) -> Layout {
+fn layout_of(kind: Kind, share: bool) -> Layout {
     match kind {
         Kind::PlayStation => LEVEL,
         Kind::Deck => HANDHELD,
-        _ => OFFSET,
+        _ => Layout { share: share.then_some(SHARE_AT), ..OFFSET },
     }
 }
 
@@ -185,9 +182,9 @@ pub struct Stage {
     born: Option<Instant>,
     last: Option<Instant>,
     /// Which controls the page's rows, the callouts and the mouse over the drawing point at.
-    row: u16,
-    label: u16,
-    over: u16,
+    row: u32,
+    label: u32,
+    over: u32,
     origin: Rc<Cell<gpui::Point<Pixels>>>,
     drag: Option<Drag>,
     lean: [Spring; 2],
@@ -244,15 +241,21 @@ impl Stage {
     }
 
     /// Sculpts the controller that is connected, unless it already stands here.
-    fn sculpt(&mut self, kind: Kind, cx: &mut Context<Self>) {
-        if self.kind == kind || kind == Kind::None {
+    fn sculpt(&mut self, kind: Kind, share: bool, cx: &mut Context<Self>) {
+        let layout = layout_of(kind, share);
+        if kind == Kind::None || (self.kind == kind && self.layout.share == layout.share) {
             return;
         }
         self.kind = kind;
-        self.layout = layout_of(kind);
+        self.layout = layout;
         self.places = sculpt::places(self.layout);
         self.ready = false;
         self.drawing = None;
+        // The last body must not stand under this one's labels.
+        if let Some(frame) = self.frame.take() {
+            cx.drop_image(frame, None);
+        }
+        self.born = None;
         self.lean[0] = Spring { x: if cx.reduce_motion() { 0. } else { -1.1 }, v: 0. };
         let (wake, mut woken) = futures::channel::mpsc::unbounded();
         let layout = self.layout;
@@ -297,14 +300,14 @@ impl Stage {
     }
 
     /// Moves everything `dt` on towards what is held and pointed at. True while it still moves.
-    fn step(&mut self, pad: &Pad, hint: u16, beat: Option<f32>, calm: bool, dt: f32) -> bool {
-        let on = |mask: u16| (pad.buttons & mask != 0) as u8 as f32;
-        let axis = |plus: u16, minus: u16| on(plus) - on(minus);
+    fn step(&mut self, pad: &Pad, hint: u32, beat: Option<f32>, calm: bool, dt: f32) -> bool {
+        let on = |mask: u32| (pad.buttons & mask != 0) as u8 as f32;
+        let axis = |plus: u32, minus: u32| on(plus) - on(minus);
         let tilt = [pad.left, pad.right].map(|[x, y]| x.hypot(y).min(1.));
         let mut moving = false;
 
         let (mut turn, mut weight) = (Vec2::ZERO, 0.);
-        for bit in [LT, RT, LB, RB, L3, R3, UP, VIEW, START, A, B, X, Y] {
+        for bit in [LT, RT, LB, RB, L3, R3, UP, VIEW, START, SHARE, A, B, X, Y] {
             let bits = if bit == UP { CROSS } else { bit };
             let pressed = match bit {
                 LT => pad.lt,
@@ -369,6 +372,7 @@ impl Stage {
             (Piece::StickRight, 0.03),
             (Piece::View, 0.016),
             (Piece::Menu, 0.016),
+            (Piece::Share, 0.016),
         ] {
             pose[piece as usize].t.z -= travel * self.layout.size * self.push[piece as usize];
         }
@@ -445,7 +449,7 @@ impl Stage {
     }
 
     /// The point of a control its line ends on, clear of what is printed there.
-    fn anchor(&self, bit: u16) -> Vec3 {
+    fn anchor(&self, bit: u32) -> Vec3 {
         let k = self.layout.size;
         let off = match bit {
             LT if self.layout.handheld => vec3(-0.18, 0.18, 0.12),
@@ -473,20 +477,21 @@ impl Stage {
     }
 
     /// The control under a point of the stage.
-    fn at(&self, p: Vec2) -> u16 {
-        let near = |bit: &u16| self.project(self.places[piece_of(*bit) as usize]).distance(p);
-        let reach = |bit: u16| match bit {
+    fn at(&self, p: Vec2) -> u32 {
+        let near = |bit: &u32| self.project(self.places[piece_of(*bit) as usize]).distance(p);
+        let reach = |bit: u32| match bit {
             L3 | R3 | UP => 24. * self.layout.size,
             LT | RT | LB | RB => 24.,
             _ => 13. * self.layout.size.max(0.9),
         };
-        [A, B, X, Y, VIEW, START, UP, L3, R3, LB, RB, LT, RT].into_iter().find(|b| near(b) < reach(*b)).unwrap_or(0)
+        let share = self.layout.share.map(|_| SHARE);
+        [A, B, X, Y, VIEW, START, UP, L3, R3, LB, RB, LT, RT].into_iter().chain(share).find(|b| near(b) < reach(*b)).unwrap_or(0)
     }
 
     fn callouts(&self, binds: &Binds) -> Vec<Callout> {
         let mut calls = Vec::new();
         for (side, bits) in [(Side::Left, &LEFT_SIDE[..]), (Side::Right, &RIGHT_SIDE[..])] {
-            let mut named: Vec<(u16, SharedString)> = bits.iter().filter_map(|&b| Some((b, what(b, binds)?))).collect();
+            let mut named: Vec<(u32, SharedString)> = bits.iter().filter_map(|&b| Some((b, what(b, binds)?))).collect();
             named.sort_by(|a, b| self.home(a.0).total_cmp(&self.home(b.0)));
             let edge = if side == Side::Left { COLUMN + 4. } else { W - COLUMN - 4. };
             let inward = if side == Side::Left { 14. } else { -14. };
@@ -518,31 +523,45 @@ impl Stage {
             let left = if side == Side::Left { x - 8. - 190. } else { x + 8. };
             calls.push(Callout { mask: bit, text, side, at: vec2(left, 12.), wide: 190., lines: vec![vec![vec2(x + out * 5., 12.), vec2(x, 12.), vec2(x, 30.), end]] });
         }
-        // Two held together share one line from between them.
-        for (i, (action, mask)) in binds.pairs().enumerate() {
-            let ends: Vec<Vec3> = (0..16).map(|b| 1u16 << b).filter(|b| mask & b != 0).map(|b| self.anchor(b) - if !up && matches!(b, VIEW | START) { Vec3::Y * 0.116 } else { Vec3::ZERO }).collect();
-            let [a, b] = ends[..] else { continue };
-            // Above there is room for one; the rows below list the rest.
-            if up && i > 0 {
-                break;
-            }
-            let y = if up { 12. } else { H - 12. - 20. * i as f32 };
-            let join = if up { vec2(W * 0.5, self.project(a).y.min(self.project(b).y) - 28.) } else { self.project(a.midpoint(b) - vec3(0., 0.17, 0.)) };
-            let tail = vec2(W * 0.5, if up { 24. } else { y - 11. });
-            calls.push(Callout {
-                mask,
-                text: action.label(),
-                side: Side::Middle,
-                at: vec2(W * 0.5 - if up { 88. } else { 150. }, y),
-                wide: if up { 176. } else { 300. },
-                lines: vec![vec![self.project(a), join, tail], vec![self.project(b), join]],
-            });
+        // Two held together share one line; the rows below the drawing list any other pairs.
+        let pair = binds.pairs().next();
+        let share = self.layout.share.and_then(|_| what(SHARE, binds));
+        let y = H - 12.;
+        // With a button of its own between them to tell of, each keeps to its side below.
+        let slot = |out: f32| [vec2(W * 0.5 + out * 10., y - 20.), vec2(W * 0.5 + out * 10., y), vec2(W * 0.5 + out * 15., y)];
+        let beside = |out: f32| vec2(if out < 0. { W * 0.5 - 18. - 250. } else { W * 0.5 + 18. }, y);
+        if let Some((action, mask)) = pair {
+            let (text, bits) = (action.label(), super::binds::bits(mask).collect::<Vec<_>>());
+            let low = |b: &u32| self.anchor(*b) - if !up && matches!(*b, VIEW | START) { Vec3::Y * 0.116 } else { Vec3::ZERO };
+            let ends = [self.project(low(&bits[0])), self.project(low(&bits[1]))];
+            let middle = low(&bits[0]).midpoint(low(&bits[1]));
+            let (side, at, wide, lines) = if up {
+                let join = vec2(W * 0.5, ends[0].y.min(ends[1].y) - 28.);
+                (Side::Middle, vec2(W * 0.5 - 88., 12.), 176., vec![vec![ends[0], join, vec2(W * 0.5, 24.)], vec![ends[1], join]])
+            } else if share.is_none() {
+                let join = self.project(middle - vec3(0., 0.17, 0.));
+                (Side::Middle, vec2(W * 0.5 - 150., y), 300., vec![vec![ends[0], join, vec2(W * 0.5, y - 11.)], vec![ends[1], join]])
+            } else {
+                // Across above the Share button and down past its side, so no line crosses its own.
+                let (view, menu) = (self.places[Piece::View as usize], self.places[Piece::Menu as usize]);
+                let small = mask == VIEW | START;
+                let bend = self.project(if small { view + vec3(0.135, -0.25, 0.) } else { middle - vec3(0.07, 0.17, 0.) });
+                let over = if small { vec![self.project(menu - Vec3::X * 0.062), self.project(view + Vec3::X * 0.062)] } else { vec![ends[1], bend] };
+                (Side::Left, beside(-1.), 250., vec![[vec![ends[0], bend], slot(-1.).to_vec()].concat(), over])
+            };
+            calls.push(Callout { mask, text, side, at, wide, lines });
+        }
+        if let Some(text) = share {
+            let at = self.places[Piece::Share as usize];
+            let [low, corner, end] = slot(1.);
+            let line = vec![end, corner, low, self.project(at + vec3(0.073, -0.144, 0.)), self.project(at - Vec3::Y * 0.045)];
+            calls.push(Callout { mask: SHARE, text, side: Side::Right, at: beside(1.), wide: 250., lines: vec![line] });
         }
         calls
     }
 
     /// A control's height on the stage at rest, which its callout keeps while the rest turns.
-    fn home(&self, bit: u16) -> f32 {
+    fn home(&self, bit: u32) -> f32 {
         let q = Quat::from_rotation_x(self.rest()) * (self.anchor(bit) - self.center);
         let lift = match bit {
             X => 0.13,
@@ -562,7 +581,7 @@ enum Side {
 }
 
 struct Callout {
-    mask: u16,
+    mask: u32,
     text: SharedString,
     side: Side,
     at: Vec2,
@@ -571,7 +590,7 @@ struct Callout {
 }
 
 /// Whether a callout's control is in use, and for a pair both halves of it.
-fn held(pad: &Pad, mask: u16) -> bool {
+fn held(pad: &Pad, mask: u32) -> bool {
     match mask {
         LT => pad.lt > 0.,
         RT => pad.rt > 0.,
@@ -603,10 +622,11 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let runs = window.animations_run();
         let (kind, binds, recording) = {
-            let (pad, binds, recording) = self.pointer.read(cx).state();
-            (pad.kind, binds.clone(), recording)
+            let pointer = self.pointer.read(cx);
+            let (_, binds, recording) = pointer.state();
+            (pointer.face(), binds.clone(), recording)
         };
-        self.sculpt(kind, cx);
+        self.sculpt(kind, binds.shares(), cx);
         if self.failed {
             return div().into_any_element();
         }
@@ -632,7 +652,7 @@ impl Render for Stage {
         let mut el = div().relative().w(px(W)).h(px(H)).opacity(fade);
         let Some(frame) = self.frame.clone() else { return div().flex().justify_center().child(el).into_any_element() };
         let calls = self.callouts(&binds);
-        let lit = |mask: u16| hint == mask || held(&pad, mask);
+        let lit = |mask: u32| hint == mask || held(&pad, mask);
         let lines: Vec<(Vec<Vec<Vec2>>, bool)> = calls.iter().map(|call| (call.lines.clone(), lit(call.mask))).collect();
         el = el.child(
             canvas(
@@ -663,7 +683,7 @@ impl Render for Stage {
         for (i, call) in calls.into_iter().enumerate() {
             let on = lit(call.mask);
             let mask = call.mask;
-            let name = if mask.count_ones() == 1 { printed(mask, kind).unwrap_or_default().into() } else if call.wide > 200. { mask_name(mask, kind) } else { String::new() };
+            let name = if mask.count_ones() == 1 { printed(mask, kind).unwrap_or_default().into() } else if call.wide > 176. { mask_name(mask, kind) } else { String::new() };
             let words = if name.is_empty() { call.text } else { format!("{name}  {}", call.text).into() };
             let faint = HighlightStyle { color: Some(if on { c(ACCENT) } else { white_a(0.45) }), font_weight: Some(FontWeight::BOLD), ..Default::default() };
             let words = StyledText::new(words).with_highlights((!name.is_empty()).then_some((0..name.len(), faint)));
@@ -764,7 +784,7 @@ impl Stage {
     }
 
     /// A row of the page was pointed at, or left.
-    pub fn row(&mut self, mask: u16, over: bool, cx: &mut Context<Self>) {
+    pub fn row(&mut self, mask: u32, over: bool, cx: &mut Context<Self>) {
         if over || self.row == mask {
             self.row = if over { mask } else { 0 };
             cx.notify();

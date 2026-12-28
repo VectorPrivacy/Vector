@@ -101,3 +101,4 @@ voice-fallback-name = Voice
 voice-here-you = You are in a voice call here
 voice-here-someone = Someone is in a voice call
 voice-restore = Back to the channel (Esc)
+voice-back = Back to the channel

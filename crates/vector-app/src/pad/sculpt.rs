@@ -33,9 +33,11 @@ pub enum Piece {
     Menu,
     /// The middle button, or a handheld's screen.
     Guide,
+    /// On the pads that have one, so it comes last.
+    Share,
 }
 
-pub const PIECES: usize = Piece::Guide as usize + 1;
+pub const PIECES: usize = Piece::Share as usize + 1;
 
 /// The body a controller is drawn with, and where it puts its controls.
 #[derive(Clone, Copy)]
@@ -49,6 +51,7 @@ pub struct Layout {
     pub face: Vec2,
     pub small: Vec2,
     pub guide: Vec2,
+    pub share: Option<Vec2>,
 }
 
 pub const OFFSET: Layout = Layout {
@@ -59,6 +62,7 @@ pub const OFFSET: Layout = Layout {
     face: vec2(0.742, 0.095),
     small: vec2(0.208, 0.112),
     guide: vec2(0., 0.445),
+    share: None,
 };
 pub const LEVEL: Layout = Layout { sticks: [vec2(-0.379, -0.345), vec2(0.379, -0.345)], cross: vec2(-0.742, 0.115), ..OFFSET };
 pub const HANDHELD: Layout = Layout {
@@ -69,7 +73,10 @@ pub const HANDHELD: Layout = Layout {
     face: vec2(1.37, 0.22),
     small: vec2(0.90, 0.46),
     guide: vec2(0., 0.),
+    share: None,
 };
+/// Where a pad's Share button goes.
+pub const SHARE_AT: Vec2 = vec2(0., 0.006);
 
 /// Sizes that differ between a pad and a handheld, which draws its own at `Layout::size`.
 #[derive(Clone, Copy)]
@@ -342,7 +349,7 @@ const METAL: usize = 3;
 const LETTERS: usize = 4;
 const MARK: usize = LETTERS + 4;
 const SIGNS: usize = MARK + 1;
-const LACQUER: usize = SIGNS + 2;
+const LACQUER: usize = SIGNS + 3;
 
 /// Each button's place around the cluster: south, east, west, north.
 fn around(i: usize) -> Vec2 {
@@ -506,6 +513,8 @@ fn pad_parts(l: Layout) -> Vec<Part> {
     let caps: [Vec3; 4] = std::array::from_fn(|i| stand(l.face + around(i) * m.spread));
     let small = [vec2(-l.small.x, l.small.y), l.small].map(stand);
     let guide = stand(l.guide) - Vec3::Z * 0.014;
+    let share = l.share.map(stand);
+    let bar = |q: Vec2, r: f32| segment(q, vec2(-0.043, 0.), vec2(0.043, 0.)) - r;
 
     // The shell swells into a collar around each stick.
     let skin = move |p: Vec3| {
@@ -531,6 +540,9 @@ fn pad_parts(l: Layout) -> Vec<Part> {
         }
         for at in small {
             d = cut(d, well(p, at.truncate(), 0.069, at.z - 0.05), 0.012);
+        }
+        if let Some(at) = share {
+            d = cut(d, bar(p.truncate() - at.truncate(), 0.050).max(at.z - 0.05 - p.z), 0.012);
         }
         d
     };
@@ -634,6 +646,11 @@ fn pad_parts(l: Layout) -> Vec<Part> {
         part.pivot = vec3(side * 0.78, 0.50, -0.20);
         out.push(part);
     }
+    out.extend(share.map(|at| {
+        control(Piece::Share, at, 1., (vec3(-0.10, -0.06, -0.06), vec3(0.10, 0.06, 0.05)), 0.0045, (SIGNS + 2, 0.050), move |q| {
+            smax(bar(q.truncate(), 0.040).max(-0.05 - q.z), (q - vec3(0., 0., -0.29)).length() - 0.306, 0.014)
+        })
+    }));
     out
 }
 
@@ -784,11 +801,17 @@ fn strokes(name: &str) -> Vec<Vec<Vec2>> {
             vec![vec2(-0.10, 0.20), vec2(0.42, 0.20), vec2(0.42, -0.34), vec2(-0.10, -0.34), vec2(-0.10, 0.20)],
         ],
         MENU_SIGN => [-0.30, 0., 0.30].map(|y| vec![vec2(-0.40, y), vec2(0.40, y)]).to_vec(),
+        SHARE_SIGN => vec![
+            vec![vec2(0., -0.14), vec2(0., 0.50)],
+            vec![vec2(-0.24, 0.26), vec2(0., 0.50), vec2(0.24, 0.26)],
+            vec![vec2(-0.44, 0.02), vec2(-0.44, -0.46), vec2(0.44, -0.46), vec2(0.44, 0.02)],
+        ],
         _ => Vec::new(),
     }
 }
 
 const VIEW_SIGN: &str = "⧉";
+const SHARE_SIGN: &str = "⎙";
 const MENU_SIGN: &str = "≡";
 
 const TEXELS: u32 = 128;
@@ -828,7 +851,7 @@ pub fn build(layout: Layout, names: [(&str, [u8; 3]); 4], mark: Image) -> Scene 
         Material { base_tex: picture(base), emissive_tex: picture(glow), base: [1.; 4], ..grey(1., rough) }
     };
     materials.extend(names.map(|(name, ink)| worded(name, ink)));
-    let signs = [VIEW_SIGN, MENU_SIGN].map(|sign| worded(sign, [205; 3]));
+    let signs = [VIEW_SIGN, MENU_SIGN, SHARE_SIGN].map(|sign| worded(sign, [205; 3]));
     materials.push(Material { emissive_tex: picture(mark), ..grey(0.010, 0.16) });
     materials.extend(signs);
     materials.push(grey(0.008, 0.13));
@@ -872,9 +895,9 @@ mod tests {
 
     #[test]
     fn every_layout_has_each_piece_whole_and_facing_out() {
-        for layout in [OFFSET, LEVEL, HANDHELD] {
+        for layout in [OFFSET, LEVEL, HANDHELD, Layout { share: Some(SHARE_AT), ..OFFSET }] {
             let scene = build(layout, ["A", "B", "X", "Y"].map(|n| (n, [234; 3])), Image { w: 1, h: 1, rgba: vec![255; 4] });
-            assert_eq!(scene.nodes.len(), PIECES);
+            assert_eq!(scene.nodes.len(), PIECES - usize::from(layout.share.is_none()));
             for (i, prim) in scene.meshes.iter().enumerate().flat_map(|(i, m)| m.prims.iter().map(move |p| (i, p))) {
                 assert!(prim.idx.len() > 300, "piece {i} is empty");
                 let agree = prim.idx.chunks_exact(3).filter(|t| {

@@ -1503,6 +1503,7 @@ pub fn view(m: &ChannelEditor, store: &Store, vw: f32, on: &OnAct, cx: &App) -> 
     });
     let (a, b, d) = (on.clone(), on.clone(), on.clone());
     let nav_on = NavOn {
+        face: None,
         section: Rc::new(move |id, w, cx| a(Act::Section(id), w, cx)),
         anchor: Rc::new(move |(s, x), w, cx| b(Act::Anchor(s, x), w, cx)),
         clear: Rc::new(move |_, w, cx| d(Act::ClearSearch, w, cx)),
@@ -1577,7 +1578,7 @@ pub fn view(m: &ChannelEditor, store: &Store, vw: f32, on: &OnAct, cx: &App) -> 
                                 .group_hover("ce-close", |d| d.text_color(c(0xffffff)).border_color(c(0x6a6a6a)))
                                 .child("✕"),
                         )
-                        .child(div().font_weight(FontWeight::SEMIBOLD).text_size(px(9.)).line_height(px(10.)).text_color(c(0x9a9a9a)).child("ESC")), // i18n-exempt: key name
+                        .child(crate::keysheet::close_key()),
                 ),
         )
         .child(

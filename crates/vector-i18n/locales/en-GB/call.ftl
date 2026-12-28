@@ -119,6 +119,7 @@ call-fill-with-camera = Fill the window with their camera
 call-sharing-screen = { $name } is sharing a screen
 call-their-camera-off = Their camera is off
 call-restore = Back to the call window (Esc)
+call-back = Back to the call window
 # Swaps which of their pictures fills the window.
 call-swap = Swap
 

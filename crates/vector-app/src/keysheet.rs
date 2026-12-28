@@ -36,6 +36,15 @@ pub fn caps(chord: &Chord) -> gpui::Div {
     div().flex().items_center().gap(px(3.)).children(chord.caps().into_iter().map(cap))
 }
 
+/// Under a page's close button: the key that does the same, or the button of the controller in use.
+pub fn close_key() -> gpui::Div {
+    let row = div().h(px(10.)).flex().items_center().justify_center();
+    if crate::pad::in_use() {
+        return row.children(crate::pad::badge(crate::pad::PadAction::Back));
+    }
+    row.font_weight(FontWeight::SEMIBOLD).text_size(px(9.)).line_height(px(10.)).text_color(c(0x9a9a9a)).child("ESC") // i18n-exempt: key name
+}
+
 /// The cheat sheet: every action with its keys as they are bound now. `close` runs on a click
 /// outside the card.
 pub fn sheet(
@@ -43,8 +52,21 @@ pub fn sheet(
     close: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
     customise: impl Fn(&mut gpui::Window, &mut gpui::App) + 'static,
 ) -> AnyElement {
+    let row = |label: SharedString, keys: gpui::Div| {
+        div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.))
+            .child(div().min_w_0().text_color(c(TEXT)).child(label))
+            .child(div().flex_shrink_0().child(keys))
+    };
     let mut body = div().flex().flex_col().gap(px(18.));
-    for g in Group::ALL {
+    let pad = crate::pad::sheet();
+    let title = if pad.is_some() { t::settings_page_controller() } else { t::keys_sheet_title() };
+    let groups: &[Group] = if pad.is_some() { &[] } else { &Group::ALL };
+    body = body.children(pad.map(|rows| div().flex().flex_col().gap(px(8.)).children(rows.into_iter().map(|(label, keys)| row(label, keys)))));
+    for &g in groups {
         let mut col = div()
             .flex()
             .flex_col()
@@ -58,15 +80,7 @@ pub fn sheet(
             );
         for d in DEFS.iter().filter(|d| d.group == g) {
             let Some(chord) = km.chord(d.action) else { continue };
-            col = col.child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(16.))
-                    .child(div().min_w_0().text_color(c(TEXT)).child((d.label)()))
-                    .child(div().flex_shrink_0().child(caps(chord))),
-            );
+            col = col.child(row((d.label)(), caps(chord)));
         }
         body = body.child(col);
     }
@@ -87,7 +101,7 @@ pub fn sheet(
                 .font_weight(FontWeight::BOLD)
                 .text_size(px(22.))
                 .line_height(px(26.))
-                .child(t::keys_sheet_title()),
+                .child(title),
         )
         .child(div().id("keys-sheet-scroll").flex_1().min_h_0().overflow_y_scroll().child(body))
         .child(

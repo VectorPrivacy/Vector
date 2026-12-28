@@ -73,7 +73,7 @@ fn danger_head() -> AnyElement {
         .into_any_element()
 }
 
-fn body(cat: &Category, shown: &[bool], s: &Settings, on: &OnAct) -> AnyElement {
+fn body(cat: &Category, shown: &[bool], s: &Settings, on: &OnAct, cx: &App) -> AnyElement {
     let geo = s.slim_geo.clone();
     let scroll = s.slim_scroll.clone();
     let id = cat.id;
@@ -99,13 +99,18 @@ fn body(cat: &Category, shown: &[bool], s: &Settings, on: &OnAct) -> AnyElement 
     )
     .absolute()
     .inset_0();
-    let many = cat.anchors.len() > 1;
+    let shown = cat.shown(s, shown);
+    let tabs = cat.tabbed() && shown.contains(&false) && query(s, cx).is_empty();
+    let many = cat.anchors.len() > 1 && !tabs;
     let mut page = div().relative().pt(px(2.)).px(px(16.)).pb(px(12.)).flex().flex_col().child(probe);
     if cat.danger {
         page = page.child(danger_head());
     }
+    if tabs {
+        page = page.child(div().pt(px(8.)).child(key_tabs(s, on)));
+    }
     let mut first = true;
-    for (a, &on_) in cat.anchors.iter().zip(shown) {
+    for (a, on_) in cat.anchors.iter().zip(shown) {
         if !on_ {
             continue;
         }
@@ -133,6 +138,7 @@ fn row_probe(id: &'static str, s: &Settings) -> impl IntoElement {
 }
 
 fn cat_row(cat: &Category, first: bool, open: bool, s: &Settings, on: &OnAct) -> AnyElement {
+    let (name, glyph) = cat.face(s.slim_open, s.tab);
     let ink = if cat.danger { c(crate::timeline::DANGER) } else { c(ROW_INK) };
     let label = if cat.danger { c(crate::timeline::DANGER) } else { c(0xffffff) };
     let id = cat.id;
@@ -148,7 +154,7 @@ fn cat_row(cat: &Category, first: bool, open: bool, s: &Settings, on: &OnAct) ->
         .cursor_pointer()
         .when(!first, |d| d.border_t_1().border_color(c(ROW_EDGE)))
         .on_click(click(on, move || Act::Fold(id)))
-        .child(svg().path(SharedString::from(format!("icons/{}.svg", cat.icon))).size(px(24.)).flex_shrink_0().text_color(ink))
+        .child(svg().path(SharedString::from(format!("icons/{glyph}.svg"))).size(px(24.)).flex_shrink_0().text_color(ink))
         .child(
             div()
                 .flex_1()
@@ -157,7 +163,7 @@ fn cat_row(cat: &Category, first: bool, open: bool, s: &Settings, on: &OnAct) ->
                 .text_size(px(17.))
                 .line_height(px(22.))
                 .text_color(label)
-                .child((cat.label)()),
+                .child(name()),
         )
         .child(
             svg()
@@ -244,7 +250,7 @@ pub fn slim_view(s: &Settings, on: &OnAct, cx: &App) -> AnyElement {
                     .flex()
                     .flex_col()
                     .child(update_row(version, open, s, on))
-                    .when(open, |d| d.child(body(cat, &shown, s, on)))
+                    .when(open, |d| d.child(body(cat, &shown, s, on, cx)))
             });
             continue;
         }
@@ -252,7 +258,7 @@ pub fn slim_view(s: &Settings, on: &OnAct, cx: &App) -> AnyElement {
             continue;
         }
         let open = if q.is_empty() { s.slim_open == Some(cat.id) } else { !s.slim_shut.contains(&cat.id) };
-        card = card.child(cat_row(cat, first, open, s, on)).when(open, |d| d.child(body(cat, &shown, s, on)));
+        card = card.child(cat_row(cat, first, open, s, on)).when(open, |d| d.child(body(cat, &shown, s, on, cx)));
         first = false;
     }
     let empty = first;

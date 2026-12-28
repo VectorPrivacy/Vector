@@ -33,6 +33,10 @@ const ABS_HAT2X: u16 = 0x14;
 const ABS_HAT2Y: u16 = 0x15;
 
 const BTN_SOUTH: u16 = 0x130;
+/// Nintendo's Capture button.
+const BTN_Z: u16 = 0x135;
+/// The Share button of Xbox controllers.
+const KEY_RECORD: u16 = 167;
 
 const SONY: u16 = 0x054c;
 const NINTENDO: u16 = 0x057e;
@@ -74,9 +78,10 @@ struct State {
     north_is_top: bool,
     /// Whether the right stick is on RX/RY; else on Z/RZ, as DirectInput-shaped pads have it.
     has_rx: bool,
-    keys: u16,
+    keys: u32,
     axes: [(i32, i32, i32); 0x16],
     digital: [bool; 2],
+    share: bool,
 }
 
 impl State {
@@ -98,6 +103,8 @@ impl State {
             0x13b => START,
             0x13d => L3,
             0x13e => R3,
+            KEY_RECORD => SHARE,
+            BTN_Z if self.kind == Kind::Nintendo => SHARE,
             0x220 => UP,
             0x221 => DOWN,
             0x222 => LEFT,
@@ -151,6 +158,7 @@ impl State {
             lt: trigger(lt.max(digital(0))),
             rt: trigger(rt.max(digital(1))),
             kind: self.kind,
+            share: self.share,
         }
     }
 }
@@ -181,7 +189,8 @@ fn open(path: PathBuf) -> Option<Device> {
         VALVE if std::env::var_os("SteamDeck").is_some() => Kind::Deck, // i18n-exempt: environment names
         _ => Kind::Xbox,
     };
-    let mut state = State { kind, north_is_top: matches!(id[1], SONY | NINTENDO), has_rx: bit(&abs, ABS_RX), ..State::default() };
+    let share = bit(&keys, KEY_RECORD) || (kind == Kind::Nintendo && bit(&keys, BTN_Z));
+    let mut state = State { kind, share, north_is_top: matches!(id[1], SONY | NINTENDO), has_rx: bit(&abs, ABS_RX), ..State::default() };
     for code in 0..state.axes.len() as u16 {
         let mut info = AbsInfo::default();
         if bit(&abs, code) && ioctl(&file, 0x40 + u32::from(code), &mut info) {
@@ -244,6 +253,8 @@ fn set_grab(file: &File, on: bool) {
     // SAFETY: the request takes its argument by value.
     unsafe { libc::ioctl(file.as_raw_fd(), EVIOCGRAB as _, libc::c_int::from(on)) };
 }
+
+pub fn share(_: bool) {}
 
 pub fn start(tx: UnboundedSender<Pad>) {
     // SAFETY: plain calls on a descriptor this thread owns for the process's life.
@@ -349,5 +360,18 @@ mod tests {
         let mut s = State { north_is_top: true, ..xbox() };
         s.set_key(0x133, true);
         assert_eq!(s.pad().buttons, Y);
+    }
+
+    #[test]
+    fn the_share_button_is_read_where_there_is_one() {
+        let mut s = State { share: true, ..xbox() };
+        s.set_key(KEY_RECORD, true);
+        assert!(s.pad().share && s.pad().buttons == SHARE);
+        s.set_key(BTN_Z, true);
+        s.set_key(KEY_RECORD, false);
+        assert_eq!(s.pad().buttons, 0);
+        s.kind = Kind::Nintendo;
+        s.set_key(BTN_Z, true);
+        assert_eq!(s.pad().buttons, SHARE);
     }
 }

@@ -1138,7 +1138,7 @@ pub fn button(on: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static) -
     let keys = if cfg!(target_os = "macos") { "\u{2318}F" } else { "Ctrl+F" };
     div()
         .id("search-btn")
-        .tip(t::search_button_tip(keys.to_string()))
+        .tip(if crate::pad::in_use() { t::search() } else { t::search_button_tip(keys.to_string()) })
         .size(px(40.))
         .flex_shrink_0()
         .flex()

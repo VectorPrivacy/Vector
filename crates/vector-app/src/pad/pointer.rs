@@ -13,6 +13,8 @@ use gpui::{
 use web_time::Instant;
 
 use super::mapper::{Mapper, Out, Phase, Shortcut};
+use super::shutter::{HOLD, Press, Shutter};
+use super::typing::Typing;
 use super::{A, DOWN, LEFT, Pad, PadAction, RIGHT, UP, source};
 use crate::keybinds::{Action, Keymap};
 use crate::theme::c;
@@ -22,30 +24,44 @@ const SIZE: f32 = 18.;
 #[derive(Default)]
 pub struct Pointer {
     mapper: Mapper,
+    shutter: Shutter,
     /// The controller as last reported.
     pad: Pad,
+    /// The last kind there was, which stays drawn once it is unplugged.
+    seen: super::Kind,
     target: Option<AnyWindowHandle>,
     main: Option<AnyWindowHandle>,
     shown: bool,
     held: Option<MouseButton>,
+    /// The on-screen keyboard has the controller.
+    typing: Option<Typing>,
     /// The last frame's time while frames are being asked for.
     ticking: Option<Instant>,
     /// Text fields pressed before the A button's press, to tell whether it landed on one.
     text_presses: u64,
     keys: Option<Rc<RefCell<Keymap>>>,
     /// The action whose button the next press sets, and what has been held for it.
-    recording: Option<(PadAction, u16)>,
+    recording: Option<(PadAction, u32)>,
     /// The controller is drawn on the page being used, so its buttons light there and do nothing
     /// that would leave it.
     pub(super) trying: bool,
 }
 
-thread_local!(static CHORD: RefCell<Vec<gpui::SharedString>> = const { RefCell::new(Vec::new()) });
+thread_local!(static IN_USE: RefCell<Option<(super::Kind, super::Binds)>> = const { RefCell::new(None) });
 
-/// The overlay's buttons by name while a controller is what was last used, for the hints to show
-/// in place of keys.
+/// Whether a controller is what was last used, so hints name its buttons and not keys.
+pub fn in_use() -> bool {
+    IN_USE.with(|u| u.borrow().is_some())
+}
+
+/// The buttons bound to `action` on the controller in use, and what kind it is.
+pub(super) fn bound(action: PadAction) -> Option<(u32, super::Kind)> {
+    IN_USE.with(|u| u.borrow().as_ref().map(|(kind, binds)| (binds.get(action), *kind))).filter(|(mask, _)| *mask != 0)
+}
+
+/// The overlay's buttons by name while a controller is in use.
 pub fn summon_hint() -> Vec<gpui::SharedString> {
-    CHORD.with(|c| c.borrow().clone())
+    bound(PadAction::Overlay).into_iter().flat_map(|(mask, kind)| super::binds::bits(mask).map(move |b| super::binds::button_name(b, kind).into())).collect()
 }
 
 /// The controller at every change, for what draws it: the pointer tells only of its buttons.
@@ -79,6 +95,16 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
         p.keys = Some(keys);
         p.main = Some(main);
     });
+    // Every hint on screen changes between keys and buttons with what is in use.
+    let mut was = in_use();
+    let pointer = cursor(cx);
+    cx.observe(&pointer, move |_, cx| {
+        let now = in_use();
+        if std::mem::replace(&mut was, now) != now {
+            cx.refresh_windows();
+        }
+    })
+    .detach();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     source::start(tx);
     cx.spawn(async move |cx| {
@@ -102,9 +128,23 @@ pub fn overlays_changed(cx: &mut App) {
 impl Pointer {
     fn show(&mut self, on: bool) {
         self.shown = on;
-        let mask = self.mapper.binds.get(PadAction::Overlay);
-        let names = (0..16).map(|i| 1u16 << i).filter(|b| on && mask & b != 0).map(|b| super::binds::button_name(b, self.pad.kind).into());
-        CHORD.with(|c| *c.borrow_mut() = names.collect());
+        self.publish();
+    }
+
+    /// Tells the hints what is in use now.
+    fn publish(&self) {
+        let now = self.using().map(|kind| (kind, self.mapper.binds.clone()));
+        IN_USE.with(|u| *u.borrow_mut() = now);
+    }
+
+    /// The controller while it is what was last used.
+    pub(super) fn using(&self) -> Option<super::Kind> {
+        Some(self.pad.kind).filter(|k| self.shown && *k != super::Kind::None)
+    }
+
+    /// The controller to draw: the one connected, the last one that was, or the commonest.
+    pub(super) fn face(&self) -> super::Kind {
+        if self.seen == super::Kind::None { super::Kind::Xbox } else { self.seen }
     }
 
     pub(super) fn state(&self) -> (Pad, &super::Binds, Option<PadAction>) {
@@ -113,6 +153,7 @@ impl Pointer {
 
     pub(super) fn record(&mut self, action: PadAction, cx: &mut Context<Self>) {
         self.recording = match self.recording {
+            _ if self.pad.kind == super::Kind::None => None,
             Some((a, _)) if a == action => None,
             _ => Some((action, 0)),
         };
@@ -122,6 +163,7 @@ impl Pointer {
     pub(super) fn rebind(&mut self, change: impl FnOnce(&mut super::Binds), cx: &mut Context<Self>) {
         change(&mut self.mapper.binds);
         self.mapper.binds.save();
+        self.publish();
         self.recording = None;
         cx.notify();
     }
@@ -129,10 +171,10 @@ impl Pointer {
     /// Takes a state for the page setting the buttons; A stays a click, so it can still be used.
     fn capture(&mut self, pad: Pad, cx: &mut Context<Self>) -> Pad {
         let Some((action, mut held)) = self.recording else {
-            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u16::MAX };
+            let stays = if self.trying { A | self.mapper.binds.get(PadAction::Back) | UP | DOWN | LEFT | RIGHT } else { u32::MAX };
             return Pad { buttons: pad.buttons & stays, ..pad };
         };
-        for bit in (0..16).map(|i| 1u16 << i) {
+        for bit in (0..17).map(|i| 1u32 << i) {
             if pad.buttons & !A & bit != 0 && held.count_ones() < 2 {
                 held |= bit;
             }
@@ -157,7 +199,16 @@ pub fn drive(pad: Pad, cx: &mut App) {
     }
     let (was, summon) = this.update(cx, |p, cx| {
         let was = std::mem::replace(&mut p.pad, pad);
-        if was.buttons != pad.buttons || was.kind != pad.kind {
+        if was.kind != pad.kind || was.share != pad.share {
+            if p.mapper.binds.fit(&pad) {
+                p.mapper.binds.announce();
+            }
+            p.publish();
+        }
+        if pad.kind != super::Kind::None {
+            p.seen = pad.kind;
+        }
+        if was.buttons != pad.buttons || was.kind != pad.kind || was.share != pad.share {
             cx.notify();
         }
         let mask = if p.recording.is_some() { 0 } else { p.mapper.binds.get(PadAction::Overlay) };
@@ -170,7 +221,13 @@ pub fn drive(pad: Pad, cx: &mut App) {
     {
         window.update(cx, |_, window, cx| overlay.update(cx, |o, cx| o.toggle(window, cx))).ok();
     }
+    shutter(pad, cx);
     let target = retarget(was, cx);
+    if let Some(target) = target
+        && type_with(pad, target, cx)
+    {
+        return;
+    }
     let out = this.update(cx, |p, cx| {
         let pad = p.capture(pad, cx);
         if target.is_none() {
@@ -197,6 +254,89 @@ pub fn drive(pad: Pad, cx: &mut App) {
     }
 }
 
+/// Hands the controller to the on-screen keyboard while it is open in `target`.
+fn type_with(pad: Pad, target: AnyWindowHandle, cx: &mut App) -> bool {
+    let this = cursor(cx);
+    let open = target.update(cx, |_, window, _| crate::keyboard::is_open(window)).unwrap_or(false);
+    if !open {
+        this.update(cx, |p, cx| {
+            if p.typing.take().is_some() {
+                // What closed it is still held, and means nothing to the page.
+                p.mapper.adopt(pad);
+                p.show(true);
+                cx.notify();
+            }
+        });
+        return false;
+    }
+    let mut typing = match this.read(cx).typing {
+        Some(typing) => typing,
+        None => {
+            let out = this.update(cx, |p, cx| {
+                p.show(false);
+                cx.notify();
+                p.mapper.adopt(Pad::default())
+            });
+            send(out, target, cx);
+            target.update(cx, |_, window, cx| crate::keyboard::taken_by(pad.kind, window, cx)).ok();
+            Typing::begin(pad)
+        }
+    };
+    target.update(cx, |_, window, cx| typing.change(pad, window, cx)).ok();
+    let begin = this.update(cx, |p, _| {
+        p.typing = Some(typing);
+        let begin = p.ticking.is_none() && typing.moving();
+        if begin {
+            p.ticking = Some(Instant::now());
+        }
+        begin
+    });
+    if begin {
+        tick(cx);
+    }
+    true
+}
+
+/// Follows the capture buttons, which work over a game whatever is focused.
+fn shutter(pad: Pad, cx: &mut App) {
+    let press = cursor(cx).update(cx, |p, _| {
+        if p.recording.is_some() {
+            p.shutter = Shutter::default();
+            return None;
+        }
+        p.shutter.change(pad.buttons, &p.mapper.binds, Instant::now())
+    });
+    match press {
+        Some(Press::Tapped) => capture(PadAction::Shot, cx),
+        Some(Press::Began) if crate::overlay::front::game().is_some() => cx
+            .spawn(async move |cx| {
+                cx.background_executor().timer(HOLD).await;
+                cx.update(|cx| {
+                    if cursor(cx).update(cx, |p, _| p.shutter.held(&p.mapper.binds, Instant::now())) {
+                        capture(PadAction::Clip, cx);
+                    }
+                });
+            })
+            .detach(),
+        _ => {}
+    }
+}
+
+/// Captures the game in front, as its keyboard shortcut would.
+fn capture(action: PadAction, cx: &mut App) {
+    let Some((window, overlay)) = crate::overlay::front::game().and_then(|label| crate::overlay::over(&label, cx)) else { return };
+    let busy = {
+        let binds = &cursor(cx).read(cx).mapper.binds;
+        binds.single(binds.get(action)).is_some_and(|a| !a.captures())
+    };
+    // An open overlay has the controller, so a button with a use there does only that.
+    if busy && overlay.read(cx).is_open() {
+        return;
+    }
+    let key = if action == PadAction::Clip { crate::overlay::Key::Clip } else { crate::overlay::Key::Shot };
+    window.update(cx, |_, window, cx| overlay.update(cx, |o, cx| o.key(key, window, cx))).ok();
+}
+
 /// Moves the controller to the window it belongs to now, `held` being what it held until then.
 fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
     let this = cursor(cx);
@@ -221,6 +361,7 @@ fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
         p.target = target;
         p.show(false);
         p.held = None;
+        p.typing = None;
         p.ticking = None;
         if let Some(size) = size {
             p.mapper.at = [f32::from(size.width) / 2., f32::from(size.height) / 2.];
@@ -261,6 +402,18 @@ fn step(cx: &mut App) {
         this.update(cx, |p, _| p.ticking = None);
         return;
     };
+    if let Some(mut typing) = this.read(cx).typing {
+        target.update(cx, |_, window, cx| typing.frame(window, cx)).ok();
+        let more = this.update(cx, |p, _| {
+            p.typing = Some(typing);
+            p.ticking = typing.moving().then(Instant::now);
+            p.ticking.is_some()
+        });
+        if more {
+            tick(cx);
+        }
+        return;
+    }
     let Ok(size) = target.update(cx, |_, window, _| window.viewport_size()) else { return };
     let out = this.update(cx, |p, cx| {
         let now = Instant::now();
@@ -311,7 +464,7 @@ fn one(o: Out, window: &mut Window, cx: &mut App) {
                 p.text_presses
             });
             if !right && before != crate::composer::text_presses() {
-                show_keyboard(cx);
+                show_keyboard(window, cx);
             }
         }
         Out::Scroll { dx, dy, phase } => {
@@ -333,12 +486,17 @@ fn one(o: Out, window: &mut Window, cx: &mut App) {
                 Shortcut::Previous => Action::PrevChannel,
                 Shortcut::Next => Action::NextChannel,
             };
-            let keystroke = this.read(cx).keys.as_ref().and_then(|k| k.borrow().chord(action).map(|c| c.keystroke()));
-            if let Some(keystroke) = keystroke {
-                window.dispatch_keystroke(keystroke, cx);
-            }
+            press_shortcut(action, window, cx);
         }
-        Out::Keyboard => show_keyboard(cx),
+        Out::Keyboard => show_keyboard(window, cx),
+    }
+}
+
+/// Presses the shortcut `action` is on.
+pub fn press_shortcut(action: Action, window: &mut Window, cx: &mut App) {
+    let keystroke = cursor(cx).read(cx).keys.as_ref().and_then(|k| k.borrow().chord(action).map(|c| c.keystroke()));
+    if let Some(keystroke) = keystroke {
+        window.dispatch_keystroke(keystroke, cx);
     }
 }
 
@@ -346,12 +504,15 @@ fn input(e: PlatformInput, window: &mut Window, cx: &mut App) {
     window.dispatch_event(e.as_platform(gpui::ui_zoom()), cx);
 }
 
-/// Steam's on-screen keyboard types into the focused window. Without Steam there is none to ask.
-fn show_keyboard(cx: &mut App) {
+/// Under Steam its own keyboard, which types into the focused window; elsewhere Vector's.
+fn show_keyboard(window: &mut Window, cx: &mut App) {
     let steam = ["SteamDeck", "SteamGameId", "GAMESCOPE_WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some()); // i18n-exempt: environment names
     if steam {
         cx.open_url("steam://open/keyboard"); // i18n-exempt: Steam's address
+        return;
     }
+    let kind = cursor(cx).read(cx).pad.kind;
+    window.defer(cx, move |window, cx| crate::keyboard::open(Some(kind), window, cx));
 }
 
 impl Render for Pointer {
@@ -384,10 +545,11 @@ impl Render for Pointer {
             },
         );
         deferred(
+            // Whole and unmirrored, as its places are the screen's in every language.
             div()
                 .absolute()
-                .top_0()
-                .left_0()
+                .inset_0()
+                .keep_ltr()
                 .child(watch.size_0())
                 .child(
                     div()

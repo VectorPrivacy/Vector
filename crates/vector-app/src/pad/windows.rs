@@ -8,7 +8,7 @@ use windows::Win32::UI::Input::XboxController::{XINPUT_GAMEPAD, XINPUT_STATE, XI
 
 use super::*;
 
-const BUTTONS: [(u16, u16); 14] = [
+const BUTTONS: [(u16, u32); 14] = [
     (0x1000, A),
     (0x2000, B),
     (0x4000, X),
@@ -36,11 +36,15 @@ fn read(g: &XINPUT_GAMEPAD) -> Pad {
         lt: trigger(f32::from(g.bLeftTrigger) / 255.),
         rt: trigger(f32::from(g.bRightTrigger) / 255.),
         kind: Kind::Xbox,
+        // XInput doesn't tell of the Share button.
+        share: false,
     }
 }
 
 /// XInput has no way to keep a controller from a game.
 pub fn grab(_: bool) {}
+
+pub fn share(_: bool) {}
 
 pub fn start(tx: UnboundedSender<Pad>) {
     std::thread::Builder::new().name("gamepads".into()).spawn(move || run(tx)).ok();
@@ -78,7 +82,7 @@ fn run(tx: UnboundedSender<Pad>) {
             Duration::from_secs(2)
         } else {
             // Ten seconds still: a slower beat is soon enough to notice a press.
-            let quick = idle < 1250 || pad != Pad::default();
+            let quick = idle < 1250 || pad.active();
             round = (round + 1) % if quick { 250 } else { 60 };
             Duration::from_millis(if quick { 8 } else { 33 })
         };

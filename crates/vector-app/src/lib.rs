@@ -196,6 +196,7 @@ mod newchat;
 mod hub;
 mod overlay;
 mod pad;
+mod keyboard;
 mod capture;
 mod nexus;
 mod packdetails;
