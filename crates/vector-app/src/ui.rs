@@ -26072,13 +26072,25 @@ impl VectorApp {
             }
             return;
         }
+        // Its chats empty out as it goes, which the list would show.
+        let leaving = matches!(self.screen, Screen::Main) && npub == self.store.borrow().my_npub;
+        if leaving {
+            self.screen = Screen::Booting(web_time::Instant::now());
+            cx.notify();
+        }
         let rx = backend::run(account::delete(npub));
         cx.spawn_in(window, async move |this, cx| {
             let result = rx.await.unwrap_or_else(|_| Err(t::backend_stopped().into()));
-            this.update_in(cx, |this, window, cx| match result {
-                Ok(true) => this.reboot(window, cx),
-                Ok(false) => this.open_switcher(cx),
-                Err(e) => this.notice_plain(&fail, &e, cx),
+            this.update_in(cx, |this, window, cx| {
+                if leaving && !matches!(result, Ok(true)) {
+                    this.screen = Screen::Main;
+                    cx.notify();
+                }
+                match result {
+                    Ok(true) => this.reboot(window, cx),
+                    Ok(false) => this.open_switcher(cx),
+                    Err(e) => this.notice_plain(&fail, &e, cx),
+                }
             })
             .ok();
         })

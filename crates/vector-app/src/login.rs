@@ -435,7 +435,11 @@ impl LoginView {
             .as_ref()
             .and_then(|a| p.rows.iter().find(|r| &r.npub == a));
         let label = match me {
-            Some(r) => r.name.clone().unwrap_or_else(|| crate::commsettings::short_npub(&r.npub).into()),
+            // Shorter than `short_npub`, to keep both ends on a narrow phone.
+            Some(r) => r.name.clone().unwrap_or_else(|| match (r.npub.get(..9), r.npub.get(59..)) {
+                (Some(a), Some(b)) => format!("{a}…{b}").into(),
+                _ => r.npub.clone().into(),
+            }),
             None => t::login_select_profile().into(),
         };
         let avatar = match me.and_then(|r| r.avatar.clone()) {
