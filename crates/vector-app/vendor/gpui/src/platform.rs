@@ -3216,6 +3216,9 @@ pub struct TextInputConfiguration {
     pub number_pad: bool,
     /// Whether the field takes a password or key, so a keyboard neither shows nor learns it.
     pub secret: bool,
+    /// Whether the field takes pictures, so a keyboard may offer its GIFs and stickers. One
+    /// arrives through [`InputHandler::paste`].
+    pub pictures: bool,
 }
 
 /// Automatic capitalization applied by software keyboards.

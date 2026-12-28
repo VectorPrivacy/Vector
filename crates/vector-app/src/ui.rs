@@ -1000,7 +1000,7 @@ impl VectorApp {
             store.own_dot = Some(None);
         }
         let store: Shared = Rc::new(RefCell::new(store));
-        let input = cx.new(|cx| composer_input(&store, cx).long_paste_as_file());
+        let input = cx.new(|cx| composer_input(&store, cx).takes_files());
         {
             // Nobody here watches theirs while we're out of sight: the peer may stop spending upload.
             let app = cx.entity().downgrade();

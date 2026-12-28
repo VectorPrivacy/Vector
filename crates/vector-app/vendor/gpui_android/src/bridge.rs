@@ -33,6 +33,8 @@ pub(crate) enum Event {
     /// The keyboard's view of the focused field after an edit, in UTF-16 offsets; a
     /// composing region of -1 is none. `serial` counts the keyboard's edits.
     ImeState { text: String, selection: (i32, i32), composing: (i32, i32), serial: i32 },
+    /// A GIF or sticker picked on the keyboard.
+    ImePicture { format: gpui::ImageFormat, bytes: Vec<u8> },
     /// The keyboard's action key (send, done, go…): GPUI's fields all take it as Enter.
     ImeAction,
 }
@@ -372,6 +374,18 @@ pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeImeState<'l>(
         composing: (composing_start, composing_end),
         serial,
     });
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_io_vectorapp_ui_Bridge_nativeImePicture<'l>(
+    mut env: JNIEnv<'l>,
+    _class: JClass<'l>,
+    bytes: jni::objects::JByteArray<'l>,
+    mime: JString<'l>,
+) {
+    let Some(format) = gpui::ImageFormat::from_mime_type(&string(&mut env, &mime)) else { return };
+    let Ok(bytes) = env.convert_byte_array(&bytes) else { return };
+    push(Event::ImePicture { format, bytes });
 }
 
 #[unsafe(no_mangle)]

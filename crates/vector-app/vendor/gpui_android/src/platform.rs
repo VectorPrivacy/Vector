@@ -240,6 +240,11 @@ impl PlatformState {
                     window.handle_ime_state(Field::from_keyboard(&text, selection, composing), serial);
                 }
             }
+            Event::ImePicture { format, bytes } => {
+                if let Some(window) = &window {
+                    window.handle_ime_picture(gpui::Image::from_bytes(format, bytes));
+                }
+            }
             Event::ImeAction => {
                 if let Some(window) = &window {
                     window.handle_ime_action();
