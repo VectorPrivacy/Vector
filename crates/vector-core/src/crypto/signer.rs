@@ -33,13 +33,13 @@ impl GuardedSigner {
         crate::state::MY_SECRET_KEY
             .with_keys(|keys| {
                 if keys.public_key() != self.public_key {
-                    return Err(SignerError::from(
+                    return Err(SignerError::unavailable(
                         "local key does not match the active identity (remote-signer account with no live signer)",
                     ));
                 }
                 f(keys)
             })
-            .unwrap_or_else(|| Err(SignerError::from("no signer available (no local key)")))
+            .unwrap_or_else(|| Err(SignerError::unavailable("no signer available (no local key)")))
     }
 
     /// The bare secret key, for operations that never need the public half: a `Keys` derives
@@ -49,7 +49,7 @@ impl GuardedSigner {
         crate::state::MY_SECRET_KEY.read(|key| match key.map(|k| SecretKey::from_slice(k)) {
             Some(Ok(key)) => f(Ok(&key)),
             Some(Err(e)) => f(Err(SignerError::backend(e))),
-            None => f(Err(SignerError::from("Secret key not available"))),
+            None => f(Err(SignerError::unavailable("Secret key not available"))),
         })
     }
 

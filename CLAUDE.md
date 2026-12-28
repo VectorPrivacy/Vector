@@ -74,6 +74,8 @@ All business logic lives here, fully decoupled from any UI. Any client (GUI, CLI
 - **`stored_event.rs`** — StoredEvent, StoredEventBuilder, event_kind constants
 - **`sending.rs`** — SendCallback trait, SendConfig, send_dm/send_file_dm/send_rumor_dm, retry_send_gift_wrap
 - **`blossom.rs`** — File upload with progress tracking, retry, server failover
+- **`signer.rs`** — `ActiveSigner` (local key, `nip46.rs` remote signer, `nip55.rs` Android signer app, `nip07.rs` extension). Every kind an account signs goes in `SIGNED_KINDS`, which pairing asks the signer for: one that is missing prompts each time or fails in the background
+- **`parked.rs`** — gift wraps the signer couldn't open (away, slow, declined): kept and retried, never dropped. Check `SignerError::undecided()` before giving up on anything it was asked
 - **`inbox_relays.rs`** — NIP-17 kind 10050 relay resolution, stampede-protected cache, gift-wrap sending
 - **`net.rs`** — SSRF protection, build_http_client
 - **`news.rs`** — what a listening client (`listen_with`, `CatchUp::Inline`) is told: everything sent since it began listening, once, whichever path carried it. Catch-ups and replays deliver through `news::listener()`; a UI client has none

@@ -532,6 +532,11 @@ pub enum PreparedEvent {
         wrapper_id_bytes: [u8; 32],
         wrapper_created_at: u64,
     },
+    /// The signer didn't open this one: kept to ask again ([`crate::parked`]).
+    Unopened {
+        wrap: Event,
+        why: crate::signer::SignerError,
+    },
     /// Error during unwrap/processing — persist wrapper for negentropy.
     ErrorSkip {
         wrapper_id_bytes: [u8; 32],
@@ -551,8 +556,15 @@ pub async fn prepare_event(
     if let Some(skip) = dedup_skip(&event).await {
         return skip;
     }
+    let mut asking = crate::signer::is_keyless().then(crate::parked::Asking::new);
+    if asking.as_mut().is_some_and(|a| !a.claim(event.id.to_bytes())) {
+        return already_seen(&event);
+    }
     let unwrap_start = web_time::Instant::now();
     let unwrapped = crate::signer::unwrap_gift_wrap(&event).await;
+    if asking.is_some() && !unwrapped.as_ref().is_err_and(|e| e.undecided()) {
+        crate::parked::heard(None);
+    }
     finish_prepare(&event, unwrapped, unwrap_start.elapsed().as_nanos() as u64, my_public_key)
 }
 
@@ -566,18 +578,30 @@ pub const UNWRAP_BATCH: usize = 64;
 /// dedup are opened together, under one vault read for a local key.
 pub async fn prepare_events(events: &[Event], my_public_key: PublicKey) -> Vec<PreparedEvent> {
     let mut out: Vec<Option<PreparedEvent>> = Vec::with_capacity(events.len());
+    let mut asking = crate::signer::is_keyless().then(crate::parked::Asking::new);
     for event in events {
-        out.push(dedup_skip(event).await);
+        let skip = dedup_skip(event).await;
+        let asked_elsewhere = skip.is_none() && asking.as_mut().is_some_and(|a| !a.claim(event.id.to_bytes()));
+        out.push(if asked_elsewhere { Some(already_seen(event)) } else { skip });
     }
     let todo: Vec<&Event> = events.iter().zip(&out).filter(|(_, o)| o.is_none()).map(|(e, _)| e).collect();
     if !todo.is_empty() {
         let unwrap_start = web_time::Instant::now();
-        let unwrapped = crate::signer::unwrap_gift_wraps(&todo).await;
+        let unwrapped = match asking.as_ref().and_then(|_| crate::parked::quiet()) {
+            Some(e) => vec![Err(e); todo.len()],
+            None => {
+                let unwrapped = crate::signer::unwrap_gift_wraps(&todo).await;
+                if asking.is_some() {
+                    crate::parked::heard(unwrapped.iter().filter_map(|u| u.as_ref().err()).find(|e| e.undecided()));
+                }
+                unwrapped
+            }
+        };
         let unwrap_ns = unwrap_start.elapsed().as_nanos() as u64 / todo.len() as u64;
         let mut unwrapped = unwrapped.into_iter();
         for (event, slot) in events.iter().zip(out.iter_mut()) {
             if slot.is_none() {
-                let u = unwrapped.next().unwrap_or_else(|| Err("missing unwrap result".into()));
+                let u = unwrapped.next().unwrap_or_else(|| Err(crate::signer::SignerError::unavailable("missing unwrap result")));
                 *slot = Some(finish_prepare(event, u, unwrap_ns, my_public_key));
             }
         }
@@ -587,9 +611,8 @@ pub async fn prepare_events(events: &[Event], my_public_key: PublicKey) -> Vec<P
 
 /// `Some(DedupSkip)` when this wrap has been seen before.
 async fn dedup_skip(event: &Event) -> Option<PreparedEvent> {
-    let wrapper_created_at = event.created_at.as_secs();
     let wrapper_event_id_bytes: [u8; 32] = event.id.to_bytes();
-    let skip = || Some(PreparedEvent::DedupSkip { wrapper_id_bytes: wrapper_event_id_bytes, wrapper_created_at });
+    let skip = || Some(already_seen(event));
 
     // Dedup: in-memory cache first, then DB fallback
     {
@@ -601,16 +624,20 @@ async fn dedup_skip(event: &Event) -> Option<PreparedEvent> {
 
     // The ledger, not the events table: it holds every DM wrap (migration 96 backfilled the
     // pre-ledger rows), including a DELETED message's, which no longer has an events row.
-    if crate::db::wrappers::processed_wrapper_exists(&wrapper_event_id_bytes) {
+    if crate::db::wrappers::processed_wrapper_exists(&wrapper_event_id_bytes) || crate::parked::is_parked(&wrapper_event_id_bytes) {
         return skip();
     }
     None
 }
 
+fn already_seen(event: &Event) -> PreparedEvent {
+    PreparedEvent::DedupSkip { wrapper_id_bytes: event.id.to_bytes(), wrapper_created_at: event.created_at.as_secs() }
+}
+
 /// Everything after the unwrap: classify the rumor and parse it.
-fn finish_prepare(
+pub(crate) fn finish_prepare(
     event: &Event,
-    unwrapped: Result<UnwrappedGift, String>,
+    unwrapped: Result<UnwrappedGift, crate::signer::SignerError>,
     unwrap_ns: u64,
     my_public_key: PublicKey,
 ) -> PreparedEvent {
@@ -620,6 +647,9 @@ fn finish_prepare(
 
     let (rumor, sender) = match unwrapped {
         Ok(UnwrappedGift { rumor, sender }) => (rumor, sender),
+        Err(why) if why.fault() != crate::signer::SignerFault::Invalid => {
+            return PreparedEvent::Unopened { wrap: event.clone(), why };
+        }
         Err(_) => return PreparedEvent::ErrorSkip {
             wrapper_id_bytes: wrapper_event_id_bytes, wrapper_created_at,
         },
@@ -1387,6 +1417,10 @@ pub async fn commit_prepared_event(
         }
         PreparedEvent::Early { wrap, at_ms } => {
             crate::early::hold(wrap, crate::early::Via::Dm, at_ms);
+            false
+        }
+        PreparedEvent::Unopened { wrap, why } => {
+            crate::parked::park(&wrap, is_new, &why);
             false
         }
         PreparedEvent::DedupSkip { wrapper_id_bytes, wrapper_created_at } => {

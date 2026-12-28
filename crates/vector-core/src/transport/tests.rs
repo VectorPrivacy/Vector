@@ -1994,9 +1994,8 @@ async fn settle(what: &str, f: impl Fn() -> bool) {
     }
 }
 
-/// The NIP-46 client is a stock nostr-sdk client on direct sockets under Clearnet. A switch must
-/// close every one: installed and bootstrapped, installed while still bootstrapping, and held by
-/// a pairing outside the slot. The suspended signer comes back through the restricted port.
+/// A switch must close every NIP-46 client: installed and bootstrapped, installed while still bootstrapping, and held by
+/// a pairing outside the slot. The suspended signer comes back over the new network.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn nip46_clients_close_on_a_switch() {
     use crate::signer::{self, BunkerConnectionState};
@@ -2036,7 +2035,7 @@ async fn nip46_clients_close_on_a_switch() {
     cycle::cycle_all(cycle::CycleScope::Kick).await;
     settle("the signer rebuilt", || signer::bunker_signer().is_some()).await;
     assert!(!signer::bunker_suspended());
-    assert_eq!(signer::bunker_state(), BunkerConnectionState::Online);
+    settle("the signer met again", || signer::bunker_state() == BunkerConnectionState::Online).await;
     assert!(
         mock.dialed().iter().any(|(r, lane)| *lane == Lane::Account && matches!(r, Route::Exit { host, port: p } if host == "127.0.0.1" && *p == port)),
         "the rebuilt client rides the network in use: {:?}",

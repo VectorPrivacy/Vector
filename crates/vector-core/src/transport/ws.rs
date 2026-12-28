@@ -65,7 +65,7 @@ impl WebSocketTransport for VectorWs {
 
 /// The outer timeout nostr-sdk applies to pool-initiated connects: the highest floor any compiled
 /// kind may need, since `VectorWs` applies the current one itself.
-fn outer_connect_timeout() -> std::time::Duration {
+pub(crate) fn outer_connect_timeout() -> std::time::Duration {
     std::time::Duration::from_secs(15).max(super::budget::highest_compiled_floor(super::Op::RelayConnect))
 }
 

@@ -143,6 +143,8 @@ login-signer-open-title = Approve in your signer
 login-signer-open-text = Your signer asked you to open this page. It opens in your browser, outside your private network.<br><code>{ $link }</code>
 login-signer-offline = Remote signer offline. Please check your signer app.
 login-signer-online = Remote signer back online.
+login-signer-unpaired = Your signer no longer knows Vector. Re-authorize it in Settings → Security.
+login-signer-permissions = Your signer needs to allow a few more things. Re-authorize it in Settings → Security.
 
 ## Why signing in or adding an account failed
 

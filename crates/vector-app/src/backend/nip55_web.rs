@@ -5,7 +5,7 @@
 use js_sys::{Array, Function, Promise, Reflect};
 use nostr_sdk::prelude::*;
 use serde_json::Value;
-use vector_core::signer::BoxedFuture;
+use vector_core::signer::{BoxedFuture, SignerError, SignerFault};
 use vector_core::{SignerKind, db};
 use wasm_bindgen::JsCast;
 use wasm_bindgen::prelude::*;
@@ -15,7 +15,22 @@ use zeroize::Zeroizing;
 const SIGNER_NAME: &str = "browser-extension"; // i18n-exempt: stored signer id, shared with v0.5.2
 
 /// Long enough for a person to read and approve the extension's prompt.
-const TIMEOUT_MS: i32 = 120_000;
+const TIMEOUT_MS: i32 = 300_000;
+
+/// Extensions add `window.nostr` in their own time, some after the page has run.
+const INJECTION_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
+
+/// [`installed`], giving a slow extension its chance.
+async fn arrived() -> bool {
+    let until = web_time::Instant::now() + INJECTION_WAIT;
+    while !installed() {
+        if web_time::Instant::now() >= until {
+            return false;
+        }
+        vector_core::rt::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    true
+}
 
 fn nostr() -> Option<JsValue> {
     Reflect::get(&js_sys::global(), &"nostr".into()).ok().filter(JsValue::is_object) // i18n-exempt: JS global
@@ -33,6 +48,11 @@ pub fn installed() -> bool {
     })
 }
 
+/// The signer card's dot.
+pub fn dot() -> &'static str {
+    if installed() { "online" } else { "offline" }
+}
+
 pub fn status() -> Option<(String, bool)> {
     if db::get_signer_type().ok()?.as_str() != SignerKind::Nip07.as_setting_str() {
         return None;
@@ -42,11 +62,18 @@ pub fn status() -> Option<(String, bool)> {
     Some((npub, installed()))
 }
 
-async fn ask(name: &'static str, params: Value) -> Result<Value, String> {
-    let n = nostr().ok_or_else(|| crate::t::login_extension_missing().to_string())?;
+fn missing() -> SignerError {
+    SignerError::unavailable(crate::t::login_extension_missing())
+}
+
+async fn ask(name: &'static str, params: Value) -> Result<Value, SignerError> {
+    if nostr().is_none() {
+        arrived().await;
+    }
+    let n = nostr().ok_or_else(missing)?;
     let (target, f) = match name.split_once('.') {
         Some((ns, m)) => {
-            let sub = Reflect::get(&n, &ns.into()).map_err(|_| crate::t::login_extension_missing().to_string())?;
+            let sub = Reflect::get(&n, &ns.into()).map_err(|_| missing())?;
             let f = method(&sub, m);
             (sub, f)
         }
@@ -55,7 +82,7 @@ async fn ask(name: &'static str, params: Value) -> Result<Value, String> {
             (n, f)
         }
     };
-    let f = f.ok_or_else(|| crate::t::login_extension_missing().to_string())?;
+    let f = f.ok_or_else(missing)?;
     let args: Array = js_sys::JSON::parse(&params.to_string()).map_err(describe)?.unchecked_into();
     let call = f.apply(&target, &args).map_err(describe)?;
     let timeout = Promise::new(&mut |_, reject| {
@@ -64,23 +91,26 @@ async fn ask(name: &'static str, params: Value) -> Result<Value, String> {
         }
     });
     let raced = Promise::race(&Array::of2(&Promise::resolve(&call), &timeout));
-    let answer = JsFuture::from(raced).await.map_err(describe)?;
+    // Only the timeout rejects with nothing.
+    let answer = JsFuture::from(raced)
+        .await
+        .map_err(|e| if e.is_undefined() { SignerError::unavailable(crate::t::login_extension_timeout()) } else { describe(e) })?;
     if answer.is_undefined() {
-        return Err(crate::t::login_extension_timeout().into());
+        return Err(SignerError::backend("the extension answered with nothing")); // i18n-exempt: developer error
     }
     let text = js_sys::JSON::stringify(&answer).map_err(describe)?.as_string().unwrap_or_default();
-    serde_json::from_str(&text).map_err(|e| e.to_string())
+    serde_json::from_str(&text).map_err(SignerError::backend)
 }
 
 /// Extensions word a refusal their own way: say what happened and what to do.
-fn describe(e: JsValue) -> String {
+fn describe(e: JsValue) -> SignerError {
     let raw = Reflect::get(&e, &"message".into()).ok().and_then(|m| m.as_string()).or_else(|| e.as_string()).unwrap_or_default();
     let lower = raw.to_ascii_lowercase();
     let refused = ["permission", "denied", "deny", "reject", "refus", "not allowed", "declin", "cancel", "unauthori", "blocked"]; // i18n-exempt: matched, not shown
     if raw.is_empty() || refused.iter().any(|w| lower.contains(w)) {
-        crate::t::login_extension_refused().into()
+        SignerError::of(SignerFault::Refused, crate::t::login_extension_refused())
     } else {
-        raw
+        SignerError::backend(raw)
     }
 }
 
@@ -89,16 +119,16 @@ fn describe(e: JsValue) -> String {
 struct PageNip07;
 
 impl vector_core::Nip07Backend for PageNip07 {
-    fn request(&self, method: &'static str, params: Value) -> BoxedFuture<'static, Result<Value, String>> {
+    fn request(&self, method: &'static str, params: Value) -> BoxedFuture<'static, Result<Value, SignerError>> {
         let (tx, rx) = tokio::sync::oneshot::channel();
         if web_sys::window().is_some() {
             wasm_bindgen_futures::spawn_local(async move {
                 let _ = tx.send(ask(method, params).await);
             });
         } else {
-            let _ = tx.send(Err(crate::t::login_extension_missing().into()));
+            let _ = tx.send(Err(missing()));
         }
-        Box::pin(async move { rx.await.unwrap_or_else(|_| Err(crate::t::login_extension_missing().into())) })
+        Box::pin(async move { rx.await.unwrap_or_else(|_| Err(missing())) })
     }
 }
 
@@ -112,7 +142,7 @@ pub async fn login() -> Result<super::account::Imported, String> {
     use super::account::{self, Imported};
     super::security::refuse_if_migrating()?;
     install();
-    if !installed() {
+    if !arrived().await {
         return Err(crate::t::login_extension_missing().into());
     }
     if vector_core::state::nostr_client().is_some() {
@@ -181,7 +211,7 @@ pub async fn reauthorize() -> Result<(), String> {
         return Err(crate::t::settings_signer_not_offline().into());
     }
     install();
-    if !installed() {
+    if !arrived().await {
         return Err(crate::t::login_extension_missing().into());
     }
     let expected = db::get_nip55_user_pubkey()?

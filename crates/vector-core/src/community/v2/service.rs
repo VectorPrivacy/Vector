@@ -9068,10 +9068,15 @@ pub async fn collect_history_rooms<T: Transport + ?Sized>(transport: &T, communi
                 continue;
             }
             let Some(blob) = d.blobs.iter().find(|b| b.locator == rekey::history_locator(&d.deliverer.to_bytes(), &me.to_bytes(), &ch.id, d.epoch)) else { continue };
-            if !opened.lock().unwrap_or_else(|e| e.into_inner()).insert((ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), d.epoch.0)) {
+            let mark = (ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), d.epoch.0);
+            if !opened.lock().unwrap_or_else(|e| e.into_inner()).insert(mark) {
                 continue;
             }
-            if let Ok(view) = rekey::open_history_blob(&signer, &d.deliverer, &ch.id, d.epoch, blob).await {
+            let view = rekey::open_history_blob(&signer, &d.deliverer, &ch.id, d.epoch, blob).await;
+            if matches!(view, Err(rekey::RekeyError::Unanswered(_))) {
+                opened.lock().unwrap_or_else(|e| e.into_inner()).remove(&mark);
+            }
+            if let Ok(view) = view {
                 crate::db::community::store_history_view(&cid_hex, &chan, d.epoch.0, &view)?;
                 held.insert(d.epoch.0);
                 match archived.last_mut() {
@@ -9354,11 +9359,16 @@ pub async fn collect_access<T: Transport + ?Sized>(transport: &T, community: &Co
         for d in deliveries.iter().filter(|d| d.epoch == newest) {
             let mine: Vec<&rekey::RekeyBlob> = rekey::find_my_blobs(&d.blobs, &d.deliverer.to_bytes(), &me.to_bytes(), scope, d.epoch).collect();
             // Opened once a session: parking again would trim other candidates out of the cap.
-            if mine.is_empty() || !opened.lock().unwrap_or_else(|e| e.into_inner()).insert((ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), d.epoch.0)) {
+            let mark = (ch.id.0, d.deliverer.to_bytes(), me.to_bytes(), d.epoch.0);
+            if mine.is_empty() || !opened.lock().unwrap_or_else(|e| e.into_inner()).insert(mark) {
                 continue;
             }
             for blob in mine {
-                if let Ok(key) = rekey::open_blob(&signer, &d.deliverer, scope, d.epoch, blob).await {
+                let key = rekey::open_blob(&signer, &d.deliverer, scope, d.epoch, blob).await;
+                if matches!(key, Err(rekey::RekeyError::Unanswered(_))) {
+                    opened.lock().unwrap_or_else(|e| e.into_inner()).remove(&mark);
+                }
+                if let Ok(key) = key {
                     if !window.contains(&d.epoch.0) && !opens_seal_at(ch, &key, d.epoch.0) {
                         continue;
                     }

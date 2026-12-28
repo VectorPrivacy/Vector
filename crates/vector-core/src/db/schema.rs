@@ -138,7 +138,7 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
 /// applies on first run, then this build reads its own database as newer and
 /// refuses to open it. The `debug_assert` in `run_atomic_migration` and
 /// `highest_migration_id_matches_the_runner` both catch that before release.
-pub const HIGHEST_MIGRATION_ID: u32 = 142;
+pub const HIGHEST_MIGRATION_ID: u32 = 143;
 
 /// The migration that rewrites every message, and the stretch of an upgrade it takes.
 const PACK_MIGRATION: u32 = 138;
@@ -2154,6 +2154,20 @@ pub fn run_migrations(conn: &mut rusqlite::Connection) -> Result<(), String> {
              END;",
         )
         .map_err(|e| format!("migration 142: {e}"))
+    })?;
+
+    run_atomic_migration(conn, 143, "Messages waiting for the signer", |tx| {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS parked_wraps (
+                wrapper_id         BLOB PRIMARY KEY,
+                wrapper_created_at INTEGER NOT NULL,
+                wrap               TEXT NOT NULL,
+                is_new             INTEGER NOT NULL DEFAULT 0,
+                tries              INTEGER NOT NULL DEFAULT 0,
+                due_at             INTEGER NOT NULL DEFAULT 0
+             );",
+        )
+        .map_err(|e| format!("migration 143: {e}"))
     })?;
 
     Ok(())

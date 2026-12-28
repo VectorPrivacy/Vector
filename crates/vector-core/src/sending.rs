@@ -430,7 +430,12 @@ async fn retry_send_gift_wrap(
                         "[Send] attempt {}/{} — building gift-wrap failed: {}",
                         attempt + 1, max_attempts, e,
                     );
-                    last_error = Some(e);
+                    if !e.worth_repeating() {
+                        let why = e.to_string();
+                        fail_pending(&callback, receiver_npub, pending_id, &why).await;
+                        return Err(why);
+                    }
+                    last_error = Some(e.to_string());
                     if attempt + 1 < max_attempts {
                         crate::rt::time::sleep(config.retry_delay).await;
                     }

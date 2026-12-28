@@ -42,6 +42,11 @@ fn releaser() -> Arc<RwLock<Option<Arc<dyn InboundEventHandler>>>> {
     crate::db::current_session().scoped::<Releaser, _>()
 }
 
+/// The handler messages held back go through once released.
+pub(crate) fn handler() -> Option<Arc<dyn InboundEventHandler>> {
+    releaser().read().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
 struct Holding;
 
 /// The wraps this account holds, so one delivered again doesn't wait twice.
@@ -54,6 +59,7 @@ fn holding() -> Arc<Mutex<HashSet<EventId>>> {
 /// it is off.
 pub fn start(handler: Arc<dyn InboundEventHandler>) {
     let first = releaser().write().unwrap_or_else(|e| e.into_inner()).replace(handler).is_none();
+    crate::parked::start();
     if !first {
         return;
     }
@@ -93,7 +99,7 @@ pub fn hold(wrap: Event, via: Via, at_ms: u64) {
             return;
         }
         // No live session to show it in: a later sync or history read finds it.
-        let Some(handler) = releaser().read().unwrap_or_else(|e| e.into_inner()).clone() else { return };
+        let Some(handler) = handler() else { return };
         match via {
             Via::Dm => {
                 let _ = crate::event_handler::process_event(wrap, true, &*handler).await;
