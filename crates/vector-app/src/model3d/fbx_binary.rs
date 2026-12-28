@@ -256,6 +256,24 @@ pub(super) mod tests {
         assert_eq!(parse(&sample(6100)).unwrap_err(), "FBX version not supported");
     }
 
+    /// Every binary FBX in `MODEL3D_DIR`, as exporters really write them.
+    #[test]
+    fn reads_sample_files_as_fbxcel_does() {
+        let Ok(dir) = std::env::var("MODEL3D_DIR") else { return };
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let bytes = std::fs::read(entry.path()).unwrap_or_default();
+            if is_binary(&bytes) {
+                let start = std::time::Instant::now();
+                let ours = parse(&bytes).unwrap();
+                let took = start.elapsed();
+                let start = std::time::Instant::now();
+                let theirs = reference(&bytes).unwrap();
+                eprintln!("{:?}: {took:?}, fbxcel {:?}", entry.file_name(), start.elapsed());
+                assert!(ours == theirs, "{:?}", entry.file_name());
+            }
+        }
+    }
+
     #[test]
     fn damage_is_refused_without_panicking() {
         for version in [7400, 7500] {
