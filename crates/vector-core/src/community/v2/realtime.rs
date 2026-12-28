@@ -1733,11 +1733,11 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
                     ),
                     Err(e) => crate::log_warn!("[v2:access] access duty failed: {e}"),
                 }
-                // The owner goes first; another manager waits, then reads what the owner did, so
-                // two devices rarely mint a key for one channel.
+                // The owner goes first and another manager waits, so two devices rarely mint a
+                // key for one channel.
                 if c.owner().ok() != crate::state::my_public_key() {
                     crate::rt::time::sleep(std::time::Duration::from_millis(30_000 + rand::random::<u64>() % 90_000)).await;
-                    if !crate::db::current_session().is_live() || super::service::follow_control(&transport, &c).await.is_err() {
+                    if !crate::db::current_session().is_live() {
                         return;
                     }
                 }
