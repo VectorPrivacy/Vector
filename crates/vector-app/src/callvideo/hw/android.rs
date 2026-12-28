@@ -1,6 +1,7 @@
 //! MediaCodec, through the NDK: the phone's own H.264 encoder and decoder, fed and read a buffer
 //! at a time and never waited on.
 
+use std::collections::VecDeque;
 use std::ffi::{CStr, c_char, c_void};
 use std::ptr::{self, NonNull};
 
@@ -451,6 +452,8 @@ struct Decode {
     codec: Codec,
     size: (usize, usize),
     layout: Option<Layout>,
+    /// What the codec has no room for yet: some take in only a few before their first picture.
+    waiting: VecDeque<(Vec<u8>, u64)>,
 }
 
 pub fn decoder(size: (usize, usize)) -> Option<Box<dyn Decoder>> {
@@ -462,20 +465,34 @@ pub fn decoder(size: (usize, usize)) -> Option<Box<dyn Decoder>> {
     ];
     // Android refuses the whole format where the codec has no low-latency mode.
     let codec = [&asks[..], &asks[..3], &asks[..1]].into_iter().find_map(|a| Codec::start(false, &Format::video(size, a)?))?;
-    Some(Box::new(Decode { codec, size, layout: None }))
+    Some(Box::new(Decode { codec, size, layout: None, waiting: VecDeque::new() }))
+}
+
+impl Decode {
+    /// Gives the codec what is waiting, in order, as far as it has room.
+    fn feed(&mut self) -> Result<(), String> {
+        while let Some((au, ts_us)) = self.waiting.front() {
+            let fed = self.codec.feed(0, *ts_us, |buf| {
+                buf.get_mut(..au.len())?.copy_from_slice(au);
+                Some(au.len())
+            })?;
+            if !fed {
+                break;
+            }
+            self.waiting.pop_front();
+        }
+        Ok(())
+    }
 }
 
 impl Decoder for Decode {
     fn push(&mut self, au: &[u8], ts_us: u64, _: bool) -> Result<(), String> {
-        let fed = self.codec.feed(10_000, ts_us, |buf| {
-            buf.get_mut(..au.len())?.copy_from_slice(au);
-            Some(au.len())
-        })?;
-        // A picture left out breaks every one after it.
-        fed.then_some(()).ok_or_else(|| "it takes no more input".into()) // i18n-exempt: developer error
+        self.waiting.push_back((au.to_vec(), ts_us));
+        self.feed()
     }
 
     fn pull(&mut self) -> Result<Option<Shown>, String> {
+        self.feed()?;
         let (size @ (w, h), was) = (self.size, self.layout);
         let changed = std::cell::Cell::new(false);
         let got = self.codec.next(
