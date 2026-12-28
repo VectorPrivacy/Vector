@@ -27430,6 +27430,14 @@ impl VectorApp {
                 self.call.video_mine[kind.index()] = on;
                 backend::run(backend::calls::set_video(kind, on))
             }
+            "choice" => {
+                let choice = vector_core::calls::settings::VideoChoice {
+                    screen: (rest == "low").then_some(1),
+                    camera: None,
+                    motion: rest == "smooth",
+                };
+                backend::run(vector_core::db::scoped(async move { vector_core::calls::set_video_choice(choice) }))
+            }
             "fail" => {
                 use crate::callvideo::hw::fault;
                 let which = if rest == "decoder" { &fault::DECODER } else { &fault::ENCODER };
@@ -27453,11 +27461,8 @@ impl VectorApp {
         use crate::call::Phase;
         // Seconds into the call. The two ends break their hardware apart, so each fault is seen alone.
         let caller = !peer.is_empty();
-        let steps: Vec<(u64, &str)> = if caller {
-            vec![(2, "camera"), (40, "screen"), (80, "screen:off"), (90, "fail:encoder"), (125, "hangup")]
-        } else {
-            vec![(2, "camera"), (40, "screen"), (80, "screen:off"), (105, "fail:decoder")]
-        };
+        let mut steps = vec![(2, "camera"), (40, "screen"), (60, "choice:smooth"), (80, "choice:low"), (100, "screen:off"), (100, "choice:auto")];
+        steps.extend(if caller { vec![(110, "fail:encoder"), (145, "hangup")] } else { vec![(125, "fail:decoder")] });
         cx.spawn(async move |this, cx| {
             use std::io::Write;
             let Ok(mut log) = std::fs::File::create(std::env::temp_dir().join("vector-call-drill.jsonl")) else { return };
@@ -27512,7 +27517,7 @@ impl VectorApp {
         serde_json::json!({
             "me": vector_core::state::my_public_key().and_then(|k| nostr_sdk::prelude::ToBech32::to_bech32(&k).ok()),
             "call": vector_media::calls::session::snapshot(),
-            "sending_w_h_fps_kbps": self.call.video_stats,
+            "sending": self.call.video_stats.iter().map(|s| format!("{s:?}")).collect::<Vec<_>>(),
             "receiving_camera_screen": seen,
         })
     }

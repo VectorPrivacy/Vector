@@ -42,18 +42,19 @@ fn frame(kind: VideoKind, n: u16) -> I420 {
 pub fn open(kind: VideoKind, to: Sender<In>) -> Result<Capture, String> {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = Arc::clone(&stop);
-    let gap = Duration::from_secs(1) / if kind == VideoKind::Screen { 15 } else { 30 };
     crate::thread::Builder::new()
         .name("test-picture".into())
         .spawn(move || {
-            let (start, mut n) = (Instant::now(), 0u32);
+            let (mut due, mut n) = (Instant::now(), 0u32);
             while !flag.load(Ordering::Relaxed) {
                 let pic = Arc::new(frame(kind, n as u16));
                 if to.send(In::Frame { kind, pic, ts_us: clock_us() }).is_err() {
                     break;
                 }
                 n += 1;
-                std::thread::sleep((start + gap * n).saturating_duration_since(Instant::now()));
+                let fps = if kind == VideoKind::Screen { super::screen::FPS.load(Ordering::Relaxed).clamp(1, 60) } else { 30 };
+                due = (due + Duration::from_secs(1) / fps).max(Instant::now());
+                std::thread::sleep(due.saturating_duration_since(Instant::now()));
             }
         })
         .map_err(|e| e.to_string())?;
