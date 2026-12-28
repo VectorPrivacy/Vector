@@ -107,6 +107,7 @@ impl OffscreenWindow {
                         require_presentation: false,
                         force_render: false,
                         signal_at: None,
+                        vsync_at: None,
                         signal_source: FrameRequestSource::LocalSchedule,
                     });
                     let mut c = callbacks.borrow_mut();

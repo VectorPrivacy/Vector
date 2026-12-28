@@ -1124,6 +1124,8 @@ pub struct RequestFrameOptions {
     /// Coalesced requests carry their first request time, not their delivery time.
     /// Built-in backends collect timestamps only with the `profiler` feature.
     pub signal_at: Option<Instant>,
+    /// The display refresh this frame is drawn for, where the platform knows it.
+    pub vsync_at: Option<Instant>,
     /// Distinguishes native callbacks from local scheduling requests.
     pub signal_source: FrameRequestSource,
 }

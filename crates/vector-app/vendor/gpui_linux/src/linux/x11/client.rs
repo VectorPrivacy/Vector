@@ -811,6 +811,7 @@ impl X11Client {
                         require_presentation: true,
                         force_render: false,
                         signal_at: None,
+                        vsync_at: None,
                         signal_source: FrameRequestSource::NativeCallback,
                     });
                 }
@@ -2080,6 +2081,7 @@ impl X11ClientState {
                                 require_presentation: false,
                                 force_render: false,
                                 signal_at: PlatformFrameSignal::capture(|| instant),
+                                vsync_at: None,
                                 signal_source: FrameRequestSource::LocalSchedule,
                             });
                             rest = window.pace.end();

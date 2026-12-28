@@ -1528,6 +1528,7 @@ impl WindowsWindowInner {
             require_presentation: false,
             force_render,
             signal_at,
+            vsync_at: None,
             signal_source,
         });
 

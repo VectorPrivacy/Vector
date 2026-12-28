@@ -979,6 +979,7 @@ impl WaylandWindowStatePtr {
             force_render,
             require_presentation,
             signal_at,
+            vsync_at: None,
             signal_source,
         });
         self.update_ime_enabled();

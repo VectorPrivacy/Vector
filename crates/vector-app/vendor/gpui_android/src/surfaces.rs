@@ -76,6 +76,8 @@ fn api() -> Option<&'static Api> {
 }
 
 const BUFFERS: usize = 4;
+/// With the one more that paced motion may keep waiting for its refresh.
+const MOST_BUFFERS: usize = 5;
 const FORMAT_RGBA8: u32 = 1;
 const USAGE_CPU_WRITE_OFTEN: u64 = 3 << 4;
 const USAGE_GPU_SAMPLED: u64 = 1 << 8;
@@ -99,10 +101,15 @@ fn picture_swap() -> bool {
 /// Waits for SurfaceFlinger to let go of a buffer: almost always already done.
 fn wait(fence: Option<OwnedFd>) {
     if let Some(fd) = fence {
-        let mut p = libc::pollfd { fd: fd.as_raw_fd(), events: libc::POLLIN, revents: 0 };
-        // SAFETY: one live descriptor.
-        unsafe { libc::poll(&mut p, 1, 100) };
+        signalled(&fd, 100);
     }
+}
+
+/// Whether `fence` signals within `ms`.
+fn signalled(fence: &OwnedFd, ms: c_int) -> bool {
+    let mut p = libc::pollfd { fd: fence.as_raw_fd(), events: libc::POLLIN, revents: 0 };
+    // SAFETY: one live descriptor.
+    unsafe { libc::poll(&mut p, 1, ms) != 0 }
 }
 
 /// Whether SurfaceFlinger holds a buffer, and the fence that signals once it lets go.
@@ -126,6 +133,13 @@ impl Hold {
         self.state.lock().unwrap().0
     }
 
+    /// Whether drawing into the buffer now would wait: it is held, or given back with its fence
+    /// still to signal.
+    fn would_wait(&self) -> bool {
+        let state = self.state.lock().unwrap();
+        state.0 || state.1.as_ref().is_some_and(|f| !signalled(f, 0))
+    }
+
     /// Waits up to `limit` for the buffer to come back, then for its fence: whether it did.
     fn wait_free(&self, limit: Duration) -> bool {
         let state = self.state.lock().unwrap();
@@ -147,6 +161,24 @@ struct Slot {
     hold: Arc<Hold>,
     /// The frame last drawn into it, by count of frames drawn.
     drawn: Option<u64>,
+}
+
+impl Slot {
+    fn new(handoff: &Handoff, device: &gpui_wgpu::wgpu::Device, width: u32, height: u32, format: gpui_wgpu::wgpu::TextureFormat) -> Option<Self> {
+        let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY)?;
+        // SAFETY: allocated just above for GPU color output, at this size, kept with the texture.
+        let texture = unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) };
+        let target = texture.as_ref().ok().and_then(|t| handoff.target(device, t));
+        match (texture, target) {
+            (Ok(texture), Some(target)) => Some(Self { buffer, texture, target, hold: Arc::default(), drawn: None }),
+            (texture, _) => {
+                log::error!("surfaces: importing a hardware buffer failed: {:#}", texture.err().unwrap_or_else(|| anyhow::anyhow!("no hand-off")));
+                // SAFETY: ours, its texture gone.
+                unsafe { ndk_sys::AHardwareBuffer_release(buffer) };
+                None
+            }
+        }
+    }
 }
 
 struct Picture {
@@ -328,24 +360,11 @@ impl Surfaces {
         // One on screen, one with the compositor, one the GPU is drawing and one to draw next: with
         // three, a GE8300 scrolling media waited for a buffer and missed every third refresh.
         for _ in 0..BUFFERS {
-            let buffer = allocate(width, height, USAGE_GPU_COLOR_OUTPUT | USAGE_GPU_SAMPLED | USAGE_COMPOSER_OVERLAY);
-            let Some(buffer) = buffer else {
+            let Some(slot) = Slot::new(&handoff, device, width, height, format) else {
                 handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
                 return None;
             };
-            // SAFETY: allocated just above for GPU color output, at this size, kept with the texture.
-            let texture = unsafe { hardware_buffers::import(device, buffer.cast(), width, height, format) };
-            let target = texture.as_ref().ok().and_then(|t| handoff.target(device, t));
-            match (texture, target) {
-                (Ok(texture), Some(target)) => this.slots.push(Slot { buffer, texture, target, hold: Arc::default(), drawn: None }),
-                (texture, _) => {
-                    log::error!("surfaces: importing a hardware buffer failed: {:#}", texture.err().unwrap_or_else(|| anyhow::anyhow!("no hand-off")));
-                    // SAFETY: ours, its texture gone.
-                    unsafe { ndk_sys::AHardwareBuffer_release(buffer) };
-                    handoff.destroy(device, this.slots.drain(..).map(|s| s.target));
-                    return None;
-                }
-            }
+            this.slots.push(slot);
         }
         this.handoff = Some(handoff);
         renderer.prepare_holes(Duration::from_secs(2));
@@ -379,6 +398,14 @@ impl Surfaces {
         let started = Instant::now();
         let Some(handoff) = &self.handoff else { return false };
         let ix = self.next;
+        if crate::window::show_at() != 0 && self.slots.len() < MOST_BUFFERS && self.slots[ix].hold.would_wait() {
+            let t = &self.slots[ix].texture;
+            if let Some(slot) = Slot::new(handoff, &self.device, t.width(), t.height(), t.format()) {
+                self.slots.insert(ix, slot);
+                self.shown = self.shown.map(|s| s + (s >= ix) as usize);
+                log::info!("surfaces: one more buffer, for paced motion");
+            }
+        }
         let slot = &mut self.slots[ix];
         if slot.hold.is_held() {
             self.tally.lock().unwrap().waits += 1;

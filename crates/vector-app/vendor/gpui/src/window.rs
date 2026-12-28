@@ -1669,6 +1669,8 @@ pub struct Window {
     /// Inside [`Window::with_true_colors`]: nothing painted is shaded.
     true_colors: bool,
     pub(crate) input_muted: bool,
+    /// During next-frame callbacks, the refresh their frame is for.
+    frame_vsync: Option<Instant>,
     /// The deferred draw being laid out, by its priority: what it defers goes above it.
     deferred_within: Option<(usize, usize)>,
     /// A scaled subtree's map, `p -> a + p * k` in window points, composed with any outer one.
@@ -2564,9 +2566,11 @@ impl Window {
                     let callbacks_at = Instant::now();
                     handle
                         .update(&mut cx, |_, window, cx| {
+                            window.frame_vsync = request_frame_options.vsync_at;
                             for callback in pending_next_frame_callbacks {
                                 callback(window, cx);
                             }
+                            window.frame_vsync = None;
                         })
                         .with_context(|| {
                             format!(
@@ -2996,6 +3000,7 @@ impl Window {
             element_opacity: 1.0,
             true_colors: false,
             input_muted: false,
+            frame_vsync: None,
             deferred_within: None,
             element_zoom: None,
             look: Look::PLAIN,
@@ -9664,7 +9669,9 @@ impl Window {
 
     fn schedule_touch_momentum_tick(&mut self) {
         self.on_next_frame(|window, cx| {
-            if let Some(gesture) = window.touch_gestures.tick_momentum() {
+            // By the refresh, not the clock: frames start unevenly but show evenly.
+            let now = window.frame_vsync.unwrap_or_else(Instant::now);
+            if let Some(gesture) = window.touch_gestures.tick_momentum(now) {
                 window.dispatch_recognized_touch_gesture(gesture, cx);
             }
             if let Some(end) = window.touch_gestures.end_stalled_momentum() {

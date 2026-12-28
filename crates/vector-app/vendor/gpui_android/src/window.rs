@@ -119,8 +119,14 @@ pub(crate) struct WindowState {
     touched: Cell<bool>,
     /// The vsync, or else the moment, the last frame was drawn at.
     drawn_at: Cell<i64>,
+    /// The last frame ended after the vsync following its own.
+    overran: Cell<bool>,
+    /// Motion that is shown a refresh later since a frame overran.
+    behind: Cell<bool>,
     /// The vsync that asked for the frame about to be drawn.
     vsync_at: Cell<Option<i64>>,
+    /// When the choreographer was last asked for a vsync it has yet to call back for.
+    vsync_asked: Cell<Option<Instant>>,
     last_frame: Cell<Option<(Instant, Duration)>>,
     /// The last draw's time, its acquire, submit and present, and its scene's quads, shadows,
     /// paths, glyphs and images.
@@ -224,12 +230,13 @@ unsafe extern "C" fn on_frame(frame_time_nanos: c_long, _data: *mut c_void) {
     // Too narrow to hold a time on armv7.
     let at = if size_of::<c_long>() == 8 { frame_time_nanos as i64 } else { now_ns() };
     let Some(window) = FRAME_WINDOW.with(|w| w.borrow().upgrade()) else { return };
+    window.vsync_asked.set(None);
     // At half rate the vsync after a frame's own passes untouched.
     if window.halved() && !window.touched.get() && window.frame_pending.get() && at - window.drawn_at.get() < window.vsync().as_nanos() as i64 * 3 / 2 {
         window.post_vsync();
         return;
     }
-    window.vsync_at.set(Some(at));
+    window.vsync_at.set(window.frame_pending.get().then_some(at));
     draw_pending(false);
 }
 
@@ -294,6 +301,9 @@ impl AndroidWindow {
             touched: Cell::new(false),
             drawn_at: Cell::new(0),
             vsync_at: Cell::new(None),
+            vsync_asked: Cell::new(None),
+            overran: Cell::new(false),
+            behind: Cell::new(false),
             drawn: Cell::new(None),
             slow: Cell::new((None, 0)),
             frames: RefCell::new(FrameStats::default()),
@@ -349,7 +359,7 @@ impl WindowState {
         let vsync = self.vsync();
         // At half rate motion stays on the vsync grid unless it overran the whole of it.
         let spare = if self.halved() && !self.touched.get() { vsync * 2 } else { vsync };
-        let late = self.last_frame.get().is_none_or(|(ended, took)| took >= spare || ended.elapsed() >= spare);
+        let late = !self.vsync_coming() && self.last_frame.get().is_none_or(|(ended, took)| took >= spare || ended.elapsed() >= spare);
         if late {
             bridge::signal(frame_wake_fd());
         } else {
@@ -382,20 +392,37 @@ impl WindowState {
 
     /// Before a frame: whether it continues motion, and if it is paced, when to show it.
     fn pace_frame(&self, vsync_at: Option<i64>) -> bool {
-        let vsync = self.vsync();
-        let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < vsync * 3);
+        let moving = self.last_frame.get().is_some_and(|(ended, _)| ended.elapsed() < self.vsync() * 3);
+        let vsync = self.vsync().as_nanos() as i64;
         let at = vsync_at.unwrap_or_else(now_ns);
-        self.drawn_at.set(at);
+        let last = self.drawn_at.replace(at);
         let touched = self.touched.take();
-        // Shown at the fourth refresh: with the GPU clocked down for half the frames, many are
-        // not ready for the third. Asked half a period early, so it can't miss.
-        let show = vsync_at.filter(|_| moving && !touched && self.halved()).map_or(0, |at| at + vsync.as_nanos() as i64 * 7 / 2);
+        // Once a frame ran past its refresh the picture before it stays up one longer. Every frame
+        // after it, until the motion ends, is shown that one later too, so the next to run over
+        // still arrives in time. A finger waits for nothing.
+        let free = moving && !touched && !self.halved() && self.fingers.borrow().is_empty();
+        self.behind.set(free && (self.behind.get() || self.overran.get() || at - last >= vsync * 3 / 2));
+        // The halves keep each time clear of the refresh it is after. At half rate it is the
+        // fourth: with the GPU clocked down for half the frames, many are not ready for the third.
+        let later = match () {
+            _ if self.halved() && moving && !touched => vsync * 7 / 2,
+            _ if self.behind.get() => vsync * 5 / 2,
+            _ => 0,
+        };
+        let show = vsync_at.filter(|_| later != 0).map_or(0, |at| at + later);
         SHOW_AT.store(show, Ordering::Relaxed);
         moving
     }
 
+    /// Whether the choreographer still owes a call. One it never makes must not hold frames up.
+    fn vsync_coming(&self) -> bool {
+        self.vsync_asked.get().is_some_and(|at| at.elapsed() < Duration::from_millis(100))
+    }
+
     fn next_vsync(&self) {
-        self.post_vsync();
+        if !self.vsync_coming() {
+            self.post_vsync();
+        }
     }
 
     fn post_vsync(&self) {
@@ -407,6 +434,7 @@ impl WindowState {
                 self.frame_pending.set(false);
                 return;
             }
+            self.vsync_asked.set(Some(Instant::now()));
             #[allow(deprecated)]
             ndk_sys::AChoreographer_postFrameCallback(choreographer, Some(on_frame), std::ptr::null_mut());
         }
@@ -417,12 +445,19 @@ impl WindowState {
             return;
         }
         let force_render = self.force_next_frame.replace(false);
-        let moving = self.pace_frame(self.vsync_at.take());
+        let vsync_at = self.vsync_at.take();
+        let moving = self.pace_frame(vsync_at);
         let started = Instant::now();
+        // Asked for before the drawing: a frame that ends just past the next vsync is followed at
+        // once, where one asked for only then would wait out the vsync after it.
+        if !self.halved() {
+            self.next_vsync();
+        }
         self.drawing.set(true);
         self.callbacks.request_frame.with(|callback| {
             callback(RequestFrameOptions {
                 force_render,
+                vsync_at: vsync_at.map(|at| started - Duration::from_nanos((now_ns() - at).max(0) as u64)),
                 ..Default::default()
             })
         });
@@ -434,6 +469,7 @@ impl WindowState {
             bridge::show_keyboard(true);
         }
         let took = started.elapsed();
+        self.overran.set(now_ns() - self.drawn_at.get() > self.vsync().as_nanos() as i64);
         self.last_frame.set(Some((Instant::now(), took)));
         if moving {
             self.ask_rate(Some(took));
@@ -446,7 +482,7 @@ impl WindowState {
         }
         self.note_frame(took, early);
         if self.again.take() {
-            if took >= self.vsync() * if self.halved() { 2 } else { 1 } {
+            if took >= self.vsync() * if self.halved() { 2 } else { 1 } && !self.vsync_coming() {
                 bridge::signal(frame_wake_fd());
             } else {
                 self.next_vsync();

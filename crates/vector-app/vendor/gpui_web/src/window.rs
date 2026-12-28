@@ -411,6 +411,7 @@ impl WebWindow {
                         require_presentation: true,
                         force_render: true,
                         signal_at: None,
+                        vsync_at: None,
                         signal_source: FrameRequestSource::NativeCallback,
                     })
                 },
@@ -562,6 +563,7 @@ impl WebWindowInner {
                         require_presentation: false,
                         force_render: false,
                         signal_at: None,
+                        vsync_at: None,
                         signal_source: FrameRequestSource::NativeCallback,
                     })
                 },
@@ -666,6 +668,7 @@ impl WebWindowInner {
                                 require_presentation: true,
                                 force_render: true,
                                 signal_at: None,
+                                vsync_at: None,
                                 signal_source: FrameRequestSource::NativeCallback,
                             })
                         },

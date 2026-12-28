@@ -1094,11 +1094,7 @@ impl TouchGestureRecognizer {
     /// Advances post-fling momentum by one frame, returning the scroll step
     /// to dispatch, or `None` when no momentum is in progress. The final step
     /// carries [`TouchPhase::Ended`] to close the synthetic scroll stream.
-    pub(crate) fn tick_momentum(&mut self) -> Option<RecognizedTouchGesture> {
-        self.tick_momentum_at(Instant::now())
-    }
-
-    fn tick_momentum_at(&mut self, now: Instant) -> Option<RecognizedTouchGesture> {
+    pub(crate) fn tick_momentum(&mut self, now: Instant) -> Option<RecognizedTouchGesture> {
         let momentum = self.momentum.as_mut()?;
         let elapsed = now.duration_since(momentum.started_at);
         let distance = self
@@ -1675,7 +1671,7 @@ mod tests {
             assert!(recognizer.has_momentum());
             let mut tick = now + Duration::from_millis(91);
             while recognizer.has_momentum() {
-                if let Some(gesture) = recognizer.tick_momentum_at(tick) {
+                if let Some(gesture) = recognizer.tick_momentum(tick) {
                     drain(&[gesture], use_prediction);
                 }
                 tick += Duration::from_millis(16);
@@ -1715,7 +1711,7 @@ mod tests {
         assert!(recognizer.has_momentum());
 
         let tick = now + Duration::from_millis(6 * 16 + 16);
-        let recognized = recognizer.tick_momentum_at(tick);
+        let recognized = recognizer.tick_momentum(tick);
         let Some(RecognizedTouchGesture::Scroll(scroll)) = recognized else {
             panic!("expected momentum scroll, got {recognized:?}");
         };
@@ -1739,13 +1735,13 @@ mod tests {
             time += Duration::from_millis(16);
             ticks += 1;
             assert!(ticks < 1000, "momentum never stopped");
-            if let Some(RecognizedTouchGesture::Scroll(scroll)) = recognizer.tick_momentum_at(time)
+            if let Some(RecognizedTouchGesture::Scroll(scroll)) = recognizer.tick_momentum(time)
             {
                 last_phase = scroll.touch_phase;
             }
         }
         assert_eq!(last_phase, TouchPhase::Ended);
-        assert!(recognizer.tick_momentum_at(time).is_none());
+        assert!(recognizer.tick_momentum(time).is_none());
     }
 
     #[test]
@@ -1779,7 +1775,7 @@ mod tests {
         let mut time = now + Duration::from_millis(6 * 16);
         while recognizer.has_momentum() {
             time += Duration::from_millis(16);
-            if let Some(RecognizedTouchGesture::Scroll(scroll)) = recognizer.tick_momentum_at(time)
+            if let Some(RecognizedTouchGesture::Scroll(scroll)) = recognizer.tick_momentum(time)
             {
                 let delta = scroll.delta.pixel_delta(px(16.));
                 assert_eq!(delta.x, px(0.));
@@ -2125,7 +2121,7 @@ mod tests {
                 guard += 1;
                 assert!(guard < 10_000, "momentum never stopped");
                 if let Some(RecognizedTouchGesture::Scroll(scroll)) =
-                    recognizer.tick_momentum_at(time)
+                    recognizer.tick_momentum(time)
                 {
                     total += f32::from(scroll.delta.pixel_delta(px(16.)).y);
                 }
