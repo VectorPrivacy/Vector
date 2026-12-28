@@ -58,12 +58,38 @@ fn inner_size(size: f32) -> f32 {
     (size - 2. * (size * 0.13).max(2.)).max(4.)
 }
 
+/// The shape a status wears: where someone is, in their status colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Badge {
+    #[default]
+    Dot,
+    Phone,
+    Web,
+}
+
+impl Badge {
+    /// A desktop keeps the dot; without one a web session is a globe, and only phones a phone.
+    pub fn of(view: &View) -> Self {
+        let on = |kind: &str| view.devices.iter().any(|d| d == kind);
+        if view.st.is_none() || on("desktop") {
+            Badge::Dot
+        } else if on("web") {
+            Badge::Web
+        } else if !view.devices.is_empty() && view.devices.iter().all(|d| d == "phone") {
+            Badge::Phone
+        } else {
+            Badge::Dot
+        }
+    }
+}
+
 /// The dot itself, ringed in `ring` (what it sits on) so it reads cut out of the avatar.
-/// Someone only on their phone wears a phone there instead.
-pub fn dot(st: Option<St>, mobile: bool, size: f32, ring: u32) -> Div {
+pub fn dot(st: Option<St>, badge: Badge, size: f32, ring: u32) -> Div {
     let inner = inner_size(size);
-    if mobile && st.is_some() {
-        return phone(color(st), size, ring);
+    match badge {
+        Badge::Phone if st.is_some() => return phone(color(st), size, ring),
+        Badge::Web if st.is_some() => return globe(color(st), size, ring),
+        _ => {}
     }
     div()
         .size(px(size))
@@ -75,11 +101,22 @@ pub fn dot(st: Option<St>, mobile: bool, size: f32, ring: u32) -> Div {
         .child(div().size(px(inner)).rounded_full().bg(color(st)))
 }
 
-/// A phone in the status colour, in the dot's footprint: taller than the dot, so its ring
-/// spills evenly past the top and bottom.
+/// A phone in the status colour: taller than the dot, so its ring spills past top and bottom.
 fn phone(colour: Hsla, size: f32, ring: u32) -> Div {
     let w = (inner_size(size) * 0.9).round();
     let h = (w * 1.5).round();
+    let corner = w * 0.22;
+    glyph("ui/status-phone.svg", (w, h), corner, colour, size, ring)
+}
+
+/// A globe in the status colour, a touch wider than the dot so its lines stay open.
+fn globe(colour: Hsla, size: f32, ring: u32) -> Div {
+    let d = (inner_size(size) * 1.3).round();
+    glyph("ui/status-web.svg", (d, d), d / 2., colour, size, ring)
+}
+
+/// A `w` by `h` shape centred on the dot's footprint, inside its own cut-out ring.
+fn glyph(path: &'static str, (w, h): (f32, f32), corner: f32, colour: Hsla, size: f32, ring: u32) -> Div {
     let edge = (size * 0.13).max(1.5).round();
     let (outer_w, outer_h) = (w + 2. * edge, h + 2. * edge);
     div().relative().size(px(size)).child(
@@ -89,12 +126,13 @@ fn phone(colour: Hsla, size: f32, ring: u32) -> Div {
             .top(px((size - outer_h) / 2.))
             .w(px(outer_w))
             .h(px(outer_h))
-            .rounded(px(edge + w * 0.22))
+            .rounded(px(edge + corner))
             .bg(c(ring))
             .flex()
             .items_center()
             .justify_center()
-            .child(gpui::svg().path("ui/status-phone.svg").w(px(w)).h(px(h)).text_color(colour)),
+            // A light theme writes accent icons in black: paint this one as the dot's fill instead.
+            .child(crate::kit::lit(gpui::svg().path(path).w(px(w)).h(px(h)).text_color(gpui::shaded(colour)))),
     )
 }
 
@@ -129,7 +167,7 @@ pub fn avatar_with(store: &Store, npub: &str, size: f32, ring: u32, d: f32) -> A
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, view.and_then(|v| v.st), view.is_some_and(|v| v.mobile), d, ring)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, view.and_then(|v| v.st), view.map(Badge::of).unwrap_or_default(), d, ring)))
         .into_any_element()
 }
 
@@ -138,7 +176,7 @@ const HANDOVER_MS: u64 = 260;
 
 /// A status dot, except our own while it boots: a gray spinner until our status has synced,
 /// then a quick handover where the spinner shrinks and fades as the real dot grows in.
-pub fn dot_for(store: &Store, npub: &str, st: Option<St>, mobile: bool, size: f32, ring: u32) -> AnyElement {
+pub fn dot_for(store: &Store, npub: &str, st: Option<St>, badge: Badge, size: f32, ring: u32) -> AnyElement {
     let own = (npub == store.my_npub).then_some(store.own_dot).flatten();
     match own {
         Some(None) => spinner_dot(size, ring).into_any_element(),
@@ -157,7 +195,7 @@ pub fn dot_for(store: &Store, npub: &str, st: Option<St>, mobile: bool, size: f3
                 )
                 .child(
                     div().absolute().inset_0().child(
-                        gpui::zoom(dot(st, mobile, size, ring))
+                        gpui::zoom(dot(st, badge, size, ring))
                             // A touch past full size, then settled: snappy, not stiff.
                             .with_animation(("own-dot-in", key), anim(), |z, t| {
                                 z.scale(0.35 + 0.65 * t + 0.08 * (t * std::f32::consts::PI).sin()).opacity(t)
@@ -166,7 +204,7 @@ pub fn dot_for(store: &Store, npub: &str, st: Option<St>, mobile: bool, size: f3
                 )
                 .into_any_element()
         }
-        _ => dot(st, mobile, size, ring).into_any_element(),
+        _ => dot(st, badge, size, ring).into_any_element(),
     }
 }
 
@@ -274,61 +312,32 @@ fn send_watch(on: HashSet<String>, pinned: Vec<String>) {
     send("watch", move || vector_core::presence::watch(on, pinned));
 }
 
-/// A device kind's icon and its name.
-fn device(kind: &str) -> Option<(&'static str, gpui::SharedString)> {
+fn device_name(kind: &str) -> Option<gpui::SharedString> {
     match kind {
-        "desktop" => Some(("ui/device-desktop.svg", t::presence_device_desktop())),
-        "phone" => Some(("ui/device-phone.svg", t::presence_device_mobile())),
-        "web" => Some(("icons/globe.svg", t::presence_device_web())),
+        "desktop" => Some(t::presence_device_desktop()),
+        "phone" => Some(t::presence_device_mobile()),
+        "web" => Some(t::presence_device_web()),
         _ => None,
     }
 }
 
-/// Their device's icon in their status colour, naming status and device on hover: None while
-/// offline or when the device kind isn't shared.
-pub fn device_mark(view: &View, size: f32) -> Option<AnyElement> {
-    use crate::kit::Tipped as _;
-    let st = view.st?;
-    let (path, name) = view.devices.iter().find_map(|d| device(d))?;
-    Some(
-        div()
-            .id("device-mark")
-            .flex()
-            .flex_shrink_0()
-            .tip(gpui::SharedString::from(format!("{} · {name}", label(view)))) // i18n-exempt: two phrases joined
-            .child(gpui::svg().path(path).size(px(size)).text_color(color(Some(st))))
-            .into_any_element(),
-    )
+/// What a badge says in words, for hover and screen readers: the status and each kind of device.
+/// `invisible` is our own Invisible, which reads as such rather than Offline.
+pub fn badge_words(view: &View, invisible: bool) -> gpui::SharedString {
+    let status = if invisible { t::presence_invisible() } else { label(view) };
+    let mut names: Vec<gpui::SharedString> = Vec::new();
+    for name in view.devices.iter().filter(|_| view.st.is_some()).filter_map(|d| device_name(d)) {
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    if names.is_empty() {
+        return status;
+    }
+    let names: Vec<&str> = names.iter().map(|n| n.as_ref()).collect();
+    format!("{status} · {}", names.join(", ")).into() // i18n-exempt: phrases joined
 }
 
-/// One small icon per kind of device they're online on, each naming it on hover.
-pub fn device_icons(view: &View, size: f32, colour: Hsla) -> Option<Div> {
-    use crate::kit::Tipped as _;
-    view.st?;
-    let mut seen = Vec::new();
-    let icons: Vec<AnyElement> = view
-        .devices
-        .iter()
-        .filter(|d| {
-            let fresh = !seen.contains(d);
-            seen.push(*d);
-            fresh
-        })
-        .filter_map(|d| device(d))
-        .map(|(path, name)| {
-            div()
-                .id(gpui::SharedString::from(format!("device-{path}")))
-                .flex()
-                .tip(name)
-                .child(gpui::svg().path(path).size(px(size)).text_color(colour))
-                .into_any_element()
-        })
-        .collect();
-    (!icons.is_empty()).then(|| div().flex().items_center().gap(px(4.)).children(icons))
-}
-
-/// A profile's live status, centred under its name: the dot and its word (and devices), then
-/// what they're doing. `invisible` is our own Invisible, which reads as such rather than Offline.
 /// The activity line with its icon; an App Store game's opens its page through `open`.
 pub fn activity_row(store: &Store, view: &View, id: &'static str, size: f32, open: Option<OpenStore>) -> Option<gpui::Stateful<Div>> {
     let (icon, mut line) = activity(store, view)?;
@@ -405,30 +414,18 @@ fn quiet_button(id: &'static str, label: gpui::SharedString) -> gpui::Stateful<D
 /// Opens an App Store listing by id.
 pub type OpenStore = std::rc::Rc<dyn Fn(String, &mut Window, &mut gpui::App)>;
 
-pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Div {
-    let devices = || device_icons(view, 13., crate::theme::white_a(0.55));
+pub fn profile_lines(store: &Store, view: &View, invisible: bool, open: Option<OpenStore>) -> Option<Div> {
     let row = activity_row(store, view, "profile-activity", 14., open);
-    // An activity already says they're online: the plain word goes, the devices join its line.
-    let fold = row.is_some() && !invisible && view.st == Some(St::Online);
+    if row.is_none() && !invisible {
+        return None;
+    }
     // Tucked under the status text, with the room below it, before the badges.
     let mut col = div().mt(px(2.)).mb(px(8.)).flex().flex_col().items_center().gap(px(2.));
-    if !fold {
-        let head = if invisible { t::presence_invisible().to_string() } else { label(view).to_string() };
-        col = col.child(
-            div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .text_size(px(13.))
-                .text_color(crate::theme::white_a(0.65))
-                .child(head)
-                .children(devices()),
-        );
+    // The badge says the rest; Invisible looks like Offline there, so it keeps its word.
+    if invisible {
+        col = col.child(div().text_size(px(13.)).text_color(crate::theme::white_a(0.65)).child(t::presence_invisible()));
     }
-    if let Some(row) = row {
-        col = col.child(row.max_w(px(320.)).when(fold, |r| r.children(devices())));
-    }
-    col
+    Some(col.children(row.map(|r| r.max_w(px(320.)))))
 }
 
 /// The Rich Presence card under the "Playing …" or "Listening to …" line: a dense rectangle
@@ -1041,13 +1038,13 @@ pub fn st_of(m: vector_core::presence::Manual, idle: bool) -> Option<St> {
 pub fn avatar_as(store: &Store, npub: &str, size: f32, ring: u32, st: Option<St>) -> AnyElement {
     let pic = crate::ui::avatar(store, npub, size);
     let d = (size * 0.34).clamp(9., 18.);
-    let mobile = store.presence.get(npub).is_some_and(|v| v.mobile);
+    let badge = store.presence.get(npub).map(Badge::of).unwrap_or_default();
     div()
         .relative()
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot(st, mobile, d, ring)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot(st, badge, d, ring)))
         .into_any_element()
 }
 
@@ -1069,7 +1066,7 @@ pub fn avatar_on(store: &Store, npub: &str, size: f32, ring: u32) -> AnyElement 
         .flex_shrink_0()
         .size(px(size))
         .child(pic)
-        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, st, view.is_some_and(|v| v.mobile), d, ring)))
+        .child(div().absolute().right(px(-d * 0.12)).bottom(px(-d * 0.12)).child(dot_for(store, npub, st, view.map(Badge::of).unwrap_or_default(), d, ring)))
         .into_any_element()
 }
 
@@ -1298,7 +1295,12 @@ pub fn demo(store: &mut Store) {
             }],
             _ => Vec::new(),
         };
-        let devices = vec![if i % 4 == 1 { "phone" } else { "desktop" }.to_string()];
+        let devices = vec![match i % 4 {
+            1 => "phone",
+            2 => "web",
+            _ => "desktop",
+        }
+        .to_string()];
         store.presence.insert(npub, View { known: true, st, mobile: i % 4 == 1, devices, act, voice: None, call: i % 9 == 4, since: Some(now), text: None, emoji: Vec::new() });
     }
 }
@@ -1306,6 +1308,19 @@ pub fn demo(store: &mut Store) {
 #[cfg(test)]
 mod tests {
     use gpui::AssetSource as _;
+
+    #[test]
+    fn badge_follows_the_devices() {
+        use super::{Badge, St, View};
+        let of = |devices: &[&str], st| Badge::of(&View { st, devices: devices.iter().map(|d| d.to_string()).collect(), ..Default::default() });
+        let on = Some(St::Online);
+        assert_eq!(of(&["phone"], on), Badge::Phone);
+        assert_eq!(of(&["web"], on), Badge::Web);
+        assert_eq!(of(&["phone", "web"], on), Badge::Web);
+        assert_eq!(of(&["desktop", "phone", "web"], on), Badge::Dot);
+        assert_eq!(of(&[], on), Badge::Dot);
+        assert_eq!(of(&["web"], None), Badge::Dot);
+    }
 
     /// Every icon status draws is one the app ships: "icons/" is the shared Tauri folder and
     /// "ui/" this client's own, and a path in the wrong one draws nothing at all.

@@ -746,9 +746,14 @@ pub fn pane(
                 .child(big_avatar),
         )
         .children(store.presence.get(&s.npub).filter(|v| v.known && editing.is_none()).map(|v| {
+            let invisible = mine && v.st.is_none() && crate::presence::my_manual(store) == vector_core::presence::Manual::Invisible;
+            let words = crate::presence::badge_words(v, invisible);
             div()
-                .child(crate::presence::dot_for(store, &s.npub, v.st, v.mobile, 38., APP_BG))
+                .child(crate::presence::dot_for(store, &s.npub, v.st, crate::presence::Badge::of(v), 38., APP_BG))
                 .id("profile-presence-dot")
+                .when(!mine, |d| d.role(gpui::Role::Image))
+                .aria_label(words.clone())
+                .tip(words)
                 .absolute()
                 .right(px(14.))
                 .bottom(px(14.))
@@ -848,11 +853,13 @@ pub fn pane(
         };
         let lines = crate::presence::profile_lines(store, v, invisible, Some(open));
         // Our own: the line opens the Status Editor.
-        body = body.child(if mine {
-            lines.id("profile-presence-lines").cursor_pointer().on_click(click(on, Act::SetStatus)).into_any_element()
-        } else {
-            lines.into_any_element()
-        });
+        body = body.children(lines.map(|lines| {
+            if mine {
+                lines.id("profile-presence-lines").cursor_pointer().on_click(click(on, Act::SetStatus)).into_any_element()
+            } else {
+                lines.into_any_element()
+            }
+        }));
         // The Rich Presence card: the game or track, with its Join inside.
         let steam = crate::presence::steam_game(v);
         let join = (!mine)

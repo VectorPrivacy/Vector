@@ -11399,7 +11399,7 @@ fn rail(
                     .child(match parts.clone() {
                         Some(on) => {
                             let on_dot = on.clone();
-                            let st = store.presence.get(&store.my_npub).map(|v| (v.st, v.mobile));
+                            let st = store.presence.get(&store.my_npub).map(|v| (v.st, crate::presence::Badge::of(v)));
                             div()
                                 .id("account-avatar-container")
                                 .relative()
@@ -11408,7 +11408,7 @@ fn rail(
                                     on("switch", w, cx);
                                 })
                                 .child(avatar(store, &store.my_npub, 38.))
-                                .children(st.map(|(st, mobile)| {
+                                .children(st.map(|(st, badge)| {
                                     div()
                                         .id("account-presence")
                                         .tip(t::presence_status())
@@ -11420,7 +11420,7 @@ fn rail(
                                             cx.stop_propagation();
                                             on_dot("presence", w, cx);
                                         })
-                                        .child(crate::presence::dot(st, mobile, 15., RAIL_TILE))
+                                        .child(crate::presence::dot(st, badge, 15., RAIL_TILE))
                                 }))
                                 .into_any_element()
                         }

@@ -1439,7 +1439,7 @@ impl Overlay {
             .children(lobby_rows);
         let friend_rows: Vec<AnyElement> = friends
             .into_iter()
-            .map(|(npub, name, st, mobile, line)| {
+            .map(|(npub, name, st, badge, line)| {
                 let invited = self.invited.contains(&npub);
                 let avatar = app.read(cx).overlay_avatar(&npub, 36.);
                 // Fixed: a scrolled column shrinks what it can to fit.
@@ -1453,7 +1453,7 @@ impl Overlay {
                     .items_center()
                     .gap(px(12.))
                     .hover(|d| d.bg(white_a(0.035)))
-                    .child(div().relative().child(avatar).child(div().absolute().right(px(-1.)).bottom(px(-1.)).child(crate::presence::dot(st, mobile, 12., 0x121212))))
+                    .child(div().relative().child(avatar).child(div().absolute().right(px(-1.)).bottom(px(-1.)).child(crate::presence::dot(st, badge, 12., 0x121212))))
                     .child(
                         div()
                             .flex_1()
