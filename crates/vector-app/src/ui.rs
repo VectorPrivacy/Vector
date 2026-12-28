@@ -215,8 +215,8 @@ pub struct VectorApp {
     picker_status: bool,
     picker_closed: web_time::Instant,
     /// The composer's picker: when it last opened, and since when it has been sliding away.
-    picker_in: web_time::Instant,
-    picker_out: Option<web_time::Instant>,
+    picker_in: std::cell::Cell<crate::pull::Began>,
+    picker_out: std::cell::Cell<Option<crate::pull::Began>>,
     /// Bumped by each hover, so a stale leave doesn't hide the toolbar.
     hover_gen: u64,
     /// How many of the hovered message's hitboxes (row, toolbar) hold the pointer.
@@ -1476,8 +1476,8 @@ impl VectorApp {
             heard: 0,
             picker_status: false,
             picker_closed: web_time::Instant::now(),
-            picker_in: web_time::Instant::now(),
-            picker_out: None,
+            picker_in: crate::pull::Began::new(web_time::Instant::now()).into(),
+            picker_out: None.into(),
             hover_gen: 0,
             hover_in: 0,
             viewer: None,
@@ -7330,8 +7330,8 @@ impl VectorApp {
             return;
         }
         self.picker_open = true;
-        self.picker_in = web_time::Instant::now();
-        self.picker_out = None;
+        self.picker_in.set(crate::pull::Began::new(web_time::Instant::now()));
+        self.picker_out.set(None);
         let reaction = target.is_some();
         self.picker = target;
         if self.picker_ready.take().is_none() || reaction {
@@ -7424,10 +7424,16 @@ impl VectorApp {
     /// With whether it lights the composer's emoji button, and whether it centres.
     fn composer_picker(&self, window: &mut Window) -> Option<(AnyElement, bool, bool)> {
         let open = self.picker_open && !self.picker_status;
-        let leaving = self.picker_out.map(|t| t.elapsed().as_secs_f32() / 0.3).filter(|k| *k < 1.);
+        let share = |mut b: crate::pull::Began| (b.share(0.3, window), b);
+        let leaving = self.picker_out.get().map(share).filter(|(k, _)| *k < 1.);
+        self.picker_out.set(leaving.map(|(_, b)| b));
+        let leaving = leaving.map(|(k, _)| k);
+        let mut moving = leaving.is_some();
         let (slide, fade) = match (open, leaving) {
             (true, _) => {
-                let k = (self.picker_in.elapsed().as_secs_f32() / 0.3).min(1.);
+                let (k, began) = share(self.picker_in.get());
+                self.picker_in.set(began);
+                moving = k < 1.;
                 (kit::bezier(0.4, 0., 0.2, 1.)(k), kit::bezier(0.25, 0.1, 0.25, 1.)(k))
             }
             (false, Some(k)) => (1. - kit::bezier(0.4, 0., 0.2, 1.)(k), 1. - kit::bezier(0.25, 0.1, 0.25, 1.)(k)),
@@ -7435,7 +7441,7 @@ impl VectorApp {
             (false, None) if self.picker_ready.is_some() => (1., 0.001),
             (false, None) => return None,
         };
-        if fade < 1. && self.picker_ready.is_none() {
+        if moving {
             window.request_slide_frame();
         }
         let el = crate::picker::sliding(&self.emoji_picker, slide, fade, window);
@@ -7472,7 +7478,7 @@ impl VectorApp {
         }
         self.picker_open = false;
         if !self.picker_status {
-            self.picker_out = Some(web_time::Instant::now());
+            self.picker_out.set(Some(crate::pull::Began::new(web_time::Instant::now())));
         }
         let composer = self.picker.take().is_none() && !self.picker_status;
         self.picker_closed = web_time::Instant::now();
@@ -10311,7 +10317,7 @@ impl VectorApp {
                                     &self.panes.veil,
                                     gpui::StyleRefinement::default().absolute().inset_0(),
                                     |app, window, _| {
-                                        let t = app.chat_in.at(0.25);
+                                        let t = app.chat_in.at(0.25, window);
                                         if t < 1. {
                                             window.request_animation_frame();
                                         }
@@ -15648,7 +15654,7 @@ impl VectorApp {
             Some(_) => None,
             None => {
                 if std::mem::take(&mut self.picker_open) && !self.picker_status {
-                    self.picker_out = Some(web_time::Instant::now());
+                    self.picker_out.set(Some(crate::pull::Began::new(web_time::Instant::now())));
                 }
                 Some(web_time::Instant::now())
             }

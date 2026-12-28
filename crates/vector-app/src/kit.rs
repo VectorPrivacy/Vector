@@ -2032,7 +2032,7 @@ pub fn veil(shown: f32) -> Option<gpui::Div> {
 pub struct Reveal {
     seen: bool,
     was: bool,
-    at: Option<web_time::Instant>,
+    began: Option<crate::pull::Began>,
 }
 
 impl Reveal {
@@ -2043,12 +2043,8 @@ impl Reveal {
 
     /// The surface is drawn in this render: how far its entrance has come, 0 to 1.
     pub fn shown(&mut self, secs: f32, window: &mut Window) -> f32 {
-        self.seen = true;
-        if !self.was {
-            self.was = true;
-            self.at = Some(web_time::Instant::now());
-        }
-        let t = self.at.map_or(1., |at| (at.elapsed().as_secs_f32() / secs).min(1.));
+        self.enter();
+        let t = self.at(secs, window);
         if t < 1. {
             window.request_slide_frame();
         }
@@ -2059,17 +2055,16 @@ impl Reveal {
     /// True when the entrance starts now.
     pub fn enter(&mut self) -> bool {
         self.seen = true;
-        if self.was {
+        if std::mem::replace(&mut self.was, true) {
             return false;
         }
-        self.was = true;
-        self.at = Some(web_time::Instant::now());
+        self.began = Some(crate::pull::Began::new(web_time::Instant::now()));
         true
     }
 
-    /// How far the entrance has come, 0 to 1.
-    pub fn at(&self, secs: f32) -> f32 {
-        self.at.map_or(1., |at| (at.elapsed().as_secs_f32() / secs).min(1.))
+    /// How far the entrance has come in the frame being drawn, 0 to 1.
+    pub fn at(&mut self, secs: f32, window: &Window) -> f32 {
+        self.began.as_mut().map_or(1., |b| b.share(secs, window))
     }
 }
 

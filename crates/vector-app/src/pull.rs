@@ -33,28 +33,88 @@ pub fn settle_ms(from: f32, to: f32) -> f32 {
     if from == to { 0. } else { SETTLE_MS * (0.35 + (to - from).abs()).min(1.) }
 }
 
+/// When a motion began, set later by what slow frames cost: they hold up the rest of it, where
+/// the time alone would skip it.
+#[derive(Clone, Copy, Debug)]
+pub struct Began {
+    at: Instant,
+    /// The last draw it was read for.
+    last: Option<(u64, Instant)>,
+    /// Seen moving: its first picture, often the slowest to make, is behind it.
+    under_way: bool,
+}
+
+impl Began {
+    /// The step from the first picture, which the time it took to draw doesn't lengthen.
+    const FIRST: Duration = Duration::from_millis(17);
+    /// Any other step up to this counts whole, and beyond it by half.
+    const WHOLE: Duration = Duration::from_millis(34);
+    /// Not drawn for this long, it ran on out of sight.
+    const UNSEEN: Duration = Duration::from_millis(100);
+
+    pub fn new(at: Instant) -> Self {
+        Self { at, last: None, under_way: false }
+    }
+
+    /// How much of `secs` has run for the frame being drawn, up to 1.
+    pub fn share(&mut self, secs: f32, window: &Window) -> f32 {
+        let now = Instant::now();
+        self.frame(now, window);
+        (now.saturating_duration_since(self.at).as_secs_f32() / secs).min(1.)
+    }
+
+    /// Before it is read for the frame being drawn.
+    fn frame(&mut self, now: Instant, window: &Window) {
+        let (draw, again) = window.motion_frame();
+        self.step(now, draw, again);
+    }
+
+    fn step(&mut self, now: Instant, draw: u64, again: bool) {
+        let Some((drawn, last)) = self.last else {
+            if now.saturating_duration_since(self.at) < Self::UNSEEN {
+                self.at = now;
+            }
+            self.last = Some((draw, now));
+            return;
+        };
+        if drawn == draw {
+            return;
+        }
+        let gap = now.saturating_duration_since(last);
+        let counts = if again {
+            Duration::ZERO
+        } else if !std::mem::replace(&mut self.under_way, true) {
+            gap.min(Self::FIRST)
+        } else {
+            gap.min(Self::WHOLE.max(gap / 2))
+        };
+        self.at += gap - counts;
+        self.last = Some((draw, now));
+    }
+}
+
 /// A value eased between rests (a cubic ease-out), or held where it is put.
 #[derive(Clone, Copy, Debug)]
 pub struct Eased {
     from: f32,
     to: f32,
-    at: Option<Instant>,
+    began: Option<Began>,
     ms: f32,
 }
 
 impl Eased {
     pub fn at(v: f32) -> Self {
-        Self { from: v, to: v, at: None, ms: 0. }
+        Self { from: v, to: v, began: None, ms: 0. }
     }
 
     fn value_at(&self, now: Instant) -> f32 {
-        let Some(at) = self.at else { return self.to };
-        let t = (now.saturating_duration_since(at).as_secs_f32() * 1000. / self.ms).clamp(0., 1.);
+        let Some(began) = self.began else { return self.to };
+        let t = (now.saturating_duration_since(began.at).as_secs_f32() * 1000. / self.ms).clamp(0., 1.);
         self.from + (self.to - self.from) * (1. - (1. - t).powi(3))
     }
 
     fn moving_at(&self, now: Instant) -> bool {
-        self.at.is_some_and(|at| now.saturating_duration_since(at).as_secs_f32() * 1000. < self.ms)
+        self.began.is_some_and(|b| now.saturating_duration_since(b.at).as_secs_f32() * 1000. < self.ms)
     }
 
     pub fn value(&self) -> f32 {
@@ -73,6 +133,9 @@ impl Eased {
     /// The value to draw this frame, asking for the next one while it moves.
     pub fn get(&mut self, window: &mut Window) -> f32 {
         let now = Instant::now();
+        if let Some(began) = &mut self.began {
+            began.frame(now, window);
+        }
         if self.moving_at(now) {
             window.request_slide_frame();
             self.value_at(now)
@@ -90,7 +153,7 @@ impl Eased {
     fn go_at(&mut self, to: f32, now: Instant) {
         let from = self.value_at(now);
         let ms = settle_ms(from, to);
-        *self = if ms == 0. { Self::at(to) } else { Self { from, to, at: Some(now), ms } };
+        *self = if ms == 0. { Self::at(to) } else { Self { from, to, began: Some(Began::new(now)), ms } };
     }
 
     /// Held there: a finger has it.
@@ -325,6 +388,30 @@ mod tests {
 
     fn ms(n: u64) -> Duration {
         Duration::from_millis(n)
+    }
+
+    #[test]
+    fn a_slow_picture_delays_a_motion_instead_of_skipping_it() {
+        let t = Instant::now();
+        let drawn = |b: &Began, now: Instant| now.saturating_duration_since(b.at);
+        let mut b = Began::new(t);
+        // Asked for 5 ms before it is drawn, then drawn twice before it is shown.
+        b.step(t + ms(5), 1, false);
+        assert_eq!(drawn(&b, t + ms(5)), ms(0));
+        b.step(t + ms(65), 2, true);
+        assert_eq!(drawn(&b, t + ms(65)), ms(0));
+        // Shown 90 ms late: the next picture is one step on, wherever in its draw it is read.
+        b.step(t + ms(155), 3, false);
+        b.step(t + ms(158), 3, false);
+        assert_eq!(drawn(&b, t + ms(155)), ms(17));
+        b.step(t + ms(171), 4, false);
+        assert_eq!(drawn(&b, t + ms(171)), ms(33));
+        b.step(t + ms(271), 5, false);
+        assert_eq!(drawn(&b, t + ms(271)), ms(83));
+        // Out of sight for a while before its first drawing: it ran on.
+        let mut b = Began::new(t);
+        b.step(t + ms(400), 9, false);
+        assert_eq!(drawn(&b, t + ms(400)), ms(400));
     }
 
     #[test]

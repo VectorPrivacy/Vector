@@ -1766,6 +1766,8 @@ pub struct Window {
     pub(crate) keyed_outer: Vec<(ContentMask<Pixels>, Bounds<Pixels>)>,
     /// Counts draws, so a keyed record knows whether the last frame is the one it was made in.
     pub(crate) draw_count: u64,
+    /// This draw replaces one that was never shown.
+    draws_again: bool,
     /// The draw that brings a hidden window back: what changed off screen shows settled in it.
     shown_draw: Cell<u64>,
     /// When each view's first keyed subtree goes out of date, and the wait for it.
@@ -3069,6 +3071,7 @@ impl Window {
             notified: FxHashSet::default(),
             keyed_outer: Vec::new(),
             draw_count: 0,
+            draws_again: false,
             shown_draw: Cell::new(u64::MAX),
             keyed_depth: 0,
             keyed_asks: Cell::new(0),
@@ -4903,6 +4906,11 @@ impl Window {
     /// The current state of the keyboard's capslock
     pub fn capslock(&self) -> Capslock {
         self.capslock
+    }
+
+    /// Which draw this is, and whether it replaces one that was never shown: a held frame's.
+    pub fn motion_frame(&self) -> (u64, bool) {
+        (self.draw_count, self.draws_again)
     }
 
     /// Produces a new frame and assigns it to `rendered_frame`. To actually show
@@ -15380,6 +15388,11 @@ pub mod hitch {
         FRAME.with(|f| f.borrow().as_ref().map_or(Duration::ZERO, |(_, p)| p[..OTHER].iter().sum()))
     }
 
+    /// Leaves the frame under way uncounted: it did more than draw.
+    pub fn forget_frame() {
+        FRAME.with(|f| f.borrow_mut().take());
+    }
+
     pub(crate) struct FrameGuard;
 
     impl Drop for FrameGuard {
@@ -15958,7 +15971,10 @@ fn draw_held(handle: &AnyWindowHandle, cx: &mut crate::AsyncApp, force_render: b
                 if let Some(a) = arena.take() {
                     a.clear(cx);
                 }
-                window.draw(cx)
+                window.draws_again = true;
+                let arena = window.draw(cx);
+                window.draws_again = false;
+                arena
             })
             .log_err();
     }
