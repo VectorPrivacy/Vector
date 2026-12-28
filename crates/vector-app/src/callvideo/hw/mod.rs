@@ -20,7 +20,12 @@ mod mac;
 #[cfg(target_os = "macos")]
 use mac as platform;
 
-#[cfg(not(any(target_os = "android", target_os = "macos")))]
+#[cfg(windows)]
+mod windows;
+#[cfg(windows)]
+use self::windows as platform;
+
+#[cfg(not(any(target_os = "android", target_os = "macos", windows)))]
 mod platform {
     pub const ENCODERS: Option<vector_core::calls::h264::HardwareEncoders> = None;
 
