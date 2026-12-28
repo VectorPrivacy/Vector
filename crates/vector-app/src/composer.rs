@@ -82,6 +82,18 @@ actions!(
     ]
 );
 
+thread_local!(static TEXT_PRESSES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) });
+
+/// Counts a press on something that takes typing.
+pub fn pressed_text_field() {
+    TEXT_PRESSES.with(|n| n.set(n.get() + 1));
+}
+
+/// Presses that have landed on a text field, ever: what an on-screen keyboard is raised for.
+pub fn text_presses() -> u64 {
+    TEXT_PRESSES.with(|n| n.get())
+}
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
@@ -1204,6 +1216,7 @@ impl TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        pressed_text_field();
         self.is_selecting = true;
         self.menu = None;
         if crate::touchsel::touch() {

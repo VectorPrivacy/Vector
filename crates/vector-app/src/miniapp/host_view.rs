@@ -672,6 +672,12 @@ pub(super) fn on_app(f: impl FnOnce(&mut App) + Send + 'static) {
 }
 
 /// Puts an overlay in each open game's window and takes it out of the rest: whether any is up.
+/// The overlay a game's own window carries, which is no window root.
+#[cfg(target_os = "macos")]
+pub fn overlay_of(window: gpui::AnyWindowHandle, cx: &App) -> Option<gpui::Entity<crate::overlay::Overlay>> {
+    window.downcast::<Page>()?.read(cx).ok()?.overlay.clone()
+}
+
 #[cfg(target_os = "macos")]
 pub(super) fn overlays(games: Vec<crate::overlay::Game>, cx: &mut App) -> bool {
     let open: Vec<(String, WindowHandle<Page>)> = OPEN.with(|o| o.borrow().iter().map(|(l, h)| (l.clone(), *h)).collect());

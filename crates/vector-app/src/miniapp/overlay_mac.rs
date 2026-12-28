@@ -348,7 +348,7 @@ impl Host for MacHost {
             }
         });
         // The cursor is the overlay's while it is up; the game has its lock back after.
-        let js = if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS };
+        let js = if open { [crate::overlay::PAGE_PAUSE_JS, crate::overlay::PADS_HOLD_JS] } else { [crate::overlay::PAGE_RESUME_JS, crate::overlay::PADS_FREE_JS] }.join(";");
         super::host::eval(&self.label, js.into());
     }
 

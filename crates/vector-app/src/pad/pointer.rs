@@ -1,0 +1,389 @@
+//! What a controller drives. It works in one window at a time: the overlay open over the game in
+//! front, else Vector's own while focused. There it moves a pointer, drawn while the controller is
+//! what was last used, and feeds that window as mouse input.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::time::Duration;
+
+use gpui::{
+    AnyWindowHandle, App, AppContext, Context, Entity, IntoElement, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
+    PlatformInput, Render, ScrollDelta, ScrollEvent, TouchPhase, Window, canvas, deferred, div, point, prelude::*, px,
+};
+use web_time::Instant;
+
+use super::mapper::{Mapper, Out, Phase, Shortcut};
+use super::{A, Pad, PadAction, source};
+use crate::keybinds::{Action, Keymap};
+use crate::theme::c;
+
+const SIZE: f32 = 18.;
+
+#[derive(Default)]
+pub struct Pointer {
+    mapper: Mapper,
+    /// The controller as last reported.
+    pad: Pad,
+    target: Option<AnyWindowHandle>,
+    main: Option<AnyWindowHandle>,
+    shown: bool,
+    held: Option<MouseButton>,
+    /// The last frame's time while frames are being asked for.
+    ticking: Option<Instant>,
+    /// Text fields pressed before the A button's press, to tell whether it landed on one.
+    text_presses: u64,
+    keys: Option<Rc<RefCell<Keymap>>>,
+    /// The action whose button the next press sets, and what has been held for it.
+    recording: Option<(PadAction, u16)>,
+}
+
+thread_local!(static CHORD: RefCell<Vec<gpui::SharedString>> = const { RefCell::new(Vec::new()) });
+
+/// The overlay's buttons by name while a controller is what was last used, for the hints to show
+/// in place of keys.
+pub fn summon_hint() -> Vec<gpui::SharedString> {
+    CHORD.with(|c| c.borrow().clone())
+}
+
+pub(super) struct Shared {
+    pointer: Entity<Pointer>,
+    pub(super) panel: Option<gpui::AnyView>,
+}
+
+impl gpui::Global for Shared {}
+
+/// The one driver, which every window that can show the pointer renders.
+pub fn cursor(cx: &mut App) -> Entity<Pointer> {
+    if !cx.has_global::<Shared>() {
+        let pointer = cx.new(|_| {
+            let mut p = Pointer::default();
+            p.mapper.binds = super::Binds::load();
+            p
+        });
+        cx.set_global(Shared { pointer, panel: None });
+    }
+    cx.global::<Shared>().pointer.clone()
+}
+
+/// Reads controllers from now on, `main` being Vector's window and `keys` its shortcuts.
+pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
+    cursor(cx).update(cx, |p, _| {
+        p.keys = Some(keys);
+        p.main = Some(main);
+    });
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    source::start(tx);
+    cx.spawn(async move |cx| {
+        while let Some(pad) = rx.recv().await {
+            cx.update(|cx| drive(pad, cx));
+        }
+    })
+    .detach();
+}
+
+/// An overlay opened or closed: the controller may belong elsewhere now.
+pub fn overlays_changed(cx: &mut App) {
+    if cx.has_global::<Shared>() {
+        cx.defer(|cx| {
+            let pad = cursor(cx).read(cx).pad;
+            retarget(pad, cx);
+        });
+    }
+}
+
+impl Pointer {
+    fn show(&mut self, on: bool) {
+        self.shown = on;
+        let mask = self.mapper.binds.get(PadAction::Overlay);
+        let names = (0..16).map(|i| 1u16 << i).filter(|b| on && mask & b != 0).map(|b| super::binds::button_name(b, self.pad.kind).into());
+        CHORD.with(|c| *c.borrow_mut() = names.collect());
+    }
+
+    pub(super) fn state(&self) -> (Pad, &super::Binds, Option<PadAction>) {
+        (self.pad, &self.mapper.binds, self.recording.map(|r| r.0))
+    }
+
+    pub(super) fn record(&mut self, action: PadAction, cx: &mut Context<Self>) {
+        self.recording = match self.recording {
+            Some((a, _)) if a == action => None,
+            _ => Some((action, 0)),
+        };
+        cx.notify();
+    }
+
+    pub(super) fn rebind(&mut self, change: impl FnOnce(&mut super::Binds), cx: &mut Context<Self>) {
+        change(&mut self.mapper.binds);
+        self.mapper.binds.save();
+        self.recording = None;
+        cx.notify();
+    }
+
+    /// Takes a state for the button being set; A stays a click, so the page can still be used.
+    fn capture(&mut self, pad: Pad, cx: &mut Context<Self>) -> Pad {
+        let Some((action, mut held)) = self.recording else { return pad };
+        for bit in (0..16).map(|i| 1u16 << i) {
+            if pad.buttons & !A & bit != 0 && held.count_ones() < 2 {
+                held |= bit;
+            }
+        }
+        self.recording = Some((action, held));
+        if held != 0 && pad.buttons & held == 0 {
+            self.rebind(|b| b.set(action, held), cx);
+        }
+        Pad { buttons: pad.buttons & A, ..pad }
+    }
+}
+
+/// Takes a new controller state.
+pub fn drive(pad: Pad, cx: &mut App) {
+    let this = cursor(cx);
+    let (was, summon) = this.update(cx, |p, cx| {
+        let was = std::mem::replace(&mut p.pad, pad);
+        if was.buttons != pad.buttons || was.kind != pad.kind {
+            cx.notify();
+        }
+        let mask = if p.recording.is_some() { 0 } else { p.mapper.binds.get(PadAction::Overlay) };
+        (was, mask != 0 && pad.buttons & mask == mask && was.buttons & mask != mask)
+    });
+    // Works whatever is focused: the game has the screen, not Vector.
+    if summon
+        && let Some(label) = crate::overlay::front::game()
+        && let Some((window, overlay)) = crate::overlay::over(&label, cx)
+    {
+        window.update(cx, |_, window, cx| overlay.update(cx, |o, cx| o.toggle(window, cx))).ok();
+    }
+    let target = retarget(was, cx);
+    let out = this.update(cx, |p, cx| {
+        let pad = p.capture(pad, cx);
+        if target.is_none() {
+            p.mapper.adopt(pad);
+            return Vec::new();
+        }
+        if !p.shown && pad.active() {
+            p.show(true);
+            cx.notify();
+        }
+        p.mapper.change(pad, Instant::now())
+    });
+    let Some(target) = target else { return };
+    send(out, target, cx);
+    let begin = this.update(cx, |p, _| {
+        let begin = p.ticking.is_none() && p.mapper.moving();
+        if begin {
+            p.ticking = Some(Instant::now());
+        }
+        begin
+    });
+    if begin {
+        tick(cx);
+    }
+}
+
+/// Moves the controller to the window it belongs to now, `held` being what it held until then.
+fn retarget(held: Pad, cx: &mut App) -> Option<AnyWindowHandle> {
+    let this = cursor(cx);
+    let overlay = crate::overlay::front::game()
+        .and_then(|label| crate::overlay::over(&label, cx))
+        .filter(|(_, o)| o.read(cx).open)
+        .map(|(window, _)| window);
+    source::grab(overlay.is_some());
+    let (main, old) = this.read_with(cx, |p, _| (p.main, p.target));
+    let active = |w: AnyWindowHandle, cx: &mut App| w.update(cx, |_, window, _| window.is_window_active()).unwrap_or(false);
+    let target = overlay.or_else(|| main.filter(|&w| active(w, cx)));
+    if target == old {
+        return target;
+    }
+    let out = this.update(cx, |p, _| p.mapper.adopt(Pad::default()));
+    if let Some(old) = old {
+        send(out, old, cx);
+    }
+    let size = target.and_then(|w| w.update(cx, |_, window, _| window.viewport_size()).ok());
+    this.update(cx, |p, cx| {
+        p.mapper.adopt(held);
+        p.target = target;
+        p.show(false);
+        p.held = None;
+        p.ticking = None;
+        if let Some(size) = size {
+            p.mapper.at = [f32::from(size.width) / 2., f32::from(size.height) / 2.];
+        }
+        cx.notify();
+    });
+    target
+}
+
+/// Asks for the next frame of held sticks.
+fn tick(cx: &mut App) {
+    let Some(target) = cursor(cx).read(cx).target else { return };
+    let drawn = target.update(cx, |_, window, _| {
+        let active = window.is_window_active();
+        if active {
+            // Deferred out of the window's update: finding the overlay reads every window.
+            window.on_next_frame(|_, cx| cx.defer(step));
+        }
+        active
+    });
+    // An overlay drawn off screen has no display to pace it.
+    if drawn.is_ok_and(|d| !d) {
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(Duration::from_millis(16)).await;
+            cx.update(step);
+        })
+        .detach();
+    }
+}
+
+fn step(cx: &mut App) {
+    let this = cursor(cx);
+    let pad = this.read(cx).pad;
+    if this.read(cx).ticking.is_none() {
+        return;
+    }
+    let Some(target) = retarget(pad, cx) else {
+        this.update(cx, |p, _| p.ticking = None);
+        return;
+    };
+    let Ok(size) = target.update(cx, |_, window, _| window.viewport_size()) else { return };
+    let out = this.update(cx, |p, cx| {
+        let now = Instant::now();
+        let dt = p.ticking.map_or(Duration::from_millis(8), |was| now - was);
+        let out = p.mapper.frame(dt, now, [f32::from(size.width), f32::from(size.height)]);
+        p.ticking = p.mapper.moving().then_some(now);
+        if out.contains(&Out::Move) {
+            cx.notify();
+        }
+        out
+    });
+    send(out, target, cx);
+    if this.read(cx).ticking.is_some() {
+        tick(cx);
+    }
+}
+
+/// Dispatched with nothing borrowed: a listener may reach back into any view.
+fn send(out: Vec<Out>, target: AnyWindowHandle, cx: &mut App) {
+    for o in out {
+        target.update(cx, |_, window, cx| one(o, window, cx)).ok();
+    }
+}
+
+fn one(o: Out, window: &mut Window, cx: &mut App) {
+    let this = cursor(cx);
+    let (at, held) = this.read_with(cx, |p, _| (p.mapper.at, p.held));
+    let position = point(px(at[0]), px(at[1]));
+    let modifiers = gpui::Modifiers::default();
+    match o {
+        Out::Move => input(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: held, modifiers }), window, cx),
+        Out::Press { right, clicks } => {
+            let button = if right { MouseButton::Right } else { MouseButton::Left };
+            this.update(cx, |p, cx| {
+                p.held = Some(button);
+                p.text_presses = crate::composer::text_presses();
+                cx.notify();
+            });
+            input(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button: None, modifiers }), window, cx);
+            input(PlatformInput::MouseDown(MouseDownEvent { button, position, click_count: clicks, ..Default::default() }), window, cx);
+        }
+        Out::Release { right, clicks } => {
+            let button = if right { MouseButton::Right } else { MouseButton::Left };
+            input(PlatformInput::MouseUp(MouseUpEvent { button, position, click_count: clicks, ..Default::default() }), window, cx);
+            let before = this.update(cx, |p, cx| {
+                p.held = None;
+                cx.notify();
+                p.text_presses
+            });
+            if !right && before != crate::composer::text_presses() {
+                show_keyboard(cx);
+            }
+        }
+        Out::Scroll { dx, dy, phase } => {
+            let touch_phase = match phase {
+                Phase::Started => TouchPhase::Started,
+                Phase::Moved => TouchPhase::Moved,
+                Phase::Ended => TouchPhase::Ended,
+            };
+            input(PlatformInput::Scroll(ScrollEvent { position, delta: ScrollDelta::Pixels(point(px(dx), px(dy))), touch_phase, ..Default::default() }), window, cx);
+        }
+        Out::Key(key) => {
+            if let Ok(keystroke) = Keystroke::parse(key) {
+                window.dispatch_keystroke(keystroke, cx);
+            }
+        }
+        Out::Shortcut(s) => {
+            let action = match s {
+                Shortcut::Switcher => Action::QuickSwitcher,
+                Shortcut::Previous => Action::PrevChannel,
+                Shortcut::Next => Action::NextChannel,
+            };
+            let keystroke = this.read(cx).keys.as_ref().and_then(|k| k.borrow().chord(action).map(|c| c.keystroke()));
+            if let Some(keystroke) = keystroke {
+                window.dispatch_keystroke(keystroke, cx);
+            }
+        }
+        Out::Keyboard => show_keyboard(cx),
+    }
+}
+
+fn input(e: PlatformInput, window: &mut Window, cx: &mut App) {
+    window.dispatch_event(e.as_platform(gpui::ui_zoom()), cx);
+}
+
+/// Steam's on-screen keyboard types into the focused window. Without Steam there is none to ask.
+fn show_keyboard(cx: &mut App) {
+    let steam = ["SteamDeck", "SteamGameId", "GAMESCOPE_WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some()); // i18n-exempt: environment names
+    if steam {
+        cx.open_url("steam://open/keyboard"); // i18n-exempt: Steam's address
+    }
+}
+
+impl Render for Pointer {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.shown || self.target != Some(window.window_handle()) {
+            return div().into_any_element();
+        }
+        let this = cx.entity().downgrade();
+        let [x, y] = self.mapper.at;
+        let size = if self.held.is_some() { SIZE - 4. } else { SIZE };
+        // The real mouse takes over: a move that is not where the controller put the pointer.
+        let watch = canvas(
+            |_, _, _| {},
+            move |_, _, window, _| {
+                window.on_mouse_event(move |e: &MouseMoveEvent, phase, _, cx| {
+                    if phase != gpui::DispatchPhase::Capture {
+                        return;
+                    }
+                    this.update(cx, |p, cx| {
+                        let [x, y] = p.mapper.at;
+                        if p.shown && (f32::from(e.position.x) - x).hypot(f32::from(e.position.y) - y) > 2. {
+                            p.show(false);
+                            // The pointer picks up where the mouse left off.
+                            p.mapper.at = [f32::from(e.position.x), f32::from(e.position.y)];
+                            cx.notify();
+                        }
+                    })
+                    .ok();
+                });
+            },
+        );
+        deferred(
+            div()
+                .absolute()
+                .top_0()
+                .left_0()
+                .child(watch.size_0())
+                .child(
+                    div()
+                        .absolute()
+                        .left(px(x - size / 2.))
+                        .top(px(y - size / 2.))
+                        .size(px(size))
+                        .rounded_full()
+                        .border_2()
+                        .border_color(c(0xffffff))
+                        .bg(gpui::black().opacity(0.45)),
+                ),
+        )
+        .with_priority(1000)
+        .into_any_element()
+    }
+}

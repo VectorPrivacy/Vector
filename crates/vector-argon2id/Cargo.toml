@@ -1,0 +1,17 @@
+[package]
+name = "vector-argon2id"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Argon2id (one lane) on AVX-512, AVX2, NEON and WebAssembly SIMD."
+repository = "https://github.com/VectorPrivacy/Vector"
+
+# Its own crate so that debug and test profiles can optimise it: unoptimised, the SIMD paths
+# take minutes per derive.
+[dependencies]
+blake2 = "0.10.6"
+zeroize = "1.8"
+
+[dev-dependencies]
+# The reference every path is checked against.
+argon2 = "0.5.3"

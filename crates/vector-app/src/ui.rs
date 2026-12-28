@@ -2391,6 +2391,10 @@ impl VectorApp {
         app
     }
 
+    pub(crate) fn start_pad(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        crate::pad::start(self.keys.clone(), window.window_handle(), cx);
+    }
+
     /// A live account: login or unlock, then the app as its events arrive.
     pub fn live(
         mut events: UnboundedReceiver<UiEvent>,
@@ -9388,7 +9392,7 @@ impl Render for VectorApp {
         self.mirror_place();
         // Child views (the login screen's) render after this one returns: an ease they start
         // still needs a next frame, which only a display link would otherwise bring.
-        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all());
+        let el = div().size_full().child(self.render_root(window, cx)).child(kit::pump_all()).child(crate::pad::cursor(cx));
         if kit::easing() {
             window.request_animation_frame();
         }
@@ -22573,6 +22577,7 @@ impl VectorApp {
             langs: Default::default(),
             translate: self.translate_view.clone(),
             keys: self.keys.clone(),
+            pad_panel: crate::pad::panel(cx),
             key_filter: {
                 let filter = cx.new(|cx| TextInput::localised(t::keys_search, cx).with_look(settings_search_look(false)));
                 cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {

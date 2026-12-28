@@ -470,7 +470,8 @@ impl Host for WinHost {
                     let _ = SetForegroundWindow(HWND(page_hwnd as *mut _));
                     let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
                 }
-                let js = windows::core::HSTRING::from(if open { crate::overlay::PAGE_PAUSE_JS } else { crate::overlay::PAGE_RESUME_JS });
+                let js = if open { [crate::overlay::PAGE_PAUSE_JS, crate::overlay::PADS_HOLD_JS] } else { [crate::overlay::PAGE_RESUME_JS, crate::overlay::PADS_FREE_JS] }.join(";");
+                let js = windows::core::HSTRING::from(js);
                 let none: Option<&ICoreWebView2ExecuteScriptCompletedHandler> = None;
                 let _ = webview.ExecuteScript(&js, none);
             }

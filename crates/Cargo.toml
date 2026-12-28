@@ -1,5 +1,5 @@
 [workspace]
-members = ["vector-calls", "vector-core", "vector-cli", "concord-cli", "vector-agent", "vector-sdk", "vector-media", "vector-push", "vector-pusher", "vector-lab"]
+members = ["vector-argon2id", "vector-calls", "vector-core", "vector-cli", "concord-cli", "vector-agent", "vector-sdk", "vector-media", "vector-push", "vector-pusher", "vector-lab"]
 # Vendored crates (patched in from the client) are packages of their own, not members.
 exclude = ["vendor", "vector-app"]
 resolver = "2"
@@ -12,6 +12,10 @@ resolver = "2"
 [profile.dev.package."*"]
 opt-level = 3
 
+# A member, so "*" doesn't reach it.
+[profile.dev.package.vector-argon2id]
+opt-level = 3
+
 # Vector Web: the OPFS pool VFS tracks open files in a set and debug-asserts on
 # the second close when two connections share a database, as core's pool does.
 [profile.dev.package.sqlite-wasm-vfs]
@@ -20,6 +24,9 @@ debug-assertions = false
 # Our own crates stay at opt-level 0 under test: 1 runs vector-core's suite ~13s
 # faster but adds ~45s to every rebuild after an edit.
 [profile.test.package."*"]
+opt-level = 3
+
+[profile.test.package.vector-argon2id]
 opt-level = 3
 
 [patch.crates-io]

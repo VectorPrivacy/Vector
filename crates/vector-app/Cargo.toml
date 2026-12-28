@@ -72,7 +72,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 rust-embed = { version = "8", features = ["interpolate-folder-path"] }
 brotli-decompressor = "5"
 log = "0.4"
-env_logger = "0.11"
+# No humantime: it brings a date library for one timestamp (applog.rs writes it).
+env_logger = { version = "0.11", default-features = false, features = ["auto-color", "regex"] }
 # The live account: core's runtime and the crates its API speaks in.
 futures = "0.3"
 rand = "0.8"
@@ -116,7 +117,6 @@ glam = { version = "0.30", features = ["bytemuck"] }
 bytemuck = { version = "1", features = ["derive"] }
 gltf = { version = "1.4", default-features = false, features = ["utils", "names", "KHR_materials_emissive_strength", "KHR_texture_transform", "KHR_materials_unlit"] }
 tobj = { version = "4", default-features = false }
-fbxcel = { version = "0.9", features = ["tree"] }
 pollster = "0.4"
 # Call video: H.264 both ways (the codec WebCodecs peers send), and the camera.
 bytes = "1"
@@ -230,7 +230,7 @@ gpui_windows = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9
 vector-installer = { path = "../vector-installer", default-features = false, features = ["ui"] }
 clipboard-win = "5"
 raw-window-handle = "0.6"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "UI_Composition", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Globalization", "Win32_Graphics_Gdi", "Win32_Security_Cryptography", "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Input_XboxController", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging", "Media_Control", "Foundation", "Foundation_Collections", "Foundation_Metadata", "Graphics", "Graphics_Capture", "Graphics_DirectX", "Graphics_DirectX_Direct3D11", "Security_Authorization_AppCapabilityAccess", "UI_Composition", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D_Fxc", "Win32_Graphics_Direct3D11", "Win32_Graphics_DirectComposition", "Win32_Graphics_Dwm", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common", "Win32_Media_Audio", "Win32_Media_MediaFoundation", "Win32_System_Ole", "Win32_System_Variant", "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture"] }
 windows-core = "0.62"
 # The inline player's WebView2 composition controller, on the windows crate WebView2 binds.
 webview2-com = "0.39"
@@ -288,8 +288,6 @@ overflow-checks = false
 # Size over speed where the CPU waits on the network or runs once per file: Tor's control and
 # directory code (its ciphers in tor-llcrypto stay at 3), netlink, audio tags, TIFF and 3D loaders.
 [profile.release.package.arti-client]
-opt-level = "s"
-[profile.release.package.fbxcel]
 opt-level = "s"
 [profile.release.package.fs-mistrust]
 opt-level = "s"
@@ -431,6 +429,8 @@ khronos-egl = { git = "https://github.com/zed-industries/khronos-egl", rev = "42
 [dev-dependencies]
 # The shared simd module checks its quantiser against this reference.
 color_quant = "1.1"
+# The binary FBX reader is checked against this one.
+fbxcel = { version = "0.9", features = ["tree"] }
 # The desktop's video encoder tests, built in with it.
 tempfile = "3"
 # The scanners that replaced regexes are tested against the patterns they replace.
@@ -444,7 +444,7 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
-# gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland.
+# gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland, and a UI scale that fits Gamescope.
 [patch."https://github.com/zed-industries/zed"]
 # gpui at the same rev: animated images redraw when their next frame is due, not every vsync.
 gpui = { path = "vendor/gpui" }

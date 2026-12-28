@@ -192,6 +192,7 @@ mod routing;
 mod newchat;
 mod hub;
 mod overlay;
+mod pad;
 mod capture;
 mod nexus;
 mod packdetails;
@@ -506,6 +507,7 @@ pub fn run() {
         log::info!("window open");
         cx.activate(true);
         tray::start(window, cx);
+        window.update(cx, |app, window, cx| app.start_pad(window, cx)).ok();
         // The menu bar's Quit, which quits even with the tray holding the window.
         #[cfg(target_os = "macos")]
         {

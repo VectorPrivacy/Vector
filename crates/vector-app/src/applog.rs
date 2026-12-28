@@ -267,6 +267,12 @@ pub fn init(data_dir: Option<PathBuf>) {
         });
     }
     let mut env = env_logger::Builder::from_default_env();
+    env.format(|out, record| {
+        let level = record.level();
+        let style = out.default_level_style(level);
+        let at = vector_core::logging::timestamp_utc();
+        writeln!(out, "[{at} {style}{level:<5}{style:#} {}] {}", record.target(), record.args()) // i18n-exempt: log format
+    });
     // No RUST_LOG on a phone: logcat is the only place a launch that never draws can be read.
     #[cfg(target_os = "android")]
     env.parse_filters(if cfg!(any(debug_assertions, feature = "test-build")) { logcat::TEST_FILTER } else { "warn" });

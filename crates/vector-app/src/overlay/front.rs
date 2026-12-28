@@ -20,6 +20,20 @@ pub fn set(key: &str, on: bool) {
     }
 }
 
+static PROGRAM: Mutex<Option<String>> = Mutex::new(None);
+
+/// The program in front with an overlay over it, if any.
+pub fn program(label: Option<String>) {
+    set(PROGRAMS, label.is_some());
+    *PROGRAM.lock().unwrap_or_else(|e| e.into_inner()) = label;
+}
+
+/// The label of a game in front.
+pub fn game() -> Option<String> {
+    let program = PROGRAM.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    program.or_else(|| FRONT.lock().unwrap_or_else(|e| e.into_inner()).iter().find(|k| *k != PROGRAMS).cloned())
+}
+
 pub fn any() -> bool {
     !FRONT.lock().unwrap_or_else(|e| e.into_inner()).is_empty()
 }
