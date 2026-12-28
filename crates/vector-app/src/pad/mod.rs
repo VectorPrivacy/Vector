@@ -44,6 +44,7 @@ pub const R3: u16 = 1 << 13;
 
 /// Whose names the buttons go by; `None` while no controller is connected.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
+#[cfg_attr(windows, allow(dead_code))]
 pub enum Kind {
     #[default]
     None,
