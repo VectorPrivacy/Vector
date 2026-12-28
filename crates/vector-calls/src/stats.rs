@@ -8,6 +8,8 @@ pub struct MediaStats {
     pub sent: AtomicU64,
     pub send_dropped: AtomicU64,
     pub received: AtomicU64,
+    /// Set once a frame from the peer says it takes a sparse stream.
+    pub peer_sparse: std::sync::atomic::AtomicBool,
     /// Frames skipped over: a hole wider than FEC covers, or a jump past a backlog.
     pub lost: AtomicU64,
     /// Frames the buffer discarded on purpose to take latency back.

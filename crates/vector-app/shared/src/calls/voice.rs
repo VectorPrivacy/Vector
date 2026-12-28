@@ -1,12 +1,11 @@
-//! A voice Channel's media: the 1:1 capture chain (echo cancelled, encoded once) sent to every
 //! peer, and each peer's own jitter buffer and decoder, mixed into one playout that is also the
 //! canceller's reference.
 
 use super::codec::Decoder;
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
-use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, FLAG_MUTED, FLAG_SHARE, play_ahead};
+use super::media::{capture_thread, level_of, now_ms, MediaStats, Outbound, StereoOut, play_ahead};
 use super::ring::SpscRing;
-use super::transport::unpack;
+use super::transport::{unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use super::FRAME;
 use crate::audio_engine::{AudioEngine, LiveLink};
 use iroh::endpoint::Connection;
@@ -34,7 +33,7 @@ pub struct VoiceEngine {
     mic: Arc<AtomicBool>,
     stats: Arc<MediaStats>,
     conns: Arc<Mutex<Vec<([u8; 32], Connection)>>>,
-    sends: Arc<Mutex<Vec<Connection>>>,
+    sends: Arc<Mutex<Vec<(Connection, Arc<MediaStats>)>>>,
     peers: Arc<Mutex<HashMap<[u8; 32], Peer>>>,
     threads: Mutex<Vec<std::thread::JoinHandle<()>>>,
 }
@@ -110,6 +109,9 @@ impl VoiceMedia for VoiceEngine {
                         continue;
                     }
                     stats.received.fetch_add(1, Ordering::Relaxed);
+                    if frame.flags & FLAG_SPARSE_OK != 0 {
+                        stats.peer_sparse.store(true, Ordering::Relaxed);
+                    }
                     jitter.lock().unwrap_or_else(|e| e.into_inner()).push(frame.seq, frame.ts_ms, frame.flags & FLAG_MUTED != 0, frame.payload, now_ms(), &stats);
                 }
             })
@@ -121,8 +123,8 @@ impl VoiceMedia for VoiceEngine {
             conns.retain(|(ep, _)| *ep != endpoint);
             conns.push((endpoint, conn.clone()));
             let mut sends = self.sends.lock().unwrap_or_else(|e| e.into_inner());
-            sends.retain(|c| !gone.contains(&c.stable_id()));
-            sends.push(conn);
+            sends.retain(|(c, _)| !gone.contains(&c.stable_id()));
+            sends.push((conn, Arc::clone(&stats)));
         }
         let peer = Peer { jitter, stats, audible: Arc::new(AtomicBool::new(true)), priority: Arc::new(AtomicBool::new(false)), gain: Arc::new(AtomicU32::new(1f32.to_bits())), level: Arc::new(AtomicU32::new(0)), rx };
         if let Some(old) = self.peers.lock().unwrap_or_else(|e| e.into_inner()).insert(endpoint, peer) {
@@ -137,7 +139,7 @@ impl VoiceMedia for VoiceEngine {
         let mut conns = self.conns.lock().unwrap_or_else(|e| e.into_inner());
         let gone: Vec<usize> = conns.iter().filter(|(ep, _)| ep == endpoint).map(|(_, c)| c.stable_id()).collect();
         conns.retain(|(ep, _)| ep != endpoint);
-        self.sends.lock().unwrap_or_else(|e| e.into_inner()).retain(|c| !gone.contains(&c.stable_id()));
+        self.sends.lock().unwrap_or_else(|e| e.into_inner()).retain(|(c, _)| !gone.contains(&c.stable_id()));
     }
 
     fn set_muted(&self, on: bool) {
