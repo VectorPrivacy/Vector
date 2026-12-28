@@ -292,7 +292,7 @@ pub fn init(packs: Option<PathBuf>) {
             Some((tag, clock)) => (tag.to_string(), Some(clock == "12")),
             None => (v, None),
         },
-        Err(_) => (sys_locale::get_locale().unwrap_or_default(), system_hour12()),
+        Err(_) => (sys_locale::get_locale().unwrap_or_default(), crate::clock::hour12()),
     };
     vector_i18n::set_system_locale(&locale, hour12);
     gpui::set_mirrored_icons(MIRRORED_ICONS);
@@ -330,6 +330,23 @@ pub fn init(packs: Option<PathBuf>) {
     crate::android::send_strings();
 }
 
+/// Takes up a clock switched in the system's settings while Vector was away.
+pub fn follow_clock(cx: &mut gpui::App) {
+    if std::env::var_os("VECTOR_LOCALE").is_some() {
+        return;
+    }
+    let read = cx.background_executor().spawn(async { crate::clock::hour12() });
+    cx.spawn(async move |cx| {
+        let hour12 = read.await;
+        cx.update(|cx| {
+            if vector_i18n::set_system_hour12(hour12) {
+                cx.refresh_windows();
+            }
+        })
+    })
+    .detach();
+}
+
 /// English is never offered: a built-in variant the system reads is simply taken.
 fn adopt_english() {
     if let Some(o) = first_launch().filter(|o| is_built_in(o.tag)) {
@@ -355,6 +372,8 @@ pub async fn init_web(data_dir: &Path) {
         }
     }
     crate::backend::langpacks::init_web(packs).await;
+    let (locale, hour12) = crate::clock::browser();
+    vector_i18n::set_system_locale(&locale, hour12);
     if let Some(tag) = device::get(KEY) {
         vector_i18n::set_language(&tag);
     }
@@ -525,30 +544,6 @@ fn nearest(want: &str, have: &[&str]) -> Option<usize> {
 /// The offer was taken or turned down: it isn't made again.
 pub fn offered(tag: &str) {
     device::set(OFFERED_KEY, tag);
-}
-
-/// The clock the system asks for, where it lets people choose one apart from their region.
-#[cfg(target_os = "macos")]
-fn system_hour12() -> Option<bool> {
-    use objc2_foundation::{NSDateFormatter, NSLocale, NSString};
-    // "j" is the locale's preferred hour, with the 24-hour switch applied: "h a" or "HH".
-    let f = NSDateFormatter::dateFormatFromTemplate_options_locale(&NSString::from_str("j"), 0, Some(&NSLocale::currentLocale()))?;
-    Some(!f.to_string().contains(['H', 'k']))
-}
-
-#[cfg(windows)]
-fn system_hour12() -> Option<bool> {
-    use windows::Win32::Globalization::{GetLocaleInfoEx, LOCALE_STIMEFORMAT};
-    let mut buf = [0u16; 80];
-    // SAFETY: a null name is the user's default locale; the buffer's length is passed with it.
-    let n = unsafe { GetLocaleInfoEx(windows::core::PCWSTR::null(), LOCALE_STIMEFORMAT, Some(&mut buf)) };
-    let format = String::from_utf16_lossy(buf.get(..(n as usize).saturating_sub(1))?);
-    (n > 0).then(|| !format.contains('H'))
-}
-
-#[cfg(not(any(target_os = "macos", windows)))]
-fn system_hour12() -> Option<bool> {
-    None
 }
 
 #[cfg(test)]

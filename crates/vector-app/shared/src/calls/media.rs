@@ -8,13 +8,13 @@ use super::aec::{EchoCanceller, SpeexAec};
 use super::codec::{Decoder, Encoder, ShareEncoder};
 use super::settings::AudioSettings;
 use super::declick::Declicker;
-use super::gate::SpeechGate;
+use super::gate::{Pause, SpeechGate};
 use super::jitter::{Jitter, Pop, MAX_PLC_RUN};
 use super::rate::{LinkSample, MeshRate, RateControl, HOLD_PROBE_EVERY, START_KBPS};
 use super::resample::Resampler;
 use super::ring::SpscRing;
 use super::settings;
-use super::transport::{pack, unpack};
+use super::transport::{pack, pack_voice, unpack, FLAG_MUTED, FLAG_SHARE, FLAG_SPARSE_OK};
 use super::{AEC_TAIL_MS, ENGINE_RATE, FRAME, FRAME_MS};
 pub use super::stats::MediaStats;
 pub use vector_core::calls::share::ShareInput;
@@ -32,11 +32,6 @@ pub(crate) fn now_ms() -> u64 {
     static START: OnceLock<Instant> = OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
-
-/// Datagram flag: the sender is muted, the payload is empty, play silence.
-pub(crate) const FLAG_MUTED: u16 = 1;
-/// Datagram flag: a frame of the shared screen's sound, stereo, its own sequence.
-pub(crate) const FLAG_SHARE: u16 = 2;
 
 /// A mesh uploads each frame once per peer, so a voice Channel climbs no higher than a
 /// 1:1 call starts.
@@ -94,27 +89,32 @@ impl StereoOut {
     }
 }
 
-/// Where captured frames go: one call's peer, or everyone in a voice Channel's call.
+/// Where captured frames go: one call's peer, or everyone in a voice Channel's call, each with
+/// the counters its receiver keeps.
 #[derive(Clone)]
 pub(crate) enum Outbound {
     One(Connection),
-    Many(Arc<Mutex<Vec<Connection>>>),
+    Many(Arc<Mutex<Vec<(Connection, Arc<MediaStats>)>>>),
 }
 
 impl Outbound {
     /// `lean` goes instead of `datagram` to the links it names, by stable id, and a `held` link
-    /// gets only `probe`, when there is one.
-    fn send(&self, datagram: bytes::Bytes, lean: Option<(bytes::Bytes, &[u64])>, held: &[u64], probe: Option<&bytes::Bytes>, stats: &MediaStats) {
+    /// gets only `probe`, when there is one. Without `due`, a peer that takes a sparse stream
+    /// is sent nothing.
+    fn send(&self, datagram: bytes::Bytes, due: bool, lean: Option<(bytes::Bytes, &[u64])>, held: &[u64], probe: Option<&bytes::Bytes>, stats: &MediaStats) {
         let sent = |c: &Connection, d: bytes::Bytes| match c.send_datagram(d) {
             Ok(()) => stats.sent.fetch_add(1, Ordering::Relaxed),
             Err(_) => stats.send_dropped.fetch_add(1, Ordering::Relaxed),
         };
-        let to = |c: &Connection, d: &bytes::Bytes| {
+        let to = |c: &Connection, peer: &MediaStats, d: &bytes::Bytes| {
             let id = c.stable_id() as u64;
             if held.binary_search(&id).is_ok() {
                 if let Some(p) = probe {
                     sent(c, p.clone());
                 }
+                return;
+            }
+            if !due && peer.peer_sparse.load(Ordering::Relaxed) {
                 return;
             }
             match &lean {
@@ -123,10 +123,10 @@ impl Outbound {
             };
         };
         match self {
-            Outbound::One(c) => to(c, &datagram),
+            Outbound::One(c) => to(c, stats, &datagram),
             Outbound::Many(peers) => {
-                for c in peers.lock().unwrap_or_else(|e| e.into_inner()).iter() {
-                    to(c, &datagram);
+                for (c, peer) in peers.lock().unwrap_or_else(|e| e.into_inner()).iter() {
+                    to(c, peer, &datagram);
                 }
             }
         }
@@ -266,6 +266,9 @@ impl MediaEngine {
                             j.push(frame.seq, frame.ts_ms, false, frame.payload, now_ms(), &stats);
                         } else {
                             stats.received.fetch_add(1, Ordering::Relaxed);
+                            if frame.flags & FLAG_SPARSE_OK != 0 {
+                                stats.peer_sparse.store(true, Ordering::Relaxed);
+                            }
                             let mut j = jitter.lock().unwrap_or_else(|e| e.into_inner());
                             j.push(frame.seq, frame.ts_ms, frame.flags & FLAG_MUTED != 0, frame.payload, now_ms(), &stats);
                         }
@@ -519,6 +522,7 @@ pub(crate) fn capture_thread(
     let mut packet = [0u8; 1500];
     let gated = matches!(out, Some(Outbound::Many(_)));
     let mut gate = SpeechGate::default();
+    let mut pause = Pause::default();
     let started = Instant::now();
     let mut seq: u16 = stats.next_seq.load(Ordering::Relaxed) as u16;
     let mut netsim = NetSim::from_env();
@@ -599,18 +603,23 @@ pub(crate) fn capture_thread(
             let ts = started.elapsed().as_millis() as u32;
             let quiet = silent || muted.load(Ordering::Relaxed) || (gated && !speaking);
             let encoded = |enc: &mut Encoder, buf: &mut [u8]| match enc.encode(&clean, buf) {
-                Ok(len) => pack(seq, ts, 0, &buf[..len]),
-                Err(_) => pack(seq, ts, FLAG_MUTED, &[]),
+                Ok(len) => pack_voice(seq, ts, Some(&buf[..len])),
+                Err(_) => pack_voice(seq, ts, None),
             };
-            let datagram = if quiet { pack(seq, ts, FLAG_MUTED, &[]) } else { encoded(&mut enc, &mut packet) };
+            let due = pause.due(quiet);
+            let datagram = if quiet { pack_voice(seq, ts, None) } else { encoded(&mut enc, &mut packet) };
             let lean_out = match lean.as_mut() {
                 Some((lean_enc, links)) if !quiet => Some((encoded(lean_enc, &mut lean_packet), links.as_slice())),
                 _ => None,
             };
-            let probe = (!held.is_empty() && seq % HOLD_PROBE_EVERY == 0).then(|| pack(seq, ts, FLAG_MUTED, &[]));
+            let probe = (!held.is_empty() && seq % HOLD_PROBE_EVERY == 0).then(|| pack_voice(seq, ts, None));
             match (netsim.as_mut(), out.one()) {
-                (Some(sim), Some(_)) => sim.offer(datagram),
-                _ => out.send(datagram, lean_out, &held, probe.as_ref(), &stats),
+                (Some(sim), Some(_)) => {
+                    if due || !stats.peer_sparse.load(Ordering::Relaxed) {
+                        sim.offer(datagram);
+                    }
+                }
+                _ => out.send(datagram, due, lean_out, &held, probe.as_ref(), &stats),
             }
             seq = seq.wrapping_add(1);
             stats.next_seq.store(seq as u32, Ordering::Relaxed);
@@ -640,7 +649,7 @@ pub(crate) fn capture_thread(
         if let Some(Outbound::Many(conns)) = out.as_ref() {
             if rate_tick.elapsed() >= Duration::from_secs(1) {
                 rate_tick = Instant::now();
-                let conns: Vec<Connection> = conns.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                let conns: Vec<Connection> = conns.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(c, _)| c.clone()).collect();
                 let samples: Vec<LinkSample> = conns
                     .iter()
                     .map(|c| {

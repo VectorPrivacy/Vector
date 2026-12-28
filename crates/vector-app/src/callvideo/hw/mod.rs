@@ -62,7 +62,42 @@ fn wanted() -> bool {
 /// Offers the machine's encoders to every sender from here on.
 pub fn register() {
     if let Some(encoders) = platform::ENCODERS.filter(|_| wanted()) {
+        #[cfg(feature = "devctl")]
+        let encoders = h264::HardwareEncoders { open: fault::open, ..encoders };
         h264::use_hardware(encoders);
+    }
+}
+
+/// Dev builds only: hardware that breaks when told to, for watching a call fall back.
+#[cfg(feature = "devctl")]
+pub mod fault {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use vector_core::calls::h264::{Coded, Hardware};
+    use vector_core::calls::wire::VideoKind;
+
+    pub static ENCODER: AtomicBool = AtomicBool::new(false);
+    pub static DECODER: AtomicBool = AtomicBool::new(false);
+
+    struct Breakable(Box<dyn Hardware>);
+
+    pub(super) fn open(kind: VideoKind, size: (usize, usize), kbps: u32, fps: u32) -> Option<Box<dyn Hardware>> {
+        let inner = (super::platform::ENCODERS?.open)(kind, size, kbps, fps)?;
+        Some(Box::new(Breakable(inner)))
+    }
+
+    impl Hardware for Breakable {
+        fn set_rate(&mut self, kbps: u32, fps: u32) -> bool {
+            self.0.set_rate(kbps, fps)
+        }
+
+        fn push(&mut self, pic: &[u8], ts_us: u64, key: bool) -> Result<bool, ()> {
+            if ENCODER.load(Ordering::Relaxed) { Err(()) } else { self.0.push(pic, ts_us, key) }
+        }
+
+        fn pull(&mut self, out: &mut Vec<u8>) -> Result<Option<Coded>, ()> {
+            self.0.pull(out)
+        }
     }
 }
 
@@ -115,6 +150,10 @@ impl Chip {
     pub fn push(&mut self, au: &[u8], ts_us: u64, key: bool, now_us: u64) -> Result<(), String> {
         if self.held.len() >= DEPTH {
             return Err("it keeps too many pictures".into()); // i18n-exempt: developer error
+        }
+        #[cfg(feature = "devctl")]
+        if fault::DECODER.load(std::sync::atomic::Ordering::Relaxed) {
+            return Err("told to fail".into()); // i18n-exempt: developer error
         }
         self.dec.push(au, ts_us, key)?;
         self.held.push_back((ts_us, now_us));
