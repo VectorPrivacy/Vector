@@ -532,7 +532,7 @@ pub fn maximized(call: &Call, seen: &Seen, win: gpui::Size<gpui::Pixels>, chrome
             .child(
                 div()
                     .id("call-max-restore")
-                    .tip(t::call_restore())
+                    .tip(if crate::pad::in_use() { crate::pad::named(t::call_back(), crate::pad::PadAction::Back) } else { t::call_restore() })
                     .absolute()
                     .top(px(12.))
                     .right(px(12.))

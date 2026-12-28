@@ -660,6 +660,8 @@ fn mic_btn(s: &Session, on: &OnAct) -> impl IntoElement {
     let off = s.mic_off();
     let tip = if s.server_muted {
         t::voice_muted_by_mod()
+    } else if crate::pad::in_use() {
+        if off { t::start_unmute() } else { t::start_mute() }
     } else if off {
         t::voice_unmute_key(key_hint('M'))
     } else {
@@ -683,6 +685,8 @@ fn deafen_btn(s: &Session, on: &OnAct) -> impl IntoElement {
     let off = s.deafened || s.server_deafened;
     let tip = if s.server_deafened {
         t::voice_deafened_by_mod()
+    } else if crate::pad::in_use() {
+        if off { t::start_undeafen() } else { t::start_deafen() }
     } else if s.deafened {
         t::voice_undeafen_key(key_hint('D'))
     } else {
@@ -973,7 +977,7 @@ pub fn fullscreen(voice: &Voice, store: &Store, seen: &Seen, me: &str, win: gpui
                 d.child(
                     div()
                         .id("voice-full-restore")
-                        .tip(t::voice_restore())
+                        .tip(if crate::pad::in_use() { crate::pad::named(t::voice_back(), crate::pad::PadAction::Back) } else { t::voice_restore() })
                         .absolute()
                         .top(px(12.))
                         .right(px(12.))

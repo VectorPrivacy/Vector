@@ -33,6 +33,8 @@ composer-translate-busy = Another language is still downloading. Try again when 
 # The bar over the message box while /translate is being written. $language is a language's name.
 composer-translating-into = Translating into { $language }
 composer-translating-hint = Enter to translate, then edit
+# The same while a game controller is in use. $button is the button that enters, such as View.
+composer-translating-hint-pad = { $button } to translate, then edit
 composer-translating-cancel = Stop translating
 composer-recording = Recording...
 composer-recording-error = Recording Error

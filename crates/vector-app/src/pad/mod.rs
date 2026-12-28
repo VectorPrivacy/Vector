@@ -27,9 +27,12 @@ mod mapper;
 
 #[cfg(feature = "devctl")]
 pub use pointer::drive as inject;
-pub use binds::{Binds, PadAction};
-pub use panel::panel;
-pub use pointer::{cursor, overlays_changed, start, summon_hint};
+pub use binds::{Binds, PadAction, matching, summon_buttons};
+pub use panel::{badge, name, named, panel, sheet};
+pub use pointer::{cursor, in_use, overlays_changed, start, summon_hint};
+
+/// Whether this platform's controllers can be read.
+pub const SUPPORTED: bool = cfg!(any(target_os = "linux", windows, target_os = "macos"));
 
 pub const A: u16 = 1 << 0;
 pub const B: u16 = 1 << 1;

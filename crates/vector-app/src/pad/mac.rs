@@ -1,4 +1,4 @@
-//! Controllers through GameController.framework, which reports input only to the app in front.
+//! Controllers through GameController.framework, asked to report while a game is in front too.
 //! Polled: quickly while one is in use, slowly while none is moving or connected.
 
 use std::time::Duration;
@@ -107,6 +107,9 @@ pub fn grab(_: bool) {}
 
 pub fn start(tx: UnboundedSender<Pad>) {
     let Some(class) = AnyClass::get(c"GCController") else { return }; // i18n-exempt: a class name
+    // The Overlay's buttons are pressed while a game is in front. Off by default since 11.3.
+    // SAFETY: a documented class property.
+    unsafe { let _: () = msg_send![class, setShouldMonitorBackgroundEvents: true]; }
     std::thread::Builder::new()
         .name("gamepads".into())
         .spawn(move || {

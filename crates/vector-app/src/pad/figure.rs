@@ -13,7 +13,7 @@ use gpui::{
 };
 use web_time::Instant;
 
-use super::binds::{button_ink, button_name, mask_name};
+use super::binds::{button_ink, button_name, mask_name, trigger_name};
 use super::pointer::{Live, Pointer};
 use super::sculpt::{self, HANDHELD, LEVEL, Layout, OFFSET, PIECES, Piece};
 use super::*;
@@ -84,12 +84,7 @@ fn what(bit: u16, binds: &Binds) -> Option<SharedString> {
 /// What is printed by a control, where that isn't plain from the drawing.
 fn printed(bit: u16, kind: Kind) -> Option<&'static str> {
     match (bit, kind) {
-        (LT, Kind::PlayStation | Kind::Deck) => Some("L2"), // i18n-exempt: as printed
-        (RT, Kind::PlayStation | Kind::Deck) => Some("R2"), // i18n-exempt: as printed
-        (LT, Kind::Nintendo) => Some("ZL"), // i18n-exempt: as printed
-        (RT, Kind::Nintendo) => Some("ZR"), // i18n-exempt: as printed
-        (LT, _) => Some("LT"), // i18n-exempt: as printed
-        (RT, _) => Some("RT"), // i18n-exempt: as printed
+        (LT | RT, _) => Some(trigger_name(bit == RT, kind)),
         (LB | RB | VIEW | START, _) => Some(button_name(bit, kind)),
         _ => None,
     }
@@ -603,8 +598,9 @@ impl Render for Stage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let runs = window.animations_run();
         let (kind, binds, recording) = {
-            let (pad, binds, recording) = self.pointer.read(cx).state();
-            (pad.kind, binds.clone(), recording)
+            let pointer = self.pointer.read(cx);
+            let (_, binds, recording) = pointer.state();
+            (pointer.face(), binds.clone(), recording)
         };
         self.sculpt(kind, cx);
         if self.failed {

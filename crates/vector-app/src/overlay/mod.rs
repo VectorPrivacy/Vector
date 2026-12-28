@@ -576,11 +576,21 @@ pub const PAGE_PAUSE_JS: &str = "(function(){if(window.__vectorHold)return;var h
 // i18n-exempt: script
 pub const PAGE_RESUME_JS: &str = "(function(){var h=window.__vectorHold;if(!h)return;window.__vectorHold=null;['mousemove','mousedown','mouseup','click','dblclick','contextmenu','wheel','pointermove','pointerdown','pointerup','pointerrawupdate'].forEach(function(t){window.removeEventListener(t,h,true)});var l=window.__vectorLock;window.__vectorLock=null;if(l&&l.isConnected&&!document.pointerLockElement){try{var p=l.requestPointerLock();if(p&&p.catch)p.catch(function(){})}catch(e){}}})()";
 
-/// Hides controllers from the page while its overlay has them, and gives them back.
+/// Keeps controllers at rest for the page while its overlay has them, and gives them back.
 // i18n-exempt: script
-pub const PADS_HOLD_JS: &str = "(function(){if(navigator.getGamepads)Object.defineProperty(navigator,'getGamepads',{configurable:true,value:function(){return[]}})})()";
+pub const PADS_HOLD_JS: &str = "window.__vectorPads&&__vectorPads.hold(true)";
 // i18n-exempt: script
-pub const PADS_FREE_JS: &str = "(function(){delete navigator.getGamepads})()";
+pub const PADS_FREE_JS: &str = "window.__vectorPads&&__vectorPads.hold(false)";
+
+/// What a game's page starts with, so it never sees the controller buttons that open its overlay.
+pub fn pads_js() -> String {
+    format!("{};{}", include_str!("pads.js"), pads_combo_js())
+}
+
+/// Tells a game's page which buttons those are now.
+pub fn pads_combo_js() -> String {
+    format!("window.__vectorPads&&(__vectorPads.combo={:?})", crate::pad::summon_buttons()) // i18n-exempt: script
+}
 
 /// The page script behind [`Host::backdrop`]: a filter on the page's body, eased, and removed
 /// once cleared so an unblurred game pays nothing for it.

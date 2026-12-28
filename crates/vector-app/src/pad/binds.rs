@@ -2,6 +2,7 @@
 //! the device's to choose, one button or two held together.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU16, Ordering};
 
 use gpui::SharedString;
 
@@ -84,14 +85,41 @@ impl Default for Binds {
     }
 }
 
+/// The Overlay's buttons, for pages to be kept from: they open on other threads.
+static SUMMON: AtomicU16 = AtomicU16::new(VIEW | START);
+
+/// The Overlay's buttons as the web's standard gamepad numbers them.
+pub fn summon_buttons() -> Vec<u8> {
+    const WEB: [(u16, u8); 14] =
+        [(A, 0), (B, 1), (X, 2), (Y, 3), (LB, 4), (RB, 5), (VIEW, 8), (START, 9), (L3, 10), (R3, 11), (UP, 12), (DOWN, 13), (LEFT, 14), (RIGHT, 15)];
+    let mask = SUMMON.load(Ordering::Relaxed);
+    WEB.iter().filter(|w| mask & w.0 != 0).map(|w| w.1).collect()
+}
+
+/// How many of a controller's actions `query` finds, in lower case. Its own words find them all.
+pub fn matching(query: &str) -> usize {
+    if !super::SUPPORTED {
+        return 0;
+    }
+    let all = format!("{} {}", crate::t::keys_pad_title(), crate::t::keys_pad_title_keys()).to_lowercase().contains(query);
+    PadAction::ALL.iter().filter(|a| all || a.label().to_lowercase().contains(query)).count()
+}
+
 impl Binds {
     pub fn load() -> Self {
         let stored: HashMap<String, u16> =
             crate::backend::device::get(STORE_KEY).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Binds(PadAction::ALL.map(|a| stored.get(a.id()).copied().filter(|m| Self::allowed(*m) || *m == 0).unwrap_or_else(|| a.default())))
+        let binds = Binds(PadAction::ALL.map(|a| stored.get(a.id()).copied().filter(|m| Self::allowed(*m) || *m == 0).unwrap_or_else(|| a.default())));
+        SUMMON.store(binds.get(PadAction::Overlay), Ordering::Relaxed);
+        binds
     }
 
     pub fn save(&self) {
+        let summon = self.get(PadAction::Overlay);
+        if SUMMON.swap(summon, Ordering::Relaxed) != summon {
+            #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
+            crate::miniapp::pads_rebound();
+        }
         let changed: HashMap<&str, u16> =
             PadAction::ALL.iter().filter(|a| self.get(**a) != a.default()).map(|a| (a.id(), self.get(*a))).collect();
         match serde_json::to_string(&changed) {
@@ -171,6 +199,18 @@ pub fn button_name(bit: u16, kind: Kind) -> &'static str {
         (LEFT, _) => "D-pad ←", // i18n-exempt: as printed
         (RIGHT, _) => "D-pad →", // i18n-exempt: as printed
         _ => "?",
+    }
+}
+
+/// What the left or right trigger is called on this kind of controller.
+pub fn trigger_name(right: bool, kind: Kind) -> &'static str {
+    match (kind, right) {
+        (Kind::PlayStation | Kind::Deck, false) => "L2", // i18n-exempt: as printed
+        (Kind::PlayStation | Kind::Deck, true) => "R2", // i18n-exempt: as printed
+        (Kind::Nintendo, false) => "ZL", // i18n-exempt: as printed
+        (Kind::Nintendo, true) => "ZR", // i18n-exempt: as printed
+        (_, false) => "LT", // i18n-exempt: as printed
+        (_, true) => "RT", // i18n-exempt: as printed
     }
 }
 

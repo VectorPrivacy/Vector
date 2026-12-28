@@ -8739,7 +8739,7 @@ impl VectorApp {
     /// single-item removal (Discord's Shift-to-skip).
     fn ask(&mut self, mut popup: kit::Popup, act: PopupAct, window: &mut Window, cx: &mut Context<Self>) {
         let skippable = act.shift_skips();
-        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") {
+        if skippable && popup.fine.is_none() && !cfg!(target_os = "android") && !crate::pad::in_use() {
             popup.fine = Some(t::dialog_shift_skip());
         }
         self.popup = Some((popup, act));
@@ -22811,6 +22811,7 @@ impl VectorApp {
             translate: self.translate_view.clone(),
             keys: self.keys.clone(),
             pad_panel: crate::pad::panel(cx),
+            tab: crate::settings::keys_tab(),
             key_filter: {
                 let filter = cx.new(|cx| TextInput::localised(t::keys_search, cx).with_look(settings_search_look(false)));
                 cx.subscribe(&filter, |app, input, _: &crate::composer::InputChanged, cx| {
@@ -24404,7 +24405,8 @@ impl VectorApp {
         let Some(cat) = cats.iter().find(|c| c.id == s.cat) else {
             return;
         };
-        let Some(id) = anchor.or(cat.anchors.first().map(|a| a.id)) else {
+        let first = if s.cat == crate::settings::KEYBOARD { Some(s.tab) } else { cat.anchors.first().map(|a| a.id) };
+        let Some(id) = anchor.or(first) else {
             return;
         };
         if !s.fresh_ids(&cats).contains(&id) {
@@ -24619,6 +24621,7 @@ impl VectorApp {
                     drop(g);
                     if s.slim_open.is_some() {
                         s.cat = id;
+                        s.tab = crate::settings::keys_tab();
                         self.mark_settings_seen(None);
                     }
                 } else if let Some(i) = s.slim_shut.iter().position(|x| *x == id) {
@@ -24633,6 +24636,7 @@ impl VectorApp {
                 s.slim_open = Some(id);
                 if s.cat != id {
                     s.cat = id;
+                    s.tab = crate::settings::keys_tab();
                     s.scroll = gpui::ScrollHandle::new();
                     self.mark_settings_seen(None);
                 }
@@ -24640,12 +24644,13 @@ impl VectorApp {
             Act::Anchor(cat, anchor) => {
                 s.open_select = None;
                 s.slim_open = Some(cat);
-                if s.cat != cat {
-                    s.cat = cat;
+                let tab = [crate::settings::KEYBOARD, crate::settings::CONTROLLER].into_iter().find(|t| *t == anchor).unwrap_or(s.tab);
+                if s.cat != cat || s.tab != tab {
+                    (s.cat, s.tab) = (cat, tab);
                     s.scroll = gpui::ScrollHandle::new();
                 }
                 let cats = crate::settings::categories(&s.offers);
-                if let Some(ix) = cats.iter().find(|c| c.id == cat).and_then(|c| c.anchors.iter().position(|a| a.id == anchor)) {
+                if let Some(ix) = cats.iter().find(|c| c.id == cat && !c.tabbed()).and_then(|c| c.anchors.iter().position(|a| a.id == anchor)) {
                     s.scroll.scroll_to_top_of_item(ix);
                 }
                 s.jumped = Some(anchor);

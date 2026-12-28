@@ -24,6 +24,8 @@ pub struct Pointer {
     mapper: Mapper,
     /// The controller as last reported.
     pad: Pad,
+    /// The last kind there was, which stays drawn once it is unplugged.
+    seen: super::Kind,
     target: Option<AnyWindowHandle>,
     main: Option<AnyWindowHandle>,
     shown: bool,
@@ -40,12 +42,21 @@ pub struct Pointer {
     pub(super) trying: bool,
 }
 
-thread_local!(static CHORD: RefCell<Vec<gpui::SharedString>> = const { RefCell::new(Vec::new()) });
+thread_local!(static IN_USE: RefCell<Option<(super::Kind, super::Binds)>> = const { RefCell::new(None) });
 
-/// The overlay's buttons by name while a controller is what was last used, for the hints to show
-/// in place of keys.
+/// Whether a controller is what was last used, so hints name its buttons and not keys.
+pub fn in_use() -> bool {
+    IN_USE.with(|u| u.borrow().is_some())
+}
+
+/// The buttons bound to `action` on the controller in use, and what kind it is.
+pub(super) fn bound(action: PadAction) -> Option<(u16, super::Kind)> {
+    IN_USE.with(|u| u.borrow().as_ref().map(|(kind, binds)| (binds.get(action), *kind))).filter(|(mask, _)| *mask != 0)
+}
+
+/// The overlay's buttons by name while a controller is in use.
 pub fn summon_hint() -> Vec<gpui::SharedString> {
-    CHORD.with(|c| c.borrow().clone())
+    bound(PadAction::Overlay).into_iter().flat_map(|(mask, kind)| super::binds::bits(mask).map(move |b| super::binds::button_name(b, kind).into())).collect()
 }
 
 /// The controller at every change, for what draws it: the pointer tells only of its buttons.
@@ -79,6 +90,16 @@ pub fn start(keys: Rc<RefCell<Keymap>>, main: AnyWindowHandle, cx: &mut App) {
         p.keys = Some(keys);
         p.main = Some(main);
     });
+    // Every hint on screen changes between keys and buttons with what is in use.
+    let mut was = in_use();
+    let pointer = cursor(cx);
+    cx.observe(&pointer, move |_, cx| {
+        let now = in_use();
+        if std::mem::replace(&mut was, now) != now {
+            cx.refresh_windows();
+        }
+    })
+    .detach();
     let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
     source::start(tx);
     cx.spawn(async move |cx| {
@@ -102,9 +123,23 @@ pub fn overlays_changed(cx: &mut App) {
 impl Pointer {
     fn show(&mut self, on: bool) {
         self.shown = on;
-        let mask = self.mapper.binds.get(PadAction::Overlay);
-        let names = (0..16).map(|i| 1u16 << i).filter(|b| on && mask & b != 0).map(|b| super::binds::button_name(b, self.pad.kind).into());
-        CHORD.with(|c| *c.borrow_mut() = names.collect());
+        self.publish();
+    }
+
+    /// Tells the hints what is in use now.
+    fn publish(&self) {
+        let now = self.using().map(|kind| (kind, self.mapper.binds.clone()));
+        IN_USE.with(|u| *u.borrow_mut() = now);
+    }
+
+    /// The controller while it is what was last used.
+    pub(super) fn using(&self) -> Option<super::Kind> {
+        Some(self.pad.kind).filter(|k| self.shown && *k != super::Kind::None)
+    }
+
+    /// The controller to draw: the one connected, the last one that was, or the commonest.
+    pub(super) fn face(&self) -> super::Kind {
+        if self.seen == super::Kind::None { super::Kind::Xbox } else { self.seen }
     }
 
     pub(super) fn state(&self) -> (Pad, &super::Binds, Option<PadAction>) {
@@ -113,6 +148,7 @@ impl Pointer {
 
     pub(super) fn record(&mut self, action: PadAction, cx: &mut Context<Self>) {
         self.recording = match self.recording {
+            _ if self.pad.kind == super::Kind::None => None,
             Some((a, _)) if a == action => None,
             _ => Some((action, 0)),
         };
@@ -122,6 +158,7 @@ impl Pointer {
     pub(super) fn rebind(&mut self, change: impl FnOnce(&mut super::Binds), cx: &mut Context<Self>) {
         change(&mut self.mapper.binds);
         self.mapper.binds.save();
+        self.publish();
         self.recording = None;
         cx.notify();
     }
@@ -157,6 +194,12 @@ pub fn drive(pad: Pad, cx: &mut App) {
     }
     let (was, summon) = this.update(cx, |p, cx| {
         let was = std::mem::replace(&mut p.pad, pad);
+        if was.kind != pad.kind {
+            p.publish();
+        }
+        if pad.kind != super::Kind::None {
+            p.seen = pad.kind;
+        }
         if was.buttons != pad.buttons || was.kind != pad.kind {
             cx.notify();
         }
@@ -384,10 +427,11 @@ impl Render for Pointer {
             },
         );
         deferred(
+            // Whole and unmirrored, as its places are the screen's in every language.
             div()
                 .absolute()
-                .top_0()
-                .left_0()
+                .inset_0()
+                .keep_ltr()
                 .child(watch.size_0())
                 .child(
                     div()

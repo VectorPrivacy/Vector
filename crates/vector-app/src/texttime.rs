@@ -6,6 +6,7 @@ use chrono::{DateTime, Datelike, Duration, Local, NaiveDate, TimeZone};
 use crate::scan::{boundary, digit, fold_letter, lit, lit_i, matches, next, prev, run, word, At};
 use std::rc::Rc;
 
+use gpui::prelude::FluentBuilder;
 use gpui::{
     AnyElement, App, InteractiveElement, IntoElement, ParentElement, Styled, Window, div,
     px, svg, AnimationExt,
@@ -1266,18 +1267,20 @@ pub fn chip_view(chip: &Chip, now: f64, left: f32, accept: Rc<dyn Fn(&mut Window
                         .group_hover("time-suggest", |s| s.text_color(gpui::white()))
                         .child(preview),
                 )
-                .child(
-                    div()
-                        .flex_shrink_0()
-                        .text_size(px(10.))
-                        .line_height(px(16.))
-                        .px(px(7.))
-                        .rounded_full()
-                        .border_1()
-                        .border_color(white_a(0.18))
-                        .text_color(white_a(0.5))
-                        .child("Tab"), // i18n-exempt: key name
-                )
+                .when(!crate::pad::in_use(), |d| {
+                    d.child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(px(10.))
+                            .line_height(px(16.))
+                            .px(px(7.))
+                            .rounded_full()
+                            .border_1()
+                            .border_color(white_a(0.18))
+                            .text_color(white_a(0.5))
+                            .child("Tab"), // i18n-exempt: key name
+                    )
+                })
                 .with_animation(
                     gpui::ElementId::NamedInteger("time-suggest".into(), s.start as u64),
                     gpui::Animation::new(std::time::Duration::from_millis(200)).with_easing(crate::kit::bezier(0.4, 0., 0.2, 1.)),

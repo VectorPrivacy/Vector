@@ -1,5 +1,5 @@
-//! The controller part of the Keybinds page: the controller itself over the buttons that can be
-//! set. Shown only while one is connected.
+//! The Controller tab of the Keybinds page: the controller itself over the buttons that can be
+//! set. With none connected it shows what one would do.
 
 use gpui::{
     AnyElement, AnyView, App, AppContext, Context, Div, Entity, FontWeight, HighlightStyle, IntoElement, Render, SharedString, StyledText,
@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::binds::{bits, button_ink, button_name, mask_name};
-use super::pointer::{Pointer, Shared};
+use super::pointer::{Pointer, Shared, bound};
 use super::*;
 use crate::theme::{c, ca, white_a};
 
@@ -58,15 +58,36 @@ fn keycap(mask: u16, kind: Kind) -> Div {
         .child(StyledText::new(mask_name(mask, kind)).with_highlights(lit))
 }
 
+/// The button bound to `action`, in its own colour, to stand where a key's name would.
+pub fn badge(action: PadAction) -> Option<Div> {
+    let (mask, kind) = bound(action)?;
+    let ink = button_ink(mask, kind).map_or(c(0xb2b2b2), |[r, g, b]| c(u32::from_be_bytes([0, r, g, b])));
+    Some(div().text_size(px(11.)).line_height(px(12.)).font_weight(FontWeight::BOLD).text_color(ink).child(mask_name(mask, kind)))
+}
+
+/// The button bound to `action` on the controller in use.
+pub fn name(action: PadAction) -> Option<String> {
+    bound(action).map(|(mask, kind)| mask_name(mask, kind))
+}
+
+/// `what`, with the button in use that does it.
+pub fn named(what: SharedString, action: PadAction) -> SharedString {
+    name(action).map_or(what.clone(), |button| crate::t::keys_pad_tip(button, what.to_string()))
+}
+
+/// What each button does, for the cheat sheet, while a controller is in use.
+pub fn sheet() -> Option<Vec<(SharedString, Div)>> {
+    super::in_use().then(|| PadAction::ALL.into_iter().filter_map(|a| bound(a).map(|(mask, kind)| (a.label(), keycap(mask, kind)))).collect())
+}
+
 impl Render for Panel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (pad, binds, recording) = {
             let (pad, binds, recording) = self.pointer.read(cx).state();
             (pad, binds.clone(), recording)
         };
-        if pad.kind == Kind::None {
-            return div().into_any_element();
-        }
+        let connected = pad.kind != Kind::None;
+        let kind = self.pointer.read(cx).face();
         let pointer = self.pointer.clone();
         let change = move |f: fn(&mut Binds, PadAction), action: PadAction| {
             let pointer = pointer.clone();
@@ -81,24 +102,29 @@ impl Render for Panel {
             .flex_col()
             .child(
                 div()
-                    .mt(px(14.))
-                    .mb(px(4.))
+                    .mb(px(6.))
+                    .min_h(px(22.))
                     .flex()
                     .justify_between()
                     .items_center()
-                    .child(div().text_size(px(12.)).font_weight(FontWeight::BOLD).text_color(white_a(0.4)).child(crate::t::keys_pad_title().to_uppercase()))
+                    .gap(px(12.))
+                    .child(div().min_w_0().text_size(px(13.)).text_color(white_a(if connected { 0.4 } else { 0.7 })).child(if connected {
+                        crate::t::keys_pad_hint()
+                    } else {
+                        crate::t::keys_pad_missing()
+                    }))
                     .when(binds != Binds::default(), |d| {
                         let pointer = self.pointer.clone();
                         d.child(
                             small(crate::t::keys_pad_reset())
                                 .id("pad-reset")
+                                .flex_shrink_0()
                                 .cursor_pointer()
                                 .hover(|d| d.bg(white_a(0.06)))
                                 .on_click(move |_, _, cx| pointer.update(cx, |p, cx| p.rebind(|b| *b = Binds::default(), cx))),
                         )
                     }),
-            )
-            .child(div().mb(px(6.)).text_size(px(13.)).text_color(white_a(0.4)).child(crate::t::keys_pad_hint()));
+            );
         // Held by the page's own element, so the model and its frames go when the page closes.
         #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
         let stage = (f32::from(window.viewport_size().width) >= ROOM).then(|| {
@@ -117,7 +143,7 @@ impl Render for Panel {
             } else if mask == 0 {
                 div().text_size(px(12.)).text_color(white_a(0.3)).child(crate::t::keys_pad_unbound()).into_any_element()
             } else {
-                keycap(mask, pad.kind).into_any_element()
+                keycap(mask, kind).into_any_element()
             };
             let record = self.pointer.clone();
             col = col.child(
@@ -134,9 +160,8 @@ impl Render for Panel {
                     .rounded(px(8.))
                     .border_b_1()
                     .border_color(c(0x1c1c1c))
-                    .cursor_pointer()
                     .hover(|d| d.bg(white_a(0.03)))
-                    .on_click(move |_, _, cx| record.update(cx, |p, cx| p.record(action, cx)))
+                    .when(connected, |d| d.cursor_pointer().on_click(move |_, _, cx| record.update(cx, |p, cx| p.record(action, cx))))
                     .map(|d| {
                         #[cfg(any(target_os = "linux", windows, target_os = "macos"))]
                         if let Some(stage) = stage.clone() {

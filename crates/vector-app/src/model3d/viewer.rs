@@ -280,7 +280,7 @@ impl ModelViewer {
         let now = Instant::now();
         let text = if self.pace_until.is_some_and(|t| t > now) {
             crate::t::model3d_roam_speed(pace_text(self.view.pace))
-        } else if self.hint_until.is_some_and(|t| t > now) {
+        } else if self.hint_until.is_some_and(|t| t > now) && (touch || !crate::pad::in_use()) {
             if touch { crate::t::model3d_roam_hint_touch() } else { crate::t::model3d_roam_hint_keys() }
         } else {
             return None;

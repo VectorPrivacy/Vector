@@ -40,6 +40,36 @@ pub struct Category {
     pub anchors: Vec<Anchor>,
 }
 
+/// The sections of the Keybinds page, each a tab of its own.
+pub const KEYBOARD: &str = "keybinds";
+pub const CONTROLLER: &str = "controller";
+
+/// The Keybinds tab for whichever of the keyboard and a controller was used last.
+pub fn keys_tab() -> &'static str {
+    if crate::pad::in_use() { CONTROLLER } else { KEYBOARD }
+}
+
+impl Category {
+    /// Whether its sections take turns behind tabs, instead of following one another.
+    pub fn tabbed(&self) -> bool {
+        self.id == "keybinds" && self.anchors.len() > 1
+    }
+
+    /// Its name and icon: Keybinds goes by the controller's while that tab is open, or would open.
+    fn face(&self, open: Option<&str>, tab: &str) -> (Label, &'static str) {
+        if self.tabbed() && (if open == Some(self.id) { tab } else { keys_tab() }) == CONTROLLER {
+            return (t::settings_page_controller, "gamepad");
+        }
+        (self.label, self.icon)
+    }
+
+    /// The sections on show, given which a search matched.
+    fn shown(&self, s: &Settings, hits: &[bool]) -> Vec<bool> {
+        let all = !hits.contains(&false);
+        self.anchors.iter().zip(hits).map(|(a, &hit)| if self.tabbed() && all { a.id == s.tab } else { hit }).collect()
+    }
+}
+
 pub const fn anchor(id: &'static str, label: Label, keys: Label) -> Anchor {
     Anchor {
         id,
@@ -80,6 +110,10 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
     if cfg!(target_os = "android") {
         notifications.push(anchor("battery", t::settings_section_battery, t::settings_section_battery_keys));
     }
+    let mut keys = vec![fresh(KEYBOARD, t::settings_section_keybinds, "0.6", t::settings_section_keybinds_keys)];
+    if crate::pad::SUPPORTED {
+        keys.push(fresh(CONTROLLER, t::keys_pad_title, "0.6", t::keys_pad_title_keys));
+    }
     let cat = |id, label, icon, anchors| Category {
         id,
         label,
@@ -104,7 +138,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
 "audio", t::settings_page_audio, "volume-max", audio),
         cat(
 "keybinds", t::settings_page_keybinds, "keyboard",
-            vec![fresh("keybinds", t::settings_section_keybinds, "0.6", t::settings_section_keybinds_keys)],
+            keys,
         ),
         cat(
 "notifications", t::settings_page_notifications, "bell", notifications),
@@ -135,7 +169,7 @@ pub fn categories(offers: &Offers) -> Vec<Category> {
         let at = out.iter().position(|c| c.id == "keybinds").map_or(out.len(), |i| i + 1);
         out.insert(
             at,
-            cat("overlay", t::settings_page_overlay, "gamepad", vec![fresh("overlay", t::settings_section_overlay, "0.6", t::settings_section_overlay_keys)]),
+            cat("overlay", t::settings_page_overlay, "overlay-layout", vec![fresh("overlay", t::settings_section_overlay, "0.6", t::settings_section_overlay_keys)]),
         );
     }
     if offers.updates {
@@ -568,6 +602,8 @@ pub const THEMES: [Theme; 7] = [
 
 pub struct Settings {
     pub cat: &'static str,
+    /// Which of the Keybinds page's tabs is open.
+    pub tab: &'static str,
     /// The chat box itself, under the composer's settings, to try them in.
     pub composer_demo: gpui::AnyView,
     pub search: Entity<TextInput>,
@@ -912,6 +948,9 @@ impl Settings {
     /// The block being read: the last whose top has passed the pane's midline, or the last of
     /// all once the scroll bottoms out, however short its block.
     pub fn active_anchor(&self, cat: &Category) -> &'static str {
+        if cat.tabbed() {
+            return self.tab;
+        }
         if let Some(j) = self.jumped {
             return j;
         }
@@ -2206,11 +2245,30 @@ fn keybinds_block(s: &Settings, on: &OnAct) -> AnyElement {
             col = col.child(div().my(px(4.)).text_size(px(12.5)).text_color(c(crate::theme::DANGER)).child(trouble.message(&h)));
         }
     }
-    if shown == 0 {
+    let elsewhere = if query.is_empty() { 0 } else { crate::pad::matching(&query) };
+    if shown + elsewhere == 0 {
         col = col.child(div().mt(px(16.)).text_size(px(14.)).text_color(white_a(0.45)).child(t::keys_no_match()));
     }
-    if query.is_empty() {
-        col = col.child(s.pad_panel.clone());
+    if elsewhere > 0 {
+        col = col.child(
+            div()
+                .id("keys-in-controller")
+                .mt(px(16.))
+                .mx(px(-8.))
+                .px(px(8.))
+                .h(px(40.))
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .rounded(px(8.))
+                .text_size(px(14.))
+                .text_color(c(0xb2b2b2))
+                .cursor_pointer()
+                .hover(|d| d.bg(white_a(0.05)).text_color(c(0xffffff)))
+                .on_click(click(on, || Act::Anchor("keybinds", CONTROLLER)))
+                .child(nav_icon("gamepad", c(0xb2b2b2)))
+                .child(t::keys_in_controller(elsewhere as i64)),
+        );
     }
     col.into_any_element()
 }
@@ -5508,7 +5566,8 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
         "routing" => crate::routing::block(&s.net, s.phone, on),
         "blocked" => blocked_block(s, on),
         "tradeoffs" => tradeoffs_block(s, on),
-        "keybinds" => keybinds_block(s, on),
+        KEYBOARD => keybinds_block(s, on),
+        CONTROLLER => s.pad_panel.clone().into_any_element(),
         "overlay" => overlay_block(s, on),
         "advanced" => row(s, "advanced", on, false),
         "logs" => line(
@@ -5545,12 +5604,54 @@ fn block(id: &str, s: &Settings, on: &OnAct) -> Option<AnyElement> {
     })
 }
 
-fn nav_icon(name: &str, color: gpui::Hsla) -> impl IntoElement {
+fn nav_icon(name: &str, color: gpui::Hsla) -> gpui::Svg {
     svg()
         .path(SharedString::from(format!("icons/{name}.svg")))
         .size(px(17.))
         .flex_shrink_0()
         .text_color(color)
+}
+
+/// The Keyboard and Controller tabs over the Keybinds page.
+fn key_tabs(s: &Settings, on: &OnAct) -> impl IntoElement {
+    let tab = |id: &'static str, icon: &str, label: SharedString| {
+        let lit = s.tab == id;
+        let ink = c(if lit { 0xffffff } else { 0x8a8a8a });
+        let group = SharedString::from(format!("keys-tab-{id}"));
+        div()
+            .id(group.clone())
+            .group(group.clone())
+            .flex_1()
+            .min_w_0()
+            .h(px(36.))
+            .px(px(16.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(9.))
+            .rounded(px(7.))
+            .text_size(px(14.))
+            .line_height(px(18.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(ink)
+            .when(lit, |d| d.bg(c(0x222222)))
+            .hover(|d| d.text_color(c(0xffffff)))
+            .cursor_pointer()
+            .on_click(click(on, move || Act::Anchor("keybinds", id)))
+            .child(nav_icon(icon, ink).group_hover(group, |d| d.text_color(c(0xffffff))))
+            .child(div().min_w_0().truncate().child(label))
+    };
+    div()
+        .max_w(px(360.))
+        .p(px(3.))
+        .flex()
+        .gap(px(3.))
+        .rounded(px(10.))
+        .border_1()
+        .border_color(c(0x262626))
+        .bg(c(0x0e0e0e))
+        .child(tab(KEYBOARD, "keyboard", t::keys_tab_keyboard()))
+        .child(tab(CONTROLLER, "gamepad", t::keys_pad_title()))
 }
 
 fn badge_new() -> impl IntoElement {
@@ -5573,6 +5674,8 @@ pub type NavFn<T> = Rc<dyn Fn(T, &mut Window, &mut App)>;
 
 /// What a sectioned settings nav acts on: its section, an anchor inside it, the cleared search.
 pub struct NavOn {
+    /// The name and icon a section goes by, where they aren't its own.
+    pub face: Option<Rc<dyn Fn(&Category) -> (Label, &'static str)>>,
     pub section: NavFn<&'static str>,
     pub anchor: NavFn<(&'static str, &'static str)>,
     pub clear: NavFn<()>,
@@ -5618,6 +5721,7 @@ pub fn section_nav(
         };
         let flag = !open && cat.anchors.iter().any(|a| fresh.contains(&a.id));
         let id = cat.id;
+        let (label, glyph) = on.face.as_ref().map_or((cat.label, cat.icon), |f| f(cat));
         let color = if cat.danger {
             c(crate::timeline::DANGER)
         } else if selected {
@@ -5633,6 +5737,9 @@ pub fn section_nav(
             c(0x5b6060)
         };
         let pick = on.section.clone();
+        // Of two tabs, a search opens the one it found.
+        let found = cat.anchors.iter().zip(&hits).find(|(_, h)| **h).map(|(a, _)| a.id);
+        let found = found.filter(|_| cat.tabbed() && hits.contains(&false)).map(|a| (a, on.anchor.clone()));
         list = list.child(
             div()
                 .id(SharedString::from(format!("cs-section-{id}")))
@@ -5663,10 +5770,13 @@ pub fn section_nav(
                     })
                 })
                 .cursor_pointer()
-                .on_click(move |_, w, cx| pick(id, w, cx))
+                .on_click(move |_, w, cx| match &found {
+                    Some((anchor, jump)) => jump((id, *anchor), w, cx),
+                    None => pick(id, w, cx),
+                })
                 .child(
                     svg()
-                        .path(SharedString::from(format!("icons/{}.svg", cat.icon)))
+                        .path(SharedString::from(format!("icons/{glyph}.svg")))
                         .size(px(17.))
                         .flex_shrink_0()
                         .text_color(icon)
@@ -5676,7 +5786,7 @@ pub fn section_nav(
                             })
                         }),
                 )
-                .child(div().min_w_0().truncate().child((cat.label)()))
+                .child(div().min_w_0().truncate().child(label()))
                 .when(flag, |d| d.child(badge_new())),
         );
         // `.cs-anchors-wrap`: the row grows while its anchors fade and settle into place.
@@ -5890,6 +6000,10 @@ fn nav(
         .into_any_element();
     let (a, b, c_) = (on.clone(), on.clone(), on.clone());
     let nav_on = NavOn {
+        face: Some({
+            let (slim, slim_open, cat, tab) = (s.slim, s.slim_open, s.cat, s.tab);
+            Rc::new(move |c: &Category| c.face(if slim { slim_open } else { Some(cat) }, tab))
+        }),
         section: Rc::new(move |id, w, cx| a(Act::Category(id), w, cx)),
         anchor: Rc::new(move |(cat, anchor), w, cx| b(Act::Anchor(cat, anchor), w, cx)),
         clear: Rc::new(move |_, w, cx| c_(Act::ClearSearch, w, cx)),
@@ -5916,13 +6030,15 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
     let fresh = s.fresh_ids(&cats);
     let cat = cats.iter().find(|c| c.id == s.cat).unwrap_or(&cats[0]);
     let active = s.active_anchor(cat);
+    let tabbed = cat.tabbed();
     let pane = width - crate::ui::list_w();
     let gutter = crate::kit::page_gutter(pane);
-    let blocks = cat.anchors.iter().enumerate().map(|(i, a)| {
+    let tabs = tabbed.then(|| div().px(px(gutter)).pt(px(22.)).child(key_tabs(s, on)));
+    let blocks = cat.anchors.iter().filter(|a| !tabbed || a.id == s.tab).enumerate().map(|(i, a)| {
         // `.cs-content.st-page`: a 720px column at the pane's left, inside its gutters.
         div().max_w(px(720. + 2. * gutter)).px(px(gutter)).child(
             div()
-                .pt(px(30.))
+                .pt(px(if tabbed { 22. } else { 30. }))
                 .pb(px(34.))
                 .when(i > 0, |d| d.border_t_1().border_color(c(0x262626)))
                 .child({
@@ -5982,8 +6098,9 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
                 .text_size(px(16.))
                 .line_height(px(19.))
                 .text_color(c(0xffffff))
-                .child((cat.label)()),
+                .child(cat.face(Some(s.cat), s.tab).0()),
         )
+        .children(tabs)
         .child(
             div()
                 .id(SharedString::from(format!("cs-scroll-{}", cat.id)))
@@ -5992,7 +6109,7 @@ pub fn view(s: &Settings, width: f32, on: &OnAct, cx: &App) -> AnyElement {
                 .overflow_y_scroll()
                 .track_scroll(&s.scroll)
                 .when(s.jumped.is_some(), |d| d.on_scroll(click_wheel(on)))
-                .pt(px(12.))
+                .when(!tabbed, |d| d.pt(px(12.)))
                 .children(blocks)
                 .child(div().h(px(140.))),
         );
