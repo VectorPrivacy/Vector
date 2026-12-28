@@ -2732,6 +2732,11 @@ fn get_scale_factor(
         return scale;
     }
 
+    if let Some(scale) = get_gamescope_scale_factor(connection, screen_index) {
+        log::info!("Using Gamescope scale factor: {}", scale);
+        return scale;
+    }
+
     if let Some(scale) = get_randr_scale_factor(connection, screen_index) {
         log::info!("Using RandR scale factor: {}", scale);
         return scale;
@@ -2739,6 +2744,39 @@ fn get_scale_factor(
 
     log::info!("Using default scale factor: 1.0");
     1.0
+}
+
+/// Gamescope passes the panel's millimetres on to X at any game resolution, so a DPI scale
+/// leaves a handheld about 600 logical pixels wide. Its screen is sized from pixels instead.
+fn get_gamescope_scale_factor(connection: &XCBConnection, screen_index: usize) -> Option<f32> {
+    let screen = connection.setup().roots.get(screen_index)?;
+    let atom = connection
+        .intern_atom(true, b"GAMESCOPE_XWAYLAND_SERVER_ID")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
+    if atom == x11rb::NONE {
+        return None;
+    }
+    let property = connection
+        .get_property(false, screen.root, atom, xproto::AtomEnum::CARDINAL, 0, 1)
+        .ok()?
+        .reply()
+        .ok()?;
+    property.value32()?.next()?;
+    Some(gamescope_scale_factor(
+        screen.width_in_pixels,
+        screen.height_in_pixels,
+    ))
+}
+
+/// 1 on a 1280x800 screen, growing with it. Under 600 rows it shrinks, so windows still fit.
+fn gamescope_scale_factor(width: u16, height: u16) -> f32 {
+    let (width, height) = (f32::from(width), f32::from(height));
+    let fit = (width / 1280.0).min(height / 800.0);
+    let floor = (height / 600.0).min(1.0);
+    (fit.max(floor) * 12.0).round() / 12.0
 }
 
 fn get_randr_scale_factor(connection: &XCBConnection, screen_index: usize) -> Option<f32> {
@@ -2985,6 +3023,15 @@ mod tests {
         }
 
         panic!("test keymap should support a non-locked secondary layout");
+    }
+
+    #[test]
+    fn gamescope_scales_by_pixels() {
+        assert_eq!(gamescope_scale_factor(1280, 800), 1.0);
+        assert_eq!(gamescope_scale_factor(1280, 720), 1.0);
+        assert_eq!(gamescope_scale_factor(1920, 1080), 16.0 / 12.0);
+        assert_eq!(gamescope_scale_factor(3840, 2160), 32.0 / 12.0);
+        assert_eq!(gamescope_scale_factor(800, 500), 10.0 / 12.0);
     }
 
     #[test]

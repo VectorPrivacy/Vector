@@ -444,7 +444,7 @@ gpui = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503de
 [target.'cfg(target_os = "macos")'.dev-dependencies]
 gpui_apple = { git = "https://github.com/zed-industries/zed", rev = "f8cfc7ed9e57503def9479138894f3139f5400cc" }
 
-# gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland.
+# gpui_linux at the same rev, plus file references on the clipboard (text/uri-list) for X11 and Wayland, and a UI scale that fits Gamescope.
 [patch."https://github.com/zed-industries/zed"]
 # gpui at the same rev: animated images redraw when their next frame is due, not every vsync.
 gpui = { path = "vendor/gpui" }
