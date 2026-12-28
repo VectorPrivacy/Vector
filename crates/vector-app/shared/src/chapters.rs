@@ -84,15 +84,8 @@ pub fn parse_chap(body: &[u8], v24: bool) -> Option<Chapter> {
     Some(Chapter { start_ms: start, end_ms: None, title })
 }
 
-fn read_id3(tag: &lofty::id3::v2::Id3v2Tag) -> Vec<Chapter> {
-    use lofty::id3::v2::{Frame, Id3v2Version};
-    let v24 = matches!(tag.original_version(), Id3v2Version::V4);
-    let chapters = tag
-        .into_iter()
-        .filter(|f| f.id_str() == "CHAP")
-        .filter_map(|f| match f { Frame::Binary(b) => parse_chap(&b.data, v24), _ => None })
-        .collect();
-    finish(chapters)
+fn read_id3(id3: &vector_tags::Id3Frames) -> Vec<Chapter> {
+    finish(id3.chapters.iter().filter_map(|body| parse_chap(body, id3.v24)).collect())
 }
 
 // ── cue sheets ──
@@ -134,69 +127,16 @@ pub fn parse_cue(text: &str) -> Vec<Chapter> {
     finish(chapters)
 }
 
-fn read_cue_comment(tagged: &lofty::file::TaggedFile) -> Vec<Chapter> {
-    use lofty::file::TaggedFileExt;
-    use lofty::tag::TagType;
-    for tag in tagged.tags() {
-        if tag.tag_type() != TagType::VorbisComments {
-            continue;
-        }
-        for item in tag.items() {
-            if let lofty::tag::ItemValue::Text(text) = item.value() {
-                if text.contains("TRACK") && text.contains("INDEX") {
-                    let chapters = parse_cue(text);
-                    if !chapters.is_empty() {
-                        return chapters;
-                    }
-                }
-            }
-        }
-    }
-    Vec::new()
-}
-
-/// FLAC's binary CUESHEET block: points without titles.
-fn read_flac_cues(input: &crate::audio_engine::AudioInput) -> Vec<Chapter> {
-    use symphonia::core::formats::FormatOptions;
-    use symphonia::core::io::MediaSourceStream;
-    use symphonia::core::meta::MetadataOptions;
-    use symphonia::core::probe::Hint;
-    let Ok(file) = input.open() else { return Vec::new() };
-    let mss = MediaSourceStream::new(file, Default::default());
-    let mut hint = Hint::new();
-    hint.with_extension("flac");
-    let Ok(probed) = symphonia::default::get_probe().format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default()) else {
-        return Vec::new();
-    };
-    let format = probed.format;
-    let Some(rate) = format.default_track().and_then(|t| t.codec_params.sample_rate) else { return Vec::new() };
-    // Tracks 170 (CD) and 255 are the lead-out: the end of the disc, not a song.
-    let chapters = format
-        .cues()
-        .iter()
-        .filter(|c| c.index != 170 && c.index != 255)
-        .filter_map(|c| {
-            let ms = c.start_ts.checked_mul(1000)? / rate as u64;
-            Some(Chapter { start_ms: u32::try_from(ms).ok()?, end_ms: None, title: String::new() })
-        })
-        .collect();
-    finish(chapters)
-}
-
 /// Every source a file might carry, most descriptive first; empty when it is one track.
-/// `id3` is an MP3's raw tag, read once by the caller for this and the lyrics.
-pub fn read(input: &crate::audio_engine::AudioInput, tagged: &lofty::file::TaggedFile, id3: Option<&lofty::id3::v2::Id3v2Tag>) -> Vec<Chapter> {
-    if let Some(tag) = id3 {
-        return read_id3(tag);
+pub fn read(tags: &vector_tags::Tags, mp3: bool) -> Vec<Chapter> {
+    if let Some(id3) = tags.id3.as_ref().filter(|_| mp3) {
+        return read_id3(id3);
     }
-    let from_cue = read_cue_comment(tagged);
-    if !from_cue.is_empty() {
-        return from_cue;
-    }
-    if input.extension().as_deref() == Some("flac") {
-        return read_flac_cues(input);
-    }
-    Vec::new()
+    let from_cue = tags.cue_sheets.iter().map(|text| parse_cue(text)).find(|c| !c.is_empty());
+    from_cue.unwrap_or_else(|| {
+        // FLAC's binary CUESHEET block: points without titles.
+        finish(tags.cue_points.iter().map(|&ms| Chapter { start_ms: ms, end_ms: None, title: String::new() }).collect())
+    })
 }
 
 #[cfg(test)]

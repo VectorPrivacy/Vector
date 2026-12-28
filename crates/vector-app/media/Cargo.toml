@@ -22,7 +22,7 @@ rustfft = "6.2"
 rand = "0.8"
 bytes = "1"
 async-trait = "0.1"
-lofty = "0.24"
+vector-tags = { path = "../../vector-tags" }
 rayon = "1"
 reqwest = { version = "0.13", default-features = false, features = ["stream"] }
 iroh-gossip = { version = "0.101", default-features = false, features = ["net"] }

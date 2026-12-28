@@ -11,6 +11,7 @@ on:
       - 'crates/vector-i18n/**'
       - 'crates/vector-core/**'
       - 'crates/vector-argon2id/**'
+      - 'crates/vector-tags/**'
       - 'crates/vector-calls/**'
       - 'crates/vector-app/shared/**'
       - 'scripts/build-ffmpeg.sh'

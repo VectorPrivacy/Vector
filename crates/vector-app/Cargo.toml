@@ -295,8 +295,6 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.gltf-json]
 opt-level = "s"
-[profile.release.package.lofty]
-opt-level = "s"
 [profile.release.package.netlink-packet-core]
 opt-level = "s"
 [profile.release.package.netlink-packet-route]

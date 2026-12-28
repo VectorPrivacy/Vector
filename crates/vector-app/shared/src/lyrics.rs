@@ -204,44 +204,21 @@ pub fn from_sylt(entries: &[(u32, String)]) -> Option<Lyrics> {
 }
 
 /// Everything a file carries, synchronised lyrics first.
-/// `id3` is an MP3's raw tag, read once by the caller for this and the chapters.
-pub fn read(tagged: &lofty::file::TaggedFile, id3: Option<&lofty::id3::v2::Id3v2Tag>) -> Option<Lyrics> {
-    use lofty::file::TaggedFileExt;
-    use lofty::tag::ItemKey;
-    if let Some(sylt) = id3.and_then(read_sylt) {
-        return Some(sylt);
+pub fn read(tags: &vector_tags::Tags, mp3: bool) -> Option<Lyrics> {
+    // ID3v2's SYLT, followed only in an MP3.
+    let sylt = tags.id3.as_ref().filter(|_| mp3).and_then(|id3| id3.synced.iter().find_map(|entries| from_sylt(entries)));
+    if sylt.is_some() {
+        return sylt;
     }
     let mut best: Option<Lyrics> = None;
-    for tag in tagged.tags() {
-        for key in [ItemKey::Lyrics, ItemKey::UnsyncLyrics] {
-            let Some(text) = tag.get_string(key) else { continue };
-            let Some(lyrics) = parse_text(text) else { continue };
-            if lyrics.synced {
-                return Some(lyrics);
-            }
-            best.get_or_insert(lyrics);
-        }
-    }
-    best
-}
-
-/// ID3v2's SYLT, which lofty keeps as raw bytes; only millisecond stamps can be followed.
-fn read_sylt(tag: &lofty::id3::v2::Id3v2Tag) -> Option<Lyrics> {
-    use lofty::id3::v2::{Frame, SynchronizedTextFrame, TimestampFormat};
-    for frame in tag {
-        if frame.id_str() != "SYLT" {
-            continue;
-        }
-        let Frame::Binary(bin) = frame else { continue };
-        let Ok(sylt) = SynchronizedTextFrame::parse(&bin.data, frame.flags()) else { continue };
-        if !matches!(sylt.timestamp_format, TimestampFormat::MS) {
-            continue;
-        }
-        if let Some(lyrics) = from_sylt(&sylt.content) {
+    for text in tags.tags.iter().flat_map(|tag| &tag.lyrics) {
+        let Some(lyrics) = parse_text(text) else { continue };
+        if lyrics.synced {
             return Some(lyrics);
         }
+        best.get_or_insert(lyrics);
     }
-    None
+    best
 }
 
 #[cfg(test)]
