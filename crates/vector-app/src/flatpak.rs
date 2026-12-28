@@ -25,3 +25,35 @@ pub fn games_need() -> Vec<&'static str> {
 pub fn grant_command(need: &[&str]) -> String {
     format!("flatpak override --user {} io.vectorapp.Vector", need.join(" ")) // i18n-exempt: shell command
 }
+
+/// The branch this copy was installed from.
+pub fn branch() -> Option<String> {
+    if !sandboxed() {
+        return None;
+    }
+    branch_of(&std::fs::read_to_string("/.flatpak-info").ok()?)
+}
+
+fn branch_of(info: &str) -> Option<String> {
+    let instance = info.split("[Instance]").nth(1)?.split("\n[").next()?;
+    instance.lines().find_map(|line| line.strip_prefix("branch=")).map(|b| b.trim().to_string())
+}
+
+/// Whether the installed branch settles the update channel: `stable` or `beta` from our repository.
+pub fn beta_branch() -> Option<bool> {
+    match branch()?.as_str() {
+        "beta" => Some(true),
+        "stable" => Some(false),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_branch_is_the_instances_own() {
+        let info = "[Application]\nname=io.vectorapp.Vector\n\n[Instance]\ninstance-id=1\nbranch=beta\narch=x86_64\n\n[Context]\nshared=network;\n";
+        assert_eq!(super::branch_of(info).as_deref(), Some("beta"));
+        assert_eq!(super::branch_of("[Application]\nname=x\n"), None);
+    }
+}

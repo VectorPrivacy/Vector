@@ -85,6 +85,9 @@ pub fn beta() -> bool {
     if super::install::store().is_some() {
         return false;
     }
+    if let Some(beta) = crate::flatpak::beta_branch() {
+        return beta;
+    }
     match super::device::get("beta_updates").as_deref() {
         Some("true") => true,
         Some("false") => false,
