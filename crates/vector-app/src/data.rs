@@ -366,7 +366,7 @@ impl Community {
             .as_deref()
             .and_then(|id| self.channel(id))
             .filter(|c| c.visible())
-            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)))
+            .or_else(|| self.primary_channel.as_deref().and_then(|id| self.channel(id)).filter(|c| c.visible()))
             .or_else(|| self.channels.iter().find(|c| !c.is_voice() && c.visible()))
     }
 }
@@ -2662,5 +2662,23 @@ mod ui_profile_tests {
         assert_eq!(ASKED.with(|a| a.get()), 1);
         let _ = UiProfile::keyed(SlimProfile { id: "npub1b".into(), about: "late".into(), ..Default::default() });
         assert_eq!(&*details::get("npub1b").about, "late");
+    }
+
+    #[test]
+    fn an_empty_channel_list_knows_why() {
+        use super::{Channel, Community, NoChannels};
+        let channel = |private, readable, perms: Option<&str>| Channel { channel_id: "a".into(), private, readable, my_permissions: perms.map(str::to_string), ..Default::default() };
+        let why = |channels, primary: Option<&str>| {
+            let com = Community { channels, primary_channel: primary.map(str::to_string), ..Default::default() };
+            assert!(com.no_channels().is_none() || com.landing().is_none());
+            com.no_channels()
+        };
+        let view = (1u64 << 13).to_string();
+        assert_eq!(why(vec![], None), Some(NoChannels::NoneMade));
+        assert_eq!(why(vec![channel(false, true, Some("0"))], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, None)], Some("a")), Some(NoChannels::NoAccess));
+        assert_eq!(why(vec![channel(true, false, Some(&view))], Some("a")), Some(NoChannels::AwaitingKeys));
+        assert_eq!(why(vec![channel(true, true, Some(&view))], None), None);
+        assert_eq!(why(vec![channel(false, true, None)], None), None);
     }
 }

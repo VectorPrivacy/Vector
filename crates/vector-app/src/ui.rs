@@ -16191,7 +16191,7 @@ impl VectorApp {
                 }
                 let landing = {
                     let store = app.store.borrow();
-                    app.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|c| c.landing()).filter(|c| c.visible()).map(|c| c.channel_id.clone())
+                    app.community.as_ref().and_then(|v| store.community(&v.id)).and_then(|c| c.landing()).map(|c| c.channel_id.clone())
                 };
                 if let Some(channel) = landing {
                     app.open_channel(channel, window, cx);
@@ -27925,6 +27925,36 @@ mod tests {
         app.update_in(&mut cx, |a, window, cx| a.open_community_to(community.clone(), Some(channel.clone()), window, cx));
         cx.run_until_parked();
         assert_ne!(open(&mut cx).as_deref(), Some(channel.as_str()), "opened through its Community");
+    }
+
+    #[gpui::test]
+    fn a_first_channel_arriving_opens_by_itself(cx: &mut gpui::TestAppContext) {
+        cx.executor().allow_parking();
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let (community, channel) = store
+            .communities
+            .iter()
+            .find_map(|c| c.channels.iter().find(|ch| !ch.is_voice() && store.chat(&ch.channel_id).is_some()).map(|ch| (c.community_id.clone(), ch.channel_id.clone())))
+            .unwrap();
+        let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+        com.channels.iter_mut().for_each(|c| c.my_permissions = Some("0".into()));
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(main.into(), cx);
+        app.update_in(&mut cx, |a, window, cx| a.open_community(community.clone(), window, cx));
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()), None, "nothing to land on");
+        app.update_in(&mut cx, |a, _, cx| {
+            let mut store = a.store.borrow_mut();
+            let com = store.communities.edit().iter_mut().find(|c| c.community_id == community).unwrap();
+            com.channels.iter_mut().find(|c| c.channel_id == channel).unwrap().my_permissions = None;
+            drop(store);
+            a.landing_due = true;
+            cx.notify();
+        });
+        cx.run_until_parked();
+        assert_eq!(app.read_with(&cx, |a, _| a.open.clone()).as_deref(), Some(channel.as_str()));
     }
 
     #[gpui::test]
