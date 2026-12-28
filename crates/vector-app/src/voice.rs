@@ -1357,6 +1357,31 @@ pub fn stage_in(
     let own = session.and_then(Session::own_trouble);
     let glow = |npub: &str| voice.glow.borrow().get(npub);
     let name_of = |npub: &str| if npub == me { t::voice_you().to_string() } else { store.chat_name(npub, channel) };
+    let quality = || {
+        session.filter(|s| s.can_video).map(|s| {
+            let [camera, screen] = s.video_targets;
+            let label = screen.or(camera).map_or_else(t::call_stream_quality, |v| crate::streamquality::chip_label(v.height, v.fps));
+            div()
+                .id("voice-quality")
+                .debug_selector(|| "voice-quality".into())
+                .flex()
+                .flex_shrink_0()
+                .items_center()
+                .gap(px(5.))
+                .px(px(8.))
+                .py(px(2.))
+                .rounded_full()
+                .bg(white_a(0.07))
+                .hover(|d| d.bg(white_a(0.14)))
+                .cursor_pointer()
+                .text_size(px(12.))
+                .text_color(white_a(0.8))
+                .tip(t::call_stream_quality())
+                .on_click(click(on, Act::Quality))
+                .child(label)
+                .child(svg().path("ui/caret-down.svg").w(px(8.)).h(px(5.)).text_color(white_a(0.6)))
+        })
+    };
     let status = div()
         .flex()
         .items_center()
@@ -1374,29 +1399,7 @@ pub fn stage_in(
                     .child(if s.viewers > 0 { t::voice_sharing_watched(s.viewers) } else { t::voice_sharing() }),
             )
         })
-        .when_some(session.filter(|s| s.can_video), |d, s| {
-            let [camera, screen] = s.video_targets;
-            let label = screen.or(camera).map_or_else(t::call_stream_quality, |v| crate::streamquality::chip_label(v.height, v.fps));
-            d.child(
-                div()
-                    .id("voice-quality")
-                    .flex()
-                    .flex_shrink_0()
-                    .items_center()
-                    .gap(px(5.))
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded_full()
-                    .bg(white_a(0.07))
-                    .hover(|d| d.bg(white_a(0.14)))
-                    .cursor_pointer()
-                    .text_color(white_a(0.8))
-                    .tip(t::call_stream_quality())
-                    .on_click(click(on, Act::Quality))
-                    .child(label)
-                    .child(svg().path("ui/caret-down.svg").w(px(8.)).h(px(5.)).text_color(white_a(0.6))),
-            )
-        })
+        .children(quality())
         .when(session.is_some_and(|s| !s.mic), |d| {
             d.child(div().child("·")).child(
                 div()
@@ -1494,6 +1497,8 @@ pub fn stage_in(
                         .items_center()
                         .gap(px(8.))
                         .child(faces)
+                        // Short on room: only while there is a stream of ours to set.
+                        .children(quality().filter(|_| session.is_some_and(|s| s.camera || s.sharing)))
                         .child(div().debug_selector(|| "voice-controls".into()).flex_shrink_0().p(px(4.)).rounded_full().bg(c(PILL_BG)).border_1().border_color(white_a(0.08)).child(controls(false))),
                 )
                 .into_any_element()

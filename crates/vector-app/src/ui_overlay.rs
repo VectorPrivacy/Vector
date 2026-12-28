@@ -2338,7 +2338,8 @@ mod tests {
             let panel = cx.debug_bounds("overlay-panel").unwrap();
             let screen = cx.debug_bounds("voice-screen").expect("the share is shown");
             let controls = cx.debug_bounds("voice-controls").expect("the controls are shown");
-            for part in [screen, controls] {
+            let quality = cx.debug_bounds("voice-quality").expect("stream quality is offered");
+            for part in [screen, controls, quality] {
                 assert!(part.top() >= panel.top() + px(40.) && part.bottom() <= panel.bottom(), "{w}x{h}: {part:?} leaves {panel:?}");
             }
             assert!(screen.size.height >= px(60.), "{w}x{h}: {screen:?} is too small to watch");
