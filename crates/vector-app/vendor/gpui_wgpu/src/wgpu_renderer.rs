@@ -15,7 +15,8 @@ use std::cell::RefCell;
 use std::num::NonZeroU64;
 use std::ops::Range;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, OnceLock};
 
 #[cfg(not(target_family = "wasm"))]
 #[path = "self_test.rs"]
@@ -222,6 +223,9 @@ fn building<'s, T>(_: &'s std::thread::Scope<'s, '_>, _: bool, build: impl FnOnc
     Building::Built(build())
 }
 
+/// Frames drawn, by which [`WgpuRenderer::prepare_holes`] knows when nothing moves.
+static FRAMES: AtomicU32 = AtomicU32::new(0);
+
 struct WgpuPipelines {
     quads: wgpu::RenderPipeline,
     /// `None` where the driver refused them: the full shaders draw everything.
@@ -238,8 +242,9 @@ struct WgpuPipelines {
     mono_sprites: wgpu::RenderPipeline,
     subpixel_sprites: Option<wgpu::RenderPipeline>,
     poly_sprites: wgpu::RenderPipeline,
-    /// Built with the first frame that punches a hole: [`Self::poly_holes`].
-    poly_holes: Option<wgpu::RenderPipeline>,
+    /// Built with the first frame that punches a hole, or ahead of it:
+    /// [`WgpuRenderer::prepare_holes`].
+    poly_holes: Arc<OnceLock<wgpu::RenderPipeline>>,
     #[allow(dead_code)]
     surfaces: wgpu::RenderPipeline,
 }
@@ -260,6 +265,7 @@ struct InstanceBindings {
     polychrome_sprites: InstanceBinding,
 }
 
+#[derive(Clone)]
 struct WgpuBindGroupLayouts {
     globals: wgpu::BindGroupLayout,
     instances: wgpu::BindGroupLayout,
@@ -1260,7 +1266,7 @@ impl WgpuRendererCore {
                 mono_sprites: mono_sprites.done(),
                 subpixel_sprites: subpixel_sprites.map(Building::done),
                 poly_sprites: poly_sprites.done(),
-                poly_holes: None,
+                poly_holes: Arc::default(),
                 surfaces: surfaces.done(),
             }
         });
@@ -1277,10 +1283,16 @@ impl WgpuRendererCore {
         format: wgpu::TextureFormat,
         uses_webgl_instance_data: bool,
     ) -> wgpu::RenderPipeline {
-        let source = if uses_webgl_instance_data { WEBGL_SHADERS } else { STORAGE_BUFFER_SHADERS };
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("gpui_hole_shaders"),
-            source: wgpu::ShaderSource::Wgsl(source.into()),
+        let wgsl = if uses_webgl_instance_data { WEBGL_SHADERS } else { STORAGE_BUFFER_SHADERS };
+        let module = |source| device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("gpui_hole_shaders"), source });
+        const STAGES: [&str; 2] = ["vs_poly_sprite", "fs_poly_hole"];
+        #[cfg(not(target_family = "wasm"))]
+        let cut = crate::shader_stages::cut(wgsl, STAGES).map(|m| m.map(|m| module(wgpu::ShaderSource::Naga(std::borrow::Cow::Owned(m)))));
+        #[cfg(target_family = "wasm")]
+        let cut = None::<[wgpu::ShaderModule; 2]>;
+        let [vertex, fragment] = cut.unwrap_or_else(|| {
+            let whole = module(wgpu::ShaderSource::Wgsl(wgsl.into()));
+            [whole.clone(), whole]
         });
         let erase = wgpu::BlendComponent {
             src_factor: wgpu::BlendFactor::Zero,
@@ -1296,14 +1308,14 @@ impl WgpuRendererCore {
             label: Some("poly_holes"),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
-                module: &module,
-                entry_point: Some("vs_poly_sprite"),
+                module: &vertex,
+                entry_point: Some(STAGES[0]),
                 buffers: &[],
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             },
             fragment: Some(wgpu::FragmentState {
-                module: &module,
-                entry_point: Some("fs_poly_hole"),
+                module: &fragment,
+                entry_point: Some(STAGES[1]),
                 targets: &[Some(wgpu::ColorTargetState {
                     format,
                     blend: Some(wgpu::BlendState { color: erase, alpha: erase }),
@@ -1503,6 +1515,36 @@ impl WgpuRenderer {
     pub fn upload_only(&mut self) {
         if let Some(core) = self.core() {
             core.resources.queue.submit(core.atlas.take_uploads());
+        }
+    }
+
+    /// Builds what the first compositor picture needs on a thread of its own, once `after` has let
+    /// the start-up pass and nothing is moving: on GL the drawing thread waits for the build.
+    #[cfg(not(target_family = "wasm"))]
+    pub fn prepare_holes(&self, after: std::time::Duration) {
+        let Some(core) = self.core() else { return };
+        let r = &core.resources;
+        if r.pipelines.poly_holes.get().is_some() {
+            return;
+        }
+        let (made, device, layouts) = (r.pipelines.poly_holes.clone(), r.device.clone(), r.bind_group_layouts.clone());
+        let (format, webgl) = (core.target_format, core.uses_webgl_instance_data);
+        let build = move || {
+            const REST: std::time::Duration = std::time::Duration::from_millis(400);
+            std::thread::sleep(after);
+            let mut frames = FRAMES.load(Ordering::Relaxed);
+            for _ in 0..25 {
+                std::thread::sleep(REST);
+                let now = FRAMES.load(Ordering::Relaxed);
+                if now == frames || made.get().is_some() {
+                    break;
+                }
+                frames = now;
+            }
+            made.get_or_init(|| WgpuRendererCore::create_hole_pipeline(&device, &layouts, format, webgl));
+        };
+        if let Err(error) = std::thread::Builder::new().name("gpu".into()).spawn(build) {
+            log::warn!("compositor pictures' pipeline is left for the first of them: {error}");
         }
     }
 
@@ -2002,14 +2044,12 @@ impl WgpuRendererCore {
             };
             gpui::draw_stats::fill(scene.fill(gpui::size(gpui::ScaledPixels(w), gpui::ScaledPixels(h))), redrawn);
         }
-        if self.resources.pipelines.poly_holes.is_none() && scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
-            let r = &mut self.resources;
-            r.pipelines.poly_holes = Some(Self::create_hole_pipeline(
-                &r.device,
-                &r.bind_group_layouts,
-                self.target_format,
-                self.uses_webgl_instance_data,
-            ));
+        FRAMES.fetch_add(1, Ordering::Relaxed);
+        if scene.polychrome_sprites.iter().any(|s| s.hole != 0) {
+            let r = &self.resources;
+            r.pipelines.poly_holes.get_or_init(|| {
+                Self::create_hole_pipeline(&r.device, &r.bind_group_layouts, self.target_format, self.uses_webgl_instance_data)
+            });
         }
         if scene.paths.is_empty() {
             self.pathless_frames = self.pathless_frames.saturating_add(1);
@@ -2350,7 +2390,7 @@ impl WgpuRendererCore {
                             while start < sprites.len() {
                                 let hole = sprites[start].hole != 0;
                                 let len = sprites[start..].iter().take_while(|s| (s.hole != 0) == hole).count();
-                                let pipeline = match (hole, &pipelines.poly_holes) {
+                                let pipeline = match (hole, pipelines.poly_holes.get()) {
                                     (false, _) => &pipelines.poly_sprites,
                                     (true, Some(holes)) => holes,
                                     (true, None) => {

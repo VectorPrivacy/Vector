@@ -49,6 +49,18 @@ impl<'a> Stages<'a> {
     }
 }
 
+/// `names`' stages of `wgsl`, read and cut out here and now. GL compiles all a module holds, used
+/// or not.
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn cut<const N: usize>(wgsl: &str, names: [&str; N]) -> Option<[wgpu::naga::Module; N]> {
+    let whole = wgpu::naga::front::wgsl::parse_str(wgsl).ok()?;
+    let stages = names.map(|name| {
+        let stage = whole.entry_points.iter().find(|e| e.name == name)?.stage;
+        Some(ahead::only(&whole, stage, name))
+    });
+    stages.iter().all(Option::is_some).then(|| stages.map(Option::unwrap))
+}
+
 /// Lets go of what the first renderer had no use for.
 pub(crate) fn finish() {
     #[cfg(not(target_family = "wasm"))]
@@ -120,7 +132,7 @@ mod ahead {
     }
 
     /// `whole` down to what one entry point uses.
-    fn only(whole: &naga::Module, stage: naga::ShaderStage, name: &str) -> naga::Module {
+    pub(super) fn only(whole: &naga::Module, stage: naga::ShaderStage, name: &str) -> naga::Module {
         let mut module = whole.clone();
         module.entry_points.retain(|e| e.stage == stage && e.name == name);
         naga::compact::compact(&mut module, naga::compact::KeepUnused::No);
