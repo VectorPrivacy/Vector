@@ -9354,6 +9354,9 @@ impl Window {
                 }
                 FileDropEvent::Submit { position } => {
                     cx.activate(true);
+                    // The app the files came from keeps the keyboard otherwise, and Enter
+                    // opens them there. Activating the app alone does nothing off macOS.
+                    self.activate_window();
                     self.mouse_position = position;
                     PlatformInput::MouseUp(MouseUpEvent {
                         button: MouseButton::Left,
