@@ -26,8 +26,8 @@ pub fn update(progress: impl Fn(u64)) -> Result<(), String> {
     let handle: OwnedObjectPath = portal.call("CreateUpdateMonitor", &(HashMap::<&str, Value>::new(),)).map_err(bus)?;
     let monitor = Proxy::new(&conn, PORTAL, handle, MONITOR).map_err(bus)?;
     // Subscribed before asking, so a quick answer isn't missed.
-    let signals = monitor.receive_signal("Progress").map_err(bus)?;
-    let result = monitor.call::<_, _, ()>("Update", &("", HashMap::<&str, Value>::new())).map_err(bus).and_then(|()| {
+    let signals = monitor.receive_signal("Progress").map_err(bus)?; // i18n-exempt: D-Bus member
+    let result = monitor.call::<_, _, ()>("Update", &("", HashMap::<&str, Value>::new())).map_err(bus).and_then(|()| { // i18n-exempt: D-Bus member
         for signal in signals {
             let Ok((info,)) = signal.body().deserialize::<(HashMap<String, OwnedValue>,)>() else { continue };
             match step(&info) {
@@ -40,7 +40,7 @@ pub fn update(progress: impl Fn(u64)) -> Result<(), String> {
         }
         Err(crate::t::settings_update_download_stopped().into())
     });
-    let _ = monitor.call_method("Close", &());
+    let _ = monitor.call_method("Close", &()); // i18n-exempt: D-Bus member
     result
 }
 
@@ -90,7 +90,7 @@ pub fn relaunch() -> Result<(), String> {
     let fds: HashMap<u32, Fd> = HashMap::new();
     let envs: HashMap<&str, &str> = HashMap::new();
     portal
-        .call::<_, _, u32>("Spawn", &(nul("/"), argv, fds, envs, LATEST_VERSION, HashMap::<&str, Value>::new()))
+        .call::<_, _, u32>("Spawn", &(nul("/"), argv, fds, envs, LATEST_VERSION, HashMap::<&str, Value>::new())) // i18n-exempt: D-Bus member
         .map(|_| ())
         .map_err(bus)
 }

@@ -35,7 +35,7 @@ pub fn branch() -> Option<String> {
 }
 
 fn branch_of(info: &str) -> Option<String> {
-    let instance = info.split("[Instance]").nth(1)?.split("\n[").next()?;
+    let instance = info.split("[Instance]").nth(1)?.split("\n[").next()?; // i18n-exempt: a file section
     instance.lines().find_map(|line| line.strip_prefix("branch=")).map(|b| b.trim().to_string())
 }
 
