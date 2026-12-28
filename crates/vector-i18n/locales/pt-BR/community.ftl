@@ -104,6 +104,14 @@ community-unread-messages = Mensagens não lidas
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = Menções não lidas
 
+community-no-access-title = Ainda sem acesso
+community-no-access-text = Você ainda não vê nenhum canal aqui. Eles vão aparecer quando você receber um cargo que os libere.
+community-keys-wait-title = Desbloqueando seus canais
+community-keys-wait-text = Você foi liberado para entrar. Os canais aparecem quando as chaves chegarem a este aparelho.
+community-no-channels-title = Ainda não há canais
+community-no-channels-wait = Esta comunidade não tem canais. Eles aparecem aqui quando alguém adicionar um.
+community-no-channels-create = Crie o primeiro canal para o pessoal ter onde conversar.
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = Admin

@@ -71,6 +71,14 @@ community-member-count = { $count ->
 community-unread-messages = না পড়া মেসেজ
 community-unread-mentions = না দেখা মেনশন
 
+community-no-access-title = এখনো প্রবেশাধিকার নেই
+community-no-access-text = আপনি এখানে এখনো কোনো চ্যানেল দেখতে পাচ্ছেন না। সেগুলো খোলে এমন কোনো রোল পেলে দেখা যাবে।
+community-keys-wait-title = আপনার চ্যানেল খোলা হচ্ছে
+community-keys-wait-text = আপনাকে ঢোকার অনুমতি দেওয়া হয়েছে। চ্যানেলের কী এই ডিভাইসে পৌঁছালেই সেগুলো দেখা যাবে।
+community-no-channels-title = এখনো কোনো চ্যানেল নেই
+community-no-channels-wait = এই কমিউনিটিতে কোনো চ্যানেল নেই। কেউ যোগ করলে এখানে দেখা যাবে।
+community-no-channels-create = প্রথম চ্যানেলটি তৈরি করুন, যাতে সবার কথা বলার একটা জায়গা থাকে।
+
 community-section-admin = অ্যাডমিন
 community-section-members = সদস্য
 community-owner = মালিক

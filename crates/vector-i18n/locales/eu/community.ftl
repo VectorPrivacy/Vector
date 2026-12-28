@@ -113,6 +113,14 @@ community-unread-messages = Irakurri gabeko mezuak
 
 community-unread-mentions = Irakurri gabeko aipamenak
 
+community-no-access-title = Oraindik ez duzu sarbiderik
+community-no-access-text = Hemen ezin duzu oraindik kanalik ikusi. Irekitzen dituen rol bat ematen dizutenean agertuko dira.
+community-keys-wait-title = Zure kanalak desblokeatzen
+community-keys-wait-text = Sartzen utzi dizute. Kanalak beren gakoak gailu honetara iristean agertuko dira.
+community-no-channels-title = Kanalik ez oraindik
+community-no-channels-wait = Komunitate honek ez du kanalik. Hemen agertuko dira norbaitek bat gehitzen duenean.
+community-no-channels-create = Sortu lehen kanala, jendeak non hitz egin izan dezan.
+
 community-section-admin = Administratzaileak
 
 community-section-members = Kideak

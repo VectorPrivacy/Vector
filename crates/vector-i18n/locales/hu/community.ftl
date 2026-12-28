@@ -115,6 +115,14 @@ community-unread-messages = Olvasatlan üzenetek
 
 community-unread-mentions = Olvasatlan említések
 
+community-no-access-title = Még nincs hozzáférésed
+community-no-access-text = Itt még egy csatornát sem látsz. Akkor jelennek meg, ha kapsz egy őket megnyitó rangot.
+community-keys-wait-title = Csatornáid feloldása
+community-keys-wait-text = Beengedtek. A csatornák akkor jelennek meg, amikor a kulcsaik megérkeznek erre az eszközre.
+community-no-channels-title = Még nincsenek csatornák
+community-no-channels-wait = Ennek a közösségnek nincs csatornája. Itt jelennek meg, ha valaki hozzáad egyet.
+community-no-channels-create = Hozd létre az első csatornát, hogy legyen hol beszélgetni.
+
 community-section-admin = Admin
 
 community-section-members = Tagok

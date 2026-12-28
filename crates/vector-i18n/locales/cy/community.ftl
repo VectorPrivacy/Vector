@@ -110,6 +110,14 @@ community-unread-messages = Negeseuon heb eu darllen
 
 community-unread-mentions = Crybwylliadau heb eu darllen
 
+community-no-access-title = Dim mynediad eto
+community-no-access-text = Ni allwch weld unrhyw sianeli yma eto. Byddant yn ymddangos pan gewch rôl sy’n eu hagor.
+community-keys-wait-title = Yn datgloi eich sianeli
+community-keys-wait-text = Cawsoch eich gadael i mewn. Bydd y sianeli’n ymddangos pan fydd eu hallweddi’n cyrraedd y ddyfais hon.
+community-no-channels-title = Dim sianeli eto
+community-no-channels-wait = Does dim sianeli yn y Gymuned hon. Byddant yn ymddangos yma pan fydd rhywun yn ychwanegu un.
+community-no-channels-create = Gwnewch y sianel gyntaf, fel bod gan bobl rywle i sgwrsio.
+
 community-section-admin = Gweinyddwyr
 
 community-section-members = Aelodau

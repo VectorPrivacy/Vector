@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = Missatges sense llegir
 community-unread-mentions = Mencions sense llegir
 
+community-no-access-title = Encara no tens accés
+community-no-access-text = Aquí encara no pots veure cap canal. Apareixeran quan et donin un rol que els obri.
+community-keys-wait-title = S’estan desbloquejant els teus canals
+community-keys-wait-text = T’han deixat entrar. Els canals apareixeran quan les claus arribin a aquest dispositiu.
+community-no-channels-title = Encara no hi ha canals
+community-no-channels-wait = Aquesta comunitat no té cap canal. Apareixeran aquí quan algú n’afegeixi un.
+community-no-channels-create = Crea el primer canal perquè la gent tingui on parlar.
+
 ## La llista de membres
 
 community-section-admin = Administradors

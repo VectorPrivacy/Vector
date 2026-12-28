@@ -72,6 +72,14 @@ community-member-count = { $count ->
 community-unread-messages = Messaggi non letti
 community-unread-mentions = Menzioni non lette
 
+community-no-access-title = Ancora nessun accesso
+community-no-access-text = Qui non vedi ancora nessun canale. Compariranno quando riceverai un ruolo che li apre.
+community-keys-wait-title = Sblocco dei tuoi canali
+community-keys-wait-text = Ti hanno fatto entrare. I canali compariranno quando le loro chiavi arriveranno su questo dispositivo.
+community-no-channels-title = Ancora nessun canale
+community-no-channels-wait = Questa community non ha canali. Compariranno qui quando qualcuno ne aggiungerà uno.
+community-no-channels-create = Crea il primo canale, così le persone avranno dove parlare.
+
 community-section-admin = Admin
 community-section-members = Membri
 community-owner = Proprietario

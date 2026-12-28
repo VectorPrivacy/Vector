@@ -102,3 +102,11 @@ community-upload-failed = Nahrávanie zlyhalo: { $error }
 
 community-unread-messages = Neprečítané správy
 community-unread-mentions = Neprečítané spomenutia
+
+community-no-access-title = Zatiaľ nemáte prístup
+community-no-access-text = Zatiaľ tu nevidíte žiadne kanály. Zobrazia sa, keď dostanete rolu, ktorá ich sprístupní.
+community-keys-wait-title = Odomykáme vaše kanály
+community-keys-wait-text = Boli ste vpustení. Kanály sa zobrazia, keď ich kľúče dorazia do tohto zariadenia.
+community-no-channels-title = Zatiaľ žiadne kanály
+community-no-channels-wait = Táto komunita nemá žiadne kanály. Zobrazia sa tu, keď niekto nejaký pridá.
+community-no-channels-create = Vytvorte prvý kanál, nech sa ľudia majú kde porozprávať.

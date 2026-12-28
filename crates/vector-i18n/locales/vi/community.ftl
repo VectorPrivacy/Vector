@@ -68,6 +68,14 @@ community-member-count = { $count } thành viên
 community-unread-messages = Tin nhắn chưa đọc
 community-unread-mentions = Lượt nhắc chưa đọc
 
+community-no-access-title = Chưa có quyền truy cập
+community-no-access-text = Bạn chưa xem được kênh nào ở đây. Kênh sẽ hiện ra khi bạn được cấp vai trò mở chúng.
+community-keys-wait-title = Đang mở khóa kênh của bạn
+community-keys-wait-text = Bạn đã được cho vào. Kênh sẽ hiện ra khi khóa của chúng đến thiết bị này.
+community-no-channels-title = Chưa có kênh nào
+community-no-channels-wait = Cộng đồng này không có kênh nào. Kênh sẽ hiện ở đây khi có người thêm.
+community-no-channels-create = Tạo kênh đầu tiên để mọi người có chỗ trò chuyện.
+
 community-section-admin = Quản trị viên
 community-section-members = Thành viên
 community-owner = Chủ sở hữu

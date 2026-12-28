@@ -101,6 +101,14 @@ community-unread-messages = ข้อความที่ยังไม่ไ�
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = การกล่าวถึงที่ยังไม่ได้อ่าน
 
+community-no-access-title = ยังไม่มีสิทธิ์เข้าถึง
+community-no-access-text = คุณยังมองไม่เห็นช่องใดที่นี่ ช่องจะปรากฏเมื่อคุณได้รับบทบาทที่เปิดช่องนั้น
+community-keys-wait-title = กำลังปลดล็อกช่องของคุณ
+community-keys-wait-text = คุณได้รับอนุญาตให้เข้าแล้ว ช่องจะปรากฏเมื่อกุญแจของช่องมาถึงอุปกรณ์นี้
+community-no-channels-title = ยังไม่มีช่อง
+community-no-channels-wait = คอมมูนิตี้นี้ไม่มีช่อง เมื่อมีคนเพิ่มช่องจะแสดงที่นี่
+community-no-channels-create = สร้างช่องแรก เพื่อให้ผู้คนมีที่พูดคุยกัน
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = ผู้ดูแลระบบ

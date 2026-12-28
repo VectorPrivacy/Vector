@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = Okunmamış mesajlar
 community-unread-mentions = Okunmamış etiketlemeler
 
+community-no-access-title = Henüz erişimin yok
+community-no-access-text = Burada henüz hiçbir kanalı göremiyorsun. Onları açan bir rol verildiğinde görünecekler.
+community-keys-wait-title = Kanalların açılıyor
+community-keys-wait-text = İçeri alındın. Anahtarları bu cihaza ulaşınca kanallar görünecek.
+community-no-channels-title = Henüz kanal yok
+community-no-channels-wait = Bu toplulukta kanal yok. Biri eklediğinde burada görünecek.
+community-no-channels-create = İnsanların konuşacak bir yeri olsun diye ilk kanalı oluştur.
+
 ## The member list.
 
 community-section-admin = Yönetici
