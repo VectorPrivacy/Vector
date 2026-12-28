@@ -296,7 +296,7 @@ fn planes(community: &CommunityV2, channels: &[ChannelV2], ledgers: &[(ChannelId
         if !(ch.private && ch.key.is_none()) {
             let (secret, ch_epoch) = community.channel_secret(ch);
             push(channel_group_key(&secret, &ch.id, ch_epoch).pk(), format!("#{name} posts"), &[stream::KIND_WRAP, stream::KIND_WRAP_EPHEMERAL]);
-            if ch.voice == Some(true) {
+            if ch.view() == crate::community::v2::community::ChannelView::Voice {
                 push(derive::voice_group_key(&secret, &ch.id, ch_epoch).pk(), format!("#{name} voice"), &[stream::KIND_WRAP_EPHEMERAL]);
             }
         }
