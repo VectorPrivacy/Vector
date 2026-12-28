@@ -11,6 +11,16 @@ picker-edit-pack = עריכת חבילה
 picker-gifs-no-trending = לא נמצאו GIF פופולריים
 picker-gifs-none = לא נמצאו GIF עבור "{ $query }"
 picker-gifs-failed = טעינת ה-GIF נכשלה
+picker-gifs-favourites = מועדפים
+picker-gifs-favourites-count = { $count ->
+    [one] GIF אחד
+    [two] שני GIF
+   *[other] { $count } GIF
+}
+picker-gifs-back = חזרה
+gif-favourite = הוספת ה-GIF למועדפים
+gif-unfavourite = הסרת ה-GIF מהמועדפים
+gif-favourites-full = רשימת ה-GIF המועדפים מלאה
 picker-gifs-search-failed = החיפוש נכשל
 picker-kaomoji-none = אין קאומוג'י עבור “{ $query }”
 picker-pack-revoked-1 = יוצר החבילה הסיר אותה.
@@ -21,3 +31,4 @@ picker-pack-missing-2 = נראה שהחבילה הזו נעלמה.
 picker-pack-missing-3 = אי אפשר למצוא את החבילה הזו יותר.
 picker-pack-dead-note = הודעות ישנות ימשיכו להציג את האמוג'י שלה.
 picker-pack-remove = הסרת החבילה
+picker-copy-url = העתקת הקישור

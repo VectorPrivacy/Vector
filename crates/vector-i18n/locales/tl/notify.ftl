@@ -3,6 +3,9 @@
 notify-new-message = Bagong Mensahe
 notify-someone = May nag-message
 notify-you-have-a-new-message = May bago kang mensahe
+notify-reply-failed = Hindi naipadala: { $text }
+notify-reply-locked = Hindi naipadala. Buksan ang Vector para mag-reply: { $text }
+notify-reply-slow = Ipinapadala pa: { $text }
 notify-web-offer-text = Maaaring ipaalam sa iyo ng Vector kapag may dumating na mensahe habang nasa background ito.<br><br>Puwede mo itong baguhin sa Settings mamaya.
 notify-web-allow = Payagan
 

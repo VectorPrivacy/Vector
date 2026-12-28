@@ -1299,3 +1299,10 @@ core-miniapp-invalid-manifest = Vigane manifest: { $error }
 core-search-prepare-failed = Otsingut ei õnnestunud ette valmistada: { $error }
 
 core-search-query-failed = Otsing ebaõnnestus: { $error }
+core-signer-not-answering = Sinu allkirjastaja ei vasta. Kontrolli, kas see on avatud ja võrgus.
+core-signer-undecided = Sinu allkirjastaja ei saanud õigel ajal vastust. Kinnita taotlus seal ja proovi uuesti.
+core-signer-relays-unreachable = Ühtki allkirjastaja releed ei õnnestunud kätte saada. Kontrolli ühendust.
+core-signer-declined = Sinu allkirjastaja keeldus.
+core-signer-dismissed = Sinu allkirjastaja suleti enne, kui see vastas.
+core-signer-needs-foreground = Sinu allkirjastaja vajab sinu kinnitust. Ava Vector ja proovi uuesti.
+core-signer-missing = Sinu allkirjastamisrakendus pole enam paigaldatud. Paigalda see uuesti ja proovi veel kord.

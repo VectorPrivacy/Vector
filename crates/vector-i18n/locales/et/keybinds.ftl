@@ -146,3 +146,17 @@ keys-key-space = Tühik
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Mängupult
+keys-pad-hint = Klõpsa kiirklahvil ja vajuta siis üht nuppu või kahte korraga.
+keys-pad-press = Vajuta nuppe…
+keys-pad-click = Klõps
+keys-pad-move = Kursori liigutamine
+keys-pad-scroll = Kerimine
+keys-pad-arrows = Nooleklahvid
+keys-pad-menu = Rohkem valikuid
+keys-pad-back = Tagasi
+keys-pad-keyboard = Ekraaniklaviatuur
+keys-pad-slow = Aeglasemalt
+keys-pad-fast = Kiiremini
+keys-pad-unbound = Määramata
+keys-pad-reset = Lähtesta mängupult

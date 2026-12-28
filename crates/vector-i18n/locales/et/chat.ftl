@@ -17,8 +17,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> kirjutab
     [2] <b>{ $first }</b> ja <b>{ $second }</b> kirjutavad
     [3] <b>{ $first }</b>, <b>{ $second }</b> ja <b>{ $third }</b> kirjutavad
-   *[other] Mitu inimest kirjutab
+   *[other] { $count } inimest kirjutavad
 }
+doing-recording = <b>{ $name }</b> salvestab häälsõnumit
+doing-recording-short = <b>{ $name }</b> salvestab
+doing-sending-file = <b>{ $name }</b> saadab faili
+doing-sending-image = <b>{ $name }</b> saadab pilti
+doing-sending-video = <b>{ $name }</b> saadab videot
+doing-sending-audio = <b>{ $name }</b> saadab helifaili
+doing-sending-voice = <b>{ $name }</b> saadab häälsõnumit
+doing-and-others = { $said }, { $count ->
+    [one] veel { $count } kirjutab
+   *[other] veel { $count } kirjutavad
+}
+doing-as-yapping = <b>{ $name }</b> lobiseb
+doing-as-scribing = <b>{ $name }</b> kritseldab
+doing-as-pondering = <b>{ $name }</b> mõtiskleb
+doing-as-waffling = <b>{ $name }</b> heietab
+doing-as-spilling-tea = <b>{ $name }</b> jagab kuulujutte
+doing-as-ranting = <b>{ $name }</b> vahutab
+doing-as-cooking = <b>{ $name }</b> keedab midagi
+doing-as-scheming = <b>{ $name }</b> sepitseb
+doing-as-strongly-debating = <b>{ $name }</b> vaidleb tuliselt
+doing-as-daydreaming = <b>{ $name }</b> unistab
+doing-as-overthinking = <b>{ $name }</b> mõtleb üle
+doing-as-typing-with-paws = <b>{ $name }</b> trükib käppadega
+doing-words-typing = kirjutab
+doing-words-yapping = lobiseb
+doing-words-scribing = kritseldab
+doing-words-pondering = mõtiskleb
+doing-words-waffling = heietab
+doing-words-spilling-tea = jagab kuulujutte
+doing-words-ranting = vahutab
+doing-words-cooking = keedab midagi
+doing-words-scheming = sepitseb
+doing-words-strongly-debating = vaidleb tuliselt
+doing-words-daydreaming = unistab
+doing-words-overthinking = mõtleb üle
+doing-words-typing-with-paws = trükib käppadega
+doing-own-hint = haub kättemaksu
+doing-preview-recording = Salvestab häälsõnumit...
+doing-preview-file = Saadab faili...
+doing-preview-image = Saadab pilti...
+doing-preview-video = Saadab videot...
+doing-preview-audio = Saadab helifaili...
+doing-preview-voice = Saadab häälsõnumit...
 
 hidden-blocked = Blokeeritud kasutaja sõnum
 

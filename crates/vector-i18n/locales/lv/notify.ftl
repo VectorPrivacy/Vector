@@ -5,6 +5,9 @@ notify-new-message = Jauna ziņa
 notify-someone = Kāds
 
 notify-you-have-a-new-message = Tev ir jauna ziņa
+notify-reply-failed = Nav nosūtīts: { $text }
+notify-reply-locked = Nav nosūtīts. Atver Vector, lai atbildētu: { $text }
+notify-reply-slow = Joprojām sūta: { $text }
 
 notify-web-offer-text = Vector var paziņot par jaunām ziņām arī tad, kad darbojas fonā.<br><br>Vēlāk to var mainīt iestatījumos.
 

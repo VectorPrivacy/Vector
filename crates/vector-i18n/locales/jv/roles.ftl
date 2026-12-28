@@ -41,6 +41,8 @@ roles-perm-manage-messages = Kelola Pesen
 
 roles-perm-pin = Pin Pesen
     .desc = Nyematake pesen ing kanal supaya kabeh wong weruh.
+roles-perm-manage-threads = Kelola Utas
+    .desc = Ngunci kiriman, nyunting judhul lan tag kiriman sapa wae.
 
 roles-perm-timeout = Timeout Anggota
     .desc = Nyenyapke anggota ing ngisor perane kanggo sawetara wektu.

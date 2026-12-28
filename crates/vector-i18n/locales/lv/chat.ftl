@@ -19,10 +19,54 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> raksta
     [2] <b>{ $first }</b> un <b>{ $second }</b> raksta
     [3] <b>{ $first }</b>, <b>{ $second }</b> un <b>{ $third }</b> raksta
-    [zero] Raksta vairāki cilvēki
-    [one] Raksta vairāki cilvēki
-   *[other] Raksta vairāki cilvēki
+    [zero] Raksta { $count } cilvēku
+    [one] Raksta { $count } cilvēks
+   *[other] Raksta { $count } cilvēki
 }
+doing-recording = <b>{ $name }</b> ieraksta balss ziņu
+doing-recording-short = <b>{ $name }</b> ieraksta
+doing-sending-file = <b>{ $name }</b> sūta failu
+doing-sending-image = <b>{ $name }</b> sūta attēlu
+doing-sending-video = <b>{ $name }</b> sūta video
+doing-sending-audio = <b>{ $name }</b> sūta audio failu
+doing-sending-voice = <b>{ $name }</b> sūta balss ziņu
+doing-and-others = { $said }, { $count ->
+    [zero] vēl { $count } cilvēku raksta
+    [one] vēl { $count } cilvēks raksta
+   *[other] vēl { $count } cilvēki raksta
+}
+doing-as-yapping = <b>{ $name }</b> pļāpā
+doing-as-scribing = <b>{ $name }</b> skribelē
+doing-as-pondering = <b>{ $name }</b> prāto
+doing-as-waffling = <b>{ $name }</b> muldina
+doing-as-spilling-tea = <b>{ $name }</b> izklāsta tenkas
+doing-as-ranting = <b>{ $name }</b> sirdās
+doing-as-cooking = <b>{ $name }</b> kaut ko brūvē
+doing-as-scheming = <b>{ $name }</b> kaļ plānus
+doing-as-strongly-debating = <b>{ $name }</b> kaismīgi strīdas
+doing-as-daydreaming = <b>{ $name }</b> sapņo nomodā
+doing-as-overthinking = <b>{ $name }</b> pārdomā
+doing-as-typing-with-paws = <b>{ $name }</b> raksta ar ķepām
+doing-words-typing = raksta
+doing-words-yapping = pļāpā
+doing-words-scribing = skribelē
+doing-words-pondering = prāto
+doing-words-waffling = muldina
+doing-words-spilling-tea = izklāsta tenkas
+doing-words-ranting = sirdās
+doing-words-cooking = kaut ko brūvē
+doing-words-scheming = kaļ plānus
+doing-words-strongly-debating = kaismīgi strīdas
+doing-words-daydreaming = sapņo nomodā
+doing-words-overthinking = pārdomā
+doing-words-typing-with-paws = raksta ar ķepām
+doing-own-hint = perina atriebību
+doing-preview-recording = Ieraksta balss ziņu...
+doing-preview-file = Sūta failu...
+doing-preview-image = Sūta attēlu...
+doing-preview-video = Sūta video...
+doing-preview-audio = Sūta audio failu...
+doing-preview-voice = Sūta balss ziņu...
 
 hidden-blocked = Bloķēta ziņa
 

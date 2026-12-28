@@ -21,8 +21,51 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> écrit
     [2] <b>{ $first }</b> et <b>{ $second }</b> écrivent
     [3] <b>{ $first }</b>, <b>{ $second }</b> et <b>{ $third }</b> écrivent
-   *[other] Plusieurs personnes écrivent
+   *[other] { $count } personnes écrivent
 }
+doing-recording = <b>{ $name }</b> enregistre un message vocal
+doing-recording-short = <b>{ $name }</b> enregistre
+doing-sending-file = <b>{ $name }</b> envoie un fichier
+doing-sending-image = <b>{ $name }</b> envoie une image
+doing-sending-video = <b>{ $name }</b> envoie une vidéo
+doing-sending-audio = <b>{ $name }</b> envoie un fichier audio
+doing-sending-voice = <b>{ $name }</b> envoie un message vocal
+doing-and-others = { $said }, { $count ->
+    [one] { $count } autre personne écrit
+   *[other] { $count } autres écrivent
+}
+doing-as-yapping = <b>{ $name }</b> papote
+doing-as-scribing = <b>{ $name }</b> gratte
+doing-as-pondering = <b>{ $name }</b> cogite
+doing-as-waffling = <b>{ $name }</b> blablate
+doing-as-spilling-tea = <b>{ $name }</b> balance tout
+doing-as-ranting = <b>{ $name }</b> râle
+doing-as-cooking = <b>{ $name }</b> mijote
+doing-as-scheming = <b>{ $name }</b> complote
+doing-as-strongly-debating = <b>{ $name }</b> débat à fond
+doing-as-daydreaming = <b>{ $name }</b> rêvasse
+doing-as-overthinking = <b>{ $name }</b> surréfléchit
+doing-as-typing-with-paws = <b>{ $name }</b> tape à pattes
+doing-words-typing = écrit
+doing-words-yapping = papote
+doing-words-scribing = gratte
+doing-words-pondering = cogite
+doing-words-waffling = blablate
+doing-words-spilling-tea = balance tout
+doing-words-ranting = râle
+doing-words-cooking = mijote
+doing-words-scheming = complote
+doing-words-strongly-debating = débat à fond
+doing-words-daydreaming = rêvasse
+doing-words-overthinking = surréfléchit
+doing-words-typing-with-paws = tape à pattes
+doing-own-hint = prépare sa revanche
+doing-preview-recording = Enregistrement d’un message vocal…
+doing-preview-file = Envoi d’un fichier…
+doing-preview-image = Envoi d’une image…
+doing-preview-video = Envoi d’une vidéo…
+doing-preview-audio = Envoi d’un fichier audio…
+doing-preview-voice = Envoi d’un message vocal…
 
 ## Messages shown collapsed
 

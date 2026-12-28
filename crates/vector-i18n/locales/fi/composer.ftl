@@ -14,6 +14,7 @@ composer-staged-remove = Poista: { $name }
 
 composer-attach-file = Tiedosto
 composer-attach-folder = Kansio
+composer-attach-folder-failed = Kansiota ei voitu lukea
 composer-attach-commands = Komennot
 composer-attach-miniapps = Minisovellukset
 

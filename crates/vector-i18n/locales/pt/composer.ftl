@@ -10,6 +10,7 @@ composer-staged-edit = Editar { $name }
 composer-staged-remove = Remover { $name }
 composer-attach-file = Ficheiro
 composer-attach-folder = Pasta
+composer-attach-folder-failed = Não foi possível ler essa pasta
 composer-attach-commands = Comandos
 composer-attach-miniapps = Mini Apps
 composer-no-words = Nenhuma palavra ouvida nessa gravação

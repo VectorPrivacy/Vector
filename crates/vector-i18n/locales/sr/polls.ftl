@@ -37,6 +37,13 @@ poll-post = Објави анкету
 poll-posting = Објављивање...
 
 poll-needs-two = Анкета мора да има питање и бар два одговора.
+poll-add-to-post = Додај анкету
+poll-change = Измени анкету
+poll-remove = Уклони анкету
+poll-title-asks = Наслов објаве је питање.
+poll-post-needs-two = Анкета мора да има бар два одговора.
+poll-post-note = 📊 Ова објава има анкету. Отвори је у најновијој верзији Vector-а да гласаш.
+poll-title-fixed = Наслов анкете не може да се мења.
 
 poll-label = Анкета
 

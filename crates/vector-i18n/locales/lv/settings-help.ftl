@@ -232,3 +232,13 @@ settings-help-autoplay-emoji = Atskaņot animētās emocijzīmes
 
 settings-help-game-overlay = Pārklājs spēlēs
     .text = Vector pārklājs atveras virs spēles ar savu īsinājumtaustiņu, un tajā ir čati, zvani, ielūgumi un uzņēmumi. Šeit to var izslēgt visās spēlēs, bet zemāk – katrā atsevišķi. To, kādu spēli rāda tavs statuss, nosaka sadaļā „Privātums”.
+settings-help-theme-default = Noklusējuma motīvs
+    .text = Paša Vector izskats: no <b>gaiša</b> līdz <b>pilnīgi melnam</b>, kas OLED ekrānos taupa enerģiju.<br><br>Izvēloties kādu no tiem, ierīces motīvs un pielāgotais motīvs vairs netiek izmantots.
+settings-help-theme-custom = Pielāgots motīvs
+    .text = Atsevišķs tematisks izskats. Kamēr tas ir izvēlēts, tas <b>aizstāj noklusējuma un ierīces motīvu</b>.<br><br>Lai atgrieztos, izvēlies <b>Vector</b>.
+settings-help-theme-device = Izmantot ierīces motīvu
+    .text = Ja ieslēgts, Vector seko ierīces <b>gaišajam vai tumšajam režīmam</b>. Tumšajā režīmā tiek izmantots pēdējais izvēlētais tumšais motīvs.
+settings-help-theme-sync = Sinhronizēt motīvu visās ierīcēs
+    .text = Ja ieslēgts, <b>visās tava konta ierīcēs ir viens un tas pats motīvs</b> — pēdējais mainītais. Ja izslēdz, katra ierīce patur savējo.<br><br>Šis iestatījums ir šifrēts, tāpēc to nolasīt vari tikai tu.
+settings-help-composer-colour = Ziņas lauka krāsa
+    .text = Krāsa ap <b>ziņas lauku un aktīvajiem laukiem</b> Vector motīvā.<br><br><b>Vector zaļā</b> ir oriģinālā.

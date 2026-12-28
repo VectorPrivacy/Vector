@@ -1,6 +1,9 @@
 notify-new-message = Nová správa
 notify-someone = Niekto
 notify-you-have-a-new-message = Máš novú správu
+notify-reply-failed = Neodoslané: { $text }
+notify-reply-locked = Neodoslané. Otvor Vector a odpovedz: { $text }
+notify-reply-slow = Stále sa odosiela: { $text }
 notify-web-offer-text = Vector ti môže dať vedieť, keď prídu správy, kým je na pozadí.<br><br>Toto môžeš neskôr zmeniť v Nastaveniach.
 notify-web-allow = Povoliť
 notify-settings = Nastavenia upozornení

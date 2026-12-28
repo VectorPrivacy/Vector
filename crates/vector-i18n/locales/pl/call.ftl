@@ -48,6 +48,7 @@ call-quality-excellent = Doskonała
 call-quality-good = Dobra
 call-quality-fair = Przeciętna
 call-quality-poor = Słaba
+call-weak-connection = Połączenie jest wolne lub gubi pakiety
 
 call-your-voice = Twój głos
 call-processing = Przetwarzanie głosu
@@ -109,6 +110,8 @@ call-window = Okno
 call-window-change = Zmień…
 call-sound = Dźwięk
 call-sound-sharing = Udostępniany
+call-share-window-audio = Udostępnij dźwięk okna
+call-share-system-audio = Udostępnij dźwięk systemu
 call-sound-not-shared = Nieudostępniany
 call-sound-permission = Wymagane uprawnienie systemowe
 call-sound-unavailable = Nieobsługiwane przez to okno
@@ -116,6 +119,8 @@ call-their-camera = Kamera rozmówcy
 call-their-screen = Ekran rozmówcy
 
 call-share-unavailable = Udostępnianie ekranu jest niedostępne w tym systemie
+call-share-needs-portal = Udostępnianie ekranu w tym środowisku wymaga PipeWire i xdg-desktop-portal
+call-share-desktop-asks = System zapyta, który ekran lub które okno udostępnić.
 call-share-entire-screen = Cały ekran
 call-share-screen = Ekran { $number }
 call-share-window = { $title } — { $app }

@@ -19,6 +19,7 @@ composer-staged-remove = { $name } हटाउनुहोस्
 composer-attach-file = फाइल
 
 composer-attach-folder = फोल्डर
+composer-attach-folder-failed = त्यो फोल्डर पढ्न सकिएन
 
 composer-attach-commands = कमान्डहरू
 

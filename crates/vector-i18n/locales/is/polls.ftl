@@ -36,6 +36,13 @@ poll-post = Birta könnun
 poll-posting = Birti...
 
 poll-needs-two = Það þarf spurningu og að minnsta kosti tvö svör í könnun.
+poll-add-to-post = Bæta við könnun
+poll-change = Breyta könnun
+poll-remove = Fjarlægja könnun
+poll-title-asks = Titill innleggsins er spurningin.
+poll-post-needs-two = Það þarf að minnsta kosti tvö svör í könnun.
+poll-post-note = 📊 Þessu innleggi fylgir könnun. Opnaðu það í nýjustu útgáfu Vector til að kjósa.
+poll-title-fixed = Ekki er hægt að breyta titli könnunar.
 
 poll-label = Könnun
 

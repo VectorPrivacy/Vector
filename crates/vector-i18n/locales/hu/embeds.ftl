@@ -57,6 +57,7 @@ embed-content-warning-reason = Érzékeny tartalom: { $reason }
 embed-show = Megjelenítés
 
 embed-video-failed = Nem sikerült letölteni a videót. Koppints az újrapróbáláshoz.
+embed-video-proxy-port = A médiaproxy nem tud letölteni erről a portról: { $port }.
 
 embed-replying-to = Válasz erre:
 

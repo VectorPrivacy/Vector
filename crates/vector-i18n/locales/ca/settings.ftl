@@ -22,7 +22,7 @@ settings-section-privacy = Privadesa
 settings-section-blocked = Usuaris bloquejats
     .keys = bloquejats usuaris bloquejar desbloquejar
 settings-section-display = Pantalla
-    .keys = tema color vector satoshi chatstr cosmic lila neó xmr pantalla tipus d’imatge fons fons de pantalla compositor emoticones suggeriments hora compte enrere autocorrecció enviar amb intro tecla retorn reproductor flotant menú principal navegació fixats barra lateral pestanyes safata barra de menús minimitza inici arrencada engegar iniciar sessió autoarrencada startup boot tanca segon pla icona monocrom color
+    .keys = tema color clar fosc gris negre dispositiu sincronitzar compositor quadre de missatge accent vector satoshi chatstr cosmic lila neó xmr pantalla tipus d’imatge fons fons de pantalla emoticones suggeriments hora compte enrere autocorrecció enviar amb intro tecla retorn reproductor flotant menú principal navegació fixats barra lateral pestanyes safata barra de menús minimitza inici arrencada engegar iniciar sessió autoarrencada startup boot tanca segon pla icona monocrom color
 settings-section-language = Idioma
     .keys = idioma idiomes traducció traduir llengua català anglès baixar descarregar
 settings-section-translation = Traducció de missatges
@@ -70,8 +70,25 @@ settings-group-chat-list = Llista de xats
 settings-group-auto-lock = Bloqueig automàtic
 settings-group-tray = Safata del sistema
 settings-group-startup = Inici
-settings-group-appearance = Aspecte
 settings-theme = Tema
+settings-theme-default = Tema per defecte
+settings-theme-custom = Tema personalitzat
+settings-theme-custom-note = Substitueix el tema per defecte i el del dispositiu
+settings-theme-device = Usa el tema del dispositiu
+settings-theme-sync = Sincronitza el tema a tots els dispositius
+settings-theme-light = Clar
+settings-theme-grey = Gris
+settings-theme-slate = Pissarra
+settings-theme-charcoal = Carbó
+settings-theme-black = Negre
+settings-theme-pitch = Negre pur
+settings-composer-colour = Color del quadre de missatge
+settings-composer-colour-green = Verd Vector
+settings-composer-colour-strong = Intens
+settings-composer-colour-medium = Mitjà
+settings-composer-colour-soft = Suau
+settings-composer-colour-faint = Tènue
+settings-composer-colour-none = Cap
 
 settings-toggle-ws-nav = Menú principal
 settings-toggle-display-image-types = Mostra els tipus d’imatge
@@ -268,6 +285,12 @@ settings-signer-note = La teva clau d’identitat és a l’aplicació signadora
 settings-signer-offline = Signador fora de línia
 settings-signer-offline-note = La teva clau d’identitat es queda a l’aplicació signadora. Vector no guarda res en aquest dispositiu.
 settings-signer-reauthorized = Signador autoritzat de nou.
+settings-signer-unpaired = El teu signador ja no reconeix Vector. Torna’l a autoritzar per continuar signant i llegint missatges.
+settings-signer-permissions = El teu signador no ha permès tot el que Vector necessita, així que alguns missatges poden quedar esperant aprovació. Torna’l a autoritzar una vegada per solucionar-ho.
+settings-signer-waiting = { $count ->
+    [one] { $count } missatge està esperant el signador.
+   *[other] { $count } missatges estan esperant el signador.
+}
 settings-signer-not-offline = Aquest no és un compte amb signador fora de línia.
 settings-signer-app-missing = No hi ha cap aplicació signadora compatible instal·lada. Instal·la Amber i torna-ho a provar.
 settings-signer-other-identity = El signador ha retornat una identitat diferent de la d’aquest compte. Tanca la sessió i torna a afegir el compte per usar una altra identitat.
@@ -319,6 +342,9 @@ settings-update-install = Instal·la l’actualització
 settings-update-allow-installs = Permet les instal·lacions des de Vector i torna a tocar
 settings-update-confirm-install = Confirma la instal·lació per acabar
 settings-new-badge = Nou
+settings-update-flatpak-missing = Les teves fonts de Flatpak encara no tenen la versió nova. Torna-ho a provar més tard o reinstal·la Vector des de vectorapp.io si el vas instal·lar des d’un fitxer.
+settings-update-flatpak-permissions = Aquesta actualització necessita permisos nous. Instal·la-la des de la teva aplicació de programari o executa flatpak update.
+settings-update-flatpak-denied = El sistema no ha permès l’actualització
 settings-update-check-failed = No s’han pogut cercar actualitzacions
 settings-update-download-stopped = La baixada s’ha aturat
 settings-update-banner = Hi ha una nova actualització de Vector ({ $version }). Baixa-la ara
@@ -412,6 +438,10 @@ settings-sound-too-large = Fitxer massa gran
 settings-sound-too-large-text = Els sons de notificació han de pesar menys d’1 MB. Tria un clip d’àudio més curt.
 settings-sound-too-long = Àudio massa llarg
 settings-sound-too-long-text = Els sons de notificació han de durar 10 segons o menys.
+settings-sound-failed = So no disponible
+settings-sound-unreadable = Vector no ha pogut llegir aquest fitxer d’àudio. Prova amb un clip MP3, WAV o OGG Vorbis.
+settings-sound-no-picker = Vector no ha pogut obrir un selector de fitxers en aquest sistema.
+settings-sound-no-output = Vector no ha pogut reproduir so per la sortida d’àudio.
 
 ## Altres avisos
 
@@ -481,7 +511,12 @@ settings-overlay-games = Jocs i programes
 settings-overlay-search = Cerca jocs
 settings-overlay-miniapp = Mini App
 settings-overlay-program = Programa
-settings-overlay-none = Aquí surten els jocs a què jugues i els programes que afegeixes a la Biblioteca.
+settings-overlay-none = Aquí surten els jocs a què jugues i els programes que afegeixes.
+settings-overlay-sandbox-title = Flatpak necessita el teu permís per als jocs
+settings-overlay-sandbox-x11 = Per mostrar-se damunt d’un joc, Vector necessita accés a X11. Això també permet a Vector veure altres finestres X11 i el que s’hi escriu.
+settings-overlay-sandbox-steam = Per saber a quin joc de Steam jugues, Vector necessita llegir les carpetes de Steam, que inclouen els noms dels teus comptes.
+settings-overlay-sandbox-how = Executa aquesta ordre, o activa les mateixes opcions a Flatseal, i després reinicia Vector:
+settings-overlay-sandbox-copy = Copia l’ordre
 
 ## Memòria i velocitat: on Vector canvia memòria per velocitat. Cada fila és una elecció entre tres o dues opcions.
 

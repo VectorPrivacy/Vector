@@ -36,6 +36,7 @@ android-biometric-screen-lock = שימוש בנעילת מסך
 android-biometric-enable = הפעלת פתיחה ביומטרית
 android-biometric-unlock = פתיחת Vector
 android-miniapp-exit = סגירת ה-Mini App
+android-miniapp-overlay = פתיחת שכבת העל
 android-miniapp-resume = חזרה ל-Mini App
 android-miniapp-crashed = ה-Mini App נעצר באופן בלתי צפוי
 android-player-crashed = הנגן נעצר באופן בלתי צפוי

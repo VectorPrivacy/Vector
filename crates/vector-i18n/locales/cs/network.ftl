@@ -17,6 +17,8 @@ outside-browser-text-unknown = Načte se mimo používanou síť.<br><br>{ $url 
 outside-browser-open = Otevřít
 
 outside-browser-copy = Kopírovat odkaz
+link-request-title = Otevřít tento odkaz?
+link-request-warning = Tohoto člověka ještě nemáš mezi přijatými. Otevři odkaz jen tehdy, když odesílateli důvěřuješ.
 
 network-relays-unreachable = { $count ->
     [one] K tvému relayi se nepodařilo připojit, nové zprávy mohou chybět

@@ -33,6 +33,7 @@ embed-content-warning = కంటెంట్ హెచ్చరిక
 embed-content-warning-reason = కంటెంట్ హెచ్చరిక: { $reason }
 embed-show = చూపండి
 embed-video-failed = వీడియోను డౌన్‌లోడ్ చేయలేకపోయాం. మళ్లీ ప్రయత్నించడానికి నొక్కండి.
+embed-video-proxy-port = మీడియా ప్రాక్సీ ఈ పోర్ట్ నుండి తీసుకోలేదు: { $port }.
 embed-replying-to = దీనికి రిప్లై:
 embed-reply-post = ఒక పోస్ట్
 embed-reply-comment = ఒక కామెంట్

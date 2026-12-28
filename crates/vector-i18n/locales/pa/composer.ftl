@@ -18,6 +18,7 @@ composer-staged-remove = { $name } ਹਟਾਓ
 composer-attach-file = ਫ਼ਾਈਲ
 
 composer-attach-folder = ਫ਼ੋਲਡਰ
+composer-attach-folder-failed = ਉਹ ਫ਼ੋਲਡਰ ਪੜ੍ਹਿਆ ਨਹੀਂ ਜਾ ਸਕਿਆ
 
 composer-attach-commands = ਕਮਾਂਡਾਂ
 

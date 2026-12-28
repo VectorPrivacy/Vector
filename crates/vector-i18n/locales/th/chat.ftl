@@ -16,8 +16,50 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> กำลังพิมพ์
     [2] <b>{ $first }</b> และ <b>{ $second }</b> กำลังพิมพ์
     [3] <b>{ $first }</b>, <b>{ $second }</b> และ <b>{ $third }</b> กำลังพิมพ์
-   *[other] หลายคนกำลังพิมพ์
+   *[other] { $count } คนกำลังพิมพ์
 }
+doing-recording = <b>{ $name }</b> กำลังอัดข้อความเสียง
+doing-recording-short = <b>{ $name }</b> กำลังอัดเสียง
+doing-sending-file = <b>{ $name }</b> กำลังส่งไฟล์
+doing-sending-image = <b>{ $name }</b> กำลังส่งรูปภาพ
+doing-sending-video = <b>{ $name }</b> กำลังส่งวิดีโอ
+doing-sending-audio = <b>{ $name }</b> กำลังส่งไฟล์เสียง
+doing-sending-voice = <b>{ $name }</b> กำลังส่งข้อความเสียง
+doing-and-others = { $said } { $count ->
+   *[other] และอีก { $count } คนกำลังพิมพ์
+}
+doing-as-yapping = <b>{ $name }</b> กำลังเม้าท์มอย
+doing-as-scribing = <b>{ $name }</b> กำลังจารึก
+doing-as-pondering = <b>{ $name }</b> กำลังครุ่นคิด
+doing-as-waffling = <b>{ $name }</b> กำลังน้ำท่วมทุ่ง
+doing-as-spilling-tea = <b>{ $name }</b> กำลังแฉ
+doing-as-ranting = <b>{ $name }</b> กำลังบ่นยาว
+doing-as-cooking = <b>{ $name }</b> กำลังปรุงของเด็ด
+doing-as-scheming = <b>{ $name }</b> กำลังวางแผนลับ
+doing-as-strongly-debating = <b>{ $name }</b> กำลังเถียงสุดพลัง
+doing-as-daydreaming = <b>{ $name }</b> กำลังฝันกลางวัน
+doing-as-overthinking = <b>{ $name }</b> กำลังคิดมาก
+doing-as-typing-with-paws = <b>{ $name }</b> กำลังพิมพ์ด้วยอุ้งเท้า
+doing-words-typing = กำลังพิมพ์
+doing-words-yapping = กำลังเม้าท์มอย
+doing-words-scribing = กำลังจารึก
+doing-words-pondering = กำลังครุ่นคิด
+doing-words-waffling = กำลังน้ำท่วมทุ่ง
+doing-words-spilling-tea = กำลังแฉ
+doing-words-ranting = กำลังบ่นยาว
+doing-words-cooking = กำลังปรุงของเด็ด
+doing-words-scheming = กำลังวางแผนลับ
+doing-words-strongly-debating = กำลังเถียงสุดพลัง
+doing-words-daydreaming = กำลังฝันกลางวัน
+doing-words-overthinking = กำลังคิดมาก
+doing-words-typing-with-paws = กำลังพิมพ์ด้วยอุ้งเท้า
+doing-own-hint = กำลังวางแผนแก้แค้น
+doing-preview-recording = กำลังอัดข้อความเสียง...
+doing-preview-file = กำลังส่งไฟล์...
+doing-preview-image = กำลังส่งรูปภาพ...
+doing-preview-video = กำลังส่งวิดีโอ...
+doing-preview-audio = กำลังส่งไฟล์เสียง...
+doing-preview-voice = กำลังส่งข้อความเสียง...
 
 hidden-blocked = ข้อความที่บล็อก
 hidden-unauthorized = ผู้โพสต์ที่ไม่ได้รับอนุญาต
@@ -40,6 +82,12 @@ system-wallpaper-removed = { $count ->
 }
 system-pins-modified = { $count ->
    *[other] <b>{ $name }</b> แก้ไขรายการปักหมุด { $count } ครั้ง
+}
+system-hide-title = { $count ->
+   *[other] ซ่อนข้อความระบบ { $count } รายการนี้?
+}
+system-hide-text = { $count ->
+   *[other] ซ่อนข้อความระบบนี้จากทุกคนในคอมมูนิตี้อย่างถาวร เลิกทำไม่ได้
 }
 system-timer-set = <b>{ $name }</b> ตั้งตัวตั้งเวลาทำลายตัวเองเป็น { $duration }
 system-timer-off = <b>{ $name }</b> ปิดตัวตั้งเวลาทำลายตัวเอง
@@ -80,6 +128,8 @@ unblock-user-title = เลิกบล็อกผู้ใช้
 unblock-user-text = แน่ใจหรือไม่ว่าต้องการเลิกบล็อก { $name }
 request-accept-failed = ยอมรับไม่สำเร็จ
 wallpaper-remove-failed = ไม่ได้ลบวอลเปเปอร์
+self-destruct-share-failed = ไม่ได้เปลี่ยนตัวตั้งเวลาทำลายตัวเอง
+self-destruct-unshared = ข้อความล่าสุดของ { $name } ไม่ได้ตั้งให้หายไป แอปของอีกฝ่ายอาจยังไม่แชร์ตัวตั้งเวลา
 wallpaper-processing = กำลังประมวลผลรูปภาพ...
 wallpaper-bad-image = ใช้รูปภาพนั้นไม่ได้
 wallpaper-edit-mode = เปิดโหมดแก้ไขอยู่

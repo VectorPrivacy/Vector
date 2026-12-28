@@ -19,6 +19,13 @@ poll-visible-note = Thành viên sẽ thấy ai đã chọn gì.
 poll-post = Đăng bình chọn
 poll-posting = Đang đăng...
 poll-needs-two = Cần có một câu hỏi và ít nhất hai lựa chọn.
+poll-add-to-post = Thêm bình chọn
+poll-change = Sửa bình chọn
+poll-remove = Xóa bình chọn
+poll-title-asks = Tiêu đề bài đăng chính là câu hỏi.
+poll-post-needs-two = Cần ít nhất hai lựa chọn.
+poll-post-note = 📊 Bài đăng này có một cuộc bình chọn. Hãy mở bằng phiên bản Vector mới nhất để bỏ phiếu.
+poll-title-fixed = Không đổi được tiêu đề của cuộc bình chọn.
 
 poll-label = Bình chọn
 poll-label-multiple = Bình chọn · Chọn nhiều

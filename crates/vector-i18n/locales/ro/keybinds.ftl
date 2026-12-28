@@ -135,3 +135,17 @@ keys-key-space = Spațiu
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Controler
+keys-pad-hint = Apasă o scurtătură, apoi un buton sau două deodată.
+keys-pad-press = Apasă butoanele…
+keys-pad-click = Clic
+keys-pad-move = Mută cursorul
+keys-pad-scroll = Derulare
+keys-pad-arrows = Taste săgeți
+keys-pad-menu = Mai multe opțiuni
+keys-pad-back = Înapoi
+keys-pad-keyboard = Tastatură pe ecran
+keys-pad-slow = Mai lent
+keys-pad-fast = Mai rapid
+keys-pad-unbound = Nesetată
+keys-pad-reset = Resetează controlerul

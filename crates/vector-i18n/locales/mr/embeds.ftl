@@ -33,6 +33,7 @@ embed-content-warning = संवेदनशील मजकूर
 embed-content-warning-reason = संवेदनशील मजकूर: { $reason }
 embed-show = दाखवा
 embed-video-failed = व्हिडिओ डाउनलोड झाला नाही. पुन्हा प्रयत्न करण्यासाठी टॅप करा.
+embed-video-proxy-port = मीडिया प्रॉक्सीला पोर्ट { $port } वरून डेटा आणता येत नाही.
 embed-replying-to = यावर रिप्लाय:
 embed-reply-post = एक पोस्ट
 embed-reply-comment = एक कमेंट

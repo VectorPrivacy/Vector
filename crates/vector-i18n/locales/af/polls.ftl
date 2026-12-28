@@ -36,6 +36,13 @@ poll-post = Plaas peiling
 poll-posting = Plaas tans...
 
 poll-needs-two = ’n Peiling het ’n vraag en minstens twee antwoorde nodig.
+poll-add-to-post = Voeg peiling by
+poll-change = Verander peiling
+poll-remove = Verwyder peiling
+poll-title-asks = Die titel van jou plasing is die vraag.
+poll-post-needs-two = ’n Peiling het minstens twee antwoorde nodig.
+poll-post-note = 📊 Hierdie plasing het ’n peiling. Maak dit in die nuutste weergawe van Vector oop om te stem.
+poll-title-fixed = ’n Peiling se titel kan nie verander word nie.
 
 poll-label = Peiling
 

@@ -27,6 +27,10 @@ command-coinflip = Jefa kuɗin tsabar: kai ko baya
 command-coinflip-heads = 🪙 Jefa tsabar kuɗi: **Kai**
 
 command-coinflip-tails = 🪙 Jefa tsabar kuɗi: **Baya**
+command-translate = Fassara saƙonka, sannan ka gyara kafin aikawa
+command-translate-language = Harshe ko lambarsa, kamar “ja” ko “German”
+command-translate-text = Abin da za a fassara
+command-translate-unknown = /translate: “{ $language }” ba harshe ba ne da Vector zai iya fassarawa
 
 command-arg-too-long = "{ $name }" ya yi tsayi da yawa (matsakaici haruffa 1024)
 

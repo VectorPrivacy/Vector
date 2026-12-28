@@ -13,6 +13,7 @@ dialog-open = Otevřít
 dialog-rename = Přejmenovat
 
 dialog-save = Uložit
+dialog-shift-skip = Tip: podrž při kliknutí Shift a toto potvrzení se přeskočí.
 
 window-minimize = Minimalizovat
 
@@ -115,5 +116,8 @@ picker-filter-images = Obrázky
 picker-filter-image = Obrázek
 
 picker-filter-audio = Audio soubory
+picker-filter-program = Programy
 
 picker-filter-files = Soubory
+select-search = Hledat
+select-no-match = Žádné shody

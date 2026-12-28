@@ -10,6 +10,7 @@ composer-staged-edit = Edit { $name }
 composer-staged-remove = Hapus { $name }
 composer-attach-file = File
 composer-attach-folder = Folder
+composer-attach-folder-failed = Folder itu tidak bisa dibaca
 composer-attach-commands = Perintah
 composer-attach-miniapps = Mini app
 composer-no-words = Tidak ada kata yang terdengar di rekaman itu

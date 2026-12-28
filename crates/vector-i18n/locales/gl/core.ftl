@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = O manifesto non é válido: { $error }
 core-search-prepare-failed = Non se puido preparar a busca: { $error }
 
 core-search-query-failed = Non se puido facer a busca: { $error }
+core-signer-not-answering = O teu asinador non responde. Comproba que estea aberto e en liña.
+core-signer-undecided = O teu asinador non obtivo resposta a tempo. Aproba alí a solicitude e proba de novo.
+core-signer-relays-unreachable = Non se puido conectar con ningún relé do teu asinador. Comproba a conexión.
+core-signer-declined = O teu asinador rexeitou a solicitude.
+core-signer-dismissed = O teu asinador pechouse antes de dar resposta.
+core-signer-needs-foreground = O teu asinador precisa a túa aprobación. Abre Vector e proba de novo.
+core-signer-missing = A aplicación do teu asinador xa non está instalada. Volve instalala e proba de novo.

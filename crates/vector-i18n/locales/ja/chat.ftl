@@ -14,8 +14,48 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b>が入力中
     [2] <b>{ $first }</b>と<b>{ $second }</b>が入力中
     [3] <b>{ $first }</b>、<b>{ $second }</b>、<b>{ $third }</b>が入力中
-   *[other] 複数の人が入力中
+   *[other] { $count }人が入力中
 }
+doing-recording = <b>{ $name }</b>がボイスメッセージを録音中
+doing-recording-short = <b>{ $name }</b>が録音中
+doing-sending-file = <b>{ $name }</b>がファイルを送信中
+doing-sending-image = <b>{ $name }</b>が画像を送信中
+doing-sending-video = <b>{ $name }</b>が動画を送信中
+doing-sending-audio = <b>{ $name }</b>が音声ファイルを送信中
+doing-sending-voice = <b>{ $name }</b>がボイスメッセージを送信中
+doing-and-others = { $said }、ほか{ $count }人が入力中
+doing-as-yapping = <b>{ $name }</b>がおしゃべり中
+doing-as-scribing = <b>{ $name }</b>が執筆中
+doing-as-pondering = <b>{ $name }</b>が熟考中
+doing-as-waffling = <b>{ $name }</b>がだらだら語り中
+doing-as-spilling-tea = <b>{ $name }</b>が暴露中
+doing-as-ranting = <b>{ $name }</b>が熱弁中
+doing-as-cooking = <b>{ $name }</b>が仕込み中
+doing-as-scheming = <b>{ $name }</b>が悪だくみ中
+doing-as-strongly-debating = <b>{ $name }</b>が激論中
+doing-as-daydreaming = <b>{ $name }</b>が妄想中
+doing-as-overthinking = <b>{ $name }</b>が考えすぎ中
+doing-as-typing-with-paws = <b>{ $name }</b>が肉球で入力中
+doing-words-typing = 入力中
+doing-words-yapping = おしゃべり中
+doing-words-scribing = 執筆中
+doing-words-pondering = 熟考中
+doing-words-waffling = だらだら語り中
+doing-words-spilling-tea = 暴露中
+doing-words-ranting = 熱弁中
+doing-words-cooking = 仕込み中
+doing-words-scheming = 悪だくみ中
+doing-words-strongly-debating = 激論中
+doing-words-daydreaming = 妄想中
+doing-words-overthinking = 考えすぎ中
+doing-words-typing-with-paws = 肉球で入力中
+doing-own-hint = 復讐を計画中
+doing-preview-recording = ボイスメッセージを録音中…
+doing-preview-file = ファイルを送信中…
+doing-preview-image = 画像を送信中…
+doing-preview-video = 動画を送信中…
+doing-preview-audio = 音声ファイルを送信中…
+doing-preview-voice = ボイスメッセージを送信中…
 
 hidden-blocked = ブロックしたメッセージ
 hidden-unauthorized = 投稿権限のないユーザー

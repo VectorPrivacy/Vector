@@ -146,3 +146,17 @@ keys-key-space = Bilslá
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Leikjafjarstýring
+keys-pad-hint = Smelltu á flýtilykil og ýttu svo á einn hnapp, eða tvo í einu.
+keys-pad-press = Ýttu á hnappa…
+keys-pad-click = Smella
+keys-pad-move = Færa bendilinn
+keys-pad-scroll = Fletta
+keys-pad-arrows = Örvalyklar
+keys-pad-menu = Fleiri valkostir
+keys-pad-back = Til baka
+keys-pad-keyboard = Skjályklaborð
+keys-pad-slow = Hægar
+keys-pad-fast = Hraðar
+keys-pad-unbound = Ekki stillt
+keys-pad-reset = Endurstilla fjarstýringu

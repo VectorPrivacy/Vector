@@ -41,6 +41,9 @@ time-ago-hours = { $count ->
 time-ago-days = { $count ->
    *[other] { $count } dina kepungkur
 }
+time-ago-weeks = { $count ->
+   *[other] { $count } minggu kepungkur
+}
 
 time-ago-months = { $count ->
    *[other] { $count } sasi kepungkur

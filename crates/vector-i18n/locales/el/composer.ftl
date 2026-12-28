@@ -18,6 +18,7 @@ composer-staged-remove = Αφαίρεση { $name }
 composer-attach-file = Αρχείο
 
 composer-attach-folder = Φάκελος
+composer-attach-folder-failed = Δεν ήταν δυνατή η ανάγνωση αυτού του φακέλου
 
 composer-attach-commands = Εντολές
 

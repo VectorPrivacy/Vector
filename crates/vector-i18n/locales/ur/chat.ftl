@@ -16,8 +16,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> لکھ رہے ہیں
     [2] <b>{ $first }</b> اور <b>{ $second }</b> لکھ رہے ہیں
     [3] <b>{ $first }</b>، <b>{ $second }</b> اور <b>{ $third }</b> لکھ رہے ہیں
-   *[other] کئی لوگ لکھ رہے ہیں
+    [one] { $count } فرد لکھ رہا ہے
+   *[other] { $count } لوگ لکھ رہے ہیں
 }
+doing-recording = <b>{ $name }</b> وائس میسج ریکارڈ کر رہے ہیں
+doing-recording-short = <b>{ $name }</b> ریکارڈ کر رہے ہیں
+doing-sending-file = <b>{ $name }</b> فائل بھیج رہے ہیں
+doing-sending-image = <b>{ $name }</b> تصویر بھیج رہے ہیں
+doing-sending-video = <b>{ $name }</b> ویڈیو بھیج رہے ہیں
+doing-sending-audio = <b>{ $name }</b> آڈیو فائل بھیج رہے ہیں
+doing-sending-voice = <b>{ $name }</b> وائس میسج بھیج رہے ہیں
+doing-and-others = { $said }، { $count ->
+    [one] { $count } اور فرد لکھ رہا ہے
+   *[other] { $count } اور لوگ لکھ رہے ہیں
+}
+doing-as-yapping = <b>{ $name }</b> بک بک کر رہے ہیں
+doing-as-scribing = <b>{ $name }</b> قلم چلا رہے ہیں
+doing-as-pondering = <b>{ $name }</b> غور فرما رہے ہیں
+doing-as-waffling = <b>{ $name }</b> بات گھما رہے ہیں
+doing-as-spilling-tea = <b>{ $name }</b> چغلی کر رہے ہیں
+doing-as-ranting = <b>{ $name }</b> بھڑاس نکال رہے ہیں
+doing-as-cooking = <b>{ $name }</b> کچھ پکا رہے ہیں
+doing-as-scheming = <b>{ $name }</b> سازش رچ رہے ہیں
+doing-as-strongly-debating = <b>{ $name }</b> گرما گرم بحث میں ہیں
+doing-as-daydreaming = <b>{ $name }</b> خیالی پلاؤ پکا رہے ہیں
+doing-as-overthinking = <b>{ $name }</b> زیادہ سوچ رہے ہیں
+doing-as-typing-with-paws = <b>{ $name }</b> پنجوں سے لکھ رہے ہیں
+doing-words-typing = لکھ رہے ہیں
+doing-words-yapping = بک بک کر رہے ہیں
+doing-words-scribing = قلم چلا رہے ہیں
+doing-words-pondering = غور فرما رہے ہیں
+doing-words-waffling = بات گھما رہے ہیں
+doing-words-spilling-tea = چغلی کر رہے ہیں
+doing-words-ranting = بھڑاس نکال رہے ہیں
+doing-words-cooking = کچھ پکا رہے ہیں
+doing-words-scheming = سازش رچ رہے ہیں
+doing-words-strongly-debating = گرما گرم بحث میں ہیں
+doing-words-daydreaming = خیالی پلاؤ پکا رہے ہیں
+doing-words-overthinking = زیادہ سوچ رہے ہیں
+doing-words-typing-with-paws = پنجوں سے لکھ رہے ہیں
+doing-own-hint = بدلے کی ٹھان رہے ہیں
+doing-preview-recording = وائس میسج ریکارڈ ہو رہا ہے...
+doing-preview-file = فائل بھیجی جا رہی ہے...
+doing-preview-image = تصویر بھیجی جا رہی ہے...
+doing-preview-video = ویڈیو بھیجی جا رہی ہے...
+doing-preview-audio = آڈیو فائل بھیجی جا رہی ہے...
+doing-preview-voice = وائس میسج بھیجا جا رہا ہے...
 
 hidden-blocked = بلاک شدہ پیغام
 hidden-unauthorized = بغیر اجازت لکھنے والا

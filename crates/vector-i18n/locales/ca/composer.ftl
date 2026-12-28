@@ -13,6 +13,7 @@ composer-staged-remove = Treu { $name }
 
 composer-attach-file = Fitxer
 composer-attach-folder = Carpeta
+composer-attach-folder-failed = No s’ha pogut llegir aquesta carpeta
 composer-attach-commands = Ordres
 composer-attach-miniapps = Mini Apps
 

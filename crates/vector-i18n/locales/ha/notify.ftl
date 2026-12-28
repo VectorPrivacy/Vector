@@ -5,6 +5,9 @@ notify-new-message = Sabon Saƙo
 notify-someone = Wani
 
 notify-you-have-a-new-message = Kana da sabon saƙo
+notify-reply-failed = Ba a aika ba: { $text }
+notify-reply-locked = Ba a aika ba. Buɗe Vector don amsawa: { $text }
+notify-reply-slow = Ana ci gaba da aikawa: { $text }
 
 notify-web-offer-text = Vector zai iya sanar da kai idan saƙonni sun iso yayin da yake a bayan fage.<br><br>Za ka iya canza wannan daga baya a Saituna.
 

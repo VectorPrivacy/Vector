@@ -81,6 +81,9 @@ login-encrypting = Po enkriptohen çelësat…
 login-strengthening = Po forcohet enkriptimi…
 
 login-strengthening-at = Po forcohet enkriptimi… { $percent }%
+login-upgrading = Po përditësohen mesazhet e tua…
+login-upgrading-at = Po përditësohen mesazhet e tua… { $percent }%
+login-upgrading-note = Kjo ndodh vetëm një herë pas një përditësimi. Në pajisje më të ngadalta mund të zgjasë disa minuta, ndaj mbaje Vector të hapur.
 
 login-protecting = Po mbrohen të dhënat në këtë pajisje…
 
@@ -211,6 +214,8 @@ login-signer-open-text = Nënshkruesi të kërkon të hapësh këtë faqe. Ajo h
 login-signer-offline = Nënshkruesi në distancë është jashtë linje. Kontrollo aplikacionin nënshkrues.
 
 login-signer-online = Nënshkruesi në distancë është përsëri në linjë.
+login-signer-unpaired = Nënshkruesi yt nuk e njeh më Vector. Autorizoje përsëri te Cilësimet → Siguria.
+login-signer-permissions = Nënshkruesit tënd i duhet të lejojë edhe disa gjëra. Autorizoje përsëri te Cilësimet → Siguria.
 
 login-invalid-nsec = nsec i pavlefshëm
 

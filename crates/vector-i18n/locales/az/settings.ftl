@@ -30,7 +30,7 @@ settings-section-blocked = Bloklanmış istifadəçilər
     .keys = bloklanmış istifadəçilər blokla blokdan çıxar qara siyahı block
 
 settings-section-display = Ekran
-    .keys = tema rəng vector satoshi chatstr cosmic purple neon xmr ekran şəkil növü fon divar kağızı yazı sahəsi smaylik emoji təklif vaxt geri sayım avtomatik düzəliş enter göndər üzən pleyer əsas menyu naviqasiya sancaq yan panel vərəq sistem paneli başlanğıc avtomatik açılma kompüter açılanda yığ kiçilt bağla arxa fon ikon qara ağ rəngli theme tray autostart
+    .keys = tema rəng açıq tünd boz qara cihaz eyniləşdirmə yazı sahəsi vurğu şəkil növü fon divar kağızı smaylik emoji təklif vaxt geri sayım avtomatik düzəliş enter göndər üzən pleyer əsas menyu naviqasiya sancaq yan panel vərəq sistem paneli başlanğıc avtomatik açılma kompüter açılanda yığ kiçilt bağla arxa fon ikon qara ağ rəngli theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
 
 settings-section-language = Dil
     .keys = dil dillər tərcümə azərbaycanca ingiliscə endir language
@@ -98,13 +98,30 @@ settings-group-chat-list = Söhbət siyahısı
 
 settings-group-auto-lock = Avtomatik kilid
 
-settings-group-appearance = Görünüş
 
 settings-group-tray = Sistem paneli
 
 settings-group-startup = Başlanğıc
 
 settings-theme = Tema
+settings-theme-default = Standart tema
+settings-theme-custom = Xüsusi tema
+settings-theme-custom-note = Standart temanı və cihaz temasını əvəz edir
+settings-theme-device = Cihaz temasından istifadə et
+settings-theme-sync = Temanı bütün cihazlarda eyniləşdir
+settings-theme-light = Açıq
+settings-theme-grey = Boz
+settings-theme-slate = Şifer
+settings-theme-charcoal = Kömür
+settings-theme-black = Qara
+settings-theme-pitch = Zil qara
+settings-composer-colour = Yazı sahəsinin rəngi
+settings-composer-colour-green = Vector yaşılı
+settings-composer-colour-strong = Güclü
+settings-composer-colour-medium = Orta
+settings-composer-colour-soft = Yumşaq
+settings-composer-colour-faint = Zəif
+settings-composer-colour-none = Yoxdur
 
 settings-toggle-ws-nav = Əsas menyu
 
@@ -475,6 +492,12 @@ settings-signer-offline = Oflayn imzalayıcı
 settings-signer-offline-note = Hesabınızın açarı imzalayıcı tətbiqinizdə qalır. Vector bu cihazda heç nə saxlamır.
 
 settings-signer-reauthorized = İmzalayıcıya yenidən icazə verildi.
+settings-signer-unpaired = İmzalayıcınız artıq Vector-u tanımır. Mesajları imzalamağa və oxumağa davam etmək üçün ona yenidən icazə verin.
+settings-signer-permissions = İmzalayıcınız Vector-a lazım olan hər şeyə icazə verməyib, ona görə bəzi mesajlar təsdiq gözləyə bilər. Bunu düzəltmək üçün ona bir dəfə yenidən icazə verin.
+settings-signer-waiting = { $count ->
+    [one] { $count } mesaj imzalayıcınızı gözləyir.
+   *[other] { $count } mesaj imzalayıcınızı gözləyir.
+}
 
 settings-signer-not-offline = Bu, oflayn imzalayıcı hesabı deyil.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Vector-dan quraşdırmaya icazə verin, sonra y
 settings-update-confirm-install = Bitirmək üçün quraşdırmanı təsdiqləyin
 
 settings-new-badge = Yeni
+settings-update-flatpak-missing = Flatpak mənbələrinizdə yeni versiya hələ yoxdur. Sonra yenidən cəhd edin və ya Vector-u fayldan quraşdırmısınızsa, vectorapp.io saytından yenidən quraşdırın.
+settings-update-flatpak-permissions = Bu yeniləmə yeni icazələr tələb edir. Onu proqram mərkəzindən quraşdırın və ya flatpak update əmrini işə salın.
+settings-update-flatpak-denied = Sistem yeniləməyə icazə vermədi
 
 settings-update-check-failed = Yeniləmələri yoxlamaq mümkün olmadı
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Bildiriş səsi 1 MB-dan kiçik olmalıdır. Dah
 settings-sound-too-long = Audio çox uzundur
 
 settings-sound-too-long-text = Bildiriş səsi 10 saniyədən uzun olmamalıdır.
+settings-sound-failed = Səs əlçatan deyil
+settings-sound-unreadable = Vector həmin audio faylı oxuya bilmədi. MP3, WAV və ya OGG Vorbis faylı yoxlayın.
+settings-sound-no-picker = Vector bu sistemdə fayl seçmə pəncərəsini aça bilmədi.
+settings-sound-no-output = Vector audio çıxışınızda səs oxuda bilmədi.
 
 settings-link-copied = Ayarın linki kopyalandı
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Mini tətbiq
 
 settings-overlay-program = Proqram
 
-settings-overlay-none = Oynadığınız oyunlar və kitabxanaya əlavə etdiyiniz proqramlar burada görünür.
+settings-overlay-none = Oynadığınız oyunlar və əlavə etdiyiniz proqramlar burada görünür.
+settings-overlay-sandbox-title = Oyunlar üçün Flatpak-da icazəniz lazımdır
+settings-overlay-sandbox-x11 = Oyunun üzərində görünmək üçün Vector-a X11 girişi lazımdır. Bu, Vector-a digər X11 pəncərələrini və onlara yazılanları görməyə də imkan verir.
+settings-overlay-sandbox-steam = Hansı Steam oyununu oynadığınızı bilmək üçün Vector Steam qovluqlarını oxumalıdır, orada isə hesab adlarınız da var.
+settings-overlay-sandbox-how = Bu əmri işə salın və ya Flatseal-da eyni açarları yandırın, sonra Vector-u yenidən başladın:
+settings-overlay-sandbox-copy = Əmri kopyala

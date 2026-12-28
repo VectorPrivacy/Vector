@@ -1309,3 +1309,10 @@ core-miniapp-invalid-manifest = Ogiltigt manifest: { $error }
 core-search-prepare-failed = Det gick inte att förbereda sökningen: { $error }
 
 core-search-query-failed = Det gick inte att söka: { $error }
+core-signer-not-answering = Signeraren svarar inte. Kontrollera att den är öppen och online.
+core-signer-undecided = Signeraren fick inget svar i tid. Godkänn förfrågan där och försök igen.
+core-signer-relays-unreachable = Det gick inte att nå något av signerarens reläer. Kontrollera anslutningen.
+core-signer-declined = Signeraren nekade detta.
+core-signer-dismissed = Signeraren stängdes innan den hann svara.
+core-signer-needs-foreground = Signeraren behöver ditt godkännande. Öppna Vector och försök igen.
+core-signer-missing = Din signeringsapp är inte längre installerad. Installera den igen och försök på nytt.

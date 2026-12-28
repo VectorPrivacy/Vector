@@ -16,8 +16,56 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> печатает
     [2] <b>{ $first }</b> и <b>{ $second }</b> печатают
     [3] <b>{ $first }</b>, <b>{ $second }</b> и <b>{ $third }</b> печатают
-   *[other] Печатают несколько человек
+    [one] { $count } человек печатает
+    [few] { $count } человека печатают
+    [many] { $count } человек печатают
+   *[other] { $count } человека печатают
 }
+doing-recording = <b>{ $name }</b> записывает голосовое сообщение
+doing-recording-short = <b>{ $name }</b> записывает
+doing-sending-file = <b>{ $name }</b> отправляет файл
+doing-sending-image = <b>{ $name }</b> отправляет картинку
+doing-sending-video = <b>{ $name }</b> отправляет видео
+doing-sending-audio = <b>{ $name }</b> отправляет аудиофайл
+doing-sending-voice = <b>{ $name }</b> отправляет голосовое сообщение
+doing-and-others = { $said }, { $count ->
+    [one] ещё { $count } человек печатает
+    [few] ещё { $count } человека печатают
+    [many] ещё { $count } человек печатают
+   *[other] ещё { $count } человека печатают
+}
+doing-as-yapping = <b>{ $name }</b> тараторит
+doing-as-scribing = <b>{ $name }</b> скрипит пером
+doing-as-pondering = <b>{ $name }</b> размышляет
+doing-as-waffling = <b>{ $name }</b> льёт воду
+doing-as-spilling-tea = <b>{ $name }</b> несёт сплетни
+doing-as-ranting = <b>{ $name }</b> бушует
+doing-as-cooking = <b>{ $name }</b> что-то варит
+doing-as-scheming = <b>{ $name }</b> плетёт интриги
+doing-as-strongly-debating = <b>{ $name }</b> яростно спорит
+doing-as-daydreaming = <b>{ $name }</b> витает в облаках
+doing-as-overthinking = <b>{ $name }</b> накручивает себя
+doing-as-typing-with-paws = <b>{ $name }</b> печатает лапками
+doing-words-typing = печатает
+doing-words-yapping = тараторит
+doing-words-scribing = скрипит пером
+doing-words-pondering = размышляет
+doing-words-waffling = льёт воду
+doing-words-spilling-tea = несёт сплетни
+doing-words-ranting = бушует
+doing-words-cooking = что-то варит
+doing-words-scheming = плетёт интриги
+doing-words-strongly-debating = яростно спорит
+doing-words-daydreaming = витает в облаках
+doing-words-overthinking = накручивает себя
+doing-words-typing-with-paws = печатает лапками
+doing-own-hint = замышляет месть
+doing-preview-recording = Записывает голосовое сообщение…
+doing-preview-file = Отправляет файл…
+doing-preview-image = Отправляет картинку…
+doing-preview-video = Отправляет видео…
+doing-preview-audio = Отправляет аудиофайл…
+doing-preview-voice = Отправляет голосовое сообщение…
 
 hidden-blocked = Заблокированное сообщение
 hidden-unauthorized = Автор без прав на отправку

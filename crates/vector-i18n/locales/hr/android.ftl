@@ -56,6 +56,7 @@ android-biometric-unlock = Otključaj Vector
 ## Mini Apps
 
 android-miniapp-exit = Zatvori Mini App
+android-miniapp-overlay = Otvori overlay
 android-miniapp-resume = Natrag na Mini App
 android-miniapp-crashed = Mini App se neočekivano zaustavio
 android-player-crashed = Reproduktor se neočekivano zaustavio

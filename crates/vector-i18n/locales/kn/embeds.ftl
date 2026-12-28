@@ -29,6 +29,7 @@ embed-content-warning = ವಿಷಯ ಎಚ್ಚರಿಕೆ
 embed-content-warning-reason = ವಿಷಯ ಎಚ್ಚರಿಕೆ: { $reason }
 embed-show = ತೋರಿಸಿ
 embed-video-failed = ವೀಡಿಯೊ ಡೌನ್‌ಲೋಡ್ ಮಾಡಲಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಲು ಟ್ಯಾಪ್ ಮಾಡಿ.
+embed-video-proxy-port = ಮೀಡಿಯಾ ಪ್ರಾಕ್ಸಿ ಪೋರ್ಟ್ { $port } ನಿಂದ ಪಡೆಯಲಾಗದು.
 embed-replying-to = ಇದಕ್ಕೆ ಉತ್ತರ:
 embed-reply-post = ಒಂದು ಪೋಸ್ಟ್
 embed-reply-comment = ಒಂದು ಕಾಮೆಂಟ್

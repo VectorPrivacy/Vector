@@ -4,5 +4,6 @@ pins-unpin = Odopnúť
 pins-show-more = Zobraziť viac
 pins-locked = Pripnuté správy tohto kanála sú chránené kľúčom, ktorý zatiaľ nemáš.
 pins-none = Zatiaľ žiadne pripnuté správy.
+pins-absent = Táto správa v tomto zariadení ešte nie je.
 pins-click-close = Kliknutím zavrieš
 pins-pinned-toast = Správa pripnutá

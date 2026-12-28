@@ -30,7 +30,7 @@ settings-section-blocked = Blokkerte brukarar
     .keys = blokkerte brukarar blokkere blokkering opphev
 
 settings-section-display = Utsjånad
-    .keys = tema farge fargar vector satoshi chatstr cosmic lilla neon xmr vising biletetypar bakgrunn chatbakgrunn skrivefelt emotikon smilefjes forslag tidsforslag nedteljing autokorrektur send med enter linjeskift tast flytande spelar hovudmeny navigasjon festa sidefelt faner systemstatusfelt menylinje oppstart innlogging start automatisk minimer lukk ikon einsfarga farga
+    .keys = tema farge fargar lys mørk grå svart eining synkroniser skrivefelt aksent vector satoshi chatstr cosmic lilla neon xmr vising biletetypar bakgrunn chatbakgrunn emotikon smilefjes forslag tidsforslag nedteljing autokorrektur send med enter linjeskift tast flytande spelar hovudmeny navigasjon festa sidefelt faner systemstatusfelt menylinje oppstart innlogging start automatisk minimer lukk ikon einsfarga farga
 
 settings-section-language = Språk
     .keys = språk omsetjing omsetje nynorsk norsk engelsk last ned
@@ -98,13 +98,30 @@ settings-group-chat-list = Chatliste
 
 settings-group-auto-lock = Automatisk lås
 
-settings-group-appearance = Utsjånad
 
 settings-group-tray = Systemstatusfelt
 
 settings-group-startup = Oppstart
 
 settings-theme = Tema
+settings-theme-default = Standardtema
+settings-theme-custom = Eigendefinert tema
+settings-theme-custom-note = Overstyrer standard- og einingstema
+settings-theme-device = Bruk temaet til eininga
+settings-theme-sync = Synkroniser temaet til alle einingar
+settings-theme-light = Lys
+settings-theme-grey = Grå
+settings-theme-slate = Skifer
+settings-theme-charcoal = Koks
+settings-theme-black = Svart
+settings-theme-pitch = Kolsvart
+settings-composer-colour = Farge på meldingsfeltet
+settings-composer-colour-green = Vector-grøn
+settings-composer-colour-strong = Sterk
+settings-composer-colour-medium = Middels
+settings-composer-colour-soft = Mjuk
+settings-composer-colour-faint = Svak
+settings-composer-colour-none = Ingen
 
 settings-toggle-ws-nav = Hovudmeny
 
@@ -475,6 +492,12 @@ settings-signer-offline = Signering utan nett
 settings-signer-offline-note = Identitetsnøkkelen din blir verande i signeringsappen. Vector lagrar ingen nøkkel på denne eininga.
 
 settings-signer-reauthorized = Signeringsappen er godkjend på nytt.
+settings-signer-unpaired = Signeringsappen kjenner ikkje Vector lenger. Godkjenn han på nytt for å halde fram med å signere og lese meldingar.
+settings-signer-permissions = Signeringsappen har ikkje tillate alt Vector treng, så nokre meldingar kan bli ståande og vente på godkjenning. Godkjenn han på nytt éin gong for å fikse det.
+settings-signer-waiting = { $count ->
+    [one] { $count } melding ventar på signeringsappen.
+   *[other] { $count } meldingar ventar på signeringsappen.
+}
 
 settings-signer-not-offline = Denne kontoen bruker ikkje signering utan nett.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Tillat installasjon frå Vector, og trykk så e
 settings-update-confirm-install = Stadfest installasjonen for å fullføre
 
 settings-new-badge = Ny
+settings-update-flatpak-missing = Flatpak-kjeldene dine har ikkje den nye versjonen enno. Prøv igjen seinare, eller installer Vector på nytt frå vectorapp.io om du installerte frå ei fil.
+settings-update-flatpak-permissions = Denne oppdateringa krev nye løyve. Installer henne frå programvareappen din, eller køyr flatpak update.
+settings-update-flatpak-denied = Systemet tillét ikkje oppdateringa
 
 settings-update-check-failed = Klarte ikkje å sjå etter oppdateringar
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Varsellydar må vere under 1 MB. Vel eit kortare
 settings-sound-too-long = Lyden er for lang
 
 settings-sound-too-long-text = Varsellydar kan vere på høgst 10 sekund.
+settings-sound-failed = Lyd er ikkje tilgjengeleg
+settings-sound-unreadable = Vector klarte ikkje å lese lydfila. Prøv eit klipp i MP3, WAV eller OGG Vorbis.
+settings-sound-no-picker = Vector klarte ikkje å opne ein filveljar på dette systemet.
+settings-sound-no-output = Vector klarte ikkje å spele av lyd på lydutgangen din.
 
 settings-link-copied = Lenkja til innstillinga er kopiert
 
@@ -828,4 +858,9 @@ settings-overlay-miniapp = Miniapp
 
 settings-overlay-program = Program
 
-settings-overlay-none = Spel du spelar, og program du legg til i biblioteket, dukkar opp her.
+settings-overlay-none = Spel du spelar, og program du legg til, dukkar opp her.
+settings-overlay-sandbox-title = Flatpak treng løyve frå deg for spel
+settings-overlay-sandbox-x11 = For å visast over eit spel treng Vector tilgang til X11. Då kan Vector òg sjå andre X11-vindauge og det som blir skrive i dei.
+settings-overlay-sandbox-steam = For å vite kva Steam-spel du spelar, må Vector lese mappene til Steam, der òg kontonamna dine ligg.
+settings-overlay-sandbox-how = Køyr denne kommandoen, eller slå på dei same brytarane i Flatseal, og start så Vector på nytt:
+settings-overlay-sandbox-copy = Kopier kommandoen

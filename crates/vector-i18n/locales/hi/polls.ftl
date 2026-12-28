@@ -23,6 +23,13 @@ poll-visible-note = सदस्य देख सकते हैं कि क�
 poll-post = पोल पोस्ट करें
 poll-posting = पोस्ट हो रहा है...
 poll-needs-two = पोल के लिए एक सवाल और कम से कम दो जवाब चाहिए।
+poll-add-to-post = पोल जोड़ें
+poll-change = पोल बदलें
+poll-remove = पोल हटाएँ
+poll-title-asks = आपकी पोस्ट का टाइटल ही सवाल है।
+poll-post-needs-two = पोल में कम से कम दो जवाब होने चाहिए।
+poll-post-note = 📊 इस पोस्ट में एक पोल है। वोट करने के लिए इसे Vector के सबसे नए वर्शन में खोलें।
+poll-title-fixed = पोल का टाइटल बदला नहीं जा सकता।
 
 ## A poll in the timeline
 

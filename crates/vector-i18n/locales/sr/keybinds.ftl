@@ -146,3 +146,17 @@ keys-key-space = Размак
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Контролер
+keys-pad-hint = Кликни на пречицу, па притисни једно дугме или два заједно.
+keys-pad-press = Притисни дугмад…
+keys-pad-click = Клик
+keys-pad-move = Помери показивач
+keys-pad-scroll = Скроловање
+keys-pad-arrows = Тастери са стрелицама
+keys-pad-menu = Још опција
+keys-pad-back = Назад
+keys-pad-keyboard = Тастатура на екрану
+keys-pad-slow = Спорије
+keys-pad-fast = Брже
+keys-pad-unbound = Није подешено
+keys-pad-reset = Ресетуј контролер

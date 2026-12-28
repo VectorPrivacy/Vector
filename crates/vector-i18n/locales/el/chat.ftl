@@ -17,8 +17,52 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> πληκτρολογεί
     [2] <b>{ $first }</b> και <b>{ $second }</b> πληκτρολογούν
     [3] <b>{ $first }</b>, <b>{ $second }</b> και <b>{ $third }</b> πληκτρολογούν
-   *[other] Πολλοί πληκτρολογούν
+    [one] { $count } άτομο πληκτρολογεί
+   *[other] { $count } άτομα πληκτρολογούν
 }
+doing-recording = <b>{ $name }</b> ηχογραφεί φωνητικό μήνυμα
+doing-recording-short = <b>{ $name }</b> ηχογραφεί
+doing-sending-file = <b>{ $name }</b> στέλνει αρχείο
+doing-sending-image = <b>{ $name }</b> στέλνει εικόνα
+doing-sending-video = <b>{ $name }</b> στέλνει βίντεο
+doing-sending-audio = <b>{ $name }</b> στέλνει αρχείο ήχου
+doing-sending-voice = <b>{ $name }</b> στέλνει φωνητικό μήνυμα
+doing-and-others = { $said }, { $count ->
+    [one] πληκτρολογεί ακόμη { $count }
+   *[other] πληκτρολογούν ακόμη { $count }
+}
+doing-as-yapping = <b>{ $name }</b> πολυλογεί
+doing-as-scribing = <b>{ $name }</b> καλλιγραφεί
+doing-as-pondering = <b>{ $name }</b> φιλοσοφεί
+doing-as-waffling = <b>{ $name }</b> πλατειάζει
+doing-as-spilling-tea = <b>{ $name }</b> κουτσομπολεύει
+doing-as-ranting = <b>{ $name }</b> τα χώνει
+doing-as-cooking = <b>{ $name }</b> μαγειρεύει κάτι
+doing-as-scheming = <b>{ $name }</b> σκαρώνει κάτι
+doing-as-strongly-debating = <b>{ $name }</b> διαφωνεί έντονα
+doing-as-daydreaming = <b>{ $name }</b> ονειροπολεί
+doing-as-overthinking = <b>{ $name }</b> παρασκέφτεται
+doing-as-typing-with-paws = <b>{ $name }</b> γράφει με πατούσες
+doing-words-typing = πληκτρολογεί
+doing-words-yapping = πολυλογεί
+doing-words-scribing = καλλιγραφεί
+doing-words-pondering = φιλοσοφεί
+doing-words-waffling = πλατειάζει
+doing-words-spilling-tea = κουτσομπολεύει
+doing-words-ranting = τα χώνει
+doing-words-cooking = μαγειρεύει κάτι
+doing-words-scheming = σκαρώνει κάτι
+doing-words-strongly-debating = διαφωνεί έντονα
+doing-words-daydreaming = ονειροπολεί
+doing-words-overthinking = παρασκέφτεται
+doing-words-typing-with-paws = γράφει με πατούσες
+doing-own-hint = σχεδιάζει εκδίκηση
+doing-preview-recording = Ηχογραφεί φωνητικό μήνυμα...
+doing-preview-file = Στέλνει αρχείο...
+doing-preview-image = Στέλνει εικόνα...
+doing-preview-video = Στέλνει βίντεο...
+doing-preview-audio = Στέλνει αρχείο ήχου...
+doing-preview-voice = Στέλνει φωνητικό μήνυμα...
 
 hidden-blocked = Μήνυμα από χρήστη που μπλόκαρες
 

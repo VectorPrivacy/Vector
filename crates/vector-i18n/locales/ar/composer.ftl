@@ -9,6 +9,7 @@ composer-staged-edit = تعديل { $name }
 composer-staged-remove = إزالة { $name }
 composer-attach-file = ملف
 composer-attach-folder = مجلد
+composer-attach-folder-failed = تعذّرت قراءة هذا المجلد
 composer-attach-commands = الأوامر
 composer-attach-miniapps = التطبيقات المصغّرة
 composer-no-words = لم تُسمع أي كلمات في هذا التسجيل

@@ -57,6 +57,7 @@ embed-content-warning-reason = Inhoudwaarskuwing: { $reason }
 embed-show = Wys
 
 embed-video-failed = Kon nie die video aflaai nie. Tik om weer te probeer.
+embed-video-proxy-port = Die mediabediener kan nie van poort { $port } af haal nie.
 
 embed-replying-to = Antwoord op
 

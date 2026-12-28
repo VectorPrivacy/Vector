@@ -1,0 +1,37 @@
+### my: machine-drafted, awaiting review by native speakers.
+
+menus-file = ဖိုင်
+menus-edit = တည်းဖြတ်
+menus-view = ကြည့်ရှု
+menus-go = သွားရန်
+menus-call = ခေါ်ဆိုမှု
+menus-window = ဝင်းဒိုး
+menus-help = အကူအညီ
+menus-about = Vector အကြောင်း
+menus-settings = ဆက်တင်…
+menus-services = ဝန်ဆောင်မှုများ
+menus-hide = Vector ဖျောက်ရန်
+menus-hide-others = အခြားများ ဖျောက်ရန်
+menus-show-all = အားလုံး ပြရန်
+menus-quit = Vector မှ ထွက်ရန်
+menus-close = ဝင်းဒိုး ပိတ်ရန်
+menus-undo = နောက်ပြန်ရန်
+menus-redo = ပြန်လုပ်ရန်
+menus-cut = ဖြတ်ရန်
+menus-copy = ကူးရန်
+menus-paste = ကူးထည့်ရန်
+menus-select-all = အားလုံး ရွေးရန်
+menus-full-screen = ဖန်သားပြည့် ပြောင်းရန်
+menus-minimise = ချုံ့ရန်
+menus-zoom = ချဲ့ချုံ့ရန်
+menus-all-to-front = အားလုံးကို ရှေ့သို့ ယူရန်
+menus-docs = Vector မှတ်တမ်းစာရွက်များ
+menus-website = Vector ဝဘ်ဆိုက်
+menus-licences = Open Source လိုင်စင်များ
+licences-intro = Vector ကို open source ဆော့ဖ်ဝဲလ်များပေါ်တွင် တည်ဆောက်ထားသည်။ ၎င်းကို ဖန်တီးသူ အားလုံးကို ကျေးဇူးတင်ပါသည်။
+licences-search = အစိတ်အပိုင်းများ ရှာရန်
+licences-main = အဓိက အစိတ်အပိုင်းများ
+licences-others = ကျန်အားလုံး
+licences-none = ကိုက်ညီသော အစိတ်အပိုင်း မရှိပါ။
+licences-website = ဝဘ်ဆိုက်
+licences-about = ဗားရှင်း { $version } · { $licence }

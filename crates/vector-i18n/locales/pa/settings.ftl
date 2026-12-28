@@ -30,7 +30,7 @@ settings-section-blocked = ਬਲੌਕ ਕੀਤੇ ਯੂਜ਼ਰ
     .keys = ਬਲੌਕ ਅਣਬਲੌਕ ਯੂਜ਼ਰ blocked users block unblock
 
 settings-section-display = ਡਿਸਪਲੇ
-    .keys = ਡਿਸਪਲੇ ਥੀਮ ਰੰਗ ਵਾਲਪੇਪਰ ਬੈਕਗ੍ਰਾਊਂਡ ਇਮੋਜੀ ਸੁਝਾਅ ਆਟੋਕਰੈਕਟ ਮੀਨੂ ਸਾਈਡਬਾਰ ਟ੍ਰੇ ਆਈਕਨ ਇਕਰੰਗਾ ਰੰਗੀਨ ਸਟਾਰਟਅੱਪ theme colour color vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
+    .keys = ਡਿਸਪਲੇ ਥੀਮ ਰੰਗ ਲਾਈਟ ਡਾਰਕ ਸਲੇਟੀ ਕਾਲਾ ਡਿਵਾਈਸ ਸਿੰਕ ਮੈਸੇਜ ਬਾਕਸ ਐਕਸੈਂਟ ਵਾਲਪੇਪਰ ਬੈਕਗ੍ਰਾਊਂਡ ਇਮੋਜੀ ਸੁਝਾਅ ਆਟੋਕਰੈਕਟ ਮੀਨੂ ਸਾਈਡਬਾਰ ਟ੍ਰੇ ਆਈਕਨ ਇਕਰੰਗਾ ਰੰਗੀਨ ਸਟਾਰਟਅੱਪ theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background wallpaper rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs tray menu bar startup login boot autostart minimise minimize close background icon monochrome coloured
 
 settings-section-language = ਭਾਸ਼ਾ
     .keys = ਭਾਸ਼ਾ ਬੋਲੀ ਅਨੁਵਾਦ ਪੰਜਾਬੀ ਅੰਗਰੇਜ਼ੀ language languages translation translate locale english download
@@ -98,12 +98,29 @@ settings-group-chat-list = ਚੈਟ ਸੂਚੀ
 
 settings-group-auto-lock = ਆਟੋ-ਲੌਕ
 
-settings-group-appearance = ਦਿੱਖ
 
 settings-group-tray = ਸਿਸਟਮ ਟ੍ਰੇ
 settings-group-startup = ਸਟਾਰਟਅੱਪ
 
 settings-theme = ਥੀਮ
+settings-theme-default = ਡਿਫ਼ਾਲਟ ਥੀਮ
+settings-theme-custom = ਕਸਟਮ ਥੀਮ
+settings-theme-custom-note = ਡਿਫ਼ਾਲਟ ਅਤੇ ਡਿਵਾਈਸ ਥੀਮ ਦੀ ਥਾਂ ਲਾਗੂ ਹੁੰਦੀ ਹੈ
+settings-theme-device = ਡਿਵਾਈਸ ਥੀਮ ਵਰਤੋ
+settings-theme-sync = ਸਾਰੇ ਡਿਵਾਈਸਾਂ 'ਤੇ ਥੀਮ ਸਿੰਕ ਕਰੋ
+settings-theme-light = ਲਾਈਟ
+settings-theme-grey = ਸਲੇਟੀ
+settings-theme-slate = ਸਲੇਟ
+settings-theme-charcoal = ਚਾਰਕੋਲ
+settings-theme-black = ਬਲੈਕ
+settings-theme-pitch = ਪਿੱਚ ਬਲੈਕ
+settings-composer-colour = ਮੈਸੇਜ ਬਾਕਸ ਦਾ ਰੰਗ
+settings-composer-colour-green = Vector ਹਰਾ
+settings-composer-colour-strong = ਗੂੜ੍ਹਾ
+settings-composer-colour-medium = ਦਰਮਿਆਨਾ
+settings-composer-colour-soft = ਹਲਕਾ
+settings-composer-colour-faint = ਬਹੁਤ ਹਲਕਾ
+settings-composer-colour-none = ਕੋਈ ਨਹੀਂ
 
 settings-toggle-ws-nav = ਮੁੱਖ ਮੀਨੂ
 
@@ -471,6 +488,12 @@ settings-signer-offline = ਆਫ਼ਲਾਈਨ ਸਾਈਨਰ
 settings-signer-offline-note = ਤੁਹਾਡੀ ਪਛਾਣ ਵਾਲੀ ਕੀ ਤੁਹਾਡੀ ਸਾਈਨਰ ਐਪ ਵਿੱਚ ਹੀ ਰਹਿੰਦੀ ਹੈ। Vector ਇਸ ਡਿਵਾਈਸ 'ਤੇ ਕੁਝ ਨਹੀਂ ਰੱਖਦਾ।
 
 settings-signer-reauthorized = ਸਾਈਨਰ ਨੂੰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਮਿਲ ਗਈ।
+settings-signer-unpaired = ਤੁਹਾਡਾ ਸਾਈਨਰ ਹੁਣ Vector ਨੂੰ ਨਹੀਂ ਪਛਾਣਦਾ। ਮੈਸੇਜ ਸਾਈਨ ਕਰਨਾ ਅਤੇ ਪੜ੍ਹਨਾ ਜਾਰੀ ਰੱਖਣ ਲਈ ਉਸਨੂੰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ।
+settings-signer-permissions = ਤੁਹਾਡੇ ਸਾਈਨਰ ਨੇ Vector ਨੂੰ ਲੋੜੀਂਦੀਆਂ ਸਾਰੀਆਂ ਇਜਾਜ਼ਤਾਂ ਨਹੀਂ ਦਿੱਤੀਆਂ, ਇਸ ਲਈ ਕੁਝ ਮੈਸੇਜ ਮਨਜ਼ੂਰੀ ਦੀ ਉਡੀਕ ਕਰ ਸਕਦੇ ਹਨ। ਇਸਨੂੰ ਠੀਕ ਕਰਨ ਲਈ ਇੱਕ ਵਾਰ ਦੁਬਾਰਾ ਇਜਾਜ਼ਤ ਦਿਓ।
+settings-signer-waiting = { $count ->
+    [one] { $count } ਮੈਸੇਜ ਤੁਹਾਡੇ ਸਾਈਨਰ ਦੀ ਉਡੀਕ ਕਰ ਰਿਹਾ ਹੈ।
+   *[other] { $count } ਮੈਸੇਜ ਤੁਹਾਡੇ ਸਾਈਨਰ ਦੀ ਉਡੀਕ ਕਰ ਰਹੇ ਹਨ।
+}
 
 settings-signer-not-offline = ਇਹ ਖਾਤਾ ਆਫ਼ਲਾਈਨ ਸਾਈਨਰ ਨਾਲ ਨਹੀਂ ਚੱਲਦਾ।
 
@@ -562,6 +585,9 @@ settings-update-allow-installs = Vector ਨੂੰ ਐਪਾਂ ਇੰਸਟਾ�
 settings-update-confirm-install = ਪੂਰਾ ਕਰਨ ਲਈ ਇੰਸਟਾਲ ਦੀ ਮਨਜ਼ੂਰੀ ਦਿਓ
 
 settings-new-badge = ਨਵਾਂ
+settings-update-flatpak-missing = ਤੁਹਾਡੇ Flatpak ਸੋਰਸਾਂ ਵਿੱਚ ਅਜੇ ਨਵਾਂ ਵਰਜਨ ਨਹੀਂ ਆਇਆ। ਬਾਅਦ ਵਿੱਚ ਕੋਸ਼ਿਸ਼ ਕਰੋ, ਜਾਂ ਜੇ ਤੁਸੀਂ ਫ਼ਾਈਲ ਤੋਂ ਇੰਸਟਾਲ ਕੀਤਾ ਸੀ ਤਾਂ vectorapp.io ਤੋਂ Vector ਦੁਬਾਰਾ ਇੰਸਟਾਲ ਕਰੋ।
+settings-update-flatpak-permissions = ਇਸ ਅੱਪਡੇਟ ਨੂੰ ਨਵੀਆਂ ਇਜਾਜ਼ਤਾਂ ਚਾਹੀਦੀਆਂ ਹਨ। ਇਸਨੂੰ ਆਪਣੀ ਸੌਫ਼ਟਵੇਅਰ ਐਪ ਤੋਂ ਇੰਸਟਾਲ ਕਰੋ, ਜਾਂ flatpak update ਚਲਾਓ।
+settings-update-flatpak-denied = ਸਿਸਟਮ ਨੇ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋਣ ਦਿੱਤਾ
 
 settings-update-check-failed = ਅੱਪਡੇਟ ਚੈੱਕ ਨਹੀਂ ਹੋ ਸਕੇ
 
@@ -715,6 +741,10 @@ settings-sound-too-large-text = ਸੂਚਨਾ ਦੀ ਆਵਾਜ਼ 1MB ਤ�
 settings-sound-too-long = ਆਡੀਓ ਬਹੁਤ ਲੰਮੀ ਹੈ
 
 settings-sound-too-long-text = ਸੂਚਨਾ ਦੀ ਆਵਾਜ਼ ਵੱਧ ਤੋਂ ਵੱਧ 10 ਸਕਿੰਟ ਦੀ ਹੋ ਸਕਦੀ ਹੈ।
+settings-sound-failed = ਆਵਾਜ਼ ਉਪਲਬਧ ਨਹੀਂ
+settings-sound-unreadable = Vector ਉਹ ਆਡੀਓ ਫ਼ਾਈਲ ਨਹੀਂ ਪੜ੍ਹ ਸਕਿਆ। ਕੋਈ MP3, WAV ਜਾਂ OGG Vorbis ਕਲਿੱਪ ਅਜ਼ਮਾਓ।
+settings-sound-no-picker = Vector ਇਸ ਸਿਸਟਮ 'ਤੇ ਫ਼ਾਈਲ ਚੁਣਨ ਵਾਲੀ ਵਿੰਡੋ ਨਹੀਂ ਖੋਲ੍ਹ ਸਕਿਆ।
+settings-sound-no-output = Vector ਤੁਹਾਡੇ ਆਡੀਓ ਆਉਟਪੁੱਟ 'ਤੇ ਆਵਾਜ਼ ਨਹੀਂ ਚਲਾ ਸਕਿਆ।
 
 settings-link-copied = ਸੈਟਿੰਗਾਂ ਦਾ ਲਿੰਕ ਕਾਪੀ ਹੋ ਗਿਆ
 
@@ -806,4 +836,9 @@ settings-overlay-games = ਗੇਮਾਂ ਅਤੇ ਪ੍ਰੋਗਰਾਮ
 settings-overlay-search = ਗੇਮਾਂ ਖੋਜੋ
 settings-overlay-miniapp = ਮਿੰਨੀ ਐਪ
 settings-overlay-program = ਪ੍ਰੋਗਰਾਮ
-settings-overlay-none = ਜੋ ਗੇਮਾਂ ਤੁਸੀਂ ਖੇਡਦੇ ਹੋ ਅਤੇ ਜੋ ਪ੍ਰੋਗਰਾਮ ਲਾਇਬ੍ਰੇਰੀ ਵਿੱਚ ਜੋੜਦੇ ਹੋ, ਉਹ ਇੱਥੇ ਦਿਸਣਗੇ।
+settings-overlay-none = ਜੋ ਗੇਮਾਂ ਤੁਸੀਂ ਖੇਡਦੇ ਹੋ ਅਤੇ ਜੋ ਪ੍ਰੋਗਰਾਮ ਜੋੜਦੇ ਹੋ, ਉਹ ਇੱਥੇ ਦਿਸਦੇ ਹਨ।
+settings-overlay-sandbox-title = ਗੇਮਾਂ ਲਈ Flatpak ਨੂੰ ਤੁਹਾਡੀ ਇਜਾਜ਼ਤ ਚਾਹੀਦੀ ਹੈ
+settings-overlay-sandbox-x11 = ਗੇਮ ਦੇ ਉੱਪਰ ਦਿਸਣ ਲਈ Vector ਨੂੰ X11 ਐਕਸੈਸ ਚਾਹੀਦੀ ਹੈ। ਇਸ ਨਾਲ Vector ਹੋਰ X11 ਵਿੰਡੋਆਂ ਅਤੇ ਉਨ੍ਹਾਂ ਵਿੱਚ ਟਾਈਪ ਕੀਤੀਆਂ ਚੀਜ਼ਾਂ ਵੀ ਦੇਖ ਸਕਦਾ ਹੈ।
+settings-overlay-sandbox-steam = ਤੁਸੀਂ ਕਿਹੜੀ Steam ਗੇਮ ਖੇਡ ਰਹੇ ਹੋ, ਇਹ ਜਾਣਨ ਲਈ Vector ਨੂੰ Steam ਦੇ ਫ਼ੋਲਡਰ ਪੜ੍ਹਨੇ ਪੈਂਦੇ ਹਨ, ਜਿਨ੍ਹਾਂ ਵਿੱਚ ਤੁਹਾਡੇ ਖਾਤਿਆਂ ਦੇ ਨਾਂ ਹੁੰਦੇ ਹਨ।
+settings-overlay-sandbox-how = ਇਹ ਕਮਾਂਡ ਚਲਾਓ, ਜਾਂ Flatseal ਵਿੱਚ ਇਹੀ ਸਵਿੱਚ ਚਾਲੂ ਕਰੋ, ਫਿਰ Vector ਰੀਸਟਾਰਟ ਕਰੋ:
+settings-overlay-sandbox-copy = ਕਮਾਂਡ ਕਾਪੀ ਕਰੋ

@@ -49,6 +49,9 @@ login-decrypting = Puretaan avaintesi salausta…
 login-encrypting = Salataan avaimiasi…
 login-strengthening = Vahvistetaan salausta…
 login-strengthening-at = Vahvistetaan salausta… { $percent } %
+login-upgrading = Viestejäsi päivitetään…
+login-upgrading-at = Viestejäsi päivitetään… { $percent } %
+login-upgrading-note = Tämä tehdään vain kerran päivityksen jälkeen. Hitaammilla laitteilla se voi kestää muutaman minuutin, joten pidä Vector auki.
 login-protecting = Suojataan tietojasi tällä laitteella…
 login-protecting-at = Suojataan tietojasi tällä laitteella… { $percent } %
 login-protect-failed = Tietoja ei voitu suojata
@@ -126,6 +129,8 @@ login-signer-open-title = Hyväksy allekirjoitussovelluksessa
 login-signer-open-text = Allekirjoitussovellus pyysi sinua avaamaan tämän sivun. Se avautuu selaimessa, yksityisen verkkosi ulkopuolella.<br><code>{ $link }</code>
 login-signer-offline = Etäallekirjoittaja ei ole verkossa. Tarkista allekirjoitussovellus.
 login-signer-online = Etäallekirjoittaja on taas verkossa.
+login-signer-unpaired = Allekirjoitussovelluksesi ei enää tunne Vectoria. Valtuuta se uudelleen: Asetukset → Turvallisuus.
+login-signer-permissions = Allekirjoitussovelluksesi täytyy sallia vielä muutama asia. Valtuuta se uudelleen: Asetukset → Turvallisuus.
 
 ## Miksi kirjautuminen tai tilin lisäys epäonnistui
 

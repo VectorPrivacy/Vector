@@ -1311,3 +1311,10 @@ core-miniapp-invalid-manifest = Nevalida manifesto: { $error }
 core-search-prepare-failed = Ne eblis prepari la serĉon: { $error }
 
 core-search-query-failed = Ne eblis serĉi: { $error }
+core-signer-not-answering = Via subskribilo ne respondas. Kontrolu, ĉu ĝi estas malfermita kaj enreta.
+core-signer-undecided = Via subskribilo ne ricevis respondon ĝustatempe. Aprobu la peton tie, poste provu denove.
+core-signer-relays-unreachable = Neniu relajso de via subskribilo estis atingebla. Kontrolu vian konekton.
+core-signer-declined = Via subskribilo rifuzis tion.
+core-signer-dismissed = Via subskribilo estis fermita antaŭ ol ĝi respondis.
+core-signer-needs-foreground = Via subskribilo bezonas vian aprobon. Malfermu Vector kaj provu denove.
+core-signer-missing = Via subskriba aplikaĵo ne plu estas instalita. Reinstalu ĝin, poste provu denove.

@@ -36,6 +36,13 @@ poll-post = Szavazás indítása
 poll-posting = Indítás...
 
 poll-needs-two = A szavazáshoz kérdés és legalább két válasz kell.
+poll-add-to-post = Szavazás hozzáadása
+poll-change = Szavazás módosítása
+poll-remove = Szavazás eltávolítása
+poll-title-asks = A kérdés a posztod címe.
+poll-post-needs-two = A szavazáshoz legalább két válasz kell.
+poll-post-note = 📊 Ebben a posztban szavazás van. A szavazáshoz nyisd meg a Vector legújabb verziójában.
+poll-title-fixed = A szavazás címe nem módosítható.
 
 poll-label = Szavazás
 

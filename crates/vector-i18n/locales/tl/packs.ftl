@@ -17,6 +17,8 @@ packs-full-hint = Mag-alis Muna ng Pack.
 packs-name-placeholder = Pangalan ng pack
 packs-save = I-save ang Pack
 packs-upload = Mag-upload ng Emoji
+packs-upload-drop = o mag-drop ng mga file, folder o zip
+packs-upload-many = pumili ng ilan, o isang zip
 packs-upload-full = Naabot na ang maximum na { $max }
 packs-icon-gone = Hindi na available ang icon ng pack na ito (maaaring nabura na).
 packs-emoji-gone = Hindi na available ang emoji na ito (maaaring nabura na).
@@ -109,3 +111,44 @@ packs-file-too-large = { $size } KB ang file, { $max } KB ang max.
 packs-file-empty = Walang laman ang file.
 packs-no-media-servers = Walang naka-configure na Blossom server.
 packs-needs-emoji = Kailangan ng pack ng kahit isang emoji.
+packs-import-title = Mag-import ng mga emoji
+packs-import-reading = Binabasa ang mga larawan mo…
+packs-import-count = { $count } ang napili, { $room } ang bakanteng slot
+packs-import-fill = Punuin ang square
+packs-import-keep = Panatilihin ang framing
+packs-import-upload = { $count ->
+    [one] Mag-upload ng { $count } emoji
+   *[other] Mag-upload ng { $count } emoji
+}
+packs-import-over = { $over ->
+    [one] Sobra ng { $over } emoji para sa pack na ito.
+   *[other] Sobra ng { $over } emoji para sa pack na ito.
+}
+packs-import-trim = Huwag isama ang sobra
+packs-import-skipped = { $count ->
+    [one] Nilaktawan ang { $count } file na hindi larawan.
+   *[other] Nilaktawan ang { $count } file na hindi larawan.
+}
+packs-import-cut = Unang { $max } larawan lang ang kinuha.
+packs-import-bad-zip = Hindi mabuksan ang isang zip, o masyado itong malaki.
+packs-import-empty = Walang nahanap na larawan doon.
+packs-import-hint = Pumili ng emoji para palitan ang pangalan o i-crop ito.
+packs-import-crop = I-crop
+packs-import-uncrop = I-undo ang crop
+packs-import-remove = Alisin
+packs-import-renamed = May gumagamit na ng pangalang iyon, kaya nilagyan ng numero.
+packs-import-wide = Masyadong malapad o matangkad ito, kaya baka maliit ang dating.
+packs-import-duplicate = Hindi puwedeng magkapareho ang pangalan ng dalawang emoji.
+packs-import-unreadable = Hindi mabasa ang larawang ito.
+packs-import-too-large = Masyadong malaki ang larawang ito para kunin.
+packs-import-too-long = Masyadong maraming frame ang animation na ito.
+packs-import-too-big = Higit pa rin sa 256 KB kahit pinaliit. Subukang i-crop.
+packs-import-left-out = { $count ->
+    [one] { $count } larawan ang hindi magagamit at hindi isasama.
+   *[other] { $count } larawan ang hindi magagamit at hindi isasama.
+}
+packs-retry = { $count ->
+    [one] Ulitin ang { $count } upload
+   *[other] Ulitin ang { $count } upload
+}
+packs-upload-partial = { $failed } sa { $total } emoji ang hindi na-upload. Naka-save dito ang iba pa: ulitin para matapos ang pack.

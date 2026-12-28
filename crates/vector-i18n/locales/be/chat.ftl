@@ -20,11 +20,56 @@ typing-strip = { $count ->
     [1] <b>{ $first }</b> піша
     [2] <b>{ $first }</b> і <b>{ $second }</b> пішуць
     [3] <b>{ $first }</b>, <b>{ $second }</b> і <b>{ $third }</b> пішуць
-    [one] Некалькі чалавек пішуць
-    [few] Некалькі чалавек пішуць
-    [many] Некалькі чалавек пішуць
-   *[other] Некалькі чалавек пішуць
+    [one] { $count } чалавек піша
+    [few] { $count } чалавекі пішуць
+    [many] { $count } чалавек пішуць
+   *[other] { $count } чалавека пішуць
 }
+doing-recording = <b>{ $name }</b> запісвае галасавое паведамленне
+doing-recording-short = <b>{ $name }</b> запісвае
+doing-sending-file = <b>{ $name }</b> адпраўляе файл
+doing-sending-image = <b>{ $name }</b> адпраўляе выяву
+doing-sending-video = <b>{ $name }</b> адпраўляе відэа
+doing-sending-audio = <b>{ $name }</b> адпраўляе аўдыяфайл
+doing-sending-voice = <b>{ $name }</b> адпраўляе галасавое паведамленне
+doing-and-others = { $said }, { $count ->
+    [one] яшчэ { $count } чалавек піша
+    [few] яшчэ { $count } чалавекі пішуць
+    [many] яшчэ { $count } чалавек пішуць
+   *[other] яшчэ { $count } чалавека пішуць
+}
+doing-as-yapping = <b>{ $name }</b> балбоча
+doing-as-scribing = <b>{ $name }</b> скрыпіць пяром
+doing-as-pondering = <b>{ $name }</b> разважае
+doing-as-waffling = <b>{ $name }</b> ліе ваду
+doing-as-spilling-tea = <b>{ $name }</b> нясе плёткі
+doing-as-ranting = <b>{ $name }</b> кіпіць
+doing-as-cooking = <b>{ $name }</b> нешта варыць
+doing-as-scheming = <b>{ $name }</b> пляце інтрыгі
+doing-as-strongly-debating = <b>{ $name }</b> горача спрачаецца
+doing-as-daydreaming = <b>{ $name }</b> лунае ў аблоках
+doing-as-overthinking = <b>{ $name }</b> накручвае сябе
+doing-as-typing-with-paws = <b>{ $name }</b> піша лапкамі
+doing-words-typing = піша
+doing-words-yapping = балбоча
+doing-words-scribing = скрыпіць пяром
+doing-words-pondering = разважае
+doing-words-waffling = ліе ваду
+doing-words-spilling-tea = нясе плёткі
+doing-words-ranting = кіпіць
+doing-words-cooking = нешта варыць
+doing-words-scheming = пляце інтрыгі
+doing-words-strongly-debating = горача спрачаецца
+doing-words-daydreaming = лунае ў аблоках
+doing-words-overthinking = накручвае сябе
+doing-words-typing-with-paws = піша лапкамі
+doing-own-hint = рыхтуе помсту
+doing-preview-recording = Запісвае галасавое паведамленне...
+doing-preview-file = Адпраўляе файл...
+doing-preview-image = Адпраўляе выяву...
+doing-preview-video = Адпраўляе відэа...
+doing-preview-audio = Адпраўляе аўдыяфайл...
+doing-preview-voice = Адпраўляе галасавое паведамленне...
 
 hidden-blocked = Паведамленне ад заблакіраванага карыстальніка
 

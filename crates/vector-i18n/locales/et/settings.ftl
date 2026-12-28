@@ -30,7 +30,7 @@ settings-section-blocked = Blokeeritud kasutajad
     .keys = blokeeritud kasutajad blokeeri blokeering eemalda
 
 settings-section-display = Välimus
-    .keys = välimus teema värv vector satoshi chatstr cosmic lilla purple neoon neon xmr kuva pildi tüüp taust taustapilt rich tekstiväli emotikon soovitused aeg pöördloendus automaatparandus parandus saada enter klahv hõljuv pleier peamenüü navigeerimine kinnitatud külgriba vahekaardid tray süsteemisalv menüüriba käivitus käivitamine sisselogimine automaatkäivitus minimeeri sulge taustal ikoon ühevärviline mustvalge värviline
+    .keys = välimus teema värv hele tume hall must seade sünkroonimine tekstiväli rõhk vector satoshi chatstr cosmic lilla purple neoon neon xmr kuva pildi tüüp taust taustapilt rich tekstiväli emotikon soovitused aeg pöördloendus automaatparandus parandus saada enter klahv hõljuv pleier peamenüü navigeerimine kinnitatud külgriba vahekaardid tray süsteemisalv menüüriba käivitus käivitamine sisselogimine automaatkäivitus minimeeri sulge taustal ikoon ühevärviline mustvalge värviline
 
 settings-section-language = Keel
     .keys = keel keeled tõlge tõlgi language inglise eesti laadi alla
@@ -98,13 +98,30 @@ settings-group-chat-list = Vestluste loend
 
 settings-group-auto-lock = Automaatne lukustamine
 
-settings-group-appearance = Kujundus
 
 settings-group-tray = Süsteemisalv
 
 settings-group-startup = Käivitamine
 
 settings-theme = Teema
+settings-theme-default = Vaiketeema
+settings-theme-custom = Kohandatud teema
+settings-theme-custom-note = Asendab vaike- ja seadme teema
+settings-theme-device = Kasuta seadme teemat
+settings-theme-sync = Sünkrooni teema kõigi seadmetega
+settings-theme-light = Hele
+settings-theme-grey = Hall
+settings-theme-slate = Kiltkivihall
+settings-theme-charcoal = Söehall
+settings-theme-black = Must
+settings-theme-pitch = Süsimust
+settings-composer-colour = Tekstivälja värv
+settings-composer-colour-green = Vectori roheline
+settings-composer-colour-strong = Tugev
+settings-composer-colour-medium = Keskmine
+settings-composer-colour-soft = Pehme
+settings-composer-colour-faint = Õrn
+settings-composer-colour-none = Puudub
 
 settings-toggle-ws-nav = Peamenüü
 
@@ -475,6 +492,12 @@ settings-signer-offline = Võrguühenduseta allkirjastaja
 settings-signer-offline-note = Sinu identiteedivõti jääb allkirjastamisrakendusse. Vector ei hoia selles seadmes ühtki võtit.
 
 settings-signer-reauthorized = Allkirjastaja luba on uuendatud.
+settings-signer-unpaired = Sinu allkirjastaja ei tunne Vectorit enam. Anna luba uuesti, et saaksid edasi sõnumeid allkirjastada ja lugeda.
+settings-signer-permissions = Sinu allkirjastaja pole lubanud kõike, mida Vector vajab, seega võivad mõned sõnumid kinnitust oodata. Selle parandamiseks anna luba üks kord uuesti.
+settings-signer-waiting = { $count ->
+    [one] { $count } sõnum ootab sinu allkirjastajat.
+   *[other] { $count } sõnumit ootavad sinu allkirjastajat.
+}
 
 settings-signer-not-offline = See konto ei kasuta võrguühenduseta allkirjastajat.
 
@@ -567,6 +590,9 @@ settings-update-allow-installs = Luba Vectoril rakendusi paigaldada ja puuduta s
 settings-update-confirm-install = Lõpetamiseks kinnita paigaldus
 
 settings-new-badge = Uus
+settings-update-flatpak-missing = Sinu Flatpaki allikates pole uut versiooni veel. Proovi hiljem uuesti või, kui paigaldasid Vectori failist, paigalda see uuesti saidilt vectorapp.io.
+settings-update-flatpak-permissions = See uuendus vajab uusi õigusi. Paigalda see oma tarkvararakendusest või käivita flatpak update.
+settings-update-flatpak-denied = Süsteem ei lubanud uuendust
 
 settings-update-check-failed = Uuenduste otsimine ebaõnnestus
 
@@ -720,6 +746,10 @@ settings-sound-too-large-text = Teavitusheli peab olema alla 1 MB. Vali lühem h
 settings-sound-too-long = Heli on liiga pikk
 
 settings-sound-too-long-text = Teavitusheli võib kesta kuni 10 sekundit.
+settings-sound-failed = Heli pole saadaval
+settings-sound-unreadable = Vectoril ei õnnestunud seda helifaili lugeda. Proovi MP3-, WAV- või OGG Vorbis-faili.
+settings-sound-no-picker = Vectoril ei õnnestunud selles süsteemis failivalijat avada.
+settings-sound-no-output = Vectoril ei õnnestunud sinu heliväljundis heli esitada.
 
 settings-link-copied = Seadete link kopeeritud
 
@@ -831,4 +861,9 @@ settings-overlay-miniapp = Minirakendus
 
 settings-overlay-program = Programm
 
-settings-overlay-none = Siia ilmuvad mängud, mida mängid, ja programmid, mille lisad kogusse.
+settings-overlay-none = Siia ilmuvad mängud, mida mängid, ja programmid, mille lisad.
+settings-overlay-sandbox-title = Flatpak vajab mängude jaoks sinu luba
+settings-overlay-sandbox-x11 = Mängu peal kuvamiseks vajab Vector juurdepääsu X11-le. Nii näeb Vector ka teisi X11 aknaid ja seda, mida neisse kirjutatakse.
+settings-overlay-sandbox-steam = Et teada, millist Steami mängu sa mängid, peab Vector lugema Steami kaustu, mis sisaldavad ka sinu kontode nimesid.
+settings-overlay-sandbox-how = Käivita see käsk või lülita Flatsealis sisse samad lülitid ja taaskäivita siis Vector:
+settings-overlay-sandbox-copy = Kopeeri käsk

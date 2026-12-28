@@ -11,6 +11,7 @@ composer-staged-remove = { $name } काढा
 
 composer-attach-file = फाइल
 composer-attach-folder = फोल्डर
+composer-attach-folder-failed = तो फोल्डर वाचता आला नाही
 composer-attach-commands = कमांड
 composer-attach-miniapps = मिनी अ‍ॅप्स
 

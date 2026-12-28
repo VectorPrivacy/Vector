@@ -61,6 +61,12 @@ time-ago-days = { $count ->
     [many] { $count } dni temu
    *[other] { $count } dnia temu
 }
+time-ago-weeks = { $count ->
+    [one] { $count } tydzień temu
+    [few] { $count } tygodnie temu
+    [many] { $count } tygodni temu
+   *[other] { $count } tygodnia temu
+}
 time-ago-months = { $count ->
     [one] { $count } miesiąc temu
     [few] { $count } miesiące temu

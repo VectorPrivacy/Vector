@@ -59,6 +59,7 @@ call-quality-excellent = Odlična
 call-quality-good = Dobra
 call-quality-fair = Zadovoljavajuća
 call-quality-poor = Loša
+call-weak-connection = Veza je spora ili gubi pakete
 
 ## Ploča veze. Naslovi odjeljaka prikazuju se velikim slovima.
 
@@ -128,6 +129,8 @@ call-window = Prozor
 call-window-change = Promijeni…
 call-sound = Zvuk
 call-sound-sharing = Dijeli se
+call-share-window-audio = Dijeli zvuk prozora
+call-share-system-audio = Dijeli zvuk sustava
 call-sound-not-shared = Ne dijeli se
 call-sound-permission = Potrebno je dopuštenje sustava
 call-sound-unavailable = Ovaj prozor to ne nudi
@@ -137,6 +140,8 @@ call-their-screen = Njihov zaslon
 ## Odabir što podijeliti
 
 call-share-unavailable = Dijeljenje zaslona nije dostupno na ovom sustavu
+call-share-needs-portal = Za dijeljenje zaslona na ovoj radnoj površini trebaju PipeWire i xdg-desktop-portal
+call-share-desktop-asks = Radna površina pitat će koji zaslon ili prozor podijeliti.
 call-share-entire-screen = Cijeli zaslon
 call-share-screen = Zaslon { $number }
 call-share-window = { $title } — { $app }

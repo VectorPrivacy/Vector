@@ -3,6 +3,9 @@
 notify-new-message = Tin nhắn mới
 notify-someone = Ai đó
 notify-you-have-a-new-message = Bạn có tin nhắn mới
+notify-reply-failed = Chưa gửi được: { $text }
+notify-reply-locked = Chưa gửi được. Mở Vector để trả lời: { $text }
+notify-reply-slow = Vẫn đang gửi: { $text }
 notify-web-offer-text = Vector có thể báo khi có tin nhắn đến trong lúc chạy nền.<br><br>Bạn có thể đổi lại sau trong Cài đặt.
 notify-web-allow = Cho phép
 

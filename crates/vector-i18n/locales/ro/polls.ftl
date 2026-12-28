@@ -37,6 +37,13 @@ poll-post = Postează sondajul
 poll-posting = Se postează...
 
 poll-needs-two = Un sondaj are nevoie de o întrebare și cel puțin două răspunsuri.
+poll-add-to-post = Adaugă sondaj
+poll-change = Modifică sondajul
+poll-remove = Elimină sondajul
+poll-title-asks = Titlul postării este întrebarea.
+poll-post-needs-two = Un sondaj are nevoie de cel puțin două răspunsuri.
+poll-post-note = 📊 Această postare are un sondaj. Deschide-o în cea mai nouă versiune de Vector ca să votezi.
+poll-title-fixed = Titlul unui sondaj nu poate fi schimbat.
 
 poll-label = Sondaj
 

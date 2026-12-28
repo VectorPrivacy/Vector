@@ -1363,3 +1363,10 @@ core-miniapp-invalid-manifest = Netinkamas manifestas: { $error }
 core-search-prepare-failed = Nepavyko parengti paieškos užklausos: { $error }
 
 core-search-query-failed = Nepavyko atlikti paieškos: { $error }
+core-signer-not-answering = Tavo pasirašymo programa neatsako. Patikrink, ar ji atidaryta ir prisijungusi.
+core-signer-undecided = Tavo pasirašymo programa laiku negavo atsakymo. Patvirtink užklausą joje ir bandyk dar kartą.
+core-signer-relays-unreachable = Nepavyko pasiekti nė vienos pasirašymo programos relės. Patikrink ryšį.
+core-signer-declined = Tavo pasirašymo programa tai atmetė.
+core-signer-dismissed = Tavo pasirašymo programa buvo uždaryta, kol dar nebuvo atsakiusi.
+core-signer-needs-foreground = Pasirašymo programai reikia tavo patvirtinimo. Atidaryk Vector ir bandyk dar kartą.
+core-signer-missing = Tavo pasirašymo programa nebeįdiegta. Įdiek ją iš naujo ir bandyk dar kartą.

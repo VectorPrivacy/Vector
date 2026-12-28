@@ -57,6 +57,7 @@ embed-content-warning-reason = Edukiari buruzko oharra: { $reason }
 embed-show = Erakutsi
 
 embed-video-failed = Ezin izan da bideoa deskargatu. Sakatu berriro saiatzeko.
+embed-video-proxy-port = Multimedia-proxyak ezin du { $port } atakatik ezer eskuratu.
 
 embed-replying-to = Honi erantzuten:
 

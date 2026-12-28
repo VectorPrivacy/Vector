@@ -23,6 +23,10 @@ language-index-unsigned = Popis jezika nije potpisao Vector
 language-pack-mismatch = Preuzeto se ne podudara s popisom jezika
 language-pack-unsaved = Jezik se nije mogao spremiti na ovaj uređaj
 language-not-listed = Još nije spreman za preuzimanje
+language-change = Promijeni
+language-search = Pretraži jezike
+language-search-none = Nijedan jezik ne odgovara
+language-fonts-missing = Nijedan instalirani font ne podržava ovo pismo, pa se može prikazati kao kvadratići. Instaliraj { $package } i ponovno pokreni Vector.
 
 ## Početni zaslon, pri prvom pokretanju, kad se jezik sustava može preuzeti
 

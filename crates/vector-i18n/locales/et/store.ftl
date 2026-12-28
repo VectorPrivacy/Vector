@@ -284,12 +284,19 @@ store-add-program = Lisa programm
 store-programs-empty = Programme veel pole
 
 store-add-program-hint = Vali mängu .exe-fail, et kasutada selle peal ülekatet
+store-add-program-hint-mac = Vali mängu rakendus, et kasutada selle peal ülekatet
+store-add-program-hint-linux = Vali mängu programm, AppImage või .exe-fail, et kasutada selle peal ülekatet
 
 store-program-remove = Eemalda teegist
 
 store-program-not-exe = Vector ei saa selle programmi peal ülekatet näidata
 
 store-program-failed = Seda programmi ei õnnestunud käivitada
+store-program-missing = Faili { $name } pole enam seal. Eemalda programm teegist ja lisa uuesti
+store-program-not-executable = Faili { $name } ei tohi käivitada. Luba käivitamine faili atribuutides või käsuga chmod +x ja proovi uuesti
+store-program-needs-wine = Windowsi programmide käivitamiseks paigalda Wine
+store-program-closed = Programm { $name } sulgus kohe pärast käivitamist
+store-program-closed-appimage = Programm { $name } sulgus kohe pärast käivitamist. Mõni AppImage vajab, et FUSE (libfuse2) oleks paigaldatud
 
 store-overlay-shown = Mängusisene ülekate on sees. Klõpsa, et see selle mängu jaoks välja lülitada
 

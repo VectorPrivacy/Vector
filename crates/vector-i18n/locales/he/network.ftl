@@ -7,6 +7,8 @@ outside-browser-text = הקישור נטען מחוץ ל-{ $network }.<br><br>{ 
 outside-browser-text-unknown = הקישור נטען מחוץ לרשת שבשימוש.<br><br>{ $url }
 outside-browser-open = פתיחה
 outside-browser-copy = העתקת קישור
+link-request-title = לפתוח את הקישור?
+link-request-warning = עדיין לא אישרת את האדם הזה. כדאי לפתוח רק אם יש לך אמון בו.
 network-relays-unreachable = { $count ->
     [one] לא ניתן להגיע לממסר שלך, ייתכן שהודעות חדשות חסרות
     [two] לא ניתן להגיע לאף אחד משני הממסרים שלך, ייתכן שהודעות חדשות חסרות

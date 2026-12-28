@@ -43,6 +43,7 @@ android-biometric-enable = เปิดใช้การปลดล็อก�
 android-biometric-unlock = ปลดล็อก Vector
 
 android-miniapp-exit = ปิดมินิแอป
+android-miniapp-overlay = เปิดโอเวอร์เลย์
 android-miniapp-resume = กลับไปที่มินิแอป
 android-miniapp-crashed = มินิแอปหยุดทำงานโดยไม่คาดคิด
 android-player-crashed = เครื่องเล่นหยุดทำงานโดยไม่คาดคิด

@@ -14,6 +14,10 @@ command-face = เพิ่ม { $face } ลงในข้อความขอ
 command-coinflip = โยนเหรียญ: หัวหรือก้อย
 command-coinflip-heads = 🪙 โยนเหรียญ: **หัว**
 command-coinflip-tails = 🪙 โยนเหรียญ: **ก้อย**
+command-translate = แปลข้อความของคุณ แล้วแก้ไขก่อนส่ง
+command-translate-language = ภาษาหรือรหัสภาษา เช่น “ja” หรือ “German”
+command-translate-text = ข้อความที่จะแปล
+command-translate-unknown = /translate: Vector แปลเป็น “{ $language }” ไม่ได้
 
 command-arg-too-long = "{ $name }" ยาวเกินไป (สูงสุด 1024 ตัวอักษร)
 command-arg-whole-number = "{ $name }" ต้องเป็นจำนวนเต็ม

@@ -284,12 +284,19 @@ store-add-program = प्रोग्राम थप्नुहोस्
 store-programs-empty = अहिलेसम्म कुनै प्रोग्राम छैन
 
 store-add-program-hint = गेममाथि ओभरले चलाउन त्यसको .exe छान्नुहोस्
+store-add-program-hint-mac = गेममाथि ओभरले चलाउन त्यसको एप छान्नुहोस्
+store-add-program-hint-linux = गेममाथि ओभरले चलाउन त्यसको प्रोग्राम, AppImage वा .exe छान्नुहोस्
 
 store-program-remove = लाइब्रेरीबाट हटाउनुहोस्
 
 store-program-not-exe = त्यो प्रोग्राममाथि Vector को ओभरले चल्दैन
 
 store-program-failed = त्यो प्रोग्राम सुरु गर्न सकिएन
+store-program-missing = { $name } अब त्यहाँ छैन। लाइब्रेरीबाट हटाएर फेरि थप्नुहोस्
+store-program-not-executable = { $name } लाई चल्ने अनुमति छैन। फाइल प्रोपर्टीजमा वा chmod +x बाट एक्जिक्युटेबल बनाएर फेरि प्रयास गर्नुहोस्
+store-program-needs-wine = यहाँ Windows प्रोग्राम चलाउन Wine इन्स्टल गर्नुहोस्
+store-program-closed = { $name } सुरु हुनेबित्तिकै बन्द भयो
+store-program-closed-appimage = { $name } सुरु हुनेबित्तिकै बन्द भयो। केही AppImage लाई FUSE (libfuse2) इन्स्टल हुनुपर्छ
 
 store-overlay-shown = इन-गेम ओभरले चालु छ। यो गेममा बन्द गर्न क्लिक गर्नुहोस्
 

@@ -30,7 +30,7 @@ settings-section-blocked = Блокирани корисници
     .keys = блокирани корисници блокирај одблокирај
 
 settings-section-display = Приказ
-    .keys = тема боја vector satoshi chatstr cosmic purple neon xmr приказ врста слике позадина wallpaper богати унос емотикони предлози време одбројавање аутоматско исправљање enter слање плутајући плејер главни мени навигација закачено бочна трака картице системска палета tray покретање рачунара аутоматско покретање стартовање пријава логовање login startup boot autostart аутостарт подизање система минимизуј минимизирај умањи затвори ради у позадини икона једнобојна у боји
+    .keys = тема боја светла тамна сива црна уређај синхронизација поље за поруку акценат приказ врста слике позадина wallpaper богати унос емотикони предлози време одбројавање аутоматско исправљање enter слање плутајући плејер главни мени навигација закачено бочна трака картице системска палета tray покретање рачунара аутоматско покретање стартовање пријава логовање минимизирај затвори позадина икона једнобојна у боји theme colour color light dark grey black device sync composer accent vector satoshi chatstr cosmic purple neon xmr display image types background rich composer emoticon suggestions time suggestions countdown autocorrect send on enter return key floating player main menu navbar navigation pins sidebar tabs menu bar startup login boot autostart minimise minimize close icon monochrome coloured
 
 settings-section-language = Језик
     .keys = језик језици превод преведи српски енглески language преузми
@@ -98,13 +98,30 @@ settings-group-chat-list = Листа ћаскања
 
 settings-group-auto-lock = Аутоматско закључавање
 
-settings-group-appearance = Изглед
 
 settings-group-tray = Системска палета
 
 settings-group-startup = Покретање
 
 settings-theme = Тема
+settings-theme-default = Подразумевана тема
+settings-theme-custom = Прилагођена тема
+settings-theme-custom-note = Замењује подразумевану тему и тему уређаја
+settings-theme-device = Користи тему уређаја
+settings-theme-sync = Синхронизуј тему на свим уређајима
+settings-theme-light = Светла
+settings-theme-grey = Сива
+settings-theme-slate = Шкриљаста
+settings-theme-charcoal = Угљена
+settings-theme-black = Црна
+settings-theme-pitch = Потпуно црна
+settings-composer-colour = Боја поља за поруку
+settings-composer-colour-green = Vector зелена
+settings-composer-colour-strong = Јака
+settings-composer-colour-medium = Средња
+settings-composer-colour-soft = Блага
+settings-composer-colour-faint = Једва видљива
+settings-composer-colour-none = Без боје
 
 settings-toggle-ws-nav = Главни мени
 
@@ -475,6 +492,13 @@ settings-signer-offline = Офлајн потписник
 settings-signer-offline-note = Твој кључ остаје у апликацији потписника. Vector на овом уређају не чува ништа.
 
 settings-signer-reauthorized = Потписник је поново овлашћен.
+settings-signer-unpaired = Потписник више не препознаје Vector. Поново га овласти да би поруке и даље могле да се потписују и читају.
+settings-signer-permissions = Потписник није дозволио све што Vector-у треба, па неке поруке могу да чекају одобрење. Поново га једном овласти да то решиш.
+settings-signer-waiting = { $count ->
+    [one] { $count } порука чека потписника.
+    [few] { $count } поруке чекају потписника.
+   *[other] { $count } порука чека потписника.
+}
 
 settings-signer-not-offline = Овај налог не користи офлајн потписника.
 
@@ -567,6 +591,9 @@ settings-update-allow-installs = Дозволи инсталирање из ап
 settings-update-confirm-install = Потврди инсталацију да завршиш
 
 settings-new-badge = Ново
+settings-update-flatpak-missing = У твојим Flatpak изворима још нема нове верзије. Покушај касније или, ако је Vector инсталиран из фајла, инсталирај га поново са vectorapp.io.
+settings-update-flatpak-permissions = Ово ажурирање тражи нове дозволе. Инсталирај га из апликације за софтвер или покрени flatpak update.
+settings-update-flatpak-denied = Систем није дозволио ажурирање
 
 settings-update-check-failed = Провера ажурирања није успела
 
@@ -722,6 +749,10 @@ settings-sound-too-large-text = Звук обавештења мора да бу
 settings-sound-too-long = Снимак је предугачак
 
 settings-sound-too-long-text = Звук обавештења може да траје највише 10 секунди.
+settings-sound-failed = Звук није доступан
+settings-sound-unreadable = Vector није успео да прочита тај аудио фајл. Пробај MP3, WAV или OGG Vorbis.
+settings-sound-no-picker = Vector није успео да отвори прозор за избор фајла на овом систему.
+settings-sound-no-output = Vector није успео да пусти звук на твом аудио излазу.
 
 settings-link-copied = Линк подешавања је копиран
 
@@ -830,4 +861,9 @@ settings-overlay-miniapp = Мини-апликација
 
 settings-overlay-program = Програм
 
-settings-overlay-none = Овде се појављују игре које играш и програми које додаш у Библиотеку.
+settings-overlay-none = Овде се појављују игре које играш и програми које додаш.
+settings-overlay-sandbox-title = Flatpak-у треба твоја дозвола за игре
+settings-overlay-sandbox-x11 = Да би се приказао преко игре, Vector-у треба приступ X11. Тиме Vector може да види и друге X11 прозоре и оно што се у њима куца.
+settings-overlay-sandbox-steam = Да би знао коју Steam игру играш, Vector мора да чита Steam фасцикле, које садрже називе твојих налога.
+settings-overlay-sandbox-how = Покрени ову команду или укључи исте прекидаче у апликацији Flatseal, па поново покрени Vector:
+settings-overlay-sandbox-copy = Копирај команду

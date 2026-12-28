@@ -16,8 +16,13 @@ keys-show-sheet = ചീറ്റ് ഷീറ്റ് കാണിക്കു
 keys-replace = മാറ്റിസ്ഥാപിക്കുക
 
 keys-conflict = { $chord } ഇതിനകം “{ $action }” എന്നതിന്റേതാണ്. മാറ്റിസ്ഥാപിച്ചാൽ ആ പ്രവർത്തനത്തിന് കുറുക്കുവഴി ഇല്ലാതാകും.
+keys-taken = നിങ്ങളുടെ ഡെസ്ക്ടോപ്പ് { $chord } “{ $action }” എന്നതിന് ഉപയോഗിക്കുന്നു. മറ്റൊരു കുറുക്കുവഴി തിരഞ്ഞെടുക്കുക.
+keys-taken-app = മറ്റൊരു ആപ്പ് ഇതിനകം { $chord } ഉപയോഗിക്കുന്നു. മറ്റൊരു കുറുക്കുവഴി തിരഞ്ഞെടുക്കുക.
+keys-unavailable = Wayland ഗെയിമുകൾക്ക് മുകളിൽ { $chord } Vector-ന് നൽകാൻ നിങ്ങളുടെ ഡെസ്ക്ടോപ്പ് തയ്യാറല്ല. മറ്റൊന്ന് തിരഞ്ഞെടുക്കുക.
+keys-taken-title = ഓവർലേ കുറുക്കുവഴി ലഭ്യമല്ല
 
 keys-refused-plain = ടൈപ്പിംഗിന് തടസ്സമാകാതിരിക്കാൻ, കുറുക്കുവഴിക്ക് Ctrl, Alt, Shift പോലുള്ള ഒരു മോഡിഫയർ കീ അമർത്തിപ്പിടിക്കണം. Esc-ഉം ഫംഗ്ഷൻ കീകളും ഒറ്റയ്‌ക്ക് പ്രവർത്തിക്കും.
+keys-refused-plain-game = നിങ്ങളുടെ കളിക്ക് തടസ്സമാകാതിരിക്കാൻ ഓവർലേ കുറുക്കുവഴിക്ക് Ctrl, Alt അല്ലെങ്കിൽ Shift പോലൊരു കീ അമർത്തിപ്പിടിക്കണം. ഫംഗ്ഷൻ കീകൾ തനിച്ച് പ്രവർത്തിക്കും.
 
 keys-refused-reserved = { $chord } സന്ദേശ ബോക്സിലെ ടെക്സ്റ്റ് തിരുത്താൻ മാറ്റിവെച്ചതാണ്.
 
@@ -28,6 +33,10 @@ keys-group-navigation = നാവിഗേഷൻ
 keys-group-messages = ചാറ്റ്
 keys-group-voice = വോയ്‌സും കോളുകളും
 keys-group-app = ആപ്പ്
+keys-group-game = ഇൻ-ഗെയിം ഓവർലേ
+keys-game-summon = ഓവർലേ തുറക്കുക അല്ലെങ്കിൽ അടയ്‌ക്കുക
+keys-game-clip = അവസാന നിമിഷങ്ങളുടെ ക്ലിപ്പ് സേവ് ചെയ്യുക
+keys-game-shot = ഗെയിമിന്റെ സ്ക്രീൻഷോട്ട് എടുക്കുക
 
 keys-quick-switcher = ദ്രുത സ്വിച്ചർ
 keys-search-chat = ഈ ചാറ്റിൽ തിരയുക
@@ -73,3 +82,17 @@ keys-key-tab = Tab
 keys-key-space = Space
 keys-key-home = Home
 keys-key-end = End
+keys-pad-title = കൺട്രോളർ
+keys-pad-hint = ഒരു കുറുക്കുവഴിയിൽ ക്ലിക്ക് ചെയ്ത ശേഷം ഒരു ബട്ടൺ, അല്ലെങ്കിൽ രണ്ടെണ്ണം ഒരുമിച്ച് അമർത്തുക.
+keys-pad-press = ബട്ടണുകൾ അമർത്തുക…
+keys-pad-click = ക്ലിക്ക്
+keys-pad-move = പോയിന്റർ നീക്കുക
+keys-pad-scroll = സ്ക്രോൾ
+keys-pad-arrows = ആരോ കീകൾ
+keys-pad-menu = കൂടുതൽ ഓപ്ഷനുകൾ
+keys-pad-back = തിരികെ
+keys-pad-keyboard = സ്ക്രീൻ കീബോർഡ്
+keys-pad-slow = വേഗം കുറച്ച്
+keys-pad-fast = വേഗം കൂട്ടി
+keys-pad-unbound = സജ്ജമാക്കിയിട്ടില്ല
+keys-pad-reset = കൺട്രോളർ റീസെറ്റ് ചെയ്യുക

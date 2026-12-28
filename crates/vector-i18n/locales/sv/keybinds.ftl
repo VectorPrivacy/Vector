@@ -135,3 +135,17 @@ keys-key-space = Mellanslag
 keys-key-home = Home
 
 keys-key-end = End
+keys-pad-title = Handkontroll
+keys-pad-hint = Klicka på ett kortkommando och tryck sedan på en knapp, eller två samtidigt.
+keys-pad-press = Tryck på knappar…
+keys-pad-click = Klicka
+keys-pad-move = Flytta pekaren
+keys-pad-scroll = Rulla
+keys-pad-arrows = Piltangenter
+keys-pad-menu = Fler alternativ
+keys-pad-back = Tillbaka
+keys-pad-keyboard = Skärmtangentbord
+keys-pad-slow = Långsammare
+keys-pad-fast = Snabbare
+keys-pad-unbound = Inte inställt
+keys-pad-reset = Återställ handkontrollen
