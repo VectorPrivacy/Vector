@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use gpui::prelude::*;
-use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, RenderImage, SharedString, Window, canvas, div, point, px};
+use gpui::{AnimationExt, Bounds, Context, EventEmitter, FocusHandle, Hsla, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PathBuilder, Pixels, Point, RenderImage, SharedString, TouchPhase, Window, canvas, div, point, px};
 use crate::pic::img;
 use vector_core::image_crop::CropRect;
 
@@ -15,6 +15,8 @@ use crate::theme::{PRIMARY, RUBIK, c};
 const MIN_EDGE: f32 = 36.;
 /// The dots sit 7px outside the box; the picture is fitted inside this margin so they stay in.
 const INSET: f32 = 10.;
+/// How far from a corner or side a finger still takes hold of it.
+const REACH: f32 = 28.;
 const CARD_BG: u32 = 0x0b0b0b;
 
 pub enum Answer {
@@ -69,6 +71,8 @@ pub struct Cropper {
     img: Rect,
     crop: Rect,
     gesture: Option<Gesture>,
+    /// From the finger to the corner or side it holds, so nothing jumps to it.
+    slip: Point<f32>,
 }
 
 impl Cropper {
@@ -96,6 +100,7 @@ impl Cropper {
             img: Rect::default(),
             crop: Rect::default(),
             gesture: None,
+            slip: Point::default(),
         }
     }
 
@@ -201,6 +206,52 @@ impl Cropper {
             && p.x <= self.img.x + self.img.w
             && p.y >= self.img.y
             && p.y <= self.img.y + self.img.h
+    }
+
+    /// What a finger landing on `p` takes hold of. A fingertip hides the dots and bars, so it
+    /// needn't land on them.
+    fn grab(&mut self, p: Point<f32>) {
+        let b = self.crop;
+        // Which end of the box along one axis, if either; the middle third always moves the box.
+        let end = |p: f32, from: f32, len: f32| {
+            let reach = -REACH..=REACH.min(len / 3.);
+            if reach.contains(&(p - from)) {
+                Some(false)
+            } else {
+                reach.contains(&(from + len - p)).then_some(true)
+            }
+        };
+        let (x, y) = (end(p.x, b.x, b.w), end(p.y, b.y, b.h));
+        let across = p.x >= b.x && p.x <= b.x + b.w;
+        let along = p.y >= b.y && p.y <= b.y + b.h;
+        let (left, top, right, bottom) = (b.x, b.y, b.x + b.w, b.y + b.h);
+        self.slip = Point::default();
+        self.gesture = match (x, y) {
+            (Some(r), Some(d)) => {
+                self.slip = point(if r { right } else { left } - p.x, if d { bottom } else { top } - p.y);
+                Some(Gesture::Resize(point(if r { left } else { right }, if d { top } else { bottom })))
+            }
+            (Some(r), None) if along && self.aspect.is_none() => {
+                self.slip.x = if r { right } else { left } - p.x;
+                Some(Gesture::Edge(if r { Side::Right } else { Side::Left }))
+            }
+            (None, Some(d)) if across && self.aspect.is_none() => {
+                self.slip.y = if d { bottom } else { top } - p.y;
+                Some(Gesture::Edge(if d { Side::Bottom } else { Side::Top }))
+            }
+            _ if across && along => Some(Gesture::Move(point(p.x - b.x, p.y - b.y))),
+            _ if self.inside_img(p) => Some(Gesture::Resize(p)),
+            _ => None,
+        };
+    }
+
+    fn finger(&mut self, phase: TouchPhase, at: Point<Pixels>, cx: &mut Context<Self>) {
+        match phase {
+            TouchPhase::Started => self.grab(self.local(at)),
+            TouchPhase::Moved => self.drag(self.local(at) + self.slip),
+            TouchPhase::Ended | TouchPhase::Cancelled => self.gesture = None,
+        }
+        cx.notify();
     }
 
     fn drag(&mut self, p: Point<f32>) {
@@ -545,7 +596,12 @@ impl Render for Cropper {
                 )
             })
             .child(measure)
-            .when(ready, |d| d.child(crop_box));
+            .when(ready, |d| {
+                let me = cx.weak_entity();
+                d.child(crop_box).child(crate::kit::touch_claim("crop-stage", move |phase, at, _, cx| {
+                    me.update(cx, |v, cx| v.finger(phase, at, cx)).ok();
+                }))
+            });
         // Handles and scrim sit on a picture, so the stage keeps its own colours.
         let stage = crate::kit::lit(stage);
 
@@ -741,5 +797,47 @@ impl Render for Cropper {
                 cx.listener(|v, _: &MouseUpEvent, _, _| v.gesture = None),
             )
             .child(card)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[gpui::test]
+    fn a_finger_moves_the_box_and_pulls_a_corner_it_only_landed_near(cx: &mut gpui::TestAppContext) {
+        let picture = image::Frame::new(image::RgbaImage::new(400, 400));
+        let picture = Arc::new(RenderImage::new(vec![picture]));
+        let (view, cx) = cx.add_window_view(|window, cx| Cropper::new(picture, (400, 400), "", "", false, window, cx).free());
+        cx.run_until_parked();
+        // The first frame measures the stage, the next draws the picture on it.
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let at = |cx: &mut gpui::VisualTestContext, x: f32, y: f32| {
+            view.read_with(cx, |v, _| v.stage.origin + point(px(v.crop.x + x), px(v.crop.y + y)))
+        };
+        let finger = |cx: &mut gpui::VisualTestContext, phase, position| {
+            cx.simulate_event(gpui::TouchEvent { id: gpui::TouchId(1), phase, position, ..Default::default() });
+            cx.run_until_parked();
+        };
+        let was = view.read_with(cx, |v, _| v.crop);
+        assert!(was.w > 100., "laid out");
+
+        let from = at(cx, 10., 12.);
+        finger(cx, TouchPhase::Started, from);
+        assert_eq!(view.read_with(cx, |v, _| v.crop.w), was.w, "nothing jumps to the finger");
+        finger(cx, TouchPhase::Moved, from + point(px(40.), px(30.)));
+        finger(cx, TouchPhase::Ended, from + point(px(40.), px(30.)));
+        let cut = view.read_with(cx, |v, _| v.crop);
+        assert_eq!((cut.x - was.x, cut.y - was.y), (40., 30.));
+        assert_eq!((cut.w, cut.h), (was.w - 40., was.h - 30.));
+
+        let from = at(cx, cut.w / 2., cut.h / 2.);
+        finger(cx, TouchPhase::Started, from);
+        finger(cx, TouchPhase::Moved, from - point(px(15.), px(10.)));
+        finger(cx, TouchPhase::Ended, from - point(px(15.), px(10.)));
+        let moved = view.read_with(cx, |v, _| v.crop);
+        assert_eq!((moved.x, moved.y, moved.w), (cut.x - 15., cut.y - 10., cut.w));
+        assert!(view.read_with(cx, |v, _| v.gesture.is_none()));
     }
 }
