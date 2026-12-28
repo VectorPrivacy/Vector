@@ -31,6 +31,7 @@ struct FrameU {
     view_proj: [[f32; 4]; 4],
     cam: [f32; 4],
     env: [f32; 4],
+    lamps: [[f32; 4]; 8],
 }
 
 #[repr(C)]
@@ -50,6 +51,7 @@ struct ObjU {
     model: [[f32; 4]; 4],
     normal: [[f32; 4]; 4],
     skin: [u32; 4],
+    glow: [f32; 4],
 }
 
 pub struct Gpu {
@@ -180,6 +182,17 @@ pub struct Shot {
     pub pose: Option<Vec<super::scene::Trs>>,
     /// Animated morph weights per node; a node the clip leaves alone keeps its own.
     pub morph: Option<Vec<Option<Vec<f32>>>>,
+    /// Light each node gives off, and in the last place how far it drowns the node's own colour.
+    pub glow: Vec<[f32; 4]>,
+    pub lamps: [Lamp; 4],
+}
+
+/// A small light in the model's own space, reaching `reach` far; none by default.
+#[derive(Clone, Copy, Default)]
+pub struct Lamp {
+    pub at: Vec3,
+    pub reach: f32,
+    pub rgb: [f32; 3],
 }
 
 fn mips(w: u32, h: u32, rgba: &[u8]) -> Vec<(u32, u32, Vec<u8>)> {
@@ -588,7 +601,7 @@ impl Gpu {
                 ..Default::default()
             });
             let (normal, bump) = (m.normal_tex.is_some() && m.bump.is_none(), m.normal_tex.is_some() && m.bump.is_some());
-            let flags = (normal as u32) << 2 | (m.vertex_colors as u32) << 5 | (m.unlit as u32) << 6 | (bump as u32) << 7;
+            let flags = (normal as u32) << 2 | (m.vertex_colors as u32) << 5 | (m.unlit as u32) << 6 | (bump as u32) << 7 | (m.baked_ao as u32) << 8;
             let normal_scale = m.bump.map_or(m.normal_scale, |b| [b, b]);
             let u = MatU {
                 base: m.base,
@@ -778,6 +791,7 @@ impl Gpu {
                     model: m.to_cols_array_2d(),
                     normal: m.inverse().transpose().to_cols_array_2d(),
                     skin: [skinned as u32, skin.map_or(0, |s| offsets[s]), 0, 0],
+                    glow: shot.glow.get(ni).copied().unwrap_or_default(),
                 });
                 let depth = (view * m).transform_point3(Vec3::ZERO).z;
                 draws.push(Draw { part, obj: o, depth });
@@ -795,7 +809,12 @@ impl Gpu {
             obj_bytes[i * OBJ_STRIDE as usize..i * OBJ_STRIDE as usize + b.len()].copy_from_slice(b);
         }
         let flat: Vec<[f32; 16]> = joints.iter().map(|m| m.to_cols_array()).collect();
-        let fu = FrameU { view_proj: (proj * view).to_cols_array_2d(), cam: [eye.x, eye.y, eye.z, 1.], env: [self.env_lod, 0., 0., 0.] };
+        let mut lamps = [[0.; 4]; 8];
+        for (i, l) in shot.lamps.iter().enumerate() {
+            lamps[i] = root.transform_point3(l.at).extend(l.reach).to_array();
+            lamps[i + 4][..3].copy_from_slice(&l.rgb);
+        }
+        let fu = FrameU { view_proj: (proj * view).to_cols_array_2d(), cam: [eye.x, eye.y, eye.z, 1.], env: [self.env_lod, shot.lamps.iter().any(|l| l.reach > 0.) as u32 as f32, 0., 0.], lamps };
         let mut writes: Vec<(&wgpu::Buffer, &[u8])> = morphed.iter().map(|(b, v)| (*b, bytemuck::cast_slice(v))).collect();
         if !obj_bytes.is_empty() {
             writes.push((&self.obj_buf, &obj_bytes));

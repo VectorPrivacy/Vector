@@ -5,6 +5,9 @@ struct Frame {
     view_proj: mat4x4<f32>,
     cam: vec4<f32>,
     env: vec4<f32>,
+    // small lights: place and reach, then colour. Named, as some GL translators can't index a uniform.
+    at0: vec4<f32>, at1: vec4<f32>, at2: vec4<f32>, at3: vec4<f32>,
+    hue0: vec4<f32>, hue1: vec4<f32>, hue2: vec4<f32>, hue3: vec4<f32>,
 };
 
 struct Mat {
@@ -25,6 +28,8 @@ struct Object {
     normal: mat4x4<f32>,
     // skinned, joint offset
     skin: vec4<u32>,
+    // light it gives off, and how far that drowns its own colour
+    glow: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> frame: Frame;
@@ -57,6 +62,7 @@ struct Out {
     @location(1) nrm: vec3<f32>,
     @location(2) uv: vec2<f32>,
     @location(3) color: vec4<f32>,
+    @location(4) @interpolate(flat) glow: vec4<f32>,
 };
 
 @vertex
@@ -80,6 +86,7 @@ fn vs(v: In) -> Out {
     let uv = v.uv * mat.uv1.xy;
     out.uv = vec2<f32>(c * uv.x + s * uv.y, -s * uv.x + c * uv.y) + mat.uv0.xy;
     out.color = v.color;
+    out.glow = obj.glow;
     return out;
 }
 
@@ -131,6 +138,13 @@ fn dfg(nv: f32, roughness: f32) -> vec2<f32> {
     return vec2<f32>(-1.04, 1.04) * a004 + r.zw;
 }
 
+fn spill(at: vec4<f32>, hue: vec4<f32>, world: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    let to = at.xyz - world;
+    let d = length(to);
+    let near = clamp(1.0 - d / max(at.w, 1e-4), 0.0, 1.0);
+    return hue.rgb * near * near * clamp(dot(n, to / max(d, 1e-4)) * 0.8 + 0.2, 0.0, 1.0);
+}
+
 @fragment
 fn fs(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let base_s = textureSample(t_base, smp, i.uv);
@@ -154,6 +168,7 @@ fn fs(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     if ((flags & 32u) != 0u) {
         base = base * i.color;
     }
+    base = vec4<f32>(base.rgb * (1.0 - i.glow.w), base.a);
     if (mat.pbr.w >= 0.0 && base.a < mat.pbr.w) {
         discard;
     }
@@ -186,7 +201,10 @@ fn fs(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
 
     let metal = clamp(mat.pbr.x * mr_s.b, 0.0, 1.0);
     let rough = min(max(mat.pbr.y * mr_s.g, 0.0525) + geo_rough, 1.0);
-    let ao = (occ_s.r - 1.0) * mat.pbr.z + 1.0;
+    var ao = (occ_s.r - 1.0) * mat.pbr.z + 1.0;
+    if ((flags & 256u) != 0u) {
+        ao = ao * i.color.a;
+    }
 
     let v = normalize(frame.cam.xyz - i.world);
     let nv = clamp(dot(n, v), 0.0, 1.0);
@@ -211,6 +229,11 @@ fn fs(i: Out, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     var light = diffuse * irradiance * ao;
     let spec_ao = clamp(pow(nv + ao, exp2(-16.0 * rough - 1.0)) - 1.0 + ao, 0.0, 1.0);
     light = light + (radiance * fss_ess + multi * irradiance) * spec_ao;
-    light = light + mat.emissive.rgb * emit_s.rgb;
+    if (frame.env.y > 0.5) {
+        let lamps = spill(frame.at0, frame.hue0, i.world, n) + spill(frame.at1, frame.hue1, i.world, n)
+                  + spill(frame.at2, frame.hue2, i.world, n) + spill(frame.at3, frame.hue3, i.world, n);
+        light = light + lamps * (diffuse_c + 0.04) * ao;
+    }
+    light = light + (mat.emissive.rgb + i.glow.rgb) * emit_s.rgb;
     return vec4<f32>(srgb(aces(light)), base.a);
 }

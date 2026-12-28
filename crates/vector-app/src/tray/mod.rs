@@ -11,6 +11,12 @@ mod macos;
 #[cfg(windows)]
 mod windows;
 
+/// Vector's mark in white on nothing, `size` pixels square.
+#[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+pub fn mark(size: u32) -> Vec<u8> {
+    icon::picture(icon::Ink::White, false, size).rgba.clone()
+}
+
 use std::cell::RefCell;
 
 use futures::StreamExt;
@@ -20,7 +26,6 @@ use gpui::{App, Window, WindowHandle};
 use crate::backend::device;
 use crate::t;
 use crate::ui::VectorApp;
-
 
 pub const ENABLED_KEY: &str = "minimize_to_tray";
 pub const STYLE_KEY: &str = "tray_icon";
