@@ -251,6 +251,7 @@ impl Overlay {
         let Some(chat) = self.chat.clone() else { return };
         let title = cx.new(|cx| {
             TextInput::localised(t::forum_title_placeholder, cx)
+                .assisted()
                 .with_look(crate::composer::Look { size: px(15.5), line_height: px(19.), weight: gpui::FontWeight::MEDIUM, ..crate::kit::field_look() })
                 .keep_on_submit()
         });

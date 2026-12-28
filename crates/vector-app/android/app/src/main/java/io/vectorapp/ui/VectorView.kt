@@ -10,6 +10,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.text.Selection
 import android.text.SpannableStringBuilder
+import android.text.TextUtils
 import android.text.Spanned
 import android.text.style.UnderlineSpan
 import android.view.KeyEvent
@@ -241,6 +242,8 @@ class VectorView(context: Context) : SurfaceView(context), SurfaceHolder.Callbac
         }
         info.initialSelStart = Selection.getSelectionStart(field)
         info.initialSelEnd = Selection.getSelectionEnd(field)
+        // A keyboard shifts its first letter by this, before it asks the connection anything.
+        info.initialCapsMode = TextUtils.getCapsMode(field, maxOf(info.initialSelStart, 0), info.inputType)
         return KeyboardConnection(this)
     }
 

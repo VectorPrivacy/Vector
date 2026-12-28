@@ -70,7 +70,7 @@ fn item<T: 'static>(c: &Component, label: Option<String>, description: Option<St
             let placeholder = t.placeholder.as_deref().unwrap_or("").to_string();
             let paragraph = t.style == TextInputStyle::Paragraph;
             let input = cx.new(|cx| {
-                let i = TextInput::new(placeholder, cx);
+                let i = TextInput::new(placeholder, cx).assisted();
                 if paragraph { i.multiline(px(160.)) } else { i }
             });
             if let Some(v) = &t.value {

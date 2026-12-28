@@ -722,7 +722,7 @@ impl Overlay {
     pub fn new(game: Game, cx: &mut Context<Self>) -> Self {
         let public = crate::miniapp::presence::is_public(&game.label);
         let composer = cx.new(|cx| TextInput::localised(crate::t::composer_placeholder, cx).with_look(crate::scale::composer_look()).multiline(px(96.)).twemoji().decorated());
-        let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).max_chars(120).twemoji());
+        let status_input = cx.new(|cx| TextInput::localised(crate::t::overlay_custom_status, cx).assisted().max_chars(120).twemoji());
         let friend_query = cx.new(|cx| TextInput::localised(crate::t::overlay_search_friends, cx));
         let mut subs = vec![
             cx.subscribe(&composer, |this: &mut Self, _, e: &crate::composer::SendText, cx| this.send(e.0.clone(), cx)),

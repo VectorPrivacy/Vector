@@ -17088,6 +17088,7 @@ impl VectorApp {
         });
         let name = cx.new(|cx| {
             TextInput::new(crate::createchannel::placeholder(is_category, false), cx)
+                .assisted()
                 .with_look(crate::composer::Look {
                     size: px(15.),
                     line_height: px(18.),
@@ -18029,6 +18030,7 @@ impl VectorApp {
         popup.cancel = Some(t::dialog_cancel());
         let input = cx.new(|cx| {
             TextInput::localised(t::invite_label_placeholder, cx)
+                .assisted()
                 .with_look(kit::field_look())
                 .keep_on_submit()
                 .submit_empty()
@@ -18194,6 +18196,7 @@ impl VectorApp {
         let field = |placeholder: &str, text: &str, max: usize, cx: &mut Context<Self>| {
             cx.new(|cx| {
                 let mut t = TextInput::new(placeholder.to_string(), cx)
+                    .assisted()
                     .with_look(look())
                     .max_chars(max)
                     .keep_on_submit();
@@ -18213,6 +18216,7 @@ impl VectorApp {
         let name_in = field(&t::community_name_placeholder(), &name, crate::commsettings::NAME_MAX, cx);
         let description_in = cx.new(|cx| {
             let mut t = TextInput::localised(t::community_description_placeholder, cx)
+                .assisted()
                 .with_look(crate::composer::Look {
                     size: px(15.),
                     line_height: px(22.5),
@@ -19580,6 +19584,7 @@ impl VectorApp {
         let placeholder = if own.is_empty() { t::community_nickname_placeholder().to_string() } else { own };
         let input = cx.new(|cx| {
             let mut t = TextInput::new(placeholder, cx)
+                .assisted()
                 .with_look(kit::field_look())
                 .keep_on_submit()
                 .submit_empty();
@@ -22317,6 +22322,7 @@ impl VectorApp {
                 p.more_open = false;
                 let input = cx.new(|cx| {
                     TextInput::localised(t::profile_nickname, cx)
+                        .assisted()
                         .with_look(kit::field_look())
                         .keep_on_submit()
                         .submit_empty()
@@ -22402,6 +22408,7 @@ impl VectorApp {
                 };
                 let name = cx.new(|cx| {
                     let mut i = TextInput::new("", cx)
+                        .assisted()
                         .with_look(look.clone())
                         .centered()
                         .keep_on_submit();
@@ -22410,6 +22417,7 @@ impl VectorApp {
                 });
                 let bio = cx.new(|cx| {
                     let mut i = TextInput::new("", cx)
+                        .assisted()
                         .with_look(look)
                         .centered()
                         .multiline(px(100000.))
@@ -22769,7 +22777,7 @@ impl VectorApp {
             typing_own_text: presence.typing_own.clone(),
             typing_own: {
                 let own = cx.new(|cx| {
-                    let mut t = TextInput::localised(t::doing_own_hint, cx).max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
+                    let mut t = TextInput::localised(t::doing_own_hint, cx).assisted().max_chars(vector_core::activity::OWN_MAX).with_look(settings_search_look(false));
                     t.set_text(&presence.typing_own, cx);
                     t
                 });
@@ -25377,6 +25385,7 @@ impl VectorApp {
     fn open_create_community(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let name = cx.new(|cx| {
             TextInput::localised(t::create_community_name_placeholder, cx)
+                .assisted()
                 .max_chars(crate::createcommunity::NAME_MAX)
                 .keep_on_submit()
                 .with_look(crate::composer::Look {
@@ -26503,6 +26512,7 @@ impl VectorApp {
         };
         let input = cx.new(|cx| {
             let mut i = TextInput::localised(t::profile_status_placeholder, cx)
+                .assisted()
                 .with_look(look)
                 .twemoji()
                 .keep_on_submit()

@@ -176,6 +176,8 @@ pub struct TextInput {
     alone: bool,
     /// Checked for spelling, as the webview's `spellcheck` does.
     spell: Option<Spelling>,
+    /// See [`assisted`](Self::assisted).
+    assisted: bool,
     /// The bar over a selection, for the inputs that opt in.
     fmt: Option<fmtbar::Bar>,
     colors_unlocked: bool,
@@ -1942,13 +1944,18 @@ impl EntityInputHandler for TextInput {
     /// A one-line field's keyboard shows an action key, so it never offers a line break.
     fn text_input_configuration(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> gpui::TextInputConfiguration {
         use gpui::TextInputAction as A;
+        let secret = self.look.secret || self.look.masked;
+        let assisted = !secret && (self.assisted || self.decorated.is_some());
         gpui::TextInputConfiguration {
+            autocorrect: assisted && self.spell.as_ref().is_none_or(|s| s.autocorrect),
+            autocapitalize: if assisted { gpui::Autocapitalize::Sentences } else { gpui::Autocapitalize::None },
+            suggestions: assisted,
             input_action: match (self.multiline.is_some(), self.nav) {
                 (true, _) => A::Unspecified,
                 (false, true) => A::Search,
                 (false, false) => A::Done,
             },
-            secret: self.look.secret || self.look.masked,
+            secret,
             ..Default::default()
         }
     }
@@ -3005,10 +3012,18 @@ impl TextInput {
             deleting: false,
             alone: false,
             spell: None,
+            assisted: false,
             fmt: None,
             colors_unlocked: false,
             hidden: Default::default(),
         }
+    }
+
+    /// Holds words, so a phone's keyboard capitalises, suggests and corrects them. Message boxes
+    /// have this without asking.
+    pub fn assisted(mut self) -> Self {
+        self.assisted = true;
+        self
     }
 
     /// Marks misspelled words, as the chat box does.
@@ -4318,6 +4333,29 @@ mod enter_tests {
         cx.run_until_parked();
         cx.simulate_keystrokes(keys);
         input.read_with(cx, |i, _| i.text().to_string())
+    }
+
+    #[gpui::test]
+    fn only_fields_of_words_ask_for_a_keyboards_help(cx: &mut gpui::TestAppContext) {
+        let mut asked = |build: fn(TextInput) -> TextInput| {
+            let (input, cx) = cx.add_window_view(|_, cx| build(TextInput::new("", cx)));
+            cx.update(|window, cx| input.update(cx, |t, cx| t.text_input_configuration(window, cx)))
+        };
+        let message = asked(|t| t.decorated().spellchecked());
+        assert_eq!(message.autocapitalize, gpui::Autocapitalize::Sentences);
+        assert!(message.autocorrect && message.suggestions);
+        assert!(asked(|t| t.assisted()).suggestions);
+        let search = asked(|t| t);
+        assert_eq!(search.autocapitalize, gpui::Autocapitalize::None);
+        assert!(!search.autocorrect && !search.suggestions);
+        let password = asked(|t| t.assisted().with_look(Look { masked: true, ..Look::default() }));
+        assert!(password.secret && !password.suggestions);
+        let corrections_off = asked(|t| {
+            let mut t = t.decorated().spellchecked();
+            t.set_autocorrect(false);
+            t
+        });
+        assert!(!corrections_off.autocorrect && corrections_off.suggestions);
     }
 
     #[gpui::test]

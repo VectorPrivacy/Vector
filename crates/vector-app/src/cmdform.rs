@@ -103,9 +103,11 @@ impl CommandForm {
                     _ => {
                         let placeholder = if a.kind == ArgType::User { "npub1…" } else { "" };
                         let max = if a.kind == ArgType::User { 70 } else { 1024 };
-                        let grow = a.kind == ArgType::String && i + 1 == n;
+                        let words = a.kind == ArgType::String;
+                        let grow = words && i + 1 == n;
                         let input = cx.new(|cx| {
                             let t = TextInput::new(placeholder, cx).edges().keep_on_submit().max_chars(max).with_look(input_look(false));
+                            let t = if words { t.assisted() } else { t };
                             if grow { t.multiline(px(160.)).enter_submits() } else { t }
                         });
                         cx.subscribe_in(&input, window, move |f, _, _: &SendText, w, cx| f.on_enter(i, w, cx)).detach();
