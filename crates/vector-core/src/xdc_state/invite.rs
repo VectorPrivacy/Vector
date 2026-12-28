@@ -378,12 +378,55 @@ pub fn within_idle(last_activity_ms: Option<u64>, at_ms: u64) -> bool {
     last_activity_ms.is_some_and(|l| at_ms.saturating_sub(l) <= GUEST_IDLE_MS)
 }
 
-/// Whether this guest's invite has gone idle, from what this device holds of its log.
-pub fn expired(topic: &str, now_ms: u64) -> bool {
-    match crate::db::xdc_state::latest_activity_ms(topic, now_ms) {
-        Ok(Some(l)) => !within_idle(Some(l), now_ms),
-        _ => false,
+/// Whether an invite sent at `sent_ms` still stands: it, or the last play seen, is under
+/// [`GUEST_IDLE_MS`] old.
+pub fn standing(sent_ms: u64, seen_ms: Option<u64>, now_ms: u64) -> bool {
+    within_idle(Some(sent_ms.max(seen_ms.unwrap_or(0))), now_ms)
+}
+
+/// When anyone last played `invite`'s game, from this device's copy of the log and, when that
+/// has gone idle, from the newest wrap its relays still hold. Only relays `chat_id` already
+/// uses are asked: reading a chat must not dial one a sender picked.
+pub async fn last_activity(invite: &Invite, chat_id: &str, now_ms: u64) -> Option<u64> {
+    use crate::community::transport::{LiveTransport, Query, Transport};
+    let topic = invite.topic.as_str();
+    let held = crate::db::xdc_state::latest_activity_ms(topic, now_ms).ok().flatten();
+    let ad = crate::db::xdc_state::controls(topic, "ad").ok().and_then(|c| c.last().map(|c| c.at_ms));
+    let local = held.max(ad);
+    if within_idle(local, now_ms) {
+        return local;
     }
+    let guest = crate::db::xdc_state::guest(topic).ok().flatten();
+    let planes = guest.map_or_else(|| invite.plane_keys(), |g| g.invite.plane_keys());
+    let relays = known_relays(chat_id, &invite.relays).await;
+    if planes.is_empty() || relays.is_empty() {
+        return local;
+    }
+    let query = Query {
+        kinds: vec![crate::community::v2::stream::KIND_WRAP],
+        authors: planes.iter().map(|g| g.pk_hex()).collect(),
+        since: Some(now_ms.saturating_sub(GUEST_IDLE_MS) / 1000),
+        limit: Some(1),
+        ..Default::default()
+    };
+    let t = LiveTransport::with_timeout(std::time::Duration::from_secs(10));
+    let found = t.fetch(&query, &relays).await.ok().and_then(|e| e.iter().map(|e| e.created_at.as_secs() * 1000).max());
+    local.max(found)
+}
+
+/// Those of `relays` this account's pool or `chat_id`'s Community already connects to.
+async fn known_relays(chat_id: &str, relays: &[String]) -> Vec<String> {
+    let norm = |u: &str| u.trim_end_matches('/').to_ascii_lowercase();
+    let mut known: HashSet<String> = HashSet::new();
+    if let Some(client) = crate::state::nostr_client() {
+        known.extend(client.relays().await.keys().map(|u| norm(&u.to_string())));
+    }
+    let community = crate::db::community::community_id_for_channel(chat_id).ok().flatten();
+    let community = community.and_then(|id| crate::community::id32_from_hex(&id)).map(crate::community::CommunityId);
+    if let Some(Ok(Some(c))) = community.map(|id| crate::db::community::load_community_v2(&id)) {
+        known.extend(c.relays.iter().map(|u| norm(u)));
+    }
+    relays.iter().filter(|u| known.contains(&norm(u))).cloned().collect()
 }
 
 /// Authors who joined as guests, from the seats stored for `topic`.
@@ -563,6 +606,10 @@ mod tests {
         assert!(within_idle(Some(1_000), 1_000 + GUEST_IDLE_MS));
         assert!(!within_idle(Some(1_000), 1_001 + GUEST_IDLE_MS));
         assert!(!within_idle(None, 5));
+        let day = GUEST_IDLE_MS;
+        assert!(standing(10 * day, None, 11 * day));
+        assert!(!standing(10 * day, None, 11 * day + 1));
+        assert!(standing(day, Some(10 * day), 11 * day), "a game still being played keeps its invite");
     }
 
     #[test]
