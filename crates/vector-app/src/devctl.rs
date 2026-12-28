@@ -47,6 +47,10 @@
 //! - `dev:ovstage:<chat>|<path>`: every overlay stages the file in that chat and opens its preview
 //! - `dev:key:<keystroke>`: press one, as GPUI spells them (`enter`, `escape`, `cmd-k`)
 //! - `dev:sel`: the message paragraphs on screen and what is selected
+//! - `dev:call:<start:npub|accept|hangup>`: a muted, silent call; `dev:call:<camera|screen>[:off]` sends a
+//!   moving test picture as that track; `dev:call` says what each end sends, gets and how well it matches;
+//!   `dev:call:fail:<encoder|decoder>` breaks the hardware from here on; `dev:call:drill[:<npub>]` runs a
+//!   whole call by itself, ringing that npub or answering whoever rings
 //! - `dev:caches`: each decoded picture cache's entries, MB and frames, and the video clips held
 //! - `dev:a11y`: the accessibility tree a screen reader would get, built from the next frames on
 //! - `dev:logout` / `dev:logout:hold`: the never-backed-up warning, or the press-and-hold card
@@ -138,6 +142,8 @@ fn emodump(n: usize, cx: &mut Context<VectorApp>) {
 }
 
 pub(crate) fn answer(v: serde_json::Value) {
+    #[cfg(target_os = "android")]
+    log::warn!("dev answer {v}"); // i18n-exempt: dev build log
     let path = std::env::temp_dir().join("vector-devctl.json");
     let _ = std::fs::write(path, serde_json::to_vec_pretty(&v).unwrap_or_default());
 }
@@ -632,6 +638,8 @@ pub fn run(app: &mut VectorApp, cmd: &str, window: &mut Window, cx: &mut Context
         "idle" => gpui::set_animation_idle(std::time::Duration::from_secs(rest.parse().unwrap_or(300))),
         "dump" => answer(app.dev_dump(rest)),
         "translate" => app.translate_act(rest, crate::translation::Act::Toggle, cx),
+        #[cfg(not(target_family = "wasm"))]
+        "call" => app.dev_call(rest, cx),
         "caches" => answer(app.dev_caches()),
         "mem" => answer(crate::memprobe::mem()),
         "pages" => answer(json!(crate::ui::atlas_pages(&window.atlas_pages()))),

@@ -12,6 +12,14 @@ pub const CALL_ALPN: &[u8] = b"vector/call/1";
 /// Datagram header: sequence, milliseconds since the sender's media start, flags.
 pub const HEADER_LEN: usize = 8;
 
+/// Voice flags. A frame carries no audio: its sender is muted or silent.
+pub const FLAG_MUTED: u16 = 1;
+/// A frame of a shared screen's sound, not the voice.
+pub const FLAG_SHARE: u16 = 2;
+/// Its sender takes a sparse stream, so a pause may be sent to it as an occasional frame. Older
+/// clients ignore the bit and are sent every frame: they would hear a sparse one as loss.
+pub const FLAG_SPARSE_OK: u16 = 4;
+
 pub struct Frame<'a> {
     pub seq: u16,
     /// Milliseconds on the sender's media clock when it went out.
@@ -27,6 +35,12 @@ pub fn pack(seq: u16, ts_ms: u32, flags: u16, payload: &[u8]) -> Bytes {
     b.put_u16(flags);
     b.put_slice(payload);
     b.freeze()
+}
+
+/// One 20 ms of voice: `audio` None for a frame that carries none.
+pub fn pack_voice(seq: u16, ts_ms: u32, audio: Option<&[u8]>) -> Bytes {
+    let muted = if audio.is_none() { FLAG_MUTED } else { 0 };
+    pack(seq, ts_ms, FLAG_SPARSE_OK | muted, audio.unwrap_or_default())
 }
 
 pub fn unpack(data: &[u8]) -> Option<Frame<'_>> {
@@ -257,5 +271,10 @@ mod tests {
         let f = unpack(&b).unwrap();
         assert_eq!((f.seq, f.flags, f.payload), (7, 1, &[9u8, 8, 7][..]));
         assert!(unpack(&b[..5]).is_none());
+
+        let (audio, muted) = (pack_voice(1, 2, Some(&[5])), pack_voice(1, 2, None));
+        assert_eq!(unpack(&audio).unwrap().flags, FLAG_SPARSE_OK);
+        assert_eq!(unpack(&muted).unwrap().flags, FLAG_SPARSE_OK | FLAG_MUTED);
+        assert_eq!(muted.len(), HEADER_LEN);
     }
 }

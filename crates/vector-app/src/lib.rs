@@ -25,6 +25,7 @@ use vector_media::{audio_devices, mic_access};
 mod attachments;
 mod bakes;
 mod banner;
+mod clock;
 mod fitcache;
 mod float;
 mod audio;

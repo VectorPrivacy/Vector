@@ -554,16 +554,19 @@ mod tests {
         let pic = p.peer[0].as_ref().expect("decoded");
         assert_eq!((pic.w, pic.h), (640, 360));
         drop(p);
-        // A bitrate step on the same rung size carries on from the running encoder.
+        // A bitrate step on the same rung size carries on from the running encoder: only hardware
+        // taking over from OpenH264 meanwhile starts afresh.
+        let hard = w.out[0].on_hardware();
         w.set_rate(VideoKind::Camera, Rate { kbps: 500, width: 640, height: 360, fps: 24 });
         for t in 10..20 {
             w.on_captured(0, &gradient(1280, 720, t * 4), t as u64 * 45_000);
         }
-        let mut after = 0;
+        let (mut after, mut keys) = (0, 0);
         while let Ok(b) = core_rx.try_recv() {
-            assert!(VideoHeader::parse(&b[1..]).unwrap().flags & VIDEO_KEY == 0, "no keyframe for a rate step");
+            keys += usize::from(VideoHeader::parse(&b[1..]).unwrap().flags & VIDEO_KEY != 0);
             after += 1;
         }
+        assert!(keys <= usize::from(w.out[0].on_hardware() && !hard), "no keyframe for a rate step");
         assert!(after >= 8, "{after} frames");
     }
 }

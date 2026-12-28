@@ -147,7 +147,7 @@ pub struct Call {
     /// The peer named a decoder, so video can go their way at all.
     pub peer_decodes: bool,
     pub paused_by_peer: bool,
-    video_stats: [Option<(u32, u32, u32, u32)>; 2],
+    pub(crate) video_stats: [Option<(u32, u32, u32, u32)>; 2],
     /// One of their pictures filling the window.
     pub maximized: Option<usize>,
     /// The full view's controls show until then.
