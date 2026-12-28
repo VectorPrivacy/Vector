@@ -1,4 +1,4 @@
-# vector-core text with no coretext entry (3305 in all): logs and internal errors. See coretext.rs.
+# vector-core text with no coretext entry (3351 in all): logs and internal errors. See coretext.rs.
 badges.rs 8
 blossom.rs 48
 blossom_capabilities.rs 17
@@ -35,7 +35,7 @@ community/v2/list.rs 3
 community/v2/list_frag.rs 11
 community/v2/pins.rs 3
 community/v2/realtime.rs 16
-community/v2/rekey.rs 13
+community/v2/rekey.rs 14
 community/v2/roles.rs 7
 community/v2/service.rs 191
 community/v2/service/control_store.rs 2
@@ -87,9 +87,10 @@ db/mod.rs 36
 db/nip17_keys.rs 26
 db/notify.rs 14
 db/pack.rs 13
+db/parked.rs 6
 db/profiles.rs 5
 db/saved.rs 5
-db/schema.rs 229
+db/schema.rs 231
 db/settings.rs 53
 db/threads.rs 34
 db/v1_purge.rs 4
@@ -125,10 +126,12 @@ media/range.rs 2
 media/store.rs 4
 negentropy.rs 6
 net.rs 5
-nip07.rs 6
+nip07.rs 4
+nip46.rs 17
+nip46/tests.rs 13
 nip55.rs 16
 notify.rs 2
-pinned_chats.rs 6
+pinned_chats.rs 8
 polls.rs 1
 presence/delegate.rs 1
 presence/reseed.rs 3
@@ -145,7 +148,7 @@ rt.rs 1
 rumor.rs 21
 secrets.rs 1
 sending.rs 21
-signer.rs 11
+signer.rs 17
 simd/base64.rs 2
 spawn_audit.rs 5
 stats.rs 2
@@ -167,7 +170,7 @@ transport/i2p_config.rs 1
 transport/mod.rs 2
 transport/prefs.rs 4
 transport/prelogin.rs 6
-transport/tests.rs 44
+transport/tests.rs 45
 transport/twins.rs 1
 transport/ws.rs 3
 vcache.rs 12

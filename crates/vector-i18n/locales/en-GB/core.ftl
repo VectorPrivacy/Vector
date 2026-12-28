@@ -1023,3 +1023,9 @@ core-miniapp-invalid-manifest = Invalid manifest: { $error }
 core-search-prepare-failed = Failed to prepare search query: { $error }
 # $error: a technical reason, often in English
 core-search-query-failed = Failed to run search query: { $error }
+
+## The app or service that signs for the account (a remote signer, or a signer app).
+
+core-signer-not-answering = Your signer isn't answering. Check that it's open and online.
+core-signer-undecided = Your signer didn't get an answer in time. Approve the request there, then try again.
+core-signer-relays-unreachable = Couldn't reach any of your signer's relays. Check your connection.

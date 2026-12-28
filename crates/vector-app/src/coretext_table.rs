@@ -675,4 +675,9 @@
     ("A poll's title can't be changed.", |_| Some(t::poll_title_fixed().to_string())),
     ("Only moderators can lock a post.", |_| Some(t::forum_core_lock_moderators().to_string())),
     ("Only its author or a moderator can edit this post.", |_| Some(t::forum_core_edit_denied().to_string())),
+    ("the signer isn't answering", |_| Some(t::core_signer_not_answering().to_string())),
+    ("the signer didn't decide in time", |_| Some(t::core_signer_undecided().to_string())),
+    ("none of the signer's relays can be reached", |_| Some(t::core_signer_relays_unreachable().to_string())),
+    ("the signer no longer knows this app", |_| Some(t::login_signer_unpaired().to_string())),
+    ("the signer signs for another account", |_| Some(t::login_signer_wrong_identity().to_string())),
 ]

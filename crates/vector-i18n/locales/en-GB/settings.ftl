@@ -353,6 +353,7 @@ settings-signer-reauthorized = Signer re-authorized.
 # Shown when the signer app removed Vector from its list of connected apps.
 settings-signer-unpaired = Your signer no longer knows Vector. Re-authorize it to keep signing and reading messages.
 settings-signer-permissions = Your signer hasn't allowed everything Vector needs, so some messages may wait for approval. Re-authorize it once to fix this.
+# $count: a number of messages
 settings-signer-waiting = { $count ->
     [one] { $count } message is waiting for your signer.
    *[other] { $count } messages are waiting for your signer.
