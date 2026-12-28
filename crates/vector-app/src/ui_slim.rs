@@ -979,7 +979,7 @@ impl VectorApp {
             .into_any_element()
     }
 
-    /// `.cc-rail`: the Messages door, the communities, a tile to make one and the fold.
+    /// `.cc-rail`: the Messages door, the communities, tiles to make or find one and the fold.
     fn slim_rail(&self, store: &Store, on_community: &crate::community::OnAct, cx: &mut Context<Self>) -> AnyElement {
         let active = self.community.as_ref().map(|v| v.id.as_str());
         let home = active.is_none();
@@ -1084,6 +1084,26 @@ impl VectorApp {
                             .cursor_pointer()
                             .on_click(cx.listener(|app, _, window, cx| app.open_create_community(window, cx)))
                             .child(svg().path("ui/plus-thin.svg").size(px(22.)).text_color(c(PRIMARY))),
+                    )
+                    .child(
+                        div()
+                            .id("cc-rail-explore")
+                            .tip(t::hub_explore_tip())
+                            .relative()
+                            .mt(px(8.))
+                            .size(px(45.))
+                            .flex_shrink_0()
+                            .mx_auto()
+                            .rounded(px(8.5))
+                            .bg(white_a(0.05))
+                            .hover(|s| s.bg(white_a(0.1)))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|app, _, window, cx| app.show_hub(None, window, cx)))
+                            .child(svg().path("icons/compass.svg").size(px(21.)).text_color(c(PRIMARY)))
+                            .when(self.hub_dot(), |d| d.child(div().absolute().top(px(-2.)).right(px(-2.)).size(px(11.)).rounded_full().bg(c(ACCENT)).border_2().border_color(c(SURFACE)))),
                     )
                     .child(
                         div()
