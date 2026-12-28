@@ -1429,6 +1429,11 @@ impl Store {
         ix.and_then(|i| coms.get(i))
     }
 
+    /// A Community channel its list leaves out: nothing opens or quotes it.
+    pub fn hidden_channel(&self, id: &str) -> bool {
+        self.community_of(id).and_then(|c| c.channel(id)).is_some_and(|c| !c.visible())
+    }
+
     /// `npubIsKnown`: someone we've talked with or let in, so their invites show their logo.
     pub fn knows(&self, npub: &str) -> bool {
         self.chat(npub).is_some_and(|c| !c.messages.is_empty() && !self.is_request(c))

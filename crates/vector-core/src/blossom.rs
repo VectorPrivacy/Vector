@@ -1,6 +1,7 @@
 use crate::signer::VectorSigner;
 use crate::blossom_error::{host_of, summarise_failures, Refusal, UploadFailure};
-use nostr_sdk::prelude::{Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
+use crate::event_ext::FinalizeUnsignedWithId;
+use nostr_sdk::prelude::{AsyncGetPublicKey, Event, EventBuilder, FinalizeEventAsync, Kind, Tag, Timestamp, Url};
 use bitcoin_hashes::sha256::Hash as Sha256Hash;
 use reqwest::header::{HeaderMap, HeaderValue, AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE};
 use reqwest::{Body, StatusCode};
@@ -371,13 +372,41 @@ where
         .finalize_async(signer)
         .await
         .map_err(|e| e.to_string())?;
-    let encoded = crate::simd::base64::STANDARD.encode_to_string(event.as_json());
-    let header = HeaderValue::try_from(format!("Nostr {}", encoded))
-        .map_err(|e| format!("Failed to create header value: {}", e))?;
+    let header = header_of(&event)?;
     if let Some((headers, key)) = kept {
         headers.0.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (now, header.clone()));
     }
     Ok(header)
+}
+
+/// A signed header to `GET` from `server`, or why there is none: no one is prompted for it.
+pub(crate) async fn sign_get_header(signer: &crate::signer::ActiveSigner, server: &Url, ttl: std::time::Duration) -> Result<HeaderValue, crate::signer::SignerError> {
+    sign_unprompted(signer, auth_event("get", AuthScope::Server(server), "Media server access", crate::clock::timestamp() + ttl)).await
+}
+
+async fn sign_unprompted(signer: &crate::signer::ActiveSigner, event: EventBuilder) -> Result<HeaderValue, crate::signer::SignerError> {
+    use crate::signer::SignerError;
+    let me = AsyncGetPublicKey::get_public_key_async(signer).await?;
+    let event = signer.sign_unprompted(event.finalize_unsigned_with_id(me)).await?;
+    header_of(&event).map_err(SignerError::backend)
+}
+
+/// Have the headers for a blob nobody asked to upload signed ahead of time, or fail without
+/// prompting anyone.
+async fn sign_probe_headers(signer: &crate::signer::ActiveSigner, hash: Sha256Hash) -> Result<(), String> {
+    let kept = crate::db::current_session().scoped::<SignedHeaders, SignedHeaders>();
+    for verb in ["upload", "delete"] {
+        let now = crate::clock::timestamp();
+        let event = auth_event(verb, AuthScope::Blob(hash), "Media server check", now + std::time::Duration::from_secs(300));
+        let header = sign_unprompted(signer, event).await.map_err(|e| e.to_string())?;
+        kept.0.lock().unwrap_or_else(|e| e.into_inner()).insert((verb.to_string(), hash), (now.as_secs(), header));
+    }
+    Ok(())
+}
+
+fn header_of(event: &Event) -> Result<HeaderValue, String> {
+    let encoded = crate::simd::base64::STANDARD.encode_to_string(event.as_json());
+    HeaderValue::try_from(format!("Nostr {}", encoded)).map_err(|e| format!("Failed to create header value: {}", e))
 }
 
 async fn build_auth_header<T>(signer: &T, hash: Sha256Hash) -> Result<HeaderValue, String>
@@ -1564,13 +1593,10 @@ where
 /// 32-byte random blob to learn whether the server accepts the binary
 /// uploads Vector produces for chat attachments. Single-shot per
 /// (server,mime,encrypted). Successful probes are cleaned up via DELETE.
-pub async fn probe_servers_for_octet_stream<T>(
-    signer: T,
+pub async fn probe_servers_for_octet_stream(
+    signer: crate::signer::ActiveSigner,
     server_urls: Vec<String>,
-) -> Result<usize, String>
-where
-    T: VectorSigner + Clone,
-{
+) -> Result<usize, String> {
     use rand::RngCore;
     if server_urls.is_empty() { return Ok(0); }
 
@@ -1589,9 +1615,9 @@ where
             Ok(u) => u,
             Err(_) => continue,
         };
-        // Outside the budget: a signer elsewhere may be waiting on a person, and a no ends it.
+        // Outside the budget: a signer elsewhere may take its time, and a no ends it.
         if crate::signer::is_keyless() {
-            build_auth_header(&signer, Sha256Hash::hash(&payload)).await?;
+            sign_probe_headers(&signer, Sha256Hash::hash(&payload)).await?;
         }
         // 4s per-server budget bounds worst-case probe pass.
         let no_op_progress: ProgressCallback = Arc::new(|_, _| Ok(()));

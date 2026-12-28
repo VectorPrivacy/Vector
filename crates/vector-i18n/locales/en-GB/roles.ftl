@@ -42,6 +42,8 @@ roles-perm-manage-nicknames = Manage Nicknames
     .desc = Change the nicknames of members beneath them.
 roles-perm-view-channels = View Channels
     .desc = See channels and read what is posted in them.
+# Shown in place of the description while View Channels is off for everyone.
+roles-perm-view-channels-locks = While off, channels become private: only the roles and members a channel allows can read them.
 roles-perm-send = Send Messages
     .desc = Post in channels.
 roles-perm-threads = Send in Threads

@@ -252,7 +252,7 @@ impl Directory {
                     chats.push(Named::new(chat.id.clone(), store.name(&chat.id), None, None, false));
                 }
             } else if let Some(com) = store.community_of(&chat.id)
-                && let Some(ch) = com.channel(&chat.id).filter(|c| c.view != "voice")
+                && let Some(ch) = com.channel(&chat.id).filter(|c| c.view != "voice" && c.visible())
             {
                 seen.insert(ch.channel_id.clone());
                 // i18n-exempt: channel sigil
@@ -260,7 +260,7 @@ impl Directory {
             }
         }
         for com in &store.communities {
-            for ch in com.channels.iter().filter(|c| c.view != "voice" && !seen.contains(&c.channel_id)) {
+            for ch in com.channels.iter().filter(|c| c.view != "voice" && c.visible() && !seen.contains(&c.channel_id)) {
                 // i18n-exempt: channel sigil
                 chats.push(Named::new(ch.channel_id.clone(), format!("#{}", ch.name), Some(com.name.clone()), Some(com.community_id.clone()), false));
             }
@@ -293,7 +293,7 @@ impl Directory {
         let chats = com
             .channels
             .iter()
-            .filter(|c| c.view != "voice")
+            .filter(|c| c.view != "voice" && c.visible())
             // i18n-exempt: channel sigil
             .map(|ch| Named::new(ch.channel_id.clone(), format!("#{}", ch.name), None, None, false))
             .collect();
@@ -786,6 +786,7 @@ pub struct Builder {
     corpus: Corpus,
     names: std::collections::HashMap<String, String>,
     blocked: std::collections::HashSet<String>,
+    hidden: std::collections::HashSet<String>,
 }
 
 impl Builder {
@@ -795,6 +796,7 @@ impl Builder {
             corpus: Corpus::new(),
             names: store.profiles.keys().map(|n| (n.clone(), store.name(n))).collect(),
             blocked: store.profiles.iter().filter(|(_, p)| p.is_blocked).map(|(n, _)| n.clone()).collect(),
+            hidden: store.communities.iter().flat_map(|c| &c.channels).filter(|c| !c.visible()).map(|c| c.channel_id.clone()).collect(),
         }
     }
 
@@ -802,7 +804,7 @@ impl Builder {
         if r.author.is_none() && r.chat.starts_with("npub1") && !r.mine {
             r.author = Some(r.chat.clone());
         }
-        if r.author.as_ref().is_some_and(|a| self.blocked.contains(a)) {
+        if self.hidden.contains(&r.chat) || r.author.as_ref().is_some_and(|a| self.blocked.contains(a)) {
             return;
         }
         let shown = vector_core::search::name_mentions(&r.text, |n| self.names.get(n).cloned());

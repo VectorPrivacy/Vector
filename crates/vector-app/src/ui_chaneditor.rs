@@ -415,11 +415,14 @@ impl VectorApp {
                     autolock_secs: f.autolock_secs,
                 });
                 let forum_saved = forum_meta.clone();
+                // Denying everyone View converts the channel as it saves.
+                let locks = !m.is_category && m.target == "everyone" && m.overwrite_dirty() && m.draft.1 & (1 << 13) != 0;
                 let apply = move |m: &mut ChannelEditor| {
                     if let Some(s) = saved {
                         m.saved = s;
                     }
                     m.saved.timer = saved_timer;
+                    m.private |= locks;
                     if let Some(f) = forum_saved {
                         m.forum.saved = f;
                     }
