@@ -4,7 +4,7 @@ name: 'languages'
 # beside them and on Vector's relays. Vector reads releases/download/languages/index.json,
 # and the relays when it can't.
 #
-# A commit touching only this file republishes without starting the app builds.
+# A commit touching only this file, without the skip marker, republishes and starts no app builds.
 #
 # Nothing is published until the VECTOR_LANGUAGES_KEY secret exists ("Publishing" in
 # crates/vector-i18n/TRANSLATING.md). A push to gpui or master touching the locales publishes.
