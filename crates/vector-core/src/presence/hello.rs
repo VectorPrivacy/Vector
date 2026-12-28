@@ -39,7 +39,7 @@ pub(crate) async fn send(npub: &str, siblings: bool) -> bool {
         if !wanted {
             continue;
         }
-        ok &= match crate::inbox_relays::send_gift_wrap(&client, &to, rumor.clone(), []).await {
+        ok &= match crate::signer::unprompted(crate::inbox_relays::send_gift_wrap(&client, &to, rumor.clone(), [])).await {
             Ok(out) => !out.success.is_empty(),
             Err(e) => {
                 crate::log_debug!("[Presence] hello for {npub} failed: {e}");

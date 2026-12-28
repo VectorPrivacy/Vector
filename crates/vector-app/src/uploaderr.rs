@@ -57,6 +57,12 @@ pub fn humanize(raw: &str) -> Humanized {
         };
     }
 
+    // Signers speak for themselves: the servers and the connection had no part in it.
+    // i18n-exempt: core's error text
+    if ["external signer", "the signer ", "the signer's relays"].iter().any(|n| lower.contains(n)) {
+        return Humanized { title: t::upload_failed(), body: escape(&crate::coretext::say(msg)), fine: None, routing: false };
+    }
+
     // Core's needles, the lead it opens with (`<lead>, so …`, which is cut), and the title.
     let network: [(&[&str], &str, fn() -> SharedString); 5] = [
         // i18n-exempt: core's error text
@@ -145,6 +151,7 @@ mod tests {
         assert_eq!(humanize("Upload failed: status 413").title, "File too large");
         assert_eq!(humanize("server answered status  401").title, "Media server rejected your account");
         assert_eq!(humanize("The storage on x.com is full").title, "Storage full");
+        assert_eq!(humanize("external signer declined this operation").body, "Your signer declined this.");
         assert_eq!(humanize("boom").title, "File send failed");
         let n = humanize("The network changed, so this upload stopped.");
         assert!(n.routing);
