@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Kelola nama panggilan
     .desc = Mengubah nama panggilan anggota dengan peran di bawahnya.
 roles-perm-view-channels = Lihat kanal
     .desc = Melihat kanal dan membaca isinya.
+roles-perm-view-channels-locks = Saat nonaktif, kanal menjadi privat: hanya peran dan anggota yang diizinkan kanal yang bisa membacanya.
 roles-perm-send = Kirim pesan
     .desc = Mengirim pesan di kanal.
 roles-perm-threads = Kirim di utas

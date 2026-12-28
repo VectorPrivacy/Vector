@@ -274,6 +274,7 @@ core-community-channel-made-but-not = El canal se creó, pero no todo se copió 
 core-community-no-room-order-these = No hay sitio para ordenarlos así
 core-community-making-channel-private-needs = Para hacer privado un canal, la comunidad tiene que usar los roles nuevos
 core-community-only-edit-private-channel = Solo puedes editar un canal privado que puedas leer
+core-community-turn-view-channel-back = Vuelve a activar «Ver canal» para todos antes de hacer público este canal
 core-community-channel-public-every-member = El canal es público: todos los miembros ya lo leen
 core-community-channel-is-public-every-member-already = El canal es público: todos los miembros ya lo leen
 core-community-not-authorized-manage-channel = No tienes permiso para gestionar el acceso a este canal

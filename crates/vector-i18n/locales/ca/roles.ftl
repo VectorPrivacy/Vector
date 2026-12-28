@@ -41,6 +41,7 @@ roles-perm-manage-nicknames = Gestionar sobrenoms
     .desc = Canviar els sobrenoms dels membres que tenen per sota.
 roles-perm-view-channels = Veure canals
     .desc = Veure els canals i llegir el que s’hi publica.
+roles-perm-view-channels-locks = Mentre està desactivat, els canals passen a ser privats: només els poden llegir els rols i membres que el canal permeti.
 roles-perm-send = Enviar missatges
     .desc = Publicar als canals.
 roles-perm-threads = Enviar als fils

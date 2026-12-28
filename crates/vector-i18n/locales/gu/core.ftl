@@ -265,6 +265,7 @@ core-community-channel-made-but-not = ચૅનલ બની ગઈ, પણ ત�
 core-community-no-room-order-these = આ ક્રમમાં ગોઠવી શકાય તેમ નથી
 core-community-making-channel-private-needs = ચૅનલ ખાનગી કરવા માટે કમ્યુનિટીમાં નવા રોલ ચાલુ હોવા જોઈએ
 core-community-only-edit-private-channel = તમે વાંચી શકતા હો તેવી જ ખાનગી ચૅનલ બદલી શકો
+core-community-turn-view-channel-back = આ ચૅનલ જાહેર કરતાં પહેલાં બધા માટે “ચૅનલ જોવી” ફરી ચાલુ કરો
 core-community-channel-public-every-member = આ ચૅનલ જાહેર છે: દરેક સભ્ય તે વાંચી જ શકે છે
 core-community-channel-is-public-every-member-already = આ ચૅનલ જાહેર છે. દરેક સભ્ય તે વાંચી જ શકે છે
 core-community-not-authorized-manage-channel = આ ચૅનલ કોણ જોઈ શકે તે બદલવાની તમને પરવાનગી નથી

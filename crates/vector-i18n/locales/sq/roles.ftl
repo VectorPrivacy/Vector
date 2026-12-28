@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Menaxho nofkat
 
 roles-perm-view-channels = Shiko kanalet
     .desc = Shiko kanalet dhe lexo çfarë postohet në to.
+roles-perm-view-channels-locks = Kur është joaktiv, kanalet bëhen private: mund t’i lexojnë vetëm rolet dhe anëtarët që lejon kanali.
 
 roles-perm-send = Dërgo mesazhe
     .desc = Posto në kanale.

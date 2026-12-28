@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Frame rate
 
 call-adaptive = Adaptif
 
-call-fps = { $fps } fps
 
 call-rung-low = Cendhak
 
@@ -246,3 +244,16 @@ call-share-windows = Jendela
 call-share-something-else = Tuduhake liyane
 
 call-share-button = Tuduhake
+
+call-stream-quality = Kualitas siaran
+call-stream-screen = Layar
+call-stream-camera = Kamera
+call-stream-sharp = Teks cetha
+call-stream-smooth = Obahe alus
+call-stream-full-size = Ukuran kebak
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Manut sambunganmu
+call-stream-watching = Sing nonton: { $count } · kira-kira { $rate } Mbit/s saka unggahanmu
+call-stream-copies = Saben sing nonton oleh salinané dhéwé, dadi tambah akèh sing nonton, tambah akèh unggahanmu kanggo.
+call-stream-relay = Liwat relay, mula dijaga ing { $rate } Mbit/s supaya swara tetep cetha.

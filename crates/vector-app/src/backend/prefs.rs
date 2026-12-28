@@ -21,71 +21,78 @@ pub fn publish_projection(pref: Pref) {
             None => return,
         },
     };
-    db::spawn_bound(async move {
-        let Some(client) = vector_core::state::nostr_client() else {
-            return;
-        };
-        // Never publish a list not yet reconciled with the relay copy.
-        if !synced_prefs::is_hydrated(pref) {
-            return;
+    db::spawn_bound(publish(pref));
+}
+
+/// Publish an edit an earlier run left unsent, which is not worth a prompt from the signer.
+pub fn republish(pref: Pref) {
+    db::spawn_bound(vector_core::signer::unprompted(publish(pref)));
+}
+
+async fn publish(pref: Pref) {
+    let Some(client) = vector_core::state::nostr_client() else {
+        return;
+    };
+    // Never publish a list not yet reconciled with the relay copy.
+    if !synced_prefs::is_hydrated(pref) {
+        return;
+    }
+    if pref == Pref::Settings {
+        match synced_prefs::publish_settings(&client, true).await {
+            Ok(Some(json)) => super::emit(
+                "synced_settings_updated",
+                synced_prefs::SyncedSettings::from_json(&json).view(),
+            ),
+            Ok(None) => {}
+            Err(e) => eprintln!("[SyncedPrefs] publishing {} failed: {e}", pref.d_tag()),
         }
-        if pref == Pref::Settings {
-            match synced_prefs::publish_settings(&client, true).await {
-                Ok(Some(json)) => super::emit(
-                    "synced_settings_updated",
-                    synced_prefs::SyncedSettings::from_json(&json).view(),
-                ),
-                Ok(None) => {}
-                Err(e) => eprintln!("[SyncedPrefs] publishing {} failed: {e}", pref.d_tag()),
+        return;
+    }
+    let json = match pref {
+        Pref::Blocks => {
+            let mut l = IdList::default();
+            for p in vector_core::profile::sync::get_blocked_users().await {
+                let _ = l.add(&p.id);
             }
-            return;
+            l.to_json()
         }
-        let json = match pref {
-            Pref::Blocks => {
-                let mut l = IdList::default();
-                for p in vector_core::profile::sync::get_blocked_users().await {
-                    let _ = l.add(&p.id);
-                }
-                l.to_json()
+        Pref::Mutes => {
+            // The same predicate `apply_mutes` reads with, so an inherited mute stays inherited.
+            let mut l = IdList::default();
+            let state = STATE.lock().await;
+            for c in state
+                .chats
+                .iter()
+                .filter(|c| notify::legacy_muted_for_chat(c))
+            {
+                let _ = l.add(&c.id);
             }
-            Pref::Mutes => {
-                // The same predicate `apply_mutes` reads with, so an inherited mute stays inherited.
-                let mut l = IdList::default();
-                let state = STATE.lock().await;
-                for c in state
-                    .chats
-                    .iter()
-                    .filter(|c| notify::legacy_muted_for_chat(c))
-                {
-                    let _ = l.add(&c.id);
-                }
-                drop(state);
-                for id in db::v1_purge::purged_muted_chats() {
-                    let _ = l.add(&id);
-                }
-                l.to_json()
+            drop(state);
+            for id in db::v1_purge::purged_muted_chats() {
+                let _ = l.add(&id);
             }
-            Pref::Notify => notify::to_wire().to_json(),
-            Pref::Nicknames => {
-                let mut m = NicknameMap::default();
-                let state = STATE.lock().await;
-                for p in state.profiles.iter().filter(|p| !p.nickname().is_empty()) {
-                    if let Some(npub) = state.interner.resolve(p.id) {
-                        let _ = m.set(npub, p.nickname());
-                    }
-                }
-                drop(state);
-                m.to_json()
-            }
-            Pref::Banners | Pref::Archive => synced_prefs::load_local_raw(pref).unwrap_or_default(),
-            Pref::Rail | Pref::Start | Pref::Presence | Pref::Gifs | Pref::Theme => return synced_prefs::flush_layout(pref).await,
-            Pref::Settings => return,
-            Pref::Read | Pref::ReadRecent => return vector_core::read_sync::flush().await,
-        };
-        if let Err(e) = synced_prefs::publish_raw(&client, pref, &json).await {
-            eprintln!("[SyncedPrefs] publishing {} failed: {e}", pref.d_tag());
+            l.to_json()
         }
-    });
+        Pref::Notify => notify::to_wire().to_json(),
+        Pref::Nicknames => {
+            let mut m = NicknameMap::default();
+            let state = STATE.lock().await;
+            for p in state.profiles.iter().filter(|p| !p.nickname().is_empty()) {
+                if let Some(npub) = state.interner.resolve(p.id) {
+                    let _ = m.set(npub, p.nickname());
+                }
+            }
+            drop(state);
+            m.to_json()
+        }
+        Pref::Banners | Pref::Archive => synced_prefs::load_local_raw(pref).unwrap_or_default(),
+        Pref::Rail | Pref::Start | Pref::Presence | Pref::Gifs | Pref::Theme => return synced_prefs::flush_layout(pref).await,
+        Pref::Settings => return,
+        Pref::Read | Pref::ReadRecent => return vector_core::read_sync::flush().await,
+    };
+    if let Err(e) = synced_prefs::publish_raw(&client, pref, &json).await {
+        eprintln!("[SyncedPrefs] publishing {} failed: {e}", pref.d_tag());
+    }
 }
 
 /// Bring `chats.muted` in line with what the notify chain resolves to, persisting and

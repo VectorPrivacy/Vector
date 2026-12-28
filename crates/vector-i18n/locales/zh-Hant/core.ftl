@@ -204,6 +204,7 @@ core-community-channel-made-but-not = 頻道已建立，但有些內容沒有複
 core-community-no-room-order-these = 無法排列這些項目的順序
 core-community-making-channel-private-needs = 社群必須先改用新版身分組，才能將頻道設為私人
 core-community-only-edit-private-channel = 你只能編輯自己看得到的私人頻道
+core-community-turn-view-channel-back = 請先為所有人重新開啟「查看頻道」，再將此頻道設為公開
 core-community-channel-public-every-member = 這是公開頻道，每位成員本來就能閱讀
 core-community-channel-is-public-every-member-already = 這是公開頻道，每位成員本來就能閱讀
 core-community-not-authorized-manage-channel = 你沒有權限管理誰能進入這個頻道

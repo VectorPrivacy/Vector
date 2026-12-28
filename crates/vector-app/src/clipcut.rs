@@ -337,6 +337,7 @@ impl Kind {
 fn encoders() -> Vec<Kind> {
     let system = [
         Kind::System("h264_videotoolbox", &[("allow_sw", "1"), ("profile", "high")]), // i18n-exempt: encoder options
+        Kind::System("h264_mediacodec", &[]), // i18n-exempt: an encoder's name
         Kind::System("h264_mf", &[("hw_encoding", "1")]), // i18n-exempt: encoder options
         Kind::System("h264_mf", &[]), // i18n-exempt: encoder options
     ];

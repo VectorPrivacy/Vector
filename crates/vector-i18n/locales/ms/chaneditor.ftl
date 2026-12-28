@@ -59,6 +59,8 @@ channel-editor-perm-move = Alih Ahli
 channel-editor-perm-timeout = Timeout Ahli
     .desc = Mengenakan timeout (had masa) pada ahli di bawah mereka di sini.
 channel-editor-perm-closed = Saluran persendirian hanya terbuka kepada peranan dan ahli yang anda benarkan.
+channel-editor-perm-hides-only = Ini hanya menyembunyikan saluran. Ahli masih boleh membaca saluran awam: jadikannya persendirian untuk menghalang mereka.
+channel-editor-perm-locks = Saluran menjadi persendirian: hanya peranan dan ahli yang anda benarkan boleh membaca apa yang ditulis mulai sekarang.
 
 channel-editor-view-chat = Teks
     .desc = Mesej dahulu.

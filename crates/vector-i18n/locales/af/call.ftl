@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } rps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } rps
 
-call-frame-rate = Raamtempo
 
 call-adaptive = Aanpasbaar
 
-call-fps = { $fps } rps
 
 call-rung-low = Laag
 
@@ -251,3 +249,16 @@ call-share-windows = Vensters
 call-share-something-else = Deel iets anders
 
 call-share-button = Deel
+
+call-stream-quality = Stroomgehalte
+call-stream-screen = Skerm
+call-stream-camera = Kamera
+call-stream-sharp = Skerp teks
+call-stream-smooth = Gladde beweging
+call-stream-full-size = Volle grootte
+call-stream-spec = { $size } · { $fps } rps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } rps
+call-stream-auto-note = Volg jou verbinding
+call-stream-watching = Kykers: { $count } · omtrent { $rate } Mbit/s van jou oplaai
+call-stream-copies = Elkeen wat kyk kry sy eie kopie, so meer kykers gebruik meer van jou oplaai.
+call-stream-relay = Deur 'n relay, dus op { $rate } Mbit/s gehou om stemme helder te hou.

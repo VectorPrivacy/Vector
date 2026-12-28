@@ -179,7 +179,7 @@ fn community_unread(store: &Store, com: &Community) -> bool {
 fn community_latest<'a>(store: &'a Store, com: &Community) -> Option<(&'a SerializableChat, u64)> {
     com.listed_channels()
         .filter_map(|ch| store.chat(&ch.channel_id))
-        .filter_map(|chat| chat.messages.last().map(|m| (chat, m.at)))
+        .filter_map(|chat| store.last_shown(chat).map(|m| (chat, m.at)))
         .max_by_key(|(_, at)| *at)
 }
 
@@ -1278,7 +1278,7 @@ impl VectorApp {
                             let ago = match &item {
                                 Item::Chat(id) | Item::Archived(id, _) => store
                                     .chat(id)
-                                    .map_or(0, |c| data::ago_key(store.now_ms(), c.messages.last().map_or(0, |m| m.at))),
+                                    .map_or(0, |c| data::ago_key(store.now_ms(), store.last_shown(c).map_or(0, |m| m.at))),
                                 _ => store.now_ms() / 60_000,
                             };
                             let key = ago ^ shared.borrow().row_changes(hash) << 40;
@@ -1907,7 +1907,7 @@ impl VectorApp {
 /// `body.cc .chatlist-contact`: a chat at thumb size.
 fn slim_row(store: &Store, chat: &SerializableChat) -> gpui::Stateful<gpui::Div> {
     let unread = store.unread_count(chat) > 0;
-    let last = chat.messages.last().map(|m| m.at).unwrap_or(0);
+    let last = store.last_shown(chat).map(|m| m.at).unwrap_or(0);
     let pinned = store.pin_rank(&chat.id).is_some();
     row_shell(
         SharedString::from(format!("cc-row-{}", chat.id)),

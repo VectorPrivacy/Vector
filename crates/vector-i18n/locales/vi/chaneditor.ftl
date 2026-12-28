@@ -59,6 +59,8 @@ channel-editor-perm-move = Di chuyển thành viên
 channel-editor-perm-timeout = Tạm cấm chat thành viên
     .desc = Tạm cấm chat các thành viên cấp dưới trong kênh này.
 channel-editor-perm-closed = Kênh riêng tư chỉ mở cho các vai trò và thành viên bạn cho phép.
+channel-editor-perm-hides-only = Thao tác này chỉ ẩn kênh. Thành viên vẫn đọc được kênh công khai: hãy đặt kênh thành riêng tư để chặn họ.
+channel-editor-perm-locks = Kênh sẽ thành riêng tư: từ nay chỉ các vai trò và thành viên bạn cho phép mới đọc được nội dung.
 
 channel-editor-view-chat = Văn bản
     .desc = Ưu tiên tin nhắn.

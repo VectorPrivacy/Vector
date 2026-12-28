@@ -52,6 +52,7 @@ roles-perm-manage-nicknames = Becenevek kezelése
 
 roles-perm-view-channels = Csatornák megtekintése
     .desc = Láthatja a csatornákat, és olvashatja a tartalmukat.
+roles-perm-view-channels-locks = Kikapcsolva a csatornák priváttá válnak: csak azok a rangok és tagok olvashatják őket, akiknek a csatorna engedi.
 
 roles-perm-send = Üzenetek küldése
     .desc = Írhat a csatornákba.

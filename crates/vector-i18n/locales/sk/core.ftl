@@ -318,6 +318,7 @@ core-community-channel-made-but-not = Kanál bol vytvorený, ale nie všetko sa 
 core-community-no-room-order-these = Nie je miesto na usporiadanie týchto
 core-community-making-channel-private-needs = Na to, aby bol kanál súkromný, musí komunita používať nové roly
 core-community-only-edit-private-channel = Upraviť môžeš iba súkromný kanál, ktorý môžeš čítať
+core-community-turn-view-channel-back = Pred zverejnením tohto kanála znova zapni všetkým „Zobraziť kanál“
 core-community-channel-public-every-member = Kanál je verejný: každý člen ho už číta
 core-community-channel-is-public-every-member-already = Kanál je verejný — každý člen ho už číta
 core-community-not-authorized-manage-channel = Nemáš oprávnenie spravovať prístup k tomuto kanálu

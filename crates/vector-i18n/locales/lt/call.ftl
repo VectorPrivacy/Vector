@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } kadr./s · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } kadr./s
 
-call-frame-rate = Kadrų dažnis
 
 call-adaptive = Automatinis
 
-call-fps = { $fps } kadr./s
 
 call-rung-low = Žema
 
@@ -251,3 +249,16 @@ call-share-windows = Langai
 call-share-something-else = Bendrinti ką nors kita
 
 call-share-button = Bendrinti
+
+call-stream-quality = Transliacijos kokybė
+call-stream-screen = Ekranas
+call-stream-camera = Kamera
+call-stream-sharp = Ryškus tekstas
+call-stream-smooth = Sklandus judesys
+call-stream-full-size = Visas dydis
+call-stream-spec = { $size } · { $fps } kadr./s · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } kadr./s
+call-stream-auto-note = Prisitaiko prie ryšio
+call-stream-watching = Žiūri: { $count } · apie { $rate } Mbit/s jūsų išsiuntimo
+call-stream-copies = Kiekvienas žiūrovas gauna savo kopiją, todėl daugiau žiūrovų sunaudoja daugiau išsiuntimo spartos.
+call-stream-relay = Eina per relę, todėl laikoma ties { $rate } Mbit/s, kad balsai liktų aiškūs.

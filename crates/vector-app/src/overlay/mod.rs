@@ -222,6 +222,8 @@ pub enum Act {
     OpenInVector,
     Voice(crate::voice::Act),
     Call(crate::call::Act),
+    /// The stream quality sheet in the Voice tab.
+    Stream(crate::streamquality::Act),
     Invite(String),
     Public(bool),
     JoinLobby(String),
@@ -670,6 +672,8 @@ pub struct Overlay {
     pub(crate) public: bool,
     pub(crate) focus: FocusHandle,
     pub(crate) stage: crate::voice::StageView,
+    /// The Voice tab has a picture to show, as of the last render.
+    watching: bool,
     pub(crate) chat_list: gpui::ListState,
     /// False: the rows are rebuilt for the open chat on the next frame.
     pub(crate) chat_built: bool,
@@ -793,7 +797,8 @@ impl Overlay {
             invited: HashSet::new(),
             public,
             focus: cx.focus_handle(),
-            stage: crate::voice::StageView::new(Some(crate::voice::StageMode::Expanded)),
+            stage: crate::voice::StageView::boxed(),
+            watching: false,
             chat_list: gpui::ListState::new(0, gpui::ListAlignment::Bottom, px(400.)),
             chat_built: false,
             read_sent: None,
@@ -1110,6 +1115,11 @@ impl Overlay {
             Act::Voice(v) => {
                 if let Some(app) = app().and_then(|a| a.upgrade()) {
                     app.update(cx, |a, cx| a.overlay_voice_act(v, window, cx));
+                }
+            }
+            Act::Stream(a) => {
+                if let Some(app) = app().and_then(|a| a.upgrade()) {
+                    app.update(cx, |app, cx| app.on_stream(a, cx));
                 }
             }
             Act::Call(v) => {

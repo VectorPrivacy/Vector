@@ -89,6 +89,14 @@ community-member-count = { $count ->
 community-unread-messages = படிக்காத மெசேஜ்கள்
 community-unread-mentions = படிக்காத குறிப்புகள்
 
+community-no-access-title = இன்னும் அணுகல் இல்லை
+community-no-access-text = உங்களுக்கு இங்கே இன்னும் எந்தச் சேனலும் தெரியவில்லை. அவற்றைத் திறக்கும் பங்கு கிடைத்ததும் தெரியும்.
+community-keys-wait-title = உங்கள் சேனல்கள் திறக்கப்படுகின்றன
+community-keys-wait-text = உங்களுக்கு அனுமதி கிடைத்துள்ளது. அவற்றின் விசைகள் இந்தச் சாதனத்தை அடைந்ததும் சேனல்கள் தெரியும்.
+community-no-channels-title = இன்னும் சேனல்கள் இல்லை
+community-no-channels-wait = இந்தச் சமூகத்தில் சேனல்கள் இல்லை. யாராவது சேர்க்கும்போது இங்கே தெரியும்.
+community-no-channels-create = மக்கள் பேச ஒரு இடம் இருக்க, முதல் சேனலை உருவாக்குங்கள்.
+
 ## The member list
 
 community-section-admin = அட்மின்

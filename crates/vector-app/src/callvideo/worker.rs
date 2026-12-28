@@ -17,26 +17,30 @@ use vector_core::calls::link::{FromLink, KIND_CONTROL, KIND_FRAME, KIND_PEER_FRA
 use vector_core::calls::wire::{VIDEO_HEADER_LEN, VIDEO_KEY, VIDEO_SCREEN, VideoCodec, VideoHeader, VideoKind};
 
 use super::yuv::{self, I420};
-use super::{In, Pic, Pictures, Wake};
+use super::{In, Pic, Pictures, Wake, clock_us, hw};
 
 const PEER_TAG_LEN: usize = 32;
-const MAX_DECODE_PX: usize = 4096 * 2304;
+pub(super) const MAX_DECODE_PX: usize = 4096 * 2304;
 /// Our own thumbnail is a corner tile: a 320-wide picture at 15 fps is all it shows.
 const PREVIEW_W: usize = 320;
 const PREVIEW_GAP: Duration = Duration::from_millis(66);
+
+/// How soon to ask hardware again for what it is still working on.
+const CHIP_POLL: Duration = Duration::from_millis(3);
 
 const KINDS: [VideoKind; 2] = [VideoKind::Camera, VideoKind::Screen];
 
 /// A peer's picture decoder, for the codec its frames name.
 enum Dec {
     H264(Decoder),
+    Chip(hw::Chip),
     Vp8(super::vp8::Vp8),
 }
 
 impl Dec {
     fn codec(&self) -> VideoCodec {
         match self {
-            Dec::H264(_) => VideoCodec::H264,
+            Dec::H264(_) | Dec::Chip(_) => VideoCodec::H264,
             Dec::Vp8(_) => VideoCodec::Vp8,
         }
     }
@@ -47,6 +51,8 @@ struct Incoming {
     dec: Option<Dec>,
     need_key: bool,
     frames: u32,
+    /// Hardware let this picture down once: OpenH264 decodes it from then on.
+    software: bool,
 }
 
 impl Incoming {
@@ -73,6 +79,7 @@ pub struct Worker {
 
 impl Worker {
     pub fn new(rx: Receiver<In>, to_core: mpsc::Sender<Bytes>, pics: Arc<Mutex<Pictures>>, wake: Wake) -> Self {
+        super::hw::register();
         Self {
             rx,
             to_core,
@@ -106,7 +113,15 @@ impl Worker {
         self.wake.ping();
         let mut next_stats = Instant::now() + Duration::from_secs(1);
         'outer: loop {
-            let wait = next_stats.saturating_duration_since(Instant::now());
+            let mut wait = next_stats.saturating_duration_since(Instant::now());
+            if self.on_chip() {
+                wait = wait.min(CHIP_POLL);
+            }
+            // A timed wait on Windows ends on its 15 ms tick; a sleep keeps to the time asked.
+            if cfg!(windows) && wait <= CHIP_POLL {
+                std::thread::sleep(wait);
+                wait = Duration::ZERO;
+            }
             let first = match self.rx.recv_timeout(wait) {
                 Ok(m) => Some(m),
                 Err(RecvTimeoutError::Timeout) => None,
@@ -151,6 +166,7 @@ impl Worker {
                     self.on_captured(i, &pic, ts);
                 }
             }
+            self.collect();
             if Instant::now() >= next_stats {
                 next_stats = Instant::now() + Duration::from_secs(1);
                 self.stats();
@@ -263,11 +279,83 @@ impl Worker {
             }
         }
         let gate = Gate { codec: self.codec, paused: self.paused, held: self.held };
-        let Some(buf) = self.out[i].frame(&pic.data, pic.w, pic.h, ts_us, gate) else { return };
+        if let Some(buf) = self.out[i].frame(&pic.data, pic.w, pic.h, ts_us, gate) {
+            self.send_frame(i, buf);
+        }
+    }
+
+    fn send_frame(&mut self, i: usize, buf: Vec<u8>) {
         if !self.send(buf) {
             // A frame the peer never gets breaks its chain: start the next one afresh.
             self.out[i].want_key();
         }
+    }
+
+    /// Whether hardware is still at a picture of ours or of theirs.
+    fn on_chip(&self) -> bool {
+        let busy = |s: &Incoming| matches!(&s.dec, Some(Dec::Chip(c)) if c.waiting());
+        self.out.iter().any(Sender::waiting) || self.inn.iter().any(busy) || self.members.values().any(busy)
+    }
+
+    /// Sends and shows whatever hardware has finished since.
+    fn collect(&mut self) {
+        for i in 0..self.out.len() {
+            while let Some(buf) = self.out[i].poll() {
+                self.send_frame(i, buf);
+            }
+        }
+        for i in 0..self.inn.len() {
+            self.collect_from(None, i);
+        }
+        let busy: Vec<_> = self.members.iter().filter(|(_, s)| matches!(&s.dec, Some(Dec::Chip(c)) if c.waiting())).map(|(k, _)| k.clone()).collect();
+        for (peer, i) in busy {
+            self.collect_from(Some(peer), i);
+        }
+    }
+
+    fn slot(&mut self, member: &Option<String>, i: usize) -> Option<&mut Incoming> {
+        match member {
+            Some(m) => self.members.get_mut(&(m.clone(), i)),
+            None => self.inn.get_mut(i),
+        }
+    }
+
+    fn collect_from(&mut self, member: Option<String>, i: usize) {
+        let Some(slot) = self.slot(&member, i) else { return };
+        let Some(Dec::Chip(chip)) = slot.dec.as_mut() else { return };
+        match chip.newest(clock_us()) {
+            Ok(Some(p)) => {
+                if let Some(pic) = Pic::new(p.w as u32, p.h as u32, p.bgra) {
+                    self.show(&member, i, pic);
+                }
+            }
+            Ok(None) => {}
+            Err(e) => self.leave_chip(&member, i, &e),
+        }
+    }
+
+    /// Hardware failed on this picture: OpenH264 takes it from the next keyframe.
+    fn leave_chip(&mut self, member: &Option<String>, i: usize, why: &str) {
+        log::warn!("[video] hardware decoder: {why}; decoding in software"); // i18n-exempt: developer log
+        if let Some(slot) = self.slot(member, i) {
+            slot.software = true;
+            slot.reset();
+        }
+        self.lost(member, i);
+    }
+
+    fn show(&mut self, member: &Option<String>, i: usize, pic: Pic) {
+        if let Some(slot) = self.slot(member, i) {
+            slot.frames += 1;
+        }
+        let mut p = self.pics.lock().unwrap_or_else(|e| e.into_inner());
+        let old = match member {
+            Some(m) => p.members.insert((m.clone(), i), pic),
+            None => p.peer[i].replace(pic),
+        };
+        p.retire(old);
+        drop(p);
+        self.wake.ping();
     }
 
     fn lost(&self, member: &Option<String>, i: usize) {
@@ -298,7 +386,8 @@ impl Worker {
             },
             None => &mut self.inn[i],
         };
-        if slot.dec.as_ref().is_some_and(|d| d.codec() != h.codec) {
+        let resized = |d: &Dec| matches!(d, Dec::Chip(c) if key && c.outgrown(&frame[VIDEO_HEADER_LEN..]));
+        if slot.dec.as_ref().is_some_and(|d| d.codec() != h.codec || resized(d)) {
             slot.reset();
         }
         if slot.dec.is_none() {
@@ -306,8 +395,10 @@ impl Worker {
                 slot.need_key = true;
                 return;
             }
-            let made = match h.codec {
-                VideoCodec::Vp8 => super::vp8::Vp8::new().map(Dec::Vp8),
+            let chip = (h.codec == VideoCodec::H264 && !slot.software).then(|| hw::Chip::open(&frame[VIDEO_HEADER_LEN..])).flatten();
+            let made = match (h.codec, chip) {
+                (VideoCodec::Vp8, _) => super::vp8::Vp8::new().map(Dec::Vp8),
+                (_, Some(chip)) => Ok(Dec::Chip(chip)),
                 _ => Decoder::new().map(Dec::H264).map_err(|e| e.to_string()),
             };
             match made {
@@ -339,6 +430,13 @@ impl Worker {
                 Ok(None) => return,
                 Err(e) => Some(Err(e.to_string())),
             },
+            Dec::Chip(chip) => {
+                match chip.push(&frame[VIDEO_HEADER_LEN..], h.ts_us, key, clock_us()) {
+                    Ok(()) => self.collect_from(member, i),
+                    Err(e) => self.leave_chip(&member, i, &e),
+                }
+                return;
+            }
             Dec::Vp8(dec) => match dec.decode(&frame[VIDEO_HEADER_LEN..], MAX_DECODE_PX) {
                 Ok(Some((w, h, bgra))) => Some(Ok(Pic::new(w, h, bgra))),
                 Ok(None) => return,
@@ -346,17 +444,7 @@ impl Worker {
             },
         };
         match picture {
-            Some(Ok(Some(pic))) => {
-                slot.frames += 1;
-                let mut p = self.pics.lock().unwrap_or_else(|e| e.into_inner());
-                let old = match &member {
-                    Some(m) => p.members.insert((m.clone(), i), pic),
-                    None => p.peer[i].replace(pic),
-                };
-                p.retire(old);
-                drop(p);
-                self.wake.ping();
-            }
+            Some(Ok(Some(pic))) => self.show(&member, i, pic),
             Some(Err(e)) => {
                 slot.reset();
                 self.dec_errors += 1;

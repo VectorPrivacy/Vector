@@ -292,6 +292,7 @@ core-community-channel-made-but-not = ఛానెల్ క్రియేట�
 core-community-no-room-order-these = వీటి వరుస మార్చలేకపోయాం
 core-community-making-channel-private-needs = ఛానెల్‌ను ప్రైవేట్ చేయాలంటే కమ్యూనిటీ కొత్త రోల్‌లకు మారాలి
 core-community-only-edit-private-channel = మీరు చదవగలిగే ప్రైవేట్ ఛానెల్‌ను మాత్రమే ఎడిట్ చేయగలరు
+core-community-turn-view-channel-back = ఈ ఛానెల్‌ను పబ్లిక్ చేసే ముందు అందరికీ “ఛానెల్ చూడటం” మళ్లీ ఆన్ చేయండి
 core-community-channel-public-every-member = ఇది పబ్లిక్ ఛానెల్: సభ్యులందరూ ఇప్పటికే చదవగలరు
 core-community-channel-is-public-every-member-already = ఇది పబ్లిక్ ఛానెల్, సభ్యులందరూ ఇప్పటికే చదవగలరు
 core-community-not-authorized-manage-channel = ఈ ఛానెల్‌ను ఎవరు చూడాలో మార్చే అనుమతి మీకు లేదు

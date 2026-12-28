@@ -115,6 +115,14 @@ community-unread-messages = Olästa meddelanden
 
 community-unread-mentions = Olästa omnämnanden
 
+community-no-access-title = Ingen åtkomst än
+community-no-access-text = Du kan inte se några kanaler här än. De dyker upp när du får en roll som öppnar dem.
+community-keys-wait-title = Låser upp dina kanaler
+community-keys-wait-text = Du har släppts in. Kanalerna dyker upp när deras nycklar når den här enheten.
+community-no-channels-title = Inga kanaler än
+community-no-channels-wait = Communityn har inga kanaler. De visas här när någon lägger till en.
+community-no-channels-create = Skapa den första kanalen så att folk har någonstans att prata.
+
 community-section-admin = Admin
 
 community-section-members = Medlemmar

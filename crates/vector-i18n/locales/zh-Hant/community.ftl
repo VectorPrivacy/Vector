@@ -99,6 +99,14 @@ community-unread-messages = 未讀訊息
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = 未讀的提及
 
+community-no-access-title = 尚無存取權限
+community-no-access-text = 你在這裡暫時看不到任何頻道。取得可檢視頻道的身分組後，它們就會出現。
+community-keys-wait-title = 正在解鎖你的頻道
+community-keys-wait-text = 你已獲准進入。頻道金鑰送達這部裝置後，頻道就會出現。
+community-no-channels-title = 尚無頻道
+community-no-channels-wait = 這個社群沒有頻道。有人新增後會顯示在這裡。
+community-no-channels-create = 建立第一個頻道，讓大家有地方聊天。
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = 管理員

@@ -109,6 +109,8 @@ fn pill(id: impl Into<SharedString>, glyph: Option<&'static str>, text: Option<S
 
 /// The hub panel's width, in the tiers wide enough for it.
 const PANEL_W: f32 = 880.;
+/// The Voice tab's height while watching someone's picture.
+const WATCH_H: f32 = 760.;
 
 /// The phone rail's sizes, tightened on a short screen so nothing on it is squeezed.
 struct PhoneRail {
@@ -171,6 +173,7 @@ impl Overlay {
         let me = self.me(me_el, ring, tier, me_size, avatar_v, on);
         let tabs = self.tabs(tier, rail.item, e, on, window, cx);
 
+        self.watching = app.read(cx).overlay_watching();
         let panel_v = ease(phase(e, 0.09, 0.42), 0.2, 1., 0.3, 1.);
         let body = self.body(tier, on, window, cx);
         let footer_a = phase(e, 0.16, 0.3);
@@ -247,6 +250,7 @@ impl Overlay {
         let (top, pw, ph, left) = self.panel_box(tier, w, h);
         let panel = glass(div(), if tier == Tier::Full { 28. } else { 20. })
             .id("overlay-panel")
+            .debug_selector(|| "overlay-panel".into())
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .size_full()
@@ -312,12 +316,15 @@ impl Overlay {
     }
 
     /// The Full hub's panel. Chats grows with a big or fullscreen game, filling the height
-    /// between the tabs and the foot and widening to a cap; the other tabs keep its base size.
+    /// between the tabs and the foot and widening to a cap; Voice grows taller while there is a
+    /// picture to watch; otherwise it keeps its base size.
     fn full_panel(&self, w: f32, h: f32) -> (f32, f32) {
         let grow = crate::kit::ease(format!("ov-panel-grow:{}", self.game.label).into(), if self.tab == Tab::Chats { 1. } else { 0. }, 0.3, crate::kit::bezier(0.33, 1., 0.68, 1.));
         let (bw, bh) = (PANEL_W, 440f32);
         let (gw, gh) = ((w * 0.7).clamp(bw, 1320.), (h - 158. - 74.).clamp(bh, 1100.));
-        ((bw + (gw - bw) * grow).min(w - 48.), (bh + (gh - bh) * grow).min(h - 158. - 58.))
+        let watch = crate::kit::ease(format!("ov-panel-watch:{}", self.game.label).into(), if self.tab == Tab::Voice && self.watching { 1. } else { 0. }, 0.3, crate::kit::bezier(0.33, 1., 0.68, 1.));
+        let tall = bh + (gh - bh) * grow + (gh.min(WATCH_H) - bh) * watch;
+        ((bw + (gw - bw) * grow).min(w - 48.), tall.min(h - 158. - 58.))
     }
 
     /// The panel's width once a tab other than Chats has settled.

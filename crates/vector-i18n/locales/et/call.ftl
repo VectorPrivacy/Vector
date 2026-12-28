@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Kaadrisagedus
 
 call-adaptive = Automaatne
 
-call-fps = { $fps } fps
 
 call-rung-low = Madal
 
@@ -251,3 +249,16 @@ call-share-windows = Aknad
 call-share-something-else = Jaga midagi muud
 
 call-share-button = Jaga
+
+call-stream-quality = Voogedastuse kvaliteet
+call-stream-screen = Ekraan
+call-stream-camera = Kaamera
+call-stream-sharp = Terav tekst
+call-stream-smooth = Sujuv liikumine
+call-stream-full-size = Täissuurus
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Järgib sinu ühendust
+call-stream-watching = Vaatajaid: { $count } · umbes { $rate } Mbit/s sinu üleslaadimisest
+call-stream-copies = Iga vaataja saab oma koopia, nii et rohkem vaatajaid kasutab rohkem sinu üleslaadimist.
+call-stream-relay = Liigub relee kaudu, seega hoitakse { $rate } Mbit/s peal, et hääled püsiksid selged.

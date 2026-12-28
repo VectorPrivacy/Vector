@@ -43,6 +43,7 @@ roles-perm-manage-nicknames = Gérer les surnoms
     .desc = Changer les surnoms des membres de rang inférieur.
 roles-perm-view-channels = Voir les salons
     .desc = Voir les salons et lire ce qui y est publié.
+roles-perm-view-channels-locks = Tant que c’est désactivé, les salons deviennent privés : seuls les rôles et les membres autorisés par un salon peuvent le lire.
 roles-perm-send = Envoyer des messages
     .desc = Publier dans les salons.
 roles-perm-threads = Envoyer dans les fils

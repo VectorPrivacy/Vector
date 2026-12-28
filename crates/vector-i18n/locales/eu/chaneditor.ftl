@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Isildu kideak aldi baterako
     .desc = Isildu hemen azpiko kideak aldi baterako.
 
 channel-editor-perm-closed = Kanal pribatuak zuk baimendutako rol eta kideentzat bakarrik irekitzen dira.
+channel-editor-perm-hides-only = Honek kanala ezkutatu besterik ez du egiten. Kideek oraindik irakur dezakete kanal publiko bat: egin pribatu haiek kanpoan uzteko.
+channel-editor-perm-locks = Kanala pribatu bihurtzen da: hemendik aurrera idatzitakoa zuk baimendutako rol eta kideek bakarrik irakur dezakete.
 
 channel-editor-view-chat = Testua
     .desc = Mezuak lehenik.

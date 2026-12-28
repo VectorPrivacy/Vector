@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Kadr tezliyi
 
 call-adaptive = Adaptiv
 
-call-fps = { $fps } fps
 
 call-rung-low = Aşağı
 
@@ -251,3 +249,16 @@ call-share-windows = Pəncərələr
 call-share-something-else = Başqa şey paylaş
 
 call-share-button = Paylaş
+
+call-stream-quality = Yayım keyfiyyəti
+call-stream-screen = Ekran
+call-stream-camera = Kamera
+call-stream-sharp = Aydın mətn
+call-stream-smooth = Axıcı hərəkət
+call-stream-full-size = Tam ölçü
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Bağlantınıza uyğunlaşır
+call-stream-watching = İzləyənlər: { $count } · yükləmənizin təxminən { $rate } Mbit/s-i
+call-stream-copies = Hər izləyən ayrıca nüsxə alır, ona görə izləyən çoxaldıqca yükləməniz daha çox istifadə olunur.
+call-stream-relay = Relay üzərindən olduğu üçün səslər aydın qalsın deyə { $rate } Mbit/s-də saxlanılır.

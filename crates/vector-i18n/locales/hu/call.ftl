@@ -177,11 +177,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Képkockasebesség
 
 call-adaptive = Adaptív
 
-call-fps = { $fps } fps
 
 call-rung-low = Alacsony
 
@@ -246,3 +244,16 @@ call-share-windows = Ablakok
 call-share-something-else = Más megosztása
 
 call-share-button = Megosztás
+
+call-stream-quality = Közvetítés minősége
+call-stream-screen = Képernyő
+call-stream-camera = Kamera
+call-stream-sharp = Éles szöveg
+call-stream-smooth = Folyamatos mozgás
+call-stream-full-size = Teljes méret
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = A kapcsolatodhoz igazodik
+call-stream-watching = Nézők: { $count } · a feltöltésedből kb. { $rate } Mbit/s
+call-stream-copies = Minden néző saját másolatot kap, így több néző több feltöltést használ.
+call-stream-relay = Relén keresztül megy, ezért { $rate } Mbit/s marad, hogy a hangok tiszták legyenek.

@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Apklusināt dalībniekus uz laiku
     .desc = Apklusināt šeit uz laiku dalībniekus ar zemāku lomu.
 
 channel-editor-perm-closed = Privāts kanāls ir pieejams tikai tām lomām un dalībniekiem, kam to atļausi.
+channel-editor-perm-hides-only = Tas kanālu tikai paslēpj. Dalībnieki publisku kanālu joprojām var lasīt: lai viņus neielaistu, padari to privātu.
+channel-editor-perm-locks = Kanāls kļūst privāts: turpmāk rakstīto varēs lasīt tikai tās lomas un dalībnieki, kam to atļausi.
 
 channel-editor-view-chat = Teksts
     .desc = Vispirms ziņas.

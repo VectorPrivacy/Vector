@@ -461,6 +461,7 @@ core-community-no-room-order-these = Babu sarari don tsara waɗannan
 core-community-making-channel-private-needs = Mayar da tasha ta sirri yana buƙatar al'umma ta kasance a kan sababbin matsayi
 
 core-community-only-edit-private-channel = Za ka iya gyara tasha ta sirri da za ka iya karantawa kawai
+core-community-turn-view-channel-back = Sake kunna “Duba Tasha” ga kowa kafin ka mai da wannan tashar ta jama’a
 
 core-community-channel-public-every-member = Tashar ta jama'a ce: kowane memba yana karanta ta tuni
 

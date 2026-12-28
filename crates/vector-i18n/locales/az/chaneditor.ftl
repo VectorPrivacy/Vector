@@ -86,6 +86,8 @@ channel-editor-perm-timeout = Üzvlərə taymaut vermək
     .desc = Burada özündən aşağı roldakı üzvlərə taymaut vermək.
 
 channel-editor-perm-closed = Gizli kanal yalnız icazə verdiyiniz rollara və üzvlərə açıqdır.
+channel-editor-perm-hides-only = Bu, kanalı yalnız gizlədir. Üzvlər açıq kanalı yenə oxuya bilər: onları kənarda saxlamaq üçün kanalı gizli edin.
+channel-editor-perm-locks = Kanal gizli olur: bundan sonra yazılanları yalnız icazə verdiyiniz rollar və üzvlər oxuya bilər.
 
 channel-editor-view-chat = Mətn
     .desc = Əvvəlcə mesajlar.

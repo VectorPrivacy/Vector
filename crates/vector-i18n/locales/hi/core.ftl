@@ -292,6 +292,7 @@ core-community-channel-made-but-not = चैनल बन गया, पर उ�
 core-community-no-room-order-these = इन्हें इस क्रम में रखने की जगह नहीं है
 core-community-making-channel-private-needs = चैनल को प्राइवेट बनाने के लिए कम्युनिटी में नया रोल सिस्टम चालू होना चाहिए
 core-community-only-edit-private-channel = आप सिर्फ़ वही प्राइवेट चैनल एडिट कर सकते हैं जिन्हें आप पढ़ सकते हैं
+core-community-turn-view-channel-back = इस चैनल को पब्लिक करने से पहले सबके लिए “चैनल देखें” फिर से चालू करें
 core-community-channel-public-every-member = यह चैनल पब्लिक है: इसे हर सदस्य पहले से पढ़ सकता है
 core-community-channel-is-public-every-member-already = यह चैनल पब्लिक है — इसे हर सदस्य पहले से पढ़ सकता है
 core-community-not-authorized-manage-channel = आपको यह तय करने की अनुमति नहीं है कि इस चैनल को कौन देखे

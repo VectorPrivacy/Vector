@@ -264,6 +264,7 @@ core-community-channel-made-but-not = Kanava luotiin, mutta kaikkea ei voitu kop
 core-community-no-room-order-these = Näitä ei mahdu järjestämään
 core-community-making-channel-private-needs = Kanavan voi muuttaa yksityiseksi vain, jos yhteisössä ovat käytössä uudet roolit
 core-community-only-edit-private-channel = Voit muokata yksityistä kanavaa vain, jos voit lukea sitä
+core-community-turn-view-channel-back = Ota ”Näytä kanava” takaisin käyttöön kaikille ennen kuin teet tästä kanavasta julkisen
 core-community-channel-public-every-member = Kanava on julkinen, joten kaikki jäsenet voivat jo lukea sitä
 core-community-channel-is-public-every-member-already = Kanava on julkinen, joten kaikki jäsenet voivat jo lukea sitä
 core-community-not-authorized-manage-channel = Sinulla ei ole oikeutta hallita pääsyä tälle kanavalle

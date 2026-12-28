@@ -63,6 +63,33 @@ pub(crate) fn weak_dot(id: impl Into<gpui::ElementId>, tip: SharedString, size: 
         .tooltip(crate::kit::tooltip(tip))
 }
 
+/// A 1:1 call's panel shorter than this keeps its name beside its controls.
+const SHORT_CALL: f32 = 300.;
+
+/// `content` in all the height left to it, which the stage reads back: a panel's fixed height
+/// is its own, so nothing here may size from the game window.
+fn measured(stage: &crate::voice::StageView, content: AnyElement) -> gpui::Div {
+    let height = stage.height.clone();
+    div()
+        .relative()
+        .flex_1()
+        .min_h_0()
+        .children(height.map(|record| {
+            gpui::canvas(
+                move |b, window, _| {
+                    let h = f32::from(b.size.height);
+                    if (record.replace(h) - h).abs() > 0.5 {
+                        window.refresh();
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .size_full()
+        }))
+        .child(div().absolute().inset_0().flex().flex_col().justify_center().overflow_hidden().child(content))
+}
+
 impl VectorApp {
     /// Links the overlay to this app and its window.
     pub(super) fn overlay_link(window: &Window, cx: &mut Context<Self>) {
@@ -244,8 +271,13 @@ impl VectorApp {
 
     pub(crate) fn overlay_voice_act(&mut self, act: crate::voice::Act, _: &mut Window, cx: &mut Context<Self>) {
         use crate::voice::Act as V;
+        if matches!(act, V::Quality) {
+            self.open_stream_sheet(self.stream_tab(), true);
+            cx.notify();
+            return;
+        }
         // Only what a call needs from over a game: the rest moves things in the main window.
-        if !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Camera(_) | V::Share(_) | V::MicAccess) {
+        if !matches!(act, V::Join(..) | V::Leave | V::Mic | V::Deafen | V::Camera(_) | V::Share(_) | V::Pick(_) | V::HideScreen | V::MicAccess) {
             return;
         }
         cx.defer(move |cx| with_main(cx, None, move |a, window, cx| a.on_voice(act, window, cx)));
@@ -429,10 +461,23 @@ impl VectorApp {
         (crate::ui::avatar(&store, &me, size), crate::presence::color(st), manual, name)
     }
 
+    /// Whether the Voice tab has someone's picture to show, which it takes more room for.
+    pub(crate) fn overlay_watching(&self) -> bool {
+        if self.call.id.is_some() {
+            return self.call.live() && self.call.video_peer.iter().any(|v| *v);
+        }
+        let Some(s) = &self.voice.session else { return false };
+        self.voice.viewing(&s.channel_id, &self.store.borrow().my_npub).is_some()
+    }
+
     /// The Voice tab: the call's own stage once in one, else who is talking where.
     pub(crate) fn overlay_voice(&self, o: &Overlay, tier: Tier, on: &OnAct, win_h: f32) -> AnyElement {
+        if let Some(sheet) = self.stream_sheet.as_ref().filter(|s| s.over_game && (self.call.live() || self.voice.session.is_some())) {
+            return self.overlay_stream(sheet, on);
+        }
         if self.call.id.is_some() {
-            return self.overlay_call(tier, on);
+            let height = o.stage.height.as_ref().map_or(0., |h| h.get());
+            return measured(&o.stage, self.overlay_call(tier, on, height > 0. && height < SHORT_CALL)).into_any_element();
         }
         let store = self.store.borrow();
         let von: crate::voice::OnAct = {
@@ -466,7 +511,7 @@ impl VectorApp {
                 &von,
                 &self.anchors,
             );
-            return div().flex_1().min_h_0().flex().flex_col().child(head).child(div().flex_1().min_h_0().flex().flex_col().justify_center().child(stage)).into_any_element();
+            return div().flex_1().min_h_0().flex().flex_col().child(head.flex_shrink_0()).child(measured(&o.stage, stage)).into_any_element();
         }
         // Not in a call: the voice channels with people in them, one tap to join.
         let mut spots: Vec<(String, String, String, Vec<String>)> = Vec::new();
@@ -1373,8 +1418,33 @@ impl VectorApp {
         Some((call.status().into(), people))
     }
 
+    /// The stream quality sheet, in the Voice tab's place until done with.
+    fn overlay_stream(&self, sheet: &crate::streamquality::Sheet, on: &OnAct) -> AnyElement {
+        let pick: crate::streamquality::OnAct = {
+            let on = on.clone();
+            Rc::new(move |a, w, cx| on(Act::Stream(a), w, cx))
+        };
+        let done = on.clone();
+        div()
+            .id("overlay-stream")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .overflow_y_scroll()
+            .text_color(c(TEXT))
+            .child(div().flex_shrink_0().text_size(px(15.)).font_weight(FontWeight::SEMIBOLD).child(t::call_stream_quality()))
+            .child(crate::streamquality::body(sheet, &self.stream_view(), &pick).flex_shrink_0())
+            .child(div().flex().flex_shrink_0().justify_end().child(
+                crate::kit::dialog_button("overlay-stream-done", t::preview_done(), true)
+                    .on_click(move |_, w, cx| done(Act::Stream(crate::streamquality::Act::Close), w, cx)),
+            ))
+            .into_any_element()
+    }
+
     /// The Voice tab during a direct call: their picture or the two of you, and the call's controls.
-    fn overlay_call(&self, tier: Tier, on: &OnAct) -> AnyElement {
+    fn overlay_call(&self, tier: Tier, on: &OnAct, short: bool) -> AnyElement {
         use crate::call::{Act as C, Phase};
         let store = self.store.borrow();
         let call = &self.call;
@@ -1471,33 +1541,53 @@ impl VectorApp {
             controls
                 .child(crate::call::mic_btn(call, &act))
                 .children(crate::callpics::buttons(call, &self.call_seen, &act))
+                .when(call.video_mine.iter().any(|&v| v), |d| {
+                    let act = act.clone();
+                    let k = usize::from(call.video_mine[1]);
+                    let label = call.video_target(k).map_or_else(t::call_stream_quality, |v| crate::streamquality::chip_label(v.height, v.fps));
+                    d.child(
+                        div()
+                            .id("overlay-call-quality")
+                            .px(px(9.))
+                            .py(px(4.))
+                            .rounded_full()
+                            .bg(white_a(0.07))
+                            .hover(|d| d.bg(white_a(0.14)))
+                            .cursor_pointer()
+                            .text_size(px(12.))
+                            .text_color(white_a(0.8))
+                            .on_click(move |_, w, cx| act(C::Quality(k), w, cx))
+                            .child(label),
+                    )
+                })
                 .child(crate::call::hangup_btn(&act))
         };
-        div()
-            .flex_1()
-            .min_h_0()
+        let who = div()
             .flex()
             .flex_col()
-            .items_center()
-            .gap(px(if full { 12. } else { 8. }))
-            .child(stage)
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .flex_shrink_0()
-                    .max_w_full()
-                    .child(div().max_w_full().truncate().text_size(px(if full { 17. } else { 14. })).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(store.name(&call.peer)))
-                    .child(div().text_size(px(13.)).text_color(white_a(0.55)).child(SharedString::from(call.status()))),
-            )
-            .child(controls)
-            .into_any_element()
+            .min_w_0()
+            .max_w_full()
+            .map(|d| if short { d.flex_1() } else { d.items_center().flex_shrink_0() })
+            .child(div().max_w_full().truncate().text_size(px(if full && !short { 17. } else { 14. })).font_weight(FontWeight::SEMIBOLD).text_color(c(TEXT)).child(store.name(&call.peer)))
+            .child(div().max_w_full().truncate().text_size(px(13.)).text_color(white_a(0.55)).child(SharedString::from(call.status())));
+        let column = div().size_full().flex().flex_col().items_center().gap(px(if full && !short { 12. } else { 8. })).child(stage);
+        // A short panel puts the name beside the controls, leaving the height to the picture.
+        if short {
+            column.child(div().w_full().flex().flex_shrink_0().items_center().gap(px(10.)).child(who).child(controls))
+        } else {
+            column.child(who).child(controls)
+        }
+        .into_any_element()
     }
 
     /// The call's controls pressed over a game; what needs the window to answer brings it up.
     pub(crate) fn overlay_call_act(&mut self, act: crate::call::Act, cx: &mut Context<Self>) {
         use crate::call::Act as C;
+        if let C::Quality(k) = act {
+            self.open_stream_sheet(k, true);
+            cx.notify();
+            return;
+        }
         if !matches!(act, C::Accept | C::Reject | C::Hangup | C::Mic | C::Video(..)) {
             return;
         }
@@ -2216,6 +2306,45 @@ mod tests {
             o.act(Act::OpenInVector, window, cx);
         });
         assert_eq!(*heard.0.borrow(), ["opened", "closed", "opened", "aside", "closed"]);
+    }
+
+    #[gpui::test]
+    fn a_watched_screen_and_the_calls_controls_stay_inside_the_voice_panel(cx: &mut gpui::TestAppContext) {
+        use crate::overlay::{Act, Overlay, Tab};
+        let _app = hooks(cx);
+        cx.update(crate::composer::bind_keys);
+        let mut store = Store::from_fixtures(std::path::Path::new(crate::FIXTURES)).unwrap();
+        let fixtures: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::FIXTURES).unwrap()).unwrap();
+        let demo = &fixtures["voice_demo"];
+        store.fixture_voice = Some(serde_json::json!({ "present": demo["video"], "session": demo["session_video"] }));
+        let main = cx.add_window(|window, cx| VectorApp::fixtures(store, None, window, cx));
+        let app = main.update(cx, |_, _, cx| cx.entity().downgrade()).unwrap();
+        crate::overlay::set_app(app);
+        let over = cx.add_window(|_, cx| Overlay::new(crate::overlay::Game { label: "game".into(), ..Default::default() }, cx));
+        let overlay = over.update(cx, |_, _, cx| cx.entity()).unwrap();
+        let mut cx = gpui::VisualTestContext::from_window(over.into(), cx);
+        overlay.update_in(&mut cx, |o, window, cx| {
+            o.set_host(Rc::new(Quits));
+            o.set_open(true, window, cx);
+            o.act(Act::Tab(Tab::Voice), window, cx);
+        });
+        for (w, h) in [(2560., 1440.), (1920., 1080.), (1280., 720.), (800., 600.), (640., 430.), (560., 480.)] {
+            cx.simulate_resize(gpui::size(px(w), px(h)));
+            // The stage lays out to the height it measured on the frame before.
+            for _ in 0..3 {
+                overlay.update_in(&mut cx, |_, window, _| window.refresh());
+                cx.run_until_parked();
+            }
+            let panel = cx.debug_bounds("overlay-panel").unwrap();
+            let screen = cx.debug_bounds("voice-screen").expect("the share is shown");
+            let controls = cx.debug_bounds("voice-controls").expect("the controls are shown");
+            let quality = cx.debug_bounds("voice-quality").expect("stream quality is offered");
+            for part in [screen, controls, quality] {
+                assert!(part.top() >= panel.top() + px(40.) && part.bottom() <= panel.bottom(), "{w}x{h}: {part:?} leaves {panel:?}");
+            }
+            assert!(screen.size.height >= px(60.), "{w}x{h}: {screen:?} is too small to watch");
+            assert!(screen.bottom() <= controls.top(), "{w}x{h}: the screen covers the controls");
+        }
     }
 
     #[gpui::test]

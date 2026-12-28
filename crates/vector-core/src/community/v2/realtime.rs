@@ -1733,6 +1733,25 @@ async fn follow_community(session: &std::sync::Arc<crate::db::Session>, id: &Com
                     ),
                     Err(e) => crate::log_warn!("[v2:access] access duty failed: {e}"),
                 }
+                // The owner goes first and another manager waits, so two devices rarely mint a
+                // key for one channel.
+                if c.owner().ok() != crate::state::my_public_key() {
+                    crate::rt::time::sleep(std::time::Duration::from_millis(30_000 + rand::random::<u64>() % 90_000)).await;
+                    if !crate::db::current_session().is_live() {
+                        return;
+                    }
+                }
+                match super::service::lock_hidden_channels(&transport, &c).await {
+                    Ok(0) => {}
+                    Ok(n) => {
+                        crate::log_info!("[v2:lock] made {n} hidden channel(s) private");
+                        if let Some(client) = crate::state::nostr_client() {
+                            refresh_subscription(&client).await;
+                        }
+                        crate::emit_event("communities_changed", &());
+                    }
+                    Err(e) => crate::log_warn!("[v2:lock] a hidden channel is still to be made private: {e}"),
+                }
             });
         }
         if authority_changed {

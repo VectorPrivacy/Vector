@@ -65,6 +65,8 @@ channel-editor-perm-move = Leden verplaatsen
 channel-editor-perm-timeout = Leden een time-out geven
     .desc = Hier leden met een lagere rol een time-out geven.
 channel-editor-perm-closed = Een privékanaal is alleen toegankelijk voor de rollen en leden die je toestaat.
+channel-editor-perm-hides-only = Dit verbergt het kanaal alleen. Leden kunnen een openbaar kanaal nog steeds lezen: maak het privé om ze buiten te sluiten.
+channel-editor-perm-locks = Het kanaal wordt privé: alleen de rollen en leden die je toestaat, kunnen lezen wat er vanaf nu wordt gezegd.
 
 ## Overview
 

@@ -484,6 +484,7 @@ core-community-no-room-order-these = Nu este loc pentru această ordine
 core-community-making-channel-private-needs = Pentru a face un canal privat, comunitatea trebuie să folosească noile roluri
 
 core-community-only-edit-private-channel = Poți edita doar un canal privat pe care îl poți citi
+core-community-turn-view-channel-back = Activează din nou „Vezi canalul” pentru toți înainte de a face public acest canal
 
 core-community-channel-public-every-member = Canalul este public: fiecare membru îl citește deja
 

@@ -462,6 +462,7 @@ core-community-no-room-order-these = Geen plek om dit te orden nie
 core-community-making-channel-private-needs = Om ’n kanaal privaat te maak, moet die gemeenskap die nuwe rolle gebruik
 
 core-community-only-edit-private-channel = Jy kan net ’n privaat kanaal wysig wat jy kan lees
+core-community-turn-view-channel-back = Skakel “Sien kanaal” weer vir almal aan voordat jy hierdie kanaal openbaar maak
 
 core-community-channel-public-every-member = Kanaal is publiek: elke lid kan dit reeds lees
 

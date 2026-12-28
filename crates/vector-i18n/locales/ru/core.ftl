@@ -322,6 +322,7 @@ core-community-channel-made-but-not = Канал создан, но скопир
 core-community-no-room-order-these = Расставить в таком порядке не получится
 core-community-making-channel-private-needs = Чтобы сделать канал приватным, сначала переведите сообщество на новые роли
 core-community-only-edit-private-channel = Изменить можно только тот приватный канал, который вам доступен
+core-community-turn-view-channel-back = Снова включите «Просматривать канал» для всех, прежде чем делать этот канал публичным
 core-community-channel-public-every-member = Это публичный канал: его и так читают все участники
 core-community-channel-is-public-every-member-already = Это публичный канал: его и так читают все участники
 core-community-not-authorized-manage-channel = У вас нет права управлять доступом к этому каналу

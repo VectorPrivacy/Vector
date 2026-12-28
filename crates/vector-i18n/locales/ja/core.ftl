@@ -204,6 +204,7 @@ core-community-channel-made-but-not = チャンネルは作成しましたが、
 core-community-no-room-order-these = これ以上並べ替えられません
 core-community-making-channel-private-needs = チャンネルをプライベートにするには、コミュニティを新しいロールに切り替える必要があります
 core-community-only-edit-private-channel = 編集できるのは、自分が読めるプライベートチャンネルだけです
+core-community-turn-view-channel-back = このチャンネルを公開にする前に、全員の「チャンネルの表示」をもう一度オンにしてください
 core-community-channel-public-every-member = このチャンネルは公開されているため、すでに全員が読めます
 core-community-channel-is-public-every-member-already = このチャンネルは公開されているため、すでに全員が読めます
 core-community-not-authorized-manage-channel = このチャンネルを見られる人を変更する権限がありません

@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Rheoli llysenwau
 
 roles-perm-view-channels = Gweld sianeli
     .desc = Gweld sianeli a darllen beth sy’n cael ei bostio ynddyn nhw.
+roles-perm-view-channels-locks = Tra mae i ffwrdd, daw sianeli’n breifat: dim ond y rolau a’r aelodau mae sianel yn eu caniatáu all eu darllen.
 
 roles-perm-send = Anfon negeseuon
     .desc = Postio mewn sianeli.

@@ -113,6 +113,14 @@ community-unread-messages = Pesen durung diwaca
 
 community-unread-mentions = Sebutan durung diwaca
 
+community-no-access-title = Durung entuk akses
+community-no-access-text = Sampeyan durung bisa ndeleng kanal ing kene. Kanal bakal katon yen sampeyan diwenehi peran sing mbukak.
+community-keys-wait-title = Mbukak kanalmu
+community-keys-wait-text = Sampeyan wis diidini mlebu. Kanal katon yen kunciné wis tekan piranti iki.
+community-no-channels-title = Durung ana kanal
+community-no-channels-wait = Komunitas iki ora duwe kanal. Kanal bakal katon ing kene yen ana sing nambah.
+community-no-channels-create = Gawe kanal pisanan, supaya wong duwe panggonan kanggo ngobrol.
+
 community-section-admin = Admin
 
 community-section-members = Anggota

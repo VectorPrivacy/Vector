@@ -265,6 +265,7 @@ core-community-channel-made-but-not = چینل بن گیا، مگر سب کچھ 
 core-community-no-room-order-these = یہ ترتیب نہیں رکھی جا سکتی
 core-community-making-channel-private-needs = چینل کو نجی کرنے کے لیے پہلے کمیونٹی کو نئے رولز پر لائیں
 core-community-only-edit-private-channel = آپ صرف وہی نجی چینل بدل سکتے ہیں جو آپ پڑھ سکتے ہیں
+core-community-turn-view-channel-back = اس چینل کو عوامی کرنے سے پہلے سب کے لیے “چینل دیکھنا” دوبارہ آن کریں
 core-community-channel-public-every-member = یہ چینل عوامی ہے: اسے سب اراکین پہلے ہی پڑھ سکتے ہیں
 core-community-channel-is-public-every-member-already = یہ چینل عوامی ہے: اسے سب اراکین پہلے ہی پڑھ سکتے ہیں
 core-community-not-authorized-manage-channel = آپ کو اس چینل کی رسائی سنبھالنے کی اجازت نہیں

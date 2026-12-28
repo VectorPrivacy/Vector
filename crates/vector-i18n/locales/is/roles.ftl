@@ -53,6 +53,7 @@ roles-perm-manage-nicknames = Sýsla með gælunöfn
 
 roles-perm-view-channels = Skoða rásir
     .desc = Sjá rásirnar og lesa það sem þar er skrifað.
+roles-perm-view-channels-locks = Þegar slökkt er verða rásir að einkarásum: aðeins hlutverk og meðlimir sem rás hleypir inn geta lesið þær.
 
 roles-perm-send = Senda skilaboð
     .desc = Skrifa skilaboð á rásum.

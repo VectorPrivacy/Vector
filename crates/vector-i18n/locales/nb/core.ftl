@@ -273,6 +273,7 @@ core-community-channel-made-but-not = Kanalen ble opprettet, men ikke alt ble ko
 core-community-no-room-order-these = Det er ikke plass til å sortere disse
 core-community-making-channel-private-needs = For å gjøre en kanal privat må fellesskapet bruke de nye rollene
 core-community-only-edit-private-channel = Du kan bare redigere private kanaler du har tilgang til
+core-community-turn-view-channel-back = Slå på «Se kanalen» for alle igjen før du gjør denne kanalen offentlig
 core-community-channel-public-every-member = Kanalen er offentlig, så alle medlemmer kan allerede lese den
 core-community-channel-is-public-every-member-already = Kanalen er offentlig, så alle medlemmer kan allerede lese den
 core-community-not-authorized-manage-channel = Du har ikke lov til å administrere tilgangen til denne kanalen

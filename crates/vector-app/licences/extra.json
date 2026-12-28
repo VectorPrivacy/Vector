@@ -9,6 +9,14 @@
     "main": true
   },
   {
+    "name": "NVIDIA Video Codec SDK headers",
+    "version": "11.1.5.3",
+    "licence": "MIT",
+    "url": "https://github.com/FFmpeg/nv-codec-headers",
+    "credit": "Call video on Nvidia cards, on Linux.",
+    "texts": ["texts/nv-codec-headers.txt"]
+  },
+  {
     "name": "whisper.cpp and ggml",
     "version": "1.9.5",
     "licence": "MIT",

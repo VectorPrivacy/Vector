@@ -106,6 +106,14 @@ community-unread-messages = Messages non lus
 # Shown instead when one of those channels mentions you.
 community-unread-mentions = Mentions non lues
 
+community-no-access-title = Pas encore d’accès
+community-no-access-text = Vous ne voyez encore aucun salon ici. Ils apparaîtront quand vous recevrez un rôle qui les ouvre.
+community-keys-wait-title = Déverrouillage de vos salons
+community-keys-wait-text = Vous avez été admis. Les salons apparaîtront dès que leurs clés arriveront sur cet appareil.
+community-no-channels-title = Pas encore de salons
+community-no-channels-wait = Cette communauté n’a aucun salon. Ils s’afficheront ici quand quelqu’un en ajoutera un.
+community-no-channels-create = Créez le premier salon pour que les gens aient où jaser.
+
 ## The member list. Section headings are shown in capitals.
 
 community-section-admin = Admin

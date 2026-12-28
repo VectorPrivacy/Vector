@@ -311,7 +311,8 @@ pub async fn app(n: serde_json::Value) {
 /// A game invite, while a game overlay is up: a notice there, which DND lets through.
 async fn game_invite(chat_id: &str, msg: &Message) {
     let Some(invite) = msg.xdc_invite.as_deref() else { return };
-    if msg.mine || FOCUSED.load(Ordering::Relaxed) || !GAME_OVERLAY.load(Ordering::Relaxed) || !first_notice(&msg.id) {
+    let stale = !vector_core::xdc_state::invite::standing(msg.at, None, vector_core::clock::now_ms());
+    if msg.mine || stale || FOCUSED.load(Ordering::Relaxed) || !GAME_OVERLAY.load(Ordering::Relaxed) || !first_notice(&msg.id) {
         return;
     }
     let npub = msg.npub.clone().unwrap_or_else(|| chat_id.to_string());
@@ -481,7 +482,7 @@ pub async fn community(chat_id: &str, msg: &Message) {
     } else {
         VectorCore.post_silenced(&community_id, chat_id, sender_npub)
     };
-    if silenced {
+    if silenced || VectorCore.channel_hidden(&community_id, chat_id) {
         return;
     }
     let everyone = msg.calls_everyone()

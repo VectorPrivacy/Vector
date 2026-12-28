@@ -84,6 +84,8 @@ channel-editor-perm-timeout = Timeout Anggota
     .desc = Menehi timeout marang anggota sing pangkate ing ngisor kene.
 
 channel-editor-perm-closed = Kanal pribadi mung bisa dibukak dening peran lan anggota sing kok parengake.
+channel-editor-perm-hides-only = Iki mung ndhelikake kanal. Anggota isih bisa maca kanal umum: dadekna pribadi supaya dheweke ora bisa mlebu.
+channel-editor-perm-locks = Kanal dadi pribadi: mung peran lan anggota sing kok parengake sing bisa maca apa sing ditulis wiwit saiki.
 
 channel-editor-view-chat = Teks
     .desc = Pesen dhisik.

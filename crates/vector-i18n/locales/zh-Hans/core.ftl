@@ -205,6 +205,7 @@ core-community-channel-made-but-not = 频道已创建，但有些内容没能复
 core-community-no-room-order-these = 无法按这个顺序排列
 core-community-making-channel-private-needs = 要将频道设为私密，社区需要先切换到新角色系统
 core-community-only-edit-private-channel = 你看不到这个私密频道，因此无法编辑它
+core-community-turn-view-channel-back = 请先为所有人重新开启“查看频道”，再将此频道设为公开
 core-community-channel-public-every-member = 这是公开频道，所有成员本来就能查看
 core-community-channel-is-public-every-member-already = 这是公开频道，所有成员本来就能查看
 core-community-not-authorized-manage-channel = 你没有权限管理谁能访问此频道

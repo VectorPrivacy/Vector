@@ -508,6 +508,7 @@ core-community-no-room-order-these = Za to razporeditev ni prostora
 core-community-making-channel-private-needs = Kanal je lahko zaseben šele, ko skupnost uporablja nove vloge
 
 core-community-only-edit-private-channel = Urejaš lahko samo zasebne kanale, ki jih lahko bereš
+core-community-turn-view-channel-back = Preden ta kanal objaviš kot javni, vsem znova vklopi »Ogled kanala«
 
 core-community-channel-public-every-member = Kanal je javen: vsi člani ga že berejo
 

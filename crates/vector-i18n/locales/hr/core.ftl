@@ -313,6 +313,7 @@ core-community-channel-made-but-not = Kanal je izrađen, ali nije sve kopirano n
 core-community-no-room-order-these = Nema mjesta za slaganje ovih
 core-community-making-channel-private-needs = Da bi kanal bio privatan, zajednica mora biti na novim ulogama
 core-community-only-edit-private-channel = Možeš uređivati samo privatni kanal koji možeš čitati
+core-community-turn-view-channel-back = Ponovno uključi „Pregled kanala” za sve prije nego što ovaj kanal učiniš javnim
 core-community-channel-public-every-member = Kanal je javan: svaki član ga već čita
 core-community-channel-is-public-every-member-already = Kanal je javan — svaki član ga već čita
 core-community-not-authorized-manage-channel = Nemaš ovlasti za upravljanje pristupom ovom kanalu

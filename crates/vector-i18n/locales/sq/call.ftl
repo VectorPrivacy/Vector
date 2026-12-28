@@ -178,11 +178,9 @@ call-video-stats = { $size } · { $fps } fps · { $kbps } kbit/s
 
 call-video-size = { $size } · { $fps } fps
 
-call-frame-rate = Kuadro në sekondë
 
 call-adaptive = Automatike
 
-call-fps = { $fps } fps
 
 call-rung-low = E ulët
 
@@ -251,3 +249,16 @@ call-share-windows = Dritaret
 call-share-something-else = Ndaj diçka tjetër
 
 call-share-button = Ndaj
+
+call-stream-quality = Cilësia e transmetimit
+call-stream-screen = Ekrani
+call-stream-camera = Kamera
+call-stream-sharp = Tekst i qartë
+call-stream-smooth = Lëvizje e rrjedhshme
+call-stream-full-size = Madhësia e plotë
+call-stream-spec = { $size } · { $fps } fps · { $rate } Mbit/s
+call-stream-chip = { $size } · { $fps } fps
+call-stream-auto-note = Ndjek lidhjen tuaj
+call-stream-watching = Po shohin: { $count } · rreth { $rate } Mbit/s nga ngarkimi juaj
+call-stream-copies = Çdo shikues merr kopjen e vet, ndaj sa më shumë shikues, aq më shumë ngarkim përdorni.
+call-stream-relay = Kalon përmes një rele, ndaj mbahet në { $rate } Mbit/s që zërat të dëgjohen qartë.

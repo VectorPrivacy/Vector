@@ -461,6 +461,7 @@ core-community-no-room-order-these = Det går inte att ordna dem så
 core-community-making-channel-private-needs = Communityn måste använda de nya rollerna för att kanaler ska kunna göras privata
 
 core-community-only-edit-private-channel = Du kan bara redigera en privat kanal som du kan läsa
+core-community-turn-view-channel-back = Slå på ”Visa kanalen” för alla igen innan du gör den här kanalen offentlig
 
 core-community-channel-public-every-member = Kanalen är offentlig: alla medlemmar kan redan läsa den
 
