@@ -310,6 +310,53 @@ fn encode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     );
 }
 
+/// A screen's rate steps on the running encoder: what each comes to, and how it looks.
+fn steps((w, h): (usize, usize)) {
+    let pics: Vec<_> = (0..60).map(|t| picture(w, h, t)).collect();
+    let (gate, mut s) = (Gate { codec: Some(VideoCodec::H264), paused: false, held: false }, Sender::new(VideoKind::Screen));
+    let rate = |kbps, fps| Rate { kbps, width: 0, height: 0, fps };
+    s.start(15, 1500);
+    let (mut ts, mut dec) = (0u64, openh264::decoder::Decoder::new().unwrap());
+    for t in 0..60 {
+        if s.on_hardware() {
+            break;
+        }
+        s.frame(&pics[t], w, h, ts, gate);
+        ts += 66_667;
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let mut from = std::collections::HashMap::new();
+    for (kbps, fps, secs) in [(1500, 15, 3), (600, 8, 5), (2500, 30, 3), (6000, 60, 3)] {
+        s.set_rate(rate(kbps, fps));
+        let (mut sent, mut bytes, mut q) = (0, 0, Vec::new());
+        let n = fps as usize * secs;
+        for i in 0..n {
+            let t = i % pics.len();
+            from.insert(ts, t);
+            let mut out: Vec<_> = s.frame(&pics[t], w, h, ts, gate).into_iter().collect();
+            ts += 1_000_000 / u64::from(fps) + 1;
+            std::thread::sleep(Duration::from_millis(1000 / u64::from(fps)));
+            out.extend(s.poll());
+            for f in out {
+                sent += 1;
+                bytes += f.len();
+                let hd = VideoHeader::parse(&f[1..]).unwrap();
+                if let (Ok(Some(p)), Some(&t)) = (dec.decode(&f[1 + VIDEO_HEADER_LEN..]), from.get(&hd.ts_us))
+                    && p.dimensions() == (w, h)
+                {
+                    q.push(psnr(p.y().chunks(p.strides().0).take(h).flat_map(|r| r[..w].iter().copied()), pics[t][..w * h].iter().copied()));
+                }
+            }
+        }
+        println!(
+            "STEP {w}x{h} asked {kbps} kbps at {fps}: {:.0} kbps, {sent}/{n} pictures, psnr med {:.1}{}",
+            bytes as f64 * 8.0 / 1e3 / secs as f64,
+            mid(&mut q, 0.5),
+            if s.on_hardware() { ", in hardware" } else { "" }
+        );
+    }
+}
+
 fn decode((w, h): (usize, usize), kbps: u32, n: usize, hard: bool) {
     let mut enc = Encoder::new(VideoKind::Camera, (w, h), kbps, 30).unwrap();
     let mut aus = Vec::new();
@@ -478,6 +525,7 @@ fn main() {
     for (size, kbps) in [((640, 352), 800), ((352, 640), 800), ((1280, 720), 2000), ((1904, 1072), 4000)] {
         encode(size, kbps, 120, hard);
     }
+    steps((1904, 1072));
     for (size, kbps) in [((640, 360), 800), ((360, 640), 800), ((1280, 720), 2000), ((1920, 1080), 4000)] {
         decode(size, kbps, 120, hard);
     }
