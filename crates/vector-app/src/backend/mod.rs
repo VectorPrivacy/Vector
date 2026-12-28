@@ -34,6 +34,8 @@ pub mod forum;
 pub mod outbox;
 pub mod device;
 pub mod events;
+#[cfg(target_os = "linux")]
+mod flatpak_update;
 pub mod gameinvite;
 pub mod gifs;
 pub mod images;

@@ -19,6 +19,8 @@ pub enum Check {
     Minisign(String),
     /// Android installs it only over a copy signed by the same certificate.
     SigningCertificate,
+    /// The system fetches it from the signed Flatpak repository; nothing is downloaded here.
+    Flatpak,
 }
 
 /// What came of an install.
@@ -40,6 +42,7 @@ pub enum Kind {
     Nsis,
     Msi,
     Apk,
+    Flatpak,
 }
 
 impl Kind {
@@ -52,6 +55,7 @@ impl Kind {
             Kind::Nsis => "nsis",
             Kind::Msi => "msi",
             Kind::Apk => "apk",
+            Kind::Flatpak => "flatpak",
         }
     }
 }
@@ -74,6 +78,7 @@ fn keys_for(kind: Kind) -> Vec<String> {
 pub fn asset(manifest: &serde_json::Value) -> Option<Asset> {
     match kind()? {
         Kind::Apk => apk_for(manifest),
+        Kind::Flatpak => Some(Asset { url: String::new(), check: Check::Flatpak }),
         kind => asset_for(manifest, kind),
     }
 }
@@ -168,6 +173,10 @@ fn target() -> Option<(Kind, PathBuf)> {
         return sideload.then(|| (Kind::Apk, std::env::temp_dir()));
     }
     let exe = std::env::current_exe().ok()?;
+    #[cfg(target_os = "linux")]
+    if crate::flatpak::sandboxed() {
+        return Some((Kind::Flatpak, exe));
+    }
     if cfg!(target_os = "macos") {
         return exe.ancestors().find(|p| p.extension().is_some_and(|e| e == "app")).map(|p| (Kind::App, p.to_path_buf()));
     }
@@ -222,7 +231,14 @@ fn verify_with(pubkey: &str, bytes: &[u8], signature: &str) -> Result<(), String
 }
 
 /// Download and verify the bundle, reporting `(received, total)`; the checked file's path.
-pub async fn download(asset: Asset, progress: impl Fn(u64, u64)) -> Result<PathBuf, String> {
+pub async fn download(asset: Asset, progress: impl Fn(u64, u64) + Send + 'static) -> Result<PathBuf, String> {
+    #[cfg(target_os = "linux")]
+    if matches!(asset.check, Check::Flatpak) {
+        return vector_core::rt::spawn_blocking(move || super::flatpak_update::update(|p| progress(p, 100)))
+            .await
+            .map_err(|e| e.to_string())?
+            .map(|()| PathBuf::new());
+    }
     let client = vector_core::net::build_http_client_with_options(None, Some(vector_core::net::transfer_stall()), true)?;
     let mut resp = vector_core::net::proxied_request(&client, reqwest::Method::GET, &asset.url).await.send().await.map_err(|e| crate::t::settings_update_download_failed(e.to_string()).to_string())?;
     if !resp.status().is_success() {
@@ -240,6 +256,7 @@ pub async fn download(asset: Asset, progress: impl Fn(u64, u64)) -> Result<PathB
     let (mut bytes, mut file) = match asset.check {
         Check::Minisign(_) => (Vec::with_capacity(total as usize), None),
         Check::SigningCertificate => (Vec::new(), Some(std::fs::File::create(&part).map_err(file_failed)?)),
+        Check::Flatpak => return Err(crate::t::settings_update_unsupported().into()),
     };
     let (mut got, mut shown) = (0u64, 0u64);
     while let Some(chunk) = resp.chunk().await.map_err(|e| crate::t::settings_update_download_interrupted(e.to_string()).to_string())? {
@@ -263,7 +280,7 @@ pub async fn download(asset: Asset, progress: impl Fn(u64, u64)) -> Result<PathB
             drop(f);
             std::fs::rename(&part, &path).map_err(file_failed)?;
         }
-        (Check::SigningCertificate, None) => unreachable!(),
+        (Check::SigningCertificate, None) | (Check::Flatpak, _) => unreachable!(),
     }
     Ok(path)
 }
@@ -277,6 +294,8 @@ pub fn install(bundle: &Path) -> Result<Installed, String> {
         Kind::Msi => install_msi(bundle),
         Kind::App | Kind::AppImage | Kind::Nsis => install_at(bundle, &target),
         Kind::Apk => return install_apk(bundle).map(Installed::Handed),
+        // The update already deployed it.
+        Kind::Flatpak => Ok(()),
     }
     .map(|()| Installed::Restart)
 }
@@ -391,6 +410,10 @@ pub fn relaunch() -> Result<(), String> {
     #[cfg(unix)]
     {
         let (kind, target) = target().ok_or_else(|| crate::t::settings_update_nothing_to_start().to_string())?;
+        #[cfg(target_os = "linux")]
+        if kind == Kind::Flatpak {
+            return super::flatpak_update::relaunch();
+        }
         if !matches!(kind, Kind::App | Kind::AppImage) {
             return Ok(());
         }

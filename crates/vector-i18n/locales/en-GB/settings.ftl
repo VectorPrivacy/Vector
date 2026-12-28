@@ -416,6 +416,10 @@ settings-update-allow-installs = Allow installs from Vector, then tap again
 settings-update-confirm-install = Confirm the install to finish
 # A badge on something just added. Shown in capitals.
 settings-new-badge = New
+# Flatpak is a product name; vectorapp.io is a website.
+settings-update-flatpak-missing = Your Flatpak sources don't have the new version yet. Try again later, or reinstall Vector from vectorapp.io if you installed it from a file.
+settings-update-flatpak-permissions = This update needs new permissions. Install it from your software app, or run flatpak update.
+settings-update-flatpak-denied = The system didn't allow the update
 settings-update-check-failed = Failed to check for updates
 settings-update-download-stopped = The download stopped
 # The banner across the top. $version is the new version, like "0.5.3".
