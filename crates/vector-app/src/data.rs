@@ -530,6 +530,9 @@ pub struct Store {
     pub mention_rules: HashMap<String, crate::mentions::Rules>,
     /// Collapsed posts tapped open in the open chat.
     pub unveiled: HashSet<String>,
+    /// Game invite topics: when each was last seen played, and when its relays were last asked.
+    pub game_seen: HashMap<String, u64>,
+    pub game_asked: HashMap<String, u64>,
     /// Each community's logo and banner as local files, once resolved.
     pub art: HashMap<String, Art>,
     pub hidden_banners: Vec<String>,
@@ -784,6 +787,8 @@ impl Store {
             react_denied: f.react_denied,
             react_checked: HashMap::new(),
             unveiled: HashSet::new(),
+            game_seen: HashMap::new(),
+            game_asked: HashMap::new(),
             fixture_unlisted: f.unlisted,
             role_graphs: f.role_graphs.iter().map(|(k, v)| (k.clone(), crate::community::Graph::parse(v))).collect(),
             role_graph_src: HashMap::new(),
@@ -884,6 +889,8 @@ impl Store {
             react_denied: HashMap::new(),
             react_checked: HashMap::new(),
             unveiled: HashSet::new(),
+            game_seen: HashMap::new(),
+            game_asked: HashMap::new(),
             fixture_unlisted: HashMap::new(),
             role_graphs: Default::default(),
             role_graph_src: HashMap::new(),
@@ -969,7 +976,7 @@ impl Store {
                 && m.npub.as_deref().is_some_and(|n| {
                     self.profiles.get(n).is_some_and(|p| p.is_blocked) || self.chat(n).is_some_and(|c| c.muted)
                 });
-            if !hidden {
+            if !hidden && !self.lapsed(m) {
                 n += 1;
             }
             if reached {
@@ -1359,6 +1366,18 @@ impl Store {
         Some(t::compose_lock_timed_out(crate::dates::date_time(&until, crate::dates::DateStyle::Weekday, crate::dates::Clock::PADDED)))
     }
 
+    /// A game invite whose game has sat idle for a day: gone from the chat.
+    pub fn lapsed(&self, m: &vector_core::Message) -> bool {
+        m.xdc_invite.as_deref().is_some_and(|i| {
+            !m.pending && !vector_core::xdc_state::invite::standing(m.at, self.game_seen.get(&i.topic).copied(), self.now_ms())
+        })
+    }
+
+    /// The newest message a chat still shows.
+    pub fn last_shown<'a>(&self, chat: &'a SerializableChat) -> Option<&'a vector_core::Message> {
+        chat.messages.iter().rev().find(|m| !self.lapsed(m))
+    }
+
     /// `_dmsgPostedTimedOut` and a blocked group author: why `m` shows collapsed, if it does.
     pub fn hidden(&self, chat: &SerializableChat, m: &vector_core::Message) -> Option<Hidden> {
         if self.unveiled.contains(&m.id) {
@@ -1687,6 +1706,7 @@ pub fn timeline(
     blocked: &dyn Fn(&vector_core::Message) -> bool,
     revealed: &dyn Fn(&vector_core::Message) -> bool,
     threads_apart: bool,
+    lapsed: &dyn Fn(&vector_core::Message) -> bool,
 ) -> Vec<Row> {
     let elsewhere = |m: &vector_core::Message| threads_apart && m.thread.is_some();
     let mut prev: Option<usize> = None;
@@ -1724,8 +1744,13 @@ pub fn timeline(
         }
         any
     };
+    let mut unread_due = false;
     for (i, m) in chat.messages.iter().enumerate() {
         if elsewhere(m) {
+            continue;
+        }
+        if lapsed(m) {
+            unread_due |= divider == Some(i);
             continue;
         }
         if push_system(&mut rows, &mut last_day, m.at) {
@@ -1743,7 +1768,7 @@ pub fn timeline(
             run_head = None;
             shown_head = None;
         }
-        if divider == Some(i) {
+        if divider == Some(i) || std::mem::take(&mut unread_due) {
             rows.push(Row::Unread);
         }
         // As `deriveWindow`: a day divider doesn't end a streak.
@@ -2084,6 +2109,30 @@ mod tests {
         assert!(editable(&m, None));
         m.poll = Some(Default::default());
         assert!(!editable(&m, None));
+    }
+
+    #[test]
+    fn a_lapsed_game_invite_leaves_no_row_day_or_divider_behind() {
+        let day = 86_400_000u64;
+        let msg = |id: &str, at: u64| vector_core::Message { id: id.into(), at, content: id.into(), ..Default::default() };
+        let interner = vector_core::compact::NpubInterner::new();
+        let mut chat = vector_core::Chat::new("c".into(), vector_core::ChatType::DirectMessage, Vec::new()).to_serializable(&interner);
+        chat.messages = vec![msg("a", 10 * day), msg("gone", 12 * day), msg("b", 14 * day)];
+        chat.last_read = "a".into();
+        let shape = |anchor: &super::Unread| {
+            super::timeline(&chat, &[], true, 15 * day, Some(anchor), None, &|_| false, &|_| false, false, &|m| m.id == "gone")
+                .iter()
+                .map(|r| match r {
+                    super::Row::Date { .. } => "day",
+                    super::Row::Unread => "new",
+                    super::Row::Message { index, .. } => ["a", "gone", "b"][*index],
+                    _ => "?",
+                })
+                .collect::<Vec<_>>()
+        };
+        let want = ["day", "a", "day", "new", "b"];
+        assert_eq!(shape(&super::Unread::After("a".into())), want);
+        assert_eq!(shape(&super::Unread::At("gone".into())), want);
     }
 
     /// The list clock redraws only when a label's unit or count moves: they move together.
