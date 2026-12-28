@@ -27,6 +27,10 @@ const APPROVAL_LIMIT: Duration = pace(5 * 60_000, 12_000);
 /// How long a request goes unanswered before the signer is asked whether it is there at all.
 const PING_AFTER: Duration = pace(2_000, 300);
 
+/// A signer heard from this recently is taken to be there. For one that wasn't, a ping goes out
+/// beside the request: it alone going unanswered tells a request that was missed from a slow one.
+const FRESH: Duration = pace(10_000, 1_000);
+
 /// How often it is asked again while it says nothing.
 const PING_EVERY: Duration = pace(4_000, 400);
 
@@ -650,6 +654,12 @@ impl Inner {
         let started = Instant::now();
         let mut on = self.relays_up().await;
         let mut sending: Vec<BoxedFuture<'_, ()>> = vec![self.publish(event.clone(), None)];
+        // A signer that hasn't met this app yet may take a ping from it for a stranger's.
+        let pings = !brief && method != "connect";
+        let fresh = locked(&self.heard).is_some_and(|at| at.elapsed() < FRESH);
+        if pings && !fresh {
+            sending.extend(self.ping());
+        }
         // When the relay an answer would have come by was found to have dropped.
         let mut dropped: Option<Instant> = None;
         let mut asked_again = brief;
@@ -688,11 +698,8 @@ impl Inner {
                 self.silent.store(!there, Ordering::Release);
                 return unavailable(if there { "the signer didn't decide in time" } else { "the signer isn't answering" });
             }
-            if !there && !brief && waited >= PING_AFTER {
-                let due = locked(&self.pings).due();
-                if let Some(Ok(ping)) = due.map(|id| self.envelope(&id, "ping", &[])) {
-                    sending.push(self.publish(ping, None));
-                }
+            if !there && pings && waited >= PING_AFTER {
+                sending.extend(self.ping());
             }
             for (relay, connection) in self.relays_up().await {
                 match on.insert(relay.clone(), connection) {
@@ -711,6 +718,13 @@ impl Inner {
                 sending.push(self.publish(again, None));
             }
         }
+    }
+
+    /// A ping, unless one was just sent.
+    fn ping(&self) -> Option<BoxedFuture<'_, ()>> {
+        let id = locked(&self.pings).due()?;
+        let ping = self.envelope(&id, "ping", &[]).ok()?;
+        Some(self.publish(ping, None))
     }
 
     /// A relay's refusal isn't the signer's, so it only shows as silence.

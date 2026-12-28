@@ -212,6 +212,9 @@ type OpKey = (&'static str, Option<u16>);
 const PROMPTS_PER_WINDOW: usize = 4;
 const PROMPT_WINDOW: Duration = Duration::from_secs(32);
 
+/// A retry this soon after a no is the app's own, not the person's.
+pub(crate) const NO_STANDS_FOR: Duration = Duration::from_millis(if cfg!(test) { 150 } else { 2_000 });
+
 /// When each kind of prompt last opened. The signer app counts per calling app, so this outlives
 /// the account.
 static PROMPTS: LazyLock<Mutex<HashMap<OpKey, VecDeque<web_time::Instant>>>> = LazyLock::new(Default::default);
@@ -235,6 +238,12 @@ fn locked<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
+#[derive(Default, Clone, Copy)]
+struct Refusals {
+    count: u64,
+    last: Option<web_time::Instant>,
+}
+
 /// What the paired signer has let this account do so far.
 #[derive(Default)]
 struct Consent {
@@ -243,7 +252,7 @@ struct Consent {
     /// Operations waiting on the person: refused, or needing a prompt nobody could see.
     blocked: Mutex<HashSet<OpKey>>,
     /// Prompts refused per operation, so one no answers everything queued behind it.
-    refusals: Mutex<HashMap<OpKey, u64>>,
+    refusals: Mutex<HashMap<OpKey, Refusals>>,
 }
 
 // ============================================================================
@@ -468,7 +477,7 @@ impl Nip55Signer {
             return Err(Nip55Error::Missing.into());
         };
         let op = Arc::new(Op { method, key, data, counterparty, current_user: self.user_pubkey.to_hex() });
-        let refused_before = self.refusals(key);
+        let refused_before = self.refusals(key).count;
         if let Some(answer) = self.ask_silently(backend, &op).await? {
             return Ok(answer);
         }
@@ -482,8 +491,8 @@ impl Nip55Signer {
         self.prompt(backend, op, refused_before).await
     }
 
-    fn refusals(&self, key: OpKey) -> u64 {
-        locked(&self.consent().refusals).get(&key).copied().unwrap_or(0)
+    fn refusals(&self, key: OpKey) -> Refusals {
+        locked(&self.consent().refusals).get(&key).copied().unwrap_or_default()
     }
 
     /// `refused_before`: refusals of this operation when it was asked for. One since then was an
@@ -499,7 +508,8 @@ impl Nip55Signer {
             Ok(permit) => (permit, false),
             Err(_) => (NIP55_INTENT_SEMAPHORE.clone().acquire_owned().await.map_err(SignerError::unavailable)?, true),
         };
-        if self.refusals(key) != refused_before {
+        let refused = self.refusals(key);
+        if refused.count != refused_before || refused.last.is_some_and(|at| at.elapsed() < NO_STANDS_FOR) {
             return Err(Nip55Error::Declined.into());
         }
         if waited {
@@ -525,7 +535,10 @@ impl Nip55Signer {
             let _permit = permit;
             let answer = backend.intent_op(op.key.0, &op.data, &op.counterparty, &op.current_user);
             if matches!(answer, Err(Nip55Error::Declined | Nip55Error::Dismissed)) {
-                *locked(&consent.refusals).entry(key).or_default() += 1;
+                let mut refusals = locked(&consent.refusals);
+                let refused = refusals.entry(key).or_default();
+                refused.count += 1;
+                refused.last = Some(web_time::Instant::now());
             }
             answer
         })
@@ -691,6 +704,7 @@ pub(crate) mod fake {
         pub asked: AtomicUsize,
         /// Silent queries that come back empty although the operation is allowed.
         pub drops: AtomicUsize,
+        pub uninstalled: AtomicBool,
     }
 
     impl Fake {
@@ -704,6 +718,7 @@ pub(crate) mod fake {
                 prompts: Mutex::default(),
                 asked: AtomicUsize::new(0),
                 drops: AtomicUsize::new(0),
+                uninstalled: AtomicBool::new(false),
             }));
             *locked(&TEST_BACKEND) = Some(fake);
             locked(&PROMPTS).clear();
@@ -756,6 +771,9 @@ pub(crate) mod fake {
 
         fn resolver_op(&self, method: &str, data: &str, counterparty: &str, _current_user: &str) -> Nip55ResolverOutcome {
             self.asked.fetch_add(1, Ordering::SeqCst);
+            if self.uninstalled.load(Ordering::SeqCst) {
+                return Nip55ResolverOutcome::Missing;
+            }
             let op = method.to_ascii_lowercase();
             let dropped = self.drops.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1)).is_ok();
             if dropped || !locked(&self.always).contains(&Self::key(&op, data)) {
@@ -828,7 +846,10 @@ mod tests {
             assert!(got.iter().all(|r| r.as_ref().is_err_and(|e| e.undecided())));
             assert_eq!(fake.prompted(), 1);
             assert_eq!(nip55_state(), Nip55State::NeedsAuth);
-            // Asked for again later, it may prompt again.
+            // Retried by the app at once, it stays refused; asked for again later, it may prompt.
+            assert!(sign_many(fake, 1).await[0].is_err());
+            assert_eq!(fake.prompted(), 1);
+            tokio::time::sleep(NO_STANDS_FOR).await;
             *locked(&fake.taps) = [Tap::Allow].into();
             assert!(sign_many(fake, 1).await[0].is_ok());
             assert_eq!(nip55_state(), Nip55State::Ready);

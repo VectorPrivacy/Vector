@@ -680,4 +680,8 @@
     ("none of the signer's relays can be reached", |_| Some(t::core_signer_relays_unreachable().to_string())),
     ("the signer no longer knows this app", |_| Some(t::login_signer_unpaired().to_string())),
     ("the signer signs for another account", |_| Some(t::login_signer_wrong_identity().to_string())),
+    ("external signer declined this operation", |_| Some(t::core_signer_declined().to_string())),
+    ("external signer was closed without an answer", |_| Some(t::core_signer_dismissed().to_string())),
+    ("external signer needs approval while the app is open", |_| Some(t::core_signer_needs_foreground().to_string())),
+    ("no external signer available", |_| Some(t::core_signer_missing().to_string())),
 ]

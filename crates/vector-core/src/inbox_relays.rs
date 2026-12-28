@@ -3,6 +3,7 @@
 //! Fetches, caches, and publishes kind 10050 events so that DM gift wraps
 //! are delivered to the recipient's preferred inbox relays.
 
+use crate::signer::{SignerError, SignerFault};
 use std::collections::{HashMap, HashSet};
 use crate::event_ext::FinalizeOnClock;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -864,10 +865,11 @@ pub async fn build_gift_wrap_retained(
     recipient: &PublicKey,
     rumor: UnsignedEvent,
     extra_tags: impl IntoIterator<Item = Tag>,
-) -> Result<BuiltGiftWrap, String> {
-    crate::event_size::check_rumor(&rumor)?;
+) -> Result<BuiltGiftWrap, SignerError> {
+    let invalid = |why: String| SignerError::of(SignerFault::Invalid, why);
+    crate::event_size::check_rumor(&rumor).map_err(invalid)?;
     let seal = crate::signer::seal_rumor(rumor, recipient).await?;
-    let (event, secret) = wrap_with_retained_key(recipient, &seal, extra_tags)?;
+    let (event, secret) = wrap_with_retained_key(recipient, &seal, extra_tags).map_err(invalid)?;
     Ok(BuiltGiftWrap { event, secret })
 }
 

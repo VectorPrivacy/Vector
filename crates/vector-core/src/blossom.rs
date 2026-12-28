@@ -335,6 +335,14 @@ fn auth_event(verb: &str, scope: AuthScope<'_>, content: &str, expiration: Times
         .custom_created_at(crate::clock::timestamp())
 }
 
+/// Headers a signer elsewhere already signed for a blob, by verb and hash. They name no server,
+/// so one approval covers every server and retry. Each keeps when it was signed.
+#[derive(Default)]
+struct SignedHeaders(std::sync::Mutex<std::collections::HashMap<(String, Sha256Hash), (u64, HeaderValue)>>);
+
+/// How long before its expiry a header stops being handed out again.
+const HEADER_MARGIN: std::time::Duration = std::time::Duration::from_secs(60);
+
 /// A signed BUD-01 `Authorization: Nostr <base64 kind 24242>` header for `verb`, valid for `ttl`.
 pub(crate) async fn auth_header<T>(
     signer: &T,
@@ -346,13 +354,30 @@ pub(crate) async fn auth_header<T>(
 where
     T: VectorSigner,
 {
+    let kept = match scope {
+        AuthScope::Blob(hash) if crate::signer::is_keyless() => Some((crate::db::current_session().scoped::<SignedHeaders, SignedHeaders>(), (verb.to_string(), hash))),
+        _ => None,
+    };
+    let now = crate::clock::timestamp().as_secs();
+    if let Some((headers, key)) = &kept {
+        let mut headers = headers.0.lock().unwrap_or_else(|e| e.into_inner());
+        // Either way round: a corrected clock makes one signed before it no good.
+        headers.retain(|_, (at, _)| now.abs_diff(*at) < ttl.saturating_sub(HEADER_MARGIN).as_secs());
+        if let Some((_, header)) = headers.get(key) {
+            return Ok(header.clone());
+        }
+    }
     let event: Event = auth_event(verb, scope, content, crate::clock::timestamp() + ttl)
         .finalize_async(signer)
         .await
-        .map_err(|e| format!("Failed to sign auth event: {}", e))?;
+        .map_err(|e| e.to_string())?;
     let encoded = crate::simd::base64::STANDARD.encode_to_string(event.as_json());
-    HeaderValue::try_from(format!("Nostr {}", encoded))
-        .map_err(|e| format!("Failed to create header value: {}", e))
+    let header = HeaderValue::try_from(format!("Nostr {}", encoded))
+        .map_err(|e| format!("Failed to create header value: {}", e))?;
+    if let Some((headers, key)) = kept {
+        headers.0.lock().unwrap_or_else(|e| e.into_inner()).insert(key, (now, header.clone()));
+    }
+    Ok(header)
 }
 
 async fn build_auth_header<T>(signer: &T, hash: Sha256Hash) -> Result<HeaderValue, String>
@@ -480,7 +505,7 @@ where
                     UploadFailure::Transport(_) => {
                         !(e.is_mid_stream_drop() && body.len() > 8 * 1024 * 1024)
                     }
-                    UploadFailure::Integrity(_) | UploadFailure::Other(_) | UploadFailure::Cancelled | UploadFailure::Network(_) => false,
+                    UploadFailure::Integrity(_) | UploadFailure::Unsigned(_) | UploadFailure::Other(_) | UploadFailure::Cancelled | UploadFailure::Network(_) => false,
                 };
                 if !again {
                     if let Some(r) = e.refusal() {
@@ -671,7 +696,7 @@ where
     progress_callback(Some(0), Some(0)).map_err(callback_failure)?;
 
     // One auth event covers both HEAD preflight and PUT.
-    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Other)?;
+    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Unsigned)?;
 
     // No deadlines: the upload is bounded by progress in `send_upload`.
     // Redirects disabled: a 3xx mid-PUT would re-issue as GET and drop the body.
@@ -765,7 +790,7 @@ where
     let hash = Sha256Hash::hash(&file_data);
     let total_size = file_data.len() as u64;
 
-    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Other)?;
+    let auth_header = build_auth_header(&signer, hash).await.map_err(UploadFailure::Unsigned)?;
 
     // Redirects disabled so a 3xx mid-PUT doesn't re-issue as GET.
     let client = crate::net::build_http_client_for(crate::net::Lane::Account, None, None, false)
@@ -930,6 +955,7 @@ where
                 crate::blossom_stats::record_ok(server_url_str);
                 return Ok(url);
             }
+            Err(UploadFailure::Unsigned(why)) => return Err(why),
             Err(e) => {
                 crate::log_net_fail!("[Blossom] upload failed to {}: {}", server_url_str, e);
                 note_failure(server_url_str, &e);
@@ -1120,6 +1146,7 @@ where
             Err(UploadFailure::Cancelled) => {
                 return Err("Upload cancelled".to_string());
             }
+            Err(UploadFailure::Unsigned(why)) => return Err(why),
             Err(e) => {
                 crate::log_net_fail!("[Blossom] upload failed to {}: {}", server_url_str, e);
                 note_failure(server_url_str, &e);
@@ -1562,6 +1589,10 @@ where
             Ok(u) => u,
             Err(_) => continue,
         };
+        // Outside the budget: a signer elsewhere may be waiting on a person, and a no ends it.
+        if crate::signer::is_keyless() {
+            build_auth_header(&signer, Sha256Hash::hash(&payload)).await?;
+        }
         // 4s per-server budget bounds worst-case probe pass.
         let no_op_progress: ProgressCallback = Arc::new(|_, _| Ok(()));
         match crate::rt::time::timeout(

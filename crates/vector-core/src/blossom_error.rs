@@ -279,7 +279,10 @@ pub enum UploadFailure {
     /// The server ACKed a different hash than was sent — it re-encoded the
     /// blob, which is fatal for ciphertext.
     Integrity(String),
-    /// Something before or after the wire: signing, URL, parsing.
+    /// The account's signer didn't authorise it. Every server needs the same yes, so none is
+    /// tried after it.
+    Unsigned(String),
+    /// Something before or after the wire: URL, parsing.
     Other(String),
     /// The network changed under the upload, or is still connecting.
     Network(String),
@@ -323,7 +326,7 @@ impl UploadFailure {
             }
             UploadFailure::Transport(_) => format!("{} could not be reached.", host),
             UploadFailure::Integrity(_) => format!("{} altered the file instead of storing it.", host),
-            UploadFailure::Other(m) | UploadFailure::Network(m) => m.clone(),
+            UploadFailure::Unsigned(m) | UploadFailure::Other(m) | UploadFailure::Network(m) => m.clone(),
         }
     }
 }
@@ -338,7 +341,7 @@ impl std::fmt::Display for UploadFailure {
                 Some(c) => write!(f, "Upload failed with status {} [{}]: {}", r.status, c, r.message),
                 None => write!(f, "Upload failed with status {}: {}", r.status, r.message),
             },
-            UploadFailure::Transport(m) | UploadFailure::Integrity(m) | UploadFailure::Other(m) | UploadFailure::Network(m) => {
+            UploadFailure::Transport(m) | UploadFailure::Integrity(m) | UploadFailure::Unsigned(m) | UploadFailure::Other(m) | UploadFailure::Network(m) => {
                 write!(f, "{}", m)
             }
         }
@@ -388,7 +391,7 @@ pub fn summarise_failures(failures: &[(String, UploadFailure)]) -> String {
 /// One reason every server failed with alike (the network refusing them all), as one line.
 fn shared_reason(failures: &[(String, UploadFailure)]) -> Option<String> {
     let text = |e: &UploadFailure| match e {
-        UploadFailure::Other(m) | UploadFailure::Network(m) => Some(m.clone()),
+        UploadFailure::Unsigned(m) | UploadFailure::Other(m) | UploadFailure::Network(m) => Some(m.clone()),
         _ => None,
     };
     let first = text(&failures.first()?.1)?;

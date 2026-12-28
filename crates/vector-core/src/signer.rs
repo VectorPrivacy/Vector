@@ -96,6 +96,12 @@ impl SignerError {
     pub fn undecided(&self) -> bool {
         matches!(self.fault, SignerFault::Unavailable | SignerFault::Refused)
     }
+
+    /// Whether to send the same request again without the person asking for it. Not after a no:
+    /// a signer that asks each time would show them the prompt they just closed.
+    pub fn worth_repeating(&self) -> bool {
+        self.fault == SignerFault::Unavailable && crate::nip55::nip55_state() != crate::nip55::Nip55State::Missing
+    }
 }
 
 impl core::fmt::Display for SignerError {
@@ -346,17 +352,19 @@ async fn unwrap_remotely(signer: &ActiveSigner, gift_wrap: &Event) -> Result<Unw
 
 /// Seal a rumor for `receiver` with the active session's signer. A local key seals under
 /// one vault read; remote signers go through their round-trips.
-pub async fn seal_rumor(rumor: UnsignedEvent, receiver: &PublicKey) -> Result<Event, String> {
-    if signs_locally() {
-        if let Some(identity) = crate::state::my_public_key() {
-            return crate::crypto::GuardedSigner::seal(&identity, rumor, receiver).map_err(|e| e.to_string());
-        }
+pub async fn seal_rumor(mut rumor: UnsignedEvent, receiver: &PublicKey) -> Result<Event, SignerError> {
+    let identity = crate::state::my_public_key();
+    if let Some(identity) = identity.filter(|_| signs_locally()) {
+        return crate::crypto::GuardedSigner::seal(&identity, rumor, receiver);
     }
-    let signer = active_signer()?;
-    GiftWrapSealBuilder::new(rumor, *receiver)
-        .finalize_async(&signer)
-        .await
-        .map_err(|e| e.to_string())
+    let signer = active_signer().map_err(SignerError::unavailable)?;
+    // By hand: the library's builder keeps only the words of a signer's error.
+    rumor.ensure_id();
+    let sealed = signer.nip44_encrypt_async(receiver, &rumor.as_json()).await?;
+    let seal = EventBuilder::new(Kind::Seal, sealed)
+        .custom_created_at(crate::sending::tweaked_timestamp())
+        .finalize_unsigned(identity.unwrap_or(rumor.pubkey));
+    signer.sign_event_async(seal).await
 }
 
 /// Seal and gift-wrap a rumor for `receiver` with the active session's signer. A local

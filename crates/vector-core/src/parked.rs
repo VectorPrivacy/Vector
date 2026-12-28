@@ -384,6 +384,7 @@ mod tests {
         let (_guard, fake, inbox) = sign_in(&[Tap::Decline]);
         receive(&[dm(fake, "later")], &inbox).await;
         assert_eq!((count(), fake.prompted()), (1, 1));
+        tokio::time::sleep(crate::nip55::NO_STANDS_FOR).await;
         wake();
         settle("the second no", || fake.prompted() == 2).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -452,5 +453,48 @@ mod tests {
         assert_eq!(crate::pinned_chats::ingest_remote_event(&me, &first).await.unwrap().chats, ["a", "b"]);
         fake.allow_all();
         assert_eq!(crate::pinned_chats::ingest_remote_event(&me, &newer).await.unwrap().chats, ["c"]);
+    }
+
+    async fn send_one() -> Result<crate::sending::SendResult, String> {
+        let to = Keys::generate().public_key().to_bech32().unwrap();
+        let config = crate::sending::SendConfig { max_send_attempts: 4, retry_delay: Duration::from_millis(300), ..Default::default() };
+        crate::sending::send_dm(&to, "hi", None, &config, Arc::new(crate::sending::NoOpSendCallback)).await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
+    async fn a_no_ends_the_send_it_was_said_to() {
+        for tap in [Tap::Decline, Tap::Dismiss] {
+            let (_guard, fake, _inbox) = sign_in(&[tap]);
+            crate::state::set_nostr_client(crate::nostr_client_builder().build());
+            let why = send_one().await.unwrap_err();
+            assert_eq!(fake.prompted(), 1, "{why}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
+    async fn a_send_without_a_signer_app_fails_at_once() {
+        let (_guard, fake, _inbox) = sign_in(&[]);
+        crate::state::set_nostr_client(crate::nostr_client_builder().build());
+        fake.uninstalled.store(true, Ordering::SeqCst);
+        send_one().await.unwrap_err();
+        assert_eq!(fake.asked.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[allow(clippy::await_holding_lock)]
+    async fn one_approval_covers_an_upload_to_every_server() {
+        let (_guard, fake, _inbox) = sign_in(&[Tap::Allow]);
+        let signer = crate::signer::active_signer().unwrap();
+        let hash = |b: &[u8]| bitcoin_hashes::sha256::Hash::hash(b);
+        let ttl = Duration::from_secs(300);
+        let header = async |verb: &'static str, blob: &'static [u8]| {
+            crate::blossom::auth_header(&signer, verb, crate::blossom::AuthScope::Blob(hash(blob)), "", ttl).await.unwrap()
+        };
+        assert_eq!(header("upload", b"a").await, header("upload", b"a").await);
+        assert_eq!(fake.prompted(), 1);
+        assert_ne!(header("upload", b"b").await, header("delete", b"b").await);
+        assert_eq!(fake.prompted(), 3);
     }
 }
